@@ -18,20 +18,53 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: pnpm
+          # v5 turns this on from `packageManager`, but pnpm does not exist
+          # until Corepack runs; the pnpm store is cached below instead.
+          package-manager-cache: false
+      # Corepack (bundled with Node 24) installs the pnpm pinned in
+      # `packageManager`, faster than pnpm/action-setup.
+      - name: Enable Corepack
+        run: corepack enable
+      - name: Read pnpm store path
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - name: Cache pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
       # The runner image already has Chromium's shared libraries, so we skip
       # `--with-deps` (its apt run cost ~30s, and over 2 minutes on a slow
-      # mirror) and install only a CJK font, so Chinese text renders like it
-      # does for developers. The package lists may be stale, hence the retry.
-      - name: Install CJK font
+      # mirror). We only add a CJK font, so Chinese text renders like it does
+      # for developers. The font lives in the user font directory, so it can
+      # be cached and apt is needed only on a cache miss; apt mirrors are
+      # often slow.
+      - name: Cache CJK font
+        id: font-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/fonts/wqy-zenhei
+          key: font-${{ runner.os }}-fonts-wqy-zenhei
+      - name: Download CJK font
+        if: steps.font-cache.outputs.cache-hit != 'true'
         run: |
-          sudo apt-get install -y --no-install-recommends fonts-wqy-zenhei \
-            || { sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-wqy-zenhei; }
+          tmp="$(mktemp -d)"
+          cd "$tmp"
+          # The package lists may be stale, hence the retry after an update.
+          apt-get download fonts-wqy-zenhei \
+            || { sudo apt-get update && apt-get download fonts-wqy-zenhei; }
+          dpkg-deb -x fonts-wqy-zenhei_*.deb root
+          mkdir -p ~/.local/share/fonts/wqy-zenhei
+          cp root/usr/share/fonts/truetype/wqy/*.ttc ~/.local/share/fonts/wqy-zenhei/
+      - name: Register CJK font
+        run: |
+          fc-cache -f ~/.local/share/fonts
+          fc-list | grep -q 'WenQuanYi Zen Hei'
       - name: Read Playwright version
         id: playwright
         run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"

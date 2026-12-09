@@ -1,0 +1,24 @@
+# 錯誤處理
+
+Kushi 用 `src/lib/result/` 裡自己寫的 Result library 處理錯誤，不用 Effect 或 neverthrow，理由見 [ADR 0003](../adr/0003-own-result-library-instead-of-effect.md)。目標是讓每一種可能的失敗都寫在型別上，漏處理就編譯不過。
+
+## 兩種失敗
+
+寫程式時，每個失敗都先判斷它屬於哪一種：
+
+- **預期錯誤**：程式正確也可能發生的事，例如檔案不存在、沒有權限、遠端衝突、frontmatter 格式不對。它一律寫在回傳型別裡：同步的回傳 `Result<T, E>`，非同步的回傳 `AsyncResult<T, E>`。呼叫端一定要處理。
+- **缺陷**：只有程式有 bug 時才會發生的事，例如不變條件被破壞、走到理論上到不了的分支。它用 `panic(message)` 或 `unreachable(value)` 丟出，不進型別，也不讓呼叫端處理，該做的是修 bug。
+
+判斷不出來的時候，問自己：「使用者或外部環境做了什麼事，會讓這裡失敗？」答得出來就是預期錯誤，答不出來就是缺陷。
+
+## 錯誤的寫法
+
+- 每一種預期錯誤是一個帶 `_tag` 字串欄位的類別，`_tag` 和類別名稱相同，例如 `class FileNotFound { readonly _tag = "FileNotFound" }`，並帶上除錯需要的資料（路徑、原始錯誤）。
+- 函式的錯誤型別寫成這些類別的 union。處理時用 `match` 窮舉每一個 `_tag`，新增一種錯誤時，所有沒處理到的地方都會編譯失敗。
+- 串接多個會失敗的步驟時，用 generator 語法（`yield*`）把它們寫成一條直線，不要層層 `if`。
+
+## 和外部世界的邊界
+
+瀏覽器 API、第三方套件會 `throw` 或回傳會 reject 的 Promise，用 `tryCatch`（同步）或 `fromPromise`（非同步）包起來，把例外轉成具體的預期錯誤類別。`try/catch` 只出現在這兩個包裝函式裡，其他地方由 lint 擋下。
+
+React 元件和編輯器的 view 層是命令式的程式碼，它們呼叫核心後拿到 `Result`，在呼叫的地方用 `match` 轉成 UI 狀態。

@@ -5,7 +5,27 @@ Start with `docs/overview.md` (goal, principles, roadmap, M1 scope), then `GLOSS
 ## Language
 
 - Docs (`docs/`, `GLOSSARY.md`, ADRs) are written in Traditional Chinese; give the English term the first time a domain term appears.
-- Code, comments, and commit messages are in English.
+- Code, comments, commit messages, and PRs are in English.
+
+## Checks
+
+`pnpm check` is the one check command: type check, lint, tests. It must pass before you call work done. Its error messages say how to fix each problem; follow them. The Stop hook runs it too and blocks you on failure; if you are blocked once and still cannot make it pass, say plainly in your report what fails.
+
+The toolchain is still being set up in [#2](https://github.com/yurenju/kushi/issues/2); until it lands there is no `pnpm check` to run.
+
+## Working rules
+
+- Features and bug fixes start with a failing test (TDD).
+- Failures are either expected errors, carried in the return type, or defects, raised with `panic`.
+- `src/` is layered and imports only point down: `lib` → `core` → `editor/core` → `editor/view` → `adapters` → `app`.
+- One issue, one branch, one PR. Keep PRs small; when one grows, say why in its description. The owner merges PRs.
+
+## Which doc to read when
+
+- Before writing or changing code → `docs/agents/coding-standards.md`
+- A function can fail, or you wrap an external API → `docs/agents/errors.md`
+- Writing tests → `docs/agents/testing.md`
+- Touching the editor's input handling, or fixing a Chinese IME bug → `docs/agents/editor-input.md`
 
 ## Agent skills
 

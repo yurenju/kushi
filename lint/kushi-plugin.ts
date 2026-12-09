@@ -43,6 +43,10 @@ const isInsideFunctionNamed = (node: AstNode, allowed: ReadonlySet<string>): boo
   return false;
 };
 
+/** Whether the file being linted is `src/lib/result/<file>`, home of the sanctioned exceptions. */
+const isResultLibraryFile = (filename: string, file: string): boolean =>
+  filename.split(path.sep).join("/").endsWith(`/src/lib/result/${file}`);
+
 const THROW_ALLOWED_IN = new Set(["panic", "unreachable"]);
 
 const noThrow: Rule = {
@@ -60,7 +64,10 @@ const noThrow: Rule = {
   },
   create: (context) => ({
     ThrowStatement: (node) => {
-      if (!isInsideFunctionNamed(node, THROW_ALLOWED_IN)) {
+      const allowed =
+        isResultLibraryFile(context.filename, "defect.ts") &&
+        isInsideFunctionNamed(node, THROW_ALLOWED_IN);
+      if (!allowed) {
         context.report({ node, messageId: "noThrow" });
       }
     },
@@ -84,7 +91,10 @@ const noTryCatch: Rule = {
   },
   create: (context) => ({
     TryStatement: (node) => {
-      if (node.handler != null && !isInsideFunctionNamed(node, TRY_ALLOWED_IN)) {
+      const allowed =
+        isResultLibraryFile(context.filename, "boundary.ts") &&
+        isInsideFunctionNamed(node, TRY_ALLOWED_IN);
+      if (node.handler != null && !allowed) {
         context.report({ node, messageId: "noTryCatch" });
       }
     },

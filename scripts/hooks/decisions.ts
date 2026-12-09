@@ -58,10 +58,11 @@ export const stopDecision = (
 ): HookOutput | undefined => {
   if (check.passed) return undefined;
   if (stopHookActive) {
+    const summary = check.output.trim().split("\n").at(-1) ?? "";
     return {
       systemMessage:
         "pnpm check still fails after the agent was blocked once; the work is not passing. " +
-        "Run `pnpm check` to see what fails.",
+        `${summary}. Run \`pnpm check\` for details.`,
     };
   }
   return {

@@ -33,7 +33,7 @@ describe("PostToolUse lint feedback", () => {
 });
 
 describe("Stop hook", () => {
-  const failing = { passed: false, output: "✗ test failed\n..." };
+  const failing = { passed: false, output: "✗ test failed\n...\n\npnpm check failed: test" };
 
   test("lets the agent stop when pnpm check passes", () => {
     expect(stopDecision({ passed: true, output: "ok" }, false)).toBeUndefined();
@@ -50,5 +50,6 @@ describe("Stop hook", () => {
     const decision = stopDecision(failing, true);
     expect(decision).not.toHaveProperty("decision");
     expect(decision?.systemMessage).toMatch(/pnpm check still fails/);
+    expect(decision?.systemMessage).toContain("pnpm check failed: test");
   });
 });

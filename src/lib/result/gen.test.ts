@@ -37,6 +37,18 @@ describe("gen", () => {
     expect(visited).toEqual(["first"]);
   });
 
+  test("closes the generator at an Err so its finally blocks run", () => {
+    const cleanedUp: string[] = [];
+    gen(function* () {
+      try {
+        return yield* atLeastZero(-1);
+      } finally {
+        cleanedUp.push("sync");
+      }
+    });
+    expect(cleanedUp).toEqual(["sync"]);
+  });
+
   test("its error type is the union of every yielded error", () => {
     const result = gen(function* () {
       const a = yield* atLeastZero(1);

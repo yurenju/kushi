@@ -13,10 +13,21 @@ const SRC = "/repo/src";
 
 tester.run("no-throw", rule("no-throw"), {
   valid: [
-    "export const panic = (message) => { throw new Error(message); };",
-    "export function unreachable(value) { throw new Error(String(value)); }",
+    {
+      code: "export const panic = (message) => { throw new Error(message); };",
+      filename: `${SRC}/lib/result/defect.ts`,
+    },
+    {
+      code: "export function unreachable(value) { throw new Error(String(value)); }",
+      filename: `${SRC}/lib/result/defect.ts`,
+    },
   ],
   invalid: [
+    {
+      code: "const store = { panic() { throw new Error('x'); } };",
+      filename: `${SRC}/core/store.ts`,
+      errors: [{ messageId: "noThrow" }],
+    },
     {
       code: "const load = () => { throw new Error('missing'); };",
       errors: [{ messageId: "noThrow" }],
@@ -31,11 +42,22 @@ tester.run("no-throw", rule("no-throw"), {
 
 tester.run("no-try-catch", rule("no-try-catch"), {
   valid: [
-    "export const tryCatch = (run, onThrow) => { try { return run(); } catch (e) { return onThrow(e); } };",
-    "export async function fromPromise(p, f) { try { return await p; } catch (e) { return f(e); } }",
+    {
+      code: "export const tryCatch = (run, onThrow) => { try { return run(); } catch (e) { return onThrow(e); } };",
+      filename: `${SRC}/lib/result/boundary.ts`,
+    },
+    {
+      code: "export async function fromPromise(p, f) { try { return await p; } catch (e) { return f(e); } }",
+      filename: `${SRC}/lib/result/boundary.ts`,
+    },
     "function cleanup(run, done) { try { run(); } finally { done(); } }",
   ],
   invalid: [
+    {
+      code: "const tryCatch = (run) => { try { return run(); } catch { return null; } };",
+      filename: `${SRC}/core/helpers.ts`,
+      errors: [{ messageId: "noTryCatch" }],
+    },
     {
       code: "const read = () => { try { return JSON.parse(text); } catch { return null; } };",
       errors: [{ messageId: "noTryCatch" }],

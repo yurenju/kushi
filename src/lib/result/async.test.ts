@@ -65,4 +65,16 @@ describe("gen with an async generator", () => {
     expect(await result).toEqual(err(new NotFound("ghost")));
     expect(visited).toEqual(["lookup"]);
   });
+
+  test("closes the generator at an Err so its finally blocks run", async () => {
+    const cleanedUp: string[] = [];
+    await gen(async function* () {
+      try {
+        return yield* await lookup("ghost");
+      } finally {
+        cleanedUp.push("async");
+      }
+    });
+    expect(cleanedUp).toEqual(["async"]);
+  });
 });

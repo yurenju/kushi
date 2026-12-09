@@ -2,8 +2,6 @@ import { ok, type AsyncResult, type Err, type Result } from "./result.ts";
 
 type ErrorOf<Y> = Y extends Err<infer E> ? E : never;
 
-type Step = IteratorResult<Err<unknown>, unknown>;
-
 /**
  * Chain fallible steps in a straight line, like `Effect.gen`:
  *
@@ -31,9 +29,18 @@ export function gen(
     | AsyncGenerator<Err<unknown>, unknown, unknown>,
 ): Result<unknown, unknown> | AsyncResult<unknown, unknown> {
   // An Ok never yields and an Err yields exactly once, so one step decides the outcome.
-  const step = body().next();
-  return step instanceof Promise ? step.then(settle) : settle(step);
+  // At an Err, `return()` closes the generator so its `finally` blocks still run.
+  const iterator = body();
+  if (Symbol.asyncIterator in iterator) {
+    return iterator.next().then(async (step) => {
+      if (step.done !== true) await iterator.return(undefined);
+      return settle(step);
+    });
+  }
+  const step = iterator.next();
+  if (step.done !== true) iterator.return(undefined);
+  return settle(step);
 }
 
-const settle = (step: Step): Result<unknown, unknown> =>
+const settle = (step: IteratorResult<Err<unknown>, unknown>): Result<unknown, unknown> =>
   step.done === true ? ok(step.value) : step.value;

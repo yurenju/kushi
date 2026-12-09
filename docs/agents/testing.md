@@ -18,7 +18,7 @@
 
 ## 瀏覽器（Vitest browser mode + Playwright Chromium）
 
-適用於 `editor/view/` 和需要真實 DOM 的元件，用來驗證輸入事件和渲染。jsdom 模擬不出輸入法組字、選取範圍和版面，所以這一層不用 jsdom。
+適用於 `editor/view/`、`adapters/`、`app/` 和需要真實 DOM 的元件，用來驗證輸入事件和渲染。jsdom 模擬不出輸入法組字、選取範圍和版面，所以這一層不用 jsdom。
 
 中文輸入法的測試方法另外寫在 [editor-input.md](editor-input.md)。
 

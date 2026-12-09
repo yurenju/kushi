@@ -11,7 +11,7 @@
     "reportUnusedDisableDirectives": "error"
   },
   "env": { "browser": true, "node": true, "es2024": true },
-  "ignorePatterns": ["dist/**", "coverage/**"],
+  "ignorePatterns": ["dist/**", "coverage/**", ".claude/**"],
   "rules": {
     "typescript/no-explicit-any": "error",
     "typescript/consistent-type-assertions": ["error", { "assertionStyle": "never" }],

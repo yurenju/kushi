@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { report, STEPS } from "./check.ts";
+import { FAST_STEPS, report, STEPS } from "./check.ts";
 
 const [typecheck, lint, tests] = STEPS;
 
@@ -29,5 +29,20 @@ describe("pnpm check report", () => {
     const text = report(STEPS.slice(0, 1).map((step) => ({ step, ok: false, output })));
     expect(text).toContain("… 250 more lines");
     expect(text).not.toContain("line 399");
+  });
+});
+
+describe("pnpm check:fast", () => {
+  test("runs only the Node tests, leaving the browser tests to pnpm check and CI", () => {
+    const vitest = FAST_STEPS.find((step) => step.name === "test");
+    expect(vitest?.command).toEqual(["vitest", "run", "--project", "node", "--reporter", "agent"]);
+    expect(FAST_STEPS.map((step) => step.name)).toEqual(["typecheck", "lint", "test"]);
+  });
+
+  test("names itself in the report", () => {
+    const results = FAST_STEPS.map((step) => ({ step, ok: true, output: "" }));
+    expect(report(results, "pnpm check:fast")).toBe(
+      "pnpm check:fast passed (typecheck, lint, test)",
+    );
   });
 });

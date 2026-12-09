@@ -4,3 +4,6 @@ coverage/
 *.tsbuildinfo
 .vitest-attachments/
 __screenshots__/
+
+# Claude Code worktrees, each a full checkout of this repo
+.claude/worktrees/

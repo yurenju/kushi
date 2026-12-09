@@ -33,6 +33,34 @@ export const workDir = (event: Readonly<Record<string, unknown>>): string => {
   return git(start, ["rev-parse", "--show-toplevel"]) ?? start;
 };
 
+/** The commit a ref names, or undefined when it does not resolve. */
+export const commitOf = (dir: string, ref: string): string | undefined =>
+  git(dir, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+
+/** No changes, staged or not, and no untracked files that are not ignored. */
+export const isClean = (dir: string): boolean =>
+  git(dir, ["status", "--porcelain", "--untracked-files=normal"]) === "";
+
+/**
+ * Update `origin/main` from the remote. Never prompts for credentials and gives
+ * up after a while, so an offline or unauthenticated host only skips the sync.
+ */
+export const fetchMain = (dir: string): void => {
+  spawnSync("git", ["fetch", "--quiet", "origin", "main"], {
+    cwd: dir,
+    stdio: "ignore",
+    timeout: 20_000,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+  });
+};
+
+/** Fast-forward the checked-out branch to a commit; false when that is not a fast-forward. */
+export const fastForward = (dir: string, to: string): boolean =>
+  git(dir, ["merge", "--ff-only", "--quiet", to]) !== undefined;
+
+export const changedFiles = (dir: string, from: string, to: string): readonly string[] =>
+  (git(dir, ["diff", "--name-only", from, to]) ?? "").split("\n").filter((file) => file !== "");
+
 export const runCommand = (
   cwd: string,
   command: string,

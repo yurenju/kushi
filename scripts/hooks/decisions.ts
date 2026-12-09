@@ -87,25 +87,79 @@ export const parseState = (json: unknown): StopState => {
 
 const lastLine = (output: string): string => output.trim().split("\n").at(-1) ?? "";
 
-/** At session start: record the baseline, and flag a check that is already failing. */
+/**
+ * Where a new session's checkout stands: its HEAD, whether the working tree is
+ * clean, and the commit `origin/main` named before and after a fetch
+ * (undefined when it could not be resolved).
+ */
+export type StartPoint = {
+  readonly head: string;
+  readonly clean: boolean;
+  readonly remoteBefore: string | undefined;
+  readonly remoteAfter: string | undefined;
+};
+
+/** A fast-forward of the session's branch from one commit to another. */
+export type Sync = { readonly from: string; readonly to: string };
+
+export type SyncPlan = { readonly _tag: "Stay" } | ({ readonly _tag: "FastForward" } & Sync);
+
+/**
+ * The desktop app branches a session's worktree from the cached `origin/main`
+ * without fetching. Move the branch to the fetched `origin/main` only when it
+ * is untouched: clean, and still at the commit `origin/main` named before the
+ * fetch. A branch started elsewhere or already worked on stays put.
+ */
+export const syncPlan = ({ head, clean, remoteBefore, remoteAfter }: StartPoint): SyncPlan =>
+  clean && remoteAfter !== undefined && head === remoteBefore && remoteAfter !== head
+    ? { _tag: "FastForward", from: head, to: remoteAfter }
+    : { _tag: "Stay" };
+
+const DEPENDENCY_FILES = new Set(["package.json", "pnpm-lock.yaml"]);
+
+/** After a fast-forward: reinstall when the files that pin dependencies changed. */
+export const needsInstall = (changedFiles: readonly string[]): boolean =>
+  changedFiles.some((file) => DEPENDENCY_FILES.has(file));
+
+const short = (commit: string): string => commit.slice(0, 7);
+
+/**
+ * At session start: record the baseline, say whether the worktree was
+ * fast-forwarded, and flag a check that is already failing.
+ */
 export const sessionStartDecision = (
   tree: string,
   check: CommandOutcome,
+  sync?: Sync,
 ): { readonly output: HookOutput | undefined; readonly state: StopState } => {
   const state = { baseline: { tree, passed: check.passed } };
-  if (check.passed) return { output: undefined, state };
-  return {
-    state,
-    output: {
-      systemMessage:
-        `pnpm check:fast already fails before any work in this session: ${lastLine(check.output)}. ` +
-        "The Stop hook will remind, not block, until it passes.",
-      hookSpecificOutput: {
-        hookEventName: "SessionStart",
-        additionalContext:
+  const synced =
+    sync === undefined
+      ? undefined
+      : {
+          message: `Fast-forwarded this worktree to the latest origin/main (${short(sync.from)} → ${short(sync.to)}).`,
+          context: `Before this session started, its branch was fast-forwarded from ${sync.from} to the latest origin/main, ${sync.to}.`,
+        };
+  const failing = check.passed
+    ? undefined
+    : {
+        message:
+          `pnpm check:fast already fails before any work in this session: ${lastLine(check.output)}. ` +
+          "The Stop hook will remind, not block, until it passes.",
+        context:
           "`pnpm check:fast` already fails at the start of this session, before you changed anything. " +
           "This is not your doing; mention it to the user, and fix it only if they ask.\n\n" +
           check.output,
+      };
+  const notes = [synced, failing].filter((note) => note !== undefined);
+  if (notes.length === 0) return { output: undefined, state };
+  return {
+    state,
+    output: {
+      systemMessage: notes.map((note) => note.message).join(" "),
+      hookSpecificOutput: {
+        hookEventName: "SessionStart",
+        additionalContext: notes.map((note) => note.context).join("\n\n"),
       },
     },
   };

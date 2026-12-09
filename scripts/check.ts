@@ -1,5 +1,7 @@
 // `pnpm check`: the one command that says whether a change is correct.
 // Runs the type check, lint, and tests in order and prints only what failed.
+// `pnpm check:fast` (`--fast`) skips the browser tests; the Stop hook runs it
+// and stays within a few seconds. Run the full `pnpm check` before a PR.
 import { spawn } from "node:child_process";
 
 export type Step = { readonly name: string; readonly command: readonly string[] };
@@ -9,6 +11,12 @@ export const STEPS: readonly Step[] = [
   { name: "lint", command: ["oxlint", "--type-aware", "--format", "agent"] },
   { name: "test", command: ["vitest", "run", "--reporter", "agent"] },
 ];
+
+export const FAST_STEPS: readonly Step[] = STEPS.map((step) =>
+  step.name === "test"
+    ? { ...step, command: ["vitest", "run", "--project", "node", "--reporter", "agent"] }
+    : step,
+);
 
 export type StepResult = { readonly step: Step; readonly ok: boolean; readonly output: string };
 
@@ -35,10 +43,10 @@ const truncate = (text: string): string => {
 };
 
 /** The report `pnpm check` prints: one line when everything passes, otherwise each failure's output. */
-export const report = (results: readonly StepResult[]): string => {
+export const report = (results: readonly StepResult[], name = "pnpm check"): string => {
   const failed = results.filter((result) => !result.ok);
   if (failed.length === 0) {
-    return `pnpm check passed (${results.map((result) => result.step.name).join(", ")})`;
+    return `${name} passed (${results.map((result) => result.step.name).join(", ")})`;
   }
   const sections = failed.map(
     (result) =>
@@ -46,14 +54,16 @@ export const report = (results: readonly StepResult[]): string => {
       truncate(result.output),
   );
   const names = failed.map((result) => result.step.name).join(", ");
-  return [...sections, `pnpm check failed: ${names}`].join("\n\n");
+  return [...sections, `${name} failed: ${names}`].join("\n\n");
 };
 
 const main = async (): Promise<void> => {
+  const fast = process.argv.includes("--fast");
   const results: StepResult[] = [];
-  for (const step of STEPS) results.push(await run(step));
+  for (const step of fast ? FAST_STEPS : STEPS) results.push(await run(step));
   const ok = results.every((result) => result.ok);
-  (ok ? process.stdout : process.stderr).write(`${report(results)}\n`);
+  const name = fast ? "pnpm check:fast" : "pnpm check";
+  (ok ? process.stdout : process.stderr).write(`${report(results, name)}\n`);
   process.exitCode = ok ? 0 : 1;
 };
 

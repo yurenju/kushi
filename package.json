@@ -10,7 +10,8 @@
     "lint": "oxlint --type-aware",
     "format": "oxfmt",
     "test": "vitest run",
-    "check": "node scripts/check.ts"
+    "check": "node scripts/check.ts",
+    "check:fast": "node scripts/check.ts --fast"
   },
   "dependencies": {
     "react": "^19.3.1",

@@ -25,12 +25,12 @@ CDP 的 `Input.imeSetComposition` 只能模擬一般的組字，模擬不出各�
 
 輸入事件的差異主要來自瀏覽器引擎和平台（桌面鍵盤或手機虛擬鍵盤）。下面每個組合各代表一類：
 
-| 組合 | 代表的類型 | 什麼時候錄 |
-|---|---|---|
-| Windows Chrome + 新酷音 | Windows 桌面、Blink | M1 |
-| macOS Chrome + 原生注音 | macOS 桌面、Blink | M1 |
-| Pixel 預設鍵盤（Gboard） | Android 虛擬鍵盤，連英文單字也會進入組字 | M2 開始時 |
-| iPhone 原生注音 | iOS、WebKit | M2 開始時 |
+| 組合                     | 代表的類型                               | 什麼時候錄 |
+| ------------------------ | ---------------------------------------- | ---------- |
+| Windows Chrome + 新酷音  | Windows 桌面、Blink                      | M1         |
+| macOS Chrome + 原生注音  | macOS 桌面、Blink                        | M1         |
+| Pixel 預設鍵盤（Gboard） | Android 虛擬鍵盤，連英文單字也會進入組字 | M2 開始時  |
+| iPhone 原生注音          | iOS、WebKit                              | M2 開始時  |
 
 Windows 微軟注音和 macOS 小麥輸入法只放進人工檢查清單，不錄。
 

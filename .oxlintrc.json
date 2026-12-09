@@ -1,0 +1,53 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "oxc", "import", "react", "vitest"],
+  "jsPlugins": ["./lint/kushi-plugin.ts"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "options": {
+    "typeAware": true,
+    "reportUnusedDisableDirectives": "error"
+  },
+  "env": { "browser": true, "node": true, "es2024": true },
+  "ignorePatterns": ["dist/**", "coverage/**"],
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "typescript/consistent-type-assertions": ["error", { "assertionStyle": "never" }],
+    "typescript/no-non-null-assertion": "error",
+
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error",
+    "typescript/switch-exhaustiveness-check": [
+      "error",
+      { "considerDefaultExhaustiveForUnions": false, "requireDefaultForNonUnion": true }
+    ],
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/no-unsafe-return": "error",
+    "typescript/restrict-template-expressions": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+
+    "eslint/no-console": "error",
+    "react/react-in-jsx-scope": "off",
+    "eslint/no-underscore-dangle": ["error", { "allow": ["_tag"] }]
+  },
+  "overrides": [
+    {
+      "files": ["src/**"],
+      "rules": {
+        "kushi/no-throw": "error",
+        "kushi/no-try-catch": "error",
+        "kushi/layer-imports": "error"
+      }
+    },
+    {
+      "files": ["scripts/**", "lint/**", "*.config.ts", ".claude/**"],
+      "rules": { "eslint/no-console": "off" }
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  // Config files, scripts, and lint plugins that run in Node.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "types": ["node"],
+    "outDir": "node_modules/.cache/tsc/tools",
+    "tsBuildInfoFile": "node_modules/.cache/tsc/tools.tsbuildinfo"
+  },
+  "include": ["*.ts", "scripts", "lint"]
+}

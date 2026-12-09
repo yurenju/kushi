@@ -11,6 +11,16 @@ Kushi 用 `src/lib/result/` 裡自己寫的 Result library 處理錯誤，不用
 
 判斷不出來的時候，問自己：「使用者或外部環境做了什麼事，會讓這裡失敗？」答得出來就是預期錯誤，答不出來就是缺陷。
 
+## API 一覽
+
+都從 `src/lib/result/index.ts` import。
+
+- `ok(value)`、`err(error)` 建立 `Result`；`AsyncResult<T, E>` 就是 `Promise<Result<T, E>>`，`async` 函式直接回傳 `ok(...)` / `err(...)` 即可。
+- `match(value, handlers)` 依 `_tag` 分派，`Result` 和錯誤 union 都用它：`match(result, { Ok: ({ value }) => …, Err: ({ error }) => … })`。
+- `gen(function* () { const a = yield* stepA(); … return x; })` 回傳 `Result`；用 `async function*` 並對每個 `AsyncResult` 寫 `yield* await`，就回傳 `AsyncResult`。遇到第一個 `Err` 就停下並回傳它，generator 裡的 `finally` 仍會執行。
+- `panic(message, cause?)` 丟出 `Panic`；`unreachable(value)` 放在窮舉 `switch` 的 `default`，參數型別是 `never`。
+- `tryCatch(() => call(), (cause) => new SomeError(cause))` 包同步的例外；`fromPromise(promiseOrThunk, (cause) => new SomeError(cause))` 包 Promise 的 reject。兩者都不攔 `Panic`，缺陷會繼續往外丟。
+
 ## 錯誤的寫法
 
 - 每一種預期錯誤是一個帶 `_tag` 字串欄位的類別，`_tag` 和類別名稱相同，例如 `class FileNotFound { readonly _tag = "FileNotFound" }`，並帶上除錯需要的資料（路徑、原始錯誤）。
@@ -19,6 +29,6 @@ Kushi 用 `src/lib/result/` 裡自己寫的 Result library 處理錯誤，不用
 
 ## 和外部世界的邊界
 
-瀏覽器 API、第三方套件會 `throw` 或回傳會 reject 的 Promise，用 `tryCatch`（同步）或 `fromPromise`（非同步）包起來，把例外轉成具體的預期錯誤類別。`try/catch` 只出現在這兩個包裝函式裡，其他地方由 lint 擋下。
+瀏覽器 API、第三方套件會 `throw` 或回傳會 reject 的 Promise，用 `tryCatch`（同步）或 `fromPromise`（非同步）包起來，把例外轉成具體的預期錯誤類別。`try/catch` 只出現在這兩個包裝函式裡，`throw` 只出現在 `panic` / `unreachable` 裡，`src/` 的其他地方都由 lint（`kushi/no-try-catch`、`kushi/no-throw`）擋下。`scripts/`、`lint/` 這些在 Node 跑的工具不受這兩條規則限制。
 
 React 元件和編輯器的 view 層是命令式的程式碼，它們呼叫核心後拿到 `Result`，在呼叫的地方用 `match` 轉成 UI 狀態。

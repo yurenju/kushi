@@ -28,6 +28,7 @@ After each Edit/Write, a PostToolUse hook formats the file with oxfmt and lints 
 - A function can fail, or you wrap an external API → `docs/agents/errors.md`
 - Writing tests → `docs/agents/testing.md`
 - Touching the editor's input handling, or fixing a Chinese IME bug → `docs/agents/editor-input.md`
+- Before writing HTML, CSS, or using browser APIs → consult the `modern-web-guidance` skill
 
 ## Agent skills
 

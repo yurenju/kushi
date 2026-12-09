@@ -1,3 +1,12 @@
+## Project overview
+
+Start with `docs/overview.md` (goal, principles, roadmap, M1 scope), then `GLOSSARY.md` and `docs/adr/`.
+
+## Language
+
+- Docs (`docs/`, `GLOSSARY.md`, ADRs) are written in Traditional Chinese; give the English term the first time a domain term appears.
+- Code, comments, and commit messages are in English.
+
 ## Agent skills
 
 ### Issue tracker

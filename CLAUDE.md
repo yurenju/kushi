@@ -5,7 +5,8 @@ Start with `docs/overview.md` (goal, principles, roadmap, M1 scope), then `GLOSS
 ## Language
 
 - Docs (`docs/`, `GLOSSARY.md`, ADRs) are written in Traditional Chinese; give the English term the first time a domain term appears.
-- Code, comments, commit messages, and PRs are in English.
+- Code, comments, and commit messages are in English.
+- PR titles and descriptions are in Traditional Chinese; keep identifiers, commands, and file names as they are.
 
 ## Checks
 
@@ -29,6 +30,7 @@ After each Edit/Write, a PostToolUse hook formats the file with oxfmt and lints 
 - Writing tests → `docs/agents/testing.md`
 - Building UI or writing styles (colours, fonts, spacing, layout) → `docs/design-system.md`
 - Touching the editor's input handling, or fixing a Chinese IME bug → `docs/agents/editor-input.md`
+- Before writing HTML, CSS, or using browser APIs → consult the `modern-web-guidance` skill
 
 ## Agent skills
 

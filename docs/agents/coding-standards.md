@@ -32,8 +32,16 @@
 
 轉接器（Adapter）是一個方法都回傳 `AsyncResult` 的 interface，透過參數或建構子傳入。測試時傳入記憶體版本，不使用 DI 框架。
 
+## 瀏覽器支援
+
+- 預設可以使用 Baseline Newly available（新近可用）的功能，不寫 polyfill，也不寫 fallback。
+- Chromium 限定的 API，例如 File System Access、EditContext，只能用在本機模式（local mode）。
+- M1 只支援電腦上的 Chromium。M2 會上手機（包括 iOS Safari），但手機只走遠端模式（remote mode），所以遠端模式的程式碼不能依賴 Chromium 限定的 API。
+- 寫 HTML、CSS 或使用瀏覽器 API 之前，先查 `modern-web-guidance` skill，確認寫法是否現代、是否在 Baseline 範圍內。
+
 ## 語言
 
-- 識別字、程式碼註解、commit message、PR 都用英文。
+- 識別字、程式碼註解、commit message 都用英文。
+- PR 的標題和說明用繁體中文，識別字、指令、檔名照原樣保留。
 - `GLOSSARY.md`、ADR、`docs/` 底下的文件用繁體中文。
 - 領域概念的命名照 `GLOSSARY.md`。每個詞條都附有英文名稱，程式碼就用那個英文名稱。

@@ -21,6 +21,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          # v5 turns this on from `packageManager`, but pnpm does not exist
+          # until Corepack runs; the pnpm store is cached below instead.
+          package-manager-cache: false
       # Corepack (bundled with Node 24) installs the pnpm pinned in
       # `packageManager`, faster than pnpm/action-setup.
       - name: Enable Corepack

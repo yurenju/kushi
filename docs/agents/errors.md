@@ -11,6 +11,16 @@ Kushi 用 `src/lib/result/` 裡自己寫的 Result library 處理錯誤，不用
 
 判斷不出來的時候，問自己：「使用者或外部環境做了什麼事，會讓這裡失敗？」答得出來就是預期錯誤，答不出來就是缺陷。
 
+## API 一覽
+
+都從 `src/lib/result/index.ts` import。
+
+- `ok(value)`、`err(error)` 建立 `Result`；`AsyncResult<T, E>` 就是 `Promise<Result<T, E>>`，`async` 函式直接回傳 `ok(...)` / `err(...)` 即可。
+- `match(value, handlers)` 依 `_tag` 分派，`Result` 和錯誤 union 都用它：`match(result, { Ok: ({ value }) => …, Err: ({ error }) => … })`。
+- `gen(function* () { const a = yield* stepA(); … return x; })` 回傳 `Result`；用 `async function*` 並對每個 `AsyncResult` 寫 `yield* await`，就回傳 `AsyncResult`。遇到第一個 `Err` 就停下並回傳它。
+- `panic(message, cause?)` 丟出 `Panic`；`unreachable(value)` 放在窮舉 `switch` 的 `default`，參數型別是 `never`。
+- `tryCatch(() => call(), (cause) => new SomeError(cause))` 包同步的例外；`fromPromise(promiseOrThunk, (cause) => new SomeError(cause))` 包 Promise 的 reject。兩者都不攔 `Panic`，缺陷會繼續往外丟。
+
 ## 錯誤的寫法
 
 - 每一種預期錯誤是一個帶 `_tag` 字串欄位的類別，`_tag` 和類別名稱相同，例如 `class FileNotFound { readonly _tag = "FileNotFound" }`，並帶上除錯需要的資料（路徑、原始錯誤）。

@@ -11,7 +11,9 @@ Start with `docs/overview.md` (goal, principles, roadmap, M1 scope), then `GLOSS
 
 `pnpm check` is the one check command: type check, lint, tests. It must pass before you call work done. Its error messages say how to fix each problem; follow them. The Stop hook runs it too and blocks you on failure; if you are blocked once and still cannot make it pass, say plainly in your report what fails.
 
-The toolchain is still being set up in [#2](https://github.com/yurenju/kushi/issues/2); until it lands there is no `pnpm check` to run.
+First-time setup: `pnpm install`, then `pnpm exec playwright install chromium` for the browser tests.
+
+After each Edit/Write, a PostToolUse hook formats the file with oxfmt and lints it; fix any lint errors it reports right away. `pnpm format` formats the whole repo.
 
 ## Working rules
 

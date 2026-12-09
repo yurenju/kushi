@@ -1,0 +1,158 @@
+/* Kushi design tokens. Usage rules: docs/design-system.md. Generated from the design system's tokens.json; keep the two in sync. */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --paper: #f6f5f2;
+  --paper-sunk: #eceae6;
+  --paper-raised: #ffffff;
+  --label: #e3e1dc;
+  --code-bg: #ecebe7;
+  --image-bg: #e3e1dc;
+  --ink: #2b2a27;
+  --ink-quote: #5c5a56;
+  --ink-muted: #7d7a75;
+  --ink-meta: #9a9792;
+  --ink-faint: #b3b0aa;
+  --ink-dim: #c4c1bb;
+  --line: #e0ddd8;
+  --line-strong: #c9c6c0;
+  --line-control: var(--ink-muted);
+  --scrollbar: #cfccc6;
+  --accent: #2f6fb0;
+  --caret: var(--accent);
+  --focus-ring: var(--accent);
+  --selection: rgba(47, 111, 176, 0.22);
+  --highlight: rgba(47, 111, 176, 0.16);
+  --cell-current: rgba(47, 111, 176, 0.09);
+  --ok: #2f6b4f;
+  --warn: #8a5a00;
+  --warn-soft: #f6ead2;
+  --danger: #a3332a;
+  --danger-soft: #f6dfdb;
+  --scrim: rgba(43, 42, 39, 0.32);
+  --shadow-popover: 0 6px 18px rgba(43, 42, 39, 0.14);
+  --shadow-dialog: 0 16px 40px rgba(43, 42, 39, 0.18);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #17181b;
+  --paper-sunk: #1f2024;
+  --paper-raised: #24262b;
+  --label: #2a2c31;
+  --code-bg: #1d1e22;
+  --image-bg: #26282d;
+  --ink: #dedcd7;
+  --ink-quote: #b5b3ae;
+  --ink-muted: #8d8b86;
+  --ink-meta: #6a6864;
+  --ink-faint: #5f5d59;
+  --ink-dim: #55534f;
+  --line: #2a2c31;
+  --line-strong: #44464c;
+  --line-control: var(--ink-muted);
+  --scrollbar: #3a3c42;
+  --accent: #6fa3d8;
+  --caret: var(--accent);
+  --focus-ring: var(--accent);
+  --selection: rgba(111, 163, 216, 0.3);
+  --highlight: rgba(111, 163, 216, 0.26);
+  --cell-current: rgba(111, 163, 216, 0.12);
+  --ok: #86c3a2;
+  --warn: #e0b45c;
+  --warn-soft: #33291a;
+  --danger: #ef8f83;
+  --danger-soft: #3a2220;
+  --scrim: rgba(0, 0, 0, 0.55);
+  --shadow-popover: 0 6px 18px rgba(0, 0, 0, 0.25);
+  --shadow-dialog: 0 16px 48px rgba(0, 0, 0, 0.5);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #17181b;
+    --paper-sunk: #1f2024;
+    --paper-raised: #24262b;
+    --label: #2a2c31;
+    --code-bg: #1d1e22;
+    --image-bg: #26282d;
+    --ink: #dedcd7;
+    --ink-quote: #b5b3ae;
+    --ink-muted: #8d8b86;
+    --ink-meta: #6a6864;
+    --ink-faint: #5f5d59;
+    --ink-dim: #55534f;
+    --line: #2a2c31;
+    --line-strong: #44464c;
+    --line-control: var(--ink-muted);
+    --scrollbar: #3a3c42;
+    --accent: #6fa3d8;
+    --caret: var(--accent);
+    --focus-ring: var(--accent);
+    --selection: rgba(111, 163, 216, 0.3);
+    --highlight: rgba(111, 163, 216, 0.26);
+    --cell-current: rgba(111, 163, 216, 0.12);
+    --ok: #86c3a2;
+    --warn: #e0b45c;
+    --warn-soft: #33291a;
+    --danger: #ef8f83;
+    --danger-soft: #3a2220;
+    --scrim: rgba(0, 0, 0, 0.55);
+    --shadow-popover: 0 6px 18px rgba(0, 0, 0, 0.25);
+    --shadow-dialog: 0 16px 48px rgba(0, 0, 0, 0.5);
+  }
+}
+
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 48px;
+  --space-7: 120px;
+  --paragraph-gap: 0.9em;
+  --indent: 1.5em;
+  --marker-gap: 0.5em;
+  --level-gap: 0.6em;
+  --autospace: 0.25em;
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-item: 5px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-full: 999px;
+  --measure: 36em;
+  --sidebar-width: 240px;
+  --topbar-height: 40px;
+  --control-height: 32px;
+  --touch-target: 44px;
+  --compact-width: 720px;
+  --duration-focus: 100ms;
+  --duration-reveal: 120ms;
+  --duration-bar-in: 150ms;
+  --duration-bar-out: 300ms;
+  --duration-hover-delay: 500ms;
+  --duration-blink: 1100ms;
+  --font-sans: "IBM Plex Sans", "Noto Sans TC", sans-serif;
+  --font-serif: "Source Serif 4", "Noto Serif TC", serif;
+  --font-mono: "IBM Plex Mono", "Noto Sans TC", monospace;
+  --font-kai: "LXGW WenKai TC", "IBM Plex Sans", "Noto Sans TC", sans-serif;
+}
+
+/* Type styles */
+:root {
+  --note-h1: 600 25.5px/1.4 var(--font-sans);
+  --note-h2: 600 20.4px/1.4 var(--font-sans);
+  --note-body: 300 17px/1.8 var(--font-sans);
+  --note-table: 300 15px/1.6 var(--font-sans);
+  --note-code: 400 14px/1.7 var(--font-mono);
+  --note-caption: 400 13px/1.5 var(--font-sans);
+  --note-level: 400 11px/15px var(--font-sans);
+  --ui-body: 400 13px/20px var(--font-sans);
+  --ui-section: 400 12px/16px var(--font-sans);
+  --ui-url: 400 12px/1.5 var(--font-mono);
+  --ui-touch: 400 16px/24px var(--font-sans);
+}

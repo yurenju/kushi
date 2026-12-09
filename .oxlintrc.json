@@ -33,6 +33,7 @@
     "typescript/no-unnecessary-type-assertion": "error",
 
     "eslint/no-console": "error",
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
     "react/react-in-jsx-scope": "off",
     "eslint/no-underscore-dangle": ["error", { "allow": ["_tag"] }]
   },

@@ -30,8 +30,8 @@ describe("describing a line for rendering", () => {
       kind: "heading",
       level: 1,
       spans: [
-        { from: 0, to: 2, role: "heading-mark" },
-        { from: 2, to: 4, role: "text" },
+        { from: 0, to: 2, role: "heading-mark", styles: [] },
+        { from: 2, to: 4, role: "text", styles: [] },
       ],
     });
     for (const level of [1, 2, 3, 4, 5, 6]) {
@@ -41,7 +41,10 @@ describe("describing a line for rendering", () => {
   });
 
   test("# without a space after it is plain text, as in CommonMark", () => {
-    expect(describeLine("#標題")).toEqual({ kind: "body", spans: [{ from: 0, to: 3, role: "text" }] });
+    expect(describeLine("#標題")).toEqual({
+      kind: "body",
+      spans: [{ from: 0, to: 3, role: "text", styles: [] }],
+    });
     expect(describeLine("####### seven").kind).toBe("body");
     expect(describeLine("#hashtag and # later").kind).toBe("body");
   });
@@ -50,34 +53,128 @@ describe("describing a line for rendering", () => {
     expect(describeLine("##")).toEqual({
       kind: "heading",
       level: 2,
-      spans: [{ from: 0, to: 2, role: "heading-mark" }],
+      spans: [{ from: 0, to: 2, role: "heading-mark", styles: [] }],
     });
     expect(describeLine("   ### 三")).toEqual({
       kind: "heading",
       level: 3,
       spans: [
-        { from: 0, to: 7, role: "heading-mark" },
-        { from: 7, to: 8, role: "text" },
+        { from: 0, to: 7, role: "heading-mark", styles: [] },
+        { from: 7, to: 8, role: "text", styles: [] },
       ],
     });
     expect(describeLine("#\tTab")).toMatchObject({ kind: "heading", level: 1 });
     expect(describeLine("    # code").kind).toBe("body");
   });
 
+  test("**text** is strong; its ** stay as faint marks", () => {
+    expect(describeLine("**粗體**")).toEqual({
+      kind: "body",
+      spans: [
+        { from: 0, to: 2, role: "mark", styles: ["strong"] },
+        { from: 2, to: 4, role: "text", styles: ["strong"] },
+        { from: 4, to: 6, role: "mark", styles: ["strong"] },
+      ],
+    });
+  });
+
+  describe("inline styles, by CommonMark's delimiter rules on one line", () => {
+    /**
+     * The line as a compact string: marks in brackets, styled text in braces
+     * with its styles outermost first, plain text as it is.
+     */
+    const shape = (text: string): string =>
+      describeLine(text)
+        .spans.map((span) => {
+          const raw = text.slice(span.from, span.to);
+          if (span.role === "mark") return `[${raw}]`;
+          if (span.role === "heading-mark") return `(${raw})`;
+          return span.styles.length === 0 ? raw : `{${span.styles.join("+")}:${raw}}`;
+        })
+        .join("");
+
+    test("*text* is em and `text` is code, their delimiters faint marks", () => {
+      expect(shape("*斜體*")).toBe("[*]{em:斜體}[*]");
+      expect(shape("用 `git log` 看")).toBe("用 [`]{code:git log}[`] 看");
+      expect(describeLine("`x`").spans[0]).toEqual({
+        from: 0,
+        to: 1,
+        role: "mark",
+        styles: ["code"],
+      });
+    });
+
+    test("delimiters that are never closed are plain text", () => {
+      for (const text of ["**粗體", "*斜體", "斜體*", "`code", "**", "****", "a ** b"]) {
+        expect(shape(text)).toBe(text);
+      }
+      expect(shape("``a`")).toBe("``a`");
+      expect(shape("**a*")).toBe("*[*]{em:a}[*]");
+      expect(shape("***a**")).toBe("*[**]{strong:a}[**]");
+    });
+
+    test("* surrounded by spaces, as in a list or arithmetic, is plain text", () => {
+      expect(shape("* 清單")).toBe("* 清單");
+      expect(shape("2 * 3 * 4")).toBe("2 * 3 * 4");
+    });
+
+    test("* between ASCII letters or digits is plain text, so 2*3*4 stays arithmetic", () => {
+      expect(shape("2*3*4")).toBe("2*3*4");
+      expect(shape("a**b**c")).toBe("a**b**c");
+      expect(shape("用 *a* 和 *b*")).toBe("用 [*]{em:a}[*] 和 [*]{em:b}[*]");
+    });
+
+    test("* inside CJK text still emphasises, since Chinese has no spaces between words", () => {
+      expect(shape("中文*強調*中文")).toBe("中文[*]{em:強調}[*]中文");
+      expect(shape("這是**粗體**，對吧")).toBe("這是[**]{strong:粗體}[**]，對吧");
+    });
+
+    test("emphasis nests: ***both***, em inside strong, strong inside em", () => {
+      expect(shape("***粗斜***")).toBe("[*][**]{em+strong:粗斜}[**][*]");
+      expect(shape("**粗*斜*粗**")).toBe("[**]{strong:粗}[*]{strong+em:斜}[*]{strong:粗}[**]");
+      expect(shape("*a **b** c*")).toBe("[*]{em:a }[**]{em+strong:b}[**]{em: c}[*]");
+    });
+
+    test("the rule of three: a delimiter that can open and close does not pair across ** wrongly", () => {
+      expect(shape("*甲**乙**丙*")).toBe("[*]{em:甲}[**]{em+strong:乙}[**]{em:丙}[*]");
+      expect(shape("*甲**乙*")).toBe("[*]{em:甲**乙}[*]");
+    });
+
+    test("code spans take precedence over emphasis; * inside code is plain", () => {
+      expect(shape("*a `*` b*")).toBe("[*]{em:a }[`]{em+code:*}[`]{em: b}[*]");
+      expect(shape("`a*b`*c*")).toBe("[`]{code:a*b}[`][*]{em:c}[*]");
+      expect(shape("*a`b*`c")).toBe("*a[`]{code:b*}[`]c");
+      expect(shape("``a`b``")).toBe("[``]{code:a`b}[``]");
+    });
+
+    test("a backslash keeps the next * or ` plain", () => {
+      expect(shape("\\*a*")).toBe("\\*a*");
+      expect(shape("\\`a`")).toBe("\\`a`");
+    });
+
+    test("heading text carries inline styles too", () => {
+      expect(shape("## **粗** 標題")).toBe("(## )[**]{strong:粗}[**] 標題");
+    });
+
+    test("emphasis never spans lines: * on the next line leaves this one alone", () => {
+      const [first, second] = describeDocument(parseDocument("*開頭\n結尾*"));
+      expect(first).toEqual(describeLine("*開頭"));
+      expect(first?.spans.map((span) => span.role)).toEqual(["text"]);
+      expect(second?.spans.map((span) => span.role)).toEqual(["text"]);
+    });
+  });
+
   test("its spans cover the whole line, in order, without gaps or overlaps", () => {
     fc.assert(
-      fc.property(
-        lineText,
-        (text) => {
-          let next = 0;
-          for (const span of describeLine(text).spans) {
-            expect(span.from).toBe(next);
-            expect(span.to).toBeGreaterThan(span.from);
-            next = span.to;
-          }
-          expect(next).toBe(text.length);
-        },
-      ),
+      fc.property(lineText, (text) => {
+        let next = 0;
+        for (const span of describeLine(text).spans) {
+          expect(span.from).toBe(next);
+          expect(span.to).toBeGreaterThan(span.from);
+          next = span.to;
+        }
+        expect(next).toBe(text.length);
+      }),
     );
   });
 

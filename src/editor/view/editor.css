@@ -115,6 +115,46 @@
   display: none;
 }
 
+/*
+ * Inline styles. Their marks (**, *, `) always show, faint, so moving the
+ * caret in and out never changes the layout.
+ */
+.kushi-mark {
+  color: var(--ink-faint);
+}
+
+.kushi-strong {
+  font-weight: 600;
+}
+
+/*
+ * Chinese has no italic, and slanting it distorts the strokes. Inside *em*,
+ * Chinese takes the kai face (font-kai) and the rest the font's true italic.
+ * "Kushi Kai" is font-kai's face limited to CJK, so Latin falls through to
+ * the body font. Synthesis is off so a missing face never slants Chinese.
+ */
+@font-face {
+  font-family: "Kushi Kai";
+  src: local("LXGW WenKai TC"), local("LXGWWenKaiTC-Regular");
+  unicode-range:
+    U+2E80-2FFF, U+3000-303F, U+3100-31BF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF,
+    U+20000-2FA1F;
+}
+
+.kushi-em {
+  font-family: "Kushi Kai", var(--font-sans);
+  font-style: italic;
+  font-synthesis-style: none;
+}
+
+/* Inline code: mono at .88em on code-bg, backticks included. */
+.kushi-code {
+  border-radius: var(--radius-sm);
+  background: var(--code-bg);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+
 .kushi-caret {
   position: absolute;
   inset-block-start: 0;

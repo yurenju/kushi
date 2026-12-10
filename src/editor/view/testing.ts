@@ -25,6 +25,9 @@ const TOKENS: Readonly<Record<string, string>> = {
   "--ink-muted": "#7d7a75",
   "--ink-faint": "#b3b0aa",
   "--label": "#e3e1dc",
+  "--code-bg": "#ecebe7",
+  "--font-sans": "sans-serif",
+  "--font-mono": "monospace",
 };
 
 const mounted: EditorView[] = [];

@@ -1,19 +1,30 @@
 import type { EditorDocument } from "./document.ts";
+import { type InlineStyle, parseInline } from "./inline.ts";
+
+export type { InlineStyle } from "./inline.ts";
 
 /**
  * What a range of a line is, for drawing.
  *
- * - `text`: plain content.
+ * - `text`: content.
  * - `heading-mark`: a heading's opening `#`s with the indent before and the
  *   spaces after them. Drawn as the hanging level marker, not inline.
- *
- * Later kinds of Live Rendering add roles for inline marks (`**`, `` ` ``)
- * and styled content (bold, italic, inline code).
+ * - `mark`: an inline delimiter (`**`, `*`, `` ` ``) of a closed pair. Always
+ *   drawn, faint, so the layout never changes as the caret moves.
  */
-export type SpanRole = "text" | "heading-mark";
+export type SpanRole = "text" | "heading-mark" | "mark";
 
-/** A range `[from, to)` of a line's text, in UTF-16 code units. */
-export type Span = { readonly from: number; readonly to: number; readonly role: SpanRole };
+/**
+ * A range `[from, to)` of a line's text, in UTF-16 code units, with the
+ * inline styles it is inside, outermost first. A pair's own marks carry its
+ * style: the `**` of `**粗體**` are strong too.
+ */
+export type Span = {
+  readonly from: number;
+  readonly to: number;
+  readonly role: SpanRole;
+  readonly styles: readonly InlineStyle[];
+};
 
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
@@ -27,6 +38,8 @@ export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
  *   the line), as CommonMark has it. Its first span is the `heading-mark`.
  * - `body`: ordinary text. Markdown that is not rendered yet (lists, links,
  *   `[[ ]]`) is body text.
+ *
+ * Headings and body text carry inline styles: code spans, `*em*`, `**strong**`.
  */
 export type LineDescription =
   | { readonly kind: "blank" | "body"; readonly spans: readonly Span[] }
@@ -39,12 +52,37 @@ const HEADING_OPENING = /^ {0,3}(#{1,6})(?:[ \t]+|$)/;
 
 const LEVELS = [1, 2, 3, 4, 5, 6] as const;
 
-/** Plain text spans for `[from, to)`, none when the range is empty. */
-const textSpans = (from: number, to: number): Span[] =>
-  from < to ? [{ from, to, role: "text" }] : [];
+/**
+ * The spans of `text[from, to)` with its inline styles, cut wherever a mark
+ * or a styled range starts or ends. None when the range is empty.
+ */
+const inlineSpans = (text: string, from: number, to: number): Span[] => {
+  const { ranges, marks } = parseInline(text, from, to);
+  const cuts = new Set([from, to]);
+  for (const range of [...ranges, ...marks]) cuts.add(range.from).add(range.to);
+  const points = [...cuts].toSorted((a, b) => a - b);
+  const outermostFirst = ranges.toSorted((a, b) => a.from - b.from || b.to - a.to);
+  const spans: Span[] = [];
+  for (const [index, start] of points.slice(0, -1).entries()) {
+    const end = points[index + 1] ?? to;
+    const inside = (range: { from: number; to: number }) => range.from <= start && end <= range.to;
+    const styles = new Set(outermostFirst.filter(inside).map((range) => range.style));
+    spans.push({
+      from: start,
+      to: end,
+      role: marks.some(inside) ? "mark" : "text",
+      styles: [...styles],
+    });
+  }
+  return spans;
+};
 
 export const describeLine = (text: string): LineDescription => {
-  if (BLANK.test(text)) return { kind: "blank", spans: textSpans(0, text.length) };
+  if (BLANK.test(text)) {
+    const spans: Span[] =
+      text === "" ? [] : [{ from: 0, to: text.length, role: "text", styles: [] }];
+    return { kind: "blank", spans };
+  }
   const heading = HEADING_OPENING.exec(text);
   const level = LEVELS[(heading?.[1]?.length ?? 0) - 1];
   if (heading !== null && level !== undefined) {
@@ -52,10 +90,13 @@ export const describeLine = (text: string): LineDescription => {
     return {
       kind: "heading",
       level,
-      spans: [{ from: 0, to: markEnd, role: "heading-mark" }, ...textSpans(markEnd, text.length)],
+      spans: [
+        { from: 0, to: markEnd, role: "heading-mark", styles: [] },
+        ...inlineSpans(text, markEnd, text.length),
+      ],
     };
   }
-  return { kind: "body", spans: textSpans(0, text.length) };
+  return { kind: "body", spans: inlineSpans(text, 0, text.length) };
 };
 
 /** How to draw each line of a note, in order. */

@@ -5,6 +5,7 @@ import {
   createState,
   type EditorState,
   type Selection,
+  selectedText,
   serializeDocument,
   setSelection,
 } from "../core/index.ts";
@@ -75,6 +76,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
 
   const detachInput = attachInput(element, {
     onCommand: run,
+    selectedText: () => selectedText(syncedState()),
     onSelectionChange: () => {
       if (composition === undefined) state = syncedState();
       caret.update();

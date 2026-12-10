@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kushi",
+  "compatibility_date": "2026-12-10",
+  // Static assets only, no Worker code yet; add `main` when Kushi needs a backend.
+  "assets": {
+    "directory": "./dist",
+    // Unknown paths get index.html, so client-side routes work on a fresh load.
+    "not_found_handling": "single-page-application",
+  },
+  // Served at kushi.<subdomain>.workers.dev until there is a custom domain.
+  "workers_dev": true,
+  // PR previews: `wrangler versions upload --preview-alias pr-<n>` in CI.
+  "preview_urls": true,
+}

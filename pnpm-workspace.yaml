@@ -1,0 +1,5 @@
+# Install scripts pnpm may run. esbuild and workerd come with wrangler; we
+# only deploy static assets, which needs neither (Vite 8 does not use esbuild).
+allowBuilds:
+  esbuild: false
+  workerd: false

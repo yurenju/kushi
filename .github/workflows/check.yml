@@ -4,13 +4,18 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Lets scripts/setup-cloudflare.sh trigger the first deploy on main.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: check-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push to a PR makes the older run moot, but a deploy on main must
+  # never stop halfway. On main a new run waits for the running one; GitHub
+  # keeps only the newest waiting run, which is the one worth deploying.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -18,26 +23,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          # v5 turns this on from `packageManager`, but pnpm does not exist
-          # until Corepack runs; the pnpm store is cached below instead.
-          package-manager-cache: false
-      # Corepack (bundled with Node 24) installs the pnpm pinned in
-      # `packageManager`, faster than pnpm/action-setup.
-      - name: Enable Corepack
-        run: corepack enable
-      - name: Read pnpm store path
-        id: pnpm-store
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - name: Cache pnpm store
-        uses: actions/cache@v4
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-${{ runner.os }}-
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       # The runner image already has Chromium's shared libraries, so we skip
       # `--with-deps` (its apt run cost ~30s, and over 2 minutes on a slow
       # mirror). We only add a CJK font, so Chinese text renders like it does
@@ -79,3 +65,75 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install --only-shell chromium
       - run: pnpm check
+
+  # Production: kushi.<subdomain>.workers.dev. See docs/deploy.md.
+  deploy:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      KUSHI_COMMIT_SHA: ${{ github.sha }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: pnpm build
+      - run: node scripts/verify-dist.ts
+      - run: pnpm exec wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  # PR preview: pr-<number>-kushi.<subdomain>.workers.dev, linked from one PR
+  # comment that each run updates. PRs from forks get no secrets, so they
+  # skip this job.
+  preview:
+    needs: check
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      # The PR head, not GITHUB_SHA: that is GitHub's merge commit, which the
+      # PR page never shows.
+      KUSHI_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: pnpm build
+      - run: node scripts/verify-dist.ts
+      - name: Upload preview version
+        id: upload
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-output.ndjson
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          pnpm exec wrangler versions upload --preview-alias "pr-$PR_NUMBER"
+          url="$(jq -r 'select(.type == "version-upload") | .preview_alias_url // empty' "$WRANGLER_OUTPUT_FILE_PATH")"
+          if [ -z "$url" ]; then
+            echo "::error::wrangler did not report a preview alias URL; is preview_urls on in wrangler.jsonc?"
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Comment the preview URL on the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          URL: ${{ steps.upload.outputs.url }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          marker="<!-- kushi-preview -->"
+          body="$(printf '%s\n預覽網址：%s\n\n最後部署的 commit：`%s`' "$marker" "$URL" "${SHA:0:7}")"
+          id="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)"
+          if [ -n "$id" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
+          else
+            gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" -f body="$body" > /dev/null
+          fi

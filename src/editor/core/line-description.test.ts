@@ -67,6 +67,50 @@ describe("describing a line for rendering", () => {
     expect(describeLine("    # code").kind).toBe("body");
   });
 
+  test("#s at the end of a heading, after a space, close it: faint marks, not heading text", () => {
+    expect(describeLine("# 標題 ##")).toEqual({
+      kind: "heading",
+      level: 1,
+      spans: [
+        { from: 0, to: 2, role: "heading-mark", styles: [] },
+        { from: 2, to: 5, role: "text", styles: [] },
+        { from: 5, to: 7, role: "mark", styles: [] },
+      ],
+    });
+    expect(describeLine("## 標題 #  \t")).toEqual({
+      kind: "heading",
+      level: 2,
+      spans: [
+        { from: 0, to: 3, role: "heading-mark", styles: [] },
+        { from: 3, to: 6, role: "text", styles: [] },
+        { from: 6, to: 7, role: "mark", styles: [] },
+        { from: 7, to: 10, role: "text", styles: [] },
+      ],
+    });
+  });
+
+  test("a heading of only #s is empty: the second run closes it", () => {
+    expect(describeLine("### ###")).toEqual({
+      kind: "heading",
+      level: 3,
+      spans: [
+        { from: 0, to: 4, role: "heading-mark", styles: [] },
+        { from: 4, to: 7, role: "mark", styles: [] },
+      ],
+    });
+    expect(describeLine("# #").spans.map((span) => span.role)).toEqual(["heading-mark", "mark"]);
+  });
+
+  test("#s that touch the text, are escaped, or are followed by text are heading text", () => {
+    for (const text of ["# foo#", "# foo \\#", "## a ## b", "# 標題#"]) {
+      const description = describeLine(text);
+      expect(description.kind).toBe("heading");
+      expect(description.spans.slice(1)).toEqual([
+        { from: description.spans[0]?.to, to: text.length, role: "text", styles: [] },
+      ]);
+    }
+  });
+
   test("**text** is strong; its ** stay as faint marks", () => {
     expect(describeLine("**粗體**")).toEqual({
       kind: "body",

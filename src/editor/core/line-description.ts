@@ -9,8 +9,9 @@ export type { InlineStyle } from "./inline.ts";
  * - `text`: content.
  * - `heading-mark`: a heading's opening `#`s with the indent before and the
  *   spaces after them. Drawn as the hanging level marker, not inline.
- * - `mark`: an inline delimiter (`**`, `*`, `` ` ``) of a closed pair. Always
- *   drawn, faint, so the layout never changes as the caret moves.
+ * - `mark`: an inline delimiter (`**`, `*`, `` ` ``) of a closed pair, or a
+ *   heading's closing `#`s. Always drawn, faint, so the layout never changes
+ *   as the caret moves.
  */
 export type SpanRole = "text" | "heading-mark" | "mark";
 
@@ -35,7 +36,8 @@ export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
  * - `blank`: empty or whitespace only; the break between two paragraphs.
  *   Drawn only `paragraph-gap` tall.
  * - `heading`: an ATX heading (`#` to `######`, then a space or the end of
- *   the line), as CommonMark has it. Its first span is the `heading-mark`.
+ *   the line), as CommonMark has it. Its first span is the `heading-mark`;
+ *   an optional closing sequence of `#`s at the end is a `mark`.
  * - `body`: ordinary text. Markdown that is not rendered yet (lists, links,
  *   `[[ ]]`) is body text.
  *
@@ -49,6 +51,14 @@ const BLANK = /^[ \t]*$/;
 
 /** Up to three spaces of indent, one to six `#`, then spaces or tabs or the end of the line. */
 const HEADING_OPENING = /^ {0,3}(#{1,6})(?:[ \t]+|$)/;
+
+/**
+ * A heading's optional closing sequence, matched against the text after its
+ * opening: a run of `#` at the end of the line, before only spaces or tabs,
+ * and either right after the opening (whose spaces separate it) or after a
+ * space or tab.
+ */
+const HEADING_CLOSING = /(?:^|[ \t])(#+)[ \t]*$/;
 
 const LEVELS = [1, 2, 3, 4, 5, 6] as const;
 
@@ -87,12 +97,24 @@ export const describeLine = (text: string): LineDescription => {
   const level = LEVELS[(heading?.[1]?.length ?? 0) - 1];
   if (heading !== null && level !== undefined) {
     const markEnd = heading[0].length;
+    const closing = HEADING_CLOSING.exec(text.slice(markEnd));
+    const closingFrom =
+      closing === null ? text.length : markEnd + closing.index + closing[0].indexOf("#");
+    const closingTo = closingFrom + (closing?.[1]?.length ?? 0);
+    const closingSpans: Span[] = [];
+    if (closingTo > closingFrom) {
+      closingSpans.push({ from: closingFrom, to: closingTo, role: "mark", styles: [] });
+    }
+    if (text.length > closingTo) {
+      closingSpans.push({ from: closingTo, to: text.length, role: "text", styles: [] });
+    }
     return {
       kind: "heading",
       level,
       spans: [
         { from: 0, to: markEnd, role: "heading-mark", styles: [] },
-        ...inlineSpans(text, markEnd, text.length),
+        ...inlineSpans(text, markEnd, closingFrom),
+        ...closingSpans,
       ],
     };
   }

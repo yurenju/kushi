@@ -1,6 +1,6 @@
 # 設計系統
 
-Token 的值在 [`src/app/styles/tokens.css`](../src/app/styles/tokens.css)，以 CSS 變數提供，淺色、深色兩套，預設跟隨系統（`prefers-color-scheme`），也可以在 `<html>` 上用 `data-theme="light"` 或 `"dark"` 指定。下文提到的 token 名稱，在 CSS 裡就是 `var(--名稱)`；字級樣式是 `font` 的簡寫，例如 `font: var(--note-body)`。`compact-width` 不能用在 media query 裡，要寫死成 720px。
+Token 的值在 [`src/app/styles/tokens.css`](../src/app/styles/tokens.css)，以 CSS 變數提供，淺色、深色兩套，預設跟隨系統（`prefers-color-scheme`），也可以在 `<html>` 上用 `data-theme="light"` 或 `"dark"` 指定。使用者用深淺色切換（見 AppShell）選的就是寫在這裡，並存在 localStorage 的 `kushi-theme`，`index.html` 在第一次繪製前套用。下文提到的 token 名稱，在 CSS 裡就是 `var(--名稱)`；字級樣式是 `font` 的簡寫，例如 `font: var(--note-body)`。`compact-width` 不能用在 media query 裡，要寫死成 720px。
 
 Kushi 是一個人用的知識整理系統，一切從筆記出發。這份設計系統涵蓋 M1（電腦上的筆記 app）與 M2（遠端模式與手機）。寫作畫面的外觀已經定案，這裡照定案整理成 tokens 與元件；還沒討論過的部分（對話框、通知、同步狀態、手機版）標成**未定案**，是先提出的做法，做到時再確認。
 
@@ -105,7 +105,8 @@ Kushi 是一個人用的知識整理系統，一切從筆記出發。這份設�
 - 側欄打開時，文字欄在側欄以外的空間置中，所以開關側欄時文字欄會移動一次。
 - **沉浸**：側欄收起後打第一個字，頂列在 `duration-bar-out` 內淡出，畫面只剩文字欄；移動滑鼠或滑到視窗頂端時在 `duration-bar-in` 內淡入。淡出時不能點。側欄打開時打字，只有頂列淡出，側欄不淡出。
 - **字數**：右下角一個 `ink-meta` 的數字，跟著頂列一起淡出。點一下切換字元數或閱讀時間；選取文字時改算選取範圍。字數以字元計。
-- 沒有任何常駐按鈕、工具列或狀態列。捲軸細，用 `scrollbar`。
+- 沒有任何常駐按鈕、工具列或狀態列，唯一的例外是下面的深淺色切換。捲軸細，用 `scrollbar`。
+- **深淺色切換**：右下角 commit 標示左邊一個 12px 的半圓圖示按鈕，`ink-meta`，hover 時 `ink-muted`，沒有外框和底色，內距 `space-1`，和 commit 標示相隔 `space-1`。點一下換成畫面上目前主題的相反；換回和系統相同的主題時不記下選擇，改回跟隨系統。按鈕的名稱是「深色」，用 `aria-pressed` 表示目前是否為深色；鍵盤可以操作，`focus-ring` 畫在按鈕內側。用滑鼠點時不搶走編輯器的焦點，游標和選取留在原處。**（未定案）**之後有設定畫面時，可能移進設定裡。
 
 ### FileTree
 
@@ -237,7 +238,7 @@ GFM 表格，預設一直顯示成表格，在格子裡直接編輯。
 
 #### 規則
 
-- 寫作畫面上沒有常駐按鈕；按鈕只出現在頂列、對話框、通知和空狀態。頂列上的按鈕不加外框。
+- 寫作畫面上沒有常駐按鈕（例外：AppShell 的深淺色切換）；按鈕只出現在頂列、對話框、通知和空狀態。頂列上的按鈕不加外框。
 - 強調色不用在按鈕上。**（未定案）**一個畫面真的需要一個主要動作時，用主要按鈕：`ink` 底、`paper` 字。
 - **（未定案）**危險按鈕（`danger` 字與框）只給不可復原的動作，文字直接說會發生什麼：「刪除」，不用「確定」。
 - 最小高度 `control-height`；手機上（未定案）至少 `touch-target` 見方。只有圖示的按鈕要有 `aria-label`。

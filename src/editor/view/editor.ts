@@ -5,7 +5,7 @@ import "@fontsource/lxgw-wenkai-tc/300.css";
 import "@fontsource/lxgw-wenkai-tc/400.css";
 import "@fontsource/lxgw-wenkai-tc/700.css";
 import "./editor.css";
-import { fromPromise } from "../../lib/result/index.ts";
+import { fromPromise, match } from "../../lib/result/index.ts";
 import {
   applyCommand,
   caret as caretAt,
@@ -231,10 +231,16 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     if (opening == null) return;
     const line = lineElementsOf(element).findIndex((candidate) => candidate === opening);
     const content = codeBlockContent(state.note, line);
-    // A failed write leaves nothing to undo: the note is unchanged, and pressing again retries.
     void fromPromise(
       () => navigator.clipboard.writeText(content),
       (cause) => new ClipboardWriteFailed(cause),
+    ).then((result) =>
+      match(result, {
+        Ok: () => {},
+        // No message for a failed write: the note is unchanged, nothing is
+        // left to undo, and pressing the button again retries.
+        Err: ({ error }) => match(error, { ClipboardWriteFailed: () => {} }),
+      }),
     );
   };
   element.addEventListener("mousedown", onMouseDown);

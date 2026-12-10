@@ -7,6 +7,7 @@ import {
   isCollapsed,
   type LineChange,
   lineText,
+  listIndentUnit,
   type Selection,
   type Span,
 } from "../core/index.ts";
@@ -22,6 +23,15 @@ export const HEADING_MARK_CLASS = "kushi-heading-mark";
  * `#`s show instead of the level marker.
  */
 const SOURCE_ATTRIBUTE = "data-show-source";
+
+/**
+ * Holds a list marker and the indent before it, drawn faint and hanging
+ * outside the text, `marker-gap` left of it (see editor.css).
+ */
+const LINE_MARK_CLASS = "kushi-line-mark";
+
+/** Holds the whitespace right before a line's text, hanging just left of it, unseen. */
+const HANGING_SPACE_CLASS = "kushi-hanging-space";
 
 /** Holds an inline delimiter (`**`, `*`, `` ` ``), always drawn faint. */
 const MARK_CLASS = "kushi-mark";
@@ -46,6 +56,15 @@ const wrap = (raw: string, classes: readonly string[]): Node => {
   return element;
 };
 
+/** `raw` in an element of `className` that is drawn outside the line's text flow. */
+const hanging = (raw: string, className: string): HTMLElement => {
+  const element = document.createElement("span");
+  element.className = className;
+  element.setAttribute(HANGING_ATTRIBUTE, "");
+  element.append(raw);
+  return element;
+};
+
 /**
  * Draws one span of a line. Inside a code span, the strong and em styles
  * are on the code element around it, so they are left off here.
@@ -58,13 +77,12 @@ const renderSpan = (text: string, span: Span, inCode: boolean): Node => {
       return wrap(raw, classes);
     case "mark":
       return wrap(raw, [...classes, MARK_CLASS]);
-    case "heading-mark": {
-      const mark = document.createElement("span");
-      mark.className = HEADING_MARK_CLASS;
-      mark.setAttribute(HANGING_ATTRIBUTE, "");
-      mark.append(raw);
-      return mark;
-    }
+    case "heading-mark":
+      return hanging(raw, HEADING_MARK_CLASS);
+    case "line-mark":
+      return hanging(raw, LINE_MARK_CLASS);
+    case "hanging-space":
+      return hanging(raw, HANGING_SPACE_CLASS);
     default:
       return unreachable(span.role);
   }
@@ -97,13 +115,17 @@ const renderSpans = (text: string, spans: readonly Span[]): Node[] => {
 /**
  * Draws one line of raw text as an element. Its text content is exactly the
  * line's raw text; an empty line holds a `<br>` so the caret can sit on it.
+ * `indentUnit` is the note's list indent (`listIndentUnit`).
  */
-export const renderLine = (text: string): HTMLElement => {
-  const description = describeLine(text);
+export const renderLine = (text: string, indentUnit: number): HTMLElement => {
+  const description = describeLine(text, indentUnit);
   const element = document.createElement("div");
   element.className = LINE_CLASS;
   element.dataset["kind"] = description.kind;
   if (description.kind === "heading") element.dataset["level"] = String(description.level);
+  if (description.kind === "list-item" || description.kind === "list-continuation") {
+    element.style.setProperty("--list-level", String(description.level));
+  }
   if (text === "") {
     element.append(document.createElement("br"));
   } else {
@@ -112,20 +134,38 @@ export const renderLine = (text: string): HTMLElement => {
   return element;
 };
 
+/** The note's list indent unit, which sets the level of every indented list line. */
+const indentUnitOf = (note: NoteText): number =>
+  listIndentUnit(note.lines.map((line) => line.text));
+
+/** Where `root` keeps the indent unit its lines were drawn with. */
+const INDENT_UNIT_KEY = "indentUnit";
+
 /** Draws every line of the note into `root`. */
 export const renderNote = (root: HTMLElement, note: NoteText): void => {
-  root.replaceChildren(...note.lines.map((line) => renderLine(line.text)));
+  const unit = indentUnitOf(note);
+  root.dataset[INDENT_UNIT_KEY] = String(unit);
+  root.replaceChildren(...note.lines.map((line) => renderLine(line.text, unit)));
 };
 
-/** Redraws only the lines an edit touched; every other line element stays as it is. */
+/**
+ * Redraws only the lines an edit touched; every other line element stays as
+ * it is. When the edit changed the note's indent unit, every line's level
+ * may have changed, so the whole note is redrawn.
+ */
 export const renderChange = (root: HTMLElement, note: NoteText, change: LineChange): void => {
   const { from, removed, inserted } = change;
   if (removed === 0 && inserted === 0) return;
+  const unit = indentUnitOf(note);
+  if (root.dataset[INDENT_UNIT_KEY] !== String(unit)) {
+    renderNote(root, note);
+    return;
+  }
   const old = Array.from(root.children).slice(from, from + removed);
   if (old.length !== removed) {
     panic(`the editor draws ${root.children.length} lines; an edit replaced ${from}+${removed}`);
   }
-  const fresh = note.lines.slice(from, from + inserted).map((line) => renderLine(line.text));
+  const fresh = note.lines.slice(from, from + inserted).map((line) => renderLine(line.text, unit));
   const next = root.children[from + removed] ?? null;
   for (const element of old) element.remove();
   const fragment = new DocumentFragment();

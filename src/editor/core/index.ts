@@ -19,8 +19,10 @@ export {
   serializeNoteText,
 } from "./note-text.ts";
 export {
+  DEFAULT_INDENT_UNIT,
   describeLine,
   headingMarkEnd,
+  listIndentUnit,
   type HeadingLevel,
   type InlineStyle,
   type LineDescription,

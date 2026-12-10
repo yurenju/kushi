@@ -122,6 +122,39 @@
 }
 
 /*
+ * Lists (ListBlock): every level, the first too, is indented one `indent`,
+ * so wrapped text lines up under the item's text. The marker and the indent
+ * before it hang outside the text, faint, their right edge `marker-gap` left
+ * of the text; the spaces after the marker hang right before the text,
+ * unseen. A continuation line's indent hangs the same way. --list-level is
+ * set on each list line by render.ts. Only the text's left edge depends on
+ * the level, so moving the caret moves nothing.
+ */
+.kushi-line[data-kind="list-item"],
+.kushi-line[data-kind="list-continuation"] {
+  --list-text-start: calc(var(--list-level) * var(--indent));
+
+  padding-inline-start: var(--list-text-start);
+}
+
+.kushi-line-mark,
+.kushi-hanging-space {
+  position: absolute;
+  inset-block-start: 0;
+  white-space: pre;
+}
+
+.kushi-line-mark {
+  inset-inline-end: calc(100% - var(--list-text-start) + var(--marker-gap));
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.kushi-hanging-space {
+  inset-inline-end: calc(100% - var(--list-text-start));
+}
+
+/*
  * Inline styles. Their marks (**, *, `) always show, faint, so moving the
  * caret in and out never changes the layout.
  */

@@ -138,6 +138,48 @@ describe("lists", () => {
   });
 });
 
+describe("editing a list", () => {
+  test("Enter continues the list, and Enter on the empty item leaves it", async () => {
+    const view = mount("- 一");
+    await placeCaret(view, 0, 3);
+    await userEvent.keyboard("{Enter}二{Enter}{Enter}正文");
+    expect(view.text()).toBe("- 一\n- 二\n正文");
+    expect(lineAt(view, 1).dataset["kind"]).toBe("list-item");
+    expect(lineAt(view, 2).dataset["kind"]).toBe("body");
+  });
+
+  test("Shift+Enter breaks the line inside the item, its text lined up with the item's", async () => {
+    const view = mount("- 一");
+    await placeCaret(view, 0, 3);
+    await userEvent.keyboard("{Shift>}{Enter}{/Shift}續");
+    expect(view.text()).toBe("- 一\n  續");
+    expect(charBox(view, 1, 2).left).toBeCloseTo(charBox(view, 0, 2).left, 0);
+  });
+
+  test("Tab and Shift+Tab move an item a level in and out, the caret staying in its text", async () => {
+    const view = mount("- 一\n- 二");
+    await placeCaret(view, 1, 3);
+    await userEvent.keyboard("{Tab}");
+    expect(view.text()).toBe("- 一\n  - 二");
+    expect(view.state().selection).toEqual(caret(1, 5));
+    expect(charBox(view, 1, 4).left).toBeCloseTo(marginOf(view) + 2 * INDENT, 0);
+    expect(document.activeElement).toBe(view.element);
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(view.text()).toBe("- 一\n- 二");
+    expect(view.state().selection).toEqual(caret(1, 3));
+  });
+
+  test("outside a list, Tab moves the focus on as usual and changes nothing", async () => {
+    const view = mount("正文");
+    const after = document.createElement("button");
+    document.body.append(after);
+    await placeCaret(view, 0, 1);
+    await userEvent.keyboard("{Tab}");
+    expect(view.text()).toBe("正文");
+    expect(document.activeElement).toBe(after);
+  });
+});
+
 describe("the layout does not jump", () => {
   const NOTE = [
     "清單之前的正文。",

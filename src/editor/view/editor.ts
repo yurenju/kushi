@@ -10,6 +10,7 @@ import {
   type Command,
   createState,
   type EditorState,
+  indentsItems,
   type Selection,
   selectAll,
   selectedText,
@@ -91,6 +92,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     onCommand: applyAndRender,
     selectedText: () => selectedText(syncedState()),
     onSelectAll: () => select(selectAll(state).selection),
+    indentsItems: () => indentsItems(syncedState()),
     onSelectionChange: () => {
       if (composition === undefined) {
         state = syncedState();

@@ -39,9 +39,12 @@ describe("code blocks, found by scanning the whole note", () => {
     });
   });
 
-  test("content is shown as written: no #, -, ** or ` is parsed inside", () => {
-    const lines = describeNote("```\n# 不是標題\n- 不是清單\n**不是粗體** `x`\n```");
-    for (const [index, text] of ["# 不是標題", "- 不是清單", "**不是粗體** `x`"].entries()) {
+  test("content is shown as written: no #, -, **, ` or [[ ]] is parsed inside", () => {
+    const lines = describeNote(
+      "```\n# 不是標題\n- 不是清單\n**不是粗體** `x`\n[[不是連結#標題|別名]]\n```",
+    );
+    const contents = ["# 不是標題", "- 不是清單", "**不是粗體** `x`", "[[不是連結#標題|別名]]"];
+    for (const [index, text] of contents.entries()) {
       expect(lines[index + 1]).toEqual({
         kind: "code-block",
         part: "content",

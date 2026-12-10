@@ -4,6 +4,7 @@ export {
   createState,
   type Edit,
   type EditorState,
+  indentsItems,
   type LineChange,
   selectAll,
   selectedText,

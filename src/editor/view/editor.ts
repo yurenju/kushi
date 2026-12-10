@@ -12,6 +12,7 @@ import {
   type Command,
   createState,
   type EditorState,
+  indentsItems,
   type Selection,
   selectAll,
   selectedText,
@@ -22,7 +23,7 @@ import { createCaret } from "./caret.ts";
 import { type Composition, endComposition, startComposition } from "./composition.ts";
 import { LINE_CLASS, lineElementsOf, readDomSelection, writeDomSelection } from "./dom-position.ts";
 import { attachInput } from "./input.ts";
-import { attachLinkOpening } from "./link.ts";
+import { attachLinkOpening, attachLinkPreview } from "./link.ts";
 import {
   CODE_COPY_CLASS,
   renderChange,
@@ -123,6 +124,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     onCommand: applyAndRender,
     selectedText: () => selectedText(syncedState()),
     onSelectAll: () => select(selectAll(state).selection),
+    indentsItems: () => indentsItems(syncedState()),
     onSelectionChange: () => {
       if (composition === undefined) {
         state = syncedState();
@@ -146,6 +148,10 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     },
   });
   const detachLinkOpening = attachLinkOpening(element);
+  const detachLinkPreview = attachLinkPreview(element, container, (urlEnd) => {
+    element.focus();
+    select({ anchor: urlEnd, focus: urlEnd });
+  });
   const onFocusChange = () => caret.update();
   element.addEventListener("focus", onFocusChange);
   element.addEventListener("blur", onFocusChange);
@@ -186,6 +192,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     destroy: () => {
       detachInput();
       detachLinkOpening();
+      detachLinkPreview();
       element.removeEventListener("focus", onFocusChange);
       element.removeEventListener("blur", onFocusChange);
       element.removeEventListener("scroll", onFocusChange, { capture: true });

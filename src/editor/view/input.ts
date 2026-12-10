@@ -40,7 +40,6 @@ export const commandForInput = (
     case "insertText":
     case "insertReplacementText":
     case "insertFromPaste":
-    case "insertFromDrop":
     case "insertFromYank":
       return text === undefined || text === "" ? undefined : { _tag: "InsertText", text };
     case "insertParagraph":
@@ -50,8 +49,12 @@ export const commandForInput = (
       return { _tag: "DeleteBackward" };
     case "deleteContentForward":
       return { _tag: "DeleteForward" };
+    case "insertFromDrop":
+    case "deleteByDrag":
+      // Drag and drop is not supported yet: moving text with the mouse does nothing.
+      return undefined;
     default:
-      // Word and line deletions, cut, drag: delete what the browser targets.
+      // Word and line deletions, cut: delete what the browser targets.
       return inputType.startsWith("delete") ? { _tag: "DeleteSelection" } : undefined;
   }
 };
@@ -115,6 +118,8 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
     onCopy(event);
     if (event.defaultPrevented) handlers.onCommand({ _tag: "DeleteSelection" }, undefined);
   };
+  // Drag and drop is not supported yet: text can neither be dragged out nor dropped in.
+  const onDrag = (event: DragEvent) => event.preventDefault();
   // Paste only ever reads text/plain, so formatting from other apps stays out.
   const onPaste = (event: ClipboardEvent) => {
     if (composing || event.clipboardData === null) return;
@@ -130,6 +135,8 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
   root.addEventListener("copy", onCopy);
   root.addEventListener("cut", onCut);
   root.addEventListener("paste", onPaste);
+  root.addEventListener("dragstart", onDrag);
+  root.addEventListener("drop", onDrag);
   document.addEventListener("selectionchange", onSelectionChange);
   return () => {
     root.removeEventListener("beforeinput", onBeforeInput);
@@ -139,6 +146,8 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
     root.removeEventListener("copy", onCopy);
     root.removeEventListener("cut", onCut);
     root.removeEventListener("paste", onPaste);
+    root.removeEventListener("dragstart", onDrag);
+    root.removeEventListener("drop", onDrag);
     document.removeEventListener("selectionchange", onSelectionChange);
   };
 };

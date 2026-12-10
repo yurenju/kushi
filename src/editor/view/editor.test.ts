@@ -181,3 +181,33 @@ describe("moving the caret with the keyboard", () => {
     await expect.poll(() => view.state().selection).toEqual(caret(0, 5));
   });
 });
+
+describe("dragging and dropping text", () => {
+  /** Fires an event the way the browser does for a drag, and says whether it was cancelled. */
+  const fire = (view: EditorView, event: Event): boolean => {
+    view.element.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  test("dropping text into the note changes nothing", () => {
+    const view = mount("ab");
+    view.select(caret(0, 1));
+    const data = new DataTransfer();
+    data.setData("text/plain", "dropped");
+    const init = { dataTransfer: data, bubbles: true, cancelable: true };
+    expect(fire(view, new DragEvent("drop", init))).toBe(true);
+    const input = new InputEvent("beforeinput", { ...init, inputType: "insertFromDrop" });
+    expect(fire(view, input)).toBe(true);
+    expect(view.text()).toBe("ab");
+  });
+
+  test("dragging selected text out of the note neither starts nor deletes anything", () => {
+    const view = mount("abcd");
+    view.select({ anchor: { line: 0, column: 1 }, focus: { line: 0, column: 3 } });
+    const init = { bubbles: true, cancelable: true };
+    expect(fire(view, new DragEvent("dragstart", init))).toBe(true);
+    const input = new InputEvent("beforeinput", { ...init, inputType: "deleteByDrag" });
+    expect(fire(view, input)).toBe(true);
+    expect(view.text()).toBe("abcd");
+  });
+});

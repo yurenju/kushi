@@ -249,8 +249,20 @@
   color: var(--ink-faint);
 }
 
-.kushi-link:not([data-expanded]) > .kushi-link-mark {
+.kushi-link:not([data-expanded]) .kushi-link-mark {
   display: none;
+}
+
+/*
+ * The # between an internal link's note and heading: a faint › while the
+ * link is collapsed, a faint # while it is expanded. The text stays #.
+ */
+.kushi-link-separator {
+  color: var(--ink-faint);
+}
+
+.kushi-link:not([data-expanded]) .kushi-link-separator::before {
+  content: " › ";
 }
 
 /* Highlight: the highlight tint behind the text and its ==, never yellow. */

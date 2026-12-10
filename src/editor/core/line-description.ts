@@ -26,8 +26,12 @@ export type { InlineStyle, Link, TextRange } from "./inline.ts";
  * - `hanging-space`: whitespace right before a line's text that is drawn
  *   outside it, so the text starts at its level's edge: the spaces after a
  *   list marker, or a continuation line's indent.
- * - `link-mark`: a link's source around its text (`[`, `](url "title")`).
- *   Hidden while the link is collapsed, drawn faint while it is expanded.
+ * - `link-mark`: a link's source around its text (`[`, `](url "title")`,
+ *   `[[`, `]]`). Hidden while the link is collapsed, drawn faint while it
+ *   is expanded.
+ * - `link-separator`: a `#` between an internal link's note and heading,
+ *   in its text. Drawn as ` › ` while the link is collapsed (the text
+ *   itself stays `#`), and as a faint `#` while it is expanded.
  */
 export type SpanRole =
   | "text"
@@ -35,7 +39,8 @@ export type SpanRole =
   | "mark"
   | "line-mark"
   | "hanging-space"
-  | "link-mark";
+  | "link-mark"
+  | "link-separator";
 
 /**
  * A range of a line's text with its role and the inline styles it is inside,
@@ -75,7 +80,7 @@ export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
  *   `level`.
  * - `body`: ordinary text. Tables are body text too, not drawn as tables:
  *   only their `|` and delimiter row are faint marks. Markdown that is not
- *   rendered yet (`[[ ]]`) is body text.
+ *   rendered yet (an embed, `![[ ]]`) is body text.
  *
  * - `code-block`: a line of a closed code block. Its opening and closing
  *   lines (the ``` and the language name) are one faint `mark`; its content
@@ -206,7 +211,10 @@ const inlineSpans = (text: string, from: number, to: number): Span[] => {
   const marks = [...parsed.marks, ...tableBars(text, ranges).filter((bar) => !inLinkSource(bar))];
   const cuts = new Set([from, to]);
   for (const range of [...ranges, ...marks]) cuts.add(range.from).add(range.to);
-  for (const link of links) cuts.add(link.text.from).add(link.text.to);
+  const separators = links.flatMap((link) => (link.kind === "internal" ? link.separators : []));
+  for (const range of [...links.map((link) => link.text), ...separators]) {
+    cuts.add(range.from).add(range.to);
+  }
   const points = [...cuts].toSorted((a, b) => a - b);
   const outermostFirst = ranges.toSorted((a, b) => a.from - b.from || b.to - a.to);
   const spans: Span[] = [];
@@ -219,7 +227,9 @@ const inlineSpans = (text: string, from: number, to: number): Span[] => {
       ? "mark"
       : link !== undefined && !inside(link.text)
         ? "link-mark"
-        : "text";
+        : separators.some(inside)
+          ? "link-separator"
+          : "text";
     const span: Span = { from: start, to: end, role, styles: [...styles] };
     spans.push(link === undefined ? span : { ...span, link });
   }

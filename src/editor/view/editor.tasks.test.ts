@@ -124,6 +124,21 @@ describe("task lines", () => {
     expect(showsSource(view, 0)).toEqual({ source: false, box: true });
   });
 
+  test("arrow keys step through the source one column at a time, and Home goes to the line start", async () => {
+    const view = mount("正文\n- [ ] 任務");
+    await placeCaret(view, 0, 2);
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => view.state().selection).toEqual(caret(1, 0));
+    expect(showsSource(view, 1)).toEqual({ source: true, box: false });
+    await placeCaret(view, 1, 8);
+    await userEvent.keyboard("{Home}");
+    await expect.poll(() => view.state().selection).toEqual(caret(1, 6));
+    await userEvent.keyboard("{ArrowLeft}{ArrowLeft}");
+    await expect.poll(() => view.state().selection).toEqual(caret(1, 4));
+    await userEvent.keyboard("{Home}");
+    await expect.poll(() => view.state().selection).toEqual(caret(1, 0));
+  });
+
   test("Enter on a task starts an unchecked one; Enter on the empty task leaves the list", async () => {
     const view = mount("- [x] 一");
     await placeCaret(view, 0, 7);

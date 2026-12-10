@@ -487,7 +487,7 @@ describe("describing a line for rendering", () => {
 
     test("a box needs a space, x or X inside and a space or the line end after it; otherwise the line is a plain item", () => {
       for (const text of ["- [] 項目", "- [-] 項目", "- [xx] 項目", "- [ ]項目", "-[ ] 項目"]) {
-        expect(describeLine(text).kind, text).not.toBe("task");
+        expect(describeLine(text).kind).not.toBe("task");
       }
       expect(describeLine("- [x]").kind).toBe("task");
       expect(describeLine("- [-] 項目").kind).toBe("list-item");

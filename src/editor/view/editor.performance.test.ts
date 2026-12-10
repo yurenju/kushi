@@ -24,7 +24,7 @@ afterEach(unmountAll);
 
 /**
  * One section of the fixture: a heading, paragraphs with every inline style
- * and links, a divider, a table, a list and a code block.
+ * and links, a divider, a table, a list, task lines and a code block.
  */
 const section = (index: number): string =>
   [
@@ -46,6 +46,8 @@ const section = (index: number): string =>
     "  - 第二層的項目",
     "    第二層的延續",
     `${index}. 有序清單的項目`,
+    "- [ ] 還沒做的任務，有 *斜體*",
+    "  - [x] 做完的任務",
     "",
     "```ts",
     `const section = ${index}; // **not bold** in a code block`,
@@ -54,12 +56,12 @@ const section = (index: number): string =>
   ].join("\n");
 
 /**
- * A note of at least 10,000 characters with headings, bold, italic, inline
- * code, highlight, strikethrough, external and internal links, dividers,
- * tables, lists and code blocks.
+ * A note of at least 10,000 characters with frontmatter, headings, bold,
+ * italic, inline code, highlight, strikethrough, external and internal
+ * links, dividers, tables, lists, task lines and code blocks.
  */
 const LONG_NOTE = ((): string => {
-  let text = "# 一萬字的筆記\n\n";
+  let text = "---\ntitle: 一萬字的筆記\ntags:\n  - 效能\n---\n# 一萬字的筆記\n\n";
   for (let index = 1; text.length < 10_000; index++) text += section(index);
   return text;
 })();
@@ -221,9 +223,10 @@ describe("in a 10,000-character note, one input's work fits in a frame", () => {
   test("pasting a passage", async () => {
     const view = mountLongNote();
     // Copy a heading, a blank line, and part of a paragraph to paste back.
-    view.select({ anchor: { line: 2, column: 0 }, focus: { line: 4, column: 30 } });
+    // (Lines 0 to 4 are the frontmatter, then the note's title and a blank line.)
+    view.select({ anchor: { line: 7, column: 0 }, focus: { line: 9, column: 30 } });
     await userEvent.copy();
-    const passageLength = lineText(view.state().note, 2).length + 2 + 30;
+    const passageLength = lineText(view.state().note, 7).length + 2 + 30;
     const { line, column } = middleOf(view);
     await placeCaret(view, line, column);
     const trigger: Trigger = { startsOn: "paste", handledOn: "paste" };

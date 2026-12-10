@@ -1,0 +1,150 @@
+import { describe, expect, test } from "vitest";
+import { parseNoteText } from "./note-text.ts";
+import { caret, type Selection } from "./selection.ts";
+import {
+  openingMarkLineStart,
+  openingMarkEndAt,
+  linesShowingSource,
+  stepInOpeningMark,
+} from "./heading-motion.ts";
+
+const range = (anchor: [number, number], focus: [number, number]): Selection => ({
+  anchor: { line: anchor[0], column: anchor[1] },
+  focus: { line: focus[0], column: focus[1] },
+});
+
+describe("stepInOpeningMark", () => {
+  const note = parseNoteText("# 在咖啡店\n正文\n## 標題\n###### 六");
+  const step = (line: number, column: number, direction: "backward" | "forward") =>
+    stepInOpeningMark(note, { line, column }, direction);
+
+  test("stops at every column of the mark, backward and forward", () => {
+    expect(step(0, 2, "backward")).toEqual({ line: 0, column: 1 });
+    expect(step(0, 1, "backward")).toEqual({ line: 0, column: 0 });
+    expect(step(0, 0, "forward")).toEqual({ line: 0, column: 1 });
+    expect(step(0, 1, "forward")).toEqual({ line: 0, column: 2 });
+    expect(step(2, 3, "backward")).toEqual({ line: 2, column: 2 });
+    expect(step(3, 6, "forward")).toEqual({ line: 3, column: 7 });
+  });
+
+  test("forward from the end of a line, enters the next heading at column 0", () => {
+    expect(step(1, 2, "forward")).toEqual({ line: 2, column: 0 });
+    expect(step(2, 5, "forward")).toEqual({ line: 3, column: 0 });
+  });
+
+  test("leaves moves outside the mark to the browser", () => {
+    expect(step(0, 0, "backward")).toBeUndefined();
+    expect(step(0, 2, "forward")).toBeUndefined();
+    expect(step(0, 3, "backward")).toBeUndefined();
+    expect(step(0, 6, "forward")).toBeUndefined();
+    expect(step(1, 1, "backward")).toBeUndefined();
+    expect(step(1, 1, "forward")).toBeUndefined();
+    expect(step(3, 8, "forward")).toBeUndefined();
+    const plain = parseNoteText("#標題\n正文");
+    expect(stepInOpeningMark(plain, { line: 0, column: 1 }, "backward")).toBeUndefined();
+    expect(stepInOpeningMark(plain, { line: 0, column: 3 }, "forward")).toBeUndefined();
+  });
+});
+
+describe("openingMarkLineStart", () => {
+  test("from the heading text, goes to the start of the text", () => {
+    expect(openingMarkLineStart("# 在咖啡店", 4)).toBe(2);
+    expect(openingMarkLineStart("## 標題", 5)).toBe(3);
+  });
+
+  test("from the start of the text or inside the mark, goes to column 0", () => {
+    expect(openingMarkLineStart("# 在咖啡店", 2)).toBe(0);
+    expect(openingMarkLineStart("# 在咖啡店", 1)).toBe(0);
+    expect(openingMarkLineStart("# 在咖啡店", 0)).toBe(0);
+  });
+
+  test("is undefined on a line that is not a heading", () => {
+    expect(openingMarkLineStart("正文", 2)).toBeUndefined();
+    expect(openingMarkLineStart("#標題", 2)).toBeUndefined();
+  });
+});
+
+describe("linesShowingSource", () => {
+  const note = parseNoteText("# 一二\n正文\n## 三四\n### 五");
+
+  test("a caret in or right after a mark shows that heading's source", () => {
+    expect(linesShowingSource(note, caret(0, 0))).toEqual([0]);
+    expect(linesShowingSource(note, caret(0, 2))).toEqual([0]);
+    expect(linesShowingSource(note, caret(0, 3))).toEqual([]);
+    expect(linesShowingSource(note, caret(1, 0))).toEqual([]);
+  });
+
+  test("a selection over any part of a mark shows that heading's source", () => {
+    expect(linesShowingSource(note, range([0, 3], [0, 1]))).toEqual([0]);
+    expect(linesShowingSource(note, range([0, 1], [0, 3]))).toEqual([0]);
+    expect(linesShowingSource(note, range([1, 1], [2, 1]))).toEqual([2]);
+  });
+
+  test("a selection over heading text only keeps the level marker", () => {
+    expect(linesShowingSource(note, range([2, 3], [2, 5]))).toEqual([]);
+    expect(linesShowingSource(note, range([0, 3], [1, 2]))).toEqual([]);
+  });
+
+  test("a selection across many lines shows every heading whose mark it covers", () => {
+    expect(linesShowingSource(note, range([0, 3], [3, 1]))).toEqual([2, 3]);
+    expect(linesShowingSource(note, range([3, 5], [0, 0]))).toEqual([0, 2, 3]);
+    expect(linesShowingSource(note, range([0, 3], [2, 3]))).toEqual([2]);
+    expect(linesShowingSource(note, range([2, 3], [3, 4]))).toEqual([3]);
+  });
+
+  test("a selection that only ends at a mark shows it only when the caret is there", () => {
+    expect(linesShowingSource(note, range([0, 3], [3, 0]))).toEqual([2, 3]);
+    expect(linesShowingSource(note, range([3, 4], [3, 5]))).toEqual([]);
+  });
+});
+
+describe("a # line inside a code block", () => {
+  const note = parseNoteText("正文\n```sh\n# comment\n```");
+
+  test("is not a heading: the browser moves the caret through it", () => {
+    expect(openingMarkEndAt(note, 2)).toBeUndefined();
+    expect(stepInOpeningMark(note, { line: 2, column: 1 }, "forward")).toBeUndefined();
+    expect(stepInOpeningMark(note, { line: 1, column: 5 }, "forward")).toBeUndefined();
+  });
+
+  test("never shows heading source", () => {
+    expect(linesShowingSource(note, caret(2, 0))).toEqual([]);
+    expect(linesShowingSource(note, range([0, 0], [3, 3]))).toEqual([]);
+  });
+
+  test("outside a block, the same line is a heading", () => {
+    expect(openingMarkEndAt(parseNoteText("# comment"), 0)).toBe(2);
+  });
+});
+
+describe("a task's opening mark", () => {
+  const note = parseNoteText("正文\n- [ ] 任務\n  - [x] 二\n```\n- [ ] 程式碼\n```");
+
+  test("is its indent, marker, box and the spaces after it", () => {
+    expect(openingMarkEndAt(note, 1)).toBe(6);
+    expect(openingMarkEndAt(note, 2)).toBe(8);
+    expect(openingMarkEndAt(parseNoteText("- 清單"), 0)).toBeUndefined();
+    expect(openingMarkEndAt(note, 4)).toBeUndefined();
+  });
+
+  test("the caret stops at every column of it, and enters it at column 0 from the line above", () => {
+    expect(stepInOpeningMark(note, { line: 1, column: 6 }, "backward")).toEqual({
+      line: 1,
+      column: 5,
+    });
+    expect(stepInOpeningMark(note, { line: 0, column: 2 }, "forward")).toEqual({
+      line: 1,
+      column: 0,
+    });
+    expect(openingMarkLineStart("- [ ] 任務", 8)).toBe(6);
+    expect(openingMarkLineStart("- [ ] 任務", 6)).toBe(0);
+  });
+
+  test("shows its source with the caret in it or a selection over it", () => {
+    expect(linesShowingSource(note, caret(1, 0))).toEqual([1]);
+    expect(linesShowingSource(note, caret(1, 6))).toEqual([1]);
+    expect(linesShowingSource(note, caret(1, 7))).toEqual([]);
+    expect(linesShowingSource(note, range([0, 1], [2, 9]))).toEqual([1, 2]);
+    expect(linesShowingSource(note, caret(4, 0))).toEqual([]);
+  });
+});

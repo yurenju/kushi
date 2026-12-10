@@ -113,7 +113,14 @@
   content: "H6";
 }
 
+/*
+ * The mark is a block of its own, so a selection running past it paints a
+ * line-end highlight beyond its last space, over the heading text. Clip it
+ * to the #s, so what is drawn selected is what is selected. The level marker
+ * is hidden here, so clipping cannot cut it off.
+ */
 .kushi-line[data-show-source] > .kushi-heading-mark {
+  overflow: clip;
   visibility: visible;
 }
 
@@ -327,6 +334,46 @@
   content: " › ";
 }
 
+/*
+ * LinkPreview: below a hovered link, its URL and 編輯 on raised paper.
+ * link.ts places it under the link with left and top; it is a popover, so
+ * it sits in the top layer, fixed to the viewport.
+ */
+.kushi-link-preview {
+  inset: auto;
+  margin: var(--space-1) 0 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  padding: var(--space-1) var(--space-3);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-popover);
+  color: var(--ink-quote);
+  font: var(--ui-body);
+
+  &:popover-open {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+  }
+
+  & button {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    cursor: pointer;
+  }
+}
+
+.kushi-link-preview-url {
+  max-inline-size: 32em;
+  overflow: hidden;
+  font: var(--ui-url);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Highlight: the highlight tint behind the text and its ==, never yellow. */
 .kushi-highlight {
   border-radius: var(--radius-xs);
@@ -342,6 +389,16 @@
 .kushi-strike.kushi-mark,
 .kushi-strike .kushi-mark {
   color: var(--ink-faint);
+}
+
+/*
+ * Frontmatter: shown as written, never hidden or folded, the whole block in
+ * font-mono and ink-meta; its --- lines and property names are faint marks.
+ * It keeps the body's size and line height.
+ */
+.kushi-line[data-kind="frontmatter"] {
+  color: var(--ink-meta);
+  font-family: var(--font-mono);
 }
 
 /*

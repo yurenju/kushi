@@ -8,22 +8,35 @@ import "./editor.css";
 import { fromPromise } from "../../lib/result/index.ts";
 import {
   applyCommand,
+  caret as caretAt,
   codeBlockContent,
   type Command,
   createState,
   type EditorState,
+  openingMarkLineStart,
+  openingMarkEndAt,
   indentsItems,
+  isCollapsed,
+  lineText,
+  type Position,
   type Selection,
   selectAll,
   selectedText,
   serializeNoteText,
   setSelection,
+  stepInOpeningMark,
 } from "../core/index.ts";
 import { createCaret } from "./caret.ts";
 import { type Composition, endComposition, startComposition } from "./composition.ts";
-import { LINE_CLASS, lineElementsOf, readDomSelection, writeDomSelection } from "./dom-position.ts";
-import { attachInput } from "./input.ts";
-import { attachLinkOpening } from "./link.ts";
+import {
+  LINE_CLASS,
+  lineElementsOf,
+  onSameRow,
+  readDomSelection,
+  writeDomSelection,
+} from "./dom-position.ts";
+import { attachInput, type Motion } from "./input.ts";
+import { attachLinkOpening, attachLinkPreview } from "./link.ts";
 import {
   CODE_COPY_CLASS,
   renderChange,
@@ -32,7 +45,6 @@ import {
   showLineSource,
   showLinkSource,
 } from "./render.ts";
-import { attachTaskToggling } from "./task.ts";
 
 export type EditorView = {
   /** The contenteditable element; it draws the note's lines (see `lineElementsOf`). */
@@ -117,6 +129,38 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     return selection === undefined ? state : setSelection(state, selection);
   };
 
+  /**
+   * Where a caret move ends when the editor makes it itself: into or inside
+   * the opening mark of a heading or task, where every column is one stop,
+   * and Home on its first visual row. Undefined leaves the move to the browser.
+   */
+  const motionTarget = (motion: Motion, selection: Selection): Position | undefined => {
+    const { focus } = selection;
+    if (motion === "lineStart") {
+      const focusLine = lineText(state.note, focus.line);
+      const markEnd = openingMarkEndAt(state.note, focus.line);
+      if (markEnd === undefined) return undefined;
+      if (focus.column > markEnd && !onSameRow(element, focus, { ...focus, column: markEnd })) {
+        return undefined;
+      }
+      const column = openingMarkLineStart(focusLine, focus.column);
+      return column === undefined ? undefined : { ...focus, column };
+    }
+    return stepInOpeningMark(state.note, focus, motion === "left" ? "backward" : "forward");
+  };
+
+  const onMotion = (motion: Motion, extend: boolean): boolean => {
+    const { selection } = syncedState();
+    // Without Shift, the browser collapses a selection to one of its ends.
+    if (motion !== "lineStart" && !extend && !isCollapsed(selection)) return false;
+    const target = motionTarget(motion, selection);
+    if (target === undefined) return false;
+    select(
+      extend ? { anchor: selection.anchor, focus: target } : caretAt(target.line, target.column),
+    );
+    return true;
+  };
+
   // While composing, the browser edits the DOM and nothing is redrawn, so
   // the IME's candidate window stays put; the model catches up at the end.
   let composition: Composition | undefined;
@@ -126,6 +170,22 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     selectedText: () => selectedText(syncedState()),
     onSelectAll: () => select(selectAll(state).selection),
     indentsItems: () => indentsItems(syncedState()),
+    onMotion,
+    onDragPastHanging: (position) => {
+      const { anchor, focus } = syncedState().selection;
+      if (focus.line === position.line && focus.column === position.column) return;
+      select({ anchor, focus: position });
+    },
+    onMarkerPress: (position, extend) => {
+      // A task's box only checks or unchecks it: the caret and the focus stay where they are.
+      if (lineElementsOf(element)[position.line]?.dataset["kind"] === "task") {
+        applyAndRender({ _tag: "ToggleTask", line: position.line }, state.selection);
+        return;
+      }
+      const { anchor } = syncedState().selection;
+      element.focus({ preventScroll: true });
+      select(extend ? { anchor, focus: position } : caretAt(position.line, position.column));
+    },
     onSelectionChange: () => {
       if (composition === undefined) {
         state = syncedState();
@@ -149,9 +209,9 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     },
   });
   const detachLinkOpening = attachLinkOpening(element);
-  // A click on a box toggles its task, leaving the selection, and an IME composing, alone.
-  const detachTaskToggling = attachTaskToggling(element, (line) => {
-    if (composition === undefined) applyAndRender({ _tag: "ToggleTask", line }, state.selection);
+  const detachLinkPreview = attachLinkPreview(element, container, (urlEnd) => {
+    element.focus();
+    select({ anchor: urlEnd, focus: urlEnd });
   });
   const onFocusChange = () => caret.update();
   element.addEventListener("focus", onFocusChange);
@@ -193,7 +253,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     destroy: () => {
       detachInput();
       detachLinkOpening();
-      detachTaskToggling();
+      detachLinkPreview();
       element.removeEventListener("focus", onFocusChange);
       element.removeEventListener("blur", onFocusChange);
       element.removeEventListener("scroll", onFocusChange, { capture: true });

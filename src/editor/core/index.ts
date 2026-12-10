@@ -19,11 +19,18 @@ export {
   parseNoteText,
   serializeNoteText,
 } from "./note-text.ts";
-export { type BlockLine, type BlockPart, codeBlockContent, scanBlocks } from "./blocks.ts";
+export {
+  type BlockKind,
+  type BlockLine,
+  type BlockPart,
+  codeBlockContent,
+  scanBlocks,
+} from "./blocks.ts";
 export {
   DEFAULT_INDENT_UNIT,
   describeLine,
   headingMarkEnd,
+  openingMarkEnd,
   listIndentUnit,
   type HeadingLevel,
   type InlineStyle,
@@ -33,6 +40,12 @@ export {
   type SpanRole,
   type TextRange,
 } from "./line-description.ts";
+export {
+  openingMarkLineStart,
+  openingMarkEndAt,
+  linesShowingSource,
+  stepInOpeningMark,
+} from "./heading-motion.ts";
 export {
   caret,
   isCollapsed,

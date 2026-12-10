@@ -1,0 +1,15 @@
+/* Page-wide styles. Values come from tokens.css (docs/design-system.md). */
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* Which build is deployed (docs/deploy.md): out of the way, in the faintest UI ink. */
+.build-commit {
+  position: fixed;
+  inset-block-end: var(--space-2);
+  inset-inline-end: var(--space-3);
+  font: var(--ui-url);
+  color: var(--ink-meta);
+}

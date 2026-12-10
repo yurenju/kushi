@@ -1,4 +1,6 @@
 import { createRootRoute, Link, Outlet } from "@tanstack/react-router";
+import "../styles/tokens.css";
+import "../styles/base.css";
 
 const NotFound = () => (
   <>
@@ -11,9 +13,12 @@ const NotFound = () => (
 
 export const Route = createRootRoute({
   component: () => (
-    <main>
-      <Outlet />
-    </main>
+    <>
+      <main>
+        <Outlet />
+      </main>
+      <code className="build-commit">{import.meta.env.VITE_COMMIT_SHORT}</code>
+    </>
   ),
   notFoundComponent: NotFound,
 });

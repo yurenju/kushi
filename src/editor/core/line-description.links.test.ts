@@ -86,6 +86,10 @@ describe("links, in CommonMark's order: code spans, then links, then emphasis", 
     }
   });
 
+  test("a table's | inside a link's destination is hidden with it, not a faint table mark", () => {
+    expect(shape("| [a](https://x.com/a|b) |")).toBe("[|] <[>{link:a}<](https://x.com/a|b)> [|]");
+  });
+
   test("links do not contain links: the innermost [ that closes makes the link", () => {
     expect(shape("[a [b](u) c](v)")).toBe("[a <[>{link:b}<](u)> c](v)");
   });

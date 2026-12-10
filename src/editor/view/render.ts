@@ -25,11 +25,21 @@ export const HEADING_MARK_CLASS = "kushi-heading-mark";
  */
 const SOURCE_ATTRIBUTE = "data-show-source";
 
-/** Holds an inline delimiter (`**`, `*`, `` ` ``), always drawn faint. */
+/** Holds an inline delimiter (`**`, `*`, `==`, `~~`, `` ` ``), always drawn faint. */
 const MARK_CLASS = "kushi-mark";
 
-/** Holds a whole code span, backticks included, so it gets one background. */
-const CODE_CLASS = "kushi-code";
+/**
+ * Styles drawn on one element around all of a styled range, delimiters
+ * included, so it gets one background: a code span or a highlight.
+ */
+type BoxStyle = Extract<InlineStyle, "code" | "highlight">;
+
+const BOX_CLASSES: Readonly<Record<BoxStyle, string>> = {
+  code: "kushi-code",
+  highlight: "kushi-highlight",
+};
+
+const isBoxStyle = (style: InlineStyle): style is BoxStyle => style in BOX_CLASSES;
 
 /**
  * Holds a whole link. Its `data-from` and `data-to` are the link's range in
@@ -46,14 +56,15 @@ const LINK_MARK_CLASS = "kushi-link-mark";
 /** Set on a link element while the selection touches it: its source shows. */
 const EXPANDED_ATTRIBUTE = "data-expanded";
 
-const STYLE_CLASSES: Readonly<Record<Exclude<InlineStyle, "code" | "link">, string>> = {
+const STYLE_CLASSES: Readonly<Record<Exclude<InlineStyle, BoxStyle | "link">, string>> = {
   strong: "kushi-strong",
   em: "kushi-em",
+  strike: "kushi-strike",
 };
 
 const styleClasses = (span: Span): string[] =>
   span.styles.flatMap((style) =>
-    style === "code" || style === "link" ? [] : [STYLE_CLASSES[style]],
+    isBoxStyle(style) || style === "link" ? [] : [STYLE_CLASSES[style]],
   );
 
 /** `raw` in a span element with `classes`, or a bare text node when there are none. */
@@ -66,8 +77,8 @@ const wrap = (raw: string, classes: readonly string[]): Node => {
 };
 
 /**
- * Draws one span of a line. Inside a code span, the strong and em styles
- * are on the code element around it, so they are left off here.
+ * Draws one span of a line. Inside a code span, the strong, em and strike
+ * styles are on the code element around it, so they are left off here.
  */
 const renderSpan = (text: string, span: Span, inCode: boolean): Node => {
   const raw = text.slice(span.from, span.to);
@@ -93,20 +104,20 @@ const renderSpan = (text: string, span: Span, inCode: boolean): Node => {
 
 /**
  * Draws a line's spans. Each link's spans go into one link element, its
- * text in a link-text element between its marks.
+ * text in a link-text element between its marks, so the link can collapse
+ * and expand as a whole. A code span or highlight around a whole link is
+ * drawn in pieces on either side of it and inside it.
  */
 const renderSpans = (text: string, spans: readonly Span[]): Node[] => {
   const nodes: Node[] = [];
   for (let index = 0; index < spans.length;) {
     const link = spans[index]?.link;
     let end = index + 1;
-    while (end < spans.length && spans[end]?.link?.from === link?.from) {
-      end += 1;
-    }
+    while (end < spans.length && spans[end]?.link?.from === link?.from) end += 1;
     const group = spans.slice(index, end);
     index = end;
     if (link === undefined) {
-      nodes.push(...renderCode(text, group));
+      nodes.push(...renderBoxes(text, group));
       continue;
     }
     const element = document.createElement("span");
@@ -119,11 +130,11 @@ const renderSpans = (text: string, spans: readonly Span[]): Node[] => {
     const after = group.findLastIndex(inText) + 1;
     const linkText = document.createElement("span");
     linkText.className = LINK_TEXT_CLASS;
-    linkText.append(...renderCode(text, group.slice(before, after)));
+    linkText.append(...renderBoxes(text, group.slice(before, after)));
     element.append(
-      ...renderCode(text, group.slice(0, before)),
+      ...renderBoxes(text, group.slice(0, before)),
       linkText,
-      ...renderCode(text, group.slice(after)),
+      ...renderBoxes(text, group.slice(after)),
     );
     nodes.push(element);
   }
@@ -132,25 +143,34 @@ const renderSpans = (text: string, spans: readonly Span[]): Node[] => {
 
 /**
  * Draws spans outside links, or within one part of a link. Consecutive
- * code spans (backticks and content) go into one code element; two code
- * spans are never adjacent, since a backtick run cannot both close one and
- * open the next.
+ * spans inside the same code span or highlight (delimiters and content) go
+ * into one element for it, nested in the order the styles are, outermost
+ * first. Two code spans or two highlights are never adjacent, since one
+ * delimiter run cannot both close one and open the next. A code element
+ * carries the styles around it, as its content is drawn without them.
  */
-const renderCode = (text: string, spans: readonly Span[]): Node[] => {
+const renderBoxes = (
+  text: string,
+  spans: readonly Span[],
+  boxed: ReadonlySet<BoxStyle> = new Set(),
+): Node[] => {
   const nodes: Node[] = [];
-  let code: HTMLElement | undefined;
-  for (const span of spans) {
-    if (!span.styles.includes("code")) {
-      code = undefined;
-      nodes.push(renderSpan(text, span, false));
+  for (let index = 0; index < spans.length;) {
+    const span = spans[index] ?? panic(`no span ${index}`);
+    const box = span.styles.filter(isBoxStyle).find((style) => !boxed.has(style));
+    if (box === undefined) {
+      nodes.push(renderSpan(text, span, boxed.has("code")));
+      index += 1;
       continue;
     }
-    if (code === undefined) {
-      code = document.createElement("span");
-      code.className = [CODE_CLASS, ...styleClasses(span)].join(" ");
-      nodes.push(code);
-    }
-    code.append(renderSpan(text, span, true));
+    let end = index + 1;
+    while (spans[end]?.styles.includes(box) === true) end += 1;
+    const element = document.createElement("span");
+    const carried = box === "code" ? styleClasses(span) : [];
+    element.className = [BOX_CLASSES[box], ...carried].join(" ");
+    element.append(...renderBoxes(text, spans.slice(index, end), new Set([...boxed, box])));
+    nodes.push(element);
+    index = end;
   }
   return nodes;
 };

@@ -448,6 +448,41 @@ describe("dragging the mouse into a heading's mark", () => {
   });
 });
 
+describe("dragging the mouse up and down in the margin left of a heading", () => {
+  test("keeps the # selected wherever the pointer goes on or above the heading's row", async () => {
+    const view = mount("# 在咖啡店寫字的一年\n正文");
+    const container = view.element.parentElement ?? panic("no container");
+    container.style.setProperty("padding-inline-start", "120px");
+    container.style.setProperty("padding-block-start", "40px");
+    await placeCaret(view, 1, 0);
+    const frame = window.frameElement?.getBoundingClientRect() ?? { left: 0, top: 0 };
+    const mouse = (type: "mousePressed" | "mouseMoved", x: number, y: number) =>
+      cdp().send("Input.dispatchMouseEvent", {
+        type,
+        x: frame.left + x,
+        y: frame.top + y,
+        button: "left",
+        buttons: 1,
+        clickCount: 1,
+      });
+    const line = lineAt(view, 0).getBoundingClientRect();
+    const margin = markOf(view, 0).getBoundingClientRect().left - 40;
+    await mouse("mousePressed", charLeft(view, 0, 8) + 1, line.top + line.height / 2);
+    for (const y of [line.top - 20, line.top + 4, line.top + line.height / 2, line.top - 4]) {
+      await mouse("mouseMoved", margin, y);
+      await expect.poll(() => view.state().selection).toEqual(range([0, 8], [0, 0]));
+      await expect.poll(drawnSelection).toBe("# 在咖啡店寫字");
+    }
+    await cdp().send("Input.dispatchMouseEvent", {
+      type: "mouseReleased",
+      x: frame.left + margin,
+      y: frame.top + line.top - 4,
+      button: "left",
+      clickCount: 1,
+    });
+  });
+});
+
 describe("clicking a heading's level marker", () => {
   /** Presses the level marker of heading `line` with the mouse, `modifiers` as CDP flags. */
   const pressMarker = async (view: EditorView, line: number, modifiers = 0) => {

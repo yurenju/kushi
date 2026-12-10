@@ -134,8 +134,8 @@ const pressedMarker = (event: MouseEvent): Element | undefined => {
 
 /**
  * The start of the hanging text the pointer at `x`, `y` is past, on the line
- * where the DOM selection's focus is: left of that text's outer edge, within
- * the row it hangs on. Undefined anywhere else.
+ * where the DOM selection's focus is: left of that text's outer edge, on the
+ * row it hangs on or above it. Undefined anywhere else.
  */
 const hangingStartPast = (root: HTMLElement, x: number, y: number): Position | undefined => {
   const focus = document.getSelection()?.focusNode ?? null;
@@ -146,7 +146,7 @@ const hangingStartPast = (root: HTMLElement, x: number, y: number): Position | u
   const hanging = line?.querySelector(`:scope > [${HANGING_ATTRIBUTE}]`) ?? null;
   if (hanging === null) return undefined;
   const box = hanging.getBoundingClientRect();
-  if (x >= box.left || y < box.top || y >= box.bottom) return undefined;
+  if (x >= box.left || y >= box.bottom) return undefined;
   return positionFromDom(root, hanging, 0);
 };
 
@@ -178,17 +178,31 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
     handlers.onCompositionEnd();
   };
 
-  const onSelectionChange = () => {
-    handlers.onSelectionChange();
+  /** Moves the focus to hanging text's start when a drag has gone past it. */
+  const followDrag = () => {
     if (composing || drag === undefined) return;
     const start = hangingStartPast(root, drag.x, drag.y);
     if (start !== undefined) handlers.onDragPastHanging(start);
   };
 
+  const onSelectionChange = () => {
+    handlers.onSelectionChange();
+    followDrag();
+  };
+
+  // A move that leaves the browser's selection as it was fires no
+  // selectionchange (the browser finds the same start of text again), so
+  // every move is followed once the browser has updated the selection.
+  let frame: number | undefined;
   const onMouseMove = (event: MouseEvent) => {
     if (drag === undefined) return;
     // The button can be released outside the window, where no mouseup reaches us.
     drag = (event.buttons & 1) === 0 ? undefined : { x: event.clientX, y: event.clientY };
+    if (drag === undefined || frame !== undefined) return;
+    frame = requestAnimationFrame(() => {
+      frame = undefined;
+      followDrag();
+    });
   };
   const onMouseUp = () => {
     drag = undefined;
@@ -267,6 +281,7 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
     document.removeEventListener("selectionchange", onSelectionChange);
     document.removeEventListener("mousemove", onMouseMove);
     document.removeEventListener("mouseup", onMouseUp);
+    if (frame !== undefined) cancelAnimationFrame(frame);
   };
 };
 

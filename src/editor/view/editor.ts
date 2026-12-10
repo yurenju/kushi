@@ -132,7 +132,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     onSelectAll: () => select(selectAll(state).selection),
     onMotion,
     onDragPastHanging: (position) => {
-      const { anchor, focus } = state.selection;
+      const { anchor, focus } = syncedState().selection;
       if (focus.line === position.line && focus.column === position.column) return;
       select({ anchor, focus: position });
     },

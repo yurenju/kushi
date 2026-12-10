@@ -78,6 +78,20 @@ const pagePoint = (view: EditorView, line: number, column: number) => {
   return { x: frame.left + rect.left, y: frame.top + rect.top + rect.height / 2 };
 };
 
+/** The red channel of each screen pixel at `x` from `top` to `bottom` (frame coordinates). */
+const redColumn = async (x: number, top: number, bottom: number) => {
+  const frame = window.frameElement?.getBoundingClientRect() ?? { left: 0, top: 0 };
+  const clip = { x: frame.left + x, y: frame.top + top, width: 1, height: bottom - top, scale: 1 };
+  const shot = await cdp().send("Page.captureScreenshot", { clip });
+  const bytes = Uint8Array.from(atob(shot.data), (char) => char.charCodeAt(0));
+  const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+  const canvas = new OffscreenCanvas(image.width, image.height);
+  const context = canvas.getContext("2d") ?? panic("no 2d context");
+  context.drawImage(image, 0, 0);
+  const { data } = context.getImageData(0, 0, image.width, image.height);
+  return Array.from({ length: image.height }, (_, row) => data[row * image.width * 4] ?? 0);
+};
+
 describe("selecting", () => {
   test("Shift and the arrow keys select, and the model follows", async () => {
     const view = mount("hello\nworld");
@@ -111,6 +125,18 @@ describe("selecting", () => {
   test("the selection is drawn in the selection colour", () => {
     const view = mount("abc");
     expect(getComputedStyle(lineAt(view, 0), "::selection").backgroundColor).toBe(SELECTION_COLOUR);
+  });
+
+  test("a selected blank line's highlight stays inside it, so a see-through colour never doubles up", async () => {
+    const view = mount(" x\n\n x");
+    view.element.style.setProperty("--selection", "rgba(0, 0, 255, 0.5)");
+    await selectRange(view, range([0, 0], [2, 2]));
+    // The leading spaces have no ink, so this column shows only the highlight.
+    const top = lineAt(view, 0).getBoundingClientRect();
+    const bottom = lineAt(view, 2).getBoundingClientRect();
+    // On white, one layer of the highlight has red 127; two layers, 63.
+    const reds = await redColumn(top.left + 2, top.top, bottom.bottom);
+    expect(reds.filter((red) => red < 100)).toEqual([]);
   });
 });
 

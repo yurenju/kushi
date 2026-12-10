@@ -30,9 +30,15 @@
   background: var(--selection);
 }
 
-/* A blank line is the break between paragraphs: only paragraph-gap tall. */
+/*
+ * A blank line is the break between paragraphs: only paragraph-gap tall.
+ * Its selected line break is drawn as tall as the font, taller than the line,
+ * so clip it to the line or it overlaps the lines around it and the
+ * see-through selection colour shows darker where it doubles up.
+ */
 .kushi-line[data-kind="blank"] {
   line-height: var(--paragraph-gap);
+  overflow: clip;
 }
 
 /*

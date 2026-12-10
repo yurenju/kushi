@@ -307,8 +307,12 @@
   white-space: pre;
 }
 
-/* Copy: fades in at the top right while the pointer is over the block. */
+/*
+ * Copy: fades in at the top right while the pointer is over the block. Its
+ * label is not note text, so a selection never takes it in.
+ */
 .kushi-code-copy {
+  user-select: none;
   position: absolute;
   inset-block-start: var(--space-1);
   inset-inline-end: var(--space-1);

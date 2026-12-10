@@ -151,7 +151,7 @@ export type LineDescription =
   | { readonly kind: BlockKind; readonly part: BlockPart; readonly spans: readonly Span[] };
 
 /** How many columns one level of list indent is in a note; a tab is always one level. */
-export const DEFAULT_INDENT_UNIT = 2;
+const DEFAULT_INDENT_UNIT = 2;
 
 const BLANK = /^[ \t]*$/;
 
@@ -455,7 +455,20 @@ const describeQuote = (text: string, quote: QuoteMarks, indentUnit: number): Lin
   };
 };
 
-type ListLine = Extract<LineDescription, { kind: "list-item" | "task" | "list-continuation" }>;
+/** A line in a list: one that starts an item, or one that continues an item above it. */
+export type ListLine = Extract<
+  LineDescription,
+  { kind: "list-item" | "task" | "list-continuation" }
+>;
+
+/** A line that starts a list item: a list item or a task. */
+export type ItemLine = Extract<LineDescription, { kind: "list-item" | "task" }>;
+
+export const isItemLine = (description: LineDescription): description is ItemLine =>
+  description.kind === "list-item" || description.kind === "task";
+
+export const isListLine = (description: LineDescription): description is ListLine =>
+  isItemLine(description) || description.kind === "list-continuation";
 
 /**
  * How to draw `text` from `from` on (after its quote marks, if any) when

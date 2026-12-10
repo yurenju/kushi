@@ -4,7 +4,9 @@ import {
   codeBlockContent,
   describeLine,
   describeNoteLine,
+  noteContextOf,
   parseNoteText,
+  sameBlockLine,
   scanBlocks,
 } from "./index.ts";
 
@@ -148,6 +150,7 @@ describe("code blocks, found by scanning the whole note", () => {
         "...",
         ": ",
         " ",
+        "    ",
         "ts",
         "#",
         "- ",
@@ -159,7 +162,9 @@ describe("code blocks, found by scanning the whole note", () => {
     )
     .map((pieces) => pieces.join(""));
 
-  test("editing one line redraws another only when its place in a block changed", () => {
+  // The one other exception is the note's list indent unit: an edit that
+  // changes it (see NoteContext) may change every indented list line's level.
+  test("editing one line redraws another only when its place in a block, or the indent unit, changed", () => {
     fc.assert(
       fc.property(
         fc.array(line, { minLength: 1, maxLength: 10 }),
@@ -170,14 +175,12 @@ describe("code blocks, found by scanning the whole note", () => {
           const edited = lines.with(index, replacement);
           const before = parseNoteText(lines.join("\n"));
           const after = parseNoteText(edited.join("\n"));
-          const [blocksBefore, blocksAfter] = [scanBlocks(before), scanBlocks(after)];
-          for (const [other, text] of lines.entries()) {
+          const [contextBefore, contextAfter] = [noteContextOf(before), noteContextOf(after)];
+          if (contextBefore.indentUnit !== contextAfter.indentUnit) return;
+          for (const other of lines.keys()) {
             if (other === index) continue;
-            const [was, is] = [blocksBefore[other], blocksAfter[other]];
-            if (was?.block !== is?.block || was?.part !== is?.part) continue;
-            expect(describeLine(text, undefined, blocksAfter[other])).toEqual(
-              describeLine(text, undefined, blocksBefore[other]),
-            );
+            if (!sameBlockLine(contextBefore.blocks[other], contextAfter.blocks[other])) continue;
+            expect(describeNoteLine(after, other)).toEqual(describeNoteLine(before, other));
           }
         },
       ),

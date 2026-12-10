@@ -14,6 +14,10 @@ export type BlockKind = "code-block" | "frontmatter";
  */
 export type BlockLine = { readonly block: BlockKind; readonly part: BlockPart };
 
+/** Whether two lines have the same place in a block (or are both outside any). */
+export const sameBlockLine = (a: BlockLine | undefined, b: BlockLine | undefined): boolean =>
+  a?.block === b?.block && a?.part === b?.part;
+
 /** The first line of a note that opens frontmatter: `---`, then only spaces or tabs. */
 const FRONTMATTER_OPENING = /^---[ \t]*$/;
 
@@ -72,6 +76,20 @@ const closes = (closing: Fence | undefined, opening: Fence): boolean =>
  * the lines after it are scanned as usual.
  */
 export const scanBlocks = (note: NoteText): readonly (BlockLine | undefined)[] => {
+  const cached = scanned.get(note);
+  if (cached !== undefined) return cached;
+  const blocks = scanUncached(note);
+  scanned.set(note, blocks);
+  return blocks;
+};
+
+/**
+ * Each note's blocks, kept while the note lives: notes are immutable, and
+ * drawing, caret moves and commands all ask for the same note's blocks.
+ */
+const scanned = new WeakMap<NoteText, readonly (BlockLine | undefined)[]>();
+
+const scanUncached = (note: NoteText): readonly (BlockLine | undefined)[] => {
   const texts = note.lines.map((line) => line.text);
   const closings = texts.map(closingOf);
   // The longest closing run of each character after each line, so an

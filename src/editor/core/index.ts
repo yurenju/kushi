@@ -24,14 +24,13 @@ export {
   type BlockLine,
   type BlockPart,
   codeBlockContent,
+  sameBlockLine,
   scanBlocks,
 } from "./blocks.ts";
 export {
-  DEFAULT_INDENT_UNIT,
   describeLine,
-  headingMarkEnd,
+  isListLine,
   openingMarkEnd,
-  listIndentUnit,
   type HeadingLevel,
   type InlineStyle,
   type Link,

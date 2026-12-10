@@ -2,13 +2,14 @@ import { panic, unreachable } from "../../lib/result/index.ts";
 import {
   type BlockLine,
   describeLine,
+  isListLine,
   linesShowingSource,
   type NoteText,
   type InlineStyle,
   type LineChange,
-  listIndentUnit,
+  noteContextOf,
   orderedRange,
-  scanBlocks,
+  sameBlockLine,
   type Selection,
   selectionTouches,
   type Span,
@@ -258,8 +259,8 @@ const renderBoxes = (
 /**
  * Draws one line of raw text as an element. Its text content is exactly the
  * line's raw text; an empty line holds a `<br>` so the caret can sit on it.
- * `indentUnit` is the note's list indent (`listIndentUnit`), and `block` the
- * block the line is in, if any (`scanBlocks`).
+ * `indentUnit` is the note's list indent, and `block` the block the line is
+ * in, if any (see `NoteContext`).
  */
 const renderLine = (
   text: string,
@@ -272,11 +273,7 @@ const renderLine = (
   element.dataset["kind"] = description.kind;
   if (description.kind === "heading") element.dataset["level"] = String(description.level);
   if ("part" in description) element.dataset["part"] = description.part;
-  if (
-    description.kind === "list-item" ||
-    description.kind === "task" ||
-    description.kind === "list-continuation"
-  ) {
+  if (isListLine(description)) {
     element.style.setProperty("--list-level", String(description.level));
   }
   if (description.kind === "task" && description.checked) {
@@ -300,32 +297,30 @@ const renderLine = (
   return element;
 };
 
-/** The note's list indent unit, which sets the level of every indented list line. */
-const indentUnitOf = (note: NoteText): number =>
-  listIndentUnit(note.lines.map((line) => line.text));
-
 /** Where `root` keeps the indent unit its lines were drawn with. */
 const INDENT_UNIT_KEY = "indentUnit";
 
-/** Which block a line element was drawn in, as `blockKey` names it. */
-const drawnBlockKey = (element: HTMLElement): string => {
-  const { kind, part } = element.dataset;
-  return part === undefined ? "" : `${kind}:${part}`;
-};
+/** The place in a block each line element was drawn for, so a redraw can tell whether it moved. */
+const drawnBlocks = new WeakMap<Element, BlockLine | undefined>();
 
-/** Names a line's place in a block; lines drawn for the same key can be kept. */
-const blockKey = (block: BlockLine | undefined): string =>
-  block === undefined ? "" : `${block.block}:${block.part}`;
+/** Draws line `index` of `note`, remembering the block it was drawn in. */
+const drawLine = (note: NoteText, index: number): HTMLElement => {
+  const { indentUnit, blocks } = noteContextOf(note);
+  const block = blocks[index];
+  const element = renderLine(note.lines[index]?.text ?? "", indentUnit, block);
+  drawnBlocks.set(element, block);
+  return element;
+};
 
 /** Draws every line of the note into `root`. */
 export const renderNote = (root: HTMLElement, note: NoteText): void => {
-  const unit = indentUnitOf(note);
-  const blocks = scanBlocks(note);
-  root.dataset[INDENT_UNIT_KEY] = String(unit);
+  const { indentUnit, blocks } = noteContextOf(note);
+  root.dataset[INDENT_UNIT_KEY] = String(indentUnit);
   root.replaceChildren();
   placeLines(
     root,
-    note.lines.map((line, index) => renderLine(line.text, unit, blocks[index])),
+    note.lines.map((_, index) => drawLine(note, index)),
+    blocks,
   );
 };
 
@@ -333,13 +328,15 @@ export const renderNote = (root: HTMLElement, note: NoteText): void => {
  * Redraws the lines an edit touched, and the lines whose place in a block it
  * changed (typing a closing ``` redraws the lines it encloses). Every other
  * line element stays as it is. When the edit changed the note's indent unit,
- * every line's level may have changed, so the whole note is redrawn.
+ * every line's level may have changed, so the whole note is redrawn: the
+ * price of letting notes indented by two and by four spaces both nest one
+ * level per step (see `NoteContext`).
  */
 export const renderChange = (root: HTMLElement, note: NoteText, change: LineChange): void => {
   const { from, removed, inserted } = change;
   if (removed === 0 && inserted === 0) return;
-  const unit = indentUnitOf(note);
-  if (root.dataset[INDENT_UNIT_KEY] !== String(unit)) {
+  const { indentUnit, blocks } = noteContextOf(note);
+  if (root.dataset[INDENT_UNIT_KEY] !== String(indentUnit)) {
     renderNote(root, note);
     return;
   }
@@ -348,49 +345,53 @@ export const renderChange = (root: HTMLElement, note: NoteText, change: LineChan
   if (old.length + shift !== note.lines.length) {
     panic(`the editor draws ${old.length} lines; an edit replaced ${from}+${removed}`);
   }
-  const blocks = scanBlocks(note);
-  const lines = note.lines.map((line, index) => {
+  const lines = note.lines.map((_, index) => {
     const kept =
       index < from ? old[index] : index >= from + inserted ? old[index - shift] : undefined;
-    return kept !== undefined && drawnBlockKey(kept) === blockKey(blocks[index])
+    return kept !== undefined && sameBlockLine(drawnBlocks.get(kept), blocks[index])
       ? kept
-      : renderLine(line.text, unit, blocks[index]);
+      : drawLine(note, index);
   });
-  placeLines(root, lines);
+  placeLines(root, lines, blocks);
 };
 
 /**
  * Makes `root` draw `lines` in order: each code block's lines, from its
  * opening to its closing line, inside one block element, and every other
- * line directly in `root`. Elements already in place are not moved, so the
- * browser lays out again only what changed.
+ * line directly in `root`. `blocks` says which block each line is in.
+ * Elements already in place are not moved, so the browser lays out again
+ * only what changed.
  */
-const placeLines = (root: HTMLElement, lines: readonly HTMLElement[]): void => {
+const placeLines = (
+  root: HTMLElement,
+  lines: readonly HTMLElement[],
+  blocks: readonly (BlockLine | undefined)[],
+): void => {
   const items: HTMLElement[] = [];
   const reused = new Set<Element>();
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index] ?? panic(`no line ${index}`);
-    if (line.dataset["kind"] !== "code-block" || line.dataset["part"] !== "open") {
+    const block = blocks[index];
+    if (block?.block !== "code-block" || block.part !== "open") {
       items.push(line);
       continue;
     }
-    const close = lines.findIndex(
-      (other, at) =>
-        at > index && other.dataset["kind"] === "code-block" && other.dataset["part"] === "close",
-    );
-    if (close === -1) panic(`the code block opening at line ${index} has no closing line`);
+    let close = index + 1;
+    while (close < lines.length && blocks[close]?.part !== "close") close++;
+    if (close === lines.length)
+      panic(`the code block opening at line ${index} has no closing line`);
     const blockLines = lines.slice(index, close + 1);
     // Keep the block element one of these lines is already in, if any.
     const existing = blockLines
       .map((element) => element.closest<HTMLElement>(`.${CODE_BLOCK_CLASS}`))
       .find((element) => element !== null && !reused.has(element));
-    const block = existing ?? createCodeBlock();
-    reused.add(block);
+    const codeBlock = existing ?? createCodeBlock();
+    reused.add(codeBlock);
     const scroller =
-      block.querySelector<HTMLElement>(`.${CODE_SCROLL_CLASS}`) ??
+      codeBlock.querySelector<HTMLElement>(`.${CODE_SCROLL_CLASS}`) ??
       panic("a code block has no scroller");
     placeChildren(scroller, blockLines);
-    items.push(block);
+    items.push(codeBlock);
     index = close;
   }
   placeChildren(root, items);

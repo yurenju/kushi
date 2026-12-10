@@ -1,4 +1,11 @@
-import { describeLine, type LineDescription, type TextRange } from "./line-description.ts";
+import {
+  describeLine,
+  isItemLine,
+  isListLine,
+  type ItemLine,
+  type LineDescription,
+  type TextRange,
+} from "./line-description.ts";
 import { describeNoteLine, type NoteContext, noteContextOf } from "./note-context.ts";
 import type { NoteText } from "./note-text.ts";
 
@@ -32,17 +39,12 @@ export type ItemMarks = {
 const quoteEndOf = ({ spans }: LineDescription): number =>
   spans.findLast((span) => span.hangLevel !== undefined)?.to ?? 0;
 
-/** A line that starts an item: a list item or a task. */
-type Item = Extract<LineDescription, { kind: "list-item" | "task" }>;
-
-const isItem = (description: LineDescription): description is Item =>
-  description.kind === "list-item" || description.kind === "task";
-
 /** Where an item's marks end: after its marker, or after a task's box. */
-const itemMarksEnd = (item: Item): number => (item.kind === "task" ? item.box.to : item.marker.to);
+const itemMarksEnd = (item: ItemLine): number =>
+  item.kind === "task" ? item.box.to : item.marker.to;
 
 /** Where an item's content starts: after the spaces that follow its marker (or its box). */
-const itemContentFrom = (item: Item): number => {
+const itemContentFrom = (item: ItemLine): number => {
   const marksEnd = itemMarksEnd(item);
   return (
     item.spans.find((span) => span.from === marksEnd && span.role === "hanging-space")?.to ??
@@ -74,7 +76,7 @@ export const itemMarksOf = (note: NoteText, index: number, text: string): ItemMa
       breakIndent: text.slice(0, contentFrom),
     };
   }
-  if (!isItem(description)) return undefined;
+  if (!isItemLine(description)) return undefined;
   const { marker } = description;
   // Shift+Enter lines a task's next line up as it would a list item's: the box hangs like a marker.
   const breakFrom =
@@ -91,7 +93,7 @@ export const itemMarksOf = (note: NoteText, index: number, text: string): ItemMa
  * What the item after `text` starts with: its indent, the next marker and
  * the same spaces. After a task, an unchecked one.
  */
-const nextItemAfter = (text: string, item: Item): string => {
+const nextItemAfter = (text: string, item: ItemLine): string => {
   const { marker } = item;
   const symbol = text.slice(marker.from, marker.to);
   const next = text.slice(0, marker.from) + (item.ordered ? nextNumber(symbol) : symbol);
@@ -128,7 +130,7 @@ const nextItemAfterContinuation = (
   for (let above = index - 1; above >= 0; above--) {
     const text = note.lines[above]?.text ?? "";
     const description = describeNoteLine(note, above);
-    if (isItem(description)) {
+    if (isItemLine(description)) {
       if (description.marker.from < indent) return nextItemAfter(text, description);
     } else if (description.kind !== "list-continuation" && description.kind !== "blank") {
       return undefined;
@@ -155,7 +157,7 @@ const indentTextOf = (note: NoteText, { indentUnit }: NoteContext): string => {
   for (const [index, { text }] of note.lines.entries()) {
     const description = describeNoteLine(note, index);
     const quoteEnd = quoteEndOf(description);
-    if (isItem(description) && description.marker.from > quoteEnd) {
+    if (isItemLine(description) && description.marker.from > quoteEnd) {
       if (text[quoteEnd] === "\t") return "\t";
       break;
     }
@@ -182,14 +184,11 @@ export const reindentItems = (
   const unit = context.indentUnit;
   const touched = note.lines.slice(from, to + 1).map((line) => line.text);
   const descriptions = touched.map((_, i) => describeNoteLine(note, from + i));
-  if (!descriptions.some(isItem)) return undefined;
+  if (!descriptions.some(isItemLine)) return undefined;
   const indent = indentTextOf(note, context);
   return touched.map((text, i) => {
     const description = descriptions[i];
-    if (
-      description === undefined ||
-      (!isItem(description) && description.kind !== "list-continuation")
-    ) {
+    if (description === undefined || !isListLine(description)) {
       return { text, shift: 0 };
     }
     // In a quote, the indent goes after the `>`s.

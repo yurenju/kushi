@@ -2,6 +2,7 @@ import { panic, unreachable } from "../../lib/result/index.ts";
 import {
   describeLine,
   type EditorDocument,
+  type InlineStyle,
   isCollapsed,
   type LineChange,
   lineText,
@@ -21,12 +22,41 @@ export const HEADING_MARK_CLASS = "kushi-heading-mark";
  */
 const SOURCE_ATTRIBUTE = "data-show-source";
 
-/** Draws one span of a line. Later kinds of Live Rendering add cases here. */
-const renderSpan = (text: string, span: Span): Node => {
+/** Holds an inline delimiter (`**`, `*`, `` ` ``), always drawn faint. */
+const MARK_CLASS = "kushi-mark";
+
+/** Holds a whole code span, backticks included, so it gets one background. */
+const CODE_CLASS = "kushi-code";
+
+const STYLE_CLASSES: Readonly<Record<Exclude<InlineStyle, "code">, string>> = {
+  strong: "kushi-strong",
+  em: "kushi-em",
+};
+
+const styleClasses = (span: Span): string[] =>
+  span.styles.flatMap((style) => (style === "code" ? [] : [STYLE_CLASSES[style]]));
+
+/** `raw` in a span element with `classes`, or a bare text node when there are none. */
+const wrap = (raw: string, classes: readonly string[]): Node => {
+  if (classes.length === 0) return document.createTextNode(raw);
+  const element = document.createElement("span");
+  element.className = classes.join(" ");
+  element.append(raw);
+  return element;
+};
+
+/**
+ * Draws one span of a line. Inside a code span, the strong and em styles
+ * are on the code element around it, so they are left off here.
+ */
+const renderSpan = (text: string, span: Span, inCode: boolean): Node => {
   const raw = text.slice(span.from, span.to);
+  const classes = inCode ? [] : styleClasses(span);
   switch (span.role) {
     case "text":
-      return document.createTextNode(raw);
+      return wrap(raw, classes);
+    case "mark":
+      return wrap(raw, [...classes, MARK_CLASS]);
     case "heading-mark": {
       const mark = document.createElement("span");
       mark.className = HEADING_MARK_CLASS;
@@ -37,6 +67,30 @@ const renderSpan = (text: string, span: Span): Node => {
     default:
       return unreachable(span.role);
   }
+};
+
+/**
+ * Draws a line's spans. Consecutive code spans (backticks and content) go
+ * into one code element; two code spans are never adjacent, since a
+ * backtick run cannot both close one and open the next.
+ */
+const renderSpans = (text: string, spans: readonly Span[]): Node[] => {
+  const nodes: Node[] = [];
+  let code: HTMLElement | undefined;
+  for (const span of spans) {
+    if (!span.styles.includes("code")) {
+      code = undefined;
+      nodes.push(renderSpan(text, span, false));
+      continue;
+    }
+    if (code === undefined) {
+      code = document.createElement("span");
+      code.className = [CODE_CLASS, ...styleClasses(span)].join(" ");
+      nodes.push(code);
+    }
+    code.append(renderSpan(text, span, true));
+  }
+  return nodes;
 };
 
 /**
@@ -53,7 +107,7 @@ export const renderLine = (text: string): HTMLElement => {
   if (text === "") {
     element.append(document.createElement("br"));
   } else {
-    element.append(...description.spans.map((span) => renderSpan(text, span)));
+    element.append(...renderSpans(text, description.spans));
   }
   return element;
 };

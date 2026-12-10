@@ -148,3 +148,23 @@ describe("a task's opening mark", () => {
     expect(linesShowingSource(note, caret(4, 0))).toEqual([]);
   });
 });
+
+describe("a # line inside frontmatter", () => {
+  const note = parseNoteText("---\n# comment\n---\n# 標題");
+
+  test("is not a heading: the browser moves the caret through it", () => {
+    expect(openingMarkEndAt(note, 1)).toBeUndefined();
+    expect(stepInOpeningMark(note, { line: 1, column: 1 }, "forward")).toBeUndefined();
+    expect(stepInOpeningMark(note, { line: 0, column: 3 }, "forward")).toBeUndefined();
+  });
+
+  test("never shows heading source", () => {
+    expect(linesShowingSource(note, caret(1, 0))).toEqual([]);
+    expect(linesShowingSource(note, range([0, 0], [2, 3]))).toEqual([]);
+  });
+
+  test("a heading after the frontmatter is still a heading", () => {
+    expect(openingMarkEndAt(note, 3)).toBe(2);
+    expect(linesShowingSource(note, caret(3, 0))).toEqual([3]);
+  });
+});

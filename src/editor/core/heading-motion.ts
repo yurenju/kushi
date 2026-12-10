@@ -11,8 +11,9 @@ import { comparePositions, orderedRange, type Position, type Selection } from ".
 
 /**
  * Where the opening mark of line `line` ends, or undefined when the line is
- * neither a heading nor a task. A `#` or `- [ ]` line inside a code block is
- * code. The note is scanned for blocks only when the text looks like one.
+ * neither a heading nor a task. A `#` or `- [ ]` line inside a block (a code
+ * block or the frontmatter) has none. The note is scanned for blocks only
+ * when the text looks like one.
  */
 export const openingMarkEndAt = (note: NoteText, line: number): number | undefined => {
   const markEnd = openingMarkEnd(lineText(note, line));

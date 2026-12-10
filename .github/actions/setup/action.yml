@@ -1,0 +1,29 @@
+name: Set up Node and dependencies
+description: Node 24, the pnpm pinned in package.json, a cached pnpm store, and `pnpm install`.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 24
+        # v5 turns this on from `packageManager`, but pnpm does not exist
+        # until Corepack runs; the pnpm store is cached below instead.
+        package-manager-cache: false
+    # Corepack (bundled with Node 24) installs the pnpm pinned in
+    # `packageManager`, faster than pnpm/action-setup.
+    - name: Enable Corepack
+      shell: bash
+      run: corepack enable
+    - name: Read pnpm store path
+      id: pnpm-store
+      shell: bash
+      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+    - name: Cache pnpm store
+      uses: actions/cache@v4
+      with:
+        path: ${{ steps.pnpm-store.outputs.path }}
+        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-store-${{ runner.os }}-
+    - shell: bash
+      run: pnpm install --frozen-lockfile

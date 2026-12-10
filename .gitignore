@@ -3,7 +3,11 @@ dist/
 coverage/
 *.tsbuildinfo
 .vitest-attachments/
+.vitest/
 __screenshots__/
 
 # Claude Code worktrees, each a full checkout of this repo
 .claude/worktrees/
+
+# Wrangler state and logs
+.wrangler/

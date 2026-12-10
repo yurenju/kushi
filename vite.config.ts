@@ -1,9 +1,74 @@
+import { execFileSync } from "node:child_process";
 import react from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
+import type { Plugin } from "vite";
+import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
+import { colorToken, readTokensCss } from "./scripts/color-tokens.ts";
+
+// The commit the build shows, to tell which version is deployed. CI passes
+// it in KUSHI_COMMIT_SHA: on a pull request that is the PR head, because
+// the checked-out commit is GitHub's merge commit, which the PR page never
+// shows. Local builds, and an unset or empty variable, fall back to git.
+const shaFromEnv = process.env["KUSHI_COMMIT_SHA"] ?? "";
+const commitSha =
+  shaFromEnv !== ""
+    ? shaFromEnv
+    : execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+
+// The manifest and theme-color cannot use CSS variables, so they take the
+// colours from tokens.css at build time. The manifest takes one colour: light.
+const tokens = readTokensCss();
+const lightPaper = colorToken(tokens, "light", "paper");
+const darkPaper = colorToken(tokens, "dark", "paper");
+
+/** Browser chrome colour per colour scheme, matching the page background. */
+const themeColor = (): Plugin => ({
+  name: "kushi:theme-color",
+  transformIndexHtml: () =>
+    (
+      [
+        ["light", lightPaper],
+        ["dark", darkPaper],
+      ] as const
+    ).map(([scheme, color]) => ({
+      tag: "meta",
+      attrs: { name: "theme-color", content: color, media: `(prefers-color-scheme: ${scheme})` },
+      injectTo: "head",
+    })),
+});
 
 export default defineConfig({
-  plugins: [react()],
+  define: {
+    "import.meta.env.VITE_COMMIT_SHORT": JSON.stringify(commitSha.slice(0, 7)),
+  },
+  plugins: [
+    react(),
+    themeColor(),
+    VitePWA({
+      // A new version takes over quietly on the next load; no update prompt.
+      registerType: "autoUpdate",
+      // Emit registerSW.js and load it from index.html; scripts/verify-dist.ts checks for it.
+      injectRegister: "script",
+      // No service worker in `pnpm dev`, so caching never gets in the way of development.
+      devOptions: { enabled: false },
+      manifest: {
+        name: "Kushi",
+        short_name: "Kushi",
+        lang: "zh-Hant",
+        start_url: "/",
+        display: "standalone",
+        background_color: lightPaper,
+        theme_color: lightPaper,
+        icons: [
+          { src: "pwa-192.png", sizes: "192x192", type: "image/png" },
+          { src: "pwa-512.png", sizes: "512x512", type: "image/png" },
+          { src: "maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+        ],
+      },
+      workbox: { globPatterns: ["**/*.{js,css,html,svg,png}"] },
+    }),
+  ],
   test: {
     projects: [
       {

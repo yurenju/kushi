@@ -212,8 +212,8 @@
 .kushi-task-mark::before {
   inset-inline-end: 0;
   box-sizing: border-box;
-  inline-size: 0.8em;
-  block-size: 0.8em;
+  inline-size: var(--task-box);
+  block-size: var(--task-box);
   border: 1px solid var(--ink-faint);
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -223,15 +223,19 @@
   color: var(--ink-meta);
 }
 
+/*
+ * The check is an L turned 45°, its size and place proportions of the box
+ * (task-box), so it scales with it; its stroke is task-check-stroke.
+ */
 .kushi-line[data-checked] > .kushi-task-mark::after {
-  inset-inline-end: 0.3em;
+  inset-inline-end: calc(var(--task-box) * 0.375);
   box-sizing: border-box;
-  inline-size: 0.22em;
-  block-size: 0.45em;
+  inline-size: calc(var(--task-box) * 0.275);
+  block-size: calc(var(--task-box) * 0.5625);
   border: solid var(--ink-meta);
-  border-width: 0 1.5px 1.5px 0;
+  border-width: 0 var(--task-check-stroke) var(--task-check-stroke) 0;
   pointer-events: none;
-  transform: translateY(-0.05em) rotate(45deg);
+  transform: translateY(calc(var(--task-box) * -0.0625)) rotate(45deg);
 }
 
 .kushi-line[data-show-source] > .kushi-task-mark {

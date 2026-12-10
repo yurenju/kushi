@@ -1,3 +1,4 @@
+import { panic } from "../../lib/result/index.ts";
 import type { Position } from "../core/index.ts";
 import { positionFromDom } from "./dom-position.ts";
 import { isCommandKeyOnly } from "./input.ts";
@@ -30,11 +31,13 @@ export const attachLinkOpening = (root: HTMLElement): (() => void) => {
 /** The floating preview of a hovered link: its URL and 編輯 (see editor.css). */
 export const LINK_PREVIEW_CLASS = "kushi-link-preview";
 
-/** How long the pointer may be off both the link and its preview before the preview hides. */
+/**
+ * How long the pointer may be off both the link and its preview before the
+ * preview hides: long enough to cross the gap between them. Not a design
+ * token: it is a pointer tolerance, never seen as motion, so design-system.md
+ * has nothing to say about it.
+ */
 const HIDE_DELAY_MS = 150;
-
-/** The hover delay when the `--duration-hover-delay` token is missing. */
-const DEFAULT_HOVER_DELAY_MS = 500;
 
 /** A CSS time, such as `500ms` or `0.5s`, in milliseconds. */
 const milliseconds = (time: string): number | undefined => {
@@ -124,7 +127,7 @@ export const attachLinkPreview = (
     const pointer = { x: event.clientX, y: event.clientY };
     const delay =
       milliseconds(getComputedStyle(root).getPropertyValue("--duration-hover-delay")) ??
-      DEFAULT_HOVER_DELAY_MS;
+      panic("the --duration-hover-delay token is missing (see tokens.css)");
     showTimer = setTimeout(() => show(link, pointer), delay);
   };
   const onPointerOut = (event: PointerEvent) => {

@@ -34,7 +34,7 @@ Kushi 是一個人用的知識整理系統，一切從筆記出發。這份設�
 
 ## 字型
 
-- 字型跟著 App 一起帶，不用系統字型，讓每台電腦看起來都一樣，而且只用 OFL 授權的字型。網頁版分段、按需要載入，載入前先用系統字型頂著。
+- 字型跟著 App 一起帶，不用系統字型，讓每台電腦看起來都一樣，而且只用 OFL 授權的字型。網頁版分段、按需要載入，載入前先用系統字型頂著。字型來自 Fontsource 的 npm 套件，不放進 git：正文三組在 `src/app/styles/fonts.css`，楷體由編輯器自己載入（`src/editor/view/editor.ts`）。PWA 不預先快取字型，用過的分段才存下來，所以離線時沒顯示過的字會退回系統字型。
 - 正文三組，預設黑體：
   - `font-sans`：IBM Plex Sans＋思源黑體（Noto Sans TC）。正文預設，也是介面字型。
   - `font-serif`：Source Serif 4＋思源宋體（Noto Serif TC）。

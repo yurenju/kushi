@@ -69,7 +69,19 @@ export default defineConfig({
           { src: "maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
         ],
       },
-      workbox: { globPatterns: ["**/*.{js,css,html,svg,png}"] },
+      workbox: {
+        globPatterns: ["**/*.{js,css,html,svg,png}"],
+        // Fonts come in hundreds of unicode-range slices, tens of MB in all,
+        // so they are not precached. Each slice a page uses is kept once
+        // fetched (file names carry a hash), so text seen before reads offline.
+        runtimeCaching: [
+          {
+            urlPattern: ({ request }) => request.destination === "font",
+            handler: "CacheFirst",
+            options: { cacheName: "fonts" },
+          },
+        ],
+      },
     }),
   ],
   test: {

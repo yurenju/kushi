@@ -1,4 +1,5 @@
 import { createRootRoute, Link, Outlet } from "@tanstack/react-router";
+import "../styles/fonts.css";
 import "../styles/tokens.css";
 import "../styles/base.css";
 import { ThemeToggle } from "../theme/theme-toggle.tsx";

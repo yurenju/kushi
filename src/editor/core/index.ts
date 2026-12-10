@@ -18,7 +18,13 @@ export {
   parseNoteText,
   serializeNoteText,
 } from "./note-text.ts";
-export { type BlockLine, type BlockPart, codeBlockContent, scanBlocks } from "./blocks.ts";
+export {
+  type BlockKind,
+  type BlockLine,
+  type BlockPart,
+  codeBlockContent,
+  scanBlocks,
+} from "./blocks.ts";
 export {
   DEFAULT_INDENT_UNIT,
   describeLine,

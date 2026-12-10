@@ -39,27 +39,42 @@ describe("inline styles", () => {
     const view = mount("*斜體 italic*");
     const style = styleAt(view, 0, 1);
     expect(style.fontStyle).toBe("italic");
-    expect(style.fontFamily).toContain("Kushi Kai");
+    // Latin-only body face first, so English keeps the body font's italic and
+    // only what that face lacks (Chinese) falls through to kai.
+    expect(style.fontFamily).toMatch(/^"IBM Plex Sans", "LXGW WenKai TC"/);
     // Chinese is never slanted by synthesis: it takes the kai face instead.
     expect(style.fontSynthesisStyle).toBe("none");
     expect(styleAt(view, 0, 0).color).toBe(INK_FAINT);
     expect(styleAt(view, 0, 10).color).toBe(INK_FAINT);
   });
 
-  test("the kai face matches the text's weight: Light for body text, Bold for bold and headings", () => {
+  test("the kai face ships with the editor in each weight it uses: 300 body, 400 low-res, 700 bold", () => {
     mount("*斜體*");
-    const kaiFaces = new Map<string, string>();
-    for (const sheet of document.styleSheets) {
-      for (const rule of sheet.cssRules) {
-        if (rule instanceof CSSFontFaceRule && rule.style.fontFamily.includes("Kushi Kai")) {
-          kaiFaces.set(rule.style.fontWeight, rule.style.getPropertyValue("src"));
-        }
-      }
+    const weights = new Set<string>();
+    for (const face of document.fonts) {
+      if (face.family.replaceAll('"', "") === "LXGW WenKai TC") weights.add(face.weight);
     }
-    expect([...kaiFaces.keys()].toSorted()).toEqual(["300", "400", "700"]);
-    expect(kaiFaces.get("300")).toContain('local("LXGW WenKai TC Light")');
-    expect(kaiFaces.get("400")).toContain('local("LXGW WenKai TC Regular")');
-    expect(kaiFaces.get("700")).toContain('local("LXGW WenKai TC Bold")');
+    expect([...weights].toSorted()).toEqual(["300", "400", "700"]);
+  });
+
+  test("Chinese in *em* is drawn with the kai face even where it is not installed", async () => {
+    mount("正文*斜體*");
+    await document.fonts.ready;
+    const session = cdp();
+    await session.send("DOM.enable");
+    await session.send("CSS.enable");
+    // Tests run in an iframe; search pierces into it, a querySelector on the
+    // top document would not.
+    await session.send("DOM.getDocument", { depth: -1, pierce: true });
+    const { searchId } = await session.send("DOM.performSearch", { query: ".kushi-em" });
+    const { nodeIds } = await session.send("DOM.getSearchResults", {
+      searchId,
+      fromIndex: 0,
+      toIndex: 1,
+    });
+    const nodeId = nodeIds[0] ?? panic("no .kushi-em node");
+    const { fonts } = await session.send("CSS.getPlatformFontsForNode", { nodeId });
+    expect(fonts.map((font) => font.familyName)).toContain("LXGW WenKai TC");
   });
 
   test("`code` is mono at .88em on code-bg, its backticks faint", () => {
@@ -104,6 +119,8 @@ describe("the layout does not jump", () => {
   test("moving the caret into and out of bold, italic and inline code moves nothing", async () => {
     const view = mount(NOTE);
     await placeCaret(view, 4, 0);
+    // The kai face swapping in once it loads moves text; that is not the caret.
+    await document.fonts.ready;
     const before = measureLayout(view.element);
     for (const [line, text] of NOTE.split("\n").entries()) {
       for (let column = 0; column <= text.length; column++) {

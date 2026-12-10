@@ -5,6 +5,7 @@ export {
   type Edit,
   type EditorState,
   type LineChange,
+  selectAll,
   selectedText,
   setSelection,
 } from "./commands.ts";

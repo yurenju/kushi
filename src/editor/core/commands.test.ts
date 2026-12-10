@@ -6,6 +6,7 @@ import {
   createState,
   type EditorState,
   type Selection,
+  selectAll,
   selectedText,
   serializeNoteText,
 } from "./index.ts";
@@ -167,6 +168,21 @@ describe("the change an edit reports", () => {
       from: 0,
       removed: 0,
       inserted: 0,
+    });
+  });
+});
+
+describe("selecting all", () => {
+  test("selects the whole note, from its start to the end of its last line", () => {
+    const state = selectAll(stateOf("# 標題\r\n\nab|c\n"));
+    expect(state.selection).toEqual({
+      anchor: { line: 0, column: 0 },
+      focus: { line: 3, column: 0 },
+    });
+    expect(selectedText(state)).toBe("# 標題\r\n\nabc\n");
+    expect(selectAll(stateOf("一|行")).selection).toEqual({
+      anchor: { line: 0, column: 0 },
+      focus: { line: 0, column: 2 },
     });
   });
 });

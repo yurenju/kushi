@@ -1,6 +1,13 @@
 import { panic, unreachable } from "../../lib/result/index.ts";
 import { type NoteText, type Line, type LineEnding, lineAt, parseNoteText } from "./note-text.ts";
-import { caret, isCollapsed, orderedRange, type Position, type Selection } from "./selection.ts";
+import {
+  caret,
+  comparePositions,
+  isCollapsed,
+  orderedRange,
+  type Position,
+  type Selection,
+} from "./selection.ts";
 
 /** Everything the editor knows about a note being edited: its text and where the selection is. */
 export type EditorState = { readonly note: NoteText; readonly selection: Selection };
@@ -49,6 +56,15 @@ export const setSelection = (state: EditorState, selection: Selection): EditorSt
   selection: checkedSelection(state.note, selection),
 });
 
+/** Selects the whole note, from its start to the end of its last line. */
+export const selectAll = (state: EditorState): EditorState => {
+  const last = state.note.lines.length - 1;
+  return setSelection(state, {
+    anchor: { line: 0, column: 0 },
+    focus: { line: last, column: lineAt(state.note, last).text.length },
+  });
+};
+
 export const applyCommand = (state: EditorState, command: Command): Edit => {
   const { note, selection } = state;
   const { start, end } = orderedRange(selection);
@@ -92,9 +108,7 @@ const unchanged = (state: EditorState): Edit => ({
 });
 
 const deleteRange = (state: EditorState, start: Position, end: Position): Edit =>
-  start.line === end.line && start.column === end.column
-    ? unchanged(state)
-    : replaceRange(state.note, start, end, "");
+  comparePositions(start, end) === 0 ? unchanged(state) : replaceRange(state.note, start, end, "");
 
 /** Replaces the text from `start` to `end` with `text` and puts the caret after it. */
 const replaceRange = (note: NoteText, start: Position, end: Position, text: string): Edit => {

@@ -4,9 +4,8 @@ import {
   type Command,
   createState,
   type EditorState,
-  lineCount,
-  lineText,
   type Selection,
+  selectAll,
   selectedText,
   serializeNoteText,
   setSelection,
@@ -63,7 +62,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     caret.update();
   };
 
-  const run = (command: Command, range: Selection | undefined) => {
+  const applyAndRender = (command: Command, range: Selection | undefined) => {
     const target = range === undefined ? syncedState() : setSelection(state, range);
     const edit = applyCommand(target, command);
     state = edit.state;
@@ -83,15 +82,9 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
   let composition: Composition | undefined;
 
   const detachInput = attachInput(element, {
-    onCommand: run,
+    onCommand: applyAndRender,
     selectedText: () => selectedText(syncedState()),
-    onSelectAll: () => {
-      const last = lineCount(state.note) - 1;
-      select({
-        anchor: { line: 0, column: 0 },
-        focus: { line: last, column: lineText(state.note, last).length },
-      });
-    },
+    onSelectAll: () => select(selectAll(state).selection),
     onSelectionChange: () => {
       if (composition === undefined) {
         state = syncedState();

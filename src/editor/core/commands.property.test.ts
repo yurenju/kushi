@@ -4,6 +4,7 @@ import {
   applyCommand,
   type Command,
   createState,
+  describeLine,
   type EditorState,
   orderedRange,
   type Position,
@@ -38,6 +39,10 @@ const stateArbitrary = text.chain((raw) =>
 
 const command: fc.Arbitrary<Command> = fc.oneof(
   fc.record({ _tag: fc.constant("InsertText" as const), text }),
+  fc.record({
+    _tag: fc.constant("Paste" as const),
+    text: fc.oneof(text, fc.webUrl({ withQueryParameters: true, withFragments: true })),
+  }),
   fc.constantFrom<Command>(
     { _tag: "InsertLineBreak" },
     { _tag: "DeleteBackward" },
@@ -156,4 +161,36 @@ describe("deleting", () => {
 const caretAt = (column: number) => ({
   anchor: { line: 0, column },
   focus: { line: 0, column },
+});
+
+describe("pasting a URL over selected text", () => {
+  test("makes a link to exactly that URL, showing exactly that text", () => {
+    const words = fc.string({
+      unit: fc.constantFrom("a", "Z", "9", "中", "文", " ", "😀"),
+      minLength: 1,
+    });
+    fc.assert(
+      fc.property(
+        words,
+        fc.webUrl({ withQueryParameters: true, withFragments: true }),
+        (word, url) => {
+          const selection = {
+            anchor: { line: 0, column: 1 },
+            focus: { line: 0, column: 1 + word.length },
+          };
+          const { state } = applyCommand(createState(`「${word}」`, selection), {
+            _tag: "Paste",
+            text: url,
+          });
+          const line = serializeNoteText(state.note);
+          const links = describeLine(line).spans.flatMap((span) => (span.link ? [span.link] : []));
+          expect(links.length).toBeGreaterThan(0);
+          expect(new Set(links)).toHaveLength(1);
+          const [link] = links;
+          expect(link?.url).toBe(url);
+          expect(line.slice(link?.text.from, link?.text.to)).toBe(word);
+        },
+      ),
+    );
+  });
 });

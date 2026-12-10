@@ -117,3 +117,123 @@ describe("external links", () => {
     expect(open).not.toHaveBeenCalled();
   });
 });
+
+describe("the link preview", () => {
+  /** The open link preview, if any. */
+  const openPreview = (): HTMLElement | null =>
+    document.querySelector<HTMLElement>(".kushi-link-preview:popover-open");
+
+  test("hovering a link half a second shows its URL and 編輯 below it, on raised paper", async () => {
+    const view = mount(`${LINE}\n下一行`);
+    await placeCaret(view, 1, 0);
+    const shownAt = performance.now();
+    await userEvent.hover(linkTextAt(view, 0));
+    expect(openPreview()).toBeNull();
+    await expect.poll(openPreview, { timeout: 2000 }).not.toBeNull();
+    expect(performance.now() - shownAt).toBeGreaterThanOrEqual(450);
+    const preview = openPreview() ?? panic("no preview");
+    const url = preview.querySelector<HTMLElement>(".kushi-link-preview-url") ?? panic("no url");
+    const edit = preview.querySelector("button") ?? panic("no 編輯");
+    expect(url.textContent).toBe("https://example.com");
+    expect(edit.textContent).toBe("編輯");
+    expect(getComputedStyle(url).color).toBe("rgb(92, 90, 86)");
+    expect(getComputedStyle(url).fontFamily).toBe("monospace");
+    expect(getComputedStyle(edit).color).toBe("rgb(47, 111, 176)");
+    const style = getComputedStyle(preview);
+    expect(style.backgroundColor).toBe("rgb(255, 255, 255)");
+    expect(style.borderTopColor).toBe(LINE_STRONG);
+    expect(style.borderTopLeftRadius).toBe("6px");
+    expect(style.boxShadow).not.toBe("none");
+    const linkBox = linkTextAt(view, 0).getBoundingClientRect();
+    const box = preview.getBoundingClientRect();
+    expect(box.top).toBeGreaterThanOrEqual(linkBox.bottom);
+    expect(box.top - linkBox.bottom).toBeLessThan(12);
+    expect(Math.abs(box.left - linkBox.left)).toBeLessThan(1);
+  });
+
+  test("the preview stays while the mouse is on it, and hides once the mouse moves away", async () => {
+    const view = mount(`${LINE}\n\n\n\n遠處`);
+    await placeCaret(view, 4, 0);
+    await userEvent.hover(linkTextAt(view, 0));
+    await expect.poll(openPreview, { timeout: 2000 }).not.toBeNull();
+    await userEvent.hover(openPreview() ?? panic("no preview"));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(openPreview()).not.toBeNull();
+    await userEvent.hover(lineAt(view, 4));
+    await expect.poll(openPreview, { timeout: 2000 }).toBeNull();
+  });
+
+  test("編輯 puts the caret in the URL, which expands the link", async () => {
+    const view = mount(`${LINE}\n下一行`);
+    await placeCaret(view, 1, 0);
+    await userEvent.hover(linkTextAt(view, 0));
+    await expect.poll(openPreview, { timeout: 2000 }).not.toBeNull();
+    await userEvent.click(openPreview()?.querySelector("button") ?? panic("no 編輯"));
+    await expect
+      .poll(() => view.state().selection)
+      .toEqual({
+        anchor: { line: 0, column: 26 },
+        focus: { line: 0, column: 26 },
+      });
+    expect(shown(view, 0)).toBe(LINE);
+    expect(document.activeElement).toBe(view.element);
+    await expect.poll(openPreview).toBeNull();
+    await userEvent.keyboard("/a");
+    expect(view.text()).toBe("前面[文字](https://example.com/a)後面\n下一行");
+  });
+
+  test("a URL in angle brackets: 編輯 puts the caret before the >", async () => {
+    const view = mount("[a](<https://x.org/a)>)\n下一行");
+    await placeCaret(view, 1, 0);
+    await userEvent.hover(linkTextAt(view, 0));
+    await expect.poll(openPreview, { timeout: 2000 }).not.toBeNull();
+    expect(openPreview()?.querySelector(".kushi-link-preview-url")?.textContent).toBe(
+      "https://x.org/a)",
+    );
+    await userEvent.click(openPreview()?.querySelector("button") ?? panic("no 編輯"));
+    await expect.poll(() => view.state().selection.focus).toEqual({ line: 0, column: 21 });
+  });
+});
+
+describe("pasting a URL", () => {
+  /** Pastes `text` as plain text, the way the browser fires a paste; says whether it was taken over. */
+  const paste = (view: EditorView, text: string): boolean => {
+    const data = new DataTransfer();
+    data.setData("text/plain", text);
+    const event = new ClipboardEvent("paste", {
+      clipboardData: data,
+      bubbles: true,
+      cancelable: true,
+    });
+    view.element.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  test("over selected text, links that text to the URL", async () => {
+    const view = mount("讀這篇文章\n下一行");
+    view.select({ anchor: { line: 0, column: 1 }, focus: { line: 0, column: 3 } });
+    paste(view, "https://example.com/a");
+    expect(view.text()).toBe("讀[這篇](https://example.com/a)文章\n下一行");
+    expect(view.state().selection).toEqual({
+      anchor: { line: 0, column: 28 },
+      focus: { line: 0, column: 28 },
+    });
+    await placeCaret(view, 1, 0);
+    expect(shown(view, 0)).toBe("讀這篇文章");
+  });
+
+  test("at a caret, pastes the URL itself", () => {
+    const view = mount("見。");
+    view.select({ anchor: { line: 0, column: 1 }, focus: { line: 0, column: 1 } });
+    paste(view, "https://example.com");
+    expect(view.text()).toBe("見https://example.com。");
+  });
+
+  test("during a composition, leaves the paste to the browser and links nothing", () => {
+    const view = mount("讀這篇文章");
+    view.select({ anchor: { line: 0, column: 1 }, focus: { line: 0, column: 3 } });
+    view.element.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+    expect(paste(view, "https://example.com/a")).toBe(false);
+    expect(view.text()).toBe("讀這篇文章");
+  });
+});

@@ -39,9 +39,10 @@ export const commandForInput = (
   switch (inputType) {
     case "insertText":
     case "insertReplacementText":
-    case "insertFromPaste":
     case "insertFromYank":
       return text === undefined || text === "" ? undefined : { _tag: "InsertText", text };
+    case "insertFromPaste":
+      return text === undefined || text === "" ? undefined : { _tag: "Paste", text };
     case "insertParagraph":
     case "insertLineBreak":
       return { _tag: "InsertLineBreak" };

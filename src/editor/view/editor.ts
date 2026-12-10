@@ -20,7 +20,7 @@ import { createCaret } from "./caret.ts";
 import { type Composition, endComposition, startComposition } from "./composition.ts";
 import { readDomSelection, writeDomSelection } from "./dom-position.ts";
 import { attachInput } from "./input.ts";
-import { attachLinkOpening } from "./link.ts";
+import { attachLinkOpening, attachLinkPreview } from "./link.ts";
 import { renderChange, renderNote, showHeadingSource, showLinkSource } from "./render.ts";
 
 export type EditorView = {
@@ -129,6 +129,10 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     },
   });
   const detachLinkOpening = attachLinkOpening(element);
+  const detachLinkPreview = attachLinkPreview(element, container, (urlEnd) => {
+    element.focus();
+    select({ anchor: urlEnd, focus: urlEnd });
+  });
   const onFocusChange = () => caret.update();
   element.addEventListener("focus", onFocusChange);
   element.addEventListener("blur", onFocusChange);
@@ -145,6 +149,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     destroy: () => {
       detachInput();
       detachLinkOpening();
+      detachLinkPreview();
       element.removeEventListener("focus", onFocusChange);
       element.removeEventListener("blur", onFocusChange);
       caret.destroy();

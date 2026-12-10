@@ -208,6 +208,46 @@
   display: none;
 }
 
+/*
+ * LinkPreview: below a hovered link, its URL and 編輯 on raised paper.
+ * link.ts places it under the link with left and top; it is a popover, so
+ * it sits in the top layer, fixed to the viewport.
+ */
+.kushi-link-preview {
+  inset: auto;
+  margin: var(--space-1) 0 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  padding: var(--space-1) var(--space-3);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-popover);
+  color: var(--ink-quote);
+  font: var(--ui-body);
+
+  &:popover-open {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+  }
+
+  & button {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    cursor: pointer;
+  }
+}
+
+.kushi-link-preview-url {
+  max-inline-size: 32em;
+  overflow: hidden;
+  font: var(--ui-url);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Highlight: the highlight tint behind the text and its ==, never yellow. */
 .kushi-highlight {
   border-radius: var(--radius-xs);

@@ -1,6 +1,7 @@
 /**
- * Inline Markdown on one line: code spans (`` ` ``), links (`[text](url)`
- * and bare `http(s)://` URLs), emphasis (`*`, `**`), highlight (`==`) and
+ * Inline Markdown on one line: code spans (`` ` ``), links (`[text](url)`,
+ * bare `http(s)://` URLs and internal `[[note]]` links), emphasis (`*`,
+ * `**`), highlight (`==`) and
  * strikethrough (`~~`), found with CommonMark's rules (with the CJK-friendly
  * emphasis amendment) but never across lines. Code spans come first, then
  * links, then the emphasis-like pairs.
@@ -17,19 +18,37 @@ export type TextRange = { readonly from: number; readonly to: number };
 export type StyledRange = TextRange & { readonly style: InlineStyle };
 
 /**
- * A link: `[text](destination "title")`, or a bare URL, whose text and
- * destination are the whole link. `from` and `to` cover all of it. What is
- * neither its text nor inside it (`[`, `](destination "title")`) is its
- * source, drawn only while the link is expanded.
+ * A link. `from` and `to` cover all of it. What is neither its text nor
+ * inside it is its source, drawn only while the link is expanded.
+ *
+ * - `external`: `[text](destination "title")`, whose source is `[` and
+ *   `](destination "title")`, or a bare URL, whose text and destination are
+ *   the whole link.
+ * - `internal`: `[[note]]`, `[[note#heading]]` or `[[note|alias]]`, whose
+ *   source is `[[`, `]]` and, with an alias, `note|`.
  */
-export type Link = TextRange & {
-  readonly kind: "external";
+export type Link = ExternalLink | InternalLink;
+
+type LinkParts = TextRange & {
   /** What the link shows while collapsed. */
   readonly text: TextRange;
-  /** The destination as written, `<` `>` included. */
+  /** Where it points, as written: the URL (`<` `>` included), or the note and heading. */
   readonly destination: TextRange;
+};
+
+export type ExternalLink = LinkParts & {
+  readonly kind: "external";
   /** The destination with its `<` `>` and backslash escapes removed. */
   readonly url: string;
+};
+
+export type InternalLink = LinkParts & {
+  readonly kind: "internal";
+  /**
+   * The `#`s in its text between the note and its headings, drawn as ` › `
+   * while the link is collapsed. None when it shows an alias.
+   */
+  readonly separators: readonly TextRange[];
 };
 
 /** What inline parsing found: the styled ranges, their delimiters, and the links. */
@@ -413,6 +432,40 @@ const bareUrlEnd = (text: string, from: number, to: number): number | undefined 
   return end > scheme ? end : undefined;
 };
 
+/**
+ * The internal link `[[destination]]` or `[[destination|alias]]` starting
+ * at `from`, or undefined when none does: its `]]` must follow on the line,
+ * with no `[` or `]` before it, and it must show some text. Nothing inside
+ * it is parsed.
+ */
+const internalLink = (text: string, from: number, to: number): InternalLink | undefined => {
+  const close = text.indexOf("]]", from + 2);
+  if (close === -1 || close + 2 > to) return undefined;
+  const inside = text.slice(from + 2, close);
+  if (/[[\]]/.test(inside)) return undefined;
+  const bar = inside.indexOf("|");
+  const destination = { from: from + 2, to: bar === -1 ? close : from + 2 + bar };
+  // A heading in the same note, [[#heading]], shows without its #.
+  const shown =
+    bar !== -1
+      ? { from: destination.to + 1, to: close }
+      : text[destination.from] === "#"
+        ? { from: destination.from + 1, to: close }
+        : destination;
+  if (shown.to === shown.from) return undefined;
+  const separators: TextRange[] = [];
+  if (bar === -1) {
+    for (
+      let at = text.indexOf("#", shown.from);
+      at !== -1 && at < close;
+      at = text.indexOf("#", at + 1)
+    ) {
+      separators.push({ from: at, to: at + 1 });
+    }
+  }
+  return { kind: "internal", from, to: close + 2, text: shown, destination, separators };
+};
+
 /** Finds the code spans, links and emphasis in `text[from, to)`. */
 export const parseInline = (text: string, from: number, to: number): Inline => {
   const ranges: StyledRange[] = [];
@@ -445,6 +498,18 @@ export const parseInline = (text: string, from: number, to: number): Inline => {
       const end = runEnd(line, index, char);
       if (end - index === 2) delimiters.push(classifyDelimiterRun(line, char, index, end));
       index = end;
+    } else if (char === "[" && line[index + 1] === "[" && line[index - 1] !== "!") {
+      const link = internalLink(line, index, to);
+      if (link === undefined) {
+        brackets.push({ from: index, delimiterCount: delimiters.length, active: true });
+        index += 1;
+        continue;
+      }
+      links.push(link);
+      ranges.push({ from: link.from, to: link.to, style: "link" });
+      // Links do not contain links: no earlier [ may open one around it.
+      for (const earlier of brackets) earlier.active = false;
+      index = link.to;
     } else if (char === "[") {
       brackets.push({ from: index, delimiterCount: delimiters.length, active: true });
       index += 1;
@@ -455,7 +520,7 @@ export const parseInline = (text: string, from: number, to: number): Inline => {
         index += 1;
         continue;
       }
-      const link: Link = {
+      const link: ExternalLink = {
         kind: "external",
         from: opener.from,
         to: tail.end,

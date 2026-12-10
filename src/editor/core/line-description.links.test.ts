@@ -12,6 +12,7 @@ const shape = (text: string): string =>
     .spans.map((span) => {
       const raw = text.slice(span.from, span.to);
       if (span.role === "link-mark") return `<${raw}>`;
+      if (span.role === "link-separator") return `<<${raw}>>`;
       if (span.role === "mark") return `[${raw}]`;
       return span.styles.length === 0 ? raw : `{${span.styles.join("+")}:${raw}}`;
     })
@@ -19,7 +20,11 @@ const shape = (text: string): string =>
 
 /** The URLs of the links in `text`, in order. */
 const urls = (text: string): string[] => [
-  ...new Set(describeLine(text).spans.flatMap((span) => (span.link ? [span.link.url] : []))),
+  ...new Set(
+    describeLine(text).spans.flatMap((span) =>
+      span.link?.kind === "external" ? [span.link.url] : [],
+    ),
+  ),
 ];
 
 describe("external links in a line's description", () => {
@@ -101,7 +106,7 @@ describe("links, in CommonMark's order: code spans, then links, then emphasis", 
   });
 
   test("brackets without a destination, and links with no text, are plain text", () => {
-    for (const text of ["[[筆記]]", "[a] (u)", "[a][b]", "[](https://a.com)", "\\[a](u)"]) {
+    for (const text of ["[a] (u)", "[a][b]", "[](https://a.com)", "\\[a](u)"]) {
       expect(shape(text)).toBe(text);
     }
   });
@@ -112,6 +117,73 @@ describe("links, in CommonMark's order: code spans, then links, then emphasis", 
 
   test("links do not contain links: the innermost [ that closes makes the link", () => {
     expect(shape("[a [b](u) c](v)")).toBe("[a <[>{link:b}<](u)> c](v)");
+  });
+});
+
+describe("internal links", () => {
+  test("[[note]] shows the note's name; its [[ and ]] are link marks", () => {
+    const link = {
+      kind: "internal",
+      from: 2,
+      to: 8,
+      text: { from: 4, to: 6 },
+      destination: { from: 4, to: 6 },
+      separators: [],
+    };
+    expect(describeLine("前面[[筆記]]後面")).toEqual({
+      kind: "body",
+      spans: [
+        { from: 0, to: 2, role: "text", styles: [] },
+        { from: 2, to: 4, role: "link-mark", styles: ["link"], link },
+        { from: 4, to: 6, role: "text", styles: ["link"], link },
+        { from: 6, to: 8, role: "link-mark", styles: ["link"], link },
+        { from: 8, to: 10, role: "text", styles: [] },
+      ],
+    });
+  });
+
+  test("[[note|alias]] shows the alias; the note and | are link marks", () => {
+    expect(shape("[[筆記|別名]]")).toBe("<[[筆記|>{link:別名}<]]>");
+  });
+
+  test("[[note#heading]] shows the note and heading; its # is a link separator", () => {
+    expect(shape("[[筆記#標題]]")).toBe("<[[>{link:筆記}<<#>>{link:標題}<]]>");
+    expect(shape("[[筆記#標題#小節]]")).toBe("<[[>{link:筆記}<<#>>{link:標題}<<#>>{link:小節}<]]>");
+    expect(shape("[[筆記#標題|別名]]")).toBe("<[[筆記#標題|>{link:別名}<]]>");
+  });
+
+  test("[[#heading]] in the same note shows only the heading", () => {
+    expect(shape("[[#標題]]")).toBe("<[[#>{link:標題}<]]>");
+  });
+});
+
+describe("internal links, plain text and parsing order", () => {
+  test("an embed ![[ ]], an unclosed [[, and [[ ]] that shows nothing are plain text", () => {
+    for (const text of [
+      "![[圖.png]]",
+      "[[筆記]",
+      "[[筆記",
+      "[[]]",
+      "[[#]]",
+      "[[筆記|]]",
+      "[[a[b]]",
+    ]) {
+      expect(shape(text)).toBe(text);
+    }
+  });
+
+  test("nothing inside [[ ]] is parsed; emphasis around it still pairs", () => {
+    expect(shape("[[*a* https://b.com]]")).toBe("<[[>{link:*a* https://b.com}<]]>");
+    expect(shape("**[[筆記]]**")).toBe("[**]<[[>{strong+link:筆記}<]]>[**]");
+    expect(shape("`[[筆記]]`")).toBe("[`]{code:[[筆記]]}[`]");
+  });
+
+  test("an external link does not contain an internal one", () => {
+    expect(shape("[a [[b]] c](u)")).toBe("[a <[[>{link:b}<]]> c](u)");
+  });
+
+  test("a table's | inside an internal link's source is hidden with it", () => {
+    expect(shape("| [[筆記|別名]] |")).toBe("[|] <[[筆記|>{link:別名}<]]> [|]");
   });
 });
 
@@ -170,13 +242,18 @@ describe("any line with link syntax", () => {
           "\\",
           "https://a.b",
           "。",
+          "[[",
+          "]]",
+          "|",
+          "#",
+          "!",
         ),
       ),
       { maxLength: 12 },
     )
     .map((pieces) => pieces.join("").replaceAll(/[\r\n]/g, ""));
 
-  test("is covered by its spans; a link's spans lie in it, its marks outside its text", () => {
+  test("is covered by its spans; a link's spans lie in it, its marks outside its text, its separators inside", () => {
     fc.assert(
       fc.property(linkyLine, (text) => {
         let next = 0;
@@ -189,6 +266,9 @@ describe("any line with link syntax", () => {
           expect(span.from >= link.from && span.to <= link.to).toBe(true);
           const inText = span.from >= link.text.from && span.to <= link.text.to;
           expect(span.role === "link-mark").toBe(!inText);
+          expect(span.role !== "link-separator" || text.slice(span.from, span.to) === "#").toBe(
+            true,
+          );
           expect(link.text.to).toBeGreaterThan(link.text.from);
         }
         expect(next).toBe(text.length);

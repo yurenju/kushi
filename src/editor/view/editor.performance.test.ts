@@ -32,7 +32,7 @@ const section = (index: number): string =>
     "",
     `今天把**筆記系統**的想法重新整理一遍，把 *草稿* 和定稿分開放，指令像 \`pnpm check\` 用行內程式碼標出來。這段文字混合中文與 English words，夠長，會在畫面上折成好幾行。`,
     "",
-    `第二段也有 ***粗斜體***、*斜體*、**粗體** 和 \`code\`，還有 [連結](https://example.com/notes "標題") 和 https://example.com/raw。寫字的時候不該等畫面，畫面要跟上手指。`,
+    `第二段也有 ***粗斜體***、*斜體*、**粗體** 和 \`code\`，還有 [連結](https://example.com/notes "標題")、https://example.com/raw、[[筆記]] 和 [[筆記#標題|別名]]。寫字的時候不該等畫面，畫面要跟上手指。`,
     "",
     "第三段有==螢光標記==、~~刪除線~~，和 **==粗體裡的螢光==**。",
     "",
@@ -51,7 +51,8 @@ const section = (index: number): string =>
 
 /**
  * A note of at least 10,000 characters with headings, bold, italic, inline
- * code, highlight, strikethrough, links, dividers, tables and lists.
+ * code, highlight, strikethrough, external and internal links, dividers,
+ * tables and lists.
  */
 const LONG_NOTE = ((): string => {
   let text = "# 一萬字的筆記\n\n";

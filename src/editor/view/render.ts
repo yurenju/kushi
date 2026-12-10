@@ -53,15 +53,22 @@ const isBoxStyle = (style: InlineStyle): style is BoxStyle => style in BOX_CLASS
 
 /**
  * Holds a whole link. Its `data-from` and `data-to` are the link's range in
- * the line, and `data-url` where it points.
+ * the line, and, for an external link, `data-url` where it points.
  */
 export const LINK_CLASS = "kushi-link";
 
 /** Holds what a link shows while collapsed: its text, underlined. */
 const LINK_TEXT_CLASS = "kushi-link-text";
 
-/** Holds a link's source around its text (`[`, `](url)`), shown only while it is expanded. */
+/** Holds a link's source (`[`, `](url)`, `[[`, `]]`), shown only while it is expanded. */
 const LINK_MARK_CLASS = "kushi-link-mark";
+
+/**
+ * Holds the `#` between an internal link's note and heading, which shows
+ * as ` › ` while the link is collapsed (see editor.css). The `#` is in a
+ * link-mark element inside it, so it hides with the link's other source.
+ */
+const LINK_SEPARATOR_CLASS = "kushi-link-separator";
 
 /** Set on a link element while the selection touches it: its source shows. */
 const EXPANDED_ATTRIBUTE = "data-expanded";
@@ -109,6 +116,12 @@ const renderSpan = (text: string, span: Span, inCode: boolean): Node => {
       return wrap(raw, [...classes, MARK_CLASS]);
     case "link-mark":
       return wrap(raw, [...classes, LINK_MARK_CLASS]);
+    case "link-separator": {
+      const element = document.createElement("span");
+      element.className = [...classes, LINK_SEPARATOR_CLASS].join(" ");
+      element.append(wrap(raw, [LINK_MARK_CLASS]));
+      return element;
+    }
     case "heading-mark":
       return hanging(raw, HEADING_MARK_CLASS);
     case "line-mark":
@@ -142,7 +155,7 @@ const renderSpans = (text: string, spans: readonly Span[]): Node[] => {
     element.className = LINK_CLASS;
     element.dataset["from"] = String(link.from);
     element.dataset["to"] = String(link.to);
-    element.dataset["url"] = link.url;
+    if (link.kind === "external") element.dataset["url"] = link.url;
     const inText = (span: Span) => span.role !== "link-mark";
     const before = group.findIndex(inText);
     const after = group.findLastIndex(inText) + 1;

@@ -1,12 +1,10 @@
 import { panic, unreachable } from "../../lib/result/index.ts";
 import {
   describeLine,
-  headingMarkEnd,
+  headingsShowingSource,
   type NoteText,
   type InlineStyle,
-  isCollapsed,
   type LineChange,
-  lineText,
   type Selection,
   type Span,
 } from "../core/index.ts";
@@ -18,8 +16,8 @@ export const LINE_CLASS = "kushi-line";
 export const HEADING_MARK_CLASS = "kushi-heading-mark";
 
 /**
- * Set on a heading's line element while the caret is at its start: the raw
- * `#`s show instead of the level marker.
+ * Set on a heading's line element while the caret is at its start or the
+ * selection covers its `#`s: the raw `#`s show instead of the level marker.
  */
 const SOURCE_ATTRIBUTE = "data-show-source";
 
@@ -137,27 +135,23 @@ export const renderChange = (root: HTMLElement, note: NoteText, change: LineChan
 };
 
 /**
- * Shows the raw `#`s of the heading the caret is at the start of (anywhere
- * from column 0 to the end of its `#`s and spaces), and the level marker on
- * every other heading. Both hang outside the text, so nothing moves.
+ * Shows the raw `#`s of the headings the selection reaches into (see
+ * `headingsShowingSource`), so the selected `#`s are drawn selected, and the
+ * level marker on every other heading. Both hang outside the text, so
+ * nothing moves.
  */
 export const showHeadingSource = (
   root: HTMLElement,
   note: NoteText,
   selection: Selection,
 ): void => {
-  const target = headingStartAt(note, selection);
-  const element = target === undefined ? undefined : root.children[target];
+  const elements = new Set(
+    headingsShowingSource(note, selection).map(
+      (line) => root.children[line] ?? panic(`the editor has no line ${line}`),
+    ),
+  );
   for (const shown of root.querySelectorAll(`:scope > [${SOURCE_ATTRIBUTE}]`)) {
-    if (shown !== element) shown.removeAttribute(SOURCE_ATTRIBUTE);
+    if (!elements.has(shown)) shown.removeAttribute(SOURCE_ATTRIBUTE);
   }
-  element?.setAttribute(SOURCE_ATTRIBUTE, "");
-};
-
-/** The heading line whose `#`s the caret is in or right after, if any. */
-const headingStartAt = (note: NoteText, selection: Selection): number | undefined => {
-  if (!isCollapsed(selection)) return undefined;
-  const { line, column } = selection.focus;
-  const markEnd = headingMarkEnd(lineText(note, line));
-  return markEnd !== undefined && column <= markEnd ? line : undefined;
+  for (const element of elements) element.setAttribute(SOURCE_ATTRIBUTE, "");
 };

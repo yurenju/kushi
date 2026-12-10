@@ -46,6 +46,13 @@ export type InputHandlers = {
    * `extend` (Shift held) the selection's focus moves there.
    */
   readonly onMarkerPress: (position: Position, extend: boolean) => void;
+  /**
+   * While the mouse drags a selection, the pointer went past the outer edge
+   * of hanging text on the row it hangs on. The browser only finds the start
+   * of the line's text there, not the hanging text, so the editor moves the
+   * focus to `position`, the start of the hanging text.
+   */
+  readonly onDragPastHanging: (position: Position) => void;
 };
 
 /** The command for a `beforeinput` input type, or undefined to ignore the event. */
@@ -126,12 +133,32 @@ const pressedMarker = (event: MouseEvent): Element | undefined => {
 };
 
 /**
+ * The start of the hanging text the pointer at `x`, `y` is past, on the line
+ * where the DOM selection's focus is: left of that text's outer edge, within
+ * the row it hangs on. Undefined anywhere else.
+ */
+const hangingStartPast = (root: HTMLElement, x: number, y: number): Position | undefined => {
+  const focus = document.getSelection()?.focusNode ?? null;
+  if (focus === null || !root.contains(focus)) return undefined;
+  const element = focus instanceof Element ? focus : focus.parentElement;
+  let line = element;
+  while (line !== null && line.parentElement !== root) line = line.parentElement;
+  const hanging = line?.querySelector(`:scope > [${HANGING_ATTRIBUTE}]`) ?? null;
+  if (hanging === null) return undefined;
+  const box = hanging.getBoundingClientRect();
+  if (x >= box.left || y < box.top || y >= box.bottom) return undefined;
+  return positionFromDom(root, hanging, 0);
+};
+
+/**
  * Listens to `root` and reports commands and selection changes. During a
  * composition the browser edits the DOM itself and nothing is reported.
  * Returns a function that stops listening.
  */
 export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => void) => {
   let composing = false;
+  /** Where the pointer is while the left button drags a selection that began in the editor. */
+  let drag: { x: number; y: number } | undefined;
 
   const onBeforeInput = (event: InputEvent) => {
     // Chrome cannot cancel beforeinput during composition; let the IME work.
@@ -151,7 +178,21 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
     handlers.onCompositionEnd();
   };
 
-  const onSelectionChange = () => handlers.onSelectionChange();
+  const onSelectionChange = () => {
+    handlers.onSelectionChange();
+    if (composing || drag === undefined) return;
+    const start = hangingStartPast(root, drag.x, drag.y);
+    if (start !== undefined) handlers.onDragPastHanging(start);
+  };
+
+  const onMouseMove = (event: MouseEvent) => {
+    if (drag === undefined) return;
+    // The button can be released outside the window, where no mouseup reaches us.
+    drag = (event.buttons & 1) === 0 ? undefined : { x: event.clientX, y: event.clientY };
+  };
+  const onMouseUp = () => {
+    drag = undefined;
+  };
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (isComposing(event, composing)) return;
@@ -167,8 +208,12 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
   };
 
   const onMouseDown = (event: MouseEvent) => {
+    if (composing || event.button !== 0) return;
     const marker = pressedMarker(event);
-    if (composing || event.button !== 0 || marker === undefined) return;
+    if (marker === undefined) {
+      drag = { x: event.clientX, y: event.clientY };
+      return;
+    }
     const position = positionFromDom(root, marker, marker.childNodes.length);
     if (position === undefined) return;
     event.preventDefault();
@@ -206,6 +251,8 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
   root.addEventListener("dragstart", onDrag);
   root.addEventListener("drop", onDrag);
   document.addEventListener("selectionchange", onSelectionChange);
+  document.addEventListener("mousemove", onMouseMove);
+  document.addEventListener("mouseup", onMouseUp);
   return () => {
     root.removeEventListener("beforeinput", onBeforeInput);
     root.removeEventListener("keydown", onKeyDown);
@@ -218,6 +265,8 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
     root.removeEventListener("dragstart", onDrag);
     root.removeEventListener("drop", onDrag);
     document.removeEventListener("selectionchange", onSelectionChange);
+    document.removeEventListener("mousemove", onMouseMove);
+    document.removeEventListener("mouseup", onMouseUp);
   };
 };
 

@@ -411,6 +411,43 @@ describe("Home on a heading", () => {
   });
 });
 
+describe("dragging the mouse into a heading's mark", () => {
+  test("past the # to the margin selects through column 0", async () => {
+    const view = mount("# 在咖啡店寫字的一年\n正文");
+    view.element.parentElement?.style.setProperty("padding-inline-start", "120px");
+    await placeCaret(view, 1, 0);
+    const before = measureLayout(view.element);
+    const frame = window.frameElement?.getBoundingClientRect() ?? { left: 0, top: 0 };
+    const line = lineAt(view, 0).getBoundingClientRect();
+    const y = line.top + line.height / 2;
+    const mouse = (type: "mousePressed" | "mouseMoved" | "mouseReleased", x: number) =>
+      cdp().send("Input.dispatchMouseEvent", {
+        type,
+        x: frame.left + x,
+        y: frame.top + y,
+        button: "left",
+        buttons: type === "mouseReleased" ? 0 : 1,
+        clickCount: 1,
+      });
+    const charAt = (column: number) => charLeft(view, 0, column);
+    await mouse("mousePressed", charAt(8) + 1);
+    await expect.poll(() => view.state().selection).toEqual(caret(0, 8));
+    for (const x of [charAt(5), charAt(2) + 2, charAt(2) - 2]) await mouse("mouseMoved", x);
+    const hash = markOf(view, 0).getBoundingClientRect();
+    await mouse("mouseMoved", hash.left + 2);
+    await expect.poll(() => view.state().selection).toEqual(range([0, 8], [0, 0]));
+    for (const x of [hash.left - 10, hash.left - 60]) {
+      await mouse("mouseMoved", x);
+      await expect.poll(() => view.state().selection).toEqual(range([0, 8], [0, 0]));
+      await expect.poll(drawnSelection).toBe("# 在咖啡店寫字");
+    }
+    await mouse("mouseReleased", hash.left - 60);
+    await expect.poll(() => view.state().selection).toEqual(range([0, 8], [0, 0]));
+    expect(showsSource(view, 0)).toEqual(SOURCE);
+    expect(measureLayout(view.element)).toEqual(before);
+  });
+});
+
 describe("clicking a heading's level marker", () => {
   /** Presses the level marker of heading `line` with the mouse, `modifiers` as CDP flags. */
   const pressMarker = async (view: EditorView, line: number, modifiers = 0) => {
@@ -441,6 +478,16 @@ describe("clicking a heading's level marker", () => {
     await expect.poll(() => view.state().selection).toEqual(caret(1, 3));
     expect(showsSource(view, 1)).toEqual(SOURCE);
     expect(measureLayout(view.element)).toEqual(before);
+  });
+
+  test("on H1, whose marker reaches past its #, the caret still goes to the start of the text", async () => {
+    const view = mount("正文\n# 標題文字");
+    view.element.parentElement?.style.setProperty("padding-inline-start", "80px");
+    await placeCaret(view, 0, 1);
+    await pressMarker(view, 1);
+    await expect.poll(() => view.state().selection).toEqual(caret(1, 2));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(view.state().selection).toEqual(caret(1, 2));
   });
 
   test("with Shift, extends the selection to the start of the heading text", async () => {

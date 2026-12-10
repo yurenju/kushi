@@ -211,6 +211,27 @@ describe("Tab and Shift+Tab in a list", () => {
   });
 });
 
+describe("list commands in a code block", () => {
+  const block = (line: string) => `\`\`\`\n${line}\n\`\`\``;
+
+  test("Enter and Shift+Enter are just a newline", () => {
+    expect(run(block("- 一|"), { _tag: "InsertLineBreak" })).toBe(block("- 一\n|"));
+    expect(run(block("- |"), { _tag: "InsertLineBreak" })).toBe(block("- \n|"));
+    expect(run(block("- 一|"), { _tag: "InsertBreakInItem" })).toBe(block("- 一\n|"));
+  });
+
+  test("Tab leaves the lines alone and to the browser", () => {
+    expect(run(block("- 一|"), { _tag: "IndentItem" })).toBe(block("- 一|"));
+    expect(indentsItems(stateOf(block("- 一|")))).toBe(false);
+  });
+
+  test("an item inside a code block is not the item a line below it continues", () => {
+    expect(run("```\n- 一\n```\n  續|", { _tag: "InsertLineBreak" })).toBe(
+      "```\n- 一\n```\n  續\n|",
+    );
+  });
+});
+
 describe("deleting", () => {
   test("Backspace deletes the character before the caret", () => {
     expect(run("ab|c", { _tag: "DeleteBackward" })).toBe("a|c");

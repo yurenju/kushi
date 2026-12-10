@@ -169,6 +169,13 @@ describe("editing a list", () => {
     expect(view.state().selection).toEqual(caret(1, 3));
   });
 
+  test("in a code block, Enter is a plain newline, even after a line that looks like an item", async () => {
+    const view = mount("```\n- 不是清單\n```");
+    await placeCaret(view, 1, 6);
+    await userEvent.keyboard("{Enter}x");
+    expect(view.text()).toBe("```\n- 不是清單\nx\n```");
+  });
+
   test("outside a list, Tab moves the focus on as usual and changes nothing", async () => {
     const view = mount("正文");
     const after = document.createElement("button");

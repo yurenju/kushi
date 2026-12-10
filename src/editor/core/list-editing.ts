@@ -1,4 +1,5 @@
 import { describeLine, type LineDescription, listIndentUnit } from "./line-description.ts";
+import { type BlockLine, scanBlocks } from "./blocks.ts";
 import type { NoteText } from "./note-text.ts";
 
 /**
@@ -20,17 +21,17 @@ export type ItemMarks = {
 
 /**
  * The marks that `text`, standing as line `index` of `note`, continues
- * with, or undefined for a line outside any item. Only the lines above
- * `index` are read from `note`.
+ * with, or undefined for a line outside any item or inside a code block.
+ * Of `note`, only the lines above `index` and the blocks around it are read.
  */
 export const itemMarksOf = (note: NoteText, index: number, text: string): ItemMarks | undefined => {
-  const unit = listIndentUnit(note.lines.map((line) => line.text));
-  const description = describeLine(text, unit);
+  const context = listContextOf(note);
+  const description = describeLine(text, context.unit, context.blocks[index]);
   if (description.kind === "list-continuation") {
     const contentFrom = description.spans[0]?.to ?? 0;
     return {
       contentFrom,
-      nextItem: nextItemAfterContinuation(note, index, contentFrom, unit),
+      nextItem: nextItemAfterContinuation(note, index, contentFrom, context),
       breakIndent: text.slice(0, contentFrom),
     };
   }
@@ -43,6 +44,17 @@ export const itemMarksOf = (note: NoteText, index: number, text: string): ItemMa
     breakIndent: text.slice(0, marker.from) + blankedOut(text.slice(marker.from, contentFrom)),
   };
 };
+
+/** What describing a line needs from the rest of its note. */
+type ListContext = {
+  readonly unit: number;
+  readonly blocks: readonly (BlockLine | undefined)[];
+};
+
+const listContextOf = (note: NoteText): ListContext => ({
+  unit: listIndentUnit(note.lines.map((line) => line.text)),
+  blocks: scanBlocks(note),
+});
 
 type ListItem = Extract<LineDescription, { kind: "list-item" }>;
 
@@ -67,11 +79,11 @@ const nextItemAfterContinuation = (
   note: NoteText,
   index: number,
   indent: number,
-  unit: number,
+  { unit, blocks }: ListContext,
 ): string | undefined => {
   for (let above = index - 1; above >= 0; above--) {
     const text = note.lines[above]?.text ?? "";
-    const description = describeLine(text, unit);
+    const description = describeLine(text, unit, blocks[above]);
     if (description.kind === "list-item") {
       if (description.marker.from < indent) return nextItemAfter(text, description);
     } else if (description.kind !== "list-continuation" && description.kind !== "blank") {
@@ -95,15 +107,15 @@ const LEADING_SPACES = /^ */;
  * indented item is indented with a tab, else as many spaces as
  * `listIndentUnit` finds (two when nothing is indented yet).
  */
-const indentTextOf = (lines: readonly string[]): string => {
-  for (const text of lines) {
-    const description = describeLine(text);
+const indentTextOf = (lines: readonly string[], { unit, blocks }: ListContext): string => {
+  for (const [index, text] of lines.entries()) {
+    const description = describeLine(text, unit, blocks[index]);
     if (description.kind === "list-item" && description.marker.from > 0) {
       if (text.startsWith("\t")) return "\t";
       break;
     }
   }
-  return " ".repeat(listIndentUnit(lines));
+  return " ".repeat(unit);
 };
 
 /** One line after a change of indent, and how far its text moved (negative when left). */
@@ -122,11 +134,12 @@ export const reindentItems = (
   direction: 1 | -1,
 ): Reindented[] | undefined => {
   const all = note.lines.map((line) => line.text);
-  const unit = listIndentUnit(all);
+  const context = listContextOf(note);
+  const { unit } = context;
   const touched = all.slice(from, to + 1);
-  const kinds = touched.map((text) => describeLine(text, unit).kind);
+  const kinds = touched.map((text, i) => describeLine(text, unit, context.blocks[from + i]).kind);
   if (!kinds.includes("list-item")) return undefined;
-  const indent = indentTextOf(all);
+  const indent = indentTextOf(all, context);
   return touched.map((text, i) => {
     const kind = kinds[i];
     if (kind !== "list-item" && kind !== "list-continuation") return { text, shift: 0 };

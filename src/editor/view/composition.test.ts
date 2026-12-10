@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { cdp } from "vitest/browser";
 import { panic } from "../../lib/result/index.ts";
 import { caret } from "../core/index.ts";
+import { lineElementsOf } from "./dom-position.ts";
 import { type EditorView, mountEditor } from "./index.ts";
 
 // IME composition is simulated over CDP: `Input.imeSetComposition` starts or
@@ -99,7 +100,7 @@ describe("composing with an IME", () => {
     await compose("注");
     await pressDuringComposition("Enter", () => commit("注"));
     expect(view.text()).toBe("- 一注");
-    expect(view.element.children).toHaveLength(1);
+    expect(lineElementsOf(view.element)).toHaveLength(1);
     expect(view.state().selection).toEqual(caret(0, 4));
   });
 

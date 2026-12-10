@@ -36,6 +36,7 @@ describe("external links in a line's description", () => {
       text: { from: 3, to: 5 },
       destination: { from: 7, to: 26 },
       url: "https://example.com",
+      urlEnd: 26,
     };
     expect(describeLine("前面[文字](https://example.com)後面")).toEqual({
       kind: "body",
@@ -95,6 +96,16 @@ describe("links, in CommonMark's order: code spans, then links, then emphasis", 
       "https://a.com/(x)",
     ]);
     expect(urls("[a](https://a.com/(b))")).toEqual(["https://a.com/(b)"]);
+  });
+
+  test("a link knows where its URL ends in the line: before a closing >, after the url otherwise", () => {
+    const urlEnds = (text: string) =>
+      describeLine(text).spans.flatMap((span) =>
+        span.link?.kind === "external" && span.role === "text" ? [span.link.urlEnd] : [],
+      );
+    expect(urlEnds("[a](<https://a.com/b c>)")).toEqual([22]);
+    expect(urlEnds('[a](https://a.com "t")')).toEqual([17]);
+    expect(urlEnds("見 https://a.com 。")).toEqual([15]);
   });
 
   test("until the closing ) is typed, a link is plain text", () => {

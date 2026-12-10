@@ -174,12 +174,6 @@ const renderSpan = (text: string, span: Span, inCode: boolean): Node => {
   }
 };
 
-/** Where a destination's URL ends: before its closing `>` when written in `<` `>`. */
-const urlEnd = (text: string, destination: TextRange): number =>
-  text[destination.from] === "<" && text[destination.to - 1] === ">"
-    ? destination.to - 1
-    : destination.to;
-
 /**
  * Draws a line's spans. Each link's spans go into one link element, its
  * text in a link-text element between its marks, so the link can collapse
@@ -204,7 +198,7 @@ const renderSpans = (text: string, spans: readonly Span[]): Node[] => {
     element.dataset["to"] = String(link.to);
     if (link.kind === "external") {
       element.dataset["url"] = link.url;
-      element.dataset["urlEnd"] = String(urlEnd(text, link.destination));
+      element.dataset["urlEnd"] = String(link.urlEnd);
     }
     const inText = (span: Span) => span.role !== "link-mark";
     const before = group.findIndex(inText);
@@ -481,7 +475,10 @@ export const showLinkSource = (root: HTMLElement, selection: Selection): void =>
   const expand = new Set<Element>();
   for (let line = start.line; line <= end.line; line++) {
     for (const link of lineElements[line]?.querySelectorAll<HTMLElement>(`.${LINK_CLASS}`) ?? []) {
-      const range = { from: Number(link.dataset["from"]), to: Number(link.dataset["to"]) };
+      const range: TextRange = {
+        from: Number(link.dataset["from"]),
+        to: Number(link.dataset["to"]),
+      };
       if (selectionTouches(selection, line, range)) expand.add(link);
     }
   }

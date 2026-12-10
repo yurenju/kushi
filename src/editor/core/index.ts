@@ -30,7 +30,6 @@ export {
 export {
   describeLine,
   isListLine,
-  openingMarkEnd,
   type HeadingLevel,
   type InlineStyle,
   type Link,
@@ -39,13 +38,14 @@ export {
   type SpanRole,
   type TextRange,
 } from "./line-description.ts";
+export { taskBoxOf } from "./list-editing.ts";
 export { describeNoteLine, type NoteContext, noteContextOf } from "./note-context.ts";
 export {
   openingMarkLineStart,
-  openingMarkEndAt,
+  openingMarkEnd,
   linesShowingSource,
   stepInOpeningMark,
-} from "./heading-motion.ts";
+} from "./opening-mark.ts";
 export {
   caret,
   isCollapsed,

@@ -1,12 +1,13 @@
 import { describe, expect, test } from "vitest";
 import { FAST_STEPS, report, STEPS } from "./check.ts";
 
-const [typecheck, lint, tests] = STEPS;
+const stepNamed = (name: string) => STEPS.find((candidate) => candidate.name === name);
+const [typecheck, lint, tests] = [stepNamed("typecheck"), stepNamed("lint"), stepNamed("test")];
 
 describe("pnpm check report", () => {
   test("is a single line when every step passes", () => {
     const results = STEPS.map((step) => ({ step, ok: true, output: "lots of noise" }));
-    expect(report(results)).toBe("pnpm check passed (typecheck, lint, test)");
+    expect(report(results)).toBe("pnpm check passed (routes, typecheck, lint, test)");
   });
 
   test("shows only the failing steps' output and names them last", () => {
@@ -32,17 +33,26 @@ describe("pnpm check report", () => {
   });
 });
 
+describe("route tree", () => {
+  test("is regenerated before the type check, so a new route file never type-checks stale", () => {
+    for (const steps of [STEPS, FAST_STEPS]) {
+      expect(steps[0]).toEqual({ name: "routes", command: ["tsr", "generate"] });
+      expect(steps[1]?.name).toBe("typecheck");
+    }
+  });
+});
+
 describe("pnpm check:fast", () => {
   test("runs only the Node tests, leaving the browser tests to pnpm check and CI", () => {
     const vitest = FAST_STEPS.find((step) => step.name === "test");
     expect(vitest?.command).toEqual(["vitest", "run", "--project", "node", "--reporter", "agent"]);
-    expect(FAST_STEPS.map((step) => step.name)).toEqual(["typecheck", "lint", "test"]);
+    expect(FAST_STEPS.map((step) => step.name)).toEqual(["routes", "typecheck", "lint", "test"]);
   });
 
   test("names itself in the report", () => {
     const results = FAST_STEPS.map((step) => ({ step, ok: true, output: "" }));
     expect(report(results, "pnpm check:fast")).toBe(
-      "pnpm check:fast passed (typecheck, lint, test)",
+      "pnpm check:fast passed (routes, typecheck, lint, test)",
     );
   });
 });

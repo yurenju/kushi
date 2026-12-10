@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
 import type { Plugin } from "vite";
@@ -43,6 +44,8 @@ export default defineConfig({
     "import.meta.env.VITE_COMMIT_SHORT": JSON.stringify(commitSha.slice(0, 7)),
   },
   plugins: [
+    // Reads tsr.config.json; must come before react() so route files are split first.
+    tanstackRouter(),
     react(),
     themeColor(),
     VitePWA({

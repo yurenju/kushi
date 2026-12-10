@@ -20,6 +20,8 @@
 
 適用於 `editor/view/`、`adapters/`、`app/` 和需要真實 DOM 的元件，用來驗證輸入事件和渲染。jsdom 模擬不出輸入法組字、選取範圍和版面，所以這一層不用 jsdom。
 
+用到路由的畫面，測試時用 `createAppRouter(createMemoryHistory({ initialEntries: [路徑] }))` 建一個新的 router 來 render，不碰真的 `window.location`，每個測試也不共用同一個 router。寫法見 `src/app/router.test.tsx`。
+
 中文輸入法的測試方法另外寫在 [editor-input.md](editor-input.md)。
 
 ## E2E

@@ -1,0 +1,7 @@
+{
+  "$schema": "https://raw.githubusercontent.com/TanStack/router/main/packages/router-generator/src/config.schema.json",
+  "target": "react",
+  "routesDirectory": "./src/app/routes",
+  "generatedRouteTree": "./src/app/routeTree.gen.ts",
+  "autoCodeSplitting": true
+}

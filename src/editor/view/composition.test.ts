@@ -104,6 +104,17 @@ describe("composing with an IME", () => {
     expect(view.state().selection).toEqual(caret(0, 4));
   });
 
+  test("Enter while composing in a quote only picks the candidate: the quote does not continue", async () => {
+    const view = mount("> 一");
+    await placeCaret(view, 0, 3);
+    await compose("ㄓㄨˋ");
+    await compose("注");
+    await pressDuringComposition("Enter", () => commit("注"));
+    expect(view.text()).toBe("> 一注");
+    expect(lineElementsOf(view.element)).toHaveLength(1);
+    expect(view.state().selection).toEqual(caret(0, 4));
+  });
+
   test("Backspace while composing removes only Zhuyin, never the text before it", async () => {
     const view = mount("已經確定");
     await placeCaret(view, 0, 4);

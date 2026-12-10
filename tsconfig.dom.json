@@ -3,7 +3,7 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
-    "types": ["vite/client"],
+    "types": ["vite/client", "@vitest/browser-playwright"],
     "jsx": "react-jsx",
     "outDir": "node_modules/.cache/tsc/dom",
     "tsBuildInfoFile": "node_modules/.cache/tsc/dom.tsbuildinfo"

@@ -9,6 +9,7 @@ import {
   setSelection,
 } from "../core/index.ts";
 import { createCaret } from "./caret.ts";
+import { type Composition, endComposition, startComposition } from "./composition.ts";
 import { readDomSelection, writeDomSelection } from "./dom-position.ts";
 import { attachInput } from "./input.ts";
 import { renderChange, renderDocument } from "./render.ts";
@@ -68,10 +69,27 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     return selection === undefined ? state : setSelection(state, selection);
   };
 
+  // While composing, the browser edits the DOM and nothing is redrawn, so
+  // the IME's candidate window stays put; the model catches up at the end.
+  let composition: Composition | undefined;
+
   const detachInput = attachInput(element, {
     onCommand: run,
     onSelectionChange: () => {
+      if (composition === undefined) state = syncedState();
+      caret.update();
+    },
+    onCompositionStart: () => {
       state = syncedState();
+      composition = startComposition(state);
+    },
+    onCompositionEnd: () => {
+      if (composition === undefined) return;
+      const ended = endComposition(element, state, composition);
+      composition = undefined;
+      state = ended.state;
+      renderChange(element, state.doc, ended.redraw);
+      writeDomSelection(element, state.selection);
       caret.update();
     },
   });

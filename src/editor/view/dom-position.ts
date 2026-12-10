@@ -63,6 +63,12 @@ export const positionFromDom = (
 const lengthOf = (lineElement: Element): number =>
   textNodesOf(lineElement).reduce((sum, text) => sum + text.length, 0);
 
+/** The raw text a line element holds, leaving out decorations. */
+export const lineTextOf = (lineElement: Element): string =>
+  textNodesOf(lineElement)
+    .map((text) => text.data)
+    .join("");
+
 /** The DOM point for a model position. Panics on a position the DOM does not have. */
 export const domFromPosition = (
   root: HTMLElement,

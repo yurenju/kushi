@@ -13,8 +13,15 @@ export type InputHandlers = {
    * command applies to the current selection.
    */
   readonly onCommand: (command: Command, range: Selection | undefined) => void;
-  /** The browser moved the selection on its own (arrow keys, Home/End, mouse). */
+  /**
+   * The browser moved the selection on its own (arrow keys, Home/End, mouse),
+   * or, during a composition, as the composed text changed.
+   */
   readonly onSelectionChange: () => void;
+  /** An IME composition started; until it ends the browser edits the DOM itself. */
+  readonly onCompositionStart: () => void;
+  /** The composition ended, committed or cancelled; the DOM holds its result. */
+  readonly onCompositionEnd: () => void;
 };
 
 /** The command for a `beforeinput` input type, or undefined to ignore the event. */
@@ -69,14 +76,14 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
 
   const onCompositionStart = () => {
     composing = true;
+    handlers.onCompositionStart();
   };
   const onCompositionEnd = () => {
     composing = false;
+    handlers.onCompositionEnd();
   };
 
-  const onSelectionChange = () => {
-    if (!composing) handlers.onSelectionChange();
-  };
+  const onSelectionChange = () => handlers.onSelectionChange();
 
   root.addEventListener("beforeinput", onBeforeInput);
   root.addEventListener("compositionstart", onCompositionStart);

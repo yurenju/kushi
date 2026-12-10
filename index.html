@@ -5,6 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <title>Kushi</title>
+    <script>
+      // The viewer's light/dark choice, applied before first paint so the page
+      // never flashes the other theme. The rest lives in src/app/theme/theme.ts,
+      // which uses the same key.
+      try {
+        const theme = localStorage.getItem("kushi-theme");
+        if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -30,6 +30,7 @@ After each Edit/Write, a PostToolUse hook formats the file with oxfmt and lints 
 - Before writing or changing code → `docs/agents/coding-standards.md`
 - A function can fail, or you wrap an external API → `docs/agents/errors.md`
 - Writing tests → `docs/agents/testing.md`
+- Before handing a human something to check (how it looks or behaves) → screenshot and drive it yourself first, see `docs/agents/testing.md` (交給人之前先自己驗證)
 - Building UI or writing styles (colours, fonts, spacing, layout) → `docs/design-system.md`
 - Touching the editor's input handling, or fixing a Chinese IME bug → `docs/agents/editor-input.md`
 - Before writing HTML, CSS, or using browser APIs → consult the `modern-web-guidance` skill

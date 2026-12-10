@@ -1,0 +1,301 @@
+import * as fc from "fast-check";
+import { describe, expect, test } from "vitest";
+import { describeLine, headingMarkEnd, parseNoteText } from "./index.ts";
+
+/** Text of one line, rich in the characters Markdown cares about. */
+const lineText = fc
+  .array(
+    fc.oneof(
+      fc.string({ unit: "grapheme", maxLength: 4 }),
+      fc.constantFrom("#", "##", "###", " ", "  ", "\t", "*", "**", "`", "中文", "👩‍👩‍👧"),
+    ),
+    { maxLength: 8 },
+  )
+  .map((pieces) => pieces.join("").replaceAll(/[\r\n]/g, ""));
+
+/** How to draw each line of the note `raw`, in order. */
+const describeNote = (raw: string) =>
+  parseNoteText(raw).lines.map(({ text }) => describeLine(text));
+
+describe("describing a line for rendering", () => {
+  test("an empty or whitespace-only line is blank: the break between paragraphs", () => {
+    expect(describeLine("").kind).toBe("blank");
+    expect(describeLine("  \t").kind).toBe("blank");
+  });
+
+  test("a line with text is body text, even when it is Markdown not rendered yet", () => {
+    for (const text of ["一行字", "- 清單", "[連結](https://example.com)", "[[筆記]]", " x "]) {
+      expect(describeLine(text).kind).toBe("body");
+    }
+  });
+
+  test("a line starting with one to six # and a space is a heading of that level", () => {
+    expect(describeLine("# 標題")).toEqual({
+      kind: "heading",
+      level: 1,
+      spans: [
+        { from: 0, to: 2, role: "heading-mark", styles: [] },
+        { from: 2, to: 4, role: "text", styles: [] },
+      ],
+    });
+    for (const level of [1, 2, 3, 4, 5, 6]) {
+      const text = `${"#".repeat(level)} Title`;
+      expect(describeLine(text)).toMatchObject({ kind: "heading", level });
+    }
+  });
+
+  test("# without a space after it is plain text, as in CommonMark", () => {
+    expect(describeLine("#標題")).toEqual({
+      kind: "body",
+      spans: [{ from: 0, to: 3, role: "text", styles: [] }],
+    });
+    expect(describeLine("####### seven").kind).toBe("body");
+    expect(describeLine("#hashtag and # later").kind).toBe("body");
+  });
+
+  test("a heading may be empty, indented up to three spaces, or separated by a tab", () => {
+    expect(describeLine("##")).toEqual({
+      kind: "heading",
+      level: 2,
+      spans: [{ from: 0, to: 2, role: "heading-mark", styles: [] }],
+    });
+    expect(describeLine("   ### 三")).toEqual({
+      kind: "heading",
+      level: 3,
+      spans: [
+        { from: 0, to: 7, role: "heading-mark", styles: [] },
+        { from: 7, to: 8, role: "text", styles: [] },
+      ],
+    });
+    expect(describeLine("#\tTab")).toMatchObject({ kind: "heading", level: 1 });
+    expect(describeLine("    # code").kind).toBe("body");
+  });
+
+  test("a heading's opening mark ends after its #s and the spaces that follow them", () => {
+    expect(headingMarkEnd("## 標題")).toBe(3);
+    expect(headingMarkEnd("   #\t\t標題 #")).toBe(6);
+    expect(headingMarkEnd("###")).toBe(3);
+    for (const text of ["", "正文", "#標題", "####### 七", "    # code"]) {
+      expect(headingMarkEnd(text)).toBeUndefined();
+    }
+  });
+
+  test("#s at the end of a heading, after a space, close it: faint marks, not heading text", () => {
+    expect(describeLine("# 標題 ##")).toEqual({
+      kind: "heading",
+      level: 1,
+      spans: [
+        { from: 0, to: 2, role: "heading-mark", styles: [] },
+        { from: 2, to: 5, role: "text", styles: [] },
+        { from: 5, to: 7, role: "mark", styles: [] },
+      ],
+    });
+    expect(describeLine("## 標題 #  \t")).toEqual({
+      kind: "heading",
+      level: 2,
+      spans: [
+        { from: 0, to: 3, role: "heading-mark", styles: [] },
+        { from: 3, to: 6, role: "text", styles: [] },
+        { from: 6, to: 7, role: "mark", styles: [] },
+        { from: 7, to: 10, role: "text", styles: [] },
+      ],
+    });
+  });
+
+  test("a heading of only #s is empty: the second run closes it", () => {
+    expect(describeLine("### ###")).toEqual({
+      kind: "heading",
+      level: 3,
+      spans: [
+        { from: 0, to: 4, role: "heading-mark", styles: [] },
+        { from: 4, to: 7, role: "mark", styles: [] },
+      ],
+    });
+    expect(describeLine("# #").spans.map((span) => span.role)).toEqual(["heading-mark", "mark"]);
+  });
+
+  test("#s that touch the text, are escaped, or are followed by text are heading text", () => {
+    for (const text of ["# foo#", "# foo \\#", "## a ## b", "# 標題#"]) {
+      const description = describeLine(text);
+      expect(description.kind).toBe("heading");
+      expect(description.spans.slice(1)).toEqual([
+        { from: description.spans[0]?.to, to: text.length, role: "text", styles: [] },
+      ]);
+    }
+  });
+
+  test("**text** is strong; its ** stay as faint marks", () => {
+    expect(describeLine("**粗體**")).toEqual({
+      kind: "body",
+      spans: [
+        { from: 0, to: 2, role: "mark", styles: ["strong"] },
+        { from: 2, to: 4, role: "text", styles: ["strong"] },
+        { from: 4, to: 6, role: "mark", styles: ["strong"] },
+      ],
+    });
+  });
+
+  describe("inline styles, by CommonMark's delimiter rules (CJK-friendly) on one line", () => {
+    /**
+     * The line as a compact string: marks in brackets, styled text in braces
+     * with its styles outermost first, plain text as it is.
+     */
+    const shape = (text: string): string =>
+      describeLine(text)
+        .spans.map((span) => {
+          const raw = text.slice(span.from, span.to);
+          if (span.role === "mark") return `[${raw}]`;
+          if (span.role === "heading-mark") return `(${raw})`;
+          return span.styles.length === 0 ? raw : `{${span.styles.join("+")}:${raw}}`;
+        })
+        .join("");
+
+    test("*text* is em and `text` is code, their delimiters faint marks", () => {
+      expect(shape("*斜體*")).toBe("[*]{em:斜體}[*]");
+      expect(shape("用 `git log` 看")).toBe("用 [`]{code:git log}[`] 看");
+      expect(describeLine("`x`").spans[0]).toEqual({
+        from: 0,
+        to: 1,
+        role: "mark",
+        styles: ["code"],
+      });
+    });
+
+    test("delimiters that are never closed are plain text", () => {
+      for (const text of ["**粗體", "*斜體", "斜體*", "`code", "**", "****", "a ** b"]) {
+        expect(shape(text)).toBe(text);
+      }
+      expect(shape("``a`")).toBe("``a`");
+      expect(shape("**a*")).toBe("*[*]{em:a}[*]");
+      expect(shape("***a**")).toBe("*[**]{strong:a}[**]");
+    });
+
+    test("* surrounded by spaces, as in a list or arithmetic, is plain text", () => {
+      expect(shape("* 清單")).toBe("* 清單");
+      expect(shape("2 * 3 * 4")).toBe("2 * 3 * 4");
+    });
+
+    test("* between ASCII letters or digits is plain text, so 2*3*4 stays arithmetic", () => {
+      expect(shape("2*3*4")).toBe("2*3*4");
+      expect(shape("a**b**c")).toBe("a**b**c");
+      expect(shape("用 *a* 和 *b*")).toBe("用 [*]{em:a}[*] 和 [*]{em:b}[*]");
+    });
+
+    test("* inside CJK text still emphasises, since Chinese has no spaces between words", () => {
+      expect(shape("中文*強調*中文")).toBe("中文[*]{em:強調}[*]中文");
+      expect(shape("這是**粗體**，對吧")).toBe("這是[**]{strong:粗體}[**]，對吧");
+    });
+
+    test("CJK punctuation next to a delimiter does not stop emphasis (the CJK-friendly amendment)", () => {
+      expect(shape("答案是：*在咖啡店，我只是寫字的人。*角色變簡單了")).toBe(
+        "答案是：[*]{em:在咖啡店，我只是寫字的人。}[*]角色變簡單了",
+      );
+      expect(shape("**「粗體」**中文")).toBe("[**]{strong:「粗體」}[**]中文");
+      expect(shape("中文**粗體**。")).toBe("中文[**]{strong:粗體}[**]。");
+      expect(shape("「*斜體*」")).toBe("「[*]{em:斜體}[*]」");
+      expect(shape("한국어**「굵게」**입니다")).toBe("한국어[**]{strong:「굵게」}[**]입니다");
+    });
+
+    test("next to non-CJK punctuation and letters, emphasis keeps CommonMark's rules", () => {
+      expect(shape('a*"b"*c')).toBe('a*"b"*c');
+      expect(shape('**"bold"**text')).toBe('**"bold"**text');
+      expect(shape("**(粗)**")).toBe("[**]{strong:(粗)}[**]");
+    });
+
+    test("a variation selector after a character counts as that character", () => {
+      // ! followed by U+FE00 is still non-CJK punctuation, so * before x cannot close.
+      expect(shape("*斜!\u{FE00}*x")).toBe("*斜!\u{FE00}*x");
+      // 葛 followed by U+E0100 is still an ideograph, so * before " can open.
+      expect(shape('葛\u{E0100}*"斜"*')).toBe('葛\u{E0100}[*]{em:"斜"}[*]');
+    });
+
+    test("emphasis nests: ***both***, em inside strong, strong inside em", () => {
+      expect(shape("***粗斜***")).toBe("[*][**]{em+strong:粗斜}[**][*]");
+      expect(shape("**粗*斜*粗**")).toBe("[**]{strong:粗}[*]{strong+em:斜}[*]{strong:粗}[**]");
+      expect(shape("*a **b** c*")).toBe("[*]{em:a }[**]{em+strong:b}[**]{em: c}[*]");
+    });
+
+    test("the rule of three: a delimiter that can open and close does not pair across ** wrongly", () => {
+      expect(shape("*甲**乙**丙*")).toBe("[*]{em:甲}[**]{em+strong:乙}[**]{em:丙}[*]");
+      expect(shape("*甲**乙*")).toBe("[*]{em:甲**乙}[*]");
+    });
+
+    test("code spans take precedence over emphasis; * inside code is plain", () => {
+      expect(shape("*a `*` b*")).toBe("[*]{em:a }[`]{em+code:*}[`]{em: b}[*]");
+      expect(shape("`a*b`*c*")).toBe("[`]{code:a*b}[`][*]{em:c}[*]");
+      expect(shape("*a`b*`c")).toBe("*a[`]{code:b*}[`]c");
+      expect(shape("``a`b``")).toBe("[``]{code:a`b}[``]");
+    });
+
+    test("a backslash keeps the next * or ` plain", () => {
+      expect(shape("\\*a*")).toBe("\\*a*");
+      expect(shape("\\`a`")).toBe("\\`a`");
+    });
+
+    test("heading text carries inline styles too", () => {
+      expect(shape("## **粗** 標題")).toBe("(## )[**]{strong:粗}[**] 標題");
+    });
+
+    test("emphasis never spans lines: * on the next line leaves this one alone", () => {
+      const [first, second] = describeNote("*開頭\n結尾*");
+      expect(first).toEqual(describeLine("*開頭"));
+      expect(first?.spans.map((span) => span.role)).toEqual(["text"]);
+      expect(second?.spans.map((span) => span.role)).toEqual(["text"]);
+    });
+  });
+
+  test("its spans cover the whole line, in order, without gaps or overlaps", () => {
+    fc.assert(
+      fc.property(lineText, (text) => {
+        let next = 0;
+        for (const span of describeLine(text).spans) {
+          expect(span.from).toBe(next);
+          expect(span.to).toBeGreaterThan(span.from);
+          next = span.to;
+        }
+        expect(next).toBe(text.length);
+      }),
+    );
+  });
+
+  test("a blank line always separates paragraphs; a single newline never does", () => {
+    const filled = lineText.filter((text) => text.trim() !== "");
+    const gap = fc.constantFrom("", " ", "\t", "  \t ");
+    fc.assert(
+      fc.property(
+        fc.array(fc.array(filled, { minLength: 1, maxLength: 4 }), { minLength: 1, maxLength: 4 }),
+        gap,
+        (paragraphs, blank) => {
+          const raw = paragraphs.map((lines) => lines.join("\n")).join(`\n${blank}\n`);
+          // Group the lines back into paragraphs, starting a new one at each blank line.
+          const found: string[][] = [[]];
+          for (const line of raw.split("\n")) {
+            if (describeLine(line).kind === "blank") found.push([]);
+            else found.at(-1)?.push(line);
+          }
+          expect(found).toEqual(paragraphs);
+        },
+      ),
+    );
+  });
+
+  test("a line's description depends only on that line: changing other lines leaves it alone", () => {
+    fc.assert(
+      fc.property(
+        fc.array(lineText, { minLength: 1, maxLength: 6 }),
+        fc.array(lineText, { minLength: 1, maxLength: 6 }),
+        fc.nat(),
+        (lines, others, pick) => {
+          const index = pick % lines.length;
+          const line = lines[index] ?? "";
+          const changed = Array.from({ length: Math.max(others.length, index + 1) }, (_, i) =>
+            i === index ? line : (others[i] ?? ""),
+          );
+          const before = describeNote(lines.join("\n"));
+          const after = describeNote(changed.join("\n"));
+          expect(after[index]).toEqual(before[index]);
+        },
+      ),
+    );
+  });
+});

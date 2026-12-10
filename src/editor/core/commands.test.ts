@@ -1,0 +1,188 @@
+import { describe, expect, test } from "vitest";
+import {
+  applyCommand,
+  caret,
+  type Command,
+  createState,
+  type EditorState,
+  type Selection,
+  selectAll,
+  selectedText,
+  serializeNoteText,
+} from "./index.ts";
+
+/**
+ * Builds a state from text with `|` marking the caret, or `[` and `]` marking
+ * a selection from anchor `[` to focus `]`.
+ */
+const stateOf = (marked: string): EditorState => {
+  const text = marked.replace(/[|[\]]/g, "");
+  const positionOf = (index: number) => {
+    const before = marked.slice(0, index).replace(/[|[\]]/g, "");
+    const lines = before.split("\n");
+    return { line: lines.length - 1, column: (lines.at(-1) ?? "").replace(/\r$/, "").length };
+  };
+  const bar = marked.indexOf("|");
+  const selection: Selection =
+    bar !== -1
+      ? caret(positionOf(bar).line, positionOf(bar).column)
+      : { anchor: positionOf(marked.indexOf("[")), focus: positionOf(marked.indexOf("]")) };
+  return createState(text, selection);
+};
+
+/** Renders a state back into the marked form `stateOf` reads, with `|` for a caret. */
+const marked = (state: EditorState): string => {
+  const { anchor, focus } = state.selection;
+  const lines = state.note.lines.map((line) => line.text);
+  const mark = (line: number, column: number, sign: string) => {
+    const text = lines[line] ?? "";
+    lines[line] = text.slice(0, column) + sign + text.slice(column);
+  };
+  if (anchor.line === focus.line && anchor.column === focus.column) {
+    mark(anchor.line, anchor.column, "|");
+  } else {
+    // Mark the later one first so the earlier column stays valid.
+    const anchorFirst =
+      anchor.line < focus.line || (anchor.line === focus.line && anchor.column < focus.column);
+    if (anchorFirst) {
+      mark(focus.line, focus.column, "]");
+      mark(anchor.line, anchor.column, "[");
+    } else {
+      mark(anchor.line, anchor.column, "[");
+      mark(focus.line, focus.column, "]");
+    }
+  }
+  return lines.map((text, i) => text + (state.note.lines[i]?.ending ?? "")).join("");
+};
+
+const run = (before: string, ...commands: Command[]): string =>
+  marked(commands.reduce((state, command) => applyCommand(state, command).state, stateOf(before)));
+
+describe("typing", () => {
+  test("inserts text at the caret and moves the caret after it", () => {
+    expect(run("ab|c", { _tag: "InsertText", text: "XY" })).toBe("abXY|c");
+  });
+
+  test("replaces the selection with the typed text", () => {
+    expect(run("a[bc]d", { _tag: "InsertText", text: "中" })).toBe("a中|d");
+    expect(run("a]bc[d", { _tag: "InsertText", text: "中" })).toBe("a中|d");
+  });
+
+  test("replaces a selection that spans lines", () => {
+    expect(run("on[e\ntwo\nthr]ee", { _tag: "InsertText", text: "-" })).toBe("on-|ee");
+  });
+
+  test("splits pasted text into lines, using the note's own line ending", () => {
+    expect(run("a|b\r\nc", { _tag: "InsertText", text: "1\n\n2\r\n3" })).toBe(
+      "a1\r\n\r\n2\r\n3|b\r\nc",
+    );
+    expect(run("a|b", { _tag: "InsertText", text: "1\r\n2" })).toBe("a1\n2|b");
+  });
+});
+
+describe("the selected text", () => {
+  test("is the raw text between the selection's ends, Markdown and line endings included", () => {
+    expect(selectedText(stateOf("x**[b**\r\n\r\n# c]d"))).toBe("b**\r\n\r\n# c");
+    expect(selectedText(stateOf("x]**b**\n[y"))).toBe("**b**\n");
+  });
+
+  test("is empty for a caret", () => {
+    expect(selectedText(stateOf("ab|c"))).toBe("");
+  });
+});
+
+describe("line breaks", () => {
+  test("Enter inserts one newline: a line break, not a new paragraph", () => {
+    const { state } = applyCommand(stateOf("ab|cd"), { _tag: "InsertLineBreak" });
+    expect(serializeNoteText(state.note)).toBe("ab\ncd");
+    expect(marked(state)).toBe("ab\n|cd");
+  });
+
+  test("keeps the note's CRLF endings and its missing final newline", () => {
+    expect(run("a\r\nb|", { _tag: "InsertLineBreak" })).toBe("a\r\nb\r\n|");
+  });
+
+  test("Enter twice leaves an empty line between the two halves", () => {
+    expect(run("ab|cd", { _tag: "InsertLineBreak" }, { _tag: "InsertLineBreak" })).toBe(
+      "ab\n\n|cd",
+    );
+  });
+});
+
+describe("deleting", () => {
+  test("Backspace deletes the character before the caret", () => {
+    expect(run("ab|c", { _tag: "DeleteBackward" })).toBe("a|c");
+  });
+
+  test("Delete deletes the character after the caret", () => {
+    expect(run("ab|cd", { _tag: "DeleteForward" })).toBe("ab|d");
+  });
+
+  test("Backspace and Delete remove a whole emoji or combined character", () => {
+    expect(run("a👩‍👩‍👧|b", { _tag: "DeleteBackward" })).toBe("a|b");
+    expect(run("a|éb", { _tag: "DeleteForward" })).toBe("a|b");
+    expect(run("🇹🇼🇯🇵|", { _tag: "DeleteBackward" })).toBe("🇹🇼|");
+  });
+
+  test("Backspace at the start of a line joins it to the line above", () => {
+    expect(run("one\r\n|two\nthree", { _tag: "DeleteBackward" })).toBe("one|two\nthree");
+  });
+
+  test("Delete at the end of a line joins the next line to it", () => {
+    expect(run("one|\ntwo", { _tag: "DeleteForward" })).toBe("one|two");
+  });
+
+  test("does nothing at the very start or end of the note", () => {
+    expect(run("|ab", { _tag: "DeleteBackward" })).toBe("|ab");
+    expect(run("ab|", { _tag: "DeleteForward" })).toBe("ab|");
+  });
+
+  test("Backspace or Delete with a selection deletes just the selection", () => {
+    expect(run("a[b\nc]d", { _tag: "DeleteBackward" })).toBe("a|d");
+    expect(run("a[bc]d", { _tag: "DeleteForward" })).toBe("a|d");
+    expect(run("a[bc]d", { _tag: "DeleteSelection" })).toBe("a|d");
+  });
+});
+
+describe("the change an edit reports", () => {
+  test("names the lines it replaced and how many took their place", () => {
+    expect(applyCommand(stateOf("0\n1|\n2"), { _tag: "InsertText", text: "x" }).change).toEqual({
+      from: 1,
+      removed: 1,
+      inserted: 1,
+    });
+    expect(applyCommand(stateOf("0\n1|\n2"), { _tag: "InsertLineBreak" }).change).toEqual({
+      from: 1,
+      removed: 1,
+      inserted: 2,
+    });
+    expect(applyCommand(stateOf("0\n|1\n2"), { _tag: "DeleteBackward" }).change).toEqual({
+      from: 0,
+      removed: 2,
+      inserted: 1,
+    });
+  });
+
+  test("reports no lines when nothing changed", () => {
+    expect(applyCommand(stateOf("|a"), { _tag: "DeleteBackward" }).change).toEqual({
+      from: 0,
+      removed: 0,
+      inserted: 0,
+    });
+  });
+});
+
+describe("selecting all", () => {
+  test("selects the whole note, from its start to the end of its last line", () => {
+    const state = selectAll(stateOf("# 標題\r\n\nab|c\n"));
+    expect(state.selection).toEqual({
+      anchor: { line: 0, column: 0 },
+      focus: { line: 3, column: 0 },
+    });
+    expect(selectedText(state)).toBe("# 標題\r\n\nabc\n");
+    expect(selectAll(stateOf("一|行")).selection).toEqual({
+      anchor: { line: 0, column: 0 },
+      focus: { line: 0, column: 2 },
+    });
+  });
+});

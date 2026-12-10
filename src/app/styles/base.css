@@ -1,0 +1,48 @@
+/* Page-wide styles. Values come from tokens.css (docs/design-system.md). */
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* Bottom-right corner: the theme toggle and which build is deployed
+   (docs/deploy.md), out of the way, in the faintest UI ink. */
+.page-corner {
+  position: fixed;
+  inset-block-end: var(--space-2);
+  inset-inline-end: var(--space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.build-commit {
+  font: var(--ui-url);
+  color: var(--ink-meta);
+}
+
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  padding: var(--space-1);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-meta);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--ink-muted);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    /* Inside the padding, so the ring keeps clear of the commit hash. */
+    outline-offset: -2px;
+  }
+
+  & svg {
+    inline-size: 12px;
+    block-size: 12px;
+  }
+}

@@ -1,0 +1,200 @@
+/* The text column. Values come from the design tokens (docs/design-system.md, 編輯器). */
+.kushi-editor {
+  position: relative;
+  box-sizing: content-box;
+  max-inline-size: var(--measure);
+  margin-inline: auto;
+  padding: var(--space-6) var(--space-6) var(--space-7);
+  font: var(--note-body);
+  color: var(--ink);
+  text-autospace: normal;
+  text-spacing-trim: normal;
+}
+
+/* Thin strokes blur on screens below 1.5 dppx (1x, 1.25x); use the regular weight there. */
+@media (resolution < 1.5dppx) {
+  .kushi-editor {
+    font-weight: 400;
+  }
+}
+
+.kushi-editor-text {
+  outline: none;
+  /* The caret is drawn by .kushi-caret; the native one stays for the IME. */
+  caret-color: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.kushi-editor-text ::selection {
+  background: var(--selection);
+}
+
+/* A blank line is the break between paragraphs: only paragraph-gap tall. */
+.kushi-line[data-kind="blank"] {
+  line-height: var(--paragraph-gap);
+}
+
+/*
+ * Headings: H1 1.5x, H2 1.2x, the rest body size; all weight 600. The raw
+ * #s hang left of the margin so heading text lines up with body text. They
+ * stay in the DOM (they are raw text, and the caret can sit in them) but are
+ * hidden behind the level marker, which ::before draws, until the caret is at
+ * the heading's start: then the faint #s show and grow leftwards. Both hang
+ * outside the text, so switching between them moves nothing.
+ */
+.kushi-line {
+  position: relative;
+}
+
+.kushi-line[data-kind="heading"] {
+  font-weight: 600;
+}
+
+.kushi-line[data-kind="heading"][data-level="1"] {
+  font: var(--note-h1);
+}
+
+.kushi-line[data-kind="heading"][data-level="2"] {
+  font: var(--note-h2);
+}
+
+.kushi-heading-mark {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 100%;
+  white-space: pre;
+  color: var(--ink-faint);
+  visibility: hidden;
+}
+
+/* The level marker (H1 to H6): level-gap outside the text, centred on the first line. */
+.kushi-heading-mark::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--level-gap);
+  block-size: fit-content;
+  margin-block: auto;
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--label);
+  color: var(--ink-muted);
+  font: var(--note-level);
+  visibility: visible;
+}
+
+.kushi-line[data-level="1"] > .kushi-heading-mark::before {
+  content: "H1";
+}
+
+.kushi-line[data-level="2"] > .kushi-heading-mark::before {
+  content: "H2";
+}
+
+.kushi-line[data-level="3"] > .kushi-heading-mark::before {
+  content: "H3";
+}
+
+.kushi-line[data-level="4"] > .kushi-heading-mark::before {
+  content: "H4";
+}
+
+.kushi-line[data-level="5"] > .kushi-heading-mark::before {
+  content: "H5";
+}
+
+.kushi-line[data-level="6"] > .kushi-heading-mark::before {
+  content: "H6";
+}
+
+.kushi-line[data-show-source] > .kushi-heading-mark {
+  visibility: visible;
+}
+
+.kushi-line[data-show-source] > .kushi-heading-mark::before {
+  display: none;
+}
+
+/*
+ * Inline styles. Their marks (**, *, `) always show, faint, so moving the
+ * caret in and out never changes the layout.
+ */
+.kushi-mark {
+  color: var(--ink-faint);
+}
+
+.kushi-strong {
+  font-weight: 600;
+}
+
+/*
+ * Chinese has no italic, and slanting it distorts the strokes. Inside *em*,
+ * Chinese takes the kai face (font-kai) and the rest the font's true italic.
+ * "Kushi Kai" is font-kai's face limited to CJK, so Latin falls through to
+ * the body font. Synthesis is off so a missing face never slants Chinese.
+ * One face per weight the editor uses, so kai is as light as the body text
+ * (300), regular where the body is (400, low-resolution screens), and bold in
+ * bold text and headings (600 picks the nearest heavier face, 700).
+ */
+@font-face {
+  font-family: "Kushi Kai";
+  font-weight: 300;
+  src: local("LXGW WenKai TC Light"), local("LXGWWenKaiTC-Light");
+  unicode-range:
+    U+2E80-2FFF, U+3000-303F, U+3100-31BF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF,
+    U+20000-2FA1F;
+}
+
+@font-face {
+  font-family: "Kushi Kai";
+  font-weight: 400;
+  src: local("LXGW WenKai TC Regular"), local("LXGWWenKaiTC-Regular");
+  unicode-range:
+    U+2E80-2FFF, U+3000-303F, U+3100-31BF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF,
+    U+20000-2FA1F;
+}
+
+@font-face {
+  font-family: "Kushi Kai";
+  font-weight: 700;
+  src: local("LXGW WenKai TC Bold"), local("LXGWWenKaiTC-Bold");
+  unicode-range:
+    U+2E80-2FFF, U+3000-303F, U+3100-31BF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF,
+    U+20000-2FA1F;
+}
+
+.kushi-em {
+  font-family: "Kushi Kai", var(--font-sans);
+  font-style: italic;
+  font-synthesis-style: none;
+}
+
+/* Inline code: mono at .88em on code-bg, backticks included. */
+.kushi-code {
+  border-radius: var(--radius-sm);
+  background: var(--code-bg);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+
+.kushi-caret {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 2px;
+  background: var(--caret);
+  pointer-events: none;
+  animation: kushi-caret-blink var(--duration-blink) step-end infinite;
+}
+
+@keyframes kushi-caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kushi-caret {
+    animation: none;
+  }
+}

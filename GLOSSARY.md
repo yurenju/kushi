@@ -40,6 +40,14 @@ _Avoid_: 同步服務、Connector、Plugin
 編輯時就看到排版後的樣子，移動游標時版面的跳動減到最少；Markdown 符號要不要顯示、怎麼顯示，依情況決定。
 _Avoid_: 即時預覽、Live Preview（Obsidian 的做法，游標一進入符號就展開，版面會跳）
 
+**段落 / Paragraph**:
+筆記裡用空行隔開的一段文字。按兩次 Enter 開始新的段落；段落之間在畫面上留出段距，空行本身不會被畫成一整行的空白。
+_Avoid_: 區塊、Block
+
+**斷行 / Line Break**:
+同一個段落裡的換行，按一次 Enter 產生。畫面上照樣換到下一行，但仍屬於同一個段落，前後不加段距。和 Markdown 的嚴格規則不同，Kushi 不把斷行合併成空格。
+_Avoid_: 軟換行、Soft break、硬換行
+
 **沉浸 / Immersion**:
 寫作時忘了自己在用工具、眼前只剩正在成形的句子的狀態。收起側欄後開始打字就進入沉浸，介面淡出，只剩文字欄。
 _Avoid_: 專注模式、Zen mode、Focus mode

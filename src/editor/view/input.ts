@@ -1,0 +1,167 @@
+import type { Command, Selection } from "../core/index.ts";
+import { positionFromDom } from "./dom-position.ts";
+
+/**
+ * The input layer: turns browser events into editing commands and nothing
+ * else. It never changes the model or the DOM itself, so it can be swapped
+ * for one built on the EditContext API without touching the rest of the view.
+ */
+export type InputHandlers = {
+  /**
+   * A command to apply. `range` is set when the browser says exactly what it
+   * will change (for example Ctrl+Backspace deleting a word); otherwise the
+   * command applies to the current selection.
+   */
+  readonly onCommand: (command: Command, range: Selection | undefined) => void;
+  /**
+   * The browser moved the selection on its own (arrow keys, Home/End, mouse),
+   * or, during a composition, as the composed text changed.
+   */
+  readonly onSelectionChange: () => void;
+  /** An IME composition started; until it ends the browser edits the DOM itself. */
+  readonly onCompositionStart: () => void;
+  /** The composition ended, committed or cancelled; the DOM holds its result. */
+  readonly onCompositionEnd: () => void;
+  /** The raw text of the selection, for copy and cut. */
+  readonly selectedText: () => string;
+  /**
+   * Select All. The browser's own skips text it does not show, such as a
+   * heading's hidden `#`s, so the editor selects the whole note itself.
+   */
+  readonly onSelectAll: () => void;
+};
+
+/** The command for a `beforeinput` input type, or undefined to ignore the event. */
+export const commandForInput = (
+  inputType: string,
+  text: string | undefined,
+): Command | undefined => {
+  switch (inputType) {
+    case "insertText":
+    case "insertReplacementText":
+    case "insertFromPaste":
+    case "insertFromYank":
+      return text === undefined || text === "" ? undefined : { _tag: "InsertText", text };
+    case "insertParagraph":
+    case "insertLineBreak":
+      return { _tag: "InsertLineBreak" };
+    case "deleteContentBackward":
+      return { _tag: "DeleteBackward" };
+    case "deleteContentForward":
+      return { _tag: "DeleteForward" };
+    case "insertFromDrop":
+    case "deleteByDrag":
+      // Drag and drop is not supported yet: moving text with the mouse does nothing.
+      return undefined;
+    default:
+      // Word and line deletions, cut: delete what the browser targets.
+      return inputType.startsWith("delete") ? { _tag: "DeleteSelection" } : undefined;
+  }
+};
+
+/** Text an input event carries, from `data` or, for paste and drop, its plain text. */
+const textOf = (event: InputEvent): string | undefined =>
+  event.data ?? event.dataTransfer?.getData("text/plain") ?? undefined;
+
+/** Whether the event belongs to an IME composition (see docs/agents/editor-input.md). */
+const isComposing = (event: InputEvent | KeyboardEvent, composing: boolean): boolean =>
+  composing || event.isComposing || ("keyCode" in event && event.keyCode === 229);
+
+/** Whether a key press is Select All: Cmd+A on Apple platforms, Ctrl+A elsewhere. */
+const isSelectAll = (event: KeyboardEvent): boolean => {
+  const apple = /Mac|iPhone|iPad/.test(navigator.userAgent);
+  const modifier = apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  return modifier && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a";
+};
+
+/**
+ * Listens to `root` and reports commands and selection changes. During a
+ * composition the browser edits the DOM itself and nothing is reported.
+ * Returns a function that stops listening.
+ */
+export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => void) => {
+  let composing = false;
+
+  const onBeforeInput = (event: InputEvent) => {
+    // Chrome cannot cancel beforeinput during composition; let the IME work.
+    if (isComposing(event, composing)) return;
+    event.preventDefault();
+    const command = commandForInput(event.inputType, textOf(event));
+    if (command === undefined) return;
+    handlers.onCommand(command, targetRange(root, event, command));
+  };
+
+  const onCompositionStart = () => {
+    composing = true;
+    handlers.onCompositionStart();
+  };
+  const onCompositionEnd = () => {
+    composing = false;
+    handlers.onCompositionEnd();
+  };
+
+  const onSelectionChange = () => handlers.onSelectionChange();
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (isComposing(event, composing) || !isSelectAll(event)) return;
+    event.preventDefault();
+    handlers.onSelectAll();
+  };
+
+  // Copy and cut write the raw Markdown, symbols included, as plain text only.
+  const onCopy = (event: ClipboardEvent) => {
+    if (composing || event.clipboardData === null) return;
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", handlers.selectedText());
+  };
+  const onCut = (event: ClipboardEvent) => {
+    onCopy(event);
+    if (event.defaultPrevented) handlers.onCommand({ _tag: "DeleteSelection" }, undefined);
+  };
+  // Drag and drop is not supported yet: text can neither be dragged out nor dropped in.
+  const onDrag = (event: DragEvent) => event.preventDefault();
+  // Paste only ever reads text/plain, so formatting from other apps stays out.
+  const onPaste = (event: ClipboardEvent) => {
+    if (composing || event.clipboardData === null) return;
+    event.preventDefault();
+    const command = commandForInput("insertFromPaste", event.clipboardData.getData("text/plain"));
+    if (command !== undefined) handlers.onCommand(command, undefined);
+  };
+
+  root.addEventListener("beforeinput", onBeforeInput);
+  root.addEventListener("keydown", onKeyDown);
+  root.addEventListener("compositionstart", onCompositionStart);
+  root.addEventListener("compositionend", onCompositionEnd);
+  root.addEventListener("copy", onCopy);
+  root.addEventListener("cut", onCut);
+  root.addEventListener("paste", onPaste);
+  root.addEventListener("dragstart", onDrag);
+  root.addEventListener("drop", onDrag);
+  document.addEventListener("selectionchange", onSelectionChange);
+  return () => {
+    root.removeEventListener("beforeinput", onBeforeInput);
+    root.removeEventListener("keydown", onKeyDown);
+    root.removeEventListener("compositionstart", onCompositionStart);
+    root.removeEventListener("compositionend", onCompositionEnd);
+    root.removeEventListener("copy", onCopy);
+    root.removeEventListener("cut", onCut);
+    root.removeEventListener("paste", onPaste);
+    root.removeEventListener("dragstart", onDrag);
+    root.removeEventListener("drop", onDrag);
+    document.removeEventListener("selectionchange", onSelectionChange);
+  };
+};
+
+/** The range a selection-deleting command targets, when the browser names one. */
+const targetRange = (
+  root: HTMLElement,
+  event: InputEvent,
+  command: Command,
+): Selection | undefined => {
+  if (command._tag !== "DeleteSelection") return undefined;
+  const [range] = event.getTargetRanges();
+  if (range === undefined) return undefined;
+  const anchor = positionFromDom(root, range.startContainer, range.startOffset);
+  const focus = positionFromDom(root, range.endContainer, range.endOffset);
+  return anchor === undefined || focus === undefined ? undefined : { anchor, focus };
+};

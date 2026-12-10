@@ -1,0 +1,212 @@
+import { afterEach, describe, expect, test } from "vitest";
+import { cdp, userEvent } from "vitest/browser";
+import { panic } from "../../lib/result/index.ts";
+import { lineCount, lineText } from "../core/index.ts";
+import type { EditorView } from "./editor.ts";
+import { mountForTest, placeCaret, unmountAll } from "./testing.ts";
+
+// The performance budget: in a 10,000-character note, the work one key press
+// causes fits in a frame (16ms). See issue #28.
+//
+// What is measured is main-thread work, not "key press to next frame":
+// headless Chromium paints at a fixed 16.6ms vsync, so waiting for the next
+// frame adds 0-16.7ms of idle time that no optimisation can remove, and a
+// userEvent round trip alone takes ~20ms. Instead each sample runs from the
+// event's own timeStamp (when the browser created it) until the editor has
+// handled it and the layout is forced, plus the editor's work on the
+// selectionchange that follows. That is the time the frame has to absorb.
+
+const BUDGET_MS = 16;
+const WARM_UP = 5;
+const SAMPLES = 30;
+
+afterEach(unmountAll);
+
+/** One section of the fixture: a heading, and paragraphs with every inline style. */
+const section = (index: number): string =>
+  [
+    `## 第 ${index} 節：整理筆記的想法`,
+    "",
+    `今天把**筆記系統**的想法重新整理一遍，把 *草稿* 和定稿分開放，指令像 \`pnpm check\` 用行內程式碼標出來。這段文字混合中文與 English words，夠長，會在畫面上折成好幾行。`,
+    "",
+    `第二段也有 ***粗斜體***、*斜體*、**粗體** 和 \`code\`，還有一般的句子：寫字的時候不該等畫面，畫面要跟上手指。`,
+    "",
+  ].join("\n");
+
+/** A note of at least 10,000 characters with headings, bold, italic, and inline code. */
+const LONG_NOTE = ((): string => {
+  let text = "# 一萬字的筆記\n\n";
+  for (let index = 1; text.length < 10_000; index++) text += section(index);
+  return text;
+})();
+
+/** The value below which 95% of `samples` fall. */
+const p95 = (samples: readonly number[]): number => {
+  const sorted = samples.toSorted((a, b) => a - b);
+  return sorted[Math.ceil(sorted.length * 0.95) - 1] ?? Number.NaN;
+};
+
+/** Resolves after the next frame and the tasks queued before it (such as selectionchange). */
+const settle = () =>
+  new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+
+type Trigger = {
+  /** The event that starts the work; its timeStamp is the start of the sample. */
+  readonly startsOn: "keydown" | "compositionend" | "paste";
+  /** The event the editor does the work in; the sample ends once it has bubbled. */
+  readonly handledOn: "beforeinput" | "compositionend" | "paste";
+};
+
+const KEY: Trigger = { startsOn: "keydown", handledOn: "beforeinput" };
+
+/**
+ * How long the main thread is busy because of `act`: from the start event's
+ * timeStamp until the editor has handled it and layout is done, plus the
+ * time the editor spends on the selectionchange events that follow.
+ */
+const measure = async (
+  view: EditorView,
+  trigger: Trigger,
+  act: () => Promise<unknown>,
+): Promise<number> => {
+  let start: number | undefined;
+  let handled: number | undefined;
+  let selectionWork = 0;
+  let selectionStart = 0;
+
+  const onStart = (event: Event) => {
+    start ??= event.timeStamp;
+  };
+  const onHandled = () => {
+    if (start === undefined || handled !== undefined) return;
+    view.element.getBoundingClientRect();
+    handled = performance.now() - start;
+  };
+  // Window capture runs before the editor's document listener, a document
+  // listener added after mounting runs after it.
+  const onSelectionStart = () => {
+    selectionStart = performance.now();
+  };
+  const onSelectionEnd = () => {
+    if (handled === undefined) return;
+    view.element.getBoundingClientRect();
+    selectionWork += performance.now() - selectionStart;
+  };
+
+  window.addEventListener(trigger.startsOn, onStart, { capture: true });
+  window.addEventListener(trigger.handledOn, onHandled);
+  window.addEventListener("selectionchange", onSelectionStart, { capture: true });
+  document.addEventListener("selectionchange", onSelectionEnd);
+  try {
+    await act();
+    await settle();
+  } finally {
+    window.removeEventListener(trigger.startsOn, onStart, { capture: true });
+    window.removeEventListener(trigger.handledOn, onHandled);
+    window.removeEventListener("selectionchange", onSelectionStart, { capture: true });
+    document.removeEventListener("selectionchange", onSelectionEnd);
+  }
+  if (handled === undefined) panic(`the editor never handled ${trigger.handledOn}`);
+  return handled + selectionWork;
+};
+
+/** Repeats `act` after a warm-up and returns the 95th percentile, in ms, of the work it caused. */
+const workPerInput = async (
+  view: EditorView,
+  trigger: Trigger,
+  act: () => Promise<unknown>,
+): Promise<number> => {
+  const samples: number[] = [];
+  for (let index = 0; index < WARM_UP + SAMPLES; index++) {
+    const work = await measure(view, trigger, act);
+    if (index >= WARM_UP) samples.push(work);
+  }
+  return p95(samples);
+};
+
+const mountLongNote = (): EditorView => {
+  const view = mountForTest(LONG_NOTE);
+  expect(view.text().length).toBeGreaterThanOrEqual(10_000);
+  return view;
+};
+
+/** A body line near the middle of the note, with the caret in the middle of it. */
+const middleOf = (view: EditorView): { line: number; column: number } => {
+  const { note } = view.state();
+  let line = Math.floor(lineCount(note) / 2);
+  while (lineText(note, line).length < 20) line++;
+  return { line, column: Math.floor(lineText(note, line).length / 2) };
+};
+
+/** Shows `text` as the composition in progress, the way an IME does for each key. */
+const compose = (text: string) =>
+  cdp().send("Input.imeSetComposition", {
+    text,
+    selectionStart: text.length,
+    selectionEnd: text.length,
+  });
+
+/** Ends the composition with `text`, as picking a candidate does. */
+const commit = (text: string) => cdp().send("Input.insertText", { text });
+
+describe("in a 10,000-character note, one input's work fits in a frame", () => {
+  test("typing at the start", async () => {
+    const view = mountLongNote();
+    await placeCaret(view, 0, 0);
+    const work = await workPerInput(view, KEY, () => userEvent.keyboard("a"));
+    expect(work).toBeLessThan(BUDGET_MS);
+  });
+
+  test("typing in the middle", async () => {
+    const view = mountLongNote();
+    const { line, column } = middleOf(view);
+    await placeCaret(view, line, column);
+    const work = await workPerInput(view, KEY, () => userEvent.keyboard("a"));
+    expect(work).toBeLessThan(BUDGET_MS);
+  });
+
+  test("typing at the end", async () => {
+    const view = mountLongNote();
+    const last = lineCount(view.state().note) - 1;
+    await placeCaret(view, last, lineText(view.state().note, last).length);
+    const work = await workPerInput(view, KEY, () => userEvent.keyboard("a"));
+    expect(work).toBeLessThan(BUDGET_MS);
+  });
+
+  test("ending a composition", async () => {
+    const view = mountLongNote();
+    const { line, column } = middleOf(view);
+    await placeCaret(view, line, column);
+    const trigger: Trigger = { startsOn: "compositionend", handledOn: "compositionend" };
+    const work = await workPerInput(view, trigger, async () => {
+      await compose("ㄅ");
+      await compose("筆");
+      await commit("筆");
+    });
+    expect(work).toBeLessThan(BUDGET_MS);
+  });
+
+  test("a line break", async () => {
+    const view = mountLongNote();
+    const { line, column } = middleOf(view);
+    await placeCaret(view, line, column);
+    const work = await workPerInput(view, KEY, () => userEvent.keyboard("{Enter}"));
+    expect(work).toBeLessThan(BUDGET_MS);
+  });
+
+  test("pasting a passage", async () => {
+    const view = mountLongNote();
+    // Copy a heading, a blank line, and part of a paragraph to paste back.
+    view.select({ anchor: { line: 2, column: 0 }, focus: { line: 4, column: 30 } });
+    await userEvent.copy();
+    const passageLength = lineText(view.state().note, 2).length + 2 + 30;
+    const { line, column } = middleOf(view);
+    await placeCaret(view, line, column);
+    const trigger: Trigger = { startsOn: "paste", handledOn: "paste" };
+    const before = view.text().length;
+    const work = await workPerInput(view, trigger, () => userEvent.paste());
+    expect(work).toBeLessThan(BUDGET_MS);
+    // Every paste inserted the passage, so the work measured was real.
+    expect(view.text().length - before).toBe((WARM_UP + SAMPLES) * passageLength);
+  });
+});

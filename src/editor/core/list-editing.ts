@@ -4,8 +4,8 @@ import type { NoteText } from "./note-text.ts";
 
 /**
  * The marks a line starts with that Enter and Shift+Enter carry onto the
- * next line. Each kind of line that continues (list items now; task lines
- * and quotes later) adds a case to `itemMarksOf`.
+ * next line. Each kind of line that continues (list items and quotes now;
+ * task lines later) adds a case to `itemMarksOf`.
  */
 export type ItemMarks = {
   /** Where the line's content starts, after its indent, marker and spaces. */
@@ -15,9 +15,22 @@ export type ItemMarks = {
    * newline here. An item with no content loses its marks instead.
    */
   readonly nextItem: string | undefined;
+  /**
+   * What an item with no content is left as when Enter takes its marks
+   * away: nothing, or the `>`s of the quote a list item is in.
+   */
+  readonly leftAs: string;
   /** What Shift+Enter starts a new line within the item with, so its text lines up. */
   readonly breakIndent: string;
 };
+
+/** Where a line's quote marks end: after its last `>` and the space after it, or 0. */
+const quoteEndOf = ({ spans }: LineDescription): number =>
+  spans.findLast((span) => span.hangLevel !== undefined)?.to ?? 0;
+
+/** Where a list item's content starts: after the spaces that follow its marker. */
+const itemContentFrom = ({ marker, spans }: ListItem): number =>
+  spans.find((span) => span.from === marker.to && span.role === "hanging-space")?.to ?? marker.to;
 
 /**
  * The marks that `text`, standing as line `index` of `note`, continues
@@ -27,20 +40,29 @@ export type ItemMarks = {
 export const itemMarksOf = (note: NoteText, index: number, text: string): ItemMarks | undefined => {
   const context = listContextOf(note);
   const description = describeLine(text, context.unit, context.blocks[index]);
+  const quoteEnd = quoteEndOf(description);
+  if (description.kind === "quote") {
+    const marks = text.slice(0, quoteEnd);
+    return { contentFrom: quoteEnd, nextItem: marks, leftAs: "", breakIndent: marks };
+  }
   if (description.kind === "list-continuation") {
-    const contentFrom = description.spans[0]?.to ?? 0;
+    const contentFrom =
+      description.spans.find((span) => span.role === "hanging-space" && span.from >= quoteEnd)
+        ?.to ?? quoteEnd;
     return {
       contentFrom,
       nextItem: nextItemAfterContinuation(note, index, contentFrom, context),
+      leftAs: text.slice(0, quoteEnd),
       breakIndent: text.slice(0, contentFrom),
     };
   }
   if (description.kind !== "list-item") return undefined;
   const { marker } = description;
-  const contentFrom = description.spans[1]?.to ?? marker.to;
+  const contentFrom = itemContentFrom(description);
   return {
     contentFrom,
     nextItem: nextItemAfter(text, description),
+    leftAs: text.slice(0, quoteEnd),
     breakIndent: text.slice(0, marker.from) + blankedOut(text.slice(marker.from, contentFrom)),
   };
 };
@@ -59,9 +81,10 @@ const listContextOf = (note: NoteText): ListContext => ({
 type ListItem = Extract<LineDescription, { kind: "list-item" }>;
 
 /** What the item after list item `text` starts with: its indent, the next marker and the same spaces. */
-const nextItemAfter = (text: string, { marker, ordered, spans }: ListItem): string => {
+const nextItemAfter = (text: string, item: ListItem): string => {
+  const { marker, ordered } = item;
   const symbol = text.slice(marker.from, marker.to);
-  const contentFrom = spans[1]?.to ?? marker.to;
+  const contentFrom = itemContentFrom(item);
   return (
     text.slice(0, marker.from) +
     (ordered ? nextNumber(symbol) : symbol) +
@@ -110,8 +133,9 @@ const LEADING_SPACES = /^ */;
 const indentTextOf = (lines: readonly string[], { unit, blocks }: ListContext): string => {
   for (const [index, text] of lines.entries()) {
     const description = describeLine(text, unit, blocks[index]);
-    if (description.kind === "list-item" && description.marker.from > 0) {
-      if (text.startsWith("\t")) return "\t";
+    const quoteEnd = quoteEndOf(description);
+    if (description.kind === "list-item" && description.marker.from > quoteEnd) {
+      if (text[quoteEnd] === "\t") return "\t";
       break;
     }
   }
@@ -137,16 +161,22 @@ export const reindentItems = (
   const context = listContextOf(note);
   const { unit } = context;
   const touched = all.slice(from, to + 1);
-  const kinds = touched.map((text, i) => describeLine(text, unit, context.blocks[from + i]).kind);
-  if (!kinds.includes("list-item")) return undefined;
+  const descriptions = touched.map((text, i) => describeLine(text, unit, context.blocks[from + i]));
+  if (!descriptions.some(({ kind }) => kind === "list-item")) return undefined;
   const indent = indentTextOf(all, context);
   return touched.map((text, i) => {
-    const kind = kinds[i];
-    if (kind !== "list-item" && kind !== "list-continuation") return { text, shift: 0 };
-    if (direction === 1) return { text: indent + text, shift: indent.length };
-    const removed = text.startsWith("\t")
+    const description = descriptions[i];
+    if (description?.kind !== "list-item" && description?.kind !== "list-continuation") {
+      return { text, shift: 0 };
+    }
+    // In a quote, the indent goes after the `>`s.
+    const quoteEnd = quoteEndOf(description);
+    const marks = text.slice(0, quoteEnd);
+    const rest = text.slice(quoteEnd);
+    if (direction === 1) return { text: marks + indent + rest, shift: indent.length };
+    const removed = rest.startsWith("\t")
       ? 1
-      : Math.min(unit, LEADING_SPACES.exec(text)?.[0].length ?? 0);
-    return { text: text.slice(removed), shift: -removed };
+      : Math.min(unit, LEADING_SPACES.exec(rest)?.[0].length ?? 0);
+    return { text: marks + rest.slice(removed), shift: -removed };
   });
 };

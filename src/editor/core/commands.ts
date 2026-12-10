@@ -226,9 +226,9 @@ const continueItem = (note: NoteText, start: Position, end: Position): Edit => {
   const newline = preferredEnding(note);
   if (marks?.nextItem === undefined) return replaceRange(note, start, end, newline);
   if (/^[ \t]*$/.test(text.slice(marks.contentFrom))) {
-    // An empty item: Enter takes its marks away, leaving the list.
+    // An empty item: Enter takes its marks away, leaving the list or quote.
     const lineEnd = { line: end.line, column: lineAt(note, end.line).text.length };
-    return replaceRange(note, { line: start.line, column: 0 }, lineEnd, "");
+    return replaceRange(note, { line: start.line, column: 0 }, lineEnd, marks.leftAs);
   }
   if (start.column < marks.contentFrom) return replaceRange(note, start, end, newline);
   return replaceRange(note, start, end, newline + marks.nextItem);

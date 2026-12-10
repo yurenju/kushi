@@ -211,6 +211,49 @@ describe("Tab and Shift+Tab in a list", () => {
   });
 });
 
+describe("Enter in a quote", () => {
+  const enter: Command = { _tag: "InsertLineBreak" };
+
+  test("starts the next line in the quote, as many levels deep", () => {
+    expect(run("> 一|", enter)).toBe("> 一\n> |");
+    expect(run("> > 二|", enter)).toBe("> > 二\n> > |");
+    expect(run(">> 二|", enter)).toBe(">> 二\n>> |");
+    expect(run("> 前面|後面", enter)).toBe("> 前面\n> |後面");
+  });
+
+  test("on an empty quote line leaves the quote", () => {
+    expect(run("> 一\n> |", enter)).toBe("> 一\n|");
+    expect(run("> 一\n>|", enter)).toBe("> 一\n|");
+    expect(run("> > 二\n> > |", enter)).toBe("> > 二\n|");
+  });
+
+  test("before the quote's text just pushes the line down", () => {
+    expect(run("|> 一", enter)).toBe("\n|> 一");
+  });
+
+  test("in a list item inside a quote continues both", () => {
+    expect(run("> - 一|", enter)).toBe("> - 一\n> - |");
+    expect(run("> 1. 一|", enter)).toBe("> 1. 一\n> 2. |");
+  });
+
+  test("on an empty list item inside a quote leaves the list but stays in the quote", () => {
+    expect(run("> - 一\n> - |", enter)).toBe("> - 一\n> |");
+  });
+});
+
+describe("Shift+Enter and Tab in a quote", () => {
+  test("Shift+Enter breaks the line inside the quote, or inside a list item in it", () => {
+    expect(run("> 一|二", { _tag: "InsertBreakInItem" })).toBe("> 一\n> |二");
+    expect(run("> - 一|二", { _tag: "InsertBreakInItem" })).toBe("> - 一\n>   |二");
+  });
+
+  test("Tab and Shift+Tab indent a list item inside the quote, after its >", () => {
+    expect(run("> - 一\n> - 二|", { _tag: "IndentItem" })).toBe("> - 一\n>   - 二|");
+    expect(run("> - 一\n>   - 二|", { _tag: "OutdentItem" })).toBe("> - 一\n> - 二|");
+    expect(indentsItems(stateOf("> 一|"))).toBe(false);
+  });
+});
+
 describe("list commands in a code block", () => {
   const block = (line: string) => `\`\`\`\n${line}\n\`\`\``;
 

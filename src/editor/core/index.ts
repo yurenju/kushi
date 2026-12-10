@@ -39,7 +39,7 @@ export {
   type TextRange,
 } from "./line-description.ts";
 export { taskBoxOf } from "./list-editing.ts";
-export { describeNoteLine, type NoteContext, noteContextOf } from "./note-context.ts";
+export { describeNoteLine, noteContextOf } from "./note-context.ts";
 export {
   openingMarkLineStart,
   openingMarkEnd,

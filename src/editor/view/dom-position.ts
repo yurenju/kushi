@@ -8,6 +8,17 @@ import type { Position, Selection } from "../core/index.ts";
  */
 export const DECORATION_ATTRIBUTE = "data-kushi-decoration";
 
+/**
+ * Elements marked with this attribute hold raw text drawn outside the line's
+ * text flow (for example a heading's `#`s, hanging left of the margin). A
+ * caret at their end is placed at the start of the text that follows, so an
+ * IME composes there and not in the hanging text.
+ */
+export const HANGING_ATTRIBUTE = "data-kushi-hanging";
+
+const isHanging = (text: Text): boolean =>
+  text.parentElement?.closest(`[${HANGING_ATTRIBUTE}]`) != null;
+
 /** The text nodes of a line element that hold raw text, in order. */
 const textNodesOf = (lineElement: Element): Text[] => {
   const nodes: Text[] = [];
@@ -72,8 +83,12 @@ export const domFromPosition = (
     root.children[position.line] ?? panic(`the editor has no line ${position.line}`);
   let remaining = position.column;
   const texts = textNodesOf(lineElement);
-  for (const text of texts) {
-    if (remaining <= text.length) return { node: text, offset: remaining };
+  for (const [index, text] of texts.entries()) {
+    // Right after hanging text, the caret belongs to the text that follows it.
+    const skip = remaining === text.length && index < texts.length - 1 && isHanging(text);
+    if (remaining <= text.length && !skip) {
+      return { node: text, offset: remaining };
+    }
     remaining -= text.length;
   }
   if (texts.length === 0 && position.column === 0) return { node: lineElement, offset: 0 };

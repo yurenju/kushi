@@ -35,6 +35,86 @@
   line-height: var(--paragraph-gap);
 }
 
+/*
+ * Headings: H1 1.5x, H2 1.2x, the rest body size; all weight 600. The raw
+ * #s hang left of the margin so heading text lines up with body text. They
+ * stay in the DOM (they are raw text, and the caret can sit in them) but are
+ * hidden behind the level marker, which ::before draws, until the caret is at
+ * the heading's start: then the faint #s show and grow leftwards. Both hang
+ * outside the text, so switching between them moves nothing.
+ */
+.kushi-line {
+  position: relative;
+}
+
+.kushi-line[data-kind="heading"] {
+  font-weight: 600;
+}
+
+.kushi-line[data-kind="heading"][data-level="1"] {
+  font: var(--note-h1);
+}
+
+.kushi-line[data-kind="heading"][data-level="2"] {
+  font: var(--note-h2);
+}
+
+.kushi-heading-mark {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 100%;
+  white-space: pre;
+  color: var(--ink-faint);
+  visibility: hidden;
+}
+
+/* The level marker (H1 to H6): level-gap outside the text, centred on the first line. */
+.kushi-heading-mark::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--level-gap);
+  block-size: fit-content;
+  margin-block: auto;
+  padding-inline: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--label);
+  color: var(--ink-muted);
+  font: var(--note-level);
+  visibility: visible;
+}
+
+.kushi-line[data-level="1"] > .kushi-heading-mark::before {
+  content: "H1";
+}
+
+.kushi-line[data-level="2"] > .kushi-heading-mark::before {
+  content: "H2";
+}
+
+.kushi-line[data-level="3"] > .kushi-heading-mark::before {
+  content: "H3";
+}
+
+.kushi-line[data-level="4"] > .kushi-heading-mark::before {
+  content: "H4";
+}
+
+.kushi-line[data-level="5"] > .kushi-heading-mark::before {
+  content: "H5";
+}
+
+.kushi-line[data-level="6"] > .kushi-heading-mark::before {
+  content: "H6";
+}
+
+.kushi-line[data-show-source] > .kushi-heading-mark {
+  visibility: visible;
+}
+
+.kushi-line[data-show-source] > .kushi-heading-mark::before {
+  display: none;
+}
+
 .kushi-caret {
   position: absolute;
   inset-block-start: 0;

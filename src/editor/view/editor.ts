@@ -11,7 +11,7 @@ import {
 import { createCaret } from "./caret.ts";
 import { readDomSelection, writeDomSelection } from "./dom-position.ts";
 import { attachInput } from "./input.ts";
-import { renderChange, renderDocument } from "./render.ts";
+import { renderChange, renderDocument, showHeadingSource } from "./render.ts";
 
 export type EditorView = {
   /** The contenteditable element; each child draws one line of the note. */
@@ -50,6 +50,12 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
   const select = (selection: Selection) => {
     state = setSelection(state, selection);
     writeDomSelection(element, state.selection);
+    selectionMoved();
+  };
+
+  /** Redraws what depends on where the caret is. */
+  const selectionMoved = () => {
+    showHeadingSource(element, state.doc, state.selection);
     caret.update();
   };
 
@@ -59,7 +65,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     state = edit.state;
     renderChange(element, state.doc, edit.change);
     writeDomSelection(element, state.selection);
-    caret.update();
+    selectionMoved();
   };
 
   /** The state with the selection the DOM has now, which the browser may have moved. */
@@ -72,7 +78,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     onCommand: run,
     onSelectionChange: () => {
       state = syncedState();
-      caret.update();
+      selectionMoved();
     },
   });
   const onFocusChange = () => caret.update();

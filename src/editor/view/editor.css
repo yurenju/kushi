@@ -191,6 +191,51 @@
 }
 
 /*
+ * Code block (CodeBlock): its lines, ``` lines included, share one code-bg
+ * box with radius-md, in note-code whichever font the body uses. Lines do
+ * not wrap; wide code scrolls sideways inside the block, so the text column
+ * keeps its width. The ``` lines and the language name are faint marks.
+ */
+.kushi-code-block {
+  position: relative;
+  border-radius: var(--radius-md);
+  background: var(--code-bg);
+}
+
+.kushi-code-scroll {
+  overflow-x: auto;
+  padding-inline: var(--space-3);
+}
+
+.kushi-line[data-kind="code-block"] {
+  inline-size: max-content;
+  min-inline-size: 100%;
+  font: var(--note-code);
+  white-space: pre;
+}
+
+/* Copy: fades in at the top right while the pointer is over the block. */
+.kushi-code-copy {
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-end: var(--space-1);
+  padding: 0 var(--space-1);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--code-bg);
+  color: var(--ink-meta);
+  font: var(--ui-body);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--duration-reveal);
+}
+
+.kushi-code-block:hover > .kushi-code-copy,
+.kushi-code-copy:focus-visible {
+  opacity: 1;
+}
+
+/*
  * Links: only the text shows, in the text colour, with a faint underline.
  * While the selection touches the link (data-expanded), its source shows
  * too, faint like other marks.

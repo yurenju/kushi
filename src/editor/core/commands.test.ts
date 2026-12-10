@@ -210,6 +210,14 @@ describe("pasting", () => {
     expect(run("[a]", paste("https://"))).toBe("https://|");
   });
 
+  test("in a code block a URL is pasted as it is: code is not Markdown", () => {
+    expect(run("```\n[a]\n```", paste("https://example.com"))).toBe(
+      "```\nhttps://example.com|\n```",
+    );
+    // An unclosed ``` is no code block, so the paste links as usual.
+    expect(run("```\n[a]", paste("https://example.com"))).toBe("```\n[a](https://example.com)|");
+  });
+
   test("a selection across lines is replaced, not linked: a link stays on one line", () => {
     expect(run("a[b\nc]d", paste("https://example.com"))).toBe("ahttps://example.com|d");
   });

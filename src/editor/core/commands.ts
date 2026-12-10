@@ -1,4 +1,5 @@
 import { panic, unreachable } from "../../lib/result/index.ts";
+import { scanBlocks } from "./blocks.ts";
 import { type NoteText, type Line, type LineEnding, lineAt, parseNoteText } from "./note-text.ts";
 import {
   caret,
@@ -116,7 +117,7 @@ const PASTED_URL = /^https?:\/\/\S+$/;
 /**
  * What pasting `text` writes in place of the selection: a link around the
  * selected text when `text` is a single URL and the selection is a
- * non-empty part of one line, otherwise `text` itself.
+ * non-empty part of one line outside a code block, otherwise `text` itself.
  */
 const pastedText = (state: EditorState, text: string): string => {
   const { start, end } = orderedRange(state.selection);
@@ -124,6 +125,8 @@ const pastedText = (state: EditorState, text: string): string => {
   if (isCollapsed(state.selection) || start.line !== end.line || !PASTED_URL.test(url)) {
     return text;
   }
+  // Only now scan the whole note, so ordinary pastes stay cheap.
+  if (scanBlocks(state.note)[start.line] !== undefined) return text;
   return `[${selectedText(state)}](${linkDestination(url)})`;
 };
 

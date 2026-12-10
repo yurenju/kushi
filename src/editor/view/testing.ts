@@ -5,6 +5,7 @@
 import { expect } from "vitest";
 import { panic } from "../../lib/result/index.ts";
 import { caret } from "../core/index.ts";
+import { lineElementsOf } from "./dom-position.ts";
 import { type EditorView, mountEditor } from "./editor.ts";
 
 /**
@@ -42,6 +43,8 @@ const TOKENS: Readonly<Record<string, string>> = {
   "--highlight": "rgba(47, 111, 176, 0.16)",
   "--label": "#e3e1dc",
   "--code-bg": "#ecebe7",
+  "--note-code": "400 14px/1.7 monospace",
+  "--duration-reveal": "120ms",
   "--font-sans": "sans-serif",
   "--font-mono": "monospace",
 };
@@ -66,8 +69,7 @@ export const unmountAll = (): void => {
 };
 
 /** The elements that draw each line, in order. */
-export const lineElements = (view: EditorView): HTMLElement[] =>
-  Array.from(view.element.children).filter((child) => child instanceof HTMLElement);
+export const lineElements = (view: EditorView): HTMLElement[] => lineElementsOf(view.element);
 
 export const lineAt = (view: EditorView, index: number): HTMLElement =>
   lineElements(view)[index] ?? panic(`no line ${index}`);
@@ -124,7 +126,7 @@ const textBoxes = (lineElement: Element): Box[] => {
  * ```
  */
 export const measureLayout = (root: HTMLElement): LineLayout[] =>
-  Array.from(root.children, (lineElement) => ({
+  lineElementsOf(root).map((lineElement) => ({
     line: boxOf(lineElement.getBoundingClientRect()),
     text: textBoxes(lineElement),
   }));

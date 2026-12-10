@@ -39,6 +39,23 @@ const themeColor = (): Plugin => ({
     })),
 });
 
+/**
+ * Emits version.json with the full commit. The app fetches it past every
+ * cache to tell whether a newer version is deployed, even when its service
+ * worker has not noticed yet.
+ */
+const versionJson = (): Plugin => ({
+  name: "kushi:version-json",
+  apply: "build",
+  generateBundle() {
+    this.emitFile({
+      type: "asset",
+      fileName: "version.json",
+      source: `${JSON.stringify({ commit: commitSha })}\n`,
+    });
+  },
+});
+
 export default defineConfig({
   define: {
     "import.meta.env.VITE_COMMIT_SHORT": JSON.stringify(commitSha.slice(0, 7)),
@@ -48,11 +65,14 @@ export default defineConfig({
     tanstackRouter(),
     react(),
     themeColor(),
+    versionJson(),
     VitePWA({
-      // A new version takes over quietly on the next load; no update prompt.
-      registerType: "autoUpdate",
-      // Emit registerSW.js and load it from index.html; scripts/verify-dist.ts checks for it.
-      injectRegister: "script",
+      // The app decides when a waiting version takes over: right away when it
+      // is found on load, after the viewer taps 更新 when found in use. See
+      // src/app/update/ and issue #34.
+      registerType: "prompt",
+      // src/app/update/ registers through virtual:pwa-register.
+      injectRegister: false,
       // No service worker in `pnpm dev`, so caching never gets in the way of development.
       devOptions: { enabled: false },
       manifest: {

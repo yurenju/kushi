@@ -16,9 +16,117 @@ body {
   gap: var(--space-1);
 }
 
+/* The commit hash; tapping it opens the version panel. */
 .build-commit {
+  padding: var(--space-1);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
   font: var(--ui-url);
   color: var(--ink-meta);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--ink-muted);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+}
+
+/* Button (docs/design-system.md): quiet, outlined, no accent. */
+.button {
+  min-block-size: var(--control-height);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: transparent;
+  font: var(--ui-body);
+  color: var(--ink-muted);
+  cursor: pointer;
+
+  &:hover:enabled {
+    background: var(--label);
+    color: var(--ink);
+  }
+
+  &:disabled {
+    color: var(--ink-faint);
+    cursor: default;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
+  }
+
+  @media (pointer: coarse) {
+    min-block-size: var(--touch-target);
+    padding-inline: var(--space-4);
+    font: var(--ui-touch);
+  }
+}
+
+/* A floating layer: raised paper, strong outline, popover shadow. */
+.update-bar,
+.version-panel {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-popover);
+  font: var(--ui-body);
+  color: var(--ink-quote);
+
+  @media (pointer: coarse) {
+    font: var(--ui-touch);
+  }
+}
+
+/* A new version found in use (src/app/update/update-bar.tsx). Bottom
+   centre, above the corner; it stays until the viewer taps 更新. The status
+   region is always in the page, so it only takes up room when it has text. */
+.update-bar {
+  position: fixed;
+  inset-inline: var(--space-3);
+  inset-block-end: calc(var(--space-2) + var(--control-height) + var(--space-2));
+  inline-size: fit-content;
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+
+  /* Not display: none, which takes the region out of the accessibility tree
+     and can swallow the announcement. */
+  &:empty {
+    padding: 0;
+    border: none;
+    box-shadow: none;
+  }
+}
+
+/* Opened from the commit hash: just above the bottom-right corner. */
+.version-panel {
+  inset: auto;
+  inset-block-end: calc(var(--space-2) + var(--control-height) + var(--space-1));
+  inset-inline-end: var(--space-3);
+  margin: 0;
+  box-sizing: border-box;
+  max-inline-size: calc(100vw - 2 * var(--space-3));
+  padding: var(--space-3) var(--space-4);
+
+  & p {
+    margin: 0 0 var(--space-2);
+  }
+}
+
+.version-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: var(--space-3);
 }
 
 .theme-toggle {

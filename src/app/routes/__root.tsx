@@ -1,8 +1,13 @@
 import { createRootRoute, Link, Outlet } from "@tanstack/react-router";
+import { useContext } from "react";
 import "../styles/fonts.css";
 import "../styles/tokens.css";
 import "../styles/base.css";
 import { ThemeToggle } from "../theme/theme-toggle.tsx";
+import { resetApp } from "../update/reset.ts";
+import { UpdateBar } from "../update/update-bar.tsx";
+import { UpdaterContext } from "../update/update-context.ts";
+import { VersionPanel } from "../update/version-panel.tsx";
 
 const NotFound = () => (
   <>
@@ -13,17 +18,29 @@ const NotFound = () => (
   </>
 );
 
-export const Route = createRootRoute({
-  component: () => (
+const reloadPage = (): void => location.reload();
+
+const AppShell = () => {
+  const updater = useContext(UpdaterContext);
+  return (
     <>
       <main>
         <Outlet />
       </main>
+      {updater !== undefined && <UpdateBar updater={updater} />}
       <footer className="page-corner">
         <ThemeToggle />
-        <code className="build-commit">{import.meta.env.VITE_COMMIT_SHORT}</code>
+        <VersionPanel
+          commit={import.meta.env.VITE_COMMIT_SHORT}
+          updater={updater}
+          reset={() => resetApp(reloadPage)}
+        />
       </footer>
     </>
-  ),
+  );
+};
+
+export const Route = createRootRoute({
+  component: AppShell,
   notFoundComponent: NotFound,
 });

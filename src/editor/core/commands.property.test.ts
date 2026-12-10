@@ -5,6 +5,7 @@ import {
   type Command,
   createState,
   type EditorState,
+  orderedRange,
   type Position,
   serializeDocument,
 } from "./index.ts";
@@ -70,6 +71,26 @@ describe("any edit", () => {
         const { state: next } = applyCommand(state, cmd);
         const { line, column } = next.selection.focus;
         expect(column).toBeLessThanOrEqual(next.doc.lines[line]?.text.length ?? -1);
+      }),
+    );
+  });
+});
+
+/** Where `position` falls in the note's raw text, counted in UTF-16 code units. */
+const offsetOf = (state: EditorState, position: Position): number =>
+  serializeDocument({ lines: state.doc.lines.slice(0, position.line) }).length + position.column;
+
+describe("pasting", () => {
+  test("puts the pasted text into the note byte for byte, in place of the selection", () => {
+    fc.assert(
+      fc.property(stateArbitrary, text, (state, pasted) => {
+        const before = serializeDocument(state.doc);
+        const { start, end } = orderedRange(state.selection);
+        const { state: next } = applyCommand(state, { _tag: "InsertText", text: pasted });
+        const expected =
+          before.slice(0, offsetOf(state, start)) + pasted + before.slice(offsetOf(state, end));
+        expect(serializeDocument(next.doc)).toBe(expected);
+        expect(offsetOf(next, next.selection.focus)).toBe(offsetOf(state, start) + pasted.length);
       }),
     );
   });

@@ -1,0 +1,233 @@
+import { afterEach, describe, expect, test } from "vitest";
+import { cdp, userEvent } from "vitest/browser";
+import { panic } from "../../lib/result/index.ts";
+import { caret, type Selection } from "../core/index.ts";
+import { type EditorView, mountEditor } from "./index.ts";
+
+// The clipboard is shared by every test in this file (one browser context),
+// so each test puts on it what it pastes before pasting.
+
+const SELECTION_COLOUR = "rgb(10, 20, 30)";
+
+const views: EditorView[] = [];
+
+const mount = (text: string): EditorView => {
+  const host = document.createElement("div");
+  host.style.setProperty("--note-body", "300 17px/1.8 sans-serif");
+  host.style.setProperty("--paragraph-gap", "0.9em");
+  host.style.setProperty("--selection", SELECTION_COLOUR);
+  document.body.append(host);
+  const view = mountEditor(host, text);
+  views.push(view);
+  view.focus();
+  return view;
+};
+
+afterEach(() => {
+  for (const view of views.splice(0)) {
+    view.destroy();
+  }
+  document.body.replaceChildren();
+});
+
+const lineAt = (view: EditorView, index: number): Element =>
+  view.element.children[index] ?? panic(`no line ${index}`);
+
+const lineTexts = (view: EditorView): (string | null)[] =>
+  Array.from(view.element.children, (line) => line.textContent);
+
+const range = (anchor: [number, number], focus: [number, number]): Selection => ({
+  anchor: { line: anchor[0], column: anchor[1] },
+  focus: { line: focus[0], column: focus[1] },
+});
+
+const placeCaret = async (view: EditorView, line: number, column: number) => {
+  view.select(caret(line, column));
+  await expect.poll(() => view.state().selection).toEqual(caret(line, column));
+};
+
+const selectRange = async (view: EditorView, selection: Selection) => {
+  view.select(selection);
+  await expect.poll(() => view.state().selection).toEqual(selection);
+};
+
+/**
+ * Puts `data` on the real clipboard the way another app or a web page would:
+ * a copy from a textarea whose copy handler writes the given types.
+ */
+const putOnClipboard = async (data: Record<string, string>) => {
+  const source = document.createElement("textarea");
+  source.value = "source";
+  source.addEventListener("copy", (event) => {
+    for (const [type, value] of Object.entries(data)) event.clipboardData?.setData(type, value);
+    event.preventDefault();
+  });
+  document.body.append(source);
+  source.select();
+  await userEvent.copy();
+  source.remove();
+};
+
+/** A point in the top-level page for `column` in line `line`, for CDP mouse events. */
+const pagePoint = (view: EditorView, line: number, column: number) => {
+  const text = lineAt(view, line).firstChild ?? panic("no text");
+  const r = document.createRange();
+  r.setStart(text, column);
+  const rect = r.getBoundingClientRect();
+  const frame = window.frameElement?.getBoundingClientRect() ?? { left: 0, top: 0 };
+  return { x: frame.left + rect.left, y: frame.top + rect.top + rect.height / 2 };
+};
+
+describe("selecting", () => {
+  test("Shift and the arrow keys select, and the model follows", async () => {
+    const view = mount("hello\nworld");
+    await placeCaret(view, 0, 3);
+    await userEvent.keyboard("{Shift>}{ArrowRight}{ArrowRight}{/Shift}");
+    await expect.poll(() => view.state().selection).toEqual(range([0, 3], [0, 5]));
+    await userEvent.keyboard("{Shift>}{ArrowDown}{End}{/Shift}");
+    await expect.poll(() => view.state().selection).toEqual(range([0, 3], [1, 5]));
+  });
+
+  test("dragging the mouse selects, and the model follows", async () => {
+    const view = mount("hello world\nsecond line");
+    const from = pagePoint(view, 0, 2);
+    const to = pagePoint(view, 1, 3);
+    const mouse = (type: "mousePressed" | "mouseMoved" | "mouseReleased", x: number, y: number) =>
+      cdp().send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    await mouse("mousePressed", from.x, from.y);
+    await mouse("mouseMoved", (from.x + to.x) / 2, (from.y + to.y) / 2);
+    await mouse("mouseMoved", to.x, to.y);
+    await mouse("mouseReleased", to.x, to.y);
+    await expect.poll(() => view.state().selection).toEqual(range([0, 2], [1, 3]));
+  });
+
+  test("Ctrl/Cmd+A selects the whole note", async () => {
+    const view = mount("# one\n\ntwo **b**\nthree");
+    await placeCaret(view, 1, 0);
+    await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
+    await expect.poll(() => view.state().selection).toEqual(range([0, 0], [3, 5]));
+  });
+
+  test("the selection is drawn in the selection colour", () => {
+    const view = mount("abc");
+    expect(getComputedStyle(lineAt(view, 0), "::selection").backgroundColor).toBe(SELECTION_COLOUR);
+  });
+});
+
+describe("replacing and deleting a selection", () => {
+  test("typing replaces the selected text", async () => {
+    const view = mount("hello world");
+    await selectRange(view, range([0, 6], [0, 11]));
+    await userEvent.keyboard("Kushi");
+    expect(view.text()).toBe("hello Kushi");
+    expect(view.state().selection).toEqual(caret(0, 11));
+  });
+
+  test("typing replaces a selection that spans lines", async () => {
+    const view = mount("one\ntwo\nthree");
+    await selectRange(view, range([2, 2], [0, 1]));
+    await userEvent.keyboard("X");
+    expect(view.text()).toBe("oXree");
+    expect(lineTexts(view)).toEqual(["oXree"]);
+  });
+
+  test("Backspace deletes the whole selection, across lines too", async () => {
+    const view = mount("one\n\ntwo\nthree");
+    await selectRange(view, range([0, 2], [3, 2]));
+    await userEvent.keyboard("{Backspace}");
+    expect(view.text()).toBe("onree");
+    expect(lineTexts(view)).toEqual(["onree"]);
+    expect(view.state().selection).toEqual(caret(0, 2));
+  });
+
+  test("Delete deletes the whole selection, across lines too", async () => {
+    const view = mount("one\ntwo\nthree");
+    await selectRange(view, range([1, 3], [0, 1]));
+    await userEvent.keyboard("{Delete}");
+    expect(view.text()).toBe("o\nthree");
+    expect(lineTexts(view)).toEqual(["o", "three"]);
+  });
+
+  test("Ctrl/Cmd+A then typing replaces the whole note", async () => {
+    const view = mount("one\ntwo");
+    await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
+    await expect.poll(() => view.state().selection).toEqual(range([0, 0], [1, 3]));
+    await userEvent.keyboard("z");
+    expect(view.text()).toBe("z");
+    expect(lineTexts(view)).toEqual(["z"]);
+  });
+});
+
+describe("the clipboard", () => {
+  test("copy puts the raw Markdown of the selection on the clipboard, symbols included", async () => {
+    const view = mount("# Title\n\nsome **bold** and `code`");
+    await selectRange(view, range([0, 2], [2, 13]));
+    await userEvent.copy();
+    expect(view.text()).toBe("# Title\n\nsome **bold** and `code`");
+    await placeCaret(view, 2, 24);
+    await userEvent.paste();
+    expect(view.text()).toBe("# Title\n\nsome **bold** and `code`Title\n\nsome **bold**");
+  });
+
+  test("copy writes the selection's raw text as text/plain", () => {
+    const view = mount("a\r\n**b**");
+    view.select(range([0, 0], [1, 4]));
+    const data = new DataTransfer();
+    view.element.dispatchEvent(
+      new ClipboardEvent("copy", { clipboardData: data, bubbles: true, cancelable: true }),
+    );
+    expect(data.getData("text/plain")).toBe("a\r\n**b*");
+  });
+
+  test("cut puts the selection on the clipboard and removes it", async () => {
+    const view = mount("keep *this* here\nnext");
+    await selectRange(view, range([0, 5], [1, 2]));
+    await userEvent.cut();
+    expect(view.text()).toBe("keep xt");
+    expect(lineTexts(view)).toEqual(["keep xt"]);
+    expect(view.state().selection).toEqual(caret(0, 5));
+    await placeCaret(view, 0, 7);
+    await userEvent.paste();
+    expect(view.text()).toBe("keep xt*this* here\nne");
+  });
+
+  test("pasting several lines keeps every line break and blank line", async () => {
+    const view = mount("ab");
+    await putOnClipboard({ "text/plain": "one\n\n\ntwo\nthree" });
+    await placeCaret(view, 0, 1);
+    await userEvent.paste();
+    expect(view.text()).toBe("aone\n\n\ntwo\nthreeb");
+    expect(lineTexts(view)).toEqual(["aone", "", "", "two", "threeb"]);
+    expect(view.state().selection).toEqual(caret(4, 5));
+  });
+
+  test("pasting text with CRLF line breaks splits it into lines", async () => {
+    const view = mount("ab");
+    await putOnClipboard({ "text/plain": "one\r\n\r\ntwo" });
+    await placeCaret(view, 0, 1);
+    await userEvent.paste();
+    expect(lineTexts(view)).toEqual(["aone", "", "twob"]);
+    expect(view.text()).toBe("aone\r\n\r\ntwob");
+  });
+
+  test("pasting formatted content from a web page brings in only its plain text", async () => {
+    const view = mount("ab");
+    await putOnClipboard({
+      "text/html": "<p><b>Bold</b> and <a href='https://example.com'>link</a></p>",
+      "text/plain": "Bold and link",
+    });
+    await placeCaret(view, 0, 1);
+    await userEvent.paste();
+    expect(view.text()).toBe("aBold and linkb");
+    expect(lineAt(view, 0).querySelector("b, a, p")).toBeNull();
+    expect(lineTexts(view)).toEqual(["aBold and linkb"]);
+  });
+
+  test("pasting replaces the selection", async () => {
+    const view = mount("hello world");
+    await putOnClipboard({ "text/plain": "there" });
+    await selectRange(view, range([0, 6], [0, 11]));
+    await userEvent.paste();
+    expect(view.text()).toBe("hello there");
+  });
+});

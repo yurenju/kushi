@@ -1,4 +1,5 @@
 import { panic, unreachable } from "../../lib/result/index.ts";
+import { scanBlocks } from "./blocks.ts";
 import { itemMarksOf, reindentItems } from "./list-editing.ts";
 import { type NoteText, type Line, type LineEnding, lineAt, parseNoteText } from "./note-text.ts";
 import {
@@ -20,6 +21,12 @@ export type Command =
    * start new lines that take the note's own line ending.
    */
   | { readonly _tag: "InsertText"; readonly text: string }
+  /**
+   * Pasting plain text. A single URL pasted over a selection within one line
+   * links the selected text to it, `[text](url)`; anything else is inserted
+   * as `InsertText` would.
+   */
+  | { readonly _tag: "Paste"; readonly text: string }
   /**
    * Enter: one newline, a line break within the paragraph. In a list item it
    * starts the next item; on an empty item it removes the marker instead.
@@ -87,6 +94,8 @@ export const applyCommand = (state: EditorState, command: Command): Edit => {
   switch (command._tag) {
     case "InsertText":
       return replaceRange(note, start, end, command.text);
+    case "Paste":
+      return replaceRange(note, start, end, pastedText(state, command.text));
     case "InsertLineBreak":
       return continueItem(note, start, end);
     case "InsertBreakInItem":
@@ -131,6 +140,41 @@ export const selectedText = (state: EditorState): string => {
         : line.text.slice(from) + line.ending;
     })
     .join("");
+};
+
+/** A pasted URL: `http://` or `https://`, then no whitespace. */
+const PASTED_URL = /^https?:\/\/\S+$/;
+
+/**
+ * What pasting `text` writes in place of the selection: a link around the
+ * selected text when `text` is a single URL and the selection is a
+ * non-empty part of one line outside a code block, otherwise `text` itself.
+ */
+const pastedText = (state: EditorState, text: string): string => {
+  const { start, end } = orderedRange(state.selection);
+  const url = text.trim();
+  if (isCollapsed(state.selection) || start.line !== end.line || !PASTED_URL.test(url)) {
+    return text;
+  }
+  // Only now scan the whole note, so ordinary pastes stay cheap.
+  if (scanBlocks(state.note)[start.line] !== undefined) return text;
+  return `[${selectedText(state)}](${linkDestination(url)})`;
+};
+
+/**
+ * A URL as a link destination. Bare, unless its parentheses do not balance
+ * (or it holds `<` or `>`), which would end the link early: then in `<` `>`.
+ */
+const linkDestination = (url: string): string => {
+  let depth = 0;
+  for (const char of url) {
+    if (char === "(") depth += 1;
+    if (char === ")") depth -= 1;
+    if (depth < 0 || char === "<" || char === ">") break;
+  }
+  return depth === 0 && !/[<>]/.test(url)
+    ? url
+    : `<${url.replaceAll(/[<>]/g, encodeURIComponent)}>`;
 };
 
 const unchanged = (state: EditorState): Edit => ({

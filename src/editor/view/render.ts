@@ -14,6 +14,7 @@ import {
   type Selection,
   selectionTouches,
   type Span,
+  type TextRange,
 } from "../core/index.ts";
 import { HANGING_ATTRIBUTE, LINE_CLASS, lineElementsOf } from "./dom-position.ts";
 
@@ -68,7 +69,8 @@ const isBoxStyle = (style: InlineStyle): style is BoxStyle => style in BOX_CLASS
 
 /**
  * Holds a whole link. Its `data-from` and `data-to` are the link's range in
- * the line, and, for an external link, `data-url` where it points.
+ * the line, and, for an external link, `data-url` where it points and
+ * `data-url-end` where its URL ends in the line.
  */
 export const LINK_CLASS = "kushi-link";
 
@@ -148,6 +150,12 @@ const renderSpan = (text: string, span: Span, inCode: boolean): Node => {
   }
 };
 
+/** Where a destination's URL ends: before its closing `>` when written in `<` `>`. */
+const urlEnd = (text: string, destination: TextRange): number =>
+  text[destination.from] === "<" && text[destination.to - 1] === ">"
+    ? destination.to - 1
+    : destination.to;
+
 /**
  * Draws a line's spans. Each link's spans go into one link element, its
  * text in a link-text element between its marks, so the link can collapse
@@ -170,7 +178,10 @@ const renderSpans = (text: string, spans: readonly Span[]): Node[] => {
     element.className = LINK_CLASS;
     element.dataset["from"] = String(link.from);
     element.dataset["to"] = String(link.to);
-    if (link.kind === "external") element.dataset["url"] = link.url;
+    if (link.kind === "external") {
+      element.dataset["url"] = link.url;
+      element.dataset["urlEnd"] = String(urlEnd(text, link.destination));
+    }
     const inText = (span: Span) => span.role !== "link-mark";
     const before = group.findIndex(inText);
     const after = group.findLastIndex(inText) + 1;

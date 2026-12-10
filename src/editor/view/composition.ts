@@ -9,7 +9,7 @@ import {
   type Position,
   setSelection,
 } from "../core/index.ts";
-import { lineTextOf } from "./dom-position.ts";
+import { lineElementsOf, lineTextOf } from "./dom-position.ts";
 
 /**
  * A composition in progress: the lines the browser may be editing, from the
@@ -37,7 +37,8 @@ export const endComposition = (
   composition: Composition,
 ): { state: EditorState; redraw: LineChange } => {
   const { start, end, linesAfter } = composition;
-  const domLines = Array.from(root.children).slice(start.line, root.children.length - linesAfter);
+  const lineElements = lineElementsOf(root);
+  const domLines = lineElements.slice(start.line, lineElements.length - linesAfter);
   if (domLines.length === 0) {
     panic(`a composition on lines ${start.line}-${end.line} left no line elements`);
   }

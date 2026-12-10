@@ -1,0 +1,112 @@
+/**
+ * Helpers for the editor's browser tests. Test-only: nothing in the editor
+ * imports this module.
+ */
+import { expect } from "vitest";
+import { panic } from "../../lib/result/index.ts";
+import { caret } from "../core/index.ts";
+import { DECORATION_ATTRIBUTE } from "./dom-position.ts";
+import { type EditorView, mountEditor } from "./editor.ts";
+
+/**
+ * The design tokens the editor's layout and colours depend on. The app
+ * supplies them from tokens.css; the view cannot import app styles, so tests
+ * set them on the host. Values follow src/app/styles/tokens.css.
+ */
+const TOKENS: Readonly<Record<string, string>> = {
+  "--note-body": "300 17px/1.8 sans-serif",
+  "--note-h1": "600 25.5px/1.4 sans-serif",
+  "--note-h2": "600 20.4px/1.4 sans-serif",
+  "--note-level": "400 11px/15px sans-serif",
+  "--paragraph-gap": "0.9em",
+  "--level-gap": "0.6em",
+  "--radius-sm": "3px",
+  "--ink": "#2a2a2a",
+  "--ink-muted": "#7d7a75",
+  "--ink-faint": "#b3b0aa",
+  "--label": "#e3e1dc",
+};
+
+const mounted: EditorView[] = [];
+
+/** Mounts a focused editor for `text` in a host that carries the design tokens. */
+export const mountForTest = (text: string): EditorView => {
+  const host = document.createElement("div");
+  for (const [name, value] of Object.entries(TOKENS)) host.style.setProperty(name, value);
+  document.body.append(host);
+  const view = mountEditor(host, text);
+  mounted.push(view);
+  view.focus();
+  return view;
+};
+
+/** Destroys every editor `mountForTest` made. Call it from `afterEach`. */
+export const unmountAll = (): void => {
+  for (const view of mounted.splice(0)) view.destroy();
+  document.body.replaceChildren();
+};
+
+/** The elements that draw each line, in order. */
+export const lineElements = (view: EditorView): HTMLElement[] =>
+  Array.from(view.element.children).filter((child) => child instanceof HTMLElement);
+
+export const lineAt = (view: EditorView, index: number): HTMLElement =>
+  lineElements(view)[index] ?? panic(`no line ${index}`);
+
+/** Puts the caret at `line`, `column` and waits until the model has it. */
+export const placeCaret = async (view: EditorView, line: number, column: number) => {
+  view.select(caret(line, column));
+  await expect.poll(() => view.state().selection).toEqual(caret(line, column));
+};
+
+/** A rectangle rounded to 1/100 px, so sub-pixel noise does not count as movement. */
+export type Box = {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+};
+
+/** Where one line is drawn: its element, and each piece of its raw text. */
+export type LineLayout = { readonly line: Box; readonly text: readonly Box[] };
+
+const round = (value: number) => Math.round(value * 100) / 100;
+
+const boxOf = (rect: DOMRect): Box => ({
+  left: round(rect.left),
+  top: round(rect.top),
+  width: round(rect.width),
+  height: round(rect.height),
+});
+
+/** Every visual fragment of the raw text in a line element, decorations excluded. */
+const textBoxes = (lineElement: Element): Box[] => {
+  const boxes: Box[] = [];
+  const walker = document.createTreeWalker(lineElement, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    if (node.parentElement?.closest(`[${DECORATION_ATTRIBUTE}]`) != null) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    for (const rect of range.getClientRects()) boxes.push(boxOf(rect));
+  }
+  return boxes;
+};
+
+/**
+ * Measures where every line, and every piece of text in it, is drawn.
+ * Measure, move the caret, measure again: if the two are equal, the layout
+ * did not jump. Hidden text (for example a heading's `#` while the level
+ * marker shows) still has a box, so revealing it counts only if it moves
+ * something.
+ *
+ * ```ts
+ * const before = measureLayout(view.element);
+ * await userEvent.keyboard("{ArrowDown}");
+ * expect(measureLayout(view.element)).toEqual(before);
+ * ```
+ */
+export const measureLayout = (root: HTMLElement): LineLayout[] =>
+  Array.from(root.children, (lineElement) => ({
+    line: boxOf(lineElement.getBoundingClientRect()),
+    text: textBoxes(lineElement),
+  }));

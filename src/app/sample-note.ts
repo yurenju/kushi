@@ -3,7 +3,7 @@
  * writing that touches every case the editor has to get right (headings,
  * mixed Chinese and English, emphasis, inline code, highlight and
  * strikethrough, dividers (one right under a paragraph), a table, lists
- * (nested, ordered, with continuation lines), long wrapping
+ * (nested, ordered, with continuation lines), a code block, long wrapping
  * paragraphs, line breaks, runs of blank lines, and Markdown that is not
  * rendered yet). Reloading the page starts from it again.
  */
@@ -24,6 +24,15 @@ export const SAMPLE_NOTE = `# 在咖啡店寫字的一年
 我用的是一台用了五年的 MacBook Air，鍵盤已經有點磨亮，但打起字來還是很順手。編輯器試過很多種，最後留下來的條件只有三個：打開就能寫、檔案是純文字的 Markdown、中文輸入法不會出錯。最後一點聽起來理所當然，實際上卻是最難找的。很多編輯器在注音選字的時候會吃掉字、跳游標，或者在你按 Enter 選字的瞬間多換一行，這種小問題一天遇到幾次，寫作的心情就全沒了。
 
 檔案我都放在一個叫 \`notes/\` 的資料夾裡，每篇筆記的檔名就是標題，例如 \`notes/在咖啡店寫字的一年.md\`。偶爾需要在筆記裡貼一小段指令，像是 \`git log --oneline\`，就用反引號包起來，讓它和正文分開。
+
+長一點的指令就放進程式碼區塊，裡面的 \`#\`、\`-\`、\`**\` 都照原樣顯示：
+
+\`\`\`sh
+# 每個星期六寫完之後備份一次
+git add notes/ && git commit -m "**週六**的筆記"
+- 這行不是清單
+rsync -av --delete ~/notes/ /Volumes/backup/notes/ --exclude ".DS_Store" --exclude "*.tmp" --exclude ".obsidian/workspace.json"
+\`\`\`
 
 ### 紙本筆記
 

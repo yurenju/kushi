@@ -24,7 +24,7 @@ afterEach(unmountAll);
 
 /**
  * One section of the fixture: a heading, paragraphs with every inline style
- * and links, a divider, a table and a list.
+ * and links, a divider, a table, a list and a code block.
  */
 const section = (index: number): string =>
   [
@@ -47,12 +47,16 @@ const section = (index: number): string =>
     "    第二層的延續",
     `${index}. 有序清單的項目`,
     "",
+    "```ts",
+    `const section = ${index}; // **not bold** in a code block`,
+    "```",
+    "",
   ].join("\n");
 
 /**
  * A note of at least 10,000 characters with headings, bold, italic, inline
  * code, highlight, strikethrough, external and internal links, dividers,
- * tables and lists.
+ * tables, lists and code blocks.
  */
 const LONG_NOTE = ((): string => {
   let text = "# 一萬字的筆記\n\n";

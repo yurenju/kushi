@@ -22,6 +22,8 @@ export type InputHandlers = {
   readonly onCompositionStart: () => void;
   /** The composition ended, committed or cancelled; the DOM holds its result. */
   readonly onCompositionEnd: () => void;
+  /** The raw text of the selection, for copy and cut. */
+  readonly selectedText: () => string;
 };
 
 /** The command for a `beforeinput` input type, or undefined to ignore the event. */
@@ -85,14 +87,38 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
 
   const onSelectionChange = () => handlers.onSelectionChange();
 
+  // Copy and cut write the raw Markdown, symbols included, as plain text only.
+  const onCopy = (event: ClipboardEvent) => {
+    if (composing || event.clipboardData === null) return;
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", handlers.selectedText());
+  };
+  const onCut = (event: ClipboardEvent) => {
+    onCopy(event);
+    if (event.defaultPrevented) handlers.onCommand({ _tag: "DeleteSelection" }, undefined);
+  };
+  // Paste only ever reads text/plain, so formatting from other apps stays out.
+  const onPaste = (event: ClipboardEvent) => {
+    if (composing || event.clipboardData === null) return;
+    event.preventDefault();
+    const command = commandForInput("insertFromPaste", event.clipboardData.getData("text/plain"));
+    if (command !== undefined) handlers.onCommand(command, undefined);
+  };
+
   root.addEventListener("beforeinput", onBeforeInput);
   root.addEventListener("compositionstart", onCompositionStart);
   root.addEventListener("compositionend", onCompositionEnd);
+  root.addEventListener("copy", onCopy);
+  root.addEventListener("cut", onCut);
+  root.addEventListener("paste", onPaste);
   document.addEventListener("selectionchange", onSelectionChange);
   return () => {
     root.removeEventListener("beforeinput", onBeforeInput);
     root.removeEventListener("compositionstart", onCompositionStart);
     root.removeEventListener("compositionend", onCompositionEnd);
+    root.removeEventListener("copy", onCopy);
+    root.removeEventListener("cut", onCut);
+    root.removeEventListener("paste", onPaste);
     document.removeEventListener("selectionchange", onSelectionChange);
   };
 };

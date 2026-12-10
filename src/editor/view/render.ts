@@ -8,7 +8,9 @@ import {
   type LineChange,
   lineText,
   listIndentUnit,
+  orderedRange,
   type Selection,
+  selectionTouches,
   type Span,
 } from "../core/index.ts";
 import { HANGING_ATTRIBUTE } from "./dom-position.ts";
@@ -49,14 +51,31 @@ const BOX_CLASSES: Readonly<Record<BoxStyle, string>> = {
 
 const isBoxStyle = (style: InlineStyle): style is BoxStyle => style in BOX_CLASSES;
 
-const STYLE_CLASSES: Readonly<Record<Exclude<InlineStyle, BoxStyle>, string>> = {
+/**
+ * Holds a whole link. Its `data-from` and `data-to` are the link's range in
+ * the line, and `data-url` where it points.
+ */
+export const LINK_CLASS = "kushi-link";
+
+/** Holds what a link shows while collapsed: its text, underlined. */
+const LINK_TEXT_CLASS = "kushi-link-text";
+
+/** Holds a link's source around its text (`[`, `](url)`), shown only while it is expanded. */
+const LINK_MARK_CLASS = "kushi-link-mark";
+
+/** Set on a link element while the selection touches it: its source shows. */
+const EXPANDED_ATTRIBUTE = "data-expanded";
+
+const STYLE_CLASSES: Readonly<Record<Exclude<InlineStyle, BoxStyle | "link">, string>> = {
   strong: "kushi-strong",
   em: "kushi-em",
   strike: "kushi-strike",
 };
 
 const styleClasses = (span: Span): string[] =>
-  span.styles.flatMap((style) => (isBoxStyle(style) ? [] : [STYLE_CLASSES[style]]));
+  span.styles.flatMap((style) =>
+    isBoxStyle(style) || style === "link" ? [] : [STYLE_CLASSES[style]],
+  );
 
 /** `raw` in a span element with `classes`, or a bare text node when there are none. */
 const wrap = (raw: string, classes: readonly string[]): Node => {
@@ -88,6 +107,8 @@ const renderSpan = (text: string, span: Span, inCode: boolean): Node => {
       return wrap(raw, classes);
     case "mark":
       return wrap(raw, [...classes, MARK_CLASS]);
+    case "link-mark":
+      return wrap(raw, [...classes, LINK_MARK_CLASS]);
     case "heading-mark":
       return hanging(raw, HEADING_MARK_CLASS);
     case "line-mark":
@@ -100,14 +121,53 @@ const renderSpan = (text: string, span: Span, inCode: boolean): Node => {
 };
 
 /**
- * Draws a line's spans. Consecutive spans inside the same code span or
- * highlight (delimiters and content) go into one element for it, nested in
- * the order the styles are, outermost first. Two code spans or two
- * highlights are never adjacent, since one delimiter run cannot both close
- * one and open the next. A code element carries the styles around it, as its
- * content is drawn without them.
+ * Draws a line's spans. Each link's spans go into one link element, its
+ * text in a link-text element between its marks, so the link can collapse
+ * and expand as a whole. A code span or highlight around a whole link is
+ * drawn in pieces on either side of it and inside it.
  */
-const renderSpans = (
+const renderSpans = (text: string, spans: readonly Span[]): Node[] => {
+  const nodes: Node[] = [];
+  for (let index = 0; index < spans.length;) {
+    const link = spans[index]?.link;
+    let end = index + 1;
+    while (end < spans.length && spans[end]?.link?.from === link?.from) end += 1;
+    const group = spans.slice(index, end);
+    index = end;
+    if (link === undefined) {
+      nodes.push(...renderBoxes(text, group));
+      continue;
+    }
+    const element = document.createElement("span");
+    element.className = LINK_CLASS;
+    element.dataset["from"] = String(link.from);
+    element.dataset["to"] = String(link.to);
+    element.dataset["url"] = link.url;
+    const inText = (span: Span) => span.role !== "link-mark";
+    const before = group.findIndex(inText);
+    const after = group.findLastIndex(inText) + 1;
+    const linkText = document.createElement("span");
+    linkText.className = LINK_TEXT_CLASS;
+    linkText.append(...renderBoxes(text, group.slice(before, after)));
+    element.append(
+      ...renderBoxes(text, group.slice(0, before)),
+      linkText,
+      ...renderBoxes(text, group.slice(after)),
+    );
+    nodes.push(element);
+  }
+  return nodes;
+};
+
+/**
+ * Draws spans outside links, or within one part of a link. Consecutive
+ * spans inside the same code span or highlight (delimiters and content) go
+ * into one element for it, nested in the order the styles are, outermost
+ * first. Two code spans or two highlights are never adjacent, since one
+ * delimiter run cannot both close one and open the next. A code element
+ * carries the styles around it, as its content is drawn without them.
+ */
+const renderBoxes = (
   text: string,
   spans: readonly Span[],
   boxed: ReadonlySet<BoxStyle> = new Set(),
@@ -126,7 +186,7 @@ const renderSpans = (
     const element = document.createElement("span");
     const carried = box === "code" ? styleClasses(span) : [];
     element.className = [BOX_CLASSES[box], ...carried].join(" ");
-    element.append(...renderSpans(text, spans.slice(index, end), new Set([...boxed, box])));
+    element.append(...renderBoxes(text, spans.slice(index, end), new Set([...boxed, box])));
     nodes.push(element);
     index = end;
   }
@@ -221,4 +281,24 @@ const headingStartAt = (note: NoteText, selection: Selection): number | undefine
   const { line, column } = selection.focus;
   const markEnd = headingMarkEnd(lineText(note, line));
   return markEnd !== undefined && column <= markEnd ? line : undefined;
+};
+
+/**
+ * Expands every link the selection touches (the caret anywhere from before
+ * its `[` to after its `)`, or a selection over it) and collapses the rest.
+ * The only caret move that changes the layout, on purpose.
+ */
+export const showLinkSource = (root: HTMLElement, selection: Selection): void => {
+  const { start, end } = orderedRange(selection);
+  const expand = new Set<Element>();
+  for (let line = start.line; line <= end.line; line++) {
+    for (const link of root.children[line]?.querySelectorAll<HTMLElement>(`.${LINK_CLASS}`) ?? []) {
+      const range = { from: Number(link.dataset["from"]), to: Number(link.dataset["to"]) };
+      if (selectionTouches(selection, line, range)) expand.add(link);
+    }
+  }
+  for (const shown of root.querySelectorAll(`[${EXPANDED_ATTRIBUTE}]`)) {
+    if (!expand.has(shown)) shown.removeAttribute(EXPANDED_ATTRIBUTE);
+  }
+  for (const link of expand) link.setAttribute(EXPANDED_ATTRIBUTE, "");
 };

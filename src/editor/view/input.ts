@@ -75,12 +75,16 @@ const textOf = (event: InputEvent): string | undefined =>
 const isComposing = (event: InputEvent | KeyboardEvent, composing: boolean): boolean =>
   composing || event.isComposing || ("keyCode" in event && event.keyCode === 229);
 
-/** Whether a key press is Select All: Cmd+A on Apple platforms, Ctrl+A elsewhere. */
-const isSelectAll = (event: KeyboardEvent): boolean => {
+/** Whether only the platform's command key is held: Cmd on Apple platforms, Ctrl elsewhere. */
+export const isCommandKeyOnly = (event: KeyboardEvent | MouseEvent): boolean => {
   const apple = /Mac|iPhone|iPad/.test(navigator.userAgent);
   const modifier = apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-  return modifier && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a";
+  return modifier && !event.altKey && !event.shiftKey;
 };
+
+/** Whether a key press is Select All: Cmd+A on Apple platforms, Ctrl+A elsewhere. */
+const isSelectAll = (event: KeyboardEvent): boolean =>
+  isCommandKeyOnly(event) && event.key.toLowerCase() === "a";
 
 /** Whether a key press is Tab or Shift+Tab, with no other modifier. */
 const isTab = (event: KeyboardEvent): boolean =>

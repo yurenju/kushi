@@ -1,7 +1,13 @@
 import { panic } from "../../lib/result/index.ts";
-import { type InlineStyle, parseInline, type StyledRange, type TextRange } from "./inline.ts";
+import {
+  type InlineStyle,
+  type Link,
+  parseInline,
+  type StyledRange,
+  type TextRange,
+} from "./inline.ts";
 
-export type { InlineStyle } from "./inline.ts";
+export type { InlineStyle, Link, TextRange } from "./inline.ts";
 
 /**
  * What a range of a line is, for drawing.
@@ -19,17 +25,27 @@ export type { InlineStyle } from "./inline.ts";
  * - `hanging-space`: whitespace right before a line's text that is drawn
  *   outside it, so the text starts at its level's edge: the spaces after a
  *   list marker, or a continuation line's indent.
+ * - `link-mark`: a link's source around its text (`[`, `](url "title")`).
+ *   Hidden while the link is collapsed, drawn faint while it is expanded.
  */
-export type SpanRole = "text" | "heading-mark" | "mark" | "line-mark" | "hanging-space";
+export type SpanRole =
+  | "text"
+  | "heading-mark"
+  | "mark"
+  | "line-mark"
+  | "hanging-space"
+  | "link-mark";
 
 /**
  * A range of a line's text with its role and the inline styles it is inside,
  * outermost first. A pair's own marks carry its style: the `**` of
- * `**粗體**` are strong too.
+ * `**粗體**` are strong too. A span in a link carries it (and the `link`
+ * style); every span of one link carries the same link.
  */
 export type Span = TextRange & {
   readonly role: SpanRole;
   readonly styles: readonly InlineStyle[];
+  readonly link?: Link;
 };
 
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
@@ -57,10 +73,10 @@ export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
  *   `level`.
  * - `body`: ordinary text. Tables are body text too, not drawn as tables:
  *   only their `|` and delimiter row are faint marks. Markdown that is not
- *   rendered yet (links, `[[ ]]`) is body text.
+ *   rendered yet (`[[ ]]`) is body text.
  *
  * Every kind but `blank` and `divider` carries inline styles: code spans,
- * `*em*`, `**strong**`, `==highlight==`, `~~strike~~`.
+ * `*em*`, `**strong**`, `==highlight==`, `~~strike~~`, and links.
  */
 export type LineDescription =
   | { readonly kind: "blank" | "divider" | "body"; readonly spans: readonly Span[] }
@@ -171,10 +187,19 @@ const tableBars = (text: string, ranges: readonly StyledRange[]): TextRange[] =>
  */
 const inlineSpans = (text: string, from: number, to: number): Span[] => {
   const parsed = parseInline(text, from, to);
-  const { ranges } = parsed;
-  const marks = [...parsed.marks, ...tableBars(text, ranges)];
+  const { ranges, links } = parsed;
+  // A | in a link's source (its destination or title) is part of the link, not a table mark.
+  const inLinkSource = (bar: TextRange) =>
+    links.some(
+      (link) =>
+        link.from <= bar.from &&
+        bar.to <= link.to &&
+        !(link.text.from <= bar.from && bar.to <= link.text.to),
+    );
+  const marks = [...parsed.marks, ...tableBars(text, ranges).filter((bar) => !inLinkSource(bar))];
   const cuts = new Set([from, to]);
   for (const range of [...ranges, ...marks]) cuts.add(range.from).add(range.to);
+  for (const link of links) cuts.add(link.text.from).add(link.text.to);
   const points = [...cuts].toSorted((a, b) => a - b);
   const outermostFirst = ranges.toSorted((a, b) => a.from - b.from || b.to - a.to);
   const spans: Span[] = [];
@@ -182,12 +207,14 @@ const inlineSpans = (text: string, from: number, to: number): Span[] => {
     const end = points[index + 1] ?? to;
     const inside = (range: TextRange) => range.from <= start && end <= range.to;
     const styles = new Set(outermostFirst.filter(inside).map((range) => range.style));
-    spans.push({
-      from: start,
-      to: end,
-      role: marks.some(inside) ? "mark" : "text",
-      styles: [...styles],
-    });
+    const link = links.find(inside);
+    const role = marks.some(inside)
+      ? "mark"
+      : link !== undefined && !inside(link.text)
+        ? "link-mark"
+        : "text";
+    const span: Span = { from: start, to: end, role, styles: [...styles] };
+    spans.push(link === undefined ? span : { ...span, link });
   }
   return spans;
 };

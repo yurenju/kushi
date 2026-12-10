@@ -71,11 +71,11 @@ describe("typing", () => {
     expect(run("on[e\ntwo\nthr]ee", { _tag: "InsertText", text: "-" })).toBe("on-|ee");
   });
 
-  test("splits pasted text into lines, keeping its blank lines and its own line endings", () => {
+  test("splits pasted text into lines, using the note's own line ending", () => {
     expect(run("a|b\r\nc", { _tag: "InsertText", text: "1\n\n2\r\n3" })).toBe(
-      "a1\n\n2\r\n3|b\r\nc",
+      "a1\r\n\r\n2\r\n3|b\r\nc",
     );
-    expect(run("a|b", { _tag: "InsertText", text: "1\r\n2" })).toBe("a1\r\n2|b");
+    expect(run("a|b", { _tag: "InsertText", text: "1\r\n2" })).toBe("a1\n2|b");
   });
 });
 

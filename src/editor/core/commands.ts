@@ -14,8 +14,8 @@ export type EditorState = { readonly doc: EditorDocument; readonly selection: Se
 /** An editing intent, independent of the keys or events that produced it. */
 export type Command =
   /**
-   * Typing or pasting: replaces the selection. Newlines in `text` start new
-   * lines and keep their own ending (LF or CRLF), so pasted text lands byte for byte.
+   * Typing or pasting: replaces the selection. Newlines in `text` (LF or CRLF)
+   * start new lines that take the note's own line ending.
    */
   | { readonly _tag: "InsertText"; readonly text: string }
   /** Enter: one newline, a line break within the paragraph. */
@@ -107,12 +107,12 @@ const replaceRange = (doc: EditorDocument, start: Position, end: Position, text:
   const before = lineAt(doc, start.line).text.slice(0, start.column);
   const endLine = lineAt(doc, end.line);
   const after = endLine.text.slice(end.column);
-  const inserted = parseDocument(text).lines;
-  const pieces = inserted.map((line) => line.text);
+  const pieces = text.split(/\r\n|\n/);
+  const ending = preferredEnding(doc);
   const lastIndex = pieces.length - 1;
-  const replacement: Line[] = inserted.map((line, i) => ({
-    text: (i === 0 ? before : "") + line.text + (i === lastIndex ? after : ""),
-    ending: i === lastIndex ? endLine.ending : line.ending,
+  const replacement: Line[] = pieces.map((piece, i) => ({
+    text: (i === 0 ? before : "") + piece + (i === lastIndex ? after : ""),
+    ending: i === lastIndex ? endLine.ending : ending,
   }));
   const lines = doc.lines.toSpliced(start.line, end.line - start.line + 1, ...replacement);
   const lastPiece = pieces[lastIndex] ?? "";

@@ -24,6 +24,11 @@ export type InputHandlers = {
   readonly onCompositionEnd: () => void;
   /** The raw text of the selection, for copy and cut. */
   readonly selectedText: () => string;
+  /**
+   * Select All. The browser's own skips text it does not show, such as a
+   * heading's hidden `#`s, so the editor selects the whole note itself.
+   */
+  readonly onSelectAll: () => void;
 };
 
 /** The command for a `beforeinput` input type, or undefined to ignore the event. */
@@ -59,6 +64,13 @@ const textOf = (event: InputEvent): string | undefined =>
 const isComposing = (event: InputEvent | KeyboardEvent, composing: boolean): boolean =>
   composing || event.isComposing || ("keyCode" in event && event.keyCode === 229);
 
+/** Whether a key press is Select All: Cmd+A on Apple platforms, Ctrl+A elsewhere. */
+const isSelectAll = (event: KeyboardEvent): boolean => {
+  const apple = /Mac|iPhone|iPad/.test(navigator.userAgent);
+  const modifier = apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  return modifier && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a";
+};
+
 /**
  * Listens to `root` and reports commands and selection changes. During a
  * composition the browser edits the DOM itself and nothing is reported.
@@ -87,6 +99,12 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
 
   const onSelectionChange = () => handlers.onSelectionChange();
 
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (isComposing(event, composing) || !isSelectAll(event)) return;
+    event.preventDefault();
+    handlers.onSelectAll();
+  };
+
   // Copy and cut write the raw Markdown, symbols included, as plain text only.
   const onCopy = (event: ClipboardEvent) => {
     if (composing || event.clipboardData === null) return;
@@ -106,6 +124,7 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
   };
 
   root.addEventListener("beforeinput", onBeforeInput);
+  root.addEventListener("keydown", onKeyDown);
   root.addEventListener("compositionstart", onCompositionStart);
   root.addEventListener("compositionend", onCompositionEnd);
   root.addEventListener("copy", onCopy);
@@ -114,6 +133,7 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
   document.addEventListener("selectionchange", onSelectionChange);
   return () => {
     root.removeEventListener("beforeinput", onBeforeInput);
+    root.removeEventListener("keydown", onKeyDown);
     root.removeEventListener("compositionstart", onCompositionStart);
     root.removeEventListener("compositionend", onCompositionEnd);
     root.removeEventListener("copy", onCopy);

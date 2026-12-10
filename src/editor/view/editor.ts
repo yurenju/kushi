@@ -4,6 +4,8 @@ import {
   type Command,
   createState,
   type EditorState,
+  lineCount,
+  lineText,
   type Selection,
   selectedText,
   serializeDocument,
@@ -83,6 +85,13 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
   const detachInput = attachInput(element, {
     onCommand: run,
     selectedText: () => selectedText(syncedState()),
+    onSelectAll: () => {
+      const last = lineCount(state.doc) - 1;
+      select({
+        anchor: { line: 0, column: 0 },
+        focus: { line: last, column: lineText(state.doc, last).length },
+      });
+    },
     onSelectionChange: () => {
       if (composition === undefined) {
         state = syncedState();

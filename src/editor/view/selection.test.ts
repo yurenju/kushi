@@ -201,13 +201,13 @@ describe("the clipboard", () => {
     expect(view.state().selection).toEqual(caret(4, 5));
   });
 
-  test("pasting text with CRLF line breaks splits it into lines", async () => {
+  test("pasting text with CRLF line breaks splits it into lines in the note's own ending", async () => {
     const view = mount("ab");
     await putOnClipboard({ "text/plain": "one\r\n\r\ntwo" });
     await placeCaret(view, 0, 1);
     await userEvent.paste();
     expect(lineTexts(view)).toEqual(["aone", "", "twob"]);
-    expect(view.text()).toBe("aone\r\n\r\ntwob");
+    expect(view.text()).toBe("aone\n\ntwob");
   });
 
   test("pasting formatted content from a web page brings in only its plain text", async () => {

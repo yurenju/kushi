@@ -1,5 +1,6 @@
 // `pnpm check`: the one command that says whether a change is correct.
-// Runs the type check, lint, and tests in order and prints only what failed.
+// Regenerates the route tree, then runs the type check, lint, and tests in
+// order and prints only what failed.
 // `pnpm check:fast` (`--fast`) skips the browser tests; the Stop hook runs it
 // and stays within a few seconds. Run the full `pnpm check` before a PR.
 import { spawn } from "node:child_process";
@@ -7,6 +8,9 @@ import { spawn } from "node:child_process";
 export type Step = { readonly name: string; readonly command: readonly string[] };
 
 export const STEPS: readonly Step[] = [
+  // Route files under src/app/routes/ define the typed route tree; regenerate it
+  // first so the type check never sees a stale src/app/routeTree.gen.ts.
+  { name: "routes", command: ["tsr", "generate"] },
   { name: "typecheck", command: ["tsc", "-b", "--pretty", "false"] },
   { name: "lint", command: ["oxlint", "--type-aware", "--format", "agent"] },
   { name: "test", command: ["vitest", "run", "--reporter", "agent"] },

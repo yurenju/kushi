@@ -217,6 +217,10 @@ step "第一次進 Workers & Pages 時，會請你選一個 workers.dev 子網�
 step "在 Workers & Pages 頁面的 Account Details 區塊，複製 Account ID。"
 ask CLOUDFLARE_ACCOUNT_ID "貼上 Account ID："
 ask WORKERS_SUBDOMAIN "workers.dev 子網域（xxx.workers.dev 的 xxx，只用來最後開網址）："
+# Accept a pasted full domain or URL as well: keep only the subdomain.
+WORKERS_SUBDOMAIN="${WORKERS_SUBDOMAIN#*://}"
+WORKERS_SUBDOMAIN="${WORKERS_SUBDOMAIN%/}"
+WORKERS_SUBDOMAIN="${WORKERS_SUBDOMAIN%.workers.dev}"
 
 stage "建立 API token"
 say "CI 用這個 token 執行 wrangler deploy 和 wrangler versions upload。"

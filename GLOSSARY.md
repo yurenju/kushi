@@ -48,6 +48,10 @@ _Avoid_: 區塊、Block
 同一個段落裡的換行，按一次 Enter 產生。畫面上照樣換到下一行，但仍屬於同一個段落，前後不加段距。和 Markdown 的嚴格規則不同，Kushi 不把斷行合併成空格。
 _Avoid_: 軟換行、Soft break、硬換行
 
+**符號 / Mark**:
+讓一段文字成為某種格式的 Markdown 字元，例如 `**`、`#`、`-`、`>`、`---`。即時渲染時預設以淡色一直顯示，不隱藏。
+_Avoid_: 語法、標記符號、Syntax
+
 **沉浸 / Immersion**:
 寫作時忘了自己在用工具、眼前只剩正在成形的句子的狀態。收起側欄後開始打字就進入沉浸，介面淡出，只剩文字欄。
 _Avoid_: 專注模式、Zen mode、Focus mode
@@ -59,3 +63,41 @@ _Avoid_: Focus Mode、專注模式
 **打字機捲動 / Typewriter Scrolling**:
 寫作畫面的選項：輸入時讓游標所在的行停在可見區域中央。和焦點淡化是兩個獨立的開關。
 _Avoid_: 打字機模式、Typewriter Mode
+
+## 筆記的格式
+
+**外部連結 / Link**:
+指向筆記庫以外的網址，寫成 `[文字](網址)`，或直接寫出網址。
+_Avoid_: 超連結、URL、Hyperlink
+
+**內部連結 / Internal Link**:
+用 `[[ ]]` 指向筆記庫裡另一篇筆記的連結。
+_Avoid_: Wikilink、雙向連結、反向連結（那是另一件事）
+
+**嵌入 / Embed**:
+用 `![[ ]]` 把筆記庫裡的另一個檔案直接顯示在筆記裡，M1 只有圖片。
+_Avoid_: 附件、Transclusion
+
+**清單 / List**:
+以 `-`、`*`、`+` 或 `1.` 開頭的連續幾行，可以一層層縮排。
+_Avoid_: 列表、條列、Bullet
+
+**任務行 / Task**:
+以 `- [ ]` 或 `- [x]` 開頭的清單項目，畫面上顯示成可以勾選的方框。
+_Avoid_: 待辦、Todo、Checkbox
+
+**引用 / Quote**:
+以 `>` 開頭的行，用來放引述別人的文字。
+_Avoid_: 引言、Blockquote
+
+**程式碼區塊 / Code Block**:
+夾在兩行 ` ``` ` 之間、照原樣顯示的多行文字。
+_Avoid_: Code fence、程式碼片段
+
+**屬性區 / Frontmatter**:
+筆記最開頭夾在兩行 `---` 之間的 YAML，記錄這篇筆記的屬性。
+_Avoid_: Metadata、YAML header
+
+**分隔線 / Divider**:
+獨占一行的 `---`，把筆記分成前後兩部分。
+_Avoid_: 水平線、Horizontal rule、hr

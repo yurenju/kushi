@@ -78,7 +78,7 @@ describe("describing a line for rendering", () => {
     });
   });
 
-  describe("inline styles, by CommonMark's delimiter rules on one line", () => {
+  describe("inline styles, by CommonMark's delimiter rules (CJK-friendly) on one line", () => {
     /**
      * The line as a compact string: marks in brackets, styled text in braces
      * with its styles outermost first, plain text as it is.
@@ -133,6 +133,23 @@ describe("describing a line for rendering", () => {
       expect(shape("答案是：*在咖啡店，我只是寫字的人。*角色變簡單了")).toBe(
         "答案是：[*]{em:在咖啡店，我只是寫字的人。}[*]角色變簡單了",
       );
+      expect(shape("**「粗體」**中文")).toBe("[**]{strong:「粗體」}[**]中文");
+      expect(shape("中文**粗體**。")).toBe("中文[**]{strong:粗體}[**]。");
+      expect(shape("「*斜體*」")).toBe("「[*]{em:斜體}[*]」");
+      expect(shape("한국어**「굵게」**입니다")).toBe("한국어[**]{strong:「굵게」}[**]입니다");
+    });
+
+    test("next to non-CJK punctuation and letters, emphasis keeps CommonMark's rules", () => {
+      expect(shape('a*"b"*c')).toBe('a*"b"*c');
+      expect(shape('**"bold"**text')).toBe('**"bold"**text');
+      expect(shape("**(粗)**")).toBe("[**]{strong:(粗)}[**]");
+    });
+
+    test("a variation selector after a character counts as that character", () => {
+      // ! followed by U+FE00 is still non-CJK punctuation, so * before x cannot close.
+      expect(shape("*斜!\u{FE00}*x")).toBe("*斜!\u{FE00}*x");
+      // 葛 followed by U+E0100 is still an ideograph, so * before " can open.
+      expect(shape('葛\u{E0100}*"斜"*')).toBe('葛\u{E0100}[*]{em:"斜"}[*]');
     });
 
     test("emphasis nests: ***both***, em inside strong, strong inside em", () => {

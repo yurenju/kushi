@@ -1,7 +1,8 @@
 /**
  * Inline Markdown on one line: code spans (`` ` ``) and emphasis (`*`, `**`),
- * found with CommonMark's rules but never across lines. Characters that do
- * not form a closed pair stay plain text.
+ * found with CommonMark's rules (with the CJK-friendly emphasis amendment)
+ * but never across lines. Characters that do not form a closed pair stay
+ * plain text.
  */
 
 /** How a range of a line is styled. */

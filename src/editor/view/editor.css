@@ -139,27 +139,47 @@
  */
 .kushi-line[data-kind="list-item"],
 .kushi-line[data-kind="task"],
-.kushi-line[data-kind="list-continuation"] {
-  --list-text-start: calc(var(--list-level) * var(--indent));
+.kushi-line[data-kind="list-continuation"],
+.kushi-line[data-kind="quote"] {
+  --list-text-start: calc((var(--quote-depth, 0) + var(--list-level, 0)) * var(--indent));
 
+  /* Keeps a line whose marks all hang (`>`, `- `) a whole line tall. */
+  min-block-size: 1lh;
   padding-inline-start: var(--list-text-start);
+}
+
+/*
+ * Quotes: each `>` is one level, indented like a list level, and hangs at
+ * its own level (--hang-level, set by render.ts), so the `>`s of nested
+ * quotes line up under each other. A list in a quote nests one level per
+ * `>` deeper. Quote text is ink-quote, with no line down its side.
+ */
+.kushi-line[data-quote-depth] {
+  color: var(--ink-quote);
 }
 
 .kushi-line-mark,
 .kushi-hanging-space {
+  --hang-start: var(--list-text-start);
+
   position: absolute;
   inset-block-start: 0;
   white-space: pre;
 }
 
+.kushi-line-mark[data-hang-level],
+.kushi-hanging-space[data-hang-level] {
+  --hang-start: calc(var(--hang-level) * var(--indent));
+}
+
 .kushi-line-mark {
-  inset-inline-end: calc(100% - var(--list-text-start) + var(--marker-gap));
+  inset-inline-end: calc(100% - var(--hang-start) + var(--marker-gap));
   color: var(--ink-faint);
   font-variant-numeric: tabular-nums;
 }
 
 .kushi-hanging-space {
-  inset-inline-end: calc(100% - var(--list-text-start));
+  inset-inline-end: calc(100% - var(--hang-start));
 }
 
 /*
@@ -168,7 +188,7 @@
  * ::after once done), right-aligned on it. With the caret at the task's start
  * the faint source shows instead and grows leftwards; both hang outside the
  * text, so switching moves nothing. Clicking the box toggles the task (see
- * task.ts); the hidden source under it takes no clicks. A done task's text
+ * onMarkerPress in editor.ts); the hidden source under it takes no clicks. A done task's text
  * steps back to ink-meta, without a line through it.
  */
 .kushi-task-mark {

@@ -139,6 +139,17 @@ describe("task lines", () => {
     await expect.poll(() => view.state().selection).toEqual(caret(1, 0));
   });
 
+  test("a task in a quote hangs its box inside the quote and toggles like any other", async () => {
+    const view = mount("正文\n> - [ ] 引用裡的任務");
+    await placeCaret(view, 0, 1);
+    expect(lineAt(view, 1).dataset["kind"]).toBe("task");
+    expect(charBox(view, 1, 8).left).toBeCloseTo(marginOf(view) + 2 * INDENT, 0);
+    expect(boxOf(view, 1).right).toBeCloseTo(charBox(view, 1, 8).left - MARKER_GAP, 0);
+    await clickBox(view, 1);
+    expect(view.text()).toBe("正文\n> - [x] 引用裡的任務");
+    expect(view.state().selection).toEqual(caret(0, 1));
+  });
+
   test("Enter on a task starts an unchecked one; Enter on the empty task leaves the list", async () => {
     const view = mount("- [x] 一");
     await placeCaret(view, 0, 7);
@@ -165,6 +176,7 @@ describe("the layout does not jump", () => {
     "  - [ ] 第二層的 **粗體** 任務",
     "1. [X] 有序的任務",
     "- [ ] ",
+    "> - [x] 引用裡的任務",
     "任務之後的正文。",
   ].join("\n");
 
@@ -176,7 +188,7 @@ describe("the layout does not jump", () => {
       await userEvent.keyboard(key);
       expect(measureLayout(view.element), `after ${key}`).toEqual(before);
     }
-    for (let line = 0; line < 7; line++) {
+    for (let line = 0; line < 8; line++) {
       for (const column of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
         if (column > (view.state().note.lines[line]?.text.length ?? 0)) continue;
         await placeCaret(view, line, column);

@@ -493,6 +493,24 @@ describe("describing a line for rendering", () => {
       expect(describeLine("- [-] 項目").kind).toBe("list-item");
     });
 
+    test("a task in a quote is a task with the quote's depth, its box after the >", () => {
+      expect(describeLine("> - [x] 引用裡的任務")).toMatchObject({
+        kind: "task",
+        checked: true,
+        quoteDepth: 1,
+        level: 1,
+        marker: { from: 2, to: 3 },
+        box: { from: 4, to: 7 },
+      });
+      expect(describeLine("> - [ ] 任務").spans.map((span) => span.role)).toEqual([
+        "line-mark",
+        "hanging-space",
+        "task-mark",
+        "hanging-space",
+        "text",
+      ]);
+    });
+
     test("a task's text carries inline styles", () => {
       expect(describeLine("- [ ] *斜*").spans.slice(2)).toEqual([
         { from: 6, to: 7, role: "mark", styles: ["em"] },

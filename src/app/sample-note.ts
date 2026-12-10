@@ -4,7 +4,7 @@
  * headings, mixed Chinese and English, emphasis, inline code, highlight and
  * strikethrough, dividers (one right under a paragraph), a table, lists
  * (nested, ordered, with continuation lines), task lines (done, not done,
- * nested), a code block, long wrapping
+ * nested), quotes (nested, with a list and a callout), a code block, long wrapping
  * paragraphs, line breaks, runs of blank lines, and Markdown that is not
  * rendered yet). Reloading the page starts from it again.
  */
@@ -99,6 +99,20 @@ rsync -av --delete ~/notes/ /Volumes/backup/notes/ --exclude ".DS_Store" --exclu
 當然也有寫不出來的早上。坐下來兩個小時，螢幕上只有一個標題和半句話。這種時候我會做三件事：第一，把正在寫的段落複製到一篇新的筆記，假裝那是別人寫的草稿，用讀者的眼光挑它的毛病；第二，起身去櫃台再點一杯水，順便看看窗外的路人；第三，如果還是不行，就乾脆改寫一封信給朋友，用聊天的語氣把想說的事說一遍。通常寫到第三件事的時候，真正想說的那句話就會自己冒出來。
 
 後來我在 Anne Lamott 的書裡讀到 *shitty first drafts* 這個說法，才知道原來大家都一樣。她說每個作家的初稿都很糟，差別只在於有沒有讓它存在。這句話我抄在紙本筆記的第一頁，**卡住的時候就翻回去看**。
+
+> 初稿只要存在就好，不必好。這是我抄在第一頁的版本，原文在 [Bird by Bird](https://example.com/bird-by-bird) 裡，寫得比我記得的長很多，也比較好笑，所以每次重讀都會發現上次漏掉的句子。
+>
+> > 朋友回我：**那第二稿呢？**
+>
+> 卡住時的三件事：
+> - 換一篇新的筆記
+> - 起身點一杯水
+>   - 順便看窗外
+> 1. 改寫成一封信
+> - [ ] 下次卡住時試試看第四件事
+
+> [!note] 提醒
+> Callout 先照一般引用顯示，\`[!note]\` 是普通文字。
 
 ## 改稿的記號
 

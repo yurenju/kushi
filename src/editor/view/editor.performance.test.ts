@@ -49,6 +49,10 @@ const section = (index: number): string =>
     "- [ ] 還沒做的任務，有 *斜體*",
     "  - [x] 做完的任務",
     "",
+    "> 引用裡有 **粗體** 和 [連結](https://example.com)",
+    "> > 第二層的引用",
+    "> - 引用裡的清單",
+    "",
     "```ts",
     `const section = ${index}; // **not bold** in a code block`,
     "```",
@@ -58,7 +62,7 @@ const section = (index: number): string =>
 /**
  * A note of at least 10,000 characters with frontmatter, headings, bold,
  * italic, inline code, highlight, strikethrough, external and internal
- * links, dividers, tables, lists, task lines and code blocks.
+ * links, dividers, tables, lists, task lines, quotes and code blocks.
  */
 const LONG_NOTE = ((): string => {
   let text = "---\ntitle: 一萬字的筆記\ntags:\n  - 效能\n---\n# 一萬字的筆記\n\n";

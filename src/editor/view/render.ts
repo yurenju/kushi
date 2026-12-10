@@ -129,6 +129,18 @@ const hanging = (raw: string, className: string): HTMLElement => {
 };
 
 /**
+ * Makes a hanging element of a quote's `>` hang at its own level's text
+ * edge (`--hang-level`, see editor.css) rather than the line's.
+ */
+const hangingAt = (element: HTMLElement, span: Span): HTMLElement => {
+  if (span.hangLevel !== undefined) {
+    element.dataset["hangLevel"] = String(span.hangLevel);
+    element.style.setProperty("--hang-level", String(span.hangLevel));
+  }
+  return element;
+};
+
+/**
  * Draws one span of a line. Inside a code span, the strong, em and strike
  * styles are on the code element around it, so they are left off here.
  */
@@ -151,11 +163,11 @@ const renderSpan = (text: string, span: Span, inCode: boolean): Node => {
     case "heading-mark":
       return hanging(raw, HEADING_MARK_CLASS);
     case "line-mark":
-      return hanging(raw, LINE_MARK_CLASS);
+      return hangingAt(hanging(raw, LINE_MARK_CLASS), span);
     case "task-mark":
       return hanging(raw, TASK_MARK_CLASS);
     case "hanging-space":
-      return hanging(raw, HANGING_SPACE_CLASS);
+      return hangingAt(hanging(raw, HANGING_SPACE_CLASS), span);
     default:
       return unreachable(span.role);
   }
@@ -269,6 +281,16 @@ const renderLine = (
   }
   if (description.kind === "task" && description.checked) {
     element.setAttribute(CHECKED_ATTRIBUTE, "");
+  }
+  const quoteDepth =
+    description.kind === "quote"
+      ? description.depth
+      : "quoteDepth" in description
+        ? description.quoteDepth
+        : undefined;
+  if (quoteDepth !== undefined) {
+    element.dataset["quoteDepth"] = String(quoteDepth);
+    element.style.setProperty("--quote-depth", String(quoteDepth));
   }
   if (text === "") {
     element.append(document.createElement("br"));

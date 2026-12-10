@@ -140,6 +140,10 @@ describe("a task's opening mark", () => {
     expect(openingMarkLineStart("- [ ] 任務", 6)).toBe(0);
   });
 
+  test("in a quote, it starts at the line start and ends after the box", () => {
+    expect(openingMarkEndAt(parseNoteText("> - [ ] 引用"), 0)).toBe(8);
+  });
+
   test("shows its source with the caret in it or a selection over it", () => {
     expect(linesShowingSource(note, caret(1, 0))).toEqual([1]);
     expect(linesShowingSource(note, caret(1, 6))).toEqual([1]);

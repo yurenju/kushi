@@ -66,15 +66,22 @@ describe("inline styles", () => {
     // Tests run in an iframe; search pierces into it, a querySelector on the
     // top document would not.
     await session.send("DOM.getDocument", { depth: -1, pierce: true });
-    const { searchId } = await session.send("DOM.performSearch", { query: ".kushi-em" });
+    // The * marks are .kushi-em too, and may be drawn in another face; only
+    // the span holding 斜體 says which face draws the Chinese.
+    const { searchId } = await session.send("DOM.performSearch", {
+      query: ".kushi-em:not(.kushi-mark)",
+    });
     const { nodeIds } = await session.send("DOM.getSearchResults", {
       searchId,
       fromIndex: 0,
       toIndex: 1,
     });
-    const nodeId = nodeIds[0] ?? panic("no .kushi-em node");
+    const nodeId = nodeIds[0] ?? panic("no .kushi-em text node");
     const { fonts } = await session.send("CSS.getPlatformFontsForNode", { nodeId });
-    expect(fonts.map((font) => font.familyName)).toContain("LXGW WenKai TC");
+    // isCustomFont: the bundled web font, not a copy installed on this machine.
+    expect(fonts).toContainEqual(
+      expect.objectContaining({ familyName: "LXGW WenKai TC", isCustomFont: true }),
+    );
   });
 
   test("`code` is mono at .88em on code-bg, its backticks faint", () => {

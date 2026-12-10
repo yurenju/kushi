@@ -24,7 +24,7 @@ afterEach(unmountAll);
 
 /**
  * One section of the fixture: a heading, paragraphs with every inline style
- * and links, a divider, a table, a list and a code block.
+ * and links, a divider, a table, a list, task lines and a code block.
  */
 const section = (index: number): string =>
   [
@@ -46,6 +46,8 @@ const section = (index: number): string =>
     "  - 第二層的項目",
     "    第二層的延續",
     `${index}. 有序清單的項目`,
+    "- [ ] 還沒做的任務，有 *斜體*",
+    "  - [x] 做完的任務",
     "",
     "> 引用裡有 **粗體** 和 [連結](https://example.com)",
     "> > 第二層的引用",
@@ -60,7 +62,7 @@ const section = (index: number): string =>
 /**
  * A note of at least 10,000 characters with frontmatter, headings, bold,
  * italic, inline code, highlight, strikethrough, external and internal
- * links, dividers, tables, lists, quotes and code blocks.
+ * links, dividers, tables, lists, task lines, quotes and code blocks.
  */
 const LONG_NOTE = ((): string => {
   let text = "---\ntitle: 一萬字的筆記\ntags:\n  - 效能\n---\n# 一萬字的筆記\n\n";

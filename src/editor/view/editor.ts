@@ -13,8 +13,8 @@ import {
   type Command,
   createState,
   type EditorState,
-  headingLineStart,
-  headingMarkEndAt,
+  openingMarkLineStart,
+  openingMarkEndAt,
   indentsItems,
   isCollapsed,
   lineText,
@@ -24,7 +24,7 @@ import {
   selectedText,
   serializeNoteText,
   setSelection,
-  stepInHeadingMark,
+  stepInOpeningMark,
 } from "../core/index.ts";
 import { createCaret } from "./caret.ts";
 import { type Composition, endComposition, startComposition } from "./composition.ts";
@@ -42,7 +42,7 @@ import {
   renderChange,
   renderNote,
   revealFocusInCodeBlock,
-  showHeadingSource,
+  showLineSource,
   showLinkSource,
 } from "./render.ts";
 
@@ -93,7 +93,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
 
   /** Redraws the source that shows depending on where the selection is. */
   const showSource = () => {
-    showHeadingSource(element, state.note, state.selection);
+    showLineSource(element, state.note, state.selection);
     showLinkSource(element, state.selection);
   };
 
@@ -131,22 +131,22 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
 
   /**
    * Where a caret move ends when the editor makes it itself: into or inside
-   * a heading's mark, where every column is one stop, and Home on a
-   * heading's first visual row. Undefined leaves the move to the browser.
+   * the opening mark of a heading or task, where every column is one stop,
+   * and Home on its first visual row. Undefined leaves the move to the browser.
    */
   const motionTarget = (motion: Motion, selection: Selection): Position | undefined => {
     const { focus } = selection;
     if (motion === "lineStart") {
       const focusLine = lineText(state.note, focus.line);
-      const markEnd = headingMarkEndAt(state.note, focus.line);
+      const markEnd = openingMarkEndAt(state.note, focus.line);
       if (markEnd === undefined) return undefined;
       if (focus.column > markEnd && !onSameRow(element, focus, { ...focus, column: markEnd })) {
         return undefined;
       }
-      const column = headingLineStart(focusLine, focus.column);
+      const column = openingMarkLineStart(focusLine, focus.column);
       return column === undefined ? undefined : { ...focus, column };
     }
-    return stepInHeadingMark(state.note, focus, motion === "left" ? "backward" : "forward");
+    return stepInOpeningMark(state.note, focus, motion === "left" ? "backward" : "forward");
   };
 
   const onMotion = (motion: Motion, extend: boolean): boolean => {
@@ -177,6 +177,11 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
       select({ anchor, focus: position });
     },
     onMarkerPress: (position, extend) => {
+      // A task's box only checks or unchecks it: the caret and the focus stay where they are.
+      if (lineElementsOf(element)[position.line]?.dataset["kind"] === "task") {
+        applyAndRender({ _tag: "ToggleTask", line: position.line }, state.selection);
+        return;
+      }
       const { anchor } = syncedState().selection;
       element.focus({ preventScroll: true });
       select(extend ? { anchor, focus: position } : caretAt(position.line, position.column));

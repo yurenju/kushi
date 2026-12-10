@@ -3,8 +3,8 @@
  * writing that touches every case the editor has to get right (frontmatter,
  * headings, mixed Chinese and English, emphasis, inline code, highlight and
  * strikethrough, dividers (one right under a paragraph), a table, lists
- * (nested, ordered, with continuation lines), quotes (nested, with a list
- * and a callout), a code block, long wrapping
+ * (nested, ordered, with continuation lines), task lines (done, not done,
+ * nested), quotes (nested, with a list and a callout), a code block, long wrapping
  * paragraphs, line breaks, runs of blank lines, and Markdown that is not
  * rendered yet). Reloading the page starts from it again.
  */
@@ -70,6 +70,14 @@ rsync -av --delete ~/notes/ /Volumes/backup/notes/ --exclude ".DS_Store" --exclu
 + 一本紙本筆記
 	- 用 Tab 縮排的一支筆
 
+明年想做的事，做完一件就勾一件：
+
+- [x] 把這一年的筆記整理成一個資料夾
+- [ ] 每個月寫一篇比較長的文章，大約三、四千字，題目先不設限，寫完就勾起來
+  - [X] 先列出十個可能的題目
+  - [ ] 挑出第一篇的題目
+- [ ] 找一家**週日**也開的咖啡店
+
 這些習慣都不是一開始就有的，而是寫壞了很多次以後慢慢留下來的。尤其是第一條，我花了大半年才真的做到：以前每寫一句就想回頭改，一個早上過去，只留下三段反覆修改到失去生氣的文字。後來我強迫自己第一遍只准往前寫，錯字、重複、不通順的地方一律先放著，等整篇的骨架出來以後再一起處理。結果不但寫得比較快，改出來的文章也比較有一致的語氣，因為它是在同一口氣裡寫完的，而不是一句一句拼起來的。
 
 
@@ -101,6 +109,7 @@ rsync -av --delete ~/notes/ /Volumes/backup/notes/ --exclude ".DS_Store" --exclu
 > - 起身點一杯水
 >   - 順便看窗外
 > 1. 改寫成一封信
+> - [ ] 下次卡住時試試看第四件事
 
 > [!note] 提醒
 > Callout 先照一般引用顯示，\`[!note]\` 是普通文字。

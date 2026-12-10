@@ -24,6 +24,9 @@ export type { InlineStyle, Link, TextRange } from "./inline.ts";
  * - `line-mark`: a list item's marker (`-`, `1.`) with the indent before it.
  *   Drawn faint, hanging outside the text, its right edge `marker-gap` left
  *   of where the text starts.
+ * - `task-mark`: a task's marker and box (`- [ ]`) with the indent before
+ *   them. Drawn as a box hanging where a list marker would, or, while the
+ *   caret is at the line's start, as its faint source growing leftwards.
  * - `hanging-space`: whitespace right before a line's text that is drawn
  *   outside it, so the text starts at its level's edge: the spaces after a
  *   list marker, or a continuation line's indent.
@@ -39,6 +42,7 @@ export type SpanRole =
   | "heading-mark"
   | "mark"
   | "line-mark"
+  | "task-mark"
   | "hanging-space"
   | "link-mark"
   | "link-separator";
@@ -81,6 +85,10 @@ export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
  *   nine digits and `.` or `)`), then a space or tab. Its first span is the
  *   `line-mark`, then the `hanging-space` after the marker. Its `level`
  *   (from 1) comes from the indent alone; see `listIndentUnit`.
+ * - `task`: a list item whose text starts with a box, `[ ]` or `[x]` (or
+ *   `[X]`), then a space, a tab or the end of the line. Its first span is
+ *   the `task-mark` (indent, marker, spaces and box), then the
+ *   `hanging-space` after the box, if any. `checked` when the box holds an x.
  * - `list-continuation`: text indented at least two columns without a marker,
  *   such as the second paragraph of a list item. Its indent is a
  *   `hanging-space` and its text lines up with the text of the item at
@@ -94,8 +102,8 @@ export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
  *   `line-mark` hanging at its own level (`hangLevel`), the space after it a
  *   `hanging-space`; the rest is quote text, even a `#` or `---`. A quote
  *   line whose rest is a list item or continues one is a `list-item` or
- *   `list-continuation` with a `quoteDepth`, its list level counted inside
- *   the quote.
+ *   `list-continuation` (or `task`) with a `quoteDepth`, its list level
+ *   counted inside the quote.
  * - `code-block`: a line of a closed code block. Its opening and closing
  *   lines (the ``` and the language name) are one faint `mark`; its content
  *   is one `text` span, shown as written, with nothing parsed.
@@ -118,6 +126,19 @@ export type LineDescription =
       readonly quoteDepth?: number;
       /** The marker itself: `-`, `*`, `+`, or the number and its `.` or `)`. */
       readonly marker: TextRange;
+      readonly spans: readonly Span[];
+    }
+  | {
+      readonly kind: "task";
+      readonly checked: boolean;
+      readonly ordered: boolean;
+      readonly level: number;
+      /** How many `>`s the task is quoted in; absent outside a quote. */
+      readonly quoteDepth?: number;
+      /** The list marker before the box: `-`, `*`, `+`, or the number and its `.` or `)`. */
+      readonly marker: TextRange;
+      /** The box, `[ ]` or `[x]`; the one character inside it says whether it is checked. */
+      readonly box: TextRange;
       readonly spans: readonly Span[];
     }
   | {
@@ -165,6 +186,9 @@ const LIST_ITEM = /^([ \t]*)(?:([-*+])|(\d{1,9}[.)]))([ \t]+|$)/;
 /** A list marker needs a space or tab after it, so typing `-` alone does not start a list yet. */
 const isListItem = (match: RegExpExecArray): boolean => (match[4] ?? "") !== "";
 
+/** A task's box at the start of an item's text, then the spaces or tabs before its text. */
+const TASK_BOX = /^\[([ xX])\]([ \t]+|$)/;
+
 const LEADING_WHITESPACE = /^[ \t]*/;
 
 /** The width of `indent` in columns, a tab counting as one level (`unit` columns). */
@@ -203,6 +227,31 @@ export const listIndentUnit = (lines: Iterable<string>): number => {
  */
 export const headingMarkEnd = (text: string): number | undefined =>
   HEADING_OPENING.exec(text)?.[0].length;
+
+/**
+ * Where a task's opening mark (its quote marks if it is quoted, indent,
+ * marker, box and the spaces after the box) ends, or undefined when `text`
+ * is not a task.
+ */
+const taskMarkEnd = (text: string): number | undefined => {
+  const from = quoteMarksOf(text)?.spans.at(-1)?.to ?? 0;
+  const list = LIST_ITEM.exec(text.slice(from));
+  if (list === null || !isListItem(list)) return undefined;
+  const contentFrom = from + list[0].length;
+  const box = TASK_BOX.exec(text.slice(contentFrom));
+  return box === null ? undefined : contentFrom + box[0].length;
+};
+
+/**
+ * Where a line's opening mark ends, or undefined when it has none. An
+ * opening mark hangs outside the text, drawn as something else (a heading's
+ * level marker, a task's box), and shows as its raw source while the caret
+ * is at the line's start: a heading's `#`s and the spaces after them, or a
+ * task's indent, marker, box and spaces. Only the line's own text is read;
+ * a line in a code block has none, which the caller has to check.
+ */
+export const openingMarkEnd = (text: string): number | undefined =>
+  headingMarkEnd(text) ?? taskMarkEnd(text);
 
 /**
  * The `|`s of a table row that separate its cells: not escaped and not inside
@@ -400,7 +449,7 @@ const describeQuote = (text: string, quote: QuoteMarks, indentUnit: number): Lin
   };
 };
 
-type ListLine = Extract<LineDescription, { kind: "list-item" | "list-continuation" }>;
+type ListLine = Extract<LineDescription, { kind: "list-item" | "task" | "list-continuation" }>;
 
 /**
  * How to draw `text` from `from` on (after its quote marks, if any) when
@@ -415,10 +464,30 @@ const describeListLine = (text: string, from: number, indentUnit: number): ListL
     const markerFrom = from + indent.length;
     const marker = { from: markerFrom, to: markerFrom + (list[2] ?? list[3] ?? "").length };
     const contentFrom = from + list[0].length;
+    const level = Math.floor(columnsOf(indent, indentUnit) / indentUnit) + 1;
+    const ordered = list[3] !== undefined;
+    const task = TASK_BOX.exec(text.slice(contentFrom));
+    if (task !== null) {
+      const box = { from: contentFrom, to: contentFrom + 3 };
+      const textFrom = contentFrom + task[0].length;
+      const spans: Span[] = [{ from, to: box.to, role: "task-mark", styles: [] }];
+      if (textFrom > box.to) {
+        spans.push({ from: box.to, to: textFrom, role: "hanging-space", styles: [] });
+      }
+      return {
+        kind: "task",
+        checked: task[1] !== " ",
+        ordered,
+        level,
+        marker,
+        box,
+        spans: [...spans, ...inlineSpans(text, textFrom, text.length)],
+      };
+    }
     return {
       kind: "list-item",
-      ordered: list[3] !== undefined,
-      level: Math.floor(columnsOf(indent, indentUnit) / indentUnit) + 1,
+      ordered,
+      level,
       marker,
       spans: [
         { from, to: marker.to, role: "line-mark", styles: [] },

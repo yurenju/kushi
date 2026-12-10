@@ -30,6 +30,7 @@ export {
   DEFAULT_INDENT_UNIT,
   describeLine,
   headingMarkEnd,
+  openingMarkEnd,
   listIndentUnit,
   type HeadingLevel,
   type InlineStyle,
@@ -40,10 +41,10 @@ export {
   type TextRange,
 } from "./line-description.ts";
 export {
-  headingLineStart,
-  headingMarkEndAt,
-  headingsShowingSource,
-  stepInHeadingMark,
+  openingMarkLineStart,
+  openingMarkEndAt,
+  linesShowingSource,
+  stepInOpeningMark,
 } from "./heading-motion.ts";
 export {
   caret,

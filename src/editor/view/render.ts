@@ -2,7 +2,7 @@ import { panic, unreachable } from "../../lib/result/index.ts";
 import {
   type BlockLine,
   describeLine,
-  headingsShowingSource,
+  linesShowingSource,
   type NoteText,
   type InlineStyle,
   type LineChange,
@@ -35,10 +35,21 @@ export const CODE_COPY_CLASS = "kushi-code-copy";
 export const HEADING_MARK_CLASS = "kushi-heading-mark";
 
 /**
- * Set on a heading's line element while the caret is at its start or the
- * selection covers its `#`s: the raw `#`s show instead of the level marker.
+ * Holds a task's raw marker and box (`- [ ]`) with the indent before them.
+ * Drawn as a box hanging where a list marker would (see editor.css); it is
+ * also what a press on the box lands on.
+ */
+export const TASK_MARK_CLASS = "kushi-task-mark";
+
+/**
+ * Set on a heading's or a task's line element while the caret is at its
+ * start or the selection covers its opening mark: the raw `#`s or `- [ ]`
+ * show instead of the level marker or the box.
  */
 const SOURCE_ATTRIBUTE = "data-show-source";
+
+/** Set on a checked task's line element, whose text steps back to ink-meta. */
+const CHECKED_ATTRIBUTE = "data-checked";
 
 /**
  * Holds a list marker and the indent before it, drawn faint and hanging
@@ -153,6 +164,8 @@ const renderSpan = (text: string, span: Span, inCode: boolean): Node => {
       return hanging(raw, HEADING_MARK_CLASS);
     case "line-mark":
       return hangingAt(hanging(raw, LINE_MARK_CLASS), span);
+    case "task-mark":
+      return hanging(raw, TASK_MARK_CLASS);
     case "hanging-space":
       return hangingAt(hanging(raw, HANGING_SPACE_CLASS), span);
     default:
@@ -259,8 +272,15 @@ const renderLine = (
   element.dataset["kind"] = description.kind;
   if (description.kind === "heading") element.dataset["level"] = String(description.level);
   if ("part" in description) element.dataset["part"] = description.part;
-  if (description.kind === "list-item" || description.kind === "list-continuation") {
+  if (
+    description.kind === "list-item" ||
+    description.kind === "task" ||
+    description.kind === "list-continuation"
+  ) {
     element.style.setProperty("--list-level", String(description.level));
+  }
+  if (description.kind === "task" && description.checked) {
+    element.setAttribute(CHECKED_ATTRIBUTE, "");
   }
   const quoteDepth =
     description.kind === "quote"
@@ -409,19 +429,15 @@ const placeChildren = (parent: HTMLElement, children: readonly HTMLElement[]): v
 };
 
 /**
- * Shows the raw `#`s of the headings the selection reaches into (see
- * `headingsShowingSource`), so the selected `#`s are drawn selected, and the
- * level marker on every other heading. Both hang outside the text, so
- * nothing moves.
+ * Shows the raw `#`s of the headings, and the raw `- [ ]` of the tasks, the
+ * selection reaches into (see `linesShowingSource`), so the selected marks
+ * are drawn selected, and the level marker or box on every other one. Both
+ * hang outside the text, so nothing moves.
  */
-export const showHeadingSource = (
-  root: HTMLElement,
-  note: NoteText,
-  selection: Selection,
-): void => {
+export const showLineSource = (root: HTMLElement, note: NoteText, selection: Selection): void => {
   const lineElements = lineElementsOf(root);
   const elements = new Set<Element>(
-    headingsShowingSource(note, selection).map(
+    linesShowingSource(note, selection).map(
       (line) => lineElements[line] ?? panic(`the editor has no line ${line}`),
     ),
   );

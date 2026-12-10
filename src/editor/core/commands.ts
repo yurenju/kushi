@@ -1,6 +1,6 @@
 import { panic, unreachable } from "../../lib/result/index.ts";
 import { scanBlocks } from "./blocks.ts";
-import { itemMarksOf, reindentItems } from "./list-editing.ts";
+import { itemMarksOf, reindentItems, taskBoxOf } from "./list-editing.ts";
 import { type NoteText, type Line, type LineEnding, lineAt, parseNoteText } from "./note-text.ts";
 import {
   caret,
@@ -44,6 +44,12 @@ export type Command =
    */
   | { readonly _tag: "IndentItem" }
   | { readonly _tag: "OutdentItem" }
+  /**
+   * Clicking a task's box: checks or unchecks the task on `line`, swapping
+   * the one character in its box (a space and an `x`). The selection stays
+   * where it was. Nothing changes when the line is not a task.
+   */
+  | { readonly _tag: "ToggleTask"; readonly line: number }
   /** Backspace: the selection, or the grapheme before the caret. */
   | { readonly _tag: "DeleteBackward" }
   /** Delete: the selection, or the grapheme after the caret. */
@@ -104,6 +110,8 @@ export const applyCommand = (state: EditorState, command: Command): Edit => {
       return reindent(state, 1);
     case "OutdentItem":
       return reindent(state, -1);
+    case "ToggleTask":
+      return toggleTask(state, command.line);
     case "DeleteSelection":
       return replaceRange(note, start, end, "");
     case "DeleteBackward":
@@ -242,6 +250,22 @@ const breakInItem = (note: NoteText, start: Position, end: Position): Edit => {
     return replaceRange(note, start, end, newline);
   }
   return replaceRange(note, start, end, newline + marks.breakIndent);
+};
+
+/** Swaps the character in the box of the task on `line`, keeping the selection. */
+const toggleTask = (state: EditorState, line: number): Edit => {
+  const task = taskBoxOf(state.note, line);
+  if (task === undefined) return unchanged(state);
+  const { text, ending } = lineAt(state.note, line);
+  const inside = task.box.from + 1;
+  const toggled = text.slice(0, inside) + (task.checked ? " " : "x") + text.slice(inside + 1);
+  return {
+    state: {
+      note: { lines: state.note.lines.toSpliced(line, 1, { text: toggled, ending }) },
+      selection: state.selection,
+    },
+    change: { from: line, removed: 1, inserted: 1 },
+  };
 };
 
 /** Tab (1) or Shift+Tab (-1): the selection keeps its place in the text that moved. */

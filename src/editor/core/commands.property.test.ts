@@ -14,6 +14,8 @@ const text = fc
   .array(
     fc.oneof(
       fc.string({ unit: "grapheme", maxLength: 6 }),
+      // List marks, so Enter and Tab often land in list items.
+      fc.constantFrom("\t", "- ", "* ", "1. ", "10) "),
       fc.constantFrom("\n", "\r\n", "  ", "👩‍👩‍👧", "é", "中文", "🇹🇼"),
     ),
     { maxLength: 12 },
@@ -40,6 +42,9 @@ const command: fc.Arbitrary<Command> = fc.oneof(
   fc.record({ _tag: fc.constant("InsertText" as const), text }),
   fc.constantFrom<Command>(
     { _tag: "InsertLineBreak" },
+    { _tag: "InsertBreakInItem" },
+    { _tag: "IndentItem" },
+    { _tag: "OutdentItem" },
     { _tag: "DeleteBackward" },
     { _tag: "DeleteForward" },
     { _tag: "DeleteSelection" },

@@ -5,6 +5,7 @@ import {
   type Command,
   createState,
   type EditorState,
+  indentsItems,
   type Selection,
   selectAll,
   selectedText,
@@ -105,6 +106,128 @@ describe("line breaks", () => {
   test("Enter twice leaves an empty line between the two halves", () => {
     expect(run("ab|cd", { _tag: "InsertLineBreak" }, { _tag: "InsertLineBreak" })).toBe(
       "ab\n\n|cd",
+    );
+  });
+});
+
+describe("Enter in a list", () => {
+  const enter: Command = { _tag: "InsertLineBreak" };
+
+  test("starts a new item at the same level with the same marker", () => {
+    expect(run("- 一|", enter)).toBe("- 一\n- |");
+    expect(run("  * 二|", enter)).toBe("  * 二\n  * |");
+    expect(run("\t+ 三|", enter)).toBe("\t+ 三\n\t+ |");
+  });
+
+  test("moves the text after the caret into the new item", () => {
+    expect(run("- 前面|後面\n下一行", enter)).toBe("- 前面\n- |後面\n下一行");
+  });
+
+  test("numbers a new ordered item one more than the item above, leaving other lines alone", () => {
+    expect(run("1. 一|\n2. 二", enter)).toBe("1. 一\n2. |\n2. 二");
+    expect(run("  9) 九|", enter)).toBe("  9) 九\n  10) |");
+  });
+
+  test("on an empty item removes the marker, leaving the list", () => {
+    expect(run("- 一\n- |", enter)).toBe("- 一\n|");
+    expect(run("- 一\n    1. |\n下一行", enter)).toBe("- 一\n|\n下一行");
+    expect(run("- 一\n|- ", enter)).toBe("- 一\n|");
+  });
+
+  test("before an item's marker just pushes the item down a line", () => {
+    expect(run("|- 一", enter)).toBe("\n|- 一");
+    expect(run("  |- 一", enter)).toBe("  \n|- 一");
+  });
+
+  test("on a line that continues an item starts the item's next sibling", () => {
+    expect(run("- 一\n  - 二\n    續|", enter)).toBe("- 一\n  - 二\n    續\n  - |");
+    expect(run("1. 一\n   續|", enter)).toBe("1. 一\n   續\n2. |");
+    expect(run("- 一\n\n  第二段|", enter)).toBe("- 一\n\n  第二段\n- |");
+    expect(run("- 一\n正文\n  縮排的正文|", enter)).toBe("- 一\n正文\n  縮排的正文\n|");
+  });
+
+  test("with a selection replaces it, then continues the item", () => {
+    expect(run("- 一[二\n- 三]四", enter)).toBe("- 一\n- |四");
+  });
+
+  test("outside a list is just a newline", () => {
+    expect(run("正文|", enter)).toBe("正文\n|");
+    expect(run("-|", enter)).toBe("-\n|");
+    expect(run("  縮排的延續行|", enter)).toBe("  縮排的延續行\n|");
+  });
+});
+
+describe("Shift+Enter in a list", () => {
+  const shiftEnter: Command = { _tag: "InsertBreakInItem" };
+
+  test("breaks the line inside the item, indenting the new line to the item's text", () => {
+    expect(run("- 一|二", shiftEnter)).toBe("- 一\n  |二");
+    expect(run("\t10. 十|", shiftEnter)).toBe("\t10. 十\n\t    |");
+  });
+
+  test("on a line that already continues an item keeps its indent", () => {
+    expect(run("- 一\n  二|", shiftEnter)).toBe("- 一\n  二\n  |");
+  });
+
+  test("outside a list, or before an item's text, is just a newline", () => {
+    expect(run("正文|", shiftEnter)).toBe("正文\n|");
+    expect(run("|- 一", shiftEnter)).toBe("\n|- 一");
+  });
+});
+
+describe("Tab and Shift+Tab in a list", () => {
+  const indent: Command = { _tag: "IndentItem" };
+  const outdent: Command = { _tag: "OutdentItem" };
+
+  test("Tab indents an item by two spaces when the note has no indented items", () => {
+    expect(run("- 一\n- 二|", indent)).toBe("- 一\n  - 二|");
+  });
+
+  test("Tab indents by the unit the note's items already use", () => {
+    expect(run("- 一\n    - 二\n- 三|", indent)).toBe("- 一\n    - 二\n    - 三|");
+    expect(run("- 一\n\t- 二\n- |三", indent)).toBe("- 一\n\t- 二\n\t- |三");
+  });
+
+  test("Shift+Tab takes one level of indent away", () => {
+    expect(run("- 一\n    - 二|", outdent)).toBe("- 一\n- 二|");
+    expect(run("- 一\n\t\t- 二|", outdent)).toBe("- 一\n\t- 二|");
+    expect(run("  - |一", outdent)).toBe("- |一");
+  });
+
+  test("Shift+Tab on a top-level item changes nothing", () => {
+    expect(run("- 一|", outdent)).toBe("- 一|");
+  });
+
+  test("indents every item the selection touches, and the lines that continue them", () => {
+    expect(run("正文\n- [一\n  續\n- 二]", indent)).toBe("正文\n  - [一\n    續\n  - 二]");
+  });
+
+  test("does nothing outside a list, where Tab is left to the browser", () => {
+    expect(run("正文|", indent)).toBe("正文|");
+    expect(run("  縮排的正文|", outdent)).toBe("  縮排的正文|");
+    expect(indentsItems(stateOf("正文|"))).toBe(false);
+    expect(indentsItems(stateOf("[正文\n- 一]"))).toBe(true);
+    expect(indentsItems(stateOf("- 一|"))).toBe(true);
+  });
+});
+
+describe("list commands in a code block", () => {
+  const block = (line: string) => `\`\`\`\n${line}\n\`\`\``;
+
+  test("Enter and Shift+Enter are just a newline", () => {
+    expect(run(block("- 一|"), { _tag: "InsertLineBreak" })).toBe(block("- 一\n|"));
+    expect(run(block("- |"), { _tag: "InsertLineBreak" })).toBe(block("- \n|"));
+    expect(run(block("- 一|"), { _tag: "InsertBreakInItem" })).toBe(block("- 一\n|"));
+  });
+
+  test("Tab leaves the lines alone and to the browser", () => {
+    expect(run(block("- 一|"), { _tag: "IndentItem" })).toBe(block("- 一|"));
+    expect(indentsItems(stateOf(block("- 一|")))).toBe(false);
+  });
+
+  test("an item inside a code block is not the item a line below it continues", () => {
+    expect(run("```\n- 一\n```\n  續|", { _tag: "InsertLineBreak" })).toBe(
+      "```\n- 一\n```\n  續\n|",
     );
   });
 });

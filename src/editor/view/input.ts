@@ -29,6 +29,11 @@ export type InputHandlers = {
    * heading's hidden `#`s, so the editor selects the whole note itself.
    */
   readonly onSelectAll: () => void;
+  /**
+   * Whether Tab and Shift+Tab are the editor's here (they change a list
+   * item's indent); when not, the browser moves the focus as usual.
+   */
+  readonly indentsItems: () => boolean;
 };
 
 /** The command for a `beforeinput` input type, or undefined to ignore the event. */
@@ -43,8 +48,11 @@ export const commandForInput = (
     case "insertFromYank":
       return text === undefined || text === "" ? undefined : { _tag: "InsertText", text };
     case "insertParagraph":
-    case "insertLineBreak":
+      // Enter.
       return { _tag: "InsertLineBreak" };
+    case "insertLineBreak":
+      // Shift+Enter.
+      return { _tag: "InsertBreakInItem" };
     case "deleteContentBackward":
       return { _tag: "DeleteBackward" };
     case "deleteContentForward":
@@ -78,6 +86,10 @@ export const isCommandKeyOnly = (event: KeyboardEvent | MouseEvent): boolean => 
 const isSelectAll = (event: KeyboardEvent): boolean =>
   isCommandKeyOnly(event) && event.key.toLowerCase() === "a";
 
+/** Whether a key press is Tab or Shift+Tab, with no other modifier. */
+const isTab = (event: KeyboardEvent): boolean =>
+  event.key === "Tab" && !event.ctrlKey && !event.metaKey && !event.altKey;
+
 /**
  * Listens to `root` and reports commands and selection changes. During a
  * composition the browser edits the DOM itself and nothing is reported.
@@ -107,9 +119,14 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
   const onSelectionChange = () => handlers.onSelectionChange();
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (isComposing(event, composing) || !isSelectAll(event)) return;
-    event.preventDefault();
-    handlers.onSelectAll();
+    if (isComposing(event, composing)) return;
+    if (isSelectAll(event)) {
+      event.preventDefault();
+      handlers.onSelectAll();
+    } else if (isTab(event) && handlers.indentsItems()) {
+      event.preventDefault();
+      handlers.onCommand({ _tag: event.shiftKey ? "OutdentItem" : "IndentItem" }, undefined);
+    }
   };
 
   // Copy and cut write the raw Markdown, symbols included, as plain text only.

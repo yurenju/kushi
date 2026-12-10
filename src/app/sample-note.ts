@@ -43,7 +43,7 @@ rsync -av --delete ~/notes/ /Volumes/backup/notes/ --exclude ".DS_Store" --exclu
 - 先寫，再改。第一遍只管把話說完，不回頭修句子。
 - 每篇筆記至少留一個問題給下一次的自己。
 - 讀到好的段落就抄下來，附上出處，例如 [William Zinsser 的 On Writing Well](https://example.com/on-writing-well)。
-- 跟今天有關的零碎念頭，丟進 [[每日筆記]]，不要硬塞進正在寫的文章。
+- 跟今天有關的零碎念頭，丟進 [[每日筆記]]，不要硬塞進正在寫的文章；讀書心得放 [[讀書筆記|書單]]，寫法的規則見 [[寫作指南#標點]]。
 
 每個星期六早上的流程大概是這樣：
 
@@ -102,7 +102,7 @@ rsync -av --delete ~/notes/ /Volumes/backup/notes/ --exclude ".DS_Store" --exclu
 
 明年想試著每個月寫一篇比較長的文章，大約三、四千字，題目先不設限。另外也想把這一年的筆記重新讀一遍，挑出幾篇改寫成可以給別人看的版本。數學課的時候老師說過 2*3*4 的答案是二十四，那種簡單直接的感覺，也是我希望自己的文章能有的樣子。
 
-想讀的書先記在這裡：[Bird by Bird](https://example.com/bird-by-bird "Anne Lamott") 和 [**《寫作這回事》**](https://example.com/on-writing)。咖啡店的菜單放在 https://example.com/menu，偶爾會換季節限定的豆子。
+想讀的書先記在這裡：[Bird by Bird](https://example.com/bird-by-bird "Anne Lamott") 和 [**《寫作這回事》**](https://example.com/on-writing)。咖啡店的菜單放在 https://example.com/menu，偶爾會換季節限定的豆子。上次拍的豆子照片 ![[咖啡豆.jpg]] 還沒整理。
 
 最後記一件小事：咖啡店的老闆上個月換了新的豆子，酸味比較明亮，**我還在習慣**。也許明年的這個時候，我會覺得以前的豆子太苦了也說不定。
 `;

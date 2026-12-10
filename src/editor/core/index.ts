@@ -21,6 +21,7 @@ export {
   describeDocument,
   describeLine,
   type HeadingLevel,
+  type InlineStyle,
   type LineDescription,
   type Span,
   type SpanRole,

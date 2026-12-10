@@ -18,6 +18,7 @@ export {
   parseNoteText,
   serializeNoteText,
 } from "./note-text.ts";
+export { type BlockLine, type BlockPart, codeBlockContent, scanBlocks } from "./blocks.ts";
 export {
   describeLine,
   headingMarkEnd,

@@ -31,7 +31,7 @@ const editorIn = (container: HTMLElement): HTMLElement =>
 describe("the root page", () => {
   test("is an editor holding the sample note", async () => {
     const editor = editorIn(await renderAt("/"));
-    const lines = Array.from(editor.children, (line) => line.textContent);
+    const lines = Array.from(editor.querySelectorAll(".kushi-line"), (line) => line.textContent);
     expect(lines.join("\n")).toBe(SAMPLE_NOTE);
   });
 

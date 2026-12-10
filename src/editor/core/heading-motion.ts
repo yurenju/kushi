@@ -5,8 +5,9 @@ import { comparePositions, orderedRange, type Position, type Selection } from ".
 
 /**
  * Where the heading opening mark of line `line` ends, or undefined when the
- * line is not a heading. A `#` line inside a code block is code, not a
- * heading. The note is scanned for blocks only when the text looks like one.
+ * line is not a heading. A `#` line inside a block (a code block or the
+ * frontmatter) is not a heading. The note is scanned for blocks only when the
+ * text looks like a heading.
  */
 export const headingMarkEndAt = (note: NoteText, line: number): number | undefined => {
   const markEnd = headingMarkEnd(lineText(note, line));

@@ -116,3 +116,23 @@ describe("a # line inside a code block", () => {
     expect(headingMarkEndAt(parseNoteText("# comment"), 0)).toBe(2);
   });
 });
+
+describe("a # line inside frontmatter", () => {
+  const note = parseNoteText("---\n# comment\n---\n# 標題");
+
+  test("is not a heading: the browser moves the caret through it", () => {
+    expect(headingMarkEndAt(note, 1)).toBeUndefined();
+    expect(stepInHeadingMark(note, { line: 1, column: 1 }, "forward")).toBeUndefined();
+    expect(stepInHeadingMark(note, { line: 0, column: 3 }, "forward")).toBeUndefined();
+  });
+
+  test("never shows heading source", () => {
+    expect(headingsShowingSource(note, caret(1, 0))).toEqual([]);
+    expect(headingsShowingSource(note, range([0, 0], [2, 3]))).toEqual([]);
+  });
+
+  test("a heading after the frontmatter is still a heading", () => {
+    expect(headingMarkEndAt(note, 3)).toBe(2);
+    expect(headingsShowingSource(note, caret(3, 0))).toEqual([3]);
+  });
+});

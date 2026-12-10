@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { cdp, userEvent } from "vitest/browser";
 import { panic } from "../../lib/result/index.ts";
 import { caret } from "../core/index.ts";
 import { type EditorView, mountEditor } from "./index.ts";
@@ -52,6 +52,44 @@ describe("showing a note", () => {
   test("keeps trailing spaces visible as part of the line", () => {
     const view = mount("a  \nb");
     expect(lineAt(view, 0).textContent).toBe("a  ");
+  });
+
+  test("body text turns to weight 400 only below 1.5 device pixels per CSS pixel", async () => {
+    mount("正文");
+    // Emulating a pixel ratio from the test does not re-evaluate the test
+    // frame's stylesheets, only matchMedia, so ask matchMedia whether the
+    // rule that turns body text to 400 applies at each ratio.
+    const regularBody = [...document.styleSheets]
+      .flatMap((sheet) => [...sheet.cssRules])
+      .find(
+        (rule): rule is CSSMediaRule =>
+          rule instanceof CSSMediaRule &&
+          [...rule.cssRules].some(
+            (inner) =>
+              inner instanceof CSSStyleRule &&
+              inner.selectorText === ".kushi-editor" &&
+              inner.style.fontWeight === "400",
+          ),
+      );
+    const condition = regularBody?.conditionText ?? panic("no rule turns body text to 400");
+    const regularAt = async (deviceScaleFactor: number) => {
+      await cdp().send("Emulation.setDeviceMetricsOverride", {
+        width: 0,
+        height: 0,
+        deviceScaleFactor,
+        mobile: false,
+      });
+      await expect.poll(() => devicePixelRatio).toBe(deviceScaleFactor);
+      return matchMedia(condition).matches;
+    };
+    try {
+      expect(await regularAt(1)).toBe(true);
+      expect(await regularAt(1.25)).toBe(true);
+      expect(await regularAt(1.5)).toBe(false);
+      expect(await regularAt(2)).toBe(false);
+    } finally {
+      await cdp().send("Emulation.clearDeviceMetricsOverride");
+    }
   });
 });
 

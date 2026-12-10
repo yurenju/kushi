@@ -11,8 +11,8 @@
   text-spacing-trim: normal;
 }
 
-/* Thin strokes blur on low-resolution screens; use the regular weight there. */
-@media (max-resolution: 1.5dppx) {
+/* Thin strokes blur on screens below 1.5 dppx (1x, 1.25x); use the regular weight there. */
+@media (resolution < 1.5dppx) {
   .kushi-editor {
     font-weight: 400;
   }

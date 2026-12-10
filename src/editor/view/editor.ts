@@ -20,19 +20,16 @@ import {
 } from "../core/index.ts";
 import { createCaret } from "./caret.ts";
 import { type Composition, endComposition, startComposition } from "./composition.ts";
-import {
-  LINE_CLASS,
-  lineElementsOf,
-  readDomSelection,
-  writeDomSelection,
-} from "./dom-position.ts";
+import { LINE_CLASS, lineElementsOf, readDomSelection, writeDomSelection } from "./dom-position.ts";
 import { attachInput } from "./input.ts";
+import { attachLinkOpening } from "./link.ts";
 import {
   CODE_COPY_CLASS,
   renderChange,
   renderNote,
   revealFocusInCodeBlock,
   showHeadingSource,
+  showLinkSource,
 } from "./render.ts";
 
 export type EditorView = {
@@ -77,13 +74,29 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
 
   const select = (selection: Selection) => {
     state = setSelection(state, selection);
-    writeDomSelection(element, state.selection);
-    selectionMoved();
+    showSelection();
   };
 
-  /** Redraws what depends on where the caret is. */
-  const selectionMoved = () => {
+  /** Redraws the source that shows depending on where the selection is. */
+  const showSource = () => {
     showHeadingSource(element, state.note, state.selection);
+    showLinkSource(element, state.selection);
+  };
+
+  /** The browser moved the DOM selection; the model already has it. */
+  const selectionMoved = () => {
+    showSource();
+    revealFocusInCodeBlock(element);
+    caret.update();
+  };
+
+  /**
+   * Shows the model's selection. Links expand before the DOM selection is
+   * written, so it is never put in a collapsed link's hidden source.
+   */
+  const showSelection = () => {
+    showSource();
+    writeDomSelection(element, state.selection);
     revealFocusInCodeBlock(element);
     caret.update();
   };
@@ -93,8 +106,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     const edit = applyCommand(target, command);
     state = edit.state;
     renderChange(element, state.note, edit.change);
-    writeDomSelection(element, state.selection);
-    selectionMoved();
+    showSelection();
   };
 
   /** The state with the selection the DOM has now, which the browser may have moved. */
@@ -130,10 +142,10 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
       composition = undefined;
       state = ended.state;
       renderChange(element, state.note, ended.redraw);
-      writeDomSelection(element, state.selection);
-      selectionMoved();
+      showSelection();
     },
   });
+  const detachLinkOpening = attachLinkOpening(element);
   const onFocusChange = () => caret.update();
   element.addEventListener("focus", onFocusChange);
   element.addEventListener("blur", onFocusChange);
@@ -173,6 +185,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     },
     destroy: () => {
       detachInput();
+      detachLinkOpening();
       element.removeEventListener("focus", onFocusChange);
       element.removeEventListener("blur", onFocusChange);
       element.removeEventListener("scroll", onFocusChange, { capture: true });

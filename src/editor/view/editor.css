@@ -122,6 +122,39 @@
 }
 
 /*
+ * Lists (ListBlock): every level, the first too, is indented one `indent`,
+ * so wrapped text lines up under the item's text. The marker and the indent
+ * before it hang outside the text, faint, their right edge `marker-gap` left
+ * of the text; the spaces after the marker hang right before the text,
+ * unseen. A continuation line's indent hangs the same way. --list-level is
+ * set on each list line by render.ts. Only the text's left edge depends on
+ * the level, so moving the caret moves nothing.
+ */
+.kushi-line[data-kind="list-item"],
+.kushi-line[data-kind="list-continuation"] {
+  --list-text-start: calc(var(--list-level) * var(--indent));
+
+  padding-inline-start: var(--list-text-start);
+}
+
+.kushi-line-mark,
+.kushi-hanging-space {
+  position: absolute;
+  inset-block-start: 0;
+  white-space: pre;
+}
+
+.kushi-line-mark {
+  inset-inline-end: calc(100% - var(--list-text-start) + var(--marker-gap));
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.kushi-hanging-space {
+  inset-inline-end: calc(100% - var(--list-text-start));
+}
+
+/*
  * Inline styles. Their marks (**, *, `) always show, faint, so moving the
  * caret in and out never changes the layout.
  */
@@ -200,6 +233,62 @@
 .kushi-code-block:hover > .kushi-code-copy,
 .kushi-code-copy:focus-visible {
   opacity: 1;
+}
+
+/*
+ * Links: only the text shows, in the text colour, with a faint underline.
+ * While the selection touches the link (data-expanded), its source shows
+ * too, faint like other marks.
+ */
+.kushi-link-text {
+  text-decoration-line: underline;
+  text-decoration-color: var(--line-strong);
+}
+
+.kushi-link-mark {
+  color: var(--ink-faint);
+}
+
+.kushi-link:not([data-expanded]) > .kushi-link-mark {
+  display: none;
+}
+
+/* Highlight: the highlight tint behind the text and its ==, never yellow. */
+.kushi-highlight {
+  border-radius: var(--radius-xs);
+  background: var(--highlight);
+}
+
+/* Struck-through text steps back: ink-meta, with an ink-faint line. Its ~~ stay faint. */
+.kushi-strike {
+  color: var(--ink-meta);
+  text-decoration: line-through var(--ink-faint);
+}
+
+.kushi-strike.kushi-mark,
+.kushi-strike .kushi-mark {
+  color: var(--ink-faint);
+}
+
+/*
+ * A divider: its faint --- (one mark), then a thin line-strong rule from a
+ * small gap after it to the end of the line. The rule hangs off the mark, so
+ * a click on it lands in the ---; it is drawn far too long and the line
+ * clips it at its end. It has no height, so the line keeps the body line
+ * height and the caret entering or leaving it moves nothing.
+ */
+.kushi-line[data-kind="divider"] {
+  overflow: clip;
+  white-space: pre;
+}
+
+.kushi-line[data-kind="divider"] > .kushi-mark::after {
+  display: inline-block;
+  inline-size: 100vw;
+  margin-inline-start: var(--marker-gap);
+  border-block-start: 1px solid var(--line-strong);
+  vertical-align: middle;
+  content: "";
 }
 
 .kushi-caret {

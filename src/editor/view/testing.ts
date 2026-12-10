@@ -20,17 +20,22 @@ const TOKENS: Readonly<Record<string, string>> = {
   "--note-level": "400 11px/15px sans-serif",
   "--paragraph-gap": "0.9em",
   "--level-gap": "0.6em",
+  "--indent": "1.5em",
+  "--marker-gap": "0.5em",
+  "--radius-xs": "2px",
   "--radius-sm": "3px",
   "--space-1": "4px",
   "--ink": "#2a2a2a",
   "--ink-muted": "#7d7a75",
+  "--ink-meta": "#9a9792",
   "--ink-faint": "#b3b0aa",
+  "--line-strong": "#c9c6c0",
+  "--highlight": "rgba(47, 111, 176, 0.16)",
   "--label": "#e3e1dc",
   "--code-bg": "#ecebe7",
   "--note-code": "400 14px/1.7 monospace",
   "--radius-md": "6px",
   "--space-3": "12px",
-  "--ink-meta": "#9a9792",
   "--duration-reveal": "120ms",
   "--font-sans": "sans-serif",
   "--font-mono": "monospace",
@@ -56,8 +61,7 @@ export const unmountAll = (): void => {
 };
 
 /** The elements that draw each line, in order. */
-export const lineElements = (view: EditorView): HTMLElement[] =>
-  lineElementsOf(view.element);
+export const lineElements = (view: EditorView): HTMLElement[] => lineElementsOf(view.element);
 
 export const lineAt = (view: EditorView, index: number): HTMLElement =>
   lineElements(view)[index] ?? panic(`no line ${index}`);

@@ -1,13 +1,33 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { describeLine, headingMarkEnd, parseNoteText } from "./index.ts";
+import { describeLine, headingMarkEnd, listIndentUnit, parseNoteText } from "./index.ts";
 
 /** Text of one line, rich in the characters Markdown cares about. */
 const lineText = fc
   .array(
     fc.oneof(
       fc.string({ unit: "grapheme", maxLength: 4 }),
-      fc.constantFrom("#", "##", "###", " ", "  ", "\t", "*", "**", "`", "中文", "👩‍👩‍👧"),
+      fc.constantFrom(
+        "#",
+        "##",
+        "###",
+        " ",
+        "  ",
+        "\t",
+        "*",
+        "**",
+        "`",
+        "==",
+        "~~",
+        "---",
+        "|",
+        "- ",
+        "+ ",
+        "12. ",
+        "3) ",
+        "中文",
+        "👩‍👩‍👧",
+      ),
     ),
     { maxLength: 8 },
   )
@@ -24,7 +44,7 @@ describe("describing a line for rendering", () => {
   });
 
   test("a line with text is body text, even when it is Markdown not rendered yet", () => {
-    for (const text of ["一行字", "- 清單", "[連結](https://example.com)", "[[筆記]]", " x "]) {
+    for (const text of ["一行字", "[連結](https://example.com)", "[[筆記]]", " x "]) {
       expect(describeLine(text).kind).toBe("body");
     }
   });
@@ -68,7 +88,7 @@ describe("describing a line for rendering", () => {
       ],
     });
     expect(describeLine("#\tTab")).toMatchObject({ kind: "heading", level: 1 });
-    expect(describeLine("    # code").kind).toBe("body");
+    expect(describeLine("    # code").kind).not.toBe("heading");
   });
 
   test("a heading's opening mark ends after its #s and the spaces that follow them", () => {
@@ -124,6 +144,32 @@ describe("describing a line for rendering", () => {
     }
   });
 
+  test("a line of three or more -, * or _ is a divider, drawn as one faint mark", () => {
+    expect(describeLine("---")).toEqual({
+      kind: "divider",
+      spans: [{ from: 0, to: 3, role: "mark", styles: [] }],
+    });
+    for (const text of ["***", "___", "-----", " - - -", "   ***", "_ _ _ ", "*\t*\t*"]) {
+      expect(describeLine(text)).toEqual({
+        kind: "divider",
+        spans: [{ from: 0, to: text.length, role: "mark", styles: [] }],
+      });
+    }
+  });
+
+  test("a line that is not only three or more of one of -, * or _ is not a divider", () => {
+    for (const text of ["--", "**", "-*-", "--- a", "    ---", "===", "- -", "~~~"]) {
+      expect(describeLine(text).kind).not.toBe("divider");
+    }
+  });
+
+  test("--- under a paragraph is a divider and leaves the line above alone (no Setext headings)", () => {
+    const [above, divider] = describeNote("一段文字\n---");
+    expect(above?.kind).toBe("body");
+    expect(divider?.kind).toBe("divider");
+    expect(describeNote("一段文字\n===").map((line) => line.kind)).toEqual(["body", "body"]);
+  });
+
   test("**text** is strong; its ** stay as faint marks", () => {
     expect(describeLine("**粗體**")).toEqual({
       kind: "body",
@@ -162,7 +208,7 @@ describe("describing a line for rendering", () => {
     });
 
     test("delimiters that are never closed are plain text", () => {
-      for (const text of ["**粗體", "*斜體", "斜體*", "`code", "**", "****", "a ** b"]) {
+      for (const text of ["**粗體", "*斜體", "斜體*", "`code", "**", "a****b", "a ** b"]) {
         expect(shape(text)).toBe(text);
       }
       expect(shape("``a`")).toBe("``a`");
@@ -232,6 +278,57 @@ describe("describing a line for rendering", () => {
       expect(shape("\\`a`")).toBe("\\`a`");
     });
 
+    test("==text== is highlight; its == stay as faint marks", () => {
+      expect(shape("這是==重點==喔")).toBe("這是[==]{highlight:重點}[==]喔");
+      expect(shape("==highlight== this")).toBe("[==]{highlight:highlight}[==] this");
+    });
+
+    test("~~text~~ is strike; its ~~ stay as faint marks", () => {
+      expect(shape("~~刪掉~~了")).toBe("[~~]{strike:刪掉}[~~]了");
+    });
+
+    test("== and ~~ follow the emphasis rules: one line, unclosed or unflanked is plain", () => {
+      for (const text of ["==重點", "重點==", "~~刪", "a == b == c", "~~ x ~~", "a==b==c"]) {
+        expect(shape(text)).toBe(text);
+      }
+      // Only runs of exactly two pair; = and ~ never pair with each other.
+      expect(shape("===a===")).toBe("===a===");
+      expect(shape("~a~")).toBe("~a~");
+      expect(shape("==a~~")).toBe("==a~~");
+      expect(shape("\\==a==")).toBe("\\==a==");
+      const [first] = parseNoteText("==開頭\n結尾==").lines.map(({ text }) => shape(text));
+      expect(first).toBe("==開頭");
+    });
+
+    test("== and ~~ nest with strong, em and code either way", () => {
+      expect(shape("==**粗**==")).toBe("[==][**]{highlight+strong:粗}[**][==]");
+      expect(shape("**==亮==**")).toBe("[**][==]{strong+highlight:亮}[==][**]");
+      expect(shape("~~*斜*~~")).toBe("[~~][*]{strike+em:斜}[*][~~]");
+      expect(shape("==~~兩者~~==")).toBe("[==][~~]{highlight+strike:兩者}[~~][==]");
+      expect(shape("~~`code`~~")).toBe("[~~][`]{strike+code:code}[`][~~]");
+      expect(shape("`==a==`")).toBe("[`]{code:==a==}[`]");
+      expect(shape("**a ~~b** c~~")).toBe("[**]{strong:a ~~b}[**] c~~");
+    });
+
+    test("a table row's | are faint marks; the rest of the row is ordinary text", () => {
+      expect(describeLine("| 名稱 | **值** |").kind).toBe("body");
+      expect(shape("| 名稱 | **值** |")).toBe("[|] 名稱 [|] [**]{strong:值}[**] [|]");
+      expect(shape("  |a|b")).toBe("  [|]a[|]b");
+      // An escaped | or one inside a code span is cell text.
+      expect(shape("| a \\| b | `x|y` |")).toBe("[|] a \\| b [|] [`]{code:x|y}[`] [|]");
+    });
+
+    test("a table's delimiter row is faint marks throughout", () => {
+      for (const text of ["|---|---|", "| :--- | ---: |", "--- | ---", "|:-:|"]) {
+        expect(shape(text)).toBe(`[${text}]`);
+      }
+    });
+
+    test("| in a line that does not start like a table row is plain text", () => {
+      expect(shape("a | b")).toBe("a | b");
+      expect(shape("    | 程式碼縮排")).toBe("    | 程式碼縮排");
+    });
+
     test("heading text carries inline styles too", () => {
       expect(shape("## **粗** 標題")).toBe("(## )[**]{strong:粗}[**] 標題");
     });
@@ -241,6 +338,106 @@ describe("describing a line for rendering", () => {
       expect(first).toEqual(describeLine("*開頭"));
       expect(first?.spans.map((span) => span.role)).toEqual(["text"]);
       expect(second?.spans.map((span) => span.role)).toEqual(["text"]);
+    });
+  });
+
+  describe("lists", () => {
+    test("a line starting with -, * or + and a space is an unordered list item", () => {
+      expect(describeLine("- 項目")).toEqual({
+        kind: "list-item",
+        ordered: false,
+        level: 1,
+        marker: { from: 0, to: 1 },
+        spans: [
+          { from: 0, to: 1, role: "line-mark", styles: [] },
+          { from: 1, to: 2, role: "hanging-space", styles: [] },
+          { from: 2, to: 4, role: "text", styles: [] },
+        ],
+      });
+      for (const text of ["* 項目", "+ 項目", "-\t項目", "- "]) {
+        expect(describeLine(text)).toMatchObject({ kind: "list-item", ordered: false, level: 1 });
+      }
+    });
+
+    test("a marker needs a space or tab after it, so - alone, -x and -- are body text", () => {
+      for (const text of ["-", "-項目", "--", "1.", "1.項目", "a. 項目", "1234567890. 太長"]) {
+        expect(describeLine(text).kind).toBe("body");
+      }
+    });
+
+    test("one to nine digits and . or ) start an ordered list item", () => {
+      expect(describeLine("10. 第十項")).toEqual({
+        kind: "list-item",
+        ordered: true,
+        level: 1,
+        marker: { from: 0, to: 3 },
+        spans: [
+          { from: 0, to: 3, role: "line-mark", styles: [] },
+          { from: 3, to: 4, role: "hanging-space", styles: [] },
+          { from: 4, to: 7, role: "text", styles: [] },
+        ],
+      });
+      expect(describeLine("1) 項目")).toMatchObject({ kind: "list-item", ordered: true });
+    });
+
+    test("the indent sets the level, one level per unit; a tab is always one level", () => {
+      const levels = (unit: number, ...lines: string[]) =>
+        lines.map((text) => {
+          const description = describeLine(text, unit);
+          return description.kind === "list-item" ? description.level : undefined;
+        });
+      expect(levels(2, "- 一", "  - 二", "    - 三", "   1. 二")).toEqual([1, 2, 3, 2]);
+      expect(levels(4, "- 一", "    - 二", "        - 三")).toEqual([1, 2, 3]);
+      for (const unit of [2, 4]) {
+        expect(levels(unit, "- 一", "\t- 二", "\t\t- 三")).toEqual([1, 2, 3]);
+      }
+    });
+
+    test("the indent unit is four spaces when every item is indented by fours, else two", () => {
+      expect(listIndentUnit(["- 一", "  - 二", "    - 三"])).toBe(2);
+      expect(listIndentUnit(["- 一", "    - 二", "        - 三"])).toBe(4);
+      expect(listIndentUnit(["1. 一", "   - 二", "     - 三"])).toBe(2);
+      expect(listIndentUnit(["- 一", "    - 二", "  - 二"])).toBe(2);
+      expect(listIndentUnit(["- 一", "\t- 二"])).toBe(2);
+      expect(listIndentUnit(["一段", " 縮排的正文", "- 一"])).toBe(2);
+      expect(listIndentUnit([])).toBe(2);
+    });
+
+    test("an item's marker and the indent before it are one line mark", () => {
+      expect(describeLine("  * 二").spans.slice(0, 2)).toEqual([
+        { from: 0, to: 3, role: "line-mark", styles: [] },
+        { from: 3, to: 4, role: "hanging-space", styles: [] },
+      ]);
+    });
+
+    test("an item's text carries inline styles", () => {
+      expect(describeLine("- **粗** 字").spans.slice(2)).toEqual([
+        { from: 2, to: 4, role: "mark", styles: ["strong"] },
+        { from: 4, to: 5, role: "text", styles: ["strong"] },
+        { from: 5, to: 7, role: "mark", styles: ["strong"] },
+        { from: 7, to: 9, role: "text", styles: [] },
+      ]);
+    });
+
+    test("an indented line without a marker continues the item whose text it lines up with", () => {
+      expect(describeLine("  延續")).toEqual({
+        kind: "list-continuation",
+        level: 1,
+        spans: [
+          { from: 0, to: 2, role: "hanging-space", styles: [] },
+          { from: 2, to: 4, role: "text", styles: [] },
+        ],
+      });
+      const level = (text: string, unit: number) => {
+        const description = describeLine(text, unit);
+        return description.kind === "list-continuation" ? description.level : undefined;
+      };
+      expect(level("   一的延續", 2)).toBe(1);
+      expect(level("    二的延續", 2)).toBe(2);
+      expect(level("      二的延續", 4)).toBe(2);
+      expect(level("\t二的延續", 2)).toBe(1);
+      expect(level("\t\t三的延續", 4)).toBe(2);
+      expect(describeLine(" 一格").kind).toBe("body");
     });
   });
 

@@ -20,12 +20,23 @@ export {
 } from "./note-text.ts";
 export { type BlockLine, type BlockPart, codeBlockContent, scanBlocks } from "./blocks.ts";
 export {
+  DEFAULT_INDENT_UNIT,
   describeLine,
   headingMarkEnd,
+  listIndentUnit,
   type HeadingLevel,
   type InlineStyle,
+  type Link,
   type LineDescription,
   type Span,
   type SpanRole,
+  type TextRange,
 } from "./line-description.ts";
-export { caret, isCollapsed, orderedRange, type Position, type Selection } from "./selection.ts";
+export {
+  caret,
+  isCollapsed,
+  orderedRange,
+  type Position,
+  type Selection,
+  selectionTouches,
+} from "./selection.ts";

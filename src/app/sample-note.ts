@@ -1,7 +1,9 @@
 /**
  * The note `/` opens with: about two thousand characters of real-sounding
  * writing that touches every case the editor has to get right (headings,
- * mixed Chinese and English, emphasis, inline code, a code block, long wrapping
+ * mixed Chinese and English, emphasis, inline code, highlight and
+ * strikethrough, dividers (one right under a paragraph), a table, lists
+ * (nested, ordered, with continuation lines), a code block, long wrapping
  * paragraphs, line breaks, runs of blank lines, and Markdown that is not
  * rendered yet). Reloading the page starts from it again.
  */
@@ -43,6 +45,23 @@ rsync -av --delete ~/notes/ /Volumes/backup/notes/ --exclude ".DS_Store" --exclu
 - 讀到好的段落就抄下來，附上出處，例如 [William Zinsser 的 On Writing Well](https://example.com/on-writing-well)。
 - 跟今天有關的零碎念頭，丟進 [[每日筆記]]，不要硬塞進正在寫的文章。
 
+每個星期六早上的流程大概是這樣：
+
+1. 到店裡先點咖啡，等咖啡的時候打開上週留下的問題。
+2. 寫兩個小時，中間只起身一次。
+   如果那天特別順，就不起身，一口氣寫到時間到。
+3. 收拾以前，花五分鐘列下週要寫的東西：
+   - 還沒寫完的段落
+     - 卡住的地方，寫下卡在哪裡
+   - 這週讀到、想回應的文章
+10. 最後一步編了第十號，看看兩位數的編號會不會對齊。
+
+帶去咖啡店的東西：
+
+* 筆電和充電器
++ 一本紙本筆記
+	- 用 Tab 縮排的一支筆
+
 這些習慣都不是一開始就有的，而是寫壞了很多次以後慢慢留下來的。尤其是第一條，我花了大半年才真的做到：以前每寫一句就想回頭改，一個早上過去，只留下三段反覆修改到失去生氣的文字。後來我強迫自己第一遍只准往前寫，錯字、重複、不通順的地方一律先放著，等整篇的骨架出來以後再一起處理。結果不但寫得比較快，改出來的文章也比較有一致的語氣，因為它是在同一口氣裡寫完的，而不是一句一句拼起來的。
 
 
@@ -65,9 +84,25 @@ rsync -av --delete ~/notes/ /Volumes/backup/notes/ --exclude ".DS_Store" --exclu
 
 後來我在 Anne Lamott 的書裡讀到 *shitty first drafts* 這個說法，才知道原來大家都一樣。她說每個作家的初稿都很糟，差別只在於有沒有讓它存在。這句話我抄在紙本筆記的第一頁，**卡住的時候就翻回去看**。
 
+## 改稿的記號
+
+重讀草稿的時候，我會把想留下的句子標成==螢光==，把決定刪掉的先劃成~~刪除線~~，不急著真的刪，隔一週再看一次。標記也可以疊在一起，例如 **==最重要的那一句==**，或是 ~~*一時興起的比喻*~~。每一輪改稿的狀態，記在一張小表格裡：
+
+| 篇名 | 字數 | 狀態 |
+|---|---:|---|
+| 在咖啡店寫字的一年 | 2400 | ==改第二輪== |
+| 紙本筆記的用法 | 900 | ~~放棄~~ |
+
+改完一輪，就在筆記最後加一條分隔線，下面寫給下一輪的自己。
+---
+
+***
+
 ## 還想試的事
 
 明年想試著每個月寫一篇比較長的文章，大約三、四千字，題目先不設限。另外也想把這一年的筆記重新讀一遍，挑出幾篇改寫成可以給別人看的版本。數學課的時候老師說過 2*3*4 的答案是二十四，那種簡單直接的感覺，也是我希望自己的文章能有的樣子。
+
+想讀的書先記在這裡：[Bird by Bird](https://example.com/bird-by-bird "Anne Lamott") 和 [**《寫作這回事》**](https://example.com/on-writing)。咖啡店的菜單放在 https://example.com/menu，偶爾會換季節限定的豆子。
 
 最後記一件小事：咖啡店的老闆上個月換了新的豆子，酸味比較明亮，**我還在習慣**。也許明年的這個時候，我會覺得以前的豆子太苦了也說不定。
 `;

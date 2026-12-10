@@ -201,6 +201,27 @@ describe("describing a line for rendering", () => {
     );
   });
 
+  test("a blank line always separates paragraphs; a single newline never does", () => {
+    const filled = lineText.filter((text) => text.trim() !== "");
+    const gap = fc.constantFrom("", " ", "\t", "  \t ");
+    fc.assert(
+      fc.property(
+        fc.array(fc.array(filled, { minLength: 1, maxLength: 4 }), { minLength: 1, maxLength: 4 }),
+        gap,
+        (paragraphs, blank) => {
+          const raw = paragraphs.map((lines) => lines.join("\n")).join(`\n${blank}\n`);
+          // Group the lines back into paragraphs, starting a new one at each blank line.
+          const found: string[][] = [[]];
+          for (const line of raw.split("\n")) {
+            if (describeLine(line).kind === "blank") found.push([]);
+            else found.at(-1)?.push(line);
+          }
+          expect(found).toEqual(paragraphs);
+        },
+      ),
+    );
+  });
+
   test("a line's description depends only on that line: changing other lines leaves it alone", () => {
     fc.assert(
       fc.property(

@@ -46,6 +46,22 @@ describe("inline styles", () => {
     expect(styleAt(view, 0, 10).color).toBe(INK_FAINT);
   });
 
+  test("the kai face matches the text's weight: Light for body text, Bold for bold and headings", () => {
+    mount("*斜體*");
+    const kaiFaces = new Map<string, string>();
+    for (const sheet of document.styleSheets) {
+      for (const rule of sheet.cssRules) {
+        if (rule instanceof CSSFontFaceRule && rule.style.fontFamily.includes("Kushi Kai")) {
+          kaiFaces.set(rule.style.fontWeight, rule.style.getPropertyValue("src"));
+        }
+      }
+    }
+    expect([...kaiFaces.keys()].toSorted()).toEqual(["300", "400", "700"]);
+    expect(kaiFaces.get("300")).toContain('local("LXGW WenKai TC Light")');
+    expect(kaiFaces.get("400")).toContain('local("LXGW WenKai TC Regular")');
+    expect(kaiFaces.get("700")).toContain('local("LXGW WenKai TC Bold")');
+  });
+
   test("`code` is mono at .88em on code-bg, its backticks faint", () => {
     const view = mount("用 `git log` 看");
     const code = styleAt(view, 0, 3);

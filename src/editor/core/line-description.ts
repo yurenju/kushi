@@ -151,7 +151,7 @@ export type LineDescription =
   | { readonly kind: BlockKind; readonly part: BlockPart; readonly spans: readonly Span[] };
 
 /** How many columns one level of list indent is in a note; a tab is always one level. */
-export const DEFAULT_INDENT_UNIT = 2;
+const DEFAULT_INDENT_UNIT = 2;
 
 const BLANK = /^[ \t]*$/;
 
@@ -207,10 +207,16 @@ const WIDE_INDENT_UNIT = 4;
  * two (`DEFAULT_INDENT_UNIT`). So notes indented by two or by four spaces
  * both nest one level per step, and items under `1. ` indented by three
  * fall between levels and round down. A tab is one level whatever the unit.
+ * Lines in a block (`blocks`, from `scanBlocks`) are not list items, so a
+ * code block or the frontmatter's `  - tag` never sets the unit.
  */
-export const listIndentUnit = (lines: Iterable<string>): number => {
+export const listIndentUnit = (
+  lines: readonly string[],
+  blocks: readonly (BlockLine | undefined)[] = [],
+): number => {
   let wide = false;
-  for (const text of lines) {
+  for (const [index, text] of lines.entries()) {
+    if (blocks[index] !== undefined) continue;
     const match = LIST_ITEM.exec(text);
     if (match === null || !isListItem(match)) continue;
     const indent = match[1] ?? "";
@@ -235,11 +241,7 @@ export const headingMarkEnd = (text: string): number | undefined =>
  */
 const taskMarkEnd = (text: string): number | undefined => {
   const from = quoteMarksOf(text)?.spans.at(-1)?.to ?? 0;
-  const list = LIST_ITEM.exec(text.slice(from));
-  if (list === null || !isListItem(list)) return undefined;
-  const contentFrom = from + list[0].length;
-  const box = TASK_BOX.exec(text.slice(contentFrom));
-  return box === null ? undefined : contentFrom + box[0].length;
+  return listMarksOf(text, from)?.task?.textFrom;
 };
 
 /**
@@ -247,11 +249,50 @@ const taskMarkEnd = (text: string): number | undefined => {
  * opening mark hangs outside the text, drawn as something else (a heading's
  * level marker, a task's box), and shows as its raw source while the caret
  * is at the line's start: a heading's `#`s and the spaces after them, or a
- * task's indent, marker, box and spaces. Only the line's own text is read;
- * a line in a code block has none, which the caller has to check.
+ * task's indent, marker, box and spaces. Only the line's own text is read,
+ * so a line in a block (a code block or the frontmatter) is not told apart:
+ * `openingMarkEnd` in opening-mark.ts is the one that knows the note.
  */
-export const openingMarkEnd = (text: string): number | undefined =>
+export const textOpeningMarkEnd = (text: string): number | undefined =>
   headingMarkEnd(text) ?? taskMarkEnd(text);
+
+/** The marks a list item starts with, as `listMarksOf` reads them. */
+type ListMarks = {
+  /** The indent before the marker. */
+  readonly indent: string;
+  /** The marker itself: `-`, `*`, `+`, or the number and its `.` or `)`. */
+  readonly marker: TextRange;
+  readonly ordered: boolean;
+  /** Where the item's content starts, after the spaces that follow the marker. */
+  readonly contentFrom: number;
+  /** The task's box when the content starts with one, and where its text starts after it. */
+  readonly task?: { readonly box: TextRange; readonly checked: boolean; readonly textFrom: number };
+};
+
+/**
+ * The list item marks `text` has from `from` on (after its quote marks, if
+ * any), or undefined when that part is not a list item. The one place a
+ * list marker and a task's box are parsed.
+ */
+const listMarksOf = (text: string, from: number): ListMarks | undefined => {
+  const list = LIST_ITEM.exec(text.slice(from));
+  if (list === null || !isListItem(list)) return undefined;
+  const indent = list[1] ?? "";
+  const markerFrom = from + indent.length;
+  const marker = { from: markerFrom, to: markerFrom + (list[2] ?? list[3] ?? "").length };
+  const contentFrom = from + list[0].length;
+  const marks = { indent, marker, ordered: list[3] !== undefined, contentFrom };
+  const box = TASK_BOX.exec(text.slice(contentFrom));
+  if (box === null) return marks;
+  return {
+    ...marks,
+    task: {
+      box: { from: contentFrom, to: contentFrom + 3 },
+      checked: box[1] !== " ",
+      textFrom: contentFrom + box[0].length,
+    },
+  };
+};
 
 /**
  * The `|`s of a table row that separate its cells: not escaped and not inside
@@ -449,7 +490,20 @@ const describeQuote = (text: string, quote: QuoteMarks, indentUnit: number): Lin
   };
 };
 
-type ListLine = Extract<LineDescription, { kind: "list-item" | "task" | "list-continuation" }>;
+/** A line in a list: one that starts an item, or one that continues an item above it. */
+export type ListLine = Extract<
+  LineDescription,
+  { kind: "list-item" | "task" | "list-continuation" }
+>;
+
+/** A line that starts a list item: a list item or a task. */
+export type ItemLine = Extract<LineDescription, { kind: "list-item" | "task" }>;
+
+export const isItemLine = (description: LineDescription): description is ItemLine =>
+  description.kind === "list-item" || description.kind === "task";
+
+export const isListLine = (description: LineDescription): description is ListLine =>
+  isItemLine(description) || description.kind === "list-continuation";
 
 /**
  * How to draw `text` from `from` on (after its quote marks, if any) when
@@ -458,25 +512,19 @@ type ListLine = Extract<LineDescription, { kind: "list-item" | "task" | "list-co
  */
 const describeListLine = (text: string, from: number, indentUnit: number): ListLine | undefined => {
   const rest = text.slice(from);
-  const list = LIST_ITEM.exec(rest);
-  if (list !== null && isListItem(list)) {
-    const indent = list[1] ?? "";
-    const markerFrom = from + indent.length;
-    const marker = { from: markerFrom, to: markerFrom + (list[2] ?? list[3] ?? "").length };
-    const contentFrom = from + list[0].length;
-    const level = Math.floor(columnsOf(indent, indentUnit) / indentUnit) + 1;
-    const ordered = list[3] !== undefined;
-    const task = TASK_BOX.exec(text.slice(contentFrom));
-    if (task !== null) {
-      const box = { from: contentFrom, to: contentFrom + 3 };
-      const textFrom = contentFrom + task[0].length;
+  const marks = listMarksOf(text, from);
+  if (marks !== undefined) {
+    const { marker, ordered, contentFrom, task } = marks;
+    const level = Math.floor(columnsOf(marks.indent, indentUnit) / indentUnit) + 1;
+    if (task !== undefined) {
+      const { box, checked, textFrom } = task;
       const spans: Span[] = [{ from, to: box.to, role: "task-mark", styles: [] }];
       if (textFrom > box.to) {
         spans.push({ from: box.to, to: textFrom, role: "hanging-space", styles: [] });
       }
       return {
         kind: "task",
-        checked: task[1] !== " ",
+        checked,
         ordered,
         level,
         marker,

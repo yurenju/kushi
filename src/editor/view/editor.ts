@@ -5,7 +5,7 @@ import "@fontsource/lxgw-wenkai-tc/300.css";
 import "@fontsource/lxgw-wenkai-tc/400.css";
 import "@fontsource/lxgw-wenkai-tc/700.css";
 import "./editor.css";
-import { fromPromise } from "../../lib/result/index.ts";
+import { fromPromise, match } from "../../lib/result/index.ts";
 import {
   applyCommand,
   caret as caretAt,
@@ -13,11 +13,10 @@ import {
   type Command,
   createState,
   type EditorState,
+  openingMarkEnd,
   openingMarkLineStart,
-  openingMarkEndAt,
   indentsItems,
   isCollapsed,
-  lineText,
   type Position,
   type Selection,
   selectAll,
@@ -25,6 +24,7 @@ import {
   serializeNoteText,
   setSelection,
   stepInOpeningMark,
+  taskBoxOf,
 } from "../core/index.ts";
 import { createCaret } from "./caret.ts";
 import { type Composition, endComposition, startComposition } from "./composition.ts";
@@ -137,13 +137,12 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
   const motionTarget = (motion: Motion, selection: Selection): Position | undefined => {
     const { focus } = selection;
     if (motion === "lineStart") {
-      const focusLine = lineText(state.note, focus.line);
-      const markEnd = openingMarkEndAt(state.note, focus.line);
+      const markEnd = openingMarkEnd(state.note, focus.line);
       if (markEnd === undefined) return undefined;
       if (focus.column > markEnd && !onSameRow(element, focus, { ...focus, column: markEnd })) {
         return undefined;
       }
-      const column = openingMarkLineStart(focusLine, focus.column);
+      const column = openingMarkLineStart(state.note, focus);
       return column === undefined ? undefined : { ...focus, column };
     }
     return stepInOpeningMark(state.note, focus, motion === "left" ? "backward" : "forward");
@@ -178,7 +177,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     },
     onMarkerPress: (position, extend) => {
       // A task's box only checks or unchecks it: the caret and the focus stay where they are.
-      if (lineElementsOf(element)[position.line]?.dataset["kind"] === "task") {
+      if (taskBoxOf(state.note, position.line) !== undefined) {
         applyAndRender({ _tag: "ToggleTask", line: position.line }, state.selection);
         return;
       }
@@ -232,10 +231,16 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     if (opening == null) return;
     const line = lineElementsOf(element).findIndex((candidate) => candidate === opening);
     const content = codeBlockContent(state.note, line);
-    // A failed write leaves nothing to undo: the note is unchanged, and pressing again retries.
     void fromPromise(
       () => navigator.clipboard.writeText(content),
       (cause) => new ClipboardWriteFailed(cause),
+    ).then((result) =>
+      match(result, {
+        Ok: () => {},
+        // No message for a failed write: the note is unchanged, nothing is
+        // left to undo, and pressing the button again retries.
+        Err: ({ error }) => match(error, { ClipboardWriteFailed: () => {} }),
+      }),
     );
   };
   element.addEventListener("mousedown", onMouseDown);

@@ -3,10 +3,10 @@ import { parseNoteText } from "./note-text.ts";
 import { caret, type Selection } from "./selection.ts";
 import {
   openingMarkLineStart,
-  openingMarkEndAt,
+  openingMarkEnd,
   linesShowingSource,
   stepInOpeningMark,
-} from "./heading-motion.ts";
+} from "./opening-mark.ts";
 
 const range = (anchor: [number, number], focus: [number, number]): Selection => ({
   anchor: { line: anchor[0], column: anchor[1] },
@@ -46,21 +46,31 @@ describe("stepInOpeningMark", () => {
   });
 });
 
+/** Where Home moves the caret from `column` on the one-line note `text`. */
+const lineStart = (text: string, column: number) =>
+  openingMarkLineStart(parseNoteText(text), { line: 0, column });
+
 describe("openingMarkLineStart", () => {
   test("from the heading text, goes to the start of the text", () => {
-    expect(openingMarkLineStart("# 在咖啡店", 4)).toBe(2);
-    expect(openingMarkLineStart("## 標題", 5)).toBe(3);
+    expect(lineStart("# 在咖啡店", 4)).toBe(2);
+    expect(lineStart("## 標題", 5)).toBe(3);
   });
 
   test("from the start of the text or inside the mark, goes to column 0", () => {
-    expect(openingMarkLineStart("# 在咖啡店", 2)).toBe(0);
-    expect(openingMarkLineStart("# 在咖啡店", 1)).toBe(0);
-    expect(openingMarkLineStart("# 在咖啡店", 0)).toBe(0);
+    expect(lineStart("# 在咖啡店", 2)).toBe(0);
+    expect(lineStart("# 在咖啡店", 1)).toBe(0);
+    expect(lineStart("# 在咖啡店", 0)).toBe(0);
   });
 
   test("is undefined on a line that is not a heading", () => {
-    expect(openingMarkLineStart("正文", 2)).toBeUndefined();
-    expect(openingMarkLineStart("#標題", 2)).toBeUndefined();
+    expect(lineStart("正文", 2)).toBeUndefined();
+    expect(lineStart("#標題", 2)).toBeUndefined();
+  });
+
+  test("is undefined on a # line inside a code block", () => {
+    expect(openingMarkLineStart(parseNoteText("```\n# x\n```"), { line: 1, column: 3 })).toBe(
+      undefined,
+    );
   });
 });
 
@@ -102,7 +112,7 @@ describe("a # line inside a code block", () => {
   const note = parseNoteText("正文\n```sh\n# comment\n```");
 
   test("is not a heading: the browser moves the caret through it", () => {
-    expect(openingMarkEndAt(note, 2)).toBeUndefined();
+    expect(openingMarkEnd(note, 2)).toBeUndefined();
     expect(stepInOpeningMark(note, { line: 2, column: 1 }, "forward")).toBeUndefined();
     expect(stepInOpeningMark(note, { line: 1, column: 5 }, "forward")).toBeUndefined();
   });
@@ -113,7 +123,7 @@ describe("a # line inside a code block", () => {
   });
 
   test("outside a block, the same line is a heading", () => {
-    expect(openingMarkEndAt(parseNoteText("# comment"), 0)).toBe(2);
+    expect(openingMarkEnd(parseNoteText("# comment"), 0)).toBe(2);
   });
 });
 
@@ -121,10 +131,10 @@ describe("a task's opening mark", () => {
   const note = parseNoteText("正文\n- [ ] 任務\n  - [x] 二\n```\n- [ ] 程式碼\n```");
 
   test("is its indent, marker, box and the spaces after it", () => {
-    expect(openingMarkEndAt(note, 1)).toBe(6);
-    expect(openingMarkEndAt(note, 2)).toBe(8);
-    expect(openingMarkEndAt(parseNoteText("- 清單"), 0)).toBeUndefined();
-    expect(openingMarkEndAt(note, 4)).toBeUndefined();
+    expect(openingMarkEnd(note, 1)).toBe(6);
+    expect(openingMarkEnd(note, 2)).toBe(8);
+    expect(openingMarkEnd(parseNoteText("- 清單"), 0)).toBeUndefined();
+    expect(openingMarkEnd(note, 4)).toBeUndefined();
   });
 
   test("the caret stops at every column of it, and enters it at column 0 from the line above", () => {
@@ -136,12 +146,12 @@ describe("a task's opening mark", () => {
       line: 1,
       column: 0,
     });
-    expect(openingMarkLineStart("- [ ] 任務", 8)).toBe(6);
-    expect(openingMarkLineStart("- [ ] 任務", 6)).toBe(0);
+    expect(lineStart("- [ ] 任務", 8)).toBe(6);
+    expect(lineStart("- [ ] 任務", 6)).toBe(0);
   });
 
   test("in a quote, it starts at the line start and ends after the box", () => {
-    expect(openingMarkEndAt(parseNoteText("> - [ ] 引用"), 0)).toBe(8);
+    expect(openingMarkEnd(parseNoteText("> - [ ] 引用"), 0)).toBe(8);
   });
 
   test("shows its source with the caret in it or a selection over it", () => {
@@ -157,7 +167,7 @@ describe("a # line inside frontmatter", () => {
   const note = parseNoteText("---\n# comment\n---\n# 標題");
 
   test("is not a heading: the browser moves the caret through it", () => {
-    expect(openingMarkEndAt(note, 1)).toBeUndefined();
+    expect(openingMarkEnd(note, 1)).toBeUndefined();
     expect(stepInOpeningMark(note, { line: 1, column: 1 }, "forward")).toBeUndefined();
     expect(stepInOpeningMark(note, { line: 0, column: 3 }, "forward")).toBeUndefined();
   });
@@ -168,7 +178,7 @@ describe("a # line inside frontmatter", () => {
   });
 
   test("a heading after the frontmatter is still a heading", () => {
-    expect(openingMarkEndAt(note, 3)).toBe(2);
+    expect(openingMarkEnd(note, 3)).toBe(2);
     expect(linesShowingSource(note, caret(3, 0))).toEqual([3]);
   });
 });

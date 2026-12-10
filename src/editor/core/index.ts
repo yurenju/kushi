@@ -24,14 +24,12 @@ export {
   type BlockLine,
   type BlockPart,
   codeBlockContent,
+  sameBlockLine,
   scanBlocks,
 } from "./blocks.ts";
 export {
-  DEFAULT_INDENT_UNIT,
   describeLine,
-  headingMarkEnd,
-  openingMarkEnd,
-  listIndentUnit,
+  isListLine,
   type HeadingLevel,
   type InlineStyle,
   type Link,
@@ -40,12 +38,14 @@ export {
   type SpanRole,
   type TextRange,
 } from "./line-description.ts";
+export { taskBoxOf } from "./list-editing.ts";
+export { describeNoteLine, noteContextOf } from "./note-context.ts";
 export {
   openingMarkLineStart,
-  openingMarkEndAt,
+  openingMarkEnd,
   linesShowingSource,
   stepInOpeningMark,
-} from "./heading-motion.ts";
+} from "./opening-mark.ts";
 export {
   caret,
   isCollapsed,

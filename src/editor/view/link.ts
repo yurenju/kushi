@@ -1,9 +1,14 @@
+import { panic } from "../../lib/result/index.ts";
 import type { Position } from "../core/index.ts";
 import { positionFromDom } from "./dom-position.ts";
 import { isCommandKeyOnly } from "./input.ts";
 import { LINK_CLASS } from "./render.ts";
 
-/** Schemes a link may open. Anything else, such as `javascript:`, opens nothing. */
+/**
+ * Schemes a link may open. Anything else, such as `javascript:`, opens
+ * nothing. `mailto:` is beyond the spec's web links, kept because it only
+ * hands an address to the mail app.
+ */
 const OPENABLE_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 
 /**
@@ -30,11 +35,13 @@ export const attachLinkOpening = (root: HTMLElement): (() => void) => {
 /** The floating preview of a hovered link: its URL and 編輯 (see editor.css). */
 export const LINK_PREVIEW_CLASS = "kushi-link-preview";
 
-/** How long the pointer may be off both the link and its preview before the preview hides. */
+/**
+ * How long the pointer may be off both the link and its preview before the
+ * preview hides: long enough to cross the gap between them. Not a design
+ * token: it is a pointer tolerance, never seen as motion, so design-system.md
+ * has nothing to say about it.
+ */
 const HIDE_DELAY_MS = 150;
-
-/** The hover delay when the `--duration-hover-delay` token is missing. */
-const DEFAULT_HOVER_DELAY_MS = 500;
 
 /** A CSS time, such as `500ms` or `0.5s`, in milliseconds. */
 const milliseconds = (time: string): number | undefined => {
@@ -49,7 +56,10 @@ const milliseconds = (time: string): number | undefined => {
  * `--duration-hover-delay`, its URL and 編輯 float below it. 編輯 calls
  * `onEdit` with the position at the end of the URL. The preview lives in
  * `layer`, outside the editable `root`, and is for the mouse only: any key
- * or press in the note hides it. Returns a function that stops listening.
+ * or press in the note, or any scroll (which would leave it floating away
+ * from its link), hides it. The spec only says when it shows; hiding on
+ * these is a choice, so the preview never covers text being typed.
+ * Returns a function that stops listening.
  */
 export const attachLinkPreview = (
   root: HTMLElement,
@@ -124,7 +134,7 @@ export const attachLinkPreview = (
     const pointer = { x: event.clientX, y: event.clientY };
     const delay =
       milliseconds(getComputedStyle(root).getPropertyValue("--duration-hover-delay")) ??
-      DEFAULT_HOVER_DELAY_MS;
+      panic("the --duration-hover-delay token is missing (see tokens.css)");
     showTimer = setTimeout(() => show(link, pointer), delay);
   };
   const onPointerOut = (event: PointerEvent) => {

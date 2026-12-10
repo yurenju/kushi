@@ -1,6 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { describeLine, headingMarkEnd, listIndentUnit, parseNoteText } from "./index.ts";
+import { describeLine, parseNoteText } from "./index.ts";
+import { headingMarkEnd, listIndentUnit } from "./line-description.ts";
 
 /** Text of one line, rich in the characters Markdown cares about. */
 const lineText = fc
@@ -555,6 +556,9 @@ describe("describing a line for rendering", () => {
     );
   });
 
+  // With the indent unit given. In a note, the unit is read from every line
+  // (see NoteContext), the one document-wide exception besides blocks; the
+  // property with both is in blocks.test.ts.
   test("a line's description depends only on that line: changing other lines leaves it alone", () => {
     fc.assert(
       fc.property(

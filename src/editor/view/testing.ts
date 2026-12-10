@@ -22,6 +22,8 @@ const TOKENS: Readonly<Record<string, string>> = {
   "--level-gap": "0.6em",
   "--indent": "1.5em",
   "--marker-gap": "0.5em",
+  "--task-box": "0.8em",
+  "--task-check-stroke": "1.5px",
   "--radius-xs": "2px",
   "--radius-sm": "3px",
   "--space-1": "4px",

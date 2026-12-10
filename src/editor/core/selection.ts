@@ -1,3 +1,5 @@
+import type { TextRange } from "./inline.ts";
+
 /**
  * A place between two characters: a line index and a column, counted in
  * UTF-16 code units into that line's text (the same unit the DOM uses).
@@ -26,11 +28,7 @@ export const isCollapsed = (selection: Selection): boolean =>
  * ends included: the caret is in it or right at its edges, or the
  * selection overlaps or covers it.
  */
-export const selectionTouches = (
-  selection: Selection,
-  line: number,
-  range: { readonly from: number; readonly to: number },
-): boolean => {
+export const selectionTouches = (selection: Selection, line: number, range: TextRange): boolean => {
   const { start, end } = orderedRange(selection);
   return (
     comparePositions(start, { line, column: range.to }) <= 0 &&

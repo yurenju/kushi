@@ -33,8 +33,9 @@ export type Command =
    */
   | { readonly _tag: "InsertLineBreak" }
   /**
-   * Shift+Enter: one newline. In a list item the new line stays in the item,
-   * indented so its text lines up with the item's.
+   * Shift+Enter: one newline. In a list item (quoted or not) the new line
+   * stays in the item, indented so its text lines up with the item's;
+   * anywhere else, a plain quote line included, it is just a newline.
    */
   | { readonly _tag: "InsertBreakInItem" }
   /**
@@ -157,6 +158,8 @@ const PASTED_URL = /^https?:\/\/\S+$/;
  * What pasting `text` writes in place of the selection: a link around the
  * selected text when `text` is a single URL and the selection is a
  * non-empty part of one line outside a code block, otherwise `text` itself.
+ * Only within one line, because links are found line by line: a link whose
+ * text spans lines would never be drawn as one.
  */
 const pastedText = (state: EditorState, text: string): string => {
   const { start, end } = orderedRange(state.selection);
@@ -172,6 +175,8 @@ const pastedText = (state: EditorState, text: string): string => {
 /**
  * A URL as a link destination. Bare, unless its parentheses do not balance
  * (or it holds `<` or `>`), which would end the link early: then in `<` `>`.
+ * The spec only asks for `[text](url)`; without the `<` `>` such a URL
+ * would leave a broken link, so this goes a step further on purpose.
  */
 const linkDestination = (url: string): string => {
   let depth = 0;
@@ -246,7 +251,7 @@ const continueItem = (note: NoteText, start: Position, end: Position): Edit => {
 const breakInItem = (note: NoteText, start: Position, end: Position): Edit => {
   const { marks } = joinedLine(note, start, end);
   const newline = preferredEnding(note);
-  if (marks === undefined || start.column < marks.contentFrom) {
+  if (marks?.breakIndent === undefined || start.column < marks.contentFrom) {
     return replaceRange(note, start, end, newline);
   }
   return replaceRange(note, start, end, newline + marks.breakIndent);

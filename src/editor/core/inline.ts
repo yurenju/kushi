@@ -40,6 +40,12 @@ export type ExternalLink = LinkParts & {
   readonly kind: "external";
   /** The destination with its `<` `>` and backslash escapes removed. */
   readonly url: string;
+  /**
+   * Where the URL ends in the line: before the destination's closing `>`
+   * when it is written in `<` `>`, else at the destination's end. Editing
+   * the link puts the caret here.
+   */
+  readonly urlEnd: number;
 };
 
 export type InternalLink = LinkParts & {
@@ -336,7 +342,7 @@ const linkTail = (
   text: string,
   from: number,
   to: number,
-): { destination: TextRange; url: string; end: number } | undefined => {
+): { destination: TextRange; url: string; urlEnd: number; end: number } | undefined => {
   if (text[from] !== "(") return undefined;
   const skipSpaces = (index: number) => {
     let next = index;
@@ -387,9 +393,11 @@ const linkTail = (
   }
   if (text[index] !== ")") return undefined;
   const raw = text.slice(destination.from, destination.to);
-  const unwrapped = raw.startsWith("<") ? raw.slice(1, -1) : raw;
+  const wrapped = raw.startsWith("<");
+  const unwrapped = wrapped ? raw.slice(1, -1) : raw;
   const url = unwrapped.replaceAll(/\\([!-/:-@[-`{-~])/g, "$1");
-  return { destination, url, end: index + 1 };
+  const urlEnd = wrapped ? destination.to - 1 : destination.to;
+  return { destination, url, urlEnd, end: index + 1 };
 };
 
 const BARE_URL_START = /^https?:\/\/./;
@@ -445,7 +453,9 @@ const internalLink = (text: string, from: number, to: number): InternalLink | un
   if (/[[\]]/.test(inside)) return undefined;
   const bar = inside.indexOf("|");
   const destination = { from: from + 2, to: bar === -1 ? close : from + 2 + bar };
-  // A heading in the same note, [[#heading]], shows without its #.
+  // A heading in the same note, [[#heading]], shows without its #: a
+  // leading › with no note before it would read as a stray mark. Beyond the
+  // spec, which only names [[note#heading]]; kept on purpose.
   const shown =
     bar !== -1
       ? { from: destination.to + 1, to: close }
@@ -527,6 +537,7 @@ export const parseInline = (text: string, from: number, to: number): Inline => {
         text: { from: opener.from + 1, to: index },
         destination: tail.destination,
         url: tail.url,
+        urlEnd: tail.urlEnd,
       };
       // Links do not contain links: drop bare URLs in its text, and no
       // earlier [ may open another.
@@ -549,6 +560,7 @@ export const parseInline = (text: string, from: number, to: number): Inline => {
           text: range,
           destination: range,
           url: line.slice(index, end),
+          urlEnd: end,
         });
         ranges.push({ ...range, style: "link" });
         index = end;

@@ -152,19 +152,27 @@ const pressedMarker = (event: MouseEvent): Element | undefined => {
 
 /**
  * The start of the hanging text the pointer at `x`, `y` is past, on the line
- * where the DOM selection's focus is: left of that text's outer edge, on the
- * row it hangs on or above it. Undefined anywhere else.
+ * where the DOM selection's focus is: of the line's hanging elements whose
+ * outer (left) edge the pointer is left of, the nearest one, on the row it
+ * hangs on or above it. A line can hang several, each at its own place (a
+ * nested quote's `>`s), and the one nearest the pointer is where the
+ * selection reaches. Undefined anywhere else.
  */
 const hangingStartPast = (root: HTMLElement, x: number, y: number): Position | undefined => {
   const focus = document.getSelection()?.focusNode ?? null;
   if (focus === null || !root.contains(focus)) return undefined;
   const element = focus instanceof Element ? focus : focus.parentElement;
   const line = element?.closest(`.${LINE_CLASS}`) ?? null;
-  const hanging = line?.querySelector(`:scope > [${HANGING_ATTRIBUTE}]`) ?? null;
-  if (hanging === null) return undefined;
-  const box = hanging.getBoundingClientRect();
-  if (x >= box.left || y >= box.bottom) return undefined;
-  return positionFromDom(root, hanging, 0);
+  if (line === null) return undefined;
+  let nearest: { element: Element; box: DOMRect } | undefined;
+  for (const hanging of line.querySelectorAll(`[${HANGING_ATTRIBUTE}]`)) {
+    const box = hanging.getBoundingClientRect();
+    if (x < box.left && (nearest === undefined || box.left < nearest.box.left)) {
+      nearest = { element: hanging, box };
+    }
+  }
+  if (nearest === undefined || y >= nearest.box.bottom) return undefined;
+  return positionFromDom(root, nearest.element, 0);
 };
 
 /**

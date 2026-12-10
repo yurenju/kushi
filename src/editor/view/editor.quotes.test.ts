@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { cdp, userEvent } from "vitest/browser";
 import { panic } from "../../lib/result/index.ts";
 import type { EditorView } from "./index.ts";
 import { lineAt, measureLayout, mountForTest as mount, placeCaret, unmountAll } from "./testing.ts";
@@ -159,5 +159,38 @@ describe("the layout does not jump", () => {
         expect(measureLayout(view.element), `at ${line}:${column}`).toEqual(before);
       }
     }
+  });
+});
+
+describe("dragging the mouse left over a nested quote's >s", () => {
+  test("selects from the > nearest the pointer on its right, not only once past the outermost", async () => {
+    const view = mount("> > 引用文字\n正文");
+    view.element.parentElement?.style.setProperty("padding-inline-start", "80px");
+    await placeCaret(view, 1, 0);
+    const frame = window.frameElement?.getBoundingClientRect() ?? { left: 0, top: 0 };
+    const line = lineAt(view, 0).getBoundingClientRect();
+    const y = line.top + line.height / 2;
+    const mouse = (type: "mousePressed" | "mouseMoved" | "mouseReleased", x: number) =>
+      cdp().send("Input.dispatchMouseEvent", {
+        type,
+        x: frame.left + x,
+        y: frame.top + y,
+        button: "left",
+        buttons: type === "mouseReleased" ? 0 : 1,
+        clickCount: 1,
+      });
+    const selected = (anchor: number, focus: number) => ({
+      anchor: { line: 0, column: anchor },
+      focus: { line: 0, column: focus },
+    });
+    await mouse("mousePressed", charBox(view, 0, 6).left + 1);
+    await expect.poll(() => view.state().selection).toEqual(selected(6, 6));
+    // Between the outer > and the inner one: the inner > and what follows it are selected.
+    await mouse("mouseMoved", charBox(view, 0, 2).left - 2);
+    await expect.poll(() => view.state().selection).toEqual(selected(6, 2));
+    // Past the outer >: the whole line from its start.
+    await mouse("mouseMoved", charBox(view, 0, 0).left - 10);
+    await expect.poll(() => view.state().selection).toEqual(selected(6, 0));
+    await mouse("mouseReleased", charBox(view, 0, 0).left - 10);
   });
 });

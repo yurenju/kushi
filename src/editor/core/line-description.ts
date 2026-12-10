@@ -52,6 +52,12 @@ export type Span = TextRange & {
   readonly role: SpanRole;
   readonly styles: readonly InlineStyle[];
   readonly link?: Link;
+  /**
+   * For a quote's `line-mark` (a `>`) and the `hanging-space` after it: the
+   * level whose text edge it hangs outside, counting from 1 at the first
+   * `>`. Absent on every other span, which hangs at the line's own text edge.
+   */
+  readonly hangLevel?: number;
 };
 
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
@@ -82,6 +88,13 @@ export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
  *   only their `|` and delimiter row are faint marks. Markdown that is not
  *   rendered yet (an embed, `![[ ]]`) is body text.
  *
+ * - `quote`: up to three spaces of indent, then `>`s, each further one
+ *   after at most one space or tab; `depth` is how many. Each `>` is a
+ *   `line-mark` hanging at its own level (`hangLevel`), the space after it a
+ *   `hanging-space`; the rest is quote text, even a `#` or `---`. A quote
+ *   line whose rest is a list item or continues one is a `list-item` or
+ *   `list-continuation` with a `quoteDepth`, its list level counted inside
+ *   the quote.
  * - `code-block`: a line of a closed code block. Its opening and closing
  *   lines (the ``` and the language name) are one faint `mark`; its content
  *   is one `text` span, shown as written, with nothing parsed.
@@ -92,15 +105,24 @@ export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 export type LineDescription =
   | { readonly kind: "blank" | "divider" | "body"; readonly spans: readonly Span[] }
   | { readonly kind: "heading"; readonly level: HeadingLevel; readonly spans: readonly Span[] }
+  | { readonly kind: "quote"; readonly depth: number; readonly spans: readonly Span[] }
   | {
       readonly kind: "list-item";
       readonly ordered: boolean;
       readonly level: number;
+      /** How many `>`s the item is quoted in; absent outside a quote. */
+      readonly quoteDepth?: number;
       /** The marker itself: `-`, `*`, `+`, or the number and its `.` or `)`. */
       readonly marker: TextRange;
       readonly spans: readonly Span[];
     }
-  | { readonly kind: "list-continuation"; readonly level: number; readonly spans: readonly Span[] }
+  | {
+      readonly kind: "list-continuation";
+      readonly level: number;
+      /** How many `>`s the line is quoted in; absent outside a quote. */
+      readonly quoteDepth?: number;
+      readonly spans: readonly Span[];
+    }
   | { readonly kind: "code-block"; readonly part: BlockPart; readonly spans: readonly Span[] };
 
 /** How many columns one level of list indent is in a note; a tab is always one level. */
@@ -285,36 +307,105 @@ export const describeLine = (
       ],
     };
   }
-  const list = LIST_ITEM.exec(text);
+  const quote = quoteMarksOf(text);
+  if (quote !== undefined) return describeQuote(text, quote, indentUnit);
+  return (
+    describeListLine(text, 0, indentUnit) ?? {
+      kind: "body",
+      spans: inlineSpans(text, 0, text.length),
+    }
+  );
+};
+
+/** A line's quote marks: how many `>`s it opens with, and their spans. */
+type QuoteMarks = { readonly depth: number; readonly spans: readonly Span[] };
+
+/** Up to three spaces of indent and a quote's first `>`. */
+const QUOTE_OPENING = /^ {0,3}>/;
+
+/** A space or tab after a quote's `>`, then the next `>`, either of them optional. */
+const QUOTE_NEXT = /^([ \t]?)(>?)/;
+
+/**
+ * The quote marks `text` opens with, or undefined when it is not a quote.
+ * Each `>` (the first with the indent before it) is a `line-mark` hanging at
+ * its own level, and the space or tab after it a `hanging-space`.
+ */
+const quoteMarksOf = (text: string): QuoteMarks | undefined => {
+  const opening = QUOTE_OPENING.exec(text);
+  if (opening === null) return undefined;
+  let depth = 1;
+  let at = opening[0].length;
+  const spans: Span[] = [{ from: 0, to: at, role: "line-mark", styles: [], hangLevel: depth }];
+  for (;;) {
+    const [, space = "", next = ""] = QUOTE_NEXT.exec(text.slice(at)) ?? [];
+    if (space !== "") {
+      spans.push({ from: at, to: at + 1, role: "hanging-space", styles: [], hangLevel: depth });
+      at += 1;
+    }
+    if (next === "") return { depth, spans };
+    depth += 1;
+    spans.push({ from: at, to: at + 1, role: "line-mark", styles: [], hangLevel: depth });
+    at += 1;
+  }
+};
+
+/**
+ * How to draw a quote line: its marks, then a list line or the quote's
+ * text. A heading or divider inside a quote is drawn as quote text.
+ */
+const describeQuote = (text: string, quote: QuoteMarks, indentUnit: number): LineDescription => {
+  const contentFrom = quote.spans.at(-1)?.to ?? panic("a quote has no marks");
+  const list = describeListLine(text, contentFrom, indentUnit);
+  if (list !== undefined) {
+    return { ...list, quoteDepth: quote.depth, spans: [...quote.spans, ...list.spans] };
+  }
+  return {
+    kind: "quote",
+    depth: quote.depth,
+    spans: [...quote.spans, ...inlineSpans(text, contentFrom, text.length)],
+  };
+};
+
+type ListLine = Extract<LineDescription, { kind: "list-item" | "list-continuation" }>;
+
+/**
+ * How to draw `text` from `from` on (after its quote marks, if any) when
+ * that part is a list item or continues one, or undefined when it is
+ * neither. Its spans start at `from`.
+ */
+const describeListLine = (text: string, from: number, indentUnit: number): ListLine | undefined => {
+  const rest = text.slice(from);
+  const list = LIST_ITEM.exec(rest);
   if (list !== null && isListItem(list)) {
     const indent = list[1] ?? "";
-    const marker = { from: indent.length, to: indent.length + (list[2] ?? list[3] ?? "").length };
-    const contentFrom = list[0].length;
+    const markerFrom = from + indent.length;
+    const marker = { from: markerFrom, to: markerFrom + (list[2] ?? list[3] ?? "").length };
+    const contentFrom = from + list[0].length;
     return {
       kind: "list-item",
       ordered: list[3] !== undefined,
       level: Math.floor(columnsOf(indent, indentUnit) / indentUnit) + 1,
       marker,
       spans: [
-        { from: 0, to: marker.to, role: "line-mark", styles: [] },
+        { from, to: marker.to, role: "line-mark", styles: [] },
         { from: marker.to, to: contentFrom, role: "hanging-space", styles: [] },
         ...inlineSpans(text, contentFrom, text.length),
       ],
     };
   }
-  const indent = LEADING_WHITESPACE.exec(text)?.[0] ?? "";
+  const indent = LEADING_WHITESPACE.exec(rest)?.[0] ?? "";
   const columns = columnsOf(indent, indentUnit);
   // An item's text starts at least two columns in (`- `), so a continuation does too.
-  if (columns >= 2) {
-    return {
-      kind: "list-continuation",
-      // The deepest item whose text starts at or before this line's: (level - 1) units, then `- `.
-      level: Math.floor((columns - 2) / indentUnit) + 1,
-      spans: [
-        { from: 0, to: indent.length, role: "hanging-space", styles: [] },
-        ...inlineSpans(text, indent.length, text.length),
-      ],
-    };
-  }
-  return { kind: "body", spans: inlineSpans(text, 0, text.length) };
+  // Outside a quote a line of whitespace alone is blank; inside one it is quote text.
+  if (columns < 2 || indent.length === rest.length) return undefined;
+  return {
+    kind: "list-continuation",
+    // The deepest item whose text starts at or before this line's: (level - 1) units, then `- `.
+    level: Math.floor((columns - 2) / indentUnit) + 1,
+    spans: [
+      { from, to: from + indent.length, role: "hanging-space", styles: [] },
+      ...inlineSpans(text, from + indent.length, text.length),
+    ],
+  };
 };

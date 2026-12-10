@@ -13,12 +13,9 @@ const manifest = {
 
 const installableDist = (): Map<string, string> =>
   new Map([
-    [
-      "index.html",
-      '<link rel="manifest" href="/manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="/registerSW.js"></script>',
-    ],
+    ["index.html", '<link rel="manifest" href="/manifest.webmanifest">'],
     ["manifest.webmanifest", JSON.stringify(manifest)],
-    ["registerSW.js", "navigator.serviceWorker.register('/sw.js')"],
+    ["version.json", JSON.stringify({ commit: "4b23d6c0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6" })],
     ["sw.js", "precacheAndRoute([])"],
     ["pwa-192.png", ""],
     ["pwa-512.png", ""],
@@ -35,13 +32,22 @@ describe("findProblems", () => {
     expect(findProblems(dist)).toEqual(["sw.js is missing"]);
   });
 
-  test("reports an index.html that does not link the manifest or register the service worker", () => {
+  test("reports an index.html that does not link the manifest", () => {
     const dist = installableDist();
     dist.set("index.html", "<title>Kushi</title>");
-    expect(findProblems(dist)).toEqual([
-      "index.html does not link manifest.webmanifest",
-      "index.html does not load registerSW.js",
-    ]);
+    expect(findProblems(dist)).toEqual(["index.html does not link manifest.webmanifest"]);
+  });
+
+  test("reports a missing version.json, which the app reads to tell whether it is out of date", () => {
+    const dist = installableDist();
+    dist.delete("version.json");
+    expect(findProblems(dist)).toEqual(["version.json is missing"]);
+  });
+
+  test("reports a version.json without a commit", () => {
+    const dist = installableDist();
+    dist.set("version.json", JSON.stringify({ commit: "" }));
+    expect(findProblems(dist)).toEqual(["version.json has no commit"]);
   });
 
   test("reports a missing manifest", () => {

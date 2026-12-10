@@ -68,9 +68,9 @@ describe("the root page", () => {
     expect(getComputedStyle(document.body).backgroundColor).toBe(paper);
   });
 
-  test("shows the short commit hash it was built from", async () => {
-    const container = await renderAt("/");
-    expect(container.querySelector("code")?.textContent).toMatch(/^[0-9a-f]{7}$/);
+  test("shows the short commit hash it was built from, as the button to the version panel", async () => {
+    await renderAt("/");
+    await expect.element(page.getByRole("button", { name: /^[0-9a-f]{7}$/ })).toBeVisible();
   });
 });
 

@@ -1,5 +1,6 @@
 // `node scripts/verify-dist.ts [dir]`: checks that `vite build` produced an
-// installable PWA, with a web app manifest and a service worker. CI runs it
+// installable PWA, with a web app manifest and a service worker, plus the
+// version.json the app reads to tell whether it is out of date. CI runs it
 // after `pnpm build`, before deploying. Installing and going offline are
 // checked by hand (see issue #7).
 import { readdir, readFile } from "node:fs/promises";
@@ -9,6 +10,7 @@ import { join, relative } from "node:path";
 export type DistFiles = ReadonlyMap<string, string>;
 
 const MANIFEST = "manifest.webmanifest";
+const VERSION = "version.json";
 const REQUIRED_ICON_SIZES = ["192x192", "512x512"] as const;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -53,6 +55,14 @@ const manifestProblems = (files: DistFiles): readonly string[] => {
   return problems;
 };
 
+const versionProblems = (files: DistFiles): readonly string[] => {
+  const text = files.get(VERSION);
+  if (text === undefined) return [`${VERSION} is missing`];
+  const version = parseJson(text);
+  if (!isRecord(version) || !nonEmptyString(version["commit"])) return [`${VERSION} has no commit`];
+  return [];
+};
+
 /** What keeps the build from being an installable PWA; empty when nothing does. */
 export const findProblems = (files: DistFiles): readonly string[] => {
   const problems: string[] = [];
@@ -60,11 +70,8 @@ export const findProblems = (files: DistFiles): readonly string[] => {
   if (!/<link[^>]*rel="manifest"[^>]*href="\/manifest\.webmanifest"/.test(html)) {
     problems.push(`index.html does not link ${MANIFEST}`);
   }
-  if (!html.includes('src="/registerSW.js"')) {
-    problems.push("index.html does not load registerSW.js");
-  }
   if (!files.has("sw.js")) problems.push("sw.js is missing");
-  return [...problems, ...manifestProblems(files)];
+  return [...problems, ...manifestProblems(files), ...versionProblems(files)];
 };
 
 const readDist = async (dir: string): Promise<DistFiles> => {

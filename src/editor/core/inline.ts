@@ -1,12 +1,12 @@
 /**
- * Inline Markdown on one line: code spans (`` ` ``) and emphasis (`*`, `**`),
- * found with CommonMark's rules (with the CJK-friendly emphasis amendment)
- * but never across lines. Characters that do not form a closed pair stay
- * plain text.
+ * Inline Markdown on one line: code spans (`` ` ``), emphasis (`*`, `**`),
+ * highlight (`==`) and strikethrough (`~~`), found with CommonMark's rules
+ * (with the CJK-friendly emphasis amendment) but never across lines.
+ * Characters that do not form a closed pair stay plain text.
  */
 
 /** How a range of a line is styled. */
-export type InlineStyle = "strong" | "em" | "code";
+export type InlineStyle = "strong" | "em" | "code" | "highlight" | "strike";
 
 /** A range `[from, to)` of a line's text, in UTF-16 code units. */
 export type TextRange = { readonly from: number; readonly to: number };
@@ -20,8 +20,21 @@ export type Inline = {
   readonly marks: readonly TextRange[];
 };
 
-/** A run of `*` that may open or close emphasis. */
+/** The characters whose runs open and close emphasis-like pairs. */
+type DelimiterChar = "*" | "=" | "~";
+
+/**
+ * Styles of the pairs `=` and `~` form. Unlike `*`, they pair only as runs
+ * of exactly two (`==`, `~~`); a run of another length is plain text.
+ */
+const PAIRED_STYLES: Readonly<Record<Exclude<DelimiterChar, "*">, InlineStyle>> = {
+  "=": "highlight",
+  "~": "strike",
+};
+
+/** A run of `*`, `==` or `~~` that may open or close a pair. */
 type Delimiter = {
+  readonly char: DelimiterChar;
   /** Where its unused `*`s start; closing uses them from the left. */
   from: number;
   /** How many of its `*`s are unused; opening uses them from the right. */
@@ -136,7 +149,7 @@ const isCjk = (char: string): boolean => {
 };
 
 /**
- * A run of `*`s from `from` to `to`, with CommonMark's flanking rules as
+ * A run of `char`s from `from` to `to`, with CommonMark's flanking rules as
  * amended by the CJK-friendly emphasis spec
  * (https://github.com/tats-u/markdown-cjk-friendly): punctuation next to a
  * delimiter stops it flanking only when neither neighbour is a CJK character,
@@ -148,7 +161,12 @@ const isCjk = (char: string): boolean => {
  * text. The amendment never changes the ASCII-only case, so the two rules
  * do not interact.
  */
-const classifyDelimiterRun = (text: string, from: number, to: number): Delimiter => {
+const classifyDelimiterRun = (
+  text: string,
+  char: DelimiterChar,
+  from: number,
+  to: number,
+): Delimiter => {
   const before = charBefore(text, from);
   const base = NON_EMOJI_VARIATION_SELECTOR.test(before)
     ? charBefore(text, from - before.length)
@@ -168,6 +186,7 @@ const classifyDelimiterRun = (text: string, from: number, to: number): Delimiter
     (!isPunctuation(base) || isWhitespace(after) || isPunctuation(after) || nextToCjk);
   const insideWord = ASCII_ALPHANUMERIC.test(before) && ASCII_ALPHANUMERIC.test(after);
   return {
+    char,
     from,
     length: to - from,
     originalLength: to - from,
@@ -196,7 +215,9 @@ const codeSpanEnd = (text: string, from: number, length: number): number | undef
 
 /**
  * CommonMark's "process emphasis": match each closer with the nearest
- * usable opener before it, `**` before `*`, and the rule of three.
+ * usable opener of the same character before it, `**` before `*`, and the
+ * rule of three. `==` and `~~` follow the same steps; each run of them is
+ * exactly two long, so the rule of three never applies to them.
  */
 const matchEmphasis = (
   delimiters: Delimiter[],
@@ -211,14 +232,21 @@ const matchEmphasis = (
       closerIndex += 1;
       continue;
     }
-    const key = `${closer.originalLength % 3}${closer.canOpen}`;
+    const key = `${closer.char}${closer.originalLength % 3}${closer.canOpen}`;
     const bottom = openersBottom.get(key) ?? -1;
     let openerIndex = closerIndex - 1;
     for (; openerIndex > bottom; openerIndex -= 1) {
       const opener = delimiters[openerIndex];
-      if (opener === undefined || opener.removed || !opener.canOpen || opener.length === 0) {
+      if (
+        opener === undefined ||
+        opener.char !== closer.char ||
+        opener.removed ||
+        !opener.canOpen ||
+        opener.length === 0
+      ) {
         continue;
       }
+      if (closer.char !== "*") break;
       const sum = opener.originalLength + closer.originalLength;
       const ruleOfThree =
         (opener.canClose || closer.canOpen) &&
@@ -239,11 +267,8 @@ const matchEmphasis = (
       { from: openEnd - used, to: openEnd },
       { from: closer.from, to: closer.from + used },
     );
-    ranges.push({
-      from: openEnd - used,
-      to: closer.from + used,
-      style: used === 2 ? "strong" : "em",
-    });
+    const style = closer.char === "*" ? (used === 2 ? "strong" : "em") : PAIRED_STYLES[closer.char];
+    ranges.push({ from: openEnd - used, to: closer.from + used, style });
     for (let between = openerIndex + 1; between < closerIndex; between += 1) {
       const skipped = delimiters[between];
       if (skipped !== undefined) skipped.removed = true;
@@ -279,7 +304,11 @@ export const parseInline = (text: string, from: number, to: number): Inline => {
       }
     } else if (char === "*") {
       const end = runEnd(line, index, "*");
-      delimiters.push(classifyDelimiterRun(line, index, end));
+      delimiters.push(classifyDelimiterRun(line, "*", index, end));
+      index = end;
+    } else if (char === "=" || char === "~") {
+      const end = runEnd(line, index, char);
+      if (end - index === 2) delimiters.push(classifyDelimiterRun(line, char, index, end));
       index = end;
     } else {
       index += 1;

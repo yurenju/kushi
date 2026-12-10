@@ -1,5 +1,10 @@
 import { panic } from "../../lib/result/index.ts";
-import { type InlineStyle, parseInline, type TextRange } from "./inline.ts";
+import {
+  type InlineStyle,
+  parseInline,
+  type StyledRange,
+  type TextRange,
+} from "./inline.ts";
 
 export type { InlineStyle } from "./inline.ts";
 
@@ -9,9 +14,10 @@ export type { InlineStyle } from "./inline.ts";
  * - `text`: content.
  * - `heading-mark`: a heading's opening `#`s with the indent before and the
  *   spaces after them. Drawn as the hanging level marker, not inline.
- * - `mark`: an inline delimiter (`**`, `*`, `` ` ``) of a closed pair, or a
- *   heading's closing `#`s. Always drawn, faint, so the layout never changes
- *   as the caret moves.
+ * - `mark`: an inline delimiter (`**`, `*`, `==`, `~~`, `` ` ``) of a closed
+ *   pair, a heading's closing `#`s, a divider's `---`, or a table row's `|`
+ *   and a table's delimiter row. Always drawn, faint,
+ *   so the layout never changes as the caret moves.
  */
 export type SpanRole = "text" | "heading-mark" | "mark";
 
@@ -36,16 +42,24 @@ export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
  * - `heading`: an ATX heading (`#` to `######`, then a space or the end of
  *   the line), as CommonMark has it. Its first span is the `heading-mark`;
  *   an optional closing sequence of `#`s at the end is a `mark`.
- * - `body`: ordinary text. Markdown that is not rendered yet (lists, links,
+ * - `divider`: a thematic break, as CommonMark has it (three or more `-`,
+ *   `*` or `_`, alone on the line). Its one span is a `mark`. `---` under a
+ *   paragraph is a divider too: Setext headings are not supported (ADR 0005).
+ * - `body`: ordinary text. Tables are body text too, not drawn as tables:
+ *   only their `|` and delimiter row are faint marks. Markdown that is not rendered yet (lists, links,
  *   `[[ ]]`) is body text.
  *
- * Headings and body text carry inline styles: code spans, `*em*`, `**strong**`.
+ * Headings and body text carry inline styles: code spans, `*em*`,
+ * `**strong**`, `==highlight==`, `~~strike~~`.
  */
 export type LineDescription =
-  | { readonly kind: "blank" | "body"; readonly spans: readonly Span[] }
+  | { readonly kind: "blank" | "divider" | "body"; readonly spans: readonly Span[] }
   | { readonly kind: "heading"; readonly level: HeadingLevel; readonly spans: readonly Span[] };
 
 const BLANK = /^[ \t]*$/;
+
+/** Up to three spaces of indent, then three or more of one of `-`, `*`, `_`, spaces and tabs between. */
+const DIVIDER = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 
 /** Up to three spaces of indent, one to six `#`, then spaces or tabs or the end of the line. */
 const HEADING_OPENING = /^ {0,3}#{1,6}(?:[ \t]+|$)/;
@@ -58,6 +72,15 @@ const HEADING_OPENING = /^ {0,3}#{1,6}(?:[ \t]+|$)/;
  */
 const HEADING_CLOSING = /(?:^|[ \t])(#+)[ \t]*$/;
 
+/**
+ * A table row, told from its own line alone: it starts with `|` after up to
+ * three spaces of indent. Rows written without a leading `|` stay plain.
+ */
+const TABLE_ROW = /^ {0,3}\|/;
+
+/** A table's delimiter row, such as `|---|:--:|`; it must hold at least one `|`. */
+const TABLE_DELIMITER_ROW = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+
 const LEVELS = [1, 2, 3, 4, 5, 6] as const;
 
 /**
@@ -68,11 +91,28 @@ export const headingMarkEnd = (text: string): number | undefined =>
   HEADING_OPENING.exec(text)?.[0].length;
 
 /**
+ * The `|`s of a table row that separate its cells: not escaped and not inside
+ * a code span. None when `text` is not a table row.
+ */
+const tableBars = (text: string, ranges: readonly StyledRange[]): TextRange[] => {
+  if (!TABLE_ROW.test(text)) return [];
+  const inCode = (index: number) =>
+    ranges.some((range) => range.style === "code" && range.from < index && index < range.to);
+  const bars: TextRange[] = [];
+  for (let index = text.indexOf("|"); index !== -1; index = text.indexOf("|", index + 1)) {
+    if (text[index - 1] !== "\\" && !inCode(index)) bars.push({ from: index, to: index + 1 });
+  }
+  return bars;
+};
+
+/**
  * The spans of `text[from, to)` with its inline styles, cut wherever a mark
  * or a styled range starts or ends. None when the range is empty.
  */
 const inlineSpans = (text: string, from: number, to: number): Span[] => {
-  const { ranges, marks } = parseInline(text, from, to);
+  const parsed = parseInline(text, from, to);
+  const { ranges } = parsed;
+  const marks = [...parsed.marks, ...tableBars(text, ranges)];
   const cuts = new Set([from, to]);
   for (const range of [...ranges, ...marks]) cuts.add(range.from).add(range.to);
   const points = [...cuts].toSorted((a, b) => a - b);
@@ -97,6 +137,12 @@ export const describeLine = (text: string): LineDescription => {
     const spans: Span[] =
       text === "" ? [] : [{ from: 0, to: text.length, role: "text", styles: [] }];
     return { kind: "blank", spans };
+  }
+  if (DIVIDER.test(text)) {
+    return { kind: "divider", spans: [{ from: 0, to: text.length, role: "mark", styles: [] }] };
+  }
+  if (text.includes("|") && TABLE_DELIMITER_ROW.test(text)) {
+    return { kind: "body", spans: [{ from: 0, to: text.length, role: "mark", styles: [] }] };
   }
   const markEnd = headingMarkEnd(text);
   if (markEnd !== undefined) {

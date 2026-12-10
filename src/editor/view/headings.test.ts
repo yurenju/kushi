@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { cdp, userEvent } from "vitest/browser";
 import { panic } from "../../lib/result/index.ts";
 import { caret } from "../core/index.ts";
 import type { EditorView } from "./index.ts";
@@ -178,6 +178,25 @@ describe("editing a heading", () => {
     const focus = document.getSelection()?.focusNode ?? panic("no selection");
     expect(focus.parentElement?.closest(".kushi-heading-mark")).toBeNull();
     expect(focus.textContent).toBe("標題");
+  });
+
+  test("composing right after the ## puts the composed text at the start of the heading", async () => {
+    const view = mount("## 標題\n正文");
+    await placeCaret(view, 0, 3);
+    const compose = (text: string) =>
+      cdp().send("Input.imeSetComposition", {
+        text,
+        selectionStart: text.length,
+        selectionEnd: text.length,
+      });
+    await compose("ㄒ");
+    await compose("新");
+    expect(markOf(view, 0).textContent).toBe("## ");
+    await cdp().send("Input.insertText", { text: "新" });
+    await expect.poll(() => view.text()).toBe("## 新標題\n正文");
+    expect(lineAt(view, 0).dataset["kind"]).toBe("heading");
+    expect(markOf(view, 0).textContent).toBe("## ");
+    expect(view.state().selection).toEqual(caret(0, 4));
   });
 
   test("Backspace after the space turns the heading back into body text", async () => {

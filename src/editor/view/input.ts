@@ -1,5 +1,11 @@
-import type { Command, Selection } from "../core/index.ts";
-import { positionFromDom } from "./dom-position.ts";
+import type { Command, Position, Selection } from "../core/index.ts";
+import { HANGING_ATTRIBUTE, positionFromDom } from "./dom-position.ts";
+
+/**
+ * A caret move the editor may make itself: one character left or right, or
+ * to the start of the line (Home, or Cmd+Left on Apple platforms).
+ */
+export type Motion = "left" | "right" | "lineStart";
 
 /**
  * The input layer: turns browser events into editing commands and nothing
@@ -29,6 +35,17 @@ export type InputHandlers = {
    * heading's hidden `#`s, so the editor selects the whole note itself.
    */
   readonly onSelectAll: () => void;
+  /**
+   * A key that moves the caret, or with `extend` the selection's focus.
+   * Returns true when the editor moved it; otherwise the browser does.
+   */
+  readonly onMotion: (motion: Motion, extend: boolean) => boolean;
+  /**
+   * The pointer pressed the marker drawn for hidden hanging text, such as a
+   * heading's level marker; `position` is the end of that text. With
+   * `extend` (Shift held) the selection's focus moves there.
+   */
+  readonly onMarkerPress: (position: Position, extend: boolean) => void;
 };
 
 /** The command for a `beforeinput` input type, or undefined to ignore the event. */
@@ -67,11 +84,45 @@ const textOf = (event: InputEvent): string | undefined =>
 const isComposing = (event: InputEvent | KeyboardEvent, composing: boolean): boolean =>
   composing || event.isComposing || ("keyCode" in event && event.keyCode === 229);
 
+/** Whether the editor runs on an Apple platform, where Cmd takes the role of Ctrl. */
+const isApple = (): boolean => /Mac|iPhone|iPad/.test(navigator.userAgent);
+
 /** Whether a key press is Select All: Cmd+A on Apple platforms, Ctrl+A elsewhere. */
 const isSelectAll = (event: KeyboardEvent): boolean => {
-  const apple = /Mac|iPhone|iPad/.test(navigator.userAgent);
-  const modifier = apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  const modifier = isApple() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   return modifier && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a";
+};
+
+/** The caret move a key press asks for, or undefined when it is not one the editor makes. */
+const motionOf = (event: KeyboardEvent): { motion: Motion; extend: boolean } | undefined => {
+  if (event.altKey || event.ctrlKey) return undefined;
+  const extend = event.shiftKey;
+  if (event.metaKey) {
+    return isApple() && event.key === "ArrowLeft" ? { motion: "lineStart", extend } : undefined;
+  }
+  switch (event.key) {
+    case "ArrowLeft":
+      return { motion: "left", extend };
+    case "ArrowRight":
+      return { motion: "right", extend };
+    case "Home":
+      return { motion: "lineStart", extend };
+    default:
+      return undefined;
+  }
+};
+
+/**
+ * Hidden hanging text is never hit by the pointer itself: a press on it is a
+ * press on the marker drawn in its place (generated content of the element).
+ */
+const pressedMarker = (event: MouseEvent): Element | undefined => {
+  const target = event.target;
+  return target instanceof Element &&
+    target.hasAttribute(HANGING_ATTRIBUTE) &&
+    getComputedStyle(target).visibility === "hidden"
+    ? target
+    : undefined;
 };
 
 /**
@@ -103,9 +154,25 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
   const onSelectionChange = () => handlers.onSelectionChange();
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (isComposing(event, composing) || !isSelectAll(event)) return;
+    if (isComposing(event, composing)) return;
+    if (isSelectAll(event)) {
+      event.preventDefault();
+      handlers.onSelectAll();
+      return;
+    }
+    const motion = motionOf(event);
+    if (motion !== undefined && handlers.onMotion(motion.motion, motion.extend)) {
+      event.preventDefault();
+    }
+  };
+
+  const onMouseDown = (event: MouseEvent) => {
+    const marker = pressedMarker(event);
+    if (composing || event.button !== 0 || marker === undefined) return;
+    const position = positionFromDom(root, marker, marker.childNodes.length);
+    if (position === undefined) return;
     event.preventDefault();
-    handlers.onSelectAll();
+    handlers.onMarkerPress(position, event.shiftKey);
   };
 
   // Copy and cut write the raw Markdown, symbols included, as plain text only.
@@ -130,6 +197,7 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
 
   root.addEventListener("beforeinput", onBeforeInput);
   root.addEventListener("keydown", onKeyDown);
+  root.addEventListener("mousedown", onMouseDown);
   root.addEventListener("compositionstart", onCompositionStart);
   root.addEventListener("compositionend", onCompositionEnd);
   root.addEventListener("copy", onCopy);
@@ -141,6 +209,7 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
   return () => {
     root.removeEventListener("beforeinput", onBeforeInput);
     root.removeEventListener("keydown", onKeyDown);
+    root.removeEventListener("mousedown", onMouseDown);
     root.removeEventListener("compositionstart", onCompositionStart);
     root.removeEventListener("compositionend", onCompositionEnd);
     root.removeEventListener("copy", onCopy);

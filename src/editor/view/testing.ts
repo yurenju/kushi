@@ -26,6 +26,7 @@ const TOKENS: Readonly<Record<string, string>> = {
   "--ink-faint": "#b3b0aa",
   "--label": "#e3e1dc",
   "--code-bg": "#ecebe7",
+  "--selection": "rgba(47, 111, 176, 0.22)",
   "--font-sans": "sans-serif",
   "--font-mono": "monospace",
 };

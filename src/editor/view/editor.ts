@@ -7,19 +7,26 @@ import "@fontsource/lxgw-wenkai-tc/700.css";
 import "./editor.css";
 import {
   applyCommand,
+  caret as caretAt,
   type Command,
   createState,
   type EditorState,
+  headingLineStart,
+  headingMarkEnd,
+  isCollapsed,
+  lineText,
+  type Position,
   type Selection,
   selectAll,
   selectedText,
   serializeNoteText,
   setSelection,
+  stepInHeadingMark,
 } from "../core/index.ts";
 import { createCaret } from "./caret.ts";
 import { type Composition, endComposition, startComposition } from "./composition.ts";
-import { readDomSelection, writeDomSelection } from "./dom-position.ts";
-import { attachInput } from "./input.ts";
+import { onSameRow, readDomSelection, writeDomSelection } from "./dom-position.ts";
+import { attachInput, type Motion } from "./input.ts";
 import { renderChange, renderNote, showHeadingSource } from "./render.ts";
 
 export type EditorView = {
@@ -83,6 +90,38 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     return selection === undefined ? state : setSelection(state, selection);
   };
 
+  /**
+   * Where a caret move ends when the editor makes it itself: into or inside
+   * a heading's mark, where every column is one stop, and Home on a
+   * heading's first visual row. Undefined leaves the move to the browser.
+   */
+  const motionTarget = (motion: Motion, selection: Selection): Position | undefined => {
+    const { focus } = selection;
+    if (motion === "lineStart") {
+      const focusLine = lineText(state.note, focus.line);
+      const markEnd = headingMarkEnd(focusLine);
+      if (markEnd === undefined) return undefined;
+      if (focus.column > markEnd && !onSameRow(element, focus, { ...focus, column: markEnd })) {
+        return undefined;
+      }
+      const column = headingLineStart(focusLine, focus.column);
+      return column === undefined ? undefined : { ...focus, column };
+    }
+    return stepInHeadingMark(state.note, focus, motion === "left" ? "backward" : "forward");
+  };
+
+  const onMotion = (motion: Motion, extend: boolean): boolean => {
+    const { selection } = syncedState();
+    // Without Shift, the browser collapses a selection to one of its ends.
+    if (motion !== "lineStart" && !extend && !isCollapsed(selection)) return false;
+    const target = motionTarget(motion, selection);
+    if (target === undefined) return false;
+    select(
+      extend ? { anchor: selection.anchor, focus: target } : caretAt(target.line, target.column),
+    );
+    return true;
+  };
+
   // While composing, the browser edits the DOM and nothing is redrawn, so
   // the IME's candidate window stays put; the model catches up at the end.
   let composition: Composition | undefined;
@@ -91,6 +130,12 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     onCommand: applyAndRender,
     selectedText: () => selectedText(syncedState()),
     onSelectAll: () => select(selectAll(state).selection),
+    onMotion,
+    onMarkerPress: (position, extend) => {
+      const { anchor } = syncedState().selection;
+      element.focus({ preventScroll: true });
+      select(extend ? { anchor, focus: position } : caretAt(position.line, position.column));
+    },
     onSelectionChange: () => {
       if (composition === undefined) {
         state = syncedState();

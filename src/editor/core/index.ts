@@ -27,4 +27,5 @@ export {
   type Span,
   type SpanRole,
 } from "./line-description.ts";
+export { headingLineStart, headingsShowingSource, stepInHeadingMark } from "./heading-motion.ts";
 export { caret, isCollapsed, orderedRange, type Position, type Selection } from "./selection.ts";

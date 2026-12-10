@@ -17,7 +17,7 @@ scripts/setup-cloudflare.sh
 
 需要先安裝並登入 `gh`（`gh auth login`）。
 
-API token 給的權限是 Account 層級的 Workers Scripts: Edit 和 Account Settings: Read，範圍只限 Kushi 用的帳號。Cloudflare 文件沒有寫明 `wrangler versions upload` 的最小權限；部署出現 403 時，替 token 補上缺少的權限。
+API token 給的權限是 Developer Platform 底下的 Workers: Editor（舊版介面的 Workers Scripts: Edit 已標為 Legacy），加上 Account Settings: Read，範圍只限 Kushi 用的帳號。Cloudflare 文件沒有寫明 `wrangler versions upload` 的最小權限；部署出現 403 時，把 Workers 改成 Admin，或替 token 補上缺少的權限。
 
 ## 不做的事
 

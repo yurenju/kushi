@@ -75,7 +75,7 @@
   inset-inline-end: var(--level-gap);
   block-size: fit-content;
   margin-block: auto;
-  padding-inline: 4px;
+  padding-inline: var(--space-1);
   border-radius: var(--radius-sm);
   background: var(--label);
   color: var(--ink-muted);

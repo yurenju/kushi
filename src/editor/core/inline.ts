@@ -8,17 +8,16 @@
 /** How a range of a line is styled. */
 export type InlineStyle = "strong" | "em" | "code";
 
-/** A styled range `[from, to)`, its delimiters included. */
-export type StyledRange = {
-  readonly from: number;
-  readonly to: number;
-  readonly style: InlineStyle;
-};
+/** A range `[from, to)` of a line's text, in UTF-16 code units. */
+export type TextRange = { readonly from: number; readonly to: number };
+
+/** A styled range, its delimiters included. */
+export type StyledRange = TextRange & { readonly style: InlineStyle };
 
 /** What inline parsing found: the styled ranges and which characters are their delimiters. */
 export type Inline = {
   readonly ranges: readonly StyledRange[];
-  readonly marks: readonly { readonly from: number; readonly to: number }[];
+  readonly marks: readonly TextRange[];
 };
 
 /** A run of `*` that may open or close emphasis. */
@@ -149,7 +148,7 @@ const isCjk = (char: string): boolean => {
  * text. The amendment never changes the ASCII-only case, so the two rules
  * do not interact.
  */
-const delimiter = (text: string, from: number, to: number): Delimiter => {
+const classifyDelimiterRun = (text: string, from: number, to: number): Delimiter => {
   const before = charBefore(text, from);
   const base = NON_EMOJI_VARIATION_SELECTOR.test(before)
     ? charBefore(text, from - before.length)
@@ -202,7 +201,7 @@ const codeSpanEnd = (text: string, from: number, length: number): number | undef
 const matchEmphasis = (
   delimiters: Delimiter[],
   ranges: StyledRange[],
-  marks: { from: number; to: number }[],
+  marks: TextRange[],
 ): void => {
   const openersBottom = new Map<string, number>();
   for (let closerIndex = 0; closerIndex < delimiters.length;) {
@@ -259,7 +258,7 @@ const matchEmphasis = (
 /** Finds the code spans and emphasis in `text[from, to)`. */
 export const parseInline = (text: string, from: number, to: number): Inline => {
   const ranges: StyledRange[] = [];
-  const marks: { from: number; to: number }[] = [];
+  const marks: TextRange[] = [];
   const delimiters: Delimiter[] = [];
   const line = text.slice(0, to);
   let index = from;
@@ -280,7 +279,7 @@ export const parseInline = (text: string, from: number, to: number): Inline => {
       }
     } else if (char === "*") {
       const end = runEnd(line, index, "*");
-      delimiters.push(delimiter(line, index, end));
+      delimiters.push(classifyDelimiterRun(line, index, end));
       index = end;
     } else {
       index += 1;

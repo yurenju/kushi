@@ -1,5 +1,5 @@
 import { panic } from "../../lib/result/index.ts";
-import { type InlineStyle, parseInline } from "./inline.ts";
+import { type InlineStyle, parseInline, type TextRange } from "./inline.ts";
 
 export type { InlineStyle } from "./inline.ts";
 
@@ -16,13 +16,11 @@ export type { InlineStyle } from "./inline.ts";
 export type SpanRole = "text" | "heading-mark" | "mark";
 
 /**
- * A range `[from, to)` of a line's text, in UTF-16 code units, with the
- * inline styles it is inside, outermost first. A pair's own marks carry its
- * style: the `**` of `**粗體**` are strong too.
+ * A range of a line's text with its role and the inline styles it is inside,
+ * outermost first. A pair's own marks carry its style: the `**` of
+ * `**粗體**` are strong too.
  */
-export type Span = {
-  readonly from: number;
-  readonly to: number;
+export type Span = TextRange & {
   readonly role: SpanRole;
   readonly styles: readonly InlineStyle[];
 };
@@ -82,7 +80,7 @@ const inlineSpans = (text: string, from: number, to: number): Span[] => {
   const spans: Span[] = [];
   for (const [index, start] of points.slice(0, -1).entries()) {
     const end = points[index + 1] ?? to;
-    const inside = (range: { from: number; to: number }) => range.from <= start && end <= range.to;
+    const inside = (range: TextRange) => range.from <= start && end <= range.to;
     const styles = new Set(outermostFirst.filter(inside).map((range) => range.style));
     spans.push({
       from: start,

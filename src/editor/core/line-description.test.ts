@@ -129,6 +129,12 @@ describe("describing a line for rendering", () => {
       expect(shape("這是**粗體**，對吧")).toBe("這是[**]{strong:粗體}[**]，對吧");
     });
 
+    test("CJK punctuation next to a delimiter does not stop emphasis (the CJK-friendly amendment)", () => {
+      expect(shape("答案是：*在咖啡店，我只是寫字的人。*角色變簡單了")).toBe(
+        "答案是：[*]{em:在咖啡店，我只是寫字的人。}[*]角色變簡單了",
+      );
+    });
+
     test("emphasis nests: ***both***, em inside strong, strong inside em", () => {
       expect(shape("***粗斜***")).toBe("[*][**]{em+strong:粗斜}[**][*]");
       expect(shape("**粗*斜*粗**")).toBe("[**]{strong:粗}[*]{strong+em:斜}[*]{strong:粗}[**]");

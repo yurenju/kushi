@@ -2,13 +2,6 @@ import { panic } from "../../lib/result/index.ts";
 import type { Position, Selection } from "../core/index.ts";
 
 /**
- * Elements marked with this attribute draw something that is not in the raw
- * text (for example a heading's hanging level marker). Their text never
- * counts toward a column.
- */
-export const DECORATION_ATTRIBUTE = "data-kushi-decoration";
-
-/**
  * Elements marked with this attribute hold raw text drawn outside the line's
  * text flow (for example a heading's `#`s, hanging left of the margin). A
  * caret at their end is placed at the start of the text that follows, so an
@@ -19,15 +12,14 @@ export const HANGING_ATTRIBUTE = "data-kushi-hanging";
 const isHanging = (text: Text): boolean =>
   text.parentElement?.closest(`[${HANGING_ATTRIBUTE}]`) != null;
 
-/** The text nodes of a line element that hold raw text, in order. */
+/**
+ * The text nodes of a line element, in order. They hold exactly the line's
+ * raw text: what the editor draws that is not raw text (such as a heading's
+ * level marker) is generated content, not text nodes.
+ */
 const textNodesOf = (lineElement: Element): Text[] => {
   const nodes: Text[] = [];
-  const walker = document.createTreeWalker(lineElement, NodeFilter.SHOW_TEXT, {
-    acceptNode: (node) =>
-      node.parentElement?.closest(`[${DECORATION_ATTRIBUTE}]`) == null
-        ? NodeFilter.FILTER_ACCEPT
-        : NodeFilter.FILTER_REJECT,
-  });
+  const walker = document.createTreeWalker(lineElement, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
     if (node instanceof Text) nodes.push(node);
   }
@@ -41,8 +33,6 @@ const lineElementOf = (root: HTMLElement, node: Node): Element | undefined => {
   return current instanceof Element ? current : undefined;
 };
 
-const lineCountOf = (root: HTMLElement): number => root.children.length;
-
 /**
  * Converts a DOM position inside the editor into a model position. Returns
  * undefined for a position outside the editor.
@@ -53,9 +43,9 @@ export const positionFromDom = (
   offset: number,
 ): Position | undefined => {
   if (node === root) {
-    if (offset < lineCountOf(root)) return { line: offset, column: 0 };
+    if (offset < root.children.length) return { line: offset, column: 0 };
     const last = root.lastElementChild ?? panic("the editor has no lines");
-    return { line: lineCountOf(root) - 1, column: lengthOf(last) };
+    return { line: root.children.length - 1, column: lengthOf(last) };
   }
   if (!root.contains(node)) return undefined;
   const lineElement = lineElementOf(root, node) ?? panic("a node in the editor is outside a line");
@@ -74,7 +64,7 @@ export const positionFromDom = (
 const lengthOf = (lineElement: Element): number =>
   textNodesOf(lineElement).reduce((sum, text) => sum + text.length, 0);
 
-/** The raw text a line element holds, leaving out decorations. */
+/** The raw text a line element holds. */
 export const lineTextOf = (lineElement: Element): string =>
   textNodesOf(lineElement)
     .map((text) => text.data)

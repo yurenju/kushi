@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { describeDocument, describeLine, parseNoteText } from "./index.ts";
+import { describeLine, parseNoteText } from "./index.ts";
 
 /** Text of one line, rich in the characters Markdown cares about. */
 const lineText = fc
@@ -12,6 +12,10 @@ const lineText = fc
     { maxLength: 8 },
   )
   .map((pieces) => pieces.join("").replaceAll(/[\r\n]/g, ""));
+
+/** How to draw each line of the note `raw`, in order. */
+const describeNote = (raw: string) =>
+  parseNoteText(raw).lines.map(({ text }) => describeLine(text));
 
 describe("describing a line for rendering", () => {
   test("an empty or whitespace-only line is blank: the break between paragraphs", () => {
@@ -224,7 +228,7 @@ describe("describing a line for rendering", () => {
     });
 
     test("emphasis never spans lines: * on the next line leaves this one alone", () => {
-      const [first, second] = describeDocument(parseNoteText("*開頭\n結尾*"));
+      const [first, second] = describeNote("*開頭\n結尾*");
       expect(first).toEqual(describeLine("*開頭"));
       expect(first?.spans.map((span) => span.role)).toEqual(["text"]);
       expect(second?.spans.map((span) => span.role)).toEqual(["text"]);
@@ -278,8 +282,8 @@ describe("describing a line for rendering", () => {
           const changed = Array.from({ length: Math.max(others.length, index + 1) }, (_, i) =>
             i === index ? line : (others[i] ?? ""),
           );
-          const before = describeDocument(parseNoteText(lines.join("\n")));
-          const after = describeDocument(parseNoteText(changed.join("\n")));
+          const before = describeNote(lines.join("\n"));
+          const after = describeNote(changed.join("\n"));
           expect(after[index]).toEqual(before[index]);
         },
       ),

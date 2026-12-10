@@ -5,7 +5,6 @@
 import { expect } from "vitest";
 import { panic } from "../../lib/result/index.ts";
 import { caret } from "../core/index.ts";
-import { DECORATION_ATTRIBUTE } from "./dom-position.ts";
 import { type EditorView, mountEditor } from "./editor.ts";
 
 /**
@@ -83,12 +82,11 @@ const boxOf = (rect: DOMRect): Box => ({
   height: round(rect.height),
 });
 
-/** Every visual fragment of the raw text in a line element, decorations excluded. */
+/** Every visual fragment of the raw text in a line element. */
 const textBoxes = (lineElement: Element): Box[] => {
   const boxes: Box[] = [];
   const walker = document.createTreeWalker(lineElement, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-    if (node.parentElement?.closest(`[${DECORATION_ATTRIBUTE}]`) != null) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
     for (const rect of range.getClientRects()) boxes.push(boxOf(rect));

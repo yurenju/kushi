@@ -18,7 +18,6 @@ export {
   serializeNoteText,
 } from "./note-text.ts";
 export {
-  describeDocument,
   describeLine,
   type HeadingLevel,
   type InlineStyle,
@@ -26,11 +25,4 @@ export {
   type Span,
   type SpanRole,
 } from "./line-description.ts";
-export {
-  caret,
-  comparePositions,
-  isCollapsed,
-  orderedRange,
-  type Position,
-  type Selection,
-} from "./selection.ts";
+export { caret, isCollapsed, orderedRange, type Position, type Selection } from "./selection.ts";

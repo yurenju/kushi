@@ -94,9 +94,8 @@ const renderSpans = (text: string, spans: readonly Span[]): Node[] => {
 };
 
 /**
- * Draws one line of raw text as an element. Its text content (outside
- * decorations) is exactly the line's raw text; an empty line holds a `<br>`
- * so the caret can sit on it.
+ * Draws one line of raw text as an element. Its text content is exactly the
+ * line's raw text; an empty line holds a `<br>` so the caret can sit on it.
  */
 export const renderLine = (text: string): HTMLElement => {
   const description = describeLine(text);

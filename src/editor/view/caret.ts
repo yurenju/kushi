@@ -1,3 +1,5 @@
+import { LINE_CLASS } from "./render.ts";
+
 /**
  * The drawn caret: 2px wide and blinking at `duration-blink`, which the
  * native caret cannot do. The native caret stays in place but transparent,
@@ -56,7 +58,7 @@ const caretRect = (
   }
   // An empty line has no text to measure: use the line itself.
   const node = selection.focusNode;
-  const line = (node instanceof Element ? node : node.parentElement)?.closest(".kushi-line");
+  const line = (node instanceof Element ? node : node.parentElement)?.closest(`.${LINE_CLASS}`);
   if (line == null) return undefined;
   const lineRect = line.getBoundingClientRect();
   return { left: lineRect.left, top: lineRect.top, height: lineRect.height };

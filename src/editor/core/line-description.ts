@@ -1,7 +1,7 @@
 import { panic } from "../../lib/result/index.ts";
-import { type InlineStyle, parseInline, type TextRange } from "./inline.ts";
+import { type InlineStyle, type Link, parseInline, type TextRange } from "./inline.ts";
 
-export type { InlineStyle } from "./inline.ts";
+export type { InlineStyle, Link, TextRange } from "./inline.ts";
 
 /**
  * What a range of a line is, for drawing.
@@ -12,17 +12,21 @@ export type { InlineStyle } from "./inline.ts";
  * - `mark`: an inline delimiter (`**`, `*`, `` ` ``) of a closed pair, or a
  *   heading's closing `#`s. Always drawn, faint, so the layout never changes
  *   as the caret moves.
+ * - `link-mark`: a link's source around its text (`[`, `](url "title")`).
+ *   Hidden while the link is collapsed, drawn faint while it is expanded.
  */
-export type SpanRole = "text" | "heading-mark" | "mark";
+export type SpanRole = "text" | "heading-mark" | "mark" | "link-mark";
 
 /**
  * A range of a line's text with its role and the inline styles it is inside,
  * outermost first. A pair's own marks carry its style: the `**` of
- * `**粗體**` are strong too.
+ * `**粗體**` are strong too. A span in a link carries it (and the `link`
+ * style); every span of one link carries the same link.
  */
 export type Span = TextRange & {
   readonly role: SpanRole;
   readonly styles: readonly InlineStyle[];
+  readonly link?: Link;
 };
 
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
@@ -39,7 +43,8 @@ export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
  * - `body`: ordinary text. Markdown that is not rendered yet (lists, links,
  *   `[[ ]]`) is body text.
  *
- * Headings and body text carry inline styles: code spans, `*em*`, `**strong**`.
+ * Headings and body text carry inline styles: code spans, `*em*`, `**strong**`,
+ * and links.
  */
 export type LineDescription =
   | { readonly kind: "blank" | "body"; readonly spans: readonly Span[] }
@@ -72,9 +77,10 @@ export const headingMarkEnd = (text: string): number | undefined =>
  * or a styled range starts or ends. None when the range is empty.
  */
 const inlineSpans = (text: string, from: number, to: number): Span[] => {
-  const { ranges, marks } = parseInline(text, from, to);
+  const { ranges, marks, links } = parseInline(text, from, to);
   const cuts = new Set([from, to]);
   for (const range of [...ranges, ...marks]) cuts.add(range.from).add(range.to);
+  for (const link of links) cuts.add(link.text.from).add(link.text.to);
   const points = [...cuts].toSorted((a, b) => a - b);
   const outermostFirst = ranges.toSorted((a, b) => a.from - b.from || b.to - a.to);
   const spans: Span[] = [];
@@ -82,12 +88,14 @@ const inlineSpans = (text: string, from: number, to: number): Span[] => {
     const end = points[index + 1] ?? to;
     const inside = (range: TextRange) => range.from <= start && end <= range.to;
     const styles = new Set(outermostFirst.filter(inside).map((range) => range.style));
-    spans.push({
-      from: start,
-      to: end,
-      role: marks.some(inside) ? "mark" : "text",
-      styles: [...styles],
-    });
+    const link = links.find(inside);
+    const role = marks.some(inside)
+      ? "mark"
+      : link !== undefined && !inside(link.text)
+        ? "link-mark"
+        : "text";
+    const span: Span = { from: start, to: end, role, styles: [...styles] };
+    spans.push(link === undefined ? span : { ...span, link });
   }
   return spans;
 };

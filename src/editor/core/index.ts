@@ -23,8 +23,17 @@ export {
   headingMarkEnd,
   type HeadingLevel,
   type InlineStyle,
+  type Link,
   type LineDescription,
   type Span,
   type SpanRole,
+  type TextRange,
 } from "./line-description.ts";
-export { caret, isCollapsed, orderedRange, type Position, type Selection } from "./selection.ts";
+export {
+  caret,
+  isCollapsed,
+  orderedRange,
+  type Position,
+  type Selection,
+  selectionTouches,
+} from "./selection.ts";

@@ -157,6 +157,24 @@
   font-size: 0.88em;
 }
 
+/*
+ * Links: only the text shows, in the text colour, with a faint underline.
+ * While the selection touches the link (data-expanded), its source shows
+ * too, faint like other marks.
+ */
+.kushi-link-text {
+  text-decoration-line: underline;
+  text-decoration-color: var(--line-strong);
+}
+
+.kushi-link-mark {
+  color: var(--ink-faint);
+}
+
+.kushi-link:not([data-expanded]) > .kushi-link-mark {
+  display: none;
+}
+
 .kushi-caret {
   position: absolute;
   inset-block-start: 0;
@@ -174,7 +192,25 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .kushi-caret {
+  /*
+ * Links: only the text shows, in the text colour, with a faint underline.
+ * While the selection touches the link (data-expanded), its source shows
+ * too, faint like other marks.
+ */
+.kushi-link-text {
+  text-decoration-line: underline;
+  text-decoration-color: var(--line-strong);
+}
+
+.kushi-link-mark {
+  color: var(--ink-faint);
+}
+
+.kushi-link:not([data-expanded]) > .kushi-link-mark {
+  display: none;
+}
+
+.kushi-caret {
     animation: none;
   }
 }

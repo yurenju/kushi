@@ -275,6 +275,17 @@ describe("list commands in a code block", () => {
   });
 });
 
+describe("list commands in frontmatter", () => {
+  const frontmatter = (line: string) => `---\ntags:\n${line}\n---`;
+
+  test("Enter is just a newline and Tab is left to the browser: a YAML list is no Markdown list", () => {
+    expect(run(frontmatter("  - 日記|"), { _tag: "InsertLineBreak" })).toBe(
+      frontmatter("  - 日記\n|"),
+    );
+    expect(indentsItems(stateOf(frontmatter("  - 日記|")))).toBe(false);
+  });
+});
+
 describe("deleting", () => {
   test("Backspace deletes the character before the caret", () => {
     expect(run("ab|c", { _tag: "DeleteBackward" })).toBe("a|c");
@@ -350,5 +361,46 @@ describe("selecting all", () => {
       anchor: { line: 0, column: 0 },
       focus: { line: 0, column: 2 },
     });
+  });
+});
+
+describe("pasting", () => {
+  const paste = (text: string): Command => ({ _tag: "Paste", text });
+
+  test("a URL pasted over selected text links that text to it", () => {
+    expect(run("讀[這篇]文章", paste("https://example.com/a?b=1"))).toBe(
+      "讀[這篇](https://example.com/a?b=1)|文章",
+    );
+    // A backward selection, and whitespace around the copied URL.
+    expect(run("a]text[b", paste("  http://x.org/\n"))).toBe("a[text](http://x.org/)|b");
+  });
+
+  test("a URL pasted at a caret is pasted as it is", () => {
+    expect(run("見|。", paste("https://example.com"))).toBe("見https://example.com|。");
+  });
+
+  test("anything but a single URL replaces the selection as typed text", () => {
+    expect(run("[a]", paste("not a url"))).toBe("not a url|");
+    expect(run("[a]", paste("https://a.com https://b.com"))).toBe("https://a.com https://b.com|");
+    expect(run("[a]", paste("https://a.com\nhttps://b.com"))).toBe("https://a.com\nhttps://b.com|");
+    expect(run("[a]", paste("ftp://a.com"))).toBe("ftp://a.com|");
+    expect(run("[a]", paste("https://"))).toBe("https://|");
+  });
+
+  test("in a code block a URL is pasted as it is: code is not Markdown", () => {
+    expect(run("```\n[a]\n```", paste("https://example.com"))).toBe(
+      "```\nhttps://example.com|\n```",
+    );
+    // An unclosed ``` is no code block, so the paste links as usual.
+    expect(run("```\n[a]", paste("https://example.com"))).toBe("```\n[a](https://example.com)|");
+  });
+
+  test("a selection across lines is replaced, not linked: a link stays on one line", () => {
+    expect(run("a[b\nc]d", paste("https://example.com"))).toBe("ahttps://example.com|d");
+  });
+
+  test("a URL whose parentheses do not balance is written in angle brackets", () => {
+    expect(run("[a]", paste("https://x.org/a_(b)"))).toBe("[a](https://x.org/a_(b))|");
+    expect(run("[a]", paste("https://x.org/a)"))).toBe("[a](<https://x.org/a)>)|");
   });
 });

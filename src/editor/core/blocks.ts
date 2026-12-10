@@ -4,12 +4,31 @@ import type { NoteText } from "./note-text.ts";
 /** Which line of a multi-line block a line is: its opening line, content, or closing line. */
 export type BlockPart = "open" | "content" | "close";
 
+/** A block that spans several lines: a code block, or the frontmatter at the top of a note. */
+export type BlockKind = "code-block" | "frontmatter";
+
 /**
  * A line's place in a block that spans several lines. Whether a line is in
  * one depends on the lines around it, so it is found by scanning the whole
  * note (`scanBlocks`); everything else about a line depends only on its text.
  */
-export type BlockLine = { readonly block: "code-block"; readonly part: BlockPart };
+export type BlockLine = { readonly block: BlockKind; readonly part: BlockPart };
+
+/** The first line of a note that opens frontmatter: `---`, then only spaces or tabs. */
+const FRONTMATTER_OPENING = /^---[ \t]*$/;
+
+/** A line that closes frontmatter: `---` or `...`, then only spaces or tabs. */
+const FRONTMATTER_CLOSING = /^(?:---|\.\.\.)[ \t]*$/;
+
+/**
+ * The line that closes the note's frontmatter, or undefined when the note
+ * has none: its first line must open it, and a later line must close it.
+ */
+const frontmatterClose = (texts: readonly string[]): number | undefined => {
+  if (!FRONTMATTER_OPENING.test(texts[0] ?? "")) return undefined;
+  const close = texts.findIndex((text, index) => index > 0 && FRONTMATTER_CLOSING.test(text));
+  return close === -1 ? undefined : close;
+};
 
 /**
  * A code block's opening line, as CommonMark has it: up to three spaces of
@@ -40,6 +59,12 @@ const closes = (closing: Fence | undefined, opening: Fence): boolean =>
 /**
  * Which block each line of `note` is in, if any, in one pass over the note.
  *
+ * Frontmatter runs from a `---` on the note's first line to the first later
+ * line that is `---` or `...`; a `---` anywhere else is a divider. Without
+ * its closing line there is no frontmatter (ADR 0005), so typing `---` on
+ * the first line does not change how the rest of the note is drawn. Nothing
+ * inside it is parsed, and code blocks are looked for only after it.
+ *
  * A code block runs from an opening line to the first line after it that
  * closes it: the same character, at least as many. Unlike CommonMark, an
  * opening that is never closed is not a block (ADR 0005), so typing ``` does
@@ -68,6 +93,15 @@ export const scanBlocks = (note: NoteText): readonly (BlockLine | undefined)[] =
 
   const blocks: (BlockLine | undefined)[] = texts.map(() => undefined);
   let index = 0;
+  const frontmatter = frontmatterClose(texts);
+  if (frontmatter !== undefined) {
+    blocks[0] = { block: "frontmatter", part: "open" };
+    for (let content = 1; content < frontmatter; content++) {
+      blocks[content] = { block: "frontmatter", part: "content" };
+    }
+    blocks[frontmatter] = { block: "frontmatter", part: "close" };
+    index = frontmatter + 1;
+  }
   while (index < texts.length) {
     const opening = openingOf(texts[index] ?? "");
     if (opening === undefined || !closedLater(index, opening)) {
@@ -93,8 +127,13 @@ export const scanBlocks = (note: NoteText): readonly (BlockLine | undefined)[] =
  */
 export const codeBlockContent = (note: NoteText, open: number): string => {
   const blocks = scanBlocks(note);
-  if (blocks[open]?.part !== "open") panic(`no code block opens at line ${open}`);
-  const close = blocks.findIndex((block, index) => index > open && block?.part === "close");
+  const opening = blocks[open];
+  if (opening?.block !== "code-block" || opening.part !== "open") {
+    panic(`no code block opens at line ${open}`);
+  }
+  const close = blocks.findIndex(
+    (block, index) => index > open && block?.block === "code-block" && block.part === "close",
+  );
   return note.lines
     .slice(open + 1, close)
     .map((line, index, lines) => line.text + (index < lines.length - 1 ? line.ending : ""))

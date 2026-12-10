@@ -2,18 +2,17 @@ import { panic, unreachable } from "../../lib/result/index.ts";
 import {
   type BlockLine,
   describeLine,
-  headingMarkEnd,
+  headingsShowingSource,
   type NoteText,
   type InlineStyle,
-  isCollapsed,
   type LineChange,
-  lineText,
   listIndentUnit,
   orderedRange,
   scanBlocks,
   type Selection,
   selectionTouches,
   type Span,
+  type TextRange,
 } from "../core/index.ts";
 import { HANGING_ATTRIBUTE, LINE_CLASS, lineElementsOf } from "./dom-position.ts";
 
@@ -36,8 +35,8 @@ export const CODE_COPY_CLASS = "kushi-code-copy";
 export const HEADING_MARK_CLASS = "kushi-heading-mark";
 
 /**
- * Set on a heading's line element while the caret is at its start: the raw
- * `#`s show instead of the level marker.
+ * Set on a heading's line element while the caret is at its start or the
+ * selection covers its `#`s: the raw `#`s show instead of the level marker.
  */
 const SOURCE_ATTRIBUTE = "data-show-source";
 
@@ -68,7 +67,8 @@ const isBoxStyle = (style: InlineStyle): style is BoxStyle => style in BOX_CLASS
 
 /**
  * Holds a whole link. Its `data-from` and `data-to` are the link's range in
- * the line, and, for an external link, `data-url` where it points.
+ * the line, and, for an external link, `data-url` where it points and
+ * `data-url-end` where its URL ends in the line.
  */
 export const LINK_CLASS = "kushi-link";
 
@@ -160,6 +160,12 @@ const renderSpan = (text: string, span: Span, inCode: boolean): Node => {
   }
 };
 
+/** Where a destination's URL ends: before its closing `>` when written in `<` `>`. */
+const urlEnd = (text: string, destination: TextRange): number =>
+  text[destination.from] === "<" && text[destination.to - 1] === ">"
+    ? destination.to - 1
+    : destination.to;
+
 /**
  * Draws a line's spans. Each link's spans go into one link element, its
  * text in a link-text element between its marks, so the link can collapse
@@ -182,7 +188,10 @@ const renderSpans = (text: string, spans: readonly Span[]): Node[] => {
     element.className = LINK_CLASS;
     element.dataset["from"] = String(link.from);
     element.dataset["to"] = String(link.to);
-    if (link.kind === "external") element.dataset["url"] = link.url;
+    if (link.kind === "external") {
+      element.dataset["url"] = link.url;
+      element.dataset["urlEnd"] = String(urlEnd(text, link.destination));
+    }
     const inText = (span: Span) => span.role !== "link-mark";
     const before = group.findIndex(inText);
     const after = group.findLastIndex(inText) + 1;
@@ -249,7 +258,7 @@ const renderLine = (
   element.className = LINE_CLASS;
   element.dataset["kind"] = description.kind;
   if (description.kind === "heading") element.dataset["level"] = String(description.level);
-  if (description.kind === "code-block") element.dataset["part"] = description.part;
+  if ("part" in description) element.dataset["part"] = description.part;
   if (description.kind === "list-item" || description.kind === "list-continuation") {
     element.style.setProperty("--list-level", String(description.level));
   }
@@ -345,7 +354,10 @@ const placeLines = (root: HTMLElement, lines: readonly HTMLElement[]): void => {
       items.push(line);
       continue;
     }
-    const close = lines.findIndex((other, at) => at > index && other.dataset["part"] === "close");
+    const close = lines.findIndex(
+      (other, at) =>
+        at > index && other.dataset["kind"] === "code-block" && other.dataset["part"] === "close",
+    );
     if (close === -1) panic(`the code block opening at line ${index} has no closing line`);
     const blockLines = lines.slice(index, close + 1);
     // Keep the block element one of these lines is already in, if any.
@@ -397,29 +409,26 @@ const placeChildren = (parent: HTMLElement, children: readonly HTMLElement[]): v
 };
 
 /**
- * Shows the raw `#`s of the heading the caret is at the start of (anywhere
- * from column 0 to the end of its `#`s and spaces), and the level marker on
- * every other heading. Both hang outside the text, so nothing moves.
+ * Shows the raw `#`s of the headings the selection reaches into (see
+ * `headingsShowingSource`), so the selected `#`s are drawn selected, and the
+ * level marker on every other heading. Both hang outside the text, so
+ * nothing moves.
  */
 export const showHeadingSource = (
   root: HTMLElement,
   note: NoteText,
   selection: Selection,
 ): void => {
-  const target = headingStartAt(note, selection);
-  const element = target === undefined ? undefined : lineElementsOf(root)[target];
+  const lineElements = lineElementsOf(root);
+  const elements = new Set<Element>(
+    headingsShowingSource(note, selection).map(
+      (line) => lineElements[line] ?? panic(`the editor has no line ${line}`),
+    ),
+  );
   for (const shown of root.querySelectorAll(`.${LINE_CLASS}[${SOURCE_ATTRIBUTE}]`)) {
-    if (shown !== element) shown.removeAttribute(SOURCE_ATTRIBUTE);
+    if (!elements.has(shown)) shown.removeAttribute(SOURCE_ATTRIBUTE);
   }
-  element?.setAttribute(SOURCE_ATTRIBUTE, "");
-};
-
-/** The heading line whose `#`s the caret is in or right after, if any. */
-const headingStartAt = (note: NoteText, selection: Selection): number | undefined => {
-  if (!isCollapsed(selection)) return undefined;
-  const { line, column } = selection.focus;
-  const markEnd = headingMarkEnd(lineText(note, line));
-  return markEnd !== undefined && column <= markEnd ? line : undefined;
+  for (const element of elements) element.setAttribute(SOURCE_ATTRIBUTE, "");
 };
 
 /**

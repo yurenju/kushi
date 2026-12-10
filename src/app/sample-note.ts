@@ -1,14 +1,21 @@
 /**
  * The note `/` opens with: about two thousand characters of real-sounding
- * writing that touches every case the editor has to get right (headings,
- * mixed Chinese and English, emphasis, inline code, highlight and
+ * writing that touches every case the editor has to get right (frontmatter,
+ * headings, mixed Chinese and English, emphasis, inline code, highlight and
  * strikethrough, dividers (one right under a paragraph), a table, lists
  * (nested, ordered, with continuation lines), quotes (nested, with a list
  * and a callout), a code block, long wrapping
  * paragraphs, line breaks, runs of blank lines, and Markdown that is not
  * rendered yet). Reloading the page starts from it again.
  */
-export const SAMPLE_NOTE = `# 在咖啡店寫字的一年
+export const SAMPLE_NOTE = `---
+title: 在咖啡店寫字的一年
+tags:
+  - 寫作
+  - 咖啡店
+created: 2026-03-14
+---
+# 在咖啡店寫字的一年
 
 去年秋天開始，我每個星期六早上都帶著筆電去巷口那家咖啡店，點一杯熱的 Flat White，坐在靠窗的位置寫兩個小時。一開始只是想逃離家裡的雜事，後來發現，換一個地方坐下來，腦袋好像也跟著換了一個頻道。這篇筆記想整理一下這一年學到的事，也算是給明年的自己一份備忘。
 

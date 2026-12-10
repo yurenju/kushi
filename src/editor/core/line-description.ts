@@ -1,5 +1,5 @@
 import { panic } from "../../lib/result/index.ts";
-import type { BlockLine, BlockPart } from "./blocks.ts";
+import type { BlockKind, BlockLine, BlockPart } from "./blocks.ts";
 import {
   type InlineStyle,
   type Link,
@@ -17,8 +17,9 @@ export type { InlineStyle, Link, TextRange } from "./inline.ts";
  * - `heading-mark`: a heading's opening `#`s with the indent before and the
  *   spaces after them. Drawn as the hanging level marker, not inline.
  * - `mark`: an inline delimiter (`**`, `*`, `==`, `~~`, `` ` ``) of a closed
- *   pair, a heading's closing `#`s, a divider's `---`, or a table row's `|`
- *   and a table's delimiter row. Always drawn, faint,
+ *   pair, a heading's closing `#`s, a divider's `---`, a table row's `|`
+ *   and a table's delimiter row, a code block's or frontmatter's opening and
+ *   closing lines, or a frontmatter property's name. Always drawn, faint,
  *   so the layout never changes as the caret moves.
  * - `line-mark`: a list item's marker (`-`, `1.`) with the indent before it.
  *   Drawn faint, hanging outside the text, its right edge `marker-gap` left
@@ -98,8 +99,11 @@ export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
  * - `code-block`: a line of a closed code block. Its opening and closing
  *   lines (the ``` and the language name) are one faint `mark`; its content
  *   is one `text` span, shown as written, with nothing parsed.
+ * - `frontmatter`: a line of the closed frontmatter at the top of the note.
+ *   Its `---` (or closing `...`) lines are one faint `mark`; a content line
+ *   is shown as written, with only its property name, if any, a `mark`.
  *
- * Every kind but `blank`, `divider` and `code-block` carries inline styles:
+ * Every kind but `blank`, `divider`, `code-block` and `frontmatter` carries inline styles:
  * code spans, `*em*`, `**strong**`, `==highlight==`, `~~strike~~`, and links.
  */
 export type LineDescription =
@@ -123,7 +127,7 @@ export type LineDescription =
       readonly quoteDepth?: number;
       readonly spans: readonly Span[];
     }
-  | { readonly kind: "code-block"; readonly part: BlockPart; readonly spans: readonly Span[] };
+  | { readonly kind: BlockKind; readonly part: BlockPart; readonly spans: readonly Span[] };
 
 /** How many columns one level of list indent is in a note; a tab is always one level. */
 export const DEFAULT_INDENT_UNIT = 2;
@@ -263,6 +267,30 @@ const wholeLine = (text: string, role: SpanRole): Span[] =>
   text === "" ? [] : [{ from: 0, to: text.length, role, styles: [] }];
 
 /**
+ * A frontmatter property's name, as YAML writes a mapping key: after any
+ * indent (and a `- ` for a mapping in a sequence), up to the `:` that is
+ * followed by a space, a tab or the end of the line.
+ */
+const PROPERTY_NAME = /^([ \t]*(?:-[ \t]+)?)([^ \t#:-][^:]*?|-[^ \t:][^:]*?):(?=[ \t]|$)/;
+
+/**
+ * A frontmatter content line, shown as written: its property name, if it has
+ * one, is a faint `mark` and everything else is `text`. Nothing is parsed
+ * as Markdown.
+ */
+const propertySpans = (text: string): Span[] => {
+  const match = PROPERTY_NAME.exec(text);
+  if (match === null) return wholeLine(text, "text");
+  const from = match[1]?.length ?? 0;
+  const to = from + (match[2]?.length ?? 0);
+  const spans: Span[] = [];
+  if (from > 0) spans.push({ from: 0, to: from, role: "text", styles: [] });
+  spans.push({ from, to, role: "mark", styles: [] });
+  if (to < text.length) spans.push({ from: to, to: text.length, role: "text", styles: [] });
+  return spans;
+};
+
+/**
  * How to draw the line `text`. `indentUnit` is the note's list indent, from
  * `listIndentUnit`; it only sets which level an indented list line is on.
  * `block` is the block `scanBlocks` found the line in, if any.
@@ -273,8 +301,13 @@ export const describeLine = (
   block?: BlockLine,
 ): LineDescription => {
   if (block !== undefined) {
-    const role = block.part === "content" ? "text" : "mark";
-    return { kind: block.block, part: block.part, spans: wholeLine(text, role) };
+    const spans =
+      block.part !== "content"
+        ? wholeLine(text, "mark")
+        : block.block === "frontmatter"
+          ? propertySpans(text)
+          : wholeLine(text, "text");
+    return { kind: block.block, part: block.part, spans };
   }
   if (BLANK.test(text)) return { kind: "blank", spans: wholeLine(text, "text") };
   if (DIVIDER.test(text)) return { kind: "divider", spans: wholeLine(text, "mark") };

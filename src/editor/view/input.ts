@@ -1,5 +1,11 @@
-import type { Command, Selection } from "../core/index.ts";
-import { positionFromDom } from "./dom-position.ts";
+import type { Command, Position, Selection } from "../core/index.ts";
+import { HANGING_ATTRIBUTE, LINE_CLASS, positionFromDom } from "./dom-position.ts";
+
+/**
+ * A caret move the editor may make itself: one character left or right, or
+ * to the start of the line (Home, or Cmd+Left on Apple platforms).
+ */
+export type Motion = "left" | "right" | "lineStart";
 
 /**
  * The input layer: turns browser events into editing commands and nothing
@@ -34,6 +40,24 @@ export type InputHandlers = {
    * item's indent); when not, the browser moves the focus as usual.
    */
   readonly indentsItems: () => boolean;
+  /**
+   * A key that moves the caret, or with `extend` the selection's focus.
+   * Returns true when the editor moved it; otherwise the browser does.
+   */
+  readonly onMotion: (motion: Motion, extend: boolean) => boolean;
+  /**
+   * The pointer pressed the marker drawn for hidden hanging text, such as a
+   * heading's level marker; `position` is the end of that text. With
+   * `extend` (Shift held) the selection's focus moves there.
+   */
+  readonly onMarkerPress: (position: Position, extend: boolean) => void;
+  /**
+   * While the mouse drags a selection, the pointer went past the outer edge
+   * of hanging text on the row it hangs on. The browser only finds the start
+   * of the line's text there, not the hanging text, so the editor moves the
+   * focus to `position`, the start of the hanging text.
+   */
+  readonly onDragPastHanging: (position: Position) => void;
 };
 
 /** The command for a `beforeinput` input type, or undefined to ignore the event. */
@@ -44,9 +68,10 @@ export const commandForInput = (
   switch (inputType) {
     case "insertText":
     case "insertReplacementText":
-    case "insertFromPaste":
     case "insertFromYank":
       return text === undefined || text === "" ? undefined : { _tag: "InsertText", text };
+    case "insertFromPaste":
+      return text === undefined || text === "" ? undefined : { _tag: "Paste", text };
     case "insertParagraph":
       // Enter.
       return { _tag: "InsertLineBreak" };
@@ -75,10 +100,12 @@ const textOf = (event: InputEvent): string | undefined =>
 const isComposing = (event: InputEvent | KeyboardEvent, composing: boolean): boolean =>
   composing || event.isComposing || ("keyCode" in event && event.keyCode === 229);
 
+/** Whether the editor runs on an Apple platform, where Cmd takes the role of Ctrl. */
+const isApple = (): boolean => /Mac|iPhone|iPad/.test(navigator.userAgent);
+
 /** Whether only the platform's command key is held: Cmd on Apple platforms, Ctrl elsewhere. */
 export const isCommandKeyOnly = (event: KeyboardEvent | MouseEvent): boolean => {
-  const apple = /Mac|iPhone|iPad/.test(navigator.userAgent);
-  const modifier = apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  const modifier = isApple() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   return modifier && !event.altKey && !event.shiftKey;
 };
 
@@ -90,6 +117,55 @@ const isSelectAll = (event: KeyboardEvent): boolean =>
 const isTab = (event: KeyboardEvent): boolean =>
   event.key === "Tab" && !event.ctrlKey && !event.metaKey && !event.altKey;
 
+/** The caret move a key press asks for, or undefined when it is not one the editor makes. */
+const motionOf = (event: KeyboardEvent): { motion: Motion; extend: boolean } | undefined => {
+  if (event.altKey || event.ctrlKey) return undefined;
+  const extend = event.shiftKey;
+  if (event.metaKey) {
+    return isApple() && event.key === "ArrowLeft" ? { motion: "lineStart", extend } : undefined;
+  }
+  switch (event.key) {
+    case "ArrowLeft":
+      return { motion: "left", extend };
+    case "ArrowRight":
+      return { motion: "right", extend };
+    case "Home":
+      return { motion: "lineStart", extend };
+    default:
+      return undefined;
+  }
+};
+
+/**
+ * Hidden hanging text is never hit by the pointer itself: a press on it is a
+ * press on the marker drawn in its place (generated content of the element).
+ */
+const pressedMarker = (event: MouseEvent): Element | undefined => {
+  const target = event.target;
+  return target instanceof Element &&
+    target.hasAttribute(HANGING_ATTRIBUTE) &&
+    getComputedStyle(target).visibility === "hidden"
+    ? target
+    : undefined;
+};
+
+/**
+ * The start of the hanging text the pointer at `x`, `y` is past, on the line
+ * where the DOM selection's focus is: left of that text's outer edge, on the
+ * row it hangs on or above it. Undefined anywhere else.
+ */
+const hangingStartPast = (root: HTMLElement, x: number, y: number): Position | undefined => {
+  const focus = document.getSelection()?.focusNode ?? null;
+  if (focus === null || !root.contains(focus)) return undefined;
+  const element = focus instanceof Element ? focus : focus.parentElement;
+  const line = element?.closest(`.${LINE_CLASS}`) ?? null;
+  const hanging = line?.querySelector(`:scope > [${HANGING_ATTRIBUTE}]`) ?? null;
+  if (hanging === null) return undefined;
+  const box = hanging.getBoundingClientRect();
+  if (x >= box.left || y >= box.bottom) return undefined;
+  return positionFromDom(root, hanging, 0);
+};
+
 /**
  * Listens to `root` and reports commands and selection changes. During a
  * composition the browser edits the DOM itself and nothing is reported.
@@ -97,6 +173,8 @@ const isTab = (event: KeyboardEvent): boolean =>
  */
 export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => void) => {
   let composing = false;
+  /** Where the pointer is while the left button drags a selection that began in the editor. */
+  let drag: { x: number; y: number } | undefined;
 
   const onBeforeInput = (event: InputEvent) => {
     // Chrome cannot cancel beforeinput during composition; let the IME work.
@@ -116,17 +194,65 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
     handlers.onCompositionEnd();
   };
 
-  const onSelectionChange = () => handlers.onSelectionChange();
+  /** Moves the focus to hanging text's start when a drag has gone past it. */
+  const followDrag = () => {
+    if (composing || drag === undefined) return;
+    const start = hangingStartPast(root, drag.x, drag.y);
+    if (start !== undefined) handlers.onDragPastHanging(start);
+  };
+
+  const onSelectionChange = () => {
+    handlers.onSelectionChange();
+    followDrag();
+  };
+
+  // A move that leaves the browser's selection as it was fires no
+  // selectionchange (the browser finds the same start of text again), so
+  // every move is followed once the browser has updated the selection.
+  let frame: number | undefined;
+  const onMouseMove = (event: MouseEvent) => {
+    if (drag === undefined) return;
+    // The button can be released outside the window, where no mouseup reaches us.
+    drag = (event.buttons & 1) === 0 ? undefined : { x: event.clientX, y: event.clientY };
+    if (drag === undefined || frame !== undefined) return;
+    frame = requestAnimationFrame(() => {
+      frame = undefined;
+      followDrag();
+    });
+  };
+  const onMouseUp = () => {
+    drag = undefined;
+  };
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (isComposing(event, composing)) return;
     if (isSelectAll(event)) {
       event.preventDefault();
       handlers.onSelectAll();
-    } else if (isTab(event) && handlers.indentsItems()) {
+      return;
+    }
+    if (isTab(event) && handlers.indentsItems()) {
       event.preventDefault();
       handlers.onCommand({ _tag: event.shiftKey ? "OutdentItem" : "IndentItem" }, undefined);
+      return;
     }
+    const motion = motionOf(event);
+    if (motion !== undefined && handlers.onMotion(motion.motion, motion.extend)) {
+      event.preventDefault();
+    }
+  };
+
+  const onMouseDown = (event: MouseEvent) => {
+    if (composing || event.button !== 0) return;
+    const marker = pressedMarker(event);
+    if (marker === undefined) {
+      drag = { x: event.clientX, y: event.clientY };
+      return;
+    }
+    const position = positionFromDom(root, marker, marker.childNodes.length);
+    if (position === undefined) return;
+    event.preventDefault();
+    handlers.onMarkerPress(position, event.shiftKey);
   };
 
   // Copy and cut write the raw Markdown, symbols included, as plain text only.
@@ -151,6 +277,7 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
 
   root.addEventListener("beforeinput", onBeforeInput);
   root.addEventListener("keydown", onKeyDown);
+  root.addEventListener("mousedown", onMouseDown);
   root.addEventListener("compositionstart", onCompositionStart);
   root.addEventListener("compositionend", onCompositionEnd);
   root.addEventListener("copy", onCopy);
@@ -159,9 +286,12 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
   root.addEventListener("dragstart", onDrag);
   root.addEventListener("drop", onDrag);
   document.addEventListener("selectionchange", onSelectionChange);
+  document.addEventListener("mousemove", onMouseMove);
+  document.addEventListener("mouseup", onMouseUp);
   return () => {
     root.removeEventListener("beforeinput", onBeforeInput);
     root.removeEventListener("keydown", onKeyDown);
+    root.removeEventListener("mousedown", onMouseDown);
     root.removeEventListener("compositionstart", onCompositionStart);
     root.removeEventListener("compositionend", onCompositionEnd);
     root.removeEventListener("copy", onCopy);
@@ -170,6 +300,9 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
     root.removeEventListener("dragstart", onDrag);
     root.removeEventListener("drop", onDrag);
     document.removeEventListener("selectionchange", onSelectionChange);
+    document.removeEventListener("mousemove", onMouseMove);
+    document.removeEventListener("mouseup", onMouseUp);
+    if (frame !== undefined) cancelAnimationFrame(frame);
   };
 };
 

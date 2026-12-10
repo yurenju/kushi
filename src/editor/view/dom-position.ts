@@ -120,3 +120,32 @@ export const writeDomSelection = (root: HTMLElement, selection: Selection): void
   const focus = domFromPosition(root, selection.focus);
   document.getSelection()?.setBaseAndExtent(anchor.node, anchor.offset, focus.node, focus.offset);
 };
+
+/**
+ * The box of the character after `position`, or before it at the end of the
+ * line. A collapsed range at a soft wrap could be drawn at the end of one row
+ * or the start of the next; a character is drawn on exactly one row.
+ */
+const characterBox = (root: HTMLElement, position: Position): DOMRect => {
+  const lineElement =
+    lineElementsOf(root)[position.line] ?? panic(`the editor has no line ${position.line}`);
+  const from = Math.min(position.column, lineTextOf(lineElement).length - 1);
+  if (from < 0) return lineElement.getBoundingClientRect();
+  const start = domFromPosition(root, { line: position.line, column: from });
+  const end = domFromPosition(root, { line: position.line, column: from + 1 });
+  const character = document.createRange();
+  character.setStart(start.node, start.offset);
+  character.setEnd(end.node, end.offset);
+  return character.getBoundingClientRect();
+};
+
+/**
+ * Whether two positions in the same line are drawn on the same visual row.
+ * A position at a soft wrap counts as the start of the row after it, where
+ * the browser draws the caret after Home.
+ */
+export const onSameRow = (root: HTMLElement, a: Position, b: Position): boolean => {
+  const first = characterBox(root, a);
+  const second = characterBox(root, b);
+  return Math.abs(first.top - second.top) < Math.max(first.height, second.height) / 2;
+};

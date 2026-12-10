@@ -1,11 +1,16 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import { panic } from "../../lib/result/index.ts";
-import { caret } from "../core/index.ts";
+import { caret, type Selection } from "../core/index.ts";
 import type { EditorView } from "./index.ts";
 import { lineAt, measureLayout, mountForTest as mount, placeCaret, unmountAll } from "./testing.ts";
 
 afterEach(unmountAll);
+
+const selectRange = async (view: EditorView, selection: Selection) => {
+  view.select(selection);
+  await expect.poll(() => view.state().selection).toEqual(selection);
+};
 
 /** The element holding a heading's raw `#`s. */
 const markOf = (view: EditorView, line: number): HTMLElement =>
@@ -28,6 +33,21 @@ const charLeft = (view: EditorView, line: number, column: number): number => {
     remaining -= text.length;
   }
   return panic(`no character at ${line}:${column}`);
+};
+
+/**
+ * The top of the character at `column` in a heading `line` with plain text,
+ * rounded to a pixel: the row it is drawn on.
+ */
+const charTop = (view: EditorView, line: number, column: number): number => {
+  const text =
+    Array.from(lineAt(view, line).childNodes).findLast((node) => node instanceof Text) ??
+    panic(`line ${line} has no heading text`);
+  const textStart = (lineAt(view, line).textContent ?? "").length - text.length;
+  const range = document.createRange();
+  range.setStart(text, column - textStart);
+  range.setEnd(text, column - textStart + 1);
+  return Math.round(range.getBoundingClientRect().top);
 };
 
 /** Whether the raw `#`s are showing, rather than the hanging level marker. */
@@ -220,5 +240,297 @@ describe("editing a heading", () => {
       });
     await userEvent.keyboard("X");
     expect(view.text()).toBe("## 標題X");
+  });
+});
+
+/** The DOM selection's text: what the browser draws as selected, hidden text left out. */
+const drawnSelection = () => document.getSelection()?.toString() ?? "";
+
+const range = (anchor: [number, number], focus: [number, number]): Selection => ({
+  anchor: { line: anchor[0], column: anchor[1] },
+  focus: { line: focus[0], column: focus[1] },
+});
+
+const SOURCE = { source: true, marker: false };
+const MARKER = { source: false, marker: true };
+
+describe("moving through a heading's mark", () => {
+  test("ArrowLeft stops at every column of the #, and ArrowRight comes back the same way", async () => {
+    const view = mount("# 在咖啡店寫字的一年\n正文");
+    await placeCaret(view, 0, 3);
+    expect(showsSource(view, 0)).toEqual(MARKER);
+    const before = measureLayout(view.element);
+    for (const column of [2, 1, 0]) {
+      await userEvent.keyboard("{ArrowLeft}");
+      await expect.poll(() => view.state().selection).toEqual(caret(0, column));
+      expect(showsSource(view, 0)).toEqual(SOURCE);
+      expect(measureLayout(view.element), `at ${column}`).toEqual(before);
+    }
+    for (const column of [1, 2, 3]) {
+      await userEvent.keyboard("{ArrowRight}");
+      await expect.poll(() => view.state().selection).toEqual(caret(0, column));
+      expect(measureLayout(view.element), `at ${column}`).toEqual(before);
+    }
+    expect(showsSource(view, 0)).toEqual(MARKER);
+  });
+
+  test.each(["## 標題", "###### 六級"])(
+    "in %s, ArrowLeft and ArrowRight stop exactly once at every column",
+    async (text) => {
+      const view = mount(text);
+      await placeCaret(view, 0, text.length);
+      for (let column = text.length - 1; column >= 0; column--) {
+        await userEvent.keyboard("{ArrowLeft}");
+        await expect.poll(() => view.state().selection).toEqual(caret(0, column));
+      }
+      for (let column = 1; column <= text.length; column++) {
+        await userEvent.keyboard("{ArrowRight}");
+        await expect.poll(() => view.state().selection).toEqual(caret(0, column));
+      }
+    },
+  );
+
+  test("ArrowRight from the end of the line before a heading stops at column 0 of its mark", async () => {
+    const view = mount("正文\n\n## 標題");
+    await placeCaret(view, 1, 0);
+    for (const column of [0, 1, 2, 3, 4]) {
+      await userEvent.keyboard("{ArrowRight}");
+      await expect.poll(() => view.state().selection).toEqual(caret(2, column));
+    }
+    await placeCaret(view, 2, 0);
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect.poll(() => view.state().selection).toEqual(caret(1, 0));
+    await userEvent.keyboard("{Shift>}{ArrowRight}{ArrowRight}{/Shift}");
+    await expect.poll(() => view.state().selection).toEqual(range([1, 0], [2, 1]));
+  });
+
+  test("Shift+ArrowLeft selects into the mark: the # shows and the selected part is drawn selected", async () => {
+    const view = mount("# 在咖啡店\n正文");
+    await placeCaret(view, 0, 3);
+    const before = measureLayout(view.element);
+    const steps: [number, string][] = [
+      [2, "在"],
+      [1, " 在"],
+      [0, "# 在"],
+    ];
+    for (const [column, drawn] of steps) {
+      await userEvent.keyboard("{Shift>}{ArrowLeft}{/Shift}");
+      await expect.poll(() => view.state().selection).toEqual(range([0, 3], [0, column]));
+      expect(showsSource(view, 0)).toEqual(SOURCE);
+      await expect.poll(drawnSelection).toBe(drawn);
+      expect(measureLayout(view.element), `at ${column}`).toEqual(before);
+    }
+    expect(getComputedStyle(markOf(view, 0), "::selection").backgroundColor).toBe(
+      "rgba(47, 111, 176, 0.22)",
+    );
+    await userEvent.keyboard("{Shift>}{ArrowRight}{ArrowRight}{/Shift}");
+    await expect.poll(() => view.state().selection).toEqual(range([0, 3], [0, 2]));
+  });
+
+  test("a selection over heading text only keeps the marker; across lines, only headings whose mark is selected show their #", async () => {
+    const view = mount("# 在咖啡店\n正文\n## 第二節\n### 小節\n結尾");
+    await placeCaret(view, 4, 0);
+    const before = measureLayout(view.element);
+    await selectRange(view, range([0, 3], [0, 5]));
+    expect(showsSource(view, 0)).toEqual(MARKER);
+    expect(measureLayout(view.element)).toEqual(before);
+
+    await selectRange(view, range([0, 3], [3, 2]));
+    expect(showsSource(view, 0)).toEqual(MARKER);
+    expect(showsSource(view, 2)).toEqual(SOURCE);
+    expect(showsSource(view, 3)).toEqual(SOURCE);
+    expect(drawnSelection()).toBe("咖啡店\n正文\n## 第二節\n##");
+    expect(measureLayout(view.element)).toEqual(before);
+
+    await selectRange(view, range([2, 5], [3, 5]));
+    expect(showsSource(view, 2)).toEqual(MARKER);
+    expect(showsSource(view, 3)).toEqual(SOURCE);
+    expect(measureLayout(view.element)).toEqual(before);
+  });
+});
+
+describe("Home on a heading", () => {
+  test("goes to the start of the heading text, then to column 0", async () => {
+    const view = mount("## 標題文字\n正文");
+    await placeCaret(view, 0, 6);
+    const before = measureLayout(view.element);
+    await userEvent.keyboard("{Home}");
+    await expect.poll(() => view.state().selection).toEqual(caret(0, 3));
+    await userEvent.keyboard("{Home}");
+    await expect.poll(() => view.state().selection).toEqual(caret(0, 0));
+    expect(showsSource(view, 0)).toEqual(SOURCE);
+    expect(measureLayout(view.element)).toEqual(before);
+  });
+
+  test("from inside the mark goes straight to column 0", async () => {
+    const view = mount("## 標題文字");
+    await placeCaret(view, 0, 2);
+    await userEvent.keyboard("{Home}");
+    await expect.poll(() => view.state().selection).toEqual(caret(0, 0));
+  });
+
+  test("Shift+Home selects by the same two steps", async () => {
+    const view = mount("## 標題文字");
+    await placeCaret(view, 0, 6);
+    await userEvent.keyboard("{Shift>}{Home}{/Shift}");
+    await expect.poll(() => view.state().selection).toEqual(range([0, 6], [0, 3]));
+    await userEvent.keyboard("{Shift>}{Home}{/Shift}");
+    await expect.poll(() => view.state().selection).toEqual(range([0, 6], [0, 0]));
+    expect(showsSource(view, 0)).toEqual(SOURCE);
+    await expect.poll(drawnSelection).toBe("## 標題文");
+  });
+
+  test("on a later visual line of a wrapped heading goes to the start of that visual row", async () => {
+    const text = `# ${"很長的標題".repeat(12)}`;
+    const view = mount(text);
+    view.element.parentElement?.style.setProperty("inline-size", "240px");
+    const lastRow = charTop(view, 0, text.length - 1);
+    expect(lastRow).toBeGreaterThan(charTop(view, 0, 2) + 10);
+    let rowStart = text.length - 1;
+    while (charTop(view, 0, rowStart - 1) === lastRow) rowStart--;
+    await placeCaret(view, 0, text.length);
+    for (let press = 0; press < 2; press++) {
+      await userEvent.keyboard("{Home}");
+      await expect.poll(() => view.state().selection).toEqual(caret(0, rowStart));
+    }
+    await placeCaret(view, 0, 5);
+    await userEvent.keyboard("{Home}");
+    await expect.poll(() => view.state().selection).toEqual(caret(0, 2));
+  });
+
+  test("at the start of the second visual row of a wrapped heading stays on that row", async () => {
+    const text = `# ${"很長的標題".repeat(12)}`;
+    const view = mount(text);
+    view.element.parentElement?.style.setProperty("inline-size", "240px");
+    let rowStart = 3;
+    while (charTop(view, 0, rowStart) === charTop(view, 0, 2)) rowStart++;
+    await placeCaret(view, 0, rowStart);
+    await userEvent.keyboard("{Home}");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(view.state().selection).toEqual(caret(0, rowStart));
+  });
+});
+
+describe("dragging the mouse into a heading's mark", () => {
+  test("past the # to the margin selects through column 0", async () => {
+    const view = mount("# 在咖啡店寫字的一年\n正文");
+    view.element.parentElement?.style.setProperty("padding-inline-start", "120px");
+    await placeCaret(view, 1, 0);
+    const before = measureLayout(view.element);
+    const frame = window.frameElement?.getBoundingClientRect() ?? { left: 0, top: 0 };
+    const line = lineAt(view, 0).getBoundingClientRect();
+    const y = line.top + line.height / 2;
+    const mouse = (type: "mousePressed" | "mouseMoved" | "mouseReleased", x: number) =>
+      cdp().send("Input.dispatchMouseEvent", {
+        type,
+        x: frame.left + x,
+        y: frame.top + y,
+        button: "left",
+        buttons: type === "mouseReleased" ? 0 : 1,
+        clickCount: 1,
+      });
+    const charAt = (column: number) => charLeft(view, 0, column);
+    await mouse("mousePressed", charAt(8) + 1);
+    await expect.poll(() => view.state().selection).toEqual(caret(0, 8));
+    for (const x of [charAt(5), charAt(2) + 2, charAt(2) - 2]) await mouse("mouseMoved", x);
+    const hash = markOf(view, 0).getBoundingClientRect();
+    await mouse("mouseMoved", hash.left + 2);
+    await expect.poll(() => view.state().selection).toEqual(range([0, 8], [0, 0]));
+    for (const x of [hash.left - 10, hash.left - 60]) {
+      await mouse("mouseMoved", x);
+      await expect.poll(() => view.state().selection).toEqual(range([0, 8], [0, 0]));
+      await expect.poll(drawnSelection).toBe("# 在咖啡店寫字");
+    }
+    await mouse("mouseReleased", hash.left - 60);
+    await expect.poll(() => view.state().selection).toEqual(range([0, 8], [0, 0]));
+    expect(showsSource(view, 0)).toEqual(SOURCE);
+    expect(measureLayout(view.element)).toEqual(before);
+  });
+});
+
+describe("dragging the mouse up and down in the margin left of a heading", () => {
+  test("keeps the # selected wherever the pointer goes on or above the heading's row", async () => {
+    const view = mount("# 在咖啡店寫字的一年\n正文");
+    const container = view.element.parentElement ?? panic("no container");
+    container.style.setProperty("padding-inline-start", "120px");
+    container.style.setProperty("padding-block-start", "40px");
+    await placeCaret(view, 1, 0);
+    const frame = window.frameElement?.getBoundingClientRect() ?? { left: 0, top: 0 };
+    const mouse = (type: "mousePressed" | "mouseMoved", x: number, y: number) =>
+      cdp().send("Input.dispatchMouseEvent", {
+        type,
+        x: frame.left + x,
+        y: frame.top + y,
+        button: "left",
+        buttons: 1,
+        clickCount: 1,
+      });
+    const line = lineAt(view, 0).getBoundingClientRect();
+    const margin = markOf(view, 0).getBoundingClientRect().left - 40;
+    await mouse("mousePressed", charLeft(view, 0, 8) + 1, line.top + line.height / 2);
+    for (const y of [line.top - 20, line.top + 4, line.top + line.height / 2, line.top - 4]) {
+      await mouse("mouseMoved", margin, y);
+      await expect.poll(() => view.state().selection).toEqual(range([0, 8], [0, 0]));
+      await expect.poll(drawnSelection).toBe("# 在咖啡店寫字");
+    }
+    await cdp().send("Input.dispatchMouseEvent", {
+      type: "mouseReleased",
+      x: frame.left + margin,
+      y: frame.top + line.top - 4,
+      button: "left",
+      clickCount: 1,
+    });
+  });
+});
+
+describe("clicking a heading's level marker", () => {
+  /** Presses the level marker of heading `line` with the mouse, `modifiers` as CDP flags. */
+  const pressMarker = async (view: EditorView, line: number, modifiers = 0) => {
+    const mark = markOf(view, line).getBoundingClientRect();
+    const levelGap = 0.6 * Number.parseFloat(getComputedStyle(markOf(view, line)).fontSize);
+    const x = mark.right - levelGap - 6;
+    const y = mark.top + mark.height / 2;
+    expect(document.elementFromPoint(x, y)).toBe(markOf(view, line));
+    const frame = window.frameElement?.getBoundingClientRect() ?? { left: 0, top: 0 };
+    for (const type of ["mousePressed", "mouseReleased"] as const) {
+      await cdp().send("Input.dispatchMouseEvent", {
+        type,
+        x: frame.left + x,
+        y: frame.top + y,
+        button: "left",
+        clickCount: 1,
+        modifiers,
+      });
+    }
+  };
+
+  test("puts the caret at the start of the heading text and shows the #", async () => {
+    const view = mount("正文\n## 標題文字");
+    view.element.parentElement?.style.setProperty("padding-inline-start", "80px");
+    await placeCaret(view, 0, 1);
+    const before = measureLayout(view.element);
+    await pressMarker(view, 1);
+    await expect.poll(() => view.state().selection).toEqual(caret(1, 3));
+    expect(showsSource(view, 1)).toEqual(SOURCE);
+    expect(measureLayout(view.element)).toEqual(before);
+  });
+
+  test("on H1, whose marker reaches past its #, the caret still goes to the start of the text", async () => {
+    const view = mount("正文\n# 標題文字");
+    view.element.parentElement?.style.setProperty("padding-inline-start", "80px");
+    await placeCaret(view, 0, 1);
+    await pressMarker(view, 1);
+    await expect.poll(() => view.state().selection).toEqual(caret(1, 2));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(view.state().selection).toEqual(caret(1, 2));
+  });
+
+  test("with Shift, extends the selection to the start of the heading text", async () => {
+    const view = mount("正文\n## 標題文字");
+    view.element.parentElement?.style.setProperty("padding-inline-start", "80px");
+    await placeCaret(view, 0, 1);
+    const SHIFT = 8;
+    await pressMarker(view, 1, SHIFT);
+    await expect.poll(() => view.state().selection).toEqual(range([0, 1], [1, 3]));
   });
 });

@@ -34,6 +34,12 @@ export {
   type TextRange,
 } from "./line-description.ts";
 export {
+  headingLineStart,
+  headingMarkEndAt,
+  headingsShowingSource,
+  stepInHeadingMark,
+} from "./heading-motion.ts";
+export {
   caret,
   isCollapsed,
   orderedRange,

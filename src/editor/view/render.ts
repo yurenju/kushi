@@ -33,19 +33,30 @@ const LINE_MARK_CLASS = "kushi-line-mark";
 /** Holds the whitespace right before a line's text, hanging just left of it, unseen. */
 const HANGING_SPACE_CLASS = "kushi-hanging-space";
 
-/** Holds an inline delimiter (`**`, `*`, `` ` ``), always drawn faint. */
+/** Holds an inline delimiter (`**`, `*`, `==`, `~~`, `` ` ``), always drawn faint. */
 const MARK_CLASS = "kushi-mark";
 
-/** Holds a whole code span, backticks included, so it gets one background. */
-const CODE_CLASS = "kushi-code";
+/**
+ * Styles drawn on one element around all of a styled range, delimiters
+ * included, so it gets one background: a code span or a highlight.
+ */
+type BoxStyle = Extract<InlineStyle, "code" | "highlight">;
 
-const STYLE_CLASSES: Readonly<Record<Exclude<InlineStyle, "code">, string>> = {
+const BOX_CLASSES: Readonly<Record<BoxStyle, string>> = {
+  code: "kushi-code",
+  highlight: "kushi-highlight",
+};
+
+const isBoxStyle = (style: InlineStyle): style is BoxStyle => style in BOX_CLASSES;
+
+const STYLE_CLASSES: Readonly<Record<Exclude<InlineStyle, BoxStyle>, string>> = {
   strong: "kushi-strong",
   em: "kushi-em",
+  strike: "kushi-strike",
 };
 
 const styleClasses = (span: Span): string[] =>
-  span.styles.flatMap((style) => (style === "code" ? [] : [STYLE_CLASSES[style]]));
+  span.styles.flatMap((style) => (isBoxStyle(style) ? [] : [STYLE_CLASSES[style]]));
 
 /** `raw` in a span element with `classes`, or a bare text node when there are none. */
 const wrap = (raw: string, classes: readonly string[]): Node => {
@@ -66,8 +77,8 @@ const hanging = (raw: string, className: string): HTMLElement => {
 };
 
 /**
- * Draws one span of a line. Inside a code span, the strong and em styles
- * are on the code element around it, so they are left off here.
+ * Draws one span of a line. Inside a code span, the strong, em and strike
+ * styles are on the code element around it, so they are left off here.
  */
 const renderSpan = (text: string, span: Span, inCode: boolean): Node => {
   const raw = text.slice(span.from, span.to);
@@ -89,25 +100,35 @@ const renderSpan = (text: string, span: Span, inCode: boolean): Node => {
 };
 
 /**
- * Draws a line's spans. Consecutive code spans (backticks and content) go
- * into one code element; two code spans are never adjacent, since a
- * backtick run cannot both close one and open the next.
+ * Draws a line's spans. Consecutive spans inside the same code span or
+ * highlight (delimiters and content) go into one element for it, nested in
+ * the order the styles are, outermost first. Two code spans or two
+ * highlights are never adjacent, since one delimiter run cannot both close
+ * one and open the next. A code element carries the styles around it, as its
+ * content is drawn without them.
  */
-const renderSpans = (text: string, spans: readonly Span[]): Node[] => {
+const renderSpans = (
+  text: string,
+  spans: readonly Span[],
+  boxed: ReadonlySet<BoxStyle> = new Set(),
+): Node[] => {
   const nodes: Node[] = [];
-  let code: HTMLElement | undefined;
-  for (const span of spans) {
-    if (!span.styles.includes("code")) {
-      code = undefined;
-      nodes.push(renderSpan(text, span, false));
+  for (let index = 0; index < spans.length;) {
+    const span = spans[index] ?? panic(`no span ${index}`);
+    const box = span.styles.filter(isBoxStyle).find((style) => !boxed.has(style));
+    if (box === undefined) {
+      nodes.push(renderSpan(text, span, boxed.has("code")));
+      index += 1;
       continue;
     }
-    if (code === undefined) {
-      code = document.createElement("span");
-      code.className = [CODE_CLASS, ...styleClasses(span)].join(" ");
-      nodes.push(code);
-    }
-    code.append(renderSpan(text, span, true));
+    let end = index + 1;
+    while (spans[end]?.styles.includes(box) === true) end += 1;
+    const element = document.createElement("span");
+    const carried = box === "code" ? styleClasses(span) : [];
+    element.className = [BOX_CLASSES[box], ...carried].join(" ");
+    element.append(...renderSpans(text, spans.slice(index, end), new Set([...boxed, box])));
+    nodes.push(element);
+    index = end;
   }
   return nodes;
 };

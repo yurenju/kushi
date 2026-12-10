@@ -190,6 +190,44 @@
   font-size: 0.88em;
 }
 
+/* Highlight: the highlight tint behind the text and its ==, never yellow. */
+.kushi-highlight {
+  border-radius: var(--radius-xs);
+  background: var(--highlight);
+}
+
+/* Struck-through text steps back: ink-meta, with an ink-faint line. Its ~~ stay faint. */
+.kushi-strike {
+  color: var(--ink-meta);
+  text-decoration: line-through var(--ink-faint);
+}
+
+.kushi-strike.kushi-mark,
+.kushi-strike .kushi-mark {
+  color: var(--ink-faint);
+}
+
+/*
+ * A divider: its faint --- (one mark), then a thin line-strong rule from a
+ * small gap after it to the end of the line. The rule hangs off the mark, so
+ * a click on it lands in the ---; it is drawn far too long and the line
+ * clips it at its end. It has no height, so the line keeps the body line
+ * height and the caret entering or leaving it moves nothing.
+ */
+.kushi-line[data-kind="divider"] {
+  overflow: clip;
+  white-space: pre;
+}
+
+.kushi-line[data-kind="divider"] > .kushi-mark::after {
+  display: inline-block;
+  inline-size: 100vw;
+  margin-inline-start: var(--marker-gap);
+  border-block-start: 1px solid var(--line-strong);
+  vertical-align: middle;
+  content: "";
+}
+
 .kushi-caret {
   position: absolute;
   inset-block-start: 0;

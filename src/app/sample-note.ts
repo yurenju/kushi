@@ -1,8 +1,10 @@
 /**
  * The note `/` opens with: about two thousand characters of real-sounding
  * writing that touches every case the editor has to get right (headings,
- * mixed Chinese and English, emphasis, inline code, long wrapping
- * paragraphs, line breaks, runs of blank lines, lists, and Markdown that is not
+ * mixed Chinese and English, emphasis, inline code, highlight and
+ * strikethrough, dividers (one right under a paragraph), a table, lists
+ * (nested, ordered, with continuation lines), long wrapping
+ * paragraphs, line breaks, runs of blank lines, and Markdown that is not
  * rendered yet). Reloading the page starts from it again.
  */
 export const SAMPLE_NOTE = `# 在咖啡店寫字的一年
@@ -72,6 +74,20 @@ export const SAMPLE_NOTE = `# 在咖啡店寫字的一年
 當然也有寫不出來的早上。坐下來兩個小時，螢幕上只有一個標題和半句話。這種時候我會做三件事：第一，把正在寫的段落複製到一篇新的筆記，假裝那是別人寫的草稿，用讀者的眼光挑它的毛病；第二，起身去櫃台再點一杯水，順便看看窗外的路人；第三，如果還是不行，就乾脆改寫一封信給朋友，用聊天的語氣把想說的事說一遍。通常寫到第三件事的時候，真正想說的那句話就會自己冒出來。
 
 後來我在 Anne Lamott 的書裡讀到 *shitty first drafts* 這個說法，才知道原來大家都一樣。她說每個作家的初稿都很糟，差別只在於有沒有讓它存在。這句話我抄在紙本筆記的第一頁，**卡住的時候就翻回去看**。
+
+## 改稿的記號
+
+重讀草稿的時候，我會把想留下的句子標成==螢光==，把決定刪掉的先劃成~~刪除線~~，不急著真的刪，隔一週再看一次。標記也可以疊在一起，例如 **==最重要的那一句==**，或是 ~~*一時興起的比喻*~~。每一輪改稿的狀態，記在一張小表格裡：
+
+| 篇名 | 字數 | 狀態 |
+|---|---:|---|
+| 在咖啡店寫字的一年 | 2400 | ==改第二輪== |
+| 紙本筆記的用法 | 900 | ~~放棄~~ |
+
+改完一輪，就在筆記最後加一條分隔線，下面寫給下一輪的自己。
+---
+
+***
 
 ## 還想試的事
 

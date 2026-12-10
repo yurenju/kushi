@@ -10,6 +10,9 @@ afterEach(unmountAll);
 const INK = "rgb(42, 42, 42)";
 const INK_FAINT = "rgb(179, 176, 170)";
 const CODE_BG = "rgb(236, 235, 231)";
+const INK_META = "rgb(154, 151, 146)";
+const HIGHLIGHT = "rgba(47, 111, 176, 0.16)";
+const LINE_STRONG = "rgb(201, 198, 192)";
 
 /** The computed style of the character at `line`, `column`. */
 const styleAt = (view: EditorView, line: number, column: number): CSSStyleDeclaration => {
@@ -89,6 +92,58 @@ describe("inline styles", () => {
     expect(styleAt(view, 0, 10).color).toBe(INK_FAINT);
   });
 
+  test("==highlight== has the highlight background; its == stay, faint", () => {
+    const view = mount("一段==螢光==文字");
+    const box = lineAt(view, 0).querySelector(".kushi-highlight") ?? panic("no highlight element");
+    expect(box.textContent).toBe("==螢光==");
+    expect(getComputedStyle(box).backgroundColor).toBe(HIGHLIGHT);
+    expect(styleAt(view, 0, 4).color).toBe(INK);
+    for (const column of [2, 3, 6, 7]) expect(styleAt(view, 0, column).color).toBe(INK_FAINT);
+  });
+
+  test("~~strike~~ is ink-meta with an ink-faint line through it; its ~~ stay, faint", () => {
+    const view = mount("一段~~刪除~~文字");
+    const text = styleAt(view, 0, 4);
+    expect(text.color).toBe(INK_META);
+    expect(text.textDecorationLine).toBe("line-through");
+    expect(text.textDecorationColor).toBe(INK_FAINT);
+    for (const column of [2, 3, 6, 7]) expect(styleAt(view, 0, column).color).toBe(INK_FAINT);
+    expect(styleAt(view, 0, 0).textDecorationLine).toBe("none");
+  });
+
+  test("a divider is its faint --- followed by a thin line-strong rule to the end of the line", () => {
+    const view = mount("上一段\n---\n下一段");
+    const line = lineAt(view, 1);
+    expect(line.textContent).toBe("---");
+    expect(styleAt(view, 1, 0).color).toBe(INK_FAINT);
+    const mark = line.firstElementChild ?? panic("no mark");
+    const rule = getComputedStyle(mark, "::after");
+    expect(rule.borderBlockStartColor).toBe(LINE_STRONG);
+    expect(rule.borderBlockStartWidth).toBe("1px");
+    // The rule starts a small gap after the --- and runs past the end of the
+    // line, which clips it there.
+    const dashes = document.createRange();
+    dashes.selectNodeContents(mark.firstChild ?? panic("no --- text"));
+    const ruleLeft =
+      dashes.getBoundingClientRect().right + Number.parseFloat(rule.marginInlineStart);
+    expect(ruleLeft).toBeGreaterThan(dashes.getBoundingClientRect().right);
+    expect(ruleLeft + Number.parseFloat(rule.width)).toBeGreaterThan(
+      line.getBoundingClientRect().right,
+    );
+    expect(getComputedStyle(line).overflowX).toBe("clip");
+    // As tall as a body line.
+    expect(line.getBoundingClientRect().height).toBe(
+      lineAt(view, 0).getBoundingClientRect().height,
+    );
+  });
+
+  test("a table's | and delimiter row are faint; cell text is ink", () => {
+    const view = mount("| 名稱 | 值 |\n|---|---|\n| 甲 | 一 |");
+    for (const column of [0, 5, 9]) expect(styleAt(view, 0, column).color).toBe(INK_FAINT);
+    expect(styleAt(view, 0, 2).color).toBe(INK);
+    for (const column of [0, 3, 8]) expect(styleAt(view, 1, column).color).toBe(INK_FAINT);
+  });
+
   test("unclosed * and ** and 2*3*4 are drawn as plain text", () => {
     const view = mount("**未閉合\n*也是\n2*3*4");
     for (const line of [0, 1, 2]) {
@@ -112,13 +167,17 @@ describe("the layout does not jump", () => {
     "## 有**粗體**的標題",
     "一段有**粗體**、*斜體 italic*、`inline code` 的文字，寫得長一點讓它可以自動換行，看看游標經過的時候版面會不會動。",
     "**粗*斜*粗** 和 ***都有*** 還有 `a*b`",
+    "有==螢光==、~~刪除線~~、==~~兩者~~== 和 **==粗螢光==**",
+    "---",
+    "| 名稱 | 值 |",
+    "|---|---|",
     "",
     "最後一行。",
   ].join("\n");
 
-  test("moving the caret into and out of bold, italic and inline code moves nothing", async () => {
+  test("moving the caret into and out of every inline style, a divider and a table moves nothing", async () => {
     const view = mount(NOTE);
-    await placeCaret(view, 4, 0);
+    await placeCaret(view, 8, 0);
     // The kai face swapping in once it loads moves text; that is not the caret.
     await document.fonts.ready;
     const before = measureLayout(view.element);
@@ -144,6 +203,15 @@ describe("the layout does not jump", () => {
 });
 
 describe("editing a line with inline styles", () => {
+  test("clicking a divider's rule puts the caret on the divider's line", async () => {
+    const view = mount("上一段\n---\n\n下一段");
+    await placeCaret(view, 3, 0);
+    const line = lineAt(view, 1);
+    const { width, height } = line.getBoundingClientRect();
+    await userEvent.click(line, { position: { x: width - 20, y: height / 2 } });
+    await expect.poll(() => view.state().selection.focus.line).toBe(1);
+  });
+
   test("typing inside bold adds bold text; typing the closing * turns the text italic", async () => {
     const view = mount("**粗體** 和 *斜");
     await placeCaret(view, 0, 4);

@@ -1,10 +1,5 @@
 import { panic } from "../../lib/result/index.ts";
-import {
-  type InlineStyle,
-  parseInline,
-  type StyledRange,
-  type TextRange,
-} from "./inline.ts";
+import { type InlineStyle, parseInline, type StyledRange, type TextRange } from "./inline.ts";
 
 export type { InlineStyle } from "./inline.ts";
 
@@ -18,8 +13,14 @@ export type { InlineStyle } from "./inline.ts";
  *   pair, a heading's closing `#`s, a divider's `---`, or a table row's `|`
  *   and a table's delimiter row. Always drawn, faint,
  *   so the layout never changes as the caret moves.
+ * - `line-mark`: a list item's marker (`-`, `1.`) with the indent before it.
+ *   Drawn faint, hanging outside the text, its right edge `marker-gap` left
+ *   of where the text starts.
+ * - `hanging-space`: whitespace right before a line's text that is drawn
+ *   outside it, so the text starts at its level's edge: the spaces after a
+ *   list marker, or a continuation line's indent.
  */
-export type SpanRole = "text" | "heading-mark" | "mark";
+export type SpanRole = "text" | "heading-mark" | "mark" | "line-mark" | "hanging-space";
 
 /**
  * A range of a line's text with its role and the inline styles it is inside,
@@ -34,8 +35,9 @@ export type Span = TextRange & {
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
 /**
- * How to draw one line. Depends only on the line's own text, so an edit to
- * one line never changes how another is drawn.
+ * How to draw one line. Depends only on the line's own text (and, for an
+ * indented list line, the note's list indent unit), so an edit to one line
+ * never changes how another is drawn.
  *
  * - `blank`: empty or whitespace only; the break between two paragraphs.
  *   Drawn only `paragraph-gap` tall.
@@ -45,16 +47,36 @@ export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
  * - `divider`: a thematic break, as CommonMark has it (three or more `-`,
  *   `*` or `_`, alone on the line). Its one span is a `mark`. `---` under a
  *   paragraph is a divider too: Setext headings are not supported (ADR 0005).
+ * - `list-item`: a list item: indent, a marker (`-`, `*`, `+`, or one to
+ *   nine digits and `.` or `)`), then a space or tab. Its first span is the
+ *   `line-mark`, then the `hanging-space` after the marker. Its `level`
+ *   (from 1) comes from the indent alone; see `listIndentUnit`.
+ * - `list-continuation`: text indented at least two columns without a marker,
+ *   such as the second paragraph of a list item. Its indent is a
+ *   `hanging-space` and its text lines up with the text of the item at
+ *   `level`.
  * - `body`: ordinary text. Tables are body text too, not drawn as tables:
- *   only their `|` and delimiter row are faint marks. Markdown that is not rendered yet (lists, links,
- *   `[[ ]]`) is body text.
+ *   only their `|` and delimiter row are faint marks. Markdown that is not
+ *   rendered yet (links, `[[ ]]`) is body text.
  *
- * Headings and body text carry inline styles: code spans, `*em*`,
- * `**strong**`, `==highlight==`, `~~strike~~`.
+ * Every kind but `blank` and `divider` carries inline styles: code spans,
+ * `*em*`, `**strong**`, `==highlight==`, `~~strike~~`.
  */
 export type LineDescription =
   | { readonly kind: "blank" | "divider" | "body"; readonly spans: readonly Span[] }
-  | { readonly kind: "heading"; readonly level: HeadingLevel; readonly spans: readonly Span[] };
+  | { readonly kind: "heading"; readonly level: HeadingLevel; readonly spans: readonly Span[] }
+  | {
+      readonly kind: "list-item";
+      readonly ordered: boolean;
+      readonly level: number;
+      /** The marker itself: `-`, `*`, `+`, or the number and its `.` or `)`. */
+      readonly marker: TextRange;
+      readonly spans: readonly Span[];
+    }
+  | { readonly kind: "list-continuation"; readonly level: number; readonly spans: readonly Span[] };
+
+/** How many columns one level of list indent is in a note; a tab is always one level. */
+export const DEFAULT_INDENT_UNIT = 2;
 
 const BLANK = /^[ \t]*$/;
 
@@ -82,6 +104,44 @@ const TABLE_ROW = /^ {0,3}\|/;
 const TABLE_DELIMITER_ROW = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 
 const LEVELS = [1, 2, 3, 4, 5, 6] as const;
+
+/** Indent, a list marker, then the spaces or tabs before the item's text (or the end of the line). */
+const LIST_ITEM = /^([ \t]*)(?:([-*+])|(\d{1,9}[.)]))([ \t]+|$)/;
+
+/** A list marker needs a space or tab after it, so typing `-` alone does not start a list yet. */
+const isListItem = (match: RegExpExecArray): boolean => (match[4] ?? "") !== "";
+
+const LEADING_WHITESPACE = /^[ \t]*/;
+
+/** The width of `indent` in columns, a tab counting as one level (`unit` columns). */
+const columnsOf = (indent: string, unit: number): number => {
+  let columns = 0;
+  for (const char of indent) columns += char === "\t" ? unit : 1;
+  return columns;
+};
+
+/** Notes indented by four spaces per level, rather than two. */
+const WIDE_INDENT_UNIT = 4;
+
+/**
+ * How many columns one level of list indent is in `lines`: four when every
+ * list item indented with spaces is indented by a multiple of four, else
+ * two (`DEFAULT_INDENT_UNIT`). So notes indented by two or by four spaces
+ * both nest one level per step, and items under `1. ` indented by three
+ * fall between levels and round down. A tab is one level whatever the unit.
+ */
+export const listIndentUnit = (lines: Iterable<string>): number => {
+  let wide = false;
+  for (const text of lines) {
+    const match = LIST_ITEM.exec(text);
+    if (match === null || !isListItem(match)) continue;
+    const indent = match[1] ?? "";
+    if (indent === "" || indent.includes("\t")) continue;
+    if (indent.length % WIDE_INDENT_UNIT !== 0) return DEFAULT_INDENT_UNIT;
+    wide = true;
+  }
+  return wide ? WIDE_INDENT_UNIT : DEFAULT_INDENT_UNIT;
+};
 
 /**
  * Where a heading's opening mark (its indent, `#`s and the spaces after
@@ -132,7 +192,14 @@ const inlineSpans = (text: string, from: number, to: number): Span[] => {
   return spans;
 };
 
-export const describeLine = (text: string): LineDescription => {
+/**
+ * How to draw the line `text`. `indentUnit` is the note's list indent, from
+ * `listIndentUnit`; it only sets which level an indented list line is on.
+ */
+export const describeLine = (
+  text: string,
+  indentUnit: number = DEFAULT_INDENT_UNIT,
+): LineDescription => {
   if (BLANK.test(text)) {
     const spans: Span[] =
       text === "" ? [] : [{ from: 0, to: text.length, role: "text", styles: [] }];
@@ -167,6 +234,37 @@ export const describeLine = (text: string): LineDescription => {
         { from: 0, to: markEnd, role: "heading-mark", styles: [] },
         ...inlineSpans(text, markEnd, closingFrom),
         ...closingSpans,
+      ],
+    };
+  }
+  const list = LIST_ITEM.exec(text);
+  if (list !== null && isListItem(list)) {
+    const indent = list[1] ?? "";
+    const marker = { from: indent.length, to: indent.length + (list[2] ?? list[3] ?? "").length };
+    const contentFrom = list[0].length;
+    return {
+      kind: "list-item",
+      ordered: list[3] !== undefined,
+      level: Math.floor(columnsOf(indent, indentUnit) / indentUnit) + 1,
+      marker,
+      spans: [
+        { from: 0, to: marker.to, role: "line-mark", styles: [] },
+        { from: marker.to, to: contentFrom, role: "hanging-space", styles: [] },
+        ...inlineSpans(text, contentFrom, text.length),
+      ],
+    };
+  }
+  const indent = LEADING_WHITESPACE.exec(text)?.[0] ?? "";
+  const columns = columnsOf(indent, indentUnit);
+  // An item's text starts at least two columns in (`- `), so a continuation does too.
+  if (columns >= 2) {
+    return {
+      kind: "list-continuation",
+      // The deepest item whose text starts at or before this line's: (level - 1) units, then `- `.
+      level: Math.floor((columns - 2) / indentUnit) + 1,
+      spans: [
+        { from: 0, to: indent.length, role: "hanging-space", styles: [] },
+        ...inlineSpans(text, indent.length, text.length),
       ],
     };
   }

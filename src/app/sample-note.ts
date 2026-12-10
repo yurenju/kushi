@@ -2,7 +2,8 @@
  * The note `/` opens with: about two thousand characters of real-sounding
  * writing that touches every case the editor has to get right (headings,
  * mixed Chinese and English, emphasis, inline code, highlight and
- * strikethrough, dividers (one right under a paragraph), a table, long wrapping
+ * strikethrough, dividers (one right under a paragraph), a table, lists
+ * (nested, ordered, with continuation lines), long wrapping
  * paragraphs, line breaks, runs of blank lines, and Markdown that is not
  * rendered yet). Reloading the page starts from it again.
  */
@@ -34,6 +35,23 @@ export const SAMPLE_NOTE = `# 在咖啡店寫字的一年
 - 每篇筆記至少留一個問題給下一次的自己。
 - 讀到好的段落就抄下來，附上出處，例如 [William Zinsser 的 On Writing Well](https://example.com/on-writing-well)。
 - 跟今天有關的零碎念頭，丟進 [[每日筆記]]，不要硬塞進正在寫的文章。
+
+每個星期六早上的流程大概是這樣：
+
+1. 到店裡先點咖啡，等咖啡的時候打開上週留下的問題。
+2. 寫兩個小時，中間只起身一次。
+   如果那天特別順，就不起身，一口氣寫到時間到。
+3. 收拾以前，花五分鐘列下週要寫的東西：
+   - 還沒寫完的段落
+     - 卡住的地方，寫下卡在哪裡
+   - 這週讀到、想回應的文章
+10. 最後一步編了第十號，看看兩位數的編號會不會對齊。
+
+帶去咖啡店的東西：
+
+* 筆電和充電器
++ 一本紙本筆記
+	- 用 Tab 縮排的一支筆
 
 這些習慣都不是一開始就有的，而是寫壞了很多次以後慢慢留下來的。尤其是第一條，我花了大半年才真的做到：以前每寫一句就想回頭改，一個早上過去，只留下三段反覆修改到失去生氣的文字。後來我強迫自己第一遍只准往前寫，錯字、重複、不通順的地方一律先放著，等整篇的骨架出來以後再一起處理。結果不但寫得比較快，改出來的文章也比較有一致的語氣，因為它是在同一口氣裡寫完的，而不是一句一句拼起來的。
 

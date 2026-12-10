@@ -19,6 +19,7 @@ const TOKENS: Readonly<Record<string, string>> = {
   "--note-level": "400 11px/15px sans-serif",
   "--paragraph-gap": "0.9em",
   "--level-gap": "0.6em",
+  "--indent": "1.5em",
   "--marker-gap": "0.5em",
   "--radius-xs": "2px",
   "--radius-sm": "3px",

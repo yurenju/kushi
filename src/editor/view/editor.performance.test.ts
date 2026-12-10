@@ -22,7 +22,7 @@ const SAMPLES = 30;
 
 afterEach(unmountAll);
 
-/** One section of the fixture: a heading, paragraphs with every inline style, a divider and a table. */
+/** One section of the fixture: a heading, paragraphs with every inline style, a divider, a table and a list. */
 const section = (index: number): string =>
   [
     `## 第 ${index} 節：整理筆記的想法`,
@@ -39,11 +39,16 @@ const section = (index: number): string =>
     "|---|---|",
     "| 草稿 | ~~未完成~~ |",
     "",
+    "- 第一項，有 **粗體**",
+    "  - 第二層的項目",
+    "    第二層的延續",
+    `${index}. 有序清單的項目`,
+    "",
   ].join("\n");
 
 /**
  * A note of at least 10,000 characters with headings, bold, italic, inline
- * code, highlight, strikethrough, dividers and tables.
+ * code, highlight, strikethrough, dividers, tables and lists.
  */
 const LONG_NOTE = ((): string => {
   let text = "# 一萬字的筆記\n\n";

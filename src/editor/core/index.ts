@@ -17,7 +17,9 @@ export {
   serializeDocument,
 } from "./document.ts";
 export {
+  describeDocument,
   describeLine,
+  type HeadingLevel,
   type LineDescription,
   type Span,
   type SpanRole,

@@ -5,8 +5,10 @@ import "@fontsource/lxgw-wenkai-tc/300.css";
 import "@fontsource/lxgw-wenkai-tc/400.css";
 import "@fontsource/lxgw-wenkai-tc/700.css";
 import "./editor.css";
+import { fromPromise } from "../../lib/result/index.ts";
 import {
   applyCommand,
+  codeBlockContent,
   type Command,
   createState,
   type EditorState,
@@ -19,13 +21,20 @@ import {
 } from "../core/index.ts";
 import { createCaret } from "./caret.ts";
 import { type Composition, endComposition, startComposition } from "./composition.ts";
-import { readDomSelection, writeDomSelection } from "./dom-position.ts";
+import { LINE_CLASS, lineElementsOf, readDomSelection, writeDomSelection } from "./dom-position.ts";
 import { attachInput } from "./input.ts";
 import { attachLinkOpening } from "./link.ts";
-import { renderChange, renderNote, showHeadingSource, showLinkSource } from "./render.ts";
+import {
+  CODE_COPY_CLASS,
+  renderChange,
+  renderNote,
+  revealFocusInCodeBlock,
+  showHeadingSource,
+  showLinkSource,
+} from "./render.ts";
 
 export type EditorView = {
-  /** The contenteditable element; each child draws one line of the note. */
+  /** The contenteditable element; it draws the note's lines (see `lineElementsOf`). */
   readonly element: HTMLElement;
   readonly state: () => EditorState;
   /** The note's raw text. */
@@ -35,6 +44,12 @@ export type EditorView = {
   readonly focus: () => void;
   readonly destroy: () => void;
 };
+
+/** The browser refused to write the clipboard, for example without permission. */
+class ClipboardWriteFailed {
+  readonly _tag = "ClipboardWriteFailed";
+  constructor(readonly cause: unknown) {}
+}
 
 /**
  * Mounts an editor for `text` inside `host`. The model is the only source
@@ -72,6 +87,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
   /** The browser moved the DOM selection; the model already has it. */
   const selectionMoved = () => {
     showSource();
+    revealFocusInCodeBlock(element);
     caret.update();
   };
 
@@ -82,6 +98,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
   const showSelection = () => {
     showSource();
     writeDomSelection(element, state.selection);
+    revealFocusInCodeBlock(element);
     caret.update();
   };
 
@@ -134,6 +151,30 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
   const onFocusChange = () => caret.update();
   element.addEventListener("focus", onFocusChange);
   element.addEventListener("blur", onFocusChange);
+  // A code block scrolling sideways moves the text under the caret.
+  element.addEventListener("scroll", onFocusChange, { capture: true });
+
+  /** The copy button `target` is, if it is one. */
+  const copyButtonOf = (target: EventTarget | null): Element | null =>
+    target instanceof Element ? target.closest(`.${CODE_COPY_CLASS}`) : null;
+  // Pressing the copy button must not move the caret or take the focus.
+  const onMouseDown = (event: MouseEvent) => {
+    if (copyButtonOf(event.target) !== null) event.preventDefault();
+  };
+  const onClick = (event: MouseEvent) => {
+    const button = copyButtonOf(event.target);
+    const opening = button?.parentElement?.querySelector(`.${LINE_CLASS}`);
+    if (opening == null) return;
+    const line = lineElementsOf(element).findIndex((candidate) => candidate === opening);
+    const content = codeBlockContent(state.note, line);
+    // A failed write leaves nothing to undo: the note is unchanged, and pressing again retries.
+    void fromPromise(
+      () => navigator.clipboard.writeText(content),
+      (cause) => new ClipboardWriteFailed(cause),
+    );
+  };
+  element.addEventListener("mousedown", onMouseDown);
+  element.addEventListener("click", onClick);
 
   return {
     element,
@@ -149,6 +190,9 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
       detachLinkOpening();
       element.removeEventListener("focus", onFocusChange);
       element.removeEventListener("blur", onFocusChange);
+      element.removeEventListener("scroll", onFocusChange, { capture: true });
+      element.removeEventListener("mousedown", onMouseDown);
+      element.removeEventListener("click", onClick);
       caret.destroy();
       container.remove();
     },

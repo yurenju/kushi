@@ -1,4 +1,5 @@
 import { panic } from "../../lib/result/index.ts";
+import type { BlockLine, BlockPart } from "./blocks.ts";
 import {
   type InlineStyle,
   type Link,
@@ -51,9 +52,10 @@ export type Span = TextRange & {
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
 /**
- * How to draw one line. Depends only on the line's own text (and, for an
- * indented list line, the note's list indent unit), so an edit to one line
- * never changes how another is drawn.
+ * How to draw one line. Depends only on the line's own text, the block it is
+ * in (see `scanBlocks`) and, for an indented list line, the note's list
+ * indent unit; so an edit to one line changes how another is drawn only when
+ * it opens or closes a block around it.
  *
  * - `blank`: empty or whitespace only; the break between two paragraphs.
  *   Drawn only `paragraph-gap` tall.
@@ -75,8 +77,12 @@ export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
  *   only their `|` and delimiter row are faint marks. Markdown that is not
  *   rendered yet (`[[ ]]`) is body text.
  *
- * Every kind but `blank` and `divider` carries inline styles: code spans,
- * `*em*`, `**strong**`, `==highlight==`, `~~strike~~`, and links.
+ * - `code-block`: a line of a closed code block. Its opening and closing
+ *   lines (the ``` and the language name) are one faint `mark`; its content
+ *   is one `text` span, shown as written, with nothing parsed.
+ *
+ * Every kind but `blank`, `divider` and `code-block` carries inline styles:
+ * code spans, `*em*`, `**strong**`, `==highlight==`, `~~strike~~`, and links.
  */
 export type LineDescription =
   | { readonly kind: "blank" | "divider" | "body"; readonly spans: readonly Span[] }
@@ -89,7 +95,8 @@ export type LineDescription =
       readonly marker: TextRange;
       readonly spans: readonly Span[];
     }
-  | { readonly kind: "list-continuation"; readonly level: number; readonly spans: readonly Span[] };
+  | { readonly kind: "list-continuation"; readonly level: number; readonly spans: readonly Span[] }
+  | { readonly kind: "code-block"; readonly part: BlockPart; readonly spans: readonly Span[] };
 
 /** How many columns one level of list indent is in a note; a tab is always one level. */
 export const DEFAULT_INDENT_UNIT = 2;
@@ -219,24 +226,28 @@ const inlineSpans = (text: string, from: number, to: number): Span[] => {
   return spans;
 };
 
+/** The whole line as one span of `role`, or none when it is empty. */
+const wholeLine = (text: string, role: SpanRole): Span[] =>
+  text === "" ? [] : [{ from: 0, to: text.length, role, styles: [] }];
+
 /**
  * How to draw the line `text`. `indentUnit` is the note's list indent, from
  * `listIndentUnit`; it only sets which level an indented list line is on.
+ * `block` is the block `scanBlocks` found the line in, if any.
  */
 export const describeLine = (
   text: string,
   indentUnit: number = DEFAULT_INDENT_UNIT,
+  block?: BlockLine,
 ): LineDescription => {
-  if (BLANK.test(text)) {
-    const spans: Span[] =
-      text === "" ? [] : [{ from: 0, to: text.length, role: "text", styles: [] }];
-    return { kind: "blank", spans };
+  if (block !== undefined) {
+    const role = block.part === "content" ? "text" : "mark";
+    return { kind: block.block, part: block.part, spans: wholeLine(text, role) };
   }
-  if (DIVIDER.test(text)) {
-    return { kind: "divider", spans: [{ from: 0, to: text.length, role: "mark", styles: [] }] };
-  }
+  if (BLANK.test(text)) return { kind: "blank", spans: wholeLine(text, "text") };
+  if (DIVIDER.test(text)) return { kind: "divider", spans: wholeLine(text, "mark") };
   if (text.includes("|") && TABLE_DELIMITER_ROW.test(text)) {
-    return { kind: "body", spans: [{ from: 0, to: text.length, role: "mark", styles: [] }] };
+    return { kind: "body", spans: wholeLine(text, "mark") };
   }
   const markEnd = headingMarkEnd(text);
   if (markEnd !== undefined) {

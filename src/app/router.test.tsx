@@ -1,7 +1,7 @@
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { panic } from "../lib/result/index.ts";
 import { createAppRouter } from "./router.tsx";
@@ -22,6 +22,7 @@ const renderAt = async (path: string): Promise<HTMLElement> => {
 afterEach(() => {
   document.body.replaceChildren();
   delete document.documentElement.dataset["theme"];
+  localStorage.clear();
 });
 
 const editorIn = (container: HTMLElement): HTMLElement =>
@@ -70,6 +71,84 @@ describe("the root page", () => {
   test("shows the short commit hash it was built from", async () => {
     const container = await renderAt("/");
     expect(container.querySelector("code")?.textContent).toMatch(/^[0-9a-f]{7}$/);
+  });
+});
+
+describe("the theme toggle", () => {
+  const LIGHT_PAPER = "rgb(246, 245, 242)";
+  const DARK_PAPER = "rgb(23, 24, 27)";
+
+  // Headless Chromium reports a light system theme; these tests start from it.
+  const expectSystemLight = () =>
+    expect(matchMedia("(prefers-color-scheme: dark)").matches).toBe(false);
+
+  const toggleIn = (container: HTMLElement): HTMLButtonElement =>
+    container.querySelector<HTMLButtonElement>('button[aria-label="深色"]') ??
+    panic("no theme toggle on the page");
+
+  test("follows the system theme until clicked, then switches to the other one", async () => {
+    expectSystemLight();
+    const toggle = toggleIn(await renderAt("/"));
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(getComputedStyle(document.body).backgroundColor).toBe(LIGHT_PAPER);
+
+    await userEvent.click(toggle);
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(getComputedStyle(document.body).backgroundColor).toBe(DARK_PAPER);
+    expect(localStorage.getItem("kushi-theme")).toBe("dark");
+  });
+
+  test("switching back to the system's theme follows the system again", async () => {
+    expectSystemLight();
+    const toggle = toggleIn(await renderAt("/"));
+    await userEvent.click(toggle);
+    await userEvent.click(toggle);
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(getComputedStyle(document.body).backgroundColor).toBe(LIGHT_PAPER);
+    expect(document.documentElement.dataset["theme"]).toBeUndefined();
+    expect(localStorage.getItem("kushi-theme")).toBeNull();
+  });
+
+  test("shows the theme already chosen before the page loaded as pressed", async () => {
+    // What index.html's inline script does with a stored choice, before first paint.
+    document.documentElement.dataset["theme"] = "dark";
+    const toggle = toggleIn(await renderAt("/"));
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    await userEvent.click(toggle);
+    expect(getComputedStyle(document.body).backgroundColor).toBe(LIGHT_PAPER);
+  });
+
+  test("still switches when storage is unavailable", async () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      // oxlint-disable-next-line kushi/no-throw -- simulates blocked site data
+      throw new DOMException("blocked", "SecurityError");
+    });
+    try {
+      const toggle = toggleIn(await renderAt("/"));
+      await userEvent.click(toggle);
+      expect(getComputedStyle(document.body).backgroundColor).toBe(DARK_PAPER);
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  test("works from the keyboard", async () => {
+    const toggle = toggleIn(await renderAt("/"));
+    toggle.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    await userEvent.keyboard(" ");
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  test("leaves the caret in the editor, so typing carries on where it was", async () => {
+    const container = await renderAt("/");
+    const editor = editorIn(container);
+    await userEvent.click(editor.firstElementChild ?? panic("the editor has no lines"));
+    await userEvent.keyboard("{Home}ab");
+    await userEvent.click(toggleIn(container));
+    await userEvent.keyboard("cd");
+    expect(editor.firstElementChild?.textContent).toContain("abcd");
   });
 });
 

@@ -57,7 +57,10 @@ const lineAt = (view: EditorView, index: number): Element =>
 
 /** Where `column` of line `line` is drawn, in this frame's client coordinates. */
 const pointAt = (view: EditorView, line: number, column: number) => {
-  const text = lineAt(view, line).firstChild ?? panic("no text");
+  // The first text node, which a test may have wrapped in a link.
+  const text =
+    document.createTreeWalker(lineAt(view, line), NodeFilter.SHOW_TEXT).nextNode() ??
+    panic("no text");
   const range = document.createRange();
   range.setStart(text, column);
   const rect = range.getBoundingClientRect();
@@ -71,10 +74,17 @@ const onPage = (point: { x: number; y: number }) => {
 };
 
 /** A finger tap: touch pointer events, then a click, as a phone sends them. */
+/** When the latest tap ended, so the next one is not read as the second half of a double tap. */
+let lastTap = -Infinity;
+const DOUBLE_TAP_MS = 500;
+
 const tap = async (point: { x: number; y: number }) => {
+  const wait = lastTap + DOUBLE_TAP_MS - performance.now();
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
   const { x, y } = onPage(point);
   await cdp().send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
   await cdp().send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  lastTap = performance.now();
 };
 
 /** A mouse click, pressed and released at one point. */
@@ -85,14 +95,28 @@ const click = async (point: { x: number; y: number }) => {
   }
 };
 
-const tapText = (view: EditorView, line: number, column: number) =>
-  tap(pointAt(view, line, column));
+/**
+ * A tap a quarter of the way into the character after `column`: that
+ * character's left edge is nearest, so the caret lands at `column` whatever
+ * the font. A tap right on the edge could go either way.
+ */
+const tapText = (view: EditorView, line: number, column: number) => {
+  const left = pointAt(view, line, column);
+  const right = pointAt(view, line, column + 1);
+  return tap({ x: left.x + (right.x - left.x) / 4, y: left.y });
+};
 
-/** An arrow key pressed on a hardware keyboard while nothing is focused. */
+/** A key pressed on a hardware keyboard while nothing that takes text is focused. */
 const pressKeyWhileViewing = async () => {
-  // Keys go to the focused frame; the tests run in one.
-  window.focus();
-  await userEvent.keyboard("{ArrowDown}");
+  // Keys go to the focused frame, and the tests run in one: focus something
+  // in it that does not take text, as a toolbar button would.
+  const button = document.createElement("button");
+  document.body.prepend(button);
+  button.focus({ preventScroll: true });
+  // Shift: a key with no default action, so the page does not scroll under the next tap.
+  await userEvent.keyboard("{Shift}");
+  button.blur();
+  button.remove();
 };
 
 const center = (element: Element) => {

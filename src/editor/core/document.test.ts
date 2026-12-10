@@ -1,0 +1,41 @@
+import * as fc from "fast-check";
+import { describe, expect, test } from "vitest";
+import { lineCount, lineText, parseDocument, serializeDocument } from "./index.ts";
+
+/** Text built from pieces that stress line handling: CRLF, lone CR, trailing spaces, emoji. */
+const awkwardText = fc
+  .array(
+    fc.oneof(
+      fc.string({ unit: "grapheme" }),
+      fc.constantFrom("\n", "\r\n", "\r", " ", "\t", "  \n", "👩‍👩‍👧", "é", "中文"),
+    ),
+  )
+  .map((pieces) => pieces.join(""));
+
+describe("reading and writing a note", () => {
+  test("gives back every byte of any text it read", () => {
+    fc.assert(
+      fc.property(fc.oneof(awkwardText, fc.string({ unit: "binary" })), (text) => {
+        expect(serializeDocument(parseDocument(text))).toBe(text);
+      }),
+    );
+  });
+
+  test("splits text into lines at LF and CRLF, keeping the empty last line after a final newline", () => {
+    const doc = parseDocument("# Title\r\nbody  \n\nlast\n");
+    expect(lineCount(doc)).toBe(5);
+    expect([0, 1, 2, 3, 4].map((i) => lineText(doc, i))).toEqual([
+      "# Title",
+      "body  ",
+      "",
+      "last",
+      "",
+    ]);
+  });
+
+  test("an empty note has one empty line", () => {
+    const doc = parseDocument("");
+    expect(lineCount(doc)).toBe(1);
+    expect(lineText(doc, 0)).toBe("");
+  });
+});

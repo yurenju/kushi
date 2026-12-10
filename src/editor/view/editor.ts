@@ -5,32 +5,49 @@ import "@fontsource/lxgw-wenkai-tc/300.css";
 import "@fontsource/lxgw-wenkai-tc/400.css";
 import "@fontsource/lxgw-wenkai-tc/700.css";
 import "./editor.css";
+import { fromPromise, match } from "../../lib/result/index.ts";
 import {
   applyCommand,
   caret as caretAt,
+  codeBlockContent,
   type Command,
   createState,
   type EditorState,
-  headingLineStart,
-  headingMarkEnd,
+  openingMarkEnd,
+  openingMarkLineStart,
+  indentsItems,
   isCollapsed,
-  lineText,
   type Position,
   type Selection,
   selectAll,
   selectedText,
   serializeNoteText,
   setSelection,
-  stepInHeadingMark,
+  stepInOpeningMark,
+  taskBoxOf,
 } from "../core/index.ts";
 import { createCaret } from "./caret.ts";
 import { type Composition, endComposition, startComposition } from "./composition.ts";
-import { onSameRow, readDomSelection, writeDomSelection } from "./dom-position.ts";
+import {
+  LINE_CLASS,
+  lineElementsOf,
+  onSameRow,
+  readDomSelection,
+  writeDomSelection,
+} from "./dom-position.ts";
 import { attachInput, type Motion } from "./input.ts";
-import { renderChange, renderNote, showHeadingSource } from "./render.ts";
+import { attachLinkOpening, attachLinkPreview } from "./link.ts";
+import {
+  CODE_COPY_CLASS,
+  renderChange,
+  renderNote,
+  revealFocusInCodeBlock,
+  showLineSource,
+  showLinkSource,
+} from "./render.ts";
 
 export type EditorView = {
-  /** The contenteditable element; each child draws one line of the note. */
+  /** The contenteditable element; it draws the note's lines (see `lineElementsOf`). */
   readonly element: HTMLElement;
   readonly state: () => EditorState;
   /** The note's raw text. */
@@ -40,6 +57,12 @@ export type EditorView = {
   readonly focus: () => void;
   readonly destroy: () => void;
 };
+
+/** The browser refused to write the clipboard, for example without permission. */
+class ClipboardWriteFailed {
+  readonly _tag = "ClipboardWriteFailed";
+  constructor(readonly cause: unknown) {}
+}
 
 /**
  * Mounts an editor for `text` inside `host`. The model is the only source
@@ -65,13 +88,30 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
 
   const select = (selection: Selection) => {
     state = setSelection(state, selection);
-    writeDomSelection(element, state.selection);
-    selectionMoved();
+    showSelection();
   };
 
-  /** Redraws what depends on where the caret is. */
+  /** Redraws the source that shows depending on where the selection is. */
+  const showSource = () => {
+    showLineSource(element, state.note, state.selection);
+    showLinkSource(element, state.selection);
+  };
+
+  /** The browser moved the DOM selection; the model already has it. */
   const selectionMoved = () => {
-    showHeadingSource(element, state.note, state.selection);
+    showSource();
+    revealFocusInCodeBlock(element);
+    caret.update();
+  };
+
+  /**
+   * Shows the model's selection. Links expand before the DOM selection is
+   * written, so it is never put in a collapsed link's hidden source.
+   */
+  const showSelection = () => {
+    showSource();
+    writeDomSelection(element, state.selection);
+    revealFocusInCodeBlock(element);
     caret.update();
   };
 
@@ -80,8 +120,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     const edit = applyCommand(target, command);
     state = edit.state;
     renderChange(element, state.note, edit.change);
-    writeDomSelection(element, state.selection);
-    selectionMoved();
+    showSelection();
   };
 
   /** The state with the selection the DOM has now, which the browser may have moved. */
@@ -92,22 +131,21 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
 
   /**
    * Where a caret move ends when the editor makes it itself: into or inside
-   * a heading's mark, where every column is one stop, and Home on a
-   * heading's first visual row. Undefined leaves the move to the browser.
+   * the opening mark of a heading or task, where every column is one stop,
+   * and Home on its first visual row. Undefined leaves the move to the browser.
    */
   const motionTarget = (motion: Motion, selection: Selection): Position | undefined => {
     const { focus } = selection;
     if (motion === "lineStart") {
-      const focusLine = lineText(state.note, focus.line);
-      const markEnd = headingMarkEnd(focusLine);
+      const markEnd = openingMarkEnd(state.note, focus.line);
       if (markEnd === undefined) return undefined;
       if (focus.column > markEnd && !onSameRow(element, focus, { ...focus, column: markEnd })) {
         return undefined;
       }
-      const column = headingLineStart(focusLine, focus.column);
+      const column = openingMarkLineStart(state.note, focus);
       return column === undefined ? undefined : { ...focus, column };
     }
-    return stepInHeadingMark(state.note, focus, motion === "left" ? "backward" : "forward");
+    return stepInOpeningMark(state.note, focus, motion === "left" ? "backward" : "forward");
   };
 
   const onMotion = (motion: Motion, extend: boolean): boolean => {
@@ -130,6 +168,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     onCommand: applyAndRender,
     selectedText: () => selectedText(syncedState()),
     onSelectAll: () => select(selectAll(state).selection),
+    indentsItems: () => indentsItems(syncedState()),
     onMotion,
     onDragPastHanging: (position) => {
       const { anchor, focus } = syncedState().selection;
@@ -137,6 +176,11 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
       select({ anchor, focus: position });
     },
     onMarkerPress: (position, extend) => {
+      // A task's box only checks or unchecks it: the caret and the focus stay where they are.
+      if (taskBoxOf(state.note, position.line) !== undefined) {
+        applyAndRender({ _tag: "ToggleTask", line: position.line }, state.selection);
+        return;
+      }
       const { anchor } = syncedState().selection;
       element.focus({ preventScroll: true });
       select(extend ? { anchor, focus: position } : caretAt(position.line, position.column));
@@ -160,13 +204,47 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
       composition = undefined;
       state = ended.state;
       renderChange(element, state.note, ended.redraw);
-      writeDomSelection(element, state.selection);
-      selectionMoved();
+      showSelection();
     },
+  });
+  const detachLinkOpening = attachLinkOpening(element);
+  const detachLinkPreview = attachLinkPreview(element, container, (urlEnd) => {
+    element.focus();
+    select({ anchor: urlEnd, focus: urlEnd });
   });
   const onFocusChange = () => caret.update();
   element.addEventListener("focus", onFocusChange);
   element.addEventListener("blur", onFocusChange);
+  // A code block scrolling sideways moves the text under the caret.
+  element.addEventListener("scroll", onFocusChange, { capture: true });
+
+  /** The copy button `target` is, if it is one. */
+  const copyButtonOf = (target: EventTarget | null): Element | null =>
+    target instanceof Element ? target.closest(`.${CODE_COPY_CLASS}`) : null;
+  // Pressing the copy button must not move the caret or take the focus.
+  const onMouseDown = (event: MouseEvent) => {
+    if (copyButtonOf(event.target) !== null) event.preventDefault();
+  };
+  const onClick = (event: MouseEvent) => {
+    const button = copyButtonOf(event.target);
+    const opening = button?.parentElement?.querySelector(`.${LINE_CLASS}`);
+    if (opening == null) return;
+    const line = lineElementsOf(element).findIndex((candidate) => candidate === opening);
+    const content = codeBlockContent(state.note, line);
+    void fromPromise(
+      () => navigator.clipboard.writeText(content),
+      (cause) => new ClipboardWriteFailed(cause),
+    ).then((result) =>
+      match(result, {
+        Ok: () => {},
+        // No message for a failed write: the note is unchanged, nothing is
+        // left to undo, and pressing the button again retries.
+        Err: ({ error }) => match(error, { ClipboardWriteFailed: () => {} }),
+      }),
+    );
+  };
+  element.addEventListener("mousedown", onMouseDown);
+  element.addEventListener("click", onClick);
 
   return {
     element,
@@ -179,8 +257,13 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     },
     destroy: () => {
       detachInput();
+      detachLinkOpening();
+      detachLinkPreview();
       element.removeEventListener("focus", onFocusChange);
       element.removeEventListener("blur", onFocusChange);
+      element.removeEventListener("scroll", onFocusChange, { capture: true });
+      element.removeEventListener("mousedown", onMouseDown);
+      element.removeEventListener("click", onClick);
       caret.destroy();
       container.remove();
     },

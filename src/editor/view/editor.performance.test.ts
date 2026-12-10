@@ -22,20 +22,50 @@ const SAMPLES = 30;
 
 afterEach(unmountAll);
 
-/** One section of the fixture: a heading, and paragraphs with every inline style. */
+/**
+ * One section of the fixture: a heading, paragraphs with every inline style
+ * and links, a divider, a table, a list, task lines and a code block.
+ */
 const section = (index: number): string =>
   [
     `## 第 ${index} 節：整理筆記的想法`,
     "",
     `今天把**筆記系統**的想法重新整理一遍，把 *草稿* 和定稿分開放，指令像 \`pnpm check\` 用行內程式碼標出來。這段文字混合中文與 English words，夠長，會在畫面上折成好幾行。`,
     "",
-    `第二段也有 ***粗斜體***、*斜體*、**粗體** 和 \`code\`，還有一般的句子：寫字的時候不該等畫面，畫面要跟上手指。`,
+    `第二段也有 ***粗斜體***、*斜體*、**粗體** 和 \`code\`，還有 [連結](https://example.com/notes "標題")、https://example.com/raw、[[筆記]] 和 [[筆記#標題|別名]]。寫字的時候不該等畫面，畫面要跟上手指。`,
+    "",
+    "第三段有==螢光標記==、~~刪除線~~，和 **==粗體裡的螢光==**。",
+    "",
+    "---",
+    "",
+    "| 項目 | 狀態 |",
+    "|---|---|",
+    "| 草稿 | ~~未完成~~ |",
+    "",
+    "- 第一項，有 **粗體**",
+    "  - 第二層的項目",
+    "    第二層的延續",
+    `${index}. 有序清單的項目`,
+    "- [ ] 還沒做的任務，有 *斜體*",
+    "  - [x] 做完的任務",
+    "",
+    "> 引用裡有 **粗體** 和 [連結](https://example.com)",
+    "> > 第二層的引用",
+    "> - 引用裡的清單",
+    "",
+    "```ts",
+    `const section = ${index}; // **not bold** in a code block`,
+    "```",
     "",
   ].join("\n");
 
-/** A note of at least 10,000 characters with headings, bold, italic, and inline code. */
+/**
+ * A note of at least 10,000 characters with frontmatter, headings, bold,
+ * italic, inline code, highlight, strikethrough, external and internal
+ * links, dividers, tables, lists, task lines, quotes and code blocks.
+ */
 const LONG_NOTE = ((): string => {
-  let text = "# 一萬字的筆記\n\n";
+  let text = "---\ntitle: 一萬字的筆記\ntags:\n  - 效能\n---\n# 一萬字的筆記\n\n";
   for (let index = 1; text.length < 10_000; index++) text += section(index);
   return text;
 })();
@@ -197,9 +227,10 @@ describe("in a 10,000-character note, one input's work fits in a frame", () => {
   test("pasting a passage", async () => {
     const view = mountLongNote();
     // Copy a heading, a blank line, and part of a paragraph to paste back.
-    view.select({ anchor: { line: 2, column: 0 }, focus: { line: 4, column: 30 } });
+    // (Lines 0 to 4 are the frontmatter, then the note's title and a blank line.)
+    view.select({ anchor: { line: 7, column: 0 }, focus: { line: 9, column: 30 } });
     await userEvent.copy();
-    const passageLength = lineText(view.state().note, 2).length + 2 + 30;
+    const passageLength = lineText(view.state().note, 7).length + 2 + 30;
     const { line, column } = middleOf(view);
     await placeCaret(view, line, column);
     const trigger: Trigger = { startsOn: "paste", handledOn: "paste" };

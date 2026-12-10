@@ -5,6 +5,7 @@
 import { expect } from "vitest";
 import { panic } from "../../lib/result/index.ts";
 import { caret } from "../core/index.ts";
+import { lineElementsOf } from "./dom-position.ts";
 import { type EditorView, mountEditor } from "./editor.ts";
 
 /**
@@ -19,13 +20,33 @@ const TOKENS: Readonly<Record<string, string>> = {
   "--note-level": "400 11px/15px sans-serif",
   "--paragraph-gap": "0.9em",
   "--level-gap": "0.6em",
+  "--indent": "1.5em",
+  "--marker-gap": "0.5em",
+  "--task-box": "0.8em",
+  "--task-check-stroke": "1.5px",
+  "--radius-xs": "2px",
   "--radius-sm": "3px",
   "--space-1": "4px",
+  "--space-2": "8px",
+  "--space-3": "12px",
   "--ink": "#2a2a2a",
   "--ink-muted": "#7d7a75",
+  "--ink-meta": "#9a9792",
   "--ink-faint": "#b3b0aa",
+  "--ink-quote": "#5c5a56",
+  "--accent": "#2f6fb0",
+  "--paper-raised": "#ffffff",
+  "--shadow-popover": "0 6px 18px rgba(43, 42, 39, 0.14)",
+  "--radius-md": "6px",
+  "--ui-body": "400 13px/20px sans-serif",
+  "--ui-url": "400 12px/1.5 monospace",
+  "--duration-hover-delay": "500ms",
+  "--line-strong": "#c9c6c0",
+  "--highlight": "rgba(47, 111, 176, 0.16)",
   "--label": "#e3e1dc",
   "--code-bg": "#ecebe7",
+  "--note-code": "400 14px/1.7 monospace",
+  "--duration-reveal": "120ms",
   "--selection": "rgba(47, 111, 176, 0.22)",
   "--font-sans": "sans-serif",
   "--font-mono": "monospace",
@@ -51,8 +72,7 @@ export const unmountAll = (): void => {
 };
 
 /** The elements that draw each line, in order. */
-export const lineElements = (view: EditorView): HTMLElement[] =>
-  Array.from(view.element.children).filter((child) => child instanceof HTMLElement);
+export const lineElements = (view: EditorView): HTMLElement[] => lineElementsOf(view.element);
 
 export const lineAt = (view: EditorView, index: number): HTMLElement =>
   lineElements(view)[index] ?? panic(`no line ${index}`);
@@ -109,7 +129,7 @@ const textBoxes = (lineElement: Element): Box[] => {
  * ```
  */
 export const measureLayout = (root: HTMLElement): LineLayout[] =>
-  Array.from(root.children, (lineElement) => ({
+  lineElementsOf(root).map((lineElement) => ({
     line: boxOf(lineElement.getBoundingClientRect()),
     text: textBoxes(lineElement),
   }));

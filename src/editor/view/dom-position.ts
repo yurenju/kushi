@@ -9,6 +9,16 @@ import type { Position, Selection } from "../core/index.ts";
  */
 export const HANGING_ATTRIBUTE = "data-kushi-hanging";
 
+/** Every element that draws one line of the note has this class. */
+export const LINE_CLASS = "kushi-line";
+
+/**
+ * The elements that draw each line, in order. Most are children of `root`,
+ * but a code block's lines are inside the element that draws the block.
+ */
+export const lineElementsOf = (root: HTMLElement): HTMLElement[] =>
+  Array.from(root.querySelectorAll<HTMLElement>(`.${LINE_CLASS}`));
+
 const isHanging = (text: Text): boolean =>
   text.parentElement?.closest(`[${HANGING_ATTRIBUTE}]`) != null;
 
@@ -26,12 +36,10 @@ const textNodesOf = (lineElement: Element): Text[] => {
   return nodes;
 };
 
-/** The line element that `node` is in, as a direct child of `root`. */
-const lineElementOf = (root: HTMLElement, node: Node): Element | undefined => {
-  let current: Node | null = node;
-  while (current !== null && current.parentNode !== root) current = current.parentNode;
-  return current instanceof Element ? current : undefined;
-};
+/** The line element that `node` is in, if it is in one. */
+const lineElementOf = (node: Node): HTMLElement | null =>
+  (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>(`.${LINE_CLASS}`) ??
+  null;
 
 /**
  * Converts a DOM position inside the editor into a model position. Returns
@@ -42,16 +50,20 @@ export const positionFromDom = (
   node: Node,
   offset: number,
 ): Position | undefined => {
-  if (node === root) {
-    if (offset < root.children.length) return { line: offset, column: 0 };
-    const last = root.lastElementChild ?? panic("the editor has no lines");
-    return { line: root.children.length - 1, column: lengthOf(last) };
-  }
-  if (!root.contains(node)) return undefined;
-  const lineElement = lineElementOf(root, node) ?? panic("a node in the editor is outside a line");
-  const line = Array.prototype.indexOf.call(root.children, lineElement);
+  if (node !== root && !root.contains(node)) return undefined;
+  const lines = lineElementsOf(root);
   const point = document.createRange();
   point.setStart(node, offset);
+  const lineElement = lineElementOf(node);
+  if (lineElement === null) {
+    // Between lines, as in the root or a code block: the start of the next
+    // line, or the end of the last one.
+    const line = lines.findIndex((element) => point.comparePoint(element, 0) >= 0);
+    if (line !== -1) return { line, column: 0 };
+    const last = lines.at(-1) ?? panic("the editor has no lines");
+    return { line: lines.length - 1, column: lengthOf(last) };
+  }
+  const line = lines.indexOf(lineElement);
   let column = 0;
   for (const text of textNodesOf(lineElement)) {
     if (text === node) return { line, column: column + offset };
@@ -76,7 +88,7 @@ export const domFromPosition = (
   position: Position,
 ): { node: Node; offset: number } => {
   const lineElement =
-    root.children[position.line] ?? panic(`the editor has no line ${position.line}`);
+    lineElementsOf(root)[position.line] ?? panic(`the editor has no line ${position.line}`);
   let remaining = position.column;
   const texts = textNodesOf(lineElement);
   for (const [index, text] of texts.entries()) {
@@ -116,7 +128,7 @@ export const writeDomSelection = (root: HTMLElement, selection: Selection): void
  */
 const characterBox = (root: HTMLElement, position: Position): DOMRect => {
   const lineElement =
-    root.children[position.line] ?? panic(`the editor has no line ${position.line}`);
+    lineElementsOf(root)[position.line] ?? panic(`the editor has no line ${position.line}`);
   const from = Math.min(position.column, lineTextOf(lineElement).length - 1);
   if (from < 0) return lineElement.getBoundingClientRect();
   const start = domFromPosition(root, { line: position.line, column: from });

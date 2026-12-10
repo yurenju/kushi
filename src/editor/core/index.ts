@@ -4,6 +4,7 @@ export {
   createState,
   type Edit,
   type EditorState,
+  indentsItems,
   type LineChange,
   selectAll,
   selectedText,
@@ -19,13 +20,37 @@ export {
   serializeNoteText,
 } from "./note-text.ts";
 export {
+  type BlockKind,
+  type BlockLine,
+  type BlockPart,
+  codeBlockContent,
+  sameBlockLine,
+  scanBlocks,
+} from "./blocks.ts";
+export {
   describeLine,
-  headingMarkEnd,
+  isListLine,
   type HeadingLevel,
   type InlineStyle,
+  type Link,
   type LineDescription,
   type Span,
   type SpanRole,
+  type TextRange,
 } from "./line-description.ts";
-export { headingLineStart, headingsShowingSource, stepInHeadingMark } from "./heading-motion.ts";
-export { caret, isCollapsed, orderedRange, type Position, type Selection } from "./selection.ts";
+export { taskBoxOf } from "./list-editing.ts";
+export { describeNoteLine, noteContextOf } from "./note-context.ts";
+export {
+  openingMarkLineStart,
+  openingMarkEnd,
+  linesShowingSource,
+  stepInOpeningMark,
+} from "./opening-mark.ts";
+export {
+  caret,
+  isCollapsed,
+  orderedRange,
+  type Position,
+  type Selection,
+  selectionTouches,
+} from "./selection.ts";

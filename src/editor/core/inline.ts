@@ -1,12 +1,15 @@
 /**
- * Inline Markdown on one line: code spans (`` ` ``) and emphasis (`*`, `**`),
- * found with CommonMark's rules (with the CJK-friendly emphasis amendment)
- * but never across lines. Characters that do not form a closed pair stay
- * plain text.
+ * Inline Markdown on one line: code spans (`` ` ``), links (`[text](url)`,
+ * bare `http(s)://` URLs and internal `[[note]]` links), emphasis (`*`,
+ * `**`), highlight (`==`) and
+ * strikethrough (`~~`), found with CommonMark's rules (with the CJK-friendly
+ * emphasis amendment) but never across lines. Code spans come first, then
+ * links, then the emphasis-like pairs.
+ * Characters that do not form a closed pair stay plain text.
  */
 
 /** How a range of a line is styled. */
-export type InlineStyle = "strong" | "em" | "code";
+export type InlineStyle = "strong" | "em" | "code" | "highlight" | "strike" | "link";
 
 /** A range `[from, to)` of a line's text, in UTF-16 code units. */
 export type TextRange = { readonly from: number; readonly to: number };
@@ -14,14 +17,68 @@ export type TextRange = { readonly from: number; readonly to: number };
 /** A styled range, its delimiters included. */
 export type StyledRange = TextRange & { readonly style: InlineStyle };
 
-/** What inline parsing found: the styled ranges and which characters are their delimiters. */
+/**
+ * A link. `from` and `to` cover all of it. What is neither its text nor
+ * inside it is its source, drawn only while the link is expanded.
+ *
+ * - `external`: `[text](destination "title")`, whose source is `[` and
+ *   `](destination "title")`, or a bare URL, whose text and destination are
+ *   the whole link.
+ * - `internal`: `[[note]]`, `[[note#heading]]` or `[[note|alias]]`, whose
+ *   source is `[[`, `]]` and, with an alias, `note|`.
+ */
+export type Link = ExternalLink | InternalLink;
+
+type LinkParts = TextRange & {
+  /** What the link shows while collapsed. */
+  readonly text: TextRange;
+  /** Where it points, as written: the URL (`<` `>` included), or the note and heading. */
+  readonly destination: TextRange;
+};
+
+export type ExternalLink = LinkParts & {
+  readonly kind: "external";
+  /** The destination with its `<` `>` and backslash escapes removed. */
+  readonly url: string;
+  /**
+   * Where the URL ends in the line: before the destination's closing `>`
+   * when it is written in `<` `>`, else at the destination's end. Editing
+   * the link puts the caret here.
+   */
+  readonly urlEnd: number;
+};
+
+export type InternalLink = LinkParts & {
+  readonly kind: "internal";
+  /**
+   * The `#`s in its text between the note and its headings, drawn as ` › `
+   * while the link is collapsed. None when it shows an alias.
+   */
+  readonly separators: readonly TextRange[];
+};
+
+/** What inline parsing found: the styled ranges, their delimiters, and the links. */
 export type Inline = {
   readonly ranges: readonly StyledRange[];
   readonly marks: readonly TextRange[];
+  readonly links: readonly Link[];
 };
 
-/** A run of `*` that may open or close emphasis. */
+/** The characters whose runs open and close emphasis-like pairs. */
+type DelimiterChar = "*" | "=" | "~";
+
+/**
+ * Styles of the pairs `=` and `~` form. Unlike `*`, they pair only as runs
+ * of exactly two (`==`, `~~`); a run of another length is plain text.
+ */
+const PAIRED_STYLES: Readonly<Record<Exclude<DelimiterChar, "*">, InlineStyle>> = {
+  "=": "highlight",
+  "~": "strike",
+};
+
+/** A run of `*`, `==` or `~~` that may open or close a pair. */
 type Delimiter = {
+  readonly char: DelimiterChar;
   /** Where its unused `*`s start; closing uses them from the left. */
   from: number;
   /** How many of its `*`s are unused; opening uses them from the right. */
@@ -136,7 +193,7 @@ const isCjk = (char: string): boolean => {
 };
 
 /**
- * A run of `*`s from `from` to `to`, with CommonMark's flanking rules as
+ * A run of `char`s from `from` to `to`, with CommonMark's flanking rules as
  * amended by the CJK-friendly emphasis spec
  * (https://github.com/tats-u/markdown-cjk-friendly): punctuation next to a
  * delimiter stops it flanking only when neither neighbour is a CJK character,
@@ -148,7 +205,12 @@ const isCjk = (char: string): boolean => {
  * text. The amendment never changes the ASCII-only case, so the two rules
  * do not interact.
  */
-const classifyDelimiterRun = (text: string, from: number, to: number): Delimiter => {
+const classifyDelimiterRun = (
+  text: string,
+  char: DelimiterChar,
+  from: number,
+  to: number,
+): Delimiter => {
   const before = charBefore(text, from);
   const base = NON_EMOJI_VARIATION_SELECTOR.test(before)
     ? charBefore(text, from - before.length)
@@ -168,6 +230,7 @@ const classifyDelimiterRun = (text: string, from: number, to: number): Delimiter
     (!isPunctuation(base) || isWhitespace(after) || isPunctuation(after) || nextToCjk);
   const insideWord = ASCII_ALPHANUMERIC.test(before) && ASCII_ALPHANUMERIC.test(after);
   return {
+    char,
     from,
     length: to - from,
     originalLength: to - from,
@@ -196,7 +259,9 @@ const codeSpanEnd = (text: string, from: number, length: number): number | undef
 
 /**
  * CommonMark's "process emphasis": match each closer with the nearest
- * usable opener before it, `**` before `*`, and the rule of three.
+ * usable opener of the same character before it, `**` before `*`, and the
+ * rule of three. `==` and `~~` follow the same steps; each run of them is
+ * exactly two long, so the rule of three never applies to them.
  */
 const matchEmphasis = (
   delimiters: Delimiter[],
@@ -211,14 +276,21 @@ const matchEmphasis = (
       closerIndex += 1;
       continue;
     }
-    const key = `${closer.originalLength % 3}${closer.canOpen}`;
+    const key = `${closer.char}${closer.originalLength % 3}${closer.canOpen}`;
     const bottom = openersBottom.get(key) ?? -1;
     let openerIndex = closerIndex - 1;
     for (; openerIndex > bottom; openerIndex -= 1) {
       const opener = delimiters[openerIndex];
-      if (opener === undefined || opener.removed || !opener.canOpen || opener.length === 0) {
+      if (
+        opener === undefined ||
+        opener.char !== closer.char ||
+        opener.removed ||
+        !opener.canOpen ||
+        opener.length === 0
+      ) {
         continue;
       }
+      if (closer.char !== "*") break;
       const sum = opener.originalLength + closer.originalLength;
       const ruleOfThree =
         (opener.canClose || closer.canOpen) &&
@@ -239,11 +311,8 @@ const matchEmphasis = (
       { from: openEnd - used, to: openEnd },
       { from: closer.from, to: closer.from + used },
     );
-    ranges.push({
-      from: openEnd - used,
-      to: closer.from + used,
-      style: used === 2 ? "strong" : "em",
-    });
+    const style = closer.char === "*" ? (used === 2 ? "strong" : "em") : PAIRED_STYLES[closer.char];
+    ranges.push({ from: openEnd - used, to: closer.from + used, style });
     for (let between = openerIndex + 1; between < closerIndex; between += 1) {
       const skipped = delimiters[between];
       if (skipped !== undefined) skipped.removed = true;
@@ -255,11 +324,165 @@ const matchEmphasis = (
   }
 };
 
-/** Finds the code spans and emphasis in `text[from, to)`. */
+/** A `[` that may open a link. */
+type Bracket = {
+  readonly from: number;
+  /** How many emphasis delimiters came before it. */
+  readonly delimiterCount: number;
+  /** False once a link closed after it: links do not contain links. */
+  active: boolean;
+};
+
+/**
+ * The part of a link after its text, `(destination "title")`, starting at
+ * the `(` at `from` and ending before `to`; undefined when there is none.
+ * As CommonMark has it, except that it never spans lines.
+ */
+const linkTail = (
+  text: string,
+  from: number,
+  to: number,
+): { destination: TextRange; url: string; urlEnd: number; end: number } | undefined => {
+  if (text[from] !== "(") return undefined;
+  const skipSpaces = (index: number) => {
+    let next = index;
+    while (next < to && (text[next] === " " || text[next] === "\t")) next += 1;
+    return next;
+  };
+  let index = skipSpaces(from + 1);
+  const destinationFrom = index;
+  if (text[index] === "<") {
+    index += 1;
+    while (index < to && text[index] !== ">") {
+      if (text[index] === "<") return undefined;
+      index += text[index] === "\\" && index + 1 < to ? 2 : 1;
+    }
+    if (index >= to) return undefined;
+    index += 1;
+  } else {
+    let depth = 0;
+    while (index < to) {
+      const char = text[index] ?? "";
+      if (char === "\\" && ASCII_PUNCTUATION.test(text[index + 1] ?? "")) {
+        index += 2;
+        continue;
+      }
+      if (char <= " " || char === "\u007f") break;
+      if (char === "(") depth += 1;
+      if (char === ")") {
+        if (depth === 0) break;
+        depth -= 1;
+      }
+      index += 1;
+    }
+    if (depth !== 0) return undefined;
+  }
+  const destination = { from: destinationFrom, to: index };
+  const afterDestination = skipSpaces(index);
+  index = afterDestination;
+  const opener = text[index];
+  if (afterDestination > destination.to && (opener === '"' || opener === "'" || opener === "(")) {
+    const closer = opener === "(" ? ")" : opener;
+    index += 1;
+    while (index < to && text[index] !== closer) {
+      if (opener === "(" && text[index] === "(") return undefined;
+      index += text[index] === "\\" && index + 1 < to ? 2 : 1;
+    }
+    if (index >= to) return undefined;
+    index = skipSpaces(index + 1);
+  }
+  if (text[index] !== ")") return undefined;
+  const raw = text.slice(destination.from, destination.to);
+  const wrapped = raw.startsWith("<");
+  const unwrapped = wrapped ? raw.slice(1, -1) : raw;
+  const url = unwrapped.replaceAll(/\\([!-/:-@[-`{-~])/g, "$1");
+  const urlEnd = wrapped ? destination.to - 1 : destination.to;
+  return { destination, url, urlEnd, end: index + 1 };
+};
+
+const BARE_URL_START = /^https?:\/\/./;
+/** Characters a bare URL stops before. */
+const BARE_URL_STOP = /[\s<\]]/u;
+/** Trailing characters that end the sentence rather than the URL. */
+const BARE_URL_TRAILING = /[.,:;!?*_~'"]/;
+
+/**
+ * Where the bare URL starting at `from` ends, or undefined when none starts
+ * there. A bare URL starts with `http://` or `https://` (not right after an
+ * ASCII letter or digit) and runs to a space; full-width punctuation ends it,
+ * and trailing punctuation, or a `)` without its `(`, is left out. A URL
+ * right after `](` is the destination of a link still being typed, so it
+ * stays plain text until the link's `)` makes it a link.
+ */
+const bareUrlEnd = (text: string, from: number, to: number): number | undefined => {
+  if (ASCII_ALPHANUMERIC.test(charBefore(text, from))) return undefined;
+  if (/\]\(<?$/.test(text.slice(Math.max(0, from - 3), from))) return undefined;
+  if (!BARE_URL_START.test(text.slice(from, Math.min(to, from + 9)))) return undefined;
+  let end = from;
+  while (end < to) {
+    const char = charAt(text, end);
+    if (BARE_URL_STOP.test(char) || (isPunctuation(char) && isCjk(char))) break;
+    end += char.length;
+  }
+  for (;;) {
+    const last = text[end - 1] ?? "";
+    if (BARE_URL_TRAILING.test(last)) {
+      end -= 1;
+    } else if (last === ")") {
+      const url = text.slice(from, end);
+      if (url.split("(").length >= url.split(")").length) break;
+      end -= 1;
+    } else {
+      break;
+    }
+  }
+  const scheme = text.indexOf("//", from) + 2;
+  return end > scheme ? end : undefined;
+};
+
+/**
+ * The internal link `[[destination]]` or `[[destination|alias]]` starting
+ * at `from`, or undefined when none does: its `]]` must follow on the line,
+ * with no `[` or `]` before it, and it must show some text. Nothing inside
+ * it is parsed.
+ */
+const internalLink = (text: string, from: number, to: number): InternalLink | undefined => {
+  const close = text.indexOf("]]", from + 2);
+  if (close === -1 || close + 2 > to) return undefined;
+  const inside = text.slice(from + 2, close);
+  if (/[[\]]/.test(inside)) return undefined;
+  const bar = inside.indexOf("|");
+  const destination = { from: from + 2, to: bar === -1 ? close : from + 2 + bar };
+  // A heading in the same note, [[#heading]], shows without its #: a
+  // leading › with no note before it would read as a stray mark. Beyond the
+  // spec, which only names [[note#heading]]; kept on purpose.
+  const shown =
+    bar !== -1
+      ? { from: destination.to + 1, to: close }
+      : text[destination.from] === "#"
+        ? { from: destination.from + 1, to: close }
+        : destination;
+  if (shown.to === shown.from) return undefined;
+  const separators: TextRange[] = [];
+  if (bar === -1) {
+    for (
+      let at = text.indexOf("#", shown.from);
+      at !== -1 && at < close;
+      at = text.indexOf("#", at + 1)
+    ) {
+      separators.push({ from: at, to: at + 1 });
+    }
+  }
+  return { kind: "internal", from, to: close + 2, text: shown, destination, separators };
+};
+
+/** Finds the code spans, links and emphasis in `text[from, to)`. */
 export const parseInline = (text: string, from: number, to: number): Inline => {
   const ranges: StyledRange[] = [];
   const marks: TextRange[] = [];
+  const links: Link[] = [];
   const delimiters: Delimiter[] = [];
+  const brackets: Bracket[] = [];
   const line = text.slice(0, to);
   let index = from;
   while (index < to) {
@@ -279,12 +502,71 @@ export const parseInline = (text: string, from: number, to: number): Inline => {
       }
     } else if (char === "*") {
       const end = runEnd(line, index, "*");
-      delimiters.push(classifyDelimiterRun(line, index, end));
+      delimiters.push(classifyDelimiterRun(line, "*", index, end));
       index = end;
-    } else {
+    } else if (char === "=" || char === "~") {
+      const end = runEnd(line, index, char);
+      if (end - index === 2) delimiters.push(classifyDelimiterRun(line, char, index, end));
+      index = end;
+    } else if (char === "[" && line[index + 1] === "[" && line[index - 1] !== "!") {
+      const link = internalLink(line, index, to);
+      if (link === undefined) {
+        brackets.push({ from: index, delimiterCount: delimiters.length, active: true });
+        index += 1;
+        continue;
+      }
+      links.push(link);
+      ranges.push({ from: link.from, to: link.to, style: "link" });
+      // Links do not contain links: no earlier [ may open one around it.
+      for (const earlier of brackets) earlier.active = false;
+      index = link.to;
+    } else if (char === "[") {
+      brackets.push({ from: index, delimiterCount: delimiters.length, active: true });
       index += 1;
+    } else if (char === "]") {
+      const opener = brackets.pop();
+      const tail = opener?.active === true ? linkTail(line, index + 1, to) : undefined;
+      if (opener === undefined || tail === undefined || index === opener.from + 1) {
+        index += 1;
+        continue;
+      }
+      const link: ExternalLink = {
+        kind: "external",
+        from: opener.from,
+        to: tail.end,
+        text: { from: opener.from + 1, to: index },
+        destination: tail.destination,
+        url: tail.url,
+        urlEnd: tail.urlEnd,
+      };
+      // Links do not contain links: drop bare URLs in its text, and no
+      // earlier [ may open another.
+      while ((links.at(-1)?.from ?? -1) > link.from) links.pop();
+      links.push(link);
+      ranges.push({ from: link.from, to: link.to, style: "link" });
+      for (const earlier of brackets) earlier.active = false;
+      // Emphasis inside the link text pairs only within it.
+      matchEmphasis(delimiters.splice(opener.delimiterCount), ranges, marks);
+      index = tail.end;
+    } else {
+      const end = char === "h" ? bareUrlEnd(line, index, to) : undefined;
+      if (end === undefined) {
+        index += 1;
+      } else {
+        const range = { from: index, to: end };
+        links.push({
+          kind: "external",
+          ...range,
+          text: range,
+          destination: range,
+          url: line.slice(index, end),
+          urlEnd: end,
+        });
+        ranges.push({ ...range, style: "link" });
+        index = end;
+      }
     }
   }
   matchEmphasis(delimiters, ranges, marks);
-  return { ranges, marks };
+  return { ranges, marks, links };
 };

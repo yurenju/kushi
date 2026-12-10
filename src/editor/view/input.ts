@@ -1,5 +1,5 @@
 import type { Command, Position, Selection } from "../core/index.ts";
-import { HANGING_ATTRIBUTE, positionFromDom } from "./dom-position.ts";
+import { HANGING_ATTRIBUTE, LINE_CLASS, positionFromDom } from "./dom-position.ts";
 
 /**
  * A caret move the editor may make itself: one character left or right, or
@@ -36,13 +36,19 @@ export type InputHandlers = {
    */
   readonly onSelectAll: () => void;
   /**
+   * Whether Tab and Shift+Tab are the editor's here (they change a list
+   * item's indent); when not, the browser moves the focus as usual.
+   */
+  readonly indentsItems: () => boolean;
+  /**
    * A key that moves the caret, or with `extend` the selection's focus.
    * Returns true when the editor moved it; otherwise the browser does.
    */
   readonly onMotion: (motion: Motion, extend: boolean) => boolean;
   /**
    * The pointer pressed the marker drawn for hidden hanging text, such as a
-   * heading's level marker; `position` is the end of that text. With
+   * heading's level marker or a task's box; `position` is the end of that
+   * text. With
    * `extend` (Shift held) the selection's focus moves there.
    */
   readonly onMarkerPress: (position: Position, extend: boolean) => void;
@@ -63,12 +69,16 @@ export const commandForInput = (
   switch (inputType) {
     case "insertText":
     case "insertReplacementText":
-    case "insertFromPaste":
     case "insertFromYank":
       return text === undefined || text === "" ? undefined : { _tag: "InsertText", text };
+    case "insertFromPaste":
+      return text === undefined || text === "" ? undefined : { _tag: "Paste", text };
     case "insertParagraph":
-    case "insertLineBreak":
+      // Enter.
       return { _tag: "InsertLineBreak" };
+    case "insertLineBreak":
+      // Shift+Enter.
+      return { _tag: "InsertBreakInItem" };
     case "deleteContentBackward":
       return { _tag: "DeleteBackward" };
     case "deleteContentForward":
@@ -94,11 +104,19 @@ const isComposing = (event: InputEvent | KeyboardEvent, composing: boolean): boo
 /** Whether the editor runs on an Apple platform, where Cmd takes the role of Ctrl. */
 const isApple = (): boolean => /Mac|iPhone|iPad/.test(navigator.userAgent);
 
-/** Whether a key press is Select All: Cmd+A on Apple platforms, Ctrl+A elsewhere. */
-const isSelectAll = (event: KeyboardEvent): boolean => {
+/** Whether only the platform's command key is held: Cmd on Apple platforms, Ctrl elsewhere. */
+export const isCommandKeyOnly = (event: KeyboardEvent | MouseEvent): boolean => {
   const modifier = isApple() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-  return modifier && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a";
+  return modifier && !event.altKey && !event.shiftKey;
 };
+
+/** Whether a key press is Select All: Cmd+A on Apple platforms, Ctrl+A elsewhere. */
+const isSelectAll = (event: KeyboardEvent): boolean =>
+  isCommandKeyOnly(event) && event.key.toLowerCase() === "a";
+
+/** Whether a key press is Tab or Shift+Tab, with no other modifier. */
+const isTab = (event: KeyboardEvent): boolean =>
+  event.key === "Tab" && !event.ctrlKey && !event.metaKey && !event.altKey;
 
 /** The caret move a key press asks for, or undefined when it is not one the editor makes. */
 const motionOf = (event: KeyboardEvent): { motion: Motion; extend: boolean } | undefined => {
@@ -134,20 +152,27 @@ const pressedMarker = (event: MouseEvent): Element | undefined => {
 
 /**
  * The start of the hanging text the pointer at `x`, `y` is past, on the line
- * where the DOM selection's focus is: left of that text's outer edge, on the
- * row it hangs on or above it. Undefined anywhere else.
+ * where the DOM selection's focus is: of the line's hanging elements whose
+ * outer (left) edge the pointer is left of, the nearest one, on the row it
+ * hangs on or above it. A line can hang several, each at its own place (a
+ * nested quote's `>`s), and the one nearest the pointer is where the
+ * selection reaches. Undefined anywhere else.
  */
 const hangingStartPast = (root: HTMLElement, x: number, y: number): Position | undefined => {
   const focus = document.getSelection()?.focusNode ?? null;
   if (focus === null || !root.contains(focus)) return undefined;
   const element = focus instanceof Element ? focus : focus.parentElement;
-  let line = element;
-  while (line !== null && line.parentElement !== root) line = line.parentElement;
-  const hanging = line?.querySelector(`:scope > [${HANGING_ATTRIBUTE}]`) ?? null;
-  if (hanging === null) return undefined;
-  const box = hanging.getBoundingClientRect();
-  if (x >= box.left || y >= box.bottom) return undefined;
-  return positionFromDom(root, hanging, 0);
+  const line = element?.closest(`.${LINE_CLASS}`) ?? null;
+  if (line === null) return undefined;
+  let nearest: { element: Element; box: DOMRect } | undefined;
+  for (const hanging of line.querySelectorAll(`[${HANGING_ATTRIBUTE}]`)) {
+    const box = hanging.getBoundingClientRect();
+    if (x < box.left && (nearest === undefined || box.left < nearest.box.left)) {
+      nearest = { element: hanging, box };
+    }
+  }
+  if (nearest === undefined || y >= nearest.box.bottom) return undefined;
+  return positionFromDom(root, nearest.element, 0);
 };
 
 /**
@@ -213,6 +238,11 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
     if (isSelectAll(event)) {
       event.preventDefault();
       handlers.onSelectAll();
+      return;
+    }
+    if (isTab(event) && handlers.indentsItems()) {
+      event.preventDefault();
+      handlers.onCommand({ _tag: event.shiftKey ? "OutdentItem" : "IndentItem" }, undefined);
       return;
     }
     const motion = motionOf(event);

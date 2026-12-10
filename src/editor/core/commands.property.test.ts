@@ -4,6 +4,7 @@ import {
   applyCommand,
   type Command,
   createState,
+  describeLine,
   type EditorState,
   orderedRange,
   type Position,
@@ -14,6 +15,10 @@ const text = fc
   .array(
     fc.oneof(
       fc.string({ unit: "grapheme", maxLength: 6 }),
+      // List marks, so Enter and Tab often land in list items.
+      fc.constantFrom("\t", "- ", "* ", "1. ", "10) "),
+      // Task boxes, so Enter and toggling land in tasks.
+      fc.constantFrom("[ ] ", "[x] ", "- [ ] ", "- [X]"),
       fc.constantFrom("\n", "\r\n", "  ", "👩‍👩‍👧", "é", "中文", "🇹🇼"),
     ),
     { maxLength: 12 },
@@ -38,8 +43,15 @@ const stateArbitrary = text.chain((raw) =>
 
 const command: fc.Arbitrary<Command> = fc.oneof(
   fc.record({ _tag: fc.constant("InsertText" as const), text }),
+  fc.record({
+    _tag: fc.constant("Paste" as const),
+    text: fc.oneof(text, fc.webUrl({ withQueryParameters: true, withFragments: true })),
+  }),
   fc.constantFrom<Command>(
     { _tag: "InsertLineBreak" },
+    { _tag: "InsertBreakInItem" },
+    { _tag: "IndentItem" },
+    { _tag: "OutdentItem" },
     { _tag: "DeleteBackward" },
     { _tag: "DeleteForward" },
     { _tag: "DeleteSelection" },
@@ -72,6 +84,36 @@ describe("any edit", () => {
         const { line, column } = next.selection.focus;
         expect(column).toBeLessThanOrEqual(next.note.lines[line]?.text.length ?? -1);
       }),
+    );
+  });
+});
+
+describe("toggling a task", () => {
+  test("changes at most one character, a space or x in a box, on that line only, and keeps the selection", () => {
+    fc.assert(
+      fc.property(
+        stateArbitrary.chain((state) =>
+          fc.tuple(fc.constant(state), fc.nat({ max: state.note.lines.length - 1 })),
+        ),
+        ([state, line]) => {
+          const { state: next, change } = applyCommand(state, { _tag: "ToggleTask", line });
+          expect(next.selection).toEqual(state.selection);
+          const before = serializeNoteText(state.note);
+          const after = serializeNoteText(next.note);
+          expect(after.length).toBe(before.length);
+          const differing = Array.from({ length: before.length }, (_, i) => i).filter(
+            (i) => before[i] !== after[i],
+          );
+          expect(differing.length).toBeLessThanOrEqual(1);
+          const boxes = differing.map((at) => before.slice(at - 1, at + 2));
+          expect(boxes.every((box) => /^\[[ xX]\]$/.test(box))).toBe(true);
+          expect(change).toEqual(
+            differing.length === 0
+              ? { from: state.selection.focus.line, removed: 0, inserted: 0 }
+              : { from: line, removed: 1, inserted: 1 },
+          );
+        },
+      ),
     );
   });
 });
@@ -156,4 +198,36 @@ describe("deleting", () => {
 const caretAt = (column: number) => ({
   anchor: { line: 0, column },
   focus: { line: 0, column },
+});
+
+describe("pasting a URL over selected text", () => {
+  test("makes a link to exactly that URL, showing exactly that text", () => {
+    const words = fc.string({
+      unit: fc.constantFrom("a", "Z", "9", "中", "文", " ", "😀"),
+      minLength: 1,
+    });
+    fc.assert(
+      fc.property(
+        words,
+        fc.webUrl({ withQueryParameters: true, withFragments: true }),
+        (word, url) => {
+          const selection = {
+            anchor: { line: 0, column: 1 },
+            focus: { line: 0, column: 1 + word.length },
+          };
+          const { state } = applyCommand(createState(`「${word}」`, selection), {
+            _tag: "Paste",
+            text: url,
+          });
+          const line = serializeNoteText(state.note);
+          const links = describeLine(line).spans.flatMap((span) => (span.link ? [span.link] : []));
+          expect(links.length).toBeGreaterThan(0);
+          expect(new Set(links)).toHaveLength(1);
+          const [link] = links;
+          expect(link?.kind === "external" ? link.url : undefined).toBe(url);
+          expect(line.slice(link?.text.from, link?.text.to)).toBe(word);
+        },
+      ),
+    );
+  });
 });

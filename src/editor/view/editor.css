@@ -129,6 +129,125 @@
 }
 
 /*
+ * Lists (ListBlock): every level, the first too, is indented one `indent`,
+ * so wrapped text lines up under the item's text. The marker and the indent
+ * before it hang outside the text, faint, their right edge `marker-gap` left
+ * of the text; the spaces after the marker hang right before the text,
+ * unseen. A continuation line's indent hangs the same way. --list-level is
+ * set on each list line by render.ts. Only the text's left edge depends on
+ * the level, so moving the caret moves nothing.
+ */
+.kushi-line[data-kind="list-item"],
+.kushi-line[data-kind="task"],
+.kushi-line[data-kind="list-continuation"],
+.kushi-line[data-kind="quote"] {
+  --list-text-start: calc((var(--quote-depth, 0) + var(--list-level, 0)) * var(--indent));
+
+  /* Keeps a line whose marks all hang (`>`, `- `) a whole line tall. */
+  min-block-size: 1lh;
+  padding-inline-start: var(--list-text-start);
+}
+
+/*
+ * Quotes: each `>` is one level, indented like a list level, and hangs at
+ * its own level (--hang-level, set by render.ts), so the `>`s of nested
+ * quotes line up under each other. A list in a quote nests one level per
+ * `>` deeper. Quote text is ink-quote, with no line down its side.
+ */
+.kushi-line[data-quote-depth] {
+  color: var(--ink-quote);
+}
+
+.kushi-line-mark,
+.kushi-hanging-space {
+  --hang-start: var(--list-text-start);
+
+  position: absolute;
+  inset-block-start: 0;
+  white-space: pre;
+}
+
+.kushi-line-mark[data-hang-level],
+.kushi-hanging-space[data-hang-level] {
+  --hang-start: calc(var(--hang-level) * var(--indent));
+}
+
+.kushi-line-mark {
+  inset-inline-end: calc(100% - var(--hang-start) + var(--marker-gap));
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.kushi-hanging-space {
+  inset-inline-end: calc(100% - var(--hang-start));
+}
+
+/*
+ * Tasks: the raw `- [ ]` hangs where a list marker would, but stays hidden
+ * behind a box drawn by ::before (an ink-faint frame, with a check drawn by
+ * ::after once done), right-aligned on it. With the caret at the task's start
+ * the faint source shows instead and grows leftwards; both hang outside the
+ * text, so switching moves nothing. Clicking the box toggles the task (see
+ * onMarkerPress in editor.ts); the hidden source under it takes no clicks. A done task's text
+ * steps back to ink-meta, without a line through it.
+ */
+.kushi-task-mark {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: calc(100% - var(--list-text-start) + var(--marker-gap));
+  white-space: pre;
+  color: var(--ink-faint);
+  visibility: hidden;
+}
+
+.kushi-task-mark::before,
+.kushi-task-mark::after {
+  position: absolute;
+  inset-block: 0;
+  margin-block: auto;
+  visibility: visible;
+  content: "";
+}
+
+.kushi-task-mark::before {
+  inset-inline-end: 0;
+  box-sizing: border-box;
+  inline-size: var(--task-box);
+  block-size: var(--task-box);
+  border: 1px solid var(--ink-faint);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.kushi-line[data-checked] {
+  color: var(--ink-meta);
+}
+
+/*
+ * The check is an L turned 45°, its size and place proportions of the box
+ * (task-box), so it scales with it; its stroke is task-check-stroke.
+ */
+.kushi-line[data-checked] > .kushi-task-mark::after {
+  inset-inline-end: calc(var(--task-box) * 0.375);
+  box-sizing: border-box;
+  inline-size: calc(var(--task-box) * 0.275);
+  block-size: calc(var(--task-box) * 0.5625);
+  border: solid var(--ink-meta);
+  border-width: 0 var(--task-check-stroke) var(--task-check-stroke) 0;
+  pointer-events: none;
+  transform: translateY(calc(var(--task-box) * -0.0625)) rotate(45deg);
+}
+
+.kushi-line[data-show-source] > .kushi-task-mark {
+  visibility: visible;
+}
+
+.kushi-line[data-show-source] > .kushi-task-mark::before,
+.kushi-line[data-show-source] > .kushi-task-mark::after {
+  display: none;
+}
+
+/*
  * Inline styles. Their marks (**, *, `) always show, faint, so moving the
  * caret in and out never changes the layout.
  */
@@ -162,6 +281,173 @@
   background: var(--code-bg);
   font-family: var(--font-mono);
   font-size: 0.88em;
+}
+
+/*
+ * Code block (CodeBlock): its lines, ``` lines included, share one code-bg
+ * box with radius-md, in note-code whichever font the body uses. Lines do
+ * not wrap; wide code scrolls sideways inside the block, so the text column
+ * keeps its width. The ``` lines and the language name are faint marks.
+ */
+.kushi-code-block {
+  position: relative;
+  border-radius: var(--radius-md);
+  background: var(--code-bg);
+}
+
+.kushi-code-scroll {
+  overflow-x: auto;
+  padding-inline: var(--space-3);
+}
+
+.kushi-line[data-kind="code-block"] {
+  inline-size: max-content;
+  min-inline-size: 100%;
+  font: var(--note-code);
+  white-space: pre;
+}
+
+/*
+ * Copy: fades in at the top right while the pointer is over the block. Its
+ * label is not note text, so a selection never takes it in.
+ */
+.kushi-code-copy {
+  user-select: none;
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-end: var(--space-1);
+  padding: 0 var(--space-1);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--code-bg);
+  color: var(--ink-meta);
+  font: var(--ui-body);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--duration-reveal);
+}
+
+.kushi-code-block:hover > .kushi-code-copy,
+.kushi-code-copy:focus-visible {
+  opacity: 1;
+}
+
+/*
+ * Links: only the text shows, in the text colour, with a faint underline.
+ * While the selection touches the link (data-expanded), its source shows
+ * too, faint like other marks.
+ */
+.kushi-link-text {
+  text-decoration-line: underline;
+  text-decoration-color: var(--line-strong);
+}
+
+.kushi-link-mark {
+  color: var(--ink-faint);
+}
+
+.kushi-link:not([data-expanded]) .kushi-link-mark {
+  display: none;
+}
+
+/*
+ * The # between an internal link's note and heading: a faint › while the
+ * link is collapsed, a faint # while it is expanded. The text stays #.
+ */
+.kushi-link-separator {
+  color: var(--ink-faint);
+}
+
+.kushi-link:not([data-expanded]) .kushi-link-separator::before {
+  content: " › ";
+}
+
+/*
+ * LinkPreview: below a hovered link, its URL and 編輯 on raised paper.
+ * link.ts places it under the link with left and top; it is a popover, so
+ * it sits in the top layer, fixed to the viewport.
+ */
+.kushi-link-preview {
+  inset: auto;
+  margin: var(--space-1) 0 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  padding: var(--space-1) var(--space-3);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-popover);
+  color: var(--ink-quote);
+  font: var(--ui-body);
+
+  &:popover-open {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+  }
+
+  & button {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    cursor: pointer;
+  }
+}
+
+.kushi-link-preview-url {
+  max-inline-size: 32em;
+  overflow: hidden;
+  font: var(--ui-url);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Highlight: the highlight tint behind the text and its ==, never yellow. */
+.kushi-highlight {
+  border-radius: var(--radius-xs);
+  background: var(--highlight);
+}
+
+/* Struck-through text steps back: ink-meta, with an ink-faint line. Its ~~ stay faint. */
+.kushi-strike {
+  color: var(--ink-meta);
+  text-decoration: line-through var(--ink-faint);
+}
+
+.kushi-strike.kushi-mark,
+.kushi-strike .kushi-mark {
+  color: var(--ink-faint);
+}
+
+/*
+ * Frontmatter: shown as written, never hidden or folded, the whole block in
+ * font-mono and ink-meta; its --- lines and property names are faint marks.
+ * It keeps the body's size and line height.
+ */
+.kushi-line[data-kind="frontmatter"] {
+  color: var(--ink-meta);
+  font-family: var(--font-mono);
+}
+
+/*
+ * A divider: its faint --- (one mark), then a thin line-strong rule from a
+ * small gap after it to the end of the line. The rule hangs off the mark, so
+ * a click on it lands in the ---; it is drawn far too long and the line
+ * clips it at its end. It has no height, so the line keeps the body line
+ * height and the caret entering or leaving it moves nothing.
+ */
+.kushi-line[data-kind="divider"] {
+  overflow: clip;
+  white-space: pre;
+}
+
+.kushi-line[data-kind="divider"] > .kushi-mark::after {
+  display: inline-block;
+  inline-size: 100vw;
+  margin-inline-start: var(--marker-gap);
+  border-block-start: 1px solid var(--line-strong);
+  vertical-align: middle;
+  content: "";
 }
 
 .kushi-caret {

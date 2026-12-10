@@ -1,4 +1,6 @@
 import { panic, unreachable } from "../../lib/result/index.ts";
+import { scanBlocks } from "./blocks.ts";
+import { itemMarksOf, reindentItems, taskBoxOf } from "./list-editing.ts";
 import { type NoteText, type Line, type LineEnding, lineAt, parseNoteText } from "./note-text.ts";
 import {
   caret,
@@ -19,8 +21,36 @@ export type Command =
    * start new lines that take the note's own line ending.
    */
   | { readonly _tag: "InsertText"; readonly text: string }
-  /** Enter: one newline, a line break within the paragraph. */
+  /**
+   * Pasting plain text. A single URL pasted over a selection within one line
+   * links the selected text to it, `[text](url)`; anything else is inserted
+   * as `InsertText` would.
+   */
+  | { readonly _tag: "Paste"; readonly text: string }
+  /**
+   * Enter: one newline, a line break within the paragraph. In a list item it
+   * starts the next item; on an empty item it removes the marker instead.
+   */
   | { readonly _tag: "InsertLineBreak" }
+  /**
+   * Shift+Enter: one newline. In a list item (quoted or not) the new line
+   * stays in the item, indented so its text lines up with the item's;
+   * anywhere else, a plain quote line included, it is just a newline.
+   */
+  | { readonly _tag: "InsertBreakInItem" }
+  /**
+   * Tab and Shift+Tab: one level more or less of indent for the list items
+   * the selection touches, and the lines that continue them. Nothing changes
+   * when it touches no item; see `indentsItems`.
+   */
+  | { readonly _tag: "IndentItem" }
+  | { readonly _tag: "OutdentItem" }
+  /**
+   * Clicking a task's box: checks or unchecks the task on `line`, swapping
+   * the one character in its box (a space and an `x`). The selection stays
+   * where it was. Nothing changes when the line is not a task.
+   */
+  | { readonly _tag: "ToggleTask"; readonly line: number }
   /** Backspace: the selection, or the grapheme before the caret. */
   | { readonly _tag: "DeleteBackward" }
   /** Delete: the selection, or the grapheme after the caret. */
@@ -71,8 +101,18 @@ export const applyCommand = (state: EditorState, command: Command): Edit => {
   switch (command._tag) {
     case "InsertText":
       return replaceRange(note, start, end, command.text);
+    case "Paste":
+      return replaceRange(note, start, end, pastedText(state, command.text));
     case "InsertLineBreak":
-      return replaceRange(note, start, end, preferredEnding(note));
+      return continueItem(note, start, end);
+    case "InsertBreakInItem":
+      return breakInItem(note, start, end);
+    case "IndentItem":
+      return reindent(state, 1);
+    case "OutdentItem":
+      return reindent(state, -1);
+    case "ToggleTask":
+      return toggleTask(state, command.line);
     case "DeleteSelection":
       return replaceRange(note, start, end, "");
     case "DeleteBackward":
@@ -88,6 +128,15 @@ export const applyCommand = (state: EditorState, command: Command): Edit => {
   }
 };
 
+/**
+ * Whether Tab and Shift+Tab change the indent here: the selection touches a
+ * list item. Elsewhere Tab is left to the browser, which moves the focus.
+ */
+export const indentsItems = (state: EditorState): boolean => {
+  const { start, end } = orderedRange(state.selection);
+  return reindentItems(state.note, start.line, end.line, 1) !== undefined;
+};
+
 /** The raw text the selection covers, line endings included; empty for a caret. */
 export const selectedText = (state: EditorState): string => {
   const { start, end } = orderedRange(state.selection);
@@ -100,6 +149,45 @@ export const selectedText = (state: EditorState): string => {
         : line.text.slice(from) + line.ending;
     })
     .join("");
+};
+
+/** A pasted URL: `http://` or `https://`, then no whitespace. */
+const PASTED_URL = /^https?:\/\/\S+$/;
+
+/**
+ * What pasting `text` writes in place of the selection: a link around the
+ * selected text when `text` is a single URL and the selection is a
+ * non-empty part of one line outside a code block, otherwise `text` itself.
+ * Only within one line, because links are found line by line: a link whose
+ * text spans lines would never be drawn as one.
+ */
+const pastedText = (state: EditorState, text: string): string => {
+  const { start, end } = orderedRange(state.selection);
+  const url = text.trim();
+  if (isCollapsed(state.selection) || start.line !== end.line || !PASTED_URL.test(url)) {
+    return text;
+  }
+  // Only now scan the whole note, so ordinary pastes stay cheap.
+  if (scanBlocks(state.note)[start.line] !== undefined) return text;
+  return `[${selectedText(state)}](${linkDestination(url)})`;
+};
+
+/**
+ * A URL as a link destination. Bare, unless its parentheses do not balance
+ * (or it holds `<` or `>`), which would end the link early: then in `<` `>`.
+ * The spec only asks for `[text](url)`; without the `<` `>` such a URL
+ * would leave a broken link, so this goes a step further on purpose.
+ */
+const linkDestination = (url: string): string => {
+  let depth = 0;
+  for (const char of url) {
+    if (char === "(") depth += 1;
+    if (char === ")") depth -= 1;
+    if (depth < 0 || char === "<" || char === ">") break;
+  }
+  return depth === 0 && !/[<>]/.test(url)
+    ? url
+    : `<${url.replaceAll(/[<>]/g, encodeURIComponent)}>`;
 };
 
 const unchanged = (state: EditorState): Edit => ({
@@ -128,6 +216,83 @@ const replaceRange = (note: NoteText, start: Position, end: Position, text: stri
   return {
     state: { note: { lines }, selection: caret(start.line + lastIndex, column) },
     change: { from: start.line, removed: end.line - start.line + 1, inserted: pieces.length },
+  };
+};
+
+/**
+ * The text of the line the selection leaves behind once it is deleted, and
+ * the item marks that line starts with.
+ */
+const joinedLine = (note: NoteText, start: Position, end: Position) => {
+  const text =
+    lineAt(note, start.line).text.slice(0, start.column) +
+    lineAt(note, end.line).text.slice(end.column);
+  return { text, marks: itemMarksOf(note, start.line, text) };
+};
+
+/**
+ * Enter: replaces the selection with a newline that starts the next item.
+ * Before an item's content the newline just pushes the item down a line.
+ */
+const continueItem = (note: NoteText, start: Position, end: Position): Edit => {
+  const { text, marks } = joinedLine(note, start, end);
+  const newline = preferredEnding(note);
+  if (marks?.nextItem === undefined) return replaceRange(note, start, end, newline);
+  if (/^[ \t]*$/.test(text.slice(marks.contentFrom))) {
+    // An empty item: Enter takes its marks away, leaving the list or quote.
+    const lineEnd = { line: end.line, column: lineAt(note, end.line).text.length };
+    return replaceRange(note, { line: start.line, column: 0 }, lineEnd, marks.leftAs);
+  }
+  if (start.column < marks.contentFrom) return replaceRange(note, start, end, newline);
+  return replaceRange(note, start, end, newline + marks.nextItem);
+};
+
+/** Shift+Enter: replaces the selection with a newline that stays inside the item. */
+const breakInItem = (note: NoteText, start: Position, end: Position): Edit => {
+  const { marks } = joinedLine(note, start, end);
+  const newline = preferredEnding(note);
+  if (marks?.breakIndent === undefined || start.column < marks.contentFrom) {
+    return replaceRange(note, start, end, newline);
+  }
+  return replaceRange(note, start, end, newline + marks.breakIndent);
+};
+
+/** Swaps the character in the box of the task on `line`, keeping the selection. */
+const toggleTask = (state: EditorState, line: number): Edit => {
+  const task = taskBoxOf(state.note, line);
+  if (task === undefined) return unchanged(state);
+  const { text, ending } = lineAt(state.note, line);
+  const inside = task.box.from + 1;
+  const toggled = text.slice(0, inside) + (task.checked ? " " : "x") + text.slice(inside + 1);
+  return {
+    state: {
+      note: { lines: state.note.lines.toSpliced(line, 1, { text: toggled, ending }) },
+      selection: state.selection,
+    },
+    change: { from: line, removed: 1, inserted: 1 },
+  };
+};
+
+/** Tab (1) or Shift+Tab (-1): the selection keeps its place in the text that moved. */
+const reindent = (state: EditorState, direction: 1 | -1): Edit => {
+  const { note, selection } = state;
+  const { start, end } = orderedRange(selection);
+  const reindented = reindentItems(note, start.line, end.line, direction);
+  if (reindented === undefined) return unchanged(state);
+  const lines = note.lines.map((line, index) => {
+    const changed = reindented[index - start.line];
+    return changed === undefined ? line : { text: changed.text, ending: line.ending };
+  });
+  const moved = ({ line, column }: Position): Position => ({
+    line,
+    column: Math.max(0, column + (reindented[line - start.line]?.shift ?? 0)),
+  });
+  return {
+    state: {
+      note: { lines },
+      selection: { anchor: moved(selection.anchor), focus: moved(selection.focus) },
+    },
+    change: { from: start.line, removed: reindented.length, inserted: reindented.length },
   };
 };
 

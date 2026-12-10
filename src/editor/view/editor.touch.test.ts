@@ -200,6 +200,31 @@ describe("a finger tap while viewing", () => {
     expect(document.activeElement).not.toBe(view.element);
     expect(document.getSelection()?.toString()).toBe("以選取");
   });
+
+  test("cutting a long-press selection copies it but leaves the text alone", async () => {
+    const { viewport } = fakeViewport();
+    const view = mount("可以選取的文字", viewport);
+    const text = lineAt(view, 0).firstChild ?? panic("no text");
+    document.getSelection()?.setBaseAndExtent(text, 1, text, 4);
+    const clipboardData = new DataTransfer();
+    text.dispatchEvent(
+      new ClipboardEvent("cut", { clipboardData, bubbles: true, cancelable: true }),
+    );
+
+    expect(clipboardData.getData("text/plain")).toBe("以選取");
+    expect(view.text()).toBe("可以選取的文字");
+  });
+
+  test("the placed caret and its Edit button follow the text when the window resizes", async () => {
+    const { viewport, setKeyboard } = fakeViewport();
+    const view = mount("第一行文字", viewport);
+    await placeByTap(view, 0, 2);
+
+    // The text column moves, as it does when a phone is turned.
+    view.element.style.paddingInlineStart = "60px";
+    setKeyboard(0);
+    expect(drawnCaret().getBoundingClientRect().left).toBeCloseTo(pointAt(view, 0, 2).x, 0);
+  });
 });
 
 describe("starting to edit after placing the caret", () => {

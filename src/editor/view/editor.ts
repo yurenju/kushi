@@ -201,11 +201,17 @@ export const mountEditor = (
     if (editing || !(event.target instanceof Node) || !element.contains(event.target)) return;
     touchGesture = event.pointerType !== "mouse";
     // A mouse edits as on a computer: the browser focuses the now editable
-    // text and places the caret, and dragging selects.
-    if (tapAction(guess, event.pointerType) === "edit" && event.pointerType === "mouse") {
+    // text and places the caret, and dragging selects. Only the main button:
+    // others may not focus the text, which would leave it editable unfocused.
+    if (event.pointerType === "mouse" && event.button === 0) {
       setEditable(true);
       byTouch = false;
     }
+  };
+
+  /** A gesture that scrolled or long-pressed brings no click, nor a focus from a tap. */
+  const onPointerCancel = () => {
+    touchGesture = false;
   };
 
   /** A tap on the text while reading: a finger or pen, since a mouse press starts editing. */
@@ -265,6 +271,8 @@ export const mountEditor = (
   const onViewportResize = () => {
     const inset = viewport.keyboardInset();
     guess = observeKeyboard(guess, { _tag: "ViewportResized", keyboardInset: inset });
+    // The text may have reflowed, as when a phone is turned.
+    drawCaret();
     if (!editing) return;
     if (virtualKeyboardShown(inset)) {
       keyboardUp = true;
@@ -281,6 +289,8 @@ export const mountEditor = (
   let composition: Composition | undefined;
 
   const applyAndRender = (command: Command, range: Selection | undefined) => {
+    // While reading the text cannot change: a cut of a long-press selection only copies.
+    if (!editing) return;
     const target = range === undefined ? syncedState() : setSelection(state, range);
     const edit = applyCommand(target, command);
     state = edit.state;
@@ -325,6 +335,7 @@ export const mountEditor = (
     },
   });
   container.addEventListener("pointerdown", onPointerDown);
+  container.addEventListener("pointercancel", onPointerCancel);
   element.addEventListener("click", onClick);
   element.addEventListener("focus", onFocus);
   element.addEventListener("blur", onBlur);
@@ -341,6 +352,7 @@ export const mountEditor = (
       detachInput();
       clearTimeout(settleTimer);
       container.removeEventListener("pointerdown", onPointerDown);
+      container.removeEventListener("pointercancel", onPointerCancel);
       element.removeEventListener("click", onClick);
       element.removeEventListener("focus", onFocus);
       element.removeEventListener("blur", onBlur);

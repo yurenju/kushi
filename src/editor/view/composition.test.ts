@@ -47,6 +47,27 @@ const compose = (text: string) =>
 /** Ends the composition with `text`, as picking a candidate does. */
 const commit = (text: string) => cdp().send("Input.insertText", { text });
 
+/**
+ * Presses `key` while composing. A real IME swallows the key: the page sees
+ * a keydown with keyCode 229, then the key's effect on the composition.
+ */
+const pressDuringComposition = async (key: "Enter" | "Escape", effect: () => Promise<unknown>) => {
+  await cdp().send("Input.dispatchKeyEvent", {
+    type: "rawKeyDown",
+    key: "Process",
+    code: key,
+    windowsVirtualKeyCode: 229,
+    nativeVirtualKeyCode: 229,
+  });
+  await effect();
+  await cdp().send("Input.dispatchKeyEvent", {
+    type: "keyUp",
+    key,
+    code: key,
+    windowsVirtualKeyCode: key === "Enter" ? 13 : 27,
+  });
+};
+
 describe("composing with an IME", () => {
   test("a composed word goes into the note where the caret was", async () => {
     const view = mount("我想\n下一行");
@@ -58,5 +79,113 @@ describe("composing with an IME", () => {
     expect(view.text()).toBe("我想注音\n下一行");
     expect(view.state().selection).toEqual(caret(0, 4));
     expect(lineAt(view, 0).textContent).toBe("我想注音");
+  });
+
+  test("Enter while composing only picks the candidate: no new line", async () => {
+    const view = mount("一\n二");
+    await placeCaret(view, 0, 1);
+    await compose("ㄓㄨˋ");
+    await compose("注");
+    await pressDuringComposition("Enter", () => commit("注"));
+    expect(view.text()).toBe("一注\n二");
+    expect(view.element.children).toHaveLength(2);
+    expect(view.state().selection).toEqual(caret(0, 2));
+  });
+
+  test("Backspace while composing removes only Zhuyin, never the text before it", async () => {
+    const view = mount("已經確定");
+    await placeCaret(view, 0, 4);
+    await compose("ㄉ");
+    await compose("ㄉㄜ");
+    await compose("ㄉ"); // Backspace
+    await compose(""); // Backspace again: nothing left to compose
+    expect(view.text()).toBe("已經確定");
+    expect(lineAt(view, 0).textContent).toBe("已經確定");
+    expect(view.state().selection).toEqual(caret(0, 4));
+  });
+
+  test("Esc half-way through leaves nothing of the composition behind", async () => {
+    const view = mount("前\n後");
+    await placeCaret(view, 0, 1);
+    await compose("ㄓㄨ");
+    await compose("注");
+    await pressDuringComposition("Escape", () => compose(""));
+    expect(view.text()).toBe("前\n後");
+    expect(lineAt(view, 0).textContent).toBe("前");
+    expect(view.state().selection).toEqual(caret(0, 1));
+  });
+
+  test.each([
+    {
+      where: "at the start of a line",
+      text: "上\n下文",
+      line: 1,
+      column: 0,
+      after: "上\n注音下文",
+    },
+    { where: "on a blank line", text: "上\n\n下", line: 1, column: 0, after: "上\n注音\n下" },
+    { where: "in an empty note", text: "", line: 0, column: 0, after: "注音" },
+    { where: "after #", text: "# ", line: 0, column: 2, after: "# 注音" },
+    { where: "right after #", text: "#", line: 0, column: 1, after: "#注音" },
+    { where: "after -", text: "- ", line: 0, column: 2, after: "- 注音" },
+    { where: "at the end of the last line", text: "a\nb", line: 1, column: 1, after: "a\nb注音" },
+  ])("works $where", async ({ text, line, column, after }) => {
+    const view = mount(text);
+    await placeCaret(view, line, column);
+    await compose("ㄓ");
+    await compose("注音");
+    await commit("注音");
+    expect(view.text()).toBe(after);
+    expect(lineAt(view, line).textContent).toBe(after.split("\n")[line]);
+    expect(view.state().selection).toEqual(caret(line, column + 2));
+  });
+
+  test("the composing line is not redrawn, and its Markdown is judged only once committed", async () => {
+    const view = mount("上\n\n下");
+    await placeCaret(view, 1, 0);
+    const composing = lineAt(view, 1);
+    expect(composing.getAttribute("data-kind")).toBe("blank");
+    await compose("ㄓ");
+    await compose("注");
+    expect(lineAt(view, 1)).toBe(composing);
+    expect(composing.getAttribute("data-kind")).toBe("blank");
+    await commit("注");
+    expect(lineAt(view, 1).getAttribute("data-kind")).toBe("body");
+  });
+
+  test("the drawn caret follows the composed text", async () => {
+    const view = mount("abc");
+    await placeCaret(view, 0, 3);
+    const drawn = () =>
+      document.querySelector<HTMLElement>(".kushi-caret") ?? panic("no caret drawn");
+    const before = drawn().getBoundingClientRect().left;
+    await compose("注音");
+    await expect.poll(() => drawn().getBoundingClientRect().left).toBeGreaterThan(before + 20);
+  });
+
+  test.each([
+    {
+      where: "within a line",
+      selection: { anchor: { line: 0, column: 1 }, focus: { line: 0, column: 3 } },
+      after: "a注d\nxyz",
+    },
+    {
+      where: "across lines",
+      selection: { anchor: { line: 1, column: 1 }, focus: { line: 0, column: 2 } },
+      after: "ab注yz",
+    },
+  ])("composing over a selection $where replaces it", async ({ selection, after }) => {
+    const view = mount("abcd\nxyz");
+    view.select(selection);
+    await expect.poll(() => view.state().selection).toEqual(selection);
+    await compose("ㄓ");
+    await compose("注");
+    await commit("注");
+    expect(view.text()).toBe(after);
+    expect(Array.from(view.element.children, (line) => line.textContent)).toEqual(
+      after.split("\n"),
+    );
+    const column = after.indexOf("注") + 1;
+    expect(view.state().selection).toEqual(caret(0, column));
   });
 });

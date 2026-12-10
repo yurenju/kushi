@@ -1,7 +1,7 @@
 import { panic, unreachable } from "../../lib/result/index.ts";
 import {
   describeLine,
-  type EditorDocument,
+  type NoteText,
   type InlineStyle,
   isCollapsed,
   type LineChange,
@@ -113,26 +113,26 @@ export const renderLine = (text: string): HTMLElement => {
 };
 
 /** Draws every line of the note into `root`. */
-export const renderDocument = (root: HTMLElement, doc: EditorDocument): void => {
-  root.replaceChildren(...doc.lines.map((line) => renderLine(line.text)));
+export const renderNote = (root: HTMLElement, note: NoteText): void => {
+  root.replaceChildren(...note.lines.map((line) => renderLine(line.text)));
 };
 
 /** Redraws only the lines an edit touched; every other line element stays as it is. */
-export const renderChange = (root: HTMLElement, doc: EditorDocument, change: LineChange): void => {
+export const renderChange = (root: HTMLElement, note: NoteText, change: LineChange): void => {
   const { from, removed, inserted } = change;
   if (removed === 0 && inserted === 0) return;
   const old = Array.from(root.children).slice(from, from + removed);
   if (old.length !== removed) {
     panic(`the editor draws ${root.children.length} lines; an edit replaced ${from}+${removed}`);
   }
-  const fresh = doc.lines.slice(from, from + inserted).map((line) => renderLine(line.text));
+  const fresh = note.lines.slice(from, from + inserted).map((line) => renderLine(line.text));
   const next = root.children[from + removed] ?? null;
   for (const element of old) element.remove();
   const fragment = new DocumentFragment();
   fragment.append(...fresh);
   root.insertBefore(fragment, next);
-  if (root.children.length !== doc.lines.length) {
-    panic(`the editor draws ${root.children.length} lines but the note has ${doc.lines.length}`);
+  if (root.children.length !== note.lines.length) {
+    panic(`the editor draws ${root.children.length} lines but the note has ${note.lines.length}`);
   }
 };
 
@@ -143,10 +143,10 @@ export const renderChange = (root: HTMLElement, doc: EditorDocument, change: Lin
  */
 export const showHeadingSource = (
   root: HTMLElement,
-  doc: EditorDocument,
+  note: NoteText,
   selection: Selection,
 ): void => {
-  const target = headingStartAt(doc, selection);
+  const target = headingStartAt(note, selection);
   const element = target === undefined ? undefined : root.children[target];
   for (const shown of root.querySelectorAll(`:scope > [${SOURCE_ATTRIBUTE}]`)) {
     if (shown !== element) shown.removeAttribute(SOURCE_ATTRIBUTE);
@@ -155,9 +155,9 @@ export const showHeadingSource = (
 };
 
 /** The heading line whose `#`s the caret is in or right after, if any. */
-const headingStartAt = (doc: EditorDocument, selection: Selection): number | undefined => {
+const headingStartAt = (note: NoteText, selection: Selection): number | undefined => {
   if (!isCollapsed(selection)) return undefined;
   const { line, column } = selection.focus;
-  const [first] = describeLine(lineText(doc, line)).spans;
+  const [first] = describeLine(lineText(note, line)).spans;
   return first?.role === "heading-mark" && column <= first.to ? line : undefined;
 };

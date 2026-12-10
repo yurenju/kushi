@@ -24,7 +24,7 @@ export type Composition = {
 
 export const startComposition = (state: EditorState): Composition => {
   const { start, end } = orderedRange(state.selection);
-  return { start, end, linesAfter: lineCount(state.doc) - end.line - 1 };
+  return { start, end, linesAfter: lineCount(state.note) - end.line - 1 };
 };
 
 /**
@@ -47,7 +47,7 @@ export const endComposition = (
   // The browser keeps what was before the selection and what was after it;
   // the composed text is what differs in between.
   const startOffset = start.column;
-  const endOffset = before.length - (lineText(state.doc, end.line).length - end.column);
+  const endOffset = before.length - (lineText(state.note, end.line).length - end.column);
   const prefix = Math.min(commonPrefix(before, after), startOffset);
   const suffix = Math.min(
     commonSuffix(before, after),
@@ -65,20 +65,20 @@ export const endComposition = (
     redraw: {
       from: start.line,
       removed: domLines.length,
-      inserted: lineCount(edit.state.doc) - linesAfter - start.line,
+      inserted: lineCount(edit.state.note) - linesAfter - start.line,
     },
   };
 };
 
 const linesBetween = (state: EditorState, first: number, last: number): string[] =>
-  Array.from({ length: last - first + 1 }, (_, index) => lineText(state.doc, first + index));
+  Array.from({ length: last - first + 1 }, (_, index) => lineText(state.note, first + index));
 
 /** The position `offset` code units into the text from the start of line `first`, lines joined by one newline. */
 const positionIn = (state: EditorState, first: number, offset: number): Position => {
   let line = first;
   let remaining = offset;
-  while (remaining > lineText(state.doc, line).length) {
-    remaining -= lineText(state.doc, line).length + 1;
+  while (remaining > lineText(state.note, line).length) {
+    remaining -= lineText(state.note, line).length + 1;
     line += 1;
   }
   return { line, column: remaining };

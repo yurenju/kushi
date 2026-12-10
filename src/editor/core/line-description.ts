@@ -1,4 +1,4 @@
-import type { EditorDocument } from "./document.ts";
+import type { NoteText } from "./note-text.ts";
 import { type InlineStyle, parseInline } from "./inline.ts";
 
 export type { InlineStyle } from "./inline.ts";
@@ -122,5 +122,5 @@ export const describeLine = (text: string): LineDescription => {
 };
 
 /** How to draw each line of a note, in order. */
-export const describeDocument = (doc: EditorDocument): LineDescription[] =>
-  doc.lines.map((line) => describeLine(line.text));
+export const describeDocument = (note: NoteText): LineDescription[] =>
+  note.lines.map((line) => describeLine(line.text));

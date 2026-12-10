@@ -132,10 +132,10 @@ const mountLongNote = (): EditorView => {
 
 /** A body line near the middle of the note, with the caret in the middle of it. */
 const middleOf = (view: EditorView): { line: number; column: number } => {
-  const { doc } = view.state();
-  let line = Math.floor(lineCount(doc) / 2);
-  while (lineText(doc, line).length < 20) line++;
-  return { line, column: Math.floor(lineText(doc, line).length / 2) };
+  const { note } = view.state();
+  let line = Math.floor(lineCount(note) / 2);
+  while (lineText(note, line).length < 20) line++;
+  return { line, column: Math.floor(lineText(note, line).length / 2) };
 };
 
 /** Shows `text` as the composition in progress, the way an IME does for each key. */
@@ -167,8 +167,8 @@ describe("in a 10,000-character note, one input's work fits in a frame", () => {
 
   test("typing at the end", async () => {
     const view = mountLongNote();
-    const last = lineCount(view.state().doc) - 1;
-    await placeCaret(view, last, lineText(view.state().doc, last).length);
+    const last = lineCount(view.state().note) - 1;
+    await placeCaret(view, last, lineText(view.state().note, last).length);
     const work = await workPerInput(view, KEY, () => userEvent.keyboard("a"));
     expect(work).toBeLessThan(BUDGET_MS);
   });
@@ -199,7 +199,7 @@ describe("in a 10,000-character note, one input's work fits in a frame", () => {
     // Copy a heading, a blank line, and part of a paragraph to paste back.
     view.select({ anchor: { line: 2, column: 0 }, focus: { line: 4, column: 30 } });
     await userEvent.copy();
-    const passageLength = lineText(view.state().doc, 2).length + 2 + 30;
+    const passageLength = lineText(view.state().note, 2).length + 2 + 30;
     const { line, column } = middleOf(view);
     await placeCaret(view, line, column);
     const trigger: Trigger = { startsOn: "paste", handledOn: "paste" };

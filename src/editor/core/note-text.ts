@@ -11,10 +11,10 @@ export type Line = { readonly text: string; readonly ending: LineEnding };
  * line's ending so the text can be written back byte for byte. There is
  * always at least one line; text that ends with a newline has an empty last line.
  */
-export type EditorDocument = { readonly lines: readonly Line[] };
+export type NoteText = { readonly lines: readonly Line[] };
 
 /** Splits raw text into lines at LF and CRLF. A lone CR stays part of the line's text. */
-export const parseDocument = (text: string): EditorDocument => {
+export const parseNoteText = (text: string): NoteText => {
   const lines: Line[] = [];
   let start = 0;
   for (let i = text.indexOf("\n"); i !== -1; i = text.indexOf("\n", start)) {
@@ -27,14 +27,14 @@ export const parseDocument = (text: string): EditorDocument => {
 };
 
 /** The raw text of the note, exactly as it was read plus any edits. */
-export const serializeDocument = (doc: EditorDocument): string =>
-  doc.lines.map((line) => line.text + line.ending).join("");
+export const serializeNoteText = (note: NoteText): string =>
+  note.lines.map((line) => line.text + line.ending).join("");
 
-export const lineCount = (doc: EditorDocument): number => doc.lines.length;
+export const lineCount = (note: NoteText): number => note.lines.length;
 
 /** Line `index`. Panics on a line that does not exist. */
-export const lineAt = (doc: EditorDocument, index: number): Line =>
-  doc.lines[index] ?? panic(`line ${index} is outside the note (${doc.lines.length} lines)`);
+export const lineAt = (note: NoteText, index: number): Line =>
+  note.lines[index] ?? panic(`line ${index} is outside the note (${note.lines.length} lines)`);
 
 /** The text of line `index`, without its line ending. */
-export const lineText = (doc: EditorDocument, index: number): string => lineAt(doc, index).text;
+export const lineText = (note: NoteText, index: number): string => lineAt(note, index).text;

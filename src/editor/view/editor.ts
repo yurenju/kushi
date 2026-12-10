@@ -8,14 +8,14 @@ import {
   lineText,
   type Selection,
   selectedText,
-  serializeDocument,
+  serializeNoteText,
   setSelection,
 } from "../core/index.ts";
 import { createCaret } from "./caret.ts";
 import { type Composition, endComposition, startComposition } from "./composition.ts";
 import { readDomSelection, writeDomSelection } from "./dom-position.ts";
 import { attachInput } from "./input.ts";
-import { renderChange, renderDocument, showHeadingSource } from "./render.ts";
+import { renderChange, renderNote, showHeadingSource } from "./render.ts";
 
 export type EditorView = {
   /** The contenteditable element; each child draws one line of the note. */
@@ -48,7 +48,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
   element.translate = false;
   container.append(element);
   host.append(container);
-  renderDocument(element, state.doc);
+  renderNote(element, state.note);
   const caret = createCaret(container, element);
 
   const select = (selection: Selection) => {
@@ -59,7 +59,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
 
   /** Redraws what depends on where the caret is. */
   const selectionMoved = () => {
-    showHeadingSource(element, state.doc, state.selection);
+    showHeadingSource(element, state.note, state.selection);
     caret.update();
   };
 
@@ -67,7 +67,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     const target = range === undefined ? syncedState() : setSelection(state, range);
     const edit = applyCommand(target, command);
     state = edit.state;
-    renderChange(element, state.doc, edit.change);
+    renderChange(element, state.note, edit.change);
     writeDomSelection(element, state.selection);
     selectionMoved();
   };
@@ -86,10 +86,10 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     onCommand: run,
     selectedText: () => selectedText(syncedState()),
     onSelectAll: () => {
-      const last = lineCount(state.doc) - 1;
+      const last = lineCount(state.note) - 1;
       select({
         anchor: { line: 0, column: 0 },
-        focus: { line: last, column: lineText(state.doc, last).length },
+        focus: { line: last, column: lineText(state.note, last).length },
       });
     },
     onSelectionChange: () => {
@@ -110,7 +110,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
       const ended = endComposition(element, state, composition);
       composition = undefined;
       state = ended.state;
-      renderChange(element, state.doc, ended.redraw);
+      renderChange(element, state.note, ended.redraw);
       writeDomSelection(element, state.selection);
       selectionMoved();
     },
@@ -122,7 +122,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
   return {
     element,
     state: () => state,
-    text: () => serializeDocument(state.doc),
+    text: () => serializeNoteText(state.note),
     select,
     focus: () => {
       element.focus();

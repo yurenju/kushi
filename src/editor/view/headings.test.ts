@@ -135,7 +135,7 @@ describe("the layout does not jump", () => {
     }
     for (let line = 0; line < 9; line++) {
       for (const column of [0, 1, 2, 3]) {
-        if (column > (view.state().doc.lines[line]?.text.length ?? 0)) continue;
+        if (column > (view.state().note.lines[line]?.text.length ?? 0)) continue;
         await placeCaret(view, line, column);
         expect(measureLayout(view.element), `at ${line}:${column}`).toEqual(before);
       }

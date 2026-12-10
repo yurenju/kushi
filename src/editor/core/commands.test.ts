@@ -7,7 +7,7 @@ import {
   type EditorState,
   type Selection,
   selectedText,
-  serializeDocument,
+  serializeNoteText,
 } from "./index.ts";
 
 /**
@@ -32,7 +32,7 @@ const stateOf = (marked: string): EditorState => {
 /** Renders a state back into the marked form `stateOf` reads, with `|` for a caret. */
 const marked = (state: EditorState): string => {
   const { anchor, focus } = state.selection;
-  const lines = state.doc.lines.map((line) => line.text);
+  const lines = state.note.lines.map((line) => line.text);
   const mark = (line: number, column: number, sign: string) => {
     const text = lines[line] ?? "";
     lines[line] = text.slice(0, column) + sign + text.slice(column);
@@ -51,7 +51,7 @@ const marked = (state: EditorState): string => {
       mark(focus.line, focus.column, "]");
     }
   }
-  return lines.map((text, i) => text + (state.doc.lines[i]?.ending ?? "")).join("");
+  return lines.map((text, i) => text + (state.note.lines[i]?.ending ?? "")).join("");
 };
 
 const run = (before: string, ...commands: Command[]): string =>
@@ -93,7 +93,7 @@ describe("the selected text", () => {
 describe("line breaks", () => {
   test("Enter inserts one newline: a line break, not a new paragraph", () => {
     const { state } = applyCommand(stateOf("ab|cd"), { _tag: "InsertLineBreak" });
-    expect(serializeDocument(state.doc)).toBe("ab\ncd");
+    expect(serializeNoteText(state.note)).toBe("ab\ncd");
     expect(marked(state)).toBe("ab\n|cd");
   });
 

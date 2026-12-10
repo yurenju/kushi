@@ -9,14 +9,14 @@ export {
   setSelection,
 } from "./commands.ts";
 export {
-  type EditorDocument,
+  type NoteText,
   type Line,
   type LineEnding,
   lineCount,
   lineText,
-  parseDocument,
-  serializeDocument,
-} from "./document.ts";
+  parseNoteText,
+  serializeNoteText,
+} from "./note-text.ts";
 export {
   describeDocument,
   describeLine,

@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { describeDocument, describeLine, parseDocument } from "./index.ts";
+import { describeDocument, describeLine, parseNoteText } from "./index.ts";
 
 /** Text of one line, rich in the characters Markdown cares about. */
 const lineText = fc
@@ -224,7 +224,7 @@ describe("describing a line for rendering", () => {
     });
 
     test("emphasis never spans lines: * on the next line leaves this one alone", () => {
-      const [first, second] = describeDocument(parseDocument("*開頭\n結尾*"));
+      const [first, second] = describeDocument(parseNoteText("*開頭\n結尾*"));
       expect(first).toEqual(describeLine("*開頭"));
       expect(first?.spans.map((span) => span.role)).toEqual(["text"]);
       expect(second?.spans.map((span) => span.role)).toEqual(["text"]);
@@ -278,8 +278,8 @@ describe("describing a line for rendering", () => {
           const changed = Array.from({ length: Math.max(others.length, index + 1) }, (_, i) =>
             i === index ? line : (others[i] ?? ""),
           );
-          const before = describeDocument(parseDocument(lines.join("\n")));
-          const after = describeDocument(parseDocument(changed.join("\n")));
+          const before = describeDocument(parseNoteText(lines.join("\n")));
+          const after = describeDocument(parseNoteText(changed.join("\n")));
           expect(after[index]).toEqual(before[index]);
         },
       ),

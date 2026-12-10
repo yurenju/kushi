@@ -1,15 +1,9 @@
 import { panic, unreachable } from "../../lib/result/index.ts";
-import {
-  type EditorDocument,
-  type Line,
-  type LineEnding,
-  lineAt,
-  parseDocument,
-} from "./document.ts";
+import { type NoteText, type Line, type LineEnding, lineAt, parseNoteText } from "./note-text.ts";
 import { caret, isCollapsed, orderedRange, type Position, type Selection } from "./selection.ts";
 
 /** Everything the editor knows about a note being edited: its text and where the selection is. */
-export type EditorState = { readonly doc: EditorDocument; readonly selection: Selection };
+export type EditorState = { readonly note: NoteText; readonly selection: Selection };
 
 /** An editing intent, independent of the keys or events that produced it. */
 export type Command =
@@ -42,8 +36,8 @@ export type Edit = { readonly state: EditorState; readonly change: LineChange };
 
 /** A state for `text`, with the caret at the start unless a selection is given. */
 export const createState = (text: string, selection: Selection = caret(0, 0)): EditorState => {
-  const doc = parseDocument(text);
-  return { doc, selection: checkedSelection(doc, selection) };
+  const note = parseNoteText(text);
+  return { note, selection: checkedSelection(note, selection) };
 };
 
 /**
@@ -51,28 +45,28 @@ export const createState = (text: string, selection: Selection = caret(0, 0)): E
  * browser moved the caret. A position outside the note is a defect.
  */
 export const setSelection = (state: EditorState, selection: Selection): EditorState => ({
-  doc: state.doc,
-  selection: checkedSelection(state.doc, selection),
+  note: state.note,
+  selection: checkedSelection(state.note, selection),
 });
 
 export const applyCommand = (state: EditorState, command: Command): Edit => {
-  const { doc, selection } = state;
+  const { note, selection } = state;
   const { start, end } = orderedRange(selection);
   switch (command._tag) {
     case "InsertText":
-      return replaceRange(doc, start, end, command.text);
+      return replaceRange(note, start, end, command.text);
     case "InsertLineBreak":
-      return replaceRange(doc, start, end, preferredEnding(doc));
+      return replaceRange(note, start, end, preferredEnding(note));
     case "DeleteSelection":
-      return replaceRange(doc, start, end, "");
+      return replaceRange(note, start, end, "");
     case "DeleteBackward":
       return isCollapsed(selection)
-        ? deleteRange(state, positionBefore(doc, start), start)
-        : replaceRange(doc, start, end, "");
+        ? deleteRange(state, positionBefore(note, start), start)
+        : replaceRange(note, start, end, "");
     case "DeleteForward":
       return isCollapsed(selection)
-        ? deleteRange(state, start, positionAfter(doc, start))
-        : replaceRange(doc, start, end, "");
+        ? deleteRange(state, start, positionAfter(note, start))
+        : replaceRange(note, start, end, "");
     default:
       return unreachable(command);
   }
@@ -81,7 +75,7 @@ export const applyCommand = (state: EditorState, command: Command): Edit => {
 /** The raw text the selection covers, line endings included; empty for a caret. */
 export const selectedText = (state: EditorState): string => {
   const { start, end } = orderedRange(state.selection);
-  const lines = state.doc.lines.slice(start.line, end.line + 1);
+  const lines = state.note.lines.slice(start.line, end.line + 1);
   return lines
     .map((line, i) => {
       const from = i === 0 ? start.column : 0;
@@ -100,32 +94,32 @@ const unchanged = (state: EditorState): Edit => ({
 const deleteRange = (state: EditorState, start: Position, end: Position): Edit =>
   start.line === end.line && start.column === end.column
     ? unchanged(state)
-    : replaceRange(state.doc, start, end, "");
+    : replaceRange(state.note, start, end, "");
 
 /** Replaces the text from `start` to `end` with `text` and puts the caret after it. */
-const replaceRange = (doc: EditorDocument, start: Position, end: Position, text: string): Edit => {
-  const before = lineAt(doc, start.line).text.slice(0, start.column);
-  const endLine = lineAt(doc, end.line);
+const replaceRange = (note: NoteText, start: Position, end: Position, text: string): Edit => {
+  const before = lineAt(note, start.line).text.slice(0, start.column);
+  const endLine = lineAt(note, end.line);
   const after = endLine.text.slice(end.column);
   const pieces = text.split(/\r\n|\n/);
-  const ending = preferredEnding(doc);
+  const ending = preferredEnding(note);
   const lastIndex = pieces.length - 1;
   const replacement: Line[] = pieces.map((piece, i) => ({
     text: (i === 0 ? before : "") + piece + (i === lastIndex ? after : ""),
     ending: i === lastIndex ? endLine.ending : ending,
   }));
-  const lines = doc.lines.toSpliced(start.line, end.line - start.line + 1, ...replacement);
+  const lines = note.lines.toSpliced(start.line, end.line - start.line + 1, ...replacement);
   const lastPiece = pieces[lastIndex] ?? "";
   const column = lastPiece.length + (lastIndex === 0 ? before.length : 0);
   return {
-    state: { doc: { lines }, selection: caret(start.line + lastIndex, column) },
+    state: { note: { lines }, selection: caret(start.line + lastIndex, column) },
     change: { from: start.line, removed: end.line - start.line + 1, inserted: pieces.length },
   };
 };
 
 /** The line ending new lines get: the first one the note uses, or LF for a one-line note. */
-const preferredEnding = (doc: EditorDocument): LineEnding =>
-  doc.lines.find((line) => line.ending !== "")?.ending ?? "\n";
+const preferredEnding = (note: NoteText): LineEnding =>
+  note.lines.find((line) => line.ending !== "")?.ending ?? "\n";
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -136,30 +130,30 @@ const boundaries = (text: string): number[] => [
 ];
 
 /** One grapheme back, or the end of the previous line from a line's start. */
-const positionBefore = (doc: EditorDocument, position: Position): Position => {
+const positionBefore = (note: NoteText, position: Position): Position => {
   if (position.column > 0) {
-    const text = lineAt(doc, position.line).text;
+    const text = lineAt(note, position.line).text;
     const column = boundaries(text).findLast((boundary) => boundary < position.column) ?? 0;
     return { line: position.line, column };
   }
   if (position.line === 0) return position;
-  return { line: position.line - 1, column: lineAt(doc, position.line - 1).text.length };
+  return { line: position.line - 1, column: lineAt(note, position.line - 1).text.length };
 };
 
 /** One grapheme forward, or the start of the next line from a line's end. */
-const positionAfter = (doc: EditorDocument, position: Position): Position => {
-  const text = lineAt(doc, position.line).text;
+const positionAfter = (note: NoteText, position: Position): Position => {
+  const text = lineAt(note, position.line).text;
   if (position.column < text.length) {
     const column = boundaries(text).find((boundary) => boundary > position.column) ?? text.length;
     return { line: position.line, column };
   }
-  if (position.line === doc.lines.length - 1) return position;
+  if (position.line === note.lines.length - 1) return position;
   return { line: position.line + 1, column: 0 };
 };
 
-const checkedSelection = (doc: EditorDocument, selection: Selection): Selection => {
+const checkedSelection = (note: NoteText, selection: Selection): Selection => {
   for (const { line, column } of [selection.anchor, selection.focus]) {
-    const text = lineAt(doc, line).text;
+    const text = lineAt(note, line).text;
     if (!Number.isInteger(column) || column < 0 || column > text.length) {
       panic(`column ${column} is outside line ${line} (${text.length} code units)`);
     }

@@ -7,7 +7,7 @@ import {
   type EditorState,
   orderedRange,
   type Position,
-  serializeDocument,
+  serializeNoteText,
 } from "./index.ts";
 
 const text = fc
@@ -22,7 +22,7 @@ const text = fc
 
 /** Any position in `text`, at a code unit boundary of some line. */
 const positionIn = (raw: string) => {
-  const lines = createState(raw).doc.lines;
+  const lines = createState(raw).note.lines;
   return fc
     .nat({ max: lines.length - 1 })
     .chain((line) =>
@@ -51,8 +51,8 @@ describe("any edit", () => {
     fc.assert(
       fc.property(stateArbitrary, command, (state, cmd) => {
         const { state: next, change } = applyCommand(state, cmd);
-        const old = state.doc.lines;
-        const now = next.doc.lines;
+        const old = state.note.lines;
+        const now = next.note.lines;
         expect(now.slice(0, change.from)).toEqual(old.slice(0, change.from));
         expect(now.slice(change.from + change.inserted)).toEqual(
           old.slice(change.from + change.removed),
@@ -70,7 +70,7 @@ describe("any edit", () => {
       fc.property(stateArbitrary, command, (state, cmd) => {
         const { state: next } = applyCommand(state, cmd);
         const { line, column } = next.selection.focus;
-        expect(column).toBeLessThanOrEqual(next.doc.lines[line]?.text.length ?? -1);
+        expect(column).toBeLessThanOrEqual(next.note.lines[line]?.text.length ?? -1);
       }),
     );
   });
@@ -78,20 +78,20 @@ describe("any edit", () => {
 
 /** Where `position` falls in the note's raw text, counted in UTF-16 code units. */
 const offsetOf = (state: EditorState, position: Position): number =>
-  serializeDocument({ lines: state.doc.lines.slice(0, position.line) }).length + position.column;
+  serializeNoteText({ lines: state.note.lines.slice(0, position.line) }).length + position.column;
 
 describe("pasting", () => {
   test("puts the pasted text in place of the selection, its line breaks in the note's own ending", () => {
     fc.assert(
       fc.property(stateArbitrary, text, (state, pasted) => {
-        const before = serializeDocument(state.doc);
-        const noteEnding = state.doc.lines.find((line) => line.ending !== "")?.ending ?? "\n";
+        const before = serializeNoteText(state.note);
+        const noteEnding = state.note.lines.find((line) => line.ending !== "")?.ending ?? "\n";
         const normalized = pasted.replaceAll(/\r\n|\n/g, noteEnding);
         const { start, end } = orderedRange(state.selection);
         const { state: next } = applyCommand(state, { _tag: "InsertText", text: pasted });
         const expected =
           before.slice(0, offsetOf(state, start)) + normalized + before.slice(offsetOf(state, end));
-        expect(serializeDocument(next.doc)).toBe(expected);
+        expect(serializeNoteText(next.note)).toBe(expected);
         expect(offsetOf(next, next.selection.focus)).toBe(
           offsetOf(state, start) + normalized.length,
         );
@@ -129,7 +129,7 @@ describe("deleting", () => {
           const { state } = applyCommand(createState(list.join(""), caretAt(column)), {
             _tag: "DeleteBackward",
           });
-          expect(serializeDocument(state.doc)).toBe(list.toSpliced(index, 1).join(""));
+          expect(serializeNoteText(state.note)).toBe(list.toSpliced(index, 1).join(""));
           expect(state.selection.focus.column).toBe(list.slice(0, index).join("").length);
         },
       ),
@@ -145,7 +145,7 @@ describe("deleting", () => {
           const { state } = applyCommand(createState(list.join(""), caretAt(column)), {
             _tag: "DeleteForward",
           });
-          expect(serializeDocument(state.doc)).toBe(list.toSpliced(index, 1).join(""));
+          expect(serializeNoteText(state.note)).toBe(list.toSpliced(index, 1).join(""));
           expect(state.selection.focus.column).toBe(column);
         },
       ),

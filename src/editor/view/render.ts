@@ -1,6 +1,7 @@
 import { panic, unreachable } from "../../lib/result/index.ts";
 import {
   describeLine,
+  headingMarkEnd,
   type NoteText,
   type InlineStyle,
   isCollapsed,
@@ -157,6 +158,6 @@ export const showHeadingSource = (
 const headingStartAt = (note: NoteText, selection: Selection): number | undefined => {
   if (!isCollapsed(selection)) return undefined;
   const { line, column } = selection.focus;
-  const [first] = describeLine(lineText(note, line)).spans;
-  return first?.role === "heading-mark" && column <= first.to ? line : undefined;
+  const markEnd = headingMarkEnd(lineText(note, line));
+  return markEnd !== undefined && column <= markEnd ? line : undefined;
 };

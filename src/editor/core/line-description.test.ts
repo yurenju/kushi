@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { describeLine, parseNoteText } from "./index.ts";
+import { describeLine, headingMarkEnd, parseNoteText } from "./index.ts";
 
 /** Text of one line, rich in the characters Markdown cares about. */
 const lineText = fc
@@ -69,6 +69,15 @@ describe("describing a line for rendering", () => {
     });
     expect(describeLine("#\tTab")).toMatchObject({ kind: "heading", level: 1 });
     expect(describeLine("    # code").kind).toBe("body");
+  });
+
+  test("a heading's opening mark ends after its #s and the spaces that follow them", () => {
+    expect(headingMarkEnd("## 標題")).toBe(3);
+    expect(headingMarkEnd("   #\t\t標題 #")).toBe(6);
+    expect(headingMarkEnd("###")).toBe(3);
+    for (const text of ["", "正文", "#標題", "####### 七", "    # code"]) {
+      expect(headingMarkEnd(text)).toBeUndefined();
+    }
   });
 
   test("#s at the end of a heading, after a space, close it: faint marks, not heading text", () => {

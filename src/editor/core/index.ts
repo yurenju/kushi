@@ -20,6 +20,7 @@ export {
 } from "./note-text.ts";
 export {
   describeLine,
+  headingMarkEnd,
   type HeadingLevel,
   type InlineStyle,
   type LineDescription,

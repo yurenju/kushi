@@ -1,3 +1,4 @@
+import { panic } from "../../lib/result/index.ts";
 import { type InlineStyle, parseInline } from "./inline.ts";
 
 export type { InlineStyle } from "./inline.ts";
@@ -49,7 +50,7 @@ export type LineDescription =
 const BLANK = /^[ \t]*$/;
 
 /** Up to three spaces of indent, one to six `#`, then spaces or tabs or the end of the line. */
-const HEADING_OPENING = /^ {0,3}(#{1,6})(?:[ \t]+|$)/;
+const HEADING_OPENING = /^ {0,3}#{1,6}(?:[ \t]+|$)/;
 
 /**
  * A heading's optional closing sequence, matched against the text after its
@@ -60,6 +61,13 @@ const HEADING_OPENING = /^ {0,3}(#{1,6})(?:[ \t]+|$)/;
 const HEADING_CLOSING = /(?:^|[ \t])(#+)[ \t]*$/;
 
 const LEVELS = [1, 2, 3, 4, 5, 6] as const;
+
+/**
+ * Where a heading's opening mark (its indent, `#`s and the spaces after
+ * them) ends, or undefined when `text` is not a heading.
+ */
+export const headingMarkEnd = (text: string): number | undefined =>
+  HEADING_OPENING.exec(text)?.[0].length;
 
 /**
  * The spans of `text[from, to)` with its inline styles, cut wherever a mark
@@ -92,10 +100,11 @@ export const describeLine = (text: string): LineDescription => {
       text === "" ? [] : [{ from: 0, to: text.length, role: "text", styles: [] }];
     return { kind: "blank", spans };
   }
-  const heading = HEADING_OPENING.exec(text);
-  const level = LEVELS[(heading?.[1]?.length ?? 0) - 1];
-  if (heading !== null && level !== undefined) {
-    const markEnd = heading[0].length;
+  const markEnd = headingMarkEnd(text);
+  if (markEnd !== undefined) {
+    // The opening mark without its indent and spaces is just its one to six #s.
+    const hashes = text.slice(0, markEnd).trim().length;
+    const level = LEVELS[hashes - 1] ?? panic(`a heading opens with ${hashes} #s`);
     const closing = HEADING_CLOSING.exec(text.slice(markEnd));
     const closingFrom =
       closing === null ? text.length : markEnd + closing.index + closing[0].indexOf("#");

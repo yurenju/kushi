@@ -127,9 +127,25 @@ describe("code blocks, found by scanning the whole note", () => {
   });
 
   const line = fc
-    .array(fc.constantFrom("```", "~~~", "`", "~", " ", "ts", "#", "- ", "**", "中文", "x"), {
-      maxLength: 5,
-    })
+    .array(
+      fc.constantFrom(
+        "```",
+        "~~~",
+        "`",
+        "~",
+        "---",
+        "...",
+        ": ",
+        " ",
+        "ts",
+        "#",
+        "- ",
+        "**",
+        "中文",
+        "x",
+      ),
+      { maxLength: 5 },
+    )
     .map((pieces) => pieces.join(""));
 
   test("editing one line redraws another only when its place in a block changed", () => {
@@ -146,7 +162,8 @@ describe("code blocks, found by scanning the whole note", () => {
           const [blocksBefore, blocksAfter] = [scanBlocks(before), scanBlocks(after)];
           for (const [other, text] of lines.entries()) {
             if (other === index) continue;
-            if (blocksBefore[other]?.part !== blocksAfter[other]?.part) continue;
+            const [was, is] = [blocksBefore[other], blocksAfter[other]];
+            if (was?.block !== is?.block || was?.part !== is?.part) continue;
             expect(describeLine(text, undefined, blocksAfter[other])).toEqual(
               describeLine(text, undefined, blocksBefore[other]),
             );

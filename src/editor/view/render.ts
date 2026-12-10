@@ -246,7 +246,7 @@ const renderLine = (
   element.className = LINE_CLASS;
   element.dataset["kind"] = description.kind;
   if (description.kind === "heading") element.dataset["level"] = String(description.level);
-  if (description.kind === "code-block") element.dataset["part"] = description.part;
+  if ("part" in description) element.dataset["part"] = description.part;
   if (description.kind === "list-item" || description.kind === "list-continuation") {
     element.style.setProperty("--list-level", String(description.level));
   }
@@ -332,7 +332,10 @@ const placeLines = (root: HTMLElement, lines: readonly HTMLElement[]): void => {
       items.push(line);
       continue;
     }
-    const close = lines.findIndex((other, at) => at > index && other.dataset["part"] === "close");
+    const close = lines.findIndex(
+      (other, at) =>
+        at > index && other.dataset["kind"] === "code-block" && other.dataset["part"] === "close",
+    );
     if (close === -1) panic(`the code block opening at line ${index} has no closing line`);
     const blockLines = lines.slice(index, close + 1);
     // Keep the block element one of these lines is already in, if any.

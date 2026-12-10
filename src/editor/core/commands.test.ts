@@ -232,6 +232,17 @@ describe("list commands in a code block", () => {
   });
 });
 
+describe("list commands in frontmatter", () => {
+  const frontmatter = (line: string) => `---\ntags:\n${line}\n---`;
+
+  test("Enter is just a newline and Tab is left to the browser: a YAML list is no Markdown list", () => {
+    expect(run(frontmatter("  - 日記|"), { _tag: "InsertLineBreak" })).toBe(
+      frontmatter("  - 日記\n|"),
+    );
+    expect(indentsItems(stateOf(frontmatter("  - 日記|")))).toBe(false);
+  });
+});
+
 describe("deleting", () => {
   test("Backspace deletes the character before the caret", () => {
     expect(run("ab|c", { _tag: "DeleteBackward" })).toBe("a|c");

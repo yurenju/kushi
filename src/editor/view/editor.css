@@ -330,6 +330,16 @@
 }
 
 /*
+ * Frontmatter: shown as written, never hidden or folded, the whole block in
+ * font-mono and ink-meta; its --- lines and property names are faint marks.
+ * It keeps the body's size and line height.
+ */
+.kushi-line[data-kind="frontmatter"] {
+  color: var(--ink-meta);
+  font-family: var(--font-mono);
+}
+
+/*
  * A divider: its faint --- (one mark), then a thin line-strong rule from a
  * small gap after it to the end of the line. The rule hangs off the mark, so
  * a click on it lands in the ---; it is drawn far too long and the line

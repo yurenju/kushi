@@ -40,16 +40,20 @@ export type Updater = {
 };
 
 export type UpdaterOptions = {
-  /** Short hash of the running build. */
-  readonly currentCommit: string;
   readonly serviceWorker: ServiceWorkerPort;
   /** Short hash of the deployed build, from version.json. */
   readonly fetchLatestCommit: () => AsyncResult<string, LatestVersionUnreachable>;
 };
 
+/** Nothing found yet and nothing checked; also the state when there is no updater (pnpm dev). */
+export const initialUpdaterState: UpdaterState = {
+  updateReady: false,
+  latest: { _tag: "NotChecked" },
+};
+
 export const createUpdater = (options: UpdaterOptions): Updater => {
   const { serviceWorker } = options;
-  let state: UpdaterState = { updateReady: false, latest: { _tag: "NotChecked" } };
+  let state = initialUpdaterState;
   const listeners = new Set<() => void>();
   const setState = (next: UpdaterState): void => {
     state = next;

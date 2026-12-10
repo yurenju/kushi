@@ -19,6 +19,12 @@ body {
 /* The commit hash; tapping it opens the version panel. */
 .build-commit {
   padding: var(--space-1);
+
+  @media (pointer: coarse) {
+    min-block-size: var(--touch-target);
+    padding-inline: var(--space-2);
+  }
+
   border: none;
   border-radius: var(--radius-sm);
   background: none;

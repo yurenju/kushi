@@ -24,7 +24,6 @@ const setup = (
 ) => {
   const serviceWorker = fakeServiceWorker();
   const updater = createUpdater({
-    currentCommit: "abc1234",
     serviceWorker: serviceWorker.port,
     fetchLatestCommit: latest,
   });

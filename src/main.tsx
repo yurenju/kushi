@@ -14,7 +14,6 @@ const root = document.querySelector("#root") ?? panic("index.html has no #root e
 // `pnpm dev` has no service worker, so nothing to update.
 const updater = import.meta.env.PROD
   ? createUpdater({
-      currentCommit: import.meta.env.VITE_COMMIT_SHORT,
       serviceWorker: pwaServiceWorker(),
       fetchLatestCommit: fetchDeployedCommit,
     })

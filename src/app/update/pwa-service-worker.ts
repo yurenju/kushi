@@ -2,6 +2,17 @@ import { fromPromise } from "../../lib/result/index.ts";
 import type { ServiceWorkerPort } from "./updater.ts";
 
 /**
+ * The browser could not load, update, or activate the service worker, e.g.
+ * offline. There is nothing the viewer can do about it here: the app keeps
+ * running the version it has, and the version panel's reset is the way out.
+ */
+class ServiceWorkerUnavailable {
+  readonly _tag = "ServiceWorkerUnavailable";
+  constructor(readonly cause: unknown) {}
+}
+const unavailable = (cause: unknown) => new ServiceWorkerUnavailable(cause);
+
+/**
  * The real service worker, through vite-plugin-pwa's `virtual:pwa-register`
  * in prompt mode: a new version waits until `activateWaiting`, then the page
  * reloads once it takes over. The module is loaded on `register`, so dev
@@ -12,8 +23,9 @@ export const pwaServiceWorker = (): ServiceWorkerPort => {
   let activate: (() => Promise<void>) | undefined;
   return {
     register: ({ onWaiting }) => {
-      void import("virtual:pwa-register").then(({ registerSW }) => {
-        activate = registerSW({
+      void fromPromise(import("virtual:pwa-register"), unavailable).then((loaded) => {
+        if (loaded._tag === "Err") return;
+        activate = loaded.value.registerSW({
           immediate: true,
           onNeedRefresh: onWaiting,
           onRegisteredSW: (_url, registered) => {
@@ -24,9 +36,10 @@ export const pwaServiceWorker = (): ServiceWorkerPort => {
     },
     checkForUpdate: async () => {
       if (registration === undefined) return;
-      // Offline, or the server is down: there is nothing newer to find now.
-      await fromPromise(registration.update(), () => undefined);
+      await fromPromise(registration.update(), unavailable);
     },
-    activateWaiting: () => void activate?.(),
+    activateWaiting: () => {
+      if (activate !== undefined) void fromPromise(activate(), unavailable);
+    },
   };
 };

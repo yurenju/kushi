@@ -1,29 +1,42 @@
-import { err, fromPromise, ok, type AsyncResult } from "../../lib/result/index.ts";
+import {
+  err,
+  fromPromise,
+  gen,
+  ok,
+  type AsyncResult,
+  type Result,
+} from "../../lib/result/index.ts";
 import { LatestVersionUnreachable } from "./updater.ts";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
+
+const okResponse = (response: Response): Result<Response, LatestVersionUnreachable> =>
+  response.ok ? ok(response) : err(new LatestVersionUnreachable(response.status));
+
+/** The short hash in version.json's `{ "commit": "<full sha>" }`. */
+const shortCommitIn = (body: unknown): Result<string, LatestVersionUnreachable> => {
+  const commit = isRecord(body) ? body["commit"] : undefined;
+  return typeof commit === "string" && commit !== ""
+    ? ok(commit.slice(0, 7))
+    : err(new LatestVersionUnreachable(body));
+};
 
 /**
  * Short hash of the deployed build, from the version.json that vite.config.ts
  * writes. Bypasses every cache, so it tells the truth even when the service
  * worker is stuck on an old version.
  */
-export const fetchDeployedCommit = async (): AsyncResult<string, LatestVersionUnreachable> => {
-  const response = await fromPromise(
-    () => fetch("/version.json", { cache: "no-store" }),
-    (cause) => new LatestVersionUnreachable(cause),
-  );
-  if (response._tag === "Err") return response;
-  if (!response.value.ok) return err(new LatestVersionUnreachable(response.value.status));
-  const body = await fromPromise(
-    () => response.value.json(),
-    (cause) => new LatestVersionUnreachable(cause),
-  );
-  if (body._tag === "Err") return body;
-  const commit: unknown = isRecord(body.value) ? body.value["commit"] : undefined;
-  if (typeof commit !== "string" || commit === "") {
-    return err(new LatestVersionUnreachable(body.value));
-  }
-  return ok(commit.slice(0, 7));
-};
+export const fetchDeployedCommit = (): AsyncResult<string, LatestVersionUnreachable> =>
+  gen(async function* () {
+    const fetched = yield* await fromPromise(
+      () => fetch("/version.json", { cache: "no-store" }),
+      (cause) => new LatestVersionUnreachable(cause),
+    );
+    const response = yield* okResponse(fetched);
+    const body: unknown = yield* await fromPromise(
+      () => response.json(),
+      (cause) => new LatestVersionUnreachable(cause),
+    );
+    return yield* shortCommitIn(body);
+  });

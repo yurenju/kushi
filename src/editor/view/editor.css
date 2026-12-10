@@ -1,0 +1,58 @@
+/* The text column. Values come from the design tokens (docs/design-system.md, 編輯器). */
+.kushi-editor {
+  position: relative;
+  box-sizing: content-box;
+  max-inline-size: var(--measure);
+  margin-inline: auto;
+  padding: var(--space-6) var(--space-6) var(--space-7);
+  font: var(--note-body);
+  color: var(--ink);
+  text-autospace: normal;
+  text-spacing-trim: normal;
+}
+
+/* Thin strokes blur on low-resolution screens; use the regular weight there. */
+@media (max-resolution: 1.5dppx) {
+  .kushi-editor {
+    font-weight: 400;
+  }
+}
+
+.kushi-editor-text {
+  outline: none;
+  /* The caret is drawn by .kushi-caret; the native one stays for the IME. */
+  caret-color: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.kushi-editor-text ::selection {
+  background: var(--selection);
+}
+
+/* A blank line is the break between paragraphs: only paragraph-gap tall. */
+.kushi-line[data-kind="blank"] {
+  line-height: var(--paragraph-gap);
+}
+
+.kushi-caret {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 2px;
+  background: var(--caret);
+  pointer-events: none;
+  animation: kushi-caret-blink var(--duration-blink) step-end infinite;
+}
+
+@keyframes kushi-caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kushi-caret {
+    animation: none;
+  }
+}

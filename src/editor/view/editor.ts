@@ -230,6 +230,13 @@ export const mountEditor = (
     if (tapAction(guess, lastPointerType) === "edit") {
       startEditing(true);
     } else {
+      // A long-press selection on the text is the browser's own; a tap
+      // elsewhere ends it, as it would on any page, even where the platform
+      // leaves it up.
+      const native = document.getSelection();
+      if (native?.anchorNode != null && element.contains(native.anchorNode)) {
+        native.removeAllRanges();
+      }
       placed = true;
       selectionMoved();
     }

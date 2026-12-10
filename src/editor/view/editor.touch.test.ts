@@ -225,6 +225,17 @@ describe("a finger tap while viewing", () => {
     expect(document.getSelection()?.toString()).toBe("以選取");
   });
 
+  test("a tap elsewhere after a long-press selection clears it and places the caret", async () => {
+    const { viewport } = fakeViewport();
+    const view = mount("可以選取的文字\n第二行文字", viewport);
+    const text = lineAt(view, 0).firstChild ?? panic("no text");
+    document.getSelection()?.setBaseAndExtent(text, 1, text, 4);
+
+    await placeByTap(view, 1, 2);
+    expect(document.getSelection()?.toString()).toBe("");
+    expect(drawnCaret().hidden).toBe(false);
+  });
+
   test("cutting a long-press selection copies it but leaves the text alone", async () => {
     const { viewport } = fakeViewport();
     const view = mount("可以選取的文字", viewport);

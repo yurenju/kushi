@@ -211,6 +211,99 @@ describe("Tab and Shift+Tab in a list", () => {
   });
 });
 
+describe("task lines", () => {
+  const enter: Command = { _tag: "InsertLineBreak" };
+  const toggle = (line: number): Command => ({ _tag: "ToggleTask", line });
+
+  /**
+   * Like `run`, for text with boxes, whose `[` and `]` `stateOf` would read
+   * as a selection: `|` marks the caret, and each `☐` (`☒`) in the text and
+   * the result stands for `[ ]` (`[x]`).
+   */
+  const runTasks = (before: string, ...commands: Command[]): string => {
+    const state = stateOf(before.replaceAll("☐", "\0").replaceAll("☒", "\u0001"));
+    const unboxed = (text: string) => text.replaceAll("\0", "[ ]").replaceAll("\u0001", "[x]");
+    // Each box is one character in the marked text and three in the note, so shift columns past it.
+    const boxedColumn = (line: number, column: number) => {
+      const text = state.note.lines[line]?.text ?? "";
+      return unboxed(text.slice(0, column)).length;
+    };
+    const { anchor, focus } = state.selection;
+    const boxed = createState(
+      state.note.lines.map((line) => unboxed(line.text) + line.ending).join(""),
+      {
+        anchor: { line: anchor.line, column: boxedColumn(anchor.line, anchor.column) },
+        focus: { line: focus.line, column: boxedColumn(focus.line, focus.column) },
+      },
+    );
+    const after = commands.reduce((s, command) => applyCommand(s, command).state, boxed);
+    const { line, column } = after.selection.focus;
+    const lines = after.note.lines.map((l) => l.text);
+    const text = lines[line] ?? "";
+    lines[line] = `${text.slice(0, column)}|${text.slice(column)}`;
+    return lines
+      .map((l, i) => l + (after.note.lines[i]?.ending ?? ""))
+      .join("")
+      .replaceAll("[ ]", "☐")
+      .replaceAll("[x]", "☒");
+  };
+
+  test("toggling a task swaps the one character in its box, leaving the caret where it was", () => {
+    expect(runTasks("正文|\n- ☐ 一", toggle(1))).toBe("正文|\n- ☒ 一");
+    expect(runTasks("- ☒ 一\n正|文", toggle(0))).toBe("- ☐ 一\n正|文");
+    expect(runTasks("- ☒ 一|", toggle(0))).toBe("- ☐ 一|");
+    const upper = applyCommand(createState("  1. [X] 一", caret(0, 3)), toggle(0)).state;
+    expect(serializeNoteText(upper.note)).toBe("  1. [ ] 一");
+    expect(upper.selection).toEqual(caret(0, 3));
+  });
+
+  test("toggling keeps a selection as it is", () => {
+    const selection = { anchor: { line: 0, column: 1 }, focus: { line: 1, column: 4 } };
+    const after = applyCommand(createState("正文\n- [ ] 一", selection), toggle(1)).state;
+    expect(serializeNoteText(after.note)).toBe("正文\n- [x] 一");
+    expect(after.selection).toEqual(selection);
+  });
+
+  test("toggling reports only the task's line as changed", () => {
+    expect(applyCommand(createState("正文\n- [ ] 一\n下"), toggle(1)).change).toEqual({
+      from: 1,
+      removed: 1,
+      inserted: 1,
+    });
+  });
+
+  test("toggling a line that is not a task changes nothing", () => {
+    expect(runTasks("- 一|", toggle(0))).toBe("- 一|");
+    expect(runTasks("```\n- ☐ 一|\n```", toggle(1))).toBe("```\n- ☐ 一|\n```");
+  });
+
+  test("Enter on a task starts an unchecked task at the same level", () => {
+    expect(runTasks("- ☒ 一|", enter)).toBe("- ☒ 一\n- ☐ |");
+    expect(runTasks("  * ☐ 二|", enter)).toBe("  * ☐ 二\n  * ☐ |");
+    expect(runTasks("1. ☐ 一|", enter)).toBe("1. ☐ 一\n2. ☐ |");
+    expect(runTasks("- ☐ 前|後", enter)).toBe("- ☐ 前\n- ☐ |後");
+  });
+
+  test("Enter on an empty task removes its marks, leaving the list", () => {
+    expect(runTasks("- ☐ 一\n- ☐ |", enter)).toBe("- ☐ 一\n|");
+    expect(runTasks("- ☐ 一\n- ☒|", enter)).toBe("- ☐ 一\n|");
+  });
+
+  test("Enter on a line that continues a task starts the next task", () => {
+    expect(runTasks("- ☒ 一\n  續|", enter)).toBe("- ☒ 一\n  續\n- ☐ |");
+  });
+
+  test("Shift+Enter breaks the line inside the task, indented like a list item's continuation", () => {
+    expect(runTasks("- ☐ 一|", { _tag: "InsertBreakInItem" })).toBe("- ☐ 一\n  |");
+  });
+
+  test("Tab and Shift+Tab indent and outdent tasks like list items", () => {
+    expect(runTasks("- ☐ 一\n- ☐ 二|", { _tag: "IndentItem" })).toBe("- ☐ 一\n  - ☐ 二|");
+    expect(runTasks("- ☐ 一\n  - ☐ 二|", { _tag: "OutdentItem" })).toBe("- ☐ 一\n- ☐ 二|");
+    expect(indentsItems(createState("- [ ] 一"))).toBe(true);
+  });
+});
+
 describe("list commands in a code block", () => {
   const block = (line: string) => `\`\`\`\n${line}\n\`\`\``;
 

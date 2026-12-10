@@ -23,6 +23,9 @@ export type { InlineStyle, Link, TextRange } from "./inline.ts";
  * - `line-mark`: a list item's marker (`-`, `1.`) with the indent before it.
  *   Drawn faint, hanging outside the text, its right edge `marker-gap` left
  *   of where the text starts.
+ * - `task-mark`: a task's marker and box (`- [ ]`) with the indent before
+ *   them. Drawn as a box hanging where a list marker would, or, while the
+ *   caret is at the line's start, as its faint source growing leftwards.
  * - `hanging-space`: whitespace right before a line's text that is drawn
  *   outside it, so the text starts at its level's edge: the spaces after a
  *   list marker, or a continuation line's indent.
@@ -38,6 +41,7 @@ export type SpanRole =
   | "heading-mark"
   | "mark"
   | "line-mark"
+  | "task-mark"
   | "hanging-space"
   | "link-mark"
   | "link-separator";
@@ -74,6 +78,10 @@ export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
  *   nine digits and `.` or `)`), then a space or tab. Its first span is the
  *   `line-mark`, then the `hanging-space` after the marker. Its `level`
  *   (from 1) comes from the indent alone; see `listIndentUnit`.
+ * - `task`: a list item whose text starts with a box, `[ ]` or `[x]` (or
+ *   `[X]`), then a space, a tab or the end of the line. Its first span is
+ *   the `task-mark` (indent, marker, spaces and box), then the
+ *   `hanging-space` after the box, if any. `checked` when the box holds an x.
  * - `list-continuation`: text indented at least two columns without a marker,
  *   such as the second paragraph of a list item. Its indent is a
  *   `hanging-space` and its text lines up with the text of the item at
@@ -98,6 +106,17 @@ export type LineDescription =
       readonly level: number;
       /** The marker itself: `-`, `*`, `+`, or the number and its `.` or `)`. */
       readonly marker: TextRange;
+      readonly spans: readonly Span[];
+    }
+  | {
+      readonly kind: "task";
+      readonly checked: boolean;
+      readonly ordered: boolean;
+      readonly level: number;
+      /** The list marker before the box: `-`, `*`, `+`, or the number and its `.` or `)`. */
+      readonly marker: TextRange;
+      /** The box, `[ ]` or `[x]`; the one character inside it says whether it is checked. */
+      readonly box: TextRange;
       readonly spans: readonly Span[];
     }
   | { readonly kind: "list-continuation"; readonly level: number; readonly spans: readonly Span[] }
@@ -138,6 +157,9 @@ const LIST_ITEM = /^([ \t]*)(?:([-*+])|(\d{1,9}[.)]))([ \t]+|$)/;
 
 /** A list marker needs a space or tab after it, so typing `-` alone does not start a list yet. */
 const isListItem = (match: RegExpExecArray): boolean => (match[4] ?? "") !== "";
+
+/** A task's box at the start of an item's text, then the spaces or tabs before its text. */
+const TASK_BOX = /^\[([ xX])\]([ \t]+|$)/;
 
 const LEADING_WHITESPACE = /^[ \t]*/;
 
@@ -290,10 +312,30 @@ export const describeLine = (
     const indent = list[1] ?? "";
     const marker = { from: indent.length, to: indent.length + (list[2] ?? list[3] ?? "").length };
     const contentFrom = list[0].length;
+    const level = Math.floor(columnsOf(indent, indentUnit) / indentUnit) + 1;
+    const ordered = list[3] !== undefined;
+    const task = TASK_BOX.exec(text.slice(contentFrom));
+    if (task !== null) {
+      const box = { from: contentFrom, to: contentFrom + 3 };
+      const textFrom = contentFrom + task[0].length;
+      const spans: Span[] = [{ from: 0, to: box.to, role: "task-mark", styles: [] }];
+      if (textFrom > box.to) {
+        spans.push({ from: box.to, to: textFrom, role: "hanging-space", styles: [] });
+      }
+      return {
+        kind: "task",
+        checked: task[1] !== " ",
+        ordered,
+        level,
+        marker,
+        box,
+        spans: [...spans, ...inlineSpans(text, textFrom, text.length)],
+      };
+    }
     return {
       kind: "list-item",
-      ordered: list[3] !== undefined,
-      level: Math.floor(columnsOf(indent, indentUnit) / indentUnit) + 1,
+      ordered,
+      level,
       marker,
       spans: [
         { from: 0, to: marker.to, role: "line-mark", styles: [] },

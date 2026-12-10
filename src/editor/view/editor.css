@@ -131,6 +131,7 @@
  * the level, so moving the caret moves nothing.
  */
 .kushi-line[data-kind="list-item"],
+.kushi-line[data-kind="task"],
 .kushi-line[data-kind="list-continuation"] {
   --list-text-start: calc(var(--list-level) * var(--indent));
 
@@ -152,6 +153,67 @@
 
 .kushi-hanging-space {
   inset-inline-end: calc(100% - var(--list-text-start));
+}
+
+/*
+ * Tasks: the raw `- [ ]` hangs where a list marker would, but stays hidden
+ * behind a box drawn by ::before (an ink-faint frame, with a check drawn by
+ * ::after once done), right-aligned on it. With the caret at the task's start
+ * the faint source shows instead and grows leftwards; both hang outside the
+ * text, so switching moves nothing. Clicking the box toggles the task (see
+ * task.ts); the hidden source under it takes no clicks. A done task's text
+ * steps back to ink-meta, without a line through it.
+ */
+.kushi-task-mark {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: calc(100% - var(--list-text-start) + var(--marker-gap));
+  white-space: pre;
+  color: var(--ink-faint);
+  visibility: hidden;
+}
+
+.kushi-task-mark::before,
+.kushi-task-mark::after {
+  position: absolute;
+  inset-block: 0;
+  margin-block: auto;
+  visibility: visible;
+  content: "";
+}
+
+.kushi-task-mark::before {
+  inset-inline-end: 0;
+  box-sizing: border-box;
+  inline-size: 0.8em;
+  block-size: 0.8em;
+  border: 1px solid var(--ink-faint);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.kushi-line[data-checked] {
+  color: var(--ink-meta);
+}
+
+.kushi-line[data-checked] > .kushi-task-mark::after {
+  inset-inline-end: 0.3em;
+  box-sizing: border-box;
+  inline-size: 0.22em;
+  block-size: 0.45em;
+  border: solid var(--ink-meta);
+  border-width: 0 1.5px 1.5px 0;
+  pointer-events: none;
+  transform: translateY(-0.05em) rotate(45deg);
+}
+
+.kushi-line[data-show-source] > .kushi-task-mark {
+  visibility: visible;
+}
+
+.kushi-line[data-show-source] > .kushi-task-mark::before,
+.kushi-line[data-show-source] > .kushi-task-mark::after {
+  display: none;
 }
 
 /*

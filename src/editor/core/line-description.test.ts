@@ -441,6 +441,67 @@ describe("describing a line for rendering", () => {
     });
   });
 
+  describe("task lines", () => {
+    test("a list item starting with [ ] is an unchecked task; its marker and box are one task mark", () => {
+      expect(describeLine("- [ ] 買咖啡豆")).toEqual({
+        kind: "task",
+        checked: false,
+        ordered: false,
+        level: 1,
+        marker: { from: 0, to: 1 },
+        box: { from: 2, to: 5 },
+        spans: [
+          { from: 0, to: 5, role: "task-mark", styles: [] },
+          { from: 5, to: 6, role: "hanging-space", styles: [] },
+          { from: 6, to: 10, role: "text", styles: [] },
+        ],
+      });
+    });
+
+    test("[x] and [X] are checked", () => {
+      expect(describeLine("- [x] 完成")).toMatchObject({ kind: "task", checked: true });
+      expect(describeLine("* [X] 完成")).toMatchObject({ kind: "task", checked: true });
+    });
+
+    test("any list marker can start a task, at any level", () => {
+      expect(describeLine("  + [ ] 二", 2)).toMatchObject({ kind: "task", level: 2 });
+      expect(describeLine("\t- [x] 二", 2)).toMatchObject({ kind: "task", level: 2 });
+      expect(describeLine("1. [ ] 一")).toMatchObject({
+        kind: "task",
+        ordered: true,
+        marker: { from: 0, to: 2 },
+        box: { from: 3, to: 6 },
+      });
+    });
+
+    test("an empty task, with or without the space after its box, is still a task", () => {
+      expect(describeLine("- [ ] ").spans.map((span) => span.role)).toEqual([
+        "task-mark",
+        "hanging-space",
+      ]);
+      expect(describeLine("- [ ]")).toMatchObject({
+        kind: "task",
+        spans: [{ from: 0, to: 5, role: "task-mark", styles: [] }],
+      });
+    });
+
+    test("a box needs a space, x or X inside and a space or the line end after it; otherwise the line is a plain item", () => {
+      for (const text of ["- [] 項目", "- [-] 項目", "- [xx] 項目", "- [ ]項目", "-[ ] 項目"]) {
+        expect(describeLine(text).kind, text).not.toBe("task");
+      }
+      expect(describeLine("- [x]").kind).toBe("task");
+      expect(describeLine("- [-] 項目").kind).toBe("list-item");
+    });
+
+    test("a task's text carries inline styles", () => {
+      expect(describeLine("- [ ] *斜*").spans.slice(2)).toEqual([
+        { from: 6, to: 7, role: "mark", styles: ["em"] },
+        { from: 7, to: 8, role: "text", styles: ["em"] },
+        { from: 8, to: 9, role: "mark", styles: ["em"] },
+      ]);
+    });
+  });
+
   test("its spans cover the whole line, in order, without gaps or overlaps", () => {
     fc.assert(
       fc.property(lineText, (text) => {

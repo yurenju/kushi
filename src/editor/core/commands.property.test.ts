@@ -16,6 +16,8 @@ const text = fc
       fc.string({ unit: "grapheme", maxLength: 6 }),
       // List marks, so Enter and Tab often land in list items.
       fc.constantFrom("\t", "- ", "* ", "1. ", "10) "),
+      // Task boxes, so Enter and toggling land in tasks.
+      fc.constantFrom("[ ] ", "[x] ", "- [ ] ", "- [X]"),
       fc.constantFrom("\n", "\r\n", "  ", "👩‍👩‍👧", "é", "中文", "🇹🇼"),
     ),
     { maxLength: 12 },
@@ -77,6 +79,32 @@ describe("any edit", () => {
         const { line, column } = next.selection.focus;
         expect(column).toBeLessThanOrEqual(next.note.lines[line]?.text.length ?? -1);
       }),
+    );
+  });
+});
+
+describe("toggling a task", () => {
+  test("changes at most one character, a space or x in a box, on that line only, and keeps the selection", () => {
+    fc.assert(
+      fc.property(
+        stateArbitrary.chain((state) =>
+          fc.tuple(fc.constant(state), fc.nat({ max: state.note.lines.length - 1 })),
+        ),
+        ([state, line]) => {
+          const { state: next, change } = applyCommand(state, { _tag: "ToggleTask", line });
+          expect(next.selection).toEqual(state.selection);
+          const before = serializeNoteText(state.note);
+          const after = serializeNoteText(next.note);
+          expect(after.length).toBe(before.length);
+          const differing = Array.from({ length: before.length }, (_, i) => i).filter((i) => before[i] !== after[i]);
+          expect(differing.length).toBeLessThanOrEqual(1);
+          if (differing.length === 1) {
+            expect(change).toEqual({ from: line, removed: 1, inserted: 1 });
+            const at = differing[0] ?? -1;
+            expect(before.slice(at - 1, at + 2)).toMatch(/^\[[ xX]\]$/);
+          }
+        },
+      ),
     );
   });
 });

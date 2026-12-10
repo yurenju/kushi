@@ -36,10 +36,20 @@ export const CODE_COPY_CLASS = "kushi-code-copy";
 export const HEADING_MARK_CLASS = "kushi-heading-mark";
 
 /**
- * Set on a heading's line element while the caret is at its start: the raw
- * `#`s show instead of the level marker.
+ * Holds a task's raw marker and box (`- [ ]`) with the indent before them.
+ * Drawn as a box hanging where a list marker would (see editor.css); it is
+ * also what a click on the box lands on.
  */
-const SOURCE_ATTRIBUTE = "data-show-source";
+export const TASK_MARK_CLASS = "kushi-task-mark";
+
+/**
+ * Set on a heading's or a task's line element while the caret is at its
+ * start: the raw `#`s or `- [ ]` show instead of the level marker or box.
+ */
+export const SOURCE_ATTRIBUTE = "data-show-source";
+
+/** Set on a checked task's line element, whose text steps back to ink-meta. */
+const CHECKED_ATTRIBUTE = "data-checked";
 
 /**
  * Holds a list marker and the indent before it, drawn faint and hanging
@@ -141,6 +151,8 @@ const renderSpan = (text: string, span: Span, inCode: boolean): Node => {
       return hanging(raw, HEADING_MARK_CLASS);
     case "line-mark":
       return hanging(raw, LINE_MARK_CLASS);
+    case "task-mark":
+      return hanging(raw, TASK_MARK_CLASS);
     case "hanging-space":
       return hanging(raw, HANGING_SPACE_CLASS);
     default:
@@ -238,8 +250,15 @@ const renderLine = (
   element.dataset["kind"] = description.kind;
   if (description.kind === "heading") element.dataset["level"] = String(description.level);
   if (description.kind === "code-block") element.dataset["part"] = description.part;
-  if (description.kind === "list-item" || description.kind === "list-continuation") {
+  if (
+    description.kind === "list-item" ||
+    description.kind === "task" ||
+    description.kind === "list-continuation"
+  ) {
     element.style.setProperty("--list-level", String(description.level));
+  }
+  if (description.kind === "task" && description.checked) {
+    element.setAttribute(CHECKED_ATTRIBUTE, "");
   }
   if (text === "") {
     element.append(document.createElement("br"));
@@ -375,16 +394,13 @@ const placeChildren = (parent: HTMLElement, children: readonly HTMLElement[]): v
 };
 
 /**
- * Shows the raw `#`s of the heading the caret is at the start of (anywhere
- * from column 0 to the end of its `#`s and spaces), and the level marker on
- * every other heading. Both hang outside the text, so nothing moves.
+ * Shows the raw `#`s of the heading, or the raw `- [ ]` of the task, the
+ * caret is at the start of (anywhere from column 0 to the end of its marks
+ * and the spaces after them), and the level marker or box on every other
+ * one. Both hang outside the text, so nothing moves.
  */
-export const showHeadingSource = (
-  root: HTMLElement,
-  note: NoteText,
-  selection: Selection,
-): void => {
-  const target = headingStartAt(note, selection);
+export const showLineSource = (root: HTMLElement, note: NoteText, selection: Selection): void => {
+  const target = lineStartAt(root, note, selection);
   const element = target === undefined ? undefined : lineElementsOf(root)[target];
   for (const shown of root.querySelectorAll(`.${LINE_CLASS}[${SOURCE_ATTRIBUTE}]`)) {
     if (shown !== element) shown.removeAttribute(SOURCE_ATTRIBUTE);
@@ -392,13 +408,27 @@ export const showHeadingSource = (
   element?.setAttribute(SOURCE_ATTRIBUTE, "");
 };
 
-/** The heading line whose `#`s the caret is in or right after, if any. */
-const headingStartAt = (note: NoteText, selection: Selection): number | undefined => {
+/** The heading or task line whose marks the caret is in or right after, if any. */
+const lineStartAt = (
+  root: HTMLElement,
+  note: NoteText,
+  selection: Selection,
+): number | undefined => {
   if (!isCollapsed(selection)) return undefined;
   const { line, column } = selection.focus;
-  const markEnd = headingMarkEnd(lineText(note, line));
+  const text = lineText(note, line);
+  const markEnd =
+    lineElementsOf(root)[line]?.dataset["kind"] === "task"
+      ? taskMarkEnd(text)
+      : headingMarkEnd(text);
   return markEnd !== undefined && column <= markEnd ? line : undefined;
 };
+
+/** Where a task line's marks (indent, marker, box and the spaces after it) end. */
+const taskMarkEnd = (text: string): number =>
+  describeLine(text)
+    .spans.filter((span) => span.role === "task-mark" || span.role === "hanging-space")
+    .reduce((end, span) => Math.max(end, span.to), 0);
 
 /**
  * Scrolls the code block the selection's focus is in sideways, just enough

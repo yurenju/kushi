@@ -29,9 +29,10 @@ import {
   renderChange,
   renderNote,
   revealFocusInCodeBlock,
-  showHeadingSource,
+  showLineSource,
   showLinkSource,
 } from "./render.ts";
+import { attachTaskToggling } from "./task.ts";
 
 export type EditorView = {
   /** The contenteditable element; it draws the note's lines (see `lineElementsOf`). */
@@ -80,7 +81,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
 
   /** Redraws the source that shows depending on where the selection is. */
   const showSource = () => {
-    showHeadingSource(element, state.note, state.selection);
+    showLineSource(element, state.note, state.selection);
     showLinkSource(element, state.selection);
   };
 
@@ -148,6 +149,10 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     },
   });
   const detachLinkOpening = attachLinkOpening(element);
+  // A click on a box toggles its task, leaving the selection, and an IME composing, alone.
+  const detachTaskToggling = attachTaskToggling(element, (line) => {
+    if (composition === undefined) applyAndRender({ _tag: "ToggleTask", line }, state.selection);
+  });
   const onFocusChange = () => caret.update();
   element.addEventListener("focus", onFocusChange);
   element.addEventListener("blur", onFocusChange);
@@ -188,6 +193,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     destroy: () => {
       detachInput();
       detachLinkOpening();
+      detachTaskToggling();
       element.removeEventListener("focus", onFocusChange);
       element.removeEventListener("blur", onFocusChange);
       element.removeEventListener("scroll", onFocusChange, { capture: true });

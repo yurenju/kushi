@@ -1,11 +1,16 @@
-import { describeLine, type LineDescription, listIndentUnit } from "./line-description.ts";
+import {
+  describeLine,
+  type LineDescription,
+  listIndentUnit,
+  type TextRange,
+} from "./line-description.ts";
 import { type BlockLine, scanBlocks } from "./blocks.ts";
 import type { NoteText } from "./note-text.ts";
 
 /**
  * The marks a line starts with that Enter and Shift+Enter carry onto the
- * next line. Each kind of line that continues (list items now; task lines
- * and quotes later) adds a case to `itemMarksOf`.
+ * next line. Each kind of line that continues (list items, task lines;
+ * quotes later) adds a case to `itemMarksOf`.
  */
 export type ItemMarks = {
   /** Where the line's content starts, after its indent, marker and spaces. */
@@ -35,13 +40,14 @@ export const itemMarksOf = (note: NoteText, index: number, text: string): ItemMa
       breakIndent: text.slice(0, contentFrom),
     };
   }
-  if (description.kind !== "list-item") return undefined;
+  if (!isItem(description)) return undefined;
   const { marker } = description;
-  const contentFrom = description.spans[1]?.to ?? marker.to;
+  // Shift+Enter lines a task's next line up as it would a list item's: the box hangs like a marker.
+  const breakFrom = description.kind === "task" ? description.box.from : contentFromOf(description);
   return {
-    contentFrom,
+    contentFrom: contentFromOf(description),
     nextItem: nextItemAfter(text, description),
-    breakIndent: text.slice(0, marker.from) + blankedOut(text.slice(marker.from, contentFrom)),
+    breakIndent: text.slice(0, marker.from) + blankedOut(text.slice(marker.from, breakFrom)),
   };
 };
 
@@ -56,17 +62,45 @@ const listContextOf = (note: NoteText): ListContext => ({
   blocks: scanBlocks(note),
 });
 
-type ListItem = Extract<LineDescription, { kind: "list-item" }>;
+/** A line that starts an item: a list item or a task. */
+type Item = Extract<LineDescription, { kind: "list-item" | "task" }>;
 
-/** What the item after list item `text` starts with: its indent, the next marker and the same spaces. */
-const nextItemAfter = (text: string, { marker, ordered, spans }: ListItem): string => {
+const isItem = (description: LineDescription): description is Item =>
+  description.kind === "list-item" || description.kind === "task";
+
+/** Where an item's content starts: after its marker, its box if it is a task, and the spaces after them. */
+const contentFromOf = (item: Item): number => {
+  const hanging = item.spans.find((span) => span.role === "hanging-space");
+  return hanging?.to ?? (item.kind === "task" ? item.box.to : item.marker.to);
+};
+
+/**
+ * What the item after `text` starts with: its indent, the next marker and
+ * the same spaces. After a task, an unchecked one.
+ */
+const nextItemAfter = (text: string, item: Item): string => {
+  const { marker } = item;
   const symbol = text.slice(marker.from, marker.to);
-  const contentFrom = spans[1]?.to ?? marker.to;
-  return (
-    text.slice(0, marker.from) +
-    (ordered ? nextNumber(symbol) : symbol) +
-    text.slice(marker.to, contentFrom)
-  );
+  const next = text.slice(0, marker.from) + (item.ordered ? nextNumber(symbol) : symbol);
+  if (item.kind === "list-item") return next + text.slice(marker.to, contentFromOf(item));
+  const afterBox = text.slice(item.box.to, contentFromOf(item));
+  return `${next}${text.slice(marker.to, item.box.from)}[ ]${afterBox === "" ? " " : afterBox}`;
+};
+
+/**
+ * The box of the task on line `index` of `note`, and whether it is checked,
+ * or undefined when the line is not a task (or is inside a code block).
+ */
+export const taskBoxOf = (
+  note: NoteText,
+  index: number,
+): { readonly box: TextRange; readonly checked: boolean } | undefined => {
+  const context = listContextOf(note);
+  const text = note.lines[index]?.text ?? "";
+  const description = describeLine(text, context.unit, context.blocks[index]);
+  return description.kind === "task"
+    ? { box: description.box, checked: description.checked }
+    : undefined;
 };
 
 /**
@@ -84,7 +118,7 @@ const nextItemAfterContinuation = (
   for (let above = index - 1; above >= 0; above--) {
     const text = note.lines[above]?.text ?? "";
     const description = describeLine(text, unit, blocks[above]);
-    if (description.kind === "list-item") {
+    if (isItem(description)) {
       if (description.marker.from < indent) return nextItemAfter(text, description);
     } else if (description.kind !== "list-continuation" && description.kind !== "blank") {
       return undefined;
@@ -110,7 +144,7 @@ const LEADING_SPACES = /^ */;
 const indentTextOf = (lines: readonly string[], { unit, blocks }: ListContext): string => {
   for (const [index, text] of lines.entries()) {
     const description = describeLine(text, unit, blocks[index]);
-    if (description.kind === "list-item" && description.marker.from > 0) {
+    if (isItem(description) && description.marker.from > 0) {
       if (text.startsWith("\t")) return "\t";
       break;
     }
@@ -138,11 +172,13 @@ export const reindentItems = (
   const { unit } = context;
   const touched = all.slice(from, to + 1);
   const kinds = touched.map((text, i) => describeLine(text, unit, context.blocks[from + i]).kind);
-  if (!kinds.includes("list-item")) return undefined;
+  if (!kinds.includes("list-item") && !kinds.includes("task")) return undefined;
   const indent = indentTextOf(all, context);
   return touched.map((text, i) => {
     const kind = kinds[i];
-    if (kind !== "list-item" && kind !== "list-continuation") return { text, shift: 0 };
+    if (kind !== "list-item" && kind !== "task" && kind !== "list-continuation") {
+      return { text, shift: 0 };
+    }
     if (direction === 1) return { text: indent + text, shift: indent.length };
     const removed = text.startsWith("\t")
       ? 1

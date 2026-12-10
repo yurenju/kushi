@@ -227,12 +227,18 @@ say "CI 用這個 token 執行 wrangler deploy 和 wrangler versions upload。"
 open_url "https://dash.cloudflare.com/?to=/:account/api-tokens"
 step "在 Account API tokens 頁面選 Create Token，再選 Custom token 的 Get started。"
 step "Token name 填「kushi GitHub Actions」。"
-step "Permissions 在 Developer Platform 底下找 Workers，勾 Editor。"
+note "Cloudflare 規定建立新 Worker 要 Workers Admin；部署已存在的 Worker 只要 Editor。"
+if confirm "這個帳號已經有 kushi 這個 Worker 了嗎（只是換 token）？"; then
+  WORKER_EXISTS=1
+  step "Permissions 在 Developer Platform 底下找 Workers，勾 Editor；能選範圍的話只限 kushi 這個 Worker。"
+else
+  WORKER_EXISTS=0
+  step "Permissions 在 Developer Platform 底下找 Workers，勾 Admin。第一次部署會建立 Worker，之後第 4 步會請你降回 Editor。"
+fi
 note "舊版介面叫 Workers Scripts → Edit，現在標成 Legacy，不要選它。"
 step "如果找得到 Account Settings，再加一列 Read。"
 step "Account Resources 選 Include → 剛剛那個帳號，不要選 All accounts。"
 step "Continue to summary → Create Token，複製 token（只會顯示這一次）。"
-note "Cloudflare 文件沒有寫明最小權限；如果第 4 步的部署出現 403，回來把 Workers 改成 Admin 或補上缺的權限。"
 ask_secret CLOUDFLARE_API_TOKEN "貼上 API token（輸入不會顯示）："
 
 stage "寫入 GitHub secrets"
@@ -268,7 +274,7 @@ if confirm "現在觸發 main 的部署嗎？"; then
       warn "一分鐘內沒看到新的執行，到 GitHub 的 Actions 頁面查看。"
     fi
   else
-    warn "觸發失敗。main 上的 check.yml 還沒有 workflow_dispatch 的話，合併部署的 PR 後就會自動部署。"
+    warn "觸發失敗，用 gh 確認你有這個 repo 的 Actions 寫入權限，或到 GitHub 的 Actions 頁面手動執行 check。"
     SKIPPED+=("第一次部署：gh workflow run check.yml --ref main")
   fi
 fi
@@ -276,6 +282,16 @@ open_url "https://kushi.${WORKERS_SUBDOMAIN}.workers.dev"
 step "確認畫面顯示 Kushi 和 main 最新的 commit 短 hash。"
 note "PR 的預覽網址是 https://pr-<編號>-kushi.${WORKERS_SUBDOMAIN}.workers.dev，CI 會留言在 PR 上。"
 pause "確認好了就按 Enter"
+
+if (( ! WORKER_EXISTS )); then
+  say "部署成功、Worker 建立之後，把 token 降回最小權限："
+  open_url "https://dash.cloudflare.com/?to=/:account/api-tokens"
+  step "編輯「kushi GitHub Actions」，把 Workers 從 Admin 改成 Editor；能選範圍的話只限 kushi 這個 Worker。"
+  note "只改權限的話 token 的值不變，GitHub secret 不用重設。"
+  if ! confirm "已經降回 Editor 了嗎？"; then
+    SKIPPED+=("把 Cloudflare token 的 Workers 從 Admin 降回 Editor（只限 kushi）")
+  fi
+fi
 
 finish
 }

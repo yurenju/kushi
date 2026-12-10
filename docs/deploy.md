@@ -17,7 +17,12 @@ scripts/setup-cloudflare.sh
 
 需要先安裝並登入 `gh`（`gh auth login`）。
 
-API token 給的權限是 Developer Platform 底下的 Workers: Editor（舊版介面的 Workers Scripts: Edit 已標為 Legacy），加上 Account Settings: Read，範圍只限 Kushi 用的帳號。Cloudflare 文件沒有寫明 `wrangler versions upload` 的最小權限；部署出現 403 時，把 Workers 改成 Admin，或替 token 補上缺少的權限。
+API token 的權限在 Developer Platform 底下的 Workers（舊版介面的 Workers Scripts: Edit 已標為 Legacy），另加 Account Settings: Read，範圍只限 Kushi 用的帳號。Workers 這一項分兩個階段：
+
+- **第一次部署用 Admin**：Cloudflare 規定建立新 Worker 要 Workers Admin，Editor 會在上傳資源時被擋（`No access to the specified resource`）。帳號裡還沒有 `kushi` 這個 Worker 時，PR 預覽也會失敗（`You cannot upload a new version of a Worker that does not yet exist`），要先等 `main` 部署過一次。
+- **之後降回 Editor**：Worker 建好後，把 token 改成 Editor，範圍只限 `kushi` 這個 Worker。`wrangler deploy` 和 `wrangler versions upload --preview-alias` 都已用 Editor 實測過。
+
+wizard 會先問 Worker 存不存在：換 token 時直接給 Editor；新帳號先給 Admin，部署完再提醒你降回。
 
 ## 不做的事
 

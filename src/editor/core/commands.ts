@@ -13,7 +13,10 @@ export type EditorState = { readonly doc: EditorDocument; readonly selection: Se
 
 /** An editing intent, independent of the keys or events that produced it. */
 export type Command =
-  /** Typing or pasting: replaces the selection. Newlines in `text` start new lines. */
+  /**
+   * Typing or pasting: replaces the selection. Newlines in `text` start new
+   * lines and keep their own ending (LF or CRLF), so pasted text lands byte for byte.
+   */
   | { readonly _tag: "InsertText"; readonly text: string }
   /** Enter: one newline, a line break within the paragraph. */
   | { readonly _tag: "InsertLineBreak" }
@@ -59,7 +62,7 @@ export const applyCommand = (state: EditorState, command: Command): Edit => {
     case "InsertText":
       return replaceRange(doc, start, end, command.text);
     case "InsertLineBreak":
-      return replaceRange(doc, start, end, "\n");
+      return replaceRange(doc, start, end, preferredEnding(doc));
     case "DeleteSelection":
       return replaceRange(doc, start, end, "");
     case "DeleteBackward":
@@ -73,6 +76,20 @@ export const applyCommand = (state: EditorState, command: Command): Edit => {
     default:
       return unreachable(command);
   }
+};
+
+/** The raw text the selection covers, line endings included; empty for a caret. */
+export const selectedText = (state: EditorState): string => {
+  const { start, end } = orderedRange(state.selection);
+  const lines = state.doc.lines.slice(start.line, end.line + 1);
+  return lines
+    .map((line, i) => {
+      const from = i === 0 ? start.column : 0;
+      return i === lines.length - 1
+        ? line.text.slice(from, end.column)
+        : line.text.slice(from) + line.ending;
+    })
+    .join("");
 };
 
 const unchanged = (state: EditorState): Edit => ({
@@ -90,12 +107,12 @@ const replaceRange = (doc: EditorDocument, start: Position, end: Position, text:
   const before = lineAt(doc, start.line).text.slice(0, start.column);
   const endLine = lineAt(doc, end.line);
   const after = endLine.text.slice(end.column);
-  const pieces = text.split(/\r\n|\n/);
-  const ending = preferredEnding(doc);
+  const inserted = parseDocument(text).lines;
+  const pieces = inserted.map((line) => line.text);
   const lastIndex = pieces.length - 1;
-  const replacement: Line[] = pieces.map((piece, i) => ({
-    text: (i === 0 ? before : "") + piece + (i === lastIndex ? after : ""),
-    ending: i === lastIndex ? endLine.ending : ending,
+  const replacement: Line[] = inserted.map((line, i) => ({
+    text: (i === 0 ? before : "") + line.text + (i === lastIndex ? after : ""),
+    ending: i === lastIndex ? endLine.ending : line.ending,
   }));
   const lines = doc.lines.toSpliced(start.line, end.line - start.line + 1, ...replacement);
   const lastPiece = pieces[lastIndex] ?? "";

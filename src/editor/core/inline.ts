@@ -453,7 +453,9 @@ const internalLink = (text: string, from: number, to: number): InternalLink | un
   if (/[[\]]/.test(inside)) return undefined;
   const bar = inside.indexOf("|");
   const destination = { from: from + 2, to: bar === -1 ? close : from + 2 + bar };
-  // A heading in the same note, [[#heading]], shows without its #.
+  // A heading in the same note, [[#heading]], shows without its #: a
+  // leading › with no note before it would read as a stray mark. Beyond the
+  // spec, which only names [[note#heading]]; kept on purpose.
   const shown =
     bar !== -1
       ? { from: destination.to + 1, to: close }

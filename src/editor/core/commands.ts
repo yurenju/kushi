@@ -158,6 +158,8 @@ const PASTED_URL = /^https?:\/\/\S+$/;
  * What pasting `text` writes in place of the selection: a link around the
  * selected text when `text` is a single URL and the selection is a
  * non-empty part of one line outside a code block, otherwise `text` itself.
+ * Only within one line, because links are found line by line: a link whose
+ * text spans lines would never be drawn as one.
  */
 const pastedText = (state: EditorState, text: string): string => {
   const { start, end } = orderedRange(state.selection);
@@ -173,6 +175,8 @@ const pastedText = (state: EditorState, text: string): string => {
 /**
  * A URL as a link destination. Bare, unless its parentheses do not balance
  * (or it holds `<` or `>`), which would end the link early: then in `<` `>`.
+ * The spec only asks for `[text](url)`; without the `<` `>` such a URL
+ * would leave a broken link, so this goes a step further on purpose.
  */
 const linkDestination = (url: string): string => {
   let depth = 0;

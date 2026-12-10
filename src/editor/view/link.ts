@@ -4,7 +4,11 @@ import { positionFromDom } from "./dom-position.ts";
 import { isCommandKeyOnly } from "./input.ts";
 import { LINK_CLASS } from "./render.ts";
 
-/** Schemes a link may open. Anything else, such as `javascript:`, opens nothing. */
+/**
+ * Schemes a link may open. Anything else, such as `javascript:`, opens
+ * nothing. `mailto:` is beyond the spec's web links, kept because it only
+ * hands an address to the mail app.
+ */
 const OPENABLE_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 
 /**
@@ -52,7 +56,10 @@ const milliseconds = (time: string): number | undefined => {
  * `--duration-hover-delay`, its URL and 編輯 float below it. 編輯 calls
  * `onEdit` with the position at the end of the URL. The preview lives in
  * `layer`, outside the editable `root`, and is for the mouse only: any key
- * or press in the note hides it. Returns a function that stops listening.
+ * or press in the note, or any scroll (which would leave it floating away
+ * from its link), hides it. The spec only says when it shows; hiding on
+ * these is a choice, so the preview never covers text being typed.
+ * Returns a function that stops listening.
  */
 export const attachLinkPreview = (
   root: HTMLElement,

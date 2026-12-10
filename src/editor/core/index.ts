@@ -28,3 +28,13 @@ export {
   type SpanRole,
 } from "./line-description.ts";
 export { caret, isCollapsed, orderedRange, type Position, type Selection } from "./selection.ts";
+export {
+  initialKeyboardGuess,
+  type KeyboardGuess,
+  type KeyboardSignal,
+  keyboardInset,
+  observeKeyboard,
+  type TapAction,
+  tapAction,
+  virtualKeyboardShown,
+} from "./keyboard-guess.ts";

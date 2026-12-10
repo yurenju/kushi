@@ -33,8 +33,9 @@ export type Command =
    */
   | { readonly _tag: "InsertLineBreak" }
   /**
-   * Shift+Enter: one newline. In a list item the new line stays in the item,
-   * indented so its text lines up with the item's.
+   * Shift+Enter: one newline. In a list item (quoted or not) the new line
+   * stays in the item, indented so its text lines up with the item's;
+   * anywhere else, a plain quote line included, it is just a newline.
    */
   | { readonly _tag: "InsertBreakInItem" }
   /**
@@ -246,7 +247,7 @@ const continueItem = (note: NoteText, start: Position, end: Position): Edit => {
 const breakInItem = (note: NoteText, start: Position, end: Position): Edit => {
   const { marks } = joinedLine(note, start, end);
   const newline = preferredEnding(note);
-  if (marks === undefined || start.column < marks.contentFrom) {
+  if (marks?.breakIndent === undefined || start.column < marks.contentFrom) {
     return replaceRange(note, start, end, newline);
   }
   return replaceRange(note, start, end, newline + marks.breakIndent);

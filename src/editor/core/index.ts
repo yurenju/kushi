@@ -40,6 +40,7 @@ export {
   type SpanRole,
   type TextRange,
 } from "./line-description.ts";
+export { describeNoteLine, type NoteContext, noteContextOf } from "./note-context.ts";
 export {
   openingMarkLineStart,
   openingMarkEndAt,

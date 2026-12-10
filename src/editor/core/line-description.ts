@@ -207,10 +207,16 @@ const WIDE_INDENT_UNIT = 4;
  * two (`DEFAULT_INDENT_UNIT`). So notes indented by two or by four spaces
  * both nest one level per step, and items under `1. ` indented by three
  * fall between levels and round down. A tab is one level whatever the unit.
+ * Lines in a block (`blocks`, from `scanBlocks`) are not list items, so a
+ * code block or the frontmatter's `  - tag` never sets the unit.
  */
-export const listIndentUnit = (lines: Iterable<string>): number => {
+export const listIndentUnit = (
+  lines: readonly string[],
+  blocks: readonly (BlockLine | undefined)[] = [],
+): number => {
   let wide = false;
-  for (const text of lines) {
+  for (const [index, text] of lines.entries()) {
+    if (blocks[index] !== undefined) continue;
     const match = LIST_ITEM.exec(text);
     if (match === null || !isListItem(match)) continue;
     const indent = match[1] ?? "";

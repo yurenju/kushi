@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { describeLine, parseNoteText, scanBlocks } from "./index.ts";
+import { describeLine, describeNoteLine, parseNoteText, scanBlocks } from "./index.ts";
 
 /** How to draw each line of the note `raw`, in order, with the note's blocks. */
 const describeNote = (raw: string) => {
@@ -148,5 +148,10 @@ describe("frontmatter, found by scanning the whole note", () => {
       "frontmatter-close",
       "blank",
     ]);
+  });
+
+  test("its lines do not set the list indent unit: a body indented by fours nests one level per four", () => {
+    const note = parseNoteText("---\ntags:\n  - a\n---\n- 一\n    - 二");
+    expect(describeNoteLine(note, 5)).toMatchObject({ kind: "list-item", level: 2 });
   });
 });

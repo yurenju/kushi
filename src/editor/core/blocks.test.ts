@@ -1,6 +1,12 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { codeBlockContent, describeLine, parseNoteText, scanBlocks } from "./index.ts";
+import {
+  codeBlockContent,
+  describeLine,
+  describeNoteLine,
+  parseNoteText,
+  scanBlocks,
+} from "./index.ts";
 
 /** How to draw each line of the note `raw`, in order, with the note's blocks. */
 const describeNote = (raw: string) => {
@@ -124,6 +130,11 @@ describe("code blocks, found by scanning the whole note", () => {
     const note = parseNoteText("正文\r\n```ts\r\nconst a = 1;\r\n\r\nb\r\n```\r\n");
     expect(codeBlockContent(note, 1)).toBe("const a = 1;\r\n\r\nb");
     expect(codeBlockContent(parseNoteText("```\n```"), 0)).toBe("");
+  });
+
+  test("its lines do not set the list indent unit: a list in code leaves the note's levels alone", () => {
+    const note = parseNoteText("```\n- a\n  - b\n```\n- 一\n    - 二");
+    expect(describeNoteLine(note, 5)).toMatchObject({ kind: "list-item", level: 2 });
   });
 
   const line = fc

@@ -341,9 +341,12 @@ describe("Enter in a quote", () => {
 });
 
 describe("Shift+Enter and Tab in a quote", () => {
-  test("Shift+Enter breaks the line inside the quote, or inside a list item in it", () => {
-    expect(run("> 一|二", { _tag: "InsertBreakInItem" })).toBe("> 一\n> |二");
+  test("Shift+Enter breaks a list item inside the quote, lining its text up", () => {
     expect(run("> - 一|二", { _tag: "InsertBreakInItem" })).toBe("> - 一\n>   |二");
+  });
+
+  test("Shift+Enter on a quote line outside a list item is a plain newline, as anywhere else", () => {
+    expect(run("> 一|二", { _tag: "InsertBreakInItem" })).toBe("> 一\n|二");
   });
 
   test("Tab and Shift+Tab indent a list item inside the quote, after its >", () => {

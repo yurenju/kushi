@@ -1,27 +1,29 @@
 import { LINE_CLASS } from "./render.ts";
 
+/** Where a caret is drawn, in client coordinates. */
+export type CaretRect = { readonly left: number; readonly top: number; readonly height: number };
+
 /**
  * The drawn caret: 2px wide and blinking at `duration-blink`, which the
- * native caret cannot do. The native caret stays in place but transparent,
- * so the IME still positions its candidate window from it.
+ * native caret cannot do. While editing, the native caret stays in place but
+ * transparent, so the IME still positions its candidate window from it.
  */
 export type Caret = {
-  /** Moves the caret to the DOM selection and restarts the blink, or hides it. */
-  readonly update: () => void;
+  /** Draws the caret at `rect` and restarts the blink, or hides it. */
+  readonly update: (rect: CaretRect | undefined) => void;
   readonly destroy: () => void;
 };
 
 export const CARET_CLASS = "kushi-caret";
 
-export const createCaret = (container: HTMLElement, root: HTMLElement): Caret => {
+export const createCaret = (container: HTMLElement): Caret => {
   const element = document.createElement("div");
   element.className = CARET_CLASS;
   element.setAttribute("aria-hidden", "true");
   element.hidden = true;
   container.append(element);
 
-  const update = () => {
-    const rect = caretRect(root);
+  const update = (rect: CaretRect | undefined) => {
     if (rect === undefined) {
       element.hidden = true;
       return;
@@ -37,10 +39,30 @@ export const createCaret = (container: HTMLElement, root: HTMLElement): Caret =>
   return { update, destroy: () => element.remove() };
 };
 
-/** Where the collapsed selection is drawn, or undefined when there is no caret to draw. */
-const caretRect = (
+/**
+ * Where a caret at `node`, `offset` inside `root` is drawn. `node` must be a
+ * text node or a line element of `root`.
+ */
+export const caretRectAt = (
   root: HTMLElement,
-): { left: number; top: number; height: number } | undefined => {
+  node: Node,
+  offset: number,
+): CaretRect | undefined => {
+  const range = document.createRange();
+  range.setStart(node, offset);
+  const rect = range.getClientRects()[0];
+  if (rect !== undefined && rect.height > 0) {
+    return { left: rect.left, top: rect.top, height: rect.height };
+  }
+  // An empty line has no text to measure: use the line itself.
+  const line = (node instanceof Element ? node : node.parentElement)?.closest(`.${LINE_CLASS}`);
+  if (line == null || !root.contains(line)) return undefined;
+  const lineRect = line.getBoundingClientRect();
+  return { left: lineRect.left, top: lineRect.top, height: lineRect.height };
+};
+
+/** Where the focused editor's collapsed DOM selection is drawn, or undefined when there is no caret. */
+export const selectionCaretRect = (root: HTMLElement): CaretRect | undefined => {
   const selection = document.getSelection();
   if (
     document.activeElement !== root ||
@@ -52,14 +74,5 @@ const caretRect = (
   ) {
     return undefined;
   }
-  const rect = selection.getRangeAt(0).getClientRects()[0];
-  if (rect !== undefined && rect.height > 0) {
-    return { left: rect.left, top: rect.top, height: rect.height };
-  }
-  // An empty line has no text to measure: use the line itself.
-  const node = selection.focusNode;
-  const line = (node instanceof Element ? node : node.parentElement)?.closest(`.${LINE_CLASS}`);
-  if (line == null) return undefined;
-  const lineRect = line.getBoundingClientRect();
-  return { left: lineRect.left, top: lineRect.top, height: lineRect.height };
+  return caretRectAt(root, selection.focusNode, selection.focusOffset);
 };

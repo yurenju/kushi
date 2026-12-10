@@ -9,6 +9,13 @@ Kushi 的編輯器是自己寫的（[ADR 0002](../adr/0002-write-our-own-editor.
 - **組字期間**（`compositionstart` 到 `compositionend`），瀏覽器自己改 DOM，編輯器不重新渲染正在組字的那一段。等 `compositionend` 時，再從 DOM 讀回組好的文字，套用到模型上。Chrome 在組字期間的 `beforeinput` 無法取消，硬攔會讓候選字壞掉。
 - 輸入層獨立成一層，把瀏覽器事件轉成編輯指令。之後在 Chromium 上可以換成 EditContext API，其他層不受影響。
 
+## 檢視與編輯
+
+- 編輯器一開始是檢視（viewing）：文字不是可編輯的狀態（`contenteditable="false"`），手機上點了不會叫出鍵盤，長按照系統的習慣選字。
+- 每次點擊各自判斷要「直接編輯」還是「先放游標」，判斷寫在 `editor/core/keyboard-guess.ts`，是不碰 DOM 的狀態機：滑鼠直接編輯；手指、筆先放游標，再點游標或下方的「✎ 編輯」才進入編輯；看起來有實體鍵盤時，手指也直接編輯。
+- 檢視時的游標由 view 層依模型的選取範圍自己畫，不靠 DOM 的選取。
+- 收起虛擬鍵盤或失去焦點就回到檢視；切到別的視窗不算。
+
 ## 組字中的規則
 
 - 組字中按 Enter 只是選字，不換行，也不觸發任何自動功能。判斷「正在組字」要同時看 `event.isComposing` 和 `keyCode === 229`，因為 Safari 的 `compositionend` 會比對應的 `keydown` 先到。

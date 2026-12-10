@@ -1,1 +1,1 @@
-export { type EditorView, mountEditor } from "./editor.ts";
+export { type EditorOptions, type EditorView, mountEditor, type Viewport } from "./editor.ts";

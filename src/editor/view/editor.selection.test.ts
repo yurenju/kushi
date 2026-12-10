@@ -41,12 +41,15 @@ const range = (anchor: [number, number], focus: [number, number]): Selection => 
   focus: { line: focus[0], column: focus[1] },
 });
 
+/** Goes back to editing the note (a clipboard helper may have taken focus) and moves the caret. */
 const placeCaret = async (view: EditorView, line: number, column: number) => {
+  view.focus();
   view.select(caret(line, column));
   await expect.poll(() => view.state().selection).toEqual(caret(line, column));
 };
 
 const selectRange = async (view: EditorView, selection: Selection) => {
+  view.focus();
   view.select(selection);
   await expect.poll(() => view.state().selection).toEqual(selection);
 };

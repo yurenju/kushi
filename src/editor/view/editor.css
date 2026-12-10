@@ -172,3 +172,50 @@
     animation: none;
   }
 }
+
+/*
+ * The Edit button under a caret placed by a finger tap (see editor.ts). The
+ * button is a touch-target square or larger, invisible; the face inside is
+ * the quiet button style: paper-raised, a line-strong frame, ui-body.
+ */
+.kushi-edit-button {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  display: grid;
+  place-items: center;
+  min-inline-size: var(--touch-target);
+  min-block-size: var(--touch-target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: var(--ui-body);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.kushi-edit-button[hidden] {
+  display: none;
+}
+
+.kushi-edit-button-face {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  white-space: nowrap;
+}
+
+.kushi-edit-button:focus-visible {
+  outline: none;
+}
+
+.kushi-edit-button:focus-visible > .kushi-edit-button-face {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}

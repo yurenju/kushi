@@ -59,6 +59,23 @@ const Workspace = () => {
     });
   };
 
+  const resume = async () => {
+    const resumed = await vaultSource.resume();
+    switch (resumed._tag) {
+      case "Resumed":
+        setState({ _tag: "Ready", vault: resumed.vault });
+        return;
+      // Refused: the screen stays as it was, to ask again.
+      case "Denied":
+        return;
+      case "Gone":
+        setState({ _tag: "NoVault" });
+        return;
+      default:
+        unreachable(resumed);
+    }
+  };
+
   /** 開啟其他目錄: the new vault opens at `/`, since its notes are not the last one's. */
   const openOther = async () => {
     const picked = await vaultSource.open();
@@ -78,9 +95,18 @@ const Workspace = () => {
     case "Starting":
       return null;
     case "Unsupported":
-      return <EmptyVault onOpen={undefined} />;
+      return <EmptyVault kind="unsupported" />;
     case "NoVault":
-      return <EmptyVault onOpen={() => void open()} />;
+      return <EmptyVault kind="open" onOpen={() => void open()} />;
+    case "NeedsPermission":
+      return (
+        <EmptyVault
+          kind="resume"
+          name={state.name}
+          onResume={() => void resume()}
+          onOpen={() => void open()}
+        />
+      );
     case "Ready":
       return <VaultShell key={generation} vault={state.vault} onOpenOther={() => void openOther()} />;
     default:

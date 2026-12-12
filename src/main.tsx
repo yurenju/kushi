@@ -2,6 +2,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { VaultSource } from "./adapters/vault-source.ts";
+import { indexedDbHandleMemory } from "./adapters/handle-memory.ts";
 import { localVaultSource } from "./adapters/local-vault-source.ts";
 import { createAppRouter } from "./app/router.tsx";
 import { fetchDeployedCommit } from "./app/update/deployed-version.ts";
@@ -29,7 +30,10 @@ if (updater !== undefined) watchForUpdates(updater.check);
 const vaultSource = async (): Promise<VaultSource> => {
   const fake = import.meta.env.DEV ? new URLSearchParams(location.search).get("fake-vault") : null;
   if (fake === null) {
-    return localVaultSource({ showDirectoryPicker: window.showDirectoryPicker?.bind(window) });
+    return localVaultSource(
+      { showDirectoryPicker: window.showDirectoryPicker?.bind(window) },
+      indexedDbHandleMemory(),
+    );
   }
   const { devVaultSource } = await import("./app/vault/dev-vault-source.ts");
   return devVaultSource(fake);

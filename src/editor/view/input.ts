@@ -7,6 +7,9 @@ import { HANGING_ATTRIBUTE, LINE_CLASS, positionFromDom } from "./dom-position.t
  */
 export type Motion = "left" | "right" | "lineStart";
 
+/** Undo or redo: which way to move through the undo steps. */
+export type HistoryMove = "undo" | "redo";
+
 /**
  * The input layer: turns browser events into editing commands and nothing
  * else. It never changes the model or the DOM itself, so it can be swapped
@@ -59,6 +62,11 @@ export type InputHandlers = {
    * focus to `position`, the start of the hanging text.
    */
   readonly onDragPastHanging: (position: Position) => void;
+  /**
+   * Undo or redo, from the keyboard or the browser's menus. The browser's
+   * own history is never used: every edit is the editor's.
+   */
+  readonly onHistory: (move: HistoryMove) => void;
 };
 
 /** The command for a `beforeinput` input type, or undefined to ignore the event. */
@@ -104,15 +112,39 @@ const isComposing = (event: InputEvent | KeyboardEvent, composing: boolean): boo
 /** Whether the editor runs on an Apple platform, where Cmd takes the role of Ctrl. */
 const isApple = (): boolean => /Mac|iPhone|iPad/.test(navigator.userAgent);
 
-/** Whether only the platform's command key is held: Cmd on Apple platforms, Ctrl elsewhere. */
-export const isCommandKeyOnly = (event: KeyboardEvent | MouseEvent): boolean => {
+/**
+ * Whether the platform's command key is held, Cmd on Apple platforms and
+ * Ctrl elsewhere, with no modifier but perhaps Shift.
+ */
+const isCommandKeyHeld = (event: KeyboardEvent | MouseEvent): boolean => {
   const modifier = isApple() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-  return modifier && !event.altKey && !event.shiftKey;
+  return modifier && !event.altKey;
 };
+
+/** Whether only the platform's command key is held: Cmd on Apple platforms, Ctrl elsewhere. */
+export const isCommandKeyOnly = (event: KeyboardEvent | MouseEvent): boolean =>
+  isCommandKeyHeld(event) && !event.shiftKey;
 
 /** Whether a key press is Select All: Cmd+A on Apple platforms, Ctrl+A elsewhere. */
 const isSelectAll = (event: KeyboardEvent): boolean =>
   isCommandKeyOnly(event) && event.key.toLowerCase() === "a";
+
+/**
+ * The undo or redo a key press asks for: Cmd+Z and Cmd+Shift+Z on Apple
+ * platforms; Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z, elsewhere.
+ */
+const historyMoveOf = (event: KeyboardEvent): HistoryMove | undefined => {
+  if (!isCommandKeyHeld(event)) return undefined;
+  const key = event.key.toLowerCase();
+  if (key === "z") return event.shiftKey ? "redo" : "undo";
+  return key === "y" && !event.shiftKey && !isApple() ? "redo" : undefined;
+};
+
+/** The undo or redo a `beforeinput` input type asks for, from the browser's menus. */
+const historyMoveForInput = (inputType: string): HistoryMove | undefined => {
+  if (inputType === "historyUndo") return "undo";
+  return inputType === "historyRedo" ? "redo" : undefined;
+};
 
 /** Whether a key press is Tab or Shift+Tab, with no other modifier. */
 const isTab = (event: KeyboardEvent): boolean =>
@@ -189,6 +221,11 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
     // Chrome cannot cancel beforeinput during composition; let the IME work.
     if (isComposing(event, composing)) return;
     event.preventDefault();
+    const move = historyMoveForInput(event.inputType);
+    if (move !== undefined) {
+      handlers.onHistory(move);
+      return;
+    }
     const command = commandForInput(event.inputType, textOf(event));
     if (command === undefined) return;
     handlers.onCommand(command, targetRange(root, event, command));
@@ -238,6 +275,12 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
     if (isSelectAll(event)) {
       event.preventDefault();
       handlers.onSelectAll();
+      return;
+    }
+    const move = historyMoveOf(event);
+    if (move !== undefined) {
+      event.preventDefault();
+      handlers.onHistory(move);
       return;
     }
     if (isTab(event) && handlers.indentsItems()) {

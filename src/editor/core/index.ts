@@ -54,3 +54,14 @@ export {
   type Selection,
   selectionTouches,
 } from "./selection.ts";
+export {
+  editKindOf,
+  type EditKind,
+  emptyHistory,
+  type History,
+  HISTORY_LIMIT,
+  recordEdit,
+  redo,
+  STEP_PAUSE_MS,
+  undo,
+} from "./history.ts";

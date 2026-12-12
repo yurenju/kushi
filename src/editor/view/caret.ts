@@ -8,6 +8,8 @@ import { LINE_CLASS } from "./render.ts";
 export type Caret = {
   /** Moves the caret to the DOM selection and restarts the blink, or hides it. */
   readonly update: () => void;
+  /** Scrolls the caret into view. False when no caret is drawn, as for a selected range. */
+  readonly reveal: () => boolean;
   readonly destroy: () => void;
 };
 
@@ -34,7 +36,13 @@ export const createCaret = (container: HTMLElement, root: HTMLElement): Caret =>
     for (const animation of element.getAnimations()) animation.currentTime = 0;
   };
 
-  return { update, destroy: () => element.remove() };
+  const reveal = () => {
+    if (element.hidden) return false;
+    element.scrollIntoView({ block: "nearest", inline: "nearest" });
+    return true;
+  };
+
+  return { update, reveal, destroy: () => element.remove() };
 };
 
 /** Where the collapsed selection is drawn, or undefined when there is no caret to draw. */

@@ -252,7 +252,8 @@ const renderBoxes = (
 
 /**
  * Draws one line of raw text as an element. Its text content is exactly the
- * line's raw text; an empty line holds a `<br>` so the caret can sit on it.
+ * line's raw text. An empty line, or one ending in hanging text, ends in a
+ * `<br>` so it has a row's height and the caret can sit on it.
  * `indentUnit` is the note's list indent, and `block` the block the line is
  * in, if any (see `NoteContext`).
  */
@@ -283,10 +284,13 @@ const renderLine = (
     element.dataset["quoteDepth"] = String(quoteDepth);
     element.style.setProperty("--quote-depth", String(quoteDepth));
   }
-  if (text === "") {
+  if (text !== "") element.append(...renderSpans(text, description.spans));
+  // Hanging text is out of the line's flow, so a line that ends in it (such
+  // as a bare `#`) needs a <br> too, or it has no height and the next line
+  // is drawn over it.
+  const last = element.lastChild;
+  if (last === null || (last instanceof Element && last.hasAttribute(HANGING_ATTRIBUTE))) {
     element.append(document.createElement("br"));
-  } else {
-    element.append(...renderSpans(text, description.spans));
   }
   return element;
 };

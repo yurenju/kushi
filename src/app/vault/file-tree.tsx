@@ -41,8 +41,11 @@ const visibleRows = (
       : []),
   ]);
 
-/** Rows the keyboard can reach: folders and notes, not other files. */
-const canFocus = (entry: VaultEntry): boolean => entry.kind === "folder" || isNote(entry.path);
+/**
+ * Rows that can be the tree's Tab stop: folders and notes. Other files are
+ * reached with the arrow keys only.
+ */
+const canTabTo = (entry: VaultEntry): boolean => entry.kind === "folder" || isNote(entry.path);
 
 const FileName = (props: { readonly name: string }) => {
   const [base, extension] = splitExtension(props.name);
@@ -119,8 +122,14 @@ const Entries = (props: LevelProps) =>
           </Link>
         ) : (
           // Listed so the tree shows the whole vault, but it cannot be opened
-          // yet: out of the Tab order and passed over by the arrow keys.
-          <span {...shared} role="treeitem" aria-disabled className="file-tree-row file-tree-other">
+          // yet: the arrow keys stop on it, Tab never does.
+          <span
+            {...shared}
+            role="treeitem"
+            aria-disabled
+            tabIndex={-1}
+            className="file-tree-row file-tree-other"
+          >
             <FileName name={entry.name} />
           </span>
         )}
@@ -211,9 +220,11 @@ export const FileTree = () => {
       return { ...state, folders };
     });
 
-  const rows = visibleRows(entries, expanded).filter((row) => canFocus(row.entry));
-  const onScreen = (path: string | undefined) => rows.find((row) => row.entry.path === path);
-  const tabStop = (onScreen(active) ?? onScreen(current) ?? rows[0])?.entry.path;
+  const rows = visibleRows(entries, expanded);
+  const onScreen = (path: string | undefined) =>
+    rows.find((row) => row.entry.path === path && canTabTo(row.entry));
+  const tabStop = (onScreen(active) ?? onScreen(current) ?? rows.find((row) => canTabTo(row.entry)))
+    ?.entry.path;
 
   const focusRow = (path: string | undefined) => {
     const target = Array.from(
@@ -265,7 +276,10 @@ export const FileTree = () => {
         className="file-tree-level"
         onKeyDown={onKeyDown}
         onFocus={(event) => {
-          if (event.target instanceof HTMLElement) setActive(event.target.dataset["entryPath"]);
+          // The Tab stop stays on the last folder or note focused.
+          if (!(event.target instanceof HTMLElement)) return;
+          const path = event.target.dataset["entryPath"];
+          if (onScreen(path) !== undefined) setActive(path);
         }}
       >
         <Entries

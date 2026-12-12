@@ -222,17 +222,52 @@ describe("the file tree from the keyboard", () => {
     expect(tree().element().contains(document.activeElement)).toBe(false);
   });
 
-  test("↓ and ↑ move a row at a time, past files that are not notes", async () => {
+  test("↓ and ↑ move a row at a time, stopping on files that are not notes too", async () => {
     await renderApp("/", sampleReady());
     await userEvent.click(row("附件"));
     expect(focused()).toBe("附件");
     await userEvent.keyboard("{ArrowDown}");
-    // 附件/咖啡豆.jpg is passed over.
+    expect(focused()).toBe("附件/咖啡豆.jpg");
+    await userEvent.keyboard("{ArrowDown}");
     expect(focused()).toBe("專案");
-    await userEvent.keyboard("{ArrowUp}");
+    await userEvent.keyboard("{ArrowUp}{ArrowUp}");
     expect(focused()).toBe("附件");
     await userEvent.keyboard("{ArrowUp}{ArrowUp}{ArrowUp}");
     expect(focused()).toBe("日記");
+  });
+
+  test("Home and End reach a file that is not a note at either end", async () => {
+    const vault = createMemoryVault({
+      name: "v",
+      files: { "a.png": "", "b.md": "", "c.pdf": "" },
+    });
+    await renderApp("/", sampleReady(vault));
+    await userEvent.click(row("b.md"));
+    await userEvent.keyboard("{End}");
+    expect(focused()).toBe("c.pdf");
+    await userEvent.keyboard("{Home}");
+    expect(focused()).toBe("a.png");
+  });
+
+  test("Enter on a file that is not a note does nothing", async () => {
+    const { router } = await renderApp("/", sampleReady());
+    await userEvent.click(row("附件"));
+    await userEvent.keyboard("{ArrowDown}");
+    expect(focused()).toBe("附件/咖啡豆.jpg");
+    await userEvent.keyboard("{Enter}");
+    expect(focused()).toBe("附件/咖啡豆.jpg");
+    expect(addressOf(router)).toBe("/");
+  });
+
+  test("a file that is not a note never becomes the Tab stop", async () => {
+    await renderApp("/", sampleReady());
+    await userEvent.click(row("附件"));
+    await userEvent.keyboard("{ArrowDown}");
+    expect(focused()).toBe("附件/咖啡豆.jpg");
+    await userEvent.tab();
+    expect(tree().element().contains(document.activeElement)).toBe(false);
+    await userEvent.tab({ shift: true });
+    expect(focused()).toBe("附件");
   });
 
   test("→ opens a folder, then goes into it; ← goes back up, then closes it", async () => {
@@ -303,7 +338,8 @@ describe("how file tree rows look", () => {
     const image = row("咖啡豆.jpg").element();
     expect(getComputedStyle(image).color).toBe(token("--ink-faint"));
     expect(getComputedStyle(image).cursor).toBe("default");
-    expect(image.hasAttribute("tabindex")).toBe(false);
+    // Reached by the arrow keys, never by Tab.
+    expect(image.getAttribute("tabindex")).toBe("-1");
   });
 
   test("a long name is cut short with …, and the whole name is its title", async () => {

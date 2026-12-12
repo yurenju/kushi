@@ -5,6 +5,7 @@ import { playwright } from "@vitest/browser-playwright";
 import type { Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
+import { browserCommands } from "./scripts/browser-commands.ts";
 import { colorToken, readTokensCss } from "./scripts/color-tokens.ts";
 
 // The commit the build shows, to tell which version is deployed. CI passes
@@ -17,11 +18,21 @@ const commitSha =
     ? shaFromEnv
     : execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 
+// The browser tests run in Chromium. KUSHI_TEST_BROWSER=firefox runs them in
+// Firefox instead; CI does that in a job of its own, so `pnpm check` stays as
+// fast as one browser allows. Tests that need Chromium skip themselves
+// elsewhere (see docs/agents/testing.md).
+const browserFromEnv = process.env["KUSHI_TEST_BROWSER"] ?? "";
+const testBrowserName = browserFromEnv === "" ? "chromium" : browserFromEnv;
+if (testBrowserName !== "chromium" && testBrowserName !== "firefox") {
+  throw new Error(`KUSHI_TEST_BROWSER is "${testBrowserName}"; use chromium or firefox.`);
+}
+
 // Playwright ships only an x64 Chromium for Windows. On Windows on ARM it runs
 // emulated and misses the editor's frame budget (editor.performance.test.ts),
 // so there the browser tests use the native Edge, which is Chromium too.
-const testBrowser =
-  process.platform === "win32" && process.arch === "arm64"
+const browserProvider =
+  testBrowserName === "chromium" && process.platform === "win32" && process.arch === "arm64"
     ? playwright({ launchOptions: { channel: "msedge" } })
     : playwright();
 
@@ -129,7 +140,7 @@ export default defineConfig({
         },
       },
       {
-        // editor/view/, adapters/, app/: a real Chromium, never jsdom (see docs/agents/testing.md).
+        // editor/view/, adapters/, app/: a real browser, never jsdom (see docs/agents/testing.md).
         extends: true,
         test: {
           name: "browser",
@@ -138,11 +149,16 @@ export default defineConfig({
             "src/adapters/**/*.test.{ts,tsx}",
             "src/app/**/*.test.{ts,tsx}",
           ],
+          // With several test files at once, Firefox now and then drops a
+          // mouse drag (seen in editor.selection and editor.headings); one
+          // file at a time it does not. Chromium keeps running them at once.
+          fileParallelism: testBrowserName !== "firefox",
           browser: {
             enabled: true,
             headless: true,
-            provider: testBrowser,
-            instances: [{ browser: "chromium" }],
+            provider: browserProvider,
+            instances: [{ browser: testBrowserName }],
+            commands: browserCommands,
           },
         },
       },

@@ -21,6 +21,8 @@ CDP 的 `Input.imeSetComposition` 只能模擬一般的組字，模擬不出各�
 1. **錄製與重播**：在 dev 環境的事件錄製頁上，用真實的輸入法打字，把完整的事件序列（`keydown`、`beforeinput`、`composition*`、`input`）存成 fixture，再在瀏覽器測試裡重播。
 2. **人工檢查清單**：重播也驗證不了的部分（例如候選視窗的位置），每個里程碑結束前親手跑一次。
 
+CDP 只有 Chromium 有，所以用它模擬組字的測試只在 Chromium 跑（見 [testing.md](testing.md)），Firefox 上的組字靠人工檢查。
+
 ### 要錄的組合
 
 輸入事件的差異主要來自瀏覽器引擎和平台（桌面鍵盤或手機虛擬鍵盤）。下面每個組合各代表一類：

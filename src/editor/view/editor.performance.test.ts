@@ -3,7 +3,7 @@ import { cdp, userEvent } from "vitest/browser";
 import { panic } from "../../lib/result/index.ts";
 import { lineCount, lineText } from "../core/index.ts";
 import type { EditorView } from "./editor.ts";
-import { mountForTest, placeCaret, unmountAll } from "./testing.ts";
+import { inChromium, mountForTest, placeCaret, unmountAll } from "./testing.ts";
 
 // The performance budget: in a 10,000-character note, the work one key press
 // causes fits in a frame (16ms). See issue #28.
@@ -179,7 +179,7 @@ const compose = (text: string) =>
 /** Ends the composition with `text`, as picking a candidate does. */
 const commit = (text: string) => cdp().send("Input.insertText", { text });
 
-describe("in a 10,000-character note, one input's work fits in a frame", () => {
+describe.runIf(inChromium)("in a 10,000-character note, one input's work fits in a frame", () => {
   test("typing at the start", async () => {
     const view = mountLongNote();
     await placeCaret(view, 0, 0);

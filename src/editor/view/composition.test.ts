@@ -4,6 +4,7 @@ import { panic } from "../../lib/result/index.ts";
 import { caret } from "../core/index.ts";
 import { lineElementsOf } from "./dom-position.ts";
 import { type EditorView, mountEditor } from "./index.ts";
+import { inChromium } from "./testing.ts";
 
 // IME composition is simulated over CDP: `Input.imeSetComposition` starts or
 // updates a composition (an empty string cancels it), `Input.insertText`
@@ -69,7 +70,7 @@ const pressDuringComposition = async (key: "Enter" | "Escape", effect: () => Pro
   });
 };
 
-describe("composing with an IME", () => {
+describe.runIf(inChromium)("composing with an IME", () => {
   test("a composed word goes into the note where the caret was", async () => {
     const view = mount("我想\n下一行");
     await placeCaret(view, 0, 2);

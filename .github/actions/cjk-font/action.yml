@@ -1,0 +1,34 @@
+name: Install a CJK font
+description: WenQuanYi Zen Hei in the user font directory, so Chinese text renders in the browser tests like it does for developers.
+
+# The runner image already has the browsers' shared libraries, so the jobs
+# skip Playwright's `--with-deps` (its apt run cost ~30s, and over 2 minutes
+# on a slow mirror). They only need a CJK font. It lives in the user font
+# directory, so it can be cached and apt is needed only on a cache miss; apt
+# mirrors are often slow.
+runs:
+  using: composite
+  steps:
+    - name: Cache CJK font
+      id: font-cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.local/share/fonts/wqy-zenhei
+        key: font-${{ runner.os }}-fonts-wqy-zenhei
+    - name: Download CJK font
+      if: steps.font-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        tmp="$(mktemp -d)"
+        cd "$tmp"
+        # The package lists may be stale, hence the retry after an update.
+        apt-get download fonts-wqy-zenhei \
+          || { sudo apt-get update && apt-get download fonts-wqy-zenhei; }
+        dpkg-deb -x fonts-wqy-zenhei_*.deb root
+        mkdir -p ~/.local/share/fonts/wqy-zenhei
+        cp root/usr/share/fonts/truetype/wqy/*.ttc ~/.local/share/fonts/wqy-zenhei/
+    - name: Register CJK font
+      shell: bash
+      run: |
+        fc-cache -f ~/.local/share/fonts
+        fc-list | grep -q 'WenQuanYi Zen Hei'

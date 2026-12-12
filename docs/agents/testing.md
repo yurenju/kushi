@@ -16,9 +16,33 @@
   - 任何一次編輯，只有被碰到的那幾列會改變。
 - 手感規則盡量寫在這一層驗證。它跑得快，也測得徹底。
 
-## 瀏覽器（Vitest browser mode + Playwright Chromium）
+## 瀏覽器（Vitest browser mode + Playwright）
 
 適用於 `editor/view/`、`adapters/`、`app/` 和需要真實 DOM 的元件，用來驗證輸入事件和渲染。jsdom 模擬不出輸入法組字、選取範圍和版面，所以這一層不用 jsdom。
+
+### Chromium 與 Firefox
+
+`pnpm check` 只在 Chromium 上跑瀏覽器測試。CI 另有一個 `firefox` job，在 Firefox 上再跑一次，因為除了本機模式，編輯器和 PWA 外殼在 Firefox 上也要能用。兩個瀏覽器一起跑會讓 `pnpm check` 慢上好幾倍，所以本機預設不跑 Firefox。瀏覽器由環境變數 `KUSHI_TEST_BROWSER` 決定（`chromium` 或 `firefox`，預設 `chromium`），設定在 `vite.config.ts`。
+
+本機要在 Firefox 上跑，先裝一次 Firefox，再設環境變數跑 browser project：
+
+```bash
+pnpm exec playwright install firefox
+KUSHI_TEST_BROWSER=firefox pnpm exec vitest run --project browser
+```
+
+PowerShell 寫成 `$env:KUSHI_TEST_BROWSER = "firefox"; pnpm exec vitest run --project browser`。在 Firefox 上測試檔一次跑一個：同時跑好幾個檔時，Firefox 偶爾會漏掉滑鼠拖曳。
+
+寫測試時要讓兩個瀏覽器都成立：
+
+- **滑鼠**：用 `src/editor/view/testing.ts` 的 `mouse`（`down`、`move`、`up`、`click`，可帶 Shift 等修飾鍵）。它透過 Vitest 的自訂 command（`scripts/browser-commands.ts`）呼叫 Playwright 的 `page.mouse`，兩個瀏覽器都會送出 trusted event。座標用測試裡 `getBoundingClientRect` 量到的值，不用自己加上 iframe 的位移。不要用 CDP 的 `Input.dispatchMouseEvent`。
+- **截圖**：用 `vitest/browser` 的 `page.screenshot({ element, save: false })`，不用 CDP 的 `Page.captureScreenshot`。
+- **剪貼簿**：用 `userEvent.copy()`、`userEvent.paste()`。自己建的 `new ClipboardEvent(…, { clipboardData })`，Firefox 會忽略 `clipboardData`；真的要自己發事件，就用 `Object.defineProperty` 把資料設在事件上。
+- **計算後的樣式**：不要比對 Chromium 序列化出來的字串。`font-family` 用 `testing.ts` 的 `fontFamilies` 比對字型名稱（Firefox 不加引號）；長度用 `toBeCloseTo`（Firefox 把字級捨入到 1/60 px）；Firefox 不支援的屬性（例如 `text-spacing-trim`）用 `CSS.supports` 決定預期值。
+
+### 只能在 Chromium 跑的測試
+
+透過 CDP 驅動瀏覽器的測試只能在 Chromium 跑：輸入法組字（`Input.imeSetComposition`、`Input.insertText`）、裝置像素比（`Emulation.setDeviceMetricsOverride`）、實際用到的字型（`CSS.getPlatformFontsForNode`）。依賴 headless Chromium 固定 vsync 的 `editor.performance.test.ts` 也是。這些測試用 `testing.ts` 的 `inChromium` 標記，寫成 `test.runIf(inChromium)(…)` 或 `describe.runIf(inChromium)(…)`，在其他瀏覽器上會顯示為 skipped。判斷目前是哪個瀏覽器只寫在 `inChromium` 一處，測試裡不要自己再判斷一次。
 
 用到路由的畫面，測試時用 `createAppRouter(createMemoryHistory({ initialEntries: [路徑] }))` 建一個新的 router 來 render，不碰真的 `window.location`，每個測試也不共用同一個 router。寫法見 `src/app/router.test.tsx`。
 

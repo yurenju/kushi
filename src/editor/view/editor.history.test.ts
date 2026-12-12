@@ -2,7 +2,13 @@ import { afterEach, describe, expect, test } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import { caret } from "../core/index.ts";
 import { CARET_CLASS } from "./caret.ts";
-import { lineElements, mountForTest as mount, placeCaret, unmountAll } from "./testing.ts";
+import {
+  lineElements,
+  mountForTest as mount,
+  placeCaret,
+  inChromium,
+  unmountAll,
+} from "./testing.ts";
 
 afterEach(unmountAll);
 
@@ -75,15 +81,18 @@ describe("undo and redo with the keyboard", () => {
     expect(redone.filter((line, index) => line !== after[index])).toEqual([redone[1]]);
   });
 
-  test("text from a composition joins the typing around it in one step", async () => {
-    const view = mount("");
-    await userEvent.keyboard("a");
-    await composeAndCommit("字");
-    await userEvent.keyboard("b");
-    expect(view.text()).toBe("a字b");
-    await userEvent.keyboard(undoKeys);
-    expect(view.text()).toBe("");
-  });
+  test.runIf(inChromium)(
+    "text from a composition joins the typing around it in one step",
+    async () => {
+      const view = mount("");
+      await userEvent.keyboard("a");
+      await composeAndCommit("字");
+      await userEvent.keyboard("b");
+      expect(view.text()).toBe("a字b");
+      await userEvent.keyboard(undoKeys);
+      expect(view.text()).toBe("");
+    },
+  );
 
   test("the keys do nothing while composing", async () => {
     const view = mount("");

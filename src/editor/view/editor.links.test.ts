@@ -292,11 +292,10 @@ describe("pasting a URL", () => {
   const paste = (view: EditorView, text: string): boolean => {
     const data = new DataTransfer();
     data.setData("text/plain", text);
-    const event = new ClipboardEvent("paste", {
-      clipboardData: data,
-      bubbles: true,
-      cancelable: true,
-    });
+    const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    // Firefox drops `clipboardData` given to the constructor of an event a
+    // page makes, so it is set on the event itself.
+    Object.defineProperty(event, "clipboardData", { value: data });
     view.element.dispatchEvent(event);
     return event.defaultPrevented;
   };

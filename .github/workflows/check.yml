@@ -24,33 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
-      # The runner image already has Chromium's shared libraries, so we skip
-      # `--with-deps` (its apt run cost ~30s, and over 2 minutes on a slow
-      # mirror). We only add a CJK font, so Chinese text renders like it does
-      # for developers. The font lives in the user font directory, so it can
-      # be cached and apt is needed only on a cache miss; apt mirrors are
-      # often slow.
-      - name: Cache CJK font
-        id: font-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.local/share/fonts/wqy-zenhei
-          key: font-${{ runner.os }}-fonts-wqy-zenhei
-      - name: Download CJK font
-        if: steps.font-cache.outputs.cache-hit != 'true'
-        run: |
-          tmp="$(mktemp -d)"
-          cd "$tmp"
-          # The package lists may be stale, hence the retry after an update.
-          apt-get download fonts-wqy-zenhei \
-            || { sudo apt-get update && apt-get download fonts-wqy-zenhei; }
-          dpkg-deb -x fonts-wqy-zenhei_*.deb root
-          mkdir -p ~/.local/share/fonts/wqy-zenhei
-          cp root/usr/share/fonts/truetype/wqy/*.ttc ~/.local/share/fonts/wqy-zenhei/
-      - name: Register CJK font
-        run: |
-          fc-cache -f ~/.local/share/fonts
-          fc-list | grep -q 'WenQuanYi Zen Hei'
+      - uses: ./.github/actions/cjk-font
       - name: Read Playwright version
         id: playwright
         run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
@@ -73,6 +47,36 @@ jobs:
             git diff -- src/app/routeTree.gen.ts
             exit 1
           fi
+
+  # The browser tests again, in Firefox: everything but local mode should work
+  # there. Its own job, so `pnpm check` stays at one browser's speed. Tests
+  # that need Chromium skip themselves (see docs/agents/testing.md). Deploy
+  # and preview do not wait for it: M1 supports only Chromium, so a Firefox
+  # failure shows on the PR without holding back a preview or a deploy.
+  firefox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/cjk-font
+      - name: Read Playwright version
+        id: playwright
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-firefox
+      # The runner image ships Firefox, so its shared libraries are there too.
+      - name: Install Firefox
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install firefox
+      - name: Browser tests in Firefox
+        run: pnpm exec vitest run --project browser
+        env:
+          KUSHI_TEST_BROWSER: firefox
 
   # Production: kushi.<subdomain>.workers.dev. See docs/deploy.md.
   deploy:

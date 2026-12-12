@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { cdp, userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { panic } from "../../lib/result/index.ts";
 import { caret, type Selection } from "../core/index.ts";
 import { type EditorView, mountEditor } from "./index.ts";
+import { mouse } from "./testing.ts";
 
 // The clipboard is shared by every test in this file (one browser context),
 // so each test puts on it what it pastes before pasting.
@@ -68,28 +69,47 @@ const putOnClipboard = async (data: Record<string, string>) => {
   source.remove();
 };
 
-/** A point in the top-level page for `column` in line `line`, for CDP mouse events. */
-const pagePoint = (view: EditorView, line: number, column: number) => {
+/**
+ * What a paste would get as text/plain from the real clipboard: a paste into
+ * a textarea, read by its paste handler.
+ */
+const plainTextOnClipboard = async (): Promise<string> => {
+  const target = document.createElement("textarea");
+  let text = "";
+  target.addEventListener("paste", (event) => {
+    text = event.clipboardData?.getData("text/plain") ?? "";
+    event.preventDefault();
+  });
+  document.body.append(target);
+  target.focus();
+  await userEvent.paste();
+  target.remove();
+  return text;
+};
+
+/** A point for `column` in line `line`, halfway down the line. */
+const pointAt = (view: EditorView, line: number, column: number) => {
   const text = lineAt(view, line).firstChild ?? panic("no text");
   const r = document.createRange();
   r.setStart(text, column);
   const rect = r.getBoundingClientRect();
-  const frame = window.frameElement?.getBoundingClientRect() ?? { left: 0, top: 0 };
-  return { x: frame.left + rect.left, y: frame.top + rect.top + rect.height / 2 };
+  return { x: rect.left, y: rect.top + rect.height / 2 };
 };
 
-/** The red channel of each screen pixel at `x` from `top` to `bottom` (frame coordinates). */
-const redColumn = async (x: number, top: number, bottom: number) => {
-  const frame = window.frameElement?.getBoundingClientRect() ?? { left: 0, top: 0 };
-  const clip = { x: frame.left + x, y: frame.top + top, width: 1, height: bottom - top, scale: 1 };
-  const shot = await cdp().send("Page.captureScreenshot", { clip });
-  const bytes = Uint8Array.from(atob(shot.data), (char) => char.charCodeAt(0));
+/** The red channel of each pixel drawn in `element` at `x`, from its top to its bottom. */
+const redColumn = async (element: Element, x: number) => {
+  const shot = await page.screenshot({ element, save: false });
+  const bytes = Uint8Array.from(atob(shot), (char) => char.charCodeAt(0));
   const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
   const canvas = new OffscreenCanvas(image.width, image.height);
   const context = canvas.getContext("2d") ?? panic("no 2d context");
   context.drawImage(image, 0, 0);
   const { data } = context.getImageData(0, 0, image.width, image.height);
-  return Array.from({ length: image.height }, (_, row) => data[row * image.width * 4] ?? 0);
+  const column = Math.round(x - element.getBoundingClientRect().left);
+  return Array.from(
+    { length: image.height },
+    (_, row) => data[(row * image.width + column) * 4] ?? 0,
+  );
 };
 
 describe("selecting", () => {
@@ -104,14 +124,12 @@ describe("selecting", () => {
 
   test("dragging the mouse selects, and the model follows", async () => {
     const view = mount("hello world\nsecond line");
-    const from = pagePoint(view, 0, 2);
-    const to = pagePoint(view, 1, 3);
-    const mouse = (type: "mousePressed" | "mouseMoved" | "mouseReleased", x: number, y: number) =>
-      cdp().send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
-    await mouse("mousePressed", from.x, from.y);
-    await mouse("mouseMoved", (from.x + to.x) / 2, (from.y + to.y) / 2);
-    await mouse("mouseMoved", to.x, to.y);
-    await mouse("mouseReleased", to.x, to.y);
+    const from = pointAt(view, 0, 2);
+    const to = pointAt(view, 1, 3);
+    await mouse.down(from.x, from.y);
+    await mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2);
+    await mouse.move(to.x, to.y);
+    await mouse.up(to.x, to.y);
     await expect.poll(() => view.state().selection).toEqual(range([0, 2], [1, 3]));
   });
 
@@ -132,10 +150,10 @@ describe("selecting", () => {
     view.element.style.setProperty("--selection", "rgba(0, 0, 255, 0.5)");
     await selectRange(view, range([0, 0], [2, 2]));
     // The leading spaces have no ink, so this column shows only the highlight.
-    const top = lineAt(view, 0).getBoundingClientRect();
-    const bottom = lineAt(view, 2).getBoundingClientRect();
+    const reds = await redColumn(view.element, lineAt(view, 0).getBoundingClientRect().left + 2);
+    // The column crosses the highlight somewhere.
+    expect(reds.filter((red) => red < 200).length).toBeGreaterThan(0);
     // On white, one layer of the highlight has red 127; two layers, 63.
-    const reds = await redColumn(top.left + 2, top.top, bottom.bottom);
     expect(reds.filter((red) => red < 100)).toEqual([]);
   });
 });
@@ -195,14 +213,11 @@ describe("the clipboard", () => {
     expect(view.text()).toBe("# Title\n\nsome **bold** and `code`Title\n\nsome **bold**");
   });
 
-  test("copy writes the selection's raw text as text/plain", () => {
+  test("copy writes the selection's raw text as text/plain", async () => {
     const view = mount("a\r\n**b**");
-    view.select(range([0, 0], [1, 4]));
-    const data = new DataTransfer();
-    view.element.dispatchEvent(
-      new ClipboardEvent("copy", { clipboardData: data, bubbles: true, cancelable: true }),
-    );
-    expect(data.getData("text/plain")).toBe("a\r\n**b*");
+    await selectRange(view, range([0, 0], [1, 4]));
+    await userEvent.copy();
+    expect(await plainTextOnClipboard()).toBe("a\r\n**b*");
   });
 
   test("cut puts the selection on the clipboard and removes it", async () => {

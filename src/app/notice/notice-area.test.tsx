@@ -16,8 +16,11 @@ const renderNotices = (notices: Notices, immersed: boolean) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  act(() => root.render(<NoticeArea notices={notices} immersed={immersed} />));
+  const render = (now: boolean) =>
+    act(() => root.render(<NoticeArea notices={notices} immersed={now} />));
+  render(immersed);
   unmounts.push(() => act(() => root.unmount()));
+  return { immersed: render };
 };
 
 const shownTexts = () =>
@@ -45,6 +48,18 @@ describe("notices", () => {
       notices.show(failure);
     });
     expect(shownTexts()).toEqual(["「b」沒有存進去。"]);
+  });
+
+  test("an info notice that came while immersed shows once immersion ends, for its few seconds", () => {
+    const clock = createManualClock();
+    const notices = createNotices(clock);
+    const view = renderNotices(notices, true);
+    act(() => notices.show(conflict));
+    act(() => clock.advance(60_000));
+    view.immersed(false);
+    expect(shownTexts()).toEqual(["「a」在別的地方被改過。"]);
+    act(() => clock.advance(60_000));
+    expect(shownTexts()).toEqual([]);
   });
 
   test("an info notice goes after a few seconds; a danger notice stays until dismissed", () => {

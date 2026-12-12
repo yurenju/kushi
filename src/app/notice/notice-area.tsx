@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type { Notice, Notices } from "./notices.ts";
 
 /** Icons in docs/design-system.md: 16px, 1.5 stroke, round caps, the text's colour. */
@@ -21,11 +21,13 @@ const NoticeIcon = ({ tone }: { readonly tone: Notice["tone"] }) => (
  * Where notices show (Notice in docs/design-system.md): the bottom right,
  * outside the text column. The status region is always in the page, so a
  * screen reader announces each notice as it comes, and nothing in it takes
- * focus. While `immersed`, only `danger` notices show.
+ * focus. While `immersed`, only `danger` notices show; an `info` notice
+ * that came meanwhile shows once immersion ends.
  */
 export const NoticeArea = (props: { readonly notices: Notices; readonly immersed: boolean }) => {
   const { notices, immersed } = props;
   const list = useSyncExternalStore(notices.subscribe, notices.list);
+  useEffect(() => notices.hold(immersed), [notices, immersed]);
   const shown = immersed ? list.filter((notice) => notice.tone !== "info") : list;
   return (
     <div role="status" aria-label="通知" className="notice-area">

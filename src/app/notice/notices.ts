@@ -23,6 +23,11 @@ export type Notices = {
   readonly show: (notice: Notice) => void;
   readonly dismiss: (key: string) => void;
   readonly list: () => readonly Notice[];
+  /**
+   * While held (immersed), `info` notices are not shown, and the few seconds
+   * of one that came meanwhile only start once the hold ends.
+   */
+  readonly hold: (held: boolean) => void;
   /** Calls `listener` whenever the list changes. Returns a function that unsubscribes. */
   readonly subscribe: (listener: () => void) => () => void;
 };
@@ -31,6 +36,7 @@ export const createNotices = (clock: Clock): Notices => {
   let list: readonly Notice[] = [];
   const timers = new Map<string, () => void>();
   const listeners = new Set<() => void>();
+  let held = false;
   const set = (next: readonly Notice[]) => {
     list = next;
     for (const listener of listeners) listener();
@@ -42,19 +48,29 @@ export const createNotices = (clock: Clock): Notices => {
       set(list.filter((notice) => notice.key !== key));
     }
   };
+  /** Starts the few seconds of every `info` notice not yet counting down. */
+  const startTimers = () => {
+    for (const { key, tone } of list) {
+      if (tone === "info" && !timers.has(key)) {
+        timers.set(
+          key,
+          clock.after(NOTICE_SHOWN_MS, () => dismiss(key)),
+        );
+      }
+    }
+  };
   return {
     show: (notice) => {
       dismiss(notice.key);
       set([...list, notice]);
-      if (notice.tone === "info") {
-        timers.set(
-          notice.key,
-          clock.after(NOTICE_SHOWN_MS, () => dismiss(notice.key)),
-        );
-      }
+      if (!held) startTimers();
     },
     dismiss,
     list: () => list,
+    hold: (now) => {
+      held = now;
+      if (!held) startTimers();
+    },
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

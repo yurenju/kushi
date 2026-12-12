@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { createManualClock } from "../core/saving/manual-clock.ts";
 import { createMemoryVault, type MemoryVault } from "../core/vault/memory-vault.ts";
+import { mouse } from "../editor/view/testing.ts";
 import { panic } from "../lib/result/index.ts";
 import { renderApp, unmountApps } from "./testing.tsx";
 
@@ -44,6 +45,12 @@ const retryButton = () =>
   Array.from(document.querySelectorAll<HTMLButtonElement>(".notice button")).find(
     (button) => button.textContent === "再試一次",
   ) ?? panic("no 再試一次 on screen");
+
+/** Moves the mouse a little, which ends immersion. */
+const moveTheMouse = async () => {
+  await mouse.move(300, 300);
+  await mouse.move(310, 310);
+};
 
 /** Types `text` at the start of the note, just after the heading mark. */
 const typeAtStart = async (text: string) => {
@@ -174,9 +181,12 @@ describe("a note changed outside Kushi", () => {
     await expect.poll(() => vault.textOf(copy)).toBe("# 新散步\n");
     expect(vault.textOf("日記/散步.md")).toBe("# 散步\n在 Obsidian 寫的\n");
     await expect.poll(editorText).toBe("# 散步\n在 Obsidian 寫的\n");
-    expect(noticeText()).toBe(
-      "「散步」在別的地方被改過，已載入新的版本。這裡的修改另存成「散步（Kushi 衝突 12-10 09.05）」。",
-    );
+    await moveTheMouse();
+    await expect
+      .poll(noticeText)
+      .toBe(
+        "「散步」在別的地方被改過，已載入新的版本。這裡的修改另存成「散步（Kushi 衝突 12-10 09.05）」。",
+      );
     await expect
       .poll(() => document.querySelector(`.sidebar [data-entry-path="${copy}"]`))
       .not.toBeNull();
@@ -188,6 +198,7 @@ describe("a note changed outside Kushi", () => {
     vault.writeOutside("a.md", "外面改的\n");
     await typeAtStart("新");
     clock.advance(1000);
+    await moveTheMouse();
     await expect.poll(noticeText).toContain("在別的地方被改過");
     clock.advance(10_000);
     await expect.poll(noticeText).toBe("");
@@ -204,6 +215,24 @@ describe("a note changed outside Kushi", () => {
     clock.advance(1000);
     await expect.poll(() => vault.textOf("a.md")).toBe("# 再外面\n");
     expect(vault.textOf("a（Kushi 衝突 12-10 09.05）.md")).toBe("# 新甲\n");
+  });
+});
+
+describe("notices while immersed", () => {
+  test("the conflict notice waits until the mouse moves; a failed save shows at once", async () => {
+    const vault = diary();
+    const { clock } = await openNote(vault, "a.md", "# 甲\n");
+    vault.writeOutside("a.md", "外面改的\n");
+    await typeAtStart("新");
+    clock.advance(1000);
+    await expect.poll(editorText).toBe("外面改的\n");
+    expect(noticeText()).toBe("");
+    vault.failWrites(true);
+    await typeAtStart("再");
+    clock.advance(1000);
+    await expect.poll(noticeText).toBe("「a」沒有存進去。再試一次");
+    await moveTheMouse();
+    await expect.poll(noticeText).toContain("在別的地方被改過");
   });
 });
 

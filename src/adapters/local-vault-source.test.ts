@@ -13,7 +13,9 @@ const pickedFolder = async () =>
   (await navigator.storage.getDirectory()).getDirectoryHandle("picked", { create: true });
 
 test("a browser without showDirectoryPicker cannot open a folder", async () => {
-  expect((await localVaultSource({}).start())._tag).toBe("Unsupported");
+  expect((await localVaultSource({ showDirectoryPicker: undefined }).start())._tag).toBe(
+    "Unsupported",
+  );
 });
 
 test("a browser with showDirectoryPicker starts with no vault open", async () => {

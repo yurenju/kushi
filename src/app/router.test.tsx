@@ -1,24 +1,20 @@
-import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
+import { createSampleVault, SAMPLE_NOTE, SAMPLE_NOTE_PATH } from "../core/vault/sample-vault.ts";
 import { fontFamilies, inChromium } from "../editor/view/testing.ts";
 import { panic } from "../lib/result/index.ts";
-import { createAppRouter } from "./router.tsx";
-import { SAMPLE_NOTE } from "./sample-note.ts";
+import { renderApp } from "./testing.tsx";
 
-/** Renders the app at `path`, using an in-memory history instead of the real location. */
-const renderAt = async (path: string): Promise<HTMLElement> => {
-  const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
-  const container = document.createElement("div");
-  document.body.append(container);
-  await act(async () => {
-    createRoot(container).render(<RouterProvider router={router} />);
-    await router.load();
-  });
-  return container;
-};
+/** The sample vault, already open. */
+const sampleVault = () => fakeVaultSource({ start: { _tag: "Ready", vault: createSampleVault() } });
+
+/** Renders the app at `path` with the sample vault open. */
+const renderAt = async (path: string): Promise<HTMLElement> =>
+  (await renderApp(path, sampleVault())).container;
+
+/** The sample note, opened from the sample vault. */
+const SAMPLE = `/n/${SAMPLE_NOTE_PATH}`;
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -26,29 +22,24 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const editorIn = (container: HTMLElement): HTMLElement =>
-  container.querySelector<HTMLElement>("[contenteditable]") ?? panic("no editor on the page");
+/** The editor, once the note has been read from the vault. */
+const editorIn = async (container: HTMLElement): Promise<HTMLElement> => {
+  await expect.poll(() => container.querySelector("[contenteditable]")).not.toBeNull();
+  return (
+    container.querySelector<HTMLElement>("[contenteditable]") ?? panic("no editor on the page")
+  );
+};
 
-describe("the root page", () => {
-  test("is an editor holding the sample note", async () => {
-    const editor = editorIn(await renderAt("/"));
+describe("a note page", () => {
+  test("is an editor holding the note from the vault", async () => {
+    const editor = await editorIn(await renderAt(SAMPLE));
     const lines = Array.from(editor.querySelectorAll(".kushi-line"), (line) => line.textContent);
     expect(lines.join("\n")).toBe(SAMPLE_NOTE);
   });
 
-  test("starts from the sample note again on every load", async () => {
-    const first = editorIn(await renderAt("/"));
-    await userEvent.click(first.firstElementChild ?? panic("the editor has no lines"));
-    await userEvent.keyboard("edited");
-    expect(first.firstElementChild?.textContent).not.toBe(SAMPLE_NOTE.split("\n")[0]);
-    document.body.replaceChildren();
-    const second = editorIn(await renderAt("/"));
-    expect(second.firstElementChild?.textContent).toBe(SAMPLE_NOTE.split("\n")[0]);
-  });
-
   test("lays the text column out with the default note typography", async () => {
     await page.viewport(1280, 800);
-    const editor = editorIn(await renderAt("/"));
+    const editor = await editorIn(await renderAt(SAMPLE));
     const style = getComputedStyle(editor);
     expect(style.fontSize).toBe("17px");
     expect(style.lineHeight).toBe(`${17 * 1.8}px`);
@@ -66,7 +57,7 @@ describe("the root page", () => {
     ["dark", "rgb(222, 220, 215)", "rgb(23, 24, 27)"],
   ])("uses the %s ink and paper colours", async (theme, ink, paper) => {
     document.documentElement.dataset["theme"] = theme;
-    const editor = editorIn(await renderAt("/"));
+    const editor = await editorIn(await renderAt(SAMPLE));
     expect(getComputedStyle(editor).color).toBe(ink);
     expect(getComputedStyle(document.body).backgroundColor).toBe(paper);
   });
@@ -145,8 +136,8 @@ describe("the theme toggle", () => {
   });
 
   test("leaves the caret in the editor, so typing carries on where it was", async () => {
-    const container = await renderAt("/");
-    const editor = editorIn(container);
+    const container = await renderAt(SAMPLE);
+    const editor = await editorIn(container);
     await userEvent.click(editor.firstElementChild ?? panic("the editor has no lines"));
     await userEvent.keyboard("{Home}ab");
     await userEvent.click(toggleIn(container));

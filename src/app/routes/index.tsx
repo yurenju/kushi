@@ -1,17 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
-import { mountEditor } from "../../editor/view/index.ts";
-import { SAMPLE_NOTE } from "../sample-note.ts";
 
-/** The whole page is the editor, opened on the built-in sample note. */
-const Home = () => {
-  const host = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (host.current === null) return undefined;
-    const view = mountEditor(host.current, SAMPLE_NOTE);
-    return view.destroy;
-  }, []);
-  return <div ref={host} />;
-};
+/**
+ * A vault is open but no note yet. For now it asks to pick one; later it
+ * goes back to the note last open.
+ */
+const PickANote = () => <p className="main-hint">從左邊選一篇筆記。</p>;
 
-export const Route = createFileRoute("/")({ component: Home });
+export const Route = createFileRoute("/")({ component: PickANote });

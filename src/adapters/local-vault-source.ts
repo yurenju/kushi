@@ -2,11 +2,18 @@ import { type AsyncResult, err, fromPromise, ok } from "../lib/result/index.ts";
 import { fileSystemVault } from "./file-system-vault.ts";
 import { type OpenOutcome, OpenFailed, type VaultSource } from "./vault-source.ts";
 
-/** The part of `window` local mode needs; Chromium has it, other browsers do not. */
+declare global {
+  interface Window {
+    /** File System Access: Chromium has it, other browsers do not. */
+    showDirectoryPicker?: (options: {
+      mode: "read" | "readwrite";
+    }) => Promise<FileSystemDirectoryHandle>;
+  }
+}
+
+/** The part of `window` local mode needs, bound to it; undefined where the browser lacks it. */
 export type DirectoryPicker = {
-  readonly showDirectoryPicker?: (options: {
-    mode: "read" | "readwrite";
-  }) => Promise<FileSystemDirectoryHandle>;
+  readonly showDirectoryPicker: Window["showDirectoryPicker"] | undefined;
 };
 
 /** The picker closed without a folder. */

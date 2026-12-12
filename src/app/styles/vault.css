@@ -1,0 +1,102 @@
+/* EmptyVault, AppShell's sidebar, FileTree (docs/design-system.md). */
+
+/* EmptyVault: the whole screen, only what can be done, in the middle. */
+.empty-vault {
+  box-sizing: border-box;
+  min-block-size: 100dvh;
+  padding: var(--space-6);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-4);
+  font: var(--ui-body);
+  color: var(--ink-muted);
+  text-align: center;
+
+  & p {
+    margin: 0;
+  }
+}
+
+/* The sidebar is a fixed column, not a layer over the text. */
+.app-shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  min-block-size: 100dvh;
+}
+
+.sidebar {
+  position: sticky;
+  inset-block-start: 0;
+  block-size: 100dvh;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-2);
+  border-inline-end: 1px solid var(--line);
+  background: var(--paper-sunk);
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
+}
+
+/* "Pick a note" and "not found": one faint sentence where the text starts. */
+.main-hint {
+  box-sizing: border-box;
+  max-inline-size: var(--measure);
+  margin: 0 auto;
+  padding: var(--space-6);
+  font: var(--ui-body);
+  color: var(--ink-meta);
+}
+
+.file-tree {
+  font: var(--ui-body);
+  color: var(--ink-muted);
+}
+
+.file-tree-level {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file-tree-row {
+  display: block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  padding-block: var(--space-1);
+  padding-inline-end: var(--space-2);
+  border: none;
+  border-radius: var(--radius-item);
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--label);
+  }
+
+  &[aria-current="page"] {
+    background: var(--label);
+    color: var(--ink);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+}
+
+/* Files that are not notes are listed, but cannot be opened yet. */
+.file-tree-other {
+  cursor: default;
+
+  &:hover {
+    background: none;
+  }
+}

@@ -114,10 +114,11 @@ const layerOf = (srcRelative: string): number | undefined => {
   return index === -1 ? undefined : index;
 };
 
+// oxlint passes native paths, but accept either separator so the rule (and its
+// tests, which use POSIX paths) behave the same on Windows.
 const findSrcRoot = (filename: string): string | undefined => {
-  const marker = `${path.sep}src${path.sep}`;
-  const at = filename.lastIndexOf(marker);
-  return at === -1 ? undefined : filename.slice(0, at + marker.length - 1);
+  const at = filename.replaceAll("\\", "/").lastIndexOf("/src/");
+  return at === -1 ? undefined : filename.slice(0, at + "/src".length);
 };
 
 const layerImports: Rule = {

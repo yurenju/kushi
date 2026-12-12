@@ -17,6 +17,14 @@ const commitSha =
     ? shaFromEnv
     : execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 
+// Playwright ships only an x64 Chromium for Windows. On Windows on ARM it runs
+// emulated and misses the editor's frame budget (editor.performance.test.ts),
+// so there the browser tests use the native Edge, which is Chromium too.
+const testBrowser =
+  process.platform === "win32" && process.arch === "arm64"
+    ? playwright({ launchOptions: { channel: "msedge" } })
+    : playwright();
+
 // The manifest and theme-color cannot use CSS variables, so they take the
 // colours from tokens.css at build time. The manifest takes one colour: light.
 const tokens = readTokensCss();
@@ -133,7 +141,7 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright(),
+            provider: testBrowser,
             instances: [{ browser: "chromium" }],
           },
         },

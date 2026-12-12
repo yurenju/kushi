@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { binPath, spawnPlan } from "../command.ts";
 import { parseState, type CommandOutcome, type HookOutput, type StopState } from "./decisions.ts";
 
 /** The hook event Claude Code sends on stdin. Unknown shapes read as an empty object. */
@@ -66,19 +67,23 @@ export const runCommand = (
   command: string,
   args: readonly string[],
 ): CommandOutcome => {
-  const result = spawnSync(command, args, {
+  const plan = spawnPlan(process.platform, command, args);
+  const result = spawnSync(plan.command, plan.args, {
     cwd,
+    shell: plan.shell,
     encoding: "utf8",
     env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" },
   });
-  return { passed: result.status === 0, output: `${result.stdout}${result.stderr}`.trim() };
+  // A command that could not start has no output of its own; say why instead.
+  const output =
+    result.error === undefined ? `${result.stdout}${result.stderr}` : String(result.error);
+  return { passed: result.status === 0, output: output.trim() };
 };
 
 export const runFastCheck = (cwd: string): CommandOutcome =>
   runCommand(cwd, process.execPath, ["scripts/check.ts", "--fast"]);
 
-export const bin = (dir: string, name: string): string =>
-  path.join(dir, "node_modules", ".bin", name);
+export const bin = (dir: string, name: string): string => binPath(process.platform, dir, name);
 
 /**
  * A hash of every unignored file in the working tree, tracked or not: the

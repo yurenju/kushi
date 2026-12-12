@@ -1,0 +1,4 @@
+# Check text files out with LF on every OS. oxfmt and the route generator
+# write LF, so with core.autocrlf=true (the Git for Windows default) every
+# file they touch would otherwise show up as modified.
+* text=auto eol=lf

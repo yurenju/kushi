@@ -52,8 +52,18 @@ export class VaultAccessFailed {
   constructor(readonly cause: unknown) {}
 }
 
+/**
+ * The file is not the version a write was based on: something outside
+ * Kushi changed it since Kushi last read or wrote it.
+ */
+export class ChangedOutside {
+  readonly _tag = "ChangedOutside";
+  constructor(readonly path: NotePath) {}
+}
+
 export type ListTreeError = VaultAccessFailed;
 export type ReadNoteError = FileNotFound | NotUtf8 | VaultAccessFailed;
+export type WriteNoteError = ChangedOutside | FileNotFound | VaultAccessFailed;
 
 /**
  * A vault as an adapter (轉接器) offers it. Adapters report every entry as
@@ -67,4 +77,14 @@ export interface Vault {
   readonly listTree: () => AsyncResult<readonly VaultEntry[], ListTreeError>;
   /** The text and version of the file at `path`. */
   readonly readNote: (path: NotePath) => AsyncResult<NoteFile, ReadNoteError>;
+  /**
+   * Replaces the text of the existing file at `path`, stored as UTF-8 (a
+   * leading U+FEFF becomes a BOM), only if the file is still at `expected`,
+   * the version Kushi last read or wrote. Gives the file's new version.
+   */
+  readonly writeNote: (
+    path: NotePath,
+    text: string,
+    expected: FileVersion,
+  ) => AsyncResult<FileVersion, WriteNoteError>;
 }

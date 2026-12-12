@@ -1,13 +1,23 @@
 import {
+  ChangedOutside,
   childPath,
   FileNotFound,
+  type FileVersion,
   type NotePath,
   NotUtf8,
   type Vault,
   VaultAccessFailed,
   type VaultEntry,
 } from "../core/vault/index.ts";
-import { type AsyncResult, fromPromise, gen, tryCatch } from "../lib/result/index.ts";
+import {
+  type AsyncResult,
+  err,
+  fromPromise,
+  gen,
+  ok,
+  type Result,
+  tryCatch,
+} from "../lib/result/index.ts";
 
 /** What File System Access throws when a path is missing or names the wrong kind of entry. */
 const isMissing = (cause: unknown): boolean =>
@@ -36,11 +46,11 @@ const collect = async (root: FileSystemDirectoryHandle): Promise<VaultEntry[]> =
   return entries;
 };
 
-/** Follows `path` from `root` to its file; a missing step is FileNotFound. */
-const fileAt = async (
+/** Follows `path` from `root` to its file's handle; a missing step is FileNotFound. */
+const handleAt = async (
   root: FileSystemDirectoryHandle,
   path: NotePath,
-): AsyncResult<File, FileNotFound | VaultAccessFailed> => {
+): AsyncResult<FileSystemFileHandle, FileNotFound | VaultAccessFailed> => {
   const segments = path.split("/");
   const name = segments.pop() ?? "";
   const toError = (cause: unknown) =>
@@ -51,9 +61,47 @@ const fileAt = async (
     if (next._tag === "Err") return next;
     folder = next.value;
   }
-  const handle = await fromPromise(() => folder.getFileHandle(name), toError);
-  if (handle._tag === "Err") return handle;
-  return fromPromise(() => handle.value.getFile(), toError);
+  return fromPromise(() => folder.getFileHandle(name), toError);
+};
+
+/** The file at `path` as it is now. */
+const fileAt = (root: FileSystemDirectoryHandle, path: NotePath) =>
+  gen(async function* () {
+    const handle = yield* await handleAt(root, path);
+    return yield* await fromPromise(
+      () => handle.getFile(),
+      (cause) => (isMissing(cause) ? new FileNotFound(path) : new VaultAccessFailed(cause)),
+    );
+  });
+
+const versionOf = (file: File): FileVersion => ({
+  modifiedAt: file.lastModified,
+  size: file.size,
+});
+
+/** Ok when the file is still at the version a write was based on. */
+const unchangedSince = (
+  path: NotePath,
+  current: FileVersion,
+  expected: FileVersion,
+): Result<void, ChangedOutside> =>
+  current.modifiedAt === expected.modifiedAt && current.size === expected.size
+    ? ok(undefined)
+    : err(new ChangedOutside(path));
+
+/** Replaces the file's bytes; the browser swaps them in only once all are written. */
+const replaceBytes = async (
+  handle: FileSystemFileHandle,
+  bytes: Uint8Array<ArrayBuffer>,
+): Promise<void> => {
+  const writable = await handle.createWritable();
+  await writable.write(bytes).then(
+    () => writable.close(),
+    async (cause: unknown) => {
+      await writable.abort();
+      return Promise.reject(cause);
+    },
+  );
 };
 
 /**
@@ -80,6 +128,16 @@ export const fileSystemVault = (root: FileSystemDirectoryHandle): Vault => ({
         () => decoder.decode(bytes),
         () => new NotUtf8(path),
       );
-      return { text, version: { modifiedAt: file.lastModified, size: file.size } };
+      return { text, version: versionOf(file) };
+    }),
+  writeNote: (path, text, expected) =>
+    gen(async function* () {
+      const handle = yield* await handleAt(root, path);
+      const toError = (cause: unknown) =>
+        isMissing(cause) ? new FileNotFound(path) : new VaultAccessFailed(cause);
+      const current = versionOf(yield* await fromPromise(() => handle.getFile(), toError));
+      yield* unchangedSince(path, current, expected);
+      yield* await fromPromise(() => replaceBytes(handle, new TextEncoder().encode(text)), toError);
+      return versionOf(yield* await fromPromise(() => handle.getFile(), toError));
     }),
 });

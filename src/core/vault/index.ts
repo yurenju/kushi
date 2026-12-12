@@ -8,6 +8,7 @@ export {
   parseNotePath,
 } from "./note-path.ts";
 export {
+  ChangedOutside,
   type FileVersion,
   FileNotFound,
   type ListTreeError,
@@ -19,4 +20,5 @@ export {
   type VaultEntry,
   type VaultFile,
   type VaultFolder,
+  type WriteNoteError,
 } from "./vault.ts";

@@ -1,0 +1,108 @@
+import type { AsyncResult } from "../../lib/result/index.ts";
+import type { NotePath } from "./note-path.ts";
+
+/** A file in the vault, a note or not. */
+export type VaultFile = {
+  readonly kind: "file";
+  readonly name: string;
+  readonly path: NotePath;
+};
+
+/** A folder in the vault, with everything inside it. */
+export type VaultFolder = {
+  readonly kind: "folder";
+  readonly name: string;
+  readonly path: NotePath;
+  readonly children: readonly VaultEntry[];
+};
+
+export type VaultEntry = VaultFile | VaultFolder;
+
+/**
+ * Which version of a file was read: its modification time and size in
+ * bytes. A later write compares it with the file's current version to tell
+ * whether the file was changed outside Kushi.
+ */
+export type FileVersion = {
+  readonly modifiedAt: number;
+  readonly size: number;
+};
+
+/** Whether two versions are the same version of a file. */
+export const sameVersion = (a: FileVersion, b: FileVersion): boolean =>
+  a.modifiedAt === b.modifiedAt && a.size === b.size;
+
+/** A note as read: its text, byte for byte (a BOM stays as U+FEFF), and its version. */
+export type NoteFile = {
+  readonly text: string;
+  readonly version: FileVersion;
+};
+
+/** Nothing at that path, or a folder where a file was expected. */
+export class FileNotFound {
+  readonly _tag = "FileNotFound";
+  constructor(readonly path: NotePath) {}
+}
+
+/** The file is not valid UTF-8, so it cannot be opened as text. */
+export class NotUtf8 {
+  readonly _tag = "NotUtf8";
+  constructor(readonly path: NotePath) {}
+}
+
+/** The storage refused or failed: permission taken back, an I/O error. */
+export class VaultAccessFailed {
+  readonly _tag = "VaultAccessFailed";
+  constructor(readonly cause: unknown) {}
+}
+
+/**
+ * The file is not the version a write was based on: something outside
+ * Kushi changed it since Kushi last read or wrote it.
+ */
+export class ChangedOutside {
+  readonly _tag = "ChangedOutside";
+  constructor(readonly path: NotePath) {}
+}
+
+/** Something is already at the path a new note was to be created at. */
+export class AlreadyExists {
+  readonly _tag = "AlreadyExists";
+  constructor(readonly path: NotePath) {}
+}
+
+export type ListTreeError = VaultAccessFailed;
+export type ReadNoteError = FileNotFound | NotUtf8 | VaultAccessFailed;
+export type WriteNoteError = ChangedOutside | FileNotFound | VaultAccessFailed;
+/** FileNotFound: a file stands where one of the folders above the note should be. */
+export type CreateNoteError = AlreadyExists | FileNotFound | VaultAccessFailed;
+
+/**
+ * A vault as an adapter (轉接器) offers it. Adapters report every entry as
+ * it is, dot entries included, in any order; `visibleTree` decides what
+ * the file tree shows.
+ */
+export interface Vault {
+  /** The vault's folder name. */
+  readonly name: string;
+  /** Every folder and file in the vault, nested. */
+  readonly listTree: () => AsyncResult<readonly VaultEntry[], ListTreeError>;
+  /** The text and version of the file at `path`. */
+  readonly readNote: (path: NotePath) => AsyncResult<NoteFile, ReadNoteError>;
+  /**
+   * Replaces the text of the existing file at `path`, stored as UTF-8 (a
+   * leading U+FEFF becomes a BOM), only if the file is still at `expected`,
+   * the version Kushi last read or wrote. Gives the file's new version.
+   */
+  readonly writeNote: (
+    path: NotePath,
+    text: string,
+    expected: FileVersion,
+  ) => AsyncResult<FileVersion, WriteNoteError>;
+  /**
+   * Creates a file at `path` holding `text`, stored like `writeNote` does,
+   * along with the folders above it that are missing. Never writes over
+   * anything already there. Gives the new file's version.
+   */
+  readonly createNote: (path: NotePath, text: string) => AsyncResult<FileVersion, CreateNoteError>;
+}

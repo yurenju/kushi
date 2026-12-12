@@ -135,7 +135,7 @@ export const redo = (history: History): { history: History; edit: Edit } | undef
 };
 
 /** Whether `edit` changed any line, its text or its ending. */
-const changesText = (before: EditorState, { state, change }: Edit): boolean => {
+export const changesText = (before: EditorState, { state, change }: Edit): boolean => {
   if (change.removed !== change.inserted) return true;
   for (let index = change.from; index < change.from + change.removed; index++) {
     const old = before.note.lines[index];

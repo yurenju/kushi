@@ -1,12 +1,14 @@
+import { createMemoryVault, type MemoryVault } from "./memory-vault.ts";
+
 /**
- * The note `/` opens with: about two thousand characters of real-sounding
+ * The sample note, a fixture for tests and screenshots: about two thousand characters of real-sounding
  * writing that touches every case the editor has to get right (frontmatter,
  * headings, mixed Chinese and English, emphasis, inline code, highlight and
  * strikethrough, dividers (one right under a paragraph), a table, lists
  * (nested, ordered, with continuation lines), task lines (done, not done,
  * nested), quotes (nested, with a list and a callout), a code block, long wrapping
  * paragraphs, line breaks, runs of blank lines, and Markdown that is not
- * rendered yet). Reloading the page starts from it again.
+ * rendered yet).
  */
 export const SAMPLE_NOTE = `---
 title: 在咖啡店寫字的一年
@@ -136,3 +138,31 @@ rsync -av --delete ~/notes/ /Volumes/backup/notes/ --exclude ".DS_Store" --exclu
 
 最後記一件小事：咖啡店的老闆上個月換了新的豆子，酸味比較明亮，**我還在習慣**。也許明年的這個時候，我會覺得以前的豆子太苦了也說不定。
 `;
+
+/** Where the sample note sits in the sample vault. */
+export const SAMPLE_NOTE_PATH = "在咖啡店寫字的一年.md";
+
+/**
+ * A small vault to open the app on without a real folder: the sample note,
+ * nested folders, files that are not notes, a hidden `.obsidian`, an empty
+ * folder, numbered names that sort by value, and a long name.
+ */
+export const createSampleVault = (): MemoryVault =>
+  createMemoryVault({
+    name: "我的筆記",
+    files: {
+      [SAMPLE_NOTE_PATH]: SAMPLE_NOTE,
+      "日記/2026-12-9.md": "# 2026-12-9\n\n週二，下雨。\n",
+      "日記/2026-12-10.md": "# 2026-12-10\n\n今天把側欄做出來了。\n",
+      "日記/2026-12-11.md": "# 2026-12-11\n",
+      "專案/Kushi/設計.md": "# 設計\n\n一切從筆記出發。\n",
+      "專案/Kushi/白板.canvas": "{}",
+      "專案/讀書會/第 2 次.md": "# 第 2 次\n",
+      "專案/讀書會/第 10 次.md": "# 第 10 次\n",
+      "附件/咖啡豆.jpg": "",
+      "一個名字很長很長很長很長很長很長的筆記，長到側欄放不下.md": "# 長名字\n",
+      "README.md": "# 我的筆記\n",
+      ".obsidian/app.json": "{}",
+    },
+    folders: ["收件匣"],
+  });

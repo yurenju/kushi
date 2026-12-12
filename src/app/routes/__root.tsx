@@ -1,13 +1,26 @@
-import { createRootRoute, Link, Outlet } from "@tanstack/react-router";
-import { useContext } from "react";
+import { createRootRouteWithContext, Link, useNavigate } from "@tanstack/react-router";
+import { useContext, useEffect, useState } from "react";
 import "../styles/fonts.css";
 import "../styles/tokens.css";
 import "../styles/base.css";
+import "../styles/vault.css";
+import "../styles/notice.css";
+import "../styles/shell.css";
+import type { VaultStart } from "../../adapters/vault-source.ts";
+import { type AutosaveGroup, type Clock, createAutosaveGroup } from "../../core/saving/index.ts";
+import type { Vault } from "../../core/vault/index.ts";
+import { match, unreachable } from "../../lib/result/index.ts";
+import type { AppRouterContext } from "../router.tsx";
+import { VaultShell } from "../shell/vault-shell.tsx";
 import { ThemeToggle } from "../theme/theme-toggle.tsx";
 import { resetApp } from "../update/reset.ts";
 import { UpdateBar } from "../update/update-bar.tsx";
 import { UpdaterContext } from "../update/update-context.ts";
 import { VersionPanel } from "../update/version-panel.tsx";
+import { createNotices, type Notices, NoticesContext } from "../notice/notices.ts";
+import { EmptyVault } from "../vault/empty-vault.tsx";
+import { SavingContext } from "../vault/saving-context.ts";
+import { createTreeListing, type TreeListing, TreeListingContext } from "../vault/tree-listing.ts";
 
 const NotFound = () => (
   <>
@@ -20,13 +33,156 @@ const NotFound = () => (
 
 const reloadPage = (): void => location.reload();
 
+/** An open vault, with the autosaves of its open notes and the notices about them. */
+type OpenVault = {
+  readonly _tag: "Ready";
+  readonly vault: Vault;
+  readonly autosaves: AutosaveGroup;
+  readonly notices: Notices;
+  readonly treeListing: TreeListing;
+};
+
+/** Until the source has answered, nothing is shown. */
+type VaultState =
+  | Exclude<VaultStart, { readonly _tag: "Ready" }>
+  | OpenVault
+  | { readonly _tag: "Starting" };
+
+const openVault = (vault: Vault, clock: Clock): OpenVault => ({
+  _tag: "Ready",
+  vault,
+  autosaves: createAutosaveGroup(),
+  notices: createNotices(clock),
+  treeListing: createTreeListing(),
+});
+
+/**
+ * Writes the open vault's notes at once when the page is hidden, and has
+ * the browser confirm leaving while a change is not written.
+ */
+const useSaveOnLeaving = (autosaves: AutosaveGroup | undefined) => {
+  useEffect(() => {
+    if (autosaves === undefined) return undefined;
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") void autosaves.flush();
+    };
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (autosaves.pending()) event.preventDefault();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
+  }, [autosaves]);
+};
+
+/** The writing screen once a vault is open, or EmptyVault until then. */
+const Workspace = () => {
+  const { vaultSource, clock } = Route.useRouteContext();
+  const navigate = useNavigate();
+  const [state, setState] = useState<VaultState>({ _tag: "Starting" });
+  // Bumped on each switch, so nothing shown for the last vault carries over.
+  const [generation, setGeneration] = useState(0);
+  const autosaves = state._tag === "Ready" ? state.autosaves : undefined;
+  useSaveOnLeaving(autosaves);
+
+  useEffect(() => {
+    let live = true;
+    void vaultSource.start().then((start) => {
+      if (live) setState(start._tag === "Ready" ? openVault(start.vault, clock) : start);
+    });
+    return () => {
+      live = false;
+    };
+  }, [vaultSource, clock]);
+
+  /**
+   * Switches to `vault`, once every change in the vault open now is written;
+   * `beforeSwitch` runs between the two, e.g. to leave the last vault's note.
+   * A change that cannot be written keeps the vault open now, with the
+   * change and the notice that says it was not written.
+   */
+  const switchTo = async (vault: Vault, beforeSwitch?: () => Promise<void>) => {
+    await autosaves?.flush();
+    if (autosaves?.pending() === true) return;
+    await beforeSwitch?.();
+    setState(openVault(vault, clock));
+    setGeneration((count) => count + 1);
+  };
+
+  const open = async (beforeSwitch?: () => Promise<void>) => {
+    const opened = await vaultSource.open();
+    await match(opened, {
+      Ok: async ({ value }) => {
+        if (value._tag === "Opened") await switchTo(value.vault, beforeSwitch);
+      },
+      // The picker could not open; the screen stays as it was, to try again.
+      Err: async () => undefined,
+    });
+  };
+
+  /** 開啟其他目錄: the new vault opens at `/`, since its notes are not the last one's. */
+  const openOther = () => open(() => navigate({ to: "/" }));
+
+  const resume = async () => {
+    const resumed = await vaultSource.resume();
+    switch (resumed._tag) {
+      case "Resumed":
+        setState(openVault(resumed.vault, clock));
+        return;
+      // Refused: the screen stays as it was, to ask again.
+      case "Denied":
+        return;
+      case "Gone":
+        setState({ _tag: "NoVault" });
+        return;
+      default:
+        unreachable(resumed);
+    }
+  };
+
+  switch (state._tag) {
+    case "Starting":
+      return null;
+    case "Unsupported":
+      return <EmptyVault kind="unsupported" />;
+    case "NoVault":
+      return <EmptyVault kind="open" onOpen={() => void open()} />;
+    case "NeedsPermission":
+      return (
+        <EmptyVault
+          kind="resume"
+          name={state.name}
+          onResume={() => void resume()}
+          onOpen={() => void open()}
+        />
+      );
+    case "Ready":
+      return (
+        <SavingContext value={{ autosaves: state.autosaves, clock }}>
+          <NoticesContext value={state.notices}>
+            <TreeListingContext value={state.treeListing}>
+              <VaultShell
+                key={generation}
+                vault={state.vault}
+                onOpenOther={() => void openOther()}
+              />
+            </TreeListingContext>
+          </NoticesContext>
+        </SavingContext>
+      );
+    default:
+      return unreachable(state);
+  }
+};
+
 const AppShell = () => {
   const updater = useContext(UpdaterContext);
   return (
     <>
-      <main>
-        <Outlet />
-      </main>
+      <Workspace />
       {updater !== undefined && <UpdateBar updater={updater} />}
       <footer className="page-corner">
         <ThemeToggle />
@@ -40,7 +196,7 @@ const AppShell = () => {
   );
 };
 
-export const Route = createRootRoute({
+export const Route = createRootRouteWithContext<AppRouterContext>()({
   component: AppShell,
   notFoundComponent: NotFound,
 });

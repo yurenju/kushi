@@ -1,0 +1,30 @@
+export { visibleTree } from "./file-tree.ts";
+export {
+  childPath,
+  foldersAbove,
+  InvalidNotePath,
+  isNote,
+  nameOf,
+  type NotePath,
+  parseNotePath,
+  splitExtension,
+  withoutNoteExtension,
+} from "./note-path.ts";
+export {
+  AlreadyExists,
+  ChangedOutside,
+  type CreateNoteError,
+  type FileVersion,
+  FileNotFound,
+  type ListTreeError,
+  type NoteFile,
+  NotUtf8,
+  type ReadNoteError,
+  sameVersion,
+  type Vault,
+  VaultAccessFailed,
+  type VaultEntry,
+  type VaultFile,
+  type VaultFolder,
+  type WriteNoteError,
+} from "./vault.ts";

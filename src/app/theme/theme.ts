@@ -6,7 +6,7 @@
  * index.html applies the stored override before first paint with its own
  * copy of the key; keep the two in sync.
  */
-import { match, tryCatch } from "../../lib/result/index.ts";
+import { readSetting, writeSetting } from "../storage/local-settings.ts";
 
 export const THEME_STORAGE_KEY = "kushi-theme";
 
@@ -18,38 +18,17 @@ const darkQuery = () => matchMedia("(prefers-color-scheme: dark)");
 
 const systemTheme = (): Theme => (darkQuery().matches ? "dark" : "light");
 
-/** localStorage threw: site data is blocked, or the quota is full. */
-class StorageUnavailable {
-  readonly _tag = "StorageUnavailable";
-  constructor(readonly cause: unknown) {}
-}
-
 /** The stored override, or undefined when there is none or storage is unavailable. */
-const storedTheme = (): Theme | undefined =>
-  match(
-    tryCatch(
-      () => localStorage.getItem(THEME_STORAGE_KEY),
-      (cause) => new StorageUnavailable(cause),
-    ),
-    {
-      Ok: ({ value }) => (isTheme(value) ? value : undefined),
-      Err: () => undefined,
-    },
-  );
+const storedTheme = (): Theme | undefined => {
+  const stored = readSetting(THEME_STORAGE_KEY);
+  return isTheme(stored) ? stored : undefined;
+};
 
 /**
  * Stores the override, or removes it. Without storage the choice is only
  * not remembered across loads; the theme still applies.
  */
-const storeTheme = (theme: Theme | undefined): void => {
-  tryCatch(
-    () =>
-      theme === undefined
-        ? localStorage.removeItem(THEME_STORAGE_KEY)
-        : localStorage.setItem(THEME_STORAGE_KEY, theme),
-    (cause) => new StorageUnavailable(cause),
-  );
-};
+const storeTheme = (theme: Theme | undefined): void => writeSetting(THEME_STORAGE_KEY, theme);
 
 const setOverride = (theme: Theme | undefined): void => {
   const { dataset } = document.documentElement;

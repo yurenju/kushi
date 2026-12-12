@@ -1,0 +1,62 @@
+import { err, ok, panic, type Result } from "../../lib/result/index.ts";
+
+declare const notePathBrand: unique symbol;
+
+/**
+ * Where an entry sits in the vault: relative to its root, `/`-separated,
+ * extension included, for example `日記/2026-12-10.md` (GLOSSARY: 筆記路徑).
+ * Folders have one too. Only `parseNotePath` and adapters listing a real
+ * vault make them.
+ */
+export type NotePath = string & { readonly [notePathBrand]: true };
+
+/** A string that cannot name anything inside a vault. */
+export class InvalidNotePath {
+  readonly _tag = "InvalidNotePath";
+  constructor(readonly raw: string) {}
+}
+
+/**
+ * Parses a path from outside (the address bar, a link) into a `NotePath`:
+ * non-empty segments, no leading or trailing `/`, no `.` or `..`, no `\`.
+ */
+export const parseNotePath = (raw: string): Result<NotePath, InvalidNotePath> =>
+  isNotePath(raw) ? ok(raw) : err(new InvalidNotePath(raw));
+
+const isNotePath = (raw: string): raw is NotePath =>
+  raw !== "" &&
+  !raw.includes("\\") &&
+  raw.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
+
+/** The last segment of a path: the file or folder name. */
+export const nameOf = (path: NotePath): string => path.slice(path.lastIndexOf("/") + 1);
+
+/** The path of `name` inside the folder at `parent` (the root when undefined). */
+export const childPath = (parent: NotePath | undefined, name: string): NotePath => {
+  const path = parent === undefined ? name : `${parent}/${name}`;
+  return isNotePath(path) ? path : panic(`"${name}" is not a file or folder name`);
+};
+
+/** Every folder above `path`, outermost first: `a/b/c.md` → `a`, `a/b`. */
+export const foldersAbove = (path: NotePath): NotePath[] => {
+  const folders: NotePath[] = [];
+  for (const segment of path.split("/").slice(0, -1)) {
+    folders.push(childPath(folders.at(-1), segment));
+  }
+  return folders;
+};
+
+const NOTE_EXTENSION = ".md";
+
+/** Whether the file at `path` is a note, which Kushi can open: a Markdown file. */
+export const isNote = (path: string): boolean => path.endsWith(NOTE_EXTENSION);
+
+/** A note's name as Kushi says it, without `.md`: `散步.md` → `散步`. Other names stay whole. */
+export const withoutNoteExtension = (name: string): string =>
+  isNote(name) ? name.slice(0, -NOTE_EXTENSION.length) : name;
+
+/** `日記.md` → `日記` and `.md`; a name with no extension, or a dot file, stays whole. */
+export const splitExtension = (name: string): readonly [string, string] => {
+  const dot = name.lastIndexOf(".");
+  return dot <= 0 ? [name, ""] : [name.slice(0, dot), name.slice(dot)];
+};

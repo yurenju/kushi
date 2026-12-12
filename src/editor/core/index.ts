@@ -55,6 +55,7 @@ export {
   selectionTouches,
 } from "./selection.ts";
 export {
+  changesText,
   editKindOf,
   type EditKind,
   emptyHistory,

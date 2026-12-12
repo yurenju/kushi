@@ -100,7 +100,7 @@ const editAndSave = (
       key: failedKey,
       tone: "danger",
       text: `「${shownName(path)}」沒有存進去。`,
-      action: { label: "再試一次", run: () => void flush() },
+      action: { label: "再試一次", run: () => void tracked.flush() },
     });
     return false;
   };
@@ -121,20 +121,14 @@ const editAndSave = (
       });
     },
   });
-  const untrack = autosaves.track(autosave);
+  const tracked = autosaves.track(autosave);
   let unsubscribe = view.onTextChange(autosave.changed);
-
-  /** Writes now; a closed note stops being tracked once nothing is left to write. */
-  const flush = async () => {
-    await autosave.flush();
-    if (closedWith !== undefined && !autosave.pending()) untrack();
-  };
 
   return () => {
     unsubscribe();
     closedWith = view.text();
     view.destroy();
-    void flush();
+    void tracked.close();
   };
 };
 

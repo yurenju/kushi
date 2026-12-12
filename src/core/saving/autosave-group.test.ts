@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { createAutosave } from "./autosave.ts";
 import { createAutosaveGroup } from "./autosave-group.ts";
 import { createManualClock } from "./manual-clock.ts";
@@ -37,13 +37,73 @@ test("flushing the group writes every note it holds at once", async () => {
   expect(group.pending()).toBe(false);
 });
 
-test("a note no longer tracked is left out", async () => {
-  const group = createAutosaveGroup();
-  const a = note();
-  const untrack = group.track(a.autosave);
-  untrack();
-  a.type("甲");
-  expect(group.pending()).toBe(false);
-  await group.flush();
-  expect(a.written).toEqual([]);
+describe("a closed note", () => {
+  /** A note whose writes fail until `failing` is set false. */
+  const failingNote = () => {
+    const state = { failing: true };
+    const written: string[] = [];
+    let text = "";
+    const autosave = createAutosave({
+      clock: createManualClock(),
+      write: async () => {
+        if (state.failing) return false;
+        written.push(text);
+        return true;
+      },
+    });
+    const type = (next: string) => {
+      text = next;
+      autosave.changed();
+    };
+    return { autosave, state, type, written };
+  };
+
+  test("is written and leaves the group when it closes", async () => {
+    const group = createAutosaveGroup();
+    const a = note();
+    const tracked = group.track(a.autosave);
+    a.type("甲");
+    await tracked.close();
+    expect(a.written).toEqual(["甲"]);
+    a.type("乙");
+    await group.flush();
+    expect(a.written).toEqual(["甲"]);
+  });
+
+  test("whose write failed stays until a retry writes it, then leaves", async () => {
+    const group = createAutosaveGroup();
+    const a = failingNote();
+    const tracked = group.track(a.autosave);
+    a.type("甲");
+    await tracked.close();
+    expect(group.pending()).toBe(true);
+    a.state.failing = false;
+    await tracked.flush();
+    expect(a.written).toEqual(["甲"]);
+    a.type("乙");
+    expect(group.pending()).toBe(false);
+  });
+
+  test("whose write failed leaves once a flush of the group writes it", async () => {
+    const group = createAutosaveGroup();
+    const a = failingNote();
+    const tracked = group.track(a.autosave);
+    a.type("甲");
+    await tracked.close();
+    a.state.failing = false;
+    await group.flush();
+    expect(a.written).toEqual(["甲"]);
+    a.type("乙");
+    expect(group.pending()).toBe(false);
+  });
+
+  test("an open note stays after its flush", async () => {
+    const group = createAutosaveGroup();
+    const a = note();
+    const tracked = group.track(a.autosave);
+    a.type("甲");
+    await tracked.flush();
+    a.type("乙");
+    expect(group.pending()).toBe(true);
+  });
 });

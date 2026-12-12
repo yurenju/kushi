@@ -1,0 +1,81 @@
+import { err, match, ok, panic } from "../../lib/result/index.ts";
+import { childPath, type NotePath, nameOf, parseNotePath } from "./note-path.ts";
+import { type FileVersion, FileNotFound, type Vault, type VaultEntry } from "./vault.ts";
+
+/** The UTF-8 length of `text` in bytes, which is the size a file holding it has. */
+const utf8Size = (text: string): number => {
+  let size = 0;
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0;
+    size += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+  }
+  return size;
+};
+
+const parsePath = (raw: string): NotePath =>
+  match(parseNotePath(raw), {
+    Ok: ({ value }) => value,
+    Err: () => panic(`"${raw}" is not a path a memory vault can hold`),
+  });
+
+/** Every folder above `path`, outermost first: `a/b/c.md` → `a`, `a/b`. */
+const parentsOf = (path: string): string[] =>
+  path
+    .split("/")
+    .slice(0, -1)
+    .map((_, index, segments) => segments.slice(0, index + 1).join("/"));
+
+/** What a memory vault starts with: its name, files (text by path) and empty folders. */
+export type MemoryVaultSeed = {
+  readonly name: string;
+  readonly files: Readonly<Record<string, string>>;
+  readonly folders?: readonly string[];
+};
+
+/**
+ * A vault kept in memory, for tests and for looking at the app without a
+ * real folder. Behaves like the adapters for real storage (see
+ * `describeVaultContract`); later it will also let tests change files
+ * "outside Kushi" and make writes fail.
+ */
+export type MemoryVault = Vault;
+
+export const createMemoryVault = (seed: MemoryVaultSeed): MemoryVault => {
+  // A clock of its own: each change ticks it, so versions differ without real time.
+  let clock = 0;
+  const files = new Map<string, { text: string; version: FileVersion }>();
+  for (const [path, text] of Object.entries(seed.files)) {
+    parsePath(path);
+    clock += 1;
+    files.set(path, { text, version: { modifiedAt: clock, size: utf8Size(text) } });
+  }
+  const explicitFolders = (seed.folders ?? []).map(parsePath);
+
+  const folders = (): Set<string> =>
+    new Set([...explicitFolders, ...[...explicitFolders, ...files.keys()].flatMap(parentsOf)]);
+
+  const entriesIn = (parent: NotePath | undefined, allFolders: Set<string>): VaultEntry[] => {
+    const isChild = (path: string) =>
+      parent === undefined
+        ? !path.includes("/")
+        : path.startsWith(`${parent}/`) && !path.slice(parent.length + 1).includes("/");
+    const folderEntries = [...allFolders].filter(isChild).map((raw): VaultEntry => {
+      const path = childPath(parent, nameOf(parsePath(raw)));
+      return { kind: "folder", name: nameOf(path), path, children: entriesIn(path, allFolders) };
+    });
+    const fileEntries = [...files.keys()].filter(isChild).map((raw): VaultEntry => {
+      const path = parsePath(raw);
+      return { kind: "file", name: nameOf(path), path };
+    });
+    return [...folderEntries, ...fileEntries];
+  };
+
+  return {
+    name: seed.name,
+    listTree: async () => ok(entriesIn(undefined, folders())),
+    readNote: async (path) => {
+      const file = files.get(path);
+      return file === undefined ? err(new FileNotFound(path)) : ok({ ...file });
+    },
+  };
+};

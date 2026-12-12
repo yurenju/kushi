@@ -54,7 +54,7 @@ PowerShell 寫成 `$env:KUSHI_TEST_BROWSER = "firefox"; pnpm exec vitest run --p
 
 機器能確認的，自己先確認、先修好，再交給人。
 
-- **外觀**：改了 UI 或樣式，就用 `pnpm dev` 跑起來（網址加上 `?fake-vault=empty`、`ready`、`needs-permission` 或 `unsupported`，就用記憶體裡的範例筆記庫打開 app，不用點真的目錄選擇器；只在 `pnpm dev` 有效），用 Playwright 截圖，自己打開截圖看，對照 `docs/design-system.md`，有不對的先修，修完再截一次。淺色和深色都截（Playwright 的 `colorScheme`），也截出相關的狀態，例如游標停在某處、選取範圍、hover。要確認某個樣式有沒有生效，就截開和關兩個版本，再用 `getBoundingClientRect` 量出差距。最後把截圖交給人看（傳給使用者，或附在 PR 裡），附上你看過、修過什麼。
+- **外觀**：改了 UI 或樣式，就用 `pnpm dev` 跑起來（網址加上 `?fake-vault=empty`、`ready`、`needs-permission` 或 `unsupported`，就用記憶體裡的範例筆記庫打開 app，不用點真的目錄選擇器；只在 `pnpm dev` 有效；`ready` 時這個記憶體筆記庫也是 `globalThis.kushiDevVault`，可以在 Playwright 的 `page.evaluate` 裡用 `writeOutside`、`failWrites` 做出衝突和存檔失敗），用 Playwright 截圖，自己打開截圖看，對照 `docs/design-system.md`，有不對的先修，修完再截一次。淺色和深色都截（Playwright 的 `colorScheme`），也截出相關的狀態，例如游標停在某處、選取範圍、hover。要確認某個樣式有沒有生效，就截開和關兩個版本，再用 `getBoundingClientRect` 量出差距。最後把截圖交給人看（傳給使用者，或附在 PR 裡），附上你看過、修過什麼。
 - **操作**：點擊、按鍵、選取、剪貼簿、組字這類行為，用 Playwright 在真的頁面上操作一次，檢查結果。會重複用到的確認寫成瀏覽器測試；一次性的確認，script 放在 repo 外的暫存目錄。
 - **手感**才需要人親自試：打字的節奏和延遲感、真實輸入法的表現（候選視窗的位置與閃動、各平台的事件順序）、讀起來舒不舒服。報告或 PR 裡「需要人親自試」的項目只列這些。
 - repo 外的 script 解析不到 `playwright` 這個套件名稱，要用絕對路徑載入 repo 裡的：`import { chromium } from "<repo>/node_modules/playwright/index.mjs"`。

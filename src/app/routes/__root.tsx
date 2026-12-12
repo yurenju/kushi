@@ -1,27 +1,26 @@
-import { createRootRouteWithContext, Link, Outlet } from "@tanstack/react-router";
+import { createRootRouteWithContext, Link, useNavigate } from "@tanstack/react-router";
 import { useContext, useEffect, useState } from "react";
 import "../styles/fonts.css";
 import "../styles/tokens.css";
 import "../styles/base.css";
 import "../styles/vault.css";
 import "../styles/notice.css";
+import "../styles/shell.css";
 import type { VaultStart } from "../../adapters/vault-source.ts";
 import { type AutosaveGroup, type Clock, createAutosaveGroup } from "../../core/saving/index.ts";
 import type { Vault } from "../../core/vault/index.ts";
 import { match, unreachable } from "../../lib/result/index.ts";
 import type { AppRouterContext } from "../router.tsx";
+import { VaultShell } from "../shell/vault-shell.tsx";
 import { ThemeToggle } from "../theme/theme-toggle.tsx";
 import { resetApp } from "../update/reset.ts";
 import { UpdateBar } from "../update/update-bar.tsx";
 import { UpdaterContext } from "../update/update-context.ts";
 import { VersionPanel } from "../update/version-panel.tsx";
-import { NoticeArea } from "../notice/notice-area.tsx";
 import { createNotices, type Notices, NoticesContext } from "../notice/notices.ts";
 import { EmptyVault } from "../vault/empty-vault.tsx";
-import { FileTree } from "../vault/file-tree.tsx";
 import { SavingContext } from "../vault/saving-context.ts";
 import { createTreeListing, type TreeListing, TreeListingContext } from "../vault/tree-listing.ts";
-import { VaultContext } from "../vault/vault-context.ts";
 
 const NotFound = () => (
   <>
@@ -82,7 +81,10 @@ const useSaveOnLeaving = (autosaves: AutosaveGroup | undefined) => {
 /** The writing screen once a vault is open, or EmptyVault until then. */
 const Workspace = () => {
   const { vaultSource, clock } = Route.useRouteContext();
+  const navigate = useNavigate();
   const [state, setState] = useState<VaultState>({ _tag: "Starting" });
+  // Bumped on each switch, so nothing shown for the last vault carries over.
+  const [generation, setGeneration] = useState(0);
   const autosaves = state._tag === "Ready" ? state.autosaves : undefined;
   useSaveOnLeaving(autosaves);
 
@@ -96,22 +98,30 @@ const Workspace = () => {
     };
   }, [vaultSource, clock]);
 
-  /** Switches to `vault`, once every change in the vault open now is written. */
-  const switchTo = async (vault: Vault) => {
+  /**
+   * Switches to `vault`, once every change in the vault open now is written;
+   * `beforeSwitch` runs between the two, e.g. to leave the last vault's note.
+   */
+  const switchTo = async (vault: Vault, beforeSwitch?: () => Promise<void>) => {
     await autosaves?.flush();
+    await beforeSwitch?.();
     setState(openVault(vault, clock));
+    setGeneration((count) => count + 1);
   };
 
-  const open = async () => {
+  const open = async (beforeSwitch?: () => Promise<void>) => {
     const opened = await vaultSource.open();
     await match(opened, {
       Ok: async ({ value }) => {
-        if (value._tag === "Opened") await switchTo(value.vault);
+        if (value._tag === "Opened") await switchTo(value.vault, beforeSwitch);
       },
       // The picker could not open; the screen stays as it was, to try again.
       Err: async () => undefined,
     });
   };
+
+  /** 開啟其他目錄: the new vault opens at `/`, since its notes are not the last one's. */
+  const openOther = () => open(() => navigate({ to: "/" }));
 
   const resume = async () => {
     const resumed = await vaultSource.resume();
@@ -148,24 +158,18 @@ const Workspace = () => {
       );
     case "Ready":
       return (
-        <VaultContext value={state.vault}>
-          <SavingContext value={{ autosaves: state.autosaves, clock }}>
-            <NoticesContext value={state.notices}>
-              <TreeListingContext value={state.treeListing}>
-                <div className="app-shell">
-                  <aside className="sidebar">
-                    <FileTree />
-                  </aside>
-                  <main className="app-main">
-                    <Outlet />
-                  </main>
-                </div>
-                {/* Immersion comes with the top bar (#61); until then, never immersed. */}
-                <NoticeArea notices={state.notices} immersed={false} />
-              </TreeListingContext>
-            </NoticesContext>
-          </SavingContext>
-        </VaultContext>
+        <SavingContext value={{ autosaves: state.autosaves, clock }}>
+          <NoticesContext value={state.notices}>
+            <TreeListingContext value={state.treeListing}>
+              <VaultShell
+                key={generation}
+                vault={state.vault}
+                notices={state.notices}
+                onOpenOther={() => void openOther()}
+              />
+            </TreeListingContext>
+          </NoticesContext>
+        </SavingContext>
       );
     default:
       return unreachable(state);

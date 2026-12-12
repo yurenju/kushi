@@ -6,10 +6,7 @@ import { createMemoryVault, type MemoryVault } from "../core/vault/memory-vault.
 import { panic } from "../lib/result/index.ts";
 import { renderApp, unmountApps } from "./testing.tsx";
 
-afterEach(() => {
-  unmountApps();
-  document.body.replaceChildren();
-});
+afterEach(unmountApps);
 
 const diary = () =>
   createMemoryVault({

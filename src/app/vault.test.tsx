@@ -206,10 +206,17 @@ describe("the file tree from the keyboard", () => {
     return element instanceof HTMLElement ? element.dataset["entryPath"] : undefined;
   };
 
+  /** Tabs past the top bar's ☰ and ⋯ into the tree. */
+  const tabIntoTree = async () => {
+    await userEvent.tab();
+    await userEvent.tab();
+    await userEvent.tab();
+  };
+
   test("is one Tab stop, on the first row at first", async () => {
     await renderApp("/", sampleReady());
     await expect.element(tree()).toBeVisible();
-    await userEvent.tab();
+    await tabIntoTree();
     expect(focused()).toBe("日記");
     await userEvent.tab();
     expect(tree().element().contains(document.activeElement)).toBe(false);
@@ -230,7 +237,7 @@ describe("the file tree from the keyboard", () => {
 
   test("→ opens a folder, then goes into it; ← goes back up, then closes it", async () => {
     await renderApp("/", sampleReady());
-    await userEvent.tab();
+    await tabIntoTree();
     await userEvent.keyboard("{ArrowRight}");
     await expect.element(row("日記")).toHaveAttribute("aria-expanded", "true");
     expect(focused()).toBe("日記");
@@ -244,7 +251,7 @@ describe("the file tree from the keyboard", () => {
 
   test("Enter opens the note on the focused row, and opens or closes a folder", async () => {
     const { router } = await renderApp("/", sampleReady());
-    await userEvent.tab();
+    await tabIntoTree();
     await userEvent.keyboard("{Enter}");
     await expect.element(row("日記")).toHaveAttribute("aria-expanded", "true");
     await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
@@ -255,7 +262,7 @@ describe("the file tree from the keyboard", () => {
   test("the Tab stop is the open note when there is one", async () => {
     await renderApp("/n/日記/2026-12-11.md", sampleReady());
     await expect.element(row("2026-12-11.md")).toHaveAttribute("aria-current", "page");
-    await userEvent.tab();
+    await tabIntoTree();
     expect(focused()).toBe("日記/2026-12-11.md");
   });
 

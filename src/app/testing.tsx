@@ -5,18 +5,7 @@ import type { VaultSource } from "../adapters/vault-source.ts";
 import type { Clock } from "../core/saving/index.ts";
 import { createAppRouter } from "./router.tsx";
 
-const mounted = new Set<Root>();
-
-/**
- * Unmounts every app `renderApp` rendered, so none of them still listens to
- * the window (beforeunload, focus) in the next test.
- */
-export const unmountApps = (): void => {
-  act(() => {
-    for (const root of mounted) root.unmount();
-  });
-  mounted.clear();
-};
+const rendered: Root[] = [];
 
 /**
  * Renders the whole app at `path` with `vaultSource`, on an in-memory
@@ -36,7 +25,7 @@ export const renderApp = async (
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  mounted.add(root);
+  rendered.push(root);
   await act(async () => {
     root.render(<RouterProvider router={router} />);
     await router.load();
@@ -47,3 +36,14 @@ export const renderApp = async (
 /** The address the app is at, decoded, as the address bar shows it. */
 export const addressOf = (router: ReturnType<typeof createAppRouter>): string =>
   decodeURIComponent(router.state.location.pathname);
+
+/**
+ * Unmounts every app `renderApp` rendered and empties the page, so no
+ * listener an app left on `window` or `document` reaches the next test.
+ */
+export const unmountApps = (): void => {
+  act(() => {
+    for (const root of rendered.splice(0)) root.unmount();
+  });
+  document.body.replaceChildren();
+};

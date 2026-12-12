@@ -18,17 +18,36 @@
   }
 }
 
-/* The sidebar is a fixed column, not a layer over the text. */
+/* AppShell: the top bar across the top, then the sidebar, a fixed column
+   rather than a layer over the text, and the main area. With the sidebar
+   closed the main area takes the whole width, so the text column, centred
+   in it, moves once. */
 .app-shell {
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  grid-template-rows: var(--topbar-height) minmax(0, 1fr);
+  grid-template-areas:
+    "bar bar"
+    "side main";
   min-block-size: 100dvh;
+
+  &[data-sidebar="closed"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "bar"
+      "main";
+  }
+}
+
+.app-main {
+  grid-area: main;
 }
 
 .sidebar {
+  grid-area: side;
   position: sticky;
-  inset-block-start: 0;
-  block-size: 100dvh;
+  inset-block-start: var(--topbar-height);
+  block-size: calc(100dvh - var(--topbar-height));
   box-sizing: border-box;
   overflow-y: auto;
   padding: var(--space-3) var(--space-2);

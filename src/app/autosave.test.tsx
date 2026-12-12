@@ -1,0 +1,140 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
+import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
+import { createManualClock } from "../core/saving/manual-clock.ts";
+import { createMemoryVault, type MemoryVault } from "../core/vault/memory-vault.ts";
+import { panic } from "../lib/result/index.ts";
+import { renderApp } from "./testing.tsx";
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
+
+const diary = () =>
+  createMemoryVault({
+    name: "日記本",
+    files: {
+      "a.md": "# 甲\n",
+      "b.md": "# 乙\r\n行尾空白   \r\n沒有結尾換行",
+      "bom.md": "﻿# 有 BOM\n",
+    },
+  });
+
+const editorText = () =>
+  Array.from(document.querySelectorAll(".kushi-line"), (line) => line.textContent).join("\n");
+
+const editor = () =>
+  document.querySelector<HTMLElement>("[contenteditable]") ?? panic("no editor on screen");
+
+/** Opens `path` in an app on `vault`, with time that moves only when the test says. */
+const openNote = async (vault: MemoryVault, path: string, shownText: string) => {
+  const clock = createManualClock();
+  const { router } = await renderApp(
+    `/n/${path}`,
+    fakeVaultSource({ start: { _tag: "Ready", vault } }),
+    { clock },
+  );
+  await expect.poll(editorText).toBe(shownText);
+  return { clock, router };
+};
+
+/** Types `text` at the start of the note, just after the heading mark. */
+const typeAtStart = async (text: string) => {
+  await userEvent.click(editor());
+  await userEvent.keyboard(`{ControlOrMeta>}{Home}{/ControlOrMeta}${text}`);
+};
+
+describe("autosave", () => {
+  test("writes the note about a second after typing stops", async () => {
+    const vault = diary();
+    const { clock } = await openNote(vault, "a.md", "# 甲\n");
+    await typeAtStart("新");
+    await expect.poll(editorText).toBe("# 新甲\n");
+    clock.advance(999);
+    await Promise.resolve();
+    expect(vault.textOf("a.md")).toBe("# 甲\n");
+    clock.advance(1);
+    await expect.poll(() => vault.textOf("a.md")).toBe("# 新甲\n");
+  });
+
+  test("writes the note it leaves at once when another note opens", async () => {
+    const vault = diary();
+    const { router } = await openNote(vault, "a.md", "# 甲\n");
+    await typeAtStart("新");
+    await expect.poll(editorText).toBe("# 新甲\n");
+    await router.navigate({ to: "/n/$", params: { _splat: "b.md" } });
+    await expect.poll(() => vault.textOf("a.md")).toBe("# 新甲\n");
+  });
+
+  test("changes only the bytes that were edited: line ends and spaces stay", async () => {
+    const vault = diary();
+    const { clock } = await openNote(vault, "b.md", "# 乙\n行尾空白   \n沒有結尾換行");
+    await typeAtStart("新");
+    clock.advance(1000);
+    await expect.poll(() => vault.textOf("b.md")).toBe("# 新乙\r\n行尾空白   \r\n沒有結尾換行");
+  });
+
+  test("keeps the BOM of a file that starts with one, out of the editor", async () => {
+    const vault = diary();
+    const { clock } = await openNote(vault, "bom.md", "# 有 BOM\n");
+    await typeAtStart("新");
+    clock.advance(1000);
+    await expect.poll(() => vault.textOf("bom.md")).toBe("\uFEFF# 新有 BOM\n");
+  });
+
+  test("a note only opened is never written", async () => {
+    const vault = diary();
+    const before = vault.versionOf("a.md");
+    const { clock, router } = await openNote(vault, "a.md", "# 甲\n");
+    await userEvent.click(editor());
+    await userEvent.keyboard("{ArrowDown}{ArrowRight}");
+    clock.advance(5000);
+    await router.navigate({ to: "/n/$", params: { _splat: "b.md" } });
+    await expect.poll(editorText).toBe("# 乙\n行尾空白   \n沒有結尾換行");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(vault.versionOf("a.md")).toEqual(before);
+  });
+
+  test("writes at once when the page is hidden", async () => {
+    const vault = diary();
+    await openNote(vault, "a.md", "# 甲\n");
+    await typeAtStart("新");
+    await expect.poll(editorText).toBe("# 新甲\n");
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    hidden.mockRestore();
+    await expect.poll(() => vault.textOf("a.md")).toBe("# 新甲\n");
+  });
+});
+
+describe("leaving the page", () => {
+  /** Fires beforeunload; says whether the page asked the browser to confirm leaving. */
+  const asksToConfirm = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  test("asks to confirm while a change is not written, and not once it is", async () => {
+    const vault = diary();
+    const { clock } = await openNote(vault, "a.md", "# 甲\n");
+    expect(asksToConfirm()).toBe(false);
+    await typeAtStart("新");
+    await expect.poll(editorText).toBe("# 新甲\n");
+    expect(asksToConfirm()).toBe(true);
+    clock.advance(1000);
+    await expect.poll(() => vault.textOf("a.md")).toBe("# 新甲\n");
+    await expect.poll(asksToConfirm).toBe(false);
+  });
+
+  test("keeps asking while a change could not be written", async () => {
+    const vault = diary();
+    const { clock } = await openNote(vault, "a.md", "# 甲\n");
+    vault.changeOutside("a.md", "外面改的\n");
+    await typeAtStart("新");
+    clock.advance(1000);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(vault.textOf("a.md")).toBe("外面改的\n");
+    expect(asksToConfirm()).toBe(true);
+  });
+});

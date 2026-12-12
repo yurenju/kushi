@@ -5,6 +5,8 @@ import "../styles/tokens.css";
 import "../styles/base.css";
 import "../styles/vault.css";
 import type { VaultStart } from "../../adapters/vault-source.ts";
+import { type AutosaveGroup, createAutosaveGroup } from "../../core/saving/index.ts";
+import type { Vault } from "../../core/vault/index.ts";
 import { match, unreachable } from "../../lib/result/index.ts";
 import type { AppRouterContext } from "../router.tsx";
 import { ThemeToggle } from "../theme/theme-toggle.tsx";
@@ -14,6 +16,7 @@ import { UpdaterContext } from "../update/update-context.ts";
 import { VersionPanel } from "../update/version-panel.tsx";
 import { EmptyVault } from "../vault/empty-vault.tsx";
 import { FileTree } from "../vault/file-tree.tsx";
+import { SavingContext } from "../vault/saving-context.ts";
 import { VaultContext } from "../vault/vault-context.ts";
 
 const NotFound = () => (
@@ -27,32 +30,78 @@ const NotFound = () => (
 
 const reloadPage = (): void => location.reload();
 
+/** An open vault, with the autosaves of its open notes. */
+type OpenVault = {
+  readonly _tag: "Ready";
+  readonly vault: Vault;
+  readonly autosaves: AutosaveGroup;
+};
+
 /** Until the source has answered, nothing is shown. */
-type VaultState = VaultStart | { readonly _tag: "Starting" };
+type VaultState =
+  | Exclude<VaultStart, { readonly _tag: "Ready" }>
+  | OpenVault
+  | { readonly _tag: "Starting" };
+
+const openVault = (vault: Vault): OpenVault => ({
+  _tag: "Ready",
+  vault,
+  autosaves: createAutosaveGroup(),
+});
+
+/**
+ * Writes the open vault's notes at once when the page is hidden, and has
+ * the browser confirm leaving while a change is not written.
+ */
+const useSaveOnLeaving = (autosaves: AutosaveGroup | undefined) => {
+  useEffect(() => {
+    if (autosaves === undefined) return undefined;
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") void autosaves.flush();
+    };
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (autosaves.pending()) event.preventDefault();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
+  }, [autosaves]);
+};
 
 /** The writing screen once a vault is open, or EmptyVault until then. */
 const Workspace = () => {
-  const { vaultSource } = Route.useRouteContext();
+  const { vaultSource, clock } = Route.useRouteContext();
   const [state, setState] = useState<VaultState>({ _tag: "Starting" });
+  const autosaves = state._tag === "Ready" ? state.autosaves : undefined;
+  useSaveOnLeaving(autosaves);
 
   useEffect(() => {
     let live = true;
     void vaultSource.start().then((start) => {
-      if (live) setState(start);
+      if (live) setState(start._tag === "Ready" ? openVault(start.vault) : start);
     });
     return () => {
       live = false;
     };
   }, [vaultSource]);
 
+  /** Switches to `vault`, once every change in the vault open now is written. */
+  const switchTo = async (vault: Vault) => {
+    await autosaves?.flush();
+    setState(openVault(vault));
+  };
+
   const open = async () => {
     const opened = await vaultSource.open();
-    match(opened, {
-      Ok: ({ value }) => {
-        if (value._tag === "Opened") setState({ _tag: "Ready", vault: value.vault });
+    await match(opened, {
+      Ok: async ({ value }) => {
+        if (value._tag === "Opened") await switchTo(value.vault);
       },
       // The picker could not open; the screen stays as it was, to try again.
-      Err: () => undefined,
+      Err: async () => undefined,
     });
   };
 
@@ -66,14 +115,16 @@ const Workspace = () => {
     case "Ready":
       return (
         <VaultContext value={state.vault}>
-          <div className="app-shell">
-            <aside className="sidebar">
-              <FileTree />
-            </aside>
-            <main className="app-main">
-              <Outlet />
-            </main>
-          </div>
+          <SavingContext value={{ autosaves: state.autosaves, clock }}>
+            <div className="app-shell">
+              <aside className="sidebar">
+                <FileTree />
+              </aside>
+              <main className="app-main">
+                <Outlet />
+              </main>
+            </div>
+          </SavingContext>
         </VaultContext>
       );
     default:

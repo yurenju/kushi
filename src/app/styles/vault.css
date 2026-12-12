@@ -105,3 +105,25 @@
     background: none;
   }
 }
+
+/* 開啟其他目錄 under 繼續使用: a small link, not a second button. */
+.empty-vault-other {
+  padding: 0;
+  border: none;
+  background: none;
+  font: var(--ui-section);
+  color: var(--ink-meta);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--ink-muted);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+}

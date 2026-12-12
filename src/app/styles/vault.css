@@ -38,14 +38,19 @@
   scrollbar-color: var(--scrollbar) transparent;
 }
 
-/* "Pick a note" and "not found": one faint sentence where the text starts. */
+/* "Pick a note" and "not found": one faint sentence where the note's text
+   would start. The column is sized like the editor's (in note-body em). */
 .main-hint {
-  box-sizing: border-box;
   max-inline-size: var(--measure);
   margin: 0 auto;
-  padding: var(--space-6);
-  font: var(--ui-body);
-  color: var(--ink-meta);
+  padding: var(--space-6) var(--space-6) 0;
+  font-size: 17px;
+
+  & p {
+    margin: 0;
+    font: var(--ui-body);
+    color: var(--ink-meta);
+  }
 }
 
 .file-tree {

@@ -85,9 +85,17 @@ const NotePage = () => {
     case "Opened":
       return <NoteEditor key={raw} text={state.file.text} />;
     case "NotFound":
-      return <p className="main-hint">找不到筆記</p>;
+      return (
+        <div className="main-hint">
+          <p>找不到筆記</p>
+        </div>
+      );
     case "Unreadable":
-      return <p className="main-hint">打不開這篇筆記。</p>;
+      return (
+        <div className="main-hint">
+          <p>打不開這篇筆記。</p>
+        </div>
+      );
     default:
       return unreachable(state);
   }

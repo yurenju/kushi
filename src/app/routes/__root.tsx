@@ -167,7 +167,6 @@ const Workspace = () => {
               <VaultShell
                 key={generation}
                 vault={state.vault}
-                notices={state.notices}
                 onOpenOther={() => void openOther()}
               />
             </TreeListingContext>

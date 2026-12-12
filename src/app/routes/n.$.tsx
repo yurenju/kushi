@@ -8,6 +8,7 @@ import {
   type NotePath,
   parseNotePath,
   type Vault,
+  withoutNoteExtension,
 } from "../../core/vault/index.ts";
 import {
   type AutosaveGroup,
@@ -15,23 +16,78 @@ import {
   createAutosave,
   openForEditing,
   type SavedNote,
+  type SaveError,
   saveNote,
 } from "../../core/saving/index.ts";
 import { mountEditor } from "../../editor/view/index.ts";
-import { err, gen, match, type Result, unreachable } from "../../lib/result/index.ts";
+import {
+  type AsyncResult,
+  err,
+  gen,
+  match,
+  ok,
+  type Result,
+  unreachable,
+} from "../../lib/result/index.ts";
 import { type Notices, useNotices } from "../notice/notices.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { useTreeListing } from "../vault/tree-listing.ts";
 import { useVault } from "../vault/vault-context.ts";
 
 /** A note's name as notices say it: its file name without `.md`. */
-const shownName = (path: NotePath): string => nameOf(path).replace(/\.md$/u, "");
+const shownName = (path: NotePath): string => withoutNoteExtension(nameOf(path));
 
-type Surroundings = {
+/** What a note's saving uses of the open vault besides the vault itself. */
+type VaultServices = {
   readonly autosaves: AutosaveGroup;
   readonly clock: Clock;
   readonly notices: Notices;
   readonly relistTree: () => void;
+};
+
+const saveFailedKey = (path: NotePath) => `save-failed:${path}`;
+
+/** Says the note was not written, until a later try (`retry`, 再試一次) writes it. */
+const showSaveFailed = (notices: Notices, path: NotePath, retry: () => void) =>
+  notices.show({
+    key: saveFailedKey(path),
+    tone: "danger",
+    text: `「${shownName(path)}」沒有存進去。`,
+    action: { label: "再試一次", run: retry },
+  });
+
+/** Says the note now has the outside version and where the editor's text went. */
+const showKeptBoth = (notices: Notices, path: NotePath, copy: NotePath) =>
+  notices.show({
+    key: `kept-both:${path}`,
+    tone: "info",
+    text:
+      `「${shownName(path)}」在別的地方被改過，已載入新的版本。` +
+      `這裡的修改另存成「${shownName(copy)}」。`,
+  });
+
+/**
+ * Writes into the conflict copy `copy` what `textNow` gives, again and again
+ * until no text comes in during a write, so whoever swaps the editor right
+ * after loses nothing typed. Resolves to the copy as last written.
+ */
+const catchUpCopy = async (
+  vault: Vault,
+  copy: SavedNote,
+  textNow: () => string,
+  clock: Clock,
+): AsyncResult<SavedNote, SaveError> => {
+  let inCopy = copy;
+  while (textNow() !== inCopy.text) {
+    const updated = await saveNote(vault, inCopy, textNow(), clock.now());
+    if (updated._tag === "Err") return updated;
+    // The copy changed outside too: what was typed is in a copy of it now.
+    inCopy = match(updated.value, {
+      Saved: ({ saved }) => saved,
+      KeptBoth: ({ copy: next }) => next,
+    });
+  }
+  return ok(inCopy);
 };
 
 /**
@@ -47,7 +103,7 @@ type Surroundings = {
 const editAndSave = (
   host: HTMLElement,
   { vault, path, file }: { vault: Vault; path: NotePath; file: NoteFile },
-  { autosaves, clock, notices, relistTree }: Surroundings,
+  { autosaves, clock, notices, relistTree }: VaultServices,
 ): (() => void) => {
   const opened = openForEditing(path, file);
   let view = mountEditor(host, opened.text);
@@ -55,7 +111,6 @@ const editAndSave = (
   /** The editor's text when it went; until then the editor has it. */
   let closedWith: string | undefined;
   const textNow = () => closedWith ?? view.text();
-  const failedKey = `save-failed:${path}`;
 
   /** Shows `text` in a new editor in place of the old one, keeping focus there. */
   const showInstead = (text: string) => {
@@ -67,59 +122,41 @@ const editAndSave = (
     if (focused) view.focus();
   };
 
-  /** Both versions are kept: show the outside one, and say where Kushi's went. */
-  const keptBoth = async (outside: SavedNote, copy: SavedNote) => {
-    // Text typed while the copy is written goes into the copy too, until
-    // none comes during a write; then the editor swaps with nothing typed lost.
-    let inCopy = copy;
-    while (textNow() !== inCopy.text) {
-      const updated = await saveNote(vault, inCopy, textNow(), clock.now());
-      if (updated._tag === "Err") return failed();
-      // The copy changed outside too: what was typed is in a copy of it now.
-      inCopy = match(updated.value, {
-        Saved: ({ saved: now }) => now,
-        KeptBoth: ({ copy: next }) => next,
-      });
-    }
-    saved = outside;
-    if (closedWith === undefined) showInstead(outside.text);
-    else closedWith = outside.text;
-    relistTree();
-    notices.show({
-      key: `kept-both:${path}`,
-      tone: "info",
-      text:
-        `「${shownName(path)}」在別的地方被改過，已載入新的版本。` +
-        `這裡的修改另存成「${shownName(inCopy.path)}」。`,
-    });
-    return true;
-  };
-
   const failed = () => {
-    notices.show({
-      key: failedKey,
-      tone: "danger",
-      text: `「${shownName(path)}」沒有存進去。`,
-      action: { label: "再試一次", run: () => void tracked.flush() },
-    });
+    showSaveFailed(notices, path, () => void tracked.flush());
     return false;
   };
 
+  /** Both versions are kept: show the outside one, and say where Kushi's went. */
+  const keptBoth = async (outside: SavedNote, copy: SavedNote): Promise<boolean> =>
+    match(await catchUpCopy(vault, copy, textNow, clock), {
+      Ok: ({ value: inCopy }) => {
+        saved = outside;
+        if (closedWith === undefined) showInstead(outside.text);
+        else closedWith = outside.text;
+        relistTree();
+        showKeptBoth(notices, path, inCopy.path);
+        return true;
+      },
+      Err: failed,
+    });
+
   const autosave = createAutosave({
     clock,
-    write: async () => {
-      const written = textNow();
-      const result = await saveNote(vault, saved, written, clock.now());
-      if (result._tag === "Err") return failed();
-      notices.dismiss(failedKey);
-      return match(result.value, {
-        Saved: ({ saved: now }) => {
-          saved = now;
-          return true;
+    write: async (): Promise<boolean> =>
+      match(await saveNote(vault, saved, textNow(), clock.now()), {
+        Ok: ({ value }) => {
+          notices.dismiss(saveFailedKey(path));
+          return match(value, {
+            Saved: ({ saved: now }) => {
+              saved = now;
+              return true;
+            },
+            KeptBoth: ({ saved: outside, copy }) => keptBoth(outside, copy),
+          });
         },
-        KeptBoth: ({ saved: outside, copy }) => keptBoth(outside, copy),
-      });
-    },
+        Err: failed,
+      }),
   });
   const tracked = autosaves.track(autosave);
   let unsubscribe = view.onTextChange(autosave.changed);
@@ -156,10 +193,12 @@ class NotANote {
 }
 
 /** The note an address names: a valid path to a Markdown file. */
-const noteToOpen = (raw: string): Result<NotePath, InvalidNotePath | NotANote> => {
-  const path = parseNotePath(raw);
-  return path._tag === "Ok" && !isNote(path.value) ? err(new NotANote()) : path;
-};
+const noteToOpen = (raw: string): Result<NotePath, InvalidNotePath | NotANote> =>
+  match(parseNotePath(raw), {
+    Ok: ({ value: path }): Result<NotePath, InvalidNotePath | NotANote> =>
+      isNote(path) ? ok(path) : err(new NotANote()),
+    Err: ({ error }) => err(error),
+  });
 
 /**
  * Reads the note the address names, once the notes being left are written,

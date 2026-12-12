@@ -6,6 +6,7 @@ import {
   type FileVersion,
   type NotePath,
   NotUtf8,
+  sameVersion,
   type Vault,
   VaultAccessFailed,
   type VaultEntry,
@@ -86,10 +87,7 @@ const holds = async (folder: FileSystemDirectoryHandle, name: string): Promise<b
 const fileAt = (root: FileSystemDirectoryHandle, path: NotePath) =>
   gen(async function* () {
     const handle = yield* await handleAt(root, path);
-    return yield* await fromPromise(
-      () => handle.getFile(),
-      (cause) => (isMissing(cause) ? new FileNotFound(path) : new VaultAccessFailed(cause)),
-    );
+    return yield* await fromPromise(() => handle.getFile(), missingOrFailed(path));
   });
 
 const versionOf = (file: File): FileVersion => ({
@@ -103,9 +101,7 @@ const unchangedSince = (
   current: FileVersion,
   expected: FileVersion,
 ): Result<void, ChangedOutside> =>
-  current.modifiedAt === expected.modifiedAt && current.size === expected.size
-    ? ok(undefined)
-    : err(new ChangedOutside(path));
+  sameVersion(current, expected) ? ok(undefined) : err(new ChangedOutside(path));
 
 /** Ok when nothing is at `path` yet, so a new note can go there. */
 const nothingAt = (path: NotePath, taken: boolean): Result<void, AlreadyExists> =>
@@ -155,12 +151,15 @@ export const fileSystemVault = (root: FileSystemDirectoryHandle): Vault => ({
   writeNote: (path, text, expected) =>
     gen(async function* () {
       const handle = yield* await handleAt(root, path);
-      const toError = (cause: unknown) =>
-        isMissing(cause) ? new FileNotFound(path) : new VaultAccessFailed(cause);
-      const current = versionOf(yield* await fromPromise(() => handle.getFile(), toError));
+      const current = versionOf(
+        yield* await fromPromise(() => handle.getFile(), missingOrFailed(path)),
+      );
       yield* unchangedSince(path, current, expected);
-      yield* await fromPromise(() => replaceBytes(handle, new TextEncoder().encode(text)), toError);
-      return versionOf(yield* await fromPromise(() => handle.getFile(), toError));
+      yield* await fromPromise(
+        () => replaceBytes(handle, new TextEncoder().encode(text)),
+        missingOrFailed(path),
+      );
+      return versionOf(yield* await fromPromise(() => handle.getFile(), missingOrFailed(path)));
     }),
   createNote: (path, text) =>
     gen(async function* () {

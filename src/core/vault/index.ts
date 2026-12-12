@@ -1,11 +1,14 @@
 export { visibleTree } from "./file-tree.ts";
 export {
   childPath,
+  foldersAbove,
   InvalidNotePath,
   isNote,
   nameOf,
   type NotePath,
   parseNotePath,
+  splitExtension,
+  withoutNoteExtension,
 } from "./note-path.ts";
 export {
   AlreadyExists,
@@ -17,6 +20,7 @@ export {
   type NoteFile,
   NotUtf8,
   type ReadNoteError,
+  sameVersion,
   type Vault,
   VaultAccessFailed,
   type VaultEntry,

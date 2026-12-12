@@ -1,14 +1,8 @@
 import { useParams } from "@tanstack/react-router";
 import { Fragment } from "react";
-import { parseNotePath } from "../../core/vault/index.ts";
+import { parseNotePath, splitExtension } from "../../core/vault/index.ts";
 import { match } from "../../lib/result/index.ts";
 import { useVault } from "../vault/vault-context.ts";
-
-/** `設計.md` → `設計` and `.md`; a name without an extension keeps it all. */
-const splitExtension = (name: string): readonly [string, string] => {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
-};
 
 /**
  * Where the open note is: its folders, then its name, none of them links

@@ -28,6 +28,10 @@ export type FileVersion = {
   readonly size: number;
 };
 
+/** Whether two versions are the same version of a file. */
+export const sameVersion = (a: FileVersion, b: FileVersion): boolean =>
+  a.modifiedAt === b.modifiedAt && a.size === b.size;
+
 /** A note as read: its text, byte for byte (a BOM stays as U+FEFF), and its version. */
 export type NoteFile = {
   readonly text: string;

@@ -2,7 +2,7 @@ import { Outlet } from "@tanstack/react-router";
 import { useRef } from "react";
 import type { Vault } from "../../core/vault/index.ts";
 import { NoticeArea } from "../notice/notice-area.tsx";
-import type { Notices } from "../notice/notices.ts";
+import { useNotices } from "../notice/notices.ts";
 import { FileTree } from "../vault/file-tree.tsx";
 import { VaultContext } from "../vault/vault-context.ts";
 import { Breadcrumb } from "./breadcrumb.tsx";
@@ -19,9 +19,9 @@ export const VaultShell = (props: {
   readonly vault: Vault;
   /** Asks for another folder and opens it as the vault, from 開啟其他目錄. */
   readonly onOpenOther: () => void;
-  /** The vault's notices, shown in the bottom right; only danger ones while immersed. */
-  readonly notices: Notices;
 }) => {
+  // The vault's notices, shown in the bottom right; only danger ones while immersed.
+  const notices = useNotices();
   const [sidebarOpen, toggleSidebar] = useSidebarOpen();
   useSidebarShortcut(toggleSidebar);
   const main = useRef<HTMLElement>(null);
@@ -49,7 +49,7 @@ export const VaultShell = (props: {
           <Outlet />
         </main>
       </div>
-      <NoticeArea notices={props.notices} immersed={immersed} />
+      <NoticeArea notices={notices} immersed={immersed} />
     </VaultContext>
   );
 };

@@ -1,3 +1,5 @@
+import { withoutNoteExtension } from "../vault/note-path.ts";
+
 const twoDigits = (value: number): string => String(value).padStart(2, "0");
 
 /** `MM-DD HH.mm` in the computer's local time. */
@@ -16,7 +18,7 @@ export const conflictCopyName = (
   at: Date,
   taken: ReadonlySet<string>,
 ): string => {
-  const base = noteName.endsWith(".md") ? noteName.slice(0, -".md".length) : noteName;
+  const base = withoutNoteExtension(noteName);
   const stamp = stampOf(at);
   const named = (count: number) =>
     `${base}（Kushi 衝突 ${stamp}${count === 1 ? "" : ` ${count}`}）.md`;

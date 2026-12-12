@@ -1,36 +1,38 @@
 import { Link, useParams } from "@tanstack/react-router";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
-import { isNote, type Vault, type VaultEntry, visibleTree } from "../../core/vault/index.ts";
+import {
+  foldersAbove,
+  isNote,
+  type NotePath,
+  parseNotePath,
+  splitExtension,
+  type Vault,
+  type VaultEntry,
+  visibleTree,
+} from "../../core/vault/index.ts";
 import { match } from "../../lib/result/index.ts";
 import { loadExpandedFolders, storeExpandedFolders } from "./expanded-folders.ts";
 import { useTreeListing } from "./tree-listing.ts";
 import { useVault } from "./vault-context.ts";
 
 /** Whether `path` is listed anywhere in `entries`. */
-const isListed = (entries: readonly VaultEntry[], path: string): boolean =>
+const isListed = (entries: readonly VaultEntry[], path: NotePath): boolean =>
   entries.some(
     (entry) => entry.path === path || (entry.kind === "folder" && isListed(entry.children, path)),
   );
-
-/** Every folder above `path`, outermost first: `a/b/c.md` → `a`, `a/b`. */
-const foldersAbove = (path: string): string[] =>
-  path
-    .split("/")
-    .slice(0, -1)
-    .map((_, index, segments) => segments.slice(0, index + 1).join("/"));
 
 /** A row on screen: an entry whose folders above are all open. */
 type Row = {
   readonly entry: VaultEntry;
   /** The folder it is in; undefined at the top. */
-  readonly parent: string | undefined;
+  readonly parent: NotePath | undefined;
 };
 
 /** The rows on screen, top to bottom. */
 const visibleRows = (
   entries: readonly VaultEntry[],
   expanded: ReadonlySet<string>,
-  parent?: string,
+  parent?: NotePath,
 ): Row[] =>
   entries.flatMap((entry) => [
     { entry, parent },
@@ -41,12 +43,6 @@ const visibleRows = (
 
 /** Rows the keyboard can reach: folders and notes, not other files. */
 const canFocus = (entry: VaultEntry): boolean => entry.kind === "folder" || isNote(entry.path);
-
-/** `日記.md` → `日記` and `.md`; a name with no extension, or a dot file, stays whole. */
-const splitExtension = (name: string): readonly [string, string] => {
-  const dot = name.lastIndexOf(".");
-  return dot <= 0 ? [name, ""] : [name.slice(0, dot), name.slice(dot)];
-};
 
 const FileName = (props: { readonly name: string }) => {
   const [base, extension] = splitExtension(props.name);
@@ -66,13 +62,13 @@ const indent = (depth: number) => ({
 type LevelProps = {
   readonly entries: readonly VaultEntry[];
   readonly depth: number;
-  readonly current: string | undefined;
+  readonly current: NotePath | undefined;
   readonly expanded: ReadonlySet<string>;
   /** The one row in the Tab order (roving tabindex). */
-  readonly tabStop: string | undefined;
-  readonly toggle: (path: string) => void;
+  readonly tabStop: NotePath | undefined;
+  readonly toggle: (path: NotePath) => void;
   /** Gives each folder's group of rows an id, for `aria-owns`. */
-  readonly groupId: (path: string) => string;
+  readonly groupId: (path: NotePath) => string;
 };
 
 const Entries = (props: LevelProps) =>
@@ -136,7 +132,7 @@ const Entries = (props: LevelProps) =>
 type Opened = {
   readonly vault: Vault;
   readonly folders: ReadonlySet<string>;
-  readonly revealed: string | undefined;
+  readonly revealed: NotePath | undefined;
 };
 
 /**
@@ -148,7 +144,11 @@ type Opened = {
 export const FileTree = () => {
   const vault = useVault();
   const listing = useTreeListing();
-  const { _splat: current } = useParams({ strict: false });
+  const { _splat: raw } = useParams({ strict: false });
+  const current = match(parseNotePath(raw ?? ""), {
+    Ok: ({ value }): NotePath | undefined => value,
+    Err: () => undefined,
+  });
   const [entries, setEntries] = useState<readonly VaultEntry[]>([]);
   const [active, setActive] = useState<string | undefined>(undefined);
   const [opened, setOpened] = useState<Opened>(() => ({
@@ -204,7 +204,7 @@ export const FileTree = () => {
     storeExpandedFolders(opened.vault.name, opened.folders);
   }, [opened.vault, opened.folders]);
 
-  const toggle = (path: string) =>
+  const toggle = (path: NotePath) =>
     setOpened((state) => {
       const folders = new Set(state.folders);
       if (!folders.delete(path)) folders.add(path);

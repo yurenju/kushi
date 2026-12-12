@@ -1,10 +1,11 @@
 import { err, match, ok, panic } from "../../lib/result/index.ts";
-import { childPath, type NotePath, nameOf, parseNotePath } from "./note-path.ts";
+import { childPath, foldersAbove, type NotePath, nameOf, parseNotePath } from "./note-path.ts";
 import {
   AlreadyExists,
   ChangedOutside,
   type FileVersion,
   FileNotFound,
+  sameVersion,
   type Vault,
   VaultAccessFailed,
   type VaultEntry,
@@ -26,12 +27,8 @@ const parsePath = (raw: string): NotePath =>
     Err: () => panic(`"${raw}" is not a path a memory vault can hold`),
   });
 
-/** Every folder above `path`, outermost first: `a/b/c.md` → `a`, `a/b`. */
-const parentsOf = (path: string): string[] =>
-  path
-    .split("/")
-    .slice(0, -1)
-    .map((_, index, segments) => segments.slice(0, index + 1).join("/"));
+/** Every folder above the file or folder at `raw`. */
+const parentsOf = (raw: string): NotePath[] => foldersAbove(parsePath(raw));
 
 /** What a memory vault starts with: its name, files (text by path) and empty folders. */
 export type MemoryVaultSeed = {
@@ -39,9 +36,6 @@ export type MemoryVaultSeed = {
   readonly files: Readonly<Record<string, string>>;
   readonly folders?: readonly string[];
 };
-
-const sameVersion = (a: FileVersion, b: FileVersion): boolean =>
-  a.modifiedAt === b.modifiedAt && a.size === b.size;
 
 /**
  * A vault kept in memory, for tests and for looking at the app without a

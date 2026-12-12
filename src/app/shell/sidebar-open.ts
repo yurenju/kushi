@@ -3,36 +3,15 @@
  * way it was left. Open the first time (AppShell in docs/design-system.md).
  */
 import { useCallback, useState } from "react";
-import { match, tryCatch } from "../../lib/result/index.ts";
+import { readSetting, writeSetting } from "../storage/local-settings.ts";
 
 const SIDEBAR_STORAGE_KEY = "kushi-sidebar";
 
-/** localStorage threw: site data is blocked, or the quota is full. */
-class StorageUnavailable {
-  readonly _tag = "StorageUnavailable";
-  constructor(readonly cause: unknown) {}
-}
-
 /** The stored state; open when nothing is stored or storage is unavailable. */
-const storedOpen = (): boolean =>
-  match(
-    tryCatch(
-      () => localStorage.getItem(SIDEBAR_STORAGE_KEY),
-      (cause) => new StorageUnavailable(cause),
-    ),
-    {
-      Ok: ({ value }) => value !== "closed",
-      Err: () => true,
-    },
-  );
+const storedOpen = (): boolean => readSetting(SIDEBAR_STORAGE_KEY) !== "closed";
 
-/** Without storage the state is only not remembered across loads. */
-const storeOpen = (open: boolean): void => {
-  tryCatch(
-    () => localStorage.setItem(SIDEBAR_STORAGE_KEY, open ? "open" : "closed"),
-    (cause) => new StorageUnavailable(cause),
-  );
-};
+const storeOpen = (open: boolean): void =>
+  writeSetting(SIDEBAR_STORAGE_KEY, open ? "open" : "closed");
 
 /** The sidebar's state and a way to flip it, remembered across loads. */
 export const useSidebarOpen = (): readonly [boolean, () => void] => {

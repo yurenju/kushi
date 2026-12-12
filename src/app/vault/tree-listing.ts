@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import { panic } from "../../lib/result/index.ts";
 
 /**
  * Asks the file tree to list the vault again, for when Kushi itself added a
@@ -24,6 +25,7 @@ export const createTreeListing = (): TreeListing => {
 };
 
 /** The root route provides it along with the open vault. */
-export const TreeListingContext = createContext<TreeListing>(createTreeListing());
+export const TreeListingContext = createContext<TreeListing | undefined>(undefined);
 
-export const useTreeListing = (): TreeListing => useContext(TreeListingContext);
+export const useTreeListing = (): TreeListing =>
+  useContext(TreeListingContext) ?? panic("useTreeListing outside an open vault");

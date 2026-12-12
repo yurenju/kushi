@@ -37,5 +37,26 @@ export const childPath = (parent: NotePath | undefined, name: string): NotePath 
   return isNotePath(path) ? path : panic(`"${name}" is not a file or folder name`);
 };
 
+/** Every folder above `path`, outermost first: `a/b/c.md` → `a`, `a/b`. */
+export const foldersAbove = (path: NotePath): NotePath[] => {
+  const folders: NotePath[] = [];
+  for (const segment of path.split("/").slice(0, -1)) {
+    folders.push(childPath(folders.at(-1), segment));
+  }
+  return folders;
+};
+
+const NOTE_EXTENSION = ".md";
+
 /** Whether the file at `path` is a note, which Kushi can open: a Markdown file. */
-export const isNote = (path: string): boolean => path.endsWith(".md");
+export const isNote = (path: string): boolean => path.endsWith(NOTE_EXTENSION);
+
+/** A note's name as Kushi says it, without `.md`: `散步.md` → `散步`. Other names stay whole. */
+export const withoutNoteExtension = (name: string): string =>
+  isNote(name) ? name.slice(0, -NOTE_EXTENSION.length) : name;
+
+/** `日記.md` → `日記` and `.md`; a name with no extension, or a dot file, stays whole. */
+export const splitExtension = (name: string): readonly [string, string] => {
+  const dot = name.lastIndexOf(".");
+  return dot <= 0 ? [name, ""] : [name.slice(0, dot), name.slice(dot)];
+};

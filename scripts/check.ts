@@ -4,6 +4,7 @@
 // `pnpm check:fast` (`--fast`) skips the browser tests; the Stop hook runs it
 // and stays within a few seconds. Run the full `pnpm check` before a PR.
 import { spawn } from "node:child_process";
+import { spawnPlan } from "./command.ts";
 
 export type Step = { readonly name: string; readonly command: readonly string[] };
 
@@ -29,7 +30,9 @@ const MAX_LINES_PER_STEP = 150;
 const run = (step: Step): Promise<StepResult> =>
   new Promise((resolve) => {
     const [bin = "", ...args] = step.command;
-    const child = spawn("pnpm", ["exec", bin, ...args], {
+    const plan = spawnPlan(process.platform, "pnpm", ["exec", bin, ...args]);
+    const child = spawn(plan.command, plan.args, {
+      shell: plan.shell,
       env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" },
     });
     let output = "";

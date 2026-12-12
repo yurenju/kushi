@@ -4,6 +4,8 @@ Start with `docs/overview.md` (goal, principles, roadmap, M1 scope), then `GLOSS
 
 ## Language
 
+- Talk to the user in Traditional Chinese: replies, explanations, questions, summaries, and the recap in the next-step box. This holds even when the request, a skill, an issue, or a tool's output is in English. Keep identifiers, commands, and file names as they are.
+
 - Docs (`docs/`, `GLOSSARY.md`, ADRs) are written in Traditional Chinese; give the English term the first time a domain term appears.
 - Code, comments, and commit messages are in English.
 - PR titles and descriptions are in Traditional Chinese; keep identifiers, commands, and file names as they are.

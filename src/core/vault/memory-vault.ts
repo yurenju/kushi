@@ -35,20 +35,26 @@ export type MemoryVaultSeed = {
 /**
  * A vault kept in memory, for tests and for looking at the app without a
  * real folder. Behaves like the adapters for real storage (see
- * `describeVaultContract`); later it will also let tests change files
- * "outside Kushi" and make writes fail.
+ * `describeVaultContract`), and lets tests change files "outside Kushi",
+ * as Obsidian or git would. Later it will also make writes fail.
  */
-export type MemoryVault = Vault;
+export type MemoryVault = Vault & {
+  /** Creates or overwrites the file at `path`, with its folders, as if from outside. */
+  readonly writeOutside: (path: string, text: string) => void;
+  /** Deletes the file at `path` as if from outside; a folder left empty goes too. */
+  readonly deleteOutside: (path: string) => void;
+};
 
 export const createMemoryVault = (seed: MemoryVaultSeed): MemoryVault => {
   // A clock of its own: each change ticks it, so versions differ without real time.
   let clock = 0;
   const files = new Map<string, { text: string; version: FileVersion }>();
-  for (const [path, text] of Object.entries(seed.files)) {
+  const write = (path: string, text: string): void => {
     parsePath(path);
     clock += 1;
     files.set(path, { text, version: { modifiedAt: clock, size: utf8Size(text) } });
-  }
+  };
+  for (const [path, text] of Object.entries(seed.files)) write(path, text);
   const explicitFolders = (seed.folders ?? []).map(parsePath);
 
   const folders = (): Set<string> =>
@@ -76,6 +82,10 @@ export const createMemoryVault = (seed: MemoryVaultSeed): MemoryVault => {
     readNote: async (path) => {
       const file = files.get(path);
       return file === undefined ? err(new FileNotFound(path)) : ok({ ...file });
+    },
+    writeOutside: write,
+    deleteOutside: (path) => {
+      if (!files.delete(path)) panic(`"${path}" is not a file in this memory vault`);
     },
   };
 };

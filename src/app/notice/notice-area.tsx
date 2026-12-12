@@ -21,7 +21,7 @@ const NoticeIcon = ({ tone }: { readonly tone: Notice["tone"] }) => (
  * Where notices show (Notice in docs/design-system.md): the bottom right,
  * outside the text column. The status region is always in the page, so a
  * screen reader announces each notice as it comes, and nothing in it takes
- * focus. While `immersed`, only `danger` notices show; an `info` notice
+ * focus. While `immersed`, only `warn` and `danger` notices show; an `info` notice
  * that came meanwhile shows once immersion ends.
  */
 export const NoticeArea = (props: { readonly notices: Notices; readonly immersed: boolean }) => {
@@ -35,10 +35,14 @@ export const NoticeArea = (props: { readonly notices: Notices; readonly immersed
         <div key={notice.key} className="notice" data-tone={notice.tone}>
           <NoticeIcon tone={notice.tone} />
           <p className="notice-text">{notice.text}</p>
-          {notice.action !== undefined && (
-            <button type="button" className="button notice-action" onClick={notice.action.run}>
-              {notice.action.label}
-            </button>
+          {notice.actions !== undefined && notice.actions.length > 0 && (
+            <div className="notice-actions">
+              {notice.actions.map((action) => (
+                <button key={action.label} type="button" className="button" onClick={action.run}>
+                  {action.label}
+                </button>
+              ))}
+            </div>
           )}
         </div>
       ))}

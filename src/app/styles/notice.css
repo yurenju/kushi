@@ -28,6 +28,12 @@
   color: var(--ink-quote);
   pointer-events: auto;
 
+  &[data-tone="warn"] {
+    border-color: var(--warn);
+    background: var(--warn-soft);
+    color: var(--ink);
+  }
+
   &[data-tone="danger"] {
     border-color: var(--danger);
     background: var(--danger-soft);
@@ -42,6 +48,10 @@
   margin-block-start: 2px;
   color: var(--ink-muted);
 
+  [data-tone="warn"] > & {
+    color: var(--warn);
+  }
+
   [data-tone="danger"] > & {
     color: var(--danger);
   }
@@ -52,8 +62,10 @@
   overflow-wrap: anywhere;
 }
 
-/* 再試一次 sits under the text, at its start. */
-.notice-action {
+/* The buttons (再試一次; 存回原處 and 關閉) sit under the text, at its start. */
+.notice-actions {
   grid-column: 2;
-  justify-self: start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }

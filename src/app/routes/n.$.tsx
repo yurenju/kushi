@@ -53,7 +53,7 @@ const showSaveFailed = (notices: Notices, path: NotePath, retry: () => void) =>
     key: saveFailedKey(path),
     tone: "danger",
     text: `「${shownName(path)}」沒有存進去。`,
-    action: { label: "再試一次", run: retry },
+    actions: [{ label: "再試一次", run: retry }],
   });
 
 /** Says the note now has the outside version and where the editor's text went. */

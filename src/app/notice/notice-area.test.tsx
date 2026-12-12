@@ -28,6 +28,7 @@ const shownTexts = () =>
 
 const conflict = { key: "kept-both", tone: "info", text: "「a」在別的地方被改過。" } as const;
 const failure = { key: "failed", tone: "danger", text: "「b」沒有存進去。" } as const;
+const gone = { key: "gone", tone: "warn", text: "「c」已經不在原來的位置。" } as const;
 
 describe("notices", () => {
   test("show both kinds when not immersed", () => {
@@ -84,8 +85,38 @@ describe("notices", () => {
     input.focus();
     const region = document.querySelector('[role="status"]');
     expect(region?.getAttribute("aria-label")).toBe("通知");
-    act(() => notices.show({ ...failure, action: { label: "再試一次", run: () => undefined } }));
+    act(() => notices.show({ ...failure, actions: [{ label: "再試一次", run: () => undefined }] }));
     expect(region?.textContent).toBe("「b」沒有存進去。再試一次");
     expect(document.activeElement).toBe(input);
+  });
+
+  test("a warn notice shows while immersed and stays until dismissed", () => {
+    const clock = createManualClock();
+    const notices = createNotices(clock);
+    renderNotices(notices, true);
+    act(() => notices.show(gone));
+    act(() => clock.advance(60_000));
+    expect(shownTexts()).toEqual(["「c」已經不在原來的位置。"]);
+    act(() => notices.dismiss("gone"));
+    expect(shownTexts()).toEqual([]);
+  });
+
+  test("offers each of a notice's actions as a button, in order", () => {
+    const notices = createNotices(createManualClock());
+    renderNotices(notices, false);
+    const ran: string[] = [];
+    act(() =>
+      notices.show({
+        ...gone,
+        actions: [
+          { label: "存回原處", run: () => ran.push("存回原處") },
+          { label: "關閉", run: () => ran.push("關閉") },
+        ],
+      }),
+    );
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(".notice button"));
+    expect(buttons.map((button) => button.textContent)).toEqual(["存回原處", "關閉"]);
+    act(() => buttons.forEach((button) => button.click()));
+    expect(ran).toEqual(["存回原處", "關閉"]);
   });
 });

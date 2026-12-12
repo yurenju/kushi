@@ -2,17 +2,22 @@ import { createContext, useContext } from "react";
 import type { Clock } from "../../core/saving/index.ts";
 import { panic } from "../../lib/result/index.ts";
 
+/** A button on a notice. */
+export type NoticeAction = { readonly label: string; readonly run: () => void };
+
 /**
  * A notice (Notice in docs/design-system.md). `info` goes by itself after a
- * few seconds and does not show while immersed; `danger` stays until what
- * it reports is dealt with, and the code that showed it takes it away.
+ * few seconds and does not show while immersed; `warn` and `danger` stay,
+ * immersed or not, until what they report is dealt with, and the code that
+ * showed them takes them away.
  */
 export type Notice = {
   /** One notice per key: showing a key again replaces the notice. */
   readonly key: string;
-  readonly tone: "info" | "danger";
+  readonly tone: "info" | "warn" | "danger";
   readonly text: string;
-  readonly action?: { readonly label: string; readonly run: () => void };
+  /** Buttons under the text, in this order. */
+  readonly actions?: readonly NoticeAction[];
 };
 
 /** How long an `info` notice stays. */

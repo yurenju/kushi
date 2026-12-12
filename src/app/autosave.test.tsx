@@ -130,7 +130,7 @@ describe("leaving the page", () => {
   test("keeps asking while a change could not be written", async () => {
     const vault = diary();
     const { clock } = await openNote(vault, "a.md", "# 甲\n");
-    vault.changeOutside("a.md", "外面改的\n");
+    vault.writeOutside("a.md", "外面改的\n");
     await typeAtStart("新");
     clock.advance(1000);
     await new Promise((resolve) => setTimeout(resolve, 50));

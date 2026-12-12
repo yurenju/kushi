@@ -82,7 +82,7 @@ describe("saving a note", () => {
   test("keeps both when the file changed outside Kushi: the outside version in the note, Kushi's in a conflict copy beside it", async () => {
     const vault = createMemoryVault({ name: "v", files: { "日記/散步.md": "一\n" } });
     const saved = await open(vault, notePath("日記/散步.md"));
-    vault.changeOutside("日記/散步.md", "Obsidian 改的\n");
+    vault.writeOutside("日記/散步.md", "Obsidian 改的\n");
     const result = await saveNote(vault, saved, "Kushi 改的\n", at);
     const copy = "日記/散步（Kushi 衝突 12-10 09.05）.md";
     expect(vault.textOf("日記/散步.md")).toBe("Obsidian 改的\n");
@@ -108,7 +108,7 @@ describe("saving a note", () => {
       files: { "散步.md": "一\n", "散步（Kushi 衝突 12-10 09.05）.md": "上一次的\n" },
     });
     const saved = await open(vault, notePath("散步.md"));
-    vault.changeOutside("散步.md", "Obsidian 改的\n");
+    vault.writeOutside("散步.md", "Obsidian 改的\n");
     await saveNote(vault, saved, "Kushi 改的\n", at);
     expect(vault.textOf("散步（Kushi 衝突 12-10 09.05）.md")).toBe("上一次的\n");
     expect(vault.textOf("散步（Kushi 衝突 12-10 09.05 2）.md")).toBe("Kushi 改的\n");
@@ -117,7 +117,7 @@ describe("saving a note", () => {
   test("keeps a BOM in both: the conflict copy and the note as reloaded", async () => {
     const vault = createMemoryVault({ name: "v", files: { "a.md": "\uFEFF一\n" } });
     const saved = await open(vault, notePath("a.md"));
-    vault.changeOutside("a.md", "\uFEFF外面\n");
+    vault.writeOutside("a.md", "\uFEFF外面\n");
     const result = await saveNote(vault, saved, "Kushi\n", at);
     expect(vault.textOf("a（Kushi 衝突 12-10 09.05）.md")).toBe("\uFEFFKushi\n");
     expect(result._tag === "Ok" && result.value._tag === "KeptBoth" && result.value.saved).toEqual(

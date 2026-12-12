@@ -47,15 +47,18 @@ const sameVersion = (a: FileVersion, b: FileVersion): boolean =>
  * A vault kept in memory, for tests and for looking at the app without a
  * real folder. Behaves like the adapters for real storage (see
  * `describeVaultContract`), and lets tests reach past Kushi: look at a
- * file, change it as another app would, make writes fail.
+ * file, create, change or delete it as another app (Obsidian, git) would,
+ * make writes fail.
  */
 export type MemoryVault = Vault & {
   /** The text of the file at `path` now, or undefined when there is none. */
   readonly textOf: (path: string) => string | undefined;
   /** The version of the file at `path` now, or undefined when there is none. */
   readonly versionOf: (path: string) => FileVersion | undefined;
-  /** Writes `text` to `path` the way another app (Obsidian, git) would, giving it a new version. */
-  readonly changeOutside: (path: string, text: string) => void;
+  /** Creates or overwrites the file at `path`, with its folders, as if from outside, giving it a new version. */
+  readonly writeOutside: (path: string, text: string) => void;
+  /** Deletes the file at `path` as if from outside; a folder left empty goes too. */
+  readonly deleteOutside: (path: string) => void;
   /** From now on every write fails with VaultAccessFailed, until called with false. */
   readonly failWrites: (fail: boolean) => void;
 };
@@ -65,15 +68,13 @@ export const createMemoryVault = (seed: MemoryVaultSeed): MemoryVault => {
   let clock = 0;
   const files = new Map<string, { text: string; version: FileVersion }>();
   const store = (path: string, text: string): FileVersion => {
+    parsePath(path);
     clock += 1;
     const version = { modifiedAt: clock, size: utf8Size(text) };
     files.set(path, { text, version });
     return version;
   };
-  for (const [path, text] of Object.entries(seed.files)) {
-    parsePath(path);
-    store(path, text);
-  }
+  for (const [path, text] of Object.entries(seed.files)) store(path, text);
   let writesFail = false;
   const explicitFolders = (seed.folders ?? []).map(parsePath);
 
@@ -119,9 +120,11 @@ export const createMemoryVault = (seed: MemoryVaultSeed): MemoryVault => {
     },
     textOf: (path) => files.get(path)?.text,
     versionOf: (path) => files.get(path)?.version,
-    changeOutside: (path, text) => {
-      parsePath(path);
+    writeOutside: (path, text) => {
       store(path, text);
+    },
+    deleteOutside: (path) => {
+      if (!files.delete(path)) panic(`"${path}" is not a file in this memory vault`);
     },
     failWrites: (fail) => {
       writesFail = fail;

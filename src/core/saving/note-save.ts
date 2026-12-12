@@ -1,6 +1,13 @@
-import { type AsyncResult, ok } from "../../lib/result/index.ts";
-import type { NotePath } from "../vault/note-path.ts";
-import type { FileVersion, NoteFile, Vault, WriteNoteError } from "../vault/vault.ts";
+import { type AsyncResult, err, gen, match, ok, panic } from "../../lib/result/index.ts";
+import { nameOf, type NotePath, parseNotePath } from "../vault/note-path.ts";
+import {
+  type FileNotFound,
+  type FileVersion,
+  type NoteFile,
+  type Vault,
+  VaultAccessFailed,
+} from "../vault/vault.ts";
+import { conflictCopyName } from "./conflict-copy.ts";
 
 const BOM = "﻿";
 
@@ -41,18 +48,75 @@ export const decideSave = (saved: SavedNote, text: string): SaveDecision =>
     ? { _tag: "Unchanged" }
     : { _tag: "Write", text: saved.bom ? BOM + text : text };
 
+/** What a save did. */
+export type SaveOutcome =
+  /** The editor's text is in the file now, or it already was. */
+  | { readonly _tag: "Saved"; readonly saved: SavedNote }
+  /**
+   * The file had changed outside Kushi. The note keeps the outside version,
+   * which `saved` now holds and the editor should show; the editor's text
+   * went to a new conflict copy (GLOSSARY: 衝突副本) at `copy`, beside it.
+   */
+  | { readonly _tag: "KeptBoth"; readonly saved: SavedNote; readonly copy: NotePath };
+
+/** Nothing was saved: the note is gone, or the vault refused or failed. */
+export type SaveError = FileNotFound | VaultAccessFailed;
+
+/** The path of a file named `name` in the same folder as `path`. */
+const besides = (path: NotePath, name: string): NotePath => {
+  const folder = path.slice(0, path.lastIndexOf("/") + 1);
+  return match(parseNotePath(folder + name), {
+    Ok: ({ value }) => value,
+    Err: () => panic(`"${name}" cannot go beside "${path}"`),
+  });
+};
+
+/** Creates a conflict copy of the note at `path` holding `text`, under a name not yet taken. */
+const createConflictCopy = async (
+  vault: Vault,
+  path: NotePath,
+  text: string,
+  at: Date,
+): AsyncResult<NotePath, SaveError> => {
+  const taken = new Set<string>();
+  for (;;) {
+    const copy = besides(path, conflictCopyName(nameOf(path), at, taken));
+    const created = await vault.createNote(copy, text);
+    if (created._tag === "Ok") return ok(copy);
+    if (created.error._tag !== "AlreadyExists") return err(created.error);
+    taken.add(nameOf(copy));
+  }
+};
+
+/** The note as it is now, for the editor; a file no longer text is a failed read. */
+const reread = async (vault: Vault, path: NotePath): AsyncResult<SavedNote, SaveError> => {
+  const read = await vault.readNote(path);
+  if (read._tag === "Ok") return ok(openForEditing(path, read.value).saved);
+  return err(read.error._tag === "NotUtf8" ? new VaultAccessFailed(read.error) : read.error);
+};
+
 /**
  * Saves the editor's `text` over `saved`: writes it if it changed, based on
- * the version last seen, and gives what the file holds afterwards. A file
- * changed outside Kushi is not written over: the result is ChangedOutside.
+ * the version last seen. A file changed outside Kushi is never written
+ * over: both versions are kept, the editor's in a conflict copy named after
+ * `at`, the local time of the save.
  */
 export const saveNote = async (
   vault: Vault,
   saved: SavedNote,
   text: string,
-): AsyncResult<SavedNote, WriteNoteError> => {
+  at: Date,
+): AsyncResult<SaveOutcome, SaveError> => {
   const decision = decideSave(saved, text);
-  if (decision._tag === "Unchanged") return ok(saved);
+  if (decision._tag === "Unchanged") return ok({ _tag: "Saved", saved });
   const written = await vault.writeNote(saved.path, decision.text, saved.version);
-  return written._tag === "Ok" ? ok({ ...saved, text, version: written.value }) : written;
+  if (written._tag === "Ok") {
+    return ok({ _tag: "Saved", saved: { ...saved, text, version: written.value } });
+  }
+  if (written.error._tag !== "ChangedOutside") return err(written.error);
+  return gen(async function* () {
+    const outside = yield* await reread(vault, saved.path);
+    const copy = yield* await createConflictCopy(vault, saved.path, decision.text, at);
+    return { _tag: "KeptBoth" as const, saved: outside, copy };
+  });
 };

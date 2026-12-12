@@ -6,6 +6,9 @@ import type { MemoryVault } from "../vault/memory-vault.ts";
 import { panic } from "../../lib/result/index.ts";
 import { decideSave, openForEditing, saveNote, type SavedNote } from "./note-save.ts";
 
+/** 10 December, 09:05, in local time. */
+const at = new Date(2026, 11, 10, 9, 5);
+
 const open = async (vault: MemoryVault, path: NotePath): Promise<SavedNote> => {
   const read = await vault.readNote(path);
   return read._tag === "Ok" ? openForEditing(path, read.value).saved : panic("cannot read");
@@ -49,18 +52,21 @@ describe("saving a note", () => {
   test("writes the new text, and what the file now holds becomes the saved note", async () => {
     const vault = createMemoryVault({ name: "v", files: { "a.md": "一\n" } });
     const saved = await open(vault, notePath("a.md"));
-    const result = await saveNote(vault, saved, "一\n二\n");
+    const result = await saveNote(vault, saved, "一\n二\n", at);
     expect(vault.textOf("a.md")).toBe("一\n二\n");
     expect(result).toEqual({
       _tag: "Ok",
-      value: { ...saved, text: "一\n二\n", version: vault.versionOf("a.md") },
+      value: {
+        _tag: "Saved",
+        saved: { ...saved, text: "一\n二\n", version: vault.versionOf("a.md") },
+      },
     });
   });
 
   test("keeps the BOM of a file that had one", async () => {
     const vault = createMemoryVault({ name: "v", files: { "a.md": "﻿一\n" } });
     const saved = await open(vault, notePath("a.md"));
-    await saveNote(vault, saved, "一\n二\n");
+    await saveNote(vault, saved, "一\n二\n", at);
     expect(vault.textOf("a.md")).toBe("﻿一\n二\n");
   });
 
@@ -68,17 +74,63 @@ describe("saving a note", () => {
     const vault = createMemoryVault({ name: "v", files: { "a.md": "一\n" } });
     const before = vault.versionOf("a.md");
     const saved = await open(vault, notePath("a.md"));
-    const result = await saveNote(vault, saved, "一\n");
-    expect(result).toEqual({ _tag: "Ok", value: saved });
+    const result = await saveNote(vault, saved, "一\n", at);
+    expect(result).toEqual({ _tag: "Ok", value: { _tag: "Saved", saved } });
     expect(vault.versionOf("a.md")).toEqual(before);
   });
 
-  test("fails with ChangedOutside, writing nothing, when the file changed outside Kushi", async () => {
+  test("keeps both when the file changed outside Kushi: the outside version in the note, Kushi's in a conflict copy beside it", async () => {
+    const vault = createMemoryVault({ name: "v", files: { "日記/散步.md": "一\n" } });
+    const saved = await open(vault, notePath("日記/散步.md"));
+    vault.changeOutside("日記/散步.md", "Obsidian 改的\n");
+    const result = await saveNote(vault, saved, "Kushi 改的\n", at);
+    const copy = "日記/散步（Kushi 衝突 12-10 09.05）.md";
+    expect(vault.textOf("日記/散步.md")).toBe("Obsidian 改的\n");
+    expect(vault.textOf(copy)).toBe("Kushi 改的\n");
+    expect(result).toEqual({
+      _tag: "Ok",
+      value: {
+        _tag: "KeptBoth",
+        copy,
+        saved: {
+          path: "日記/散步.md",
+          bom: false,
+          text: "Obsidian 改的\n",
+          version: vault.versionOf("日記/散步.md"),
+        },
+      },
+    });
+  });
+
+  test("gives the conflict copy another name when one from the same minute is there", async () => {
+    const vault = createMemoryVault({
+      name: "v",
+      files: { "散步.md": "一\n", "散步（Kushi 衝突 12-10 09.05）.md": "上一次的\n" },
+    });
+    const saved = await open(vault, notePath("散步.md"));
+    vault.changeOutside("散步.md", "Obsidian 改的\n");
+    await saveNote(vault, saved, "Kushi 改的\n", at);
+    expect(vault.textOf("散步（Kushi 衝突 12-10 09.05）.md")).toBe("上一次的\n");
+    expect(vault.textOf("散步（Kushi 衝突 12-10 09.05 2）.md")).toBe("Kushi 改的\n");
+  });
+
+  test("keeps a BOM in both: the conflict copy and the note as reloaded", async () => {
+    const vault = createMemoryVault({ name: "v", files: { "a.md": "\uFEFF一\n" } });
+    const saved = await open(vault, notePath("a.md"));
+    vault.changeOutside("a.md", "\uFEFF外面\n");
+    const result = await saveNote(vault, saved, "Kushi\n", at);
+    expect(vault.textOf("a（Kushi 衝突 12-10 09.05）.md")).toBe("\uFEFFKushi\n");
+    expect(result._tag === "Ok" && result.value._tag === "KeptBoth" && result.value.saved).toEqual(
+      expect.objectContaining({ bom: true, text: "外面\n" }),
+    );
+  });
+
+  test("fails with VaultAccessFailed, creating nothing, when writes fail", async () => {
     const vault = createMemoryVault({ name: "v", files: { "a.md": "一\n" } });
     const saved = await open(vault, notePath("a.md"));
-    vault.changeOutside("a.md", "Obsidian 改的\n");
-    const result = await saveNote(vault, saved, "Kushi 改的\n");
-    expect(result._tag === "Err" && result.error._tag).toBe("ChangedOutside");
-    expect(vault.textOf("a.md")).toBe("Obsidian 改的\n");
+    vault.failWrites(true);
+    const result = await saveNote(vault, saved, "二\n", at);
+    expect(result._tag === "Err" && result.error._tag).toBe("VaultAccessFailed");
+    expect(vault.textOf("a.md")).toBe("一\n");
   });
 });

@@ -5,5 +5,8 @@ export {
   openForEditing,
   type SaveDecision,
   type SavedNote,
+  type SaveError,
+  type SaveOutcome,
   saveNote,
 } from "./note-save.ts";
+export { conflictCopyName } from "./conflict-copy.ts";

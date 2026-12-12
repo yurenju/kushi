@@ -153,6 +153,36 @@ describe("the ⋯ menu", () => {
     expect(first.textOf("a.md")).toBe("# 新甲\n");
   });
 
+  test("開啟其他目錄 stays in the vault, the change and its notice kept, when the change cannot be written", async () => {
+    const first = createMemoryVault({ name: "日記本", files: { "a.md": "# 甲\n" } });
+    const source = fakeVaultSource({
+      start: { _tag: "Ready", vault: first },
+      pick: () => ({ _tag: "Opened", vault: otherVault() }),
+    });
+    const { router } = await renderApp("/n/a.md", source, { clock: createManualClock() });
+    const editor = await editorOnPage();
+    first.failWrites(true);
+    await userEvent.click(editor);
+    await userEvent.keyboard("{ControlOrMeta>}{Home}{/ControlOrMeta}新");
+    await expect.poll(() => editor.textContent).toContain("新甲");
+
+    await mouse.move(200, 25);
+    await mouse.move(210, 15);
+    await userEvent.click(more());
+    await userEvent.click(openOther());
+
+    await expect
+      .poll(() => document.querySelector(".notice")?.textContent)
+      .toBe("「a」沒有存進去。再試一次");
+    expect(page.getByRole("treeitem", { name: "會議記錄.md" }).query()).toBeNull();
+    expect(addressOf(router)).toBe("/n/a.md");
+    expect(document.querySelector("[contenteditable]")?.textContent).toContain("新甲");
+
+    first.failWrites(false);
+    await userEvent.click(page.getByRole("button", { name: "再試一次" }));
+    await expect.poll(() => first.textOf("a.md")).toBe("# 新甲\n");
+  });
+
   test("cancelling the folder picker keeps the vault and the note", async () => {
     const { router } = await renderApp(`/n/${SAMPLE_NOTE_PATH}`, sampleReady());
     await editorOnPage();

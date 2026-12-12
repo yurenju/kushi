@@ -101,9 +101,12 @@ const Workspace = () => {
   /**
    * Switches to `vault`, once every change in the vault open now is written;
    * `beforeSwitch` runs between the two, e.g. to leave the last vault's note.
+   * A change that cannot be written keeps the vault open now, with the
+   * change and the notice that says it was not written.
    */
   const switchTo = async (vault: Vault, beforeSwitch?: () => Promise<void>) => {
     await autosaves?.flush();
+    if (autosaves?.pending() === true) return;
     await beforeSwitch?.();
     setState(openVault(vault, clock));
     setGeneration((count) => count + 1);

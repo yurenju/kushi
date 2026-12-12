@@ -25,6 +25,23 @@ const editorText = () =>
 const editor = () =>
   document.querySelector<HTMLElement>("[contenteditable]") ?? panic("no editor on screen");
 
+/** `vault`, with each write held until the test lets it go, oldest first. */
+const withHeldWrites = (vault: MemoryVault) => {
+  const held: (() => void)[] = [];
+  const heldVault: MemoryVault = {
+    ...vault,
+    writeNote: async (path, text, expected) => {
+      await new Promise<void>((resolve) => held.push(resolve));
+      return vault.writeNote(path, text, expected);
+    },
+  };
+  return {
+    vault: heldVault,
+    heldWrites: () => held.length,
+    releaseWrite: () => (held.shift() ?? panic("no write is held"))(),
+  };
+};
+
 /** Opens `path` in an app on `vault`, with time that moves only when the test says. */
 const openNote = async (vault: MemoryVault, path: string, shownText: string) => {
   const clock = createManualClock();
@@ -202,6 +219,29 @@ describe("a note changed outside Kushi", () => {
     await expect.poll(noticeText).toContain("在別的地方被改過");
     clock.advance(10_000);
     await expect.poll(noticeText).toBe("");
+  });
+
+  test("text typed while the conflict copy is being written goes into the copy too", async () => {
+    const { vault, heldWrites, releaseWrite } = withHeldWrites(diary());
+    const { clock } = await openNote(vault, "a.md", "# 甲\n");
+    vault.writeOutside("a.md", "# 外面\n");
+    await typeAtStart("新");
+    clock.advance(1000);
+    await expect.poll(heldWrites).toBe(1);
+    await typeAtStart("一");
+    await expect.poll(editorText).toBe("# 一新甲\n");
+    releaseWrite();
+    // The copy holds "# 新甲\n"; adding "一" to it is held in turn.
+    await expect.poll(heldWrites).toBe(1);
+    await typeAtStart("二");
+    await expect.poll(editorText).toBe("# 二一新甲\n");
+    releaseWrite();
+    // "二" came during that write, so it goes into the copy before the editor swaps.
+    await expect.poll(heldWrites).toBe(1);
+    expect(editorText()).toBe("# 二一新甲\n");
+    releaseWrite();
+    await expect.poll(editorText).toBe("# 外面\n");
+    expect(vault.textOf("a（Kushi 衝突 12-10 09.05）.md")).toBe("# 二一新甲\n");
   });
 
   test("goes on saving the outside version as it is edited", async () => {

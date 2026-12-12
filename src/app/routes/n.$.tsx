@@ -68,12 +68,18 @@ const editAndSave = (
   };
 
   /** Both versions are kept: show the outside one, and say where Kushi's went. */
-  const keptBoth = async (written: string, outside: SavedNote, copy: SavedNote) => {
-    // Text typed while the copy was being made goes into the copy too.
-    const typedSince = textNow();
-    if (typedSince !== written) {
-      const updated = await saveNote(vault, copy, typedSince, clock.now());
+  const keptBoth = async (outside: SavedNote, copy: SavedNote) => {
+    // Text typed while the copy is written goes into the copy too, until
+    // none comes during a write; then the editor swaps with nothing typed lost.
+    let inCopy = copy;
+    while (textNow() !== inCopy.text) {
+      const updated = await saveNote(vault, inCopy, textNow(), clock.now());
       if (updated._tag === "Err") return failed();
+      // The copy changed outside too: what was typed is in a copy of it now.
+      inCopy = match(updated.value, {
+        Saved: ({ saved: now }) => now,
+        KeptBoth: ({ copy: next }) => next,
+      });
     }
     saved = outside;
     if (closedWith === undefined) showInstead(outside.text);
@@ -84,7 +90,7 @@ const editAndSave = (
       tone: "info",
       text:
         `「${shownName(path)}」在別的地方被改過，已載入新的版本。` +
-        `這裡的修改另存成「${shownName(copy.path)}」。`,
+        `這裡的修改另存成「${shownName(inCopy.path)}」。`,
     });
     return true;
   };
@@ -111,7 +117,7 @@ const editAndSave = (
           saved = now;
           return true;
         },
-        KeptBoth: ({ saved: outside, copy }) => keptBoth(written, outside, copy),
+        KeptBoth: ({ saved: outside, copy }) => keptBoth(outside, copy),
       });
     },
   });

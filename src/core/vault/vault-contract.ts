@@ -66,17 +66,20 @@ export const describeVaultContract = (open: (seed: VaultSeed) => Promise<Vault>)
       );
     });
 
-    test("reports entries whose names start with a dot as they are", async () => {
+    test("leaves out folders and files whose names start with a dot, and what is inside them", async () => {
       const vault = await open({
         name: "v",
-        files: { ".obsidian/app.json": "{}", ".hidden.md": "" },
+        files: {
+          ".obsidian/app.json": "{}",
+          ".git/objects/ab/cdef": "",
+          ".hidden.md": "",
+          "日記/.DS_Store": "",
+          "日記/a.md": "",
+        },
+        folders: [".kushi", "日記/.trash"],
       });
       expect(flatten(unwrap(await vault.listTree()))).toEqual(
-        [
-          "file .hidden.md .hidden.md",
-          "folder .obsidian .obsidian",
-          "file .obsidian/app.json app.json",
-        ].toSorted(),
+        ["folder 日記 日記", "file 日記/a.md a.md"].toSorted(),
       );
     });
 

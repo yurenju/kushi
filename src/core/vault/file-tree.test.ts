@@ -17,18 +17,6 @@ const folder = (path: string, children: readonly VaultEntry[]): VaultEntry => ({
 const names = (entries: readonly VaultEntry[]): string[] => entries.map((entry) => entry.name);
 
 describe("the file tree as shown", () => {
-  test("hides entries whose names start with a dot, at every level", () => {
-    const tree = visibleTree([
-      folder(".obsidian", [file(".obsidian/app.json")]),
-      file(".DS_Store"),
-      folder("日記", [file("日記/.hidden.md"), file("日記/2026-12-10.md")]),
-      file("README.md"),
-    ]);
-    expect(names(tree)).toEqual(["日記", "README.md"]);
-    const diary = tree[0];
-    expect(diary?.kind === "folder" && names(diary.children)).toEqual(["2026-12-10.md"]);
-  });
-
   test("puts folders before files", () => {
     const tree = visibleTree([file("a.md"), folder("z", []), file("b.png"), folder("m", [])]);
     expect(names(tree)).toEqual(["m", "z", "a.md", "b.png"]);
@@ -53,7 +41,7 @@ describe("the file tree as shown", () => {
 });
 
 const nameArb = fc.oneof(
-  fc.constantFrom(".obsidian", ".git", ".kushi", ".a.md", "日記", "README.md", "2.md", "10.md"),
+  fc.constantFrom("日記", "README.md", "2.md", "10.md"),
   fc
     .string({ minLength: 1, maxLength: 6 })
     .filter((name) => !/[/\\]/.test(name) && name !== "." && name !== ".."),
@@ -84,16 +72,6 @@ const everyLevel = (entries: readonly VaultEntry[]): (readonly VaultEntry[])[] =
 ];
 
 describe("the file tree as shown, for any tree", () => {
-  test("never holds an entry whose name starts with a dot", () => {
-    fc.assert(
-      fc.property(treeArb, (tree) => {
-        for (const level of everyLevel(visibleTree(tree))) {
-          expect(level.filter((entry) => entry.name.startsWith("."))).toEqual([]);
-        }
-      }),
-    );
-  });
-
   test("lists every folder before every file, at every level", () => {
     fc.assert(
       fc.property(treeArb, (tree) => {
@@ -106,11 +84,11 @@ describe("the file tree as shown, for any tree", () => {
     );
   });
 
-  test("drops nothing but the dot entries", () => {
+  test("keeps every entry, at every level", () => {
     fc.assert(
       fc.property(treeArb, (tree) => {
-        const shown = visibleTree(tree);
-        expect(shown).toHaveLength(tree.filter((entry) => !entry.name.startsWith(".")).length);
+        const count = (entries: readonly VaultEntry[]) => everyLevel(entries).flat().length;
+        expect(count(visibleTree(tree))).toBe(count(tree));
       }),
     );
   });

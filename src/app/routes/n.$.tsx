@@ -7,6 +7,7 @@ import {
   type NoteFile,
   type NotePath,
   parseNotePath,
+  sameVersion,
   type Vault,
   withoutNoteExtension,
 } from "../../core/vault/index.ts";
@@ -20,6 +21,7 @@ import {
   type SaveError,
   saveNote,
 } from "../../core/saving/index.ts";
+import { caret, type NoteText, type Position } from "../../editor/core/index.ts";
 import { mountEditor } from "../../editor/view/index.ts";
 import {
   type AsyncResult,
@@ -31,6 +33,7 @@ import {
   unreachable,
 } from "../../lib/result/index.ts";
 import { type Notices, useNotices } from "../notice/notices.ts";
+import { type ComingBackCheck, useComingBack } from "../vault/coming-back.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { useTreeListing } from "../vault/tree-listing.ts";
 import { useVault } from "../vault/vault-context.ts";
@@ -44,6 +47,8 @@ type VaultServices = {
   readonly clock: Clock;
   readonly notices: Notices;
   readonly relistTree: () => void;
+  /** Adds the note's check for when the person comes back to Kushi; returns a function that removes it. */
+  readonly checkOnComingBack: (check: ComingBackCheck) => () => void;
   /** Leaves the open note for the main area's 「從左邊選一篇筆記。」. */
   readonly leave: () => void;
 };
@@ -63,19 +68,21 @@ const goneKey = (path: NotePath) => `gone:${path}`;
 
 /**
  * Says the note is no longer at its path, and asks whether to put it back
- * there (存回原處) or let the changes go (關閉).
+ * there (存回原處) or let the changes go (關閉). With no changes to keep
+ * there is only 關閉: the file was most likely renamed or moved, and
+ * putting it back would leave the note twice.
  */
 const showGone = (
   notices: Notices,
   path: NotePath,
-  choices: { readonly putBack: () => void; readonly drop: () => void },
+  choices: { readonly putBack: (() => void) | undefined; readonly drop: () => void },
 ) =>
   notices.show({
     key: goneKey(path),
     tone: "warn",
     text: `「${shownName(path)}」已經不在原來的位置，可能被刪除或移動了。`,
     actions: [
-      { label: "存回原處", run: choices.putBack },
+      ...(choices.putBack === undefined ? [] : [{ label: "存回原處", run: choices.putBack }]),
       { label: "關閉", run: choices.drop },
     ],
   });
@@ -86,6 +93,13 @@ const showGone = (
  * chosen 存回原處; or `dropped`, chosen 關閉, so nothing is written again.
  */
 type Whereabouts = "there" | "gone" | "puttingBack" | "dropped";
+
+/** The caret at `position`, or as near it as `note` has: on its line, or its last. */
+const caretNear = (note: NoteText, position: Position) => {
+  const line = Math.min(position.line, note.lines.length - 1);
+  const column = Math.min(position.column, note.lines[line]?.text.length ?? 0);
+  return caret(line, column);
+};
 
 /** Says the note now has the outside version and where the editor's text went. */
 const showKeptBoth = (notices: Notices, path: NotePath, copy: NotePath) =>
@@ -132,11 +146,15 @@ const catchUpCopy = async (
  * change, 再試一次) writes it, even once the note is closed. A file deleted
  * or moved outside Kushi is not written again until the person chooses:
  * put it back where it was (存回原處), or let the changes go (關閉).
+ *
+ * Coming back to Kushi reads the file again: a new version replaces the
+ * editor's text when it has no changes not yet written (with changes, the
+ * next save keeps both), and a file that is gone says so at once.
  */
 const editAndSave = (
   host: HTMLElement,
   { vault, path, file }: { vault: Vault; path: NotePath; file: NoteFile },
-  { autosaves, clock, notices, relistTree, leave }: VaultServices,
+  { autosaves, clock, notices, relistTree, checkOnComingBack, leave }: VaultServices,
 ): (() => void) => {
   const opened = openForEditing(path, file);
   let view = mountEditor(host, opened.text);
@@ -146,14 +164,17 @@ const editAndSave = (
   let closedWith: string | undefined;
   const textNow = () => closedWith ?? view.text();
 
-  /** Shows `text` in a new editor in place of the old one, keeping focus there. */
+  /** Shows `text` in a new editor in place of the old one, keeping focus there and the caret's line. */
   const showInstead = (text: string) => {
     const focused = view.element.contains(document.activeElement);
+    const { focus } = view.state().selection;
     unsubscribe();
     view.destroy();
     view = mountEditor(host, text);
     unsubscribe = view.onTextChange(autosave.changed);
-    if (focused) view.focus();
+    if (!focused) return;
+    view.focus();
+    view.select(caretNear(view.state().note, focus));
   };
 
   const failed = () => {
@@ -161,17 +182,20 @@ const editAndSave = (
     return false;
   };
 
-  /** The file is not at its path any more: wait for the person to choose. */
-  const gone = () => {
-    whereabouts = "gone";
-    notices.dismiss(saveFailedKey(path));
-    relistTree();
+  /** Whether the notice that the file is gone offers 存回原處. */
+  let offersPutBack = false;
+
+  /** Says the file is gone; 存回原處 only when there are changes to put back. */
+  const sayGone = (withChanges: boolean) => {
+    offersPutBack = withChanges;
     showGone(notices, path, {
-      putBack: () => {
-        notices.dismiss(goneKey(path));
-        whereabouts = "puttingBack";
-        void tracked.flush();
-      },
+      putBack: offersPutBack
+        ? () => {
+            notices.dismiss(goneKey(path));
+            whereabouts = "puttingBack";
+            void tracked.flush();
+          }
+        : undefined,
       drop: () => {
         notices.dismiss(goneKey(path));
         whereabouts = "dropped";
@@ -179,7 +203,46 @@ const editAndSave = (
         if (closedWith === undefined) leave();
       },
     });
+  };
+
+  /** The file is not at its path any more: wait for the person to choose. */
+  const gone = (withChanges: boolean) => {
+    whereabouts = "gone";
+    notices.dismiss(saveFailedKey(path));
+    sayGone(withChanges);
     return false;
+  };
+
+  /**
+   * Coming back to Kushi: reads the file again and decides on what is true
+   * once the read is done, not before, as a save may have ended meanwhile.
+   */
+  const checkFile = async () => {
+    if (whereabouts !== "there") return;
+    const read = await vault.readNote(path);
+    if (whereabouts !== "there" || closedWith !== undefined) return;
+    match(read, {
+      Ok: ({ value }) => {
+        if (sameVersion(value.version, saved.version)) return;
+        const now = openForEditing(path, value);
+        // Most likely what Kushi itself just wrote: nothing to show.
+        if (now.text === view.text()) {
+          saved = now.saved;
+          return;
+        }
+        // The next save finds the change and keeps both.
+        if (autosave.pending()) return;
+        saved = now.saved;
+        showInstead(now.text);
+      },
+      Err: ({ error }) =>
+        match(error, {
+          FileNotFound: () => void gone(autosave.pending()),
+          // Not readable now: the next save or coming back tries again.
+          NotUtf8: () => undefined,
+          VaultAccessFailed: () => undefined,
+        }),
+    });
   };
 
   /** Both versions are kept: show the outside one, and say where Kushi's went. */
@@ -216,7 +279,10 @@ const editAndSave = (
       },
       Err: ({ error }) =>
         match(error, {
-          FileNotFound: gone,
+          FileNotFound: () => {
+            relistTree();
+            return gone(true);
+          },
           VaultAccessFailed: failed,
         }),
     });
@@ -230,8 +296,9 @@ const editAndSave = (
           return write(false);
         case "puttingBack":
           return write(true);
-        // Not written until the person chooses.
+        // Not written until the person chooses; with changes now, 存回原處 is a choice.
         case "gone":
+          if (!offersPutBack) sayGone(true);
           return false;
         // Nothing left to write: the changes were let go.
         case "dropped":
@@ -243,8 +310,10 @@ const editAndSave = (
   });
   const tracked = autosaves.track(autosave);
   let unsubscribe = view.onTextChange(autosave.changed);
+  const stopChecking = checkOnComingBack(checkFile);
 
   return () => {
+    stopChecking();
     unsubscribe();
     closedWith = view.text();
     view.destroy();
@@ -259,6 +328,7 @@ const NoteEditor = (props: { readonly path: NotePath; readonly file: NoteFile })
   const { autosaves, clock } = useSaving();
   const notices = useNotices();
   const treeListing = useTreeListing();
+  const comingBack = useComingBack();
   const router = useRouter();
   const { path, file } = props;
   useEffect(() => {
@@ -271,10 +341,11 @@ const NoteEditor = (props: { readonly path: NotePath; readonly file: NoteFile })
         clock,
         notices,
         relistTree: treeListing.relist,
+        checkOnComingBack: comingBack.checkNote,
         leave: () => void router.navigate({ to: "/" }),
       },
     );
-  }, [vault, path, file, autosaves, clock, notices, treeListing, router]);
+  }, [vault, path, file, autosaves, clock, notices, treeListing, comingBack, router]);
   return <div ref={host} />;
 };
 

@@ -20,6 +20,7 @@ export {
   type NoteFile,
   NotUtf8,
   type ReadNoteError,
+  isDotEntry,
   sameVersion,
   type Vault,
   VaultAccessFailed,

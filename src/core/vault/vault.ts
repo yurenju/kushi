@@ -78,14 +78,22 @@ export type WriteNoteError = ChangedOutside | FileNotFound | VaultAccessFailed;
 export type CreateNoteError = AlreadyExists | FileNotFound | VaultAccessFailed;
 
 /**
- * A vault as an adapter (轉接器) offers it. Adapters report every entry as
- * it is, dot entries included, in any order; `visibleTree` decides what
- * the file tree shows.
+ * Whether a folder or file named `name` is a dot entry (`.git`, `.obsidian`,
+ * `.DS_Store`): kept by other apps and tools, not part of the vault's notes.
+ */
+export const isDotEntry = (name: string): boolean => name.startsWith(".");
+
+/**
+ * A vault as an adapter (轉接器) offers it. `listTree` leaves out dot entries
+ * and never walks into them, so a vault under git is not listed through
+ * `.git`; it reports the rest as it is, in any order, and `visibleTree`
+ * sorts it for the file tree. Reading `.obsidian/` or `.kushi/` will need
+ * methods of their own.
  */
 export interface Vault {
   /** The vault's folder name. */
   readonly name: string;
-  /** Every folder and file in the vault, nested. */
+  /** Every folder and file in the vault, nested, dot entries and what is inside them left out. */
   readonly listTree: () => AsyncResult<readonly VaultEntry[], ListTreeError>;
   /** The text and version of the file at `path`. */
   readonly readNote: (path: NotePath) => AsyncResult<NoteFile, ReadNoteError>;

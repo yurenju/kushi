@@ -55,9 +55,10 @@ export type SaveOutcome =
   /**
    * The file had changed outside Kushi. The note keeps the outside version,
    * which `saved` now holds and the editor should show; the editor's text
-   * went to a new conflict copy (GLOSSARY: 衝突副本) at `copy`, beside it.
+   * went to a new conflict copy (GLOSSARY: 衝突副本) beside it, which `copy`
+   * holds, so text typed since can still be saved there.
    */
-  | { readonly _tag: "KeptBoth"; readonly saved: SavedNote; readonly copy: NotePath };
+  | { readonly _tag: "KeptBoth"; readonly saved: SavedNote; readonly copy: SavedNote };
 
 /** Nothing was saved: the note is gone, or the vault refused or failed. */
 export type SaveError = FileNotFound | VaultAccessFailed;
@@ -77,12 +78,12 @@ const createConflictCopy = async (
   path: NotePath,
   text: string,
   at: Date,
-): AsyncResult<NotePath, SaveError> => {
+): AsyncResult<{ readonly path: NotePath; readonly version: FileVersion }, SaveError> => {
   const taken = new Set<string>();
   for (;;) {
     const copy = besides(path, conflictCopyName(nameOf(path), at, taken));
     const created = await vault.createNote(copy, text);
-    if (created._tag === "Ok") return ok(copy);
+    if (created._tag === "Ok") return ok({ path: copy, version: created.value });
     if (created.error._tag !== "AlreadyExists") return err(created.error);
     taken.add(nameOf(copy));
   }
@@ -117,6 +118,6 @@ export const saveNote = async (
   return gen(async function* () {
     const outside = yield* await reread(vault, saved.path);
     const copy = yield* await createConflictCopy(vault, saved.path, decision.text, at);
-    return { _tag: "KeptBoth" as const, saved: outside, copy };
+    return { _tag: "KeptBoth" as const, saved: outside, copy: { ...saved, ...copy, text } };
   });
 };

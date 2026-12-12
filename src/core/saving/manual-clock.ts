@@ -6,12 +6,17 @@ export type ManualClock = Clock & {
   readonly advance: (ms: number) => void;
 };
 
-export const createManualClock = (): ManualClock => {
+/**
+ * Starts at `start`, 10 December 2026 09:05 local time unless told otherwise,
+ * so conflict copies get names a test can spell out.
+ */
+export const createManualClock = (start = new Date(2026, 11, 10, 9, 5)): ManualClock => {
   let now = 0;
   let nextId = 0;
   const timers = new Map<number, { readonly at: number; readonly run: () => void }>();
 
   return {
+    now: () => new Date(start.getTime() + now),
     after: (ms, run) => {
       const id = nextId;
       nextId += 1;

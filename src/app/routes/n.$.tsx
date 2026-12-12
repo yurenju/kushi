@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   type InvalidNotePath,
   isNote,
+  nameOf,
   type NoteFile,
   type NotePath,
   parseNotePath,
@@ -13,51 +14,121 @@ import {
   type Clock,
   createAutosave,
   openForEditing,
+  type SavedNote,
   saveNote,
 } from "../../core/saving/index.ts";
 import { mountEditor } from "../../editor/view/index.ts";
 import { err, gen, match, type Result, unreachable } from "../../lib/result/index.ts";
+import { type Notices, useNotices } from "../notice/notices.ts";
 import { useSaving } from "../vault/saving-context.ts";
+import { useTreeListing } from "../vault/tree-listing.ts";
 import { useVault } from "../vault/vault-context.ts";
+
+/** A note's name as notices say it: its file name without `.md`. */
+const shownName = (path: NotePath): string => nameOf(path).replace(/\.md$/u, "");
+
+type Surroundings = {
+  readonly autosaves: AutosaveGroup;
+  readonly clock: Clock;
+  readonly notices: Notices;
+  readonly relistTree: () => void;
+};
 
 /**
  * Mounts the editor on `file` inside `host` and saves what is typed back to
  * it: about a second after typing stops, and at once when the editor goes
  * (another note opens). Returns a function that does the latter.
+ *
+ * A file changed outside Kushi gets the editor's text saved as a conflict
+ * copy, and the editor shows the outside version. A write that fails leaves
+ * the change in the editor and a notice up until a later try (the next
+ * change, 再試一次) writes it, even once the note is closed.
  */
 const editAndSave = (
   host: HTMLElement,
   { vault, path, file }: { vault: Vault; path: NotePath; file: NoteFile },
-  { autosaves, clock }: { autosaves: AutosaveGroup; clock: Clock },
+  { autosaves, clock, notices, relistTree }: Surroundings,
 ): (() => void) => {
   const opened = openForEditing(path, file);
-  const view = mountEditor(host, opened.text);
+  let view = mountEditor(host, opened.text);
   let saved = opened.saved;
+  /** The editor's text when it went; until then the editor has it. */
+  let closedWith: string | undefined;
+  const textNow = () => closedWith ?? view.text();
+  const failedKey = `save-failed:${path}`;
+
+  /** Shows `text` in a new editor in place of the old one, keeping focus there. */
+  const showInstead = (text: string) => {
+    const focused = view.element.contains(document.activeElement);
+    unsubscribe();
+    view.destroy();
+    view = mountEditor(host, text);
+    unsubscribe = view.onTextChange(autosave.changed);
+    if (focused) view.focus();
+  };
+
+  /** Both versions are kept: show the outside one, and say where Kushi's went. */
+  const keptBoth = async (written: string, outside: SavedNote, copy: SavedNote) => {
+    // Text typed while the copy was being made goes into the copy too.
+    const typedSince = textNow();
+    if (typedSince !== written) {
+      const updated = await saveNote(vault, copy, typedSince, clock.now());
+      if (updated._tag === "Err") return failed();
+    }
+    saved = outside;
+    if (closedWith === undefined) showInstead(outside.text);
+    else closedWith = outside.text;
+    relistTree();
+    notices.show({
+      key: `kept-both:${path}`,
+      tone: "info",
+      text:
+        `「${shownName(path)}」在別的地方被改過，已載入新的版本。` +
+        `這裡的修改另存成「${shownName(copy.path)}」。`,
+    });
+    return true;
+  };
+
+  const failed = () => {
+    notices.show({
+      key: failedKey,
+      tone: "danger",
+      text: `「${shownName(path)}」沒有存進去。`,
+      action: { label: "再試一次", run: () => void flush() },
+    });
+    return false;
+  };
+
   const autosave = createAutosave({
     clock,
-    write: async () =>
-      match(await saveNote(vault, saved, view.text()), {
-        Ok: ({ value }) => {
-          saved = value;
+    write: async () => {
+      const written = textNow();
+      const result = await saveNote(vault, saved, written, clock.now());
+      if (result._tag === "Err") return failed();
+      notices.dismiss(failedKey);
+      return match(result.value, {
+        Saved: ({ saved: now }) => {
+          saved = now;
           return true;
         },
-        // Changes not written stay in the editor and pending; conflict
-        // copies and failure notices come later (#64).
-        Err: ({ error }) =>
-          match(error, {
-            ChangedOutside: () => false,
-            FileNotFound: () => false,
-            VaultAccessFailed: () => false,
-          }),
-      }),
+        KeptBoth: ({ saved: outside, copy }) => keptBoth(written, outside, copy),
+      });
+    },
   });
   const untrack = autosaves.track(autosave);
-  const unsubscribe = view.onTextChange(autosave.changed);
+  let unsubscribe = view.onTextChange(autosave.changed);
+
+  /** Writes now; a closed note stops being tracked once nothing is left to write. */
+  const flush = async () => {
+    await autosave.flush();
+    if (closedWith !== undefined && !autosave.pending()) untrack();
+  };
+
   return () => {
     unsubscribe();
-    // The write takes the editor's text right away, so the editor can go now.
-    void autosave.flush().then(untrack);
+    closedWith = view.text();
     view.destroy();
+    void flush();
   };
 };
 
@@ -66,11 +137,17 @@ const NoteEditor = (props: { readonly path: NotePath; readonly file: NoteFile })
   const host = useRef<HTMLDivElement>(null);
   const vault = useVault();
   const { autosaves, clock } = useSaving();
+  const notices = useNotices();
+  const treeListing = useTreeListing();
   const { path, file } = props;
   useEffect(() => {
     if (host.current === null) return undefined;
-    return editAndSave(host.current, { vault, path, file }, { autosaves, clock });
-  }, [vault, path, file, autosaves, clock]);
+    return editAndSave(
+      host.current,
+      { vault, path, file },
+      { autosaves, clock, notices, relistTree: treeListing.relist },
+    );
+  }, [vault, path, file, autosaves, clock, notices, treeListing]);
   return <div ref={host} />;
 };
 

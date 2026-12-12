@@ -4,9 +4,10 @@ import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { createManualClock } from "../core/saving/manual-clock.ts";
 import { createMemoryVault, type MemoryVault } from "../core/vault/memory-vault.ts";
 import { panic } from "../lib/result/index.ts";
-import { renderApp } from "./testing.tsx";
+import { renderApp, unmountApps } from "./testing.tsx";
 
 afterEach(() => {
+  unmountApps();
   document.body.replaceChildren();
 });
 
@@ -37,6 +38,15 @@ const openNote = async (vault: MemoryVault, path: string, shownText: string) => 
   await expect.poll(editorText).toBe(shownText);
   return { clock, router };
 };
+
+/** What the notices say, all together; empty when there are none. */
+const noticeText = () =>
+  Array.from(document.querySelectorAll(".notice"), (notice) => notice.textContent).join("");
+
+const retryButton = () =>
+  Array.from(document.querySelectorAll<HTMLButtonElement>(".notice button")).find(
+    (button) => button.textContent === "再試一次",
+  ) ?? panic("no 再試一次 on screen");
 
 /** Types `text` at the start of the note, just after the heading mark. */
 const typeAtStart = async (text: string) => {
@@ -130,11 +140,117 @@ describe("leaving the page", () => {
   test("keeps asking while a change could not be written", async () => {
     const vault = diary();
     const { clock } = await openNote(vault, "a.md", "# 甲\n");
+    vault.failWrites(true);
+    await typeAtStart("新");
+    clock.advance(1000);
+    await expect.poll(noticeText).toContain("沒有存進去");
+    expect(vault.textOf("a.md")).toBe("# 甲\n");
+    expect(asksToConfirm()).toBe(true);
+  });
+
+  test("keeps asking for a note left while its change could not be written, until it is", async () => {
+    const vault = diary();
+    const { router } = await openNote(vault, "a.md", "# 甲\n");
+    vault.failWrites(true);
+    await typeAtStart("新");
+    await expect.poll(editorText).toBe("# 新甲\n");
+    await router.navigate({ to: "/n/$", params: { _splat: "b.md" } });
+    await expect.poll(editorText).toBe("# 乙\n行尾空白   \n沒有結尾換行");
+    expect(noticeText()).toBe("「a」沒有存進去。再試一次");
+    expect(asksToConfirm()).toBe(true);
+    vault.failWrites(false);
+    await userEvent.click(retryButton());
+    await expect.poll(() => vault.textOf("a.md")).toBe("# 新甲\n");
+    await expect.poll(noticeText).toBe("");
+    await expect.poll(asksToConfirm).toBe(false);
+  });
+});
+
+describe("a note changed outside Kushi", () => {
+  test("keeps both: the note gets the outside version, a conflict copy beside it gets Kushi's, and a notice says so", async () => {
+    const vault = createMemoryVault({ name: "日記本", files: { "日記/散步.md": "# 散步\n" } });
+    const { clock } = await openNote(vault, "日記/散步.md", "# 散步\n");
+    vault.writeOutside("日記/散步.md", "# 散步\n在 Obsidian 寫的\n");
+    await typeAtStart("新");
+    clock.advance(1000);
+    const copy = "日記/散步（Kushi 衝突 12-10 09.05）.md";
+    await expect.poll(() => vault.textOf(copy)).toBe("# 新散步\n");
+    expect(vault.textOf("日記/散步.md")).toBe("# 散步\n在 Obsidian 寫的\n");
+    await expect.poll(editorText).toBe("# 散步\n在 Obsidian 寫的\n");
+    expect(noticeText()).toBe(
+      "「散步」在別的地方被改過，已載入新的版本。這裡的修改另存成「散步（Kushi 衝突 12-10 09.05）」。",
+    );
+    await expect
+      .poll(() => document.querySelector(`.sidebar [data-entry-path="${copy}"]`))
+      .not.toBeNull();
+  });
+
+  test("the notice goes away by itself after a few seconds", async () => {
+    const vault = diary();
+    const { clock } = await openNote(vault, "a.md", "# 甲\n");
     vault.writeOutside("a.md", "外面改的\n");
     await typeAtStart("新");
     clock.advance(1000);
+    await expect.poll(noticeText).toContain("在別的地方被改過");
+    clock.advance(10_000);
+    await expect.poll(noticeText).toBe("");
+  });
+
+  test("goes on saving the outside version as it is edited", async () => {
+    const vault = diary();
+    const { clock } = await openNote(vault, "a.md", "# 甲\n");
+    vault.writeOutside("a.md", "# 外面\n");
+    await typeAtStart("新");
+    clock.advance(1000);
+    await expect.poll(editorText).toBe("# 外面\n");
+    await typeAtStart("再");
+    clock.advance(1000);
+    await expect.poll(() => vault.textOf("a.md")).toBe("# 再外面\n");
+    expect(vault.textOf("a（Kushi 衝突 12-10 09.05）.md")).toBe("# 新甲\n");
+  });
+});
+
+describe("a write that fails", () => {
+  test("keeps the change on screen with a notice that stays, and 再試一次 writes it and takes the notice away", async () => {
+    const vault = diary();
+    const { clock } = await openNote(vault, "a.md", "# 甲\n");
+    vault.failWrites(true);
+    await typeAtStart("新");
+    clock.advance(1000);
+    await expect.poll(noticeText).toBe("「a」沒有存進去。再試一次");
+    clock.advance(60_000);
+    expect(noticeText()).toBe("「a」沒有存進去。再試一次");
+    expect(editorText()).toBe("# 新甲\n");
+    vault.failWrites(false);
+    await userEvent.click(retryButton());
+    await expect.poll(() => vault.textOf("a.md")).toBe("# 新甲\n");
+    await expect.poll(noticeText).toBe("");
+  });
+
+  test("is tried again with the next change, and the notice goes once it is written", async () => {
+    const vault = diary();
+    const { clock } = await openNote(vault, "a.md", "# 甲\n");
+    vault.failWrites(true);
+    await typeAtStart("新");
+    clock.advance(1000);
+    await expect.poll(noticeText).toContain("沒有存進去");
+    vault.failWrites(false);
+    await typeAtStart("再");
+    clock.advance(1000);
+    await expect.poll(() => vault.textOf("a.md")).toBe("# 再新甲\n");
+    await expect.poll(noticeText).toBe("");
+  });
+
+  test("shows one notice for a note however often it fails", async () => {
+    const vault = diary();
+    const { clock } = await openNote(vault, "a.md", "# 甲\n");
+    vault.failWrites(true);
+    await typeAtStart("新");
+    clock.advance(1000);
+    await expect.poll(noticeText).toContain("沒有存進去");
+    await typeAtStart("再");
+    clock.advance(1000);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(vault.textOf("a.md")).toBe("外面改的\n");
-    expect(asksToConfirm()).toBe(true);
+    expect(document.querySelectorAll(".notice")).toHaveLength(1);
   });
 });

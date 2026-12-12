@@ -2,6 +2,8 @@
 export type Clock = {
   /** Runs `run` once `ms` have passed. Returns a function that cancels it. */
   readonly after: (ms: number, run: () => void) => () => void;
+  /** The time now; conflict copies are named after it, in local time. */
+  readonly now: () => Date;
 };
 
 /** How long after the last change autosave writes. */

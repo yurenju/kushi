@@ -3,6 +3,7 @@ import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { isNote, type Vault, type VaultEntry, visibleTree } from "../../core/vault/index.ts";
 import { match } from "../../lib/result/index.ts";
 import { loadExpandedFolders, storeExpandedFolders } from "./expanded-folders.ts";
+import { useTreeListing } from "./tree-listing.ts";
 import { useVault } from "./vault-context.ts";
 
 /** Whether `path` is listed anywhere in `entries`. */
@@ -146,6 +147,7 @@ type Opened = {
  */
 export const FileTree = () => {
   const vault = useVault();
+  const listing = useTreeListing();
   const { _splat: current } = useParams({ strict: false });
   const [entries, setEntries] = useState<readonly VaultEntry[]>([]);
   const [active, setActive] = useState<string | undefined>(undefined);
@@ -175,8 +177,8 @@ export const FileTree = () => {
   const treeRef = useRef<HTMLUListElement>(null);
   const idPrefix = useId();
 
-  // Listed when the vault opens, and again whenever the window gets focus
-  // back, so files added or deleted outside Kushi show up.
+  // Listed when the vault opens, when Kushi adds a file, and again whenever
+  // the window gets focus back, so files added or deleted outside Kushi show up.
   useEffect(() => {
     let live = true;
     const list = () =>
@@ -190,11 +192,13 @@ export const FileTree = () => {
       });
     list();
     addEventListener("focus", list);
+    const stopListening = listing.onRelist(list);
     return () => {
       live = false;
       removeEventListener("focus", list);
+      stopListening();
     };
-  }, [vault]);
+  }, [vault, listing]);
 
   useEffect(() => {
     storeExpandedFolders(opened.vault.name, opened.folders);

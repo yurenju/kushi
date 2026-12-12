@@ -1,9 +1,22 @@
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { act } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import type { VaultSource } from "../adapters/vault-source.ts";
 import type { Clock } from "../core/saving/index.ts";
 import { createAppRouter } from "./router.tsx";
+
+const mounted = new Set<Root>();
+
+/**
+ * Unmounts every app `renderApp` rendered, so none of them still listens to
+ * the window (beforeunload, focus) in the next test.
+ */
+export const unmountApps = (): void => {
+  act(() => {
+    for (const root of mounted) root.unmount();
+  });
+  mounted.clear();
+};
 
 /**
  * Renders the whole app at `path` with `vaultSource`, on an in-memory
@@ -22,8 +35,10 @@ export const renderApp = async (
   });
   const container = document.createElement("div");
   document.body.append(container);
+  const root = createRoot(container);
+  mounted.add(root);
   await act(async () => {
-    createRoot(container).render(<RouterProvider router={router} />);
+    root.render(<RouterProvider router={router} />);
     await router.load();
   });
   return { container, router };

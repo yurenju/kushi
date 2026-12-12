@@ -4,8 +4,9 @@ import "../styles/fonts.css";
 import "../styles/tokens.css";
 import "../styles/base.css";
 import "../styles/vault.css";
+import "../styles/notice.css";
 import type { VaultStart } from "../../adapters/vault-source.ts";
-import { type AutosaveGroup, createAutosaveGroup } from "../../core/saving/index.ts";
+import { type AutosaveGroup, type Clock, createAutosaveGroup } from "../../core/saving/index.ts";
 import type { Vault } from "../../core/vault/index.ts";
 import { match, unreachable } from "../../lib/result/index.ts";
 import type { AppRouterContext } from "../router.tsx";
@@ -14,9 +15,12 @@ import { resetApp } from "../update/reset.ts";
 import { UpdateBar } from "../update/update-bar.tsx";
 import { UpdaterContext } from "../update/update-context.ts";
 import { VersionPanel } from "../update/version-panel.tsx";
+import { NoticeArea } from "../notice/notice-area.tsx";
+import { createNotices, type Notices, NoticesContext } from "../notice/notices.ts";
 import { EmptyVault } from "../vault/empty-vault.tsx";
 import { FileTree } from "../vault/file-tree.tsx";
 import { SavingContext } from "../vault/saving-context.ts";
+import { createTreeListing, type TreeListing, TreeListingContext } from "../vault/tree-listing.ts";
 import { VaultContext } from "../vault/vault-context.ts";
 
 const NotFound = () => (
@@ -30,11 +34,13 @@ const NotFound = () => (
 
 const reloadPage = (): void => location.reload();
 
-/** An open vault, with the autosaves of its open notes. */
+/** An open vault, with the autosaves of its open notes and the notices about them. */
 type OpenVault = {
   readonly _tag: "Ready";
   readonly vault: Vault;
   readonly autosaves: AutosaveGroup;
+  readonly notices: Notices;
+  readonly treeListing: TreeListing;
 };
 
 /** Until the source has answered, nothing is shown. */
@@ -43,10 +49,12 @@ type VaultState =
   | OpenVault
   | { readonly _tag: "Starting" };
 
-const openVault = (vault: Vault): OpenVault => ({
+const openVault = (vault: Vault, clock: Clock): OpenVault => ({
   _tag: "Ready",
   vault,
   autosaves: createAutosaveGroup(),
+  notices: createNotices(clock),
+  treeListing: createTreeListing(),
 });
 
 /**
@@ -81,17 +89,17 @@ const Workspace = () => {
   useEffect(() => {
     let live = true;
     void vaultSource.start().then((start) => {
-      if (live) setState(start._tag === "Ready" ? openVault(start.vault) : start);
+      if (live) setState(start._tag === "Ready" ? openVault(start.vault, clock) : start);
     });
     return () => {
       live = false;
     };
-  }, [vaultSource]);
+  }, [vaultSource, clock]);
 
   /** Switches to `vault`, once every change in the vault open now is written. */
   const switchTo = async (vault: Vault) => {
     await autosaves?.flush();
-    setState(openVault(vault));
+    setState(openVault(vault, clock));
   };
 
   const open = async () => {
@@ -109,7 +117,7 @@ const Workspace = () => {
     const resumed = await vaultSource.resume();
     switch (resumed._tag) {
       case "Resumed":
-        setState(openVault(resumed.vault));
+        setState(openVault(resumed.vault, clock));
         return;
       // Refused: the screen stays as it was, to ask again.
       case "Denied":
@@ -142,14 +150,20 @@ const Workspace = () => {
       return (
         <VaultContext value={state.vault}>
           <SavingContext value={{ autosaves: state.autosaves, clock }}>
-            <div className="app-shell">
-              <aside className="sidebar">
-                <FileTree />
-              </aside>
-              <main className="app-main">
-                <Outlet />
-              </main>
-            </div>
+            <NoticesContext value={state.notices}>
+              <TreeListingContext value={state.treeListing}>
+                <div className="app-shell">
+                  <aside className="sidebar">
+                    <FileTree />
+                  </aside>
+                  <main className="app-main">
+                    <Outlet />
+                  </main>
+                </div>
+                {/* Immersion comes with the top bar (#61); until then, never immersed. */}
+                <NoticeArea notices={state.notices} immersed={false} />
+              </TreeListingContext>
+            </NoticesContext>
           </SavingContext>
         </VaultContext>
       );

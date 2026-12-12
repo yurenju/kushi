@@ -11,6 +11,7 @@ export type AppRouterContext = {
 
 /** Time from the browser's timers. */
 const browserClock: Clock = {
+  now: () => new Date(),
   after: (ms, run) => {
     const id = setTimeout(run, ms);
     return () => clearTimeout(id);

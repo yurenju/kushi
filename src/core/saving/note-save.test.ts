@@ -91,7 +91,7 @@ describe("saving a note", () => {
       _tag: "Ok",
       value: {
         _tag: "KeptBoth",
-        copy,
+        copy: { path: copy, bom: false, text: "Kushi 改的\n", version: vault.versionOf(copy) },
         saved: {
           path: "日記/散步.md",
           bom: false,

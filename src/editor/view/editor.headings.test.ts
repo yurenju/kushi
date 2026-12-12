@@ -219,6 +219,47 @@ describe("editing a heading", () => {
     expect(view.state().selection).toEqual(caret(0, 4));
   });
 
+  test.each(["#", "# ", "## ", "###"])(
+    "a heading with no text yet (%j) keeps a line of its own height, above the next line",
+    async (typed) => {
+      const view = mount("正文\n## 第二節");
+      await placeCaret(view, 0, 2);
+      await userEvent.keyboard(`{Enter}${typed}`);
+      expect(view.text()).toBe(`正文\n${typed}\n## 第二節`);
+      expect(lineAt(view, 1).dataset["kind"]).toBe("heading");
+      const empty = lineAt(view, 1).getBoundingClientRect();
+      const next = lineAt(view, 2).getBoundingClientRect();
+      expect(empty.height).toBeGreaterThan(20);
+      expect(empty.bottom).toBeLessThanOrEqual(next.top + 0.5);
+      expect(view.state().selection).toEqual(caret(1, typed.length));
+      const focus = document.getSelection()?.focusNode ?? panic("no selection");
+      const inMark = (focus instanceof Element ? focus : focus.parentElement)?.closest(
+        ".kushi-heading-mark",
+      );
+      expect(inMark).toBeNull();
+      await userEvent.keyboard("新");
+      expect(view.text()).toBe(`正文\n${typed}新\n## 第二節`);
+      expect(view.state().selection).toEqual(caret(1, typed.length + 1));
+    },
+  );
+
+  test("composing on a heading with no text yet puts the composed text after the mark", async () => {
+    const view = mount("正文\n# \n## 第二節");
+    await placeCaret(view, 1, 2);
+    const compose = (text: string) =>
+      cdp().send("Input.imeSetComposition", {
+        text,
+        selectionStart: text.length,
+        selectionEnd: text.length,
+      });
+    await compose("ㄒ");
+    await compose("新");
+    expect(markOf(view, 1).textContent).toBe("# ");
+    await cdp().send("Input.insertText", { text: "新" });
+    await expect.poll(() => view.text()).toBe("正文\n# 新\n## 第二節");
+    expect(view.state().selection).toEqual(caret(1, 3));
+  });
+
   test("Backspace after the space turns the heading back into body text", async () => {
     const view = mount("## 標題");
     await placeCaret(view, 0, 3);

@@ -91,13 +91,20 @@ export const domFromPosition = (
     lineElementsOf(root)[position.line] ?? panic(`the editor has no line ${position.line}`);
   let remaining = position.column;
   const texts = textNodesOf(lineElement);
+  // A line that ends in hanging text ends in a <br> (see render.ts): the
+  // caret at its end goes before the <br>, in the line's flow.
+  const br = lineElement.lastChild instanceof HTMLBRElement ? lineElement.lastChild : undefined;
   for (const [index, text] of texts.entries()) {
-    // Right after hanging text, the caret belongs to the text that follows it.
-    const skip = remaining === text.length && index < texts.length - 1 && isHanging(text);
+    // Right after hanging text, the caret belongs to what follows it.
+    const followed = index < texts.length - 1 || br !== undefined;
+    const skip = remaining === text.length && followed && isHanging(text);
     if (remaining <= text.length && !skip) {
       return { node: text, offset: remaining };
     }
     remaining -= text.length;
+  }
+  if (remaining === 0 && br !== undefined) {
+    return { node: lineElement, offset: lineElement.childNodes.length - 1 };
   }
   if (texts.length === 0 && position.column === 0) return { node: lineElement, offset: 0 };
   return panic(`column ${position.column} is past the end of line ${position.line}`);

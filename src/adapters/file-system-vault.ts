@@ -51,10 +51,14 @@ const collect = async (root: FileSystemDirectoryHandle): Promise<VaultEntry[]> =
 const missingOrFailed = (path: NotePath) => (cause: unknown) =>
   isMissing(cause) ? new FileNotFound(path) : new VaultAccessFailed(cause);
 
-/** Follows `path` from `root` to the folder it is in, and gives its name there. */
+/**
+ * Follows `path` from `root` to the folder it is in, and gives its name
+ * there; with `create`, makes the folders on the way that are missing.
+ */
 const parentOf = async (
   root: FileSystemDirectoryHandle,
   path: NotePath,
+  options: { readonly create?: boolean } = {},
 ): AsyncResult<
   { readonly folder: FileSystemDirectoryHandle; readonly name: string },
   FileNotFound | VaultAccessFailed
@@ -63,7 +67,10 @@ const parentOf = async (
   const name = segments.pop() ?? "";
   let folder = root;
   for (const segment of segments) {
-    const next = await fromPromise(() => folder.getDirectoryHandle(segment), missingOrFailed(path));
+    const next = await fromPromise(
+      () => folder.getDirectoryHandle(segment, options),
+      missingOrFailed(path),
+    );
     if (next._tag === "Err") return next;
     folder = next.value;
   }
@@ -163,7 +170,7 @@ export const fileSystemVault = (root: FileSystemDirectoryHandle): Vault => ({
     }),
   createNote: (path, text) =>
     gen(async function* () {
-      const { folder, name } = yield* await parentOf(root, path);
+      const { folder, name } = yield* await parentOf(root, path, { create: true });
       const failed = (cause: unknown) => new VaultAccessFailed(cause);
       const taken = yield* await fromPromise(() => holds(folder, name), failed);
       yield* nothingAt(path, taken);

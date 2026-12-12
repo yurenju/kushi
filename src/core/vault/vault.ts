@@ -74,7 +74,7 @@ export class AlreadyExists {
 export type ListTreeError = VaultAccessFailed;
 export type ReadNoteError = FileNotFound | NotUtf8 | VaultAccessFailed;
 export type WriteNoteError = ChangedOutside | FileNotFound | VaultAccessFailed;
-/** FileNotFound: the folder the note was to go in is not there. */
+/** FileNotFound: a file stands where one of the folders above the note should be. */
 export type CreateNoteError = AlreadyExists | FileNotFound | VaultAccessFailed;
 
 /**
@@ -101,8 +101,8 @@ export interface Vault {
   ) => AsyncResult<FileVersion, WriteNoteError>;
   /**
    * Creates a file at `path` holding `text`, stored like `writeNote` does,
-   * in a folder that exists. Never writes over anything already there.
-   * Gives the new file's version.
+   * along with the folders above it that are missing. Never writes over
+   * anything already there. Gives the new file's version.
    */
   readonly createNote: (path: NotePath, text: string) => AsyncResult<FileVersion, CreateNoteError>;
 }

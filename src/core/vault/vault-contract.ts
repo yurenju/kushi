@@ -196,13 +196,28 @@ export const describeVaultContract = (open: (seed: VaultSeed) => Promise<Vault>)
       },
     );
 
-    test("creating a note in a folder that is not there fails with FileNotFound", async () => {
-      const vault = await open({ name: "v", files: {} });
-      const result = await vault.createNote(notePath("nowhere/a.md"), "內容");
-      expect(result._tag === "Err" && result.error).toEqual(
-        expect.objectContaining({ _tag: "FileNotFound", path: "nowhere/a.md" }),
+    test("creating a note in folders that are not there creates them too", async () => {
+      const vault = await open({ name: "v", files: { "日記/a.md": "" } });
+      unwrap(await vault.createNote(notePath("日記/2026/12/散步.md"), "內容"));
+      expect(unwrap(await vault.readNote(notePath("日記/2026/12/散步.md"))).text).toBe("內容");
+      expect(flatten(unwrap(await vault.listTree()))).toEqual(
+        [
+          "folder 日記 日記",
+          "file 日記/a.md a.md",
+          "folder 日記/2026 2026",
+          "folder 日記/2026/12 12",
+          "file 日記/2026/12/散步.md 散步.md",
+        ].toSorted(),
       );
-      expect(flatten(unwrap(await vault.listTree()))).toEqual([]);
+    });
+
+    test("creating a note where a file stands in place of one of its folders fails with FileNotFound", async () => {
+      const vault = await open({ name: "v", files: { "a.md": "原本的" } });
+      const result = await vault.createNote(notePath("a.md/b.md"), "內容");
+      expect(result._tag === "Err" && result.error).toEqual(
+        expect.objectContaining({ _tag: "FileNotFound", path: "a.md/b.md" }),
+      );
+      expect(flatten(unwrap(await vault.listTree()))).toEqual(["file a.md a.md"]);
     });
   });
 };

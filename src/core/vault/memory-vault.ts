@@ -108,8 +108,8 @@ export const createMemoryVault = (seed: MemoryVaultSeed): MemoryVault => {
     createNote: async (path, text) => {
       if (writesFail) return err(new VaultAccessFailed("writes fail in this memory vault"));
       if (files.has(path) || folders().has(path)) return err(new AlreadyExists(path));
-      const parent = parentsOf(path).at(-1);
-      if (parent !== undefined && !folders().has(parent)) return err(new FileNotFound(path));
+      // Missing folders come with the file; a file where a folder should be is in the way.
+      if (parentsOf(path).some((folder) => files.has(folder))) return err(new FileNotFound(path));
       return ok(store(path, text));
     },
     textOf: (path) => files.get(path)?.text,

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
+import type { ResumeOutcome } from "../adapters/vault-source.ts";
 import { createMemoryVault } from "../core/vault/memory-vault.ts";
 import { createSampleVault, SAMPLE_NOTE, SAMPLE_NOTE_PATH } from "../core/vault/sample-vault.ts";
 import { addressOf, renderApp } from "./testing.tsx";
@@ -53,6 +54,87 @@ describe("before a vault is open", () => {
       .element(page.getByText("這個瀏覽器不能開啟電腦上的目錄。請改用 Chrome 或 Edge。"))
       .toBeVisible();
     expect(page.getByRole("button", { name: "開啟目錄" }).query()).toBeNull();
+    expect(sidebar().query()).toBeNull();
+  });
+});
+
+describe("coming back to the vault opened last time", () => {
+  const needsPermission = (resume?: () => ResumeOutcome) =>
+    fakeVaultSource({
+      start: { _tag: "NeedsPermission", name: "我的筆記" },
+      pick: () => ({
+        _tag: "Opened",
+        vault: createMemoryVault({ name: "別的", files: { "別的.md": "" } }),
+      }),
+      ...(resume !== undefined && { resume }),
+    });
+  const continueButton = () => page.getByRole("button", { name: "繼續使用「我的筆記」" });
+
+  test("still allowed, it shows the file tree straight away and opens the note in the address", async () => {
+    await renderApp("/n/日記/2026-12-10.md", sampleReady());
+    await expect.element(tree()).toBeVisible();
+    await expect.poll(editorText).toBe("# 2026-12-10\n\n今天把側欄做出來了。\n");
+  });
+
+  test("needing the browser's permission again, the whole screen asks to continue", async () => {
+    await renderApp("/", needsPermission());
+    await expect
+      .element(page.getByText("要繼續讀寫「我的筆記」，需要瀏覽器的許可。"))
+      .toBeVisible();
+    await expect.element(continueButton()).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "開啟其他目錄" })).toBeVisible();
+    expect(sidebar().query()).toBeNull();
+  });
+
+  test("continuing and being allowed opens the vault, at the address it was opened at", async () => {
+    const { router } = await renderApp(
+      "/n/日記/2026-12-10.md",
+      needsPermission(() => ({ _tag: "Resumed", vault: createSampleVault() })),
+    );
+    await userEvent.click(continueButton());
+    await expect.element(tree()).toBeVisible();
+    await expect.poll(editorText).toBe("# 2026-12-10\n\n今天把側欄做出來了。\n");
+    expect(addressOf(router)).toBe("/n/日記/2026-12-10.md");
+  });
+
+  test("being refused leaves the screen as it was, to ask again", async () => {
+    let asked = 0;
+    await renderApp(
+      "/",
+      needsPermission(() => {
+        asked += 1;
+        return { _tag: "Denied" };
+      }),
+    );
+    await userEvent.click(continueButton());
+    await expect.poll(() => asked).toBe(1);
+    await expect.element(continueButton()).toBeVisible();
+    await userEvent.click(continueButton());
+    await expect.poll(() => asked).toBe(2);
+    expect(sidebar().query()).toBeNull();
+  });
+
+  test("a folder gone by the time permission is given goes back to 開啟目錄", async () => {
+    await renderApp(
+      "/",
+      needsPermission(() => ({ _tag: "Gone" })),
+    );
+    await userEvent.click(continueButton());
+    await expect.element(page.getByRole("button", { name: "開啟目錄" })).toBeVisible();
+    expect(continueButton().query()).toBeNull();
+  });
+
+  test("開啟其他目錄 opens the folder picked instead", async () => {
+    await renderApp("/", needsPermission());
+    await userEvent.click(page.getByRole("button", { name: "開啟其他目錄" }));
+    await expect.element(tree()).toBeVisible();
+    await expect.element(row("別的.md")).toBeVisible();
+  });
+
+  test("cancelling the picker from 開啟其他目錄 leaves the screen as it was", async () => {
+    await renderApp("/", fakeVaultSource({ start: { _tag: "NeedsPermission", name: "我的筆記" } }));
+    await userEvent.click(page.getByRole("button", { name: "開啟其他目錄" }));
+    await expect.element(continueButton()).toBeVisible();
     expect(sidebar().query()).toBeNull();
   });
 });

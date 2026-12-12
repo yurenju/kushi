@@ -1,8 +1,10 @@
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { act } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import type { VaultSource } from "../adapters/vault-source.ts";
 import { createAppRouter } from "./router.tsx";
+
+const rendered: Root[] = [];
 
 /**
  * Renders the whole app at `path` with `vaultSource`, on an in-memory
@@ -15,8 +17,10 @@ export const renderApp = async (path: string, vaultSource: VaultSource) => {
   });
   const container = document.createElement("div");
   document.body.append(container);
+  const root = createRoot(container);
+  rendered.push(root);
   await act(async () => {
-    createRoot(container).render(<RouterProvider router={router} />);
+    root.render(<RouterProvider router={router} />);
     await router.load();
   });
   return { container, router };
@@ -25,3 +29,14 @@ export const renderApp = async (path: string, vaultSource: VaultSource) => {
 /** The address the app is at, decoded, as the address bar shows it. */
 export const addressOf = (router: ReturnType<typeof createAppRouter>): string =>
   decodeURIComponent(router.state.location.pathname);
+
+/**
+ * Unmounts every app `renderApp` rendered and empties the page, so no
+ * listener an app left on `window` or `document` reaches the next test.
+ */
+export const unmountApps = (): void => {
+  act(() => {
+    for (const root of rendered.splice(0)) root.unmount();
+  });
+  document.body.replaceChildren();
+};

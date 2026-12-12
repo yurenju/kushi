@@ -1,0 +1,149 @@
+import { afterEach, describe, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
+import { createMemoryVault } from "../core/vault/memory-vault.ts";
+import { createSampleVault, SAMPLE_NOTE_PATH } from "../core/vault/sample-vault.ts";
+import { panic } from "../lib/result/index.ts";
+import { addressOf, renderApp, unmountApps } from "./testing.tsx";
+
+afterEach(() => {
+  unmountApps();
+  localStorage.clear();
+});
+
+const sampleReady = () => fakeVaultSource({ start: { _tag: "Ready", vault: createSampleVault() } });
+
+const menuButton = () => page.getByRole("button", { name: "側欄" });
+const tree = () => page.getByRole("navigation", { name: "目錄樹" });
+/** The editor, once the note has been read from the vault. */
+const editorOnPage = async (): Promise<HTMLElement> => {
+  await expect.poll(() => document.querySelector("[contenteditable]")).not.toBeNull();
+  return document.querySelector<HTMLElement>("[contenteditable]") ?? panic("no editor");
+};
+const sidebarShown = () => document.querySelector<HTMLElement>(".sidebar")?.hidden === false;
+
+describe("the sidebar", () => {
+  test("is open the first time, and ☰ closes and opens it", async () => {
+    await renderApp("/", sampleReady());
+    await expect.element(tree()).toBeVisible();
+    await expect.element(menuButton()).toHaveAttribute("aria-expanded", "true");
+
+    await userEvent.click(menuButton());
+    await expect.poll(sidebarShown).toBe(false);
+    await expect.element(menuButton()).toHaveAttribute("aria-expanded", "false");
+
+    await userEvent.click(menuButton());
+    await expect.poll(sidebarShown).toBe(true);
+  });
+
+  test("stays as it was left when the app is rendered again", async () => {
+    await renderApp("/", sampleReady());
+    await userEvent.click(menuButton());
+    await expect.poll(sidebarShown).toBe(false);
+    unmountApps();
+
+    await renderApp("/", sampleReady());
+    await expect.element(menuButton()).toHaveAttribute("aria-expanded", "false");
+    expect(sidebarShown()).toBe(false);
+  });
+});
+
+describe("the sidebar shortcut", () => {
+  test("Ctrl+\\ closes and opens the sidebar, from the editor too", async () => {
+    await renderApp(`/n/${SAMPLE_NOTE_PATH}`, sampleReady());
+    const editor = await editorOnPage();
+    editor.focus();
+    await userEvent.keyboard("{Control>}\\{/Control}");
+    await expect.poll(sidebarShown).toBe(false);
+    await userEvent.keyboard("{Control>}\\{/Control}");
+    await expect.poll(sidebarShown).toBe(true);
+    expect(document.activeElement).toBe(editor);
+  });
+
+  test.each([
+    ["isComposing", { isComposing: true }],
+    // Safari sends the composition's last keydown as keyCode 229 after compositionend.
+    ["keyCode 229", { keyCode: 229 }],
+  ])("does nothing while an IME is composing (%s)", async (_, composing) => {
+    await renderApp(`/n/${SAMPLE_NOTE_PATH}`, sampleReady());
+    const editor = await editorOnPage();
+    editor.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "\\",
+        code: "Backslash",
+        ctrlKey: true,
+        bubbles: true,
+        ...composing,
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(sidebarShown()).toBe(true);
+  });
+});
+
+describe("the breadcrumb", () => {
+  const breadcrumb = () => document.querySelector(".breadcrumb")?.textContent;
+
+  test("shows the vault's name before a note is picked", async () => {
+    await renderApp("/", sampleReady());
+    await expect.poll(breadcrumb).toBe("我的筆記");
+  });
+
+  test("shows the note's folders and file name, none of them links", async () => {
+    await renderApp("/n/專案/Kushi/設計.md", sampleReady());
+    await expect.poll(breadcrumb).toBe("專案 / Kushi / 設計.md");
+    expect(document.querySelectorAll(".breadcrumb a, .breadcrumb button")).toHaveLength(0);
+  });
+
+  test("follows the note opened from the file tree", async () => {
+    await renderApp("/", sampleReady());
+    await userEvent.click(page.getByRole("link", { name: "README.md" }));
+    await expect.poll(breadcrumb).toBe("README.md");
+  });
+});
+
+describe("the ⋯ menu", () => {
+  const more = () => page.getByRole("button", { name: "更多" });
+  const openOther = () => page.getByRole("menuitem", { name: "開啟其他目錄" });
+  const otherVault = () =>
+    createMemoryVault({ name: "工作", files: { "會議記錄.md": "# 會議記錄\n" } });
+
+  test("開啟其他目錄 swaps the vault, back at / with no note picked", async () => {
+    const source = fakeVaultSource({
+      start: { _tag: "Ready", vault: createSampleVault() },
+      pick: () => ({ _tag: "Opened", vault: otherVault() }),
+    });
+    const { router } = await renderApp(`/n/${SAMPLE_NOTE_PATH}`, source);
+    await editorOnPage();
+
+    await userEvent.click(more());
+    await userEvent.click(openOther());
+
+    await expect.element(page.getByRole("link", { name: "會議記錄.md" })).toBeVisible();
+    await expect.element(page.getByText("從左邊選一篇筆記。")).toBeVisible();
+    expect(addressOf(router)).toBe("/");
+    expect(document.querySelector(".breadcrumb")?.textContent).toBe("工作");
+    expect(page.getByRole("link", { name: SAMPLE_NOTE_PATH }).query()).toBeNull();
+    expect(openOther().query()).toBeNull();
+  });
+
+  test("cancelling the folder picker keeps the vault and the note", async () => {
+    const { router } = await renderApp(`/n/${SAMPLE_NOTE_PATH}`, sampleReady());
+    await editorOnPage();
+    await userEvent.click(more());
+    await userEvent.click(openOther());
+    await expect.poll(() => openOther().query()).toBeNull();
+    expect(addressOf(router)).toBe(`/n/${SAMPLE_NOTE_PATH}`);
+    expect(document.querySelector(".breadcrumb")?.textContent).toBe(SAMPLE_NOTE_PATH);
+  });
+
+  test("opens from the keyboard onto its first item, and Esc closes it", async () => {
+    await renderApp("/", sampleReady());
+    document.querySelector<HTMLElement>("button[aria-label=\"更多\"]")?.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(openOther()).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => openOther().query()).toBeNull();
+    await expect.element(more()).toHaveFocus();
+  });
+});

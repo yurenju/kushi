@@ -106,4 +106,17 @@ describe("a closed note", () => {
     a.type("乙");
     expect(group.pending()).toBe(true);
   });
+
+  test("leaves the group at once when its changes are dropped, written or not", async () => {
+    const group = createAutosaveGroup();
+    const a = failingNote();
+    const tracked = group.track(a.autosave);
+    a.type("甲");
+    await tracked.close();
+    tracked.drop();
+    expect(group.pending()).toBe(false);
+    a.state.failing = false;
+    await group.flush();
+    expect(a.written).toEqual([]);
+  });
 });

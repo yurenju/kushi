@@ -9,6 +9,12 @@ export type TrackedAutosave = {
    * soon as nothing is left to write, now or at a later flush.
    */
   readonly close: () => Promise<void>;
+  /**
+   * The note's changes are thrown away (關閉 on a note deleted outside
+   * Kushi): it leaves the group now, written or not. Its own writes must
+   * stop too; the group only stops waiting for them.
+   */
+  readonly drop: () => void;
 };
 
 /**
@@ -46,6 +52,9 @@ export const createAutosaveGroup = (): AutosaveGroup => {
         close: () => {
           entry.closed = true;
           return flushOne(autosave);
+        },
+        drop: () => {
+          autosaves.delete(autosave);
         },
       };
     },

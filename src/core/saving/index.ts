@@ -7,6 +7,7 @@ export {
   type SavedNote,
   type SaveError,
   type SaveOutcome,
+  restoreNote,
   saveNote,
 } from "./note-save.ts";
 export { conflictCopyName } from "./conflict-copy.ts";

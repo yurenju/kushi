@@ -42,11 +42,12 @@ export type SaveDecision =
   | { readonly _tag: "Unchanged" }
   | { readonly _tag: "Write"; readonly text: string };
 
+/** The editor's `text` as the file holds it: with the file's BOM back in front. */
+const asFileText = (saved: SavedNote, text: string): string => (saved.bom ? BOM + text : text);
+
 /** Writes only text that differs from what the file holds, with the file's BOM back in front. */
 export const decideSave = (saved: SavedNote, text: string): SaveDecision =>
-  text === saved.text
-    ? { _tag: "Unchanged" }
-    : { _tag: "Write", text: saved.bom ? BOM + text : text };
+  text === saved.text ? { _tag: "Unchanged" } : { _tag: "Write", text: asFileText(saved, text) };
 
 /** What a save did. */
 export type SaveOutcome =
@@ -135,6 +136,31 @@ export const saveNote = async (
       match(error, {
         ChangedOutside: () => keepBoth(vault, saved, text, decision.text, at),
         FileNotFound: async (missing) => err(missing),
+        VaultAccessFailed: async (failed) => err(failed),
+      }),
+  });
+};
+
+/**
+ * Puts the note `saved` was read from back at its path, holding the
+ * editor's `text`, after it was deleted or moved outside Kushi (存回原處),
+ * with the folders it was in. When something is at that path again, it is
+ * never written over: both are kept as when the file changed outside Kushi.
+ */
+export const restoreNote = async (
+  vault: Vault,
+  saved: SavedNote,
+  text: string,
+  at: Date,
+): AsyncResult<SaveOutcome, SaveError> => {
+  const fileText = asFileText(saved, text);
+  return match(await vault.createNote(saved.path, fileText), {
+    Ok: async ({ value: version }): AsyncResult<SaveOutcome, SaveError> =>
+      ok({ _tag: "Saved", saved: { ...saved, text, version } }),
+    Err: async ({ error }): AsyncResult<SaveOutcome, SaveError> =>
+      match(error, {
+        AlreadyExists: () => keepBoth(vault, saved, text, fileText, at),
+        FileNotFound: async (inTheWay) => err(inTheWay),
         VaultAccessFailed: async (failed) => err(failed),
       }),
   });

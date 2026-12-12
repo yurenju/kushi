@@ -1,6 +1,7 @@
 import { err, match, ok, panic } from "../../lib/result/index.ts";
 import { childPath, type NotePath, nameOf, parseNotePath } from "./note-path.ts";
 import {
+  AlreadyExists,
   ChangedOutside,
   type FileVersion,
   FileNotFound,
@@ -107,6 +108,13 @@ export const createMemoryVault = (seed: MemoryVaultSeed): MemoryVault => {
       const file = files.get(path);
       if (file === undefined) return err(new FileNotFound(path));
       if (!sameVersion(file.version, expected)) return err(new ChangedOutside(path));
+      return ok(store(path, text));
+    },
+    createNote: async (path, text) => {
+      if (writesFail) return err(new VaultAccessFailed("writes fail in this memory vault"));
+      if (files.has(path) || folders().has(path)) return err(new AlreadyExists(path));
+      const parent = parentsOf(path).at(-1);
+      if (parent !== undefined && !folders().has(parent)) return err(new FileNotFound(path));
       return ok(store(path, text));
     },
     textOf: (path) => files.get(path)?.text,

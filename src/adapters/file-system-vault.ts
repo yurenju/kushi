@@ -1,4 +1,5 @@
 import {
+  AlreadyExists,
   ChangedOutside,
   childPath,
   FileNotFound,
@@ -46,22 +47,39 @@ const collect = async (root: FileSystemDirectoryHandle): Promise<VaultEntry[]> =
   return entries;
 };
 
-/** Follows `path` from `root` to its file's handle; a missing step is FileNotFound. */
-const handleAt = async (
+const missingOrFailed = (path: NotePath) => (cause: unknown) =>
+  isMissing(cause) ? new FileNotFound(path) : new VaultAccessFailed(cause);
+
+/** Follows `path` from `root` to the folder it is in, and gives its name there. */
+const parentOf = async (
   root: FileSystemDirectoryHandle,
   path: NotePath,
-): AsyncResult<FileSystemFileHandle, FileNotFound | VaultAccessFailed> => {
+): AsyncResult<
+  { readonly folder: FileSystemDirectoryHandle; readonly name: string },
+  FileNotFound | VaultAccessFailed
+> => {
   const segments = path.split("/");
   const name = segments.pop() ?? "";
-  const toError = (cause: unknown) =>
-    isMissing(cause) ? new FileNotFound(path) : new VaultAccessFailed(cause);
   let folder = root;
   for (const segment of segments) {
-    const next = await fromPromise(() => folder.getDirectoryHandle(segment), toError);
+    const next = await fromPromise(() => folder.getDirectoryHandle(segment), missingOrFailed(path));
     if (next._tag === "Err") return next;
     folder = next.value;
   }
-  return fromPromise(() => folder.getFileHandle(name), toError);
+  return ok({ folder, name });
+};
+
+/** Follows `path` from `root` to its file's handle; a missing step is FileNotFound. */
+const handleAt = (root: FileSystemDirectoryHandle, path: NotePath) =>
+  gen(async function* () {
+    const { folder, name } = yield* await parentOf(root, path);
+    return yield* await fromPromise(() => folder.getFileHandle(name), missingOrFailed(path));
+  });
+
+/** Whether `folder` holds a file or folder named `name`. */
+const holds = async (folder: FileSystemDirectoryHandle, name: string): Promise<boolean> => {
+  for await (const key of folder.keys()) if (key === name) return true;
+  return false;
 };
 
 /** The file at `path` as it is now. */
@@ -88,6 +106,10 @@ const unchangedSince = (
   current.modifiedAt === expected.modifiedAt && current.size === expected.size
     ? ok(undefined)
     : err(new ChangedOutside(path));
+
+/** Ok when nothing is at `path` yet, so a new note can go there. */
+const nothingAt = (path: NotePath, taken: boolean): Result<void, AlreadyExists> =>
+  taken ? err(new AlreadyExists(path)) : ok(undefined);
 
 /** Replaces the file's bytes; the browser swaps them in only once all are written. */
 const replaceBytes = async (
@@ -139,5 +161,18 @@ export const fileSystemVault = (root: FileSystemDirectoryHandle): Vault => ({
       yield* unchangedSince(path, current, expected);
       yield* await fromPromise(() => replaceBytes(handle, new TextEncoder().encode(text)), toError);
       return versionOf(yield* await fromPromise(() => handle.getFile(), toError));
+    }),
+  createNote: (path, text) =>
+    gen(async function* () {
+      const { folder, name } = yield* await parentOf(root, path);
+      const failed = (cause: unknown) => new VaultAccessFailed(cause);
+      const taken = yield* await fromPromise(() => holds(folder, name), failed);
+      yield* nothingAt(path, taken);
+      const handle = yield* await fromPromise(
+        () => folder.getFileHandle(name, { create: true }),
+        failed,
+      );
+      yield* await fromPromise(() => replaceBytes(handle, new TextEncoder().encode(text)), failed);
+      return versionOf(yield* await fromPromise(() => handle.getFile(), failed));
     }),
 });

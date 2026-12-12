@@ -8,7 +8,9 @@ export {
   parseNotePath,
 } from "./note-path.ts";
 export {
+  AlreadyExists,
   ChangedOutside,
+  type CreateNoteError,
   type FileVersion,
   FileNotFound,
   type ListTreeError,

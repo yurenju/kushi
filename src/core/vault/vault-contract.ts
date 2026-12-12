@@ -168,5 +168,41 @@ export const describeVaultContract = (open: (seed: VaultSeed) => Promise<Vault>)
       );
       expect(flatten(unwrap(await vault.listTree()))).toEqual(["file a.md a.md"]);
     });
+
+    test("creates a new note that reads back exactly as written, with the version it gave", async () => {
+      const vault = await open({ name: "v", files: { "日記/a.md": "" } });
+      const path = notePath("日記/a（Kushi 衝突 12-10 09.05）.md");
+      const created = unwrap(await vault.createNote(path, "\uFEFF第一行\r\n沒有結尾換行"));
+      const read = unwrap(await vault.readNote(path));
+      expect(read.text).toBe("\uFEFF第一行\r\n沒有結尾換行");
+      expect(read.version).toEqual(created);
+    });
+
+    test.each([
+      ["a file", "a.md"],
+      ["a folder", "日記"],
+    ])(
+      "creating a note where %s is fails with AlreadyExists, and changes nothing",
+      async (_, raw) => {
+        const vault = await open({ name: "v", files: { "a.md": "原本的", "日記/b.md": "" } });
+        const result = await vault.createNote(notePath(raw), "新的");
+        expect(result._tag === "Err" && result.error).toEqual(
+          expect.objectContaining({ _tag: "AlreadyExists", path: raw }),
+        );
+        expect(unwrap(await vault.readNote(notePath("a.md"))).text).toBe("原本的");
+        expect(flatten(unwrap(await vault.listTree()))).toEqual(
+          ["file a.md a.md", "folder 日記 日記", "file 日記/b.md b.md"].toSorted(),
+        );
+      },
+    );
+
+    test("creating a note in a folder that is not there fails with FileNotFound", async () => {
+      const vault = await open({ name: "v", files: {} });
+      const result = await vault.createNote(notePath("nowhere/a.md"), "內容");
+      expect(result._tag === "Err" && result.error).toEqual(
+        expect.objectContaining({ _tag: "FileNotFound", path: "nowhere/a.md" }),
+      );
+      expect(flatten(unwrap(await vault.listTree()))).toEqual([]);
+    });
   });
 };

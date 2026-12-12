@@ -61,9 +61,17 @@ export class ChangedOutside {
   constructor(readonly path: NotePath) {}
 }
 
+/** Something is already at the path a new note was to be created at. */
+export class AlreadyExists {
+  readonly _tag = "AlreadyExists";
+  constructor(readonly path: NotePath) {}
+}
+
 export type ListTreeError = VaultAccessFailed;
 export type ReadNoteError = FileNotFound | NotUtf8 | VaultAccessFailed;
 export type WriteNoteError = ChangedOutside | FileNotFound | VaultAccessFailed;
+/** FileNotFound: the folder the note was to go in is not there. */
+export type CreateNoteError = AlreadyExists | FileNotFound | VaultAccessFailed;
 
 /**
  * A vault as an adapter (轉接器) offers it. Adapters report every entry as
@@ -87,4 +95,10 @@ export interface Vault {
     text: string,
     expected: FileVersion,
   ) => AsyncResult<FileVersion, WriteNoteError>;
+  /**
+   * Creates a file at `path` holding `text`, stored like `writeNote` does,
+   * in a folder that exists. Never writes over anything already there.
+   * Gives the new file's version.
+   */
+  readonly createNote: (path: NotePath, text: string) => AsyncResult<FileVersion, CreateNoteError>;
 }

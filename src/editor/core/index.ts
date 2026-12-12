@@ -59,9 +59,9 @@ export {
   type EditKind,
   emptyHistory,
   type History,
-  HISTORY_LIMIT,
   recordEdit,
   redo,
   STEP_PAUSE_MS,
+  UNDO_STEP_LIMIT,
   undo,
 } from "./history.ts";

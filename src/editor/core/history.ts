@@ -1,5 +1,6 @@
 import { unreachable } from "../../lib/result/index.ts";
 import type { Command, Edit, EditorState, LineChange } from "./commands.ts";
+import { comparePositions } from "./selection.ts";
 
 /**
  * How an edit joins undo steps. A run of typing, of Backspace or of Delete
@@ -22,19 +23,20 @@ type UndoStep = {
 };
 
 /**
- * The undo and redo stacks, newest step last. `open` is whether the newest
- * undo step may still take in the next edit: not after an undo or redo.
+ * The undo and redo stacks, newest step last. `newestStepGrows` is whether
+ * the newest undo step may still take in the next edit: not after an undo
+ * or redo, nor after an edit that stands alone.
  */
 export type History = {
   readonly undo: readonly UndoStep[];
   readonly redo: readonly UndoStep[];
-  readonly open: boolean;
+  readonly newestStepGrows: boolean;
 };
 
-export const emptyHistory: History = { undo: [], redo: [], open: false };
+export const emptyHistory: History = { undo: [], redo: [], newestStepGrows: false };
 
 /** The most undo steps kept; past this the oldest is dropped. */
-export const HISTORY_LIMIT = 500;
+export const UNDO_STEP_LIMIT = 500;
 
 /** A pause longer than this, in milliseconds, starts a new undo step. */
 export const STEP_PAUSE_MS = 1000;
@@ -78,7 +80,7 @@ export const recordEdit = (
   const last = history.undo.at(-1);
   if (
     last !== undefined &&
-    history.open &&
+    history.newestStepGrows &&
     last.kind === kind &&
     at - last.at <= STEP_PAUSE_MS &&
     sameSelection(last.after, before)
@@ -90,13 +92,13 @@ export const recordEdit = (
       kind,
       at,
     };
-    return { undo: history.undo.with(-1, merged), redo: [], open: true };
+    return { undo: history.undo.with(-1, merged), redo: [], newestStepGrows: true };
   }
   const added: UndoStep = { before, after: edit.state, change: edit.change, kind, at };
   return {
-    undo: [...history.undo, added].slice(-HISTORY_LIMIT),
+    undo: [...history.undo, added].slice(-UNDO_STEP_LIMIT),
     redo: [],
-    open: kind !== "alone",
+    newestStepGrows: kind !== "alone",
   };
 };
 
@@ -109,7 +111,11 @@ export const undo = (history: History): { history: History; edit: Edit } | undef
   if (last === undefined) return undefined;
   const { from, removed, inserted } = last.change;
   return {
-    history: { undo: history.undo.slice(0, -1), redo: [...history.redo, last], open: false },
+    history: {
+      undo: history.undo.slice(0, -1),
+      redo: [...history.redo, last],
+      newestStepGrows: false,
+    },
     edit: { state: last.before, change: { from, removed: inserted, inserted: removed } },
   };
 };
@@ -119,7 +125,11 @@ export const redo = (history: History): { history: History; edit: Edit } | undef
   const last = history.redo.at(-1);
   if (last === undefined) return undefined;
   return {
-    history: { undo: [...history.undo, last], redo: history.redo.slice(0, -1), open: false },
+    history: {
+      undo: [...history.undo, last],
+      redo: history.redo.slice(0, -1),
+      newestStepGrows: false,
+    },
     edit: { state: last.after, change: last.change },
   };
 };
@@ -136,10 +146,8 @@ const changesText = (before: EditorState, { state, change }: Edit): boolean => {
 };
 
 const sameSelection = (a: EditorState, b: EditorState): boolean =>
-  a.selection.anchor.line === b.selection.anchor.line &&
-  a.selection.anchor.column === b.selection.anchor.column &&
-  a.selection.focus.line === b.selection.focus.line &&
-  a.selection.focus.column === b.selection.focus.column;
+  comparePositions(a.selection.anchor, b.selection.anchor) === 0 &&
+  comparePositions(a.selection.focus, b.selection.focus) === 0;
 
 /**
  * The lines changed from `step.before` to `edit.state`, given the lines

@@ -76,7 +76,7 @@ describe("saving a note", () => {
   test("fails with ChangedOutside, writing nothing, when the file changed outside Kushi", async () => {
     const vault = createMemoryVault({ name: "v", files: { "a.md": "一\n" } });
     const saved = await open(vault, notePath("a.md"));
-    vault.changeOutside("a.md", "Obsidian 改的\n");
+    vault.writeOutside("a.md", "Obsidian 改的\n");
     const result = await saveNote(vault, saved, "Kushi 改的\n");
     expect(result._tag === "Err" && result.error._tag).toBe("ChangedOutside");
     expect(vault.textOf("a.md")).toBe("Obsidian 改的\n");

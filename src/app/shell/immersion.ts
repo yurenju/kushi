@@ -1,11 +1,14 @@
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useCallback, useEffect, useState } from "react";
 
 /**
  * Immersion (沉浸, AppShell in docs/design-system.md): typing in `area`
  * fades the top bar out; moving the mouse brings it back. Whether the
- * sidebar is open does not matter: the sidebar never fades.
+ * sidebar is open does not matter: the sidebar never fades. Also returns a
+ * way to bring the top bar back, for focus moving into it.
  */
-export const useImmersion = (area: RefObject<HTMLElement | null>): boolean => {
+export const useImmersion = (
+  area: RefObject<HTMLElement | null>,
+): readonly [boolean, () => void] => {
   const [immersed, setImmersed] = useState(false);
 
   useEffect(() => {
@@ -31,5 +34,6 @@ export const useImmersion = (area: RefObject<HTMLElement | null>): boolean => {
     };
   }, [area]);
 
-  return immersed;
+  const reveal = useCallback(() => setImmersed(false), []);
+  return [immersed, reveal];
 };

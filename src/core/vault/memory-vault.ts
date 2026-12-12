@@ -1,6 +1,13 @@
 import { err, match, ok, panic } from "../../lib/result/index.ts";
 import { childPath, type NotePath, nameOf, parseNotePath } from "./note-path.ts";
-import { type FileVersion, FileNotFound, type Vault, type VaultEntry } from "./vault.ts";
+import {
+  ChangedOutside,
+  type FileVersion,
+  FileNotFound,
+  type Vault,
+  VaultAccessFailed,
+  type VaultEntry,
+} from "./vault.ts";
 
 /** The UTF-8 length of `text` in bytes, which is the size a file holding it has. */
 const utf8Size = (text: string): number => {
@@ -32,23 +39,41 @@ export type MemoryVaultSeed = {
   readonly folders?: readonly string[];
 };
 
+const sameVersion = (a: FileVersion, b: FileVersion): boolean =>
+  a.modifiedAt === b.modifiedAt && a.size === b.size;
+
 /**
  * A vault kept in memory, for tests and for looking at the app without a
  * real folder. Behaves like the adapters for real storage (see
- * `describeVaultContract`); later it will also let tests change files
- * "outside Kushi" and make writes fail.
+ * `describeVaultContract`), and lets tests reach past Kushi: look at a
+ * file, change it as another app would, make writes fail.
  */
-export type MemoryVault = Vault;
+export type MemoryVault = Vault & {
+  /** The text of the file at `path` now, or undefined when there is none. */
+  readonly textOf: (path: string) => string | undefined;
+  /** The version of the file at `path` now, or undefined when there is none. */
+  readonly versionOf: (path: string) => FileVersion | undefined;
+  /** Writes `text` to `path` the way another app (Obsidian, git) would, giving it a new version. */
+  readonly changeOutside: (path: string, text: string) => void;
+  /** From now on every write fails with VaultAccessFailed, until called with false. */
+  readonly failWrites: (fail: boolean) => void;
+};
 
 export const createMemoryVault = (seed: MemoryVaultSeed): MemoryVault => {
   // A clock of its own: each change ticks it, so versions differ without real time.
   let clock = 0;
   const files = new Map<string, { text: string; version: FileVersion }>();
+  const store = (path: string, text: string): FileVersion => {
+    clock += 1;
+    const version = { modifiedAt: clock, size: utf8Size(text) };
+    files.set(path, { text, version });
+    return version;
+  };
   for (const [path, text] of Object.entries(seed.files)) {
     parsePath(path);
-    clock += 1;
-    files.set(path, { text, version: { modifiedAt: clock, size: utf8Size(text) } });
+    store(path, text);
   }
+  let writesFail = false;
   const explicitFolders = (seed.folders ?? []).map(parsePath);
 
   const folders = (): Set<string> =>
@@ -76,6 +101,22 @@ export const createMemoryVault = (seed: MemoryVaultSeed): MemoryVault => {
     readNote: async (path) => {
       const file = files.get(path);
       return file === undefined ? err(new FileNotFound(path)) : ok({ ...file });
+    },
+    writeNote: async (path, text, expected) => {
+      if (writesFail) return err(new VaultAccessFailed("writes fail in this memory vault"));
+      const file = files.get(path);
+      if (file === undefined) return err(new FileNotFound(path));
+      if (!sameVersion(file.version, expected)) return err(new ChangedOutside(path));
+      return ok(store(path, text));
+    },
+    textOf: (path) => files.get(path)?.text,
+    versionOf: (path) => files.get(path)?.version,
+    changeOutside: (path, text) => {
+      parsePath(path);
+      store(path, text);
+    },
+    failWrites: (fail) => {
+      writesFail = fail;
     },
   };
 };

@@ -19,9 +19,11 @@
   color: var(--ink-muted);
   transition: opacity var(--duration-bar-in);
 
-  /* Faded out it is also inert, so it cannot be clicked or tabbed to. */
+  /* Faded out it cannot be clicked. Not inert: the mouse over it must still
+     reach the page to bring it back, and so must focus tabbing into it. */
   &[data-immersed="true"] {
     opacity: 0;
+    pointer-events: none;
     transition-duration: var(--duration-bar-out);
   }
 

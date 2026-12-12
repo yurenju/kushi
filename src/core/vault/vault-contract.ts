@@ -118,5 +118,55 @@ export const describeVaultContract = (open: (seed: VaultSeed) => Promise<Vault>)
         expect.objectContaining({ _tag: "FileNotFound", path: raw }),
       );
     });
+
+    test.each([
+      ["CRLF line ends", "第一行\r\n第二行改過\r\n"],
+      ["trailing spaces", "行尾空白   \n\t\n改過"],
+      ["no final newline", "# 標題\n改過的最後一行"],
+      ["a byte order mark", "\uFEFF# 有 BOM 的筆記\n改過\n"],
+      ["nothing", ""],
+    ])("writes a note with %s so it reads back exactly as written", async (_, text) => {
+      const vault = await open({ name: "v", files: { "日記/a.md": "原本的內容\n" } });
+      const path = notePath("日記/a.md");
+      const read = unwrap(await vault.readNote(path));
+      const written = unwrap(await vault.writeNote(path, text, read.version));
+      const again = unwrap(await vault.readNote(path));
+      expect(again.text).toBe(text);
+      expect(again.version).toEqual(written);
+    });
+
+    test("writes again with the version the last write gave", async () => {
+      const vault = await open({ name: "v", files: { "a.md": "一" } });
+      const path = notePath("a.md");
+      const read = unwrap(await vault.readNote(path));
+      const first = unwrap(await vault.writeNote(path, "一二", read.version));
+      unwrap(await vault.writeNote(path, "一二三", first));
+      expect(unwrap(await vault.readNote(path)).text).toBe("一二三");
+    });
+
+    test("writing with a version the file no longer has fails with ChangedOutside, and writes nothing", async () => {
+      const vault = await open({ name: "v", files: { "a.md": "一" } });
+      const path = notePath("a.md");
+      const stale = unwrap(await vault.readNote(path)).version;
+      unwrap(await vault.writeNote(path, "外面改的", stale));
+      const result = await vault.writeNote(path, "Kushi 改的內容", stale);
+      expect(result._tag === "Err" && result.error).toEqual(
+        expect.objectContaining({ _tag: "ChangedOutside", path: "a.md" }),
+      );
+      expect(unwrap(await vault.readNote(path)).text).toBe("外面改的");
+    });
+
+    test.each([
+      ["a file that is not there", "missing.md"],
+      ["a file in a folder that is not there", "nowhere/a.md"],
+    ])("writing %s fails with FileNotFound, and creates nothing", async (_, raw) => {
+      const vault = await open({ name: "v", files: { "a.md": "一" } });
+      const version = unwrap(await vault.readNote(notePath("a.md"))).version;
+      const result = await vault.writeNote(notePath(raw), "內容", version);
+      expect(result._tag === "Err" && result.error).toEqual(
+        expect.objectContaining({ _tag: "FileNotFound", path: raw }),
+      );
+      expect(flatten(unwrap(await vault.listTree()))).toEqual(["file a.md a.md"]);
+    });
   });
 };

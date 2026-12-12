@@ -9,6 +9,7 @@ import { fromPromise, match } from "../../lib/result/index.ts";
 import {
   applyCommand,
   caret as caretAt,
+  changesText,
   codeBlockContent,
   type Command,
   createState,
@@ -60,6 +61,12 @@ export type EditorView = {
   readonly text: () => string;
   /** Moves the selection, in the model and on screen. */
   readonly select: (selection: Selection) => void;
+  /**
+   * Calls `listener` each time the text changes: typing, deleting, pasting,
+   * cutting, undo, redo. Not when only the selection moves, and not during a
+   * composition, only once it ends. Returns a function that unsubscribes.
+   */
+  readonly onTextChange: (listener: () => void) => () => void;
   readonly focus: () => void;
   readonly destroy: () => void;
 };
@@ -124,6 +131,11 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
   // The undo steps of this editor, kept in memory for as long as it is mounted.
   let history: History = emptyHistory;
 
+  const textListeners = new Set<() => void>();
+  const textChanged = () => {
+    for (const listener of textListeners) listener();
+  };
+
   const applyAndRender = (command: Command, range: Selection | undefined) => {
     const target = range === undefined ? syncedState() : setSelection(state, range);
     const edit = applyCommand(target, command);
@@ -131,6 +143,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     state = edit.state;
     renderChange(element, state.note, edit.change);
     showSelection();
+    if (changesText(target, edit)) textChanged();
   };
 
   /** Undo or redo: back to the state before or after a step, scrolled to its caret. */
@@ -145,6 +158,8 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     if (!caret.reveal()) {
       lineElementsOf(element)[state.selection.focus.line]?.scrollIntoView({ block: "nearest" });
     }
+    // Only steps that changed the text are kept, so moving through one always does.
+    textChanged();
   };
 
   /** The state with the selection the DOM has now, which the browser may have moved. */
@@ -229,9 +244,11 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
       composition = undefined;
       // Composed text is typing, one step with the typing around it.
       history = recordEdit(history, state, ended.edit, "typing", performance.now());
+      const before = state;
       state = ended.edit.state;
       renderChange(element, state.note, ended.redraw);
       showSelection();
+      if (changesText(before, ended.edit)) textChanged();
     },
   });
   const detachLinkOpening = attachLinkOpening(element);
@@ -278,6 +295,10 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     state: () => state,
     text: () => serializeNoteText(state.note),
     select,
+    onTextChange: (listener) => {
+      textListeners.add(listener);
+      return () => textListeners.delete(listener);
+    },
     focus: () => {
       element.focus();
       select(state.selection);
@@ -292,6 +313,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
       element.removeEventListener("mousedown", onMouseDown);
       element.removeEventListener("click", onClick);
       caret.destroy();
+      textListeners.clear();
       container.remove();
     },
   };

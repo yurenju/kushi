@@ -6,6 +6,8 @@ import "../styles/base.css";
 import "../styles/vault.css";
 import "../styles/shell.css";
 import type { VaultStart } from "../../adapters/vault-source.ts";
+import { type AutosaveGroup, createAutosaveGroup } from "../../core/saving/index.ts";
+import type { Vault } from "../../core/vault/index.ts";
 import { match, unreachable } from "../../lib/result/index.ts";
 import type { AppRouterContext } from "../router.tsx";
 import { VaultShell } from "../shell/vault-shell.tsx";
@@ -15,6 +17,7 @@ import { UpdateBar } from "../update/update-bar.tsx";
 import { UpdaterContext } from "../update/update-context.ts";
 import { VersionPanel } from "../update/version-panel.tsx";
 import { EmptyVault } from "../vault/empty-vault.tsx";
+import { SavingContext } from "../vault/saving-context.ts";
 
 const NotFound = () => (
   <>
@@ -27,43 +30,97 @@ const NotFound = () => (
 
 const reloadPage = (): void => location.reload();
 
+/** An open vault, with the autosaves of its open notes. */
+type OpenVault = {
+  readonly _tag: "Ready";
+  readonly vault: Vault;
+  readonly autosaves: AutosaveGroup;
+};
+
 /** Until the source has answered, nothing is shown. */
-type VaultState = VaultStart | { readonly _tag: "Starting" };
+type VaultState =
+  | Exclude<VaultStart, { readonly _tag: "Ready" }>
+  | OpenVault
+  | { readonly _tag: "Starting" };
+
+const openVault = (vault: Vault): OpenVault => ({
+  _tag: "Ready",
+  vault,
+  autosaves: createAutosaveGroup(),
+});
+
+/**
+ * Writes the open vault's notes at once when the page is hidden, and has
+ * the browser confirm leaving while a change is not written.
+ */
+const useSaveOnLeaving = (autosaves: AutosaveGroup | undefined) => {
+  useEffect(() => {
+    if (autosaves === undefined) return undefined;
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") void autosaves.flush();
+    };
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (autosaves.pending()) event.preventDefault();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
+  }, [autosaves]);
+};
 
 /** The writing screen once a vault is open, or EmptyVault until then. */
 const Workspace = () => {
-  const { vaultSource } = Route.useRouteContext();
+  const { vaultSource, clock } = Route.useRouteContext();
   const navigate = useNavigate();
   const [state, setState] = useState<VaultState>({ _tag: "Starting" });
   // Bumped on each switch, so nothing shown for the last vault carries over.
   const [generation, setGeneration] = useState(0);
+  const autosaves = state._tag === "Ready" ? state.autosaves : undefined;
+  useSaveOnLeaving(autosaves);
 
   useEffect(() => {
     let live = true;
     void vaultSource.start().then((start) => {
-      if (live) setState(start);
+      if (live) setState(start._tag === "Ready" ? openVault(start.vault) : start);
     });
     return () => {
       live = false;
     };
   }, [vaultSource]);
 
-  const open = async () => {
+  /**
+   * Switches to `vault`, once every change in the vault open now is written;
+   * `beforeSwitch` runs between the two, e.g. to leave the last vault's note.
+   */
+  const switchTo = async (vault: Vault, beforeSwitch?: () => Promise<void>) => {
+    await autosaves?.flush();
+    await beforeSwitch?.();
+    setState(openVault(vault));
+    setGeneration((count) => count + 1);
+  };
+
+  const open = async (beforeSwitch?: () => Promise<void>) => {
     const opened = await vaultSource.open();
-    match(opened, {
-      Ok: ({ value }) => {
-        if (value._tag === "Opened") setState({ _tag: "Ready", vault: value.vault });
+    await match(opened, {
+      Ok: async ({ value }) => {
+        if (value._tag === "Opened") await switchTo(value.vault, beforeSwitch);
       },
       // The picker could not open; the screen stays as it was, to try again.
-      Err: () => undefined,
+      Err: async () => undefined,
     });
   };
+
+  /** 開啟其他目錄: the new vault opens at `/`, since its notes are not the last one's. */
+  const openOther = () => open(() => navigate({ to: "/" }));
 
   const resume = async () => {
     const resumed = await vaultSource.resume();
     switch (resumed._tag) {
       case "Resumed":
-        setState({ _tag: "Ready", vault: resumed.vault });
+        setState(openVault(resumed.vault));
         return;
       // Refused: the screen stays as it was, to ask again.
       case "Denied":
@@ -74,21 +131,6 @@ const Workspace = () => {
       default:
         unreachable(resumed);
     }
-  };
-
-  /** 開啟其他目錄: the new vault opens at `/`, since its notes are not the last one's. */
-  const openOther = async () => {
-    const picked = await vaultSource.open();
-    match(picked, {
-      Ok: async ({ value }) => {
-        if (value._tag !== "Opened") return;
-        await navigate({ to: "/" });
-        setState({ _tag: "Ready", vault: value.vault });
-        setGeneration((count) => count + 1);
-      },
-      // The picker could not open; the vault stays open.
-      Err: () => undefined,
-    });
   };
 
   switch (state._tag) {
@@ -108,7 +150,11 @@ const Workspace = () => {
         />
       );
     case "Ready":
-      return <VaultShell key={generation} vault={state.vault} onOpenOther={() => void openOther()} />;
+      return (
+        <SavingContext value={{ autosaves: state.autosaves, clock }}>
+          <VaultShell key={generation} vault={state.vault} onOpenOther={() => void openOther()} />
+        </SavingContext>
+      );
     default:
       return unreachable(state);
   }

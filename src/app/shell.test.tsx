@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
+import { createManualClock } from "../core/saving/manual-clock.ts";
 import { createMemoryVault } from "../core/vault/memory-vault.ts";
 import { createSampleVault, SAMPLE_NOTE_PATH } from "../core/vault/sample-vault.ts";
 import { mouse } from "../editor/view/testing.ts";
@@ -128,6 +129,30 @@ describe("the ⋯ menu", () => {
     expect(openOther().query()).toBeNull();
   });
 
+  test("開啟其他目錄 writes the open note's changes before the vault changes", async () => {
+    const first = createMemoryVault({ name: "日記本", files: { "a.md": "# 甲\n" } });
+    const source = fakeVaultSource({
+      start: { _tag: "Ready", vault: first },
+      pick: () => ({ _tag: "Opened", vault: otherVault() }),
+    });
+    // Time stands still, so only the switch can write the change.
+    await renderApp("/n/a.md", source, { clock: createManualClock() });
+    const editor = await editorOnPage();
+    await userEvent.click(editor);
+    await userEvent.keyboard("{ControlOrMeta>}{Home}{/ControlOrMeta}新");
+    await expect.poll(() => editor.textContent).toContain("新甲");
+    expect(first.textOf("a.md")).toBe("# 甲\n");
+
+    // Typing faded the top bar out; moving the mouse brings it back.
+    await mouse.move(200, 25);
+    await mouse.move(210, 15);
+    await userEvent.click(more());
+    await userEvent.click(openOther());
+
+    await expect.element(page.getByRole("link", { name: "會議記錄.md" })).toBeVisible();
+    expect(first.textOf("a.md")).toBe("# 新甲\n");
+  });
+
   test("cancelling the folder picker keeps the vault and the note", async () => {
     const { router } = await renderApp(`/n/${SAMPLE_NOTE_PATH}`, sampleReady());
     await editorOnPage();
@@ -160,22 +185,42 @@ describe("immersion", () => {
     await userEvent.keyboard("字");
   };
 
-  test("with the sidebar closed, typing fades the top bar out, and moving the mouse brings it back", async () => {
-    await renderApp(`/n/${SAMPLE_NOTE_PATH}`, sampleReady());
-    await userEvent.click(menuButton());
-    await expect.poll(sidebarShown).toBe(false);
+  /** What a click at the middle of ☰ would land on. */
+  const underMenuButton = () => {
+    const box = (document.querySelector(".top-bar button") ?? panic("no ☰")).getBoundingClientRect();
+    return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+  };
 
+  test.each([
+    ["over the text", { x: 200, y: 300 }],
+    ["onto the faded top bar", { x: 200, y: 15 }],
+  ])(
+    "with the sidebar closed, typing fades the top bar out, and moving the mouse %s brings it back",
+    async (_, to) => {
+      await renderApp(`/n/${SAMPLE_NOTE_PATH}`, sampleReady());
+      await userEvent.click(menuButton());
+      await expect.poll(sidebarShown).toBe(false);
+
+      await typeInNote();
+      await expect.poll(opacityOf(topBar())).toBe("0");
+      // Faded out, it cannot be clicked.
+      expect(topBar().contains(underMenuButton())).toBe(false);
+      expect(getComputedStyle(topBar()).transitionDuration).toBe("0.3s");
+
+      await mouse.move(to.x, to.y + 10);
+      await mouse.move(to.x + 10, to.y);
+      await expect.poll(opacityOf(topBar())).toBe("1");
+      expect(topBar().contains(underMenuButton())).toBe(true);
+      expect(getComputedStyle(topBar()).transitionDuration).toBe("0.15s");
+    },
+  );
+
+  test("tabbing into the faded top bar brings it back", async () => {
+    await renderApp(`/n/${SAMPLE_NOTE_PATH}`, sampleReady());
     await typeInNote();
     await expect.poll(opacityOf(topBar())).toBe("0");
-    // Faded out, it cannot be clicked or reached.
-    expect(topBar().inert).toBe(true);
-    expect(getComputedStyle(topBar()).transitionDuration).toBe("0.3s");
-
-    await mouse.move(400, 300);
-    await mouse.move(410, 320);
+    document.querySelector<HTMLElement>(".top-bar button")?.focus();
     await expect.poll(opacityOf(topBar())).toBe("1");
-    expect(topBar().inert).toBe(false);
-    expect(getComputedStyle(topBar()).transitionDuration).toBe("0.15s");
   });
 
   test("with the sidebar open, typing fades only the top bar", async () => {
@@ -185,7 +230,6 @@ describe("immersion", () => {
     const sidebar = document.querySelector<HTMLElement>(".sidebar") ?? panic("no sidebar");
     expect(sidebarShown()).toBe(true);
     expect(getComputedStyle(sidebar).opacity).toBe("1");
-    expect(sidebar.inert).toBe(false);
   });
 
   test("the text column is centred in the space beside the sidebar, open or closed", async () => {

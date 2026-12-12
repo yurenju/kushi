@@ -21,11 +21,11 @@ export const VaultShell = (props: {
   const [sidebarOpen, toggleSidebar] = useSidebarOpen();
   useSidebarShortcut(toggleSidebar);
   const main = useRef<HTMLElement>(null);
-  const immersed = useImmersion(main);
+  const [immersed, reveal] = useImmersion(main);
   return (
     <VaultContext value={props.vault}>
       <div className="app-shell" data-sidebar={sidebarOpen ? "open" : "closed"}>
-        <header className="top-bar" data-immersed={immersed} inert={immersed}>
+        <header className="top-bar" data-immersed={immersed} onFocus={reveal}>
           <button
             type="button"
             className="top-bar-button"

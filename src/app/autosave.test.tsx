@@ -5,7 +5,7 @@ import { createManualClock } from "../core/saving/manual-clock.ts";
 import { createMemoryVault, type MemoryVault } from "../core/vault/memory-vault.ts";
 import { mouse } from "../editor/view/testing.ts";
 import { panic } from "../lib/result/index.ts";
-import { renderApp, unmountApps } from "./testing.tsx";
+import { addressOf, renderApp, unmountApps } from "./testing.tsx";
 
 afterEach(unmountApps);
 
@@ -58,10 +58,13 @@ const openNote = async (vault: MemoryVault, path: string, shownText: string) => 
 const noticeText = () =>
   Array.from(document.querySelectorAll(".notice"), (notice) => notice.textContent).join("");
 
-const retryButton = () =>
+/** The button on a notice that says `label`. */
+const noticeButton = (label: string) =>
   Array.from(document.querySelectorAll<HTMLButtonElement>(".notice button")).find(
-    (button) => button.textContent === "再試一次",
-  ) ?? panic("no 再試一次 on screen");
+    (button) => button.textContent === label,
+  ) ?? panic(`no ${label} on screen`);
+
+const retryButton = () => noticeButton("再試一次");
 
 /** Moves the mouse a little, which ends immersion. */
 const moveTheMouse = async () => {
@@ -138,14 +141,14 @@ describe("autosave", () => {
   });
 });
 
-describe("leaving the page", () => {
-  /** Fires beforeunload; says whether the page asked the browser to confirm leaving. */
-  const asksToConfirm = () => {
-    const event = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(event);
-    return event.defaultPrevented;
-  };
+/** Fires beforeunload; says whether the page asked the browser to confirm leaving. */
+const asksToConfirm = () => {
+  const event = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+};
 
+describe("leaving the page", () => {
   test("asks to confirm while a change is not written, and not once it is", async () => {
     const vault = diary();
     const { clock } = await openNote(vault, "a.md", "# 甲\n");
@@ -318,5 +321,150 @@ describe("a write that fails", () => {
     clock.advance(1000);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(document.querySelectorAll(".notice")).toHaveLength(1);
+  });
+});
+
+describe("a note deleted or moved outside Kushi while it has changes", () => {
+  const goneNotice = "「散步」已經不在原來的位置，可能被刪除或移動了。存回原處關閉";
+
+  const walk = () =>
+    createMemoryVault({
+      name: "日記本",
+      files: { "日記/散步.md": "# 散步\n", "b.md": "# 乙\n" },
+    });
+
+  /** `vault`, counting the writes Kushi tries. */
+  const countingWrites = (vault: MemoryVault) => {
+    let writes = 0;
+    const counted: MemoryVault = {
+      ...vault,
+      writeNote: async (...args) => {
+        writes += 1;
+        return vault.writeNote(...args);
+      },
+      createNote: async (...args) => {
+        writes += 1;
+        return vault.createNote(...args);
+      },
+    };
+    return { vault: counted, writes: () => writes };
+  };
+
+  const treeRow = (path: string) => document.querySelector(`.sidebar [data-entry-path="${path}"]`);
+
+  test("keeps the changes on screen, with a warn notice that shows at once and stays", async () => {
+    const vault = walk();
+    const { clock } = await openNote(vault, "日記/散步.md", "# 散步\n");
+    vault.deleteOutside("日記/散步.md");
+    await typeAtStart("新");
+    clock.advance(1000);
+    await expect.poll(noticeText).toBe(goneNotice);
+    expect(document.querySelector(".notice")?.getAttribute("data-tone")).toBe("warn");
+    clock.advance(60_000);
+    expect(noticeText()).toBe(goneNotice);
+    expect(editorText()).toBe("# 新散步\n");
+    expect(asksToConfirm()).toBe(true);
+  });
+
+  test("tries no more writes until told what to do", async () => {
+    const { vault, writes } = countingWrites(walk());
+    const { clock } = await openNote(vault, "日記/散步.md", "# 散步\n");
+    vault.deleteOutside("日記/散步.md");
+    await typeAtStart("新");
+    clock.advance(1000);
+    await expect.poll(noticeText).toBe(goneNotice);
+    const tried = writes();
+    await typeAtStart("再");
+    clock.advance(1000);
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    hidden.mockRestore();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(writes()).toBe(tried);
+    expect(vault.textOf("日記/散步.md")).toBeUndefined();
+    expect(noticeText()).toBe(goneNotice);
+  });
+
+  test("存回原處 puts the note back where it was, with its folder, and goes on saving it", async () => {
+    const vault = walk();
+    const { clock } = await openNote(vault, "日記/散步.md", "# 散步\n");
+    vault.deleteOutside("日記/散步.md");
+    await typeAtStart("新");
+    clock.advance(1000);
+    await expect.poll(noticeText).toBe(goneNotice);
+    await userEvent.click(noticeButton("存回原處"));
+    await expect.poll(() => vault.textOf("日記/散步.md")).toBe("# 新散步\n");
+    await expect.poll(noticeText).toBe("");
+    await expect.poll(() => treeRow("日記/散步.md")).not.toBeNull();
+    await typeAtStart("再");
+    clock.advance(1000);
+    await expect.poll(() => vault.textOf("日記/散步.md")).toBe("# 再新散步\n");
+    await expect.poll(asksToConfirm).toBe(false);
+  });
+
+  test("存回原處 keeps both when something is at that path again", async () => {
+    const vault = walk();
+    const { clock } = await openNote(vault, "日記/散步.md", "# 散步\n");
+    vault.deleteOutside("日記/散步.md");
+    await typeAtStart("新");
+    clock.advance(1000);
+    await expect.poll(noticeText).toBe(goneNotice);
+    vault.writeOutside("日記/散步.md", "# 搬回來的\n");
+    await userEvent.click(noticeButton("存回原處"));
+    await expect.poll(editorText).toBe("# 搬回來的\n");
+    expect(vault.textOf("日記/散步.md")).toBe("# 搬回來的\n");
+    expect(vault.textOf("日記/散步（Kushi 衝突 12-10 09.05）.md")).toBe("# 新散步\n");
+    await moveTheMouse();
+    await expect.poll(noticeText).toContain("在別的地方被改過");
+    expect(noticeText()).not.toContain("已經不在原來的位置");
+  });
+
+  test("關閉 drops the changes and goes back to choosing a note", async () => {
+    const { vault, writes } = countingWrites(walk());
+    const { clock, router } = await openNote(vault, "日記/散步.md", "# 散步\n");
+    vault.deleteOutside("日記/散步.md");
+    await typeAtStart("新");
+    clock.advance(1000);
+    await expect.poll(noticeText).toBe(goneNotice);
+    const tried = writes();
+    await userEvent.click(noticeButton("關閉"));
+    await expect.poll(() => addressOf(router)).toBe("/");
+    await expect.poll(() => document.body.textContent).toContain("從左邊選一篇筆記。");
+    expect(noticeText()).toBe("");
+    expect(asksToConfirm()).toBe(false);
+    clock.advance(60_000);
+    expect(writes()).toBe(tried);
+    expect(vault.textOf("日記/散步.md")).toBeUndefined();
+  });
+
+  test("found once the note is closed, the notice still comes; 關閉 only drops the changes", async () => {
+    const vault = walk();
+    const { router } = await openNote(vault, "日記/散步.md", "# 散步\n");
+    vault.deleteOutside("日記/散步.md");
+    await typeAtStart("新");
+    await expect.poll(editorText).toBe("# 新散步\n");
+    await router.navigate({ to: "/n/$", params: { _splat: "b.md" } });
+    await expect.poll(editorText).toBe("# 乙\n");
+    await expect.poll(noticeText).toBe(goneNotice);
+    expect(asksToConfirm()).toBe(true);
+    await userEvent.click(noticeButton("關閉"));
+    await expect.poll(noticeText).toBe("");
+    expect(addressOf(router)).toBe("/n/b.md");
+    expect(editorText()).toBe("# 乙\n");
+    expect(asksToConfirm()).toBe(false);
+  });
+
+  test("found once the note is closed, 存回原處 puts it back", async () => {
+    const vault = walk();
+    const { router } = await openNote(vault, "日記/散步.md", "# 散步\n");
+    vault.deleteOutside("日記/散步.md");
+    await typeAtStart("新");
+    await expect.poll(editorText).toBe("# 新散步\n");
+    await router.navigate({ to: "/n/$", params: { _splat: "b.md" } });
+    await expect.poll(noticeText).toBe(goneNotice);
+    await userEvent.click(noticeButton("存回原處"));
+    await expect.poll(() => vault.textOf("日記/散步.md")).toBe("# 新散步\n");
+    await expect.poll(noticeText).toBe("");
+    expect(asksToConfirm()).toBe(false);
   });
 });

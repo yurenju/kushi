@@ -1,6 +1,5 @@
 import { afterEach, expect, test } from "vitest";
-import { describeVaultContract, type VaultSeed } from "../core/vault/vault-contract.ts";
-import { parseNotePath } from "../core/vault/index.ts";
+import { describeVaultContract, notePath, type VaultSeed } from "../core/vault/vault-contract.ts";
 import { panic } from "../lib/result/index.ts";
 import { fileSystemVault } from "./file-system-vault.ts";
 
@@ -46,18 +45,14 @@ describeVaultContract(async (seed) => fileSystemVault(await seedFolder(seed)));
 test("a file that is not UTF-8 cannot be read as a note", async () => {
   const root = await seedFolder({ name: "v", files: {} });
   await writeBytes(root, "latin1.md", new Uint8Array([0x63, 0x61, 0x66, 0xe9]));
-  const path = parseNotePath("latin1.md");
-  if (path._tag === "Err") return panic("bad path");
-  const result = await fileSystemVault(root).readNote(path.value);
+  const result = await fileSystemVault(root).readNote(notePath("latin1.md"));
   expect(result._tag === "Err" && result.error._tag).toBe("NotUtf8");
 });
 
 test("the version is the file's modification time and size", async () => {
   const root = await seedFolder({ name: "v", files: { "a.md": "abc" } });
   const file = await (await root.getFileHandle("a.md")).getFile();
-  const path = parseNotePath("a.md");
-  if (path._tag === "Err") return panic("bad path");
-  const result = await fileSystemVault(root).readNote(path.value);
+  const result = await fileSystemVault(root).readNote(notePath("a.md"));
   expect(result._tag === "Ok" && result.value.version).toEqual({
     modifiedAt: file.lastModified,
     size: 3,

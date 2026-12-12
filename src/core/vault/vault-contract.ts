@@ -12,7 +12,8 @@ export type VaultSeed = {
   readonly folders?: readonly string[];
 };
 
-const path = (raw: string): NotePath =>
+/** A path for tests, which must be valid. */
+export const notePath = (raw: string): NotePath =>
   match(parseNotePath(raw), {
     Ok: ({ value }) => value,
     Err: () => panic(`bad path in a contract test: ${raw}`),
@@ -95,14 +96,14 @@ export const describeVaultContract = (open: (seed: VaultSeed) => Promise<Vault>)
       ["nothing", ""],
     ])("reads a note with %s exactly as it is", async (_, text) => {
       const vault = await open({ name: "v", files: { "日記/a.md": text } });
-      expect(unwrap(await vault.readNote(path("日記/a.md"))).text).toBe(text);
+      expect(unwrap(await vault.readNote(notePath("日記/a.md"))).text).toBe(text);
     });
 
     test("gives the size in bytes, and the same version when nothing changed", async () => {
       const vault = await open({ name: "v", files: { "a.md": "中文ab" } });
-      const first = unwrap(await vault.readNote(path("a.md")));
+      const first = unwrap(await vault.readNote(notePath("a.md")));
       expect(first.version.size).toBe(8);
-      const again = unwrap(await vault.readNote(path("a.md")));
+      const again = unwrap(await vault.readNote(notePath("a.md")));
       expect(again.version).toEqual(first.version);
     });
 
@@ -112,7 +113,7 @@ export const describeVaultContract = (open: (seed: VaultSeed) => Promise<Vault>)
       ["a folder", "日記"],
     ])("reading %s fails with FileNotFound", async (_, raw) => {
       const vault = await open({ name: "v", files: { "日記/a.md": "" } });
-      const result = await vault.readNote(path(raw));
+      const result = await vault.readNote(notePath(raw));
       expect(result._tag === "Err" && result.error).toEqual(
         expect.objectContaining({ _tag: "FileNotFound", path: raw }),
       );

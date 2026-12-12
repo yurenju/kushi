@@ -1,6 +1,7 @@
 import { panic } from "../../lib/result/index.ts";
 import {
   applyCommand,
+  type Edit,
   type EditorState,
   type LineChange,
   lineCount,
@@ -28,14 +29,16 @@ export const startComposition = (state: EditorState): Composition => {
 };
 
 /**
- * The model after a composition ended, read back from the DOM the browser
- * edited, and which line elements to redraw so the DOM is the model's again.
+ * The edit a composition made to the model, read back from the DOM the
+ * browser edited, and which line elements to redraw so the DOM is the
+ * model's again. The edit's change counts the model's lines; `redraw`
+ * counts the line elements the browser left.
  */
 export const endComposition = (
   root: HTMLElement,
   state: EditorState,
   composition: Composition,
-): { state: EditorState; redraw: LineChange } => {
+): { edit: Edit; redraw: LineChange } => {
   const { start, end, linesAfter } = composition;
   const lineElements = lineElementsOf(root);
   const domLines = lineElements.slice(start.line, lineElements.length - linesAfter);
@@ -62,7 +65,7 @@ export const endComposition = (
   const text = after.slice(prefix, after.length - suffix);
   const edit = applyCommand(setSelection(state, replaced), { _tag: "InsertText", text });
   return {
-    state: edit.state,
+    edit,
     redraw: {
       from: start.line,
       removed: domLines.length,

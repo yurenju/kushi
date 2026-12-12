@@ -12,12 +12,17 @@ import {
   codeBlockContent,
   type Command,
   createState,
+  editKindOf,
   type EditorState,
+  emptyHistory,
+  type History,
   openingMarkEnd,
   openingMarkLineStart,
   indentsItems,
   isCollapsed,
   type Position,
+  recordEdit,
+  redo,
   type Selection,
   selectAll,
   selectedText,
@@ -25,6 +30,7 @@ import {
   setSelection,
   stepInOpeningMark,
   taskBoxOf,
+  undo,
 } from "../core/index.ts";
 import { createCaret } from "./caret.ts";
 import { type Composition, endComposition, startComposition } from "./composition.ts";
@@ -35,7 +41,7 @@ import {
   readDomSelection,
   writeDomSelection,
 } from "./dom-position.ts";
-import { attachInput, type Motion } from "./input.ts";
+import { attachInput, type HistoryMove, type Motion } from "./input.ts";
 import { attachLinkOpening, attachLinkPreview } from "./link.ts";
 import {
   CODE_COPY_CLASS,
@@ -115,12 +121,30 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
     caret.update();
   };
 
+  // The undo steps of this editor, kept in memory for as long as it is mounted.
+  let history: History = emptyHistory;
+
   const applyAndRender = (command: Command, range: Selection | undefined) => {
     const target = range === undefined ? syncedState() : setSelection(state, range);
     const edit = applyCommand(target, command);
+    history = recordEdit(history, target, edit, editKindOf(command), performance.now());
     state = edit.state;
     renderChange(element, state.note, edit.change);
     showSelection();
+  };
+
+  /** Undo or redo: back to the state before or after a step, scrolled to its caret. */
+  const moveInHistory = (move: HistoryMove) => {
+    if (composition !== undefined) return;
+    const moved = move === "undo" ? undo(history) : redo(history);
+    if (moved === undefined) return;
+    history = moved.history;
+    state = moved.edit.state;
+    renderChange(element, state.note, moved.edit.change);
+    showSelection();
+    if (!caret.reveal()) {
+      lineElementsOf(element)[state.selection.focus.line]?.scrollIntoView({ block: "nearest" });
+    }
   };
 
   /** The state with the selection the DOM has now, which the browser may have moved. */
@@ -185,6 +209,7 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
       element.focus({ preventScroll: true });
       select(extend ? { anchor, focus: position } : caretAt(position.line, position.column));
     },
+    onHistory: moveInHistory,
     onSelectionChange: () => {
       if (composition === undefined) {
         state = syncedState();
@@ -202,7 +227,9 @@ export const mountEditor = (host: HTMLElement, text: string): EditorView => {
       if (composition === undefined) return;
       const ended = endComposition(element, state, composition);
       composition = undefined;
-      state = ended.state;
+      // Composed text is typing, one step with the typing around it.
+      history = recordEdit(history, state, ended.edit, "typing", performance.now());
+      state = ended.edit.state;
       renderChange(element, state.note, ended.redraw);
       showSelection();
     },

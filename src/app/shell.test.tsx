@@ -99,7 +99,7 @@ describe("the breadcrumb", () => {
 
   test("follows the note opened from the file tree", async () => {
     await renderApp("/", sampleReady());
-    await userEvent.click(page.getByRole("link", { name: "README.md" }));
+    await userEvent.click(page.getByRole("treeitem", { name: "README.md" }));
     await expect.poll(breadcrumb).toBe("README.md");
   });
 });
@@ -121,11 +121,11 @@ describe("the ⋯ menu", () => {
     await userEvent.click(more());
     await userEvent.click(openOther());
 
-    await expect.element(page.getByRole("link", { name: "會議記錄.md" })).toBeVisible();
+    await expect.element(page.getByRole("treeitem", { name: "會議記錄.md" })).toBeVisible();
     await expect.element(page.getByText("從左邊選一篇筆記。")).toBeVisible();
     expect(addressOf(router)).toBe("/");
     expect(document.querySelector(".breadcrumb")?.textContent).toBe("工作");
-    expect(page.getByRole("link", { name: SAMPLE_NOTE_PATH }).query()).toBeNull();
+    expect(page.getByRole("treeitem", { name: SAMPLE_NOTE_PATH }).query()).toBeNull();
     expect(openOther().query()).toBeNull();
   });
 
@@ -149,7 +149,7 @@ describe("the ⋯ menu", () => {
     await userEvent.click(more());
     await userEvent.click(openOther());
 
-    await expect.element(page.getByRole("link", { name: "會議記錄.md" })).toBeVisible();
+    await expect.element(page.getByRole("treeitem", { name: "會議記錄.md" })).toBeVisible();
     expect(first.textOf("a.md")).toBe("# 新甲\n");
   });
 

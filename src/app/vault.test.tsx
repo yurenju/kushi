@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
+import { createMemoryVault } from "../core/vault/memory-vault.ts";
 import { createSampleVault, SAMPLE_NOTE, SAMPLE_NOTE_PATH } from "../core/vault/sample-vault.ts";
 import { addressOf, renderApp } from "./testing.tsx";
 
 afterEach(() => {
   document.body.replaceChildren();
+  localStorage.clear();
 });
 
 const noVault = (pick?: "sample") =>
@@ -15,10 +17,18 @@ const noVault = (pick?: "sample") =>
       pick: () => ({ _tag: "Opened", vault: createSampleVault() }),
     }),
   });
-const sampleReady = () => fakeVaultSource({ start: { _tag: "Ready", vault: createSampleVault() } });
+const sampleReady = (vault = createSampleVault()) =>
+  fakeVaultSource({ start: { _tag: "Ready", vault } });
 
 const sidebar = () => page.getByRole("complementary");
 const tree = () => page.getByRole("navigation", { name: "目錄樹" });
+/** A row of the file tree, by its name. */
+const row = (name: string) => page.getByRole("treeitem", { name, exact: true });
+const rowNames = () =>
+  Array.from(
+    document.querySelectorAll<HTMLElement>("[data-entry-path]"),
+    (element) => element.dataset["entryPath"],
+  );
 const editorText = () =>
   Array.from(document.querySelectorAll(".kushi-line"), (line) => line.textContent).join("\n");
 
@@ -65,12 +75,6 @@ describe("opening a vault", () => {
 });
 
 describe("the file tree", () => {
-  const rowNames = () =>
-    Array.from(
-      document.querySelectorAll<HTMLElement>("[data-entry-path]"),
-      (row) => row.dataset["entryPath"],
-    );
-
   test("starts with every folder closed, folders first, hidden entries left out", async () => {
     await renderApp("/", sampleReady());
     await expect.element(tree()).toBeVisible();
@@ -88,7 +92,7 @@ describe("the file tree", () => {
 
   test("opens and closes a folder when it is clicked, numbers in order", async () => {
     await renderApp("/", sampleReady());
-    const diary = page.getByRole("button", { name: "日記" });
+    const diary = row("日記");
     await userEvent.click(diary);
     await expect.element(diary).toHaveAttribute("aria-expanded", "true");
     expect(rowNames()).toContain("日記/2026-12-9.md");
@@ -104,37 +108,202 @@ describe("the file tree", () => {
 
   test("lists files that are not notes, but clicking one does nothing", async () => {
     const { router } = await renderApp("/", sampleReady());
-    await userEvent.click(page.getByRole("button", { name: "附件" }));
-    const image = page.getByText("咖啡豆.jpg");
+    await userEvent.click(row("附件"));
+    const image = row("咖啡豆.jpg");
     await expect.element(image).toBeVisible();
-    expect(page.getByRole("link", { name: "咖啡豆.jpg" }).query()).toBeNull();
-    await userEvent.click(image);
+    await expect.element(row("咖啡豆.jpg")).toHaveAttribute("aria-disabled", "true");
+    // Forced: Playwright waits for an aria-disabled row to be enabled.
+    await userEvent.click(image, { force: true });
     expect(addressOf(router)).toBe("/");
+  });
+});
+
+describe("the file tree from the keyboard", () => {
+  const focused = () => {
+    const element = document.activeElement;
+    return element instanceof HTMLElement ? element.dataset["entryPath"] : undefined;
+  };
+
+  test("is one Tab stop, on the first row at first", async () => {
+    await renderApp("/", sampleReady());
+    await expect.element(tree()).toBeVisible();
+    await userEvent.tab();
+    expect(focused()).toBe("日記");
+    await userEvent.tab();
+    expect(tree().element().contains(document.activeElement)).toBe(false);
+  });
+
+  test("↓ and ↑ move a row at a time, past files that are not notes", async () => {
+    await renderApp("/", sampleReady());
+    await userEvent.click(row("附件"));
+    expect(focused()).toBe("附件");
+    await userEvent.keyboard("{ArrowDown}");
+    // 附件/咖啡豆.jpg is passed over.
+    expect(focused()).toBe("專案");
+    await userEvent.keyboard("{ArrowUp}");
+    expect(focused()).toBe("附件");
+    await userEvent.keyboard("{ArrowUp}{ArrowUp}{ArrowUp}");
+    expect(focused()).toBe("日記");
+  });
+
+  test("→ opens a folder, then goes into it; ← goes back up, then closes it", async () => {
+    await renderApp("/", sampleReady());
+    await userEvent.tab();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.element(row("日記")).toHaveAttribute("aria-expanded", "true");
+    expect(focused()).toBe("日記");
+    await userEvent.keyboard("{ArrowRight}");
+    expect(focused()).toBe("日記/2026-12-9.md");
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(focused()).toBe("日記");
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect.element(row("日記")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("Enter opens the note on the focused row, and opens or closes a folder", async () => {
+    const { router } = await renderApp("/", sampleReady());
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(row("日記")).toHaveAttribute("aria-expanded", "true");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    await expect.poll(editorText).toBe("# 2026-12-10\n\n今天把側欄做出來了。\n");
+    expect(addressOf(router)).toBe("/n/日記/2026-12-10.md");
+  });
+
+  test("the Tab stop is the open note when there is one", async () => {
+    await renderApp("/n/日記/2026-12-11.md", sampleReady());
+    await expect.element(row("2026-12-11.md")).toHaveAttribute("aria-current", "page");
+    await userEvent.tab();
+    expect(focused()).toBe("日記/2026-12-11.md");
+  });
+
+  test("tells a screen reader each row's level and whether a folder is open", async () => {
+    await renderApp("/n/專案/Kushi/設計.md", sampleReady());
+    await expect.element(row("設計.md")).toHaveAttribute("aria-level", "3");
+    await expect.element(row("Kushi")).toHaveAttribute("aria-level", "2");
+    await expect.element(row("專案")).toHaveAttribute("aria-level", "1");
+    await expect.element(row("專案")).toHaveAttribute("aria-expanded", "true");
+    await expect.element(row("讀書會")).toHaveAttribute("aria-expanded", "false");
+    expect(row("設計.md").element().hasAttribute("aria-expanded")).toBe(false);
+  });
+});
+
+describe("how file tree rows look", () => {
+  /** The colour a token resolves to here, as computed styles give it. */
+  const token = (name: string) => {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${name})`;
+    tree().element().append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  };
+
+  test("names keep their extension, in a fainter ink", async () => {
+    await renderApp("/", sampleReady());
+    const readme = row("README.md").element();
+    const extension = readme.querySelector(".file-tree-ext");
+    expect(extension?.textContent).toBe(".md");
+    expect(extension && getComputedStyle(extension).color).toBe(token("--ink-faint"));
+    expect(getComputedStyle(readme).color).toBe(token("--ink-muted"));
+  });
+
+  test("a file that is not a note is faint all over, with no pointer", async () => {
+    await renderApp("/", sampleReady());
+    await userEvent.click(row("附件"));
+    const image = row("咖啡豆.jpg").element();
+    expect(getComputedStyle(image).color).toBe(token("--ink-faint"));
+    expect(getComputedStyle(image).cursor).toBe("default");
+    expect(image.hasAttribute("tabindex")).toBe(false);
+  });
+
+  test("a long name is cut short with …, and the whole name is its title", async () => {
+    await renderApp("/", sampleReady());
+    const name = "一個名字很長很長很長很長很長很長的筆記，長到側欄放不下.md";
+    const long = row(name).element();
+    expect(long.getAttribute("title")).toBe(name);
+    expect(getComputedStyle(long).textOverflow).toBe("ellipsis");
+    expect(long.scrollWidth).toBeGreaterThan(long.clientWidth);
+    expect(sidebar().element().getBoundingClientRect().width).toBe(240);
+  });
+});
+
+describe("which folders are open", () => {
+  const isOpen = (name: string) => row(name).element().getAttribute("aria-expanded");
+
+  test("stays as it was when the app is rendered again", async () => {
+    await renderApp("/", sampleReady());
+    await userEvent.click(row("日記"));
+    await expect.element(row("日記")).toHaveAttribute("aria-expanded", "true");
+    document.body.replaceChildren();
+
+    await renderApp("/", sampleReady());
+    await expect.element(row("日記")).toHaveAttribute("aria-expanded", "true");
+    expect(isOpen("專案")).toBe("false");
+  });
+
+  test("is remembered for each vault on its own", async () => {
+    await renderApp("/", sampleReady());
+    await userEvent.click(row("日記"));
+    document.body.replaceChildren();
+
+    const other = createMemoryVault({ name: "另一個筆記庫", files: { "日記/a.md": "" } });
+    await renderApp("/", sampleReady(other));
+    await expect.element(row("日記")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("opens the folders above a deep note opened from its address", async () => {
+    await renderApp("/n/專案/Kushi/設計.md", sampleReady());
+    await expect.element(row("設計.md")).toHaveAttribute("aria-current", "page");
+    expect(isOpen("專案")).toBe("true");
+    expect(isOpen("Kushi")).toBe("true");
+    expect(isOpen("讀書會")).toBe("false");
+  });
+
+  test("keeps a folder the writer closed closed while the note in it stays open", async () => {
+    await renderApp("/n/日記/2026-12-10.md", sampleReady());
+    const diary = row("日記");
+    await expect.element(diary).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(diary);
+    window.dispatchEvent(new FocusEvent("focus"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await expect.element(diary).toHaveAttribute("aria-expanded", "false");
+  });
+});
+
+describe("changes made outside Kushi", () => {
+  test("show in the file tree when the window gets focus back", async () => {
+    const vault = createSampleVault();
+    await renderApp("/n/README.md", sampleReady(vault));
+    await expect.element(tree()).toBeVisible();
+    vault.writeOutside("從 Obsidian 來的.md", "# 新的\n");
+    vault.deleteOutside("README.md");
+    expect(rowNames()).toContain("README.md");
+
+    window.dispatchEvent(new FocusEvent("focus"));
+    await expect.poll(rowNames).toContain("從 Obsidian 來的.md");
+    expect(rowNames()).not.toContain("README.md");
   });
 });
 
 describe("opening a note", () => {
   test("clicking a note opens it in the editor at /n/<path>, marked as current", async () => {
     const { router } = await renderApp("/", sampleReady());
-    await userEvent.click(page.getByRole("link", { name: SAMPLE_NOTE_PATH }));
+    await userEvent.click(row(SAMPLE_NOTE_PATH));
     await expect.poll(editorText).toBe(SAMPLE_NOTE);
     expect(addressOf(router)).toBe(`/n/${SAMPLE_NOTE_PATH}`);
-    await expect
-      .element(page.getByRole("link", { name: SAMPLE_NOTE_PATH }))
-      .toHaveAttribute("aria-current", "page");
+    await expect.element(row(SAMPLE_NOTE_PATH)).toHaveAttribute("aria-current", "page");
     expect(page.getByText("從左邊選一篇筆記。").query()).toBeNull();
   });
 
   test("going back opens the note before", async () => {
     const { router } = await renderApp("/", sampleReady());
-    await userEvent.click(page.getByRole("link", { name: "README.md" }));
+    await userEvent.click(row("README.md"));
     await expect.poll(editorText).toBe("# 我的筆記\n");
-    await userEvent.click(page.getByRole("button", { name: "日記" }));
-    await userEvent.click(page.getByRole("link", { name: "2026-12-11.md" }));
+    await userEvent.click(row("日記"));
+    await userEvent.click(row("2026-12-11.md"));
     await expect.poll(editorText).toBe("# 2026-12-11\n");
-    await expect
-      .element(page.getByRole("link", { name: "README.md" }))
-      .not.toHaveAttribute("aria-current");
+    await expect.element(row("README.md")).not.toHaveAttribute("aria-current");
 
     router.history.back();
     await expect.poll(editorText).toBe("# 我的筆記\n");

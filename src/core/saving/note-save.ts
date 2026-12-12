@@ -90,11 +90,28 @@ const createConflictCopy = async (
 };
 
 /** The note as it is now, for the editor; a file no longer text is a failed read. */
-const reread = async (vault: Vault, path: NotePath): AsyncResult<SavedNote, SaveError> => {
-  const read = await vault.readNote(path);
-  if (read._tag === "Ok") return ok(openForEditing(path, read.value).saved);
-  return err(read.error._tag === "NotUtf8" ? new VaultAccessFailed(read.error) : read.error);
-};
+const reread = async (vault: Vault, path: NotePath): AsyncResult<SavedNote, SaveError> =>
+  match(await vault.readNote(path), {
+    Ok: ({ value }) => ok(openForEditing(path, value).saved),
+    Err: ({ error }) =>
+      match(error, {
+        FileNotFound: (missing) => err(missing),
+        NotUtf8: (notText) => err(new VaultAccessFailed(notText)),
+        VaultAccessFailed: (failed) => err(failed),
+      }),
+  });
+
+/**
+ * The file changed outside Kushi since `saved`: keeps both, the note with
+ * the outside version and a new conflict copy with the editor's `text`
+ * (`fileText` is that text as the file holds it).
+ */
+const keepBoth = (vault: Vault, saved: SavedNote, text: string, fileText: string, at: Date) =>
+  gen(async function* () {
+    const outside = yield* await reread(vault, saved.path);
+    const copy = yield* await createConflictCopy(vault, saved.path, fileText, at);
+    return { _tag: "KeptBoth" as const, saved: outside, copy: { ...saved, ...copy, text } };
+  });
 
 /**
  * Saves the editor's `text` over `saved`: writes it if it changed, based on
@@ -111,13 +128,14 @@ export const saveNote = async (
   const decision = decideSave(saved, text);
   if (decision._tag === "Unchanged") return ok({ _tag: "Saved", saved });
   const written = await vault.writeNote(saved.path, decision.text, saved.version);
-  if (written._tag === "Ok") {
-    return ok({ _tag: "Saved", saved: { ...saved, text, version: written.value } });
-  }
-  if (written.error._tag !== "ChangedOutside") return err(written.error);
-  return gen(async function* () {
-    const outside = yield* await reread(vault, saved.path);
-    const copy = yield* await createConflictCopy(vault, saved.path, decision.text, at);
-    return { _tag: "KeptBoth" as const, saved: outside, copy: { ...saved, ...copy, text } };
+  return match(written, {
+    Ok: async ({ value: version }): AsyncResult<SaveOutcome, SaveError> =>
+      ok({ _tag: "Saved", saved: { ...saved, text, version } }),
+    Err: async ({ error }): AsyncResult<SaveOutcome, SaveError> =>
+      match(error, {
+        ChangedOutside: () => keepBoth(vault, saved, text, decision.text, at),
+        FileNotFound: async (missing) => err(missing),
+        VaultAccessFailed: async (failed) => err(failed),
+      }),
   });
 };

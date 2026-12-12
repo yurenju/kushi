@@ -7,6 +7,7 @@ import { createSampleVault } from "../../core/vault/sample-vault.ts";
  * at each screen without a real folder: `unsupported`, `empty` (開啟目錄
  * opens the sample vault), `ready` (the sample vault already open), or
  * `needs-permission` (繼續使用 or 開啟其他目錄 opens the sample vault).
+ * With `ready`, the sample vault is also `globalThis.kushiDevVault`.
  */
 export const devVaultSource = (state: string): VaultSource => {
   const open = () => ({ _tag: "Opened", vault: createSampleVault() }) as const;
@@ -19,8 +20,13 @@ export const devVaultSource = (state: string): VaultSource => {
         pick: open,
         resume: () => ({ _tag: "Resumed", vault: createSampleVault() }),
       });
-    case "ready":
-      return fakeVaultSource({ start: { _tag: "Ready", vault: createSampleVault() }, pick: open });
+    case "ready": {
+      const vault = createSampleVault();
+      // For checking by hand (docs/agents/testing.md): the console can change a
+      // file outside Kushi (`kushiDevVault.writeOutside`) or make writes fail.
+      Object.assign(globalThis, { kushiDevVault: vault });
+      return fakeVaultSource({ start: { _tag: "Ready", vault }, pick: open });
+    }
     default:
       return fakeVaultSource({ start: { _tag: "NoVault" }, pick: open });
   }

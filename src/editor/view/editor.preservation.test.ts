@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import { panic } from "../../lib/result/index.ts";
-import { lineAt, mountForTest as mount, placeCaret, unmountAll } from "./testing.ts";
+import { lineAt, mountForTest as mount, placeCaret, inChromium, unmountAll } from "./testing.ts";
 
 afterEach(unmountAll);
 
@@ -76,50 +76,59 @@ describe("a note with every format, read and written back (story 63)", () => {
     expect(view.text()).toBe(NOTE);
   });
 
-  test("composing in a line with collapsed links and a › gives exactly the composed text", async () => {
-    const view = mount(NOTE);
-    // After 二, before the internal links: they stay collapsed, the › drawn.
-    await placeCaret(view, 6, 4);
-    expect(
-      getComputedStyle(
-        lineAt(view, 6).querySelector(".kushi-link-separator") ?? panic("no ›"),
-        "::before",
-      ).content,
-    ).toContain("›");
-    await compose("ㄓㄨˋ");
-    await compose("注音");
-    await commit("注音");
-    expect(view.text()).toBe(noteWith(6, 4, "注音"));
-  });
+  test.runIf(inChromium)(
+    "composing in a line with collapsed links and a › gives exactly the composed text",
+    async () => {
+      const view = mount(NOTE);
+      // After 二, before the internal links: they stay collapsed, the › drawn.
+      await placeCaret(view, 6, 4);
+      expect(
+        getComputedStyle(
+          lineAt(view, 6).querySelector(".kushi-link-separator") ?? panic("no ›"),
+          "::before",
+        ).content,
+      ).toContain("›");
+      await compose("ㄓㄨˋ");
+      await compose("注音");
+      await commit("注音");
+      expect(view.text()).toBe(noteWith(6, 4, "注音"));
+    },
+  );
 
-  test("composing in a heading's text, with its # hidden, gives exactly the composed text", async () => {
-    const view = mount(NOTE);
-    await placeCaret(view, 5, 4);
-    await compose("字");
-    await commit("字");
-    expect(view.text()).toBe(noteWith(5, 4, "字"));
-  });
-
-  test("composing in a code block and next to it never reads its copy button", async () => {
-    const view = mount(NOTE);
-    for (const [line, column] of [
-      [20, 2],
-      [21, 3],
-      [22, 0],
-    ] as const) {
-      await placeCaret(view, line, column);
-      await compose("ㄗ");
+  test.runIf(inChromium)(
+    "composing in a heading's text, with its # hidden, gives exactly the composed text",
+    async () => {
+      const view = mount(NOTE);
+      await placeCaret(view, 5, 4);
+      await compose("字");
       await commit("字");
-    }
-    const expected = NOTE.split("\r\n")
-      .with(20, "# 字不是標題")
-      .with(21, "```字")
-      .with(22, "字![[圖片.png]]  ")
-      .join("\r\n");
-    expect(view.text()).toBe(expected);
-  });
+      expect(view.text()).toBe(noteWith(5, 4, "字"));
+    },
+  );
 
-  test("a cancelled composition leaves it as it was", async () => {
+  test.runIf(inChromium)(
+    "composing in a code block and next to it never reads its copy button",
+    async () => {
+      const view = mount(NOTE);
+      for (const [line, column] of [
+        [20, 2],
+        [21, 3],
+        [22, 0],
+      ] as const) {
+        await placeCaret(view, line, column);
+        await compose("ㄗ");
+        await commit("字");
+      }
+      const expected = NOTE.split("\r\n")
+        .with(20, "# 字不是標題")
+        .with(21, "```字")
+        .with(22, "字![[圖片.png]]  ")
+        .join("\r\n");
+      expect(view.text()).toBe(expected);
+    },
+  );
+
+  test.runIf(inChromium)("a cancelled composition leaves it as it was", async () => {
     const view = mount(NOTE);
     await placeCaret(view, 13, 8);
     await compose("ㄓ");

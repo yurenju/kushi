@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { fontFamilies, inChromium } from "../editor/view/testing.ts";
 import { panic } from "../lib/result/index.ts";
 import { createAppRouter } from "./router.tsx";
 import { SAMPLE_NOTE } from "./sample-note.ts";
@@ -51,9 +52,11 @@ describe("the root page", () => {
     const style = getComputedStyle(editor);
     expect(style.fontSize).toBe("17px");
     expect(style.lineHeight).toBe(`${17 * 1.8}px`);
-    expect(style.fontFamily).toMatch(/^"IBM Plex Sans", "Noto Sans TC"/);
+    expect(fontFamilies(style).slice(0, 2)).toEqual(["IBM Plex Sans", "Noto Sans TC"]);
     expect(style.getPropertyValue("text-autospace")).toBe("normal");
-    expect(style.getPropertyValue("text-spacing-trim")).toBe("normal");
+    // Firefox has no text-spacing-trim yet, so there it reads as unset.
+    const trimSupported = inChromium || CSS.supports("text-spacing-trim: normal");
+    expect(style.getPropertyValue("text-spacing-trim")).toBe(trimSupported ? "normal" : "");
     // measure: 36 characters of 17px.
     expect(editor.getBoundingClientRect().width).toBeCloseTo(36 * 17, 0);
   });

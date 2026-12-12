@@ -3,7 +3,15 @@ import { cdp, userEvent } from "vitest/browser";
 import { panic } from "../../lib/result/index.ts";
 import { caret } from "../core/index.ts";
 import type { EditorView } from "./index.ts";
-import { lineAt, measureLayout, mountForTest as mount, placeCaret, unmountAll } from "./testing.ts";
+import {
+  lineAt,
+  fontFamilies,
+  measureLayout,
+  mountForTest as mount,
+  placeCaret,
+  inChromium,
+  unmountAll,
+} from "./testing.ts";
 
 afterEach(unmountAll);
 
@@ -44,7 +52,7 @@ describe("inline styles", () => {
     expect(style.fontStyle).toBe("italic");
     // Latin-only body face first, so English keeps the body font's italic and
     // only what that face lacks (Chinese) falls through to kai.
-    expect(style.fontFamily).toMatch(/^"IBM Plex Sans", "LXGW WenKai TC"/);
+    expect(fontFamilies(style).slice(0, 2)).toEqual(["IBM Plex Sans", "LXGW WenKai TC"]);
     // Chinese is never slanted by synthesis: it takes the kai face instead.
     expect(style.fontSynthesisStyle).toBe("none");
     expect(styleAt(view, 0, 0).color).toBe(INK_FAINT);
@@ -60,38 +68,42 @@ describe("inline styles", () => {
     expect([...weights].toSorted()).toEqual(["300", "400", "700"]);
   });
 
-  test("Chinese in *em* is drawn with the kai face even where it is not installed", async () => {
-    mount("正文*斜體*");
-    await document.fonts.ready;
-    const session = cdp();
-    await session.send("DOM.enable");
-    await session.send("CSS.enable");
-    // Tests run in an iframe; search pierces into it, a querySelector on the
-    // top document would not.
-    await session.send("DOM.getDocument", { depth: -1, pierce: true });
-    // The * marks are .kushi-em too, and may be drawn in another face; only
-    // the span holding 斜體 says which face draws the Chinese.
-    const { searchId } = await session.send("DOM.performSearch", {
-      query: ".kushi-em:not(.kushi-mark)",
-    });
-    const { nodeIds } = await session.send("DOM.getSearchResults", {
-      searchId,
-      fromIndex: 0,
-      toIndex: 1,
-    });
-    const nodeId = nodeIds[0] ?? panic("no .kushi-em text node");
-    const { fonts } = await session.send("CSS.getPlatformFontsForNode", { nodeId });
-    // isCustomFont: the bundled web font, not a copy installed on this machine.
-    expect(fonts).toContainEqual(
-      expect.objectContaining({ familyName: "LXGW WenKai TC", isCustomFont: true }),
-    );
-  });
+  test.runIf(inChromium)(
+    "Chinese in *em* is drawn with the kai face even where it is not installed",
+    async () => {
+      mount("正文*斜體*");
+      await document.fonts.ready;
+      const session = cdp();
+      await session.send("DOM.enable");
+      await session.send("CSS.enable");
+      // Tests run in an iframe; search pierces into it, a querySelector on the
+      // top document would not.
+      await session.send("DOM.getDocument", { depth: -1, pierce: true });
+      // The * marks are .kushi-em too, and may be drawn in another face; only
+      // the span holding 斜體 says which face draws the Chinese.
+      const { searchId } = await session.send("DOM.performSearch", {
+        query: ".kushi-em:not(.kushi-mark)",
+      });
+      const { nodeIds } = await session.send("DOM.getSearchResults", {
+        searchId,
+        fromIndex: 0,
+        toIndex: 1,
+      });
+      const nodeId = nodeIds[0] ?? panic("no .kushi-em text node");
+      const { fonts } = await session.send("CSS.getPlatformFontsForNode", { nodeId });
+      // isCustomFont: the bundled web font, not a copy installed on this machine.
+      expect(fonts).toContainEqual(
+        expect.objectContaining({ familyName: "LXGW WenKai TC", isCustomFont: true }),
+      );
+    },
+  );
 
   test("`code` is mono at .88em on code-bg, its backticks faint", () => {
     const view = mount("用 `git log` 看");
     const code = styleAt(view, 0, 3);
     expect(code.fontFamily).toContain("monospace");
-    expect(code.fontSize).toBe("14.96px");
+    // .88 of the 17px body; Firefox rounds font sizes to 1/60 px.
+    expect(Number.parseFloat(code.fontSize)).toBeCloseTo(17 * 0.88, 1);
     const box = lineAt(view, 0).querySelector(".kushi-code") ?? panic("no code element");
     expect(box.textContent).toBe("`git log`");
     expect(getComputedStyle(box).backgroundColor).toBe(CODE_BG);
@@ -138,9 +150,10 @@ describe("inline styles", () => {
       line.getBoundingClientRect().right,
     );
     expect(getComputedStyle(line).overflowX).toBe("clip");
-    // As tall as a body line.
-    expect(line.getBoundingClientRect().height).toBe(
+    // As tall as a body line, give or take Firefox's float rounding.
+    expect(line.getBoundingClientRect().height).toBeCloseTo(
       lineAt(view, 0).getBoundingClientRect().height,
+      3,
     );
   });
 
@@ -233,22 +246,25 @@ describe("editing a line with inline styles", () => {
     expect(view.state().selection).toEqual(caret(0, 14));
   });
 
-  test("composing inside bold puts the composed text in the bold text", async () => {
-    const view = mount("**粗體**\n下一行");
-    await placeCaret(view, 0, 3);
-    const compose = (text: string) =>
-      cdp().send("Input.imeSetComposition", {
-        text,
-        selectionStart: text.length,
-        selectionEnd: text.length,
-      });
-    await compose("ㄒ");
-    await compose("新");
-    await cdp().send("Input.insertText", { text: "新" });
-    await expect.poll(() => view.text()).toBe("**粗新體**\n下一行");
-    expect(styleAt(view, 0, 3).fontWeight).toBe("600");
-    expect(view.state().selection).toEqual(caret(0, 4));
-  });
+  test.runIf(inChromium)(
+    "composing inside bold puts the composed text in the bold text",
+    async () => {
+      const view = mount("**粗體**\n下一行");
+      await placeCaret(view, 0, 3);
+      const compose = (text: string) =>
+        cdp().send("Input.imeSetComposition", {
+          text,
+          selectionStart: text.length,
+          selectionEnd: text.length,
+        });
+      await compose("ㄒ");
+      await compose("新");
+      await cdp().send("Input.insertText", { text: "新" });
+      await expect.poll(() => view.text()).toBe("**粗新體**\n下一行");
+      expect(styleAt(view, 0, 3).fontWeight).toBe("600");
+      expect(view.state().selection).toEqual(caret(0, 4));
+    },
+  );
 
   test("Shift+arrows select across marks and typing replaces the selection", async () => {
     const view = mount("前**粗體**後");

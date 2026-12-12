@@ -3,7 +3,16 @@ import { cdp, userEvent } from "vitest/browser";
 import { panic } from "../../lib/result/index.ts";
 import { caret, type Selection } from "../core/index.ts";
 import type { EditorView } from "./index.ts";
-import { lineAt, measureLayout, mountForTest as mount, placeCaret, unmountAll } from "./testing.ts";
+import {
+  lineAt,
+  measureLayout,
+  mountForTest as mount,
+  mouse,
+  type MouseModifier,
+  placeCaret,
+  inChromium,
+  unmountAll,
+} from "./testing.ts";
 
 afterEach(unmountAll);
 
@@ -200,24 +209,27 @@ describe("editing a heading", () => {
     expect(focus.textContent).toBe("標題");
   });
 
-  test("composing right after the ## puts the composed text at the start of the heading", async () => {
-    const view = mount("## 標題\n正文");
-    await placeCaret(view, 0, 3);
-    const compose = (text: string) =>
-      cdp().send("Input.imeSetComposition", {
-        text,
-        selectionStart: text.length,
-        selectionEnd: text.length,
-      });
-    await compose("ㄒ");
-    await compose("新");
-    expect(markOf(view, 0).textContent).toBe("## ");
-    await cdp().send("Input.insertText", { text: "新" });
-    await expect.poll(() => view.text()).toBe("## 新標題\n正文");
-    expect(lineAt(view, 0).dataset["kind"]).toBe("heading");
-    expect(markOf(view, 0).textContent).toBe("## ");
-    expect(view.state().selection).toEqual(caret(0, 4));
-  });
+  test.runIf(inChromium)(
+    "composing right after the ## puts the composed text at the start of the heading",
+    async () => {
+      const view = mount("## 標題\n正文");
+      await placeCaret(view, 0, 3);
+      const compose = (text: string) =>
+        cdp().send("Input.imeSetComposition", {
+          text,
+          selectionStart: text.length,
+          selectionEnd: text.length,
+        });
+      await compose("ㄒ");
+      await compose("新");
+      expect(markOf(view, 0).textContent).toBe("## ");
+      await cdp().send("Input.insertText", { text: "新" });
+      await expect.poll(() => view.text()).toBe("## 新標題\n正文");
+      expect(lineAt(view, 0).dataset["kind"]).toBe("heading");
+      expect(markOf(view, 0).textContent).toBe("## ");
+      expect(view.state().selection).toEqual(caret(0, 4));
+    },
+  );
 
   test.each(["#", "# ", "## ", "###"])(
     "a heading with no text yet (%j) keeps a line of its own height, above the next line",
@@ -243,22 +255,25 @@ describe("editing a heading", () => {
     },
   );
 
-  test("composing on a heading with no text yet puts the composed text after the mark", async () => {
-    const view = mount("正文\n# \n## 第二節");
-    await placeCaret(view, 1, 2);
-    const compose = (text: string) =>
-      cdp().send("Input.imeSetComposition", {
-        text,
-        selectionStart: text.length,
-        selectionEnd: text.length,
-      });
-    await compose("ㄒ");
-    await compose("新");
-    expect(markOf(view, 1).textContent).toBe("# ");
-    await cdp().send("Input.insertText", { text: "新" });
-    await expect.poll(() => view.text()).toBe("正文\n# 新\n## 第二節");
-    expect(view.state().selection).toEqual(caret(1, 3));
-  });
+  test.runIf(inChromium)(
+    "composing on a heading with no text yet puts the composed text after the mark",
+    async () => {
+      const view = mount("正文\n# \n## 第二節");
+      await placeCaret(view, 1, 2);
+      const compose = (text: string) =>
+        cdp().send("Input.imeSetComposition", {
+          text,
+          selectionStart: text.length,
+          selectionEnd: text.length,
+        });
+      await compose("ㄒ");
+      await compose("新");
+      expect(markOf(view, 1).textContent).toBe("# ");
+      await cdp().send("Input.insertText", { text: "新" });
+      await expect.poll(() => view.text()).toBe("正文\n# 新\n## 第二節");
+      expect(view.state().selection).toEqual(caret(1, 3));
+    },
+  );
 
   test("Backspace after the space turns the heading back into body text", async () => {
     const view = mount("## 標題");
@@ -458,31 +473,21 @@ describe("dragging the mouse into a heading's mark", () => {
     view.element.parentElement?.style.setProperty("padding-inline-start", "120px");
     await placeCaret(view, 1, 0);
     const before = measureLayout(view.element);
-    const frame = window.frameElement?.getBoundingClientRect() ?? { left: 0, top: 0 };
     const line = lineAt(view, 0).getBoundingClientRect();
     const y = line.top + line.height / 2;
-    const mouse = (type: "mousePressed" | "mouseMoved" | "mouseReleased", x: number) =>
-      cdp().send("Input.dispatchMouseEvent", {
-        type,
-        x: frame.left + x,
-        y: frame.top + y,
-        button: "left",
-        buttons: type === "mouseReleased" ? 0 : 1,
-        clickCount: 1,
-      });
     const charAt = (column: number) => charLeft(view, 0, column);
-    await mouse("mousePressed", charAt(8) + 1);
+    await mouse.down(charAt(8) + 1, y);
     await expect.poll(() => view.state().selection).toEqual(caret(0, 8));
-    for (const x of [charAt(5), charAt(2) + 2, charAt(2) - 2]) await mouse("mouseMoved", x);
+    for (const x of [charAt(5), charAt(2) + 2, charAt(2) - 2]) await mouse.move(x, y);
     const hash = markOf(view, 0).getBoundingClientRect();
-    await mouse("mouseMoved", hash.left + 2);
+    await mouse.move(hash.left + 2, y);
     await expect.poll(() => view.state().selection).toEqual(range([0, 8], [0, 0]));
     for (const x of [hash.left - 10, hash.left - 60]) {
-      await mouse("mouseMoved", x);
+      await mouse.move(x, y);
       await expect.poll(() => view.state().selection).toEqual(range([0, 8], [0, 0]));
       await expect.poll(drawnSelection).toBe("# 在咖啡店寫字");
     }
-    await mouse("mouseReleased", hash.left - 60);
+    await mouse.up(hash.left - 60, y);
     await expect.poll(() => view.state().selection).toEqual(range([0, 8], [0, 0]));
     expect(showsSource(view, 0)).toEqual(SOURCE);
     expect(measureLayout(view.element)).toEqual(before);
@@ -496,53 +501,27 @@ describe("dragging the mouse up and down in the margin left of a heading", () =>
     container.style.setProperty("padding-inline-start", "120px");
     container.style.setProperty("padding-block-start", "40px");
     await placeCaret(view, 1, 0);
-    const frame = window.frameElement?.getBoundingClientRect() ?? { left: 0, top: 0 };
-    const mouse = (type: "mousePressed" | "mouseMoved", x: number, y: number) =>
-      cdp().send("Input.dispatchMouseEvent", {
-        type,
-        x: frame.left + x,
-        y: frame.top + y,
-        button: "left",
-        buttons: 1,
-        clickCount: 1,
-      });
     const line = lineAt(view, 0).getBoundingClientRect();
     const margin = markOf(view, 0).getBoundingClientRect().left - 40;
-    await mouse("mousePressed", charLeft(view, 0, 8) + 1, line.top + line.height / 2);
+    await mouse.down(charLeft(view, 0, 8) + 1, line.top + line.height / 2);
     for (const y of [line.top - 20, line.top + 4, line.top + line.height / 2, line.top - 4]) {
-      await mouse("mouseMoved", margin, y);
+      await mouse.move(margin, y);
       await expect.poll(() => view.state().selection).toEqual(range([0, 8], [0, 0]));
       await expect.poll(drawnSelection).toBe("# 在咖啡店寫字");
     }
-    await cdp().send("Input.dispatchMouseEvent", {
-      type: "mouseReleased",
-      x: frame.left + margin,
-      y: frame.top + line.top - 4,
-      button: "left",
-      clickCount: 1,
-    });
+    await mouse.up(margin, line.top - 4);
   });
 });
 
 describe("clicking a heading's level marker", () => {
-  /** Presses the level marker of heading `line` with the mouse, `modifiers` as CDP flags. */
-  const pressMarker = async (view: EditorView, line: number, modifiers = 0) => {
+  /** Clicks the level marker of heading `line`, holding `modifiers`. */
+  const pressMarker = async (view: EditorView, line: number, modifiers: MouseModifier[] = []) => {
     const mark = markOf(view, line).getBoundingClientRect();
     const levelGap = 0.6 * Number.parseFloat(getComputedStyle(markOf(view, line)).fontSize);
     const x = mark.right - levelGap - 6;
     const y = mark.top + mark.height / 2;
     expect(document.elementFromPoint(x, y)).toBe(markOf(view, line));
-    const frame = window.frameElement?.getBoundingClientRect() ?? { left: 0, top: 0 };
-    for (const type of ["mousePressed", "mouseReleased"] as const) {
-      await cdp().send("Input.dispatchMouseEvent", {
-        type,
-        x: frame.left + x,
-        y: frame.top + y,
-        button: "left",
-        clickCount: 1,
-        modifiers,
-      });
-    }
+    await mouse.click(x, y, modifiers);
   };
 
   test("puts the caret at the start of the heading text and shows the #", async () => {
@@ -570,8 +549,7 @@ describe("clicking a heading's level marker", () => {
     const view = mount("正文\n## 標題文字");
     view.element.parentElement?.style.setProperty("padding-inline-start", "80px");
     await placeCaret(view, 0, 1);
-    const SHIFT = 8;
-    await pressMarker(view, 1, SHIFT);
+    await pressMarker(view, 1, ["Shift"]);
     await expect.poll(() => view.state().selection).toEqual(range([0, 1], [1, 3]));
   });
 });

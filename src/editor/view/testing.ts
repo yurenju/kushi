@@ -3,6 +3,7 @@
  * imports this module.
  */
 import { expect } from "vitest";
+import { commands, server } from "vitest/browser";
 import { panic } from "../../lib/result/index.ts";
 import { caret } from "../core/index.ts";
 import { lineElementsOf } from "./dom-position.ts";
@@ -133,3 +134,64 @@ export const measureLayout = (root: HTMLElement): LineLayout[] =>
     line: boxOf(lineElement.getBoundingClientRect()),
     text: textBoxes(lineElement),
   }));
+
+/**
+ * The font families of a computed style, unquoted. Chromium quotes names with
+ * spaces and Firefox does not, so compare these, not the string.
+ */
+export const fontFamilies = (style: CSSStyleDeclaration): string[] =>
+  style.fontFamily.split(",").map((family) => family.trim().replace(/^"(.*)"$/, "$1"));
+
+/**
+ * Whether the tests run in Chromium. They run there, and in CI in Firefox
+ * too. Some can run only in Chromium, because they drive it over CDP (IME
+ * composition, the device pixel ratio, the fonts a node is drawn with) or
+ * rely on its timing. Mark those `test.runIf(inChromium)` or
+ * `describe.runIf(inChromium)`, never with a check of their own; in other
+ * browsers they are reported as skipped.
+ */
+export const inChromium = server.browser === "chromium";
+
+/** A modifier key held while a mouse button changes, as Playwright names it. */
+export type MouseModifier = "Alt" | "Control" | "Meta" | "Shift";
+
+/** One mouse action; scripts/browser-commands.ts carries it out and declares the same type. */
+type MouseAction = {
+  readonly type: "down" | "move" | "up" | "click";
+  readonly x: number;
+  readonly y: number;
+  readonly modifiers?: readonly MouseModifier[];
+};
+
+declare module "vitest/browser" {
+  interface BrowserCommands {
+    mouse: (action: MouseAction) => Promise<void>;
+  }
+}
+
+/**
+ * The real mouse, driven by Playwright, so the browser sends trusted events
+ * in every browser. Points are in the test's own coordinates, the ones
+ * `getBoundingClientRect` gives. Each call waits until the browser has the
+ * event, not until the editor has handled it; poll for the result.
+ *
+ * ```ts
+ * await mouse.down(from.x, from.y);
+ * await mouse.move(to.x, to.y);
+ * await mouse.up(to.x, to.y);
+ * await mouse.click(x, y, ["Shift"]);
+ * ```
+ */
+export const mouse = {
+  /** Moves to the point and presses the left button, holding `modifiers`. */
+  down: (x: number, y: number, modifiers: readonly MouseModifier[] = []) =>
+    commands.mouse({ type: "down", x, y, modifiers }),
+  /** Moves to the point, the button staying as it is. */
+  move: (x: number, y: number) => commands.mouse({ type: "move", x, y }),
+  /** Moves to the point and releases the left button, holding `modifiers`. */
+  up: (x: number, y: number, modifiers: readonly MouseModifier[] = []) =>
+    commands.mouse({ type: "up", x, y, modifiers }),
+  /** Presses and releases the left button at the point, holding `modifiers`. */
+  click: (x: number, y: number, modifiers: readonly MouseModifier[] = []) =>
+    commands.mouse({ type: "click", x, y, modifiers }),
+};

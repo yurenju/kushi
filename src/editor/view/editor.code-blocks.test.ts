@@ -9,6 +9,7 @@ import {
   measureLayout,
   mountForTest as mount,
   placeCaret,
+  inChromium,
   unmountAll,
 } from "./testing.ts";
 
@@ -190,7 +191,7 @@ describe("code blocks", () => {
     }
   });
 
-  test("composing in a code block puts the text in the code line", async () => {
+  test.runIf(inChromium)("composing in a code block puts the text in the code line", async () => {
     const view = mount("```\nab\n```");
     await placeCaret(view, 1, 1);
     const compose = (text: string) =>

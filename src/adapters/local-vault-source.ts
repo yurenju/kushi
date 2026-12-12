@@ -1,4 +1,4 @@
-import { type AsyncResult, err, fromPromise, ok, unreachable } from "../lib/result/index.ts";
+import { type AsyncResult, err, fromPromise, match, ok, unreachable } from "../lib/result/index.ts";
 import { fileSystemVault } from "./file-system-vault.ts";
 import type { HandleMemory } from "./handle-memory.ts";
 import {
@@ -36,25 +36,48 @@ class PickerCancelled {
   readonly _tag = "PickerCancelled";
 }
 
+/** Asking the browser about permission threw, e.g. outside a user gesture. */
+class PermissionAskFailed {
+  readonly _tag = "PermissionAskFailed";
+  constructor(readonly cause: unknown) {}
+}
+
+/** The folder could not be read: deleted or moved since it was picked. */
+class FolderGone {
+  readonly _tag = "FolderGone";
+  constructor(readonly cause: unknown) {}
+}
+
 const READ_WRITE: ReadWrite = { mode: "readwrite" };
 
-/** A handle with no permission API is one the browser lets Kushi use as it is. */
-const permissionOf = async (handle: FileSystemDirectoryHandle): Promise<PermissionState> => {
-  const asked = await fromPromise(
-    async () => (await handle.queryPermission?.(READ_WRITE)) ?? "granted",
-    () => "denied" as const,
+/**
+ * Asks the browser for permission to `handle`, through `ask` (query or
+ * request); a handle with no permission API is one the browser lets Kushi
+ * use as it is, and a question that fails counts as refused.
+ */
+const permission = async (
+  ask: () => Promise<PermissionState | undefined> | undefined,
+): Promise<PermissionState> =>
+  match(
+    await fromPromise(
+      async () => (await ask()) ?? "granted",
+      (cause) => new PermissionAskFailed(cause),
+    ),
+    {
+      Ok: ({ value }) => value,
+      Err: () => "denied" as const,
+    },
   );
-  return asked._tag === "Ok" ? asked.value : asked.error;
-};
 
 /** Whether the folder is still there: deleted or moved, reading it fails. */
 const isThere = async (handle: FileSystemDirectoryHandle): Promise<boolean> =>
-  (
+  match(
     await fromPromise(
       () => handle.values().next(),
-      () => "gone",
-    )
-  )._tag === "Ok";
+      (cause) => new FolderGone(cause),
+    ),
+    { Ok: () => true, Err: () => false },
+  );
 
 /**
  * Local mode (本機模式): a folder on this computer, picked through File
@@ -74,8 +97,8 @@ export const localVaultSource = (picker: DirectoryPicker, memory: HandleMemory):
       // Storage that will not answer is as if nothing was remembered.
       const handle = recalled._tag === "Ok" ? recalled.value : undefined;
       if (handle === undefined) return { _tag: "NoVault" };
-      const permission = await permissionOf(handle);
-      switch (permission) {
+      const access = await permission(() => handle.queryPermission?.(READ_WRITE));
+      switch (access) {
         case "granted":
           return (await isThere(handle))
             ? { _tag: "Ready", vault: fileSystemVault(handle) }
@@ -86,18 +109,15 @@ export const localVaultSource = (picker: DirectoryPicker, memory: HandleMemory):
         case "denied":
           return { _tag: "NoVault" };
         default:
-          return unreachable(permission);
+          return unreachable(access);
       }
     },
     resume: async (): Promise<ResumeOutcome> => {
       const handle = waiting;
       if (handle === undefined) return { _tag: "Gone" };
       // Chrome asks only inside a user gesture; without one it throws.
-      const asked = await fromPromise(
-        async () => (await handle.requestPermission?.(READ_WRITE)) ?? "granted",
-        () => "denied" as const,
-      );
-      if (asked._tag === "Err" || asked.value !== "granted") return { _tag: "Denied" };
+      const asked = await permission(() => handle.requestPermission?.(READ_WRITE));
+      if (asked !== "granted") return { _tag: "Denied" };
       if (!(await isThere(handle))) return { _tag: "Gone" };
       waiting = undefined;
       return { _tag: "Resumed", vault: fileSystemVault(handle) };
@@ -112,13 +132,18 @@ export const localVaultSource = (picker: DirectoryPicker, memory: HandleMemory):
             ? new PickerCancelled()
             : new OpenFailed(cause),
       );
-      if (picked._tag === "Err") {
-        const error = picked.error;
-        return error._tag === "PickerCancelled" ? ok({ _tag: "Cancelled" }) : err(error);
-      }
-      // Not remembering only costs picking it again next time: the folder still opens.
-      await memory.remember(picked.value);
-      return ok({ _tag: "Opened", vault: fileSystemVault(picked.value) });
+      return match(picked, {
+        Ok: async ({ value: handle }) => {
+          // Not remembering only costs picking it again next time: the folder still opens.
+          await memory.remember(handle);
+          return ok({ _tag: "Opened", vault: fileSystemVault(handle) } as const);
+        },
+        Err: async ({ error }) =>
+          match(error, {
+            PickerCancelled: () => ok({ _tag: "Cancelled" } as const),
+            OpenFailed: (failed) => err(failed),
+          }),
+      });
     },
   };
 };

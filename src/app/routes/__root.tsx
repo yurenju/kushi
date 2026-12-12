@@ -109,7 +109,7 @@ const Workspace = () => {
     const resumed = await vaultSource.resume();
     switch (resumed._tag) {
       case "Resumed":
-        setState({ _tag: "Ready", vault: resumed.vault });
+        setState(openVault(resumed.vault));
         return;
       // Refused: the screen stays as it was, to ask again.
       case "Denied":

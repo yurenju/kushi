@@ -11,6 +11,7 @@ import {
   visibleTree,
 } from "../../core/vault/index.ts";
 import { match } from "../../lib/result/index.ts";
+import { useComingBack } from "./coming-back.ts";
 import { loadExpandedFolders, storeExpandedFolders } from "./expanded-folders.ts";
 import { useTreeListing } from "./tree-listing.ts";
 import { useVault } from "./vault-context.ts";
@@ -20,6 +21,29 @@ const isListed = (entries: readonly VaultEntry[], path: NotePath): boolean =>
   entries.some(
     (entry) => entry.path === path || (entry.kind === "folder" && isListed(entry.children, path)),
   );
+
+/** The path of every folder in `entries`, at every level. */
+const folderPaths = (entries: readonly VaultEntry[]): NotePath[] =>
+  entries.flatMap((entry) =>
+    entry.kind === "folder" ? [entry.path, ...folderPaths(entry.children)] : [],
+  );
+
+/**
+ * Forgets the open folders that are no longer in the vault (`there`):
+ * moved or renamed outside Kushi, a folder is one gone and one added, and
+ * the added one starts closed. When the open note's folders went, the note
+ * is no longer revealed, so its folders open again once it is listed again.
+ */
+const forgetGoneFolders = (state: Opened, there: ReadonlySet<string>): Opened => {
+  if ([...state.folders].every((path) => there.has(path))) return state;
+  const revealedThere =
+    state.revealed !== undefined && foldersAbove(state.revealed).every((path) => there.has(path));
+  return {
+    ...state,
+    folders: new Set([...state.folders].filter((path) => there.has(path))),
+    revealed: revealedThere ? state.revealed : undefined,
+  };
+};
 
 /** A row on screen: an entry whose folders above are all open. */
 type Row = {
@@ -148,11 +172,13 @@ type Opened = {
  * The file tree (目錄樹) in the sidebar, an ARIA tree: folders open and close
  * on click or with the arrow keys and are remembered for each vault; notes
  * open on click or Enter; other files are only listed. It is listed again
- * whenever the window gets focus back.
+ * whenever Kushi adds a file and whenever the person comes back to Kushi;
+ * an open folder no longer in the vault is forgotten then.
  */
 export const FileTree = () => {
   const vault = useVault();
   const listing = useTreeListing();
+  const comingBack = useComingBack();
   const { _splat: raw } = useParams({ strict: false });
   const current = match(parseNotePath(raw ?? ""), {
     Ok: ({ value }): NotePath | undefined => value,
@@ -187,27 +213,30 @@ export const FileTree = () => {
   const idPrefix = useId();
 
   // Listed when the vault opens, when Kushi adds a file, and again whenever
-  // the window gets focus back, so files added or deleted outside Kushi show up.
+  // the person comes back to Kushi, so files added or deleted outside Kushi show up.
   useEffect(() => {
     let live = true;
     const list = () =>
-      void vault.listTree().then((listed) => {
+      vault.listTree().then((listed) => {
         if (!live) return;
         match(listed, {
-          Ok: ({ value }) => setEntries(visibleTree(value)),
+          Ok: ({ value }) => {
+            setEntries(visibleTree(value));
+            setOpened((state) => forgetGoneFolders(state, new Set(folderPaths(value))));
+          },
           // Nothing to list now; the tree stays as it was.
           Err: () => undefined,
         });
       });
-    list();
-    addEventListener("focus", list);
-    const stopListening = listing.onRelist(list);
+    void list();
+    const stopListening = listing.onRelist(() => void list());
+    const stopChecking = comingBack.checkTree(list);
     return () => {
       live = false;
-      removeEventListener("focus", list);
       stopListening();
+      stopChecking();
     };
-  }, [vault, listing]);
+  }, [vault, listing, comingBack]);
 
   useEffect(() => {
     storeExpandedFolders(opened.vault.name, opened.folders);

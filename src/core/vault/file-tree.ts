@@ -7,13 +7,12 @@ const byKindThenName = (a: VaultEntry, b: VaultEntry): number =>
   a.kind === b.kind ? collator.compare(a.name, b.name) : a.kind === "folder" ? -1 : 1;
 
 /**
- * The tree as the file tree shows it: entries whose names start with a dot
- * (`.obsidian`, `.git`, `.kushi`) hidden, folders before files, names in
- * natural order, at every level.
+ * The tree as the file tree shows it: folders before files, names in
+ * natural order, at every level. Dot entries never get here: the vault
+ * leaves them out (see `Vault.listTree`).
  */
 export const visibleTree = (entries: readonly VaultEntry[]): readonly VaultEntry[] =>
   entries
-    .filter((entry) => !entry.name.startsWith("."))
     .map((entry) =>
       entry.kind === "folder" ? { ...entry, children: visibleTree(entry.children) } : entry,
     )

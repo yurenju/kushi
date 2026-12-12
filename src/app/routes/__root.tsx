@@ -18,6 +18,7 @@ import { UpdateBar } from "../update/update-bar.tsx";
 import { UpdaterContext } from "../update/update-context.ts";
 import { VersionPanel } from "../update/version-panel.tsx";
 import { createNotices, type Notices, NoticesContext } from "../notice/notices.ts";
+import { type ComingBack, ComingBackContext, createComingBack } from "../vault/coming-back.ts";
 import { EmptyVault } from "../vault/empty-vault.tsx";
 import { SavingContext } from "../vault/saving-context.ts";
 import { createTreeListing, type TreeListing, TreeListingContext } from "../vault/tree-listing.ts";
@@ -40,6 +41,7 @@ type OpenVault = {
   readonly autosaves: AutosaveGroup;
   readonly notices: Notices;
   readonly treeListing: TreeListing;
+  readonly comingBack: ComingBack;
 };
 
 /** Until the source has answered, nothing is shown. */
@@ -54,6 +56,7 @@ const openVault = (vault: Vault, clock: Clock): OpenVault => ({
   autosaves: createAutosaveGroup(),
   notices: createNotices(clock),
   treeListing: createTreeListing(),
+  comingBack: createComingBack(),
 });
 
 /**
@@ -78,6 +81,26 @@ const useSaveOnLeaving = (autosaves: AutosaveGroup | undefined) => {
   }, [autosaves]);
 };
 
+/**
+ * Brings the file tree and the open notes up to date with the vault when
+ * the window gets focus back or the tab shows again.
+ */
+const useCheckOnComingBack = (comingBack: ComingBack | undefined) => {
+  useEffect(() => {
+    if (comingBack === undefined) return undefined;
+    const check = () => void comingBack.run();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") check();
+    };
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [comingBack]);
+};
+
 /** The writing screen once a vault is open, or EmptyVault until then. */
 const Workspace = () => {
   const { vaultSource, clock } = Route.useRouteContext();
@@ -85,8 +108,10 @@ const Workspace = () => {
   const [state, setState] = useState<VaultState>({ _tag: "Starting" });
   // Bumped on each switch, so nothing shown for the last vault carries over.
   const [generation, setGeneration] = useState(0);
-  const autosaves = state._tag === "Ready" ? state.autosaves : undefined;
+  const ready = state._tag === "Ready" ? state : undefined;
+  const autosaves = ready?.autosaves;
   useSaveOnLeaving(autosaves);
+  useCheckOnComingBack(ready?.comingBack);
 
   useEffect(() => {
     let live = true;
@@ -164,11 +189,13 @@ const Workspace = () => {
         <SavingContext value={{ autosaves: state.autosaves, clock }}>
           <NoticesContext value={state.notices}>
             <TreeListingContext value={state.treeListing}>
-              <VaultShell
-                key={generation}
-                vault={state.vault}
-                onOpenOther={() => void openOther()}
-              />
+              <ComingBackContext value={state.comingBack}>
+                <VaultShell
+                  key={generation}
+                  vault={state.vault}
+                  onOpenOther={() => void openOther()}
+                />
+              </ComingBackContext>
             </TreeListingContext>
           </NoticesContext>
         </SavingContext>

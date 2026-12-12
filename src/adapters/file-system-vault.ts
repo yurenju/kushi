@@ -3,6 +3,7 @@ import {
   ChangedOutside,
   childPath,
   FileNotFound,
+  isDotEntry,
   type FileVersion,
   type NotePath,
   NotUtf8,
@@ -31,6 +32,8 @@ const listFolder = async function* (
   path: NotePath | undefined,
 ): AsyncGenerator<VaultEntry> {
   for await (const handle of folder.values()) {
+    // Dot entries (`.git`, `.obsidian`) are not the vault's notes: never walked into.
+    if (isDotEntry(handle.name)) continue;
     const entryPath = childPath(path, handle.name);
     if (handle.kind === "directory") {
       const children = [];

@@ -5,6 +5,7 @@ import {
   ChangedOutside,
   type FileVersion,
   FileNotFound,
+  isDotEntry,
   sameVersion,
   type Vault,
   VaultAccessFailed,
@@ -76,10 +77,12 @@ export const createMemoryVault = (seed: MemoryVaultSeed): MemoryVault => {
     new Set([...explicitFolders, ...[...explicitFolders, ...files.keys()].flatMap(parentsOf)]);
 
   const entriesIn = (parent: NotePath | undefined, allFolders: Set<string>): VaultEntry[] => {
+    // A dot entry is left out, and what is inside it is never reached.
     const isChild = (path: string) =>
-      parent === undefined
+      !isDotEntry(nameOf(parsePath(path))) &&
+      (parent === undefined
         ? !path.includes("/")
-        : path.startsWith(`${parent}/`) && !path.slice(parent.length + 1).includes("/");
+        : path.startsWith(`${parent}/`) && !path.slice(parent.length + 1).includes("/"));
     const folderEntries = [...allFolders].filter(isChild).map((raw): VaultEntry => {
       const path = childPath(parent, nameOf(parsePath(raw)));
       return { kind: "folder", name: nameOf(path), path, children: entriesIn(path, allFolders) };

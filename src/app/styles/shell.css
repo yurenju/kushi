@@ -17,6 +17,20 @@
   background: var(--paper);
   font: var(--ui-body);
   color: var(--ink-muted);
+  transition: opacity var(--duration-bar-in);
+
+  /* Faded out it is also inert, so it cannot be clicked or tabbed to. */
+  &[data-immersed="true"] {
+    opacity: 0;
+    transition-duration: var(--duration-bar-out);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    &[data-immersed="true"] {
+      transition: none;
+    }
+  }
 }
 
 /* Buttons on the top bar have no outline (Button in docs/design-system.md). */

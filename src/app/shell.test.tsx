@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { createMemoryVault } from "../core/vault/memory-vault.ts";
 import { createSampleVault, SAMPLE_NOTE_PATH } from "../core/vault/sample-vault.ts";
+import { mouse } from "../editor/view/testing.ts";
 import { panic } from "../lib/result/index.ts";
 import { addressOf, renderApp, unmountApps } from "./testing.tsx";
 
@@ -145,5 +146,60 @@ describe("the ⋯ menu", () => {
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => openOther().query()).toBeNull();
     await expect.element(more()).toHaveFocus();
+  });
+});
+
+describe("immersion", () => {
+  const topBar = () => document.querySelector<HTMLElement>(".top-bar") ?? panic("no top bar");
+  const opacityOf = (element: HTMLElement) => () => getComputedStyle(element).opacity;
+
+  /** Types a character at the end of the note's first line. */
+  const typeInNote = async () => {
+    const editor = await editorOnPage();
+    await userEvent.click(editor.querySelector(".kushi-line") ?? panic("no line"));
+    await userEvent.keyboard("字");
+  };
+
+  test("with the sidebar closed, typing fades the top bar out, and moving the mouse brings it back", async () => {
+    await renderApp(`/n/${SAMPLE_NOTE_PATH}`, sampleReady());
+    await userEvent.click(menuButton());
+    await expect.poll(sidebarShown).toBe(false);
+
+    await typeInNote();
+    await expect.poll(opacityOf(topBar())).toBe("0");
+    // Faded out, it cannot be clicked or reached.
+    expect(topBar().inert).toBe(true);
+    expect(getComputedStyle(topBar()).transitionDuration).toBe("0.3s");
+
+    await mouse.move(400, 300);
+    await mouse.move(410, 320);
+    await expect.poll(opacityOf(topBar())).toBe("1");
+    expect(topBar().inert).toBe(false);
+    expect(getComputedStyle(topBar()).transitionDuration).toBe("0.15s");
+  });
+
+  test("with the sidebar open, typing fades only the top bar", async () => {
+    await renderApp(`/n/${SAMPLE_NOTE_PATH}`, sampleReady());
+    await typeInNote();
+    await expect.poll(opacityOf(topBar())).toBe("0");
+    const sidebar = document.querySelector<HTMLElement>(".sidebar") ?? panic("no sidebar");
+    expect(sidebarShown()).toBe(true);
+    expect(getComputedStyle(sidebar).opacity).toBe("1");
+    expect(sidebar.inert).toBe(false);
+  });
+
+  test("the text column is centred in the space beside the sidebar, open or closed", async () => {
+    await page.viewport(1280, 800);
+    await renderApp(`/n/${SAMPLE_NOTE_PATH}`, sampleReady());
+    const editor = await editorOnPage();
+    const main = document.querySelector<HTMLElement>(".app-main") ?? panic("no main area");
+    const centre = (box: DOMRect) => box.left + box.width / 2;
+
+    expect(main.getBoundingClientRect().left).toBeCloseTo(240, 0);
+    expect(centre(editor.getBoundingClientRect())).toBeCloseTo((240 + 1280) / 2, 0);
+
+    await userEvent.click(menuButton());
+    await expect.poll(sidebarShown).toBe(false);
+    expect(centre(editor.getBoundingClientRect())).toBeCloseTo(1280 / 2, 0);
   });
 });

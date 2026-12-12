@@ -1,8 +1,10 @@
 import { Outlet } from "@tanstack/react-router";
+import { useRef } from "react";
 import type { Vault } from "../../core/vault/index.ts";
 import { FileTree } from "../vault/file-tree.tsx";
 import { VaultContext } from "../vault/vault-context.ts";
 import { Breadcrumb } from "./breadcrumb.tsx";
+import { useImmersion } from "./immersion.ts";
 import { MoreMenu } from "./more-menu.tsx";
 import { useSidebarShortcut } from "./shortcuts.ts";
 import { useSidebarOpen } from "./sidebar-open.ts";
@@ -18,10 +20,12 @@ export const VaultShell = (props: {
 }) => {
   const [sidebarOpen, toggleSidebar] = useSidebarOpen();
   useSidebarShortcut(toggleSidebar);
+  const main = useRef<HTMLElement>(null);
+  const immersed = useImmersion(main);
   return (
     <VaultContext value={props.vault}>
       <div className="app-shell" data-sidebar={sidebarOpen ? "open" : "closed"}>
-        <header className="top-bar">
+        <header className="top-bar" data-immersed={immersed} inert={immersed}>
           <button
             type="button"
             className="top-bar-button"
@@ -37,7 +41,7 @@ export const VaultShell = (props: {
         <aside className="sidebar" hidden={!sidebarOpen}>
           <FileTree />
         </aside>
-        <main className="app-main">
+        <main ref={main} className="app-main">
           <Outlet />
         </main>
       </div>

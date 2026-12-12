@@ -116,8 +116,15 @@
   }
 }
 
-/* Files that are not notes are listed, but cannot be opened yet. */
+/* A name keeps its extension, faint, so `.md` reads as a quiet suffix. */
+.file-tree-ext {
+  color: var(--ink-faint);
+}
+
+/* Files that are not notes are listed, but cannot be opened yet: faint all
+   over, nothing on hover, no pointer. */
 .file-tree-other {
+  color: var(--ink-faint);
   cursor: default;
 
   &:hover {

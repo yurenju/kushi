@@ -27,11 +27,13 @@ export type Autosave = {
 /**
  * Schedules the writes of one note. Writes never overlap: a write due while
  * another runs starts when that one ends. With no change, nothing is written.
- * `write` should not reject; its failures are for it to handle.
+ * `write` should not reject: it handles its own failures and reports
+ * whether the changes went in, so changes that did not stay pending.
  */
 export const createAutosave = (options: {
   readonly clock: Clock;
-  readonly write: () => Promise<void>;
+  /** Writes the note; resolves to whether its changes are now in the file. */
+  readonly write: () => Promise<boolean>;
 }): Autosave => {
   const { clock, write } = options;
   /** A change came since the last write started. */
@@ -43,8 +45,10 @@ export const createAutosave = (options: {
 
   const startWrite = () => {
     changed = false;
-    writing = write().finally(() => {
+    writing = write().then((written) => {
       writing = undefined;
+      // Not written (changed outside Kushi, a failed write): still pending, tried again later.
+      if (!written) changed = true;
       if (due) {
         due = false;
         if (changed) startWrite();

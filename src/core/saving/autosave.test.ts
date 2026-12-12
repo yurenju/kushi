@@ -9,12 +9,12 @@ const heldWrites = () => {
   let mostAtOnce = 0;
   return {
     write: () =>
-      new Promise<void>((resolve) => {
+      new Promise<boolean>((resolve) => {
         running += 1;
         mostAtOnce = Math.max(mostAtOnce, running);
         finishers.push(() => {
           running -= 1;
-          resolve();
+          resolve(true);
         });
       }),
     started: () => finishers.length,
@@ -35,6 +35,7 @@ const setUp = () => {
     clock,
     write: async () => {
       writes += 1;
+      return true;
     },
   });
   return { clock, autosave, writes: () => writes };
@@ -135,6 +136,24 @@ describe("autosave", () => {
     clock.advance(1000);
     expect(autosave.pending()).toBe(true);
     await held.finish(0);
+    expect(autosave.pending()).toBe(false);
+  });
+
+  test("a write that did not go through leaves the changes pending, to write with the next flush", async () => {
+    const clock = createManualClock();
+    let attempts = 0;
+    const autosave = createAutosave({
+      clock,
+      write: async () => {
+        attempts += 1;
+        return attempts > 1;
+      },
+    });
+    autosave.changed();
+    await autosave.flush();
+    expect(autosave.pending()).toBe(true);
+    await autosave.flush();
+    expect(attempts).toBe(2);
     expect(autosave.pending()).toBe(false);
   });
 });

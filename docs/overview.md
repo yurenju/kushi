@@ -56,3 +56,4 @@
 
 - **App 外殼草稿**：電腦版和手機版一起畫，低擬真，決定目錄樹、編輯器和之後的功能怎麼共存。
 - **建置工具鏈**：照 `docs/agents/` 的開發準則建好 TypeScript、lint、測試與 `pnpm check`（[#2](https://github.com/yurenju/kushi/issues/2)）。編輯器自己寫（[ADR 0002](adr/0002-write-our-own-editor.md)），UI 外殼用 React。
+

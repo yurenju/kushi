@@ -225,6 +225,11 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
   let drag: { x: number; y: number } | undefined;
 
   const onBeforeInput = (event: InputEvent) => {
+    // DELIBERATE REGRESSION for testing the perf-compare CI job; never merge.
+    const until = performance.now() + 5;
+    while (performance.now() < until) {
+      // Busy-wait.
+    }
     // Chrome cannot cancel beforeinput during composition; let the IME work.
     if (isComposing(event, composing)) return;
     event.preventDefault();

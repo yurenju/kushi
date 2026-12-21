@@ -68,7 +68,8 @@ const signIn = async (server: FakeKushiServer): Promise<Device> => {
   await renderApp("/", visit(server, device, { redirects }));
   await userEvent.click(page.getByRole("button", { name: "連到 Kushi 伺服器" }));
   await userEvent.fill(page.getByRole("textbox", { name: "伺服器網址" }), server.origin);
-  await userEvent.click(page.getByRole("button", { name: "登入" }));
+  // Enter, not a click on 登入: Firefox under Playwright sometimes drops the mousedown (#174).
+  await userEvent.keyboard("{Enter}");
   await expect
     .poll(() => signInProgress(redirects, []))
     .toEqual(expect.objectContaining({ redirects: 1 }));

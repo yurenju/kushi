@@ -365,10 +365,13 @@ export const createMemoryServerVault = (
     return file;
   };
 
+  // One time for all of them, so their order by time does not hang on how long this takes.
+  const seededAt = clock();
   for (const [raw, content] of Object.entries(seed.files)) {
     const path = parsePath(raw);
     for (const folder of foldersAbove(path)) folders.add(folder);
-    store(path, typeof content === "string" ? encodeUtf8(content) : content, "seed", true);
+    const bytes = typeof content === "string" ? encodeUtf8(content) : content;
+    store(path, bytes, "seed", true, seededAt);
   }
   for (const raw of seed.folders ?? []) {
     const path = parsePath(raw);

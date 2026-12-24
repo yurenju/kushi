@@ -254,9 +254,17 @@
   flex-direction: column;
   border-inline-end: 1px solid var(--line);
   background: var(--paper-sunk);
+  /* All of it is to click: a double click selects no name. */
+  user-select: none;
 
   &[hidden] {
     display: none;
+  }
+
+  /* The box a name is typed in, and the dialogs opened from the file tree,
+     which are inside it in the page. */
+  & :is(input, dialog) {
+    user-select: text;
   }
 }
 

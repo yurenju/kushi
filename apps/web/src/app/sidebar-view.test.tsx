@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { page, userEvent, type Locator } from "vitest/browser";
 import type { DroppedEntry } from "../adapters/dropped-entries.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import type { Vault } from "@kushi/core/core/vault/index.ts";
@@ -94,6 +94,58 @@ describe("switching the sidebar between the note list and the file tree", () => 
     unmountApps();
     await open();
     await expect.element(list()).toBeVisible();
+  });
+});
+
+describe("the sidebar's text is not selected", () => {
+  const selected = () => getSelection()?.toString();
+  /** On the first of the words: their box is wider, and beside them no word is selected. */
+  const doubleClickWords = (words: Locator) =>
+    userEvent.dblClick(words, { position: { x: 6, y: 8 } });
+
+  test("double-clicking a folder in the file tree opens and closes it, selecting nothing", async () => {
+    await open();
+    await userEvent.click(browseFolders());
+    await doubleClickWords(page.getByRole("treeitem", { name: "專案" }).getByText("專案"));
+    expect(selected()).toBe("");
+  });
+
+  test("nor does double-clicking a day above the notes in the note list", async () => {
+    await open();
+    await expect.element(list()).toBeVisible();
+    await doubleClickWords(list().getByRole("heading").first());
+    expect(selected()).toBe("");
+  });
+
+  test("a new name typed in the file tree can still be selected", async () => {
+    await open(undefined, "/n/收件匣.md");
+    await userEvent.click(browseFolders());
+    await userEvent.click(page.getByRole("treeitem", { name: "收件匣" }), { button: "right" });
+    await userEvent.click(page.getByRole("menuitem", { name: /^改名/ }));
+    const box = page.getByRole("textbox", { name: "新的名稱" });
+    await userEvent.fill(box, "plan");
+    await userEvent.dblClick(box);
+    await userEvent.keyboard("x");
+    await expect.element(box).toHaveValue("x");
+  });
+
+  test("what a dialog opened from the file tree says can still be selected", async () => {
+    await open(undefined, "/n/收件匣.md");
+    await userEvent.click(browseFolders());
+    await userEvent.click(page.getByRole("treeitem", { name: "專案" }), { button: "right" });
+    await userEvent.click(page.getByRole("menuitem", { name: /^刪除/ }));
+    await userEvent.dblClick(page.getByRole("dialog").getByRole("heading"));
+    expect(selected()).not.toBe("");
+  });
+
+  test("typing after clicking a folder leaves the note as it was", async () => {
+    const vault = vaultNamed("工作");
+    await open(vault, "/n/專案/路線圖.md");
+    await userEvent.click(browseFolders());
+    await userEvent.click(page.getByRole("main").getByText("路線圖").last());
+    await userEvent.click(page.getByRole("treeitem", { name: "專案" }));
+    await userEvent.keyboard("x");
+    expect(document.querySelector(".kushi-line")?.textContent).toBe("# 路線圖");
   });
 });
 

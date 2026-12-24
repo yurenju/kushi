@@ -34,6 +34,9 @@ const editorOnPage = async (): Promise<HTMLElement> => {
 };
 const sidebarShown = () => document.querySelector<HTMLElement>(".sidebar")?.hidden === false;
 
+/** Where the page ends, beside the room kept for a scrollbar. */
+const pageRight = () => document.body.getBoundingClientRect().right;
+
 describe("the sidebar", () => {
   test("is open the first time, and ☰ closes and opens it", async () => {
     await renderApp("/", sampleReady());
@@ -69,11 +72,11 @@ describe("the sidebar beside the top bar", () => {
     await editorOnPage();
     const sidebar = boxOf(page.getByRole("complementary").element());
     expect([sidebar.top, sidebar.bottom]).toEqual([0, innerHeight]);
-    expect([topBar().left, topBar().right]).toEqual([sidebar.right, 1280]);
+    expect([topBar().left, topBar().right]).toEqual([sidebar.right, pageRight()]);
 
     await userEvent.click(menuButton());
     await expect.poll(sidebarShown).toBe(false);
-    expect([topBar().left, topBar().right]).toEqual([0, 1280]);
+    expect([topBar().left, topBar().right]).toEqual([0, pageRight()]);
   });
 
   test("stays at the top of the window while the page scrolls, and ☰ with it", async () => {
@@ -289,10 +292,10 @@ describe("immersion", () => {
     const centre = (box: DOMRect) => box.left + box.width / 2;
 
     expect(main.getBoundingClientRect().left).toBeCloseTo(240, 0);
-    expect(centre(editor.getBoundingClientRect())).toBeCloseTo((240 + 1280) / 2, 0);
+    expect(centre(editor.getBoundingClientRect())).toBeCloseTo((240 + pageRight()) / 2, 0);
 
     await userEvent.click(menuButton());
     await expect.poll(sidebarShown).toBe(false);
-    expect(centre(editor.getBoundingClientRect())).toBeCloseTo(1280 / 2, 0);
+    expect(centre(editor.getBoundingClientRect())).toBeCloseTo(pageRight() / 2, 0);
   });
 });

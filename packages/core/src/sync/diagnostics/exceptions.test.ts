@@ -49,6 +49,19 @@ describe("the name of an exception", () => {
     expect(exceptionNameOf({ name: "TypeError" })).toBe("not-an-error");
   });
 
+  test("tells the browser's notice of a resize still to be told of, which has no error", () => {
+    // What browsers say now, and what Chromium said before.
+    for (const message of [
+      "ResizeObserver loop completed with undelivered notifications.",
+      "ResizeObserver loop limit exceeded",
+    ]) {
+      expect(exceptionNameOf(null, message)).toBe("ResizeObserverLoop");
+      expect(exceptionNameOf(undefined, message)).toBe("ResizeObserverLoop");
+      expect(exceptionNameOf(new TypeError(message), message)).toBe("TypeError");
+    }
+    expect(exceptionNameOf(null, "旅行/京都.md")).toBe("not-an-error");
+  });
+
   test("tells a defect of Kushi's own", () => {
     const caught = new Promise((_resolve) => panic("a bug")).catch((error: unknown) =>
       exceptionNameOf(error),

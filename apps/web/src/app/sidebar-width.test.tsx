@@ -114,6 +114,31 @@ describe("dragging the sidebar's edge", () => {
     await expect.poll(width).toBe(320);
   });
 
+  test("sets off no error event, the folders in the note list cut to fit all along", async () => {
+    const files = Object.fromEntries(
+      Array.from({ length: 30 }, (_, index) => [
+        `10-magazine/2026-春季/印刷與紙張/${index}.md`,
+        "",
+      ]),
+    );
+    const vault = createMemoryVault({ name: "筆記", files });
+    await renderApp("/", fakeVaultSource({ start: { _tag: "Ready", vault } }));
+    const folder = () => document.querySelector(".note-list-folder")?.textContent;
+    await expect.poll(folder).toBe("… / 2026-春季 / 印刷與紙張");
+    const errors: string[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.message);
+    window.addEventListener("error", onError);
+    onTestFinished(() => window.removeEventListener("error", onError));
+    await mouse.down(240, 400);
+    for (let x = 240; x <= 420; x += 4) await mouse.move(x, 400);
+    await expect.poll(folder).toBe("10-magazine / 2026-春季 / 印刷與紙張");
+    for (let x = 420; x >= 200; x -= 4) await mouse.move(x, 400);
+    await mouse.up(200, 400);
+    await expect.poll(width).toBe(200);
+    await expect.poll(folder).not.toBe("10-magazine / 2026-春季 / 印刷與紙張");
+    expect(errors).toEqual([]);
+  });
+
   test("pressed twice, it goes back to 240px", async () => {
     await open();
     await drag(240, 400);

@@ -212,6 +212,14 @@ describe("an exception nothing caught", () => {
         colno: 6,
       }),
     );
+    tell(
+      "error",
+      new ErrorEvent("error", {
+        message: "ResizeObserver loop completed with undelivered notifications.",
+        // The browser gives the page's address, which can hold a folder's name.
+        filename: "https://app.kushi.test/f/node.js",
+      }),
+    );
     const promise = Promise.resolve();
     tell(
       "unhandledrejection",
@@ -226,8 +234,10 @@ describe("an exception nothing caught", () => {
         name: "not-an-error",
         stack: [{ source: "chunk-9.js", line: 5, column: 6 }],
       },
+      { from: "error", name: "ResizeObserverLoop" },
       { from: "unhandledrejection", name: "RangeError", stack: [{ line: 20 }] },
     ]);
+    expect(exceptionsOn(server)[2]).not.toHaveProperty("stack");
   });
 
   test("is caught from rendering, also when the router shows a page in its place", async () => {

@@ -4,6 +4,7 @@ import { act } from "react";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
+import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { changesOf, openAppOn, storedTask, tasksFileText, vaultOf } from "./tasks/testing.ts";
 import { comeBack, unmountApps } from "./testing.tsx";
 
@@ -182,4 +183,64 @@ describe("a note open, changed by another program", () => {
     expect(text()).toBe("- [x] 買票 ^t-a1");
     expect(JSON.stringify(await vault.listTree())).not.toContain("衝突");
   });
+
+  test("what is typed while the two are merged is kept, the note closed meanwhile", async () => {
+    const memory = vaultOf({
+      [NOTE]: `${LINE}\n正文`,
+      [taskStorePath]: tasksFileText([task()]),
+    });
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const writes: string[] = [];
+    const vault: MemoryVault = {
+      ...memory,
+      writeNote: async (path, text, expected) => {
+        if (path === NOTE) {
+          writes.push(text);
+          await held;
+        }
+        return memory.writeNote(path, text, expected);
+      },
+    };
+    const { clock, router } = await openAppOn(vault, `/n/${encodeURIComponent(NOTE)}`);
+    await expect.poll(() => document.querySelector("[data-text='沒排日期']")).not.toBeNull();
+    memory.changeBeforeNextWrite(NOTE, "- [x] 買票 ^t-a1\n正文");
+    await userEvent.click(page.getByRole("textbox", { name: "" }).first());
+    await userEvent.keyboard("{Control>}{End}{/Control}甲");
+    await act(async () => clock.advance(1500));
+    await expect.poll(() => writes).toHaveLength(1);
+    await userEvent.keyboard("乙");
+    await act(() => router.navigate({ to: "/tasks" }));
+    release?.();
+    await expect.poll(() => memory.textOf(NOTE)).toBe("- [x] 買票 ^t-a1\n正文甲乙");
+    expect(JSON.stringify(await memory.listTree())).not.toContain("衝突");
+  });
+});
+
+test("a line changed before the tasks are read, the note never opened here before, changes its task", async () => {
+  const memory = vaultOf({ [NOTE]: `正文\n${LINE}`, [taskStorePath]: tasksFileText([task()]) });
+  let release: (() => void) | undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const vault: MemoryVault = {
+    ...memory,
+    readNote: async (path) => {
+      if (path === taskStorePath) await held;
+      return memory.readNote(path);
+    },
+  };
+  const { clock } = await openAppOn(vault, `/n/${encodeURIComponent(NOTE)}`);
+  await expect.poll(lines).toEqual(["正文", "- [ ] 買票"]);
+  await userEvent.click(page.getByRole("textbox", { name: "" }).first());
+  await userEvent.keyboard("{Control>}{End}{/Control}去東京");
+  await act(async () => clock.advance(1500));
+  release?.();
+  await expect.poll(() => document.querySelector("[data-text='沒排日期']")).not.toBeNull();
+  await userEvent.keyboard("{Control>}{Home}{/Control}");
+  await act(async () => clock.advance(1500));
+  expect(lines()).toEqual(["正文", "- [ ] 買票去東京"]);
+  expect(changesOf(memory, "買票")).toEqual([{ title: "買票去東京" }]);
 });

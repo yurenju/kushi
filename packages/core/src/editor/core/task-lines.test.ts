@@ -3,7 +3,7 @@ import { vaultFilesOfPaths } from "../../core/links/index.ts";
 import { childPath } from "../../core/vault/index.ts";
 import { applyEditIntent, createState, type EditorState, selectedText } from "./edit-intents.ts";
 import { emptyHistory, recordEdit, redo, undo } from "./history.ts";
-import { serializeNoteText } from "./note-text.ts";
+import { lineText, serializeNoteText } from "./note-text.ts";
 import { caret, type Selection } from "./selection.ts";
 import {
   linkTask,
@@ -227,4 +227,31 @@ test("the caret after a pasted task line is at the end of its text", () => {
     text: "甲\n- [ ] 買票 ^t-a1",
   });
   expect(state.selection).toEqual(caret(1, 8));
+});
+
+describe("a task line pasted", () => {
+  const pasteAt = (note: string, line: number, text: string) => {
+    const state = createState(note);
+    const placed = { ...state, selection: caret(line, lineText(state.note, line).length) };
+    return applyEditIntent(placed, { _tag: "Paste", text }).state;
+  };
+  test.each([
+    ["in an empty checkbox", "- [ ] 乙 ^t-2\n- [ ] ", "- [ ] 乙 ^t-2\n- [x] 甲 ^t-1"],
+    ["in an empty item of a quote", "乙\n> - ", "乙\n> - [x] 甲 ^t-1"],
+    ["after another's title", "乙\n- [ ] 丙 ^t-2", "乙\n- [ ] 丙- [x] 甲 ^t-2"],
+    ["after some text", "乙\n丙", "乙\n丙- [x] 甲"],
+  ])("%s", (_, note, after) => {
+    const { note: now, selection } = pasteAt(note, 1, "- [x] 甲 ^t-1");
+    expect(serializeNoteText(now)).toBe(after);
+    expect(selection.focus).toEqual({ line: 1, column: lineText(now, 1).length });
+  });
+});
+
+test("undoing the link keeps what the task gave the line since", () => {
+  const before = createState("- [ ] 甲");
+  const edit = linkTask(before, 0, "t-1");
+  const history = recordEdit(emptyHistory, before, edit, "alone", 0);
+  const aligned = setTaskLines(edit.state, [{ line: 0, title: "乙", status: "done" }]);
+  const undone = undo(withLineReplaced(history, aligned.replaced));
+  expect(undone && serializeNoteText(undone.edit.state.note)).toBe("- [x] 乙");
 });

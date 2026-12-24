@@ -201,13 +201,59 @@ const counterpartsIn = (other: string, lines: readonly TaskLine[]) => {
 /** `text` with its task lines saying what those of the same tasks in `other` do. */
 export const sayingAs = (text: string, other: string): string =>
   withTaskLines(text, (lines) =>
-    counterpartsIn(other, lines).flatMap(({ line: { line }, other: its }) =>
-      its === undefined ? [] : [{ line, title: its.title, status: its.status }],
+    counterpartsIn(other, lines).flatMap(({ line, other: its }) =>
+      its === undefined
+        ? []
+        : [
+            {
+              line: line.line,
+              ...(its.title === line.title ? {} : { title: its.title }),
+              ...(its.status === line.status ? {} : { status: its.status }),
+            },
+          ],
     ),
   );
 
 /** Whether two texts of a note differ in nothing but what their task lines say. */
-const sameButTaskLines = (a: string, b: string): boolean => sayingAs(a, b) === b;
+const sameButTaskLines = (a: string, b: string): boolean => {
+  const blank = (text: string) =>
+    withTaskLines(text, (lines) => lines.map(({ line }) => ({ line, title: "", status: "open" })));
+  return a === b || blank(a) === blank(b);
+};
+
+/** How many moments of its tasks `pastTexts` goes back. */
+const MOMENTS = 200;
+
+/**
+ * What the note `text` may have been before its task lines last followed
+ * their tasks in `file`: with them saying what the tasks did after each of
+ * their changes, the latest first.
+ */
+export function* pastTexts(text: string, file: TasksFile): Generator<string> {
+  const ids = new Set(taskLinesIn(text).map(({ id }) => id));
+  const changes = new Map(
+    file.tasks.flatMap((task) => (ids.has(task.id) ? [[task.id, task.changes]] : [])),
+  );
+  const moments = new Set([...changes.values()].flat().map(({ at }) => Date.parse(at)));
+  for (const moment of [...moments].toSorted((a, b) => b - a).slice(0, MOMENTS)) {
+    yield withTaskLines(text, (lines) =>
+      lines.flatMap((line) => {
+        const made = changes.get(line.id)?.filter(({ at }) => Date.parse(at) <= moment) ?? [];
+        const title = made.findLast(({ set }) => set.title !== undefined)?.set.title;
+        const status = made.findLast(({ set }) => set.status !== undefined)?.set.status;
+        return [
+          {
+            line: line.line,
+            ...(title === undefined || titleIn(title) === titleIn(line.title)
+              ? {}
+              : { title: titleIn(title) }),
+            ...(status === undefined || status === line.status ? {} : { status }),
+          },
+        ];
+      }),
+    );
+  }
+}
 
 /** The task lines of the note `text`, each by its task and which of that task's lines it is. */
 const linesByPlace = (text: string): ReadonlyMap<string, TaskLine> => {
@@ -238,9 +284,12 @@ const mergeField = <Value>(
   const [first, second] = changed;
   // As it was in both: what it lacks of its task, it follows once the note is opened.
   if (first === undefined) return sides[0] === undefined ? undefined : { value: sides[0] };
-  /** Whether the side that says `value` only followed the task: it said so after what the line did. */
+  /**
+   * Whether the side that says `value` only followed the task, which said so
+   * after what the line did, though it may say something else by now.
+   */
   const followed = (value: Value) =>
-    task !== undefined && task.had.lastIndexOf(value) > task.had.lastIndexOf(was);
+    task !== undefined && task.had.lastIndexOf(value) > task.had.indexOf(was);
   if (task !== undefined && changed.every(followed)) return { value: task.now };
   // Written in the line itself: it stays there, for its task to follow once the note is opened.
   return second === undefined ? { value: first } : undefined;

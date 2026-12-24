@@ -709,6 +709,8 @@ export const mountEditor = (
       drawChange(ended.redraw, () => showSelection(changed));
       followIfTyped(followsCompositionEnd);
       if (changed) textChanged();
+      // Left as they were while it lasted.
+      refreshTaskTags();
       for (const run of waiting.splice(0)) run();
       tellLineLeft();
       handled();

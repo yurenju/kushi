@@ -12,6 +12,7 @@ import {
   checkboxOf,
   knowing,
   type Matched,
+  matchedIn,
   mergeByTasks,
   taskIdOfLine,
   taskLinesOf,
@@ -98,7 +99,8 @@ export const createTasksOfNote = (options: {
     const { title, status } = checkbox;
     const id = taskIdOfLine(note, line);
     if (id !== undefined && store.getSnapshot().file.tasks.some((task) => task.id === id)) {
-      store.change(id, { deleted: false, title, status, day });
+      // A step to undo, though the line has the ID already.
+      if (store.change(id, { deleted: false, title, status, day })) on.linkTask(line, id);
       return;
     }
     const made = store.add(title, day, status);
@@ -173,12 +175,18 @@ export const createTasksOfNote = (options: {
         if (inFile !== undefined) records.noteSaved(inFile.path, inFile.text);
       };
       const readTasks = async () => {
+        const asOpened = inFile?.text;
         const [known] = await Promise.all([
           inFile === undefined ? undefined : records.of(inFile.path, inFile.text),
           store.read(),
         ]);
         if (stopped) return;
-        matched = known ?? matched;
+        // What the lines said as the note was opened tells what was typed in them since.
+        const { file, off } = store.getSnapshot();
+        matched =
+          asOpened === undefined || off !== undefined
+            ? (known ?? matched)
+            : matchedIn(asOpened, file, known ?? matched).matched;
         getReady();
       };
 
@@ -231,7 +239,7 @@ export const createTasksOfNote = (options: {
     },
     keptInCopy: records.keptInCopy,
     merge: async ({ outside, text, base }) => {
-      if (!mayHaveTaskLines(text)) return undefined;
+      if (!mayHaveTaskLines(outside + text)) return undefined;
       // The other device's tasks tell what its text has of them.
       await store.read();
       const { file, off } = store.getSnapshot();

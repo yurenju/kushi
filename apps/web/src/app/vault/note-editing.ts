@@ -543,12 +543,13 @@ export const editAndSave = (
             savedNow(now);
             return true;
           },
-          Merged: ({ saved: now, modifiedAt }) => {
+          Merged: async ({ saved: now, modifiedAt }) => {
             noteWritten(path, now.version, modifiedAt);
+            if (closedWith === undefined && view.composing()) await view.settled();
             // Typed in meanwhile: that is merged in its turn, as written from what was sent now.
-            if (closedWith === undefined && (view.composing() || textNow() !== text)) {
+            if (textNow() !== text) {
               saved = { ...saved, text };
-              return false;
+              return write(false);
             }
             savedNow(now);
             if (closedWith === undefined) showInstead(now.text);

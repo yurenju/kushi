@@ -171,10 +171,13 @@ export const withLineReplaced = (history: History, replaced: ReplacedLines): His
   if (replaced.size === 0) return history;
   const now = new Map(replaced);
   /** The lines `to` that a step made of the lines `from`, or the other way around, take over what those did. */
-  const takeOver = (from: readonly Line[], to: readonly Line[]) => {
+  const takeOver = (from: readonly Line[], to: readonly Line[], links: boolean) => {
     for (const line of to) {
-      if (line.taskLink === undefined || now.has(line)) continue;
-      const old = from.find((one) => one.taskLink === line.taskLink && now.has(one));
+      // A line made a task, or a checkbox again, is the same line on both sides of the step.
+      if ((line.taskLink === undefined && !links) || now.has(line)) continue;
+      const old = links
+        ? from[0]
+        : from.find((one) => one.taskLink === line.taskLink && now.has(one));
       const its = old === undefined ? undefined : now.get(old);
       if (old !== undefined && its !== undefined) now.set(line, alsoChanged(line, old, its));
     }
@@ -186,11 +189,11 @@ export const withLineReplaced = (history: History, replaced: ReplacedLines): His
   });
   for (const step of history.undo.toReversed()) {
     const { before, after } = changedLines(step);
-    takeOver(after, before);
+    takeOver(after, before, step.taskLink !== undefined);
   }
   for (const step of history.redo.toReversed()) {
     const { before, after } = changedLines(step);
-    takeOver(before, after);
+    takeOver(before, after, step.taskLink !== undefined);
   }
   const states = new Map<EditorState, EditorState>();
   const inState = (state: EditorState): EditorState => {

@@ -80,6 +80,8 @@ import {
   followChanges,
   type ReportState,
   type MoveOptions,
+  type FileMerge,
+  fileMergeAt,
   mayHaveTaskLines,
   noteMergeBy,
   NO_REPORT_STATE,
@@ -310,9 +312,6 @@ export type KushiServerAdapterOptions = {
 
 /** A change waiting that writes a note. */
 type TextChange = Extract<PendingChange, { readonly text: string }>;
-
-/** What two versions of a file come to; undefined when they cannot be merged. */
-type FileMerge = (theirs: string, ours: string) => string | undefined;
 
 /** Whether `a` and `b` are one change, not written again in between. */
 const isSameChange = (a: PendingChange, b: PendingChange): boolean =>
@@ -1004,40 +1003,29 @@ export const kushiServerAdapter = (
     };
   };
 
-  /** How the file at `path`, one of those that are merged, is. */
-  const mergeOf = (path: NotePath): FileMerge | undefined => {
-    const merger = mergerFor(path);
-    if (merger === undefined) return undefined;
-    return (there, here) => {
-      const merged = merger(there, here);
-      return merged._tag === "Ok" ? merged.value : undefined;
-    };
-  };
-
   /**
    * How the note `change` writes is merged by its tasks, those of the server
-   * and those here; undefined when it is not. The cache has the text the
+   * and those here; undefined when it is not, or what stops the sending. The cache has the text the
    * change was made on as long as nothing newer was read; one written again
    * while it was merged has it itself (`madeFrom`).
    */
   const noteMergeOf = async (
     asked: ServerVault,
     change: TextChange,
-  ): Promise<FileMerge | undefined> => {
+  ): Promise<FileMerge | Sent | undefined> => {
     const { path, text } = change;
-    if (!isNote(path) || !mayHaveTaskLines(text)) return undefined;
+    if (!isNote(path)) return undefined;
     const kept = await cache.readNote(path);
     const base =
       change.type === "write" && kept?.version === change.base ? kept.text : change.madeFrom;
-    if (base === undefined) return undefined;
+    if (base === undefined || !mayHaveTaskLines(base + text)) return undefined;
     const read = reached(await asked.read(taskStorePath));
+    if (read._tag === "Err" && read.error._tag !== "FileNotFound") return stopOn(read.error);
     const there = read._tag === "Ok" ? decodeUtf8(read.value.content) : undefined;
+    if (there?._tag === "Err") return undefined;
     const here = waitingAt(taskStorePath)?.text ?? (await cache.readNote(taskStorePath))?.text;
-    const merge = noteMergeBy({
-      theirs: there?._tag === "Ok" ? there.value : undefined,
-      ours: here,
-    });
-    return merge && ((one, other) => merge(one, other, base));
+    const byTasks = noteMergeBy({ theirs: there?.value, ours: here });
+    return byTasks && ((one, other) => byTasks.merge(one, other, base));
   };
 
   /**
@@ -1094,15 +1082,16 @@ export const kushiServerAdapter = (
     change: TextChange,
     otherwise: () => Promise<Sent>,
   ): Promise<Sent> => {
-    const merged = await sendMerged(asked, change, mergeOf(change.path));
+    const merged = await sendMerged(asked, change, fileMergeAt(change.path));
     if (merged !== undefined) return merged;
     // The app goes on showing its own text otherwise, as if the file were still its.
     if (mergerFor(change.path) !== undefined) changedHere.push(change.path);
     const taken = await alreadyTaken(asked, change);
     if (taken._tag === "Err") return stopOn(taken.error);
     if (taken.value === undefined) {
-      const byTasks = await sendMerged(asked, change, await noteMergeOf(asked, change));
-      return byTasks ?? otherwise();
+      const merge = await noteMergeOf(asked, change);
+      if (typeof merge === "object") return merge;
+      return (await sendMerged(asked, change, merge)) ?? otherwise();
     }
     const { entry, current } = taken.value;
     if (current) return noteSent(change, entry);

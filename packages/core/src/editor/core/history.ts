@@ -155,8 +155,9 @@ export const redo = (history: History): { history: History; edit: Edit } | undef
   };
 };
 
-/** Whether `edit` changed any line, its text or its ending. */
-export const changesText = (before: EditorState, { state, change }: Edit): boolean => {
+/** Whether `edit` changed any line, its text or its ending, or brought back the task a line has the ID of. */
+export const changesText = (before: EditorState, { state, change, taskLink }: Edit): boolean => {
+  if (taskLink !== undefined) return true;
   if (change.removed !== change.inserted) return true;
   for (let index = change.from; index < change.from + change.removed; index++) {
     const old = before.note.lines[index];

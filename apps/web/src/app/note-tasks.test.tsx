@@ -154,6 +154,22 @@ describe("a task line", () => {
     expect(storedFile(vault).tasks[0]).not.toMatchObject({ deleted: true });
   });
 
+  test("deleted elsewhere, and made a task again: undo takes that back", async () => {
+    const { vault, clock } = await openNote("- [ ] 買票 ^t-a1\n正文", [
+      { ...storedTask("買票", { deleted: true }), id: "t-a1" },
+    ]);
+    await caretOn(1);
+    await caretOn(0);
+    await clickTag(0);
+    await item(/明天/).click();
+    expect(tags()).toEqual(["明天", undefined]);
+    await userEvent.keyboard("{Control>}z{/Control}");
+    expect(tags()).toEqual(["", undefined]);
+    await saved(clock);
+    expect(storedFile(vault).tasks).toMatchObject([{ id: "t-a1", deleted: true }]);
+    expect(noteText(vault)).toBe("- [ ] 買票 ^t-a1\n正文");
+  });
+
   test("finished, is only turned back into a checkbox", async () => {
     await openNote("- [x] 買票 ^t-a1", [
       { ...storedTask("買票", { status: "done", day: "2026-12-21" }), id: "t-a1" },

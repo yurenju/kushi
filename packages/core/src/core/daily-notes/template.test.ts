@@ -18,3 +18,8 @@ test.each([
 ])("%s", (_, template, text) => {
   expect(fromTemplate(template, "2026-12-23")).toBe(text);
 });
+
+test("a task line of the template is a checkbox of the day's own", () => {
+  const template = "- [ ] 伸展 ^t-a1\r\n> 1. [x] 看信 ^t-b2 \n段落 ^t-c3";
+  expect(fromTemplate(template, "2026-12-23")).toBe("- [ ] 伸展\r\n> 1. [x] 看信\n段落 ^t-c3");
+});

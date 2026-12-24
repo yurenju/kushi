@@ -203,6 +203,21 @@ describe("a note changed in two places", () => {
     expect(merged(theirs, ours)).toBe(after);
   });
 
+  test("one followed to a check that was taken back since does not bring it back", () => {
+    const opened = changeTask(store("甲", { status: "done" }), "t-1", { status: "open" }, stamp());
+    expect(merged("- [ ] 甲 ^t-1\n乙", "- [x] 甲 ^t-1", LINE, opened)).toBe("- [ ] 甲 ^t-1\n乙");
+  });
+
+  test.each(["- [ ]  甲  ^t-1", "- [X] 甲\t^t-1", "- [ ]  ^t-1"])(
+    "however %j is written",
+    (line) => {
+      const base = `${LINE}\n${line.replace("t-1", "t-9")}`;
+      expect(merged(`${base}\n乙`, base.replace(LINE, "- [x] 甲 ^t-1"), base)).toBe(
+        `${base.replace(LINE, "- [x] 甲 ^t-1")}\n乙`,
+      );
+    },
+  );
+
   test("one checked, then unchecked in the line alone, stays unchecked", () => {
     const done = store("甲", { status: "done" });
     expect(merged("- [ ] 甲 ^t-1", "- [x] 甲 ^t-1\n乙", "- [x] 甲 ^t-1", done)).toBe(

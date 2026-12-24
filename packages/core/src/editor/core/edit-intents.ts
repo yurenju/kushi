@@ -233,12 +233,20 @@ const deleteRange = (state: EditorState, start: Position, end: Position): Edit =
 
 /** Replaces the text from `start` to `end` with `text` and puts the caret after it. */
 const replaceRange = (note: NoteText, start: Position, end: Position, text: string): Edit => {
-  const before = lineAt(note, start.line).text.slice(0, start.column);
   const endLine = lineAt(note, end.line);
   const after = endLine.text.slice(end.column);
-  const pieces = text.split(/\r\n|\n/);
+  const written = text.split(/\r\n|\n/);
+  const lastIndex = written.length - 1;
+  const first = withLinkApart({ text: written[0] ?? "", ending: "" });
+  const startText = lineAt(note, start.line).text.slice(0, start.column);
+  // A task line pasted in an empty item takes its place.
+  const before = first.taskLink === undefined ? startText : startText.replace(EMPTY_ITEM, "$1");
+  const pieces = written.map((piece, i) => {
+    // One pasted in the middle of a line is only text, without its ID.
+    const alone = (i > 0 || isBlank(before)) && (i < lastIndex || after.trim() === "");
+    return alone ? piece : withLinkApart({ text: piece, ending: "" }).text;
+  });
   const ending = preferredEnding(note);
-  const lastIndex = pieces.length - 1;
   const replacement = withTaskLinks(
     pieces.map((piece, i) => ({
       text: (i === 0 ? before : "") + piece + (i === lastIndex ? after : ""),
@@ -264,6 +272,12 @@ const isCheckbox = (text: string, titled = false): boolean => {
   const from = taskTextFrom(text);
   return from !== undefined && (!titled || text.slice(from).trim() !== "");
 };
+
+/** Whether nothing is in `text`, a line's start, but the marks of quotes. */
+const isBlank = (text: string): boolean => /^[ \t>]*$/.test(text);
+
+/** A list item, in a quote or not, with nothing after its marker or its box; `$1` is what is before them. */
+const EMPTY_ITEM = /^([ \t>]*)(?:[-*+]|\d+[.)])[ \t]+(?:\[.\][ \t]*)?$/;
 
 /** A list item's marker, in a quote or not, and a box with nothing in it. */
 const EMPTY_BOX = /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[\](?:[ \t]|$)/;
@@ -294,6 +308,9 @@ const withTaskLinks = (
   return lines.map((line, index) => {
     if (!keepsTask(line.text)) return line;
     const first = index === 0 && !whole && keepsTask(before + (start === end ? after : ""));
+    // Pasted over an empty task line: it is the pasted one's now.
+    const pasted = isBlank(before) ? withLinkApart(line) : line;
+    if (pasted.taskLink !== undefined) return pasted;
     const taskLink =
       (first ? start.taskLink : undefined) ?? (index === last ? endsIn?.taskLink : undefined);
     return taskLink === undefined ? withLinkApart(line) : { ...line, taskLink };

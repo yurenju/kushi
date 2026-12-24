@@ -116,5 +116,6 @@ export {
   type MatchedTask,
   matchedIn,
   mergeByTasks,
+  pastTexts,
   sayingAs,
 } from "./align-tasks.ts";

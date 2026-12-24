@@ -65,6 +65,26 @@ test("a line unchecked by another program stays so, the note written in there me
   expect(await synced(world)).toEqual({ [NOTE]: `${START}乙\n` });
 });
 
+// The server keeps one version of what a device writes within minutes: what both had is not there.
+test.each<[string, string, TasksEdit, string]>([
+  ["renamed there", "# 旅行\n- [ ] 訂飯店 ^t-1\n", renamed, "# 旅行\n- [x] 訂飯店 ^t-1\n"],
+  [
+    "followed there, and written in",
+    "# 旅行\n- [x] 訂旅館 ^t-1\n乙\n",
+    done,
+    "# 旅行\n- [x] 訂旅館 ^t-1\n乙\n",
+  ],
+])("checked here, %s by who wrote it just before", async (_, there, edit, both) => {
+  const start = await syncedWorld({ [TASKS]: hotel, [NOTE]: "# 旅行\n" });
+  await writeThere(start.remote, NOTE, START);
+  const world = await fullSync(start);
+  await writeHere(world.local, NOTE, START.replace("[ ]", "[x]"));
+  await editHere(world.local, done);
+  await writeThere(world.remote, NOTE, there);
+  await editThere(world.remote.asDevice("手機"), edit);
+  expect(await synced(world)).toEqual({ [NOTE]: both });
+});
+
 describe("a note changed on both sides", () => {
   test.each<[string, readonly [string, TasksEdit?], readonly [string, TasksEdit?], string]>([
     [

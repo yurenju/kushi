@@ -86,7 +86,7 @@ const sameMatched = (a: Matched, b: Matched): boolean =>
 export const createMatchedRecords = (options: {
   readonly vaultName: string;
   readonly store: TaskStore;
-  readonly listing: Pick<VaultListing, "files" | "settled" | "provisional">;
+  readonly listing: Pick<VaultListing, "files" | "settled" | "provisional" | "firstEnded">;
 }): MatchedRecords => {
   const { store, listing } = options;
   const key = storageKey(options.vaultName);
@@ -113,7 +113,8 @@ export const createMatchedRecords = (options: {
   /** Keeps what the files and the tasks both say; of the note at `justSeen`, its file was seen now. */
   const keepMatched = (justSeen?: NotePath) => {
     const { file, off } = store.getSnapshot();
-    if (off !== undefined || inFiles.size === 0) return;
+    // Until the files there are known, an old conflict copy would look new later on.
+    if (off !== undefined || inFiles.size === 0 || listed() === undefined) return;
     const tasks = file.tasks.filter(({ id }) => store.isSaved(id));
     const unsaved = file.tasks.flatMap(({ id }) => (store.isSaved(id) ? [] : [id]));
     const records = load();
@@ -142,6 +143,7 @@ export const createMatchedRecords = (options: {
     if (changed) keep(records);
   };
   store.subscribe(() => keepMatched());
+  void listing.firstEnded.then(() => keepMatched());
 
   return {
     of: async (path, text) => {

@@ -268,6 +268,30 @@ export const syncState = (): string | undefined =>
   document.querySelector<HTMLElement>(".app-shell")?.dataset["sync"];
 
 /**
+ * Resolves once `holds` does, asked again each time the page changes: for what
+ * takes as long as the machine is busy, as real files and IndexedDB do. It
+ * guesses no time, as `expect.poll` does with its one second; a wait that
+ * never ends is the test's own timeout to stop.
+ */
+export const untilShown = (holds: () => boolean): Promise<void> =>
+  new Promise((resolve) => {
+    const observer = new MutationObserver(() => check());
+    const check = () => {
+      if (!holds()) return;
+      observer.disconnect();
+      resolve();
+    };
+    observer.observe(document, {
+      attributes: true,
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
+    onTestFinished(() => observer.disconnect());
+    check();
+  });
+
+/**
  * Unmounts every app `renderApp` rendered and empties the page, so no
  * listener an app left on `window` or `document` reaches the next test.
  */

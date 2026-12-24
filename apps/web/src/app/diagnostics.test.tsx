@@ -34,7 +34,9 @@ import {
   openCommandPalette,
   paletteRows,
   renderApp,
+  syncState,
   unmountApps,
+  untilShown,
 } from "./testing.tsx";
 
 const APP_ORIGIN = "https://app.kushi.test";
@@ -138,7 +140,7 @@ const newDevice = (server: FakeKushiServer) => {
 
 const show = async (diagnostics: Diagnostics, vaultSource: VaultSource, path = "/") => {
   await renderApp(path, vaultSource, { diagnostics });
-  await expect.poll(() => document.querySelector(".sidebar, aside, nav")).not.toBeNull();
+  await untilShown(() => document.querySelector(".sidebar, aside, nav") !== null);
 };
 
 const serverOf = (options: { readonly withoutDiagnostics?: boolean } = {}) =>
@@ -766,6 +768,15 @@ describe("where nothing may leave", () => {
 });
 
 describe("a Local Copy's syncs", () => {
+  /**
+   * The syncs told of that had files to go through. StrictMode opens the vault twice:
+   * the other sync, with nothing left to do, is told of only when it took long.
+   */
+  const syncsWithFiles = (server: FakeKushiServer) =>
+    server
+      .diagnostics()
+      .events.flatMap((event) => (event._tag === "Sync" && event.differing !== 0 ? [event] : []));
+
   test("reach the server with their requests' ID, and without any name", async () => {
     const server = serverOf();
     const device = newDevice(server);
@@ -792,17 +803,14 @@ describe("a Local Copy's syncs", () => {
         return server.openVault(at);
       },
     });
-    const syncs = async () => {
-      await diagnostics.send();
-      return server.diagnostics().events.flatMap((event) => (event._tag === "Sync" ? [event] : []));
-    };
 
-    await expect
-      .poll(syncs)
-      .toMatchObject([
-        { scope: "full", triggers: ["open"], outcome: "ok", downloaded: 1, vault: "vault-1" },
-      ]);
-    const [first] = await syncs();
+    await untilShown(() => syncState() === "Synced");
+    await diagnostics.send();
+    const syncs = syncsWithFiles(server);
+    expect(syncs).toMatchObject([
+      { scope: "full", triggers: ["open"], outcome: "ok", downloaded: 1, vault: "vault-1" },
+    ]);
+    const [first] = syncs;
     expect(opened).toContainEqual({ operation: first?.operation, inSync: true });
     expect(server.diagnostics().bodies.join()).not.toMatch(/獨特/);
   });
@@ -851,16 +859,17 @@ describe("a Local Copy's syncs", () => {
       return server.fetch(url, init);
     };
     const { diagnostics } = await device.signIn({ localCopies, fetch, openVault: undefined });
-    const eventsOf = async (tag: "Sync" | "ClientRequest") => {
-      await diagnostics.send();
-      return server.diagnostics().events.filter((event) => event._tag === tag);
-    };
 
-    await expect.poll(() => eventsOf("Sync")).toMatchObject([{ outcome: "ok", downloaded: 1 }]);
-    const [sync] = await eventsOf("Sync");
-    const requests = (await eventsOf("ClientRequest")).filter(
-      (event) => event.operation === sync?.operation,
-    );
+    await untilShown(() => syncState() === "Synced");
+    await diagnostics.send();
+    const syncs = syncsWithFiles(server);
+    expect(syncs).toMatchObject([{ outcome: "ok", downloaded: 1 }]);
+    const [sync] = syncs;
+    const requests = server
+      .diagnostics()
+      .events.filter(
+        (event) => event._tag === "ClientRequest" && event.operation === sync?.operation,
+      );
     expect(fetched).toBeGreaterThan(0);
     expect(requests).toContainEqual(expect.objectContaining({ route: "list" }));
     expect(requests).not.toContainEqual(expect.objectContaining({ route: "files" }));

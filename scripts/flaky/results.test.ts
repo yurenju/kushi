@@ -3,16 +3,18 @@ import { parseResults, type ResultsFile } from "./results.ts";
 
 test("a results file the reporter wrote reads back as its tests", () => {
   const file: ResultsFile = {
-    version: 1,
+    version: 2,
     finishedAt: "2026-12-22T05:00:00.000Z",
     load: 4.2,
+    cores: 4,
     tests: [
       {
         outcome: "flaky",
         fullName: "scripts/a.test.ts > b",
         project: "node",
         browser: null,
-        errors: ["Error: boom"],
+        duration: 12.5,
+        errors: [{ message: "Error: boom", at: ["scripts/a.test.ts:3"] }],
       },
     ],
   };
@@ -22,13 +24,13 @@ test("a results file the reporter wrote reads back as its tests", () => {
 test("anything else is rejected with the reason", () => {
   const notJson = parseResults("{");
   expect(!notJson.ok && notJson.reason.startsWith("not JSON")).toBe(true);
-  expect(parseResults('{"version":2,"tests":[]}')).toEqual({
+  expect(parseResults('{"version":1,"tests":[]}')).toEqual({
     ok: false,
-    reason: "not a version 1 results file",
+    reason: "not a version 2 results file",
   });
   expect(
     parseResults(
-      '{"version":1,"finishedAt":"2026-12-22T05:00:00.000Z","load":0,"tests":[{"outcome":"passed"}]}',
+      '{"version":2,"finishedAt":"2026-12-22T05:00:00.000Z","load":0,"cores":4,"tests":[{"outcome":"passed"}]}',
     ),
   ).toEqual({
     ok: false,

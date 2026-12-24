@@ -14,7 +14,7 @@ import {
   type RunInfo,
 } from "./decide.ts";
 import { comment, createIssue, fetchIssues, gh } from "./github.ts";
-import { parseResults, RESULTS_FILE, type RetriedTest } from "./results.ts";
+import { parseResults, RESULTS_FILE, type ResultsFile, type RetriedTest } from "./results.ts";
 
 const env = (name: string): string | undefined => {
   const value = process.env[name];
@@ -22,14 +22,15 @@ const env = (name: string): string | undefined => {
 };
 
 /** The run, from the variables GitHub Actions sets and the workflow passes. */
-const runInfo = (): RunInfo => ({
+const runInfo = ({ load, cores }: ResultsFile): RunInfo => ({
   url: `${env("GITHUB_SERVER_URL") ?? "https://github.com"}/${env("GITHUB_REPOSITORY") ?? ""}/actions/runs/${env("GITHUB_RUN_ID") ?? ""}`,
   // A PR's branch; on a push, the branch pushed to.
   branch: env("GITHUB_HEAD_REF") ?? env("GITHUB_REF_NAME") ?? "",
   // The workflow passes a PR's head: GITHUB_SHA is GitHub's merge commit.
   commit: env("KUSHI_COMMIT_SHA") ?? env("GITHUB_SHA") ?? "",
   screenshots: env("KUSHI_SCREENSHOTS_URL") ?? null,
-  now: new Date(),
+  load,
+  cores,
 });
 
 const warn = (message: string): void => {
@@ -114,7 +115,7 @@ const main = async (): Promise<void> => {
     // to match against, CI would open duplicates of the issues it has.
     warn(`Fetching the flaky issues failed, so nothing is recorded on them: ${String(error)}`);
   }
-  const context: Context = { tests: parsed.file.tests, run: runInfo() };
+  const context: Context = { tests: parsed.file.tests, run: runInfo(parsed.file) };
   const { actions, summary } = decide({ ...context, issues: issues ?? [] });
   if (summary !== "") {
     const summaryFile = env("GITHUB_STEP_SUMMARY");

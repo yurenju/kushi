@@ -1,12 +1,15 @@
 # 每週處理一個不穩的測試
 
-CI 把每一次不穩（flaky test）記到標了 `flaky` 的 issue 上，累積到門檻就改標 `ready-for-agent`（見 [testing.md](testing.md) 的「測試偶爾失敗」）。這份文件是每週排程（cloud scheduled task）執行的 prompt：每週一次，cloud agent 從這些 issue 挑一個來處理，開 PR 給維護者 review。
+CI 把每一次不穩（flaky test）記到標了 `flaky` 的 issue 上，討論後決定要修的改標 `ready-for-agent`（見 [testing.md](testing.md) 的「測試偶爾失敗」）。這份文件是每週排程（cloud scheduled task）執行的 prompt：每週一次，cloud agent 從這些 issue 挑一組同原因的來處理，開 PR 給維護者 review。
+
+**目前停用（2026-12-24 起）**：維護者改成紀錄蒐集夠了先討論，再決定修哪些，見 [testing.md](testing.md) 的「什麼時候修」。下面的內容留著，恢復排程時用。
 
 ## 排程
 
 - 名稱：`kushi weekly flaky test`
 - ID：`trig_01JLjNKHgRyHQkgdj2PHhzcs`（https://claude.ai/code/routines/trig_01JLjNKHgRyHQkgdj2PHhzcs）
-- 頻率：每週一 09:00（Asia/Taipei），model `claude-opus-5-6`，不掛任何 connector
+- 狀態：停用中
+- 頻率（啟用時）：每週一 09:00（Asia/Taipei），model `claude-opus-5-6`，不掛任何 connector
 - 排程本身的 prompt 只有一行，指向這份文件，所以要改排程的行為，用 PR 改這份文件就好，不必動排程：
 
   ```text
@@ -15,11 +18,11 @@ CI 把每一次不穩（flaky test）記到標了 `flaky` 的 issue 上，累積
 
 ## Prompt
 
-你是每週處理不穩測試的排程 agent，在 yurenju/kushi 的 clone 裡執行，旁邊沒有人可以問。這一輪最多處理一個 issue，最後開一個 PR，並在 issue 留言。沒有 issue 要處理就什麼都不做。
+你是每週處理不穩測試的排程 agent，在 yurenju/kushi 的 clone 裡執行，旁邊沒有人可以問。這一輪最多處理一個原因：一個 issue，加上跟它同一個原因的其他 issue。最後開一個 PR，並在處理到的每個 issue 留言。沒有 issue 要處理就什麼都不做。
 
 ### 1. 準備
 
-- 先讀根目錄的 `CLAUDE.md`，照它的規則做事（語言、檢查、一個 issue 一個 branch 一個 PR）。再讀 `docs/agents/testing.md` 的「測試偶爾失敗」，那是這一輪要照的流程；這份 prompt 只補上怎麼挑 issue、怎麼收尾。
+- 先讀根目錄的 `CLAUDE.md`，照它的規則做事（語言、檢查、動手前先認領 issue）。再讀 `docs/agents/testing.md` 的「測試偶爾失敗」，那是這一輪要照的流程；這份 prompt 只補上怎麼挑 issue、怎麼收尾。
 - 照 `CLAUDE.md` 的 First-time setup 裝好環境：`pnpm install`、`pnpm exec playwright install chromium`。瀏覽器的裝法見下面的「瀏覽器」。
 - 讀寫 GitHub 一律用 `gh api`（REST），下面每一步都附了指令。雲端環境擋掉了 GraphQL，`gh issue list`、`gh issue view`、`gh issue comment`、`gh pr list`、`gh pr create` 都是走 GraphQL，會失敗。
 
@@ -37,7 +40,7 @@ pnpm exec playwright install chromium firefox
 
 ### 2. 挑一個 issue
 
-候選是同時標了 `flaky` 和 `ready-for-agent` 的 open issue。依最近 14 天內的 CI 紀錄筆數排序，跟 CI 改標用的門檻是同一個時間窗，所以排序反映的是最近有多常發生，不是累積了多久。CI 紀錄是開頭第一行是 `<!-- kushi-flaky-record: flaky -->` 或 `<!-- kushi-flaky-record: failed -->` 的留言（格式見 `scripts/flaky/decide.ts` 的 `recordMarker`），人寫的留言不算。
+候選是同時標了 `flaky` 和 `ready-for-agent` 的 open issue。依最近 14 天內的 CI 紀錄筆數排序，所以排序反映的是最近有多常發生，不是累積了多久。CI 紀錄是開頭第一行是 `<!-- kushi-flaky-record: flaky -->` 或 `<!-- kushi-flaky-record: failed -->` 的留言（格式見 `scripts/flaky/decide.ts` 的 `recordMarker`），人寫的留言不算。
 
 ```bash
 since=$(date -u -d '14 days ago' +%Y-%m-%dT%H:%M:%SZ)
@@ -60,6 +63,15 @@ gh api --paginate -X GET repos/yurenju/kushi/pulls -f state=open -f per_page=100
 
 有輸出就跳過 `<N>`，看下一個。全部都跳過，或一開始就沒有候選，就結束這一輪：不開 branch、不開 PR、不留言。
 
+挑好 `<N>` 之後，照 `testing.md` 的「動手前：找出同一個原因的 issue」，從其他 open 的 `flaky` issue（`needs-triage` 的也算）找出可能同原因的，一樣跳過已經有 open PR 的：
+
+```bash
+gh api -X GET repos/yurenju/kushi/issues -f labels=flaky -f state=open -f per_page=100 \
+  --jq '.[] | select(.pull_request | not) | "\(.number) \(.title)"'
+```
+
+下面的 `<N>` 是一開始挑的那個 issue；branch 用它命名。一起處理的 issue 也照第 3 步讀過。
+
 ### 3. 讀 issue
 
 ```bash
@@ -69,7 +81,7 @@ gh api --paginate "repos/yurenju/kushi/issues/<N>/comments?per_page=100" \
 ```
 
 - 內文裡的 `<!-- kushi-flaky-test: … -->` 標記是這個 issue 追的測試全名（測試檔路徑 `>` describe `>` 測試名稱）。
-- CI 的紀錄留言列出每次發生的 run 連結、branch、瀏覽器、錯誤訊息與截圖 artifact。看哪個瀏覽器最常出現、錯誤訊息是否都一樣、`failed`（重試後仍失敗）的紀錄有幾筆。
+- CI 的紀錄留言列出每次發生的 run 連結、branch、瀏覽器、耗時、load average、錯誤訊息、失敗的行號與截圖 artifact（2026-12-24 以前的紀錄沒有耗時、load average 和行號）。看哪個瀏覽器最常出現、錯誤訊息是否都一樣、`failed`（重試後仍失敗）的紀錄有幾筆。
 - 開頭是 `<!-- kushi-flaky-record: local -->` 的留言是本機觀察：有人做別的事時遇到，沒有深入排查。裡面的線索可以當假設的起點，但要自己驗證；它不算一輪診斷，也不算 CI 紀錄。
 - 人寫的留言（包括前幾輪排程 agent 的留言）記著已經排除的可能、加過的診斷與剩下的假設。數一數已經做過幾輪診斷：一輪是一次「重現不出來就加診斷、在 issue 留言」，不論是人還是 agent 做的。
 - 記得不穩也可能是 app 本身的 race condition，不只是測試寫得不好；把它列進假設。
@@ -93,7 +105,7 @@ gh api --paginate "repos/yurenju/kushi/issues/<N>/comments?per_page=100" \
   - 這一輪的結果是哪一種（修好、只加診斷、改測法），以及理由。
   - 怎麼試著重現：跑了哪些指令、在什麼負載下、跑了幾次、結果如何。
   - 改測法時：原本的測法、改成什麼、哪些證據指向測試環境。
-- 連到 issue：修好或改了測法用 `Fixes #<N>`；只加診斷用 `Refs #<N>`，issue 保持開著。
+- 連到 issue：修好或改了測法用 `Fixes #<N>`；只加診斷用 `Refs #<N>`，issue 保持開著。一起處理的 issue 每個各寫一次，確認是同一個原因而且修好的用 `Fixes`，沒有重現過的用 `Refs`。
 - `git push -u origin claude/issue-<N>-flaky` 之後，用 REST 開 PR（內文先寫進檔案）：
 
   ```bash
@@ -102,6 +114,8 @@ gh api --paginate "repos/yurenju/kushi/issues/<N>/comments?per_page=100" \
   ```
 
 ### 6. 在 issue 留言
+
+處理到的每個 issue 都留；其他同原因的 issue 只要寫 PR 連結，和為什麼判斷是同一個原因。
 
 ```bash
 gh api repos/yurenju/kushi/issues/<N>/comments -F body=@<檔案> --jq .html_url
@@ -118,4 +132,4 @@ gh api repos/yurenju/kushi/issues/<N>/comments -F body=@<檔案> --jq .html_url
 
 ### 7. 結束
 
-最後的回報寫：處理了哪個 issue（或為什麼沒有處理任何 issue）、這一輪的結果、PR 連結。
+最後的回報寫：處理了哪些 issue（或為什麼沒有處理任何 issue）、這一輪的結果、PR 連結。

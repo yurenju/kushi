@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { toCanvas } from "./viewport.ts";
 import {
   type CanvasEvent,
   type CanvasState,
@@ -6,7 +7,6 @@ import {
   parseCanvas,
   type Point,
   stepCanvas,
-  toCanvas,
 } from "./index.ts";
 
 const parsed = parseCanvas(

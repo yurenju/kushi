@@ -345,7 +345,7 @@ const mismatches = await page.evaluate(() => globalThis.kushiDevEditor.check());
 
 `pnpm dev` 下，畫面上的白板是 `globalThis.kushiDevCanvas`，載入和移除的時機同 `kushiDevEditor`，正式版沒有。它只能讀，沒有會改變白板的函式；操作一律用真的滑鼠、手指和鍵盤（ADR 0022）。
 
-- `snapshot()`：畫面上有什麼，從 DOM 讀：位置與比例、是否穩定、進行中的手勢，目前是哪一層（`detail`：`content`、`names` 或 `blocks`），看得到的卡片（`rect` 是視窗座標，還有是否選取、內容的狀態 `content`）、群組、連線、群組名稱。縮到只剩色塊時，卡片在 `blocks`（從畫出來的形狀讀回來，不是抄模型），`cards` 只剩選取的和有焦點的；`nameTip` 是色塊旁邊顯示的名稱。`find` 是找卡片：`open`、框裡的字 `query`、清單 `found`（由上到下，每項有卡片或群組的 `id`、`name`、寫在哪裡的 `detail`）、Enter 會前往的 `current`（id，清單空的時候沒有），和清單下面那句話 `says`。可以直接從 `page.evaluate` 傳回來。
+- `snapshot()`：畫面上有什麼，從 DOM 讀：位置與比例、是否穩定、進行中的手勢，目前是哪一層（`detail`：`content`、`names` 或 `blocks`），看得到的卡片（`rect` 是視窗座標，還有是否選取、內容的狀態 `content`）、群組、連線、群組名稱。縮到只剩色塊時，卡片在 `blocks`（從畫出來的形狀讀回來，不是抄模型），`cards` 只剩選取的和有焦點的；`nameTip` 是色塊旁邊顯示的名稱。`find` 是找卡片：`open`、框裡的字 `query`、清單 `found`（由上到下，每項有卡片或群組的 `id`、`name`、寫在哪裡的 `where`）、Enter 會前往的 `current`（id，清單空的時候沒有），和清單下面那句話 `says`。可以直接從 `page.evaluate` 傳回來。
 - `check()`：畫面和模型的一致性檢查，一致時是 `[]`。找卡片開著時也檢查清單每一項的名稱和位置，以及選到的是哪一項。
 - `settled()`：動畫和重畫都做完時 resolve，不等檔案讀完。
 - `loaded(...ids)`：這些卡片在目前這一層該顯示的都顯示了（內嵌的圖片也算），或確定顯示不了時 resolve。筆記要等白板停下來才讀，由 app 的時鐘決定：瀏覽器測試用 `createManualClock` 時，移動之後要 `clock.advance(1000)` 才會讀。卡片不在畫面附近就沒有元素，會一直等。

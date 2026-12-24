@@ -14,7 +14,7 @@ export type Findable = {
   /** The section of the note it shows, as its card has it after the name: ` › 章節`; "" when it shows it all. */
   readonly section: string;
   /** Where it is, to tell it from others of its name; "" when there is nothing to say. */
-  readonly detail: string;
+  readonly where: string;
 };
 
 /** The most listed at once. */
@@ -62,7 +62,7 @@ const inOrder = (a: Named, b: Named): number =>
   a.node.rect.x - b.node.rect.x;
 
 /**
- * All that can be found on `canvas`. Its detail says the folder, where
+ * All that can be found on `canvas`. It says as `where` the folder, where
  * files of the name are in more than one; the group it lies in; and, when
  * that leaves several alike, which of them it is.
  */
@@ -76,26 +76,26 @@ export const findablesIn = (canvas: Canvas): readonly Findable[] => {
   }
   const groupOf = groupFinder(canvas);
   const found = named.map(({ node, name, section, folder }): Findable => {
-    const where =
+    const parts =
       node.kind === "group"
         ? ["群組"]
         : [
             (folders.get(matchKey(name))?.size ?? 0) > 1 ? folder : "",
             groupOf(node.rect)?.label.trim() ?? "",
           ];
-    const detail = where.filter((each) => each !== "").join(" · ");
+    const where = parts.filter((each) => each !== "").join(" · ");
     const kind = node.kind === "file" && isNote(node.file) ? "note" : node.kind;
-    return { id: node.id, kind, name, section, detail };
+    return { id: node.id, kind, name, section, where };
   });
-  const alike = Map.groupBy(found, ({ kind, name, section, detail }) =>
-    JSON.stringify([kind, name, section, detail]),
+  const alike = Map.groupBy(found, ({ kind, name, section, where }) =>
+    JSON.stringify([kind, name, section, where]),
   );
   return found.map((each) => {
-    const { id, kind, name, section, detail } = each;
-    const same = alike.get(JSON.stringify([kind, name, section, detail])) ?? [];
+    const { id, kind, name, section, where } = each;
+    const same = alike.get(JSON.stringify([kind, name, section, where])) ?? [];
     if (same.length < 2) return each;
     const which = `第 ${same.findIndex((other) => other.id === id) + 1} ${kind === "group" ? "個" : "張"}`;
-    return { ...each, detail: detail === "" ? which : `${detail} · ${which}` };
+    return { ...each, where: where === "" ? which : `${where} · ${which}` };
   });
 };
 

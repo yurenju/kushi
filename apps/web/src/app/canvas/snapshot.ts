@@ -66,7 +66,8 @@ export type FindShown = {
   readonly found: readonly {
     readonly id: string;
     readonly name: string;
-    readonly detail: string;
+    /** Where it says it is, to tell it from others of its name. */
+    readonly where: string;
   }[];
   /** The id of the one Enter goes to, as a screen reader is told; undefined with none listed. */
   readonly current?: string;
@@ -220,7 +221,7 @@ const findShown = ({ element }: PaneOnScreen): FindShown => {
     found: rows.map((row) => ({
       id: row.dataset["finds"] ?? "",
       name: textIn(row, ".canvas-find-name"),
-      detail: textIn(row, ".canvas-find-detail"),
+      where: textIn(row, ".canvas-find-where"),
     })),
     ...(current === undefined ? {} : { current }),
     says: textIn(panel, ".canvas-find-says"),
@@ -397,9 +398,9 @@ export const checkCanvas = (): readonly CanvasMismatch[] => {
     "what the find panel lists",
     listed.map(({ id }) => {
       const item = findable.get(id);
-      return `${id}: ${(item?.name ?? "") + (item?.section ?? "")}, ${item?.detail ?? ""}`;
+      return `${id}: ${(item?.name ?? "") + (item?.section ?? "")}, ${item?.where ?? ""}`;
     }),
-    listed.map(({ id, name, detail: where }) => `${id}: ${name}, ${where}`),
+    listed.map(({ id, name, where }) => `${id}: ${name}, ${where}`),
   );
   compare(
     "what the find panel says is chosen",

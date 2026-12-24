@@ -21,7 +21,7 @@ import {
 import type { OpenNotes } from "../vault/open-notes.ts";
 import type { ReadsByVersion } from "../vault/reads-by-version.ts";
 import type { VaultListing } from "../vault/vault-listing.ts";
-import { fileAt, onReadAgain } from "./canvas-files.ts";
+import { vaultFileAt, onReadAgain } from "./canvas-files.ts";
 import type { CanvasStore } from "./canvas-store.ts";
 import { createDrawQueue, type DrawQueue } from "./draw-queue.ts";
 import { createImageReads, type ImageReads } from "./image-reads.ts";
@@ -73,7 +73,7 @@ export const createCanvasReads = (options: {
     if (files === undefined || store.state().detail !== "content") return [];
     return nodesInSight().flatMap((node) => {
       if (!isCard(node) || node.kind !== "file" || !rested.has(node.id)) return [];
-      const path = fileAt(files, node.file);
+      const path = vaultFileAt(files, node.file);
       return path !== undefined && isNote(path) ? [path] : [];
     });
   };

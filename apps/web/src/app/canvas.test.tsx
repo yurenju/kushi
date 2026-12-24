@@ -4,21 +4,20 @@
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
-import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { SAMPLE_CANVAS_PATH } from "@kushi/core/core/vault/sample-canvas.ts";
 import { createSampleVault } from "@kushi/core/core/vault/sample-vault.ts";
-import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { inChromium, mouse } from "../editor/view/testing.ts";
+import { canvasSnapshot, cardsLoaded, checkCanvas, settled, toClient } from "./canvas/snapshot.ts";
 import {
-  canvasSnapshot,
-  cardsLoaded,
-  checkCanvas,
-  rectInClient,
-  settled,
-  toClient,
-} from "./canvas/snapshot.ts";
+  BOARD_PATH,
+  card,
+  middleOf,
+  openCanvas as openIn,
+  pane,
+  vaultWith as boardVault,
+} from "./canvas-testing.ts";
 import {
   addressOf,
   comeBack,
@@ -58,35 +57,12 @@ const SMALL = {
   edges: [{ id: "edge", fromNode: "note", toNode: "text", label: "接著" }],
 };
 
-const vaultWith = (canvas: unknown, more: Readonly<Record<string, string>> = {}): MemoryVault =>
-  createMemoryVault({
-    name: "筆記庫",
-    files: {
-      "圖/板.canvas": typeof canvas === "string" ? canvas : JSON.stringify(canvas),
-      "甲.md": "甲的內容\n",
-      ...more,
-    },
-  });
+const vaultWith = (canvas: object | string, more: Readonly<Record<string, string>> = {}) =>
+  boardVault(canvas, { "甲.md": "甲的內容\n", ...more });
+const openCanvas = (vault = vaultWith(SMALL), path = BOARD_PATH) => openIn(vault, { path });
 
-const pane = () => page.getByRole("region", { name: "白板「板」" });
-
-/** Opens the canvas in `vault`, and waits until it is still. */
-const openCanvas = async (vault: MemoryVault = vaultWith(SMALL), path = "圖/板.canvas") => {
-  const source = fakeVaultSource({ start: { _tag: "Ready", vault } });
-  const { router } = await renderApp(`/n/${path}`, source, { clock: createManualClock() });
-  await expect.element(page.getByRole("region", { name: /^白板/ })).toBeVisible();
-  await settled();
-  return { vault, router };
-};
-
-const middleOf = (id: string) => {
-  const { x, y, width, height } = rectInClient(id);
-  return { x: x + width / 2, y: y + height / 2 };
-};
 /** A point on empty canvas inside the group, between the two cards. */
 const inGroup = () => toClient({ x: 300, y: 250 });
-const card = (id: string) =>
-  canvasSnapshot().cards.find((each) => each.id === id) ?? panic(`no card ${id} in sight`);
 const doubleClick = async (id: string) => {
   const { x, y } = middleOf(id);
   await mouse.click(x, y);
@@ -452,7 +428,7 @@ describe("the cards", () => {
     const from = inGroup();
     await mouse.wheel(from.x, from.y, 5000, 0);
     await expect.poll(() => canvasSnapshot().cards).toEqual([]);
-    page.getByRole("region", { name: "白板「板」" }).element().focus();
+    pane().element().focus();
     await userEvent.keyboard("{Tab}");
     await expect.element(page.getByRole("group", { name: "一區" })).toHaveFocus();
     await userEvent.keyboard("{Tab}");
@@ -540,7 +516,6 @@ describe("files as they come", () => {
     );
     expect(card("note")).toMatchObject({ content: "shown" });
     expect(card("note").rect.width).toBeCloseTo(200.5, 1);
-    expect(notePath("甲.md")).toBe("甲.md");
   });
 });
 

@@ -2,15 +2,13 @@
 // nothing to edit it with. CDP sends the touches, so Chromium only.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { inChromium } from "../editor/view/testing.ts";
-import { canvasSnapshot, rectInClient, settled, toClient } from "./canvas/snapshot.ts";
+import { middleOf, openCanvas, vaultWith } from "./canvas-testing.ts";
+import { canvasSnapshot, settled, toClient } from "./canvas/snapshot.ts";
 import {
   addressOf,
   emulateTouchScreen,
-  renderApp,
   showOnPhone,
   touchDrag,
   touchPinch,
@@ -30,23 +28,12 @@ const CANVAS = {
   ],
 };
 
-const openOnPhone = async () => {
+const openOnPhone = async (canvas: object = CANVAS) => {
   await showOnPhone();
   await emulateTouchScreen();
-  const vault = createMemoryVault({
-    name: "筆記庫",
-    files: { "圖/板.canvas": JSON.stringify(CANVAS), "甲.md": "甲的內容\n" },
-  });
-  const source = fakeVaultSource({ start: { _tag: "Ready", vault } });
-  const { router } = await renderApp("/n/圖/板.canvas", source);
-  await expect.element(page.getByRole("region", { name: "白板「板」" })).toBeVisible();
-  await settled();
+  const vault = vaultWith(canvas, { "甲.md": "甲的內容\n" });
+  const { router } = await openCanvas(vault);
   return router;
-};
-
-const middleOf = (id: string) => {
-  const { x, y, width, height } = rectInClient(id);
-  return { x: x + width / 2, y: y + height / 2 };
 };
 
 describe.runIf(inChromium)("on a phone", () => {

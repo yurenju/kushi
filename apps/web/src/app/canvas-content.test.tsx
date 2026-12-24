@@ -4,15 +4,11 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { BIG_CANVAS_PATH, bigCanvas, type View } from "@kushi/core/core/canvas/index.ts";
-import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { NoteTooLarge } from "@kushi/core/core/vault/index.ts";
 import { COFFEE_CUP_PNG } from "@kushi/core/core/vault/sample-images.ts";
-import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { err, panic } from "@kushi/core/lib/result/index.ts";
-import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { mouse } from "../editor/view/testing.ts";
-import { keepCanvasPlace } from "./canvas/canvas-places.ts";
 import {
   canvasSnapshot,
   cardsLoaded,
@@ -21,14 +17,21 @@ import {
   settled,
   toClient,
 } from "./canvas/snapshot.ts";
-import { comeBack, renderApp, showFileTreeIn, unmountApps } from "./testing.tsx";
+import {
+  BOARD_PATH,
+  card,
+  middleOf,
+  middleOfRect,
+  openCanvas,
+  pane,
+  vaultWith as boardVault,
+} from "./canvas-testing.ts";
+import { comeBack, unmountApps } from "./testing.tsx";
 
 afterEach(() => {
   vi.restoreAllMocks();
   unmountApps();
 });
-
-const PATH = "圖/板.canvas";
 
 const file = (id: string, x: number, name: string, more: object = {}) => ({
   id,
@@ -41,30 +44,16 @@ const file = (id: string, x: number, name: string, more: object = {}) => ({
   ...more,
 });
 
-type Files = Parameters<typeof createMemoryVault>[0]["files"];
-
-const vaultWith = (nodes: readonly object[], files: Files, edges: readonly object[] = []) =>
-  createMemoryVault({
-    name: "筆記庫",
-    files: { [PATH]: JSON.stringify({ nodes, edges }), ...files },
-  });
-
-/** Opens the canvas in `vault` at `view`, waiting until it is still; its clock moves only when told. */
-const open = async (vault: MemoryVault, view?: View, path = PATH) => {
-  // Its rows read nothing, as the note list's would.
-  showFileTreeIn(vault.name);
-  if (view !== undefined) keepCanvasPlace(vault.name, notePath(path), view);
-  const clock = createManualClock();
-  const source = fakeVaultSource({ start: { _tag: "Ready", vault } });
-  const { router } = await renderApp(`/n/${path}`, source, { clock });
-  await expect.element(pane()).toBeVisible();
-  await settled();
-  return { clock, router };
-};
+const vaultWith = (
+  nodes: readonly object[],
+  files: Parameters<typeof boardVault>[1],
+  edges: readonly object[] = [],
+) => boardVault({ nodes, edges }, files);
+const open = (vault: MemoryVault, place?: View, path = BOARD_PATH) =>
+  openCanvas(vault, { path, place });
 
 const AT_START: View = { x: -20, y: -20, zoom: 1 };
 
-const pane = () => page.getByRole("region", { name: /^白板/ });
 const article = (id: string) =>
   document.querySelector<HTMLElement>(`[data-card="${id}"]`) ?? panic(`no card ${id}`);
 const bodyOf = (id: string) =>
@@ -83,20 +72,10 @@ const wordsOn = (id: string, words: string): DOMRect => {
   }
   return panic(`${words} are not on ${id}`);
 };
-const card = (id: string) =>
-  canvasSnapshot().cards.find((each) => each.id === id) ?? panic(`no card ${id} in sight`);
-const middleOf = (id: string) => {
-  const { x, y, width, height } = rectInClient(id);
-  return { x: x + width / 2, y: y + height / 2 };
-};
-const middleOfPane = () => {
-  const { x, y, width, height } = canvasSnapshot().pane;
-  return { x: x + width / 2, y: y + height / 2 };
-};
 /** Turns the wheel over the middle of the canvas and waits until it is done; `by` pixels to move, or to zoom with `keys`. */
 const wheel = async (dx: number, dy: number, keys: ["Control"] | [] = []) => {
   const { view } = canvasSnapshot();
-  const { x, y } = middleOfPane();
+  const { x, y } = middleOfRect(canvasSnapshot().pane);
   await mouse.wheel(x, y, dx, dy, keys);
   await expect.poll(() => canvasSnapshot().view).not.toEqual(view);
   await settled();
@@ -104,7 +83,7 @@ const wheel = async (dx: number, dy: number, keys: ["Control"] | [] = []) => {
 /** The notes `vault` was asked for the text of, except the canvas itself. */
 const readsOf = (vault: MemoryVault) => {
   const read = vi.spyOn(vault, "readNote");
-  return () => read.mock.calls.map(([path]) => String(path)).filter((path) => path !== PATH);
+  return () => read.mock.calls.map(([path]) => String(path)).filter((path) => path !== BOARD_PATH);
 };
 
 describe("a note on a card", () => {
@@ -127,7 +106,7 @@ describe("a note on a card", () => {
     const written = vi.spyOn(vault, "writeNote");
     const opened = await open(vault, AT_START);
     await cardsLoaded("a", "b");
-    return { vault, written, ...opened };
+    return { written, ...opened };
   };
 
   test("shows its name and its text as a note does, images too, without a task's ID", async () => {

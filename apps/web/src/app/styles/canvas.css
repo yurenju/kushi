@@ -486,7 +486,7 @@
   }
 }
 
-.canvas-find-detail {
+.canvas-find-where {
   flex-shrink: 0;
   max-inline-size: 45%;
   margin-inline-start: auto;
@@ -524,7 +524,7 @@
     }
   }
 
-  .canvas-find-detail {
+  .canvas-find-where {
     max-inline-size: none;
     margin-inline-start: 0;
     font: var(--ui-body);

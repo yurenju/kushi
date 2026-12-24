@@ -3,13 +3,13 @@ import { type Day, dayLabel, quickDays } from "@kushi/core/core/tasks/index.ts";
 import { DayField } from "./day-field.tsx";
 
 /** Whether `day` is one that `DayChips` has no chip for. */
-export const isOtherDay = (day: Day | null, today: Day): day is Day =>
-  day !== null && quickDays(today).every((quick) => quick.day !== day);
+export const isOtherDay = (day: Day | null | undefined, today: Day): day is Day =>
+  typeof day === "string" && quickDays(today).every((quick) => quick.day !== day);
 
 /** The days a task is put on most, side by side, the one it is on pressed; `children` are the chips after them. */
 export const DayChips = (props: {
   readonly today: Day;
-  readonly day: Day | null;
+  readonly day: Day | null | undefined;
   readonly onChoose: (day: Day) => void;
   readonly children: ReactNode;
 }) => (
@@ -37,7 +37,7 @@ export const DayChips = (props: {
 export const OtherDayChip = (
   props: {
     readonly today: Day;
-    readonly day: Day | null;
+    readonly day: Day | null | undefined;
     readonly onLetGo: (() => void) | undefined;
     /** Clicked to choose a day, with a pointer or by a key. */
     readonly onPick: (byPointer: boolean) => void;
@@ -74,7 +74,8 @@ export const OtherDayChip = (
  */
 export const SheetDays = (props: {
   readonly today: Day;
-  readonly day: Day | null;
+  /** The day now; null for none, undefined where there is no task yet, which none of the chips says. */
+  readonly day: Day | null | undefined;
   /**
    * Whether 不排日期 is a chip of its own, for a task that is there already.
    * Without it, the day chosen is let go of by another tap on it.
@@ -114,7 +115,7 @@ export const SheetDays = (props: {
       {picking !== undefined && (
         <DayField
           today={today}
-          day={day}
+          day={day ?? null}
           withCalendar={picking.withCalendar}
           onChoose={(chosen) => {
             setPicking(undefined);

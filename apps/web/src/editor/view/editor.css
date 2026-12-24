@@ -406,7 +406,9 @@
 .kushi-task-tag:not([data-text])::before {
   position: absolute;
   z-index: 1;
-  padding: 0 var(--space-2);
+  /* Clear of the caret after the text. */
+  margin-inline-start: var(--space-1);
+  padding: 0 var(--space-2) 0 var(--space-1);
   border-radius: var(--radius-full);
   background: var(--paper);
   color: var(--ink-faint);
@@ -440,6 +442,36 @@
 
 .kushi-task-tag:not([data-text]):is(:hover, [aria-expanded="true"])::before {
   color: var(--ink-muted);
+}
+
+/* As much to tap as touch-target, over the text around it but under the other tags. */
+@media (pointer: coarse) {
+  .kushi-task-tag[data-text] {
+    position: relative;
+  }
+
+  .kushi-task-tag[data-text]::before {
+    position: relative;
+    z-index: 2;
+  }
+
+  .kushi-task-tag[data-text]::after {
+    position: absolute;
+    z-index: 1;
+    inset-block: calc((100% - var(--touch-target)) / 2);
+    inset-inline: var(--space-2) 0;
+    cursor: pointer;
+    content: "";
+  }
+
+  /* Only on the line written in: over the tags of the lines around it. */
+  .kushi-task-tag:not([data-text])::before {
+    z-index: 3;
+    border-block: calc((var(--touch-target) - 1lh) / 2) solid transparent;
+    /* Placed as without it, or it would not fit beside the text. */
+    margin-block: calc((1lh - var(--touch-target)) / 2);
+    background-clip: padding-box;
+  }
 }
 
 /* Source that always shows, faint: a divider's ---, a table's |, a fence. */

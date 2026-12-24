@@ -5,8 +5,9 @@ import type { FileVersion, NoteFile, NotePath } from "@kushi/core/core/vault/ind
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { useNotices } from "../notice/notices.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
-import { inPhoneLayout } from "../shell/phone-layout.ts";
+import { inPhoneLayout, usePhoneLayout } from "../shell/phone-layout.ts";
 import { LineTaskMenu } from "../tasks/line-task-menu.tsx";
+import { LineTaskSheet } from "../tasks/line-task-sheet.tsx";
 import { useMatchedRecords } from "../tasks/matched-records.ts";
 import { createTasksOfNote, type LineTaskChoice } from "../tasks/note-tasks.ts";
 import { useTaskStore } from "../tasks/task-store.ts";
@@ -151,6 +152,7 @@ export const NoteEditor = (
     onShown,
     focusBefore,
   ]);
+  const LineTask = usePhoneLayout() ? LineTaskSheet : LineTaskMenu;
   const at = ofDay === undefined ? path : ofDay.madeAt;
   return (
     <>
@@ -168,7 +170,7 @@ export const NoteEditor = (
       )}
       {path !== undefined && <div ref={host} className="note-text-host" />}
       {lineTask !== undefined && (
-        <LineTaskMenu
+        <LineTask
           choice={lineTask}
           clock={clock}
           onClose={() => setLineTask((now) => (now === lineTask ? undefined : now))}

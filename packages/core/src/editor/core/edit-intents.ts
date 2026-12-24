@@ -1,9 +1,9 @@
 import { panic, unreachable } from "../../lib/result/index.ts";
 import { scanBlocks } from "./blocks.ts";
-import { boxCharOf } from "./line-description.ts";
+import { boxCharOf, taskTextFrom } from "./line-description.ts";
 import { linkCompletion } from "./link-completion.ts";
 import { itemMarksOf, reindentItems, taskBoxOf } from "./list-editing.ts";
-import { type NoteText, type Line, type LineEnding, lineAt, parseNoteText } from "./note-text.ts";
+import { type NoteText, type Line, type LineEnding, lineAt } from "./note-text.ts";
 import {
   caret,
   comparePositions,
@@ -12,6 +12,8 @@ import {
   type Position,
   type Selection,
 } from "./selection.ts";
+
+import { parseNote, withLinkApart } from "./task-lines.ts";
 
 /** Everything the editor knows about a note being edited: its text and where the selection is. */
 export type EditorState = { readonly note: NoteText; readonly selection: Selection };
@@ -81,7 +83,7 @@ export type Edit = { readonly state: EditorState; readonly change: LineChange };
 
 /** A state for `text`, with the caret at the start unless a selection is given. */
 export const createState = (text: string, selection: Selection = caret(0, 0)): EditorState => {
-  const note = parseNoteText(text);
+  const note = parseNote(text);
   return { note, selection: checkedSelection(note, selection) };
 };
 
@@ -154,16 +156,22 @@ export const indentsItems = (state: EditorState): boolean => {
   return reindentItems(state.note, start.line, end.line, 1) !== undefined;
 };
 
-/** The raw text the selection covers, line endings included; empty for a caret. */
+/**
+ * The raw text the selection covers, line endings included; empty for a
+ * caret. A task line covered whole, but for its indent, has its ID too.
+ */
 export const selectedText = (state: EditorState): string => {
   const { start, end } = orderedRange(state.selection);
   const lines = state.note.lines.slice(start.line, end.line + 1);
   return lines
     .map((line, i) => {
       const from = i === 0 ? start.column : 0;
-      return i === lines.length - 1
-        ? line.text.slice(from, end.column)
-        : line.text.slice(from) + line.ending;
+      const to = i === lines.length - 1 ? end.column : line.text.length;
+      const covered = line.text.slice(from, to);
+      const whole = to === line.text.length && taskTextFrom(covered) !== undefined;
+      return (
+        covered + (whole ? (line.taskLink ?? "") : "") + (i === lines.length - 1 ? "" : line.ending)
+      );
     })
     .join("");
 };
@@ -223,10 +231,13 @@ const replaceRange = (note: NoteText, start: Position, end: Position, text: stri
   const pieces = text.split(/\r\n|\n/);
   const ending = preferredEnding(note);
   const lastIndex = pieces.length - 1;
-  const replacement: Line[] = pieces.map((piece, i) => ({
-    text: (i === 0 ? before : "") + piece + (i === lastIndex ? after : ""),
-    ending: i === lastIndex ? endLine.ending : ending,
-  }));
+  const replacement = withTaskLinks(
+    pieces.map((piece, i) => ({
+      text: (i === 0 ? before : "") + piece + (i === lastIndex ? after : ""),
+      ending: i === lastIndex ? endLine.ending : ending,
+    })),
+    { before, after, start: lineAt(note, start.line), end: endLine },
+  );
   const lines = note.lines.toSpliced(start.line, end.line - start.line + 1, ...replacement);
   const lastPiece = pieces[lastIndex] ?? "";
   const column = lastPiece.length + (lastIndex === 0 ? before.length : 0);
@@ -234,6 +245,40 @@ const replaceRange = (note: NoteText, start: Position, end: Position, text: stri
     state: { note: { lines }, selection: caret(start.line + lastIndex, column) },
     change: { from: start.line, removed: end.line - start.line + 1, inserted: pieces.length },
   };
+};
+
+/** Whether `text` is a checkbox, with something after its box if `titled`. */
+const isCheckbox = (text: string, titled = false): boolean => {
+  const from = taskTextFrom(text);
+  return from !== undefined && (!titled || text.slice(from).trim() !== "");
+};
+
+/**
+ * `lines`, which take the place of the lines from `start` to `end`, with the
+ * tasks those were linked to. A task stays with its title: on the line that
+ * keeps the start of it, or the one it all went to. A line that is no
+ * checkbox any more is linked to none, and one pasted with an ID is.
+ */
+const withTaskLinks = (
+  lines: readonly Line[],
+  replaced: {
+    readonly before: string;
+    readonly after: string;
+    readonly start: Line;
+    readonly end: Line;
+  },
+): readonly Line[] => {
+  const { before, after, start, end } = replaced;
+  const last = lines.length - 1;
+  const whole = start === end && last > 0 && !isCheckbox(before, true) && isCheckbox(start.text);
+  const endsIn = whole ? start : start === end ? undefined : end;
+  return lines.map((line, index) => {
+    if (!isCheckbox(line.text)) return line;
+    const first = index === 0 && !whole && isCheckbox(before + (start === end ? after : ""));
+    const taskLink =
+      (first ? start.taskLink : undefined) ?? (index === last ? endsIn?.taskLink : undefined);
+    return taskLink === undefined ? withLinkApart(line) : { ...line, taskLink };
+  });
 };
 
 /**
@@ -281,7 +326,8 @@ const breakInItem = (note: NoteText, start: Position, end: Position): Edit => {
 const toggleTask = (state: EditorState, line: number): Edit => {
   const task = taskBoxOf(state.note, line);
   if (task === undefined) return unchanged(state);
-  const { text, ending } = lineAt(state.note, line);
+  const toggledLine = lineAt(state.note, line);
+  const { text } = toggledLine;
   const inside = task.box.from + 1;
   const toggled =
     text.slice(0, inside) +
@@ -289,7 +335,7 @@ const toggleTask = (state: EditorState, line: number): Edit => {
     text.slice(inside + 1);
   return {
     state: {
-      note: { lines: state.note.lines.toSpliced(line, 1, { text: toggled, ending }) },
+      note: { lines: state.note.lines.with(line, { ...toggledLine, text: toggled }) },
       selection: state.selection,
     },
     change: { from: line, removed: 1, inserted: 1 },
@@ -304,7 +350,7 @@ const reindent = (state: EditorState, direction: 1 | -1): Edit => {
   if (reindented === undefined) return unchanged(state);
   const lines = note.lines.map((line, index) => {
     const changed = reindented[index - start.line];
-    return changed === undefined ? line : { text: changed.text, ending: line.ending };
+    return changed === undefined ? line : { ...line, text: changed.text };
   });
   const moved = ({ line, column }: Position): Position => ({
     line,

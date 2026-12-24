@@ -141,7 +141,9 @@ export const changesText = (before: EditorState, { state, change }: Edit): boole
   for (let index = change.from; index < change.from + change.removed; index++) {
     const old = before.note.lines[index];
     const now = state.note.lines[index];
-    if (old?.text !== now?.text || old?.ending !== now?.ending) return true;
+    if (old?.text !== now?.text || old?.ending !== now?.ending || old?.taskLink !== now?.taskLink) {
+      return true;
+    }
   }
   return false;
 };

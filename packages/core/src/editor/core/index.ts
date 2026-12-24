@@ -46,6 +46,18 @@ export {
 } from "./line-description.ts";
 export { type LinkQuery, linkQueryAt } from "./link-completion.ts";
 export { taskBoxOf } from "./list-editing.ts";
+export {
+  type Checkbox,
+  checkboxOf,
+  linkTask,
+  parseNote,
+  setTaskLines,
+  type TaskLine,
+  type TaskLineChange,
+  taskIdOfLine,
+  taskLinesOf,
+  withLineReplaced,
+} from "./task-lines.ts";
 export { describeNoteLine, noteContextOf } from "./note-context.ts";
 export {
   openingMarkLineStart,
@@ -95,3 +107,4 @@ export {
   InvalidHeading,
   parseHeading,
 } from "./append.ts";
+export { type Alignment, alignTaskLines, followTasks, type Matched } from "./align-tasks.ts";

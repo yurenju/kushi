@@ -313,6 +313,14 @@ const listMarkEnd = (text: string): number | undefined => {
 export const textOpeningMarkEnd = (text: string): number | undefined =>
   headingMarkEnd(text) ?? listMarkEnd(text);
 
+/**
+ * Where the text of a checkbox starts, after its box and the spaces that
+ * follow it, or undefined when `text` is none. Only the line's own text is
+ * read, as in `textOpeningMarkEnd`.
+ */
+export const taskTextFrom = (text: string): number | undefined =>
+  listMarksOf(text, quoteMarksOf(text)?.spans.at(-1)?.to ?? 0)?.task?.textFrom;
+
 /** The marks a list item starts with, as `listMarksOf` reads them. */
 type ListMarks = {
   /** The indent before the marker. */

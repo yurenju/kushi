@@ -1,0 +1,130 @@
+import { describe, expect, test } from "vitest";
+import * as fc from "fast-check";
+import {
+  addTask,
+  changeTask,
+  emptyTasksFile,
+  mergeTasks,
+  type TaskEdit,
+  type TasksFile,
+} from "../../core/tasks/index.ts";
+import { alignTaskLines, followTasks, type Matched } from "./align-tasks.ts";
+import { createState } from "./edit-intents.ts";
+import { serializeNoteText } from "./note-text.ts";
+import { setTaskLines, taskLinesOf } from "./task-lines.ts";
+
+let stamps = 0;
+const stamp = () => ({ at: new Date(2026, 0, 1, 0, 0, ++stamps), changeId: `c${stamps}` });
+const store = (title: string, edit: TaskEdit = {}) =>
+  changeTask(
+    addTask(emptyTasksFile, { id: "t-1", title, day: null }, stamp()),
+    "t-1",
+    edit,
+    stamp(),
+  );
+
+/** Aligns a note with a tasks file, as opening it does. */
+const align = (text: string, file: TasksFile, matched: Matched, held: readonly number[] = []) => {
+  const state = createState(text);
+  const aligned = alignTaskLines(taskLinesOf(state.note), file, matched, new Set(held));
+  return {
+    text: serializeNoteText(setTaskLines(state, aligned.lines).state.note),
+    file: aligned.edits.reduce((now, { id, edit }) => changeTask(now, id, edit, stamp()), file),
+    edits: aligned.edits.map(({ edit }) => edit),
+    matched: aligned.matched,
+  };
+};
+const was = (title: string, status: "open" | "done" = "open"): Matched =>
+  new Map([["t-1", { title, status }]]);
+
+describe("what a line and its task come to", () => {
+  test.each<[string, string, TaskEdit, Matched, string, TaskEdit[]]>([
+    ["nothing changed", "- [ ] 甲", {}, was("甲"), "- [ ] 甲", []],
+    ["the task changed", "- [ ] 甲", { status: "done", title: "乙" }, was("甲"), "- [x] 乙", []],
+    [
+      "the line changed",
+      "- [x] 乙",
+      {},
+      was("甲"),
+      "- [x] 乙",
+      [{ title: "乙" }, { status: "done" }],
+    ],
+    ["both, to the same", "- [x] 甲", { status: "done" }, was("甲"), "- [x] 甲", []],
+    [
+      "both, to different things: the task wins, the line's is in its history",
+      "- [ ] 乙",
+      { title: "丙" },
+      was("甲"),
+      "- [ ] 丙",
+      [{ title: "乙" }, { title: "丙" }],
+    ],
+    [
+      "the title here, the status there: both are kept",
+      "- [ ] 乙",
+      { status: "done" },
+      was("甲"),
+      "- [x] 乙",
+      [{ title: "乙" }],
+    ],
+    ["no record: the task wins", "- [x] 乙", {}, new Map(), "- [ ] 甲", []],
+    ["the title emptied: the task keeps its own", "- [ ] ", {}, was("甲"), "- [ ] ", []],
+    ["emptied, and changed there", "- [ ] ", { title: "乙" }, was("甲"), "- [ ] 乙", []],
+  ])("%s", (_, line, there, matched, after, edits) => {
+    const result = align(`${line} ^t-1`, store("甲", there), matched);
+    expect(result.text).toBe(`${after} ^t-1`);
+    expect(result.edits).toEqual(edits);
+    // Once aligned, there is nothing more to do.
+    const again = align(result.text, result.file, result.matched);
+    expect([again.text, again.edits]).toEqual([result.text, []]);
+  });
+
+  test("a deleted task and one not in the store leave their lines alone", () => {
+    const text = "- [x] 乙 ^t-1\n- [x] 丙 ^t-2";
+    const result = align(text, store("甲", { deleted: true }), was("甲"));
+    expect([result.text, result.edits]).toEqual([text, []]);
+  });
+
+  test("two lines of one task change together", () => {
+    const result = align("- [x] 甲 ^t-1\n1. [ ] 甲 ^t-1", store("甲"), was("甲"));
+    expect(result.text).toBe("- [x] 甲 ^t-1\n1. [x] 甲 ^t-1");
+    expect(result.edits).toEqual([{ status: "done" }]);
+  });
+
+  test("a title being typed waits, its status does not", () => {
+    const typing = align("- [x] 甲乙 ^t-1", store("甲", { title: "丙" }), was("甲"), [0]);
+    expect(typing.text).toBe("- [x] 甲乙 ^t-1");
+    expect(typing.edits).toEqual([{ status: "done" }]);
+    const left = align(typing.text, typing.file, typing.matched);
+    expect(left.text).toBe("- [x] 丙 ^t-1");
+    expect(left.edits).toEqual([{ title: "甲乙" }, { title: "丙" }]);
+  });
+});
+
+test("the text of a note follows its tasks, byte for byte elsewhere", () => {
+  const text = "\uFEFF甲\r\n- [ ] 舊 ^t-1  \r\n```\n- [ ] 舊 ^t-1\n```\n- [ ] 沒連\n";
+  expect(followTasks(text, store("新", { status: "done" }))).toBe(
+    "\uFEFF甲\r\n- [x] 新 ^t-1  \r\n```\n- [ ] 舊 ^t-1\n```\n- [ ] 沒連\n",
+  );
+});
+
+test("two devices that each changed a line come to the same, whichever file arrives first", () => {
+  const titles = fc.constantFrom("甲", "乙", "丙");
+  const status = fc.constantFrom<"open" | "done" | "cancelled">("open", "done", "cancelled");
+  const said = fc.record({ title: titles, status });
+  const box = { open: " ", done: "x", cancelled: "-" };
+  const textOf = ({ title, status: is }: { title: string; status: keyof typeof box }) =>
+    `- [${box[is]}] ${title} ^t-1`;
+  fc.assert(
+    fc.property(said, said, (here, there) => {
+      const start = store("甲");
+      const a = align(textOf(here), start, was("甲"));
+      const b = align(textOf(there), start, was("甲"));
+      const merged = mergeTasks(a.file, b.file);
+      // Each note is as its own device left it; the tasks are both devices'.
+      const nowA = align(a.text, merged, a.matched);
+      const nowB = align(b.text, merged, b.matched);
+      expect(nowA.text).toBe(nowB.text);
+      expect([nowA.edits, nowB.edits]).toEqual([[], []]);
+    }),
+  );
+});

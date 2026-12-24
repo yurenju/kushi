@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { cspHeaders } from "./app-csp.ts";
 import { findProblems } from "./verify-dist.ts";
 
 const manifest = {
@@ -11,12 +12,13 @@ const manifest = {
   ],
 };
 
+const INDEX_HTML =
+  '<script>applyTheme()</script><script type="module" crossorigin src="/assets/index-abc.js"></script><link rel="manifest" href="/manifest.webmanifest">';
+
 const installableDist = (): Map<string, string> =>
   new Map([
-    [
-      "index.html",
-      '<script type="module" crossorigin src="/assets/index-abc.js"></script><link rel="manifest" href="/manifest.webmanifest">',
-    ],
+    ["index.html", INDEX_HTML],
+    ["_headers", cspHeaders(INDEX_HTML)],
     ["assets/index-abc.js", "start()"],
     ["assets/index-abc.js.map", '{"version":3}'],
     ["manifest.webmanifest", JSON.stringify(manifest)],
@@ -114,5 +116,48 @@ describe("findProblems", () => {
     const dist = installableDist();
     dist.set("sw.js", 'precacheAndRoute([{url:"assets/index-abc.js.map",revision:null}])');
     expect(findProblems(dist)).toEqual(["sw.js precaches a source map (assets/index-abc.js.map)"]);
+  });
+
+  test("reports a build without the app's Content-Security-Policy", () => {
+    const dist = installableDist();
+    dist.delete("_headers");
+    expect(findProblems(dist)).toEqual([
+      "_headers gives the app no Content-Security-Policy (scripts/app-csp.ts)",
+    ]);
+  });
+
+  test("reports a policy kept for some paths only", () => {
+    const dist = installableDist();
+    dist.set("_headers", cspHeaders(INDEX_HTML).replace("/*", "/index.html"));
+    expect(findProblems(dist)).toEqual([
+      "_headers gives the app no Content-Security-Policy (scripts/app-csp.ts)",
+    ]);
+  });
+
+  test("reports an inline script changed after the policy was made: the browser would not run it", () => {
+    const dist = installableDist();
+    dist.set("index.html", INDEX_HTML.replace("applyTheme()", "applyOtherTheme()"));
+    expect(findProblems(dist)).toEqual([
+      expect.stringMatching(
+        /^_headers does not allow an inline script of index\.html: its script-src has no 'sha256-.+'$/,
+      ),
+    ]);
+  });
+
+  test("reports a policy that lets any inline script run", () => {
+    const dist = installableDist();
+    dist.set(
+      "_headers",
+      cspHeaders(INDEX_HTML).replace("script-src 'self'", "script-src 'self' 'unsafe-inline'"),
+    );
+    expect(findProblems(dist)).toEqual(["_headers allows 'unsafe-inline' in script-src"]);
+  });
+
+  test("reports a line of _headers longer than Cloudflare reads", () => {
+    const dist = installableDist();
+    dist.set("_headers", cspHeaders(INDEX_HTML).replace("img-src", `img-src ${"x".repeat(2000)}`));
+    expect(findProblems(dist)).toEqual([
+      "_headers has a line longer than the 2000 characters Cloudflare allows",
+    ]);
   });
 });

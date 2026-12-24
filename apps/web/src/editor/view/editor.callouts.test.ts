@@ -227,11 +227,13 @@ describe("the source of a callout", () => {
       await view.settled();
       at.push(view.state().selection.focus);
     }
-    expect(at).toEqual([
+    // The column on the last line is the browser's: Firefox comes back to the
+    // one ↓ started from, Chromium goes on from the start of the text.
+    expect(at.slice(0, 2)).toEqual([
       { line: 1, column: 9 },
       { line: 2, column: 2 },
-      { line: 3, column: 1 },
     ]);
+    expect(at[2]?.line).toBe(3);
     // As in any quote, ↑ may stop at the `>` of the line it leaves.
     const lines = new Set<number>();
     for (let press = 0; press < 5; press++) {

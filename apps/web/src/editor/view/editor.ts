@@ -19,6 +19,7 @@ import {
   type History,
   type LineChange,
   openingMarkEnd,
+  hangingTextEnd,
   openingMarkLineStart,
   indentsItems,
   isCollapsed,
@@ -749,7 +750,10 @@ export const mountEditor = (
    * edge of source that is still hidden, where the browser would skip or stop
    * short of it. Undefined leaves the move to the browser.
    */
-  const motionTarget = (motion: Motion, selection: Selection): Position | undefined => {
+  const motionTarget = (
+    motion: "left" | "right" | "lineStart",
+    selection: Selection,
+  ): Position | undefined => {
     const { focus } = selection;
     if (motion === "lineStart") {
       const markEnd = openingMarkEnd(state.note, focus.line);
@@ -775,8 +779,25 @@ export const mountEditor = (
     selection.focus.line === 0 &&
     onSameRow(element, selection.focus, caretAt(0, 0).focus);
 
+  /**
+   * End from the hanging text a line starts with. Chromium takes the end of
+   * the hanging text for the end of the row, so the move starts where the
+   * line's text does. The browser still makes it: only it can put the caret
+   * at the end of a wrapped row, which is the same position as the start of
+   * the next one. Returns false when the caret is not in hanging text.
+   */
+  const moveToLineEnd = (selection: Selection, extend: boolean): boolean => {
+    const { anchor, focus } = selection;
+    const textStart = hangingTextEnd(state.note, focus.line);
+    if (textStart === 0 || focus.column > textStart) return false;
+    writeDomSelection(element, { anchor, focus: { ...focus, column: textStart } });
+    document.getSelection()?.modify(extend ? "extend" : "move", "forward", "lineboundary");
+    return true;
+  };
+
   const onMotion = (motion: Motion, extend: boolean): boolean => {
     const { selection } = syncedState();
+    if (motion === "lineEnd") return moveToLineEnd(selection, extend);
     if (motion === "up") {
       if (extend || options.onUpFromTop === undefined || !leavesUp(selection)) return false;
       return options.onUpFromTop();

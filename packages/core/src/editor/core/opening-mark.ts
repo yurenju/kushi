@@ -35,7 +35,7 @@ const HANGING_ROLES: ReadonlySet<SpanRole> = new Set<SpanRole>([
  * item's number and a continuation line's indent hang too, though they are
  * always drawn as written.
  */
-const hangingTextEnd = (note: NoteText, line: number): number => {
+export const hangingTextEnd = (note: NoteText, line: number): number => {
   const { spans } = describeNoteLine(note, line);
   const text = spans.find((span) => !HANGING_ROLES.has(span.role));
   return text?.from ?? spans.at(-1)?.to ?? 0;

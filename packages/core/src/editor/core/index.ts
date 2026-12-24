@@ -80,6 +80,7 @@ export {
   noteContextOf,
 } from "./note-context.ts";
 export {
+  hangingTextEnd,
   openingMarkLineStart,
   openingMarkEnd,
   linesShowingCalloutSource,

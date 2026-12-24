@@ -86,6 +86,8 @@ export const createTasksOfNote = (options: {
         if (on === undefined || checkbox === undefined) return;
         const task = taskOf(taskIdOfLine(on.state().note, line));
         chosenFrom = tag;
+        // A checkbox just written: the tasks may not have been read yet.
+        if (store.getSnapshot().off?._tag === "NotRead") void store.read();
         openChoice({
           tag,
           byPointer,
@@ -108,8 +110,11 @@ export const createTasksOfNote = (options: {
     },
     follow: (followed) => {
       view = followed;
-      const hasTasks = taskLinesOf(followed.state().note).length > 0;
-      if (hasTasks || store.getSnapshot().off?._tag === "NotRead") void store.read();
+      const { note } = followed.state();
+      const notRead = store.getSnapshot().off?._tag === "NotRead";
+      const hasCheckbox = note.lines.some((_, line) => checkboxOf(note, line) !== undefined);
+      // Most notes have nothing to do with tasks: opening one is one read.
+      if (taskLinesOf(note).length > 0 || (notRead && hasCheckbox)) void store.read();
       const closeIfGone = () => {
         if (chosenFrom === undefined || chosenFrom.isConnected) return;
         chosenFrom = undefined;

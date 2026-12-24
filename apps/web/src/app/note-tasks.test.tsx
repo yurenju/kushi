@@ -254,3 +254,13 @@ test("while tasks cannot be changed the choice says why, and the note is written
   expect(noteText(vault)).toBe("- [ ] 買票了");
   expect(vault.textOf(taskStorePath)).toBe("不是 JSON");
 });
+
+test("a checkbox written where there was none can be a task, the tasks read then", async () => {
+  const { vault, clock } = await openNote("正文");
+  await caretOn(0);
+  await userEvent.keyboard("{Enter}- [[ ] 買票{Control>}{Enter}{/Control}");
+  await item("不排日期").click();
+  await expect.poll(tags).toEqual([undefined, "沒排日期"]);
+  await saved(clock);
+  expect(noteText(vault)).toMatch(/^正文\n- \[ \] 買票 \^t-/);
+});

@@ -29,7 +29,8 @@ export type OpenNote = {
 
 /**
  * The changes of a note closed before they could be written (over the
- * vault's size limit), for the next editor on it to start from.
+ * vault's size limit, or the note not made yet), for the next editor on it
+ * to start from.
  */
 export type Unwritten = {
   readonly text: string;

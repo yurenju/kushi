@@ -279,6 +279,21 @@ describe("writing makes the note", () => {
   });
 });
 
+test("the note made here deleted elsewhere, 今天 is an empty day again", async () => {
+  const { vault, clock, router } = await openAppOn(diary(), DAY);
+  await ready();
+  await typeOn("早");
+  clock.advance(1000);
+  await expect.poll(() => addressOf(router)).toBe(`/n/${NOTE}`);
+  vault.deleteOutside(NOTE);
+  comeBack();
+  await expect.poll(notices).toContain("已經不在原來的位置");
+  await userEvent.click(entry());
+  await expect.element(hint()).toBeVisible();
+  expect(addressOf(router)).toBe(DAY);
+  await expect.poll(editorText).toBe("");
+});
+
 describe("subfolders", () => {
   test.each([
     ["year", "日記/2026/2026-12-23.md"],

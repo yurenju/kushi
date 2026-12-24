@@ -230,14 +230,29 @@ const NoteOrDay = (): ReactNode => {
     select: ({ params }) => params.day,
   });
   /** The note made on a day's page, for as long as that page is on screen. */
-  const [made, setMade] = useState<{ readonly day: Day; readonly path: NotePath } | undefined>(
-    undefined,
-  );
-  if (made !== undefined && raw !== made.path && dayNamed !== made.day) setMade(undefined);
+  const [made, setMade] = useState<
+    | {
+        readonly day: Day;
+        readonly path: NotePath;
+        /** Whether the address became the note's yet. */
+        readonly arrived: boolean;
+      }
+    | undefined
+  >(undefined);
+  /** Counts the days' pages left for another, the same day's too: each has an editor of its own. */
+  const [pagesLeft, setPagesLeft] = useState(0);
+  if (made !== undefined) {
+    if (raw === made.path) {
+      if (!made.arrived) setMade({ ...made, arrived: true });
+    } else if (made.arrived || dayNamed !== made.day) {
+      setMade(undefined);
+      setPagesLeft(pagesLeft + 1);
+    }
+  }
   const day = dayNamed ?? (raw === made?.path ? made?.day : undefined);
   const onMade = useCallback(
     (path: NotePath) => {
-      if (day !== undefined) setMade({ day, path });
+      if (day !== undefined) setMade({ day, path, arrived: false });
     },
     [day],
   );
@@ -245,7 +260,7 @@ const NoteOrDay = (): ReactNode => {
   if (!isDay(day)) return <NoNote key={day}>找不到筆記</NoNote>;
   return (
     <DayPage
-      key={day}
+      key={`${day} ${pagesLeft}`}
       day={day}
       atDay={dayNamed !== undefined}
       madeAt={made?.day === day ? made.path : undefined}

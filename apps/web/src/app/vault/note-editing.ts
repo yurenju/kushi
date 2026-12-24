@@ -121,8 +121,8 @@ export type NewNote = {
   >;
   /** The note is at `path` now, in the editor still open: made there, or `found` there by `BlankNote.show`. */
   readonly made: (path: NotePath, found: boolean) => void;
-  /** Told once the editor is there. */
-  readonly opened: (blank: BlankNote) => void;
+  /** Told once the editor is there, and with undefined once it goes. */
+  readonly opened: (blank: BlankNote | undefined) => void;
   /** Nothing is written in the editor any more, nor being composed: what was is taken back. */
   readonly blankAgain: () => void;
   /** Opens the note not made yet again, to change what was written. */
@@ -691,6 +691,7 @@ export const editAndSave = (
 
   return () => {
     host.removeEventListener("compositionend", onCompositionEnd);
+    newNote?.opened(undefined);
     removeOpenNote();
     stopChecking();
     links.close();

@@ -1,7 +1,9 @@
 // 今天 with no folder for the daily notes, or one gone from the vault; and on a phone.
 import { act } from "react";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { VaultAccessFailed } from "@kushi/core/core/vault/index.ts";
+import { err } from "@kushi/core/lib/result/index.ts";
 import { inChromium } from "../editor/view/testing.ts";
 import { openAppOn, taskTitles } from "./tasks/testing.ts";
 import { editor } from "./typing-testing.ts";
@@ -121,6 +123,27 @@ describe("with the folder gone from the vault", () => {
     expect(editorText()).toBe("別弄丟");
     await expect.poll(notices).toBe("");
   });
+});
+
+test("the folder unset with the empty editor open, then one chosen that has the day's note, shows it", async () => {
+  const { vault, router } = await openAppOn(diary({ "日誌/2026-12-23.md": "在日誌\n" }), DAY);
+  await ready();
+  vault.writeOutside(SETTINGS, settings({}));
+  comeBack();
+  await expect.element(page.getByText(NEEDED)).toBeVisible();
+  await chooseFolder("日誌");
+  await expect.poll(editorText).toBe("在日誌");
+  await expect.poll(() => addressOf(router)).toBe("/n/日誌/2026-12-23.md");
+});
+
+test("the vault not listed, the day and its tasks are there all the same", async () => {
+  const vault = diary();
+  vi.spyOn(vault, "listTree").mockImplementation(async () =>
+    err(new VaultAccessFailed("no permission")),
+  );
+  await openAppOn(vault, DAY);
+  await expect.element(page.getByRole("heading", { level: 1, name: "2026-12-23" })).toBeVisible();
+  await expect.poll(taskTitles).toEqual(["訂旅館"]);
 });
 
 test("settings that cannot be read are said so, and 再試一次 reads them", async () => {

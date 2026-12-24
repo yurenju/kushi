@@ -1,16 +1,26 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, linkOptions, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
-import { localDay } from "@kushi/core/core/tasks/index.ts";
+import { type Day, localDay } from "@kushi/core/core/tasks/index.ts";
 import { useVaultSettings } from "../settings/vault-settings.ts";
 import { useToday } from "../tasks/use-today.ts";
-import { dailyNotePlace, useDailyNotePlace } from "../vault/daily-note-place.ts";
+import {
+  type DailyNotePlace,
+  dailyNotePlace,
+  useDailyNotePlace,
+} from "../vault/daily-note-place.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 
+/** Where today opens: its daily note when that is known to be there, the day otherwise. */
+const todayAt = (day: Day, place: DailyNotePlace) =>
+  place._tag === "There"
+    ? linkOptions({ to: "/n/$", params: { _splat: place.path } })
+    : linkOptions({ to: "/day/$day", params: { day } });
+
 /**
- * A link to today: to its daily note when that is known to be there, so
+ * A link to today: on its daily note's own address when there is one, so
  * that it is the current item while the note is open and pressing it there
- * changes nothing; to the day otherwise.
+ * changes nothing.
  */
 export const TodayLink = (props: {
   readonly clock: Clock;
@@ -21,11 +31,7 @@ export const TodayLink = (props: {
   const { clock, ...rest } = props;
   const day = useToday(clock);
   const place = useDailyNotePlace(day);
-  return place._tag === "There" ? (
-    <Link to="/n/$" params={{ _splat: place.path }} {...rest} />
-  ) : (
-    <Link to="/day/$day" params={{ day }} {...rest} />
-  );
+  return <Link {...todayAt(day, place)} {...rest} />;
 };
 
 /** What the command 今天 does: opens the day it is as it runs, as `TodayLink` does. */
@@ -36,8 +42,6 @@ export const useOpenToday = (clock: Clock): (() => void) => {
   return () => {
     const day = localDay(clock.now());
     const place = dailyNotePlace(day, settings.getSnapshot(), listing.files(), listing.folders());
-    void (place._tag === "There"
-      ? navigate({ to: "/n/$", params: { _splat: place.path } })
-      : navigate({ to: "/day/$day", params: { day } }));
+    void navigate(todayAt(day, place));
   };
 };

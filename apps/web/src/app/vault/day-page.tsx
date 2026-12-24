@@ -1,5 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dayNamed } from "@kushi/core/core/daily-notes/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
@@ -63,7 +63,7 @@ export const DayPage = (props: {
   }
   /** Whether the editor turned to a note made elsewhere: there is nothing to say of it then. */
   const [found, setFound] = useState(false);
-  /** The editor, last told; undefined while there was none. */
+  /** The editor; undefined while there is none. */
   const editor = useRef<BlankNote | undefined>(undefined);
 
   // A note of this day just left is written, and listed, first: it may be what makes it.
@@ -152,30 +152,28 @@ export const DayPage = (props: {
     },
     [recentNotes, onMade],
   );
-  const opened = useCallback((blank: BlankNote) => {
+  const opened = useCallback((blank: BlankNote | undefined) => {
     editor.current = blank;
   }, []);
   const openAgain = useCallback(
     () => void router.navigate({ to: "/day/$day", params: { day } }),
     [router, day],
   );
+  const newNote = useMemo(
+    (): NewNote => ({ place, made, opened, blankAgain, openAgain }),
+    [place, made, opened, blankAgain, openAgain],
+  );
 
+  const failed = useSyncExternalStore(listing.subscribeNoteListFiles, listing.failed);
+  // Nothing is known of the vault's files: the list beside says so.
+  if (now._tag === "NotKnown" && failed) return <DayWithoutNote day={day} said={undefined} />;
   if (shown._tag === "NotKnown" || shown._tag === "There" || said === undefined) return null;
   if (writingAt === undefined) return <DayWithoutNote day={day} said={said} />;
   return (
     <NoteEditor
       key={writingAt}
       path={writingAt}
-      ofDay={{
-        day,
-        madeAt,
-        said: found ? undefined : said,
-        place,
-        made,
-        opened,
-        blankAgain,
-        openAgain,
-      }}
+      ofDay={{ day, madeAt, said: found ? undefined : said, newNote }}
     />
   );
 };

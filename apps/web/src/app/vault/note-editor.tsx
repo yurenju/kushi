@@ -2,6 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { type Day, weekdayOf } from "@kushi/core/core/tasks/index.ts";
 import type { FileVersion, NoteFile, NotePath } from "@kushi/core/core/vault/index.ts";
+import { panic } from "@kushi/core/lib/result/index.ts";
 import { useNotices } from "../notice/notices.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
@@ -31,21 +32,26 @@ const DayName = (props: { readonly day: Day }) => {
   );
 };
 
-/** A day with nowhere to make its note: its name, its tasks, and what is in the way. */
-export const DayWithoutNote = (props: { readonly day: Day; readonly said: PlaceToSay }) => {
+/** A day with nowhere to make its note: its name, its tasks, and what is in the way, when that is known. */
+export const DayWithoutNote = (props: {
+  readonly day: Day;
+  readonly said: PlaceToSay | undefined;
+}) => {
   const { clock } = useSaving();
   return (
     <>
       <DayName day={props.day} />
       <DailyTasks day={props.day} clock={clock} />
-      <DayNotePlace day={props.day} place={props.said} />
+      {props.said !== undefined && <DayNotePlace day={props.day} place={props.said} />}
     </>
   );
 };
 
 /** A daily note not made yet, and once it is, in the same editor. */
-export type NoteOfDay = NewNote & {
+export type NoteOfDay = {
   readonly day: Day;
+  /** How it is made; another one mounts the editor again. */
+  readonly newNote: NewNote;
   /** Where the note was made; undefined until then. */
   readonly madeAt: NotePath | undefined;
   /** Where it will be, or what is in the way of making it; undefined for one found, not made here. */
@@ -81,7 +87,7 @@ export const NoteEditor = (
   const router = useRouter();
   const recorder = useRecorder();
   const { path, file, onShown, ofDay } = props;
-  const { place, made, opened, blankAgain, openAgain } = ofDay ?? {};
+  const newNote = ofDay?.newNote;
   const dailyOf = useDailyNoteDay(path);
   const day = ofDay?.day ?? dailyOf;
   useEffect(() => {
@@ -107,16 +113,7 @@ export const NoteEditor = (
       onShown?.();
       return close;
     }
-    if (
-      place === undefined ||
-      made === undefined ||
-      opened === undefined ||
-      blankAgain === undefined ||
-      openAgain === undefined
-    ) {
-      return undefined;
-    }
-    const newNote = { place, made, opened, blankAgain, openAgain };
+    if (newNote === undefined) return panic("an editor on neither a note nor a day");
     const close = editAndSave(host.current, { vault, path, newNote }, services);
     // Ready to be written in; on a phone the keyboard would cover the tasks.
     if (!inPhoneLayout() && !typingElsewhere()) openNotes.get(path)?.focusAtStart();
@@ -125,11 +122,7 @@ export const NoteEditor = (
     vault,
     path,
     file,
-    place,
-    made,
-    opened,
-    blankAgain,
-    openAgain,
+    newNote,
     autosaves,
     clock,
     openNotes,

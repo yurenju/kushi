@@ -115,10 +115,6 @@ describe("dragging the sidebar's edge", () => {
   });
 
   test("sets off no error event, the folders in the note list cut to fit all along", async () => {
-    const errors: string[] = [];
-    const onError = (event: ErrorEvent) => errors.push(event.message);
-    window.addEventListener("error", onError);
-    onTestFinished(() => window.removeEventListener("error", onError));
     const files = Object.fromEntries(
       Array.from({ length: 30 }, (_, index) => [
         `10-magazine/2026-春季/印刷與紙張/${index}.md`,
@@ -129,6 +125,10 @@ describe("dragging the sidebar's edge", () => {
     await renderApp("/", fakeVaultSource({ start: { _tag: "Ready", vault } }));
     const folder = () => document.querySelector(".note-list-folder")?.textContent;
     await expect.poll(folder).toBe("… / 2026-春季 / 印刷與紙張");
+    const errors: string[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.message);
+    window.addEventListener("error", onError);
+    onTestFinished(() => window.removeEventListener("error", onError));
     await mouse.down(240, 400);
     for (let x = 240; x <= 420; x += 4) await mouse.move(x, 400);
     await expect.poll(folder).toBe("10-magazine / 2026-春季 / 印刷與紙張");

@@ -100,7 +100,9 @@ export const createExceptionLog = ({
   return {
     caught(error, from, event) {
       const name = exceptionNameOf(error, event?.message);
-      const thrownAt = event?.thrownAt;
+      // The browser's notice is not thrown anywhere: it gives the page's
+      // address, which can hold a folder's name.
+      const thrownAt = name === "ResizeObserverLoop" ? undefined : event?.thrownAt;
       const frames = framesOf(error);
       const stack = frames.length > 0 ? frames : thrownAt === undefined ? undefined : [thrownAt];
       const same = JSON.stringify([from, name, stack]);

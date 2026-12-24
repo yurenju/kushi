@@ -29,6 +29,17 @@ export const startComposition = (state: EditorState): Composition => {
 };
 
 /**
+ * Marks the line being composed on as having text or not, for editor.css to
+ * give a blank line the height of text. Only the attribute changes: touching
+ * the text would break off the composition. The mark goes when the
+ * composition ends and the line is drawn again.
+ */
+export const showComposedText = (root: HTMLElement, { start }: Composition): void => {
+  const line = lineElementsOf(root)[start.line];
+  line?.toggleAttribute("data-composed", lineTextOf(line).trim() !== "");
+};
+
+/**
  * The edit a composition made to the model, read back from the DOM the
  * browser edited, and which line elements to redraw so the DOM is the
  * model's again. The edit's change counts the model's lines; `redraw`

@@ -35,7 +35,12 @@ import {
   undo,
 } from "@kushi/core/editor/core/index.ts";
 import { createCaret, type TypingArea } from "./caret.ts";
-import { type Composition, endComposition, startComposition } from "./composition.ts";
+import {
+  type Composition,
+  endComposition,
+  showComposedText,
+  startComposition,
+} from "./composition.ts";
 import {
   LINE_CLASS,
   lineElementsOf,
@@ -555,6 +560,11 @@ export const mountEditor = (
       state = syncedState();
       selectionMoved();
       composition = startComposition(state);
+    },
+    onComposed: () => {
+      if (composition === undefined) return;
+      showComposedText(element, composition);
+      caret.update();
     },
     onCompositionEnd: () => {
       if (composition === undefined) return;

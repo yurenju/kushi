@@ -28,8 +28,10 @@
  * Its selected line break is drawn as tall as the font, taller than the line,
  * so clip it to the line or it overlaps the lines around it and the
  * see-through selection colour shows darker where it doubles up.
+ * Text being composed on it makes it as tall as text at once, not only when
+ * the composition ends and the line is drawn again (see showComposedText).
  */
-.kushi-line[data-kind="blank"] {
+.kushi-line[data-kind="blank"]:not([data-composed]) {
   line-height: var(--paragraph-gap);
   overflow: clip;
 }

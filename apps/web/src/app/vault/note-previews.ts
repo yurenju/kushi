@@ -4,12 +4,12 @@ import { type VaultFiles, vaultFilesOf } from "@kushi/core/core/links/index.ts";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import type { NotePath, Vault } from "@kushi/core/core/vault/index.ts";
 import { previewOf } from "@kushi/core/editor/core/index.ts";
-import { panic } from "@kushi/core/lib/result/index.ts";
-import type { Capabilities, ExtendedCapabilities } from "@kushi/core/sync/capabilities.ts";
-import { remoteOf } from "../../adapters/remote-vault.ts";
+import { panic, unreachable } from "@kushi/core/lib/result/index.ts";
+import type { Capabilities } from "@kushi/core/sync/capabilities.ts";
 import type { ThumbnailCache } from "../../adapters/thumbnail-cache.ts";
 import { thumbnailSource } from "../../adapters/thumbnail-source.ts";
-import { createReadsByVersion, type ListedVersions, type ReadAt } from "./reads-by-version.ts";
+import { createListedVersions, createNoteReads, onReachedAgain } from "./note-reads.ts";
+import { createReadsByVersion } from "./reads-by-version.ts";
 import type { VaultListing } from "./vault-listing.ts";
 
 /** What a note's row shows of its text. */
@@ -47,12 +47,6 @@ type NoteRead = {
   readonly text: string | undefined;
 };
 
-/** How many notes one batch read asks for: more than the rows near the view, so one is enough. */
-const BATCH = 50;
-
-/** How many notes are read at once where there is no batch read (a folder on this computer). */
-const READS_AT_ONCE = 8;
-
 /**
  * How long, after some rows came near the view, the next ones wait to be
  * read (ms): those scrolled past meanwhile never are. Reading every note a
@@ -76,8 +70,6 @@ export const createNotePreviews = (
   capabilities: Capabilities,
   { clock, thumbnailCache }: { readonly clock: Clock; readonly thumbnailCache: ThumbnailCache },
 ): NotePreviews => {
-  const { readMany } = capabilities;
-  const remote = remoteOf(vault);
   const near = new Set<NotePath>();
   /** Those that came near since the last were read. */
   const arrived = new Set<NotePath>();
@@ -88,73 +80,25 @@ export const createNotePreviews = (
     for (const listener of listeners.get(path) ?? []) listener();
   };
 
-  let versions: { readonly of: unknown; readonly byPath: ListedVersions } = {
-    of: undefined,
-    byPath: new Map(),
-  };
-  const listedVersions = (): ListedVersions => {
-    const files = listing.noteListFiles();
-    if (versions.of !== files) {
-      versions = {
-        of: files,
-        byPath: new Map(files?.map(({ path, version }) => [path, version?.token])),
-      };
-    }
-    return versions.byPath;
-  };
-
-  // The notes' texts ------------------------------------------------------
-
-  const readBatch = async (
-    paths: readonly NotePath[],
-    listed: ListedVersions,
-    read: ExtendedCapabilities["readMany"],
-  ): Promise<ReadonlyMap<NotePath, ReadAt<NoteRead>>> => {
-    const batch = await read(paths);
-    if (batch._tag === "Err") return new Map();
-    const { notes: found, notDownloaded } = batch.value;
-    return new Map<NotePath, ReadAt<NoteRead>>([
-      // Neither read nor to be downloaded: there is no text to show at the version listed.
-      ...paths.map((path) => [path, { value: undefined, version: listed.get(path) }] as const),
-      ...found.map(
-        ({ path, text, version }) =>
-          [path, { value: noteRead(path, text), version: version.token }] as const,
-      ),
-      ...notDownloaded.map(
-        (path) => [path, { value: NOT_DOWNLOADED, version: undefined }] as const,
-      ),
-    ]);
-  };
-
-  const readOne = async (path: NotePath, listed: string | undefined): Promise<ReadAt<NoteRead>> => {
-    const note = await vault.readNote(path);
-    if (note._tag === "Ok") {
-      const { text, version } = note.value;
-      return { value: noteRead(path, text), version: version.token };
-    }
-    // Not text at the version listed, whenever it is read.
-    if (note.error._tag === "NotUtf8") return { value: undefined, version: listed };
-    // A local copy still downloading reads what is not in its folder yet from the server.
-    return note.error._tag === "VaultAccessFailed" && remote?.online() === false
-      ? { value: NOT_DOWNLOADED, version: undefined }
-      : undefined;
-  };
-
-  const notes = createReadsByVersion<NoteRead>({
+  const listedVersions = createListedVersions(listing);
+  const notes = createNoteReads<NoteRead>({
+    vault,
+    capabilities,
     wanted: () => near,
     listed: listedVersions,
-    ...(readMany === undefined
-      ? {
-          size: 1,
-          atOnce: READS_AT_ONCE,
-          read: async (paths, listed) =>
-            new Map(
-              await Promise.all(
-                paths.map(async (path) => [path, await readOne(path, listed.get(path))] as const),
-              ),
-            ),
-        }
-      : { size: BATCH, atOnce: 1, read: (paths, listed) => readBatch(paths, listed, readMany) }),
+    keep: (path, outcome) => {
+      switch (outcome._tag) {
+        case "Read":
+          return noteRead(path, outcome.text);
+        case "NotDownloaded":
+          return NOT_DOWNLOADED;
+        case "NotText":
+        case "Failed":
+          return undefined;
+        default:
+          return unreachable(outcome);
+      }
+    },
     changed: (paths) => {
       for (const path of paths) tell(path);
       readImages();
@@ -240,12 +184,7 @@ export const createNotePreviews = (
   listing.subscribe(tryAgain);
   // Told after `subscribe`'s of a listing, and of a write alone.
   listing.subscribeNoteListFiles(readNear);
-  let online = remote?.online();
-  remote?.subscribe(() => {
-    const now = remote.online();
-    if (now === online) return;
-    online = now;
-    if (!now) return;
+  onReachedAgain(vault, () => {
     tryAgain();
     readNear();
   });

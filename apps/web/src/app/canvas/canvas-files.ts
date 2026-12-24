@@ -1,22 +1,31 @@
 /** The files of the vault a canvas (白板) shows. */
-import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useSyncExternalStore } from "react";
 import type { VaultFiles } from "@kushi/core/core/links/index.ts";
-import { imageMimeTypeOf, nfc, type NotePath, type Vault } from "@kushi/core/core/vault/index.ts";
-import { match, panic } from "@kushi/core/lib/result/index.ts";
+import { nfc, type NotePath, type Vault } from "@kushi/core/core/vault/index.ts";
+import { panic } from "@kushi/core/lib/result/index.ts";
 import { remoteOf } from "../../adapters/remote-vault.ts";
-import { type ComingBack, useComingBack } from "../vault/coming-back.ts";
-import { useVault } from "../vault/vault-context.ts";
+import type { ComingBack } from "../vault/coming-back.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 
 /**
- * How far what a card shows has come: `unread`, nothing was read for it yet,
- * as for a note, of which only the name shows; `shown`, all there is to show
- * is there; `failed`, it is not an image, or could not be read.
+ * How far what a card shows has come: `named`, only its name shows, as for
+ * every card zoomed out that far; `unread`, only its name, for the view does
+ * not rest there yet or it is being read; `loading`, it is read but not
+ * drawn; `shown`, all there is to show is there; `offline`, this device has
+ * none of it; `missing`, there is no such file; `failed`, it is not what it
+ * should be, or could not be read.
  */
-export type CardContent = "unread" | "loading" | "shown" | "offline" | "missing" | "failed";
+export type CardContent =
+  | "named"
+  | "unread"
+  | "loading"
+  | "shown"
+  | "offline"
+  | "missing"
+  | "failed";
 
 /** The file a canvas writes as `file`, a path from the vault's root, found as a link finds it: case aside. */
-const fileAt = (files: VaultFiles, file: string): NotePath | undefined =>
+export const fileAt = (files: VaultFiles, file: string): NotePath | undefined =>
   files.linkIndex.byPath.get(file.toLowerCase()) ??
   files.linkIndex.byPath.get(nfc(file).toLowerCase());
 
@@ -64,58 +73,4 @@ export const onReadAgain = (
     forget();
     unsubscribe?.();
   };
-};
-
-/** An image of the vault, to draw from `url`, an object URL of its bytes. */
-export type Picture = { readonly url: string | undefined; readonly content: CardContent };
-
-const LOADING: Picture = { url: undefined, content: "loading" };
-
-/**
- * The image at `path`, read as the card or the group showing it appears.
- * One that could not be read is read again when the person comes back.
- */
-export const usePicture = (path: FoundFile): Picture => {
-  const vault = useVault();
-  const comingBack = useComingBack();
-  const [picture, setPicture] = useState<{ readonly path: FoundFile; readonly shown: Picture }>({
-    path,
-    shown: LOADING,
-  });
-  useEffect(() => {
-    if (path === "missing" || path === "unknown") return undefined;
-    let live = true;
-    let url: string | undefined;
-    const read = async () => {
-      const bytes = await vault.readBytes(path);
-      if (!live) return;
-      const shown = match(bytes, {
-        Ok: ({ value }): Picture => {
-          url = URL.createObjectURL(new Blob([value], { type: imageMimeTypeOf(path) ?? "" }));
-          return { url, content: "shown" };
-        },
-        Err: ({ error }) =>
-          match(error, {
-            FileNotFound: (): Picture => ({ url: undefined, content: "missing" }),
-            VaultAccessFailed: () => ({
-              url: undefined,
-              content: isOffline(vault) ? "offline" : "failed",
-            }),
-          }),
-      });
-      setPicture({ path, shown });
-    };
-    void read();
-    const forget = onReadAgain(vault, comingBack, async () => {
-      if (url === undefined) await read();
-    });
-    return () => {
-      live = false;
-      forget();
-      if (url !== undefined) URL.revokeObjectURL(url);
-    };
-  }, [vault, comingBack, path]);
-  if (path === "missing") return { url: undefined, content: "missing" };
-  if (path === "unknown") return { url: undefined, content: "unread" };
-  return picture.path === path ? picture.shown : LOADING;
 };

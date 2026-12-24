@@ -4,8 +4,14 @@
  * reads it.
  */
 import type { CanvasStore } from "./canvas-store.ts";
+import type { DrawQueue } from "./draw-queue.ts";
 
-export type PaneOnScreen = { readonly element: HTMLElement; readonly store: CanvasStore };
+export type PaneOnScreen = {
+  readonly element: HTMLElement;
+  readonly store: CanvasStore;
+  /** What is still to be drawn of the cards' texts. */
+  readonly drawing: DrawQueue;
+};
 
 /**
  * The tools dev builds give agents (dev-canvas.ts), loaded on the side;

@@ -1,21 +1,38 @@
 /** What lies on a canvas (白板): the cards (卡片), and the groups (群組) under them. */
-import { type CSSProperties, memo, type ReactNode, useLayoutEffect, useRef } from "react";
+import {
+  type CSSProperties,
+  createContext,
+  memo,
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useState,
+} from "react";
 import {
   type BackgroundStyle,
+  blocksOf,
+  type Canvas,
   type CanvasColor,
   type Card,
   cardName,
+  type DetailLevel,
   type FileCard,
   type Group,
   type LinkCard,
   type Rect,
   type TextCard,
 } from "@kushi/core/core/canvas/index.ts";
-import { isImagePath, isNote, nameOf } from "@kushi/core/core/vault/index.ts";
-import { unreachable } from "@kushi/core/lib/result/index.ts";
-import { showNote } from "../../editor/view/index.ts";
+import { isImagePath, isNote, nameOf, type NotePath } from "@kushi/core/core/vault/index.ts";
+import { panic, unreachable } from "@kushi/core/lib/result/index.ts";
 import { FileName } from "../vault/file-name.tsx";
-import { type CardContent, useFindFile, usePicture } from "./canvas-files.ts";
+import type { NoteOutcome } from "../vault/note-reads.ts";
+import { type CardContent, type FoundFile, useFindFile } from "./canvas-files.ts";
+import { useNoteOutcome, useRestedOn } from "./canvas-reads.ts";
+import { CardText } from "./card-text.tsx";
+import { usePicture } from "./picture.ts";
+
+/** The path of the canvas on screen. */
+export const CanvasPathContext = createContext<NotePath | undefined>(undefined);
 
 /** What has no colour of its own takes the one the styles give it. */
 export const colorStyle = (color: CanvasColor | undefined): CSSProperties =>
@@ -27,6 +44,7 @@ declare module "react" {
   interface CSSProperties {
     readonly "--canvas-color"?: string;
     readonly "--zoom"?: number;
+    readonly "--name-size"?: string;
   }
 }
 
@@ -38,128 +56,253 @@ const placeStyle = ({ x, y, width, height }: Rect): CSSProperties => ({
   height,
 });
 
-/** A card's frame: what it is and is called, for a screen reader, the snapshot and the keys. */
-const Frame = (props: {
-  readonly card: Card;
+/** Tells the card's frame how far its content has come. */
+type OnContent = (content: CardContent) => void;
+
+type ContentProps<Shown extends Card> = {
+  readonly card: Shown;
   readonly selected: boolean;
-  readonly content: CardContent;
-  readonly className?: string;
-  readonly children: ReactNode;
-}) => {
-  const { card, content } = props;
-  return (
-    <article
-      className={["canvas-card", props.className].filter(Boolean).join(" ")}
-      style={{ ...placeStyle(card.rect), ...colorStyle(card.color) }}
-      tabIndex={0}
-      aria-label={cardName(card)}
-      aria-description={props.selected ? "已選取" : undefined}
-      data-card={card.id}
-      data-kind={card.kind}
-      data-selected={props.selected}
-      data-content={content}
-      data-colored={card.color !== undefined}
-    >
-      <div className="canvas-card-body">{props.children}</div>
-    </article>
-  );
+  readonly onContent: OnContent;
 };
 
-type CardProps<Shown extends Card> = { readonly card: Shown; readonly selected: boolean };
+/** Tells `onContent` of `content` before it is painted. */
+const useTold = (content: CardContent, onContent: OnContent) => {
+  useLayoutEffect(() => onContent(content), [content, onContent]);
+};
 
-/** A text as a note shows it, not to be edited. */
-const TextCardView = ({ card, selected }: CardProps<TextCard>) => {
-  const text = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (text.current !== null) showNote(text.current, card.text);
-  }, [card.text]);
+/** A text as a note shows it, not to be edited; what it embeds is found from the canvas. */
+const TextContent = ({ card, selected, onContent }: ContentProps<TextCard>) => {
+  const [drawn, setDrawn] = useState(false);
+  useTold(drawn ? "shown" : "loading", onContent);
   return (
-    <Frame card={card} selected={selected} content="shown">
-      <div ref={text} />
-    </Frame>
+    <CardText
+      text={card.text}
+      path={useContext(CanvasPathContext) ?? panic("a card outside a canvas")}
+      height={card.rect.height}
+      all={selected}
+      images={useRestedOn(card.id)}
+      onDrawn={setDrawn}
+    />
   );
 };
 
 /** An address, only written: nothing is asked of the site it names. */
-const LinkCardView = ({ card, selected }: CardProps<LinkCard>) => (
-  <Frame card={card} selected={selected} content="shown">
-    <p className="canvas-card-url">{card.url}</p>
-  </Frame>
-);
+const LinkContent = ({ card, onContent }: ContentProps<LinkCard>) => {
+  useTold("shown", onContent);
+  return <p className="canvas-card-url">{card.url}</p>;
+};
 
-const Missing = () => <p className="canvas-card-hint">找不到這個檔案</p>;
+/** What a card is called, a file's extension faint. */
+const Name = ({ card }: { readonly card: Card }) =>
+  card.kind === "file" && card.subpath === undefined ? (
+    <FileName name={nameOf(card.file)} />
+  ) : (
+    cardName(card)
+  );
 
-/** A file's name, a note's with its section: until a note's text shows, all there is of it. */
 const Title = ({ card }: { readonly card: FileCard }) => (
   <p className="canvas-card-title">
-    {card.subpath === undefined ? <FileName name={nameOf(card.file)} /> : cardName(card)}
+    <Name card={card} />
   </p>
 );
 
-const FAILED: Readonly<Partial<Record<CardContent, string>>> = {
+const Hint = ({ children }: { readonly children: string }) => (
+  <p className="canvas-card-hint">{children}</p>
+);
+
+const MISSING = "找不到這個檔案";
+
+const IMAGE_HINTS: Readonly<Partial<Record<CardContent, string>>> = {
   offline: "離線時無法顯示這張圖片。",
+  missing: MISSING,
   failed: "無法顯示這張圖片。",
 };
 
-const ImageCardView = ({ card, selected }: CardProps<FileCard>) => {
-  const { url, content } = usePicture(useFindFile()(card.file));
+const ImageContent = ({ card, onContent }: ContentProps<FileCard>) => {
+  const { url, content } = usePicture(useFindFile()(card.file), useRestedOn(card.id));
+  useTold(content, onContent);
+  if (url !== undefined) return <img className="canvas-card-picture" src={url} alt="" />;
+  const hint = IMAGE_HINTS[content];
   return (
-    <Frame
-      card={card}
-      selected={selected}
-      content={content}
-      {...(url === undefined ? {} : { className: "canvas-card-image" })}
-    >
-      {url === undefined ? (
-        <>
-          <Title card={card} />
-          {content === "missing" ? (
-            <Missing />
-          ) : (
-            FAILED[content] !== undefined && <p className="canvas-card-hint">{FAILED[content]}</p>
-          )}
-        </>
-      ) : (
-        <img src={url} alt="" draggable={false} />
-      )}
-    </Frame>
-  );
-};
-
-/** A note or another file: its name. */
-const FileCardView = ({ card, selected }: CardProps<FileCard>) => {
-  const missing = useFindFile()(card.file) === "missing";
-  return (
-    <Frame
-      card={card}
-      selected={selected}
-      content={missing ? "missing" : isNote(card.file) ? "unread" : "shown"}
-    >
+    <>
       <Title card={card} />
-      {missing && <Missing />}
-    </Frame>
+      {hint !== undefined && <Hint>{hint}</Hint>}
+    </>
   );
 };
 
-export const CardView = memo(({ card, selected }: CardProps<Card>): ReactNode => {
+/** How far a note has come whose text is not drawn. */
+const contentOf = (outcome: NoteOutcome | undefined): CardContent => {
+  if (outcome === undefined) return "unread";
+  switch (outcome._tag) {
+    case "Read":
+      return "loading";
+    case "NotDownloaded":
+      return "offline";
+    case "NotText":
+    case "Failed":
+      return "failed";
+    default:
+      return unreachable(outcome);
+  }
+};
+
+/** A note: its name, and its text once that was read. */
+const NoteContent = (props: ContentProps<FileCard> & { readonly path: NotePath }) => {
+  const { card, path } = props;
+  const outcome = useNoteOutcome(path);
+  const rested = useRestedOn(card.id);
+  const [drawn, setDrawn] = useState(false);
+  const content = contentOf(outcome);
+  useTold(drawn ? "shown" : content, props.onContent);
+  return (
+    <>
+      <Title card={card} />
+      {outcome?._tag === "Read" && (
+        <CardText
+          text={outcome.text}
+          path={path}
+          section={card.subpath}
+          height={card.rect.height}
+          all={props.selected}
+          images={rested}
+          onDrawn={setDrawn}
+        />
+      )}
+      {content === "failed" && <Hint>無法顯示這篇筆記。</Hint>}
+    </>
+  );
+};
+
+/** A file Kushi shows nothing of but its name, or one that is not there. */
+const NamedFileContent = (props: ContentProps<FileCard> & { readonly path: FoundFile }) => {
+  const { card, path } = props;
+  const missing = path === "missing";
+  useTold(missing ? "missing" : isNote(card.file) ? "unread" : "shown", props.onContent);
+  return (
+    <>
+      <Title card={card} />
+      {missing && <Hint>{MISSING}</Hint>}
+    </>
+  );
+};
+
+const FileContent = (props: ContentProps<FileCard>) => {
+  const path = useFindFile()(props.card.file);
+  return path !== "missing" && path !== "unknown" && isNote(path) ? (
+    // Another note in its place starts over.
+    <NoteContent key={path} {...props} path={path} />
+  ) : (
+    <NamedFileContent {...props} path={path} />
+  );
+};
+
+const Content = ({ card, ...more }: ContentProps<Card>): ReactNode => {
   switch (card.kind) {
     case "text":
-      return <TextCardView card={card} selected={selected} />;
+      return <TextContent card={card} {...more} />;
     case "link":
-      return <LinkCardView card={card} selected={selected} />;
+      return <LinkContent card={card} {...more} />;
     case "file":
       return isImagePath(card.file) ? (
-        <ImageCardView card={card} selected={selected} />
+        <ImageContent card={card} {...more} />
       ) : (
-        <FileCardView card={card} selected={selected} />
+        <FileContent card={card} {...more} />
       );
     default:
       return unreachable(card);
   }
+};
+
+/**
+ * A card: its frame, which says what it is and is called to a screen reader,
+ * the snapshot and the keys, and stays the same element, with the focus,
+ * at every level of detail; in it what the level shows. As a block of colour
+ * (`CardBlocks`) only its frame is left, for a card chosen or with the focus.
+ */
+export const CardView = memo(
+  (props: {
+    readonly card: Card;
+    readonly selected: boolean;
+    readonly detail: DetailLevel;
+  }): ReactNode => {
+    const { card, selected, detail } = props;
+    const [content, setContent] = useState<CardContent>("unread");
+    return (
+      <article
+        className="canvas-card"
+        style={{ ...placeStyle(card.rect), ...colorStyle(card.color) }}
+        tabIndex={0}
+        aria-label={cardName(card)}
+        aria-description={selected ? "已選取" : undefined}
+        data-card={card.id}
+        data-kind={card.kind}
+        data-selected={selected}
+        data-content={detail === "content" ? content : "named"}
+        data-colored={card.color !== undefined}
+      >
+        {detail === "content" && (
+          <div className="canvas-card-body">
+            <Content card={card} selected={selected} onContent={setContent} />
+          </div>
+        )}
+        {detail === "names" && (
+          <p className="canvas-card-name">
+            <Name card={card} />
+          </p>
+        )}
+      </article>
+    );
+  },
+);
+
+/** A card's corners as a block, in canvas pixels. */
+const BLOCK_CORNER = 30;
+
+/** A rounded rectangle, as `shapesIn` (snapshot.ts) reads it back. */
+const blockShape = ({ x, y, width, height }: Rect): string => {
+  const r = Math.min(BLOCK_CORNER, width / 2, height / 2);
+  const corner = (dx: number, dy: number) => `a${r} ${r} 0 0 1 ${dx} ${dy}`;
+  return [
+    `M${x + r} ${y}h${width - 2 * r}`,
+    corner(r, r),
+    `v${height - 2 * r}`,
+    corner(-r, r),
+    `h${2 * r - width}`,
+    corner(-r, -r),
+    `v${2 * r - height}`,
+    corner(r, -r),
+    "z",
+  ].join("");
+};
+
+/**
+ * The cards as blocks of colour: one shape for all those of a colour. Moving
+ * and zooming a thousand of them so takes less than an element for each
+ * does, and much less than drawing them anew on a `<canvas>` in each frame.
+ */
+export const CardBlocks = memo(({ canvas }: { readonly canvas: Canvas }) => {
+  const byColor = Map.groupBy(blocksOf(canvas), ({ color }) => color);
+  return (
+    <svg className="canvas-blocks" width="1" height="1" aria-hidden="true">
+      {[...byColor].map(([color, blocks]) => (
+        <path
+          key={color ?? ""}
+          style={colorStyle(color)}
+          data-color={color ?? ""}
+          d={blocks.map(({ rect }) => blockShape(rect)).join("")}
+        />
+      ))}
+    </svg>
+  );
 });
 
-const Background = (props: { readonly file: string; readonly style: BackgroundStyle }) => {
-  const { url } = usePicture(useFindFile()(props.file));
+const Background = (props: {
+  readonly group: string;
+  readonly file: string;
+  readonly style: BackgroundStyle;
+}) => {
+  const { url } = usePicture(useFindFile()(props.file), useRestedOn(props.group));
   return (
     <div
       className="canvas-group-background"
@@ -170,18 +313,42 @@ const Background = (props: { readonly file: string; readonly style: BackgroundSt
   );
 };
 
-export const GroupView = memo(({ group }: { readonly group: Group }) => (
-  <section
-    className="canvas-group"
-    style={{ ...placeStyle(group.rect), ...colorStyle(group.color) }}
-    role="group"
-    tabIndex={0}
-    aria-label={group.label === "" ? "沒有名稱的群組" : group.label}
-    data-group={group.id}
-  >
-    {group.background !== undefined && (
-      <Background file={group.background.file} style={group.background.style} />
-    )}
-    {group.label !== "" && <p className="canvas-group-label">{group.label}</p>}
-  </section>
-));
+/** `label`: whether it says its name itself, rather than `GroupNames` over the blocks. */
+export const GroupView = memo(
+  ({ group, label }: { readonly group: Group; readonly label: boolean }) => (
+    <section
+      className="canvas-group"
+      style={{ ...placeStyle(group.rect), ...colorStyle(group.color) }}
+      role="group"
+      tabIndex={0}
+      aria-label={group.label === "" ? "沒有名稱的群組" : group.label}
+      data-group={group.id}
+    >
+      {group.background !== undefined && (
+        <Background group={group.id} file={group.background.file} style={group.background.style} />
+      )}
+      {label && group.label !== "" && <p className="canvas-group-label">{group.label}</p>}
+    </section>
+  ),
+);
+
+/** The names of groups over the blocks of their cards, in the middle of each; the groups themselves say them. */
+export const GroupNames = ({ groups }: { readonly groups: readonly Group[] }) =>
+  groups.map(
+    ({ id, label, color, rect }) =>
+      label !== "" && (
+        <p
+          key={id}
+          className="canvas-group-name"
+          style={{
+            left: rect.x + rect.width / 2,
+            top: rect.y + rect.height / 2,
+            ...colorStyle(color),
+          }}
+          aria-hidden="true"
+          data-name-of={id}
+        >
+          {label}
+        </p>
+      ),
+  );

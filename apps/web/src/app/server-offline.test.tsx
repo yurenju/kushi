@@ -10,7 +10,8 @@ import type { MemoryServerSeed } from "@kushi/core/sync/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { decodeUtf8, encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import { askToDelete, deleteEntry, dialog, dialogButton, pressDelete } from "./delete-testing.ts";
-import { canvasSnapshot } from "./canvas/snapshot.ts";
+import { keepCanvasPlace } from "./canvas/canvas-places.ts";
+import { canvasSnapshot, cardsLoaded, settled } from "./canvas/snapshot.ts";
 import {
   addressOf,
   chooseInVaultMenu,
@@ -173,28 +174,67 @@ describe("a canvas on a Kushi server", () => {
   const contents = () => canvasSnapshot().cards.map(({ id, content }) => [id, content]);
   const pane = page.getByRole("region", { name: /^白板/ });
 
+  test("reads only the notes in sight; offline the others show their name, and their text once it is back", async () => {
+    const note = { type: "file", y: 0, width: 200, height: 150 };
+    const files = {
+      "a.md": "甲的內容\n",
+      "b.md": "乙的內容\n",
+      "板.canvas": JSON.stringify({
+        nodes: [
+          { ...note, id: "a", x: 0, file: "a.md" },
+          { ...note, id: "b", x: 5000, file: "b.md" },
+        ],
+      }),
+    };
+    keepCanvasPlace("日記本", notePath("板.canvas"), { x: -50, y: -50, zoom: 1 });
+    const server = fakeKushiServer({ vaults: { 日記本: { files } } });
+    const device = newDevice();
+    await signIn(server, device, "/n/板.canvas");
+    await expect.element(pane).toBeVisible();
+    await cardsLoaded("a");
+    const read = [...server.reads(), ...server.batchReads().flat()];
+    expect(read.filter((path) => path.endsWith(".md"))).toEqual(["a.md"]);
+
+    goOffline(server);
+    const { clock } = await comeBack(server, device, "/n/板.canvas");
+    await expect.element(pane).toBeVisible();
+    await cardsLoaded("a");
+    await expect.element(page.getByText("甲的內容")).toBeVisible();
+    pane.element().focus();
+    await userEvent.keyboard("{Tab}{Tab}");
+    await settled();
+    clock.advance(1000);
+    await cardsLoaded("b");
+    const cardB = page.getByRole("article", { name: "b", exact: true });
+    expect(contents()).toEqual([["b", "offline"]]);
+    expect(cardB.element().textContent).toBe("b");
+
+    goOnline(server);
+    await expect.element(cardB.getByText("乙的內容")).toBeVisible();
+    await settled();
+    expect(contents()).toEqual([["b", "shown"]]);
+  });
+
   test("opens offline once it was seen, its images coming back with the connection", async () => {
     const server = fakeKushiServer({ vaults: withCanvas });
     const device = newDevice();
     await signIn(server, device, "/n/板.canvas");
     await expect.element(pane).toBeVisible();
     await expect.poll(contents).toEqual([
-      ["note", "unread"],
+      ["note", "shown"],
       ["picture", "shown"],
     ]);
-    // A card shows only the note's name: its text is not asked for.
-    expect(server.reads()).not.toContain("a.md");
     goOffline(server);
     await comeBack(server, device, "/n/板.canvas");
     await expect.element(pane).toBeVisible();
     await expect.poll(contents).toEqual([
-      ["note", "unread"],
+      ["note", "shown"],
       ["picture", "offline"],
     ]);
     await expect.element(page.getByText("離線時無法顯示這張圖片。")).toBeVisible();
     goOnline(server);
     await expect.poll(contents).toEqual([
-      ["note", "unread"],
+      ["note", "shown"],
       ["picture", "shown"],
     ]);
   });

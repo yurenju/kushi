@@ -1,5 +1,5 @@
 /** The edges (連線) of a canvas (白板): lines with arrows, and their texts. */
-import { memo, useMemo } from "react";
+import { memo } from "react";
 import {
   type Canvas,
   cardName,
@@ -19,15 +19,15 @@ const curve = ({ start, controls: [a, b], end }: EdgePath): string =>
 
 const shape = (corners: readonly Point[]): string => `M ${corners.map(at).join(" L ")} Z`;
 
-/** An edge with where it runs and what is at its ends. */
-type Drawn = {
+/** An edge with where it runs and what is at its ends; the same object for as long as the canvas is. */
+export type DrawnEdge = {
   readonly edge: Edge;
   readonly path: EdgePath;
   readonly from: string;
   readonly to: string;
 };
 
-const drawnEdges = (canvas: Canvas): readonly Drawn[] => {
+export const drawnEdges = (canvas: Canvas): readonly DrawnEdge[] => {
   const nameOf = (id: string) => {
     const node = nodeById(canvas, id);
     if (node === undefined) return "";
@@ -42,47 +42,54 @@ const drawnEdges = (canvas: Canvas): readonly Drawn[] => {
   });
 };
 
-export const EdgesView = memo(({ canvas }: { readonly canvas: Canvas }) => {
-  const drawn = useMemo(() => drawnEdges(canvas), [canvas]);
+const EdgeView = memo(({ drawn }: { readonly drawn: DrawnEdge }) => {
+  const { edge, path, from, to } = drawn;
   return (
-    <>
-      <svg className="canvas-edges" width="1" height="1">
-        {drawn.map(({ edge, path, from, to }) => (
-          <g
-            key={edge.id}
-            className="canvas-edge"
-            style={colorStyle(edge.color)}
-            role="img"
-            aria-label={`從「${from}」到「${to}」的連線${edge.label === "" ? "" : `：${edge.label}`}`}
-            data-edge={edge.id}
-            data-from={edge.from.node}
-            data-to={edge.to.node}
-          >
-            <path className="canvas-edge-line" d={curve(path)} />
-            {path.startArrow !== undefined && (
-              <path className="canvas-edge-arrow" data-end="from" d={shape(path.startArrow)} />
-            )}
-            {path.endArrow !== undefined && (
-              <path className="canvas-edge-arrow" data-end="to" d={shape(path.endArrow)} />
-            )}
-          </g>
-        ))}
-      </svg>
-      {drawn.map(
-        ({ edge, path }) =>
-          edge.label !== "" && (
-            <p
-              key={edge.id}
-              className="canvas-edge-label"
-              style={{ left: path.middle.x, top: path.middle.y, ...colorStyle(edge.color) }}
-              // The edge itself says it.
-              aria-hidden="true"
-              data-label-of={edge.id}
-            >
-              {edge.label}
-            </p>
-          ),
+    <g
+      className="canvas-edge"
+      style={colorStyle(edge.color)}
+      role="img"
+      aria-label={`從「${from}」到「${to}」的連線${edge.label === "" ? "" : `：${edge.label}`}`}
+      data-edge={edge.id}
+      data-from={edge.from.node}
+      data-to={edge.to.node}
+    >
+      <path className="canvas-edge-line" d={curve(path)} />
+      {path.startArrow !== undefined && (
+        <path className="canvas-edge-arrow" data-end="from" d={shape(path.startArrow)} />
       )}
-    </>
+      {path.endArrow !== undefined && (
+        <path className="canvas-edge-arrow" data-end="to" d={shape(path.endArrow)} />
+      )}
+    </g>
   );
 });
+
+/** `edges`, the ones in sight; their texts too, unless it is zoomed out too far to read them. */
+export const EdgesView = memo(
+  ({ edges, labels }: { readonly edges: readonly DrawnEdge[]; readonly labels: boolean }) => (
+    <>
+      <svg className="canvas-edges" width="1" height="1">
+        {edges.map((drawn) => (
+          <EdgeView key={drawn.edge.id} drawn={drawn} />
+        ))}
+      </svg>
+      {labels &&
+        edges.map(
+          ({ edge, path }) =>
+            edge.label !== "" && (
+              <p
+                key={edge.id}
+                className="canvas-edge-label"
+                style={{ left: path.middle.x, top: path.middle.y, ...colorStyle(edge.color) }}
+                // The edge itself says it.
+                aria-hidden="true"
+                data-label-of={edge.id}
+              >
+                {edge.label}
+              </p>
+            ),
+        )}
+    </>
+  ),
+);

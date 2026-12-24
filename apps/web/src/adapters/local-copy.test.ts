@@ -35,7 +35,13 @@ import { edited, tasksIn } from "@kushi/core/sync/tasks-file-testing.ts";
 import type { RemoteVault } from "./remote-vault.ts";
 import { fileSystemVault } from "./file-system-vault.ts";
 import { localCopyAdapter, type LocalCopyOptions } from "./local-copy.ts";
-import { readSent, readSyncState, removeLocalState, writeSent } from "./local-copy-folder.ts";
+import {
+  readHashCache,
+  readSent,
+  readSyncState,
+  removeLocalState,
+  writeSent,
+} from "./local-copy-folder.ts";
 import { type RemoteStatus, StopSyncFailed } from "./remote-vault.ts";
 
 const SCRATCH = "local-copy-adapter-tests";
@@ -1089,6 +1095,134 @@ describe("looking at the folder for changes made outside Kushi", () => {
 
     expect(await textOn(server, "b.md")).toBe("乙");
     second.close();
+  });
+
+  describe("a full sync walks the folder only as often as it must (完整比對)", () => {
+    /** `memory`, which calls `onList` as a sync lists it: past the sync's first walk of the folder. */
+    const toldOfLists = (memory: ServerVault) => {
+      const told = { lists: 0, onList: async () => {} };
+      const server: ServerVault = {
+        ...memory,
+        list: async () => {
+          told.lists += 1;
+          const { onList } = told;
+          told.onList = async () => {};
+          await onList();
+          return memory.list();
+        },
+      };
+      return { server, told };
+    };
+    /** Syncs `tab` in full, and gives how many times that walked the folder. */
+    const syncInFull = async (folder: FileSystemDirectoryHandle, tab: Tab) => {
+      tab.seen.lists = 0;
+      tab.vault.remote.retryNow?.();
+      await locksSettled(folder);
+      return tab.seen.lists;
+    };
+    /** Lets enough looks go by to find and sync a change made outside. */
+    const lookTwice = async (folder: FileSystemDirectoryHandle) => {
+      await pass(folder, EVERY);
+      await pass(folder, EVERY);
+    };
+
+    test("once when nothing changed", async () => {
+      stopTheClock();
+      const folder = await newFolder();
+      const memory = createMemoryServerVault({ files: { "a.md": "甲", "工作/b.md": "乙" } });
+      const tab = await openTab(folder, memory);
+
+      expect(await syncInFull(folder, tab)).toBe(1);
+      tab.close();
+    });
+
+    test("once when it only sends, and the looks after find nothing to sync", async () => {
+      stopTheClock();
+      const folder = await newFolder();
+      const memory = createMemoryServerVault({
+        files: { "a.md": "甲", "b.md": "乙", "c.md": "丙" },
+      });
+      const { server, told } = toldOfLists(memory);
+      const tab = await openTab(folder, server);
+      await writeFile(folder, "a.md", "甲改");
+      await writeFile(folder, "新.md", "新");
+      await folder.removeEntry("b.md");
+
+      expect(await syncInFull(folder, tab)).toBe(1);
+      const after = { "a.md": "甲改", "c.md": "丙", "新.md": "新" };
+      expect(await filesOn(memory)).toEqual(after);
+      const { lists } = told;
+      await lookTwice(folder);
+      expect(told.lists).toBe(lists);
+      tab.close();
+    });
+
+    /** What another device changes, or nothing, before the sync an outside change comes in the middle of. */
+    const elsewhere: readonly (readonly [string, (memory: ServerVault) => Promise<unknown>])[] = [
+      ["changes nothing in the folder", async () => {}],
+      [
+        "writes into the folder",
+        (memory) => memory.create(notePath("別台.md"), encodeUtf8("別台")),
+      ],
+    ];
+    test.each(elsewhere)(
+      "what another program changes during a sync that %s is found by the looks after",
+      async (_, change) => {
+        stopTheClock();
+        const folder = await newFolder();
+        const memory = createMemoryServerVault({
+          files: { "a.md": "甲", "b.md": "乙", "c.md": "丙" },
+        });
+        // Not pushed: only a full sync brings the other device's change.
+        const { server, told } = toldOfLists({
+          ...memory,
+          subscribe: async () => ok(() => undefined),
+        });
+        const tab = await openTab(folder, server);
+        await change(memory);
+        const before = await filesOn(memory);
+        told.onList = async () => {
+          await writeFile(folder, "a.md", "在 Obsidian 改的");
+          await writeFile(folder, "新.md", "新");
+          await folder.removeEntry("b.md");
+        };
+
+        await syncInFull(folder, tab);
+        await lookTwice(folder);
+
+        const { "b.md": _gone, ...left } = before;
+        const after = { ...left, "a.md": "在 Obsidian 改的", "新.md": "新" };
+        expect(await filesOn(memory)).toEqual(after);
+        for (const [path, text] of Object.entries(after)) {
+          expect(await inFolder(folder, path)).toBe(text);
+        }
+        // What the sync wrote itself is no change made outside.
+        const { lists } = told;
+        await lookTwice(folder);
+        expect(told.lists).toBe(lists);
+        tab.close();
+      },
+    );
+
+    test("a file changed again between the walk and its sending is sent as it is, and not again", async () => {
+      stopTheClock();
+      const folder = await newFolder();
+      const memory = createMemoryServerVault({ files: { "a.md": "甲" } });
+      const { server, told } = toldOfLists(memory);
+      const tab = await openTab(folder, server);
+      await writeFile(folder, "a.md", "改一次");
+      told.onList = () => writeFile(folder, "a.md", "又改一次");
+
+      await syncInFull(folder, tab);
+
+      expect(await textOn(memory, "a.md")).toBe("又改一次");
+      const hashes = await readHashCache(folder);
+      expect(hashes.get("a.md")?.hash).toBe(sha256Hex(encodeUtf8("又改一次")));
+      const { lists } = told;
+      await lookTwice(folder);
+      expect(told.lists).toBe(lists);
+      tab.close();
+    });
   });
 });
 

@@ -120,7 +120,9 @@ import {
   leftBySync,
   snapshotOf,
   syncedBetween,
+  withSynced,
 } from "./local-copy-snapshot.ts";
+import { listedOnce } from "./local-copy-walks.ts";
 import {
   LARGE_BATCH,
   type OfflineAccess,
@@ -532,6 +534,7 @@ export const localCopyAdapter = (
         // Read again each time: another tab or browser may have synced meanwhile.
         state = readSyncState(folder);
         const opened = yield* await local;
+        const walked = listedOnce(opened);
         const kept = yield* await state;
         const { base, reports, unsentConflictCopies } = kept;
         await catchUp(kept);
@@ -543,9 +546,9 @@ export const localCopyAdapter = (
         }
         const sent: ReadonlyMap<NotePath, number> = new Map(dirty);
         run.step("listFolder");
-        const before = await snapshotOf({ ...opened, list: run.folder(opened).list });
+        const before = await snapshotOf({ ...opened, list: run.folder(walked).list });
         const mirrored = await syncMirror({
-          local: inTurn(opened),
+          local: inTurn(walked),
           remote: serverOf(run),
           run,
           base,
@@ -579,8 +582,14 @@ export const localCopyAdapter = (
         let after: FolderSnapshot | undefined;
         yield* await keep(kept, next, async () => {
           // The hashes are those of the listing, which hashes what this sync wrote.
-          after = await snapshotOf(opened);
-          return readHashCache(folder);
+          after = await snapshotOf(walked);
+          // One changed again before it was read to be sent is not as it was listed.
+          const sentOtherwise = report.uploaded.flatMap((raw) => {
+            const path = parseNotePath(raw);
+            const asListed = after?.get(raw) === next.base.files[raw];
+            return asListed || path._tag === "Err" ? [] : [path.value];
+          });
+          return sentOtherwise.length === 0 ? readHashCache(folder) : opened.rehash(sentOtherwise);
         });
         settleSent(unsettled.changes, report);
         await unsettled.keep();
@@ -595,7 +604,13 @@ export const localCopyAdapter = (
         for (const path of sent.keys()) movedFrom.delete(path);
         // What another program changed while this sync ran is left for the next look to find.
         looks.leftAs(
-          after === undefined ? before : leftBySync(before ?? new Map(), after, base, next.base),
+          after === undefined
+            ? before
+            : withSynced(
+                leftBySync(before ?? new Map(), after, base, next.base),
+                next.base,
+                report.uploaded,
+              ),
         );
         return { report, sent };
       }),

@@ -14,6 +14,7 @@ import {
   TooLarge,
 } from "@kushi/core/sync/index.ts";
 import { type LocalCopyOptions, localCopyAdapter } from "./local-copy.ts";
+import { synced, until } from "./local-copy-testing.ts";
 import type { RemoteVault } from "./remote-vault.ts";
 
 const SCRATCH = "local-copy-rename-tests";
@@ -61,10 +62,6 @@ const open = (
       rename(notePath(from), notePath(to), hold),
   };
 };
-
-/** Resolves once `vault` has synced and no sync is running. */
-const synced = (vault: RemoteVault) =>
-  expect.poll(() => vault.remote.lastSynced() !== undefined && !vault.remote.syncing()).toBe(true);
 
 const openSynced = async (
   folder: FileSystemDirectoryHandle,
@@ -392,7 +389,7 @@ describe("a note open while it is renamed, or what it links to is", () => {
     const { version } = await readNote(vault, "a.md");
     await vault.createNote(notePath("大.md"), "很久才送完");
     vault.remote.retryNow?.();
-    await expect.poll(() => vault.remote.syncing()).toBe(true);
+    await until(vault, () => vault.remote.syncing());
     let held = false;
     const renamed = renameHolding("a.md", "b.md", async () => {
       held = true;
@@ -459,7 +456,7 @@ describe("a rename that cannot be made leaves the folder and the server as they 
     };
     const folder = await newFolder();
     const { vault, rename } = open(folder, server);
-    await expect.poll(() => vault.remote.download?.()).toBeDefined();
+    await until(vault, () => vault.remote.download?.() !== undefined);
     expect(vault.remote.firstSyncDone?.()).toBe(false);
 
     const renamed = rename("b.md", "c.md");
@@ -529,7 +526,7 @@ test("the connection lost right after the server renamed, the folder has it all 
   expect(await textsIn(folder)).toEqual(after);
   state.reachable = true;
   vault.remote.retryNow?.();
-  await expect.poll(() => vault.remote.online()).toBe(true);
+  await until(vault, () => vault.remote.online());
   expect(await textsIn(folder)).toEqual(after);
   expect(await textsOn(memory)).toEqual(after);
 });

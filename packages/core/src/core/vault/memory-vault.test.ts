@@ -15,6 +15,17 @@ const listedPaths = async (vault: ReturnType<typeof createMemoryVault>) => {
   return listed._tag === "Ok" ? pathsIn(listed.value).toSorted() : [];
 };
 
+test("the files it starts with were all last modified at the same time, even as time passes", async () => {
+  let time = 0;
+  const vault = createMemoryVault({ name: "v", files: { "a.md": "a", "b.md": "b" } }, () => ++time);
+  const listed = await vault.listTree();
+  const times =
+    listed._tag === "Ok"
+      ? listed.value.map((entry) => (entry.kind === "folder" ? undefined : entry.modifiedAt))
+      : [];
+  expect(times).toEqual([1, 1]);
+});
+
 describe("changes made outside Kushi", () => {
   test("a file written outside is listed and read, in a new folder too", async () => {
     const vault = createMemoryVault({ name: "v", files: { "a.md": "a" } });

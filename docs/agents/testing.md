@@ -108,6 +108,8 @@ PowerShell 寫成 `$env:KUSHI_TEST_BROWSER = "firefox"; pnpm exec vitest run --p
 
 50ms 上限雖然只擋災難性的退步，量的仍是絕對毫秒：好幾個 agent 同時在一台機器上跑瀏覽器測試（load 6 到 10）時，它偶爾會紅，每次是不同的情境，同一份程式單獨跑又會通過（#139）。`pnpm check` 紅了應該代表程式真的壞了，所以時間關卡不放在 `pnpm check`，改由 `pnpm test:perf` 跑：Vitest 的 `perf` project 收 `apps/web/src/` 底下所有的 `*.perf.test.ts`，在瀏覽器裡跑，`node` 與 `browser` 兩個 project 都排除它們，`pnpm check` 只跑 `node`、`server`、`browser` 三個 project。之後在 app 裡新增的時間關卡只要把檔名取成 `*.perf.test.ts`，不必改設定或 check 腳本（放在別的套件就要先在 `scripts/test-projects.ts` 把它加進 `perf` project）。CI 在動到編輯器的 PR 上由 `perf-compare` workflow 跑 `pnpm test:perf`（見下面的「版本比較」）；Firefox job 跑的是 `browser` project，本來就不含時間關卡。跟機器無關的 DOM 改動數關卡留在 `pnpm check`。
 
+白板也照這個分法，用同一份大白板（`apps/web/src/app/canvas-testing.ts` 的 `openBigCanvas`）：`canvas.dom-changes.test.ts` 在大白板和只有同一個局部的小白板上移動、縮放一步，新增、移除、改動的卡片、群組與連線要完全相等，在 `pnpm check` 裡；`canvas.perf.test.ts` 量每一層的移動、縮放和換層，p95 小於 50ms，在 `pnpm test:perf` 裡。
+
 長、短筆記的**時間比值**關卡延後到 #108：現在的編輯器每次輸入本來就有隨長度增加的工作（強制排版、對所有行的查詢），長短比已經在 2 倍左右，分不出現況和「每次重新解析整篇」這類退步，要等這些工作去掉後再上。
 
 時間量的是主執行緒的工作，不是「按鍵到下一個 frame」：從事件的 `timeStamp` 量到編輯器處理完並強制排版，加上後續 `selectionchange` 的工作（詳見 `apps/web/src/editor/view/performance-testing.ts`）。新增效能情境時，能在長、短筆記同一個位置做的輸入，加進 `editor.dom-changes.test.ts`，並在 `editor.perf.test.ts` 加上 50ms 上限；只隨別的東西（例如檔案數）增加的情境，只用 50ms 上限。
@@ -343,14 +345,14 @@ const mismatches = await page.evaluate(() => globalThis.kushiDevEditor.check());
 
 `pnpm dev` 下，畫面上的白板是 `globalThis.kushiDevCanvas`，載入和移除的時機同 `kushiDevEditor`，正式版沒有。它只能讀，沒有會改變白板的函式；操作一律用真的滑鼠、手指和鍵盤（ADR 0022）。
 
-- `snapshot()`：畫面上有什麼，從 DOM 讀：位置與比例、是否穩定、進行中的手勢，看得到的卡片（`rect` 是視窗座標，還有是否選取、內容的狀態）、群組、連線。可以直接從 `page.evaluate` 傳回來。
+- `snapshot()`：畫面上有什麼，從 DOM 讀：位置與比例、是否穩定、進行中的手勢，目前是哪一層（`detail`：`content`、`names` 或 `blocks`），看得到的卡片（`rect` 是視窗座標，還有是否選取、內容的狀態 `content`）、群組、連線、群組名稱。縮到只剩色塊時，卡片在 `blocks`（從畫出來的形狀讀回來，不是抄模型），`cards` 只剩選取的和有焦點的；`nameTip` 是色塊旁邊顯示的名稱。可以直接從 `page.evaluate` 傳回來。
 - `check()`：畫面和模型的一致性檢查，一致時是 `[]`。
 - `settled()`：動畫和重畫都做完時 resolve，不等檔案讀完。
-- `loaded(...ids)`：這些卡片的內容都顯示了，或確定顯示不了時 resolve。
+- `loaded(...ids)`：這些卡片在目前這一層該顯示的都顯示了（內嵌的圖片也算），或確定顯示不了時 resolve。筆記要等白板停下來才讀，由 app 的時鐘決定：瀏覽器測試用 `createManualClock` 時，移動之後要 `clock.advance(1000)` 才會讀。卡片不在畫面附近就沒有元素，會一直等。
 - `toClient({ x, y })`：白板座標換成視窗座標，拿來給滑鼠用。
 - `rectOf(id)`：一張卡片或一個群組在視窗裡的矩形，不在畫面上也算得出來。
 
-`?fake-vault=ready` 的 `專案/Kushi/旅行計畫.canvas` 用到 JSON Canvas 1.0 的所有欄位，`白板.canvas` 是空的。
+`?fake-vault=ready` 的 `專案/Kushi/旅行計畫.canvas` 用到 JSON Canvas 1.0 的所有欄位，`白板.canvas` 是空的。`大白板/大白板.canvas` 是用固定種子產生的大白板（1,200 張筆記卡片、16 個群組、200 條連線，約 47,000 × 43,000），用來看縮放的三層和順不順。它和它的筆記由 `packages/core/src/core/canvas/big-canvas.ts` 的 `bigCanvas()` 產生，只有 `?fake-vault=ready` 和要它的測試才有，一般測試用的 `createSampleVault()` 沒有。
 
 ```js
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
@@ -388,11 +390,11 @@ const mismatches = await page.evaluate(() => globalThis.kushiDevCanvas.check());
   "name": "在咖啡店寫字的一年",
   "rect": { "x": 687.8, "y": 134.9, "width": 228.6, "height": 175.9 },
   "selected": true,
-  "content": "unread"
+  "content": "shown"
 }
 ```
 
-（`rect` 的數字只留一位小數。）`content` 是 `unread`、`loading`、`shown`、`offline`、`missing` 或 `failed`。
+（`rect` 的數字只留一位小數。）`content` 是 `named`（縮小了，只有名稱或色塊）、`unread`（還沒讀到）、`loading`（讀到了，還沒畫）、`shown`、`offline`、`missing` 或 `failed`。
 
 瀏覽器測試用同一組函式，在 `apps/web/src/app/canvas/snapshot.ts`（`canvasSnapshot`、`settled`、`cardsLoaded`、`checkCanvas`、`toClient`、`rectInClient`）：操作用 `mouse`、手指用 `testing.tsx` 的 `touchDrag`、`touchPinch`、`touchTap`，斷言寫在快照上。一致性檢查不用自己呼叫：`unmountApps` 卸下畫面前會先檢查，不一致時那個測試失敗。手勢的規則先在 `packages/core/src/core/canvas/gestures.test.ts` 用事件序列測，瀏覽器測試只確認事件轉得對、畫面畫得對。
 

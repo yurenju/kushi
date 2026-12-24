@@ -1,15 +1,6 @@
-import {
-  createContext,
-  type MouseEvent,
-  type ToggleEvent,
-  useContext,
-  useId,
-  useLayoutEffect,
-  useRef,
-} from "react";
+import { type MouseEvent, type ToggleEvent, useId, useLayoutEffect, useRef } from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { type Day, dayAway, fullDay } from "@kushi/core/core/tasks/index.ts";
-import { panic } from "@kushi/core/lib/result/index.ts";
 import { BackIcon, CalendarIcon, ChevronRightIcon } from "../icons.tsx";
 import { BottomSheet } from "../shell/bottom-sheet.tsx";
 import { usePopover } from "../shell/use-popover.ts";
@@ -20,51 +11,34 @@ import { DayLink, useOpenDay } from "./day-link.tsx";
 
 type Control = "before" | "today" | "after" | "calendar";
 
-/**
- * What of `DayNav` was used by key to go to another day, whose page has one
- * of its own: the focus goes to the same there, to go on from day to day.
- */
-export type DayNavFocus = {
-  readonly keep: (day: Day, on: Control) => void;
-  /** What was kept, if it was for `day`; nothing is kept after. */
-  readonly take: (day: Day) => Control | undefined;
-};
-
-export const createDayNavFocus = (): DayNavFocus => {
-  let kept: { readonly day: Day; readonly on: Control } | undefined;
-  return {
-    keep: (day, on) => {
-      kept = { day, on };
-    },
-    take: (day) => {
-      const taken = kept;
-      kept = undefined;
-      return taken?.day === day ? taken.on : undefined;
-    },
-  };
-};
-
-/** Given by what stays from day to day (`_note.tsx`). */
-export const DayNavFocusContext = createContext<DayNavFocus | undefined>(undefined);
-
 /** Whether a click on a link opens it elsewhere, in a new tab, say. */
 const opensElsewhere = (event: MouseEvent): boolean =>
   event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
 
 /**
  * Beside the name of a day (換日期, DayNav in docs/design-system.md): the day
- * before, today, the day after, and the calendar to choose any other from.
+ * before, today, the day after, and the calendar to choose any other from. It
+ * stays as it is from day to day (`NoteHead`).
  */
 export const DayNav = (props: { readonly day: Day; readonly clock: Clock }) => {
   const { day } = props;
   const today = useToday(props.clock);
-  const focus = useContext(DayNavFocusContext) ?? panic("DayNav outside the pages of notes");
   const nav = useRef<HTMLElement>(null);
+  /** What was used by key to go to another day: it has the focus there too, to go on from day to day. */
+  const usedByKey = useRef<{ readonly to: Day; readonly on: Control } | undefined>(undefined);
   useLayoutEffect(() => {
-    const on = focus.take(day);
-    if (on === undefined) return;
-    nav.current?.querySelector<HTMLElement>(`[data-control="${on}"]`)?.focus();
-  }, [focus, day]);
+    const used = usedByKey.current;
+    usedByKey.current = undefined;
+    if (used?.to === day) {
+      nav.current?.querySelector<HTMLElement>(`[data-control="${used.on}"]`)?.focus();
+      return;
+    }
+    // However else the day came, the focus is for its page: its heading, or its text.
+    const { activeElement } = document;
+    if (activeElement instanceof HTMLElement && nav.current?.contains(activeElement) === true) {
+      activeElement.blur();
+    }
+  }, [day]);
 
   // `detail` does not tell for a link: in Firefox, a click made by a key counts one press.
   const isPressed = useRef(false);
@@ -74,9 +48,7 @@ export const DayNav = (props: { readonly day: Day; readonly clock: Clock }) => {
     return byKey && !opensElsewhere(event);
   };
   const goingTo = (to: Day, on: Control, byKey: boolean) => {
-    if (byKey && to !== day) focus.keep(to, on);
-    // Kept for a day that did not open here, it is not for one opened later.
-    else focus.take(to);
+    usedByKey.current = byKey && to !== day ? { to, on } : undefined;
   };
   const neighbour = (on: "before" | "after") => {
     const to = dayAway(day, on === "before" ? -1 : 1);
@@ -138,6 +110,12 @@ const CalendarButton = (props: {
   const openDay = useOpenDay();
   const { open, setOpen, close, popover, popoverRef } = usePopover();
   const { inSheet, sheetOpen, button, sheetButtonProps, sheetProps } = useSheetButton();
+  /** The day it was opened on. */
+  const openedOn = useRef(day);
+  // Another day opened under it, by going back, say.
+  useLayoutEffect(() => {
+    if (openedOn.current !== day) close();
+  }, [day, close]);
   const calendar = (closeIt: () => void) => (
     <Calendar
       shown={day}
@@ -188,7 +166,9 @@ const CalendarButton = (props: {
           aria-label="選日期"
           className="menu calendar-popover"
           onBeforeToggle={(event: ToggleEvent) => {
-            if (event.newState === "open") setOpen(true);
+            if (event.newState !== "open") return;
+            openedOn.current = day;
+            setOpen(true);
           }}
           onToggle={(event: ToggleEvent) => {
             if (event.newState === "open") {
@@ -197,7 +177,10 @@ const CalendarButton = (props: {
             }
             setOpen(false);
             // Pressed outside on nothing that takes the focus, it would be nowhere.
-            if (document.activeElement === document.body) button.current?.focus();
+            // This is told late: a day chosen may be there by now, the focus its own.
+            if (openedOn.current === day && document.activeElement === document.body) {
+              button.current?.focus();
+            }
           }}
         >
           {open && calendar(close)}

@@ -28,7 +28,7 @@ import {
   type VaultSettings,
   VaultSettingsContext,
 } from "../settings/vault-settings.ts";
-import { NewTaskNeedsVault } from "../tasks/new-task-needs-vault.tsx";
+import { CommandsNeedVault } from "../shell/commands-need-vault.tsx";
 import { createTaskStore, type TaskStore, TaskStoreContext } from "../tasks/task-store.ts";
 import { followOtherTabs } from "../theme/theme.ts";
 import { ThemeToggle } from "../theme/theme-toggle.tsx";
@@ -436,7 +436,7 @@ const Workspace = () => {
                 })}
           />
           <PageCorner />
-          <NewTaskNeedsVault clock={clock} />
+          <CommandsNeedVault clock={clock} />
         </>
       );
     case "Ready":

@@ -1,37 +1,20 @@
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
-import { type Day, weekdayOf } from "@kushi/core/core/tasks/index.ts";
+import { type RefObject, useEffect, useRef, useState } from "react";
+import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { FileVersion, NoteFile, NotePath } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { useNotices } from "../notice/notices.ts";
-import { useHeadingFocus } from "../shell/page-focus.ts";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
 import { DailyTasks } from "../tasks/daily-tasks.tsx";
 import { useComingBack } from "./coming-back.ts";
-import { DayNav } from "./day-nav.tsx";
 import { DayNotePlace, type PlaceToSay } from "./day-note-place.tsx";
 import { editAndSave, type NewNote } from "./note-editing.ts";
-import { NoteName, type NoteNameHandle } from "./note-name.tsx";
+import type { NoteNameHandle } from "./note-name.tsx";
 import { useRecorder } from "./recording.ts";
 import { useSaving } from "./saving-context.ts";
 import { useDailyNoteDay } from "./use-daily-note-day.ts";
 import { useVault } from "./vault-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
-
-/** The name a daily note will have, while there is no file to rename. */
-const DayName = (props: { readonly day: Day }) => {
-  const heading = useHeadingFocus<HTMLHeadingElement>();
-  return (
-    <header className="note-name-head">
-      <div className="note-name-line">
-        <h1 ref={heading} className="note-name">
-          {props.day}
-        </h1>
-        <span className="note-name-weekday">{weekdayOf(props.day)}</span>
-      </div>
-    </header>
-  );
-};
 
 /** A daily note not made yet, and once it is, in the same editor. */
 export type NoteOfDay = {
@@ -58,14 +41,16 @@ const focusIsTaken = (before: Element | null): boolean => {
 };
 
 /**
- * The editor on a note, saving as it is edited; another note needs a new
- * key. With `ofDay` in place of `file` the note is made once it is written
- * in: it stays the same editor then, under the name of a note. While the
- * day has nowhere to make it (no `path`) there is no editor, only the name
- * and the tasks, which stay as they are once there is.
+ * The editor on a note, under its name (`NoteHead`), saving as it is edited;
+ * another note needs a new key. With `ofDay` in place of `file` the note is made once it is written
+ * in: it stays the same editor then. While the day has nowhere to make it
+ * (no `path`) there is no editor, only the tasks, which stay as they are
+ * once there is.
  */
 export const NoteEditor = (
   props: {
+    /** The note's name, above. */
+    readonly name: RefObject<NoteNameHandle | null>;
     /** Called once the note can be typed in. */
     readonly onShown?: () => void;
   } & (
@@ -78,7 +63,6 @@ export const NoteEditor = (
   ),
 ) => {
   const host = useRef<HTMLDivElement>(null);
-  const name = useRef<NoteNameHandle>(null);
   const vault = useVault();
   const { autosaves, clock, openNotes } = useSaving();
   const notices = useNotices();
@@ -86,7 +70,7 @@ export const NoteEditor = (
   const comingBack = useComingBack();
   const router = useRouter();
   const recorder = useRecorder();
-  const { path, file, onShown, ofDay } = props;
+  const { path, file, onShown, ofDay, name } = props;
   const newNote = ofDay?.newNote;
   const dailyOf = useDailyNoteDay(path);
   const day = ofDay?.day ?? dailyOf;
@@ -135,21 +119,13 @@ export const NoteEditor = (
     recorder,
     onShown,
     focusBefore,
+    name,
   ]);
-  const at = ofDay === undefined ? path : ofDay.madeAt;
   return (
     <>
-      <div className="note-name-column">
-        {at === undefined ? (
-          day !== undefined && <DayName day={day} />
-        ) : (
-          <NoteName ref={name} path={at} weekday={day === undefined ? undefined : weekdayOf(day)} />
-        )}
-        {day !== undefined && <DayNav day={day} clock={clock} />}
-      </div>
       {day !== undefined && <DailyTasks day={day} clock={clock} />}
       {ofDay?.said !== undefined && (
-        <DayNotePlace day={ofDay.day} place={ofDay.said} made={at !== undefined} />
+        <DayNotePlace day={ofDay.day} place={ofDay.said} made={ofDay.madeAt !== undefined} />
       )}
       {path !== undefined && <div ref={host} className="note-text-host" />}
     </>

@@ -209,6 +209,7 @@ export const useMoveEntry = (): ((
   const { _splat: raw } = useParams({ strict: false });
   const current = notePathOf(raw);
   return async (from, to, onMoved, onNotMoved) => {
+    const { pathname: startedAt } = router.history.location;
     const operation = recorder.start("EntryMoved");
     const adapter = adapterIn({ vault, capabilities }, operation.id);
     const { renameWithLinks } = adapter.capabilities;
@@ -270,7 +271,8 @@ export const useMoveEntry = (): ((
           void router.navigate({ to: "/n/$", params: { _splat: path } });
         });
         const movedCurrent = current === undefined ? undefined : moved.get(current);
-        if (movedCurrent !== undefined) {
+        // Gone to another page meanwhile, the person stays there.
+        if (movedCurrent !== undefined && router.history.location.pathname === startedAt) {
           void router.navigate({ to: "/n/$", params: { _splat: movedCurrent }, replace: true });
         }
         if (stopped !== undefined) showPartlyMoved(notices, from, stopped);

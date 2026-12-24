@@ -3,3 +3,4 @@ export type { TypingArea } from "./caret.ts";
 export { fixedLinkFiles, type LinkFiles, MATCH_CLASS } from "./link-suggestions.ts";
 export { isCompositionEvent } from "./input.ts";
 export { isShortcut, platform } from "./keyboard.ts";
+export { showNote } from "./read-only.ts";

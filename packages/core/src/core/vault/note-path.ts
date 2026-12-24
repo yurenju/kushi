@@ -86,8 +86,14 @@ export const foldersTo = (folder: NotePath): NotePath[] => [...foldersAbove(fold
 
 const NOTE_EXTENSION = ".md";
 
-/** Whether the file at `path` is a note, which Kushi can open: a Markdown file. */
+/** Whether the file at `path` is a note: a Markdown file. */
 export const isNote = (path: string): boolean => path.endsWith(NOTE_EXTENSION);
+
+/** Whether the file at `path` is a canvas (白板). It is a file, not a note: no list of notes has it. */
+export const isCanvas = (path: string): boolean => path.endsWith(".canvas");
+
+/** Whether Kushi can show the file at `path` at its own address: a note or a canvas. */
+export const canOpen = (path: string): boolean => isNote(path) || isCanvas(path);
 
 /** A note's name as Kushi says it, without `.md`: `散步.md` → `散步`. Other names stay whole. */
 export const withoutNoteExtension = (name: string): string =>

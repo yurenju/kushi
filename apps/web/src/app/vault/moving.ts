@@ -38,6 +38,7 @@ import {
 } from "./link-rewriting.ts";
 import { useVaultSettings } from "../settings/vault-settings.ts";
 import { useMoves } from "./moves.ts";
+import { moveCanvasPlaces } from "../canvas/canvas-places.ts";
 import { useRecentNotes } from "./recent-notes.ts";
 import { useRecorder } from "./recording.ts";
 import { useSaving } from "./saving-context.ts";
@@ -149,7 +150,7 @@ const showRewritten = (
 /** How often, in notes read, the progress is shown again. */
 const PROGRESS_EVERY = 16;
 
-/** The path of the note the address has open, if any. */
+/** The path of the note or the canvas the address has open, if any. */
 const notePathOf = (raw: string | undefined): NotePath | undefined =>
   match(parseNotePath(raw ?? ""), {
     Ok: ({ value }): NotePath | undefined => value,
@@ -266,6 +267,7 @@ export const useMoveEntry = (): ((
             : { ...failureOf(stopped.error), stoppedAt: fileAt(stopped.failed) }),
         });
         recentNotes.moved(moved);
+        moveCanvasPlaces(vault.name, moved);
         moves.add(stopped === undefined ? [[from, to]] : moved);
         showRewritten(notices, result.value, (path) => {
           void router.navigate({ to: "/n/$", params: { _splat: path } });

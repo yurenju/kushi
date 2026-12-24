@@ -19,6 +19,7 @@ import {
 } from "@kushi/core/core/keyboard/index.ts";
 import { recentToShow } from "@kushi/core/core/recent-notes/index.ts";
 import {
+  canOpen,
   folderOf,
   isNote,
   type NameProblem,
@@ -26,6 +27,7 @@ import {
   newNotePath,
   type NotePath,
   notePathOf,
+  splitExtension,
   type VaultEntry,
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
@@ -94,6 +96,29 @@ const Marked = (props: {
     );
   });
 
+/** A note's name, or a canvas's with its extension faint, as every list of files has it. */
+const SuggestedName = ({ suggestion }: { readonly suggestion: LinkSuggestion }) => {
+  const { text } = suggestion.name;
+  const [base, extension] = isNote(suggestion.target.path) ? [text, ""] : splitExtension(text);
+  if (extension === "") return <Marked text={text} ranges={suggestion.nameMatches} />;
+  const inName = suggestion.nameMatches.map(({ from, to }) => ({
+    from,
+    to: Math.min(to, base.length),
+  }));
+  const inExtension = suggestion.nameMatches.map(({ from, to }) => ({
+    from: from - base.length,
+    to: to - base.length,
+  }));
+  return (
+    <>
+      <Marked text={base} ranges={inName} />
+      <span className="file-name-ext">
+        <Marked text={extension} ranges={inExtension} />
+      </span>
+    </>
+  );
+};
+
 /** A row's folder; on its own line in the phone layout, `專案 / 搬家` as the note list has it. */
 const Folder = (props: {
   readonly path: NotePath;
@@ -117,10 +142,10 @@ type Shown =
   | { readonly _tag: "Listing" }
   | { readonly _tag: "Found"; readonly notes: readonly LinkSuggestion[] };
 
-/** The notes-only search over `files`, made once per listing. */
+/** The search over what Kushi can open of `files`, made once per listing. */
 const useNoteSearch = (files: VaultFiles | undefined) =>
   useMemo(
-    () => (files === undefined ? undefined : createLinkSearch(files, { notesOnly: true })),
+    () => (files === undefined ? undefined : createLinkSearch(files, { openableOnly: true })),
     [files],
   );
 
@@ -196,7 +221,8 @@ type QuickSwitcherProps = {
 /**
  * 快速切換 (Quick Switcher, QuickSwitcher in docs/design-system.md): a modal
  * dialog with a box to type a note's name into and the notes matching it
- * under it, found as the link suggestions find files (ADR 0006), notes only.
+ * under it, found as the link suggestions find files (ADR 0006), notes and
+ * canvases (白板) only, a canvas with its extension, faint.
  * With nothing typed it lists the recent notes, not the one open now, so
  * Enter goes back to the note before; until there are any, notes by name.
  * ↑↓ choose a note, Enter or a click opens it; the note open now only
@@ -207,7 +233,7 @@ type QuickSwitcherProps = {
  * While an IME composes, its keys are its own and the list waits for the
  * composition to end.
  * A whole path token (路徑代號, `f-…`) typed finds the file it stands for:
- * a note opens as any other, another file only shows its path.
+ * a note or a canvas opens as any other, another file only shows its path.
  *
  * 命令面板 (Command Palette) is the same box with a `>` typed first: it
  * matches the titles of the commands that can run now, by the same rules,
@@ -265,12 +291,12 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
   /** The files of the token typed; what a listing since no longer has is left out. */
   const ofToken =
     byToken._tag === "Searched" ? byToken.paths.filter((path) => targets.has(path)) : [];
-  const otherFiles = ofToken.filter((path) => !isNote(path));
+  const otherFiles = ofToken.filter((path) => !canOpen(path));
 
   const found = (): readonly LinkSuggestion[] => {
     if (mode === "commands") return [];
     if (query.trim() !== "") {
-      return [...unmarked(ofToken.filter(isNote), targets), ...(search?.search(query) ?? [])];
+      return [...unmarked(ofToken.filter(canOpen), targets), ...(search?.search(query) ?? [])];
     }
     const recent = unmarked(recentToShow(recentNotes.list(), openNote), targets);
     return recent.length > 0 ? recent : unmarked(notesByName(files, openNote), targets);
@@ -431,7 +457,7 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
             onClick={() => openAt(note.target.path)}
           >
             <span className="quick-switcher-name">
-              <Marked text={note.name.text} ranges={note.nameMatches} />
+              <SuggestedName suggestion={note} />
             </span>
             <Folder path={note.target.path} ranges={note.folderMatches} spaced={phone} />
           </li>

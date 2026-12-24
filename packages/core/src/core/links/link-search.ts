@@ -1,4 +1,4 @@
-import { folderOf, isNote } from "../vault/index.ts";
+import { canOpen, folderOf } from "../vault/index.ts";
 import { type MatchIndex, PATH_FIELD } from "./match-index.ts";
 import { type MatchRange, matchRangesOf, NO_RANGES } from "./match-ranges.ts";
 import { matchKey } from "../vault/index.ts";
@@ -207,8 +207,8 @@ type Searched = {
 /** Whether the file at an index of the listing's targets is one the search lists. */
 type Listed = (target: number) => boolean;
 
-/** What a search lists: every file, or only notes (the quick switcher's). */
-export type LinkSearchOptions = { readonly notesOnly?: boolean };
+/** What a search lists: every file, or only what Kushi can open (the quick switcher's). */
+export type LinkSearchOptions = { readonly openableOnly?: boolean };
 
 /** Up to how many earlier matches a longer query checks one by one rather than scanning. */
 const NARROW_LIMIT = 2_000;
@@ -224,9 +224,9 @@ export const createLinkSearch = (
   options: LinkSearchOptions = {},
 ): LinkSearch => {
   const { targets } = files;
-  const notes = options.notesOnly === true ? targets.map((target) => isNote(target.path)) : [];
-  const listed: Listed =
-    options.notesOnly === true ? (target) => notes[target] === true : () => true;
+  const openableOnly = options.openableOnly === true;
+  const openable = openableOnly ? targets.map((target) => canOpen(target.path)) : [];
+  const listed: Listed = openableOnly ? (target) => openable[target] === true : () => true;
   /** The searches for the queries typed so far, each extending the one before. */
   const typed: Searched[] = [];
 

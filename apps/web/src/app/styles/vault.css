@@ -1179,7 +1179,7 @@
   color: var(--ink-faint);
 }
 
-/* Files that are not notes are listed, but cannot be opened yet: faint all
+/* Files Kushi cannot open are listed all the same: faint all
    over, nothing on hover, no pointer. */
 .file-tree-other {
   color: var(--ink-faint);

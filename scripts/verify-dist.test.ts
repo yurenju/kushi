@@ -100,6 +100,16 @@ describe("findProblems", () => {
     ]);
   });
 
+  test("reports the canvas's dev-only code: the agents' kushiDevCanvas or its snapshot module", () => {
+    const dist = installableDist();
+    dist.set("assets/index-abc.js", "globalThis.kushiDevCanvas=e");
+    dist.set("assets/snapshot-def.js", "`the canvas on screen is not its model: ${e}`");
+    expect(findProblems(dist)).toEqual([
+      "assets/index-abc.js contains dev-only code (kushiDevCanvas)",
+      "assets/snapshot-def.js contains dev-only code (the canvas's snapshot module)",
+    ]);
+  });
+
   test("does not look for dev-only code outside the JavaScript", () => {
     const dist = installableDist();
     dist.set("notes.txt", "kushiDevEditor");

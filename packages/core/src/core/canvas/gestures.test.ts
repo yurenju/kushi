@@ -1,0 +1,294 @@
+import { describe, expect, test } from "vitest";
+import {
+  type CanvasEvent,
+  type CanvasState,
+  openCanvas,
+  parseCanvas,
+  type Point,
+  stepCanvas,
+  toCanvas,
+} from "./index.ts";
+
+const parsed = parseCanvas(
+  JSON.stringify({
+    nodes: [
+      { id: "group", type: "group", x: 0, y: 0, width: 600, height: 400, label: "一區" },
+      { id: "a", type: "text", x: 100, y: 100, width: 100, height: 100, text: "甲" },
+      { id: "b", type: "text", x: 300, y: 100, width: 100, height: 100, text: "乙" },
+    ],
+  }),
+);
+const canvas = parsed._tag === "Ok" ? parsed.value : { nodes: [], edges: [] };
+const size = { width: 800, height: 600 };
+/** Shown at its own size, so that screen points are canvas points. */
+const start = openCanvas(canvas, size, { x: 0, y: 0, zoom: 1 });
+
+const none = { command: false, shift: false, alt: false };
+const down = (at: Point, more: { pointer?: number; time?: number; touch?: boolean } = {}) =>
+  ({
+    type: "down",
+    pointer: more.pointer ?? 1,
+    touch: more.touch ?? false,
+    at,
+    time: more.time ?? 0,
+    held: none,
+  }) satisfies CanvasEvent;
+const move = (at: Point, pointer = 1) =>
+  ({ type: "move", pointer, at, time: 0, held: none }) satisfies CanvasEvent;
+const up = (at: Point, more: { pointer?: number; time?: number } = {}) =>
+  ({
+    type: "up",
+    pointer: more.pointer ?? 1,
+    at,
+    time: more.time ?? 0,
+    held: none,
+  }) satisfies CanvasEvent;
+const wheel = (
+  dx: number,
+  dy: number,
+  more: { at?: Point; command?: boolean; shift?: boolean; scrollable?: string } = {},
+) =>
+  ({
+    type: "wheel",
+    at: more.at ?? { x: 0, y: 0 },
+    dx,
+    dy,
+    unit: "pixel",
+    time: 0,
+    held: { ...none, command: more.command ?? false, shift: more.shift ?? false },
+    scrollable: more.scrollable,
+  }) satisfies CanvasEvent;
+const key = (name: Extract<CanvasEvent, { type: "key" }>["key"], card?: string, time = 0) =>
+  ({ type: "key", key: name, card, time, held: none }) satisfies CanvasEvent;
+const tick = (time: number) => ({ type: "tick", time }) satisfies CanvasEvent;
+
+const run = (state: CanvasState, ...events: readonly CanvasEvent[]) =>
+  events.reduce(stepCanvas, state);
+
+const empty = { x: 500, y: 300 };
+const onA = { x: 150, y: 150 };
+const onB = { x: 350, y: 150 };
+
+describe("moving", () => {
+  test("dragging empty canvas, inside a group too, moves it along with the pointer", () => {
+    const dragging = run(start, down(empty), move({ x: 480, y: 270 }));
+    expect(dragging.gesture.kind).toBe("panning");
+    expect(dragging.view).toEqual({ x: 20, y: 30, zoom: 1 });
+    const done = run(dragging, up({ x: 400, y: 200 }));
+    expect(done.gesture.kind).toBe("idle");
+    expect(done.view).toEqual({ x: 100, y: 100, zoom: 1 });
+  });
+
+  test("a release alone, no move told before it, still moves", () => {
+    expect(run(start, down(empty), up({ x: 400, y: 200 })).view).toEqual({
+      x: 100,
+      y: 100,
+      zoom: 1,
+    });
+  });
+
+  test("dragging from a card moves the canvas too, and selects nothing", () => {
+    const done = run(start, down(onA), move({ x: 250, y: 150 }), up({ x: 250, y: 150 }));
+    expect(done.view).toEqual({ x: -100, y: 0, zoom: 1 });
+    expect(done.selected).toEqual([]);
+  });
+
+  test("up to 4 pixels is a click, not a drag", () => {
+    const pressed = run(start, down(onA), move({ x: 154, y: 150 }));
+    expect(pressed.gesture.kind).toBe("pressed");
+    expect(run(pressed, up({ x: 154, y: 150 }))).toMatchObject({
+      view: start.view,
+      selected: ["a"],
+    });
+  });
+
+  test("the wheel moves it, sideways with Shift", () => {
+    expect(run(start, wheel(10, 40)).view).toEqual({ x: 10, y: 40, zoom: 1 });
+    expect(run(start, wheel(0, 40, { shift: true })).view).toEqual({ x: 40, y: 0, zoom: 1 });
+    // Where the browser already turned it sideways, it stays so.
+    expect(run(start, wheel(40, 0, { shift: true })).view).toEqual({ x: 40, y: 0, zoom: 1 });
+  });
+
+  test("a wheel that counts lines or pages moves further", () => {
+    expect(run(start, { ...wheel(0, 3), unit: "line" }).view.y).toBe(90);
+    expect(run(start, { ...wheel(0, 1), unit: "page" }).view.y).toBe(600);
+  });
+
+  test("the wheel moves it in the middle of a drag, and the pointer goes on from there", () => {
+    const state = run(start, down(empty), move({ x: 480, y: 300 }), wheel(0, 50));
+    expect(state.view).toEqual({ x: 20, y: 50, zoom: 1 });
+    expect(run(state, up({ x: 480, y: 290 })).view).toEqual({ x: 20, y: 60, zoom: 1 });
+  });
+
+  test("the arrow keys move it", () => {
+    const moved = run(start, key("right"), key("down"), key("down"), key("left"), key("up"));
+    expect(moved.view.x).toBe(0);
+    expect(moved.view.y).toBeGreaterThan(0);
+  });
+
+  test("another pointer or button does not disturb a drag", () => {
+    const state = run(
+      start,
+      down(empty),
+      move({ x: 9, y: 9 }, 7),
+      up({ x: 9, y: 9 }, { pointer: 7 }),
+    );
+    expect(state.view).toEqual(start.view);
+    expect(state.gesture.kind).toBe("pressed");
+  });
+});
+
+describe("zooming", () => {
+  test("the wheel with the command key zooms about the pointer", () => {
+    const zoomed = run(start, wheel(0, -50, { at: onB, command: true })).view;
+    expect(zoomed.zoom).toBeGreaterThan(1);
+    const under = toCanvas(zoomed, onB);
+    expect(under.x).toBeCloseTo(onB.x);
+    expect(under.y).toBeCloseTo(onB.y);
+    expect(run(start, wheel(0, 50, { at: onB, command: true })).view.zoom).toBeLessThan(1);
+  });
+
+  test("two fingers zoom about where they are, and move", () => {
+    const pinching = run(
+      start,
+      down({ x: 300, y: 300 }, { pointer: 1, touch: true }),
+      down({ x: 400, y: 300 }, { pointer: 2, touch: true }),
+      move({ x: 250, y: 320 }, 1),
+      move({ x: 450, y: 320 }, 2),
+    );
+    expect(pinching.gesture.kind).toBe("pinching");
+    expect(pinching.view.zoom).toBeCloseTo(2);
+    expect(toCanvas(pinching.view, { x: 350, y: 320 })).toEqual({ x: 350, y: 300 });
+    // The finger left goes on moving it, without a jump, and is no tap.
+    const lifted = run(pinching, up({ x: 450, y: 320 }, { pointer: 2 }));
+    expect(lifted.view).toEqual(pinching.view);
+    expect(lifted.gesture.kind).toBe("panning");
+    const done = run(lifted, move({ x: 270, y: 320 }, 1), up({ x: 270, y: 320 }, { pointer: 1 }));
+    expect(done.view.x).toBeCloseTo(pinching.view.x - 10);
+    expect(done).toMatchObject({ selected: [], gesture: { kind: "idle" } });
+  });
+
+  test("the buttons and keys zoom about the middle, along the way there", () => {
+    const flying = run(start, key("zoomIn", undefined, 1000));
+    expect(flying.view).toEqual(start.view);
+    const half = run(flying, tick(1100));
+    expect(half.view.zoom).toBeGreaterThan(1);
+    const done = run(half, tick(2000));
+    expect(done.flight).toBeUndefined();
+    expect(done.view.zoom).toBeGreaterThan(half.view.zoom);
+    expect(toCanvas(done.view, { x: 400, y: 300 })).toEqual({ x: 400, y: 300 });
+    // Pressed again on the way, it goes on from where the first was going.
+    const twice = run(half, key("zoomIn", undefined, 1100), tick(3000));
+    expect(twice.view.zoom).toBeCloseTo(done.view.zoom ** 2);
+    expect(run(done, key("zoomOut", undefined, 2000), tick(9000)).view.zoom).toBeCloseTo(1);
+  });
+
+  test("seeing all of it shows every node", () => {
+    const away = run(start, wheel(9000, 9000), key("fit"), tick(9000));
+    expect(away.view).toEqual(openCanvas(canvas, size).view);
+  });
+
+  test("a press stops it on its way", () => {
+    const stopped = run(start, key("zoomIn"), tick(100), down(empty));
+    expect(stopped.flight).toBeUndefined();
+    expect(run(stopped, tick(9000)).view).toEqual(stopped.view);
+  });
+});
+
+describe("cancelling", () => {
+  const panning = run(start, down(empty), move({ x: 480, y: 270 }));
+
+  test("ends the drag where it is, whatever cancels it", () => {
+    for (const cancel of [
+      { type: "cancel" },
+      { type: "cancel", pointer: 1 },
+      key("escape"),
+    ] satisfies readonly CanvasEvent[]) {
+      const cancelled = run(panning, cancel);
+      expect(cancelled.gesture.kind).toBe("idle");
+      expect(cancelled.view).toEqual(panning.view);
+      // What the pointer does after that is no drag and no click.
+      const after = run(cancelled, move({ x: 0, y: 0 }), up({ x: 0, y: 0 }));
+      expect(after.view).toEqual(panning.view);
+    }
+  });
+
+  test("a press that is cancelled is no click", () => {
+    expect(run(start, down(onA), { type: "cancel" }, up(onA)).selected).toEqual([]);
+  });
+
+  test("a pinch ends as a whole", () => {
+    const pinching = run(
+      start,
+      down({ x: 300, y: 300 }, { pointer: 1, touch: true }),
+      down({ x: 400, y: 300 }, { pointer: 2, touch: true }),
+      { type: "cancel", pointer: 2 },
+    );
+    expect(pinching.gesture.kind).toBe("idle");
+  });
+
+  test("a pointer that is not part of it cancels nothing", () => {
+    // A released pointer loses its capture just after.
+    expect(run(panning, { type: "cancel", pointer: 7 })).toEqual(panning);
+  });
+});
+
+describe("cards", () => {
+  test("a click selects a card, and one on empty canvas or Escape selects none", () => {
+    const selected = run(start, down(onA), up(onA));
+    expect(selected.selected).toEqual(["a"]);
+    expect(run(selected, down(onB), up(onB)).selected).toEqual(["b"]);
+    expect(run(selected, down(empty), up(empty)).selected).toEqual([]);
+    expect(run(selected, key("escape")).selected).toEqual([]);
+  });
+
+  test("the wheel is left to a selected card that scrolls, and to no other", () => {
+    const selected = run(start, down(onA), up(onA));
+    const over = run(selected, wheel(0, 50, { at: onA, scrollable: "a" }));
+    expect(over).toMatchObject({ view: start.view, asks: { scroll: "a" } });
+    expect(run(selected, wheel(0, 50, { at: onB, scrollable: "b" })).view.y).toBe(50);
+    expect(run(selected, wheel(0, 50, { at: onA })).view.y).toBe(50);
+    expect(
+      run(selected, wheel(0, 50, { at: onA, scrollable: "a", command: true })).view.zoom,
+    ).toBeLessThan(1);
+  });
+
+  test("a double click asks to open the card, once", () => {
+    const first = run(start, down(onA, { time: 0 }), up(onA, { time: 50 }));
+    expect(first.asks).toBeUndefined();
+    const opened = run(first, down(onA, { time: 200 }), up(onA, { time: 250 }));
+    expect(opened.asks).toEqual({ open: "a" });
+    expect(run(opened, move(onA)).asks).toBeUndefined();
+    const third = run(opened, down(onA, { time: 300 }), up(onA, { time: 350 }));
+    expect(third.asks).toBeUndefined();
+  });
+
+  test("two clicks far apart in time, or on two cards, open nothing", () => {
+    const first = run(start, down(onA), up(onA));
+    expect(run(first, down(onA, { time: 900 }), up(onA, { time: 900 })).asks).toBeUndefined();
+    expect(run(first, down(onB, { time: 9 }), up(onB, { time: 9 })).asks).toBeUndefined();
+  });
+
+  test("the keys open and select the card with the focus", () => {
+    expect(run(start, key("open", "a")).asks).toEqual({ open: "a" });
+    expect(run(start, key("select", "b")).selected).toEqual(["b"]);
+    expect(run(start, key("open"))).toMatchObject({ selected: [] });
+  });
+
+  test("a card that gets the focus off the screen is brought onto it", () => {
+    const away = run(start, wheel(5000, 0));
+    const shown = run(away, { type: "focus", node: "a" });
+    expect(shown.view.x).toBeLessThanOrEqual(100);
+    expect(run(start, { type: "focus", node: "a" }).view).toEqual(start.view);
+  });
+
+  test("the canvas read again keeps the view and what is still selected", () => {
+    const selected = run(start, down(onA), up(onA), wheel(0, 30));
+    const without = { ...canvas, nodes: canvas.nodes.filter(({ id }) => id !== "a") };
+    expect(run(selected, { type: "canvas", canvas })).toMatchObject({ selected: ["a"] });
+    expect(run(selected, { type: "canvas", canvas: without })).toMatchObject({
+      selected: [],
+      view: selected.view,
+    });
+  });
+});

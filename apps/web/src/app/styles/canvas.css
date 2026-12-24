@@ -1,0 +1,317 @@
+/* Canvas (白板, Canvas in docs/design-system.md). */
+
+/* All of the main area under the top bar: the page itself does not scroll. */
+.canvas-page {
+  position: relative;
+  block-size: calc(100dvh - var(--bar-height));
+}
+
+/* The page does not scroll, so it needs no room for a scrollbar. */
+:root:has(.canvas-page) {
+  scrollbar-gutter: auto;
+}
+
+/* A computer's top bar says the name; a phone's only the folder, so it is over the canvas there. */
+.canvas-name {
+  position: absolute;
+  z-index: 1;
+  margin: var(--space-3) var(--space-4) 0;
+  padding: 0 var(--space-1);
+  max-inline-size: calc(100% - 2 * var(--space-4));
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: var(--radius-item);
+  background: var(--paper);
+  font: var(--ui-touch);
+  font-weight: 600;
+  color: var(--ink);
+  outline: none;
+  pointer-events: none;
+
+  @media (width >= 720px) {
+    /* allow-px: the smallest box that is still read out. */
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+  }
+}
+
+.canvas-frame {
+  position: relative;
+  block-size: 100%;
+  border-block-start: 1px solid var(--line);
+  box-sizing: border-box;
+}
+
+.canvas-pane {
+  position: absolute;
+  inset: 0;
+  /* Clipped, not hidden: the browser would scroll a hidden one to what gets the focus. */
+  overflow: clip;
+  /* Fingers move and zoom the canvas, not the page. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+
+  &:is([data-gesture="panning"], [data-gesture="pinching"]) {
+    cursor: grabbing;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  /* A card that scrolls is a scroller of its own, which starts over. */
+  & * {
+    touch-action: none;
+  }
+}
+
+/* What lies on the canvas, in its own coordinates; the view moves and scales it. */
+.canvas-layer {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  transform-origin: 0 0;
+  /* As thick on the screen however far out: a line of 1px zoomed out is gone. */
+  --screen-pixel: calc(1px / var(--zoom));
+}
+
+.canvas-card,
+.canvas-group {
+  position: absolute;
+  box-sizing: border-box;
+
+  &:focus-visible {
+    outline: calc(2 * var(--screen-pixel)) solid var(--focus-ring);
+    outline-offset: var(--screen-pixel);
+  }
+}
+
+.canvas-card {
+  --canvas-color: var(--line-strong);
+  border: max(1px, var(--screen-pixel)) solid var(--canvas-color);
+  border-radius: var(--radius-lg);
+  background: var(--paper-raised);
+  color: var(--ink);
+  font: var(--note-body);
+  overflow: clip;
+
+  /* A coloured card has a thicker line of its colour, and a little of it inside. */
+  &[data-colored="true"] {
+    border-width: max(2px, calc(2 * var(--screen-pixel)));
+    background: color-mix(in srgb, var(--canvas-color) 8%, var(--paper-raised));
+  }
+
+  &[data-selected="true"] {
+    outline: calc(2 * var(--screen-pixel)) solid var(--focus-ring);
+    outline-offset: var(--screen-pixel);
+  }
+}
+
+.canvas-card-body {
+  box-sizing: border-box;
+  block-size: 100%;
+  padding: var(--space-4) var(--space-5);
+  overflow: hidden;
+
+  /* Selected, its content scrolls, and the canvas does not go on when it ends. */
+  [data-selected="true"] > & {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  & p {
+    margin: 0;
+  }
+}
+
+/* Read only: the text is not edited here, so nothing in it asks to be pressed. */
+.canvas-card .kushi-editor-text {
+  caret-color: auto;
+
+  & * {
+    cursor: inherit;
+    pointer-events: none;
+  }
+}
+
+.canvas-card-title {
+  font: var(--ui-title);
+  overflow-wrap: anywhere;
+}
+
+.canvas-card-url {
+  color: var(--link);
+  overflow-wrap: anywhere;
+}
+
+.canvas-card-hint {
+  font: var(--ui-body);
+  color: var(--ink-meta);
+}
+
+.canvas-card-image {
+  background: var(--image-bg);
+
+  & > .canvas-card-body {
+    padding: 0;
+  }
+
+  & img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: contain;
+  }
+}
+
+.canvas-group {
+  --canvas-color: var(--canvas-none);
+  border: max(1.5px, calc(1.5 * var(--screen-pixel))) solid
+    color-mix(in srgb, var(--canvas-color) 60%, transparent);
+  border-radius: var(--radius-sheet);
+  background: color-mix(in srgb, var(--canvas-color) 10%, transparent);
+}
+
+.canvas-group-background {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+
+  &[data-background="ratio"] {
+    background-size: contain;
+  }
+
+  &[data-background="repeat"] {
+    background-position: top left;
+    background-size: auto;
+    background-repeat: repeat;
+  }
+}
+
+/* Above the group's start, so it covers nothing in it. */
+.canvas-group-label {
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline-start: 0;
+  margin: 0;
+  padding: 0 var(--space-1) var(--space-1);
+  max-inline-size: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--ui-touch-small);
+  font-weight: 600;
+  color: color-mix(in srgb, var(--canvas-color) 80%, var(--ink));
+}
+
+.canvas-edges {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.canvas-edge {
+  --canvas-color: var(--ink-muted);
+}
+
+.canvas-edge-line {
+  fill: none;
+  stroke: var(--canvas-color);
+  stroke-width: max(2px, var(--screen-pixel));
+}
+
+.canvas-edge-arrow {
+  fill: var(--canvas-color);
+}
+
+.canvas-edge-label {
+  --canvas-color: var(--ink-muted);
+  position: absolute;
+  margin: 0;
+  /* The layer it is on has no width of its own to fit. */
+  inline-size: max-content;
+  max-inline-size: 240px;
+  padding: 0 var(--space-2);
+  transform: translate(-50%, -50%);
+  border-radius: var(--radius-item);
+  background: var(--paper);
+  font: var(--ui-body);
+  color: color-mix(in srgb, var(--canvas-color) 70%, var(--ink));
+  text-align: center;
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+.canvas-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  font: var(--ui-body);
+  color: var(--ink-meta);
+  pointer-events: none;
+}
+
+/* 縮小, the zoom, 放大 and 看全部, floating over the bottom left corner. */
+.canvas-zoom {
+  position: absolute;
+  inset-block-end: calc(var(--space-4) + var(--safe-bottom));
+  inset-inline-start: var(--space-4);
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-popover);
+  font: var(--ui-body);
+  color: var(--ink-muted);
+}
+
+.canvas-zoom-button {
+  display: grid;
+  place-items: center;
+  min-inline-size: var(--control-height);
+  min-block-size: var(--control-height);
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-item);
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--label-raised);
+    color: var(--ink);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  & svg {
+    inline-size: 14px;
+    block-size: 14px;
+  }
+}
+
+.canvas-zoom-level {
+  min-inline-size: 5ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

@@ -51,7 +51,7 @@ PowerShell 寫成 `$env:KUSHI_TEST_BROWSER = "firefox"; pnpm exec vitest run --p
 
 寫測試時要讓兩個瀏覽器都成立：
 
-- **滑鼠**：用 `apps/web/src/editor/view/testing.ts` 的 `mouse`（`down`、`move`、`up`、`click`，可帶 Shift 等修飾鍵）。它透過 Vitest 的自訂 command（`scripts/browser-commands.ts`）呼叫 Playwright 的 `page.mouse`，兩個瀏覽器都會送出 trusted event。座標用測試裡 `getBoundingClientRect` 量到的值，不用自己加上 iframe 的位移。不要用 CDP 的 `Input.dispatchMouseEvent`。
+- **滑鼠**：用 `apps/web/src/editor/view/testing.ts` 的 `mouse`（`down`、`move`、`up`、`click`、`wheel`，可帶 Shift 等修飾鍵；`move` 可以指定中間經過幾個點）。它透過 Vitest 的自訂 command（`scripts/browser-commands.ts`）呼叫 Playwright 的 `page.mouse`，兩個瀏覽器都會送出 trusted event。座標用測試裡 `getBoundingClientRect` 量到的值，不用自己加上 iframe 的位移。不要用 CDP 的 `Input.dispatchMouseEvent`。
 - **截圖**：用 `vitest/browser` 的 `page.screenshot({ element, save: false })`，不用 CDP 的 `Page.captureScreenshot`。
 - **剪貼簿**：用 `userEvent.copy()`、`userEvent.paste()`。自己建的 `new ClipboardEvent(…, { clipboardData })`，Firefox 會忽略 `clipboardData`；真的要自己發事件，就用 `Object.defineProperty` 把資料設在事件上。
 - **真剪貼簿要用 `withClipboard`**：瀏覽器只有一個剪貼簿，好幾個測試檔同時在跑，一個測試複製之後、貼上之前，可能被別的檔案的複製蓋掉。所以碰真剪貼簿的測試（`userEvent.copy()`、`cut()`、`paste()`，或其他寫入真剪貼簿再讀回的做法）要把整段從第一次複製到最後一次貼上包在 `testing.ts` 的 `withClipboard(async () => …)` 裡。它向 Node 端取一把鎖（`scripts/browser-commands.ts`，各測試檔共用同一個 Node 程序，鎖才能跨檔案），執行完不論成敗都釋放；測試逾時、裡面的程式一直沒結束時，測試結束時也會釋放。持有鎖的只有那一段，其他測試檔照樣平行跑。只 mock `navigator.clipboard`，或只用事件本身的 `clipboardData`（自己發的 `ClipboardEvent`）的測試不需要。
@@ -338,6 +338,63 @@ const mismatches = await page.evaluate(() => globalThis.kushiDevEditor.check());
 （這裡只列出幾個欄位，snapshot 的每一行還有連結與行內符號各自是否展開、嵌入等。）`mismatches` 是 `[]`。不是空的時，每一筆有行號（選取範圍那一筆沒有）、項目、預期值與實際值，就是畫面與模型不一致的地方，先修好再交給人。組字時，`imeSetComposition` 之後 `snapshot().composing` 是 `true`，`insertText` 結束組字後再 `settled()`，snapshot 就是對齊回模型的結果。
 
 `pnpm dev` 下另外還有增量檢查（incremental check）：app 給編輯器 `checkAfterInput` 選項（`snapshot.ts` 的 `logMismatches`），每次輸入處理完，就對改到的行、選取範圍與顯示原文的行跑一致性檢查，不一致時用 `console.error` 印出 `formatMismatches` 的訊息，編輯器照常運作。所以用 Playwright 操作時，順手收集 console 的 error（`page.on("console", …)`），有這則訊息就是畫面與模型不一致。它只看改到的行，沒改到的行壞了要靠 `check()` 才看得到。正式版不傳這個選項，也不 import 檢查模組；`scripts/verify-dist.ts` 會檢查正式版的 JavaScript 裡沒有這些程式。瀏覽器測試要打開它時，傳給 `mountForTest(text, { checkAfterInput: logMismatches })`。
+
+### 用 `kushiDevCanvas` 驗證白板
+
+`pnpm dev` 下，畫面上的白板是 `globalThis.kushiDevCanvas`，載入和移除的時機同 `kushiDevEditor`，正式版沒有。它只能讀，沒有會改變白板的函式；操作一律用真的滑鼠、手指和鍵盤（ADR 0022）。
+
+- `snapshot()`：畫面上有什麼，從 DOM 讀：位置與比例、是否穩定、進行中的手勢，看得到的卡片（`rect` 是視窗座標，還有是否選取、內容的狀態）、群組、連線。可以直接從 `page.evaluate` 傳回來。
+- `check()`：畫面和模型的一致性檢查，一致時是 `[]`。
+- `settled()`：動畫和重畫都做完時 resolve，不等檔案讀完。
+- `loaded(...ids)`：這些卡片的內容都顯示了，或確定顯示不了時 resolve。
+- `toClient({ x, y })`：白板座標換成視窗座標，拿來給滑鼠用。
+- `rectOf(id)`：一張卡片或一個群組在視窗裡的矩形，不在畫面上也算得出來。
+
+`?fake-vault=ready` 的 `專案/Kushi/旅行計畫.canvas` 用到 JSON Canvas 1.0 的所有欄位，`白板.canvas` 是空的。
+
+```js
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+await page.goto(
+  `http://localhost:5173/n/${encodeURIComponent("專案/Kushi/旅行計畫.canvas")}?fake-vault=ready`,
+);
+await page.waitForFunction(() => globalThis.kushiDevCanvas !== undefined);
+await page.evaluate(() => globalThis.kushiDevCanvas.settled());
+
+// 點一張卡片來選取它。
+const note = await page.evaluate(() => globalThis.kushiDevCanvas.rectOf("note"));
+await page.mouse.click(note.x + note.width / 2, note.y + note.height / 2);
+
+// 按住白板座標 (-100, 330) 的空白處，往右下拖。
+const from = await page.evaluate(() => globalThis.kushiDevCanvas.toClient({ x: -100, y: 330 }));
+await page.mouse.move(from.x, from.y);
+await page.mouse.down();
+await page.mouse.move(from.x + 90, from.y + 60, { steps: 5 });
+const dragging = await page.evaluate(() => globalThis.kushiDevCanvas.snapshot().gesture);
+await page.mouse.up();
+
+// 放大，等動畫結束。
+await page.getByRole("button", { name: "放大" }).click();
+await page.evaluate(() => globalThis.kushiDevCanvas.settled());
+const snapshot = await page.evaluate(() => globalThis.kushiDevCanvas.snapshot());
+const mismatches = await page.evaluate(() => globalThis.kushiDevCanvas.check());
+```
+
+這段跑完，`dragging` 是 `"panning"`，`mismatches` 是 `[]`，`snapshot.view.zoom` 約 0.88（一開始約 0.70，放大一次乘 1.25），點過的那張卡片是：
+
+```json
+{
+  "id": "note",
+  "kind": "file",
+  "name": "在咖啡店寫字的一年",
+  "rect": { "x": 687.8, "y": 134.9, "width": 228.6, "height": 175.9 },
+  "selected": true,
+  "content": "unread"
+}
+```
+
+（`rect` 的數字只留一位小數。）`content` 是 `unread`、`loading`、`shown`、`offline`、`missing` 或 `failed`。
+
+瀏覽器測試用同一組函式，在 `apps/web/src/app/canvas/snapshot.ts`（`canvasSnapshot`、`settled`、`cardsLoaded`、`checkCanvas`、`toClient`、`rectInClient`）：操作用 `mouse`、手指用 `testing.tsx` 的 `touchDrag`、`touchPinch`、`touchTap`，斷言寫在快照上。一致性檢查不用自己呼叫：`unmountApps` 卸下畫面前會先檢查，不一致時那個測試失敗。手勢的規則先在 `packages/core/src/core/canvas/gestures.test.ts` 用事件序列測，瀏覽器測試只確認事件轉得對、畫面畫得對。
 
 ## 版本比較（`pnpm perf:compare`）
 

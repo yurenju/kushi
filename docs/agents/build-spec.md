@@ -22,7 +22,9 @@
 
 - 每改完一輪就跑 `pnpm check:static`（型別、格式、lint，約十秒），再跑測試。
 - 做 ticket 的過程中跑 `pnpm check:fast`，加上自己改到、或行為受影響的瀏覽器測試檔。
-- 每個 ticket 做完（或合併後）、push 之前，主 agent 在整合分支上跑一次完整的 `pnpm check`。
+- 完整的 `pnpm check` 整份 spec 只在本機跑一次：第一個 ticket 做完、第一次 push 之前，由主 agent 在整合分支上跑。紅了就修，只重跑失敗的測試。
+- 之後每個 ticket 做完（或合併後）、修完 review、合併 `main`，都只跑 `pnpm check:fast` 和受影響的瀏覽器測試檔，然後 push，由 CI 跑完整的檢查。等 CI 的時候接著做下一件事；CI 紅了，先修好再 push 別的。新的 push 會取消還在跑的 CI，所以盡量等上一次有結果再 push。
+- PR 跟 `main` 有衝突時 CI 不會跑，要先解掉。最新的 commit 在 CI 全部通過，整份 spec 才算做完。
 - 只有在 ticket 牽涉 Firefox 特有的行為時，才在本機跑 Firefox。
 - 直接跑 `pnpm check`，不要接 `| tail`。它本來就只印失敗的部分，接了 pipe 會蓋掉 exit code，曾經因此把沒通過的分支推上去。
 - 會寫檔案的測試失敗時，先跑 `df -h /` 再判斷是不是不穩（flaky）：磁碟滿了看起來一樣。

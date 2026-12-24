@@ -54,7 +54,7 @@ scripts/deploy-kushi.sh recover
 
 - **正式版**：`kushi.yurenju.me`。`main` 上的 check 通過後，`check.yml` 的 `deploy` job 執行 `wrangler deploy`。
 - **網域**：正式版的 `kushi.yurenju.me` 和只給預覽用的 `kushi-preview.yurenju.me` 都是 Custom Domain，寫在 `wrangler.jsonc` 的 `routes`。`wrangler deploy` 每次都送出整份網域清單，沒寫在 `routes` 的 Custom Domain 會從 Worker 上拿掉，所以在 dashboard 加網域之後也要寫進 `routes`。`workers_dev` 與 `preview_urls` 都關掉：passkey 綁定網域，正式版與每個預覽各只有一個網址。自架的部署精靈會丟掉這些 `routes`，換成自架者自己的網域。
-- **PR 預覽版**：PR 上的 check 通過後，`preview` job 等擁有者在 GitHub 上核准，再部署一份預覽，並在 PR 上留一則留言，之後每次部署都更新這則留言。從 fork 發的 PR 拿不到 secrets，會跳過這個 job。
+- **PR 預覽版**（2026-12 起暫停，見下面「PR 預覽：Worker Previews」）：PR 上的 check 通過後，`preview` job 等擁有者在 GitHub 上核准，再部署一份預覽，並在 PR 上留一則留言，之後每次部署都更新這則留言。從 fork 發的 PR 拿不到 secrets，會跳過這個 job。
 - 兩個 job 部署前都會跑 `node scripts/verify-dist.ts`，確認 build 產物裡有 manifest、service worker 和 `version.json`，而且 JavaScript 裡沒有只給 dev 用的程式（`kushiDevEditor` 與編輯器的 snapshot 模組）。
 - 畫面上的 commit 短 hash 表示部署的是哪一版。PR 預覽版顯示的是 PR head 的 hash。
 
@@ -106,6 +106,8 @@ agent 用 `pnpm diagnostics` 查這些事件，需要一把只有 `Workers Obser
 每筆事件說明來自哪個環境和哪個版本：環境是 `wrangler.jsonc` 的 `KUSHI_ENVIRONMENT`（正式版與自架是 `production`，PR 預覽是 `preview`），commit 由部署的指令用 `--var KUSHI_COMMIT:<sha>` 帶上。自己手動部署時沒帶也可以，只是事件裡沒有 commit。用 `wrangler dev` 在本機跑時加上 `--var KUSHI_ENVIRONMENT:development`。
 
 ### PR 預覽：Worker Previews
+
+> **暫停中（2026-12 起）**：預覽和正式版是同一個 Worker，每次部署都要擁有者核准，沒核准之前 PR 的 CI 不會變綠燈，所以先關掉 `check.yml` 的 `preview` job。PR 不會有新的預覽，需要在預覽上確認的項目改在本機測，或合併後在正式版上確認。之後預覽會移到自己的 Worker，再重新打開。下面描述的是打開時的做法。
 
 PR 預覽用 Cloudflare 的 Worker Previews（`wrangler preview --name pr-<編號>`），網址是 `pr-<編號>.kushi-preview.yurenju.me`：`kushi-preview.yurenju.me` 這個 Custom Domain 關掉正式版（`enabled: false`）、打開預覽（`previews_enabled: true`），本身不回應，每個 Preview 掛在它底下的子網域。CI 用 PR 編號組出這個網址留言在 PR 上。以前用的 `wrangler versions upload --preview-alias`（Version URLs）不再適用，原因有二：Version URLs 和正式版共用同一組 binding，還在審的 PR 會碰到真正的筆記庫；有 Durable Object 的 Worker 也根本產生不了 Version URL。
 

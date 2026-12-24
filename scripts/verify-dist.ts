@@ -4,11 +4,14 @@
 // out of date, and that no
 // dev-only code made it into the JavaScript (the agents' kushiDevEditor and
 // the editor's snapshot module, see docs/agents/testing.md), and that its
-// source maps are there but not precached. CI runs it
+// source maps are there but not precached, and that `_headers` has the app's
+// Content-Security-Policy, allowing the inline scripts of index.html by their
+// hashes (scripts/app-csp.ts). CI runs it
 // after `pnpm build`, before deploying. Installing and going offline are
 // checked by hand (see issue #7).
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+import { inlineScriptHashes } from "./app-csp.ts";
 import { isRecord } from "../packages/core/src/lib/record/index.ts";
 
 /** Files in the build output: path relative to `apps/web/dist/` → contents as text. */
@@ -100,9 +103,44 @@ const sourceMapProblems = (files: DistFiles): readonly string[] => {
   ];
 };
 
+/** The sources `script-src` allows on every path; undefined without a policy that says. */
+const scriptSources = (headers: string): readonly string[] | undefined => {
+  const policy = /^\/\*\n(?:[ \t]+.*\n)*?[ \t]+Content-Security-Policy:(.*)$/m.exec(headers)?.[1];
+  return policy
+    ?.split(";")
+    .map((directive) => directive.trim().split(/\s+/))
+    .find(([name]) => name === "script-src")
+    ?.slice(1);
+};
+
+/** https://developers.cloudflare.com/workers/static-assets/headers/ */
+const MAX_HEADERS_LINE = 2000;
+
+const cspProblems = (files: DistFiles): readonly string[] => {
+  const headers = files.get("_headers") ?? "";
+  const sources = scriptSources(headers);
+  if (sources === undefined) {
+    return ["_headers gives the app no Content-Security-Policy (scripts/app-csp.ts)"];
+  }
+  return [
+    ...(headers.split("\n").some((line) => line.length > MAX_HEADERS_LINE)
+      ? [`_headers has a line longer than the ${MAX_HEADERS_LINE} characters Cloudflare allows`]
+      : []),
+    ...(sources.includes("'unsafe-inline'")
+      ? ["_headers allows 'unsafe-inline' in script-src"]
+      : []),
+    ...inlineScriptHashes(files.get("index.html") ?? "")
+      .filter((hash) => !sources.includes(hash))
+      .map(
+        (hash) =>
+          `_headers does not allow an inline script of index.html: its script-src has no ${hash}`,
+      ),
+  ];
+};
+
 /**
  * What keeps the build from being an installable PWA, or puts dev-only code
- * in it, or gets its source maps wrong; empty when nothing does.
+ * in it, or gets its source maps or its Content-Security-Policy wrong; empty when nothing does.
  */
 export const findProblems = (files: DistFiles): readonly string[] => {
   const problems: string[] = [];
@@ -117,6 +155,7 @@ export const findProblems = (files: DistFiles): readonly string[] => {
     ...versionProblems(files),
     ...devOnlyProblems(files),
     ...sourceMapProblems(files),
+    ...cspProblems(files),
   ];
 };
 
@@ -135,7 +174,9 @@ const main = async (): Promise<void> => {
   const dir = process.argv[2] ?? "apps/web/dist";
   const problems = findProblems(await readDist(dir));
   if (problems.length === 0) {
-    process.stdout.write(`${dir} is an installable PWA without dev-only code\n`);
+    process.stdout.write(
+      `${dir} is an installable PWA with a Content-Security-Policy and without dev-only code\n`,
+    );
     return;
   }
   process.stderr.write(`${problems.map((problem) => `✗ ${problem}`).join("\n")}\n`);

@@ -145,7 +145,7 @@ export const receiveChanges = async (options: ReceiveOptions): Promise<ChangesRe
   const remote = run.server(options.remote);
   let state = options.state;
   const sent = options.sent ?? noSentChanges();
-  const record = recordOfSent(sent, state.base, options.keepSent);
+  const record = recordOfSent(sent, state, options.keepSent);
   /** The files that came down before, `state` not telling of it: they are not as it says. */
   const cameBefore = new Set([...sent.keys()].filter((raw) => isReceived(sent, raw)));
   const received = new Set<NotePath>();

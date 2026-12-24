@@ -7,13 +7,13 @@
 import {
   addSent,
   dropExpired,
-  type MirrorBase,
   noSentChanges,
   type LocalFolderFailed,
   parseSentChanges,
   type ReadonlySentChanges,
   type SentChanges,
   sentChangesText,
+  type SyncedState,
 } from "@kushi/core/sync/index.ts";
 import { type AsyncResult, ok } from "@kushi/core/lib/result/index.ts";
 import { readSent, writeSent } from "./local-copy-folder.ts";
@@ -23,9 +23,9 @@ export type KeptSent = {
   readonly changes: SentChanges;
   /**
    * Brings `changes` in line with the folder, as a sync begins that goes on
-   * from `base`: what was sent from another base is dropped, there too.
+   * from `state`: what adds to another is dropped, there too.
    */
-  readonly load: (base: MirrorBase) => Promise<void>;
+  readonly load: (state: SyncedState) => Promise<void>;
   /**
    * Has the folder keep `sent`, `changes` by default; no file is left for
    * none. Where it fails, `changes` still has it for this tab: the caller
@@ -54,7 +54,7 @@ export const keptSent = (folder: FileSystemDirectoryHandle): KeptSent => {
     return ok(undefined);
   };
 
-  const load: KeptSent["load"] = async (base) => {
+  const load: KeptSent["load"] = async (state) => {
     const read = await readSent(folder);
     if (read._tag === "Ok") {
       const there = read.value === undefined ? noSentChanges() : parseSentChanges(read.value);
@@ -62,13 +62,13 @@ export const keptSent = (folder: FileSystemDirectoryHandle): KeptSent => {
       const known = unwritten && read.value === inFolder;
       if (there !== undefined && !known) {
         if (!unwritten) changes.clear();
-        dropExpired(changes, base);
-        dropExpired(there, base);
+        dropExpired(changes, state);
+        dropExpired(there, state);
         addSent(changes, there);
       }
       inFolder = read.value;
     }
-    dropExpired(changes, base);
+    dropExpired(changes, state);
     // Left there, one from another base would count again were the file ever back at that.
     // That it cannot be written is ignored, as `keep` says.
     if (read._tag === "Ok") await keep();

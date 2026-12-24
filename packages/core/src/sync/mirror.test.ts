@@ -907,7 +907,7 @@ const keepingSent = () => {
     keptSent: (base: MirrorBase) => {
       const sent = parseSentChanges(texts.at(-1) ?? sentChangesText(noSentChanges()));
       if (sent === undefined) return panic("not what was kept", texts.at(-1));
-      dropExpired(sent, base);
+      dropExpired(sent, { base });
       return sent;
     },
   };
@@ -1382,6 +1382,99 @@ describe.each([
   );
 });
 
+describe("a record of what came down that a sync state kept since holds, the file being as before", () => {
+  type There = (server: ServerVault) => Promise<unknown>;
+  type Here = (local: MemoryLocalFolder) => Promise<unknown>;
+  const cases: Record<
+    string,
+    { files: Record<string, string>; first: There; back: There; since: Here; then: object }
+  > = {
+    "a file changed to what came down before is sent": {
+      files: { "a.md": "v0" },
+      first: async (server) => writeOnServer(server, "a.md", "theirs"),
+      back: async (server) => writeOnServer(server, "a.md", "v0"),
+      since: async (local) => put(local, "a.md", "theirs"),
+      then: { "a.md": "theirs" },
+    },
+    "a file changed here is sent with no conflict copy": {
+      files: { "a.md": "v0" },
+      first: async (server) => writeOnServer(server, "a.md", "theirs"),
+      back: async (server) => writeOnServer(server, "a.md", "v0"),
+      since: async (local) => put(local, "a.md", "mine"),
+      then: { "a.md": "mine" },
+    },
+    "a file deleted here does not come back": {
+      files: { "a.md": "v0" },
+      first: async (server) => deleteOnServer(server, "a.md"),
+      back: async (server) => writeOnServer(server, "a.md", "v0"),
+      since: async (local) => remove(local, "a.md"),
+      then: {},
+    },
+    "a file made here as one that came down before stays": {
+      files: {},
+      first: async (server) => writeOnServer(server, "a.md", "theirs"),
+      back: async (server) => deleteOnServer(server, "a.md"),
+      since: async (local) => put(local, "a.md", "theirs"),
+      then: { "a.md": "theirs" },
+    },
+  };
+
+  test.each(Object.entries(cases))("%s", async (_what, { files, first, back, since, then }) => {
+    const memory = createMemoryServerVault({ files });
+    const local = createMemoryLocalFolder({});
+    const synced = await sync(local, memory, EMPTY_MIRROR_BASE);
+    const { kept, keepSent } = keepingSent();
+    const sent = noSentChanges();
+    const offline: ServerVault = {
+      ...memory,
+      create: async () => err(new ServerUnreachable("offline")),
+    };
+    const now = () => AT;
+    await first(memory);
+    await put(local, "z.md", "z");
+    const { base, cursor } = synced;
+    await syncMirror({ local, remote: offline, base, cursor, now, sent, keepSent });
+    await keepSent(sent);
+    await remove(local, "z.md");
+    await back(memory);
+    // Its state is kept, but Kushi closes before what came down is cleared.
+    const through = await sync(local, memory, base, { cursor, sent, keepSent });
+    expect(local.files()).toEqual(files);
+    await since(local);
+
+    const left = parseSentChanges(kept.at(-1) ?? "") ?? panic("nothing was kept");
+    expect(left.has("a.md")).toBe(true);
+    dropExpired(left, through);
+    await sync(local, memory, through.base, { cursor: through.cursor, sent: left });
+
+    expect(local.files()).toEqual(then);
+    expect(await serverFiles(memory)).toEqual(then);
+  });
+});
+
+test("a change the server surely took, then changed back there, is changed back here", async () => {
+  const memory = createMemoryServerVault({ files: { "a.md": "v0" } });
+  const local = createMemoryLocalFolder({});
+  const { base } = await sync(local, memory, EMPTY_MIRROR_BASE);
+  const sent = noSentChanges();
+  const offline: ServerVault = {
+    ...memory,
+    create: async () => err(new ServerUnreachable("offline")),
+  };
+  await writeOnServer(memory, "a.md", "theirs");
+  await put(local, "z.md", "z");
+  await syncMirror({ local, remote: offline, base, now: () => AT, sent });
+  await put(local, "a.md", "mine");
+  await syncMirror({ local, remote: offline, base, now: () => AT, sent });
+  expect(await serverFiles(memory)).toEqual({ "a.md": "mine" });
+  await writeOnServer(memory, "a.md", "theirs");
+
+  await sync(local, memory, base, { sent });
+
+  expect(local.files()).toEqual({ "a.md": "theirs", "z.md": "z" });
+  expect(await serverFiles(memory)).toEqual(local.files());
+});
+
 test("a file brought here, changed, and failed on by the server is still known as sent later", async () => {
   const memory = createMemoryServerVault({ files: { "a.md": "v0" } });
   const local = createMemoryLocalFolder({});
@@ -1404,10 +1497,11 @@ test("a file brought here, changed, and failed on by the server is still known a
   };
   const first = await sync(local, failing, base, { sent });
   settleSent(sent, first);
-  dropExpired(sent, first.base);
+  dropExpired(sent, first);
   await put(local, "a.md", "mine, further");
 
-  await sync(local, memory, first.base, { sent, reports: first.reports });
+  const { cursor, reports } = first;
+  await sync(local, memory, first.base, { sent, cursor, reports });
 
   expect(local.files()).toEqual({ "a.md": "mine, further", "z.md": "z" });
   expect(await serverFiles(memory)).toEqual(local.files());

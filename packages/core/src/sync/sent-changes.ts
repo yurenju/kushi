@@ -43,10 +43,19 @@ export type SentFile = {
   readonly sent?: readonly ContentHash[];
   /** Whether the server may have deleted the file for this device. */
   readonly deleted?: true;
-  /** What a sync did put in the folder last, so what the file there comes from. */
+  /**
+   * What a sync last put in the folder, or surely sent of the file since:
+   * both sides held it, and the file there comes from it.
+   */
   readonly received?: Received;
   /** What syncs were about to put there, when it is not known whether they did. */
   readonly receiving?: readonly Received[];
+  /**
+   * The cursor of the sync state `received` and `receiving` add to: a later
+   * one tells what the file comes from itself, though its base may be the
+   * same, the file being changed back there.
+   */
+  readonly cursor?: string;
   /** The file's hash in the base when it was sent or received; left out when the base had no such file. */
   readonly base?: ContentHash;
 };
@@ -64,20 +73,26 @@ const tellsSent = ({ sent, deleted }: SentFile): boolean => sent !== undefined |
 const tellsReceived = ({ received, receiving }: SentFile): boolean =>
   received !== undefined || receiving !== undefined;
 
+/** The sync state a sync goes on from: what both sides held then, and where the change log was. */
+export type SyncedState = { readonly base: MirrorBase; readonly cursor?: string | undefined };
+
 /** The one way a `SentFile` is made: what does not apply is left out, as in the file kept. */
 const sentFile = (file: {
   readonly sent?: readonly ContentHash[] | undefined;
   readonly deleted?: boolean | undefined;
   readonly received?: Received | undefined;
   readonly receiving?: readonly Received[] | undefined;
+  readonly cursor?: string | undefined;
   readonly base: ContentHash | undefined;
 }): SentFile => {
-  const { sent = [], deleted = false, received, receiving = [], base } = file;
+  const { sent = [], deleted = false, received, receiving = [], cursor, base } = file;
+  const anyReceived = received !== undefined || receiving.length > 0;
   return {
     ...(sent.length > 0 ? { sent } : {}),
     ...(deleted ? { deleted } : {}),
     ...(received === undefined ? {} : { received }),
     ...(receiving.length > 0 ? { receiving } : {}),
+    ...(anyReceived && cursor !== undefined ? { cursor } : {}),
     ...(base === undefined ? {} : { base }),
   };
 };
@@ -109,6 +124,15 @@ export const sentContent = (sent: SentChanges, raw: string, hash: ContentHash): 
 /** Whether this device may have deleted the file at `raw` (NFC) on the server. */
 export const sentDelete = (sent: SentChanges, raw: string): boolean =>
   sent.get(raw)?.deleted === true;
+
+/** Has `sent` tell no more what came down of the files at `paths` (NFC): the sync state kept in the folder does. */
+export const forgetReceived = (sent: SentChanges, paths: Iterable<string>): void => {
+  for (const raw of paths) {
+    const file = sent.get(raw);
+    if (file === undefined) continue;
+    setFile(sent, raw, sentFile({ sent: file.sent, deleted: file.deleted, base: file.base }));
+  }
+};
 
 /** Drops the files at `paths` (NFC): the sync state kept in the folder holds them as they are. */
 export const forgetSent = (sent: SentChanges, paths: Iterable<string>): void => {
@@ -187,12 +211,13 @@ const withSent = (
 /** The same, once `received` is about to be put in the folder. */
 const withReceiving = (
   before: SentFile | undefined,
-  base: MirrorBase,
+  { base, cursor }: SyncedState,
   { raw, received }: ToReceive,
 ): SentFile =>
   sentFile({
     ...before,
     receiving: [...new Set([...(before?.receiving ?? []), received])],
+    cursor,
     base: base.files[raw],
   });
 
@@ -201,8 +226,8 @@ const dropSent = (changes: SentChanges, paths: Iterable<string>): void => {
   for (const raw of paths) {
     const file = changes.get(raw);
     if (file === undefined) continue;
-    const { sent: _sent, deleted: _deleted, ...rest } = file;
-    setFile(changes, raw, rest);
+    const { received, receiving, cursor, base } = file;
+    setFile(changes, raw, sentFile({ received, receiving, cursor, base }));
   }
 };
 
@@ -257,17 +282,18 @@ export type SentRecord = {
 };
 
 /**
- * The record of a sync from `base`, what both sides held after the last one.
- * `sent` is what was sent and received before, as `keep` last wrote it, and
- * is brought up to date in place; without `keep`, only there. What the sync
- * leaves in `sent` is the caller's to keep once it is over.
+ * The record of a sync that goes on from `state`. `sent` is what was sent and
+ * received before, and is brought up to date in place; `keep` writes it where
+ * the next sync finds it. What the sync leaves in `sent` is the caller's to
+ * keep once it is over.
  */
 export const recordOfSent = (
   sent: SentChanges,
-  base: MirrorBase,
+  state: SyncedState,
   keep: KeepSent = async () => ok(undefined),
 ): SentRecord => {
-  /** What is kept, or could not be: that is not tried for each file. */
+  const { base, cursor } = state;
+  /** What is kept, as far as known here, or could not be: that is not tried for each file. */
   let kept: ReadonlySentChanges = new Map(sent);
   const toSend = new Map<string, ToSend>();
   const toReceive = new Map<string, ToReceive>();
@@ -285,10 +311,13 @@ export const recordOfSent = (
       next.set(file.raw, withSent(next.get(file.raw), base, file));
     }
     for (const file of [...toReceive.values(), ...(files.receive ?? [])]) {
-      next.set(file.raw, withReceiving(next.get(file.raw), base, file));
+      next.set(file.raw, withReceiving(next.get(file.raw), state, file));
     }
     return next;
   };
+  /** Notes that both sides held `received` at `raw`: that is what the folder's file comes from. */
+  const holds = (raw: string, received: Received) =>
+    sent.set(raw, sentFile({ received, cursor, base: base.files[raw] }));
   const isKept = ({ raw, hash }: ToSend): boolean => {
     const file = kept.get(raw);
     return hash === undefined ? file?.deleted === true : file?.sent?.includes(hash) === true;
@@ -304,11 +333,12 @@ export const recordOfSent = (
       const outcome = outcomeOf(answer);
       if (outcome === "no") return answer;
       for (const file of files) {
-        const before = sent.get(file.raw);
         // Once the server surely did it, nothing sent before is there any
-        // more: if it is again later, another device did that.
-        const { sent: _sent, deleted: _deleted, ...received } = before ?? {};
-        sent.set(file.raw, withSent(outcome === "maybe" ? before : received, base, file));
+        // more: if it is again later, another device did that. Nor does the
+        // file come from what came down before any more, but from this.
+        if (outcome === "maybe") sent.set(file.raw, withSent(sent.get(file.raw), base, file));
+        else if (isReceived(sent, file.raw)) holds(file.raw, file.hash ?? null);
+        else sent.set(file.raw, withSent(undefined, base, file));
       }
       return answer;
     },
@@ -328,13 +358,14 @@ export const recordOfSent = (
       if (done._tag === "Ok") {
         for (const { raw, received } of files) {
           toReceive.delete(raw);
-          sent.set(raw, sentFile({ received, base: base.files[raw] }));
+          holds(raw, received);
         }
         return done;
       }
       // The folder failing, it may be there all the same.
       if (done.error._tag === "LocalFolderFailed") {
-        for (const file of files) sent.set(file.raw, withReceiving(sent.get(file.raw), base, file));
+        for (const file of files)
+          sent.set(file.raw, withReceiving(sent.get(file.raw), state, file));
       }
       if (told) await write(before);
       return done;
@@ -402,27 +433,32 @@ export const parseSentChanges = (text: string): SentChanges | undefined => {
   return new Map(
     Object.entries(files).flatMap(([raw, entry]): [string, SentFile][] => {
       if (!isRecord(entry)) return [];
-      const { sent = [], deleted, received, receiving = [], base } = entry;
+      const { sent = [], deleted, received, receiving = [], cursor, base } = entry;
       if (!Array.isArray(sent) || !sent.every((hash) => typeof hash === "string")) return [];
       if (received !== undefined && !isReceivedValue(received)) return [];
       if (!Array.isArray(receiving) || !receiving.every(isReceivedValue)) return [];
+      if (cursor !== undefined && typeof cursor !== "string") return [];
       if (base !== undefined && typeof base !== "string") return [];
-      const file = sentFile({ sent, deleted: deleted === true, received, receiving, base });
+      const file = sentFile({ sent, deleted: deleted === true, received, receiving, cursor, base });
       return tellsSent(file) || tellsReceived(file) ? [[raw, file]] : [];
     }),
   );
 };
 
 /**
- * Drops from `sent` each file whose base is not that of `base`: a sync state
+ * Drops from `sent` each file whose base is not that of the sync state: one
  * kept since holds it, as when Kushi closed before the record was cleared,
- * or a version that does not know the record synced.
+ * or a version that does not know the record synced. What came down is
+ * dropped too when the state is a later one, whatever its base.
  */
-export const dropExpired = (sent: SentChanges, base: MirrorBase): void => {
-  for (const [raw, file] of sent) if (file.base !== base.files[raw]) sent.delete(raw);
+export const dropExpired = (sent: SentChanges, { base, cursor }: SyncedState): void => {
+  for (const [raw, file] of [...sent]) {
+    if (file.base !== base.files[raw]) sent.delete(raw);
+    else if (file.cursor !== cursor) forgetReceived(sent, [raw]);
+  }
 };
 
-/** Adds what `other` has to `sent`, both of files with the same base. */
+/** Adds what `other` has to `sent`, both going on from the same sync state. */
 export const addSent = (sent: SentChanges, other: SentChanges): void => {
   for (const [raw, file] of other) {
     const known = sent.get(raw);
@@ -439,6 +475,7 @@ export const addSent = (sent: SentChanges, other: SentChanges): void => {
       deleted: file.deleted === true || known?.deleted === true,
       received: agreed ? received[0] : undefined,
       receiving: [...new Set(receiving)],
+      cursor: file.cursor ?? known?.cursor,
       base: file.base,
     });
     sent.set(raw, merged);

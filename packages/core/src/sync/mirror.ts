@@ -167,6 +167,8 @@ export type MirrorOptions = SentOptions & {
   readonly local: LocalFolder;
   readonly remote: ServerVault;
   readonly base: MirrorBase;
+  /** The cursor kept with `base`, if any, to tell what `sent` adds to. */
+  readonly cursor?: string | undefined;
   /** The time a conflict copy is named after. */
   readonly now: () => Date;
   /**
@@ -372,7 +374,7 @@ export const syncMirror = async (
 
   /** What each file here comes from: the base, or what a sync since put here whose state was not kept. */
   const baseFiles = comesFrom(unsettled, options.base, (raw) => localFiles.get(raw));
-  const record = recordOfSent(unsettled, options.base, options.keepSent);
+  const record = recordOfSent(unsettled, options, options.keepSent);
   const remote = recordingSent(server, record, options.hashOf);
 
   const rules = await loadRules(

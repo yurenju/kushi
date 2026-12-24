@@ -230,7 +230,7 @@ test.each([
 
         const now = () => new Date(2026, 11, 10, 9, 5);
         const sent = parseSentChanges(kept) ?? panic("not what was kept");
-        dropExpired(sent, state.base);
+        dropExpired(sent, state);
         const keepSent: KeepSent = async (next) => {
           kept = sentChangesText(next);
           return ok(undefined);
@@ -322,7 +322,11 @@ test.each([
 });
 
 test("a device where nothing changes makes no conflict copy, nor changes a file on the server, however its syncs end", async () => {
-  const cut = fc.record({ after: fc.nat({ max: 4 }), closes: fc.boolean() });
+  const cut = fc.record({
+    after: fc.nat({ max: 4 }),
+    closes: fc.boolean(),
+    stateOnly: fc.boolean(),
+  });
   const there = fc.oneof(
     fc.record({
       type: fc.constant("write" as const),
@@ -337,7 +341,9 @@ test("a device where nothing changes makes no conflict copy, nor changes a file 
     fc.asyncProperty(
       fc.array(fc.tuple(fc.array(there, { maxLength: 4 }), cut), { minLength: 1, maxLength: 5 }),
       async (rounds) => {
-        const { local, remote, state } = await syncedWorld({ "a.md": "甲", "舊/a.md": "乙" });
+        const world = await syncedWorld({ "a.md": "甲", "舊/a.md": "乙" });
+        const { local, remote } = world;
+        let { state } = world;
         let kept = sentChangesText(noSentChanges());
         const keepSent: KeepSent = async (next) => {
           kept = sentChangesText(next);
@@ -348,7 +354,7 @@ test("a device where nothing changes makes no conflict copy, nor changes a file 
             Object.entries(await onServer(remote)).filter(([, text]) => text !== "(folder)"),
           );
         /** Syncs as far as the change here after `after` others, or to the end. */
-        const sync = async (after: number, closes: boolean) => {
+        const sync = async (after: number, closes: boolean, stateOnly: boolean) => {
           const before = await filesThere();
           const closed = Promise.withResolvers<"closed">();
           let left = after;
@@ -362,6 +368,7 @@ test("a device where nothing changes makes no conflict copy, nor changes a file 
               return new Promise<never>(() => undefined);
             };
           const sent = parseSentChanges(kept) ?? panic("not what was kept");
+          dropExpired(sent, state);
           const folder: MemoryLocalFolder = {
             ...local,
             write: cutting(local.write),
@@ -376,10 +383,15 @@ test("a device where nothing changes makes no conflict copy, nor changes a file 
           const through = report !== "closed" && report._tag === "Ok";
           if (!through) seen.cut += 1;
           expect(through ? report.value.conflictCopies : []).toEqual([]);
-          if (report !== "closed") await keepSent(sent);
+          if (through) {
+            state = report.value;
+            settleSent(sent, report.value);
+          }
+          // Closed once the state is kept, before what was received is cleared.
+          if (report !== "closed" && !(through && stateOnly)) await keepSent(sent);
           expect(await filesThere()).toEqual(before);
         };
-        for (const [changes, { after, closes }] of rounds) {
+        for (const [changes, { after, closes, stateOnly }] of rounds) {
           for (const change of changes) {
             if (change.type === "write") await writeThere(remote, change.file, change.text);
             else if (change.type === "delete") {
@@ -392,10 +404,10 @@ test("a device where nothing changes makes no conflict copy, nor changes a file 
               await remote.asDevice("手機").move(notePath(from), notePath(to), { links: "keep" });
             }
           }
-          await sync(after, closes);
+          await sync(after, closes, stateOnly);
         }
 
-        await sync(Infinity, false);
+        await sync(Infinity, false, false);
 
         expect(local.files()).toEqual(await filesThere());
       },

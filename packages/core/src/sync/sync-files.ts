@@ -311,11 +311,7 @@ export const syncFiles = async (given: SyncFilesOptions): Promise<FilesSynced> =
   const { run = noSyncRun } = given;
   const local = run.folder(given.local);
   const options: SyncFilesOptions = { ...given, local };
-  const record = recordOfSent(
-    options.sent ?? noSentChanges(),
-    options.state.base,
-    options.keepSent,
-  );
+  const record = recordOfSent(options.sent ?? noSentChanges(), options.state, options.keepSent);
   const remote = recordingSent(run.server(options.remote), record, options.hashOf);
   let state = options.state;
   const sent: ServerFile[] = [];

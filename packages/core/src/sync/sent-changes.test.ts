@@ -2,9 +2,9 @@
 // folders. A change that breaks the text below makes Kushi take what it sent
 // before an update for another device's changes, and what it received for its own.
 import { expect, test } from "vitest";
-import { parseSentChanges, sentChangesText } from "./sent-changes.ts";
+import { forgetReceived, parseSentChanges, sentChangesText } from "./sent-changes.ts";
 
-const SENT_TEXT = `{"files":{"搬走.md":{"received":null,"base":"h5"},"收到.md":{"received":"h6","receiving":["h7",null],"base":"h5"},"散步.md":{"sent":["h1","h2"],"base":"h0"},"新筆記.md":{"sent":["h3"]},"舊筆記.md":{"deleted":true,"base":"h4"}}}
+const SENT_TEXT = `{"files":{"搬走.md":{"received":null,"base":"h5"},"收到.md":{"received":"h6","receiving":["h7",null],"cursor":"8","base":"h5"},"散步.md":{"sent":["h1","h2"],"base":"h0"},"新筆記.md":{"sent":["h3"]},"舊筆記.md":{"deleted":true,"base":"h4"}}}
 `;
 
 test("what was sent reads from and writes to the text kept in the folder", () => {
@@ -15,11 +15,28 @@ test("what was sent reads from and writes to the text kept in the folder", () =>
       ["散步.md", { sent: ["h1", "h2"], base: "h0" }],
       ["新筆記.md", { sent: ["h3"] }],
       ["搬走.md", { received: null, base: "h5" }],
-      ["收到.md", { received: "h6", receiving: ["h7", null], base: "h5" }],
+      ["收到.md", { received: "h6", receiving: ["h7", null], cursor: "8", base: "h5" }],
       ["舊筆記.md", { deleted: true, base: "h4" }],
     ]),
   );
   expect(sentChangesText(sent ?? new Map())).toBe(SENT_TEXT);
+});
+
+test("forgetting what came down keeps what was sent", () => {
+  const sent = new Map([
+    ["a.md", { sent: ["h1"], received: "h2", cursor: "8", base: "h0" }],
+    ["b.md", { received: null, cursor: "8", base: "h0" }],
+    ["c.md", { received: "h3", cursor: "8" }],
+  ]);
+
+  forgetReceived(sent, ["a.md", "b.md"]);
+
+  expect(sent).toEqual(
+    new Map<string, unknown>([
+      ["a.md", { sent: ["h1"], base: "h0" }],
+      ["c.md", { received: "h3", cursor: "8" }],
+    ]),
+  );
 });
 
 test("a record from before what was received was kept too reads the same", () => {

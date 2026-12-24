@@ -57,6 +57,7 @@ import {
   type Cursor,
   filesBehind,
   followChanges,
+  forgetReceived,
   forgetSent,
   type ContentHash,
   type LocalFolder,
@@ -536,9 +537,9 @@ export const localCopyAdapter = (
         const opened = yield* await local;
         const walked = listedOnce(opened);
         const kept = yield* await state;
-        const { base, reports, unsentConflictCopies } = kept;
+        const { base, cursor, reports, unsentConflictCopies } = kept;
         await catchUp(kept);
-        await unsettled.load(base);
+        await unsettled.load(kept);
         const first = nothingSynced({ base });
         if (!first && downloading) {
           downloading = false;
@@ -552,6 +553,7 @@ export const localCopyAdapter = (
           remote: serverOf(run),
           run,
           base,
+          cursor,
           now,
           reports,
           unsentConflictCopies,
@@ -580,7 +582,7 @@ export const localCopyAdapter = (
           modifiedAt: report.modifiedAt,
         };
         let after: FolderSnapshot | undefined;
-        yield* await keep(kept, next, async () => {
+        const saved = await keep(kept, next, async () => {
           // The hashes are those of the listing, which hashes what this sync wrote.
           after = await snapshotOf(walked);
           // One changed again before it was read to be sent is not as it was listed.
@@ -591,6 +593,9 @@ export const localCopyAdapter = (
           });
           return sentOtherwise.length === 0 ? readHashCache(folder) : opened.rehash(sentOtherwise);
         });
+        // The next sync goes on from the state before this one, and what this one did.
+        if (saved._tag === "Err") await unsettled.keep();
+        yield* saved;
         settleSent(unsettled.changes, report);
         await unsettled.keep();
         known = new Map(report.known);
@@ -643,7 +648,7 @@ export const localCopyAdapter = (
         // Read again each time: another tab or browser may have synced meanwhile.
         const kept = yield* await readSyncState(folder);
         await catchUp(kept);
-        await unsettled.load(kept.base);
+        await unsettled.load(kept);
         const sending: ReadonlyMap<NotePath, number> = new Map(dirty);
         const synced = await syncFiles({
           local: opened,
@@ -763,7 +768,7 @@ export const localCopyAdapter = (
       return false;
     }
     const { value: whole } = opened;
-    await unsettled.load(kept.value.base);
+    await unsettled.load(kept.value);
     const {
       state: next,
       received: paths,
@@ -795,7 +800,7 @@ export const localCopyAdapter = (
     run.step("saveState");
     const written = await keep(kept.value, next, () => whole.rehash(paths));
     run.end(written._tag === "Err" ? written : rest);
-    if (written._tag === "Ok") forgetSent(unsettled.changes, paths);
+    if (written._tag === "Ok") forgetReceived(unsettled.changes, paths);
     await unsettled.keep();
     if (written._tag === "Ok") {
       looks.leftSynced(next.base, paths);

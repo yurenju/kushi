@@ -249,9 +249,14 @@ const countingWrites = async (folder: FileSystemDirectoryHandle, name: string) =
 
 /**
  * `folder` as a tab has it that is as if closed, once `closeNow` was called,
- * when it is to write `name` in `.kushi/local/` (`closed`): that never ends.
+ * when it is to write `name` in `.kushi/local/` (`closed`): that never ends,
+ * or with `fails` does not work.
  */
-const closingAtWrite = async (folder: FileSystemDirectoryHandle, name: string) => {
+const closingAtWrite = async (
+  folder: FileSystemDirectoryHandle,
+  name: string,
+  { fails = false } = {},
+) => {
   const own = await ownHandle(folder);
   const { prototype } = FileSystemDirectoryHandle;
   const closed = Promise.withResolvers<void>();
@@ -267,7 +272,9 @@ const closingAtWrite = async (folder: FileSystemDirectoryHandle, name: string) =
           return prototype.getFileHandle.call(handle, raw, options);
         }
         closed.resolve();
-        return new Promise<never>(() => undefined);
+        return fails
+          ? Promise.reject(new DOMException("full", "QuotaExceededError"))
+          : new Promise<never>(() => undefined);
       },
     });
     return handle;
@@ -3269,6 +3276,26 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
 
       expect(await inFolder(folder, "a.md")).toBe("甲");
       expect(await filesOn(memory)).toEqual({ "a.md": "甲" });
+    });
+
+    test("a note that came down, whose state could not be kept, then written on, makes no conflict copy", async () => {
+      const { memory, server, hold } = pushingServer({ "a.md": "甲" });
+      const folder = await newFolder();
+      const failing = await closingAtWrite(folder, "state.json", { fails: true });
+      const tab = await openTab(failing.own, server);
+      hold();
+      await writeElsewhere(memory.asDevice("手機"), "a.md", "甲改");
+      failing.closeNow();
+      tab.vault.remote.retryNow?.();
+      await failing.closed;
+      await until(tab.vault, () => !tab.vault.remote.syncing());
+      expect(await inFolder(folder, "a.md")).toBe("甲改");
+      await writeFile(folder, "a.md", "甲改再改");
+
+      await openTab(folder, server, { now });
+
+      expect(await inFolder(folder, "a.md")).toBe("甲改再改");
+      expect(await filesOn(memory)).toEqual({ "a.md": "甲改再改" });
     });
 
     test("notes pushed leave no record once they are kept", async () => {

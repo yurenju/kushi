@@ -1,5 +1,5 @@
-// A file's content on its way into and out of a vault (ADR 0015). Notes and
-// the task store keep their text in the vault's Durable Object (see
+// A file's content on its way into and out of a vault (ADR 0015). Notes,
+// canvases (白板) and the task store keep their text in the vault's Durable Object (see
 // `isKeptAsText`). Attachments go to R2 under their
 // SHA-256 straight from the Worker: an upload with a `Kushi-Hash` streams
 // its body into R2, which checks the hash as it writes, and the vault only
@@ -92,7 +92,7 @@ export const storeUpload = async (
   const length = declared === null ? undefined : Number(declared);
   if (length !== undefined && length > limits.attachment) return tooLarge(limits.attachment);
 
-  // An attachment with its hash streams into R2. A note, the task store, or
+  // An attachment with its hash streams into R2. A note, a canvas, the task store, or
   // what may be one, is read whole: it is small, and whether it is UTF-8
   // decides where it goes.
   if (claimed !== null && !mayKeepText(path, limits, length) && request.body !== null) {

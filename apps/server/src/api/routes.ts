@@ -332,7 +332,7 @@ class Api {
         : extensionOf(from) !== undefined || expected !== undefined;
     const at = isFile ? fileAt : folderAt;
     logMove(request, at(from), at(to));
-    return answer(outcome, ({ rewritten }) => reply(200, { rewritten } satisfies Moved));
+    return answer(outcome, ({ kind: _, ...moved }) => reply(200, moved satisfies Moved));
   }
 
   private async vaultRoute(

@@ -438,11 +438,22 @@
    sized like the editor's (in note-body em), and the editor's own top space
    moves above the name. */
 .note-name-column {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
   box-sizing: content-box;
   max-inline-size: var(--measure);
   margin-inline: auto;
   padding: var(--space-6) var(--space-6) 0;
   font: var(--note-body);
+}
+
+/* No narrower than a day's name and its day of the week need: what leads to
+   other days goes under it instead. */
+.note-name-head {
+  /* allow-px: the width of 「2026-12-23 週三」 */
+  flex: 1 1 240px;
+  min-inline-size: 0;
 }
 
 /* The name, and beside it a daily note's day of the week. */
@@ -496,6 +507,196 @@
   margin: var(--space-1) 0 var(--paragraph-gap);
   font: var(--ui-section);
   color: var(--danger);
+}
+
+/* DayNav (docs/design-system.md): from day to day, beside the name of one, its
+   middle on the name's line. */
+.day-nav {
+  flex: none;
+  display: flex;
+  align-items: center;
+  /* The height of the name's line, or of what a finger needs. */
+  min-block-size: round(1.35em, 1px);
+  /* allow-px: rounded to a whole pixel, as under the name. */
+  margin-block-end: round(var(--paragraph-gap), 1px);
+  font: var(--note-name);
+  user-select: none;
+
+  @media print {
+    display: none;
+  }
+}
+
+:is(.day-nav-button, .day-nav-today) {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-inline-size: var(--control-height);
+  block-size: var(--control-height);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  font: var(--ui-body);
+  color: var(--ink-muted);
+  text-decoration: none;
+  cursor: pointer;
+
+  &:hover,
+  &[aria-expanded="true"] {
+    background: var(--label);
+    color: var(--ink);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  &:disabled {
+    background: none;
+    color: var(--ink-faint);
+    cursor: default;
+  }
+
+  & svg {
+    inline-size: 14px;
+    block-size: 14px;
+  }
+}
+
+.day-nav-today {
+  padding-inline: var(--space-2);
+}
+
+/* The calendar (月曆): under its button, or in a Bottom Sheet. */
+.menu.calendar-popover {
+  box-sizing: border-box;
+  inline-size: 280px;
+  padding: var(--space-2);
+}
+
+.calendar {
+  --calendar-day-height: 34px;
+  --calendar-gap: 2px;
+  font: var(--ui-body);
+  color: var(--ink);
+  user-select: none;
+
+  & table {
+    inline-size: 100%;
+    border-spacing: 0;
+    table-layout: fixed;
+  }
+
+  & th {
+    padding: 0 0 var(--space-1);
+    font: var(--ui-section);
+    color: var(--ink-muted);
+  }
+
+  & td {
+    /* allow-px: half of what is between two days */
+    padding: calc(var(--calendar-gap) / 2);
+  }
+
+  & .day-nav-button:not(:disabled):hover {
+    background: var(--label-raised);
+  }
+}
+
+.calendar-head {
+  display: flex;
+  align-items: center;
+  margin-block-end: var(--space-1);
+}
+
+.calendar-month {
+  flex: 1;
+  margin: 0;
+  padding-inline-start: var(--space-2);
+  font: inherit;
+  font-weight: 600;
+}
+
+.calendar-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--calendar-gap);
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: var(--calendar-day-height);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  font: inherit;
+  line-height: 18px;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+
+  /* The dot of a day with a note; without one, its place. */
+  &::after {
+    content: "";
+    inline-size: 4px;
+    block-size: 4px;
+    border-radius: var(--radius-full);
+  }
+
+  &[data-has-note]::after {
+    background: var(--ink-muted);
+  }
+
+  &[data-outside] {
+    color: var(--ink-meta);
+  }
+
+  &[aria-current="date"] {
+    font-weight: 700;
+  }
+
+  &:hover {
+    background: var(--label-raised);
+  }
+
+  &[data-shown] {
+    background: var(--ink);
+    color: var(--paper);
+
+    &::after {
+      background: var(--paper);
+    }
+
+    &:not([data-has-note])::after {
+      background: none;
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
+  }
+}
+
+.calendar-legend {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  font: var(--ui-section);
+  color: var(--ink-muted);
+
+  &::before {
+    content: "";
+    inline-size: 4px;
+    block-size: 4px;
+    border-radius: var(--radius-full);
+    background: currentColor;
+  }
 }
 
 /* A day with no daily note yet: what is said above its empty text, as wide

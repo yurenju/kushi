@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
+  dayAway,
   dayLabel,
+  fullDay,
   isDay,
   localDay,
   monthAndDay,
@@ -99,5 +101,25 @@ test("the day of the week is the calendar's, wherever the device is", () => {
     "週三",
     "週日",
     "週二",
+  ]);
+});
+
+test.each([
+  ["2026-12-23", 1, "2026-12-24"],
+  ["2026-12-31", 1, "2027-01-01"],
+  ["2027-01-01", -1, "2026-12-31"],
+  ["2028-03-01", -1, "2028-02-29"],
+  ["2026-12-23", 7, "2026-12-30"],
+  // The years there is a way to write end here.
+  ["9999-12-31", 1, undefined],
+  ["0000-01-01", -1, undefined],
+])("from %s, %i days away is %s", (day, count, expected) => {
+  expect(dayAway(day, count)).toBe(expected);
+});
+
+test("a day in full, as it is read out", () => {
+  expect(["2026-12-23", "2027-01-03"].map(fullDay)).toEqual([
+    "2026 年 12 月 23 日 週三",
+    "2027 年 1 月 3 日 週日",
   ]);
 });

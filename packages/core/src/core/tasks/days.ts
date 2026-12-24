@@ -35,12 +35,17 @@ export const localDay = (moment: Date): Day =>
 export const nextMidnight = (moment: Date): Date =>
   new Date(moment.getFullYear(), moment.getMonth(), moment.getDate() + 1);
 
-/** The day `count` days after `day` on the calendar. */
-const daysAfter = (day: Day, count: number): Day => {
+/** The day `count` days after `day` on the calendar, or before it when negative; undefined past the years 0000 to 9999. */
+export const dayAway = (day: Day, count: number): Day | undefined => {
   const moment = momentOf(day) ?? panic(`not a day: ${day}`);
   moment.setUTCDate(moment.getUTCDate() + count);
-  return moment.toISOString().slice(0, 10);
+  const year = moment.getUTCFullYear();
+  return year < 0 || year > 9999 ? undefined : moment.toISOString().slice(0, 10);
 };
+
+/** The day `count` days after `day`, one the clock of a device can come to. */
+const daysAfter = (day: Day, count: number): Day =>
+  dayAway(day, count) ?? panic(`no day ${count} days after ${day}`);
 
 /** A day offered by its name, wherever a task's day is chosen. */
 export type QuickDay = { readonly name: string; readonly day: Day };
@@ -63,6 +68,13 @@ export const monthAndDay = (day: Day): string =>
   monthAndDayOf(momentOf(day) ?? panic(`not a day: ${day}`));
 
 const WEEKDAYS = ["週日", "週一", "週二", "週三", "週四", "週五", "週六"];
+
+/** A day in full, as it is read out: 「2026 年 12 月 23 日 週三」. */
+export const fullDay = (day: Day): string => {
+  const moment = momentOf(day) ?? panic(`not a day: ${day}`);
+  const date = `${moment.getUTCFullYear()} 年 ${moment.getUTCMonth() + 1} 月 ${moment.getUTCDate()} 日`;
+  return `${date} ${weekdayOf(day)}`;
+};
 
 /** The day of the week a day is, as 「週三」. */
 export const weekdayOf = (day: Day): string =>

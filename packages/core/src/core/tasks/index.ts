@@ -1,6 +1,8 @@
 export {
   type Day,
+  dayAway,
   dayLabel,
+  fullDay,
   isDay,
   localDay,
   monthAndDay,

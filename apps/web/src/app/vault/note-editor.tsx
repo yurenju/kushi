@@ -8,6 +8,7 @@ import { useHeadingFocus } from "../shell/page-focus.ts";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
 import { DailyTasks } from "../tasks/daily-tasks.tsx";
 import { useComingBack } from "./coming-back.ts";
+import { DayNav } from "./day-nav.tsx";
 import { DayNotePlace, type PlaceToSay } from "./day-note-place.tsx";
 import { editAndSave, type NewNote } from "./note-editing.ts";
 import { NoteName, type NoteNameHandle } from "./note-name.tsx";
@@ -21,7 +22,7 @@ import { useVaultListing } from "./vault-listing.ts";
 const DayName = (props: { readonly day: Day }) => {
   const heading = useHeadingFocus<HTMLHeadingElement>();
   return (
-    <header className="note-name-column">
+    <header className="note-name-head">
       <div className="note-name-line">
         <h1 ref={heading} className="note-name">
           {props.day}
@@ -43,9 +44,10 @@ export type NoteOfDay = {
   readonly said: PlaceToSay | undefined;
 };
 
-/** Whether the focus is where something is typed, so that it is not to be taken from there. */
-const typingElsewhere = (): boolean =>
-  (document.activeElement?.closest("input, textarea, [contenteditable], dialog") ?? null) !== null;
+/** Whether the focus is where something is typed, or on what leads from day to day (`DayNav`), so that it is not to be taken from there. */
+const focusIsTaken = (): boolean =>
+  (document.activeElement?.closest("input, textarea, [contenteditable], dialog, .day-nav") ??
+    null) !== null;
 
 /**
  * The editor on a note, saving as it is edited; another note needs a new
@@ -107,7 +109,7 @@ export const NoteEditor = (
     if (newNote === undefined) return panic("an editor on neither a note nor a day");
     const close = editAndSave(host.current, { vault, path, newNote }, services);
     // Ready to be written in; on a phone the keyboard would cover the tasks.
-    if (!inPhoneLayout() && !typingElsewhere()) openNotes.get(path)?.focusAtStart();
+    if (!inPhoneLayout() && !focusIsTaken()) openNotes.get(path)?.focusAtStart();
     return close;
   }, [
     vault,
@@ -127,11 +129,14 @@ export const NoteEditor = (
   const at = ofDay === undefined ? path : ofDay.madeAt;
   return (
     <>
-      {at === undefined ? (
-        day !== undefined && <DayName day={day} />
-      ) : (
-        <NoteName ref={name} path={at} weekday={day === undefined ? undefined : weekdayOf(day)} />
-      )}
+      <div className="note-name-column">
+        {at === undefined ? (
+          day !== undefined && <DayName day={day} />
+        ) : (
+          <NoteName ref={name} path={at} weekday={day === undefined ? undefined : weekdayOf(day)} />
+        )}
+        {day !== undefined && <DayNav day={day} clock={clock} />}
+      </div>
       {day !== undefined && <DailyTasks day={day} clock={clock} />}
       {ofDay?.said !== undefined && (
         <DayNotePlace day={ofDay.day} place={ofDay.said} made={at !== undefined} />

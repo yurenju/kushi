@@ -241,6 +241,7 @@ const catchUpCopy = async (
     // The copy changed outside too: what was typed is in a copy of it now.
     inCopy = match(updated.value, {
       Saved: ({ saved }) => saved,
+      Merged: ({ saved }) => saved,
       KeptBoth: ({ copy: next }) => next,
     });
   }
@@ -253,7 +254,8 @@ const catchUpCopy = async (
  * (another note opens). Returns a function that does the latter.
  *
  * A file changed outside Kushi gets the editor's text saved as a conflict
- * copy, and the editor shows the outside version. A write that fails leaves
+ * copy, and the editor shows the outside version; where one of the two only
+ * followed the note's tasks, it shows both changes merged. A write that fails leaves
  * the change in the editor and a notice up until a later try (the next
  * change, 再試一次) writes it, even once the note is closed. A file deleted
  * or moved outside Kushi is not written again until the person chooses:
@@ -329,8 +331,14 @@ export const editAndSave = (
   const start = handed?.start ?? opened.text;
   let view = mountEditor(host, handed?.text ?? opened.text, editorOptions());
   let hideInDev = showInDev(view);
-  let followingTasks = tasks.follow(view);
   let saved = handed?.saved ?? opened.saved;
+  /** The note's file is known to be `now`. */
+  const savedNow = (now: SavedNote) => {
+    saved = now;
+    tasks.noteSaved(path, now.text);
+  };
+  if (file !== undefined) savedNow(saved);
+  let followingTasks = tasks.follow(view);
   /**
    * The text a move's link rewrites made of the note with nothing else not
    * yet written: saving it is no modification (修改) for the app to note.
@@ -467,12 +475,12 @@ export const editAndSave = (
         const now = openForEditing(path, value);
         // Most likely what Kushi itself just wrote: nothing to show.
         if (now.text === view.text()) {
-          saved = now.saved;
+          savedNow(now.saved);
           return;
         }
         // The next save finds the change and keeps both.
         if (autosave.pending()) return;
-        saved = now.saved;
+        savedNow(now.saved);
         showInstead(now.text);
       },
       Err: ({ error }) =>
@@ -498,7 +506,8 @@ export const editAndSave = (
           await view.settled();
           return keptBoth(outside, inCopy);
         }
-        saved = outside;
+        tasks.keptInCopy(path, inCopy.path);
+        savedNow(outside);
         if (closedWith === undefined) showInstead(outside.text);
         else closedWith = outside.text;
         relistVault();
@@ -512,7 +521,8 @@ export const editAndSave = (
   /** Writes the editor's text to the file, or puts the file back (存回原處). */
   const write = async (puttingBack: boolean): Promise<boolean> => {
     const save = recordingSave(recorder, puttingBack ? restoreNote : saveNote, puttingBack);
-    return match(await save(vault, saved, textNow(), clock.now()), {
+    const text = textNow();
+    return match(await save(vault, saved, text, clock.now(), tasks.merge), {
       Ok: ({ value }) => {
         notices.dismiss(saveFailedKey(path));
         overLimit = false;
@@ -530,7 +540,16 @@ export const editAndSave = (
               else noteWritten(path, now.version, modifiedAt);
               relinked = undefined;
             }
-            saved = now;
+            savedNow(now);
+            return true;
+          },
+          Merged: ({ saved: now, modifiedAt }) => {
+            noteWritten(path, now.version, modifiedAt);
+            // Typed in meanwhile: that is merged in its turn, with the file as it is now.
+            if (closedWith === undefined && (view.composing() || textNow() !== text)) return false;
+            savedNow(now);
+            if (closedWith === undefined) showInstead(now.text);
+            else closedWith = now.text;
             return true;
           },
           KeptBoth: ({ saved: outside, copy }) => keptBoth(outside, copy),
@@ -590,8 +609,9 @@ export const editAndSave = (
         if (whereabouts === "notMade") whereabouts = "there";
         if (closedWith === undefined) made(path, false);
         return match(value, {
+          Merged: () => panic("a note being made has nothing to merge with"),
           Saved: ({ saved: now, modifiedAt }) => {
-            saved = now;
+            savedNow(now);
             overLimit = false;
             noteWritten(path, now.version, modifiedAt);
             relistVault();
@@ -695,7 +715,7 @@ export const editAndSave = (
           const found = openForEditing(at, value);
           notices.dismiss(saveFailedKey(path));
           moveTo(at);
-          saved = found.saved;
+          savedNow(found.saved);
           whereabouts = "there";
           showInstead(found.text);
           newNote.made(at, true);

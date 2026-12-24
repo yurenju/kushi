@@ -1,5 +1,5 @@
 /** The task lines (任務行) of the note in an editor, and the tasks they are linked to (#500). */
-import { type Clock } from "@kushi/core/core/saving/index.ts";
+import { type Clock, type NoteMerger } from "@kushi/core/core/saving/index.ts";
 import {
   type Day,
   dayLabel,
@@ -11,10 +11,15 @@ import {
   alignTaskLines,
   checkboxOf,
   type Matched,
+  mergeByTasks,
+  sameButTaskLines,
   taskIdOfLine,
   taskLinesOf,
 } from "@kushi/core/editor/core/index.ts";
+import type { NotePath } from "@kushi/core/core/vault/index.ts";
+import { mayHaveTaskLines } from "@kushi/core/sync/index.ts";
 import type { AlignTaskLines, EditorView, NoteTasks, TaskTag } from "../../editor/view/index.ts";
+import type { MatchedRecords } from "./matched-records.ts";
 import type { TaskStore } from "./task-store.ts";
 import { watchToday } from "./use-today.ts";
 
@@ -39,6 +44,12 @@ export type TasksOfNote = {
   readonly forEditor: NoteTasks;
   /** Keeps the task lines of `view` and their tasks the same, and what it shows of the tasks up to date. */
   readonly follow: (view: EditorView) => Following;
+  /** The note's file, at `path`, holds `text`: read from it, or written to it, the editor open or not. */
+  readonly noteSaved: (path: NotePath, text: string) => void;
+  /** The note at `path` changed outside Kushi, and what was here went to `copy`. */
+  readonly keptInCopy: (path: NotePath, copy: NotePath) => void;
+  /** Merges the note with a change made elsewhere, where one of the two only followed its tasks. */
+  readonly merge: NoteMerger;
 };
 
 /** An editor whose task lines and tasks are kept the same (`TasksOfNote.follow`). */
@@ -57,16 +68,21 @@ const tagFor = ({ day, status }: Task, today: Day): TaskTag => {
 
 export const createTasksOfNote = (options: {
   readonly store: TaskStore;
+  readonly records: MatchedRecords;
   readonly clock: Clock;
   /** Opens the choice for a line, or closes it: its line is gone. */
   readonly openChoice: (choice: LineTaskChoice | undefined) => void;
 }): TasksOfNote => {
-  const { store, clock, openChoice } = options;
+  const { store, records, clock, openChoice } = options;
   let view: EditorView | undefined;
   /** The tag the choice was last opened from. */
   let chosenFrom: HTMLElement | undefined;
   /** What the lines and their tasks last both said. */
   let matched: Matched = new Map();
+  /** Whether the tasks are as the vault has them now: until then a line may be ahead of them. */
+  let ready = false;
+  /** What the note's file was last known to hold, not told to `records` until `ready`. */
+  let inFile: { readonly path: NotePath; readonly text: string } | undefined;
 
   /** The task `id`, unless it is deleted or not there. */
   const taskOf = (id: string | undefined): Task | undefined =>
@@ -126,8 +142,7 @@ export const createTasksOfNote = (options: {
     follow: (followed) => {
       view = followed;
       matched = new Map();
-      /** Whether the tasks are as the vault has them now: until then a line may be ahead of them. */
-      let ready = false;
+      ready = false;
       let aligning = false;
       let stopped = false;
 
@@ -151,10 +166,19 @@ export const createTasksOfNote = (options: {
       const settle = () => {
         if (ready) followed.alignTaskLines(alignWith(true));
       };
-      const readTasks = async () => {
-        await store.read();
+      const getReady = () => {
         ready = true;
         align();
+        if (inFile !== undefined) records.noteSaved(inFile.path, inFile.text);
+      };
+      const readTasks = async () => {
+        const [known] = await Promise.all([
+          inFile === undefined ? undefined : records.of(inFile.path),
+          store.read(),
+        ]);
+        if (stopped) return;
+        matched = known ?? matched;
+        getReady();
       };
 
       const hasTaskLines = () => taskLinesOf(followed.state().note).length > 0;
@@ -163,7 +187,7 @@ export const createTasksOfNote = (options: {
       const hasCheckbox = note.lines.some((_, line) => checkboxOf(note, line) !== undefined);
       // Most notes have nothing to do with tasks: opening one is one read.
       if (hasTaskLines() || (notRead() && hasCheckbox)) void readTasks();
-      else ready = true;
+      else getReady();
       const closeIfGone = () => {
         if (chosenFrom === undefined || chosenFrom.isConnected) return;
         chosenFrom = undefined;
@@ -199,6 +223,19 @@ export const createTasksOfNote = (options: {
           chosenFrom = undefined;
         },
       };
+    },
+    noteSaved: (path, text) => {
+      inFile = { path, text };
+      if (ready) records.noteSaved(path, text);
+    },
+    keptInCopy: records.keptInCopy,
+    merge: async ({ outside, text, base }) => {
+      if (!mayHaveTaskLines(text)) return undefined;
+      // The other device's tasks tell what its text has of them.
+      await store.read();
+      const { file, off } = store.getSnapshot();
+      if (off !== undefined) return undefined;
+      return mergeByTasks(outside, text, file, (one) => sameButTaskLines(one, base));
     },
   };
 };

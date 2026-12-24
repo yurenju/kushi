@@ -107,4 +107,12 @@ export {
   InvalidHeading,
   parseHeading,
 } from "./append.ts";
-export { type Alignment, alignTaskLines, followTasks, type Matched } from "./align-tasks.ts";
+export {
+  type Alignment,
+  alignTaskLines,
+  followTasks,
+  type Matched,
+  matchedIn,
+  mergeByTasks,
+  sameButTaskLines,
+} from "./align-tasks.ts";

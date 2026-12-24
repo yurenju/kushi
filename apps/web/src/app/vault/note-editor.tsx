@@ -7,6 +7,7 @@ import { useNotices } from "../notice/notices.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
 import { LineTaskMenu } from "../tasks/line-task-menu.tsx";
+import { useMatchedRecords } from "../tasks/matched-records.ts";
 import { createTasksOfNote, type LineTaskChoice } from "../tasks/note-tasks.ts";
 import { useTaskStore } from "../tasks/task-store.ts";
 import { DailyTasks } from "../tasks/daily-tasks.tsx";
@@ -90,6 +91,7 @@ export const NoteEditor = (
   const router = useRouter();
   const recorder = useRecorder();
   const taskStore = useTaskStore();
+  const matchedRecords = useMatchedRecords();
   const [lineTask, setLineTask] = useState<LineTaskChoice>();
   const { path, file, onShown, ofDay } = props;
   const newNote = ofDay?.newNote;
@@ -112,7 +114,12 @@ export const NoteEditor = (
       open: (at: NotePath) => void router.navigate({ to: "/n/$", params: { _splat: at } }),
       openNotes,
       addOpenNote: openNotes.add,
-      tasks: createTasksOfNote({ store: taskStore, clock, openChoice: setLineTask }),
+      tasks: createTasksOfNote({
+        store: taskStore,
+        records: matchedRecords,
+        clock,
+        openChoice: setLineTask,
+      }),
       focusNoteName: () => name.current?.focusAtEnd() ?? false,
       recorder,
     };
@@ -140,6 +147,7 @@ export const NoteEditor = (
     router,
     recorder,
     taskStore,
+    matchedRecords,
     onShown,
     focusBefore,
   ]);

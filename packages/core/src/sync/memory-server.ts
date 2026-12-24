@@ -43,6 +43,7 @@ import {
 } from "./protocol.ts";
 import { taskStorePath } from "../core/tasks/task-store-path.ts";
 import { isKeptAsText } from "./kept-text.ts";
+import { withTasksNow } from "./merge-notes.ts";
 import { exceededLimit, SIZE_LIMITS, type SizeLimits } from "./limits.ts";
 import { changesKeptSince, HISTORY_STEP_MS, keptSince, startsNewVersion } from "./history.ts";
 import { namesAMoveChanges, notesMovedBy, planServerMove } from "./server-move.ts";
@@ -201,6 +202,15 @@ export const createMemoryServerVault = (
   const withinLimit = (path: NotePath, content: Uint8Array): Result<void, TooLarge> => {
     const limit = exceededLimit(path, content, limits);
     return limit === undefined ? ok(undefined) : err(new TooLarge(path, limit));
+  };
+  /** `content`, an older version of the file at `path`, as it is put back (`withTasksNow`). */
+  const followingTasks = (path: NotePath, content: Uint8Array<ArrayBuffer>) => {
+    const text = decodeUtf8(content);
+    if (!isNote(path) || text._tag === "Err") return content;
+    const tasks = decodeUtf8(files.get(taskStorePath)?.content ?? new Uint8Array());
+    return encodeUtf8(
+      withTasksNow(path, text.value, tasks._tag === "Ok" ? tasks.value : undefined),
+    );
   };
   // Versions count up across the vault, so no two versions of a file are alike.
   let lastVersion = 0;
@@ -598,7 +608,7 @@ export const createMemoryServerVault = (
         if (file.version !== expected) return err(new VersionConflict(path, file.version));
         const { version, hash, modifiedAt } = store(
           path,
-          found.content,
+          followingTasks(path, found.content),
           device,
           true,
           clock(),

@@ -3,6 +3,7 @@ export { type AutosaveGroup, createAutosaveGroup, type TrackedAutosave } from ".
 export {
   decideSave,
   makeNote,
+  type NoteMerger,
   notWritten,
   openForEditing,
   type SaveDecision,

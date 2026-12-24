@@ -61,6 +61,8 @@ export type TaskStore = {
   readonly add: (title: string, day: Day | null, status?: TaskStatus) => string | undefined;
   /** Edits a task (`changeTask`): title, status, day, deleted. False when the tasks cannot be changed. */
   readonly change: (id: string, edit: TaskEdit) => boolean;
+  /** Whether the file has the task `id` as it is here, no change of it waiting to be written. */
+  readonly isSaved: (id: string) => boolean;
   /** Writes at once what is not written yet, for the moments that cannot wait. */
   readonly flush: () => Promise<void>;
 };
@@ -279,8 +281,11 @@ export const createTaskStore = (options: {
       saving = save();
       const saved = await saving;
       saving = undefined;
-      if (saved) notices.dismiss(NOT_SAVED);
-      else sayNotSaved();
+      if (saved) {
+        notices.dismiss(NOT_SAVED);
+        // The tasks are the same, but written now (`isSaved`).
+        show({ file: shown.file });
+      } else sayNotSaved();
       return saved;
     },
   });
@@ -319,6 +324,7 @@ export const createTaskStore = (options: {
       changed(id, changeTask(shown.file, id, edit, stamp()));
       return true;
     },
+    isSaved: (id) => !unsaved.has(id),
     flush: tracked.flush,
   };
 };

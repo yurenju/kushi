@@ -8,7 +8,13 @@ import {
   type TaskEdit,
   type TasksFile,
 } from "../../core/tasks/index.ts";
-import { alignTaskLines, followTasks, type Matched } from "./align-tasks.ts";
+import {
+  alignTaskLines,
+  followTasks,
+  type Matched,
+  mergeByTasks,
+  sameButTaskLines,
+} from "./align-tasks.ts";
 import { createState } from "./edit-intents.ts";
 import { serializeNoteText } from "./note-text.ts";
 import { setTaskLines, taskLinesOf } from "./task-lines.ts";
@@ -129,4 +135,35 @@ test("two devices that each changed a line come to the same, whichever file arri
       expect([nowA.edits, nowB.edits]).toEqual([[], []]);
     }),
   );
+});
+
+describe("a note changed in two places", () => {
+  const LINE = "- [ ] 甲 ^t-1";
+  const file = store("甲", { title: "乙", status: "done" });
+  const merged = (theirs: string, ours: string, base = LINE, tasks = file) =>
+    mergeByTasks(theirs, ours, tasks, (text) => sameButTaskLines(text, base));
+
+  test.each<[string, string, string, string | undefined]>([
+    [
+      "only its task lines, each otherwise",
+      "- [ ] 乙 ^t-1\n",
+      "- [x] 甲 ^t-1\n",
+      "- [x] 乙 ^t-1\n",
+    ],
+    ["written in there", "甲\n- [ ] 甲 ^t-1", "- [x] 甲 ^t-1", "甲\n- [x] 乙 ^t-1"],
+    ["written in here", "- [x] 甲 ^t-1", "- [ ] 乙 ^t-1\n乙", "- [x] 乙 ^t-1\n乙"],
+    ["written in in both", "- [x] 甲 ^t-1\n甲", "- [ ] 甲 ^t-1\n乙", undefined],
+    ["a title no task ever had", "- [ ] 丙 ^t-1", "- [x] 甲 ^t-1", undefined],
+    ["a status no task ever had", "- [ ] 甲 ^t-1", "- [-] 甲 ^t-1", undefined],
+    ["unlinked there, checked here", "- [ ] 甲", "- [x] 甲 ^t-1", "- [ ] 甲"],
+  ])("%s", (_, theirs, ours, after) => {
+    expect(merged(theirs, ours)).toBe(after);
+  });
+
+  test("lines of no task, or a deleted one, are no matter where they are alike", () => {
+    const more = "\n- [ ] 沒了 ^t-9";
+    expect(merged(`- [ ] 乙 ^t-1${more}`, `- [x] 甲 ^t-1${more}`, LINE + more)).toBe(
+      `- [x] 乙 ^t-1${more}`,
+    );
+  });
 });

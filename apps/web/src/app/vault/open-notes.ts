@@ -23,6 +23,8 @@ export type OpenNote = {
    * is typed or written, and no notice about it stays.
    */
   readonly deleted: () => void;
+  /** Opens the choice of what becomes of the caret's line as a task; undefined while it is no checkbox. */
+  readonly chooseTask: () => (() => void) | undefined;
   /** Focuses the editor, the caret at the note's start. */
   readonly focusAtStart: () => void;
 };

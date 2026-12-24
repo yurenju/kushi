@@ -1,5 +1,5 @@
 import { unreachable } from "../../lib/result/index.ts";
-import type { EditIntent, Edit, EditorState, LineChange } from "./edit-intents.ts";
+import type { EditIntent, Edit, EditorState, LineChange, TaskLinkChange } from "./edit-intents.ts";
 import { comparePositions } from "./selection.ts";
 
 /**
@@ -20,6 +20,8 @@ type UndoStep = {
   readonly kind: EditKind;
   /** When the step's last edit was made, in milliseconds. */
   readonly at: number;
+  /** See `Edit.taskLink`. */
+  readonly taskLink?: TaskLinkChange;
 };
 
 /**
@@ -95,7 +97,14 @@ export const recordEdit = (
     };
     return { undo: history.undo.with(-1, merged), redo: [], newestStepGrows: true };
   }
-  const added: UndoStep = { before, after: edit.state, change: edit.change, kind, at };
+  const added: UndoStep = {
+    before,
+    after: edit.state,
+    change: edit.change,
+    kind,
+    at,
+    ...(edit.taskLink === undefined ? {} : { taskLink: edit.taskLink }),
+  };
   return {
     undo: [...history.undo, added].slice(-UNDO_STEP_LIMIT),
     redo: [],
@@ -111,13 +120,20 @@ export const undo = (history: History): { history: History; edit: Edit } | undef
   const last = history.undo.at(-1);
   if (last === undefined) return undefined;
   const { from, removed, inserted } = last.change;
+  const { taskLink } = last;
   return {
     history: {
       undo: history.undo.slice(0, -1),
       redo: [...history.redo, last],
       newestStepGrows: false,
     },
-    edit: { state: last.before, change: { from, removed: inserted, inserted: removed } },
+    edit: {
+      state: last.before,
+      change: { from, removed: inserted, inserted: removed },
+      ...(taskLink === undefined
+        ? {}
+        : { taskLink: { id: taskLink.id, linked: !taskLink.linked } }),
+    },
   };
 };
 
@@ -131,17 +147,24 @@ export const redo = (history: History): { history: History; edit: Edit } | undef
       redo: history.redo.slice(0, -1),
       newestStepGrows: false,
     },
-    edit: { state: last.after, change: last.change },
+    edit: {
+      state: last.after,
+      change: last.change,
+      ...(last.taskLink === undefined ? {} : { taskLink: last.taskLink }),
+    },
   };
 };
 
-/** Whether `edit` changed any line, its text or its ending. */
-export const changesText = (before: EditorState, { state, change }: Edit): boolean => {
+/** Whether `edit` changed any line, its text or its ending, or brought back the task a line has the ID of. */
+export const changesText = (before: EditorState, { state, change, taskLink }: Edit): boolean => {
+  if (taskLink !== undefined) return true;
   if (change.removed !== change.inserted) return true;
   for (let index = change.from; index < change.from + change.removed; index++) {
     const old = before.note.lines[index];
     const now = state.note.lines[index];
-    if (old?.text !== now?.text || old?.ending !== now?.ending) return true;
+    if (old?.text !== now?.text || old?.ending !== now?.ending || old?.taskLink !== now?.taskLink) {
+      return true;
+    }
   }
   return false;
 };

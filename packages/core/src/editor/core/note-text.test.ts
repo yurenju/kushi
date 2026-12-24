@@ -1,13 +1,26 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { lineCount, lineText, parseNoteText, serializeNoteText } from "./index.ts";
+import { lineCount, lineText, parseNote, parseNoteText, serializeNoteText } from "./index.ts";
 
 /** Text built from pieces that stress line handling: CRLF, lone CR, trailing spaces, emoji. */
 const awkwardText = fc
   .array(
     fc.oneof(
       fc.string({ unit: "grapheme" }),
-      fc.constantFrom("\n", "\r\n", "\r", " ", "\t", "  \n", "👩‍👩‍👧", "é", "中文"),
+      fc.constantFrom(
+        "\n",
+        "\r\n",
+        "\r",
+        " ",
+        "\t",
+        "  \n",
+        "- [ ] ",
+        " ^t-1",
+        "\t^t-1",
+        "👩‍👩‍👧",
+        "é",
+        "中文",
+      ),
     ),
   )
   .map((pieces) => pieces.join(""));
@@ -17,6 +30,7 @@ describe("reading and writing a note", () => {
     fc.assert(
       fc.property(fc.oneof(awkwardText, fc.string({ unit: "binary" })), (text) => {
         expect(serializeNoteText(parseNoteText(text))).toBe(text);
+        expect(serializeNoteText(parseNote(text))).toBe(text);
       }),
     );
   });

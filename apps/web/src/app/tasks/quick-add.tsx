@@ -38,7 +38,7 @@ export const QuickAdd = (props: {
       <NewTaskForm
         {...{ box, draft, close }}
         onDraft={setDraft}
-        onAdd={() => store.add(draft.title, day)}
+        onAdd={() => store.add(draft.title, day) !== undefined}
         headClass="quick-add-head"
         offClass="quick-add-foot"
       >

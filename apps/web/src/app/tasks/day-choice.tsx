@@ -13,34 +13,50 @@ type DayChoiceProps = {
   readonly onChoose: (day: Day | null) => void;
 };
 
+/** An item of the choice of a day, and what it does. */
+export type DayMenuItem = MenuListItem & { readonly run: () => void };
+
 /**
  * The choice of a day (改期的選單, TaskPage in docs/design-system.md), in a
  * popover: 今天, 明天, 下週一, 選日期… and 不排日期.
  * 選日期… puts a date field (`DayField`) in the menu's place.
  */
-const DayChoice = (
+export const DayChoice = (
   props: DayChoiceProps & {
-    /** The id of what names the menu: the button that opens it. */
-    readonly labelledBy: string;
-  },
+    /** Why no day can be chosen now; absent while one can. */
+    readonly off?: string | undefined;
+    /** Items after the days, a separator before them. */
+    readonly more?: readonly DayMenuItem[];
+  } & (
+      | {
+          /** The id of what names the menu: the button that opens it. */
+          readonly labelledBy: string;
+        }
+      | {
+          /** The menu's accessible name. */
+          readonly label: string;
+        }
+    ),
 ) => {
-  const { today, day, onChoose } = props;
+  const { today, day, onChoose, off, more = [] } = props;
   const [picking, setPicking] = useState<{ readonly withCalendar: boolean }>();
   const byPointer = useRef(false);
 
   if (picking !== undefined) {
     return <DayField {...{ today, day, onChoose }} withCalendar={picking.withCalendar} />;
   }
-  const groups: readonly (readonly (MenuListItem & { readonly run: () => void })[])[] = [
+  const groups: readonly (readonly DayMenuItem[])[] = [
     [
       ...quickDays(today).map((quick) => ({
         label: quick.name,
         value: monthAndDay(quick.day),
+        off,
         run: () => onChoose(quick.day),
       })),
-      { label: "選日期…", run: () => setPicking({ withCalendar: byPointer.current }) },
+      { label: "選日期…", off, run: () => setPicking({ withCalendar: byPointer.current }) },
     ],
-    [{ label: "不排日期", run: () => onChoose(null) }],
+    [{ label: "不排日期", off, run: () => onChoose(null) }],
+    more,
   ];
   return (
     <div
@@ -49,7 +65,11 @@ const DayChoice = (
         byPointer.current = event.detail > 0;
       }}
     >
-      <MenuList groups={groups} labelledBy={props.labelledBy} onChoose={({ run }) => run()} />
+      <MenuList
+        groups={groups}
+        {...("label" in props ? { label: props.label } : { labelledBy: props.labelledBy })}
+        onChoose={({ run }) => run()}
+      />
     </div>
   );
 };

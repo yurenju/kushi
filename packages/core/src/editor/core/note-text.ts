@@ -3,8 +3,16 @@ import { panic } from "../../lib/result/index.ts";
 /** How a line ends in the raw text. Only the last line of a note has no ending. */
 export type LineEnding = "\n" | "\r\n" | "";
 
-/** One line of raw Markdown text, without its line ending. */
-export type Line = { readonly text: string; readonly ending: LineEnding };
+/**
+ * One line of raw Markdown text, without its line ending. A task line's ID
+ * is not in its `text` either but in `taskLink`, as written, the space before
+ * it included (see task-lines.ts).
+ */
+export type Line = {
+  readonly text: string;
+  readonly ending: LineEnding;
+  readonly taskLink?: string;
+};
 
 /**
  * A note as the editor holds it: the raw text split into lines, keeping each
@@ -28,7 +36,7 @@ export const parseNoteText = (text: string): NoteText => {
 
 /** The raw text of the note, exactly as it was read plus any edits. */
 export const serializeNoteText = (note: NoteText): string =>
-  note.lines.map((line) => line.text + line.ending).join("");
+  note.lines.map((line) => line.text + (line.taskLink ?? "") + line.ending).join("");
 
 export const lineCount = (note: NoteText): number => note.lines.length;
 

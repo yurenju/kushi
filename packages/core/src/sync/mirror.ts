@@ -5,7 +5,8 @@
 // A side that differs from the base changed; when both changed, the server's
 // version stays at the path and the local one goes to a conflict copy
 // (衝突副本), so no change is lost. A file that can be merged (`mergerFor`: the
-// tasks file, 任務庫, and the settings file) is merged onto both sides instead.
+// tasks file, 任務庫, and the settings file) is merged onto both sides instead,
+// and so is a note one side changed only to follow its tasks (`noteMergeBy`).
 import {
   type AsyncResult,
   err,
@@ -18,7 +19,8 @@ import {
 import { sha256Hex } from "../lib/sha256/index.ts";
 import { decodeUtf8, encodeUtf8 } from "../lib/utf8/index.ts";
 import { conflictCopyName, isConflictCopyName } from "../core/saving/index.ts";
-import { type Merger, mergerFor } from "../core/merging/index.ts";
+import { mergerFor } from "../core/merging/index.ts";
+import { taskStorePath } from "../core/tasks/task-store-path.ts";
 import {
   type AlreadyExists,
   childPath,
@@ -41,6 +43,7 @@ import {
   type ReportState,
   sendReports,
 } from "./reports.ts";
+import { fileMergeAt, mayHaveTaskLines, noteMergeBy } from "./merge-notes.ts";
 import { noSyncRun, type SyncRun } from "./sync-log.ts";
 import {
   comesFrom,
@@ -208,6 +211,9 @@ const FATAL: ReadonlySet<string> = new Set([
   "ServerFailed",
   "LocalFolderFailed",
 ]);
+
+/** What the two sides of a file come to; undefined when they cannot be merged. */
+type MergeSides = (theirs: string, ours: string) => AsyncResult<string | undefined, MirrorError>;
 
 /** What is to be done about one file, by what the folder, the server and the last sync hold. */
 type Decision =
@@ -561,7 +567,7 @@ export const syncMirror = async (
     });
 
   /**
-   * Both sides changed the file at `path`, which `merge` can merge: the
+   * Both sides changed the file at `path`, which `merge` may merge: the
    * result goes to each side that lacks something of it. False when it cannot
    * be, one side being unreadable, say, and nothing was done.
    *
@@ -575,7 +581,7 @@ export const syncMirror = async (
   const mergeBoth = (
     path: NotePath,
     { path: there }: ServerFile,
-    merge: Merger,
+    merge: MergeSides,
   ): AsyncResult<boolean, MirrorError> =>
     gen(async function* () {
       let sentBefore = false;
@@ -587,13 +593,13 @@ export const syncMirror = async (
         const texts = [decodeUtf8(theirs.value.content), decodeUtf8(ours.value)] as const;
         if (texts[0]._tag === "Err" || texts[1]._tag === "Err") return false;
         const [theirText, ourText] = [texts[0].value, texts[1].value];
-        const merged = merge(theirText, ourText);
-        if (merged._tag === "Err") return false;
+        const merged = yield* await merge(theirText, ourText);
+        if (merged === undefined) return false;
 
         let { hash } = theirs.value;
         const { version } = theirs.value;
-        if (merged.value !== theirText) {
-          const content = encodeUtf8(merged.value);
+        if (merged !== theirText) {
+          const content = encodeUtf8(merged);
           const sent = yield* await send(path, content, { path: there, version, hash }, server);
           if (sent === "changedThere") continue;
           if (sent === "left") return true;
@@ -603,8 +609,8 @@ export const syncMirror = async (
           if (!sentBefore) uploaded.push(path);
           sentBefore = true;
         }
-        if (merged.value !== ourText) {
-          const content = encodeUtf8(merged.value);
+        if (merged !== ourText) {
+          const content = encodeUtf8(merged);
           const written = yield* soft(
             await record.receiving([{ raw: path, received: hash }], () =>
               local.write(path, content, sha256Hex(ours.value)),
@@ -625,11 +631,61 @@ export const syncMirror = async (
       return true;
     });
 
+  /**
+   * The text the note had after the last sync, of which only the hash is
+   * kept: as the server's history has it, or one of `likely`. The history
+   * lacks it once a device wrote the note twice within minutes.
+   */
+  const noteBefore = (
+    there: NotePath,
+    hash: ContentHash,
+    likely: Iterable<string>,
+  ): AsyncResult<string | undefined, MirrorError> =>
+    gen(async function* () {
+      for (const text of likely) if (sha256Hex(encodeUtf8(text)) === hash) return text;
+      const versions = yield* soft(await remote.history(there));
+      const version =
+        versions._tag === "Ok" ? versions.value.find((each) => each.hash === hash) : undefined;
+      if (version === undefined) return undefined;
+      const read = yield* soft(await remote.readVersion(there, version.id));
+      const before = read._tag === "Ok" ? decodeUtf8(read.value.content) : undefined;
+      return before?._tag === "Ok" ? before.value : undefined;
+    });
+
+  /** Merges the note at `path` by the tasks of both sides (`noteMergeBy`), if it has any. */
+  const mergeNote = (
+    path: NotePath,
+    there: NotePath,
+    theirs: string,
+    ours: string,
+  ): AsyncResult<string | undefined, MirrorError> =>
+    gen(async function* () {
+      const hash = baseFiles.get(path);
+      if (hash === undefined || !mayHaveTaskLines(theirs + ours)) return undefined;
+      const here = yield* soft(await local.read(taskStorePath));
+      const onServer = yield* soft(await remote.read(taskStorePath));
+      const contents = [
+        onServer._tag === "Ok" ? onServer.value.content : undefined,
+        here._tag === "Ok" ? here.value : undefined,
+      ];
+      const [tasksThere, tasksHere] = contents.map((content) => content && decodeUtf8(content));
+      if (tasksThere?._tag === "Err" || tasksHere?._tag === "Err") return undefined;
+      const byTasks = noteMergeBy({ theirs: tasksThere?.value, ours: tasksHere?.value });
+      if (byTasks === undefined) return undefined;
+      const base = yield* await noteBefore(there, hash, byTasks.before(theirs, ours));
+      return base === undefined ? undefined : byTasks.merge(theirs, ours, base);
+    });
+
   /** Both sides changed the file at `path`: merges it where it can be, else keeps both. */
   const settleBoth = (path: NotePath, remoteFile: ServerFile): AsyncResult<void, MirrorError> =>
     gen(async function* () {
-      const merge = mergerFor(path);
-      if (merge !== undefined && (yield* await mergeBoth(path, remoteFile, merge))) return;
+      const fileMerge = fileMergeAt(path);
+      const merge: MergeSides = async (theirs, ours) =>
+        fileMerge === undefined
+          ? mergeNote(path, remoteFile.path, theirs, ours)
+          : ok(fileMerge(theirs, ours));
+      const canMerge = fileMerge !== undefined || isNote(path);
+      if (canMerge && (yield* await mergeBoth(path, remoteFile, merge))) return;
       yield* await resolveConflict(path, remoteFile);
     });
 
@@ -691,7 +747,8 @@ export const syncMirror = async (
       record.intend({ raw, received: decision.onServer.hash });
     } else if (decision._tag === "Both") {
       const path = toPath(raw);
-      // One that can be merged gets a copy only where that fails.
+      // One that is merged gets a copy only where that fails. A note, merged
+      // only where its tasks tell how, has its name picked in any case.
       if (path === undefined || mergerFor(path) !== undefined) continue;
       inConflict.push({ path, hash: decision.hash });
       record.intend({ raw, received: decision.onServer.hash });

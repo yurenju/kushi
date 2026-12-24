@@ -633,7 +633,8 @@ export interface ServerVault {
   ) => AsyncResult<VersionContent, FileNotFound | RequestError>;
   /**
    * Puts the content of the version `id` back as the file's current content,
-   * only if the file is still at `expected`: a write, logged as an edit,
+   * the task lines (任務行) of a note saying what their tasks do now, as long
+   * as the tasks file can be read and the note stays within its limit; only if the file is still at `expected`: a write, logged as an edit,
    * that always starts a new history version, so the restore can be undone.
    * FileNotFound: no such file or version.
    */

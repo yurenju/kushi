@@ -28,6 +28,7 @@ import {
   type NoteToCheck,
   rewriteLinks,
 } from "@kushi/core/editor/core/index.ts";
+import { withTasksNow } from "@kushi/core/sync/merge-notes.ts";
 import { namesAMoveChanges, notesMovedBy, planServerMove } from "@kushi/core/sync/server-move.ts";
 import {
   type AppendResult,
@@ -743,7 +744,10 @@ export class VaultObject extends DurableObject {
     return done({ hash: row.hash, text: row.text });
   }
 
-  /** Puts the version `id` back as the content of the file at `path`, if it is still at `expected`. */
+  /**
+   * Puts the version `id` back as the content of the file at `path`, if it
+   * is still at `expected`; a note's task lines say what their tasks do now.
+   */
   restoreVersion(
     path: NotePath,
     id: string,
@@ -756,7 +760,14 @@ export class VaultObject extends DurableObject {
       const row = this.row(path);
       if (restored === undefined || row === undefined) return refused("not_found");
       if (row.version !== expected) return refused("version_conflict", { current: row.version });
-      const written = this.storeFile(path, restored.hash, restored.text, device, true);
+      const tasks = this.row(taskStorePath)?.text ?? undefined;
+      const text =
+        restored.text === null || !isNote(path)
+          ? restored.text
+          : withTasksNow(path, restored.text, tasks);
+      const hash =
+        text === restored.text || text === null ? restored.hash : sha256HexNow(encodeUtf8(text));
+      const written = this.storeFile(path, hash, text, device, true);
       this.log({ type: "write", path, ...written, reason: "edit" }, device);
       return done(written);
     });

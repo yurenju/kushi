@@ -14,6 +14,7 @@ export type {
 } from "./capabilities.ts";
 export { filesBehind } from "./already-synced.ts";
 export { applyChanges } from "./file-list.ts";
+export { type FileMerge, fileMergeAt, mayHaveTaskLines, noteMergeBy } from "./merge-notes.ts";
 export { HISTORY_STEP_MS, KEPT_MS, keptSince, startsNewVersion } from "./history.ts";
 export { type FollowOptions, followChanges } from "./follow-changes.ts";
 export {

@@ -80,14 +80,33 @@ export type SaveOutcome =
    * went to a new conflict copy (GLOSSARY: 衝突副本) beside it, which `copy`
    * holds, so text typed since can still be saved there.
    */
-  | { readonly _tag: "KeptBoth"; readonly saved: SavedNote; readonly copy: SavedNote };
+  | { readonly _tag: "KeptBoth"; readonly saved: SavedNote; readonly copy: SavedNote }
+  /**
+   * The file had changed outside Kushi, and holds both changes now, as
+   * `saved` has it (`NoteMerger`): the editor should show that.
+   */
+  | {
+      readonly _tag: "Merged";
+      readonly saved: SavedNote;
+      readonly modifiedAt?: number | undefined;
+    };
+
+/**
+ * What the text the file has now, `outside`, and the editor's come to, both
+ * changed from `base`; undefined when that cannot be told, and both are kept.
+ */
+export type NoteMerger = (texts: {
+  readonly outside: string;
+  readonly text: string;
+  readonly base: string;
+}) => Promise<string | undefined>;
 
 /** The editor's `text` was written over `saved`, as `written`. */
 const savedAs = (
   saved: SavedNote,
   text: string,
   { token, modifiedAt }: WrittenVersion,
-): SaveOutcome => ({
+): Extract<SaveOutcome, { readonly _tag: "Saved" }> => ({
   _tag: "Saved",
   saved: { ...saved, text, version: { token } },
   modifiedAt,
@@ -136,27 +155,53 @@ const reread = async (vault: Vault, path: NotePath): AsyncResult<SavedNote, Save
 
 /**
  * The file changed outside Kushi since `saved`: keeps both, the note with
- * the outside version and a new conflict copy with the editor's `text`
- * (`fileText` is that text as the file holds it).
+ * the outside version and a new conflict copy with the editor's `text`.
+ * `read` is the outside version where it was read already.
  */
-const keepBoth = (vault: Vault, saved: SavedNote, text: string, fileText: string, at: Date) =>
+const keepBoth = (vault: Vault, saved: SavedNote, text: string, at: Date, read?: SavedNote) =>
+  gen(async function* () {
+    const outside = read ?? (yield* await reread(vault, saved.path));
+    const copy = yield* await createConflictCopy(vault, saved.path, asFileText(saved, text), at);
+    return { _tag: "KeptBoth" as const, saved: outside, copy: { ...saved, ...copy, text } };
+  });
+
+/**
+ * The file changed outside Kushi since `saved`: puts what `merge` makes of
+ * it and the editor's `text` in it, else keeps both.
+ */
+const mergeOrKeepBoth = (
+  vault: Vault,
+  saved: SavedNote,
+  text: string,
+  at: Date,
+  merge: NoteMerger | undefined,
+) =>
   gen(async function* () {
     const outside = yield* await reread(vault, saved.path);
-    const copy = yield* await createConflictCopy(vault, saved.path, fileText, at);
-    return { _tag: "KeptBoth" as const, saved: outside, copy: { ...saved, ...copy, text } };
+    // Another device made the same change.
+    if (outside.text === text) return { _tag: "Saved" as const, saved: outside };
+    const merged = await merge?.({ outside: outside.text, text, base: saved.text });
+    if (merged === undefined) return yield* await keepBoth(vault, saved, text, at, outside);
+    if (merged === outside.text) return { _tag: "Merged" as const, saved: outside };
+    const written = await vault.writeNote(saved.path, asFileText(outside, merged), outside.version);
+    // Changed once more meanwhile.
+    if (written._tag === "Err") return yield* await keepBoth(vault, saved, text, at);
+    return { ...savedAs(outside, merged, written.value), _tag: "Merged" as const };
   });
 
 /**
  * Saves the editor's `text` over `saved`: writes it if it changed, based on
  * the version last seen. A file changed outside Kushi is never written
- * over: both versions are kept, the editor's in a conflict copy named after
- * `at`, the local time of the save.
+ * over: unless it holds that text already, or `merge` can tell what the two
+ * come to, both versions are kept, the editor's in a conflict copy named
+ * after `at`, the local time of the save.
  */
 export const saveNote = async (
   vault: Vault,
   saved: SavedNote,
   text: string,
   at: Date,
+  merge?: NoteMerger,
 ): AsyncResult<SaveOutcome, SaveError> => {
   const decision = decideSave(saved, text);
   if (decision._tag === "Unchanged") return ok({ _tag: "Saved", saved });
@@ -165,7 +210,7 @@ export const saveNote = async (
     Ok: async ({ value }): AsyncResult<SaveOutcome, SaveError> => ok(savedAs(saved, text, value)),
     Err: async ({ error }): AsyncResult<SaveOutcome, SaveError> =>
       match(error, {
-        ChangedOutside: () => keepBoth(vault, saved, text, decision.text, at),
+        ChangedOutside: () => mergeOrKeepBoth(vault, saved, text, at, merge),
         FileNotFound: async (missing) => err(missing),
         NoteTooLarge: async (tooLarge) => err(tooLarge),
         VaultAccessFailed: async (failed) => err(failed),
@@ -190,7 +235,7 @@ export const restoreNote = async (
     Ok: async ({ value }): AsyncResult<SaveOutcome, SaveError> => ok(savedAs(saved, text, value)),
     Err: async ({ error }): AsyncResult<SaveOutcome, SaveError> =>
       match(error, {
-        AlreadyExists: () => keepBoth(vault, saved, text, fileText, at),
+        AlreadyExists: () => keepBoth(vault, saved, text, at),
         FileNotFound: async (inTheWay) => err(inTheWay),
         NoteTooLarge: async (large) => err(large),
         VaultAccessFailed: async (failed) => err(failed),
@@ -218,7 +263,7 @@ export const makeNote = async (
           const there = await reread(vault, unmade.path);
           return there._tag === "Ok" && there.value.text === text
             ? ok({ _tag: "Saved", saved: there.value })
-            : keepBoth(vault, unmade, text, text, at);
+            : keepBoth(vault, unmade, text, at);
         },
         FileNotFound: async (inTheWay) => err(inTheWay),
         NoteTooLarge: async (large) => err(large),

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { panic } from "../lib/result/index.ts";
+import { sha256Hex } from "../lib/sha256/index.ts";
 import { decodeUtf8, encodeUtf8 } from "../lib/utf8/index.ts";
 import { taskStorePath } from "../core/tasks/task-store-path.ts";
 import { notePath } from "../core/vault/vault-contract.ts";
@@ -1021,6 +1022,48 @@ export const describeProtocolContract = (open: OpenServerVault, hooks: ProtocolH
       ]);
       // Within ten minutes, yet the version restored over stays.
       expect(await versionTexts(server, "a.md")).toEqual(["好的", "改壞的", "好的"]);
+    });
+
+    /** A tasks file with 買票, done, and a deleted task. */
+    const TASKS_NOW = JSON.stringify({
+      version: 1,
+      tasks: [
+        { id: "t-a1", set: { title: "買票", status: "done", day: null } },
+        { id: "t-b2", set: { title: "訂房", status: "open", day: null, deleted: true } },
+      ].map(({ id, set }) => ({
+        id,
+        ...set,
+        changes: [{ id: `c-${id}`, at: "2026-12-20T01:00:00.000Z", set }],
+      })),
+    });
+    const OLD = "\uFEFF- [ ] 舊的 ^t-a1\r\n- [x] 房 ^t-b2\n- [ ] 沒有 ^t-c3\n";
+
+    test.each([
+      [
+        "say what their tasks do now, but those of no task or a deleted one",
+        TASKS_NOW,
+        OLD.replace("- [ ] 舊的", "- [x] 買票"),
+      ],
+      ["are as they were when the tasks cannot be read", "不是 JSON", OLD],
+      ["are as they were when there are no tasks", undefined, OLD],
+    ])("a note's version restored: its task lines %s", async (_, tasks, restored) => {
+      const files = tasks === undefined ? {} : { [taskStorePath]: tasks };
+      const server = await open({ files });
+      unwrap(await server.create(notePath("a.md"), bytes(OLD)));
+      await later(11 * MINUTE);
+      await writeText(server, "a.md", "別的");
+      const [, old] = unwrap(await server.history(notePath("a.md")));
+      const written = unwrap(
+        await server.restoreVersion(
+          notePath("a.md"),
+          old?.id ?? panic("no older version"),
+          await versionAt(server, "a.md"),
+        ),
+      );
+      const read = unwrap(await server.read(notePath("a.md")));
+      expect(read.content).toEqual(bytes(restored));
+      expect(read.hash).toBe(written.hash);
+      expect(written.hash).toBe(sha256Hex(bytes(restored)));
     });
 
     test("restoring a version over a file no longer at the version expected fails with VersionConflict, and writes nothing", async () => {

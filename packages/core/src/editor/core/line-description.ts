@@ -258,7 +258,7 @@ const BOX_CHARS: Readonly<Record<TaskState, readonly [string, ...string[]]>> = {
 const STATES: readonly TaskState[] = ["open", "done", "cancelled"];
 
 /** The state of a task, as the one character in its box says. */
-const taskStateOf = (inside: string | undefined): TaskState =>
+export const taskStateOf = (inside: string | undefined): TaskState =>
   STATES.find((state) => inside !== undefined && BOX_CHARS[state].includes(inside)) ??
   panic(`a task box holds ${JSON.stringify(inside)}, which TASK_BOX should not accept`);
 
@@ -336,6 +336,14 @@ const listMarkEnd = (text: string): number | undefined => {
  */
 export const textOpeningMarkEnd = (text: string): number | undefined =>
   headingMarkEnd(text) ?? listMarkEnd(text);
+
+/**
+ * Where the text of a checkbox starts, after its box and the spaces that
+ * follow it, or undefined when `text` is none. Only the line's own text is
+ * read, as in `textOpeningMarkEnd`.
+ */
+export const taskTextFrom = (text: string): number | undefined =>
+  listMarksOf(text, quoteMarksOf(text)?.spans.at(-1)?.to ?? 0)?.task?.textFrom;
 
 /** The marks a list item starts with, as `listMarksOf` reads them. */
 type ListMarks = {

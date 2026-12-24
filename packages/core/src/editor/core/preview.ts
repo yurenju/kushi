@@ -13,7 +13,7 @@ import {
 import { type BlockLine, scanBlocks } from "./blocks.ts";
 import { describeLine, embedsOf, type LineDescription } from "./line-description.ts";
 import { type NoteToCheck, withoutBom } from "./link-sources.ts";
-import { parseNoteText } from "./note-text.ts";
+import { parseNote } from "./task-lines.ts";
 
 /** What a note list shows of a note besides its name (預覽). */
 export type Preview = {
@@ -94,7 +94,7 @@ const imageIn = (
  * for 100,000, against 1.4 ms and 9.6 ms to describe every line.
  */
 export const previewOf = (files: VaultFiles, { path, text }: NoteToCheck): Preview => {
-  const note = parseNoteText(withoutBom(text));
+  const note = parseNote(withoutBom(text));
   const blocks = scanBlocks(note);
   const nameKey = matchKey(withoutNoteExtension(nameOf(path)));
   let firstLine: string | undefined;

@@ -7,6 +7,7 @@ import {
   withoutHiddenEnds,
 } from "./dom-position.ts";
 import { isShortcut, platform } from "./keyboard.ts";
+import { TASK_TAG_CLASS } from "./task-tags.ts";
 
 /**
  * A caret move the editor may make itself: one character left or right, or
@@ -62,6 +63,8 @@ export type InputHandlers = {
    * item's indent); when not, the browser moves the focus as usual.
    */
   readonly indentsItems: () => boolean;
+  /** The shortcut that chooses what becomes of the caret's line as a task; returns whether it is a checkbox. */
+  readonly onChooseTask: () => boolean;
   /**
    * A key that moves the caret, or with `extend` the selection's focus.
    * Returns true when the editor moved it; otherwise the browser does.
@@ -305,6 +308,10 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
       handlers.onHistory(move);
       return;
     }
+    if (isShortcut("lineTask", event)) {
+      if (handlers.onChooseTask()) event.preventDefault();
+      return;
+    }
     if (isTab(event) && handlers.indentsItems()) {
       event.preventDefault();
       handlers.onEditIntent({ _tag: event.shiftKey ? "OutdentItem" : "IndentItem" }, undefined);
@@ -319,6 +326,11 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
   const onMouseDown = (event: MouseEvent) => {
     vertical = false;
     if (composing || event.button !== 0) return;
+    // A press on what follows a task line is not one on the text: the caret and the focus stay.
+    if (event.target instanceof Element && event.target.closest(`.${TASK_TAG_CLASS}`) !== null) {
+      event.preventDefault();
+      return;
+    }
     const marker = pressedMarker(event);
     if (marker === undefined) {
       drag = { x: event.clientX, y: event.clientY };

@@ -62,8 +62,11 @@ export const LISTING = z.object({
       kind: z.enum(["file", "folder"]),
       path: z.string(),
       version: z.string().optional(),
+      files: z.number().optional(),
     }),
   ),
+  total: z.number(),
+  nextCursor: z.string().optional(),
 });
 
 /** What `read_note` answers. */
@@ -97,6 +100,8 @@ export const VERSION = z.object({ path: z.string(), id: z.string(), content: z.s
 /** What `list_trash` answers. */
 export const TRASH = z.object({
   files: z.array(z.object({ id: z.string(), path: z.string(), deletedAt: z.string() })),
+  total: z.number(),
+  nextCursor: z.string().optional(),
 });
 
 /** What `restore_from_trash` answers. */

@@ -6,9 +6,11 @@ import { z } from "zod";
 import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import { isNote, type NotePath, parseNotePath } from "@kushi/core/core/vault/index.ts";
 import type { ErrorBody } from "@kushi/core/sync/http-server-vault.ts";
+import type { ListEntry } from "@kushi/core/sync/protocol.ts";
 import { type Ability, actorOf, reachableVaults } from "../access/access.ts";
 import { parseAppendRequest } from "../api/append.ts";
 import { failure, type McpGrant, openVault, success, type VaultStub } from "./grant.ts";
+import { CURSOR, pageOf, PAGING } from "./paging.ts";
 
 export const VAULT_ID = z.string().describe("The vault's ID, from list_vaults.");
 export const PATH = z.string().describe('The path in the vault, e.g. "projects/kushi.md".');
@@ -56,6 +58,19 @@ export const atNote = async (
   return "refusal" in opened ? opened.refusal : run(opened.vault, path.value);
 };
 
+/** How many files each folder holds, at any depth; a folder without any is left out. */
+const filesInFolders = (entries: readonly ListEntry[]): ReadonlyMap<string, number> => {
+  const counts = new Map<string, number>();
+  for (const { kind, path } of entries) {
+    if (kind !== "file") continue;
+    for (let at = path.indexOf("/"); at !== -1; at = path.indexOf("/", at + 1)) {
+      const folder = path.slice(0, at);
+      counts.set(folder, (counts.get(folder) ?? 0) + 1);
+    }
+  }
+  return counts;
+};
+
 export const registerNoteTools = (server: McpServer, grant: McpGrant): void => {
   server.registerTool(
     "list_vaults",
@@ -71,26 +86,54 @@ export const registerNoteTools = (server: McpServer, grant: McpGrant): void => {
     "list_notes",
     {
       description:
-        "Lists the files and folders in a vault, each file with its version. " +
-        'With `prefix` (e.g. "projects/"), only the paths that start with it.',
+        "Lists the files and folders in a vault, one level at a time, like `ls`: the " +
+        "root, or with `prefix` what is right under it. Each file has its version, each " +
+        "folder how many `files` it holds at any depth. To go down, pass a folder's path " +
+        'and "/" as `prefix`; to get everything below at once, pass `recursive`. ' +
+        PAGING,
       inputSchema: z.object({
         vault: VAULT_ID,
-        prefix: z.string().optional().describe("Only paths that start with this."),
+        prefix: z
+          .string()
+          .optional()
+          .describe(
+            'Only paths that start with this: a folder, e.g. "projects/", or the start of ' +
+              'a name in one, e.g. "journal/2026-12".',
+          ),
+        recursive: z
+          .boolean()
+          .optional()
+          .describe("Lists every level below, not only the first. False when left out."),
+        cursor: CURSOR,
       }),
       annotations: { readOnlyHint: true },
     },
-    async ({ vault: id, prefix = "" }) => {
+    async ({ vault: id, prefix = "", recursive = false, cursor }) => {
       const opened = await openVault(grant, id, "read");
       if ("refusal" in opened) return opened.refusal;
       const { entries } = await opened.vault.list();
+      const listed = entries
+        .filter(
+          ({ path }) =>
+            path.startsWith(prefix) && (recursive || !path.slice(prefix.length).includes("/")),
+        )
+        // The vault sorts by code point and `isAfter` compares UTF-16 units:
+        // sort the way it compares, or an emoji in a name could end a page early.
+        .toSorted((a, b) => (a.path < b.path ? -1 : 1));
+      const paged = pageOf(listed, cursor, {
+        keyOf: ({ path }) => path,
+        isKey: (key) => parseNotePath(key)._tag === "Ok",
+        isAfter: (key, last) => key > last,
+      });
+      if ("refusal" in paged) return paged.refusal;
+      const files = filesInFolders(entries);
       return success({
-        entries: entries
-          .filter((entry) => entry.path.startsWith(prefix))
-          .map((entry) =>
-            entry.kind === "file"
-              ? { kind: entry.kind, path: entry.path, version: entry.version }
-              : { kind: entry.kind, path: entry.path },
-          ),
+        entries: paged.page.items.map((entry) =>
+          entry.kind === "file"
+            ? { kind: entry.kind, path: entry.path, version: entry.version }
+            : { kind: entry.kind, path: entry.path, files: files.get(entry.path) ?? 0 },
+        ),
+        ...paged.page.rest,
       });
     },
   );

@@ -89,43 +89,131 @@ const agentWith = async (
 };
 
 describe("notes", () => {
-  test("lists the paths in a vault, all of them or those under a prefix", async () => {
+  test("lists one level of a vault: the root, or what is right under a prefix", async () => {
+    const { vault, mcp } = await agentWith({
+      "Inbox.md": "a",
+      "journal/2026-12-01.md": "b",
+      "journal/2026-11-30.md": "c",
+      "projects/kushi.md": "d",
+      "projects/old/notes.md": "e",
+      "projects/old/older/notes.md": "f",
+    });
+
+    const root = await listNotes(mcp, { vault });
+    const projects = await listNotes(mcp, { vault, prefix: "projects/" });
+    const december = await listNotes(mcp, { vault, prefix: "journal/2026-12" });
+
+    expect(summary(root)).toEqual(["file Inbox.md", "folder journal (2)", "folder projects (3)"]);
+    expect(summary(projects)).toEqual(["file projects/kushi.md", "folder projects/old (2)"]);
+    expect(summary(december)).toEqual(["file journal/2026-12-01.md"]);
+    expect(root.total).toBe(3);
+    expect(root.nextCursor).toBeUndefined();
+  });
+
+  test("lists everything below with `recursive`, each file with its version", async () => {
     const { vault, mcp } = await agentWith({
       "Inbox.md": "a",
       "projects/kushi.md": "b",
       "projects/old/notes.md": "c",
     });
 
-    const all = await mcp.callTool({ name: "list_notes", arguments: { vault } });
-    const projects = await mcp.callTool({
-      name: "list_notes",
-      arguments: { vault, prefix: "projects/" },
-    });
+    const all = await listNotes(mcp, { vault, recursive: true });
+    const projects = await listNotes(mcp, { vault, prefix: "projects/", recursive: true });
 
-    const paths = (result: CallToolResult) =>
-      parsed(result, LISTING).entries.map((entry) => `${entry.kind} ${entry.path}`);
-    expect(paths(all)).toEqual([
+    expect(summary(all)).toEqual([
       "file Inbox.md",
-      "folder projects",
+      "folder projects (2)",
       "file projects/kushi.md",
-      "folder projects/old",
+      "folder projects/old (1)",
       "file projects/old/notes.md",
     ]);
-    expect(paths(projects)).toEqual([
+    expect(summary(projects)).toEqual([
       "file projects/kushi.md",
-      "folder projects/old",
+      "folder projects/old (1)",
       "file projects/old/notes.md",
     ]);
     expect(
-      parsed(all, LISTING).entries.every(
-        (entry) => entry.kind === "folder" || entry.version !== undefined,
-      ),
+      all.entries.every((entry) => entry.kind === "folder" || entry.version !== undefined),
     ).toBe(true);
+  });
+
+  test("an empty folder has no files", async () => {
+    const { vault, mcp } = await agentWith({ "projects/kushi.md": "a" });
+    const { version } = await readNote(mcp, vault, "projects/kushi.md");
+    await mcp.callTool({
+      name: "delete_note",
+      arguments: { vault, path: "projects/kushi.md", version },
+    });
+
+    expect(summary(await listNotes(mcp, { vault }))).toEqual(["folder projects (0)"]);
+  });
+
+  test("a long listing comes in pages, which leave out and repeat nothing", async () => {
+    // "🍣" and "！" sort one way by UTF-16 units and the other by code points.
+    const paths = [...numbered("a", 199), "！.md", "🍣.md", "🍣🍣.md"];
+    const { vault, mcp } = await agentWith(Object.fromEntries(paths.map((path) => [path, ""])));
+
+    const first = await listNotes(mcp, { vault });
+    const second = await listNotes(mcp, { vault, cursor: first.nextCursor });
+
+    expect(first.entries).toHaveLength(200);
+    expect(second.entries).toHaveLength(2);
+    expect([first.total, second.total]).toEqual([202, 202]);
+    expect(second.nextCursor).toBeUndefined();
+    expect(new Set([...first.entries, ...second.entries].map((entry) => entry.path))).toEqual(
+      new Set(paths),
+    );
+  });
+
+  test("files that stay are listed once when others come and go between pages", async () => {
+    const paths = numbered("notes/old/b", 203);
+    const { vault, mcp } = await agentWith(Object.fromEntries(paths.map((path) => [path, ""])));
+
+    const below = { vault, prefix: "notes/old/", recursive: true };
+    const first = await listNotes(mcp, below);
+    // The first file and the one the page ended at go; one comes before them all.
+    const gone = [first.entries[0], first.entries[199]];
+    for (const entry of gone) {
+      const deleted = await mcp.callTool({
+        name: "delete_note",
+        arguments: { vault, path: entry?.path, version: entry?.version },
+      });
+      expect(deleted.isError).toBeFalsy();
+    }
+    await mcp.callTool({
+      name: "create_note",
+      arguments: { vault, path: "notes/old/a.md", content: "" },
+    });
+    const second = await listNotes(mcp, { ...below, cursor: first.nextCursor });
+
+    expect(second.entries.map((entry) => entry.path)).toEqual(paths.slice(200));
+  });
+
+  test("a listing ending exactly at a full page has no next one", async () => {
+    const paths = numbered("c", 200);
+    const { vault, mcp } = await agentWith(Object.fromEntries(paths.map((path) => [path, ""])));
+
+    const only = await listNotes(mcp, { vault });
+
+    expect(only.entries).toHaveLength(200);
+    expect(only.nextCursor).toBeUndefined();
+  });
+
+  test.each(["list_notes", "list_trash"])("%s refuses a cursor it did not give", async (name) => {
+    const { vault, mcp } = await agentWith({ "a.md": "a" });
+
+    const refused = await mcp.callTool({ name, arguments: { vault, cursor: "page 2" } });
+
+    expect(refused.isError).toBe(true);
+    expect(refused.structuredContent).toEqual({ error: "invalid_request" });
   });
 
   test("reads a note with its version", async () => {
     const { vault, mcp } = await agentWith({ "日記/今天.md": "# 今天\n天氣很好" });
-    const listed = await mcp.callTool({ name: "list_notes", arguments: { vault } });
+    const listed = await mcp.callTool({
+      name: "list_notes",
+      arguments: { vault, recursive: true },
+    });
 
     const read = await mcp.callTool({
       name: "read_note",
@@ -255,7 +343,10 @@ describe("files", () => {
       },
       "read",
     );
-    const listed = await mcp.callTool({ name: "list_notes", arguments: { vault } });
+    const listed = await mcp.callTool({
+      name: "list_notes",
+      arguments: { vault, recursive: true },
+    });
 
     const read = async (path: string) =>
       (await mcp.callTool({ name: "read_file", arguments: { vault, path } })).structuredContent;
@@ -273,7 +364,10 @@ describe("files", () => {
     // The first bytes of a PNG: not UTF-8, so not text.
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const { vault, mcp } = await agentWith({ "圖/Photo.PNG": png }, "read");
-    const listed = await mcp.callTool({ name: "list_notes", arguments: { vault } });
+    const listed = await mcp.callTool({
+      name: "list_notes",
+      arguments: { vault, recursive: true },
+    });
 
     const read = await mcp.callTool({
       name: "read_file",
@@ -294,7 +388,10 @@ describe("files", () => {
     // Not UTF-8: a lone continuation byte.
     const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x80]);
     const { vault, mcp } = await agentWith({ "doc/報告.pdf": bytes, "data.bin": bytes }, "read");
-    const listed = await mcp.callTool({ name: "list_notes", arguments: { vault } });
+    const listed = await mcp.callTool({
+      name: "list_notes",
+      arguments: { vault, recursive: true },
+    });
 
     const pdf = await mcp.callTool({
       name: "read_file",
@@ -672,6 +769,32 @@ describe("moving, history and the trash", () => {
     expect(again.structuredContent).toEqual({ error: "not_in_trash" });
   });
 
+  test("a long trash comes in pages, the most recently deleted first", async () => {
+    const paths = numbered("t", 202);
+    const { vault, mcp } = await agentWith(Object.fromEntries(paths.map((path) => [path, ""])));
+    const listed = await listNotes(mcp, { vault });
+    const rest = await listNotes(mcp, { vault, cursor: listed.nextCursor });
+    for (const { path, version } of [...listed.entries, ...rest.entries]) {
+      await mcp.callTool({ name: "delete_note", arguments: { vault, path, version } });
+    }
+
+    const trash = async (cursor?: string) =>
+      parsed(await mcp.callTool({ name: "list_trash", arguments: { vault, cursor } }), TRASH);
+    const first = await trash();
+    // The one the page ended at comes back out before the next page is read.
+    await mcp.callTool({
+      name: "restore_from_trash",
+      arguments: { vault, id: first.files[199]?.id },
+    });
+    const second = await trash(first.nextCursor);
+
+    const newestFirst = paths.toReversed();
+    expect(first.files.map((file) => file.path)).toEqual(newestFirst.slice(0, 200));
+    expect(first.total).toBe(202);
+    expect(second.files.map((file) => file.path)).toEqual(newestFirst.slice(200));
+    expect(second.nextCursor).toBeUndefined();
+  });
+
   test("with read access, history and the trash can be seen", async () => {
     const { vault, mcp } = await agentWith({ "a.md": "a" }, "read");
 
@@ -765,6 +888,23 @@ describe("what the grant allows", () => {
     expect(response.headers.get("WWW-Authenticate")).toContain("resource_metadata=");
   });
 });
+
+/** What `list_notes` answers to `args`. */
+const listNotes = async (
+  mcp: Client,
+  args: { vault: string; prefix?: string; recursive?: boolean; cursor?: string | undefined },
+): Promise<z.infer<typeof LISTING>> =>
+  parsed(await mcp.callTool({ name: "list_notes", arguments: args }), LISTING);
+
+/** Each entry of a listing on a line, a folder with how many files it holds. */
+const summary = ({ entries }: z.infer<typeof LISTING>): string[] =>
+  entries.map(({ kind, path, files }) =>
+    kind === "folder" ? `${kind} ${path} (${files})` : `${kind} ${path}`,
+  );
+
+/** `count` note paths in the order they are listed: "a000.md", "a001.md"… */
+const numbered = (name: string, count: number): string[] =>
+  Array.from({ length: count }, (_, i) => `${name}${String(i).padStart(3, "0")}.md`);
 
 /** The version `list_notes` gave for `path`. */
 const versionIn = (listing: CallToolResult, path: string): string | undefined =>

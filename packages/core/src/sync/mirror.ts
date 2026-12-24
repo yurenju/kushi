@@ -36,9 +36,11 @@ import { noSyncRun, type SyncRun } from "./sync-log.ts";
 import {
   forgetSent,
   isSent,
+  type HashContent,
+  type KeepSent,
   noSentChanges,
-  noteMoved,
-  notingSent,
+  recordingSent,
+  recordOfSent,
   sentContent,
   sentDelete,
   type SentChanges,
@@ -185,6 +187,13 @@ export type MirrorOptions = {
    * (`settleSent`).
    */
   readonly sent?: SentChanges;
+  /**
+   * Writes `sent` where Kushi started again finds it, called before the first
+   * change goes out with all this sync is to send; nowhere by default.
+   */
+  readonly keepSent?: KeepSent;
+  /** Hashes what is sent, for `sent`; `sha256Hex` by default. */
+  readonly hashOf?: HashContent;
   /** Told how the sync goes, for the Diagnostic Log. The caller started it, and ends it. */
   readonly run?: SyncRun;
 };
@@ -317,7 +326,8 @@ export const syncMirror = async (
   const local = run.folder(options.local);
   const server = run.server(options.remote);
   const unkept = options.sent ?? noSentChanges();
-  const remote = notingSent(server, unkept, options.base);
+  const record = recordOfSent(unkept, options.base, options.keepSent);
+  const remote = recordingSent(server, record, options.hashOf);
   const limits = options.limits ?? SIZE_LIMITS;
 
   run.step("listServer");
@@ -466,15 +476,15 @@ export const syncMirror = async (
         return "skipped" as const;
       }
       const file = read.value;
-      const written = yield* soft(await local.write(path, file.content, expected));
+      const written = yield* soft(
+        await record.replacing([path], () => local.write(path, file.content, expected)),
+      );
       if (written._tag === "Err") {
         const problem = written.error;
         if (problem._tag === "LocalChanged") return "localChanged" as const;
         skip(path, "cannotHold", problem.reason);
         return "skipped" as const;
       }
-      // What was sent before is not what the folder's file comes from now.
-      forgetSent(unkept, [path]);
       nextFiles.set(path, file.hash);
       downloaded.push(path);
       return "done" as const;
@@ -555,14 +565,16 @@ export const syncMirror = async (
           if (sent === "changedThere") continue;
           if (sent === "left") return true;
           // What was sent before is there no more.
-          forgetSent(unkept, [path]);
+          await record.forget([path]);
           hash = sent.hash;
           if (!sentBefore) uploaded.push(path);
           sentBefore = true;
         }
         if (merged.value !== ourText) {
           const content = encodeUtf8(merged.value);
-          const written = yield* soft(await local.write(path, content, sha256Hex(ours.value)));
+          const written = yield* soft(
+            await record.replacing([path], () => local.write(path, content, sha256Hex(ours.value))),
+          );
           if (written._tag === "Err") {
             const problem = written.error;
             if (problem._tag === "LocalChanged") continue;
@@ -585,6 +597,40 @@ export const syncMirror = async (
       if (merge !== undefined && (yield* await mergeBoth(path, remoteFile, merge))) return;
       yield* await resolveConflict(path, remoteFile);
     });
+
+  /** Whether only this device changed the file at `raw`, as this device sent it or not, its answer lost say. */
+  const changedOnlyHere = (raw: string): boolean => {
+    const there = remoteFiles.get(raw)?.hash;
+    return there === baseFiles.get(raw) || (there !== undefined && sentContent(unkept, raw, there));
+  };
+  /**
+   * Whether the file at `raw` is as it was after the last sync. One sent
+   * otherwise, or deleted, since then was changed back here: not left alone.
+   */
+  const unchangedHere = (raw: string): boolean =>
+    localFiles.get(raw) === baseFiles.get(raw) && !isSent(unkept, raw);
+
+  // All that is to be sent, going by the two lists: to be recorded in one go,
+  // before the first of it is. A move is a delete and a new file here.
+  for (const raw of new Set([...localFiles.keys(), ...baseFiles.keys()])) {
+    const hash = localFiles.get(raw);
+    const there = remoteFiles.get(raw)?.hash;
+    if (hash === there || excluded(raw, "file")) continue;
+    const putBack = hash !== undefined && there === undefined && !unchangedHere(raw);
+    if (changedOnlyHere(raw) || putBack) record.intend({ raw, hash });
+  }
+  /** Runs `move`, which moves `files` on the server, each a delete at one path and content sent to the other. */
+  const sendMove = <A extends Awaited<ReturnType<ServerVault["move"]>>>(
+    files: readonly { readonly from: string; readonly to: string; readonly hash: ContentHash }[],
+    move: () => Promise<A>,
+  ): Promise<A> =>
+    record.sending(
+      files.flatMap(({ from, to, hash }) => [
+        { raw: from, hash: undefined },
+        { raw: to, hash },
+      ]),
+      move,
+    );
 
   /** Records that the file at `from` is at `to` on the server now, as in the base. */
   const movedRemotely = (from: string, to: NotePath) => {
@@ -666,9 +712,9 @@ export const syncMirror = async (
     const moving = filesIn(from)
       .filter(([raw]) => !excluded(raw, "file"))
       .map(([raw, hash]) => ({ from: raw, to: along(raw, from, to), hash }));
-    const answer = await remote.move(remoteFolder, toAt, { links: "keep" });
-    noteMoved(unkept, options.base, moving, answer);
-    const sent = soft(answer);
+    const sent = soft(
+      await sendMove(moving, () => remote.move(remoteFolder, toAt, { links: "keep" })),
+    );
     if (sent._tag === "Err") return sent;
     // Changed there meanwhile: left to the file by file sync below.
     if (sent.value._tag === "Err") continue;
@@ -691,13 +737,17 @@ export const syncMirror = async (
     if (to === undefined || toAt === undefined || fromAt === undefined) continue;
     // Moved there by this device, and back here since: no rename to follow.
     if (filesIn(from).some(([raw]) => sentDelete(unkept, raw))) continue;
-    const renamed = soft(await local.rename(fromAt, toAt, undefined));
+    // What was sent to either path is not what the folder's file comes from then.
+    const following = [...localFiles.keys()].filter((raw) => inside(from, raw));
+    const renamed = soft(
+      await record.replacing([...following, ...following.map((raw) => along(raw, from, to))], () =>
+        local.rename(fromAt, toAt, undefined),
+      ),
+    );
     if (renamed._tag === "Err") return renamed;
     if (renamed.value._tag === "Err") continue;
     for (const [raw, hash] of [...localFiles]) {
       if (!inside(from, raw)) continue;
-      // What was sent to either path is not what the folder's file comes from now.
-      forgetSent(unkept, [raw, along(raw, from, to)]);
       localFiles.delete(raw);
       localFiles.set(along(raw, from, to), hash);
       const inBase = baseFiles.get(raw);
@@ -734,12 +784,11 @@ export const syncMirror = async (
     const to = newHere.get(hash)?.shift();
     const toAt = to === undefined ? undefined : toPath(to);
     if (to === undefined || toAt === undefined) continue;
-    const answer = await remote.move(remoteFile.path, toAt, {
-      links: "keep",
-      expected: remoteFile.version,
-    });
-    noteMoved(unkept, options.base, [{ from, to, hash }], answer);
-    const sent = soft(answer);
+    const sent = soft(
+      await sendMove([{ from, to, hash }], () =>
+        remote.move(remoteFile.path, toAt, { links: "keep", expected: remoteFile.version }),
+      ),
+    );
     if (sent._tag === "Err") return sent;
     // Changed there meanwhile: left to the file by file sync below.
     if (sent.value._tag === "Err") continue;
@@ -767,7 +816,6 @@ export const syncMirror = async (
   const syncFile = async (raw: string, path: NotePath): AsyncResult<void, MirrorError> => {
     const localHash = localFiles.get(raw);
     const remoteFile = remoteFiles.get(raw);
-    const baseHash = baseFiles.get(raw);
 
     if (localHash === remoteFile?.hash) {
       if (localHash !== undefined) nextFiles.set(raw, localHash);
@@ -781,10 +829,7 @@ export const syncMirror = async (
       return DONE;
     }
 
-    // As this device sent it, whether or not the answer came.
-    const sentByUs = remoteFile !== undefined && sentContent(unkept, raw, remoteFile.hash);
-    if (remoteFile?.hash === baseHash || sentByUs) {
-      // Only this device changed the file.
+    if (changedOnlyHere(raw)) {
       if (localHash === undefined) {
         if (remoteFile === undefined) return DONE;
         const deleted = soft(await remote.deleteFile(remoteFile.path, remoteFile.version));
@@ -797,11 +842,8 @@ export const syncMirror = async (
       return sent._tag === "Err" ? sent : DONE;
     }
 
-    // One sent otherwise, or deleted, since the last sync was changed back
-    // here: as it was then, yet not left alone.
-    const unchangedHere = localHash === baseHash && !isSent(unkept, raw);
-
-    if (unchangedHere && localHash !== undefined && remoteFile === undefined) {
+    const unchanged = unchangedHere(raw);
+    if (unchanged && localHash !== undefined && remoteFile === undefined) {
       // Only the server changed the file: it deleted it.
       const deleted = soft(await local.deleteFile(path, localHash));
       if (deleted._tag === "Err") return deleted;
@@ -817,7 +859,7 @@ export const syncMirror = async (
       return sent._tag === "Err" ? sent : DONE;
     }
 
-    if (unchangedHere || localHash === undefined) {
+    if (unchanged || localHash === undefined) {
       // Only the server changed the file, or this device deleted one changed there.
       const fetched = await download(path, remoteFile, localHash);
       if (fetched._tag === "Err") return fetched;

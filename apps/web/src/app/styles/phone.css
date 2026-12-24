@@ -383,6 +383,7 @@
     padding-inline: var(--space-5);
   }
 
+  & .daily-tasks,
   & .kushi-editor {
     padding-inline: var(--space-5);
   }

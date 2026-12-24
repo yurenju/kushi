@@ -7,8 +7,9 @@ export {
   nextMidnight,
   type QuickDay,
   quickDays,
+  weekdayOf,
 } from "./days.ts";
-export { groupTasks, openCount, statusSince, type TaskGroups } from "./grouping.ts";
+export { groupTasks, openCount, statusSince, type TaskGroups, tasksOn } from "./grouping.ts";
 export {
   addTask,
   changeTask,

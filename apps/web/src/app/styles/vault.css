@@ -445,7 +445,23 @@
   font: var(--note-body);
 }
 
+/* The name, and beside it a daily note's day of the week. */
+.note-name-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.note-name-weekday {
+  flex: none;
+  font: var(--ui-touch-small);
+  color: var(--ink-muted);
+  user-select: none;
+}
+
 .note-name {
+  flex: 1;
+  min-inline-size: 0;
   /* paragraph-gap is in em, so it grows with the name as it does in the mock-up;
      in whole pixels, so the note's text starts on one, as its rows do. */
   /* allow-px: the step it is rounded to, not a distance */
@@ -455,6 +471,12 @@
   overflow-wrap: break-word;
   text-autospace: normal;
   text-spacing-trim: normal;
+}
+
+/* As wide as the name, the weekday right after it; emptied, the caret still has a place. */
+.note-name:not(:last-child) {
+  flex: 0 1 auto;
+  min-inline-size: 1ch;
 }
 
 /* The name itself: edited in place, with no box around it, like the note's text. */

@@ -9,9 +9,11 @@ import { TaskTitle, taskTitleId, type TitleEditing } from "./task-title.tsx";
 /** Gives a task another status. */
 export type SetStatus = (task: Task, status: TaskStatus) => void;
 
-/** What every task on the task page is shown with, whichever list it is in. */
+/** What every task is shown with, whichever list it is in. */
 export type TaskListProps = {
   readonly today: Day;
+  /** The one day the list is of, when it is: a task on it need not say so. */
+  readonly listDay?: Day;
   /** Absent while tasks cannot be changed. */
   readonly onSetStatus: SetStatus | undefined;
   readonly onDelete: (task: Task) => void;
@@ -34,10 +36,10 @@ export const TaskRow = (
   const onSetStatus = props.onSetStatus?.bind(undefined, task);
   const phone = usePhoneLayout();
   if (phone) {
-    // Not 今天 again, under the group's name.
+    // Not 今天 again, under the group's name, nor a daily note's own day.
     const day =
       props.insteadOfDate ??
-      (task.day !== null && task.day !== today && (
+      (task.day !== null && task.day !== (props.listDay ?? today) && (
         <span className="task-date">
           <TaskDay task={task} today={today} />
         </span>
@@ -62,7 +64,7 @@ export const TaskRow = (
     <li className="task-row" data-task-state={task.status}>
       <TaskCheck task={task} onSetStatus={onSetStatus} />
       <TaskTitle task={task} editable={onSetStatus !== undefined} titles={props.titles} />
-      {props.insteadOfDate ?? <TaskDate task={task} today={today} />}
+      {props.insteadOfDate ?? <TaskDate task={task} today={today} listDay={props.listDay} />}
       {onSetStatus !== undefined && (
         <TaskMenu task={task} onSetStatus={onSetStatus} onDelete={() => props.onDelete(task)} />
       )}

@@ -199,10 +199,12 @@ export const VaultSettingsContext = createContext<VaultSettings | undefined>(und
 export const useVaultSettings = (): VaultSettings =>
   useContext(VaultSettingsContext) ?? panic("useVaultSettings outside an open vault");
 
-/** What the vault's settings are now, read as what shows them comes on screen. */
-export const useSettingsShown = (): SettingsShown => {
+/** What the vault's settings are now, read as what shows them comes on screen, if it is `wanted`. */
+export const useSettingsShown = (wanted = true): SettingsShown => {
   const settings = useVaultSettings();
-  useEffect(() => void settings.read(), [settings]);
+  useEffect(() => {
+    if (wanted) void settings.read();
+  }, [settings, wanted]);
   return useSyncExternalStore(settings.subscribe, settings.getSnapshot);
 };
 

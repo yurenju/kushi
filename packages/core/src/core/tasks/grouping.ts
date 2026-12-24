@@ -1,4 +1,4 @@
-import type { Day } from "./days.ts";
+import { type Day, localDay } from "./days.ts";
 import type { Task, TasksFile } from "./task.ts";
 
 /** The groups of the task page (任務頁), each in the order it is shown in. */
@@ -65,3 +65,23 @@ export const groupTasks = (
 /** The number beside a group: how many of its tasks are still to do. */
 export const openCount = (tasks: readonly Task[]): number =>
   tasks.filter(({ status }) => status === "open").length;
+
+/**
+ * The tasks of `day` for its daily note (每日筆記), whatever their status:
+ * those planned for it, and those done on it wherever they were planned. On
+ * `today`, the open ones of the days before too, and one of those cancelled
+ * today, which stays where it was. By day, as in 今天, so the overdue ones
+ * come first; one planned for no day is among those of `day`.
+ */
+export const tasksOn = (file: TasksFile, day: Day, today: Day): readonly Task[] => {
+  const endedThen = (task: Task) => localDay(statusSince(task)) === day;
+  const isOn = (task: Task): boolean => {
+    if (task.day === day || (task.status === "done" && endedThen(task))) return true;
+    const overdue = day === today && task.day !== null && task.day < day;
+    return overdue && (task.status === "open" || (task.status === "cancelled" && endedThen(task)));
+  };
+  const placed = (task: Task) => ({ ...task, day: task.day ?? day });
+  return file.tasks
+    .filter((task) => !task.deleted && isOn(task))
+    .toSorted((a, b) => compareByDay(placed(a), placed(b)));
+};

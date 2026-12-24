@@ -10,11 +10,12 @@
   font: var(--ui-body);
   color: var(--ink);
 
-  & :is(h1, h2, h3, p) {
+  /* The page's own text, not that of a dialog it opens. */
+  & :is(h1, h2, h3, p):not(dialog *) {
     margin: 0;
   }
 
-  & h1 {
+  & > h1 {
     font: var(--note-name);
   }
 
@@ -27,7 +28,7 @@
     font-weight: 600;
   }
 
-  & p {
+  & p:not(dialog *) {
     color: var(--ink-quote);
   }
 
@@ -36,7 +37,7 @@
     padding: var(--space-5) var(--space-4);
 
     /* The top bar has it; the page still opens with the focus on it. */
-    & h1 {
+    & > h1 {
       position: absolute;
       /* allow-px: the smallest box that is still read out. */
       inline-size: 1px;
@@ -159,7 +160,7 @@
   }
 }
 
-.settings-page p.settings-problem {
+.settings-page p.settings-problem:not(dialog *) {
   color: var(--danger);
 }
 

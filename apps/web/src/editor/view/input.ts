@@ -10,10 +10,11 @@ import { isShortcut, platform } from "./keyboard.ts";
 import { TASK_TAG_CLASS } from "./task-tags.ts";
 
 /**
- * A caret move the editor may make itself: one character left or right, or
- * to the start of the line (Home, or Cmd+Left on Apple platforms).
+ * A caret move the editor may make itself: one character left or right, up,
+ * to the start of the line (Home, or Cmd+Left on Apple platforms) or to its
+ * end (End, or Cmd+Right on Apple platforms).
  */
-export type Motion = "left" | "right" | "lineStart" | "up";
+export type Motion = "left" | "right" | "lineStart" | "lineEnd" | "up";
 
 /** Undo or redo: which way to move through the undo steps. */
 export type HistoryMove = "undo" | "redo";
@@ -160,9 +161,9 @@ const motionOf = (event: KeyboardEvent): { motion: Motion; extend: boolean } | u
   if (event.altKey || event.ctrlKey) return undefined;
   const extend = event.shiftKey;
   if (event.metaKey) {
-    return platform() === "apple" && event.key === "ArrowLeft"
-      ? { motion: "lineStart", extend }
-      : undefined;
+    if (platform() !== "apple") return undefined;
+    if (event.key === "ArrowLeft") return { motion: "lineStart", extend };
+    return event.key === "ArrowRight" ? { motion: "lineEnd", extend } : undefined;
   }
   switch (event.key) {
     case "ArrowLeft":
@@ -171,6 +172,9 @@ const motionOf = (event: KeyboardEvent): { motion: Motion; extend: boolean } | u
       return { motion: "right", extend };
     case "Home":
       return { motion: "lineStart", extend };
+    case "End":
+      // On Apple platforms End scrolls, and the caret stays.
+      return platform() === "apple" ? undefined : { motion: "lineEnd", extend };
     case "ArrowUp":
       return { motion: "up", extend };
     default:

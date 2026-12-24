@@ -6,7 +6,8 @@ import * as fc from "fast-check";
 import { expect, test } from "vitest";
 import { notePath } from "../core/vault/vault-contract.ts";
 import { err } from "../lib/result/index.ts";
-import { decodeUtf8 } from "../lib/utf8/index.ts";
+import { sha256Hex } from "../lib/sha256/index.ts";
+import { decodeUtf8, encodeUtf8 } from "../lib/utf8/index.ts";
 import type { MemoryLocalFolder } from "./memory-local-folder.ts";
 import { settleSent, syncMirror } from "./mirror.ts";
 import { ServerUnreachable, type ServerVault } from "./protocol.ts";
@@ -29,8 +30,12 @@ const MOVES = [
   ["新", "舊"],
 ] as const;
 
+/** Where what is at `raw` is after a move; undefined when the move leaves it. */
+const alongMove = (raw: string, [from, to]: (typeof MOVES)[number]): string | undefined =>
+  raw === from || raw.startsWith(`${from}/`) ? `${to}${raw.slice(from.length)}` : undefined;
+
 type Step =
-  /** `again`: the content is one there was before, as when a change is undone, else a new one. */
+  /** `again`: the content is what the file had before its last change, that being undone, else a new one. */
   | {
       readonly type: "write";
       readonly here: boolean;
@@ -69,10 +74,45 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   },
 );
 
-test("no content is lost, and both sides end the same", async () => {
-  const seen = { failed: 0, copies: 0 };
+/** One file going back and forth between a few contents, in syncs that mostly fail at a later file. */
+const undoing: fc.Arbitrary<Step[]> = fc
+  .array(
+    fc.oneof(
+      {
+        weight: 3,
+        arbitrary: fc
+          .record({ here, again: here })
+          .map((write): Step[] => [{ type: "write", file: "a.md", ...write }]),
+      },
+      {
+        weight: 1,
+        arbitrary: fc.constant<Step[]>([{ type: "delete", here: true, file: "a.md" }]),
+      },
+      {
+        weight: 3,
+        arbitrary: fc
+          .constantFrom<("answered" | "lost" | "failed")[]>(
+            ["lost"],
+            ["failed"],
+            ["answered", "failed"],
+          )
+          .map((requests): Step[] => [
+            { type: "write", here: true, file: "舊/a.md", again: false },
+            { type: "sync", requests },
+          ]),
+      },
+    ),
+    { minLength: 8, maxLength: 16 },
+  )
+  .map((steps) => steps.flat());
+
+test.each([
+  ["whatever happens", fc.array(step, { maxLength: 12 }), ["failed", "copies"]],
+  ["when changes are undone", undoing, ["failed", "copies", "rewritten"]],
+] as const)("no content is lost, and both sides end the same, %s", async (_when, runs, meant) => {
+  const seen = { failed: 0, copies: 0, rewritten: 0 };
   await fc.assert(
-    fc.asyncProperty(fc.array(step, { maxLength: 12 }), async (steps) => {
+    fc.asyncProperty(runs, async (steps) => {
       const world = await syncedWorld({ "a.md": "a0", "舊/a.md": "舊0" });
       const { remote } = world;
       let { state } = world;
@@ -85,6 +125,34 @@ test("no content is lost, and both sides end the same", async () => {
         write: async (path, content, expected) => {
           everHere.add(textOf(content));
           return world.local.write(path, content, expected);
+        },
+      };
+      /**
+       * The contents each file here comes from: those it had since a sync
+       * last put it there. Only these may give way to it.
+       */
+      const comesFrom = new Map<string, ReadonlySet<string>>();
+      const cameFrom = (raw: string, texts: Iterable<string>) =>
+        comesFrom.set(raw, new Set([...(comesFrom.get(raw) ?? []), ...texts]));
+      for (const [raw, text] of Object.entries(local.files())) cameFrom(raw, [text]);
+      /** What the phone left at each path since the last sync that got through. */
+      const byPhone = new Map<string, string>();
+      /** The folder as a sync has it. */
+      const synced: MemoryLocalFolder = {
+        ...local,
+        write: async (path, content, expected) => {
+          const written = await local.write(path, content, expected);
+          if (written._tag === "Ok") comesFrom.set(path, new Set([textOf(content)]));
+          return written;
+        },
+        rename: async (from, to, expected) => {
+          const renamed = await local.rename(from, to, expected);
+          if (renamed._tag === "Err") return renamed;
+          for (const raw of comesFrom.keys()) if (raw.startsWith(`${from}/`)) comesFrom.delete(raw);
+          for (const [raw, text] of Object.entries(local.files())) {
+            if (raw.startsWith(`${to}/`)) comesFrom.set(raw, new Set([text]));
+          }
+          return renamed;
         },
       };
       const filesThere = async () =>
@@ -114,32 +182,54 @@ test("no content is lost, and both sides end the same", async () => {
         const onlyHere = Object.values(local.files()).filter((text) => !everThere.has(text));
         const onlyThere = Object.values(await filesThere()).filter((text) => !everHere.has(text));
 
+        // Once here or not, what the phone wrote gives way only to a file that comes from it.
+        // Not checked: what is back as the last sync left it, which looks unchanged there.
+        const phones = [...byPhone].flatMap(([raw, text]) =>
+          comesFrom.get(raw)?.has(text) === true ||
+          state.base.files[raw] === sha256Hex(encodeUtf8(text))
+            ? []
+            : [text],
+        );
+        seen.rewritten += phones.filter((text) => everHere.has(text)).length;
+
         const now = () => new Date(2026, 11, 10, 9, 5);
-        const synced = await syncMirror({ local, remote: server, ...state, now, sent });
-        if (synced._tag === "Ok") {
-          state = synced.value;
-          settleSent(sent, synced.value);
-          seen.copies += synced.value.conflictCopies.length;
+        const report = await syncMirror({ local: synced, remote: server, ...state, now, sent });
+        if (report._tag === "Ok") {
+          state = report.value;
+          settleSent(sent, report.value);
+          seen.copies += report.value.conflictCopies.length;
         } else seen.failed += 1;
 
-        const there = Object.values(await filesThere());
+        const filesNow = await filesThere();
+        const there = Object.values(filesNow);
         for (const text of there) everThere.add(text);
         expect([...Object.values(local.files()), ...there]).toEqual(
-          expect.arrayContaining([...onlyHere, ...onlyThere]),
+          expect.arrayContaining([...onlyHere, ...onlyThere, ...phones]),
         );
+        for (const [raw, text] of byPhone) {
+          if (report._tag === "Ok" || filesNow[raw] !== text) byPhone.delete(raw);
+        }
       };
 
       let count = 0;
-      const written = ["a0", "舊0"];
+      const written = new Map([
+        ["a.md", ["a0"]],
+        ["舊/a.md", ["舊0"]],
+      ]);
       for (const one of steps) {
         switch (one.type) {
           case "write": {
             count += 1;
-            const text = one.again ? (written[count % written.length] ?? "a0") : `第 ${count} 版`;
-            written.push(text);
-            if (one.here) await writeHere(local, one.file, text);
-            else {
+            const before = written.get(one.file) ?? [];
+            const again = one.again ? before.at(-2) : undefined;
+            const text = again ?? `第 ${count} 版`;
+            written.set(one.file, [...before, text]);
+            if (one.here) {
+              await writeHere(local, one.file, text);
+              cameFrom(one.file, [text]);
+            } else {
               await writeThere(remote, one.file, text);
+              byPhone.set(one.file, text);
               everThere.add(text);
             }
             break;
@@ -148,14 +238,22 @@ test("no content is lost, and both sides end the same", async () => {
             const files = one.here ? local.files() : await filesThere();
             if (files[one.file] === undefined) break;
             await (one.here ? deleteHere(local, one.file) : deleteThere(remote, one.file));
+            if (!one.here) byPhone.delete(one.file);
             break;
           }
           case "move": {
             // Refused when nothing is there, or something is in the way: then nothing moves.
             const [from, to] = [notePath(one.move[0]), notePath(one.move[1])];
-            await (one.here
+            const moved = await (one.here
               ? local.rename(from, to, local.hashOf(from))
               : remote.asDevice("手機").move(from, to, { links: "keep" }));
+            if (moved._tag === "Err") break;
+            for (const raw of FILES) {
+              const at = alongMove(raw, one.move);
+              if (at === undefined) continue;
+              if (one.here) cameFrom(at, comesFrom.get(raw) ?? []);
+              else byPhone.delete(raw);
+            }
             break;
           }
           case "sync":
@@ -172,5 +270,5 @@ test("no content is lost, and both sides end the same", async () => {
     { numRuns: 1000 },
   );
   // The runs did meet what they are for.
-  expect(Math.min(...Object.values(seen))).toBeGreaterThan(50);
+  expect(Math.min(...meant.map((what) => seen[what]))).toBeGreaterThan(50);
 });

@@ -473,6 +473,8 @@ export const syncMirror = async (
         skip(path, "cannotHold", problem.reason);
         return "skipped" as const;
       }
+      // What was sent before is not what the folder's file comes from now.
+      forgetSent(unkept, [path]);
       nextFiles.set(path, file.hash);
       downloaded.push(path);
       return "done" as const;
@@ -694,6 +696,8 @@ export const syncMirror = async (
     if (renamed.value._tag === "Err") continue;
     for (const [raw, hash] of [...localFiles]) {
       if (!inside(from, raw)) continue;
+      // What was sent to either path is not what the folder's file comes from now.
+      forgetSent(unkept, [raw, along(raw, from, to)]);
       localFiles.delete(raw);
       localFiles.set(along(raw, from, to), hash);
       const inBase = baseFiles.get(raw);
@@ -917,10 +921,14 @@ export const syncMirror = async (
 
 /**
  * Drops from `sent` what `report`, now kept as the folder's sync state,
- * holds: all but the files it left as they were, which are tried again.
+ * holds: all but the files it left as they were, which are tried again,
+ * and the conflict copies the server may have though it did not say so.
  */
 export const settleSent = (sent: SentChanges, report: MirrorReport): void => {
-  const left = new Set([...report.skipped, ...report.unsynced].map((file) => file.path));
+  const left = new Set([
+    ...[...report.skipped, ...report.unsynced].map((file) => file.path),
+    ...Object.keys(report.unsentConflictCopies),
+  ]);
   forgetSent(
     sent,
     [...sent.keys()].filter((raw) => !left.has(raw)),

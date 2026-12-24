@@ -2,7 +2,12 @@
 
 用 `build-spec` skill 實作一份 spec 時，這個 repo 另外要遵守的規則。用其他 skill（例如 `implement-spec`）或直接口頭要求時也一樣。流程本身照 skill；跟 skill 不同的地方以這份為準。
 
-預設由同一個 agent 依序做完所有 ticket，subagent 只用來 review。使用者要求平行做時，才派 subagent 寫 ticket，規則見最後的「平行做 ticket」。
+## 誰來寫 ticket
+
+動手前先估大小，參考大小相近、已經合併的 spec PR：
+
+- **小**（5 個 ticket 以內，而且預估增加 4,000 行以內，含測試）：主 agent 自己依序寫完。例如 #321、#335。
+- **大**（超過其中一項）：每個 ticket 派一個新的 subagent，規則見最後的「派 subagent 寫 ticket」。例如 #399、#439，增加的行數都超過一萬行，全部由一個 agent 做，內容會多到裝不下或漏掉細節。
 
 ## 認領
 
@@ -10,13 +15,13 @@
 
 ## 分支與 PR
 
-- 一份 spec 一個 PR，從整合分支（integration branch）到 `main`。ticket 直接 commit 在整合分支上，commit 訊息寫上 ticket 編號，不各自開 PR。
+- 一份 spec 一個 PR，從整合分支（integration branch）到 `main`。主 agent 自己寫的 ticket 直接 commit 在整合分支上，commit 訊息寫上 ticket 編號。ticket 不各自開 PR。
 - 第一個 ticket 做完、檢查通過後，就 push 整合分支並開 draft PR。CI 只在 PR 上跑，而它的 `firefox` job 是第一次完整的 Firefox 測試；最後的 review 之前先看它的結果。
 
 ## 檢查
 
 - 做 ticket 的過程中跑 `pnpm check:fast`，加上自己改到、或行為受影響的瀏覽器測試檔。
-- 每個 ticket 做完、push 之前，跑一次完整的 `pnpm check`。
+- 每個 ticket 做完（或合併後）、push 之前，主 agent 在整合分支上跑一次完整的 `pnpm check`。
 - 只有在 ticket 牽涉 Firefox 特有的行為時，才在本機跑 Firefox。
 - 直接跑 `pnpm check`，不要接 `| tail`。它本來就只印失敗的部分，接了 pipe 會蓋掉 exit code，曾經因此把沒通過的分支推上去。
 - 會寫檔案的測試失敗時，先跑 `df -h /` 再判斷是不是不穩（flaky）：磁碟滿了看起來一樣。
@@ -38,11 +43,11 @@
 - spec 或 ticket 要求時才量。量測時機器不能有其他工作，其他 agent 都得等。
 - 好幾個 ticket 都要量時，等它們都做完後，最後一起量一次。
 
-## 平行做 ticket
+## 派 subagent 寫 ticket
 
-使用者要求時才用。
-
-- 每個寫 ticket 的 subagent 用自己的 worktree 和分支，分支合進整合分支，不直接合進 `main`。合併由主 agent 做（`git merge --no-ff`）。
-- subagent 不用再認領，在 brief 裡寫明 ticket 已經由主 agent 認領。UI ticket 要把設計稿一起交給它。
-- subagent 不跑完整的 `pnpm check`，只跑 `pnpm check:fast` 和受影響的瀏覽器測試檔。同時跑好幾份完整的瀏覽器測試會讓機器過載，對負載敏感的測試就會紅。主 agent 每次合併後，在整合分支上跑一次完整的 `pnpm check`。
+- 一次做一個 ticket。彼此沒有相依、也不會改到同一批檔案時，可以同時做，最多兩個。
+- 每個 subagent 用自己的 worktree 和分支，分支合進整合分支，不直接合進 `main`。合併由主 agent 做（`git merge --no-ff`），有衝突也由它解。
+- brief 裡寫明 ticket 已經由主 agent 認領，並附上前面 ticket 做過、會影響它的決定。UI ticket 要把設計稿一起交給它。
+- subagent 不跑完整的 `pnpm check`，只跑 `pnpm check:fast` 和受影響的瀏覽器測試檔。同時跑好幾份完整的瀏覽器測試會讓機器過載，對負載敏感的測試就會紅。
 - ticket 的分支合併後，就移除它的 worktree，不要留到最後，免得佔滿磁碟。
+- 最後的 review 找到的問題，由主 agent 確認後，交給一個新的 subagent 一次修完。

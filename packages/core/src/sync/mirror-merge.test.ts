@@ -9,6 +9,7 @@ import type { MemoryLocalFolder } from "./memory-local-folder.ts";
 import { type MirrorReport, syncMirror } from "./mirror.ts";
 import { ServerFailed, ServerUnreachable, type ServerVault } from "./protocol.ts";
 import { receiveChanges } from "./receive-changes.ts";
+import { noSentChanges } from "./sent-changes.ts";
 import {
   deleteHere,
   deleteThere,
@@ -320,6 +321,43 @@ describe("a merge that is disturbed", () => {
       const next = await fullSync(world);
       await expectBoth(world, ["訂旅館", "買票", "打包", "洗衣服"]);
       expect(await syncedAgain(next)).toEqual(NOTHING);
+    },
+  );
+
+  test.each(["the server's answer", "the write to the folder"])(
+    "by %s being lost once the server has the merge loses nothing of the other device's",
+    async (lost) => {
+      const world = await bothChanged();
+      const { local, remote, state } = world;
+      const sent = noSentChanges();
+      const now = () => new Date(2026, 11, 10, 9, 5);
+      const cut =
+        lost === "the server's answer"
+          ? {
+              local,
+              remote: {
+                ...remote,
+                write: async (...args: Parameters<ServerVault["write"]>) => {
+                  await remote.write(...args);
+                  return err(new ServerUnreachable("no answer"));
+                },
+              },
+            }
+          : {
+              local: {
+                ...local,
+                write: async () => err(new LocalFolderFailed(taskStorePath, "in use")),
+              },
+              remote,
+            };
+      const failed = await syncMirror({ ...cut, ...state, now, sent });
+      expect(failed._tag).toBe("Err");
+      // The folder still lacks 打包, which the server's file has.
+      await editHere(local, washing);
+
+      unwrap(await syncMirror({ local, remote, ...state, now, sent }));
+
+      await expectBoth(world, ["訂旅館", "買票", "打包", "洗衣服"]);
     },
   );
 

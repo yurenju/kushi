@@ -1,0 +1,204 @@
+import { useRouteContext } from "@tanstack/react-router";
+import { useEffect, useId, useState } from "react";
+import { remoteOf } from "../../adapters/remote-vault.ts";
+import type { ServerSignIn, SignOutEffects } from "../../adapters/vault-source.ts";
+import { useNotices } from "../notice/notices.ts";
+import { match } from "@kushi/core/lib/result/index.ts";
+import { DialogWarning, useModalDialog } from "../shell/dialog.tsx";
+import { forgetVaults } from "../storage/local-settings.ts";
+import { useImportProgress } from "../vault/import-progress.ts";
+import type { RemoteView } from "../vault/remote-status.ts";
+import { useSaving } from "../vault/saving-context.ts";
+import { hostOf } from "../vault/server-sign-in.tsx";
+import { useVault } from "../vault/vault-context.ts";
+import { Row } from "./setting-rows.tsx";
+
+/**
+ * 登出, last of what is about the Kushi server on the settings page: signs
+ * this device out of `server`, which the open vault is on, once confirmed.
+ * Nothing where the app has no way to sign in either.
+ */
+export const SignOutRow = (props: { readonly remote: RemoteView; readonly server: string }) => {
+  const { vaultSource } = useRouteContext({ from: "__root__" });
+  const { autosaves } = useSaving();
+  const importing = useImportProgress() !== undefined;
+  const [asking, setAsking] = useState(false);
+  const signIn = vaultSource.server;
+  if (signIn === undefined) return null;
+  /** Asks once every change is written, so that those not sent are all counted; one not written says so itself. */
+  const ask = async () => {
+    await autosaves.flush();
+    if (!autosaves.pending()) setAsking(true);
+  };
+  return (
+    <Row
+      name="登出"
+      description={
+        importing ? "匯入完成後才能登出。" : "清掉這台裝置上的登入，和從伺服器存下的筆記。"
+      }
+    >
+      <button type="button" className="button" disabled={importing} onClick={() => void ask()}>
+        登出…
+      </button>
+      {asking && (
+        <SignOutDialog
+          remote={props.remote}
+          server={props.server}
+          signIn={signIn}
+          onClose={() => setAsking(false)}
+        />
+      )}
+    </Row>
+  );
+};
+
+/**
+ * Whether what is changed in the open vault is in a folder on this computer,
+ * where it stays; it is not while the folder waits for the browser's permission.
+ */
+const keptInFolder = (remote: RemoteView): boolean =>
+  remote.localFolder !== undefined && remote.needsPermission !== true;
+
+/** How many changes signing out would lose: of the vault open now, and of the server's others. */
+type Lost = { readonly here: number; readonly elsewhere: number };
+
+const lostIn = ({ unsent }: SignOutEffects, remote: RemoteView): Lost => {
+  const total = [...unsent.values()].reduce((sum, count) => sum + count, 0);
+  const kept = unsent.get(remote.vaultId ?? "") ?? 0;
+  // The browser may have refused to keep them: then only the open vault knows.
+  return {
+    here: keptInFolder(remote) ? kept : Math.max(kept, remote.pending),
+    elsewhere: total - kept,
+  };
+};
+
+/**
+ * 登出「〈伺服器〉」？: the confirmation (Dialog in docs/design-system.md).
+ * It says what goes and what stays, and warns of changes not sent to the
+ * server yet, which are lost. It opens as it mounts; unmount it once it closes.
+ */
+const SignOutDialog = (props: {
+  readonly remote: RemoteView;
+  readonly server: string;
+  readonly signIn: ServerSignIn;
+  readonly onClose: () => void;
+}) => {
+  const { remote, signIn } = props;
+  const { thumbnailCache } = useRouteContext({ from: "__root__" });
+  const vault = useVault();
+  const notices = useNotices();
+  const { dialog } = useModalDialog();
+  const ids = useId();
+  const [effects, setEffects] = useState<SignOutEffects | undefined>(undefined);
+  const [leaving, setLeaving] = useState(false);
+
+  // Again as changes are sent, so the warning goes once nothing would be lost.
+  useEffect(() => {
+    let live = true;
+    const look = () =>
+      void signIn.signOutEffects().then((now) => {
+        if (live) setEffects(now);
+      });
+    look();
+    const unsubscribe = remoteOf(vault)?.subscribe(look);
+    return () => {
+      live = false;
+      unsubscribe?.();
+    };
+  }, [signIn, vault]);
+
+  const lost = effects === undefined ? undefined : lostIn(effects, remote);
+  const losesChanges = lost !== undefined && lost.here + lost.elsewhere > 0;
+
+  /** Unsent changes that stay in the folder on this computer the open vault syncs to. */
+  const inFolder = keptInFolder(remote) ? remote.pending : 0;
+
+  const signOut = async () => {
+    if (effects === undefined) return;
+    setLeaving(true);
+    const signedOut = await signIn.signOut(effects.unsent, async (localFolders) => {
+      forgetVaults(localFolders);
+      await thumbnailCache.clear();
+    });
+    await match(signedOut, {
+      // The page is loading again.
+      Ok: async () => undefined,
+      Err: async ({ error }) => {
+        if (error._tag === "MoreUnsent") {
+          // Another tab made some since: the person reads how many there are now.
+          setEffects(await signIn.signOutEffects());
+          setLeaving(false);
+          return;
+        }
+        props.onClose();
+        notices.show({
+          key: "sign-out-failed",
+          tone: "danger",
+          text: "瀏覽器不讓 Kushi 清掉這台裝置上的筆記，還沒有登出。",
+          actions: [{ label: "關閉", run: () => notices.dismiss("sign-out-failed") }],
+        });
+      },
+    });
+  };
+
+  return (
+    <dialog
+      ref={dialog}
+      className="dialog"
+      aria-labelledby={`${ids}-title`}
+      closedby={leaving ? "none" : "any"}
+      // Once under way it cannot be called off, and what is typed behind it would be lost.
+      onClose={() => (leaving ? dialog.current?.showModal() : props.onClose())}
+    >
+      <h1 id={`${ids}-title`} className="dialog-title">
+        {`登出 ${hostOf(props.server)}？`}
+      </h1>
+      <div role="status">
+        {losesChanges && (
+          <DialogWarning>
+            {lost.here > 0 && <div>{`有 ${lost.here} 個修改還沒送到伺服器，登出就會消失。`}</div>}
+            {lost.elsewhere > 0 && (
+              <div>
+                {`其他筆記庫有 ${lost.elsewhere} 個修改還沒送到伺服器，登出就會消失。打開那個筆記庫，連上之後會自動送出。`}
+              </div>
+            )}
+          </DialogWarning>
+        )}
+      </div>
+      <p className="dialog-text">
+        這台裝置會清掉登入和從伺服器存下的筆記。伺服器上的筆記不受影響，之後可以再登入。
+      </p>
+      {effects?.folders.map((folder) => (
+        <p key={folder} className="dialog-text">
+          {`電腦上的「${folder}」目錄裡的檔案會留著，不再跟伺服器同步。`}
+          {folder === remote.localFolder &&
+            inFolder > 0 &&
+            `那裡有 ${inFolder} 個修改還沒送到伺服器，重新登入後再選這個目錄，就會接著送出。`}
+        </p>
+      ))}
+      {!remote.online && (
+        <p className="dialog-text">
+          現在連不到伺服器，登出後帳號頁上還會列著這台裝置，可以在那裡撤銷。
+        </p>
+      )}
+      <div className="dialog-actions">
+        <button
+          type="button"
+          className="button"
+          disabled={leaving}
+          onClick={() => dialog.current?.close()}
+        >
+          取消
+        </button>
+        <button
+          type="button"
+          className={losesChanges ? "button button-danger" : "button button-primary"}
+          disabled={lost === undefined || leaving}
+          onClick={() => void signOut()}
+        >
+          {leaving ? "正在登出…" : losesChanges ? "放棄修改並登出" : "登出"}
+        </button>
+      </div>
+    </dialog>
+  );
+};

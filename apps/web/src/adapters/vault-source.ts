@@ -67,6 +67,27 @@ export class ServerRequestFailed {
   constructor(readonly cause: unknown) {}
 }
 
+/** The browser refused to delete what it keeps of the server's vaults: the device is still signed in. */
+export class SignOutFailed {
+  readonly _tag = "SignOutFailed";
+}
+
+/** More changes wait to be sent than the person was told of: the device is still signed in. */
+export class MoreUnsent {
+  readonly _tag = "MoreUnsent";
+}
+
+/** What signing out (登出) would do on this device, to tell before it is done. */
+export type SignOutEffects = {
+  /**
+   * How many changes of each vault wait in this browser to be sent to the
+   * server (待送清單), by the vault's ID: they are lost.
+   */
+  readonly unsent: ReadonlyMap<string, number>;
+  /** The folders on this computer that vaults sync to, by name: their files stay, and no longer sync. */
+  readonly folders: readonly string[];
+};
+
 /**
  * Remote mode on a Kushi server (遠端模式): signing in, then choosing the
  * vault. `start` comes back to the server signed in to last time.
@@ -92,6 +113,21 @@ export interface ServerSignIn {
    * asks first.
    */
   readonly setOfflineAccess: (vault: VaultSummary, access: BrowserOfflineAccess) => void;
+  /** What `signOut` would do now. */
+  readonly signOutEffects: () => Promise<SignOutEffects>;
+  /**
+   * Signs this device out (登出): deletes what it keeps of the server's
+   * vaults, and its sign-in, which it also gives back to the server where that
+   * can be reached. Changes not sent go too, but for more than `told`, what
+   * `signOutEffects` said: then nothing is done. `forget` deletes what the
+   * app itself keeps of them, given the names of the folders on this computer
+   * it still remembers; then the page loads again at the start, in every tab
+   * but those on such a folder.
+   */
+  readonly signOut: (
+    told: SignOutEffects["unsent"],
+    forget: (localFolders: readonly string[]) => Promise<void>,
+  ) => AsyncResult<void, SignOutFailed | MoreUnsent>;
 }
 
 /** What came of asking for a folder. Cancelling the picker is not an error. */

@@ -10,6 +10,7 @@ import {
   APP,
   authorize,
   createVault,
+  giveBack,
   grantIdOf,
   ORIGIN,
   refresh,
@@ -98,7 +99,7 @@ describe("a live connection", () => {
     expect((await askTicket("not-a-token", vault)).status).toBe(401);
   });
 
-  /** Ends `tokens`' grant the two ways a grant ends. */
+  /** Ends `tokens`' grant each way a grant ends. */
   const endings: readonly (readonly [string, (tokens: Tokens) => Promise<unknown>])[] = [
     [
       "revoked on the account page",
@@ -113,6 +114,7 @@ describe("a live connection", () => {
         return refresh(APP, tokens.refresh_token);
       },
     ],
+    ["given back by its client", (tokens) => giveBack(APP, tokens.refresh_token)],
   ];
 
   test.each(endings)("closes when its grant is %s", async (_, end) => {

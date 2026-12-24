@@ -8,13 +8,14 @@ import { accountPageAddress, useRemoteStatus } from "../vault/remote-status.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { DailyNotesSection } from "./daily-notes-section.tsx";
 import { Row, Section } from "./setting-rows.tsx";
+import { SignOutRow } from "./sign-out.tsx";
 import { ThemeChoices } from "./theme-choices.tsx";
 import "../styles/settings.css";
 
 /**
  * The settings page (設定頁, Settings in docs/design-system.md): what goes
- * with the vault, what this device keeps for itself, the way to the server's account page, and the
- * version. A change applies at once. A vault on this computer has neither
+ * with the vault, what this device keeps for itself, the way to the server's account page, signing
+ * out of it, and the version. A change applies at once. A vault on this computer has neither
  * 離線存取 nor a server.
  */
 export const SettingsPage = () => {
@@ -57,8 +58,11 @@ export const SettingsPage = () => {
         )}
       </Section>
       {remote?.server !== undefined && (
-        <Section name="Kushi 伺服器" description="在伺服器的網頁上管理。">
-          <Row name="帳號" description="名稱、passkey、已授權的 app 和整合金鑰。">
+        <Section name="Kushi 伺服器">
+          <Row
+            name="帳號"
+            description="名稱、passkey、已授權的 app 和整合金鑰，在伺服器的網頁上管理。"
+          >
             <a
               className="settings-box"
               href={accountPageAddress(remote.server)}
@@ -69,6 +73,7 @@ export const SettingsPage = () => {
               <OpenOutsideIcon />
             </a>
           </Row>
+          <SignOutRow remote={remote} server={remote.server} />
         </Section>
       )}
       <Section name="關於">

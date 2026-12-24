@@ -256,6 +256,18 @@ export const refresh = (client: Client, refreshToken: string): Promise<Response>
     }).toString(),
   });
 
+/** Gives a refresh token back (RFC 7009), as an app that signs out does. */
+export const giveBack = (client: Client, refreshToken: string): Promise<Response> =>
+  worker.default.fetch(`${ORIGIN}/oauth/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      token: refreshToken,
+      token_type_hint: "refresh_token",
+      client_id: client.clientId,
+    }).toString(),
+  });
+
 /** Like `refresh`, for a refresh the test expects to work: the new tokens. */
 export const refreshed = async (client: Client, refreshToken: string): Promise<Tokens> =>
   jsonOf<Tokens>(await refresh(client, refreshToken), "refresh");

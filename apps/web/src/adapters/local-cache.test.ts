@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { type ReportState, NO_REPORT_STATE } from "@kushi/core/sync/index.ts";
-import { type CachedListing, indexedDbCache, type PendingChange } from "./local-cache.ts";
+import {
+  cacheKeyOf,
+  type CachedListing,
+  indexedDbCache,
+  type PendingChange,
+  serverCaches,
+} from "./local-cache.ts";
 
 const databases: string[] = [];
 const databaseName = () => {
@@ -35,6 +41,53 @@ const REPORTS: ReportState = {
     },
   ],
 };
+
+describe("the caches of one server", () => {
+  const HERE = "https://kushi.test";
+  const waiting: PendingChange = { id: "1", type: "createFolder", path: notePath("甲") };
+  const note = { path: notePath("a.md"), text: "甲", version: "1", hash: "h" };
+  const fill = async (name: string, server: string, vault: string) => {
+    const cache = indexedDbCache(name, cacheKeyOf(server, vault));
+    await cache.writeListing({ entries: [], cursor: "1" });
+    await cache.writeNotes([note]);
+    await cache.updatePending(() => ({
+      changes: [waiting],
+      sentAs: new Map([[note.path, { token: "t", version: "1", hash: "h" }]]),
+    }));
+    await cache.updateReports(() => REPORTS);
+    return cache;
+  };
+
+  test("are counted and cleared together, another server's left alone", async () => {
+    const name = databaseName();
+    const first = await fill(name, HERE, "v1");
+    await fill(name, HERE, "v2");
+    const other = await fill(name, `${HERE}.example`, "v1");
+    const caches = serverCaches(name, HERE);
+    expect(await caches.vaults()).toEqual(
+      new Map([
+        ["v1", 1],
+        ["v2", 1],
+      ]),
+    );
+
+    expect(await caches.clear(new Map([["v1", 1]]))).toEqual({ _tag: "MoreWaiting" });
+    expect(await first.readNote(note.path)).toEqual(note);
+
+    expect(await caches.clear(await caches.vaults())).toEqual({
+      _tag: "Cleared",
+      vaults: ["v1", "v2"],
+    });
+
+    expect(await caches.vaults()).toEqual(new Map());
+    expect(await first.readListing()).toBeUndefined();
+    expect(await first.readNote(note.path)).toBeUndefined();
+    expect(await first.readPending()).toEqual({ changes: [], sentAs: new Map() });
+    expect(await first.readReports()).toEqual(NO_REPORT_STATE);
+    expect(await other.readNote(note.path)).toEqual(note);
+    expect((await other.readPending())?.changes).toEqual([waiting]);
+  });
+});
 
 describe("the reports a local cache keeps", () => {
   test("are read back after the page loads again", async () => {

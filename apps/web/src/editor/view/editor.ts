@@ -19,6 +19,7 @@ import {
   type History,
   type LineChange,
   openingMarkEnd,
+  hangingTextEnd,
   openingMarkLineStart,
   indentsItems,
   isCollapsed,
@@ -70,6 +71,7 @@ import {
 } from "./dom-position.ts";
 import { attachEmbedImages, type ImageSource } from "./embed-images.ts";
 import { attachInput, type HistoryMove, type Motion } from "./input.ts";
+import { platform } from "./keyboard.ts";
 import { attachLinkOpening, attachLinkPreview, linkTap, type OpenInternalLink } from "./link.ts";
 import { attachTapping } from "./tapping.ts";
 import { attachLinkSuggestions, type LinkFiles } from "./link-suggestions.ts";
@@ -749,7 +751,10 @@ export const mountEditor = (
    * edge of source that is still hidden, where the browser would skip or stop
    * short of it. Undefined leaves the move to the browser.
    */
-  const motionTarget = (motion: Motion, selection: Selection): Position | undefined => {
+  const motionTarget = (
+    motion: Exclude<Motion, "lineEnd" | "up">,
+    selection: Selection,
+  ): Position | undefined => {
     const { focus } = selection;
     if (motion === "lineStart") {
       const markEnd = openingMarkEnd(state.note, focus.line);
@@ -775,8 +780,30 @@ export const mountEditor = (
     selection.focus.line === 0 &&
     onSameRow(element, selection.focus, caretAt(0, 0).focus);
 
+  /**
+   * Readies End from the hanging text a line starts with: Chromium takes the
+   * end of the hanging text for the end of the row, so the focus first goes
+   * to where the line's text starts. The browser then makes the move itself:
+   * only it can put the caret at the end of a wrapped row, which is the same
+   * position as the start of the next one.
+   */
+  const leaveHangingText = ({ anchor, focus }: Selection) => {
+    const textStart = hangingTextEnd(state.note, focus.line);
+    if (textStart === 0 || focus.column > textStart) return;
+    // On Apple platforms the move is made from a selection's end, not its
+    // focus: moving the focus of one made upwards would only shorten it.
+    if (platform() === "apple" && comparePositions(focus, anchor) < 0) return;
+    // As the editor's own move, which shows the source the caret is then
+    // beside: from source still hidden, Firefox's End goes nowhere.
+    select({ anchor, focus: { ...focus, column: textStart } });
+  };
+
   const onMotion = (motion: Motion, extend: boolean): boolean => {
     const { selection } = syncedState();
+    if (motion === "lineEnd") {
+      leaveHangingText(selection);
+      return false;
+    }
     if (motion === "up") {
       if (extend || options.onUpFromTop === undefined || !leavesUp(selection)) return false;
       return options.onUpFromTop();

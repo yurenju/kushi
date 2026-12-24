@@ -292,3 +292,63 @@ describe("cards", () => {
     });
   });
 });
+
+describe("how much shows, and the name a block says", () => {
+  const far = openCanvas(canvas, size, { x: 0, y: 0, zoom: 0.1 });
+  const over = (at: Point | undefined) => ({ type: "hover", at }) satisfies CanvasEvent;
+  const inA = { x: 15, y: 15 };
+
+  test("follows the zoom, by hand and on the way of a button", () => {
+    expect(start.detail).toBe("content");
+    expect(far.detail).toBe("blocks");
+    // Each of these is a zoom of e^-0.48, about 0.62.
+    const out = wheel(0, 80, { command: true });
+    const zoomed = [out, out].reduce(stepCanvas, start);
+    expect(zoomed.view.zoom).toBeCloseTo(0.383, 3);
+    expect(zoomed.detail).toBe("names");
+    const fitting = stepCanvas(far, {
+      type: "key",
+      key: "fit",
+      card: undefined,
+      time: 0,
+      held: none,
+    });
+    expect(fitting.detail).toBe("blocks");
+    expect(stepCanvas(fitting, { type: "tick", time: Infinity }).detail).toBe("content");
+  });
+
+  test("the pointer over a block, and only over one, says which card it is", () => {
+    const hovering = stepCanvas(far, over(inA));
+    expect(hovering.hovered).toEqual({ card: "a", at: inA });
+    expect(stepCanvas(hovering, over({ x: 50, y: 50 })).hovered).toBeUndefined();
+    expect(stepCanvas(hovering, over(undefined)).hovered).toBeUndefined();
+    expect(stepCanvas(start, over({ x: 150, y: 150 })).hovered).toBeUndefined();
+  });
+
+  test("moving, zooming and pressing take the name away", () => {
+    const hovering = stepCanvas(far, over(inA));
+    for (const event of [
+      wheel(0, 5),
+      wheel(0, 5, { command: true }),
+      down(inA),
+      { type: "canvas", canvas: { nodes: [], edges: [] } },
+    ] satisfies CanvasEvent[]) {
+      expect(stepCanvas(hovering, event).hovered).toBeUndefined();
+    }
+    expect([down(inA), over(inA)].reduce(stepCanvas, far).hovered).toBeUndefined();
+  });
+
+  test("the pointer moving where nothing says a name changes nothing", () => {
+    expect(stepCanvas(start, over({ x: 150, y: 150 }))).toBe(start);
+  });
+
+  test("the wheel moves the canvas over a selected card that shows no content", () => {
+    const at = { x: 40, y: 40 };
+    const names = openCanvas(canvas, size, { x: 0, y: 0, zoom: 0.3 });
+    const selected = [down(at), up(at)].reduce(stepCanvas, names);
+    expect(selected.selected).toEqual(["a"]);
+    const after = stepCanvas(selected, wheel(0, 30, { at, scrollable: "a" }));
+    expect(after.asks).toBeUndefined();
+    expect(after.view.y).toBeCloseTo(100);
+  });
+});

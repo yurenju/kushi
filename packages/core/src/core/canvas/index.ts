@@ -17,6 +17,9 @@ export {
   type Side,
   type TextCard,
 } from "./canvas-file.ts";
+export { BIG_CANVAS_FOLDER, BIG_CANVAS_PATH, type BigCanvas, bigCanvas } from "./big-canvas.ts";
+export { type Block, blocksOf } from "./blocks.ts";
+export { detailAt, type DetailLevel, nameSize } from "./detail.ts";
 export { type EdgePath, edgePath } from "./edge-path.ts";
 export {
   boundsOf,
@@ -39,7 +42,7 @@ export {
   openCanvas,
   stepCanvas,
 } from "./gestures.ts";
-export { cardAt, cardById, nodeById, nodesIn } from "./on-canvas.ts";
+export { cardAt, cardById, nextNode, nodeById, nodesIn, nodesShown } from "./on-canvas.ts";
 export {
   centeredOn,
   fitView,

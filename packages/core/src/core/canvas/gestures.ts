@@ -9,6 +9,7 @@
  */
 import { unreachable } from "../../lib/result/index.ts";
 import { type Canvas, isCard } from "./canvas-file.ts";
+import { detailAt, type DetailLevel } from "./detail.ts";
 import { boundsOf, distance, type Point, type Size } from "./geometry.ts";
 import { cardAt, nodeById } from "./on-canvas.ts";
 import {
@@ -52,6 +53,8 @@ export type CanvasEvent =
   | (PointerTold & { readonly type: "down"; readonly touch: boolean })
   | (PointerTold & { readonly type: "move" })
   | (PointerTold & { readonly type: "up" })
+  /** A mouse, not a finger, is over this point; `undefined`, over the canvas no more. */
+  | { readonly type: "hover"; readonly at: Point | undefined }
   /**
    * The one way a gesture ends without being done: the browser took the
    * pointer (`pointercancel`), its capture was lost, or, with no `pointer`,
@@ -101,6 +104,10 @@ export type CanvasState = {
   readonly canvas: Canvas;
   readonly size: Size;
   readonly view: View;
+  /** How much the cards show at this zoom. */
+  readonly detail: DetailLevel;
+  /** The card whose block a mouse rests on, and where, to say its name there. */
+  readonly hovered: { readonly card: string; readonly at: Point } | undefined;
   /** The ids of the selected cards. */
   readonly selected: readonly string[];
   readonly gesture: Gesture;
@@ -142,17 +149,22 @@ const IDLE: Gesture = { kind: "idle" };
 const fitOf = (canvas: Canvas, size: Size): View =>
   fitView(boundsOf(canvas.nodes.map(({ rect }) => rect)), size);
 
-/** `canvas` opened in a pane of `size`, at `view`, or showing all of it. */
-export const openCanvas = (canvas: Canvas, size: Size, view?: View): CanvasState => ({
-  canvas,
-  size,
-  view: view ?? fitOf(canvas, size),
-  selected: [],
-  gesture: IDLE,
-  flight: undefined,
-  click: undefined,
-  asks: undefined,
-});
+/** `canvas` opened in a pane of `size`, at `place`, or showing all of it. */
+export const openCanvas = (canvas: Canvas, size: Size, place?: View): CanvasState => {
+  const view = place ?? fitOf(canvas, size);
+  return {
+    canvas,
+    size,
+    view,
+    detail: detailAt(view.zoom),
+    hovered: undefined,
+    selected: [],
+    gesture: IDLE,
+    flight: undefined,
+    click: undefined,
+    asks: undefined,
+  };
+};
 
 /** `finger` where it now is, over the canvas point then under it. */
 const regrabbed = (view: View, { pointer, at }: Finger): Finger => ({
@@ -319,8 +331,9 @@ const wheel = (state: CanvasState, event: Extract<CanvasEvent, { type: "wheel" }
     const by = Math.min(WHEEL_ZOOM_MOST, Math.max(-WHEEL_ZOOM_MOST, dy));
     return withView(state, zoomAt(state.view, event.at, Math.exp(-by * WHEEL_ZOOM)));
   }
-  if (event.scrollable !== undefined && state.selected.includes(event.scrollable)) {
-    return { ...state, asks: { scroll: event.scrollable } };
+  const scrolls = state.detail === "content" ? event.scrollable : undefined;
+  if (scrolls !== undefined && state.selected.includes(scrolls)) {
+    return { ...state, asks: { scroll: scrolls } };
   }
   return withView(state, panBy(state.view, dx, dy));
 };
@@ -382,8 +395,29 @@ const readAgain = (state: CanvasState, canvas: Canvas): CanvasState => {
   return { ...state, canvas, selected: state.selected.filter((id) => cards.has(id)) };
 };
 
+/** The card whose name is said for a mouse at `at`: one drawn as a block, while nothing moves. */
+const hoveredAt = (state: CanvasState, at: Point | undefined): CanvasState["hovered"] => {
+  if (at === undefined || state.detail !== "blocks") return undefined;
+  if (state.gesture.kind !== "idle" || state.flight !== undefined) return undefined;
+  const card = cardAt(state.canvas, toCanvas(state.view, at))?.id;
+  return card === undefined ? undefined : { card, at };
+};
+
 /** The state `event` brings `state` to. */
 export const stepCanvas = (before: CanvasState, event: CanvasEvent): CanvasState => {
+  const next = handled(before, event);
+  const detail = detailAt(next.view.zoom, before.detail);
+  const still = next.view === before.view && next.canvas === before.canvas;
+  const hovered =
+    event.type === "hover"
+      ? hoveredAt({ ...next, detail }, event.at)
+      : still && next.gesture.kind === "idle"
+        ? before.hovered
+        : undefined;
+  return detail === next.detail && hovered === next.hovered ? next : { ...next, detail, hovered };
+};
+
+const handled = (before: CanvasState, event: CanvasEvent): CanvasState => {
   const state = before.asks === undefined ? before : { ...before, asks: undefined };
   switch (event.type) {
     case "down":
@@ -392,6 +426,8 @@ export const stepCanvas = (before: CanvasState, event: CanvasEvent): CanvasState
       return moved(state, event);
     case "up":
       return up(state, event);
+    case "hover":
+      return state;
     case "cancel":
       return event.pointer === undefined || isPartOf(state.gesture, event.pointer)
         ? cancelled(state)

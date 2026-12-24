@@ -1,0 +1,48 @@
+# 實作一份 spec
+
+用 `build-spec` skill 實作一份 spec 時，這個 repo 另外要遵守的規則。用其他 skill（例如 `implement-spec`）或直接口頭要求時也一樣。流程本身照 skill；跟 skill 不同的地方以這份為準。
+
+預設由同一個 agent 依序做完所有 ticket，subagent 只用來 review。使用者要求平行做時，才派 subagent 寫 ticket，規則見最後的「平行做 ticket」。
+
+## 認領
+
+- 動手之前（探索、開整合分支之前），先把 spec 和它所有還開著的 ticket 都 assign 給自己；有任何一個已經 assign 給別人，就全部先不認領，問使用者。步驟見 [issue-tracker.md](issue-tracker.md) 的「Claiming an issue before implementing it」。
+
+## 分支與 PR
+
+- 一份 spec 一個 PR，從整合分支（integration branch）到 `main`。ticket 直接 commit 在整合分支上，commit 訊息寫上 ticket 編號，不各自開 PR。
+- 第一個 ticket 做完、檢查通過後，就 push 整合分支並開 draft PR。CI 只在 PR 上跑，而它的 `firefox` job 是第一次完整的 Firefox 測試；最後的 review 之前先看它的結果。
+
+## 檢查
+
+- 做 ticket 的過程中跑 `pnpm check:fast`，加上自己改到、或行為受影響的瀏覽器測試檔。
+- 每個 ticket 做完、push 之前，跑一次完整的 `pnpm check`。
+- 只有在 ticket 牽涉 Firefox 特有的行為時，才在本機跑 Firefox。
+- 直接跑 `pnpm check`，不要接 `| tail`。它本來就只印失敗的部分，接了 pipe 會蓋掉 exit code，曾經因此把沒通過的分支推上去。
+- 會寫檔案的測試失敗時，先跑 `df -h /` 再判斷是不是不穩（flaky）：磁碟滿了看起來一樣。
+
+## Review
+
+- ticket 動到同步、刪除或改名時，做完馬上對照 spec review，通過了才做依賴它的 ticket。這些地方出錯可能弄丟內容。
+- 對照程式規範的 review 只在全部完成後做一次。
+- 最後的 review 找到的問題，一次修完。
+- review 的 subagent 只讀程式碼，不跑完整的 `pnpm check`。
+
+## UI ticket
+
+- 截圖跟設計稿比對。
+- spec 和 ticket 都沒有附連結時，先到使用者的 Design canvas 裡找；找不到就問使用者。
+
+## 效能量測
+
+- spec 或 ticket 要求時才量。量測時機器不能有其他工作，其他 agent 都得等。
+- 好幾個 ticket 都要量時，等它們都做完後，最後一起量一次。
+
+## 平行做 ticket
+
+使用者要求時才用。
+
+- 每個寫 ticket 的 subagent 用自己的 worktree 和分支，分支合進整合分支，不直接合進 `main`。合併由主 agent 做（`git merge --no-ff`）。
+- subagent 不用再認領，在 brief 裡寫明 ticket 已經由主 agent 認領。UI ticket 要把設計稿一起交給它。
+- subagent 不跑完整的 `pnpm check`，只跑 `pnpm check:fast` 和受影響的瀏覽器測試檔。同時跑好幾份完整的瀏覽器測試會讓機器過載，對負載敏感的測試就會紅。主 agent 每次合併後，在整合分支上跑一次完整的 `pnpm check`。
+- ticket 的分支合併後，就移除它的 worktree，不要留到最後，免得佔滿磁碟。

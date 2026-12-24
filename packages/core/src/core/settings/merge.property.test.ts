@@ -17,7 +17,7 @@ const fields = (...known: readonly string[]) =>
 const anySettings = fc
   .tuple(
     fields("version", "changedAt", "dailyNotes"),
-    fields("folder"),
+    fields("folder", "subfolders"),
     fc.constantFrom(
       "2026-12-23T09:00:00.000Z",
       "2026-12-23T17:00:00+08:00",
@@ -25,13 +25,18 @@ const anySettings = fc
       "2026-12-23T08:59:59.999Z",
     ),
     fc.option(fc.constantFrom("日記", "工作/日誌"), { nil: undefined }),
+    fc.option(fc.constantFrom("none", "year", "month"), { nil: undefined }),
   )
-  .map(([more, daily, changedAt, folder]) =>
+  .map(([more, daily, changedAt, folder, subfolders]) =>
     JSON.stringify({
       ...more,
       version: 1,
       changedAt,
-      dailyNotes: { ...daily, ...(folder === undefined ? {} : { folder }) },
+      dailyNotes: {
+        ...daily,
+        ...(folder === undefined ? {} : { folder }),
+        ...(subfolders === undefined ? {} : { subfolders }),
+      },
     }),
   );
 

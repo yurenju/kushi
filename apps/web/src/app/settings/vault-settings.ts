@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useSyncExternalStore } from "reac
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import {
   changeDailyNotesFolder,
+  changeDailyNotesSubfolders,
   emptySettingsFile,
   NewerSettingsFile,
   parseSettingsFile,
@@ -10,6 +11,7 @@ import {
   UnreadableSettingsFile,
   writeSettingsFile,
 } from "@kushi/core/core/settings/index.ts";
+import type { DailyNotesSubfolders } from "@kushi/core/core/daily-notes/index.ts";
 import type { FileVersion, NotePath, Vault } from "@kushi/core/core/vault/index.ts";
 import { match, panic } from "@kushi/core/lib/result/index.ts";
 import type { Notices } from "../notice/notices.ts";
@@ -26,6 +28,8 @@ export type SettingsOff =
 export type SettingsShown = {
   /** The folder the daily notes (每日筆記) are in; undefined while there is none, or it is not known. */
   readonly dailyNotesFolder: NotePath | undefined;
+  /** The folders new daily notes go into below that; `none` too while that is not known. */
+  readonly subfolders: DailyNotesSubfolders;
   /** Undefined while they can be changed. */
   readonly off: SettingsOff | undefined;
 };
@@ -46,12 +50,20 @@ export type VaultSettings = {
    * written; when it cannot be, a notice says so and nothing changes.
    */
   readonly setDailyNotesFolder: (folder: NotePath | undefined) => Promise<void>;
+  /** Has new daily notes go into `subfolders`, as `setDailyNotesFolder` does. */
+  readonly setSubfolders: (subfolders: DailyNotesSubfolders) => Promise<void>;
 };
 
 /** How often in a row a change starts over because the file changed again meanwhile. */
 const WRITE_ATTEMPTS = 5;
 
 const NOT_SAVED = "settings-not-saved";
+
+/** A change to the settings: whether a file has it already, and the file with it, changed at `at`. */
+type Change = {
+  readonly isIn: (file: SettingsFile) => boolean;
+  readonly change: (file: SettingsFile, at: Date) => SettingsFile;
+};
 
 /** What the vault has at the settings file's path. */
 type FileRead =
@@ -124,7 +136,11 @@ export const createVaultSettings = (options: {
 }): VaultSettings => {
   const { vault, clock, notices } = options;
   let last: FileRead = { _tag: "Off", off: { _tag: "NotRead" } };
-  let shown: SettingsShown = { dailyNotesFolder: undefined, off: { _tag: "NotRead" } };
+  let shown: SettingsShown = {
+    dailyNotesFolder: undefined,
+    subfolders: "none",
+    off: { _tag: "NotRead" },
+  };
   const listeners = new Set<() => void>();
 
   const take = (read: FileRead) => {
@@ -132,10 +148,19 @@ export const createVaultSettings = (options: {
     if (read._tag === "Off" && read.off._tag === "ReadFailed" && last._tag === "Read") return;
     last = read;
     const folder = read._tag === "Read" ? read.file.dailyNotes.folder : undefined;
+    const subfolders =
+      (read._tag === "Read" ? read.file.dailyNotes.subfolders : undefined) ?? "none";
     const off = read._tag === "Read" ? undefined : read.off;
     // Read again and the same: nothing on screen is to be drawn again.
-    if (off === undefined && shown.off === undefined && folder === shown.dailyNotesFolder) return;
-    shown = { dailyNotesFolder: folder, off };
+    if (
+      off === undefined &&
+      shown.off === undefined &&
+      folder === shown.dailyNotesFolder &&
+      subfolders === shown.subfolders
+    ) {
+      return;
+    }
+    shown = { dailyNotesFolder: folder, subfolders, off };
     for (const listener of listeners) listener();
   };
 
@@ -150,12 +175,12 @@ export const createVaultSettings = (options: {
   const read = () => inTurn(async () => take(await readFile(vault)));
 
   /** Writes the change, over what is in the file by then. Says whether it is there. */
-  const write = async (folder: NotePath | undefined): Promise<boolean> => {
+  const write = async ({ isIn, change }: Change): Promise<boolean> => {
     // Set already, as far as is known: the file may have been changed since.
-    if (last._tag === "Off" || last.file.dailyNotes.folder === folder) take(await readFile(vault));
+    if (last._tag === "Off" || isIn(last.file)) take(await readFile(vault));
     for (let attempt = 0; attempt < WRITE_ATTEMPTS && last._tag === "Read"; attempt += 1) {
-      if (last.file.dailyNotes.folder === folder) return true;
-      const file = changeDailyNotesFolder(last.file, folder, clock.now());
+      if (isIn(last.file)) return true;
+      const file = change(last.file, clock.now());
       const written = await writeFile(vault, file, last.version);
       if (written._tag === "Failed") return false;
       if (written._tag === "Written") {
@@ -167,16 +192,16 @@ export const createVaultSettings = (options: {
     return false;
   };
 
-  const setDailyNotesFolder = (folder: NotePath | undefined): Promise<void> =>
+  const set = (change: Change): Promise<void> =>
     inTurn(async () => {
       notices.dismiss(NOT_SAVED);
-      if (await write(folder)) return;
+      if (await write(change)) return;
       notices.show({
         key: NOT_SAVED,
         tone: "danger",
         text: "設定沒有存進去。",
         actions: [
-          { label: "再試一次", run: () => void setDailyNotesFolder(folder) },
+          { label: "再試一次", run: () => void set(change) },
           { label: "關閉", run: () => notices.dismiss(NOT_SAVED) },
         ],
       });
@@ -189,7 +214,16 @@ export const createVaultSettings = (options: {
       return () => listeners.delete(listener);
     },
     read,
-    setDailyNotesFolder,
+    setDailyNotesFolder: (folder) =>
+      set({
+        isIn: ({ dailyNotes }) => dailyNotes.folder === folder,
+        change: (file, at) => changeDailyNotesFolder(file, folder, at),
+      }),
+    setSubfolders: (subfolders) =>
+      set({
+        isIn: ({ dailyNotes }) => (dailyNotes.subfolders ?? "none") === subfolders,
+        change: (file, at) => changeDailyNotesSubfolders(file, subfolders, at),
+      }),
   };
 };
 

@@ -264,3 +264,34 @@ describe("writing makes the note", () => {
     expect((await filesOnServer()).filter((path) => path.includes("12-23"))).toEqual([NOTE]);
   });
 });
+
+describe("subfolders", () => {
+  test.each([
+    ["year", "日記/2026/2026-12-23.md"],
+    ["month", "日記/2026/2026-12/2026-12-23.md"],
+  ])("by %s: the note is made at %s, wherever the month's others are", async (subfolders, path) => {
+    const vault = diary({ [SETTINGS]: settings({ folder: "日記", subfolders }) });
+    const { clock, router } = await openAppOn(vault, DAY);
+    await ready();
+    await expect.element(hint()).toHaveTextContent(`還沒有這一天的筆記。開始寫，就會建立 ${path}`);
+    await typeOn("早");
+    clock.advance(1000);
+    await expect.poll(() => vault.textOf(path)).toBe("早");
+    await expect.poll(() => addressOf(router)).toBe(`/n/${path}`);
+    expect(vault.textOf("日記/2026-12-22.md")).toBe("昨天的\n");
+  });
+
+  test("of two notes for the day, the one where the rule puts it opens", async () => {
+    const byRule = "日記/2026/2026-12-23.md";
+    const { router } = await openAppOn(
+      diary({
+        [SETTINGS]: settings({ folder: "日記", subfolders: "year" }),
+        [NOTE]: "舊的\n",
+        [byRule]: "照規則的\n",
+      }),
+      DAY,
+    );
+    await expect.poll(editorText).toBe("照規則的");
+    expect(addressOf(router)).toBe(`/n/${byRule}`);
+  });
+});

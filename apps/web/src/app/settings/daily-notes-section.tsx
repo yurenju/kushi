@@ -3,10 +3,14 @@ import { settingsPath } from "@kushi/core/core/settings/index.ts";
 import { nfc, type NotePath } from "@kushi/core/core/vault/index.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
 import { FolderIcon } from "../icons.tsx";
+import { useToday } from "../tasks/use-today.ts";
+import { useDailyNotePlace } from "../vault/daily-note-place.ts";
 import { FolderDialog } from "../vault/folder-dialog.tsx";
 import { unreadableText } from "../vault/unreadable-text.ts";
+import { useSaving } from "../vault/saving-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { Row, Section } from "./setting-rows.tsx";
+import { SubfolderChoices } from "./subfolder-choices.tsx";
 import {
   type SettingsOff,
   useReadSettings,
@@ -25,15 +29,19 @@ const offReason = (off: SettingsOff): string | undefined =>
   });
 
 /**
- * 每日筆記, first on the settings page: the folder the daily notes are in.
+ * 每日筆記, first on the settings page: the folder the daily notes are in,
+ * the folders new ones go into below it, and where that has today's.
  * It goes with the vault, so every device has the same.
  */
 export const DailyNotesSection = () => {
   const settings = useVaultSettings();
   useReadSettings();
-  const { dailyNotesFolder: folder, off } = useSettingsShown();
+  const { dailyNotesFolder: folder, subfolders, off } = useSettingsShown();
   const listing = useVaultListing();
   const folders = useSyncExternalStore(listing.subscribe, listing.folders);
+  const { clock } = useSaving();
+  const today = useToday(clock);
+  const place = useDailyNotePlace(today);
   const [choosing, setChoosing] = useState(false);
   const box = useRef<HTMLButtonElement>(null);
   const ids = useId();
@@ -48,7 +56,7 @@ export const DailyNotesSection = () => {
       <Row
         name="目錄"
         nameId={`${ids}-name`}
-        description="底下每一層裡，檔名是日期（2026-12-23.md）的筆記就是那天的每日筆記。"
+        description="新的每日筆記放在這裡。底下每一層裡，檔名是日期（2026-12-23.md）的舊筆記也都認得。"
       >
         <button
           ref={box}
@@ -99,6 +107,26 @@ export const DailyNotesSection = () => {
           </button>
         )}
       </Row>
+      <Row
+        name="子目錄"
+        nameId={`${ids}-subfolders`}
+        description="只影響之後新建的筆記，已經有的不會搬動。"
+      >
+        <SubfolderChoices
+          labelledBy={`${ids}-subfolders`}
+          folder={folder}
+          day={today}
+          chosen={subfolders}
+          disabled={off !== undefined}
+          onChoose={(chosen) => void settings.setSubfolders(chosen)}
+        />
+      </Row>
+      {(place._tag === "There" || place._tag === "NotMade") && (
+        <p className="settings-outcome">
+          {place._tag === "There" ? "今天的筆記在 " : "今天的筆記會是 "}
+          <strong>{place.path}</strong>
+        </p>
+      )}
       {choosing && (
         <FolderDialog
           open

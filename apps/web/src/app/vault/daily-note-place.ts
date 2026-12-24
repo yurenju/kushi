@@ -24,7 +24,7 @@ export type DailyNotePlace =
 /** Where the daily note of `day` is, in the vault as listed: `files` and `folders`. */
 export const dailyNotePlace = (
   day: Day,
-  { dailyNotesFolder: set, off }: SettingsShown,
+  { dailyNotesFolder: set, subfolders, off }: SettingsShown,
   files: VaultFiles | undefined,
   folders: readonly NotePath[] | undefined,
 ): DailyNotePlace => {
@@ -39,10 +39,11 @@ export const dailyNotePlace = (
   const there = dailyNoteOn(
     day,
     folder,
+    subfolders,
     files.targets.map(({ path }) => path),
   );
   return there === undefined
-    ? { _tag: "NotMade", path: newDailyNote(day, folder) }
+    ? { _tag: "NotMade", path: newDailyNote(day, folder, subfolders) }
     : { _tag: "There", path: there };
 };
 

@@ -1,7 +1,8 @@
 import { parseJson } from "../../lib/json/index.ts";
 import { isMoment } from "../../lib/moment/index.ts";
 import { isRecord } from "../../lib/record/index.ts";
-import { fail, gen, mapError, type Result } from "../../lib/result/index.ts";
+import { err, fail, gen, mapError, ok, type Result } from "../../lib/result/index.ts";
+import { DAILY_NOTES_SUBFOLDERS, type DailyNotesSubfolders } from "../daily-notes/index.ts";
 import { childPath, type NotePath, parseNotePath } from "../vault/index.ts";
 import type { SettingsFile } from "./settings.ts";
 
@@ -43,6 +44,16 @@ const parseFolder = (value: unknown): Result<NotePath | undefined, UnreadableSet
     return yield* mapError(parseNotePath(value), () => malformed(where));
   });
 
+/** The rule for subfolders `value` names; undefined when there is none. */
+const parseSubfolders = (
+  value: unknown,
+): Result<DailyNotesSubfolders | undefined, UnreadableSettingsFile> => {
+  const known = DAILY_NOTES_SUBFOLDERS.find((each) => each === value);
+  return known === undefined && value !== undefined
+    ? err(malformed("dailyNotes.subfolders"))
+    : ok(known);
+};
+
 /** What `text`, a settings file's, holds. */
 export const parseSettingsFile = (text: string): Result<SettingsFile, ParseSettingsError> =>
   gen(function* () {
@@ -60,18 +71,23 @@ export const parseSettingsFile = (text: string): Result<SettingsFile, ParseSetti
       return yield* fail(malformed("changedAt"));
     }
     if (!isRecord(dailyNotes)) return yield* fail(malformed("dailyNotes"));
-    const { folder: rawFolder, ...unknownDaily } = dailyNotes;
+    const { folder: rawFolder, subfolders: rawSubfolders, ...unknownDaily } = dailyNotes;
     const folder = yield* parseFolder(rawFolder);
-    return { changedAt, dailyNotes: { folder, unknown: unknownDaily }, unknown };
+    const subfolders = yield* parseSubfolders(rawSubfolders);
+    return { changedAt, dailyNotes: { folder, subfolders, unknown: unknownDaily }, unknown };
   });
 
 /** The text of a settings file holding `file`, laid out to be read by a person. */
 export const writeSettingsFile = ({ changedAt, dailyNotes, unknown }: SettingsFile): string => {
-  const { folder } = dailyNotes;
+  const { folder, subfolders } = dailyNotes;
   const file = {
     version: CURRENT_VERSION,
     changedAt,
-    dailyNotes: { ...(folder === undefined ? {} : { folder }), ...dailyNotes.unknown },
+    dailyNotes: {
+      ...(folder === undefined ? {} : { folder }),
+      ...(subfolders === undefined ? {} : { subfolders }),
+      ...dailyNotes.unknown,
+    },
     ...unknown,
   };
   return `${JSON.stringify(file, undefined, 2)}\n`;

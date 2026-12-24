@@ -17,11 +17,9 @@ export type Block = {
  */
 export const blocksOf = (canvas: Canvas): readonly Block[] => {
   const groupOf = groupFinder(canvas);
-  return canvas.nodes
-    .filter(isCard)
-    .map((card) => ({
-      id: card.id,
-      rect: card.rect,
-      color: card.color ?? groupOf(card.rect)?.color,
-    }));
+  return canvas.nodes.filter(isCard).map((card) => ({
+    id: card.id,
+    rect: card.rect,
+    color: card.color ?? groupOf(card.rect)?.color,
+  }));
 };

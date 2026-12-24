@@ -46,6 +46,8 @@ import {
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { isShortcut, platform } from "../../editor/view/index.ts";
 import { MinusIcon, PlusIcon } from "../icons.tsx";
+import { useOfferCommands } from "../shell/commands.ts";
+import { leavePage } from "../shell/leave-page.ts";
 import { useComingBack } from "../vault/coming-back.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { useCapabilities, useVault } from "../vault/vault-context.ts";
@@ -55,6 +57,7 @@ import { EdgesView } from "./canvas-edges.tsx";
 import { showPane } from "./canvas-on-screen.ts";
 import { CanvasReadsContext, createCanvasReads } from "./canvas-reads.ts";
 import { type CanvasStore, createCanvasStore } from "./canvas-store.ts";
+import { FindCard } from "./find-card.tsx";
 import { createDrawnPart, type DrawnPart } from "./drawn-part.ts";
 
 /**
@@ -323,17 +326,51 @@ export const CanvasPane = (props: {
     held: heldIn(event),
   });
 
+  /** Puts the focus on `id`, a card or a group. */
+  const focusOn = (id: string) => {
+    // Drawn first, wherever it is; its focus then brings it into sight.
+    flushSync(() => setFocused(id));
+    Array.from(pane.current?.querySelectorAll<HTMLElement>("[data-card], [data-group]") ?? [])
+      .find((node) => nodeOf(node) === id)
+      ?.focus({ preventScroll: true });
+  };
+
   /** Tab goes over all that lies on the canvas, though only what is near is drawn; false at either end, where it leaves. */
   const focusNext = (from: string | undefined, step: 1 | -1): boolean => {
     const now = store.state();
     const next = nextNode(now.canvas, shownArea(now.view, now.size), from, step);
     if (next === undefined) return false;
-    // Drawn first, wherever it is; its focus then brings it into sight.
-    flushSync(() => setFocused(next.id));
-    Array.from(pane.current?.querySelectorAll<HTMLElement>("[data-card], [data-group]") ?? [])
-      .find((node) => nodeOf(node) === next.id)
-      ?.focus({ preventScroll: true });
+    focusOn(next.id);
     return true;
+  };
+
+  /** Whether 找卡片 is open. */
+  const [finding, setFinding] = useState(false);
+  const findBox = useRef<HTMLInputElement>(null);
+  const openFind = useCallback(
+    () =>
+      leavePage(() => {
+        // The focus goes there within the press, or an iPhone shows no keyboard.
+        flushSync(() => setFinding(true));
+        findBox.current?.focus();
+        findBox.current?.select();
+      }),
+    [],
+  );
+  const closeFind = useCallback(() => setFinding(false), []);
+  const focusPane = useCallback(() => pane.current?.focus({ preventScroll: true }), []);
+  const hasNodes = state.canvas.nodes.length > 0;
+  useOfferCommands(
+    useMemo(() => (hasNodes ? { findCard: openFind } : undefined), [hasNodes, openFind]),
+  );
+  // Emptied elsewhere, there is nothing left to find.
+  if (finding && !hasNodes) setFinding(false);
+
+  /** Goes to what was found, a card selected, with the focus on it: Enter then opens it. */
+  const goTo = (id: string) => {
+    store.send({ type: "goTo", node: id, time: performance.now() });
+    focusOn(id);
+    setFinding(false);
   };
 
   return (
@@ -411,6 +448,15 @@ export const CanvasPane = (props: {
       </div>
       <NameTip state={state} focused={focused} />
       {state.canvas.nodes.length === 0 && <p className="canvas-empty">這個白板還是空的。</p>}
+      {finding && (
+        <FindCard
+          canvas={state.canvas}
+          box={findBox}
+          onChoose={goTo}
+          onClose={closeFind}
+          giveFocusBack={focusPane}
+        />
+      )}
       <div className="canvas-zoom" role="toolbar" aria-label="縮放">
         <ZoomButton command="zoomOut" onPress={(event) => act("zoomOut", undefined, event)}>
           <MinusIcon />

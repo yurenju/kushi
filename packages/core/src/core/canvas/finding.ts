@@ -1,6 +1,6 @@
 /** Finding a card or a group of a canvas (白板) by its name (找卡片). */
 import { createNameSearch, type NamedFound } from "../links/index.ts";
-import { compareNames, matchKey } from "../vault/index.ts";
+import { compareNames, isNote, matchKey } from "../vault/index.ts";
 import { baseNameOf, type Canvas, type FileCard, type Group, sectionsOf } from "./canvas-file.ts";
 import { groupFinder } from "./on-canvas.ts";
 
@@ -8,7 +8,7 @@ import { groupFinder } from "./on-canvas.ts";
 export type Findable = {
   /** The card's or the group's. */
   readonly id: string;
-  readonly kind: "file" | "group";
+  readonly kind: "note" | "file" | "group";
   /** What it is found by: a note's name, another file's with its extension, a group's. */
   readonly name: string;
   /** The section of the note it shows, as its card has it after the name: ` › 章節`; "" when it shows it all. */
@@ -84,7 +84,8 @@ export const findablesIn = (canvas: Canvas): readonly Findable[] => {
             groupOf(node.rect)?.label.trim() ?? "",
           ];
     const detail = where.filter((each) => each !== "").join(" · ");
-    return { id: node.id, kind: node.kind, name, section, detail };
+    const kind = node.kind === "file" && isNote(node.file) ? "note" : node.kind;
+    return { id: node.id, kind, name, section, detail };
   });
   const alike = Map.groupBy(found, ({ kind, name, section, detail }) =>
     JSON.stringify([kind, name, section, detail]),

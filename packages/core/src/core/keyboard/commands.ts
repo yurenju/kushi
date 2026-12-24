@@ -111,6 +111,14 @@ export const commands = {
       },
     },
   },
+  // The canvas's (白板) open, once it has something on it: a box to find a card by name.
+  findCard: {
+    title: "白板：找卡片…",
+    shortcut: {
+      scope: "global",
+      keys: { apple: [{ command: true, key: "f" }], other: [{ command: true, key: "f" }] },
+    },
+  },
   // After the note's commands, last of what the palette lists (#291 story 23).
   print: { title: "列印…" },
   // Kept for the shortcut list, which is not made yet.

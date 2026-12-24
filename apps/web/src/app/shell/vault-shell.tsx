@@ -1,7 +1,13 @@
 import { Outlet, useMatch, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { foldersTo, isNote, type NotePath, type Vault } from "@kushi/core/core/vault/index.ts";
+import {
+  foldersTo,
+  isCanvas,
+  isNote,
+  type NotePath,
+  type Vault,
+} from "@kushi/core/core/vault/index.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
 import type { VaultAdapter } from "@kushi/core/sync/capabilities.ts";
 import { downloadFile } from "../../adapters/download-file.ts";
@@ -21,6 +27,7 @@ import { VersionView } from "../update/version-view.tsx";
 import { DropImport } from "../vault/drop-import.tsx";
 import { useExpandedFolders } from "../vault/expanded-folders.ts";
 import { FileTree, type FileTreeHandle } from "../vault/file-tree.tsx";
+import { FindCardButton } from "../canvas/find-card.tsx";
 import { FolderGone, FolderPage, type FolderPageHandle } from "../vault/folder-page.tsx";
 import { useFilterFolder } from "../vault/filter-folder.ts";
 import {
@@ -41,7 +48,13 @@ import { Breadcrumb } from "./breadcrumb.tsx";
 import { useImmersion } from "./immersion.ts";
 import { usePageScroll } from "./page-scroll.ts";
 import { LocalCopyFolderDialog, type NonEmptyFolder } from "./local-copy-folder-dialog.tsx";
-import { type CommandActions, CommandActionsContext, useCommandShortcuts } from "./commands.ts";
+import {
+  type CommandActions,
+  CommandActionsContext,
+  OfferCommandsContext,
+  runnable,
+  useCommandShortcuts,
+} from "./commands.ts";
 import { MarkProblemDialog, MarkProblemInFileDialog } from "./mark-problem-dialog.tsx";
 import { NoteMenu } from "./note-menu.tsx";
 import { useListFocus, useTopBarLetsGo } from "./page-focus.ts";
@@ -132,6 +145,8 @@ export const VaultShell = (props: {
   const { openNotes } = useSaving();
   const file = useFileAddress();
   const note = file !== undefined && isNote(file) ? file : undefined;
+  /** What the page in the main area offers of its own: 找卡片 on a canvas. */
+  const [pageActions, setPageActions] = useState<CommandActions>({});
   const phone = usePhoneLayout();
   const atRoot = useMatch({ from: "/", shouldThrow: false }) !== undefined;
   /** The phone layout's list page shows now. */
@@ -158,8 +173,10 @@ export const VaultShell = (props: {
         : { kind: "folder", folder, gone: atFolder._tag === "Gone", goUp };
   const onTaskPage = useMatch({ from: "/tasks", shouldThrow: false }) !== undefined;
   const onSettings = useMatch({ from: "/settings", shouldThrow: false }) !== undefined;
-  // Naming a folder on its page is not writing, nor is what is typed on the task page or the settings page.
-  const notWriting = onFolderPage || onTaskPage || onSettings;
+  const onCanvas = file !== undefined && isCanvas(file);
+  // Naming a folder on its page is not writing, nor is what is typed on the task page or the settings
+  // page, or to find a card.
+  const notWriting = onFolderPage || onTaskPage || onSettings || onCanvas;
   const immersed = typing && !notWriting;
   // The computer's layout has the file tree for the folder the address names:
   // shown, and open down to it, as the address or the layout comes to be so.
@@ -318,7 +335,9 @@ export const VaultShell = (props: {
     version: () => setVersionOpen(true),
     ...noteActions(),
     ...(lineTask === undefined ? {} : { lineTask }),
+    ...pageActions,
   };
+  const findCard = runnable(actions, "findCard");
   useCommandShortcuts(actions);
   return (
     <VaultContext value={props.vault}>
@@ -379,6 +398,7 @@ export const VaultShell = (props: {
                 folderMenu={folderMenu}
               />
             )}
+            {findCard !== undefined && <FindCardButton onFind={findCard} />}
             {note !== undefined && <NoteMenu note={note} actions={actions} />}
           </header>
           <DropImport>
@@ -438,7 +458,9 @@ export const VaultShell = (props: {
           <main ref={main} className="app-main" hidden={onListPage}>
             {!onFolderPage ? (
               <CommandActionsContext value={actions}>
-                <Outlet />
+                <OfferCommandsContext value={setPageActions}>
+                  <Outlet />
+                </OfferCommandsContext>
               </CommandActionsContext>
             ) : atFolder._tag === "Gone" ? (
               <FolderGone />

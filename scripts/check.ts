@@ -1,11 +1,13 @@
 // `pnpm check`: the one command that says whether a change is correct.
 // Regenerates the route tree, then runs the type check, format check, lint, and tests in
-// order and prints only what failed.
+// order and prints only what failed. When a step before the tests fails, the
+// tests, which take minutes, do not run, except in CI (runSteps).
 // A step that runs too long is stopped and fails (LIMIT_MINUTES).
 // The timing gates are not part of it; `pnpm test:perf` runs them.
 // `pnpm check:fast` (`--fast`) skips the browser tests, and the server's tests
 // unless the branch changes something they load (scripts/server-tests.ts);
 // agents run it when they finish a change. Run the full `pnpm check` before a PR.
+// `pnpm check:static` (`--static`) runs no tests at all.
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,6 +37,9 @@ const OBSERVE_HINT =
   "A failing test your change has nothing to do with? Do not chase it: before you run the tests again, run\n" +
   '  pnpm flaky:observe --note "<一兩句：為什麼看起來無關、順手看到的線索>" "<part of the test name>"\n' +
   "It runs the test alone and, if it passes, records it on the test's flaky issue if it has one (docs/agents/testing.md, 本機遇到時).";
+
+/** Shown when the tests were left out (runSteps). */
+const SKIPPED_NOTE = "The tests did not run. Fix the above, then run this check again.";
 
 /** Shown right below the format step's output, in CI too: oxfmt does not know this repo's command. */
 const FORMAT_HINT = "Run `pnpm format` to fix it, then run this check again.";
@@ -101,6 +106,9 @@ export const STEPS: readonly Step[] = [
   },
 ];
 
+/** The steps of `pnpm check:static`: everything but the tests, about ten seconds in all. */
+export const STATIC_STEPS: readonly Step[] = STEPS.filter((step) => step.name !== "test");
+
 /** The steps of `pnpm check:fast`, with the server's tests or without. */
 export const fastSteps = ({ serverTests }: { readonly serverTests: boolean }): readonly Step[] =>
   STEPS.map((step) =>
@@ -127,6 +135,8 @@ export type StepResult = {
   readonly output: string;
   /** Set when the step ran into the limit: the limit, and the test files running then. */
   readonly stopped?: { readonly limitMinutes: number; readonly running: readonly string[] };
+  /** Set when the step did not run, because one before it failed. */
+  readonly skipped?: true;
 };
 
 const MAX_LINES_PER_STEP = 150;
@@ -153,6 +163,25 @@ const run = async (step: Step, limitMinutes: number): Promise<StepResult> => {
   });
   if (!timedOut) return { step, ok: code === 0, output };
   return { step, ok: false, output, stopped: { limitMinutes, running: await runningTestFiles() } };
+};
+
+/**
+ * Runs `steps` in order, going on after one that fails so that a report lists
+ * everything there is to fix. The tests are the exception: they take minutes,
+ * and have to run again after the fix anyway. In CI they do run, because
+ * another round there costs more than the tests do.
+ */
+export const runSteps = async (
+  steps: readonly Step[],
+  runStep: (step: Step) => Promise<StepResult>,
+  ci: boolean,
+): Promise<readonly StepResult[]> => {
+  const results: StepResult[] = [];
+  for (const step of steps) {
+    const skip = !ci && step.name === "test" && results.some((result) => !result.ok);
+    results.push(skip ? { step, ok: false, output: "", skipped: true } : await runStep(step));
+  }
+  return results;
 };
 
 const truncate = (text: string): string => {
@@ -183,7 +212,7 @@ const details = ({ step, output, stopped }: StepResult): string => {
 
 /** The report `pnpm check` prints: one line when everything passes, otherwise each failure's output. */
 export const report = (results: readonly StepResult[], name = "pnpm check", ci = false): string => {
-  const failed = results.filter((result) => !result.ok);
+  const failed = results.filter((result) => !result.ok && !result.skipped);
   if (failed.length === 0) {
     return `${name} passed (${results.map((result) => result.step.name).join(", ")})`;
   }
@@ -196,7 +225,24 @@ export const report = (results: readonly StepResult[], name = "pnpm check", ci =
   // A run that was stopped wrote no list of failed tests for flaky:observe to read.
   const testsFailed = failed.some(({ step, stopped }) => step.name === "test" && !stopped);
   const hints = !ci && testsFailed ? [OBSERVE_HINT] : [];
+  if (results.some((result) => result.skipped)) hints.push(SKIPPED_NOTE);
   return [...sections, ...hints, `${name} failed: ${names}`].join("\n\n");
+};
+
+type Check = { readonly name: string; readonly steps: readonly Step[]; readonly note?: string };
+
+/** Which check the command line asks for. */
+const requested = (argv: readonly string[]): Check => {
+  if (argv.includes("--static")) return { name: "pnpm check:static", steps: STATIC_STEPS };
+  if (!argv.includes("--fast")) return { name: "pnpm check", steps: STEPS };
+  const serverTests = needsServerTests(changedSinceMain(ROOT));
+  return {
+    name: "pnpm check:fast",
+    steps: fastSteps({ serverTests }),
+    ...(serverTests
+      ? {}
+      : { note: "Server tests skipped: this branch changes nothing they load." }),
+  };
 };
 
 const main = async (): Promise<void> => {
@@ -206,19 +252,12 @@ const main = async (): Promise<void> => {
     process.exitCode = 1;
     return;
   }
-  const fast = process.argv.includes("--fast");
-  const results: StepResult[] = [];
-  const serverTests = !fast || needsServerTests(changedSinceMain(ROOT));
-  const steps = fast ? fastSteps({ serverTests }) : STEPS;
-  for (const step of steps) results.push(await run(step, limit.minutes));
+  const ci = runsInCi(process.env["CI"]);
+  const { name, steps, note } = requested(process.argv);
+  const results = await runSteps(steps, (step) => run(step, limit.minutes), ci);
   const ok = results.every((result) => result.ok);
-  const name = fast ? "pnpm check:fast" : "pnpm check";
-  (ok ? process.stdout : process.stderr).write(
-    `${report(results, name, runsInCi(process.env["CI"]))}\n`,
-  );
-  if (!serverTests) {
-    process.stdout.write("Server tests skipped: this branch changes nothing they load.\n");
-  }
+  (ok ? process.stdout : process.stderr).write(`${report(results, name, ci)}\n`);
+  if (note !== undefined) process.stdout.write(`${note}\n`);
   process.exitCode = ok ? 0 : 1;
 };
 

@@ -248,6 +248,73 @@
   }
 }
 
+/* A few choices one above another, each with what it comes to. */
+.settings-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.settings-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  font: var(--ui-touch-small);
+  cursor: pointer;
+
+  &:hover:not(:has(:disabled)) {
+    background: var(--label);
+  }
+
+  &:has(:disabled) {
+    border-color: var(--line);
+    color: var(--ink-faint);
+    cursor: default;
+  }
+
+  &:has(:focus-visible) {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  & input {
+    flex: none;
+    /* In the middle of the first line. */
+    font: inherit;
+    block-size: 1lh;
+    margin: 0;
+    accent-color: var(--ink);
+    outline: none;
+    cursor: inherit;
+  }
+
+  & > span {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+  }
+}
+
+.settings-option-example {
+  font: var(--ui-body);
+  color: var(--ink-quote);
+  overflow-wrap: anywhere;
+
+  :disabled + span > & {
+    color: inherit;
+  }
+}
+
+/* What the settings above it come to. */
+.settings-outcome {
+  padding-block: var(--space-5);
+  border-block-start: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
 .settings-version {
   color: var(--ink-quote);
 }
@@ -255,7 +322,8 @@
 /* As touch.css, which is loaded before this. */
 @media (pointer: coarse) {
   .settings-box,
-  .settings-choice {
+  .settings-choice,
+  .settings-option {
     font: var(--ui-touch);
   }
 }

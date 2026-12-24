@@ -1,8 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import type { MouseEvent, Ref } from "react";
 import { shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
+import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { platform } from "../../editor/view/index.ts";
-import { BackIcon, PlusIcon, SearchIcon, TasksIcon } from "../icons.tsx";
+import { BackIcon, CalendarIcon, PlusIcon, SearchIcon, TasksIcon } from "../icons.tsx";
+import { TodayLink } from "./today.tsx";
 
 /**
  * 搜尋 in the sidebar, under the vault menu (AppShell in
@@ -17,7 +19,15 @@ export const SearchEntry = (props: { readonly onOpen: () => void }) => (
   </button>
 );
 
-/** 任務 in the sidebar, under 搜尋: opens the task page (任務頁), and is the current item there. */
+/** 今天 in the sidebar, under 搜尋: opens today, and is the current item there. */
+export const TodayEntry = (props: { readonly clock: Clock }) => (
+  <TodayLink clock={props.clock} className="sidebar-entry">
+    <CalendarIcon />
+    今天
+  </TodayLink>
+);
+
+/** 任務 in the sidebar, under 今天: opens the task page (任務頁), and is the current item there. */
 export const TasksEntry = () => (
   <Link to="/tasks" className="sidebar-entry">
     <TasksIcon />

@@ -86,11 +86,12 @@ const add = async (...names: readonly string[]) => {
 };
 
 describe("getting to the task page", () => {
-  test("任務 under 搜尋 in the sidebar opens it, and is then the current one", async () => {
+  test("任務 under 今天 in the sidebar opens it, and is then the current one", async () => {
     const { router } = await openApp({}, "/");
     const entry = page.getByRole("complementary").getByRole("link", { name: "任務" });
     expect(textsOf(".sidebar-head > .sidebar-entry").map((text) => text?.slice(0, 2))).toEqual([
       "搜尋",
+      "今天",
       "任務",
     ]);
     expect(entry.element().getAttribute("aria-current")).toBeNull();

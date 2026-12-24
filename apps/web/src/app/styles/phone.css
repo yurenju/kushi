@@ -384,6 +384,7 @@
   }
 
   & .daily-tasks,
+  & .day-note-place,
   & .kushi-editor {
     padding-inline: var(--space-5);
   }

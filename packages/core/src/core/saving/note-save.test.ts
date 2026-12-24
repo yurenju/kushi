@@ -4,7 +4,16 @@ import { notePath } from "../vault/vault-contract.ts";
 import type { NotePath } from "../vault/note-path.ts";
 import type { MemoryVault } from "../vault/memory-vault.ts";
 import { panic } from "../../lib/result/index.ts";
-import { decideSave, openForEditing, restoreNote, saveNote, type SavedNote } from "./note-save.ts";
+import { filesIn } from "../vault/file-tree.ts";
+import {
+  decideSave,
+  makeNote,
+  notWritten,
+  openForEditing,
+  restoreNote,
+  saveNote,
+  type SavedNote,
+} from "./note-save.ts";
 
 /** 10 December, 09:05, in local time. */
 const at = new Date(2026, 11, 10, 9, 5);
@@ -186,5 +195,60 @@ describe("putting back a note deleted or moved outside Kushi (存回原處)", ()
     const result = await restoreNote(vault, saved, "二\n", at);
     expect(result._tag === "Err" && result.error._tag).toBe("VaultAccessFailed");
     expect(vault.textOf("a.md")).toBeUndefined();
+  });
+});
+
+describe("making a note only once something is written in it", () => {
+  const nothingYet = notWritten(notePath("日記/2026-12-23.md"));
+
+  test("creates the file and the folders above it, with what was written", async () => {
+    const vault = createMemoryVault({ name: "v", files: {} });
+    const result = await makeNote(vault, nothingYet, "早安\n", at);
+    expect(vault.textOf("日記/2026-12-23.md")).toBe("早安\n");
+    expect(result).toEqual({
+      _tag: "Ok",
+      value: {
+        _tag: "Saved",
+        saved: {
+          ...nothingYet,
+          text: "早安\n",
+          version: vault.versionOf("日記/2026-12-23.md"),
+        },
+      },
+    });
+  });
+
+  test("keeps both when another was made there meanwhile", async () => {
+    const vault = createMemoryVault({ name: "v", files: { "日記/2026-12-23.md": "別處的\n" } });
+    const result = await makeNote(vault, nothingYet, "這裡的\n", at);
+    expect(vault.textOf("日記/2026-12-23.md")).toBe("別處的\n");
+    expect(vault.textOf("日記/2026-12-23（Kushi 衝突 12-10 09.05）.md")).toBe("這裡的\n");
+    expect(result._tag === "Ok" && result.value._tag).toBe("KeptBoth");
+  });
+
+  test("takes the one made there meanwhile for its own when it says the same", async () => {
+    const vault = createMemoryVault({ name: "v", files: { "日記/2026-12-23.md": "一樣\n" } });
+    const result = await makeNote(vault, nothingYet, "一樣\n", at);
+    expect(result).toEqual({
+      _tag: "Ok",
+      value: {
+        _tag: "Saved",
+        saved: {
+          ...nothingYet,
+          text: "一樣\n",
+          version: vault.versionOf("日記/2026-12-23.md"),
+        },
+      },
+    });
+    const listed = await vault.listTree();
+    expect(listed._tag === "Ok" && filesIn(listed.value)).toHaveLength(1);
+  });
+
+  test("fails, creating nothing, when writes fail", async () => {
+    const vault = createMemoryVault({ name: "v", files: {} });
+    vault.failWrites(true);
+    const result = await makeNote(vault, nothingYet, "早安\n", at);
+    expect(result._tag === "Err" && result.error._tag).toBe("VaultAccessFailed");
+    expect(vault.textOf("日記/2026-12-23.md")).toBeUndefined();
   });
 });

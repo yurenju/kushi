@@ -179,6 +179,7 @@ export const createTaskStore = (options: {
           match(error, {
             AlreadyExists: () => "changed" as const,
             FileNotFound: () => "failed" as const,
+            NoteTooLarge: () => "failed" as const,
             VaultAccessFailed: () => "failed" as const,
           }),
       });

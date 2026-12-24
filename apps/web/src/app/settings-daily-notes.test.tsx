@@ -153,6 +153,73 @@ describe("the folder of the daily notes", () => {
   });
 });
 
+describe("the subfolders of new daily notes", () => {
+  const rule = (name: string) => section().getByRole("radio", { name, exact: true });
+  /** Each choice: its name, and today's note by it. */
+  const choices = () =>
+    Array.from(document.querySelectorAll(".settings-option"), (each) =>
+      Array.from(each.querySelectorAll("span > span"), ({ textContent }) => textContent),
+    );
+  const today = () => section().getByText(/^今天的筆記/);
+
+  test("are none until chosen; each choice says where today's note goes by it", async () => {
+    const { vault } = await openOn(
+      vaultOf({ "日記/2026/2026-12-23.md": "", "專案/日誌/a.md": "" }),
+    );
+    await expect.element(rule("不分")).toBeChecked();
+    expect(choices()).toEqual([
+      ["不分", "2026-12-23.md"],
+      ["依年", "2026/2026-12-23.md"],
+      ["依年月", "2026/2026-12/2026-12-23.md"],
+    ]);
+    await expect.element(today()).not.toBeInTheDocument();
+    await choose("專案/日誌");
+    await expect.element(today()).toMatchTextContent("今天的筆記會是 專案/日誌/2026-12-23.md");
+    await userEvent.click(rule("依年月"));
+    await expect.element(rule("依年月")).toBeChecked();
+    await expect
+      .element(today())
+      .toMatchTextContent("今天的筆記會是 專案/日誌/2026/2026-12/2026-12-23.md");
+    expect(choices()[1]).toEqual(["依年", "專案/日誌/2026/2026-12-23.md"]);
+    expect(stored(vault)).toMatchObject({
+      dailyNotes: { folder: "專案/日誌", subfolders: "month" },
+    });
+    // From the keyboard too.
+    await userEvent.keyboard("{ArrowUp}");
+    await expect.element(rule("依年")).toBeChecked();
+    await expect.element(rule("依年")).toHaveFocus();
+    expect(stored(vault)).toMatchObject({ dailyNotes: { subfolders: "year" } });
+  });
+
+  test("changed, leave the notes there are: today's is said to be where it is", async () => {
+    const { vault } = await openOn(vaultOf({ [SETTINGS]: settingsText() }));
+    await expect.element(today()).toMatchTextContent("今天的筆記在 日記/2026/2026-12-23.md");
+    await userEvent.click(rule("依年月"));
+    await expect.element(rule("依年月")).toBeChecked();
+    await expect.element(today()).toMatchTextContent("今天的筆記在 日記/2026/2026-12-23.md");
+    expect(vault.textOf("日記/2026/2026-12-23.md")).toBe("");
+  });
+
+  test("not written, stay as the file has them, and say so", async () => {
+    const { vault } = await openOn(vaultOf({ [SETTINGS]: settingsText() }));
+    await expect.element(rule("不分")).toBeEnabled();
+    vault.failWrites(true);
+    await userEvent.click(rule("依年"));
+    await expect.element(page.getByText("設定沒有存進去。")).toBeVisible();
+    await expect.element(rule("不分")).toBeChecked();
+    vault.failWrites(false);
+    await userEvent.click(page.getByRole("button", { name: "再試一次" }));
+    await expect.element(rule("依年")).toBeChecked();
+  });
+
+  test("cannot be chosen while the settings cannot be read", async () => {
+    await openOn(vaultOf({ [SETTINGS]: "{ 壞了" }));
+    await expect.element(section().getByRole("alert")).toBeVisible();
+    await expect.element(rule("依年")).toBeDisabled();
+    await expect.element(today()).not.toBeInTheDocument();
+  });
+});
+
 describe("a settings file that must not be written", () => {
   test.each([
     ["of a newer version", '{"version":2}', /較新版本的 Kushi/],
@@ -232,7 +299,11 @@ test("the first write failed on a real folder leaves no file behind, and goes th
     await settings.setDailyNotesFolder(notePath("日記"));
     expect(notices.list().map(({ text }) => text)).toEqual(["設定沒有存進去。"]);
     await settings.read();
-    expect(settings.getSnapshot()).toEqual({ dailyNotesFolder: undefined, off: undefined });
+    expect(settings.getSnapshot()).toEqual({
+      dailyNotesFolder: undefined,
+      subfolders: "none",
+      off: undefined,
+    });
     await settings.setDailyNotesFolder(notePath("日記"));
     expect(notices.list()).toEqual([]);
     expect(settings.getSnapshot().dailyNotesFolder).toBe("日記");
@@ -305,6 +376,12 @@ test.runIf(inChromium)(
       }
     };
     large(".settings-page button");
+    large(".settings-option");
+    await userEvent.click(section().getByRole("radio", { name: "依年月" }));
+    await expect
+      .element(section().getByText(/^今天的筆記/))
+      .toMatchTextContent("今天的筆記在 日記/2026/2026-12-23.md");
+    expect(stored(vault)).toMatchObject({ dailyNotes: { subfolders: "month" } });
     await userEvent.click(folderBox());
     await expect.element(option("專案")).toBeVisible();
     // The page's own heading is hidden on a phone; the dialog's is not, and stands clear of the box.

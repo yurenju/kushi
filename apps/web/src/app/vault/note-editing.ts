@@ -1,13 +1,12 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+/**
+ * Editing a note and saving it: the editor on the note's file, when it is
+ * written, and what comes of a file changed, gone or too large meanwhile.
+ */
 import {
-  type InvalidNotePath,
-  isNote,
   nameOf,
   type NoteFile,
   type NotePath,
   type NoteTooLarge,
-  parseNotePath,
   sameVersion,
   type Vault,
   withoutNoteExtension,
@@ -17,6 +16,8 @@ import {
   type AutosaveGroup,
   type Clock,
   createAutosave,
+  makeNote,
+  notWritten,
   openForEditing,
   restoreNote,
   type SavedNote,
@@ -30,43 +31,15 @@ import {
   type LinkFiles,
   mountEditor,
 } from "../../editor/view/index.ts";
-import {
-  type AsyncResult,
-  err,
-  gen,
-  match,
-  ok,
-  type Result,
-  unreachable,
-} from "@kushi/core/lib/result/index.ts";
-import { weekdayOf } from "@kushi/core/core/tasks/index.ts";
-import { DailyTasks } from "../tasks/daily-tasks.tsx";
-import { type Notices, useNotices } from "../notice/notices.ts";
-import { type ComingBackCheck, useComingBack } from "../vault/coming-back.ts";
-import type { OpenNote, OpenNotes, Unwritten } from "../vault/open-notes.ts";
-import { NoteName, type NoteNameHandle } from "../vault/note-name.tsx";
-import { afterPaint } from "../vault/after-paint.ts";
-import { createLinkOpener } from "../vault/link-opener.ts";
-import { type Moves, useMoves } from "../vault/moves.ts";
-import { useRecentNotes } from "../vault/recent-notes.ts";
-import { useSaving } from "../vault/saving-context.ts";
-import { useVaultListing } from "../vault/vault-listing.ts";
-import { useDailyNoteDay } from "../vault/use-daily-note-day.ts";
-import { useVault } from "../vault/vault-context.ts";
-import { useRemoteStatus } from "../vault/remote-status.ts";
-import { useHeadingFocus } from "../shell/page-focus.ts";
-import { inPhoneLayout } from "../shell/phone-layout.ts";
-import { reasonLabel } from "../shell/sync-state.ts";
+import { type AsyncResult, match, ok, panic, unreachable } from "@kushi/core/lib/result/index.ts";
+import type { Notices } from "../notice/notices.ts";
 import { typingArea } from "../shell/typing-area.ts";
-import { sizeLabel, type UnsyncedFile } from "@kushi/core/sync/index.ts";
-import {
-  failureOf,
-  fileAt,
-  type Operation,
-  type Recorder,
-} from "@kushi/core/sync/diagnostics/index.ts";
-import { remoteOf, vaultIn } from "../../adapters/remote-vault.ts";
-import { recordingSave, sizeFor, useRecorder } from "../vault/recording.ts";
+import { sizeLabel } from "@kushi/core/sync/index.ts";
+import type { Recorder } from "@kushi/core/sync/diagnostics/index.ts";
+import type { ComingBackCheck } from "./coming-back.ts";
+import { createLinkOpener } from "./link-opener.ts";
+import type { OpenNote, OpenNotes, Unwritten } from "./open-notes.ts";
+import { recordingSave } from "./recording.ts";
 
 type DevEditorModule = typeof import("../dev-editor.ts");
 
@@ -135,14 +108,49 @@ type VaultServices = {
   readonly recorder: Recorder;
 };
 
+/**
+ * A note not made yet: a day with no daily note. Its file is made with the
+ * first save that has something to write.
+ */
+export type NewNote = {
+  /**
+   * Where the note is to be made, or where it was made meanwhile, as the
+   * vault is now; or why there is nowhere to make it.
+   */
+  readonly place: () => Promise<
+    | { readonly _tag: "At"; readonly path: NotePath }
+    | { readonly _tag: "Nowhere"; readonly why: string | undefined }
+  >;
+  /** The note is at `path` now, in the editor still open: made there, or `found` there by `BlankNote.show`. */
+  readonly made: (path: NotePath, found: boolean) => void;
+  /** Told once the editor is there, and with undefined once it goes. */
+  readonly opened: (blank: BlankNote | undefined) => void;
+  /** Nothing is written in the editor any more, nor being composed: what was is taken back. */
+  readonly blankAgain: () => void;
+  /** Opens the note not made yet again, to change what was written. */
+  readonly openAgain: () => void;
+};
+
+/** The editor of a note not made yet, as long as it is blank. */
+export type BlankNote = {
+  /** Whether nothing is typed in it, nor being composed. */
+  readonly isBlank: () => boolean;
+  /**
+   * Turns it into the editor of the note found at `path`, unless something
+   * is typed by the time that is read. Resolves to false when the note
+   * cannot be read.
+   */
+  readonly show: (path: NotePath) => Promise<boolean>;
+};
+
 const saveFailedKey = (path: NotePath) => `save-failed:${path}`;
 
-/** Says the note was not written, until a later try (`retry`, 再試一次) writes it. */
-const showSaveFailed = (notices: Notices, path: NotePath, retry: () => void) =>
+/** Says the note was not written, and `why` when that is known, until a later try (`retry`, 再試一次) writes it. */
+const showSaveFailed = (notices: Notices, path: NotePath, retry: () => void, why = "") =>
   notices.show({
     key: saveFailedKey(path),
     tone: "danger",
-    text: `「${shownName(path)}」沒有存進去。`,
+    text: `「${shownName(path)}」沒有存進去。${why}`,
     actions: [{ label: "再試一次", run: retry }],
   });
 
@@ -184,11 +192,11 @@ const showGone = (
   });
 
 /**
- * Where a note's file stands for its saving: `there`; `gone` (deleted or
+ * Where a note's file stands for its saving: `notMade` yet; `there`; `gone` (deleted or
  * moved outside Kushi), waiting for the person to choose; `puttingBack`,
  * chosen 存回原處; or `dropped`, chosen 關閉, so nothing is written again.
  */
-type Whereabouts = "there" | "gone" | "puttingBack" | "dropped";
+type Whereabouts = "notMade" | "there" | "gone" | "puttingBack" | "dropped";
 
 /** The caret at `position`, or as near it as `note` has: on its line, or its last. */
 const caretNear = (note: NoteText, position: Position) => {
@@ -244,13 +252,26 @@ const catchUpCopy = async (
  * or moved outside Kushi is not written again until the person chooses:
  * put it back where it was (存回原處), or let the changes go (關閉).
  *
+ * A note not made yet (`newNote` in place of `file`) starts empty and is
+ * made by the first save with something to write; the editor goes on as it
+ * is. Closed before that worked, what was written is there when it is
+ * opened again.
+ *
  * Coming back to Kushi reads the file again: a new version replaces the
  * editor's text when it has no changes not yet written (with changes, the
  * next save keeps both), and a file that is gone says so at once.
  */
-const editAndSave = (
+export const editAndSave = (
   host: HTMLElement,
-  { vault, path: openedAt, file }: { vault: Vault; path: NotePath; file: NoteFile },
+  {
+    vault,
+    path: openedAt,
+    file,
+    newNote,
+  }: { readonly vault: Vault; readonly path: NotePath } & (
+    | { readonly file: NoteFile; readonly newNote?: undefined }
+    | { readonly file?: undefined; readonly newNote: NewNote }
+  ),
   {
     autosaves,
     clock,
@@ -270,7 +291,8 @@ const editAndSave = (
 ): (() => void) => {
   /** Where the note's file is: where it was opened, until Kushi moves it (`OpenNote.movedTo`). */
   let path = openedAt;
-  const opened = openForEditing(path, file);
+  const opened =
+    file === undefined ? { text: "", saved: notWritten(path) } : openForEditing(path, file);
   const links = createLinkOpener({
     files: linkFiles,
     provisional: filesProvisional,
@@ -279,18 +301,20 @@ const editAndSave = (
     notices,
   });
   // The editor reads the images the note embeds from the vault, by path.
-  const editorOptions = {
+  const editorOptions = () => ({
     linkFiles,
     images: { files: linkFiles, notePath: path, read: vault.readBytes },
     onUpFromTop: focusNoteName,
     onOpenLink: links.open,
     typingArea,
     ...devEditorOptions,
-  };
-  // Changes the note was closed with, over the size limit: the editor starts from them and writes them.
-  const handed = openNotes.takeUnwritten(path);
-  handed?.release();
-  let view = mountEditor(host, handed?.text ?? opened.text, editorOptions);
+  });
+  // Changes the note was closed with, not written: the editor starts from them and writes them.
+  const taken = openNotes.takeUnwritten(path);
+  taken?.release();
+  // Another program may have made the note since, just as it was written here.
+  const handed = taken?.text === opened.text ? undefined : taken;
+  let view = mountEditor(host, handed?.text ?? opened.text, editorOptions());
   let hideInDev = showInDev(view);
   let saved = handed?.saved ?? opened.saved;
   /**
@@ -299,10 +323,10 @@ const editAndSave = (
    */
   let relinked: string | undefined;
   /** Whether the changes are over the size limit, as far as is known: the last write said so. */
-  let overLimit = handed !== undefined;
-  /** The changes kept for the next editor on the note, once closed over the limit. */
+  let overLimit = handed !== undefined && file !== undefined;
+  /** The changes kept for the next editor on the note, once closed over the limit or before it was made. */
   let kept: Unwritten | undefined;
-  let whereabouts: Whereabouts = "there";
+  let whereabouts: Whereabouts = newNote === undefined ? "there" : "notMade";
   /** Writes wait while the file moves (`OpenNote.hold`). */
   let holding = false;
   /** The editor's text when it went; until then the editor has it. */
@@ -329,7 +353,7 @@ const editAndSave = (
     unsubscribe();
     hideInDev();
     view.destroy();
-    view = mountEditor(host, text, editorOptions);
+    view = mountEditor(host, text, editorOptions());
     hideInDev = showInDev(view);
     unsubscribe = view.onTextChange(autosave.changed);
     if (!focused) return;
@@ -337,17 +361,37 @@ const editAndSave = (
     view.select(caretNear(view.state().note, focus));
   };
 
-  const failed = () => {
-    showSaveFailed(notices, path, () => void tracked.flush());
+  const failed = (why?: string) => {
+    // The next editor has the changes: what comes of them is its to say.
+    if (whereabouts === "dropped") return true;
+    showSaveFailed(notices, path, () => void tracked.flush(), why);
     return false;
   };
 
-  /** Closed over the limit, the changes wait for the note to open again, to be cut down there. */
+  /**
+   * Closed over the limit, the changes wait for the note to open again, to
+   * be cut down there. Closed before the note was made, what was written
+   * waits too: there is no file to find it missing from.
+   */
   const keepForNextEditor = () => {
-    if (closedWith === undefined || kept !== undefined || !overLimit) return;
-    if (whereabouts !== "there") return;
-    kept = { text: closedWith, saved, release: () => tracked.drop() };
+    if (closedWith === undefined || kept !== undefined) return;
+    const waits =
+      whereabouts === "notMade" ? closedWith !== "" : whereabouts === "there" && overLimit;
+    if (!waits) return;
+    const release = () => {
+      // The next editor writes them, also when this one is trying to.
+      whereabouts = "dropped";
+      tracked.drop();
+    };
+    kept = {
+      text: closedWith,
+      saved,
+      release,
+    };
     openNotes.keepUnwritten(path, kept);
+  };
+  const forgetKept = () => {
+    if (kept !== undefined) openNotes.forgetUnwritten(path, kept);
   };
 
   /** Over the vault's size limit: tried again with the next change. */
@@ -355,7 +399,9 @@ const editAndSave = (
     overLimit = true;
     // Closed before a write was tried, the last one says so.
     keepForNextEditor();
-    showTooLarge(notices, path, limit, () => open(path));
+    showTooLarge(notices, path, limit, () =>
+      whereabouts === "notMade" ? newNote?.openAgain() : open(path),
+    );
     return false;
   };
 
@@ -422,10 +468,19 @@ const editAndSave = (
     });
   };
 
-  /** Both versions are kept: show the outside one, and say where Kushi's went. */
-  const keptBoth = async (outside: SavedNote, copy: SavedNote): Promise<boolean> =>
-    match(await catchUpCopy(vault, copy, textNow, { clock, recorder }), {
-      Ok: ({ value: inCopy }) => {
+  /**
+   * Both versions are kept: show the outside one, and say where Kushi's
+   * went. A word being composed is let end first, and goes there too;
+   * what is typed already does not wait for it.
+   */
+  const keptBoth = async (outside: SavedNote, copy: SavedNote): Promise<boolean> => {
+    const caughtUp = await catchUpCopy(vault, copy, textNow, { clock, recorder });
+    return match(caughtUp, {
+      Ok: async ({ value: inCopy }) => {
+        if (closedWith === undefined && view.composing()) {
+          await view.settled();
+          return keptBoth(outside, inCopy);
+        }
         saved = outside;
         if (closedWith === undefined) showInstead(outside.text);
         else closedWith = outside.text;
@@ -433,8 +488,9 @@ const editAndSave = (
         showKeptBoth(notices, path, inCopy.path);
         return true;
       },
-      Err: failed,
+      Err: async () => failed(),
     });
+  };
 
   /** Writes the editor's text to the file, or puts the file back (存回原處). */
   const write = async (puttingBack: boolean): Promise<boolean> => {
@@ -443,7 +499,7 @@ const editAndSave = (
       Ok: ({ value }) => {
         notices.dismiss(saveFailedKey(path));
         overLimit = false;
-        if (kept !== undefined) openNotes.forgetUnwritten(path, kept);
+        forgetKept();
         if (puttingBack) {
           whereabouts = "there";
           relistVault();
@@ -470,7 +526,68 @@ const editAndSave = (
             return gone(true);
           },
           NoteTooLarge: tooLarge,
-          VaultAccessFailed: failed,
+          VaultAccessFailed: () => failed(),
+        }),
+    });
+  };
+
+  /** The note not made yet goes to `to`: another place was chosen, or it was made there meanwhile. */
+  const makeAt = (to: NotePath) => {
+    if (to === path) return;
+    notices.dismiss(saveFailedKey(path));
+    forgetKept();
+    moveTo(to);
+    if (kept === undefined) return;
+    // The next editor writes to where it goes now.
+    kept = { ...kept, saved };
+    openNotes.keepUnwritten(path, kept);
+  };
+
+  /** Whether the vault is making the note: what is found there may be what was written here. */
+  let making = false;
+
+  /** Makes the note, once there is something to write in it. */
+  const make = async ({ place, made, blankAgain }: NewNote): Promise<boolean> => {
+    /** Whether there is nothing to make after all: all of it deleted again, or the next editor has it. */
+    const nothing = () => {
+      if (whereabouts === "notMade" && textNow() !== "") return false;
+      notices.dismiss(saveFailedKey(path));
+      return true;
+    };
+    if (nothing()) {
+      if (closedWith === undefined && !view.composing()) blankAgain();
+      return true;
+    }
+    const where = await place();
+    if (nothing()) return true;
+    if (where._tag === "Nowhere") return failed(where.why);
+    makeAt(where.path);
+    const save = recordingSave(recorder, makeNote);
+    making = true;
+    const result = await save(vault, saved, textNow(), clock.now());
+    making = false;
+    return match(result, {
+      Ok: ({ value }) => {
+        notices.dismiss(saveFailedKey(path));
+        forgetKept();
+        if (whereabouts === "notMade") whereabouts = "there";
+        if (closedWith === undefined) made(path, false);
+        return match(value, {
+          Saved: ({ saved: now, modifiedAt }) => {
+            saved = now;
+            overLimit = false;
+            noteWritten(path, now.version, modifiedAt);
+            relistVault();
+            return true;
+          },
+          KeptBoth: ({ saved: outside, copy }) => keptBoth(outside, copy),
+        });
+      },
+      Err: ({ error }) =>
+        match(error, {
+          FileNotFound: () => failed(),
+          NoteTooLarge: tooLarge,
+          VaultAccessFailed: () => failed(),
         }),
     });
   };
@@ -481,6 +598,8 @@ const editAndSave = (
       // Still pending: written once the move is over, at the path it moved to.
       if (holding) return false;
       switch (whereabouts) {
+        case "notMade":
+          return make(newNote ?? panic("a note not made that cannot be"));
         case "there":
           return write(false);
         case "puttingBack":
@@ -520,13 +639,7 @@ const editAndSave = (
         void tracked.flush();
       };
     },
-    movedTo: (to) => {
-      removeOpenNote();
-      path = to;
-      // A move keeps the file's content and version: the next save writes there as usual.
-      saved = { ...saved, path: to };
-      removeOpenNote = addOpenNote(to, thisNote);
-    },
+    movedTo: (to) => moveTo(to),
     pending: autosave.pending,
     deleted: () => {
       whereabouts = "dropped";
@@ -544,8 +657,45 @@ const editAndSave = (
     },
   };
   let removeOpenNote = addOpenNote(path, thisNote);
+  const moveTo = (to: NotePath) => {
+    removeOpenNote();
+    path = to;
+    // A move keeps the file's content and version: the next save writes there as usual.
+    saved = { ...saved, path: to };
+    if (closedWith === undefined) removeOpenNote = addOpenNote(to, thisNote);
+  };
+  const isBlank = () => view.text() === "" && !view.composing();
+  newNote?.opened({
+    isBlank,
+    show: async (at) => {
+      const read = await vault.readNote(at);
+      if (closedWith !== undefined || whereabouts !== "notMade" || making || !isBlank())
+        return true;
+      return match(read, {
+        Ok: ({ value }) => {
+          const found = openForEditing(at, value);
+          notices.dismiss(saveFailedKey(path));
+          moveTo(at);
+          saved = found.saved;
+          whereabouts = "there";
+          showInstead(found.text);
+          newNote.made(at, true);
+          return true;
+        },
+        Err: () => false,
+      });
+    },
+  });
+  /** Given up, a composition leaves no change of the text to tell of it. */
+  const onCompositionEnd = () =>
+    void view.settled().then(() => {
+      if (closedWith === undefined && whereabouts === "notMade" && isBlank()) newNote?.blankAgain();
+    });
+  if (newNote !== undefined) host.addEventListener("compositionend", onCompositionEnd);
 
   return () => {
+    host.removeEventListener("compositionend", onCompositionEnd);
+    newNote?.opened(undefined);
     removeOpenNote();
     stopChecking();
     links.close();
@@ -557,261 +707,3 @@ const editAndSave = (
     void tracked.close();
   };
 };
-
-/** The editor on a note, saving as it is edited; another note needs a new key. */
-const NoteEditor = (props: {
-  readonly path: NotePath;
-  readonly file: NoteFile;
-  /** Called once the note can be typed in. */
-  readonly onShown: () => void;
-}) => {
-  const host = useRef<HTMLDivElement>(null);
-  const name = useRef<NoteNameHandle>(null);
-  const vault = useVault();
-  const { autosaves, clock, openNotes } = useSaving();
-  const notices = useNotices();
-  const listing = useVaultListing();
-  const comingBack = useComingBack();
-  const router = useRouter();
-  const recorder = useRecorder();
-  const { path, file, onShown } = props;
-  const dailyOf = useDailyNoteDay(path);
-  useEffect(() => {
-    if (host.current === null) return undefined;
-    const close = editAndSave(
-      host.current,
-      { vault, path, file },
-      {
-        autosaves,
-        clock,
-        notices,
-        relistVault: () => void listing.list(),
-        noteWritten: (at, version, modifiedAt = clock.now().getTime()) =>
-          listing.written(at, modifiedAt, version),
-        linkFiles: { current: listing.files, onChange: listing.subscribe },
-        filesProvisional: listing.provisional,
-        checkOnComingBack: comingBack.checkNote,
-        leave: () => void router.navigate({ to: "/" }),
-        open: (at) => void router.navigate({ to: "/n/$", params: { _splat: at } }),
-        openNotes,
-        addOpenNote: openNotes.add,
-        focusNoteName: () => name.current?.focusAtEnd() ?? false,
-        recorder,
-      },
-    );
-    onShown();
-    return close;
-  }, [
-    vault,
-    path,
-    file,
-    autosaves,
-    clock,
-    openNotes,
-    notices,
-    listing,
-    comingBack,
-    router,
-    recorder,
-    onShown,
-  ]);
-  return (
-    <>
-      <NoteName
-        ref={name}
-        path={path}
-        weekday={dailyOf === undefined ? undefined : weekdayOf(dailyOf)}
-      />
-      {dailyOf !== undefined && <DailyTasks day={dailyOf} clock={clock} />}
-      <div ref={host} className="note-text-host" />
-    </>
-  );
-};
-
-class NotANote {
-  readonly _tag = "NotANote";
-}
-
-/** The note an address names: a valid path to a Markdown file. */
-const noteToOpen = (raw: string): Result<NotePath, InvalidNotePath | NotANote> =>
-  match(parseNotePath(raw), {
-    Ok: ({ value: path }): Result<NotePath, InvalidNotePath | NotANote> =>
-      isNote(path) ? ok(path) : err(new NotANote()),
-    Err: ({ error }) => err(error),
-  });
-
-/**
- * Reads the note the address names, once the notes being left are written,
- * so it reads what was just typed in them. In the phone layout, where
- * folders are moved from pages of their own and back leads to the notes
- * before them, a note no longer there that Kushi moved is read where it is
- * now (`moved`); a computer says it is not there.
- */
-const openNote = (
-  vault: Vault,
-  autosaves: AutosaveGroup,
-  moves: Moves,
-  raw: string,
-  operation: Operation<"NoteOpened">,
-) =>
-  gen(async function* () {
-    const path = yield* noteToOpen(raw);
-    operation.step("save");
-    await autosaves.flush();
-    operation.step("read");
-    const reading = vaultIn(vault, operation.id);
-    const read = await reading.readNote(path);
-    if (read._tag === "Err" && read.error._tag === "FileNotFound" && inPhoneLayout()) {
-      for (const place of moves.placesOf(path)) {
-        const there = await reading.readNote(place);
-        if (there._tag === "Ok") return { path: place, file: there.value, moved: true };
-      }
-    }
-    return { path, file: yield* read, moved: false };
-  });
-
-type Loaded =
-  | { readonly _tag: "Loading" }
-  | {
-      readonly _tag: "Opened";
-      readonly path: NotePath;
-      readonly file: NoteFile;
-      readonly onShown: () => void;
-    }
-  | { readonly _tag: "NotFound" }
-  | { readonly _tag: "Unreadable" };
-
-/**
- * A file the sync to the folder on this computer left out for being too
- * large, opened: it is only in that folder, and other devices do not see it.
- */
-const OnlyOnThisComputer = (props: { readonly file: UnsyncedFile; readonly folder: string }) => {
-  const heading = useHeadingFocus<HTMLHeadingElement>();
-  return (
-    <div className="main-hint main-hint-file">
-      <h1 ref={heading} className="main-hint-name">
-        {props.file.path.split("/").at(-1)}
-      </h1>
-      <p>
-        {reasonLabel(props.file.reason)}，沒有同步到伺服器。
-        <br />
-        只在這台電腦上的「{props.folder}」目錄裡，別的裝置看不到。
-      </p>
-    </div>
-  );
-};
-
-/** What the page says in the note's place when it cannot be opened: the page's heading. */
-const NoNote = (props: { readonly children: string }) => {
-  const heading = useHeadingFocus<HTMLHeadingElement>();
-  return (
-    <div className="main-hint">
-      <h1 ref={heading}>{props.children}</h1>
-    </div>
-  );
-};
-
-/** The note at `/n/<note path>` (ADR 0004), in the editor. */
-const NotePage = () => {
-  const vault = useVault();
-  const { autosaves } = useSaving();
-  const recentNotes = useRecentNotes();
-  const moves = useMoves();
-  const router = useRouter();
-  const remote = useRemoteStatus(vault);
-  const recorder = useRecorder();
-  const { startup } = Route.useRouteContext();
-  const { _splat: raw = "" } = Route.useParams();
-  const [loaded, setLoaded] = useState<{ readonly raw: string; readonly state: Loaded }>({
-    raw,
-    state: { _tag: "Loading" },
-  });
-
-  useEffect(() => {
-    let live = true;
-    startup.noteOpening(raw);
-    const status = remoteOf(vault);
-    const operation = recorder.start("NoteOpened");
-    /** Set once the note can be typed in: tells it was opened without waiting for the screen. */
-    let painted: (() => void) | undefined;
-    const named = noteToOpen(raw);
-    /** Where the note is, for what is recorded; nothing when the address names none. */
-    const at = named._tag === "Ok" ? { path: fileAt(named.value) } : {};
-    void openNote(vault, autosaves, moves, raw, operation).then((read) => {
-      if (!live) return;
-      if (read._tag === "Err") {
-        operation.end({ outcome: "failed", ...at, ...failureOf(read.error) });
-        startup.noteShown(false);
-      }
-      if (read._tag === "Ok" && read.value.moved) {
-        operation.end({ outcome: "moved", ...at });
-        // Its own address opens it.
-        void router.navigate({
-          to: "/n/$",
-          params: { _splat: read.value.path },
-          replace: true,
-        });
-        return;
-      }
-      operation.step("render");
-      const state = match(read, {
-        Ok: ({ value: { path, file } }): Loaded => ({
-          _tag: "Opened",
-          path,
-          file,
-          onShown: () => {
-            painted ??= afterPaint(() =>
-              operation.end({
-                outcome: "opened",
-                path: fileAt(path, sizeFor(operation, file.text)),
-                from: status === undefined ? "folder" : status.noteFrom?.(file),
-              }),
-            );
-            startup.noteShown(true);
-          },
-        }),
-        Err: ({ error }): Loaded =>
-          match(error, {
-            InvalidNotePath: () => ({ _tag: "NotFound" }),
-            NotANote: () => ({ _tag: "NotFound" }),
-            FileNotFound: () => ({ _tag: "NotFound" }),
-            NotUtf8: () => ({ _tag: "Unreadable" }),
-            VaultAccessFailed: () => ({ _tag: "Unreadable" }),
-          }),
-      });
-      // However it was opened (the tree, a link, the quick switcher, the app loaded again).
-      if (state._tag === "Opened") recentNotes.opened(state.path);
-      setLoaded({ raw, state });
-    });
-    return () => {
-      live = false;
-      painted?.();
-      // Only when it was not there yet: an operation ends once.
-      operation.end({ outcome: "left", ...at });
-    };
-  }, [vault, autosaves, moves, router, recentNotes, raw, recorder, startup]);
-
-  // Until this path is read, show nothing rather than the previous note.
-  const state = loaded.raw === raw ? loaded.state : { _tag: "Loading" as const };
-  switch (state._tag) {
-    case "Loading":
-      return null;
-    case "Opened":
-      return <NoteEditor key={raw} path={state.path} file={state.file} onShown={state.onShown} />;
-    case "NotFound": {
-      const tooLarge = remote?.unsynced?.find(
-        (file) => file.path === raw && file.reason._tag === "TooLarge",
-      );
-      if (tooLarge !== undefined && remote?.localFolder !== undefined) {
-        return <OnlyOnThisComputer file={tooLarge} folder={remote.localFolder} />;
-      }
-      return <NoNote key={raw}>找不到筆記</NoNote>;
-    }
-    case "Unreadable":
-      return <NoNote key={raw}>打不開這篇筆記。</NoNote>;
-    default:
-      return unreachable(state);
-  }
-};
-
-export const Route = createFileRoute("/n/$")({ component: NotePage });

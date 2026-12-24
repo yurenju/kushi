@@ -48,6 +48,7 @@ import {
 import {
   type AsyncResult,
   err,
+  mapError,
   ok,
   type Result,
   unreachable,
@@ -191,8 +192,13 @@ const refusal = (error: VersionConflict | FileNotFound | RequestError) => {
 const writeError = (error: VersionConflict | FileNotFound | TooLarge | RequestError) =>
   error._tag === "TooLarge" ? new NoteTooLarge(error.path, error.limit) : refusal(error);
 
-const createError = (error: AlreadyExists | FileNotFound | TooLarge | RequestError) =>
+/** A folder's creation refused, as the vault names it. */
+const createFolderError = (error: AlreadyExists | FileNotFound | RequestError) =>
   error._tag === "AlreadyExists" || error._tag === "FileNotFound" ? error : accessFailed(error);
+
+/** A note's creation refused, as the vault names it; TooLarge as in `writeError`. */
+const createError = (error: AlreadyExists | FileNotFound | TooLarge | RequestError) =>
+  error._tag === "TooLarge" ? new NoteTooLarge(error.path, error.limit) : createFolderError(error);
 
 /** A file's creation refused, as the vault names it: a file too large is refused as such. */
 const createFileError = (error: AlreadyExists | FileNotFound | TooLarge | RequestError) => {
@@ -1723,6 +1729,9 @@ export const kushiServerAdapter = (
         return waits._tag === "Err" ? waits : ok(versionOf(token));
       },
       createNote: async (path, text, { conflictOf } = {}) => {
+        // As with a write: refused once sent, it would hold up all that waits after it.
+        const limit = exceededLimit(path, encodeUtf8(text), limits);
+        if (limit !== undefined) return err(new NoteTooLarge(path, limit));
         await upToDate();
         /** Sent now with no answer: the server may have it. */
         const tried: ContentHash[] = [];
@@ -1778,7 +1787,11 @@ export const kushiServerAdapter = (
             return err(createFileError(created.error));
           }
         }
-        if (text._tag === "Ok") return vault.createNote(path, text.value);
+        if (text._tag === "Ok") {
+          return mapError(await vault.createNote(path, text.value), (error) =>
+            error._tag === "NoteTooLarge" ? new FileTooLarge(error.path, error.limit) : error,
+          );
+        }
         return err(new VaultAccessFailed(new Offline()));
       },
 
@@ -1809,7 +1822,7 @@ export const kushiServerAdapter = (
             listedNow({ kind: "folder", path });
             return ok(undefined);
           }
-          if (!unreachableServer(created.error)) return err(createError(created.error));
+          if (!unreachableServer(created.error)) return err(createFolderError(created.error));
         }
         const id = crypto.randomUUID();
         return wait((changes) => {

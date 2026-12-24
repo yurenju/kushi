@@ -68,6 +68,8 @@ export type VaultListing = {
    * Never rejects.
    */
   readonly list: () => Promise<void>;
+  /** Resolves once the last listing started has ended, for what is there to be known. */
+  readonly settled: () => Promise<void>;
 };
 
 export const createVaultListing = (vault: Vault): VaultListing => {
@@ -111,7 +113,7 @@ export const createVaultListing = (vault: Vault): VaultListing => {
     const last = await vault.lastTree?.();
     if (last !== undefined && listed === undefined) show(last);
   };
-  const list = async () => {
+  const listOnce = async () => {
     started += 1;
     const listing = started;
     if (listing === 1) void showLast();
@@ -132,6 +134,11 @@ export const createVaultListing = (vault: Vault): VaultListing => {
       },
     });
     endFirst();
+  };
+  let last = Promise.resolve();
+  const list = () => {
+    last = listOnce();
+    return last;
   };
   const addTo = (set: Set<() => void>) => (listener: () => void) => {
     set.add(listener);
@@ -154,6 +161,7 @@ export const createVaultListing = (vault: Vault): VaultListing => {
       for (const listener of noteListListeners) listener();
     },
     list,
+    settled: () => last,
   };
 };
 

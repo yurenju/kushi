@@ -211,3 +211,52 @@ test("the daily notes' folder not among them is not said to be missing before th
   walked();
   await expect.element(box).toHaveAccessibleDescription(/^找不到「沒有」/u);
 });
+
+const DAY = "/day/2026-12-23";
+const daily = {
+  ".kushi/settings.json": JSON.stringify({
+    version: 1,
+    changedAt: "2026-12-20T09:00:00.000Z",
+    dailyNotes: { folder: "專案" },
+  }),
+};
+const day = () => page.getByRole("heading", { level: 1, name: "2026-12-23" });
+const newTask = () => page.getByRole("textbox", { name: "新增任務" });
+
+test("a day's note not among them is not said to be missing, nor made again, before the vault is listed", async () => {
+  const path = "專案/舊的/2026-12-23.md";
+  const { walked, router } = await openWalking(DAY, { ...daily, [path]: "寫過了" });
+  await expect.element(day()).toBeVisible();
+  await expect.element(newTask()).toBeVisible();
+  // Long enough for the settings to be read too.
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(page.getByText(/^還沒有這一天的筆記/).query()).toBeNull();
+  expect(document.querySelector(".kushi-editor")).toBeNull();
+
+  walked();
+  await expect.poll(() => addressOf(router)).toBe(`/n/${path}`);
+  await expect.poll(() => document.querySelector(".kushi-editor-text")?.textContent).toBe("寫過了");
+});
+
+test("a task being typed on a day stays as the vault gets listed and the note can be written", async () => {
+  const { walked } = await openWalking(DAY, daily);
+  await userEvent.click(newTask());
+  await userEvent.keyboard("買牛奶");
+
+  walked();
+  await expect.element(page.getByText(/^還沒有這一天的筆記/)).toBeVisible();
+  await expect.poll(() => document.querySelector(".kushi-editor")).not.toBeNull();
+  await expect.element(newTask()).toHaveValue("買牛奶");
+  await expect.element(newTask()).toHaveFocus();
+});
+
+test("the daily notes' folder not among them is not said to be missing on a day either", async () => {
+  const settings = daily[".kushi/settings.json"].replace("專案", "新");
+  const { walked } = await openWalking(DAY, { ".kushi/settings.json": settings });
+  await expect.element(day()).toBeVisible();
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(page.getByText(/^找不到「新」/).query()).toBeNull();
+
+  walked();
+  await expect.element(page.getByText(/^還沒有這一天的筆記/)).toBeVisible();
+});

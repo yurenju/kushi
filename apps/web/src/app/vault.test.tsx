@@ -209,7 +209,7 @@ describe("the file tree from the keyboard", () => {
   /**
    * Tabs past the top bar's ☰, and, when a note in one folder is open, that
    * folder in the breadcrumb and ⋯, and the sidebar's vault menu, 搜尋,
-   * 任務 and ‹ 最近修改, into the tree.
+   * 今天, 任務 and ‹ 最近修改, into the tree.
    */
   const tabIntoTree = async (noteOpen = false) => {
     await userEvent.tab();
@@ -217,6 +217,7 @@ describe("the file tree from the keyboard", () => {
       await userEvent.tab();
       await userEvent.tab();
     }
+    await userEvent.tab();
     await userEvent.tab();
     await userEvent.tab();
     await userEvent.tab();

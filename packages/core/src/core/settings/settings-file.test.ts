@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { panic } from "../../lib/result/index.ts";
-import { changeDailyNotesFolder, emptySettingsFile } from "./settings.ts";
+import {
+  changeDailyNotesFolder,
+  changeDailyNotesSubfolders,
+  emptySettingsFile,
+} from "./settings.ts";
 import { parseSettingsFile, writeSettingsFile } from "./settings-file.ts";
 import { parseNotePath } from "../vault/index.ts";
 
@@ -40,11 +44,11 @@ describe("the settings file", () => {
     const text = JSON.stringify({
       version: 1,
       changedAt: "2026-12-23T09:00:00.000Z",
-      dailyNotes: { folder: "日記", template: "範本/每日.md", subfolders: "yearMonth" },
+      dailyNotes: { folder: "日記", template: "範本/每日.md", weekly: true },
       calendar: { weekStart: 1 },
     });
     const rest = { calendar: { weekStart: 1 } };
-    const daily = { template: "範本/每日.md", subfolders: "yearMonth" };
+    const daily = { template: "範本/每日.md", weekly: true };
     const moved = changeDailyNotesFolder(read(text), pathOf("日誌"), at("10:00"));
     expect(JSON.parse(writeSettingsFile(moved))).toEqual({
       version: 1,
@@ -59,6 +63,18 @@ describe("the settings file", () => {
       dailyNotes: daily,
       ...rest,
     });
+  });
+
+  test("has where new daily notes go; a file that does not say so is left not saying it", () => {
+    expect(read(EXAMPLE).dailyNotes.subfolders).toBeUndefined();
+    const changed = changeDailyNotesSubfolders(read(EXAMPLE), "month", at("10:00"));
+    const text = writeSettingsFile(changed);
+    expect(JSON.parse(text)).toEqual({
+      version: 1,
+      changedAt: "2026-12-23T10:00:00.000Z",
+      dailyNotes: { folder: "日記", subfolders: "month" },
+    });
+    expect(read(text)).toEqual(changed);
   });
 
   test("changed with the clock behind is still later than what it was", () => {
@@ -85,6 +101,11 @@ describe("the settings file", () => {
       "a folder that is no path",
       '{"version":1,"changedAt":"2026-12-23T09:00:00Z","dailyNotes":{"folder":"../日記"}}',
       { _tag: "Malformed", where: "dailyNotes.folder" },
+    ],
+    [
+      "a rule for subfolders it does not know",
+      '{"version":1,"changedAt":"2026-12-23T09:00:00.000Z","dailyNotes":{"subfolders":"week"}}',
+      { _tag: "Malformed", where: "dailyNotes.subfolders" },
     ],
   ])("with %s cannot be read, and says where", (_, text, problem) => {
     expect(parseSettingsFile(text)).toMatchObject({

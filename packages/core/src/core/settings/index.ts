@@ -1,5 +1,10 @@
 export { mergeSettingsTexts } from "./merge.ts";
-export { changeDailyNotesFolder, emptySettingsFile, type SettingsFile } from "./settings.ts";
+export {
+  changeDailyNotesFolder,
+  changeDailyNotesSubfolders,
+  emptySettingsFile,
+  type SettingsFile,
+} from "./settings.ts";
 export {
   NewerSettingsFile,
   type ParseSettingsError,

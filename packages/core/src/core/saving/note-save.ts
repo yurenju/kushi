@@ -39,6 +39,18 @@ export const openForEditing = (
   return { text, saved: { path, bom, text, version: file.version } };
 };
 
+/**
+ * A note at `path` with no file yet, for `makeNote` to make once something
+ * is written in it. Its version is no file's, so whatever is found at the
+ * path is another's.
+ */
+export const notWritten = (path: NotePath): SavedNote => ({
+  path,
+  bom: false,
+  text: "",
+  version: { token: "" },
+});
+
 /** Whether to write the editor's text, and the file's text if so. */
 export type SaveDecision =
   | { readonly _tag: "Unchanged" }
@@ -180,6 +192,36 @@ export const restoreNote = async (
       match(error, {
         AlreadyExists: () => keepBoth(vault, saved, text, fileText, at),
         FileNotFound: async (inTheWay) => err(inTheWay),
+        NoteTooLarge: async (large) => err(large),
+        VaultAccessFailed: async (failed) => err(failed),
+      }),
+  });
+};
+
+/**
+ * Makes the note `unmade` (`notWritten`), holding the editor's `text`, with
+ * the folders above it. One made there meanwhile, on another device or by
+ * another program, is never written over: both are kept as when the file
+ * changed outside Kushi, unless the two say the same.
+ */
+export const makeNote = async (
+  vault: Vault,
+  unmade: SavedNote,
+  text: string,
+  at: Date,
+): AsyncResult<SaveOutcome, SaveError> => {
+  return match(await vault.createNote(unmade.path, text), {
+    Ok: async ({ value }): AsyncResult<SaveOutcome, SaveError> => ok(savedAs(unmade, text, value)),
+    Err: async ({ error }): AsyncResult<SaveOutcome, SaveError> =>
+      match(error, {
+        AlreadyExists: async () => {
+          const there = await reread(vault, unmade.path);
+          return there._tag === "Ok" && there.value.text === text
+            ? ok({ _tag: "Saved", saved: there.value })
+            : keepBoth(vault, unmade, text, text, at);
+        },
+        FileNotFound: async (inTheWay) => err(inTheWay),
+        NoteTooLarge: async (large) => err(large),
         VaultAccessFailed: async (failed) => err(failed),
       }),
   });

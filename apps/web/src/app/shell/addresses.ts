@@ -1,7 +1,9 @@
 /** What the address names, for what is outside the routes' own pages: a note, or a folder. */
-import { useMatch } from "@tanstack/react-router";
+import { type AnyRouter, useMatch } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
+import { type Day, isDay } from "@kushi/core/core/tasks/index.ts";
 import { foldersTo, type NotePath, parseNotePath } from "@kushi/core/core/vault/index.ts";
+import { isRecord } from "@kushi/core/lib/record/index.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
 import type { Moves } from "../vault/moves.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
@@ -9,7 +11,7 @@ import { useVaultListing } from "../vault/vault-listing.ts";
 /** The path the address `/n/<path>` names, if any: a note's, or another file's. */
 export const useFileAddress = (): NotePath | undefined => {
   const raw = useMatch({
-    from: "/n/$",
+    from: "/_note/n/$",
     shouldThrow: false,
     select: ({ params: { _splat: path = "" } }) => path,
   });
@@ -17,6 +19,27 @@ export const useFileAddress = (): NotePath | undefined => {
     Ok: ({ value }): NotePath | undefined => value,
     Err: () => undefined,
   });
+};
+
+/**
+ * The path in the address `/n/<path>` at this moment, as it is there, for
+ * what runs outside rendering; undefined at any other address.
+ */
+export const noteAddressNow = (router: AnyRouter): string | undefined => {
+  // The router's types do not know the parameters of a route inside a layout route (`_note.tsx`).
+  const matched: unknown = router.matchRoute({ to: "/n/$" });
+  const path = isRecord(matched) ? matched["_splat"] : undefined;
+  return typeof path === "string" ? path : undefined;
+};
+
+/** The day the address `/day/<day>` names, if any. */
+export const useDayAddress = (): Day | undefined => {
+  const day = useMatch({
+    from: "/_note/day/$day",
+    shouldThrow: false,
+    select: ({ params }) => params.day,
+  });
+  return day !== undefined && isDay(day) ? day : undefined;
 };
 
 /** The folder the address `/f/<path>` names (目錄頁, docs/design-system.md). */

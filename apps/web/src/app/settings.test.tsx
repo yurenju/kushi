@@ -226,7 +226,7 @@ describe("what is there", () => {
     await renderApp("/settings", onServer());
     await expect.element(title()).toBeVisible();
     expect(sections()).toEqual(["每日筆記", "這台裝置", "Kushi 伺服器", "關於"]);
-    expect(rows()).toEqual(["目錄", "外觀", "離線存取", "帳號", "版本"]);
+    expect(rows()).toEqual(["目錄", "子目錄", "外觀", "離線存取", "帳號", "版本"]);
     await expect.element(page.getByText("只影響這台裝置，不會同步。")).toBeVisible();
   });
 
@@ -234,7 +234,7 @@ describe("what is there", () => {
     await renderApp("/settings", onThisComputer());
     await expect.element(title()).toBeVisible();
     expect(sections()).toEqual(["每日筆記", "這台裝置", "關於"]);
-    expect(rows()).toEqual(["目錄", "外觀", "版本"]);
+    expect(rows()).toEqual(["目錄", "子目錄", "外觀", "版本"]);
   });
 });
 
@@ -266,8 +266,8 @@ describe("in the phone layout", () => {
     const toTap = [
       ...document.querySelectorAll(".settings-page :is(label, button, a), .top-bar-button"),
     ];
-    // The daily notes' folder, three themes, 離線存取, the account page, 檢查更新, 強制重設 and ‹.
-    expect(toTap).toHaveLength(9);
+    // The daily notes' folder and three rules, three themes, 離線存取, the account page, 檢查更新, 強制重設 and ‹.
+    expect(toTap).toHaveLength(12);
     for (const each of toTap) {
       const { width, height } = each.getBoundingClientRect();
       expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);

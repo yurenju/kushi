@@ -1,39 +1,30 @@
 import { useId, useRef, useState, useSyncExternalStore } from "react";
-import { settingsPath } from "@kushi/core/core/settings/index.ts";
 import { nfc, type NotePath } from "@kushi/core/core/vault/index.ts";
-import { match } from "@kushi/core/lib/result/index.ts";
 import { FolderIcon } from "../icons.tsx";
-import { FolderDialog } from "../vault/folder-dialog.tsx";
-import { unreadableText } from "../vault/unreadable-text.ts";
+import { useToday } from "../tasks/use-today.ts";
+import { useDailyNotePlace } from "../vault/daily-note-place.ts";
+import { useSaving } from "../vault/saving-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { Row, Section } from "./setting-rows.tsx";
-import {
-  type SettingsOff,
-  useReadSettings,
-  useSettingsShown,
-  useVaultSettings,
-} from "./vault-settings.ts";
-
-/** Why the settings cannot be read or changed, in words; undefined while they are still being read. */
-const offReason = (off: SettingsOff): string | undefined =>
-  match(off, {
-    NotRead: () => undefined,
-    ReadFailed: () => "沒辦法讀取設定。",
-    NewerSettingsFile: () =>
-      "這裡的設定是較新版本的 Kushi 存的，這個版本不能用，也不會改動它。更新 Kushi 之後就能用。",
-    UnreadableSettingsFile: ({ problem }) => unreadableText("設定檔", settingsPath, problem),
-  });
+import { SubfolderChoices } from "./subfolder-choices.tsx";
+import { DailyNotesFolderDialog } from "./daily-notes-folder-dialog.tsx";
+import { offReason } from "./off-reason.ts";
+import { useReadSettings, useSettingsShown, useVaultSettings } from "./vault-settings.ts";
 
 /**
- * 每日筆記, first on the settings page: the folder the daily notes are in.
+ * 每日筆記, first on the settings page: the folder the daily notes are in,
+ * the folders new ones go into below it, and where that has today's.
  * It goes with the vault, so every device has the same.
  */
 export const DailyNotesSection = () => {
   const settings = useVaultSettings();
   useReadSettings();
-  const { dailyNotesFolder: folder, off } = useSettingsShown();
+  const { dailyNotesFolder: folder, subfolders, off } = useSettingsShown();
   const listing = useVaultListing();
   const folders = useSyncExternalStore(listing.subscribe, listing.folders);
+  const { clock } = useSaving();
+  const today = useToday(clock);
+  const place = useDailyNotePlace(today);
   const [choosing, setChoosing] = useState(false);
   const box = useRef<HTMLButtonElement>(null);
   const ids = useId();
@@ -50,7 +41,7 @@ export const DailyNotesSection = () => {
       <Row
         name="目錄"
         nameId={`${ids}-name`}
-        description="底下每一層裡，檔名是日期（2026-12-23.md）的筆記就是那天的每日筆記。"
+        description="新的每日筆記放在這裡。底下每一層裡，檔名是日期（2026-12-23.md）的舊筆記也都認得。"
       >
         <button
           ref={box}
@@ -101,21 +92,27 @@ export const DailyNotesSection = () => {
           </button>
         )}
       </Row>
-      {choosing && (
-        <FolderDialog
-          open
-          title="每日筆記放在哪個目錄？"
-          choices={(folders ?? []).map((each) => ({
-            folder: each,
-            ...(folder !== undefined && nfc(each) === nfc(folder) ? { note: "目前的" } : {}),
-          }))}
-          action="選擇"
-          onEnd={(chosen) => {
-            setChoosing(false);
-            if (chosen !== undefined) set(chosen.folder);
-          }}
+      <Row
+        name="子目錄"
+        nameId={`${ids}-subfolders`}
+        description="只影響之後新建的筆記，已經有的不會搬動。"
+      >
+        <SubfolderChoices
+          labelledBy={`${ids}-subfolders`}
+          folder={folder}
+          day={today}
+          chosen={subfolders}
+          disabled={off !== undefined}
+          onChoose={(chosen) => void settings.setSubfolders(chosen)}
         />
+      </Row>
+      {(place._tag === "There" || place._tag === "NotMade") && (
+        <p className="settings-outcome">
+          {place._tag === "There" ? "今天的筆記在 " : "今天的筆記會是 "}
+          <strong>{place.path}</strong>
+        </p>
       )}
+      {choosing && <DailyNotesFolderDialog onEnd={() => setChoosing(false)} />}
     </Section>
   );
 };

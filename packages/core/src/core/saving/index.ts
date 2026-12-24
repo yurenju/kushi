@@ -2,6 +2,8 @@ export { AUTOSAVE_DELAY_MS, type Autosave, type Clock, createAutosave } from "./
 export { type AutosaveGroup, createAutosaveGroup, type TrackedAutosave } from "./autosave-group.ts";
 export {
   decideSave,
+  makeNote,
+  notWritten,
   openForEditing,
   type SaveDecision,
   type SavedNote,

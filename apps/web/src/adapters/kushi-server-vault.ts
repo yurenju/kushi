@@ -50,7 +50,6 @@ import {
   type VaultFolder,
   type WrittenVersion,
 } from "@kushi/core/core/vault/index.ts";
-import { sameButTaskLines } from "@kushi/core/editor/core/index.ts";
 import {
   type AsyncResult,
   err,
@@ -82,7 +81,6 @@ import {
   type ReportState,
   type MoveOptions,
   mayHaveTaskLines,
-  type NoteMerge,
   noteMergeBy,
   NO_REPORT_STATE,
   type UnsyncedReason,
@@ -312,6 +310,9 @@ export type KushiServerAdapterOptions = {
 
 /** A change waiting that writes a note. */
 type TextChange = Extract<PendingChange, { readonly text: string }>;
+
+/** What two versions of a file come to; undefined when they cannot be merged. */
+type FileMerge = (theirs: string, ours: string) => string | undefined;
 
 /** Whether `a` and `b` are one change, not written again in between. */
 const isSameChange = (a: PendingChange, b: PendingChange): boolean =>
@@ -1004,7 +1005,7 @@ export const kushiServerAdapter = (
   };
 
   /** How the file at `path`, one of those that are merged, is. */
-  const mergeOf = (path: NotePath): NoteMerge | undefined => {
+  const mergeOf = (path: NotePath): FileMerge | undefined => {
     const merger = mergerFor(path);
     if (merger === undefined) return undefined;
     return (there, here) => {
@@ -1016,23 +1017,27 @@ export const kushiServerAdapter = (
   /**
    * How the note `change` writes is merged by its tasks, those of the server
    * and those here; undefined when it is not. The cache has the text the
-   * change was made on as long as nothing newer was read.
+   * change was made on as long as nothing newer was read; one written again
+   * while it was merged has it itself (`madeFrom`).
    */
   const noteMergeOf = async (
     asked: ServerVault,
     change: TextChange,
-  ): Promise<NoteMerge | undefined> => {
+  ): Promise<FileMerge | undefined> => {
     const { path, text } = change;
     if (!isNote(path) || !mayHaveTaskLines(text)) return undefined;
     const kept = await cache.readNote(path);
-    const base = change.type === "write" && kept?.version === change.base ? kept.text : undefined;
+    const base =
+      change.type === "write" && kept?.version === change.base ? kept.text : change.madeFrom;
+    if (base === undefined) return undefined;
     const read = reached(await asked.read(taskStorePath));
     const there = read._tag === "Ok" ? decodeUtf8(read.value.content) : undefined;
     const here = waitingAt(taskStorePath)?.text ?? (await cache.readNote(taskStorePath))?.text;
-    return noteMergeBy(
-      { theirs: there?._tag === "Ok" ? there.value : undefined, ours: here },
-      (one) => base !== undefined && sameButTaskLines(one, base),
-    );
+    const merge = noteMergeBy({
+      theirs: there?._tag === "Ok" ? there.value : undefined,
+      ours: here,
+    });
+    return merge && ((one, other) => merge(one, other, base));
   };
 
   /**
@@ -1046,7 +1051,7 @@ export const kushiServerAdapter = (
   const sendMerged = async (
     asked: ServerVault,
     change: TextChange,
-    merge: NoteMerge | undefined,
+    merge: FileMerge | undefined,
   ): Promise<Sent | undefined> => {
     const { path, text } = change;
     if (merge === undefined) return undefined;
@@ -1215,9 +1220,14 @@ export const kushiServerAdapter = (
   /**
    * `each`, the change just sent written again meanwhile, building on what
    * the server made of it, or, without that, created anew, which clashes
-   * with a file the server has.
+   * with a file the server has. A note merged as it was sent keeps what was
+   * sent, to be merged from in its turn.
    */
-  const writtenAgain = (each: TextChange, outcome: Sent & { _tag: "sent" }): PendingChange => {
+  const writtenAgain = (
+    each: TextChange,
+    change: PendingChange,
+    outcome: Sent & { _tag: "sent" },
+  ): PendingChange => {
     const { id, path, text, token, tried } = each;
     const about = withModifiedAt(each.modifiedAt);
     const base = builtOn(outcome);
@@ -1231,6 +1241,9 @@ export const kushiServerAdapter = (
       token,
       ...about,
       ...alsoTried(tried, []),
+      ...(outcome.merged === true && "text" in change && isNote(path)
+        ? { madeFrom: change.text }
+        : {}),
       ...(conflictOf === undefined ? {} : { conflictOf }),
     };
   };
@@ -1268,7 +1281,7 @@ export const kushiServerAdapter = (
     pendingList.update((list) => {
       const changes = list.changes.flatMap((each): PendingChange[] => {
         if (isSameChange(each, change)) return [];
-        if (each.id === change.id && "text" in each) return [writtenAgain(each, outcome)];
+        if (each.id === change.id && "text" in each) return [writtenAgain(each, change, outcome)];
         return [deletes(each, change) ? settledDeletion(each, change, outcome) : each];
       });
       const sentAs = new Map(list.sentAs);
@@ -1492,7 +1505,11 @@ export const kushiServerAdapter = (
       cachedVersions ??= new Map(await cache.noteVersions());
       const have = cachedVersions;
       const wanted = (listed?.entries ?? []).flatMap((entry) =>
-        entry.kind === "file" && isNote(entry.path) && have.get(entry.path) !== entry.version
+        entry.kind === "file" &&
+        isNote(entry.path) &&
+        have.get(entry.path) !== entry.version &&
+        // What a change waiting was made on is needed to merge it.
+        waitingAt(entry.path) === undefined
           ? [entry.path]
           : [],
       );

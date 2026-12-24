@@ -9,21 +9,20 @@ import { followTasks, mergeByTasks } from "../editor/core/index.ts";
 import { encodeUtf8 } from "../lib/utf8/index.ts";
 import { exceededLimit, SIZE_LIMITS } from "./limits.ts";
 
-/** What two versions of a note come to; undefined when they cannot be merged. */
-export type NoteMerge = (theirs: string, ours: string) => string | undefined;
+/** What two versions of a note come to, both changed from `base`; undefined when they cannot be merged. */
+export type NoteMerge = (theirs: string, ours: string, base: string) => string | undefined;
 
 /** Whether `text`, a note's, may have a line linked to a task: without one there is nothing to merge by. */
 export const mayHaveTaskLines = (text: string): boolean => text.includes(" ^t-");
 
 /**
  * How a note is merged by the tasks of both sides, given the texts of their
- * tasks files, when there are any. `wasBase` tells whether a text is what
- * both sides had before. Undefined when either file cannot be read.
+ * tasks files, when there are any. Undefined when either file cannot be read.
  */
-export const noteMergeBy = (
-  tasks: { readonly theirs: string | undefined; readonly ours: string | undefined },
-  wasBase: (text: string) => boolean,
-): NoteMerge | undefined => {
+export const noteMergeBy = (tasks: {
+  readonly theirs: string | undefined;
+  readonly ours: string | undefined;
+}): NoteMerge | undefined => {
   const texts = [tasks.theirs, tasks.ours].filter((text) => text !== undefined);
   const files = texts.flatMap((text) => {
     const parsed = parseTasksFile(text);
@@ -32,7 +31,7 @@ export const noteMergeBy = (
   const [first, ...rest] = files;
   if (first === undefined || files.length < texts.length) return undefined;
   const file = rest.reduce(mergeTasks, first);
-  return (theirs, ours) => mergeByTasks(theirs, ours, file, wasBase);
+  return (theirs, ours, base) => mergeByTasks(theirs, ours, file, base);
 };
 
 /**

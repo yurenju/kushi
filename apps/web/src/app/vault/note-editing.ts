@@ -545,8 +545,11 @@ export const editAndSave = (
           },
           Merged: ({ saved: now, modifiedAt }) => {
             noteWritten(path, now.version, modifiedAt);
-            // Typed in meanwhile: that is merged in its turn, with the file as it is now.
-            if (closedWith === undefined && (view.composing() || textNow() !== text)) return false;
+            // Typed in meanwhile: that is merged in its turn, as written from what was sent now.
+            if (closedWith === undefined && (view.composing() || textNow() !== text)) {
+              saved = { ...saved, text };
+              return false;
+            }
             savedNow(now);
             if (closedWith === undefined) showInstead(now.text);
             else closedWith = now.text;

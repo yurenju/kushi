@@ -67,6 +67,8 @@ type WaitingText = {
   readonly token: string;
   readonly modifiedAt?: number;
   readonly tried?: readonly ContentHash[];
+  /** What the note was when this was written from it, where neither the cache nor the server has that. */
+  readonly madeFrom?: string;
 };
 
 /**
@@ -241,6 +243,7 @@ const parsePendingChange = (value: unknown): PendingChange | undefined => {
   const about = {
     ...(typeof at === "number" ? { modifiedAt: at } : {}),
     ...(tried === undefined ? {} : { tried }),
+    ...(typeof value["madeFrom"] === "string" ? { madeFrom: value["madeFrom"] } : {}),
   };
   switch (value["type"]) {
     case "write": {

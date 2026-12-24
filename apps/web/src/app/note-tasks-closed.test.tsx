@@ -72,6 +72,21 @@ describe("a note closed", () => {
     expect(changesOf(vault, "買票")).toEqual([{ status: "done" }, { title: "買車票" }]);
   });
 
+  test("a check it got from another device is not made again once taken back", async () => {
+    const { vault, open, save, text } = await openedBefore();
+    await check();
+    await save();
+    // The other device had the note follow the check.
+    vault.writeOutside(NOTE, "- [x] 買票 ^t-a1");
+    await check();
+    await save();
+    await open(NOTE);
+    await expect.poll(lines).toEqual(["- [ ] 買票"]);
+    await save();
+    expect(text()).toBe(LINE);
+    expect(changesOf(vault, "買票")).toEqual([{ status: "done" }, { status: "open" }]);
+  });
+
   test("of two titles the task's stays, the note's is in its history", async () => {
     const { vault, open, save } = await openedBefore();
     await rename("買機票");

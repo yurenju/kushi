@@ -57,6 +57,14 @@ const bothChanged = async (
   return world;
 };
 
+test("a line unchecked by another program stays so, the note written in there meanwhile", async () => {
+  const checked = START.replace("[ ]", "[x]");
+  const world = await syncedWorld({ [TASKS]: edited(hotel, done), [NOTE]: checked });
+  await writeHere(world.local, NOTE, START);
+  await writeThere(world.remote, NOTE, `${checked}乙\n`);
+  expect(await synced(world)).toEqual({ [NOTE]: `${START}乙\n` });
+});
+
 describe("a note changed on both sides", () => {
   test.each<[string, readonly [string, TasksEdit?], readonly [string, TasksEdit?], string]>([
     [
@@ -77,6 +85,24 @@ describe("a note changed on both sides", () => {
       ["# 旅行\n- [ ] 訂飯店 ^t-1\n", renamed],
       "# 旅行\n- [ ] 訂飯店 ^t-1\n- 買票\n",
     ],
+    [
+      "with a line checked that its task knows nothing of, written in there",
+      ["# 旅行\n- [x] 訂旅館 ^t-1\n"],
+      [`${START}乙\n`],
+      "# 旅行\n- [x] 訂旅館 ^t-1\n乙\n",
+    ],
+    [
+      "followed by both, written in there",
+      ["# 旅行\n- [x] 訂旅館 ^t-1\n", done],
+      ["# 旅行\n- [x] 訂旅館 ^t-1\n乙\n", done],
+      "# 旅行\n- [x] 訂旅館 ^t-1\n乙\n",
+    ],
+    [
+      "its line taken out here, followed there",
+      ["# 旅行\n"],
+      ["# 旅行\n- [x] 訂旅館 ^t-1\n", done],
+      "# 旅行\n",
+    ],
   ])("%s, has both", async (_, here, there, both) => {
     expect(await synced(await bothChanged(here, there))).toEqual({ [NOTE]: both });
   });
@@ -84,9 +110,9 @@ describe("a note changed on both sides", () => {
   test.each<[string, string, string]>([
     ["written in on both", `${START}甲\n`, `${START}乙\n`],
     [
-      "with a line checked that its task knows nothing of",
-      START.replace("[ ]", "[x]"),
-      `${START}乙\n`,
+      "given a title each that its task knows nothing of",
+      START.replace("訂旅館", "訂飯店"),
+      START.replace("訂旅館", "訂民宿"),
     ],
   ])("%s, is kept twice", async (_, here, there) => {
     const files = await synced(await bothChanged([here], [there]));

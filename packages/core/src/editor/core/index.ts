@@ -111,8 +111,10 @@ export {
   type Alignment,
   alignTaskLines,
   followTasks,
+  knowing,
   type Matched,
+  type MatchedTask,
   matchedIn,
   mergeByTasks,
-  sameButTaskLines,
+  sayingAs,
 } from "./align-tasks.ts";

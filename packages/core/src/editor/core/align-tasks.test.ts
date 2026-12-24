@@ -12,8 +12,8 @@ import {
   alignTaskLines,
   followTasks,
   type Matched,
+  matchedIn,
   mergeByTasks,
-  sameButTaskLines,
 } from "./align-tasks.ts";
 import { createState } from "./edit-intents.ts";
 import { serializeNoteText } from "./note-text.ts";
@@ -41,7 +41,7 @@ const align = (text: string, file: TasksFile, matched: Matched, held: readonly n
   };
 };
 const was = (title: string, status: "open" | "done" = "open"): Matched =>
-  new Map([["t-1", { title, status }]]);
+  new Map([["t-1", { title, status, known: [] }]]);
 
 describe("what a line and its task come to", () => {
   test.each<[string, string, TaskEdit, Matched, string, TaskEdit[]]>([
@@ -82,6 +82,34 @@ describe("what a line and its task come to", () => {
     // Once aligned, there is nothing more to do.
     const again = align(result.text, result.file, result.matched);
     expect([again.text, again.edits]).toEqual([result.text, []]);
+  });
+
+  test("a line that says what its task did meanwhile is behind, not changed", () => {
+    const start = store("甲");
+    const before = align("- [ ] 甲 ^t-1", start, new Map()).matched;
+    const done = changeTask(start, "t-1", { status: "done" }, stamp());
+    const opened = changeTask(done, "t-1", { status: "open" }, stamp());
+    // Checked on another device, which wrote it in the note, then unchecked on the task page.
+    const behind = align("- [x] 甲 ^t-1", opened, before);
+    expect([behind.text, behind.edits]).toEqual(["- [ ] 甲 ^t-1", []]);
+    // Checked in the line by another program once both were seen open again.
+    const seen = matchedIn("- [ ] 甲 ^t-1", opened, before);
+    expect(seen.all).toBe(true);
+    expect(align("- [x] 甲 ^t-1", opened, seen.matched).edits).toEqual([{ status: "done" }]);
+  });
+
+  test("what a note and its tasks both say is known, the rest as before", () => {
+    const file = store("甲", { status: "done" });
+    const known = file.tasks[0]?.changes.map(({ id }) => id);
+    expect(matchedIn("- [x] 甲 ^t-1\n- [ ] 沒了 ^t-9", file, new Map())).toEqual({
+      matched: new Map([["t-1", { title: "甲", status: "done", known }]]),
+      all: true,
+    });
+    expect(matchedIn("- [ ] 甲 ^t-1", file, was("乙"))).toEqual({
+      matched: was("甲"),
+      all: false,
+    });
+    expect(matchedIn("- [ ] 甲 ^t-1", file, new Map()).matched).toEqual(new Map());
   });
 
   test("a deleted task and one not in the store leave their lines alone", () => {
@@ -141,7 +169,7 @@ describe("a note changed in two places", () => {
   const LINE = "- [ ] 甲 ^t-1";
   const file = store("甲", { title: "乙", status: "done" });
   const merged = (theirs: string, ours: string, base = LINE, tasks = file) =>
-    mergeByTasks(theirs, ours, tasks, (text) => sameButTaskLines(text, base));
+    mergeByTasks(theirs, ours, tasks, base);
 
   test.each<[string, string, string, string | undefined]>([
     [
@@ -150,14 +178,36 @@ describe("a note changed in two places", () => {
       "- [x] 甲 ^t-1\n",
       "- [x] 乙 ^t-1\n",
     ],
-    ["written in there", "甲\n- [ ] 甲 ^t-1", "- [x] 甲 ^t-1", "甲\n- [x] 乙 ^t-1"],
+    ["written in there", "甲\n- [ ] 甲 ^t-1", "- [x] 甲 ^t-1", "甲\n- [x] 甲 ^t-1"],
     ["written in here", "- [x] 甲 ^t-1", "- [ ] 乙 ^t-1\n乙", "- [x] 乙 ^t-1\n乙"],
     ["written in in both", "- [x] 甲 ^t-1\n甲", "- [ ] 甲 ^t-1\n乙", undefined],
-    ["a title no task ever had", "- [ ] 丙 ^t-1", "- [x] 甲 ^t-1", undefined],
-    ["a status no task ever had", "- [ ] 甲 ^t-1", "- [-] 甲 ^t-1", undefined],
+    ["given a title its task does not know", "- [ ] 丙 ^t-1", "- [x] 甲 ^t-1", "- [x] 丙 ^t-1"],
+    [
+      "given a status its task does not know, written in",
+      "- [ ] 甲 ^t-1\n乙",
+      "- [-] 甲 ^t-1",
+      "- [-] 甲 ^t-1\n乙",
+    ],
+    ["given two titles, one not known", "- [ ] 丙 ^t-1", "- [ ] 乙 ^t-1", undefined],
+    ["given two titles, neither known", "- [ ] 丙 ^t-1", "- [ ] 丁 ^t-1", undefined],
     ["unlinked there, checked here", "- [ ] 甲", "- [x] 甲 ^t-1", "- [ ] 甲"],
+    ["taken out there, given a title here", "甲", "- [ ] 丙 ^t-1", undefined],
+    ["followed in both, written in one", "- [x] 甲 ^t-1", "- [x] 甲 ^t-1\n乙", "- [x] 甲 ^t-1\n乙"],
+    [
+      "a line of no task there is, as before",
+      "- [ ] 甲 ^t-1\n乙",
+      "- [ ] 甲 ^t-1",
+      "- [ ] 甲 ^t-1\n乙",
+    ],
   ])("%s", (_, theirs, ours, after) => {
     expect(merged(theirs, ours)).toBe(after);
+  });
+
+  test("one checked, then unchecked in the line alone, stays unchecked", () => {
+    const done = store("甲", { status: "done" });
+    expect(merged("- [ ] 甲 ^t-1", "- [x] 甲 ^t-1\n乙", "- [x] 甲 ^t-1", done)).toBe(
+      "- [ ] 甲 ^t-1\n乙",
+    );
   });
 
   test("lines of no task, or a deleted one, are no matter where they are alike", () => {

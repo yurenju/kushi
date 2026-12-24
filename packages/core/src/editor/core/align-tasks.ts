@@ -4,7 +4,7 @@
  * line can be changed too: here, or in another program. What both said when
  * they last matched tells which of the two changed since.
  */
-import { cleanTitle, type TaskEdit, type TasksFile } from "../../core/tasks/index.ts";
+import { cleanTitle, type Task, type TaskEdit, type TasksFile } from "../../core/tasks/index.ts";
 import { withoutBom } from "./link-sources.ts";
 import { serializeNoteText } from "./note-text.ts";
 import { caret } from "./selection.ts";
@@ -17,8 +17,24 @@ import {
   taskLinesOf,
 } from "./task-lines.ts";
 
+/** What a task and its lines said when they last matched, and the IDs of the changes the task had then. */
+export type MatchedTask = Checkbox & { readonly known: readonly string[] };
+
 /** What each task and its lines in one note said when they last matched, by the task's ID. */
-export type Matched = ReadonlyMap<string, Checkbox>;
+export type Matched = ReadonlyMap<string, MatchedTask>;
+
+const changeIds = (task: Task): readonly string[] => task.changes.map(({ id }) => id);
+
+/** `matched`, its tasks known to have the changes they have in `file`: those made of what the lines said, too. */
+export const knowing = (matched: Matched, file: TasksFile): Matched => {
+  const tasks = new Map(file.tasks.map((task) => [task.id, task]));
+  return new Map(
+    [...matched].map(([id, was]) => {
+      const task = tasks.get(id);
+      return [id, task === undefined ? was : { ...was, known: changeIds(task) }];
+    }),
+  );
+};
 
 /** What makes lines and tasks match: changes to both, and what they say after it. */
 export type Alignment = {
@@ -32,12 +48,19 @@ export type Alignment = {
  * What one field of a task and its lines come to: a line that changed since
  * they matched changes the task. When the task changed as well, to something
  * else, the task wins, and what the line said goes into its history first.
+ * A line that says what the task did in the meantime, `since`, was changed by
+ * another device that followed it, and is only behind.
  */
-const settle = <Value>(inLines: readonly Value[], inTask: Value, matched: Value | undefined) => {
+const settle = <Value>(
+  inLines: readonly Value[],
+  inTask: Value,
+  matched: Value | undefined,
+  since: readonly (Value | undefined)[],
+) => {
   const changed =
     matched === undefined
       ? undefined
-      : inLines.find((value) => value !== inTask && value !== matched);
+      : inLines.find((value) => value !== inTask && value !== matched && !since.includes(value));
   if (changed === undefined) return { value: inTask, made: [] };
   return matched === inTask
     ? { value: changed, made: [changed] }
@@ -66,13 +89,20 @@ export const alignTaskLines = (
     const { id } = task;
     const its = lines.filter((line) => line.id === id);
     const before = matched.get(id);
+    const known = new Set(before?.known);
+    const since = task.changes.filter((change) => !known.has(change.id)).map(({ set }) => set);
 
     const waiting = (line: TaskLine) => before !== undefined && typing.has(line.line);
 
     const settled = its.filter((line) => !waiting(line));
     const typed = settled.flatMap((line) => cleanTitle(line.title) ?? []);
     const taskTitle = cleanTitle(task.title) ?? task.title;
-    const title = settle(typed, taskTitle, before?.title);
+    const title = settle(
+      typed,
+      taskTitle,
+      before?.title,
+      since.map((set) => (set.title === undefined ? undefined : cleanTitle(set.title))),
+    );
     edits.push(...title.made.map((made) => ({ id, edit: { title: made } })));
     for (const line of settled) {
       // Emptied, a line says nothing of the title, until the task has another.
@@ -86,6 +116,7 @@ export const alignTaskLines = (
       its.map((line) => line.status),
       task.status,
       before?.status,
+      since.map((set) => set.status),
     );
     edits.push(...status.made.map((made) => ({ id, edit: { status: made } })));
     for (const line of its) {
@@ -97,6 +128,7 @@ export const alignTaskLines = (
     now.set(id, {
       title: waits ? (before?.title ?? title.value) : title.value,
       status: status.value,
+      known: changeIds(task),
     });
   }
   return {
@@ -128,7 +160,7 @@ const taskLinesIn = (text: string): readonly TaskLine[] => taskLinesOf(parseNote
 /**
  * What the task lines of the note `text` and their tasks in `file` both say,
  * for `alignTaskLines` later on; where they differ, or there is no such task,
- * what `before` has. `all` when they differ nowhere.
+ * what `before` has. `all` when no line differs from a task there is.
  */
 export const matchedIn = (
   text: string,
@@ -136,18 +168,25 @@ export const matchedIn = (
   before: Matched,
 ): { readonly matched: Matched; readonly all: boolean } => {
   const tasks = new Map(file.tasks.flatMap((task) => (task.deleted ? [] : [[task.id, task]])));
-  const matched = new Map<string, Checkbox>();
+  const matched = new Map<string, MatchedTask>();
   let all = true;
   for (const [id, lines] of Map.groupBy(taskLinesIn(text), (line) => line.id)) {
     const task = tasks.get(id);
     const was = before.get(id);
-    const own = task === undefined ? undefined : cleanTitle(task.title);
+    if (task === undefined) {
+      if (was !== undefined) matched.set(id, was);
+      continue;
+    }
+    const own = cleanTitle(task.title);
     const title = lines.every((line) => cleanTitle(line.title) === own) ? own : undefined;
-    const status = lines.every((line) => line.status === task?.status) ? task?.status : undefined;
-    if (title === undefined || status === undefined) all = false;
-    const now = { title: title ?? was?.title, status: status ?? was?.status };
-    if (now.title !== undefined && now.status !== undefined) {
-      matched.set(id, { title: now.title, status: now.status });
+    const status = lines.every((line) => line.status === task.status) ? task.status : undefined;
+    if (title !== undefined && status !== undefined) {
+      matched.set(id, { title, status, known: changeIds(task) });
+      continue;
+    }
+    all = false;
+    if (was !== undefined) {
+      matched.set(id, { ...was, title: title ?? was.title, status: status ?? was.status });
     }
   }
   return { matched, all };
@@ -159,25 +198,8 @@ const counterpartsIn = (other: string, lines: readonly TaskLine[]) => {
   return lines.map((line) => ({ line, other: others.get(line.id)?.shift() }));
 };
 
-/**
- * Whether what each task line of `text` says, where it is not what `other`
- * does, is what its task in `file` is, or once was: the tasks know it all.
- */
-const isKnown = (text: string, other: string, file: TasksFile): boolean => {
-  const tasks = new Map(file.tasks.map((task) => [task.id, task]));
-  return counterpartsIn(other, taskLinesIn(text)).every(({ line, other: its }) => {
-    const said = tasks.get(line.id)?.changes.map(({ set }) => set) ?? [];
-    const title = cleanTitle(line.title);
-    return (
-      (its?.title === line.title ||
-        said.some((set) => set.title !== undefined && cleanTitle(set.title) === title)) &&
-      (its?.status === line.status || said.some(({ status }) => status === line.status))
-    );
-  });
-};
-
 /** `text` with its task lines saying what those of the same tasks in `other` do. */
-const sayingAs = (text: string, other: string): string =>
+export const sayingAs = (text: string, other: string): string =>
   withTaskLines(text, (lines) =>
     counterpartsIn(other, lines).flatMap(({ line: { line }, other: its }) =>
       its === undefined ? [] : [{ line, title: its.title, status: its.status }],
@@ -185,32 +207,114 @@ const sayingAs = (text: string, other: string): string =>
   );
 
 /** Whether two texts of a note differ in nothing but what their task lines say. */
-export const sameButTaskLines = (a: string, b: string): boolean => sayingAs(a, b) === b;
+const sameButTaskLines = (a: string, b: string): boolean => sayingAs(a, b) === b;
+
+/** The task lines of the note `text`, each by its task and which of that task's lines it is. */
+const linesByPlace = (text: string): ReadonlyMap<string, TaskLine> => {
+  const seen = new Map<string, number>();
+  return new Map(
+    taskLinesIn(text).map((line) => {
+      const nth = seen.get(line.id) ?? 0;
+      seen.set(line.id, nth + 1);
+      return [`${line.id} ${nth}`, { ...line, title: titleIn(line.title) }];
+    }),
+  );
+};
+
+/** A line's title as its task would have it, empty for none. */
+const titleIn = (title: string): string => cleanTitle(title) ?? "";
 
 /**
- * Merges a note changed in two places where what one of them changed is only
- * what its task lines say, which the tasks of `file`, both places' merged,
- * know: the other's changes, with the lines saying what the tasks do. A note
- * is changed so without anyone writing in it, when it follows its tasks, and
- * must not get a conflict copy for that. `wasBase` tells whether a text is
- * what both came from, or that with task lines saying something else. Undefined when both changed more, or when a line says
- * what the tasks never did, which would be lost.
+ * What one field of a line comes to, `sides` having changed it, or not, from
+ * `was`; undefined when only a person can tell. `task` is what the field of
+ * the task is now, and all it was, in order.
+ */
+const mergeField = <Value>(
+  sides: readonly Value[],
+  was: Value | undefined,
+  task: { readonly now: Value; readonly had: readonly (Value | undefined)[] } | undefined,
+): { readonly value: Value } | undefined => {
+  const changed = [...new Set(sides)].filter((value) => value !== was);
+  const [first, second] = changed;
+  // As it was in both: what it lacks of its task, it follows once the note is opened.
+  if (first === undefined) return sides[0] === undefined ? undefined : { value: sides[0] };
+  /** Whether the side that says `value` only followed the task: it said so after what the line did. */
+  const followed = (value: Value) =>
+    task !== undefined && task.had.lastIndexOf(value) > task.had.lastIndexOf(was);
+  if (task !== undefined && changed.every(followed)) return { value: task.now };
+  // Written in the line itself: it stays there, for its task to follow once the note is opened.
+  return second === undefined ? { value: first } : undefined;
+};
+
+/**
+ * Merges a note changed in two places since it was `base`, where one of them
+ * changed only what its task lines say: a note is changed so without anyone
+ * writing in it, when it follows its tasks, and must not get a conflict copy
+ * for that. The other's changes stay, and each line says what its task in
+ * `file`, both places' merged, does, unless something else was written in it.
+ * Undefined when both changed more, or one line was given two things the
+ * task does not know: one would be lost.
  */
 export const mergeByTasks = (
   theirs: string,
   ours: string,
   file: TasksFile,
-  wasBase: (text: string) => boolean,
+  base: string,
 ): string | undefined => {
   if (theirs === ours) return theirs;
-  // Whoever changed only task lines has the base's text once those say what the other's do.
-  const written =
-    sameButTaskLines(theirs, ours) || wasBase(sayingAs(ours, theirs))
-      ? theirs
-      : wasBase(sayingAs(theirs, ours))
-        ? ours
-        : undefined;
-  if (written === undefined || !isKnown(theirs, ours, file) || !isKnown(ours, theirs, file))
-    return undefined;
-  return followTasks(written, file);
+  const written = sameButTaskLines(ours, base)
+    ? theirs
+    : sameButTaskLines(theirs, base) || sameButTaskLines(theirs, ours)
+      ? ours
+      : undefined;
+  if (written === undefined) return undefined;
+  const before = linesByPlace(base);
+  const sidesOf = Map.groupBy(
+    [theirs, ours].flatMap((text) => [...linesByPlace(text)]),
+    ([place]) => place,
+  );
+  const places = linesByPlace(written);
+  const tasks = new Map(file.tasks.map((task) => [task.id, task]));
+  const changes: TaskLineChange[] = [];
+  for (const [place, sides] of sidesOf) {
+    const was = before.get(place);
+    const lines = sides.map(([, line]) => line);
+    const task = tasks.get(lines[0]?.id ?? "");
+    const had = task?.changes.map(({ set }) => set) ?? [];
+    const title = mergeField(
+      lines.map((line) => line.title),
+      was?.title,
+      task && {
+        now: titleIn(task.title),
+        had: had.flatMap((set) => (set.title === undefined ? [] : titleIn(set.title))),
+      },
+    );
+    const status = mergeField(
+      lines.map((line) => line.status),
+      was?.status,
+      task && { now: task.status, had: had.flatMap((set) => set.status ?? []) },
+    );
+    if (title === undefined || status === undefined) return undefined;
+    const line = places.get(place);
+    if (line !== undefined) {
+      changes.push({
+        line: line.line,
+        ...(title.value === line.title ? {} : { title: title.value }),
+        ...(status.value === line.status ? {} : { status: status.value }),
+      });
+      continue;
+    }
+    // Taken out on one side: what the other wrote in it, which its task does not know, would be lost.
+    const isKept = <Value>(now: Value, once: Value | undefined, inTask: Value | undefined) =>
+      now === once || now === inTask;
+    if (
+      !isKept(title.value, was?.title, task && titleIn(task.title)) ||
+      !isKept(status.value, was?.status, task?.status)
+    ) {
+      return undefined;
+    }
+  }
+  return withTaskLines(written, () =>
+    changes.filter(({ title, status }) => title !== undefined || status !== undefined),
+  );
 };

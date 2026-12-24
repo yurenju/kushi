@@ -134,6 +134,37 @@ describe("both devices changing the task and the note, one of them offline", () 
     await expectBoth(app, `${DONE}寫完了`, { title: "訂旅館", status: "done" });
   });
 
+  test("a title half typed here, checked there", async () => {
+    const app = await openApp();
+    app.goOffline();
+    await userEvent.click(editor());
+    await userEvent.keyboard("{Control>}{Home}{/Control}{End}兩晚");
+    await expect.poll(lines).toEqual(["- [ ] 兩晚訂旅館", "正文"]);
+    await app.save();
+    await app.editThere({ status: "done" });
+    await app.writeThere(DONE);
+    app.comeBack();
+    await expect.poll(app.noteThere).toBe("- [x] 兩晚訂旅館 ^t-1\n正文");
+    await app.toTasks();
+    await app.toNote();
+    await expectBoth(app, "- [x] 兩晚訂旅館 ^t-1\n正文", { title: "兩晚訂旅館", status: "done" });
+  });
+
+  test("written in here again while the check is merged", async () => {
+    const app = await openApp();
+    app.goOffline();
+    await userEvent.click(editor());
+    await userEvent.keyboard("{Control>}{End}{/Control}甲");
+    await app.save();
+    await app.editThere({ status: "done" });
+    await app.writeThere(DONE);
+    app.comeBack();
+    await userEvent.keyboard("乙");
+    await expect.poll(lines).toContain("正文甲乙");
+    await app.save();
+    await expectBoth(app, `${DONE}甲乙`, { title: "訂旅館", status: "done" });
+  });
+
   test("the note written in on both is kept twice, and the check stays", async () => {
     const app = await openApp();
     app.goOffline();

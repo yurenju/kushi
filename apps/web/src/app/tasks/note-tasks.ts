@@ -10,9 +10,9 @@ import {
 import {
   alignTaskLines,
   checkboxOf,
+  knowing,
   type Matched,
   mergeByTasks,
-  sameButTaskLines,
   taskIdOfLine,
   taskLinesOf,
 } from "@kushi/core/editor/core/index.ts";
@@ -48,7 +48,7 @@ export type TasksOfNote = {
   readonly noteSaved: (path: NotePath, text: string) => void;
   /** The note at `path` changed outside Kushi, and what was here went to `copy`. */
   readonly keptInCopy: (path: NotePath, copy: NotePath) => void;
-  /** Merges the note with a change made elsewhere, where one of the two only followed its tasks. */
+  /** Merges the note with a change made elsewhere, where one of the two changed only its task lines. */
   readonly merge: NoteMerger;
 };
 
@@ -158,6 +158,7 @@ export const createTasksOfNote = (options: {
           aligning = true;
           for (const { id, edit } of aligned.edits) store.change(id, edit);
           aligning = false;
+          if (aligned.edits.length > 0) matched = knowing(matched, store.getSnapshot().file);
           return aligned.lines;
         };
       const align = () => {
@@ -173,7 +174,7 @@ export const createTasksOfNote = (options: {
       };
       const readTasks = async () => {
         const [known] = await Promise.all([
-          inFile === undefined ? undefined : records.of(inFile.path),
+          inFile === undefined ? undefined : records.of(inFile.path, inFile.text),
           store.read(),
         ]);
         if (stopped) return;
@@ -235,7 +236,7 @@ export const createTasksOfNote = (options: {
       await store.read();
       const { file, off } = store.getSnapshot();
       if (off !== undefined) return undefined;
-      return mergeByTasks(outside, text, file, (one) => sameButTaskLines(one, base));
+      return mergeByTasks(outside, text, file, base);
     },
   };
 };

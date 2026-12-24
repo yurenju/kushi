@@ -7,7 +7,7 @@
  */
 import { createContext, useContext } from "react";
 import { type NotePath, movedAlong, parseNotePath } from "@kushi/core/core/vault/index.ts";
-import { type Checkbox, matchedIn, type Matched } from "@kushi/core/editor/core/index.ts";
+import { matchedIn, type Matched, type MatchedTask } from "@kushi/core/editor/core/index.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { isConflictCopyPath } from "@kushi/core/sync/index.ts";
@@ -19,8 +19,8 @@ import type { TaskStore } from "./task-store.ts";
 const NOTES_KEPT = 1000;
 
 export type MatchedRecords = {
-  /** What is known to have matched in the note at `path`. */
-  readonly of: (path: NotePath) => Promise<Matched>;
+  /** What is known to have matched in the note at `path`, which holds `text`. */
+  readonly of: (path: NotePath, text: string) => Promise<Matched>;
   /**
    * The file of the note at `path` holds `text`, read from it or written to
    * it. What its lines and the tasks both say is kept once the tasks are
@@ -43,11 +43,13 @@ type NoteRecord = {
 
 const storageKey = (vaultName: string) => `kushi-matched-task-lines:${vaultName}`;
 
-const checkboxIn = (value: unknown): Checkbox | undefined => {
+const taskIn = (value: unknown): MatchedTask | undefined => {
   if (!isRecord(value) || typeof value["title"] !== "string") return undefined;
+  if (!Array.isArray(value["known"])) return undefined;
   const { title, status } = value;
+  const known = value["known"].filter((id) => typeof id === "string");
   return status === "open" || status === "done" || status === "cancelled"
-    ? { title, status }
+    ? { title, status, known }
     : undefined;
 };
 
@@ -57,10 +59,12 @@ const recordsIn = (stored: unknown): Map<string, NoteRecord> => {
   return new Map(
     notes.flatMap(([path, note]) => {
       if (!isRecord(note) || !isRecord(note["tasks"]) || !Array.isArray(note["copies"])) return [];
-      const matched = Object.entries(note["tasks"]).flatMap(([id, value]): [string, Checkbox][] => {
-        const said = checkboxIn(value);
-        return said === undefined ? [] : [[id, said]];
-      });
+      const matched = Object.entries(note["tasks"]).flatMap(
+        ([id, value]): [string, MatchedTask][] => {
+          const said = taskIn(value);
+          return said === undefined ? [] : [[id, said]];
+        },
+      );
       const copies = note["copies"].filter((copy) => typeof copy === "string");
       return [[path, { matched: new Map(matched), copies }] as const];
     }),
@@ -69,9 +73,14 @@ const recordsIn = (stored: unknown): Map<string, NoteRecord> => {
 
 const sameMatched = (a: Matched, b: Matched): boolean =>
   a.size === b.size &&
-  [...a].every(([id, { title, status }]) => {
+  [...a].every(([id, { title, status, known }]) => {
     const other = b.get(id);
-    return other?.title === title && other.status === status;
+    return (
+      other?.title === title &&
+      other.status === status &&
+      other.known.length === known.length &&
+      other.known.every((change, index) => change === known[index])
+    );
   });
 
 export const createMatchedRecords = (options: {
@@ -101,19 +110,28 @@ export const createMatchedRecords = (options: {
 
   /** The text each note's file has, until what its lines say is what the tasks do. */
   const inFiles = new Map<NotePath, string>();
-  const keepMatched = () => {
+  /** Keeps what the files and the tasks both say; of the note at `justSeen`, its file was seen now. */
+  const keepMatched = (justSeen?: NotePath) => {
     const { file, off } = store.getSnapshot();
     if (off !== undefined || inFiles.size === 0) return;
+    const tasks = file.tasks.filter(({ id }) => store.isSaved(id));
+    const unsaved = file.tasks.flatMap(({ id }) => (store.isSaved(id) ? [] : [id]));
     const records = load();
     let changed = false;
     for (const [path, text] of inFiles) {
-      const before = records.get(path);
-      // Known again once the note is opened as it is now (`of`).
-      if (before !== undefined && isReplaced(path, before)) continue;
-      const tasks = file.tasks.filter(({ id }) => store.isSaved(id));
+      const known = records.get(path);
+      const replaced = known !== undefined && isReplaced(path, known);
+      if (replaced && path !== justSeen) {
+        // The file is not what was seen of it: known again once it is.
+        inFiles.delete(path);
+        records.delete(path);
+        changed = true;
+        continue;
+      }
+      const before = replaced ? undefined : known;
       const { matched, all } = matchedIn(text, { ...file, tasks }, before?.matched ?? new Map());
-      if (all) inFiles.delete(path);
-      if (sameMatched(matched, before?.matched ?? new Map())) continue;
+      if (all && !unsaved.some((id) => text.includes(`^${id}`))) inFiles.delete(path);
+      if (!replaced && sameMatched(matched, before?.matched ?? new Map())) continue;
       changed = true;
       // At the end: the last saved.
       records.delete(path);
@@ -123,10 +141,10 @@ export const createMatchedRecords = (options: {
     }
     if (changed) keep(records);
   };
-  store.subscribe(keepMatched);
+  store.subscribe(() => keepMatched());
 
   return {
-    of: async (path) => {
+    of: async (path, text) => {
       const records = load();
       if (records.size === 0) return new Map();
       // The sync that kept both versions of a note has the vault listed again.
@@ -143,13 +161,17 @@ export const createMatchedRecords = (options: {
       const files = listed();
       if (files === undefined) return new Map();
       const there = new Set<string>(files.targets.map((target) => target.path));
-      return new Map(
-        [...records].flatMap(([was, { matched }]) => (there.has(was) ? [] : [...matched])),
+      const gone = [...records].filter(
+        ([was, { matched }]) =>
+          !there.has(was) && [...matched.keys()].some((id) => text.includes(`^${id}`)),
       );
+      // Of several, none tells which this one was.
+      const [[, was] = []] = gone;
+      return gone.length === 1 && was !== undefined ? was.matched : new Map();
     },
     noteSaved: (path, text) => {
       inFiles.set(path, text);
-      keepMatched();
+      keepMatched(path);
     },
     keptInCopy: (path, copy) => {
       const records = load();
@@ -165,13 +187,17 @@ export const createMatchedRecords = (options: {
         inFiles.delete(path);
         inFiles.set(to(path), text);
       }
+      const moved = (raw: string): string => {
+        const path = parseNotePath(raw);
+        return path._tag === "Ok" ? to(path.value) : raw;
+      };
       const records = load();
       if (records.size === 0) return;
       keep(
         new Map(
           [...records].map(([raw, record]) => {
-            const path = parseNotePath(raw);
-            return [path._tag === "Ok" ? to(path.value) : raw, record];
+            const copies = record.copies.map(moved);
+            return [moved(raw), { ...record, copies }];
           }),
         ),
       );

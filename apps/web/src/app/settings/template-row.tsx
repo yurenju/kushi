@@ -1,4 +1,4 @@
-import { useId, useRef, useState, useSyncExternalStore } from "react";
+import { useId, useSyncExternalStore } from "react";
 import { dayNamed } from "@kushi/core/core/daily-notes/index.ts";
 import {
   folderOf,
@@ -11,6 +11,7 @@ import {
 import { NoteIcon } from "../icons.tsx";
 import { PathDialog } from "../vault/path-dialog.tsx";
 import { useVaultListing } from "../vault/vault-listing.ts";
+import { PathSetting } from "./path-setting.tsx";
 import { Row } from "./setting-rows.tsx";
 import { useSettingsShown, useVaultSettings } from "./vault-settings.ts";
 
@@ -56,12 +57,10 @@ const Shown = (props: { readonly path: NotePath }) => {
 /** 範本 on the settings page: the note new daily notes start from. */
 export const TemplateRow = () => {
   const settings = useVaultSettings();
-  const { template, off } = useSettingsShown();
+  const { template } = useSettingsShown();
   const listing = useVaultListing();
   const files = useSyncExternalStore(listing.subscribe, listing.files);
-  const [choosing, setChoosing] = useState(false);
-  const box = useRef<HTMLButtonElement>(null);
-  const ids = useId();
+  const nameId = useId();
   const missing =
     template !== undefined &&
     !listing.provisional() &&
@@ -69,53 +68,23 @@ export const TemplateRow = () => {
   return (
     <Row
       name="範本"
-      nameId={`${ids}-name`}
+      nameId={nameId}
       description="建立時複製這篇筆記的內容，{{date}} 會換成那天的日期。"
     >
-      <button
-        ref={box}
-        type="button"
-        className="settings-box"
-        disabled={off !== undefined}
-        aria-haspopup="dialog"
-        aria-labelledby={`${ids}-name ${ids}-value ${ids}-change`}
-        aria-describedby={missing ? `${ids}-problem` : undefined}
-        onClick={() => setChoosing(true)}
-      >
-        <NoteIcon />
-        <span id={`${ids}-value`} className="settings-box-value">
-          {template !== undefined ? (
-            <Shown path={template} />
-          ) : off === undefined ? (
-            "不用範本，從空白開始"
-          ) : (
-            ""
-          )}
-        </span>
-        <span id={`${ids}-change`} className="settings-box-action">
-          {template === undefined ? "選擇…" : "更改…"}
-        </span>
-      </button>
-      {missing && (
-        <p id={`${ids}-problem`} className="settings-problem">
-          找不到「{withoutNoteExtension(template)}
-          」，可能被搬走或刪掉了，新的筆記會從空白開始。重新選一篇，或把它放回來。
-        </p>
-      )}
-      {template !== undefined && (
-        <button
-          type="button"
-          className="settings-let-go"
-          onClick={() => {
-            // This button goes with the template.
-            box.current?.focus();
-            void settings.setTemplate(undefined);
-          }}
-        >
-          不用範本
-        </button>
-      )}
-      {choosing && <TemplateDialog onEnd={() => setChoosing(false)} />}
+      <PathSetting
+        nameId={nameId}
+        icon={<NoteIcon />}
+        value={template === undefined ? "不用範本，從空白開始" : <Shown path={template} />}
+        isSet={template !== undefined}
+        missing={
+          missing
+            ? `找不到「${withoutNoteExtension(template)}」，可能被搬走或刪掉了，新的筆記會從空白開始。重新選一篇，或把它放回來。`
+            : undefined
+        }
+        dialog={TemplateDialog}
+        letGo="不用範本"
+        onLetGo={() => void settings.setTemplate(undefined)}
+      />
     </Row>
   );
 };

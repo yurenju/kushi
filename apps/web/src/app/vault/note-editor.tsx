@@ -1,5 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type Day, weekdayOf } from "@kushi/core/core/tasks/index.ts";
 import type { FileVersion, NoteFile, NotePath } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
@@ -44,10 +44,18 @@ export type NoteOfDay = {
   readonly said: PlaceToSay | undefined;
 };
 
-/** Whether the focus is where something is typed, or on what leads from day to day (`DayNav`), so that it is not to be taken from there. */
-const focusIsTaken = (): boolean =>
-  (document.activeElement?.closest("input, textarea, [contenteditable], dialog, .day-nav") ??
-    null) !== null;
+/**
+ * Whether the focus is not to be taken from where it is: where something is
+ * typed, on what leads from day to day (`DayNav`), or anywhere the person
+ * went since the page opened, when it was on `before`.
+ */
+const focusIsTaken = (before: Element | null): boolean => {
+  const { activeElement: on } = document;
+  if (on === null || on === document.body) return false;
+  return (
+    on !== before || on.closest("input, textarea, [contenteditable], dialog, .day-nav") !== null
+  );
+};
 
 /**
  * The editor on a note, saving as it is edited; another note needs a new
@@ -82,6 +90,7 @@ export const NoteEditor = (
   const newNote = ofDay?.newNote;
   const dailyOf = useDailyNoteDay(path);
   const day = ofDay?.day ?? dailyOf;
+  const [focusBefore] = useState(() => document.activeElement);
   useEffect(() => {
     if (host.current === null || path === undefined) return undefined;
     const services = {
@@ -109,7 +118,7 @@ export const NoteEditor = (
     if (newNote === undefined) return panic("an editor on neither a note nor a day");
     const close = editAndSave(host.current, { vault, path, newNote }, services);
     // Ready to be written in; on a phone the keyboard would cover the tasks.
-    if (!inPhoneLayout() && !focusIsTaken()) openNotes.get(path)?.focusAtStart();
+    if (!inPhoneLayout() && !focusIsTaken(focusBefore)) openNotes.get(path)?.focusAtStart();
     return close;
   }, [
     vault,
@@ -125,6 +134,7 @@ export const NoteEditor = (
     router,
     recorder,
     onShown,
+    focusBefore,
   ]);
   const at = ofDay === undefined ? path : ofDay.madeAt;
   return (

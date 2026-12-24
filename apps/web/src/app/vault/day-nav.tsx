@@ -1,4 +1,12 @@
-import { createContext, type ToggleEvent, useContext, useId, useLayoutEffect, useRef } from "react";
+import {
+  createContext,
+  type MouseEvent,
+  type ToggleEvent,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { type Day, dayAway, fullDay } from "@kushi/core/core/tasks/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
@@ -39,6 +47,10 @@ export const createDayNavFocus = (): DayNavFocus => {
 /** Given by what stays from day to day (`_note.tsx`). */
 export const DayNavFocusContext = createContext<DayNavFocus | undefined>(undefined);
 
+/** Whether a link is opened here by a key: a click made by one counts no presses, and one with a modifier opens it elsewhere. */
+const opensByKey = (event: MouseEvent): boolean =>
+  event.detail === 0 && !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey);
+
 /**
  * Beside the name of a day (換日期, DayNav in docs/design-system.md): the day
  * before, today, the day after, and the calendar to choose any other from.
@@ -56,6 +68,8 @@ export const DayNav = (props: { readonly day: Day; readonly clock: Clock }) => {
 
   const goingTo = (to: Day, on: Control, byKey: boolean) => {
     if (byKey && to !== day) focus.keep(to, on);
+    // Kept for a day that did not open here, it is not for one opened later.
+    else focus.take(to);
   };
   const neighbour = (on: "before" | "after") => {
     const to = dayAway(day, on === "before" ? -1 : 1);
@@ -67,8 +81,7 @@ export const DayNav = (props: { readonly day: Day; readonly clock: Clock }) => {
         aria-label={on === "before" ? "前一天" : "後一天"}
         title={fullDay(to)}
         data-control={on}
-        // A click made by a key counts no presses.
-        onClick={(event) => goingTo(to, on, event.detail === 0)}
+        onClick={(event) => goingTo(to, on, opensByKey(event))}
       >
         {on === "before" ? <BackIcon /> : <ChevronRightIcon />}
       </DayLink>
@@ -82,7 +95,7 @@ export const DayNav = (props: { readonly day: Day; readonly clock: Clock }) => {
         day={today}
         className="day-nav-today"
         data-control="today"
-        onClick={(event) => goingTo(today, "today", event.detail === 0)}
+        onClick={(event) => goingTo(today, "today", opensByKey(event))}
       >
         今天
       </DayLink>

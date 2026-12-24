@@ -1247,7 +1247,7 @@
   color: var(--danger);
 }
 
-/* Choosing a folder (搬移到…): the folders listed as LinkSuggest lists files, the chosen one on
+/* Choosing a folder (搬移到…) or a note (範本): the paths listed as LinkSuggest lists files, the chosen one on
    the label-raised tint; one that already has the name is faint. */
 .path-dialog[open] {
   display: flex;

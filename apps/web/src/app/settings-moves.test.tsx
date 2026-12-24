@@ -9,7 +9,7 @@ import { isRecord } from "@kushi/core/lib/record/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { openAppOn, vaultOf } from "./tasks/testing.ts";
 import { addressOf, comeBack, showFileTreeIn, unmountApps } from "./testing.tsx";
-import { notices, settings, SETTINGS } from "./today-testing.ts";
+import { editorText, notices, ready, settings, SETTINGS, typeOn } from "./today-testing.ts";
 import { openWithPhone } from "./two-devices-testing.ts";
 
 beforeEach(() => {
@@ -57,6 +57,21 @@ const open = async (files: Readonly<Record<string, string>> = {}) => {
   return app;
 };
 const main = () => page.getByRole("main");
+
+/** Has `vault` fail to write its settings; what it returns says whether it still does. */
+const settingsFailing = (vault: MemoryVault): ((fails: boolean) => void) => {
+  const { writeNote } = vault;
+  let isFailing = true;
+  Object.assign(vault, {
+    writeNote: async (...args: Parameters<typeof writeNote>) =>
+      isFailing && args[0] === SETTINGS
+        ? { _tag: "Err", error: { _tag: "VaultAccessFailed", cause: undefined } }
+        : writeNote(...args),
+  });
+  return (fails) => {
+    isFailing = fails;
+  };
+};
 
 describe("moved in Kushi", () => {
   test("the folder renamed, and the template too, are where the settings say", async () => {
@@ -117,19 +132,71 @@ describe("moved in Kushi", () => {
 
   test("not written, it says so, and 再試一次 writes them", async () => {
     const { vault } = await open();
-    const { writeNote } = vault;
-    let fails = true;
-    Object.assign(vault, {
-      writeNote: async (...args: Parameters<typeof writeNote>) =>
-        fails && args[0] === SETTINGS
-          ? { _tag: "Err", error: { _tag: "VaultAccessFailed", cause: undefined } }
-          : writeNote(...args),
-    });
+    const failSettings = settingsFailing(vault);
     await rename("日記", "日誌");
     await expect.poll(notices).toContain("設定沒有存進去。");
-    fails = false;
+    failSettings(false);
     await userEvent.click(page.getByRole("button", { name: "再試一次" }));
     await expect.poll(() => dailyOf(vault)["folder"]).toBe("生活/日誌");
+  });
+
+  test("not written, what it says stays over a move of something else, and follows the next move too", async () => {
+    const { vault } = await open();
+    const failSettings = settingsFailing(vault);
+    await rename("日記本", "手帳");
+    await expect.element(row("手帳")).toBeVisible();
+    expect(notices()).not.toContain("設定");
+    await rename("日記", "日誌");
+    await expect.poll(notices).toContain("設定沒有存進去。");
+    failSettings(false);
+    await rename("日誌", "每天");
+    await expect.poll(() => dailyOf(vault)["folder"]).toBe("生活/每天");
+    await expect.poll(notices).not.toContain("設定");
+  });
+
+  test("not written, it is with the next choice made", async () => {
+    const { vault } = await open();
+    const failSettings = settingsFailing(vault);
+    await rename("日記", "日誌");
+    await expect.poll(notices).toContain("設定沒有存進去。");
+    failSettings(false);
+    await userEvent.click(main().getByRole("button", { name: "不用範本" }));
+    await expect.poll(() => dailyOf(vault)["template"]).toBeUndefined();
+    expect(dailyOf(vault)["folder"]).toBe("生活/日誌");
+  });
+
+  test("a notice that a choice was not saved stays over a move of something else", async () => {
+    const { vault } = await open();
+    settingsFailing(vault);
+    await userEvent.click(main().getByRole("button", { name: "不用範本" }));
+    await expect.poll(notices).toContain("設定沒有存進去。");
+    await rename("日記本", "手帳");
+    await expect.element(row("手帳")).toBeVisible();
+    await expect.poll(notices).toContain("連結");
+    expect(notices()).toContain("設定沒有存進去。");
+  });
+
+  test("the folder and the template moved, today's new note goes there and starts from it", async () => {
+    const { vault, clock, router } = await openAppOn(
+      vaultOf({ ...FILES, "生活/日記/2026-12-22.md": "" }),
+      "/settings",
+    );
+    vault.deleteOutside(`${FOLDER}/2026-12-23.md`);
+    comeBack();
+    await userEvent.click(row("生活"));
+    await moveTo("日記", "封存");
+    await expect.poll(() => dailyOf(vault)["folder"]).toBe("封存/日記");
+    await userEvent.click(row("範本"));
+    await moveTo("每日", "封存");
+    await expect.poll(() => dailyOf(vault)["template"]).toBe("封存/每日.md");
+    await router.navigate({ to: "/day/$day", params: { day: "2026-12-23" } });
+    await expect.poll(editorText).toBe("## 2026-12-23");
+    await ready();
+    await typeOn("早安 ");
+    clock.advance(1000);
+    await expect
+      .poll(() => vault.textOf("封存/日記/2026/2026-12-23.md"))
+      .toBe("早安 ## 2026-12-23\n");
   });
 
   test("the daily note open stays its day's, at its new address", async () => {

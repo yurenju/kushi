@@ -193,6 +193,26 @@ test("the template changed: a day with nothing written has the new one, a note m
   expect(vault.textOf(NOTE)).toBe(`早安 ${START}`);
 });
 
+test("read slowly, it does not take the focus from where the person went meanwhile", async () => {
+  const vault = templated();
+  const { readNote } = vault;
+  const { promise: slow, resolve: goOn } = Promise.withResolvers<undefined>();
+  Object.assign(vault, {
+    readNote: async (path: string) => {
+      if (path === TEMPLATE) await slow;
+      return readNote(notePath(path));
+    },
+  });
+  await openAppOn(vault, DAY);
+  await expect.element(hint()).toBeVisible();
+  const task = page.getByRole("checkbox", { name: "訂旅館" });
+  await userEvent.click(task);
+  await expect.element(task).toHaveFocus();
+  goOn(undefined);
+  await startShown();
+  await expect.element(task).toHaveFocus();
+});
+
 describe("a template that is not there to read", () => {
   test("starts the note blank and says so, until the page is left", async () => {
     const vault = diary({ [SETTINGS]: withTemplate() });

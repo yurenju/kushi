@@ -13,6 +13,7 @@ import {
   type CreateFolderError,
   type MoveError,
   moveFolder,
+  movedWhole,
   moveOneFile,
   nameOf,
   type NotePath,
@@ -264,8 +265,7 @@ export const useMoveEntry = (): ((
             : { ...failureOf(stopped.error), stoppedAt: fileAt(stopped.failed) }),
         });
         recentNotes.moved(moved);
-        const made = stopped === undefined ? [[from, to] as const] : [...moved];
-        moves.add(made);
+        moves.add(stopped === undefined ? [[from, to]] : moved);
         showRewritten(notices, result.value, (path) => {
           void router.navigate({ to: "/n/$", params: { _splat: path } });
         });
@@ -275,7 +275,8 @@ export const useMoveEntry = (): ((
         }
         if (stopped !== undefined) showPartlyMoved(notices, from, stopped);
         else onMoved?.();
-        await Promise.all([settings.moved(made), listing.list()]);
+        const places = stopped === undefined ? new Map([[from, to]]) : movedWhole(paths, moved);
+        await Promise.all([settings.moved(places), listing.list()]);
         return stopped === undefined;
       }
       case "Err":

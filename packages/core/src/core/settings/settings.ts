@@ -66,8 +66,8 @@ export const changeDailyNotesTemplate = (
   at: Date,
 ): SettingsFile => changeDailyNotes(file, { template }, at);
 
-/** Files and folders moved at once, each from a path to another. */
-export type Moved = Iterable<readonly [from: NotePath, to: NotePath]>;
+/** Files and folders moved at once, each from the path it was at. */
+export type Moved = ReadonlyMap<NotePath, NotePath>;
 
 /** Where what was at `path` is after `moved`, whichever way its characters are composed there. */
 const pathAfter = (path: NotePath, moved: Moved): NotePath => {

@@ -108,7 +108,7 @@ describe("the settings file", () => {
     const after = (...moved: readonly (readonly [string, string])[]) => {
       const { changedAt, dailyNotes } = followMoves(
         file,
-        moved.map(([from, to]) => [pathOf(from), pathOf(to)] as const),
+        new Map(moved.map(([from, to]) => [pathOf(from), pathOf(to)])),
         at("10:00"),
       );
       return [dailyNotes.folder, dailyNotes.template, changedAt.slice(11, 16)];
@@ -155,12 +155,12 @@ describe("the settings file", () => {
         pathOf("Cafe\u0301/日記"),
         at("09:00"),
       );
-      const moved = [[pathOf("Caf\u00e9"), pathOf("店")] as const];
+      const moved = new Map([[pathOf("Caf\u00e9"), pathOf("店")]]);
       expect(followMoves(cafe, moved, at("10:00")).dailyNotes.folder).toBe("店/日記");
     });
 
     test("with nothing set, is the same file", () => {
-      const moved = [[pathOf("日記"), pathOf("日誌")] as const];
+      const moved = new Map([[pathOf("日記"), pathOf("日誌")]]);
       expect(followMoves(emptySettingsFile, moved, at("10:00"))).toBe(emptySettingsFile);
     });
   });

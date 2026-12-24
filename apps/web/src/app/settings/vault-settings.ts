@@ -61,8 +61,9 @@ export type VaultSettings = {
   readonly setTemplate: (template: NotePath | undefined) => Promise<void>;
   /**
    * Kushi moved or renamed these: the folder and the template among them, or
-   * inside one of them, follow, both in one change. Nothing is written, nor
-   * said, when neither is, or the file is one this Kushi must not write.
+   * inside one of them, follow, both in one change; with those moved before
+   * that could not be written. Nothing is written, nor said, when neither
+   * is, or the file is one this Kushi must not write.
    */
   readonly moved: (moves: Moved) => Promise<void>;
 };
@@ -77,6 +78,9 @@ type Change = {
   readonly isIn: (file: SettingsFile) => boolean;
   readonly change: (file: SettingsFile, at: Date) => SettingsFile;
 };
+
+/** For when there is nothing to change but what is still to follow. */
+const NO_OTHER: Change = { isIn: () => true, change: (file) => file };
 
 /** What the vault has at the settings file's path. */
 type FileRead =
@@ -209,17 +213,30 @@ export const createVaultSettings = (options: {
     return false;
   };
 
-  /** Makes `change`; a notice says so when it cannot be, unless there is `nothingToSay` of that. */
-  const set = (change: Change, nothingToSay = (): boolean => false): Promise<void> =>
+  /** What was moved and is not followed yet, oldest first: it could not be written. */
+  let toFollow: readonly Moved[] = [];
+  const following = (file: SettingsFile, at: Date) =>
+    toFollow.reduce((followed, moved) => followMoves(followed, moved, at), file);
+  const isFollowed = (file: SettingsFile) => following(file, clock.now()) === file;
+
+  /** Makes `change`, over what is still to follow; a notice says so when it cannot be. */
+  const set = (change: Change): Promise<void> =>
     inTurn(async () => {
       notices.dismiss(NOT_SAVED);
-      if ((await write(change)) || nothingToSay()) return;
+      const isWritten = await write({
+        isIn: (file) => isFollowed(file) && change.isIn(file),
+        change: (file, at) => change.change(following(file, at), at),
+      });
+      if (isWritten) {
+        toFollow = [];
+        return;
+      }
       notices.show({
         key: NOT_SAVED,
         tone: "danger",
         text: "設定沒有存進去。",
         actions: [
-          { label: "再試一次", run: () => void set(change, nothingToSay) },
+          { label: "再試一次", run: () => void set(change) },
           { label: "關閉", run: () => notices.dismiss(NOT_SAVED) },
         ],
       });
@@ -247,15 +264,17 @@ export const createVaultSettings = (options: {
         isIn: ({ dailyNotes }) => dailyNotes.template === template,
         change: (file, at) => changeDailyNotesTemplate(file, template, at),
       }),
-    moved: (moves) => {
-      const made = [...moves];
-      return set(
-        {
-          isIn: (file) => followMoves(file, made, clock.now()) === file,
-          change: (file, at) => followMoves(file, made, at),
-        },
-        () => last._tag === "Off" && last.off._tag !== "ReadFailed",
-      );
+    moved: async (moves) => {
+      let concerned = true;
+      await inTurn(async () => {
+        toFollow = [...toFollow, moves];
+        // Most moves are of something else: what a notice says of another change stays.
+        if (last._tag === "Off" || isFollowed(last.file)) take(await readFile(vault));
+        const unwritable = last._tag === "Off" && last.off._tag !== "ReadFailed";
+        concerned = last._tag === "Read" ? !isFollowed(last.file) : !unwritable;
+        if (!concerned) toFollow = [];
+      });
+      if (concerned) await set(NO_OTHER);
     },
   };
 };

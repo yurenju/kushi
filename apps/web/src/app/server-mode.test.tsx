@@ -354,7 +354,8 @@ describe("renaming on a Kushi server", () => {
     await expect.poll(() => textOn(server, "筆記庫", "a.md")).toBe("見 [[靈感]]\n");
     expect(await textOn(server, "筆記庫", "日記/b.md")).toBe("[說明](../靈感.md)\n");
     await expect.element(row("靈感")).toBeVisible();
-    expect(server.reads()).toEqual([]);
+    // The settings are read: they may name what was renamed.
+    expect(server.reads().filter((path) => path !== ".kushi/settings.json")).toEqual([]);
   });
 
   test("a note open while what it links to is renamed keeps its modification time, having had no edit of its own", async () => {

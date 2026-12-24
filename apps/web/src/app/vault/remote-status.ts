@@ -162,6 +162,9 @@ export type NewKeyPage = {
   readonly offline: boolean;
 };
 
+/** The account page (帳號頁) on `server`, where the account, passkeys, grants and keys are managed. */
+export const accountPageAddress = (server: string): string => new URL("/account", server).href;
+
 /**
  * The account page on `server`, its form for a new integration key filled
  * in for the file or folder at `path` in the vault `vaultId`.
@@ -172,7 +175,7 @@ export const newKeyAddress = (
   path: NotePath,
   folder: boolean,
 ): string => {
-  const address = new URL("/account", server);
+  const address = new URL(accountPageAddress(server));
   address.search = new URLSearchParams({
     vault: vaultId,
     reach: folder ? "folder" : "file",

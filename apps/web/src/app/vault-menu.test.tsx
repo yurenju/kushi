@@ -16,6 +16,7 @@ import {
   renderApp,
   showOnPhone,
   unmountApps,
+  runInPalette,
 } from "./testing.tsx";
 import { runningBuild } from "./update/running-build.ts";
 
@@ -76,17 +77,12 @@ describe("the vault menu, for a folder on this computer", () => {
     expect(getComputedStyle(name).textOverflow).toBe("ellipsis");
   });
 
-  test("has 切換筆記庫…, which shows the vault list, 標記問題…, 深色 and 版本", async () => {
+  test("has 切換筆記庫…, which shows the vault list, 標記問題… and 設定…", async () => {
     const { router } = await renderApp("/n/a.md", onThisComputer());
     await userEvent.click(vaultName());
     await expect.element(item("切換筆記庫…")).toBeVisible();
     expect(vaultName().element().getAttribute("aria-expanded")).toBe("true");
-    expect(itemsOf(item("切換筆記庫…").element())).toEqual([
-      "切換筆記庫…",
-      "標記問題…",
-      "深色 關",
-      `版本 ${runningBuild.commit}`,
-    ]);
+    expect(itemsOf(item("切換筆記庫…").element())).toEqual(["切換筆記庫…", "標記問題…", "設定…"]);
 
     await userEvent.click(item("切換筆記庫…"));
     await expect.element(page.getByRole("button", { name: "開啟電腦上的目錄" })).toBeVisible();
@@ -129,29 +125,18 @@ describe("the vault menu, for a folder on this computer", () => {
 });
 
 describe("the vault menu, for a vault on a server", () => {
-  test("has 離線存取…, 活動紀錄 and 切換筆記庫…, then 標記問題… apart, then 深色 and 版本", async () => {
+  test("has 活動紀錄 and 切換筆記庫…, then 標記問題… apart, then 設定…", async () => {
     await renderApp("/", onServer());
     await userEvent.click(vaultName());
     await expect.element(item("切換筆記庫…")).toBeVisible();
     expect(itemsOf(item("切換筆記庫…").element())).toEqual([
-      "離線存取…",
       "活動紀錄",
       "切換筆記庫…",
       "標記問題…",
-      "深色 關",
-      `版本 ${runningBuild.commit}`,
+      "設定…",
     ]);
     expect(item("標記問題…").element().previousElementSibling?.tagName).toBe("HR");
-    expect(item("深色 關").element().previousElementSibling?.tagName).toBe("HR");
-  });
-
-  test("離線存取… opens the offline access dialog", async () => {
-    await renderApp("/", onServer());
-    await userEvent.click(vaultName());
-    await userEvent.click(item("離線存取…"));
-    await expect
-      .element(page.getByRole("dialog", { name: "在這台裝置上，「日記本」要存多少？" }))
-      .toBeVisible();
+    expect(item("設定…").element().previousElementSibling?.tagName).toBe("HR");
   });
 
   test("活動紀錄 opens the activity log in the main area, reached from the keyboard", async () => {
@@ -159,22 +144,20 @@ describe("the vault menu, for a vault on a server", () => {
     await expect.element(vaultName()).toBeVisible();
     vaultName().element().focus();
     await userEvent.keyboard("{Enter}");
-    await expect.element(item("離線存取…")).toHaveFocus();
-    await userEvent.keyboard("{ArrowDown}");
     await expect.element(item("活動紀錄")).toHaveFocus();
     await userEvent.keyboard("{Enter}");
     await expect.poll(() => addressOf(router)).toBe("/activity");
     await expect.element(page.getByRole("heading", { name: "活動紀錄", level: 1 })).toBeVisible();
   });
 
-  test("the command palette runs each of the three, the sidebar closed", async () => {
+  test("the command palette runs them and 離線存取…, the sidebar closed", async () => {
     const { router } = await renderApp("/", onServer());
     await expect.element(vaultName()).toBeVisible();
     await userEvent.click(page.getByRole("button", { name: "側欄" }));
 
     await openCommandPalette();
     expect(paletteRows()).toEqual(
-      expect.arrayContaining(["離線存取…", "活動紀錄", "切換筆記庫…", "標記問題…"]),
+      expect.arrayContaining(["離線存取…", "活動紀錄", "切換筆記庫…", "標記問題…", "設定"]),
     );
     await userEvent.keyboard("離線存取{Enter}");
     const dialog = page.getByRole("dialog", { name: "在這台裝置上，「日記本」要存多少？" });
@@ -182,12 +165,10 @@ describe("the vault menu, for a vault on a server", () => {
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => dialog.query()).toBeNull();
 
-    await openCommandPalette();
-    await userEvent.keyboard("活動紀錄{Enter}");
+    await runInPalette("活動紀錄");
     await expect.poll(() => addressOf(router)).toBe("/activity");
 
-    await openCommandPalette();
-    await userEvent.keyboard("切換筆記庫{Enter}");
+    await runInPalette("切換筆記庫");
     await expect.element(page.getByRole("button", { name: "開啟電腦上的目錄" })).toBeVisible();
   });
 });
@@ -216,49 +197,35 @@ describe("深色 and 版本", () => {
     await expect.poll(() => document.querySelector(".kushi-line")?.textContent).toBe("乙甲");
   };
 
-  test("深色 in the menu switches, says so, and leaves the editor's selection", async () => {
+  test("深色 in the command palette switches, the sidebar closed, back in the editor", async () => {
     await withSelection();
-    await userEvent.click(vaultName());
-    await userEvent.click(item("深色 關"));
-    expect(isDark()).toBe(true);
-    await expect.element(vaultName()).toHaveFocus();
-    await userEvent.click(vaultName());
-    await expect.element(item("深色 開")).toBeVisible();
-    await userEvent.click(item("深色 開"));
-    expect(isDark()).toBe(false);
+    await userEvent.keyboard("{ControlOrMeta>}{Shift>}\\{/Shift}{/ControlOrMeta}");
+    await runInPalette("深色");
+    await expect.poll(isDark).toBe(true);
+    expect(document.activeElement).toBe(editor());
+    await runInPalette("深色");
+    await expect.poll(isDark).toBe(false);
     // The system's theme again: followed, not pinned.
     expect(localStorage.getItem("kushi-theme")).toBeNull();
     await expectSelectionKept();
   });
 
-  test("深色 in the command palette switches, the sidebar closed, back in the editor", async () => {
+  test("版本 in the command palette opens the version's details in a dialog, Esc back in the editor", async () => {
     await withSelection();
-    await userEvent.keyboard("{ControlOrMeta>}{Shift>}\\{/Shift}{/ControlOrMeta}");
-    await openCommandPalette();
-    await userEvent.keyboard("深色{Enter}");
-    await expect.poll(isDark).toBe(true);
-    expect(document.activeElement).toBe(editor());
-    await expectSelectionKept();
-  });
-
-  test("版本 in the menu opens the version's details in a dialog, Esc back on the vault's name", async () => {
-    await renderApp("/", onThisComputer());
-    await userEvent.click(vaultName());
-    await userEvent.click(item(`版本 ${runningBuild.commit}`));
+    await runInPalette("版本");
     await expect.element(version()).toBeVisible();
     await expect.element(version().getByText(`目前版本 ${runningBuild.commit}`)).toBeVisible();
     await expect.element(version().getByRole("button", { name: "檢查更新" })).toBeVisible();
     await expect.element(version().getByRole("button", { name: "強制重設" })).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await expect.element(version()).not.toBeInTheDocument();
-    await expect.element(vaultName()).toHaveFocus();
+    expect(document.activeElement).toBe(editor());
   });
 
   test("版本 in the command palette opens it with the sidebar closed, 關閉 back in the editor", async () => {
     await withSelection();
     await userEvent.keyboard("{ControlOrMeta>}{Shift>}\\{/Shift}{/ControlOrMeta}");
-    await openCommandPalette();
-    await userEvent.keyboard("版本{Enter}");
+    await runInPalette("版本");
     await expect.element(version()).toBeVisible();
     await userEvent.click(version().getByRole("button", { name: "關閉" }));
     await expect.element(version()).not.toBeInTheDocument();
@@ -269,8 +236,7 @@ describe("深色 and 版本", () => {
   test("版本 in the phone layout's command palette opens its sheet, Esc back where it was", async () => {
     await showOnPhone();
     await withSelection();
-    await openCommandPalette();
-    await userEvent.keyboard("版本{Enter}");
+    await runInPalette("版本");
     await expect.element(version()).toBeVisible();
     const { bottom } = version().element().getBoundingClientRect();
     expect(bottom).toBe(innerHeight);

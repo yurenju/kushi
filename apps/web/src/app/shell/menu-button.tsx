@@ -1,5 +1,9 @@
 import { type ReactNode, type RefObject, useId } from "react";
-import { type CommandName, commandTitle, shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
+import {
+  commandMenuTitle,
+  type CommandName,
+  shortcutLabel,
+} from "@kushi/core/core/keyboard/index.ts";
 import { platform } from "../../editor/view/index.ts";
 import { BottomSheet } from "./bottom-sheet.tsx";
 import type { CommandActions } from "./commands.ts";
@@ -89,7 +93,7 @@ export const ItemsMenuButton = (
 
 /**
  * A menu button (`ItemsMenuButton`) whose items are commands from the command
- * registry, in groups: each item is the command's title and shortcut, and
+ * registry, in groups: each item is the command's menu title and shortcut, and
  * runs the command's action. A command with no action now is left out, as the
  * command palette leaves it out; one that is off (`OffWithReason`) is listed
  * off, its reason under the items.
@@ -99,21 +103,17 @@ export const MenuButton = (
     /** The commands listed, in groups, in this order, where they have an action. */
     readonly commands: readonly (readonly CommandName[])[];
     readonly actions: CommandActions;
-    /** How what a command changes stands now, said after its title (深色: 開 or 關). */
-    readonly values?: { readonly [Command in CommandName]?: string };
   },
 ) => {
-  const { commands, actions, values = {}, ...look } = props;
+  const { commands, actions, ...look } = props;
 
   /** The item for `command`; none when it is not there now. */
   const itemOf = (command: CommandName): ActionItem[] => {
     const action = actions[command];
     if (action === undefined) return [];
-    const value = values[command];
     return [
       {
-        label: commandTitle(command),
-        ...(value === undefined ? {} : { value }),
+        label: commandMenuTitle(command),
         shortcut: shortcutLabel(command, platform()),
         ...(typeof action === "function" ? { run: action } : { off: action.off }),
       },

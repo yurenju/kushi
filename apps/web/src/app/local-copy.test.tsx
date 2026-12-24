@@ -42,6 +42,7 @@ import {
   showFileTreeIn,
   signInProgress,
   unmountApps,
+  runInPalette,
 } from "./testing.tsx";
 import { thumbnailsShown } from "./thumbnail-testing.ts";
 import { storeSidebarView } from "./vault/sidebar-view.ts";
@@ -217,7 +218,7 @@ const SYNC_TO_FOLDER = "同步到電腦上的目錄";
 const SYNCED = { timeout: 5000 };
 
 const openOfflineAccess = async () => {
-  await chooseInVaultMenu("離線存取…");
+  await runInPalette("離線存取");
 };
 
 /** 離線存取… → 同步到電腦上的目錄 → 選擇目錄…, the picker answering with the device's folder. */

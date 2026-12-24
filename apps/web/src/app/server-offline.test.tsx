@@ -21,6 +21,7 @@ import {
   showFileTreeIn,
   signInProgress,
   unmountApps,
+  runInPalette,
 } from "./testing.tsx";
 
 /** The IndexedDB databases the tests made, deleted after each test. */
@@ -266,8 +267,7 @@ describe("offline on a Kushi server", () => {
     [
       "the command palette's 新增筆記",
       async () => {
-        await openCommandPalette();
-        await userEvent.keyboard("新增筆記{Enter}");
+        await runInPalette("新增筆記");
       },
     ],
   ])(
@@ -708,7 +708,7 @@ describe("離線存取", () => {
   const KEEP_ALL = "在這個瀏覽器存下全部筆記";
 
   const openOfflineAccess = async () => {
-    await chooseInVaultMenu("離線存取…");
+    await runInPalette("離線存取");
   };
 
   /** Switches to `vault` from the vault list. */

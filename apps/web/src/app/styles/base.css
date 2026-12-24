@@ -24,7 +24,7 @@ body {
   gap: var(--space-1);
 }
 
-/* With a vault open both are in the vault menu, and the corner is empty. */
+/* With a vault open both are on the settings page, and the corner is empty. */
 :root:has(.app-shell) {
   --above-corner: calc(var(--space-4) + var(--safe-bottom));
 }
@@ -177,8 +177,8 @@ body {
   padding: var(--space-3) var(--space-4);
 }
 
-/* What the version panel, the dialog and the phone layout's sheet say. */
-:is(.version-panel, .version-dialog, .version-sheet) p {
+/* What the version panel, the dialog, the phone layout's sheet and the settings page say. */
+:is(.version-panel, .version-dialog, .version-sheet, .settings-version) p {
   margin: 0 0 var(--space-2);
 }
 

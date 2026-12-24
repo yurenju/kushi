@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ActivityRouteImport } from './routes/activity'
+import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TasksRouteImport } from './routes/tasks'
 import { Route as FSplatRouteImport } from './routes/f.$'
 import { Route as NSplatRouteImport } from './routes/n.$'
@@ -23,6 +24,11 @@ const IndexRoute = IndexRouteImport.update({
 const ActivityRoute = ActivityRouteImport.update({
   id: '/activity',
   path: '/activity',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TasksRoute = TasksRouteImport.update({
@@ -44,6 +50,7 @@ const NSplatRoute = NSplatRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
+  '/settings': typeof SettingsRoute
   '/tasks': typeof TasksRoute
   '/f/$': typeof FSplatRoute
   '/n/$': typeof NSplatRoute
@@ -51,6 +58,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
+  '/settings': typeof SettingsRoute
   '/tasks': typeof TasksRoute
   '/f/$': typeof FSplatRoute
   '/n/$': typeof NSplatRoute
@@ -59,21 +67,23 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
+  '/settings': typeof SettingsRoute
   '/tasks': typeof TasksRoute
   '/f/$': typeof FSplatRoute
   '/n/$': typeof NSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/activity' | '/tasks' | '/f/$' | '/n/$'
+  fullPaths: '/' | '/activity' | '/settings' | '/tasks' | '/f/$' | '/n/$'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/activity' | '/tasks' | '/f/$' | '/n/$'
-  id: '__root__' | '/' | '/activity' | '/tasks' | '/f/$' | '/n/$'
+  to: '/' | '/activity' | '/settings' | '/tasks' | '/f/$' | '/n/$'
+  id: '__root__' | '/' | '/activity' | '/settings' | '/tasks' | '/f/$' | '/n/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ActivityRoute: typeof ActivityRoute
+  SettingsRoute: typeof SettingsRoute
   TasksRoute: typeof TasksRoute
   FSplatRoute: typeof FSplatRoute
   NSplatRoute: typeof NSplatRoute
@@ -93,6 +103,13 @@ declare module '@tanstack/react-router' {
       path: '/activity'
       fullPath: '/activity'
       preLoaderRoute: typeof ActivityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tasks': {
@@ -122,6 +139,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ActivityRoute: ActivityRoute,
+  SettingsRoute: SettingsRoute,
   TasksRoute: TasksRoute,
   FSplatRoute: FSplatRoute,
   NSplatRoute: NSplatRoute,

@@ -29,6 +29,7 @@ import {
   TaskStoreContext,
   useTasksOnComingBack,
 } from "../tasks/task-store.ts";
+import { followOtherTabs } from "../theme/theme.ts";
 import { ThemeToggle } from "../theme/theme-toggle.tsx";
 import { runningBuild } from "../update/running-build.ts";
 import { UpdateBar } from "../update/update-bar.tsx";
@@ -231,7 +232,7 @@ const useRecentListed = (
   }, [listing, recentNotes]);
 };
 
-/** The bottom-right corner until a vault is open; from then on the vault menu has both. */
+/** The bottom-right corner until a vault is open; from then on the settings page has both. */
 const PageCorner = () => {
   const updater = useContext(UpdaterContext);
   return (
@@ -462,6 +463,7 @@ const Workspace = () => {
 
 const AppShell = () => {
   const updater = useContext(UpdaterContext);
+  useEffect(followOtherTabs, []);
   return (
     <>
       <Workspace />

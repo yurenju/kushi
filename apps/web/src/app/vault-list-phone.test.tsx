@@ -9,6 +9,7 @@ import {
   emulateTouchScreen,
   loggingFetch,
   renderApp,
+  runInPalette,
   showOnComputer,
   showOnPhone,
   signInProgress,
@@ -160,21 +161,20 @@ test("離線存取… set in the list holds in the vault open before, once back 
   const server = twoVaults();
   const { router } = await signIn(server, device(server, false));
   await userEvent.click(button("日常"));
-  const expectSetTo = async (label: RegExp) => {
-    await userEvent.click(page.getByRole("menuitem", { name: "離線存取…" }));
-    await expect.element(page.getByRole("radio", { name: label })).toBeChecked();
-  };
+  const expectChosen = (label: RegExp) =>
+    expect.element(page.getByRole("radio", { name: label })).toBeChecked();
   await userEvent.click(button("日常"));
   await userEvent.click(page.getByRole("menuitem", { name: "切換筆記庫…" }));
   await userEvent.click(button("更多").last());
-  await expectSetTo(/^只存看過的筆記/);
+  await userEvent.click(page.getByRole("menuitem", { name: "離線存取…" }));
+  await expectChosen(/^只存看過的筆記/);
   await userEvent.click(page.getByRole("radio", { name: /^在這個瀏覽器存下全部筆記/ }));
   await userEvent.click(button("套用"));
   await expect.element(page.getByText("瀏覽器裡存全部筆記")).toBeVisible();
   router.history.back();
   await expect.element(page.getByRole("link", { name: /^散步 / })).toBeVisible();
-  await userEvent.click(button("日常"));
-  await expectSetTo(/^在這個瀏覽器存下全部筆記/);
+  await runInPalette("離線存取");
+  await expectChosen(/^在這個瀏覽器存下全部筆記/);
 });
 
 test.runIf(inChromium)("⋯ on a vault shows without a hover on a tablet", async () => {

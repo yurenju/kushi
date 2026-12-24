@@ -14,6 +14,8 @@ import type { Shortcut } from "./shortcuts.ts";
 export type Command = {
   /** What the command palette and the menus call it; ends in … when it asks for more first. */
   readonly title: string;
+  /** What a menu calls it where that is not its title: 設定…, which leads to more, for the command 設定 (#445). */
+  readonly menuTitle?: string;
   /** Its keyboard shortcut; a command may have none. */
   readonly shortcut?: Shortcut;
 };
@@ -63,11 +65,13 @@ export const commands = {
   },
   // The sidebar's 任務: opens the task page.
   tasks: { title: "任務" },
-  // The vault menu's (筆記庫選單), in its order.
+  // Of the open vault, or the app. The vault menu (筆記庫選單) has 活動紀錄 to 設定,
+  // in this order; the rest are on the settings page too.
   offlineAccess: { title: "離線存取…" },
   activityLog: { title: "活動紀錄" },
   switchVault: { title: "切換筆記庫…" },
   markProblem: { title: "標記問題…" },
+  settings: { title: "設定", menuTitle: "設定…" },
   toggleTheme: { title: "深色" },
   version: { title: "版本" },
   // The note open's, in the top bar's ⋯ (這篇筆記的選單).
@@ -140,6 +144,10 @@ export const commandNames: readonly CommandName[] = Object.keys(commands).filter
 
 /** What a command is called (Command.title). */
 export const commandTitle = (command: CommandName): string => registry[command].title;
+
+/** What a menu calls a command (Command.menuTitle): its title, unless it has another there. */
+export const commandMenuTitle = (command: CommandName): string =>
+  registry[command].menuTitle ?? registry[command].title;
 
 /** A command's shortcut, undefined when it has none. */
 export const shortcutOf = (command: CommandName): Shortcut | undefined =>

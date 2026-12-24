@@ -266,21 +266,19 @@ describe("標記問題… for a vault on this computer (本機模式)", () => {
 });
 
 describe("標記問題… in the phone layout", () => {
-  test("is a group of its own in the sheet, before 深色 and 版本", async () => {
+  test("is a group of its own in the sheet, before 設定…", async () => {
     await showOnPhone();
     await openDialog();
     await userEvent.click(button("取消"));
     await userEvent.click(button("日記本"));
     await expect.element(page.getByRole("dialog", { name: "筆記庫選單" })).toBeVisible();
     expect(textsOf("dialog[open] :is([role=menuitem], hr)")).toEqual([
-      "離線存取…",
       "活動紀錄",
       "切換筆記庫…",
       "",
       "標記問題…",
       "",
-      "深色 關",
-      expect.stringMatching(/^版本/),
+      "設定…",
     ]);
   });
 

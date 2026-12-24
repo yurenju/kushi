@@ -6,7 +6,6 @@ import { createMemoryServerVault } from "@kushi/core/sync/index.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { kushiServerVault } from "../adapters/kushi-server-vault.ts";
 import { mouse } from "../editor/view/testing.ts";
-import { runningBuild } from "./update/running-build.ts";
 import {
   addressOf,
   renderApp,
@@ -43,37 +42,26 @@ const openMenu = async () => {
 };
 
 describe("the vault menu in the phone layout", () => {
-  test("opens a sheet at the bottom of the window with the computer's items, then its corner's", async () => {
+  test("opens a sheet at the bottom of the window with the computer's items", async () => {
     await openMenu();
     expect(textsOf("dialog[open] [role=menuitem]")).toEqual([
-      "離線存取…",
       "活動紀錄",
       "切換筆記庫…",
       "標記問題…",
-      "深色 關",
-      `版本 ${runningBuild.commit}`,
+      "設定…",
     ]);
     const { left, right, bottom } = sheet().element().getBoundingClientRect();
     expect({ left, right, bottom }).toEqual({ left: 0, right: 390, bottom: 844 });
   });
 
-  test("離線存取… opens its dialog", async () => {
-    await openMenu();
-    await userEvent.click(item("離線存取…"));
-    await expect
-      .element(page.getByRole("dialog", { name: "在這台裝置上，「日記本」要存多少？" }))
-      .toBeVisible();
-    expect(sheetIsOpen()).toBe(false);
-  });
-
-  test("back closes 離線存取…'s dialog, opened from the sheet, and the next one leaves the page", async () => {
+  test("back closes 標記問題…'s dialog, opened from the sheet, and the next one leaves the page", async () => {
     const { router } = await openMenu();
     await userEvent.click(item("活動紀錄"));
     await expect.poll(() => addressOf(router)).toBe("/activity");
     router.history.push("/");
     await userEvent.click(vaultName());
-    await userEvent.click(item("離線存取…"));
-    const dialog = page.getByRole("dialog", { name: "在這台裝置上，「日記本」要存多少？" });
+    await userEvent.click(item("標記問題…"));
+    const dialog = page.getByRole("dialog", { name: "標記問題" });
     await expect.element(dialog).toBeVisible();
     router.history.back();
     await expect.poll(() => dialog.query()).toBeNull();

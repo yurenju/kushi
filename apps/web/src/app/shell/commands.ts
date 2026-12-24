@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent } from "react";
+import { createContext, useContext, useEffect, useEffectEvent } from "react";
 import { commandNames, type CommandName, shortcutOf } from "@kushi/core/core/keyboard/index.ts";
 import { isShortcut } from "../../editor/view/index.ts";
 
@@ -23,6 +23,12 @@ export type CommandAction = (() => void) | OffWithReason;
  * (`remote === undefined ? undefined : ...`).
  */
 export type CommandActions = { readonly [Command in CommandName]?: CommandAction };
+
+/** The commands' actions, from the shell, for a page in the main area that runs them too. */
+export const CommandActionsContext = createContext<CommandActions>({});
+
+/** What each command does now (`CommandActionsContext`). */
+export const useCommandActions = (): CommandActions => useContext(CommandActionsContext);
 
 /** What `command` does now; undefined when it is not there or is off. */
 export const runnable = (

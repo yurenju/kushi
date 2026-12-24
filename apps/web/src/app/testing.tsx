@@ -14,6 +14,8 @@ import { panic } from "@kushi/core/lib/result/index.ts";
 import type { Fetch } from "@kushi/core/sync/http-server-vault.ts";
 import { reactErrors } from "./react-errors.ts";
 import { createAppRouter } from "./router.tsx";
+import { UpdaterContext } from "./update/update-context.ts";
+import type { Updater } from "./update/updater.ts";
 import { storeSidebarView } from "./vault/sidebar-view.ts";
 
 const rendered: Root[] = [];
@@ -50,7 +52,8 @@ for (const type of ["pointerdown", "mousedown", "mouseup", "click"]) {
  * mode as `main.tsx` renders it, so effects run twice as in `pnpm dev`. Pass a
  * `clock` (`createManualClock`) to control when autosave writes, and a
  * `thumbnailCache` to keep the thumbnails (縮圖) from one render to the next.
- * With `diagnostics` the app records to it, as `main.tsx` has it do.
+ * With `diagnostics` the app records to it, as `main.tsx` has it do, and
+ * with `updater` it looks for new versions with it.
  */
 export const renderApp = async (
   path: string,
@@ -59,12 +62,14 @@ export const renderApp = async (
     readonly clock?: Clock;
     readonly thumbnailCache?: ThumbnailCache;
     readonly diagnostics?: Diagnostics;
+    readonly updater?: Updater;
   } = {},
 ) => {
+  const { updater, ...context } = options;
   const router = createAppRouter({
     history: createMemoryHistory({ initialEntries: [path] }),
     vaultSource,
-    ...options,
+    ...context,
   });
   const container = document.createElement("div");
   document.body.append(container);
@@ -76,7 +81,9 @@ export const renderApp = async (
   await act(async () => {
     root.render(
       <StrictMode>
-        <RouterProvider router={router} />
+        <UpdaterContext value={updater}>
+          <RouterProvider router={router} />
+        </UpdaterContext>
       </StrictMode>,
     );
     await router.load();
@@ -327,7 +334,7 @@ export const vaultMenuButton = () => {
     .or(sidebar.getByRole("button", { expanded: true }));
 };
 
-/** Chooses `item` in the vault menu (離線存取…, 活動紀錄, 切換筆記庫…). */
+/** Chooses `item` in the vault menu (活動紀錄, 切換筆記庫…, 設定…). */
 export const chooseInVaultMenu = async (item: string): Promise<void> => {
   await userEvent.click(vaultMenuButton());
   await userEvent.click(page.getByRole("menuitem", { name: item, exact: true }));
@@ -338,6 +345,12 @@ export const openCommandPalette = async (): Promise<void> => {
   await userEvent.keyboard("{ControlOrMeta>}p{/ControlOrMeta}");
   await expect.element(page.getByRole("dialog", { name: "命令面板" })).toBeVisible();
   await expect.element(page.getByRole("combobox")).toHaveFocus();
+};
+
+/** Runs the one command `name` finds in the command palette. */
+export const runInPalette = async (name: string): Promise<void> => {
+  await openCommandPalette();
+  await userEvent.keyboard(`${name}{Enter}`);
 };
 
 /** The rows the open quick switcher or command palette lists, by name. */

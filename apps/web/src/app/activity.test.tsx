@@ -427,7 +427,7 @@ describe("the activity log", () => {
 describe("the vault menu's 活動紀錄", () => {
   const more = vaultMenuButton;
 
-  test("comes after 離線存取… and opens the activity log", async () => {
+  test("comes first and opens the activity log", async () => {
     const { router } = await openActivity("/");
 
     await userEvent.click(more());
@@ -437,7 +437,7 @@ describe("the vault menu's 活動紀錄", () => {
     const items = [...menu.querySelectorAll('[role="menuitem"]')].map(
       (each) => each.textContent?.replace(/\s+/g, " ").trim() ?? "",
     );
-    expect(items.indexOf("活動紀錄")).toBe(items.indexOf("離線存取…") + 1);
+    expect(items.indexOf("活動紀錄")).toBe(0);
     await userEvent.click(item);
 
     await expect.poll(() => addressOf(router)).toBe("/activity");
@@ -448,8 +448,6 @@ describe("the vault menu's 活動紀錄", () => {
     const { router } = await openActivity("/");
 
     more().element().focus();
-    await userEvent.keyboard("{ArrowDown}");
-    await expect.element(page.getByRole("menuitem", { name: "離線存取…" })).toHaveFocus();
     await userEvent.keyboard("{ArrowDown}");
     await expect.element(page.getByRole("menuitem", { name: "活動紀錄" })).toHaveFocus();
     await userEvent.keyboard("{Enter}");

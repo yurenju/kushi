@@ -294,36 +294,15 @@ describe("the focus on a new page", () => {
   });
 });
 
-describe("the vault menu's end has 深色 and 版本, not the corner", () => {
-  test("深色 switches the theme and says whether it is on", async () => {
-    await openVaultOf(FILES);
-    expect(document.querySelector(".page-corner")).toBeNull();
-    const dark = () => document.documentElement.dataset["theme"] === "dark";
-    expect(dark()).toBe(false);
-    await userEvent.click(vaultMenu());
-    expect(textsOf(".vault-menu [role=menuitem], dialog[open] [role=menuitem]")).toEqual([
-      "切換筆記庫…",
-      "標記問題…",
-      "深色 關",
-      expect.stringMatching(/^版本/),
-    ]);
-    await userEvent.click(page.getByRole("menuitem", { name: "深色 關" }));
-    expect(dark()).toBe(true);
-    await userEvent.click(vaultMenu());
-    await userEvent.click(page.getByRole("menuitem", { name: "深色 開" }));
-    expect(dark()).toBe(false);
-  });
-
-  test("版本 opens the version's details, which back closes", async () => {
-    const { router } = await openVaultOf(FILES);
-    await userEvent.click(vaultMenu());
-    await userEvent.click(page.getByRole("menuitem", { name: /^版本/ }));
-    const details = page.getByRole("dialog", { name: "版本" });
-    await expect.element(details.getByText(/^目前版本/)).toBeVisible();
-    router.history.back();
-    await expect.element(details).not.toBeInTheDocument();
-    await expect.element(vaultMenu()).toHaveFocus();
-  });
+test("the window's corner has neither 深色 nor 版本, which the settings page has", async () => {
+  await openVaultOf(FILES);
+  expect(document.querySelector(".page-corner")).toBeNull();
+  await userEvent.click(vaultMenu());
+  expect(textsOf(".vault-menu [role=menuitem], dialog[open] [role=menuitem]")).toEqual([
+    "切換筆記庫…",
+    "標記問題…",
+    "設定…",
+  ]);
 });
 
 describe("notices", () => {

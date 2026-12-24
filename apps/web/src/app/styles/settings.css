@@ -1,0 +1,204 @@
+/* Settings (docs/design-system.md): the settings page in the main area.
+   Sections of rows: a setting's name and what it does, and what changes it
+   beside them, or under them where the page is narrow. Values come from
+   tokens.css. */
+.settings-page {
+  container-type: inline-size;
+  max-inline-size: 640px;
+  margin: 0 auto;
+  padding: var(--space-6);
+  font: var(--ui-body);
+  color: var(--ink);
+
+  & :is(h1, h2, h3, p) {
+    margin: 0;
+  }
+
+  & h1 {
+    font: var(--note-name);
+  }
+
+  & h2 {
+    font: var(--ui-title);
+  }
+
+  & h3 {
+    font: var(--ui-touch-small);
+    font-weight: 600;
+  }
+
+  & p {
+    color: var(--ink-quote);
+  }
+
+  /* compact-width */
+  @media screen and (width < 720px) {
+    padding: var(--space-5) var(--space-4);
+
+    /* The top bar has it; the page still opens with the focus on it. */
+    & h1 {
+      position: absolute;
+      /* allow-px: the smallest box that is still read out. */
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+}
+
+.settings-section {
+  h1 + & {
+    margin-block-start: var(--space-5);
+
+    @media screen and (width < 720px) {
+      margin-block-start: 0;
+    }
+  }
+
+  & + & {
+    margin-block-start: var(--space-6);
+  }
+
+  & > header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding-block-end: var(--space-4);
+  }
+}
+
+.settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+  gap: var(--space-2) var(--space-5);
+  padding-block: var(--space-5);
+  border-block-start: 1px solid var(--line);
+
+  & > div:first-child {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  @container (width < 480px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A setting as it stands, the whole box a button to change it; or a link. */
+.settings-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  font: var(--ui-touch-small);
+  color: var(--ink);
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--label-raised);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  & svg {
+    flex: none;
+    inline-size: 16px;
+    block-size: 16px;
+  }
+}
+
+.settings-box-action {
+  flex: none;
+  font: var(--ui-body);
+  color: var(--ink-quote);
+}
+
+/* A few choices joined in one outline, the one chosen in ink. */
+.settings-choices {
+  display: flex;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-md);
+}
+
+.settings-choice {
+  position: relative;
+  display: grid;
+  flex: 1;
+  place-items: center;
+  box-sizing: border-box;
+  min-block-size: var(--control-height);
+  padding: var(--space-2);
+  font: var(--ui-touch-small);
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:first-child {
+    border-start-start-radius: var(--radius-item);
+    border-end-start-radius: var(--radius-item);
+  }
+
+  &:last-child {
+    border-start-end-radius: var(--radius-item);
+    border-end-end-radius: var(--radius-item);
+  }
+
+  &:hover {
+    background: var(--label);
+  }
+
+  &:has(:checked) {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  &:has(:focus-visible) {
+    z-index: 1;
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  /* Over the whole choice, so what finds it by touch finds where it is drawn. */
+  & input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  /* The ground is not drawn there: the choice is told by its colours. */
+  @media (forced-colors: active) {
+    &:has(:checked) {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+    }
+  }
+}
+
+.settings-version {
+  color: var(--ink-quote);
+}
+
+/* As touch.css, which is loaded before this. */
+@media (pointer: coarse) {
+  .settings-box,
+  .settings-choice {
+    font: var(--ui-touch);
+  }
+}

@@ -35,6 +35,7 @@ import { edited, tasksIn } from "@kushi/core/sync/tasks-file-testing.ts";
 import type { RemoteVault } from "./remote-vault.ts";
 import { fileSystemVault } from "./file-system-vault.ts";
 import { localCopyAdapter, type LocalCopyOptions } from "./local-copy.ts";
+import { synced, until } from "./local-copy-testing.ts";
 import {
   readHashCache,
   readSent,
@@ -158,7 +159,7 @@ const openToStop = async (
   const copy = open(folder, server, { events, exclusively, stopSync });
   copy.capabilities.watch?.(() => undefined);
   const { remote } = copy.vault;
-  await expect.poll(() => remote.lastSynced() !== undefined && !remote.syncing()).toBe(true);
+  await synced(copy.vault);
   return {
     server,
     folder,
@@ -277,14 +278,6 @@ const savingSlowly = async (folder: FileSystemDirectoryHandle) => {
   return { own, slowNextSave, saving, letSave };
 };
 
-/** Resolves once `vault` has synced and no sync is running. */
-const synced = (vault: RemoteVault) =>
-  expect
-    .poll(() => vault.remote.lastSynced() !== undefined && !vault.remote.syncing(), {
-      timeout: 5000,
-    })
-    .toBe(true);
-
 /** `memory`, counting the times it is listed: only a full sync lists. */
 const countingLists = (memory: ServerVault) => {
   let count = 0;
@@ -360,7 +353,8 @@ describe("the modification times (修改時間) a Local Copy lists", () => {
   test("are the server's, not those of the files the sync wrote", async () => {
     const { state, memory, server } = serverAt({ "a.md": "甲", "日記/b.md": "乙" });
     const { vault, capabilities } = open(await newFolder(), server);
-    const stop = capabilities.watch?.(() => undefined);
+    let told = () => {};
+    const stop = capabilities.watch?.(() => told());
     await synced(vault);
 
     expect(await timeOf(vault, "a.md")).toBe(1000);
@@ -369,8 +363,12 @@ describe("the modification times (修改時間) a Local Copy lists", () => {
     state.time = 2000;
     const read = await memory.read(notePath("a.md"));
     if (read._tag === "Err") return panic("a.md is not on the server");
+    const cameDown = new Promise<void>((resolve) => {
+      told = resolve;
+    });
     await memory.write(notePath("a.md"), encodeUtf8("甲改"), read.value.version);
-    await expect.poll(() => timeOf(vault, "a.md")).toBe(2000);
+    await cameDown;
+    expect(await timeOf(vault, "a.md")).toBe(2000);
     stop?.();
     return undefined;
   });
@@ -390,14 +388,7 @@ describe("the modification times (修改時間) a Local Copy lists", () => {
     };
     const folder = await newFolder();
     const { vault } = open(folder, slow);
-    await expect
-      .poll(() =>
-        folder.getFileHandle("a.md").then(
-          () => true,
-          () => false,
-        ),
-      )
-      .toBe(true);
+    await until(vault, () => vault.remote.download?.()?.done === 1);
 
     expect(await timeOf(vault, "a.md")).toBe(1000);
     expect(await timeOf(vault, "b.md")).toBe(1000);
@@ -414,7 +405,7 @@ describe("the modification times (修改時間) a Local Copy lists", () => {
     // As after the page loads again, the server out of reach.
     state.reachable = false;
     const { vault } = open(folder, server);
-    await expect.poll(() => vault.remote.online()).toBe(false);
+    await until(vault, () => !vault.remote.online());
     const read = await vault.readNote(notePath("b.md"));
     if (read._tag === "Err") return panic("b.md is not in the folder");
     await vault.writeNote(notePath("b.md"), "乙改", read.value.version);
@@ -473,7 +464,7 @@ describe("deleting while the first download goes on", () => {
     const { memory, server, release } = holding({ "a.md": "甲", "工作/b.md": "乙" }, "a.md");
     const folder = await newFolder();
     const { vault } = open(folder, server);
-    await expect.poll(() => vault.remote.download?.()).toBeDefined();
+    await until(vault, () => vault.remote.download?.() !== undefined);
 
     expect((await moveToTrash(vault, notePath("工作/b.md")))._tag).toBe("Ok");
     expect((await vault.removeEmptyFolder(notePath("工作")))._tag).toBe("Ok");
@@ -491,9 +482,10 @@ describe("deleting while the first download goes on", () => {
     const { memory, server, cut } = holding({ "a.md": "甲", "b.md": "乙" }, "b.md");
     const folder = await newFolder();
     const { vault } = open(folder, server);
-    await expect.poll(() => inFolder(folder, "a.md")).toBe("甲");
+    await until(vault, () => vault.remote.download?.()?.done === 1);
+    expect(await inFolder(folder, "a.md")).toBe("甲");
     cut();
-    await expect.poll(() => vault.remote.syncing()).toBe(false);
+    await until(vault, () => !vault.remote.syncing());
 
     expect((await moveToTrash(vault, notePath("a.md")))._tag).toBe("Ok");
 
@@ -507,10 +499,11 @@ describe("deleting while the first download goes on", () => {
     const { memory, server, state, cut } = holding({ "a.md": "甲", "b.md": "乙" }, "b.md");
     const folder = await newFolder();
     const { vault } = open(folder, server);
-    await expect.poll(() => inFolder(folder, "a.md")).toBe("甲");
+    await until(vault, () => vault.remote.download?.()?.done === 1);
+    expect(await inFolder(folder, "a.md")).toBe("甲");
     state.reachable = false;
     cut();
-    await expect.poll(() => vault.remote.syncing()).toBe(false);
+    await until(vault, () => !vault.remote.syncing());
 
     for (const raw of ["a.md", "b.md"]) {
       expect(await moveToTrash(vault, notePath(raw))).toMatchObject({
@@ -526,7 +519,7 @@ describe("deleting while the first download goes on", () => {
   test("a folder another device put a file in meanwhile is not said to be deleted", async () => {
     const { memory, server, release } = holding({ "a.md": "甲", "工作/b.md": "乙" }, "a.md");
     const { vault } = open(await newFolder(), server);
-    await expect.poll(() => vault.remote.download?.()).toBeDefined();
+    await until(vault, () => vault.remote.download?.() !== undefined);
     await moveToTrash(vault, notePath("工作/b.md"));
     await memory.create(notePath("工作/c.md"), encodeUtf8("丙"));
 
@@ -619,9 +612,8 @@ describe("stopping a Local Copy's sync (停止同步)", () => {
     await copy.idle();
     await writeFile(copy.folder, "b.md", "乙");
     copy.lookNow();
-    await expect
-      .poll(async () => (await copy.server.read(notePath("b.md")))._tag, { timeout: 5000 })
-      .toBe("Ok");
+    await copy.idle();
+    expect(await textOn(copy.server, "b.md")).toBe("乙");
   });
 });
 
@@ -743,7 +735,7 @@ describe("looking at the folder for changes made outside Kushi", () => {
 
   // More than a look reads at once, so one given up leaves some unread.
   const MANY = Object.fromEntries(
-    Array.from({ length: 80 }, (_, index) => [`${String(index).padStart(2, "0")}.md`, "字"]),
+    Array.from({ length: 40 }, (_, index) => [`${String(index).padStart(2, "0")}.md`, "字"]),
   );
 
   /** Holds the notes' reading once any begins, counting them, until it is let go. */
@@ -765,6 +757,19 @@ describe("looking at the folder for changes made outside Kushi", () => {
     });
     return reading;
   };
+
+  /**
+   * Resolves once a tab asks for the lock on `folder`, every tab told: this
+   * channel, made after theirs, hears of it after them.
+   */
+  const lockAskedFor = (folder: FileSystemDirectoryHandle) =>
+    new Promise<void>((resolve) => {
+      const channel = new BroadcastChannel(`kushi-local-copy https://${folder.name}.test vault-1`);
+      channel.addEventListener("message", () => {
+        channel.close();
+        resolve();
+      });
+    });
 
   type Tab = Awaited<ReturnType<typeof openTab>>;
   const acts: readonly (readonly [
@@ -790,7 +795,7 @@ describe("looking at the folder for changes made outside Kushi", () => {
 
   test.each(acts)(
     "%s has the look going on given up, and does not wait for the rest of it",
-    async (name, act, left) => {
+    async (_, act, left) => {
       const folder = await newFolder();
       const server = createMemoryServerVault({ files: { ...MANY, "note.md": "舊" } });
       const elsewhere = open(folder, server);
@@ -804,21 +809,20 @@ describe("looking at the folder for changes made outside Kushi", () => {
 
       tab.comeBack();
       await reading.begun;
+      const askedFor = lockAskedFor(folder);
       // The next listing, by either tab, comes once the look is over.
       tab.seen.onLook = lookOver;
       other.seen.onLook = lookOver;
-      const acted = act(tab, other).then(() => {
-        // Nothing lists the folder after stopping.
-        if (name === "stopping the sync") lookOver();
-      });
-      // Long enough for the change to ask for its sync, and the other tab to hear of it.
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      const acted = act(tab, other);
+      // The look is not let go on before the change has asked for the lock it holds.
+      await askedFor;
       reading.letGo();
       await acted;
-
-      await expect.poll(() => readByLook, { timeout: 5000 }).toBeDefined();
-      expect(readByLook).toBeLessThan(80);
       await locksSettled(folder);
+
+      // Nothing lists the folder after stopping.
+      lookOver();
+      expect(readByLook).toBeLessThan(40);
       // Given up, it is not a folder with files missing.
       expect(await filesOn(server)).toEqual({ ...MANY, ...left });
       tab.close();
@@ -860,7 +864,8 @@ describe("looking at the folder for changes made outside Kushi", () => {
     tab.comeBack();
     reading.letGo();
 
-    await expect.poll(() => textOn(server, "b.md"), { timeout: 5000 }).toBe("乙");
+    await locksSettled(folder);
+    expect(await textOn(server, "b.md")).toBe("乙");
     tab.close();
   });
 
@@ -1011,7 +1016,8 @@ describe("looking at the folder for changes made outside Kushi", () => {
 
     tab.comeBack();
 
-    await expect.poll(() => textOn(server, ".trash/b.md")).toBe("在 Obsidian 改的");
+    await locksSettled(folder);
+    expect(await textOn(server, ".trash/b.md")).toBe("在 Obsidian 改的");
     tab.close();
   });
 
@@ -1066,7 +1072,7 @@ describe("looking at the folder for changes made outside Kushi", () => {
     state.broken = true;
     const failed = open(own, server, { lookEvery: EVERY });
     const close = failed.capabilities.watch?.(() => undefined);
-    await expect.poll(() => failed.vault.remote.syncing()).toBe(false);
+    await until(failed.vault, () => !failed.vault.remote.syncing());
     expect(failed.vault.remote.lastSynced()).toBeUndefined();
     const tab = await openTab(folder, server);
 
@@ -1404,8 +1410,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
     const before = fullSyncs();
 
     await save(tab.vault, "a.md", "甲改");
-    await expect.poll(pushed).toBe(1);
     await idle(folder, tab);
+    expect(pushed()).toBe(1);
 
     expect(fullSyncs() - before).toBe(0);
     expect(await textOn(memory, "a.md")).toBe("甲改");
@@ -1420,13 +1426,13 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
     const before = fullSyncs();
 
     await tab.vault.createNote(notePath("工作/b.md"), "乙");
-    await expect.poll(pushed).toBe(1);
     await idle(folder, tab);
+    expect(pushed()).toBe(1);
     expect(fullSyncs() - before).toBe(1);
 
     await moveToTrash(tab.vault, notePath("工作/b.md"));
-    await expect.poll(pushed).toBe(2);
     await idle(folder, tab);
+    expect(pushed()).toBe(2);
     expect(fullSyncs() - before).toBe(1);
     expect(await textOn(memory, "工作/b.md")).toBeUndefined();
   });
@@ -1439,11 +1445,11 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
     const tab = await openTab(folder, server);
     hold();
     await save(tab.vault, "a.md", "第一版");
-    await expect.poll(heldBack).toBe(1);
     await idle(folder, tab);
+    expect(heldBack()).toBe(1);
     await save(tab.vault, "a.md", "第二版");
-    await expect.poll(heldBack).toBe(2);
     await idle(folder, tab);
+    expect(heldBack()).toBe(2);
     const before = fullSyncs();
 
     releaseEach();
@@ -1463,18 +1469,21 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
     const tab = await openTab(folder, server);
     hold();
     await save(tab.vault, "a.md", "甲改");
-    await expect.poll(heldBack).toBe(1);
     await idle(folder, tab);
+    expect(heldBack()).toBe(1);
     await writeElsewhere(memory.asDevice("手機"), "b.md", "手機改的");
-    await expect.poll(heldBack).toBe(2);
+    await idle(folder, tab);
+    expect(heldBack()).toBe(2);
     expect(await inFolder(folder, "b.md")).toBe("乙");
 
     release();
 
-    await expect.poll(() => inFolder(folder, "b.md")).toBe("手機改的");
+    await idle(folder, tab);
+    expect(await inFolder(folder, "b.md")).toBe("手機改的");
     expect(await inFolder(folder, "a.md")).toBe("甲改");
     // Told once the sync that brought it down is over.
-    await expect.poll(() => tab.told).toContain("b.md");
+    await idle(folder, tab);
+    expect(tab.told).toContain("b.md");
   });
 
   test("saved in one tab, neither syncs in full, but the other shows it", async () => {
@@ -1487,8 +1496,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
 
     await save(tab.vault, "a.md", "甲改");
     // Told to both tabs.
-    await expect.poll(pushed).toBe(2);
     await idle(folder, tab, other);
+    expect(pushed()).toBe(2);
 
     expect(fullSyncs() - before).toBe(0);
     expect(other.told).toEqual(["a.md"]);
@@ -1509,7 +1518,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
 
     await save(tab.vault, "a.md", "甲改");
 
-    await expect.poll(() => other.vault.remote.lastSynced()).toEqual(time);
+    await idle(folder, tab, other);
+    expect(other.vault.remote.lastSynced()).toEqual(time);
     expect(told.at(-1)).toEqual(time);
   });
 
@@ -1521,8 +1531,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
     await idle(folder, tab, other);
     hold();
     await save(tab.vault, "a.md", "甲改");
-    await expect.poll(heldBack).toBe(2);
     await idle(folder, tab, other);
+    expect(heldBack()).toBe(2);
 
     await save(other.vault, "b.md", "乙改");
     await idle(folder, tab, other);
@@ -1538,8 +1548,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
     await idle(folder, tab, other);
     const before = fullSyncs();
     await save(tab.vault, "a.md", "甲改");
-    await expect.poll(pushed).toBe(2);
     await idle(folder, tab, other);
+    expect(pushed()).toBe(2);
 
     other.look();
     await idle(folder, tab, other);
@@ -1547,7 +1557,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
 
     await writeFile(folder, "b.md", "在 Obsidian 改的");
     other.look();
-    await expect.poll(() => textOn(memory, "b.md")).toBe("在 Obsidian 改的");
+    await idle(folder, tab, other);
+    expect(await textOn(memory, "b.md")).toBe("在 Obsidian 改的");
   });
 
   test("a file another program changes before this tab hears of a save elsewhere is still found", async () => {
@@ -1561,15 +1572,16 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
     await idle(folder, tab, other);
     hold();
     await save(tab.vault, "a.md", "甲改");
-    await expect.poll(heldBack).toBe(2);
     await idle(folder, tab, other);
+    expect(heldBack()).toBe(2);
     await writeFile(folder, "b.md", "在 Obsidian 改的");
     releaseEach();
     await idle(folder, tab, other);
 
     other.look();
 
-    await expect.poll(() => textOn(memory, "b.md")).toBe("在 Obsidian 改的");
+    await idle(folder, tab, other);
+    expect(await textOn(memory, "b.md")).toBe("在 Obsidian 改的");
   });
 
   test.each([
@@ -1595,13 +1607,14 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       await idle(folder, tab);
       due = true;
       await memory.asDevice("手機").create(notePath(raw), encodeUtf8("手機寫的"));
-      await expect.poll(() => inFolder(folder, raw)).toBe("手機寫的");
       await idle(folder, tab);
+      expect(await inFolder(folder, raw)).toBe("手機寫的");
       expect(await textOn(memory, "b.md")).toBe("乙");
 
       tab.look();
 
-      await expect.poll(() => textOn(memory, "b.md")).toBe("在 Obsidian 改的");
+      await idle(folder, tab);
+      expect(await textOn(memory, "b.md")).toBe("在 Obsidian 改的");
     },
   );
 
@@ -1632,12 +1645,12 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       const other = await openTab(folder, server);
       const before = fullSyncs();
       await save(tab.vault, "a.md", "一");
-      await expect.poll(pushed).toBe(2);
       await idle(folder, tab, other);
+      expect(pushed()).toBe(2);
 
       await save(other.vault, "a.md", "二");
-      await expect.poll(pushed).toBe(4);
       await idle(folder, tab, other);
+      expect(pushed()).toBe(4);
 
       expect(await textOn(memory, "a.md")).toBe("二");
       expect(fullSyncs() - before).toBe(0);
@@ -1662,7 +1675,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
 
       tab.look();
 
-      await expect.poll(() => textOn(memory, "b.md")).toBe("在 Obsidian 改的");
+      await idle(folder, tab);
+      expect(await textOn(memory, "b.md")).toBe("在 Obsidian 改的");
     });
 
     test("saved again while it is sent, it waits (待送) until that is sent too", async () => {
@@ -1685,8 +1699,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       };
 
       await save(tab.vault, "a.md", "第一版");
-      await expect.poll(() => textOn(memory, "a.md")).toBe("第二版");
       await idle(folder, tab);
+      expect(await textOn(memory, "a.md")).toBe("第二版");
 
       expect(pending).toEqual([
         ["第一版", 1],
@@ -1709,7 +1723,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       });
       cut = true;
       await save(tab.vault, "a.md", "甲改");
-      await expect.poll(() => textOn(memory, "a.md")).toBe("甲改");
+      await idle(folder, tab);
+      expect(await textOn(memory, "a.md")).toBe("甲改");
       cut = false;
       tab.vault.remote.retryNow?.();
       await idle(folder, tab);
@@ -1729,12 +1744,13 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       cut = true;
       await writeFile(folder, "b.md", "在 Obsidian 改的");
       tab.look();
-      await expect.poll(() => tab.vault.remote.online()).toBe(false);
+      await until(tab.vault, () => !tab.vault.remote.online());
       cut = false;
 
       await save(tab.vault, "a.md", "甲改");
 
-      await expect.poll(() => textOn(memory, "b.md")).toBe("在 Obsidian 改的");
+      await idle(folder, tab);
+      expect(await textOn(memory, "b.md")).toBe("在 Obsidian 改的");
       expect(await textOn(memory, "a.md")).toBe("甲改");
     });
 
@@ -1758,11 +1774,12 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       const stop = capabilities.watch?.(() => undefined);
       await nextTask();
       gate.resolve();
-      await expect.poll(() => vault.remote.pending()).toBe(0);
+      await until(vault, () => vault.remote.pending() === 0);
 
       await writeElsewhere(memory.asDevice("手機"), "b.md", "手機改的");
 
-      await expect.poll(() => inFolder(folder, "b.md")).toBe("手機改的");
+      await idle(folder);
+      expect(await inFolder(folder, "b.md")).toBe("手機改的");
       expect(fullSyncs()).toBe(before);
       stop?.();
     });
@@ -1779,7 +1796,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       await idle(folder, tab);
       await writeElsewhere(memory.asDevice("手機"), "b.md", "手機改的");
 
-      await expect.poll(() => inFolder(folder, "b.md")).toBe("手機改的");
+      await idle(folder, tab);
+      expect(await inFolder(folder, "b.md")).toBe("手機改的");
     });
   });
 
@@ -1796,14 +1814,14 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       const tab = await openTab(folder, server);
       const before = fullSyncs();
       await change(tab.vault);
-      await expect.poll(pushed).toBe(1);
       await idle(folder, tab);
+      expect(pushed()).toBe(1);
       expect(fullSyncs() - before).toBe(0);
       const alone = await keptOf(folder);
 
       tab.vault.remote.retryNow?.();
-      await expect.poll(() => fullSyncs() - before).toBe(1);
       await idle(folder, tab);
+      expect(fullSyncs() - before).toBe(1);
 
       expect(alone).toEqual(await keptOf(folder));
     });
@@ -1817,20 +1835,20 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
 
       await moveToTrash(tab.vault, notePath("b.md"));
       expect(tab.vault.remote.pending()).toBe(1);
-      await expect.poll(pushed).toBe(2);
       await idle(folder, tab, other);
+      expect(pushed()).toBe(2);
       expect(await inFolder(folder, ".trash/b.md")).toBe("乙");
       const trash = await memory.trash();
       expect(trash._tag === "Ok" && trash.value.map(({ path }) => path)).toEqual(["b.md"]);
       expect(other.told).toEqual(["b.md"]);
 
       await other.vault.createNote(notePath("b.md"), "乙");
-      await expect.poll(pushed).toBe(4);
       await idle(folder, tab, other);
+      expect(pushed()).toBe(4);
       // The version from before it was deleted is not what this tab goes by.
       await save(tab.vault, "b.md", "乙改");
-      await expect.poll(pushed).toBe(6);
       await idle(folder, tab, other);
+      expect(pushed()).toBe(6);
 
       expect(await textOn(memory, "b.md")).toBe("乙改");
       expect(fullSyncs() - before).toBe(0);
@@ -1844,8 +1862,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       await writeElsewhere(memory.asDevice("手機"), "b.md", "手機改的");
 
       await moveToTrash(tab.vault, notePath("b.md"));
-      await expect.poll(() => inFolder(folder, "b.md")).toBe("手機改的");
       await idle(folder, tab);
+      expect(await inFolder(folder, "b.md")).toBe("手機改的");
       release();
       await idle(folder, tab);
 
@@ -1941,8 +1959,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
         const before = { syncs: fullSyncs(), walks: walks.count };
 
         await change(memory.asDevice("手機"));
-        await expect.poll(() => tab.told).toEqual([raw]);
         await idle(folder, tab);
+        expect(tab.told).toEqual([raw]);
 
         expect(await inFolder(folder, raw)).toBe(now);
         expect({ syncs: fullSyncs(), walks: walks.count }).toEqual(before);
@@ -1956,8 +1974,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
         expect(fullSyncs()).toBe(before.syncs);
 
         tab.vault.remote.retryNow?.();
-        await expect.poll(fullSyncs).toBe(before.syncs + 1);
         await idle(folder, tab);
+        expect(fullSyncs()).toBe(before.syncs + 1);
         expect(alone).toEqual(await keptOf(folder));
       },
     );
@@ -1971,8 +1989,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       const before = fullSyncs();
 
       await writeElsewhere(memory.asDevice("手機"), "a.md", "手機改的");
-      await expect.poll(() => [tab.told, other.told]).toEqual([["a.md"], ["a.md"]]);
       await idle(folder, tab, other);
+      expect([tab.told, other.told]).toEqual([["a.md"], ["a.md"]]);
 
       expect(await inFolder(folder, "a.md")).toBe("手機改的");
       expect(fullSyncs()).toBe(before);
@@ -1988,7 +2006,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
 
       const written = await writeElsewhere(memory.asDevice("手機"), "a.md", "甲");
       if (written._tag === "Err") return panic("a.md cannot be written", written.error);
-      await expect.poll(() => [tab.told, other.told]).toEqual([["a.md"], ["a.md"]]);
+      await idle(folder, tab, other);
+      expect([tab.told, other.told]).toEqual([["a.md"], ["a.md"]]);
 
       const { modifiedAt } = written.value;
       expect(modifiedAt).toBeDefined();
@@ -2004,7 +2023,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       const tab = await openTab(folder, server);
       const before = fullSyncs();
       await writeElsewhere(memory.asDevice("手機"), "a.md", "手機改的");
-      await expect.poll(() => tab.told).toEqual(["a.md"]);
+      await idle(folder, tab);
+      expect(tab.told).toEqual(["a.md"]);
 
       await save(tab.vault, "a.md", "這裡再改");
       await idle(folder, tab);
@@ -2033,7 +2053,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
 
       await writeElsewhere(memory.asDevice("手機"), "a.md", "手機改的");
 
-      await expect.poll(() => textsKept(folder, memory)).toEqual(both("在 Obsidian 改的"));
+      await idle(folder);
+      expect(await textsKept(folder, memory)).toEqual(both("在 Obsidian 改的"));
     });
 
     test("changed by another program while it comes down, both are kept", async () => {
@@ -2053,7 +2074,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
 
       await writeElsewhere(memory.asDevice("手機"), "a.md", "手機改的");
 
-      await expect.poll(() => textsKept(folder, memory)).toEqual(both("在 Obsidian 改的"));
+      await idle(folder);
+      expect(await textsKept(folder, memory)).toEqual(both("在 Obsidian 改的"));
     });
 
     test("being saved in Kushi right then, both are kept", async () => {
@@ -2071,7 +2093,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       letSave();
       await saved;
 
-      await expect.poll(() => textsKept(folder, memory)).toEqual(both("這裡存的"));
+      await idle(folder, tab);
+      expect(await textsKept(folder, memory)).toEqual(both("這裡存的"));
     });
 
     test("being saved in Kushi while a full sync brings it down, both are kept", async () => {
@@ -2092,7 +2115,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       letSave();
       await saved;
 
-      await expect.poll(() => textsKept(folder, memory)).toEqual(both("這裡存的"));
+      await idle(folder, tab);
+      expect(await textsKept(folder, memory)).toEqual(both("這裡存的"));
     });
 
     test("a full sync that failed is still owed after it", async () => {
@@ -2106,12 +2130,13 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       cut = true;
       await writeFile(folder, "b.md", "在 Obsidian 改的");
       tab.look();
-      await expect.poll(() => tab.vault.remote.online()).toBe(false);
+      await until(tab.vault, () => !tab.vault.remote.online());
       cut = false;
 
       await writeElsewhere(memory.asDevice("手機"), "a.md", "手機改的");
 
-      await expect.poll(() => textOn(memory, "b.md")).toBe("在 Obsidian 改的");
+      await idle(folder, tab);
+      expect(await textOn(memory, "b.md")).toBe("在 Obsidian 改的");
       expect(await inFolder(folder, "a.md")).toBe("手機改的");
     });
 
@@ -2123,8 +2148,9 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
 
       await phone.move(notePath("a.md"), notePath("c.md"), { links: "rewrite" });
 
-      await expect.poll(() => inFolder(folder, "c.md")).toBe("甲");
-      await expect.poll(() => inFolder(folder, "a.md")).toBe("FileNotFound");
+      await idle(folder);
+      expect(await inFolder(folder, "c.md")).toBe("甲");
+      expect(await inFolder(folder, "a.md")).toBe("FileNotFound");
     });
 
     test("a state that could not be kept after it was written loses nothing", async () => {
@@ -2155,8 +2181,9 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       const tab = await openTab(own, server);
       breaks = true;
       await writeElsewhere(memory.asDevice("手機"), "a.md", "手機改的");
-      await expect.poll(() => inFolder(folder, "a.md")).toBe("手機改的");
-      await expect.poll(() => tab.told).toContain("a.md");
+      await idle(folder, tab);
+      expect(await inFolder(folder, "a.md")).toBe("手機改的");
+      expect(tab.told).toContain("a.md");
       expect(state.failures).toBeGreaterThan(0);
       breaks = false;
       state.broken = false;
@@ -2229,8 +2256,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
 
       await save(tab.vault, taskStorePath, withTask(hotel, "買票", 10));
 
-      await expect.poll(() => tasksKept(folder, memory)).toEqual(merged);
       await idle(folder, tab);
+      expect(await tasksKept(folder, memory)).toEqual(merged);
       expect(tab.told).toContain(taskStorePath);
       expect(tab.vault.remote.unsynced?.()).toEqual([]);
     });
@@ -2251,13 +2278,16 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       letSave();
       await saved;
 
-      await expect.poll(() => tasksKept(folder, memory)).toEqual(merged);
       await idle(folder, tab, other);
+      expect(await tasksKept(folder, memory)).toEqual(merged);
       expect(await tasksKept(folder, memory)).toEqual(merged);
     });
   });
 
   describe("coming back to Kushi, the server followed anew (重新連線補收)", () => {
+    /** Waits until what coming back to Kushi calls for has begun, had it been going to. */
+    const cameBack = () => new Promise((resolve) => setTimeout(resolve, 300));
+
     test("a change missed on a half-open connection comes in, nothing listed", async () => {
       const { memory, server, fullSyncs, goSilent } = pushingServer({ "a.md": "甲", "b.md": "乙" });
       const folder = await newFolder();
@@ -2270,20 +2300,18 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       expect(await inFolder(folder, "b.md")).toBe("乙");
 
       tab.look();
-
-      await expect.poll(() => inFolder(folder, "b.md")).toBe("手機改的");
+      await cameBack();
       await idle(folder, tab);
+      expect(await inFolder(folder, "b.md")).toBe("手機改的");
       expect(await inFolder(folder, "a.md")).toBe("甲改");
       expect(tab.told).toEqual(["b.md"]);
       expect(fullSyncs()).toBe(before);
       expect(memory.subscribers()).toBe(1);
       // And what is changed from then on.
       await writeElsewhere(memory.asDevice("手機"), "b.md", "手機再改");
-      await expect.poll(() => inFolder(folder, "b.md")).toBe("手機再改");
+      await idle(folder, tab);
+      expect(await inFolder(folder, "b.md")).toBe("手機再改");
     });
-
-    /** Waits until what coming back to Kushi calls for has begun, had it been going to. */
-    const cameBack = () => new Promise((resolve) => setTimeout(resolve, 300));
 
     test("told of by focus and visibilitychange together, it subscribes once", async () => {
       const { memory, server, subscriptions } = pushingServer({ "a.md": "甲" });
@@ -2313,10 +2341,10 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       const before = { syncs: fullSyncs(), subscriptions: subscriptions() };
 
       tab.look();
-      await expect.poll(subscriptions).toBe(before.subscriptions + 1);
       await cameBack();
       await idle(folder, tab);
 
+      expect(subscriptions()).toBe(before.subscriptions + 1);
       expect(fullSyncs()).toBe(before.syncs);
       expect(await inFolder(folder, "b.md")).toBe("甲");
     });
@@ -2354,7 +2382,9 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
         await writeElsewhere(memory.asDevice("手機"), "b.md", "手機改的");
 
         tab.look();
-        await expect.poll(() => inFolder(folder, "b.md")).toBe("手機改的");
+        await cameBack();
+        await idle(folder, tab);
+        expect(await inFolder(folder, "b.md")).toBe("手機改的");
         first.resolve();
         await nextTask();
         await idle(folder, tab);
@@ -2365,7 +2395,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
         await cameBack();
         await idle(folder, tab);
         await writeElsewhere(memory.asDevice("手機"), "a.md", "手機也改");
-        await expect.poll(() => inFolder(folder, "a.md")).toBe("手機也改");
+        await idle(folder, tab);
+        expect(await inFolder(folder, "a.md")).toBe("手機也改");
         expect(memory.subscribers()).toBe(1);
         expect(fullSyncs()).toBe(before);
       },
@@ -2391,7 +2422,9 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       offline = false;
 
       tab.look();
-      await expect.poll(() => inFolder(folder, "a.md"), { timeout: 1000 }).toBe("手機改的");
+      await cameBack();
+      await idle(folder, tab);
+      expect(await inFolder(folder, "a.md")).toBe("手機改的");
 
       await new Promise((resolve) => setTimeout(resolve, 2200));
       expect(subscriptions()).toBe(1);
@@ -2417,12 +2450,14 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       expired = true;
 
       tab.look();
-      await expect.poll(() => inFolder(folder, "b.md")).toBe("手機改的");
+      await cameBack();
       await idle(folder, tab);
+      expect(await inFolder(folder, "b.md")).toBe("手機改的");
       expect(fullSyncs()).toBe(before + 1);
 
       await writeElsewhere(memory.asDevice("手機"), "a.md", "手機也改");
-      await expect.poll(() => inFolder(folder, "a.md")).toBe("手機也改");
+      await idle(folder, tab);
+      expect(await inFolder(folder, "a.md")).toBe("手機也改");
       expect(fullSyncs()).toBe(before + 1);
       expect(memory.subscribers()).toBe(1);
     });
@@ -2438,11 +2473,13 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       expect(memory.subscribers()).toBe(0);
 
       tab.look();
-      await expect.poll(() => memory.subscribers()).toBe(1);
+      await cameBack();
       await idle(folder, tab);
+      expect(memory.subscribers()).toBe(1);
       await writeElsewhere(memory.asDevice("手機"), "a.md", "手機改的");
 
-      await expect.poll(() => inFolder(folder, "a.md")).toBe("手機改的");
+      await idle(folder, tab);
+      expect(await inFolder(folder, "a.md")).toBe("手機改的");
       expect(fullSyncs()).toBe(before + 1);
     });
 
@@ -2495,7 +2532,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
         });
         const unwatch = copy.capabilities.watch?.(() => undefined);
         await synced(copy.vault);
-        await expect.poll(() => memory.subscribers()).toBe(1);
+        await nextTask();
+        expect(memory.subscribers()).toBe(1);
 
         events.dispatchEvent(new Event("focus"));
         if (ending === "no longer watched") unwatch?.();
@@ -2533,10 +2571,9 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
 
     await writeFile(folder, "b.md", "短");
     tab.look();
-
-    await expect.poll(() => textOn(memory, "b.md")).toBe("短");
-    await expect.poll(() => shown).toEqual([]);
     await idle(folder, tab, other);
+    expect(await textOn(memory, "b.md")).toBe("短");
+    expect(shown).toEqual([]);
     expect(listed(tab)).toEqual([]);
     expect(fullSyncs() - before).toBe(1);
   });
@@ -2567,8 +2604,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       const before = fullSyncs();
 
       await Promise.all(newFiles(count).map((raw) => tab.vault.createNote(notePath(raw), raw)));
-      await expect.poll(pushed, { timeout: 5000 }).toBe(count);
       await idle(folder, tab);
+      expect(pushed()).toBe(count);
 
       expect(await pathsOn(memory)).toHaveLength(count + 1);
       expect(fullSyncs() - before).toBe(syncs);
@@ -2589,11 +2626,12 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       hold();
       const phone = memory.asDevice("手機");
       for (const raw of newFiles(count)) await phone.create(notePath(raw), encodeUtf8(raw));
-      await expect.poll(heldBack).toBe(count);
+      await idle(folder, tab);
+      expect(heldBack()).toBe(count);
 
       release();
-      await expect.poll(() => tab.told.length, { timeout: 5000 }).toBe(count);
       await idle(folder, tab);
+      expect(tab.told.length).toBe(count);
 
       expect(await inFolder(folder, `新${count - 1}.md`)).toBe(`新${count - 1}.md`);
       expect(fullSyncs() - before).toBe(syncs);
@@ -2609,15 +2647,15 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
     const failing = await openTab(own, server);
     state.broken = true;
     await save(failing.vault, "a.md", "甲改");
-    await expect.poll(() => state.failures).toBeGreaterThan(0);
-    await expect.poll(() => failing.vault.remote.syncing()).toBe(false);
+    await until(failing.vault, () => state.failures > 0 && !failing.vault.remote.syncing());
     expect(failing.vault.remote.pending()).toBe(1);
     state.broken = false;
 
     tab.look();
 
-    await expect.poll(() => textOn(memory, "a.md")).toBe("甲改");
-    await expect.poll(() => failing.vault.remote.pending()).toBe(0);
+    await idle(folder, tab, failing);
+    expect(await textOn(memory, "a.md")).toBe("甲改");
+    await until(failing.vault, () => failing.vault.remote.pending() === 0);
   });
 
   test("a file a full sync had to leave for the next waits (待送) until that", async () => {
@@ -2634,13 +2672,12 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       },
     });
     await tab.vault.createNote(notePath("b.md"), "乙");
-    await expect.poll(() => refusals).toBe(0);
-    await expect.poll(() => tab.vault.remote.syncing()).toBe(false);
+    await until(tab.vault, () => refusals === 0 && !tab.vault.remote.syncing());
     expect(tab.vault.remote.pending()).toBe(1);
 
     tab.vault.remote.retryNow?.();
 
-    await expect.poll(() => tab.vault.remote.pending()).toBe(0);
+    await until(tab.vault, () => tab.vault.remote.pending() === 0);
     expect(await textOn(memory, "b.md")).toBe("乙");
   });
 
@@ -2659,8 +2696,7 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
     });
     breaks = true;
     await save(tab.vault, "a.md", "一");
-    await expect.poll(() => state.failures).toBeGreaterThan(0);
-    await expect.poll(() => tab.vault.remote.syncing()).toBe(false);
+    await until(tab.vault, () => state.failures > 0 && !tab.vault.remote.syncing());
     expect(tab.vault.remote.pending()).toBe(1);
     breaks = false;
     state.broken = false;
@@ -2679,15 +2715,18 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
      * A watched tab whose server, while cut off, takes changes to files but
      * never answers. With `closes` the tab does not see that either: it is as
      * if closed while it sends, nothing of its sync going on, nor its lock held.
+     * `taken` resolves once the server took the first change.
      */
     const openCutOff = async (files: Record<string, string>, { closes = false } = {}) => {
       const pushing = pushingServer(files);
       const { memory, server } = pushing;
       const line = { cut: false, taken: false };
+      const { promise: taken, resolve: took } = Promise.withResolvers<void>();
       const noAnswer = async () =>
         closes ? new Promise<never>(() => undefined) : err(new ServerUnreachable("no answer"));
       const lost = async <T>(answer: T) => {
         line.taken ||= line.cut;
+        if (line.taken) took();
         return line.cut ? noAnswer() : answer;
       };
       const folder = await newFolder();
@@ -2706,13 +2745,13 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       );
       pushing.hold();
       line.cut = true;
-      const syncEnded = () => expect.poll(() => tab.vault.remote.syncing()).toBe(false);
+      const syncEnded = () => until(tab.vault, () => !tab.vault.remote.syncing());
       const move = async (from: string, to: string) => {
         const version = await tab.vault.readVersion(notePath(from));
         if (version._tag === "Err") return panic(`${from} is not in the folder`);
         return tab.vault.moveFile(notePath(from), notePath(to), version.value);
       };
-      return { ...pushing, memory, folder, tab, line, syncEnded, move };
+      return { ...pushing, memory, folder, tab, line, taken, syncEnded, move };
     };
     /** How the tab, in reach of the server again, comes upon what the server took. */
     const finds = [["by a full sync"], ["by the server's push"]] as const;
@@ -2765,7 +2804,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
         const cut = await openCutOff({ "a.md": "甲", "b.md": "乙" });
         const { memory, folder, tab, line, release, syncEnded } = cut;
         await send(cut);
-        await expect.poll(() => filesOn(memory)).toEqual(sent);
+        await idle(folder);
+        expect(await filesOn(memory)).toEqual(sent);
         await syncEnded();
         await since(cut);
         await syncEnded();
@@ -2861,7 +2901,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       ])("%s", async (_how, closes) => {
         const cut = await openCutOff({ "a.md": "甲", "b.md": "乙" }, { closes });
         await send(cut);
-        await expect.poll(() => filesOn(cut.memory)).toEqual(sent);
+        await cut.taken;
+        expect(await filesOn(cut.memory)).toEqual(sent);
         if (!closes) await cut.syncEnded();
         await since(cut.folder, cut.memory.asDevice("手機"));
 
@@ -2877,7 +2918,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
         const cut = await openCutOff({ "a.md": "甲", "b.md": "乙" });
         const other = await openTab(cut.folder, cut.server, { now });
         await send(cut);
-        await expect.poll(() => filesOn(cut.memory)).toEqual(sent);
+        await cut.taken;
+        expect(await filesOn(cut.memory)).toEqual(sent);
         await cut.syncEnded();
         await since(cut.folder, cut.memory.asDevice("手機"));
 
@@ -2892,10 +2934,11 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
     });
 
     test("a note saved in one tab, then changed back in another, stays changed back", async () => {
-      const { memory, folder, tab, server, syncEnded } = await openCutOff({ "a.md": "甲" });
+      const { memory, folder, tab, server, taken, syncEnded } = await openCutOff({ "a.md": "甲" });
       const other = await openTab(folder, server);
       await save(tab.vault, "a.md", "甲改");
-      await expect.poll(() => textOn(memory, "a.md")).toBe("甲改");
+      await taken;
+      expect(await textOn(memory, "a.md")).toBe("甲改");
       await syncEnded();
 
       await save(other.vault, "a.md", "甲");
@@ -2906,19 +2949,20 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
     });
 
     test("a note saved, then changed back, stays so when the push of it reaches another tab first", async () => {
-      const { memory, folder, tab, server, release, syncEnded } = await openCutOff({
+      const { memory, folder, tab, server, release, taken, syncEnded } = await openCutOff({
         "a.md": "甲",
       });
       const other = await openTab(folder, server);
       await save(tab.vault, "a.md", "甲改");
-      await expect.poll(() => textOn(memory, "a.md")).toBe("甲改");
+      await taken;
+      expect(await textOn(memory, "a.md")).toBe("甲改");
       await syncEnded();
       await writeFile(folder, "a.md", "甲");
 
       release();
       await idle(folder, other);
 
-      await expect.poll(() => filesOn(memory)).toEqual({ "a.md": "甲" });
+      expect(await filesOn(memory)).toEqual({ "a.md": "甲" });
       expect(await inFolder(folder, "a.md")).toBe("甲");
     });
 
@@ -2929,9 +2973,10 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
     };
 
     test("what was sent is in the folder until a sync gets through, and no longer", async () => {
-      const { memory, folder, tab, line, syncEnded } = await openCutOff({ "a.md": "甲" });
+      const { memory, folder, tab, line, taken, syncEnded } = await openCutOff({ "a.md": "甲" });
       await save(tab.vault, "a.md", "甲改");
-      await expect.poll(() => textOn(memory, "a.md")).toBe("甲改");
+      await taken;
+      expect(await textOn(memory, "a.md")).toBe("甲改");
       await syncEnded();
       expect([...(parseSentChanges((await recordIn(folder)) ?? "") ?? [])]).toMatchObject([
         ["a.md", { sent: [sha256Hex(encodeUtf8("甲改"))] }],
@@ -2957,8 +3002,8 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       await removeFile(folder, "b.md");
       line.cut = true;
       tab.vault.remote.retryNow?.();
-      await expect.poll(() => tab.vault.remote.online()).toBe(false);
-      await expect.poll(() => tab.vault.remote.syncing()).toBe(false);
+      await until(tab.vault, () => !tab.vault.remote.online());
+      await until(tab.vault, () => !tab.vault.remote.syncing());
       expect(await pathsOn(memory)).toEqual(["b.md", "c.md"]);
       await writeFile(folder, "b.md", "乙");
       await deleteElsewhere(memory.asDevice("手機"), "b.md");
@@ -2984,13 +3029,14 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
     });
 
     test("a record that can be neither read nor written stops no sync, and this tab still knows", async () => {
-      const { memory, folder, tab, line, syncEnded } = await openCutOff({ "a.md": "甲" });
+      const { memory, folder, tab, line, taken, syncEnded } = await openCutOff({ "a.md": "甲" });
       const local = await (await folder.getDirectoryHandle(".kushi")).getDirectoryHandle("local");
       // Where the file would be, there is a folder that cannot be removed as a file is.
       const inTheWay = await local.getDirectoryHandle("sent.json", { create: true });
       await writeFile(inTheWay, "x", "x");
       await save(tab.vault, "a.md", "甲改");
-      await expect.poll(() => textOn(memory, "a.md")).toBe("甲改");
+      await taken;
+      expect(await textOn(memory, "a.md")).toBe("甲改");
       await syncEnded();
       await save(tab.vault, "a.md", "甲改再改");
       await syncEnded();
@@ -3005,12 +3051,13 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
     });
 
     test("what a version that does not know the record synced since is not undone", async () => {
-      const { memory, folder, tab, server, syncEnded } = await openCutOff({
+      const { memory, folder, tab, server, taken, syncEnded } = await openCutOff({
         "a.md": "甲",
         "b.md": "乙",
       });
       await save(tab.vault, "a.md", "甲改");
-      await expect.poll(() => textOn(memory, "a.md")).toBe("甲改");
+      await taken;
+      expect(await textOn(memory, "a.md")).toBe("甲改");
       await syncEnded();
       const left = await recordIn(folder);
       await openTab(folder, server);
@@ -3042,7 +3089,7 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
 });
 
 describe("what the Diagnostic Log (診斷紀錄) is told of a Local Copy's syncs", () => {
-  /** `expect.poll` for what waits on real files: longer than its second, as `synced` does. */
+  /** `expect.poll` for what the log is told, which nothing announces: longer than its second, for real files. */
   const soon = <T>(read: () => T | Promise<T>) => expect.poll(read, { timeout: 5000 });
   /** A log in memory, by a clock that moves only when the test says. */
   const newLog = () => {

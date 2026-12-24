@@ -12,8 +12,9 @@
 // change the server will not take (too large) holds the list up: it is
 // reported (回報) to the activity log when it starts and once it goes, as
 // the sync engine reports a file it leaves unsynced.
-// The tasks file is always kept on the device, and one changed here and on
-// another device is merged as it is sent, never made a conflict copy.
+// The files that are merged (`mergerFor`: the tasks file and the settings
+// file) are always kept on the device, and one changed here and on another
+// device is merged as it is sent, not made a conflict copy.
 // Beyond the `Vault` minimum it has the `watch` capability: the server
 // pushes what other devices change (即時推送); `readMany`, which keeps what it
 // reads in the local cache as opening a note does; `thumbnail`, made by the
@@ -1030,7 +1031,7 @@ export const kushiServerAdapter = (
   ): Promise<Sent> => {
     const merged = await sendMerged(asked, change);
     if (merged !== undefined) return merged;
-    // The app goes on showing its own text otherwise, as if the tasks file were still its.
+    // The app goes on showing its own text otherwise, as if the file were still its.
     if (mergerFor(change.path) !== undefined) changedHere.push(change.path);
     const taken = await alreadyTaken(asked, change);
     if (taken._tag === "Err") return stopOn(taken.error);
@@ -1440,18 +1441,12 @@ export const kushiServerAdapter = (
     return fetching;
   };
 
-  /** The version of the merged file being downloaded. */
-  let fetchingMerged: ServerVersion | undefined;
-  /**
-   * Downloads the file that is merged (the tasks file) when the cache has
-   * another version of it, so that it can be changed offline though it was
-   * never opened here. With `read`, as batch reads give notes only.
-   */
-  const fetchMerged = async (): Promise<void> => {
-    const entry = listed?.entries.find(({ path }) => mergerFor(path) !== undefined);
-    if (entry?.kind !== "file" || fetchingMerged === entry.version) return;
-    const { path, version: wanted } = entry;
-    fetchingMerged = wanted;
+  /** The merged files being downloaded, each with the version wanted. */
+  const fetchingMerged = new Map<NotePath, ServerVersion>();
+  /** Downloads the merged file at `path` when the cache has another version than `wanted`. */
+  const fetchOneMerged = async (path: NotePath, wanted: ServerVersion): Promise<void> => {
+    if (fetchingMerged.get(path) === wanted) return;
+    fetchingMerged.set(path, wanted);
     if ((await cache.readNote(path))?.version !== wanted) {
       const read = reached(await server.read(path));
       const text = read._tag === "Ok" ? decodeUtf8(read.value.content) : read;
@@ -1463,7 +1458,22 @@ export const kushiServerAdapter = (
         }
       }
     }
-    if (fetchingMerged === wanted) fetchingMerged = undefined;
+    if (fetchingMerged.get(path) === wanted) fetchingMerged.delete(path);
+  };
+  /**
+   * Downloads the files that are merged (the tasks file, the settings file)
+   * when the cache has another version of them, so that they can be changed
+   * offline though they were never opened here. With `read`, as batch reads
+   * give notes only.
+   */
+  const fetchMerged = async (): Promise<void> => {
+    await Promise.all(
+      (listed?.entries ?? []).flatMap((entry) =>
+        entry.kind === "file" && mergerFor(entry.path) !== undefined
+          ? [fetchOneMerged(entry.path, entry.version)]
+          : [],
+      ),
+    );
   };
 
   // The vault -------------------------------------------------------------

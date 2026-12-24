@@ -3,23 +3,15 @@ import { cdp, page, userEvent } from "vitest/browser";
 import type { TaskEdit, TasksFile } from "@kushi/core/core/tasks/index.ts";
 import { createAutosaveGroup } from "@kushi/core/core/saving/index.ts";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
-import { err, panic } from "@kushi/core/lib/result/index.ts";
-import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
-import {
-  createMemoryServerVault,
-  ServerUnreachable,
-  type ServerVault,
-} from "@kushi/core/sync/index.ts";
+import { panic } from "@kushi/core/lib/result/index.ts";
 import { edited, TASKS, tasksIn } from "@kushi/core/sync/tasks-file-testing.ts";
-import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { fileSystemVault } from "../adapters/file-system-vault.ts";
-import { kushiServerAdapter } from "../adapters/kushi-server-vault.ts";
-import { memoryCache } from "../adapters/local-cache.ts";
 import { inChromium } from "../editor/view/testing.ts";
 import { createNotices } from "./notice/notices.ts";
 import { createTaskStore } from "./tasks/task-store.ts";
 import { storedIn, taskTitles } from "./tasks/testing.ts";
-import { renderApp, unmountApps } from "./testing.tsx";
+import { unmountApps } from "./testing.tsx";
+import { openWithPhone } from "./two-devices-testing.ts";
 
 afterEach(unmountApps);
 
@@ -36,80 +28,18 @@ const HOTEL = added(undefined, "訂旅館", 7);
 
 /** The app at `path`, at 09:00, on a Kushi server whose tasks file is `start`, and another device. */
 const openApp = async (start?: string, path = "/tasks") => {
-  const memory = createMemoryServerVault({
-    files: {
-      "想法.md": "# 想法\n",
-      ...(start === undefined ? {} : { [TASKS]: start }),
-    },
-  });
-  let reachable = true;
-  const guarded =
-    <A extends unknown[], T>(call: (...args: A) => Promise<T>) =>
-    async (...args: A) =>
-      reachable ? call(...args) : err(new ServerUnreachable("offline"));
-  const server: ServerVault = {
-    ...memory,
-    list: guarded(memory.list),
-    changesSince: guarded(memory.changesSince),
-    read: guarded(memory.read),
-    readMany: guarded(memory.readMany),
-    write: guarded(memory.write),
-    create: guarded(memory.create),
-    report: guarded(memory.report),
-  };
-  const events = new EventTarget();
-  const clock = createManualClock(at(9));
-  const cache = memoryCache();
-  const { vault, capabilities } = kushiServerAdapter("日記本", server, {
-    cache,
-    events,
-    now: clock.now,
-  });
-  const setReachable = (value: boolean) => {
-    reachable = value;
-    events.dispatchEvent(new Event(value ? "online" : "offline"));
-  };
-  await renderApp(path, fakeVaultSource({ start: { _tag: "Ready", vault, capabilities } }), {
-    clock,
-  });
-  await expect.poll(() => memory.subscribers()).toBe(1);
-
-  const phone = memory.asDevice("phone");
-  const onServer = async () => {
-    const file = await phone.read(TASKS);
-    return file._tag === "Ok"
-      ? { text: new TextDecoder().decode(file.value.content), version: file.value.version }
-      : undefined;
-  };
-  /** The other device changes the tasks on the server. */
-  const changeThere = async (change: (text: string | undefined) => string) => {
-    const now = await onServer();
-    const bytes = encodeUtf8(change(now?.text));
-    const written = await (now === undefined
-      ? phone.create(TASKS, bytes)
-      : phone.write(TASKS, bytes, now.version));
-    if (written._tag === "Err") panic("the other device did not write", written.error);
-  };
-  const tasksOnServer = async () => storedIn((await onServer())?.text).tasks;
-  const titlesOnServer = async () => (await tasksOnServer()).map(({ title }) => title).toSorted();
-  const filesOnServer = async () => {
-    const listing = await phone.list();
-    return listing._tag === "Ok"
-      ? listing.value.entries
-          .flatMap(({ kind, path: each }) => (kind === "file" ? [each] : []))
-          .toSorted()
-      : panic("the server does not list", listing.error);
-  };
+  const app = await openWithPhone(
+    { "想法.md": "# 想法\n", ...(start === undefined ? {} : { [TASKS]: start }) },
+    path,
+    at(9),
+  );
+  const tasksOnServer = async () => storedIn((await app.onServer(TASKS))?.text).tasks;
   return {
-    vault,
-    cache,
-    clock,
-    changeThere,
+    ...app,
+    /** The other device changes the tasks on the server. */
+    changeThere: (change: (text: string | undefined) => string) => app.changeThere(TASKS, change),
     tasksOnServer,
-    titlesOnServer,
-    filesOnServer,
-    goOffline: () => setReachable(false),
-    comeBack: () => setReachable(true),
+    titlesOnServer: async () => (await tasksOnServer()).map(({ title }) => title).toSorted(),
   };
 };
 

@@ -119,6 +119,14 @@ export const fakeKushiServer = (options: {
 
   const token = async (body: string): Promise<HttpResponse> => {
     const form = new URLSearchParams(body);
+    const givenBack = form.get("token");
+    if (givenBack !== null && !form.has("grant_type")) {
+      // As the real one: whether or not it knows the token, the answer is the same.
+      if (refreshTokens.delete(givenBack)) {
+        accessTokens.delete(givenBack.replace("refresh", "access"));
+      }
+      return response(200, undefined);
+    }
     if (form.get("grant_type") === "refresh_token") {
       const refresh = form.get("refresh_token") ?? "";
       if (!refreshTokens.delete(refresh)) return response(400, { error: "invalid_grant" });
@@ -329,6 +337,8 @@ export const fakeKushiServer = (options: {
     },
     /** Every access token given so far expires; refresh tokens still work. */
     expireAccessTokens: () => accessTokens.clear(),
+    /** How many devices are signed in: the refresh tokens that work. */
+    signedInDevices: (): number => refreshTokens.size,
     /** Takes back every token, as revoking the app's access would. */
     revokeAll: () => {
       accessTokens.clear();

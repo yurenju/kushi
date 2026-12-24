@@ -33,6 +33,8 @@ export interface ThumbnailCache {
   readonly readHash: (file: FileAtVersion) => Promise<ContentHash | undefined>;
   /** Keeps the hash of `file`, in place of its older version's. */
   readonly writeHash: (file: FileAtVersion, hash: ContentHash) => Promise<void>;
+  /** Deletes everything kept, of every vault: what is still needed is made again. */
+  readonly clear: () => Promise<void>;
 }
 
 const hashKeyOf = ({ vault, path }: FileAtVersion): [string, string] => [vault, path];
@@ -53,6 +55,10 @@ export const memoryThumbnailCache = (): ThumbnailCache => {
     },
     writeHash: async (file, hash) => {
       hashes.set(keyOf(file), { version: file.version, hash });
+    },
+    clear: async () => {
+      thumbnails.clear();
+      hashes.clear();
     },
   };
 };
@@ -102,6 +108,10 @@ export const indexedDbThumbnailCache = (database = "kushi-thumbnails"): Thumbnai
       await run(HASHES, "readwrite", (store) =>
         store.put({ version: file.version, hash }, hashKeyOf(file)),
       );
+    },
+    clear: async () => {
+      await run(THUMBNAILS, "readwrite", (store) => store.clear());
+      await run(HASHES, "readwrite", (store) => store.clear());
     },
   };
 };

@@ -19,6 +19,8 @@ export type RemoteView = {
   /** How many changes wait to be sent. */
   readonly pending: number;
   readonly syncing: boolean;
+  /** Whether a change is on its way now, not only the two sides compared. */
+  readonly transferring: boolean;
   readonly lastSynced: Date | undefined;
   /** The server's origin, where it is known. */
   readonly server: string | undefined;
@@ -70,6 +72,7 @@ export const useRemoteStatus = (vault: Vault): RemoteView | undefined => {
           remote.online(),
           remote.pending(),
           remote.syncing(),
+          remote.transferring(),
           remote.lastSynced()?.getTime(),
           remote.offlineAccess(),
           remote.firstSyncDone?.(),
@@ -91,6 +94,7 @@ export const useRemoteStatus = (vault: Vault): RemoteView | undefined => {
     online: remote.online(),
     pending: remote.pending(),
     syncing: remote.syncing(),
+    transferring: remote.transferring(),
     lastSynced: remote.lastSynced(),
     server: remote.server,
     ...(remote.vaultId === undefined ? {} : { vaultId: remote.vaultId }),

@@ -27,7 +27,7 @@ import {
   pathInside,
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
-import type { Clock } from "@kushi/core/core/saving/index.ts";
+import { useNow } from "../shell/use-now.ts";
 import { DropLabel, useDropTarget } from "./drop-import.tsx";
 import { FilterChips } from "./filter-chips.tsx";
 import type { LeftListPlace } from "./list-place.ts";
@@ -39,33 +39,9 @@ import { useVaultListing } from "./vault-listing.ts";
 /** How many notes are listed at first, and how many more each time the list is scrolled to its end. */
 const BATCH = 60;
 
-const MINUTE_MS = 60_000;
-
 /** What the list is made from until the vault is first listed. */
 const NO_FILES: readonly NoteListFile[] = [];
 const NO_FOLDERS: readonly NotePath[] = [];
-
-/**
- * The time now, for `files`: read again whenever they change, and as each
- * minute of the clock starts, so the times shown and, at midnight, the
- * groups keep up.
- */
-const useNow = (clock: Clock, files: unknown): Date => {
-  const [read, setRead] = useState(() => ({ files, now: clock.now() }));
-  if (read.files !== files) setRead({ files, now: clock.now() });
-  useEffect(() => {
-    let cancel: () => void;
-    const waitForNextMinute = () => {
-      cancel = clock.after(MINUTE_MS - (clock.now().getTime() % MINUTE_MS), () => {
-        setRead((last) => ({ ...last, now: clock.now() }));
-        waitForNextMinute();
-      });
-    };
-    waitForNextMinute();
-    return () => cancel();
-  }, [clock]);
-  return read.now;
-};
 
 /** The first `count` notes of `groups`, in their groups. */
 const firstNotes = (groups: readonly NoteGroup[], count: number): readonly NoteGroup[] => {

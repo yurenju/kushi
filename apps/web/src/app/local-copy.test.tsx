@@ -41,6 +41,7 @@ import {
   renderApp,
   showFileTreeIn,
   signInProgress,
+  syncState,
   unmountApps,
   runInPalette,
 } from "./testing.tsx";
@@ -205,10 +206,15 @@ const signIn = async (
   return { clock };
 };
 
-const comeBack = async (server: FakeKushiServer, device: Device, path = "/") => {
+const comeBack = async (
+  server: FakeKushiServer,
+  device: Device,
+  path = "/",
+  openVault: OpenServerVault = server.openVault,
+) => {
   unmountApps();
   const clock = createManualClock();
-  await renderApp(path, visit(server, device), { clock });
+  await renderApp(path, visit(server, device, { openVault }), { clock });
   return { clock };
 };
 
@@ -231,12 +237,12 @@ const syncToFolder = async () => {
 /**
  * Runs `act`, which has the app open the vault from somewhere else, then
  * waits until it is open from there and synced. The vault open before already
- * says 已同步, and the switch makes the shell again, so waiting for 已同步
+ * is synced, and the switch makes the shell again, so waiting for that
  * alone lets the next click land on the shell about to go.
  */
 const switchAndSettle = async (act: () => Promise<void>) => {
   await switchFrom(act);
-  await expect.poll(statusText, SYNCED).toBe("已同步");
+  await expect.poll(syncState, SYNCED).toBe("Synced");
 };
 
 /** Runs `act`, which has the app open the vault from somewhere else, then waits until it is open from there. */
@@ -391,6 +397,16 @@ const newServer = (
 
 const statusText = () => document.querySelector(".sync-status")?.textContent ?? undefined;
 const detailsText = () => document.querySelector(".sync-details")?.textContent ?? "";
+
+/** Has the server go away, for the sync status to be there, and opens its details. */
+const openDetailsOffline = async (server: FakeKushiServer, device: Device) => {
+  server.setOffline(true);
+  window.dispatchEvent(new Event("offline"));
+  // A folder on the computer learns of it as it syncs.
+  await writeAt(device.folder, "離線時.md", "");
+  await expect.poll(statusText, SYNCED).toMatch(/^離線/);
+  await userEvent.click(page.getByRole("button", { name: /^離線/ }));
+};
 const editor = () =>
   document.querySelector<HTMLElement>(".kushi-editor-text") ?? panic("no editor on screen");
 
@@ -432,7 +448,7 @@ describe("同步到電腦上的目錄", () => {
         ).toSorted(),
       )
       .toEqual(["a.md", "圖/p.png", "日記/散步.md"]);
-    await expect.poll(statusText, SYNCED).toBe("已同步");
+    await expect.poll(syncState, SYNCED).toBe("Synced");
   });
 
   test("the sync status says which folder on the computer, and that it syncs only while Kushi is open", async () => {
@@ -441,7 +457,7 @@ describe("同步到電腦上的目錄", () => {
     await signIn(server, device);
     await syncToFolderAndSettle();
 
-    await userEvent.click(page.getByRole("button", { name: "已同步" }));
+    await openDetailsOffline(server, device);
 
     await expect.poll(detailsText).toContain("電腦上的目錄「日記本」");
     expect(detailsText()).toContain("Kushi 關著時不同步，下次打開時會補上。");
@@ -460,8 +476,8 @@ describe("同步到電腦上的目錄", () => {
       .toHaveAccessibleDescription("同步到電腦上的「日記本」目錄 · 剛剛同步");
     // Opened from the list, it is read and written in the folder again.
     await userEvent.click(page.getByRole("button", { name: "日記本" }));
-    await expect.poll(statusText, SYNCED).toBe("已同步");
-    await userEvent.click(page.getByRole("button", { name: "已同步" }));
+    await expect.poll(syncState, SYNCED).toBe("Synced");
+    await openDetailsOffline(server, device);
     await expect.poll(detailsText).toContain("電腦上的目錄「日記本」");
   });
 
@@ -477,6 +493,42 @@ describe("同步到電腦上的目錄", () => {
 
     await expect.poll(() => textAt(device.folder, "a.md"), SYNCED).toBe("# 新甲\n");
     await expect.poll(() => textOn(server, "a.md"), SYNCED).toBe("# 新甲\n");
+  });
+
+  test("the top bar shows nothing as a synced folder opens nor as a note is saved, and 同步中 once a save took 2 seconds", async () => {
+    const server = newServer();
+    const device = await newDevice();
+    let held: Promise<void> | undefined;
+    const holding: OpenServerVault = (vault) => {
+      const inner = server.openVault(vault);
+      return {
+        ...inner,
+        write: async (...args) => {
+          await held;
+          return inner.write(...args);
+        },
+      };
+    };
+    await signIn(server, device, { openVault: holding });
+    await syncToFolderAndSettle();
+    const { clock } = await comeBack(server, device, "/", holding);
+    expect(statusText()).toBeUndefined();
+    await expect.poll(syncState, SYNCED).toBe("Synced");
+    expect(statusText()).toBeUndefined();
+
+    const { promise, resolve: letThrough } = Promise.withResolvers<void>();
+    held = promise;
+    await userEvent.click(page.getByRole("treeitem", { name: "a", exact: true }));
+    await typeAtStart("新");
+    clock.advance(1000);
+    await expect.poll(syncState, SYNCED).toBe("Syncing");
+    expect(statusText()).toBeUndefined();
+    clock.advance(2000);
+    await expect.poll(statusText).toBe("同步中");
+
+    letThrough();
+    await expect.poll(statusText, SYNCED).toBeUndefined();
+    expect(await textOn(server, "a.md")).toBe("# 新甲\n");
   });
 
   test("a change another device makes on the server comes into the folder", async () => {
@@ -506,7 +558,7 @@ describe("同步到電腦上的目錄", () => {
     await comeBack(server, device);
 
     await expect.poll(() => textIfThere(device.folder, "a.md"), SYNCED).toBe("# 甲\n關著時改的\n");
-    await expect.poll(statusText, SYNCED).toBe("已同步");
+    await expect.poll(syncState, SYNCED).toBe("Synced");
   });
 
   test("while the download goes on, the top bar says how far, and a note not down yet opens from the server", async () => {
@@ -538,7 +590,7 @@ describe("同步到電腦上的目錄", () => {
     expect(await filesIn(device.folder)).not.toContain("日記/散步.md");
     letThrough();
     await expect.poll(() => filesIn(device.folder), SYNCED).toEqual(EVERY_FILE);
-    await expect.poll(statusText, SYNCED).toBe("已同步");
+    await expect.poll(syncState, SYNCED).toBe("Synced");
   });
 
   test("while the download goes on, no image is downloaded for its thumbnail, which comes once it is in the folder", async () => {
@@ -685,7 +737,7 @@ describe("同步到電腦上的目錄", () => {
     await signIn(server, device);
     await syncToFolder();
     await expect.poll(() => filesIn(device.folder), SYNCED).toEqual(EVERY_FILE);
-    await expect.poll(statusText, SYNCED).toBe("已同步");
+    await expect.poll(syncState, SYNCED).toBe("Synced");
 
     // As Obsidian would: straight into the folder, Kushi not told.
     await writeAt(device.folder, "日記/散步.md", "# 散步\n在 Obsidian 寫的\n");
@@ -716,18 +768,24 @@ describe("同步到電腦上的目錄", () => {
         },
       };
     };
-    await signIn(server, device, { openVault: holding });
+    const { clock } = await signIn(server, device, { openVault: holding });
     await syncToFolder();
     await expect.poll(() => filesIn(device.folder), SYNCED).toEqual(EVERY_FILE);
-    await expect.poll(statusText, SYNCED).toBe("已同步");
+    await expect.poll(syncState, SYNCED).toBe("Synced");
 
     for (let n = 1; n <= 20; n += 1) await writeAt(device.folder, `匯入/${n}.md`, `# ${n}\n`);
 
-    await expect.poll(statusText, SYNCED).toBe("同步中 95%");
+    // Shown once it has gone on for 2 seconds of the test's clock.
+    await expect
+      .poll(() => {
+        clock.advance(2000);
+        return statusText();
+      }, SYNCED)
+      .toBe("同步中 95%");
     await userEvent.click(page.getByRole("button", { name: /^同步中/ }));
     await expect.poll(detailsText).toContain("已傳 19 / 20 個檔案");
     letThrough();
-    await expect.poll(statusText, SYNCED).toBe("已同步");
+    await expect.poll(syncState, SYNCED).toBe("Synced");
   });
 
   test("coming back to Kushi sends a change made in the folder at once, without waiting for the next look", async () => {
@@ -737,7 +795,7 @@ describe("同步到電腦上的目錄", () => {
     await signIn(server, device, { lookEvery: 3_600_000 });
     await syncToFolder();
     await expect.poll(() => filesIn(device.folder), SYNCED).toEqual(EVERY_FILE);
-    await expect.poll(statusText, SYNCED).toBe("已同步");
+    await expect.poll(syncState, SYNCED).toBe("Synced");
 
     await writeAt(device.folder, "a.md", "# 甲\n在 Obsidian 寫的\n");
     window.dispatchEvent(new FocusEvent("focus"));
@@ -751,7 +809,7 @@ describe("同步到電腦上的目錄", () => {
     await signIn(server, device);
     await syncToFolder();
     await expect.poll(() => filesIn(device.folder), SYNCED).toEqual(EVERY_FILE);
-    await expect.poll(statusText, SYNCED).toBe("已同步");
+    await expect.poll(syncState, SYNCED).toBe("Synced");
     const before = await cursorOn(server);
 
     await writeAt(device.folder, "甲.md", "# 甲\n");
@@ -803,7 +861,7 @@ describe("同步到電腦上的目錄", () => {
       return trash._tag === "Ok" ? trash.value.map((file) => file.path) : [];
     };
     await expect.poll(trashed, SYNCED).toEqual(["日記/散步.md"]);
-    await expect.poll(statusText, SYNCED).toBe("已同步");
+    await expect.poll(syncState, SYNCED).toBe("Synced");
     expect((await pathsOn(server)).filter((path) => path.startsWith(".trash"))).toEqual([]);
   });
 
@@ -851,7 +909,7 @@ describe("同步到電腦上的目錄，需要重新許可", () => {
     await userEvent.click(page.getByRole("button", { name: "繼續使用「日記本」" }));
 
     await expect.poll(() => textAt(device.folder, "a.md"), SYNCED).toBe("# 新甲\n");
-    await expect.poll(statusText, SYNCED).toBe("已同步");
+    await expect.poll(syncState, SYNCED).toBe("Synced");
   });
 
   test("waiting for permission, a note deleted goes into the server's trash, in its words; once allowed, it leaves the folder", async () => {
@@ -901,7 +959,7 @@ describe("停止同步電腦上的目錄", () => {
 
     expect(await hasLocalState(device.folder)).toBe(false);
     expect(await filesIn(device.folder)).toEqual(["a.md", "圖/p.png", "日記/散步.md"]);
-    await userEvent.click(page.getByRole("button", { name: "已同步" }));
+    await openDetailsOffline(server, device);
     await expect.poll(detailsText).toContain("伺服器");
     expect(detailsText()).not.toContain("電腦上的目錄");
     await userEvent.keyboard("{Escape}");
@@ -951,14 +1009,14 @@ describe("離線存取… from the vault list", () => {
     const server = newServer();
     const device = await newDevice();
     await signIn(server, device);
-    await expect.poll(statusText).toBe("已同步");
+    await expect.poll(syncState).toBe("Synced");
 
     await offlineAccessFromList();
     await userEvent.click(page.getByRole("radio", { name: new RegExp(`^${SYNC_TO_FOLDER}`) }));
     await userEvent.click(page.getByRole("button", { name: "選擇目錄…" }));
 
     await expect.poll(() => filesIn(device.folder), SYNCED).toEqual(EVERY_FILE);
-    await expect.poll(statusText, SYNCED).toBe("已同步");
+    await expect.poll(syncState, SYNCED).toBe("Synced");
   });
 
   test("a vault synced to a folder has that choice checked, and 套用 on it changes nothing", async () => {
@@ -1229,7 +1287,7 @@ describe("renaming and moving, with a folder on the computer", () => {
     await expect.poll(noticeText).toContain("同步完成前無法改名。");
 
     letThrough();
-    await expect.poll(statusText, SYNCED).toBe("已同步");
+    await expect.poll(syncState, SYNCED).toBe("Synced");
     await userEvent.click(row("a"), { button: "right" });
     await expect
       .element(page.getByRole("menuitem", { name: /改名/ }))
@@ -1327,7 +1385,7 @@ describe("a file in the folder that does not sync", () => {
 
     await removeAt(await device.folder.getDirectoryHandle("附件"), "錄影.mp4");
 
-    await expect.poll(statusText, SYNCED).toBe("已同步");
+    await expect.poll(syncState, SYNCED).toBe("Synced");
   });
 
   test("too large, the file tree marks it and says why, until it syncs", async () => {
@@ -1350,7 +1408,7 @@ describe("a file in the folder that does not sync", () => {
     tooLarge = false;
     await writeAt(device.folder, "附件/錄影.mp4", "smaller now");
 
-    await expect.poll(statusText, SYNCED).toBe("已同步");
+    await expect.poll(syncState, SYNCED).toBe("Synced");
     await expect.element(page.getByRole("img", { name: "沒同步" })).not.toBeInTheDocument();
   });
 
@@ -1394,7 +1452,7 @@ describe("a file in the folder that does not sync", () => {
     await userEvent.click(page.getByRole("button", { name: "現在再試" }));
 
     await expect.poll(() => textOn(server, "掃描/合約.pdf"), SYNCED).toBe("contract");
-    await expect.poll(statusText, SYNCED).toBe("已同步");
+    await expect.poll(syncState, SYNCED).toBe("Synced");
   });
 });
 
@@ -1451,7 +1509,7 @@ describe("同步到電腦上已經有檔案的目錄", () => {
     await expect
       .poll(() => filesIn(device.folder), SYNCED)
       .toEqual(expect.arrayContaining([".kushi/local/binding.json", ".kushi/local/state.json"]));
-    await expect.poll(statusText, SYNCED).toBe("已同步");
+    await expect.poll(syncState, SYNCED).toBe("Synced");
   });
 
   test("a folder with its own .kushi/ignore keeps it, and its rules decide what goes up", async () => {
@@ -1468,7 +1526,7 @@ describe("同步到電腦上已經有檔案的目錄", () => {
 
     await expect.poll(() => filesOnServer(server), SYNCED).toEqual([".kushi/ignore", "a.md"]);
     expect(await textAt(device.folder, ".kushi/ignore")).toBe("草稿/\n");
-    await expect.poll(statusText, SYNCED).toBe("已同步");
+    await expect.poll(syncState, SYNCED).toBe("Synced");
   });
 
   test("when the vault has files too, it refuses and writes nothing, and another folder can be picked", async () => {
@@ -1528,6 +1586,6 @@ describe("同步到電腦上已經有檔案的目錄", () => {
     await userEvent.click(page.getByRole("button", { name: /^上傳中/ }));
     await expect.poll(detailsText).toContain("正在把電腦上的「Obsidian 筆記」目錄上傳到「日記本」");
     letThrough();
-    await expect.poll(statusText, SYNCED).toBe("已同步");
+    await expect.poll(syncState, SYNCED).toBe("Synced");
   });
 });

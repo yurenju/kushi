@@ -63,6 +63,7 @@ import { QuickSwitcher, type QuickSwitcherOpening } from "./quick-switcher.tsx";
 import { useSidebarOpen } from "./sidebar-open.ts";
 import { SidebarEdge, SidebarWidthShell } from "./sidebar-width.tsx";
 import { StopSyncDialog } from "./stop-sync-dialog.tsx";
+import { syncStateOf } from "./sync-state.ts";
 import { SyncStatus } from "./sync-status.tsx";
 import { useFolderPage } from "./use-folder-page.ts";
 
@@ -322,6 +323,8 @@ export const VaultShell = (props: {
           className="app-shell"
           data-sidebar={sidebarOpen ? "open" : "closed"}
           data-page={phonePage?.kind}
+          // How the sync stands at once, which the top bar waits to show: for tests, and for looking at the page.
+          data-sync={remote === undefined ? undefined : syncStateOf(remote)._tag}
         >
           {/* ☰ belongs to the sidebar while that is open, and to the top bar otherwise. It is one
               button outside both, so it keeps its place and the focus, and is the first Tab stop. */}
@@ -354,6 +357,7 @@ export const VaultShell = (props: {
             <SyncStatus
               vaultName={props.vault.name}
               remote={remote}
+              clock={clock}
               onAllowFolder={allowFolder}
               onOpenFile={(path) => void navigate({ to: "/n/$", params: { _splat: path } })}
               {...(readActivity === undefined

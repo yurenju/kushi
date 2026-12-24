@@ -357,6 +357,8 @@ export const localCopyAdapter = (
 
   let online = true;
   let syncing = false;
+  /** Whether what the server pushed is being taken into the folder. */
+  let takingIn = false;
   let lastSynced: Date | undefined;
   /** How far the first download has gone, while it goes on. */
   let progress: Progress | undefined;
@@ -769,6 +771,8 @@ export const localCopyAdapter = (
     }
     const { value: whole } = opened;
     await unsettled.load(kept.value);
+    takingIn = true;
+    notify();
     const {
       state: next,
       received: paths,
@@ -782,6 +786,9 @@ export const localCopyAdapter = (
       changes,
       sent: unsettled.changes,
       keepSent: unsettled.keep,
+    }).finally(() => {
+      takingIn = false;
+      notify();
     });
     if (rest._tag === "Err" && rest.error._tag === "NeedsFullSync") {
       fullSyncReason = rest.error.reason;
@@ -1544,6 +1551,8 @@ export const localCopyAdapter = (
       online: () => online,
       pending: () => dirty.size,
       syncing: () => syncing,
+      transferring: () =>
+        takingIn || renaming !== undefined || (transfer !== undefined && transfer.total > 0),
       lastSynced: () => lastSynced,
       server: options.origin,
       vaultId: options.vaultId,

@@ -1,6 +1,7 @@
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { remoteOf } from "../../adapters/remote-vault.ts";
 import { ActivityLog } from "../activity/activity-log.tsx";
+import { useRemoteStatus } from "../vault/remote-status.ts";
 import { useVault } from "../vault/vault-context.ts";
 
 /**
@@ -10,9 +11,12 @@ import { useVault } from "../vault/vault-context.ts";
 const Activity = () => {
   const vault = useVault();
   const { clock } = Route.useRouteContext();
+  const remote = useRemoteStatus(vault);
   const read = remoteOf(vault)?.activity;
   if (read === undefined) return <Navigate to="/" replace />;
-  return <ActivityLog vaultName={vault.name} read={read} now={clock.now} />;
+  return (
+    <ActivityLog vaultName={vault.name} read={read} lastSynced={remote?.lastSynced} clock={clock} />
+  );
 };
 
 export const Route = createFileRoute("/activity")({ component: Activity });

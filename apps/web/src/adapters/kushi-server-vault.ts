@@ -423,7 +423,13 @@ export const kushiServerAdapter = (
   const onTheirWay = new Set<Promise<unknown>>();
   const track = <T>(request: Promise<T>): Promise<T> => {
     onTheirWay.add(request);
-    void request.finally(() => onTheirWay.delete(request));
+    if (onTheirWay.size === 1) notify();
+    const arrived = () => {
+      onTheirWay.delete(request);
+      if (onTheirWay.size === 0) notify();
+    };
+    // Not `finally`, whose promise would reject once more, unhandled.
+    request.then(arrived, arrived);
     return request;
   };
   /**
@@ -1951,6 +1957,7 @@ export const kushiServerAdapter = (
     online: () => online,
     pending: () => pending().length,
     syncing: () => sending !== undefined || refreshing > 0,
+    transferring: () => onTheirWay.size > 0,
     lastSynced: () => lastSynced,
     server: options.server,
     ...(options.vaultId === undefined ? {} : { vaultId: options.vaultId }),

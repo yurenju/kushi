@@ -122,6 +122,12 @@ export type EditorView = {
    */
   readonly pressing: () => boolean;
   /**
+   * The title line that stays drawn as a title with the caret at its end,
+   * because folding its callout put the caret there: the chevron stays where
+   * it was pressed, to be pressed again. Until the caret moves or text changes.
+   */
+  readonly quietTitle: () => number | undefined;
+  /**
    * Resolves once the editor has handled the input given so far: no
    * composition is in progress (one that ended has reached the model), the
    * lines it changed are drawn, and the last selectionchange is handled.
@@ -290,6 +296,15 @@ export const mountEditor = (
   /** Whether `showSource` has run yet (see `EditorView.showsSelectionSource`). */
   let selectionSourceShown = false;
 
+  /** Where folding put the caret (see `EditorView.quietTitle`). */
+  let foldedOnto: Position | undefined;
+  const quietTitle = (): number | undefined =>
+    foldedOnto !== undefined &&
+    isCollapsed(state.selection) &&
+    comparePositions(state.selection.focus, foldedOnto) === 0
+      ? foldedOnto.line
+      : undefined;
+
   /** Draws `next` as the callouts that are folded, if that is any change. */
   const setFolds = (next: NoteFolds) => {
     if (next === folds) return;
@@ -300,10 +315,10 @@ export const mountEditor = (
   /**
    * Folds or unfolds the callout with its title on line `title`. The focus
    * stays where it is, and the selection too, unless one of its ends would
-   * be hidden: then the caret goes to the end of the title.
+   * be hidden: then the caret goes to the end of the title, which goes on
+   * showing as a title.
    */
   const toggleCallout = (title: number) => {
-    if (composition !== undefined) return;
     const callout = calloutOpeningAt(state.note, title);
     if (callout === undefined) return;
     state = syncedState();
@@ -313,7 +328,8 @@ export const mountEditor = (
       caret.update();
       return;
     }
-    state = setSelection(state, caretAt(title, lineText(state.note, title).length));
+    foldedOnto = { line: title, column: lineText(state.note, title).length };
+    state = setSelection(state, { anchor: foldedOnto, focus: foldedOnto });
     if (document.activeElement === element) showSelection();
     else {
       // Writing the DOM selection would take the focus; coming back, the
@@ -326,6 +342,25 @@ export const mountEditor = (
     checkAfterInput([]);
   };
 
+  /**
+   * Folds or unfolds the callout with its title on line `title`, for a press
+   * that was taken over. During a composition the browser would have ended it
+   * with that press, so losing the focus for a moment does, first.
+   */
+  const pressCallout = async (title: number) => {
+    if (composition === undefined) {
+      toggleCallout(title);
+      return;
+    }
+    const line = lineElementsOf(element)[title];
+    element.blur();
+    await settled();
+    if (destroyed || line === undefined) return;
+    element.focus({ preventScroll: true });
+    const now = lineElementsOf(element).indexOf(line);
+    if (now !== -1) toggleCallout(now);
+  };
+
   /** Redraws the source that shows depending on where the selection is. */
   const showSource = () => {
     selectionSourceShown = true;
@@ -333,7 +368,7 @@ export const mountEditor = (
     setFolds(unfoldFor(folds, state.selection));
     showLineMarks(element, state.note, state.selection);
     if (pressing) return;
-    showCalloutSource(element, state.note, state.selection);
+    showCalloutSource(element, state.note, state.selection, quietTitle());
     showInlineSource(element, state.selection);
   };
 
@@ -419,6 +454,7 @@ export const mountEditor = (
     redraw: LineChange = change,
   ) => {
     pressing = false;
+    foldedOnto = undefined;
     const drawn = renderChange(element, state.note, redraw);
     folds = foldsAfter(folds, state.note, change);
     showFolds(element, folds);
@@ -439,7 +475,9 @@ export const mountEditor = (
    * unfolds what it would have taken, to be seen before it goes.
    */
   const deletesUnseen = (intent: EditIntent, selection: Selection, targeted: boolean): boolean => {
-    const deletes = targeted || (intent._tag === "DeleteForward" && isCollapsed(selection));
+    const deletes =
+      (intent._tag === "DeleteSelection" && targeted) ||
+      (intent._tag === "DeleteForward" && isCollapsed(selection));
     if (!deletes) return false;
     const { start, end } = orderedRange(deletedRange({ note: state.note, selection }));
     return hiddenBetween(folds, start, end);
@@ -449,6 +487,7 @@ export const mountEditor = (
     const target = range === undefined ? syncedState() : setSelection(state, range);
     if (deletesUnseen(intent, target.selection, range !== undefined)) {
       setFolds(unfoldAllIn(folds, deletedRange(target)));
+      caret.update();
       checkAfterInput([]);
       return;
     }
@@ -642,6 +681,7 @@ export const mountEditor = (
     onPressEnd: () => {
       if (!pressing) return;
       pressing = false;
+      foldedOnto = undefined;
       // A press that was taken over (Cmd+click on a link) may leave the
       // selection outside the editor: then there is nothing to show.
       if (composition !== undefined || readDomSelection(element) === undefined) return;
@@ -714,7 +754,7 @@ export const mountEditor = (
     const open = onOpenLink === undefined ? undefined : linkTap(element, target, onOpenLink);
     if (open !== undefined) return open;
     const title = calloutToggledAt(element, target);
-    return title === undefined ? undefined : () => toggleCallout(title);
+    return title === undefined ? undefined : () => void pressCallout(title);
   });
   const detachLinkPreview = attachLinkPreview(element, container, (urlEnd) => {
     element.focus();
@@ -779,7 +819,7 @@ export const mountEditor = (
   const onClick = (event: MouseEvent) => {
     if (event.target instanceof Element && event.target.closest(`.${CALLOUT_TOGGLE_CLASS}`)) {
       const title = calloutToggledAt(element, event.target);
-      if (title !== undefined) toggleCallout(title);
+      if (title !== undefined) void pressCallout(title);
       return;
     }
     const button = copyButtonOf(event.target);
@@ -820,6 +860,7 @@ export const mountEditor = (
     composing: () => composition !== undefined,
     showsSelectionSource: () => selectionSourceShown,
     pressing: () => pressing,
+    quietTitle,
     settled,
     destroy: () => {
       destroyed = true;

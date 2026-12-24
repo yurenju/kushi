@@ -216,7 +216,9 @@ export const afterHiddenCalloutSource = (
   if (first === undefined || position.column < first.from) return undefined;
   let end = texts[last]?.to ?? 0;
   for (const text of texts.slice(last + 1)) {
-    if (!text.calloutMark && !(text.hanging && text.node.data.trim() === "")) break;
+    // The `>`s of a plain quote inside the callout, which show, come before the text too.
+    const isQuoteMark = text.node.parentElement?.hasAttribute("data-hang-level") === true;
+    if (!text.calloutMark && !isQuoteMark) break;
     end = text.to;
   }
   return position.column <= end ? { ...position, column: end } : undefined;

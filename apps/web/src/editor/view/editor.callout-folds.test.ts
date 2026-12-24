@@ -107,6 +107,49 @@ describe("folding a callout", () => {
     expect(caretOf(view)).toEqual({ line: 1, column: 13 });
   });
 
+  test("folded from inside, the title stays one, to be pressed again; typing shows its source", async () => {
+    const view = mount(NOTE);
+    await placeCaret(view, 2, 3);
+    await press(view, 1);
+    const showsSource = () => snapshotOf(view).lines[1]?.showsCalloutSource;
+    expect(showsSource()).toBe(false);
+    await press(view, 1);
+    await press(view, 1);
+    expect(foldsOf(view)).toEqual(["folded"]);
+    await keys(view, "字");
+    expect(view.text()).toBe(NOTE.replace("標題", "標題字"));
+    expect(showsSource()).toBe(true);
+  });
+
+  test("a key on the toggle folds and keeps the focus there", async () => {
+    const view = mount(NOTE);
+    await placeCaret(view, 2, 3);
+    const toggle = toggleOf(view, 1);
+    toggle.focus();
+    await keys(view, "{Enter}");
+    expect(foldsOf(view)).toEqual(["folded"]);
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  test.runIf(inChromium)(
+    "pressing the toggle during a composition ends it, then folds",
+    async () => {
+      const view = mount(NOTE);
+      await placeCaret(view, 4, 1);
+      await cdp().send("Input.imeSetComposition", {
+        text: "ㄗ",
+        selectionStart: 1,
+        selectionEnd: 1,
+      });
+      expect(view.composing()).toBe(true);
+      await userEvent.click(toggleOf(view, 1));
+      await expect.poll(() => foldsOf(view)).toEqual(["unfolded"]);
+      expect(view.composing()).toBe(false);
+      expect(view.text()).toBe(`${NOTE}ㄗ`);
+      expect(document.activeElement).toBe(view.element);
+    },
+  );
+
   test("a click on the title places the caret and folds nothing", async () => {
     const view = mount(NOTE);
     await placeCaret(view, 0, 0);
@@ -280,6 +323,11 @@ describe("editing around folded content", () => {
       await placeCaret(view, line, column);
       await keys(view, key);
       expect([key, view.text(), foldsOf(view)]).toEqual([key, NOTE, ["unfolded"]]);
+      const drawn = view.element.parentElement
+        ?.querySelector(".kushi-caret")
+        ?.getBoundingClientRect();
+      const { top, bottom } = lineAt(view, line).getBoundingClientRect();
+      expect(drawn !== undefined && drawn.top < bottom && drawn.bottom > top).toBe(true);
       await keys(view, key);
       expect(view.text()).not.toBe(NOTE);
     }
@@ -314,6 +362,24 @@ describe("editing around folded content", () => {
     await cdp().send("Input.insertText", { text: "字" });
     await view.settled();
     expect(view.text()).toBe(NOTE.replace("標題", "標題字"));
+    expect(foldsOf(view)).toEqual(["folded"]);
+  });
+
+  test("a task's box is checked with the caret at the end of a folded title", async () => {
+    const view = mount(`- [ ] 事\n\n${NOTE}`);
+    await placeCaret(view, 3, 13);
+    const line = lineAt(view, 0).getBoundingClientRect();
+    await mouse.click(line.left + 24 - 8 - 5, line.top + line.height / 2);
+    await view.settled();
+    expect(view.text()).toBe(`- [x] 事\n\n${NOTE}`);
+    expect(foldsOf(view)).toEqual(["folded"]);
+  });
+
+  test("a quote written right above and left again keeps it folded", async () => {
+    const view = mount(NOTE.replace("前", ""));
+    await placeCaret(view, 0, 0);
+    await keys(view, "> 引用{Enter}{Enter}");
+    expect(view.text()).toBe(NOTE.replace("前", "> 引用\n"));
     expect(foldsOf(view)).toEqual(["folded"]);
   });
 

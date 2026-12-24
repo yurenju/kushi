@@ -66,6 +66,24 @@ describe.runIf(inChromium).each([
     expect(title("第一個").hasAttribute("data-callout-source")).toBe(false);
   });
 
+  test("a tap folds it from inside its content, and the next unfolds it", async () => {
+    await openByTouch();
+    await touchTap(
+      middle(
+        title("第二個").parentElement?.querySelector('[data-kind="quote"]') ?? panic("no content"),
+      ),
+    );
+    await expect.poll(() => document.activeElement).toBe(editor());
+    const start = () => {
+      const { left, top } = title("第二個").getBoundingClientRect();
+      return { x: left + 40, y: top + 20 };
+    };
+    await touchTap(start());
+    await expect.poll(() => expanded("第二個")).toBe("false");
+    await touchTap(start());
+    await expect.poll(() => expanded("第二個")).toBe("true");
+  });
+
   test("the title row of one that folds is as tall as a finger needs", async () => {
     await openByTouch();
     const box = title("第一個").getBoundingClientRect();
@@ -102,6 +120,18 @@ test("a note changed outside keeps what is folded and what is not", async () => 
   window.dispatchEvent(new FocusEvent("focus"));
   await expect.poll(() => titles().length).toBe(4);
   expect(["第一個", "第二個", "新的"].map(expanded)).toEqual(["true", "true", "true"]);
+});
+
+test("a caret below a folded callout stays on its line when lines come in above, and nothing unfolds", async () => {
+  const { vault } = await openNote("開頭\n\n> [!info]- 第一個\n> 收起的內容\n最後一行");
+  const lines = () => Array.from(document.querySelectorAll<HTMLElement>(".kushi-line"));
+  await userEvent.click(lines().at(-1) ?? panic("no line"));
+  await expect.poll(() => lines().at(-1)?.hasAttribute("data-caret-line")).toBe(true);
+  vault.writeOutside("甲.md", "開頭\n多一行\n\n> [!info]- 第一個\n> 收起的內容\n最後一行");
+  window.dispatchEvent(new FocusEvent("focus"));
+  await expect.poll(() => lines().length).toBe(6);
+  expect(expanded("第一個")).toBe("false");
+  expect(lines().at(-1)?.hasAttribute("data-caret-line")).toBe(true);
 });
 
 test("a note opened again starts from its - and +", async () => {

@@ -434,12 +434,15 @@ const renderLine = (note: NoteText, index: number): HTMLElement => {
     if (description.untitled) element.dataset["untitled"] = calloutTypeName(description.callout);
   }
   if (text !== "") element.append(...renderSpans(text, description.spans));
-  const [callout] = calloutsAround(note, index);
-  if (callout !== undefined) {
+  const around = calloutsAround(note, index);
+  const [callout] = around;
+  const innermost = around.at(-1);
+  if (callout !== undefined && innermost !== undefined) {
     for (const mark of element.querySelectorAll<HTMLElement>(
       `.${LINE_MARK_CLASS}[data-hang-level]`,
     )) {
-      if (Number(mark.dataset["hangLevel"]) >= callout.depth) {
+      const level = Number(mark.dataset["hangLevel"]);
+      if (callout.depth <= level && level <= innermost.depth) {
         mark.setAttribute(CALLOUT_QUOTE_ATTRIBUTE, "");
       }
     }
@@ -462,21 +465,24 @@ type LinePlace = {
   readonly block: BlockLine | undefined;
   /** Whether it is a callout's title. */
   readonly opensCallout: boolean;
-  /** The depth of the outermost callout it is in. */
+  /** How deep the outermost and the innermost callout it is in are. */
   readonly calloutDepth: number | undefined;
+  readonly innermostDepth: number | undefined;
 };
 
 const placeOf = (note: NoteText, index: number): LinePlace => ({
   block: noteContextOf(note).blocks[index],
   opensCallout: calloutOpeningAt(note, index) !== undefined,
   calloutDepth: calloutsAround(note, index)[0]?.depth,
+  innermostDepth: calloutsAround(note, index).at(-1)?.depth,
 });
 
 const samePlace = (a: LinePlace | undefined, b: LinePlace): boolean =>
   a !== undefined &&
   sameBlockLine(a.block, b.block) &&
   a.opensCallout === b.opensCallout &&
-  a.calloutDepth === b.calloutDepth;
+  a.calloutDepth === b.calloutDepth &&
+  a.innermostDepth === b.innermostDepth;
 
 /** The place each line element was drawn for, so a redraw can tell whether it changed. */
 const drawnPlaces = new WeakMap<Element, LinePlace>();
@@ -656,8 +662,10 @@ const calloutName = (note: NoteText, title: number): string => {
   if (description.kind !== "callout-title") return panic(`line ${title} opens no callout`);
   if (description.untitled) return calloutTypeName(description.callout);
   return description.spans
-    .filter(({ role }) => role === "text" || role === "mark")
-    .map(({ from, to }) => lineText(note, title).slice(from, to))
+    .filter(({ role }) => role === "text" || role === "mark" || role === "link-separator")
+    .map(({ role, from, to }) =>
+      role === "link-separator" ? " › " : lineText(note, title).slice(from, to),
+    )
     .join("")
     .trim();
 };
@@ -697,9 +705,10 @@ export const showFolds = (root: HTMLElement, { note, folded }: NoteFolds): void 
 };
 
 /**
- * The title line of the callout `target` toggles when a finger taps it: its
- * whole title row, chevron included. Undefined off a title row, on one that
- * cannot fold, and on one that shows its source, where a tap places the caret.
+ * The title line of the callout that a press on `target` toggles: anywhere on
+ * its title row for a finger, on its chevron for a mouse or a key (the caller
+ * asks only then). Undefined off a title row, on one that cannot fold, and
+ * while the title's source is being edited, where a tap places the caret.
  */
 export const calloutToggledAt = (
   root: HTMLElement,
@@ -713,7 +722,11 @@ export const calloutToggledAt = (
   if (callout == null || !root.contains(callout)) return undefined;
   if (callout.querySelector(`:scope > .${CALLOUT_TOGGLE_CLASS}`) === null) return undefined;
   const title = callout.querySelector<HTMLElement>(`:scope > .${LINE_CLASS}`);
-  if (title === null || title.hasAttribute(CALLOUT_SOURCE_ATTRIBUTE)) return undefined;
+  if (
+    title === null ||
+    (title.hasAttribute(CALLOUT_SOURCE_ATTRIBUTE) && document.activeElement === root)
+  )
+    return undefined;
   return lineElementsOf(root).indexOf(title);
 };
 
@@ -802,15 +815,17 @@ export const revealFocusInCodeBlock = (root: HTMLElement): void => {
 
 /**
  * Shows the source of each line of a callout the selection reaches: the
- * title line's `[!type]` with its `>`, and any other line's `>`.
+ * title line's `[!type]` with its `>`, and any other line's `>`. Not of
+ * line `except`, a title the caret is on because its callout was folded.
  */
 export const showCalloutSource = (
   root: HTMLElement,
   note: NoteText,
   selection: Selection,
+  except: number | undefined,
 ): void => {
   const lineElements = lineElementsOf(root);
-  const lines = linesShowingCalloutSource(note, selection);
+  const lines = linesShowingCalloutSource(note, selection).filter((line) => line !== except);
   const elements = lines.map(
     (line) => lineElements[line] ?? panic(`the editor has no line ${line}`),
   );

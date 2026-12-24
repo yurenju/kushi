@@ -30,6 +30,7 @@ export {
   scanBlocks,
 } from "./blocks.ts";
 export {
+  changeBetween,
   foldedCalloutAround,
   foldsAfter,
   foldsOnOpening,

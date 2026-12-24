@@ -647,7 +647,9 @@ export const checkConsistency = (view: EditorView, scope: CheckScope = "whole"):
     view.showsSelectionSource() ? linesShowingSource(note, selection) : [],
   );
   const showingCalloutSource = new Set(
-    view.showsSelectionSource() ? linesShowingCalloutSource(note, selection) : [],
+    view.showsSelectionSource()
+      ? linesShowingCalloutSource(note, selection).filter((line) => line !== view.quietTitle())
+      : [],
   );
   const browserOwns = composingLines(view);
   const mismatches: Mismatch[] = [];

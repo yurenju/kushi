@@ -13,7 +13,8 @@ import {
 /**
  * Which callouts of `note` are folded, by their title lines. Not part of the
  * note or of its undo steps: folding never changes the file, and a note
- * opened again starts from its `-`s and `+`s (`foldsOnOpening`).
+ * opened again starts from its `-`s and `+`s (`foldsOnOpening`). A line in
+ * `folded` that opens no callout for the moment says nothing.
  */
 export type NoteFolds = {
   readonly note: NoteText;
@@ -103,7 +104,7 @@ export const unfoldAllIn = (folds: NoteFolds, selection: Selection): NoteFolds =
 };
 
 /** The lines that differ between two notes, as one change: all but what they start and end with alike. */
-const changeBetween = (before: NoteText, after: NoteText): LineChange => {
+export const changeBetween = (before: NoteText, after: NoteText): LineChange => {
   const shorter = Math.min(lineCount(before), lineCount(after));
   let from = 0;
   while (from < shorter && lineText(before, from) === lineText(after, from)) from++;
@@ -124,7 +125,8 @@ const changeBetween = (before: NoteText, after: NoteText): LineChange => {
 /**
  * The folds of `note`, which `change` made of the note of `folds` (without
  * it, whatever differs between the two did). A callout outside the change
- * stays as it was. One inside it is matched to one that was there: with the
+ * stays as it was, also while the lines around it make it no callout (a
+ * code block opened above and not closed yet). One inside it is matched to one that was there: with the
  * same lines, then with the same title line, then, when as many lines went as
  * came, at the same place. Any other is new and starts unfolded, whatever it
  * is written with: a `-` typed or synced in folds nothing in an open note.
@@ -142,8 +144,8 @@ export const foldsAfter = (
     if (folds.folded.has(before) && canFold(calloutOpeningAt(note, after))) folded.add(after);
   };
   for (const title of folds.folded) {
-    if (title < from) keep(title, title);
-    else if (title >= from + removed) keep(title, title + shift);
+    if (title < from) folded.add(title);
+    else if (title >= from + removed) folded.add(title + shift);
   }
 
   const inRange = (all: NoteText, length: number): Callout[] =>

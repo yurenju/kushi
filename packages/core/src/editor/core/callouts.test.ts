@@ -40,6 +40,11 @@ describe("which lines are a callout", () => {
     expect(callouts("> [!info] - 標題")).toMatchObject([{ folding: undefined }]);
   });
 
+  test("the title may follow the mark without a space", () => {
+    expect(callouts("> [!info]標題")).toMatchObject([{ type: "info", folding: undefined }]);
+    expect(callouts("> [!info]-標題")).toMatchObject([{ type: "info", folding: "folded" }]);
+  });
+
   test("[!type] further down a quote is plain text", () => {
     expect(callouts("> 引用", "> [!info] 不是標題")).toEqual([]);
     expect(callouts("> > 深一層", "> [!info] 不是標題")).toEqual([]);
@@ -47,7 +52,7 @@ describe("which lines are a callout", () => {
   });
 
   test("what only looks like a type is plain text", () => {
-    const texts = ["[!info] 沒有引用", "> [!] 沒有類型", "> [!info](a.md)", "> [!info]標題"];
+    const texts = ["[!info] 沒有引用", "> [!] 沒有類型", "> [!info](a.md)"];
     expect(texts.filter((text) => callouts(text).length > 0)).toEqual([]);
     expect(callouts("```", "> [!info] 程式碼", "```")).toEqual([]);
   });

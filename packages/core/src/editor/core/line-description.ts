@@ -626,9 +626,11 @@ export const quoteDepthOf = (text: string): number => quoteMarksOf(text)?.depth 
 
 /**
  * What a callout's title line has after its quote marks: `[!type]`, then `-`
- * or `+`, if any, then whitespace or the end of the line.
+ * or `+`, if any, and the whitespace before the title. The title may follow at
+ * once, so typing one after a bare `[!type]` does not end the callout; but
+ * `[!type](` and the like are a link's.
  */
-const CALLOUT_MARK = /^[ \t]*\[!([^[\]]*[^[\]\s][^[\]]*)\]([-+]?)(?:[ \t]+|$)/;
+const CALLOUT_MARK = /^[ \t]*\[!([^[\]]*[^[\]\s][^[\]]*)\]([-+]?)(?![[(:])[ \t]*/;
 
 /**
  * The callout mark after the quote marks of `text`: what it says, and where

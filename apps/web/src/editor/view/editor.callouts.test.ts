@@ -141,6 +141,12 @@ describe("a callout", () => {
     ]);
   });
 
+  test("leaves the > of a plain quote inside it", async () => {
+    const view = mount("前\n> [!info] 標題\n> > 一般引用");
+    await placeCaret(view, 0, 0);
+    expect([0, 2].map((column) => isSeen(view, 2, column))).toEqual([false, true]);
+  });
+
   test("leaves other quotes as they are, and the outer > of a quote it is in", async () => {
     const view = mount("前\n> 引用\n> [!info] 不是標題\n\n> 引用\n> > [!info] 標題");
     await placeCaret(view, 0, 0);
@@ -256,6 +262,15 @@ describe("editing in a callout", () => {
     await userEvent.keyboard("{Backspace}");
     await view.settled();
     expect(snapshotOf(view).lines.map((line) => line.callouts)).toEqual([[], [], []]);
+  });
+
+  test("a title typed after a bare [!type] keeps the callout", async () => {
+    const view = mount("前\n> [!todo]\n> 內容");
+    await placeCaret(view, 1, 9);
+    await userEvent.keyboard("字");
+    await view.settled();
+    expect(view.text()).toBe("前\n> [!todo]字\n> 內容");
+    expect(snapshotOf(view).lines[1]?.kind.kind).toBe("callout-title");
   });
 
   test("Enter goes on with the quote, and leaves it from an empty line", async () => {

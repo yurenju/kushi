@@ -97,6 +97,25 @@ describe("folds after an edit", () => {
     expect(after(plain, ["> [!info]- 一", "> 內容"], 0, 1, 1)).toEqual([]);
   });
 
+  test("that make it no callout for a while bring it back as it was", () => {
+    const folds = open("前", "> [!info]- 一", "> 內容", "```", "碼", "```");
+    const inCode = foldsAfter(folds, note("```", "> [!info]- 一", "> 內容", "```", "碼", "```"), {
+      from: 0,
+      removed: 1,
+      inserted: 1,
+    });
+    expect(foldedCalloutAround(inCode, 2)).toBeUndefined();
+    expect(after(inCode, ["前", "> [!info]- 一", "> 內容", "```", "碼", "```"], 0, 1, 1)).toEqual([
+      1,
+    ]);
+    const inQuote = foldsAfter(folds, note("> 引用", "> [!info]- 一", "> 內容"), {
+      from: 0,
+      removed: 1,
+      inserted: 1,
+    });
+    expect(after(inQuote, ["> 引用", "", "> [!info]- 一", "> 內容"], 0, 1, 2)).toEqual([2]);
+  });
+
   test("over several callouts match them by what they say", () => {
     const folds = open("> [!info]- 一", "> 內容", "", "> [!info]- 二", "> 內容");
     const lines = [

@@ -24,10 +24,13 @@ type Device = {
   readonly stored: ReadonlyMap<string, string>;
   readonly cache: string;
   readonly copies: string;
-  readonly thumbnails: ThumbnailCache;
+  readonly thumbnails: { -readonly [K in keyof ThumbnailCache]: ThumbnailCache[K] };
   /** Where the page was sent, oldest first. */
   readonly redirects: string[];
 };
+
+/** What the settings hold once signed out: nothing of the server, and that the list comes first. */
+const SIGNED_OUT = [["kushi-last-vault", '{"kind":"none"}']];
 
 const databases: string[] = [];
 
@@ -162,11 +165,16 @@ describe("signing out", () => {
     expect(await cacheOf(device).readNote(notePath("a.md"))).toBeUndefined();
     expect(await cacheOf(device).readListing()).toBeUndefined();
     expect(await device.thumbnails.read("hash")).toBeUndefined();
-    expect([...device.stored]).toEqual([]);
+    expect([...device.stored]).toEqual(SIGNED_OUT);
     expect(localStorage.getItem("kushi-recent-notes:日記本")).toBeNull();
 
     unmountApps();
-    await render(visit(server, device), device, "/");
+    // Not a folder opened before the server's vault, though the browser still allows it.
+    const local = {
+      ...fakeVaultSource({ folders: [{ name: "本機" }] }),
+      start: async () => ({ _tag: "Ready", vault: createSampleVault() }) as const,
+    };
+    await render(visit(server, device, { local }), device, "/");
     await expect.element(page.getByRole("button", { name: "連到 Kushi 伺服器" })).toBeVisible();
   });
 
@@ -215,7 +223,7 @@ describe("signing out", () => {
     await userEvent.click(confirm("放棄修改並登出"));
 
     await expect.poll(() => device.redirects).toEqual(["/"]);
-    expect([...device.stored]).toEqual([]);
+    expect([...device.stored]).toEqual(SIGNED_OUT);
     expect(server.signedInDevices()).toBe(1);
   });
 
@@ -237,6 +245,59 @@ describe("signing out", () => {
     refused.mockRestore();
     expect(device.redirects).toEqual([]);
     expect(server.signedInDevices()).toBe(1);
+  });
+
+  test("under way, it cannot be closed, so nothing is typed behind it", async () => {
+    const server = fakeKushiServer({ vaults: diary });
+    const device = newDevice();
+    await signIn(server, device);
+    device.thumbnails.clear = () => new Promise(() => undefined);
+
+    await userEvent.click(signOutButton());
+    await userEvent.click(confirm());
+    await expect.element(confirm("正在登出…")).toBeDisabled();
+    await expect.element(confirm("取消")).toBeDisabled();
+    await userEvent.keyboard("{Escape}{Escape}");
+
+    await expect.element(dialog()).toBeVisible();
+  });
+
+  test("a token refreshed in another tab meanwhile does not sign the device in again", async () => {
+    const server = fakeKushiServer({ vaults: diary });
+    const device = newDevice();
+    await signIn(server, device);
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const asked: string[] = [];
+    const other = withKushiServer(fakeVaultSource({}), {
+      appOrigin: APP_ORIGIN,
+      fetch: async (url, init) => {
+        const response = await server.fetch(url, init);
+        if (url.endsWith("/oauth/token")) {
+          asked.push(url);
+          await held;
+        }
+        return response;
+      },
+      openVault: server.openVault,
+      settings: device.settings,
+      cache: device.cache,
+      redirect: () => undefined,
+      now: () => Date.now() + 2 * 60 * 60 * 1000,
+      exclusively: (refresh) => refresh(),
+    });
+    const listing = other.list();
+    await expect.poll(() => asked).toHaveLength(1);
+
+    await userEvent.click(signOutButton());
+    await userEvent.click(confirm());
+    await expect.poll(() => device.redirects).toEqual(["/"]);
+    answer();
+    await listing;
+
+    expect([...device.stored]).toEqual(SIGNED_OUT);
   });
 
   test("another tab on the server's vault starts again too, keeping nothing more", async () => {
@@ -282,6 +343,9 @@ describe("signing out", () => {
     await expect.poll(() => device.redirects).toEqual(["/"]);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(otherTab).toEqual([]);
+    // Its list may still show the server's vaults: choosing one starts it again.
+    void other.server?.choose({ id: "vault-1", name: "日記本" });
+    expect(otherTab).toEqual(["/"]);
   });
 });
 
@@ -358,7 +422,7 @@ test("a folder on this computer keeps its files, and syncs again once picked aft
   await expect.poll(() => device.redirects).toEqual(["/"]);
 
   expect(await (await (await folder.getFileHandle("a.md")).getFile()).text()).toBe("# 甲\n");
-  expect([...device.stored]).toEqual([]);
+  expect([...device.stored]).toEqual(SIGNED_OUT);
   unmountApps();
   device.redirects.length = 0;
   await signIn(server, device, "/settings", { folder });

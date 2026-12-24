@@ -290,9 +290,21 @@ export const cacheKeyOf = (server: string, vault: string): string => `${server} 
 export type ServerCaches = {
   /** The ID of each vault cached, and how many changes of it wait to be sent (待送). */
   readonly vaults: () => Promise<ReadonlyMap<string, number>>;
-  /** Deletes all of them, changes waiting included; false when the browser refused, and none is. */
-  readonly clear: () => Promise<boolean>;
+  /**
+   * Deletes all of them, changes waiting included, unless more wait than
+   * `told`, how many the person knows of by vault: looked at and deleted in
+   * one transaction, so that no change another tab makes goes untold.
+   */
+  readonly clear: (told: ReadonlyMap<string, number>) => Promise<ClearOutcome>;
 };
+
+/** What came of clearing: unless `Cleared`, nothing was deleted. */
+export type ClearOutcome =
+  /** The vaults that were cached, by ID. */
+  | { readonly _tag: "Cleared"; readonly vaults: readonly string[] }
+  | { readonly _tag: "MoreWaiting" }
+  /** The browser refused. */
+  | { readonly _tag: "Refused" };
 
 /** The caches of the vaults on `server` in the IndexedDB database `database`. */
 export const serverCaches = (database: string, server: string): ServerCaches => {
@@ -303,39 +315,39 @@ export const serverCaches = (database: string, server: string): ServerCaches => 
   const byVault = () => IDBKeyRange.bound(first, last);
   /** Those of the note store, and what was sent, are kept by the vault and one thing more. */
   const byVaultAndMore = () => IDBKeyRange.bound([first], [last]);
+  const waitingIn = async (transaction: IDBTransaction): Promise<ReadonlyMap<string, number>> => {
+    const waiting = new Map<string, number>();
+    const idOf = (key: IDBValidKey) =>
+      typeof key === "string" ? key.slice(first.length) : panic("The range holds only text.");
+    for (const key of await settled(transaction.objectStore(LISTINGS).getAllKeys(byVault()))) {
+      waiting.set(idOf(key), 0);
+    }
+    const pending = transaction.objectStore(PENDING);
+    for (const key of await settled(pending.getAllKeys(byVault()))) {
+      waiting.set(idOf(key), parseChanges(await settled(pending.get(key))).length);
+    }
+    return waiting;
+  };
   return {
-    vaults: () =>
-      run<ReadonlyMap<string, number>>(
-        [LISTINGS, PENDING],
-        "readonly",
-        async (transaction) => {
-          const waiting = new Map<string, number>();
-          const idOf = (key: IDBValidKey) =>
-            typeof key === "string" ? key.slice(first.length) : panic("The range holds only text.");
-          const listed = await settled(transaction.objectStore(LISTINGS).getAllKeys(byVault()));
-          for (const key of listed) waiting.set(idOf(key), 0);
-          const pending = transaction.objectStore(PENDING);
-          for (const key of await settled(pending.getAllKeys(byVault()))) {
-            waiting.set(idOf(key), parseChanges(await settled(pending.get(key))).length);
-          }
-          return waiting;
-        },
-        new Map(),
-      ),
-    clear: () =>
-      run(
+    vaults: () => run([LISTINGS, PENDING], "readonly", waitingIn, new Map()),
+    clear: (told) =>
+      run<ClearOutcome>(
         [LISTINGS, NOTES, PENDING, REPORTS],
         "readwrite",
         async (transaction) => {
+          const waiting = await waitingIn(transaction);
+          if ([...waiting].some(([vault, count]) => count > (told.get(vault) ?? 0))) {
+            return { _tag: "MoreWaiting" };
+          }
           for (const store of [LISTINGS, PENDING, REPORTS]) {
             transaction.objectStore(store).delete(byVault());
           }
           for (const store of [NOTES, PENDING]) {
             transaction.objectStore(store).delete(byVaultAndMore());
           }
-          return true;
+          return { _tag: "Cleared", vaults: [...waiting.keys()] };
         },
-        false,
+        { _tag: "Refused" },
       ),
   };
 };

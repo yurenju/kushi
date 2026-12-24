@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from "react";
 import { remoteOf } from "../../adapters/remote-vault.ts";
 import type { ServerSignIn, SignOutEffects } from "../../adapters/vault-source.ts";
 import { useNotices } from "../notice/notices.ts";
+import { match } from "@kushi/core/lib/result/index.ts";
 import { DialogWarning, useModalDialog } from "../shell/dialog.tsx";
 import { forgetVaults } from "../storage/local-settings.ts";
 import { useImportProgress } from "../vault/import-progress.ts";
@@ -51,16 +52,24 @@ export const SignOutRow = (props: { readonly remote: RemoteView; readonly server
   );
 };
 
+/**
+ * Whether what is changed in the open vault is in a folder on this computer,
+ * where it stays; it is not while the folder waits for the browser's permission.
+ */
+const keptInFolder = (remote: RemoteView): boolean =>
+  remote.localFolder !== undefined && remote.needsPermission !== true;
+
 /** How many changes signing out would lose: of the vault open now, and of the server's others. */
 type Lost = { readonly here: number; readonly elsewhere: number };
 
 const lostIn = ({ unsent }: SignOutEffects, remote: RemoteView): Lost => {
   const total = [...unsent.values()].reduce((sum, count) => sum + count, 0);
   const kept = unsent.get(remote.vaultId ?? "") ?? 0;
-  // In a folder on this computer they stay, unless the vault is on the server until the browser allows it.
-  const inFolder = remote.localFolder !== undefined && remote.needsPermission !== true;
   // The browser may have refused to keep them: then only the open vault knows.
-  return { here: inFolder ? kept : Math.max(kept, remote.pending), elsewhere: total - kept };
+  return {
+    here: keptInFolder(remote) ? kept : Math.max(kept, remote.pending),
+    elsewhere: total - kept,
+  };
 };
 
 /**
@@ -101,28 +110,34 @@ const SignOutDialog = (props: {
   const lost = effects === undefined ? undefined : lostIn(effects, remote);
   const losesChanges = lost !== undefined && lost.here + lost.elsewhere > 0;
 
+  /** Unsent changes that stay in the folder on this computer the open vault syncs to. */
+  const inFolder = keptInFolder(remote) ? remote.pending : 0;
+
   const signOut = async () => {
-    if (lost === undefined) return;
+    if (effects === undefined) return;
     setLeaving(true);
-    // Another tab may have made some since the person read how many there are.
-    const now = await signIn.signOutEffects();
-    const lostNow = lostIn(now, remote);
-    if (lostNow.here > lost.here || lostNow.elsewhere > lost.elsewhere) {
-      setEffects(now);
-      setLeaving(false);
-      return;
-    }
-    const signedOut = await signIn.signOut(async (localFolders) => {
+    const signedOut = await signIn.signOut(effects.unsent, async (localFolders) => {
       forgetVaults(localFolders);
       await thumbnailCache.clear();
     });
-    if (signedOut._tag === "Ok") return;
-    dialog.current?.close();
-    notices.show({
-      key: "sign-out-failed",
-      tone: "danger",
-      text: "瀏覽器不讓 Kushi 清掉這台裝置上的筆記，還沒有登出。",
-      actions: [{ label: "關閉", run: () => notices.dismiss("sign-out-failed") }],
+    await match(signedOut, {
+      // The page is loading again.
+      Ok: async () => undefined,
+      Err: async ({ error }) => {
+        if (error._tag === "MoreUnsent") {
+          // Another tab made some since: the person reads how many there are now.
+          setEffects(await signIn.signOutEffects());
+          setLeaving(false);
+          return;
+        }
+        props.onClose();
+        notices.show({
+          key: "sign-out-failed",
+          tone: "danger",
+          text: "瀏覽器不讓 Kushi 清掉這台裝置上的筆記，還沒有登出。",
+          actions: [{ label: "關閉", run: () => notices.dismiss("sign-out-failed") }],
+        });
+      },
     });
   };
 
@@ -131,8 +146,9 @@ const SignOutDialog = (props: {
       ref={dialog}
       className="dialog"
       aria-labelledby={`${ids}-title`}
-      closedby="any"
-      onClose={props.onClose}
+      closedby={leaving ? "none" : "any"}
+      // Once under way it cannot be called off, and what is typed behind it would be lost.
+      onClose={() => (leaving ? dialog.current?.showModal() : props.onClose())}
     >
       <h1 id={`${ids}-title`} className="dialog-title">
         {`登出 ${hostOf(props.server)}？`}
@@ -155,6 +171,9 @@ const SignOutDialog = (props: {
       {effects?.folders.map((folder) => (
         <p key={folder} className="dialog-text">
           {`電腦上的「${folder}」目錄裡的檔案會留著，不再跟伺服器同步。`}
+          {folder === remote.localFolder &&
+            inFolder > 0 &&
+            `那裡有 ${inFolder} 個修改還沒送到伺服器，重新登入後再選這個目錄，就會接著送出。`}
         </p>
       ))}
       {!remote.online && (
@@ -163,7 +182,12 @@ const SignOutDialog = (props: {
         </p>
       )}
       <div className="dialog-actions">
-        <button type="button" className="button" onClick={() => dialog.current?.close()}>
+        <button
+          type="button"
+          className="button"
+          disabled={leaving}
+          onClick={() => dialog.current?.close()}
+        >
           取消
         </button>
         <button

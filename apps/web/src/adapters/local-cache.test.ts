@@ -71,7 +71,13 @@ describe("the caches of one server", () => {
       ]),
     );
 
-    expect(await caches.clear()).toBe(true);
+    expect(await caches.clear(new Map([["v1", 1]]))).toEqual({ _tag: "MoreWaiting" });
+    expect(await first.readNote(note.path)).toEqual(note);
+
+    expect(await caches.clear(await caches.vaults())).toEqual({
+      _tag: "Cleared",
+      vaults: ["v1", "v2"],
+    });
 
     expect(await caches.vaults()).toEqual(new Map());
     expect(await first.readListing()).toBeUndefined();

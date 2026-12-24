@@ -72,6 +72,11 @@ export class SignOutFailed {
   readonly _tag = "SignOutFailed";
 }
 
+/** More changes wait to be sent than the person was told of: the device is still signed in. */
+export class MoreUnsent {
+  readonly _tag = "MoreUnsent";
+}
+
 /** What signing out (登出) would do on this device, to tell before it is done. */
 export type SignOutEffects = {
   /**
@@ -112,15 +117,17 @@ export interface ServerSignIn {
   readonly signOutEffects: () => Promise<SignOutEffects>;
   /**
    * Signs this device out (登出): deletes what it keeps of the server's
-   * vaults, changes not sent included, and its sign-in, which it also gives
-   * back to the server where that can be reached. `forget` deletes what the
+   * vaults, and its sign-in, which it also gives back to the server where that
+   * can be reached. Changes not sent go too, but for more than `told`, what
+   * `signOutEffects` said: then nothing is done. `forget` deletes what the
    * app itself keeps of them, given the names of the folders on this computer
    * it still remembers; then the page loads again at the start, in every tab
    * but those on such a folder.
    */
   readonly signOut: (
+    told: SignOutEffects["unsent"],
     forget: (localFolders: readonly string[]) => Promise<void>,
-  ) => AsyncResult<void, SignOutFailed>;
+  ) => AsyncResult<void, SignOutFailed | MoreUnsent>;
 }
 
 /** What came of asking for a folder. Cancelling the picker is not an error. */

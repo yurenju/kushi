@@ -79,9 +79,11 @@ export type Provider = {
 
 /**
  * A client giving its refresh token `token` back (RFC 7009), as the app does
- * when it signs out. The provider checks the client and revokes the tokens;
- * the rest of the grant ends with them. Whether the token is one is asked of
- * the account, not of the provider, which answers 200 either way.
+ * when it signs out. The provider revokes the tokens, and the rest of the
+ * grant ends with them. Whether the token is one is asked of the account, as
+ * the provider answers 200 either way. That also ends the grant when another
+ * client gives the token back, which the provider leaves alone: as with a
+ * retired one, the token is then in other hands.
  */
 const revocation = async (
   request: Request,

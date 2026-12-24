@@ -48,6 +48,7 @@ import {
   type ServerTrouble,
   type ServerVaults,
   SignInFailed,
+  MoreUnsent,
   SignOutFailed,
   type VaultList,
   type VaultSource,
@@ -136,10 +137,12 @@ type Connection = {
 };
 /**
  * The vault opened last: a folder on this computer (which one, local mode
- * remembers) or a vault on the server signed in to.
+ * remembers) or a vault on the server signed in to; none after signing out,
+ * when the app starts on the vault list.
  */
 type LastVault =
   | { readonly kind: "local" }
+  | { readonly kind: "none" }
   | { readonly kind: "server"; readonly vault: VaultSummary };
 type PendingSignIn = {
   readonly server: string;
@@ -205,7 +208,7 @@ const parseConnection = (value: unknown): Connection | undefined => {
 
 const parseLastVault = (value: unknown): LastVault | undefined => {
   if (!isRecord(value)) return undefined;
-  if (value["kind"] === "local") return { kind: "local" };
+  if (value["kind"] === "local" || value["kind"] === "none") return { kind: value["kind"] };
   const vault = parseVaultSummary(value["vault"]);
   return value["kind"] === "server" && vault !== undefined ? { kind: "server", vault } : undefined;
 };
@@ -476,6 +479,10 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
         now(),
       );
       if (refreshed._tag === "Err") return connection.tokens.access;
+      // Signed out meanwhile: these must not sign the device in again.
+      if (loadConnection()?.tokens.refresh !== connection.tokens.refresh) {
+        return loadConnection()?.tokens.access ?? "";
+      }
       saveConnection({ ...connection, tokens: refreshed.value });
       return refreshed.value.access;
     });
@@ -489,16 +496,23 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
   const starting = loadConnection();
   const lastOpened = loadLast();
   const startingVault =
-    lastOpened?.kind === "local" ? undefined : (lastOpened?.vault ?? starting?.vault);
+    lastOpened === undefined
+      ? starting?.vault
+      : lastOpened.kind === "server"
+        ? lastOpened.vault
+        : undefined;
   if (starting !== undefined && startingVault !== undefined) {
     diagnostics.openVault({ server: starting.server, vault: startingVault.id });
   }
 
   const cacheDatabase = options.cache ?? CACHE_DATABASE;
-  /** Signed out, here or in another tab: what is still under way keeps nothing more. */
-  let leftServer = false;
   const cacheOf = (server: string, vault: VaultSummary): LocalCache =>
-    indexedDbCache(cacheDatabase, cacheKeyOf(server, vault.id), () => !leftServer);
+    // Signed out, here or in another tab, what is still under way keeps nothing more.
+    indexedDbCache(
+      cacheDatabase,
+      cacheKeyOf(server, vault.id),
+      () => loadConnection()?.server === server,
+    );
 
   /** Whether the vault opened last in this tab is a folder on this computer, which signing out leaves alone. */
   let onLocalFolder = false;
@@ -699,9 +713,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
   /** Tells the other tabs of this browser that it was signed out. */
   const signOuts = new BroadcastChannel(`kushi-sign-out ${cacheDatabase}`);
   signOuts.addEventListener("message", () => {
-    if (onLocalFolder) return;
-    leftServer = true;
-    options.redirect("/");
+    if (!onLocalFolder) options.redirect("/");
   });
 
   /** The vaults on `at` this device keeps something of, with how many changes of each wait to be sent. */
@@ -713,48 +725,41 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
     ]);
   };
 
-  const signOut: ServerSignIn["signOut"] = async (forget) => {
-    const known = loadConnection();
-    if (known === undefined) {
+  const signOut: ServerSignIn["signOut"] = async (told, forget) => {
+    const connection = loadConnection();
+    if (connection === undefined) {
       options.redirect("/");
       return ok(undefined);
     }
-    const caches = serverCaches(cacheDatabase, known.server);
-    const vaults = await vaultsKept(known);
-    leftServer = true;
-    // First, while nothing else is done: the one step the browser may refuse.
-    if (!(await caches.clear())) {
-      leftServer = false;
-      return err(new SignOutFailed());
+    // First the sign-in, without which no tab keeps anything more; it comes
+    // back when what is kept cannot be deleted.
+    saveConnection(undefined);
+    const cleared = await serverCaches(cacheDatabase, connection.server).clear(told);
+    if (cleared._tag !== "Cleared") {
+      saveConnection(connection);
+      return err(cleared._tag === "MoreWaiting" ? new MoreUnsent() : new SignOutFailed());
     }
-    // Under the lock no tab is refreshing the tokens, which would keep new ones after this.
-    const connection = await exclusively(async () => {
-      const held = loadConnection();
-      saveConnection(undefined);
-      return held;
-    });
-    if (loadLast()?.kind === "server") saveLast(undefined);
-    options.settings.write(SIGN_IN_KEY, undefined);
     signOuts.postMessage("signed out");
-    // What another tab kept before it heard.
-    await caches.clear();
-    for (const vault of vaults.keys()) {
+    const last = loadLast();
+    if (last?.kind !== "local") saveLast({ kind: "none" });
+    options.settings.write(SIGN_IN_KEY, undefined);
+    const lastVault = last?.kind === "server" ? [last.vault.id] : [];
+    for (const vault of new Set([...cleared.vaults, ...lastVault])) {
       // The folder keeps its `.kushi/local/`: picked again after signing in, it syncs on from there.
-      await localCopies.forget(known.server, vault);
-      writeLocalCopyRecord(options.settings, known.server, vault, undefined);
-      writeOfflineAccess(options.settings, known.server, vault, "opened");
-    }
-    if (connection !== undefined) {
-      await Promise.race([
-        serverAt(connection.server, serverFetch).giveBack(
-          connection.tokenEndpoint,
-          connection.tokens.refresh,
-          clientId,
-        ),
-        new Promise((resolve) => setTimeout(resolve, GIVE_BACK_LIMIT_MS)),
-      ]);
+      await localCopies.forget(connection.server, vault);
+      writeLocalCopyRecord(options.settings, connection.server, vault, undefined);
+      writeOfflineAccess(options.settings, connection.server, vault, "opened");
     }
     await forget((await local.list()).folders.map((folder) => folder.name));
+    await Promise.race([
+      // The server takes this one also when a tab is trading it for a new one now.
+      serverAt(connection.server, serverFetch).giveBack(
+        connection.tokenEndpoint,
+        connection.tokens.refresh,
+        clientId,
+      ),
+      new Promise((resolve) => setTimeout(resolve, GIVE_BACK_LIMIT_MS)),
+    ]);
     options.redirect("/");
     return ok(undefined);
   };
@@ -762,7 +767,13 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
   const server: ServerSignIn = {
     suggestedAddress: options.appOrigin,
     signIn,
-    choose: (vault) => openOnServer(loadConnection()?.server ?? "", vault),
+    choose: (vault) => {
+      const connection = loadConnection();
+      if (connection !== undefined) return openOnServer(connection.server, vault);
+      // Signed out in another tab since the list was shown: the page starts again, and opens nothing.
+      options.redirect("/");
+      return new Promise(() => undefined);
+    },
     create: async (name) => {
       const connection = signedInServer();
       if (connection._tag === "Err") return connection;
@@ -805,8 +816,9 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       const connection = loadConnection();
       const last = loadLast();
       if (connection !== undefined && last?.kind !== "local") {
-        return startOnServer(connection, last?.vault ?? connection.vault);
+        return startOnServer(connection, last?.kind === "server" ? last.vault : connection.vault);
       }
+      if (last?.kind === "none") return { _tag: "List", list: await local.list() };
       const started = await local.start();
       onLocalFolder = started._tag === "Ready";
       if (started._tag === "Ready" || connection === undefined) return started;

@@ -1,13 +1,15 @@
-// The MCP tools for tasks (任務): an agent finds them without knowing how the
-// tasks file keeps them.
+// The MCP tools for tasks (任務): an agent finds, adds and changes them
+// without knowing how the tasks file keeps them.
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
+  cleanTitle,
   type Day,
   emptyTasksFile,
   findTasks,
   isDay,
   parseTasksFile,
+  type TaskEdit,
   type TaskQuery,
   type TasksFile,
   taskStorePath,
@@ -24,7 +26,17 @@ import {
   type Result,
 } from "@kushi/core/lib/result/index.ts";
 import { decodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
-import { problemOf, summaryOf, type TasksFileProblem } from "../vault/tasks.ts";
+import { actorOf } from "../access/access.ts";
+import { IDEMPOTENCY_KEY_RULE, isIdempotencyKey } from "../api/append.ts";
+import { grantsOf } from "../oauth/grants.ts";
+import {
+  problemOf,
+  summaryOf,
+  type TaskAuthor,
+  type TaskOutcome,
+  type TaskProblem,
+  type TasksFileProblem,
+} from "../vault/tasks.ts";
 import { failure, type McpGrant, openVault, success, type VaultStub } from "./grant.ts";
 import { VAULT_ID } from "./notes.ts";
 
@@ -110,17 +122,22 @@ const queryOf = (given: ListArguments): Result<TaskQuery, InvalidTaskArguments> 
     };
   });
 
-/** Why a tasks file cannot be used, as a tool's answer. */
-const problem = ({ error }: TasksFileProblem): CallToolResult => {
-  const messages: Record<TasksFileProblem["error"], string> = {
+/** Why a tool did not do what was asked of the tasks, as its answer. */
+const problem = (why: TaskProblem): CallToolResult => {
+  const messages: Record<TaskProblem["error"], string> = {
     unreadable_tasks_file:
-      `The vault's tasks file, "${taskStorePath}", cannot be read as tasks. Nothing was changed. ` +
+      `The vault's tasks file, "${taskStorePath}", cannot be read as tasks, and was left as it is. ` +
       "Tell the user: an older version of it may be put back from its history.",
     newer_tasks_file:
-      `The vault's tasks file, "${taskStorePath}", was written by a newer Kushi than this server. ` +
-      "Nothing was changed. Tell the user to update the server.",
+      `The vault's tasks file, "${taskStorePath}", was written by a newer Kushi than this server, ` +
+      "which cannot change it. Tell the user to update the server.",
+    not_found: "There is no task with that `id`, or it was deleted. Find it with list_tasks.",
+    already_exists: `Something else is where the vault's tasks file goes, "${taskStorePath}".`,
+    too_large:
+      `The vault's tasks file, "${taskStorePath}", is as large as it may be, and nothing was ` +
+      "changed. Tell the user.",
   };
-  return failure({ error }, messages[error]);
+  return failure(why, messages[why.error]);
 };
 
 /** The text of the tasks file, from R2 when it is too large for the vault; undefined when there is none. */
@@ -153,6 +170,54 @@ const readTasks = async (
     ? ok(error.file)
     : err(problemOf(error));
 };
+
+/** Who the tasks are changed by: the grant's client, by the name the user granted it under. */
+const authorOf = async ({ env, origin, credential }: McpGrant): Promise<TaskAuthor> => {
+  const grants = await grantsOf(origin, env, credential.accountId);
+  const grant = grants.find(({ id }) => id === credential.grantId);
+  // The list of grants may be some seconds behind; the change is still told from the app's.
+  const clientName = grant?.clientName ?? credential.auth.clientId ?? "MCP";
+  return { actor: actorOf(credential), clientName };
+};
+
+/** Changes the tasks of vault `id` with `change`, when the grant may. */
+const changing = async (
+  grant: McpGrant,
+  id: string,
+  change: (vault: VaultStub, author: TaskAuthor) => Promise<TaskOutcome>,
+): Promise<CallToolResult> => {
+  const opened = await openVault(grant, id, "write");
+  if ("refusal" in opened) return opened.refusal;
+  const outcome = await change(opened.vault, await authorOf(grant));
+  return outcome._tag === "Ok" ? success(outcome.value) : problem(outcome.error);
+};
+
+/** The title `raw` makes. */
+const titleOf = (raw: string): Result<string, InvalidTaskArguments> => {
+  const title = cleanTitle(raw);
+  return title === undefined ? err(new InvalidTaskArguments("`title` is blank.")) : ok(title);
+};
+
+type UpdateArguments = {
+  readonly title?: string | undefined;
+  readonly day?: string | null | undefined;
+  readonly status?: TaskStatus | undefined;
+};
+
+const editOf = ({ title, day, status }: UpdateArguments): Result<TaskEdit, InvalidTaskArguments> =>
+  gen(function* () {
+    if (title === undefined && day === undefined && status === undefined) {
+      return yield* fail(
+        new InvalidTaskArguments("Give what to change: `title`, `day` or `status`."),
+      );
+    }
+    const newDay = day === null ? null : yield* dayOf("day", day);
+    return {
+      ...(title === undefined ? {} : { title: yield* titleOf(title) }),
+      ...(newDay === undefined ? {} : { day: newDay }),
+      ...(status === undefined ? {} : { status }),
+    };
+  });
 
 export const registerTaskTools = (server: McpServer, grant: McpGrant): void => {
   server.registerTool(
@@ -221,6 +286,69 @@ export const registerTaskTools = (server: McpServer, grant: McpGrant): void => {
       if (!truncated) return answer;
       const text = `These are the first ${tasks.length} of the ${found.length} tasks. Ask for fewer days or a shorter time to see the others.`;
       return { ...answer, content: [...answer.content, { type: "text", text }] };
+    },
+  );
+
+  server.registerTool(
+    "add_task",
+    {
+      description:
+        "Adds one open task to the user's tasks, on a day or on none. Gives the task as it is " +
+        `now: tell the user the day it is on. ${DAYS} With \`idempotency_key\`, sending the ` +
+        "same again answers as the first time without adding another.",
+      inputSchema: z.object({
+        vault: VAULT_ID,
+        title: z.string().describe("What is to be done, on one line."),
+        day: z
+          .string()
+          .optional()
+          .describe("The day to do it, `YYYY-MM-DD`. On no day when left out."),
+        idempotency_key: z
+          .string()
+          .optional()
+          .describe("A key unique to this task, so that sending it again is safe."),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    },
+    async ({ vault: id, title: rawTitle, day: rawDay, idempotency_key: key }) => {
+      const title = titleOf(rawTitle);
+      if (title._tag === "Err") return invalid(title.error.message);
+      const day = dayOf("day", rawDay);
+      if (day._tag === "Err") return invalid(day.error.message);
+      if (key !== undefined && !isIdempotencyKey(key)) {
+        return invalid(`\`idempotency_key\` is ${IDEMPOTENCY_KEY_RULE}.`);
+      }
+      const task = { title: title.value, day: day.value ?? null };
+      return changing(grant, id, (vault, author) => vault.addTask(task, author, key));
+    },
+  );
+
+  server.registerTool(
+    "update_task",
+    {
+      description:
+        "Changes a task's title, day or status, whichever are given: `done` when it is done, " +
+        "`cancelled` when it will not be, `open` to take either back. Needs no version, and " +
+        "keeps what the user changes at the same time. Gives the task as it is now: tell the " +
+        `user the day it is on. ${DAYS} Tasks are not deleted here: cancel one added by ` +
+        "mistake, or have the user delete it in Kushi.",
+      inputSchema: z.object({
+        vault: VAULT_ID,
+        id: z.string().describe("The task's ID, from list_tasks or add_task."),
+        title: z.string().optional().describe("The new title, on one line."),
+        day: z
+          .string()
+          .nullable()
+          .optional()
+          .describe("The new day, `YYYY-MM-DD`; `null` for no day."),
+        status: STATUS.optional().describe("The new status."),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ vault: id, id: taskId, ...given }) => {
+      const edit = editOf(given);
+      if (edit._tag === "Err") return invalid(edit.error.message);
+      return changing(grant, id, (vault, author) => vault.updateTask(taskId, edit.value, author));
     },
   );
 };

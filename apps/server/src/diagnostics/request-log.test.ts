@@ -471,6 +471,9 @@ describe("privacy", () => {
     await tool("restore_note_version", { path: moved, id: "1", version: QUERY });
     await tool("delete_note", { path: moved, version: QUERY });
     await tool("list_trash", {});
+    await tool("add_task", { title: CONTENT, idempotency_key: NAME });
+    await tool("add_task", { title: CONTENT, day: QUERY });
+    await tool("update_task", { id: QUERY, title: CONTENT });
     await tool("list_tasks", {});
     await tool("list_tasks", { day_to: QUERY });
     await tool("restore_from_trash", { id: QUERY });
@@ -478,8 +481,8 @@ describe("privacy", () => {
     await tool("read_note", { path: [NAME] }).catch(() => undefined);
     await tool(NAME, { path }).catch(() => undefined);
 
-    const events = await log.settled(22);
-    expect(events.filter((event) => event.tool !== undefined).length).toBeGreaterThanOrEqual(20);
+    const events = await log.settled(25);
+    expect(events.filter((event) => event.tool !== undefined).length).toBeGreaterThanOrEqual(23);
     expectNothingOf(log.lines, [granted.access_token]);
   });
 });

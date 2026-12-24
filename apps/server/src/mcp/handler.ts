@@ -36,7 +36,11 @@ export class McpHandler extends WorkerEntrypoint {
   override async fetch(request: Request): Promise<Response> {
     const credential = grantCredential(this.ctx.auth, this.ctx.props);
     if (credential === undefined) return Response.json({ error: "forbidden" }, { status: 403 });
-    const grant: McpGrant = { env: this.env, credential };
+    const grant: McpGrant = {
+      env: this.env,
+      origin: new URL(request.url).origin,
+      credential,
+    };
     const handler = createMcpHandler(() => kushiMcpServer(grant, request), {
       route: MCP_ROUTE,
       // The OAuth provider answers CORS for any origin, as for the API: a

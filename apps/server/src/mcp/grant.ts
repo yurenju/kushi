@@ -6,12 +6,14 @@ import { match } from "@kushi/core/lib/result/index.ts";
 import type { ErrorBody } from "@kushi/core/sync/http-server-vault.ts";
 import type { Env } from "../env.ts";
 import { type Ability, access, type Credential } from "../access/access.ts";
-import type { TasksFileProblem } from "../vault/tasks.ts";
+import type { TaskProblem } from "../vault/tasks.ts";
 import type { VaultObject } from "../vault/vault-object.ts";
 
 /** The grant behind the token of the request a tool answers. */
 export type McpGrant = {
   readonly env: Env;
+  /** The server's origin, as the request had it. */
+  readonly origin: string;
   /** An OAuth grant: /mcp takes no integration key. */
   readonly credential: Extract<Credential, { readonly _tag: "Grant" }>;
 };
@@ -29,9 +31,8 @@ export const success = (value: Record<string, unknown>): CallToolResult => ({
  */
 export type ToolError =
   | Pick<ErrorBody, "error" | "current">
-  | TasksFileProblem
-  | { readonly error: "invalid_path" | "not_a_note" | "not_text" | "invalid_request" }
-  | { readonly error: "too_large"; readonly size: number; readonly limit: number };
+  | TaskProblem
+  | { readonly error: "invalid_path" | "not_a_note" | "not_text" | "invalid_request" };
 
 /** A tool's refusal: its error code, and a sentence an agent can act on. */
 export const failure = (body: ToolError, message: string): CallToolResult => ({

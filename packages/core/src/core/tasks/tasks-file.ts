@@ -48,6 +48,7 @@ const isStatus = (value: unknown): value is TaskStatus =>
 const isTitle = (value: unknown): value is string => typeof value === "string";
 const isDayOrNone = (value: unknown): value is Day | null =>
   value === null || (typeof value === "string" && isDay(value));
+const isName = (value: unknown): value is string => typeof value === "string";
 const isDeleted = (value: unknown): value is boolean => typeof value === "boolean";
 
 /** `value` when it is there and as it should be; undefined when it is not there. */
@@ -112,11 +113,13 @@ const parseSet = (value: unknown, where: string) =>
 
 const parseChange = (value: unknown, where: string, taken: Set<string>) =>
   gen(function* () {
-    const { id: rawId, at, set: rawSet, ...unknown } = yield* record(value, where);
+    const { id: rawId, at, set: rawSet, by: rawBy, ...unknown } = yield* record(value, where);
     const id = yield* newId(rawId, taken, `${where}.id`);
     if (typeof at !== "string" || !isMoment(at)) return yield* fail(malformed(`${where}.at`));
     const { set, unknown: unknownInSet } = yield* parseSet(rawSet, `${where}.set`);
-    return { id, at, set, unknown, unknownInSet } satisfies TaskChange;
+    const by = yield* optional(rawBy, isName, `${where}.by`);
+    const made = by === undefined ? {} : { by };
+    return { id, at, set, ...made, unknown, unknownInSet } satisfies TaskChange;
   });
 
 const parseTask = (value: unknown, where: string, taken: Set<string>) =>
@@ -169,10 +172,11 @@ export const parseTasksFile = (text: string): Result<TasksFile, ParseTasksError>
     return yield* parseCurrent(upgrade(raw, version));
   });
 
-const changeToWrite = ({ id, at, set, unknown, unknownInSet }: TaskChange) => ({
+const changeToWrite = ({ id, at, set, by, unknown, unknownInSet }: TaskChange) => ({
   id,
   at,
   set: { ...set, ...unknownInSet },
+  ...(by === undefined ? {} : { by }),
   ...unknown,
 });
 

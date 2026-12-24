@@ -149,7 +149,32 @@ describe("putting this device's tasks into the file as it is now", () => {
   });
 });
 
+test("a change says who made it when told, and nothing of it when not", () => {
+  const added = addTask(
+    hotel(),
+    { id: "t-2", title: "買票", day: null },
+    { at: at("10:00"), changeId: "c-2", by: "Claude" },
+  );
+  const changed = changeTask(
+    changeTask(added, "t-1", { status: "done" }, { at: at("11:00"), changeId: "c-3" }),
+    "t-1",
+    { status: "open" },
+    { at: at("12:00"), changeId: "c-4", by: "Claude" },
+  );
+  const [hotelTask, tickets] = changed.tasks;
+  expect(tickets?.changes[0]?.by).toBe("Claude");
+  expect(hotelTask?.changes.map((change) => ("by" in change ? change.by : "nobody"))).toEqual([
+    "nobody",
+    "nobody",
+    "Claude",
+  ]);
+});
+
 test("a title is kept without the space around it, and a blank one is none", () => {
   expect(cleanTitle("  訂 旅館 　")).toBe("訂 旅館");
   expect(cleanTitle(" 　\t")).toBeUndefined();
+});
+
+test("a title is one line", () => {
+  expect(cleanTitle("訂旅館\n  京都 \r\n兩晚\n")).toBe("訂旅館 京都 兩晚");
 });

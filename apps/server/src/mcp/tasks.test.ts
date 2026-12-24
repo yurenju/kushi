@@ -2,13 +2,17 @@
 // client, as in mcp.test.ts; what they did is read from the tasks file.
 import type { Client } from "@modelcontextprotocol/client";
 import { beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { mergerFor } from "@kushi/core/core/merging/index.ts";
 import {
   addTask,
   changeTask,
   emptyTasksFile,
+  parseTasksFile,
+  type TaskEdit,
+  type TasksFile,
   writeTasksFile,
 } from "@kushi/core/core/tasks/index.ts";
-import type { TaskEdit } from "@kushi/core/core/tasks/index.ts";
+import { panic } from "@kushi/core/lib/result/index.ts";
 import { apiPaths } from "@kushi/core/sync/http-server-vault.ts";
 import { call as send } from "../access/testing.ts";
 import {
@@ -18,7 +22,7 @@ import {
   routeFetchToWorker,
   signedInOwner,
 } from "../oauth/testing.ts";
-import { FOUND_TASKS, LISTING, mcpClient, parsed, registerMcpClient } from "./testing.ts";
+import { FOUND_TASKS, LISTING, mcpClient, parsed, registerMcpClient, TASK } from "./testing.ts";
 
 const TASKS_FILE = ".kushi/tasks.json";
 /** `TEST_SIZE_LIMITS.note` (vitest.config.ts): a larger tasks file is kept in R2. */
@@ -266,5 +270,294 @@ describe("listing tasks", () => {
     expect(tools.find(({ name }) => name === "list_tasks")?.description).toContain(
       "the user's local date",
     );
+  });
+});
+
+/** A tasks file's text, as the app reads it. */
+const read = (text: string): TasksFile => {
+  const parsedFile = parseTasksFile(text);
+  return parsedFile._tag === "Ok"
+    ? parsedFile.value
+    : panic("The tasks file does not read.", parsedFile.error);
+};
+
+/** The tasks file as it is now, as the app reads it, and its version. */
+const tasksFile = async (vault: string) => {
+  const answer = await send(ownerToken, "GET", apiPaths.file(vault, TASKS_FILE));
+  expect(answer.status).toBe(200);
+  const text = new TextDecoder().decode(await answer.arrayBuffer());
+  return { text, tasks: read(text).tasks, version: answer.headers.get("Kushi-Version") };
+};
+
+/** What `add_task` or `update_task` answers. */
+const task = async (mcp: Client, tool: "add_task" | "update_task", args: Record<string, unknown>) =>
+  parsed(await call(mcp, tool, args), TASK);
+
+const refusalOf = async (mcp: Client, tool: string, args: Record<string, unknown>) => {
+  const answer = await call(mcp, tool, args);
+  expect(answer.isError).toBe(true);
+  return answer.structuredContent;
+};
+
+describe("adding a task", () => {
+  test("makes the tasks file with the first one, and gives each as it is now", async () => {
+    const { vault, mcp } = await agentWith();
+
+    const dated = await task(mcp, "add_task", { vault, title: " 訂旅館 ", day: "2026-12-28" });
+    const undated = await task(mcp, "add_task", { vault, title: "買票" });
+
+    expect(dated).toEqual({ id: dated.id, title: "訂旅館", status: "open", day: "2026-12-28" });
+    expect(undated).toEqual({ id: undated.id, title: "買票", status: "open", day: null });
+    const { tasks, text } = await tasksFile(vault);
+    expect(tasks.map(({ id }) => id)).toEqual([dated.id, undated.id]);
+    expect(JSON.parse(text)).toMatchObject({ version: 1 });
+    expect((await list(mcp, vault)).tasks).toEqual([dated, undated]);
+  });
+
+  test("records the change as the client's, by the name the user granted it under", async () => {
+    const { vault, mcp } = await agentWith(tasksText([["在 app 加的", null]]));
+
+    await task(mcp, "add_task", { vault, title: "agent 加的" });
+    await task(mcp, "update_task", { vault, id: "在 app 加的", status: "done" });
+
+    const { tasks } = await tasksFile(vault);
+    expect(tasks.map(({ changes }) => changes.map(({ by }) => by))).toEqual([
+      [undefined, "Claude"],
+      ["Claude"],
+    ]);
+  });
+
+  test("sent again with the same idempotency_key, answers as the first time and adds once", async () => {
+    const { vault, mcp } = await agentWith();
+    await call(mcp, "append_note", {
+      vault,
+      path: "log.md",
+      text: "- a",
+      idempotency_key: "once",
+    });
+    const add = { vault, title: "訂旅館", idempotency_key: "once" };
+
+    const first = await call(mcp, "add_task", add);
+    await task(mcp, "update_task", { vault, id: parsed(first, TASK).id, title: "訂民宿" });
+    const again = await call(mcp, "add_task", add);
+    const other = await call(mcp, "add_task", { ...add, idempotency_key: "twice" });
+
+    expect(parsed(first, TASK).title).toBe("訂旅館");
+    expect(again.structuredContent).toEqual(first.structuredContent);
+    expect(parsed(other, TASK).id).not.toBe(parsed(first, TASK).id);
+    expect(await titles(mcp, vault)).toEqual(["訂旅館", "訂民宿"]);
+  });
+
+  test("refuses a blank title, a day not in the calendar and an empty key, and makes no file", async () => {
+    const { vault, mcp } = await agentWith();
+
+    for (const args of [
+      { title: "  " },
+      { title: "訂旅館", day: "2026-02-30" },
+      { title: "訂旅館", day: "tomorrow" },
+      { title: "訂旅館", idempotency_key: "" },
+    ]) {
+      expect(await refusalOf(mcp, "add_task", { vault, ...args })).toEqual({
+        error: "invalid_request",
+      });
+    }
+    const listed = await call(mcp, "list_notes", { vault, recursive: true });
+    expect(parsed(listed, LISTING).entries).toEqual([]);
+  });
+});
+
+describe("updating a task", () => {
+  test("changes the title, the day and the status, as one change a call", async () => {
+    const { vault, mcp } = await agentWith(tasksText([["訂旅館", "2026-12-24"]]));
+    const update = (edit: Record<string, unknown>) =>
+      task(mcp, "update_task", { vault, id: "訂旅館", ...edit });
+
+    const done = await update({ title: "訂民宿", day: "2026-12-28", status: "done" });
+    const undated = await update({ day: null });
+    const cancelled = await update({ status: "cancelled" });
+    const open = await update({ status: "open" });
+
+    expect(done).toMatchObject({ title: "訂民宿", day: "2026-12-28", status: "done" });
+    expect(undated).toEqual({ ...done, day: null });
+    expect(cancelled).toMatchObject({ status: "cancelled", day: null });
+    expect(open).toEqual({ id: "訂旅館", title: "訂民宿", status: "open", day: null });
+    const { tasks } = await tasksFile(vault);
+    const [, ...changes] = tasks[0]?.changes ?? [];
+    expect(changes.map(({ set }) => set)).toEqual([
+      { title: "訂民宿", day: "2026-12-28", status: "done" },
+      { day: null },
+      { status: "cancelled" },
+      { status: "open" },
+    ]);
+    expect(changes.at(0)?.at).toBe(done.finishedAt);
+  });
+
+  test("to what it is already succeeds, and leaves the file as it was", async () => {
+    const { vault, mcp } = await agentWith(tasksText([["訂旅館", "2026-12-24"]]));
+    const before = await tasksFile(vault);
+
+    const same = { title: "訂旅館 ", day: "2026-12-24", status: "open" };
+    const answer = await task(mcp, "update_task", { vault, id: "訂旅館", ...same });
+
+    expect(answer).toEqual({ id: "訂旅館", title: "訂旅館", status: "open", day: "2026-12-24" });
+    expect((await tasksFile(vault)).version).toBe(before.version);
+  });
+
+  test("refuses nothing to change, a blank title and a day not in the calendar", async () => {
+    const { vault, mcp } = await agentWith(tasksText([["訂旅館", "2026-12-24"]]));
+    const before = await tasksFile(vault);
+
+    for (const edit of [{}, { title: " " }, { day: "2026-13-01" }, { status: "done", title: "" }]) {
+      expect(await refusalOf(mcp, "update_task", { vault, id: "訂旅館", ...edit })).toEqual({
+        error: "invalid_request",
+      });
+    }
+    expect((await tasksFile(vault)).version).toBe(before.version);
+  });
+
+  test("a task that is not there, or was deleted, is not found", async () => {
+    const { vault, mcp } = await agentWith(
+      tasksText([["刪掉的", null, [["2026-12-24T01:00:00Z", { deleted: true }]]]]),
+    );
+    const none = await agentWith();
+    const before = await tasksFile(vault);
+
+    for (const id of ["刪掉的", "沒有的"]) {
+      expect(await refusalOf(mcp, "update_task", { vault, id, status: "done" })).toEqual({
+        error: "not_found",
+      });
+    }
+    expect(
+      await refusalOf(none.mcp, "update_task", { vault: none.vault, id: "x", status: "done" }),
+    ).toEqual({ error: "not_found" });
+    expect((await tasksFile(vault)).version).toBe(before.version);
+  });
+});
+
+describe("changing tasks", () => {
+  const tooLarge = tasksText([["訂旅館", null], ...many]);
+
+  test("many at a time keeps every one", async () => {
+    const { vault, mcp } = await agentWith(tasksText([["訂旅館", null]]));
+    const added = Array.from({ length: 8 }, (_, index) => `任務 ${index}`);
+
+    const answers = await Promise.all([
+      ...added.map((title) => call(mcp, "add_task", { vault, title })),
+      call(mcp, "update_task", { vault, id: "訂旅館", title: "訂民宿" }),
+      call(mcp, "update_task", { vault, id: "訂旅館", day: "2026-12-28" }),
+      call(mcp, "update_task", { vault, id: "訂旅館", status: "done" }),
+    ]);
+
+    expect(answers.filter(({ isError }) => isError === true)).toEqual([]);
+    const { tasks } = await tasksFile(vault);
+    expect(tasks.map(({ title }) => title).toSorted()).toEqual([...added, "訂民宿"].toSorted());
+    expect(tasks.find(({ id }) => id === "訂旅館")).toMatchObject({
+      title: "訂民宿",
+      day: "2026-12-28",
+      status: "done",
+    });
+  });
+
+  test("merges with what another device changed meanwhile, both kept", async () => {
+    const before = tasksText([["訂旅館", null]]);
+    const { vault, mcp } = await agentWith(before);
+    // The app, offline, has the file as it was.
+    const stamp = { at: new Date("2026-12-24T01:00:00Z"), changeId: "c-app" };
+    const ours = writeTasksFile(
+      addTask(
+        changeTask(read(before), "訂旅館", { day: "2026-12-28" }, stamp),
+        { id: "app", title: "app 加的", day: null },
+        { ...stamp, changeId: "c-app-2" },
+      ),
+    );
+    await task(mcp, "update_task", { vault, id: "訂旅館", title: "訂民宿" });
+    await task(mcp, "add_task", { vault, title: "agent 加的" });
+
+    const { text: theirs } = await tasksFile(vault);
+    const merged = mergerFor(TASKS_FILE)?.(theirs, ours);
+
+    const { tasks } = read(merged?._tag === "Ok" ? merged.value : panic("Not merged."));
+    expect(tasks.map(({ title }) => title).toSorted()).toEqual([
+      "agent 加的",
+      "app 加的",
+      "訂民宿",
+    ]);
+    expect(tasks.find(({ id }) => id === "訂旅館")).toMatchObject({
+      day: "2026-12-28",
+      changes: [{}, { id: "c-app" }, { by: "Claude" }],
+    });
+  });
+
+  test.each([
+    ["cannot be read", "not JSON", { error: "unreadable_tasks_file" }],
+    [
+      "is from a newer Kushi",
+      tasksText([["訂旅館", null]]).replace('"version": 1', '"version": 2'),
+      { error: "newer_tasks_file" },
+    ],
+    [
+      "is too large already",
+      tooLarge,
+      {
+        error: "too_large",
+        size: new TextEncoder().encode(tooLarge).byteLength,
+        limit: NOTE_LIMIT,
+      },
+    ],
+  ])("is refused when the file %s, which stays as it was", async (_, text, error) => {
+    const { vault, mcp } = await agentWith(text);
+
+    expect(await refusalOf(mcp, "add_task", { vault, title: "買票" })).toEqual(error);
+    expect(await refusalOf(mcp, "update_task", { vault, id: "訂旅館", status: "done" })).toEqual(
+      error,
+    );
+
+    const kept = await send(ownerToken, "GET", apiPaths.file(vault, TASKS_FILE));
+    expect(new TextDecoder().decode(await kept.arrayBuffer())).toBe(text);
+  });
+
+  test("goes on from a small file kept in R2, as before the vault kept its text", async () => {
+    const { vault, mcp } = await agentWith();
+    // An attachment moved there stays one until it is written again.
+    const fresh = { "If-None-Match": "*" };
+    const text = tasksText([["訂旅館", null]]);
+    await send(ownerToken, "PUT", apiPaths.file(vault, "old.json"), text, fresh);
+    const move = JSON.stringify({ from: "old.json", to: TASKS_FILE, links: "keep" });
+    expect((await send(ownerToken, "POST", apiPaths.move(vault), move)).status).toBe(200);
+
+    await task(mcp, "add_task", { vault, title: "買票" });
+    await task(mcp, "update_task", { vault, id: "訂旅館", status: "done" });
+
+    const all = { status: ["open", "done"] };
+    expect(await titles(mcp, vault, all)).toEqual(["買票", "訂旅館"]);
+  });
+
+  test("is refused when it would make the file too large", async () => {
+    const { vault, mcp } = await agentWith(tasksText([["訂旅館", null]]));
+    const before = await tasksFile(vault);
+
+    const title = "長".repeat(NOTE_LIMIT / 3);
+
+    expect(await refusalOf(mcp, "add_task", { vault, title })).toMatchObject({
+      error: "too_large",
+      limit: NOTE_LIMIT,
+    });
+    expect((await tasksFile(vault)).version).toBe(before.version);
+  });
+
+  test("is refused with only read access, and to a vault the grant does not list", async () => {
+    const { vault, mcp } = await agentWith(tasksText([["訂旅館", null]]), "read");
+    const other = await createVault(ownerToken, crypto.randomUUID());
+    const before = await tasksFile(vault);
+
+    for (const [id, error] of [
+      [vault, "forbidden"],
+      [other, "not_found"],
+    ]) {
+      expect(await refusalOf(mcp, "add_task", { vault: id, title: "買票" })).toEqual({ error });
+      const update = { vault: id, id: "訂旅館", status: "done" };
+      expect(await refusalOf(mcp, "update_task", update)).toEqual({ error });
+    }
+    expect((await tasksFile(vault)).version).toBe(before.version);
   });
 });

@@ -9,7 +9,7 @@ import type { Env } from "../env.ts";
 import { type AsyncResult, err, fromPromise, ok } from "@kushi/core/lib/result/index.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
 import { accounts } from "../auth/session.ts";
-import { OAUTH_ROUTES } from "./provider.ts";
+import { OAUTH_ROUTES, oauthHelpers } from "./provider.ts";
 import { sha256Hex } from "../sha256.ts";
 
 /**
@@ -187,6 +187,14 @@ export const accountGrants = async (
     }))
     .toSorted((a, b) => (b.lastUsedAt ?? b.createdAt) - (a.lastUsedAt ?? a.createdAt));
 };
+
+/** `accountGrants`, for a handler behind the provider, which is not given its helpers. */
+export const grantsOf = async (origin: string, env: Env, accountId: string): Promise<GrantView[]> =>
+  accountGrants(
+    env,
+    oauthHelpers(origin, env, async () => new Response(null, { status: 404 })),
+    accountId,
+  );
 
 /**
  * A grant as a device (裝置) is named wherever a change is told apart by

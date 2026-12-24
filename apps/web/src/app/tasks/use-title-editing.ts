@@ -71,7 +71,7 @@ export const useTitleEditing = (
     if (draft.current === undefined) return true;
     const { task, saved = task.title } = draft.current;
     // One line: a pasted line break is a space.
-    const title = cleanTitle(typed.replaceAll(/\s*\n\s*/g, " ")) ?? task.title;
+    const title = cleanTitle(typed) ?? task.title;
     // Against the title it began with: another device may have changed it since.
     if (title === saved) return true;
     if (!store.change(task.id, { title })) return false;

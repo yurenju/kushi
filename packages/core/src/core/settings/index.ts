@@ -4,6 +4,8 @@ export {
   changeDailyNotesSubfolders,
   changeDailyNotesTemplate,
   emptySettingsFile,
+  followMoves,
+  type Moved,
   type SettingsFile,
 } from "./settings.ts";
 export {

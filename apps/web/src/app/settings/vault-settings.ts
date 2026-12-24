@@ -5,6 +5,8 @@ import {
   changeDailyNotesSubfolders,
   changeDailyNotesTemplate,
   emptySettingsFile,
+  followMoves,
+  type Moved,
   NewerSettingsFile,
   parseSettingsFile,
   type SettingsFile,
@@ -57,6 +59,12 @@ export type VaultSettings = {
   readonly setSubfolders: (subfolders: DailyNotesSubfolders) => Promise<void>;
   /** Has new daily notes start from the note at `template`, or blank, as `setDailyNotesFolder` does. */
   readonly setTemplate: (template: NotePath | undefined) => Promise<void>;
+  /**
+   * Kushi moved or renamed these: the folder and the template among them, or
+   * inside one of them, follow, both in one change. Nothing is written, nor
+   * said, when neither is, or the file is one this Kushi must not write.
+   */
+  readonly moved: (moves: Moved) => Promise<void>;
 };
 
 /** How often in a row a change starts over because the file changed again meanwhile. */
@@ -201,16 +209,17 @@ export const createVaultSettings = (options: {
     return false;
   };
 
-  const set = (change: Change): Promise<void> =>
+  /** Makes `change`; a notice says so when it cannot be, unless there is `nothingToSay` of that. */
+  const set = (change: Change, nothingToSay = (): boolean => false): Promise<void> =>
     inTurn(async () => {
       notices.dismiss(NOT_SAVED);
-      if (await write(change)) return;
+      if ((await write(change)) || nothingToSay()) return;
       notices.show({
         key: NOT_SAVED,
         tone: "danger",
         text: "設定沒有存進去。",
         actions: [
-          { label: "再試一次", run: () => void set(change) },
+          { label: "再試一次", run: () => void set(change, nothingToSay) },
           { label: "關閉", run: () => notices.dismiss(NOT_SAVED) },
         ],
       });
@@ -238,6 +247,16 @@ export const createVaultSettings = (options: {
         isIn: ({ dailyNotes }) => dailyNotes.template === template,
         change: (file, at) => changeDailyNotesTemplate(file, template, at),
       }),
+    moved: (moves) => {
+      const made = [...moves];
+      return set(
+        {
+          isIn: (file) => followMoves(file, made, clock.now()) === file,
+          change: (file, at) => followMoves(file, made, at),
+        },
+        () => last._tag === "Off" && last.off._tag !== "ReadFailed",
+      );
+    },
   };
 };
 

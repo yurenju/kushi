@@ -5,6 +5,7 @@ import {
   changeDailyNotesSubfolders,
   changeDailyNotesTemplate,
   emptySettingsFile,
+  followMoves,
 } from "./settings.ts";
 import { parseSettingsFile, writeSettingsFile } from "./settings-file.ts";
 import { parseNotePath } from "../vault/index.ts";
@@ -93,6 +94,74 @@ describe("the settings file", () => {
       version: 1,
       changedAt: "2026-12-23T11:00:00.000Z",
       dailyNotes: { folder: "日記" },
+    });
+  });
+
+  describe("follows what is moved", () => {
+    const file = read(
+      JSON.stringify({
+        version: 1,
+        changedAt: "2026-12-23T09:00:00.000Z",
+        dailyNotes: { folder: "生活/日記", template: "生活/範本/每日.md" },
+      }),
+    );
+    const after = (...moved: readonly (readonly [string, string])[]) => {
+      const { changedAt, dailyNotes } = followMoves(
+        file,
+        moved.map(([from, to]) => [pathOf(from), pathOf(to)] as const),
+        at("10:00"),
+      );
+      return [dailyNotes.folder, dailyNotes.template, changedAt.slice(11, 16)];
+    };
+
+    test.each([
+      ["the folder", ["生活/日記", "日誌"], ["日誌", "生活/範本/每日.md", "10:00"]],
+      ["the template", ["生活/範本/每日.md", "新.md"], ["生活/日記", "新.md", "10:00"]],
+      [
+        "a folder above both",
+        ["生活", "舊/人生"],
+        ["舊/人生/日記", "舊/人生/範本/每日.md", "10:00"],
+      ],
+      [
+        "the folder into another",
+        ["生活/日記", "生活/日記本/日記"],
+        ["生活/日記本/日記", "生活/範本/每日.md", "10:00"],
+      ],
+    ] as const)("%s", (_, move, now) => {
+      expect(after(move)).toEqual(now);
+    });
+
+    test("the files of a folder moved only in part: the template, not the folder still there", () => {
+      expect(
+        after(
+          ["生活/日記/2026-12-22.md", "新/日記/2026-12-22.md"],
+          ["生活/範本/每日.md", "新/範本/每日.md"],
+        ),
+      ).toEqual(["生活/日記", "新/範本/每日.md", "10:00"]);
+    });
+
+    test.each([
+      ["a name that begins the same", ["生活/日", "生活/夜"]],
+      ["a name it begins", ["生活/日記本", "生活/手帳"]],
+      ["what is inside the folder", ["生活/日記/2026", "生活/日記/舊"]],
+      ["something else", ["專案", "工作"]],
+    ] as const)("not %s", (_, move) => {
+      expect(after(move)).toEqual(["生活/日記", "生活/範本/每日.md", "09:00"]);
+    });
+
+    test("composed otherwise in the vault than in the settings", () => {
+      const cafe = changeDailyNotesFolder(
+        emptySettingsFile,
+        pathOf("Cafe\u0301/日記"),
+        at("09:00"),
+      );
+      const moved = [[pathOf("Caf\u00e9"), pathOf("店")] as const];
+      expect(followMoves(cafe, moved, at("10:00")).dailyNotes.folder).toBe("店/日記");
+    });
+
+    test("with nothing set, is the same file", () => {
+      const moved = [[pathOf("日記"), pathOf("日誌")] as const];
+      expect(followMoves(emptySettingsFile, moved, at("10:00"))).toBe(emptySettingsFile);
     });
   });
 

@@ -110,6 +110,13 @@ const colorAt = (fields: Fields): CanvasColor | undefined => {
   return /^(?:[1-6]|#(?:[\da-f]{3}|[\da-f]{6}))$/iu.test(color) ? color.toLowerCase() : undefined;
 };
 
+/**
+ * How far from the middle a node may lie, and how large it may be, in canvas
+ * pixels: many times what anyone draws. Past it numbers lose their
+ * precision, and one such node would leave nothing of the rest in sight.
+ */
+const FARTHEST = 1_000_000;
+
 const rectOf = (fields: Fields): Rect | undefined => {
   const x = numberAt(fields, "x");
   const y = numberAt(fields, "y");
@@ -118,10 +125,12 @@ const rectOf = (fields: Fields): Rect | undefined => {
   if (x === undefined || y === undefined || width === undefined || height === undefined) {
     return undefined;
   }
-  return width < 0 || height < 0 ? undefined : { x, y, width, height };
+  if (width < 0 || height < 0) return undefined;
+  if (Math.max(Math.abs(x), Math.abs(y), width, height) > FARTHEST) return undefined;
+  return { x, y, width, height };
 };
 
-/** The node `value` is, or undefined when it is of no known kind or lacks what its kind needs. */
+/** The node `value` is, or undefined when it is of no known kind, lacks what its kind needs, or lies too far away. */
 const nodeOf = (value: unknown): CanvasNode | undefined => {
   if (!isRecord(value)) return undefined;
   const id = textAt(value, "id");

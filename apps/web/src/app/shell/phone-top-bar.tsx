@@ -1,11 +1,13 @@
 import { Link, useNavigate, useRouteContext } from "@tanstack/react-router";
 import type { RefObject } from "react";
 import { nameOf, type NotePath } from "@kushi/core/core/vault/index.ts";
-import { BackIcon, FolderIcon, SearchIcon, TasksIcon } from "../icons.tsx";
+import { BackIcon, CalendarIcon, FolderIcon, SearchIcon, TasksIcon } from "../icons.tsx";
 import { type FolderPageHandle, FolderPageMenu, FolderPageTitle } from "../vault/folder-page.tsx";
+import { useSaving } from "../vault/saving-context.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { NotePlace } from "./breadcrumb.tsx";
 import type { CommandActions } from "./commands.ts";
+import { TodayLink } from "./today.tsx";
 import { VaultMenu } from "./vault-menu.tsx";
 
 /** The page the phone layout shows (MobileShell in docs/design-system.md), as `data-page` says it. */
@@ -72,9 +74,13 @@ export const PhoneTopBarEnd = (props: {
   readonly folderMenu: RefObject<HTMLButtonElement | null>;
 }) => {
   const { page } = props;
+  const { clock } = useSaving();
   if (page.kind === "list") {
     return (
       <>
+        <TodayLink clock={clock} className="top-bar-button" aria-label="今天">
+          <CalendarIcon />
+        </TodayLink>
         <Link to="/tasks" className="top-bar-button" aria-label="任務">
           <TasksIcon />
         </Link>

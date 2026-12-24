@@ -511,15 +511,27 @@
   &[data-made="true"] {
     visibility: hidden;
   }
+}
 
-  & > p {
+.day-note-place-box {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  font: var(--ui-body);
+  color: var(--ink-quote);
+  overflow-wrap: anywhere;
+
+  & p {
     margin: 0;
-    padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-md);
-    font: var(--ui-body);
-    color: var(--ink-quote);
-    overflow-wrap: anywhere;
+  }
+
+  /* Something to do before the note can be made. */
+  &:not([data-place="NotMade"]) {
+    padding: var(--space-4);
+  }
+
+  & .button {
+    margin-block-start: var(--space-3);
   }
 }
 

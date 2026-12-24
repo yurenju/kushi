@@ -117,7 +117,7 @@ export type NewNote = {
    */
   readonly place: () => Promise<
     | { readonly _tag: "At"; readonly path: NotePath }
-    | { readonly _tag: "Nowhere"; readonly why: string }
+    | { readonly _tag: "Nowhere"; readonly why: string | undefined }
   >;
   /** The note is at `path` now, in the editor still open. */
   readonly made: (path: NotePath) => void;

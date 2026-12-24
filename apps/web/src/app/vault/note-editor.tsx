@@ -1,5 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { type Day, weekdayOf } from "@kushi/core/core/tasks/index.ts";
 import type { FileVersion, NoteFile, NotePath } from "@kushi/core/core/vault/index.ts";
 import { useNotices } from "../notice/notices.ts";
@@ -7,6 +7,7 @@ import { useHeadingFocus } from "../shell/page-focus.ts";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
 import { DailyTasks } from "../tasks/daily-tasks.tsx";
 import { useComingBack } from "./coming-back.ts";
+import { DayNotePlace, type PlaceToSay } from "./day-note-place.tsx";
 import { editAndSave, type NewNote } from "./note-editing.ts";
 import { NoteName, type NoteNameHandle } from "./note-name.tsx";
 import { useRecorder } from "./recording.ts";
@@ -14,16 +15,6 @@ import { useSaving } from "./saving-context.ts";
 import { useDailyNoteDay } from "./use-daily-note-day.ts";
 import { useVault } from "./vault-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
-
-/** What is under the name of a daily note not made yet, and where it will be. */
-const NotMadeYet = (props: { readonly path: NotePath; readonly made: boolean }) => (
-  // Kept in its place once the note is made, so that the text being typed does not move.
-  <div className="day-note-place" data-made={props.made}>
-    <p>
-      還沒有這一天的筆記。開始寫，就會建立 <strong>{props.path}</strong>
-    </p>
-  </div>
-);
 
 /** The name a daily note will have, while there is no file to rename. */
 const DayName = (props: { readonly day: Day }) => {
@@ -40,14 +31,14 @@ const DayName = (props: { readonly day: Day }) => {
   );
 };
 
-/** What is above the text of a day, with a note or without: its name and its tasks. */
-export const DayWithoutNote = (props: { readonly day: Day; readonly children?: ReactNode }) => {
+/** A day with nowhere to make its note: its name, its tasks, and what is in the way. */
+export const DayWithoutNote = (props: { readonly day: Day; readonly said: PlaceToSay }) => {
   const { clock } = useSaving();
   return (
     <>
       <DayName day={props.day} />
       <DailyTasks day={props.day} clock={clock} />
-      {props.children}
+      <DayNotePlace day={props.day} place={props.said} />
     </>
   );
 };
@@ -57,6 +48,8 @@ export type NoteOfDay = NewNote & {
   readonly day: Day;
   /** Where the note was made; undefined until then. */
   readonly madeAt: NotePath | undefined;
+  /** Where it will be, or what is in the way of making it. */
+  readonly said: PlaceToSay;
 };
 
 /** Whether the focus is where something is typed, so that it is not to be taken from there. */
@@ -158,7 +151,9 @@ export const NoteEditor = (
         />
       )}
       {day !== undefined && <DailyTasks day={day} clock={clock} />}
-      {ofDay !== undefined && <NotMadeYet path={path} made={madeAt !== undefined} />}
+      {ofDay !== undefined && (
+        <DayNotePlace day={ofDay.day} place={ofDay.said} made={madeAt !== undefined} />
+      )}
       <div ref={host} className="note-text-host" />
     </>
   );

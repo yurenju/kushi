@@ -1,32 +1,15 @@
 import { useId, useRef, useState, useSyncExternalStore } from "react";
-import { settingsPath } from "@kushi/core/core/settings/index.ts";
 import { nfc, type NotePath } from "@kushi/core/core/vault/index.ts";
-import { match } from "@kushi/core/lib/result/index.ts";
 import { FolderIcon } from "../icons.tsx";
 import { useToday } from "../tasks/use-today.ts";
 import { useDailyNotePlace } from "../vault/daily-note-place.ts";
-import { FolderDialog } from "../vault/folder-dialog.tsx";
-import { unreadableText } from "../vault/unreadable-text.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { Row, Section } from "./setting-rows.tsx";
 import { SubfolderChoices } from "./subfolder-choices.tsx";
-import {
-  type SettingsOff,
-  useReadSettings,
-  useSettingsShown,
-  useVaultSettings,
-} from "./vault-settings.ts";
-
-/** Why the settings cannot be read or changed, in words; undefined while they are still being read. */
-const offReason = (off: SettingsOff): string | undefined =>
-  match(off, {
-    NotRead: () => undefined,
-    ReadFailed: () => "沒辦法讀取設定。",
-    NewerSettingsFile: () =>
-      "這裡的設定是較新版本的 Kushi 存的，這個版本不能用，也不會改動它。更新 Kushi 之後就能用。",
-    UnreadableSettingsFile: ({ problem }) => unreadableText("設定檔", settingsPath, problem),
-  });
+import { DailyNotesFolderDialog } from "./daily-notes-folder-dialog.tsx";
+import { offReason } from "./off-reason.ts";
+import { useReadSettings, useSettingsShown, useVaultSettings } from "./vault-settings.ts";
 
 /**
  * 每日筆記, first on the settings page: the folder the daily notes are in,
@@ -127,21 +110,7 @@ export const DailyNotesSection = () => {
           <strong>{place.path}</strong>
         </p>
       )}
-      {choosing && (
-        <FolderDialog
-          open
-          title="每日筆記放在哪個目錄？"
-          choices={(folders ?? []).map((each) => ({
-            folder: each,
-            ...(folder !== undefined && nfc(each) === nfc(folder) ? { note: "目前的" } : {}),
-          }))}
-          action="選擇"
-          onEnd={(chosen) => {
-            setChoosing(false);
-            if (chosen !== undefined) set(chosen.folder);
-          }}
-        />
-      )}
+      {choosing && <DailyNotesFolderDialog onEnd={() => setChoosing(false)} />}
     </Section>
   );
 };

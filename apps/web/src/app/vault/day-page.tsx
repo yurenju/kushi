@@ -1,10 +1,14 @@
 import { useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { dayNamed } from "@kushi/core/core/daily-notes/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
-import { unreachable } from "@kushi/core/lib/result/index.ts";
+import { match } from "@kushi/core/lib/result/index.ts";
+import { offReason } from "../settings/off-reason.ts";
 import { useReadSettings, useVaultSettings } from "../settings/vault-settings.ts";
 import { type DailyNotePlace, dailyNotePlace, useDailyNotePlace } from "./daily-note-place.ts";
+import type { NewNote } from "./note-editing.ts";
+import type { PlaceToSay } from "./day-note-place.tsx";
 import { DayWithoutNote, NoteEditor } from "./note-editor.tsx";
 import { useRecentNotes } from "./recent-notes.ts";
 import { useSaving } from "./saving-context.ts";
@@ -32,7 +36,15 @@ export const DayPage = (props: {
   const { autosaves, openNotes } = useSaving();
   useReadSettings();
   const now = useDailyNotePlace(day);
+  /** Where the day's note was as the page last could turn to it. */
   const [shown, setShown] = useState<DailyNotePlace>({ _tag: "NotKnown" });
+  /** Where the editor is to make the note; undefined while there is none. */
+  const [writingAt, setWritingAt] = useState<NotePath | undefined>(undefined);
+  /** What was last to say of where the note would go: once it is made, or found, that stays. */
+  const [said, setSaid] = useState<PlaceToSay | undefined>(undefined);
+  if (now !== said && madeAt === undefined && now._tag !== "NotKnown" && now._tag !== "There") {
+    setSaid(now);
+  }
   /** Whether nothing is written in the editor, nor being composed; so too while there is none. */
   const isBlank = useRef<() => boolean>(() => true);
 
@@ -61,10 +73,22 @@ export const DayPage = (props: {
         openNotes.focusOnceOpen(now.path);
       }
       setShown(now);
+      // With nowhere to make it, there is an editor only for what was written before and not saved.
+      setWritingAt(
+        now._tag === "NotMade"
+          ? now.path
+          : openNotes.unwrittenPaths().find((path) => dayNamed(path) === day),
+      );
     };
     showIfBlank.current();
-  }, [saved, madeAt, now, openNotes]);
+  }, [saved, madeAt, now, day, openNotes]);
   const blankAgain = useCallback(() => showIfBlank.current(), []);
+
+  // Written with nowhere to go, it is saved as soon as there is somewhere.
+  const hasPlace = now._tag === "NotMade" || now._tag === "There";
+  useEffect(() => {
+    if (hasPlace && !isBlank.current()) void autosaves.flush();
+  }, [hasPlace, autosaves]);
 
   const there = madeAt ?? (shown._tag === "There" ? shown.path : undefined);
   useEffect(() => {
@@ -79,14 +103,24 @@ export const DayPage = (props: {
     });
   }, [router, atDay, day, there]);
 
-  const place = useCallback(async () => {
+  const place = useCallback<NewNote["place"]>(async () => {
     // Another program may have made it since the vault was listed, anywhere in
     // the folder. Put away, the page may be gone at any moment: only writing counts.
     if (document.visibilityState === "visible") await listing.list();
     const at = dailyNotePlace(day, settings.getSnapshot(), listing.files(), listing.folders());
-    return at._tag === "There" || at._tag === "NotMade"
-      ? { _tag: "At" as const, path: at.path }
-      : { _tag: "Nowhere" as const, why: "找不到放每日筆記的目錄。" };
+    return match<DailyNotePlace, Awaited<ReturnType<NewNote["place"]>>>(at, {
+      There: ({ path }) => ({ _tag: "At", path }),
+      NotMade: ({ path }) => ({ _tag: "At", path }),
+      NoFolder: ({ missing }) => ({
+        _tag: "Nowhere",
+        why:
+          missing === undefined
+            ? "還沒選放每日筆記的目錄。"
+            : `找不到放每日筆記的目錄「${missing}」。`,
+      }),
+      SettingsOff: ({ off }) => ({ _tag: "Nowhere", why: offReason(off) }),
+      NotKnown: () => ({ _tag: "Nowhere", why: undefined }),
+    });
   }, [day, listing, settings]);
   const made = useCallback(
     (path: NotePath) => {
@@ -99,22 +133,13 @@ export const DayPage = (props: {
     isBlank.current = blank;
   }, []);
 
-  switch (shown._tag) {
-    case "NotKnown":
-    case "There":
-      return null;
-    case "NotMade":
-      return (
-        <NoteEditor
-          key={shown.path}
-          path={shown.path}
-          ofDay={{ day, madeAt, place, made, opened, blankAgain }}
-        />
-      );
-    case "NoFolder":
-    case "SettingsOff":
-      return <DayWithoutNote day={day} />;
-    default:
-      return unreachable(shown);
-  }
+  if (shown._tag === "NotKnown" || shown._tag === "There" || said === undefined) return null;
+  if (writingAt === undefined) return <DayWithoutNote day={day} said={said} />;
+  return (
+    <NoteEditor
+      key={writingAt}
+      path={writingAt}
+      ofDay={{ day, madeAt, said, place, made, opened, blankAgain }}
+    />
+  );
 };

@@ -2,15 +2,14 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
-import { filesIn } from "@kushi/core/core/vault/index.ts";
 import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { createMemoryServerVault } from "@kushi/core/sync/index.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { kushiServerAdapter } from "../adapters/kushi-server-vault.ts";
-import { inChromium, mouse } from "../editor/view/testing.ts";
-import { openAppOn, storedTask, tasksFileText, taskTitles, vaultOf } from "./tasks/testing.ts";
+import { inChromium } from "../editor/view/testing.ts";
+import { openAppOn, taskTitles } from "./tasks/testing.ts";
 import {
   addressOf,
   asksToConfirmLeaving,
@@ -22,52 +21,27 @@ import {
   textsOf,
   unmountApps,
 } from "./testing.tsx";
+import {
+  SETTINGS,
+  NOTE,
+  DAY,
+  settings,
+  diary,
+  treeOf,
+  filesOf,
+  sidebar,
+  entry,
+  hint,
+  editorText,
+  notices,
+  ready,
+  moveTheMouse,
+  typeOn,
+} from "./today-testing.ts";
 import { openWithPhone } from "./two-devices-testing.ts";
 import { compose, editor } from "./typing-testing.ts";
 
 afterEach(unmountApps);
-
-const SETTINGS = ".kushi/settings.json";
-const NOTE = "日記/2026-12-23.md";
-const DAY = "/day/2026-12-23";
-
-const settings = (daily: Readonly<Record<string, unknown>> = { folder: "日記" }) =>
-  JSON.stringify({ version: 1, changedAt: "2026-12-20T09:00:00.000Z", dailyNotes: daily });
-
-/** A vault whose daily notes are in 日記, with one of another day and a task for today. */
-const diary = (files: Readonly<Record<string, string>> = {}) =>
-  vaultOf({
-    "日記/2026-12-22.md": "昨天的\n",
-    [SETTINGS]: settings(),
-    ".kushi/tasks.json": tasksFileText([storedTask("訂旅館", { day: "2026-12-23" })]),
-    ...files,
-  });
-
-const treeOf = async (vault: MemoryVault) => {
-  const listed = await vault.listTree();
-  return listed._tag === "Ok" ? listed.value : panic("the vault does not list");
-};
-const filesOf = async (vault: MemoryVault) => filesIn(await treeOf(vault)).map(({ path }) => path);
-
-const sidebar = () => page.getByRole("complementary");
-const entry = () => sidebar().getByRole("link", { name: "今天" });
-const hint = () => page.getByText(/^還沒有這一天的筆記。/);
-const editorText = () => document.querySelector(".kushi-editor-text")?.textContent;
-const notices = () => textsOf(".notice").join("");
-/** The empty editor of a day with no note, ready to be typed in. */
-const ready = async () => {
-  await expect.element(hint()).toBeVisible();
-  await expect.poll(() => document.activeElement?.className).toContain("kushi-editor-text");
-};
-/** Ends immersion, which holds an info notice back. */
-const moveTheMouse = async () => {
-  await mouse.move(300, 300);
-  await mouse.move(310, 310);
-};
-/** Types at the caret, wherever it is. */
-const typeOn = async (text: string) => {
-  await userEvent.keyboard(text);
-};
 
 describe("opening today", () => {
   test("from the sidebar, between 搜尋 and 任務: the tasks, and where the note would go", async () => {

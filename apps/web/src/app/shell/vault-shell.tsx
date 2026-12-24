@@ -59,6 +59,7 @@ import {
 import { useOpenToday } from "./today.tsx";
 import { VaultMenu } from "./vault-menu.tsx";
 import { OfflineAccessDialog, offlineAccessLabel } from "./offline-access-dialog.tsx";
+import { leavePage } from "./leave-page.ts";
 import { QuickSwitcher, type QuickSwitcherOpening } from "./quick-switcher.tsx";
 import { useSidebarOpen } from "./sidebar-open.ts";
 import { SidebarEdge, SidebarWidthShell } from "./sidebar-width.tsx";
@@ -300,7 +301,7 @@ export const VaultShell = (props: {
     newNote,
     // While tasks cannot be changed too: it says why.
     newTask: () => setAddingTask(true),
-    today: openToday,
+    today: () => leavePage(openToday),
     tasks: () => void navigate({ to: "/tasks" }),
     commandPalette: () => setSwitching({ mode: "commands" }),
     print: () => window.print(),

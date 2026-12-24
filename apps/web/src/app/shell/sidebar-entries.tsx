@@ -19,11 +19,12 @@ export const SearchEntry = (props: { readonly onOpen: () => void }) => (
   </button>
 );
 
-/** 今天 in the sidebar, under 搜尋: opens today, and is the current item there. */
+/** 今天 in the sidebar, under 搜尋: opens today, and is the current item there; its shortcut at the end of the row. */
 export const TodayEntry = (props: { readonly clock: Clock }) => (
   <TodayLink clock={props.clock} className="sidebar-entry">
     <CalendarIcon />
     今天
+    <span className="sidebar-entry-shortcut">{shortcutLabel("today", platform())}</span>
   </TodayLink>
 );
 

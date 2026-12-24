@@ -79,7 +79,15 @@ export type LineChange = {
   readonly inserted: number;
 };
 
-export type Edit = { readonly state: EditorState; readonly change: LineChange };
+/** A line was linked to the task `id`, or, not `linked`, was until now (see task-lines.ts). */
+export type TaskLinkChange = { readonly id: string; readonly linked: boolean };
+
+export type Edit = {
+  readonly state: EditorState;
+  readonly change: LineChange;
+  /** For an edit that turns a checkbox into a task line or back: the task goes and comes with it. */
+  readonly taskLink?: TaskLinkChange;
+};
 
 /** A state for `text`, with the caret at the start unless a selection is given. */
 export const createState = (text: string, selection: Selection = caret(0, 0)): EditorState => {
@@ -240,7 +248,11 @@ const replaceRange = (note: NoteText, start: Position, end: Position, text: stri
   );
   const lines = note.lines.toSpliced(start.line, end.line - start.line + 1, ...replacement);
   const lastPiece = pieces[lastIndex] ?? "";
-  const column = lastPiece.length + (lastIndex === 0 ? before.length : 0);
+  const column = Math.min(
+    lastPiece.length + (lastIndex === 0 ? before.length : 0),
+    // Pasted with an ID, which is not in the text.
+    replacement[lastIndex]?.text.length ?? 0,
+  );
   return {
     state: { note: { lines }, selection: caret(start.line + lastIndex, column) },
     change: { from: start.line, removed: end.line - start.line + 1, inserted: pieces.length },

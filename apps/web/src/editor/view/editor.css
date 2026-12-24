@@ -346,6 +346,100 @@
   display: none;
 }
 
+/*
+ * What follows a checkbox's text (task-tags.ts). Of a task line: its task's
+ * day, in a frame, in the text's flow, so it wraps with it. A block of its
+ * own in the line, it is not struck through with a finished task's text.
+ */
+.kushi-task-tag {
+  user-select: none;
+}
+
+.kushi-task-tag[data-text]::before {
+  display: inline-block;
+  box-sizing: border-box;
+  margin-inline-start: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-full);
+  color: var(--ink-muted);
+  font: var(--ui-section);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  content: attr(data-text);
+}
+
+.kushi-task-tag[data-tone="today"]::before {
+  background: var(--label);
+}
+
+.kushi-task-tag[data-tone="overdue"]::before {
+  color: var(--ink);
+}
+
+.kushi-line:is([data-task-state="done"], [data-task-state="cancelled"])
+  > .kushi-task-tag[data-text]::before {
+  background: none;
+  color: var(--ink-meta);
+}
+
+.kushi-task-tag[data-text]:is(:hover, [aria-expanded="true"])::before {
+  border-color: var(--ink-faint);
+  color: var(--ink);
+}
+
+/*
+ * Of a checkbox: 「＋ 變成任務」, out of the flow so that nothing moves as it
+ * comes and goes: after the text, or below its end where there is no room.
+ */
+.kushi-line[data-kind="task"] {
+  anchor-scope: --kushi-task-tag;
+}
+
+.kushi-task-tag:not([data-text]) {
+  anchor-name: --kushi-task-tag;
+}
+
+.kushi-task-tag:not([data-text])::before {
+  position: absolute;
+  z-index: 1;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--paper);
+  color: var(--ink-faint);
+  font: var(--ui-section);
+  white-space: nowrap;
+  cursor: pointer;
+  visibility: hidden;
+  content: "＋ 變成任務";
+  position-anchor: --kushi-task-tag;
+  position-area: center inline-end;
+  position-try-fallbacks: --kushi-below-text;
+}
+
+@position-try --kushi-below-text {
+  position-area: block-end span-inline-start;
+  /* Below the line it is outside it, where there would be no room. */
+  inset-block-end: -3lh;
+  align-self: start;
+}
+
+.kushi-task-tag:not([data-text])[aria-expanded="true"]::before,
+.kushi-editor-text:focus .kushi-line[data-caret-line] > .kushi-task-tag:not([data-text])::before {
+  visibility: visible;
+}
+
+@media (hover: hover) {
+  .kushi-line:hover > .kushi-task-tag:not([data-text])::before {
+    visibility: visible;
+  }
+}
+
+.kushi-task-tag:not([data-text]):is(:hover, [aria-expanded="true"])::before {
+  color: var(--ink-muted);
+}
+
 /* Source that always shows, faint: a divider's ---, a table's |, a fence. */
 .kushi-mark {
   color: var(--ink-faint);

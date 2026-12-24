@@ -78,9 +78,12 @@ export const taskLinesOf = (note: NoteText): readonly TaskLine[] =>
 export const linkTask = (state: EditorState, line: number, id: string | undefined): Edit => {
   const { text, ending } = lineAt(state.note, line);
   const linked: Line = id === undefined ? { text, ending } : { text, ending, taskLink: ` ^${id}` };
+  const old = taskIdOfLine(state.note, line);
+  const changed = id === undefined ? old : id;
   return {
     state: { ...state, note: { lines: state.note.lines.with(line, linked) } },
     change: { from: line, removed: 1, inserted: 1 },
+    ...(changed === undefined ? {} : { taskLink: { id: changed, linked: id !== undefined } }),
   };
 };
 

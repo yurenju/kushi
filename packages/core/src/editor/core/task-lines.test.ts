@@ -152,6 +152,8 @@ describe("linking a line to a task", () => {
     const history = recordEdit(emptyHistory, before, linked, "alone", 0);
     const undone = undo(history);
     expect(undone && textOf(undone.edit.state)).toBe("甲\n- [x] 買票\n");
+    expect(undone?.edit.taskLink).toEqual({ id: "t-a1", linked: false });
+    expect(undone && redo(undone.history)?.edit.taskLink).toEqual({ id: "t-a1", linked: true });
     expect(undone && textOf(redo(undone.history)?.edit.state ?? before)).toBe(
       "甲\n- [x] 買票 ^t-a1\n",
     );
@@ -199,4 +201,12 @@ describe("the task lines of a note", () => {
     const undone = undo(history);
     expect(undone && textOf(redo(undone.history)?.edit.state ?? start)).toBe("- [x] 買車票 ^t-a1");
   });
+});
+
+test("the caret after a pasted task line is at the end of its text", () => {
+  const { state } = applyEditIntent(at("", caret(0, 0)), {
+    _tag: "Paste",
+    text: "甲\n- [ ] 買票 ^t-a1",
+  });
+  expect(state.selection).toEqual(caret(1, 8));
 });

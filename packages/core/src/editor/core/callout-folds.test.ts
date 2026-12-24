@@ -13,7 +13,7 @@ import { parseNoteText } from "./note-text.ts";
 
 const note = (...lines: string[]) => parseNoteText(lines.join("\n"));
 const open = (...lines: string[]) => foldsOnOpening(note(...lines));
-const foldedLines = (folds: NoteFolds) => [...folds.folded];
+const foldedLines = (folds: NoteFolds) => [...folds.folded].toSorted((a, b) => a - b);
 const caret = (line: number, column: number): Selection => ({
   anchor: { line, column },
   focus: { line, column },
@@ -36,7 +36,7 @@ describe("toggleFold", () => {
     const folds = open("> [!info]- 外", "> > [!tip]- 內", "> > 內容");
     const unfolded = toggleFold(folds, 0);
     expect(foldedLines(unfolded)).toEqual([1]);
-    expect(foldedLines(toggleFold(unfolded, 0)).toSorted()).toEqual([0, 1]);
+    expect(foldedLines(toggleFold(unfolded, 0))).toEqual([0, 1]);
   });
 
   test("leaves a callout without - or + as it is", () => {
@@ -130,7 +130,7 @@ describe("folds in a note that was changed outside", () => {
       "後",
     );
     expect(foldedLines(foldsAfter(toggleFold(folds, 4), changed))).toEqual([2]);
-    expect(foldedLines(foldsAfter(folds, changed)).toSorted()).toEqual([2, 7]);
+    expect(foldedLines(foldsAfter(folds, changed))).toEqual([2, 7]);
   });
 });
 

@@ -1,24 +1,23 @@
-# 用 TanStack Router 的 file-based routing，網址帶著筆記路徑或筆記 ID
+# 用 TanStack Router 的 file-based routing，網址帶著筆記路徑
 
 Kushi 主要由 AI agent 開發，希望打錯路由路徑或參數時直接編譯失敗，跟 [ADR 0003](0003-own-result-library-instead-of-effect.md) 的想法一致。TanStack Router 對路徑、path params、search params 和 `<Link to>` 都有完整的型別，而且是 TanStack Start 的基礎，之後若需要 server function，可以升級到 Start，路由程式碼繼續沿用。所以 client-side router 選用 TanStack Router，並採用 file-based routing（`@tanstack/router-plugin`）：每個路由一個檔案，放在 `src/app/routes/`，由 plugin 產生 `src/app/routeTree.gen.ts`。
 
-選 router，主要是為了讓開啟的筆記出現在網址裡：點 `[[ ]]` 跳轉時會推進瀏覽器的 history，上一頁、下一頁不用自己寫，M2 上手機後也能拿網址分享或加書籤。網址有兩種形狀：
+選 router，主要是為了讓開啟的筆記出現在網址裡：點 `[[ ]]` 跳轉時會推進瀏覽器的 history，上一頁、下一頁不用自己寫，M2 上手機後也能拿網址分享或加書籤。筆記的網址是 `/n/<筆記路徑>`（筆記路徑 / Note Path，見 [GLOSSARY](../../GLOSSARY.md)），副檔名照實保留，例如 `/n/日記/2026-12-10.md`。網址跟檔案一對一，之後的 `.canvas` 也能用同一種形狀。路由層用 splat param 接整段路徑。
 
-- `/n/<筆記路徑>`（筆記路徑 / Note Path，見 [GLOSSARY](../../GLOSSARY.md)）：平常瀏覽時的網址，副檔名照實保留，例如 `/n/日記/2026-12-10.md`。網址跟檔案一對一，之後的 `.canvas` 也能用同一種形狀。路由層用 splat param 接整段路徑。
-- `/id/<筆記 ID>`（筆記 ID / Note ID）：穩定的連結，筆記搬移、改名後仍然有效。打開時先透過索引找到筆記目前的路徑，再用 replace 導向 `/n/<筆記路徑>`，所以網址列一律顯示筆記實際的位置。筆記 ID 本身怎麼存、什麼時候發，由另一份 ADR 決定。
+（2026-12-24 補充）原本還打算加上 `/id/<筆記 ID>`，用寫在 frontmatter 的 ID 讓連結在筆記搬移、改名後仍然有效。後來覺得不需要，決定不做（#19），所以筆記搬移或改名之後，舊的網址會找不到筆記。
 
 （2026-12-23 補充）手機版面的目錄頁另有 `/f/<目錄路徑>`（最上層是 `/f`），讓系統返回能一層層退，見[設計系統](../design-system.md)的 MobileShell。目錄和筆記分開寫，因為目錄名稱也可能以 `.md` 結尾。
 
 （2026-12-24 補充）還沒有每日筆記的一天是 `/day/<YYYY-MM-DD>`，例如 `/day/2026-12-24`。那天已經有筆記時，用 replace 導向那篇的 `/n/<筆記路徑>`，所以有筆記的一天只有一個網址；不是真的日期就當作找不到筆記。在這一頁開始寫、筆記建立之後，網址也用 replace 換成筆記的，歷史裡不多一筆，上一頁不會回到 `/day/`。這時編輯器不能重新建立，否則游標、復原和正在組的字都會不見，所以 `/n/` 和 `/day/` 共用一個沒有網址的 layout route（`routes/_note.tsx`），由它決定畫面，兩個子路由只負責網址。
 
-找不到筆記（路徑不存在、ID 查不到）屬於預期錯誤，畫面上要顯示「找不到筆記」，不能當成缺陷。
+找不到筆記（路徑不存在）屬於預期錯誤，畫面上要顯示「找不到筆記」，不能當成缺陷。
 
 ## Considered Options
 
 - **React Router（data mode）**：同樣成熟，社群更大。但路徑與參數的型別要另外產生或手寫；它的 framework mode 在 Cloudflare 上不支援 SPA mode，往上升級的路線不如 TanStack Router 到 Start 直接。[研究報告](../research/2026-12-frontend-architecture-on-cloudflare.md)建議先做原型比較，但 TanStack Router 在型別安全上的優勢已經足夠，所以沒有做。
 - **TanStack Router 的 code-based routing**：型別安全跟 file-based 一樣，也沒有產生的檔案。但官方不建議大多數 app 用它，Start 的文件也只寫 file-based，升級時大概要改寫。
 - **網址不帶筆記，開啟哪篇筆記只放在 app 狀態裡**：比較單純，但跳轉的歷史紀錄就得自己寫，也沒辦法分享或加書籤。
-- **網址只用筆記路徑**：最直白，但筆記一搬移，書籤和外部連結就會失效。整理筆記時經常搬移檔案和目錄，所以另外加上 `/id/`。
+- **另外給筆記一個固定的 ID，用 `/id/` 網址**：筆記搬移後書籤和外部連結仍然有效，但要在筆記的 frontmatter 寫入 ID，還要能從 ID 找到路徑。原本選了這個，後來決定不做，見上面的補充。
 
 ## Consequences
 

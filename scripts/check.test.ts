@@ -1,5 +1,14 @@
 import { describe, expect, test } from "vitest";
-import { fastSteps, limitFromEnv, report, STEPS, type StepResult } from "./check.ts";
+import {
+  fastSteps,
+  limitFromEnv,
+  report,
+  runSteps,
+  STATIC_STEPS,
+  STEPS,
+  type Step,
+  type StepResult,
+} from "./check.ts";
 
 const FAST_STEPS = fastSteps({ serverTests: true });
 
@@ -190,6 +199,60 @@ describe("pnpm check:fast", () => {
     expect(report(results, "pnpm check:fast")).toBe(
       "pnpm check:fast passed (routes, typecheck, format, lint, switch-defaults, test)",
     );
+  });
+});
+
+describe("when a step before the tests fails", () => {
+  /** Runs `steps` where the named ones fail, and says which ones ran. */
+  const runWith = async (steps: readonly Step[], failing: readonly string[], ci = false) => {
+    const ran: string[] = [];
+    const results = await runSteps(
+      steps,
+      (step) => {
+        ran.push(step.name);
+        return Promise.resolve({ step, ok: !failing.includes(step.name), output: step.name });
+      },
+      ci,
+    );
+    return { ran, results };
+  };
+
+  test("every other step before the tests still runs, but the tests do not", async () => {
+    for (const steps of [STEPS, FAST_STEPS]) {
+      const { ran } = await runWith(steps, ["typecheck"]);
+      expect(ran).toEqual(["routes", "typecheck", "format", "lint", "switch-defaults"]);
+    }
+  });
+
+  test("the report says the tests did not run", async () => {
+    const { results } = await runWith(STEPS, ["typecheck", "lint"]);
+    const text = report(results);
+    expect(text).toContain("The tests did not run");
+    expect(text).not.toContain("pnpm flaky:observe");
+    expect(text.split("\n").at(-1)).toBe("pnpm check failed: typecheck, lint");
+  });
+
+  test("in CI the tests run all the same, so one run shows everything", async () => {
+    const { ran, results } = await runWith(STEPS, ["lint"], true);
+    expect(ran).toEqual(STEPS.map((step) => step.name));
+    expect(report(results, "pnpm check", true)).not.toContain("The tests did not run");
+  });
+
+  test("the tests run when all of those pass", async () => {
+    const { ran, results } = await runWith(STEPS, ["test"]);
+    expect(ran).toEqual(STEPS.map((step) => step.name));
+    expect(report(results)).not.toContain("The tests did not run");
+  });
+});
+
+describe("pnpm check:static", () => {
+  test("is every step of pnpm check but the tests", () => {
+    expect(STATIC_STEPS).toEqual(STEPS.filter((step) => step.name !== "test"));
+  });
+
+  test("says nothing about tests when it fails: it never runs them", () => {
+    const results = STATIC_STEPS.map((step) => ({ step, ok: step !== lint, output: "" }));
+    expect(report(results, "pnpm check:static")).not.toContain("The tests did not run");
   });
 });
 

@@ -18,7 +18,9 @@ Start with `docs/overview.md` (goal, principles, roadmap, M1 scope), then `GLOSS
 
 First-time setup: `pnpm install`, then `pnpm exec playwright install chromium` for the browser tests (CI also runs them in Firefox; see `docs/agents/testing.md` to run that locally). If `pnpm` is not on PATH, run `corepack enable pnpm` (it installs the version `packageManager` pins); when Node's own folder is not on PATH (fnm on Windows), add `--install-directory` with a folder that is. On Windows on ARM the browser tests run in the installed Edge, because Playwright's Chromium for Windows is x64 only (see `vitest.config.ts`).
 
-After each Edit/Write, a PostToolUse hook formats the file with oxfmt and lints it; fix any lint errors it reports right away. `pnpm format` formats the whole repo.
+`pnpm check` and `pnpm check:fast` stop before the tests when the type check, format check, or lint fails (CI runs everything), so fix those and run the check again.
+
+`pnpm check:static` runs only those steps, no tests, in about ten seconds. Run it after each round of edits. After an Edit/Write, a PostToolUse hook also formats the file with oxfmt and lints it (fix what it reports right away), but nothing does that for files you change through the shell, and cloud sessions that start outside the repo's folder do not load the hook at all. `pnpm format` formats the whole repo.
 
 ## Working rules
 

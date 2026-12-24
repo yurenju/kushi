@@ -20,6 +20,7 @@
 
 ## 檢查
 
+- 每改完一輪就跑 `pnpm check:static`（型別、格式、lint，約十秒），再跑測試。
 - 做 ticket 的過程中跑 `pnpm check:fast`，加上自己改到、或行為受影響的瀏覽器測試檔。
 - 每個 ticket 做完（或合併後）、push 之前，主 agent 在整合分支上跑一次完整的 `pnpm check`。
 - 只有在 ticket 牽涉 Firefox 特有的行為時，才在本機跑 Firefox。

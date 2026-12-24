@@ -1,0 +1,47 @@
+import type { Day } from "./days.ts";
+import { groupTasks, statusSince } from "./grouping.ts";
+import type { Task, TasksFile, TaskStatus } from "./task.ts";
+
+/** Which tasks to find: those that are as every part given says. */
+export type TaskQuery = {
+  readonly status: readonly TaskStatus[];
+  /** On this day or a later one. */
+  readonly dayFrom?: Day | undefined;
+  /** On this day or an earlier one. */
+  readonly dayTo?: Day | undefined;
+  /** On no day. */
+  readonly undated?: boolean | undefined;
+  /** Done or cancelled at this moment or later. */
+  readonly finishedFrom?: Date | undefined;
+  /** Done or cancelled before this moment. */
+  readonly finishedBefore?: Date | undefined;
+};
+
+const isOnDayOf = ({ day }: Task, { dayFrom, dayTo, undated }: TaskQuery): boolean => {
+  if (undated === true && day !== null) return false;
+  if (dayFrom !== undefined && (day === null || day < dayFrom)) return false;
+  return dayTo === undefined || (day !== null && day <= dayTo);
+};
+
+const isFinishedIn = (task: Task, { finishedFrom, finishedBefore }: TaskQuery): boolean => {
+  if (finishedFrom === undefined && finishedBefore === undefined) return true;
+  if (task.status === "open") return false;
+  const finished = statusSince(task);
+  return (
+    (finishedFrom === undefined || finished >= finishedFrom) &&
+    (finishedBefore === undefined || finished < finishedBefore)
+  );
+};
+
+/** 今天 and 之後 are both by day, so one after the other they are, whichever day parts them. */
+const ANY_DAY: Day = "2000-01-01";
+
+/** The tasks of `file` that `query` asks for, in the order of the task page (任務頁); no deleted ones. */
+export const findTasks = (file: TasksFile, query: TaskQuery): readonly Task[] => {
+  const matching = file.tasks.filter(
+    (task) =>
+      query.status.includes(task.status) && isOnDayOf(task, query) && isFinishedIn(task, query),
+  );
+  const { today, later, undated, finished } = groupTasks({ ...file, tasks: matching }, ANY_DAY);
+  return [...today, ...later, ...undated, ...finished];
+};

@@ -471,13 +471,15 @@ describe("privacy", () => {
     await tool("restore_note_version", { path: moved, id: "1", version: QUERY });
     await tool("delete_note", { path: moved, version: QUERY });
     await tool("list_trash", {});
+    await tool("list_tasks", {});
+    await tool("list_tasks", { day_to: QUERY });
     await tool("restore_from_trash", { id: QUERY });
     // Arguments that do not fit, and a tool there is not.
     await tool("read_note", { path: [NAME] }).catch(() => undefined);
     await tool(NAME, { path }).catch(() => undefined);
 
-    const events = await log.settled(20);
-    expect(events.filter((event) => event.tool !== undefined).length).toBeGreaterThanOrEqual(18);
+    const events = await log.settled(22);
+    expect(events.filter((event) => event.tool !== undefined).length).toBeGreaterThanOrEqual(20);
     expectNothingOf(log.lines, [granted.access_token]);
   });
 });

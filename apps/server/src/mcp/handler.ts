@@ -13,6 +13,7 @@ import type { McpGrant } from "./grant.ts";
 import { registerHistoryTools } from "./history.ts";
 import { registerNoteTools } from "./notes.ts";
 import { registerSearchTools } from "./search.ts";
+import { registerTaskTools } from "./tasks.ts";
 
 export const MCP_ROUTE = "/mcp";
 
@@ -24,6 +25,7 @@ const kushiMcpServer = (grant: McpGrant, request: Request): McpServer => {
   registerFileTools(server, grant);
   registerSearchTools(server, grant);
   registerHistoryTools(server, grant);
+  registerTaskTools(server, grant);
   return server;
 };
 

@@ -114,3 +114,19 @@ export const APPENDED = z.object({
   created: z.boolean(),
   headingAdded: z.boolean(),
 });
+
+/** A task as the tools for tasks give it. */
+export const TASK = z.strictObject({
+  id: z.string(),
+  title: z.string(),
+  status: z.enum(["open", "done", "cancelled"]),
+  day: z.string().nullable(),
+  finishedAt: z.string().optional(),
+});
+
+/** What `list_tasks` answers. */
+export const FOUND_TASKS = z.strictObject({
+  tasks: z.array(TASK),
+  total: z.number(),
+  truncated: z.boolean(),
+});

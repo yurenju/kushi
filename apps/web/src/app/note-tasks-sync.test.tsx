@@ -138,16 +138,17 @@ describe("both devices changing the task and the note, one of them offline", () 
     const app = await openApp();
     app.goOffline();
     await userEvent.click(editor());
-    await userEvent.keyboard("{Control>}{Home}{/Control}{End}兩晚");
-    await expect.poll(lines).toEqual(["- [ ] 兩晚訂旅館", "正文"]);
+    // To the title's end from the line below: End itself is each browser's own.
+    await userEvent.keyboard("{Control>}{End}{/Control}{Home}{ArrowLeft}兩晚");
+    await expect.poll(lines).toEqual(["- [ ] 訂旅館兩晚", "正文"]);
     await app.save();
     await app.editThere({ status: "done" });
     await app.writeThere(DONE);
     app.comeBack();
-    await expect.poll(app.noteThere).toBe("- [x] 兩晚訂旅館 ^t-1\n正文");
+    await expect.poll(app.noteThere).toBe("- [x] 訂旅館兩晚 ^t-1\n正文");
     await app.toTasks();
     await app.toNote();
-    await expectBoth(app, "- [x] 兩晚訂旅館 ^t-1\n正文", { title: "兩晚訂旅館", status: "done" });
+    await expectBoth(app, "- [x] 訂旅館兩晚 ^t-1\n正文", { title: "訂旅館兩晚", status: "done" });
   });
 
   test("written in here again while the check is merged", async () => {

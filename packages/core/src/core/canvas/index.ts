@@ -18,7 +18,7 @@ export {
 export { BIG_CANVAS_PATH, bigCanvas } from "./big-canvas.ts";
 export { type Block, blocksOf } from "./blocks.ts";
 export { type DetailLevel, nameSize } from "./detail.ts";
-export { type EdgePath, edgePath } from "./edge-path.ts";
+export { type EdgePath, edgePath, labelArea } from "./edge-path.ts";
 export { createCanvasSearch, type Findable, findablesIn } from "./finding.ts";
 export { centerOf, distance, type Point, type Rect, type Size, touches } from "./geometry.ts";
 export {

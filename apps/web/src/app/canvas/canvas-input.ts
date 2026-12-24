@@ -1,0 +1,153 @@
+/** What the browser says of the pointer, the wheel and the keys over a canvas (白板), as the state machine is told of it. */
+import { type KeyboardEvent, useEffect, useEffectEvent } from "react";
+import type { CanvasKey, HeldKeys, Point } from "@kushi/core/core/canvas/index.ts";
+import { type CommandName, holdsCommandKey } from "@kushi/core/core/keyboard/index.ts";
+import { isShortcut, platform } from "../../editor/view/index.ts";
+import type { CanvasStore } from "./canvas-store.ts";
+
+/** The keys that move, choose and scroll, by `KeyboardEvent.key`; the zooming ones are registered shortcuts. */
+const KEYS: Readonly<Partial<Record<string, CanvasKey>>> = {
+  ArrowUp: "up",
+  ArrowDown: "down",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+  PageUp: "pageUp",
+  PageDown: "pageDown",
+  Home: "start",
+  End: "end",
+  Escape: "escape",
+  Enter: "open",
+  " ": "select",
+};
+
+const ZOOM_COMMANDS = [
+  ["zoomOut", "zoomOut"],
+  ["zoomIn", "zoomIn"],
+  ["zoomToFit", "fit"],
+] as const satisfies readonly (readonly [CommandName, CanvasKey])[];
+
+export type Modified = {
+  readonly metaKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly shiftKey: boolean;
+  readonly altKey: boolean;
+};
+
+export const heldIn = (event: Modified): HeldKeys => ({
+  command: holdsCommandKey(event, platform()),
+  shift: event.shiftKey,
+  alt: event.altKey,
+});
+
+export const keyOf = (event: KeyboardEvent): CanvasKey | undefined => {
+  for (const [command, key] of ZOOM_COMMANDS) {
+    if (isShortcut(command, event.nativeEvent)) return key;
+  }
+  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return undefined;
+  return KEYS[event.key];
+};
+
+/**
+ * Whether a press starts a gesture: the main button's. On a Mac Ctrl and a
+ * click open a menu, which may keep the release to itself.
+ */
+export const startsGesture = (event: Modified & { readonly button: number }): boolean =>
+  event.button === 0 && !(event.ctrlKey && platform() === "apple");
+
+/** Whether the main button, or the finger, is down in `buttons` (`PointerEvent.buttons`). */
+export const isPressed = ({ buttons }: { readonly buttons: number }): boolean => buttons % 2 === 1;
+
+/** The id of the card or the group `target` is in, if it is in one. */
+export const nodeOf = (target: EventTarget | null): string | undefined => {
+  const node =
+    target instanceof Element ? target.closest<HTMLElement>("[data-card], [data-group]") : null;
+  return node?.dataset["card"] ?? node?.dataset["group"];
+};
+
+/** The id of the card `target` is in, if it is in one. */
+export const cardOf = (target: EventTarget | null): string | undefined => {
+  const card = target instanceof Element ? target.closest<HTMLElement>("[data-card]") : null;
+  return card?.dataset["card"];
+};
+
+/** The card `target` is in when its content is larger than it, and how far that is scrolled. */
+export const scrollableAt = (
+  target: EventTarget | null,
+): { readonly card: string; readonly top: number } | undefined => {
+  const body = target instanceof Element ? target.closest(".canvas-card-body") : null;
+  const card = cardOf(target);
+  return body !== null && card !== undefined && body.scrollHeight > body.clientHeight
+    ? { card, top: body.scrollTop }
+    : undefined;
+};
+
+export type ClientPoint = { readonly clientX: number; readonly clientY: number };
+
+const WHEEL_UNITS = ["pixel", "line", "page"] as const;
+
+/** Listens for the wheel on `pane`, taking it from the page: React's own listener could not. */
+export const useWheel = (
+  pane: HTMLElement | null,
+  store: CanvasStore,
+  pointAt: (event: ClientPoint) => Point,
+): void => {
+  const onWheel = useEffectEvent((event: WheelEvent) => {
+    const held = heldIn(event);
+    const { asks } = store.send({
+      type: "wheel",
+      at: pointAt(event),
+      dx: event.deltaX,
+      dy: event.deltaY,
+      unit: WHEEL_UNITS[event.deltaMode] ?? "pixel",
+      // A trackpad's pinch comes as a wheel with Ctrl held, on Apple platforms too.
+      held: { ...held, command: held.command || event.ctrlKey },
+      scrollable: scrollableAt(event.target)?.card,
+      time: event.timeStamp,
+    });
+    const leftToCard = asks !== undefined && "scroll" in asks;
+    if (!leftToCard) event.preventDefault();
+  });
+  useEffect(() => {
+    if (pane === null) return undefined;
+    const listener = (event: WheelEvent) => onWheel(event);
+    pane.addEventListener("wheel", listener, { passive: false });
+    return () => pane.removeEventListener("wheel", listener);
+  }, [pane]);
+};
+
+/** The number `event` has as `name`: Safari's own events are in no type library. */
+const numberIn = (event: Event, name: string): number => {
+  const value: unknown = Reflect.get(event, name);
+  return typeof value === "number" ? value : 0;
+};
+
+/**
+ * Listens for a trackpad's pinch as desktop Safari tells of it, with events
+ * of its own in place of the wheel other browsers send, and keeps the page
+ * from zooming.
+ */
+export const useSafariPinch = (
+  pane: HTMLElement | null,
+  store: CanvasStore,
+  pointAt: (event: ClientPoint) => Point,
+): void => {
+  const onGesture = useEffectEvent((event: Event) => {
+    event.preventDefault();
+    const at = pointAt({
+      clientX: numberIn(event, "clientX"),
+      clientY: numberIn(event, "clientY"),
+    });
+    if (event.type === "gesturestart") store.send({ type: "zoomStart", at });
+    else if (event.type === "gestureend") store.send({ type: "zoomEnd" });
+    else store.send({ type: "zoomTo", at, scale: numberIn(event, "scale") });
+  });
+  useEffect(() => {
+    if (pane === null) return undefined;
+    const types = ["gesturestart", "gesturechange", "gestureend"];
+    const listener = (event: Event) => onGesture(event);
+    for (const type of types) pane.addEventListener(type, listener, { passive: false });
+    return () => {
+      for (const type of types) pane.removeEventListener(type, listener);
+    };
+  }, [pane]);
+};

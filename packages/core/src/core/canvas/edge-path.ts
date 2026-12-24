@@ -80,3 +80,18 @@ export const edgePath = (edge: Edge, from: Rect, to: Rect): EdgePath => {
     bounds: boundsOf(points) ?? { ...start, width: 0, height: 0 },
   };
 };
+
+/** How a text is written on an edge, in canvas pixels, as the styles have it (`.canvas-edge-label`). */
+const LABEL = { width: 240, padding: 8, line: 20, character: 13 };
+
+/** An area that holds all of an edge's text `label`, around `middle`; undefined for an edge without one. */
+export const labelArea = (label: string, { x, y }: Point): Rect | undefined => {
+  if (label === "") return undefined;
+  // As if every character were as wide as a Chinese one: more lines than it takes, never fewer.
+  const perLine = Math.floor((LABEL.width - 2 * LABEL.padding) / LABEL.character);
+  const lines = label
+    .split("\n")
+    .reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / perLine)), 0);
+  const height = lines * LABEL.line;
+  return { x: x - LABEL.width / 2, y: y - height / 2, width: LABEL.width, height };
+};

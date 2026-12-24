@@ -5,13 +5,11 @@
  */
 import {
   type FocusEvent,
-  type KeyboardEvent,
   memo,
   type PointerEvent,
   type ReactNode,
   useCallback,
   useEffect,
-  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -28,7 +26,6 @@ import {
   type Card,
   cardName,
   type DetailLevel,
-  type HeldKeys,
   isCard,
   nameSize,
   nextNode,
@@ -37,14 +34,9 @@ import {
   shownArea,
   type View,
 } from "@kushi/core/core/canvas/index.ts";
-import {
-  type CommandName,
-  commandTitle,
-  holdsCommandKey,
-  shortcutLabel,
-} from "@kushi/core/core/keyboard/index.ts";
+import { type CommandName, commandTitle, shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { isShortcut, platform } from "../../editor/view/index.ts";
+import { platform } from "../../editor/view/index.ts";
 import { MinusIcon, PlusIcon } from "../icons.tsx";
 import { useOfferCommands } from "../shell/commands.ts";
 import { leavePage } from "../shell/leave-page.ts";
@@ -54,9 +46,22 @@ import { useCapabilities, useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { CardBlocks, CardView, GroupNames, GroupView } from "./canvas-card.tsx";
 import { EdgesView } from "./canvas-edges.tsx";
+import {
+  cardOf,
+  type ClientPoint,
+  heldIn,
+  isPressed,
+  keyOf,
+  type Modified,
+  nodeOf,
+  scrollableAt,
+  startsGesture,
+  useSafariPinch,
+  useWheel,
+} from "./canvas-input.ts";
 import { showPane } from "./canvas-on-screen.ts";
 import { CanvasReadsContext, createCanvasReads } from "./canvas-reads.ts";
-import { type CanvasStore, createCanvasStore } from "./canvas-store.ts";
+import { createCanvasStore } from "./canvas-store.ts";
 import { FindCard } from "./find-card.tsx";
 import { createDrawnPart, type DrawnPart } from "./drawn-part.ts";
 
@@ -96,7 +101,7 @@ const CanvasContents = memo(
         <EdgesView edges={part.edges} labels={detail === "content"} />
         {detail === "blocks" && <CardBlocks canvas={canvas} />}
         {draw(part.nodes.filter((node) => !under.has(node)))}
-        {detail === "blocks" && <GroupNames groups={part.nodes.filter((node) => !isCard(node))} />}
+        {detail === "blocks" && <GroupNames nodes={part.nodes} />}
       </>
     );
   },
@@ -135,96 +140,8 @@ const NameTip = ({ state, focused }: { state: CanvasState; focused: string | und
   );
 };
 
-/** The keys that move and choose, by `KeyboardEvent.key`; the zooming ones are registered shortcuts. */
-const KEYS: Readonly<Partial<Record<string, CanvasKey>>> = {
-  ArrowUp: "up",
-  ArrowDown: "down",
-  ArrowLeft: "left",
-  ArrowRight: "right",
-  Escape: "escape",
-  Enter: "open",
-  " ": "select",
-};
-
-const ZOOM_COMMANDS = [
-  ["zoomOut", "zoomOut"],
-  ["zoomIn", "zoomIn"],
-  ["zoomToFit", "fit"],
-] as const satisfies readonly (readonly [CommandName, CanvasKey])[];
-
-type Modified = {
-  readonly metaKey: boolean;
-  readonly ctrlKey: boolean;
-  readonly shiftKey: boolean;
-  readonly altKey: boolean;
-};
-
-const heldIn = (event: Modified): HeldKeys => ({
-  command: holdsCommandKey(event, platform()),
-  shift: event.shiftKey,
-  alt: event.altKey,
-});
-
-const keyOf = (event: KeyboardEvent): CanvasKey | undefined => {
-  for (const [command, key] of ZOOM_COMMANDS) {
-    if (isShortcut(command, event.nativeEvent)) return key;
-  }
-  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return undefined;
-  return KEYS[event.key];
-};
-
-const WHEEL_UNITS = ["pixel", "line", "page"] as const;
-
-/** The id of the card or the group `target` is in, if it is in one. */
-const nodeOf = (target: EventTarget | null): string | undefined => {
-  const node =
-    target instanceof Element ? target.closest<HTMLElement>("[data-card], [data-group]") : null;
-  return node?.dataset["card"] ?? node?.dataset["group"];
-};
-
-/** The id of the card `target` is in, if it is in one. */
-const cardOf = (target: EventTarget | null): string | undefined => {
-  const card = target instanceof Element ? target.closest<HTMLElement>("[data-card]") : null;
-  return card?.dataset["card"];
-};
-
-/** The card `target` is in when its content is larger than it. */
-const scrollableAt = (target: EventTarget | null): string | undefined => {
-  const body = target instanceof Element ? target.closest(".canvas-card-body") : null;
-  return body !== null && body.scrollHeight > body.clientHeight ? cardOf(target) : undefined;
-};
-
-/** Listens for the wheel on `pane`, taking it from the page: React's own listener could not. */
-const useWheel = (
-  pane: HTMLElement | null,
-  store: CanvasStore,
-  pointAt: (e: ClientPoint) => Point,
-) => {
-  const onWheel = useEffectEvent((event: WheelEvent) => {
-    const held = heldIn(event);
-    const { asks } = store.send({
-      type: "wheel",
-      at: pointAt(event),
-      dx: event.deltaX,
-      dy: event.deltaY,
-      unit: WHEEL_UNITS[event.deltaMode] ?? "pixel",
-      // A trackpad's pinch comes as a wheel with Ctrl held, on Apple platforms too.
-      held: { ...held, command: held.command || event.ctrlKey },
-      scrollable: scrollableAt(event.target),
-      time: event.timeStamp,
-    });
-    const leftToCard = asks !== undefined && "scroll" in asks;
-    if (!leftToCard) event.preventDefault();
-  });
-  useEffect(() => {
-    if (pane === null) return undefined;
-    const listener = (event: WheelEvent) => onWheel(event);
-    pane.addEventListener("wheel", listener, { passive: false });
-    return () => pane.removeEventListener("wheel", listener);
-  }, [pane]);
-};
-
-type ClientPoint = { readonly clientX: number; readonly clientY: number };
+/** How much of a card stays in sight when its content goes on by a page. */
+const PAGE = 0.9;
 
 export const CanvasPane = (props: {
   /** What a screen reader calls it. */
@@ -296,9 +213,11 @@ export const CanvasPane = (props: {
 
   // On its way the view is nowhere the person stopped.
   const { flight, size } = state;
+  const hasNodes = state.canvas.nodes.length > 0;
   useEffect(() => {
-    if (flight === undefined && size.width > 0) onView(view);
-  }, [flight, size.width, view, onView]);
+    // Nor is there a place on an empty one: what comes later may lie anywhere.
+    if (flight === undefined && size.width > 0 && hasNodes) onView(view);
+  }, [flight, size.width, hasNodes, view, onView]);
 
   useEffect(() => {
     const cancel = () => void store.send({ type: "cancel" });
@@ -307,16 +226,31 @@ export const CanvasPane = (props: {
   }, [store]);
 
   useWheel(element, store, pointAt);
+  useSafariPinch(element, store, pointAt);
 
   const act = (key: CanvasKey, card: string | undefined, event: Modified) =>
-    openAsked(
+    doAsked(
       store.send({ type: "key", key, card, time: performance.now(), held: heldIn(event) }).asks,
     );
 
-  const openAsked = (asks: ReturnType<CanvasStore["send"]>["asks"]) => {
-    if (asks === undefined || !("open" in asks)) return;
-    const card = cardById(store.state().canvas, asks.open);
-    if (card !== undefined) props.onOpen(card);
+  const bodyOf = (card: string): HTMLElement | null | undefined =>
+    pane.current?.querySelector(`[data-card="${CSS.escape(card)}"] > .canvas-card-body`);
+
+  const doAsked = (asks: CanvasState["asks"]) => {
+    if (asks === undefined) return;
+    if ("open" in asks) {
+      const card = cardById(store.state().canvas, asks.open);
+      if (card !== undefined) props.onOpen(card);
+    } else if ("scrollTo" in asks) {
+      bodyOf(asks.scrollTo)?.scrollTo({ top: asks.top, behavior: "instant" });
+    } else if ("scrollBy" in asks) {
+      const body = bodyOf(asks.scrollBy);
+      if (body === null || body === undefined) return;
+      const top = body.scrollTop + asks.pages * PAGE * body.clientHeight;
+      // Within what there is: no browser scrolls to infinity.
+      const within = Math.max(0, Math.min(top, body.scrollHeight));
+      body.scrollTo({ top: within, behavior: "instant" });
+    }
   };
 
   const pointer = (event: PointerEvent) => ({
@@ -326,9 +260,12 @@ export const CanvasPane = (props: {
     held: heldIn(event),
   });
 
+  /** Escape was pressed: Tab leaves the canvas from where the focus is, rather than go on over what lies on it. */
+  const leaving = useRef(false);
+
   /** Puts the focus on `id`, a card or a group. */
   const focusOn = (id: string) => {
-    // Drawn first, wherever it is; its focus then brings it into sight.
+    // Drawn first, wherever it is.
     flushSync(() => setFocused(id));
     Array.from(pane.current?.querySelectorAll<HTMLElement>("[data-card], [data-group]") ?? [])
       .find((node) => nodeOf(node) === id)
@@ -341,6 +278,7 @@ export const CanvasPane = (props: {
     const next = nextNode(now.canvas, shownArea(now.view, now.size), from, step);
     if (next === undefined) return false;
     focusOn(next.id);
+    store.send({ type: "focus", node: next.id });
     return true;
   };
 
@@ -359,7 +297,6 @@ export const CanvasPane = (props: {
   );
   const closeFind = useCallback(() => setFinding(false), []);
   const focusPane = useCallback(() => pane.current?.focus({ preventScroll: true }), []);
-  const hasNodes = state.canvas.nodes.length > 0;
   useOfferCommands(
     useMemo(() => (hasNodes ? { findCard: openFind } : undefined), [hasNodes, openFind]),
   );
@@ -384,18 +321,23 @@ export const CanvasPane = (props: {
         data-gesture={gesture.kind}
         data-detail={state.detail}
         onPointerDown={(event) => {
-          if (event.button !== 0) return;
+          if (!startsGesture(event)) return;
           // From here on its events come here, wherever it goes, until it is let go or taken away.
           event.currentTarget.setPointerCapture(event.pointerId);
-          store.send({ type: "down", touch: event.pointerType === "touch", ...pointer(event) });
+          store.send({
+            type: "down",
+            touch: event.pointerType === "touch",
+            scrollable: scrollableAt(event.target),
+            ...pointer(event),
+          });
         }}
         onPointerMove={(event) => {
-          store.send({ type: "move", ...pointer(event) });
+          doAsked(store.send({ type: "move", pressed: isPressed(event), ...pointer(event) }).asks);
           if (event.pointerType !== "touch") store.send({ type: "hover", at: pointAt(event) });
         }}
         onPointerLeave={() => void store.send({ type: "hover", at: undefined })}
         onPointerUp={(event) => {
-          if (event.button === 0) openAsked(store.send({ type: "up", ...pointer(event) }).asks);
+          if (event.button === 0) doAsked(store.send({ type: "up", ...pointer(event) }).asks);
         }}
         onPointerCancel={(event) => void store.send({ type: "cancel", pointer: event.pointerId })}
         onLostPointerCapture={(event) =>
@@ -406,33 +348,37 @@ export const CanvasPane = (props: {
         onKeyDown={(event) => {
           if (event.key === "Tab" && !event.metaKey && !event.ctrlKey && !event.altKey) {
             const step = event.shiftKey ? -1 : 1;
-            if (focusNext(nodeOf(event.target), step)) event.preventDefault();
+            if (!leaving.current && focusNext(nodeOf(event.target), step)) event.preventDefault();
             return;
           }
           const key = keyOf(event);
           if (key === undefined) return;
           event.preventDefault();
+          // In the middle of a gesture it only ends that.
+          if (key === "escape" && gesture.kind === "idle") {
+            pane.current?.focus({ preventScroll: true });
+            leaving.current = true;
+          }
           act(key, cardOf(event.target), event);
         }}
+        // Where the canvas is does not change: only `focusNext` brings what it goes to into sight,
+        // not the window or a dialog that gives the focus back, nor a press.
         onFocus={(event: FocusEvent<HTMLElement>) => {
-          const { target } = event;
-          const id = target.dataset["card"] ?? target.dataset["group"];
-          setFocused(nodeOf(target));
-          // A press does not move what is pressed from under the pointer.
-          if (id !== undefined && target.matches(":focus-visible")) {
-            store.send({ type: "focus", node: id });
-          }
+          setFocused(nodeOf(event.target));
+          if (event.target !== pane.current) leaving.current = false;
         }}
         onBlur={(event) => {
           // It keeps the focus while the window has none.
-          if (document.activeElement !== event.target) setFocused(undefined);
+          if (document.activeElement === event.target) return;
+          setFocused(undefined);
+          leaving.current = false;
         }}
       >
         <div
           className="canvas-layer"
           style={{
             "--zoom": view.zoom,
-            "--name-size": `${nameSize(view.zoom)}px`,
+            "--name-size": nameSize(view.zoom),
             transform: `scale(${view.zoom}) translate(${-view.x}px, ${-view.y}px)`,
           }}
         >
@@ -461,9 +407,7 @@ export const CanvasPane = (props: {
         <ZoomButton command="zoomOut" onPress={(event) => act("zoomOut", undefined, event)}>
           <MinusIcon />
         </ZoomButton>
-        <output className="canvas-zoom-level" aria-label="比例">
-          {`${percent(view.zoom)}%`}
-        </output>
+        <ZoomLevel zoom={view.zoom} />
         <ZoomButton command="zoomIn" onPress={(event) => act("zoomIn", undefined, event)}>
           <PlusIcon />
         </ZoomButton>
@@ -479,6 +423,27 @@ export const CanvasPane = (props: {
 const percent = (zoom: number): number => {
   const whole = zoom * 100;
   return whole < 10 ? Math.round(whole * 10) / 10 : Math.round(whole);
+};
+
+/** How long the zoom stays the same, in milliseconds, before a screen reader is told of it. */
+const REST_MS = 400;
+
+/** The zoom, and out loud only where it comes to rest: every step of the way would be read out. */
+const ZoomLevel = ({ zoom }: { readonly zoom: number }) => {
+  const { clock } = useSaving();
+  const level = `${percent(zoom)}%`;
+  const [said, setSaid] = useState(level);
+  useEffect(() => clock.after(REST_MS, () => setSaid(level)), [clock, level]);
+  return (
+    <>
+      <span className="canvas-zoom-level" aria-hidden="true">
+        {level}
+      </span>
+      <output className="visually-hidden" aria-label="比例">
+        {said}
+      </output>
+    </>
+  );
 };
 
 /** A button of the zoom bar, named as its command is, without 「白板：」. */

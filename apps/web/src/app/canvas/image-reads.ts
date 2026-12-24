@@ -6,17 +6,18 @@ import {
   VaultAccessFailed,
 } from "@kushi/core/core/vault/index.ts";
 import { type AsyncResult, err, ok, type Result } from "@kushi/core/lib/result/index.ts";
-import type { ListedVersions } from "../vault/reads-by-version.ts";
 
 type Bytes = Result<Uint8Array<ArrayBuffer>, ReadBytesError>;
 
 export type ImageReads = {
   /**
-   * The bytes of the image at `path`. One whose turn comes when nobody who
+   * The bytes of the image at `path`, whose file has the version `version`
+   * as listed, or none, and is then read each time. One whose turn comes when nobody who
    * asked `wants` it anymore is not read, and fails.
    */
   readonly read: (
     path: NotePath,
+    version: string | undefined,
     wants: () => boolean,
   ) => AsyncResult<Uint8Array<ArrayBuffer>, ReadBytesError>;
 };
@@ -32,7 +33,7 @@ type Asked = {
   readonly askers: (() => boolean)[];
 };
 
-export const createImageReads = (vault: Vault, listed: () => ListedVersions): ImageReads => {
+export const createImageReads = (vault: Vault): ImageReads => {
   /** By path and version, those used last at the end. */
   const kept = new Map<string, Uint8Array<ArrayBuffer>>();
   let keptBytes = 0;
@@ -80,8 +81,7 @@ export const createImageReads = (vault: Vault, listed: () => ListedVersions): Im
   };
 
   return {
-    read: async (path, wants) => {
-      const version = listed().get(path);
+    read: async (path, version, wants) => {
       const key = `${version ?? ""} ${path}`;
       const bytes = kept.get(key);
       if (bytes !== undefined) {

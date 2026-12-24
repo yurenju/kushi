@@ -11,7 +11,7 @@ import { useVaultListing } from "../vault/vault-listing.ts";
 /**
  * How far what a card shows has come: `named`, only its name shows, as for
  * every card zoomed out that far; `unread`, only its name, for the view does
- * not rest there yet or it is being read; `loading`, it is read but not
+ * not rest there and it was not asked for; `loading`, it is being read or
  * drawn; `shown`, all there is to show is there; `offline`, this device has
  * none of it; `missing`, there is no such file; `failed`, it is not what it
  * should be, or could not be read.

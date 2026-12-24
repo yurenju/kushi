@@ -3,6 +3,9 @@
 // screen is as the model has it is checked by `unmountApps` in every test.
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
+import type { NotePath } from "@kushi/core/core/vault/index.ts";
+import { createMemoryServerVault } from "@kushi/core/sync/index.ts";
+import { kushiServerVault } from "../adapters/kushi-server-vault.ts";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { SAMPLE_CANVAS_PATH } from "@kushi/core/core/vault/sample-canvas.ts";
 import { createSampleVault } from "@kushi/core/core/vault/sample-vault.ts";
@@ -14,6 +17,7 @@ import {
   BOARD_PATH,
   card,
   middleOf,
+  middleOfRect,
   openCanvas as openIn,
   pane,
   vaultWith as boardVault,
@@ -233,6 +237,89 @@ describe("moving and zooming", () => {
     }
   });
 
+  test("a release that never came ends the drag once the mouse moves without its button", async () => {
+    await openCanvas();
+    const from = inGroup();
+    await mouse.down(from.x, from.y);
+    await mouse.move(from.x + 30, from.y);
+    const { view } = canvasSnapshot();
+    // As after a menu took the release: the browser tells of no button in the next move.
+    pane()
+      .element()
+      .dispatchEvent(
+        new PointerEvent("pointermove", {
+          bubbles: true,
+          pointerId: 1,
+          pointerType: "mouse",
+          clientX: from.x + 200,
+          clientY: from.y,
+          buttons: 0,
+        }),
+      );
+    await expect.poll(() => canvasSnapshot().gesture).toBe("idle");
+    expect(canvasSnapshot().view).toEqual(view);
+    await mouse.up(from.x + 200, from.y);
+  });
+
+  test("Ctrl and a click, which open a menu on a Mac, start no gesture there", async () => {
+    await openCanvas();
+    const { x, y } = inGroup();
+    const press = () => mouse.down(x, y, ["Control"]);
+    await press();
+    expect(canvasSnapshot().gesture).toBe("pressed");
+    await mouse.up(x, y);
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Macintosh; Intel Mac OS X");
+    await press();
+    expect(canvasSnapshot().gesture).toBe("idle");
+    await mouse.up(x, y);
+  });
+
+  test("the pinch of a trackpad as desktop Safari tells of it zooms about the pointer", async () => {
+    await openCanvas();
+    const { zoom } = canvasSnapshot().view;
+    const at = middleOf("note");
+    // Only Safari has these events, and it runs no tests here: made ones with the
+    // same fields show that they are told on and that the page does not zoom.
+    const tell = (type: string, scale: number): boolean => {
+      const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+        scale,
+        clientX: at.x,
+        clientY: at.y,
+      });
+      pane().element().dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(tell("gesturestart", 1)).toBe(true);
+    await expect.poll(() => canvasSnapshot().gesture).toBe("zooming");
+    expect(tell("gesturechange", 0.7)).toBe(true);
+    expect(tell("gestureend", 0.7)).toBe(true);
+    await expect.poll(() => canvasSnapshot().gesture).toBe("idle");
+    expect(canvasSnapshot().view.zoom).toBeCloseTo(zoom * 0.7);
+    const after = middleOf("note");
+    expect(after.x).toBeCloseTo(at.x, 0);
+    expect(after.y).toBeCloseTo(at.y, 0);
+  });
+
+  test("a screen reader is told the zoom it comes to rest at, not those on the way", async () => {
+    const { clock } = await openCanvas();
+    clock.advance(1000);
+    const said = page.getByRole("status", { name: "比例" });
+    await expect.element(said).toHaveTextContent("100%");
+    const heard: (string | null)[] = [];
+    const observer = new MutationObserver(() => heard.push(said.element().textContent));
+    observer.observe(said.element(), { childList: true, subtree: true, characterData: true });
+    await userEvent.click(button("縮小"));
+    await userEvent.click(button("縮小"));
+    await settled();
+    expect(canvasSnapshot().zoomShown).toBe("64%");
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(heard).toEqual([]);
+    clock.advance(1000);
+    await expect.element(said).toHaveTextContent("64%");
+    observer.disconnect();
+    expect(heard).toEqual(["64%"]);
+  });
+
   test("the wheel moves it, and the page stays", async () => {
     await openCanvas();
     const before = card("note").rect;
@@ -344,6 +431,32 @@ describe("the cards", () => {
     expect(card("text").selected).toBe(false);
   });
 
+  test("PageDown, PageUp, Home and End scroll the one selected, and the arrows still move the canvas", async () => {
+    await openCanvas();
+    const at = middleOf("text");
+    const { view } = canvasSnapshot();
+    await mouse.click(at.x, at.y);
+    await settled();
+    const body = document.querySelector('[data-card="text"] .canvas-card-body') ?? panic("none");
+    await userEvent.keyboard("{PageDown}");
+    const page1 = body.scrollTop;
+    expect(page1).toBeGreaterThan(40);
+    // Something of the page before is still there.
+    expect(page1).toBeLessThan(body.clientHeight);
+    await userEvent.keyboard("{PageDown}");
+    expect(body.scrollTop).toBeCloseTo(2 * page1, 0);
+    await userEvent.keyboard("{PageUp}");
+    expect(body.scrollTop).toBeCloseTo(page1, 0);
+    await userEvent.keyboard("{End}");
+    expect(body.scrollHeight - body.clientHeight - body.scrollTop).toBeLessThan(1);
+    await userEvent.keyboard("{Home}");
+    expect(body.scrollTop).toBe(0);
+    expect(canvasSnapshot().view).toEqual(view);
+    await userEvent.keyboard("{ArrowDown}");
+    expect(body.scrollTop).toBe(0);
+    expect(canvasSnapshot().view.y).toBeCloseTo(view.y + 80);
+  });
+
   test("a double click on a note opens it; back is at the same place, and so is opening Kushi again", async () => {
     const { vault, router } = await openCanvas();
     const from = inGroup();
@@ -441,6 +554,58 @@ describe("the cards", () => {
   });
 });
 
+describe("the focus", () => {
+  test("coming back to a card does not move the canvas back to it", async () => {
+    await openCanvas();
+    pane().element().focus();
+    await userEvent.keyboard("{Tab}{Tab} ");
+    await expect.element(page.getByRole("article", { name: "甲" })).toHaveFocus();
+    const { x, y } = inGroup();
+    await mouse.wheel(x, y, 5000, 0);
+    await expect.poll(() => canvasSnapshot().cards).toEqual([]);
+    const { view } = canvasSnapshot();
+    await userEvent.keyboard("{ControlOrMeta>}o{/ControlOrMeta}");
+    await expect.element(page.getByRole("dialog", { name: "快速切換" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("article", { name: "甲" })).toHaveFocus();
+    await settled();
+    expect(canvasSnapshot().view).toEqual(view);
+    // As when the window loses the focus and has it back.
+    const focused = page.getByRole("article", { name: "甲" }).element();
+    focused.blur();
+    focused.focus();
+    expect(canvasSnapshot().view).toEqual(view);
+  });
+
+  test("Escape gives it to the canvas, from where Tab leaves for the zoom bar", async () => {
+    const tasks = text("tasks", 700, 50, {
+      text: "- [ ] 買[豆子](https://example.com/)\n\n> [!note]- 收著\n> 的",
+      height: 40,
+    });
+    await openCanvas(vaultWith({ ...SMALL, nodes: [...SMALL.nodes, tasks] }));
+    pane().element().focus();
+    await userEvent.keyboard("{Tab}{Tab}{Tab}{Tab} ");
+    expect(card("tasks").selected).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await expect.element(pane()).toHaveFocus();
+    expect(card("tasks").selected).toBe(false);
+    await userEvent.keyboard("{Tab}");
+    await expect.element(button("縮小")).toHaveFocus();
+    // Back, the canvas is one stop, whose Tab enters the cards again.
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    await expect.element(pane()).toHaveFocus();
+    await userEvent.keyboard("{Tab}");
+    await expect.element(page.getByRole("group", { name: "一區" })).toHaveFocus();
+  });
+
+  test("past the last card Tab leaves too", async () => {
+    await openCanvas();
+    pane().element().focus();
+    await userEvent.keyboard("{Tab}{Tab}{Tab}{Tab}");
+    await expect.element(button("縮小")).toHaveFocus();
+  });
+});
+
 describe("files as they come", () => {
   test("a canvas that is not there says so", async () => {
     const source = fakeVaultSource({ start: { _tag: "Ready", vault: vaultWith("{}") } });
@@ -460,6 +625,102 @@ describe("files as they come", () => {
     await openCanvas(vaultWith(content));
     await expect.element(page.getByText("這個白板還是空的。")).toBeVisible();
     expect(canvasSnapshot()).toMatchObject({ cards: [], zoomShown: "100%" });
+  });
+
+  test("one first opened empty shows all that comes later, and is remembered from there", async () => {
+    const vault = vaultWith("");
+    await openCanvas(vault);
+    const from = middleOfRect(canvasSnapshot().pane);
+    await mouse.wheel(from.x, from.y, 700, 0);
+    await expect.poll(() => canvasSnapshot().view.x).toBeGreaterThan(0);
+    vault.writeOutside("圖/板.canvas", JSON.stringify({ nodes: [text("far", 30_000, 9000)] }));
+    comeBack();
+    await expect.poll(() => canvasSnapshot().cards.map(({ id }) => id)).toEqual(["far"]);
+    await settled();
+    const { view } = canvasSnapshot();
+    unmountApps();
+    await openCanvas(vault);
+    expect(canvasSnapshot().view).toEqual(view);
+  });
+
+  test("one left while it was empty is not remembered, so it opens showing all of it", async () => {
+    const vault = vaultWith("");
+    await openCanvas(vault);
+    unmountApps();
+    vault.writeOutside("圖/板.canvas", JSON.stringify({ nodes: [text("far", 30_000, 9000)] }));
+    await openCanvas(vault);
+    expect(canvasSnapshot().cards.map(({ id }) => id)).toEqual(["far"]);
+  });
+
+  test("a node with absurd numbers is left out, and the rest shows", async () => {
+    await openCanvas(vaultWith({ nodes: [...SMALL.nodes, text("absurd", 1e308, 0)] }));
+    expect(canvasSnapshot()).toMatchObject({ zoomShown: "100%" });
+    expect(canvasSnapshot().cards.map(({ id }) => id)).toEqual(["note", "text"]);
+  });
+
+  test("one that is not text says it cannot be read, on opening and once it is replaced", async () => {
+    const vault = vaultWith(SMALL);
+    await openCanvas(vault);
+    const says = async () => {
+      await expect.element(page.getByRole("heading", { name: "讀不懂這個白板。" })).toBeVisible();
+      await expect.element(page.getByText(/Kushi 沒有改動這個檔案。/)).toBeVisible();
+    };
+    vault.writeOutside("圖/板.canvas", new Uint8Array([0x7b, 0xff, 0xfe, 0x7d]));
+    comeBack();
+    await says();
+    unmountApps();
+    await renderApp("/n/圖/板.canvas", fakeVaultSource({ start: { _tag: "Ready", vault } }));
+    await says();
+  });
+
+  test("an answer that comes after a newer one is not shown", async () => {
+    const memory = vaultWith(SMALL);
+    /** The answers to give when told, by turns; undefined, at once. */
+    let hold: PromiseWithResolvers<void> | undefined;
+    let online = true;
+    const listeners = new Set<() => void>();
+    const { remote } = kushiServerVault("筆記庫", createMemoryServerVault({ files: {} }));
+    const vault = {
+      ...memory,
+      readNote: async (path: NotePath) => {
+        const read = await memory.readNote(path);
+        const held = hold;
+        hold = undefined;
+        await held?.promise;
+        return read;
+      },
+      remote: {
+        ...remote,
+        online: () => online,
+        subscribe: (listener: () => void) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      },
+    };
+    await openCanvas(vault);
+    const connected = (now: boolean) => {
+      online = now;
+      for (const listener of listeners) listener();
+    };
+    const withCard = (id: string) => JSON.stringify({ nodes: [...SMALL.nodes, text(id, 0, 400)] });
+    const shown = () => canvasSnapshot().cards.map(({ id }) => id);
+
+    connected(false);
+    const older = Promise.withResolvers<void>();
+    hold = older;
+    memory.writeOutside("圖/板.canvas", withCard("older"));
+    connected(true);
+    // It was read as it then was, and is still on its way.
+    await expect.poll(() => hold).toBeUndefined();
+    memory.writeOutside("圖/板.canvas", withCard("newer"));
+    connected(false);
+    connected(true);
+    await expect.poll(shown).toContain("newer");
+    older.resolve();
+    await settled();
+    await settled();
+    expect(shown()).toEqual(["note", "text", "newer"]);
   });
 
   test("whatever is done on it, the file is never written", async () => {
@@ -519,6 +780,20 @@ describe("files as they come", () => {
   });
 });
 
+test("an edge whose text only is in sight is drawn, however large it is", async () => {
+  const long = "一條線旁邊寫了很長的一段話，".repeat(12);
+  const nodes = [text("a", 0, 0), text("b", 1000, 0)];
+  const edges = [{ id: "e", fromNode: "a", toNode: "b", label: long }];
+  const { vault } = await openCanvas(vaultWith({ nodes, edges }));
+  unmountApps();
+  // The line lies at 50, its text around (600, 50): far below the line some of it is still there.
+  const place = { x: 500, y: 130, zoom: 2 };
+  await openIn(vault, { place });
+  const label = document.querySelector('[data-label-of="e"]') ?? panic("the text is not drawn");
+  expect(label.getBoundingClientRect().bottom).toBeGreaterThan(canvasSnapshot().pane.y);
+  expect(canvasSnapshot().edges).toMatchObject([{ id: "e", label: long }]);
+});
+
 test("the check tells what on screen is not as the model has it", async () => {
   await openCanvas();
   expect(checkCanvas()).toEqual([]);
@@ -531,4 +806,26 @@ test("the check tells what on screen is not as the model has it", async () => {
   ]);
   note.style.left = "50px";
   note.dataset["selected"] = "false";
+});
+
+test("the check tells an edge that is missing, runs elsewhere or says something else", async () => {
+  await openCanvas();
+  const find = (selector: string) => document.querySelector(selector) ?? panic(`no ${selector}`);
+  const edge = find("[data-edge]");
+  const line = find(".canvas-edge-line");
+  const label = find(".canvas-edge-label");
+  const whats = () => checkCanvas().map(({ what }) => what);
+  const { nextSibling, parentNode } = edge;
+  edge.remove();
+  expect(whats()).toEqual(["the edges near what is in sight, in order"]);
+  parentNode?.insertBefore(edge, nextSibling);
+  const d = line.getAttribute("d") ?? "";
+  line.setAttribute("d", "M 0 0 L 9 9");
+  expect(whats()).toEqual(["the edges near what is in sight, in order"]);
+  line.setAttribute("d", d);
+  const words = label.firstChild ?? panic("no words");
+  words.textContent = "別的";
+  expect(whats()).toEqual(["the edges near what is in sight, in order"]);
+  words.textContent = "接著";
+  expect(whats()).toEqual([]);
 });

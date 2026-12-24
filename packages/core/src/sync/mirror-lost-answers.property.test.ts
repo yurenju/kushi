@@ -7,8 +7,8 @@ import * as fc from "fast-check";
 import { expect, test, vi } from "vitest";
 import { notePath } from "../core/vault/vault-contract.ts";
 import { err, ok, panic } from "../lib/result/index.ts";
-import { sha256Hex } from "../lib/sha256/index.ts";
-import { decodeUtf8, encodeUtf8 } from "../lib/utf8/index.ts";
+import { decodeUtf8 } from "../lib/utf8/index.ts";
+import { LocalFolderFailed } from "./local-folder.ts";
 import type { MemoryLocalFolder } from "./memory-local-folder.ts";
 import { settleSent, syncMirror } from "./mirror.ts";
 import { ServerUnreachable, type ServerVault } from "./protocol.ts";
@@ -223,18 +223,14 @@ test.each([
         const onlyThere = Object.values(await filesThere()).filter((text) => !everHere.has(text));
 
         // Once here or not, what the phone wrote gives way only to a file that comes from it.
-        // Not checked: what is back as the last sync left it, which looks unchanged there.
         const phones = [...byPhone].flatMap(([raw, text]) =>
-          comesFrom.get(raw)?.has(text) === true ||
-          state.base.files[raw] === sha256Hex(encodeUtf8(text))
-            ? []
-            : [text],
+          comesFrom.get(raw)?.has(text) === true ? [] : [text],
         );
         seen.rewritten += phones.filter((text) => everHere.has(text)).length;
 
         const now = () => new Date(2026, 11, 10, 9, 5);
         const sent = parseSentChanges(kept) ?? panic("not what was kept");
-        dropExpired(sent, state.base);
+        dropExpired(sent, state);
         const keepSent: KeepSent = async (next) => {
           kept = sentChangesText(next);
           return ok(undefined);
@@ -323,4 +319,100 @@ test.each([
   );
   // The runs did meet what they are for.
   expect(Math.min(...meant.map((what) => seen[what]))).toBeGreaterThan(50);
+});
+
+test("a device where nothing changes makes no conflict copy, nor changes a file on the server, however its syncs end", async () => {
+  const cut = fc.record({
+    after: fc.nat({ max: 4 }),
+    closes: fc.boolean(),
+    stateOnly: fc.boolean(),
+  });
+  const there = fc.oneof(
+    fc.record({
+      type: fc.constant("write" as const),
+      file,
+      text: fc.constantFrom("甲", "乙", "丙"),
+    }),
+    fc.record({ type: fc.constant("delete" as const), file }),
+    fc.record({ type: fc.constant("move" as const), move: fc.constantFrom(...MOVES) }),
+  );
+  const seen = { cut: 0 };
+  await fc.assert(
+    fc.asyncProperty(
+      fc.array(fc.tuple(fc.array(there, { maxLength: 4 }), cut), { minLength: 1, maxLength: 5 }),
+      async (rounds) => {
+        const world = await syncedWorld({ "a.md": "甲", "舊/a.md": "乙" });
+        const { local, remote } = world;
+        let { state } = world;
+        let kept = sentChangesText(noSentChanges());
+        const keepSent: KeepSent = async (next) => {
+          kept = sentChangesText(next);
+          return ok(undefined);
+        };
+        const filesThere = async () =>
+          Object.fromEntries(
+            Object.entries(await onServer(remote)).filter(([, text]) => text !== "(folder)"),
+          );
+        /** Syncs as far as the change here after `after` others, or to the end. */
+        const sync = async (after: number, closes: boolean, stateOnly: boolean) => {
+          const before = await filesThere();
+          const closed = Promise.withResolvers<"closed">();
+          let left = after;
+          const cutting =
+            <A extends unknown[], R>(call: (...args: A) => Promise<R>) =>
+            async (...args: A) => {
+              left -= 1;
+              if (left >= 0) return call(...args);
+              if (!closes) return err(new LocalFolderFailed("write", "gone"));
+              closed.resolve("closed");
+              return new Promise<never>(() => undefined);
+            };
+          const sent = parseSentChanges(kept) ?? panic("not what was kept");
+          dropExpired(sent, state);
+          const folder: MemoryLocalFolder = {
+            ...local,
+            write: cutting(local.write),
+            deleteFile: cutting(local.deleteFile),
+            rename: cutting(local.rename),
+          };
+          const now = () => new Date(2026, 11, 10, 9, 5);
+          const report = await Promise.race([
+            syncMirror({ local: folder, remote, ...state, now, sent, keepSent }),
+            closed.promise,
+          ]);
+          const through = report !== "closed" && report._tag === "Ok";
+          if (!through) seen.cut += 1;
+          expect(through ? report.value.conflictCopies : []).toEqual([]);
+          if (through) {
+            state = report.value;
+            settleSent(sent, report.value);
+          }
+          // Closed once the state is kept, before what was received is cleared.
+          if (report !== "closed" && !(through && stateOnly)) await keepSent(sent);
+          expect(await filesThere()).toEqual(before);
+        };
+        for (const [changes, { after, closes, stateOnly }] of rounds) {
+          for (const change of changes) {
+            if (change.type === "write") await writeThere(remote, change.file, change.text);
+            else if (change.type === "delete") {
+              if ((await filesThere())[change.file] !== undefined) {
+                await deleteThere(remote, change.file);
+              }
+            } else {
+              const [from, to] = change.move;
+              // Refused when nothing is there, or something is in the way.
+              await remote.asDevice("手機").move(notePath(from), notePath(to), { links: "keep" });
+            }
+          }
+          await sync(after, closes, stateOnly);
+        }
+
+        await sync(Infinity, false, false);
+
+        expect(local.files()).toEqual(await filesThere());
+      },
+    ),
+    { numRuns: 1000 },
+  );
+  expect(seen.cut).toBeGreaterThan(50);
 });

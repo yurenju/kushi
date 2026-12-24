@@ -248,6 +248,47 @@ const countingWrites = async (folder: FileSystemDirectoryHandle, name: string) =
 };
 
 /**
+ * `folder` as a tab has it that is as if closed, once `closeNow` was called,
+ * when it is to write `name` in `.kushi/local/` (`closed`): that never ends,
+ * or with `fails` does not work.
+ */
+const closingAtWrite = async (
+  folder: FileSystemDirectoryHandle,
+  name: string,
+  { fails = false } = {},
+) => {
+  const own = await ownHandle(folder);
+  const { prototype } = FileSystemDirectoryHandle;
+  const closed = Promise.withResolvers<void>();
+  let closing = false;
+  const guarded = (handle: FileSystemDirectoryHandle): FileSystemDirectoryHandle => {
+    Object.defineProperty(handle, "getDirectoryHandle", {
+      value: async (raw: string, options?: FileSystemGetDirectoryOptions) =>
+        guarded(await prototype.getDirectoryHandle.call(handle, raw, options)),
+    });
+    Object.defineProperty(handle, "getFileHandle", {
+      value: async (raw: string, options?: FileSystemGetFileOptions) => {
+        if (!closing || raw !== name || options?.create !== true) {
+          return prototype.getFileHandle.call(handle, raw, options);
+        }
+        closed.resolve();
+        return fails
+          ? Promise.reject(new DOMException("full", "QuotaExceededError"))
+          : new Promise<never>(() => undefined);
+      },
+    });
+    return handle;
+  };
+  return {
+    own: guarded(own),
+    closeNow: () => {
+      closing = true;
+    },
+    closed: closed.promise,
+  };
+};
+
+/**
  * `folder` as a tab has it, where after `slowNextSave` the next write of a.md,
  * once begun (`saving`), ends only on `letSave`.
  */
@@ -3106,6 +3147,187 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       expect(await pathsOn(memory)).toHaveLength(40);
       expect(writes()).toBe(1);
       expect(await recordIn(folder)).toBeUndefined();
+    });
+  });
+
+  describe("what came down, but no sync got to keep in the folder", () => {
+    const now = () => new Date(2026, 11, 10, 9, 5);
+
+    /**
+     * A folder to which b.md came down as `change` left it on the phone, in
+     * a full sync that then could not send z.md: it failed, or with `closes`
+     * its tab is as if closed while it waits, nor is its lock held.
+     */
+    const openBringing = async (
+      change: (phone: ServerVault) => Promise<unknown>,
+      { closes = false } = {},
+    ) => {
+      const pushing = pushingServer({ "a.md": "甲", "b.md": "乙" });
+      const { memory, server } = pushing;
+      const phone = memory.asDevice("手機");
+      const folder = await newFolder();
+      const line = { cut: false };
+      const { promise: reached, resolve: reach } = Promise.withResolvers<void>();
+      const tab = await openTab(
+        folder,
+        {
+          ...server,
+          create: async (...args) => {
+            if (!line.cut) return server.create(...args);
+            reach();
+            return closes
+              ? new Promise<never>(() => undefined)
+              : err(new ServerUnreachable("offline"));
+          },
+        },
+        closes ? { exclusively: (run) => run() } : {},
+      );
+      const other = await openTab(folder, server, { now });
+      pushing.hold();
+      await change(phone);
+      await writeFile(folder, "z.md", "z");
+      line.cut = true;
+      tab.vault.remote.retryNow?.();
+      await reached;
+      if (!closes) await until(tab.vault, () => !tab.vault.remote.syncing());
+      await folder.removeEntry("z.md");
+      return { memory, server, phone, folder, other };
+    };
+
+    /** What the phone does before the sync, what is here then, and what it does after. */
+    const cases: Record<
+      string,
+      {
+        readonly first: (phone: ServerVault) => Promise<unknown>;
+        readonly here: string;
+        readonly since: (phone: ServerVault) => Promise<unknown>;
+        readonly then: Record<string, string>;
+      }
+    > = {
+      "a note changed there, then changed back, is changed back here": {
+        first: (phone) => writeElsewhere(phone, "b.md", "乙改"),
+        here: "乙改",
+        since: (phone) => writeElsewhere(phone, "b.md", "乙"),
+        then: { "a.md": "甲", "b.md": "乙" },
+      },
+      "a note changed there, then further, makes no conflict copy": {
+        first: (phone) => writeElsewhere(phone, "b.md", "乙改"),
+        here: "乙改",
+        since: (phone) => writeElsewhere(phone, "b.md", "乙改再改"),
+        then: { "a.md": "甲", "b.md": "乙改再改" },
+      },
+      "a note changed there, then deleted, does not come back": {
+        first: (phone) => writeElsewhere(phone, "b.md", "乙改"),
+        here: "乙改",
+        since: (phone) => deleteElsewhere(phone, "b.md"),
+        then: { "a.md": "甲" },
+      },
+      "a note deleted there, then put back, is here again": {
+        first: (phone) => deleteElsewhere(phone, "b.md"),
+        here: "FileNotFound",
+        since: (phone) => phone.create(notePath("b.md"), encodeUtf8("乙")),
+        then: { "a.md": "甲", "b.md": "乙" },
+      },
+    };
+
+    describe.each(Object.entries(cases))("%s", (_what, { first, here, since, then }) => {
+      test.each([
+        ["once Kushi opens again, the sync having failed", false],
+        ["once Kushi opens again, closed during the sync", true],
+      ])("%s", async (_how, closes) => {
+        const { memory, server, phone, folder } = await openBringing(first, { closes });
+        expect(await inFolder(folder, "b.md")).toBe(here);
+        await since(phone);
+
+        await openTab(folder, server, { now });
+
+        expect(await inFolder(folder, "b.md")).toBe(then["b.md"] ?? "FileNotFound");
+        expect(await filesOn(memory)).toEqual(then);
+      });
+
+      test("once another tab, open all along, syncs first", async () => {
+        const { memory, phone, folder, other } = await openBringing(first);
+        expect(await inFolder(folder, "b.md")).toBe(here);
+        await since(phone);
+
+        other.vault.remote.retryNow?.();
+        await idle(folder, other);
+
+        expect(await inFolder(folder, "b.md")).toBe(then["b.md"] ?? "FileNotFound");
+        expect(await filesOn(memory)).toEqual(then);
+      });
+    });
+
+    test("a note pushed, Kushi closed before that was kept, then changed back there, is changed back here", async () => {
+      const { memory, server, hold } = pushingServer({ "a.md": "甲" });
+      const phone = memory.asDevice("手機");
+      const folder = await newFolder();
+      const { own, closeNow, closed } = await closingAtWrite(folder, "state.json");
+      await openTab(own, server, { exclusively: (run) => run() });
+      closeNow();
+      await writeElsewhere(phone, "a.md", "甲改");
+      await closed;
+      // Closed, the tab is told of nothing more.
+      hold();
+      expect(await inFolder(folder, "a.md")).toBe("甲改");
+      await writeElsewhere(phone, "a.md", "甲");
+
+      await openTab(folder, server, { now });
+
+      expect(await inFolder(folder, "a.md")).toBe("甲");
+      expect(await filesOn(memory)).toEqual({ "a.md": "甲" });
+    });
+
+    test("a note that came down, whose state could not be kept, then written on, makes no conflict copy", async () => {
+      const { memory, server, hold } = pushingServer({ "a.md": "甲" });
+      const folder = await newFolder();
+      const failing = await closingAtWrite(folder, "state.json", { fails: true });
+      const tab = await openTab(failing.own, server);
+      hold();
+      await writeElsewhere(memory.asDevice("手機"), "a.md", "甲改");
+      failing.closeNow();
+      tab.vault.remote.retryNow?.();
+      await failing.closed;
+      await until(tab.vault, () => !tab.vault.remote.syncing());
+      expect(await inFolder(folder, "a.md")).toBe("甲改");
+      await writeFile(folder, "a.md", "甲改再改");
+
+      await openTab(folder, server, { now });
+
+      expect(await inFolder(folder, "a.md")).toBe("甲改再改");
+      expect(await filesOn(memory)).toEqual({ "a.md": "甲改再改" });
+    });
+
+    test("notes pushed leave no record once they are kept", async () => {
+      const { memory, server } = pushingServer({ "a.md": "甲" });
+      const folder = await newFolder();
+      const tab = await openTab(folder, server);
+
+      await writeElsewhere(memory.asDevice("手機"), "a.md", "甲改");
+      await idle(folder, tab);
+
+      expect(await inFolder(folder, "a.md")).toBe("甲改");
+      expect(await readSent(folder)).toEqual(ok(undefined));
+    });
+
+    test("a record that cannot be written stops nothing from coming down", async () => {
+      const { memory, server } = pushingServer({ "a.md": "甲", "b.md": "乙" });
+      const phone = memory.asDevice("手機");
+      const folder = await newFolder();
+      const tab = await openTab(folder, server);
+      const local = await (await folder.getDirectoryHandle(".kushi")).getDirectoryHandle("local");
+      const inTheWay = await local.getDirectoryHandle("sent.json", { create: true });
+      await writeFile(inTheWay, "x", "x");
+
+      await writeElsewhere(phone, "a.md", "甲改");
+      await idle(folder, tab);
+      expect(await inFolder(folder, "a.md")).toBe("甲改");
+      await writeElsewhere(phone, "b.md", "乙改");
+      tab.vault.remote.retryNow?.();
+      await idle(folder, tab);
+
+      expect(await inFolder(folder, "b.md")).toBe("乙改");
+      expect(tab.vault.remote.online()).toBe(true);
     });
   });
 });

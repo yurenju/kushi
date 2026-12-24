@@ -10,6 +10,7 @@ import { createMemoryLocalFolder, type MemoryLocalFolder } from "./memory-local-
 import { createMemoryServerVault, type MemoryServerVault } from "./memory-server.ts";
 import { type KnownFiles, syncMirror } from "./mirror.ts";
 import type { ServerVault } from "./protocol.ts";
+import { noSentChanges, type SentOptions } from "./sent-changes.ts";
 
 const AT = new Date(2026, 11, 10, 9, 5);
 
@@ -30,11 +31,12 @@ export type WorldOptions = { readonly caseSensitive?: boolean; readonly limits?:
 
 /** `world` once synced in full. */
 export const fullSync = async (
-  world: Pick<World, "local" | "remote" | "state">,
+  world: Pick<World, "local" | "remote" | "state"> & Pick<SentOptions, "sent">,
   options: WorldOptions = {},
 ): Promise<World> => {
-  const { local, remote, state } = world;
-  const report = unwrap(await syncMirror({ local, remote, ...state, now: () => AT, ...options }));
+  const { local, remote, state, sent = noSentChanges() } = world;
+  const now = () => AT;
+  const report = unwrap(await syncMirror({ local, remote, ...state, now, sent, ...options }));
   const { cursor, base, skipped, reports, unsentConflictCopies, modifiedAt, known } = report;
   return {
     local,

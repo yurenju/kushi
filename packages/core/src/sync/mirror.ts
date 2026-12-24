@@ -43,9 +43,10 @@ import {
 } from "./reports.ts";
 import { noSyncRun, type SyncRun } from "./sync-log.ts";
 import {
-  forgetSent,
+  comesFrom,
   isSent,
   noSentChanges,
+  onlyOf,
   recordingSent,
   recordOfSent,
   sentContent,
@@ -166,6 +167,8 @@ export type MirrorOptions = SentOptions & {
   readonly local: LocalFolder;
   readonly remote: ServerVault;
   readonly base: MirrorBase;
+  /** The cursor kept with `base`, if any, to tell what `sent` adds to. */
+  readonly cursor?: string | undefined;
   /** The time a conflict copy is named after. */
   readonly now: () => Date;
   /**
@@ -345,12 +348,10 @@ export const syncMirror = async (
   const local = run.folder(options.local);
   const server = run.server(options.remote);
   const unsettled = options.sent ?? noSentChanges();
-  const record = recordOfSent(unsettled, options.base, options.keepSent);
-  const remote = recordingSent(server, record, options.hashOf);
   const limits = options.limits ?? SIZE_LIMITS;
 
   run.step("listServer");
-  const listing = await remote.list();
+  const listing = await server.list();
   if (listing._tag === "Err") return listing;
   run.step("listFolder");
   const localListing = await local.list();
@@ -371,6 +372,11 @@ export const syncMirror = async (
     else localFolders.add(nfc(entry.path));
   }
 
+  /** What each file here comes from: the base, or what a sync since put here whose state was not kept. */
+  const baseFiles = comesFrom(unsettled, options.base, (raw) => localFiles.get(raw));
+  const record = recordOfSent(unsettled, options, options.keepSent);
+  const remote = recordingSent(server, record, options.hashOf);
+
   const rules = await loadRules(
     local,
     remote,
@@ -380,7 +386,6 @@ export const syncMirror = async (
   if (rules._tag === "Err") return rules;
   const excluded = (path: string, kind: "file" | "folder") => rules.value.isExcluded(path, kind);
 
-  const baseFiles = new Map(Object.entries(options.base.files));
   const nextFiles = new Map<string, ContentHash>();
   const uploaded: string[] = [];
   const downloaded: string[] = [];
@@ -504,7 +509,9 @@ export const syncMirror = async (
       }
       const file = read.value;
       const written = yield* soft(
-        await record.replacing([path], () => local.write(path, file.content, expected)),
+        await record.receiving([{ raw: path, received: file.hash }], () =>
+          local.write(path, file.content, expected),
+        ),
       );
       if (written._tag === "Err") {
         const problem = written.error;
@@ -599,7 +606,9 @@ export const syncMirror = async (
         if (merged.value !== ourText) {
           const content = encodeUtf8(merged.value);
           const written = yield* soft(
-            await record.replacing([path], () => local.write(path, content, sha256Hex(ours.value))),
+            await record.receiving([{ raw: path, received: hash }], () =>
+              local.write(path, content, sha256Hex(ours.value)),
+            ),
           );
           if (written._tag === "Err") {
             const problem = written.error;
@@ -667,20 +676,25 @@ export const syncMirror = async (
   const everyFile = () =>
     new Set([...localFiles.keys(), ...remoteFiles.keys(), ...baseFiles.keys()]);
 
-  // All that is to be sent, going by the two lists: to be recorded in one go,
-  // before the first of it is. A move is a delete and a new file here. A
-  // conflict copy is named here already, so it is recorded with the rest.
+  // All that is to be sent, or put in the folder, going by the two lists: to
+  // be recorded in one go, before the first of it is. A move is a delete and
+  // a new file here. A conflict copy is named here already, so it is recorded
+  // with the rest.
   const inConflict: { readonly path: NotePath; readonly hash: ContentHash }[] = [];
   for (const raw of everyFile()) {
     if (excluded(raw, "file")) continue;
     const decision = decide(raw);
     if (decision._tag === "Send") record.intend({ raw, hash: decision.hash });
     else if (decision._tag === "DeleteThere") record.intend({ raw, hash: undefined });
-    else if (decision._tag === "Both") {
+    else if (decision._tag === "DeleteHere") record.intend({ raw, received: null });
+    else if (decision._tag === "Fetch") {
+      record.intend({ raw, received: decision.onServer.hash });
+    } else if (decision._tag === "Both") {
       const path = toPath(raw);
       // One that can be merged gets a copy only where that fails.
       if (path === undefined || mergerFor(path) !== undefined) continue;
       inConflict.push({ path, hash: decision.hash });
+      record.intend({ raw, received: decision.onServer.hash });
     }
   }
   for (const { path, hash } of inConflict.toSorted((a, b) => byPath(a.path, b.path))) {
@@ -807,12 +821,17 @@ export const syncMirror = async (
     if (to === undefined || toAt === undefined || fromAt === undefined) continue;
     // Moved there by this device, and back here since: no rename to follow.
     if (filesIn(from).some(([raw]) => sentDelete(unsettled, raw))) continue;
-    // What was sent to either path is not what the folder's file comes from then.
-    const following = [...localFiles.keys()].filter((raw) => inside(from, raw));
+    // What each path holds then; what was sent to it is not what that comes from.
+    const following = [...localFiles].flatMap(([raw, hash]) =>
+      inside(from, raw)
+        ? [
+            { raw, received: null },
+            { raw: along(raw, from, to), received: hash },
+          ]
+        : [],
+    );
     const renamed = soft(
-      await record.replacing([...following, ...following.map((raw) => along(raw, from, to))], () =>
-        local.rename(fromAt, toAt, undefined),
-      ),
+      await record.receiving(following, () => local.rename(fromAt, toAt, undefined)),
     );
     if (renamed._tag === "Err") return renamed;
     if (renamed.value._tag === "Err") continue;
@@ -905,7 +924,11 @@ export const syncMirror = async (
         return DONE;
       }
       case "DeleteHere": {
-        const deleted = soft(await local.deleteFile(path, decision.hash));
+        const deleted = soft(
+          await record.receiving([{ raw, received: null }], () =>
+            local.deleteFile(path, decision.hash),
+          ),
+        );
         if (deleted._tag === "Err") return deleted;
         // Changed here meanwhile: the next sync sends it back.
         if (deleted.value._tag === "Err") skip(raw, "changedDuringSync");
@@ -1019,17 +1042,15 @@ export const syncMirror = async (
 /**
  * Drops from `sent` what `report`, now kept as the folder's sync state,
  * holds: all but the files it left as they were, which are tried again,
- * and the conflict copies the server may have though it did not say so.
+ * and the conflict copies the server may have though it did not say so. Of
+ * those, what they come from is in the state too, and dropped.
  */
 export const settleSent = (sent: SentChanges, report: MirrorReport): void => {
   const left = new Set([
     ...[...report.skipped, ...report.unsynced].map((file) => file.path),
     ...Object.keys(report.unsentConflictCopies),
   ]);
-  forgetSent(
-    sent,
-    [...sent.keys()].filter((raw) => !left.has(raw)),
-  );
+  onlyOf(sent, left, report.base);
 };
 
 /**

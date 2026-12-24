@@ -55,6 +55,7 @@ import { sendReports } from "./reports.ts";
 import { noSyncRun, type SyncRun } from "./sync-log.ts";
 import {
   noSentChanges,
+  isReceived,
   isSent,
   recordingSent,
   recordOfSent,
@@ -185,6 +186,8 @@ const decide = async (
   if (leftBefore(state, path)) return unsure("leftBefore");
   if (state.base.folders.includes(path)) return unsure("kindClash");
   if (!local.caseSensitive && clashesInCase(state, path)) return unsure("caseClash");
+  // What the folder's file comes from is not what the sync state says.
+  if (sent !== undefined && isReceived(sent, path)) return unsure("receivedBefore");
   const synced = state.base.files[path];
   const onServer = known.get(path);
   // Sent otherwise since the last sync, the server may not have what both sides held then.
@@ -308,11 +311,7 @@ export const syncFiles = async (given: SyncFilesOptions): Promise<FilesSynced> =
   const { run = noSyncRun } = given;
   const local = run.folder(given.local);
   const options: SyncFilesOptions = { ...given, local };
-  const record = recordOfSent(
-    options.sent ?? noSentChanges(),
-    options.state.base,
-    options.keepSent,
-  );
+  const record = recordOfSent(options.sent ?? noSentChanges(), options.state, options.keepSent);
   const remote = recordingSent(run.server(options.remote), record, options.hashOf);
   let state = options.state;
   const sent: ServerFile[] = [];

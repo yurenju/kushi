@@ -70,6 +70,7 @@ export { type ChangesReceived, receiveChanges, type ReceiveOptions } from "./rec
 export {
   addSent,
   dropExpired,
+  forgetReceived,
   forgetSent,
   noSentChanges,
   parseSentChanges,
@@ -77,6 +78,7 @@ export {
   type SentChanges,
   sentChangesText,
   type SentOptions,
+  type SyncedState,
 } from "./sent-changes.ts";
 export {
   createSyncLog,

@@ -8,7 +8,14 @@ import { LocalFolderFailed } from "./local-folder.ts";
 import { EMPTY_LOCAL_SYNC_STATE, type LocalSyncState } from "./local-state.ts";
 import type { MemoryLocalFolder } from "./memory-local-folder.ts";
 import { type Changes, ServerFailed, ServerUnreachable, type ServerVault } from "./protocol.ts";
-import { receiveChanges } from "./receive-changes.ts";
+import { receiveChanges, type ReceiveOptions } from "./receive-changes.ts";
+import {
+  type KeepSent,
+  noSentChanges,
+  parseSentChanges,
+  type SentChanges,
+  sentChangesText,
+} from "./sent-changes.ts";
 import {
   deleteHere,
   deleteThere,
@@ -46,7 +53,7 @@ const pushedTo = async ({ remote, state }: World): Promise<Changes> =>
 /** Has `world` take in `changes`, all since its last sync by default, which may list neither side. */
 const receive = async (
   world: World,
-  options: { readonly changes?: Changes; readonly remote?: ServerVault } = {},
+  options: Partial<Pick<ReceiveOptions, "changes" | "remote" | "sent" | "keepSent">> = {},
 ) => {
   const known = new Map(world.known);
   const changes = options.changes ?? (await pushedTo(world));
@@ -59,6 +66,8 @@ const receive = async (
     state: world.state,
     known,
     changes,
+    ...(options.sent === undefined ? {} : { sent: options.sent }),
+    ...(options.keepSent === undefined ? {} : { keepSent: options.keepSent }),
   });
   return { ...received, known };
 };
@@ -506,6 +515,62 @@ describe("the folder changing under it", () => {
       received: [],
       rest: err(failed),
     });
+  });
+});
+
+describe("what was received, before the sync state holds it (下載過、但同步狀態還沒記下)", () => {
+  /** What the folder keeps, as text each time, and what a sync then finds. */
+  const keeping = () => {
+    const texts: string[] = [];
+    const keepSent: KeepSent = async (sent) => {
+      texts.push(sentChangesText(sent));
+      return ok(undefined);
+    };
+    const kept = (): SentChanges =>
+      parseSentChanges(texts.at(-1) ?? "") ?? panic("nothing was kept");
+    return { texts, keepSent, kept };
+  };
+
+  test("is kept in one go before the first file changes, and known though Kushi closes after", async () => {
+    const world = await syncedWorld({ "a.md": "甲", "b.md": "乙", "c.md": "丙" });
+    await writeThere(world.remote, "a.md", "甲改");
+    await writeThere(world.remote, "b.md", "乙改");
+    await deleteThere(world.remote, "c.md");
+    const { texts, keepSent, kept } = keeping();
+    const keptBefore: number[] = [];
+    const local: MemoryLocalFolder = {
+      ...world.local,
+      write: async (...args) => {
+        keptBefore.push(texts.length);
+        return world.local.write(...args);
+      },
+    };
+    const received = await receive({ ...world, local }, { sent: noSentChanges(), keepSent });
+    expect(received.rest).toEqual(ok(undefined));
+    expect(keptBefore).toEqual([1, 1]);
+    expect(texts).toHaveLength(1);
+    // Closed before the state was kept, and changed back there meanwhile.
+    await writeThere(world.remote, "a.md", "甲");
+    await writeThere(world.remote, "b.md", "乙再改");
+    await writeThere(world.remote, "c.md", "丙");
+
+    await fullSync({ ...world, sent: kept() });
+
+    const theirs = { "a.md": "甲", "b.md": "乙再改", "c.md": "丙" };
+    expect(world.local.files()).toEqual(theirs);
+    expect(await onServer(world.remote)).toEqual(theirs);
+  });
+
+  test("a push of what both sides held before is left to the full sync, not passed over", async () => {
+    const world = await syncedWorld({ "a.md": "甲" });
+    await writeThere(world.remote, "a.md", "甲改");
+    const sent = noSentChanges();
+    await receive(world, { sent });
+    await writeThere(world.remote, "a.md", "甲");
+
+    const { rest } = await receive(world, { sent });
+
+    expect(rest).toMatchObject({ error: { reason: "receivedBefore", path: "a.md" } });
   });
 });
 

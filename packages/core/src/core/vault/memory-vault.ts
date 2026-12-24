@@ -100,7 +100,9 @@ export const createMemoryVault = (
     files.set(path, { content: kept, version, modifiedAt });
     return version;
   };
-  for (const [path, content] of Object.entries(seed.files)) store(path, content);
+  // One time for all of them, so their order by time does not hang on how long this takes.
+  const seededAt = now();
+  for (const [path, content] of Object.entries(seed.files)) store(path, content, seededAt);
   let writesFail = false;
   /** What every write gives while writes fail (`failWrites`). */
   const writesFailNow = () => err(new VaultAccessFailed("writes fail in this memory vault"));

@@ -1,4 +1,4 @@
-// A checkbox in a note made a task, and back (#501).
+// A checkbox in a note made a task, and back (#501), and what follows what while the note is open (#502).
 import { act } from "react";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -263,4 +263,137 @@ test("a checkbox written where there was none can be a task, the tasks read then
   await expect.poll(tags).toEqual([undefined, "沒排日期"]);
   await saved(clock);
   expect(noteText(vault)).toMatch(/^正文\n- \[ \] 買票 \^t-/);
+});
+
+describe("a task line and its task, while the note is open", () => {
+  const DAILY = "日記/2026-12-23.md";
+  const task = (values: Parameters<typeof storedTask>[1] = {}, id = "t-a1") => ({
+    ...storedTask("買票", { day: "2026-12-23", ...values }),
+    id,
+  });
+  /** Today's daily note with `text`: the tasks of the day are listed above it, on the same page. */
+  const openDaily = async (text: string, tasks = [task()]) => {
+    const vault = vaultOf({
+      ".kushi/settings.json": JSON.stringify({
+        version: 1,
+        changedAt: "2026-12-20T09:00:00.000Z",
+        dailyNotes: { folder: "日記" },
+      }),
+      [DAILY]: text,
+      [taskStorePath]: tasksFileText(tasks),
+    });
+    const app = await openAppOn(vault, `/n/${encodeURIComponent("日記")}/2026-12-23.md`);
+    await expect.poll(tags).toContain("今天");
+    return { ...app, text: () => vault.textOf(DAILY) };
+  };
+  const shown = (index: number) => line(index).textContent;
+  /** Clicks the box drawn over the start of the line. */
+  const clickBox = async (index: number) => {
+    const mark = line(index).querySelector(".kushi-task-mark") ?? panic(`line ${index} has no box`);
+    const { width, right: gap } = getComputedStyle(mark, "::before");
+    const { right, top, bottom } = mark.getBoundingClientRect();
+    await mouse.click(right - parseFloat(gap) - parseFloat(width) / 2, (top + bottom) / 2);
+  };
+  const listed = () => page.getByRole("checkbox", { name: "買票" });
+  /** Gives the task listed above the note another title there. */
+  const renameAbove = async (title: string) => {
+    await userEvent.click(page.getByRole("button", { name: "買票，修改標題" }));
+    await userEvent.keyboard(`{Control>}a{/Control}${title}{Enter}`);
+  };
+
+  test("checked in the text it is done in the list above, and the other way around", async () => {
+    const { vault, clock, text } = await openDaily("- [ ] 買票 ^t-a1\n正文");
+    await clickBox(0);
+    await expect.element(listed()).toBeChecked();
+    await userEvent.click(listed());
+    expect(shown(0)).toBe("- [ ] 買票");
+    await userEvent.click(listed());
+    expect(shown(0)).toBe("- [x] 買票");
+    await saved(clock);
+    expect(text()).toBe("- [x] 買票 ^t-a1\n正文");
+    expect(changesOf(vault, "買票")).toEqual([
+      { status: "done" },
+      { status: "open" },
+      { status: "done" },
+    ]);
+  });
+
+  test("cancelled in the text, so is the task", async () => {
+    const { vault, clock } = await openDaily("- [ ] 買票 ^t-a1\n正文");
+    await caretOn(0);
+    await userEvent.keyboard("{Home}{ArrowLeft}{ArrowLeft}{ArrowLeft}{Delete}-");
+    await saved(clock);
+    expect(shown(0)).toBe("- [-] 買票");
+    expect(changesOf(vault, "買票")).toEqual([{ status: "cancelled" }]);
+  });
+
+  test("a title typed is one change of the task, once the caret leaves the line", async () => {
+    const { vault, clock } = await openDaily("- [ ] 買票 ^t-a1\n正文");
+    await caretOn(0);
+    await userEvent.keyboard("去東京");
+    await saved(clock);
+    expect(changesOf(vault, "買票")).toEqual([]);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => textsOf(".daily-tasks .task-title")).toEqual(["買票去東京"]);
+    await saved(clock);
+    expect(changesOf(vault, "買票")).toEqual([{ title: "買票去東京" }]);
+  });
+
+  test("a title typed is the task's when the note closes", async () => {
+    const { vault, clock, router } = await openDaily("- [ ] 買票 ^t-a1");
+    await caretOn(0);
+    await userEvent.keyboard("了");
+    await act(() => router.navigate({ to: "/tasks" }));
+    expect(taskGroups()).toEqual([["今天", "1", [["買票了", "今天"]]]]);
+    await saved(clock);
+    expect(changesOf(vault, "買票")).toEqual([{ title: "買票了" }]);
+  });
+
+  test("an emptied title leaves the task its own", async () => {
+    const { vault, clock } = await openDaily("- [ ] 買票 ^t-a1\n正文");
+    await caretOn(0);
+    await userEvent.keyboard("{Backspace}{Backspace}{ArrowDown}");
+    await saved(clock);
+    expect(changesOf(vault, "買票")).toEqual([]);
+    expect(textsOf(".daily-tasks .task-title")).toEqual(["買票"]);
+    expect(shown(0)).toBe("- [ ] ");
+  });
+
+  test("a title given above goes to the line, and to every other line of the task", async () => {
+    const { vault, clock, text } = await openDaily("- [ ] 買票 ^t-a1\n正文\n1. [ ] 買票 ^t-a1");
+    await caretOn(1);
+    await renameAbove("買車票");
+    expect([shown(0), shown(2)]).toEqual(["- [ ] 買車票", "1. [ ] 買車票"]);
+    await clickBox(2);
+    expect([shown(0), shown(2)]).toEqual(["- [x] 買車票", "1. [x] 買車票"]);
+    await saved(clock);
+    expect(text()).toBe("- [x] 買車票 ^t-a1\n正文\n1. [x] 買車票 ^t-a1");
+    expect(changesOf(vault, "買票")).toEqual([{ title: "買車票" }, { status: "done" }]);
+  });
+
+  test("undo takes back the check made here, the task's too, not the title given above since", async () => {
+    const { vault, clock } = await openDaily("- [ ] 買票 ^t-a1\n正文");
+    await clickBox(0);
+    await renameAbove("買車票");
+    await caretOn(1);
+    await userEvent.keyboard("{Control>}z{/Control}");
+    expect(shown(0)).toBe("- [ ] 買車票");
+    // Nothing before the check: what came from above is no step of its own.
+    await userEvent.keyboard("{Control>}z{/Control}");
+    expect(shown(0)).toBe("- [ ] 買車票");
+    await saved(clock);
+    expect(changesOf(vault, "買票")).toEqual([
+      { status: "done" },
+      { title: "買車票" },
+      { status: "open" },
+    ]);
+  });
+
+  test("a line whose state the vault's tasks do not have says theirs, when it is opened", async () => {
+    const { vault, clock, text } = await openDaily("- [ ] 舊的 ^t-a1", [task({ status: "done" })]);
+    await expect.poll(() => shown(0)).toBe("- [x] 買票");
+    await saved(clock);
+    expect(text()).toBe("- [x] 買票 ^t-a1");
+    expect(changesOf(vault, "買票")).toEqual([]);
+  });
 });

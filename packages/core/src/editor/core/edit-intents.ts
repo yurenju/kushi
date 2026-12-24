@@ -265,11 +265,18 @@ const isCheckbox = (text: string, titled = false): boolean => {
   return from !== undefined && (!titled || text.slice(from).trim() !== "");
 };
 
+/** A list item's marker, in a quote or not, and a box with nothing in it. */
+const EMPTY_BOX = /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[\](?:[ \t]|$)/;
+
+/** Whether `text` keeps the task it is linked to: a checkbox, or one whose box is being given another character. */
+const keepsTask = (text: string): boolean => isCheckbox(text) || EMPTY_BOX.test(text);
+
 /**
  * `lines`, which take the place of the lines from `start` to `end`, with the
  * tasks those were linked to. A task stays with its title: on the line that
  * keeps the start of it, or the one it all went to. A line that is no
- * checkbox any more is linked to none, and one pasted with an ID is.
+ * checkbox any more is linked to none, and one pasted with an ID is. While
+ * its box is empty it stays linked, so that `x` can be typed in it.
  */
 const withTaskLinks = (
   lines: readonly Line[],
@@ -285,8 +292,8 @@ const withTaskLinks = (
   const whole = start === end && last > 0 && !isCheckbox(before, true) && isCheckbox(start.text);
   const endsIn = whole ? start : start === end ? undefined : end;
   return lines.map((line, index) => {
-    if (!isCheckbox(line.text)) return line;
-    const first = index === 0 && !whole && isCheckbox(before + (start === end ? after : ""));
+    if (!keepsTask(line.text)) return line;
+    const first = index === 0 && !whole && keepsTask(before + (start === end ? after : ""));
     const taskLink =
       (first ? start.taskLink : undefined) ?? (index === last ? endsIn?.taskLink : undefined);
     return taskLink === undefined ? withLinkApart(line) : { ...line, taskLink };

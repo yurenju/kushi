@@ -262,3 +262,76 @@ describe("Ctrl+Enter", () => {
     expect(letThrough).toEqual([false, false, true, true, true]);
   });
 });
+
+describe("task lines aligned with their tasks", () => {
+  const TEXT = "- [ ] 買票 ^t-1\n正文";
+  const rename = (view: EditorView, title: string) =>
+    view.alignTaskLines(() => [{ line: 0, title }]);
+
+  test("the caret stays where it is, and undo passes the change over", async () => {
+    const { view } = mount(TEXT);
+    let changes = 0;
+    view.onTextChange(() => (changes += 1));
+    view.focus();
+    view.select(caret(1, 1));
+    await userEvent.keyboard("了");
+    rename(view, "買車票");
+    expect(view.text()).toBe("- [ ] 買車票 ^t-1\n正了文");
+    expect(changes).toBe(2);
+    expect(view.state().selection).toEqual(caret(1, 2));
+    expect(document.activeElement).toBe(view.element);
+    await userEvent.keyboard("{Control>}z{/Control}{Control>}z{/Control}");
+    expect(view.text()).toBe("- [ ] 買車票 ^t-1\n正文");
+  });
+
+  test("the page stays where it is, and an editor without the focus does not take it", () => {
+    const { view } = mount(`${TEXT}\n`.repeat(80));
+    view.element.blur();
+    window.scrollTo(0, 400);
+    rename(view, "買車票");
+    expect(window.scrollY).toBe(400);
+    expect(document.activeElement).not.toBe(view.element);
+  });
+
+  test("the line of the caret is one being typed on, as long as the editor has the focus", async () => {
+    const { view } = mount(TEXT);
+    view.element.blur();
+    let left = 0;
+    view.onLineLeft(() => (left += 1));
+    const typing = () => {
+      let lines: readonly number[] = [];
+      view.alignTaskLines((_, on) => {
+        lines = [...on];
+        return [];
+      });
+      return lines;
+    };
+    expect(typing()).toEqual([]);
+    view.focus();
+    view.select(caret(0, 6));
+    await view.settled();
+    expect(typing()).toEqual([0]);
+    await userEvent.keyboard("{ArrowRight}");
+    await view.settled();
+    expect(left).toBe(0);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => left).toBe(1);
+    expect(typing()).toEqual([1]);
+    view.element.blur();
+    expect(left).toBe(2);
+    expect(typing()).toEqual([]);
+  });
+
+  test.runIf(inChromium)("waits for a composition to end", async () => {
+    const { view } = mount(TEXT);
+    view.focus();
+    view.select(caret(1, 2));
+    await cdp().send("Input.imeSetComposition", { text: "ㄊ", selectionStart: 1, selectionEnd: 1 });
+    expect(view.composing()).toBe(true);
+    rename(view, "買車票");
+    expect(lineAt(view, 0).textContent).toBe("- [ ] 買票");
+    await cdp().send("Input.insertText", { text: "他" });
+    await view.settled();
+    expect(view.text()).toBe("- [ ] 買車票 ^t-1\n正文他");
+  });
+});

@@ -7,8 +7,14 @@ import {
   type Task,
   type TaskStatus,
 } from "@kushi/core/core/tasks/index.ts";
-import { checkboxOf, taskIdOfLine, taskLinesOf } from "@kushi/core/editor/core/index.ts";
-import type { EditorView, NoteTasks, TaskTag } from "../../editor/view/index.ts";
+import {
+  alignTaskLines,
+  checkboxOf,
+  type Matched,
+  taskIdOfLine,
+  taskLinesOf,
+} from "@kushi/core/editor/core/index.ts";
+import type { AlignTaskLines, EditorView, NoteTasks, TaskTag } from "../../editor/view/index.ts";
 import type { TaskStore } from "./task-store.ts";
 import { watchToday } from "./use-today.ts";
 
@@ -31,8 +37,15 @@ export type LineTaskChoice = {
 export type TasksOfNote = {
   /** For the editor's options. */
   readonly forEditor: NoteTasks;
-  /** Keeps what `view` shows of the tasks up to date, until the function returned is called. */
-  readonly follow: (view: EditorView) => () => void;
+  /** Keeps the task lines of `view` and their tasks the same, and what it shows of the tasks up to date. */
+  readonly follow: (view: EditorView) => Following;
+};
+
+/** An editor whose task lines and tasks are kept the same (`TasksOfNote.follow`). */
+export type Following = {
+  /** Has the title still being typed count too, for when nothing more is typed: the note is closing. */
+  readonly settle: () => void;
+  readonly stop: () => void;
 };
 
 const tagFor = ({ day, status }: Task, today: Day): TaskTag => {
@@ -52,6 +65,8 @@ export const createTasksOfNote = (options: {
   let view: EditorView | undefined;
   /** The tag the choice was last opened from. */
   let chosenFrom: HTMLElement | undefined;
+  /** What the lines and their tasks last both said. */
+  let matched: Matched = new Map();
 
   /** The task `id`, unless it is deleted or not there. */
   const taskOf = (id: string | undefined): Task | undefined =>
@@ -110,26 +125,79 @@ export const createTasksOfNote = (options: {
     },
     follow: (followed) => {
       view = followed;
+      matched = new Map();
+      /** Whether the tasks are as the vault has them now: until then a line may be ahead of them. */
+      let ready = false;
+      let aligning = false;
+      let stopped = false;
+
+      const alignWith =
+        (withTyped: boolean): AlignTaskLines =>
+        (note, typing) => {
+          const { file, off } = store.getSnapshot();
+          const lines = taskLinesOf(note);
+          if (stopped || aligning || off !== undefined || lines.length === 0) return [];
+          const aligned = alignTaskLines(lines, file, matched, withTyped ? new Set() : typing);
+          matched = aligned.matched;
+          // Each edit tells this editor too, which is about to be told by the lines.
+          aligning = true;
+          for (const { id, edit } of aligned.edits) store.change(id, edit);
+          aligning = false;
+          return aligned.lines;
+        };
+      const align = () => {
+        if (ready) followed.alignTaskLines(alignWith(false));
+      };
+      const settle = () => {
+        if (ready) followed.alignTaskLines(alignWith(true));
+      };
+      const readTasks = async () => {
+        await store.read();
+        ready = true;
+        align();
+      };
+
+      const hasTaskLines = () => taskLinesOf(followed.state().note).length > 0;
       const { note } = followed.state();
-      const notRead = store.getSnapshot().off?._tag === "NotRead";
+      const notRead = () => store.getSnapshot().off?._tag === "NotRead";
       const hasCheckbox = note.lines.some((_, line) => checkboxOf(note, line) !== undefined);
       // Most notes have nothing to do with tasks: opening one is one read.
-      if (taskLinesOf(note).length > 0 || (notRead && hasCheckbox)) void store.read();
+      if (hasTaskLines() || (notRead() && hasCheckbox)) void readTasks();
+      else ready = true;
       const closeIfGone = () => {
         if (chosenFrom === undefined || chosenFrom.isConnected) return;
         chosenFrom = undefined;
         openChoice(undefined);
       };
+      const onHidden = () => {
+        if (document.visibilityState === "hidden") settle();
+      };
+      // Before what writes everything then, which hears of it on the document too.
+      document.addEventListener("visibilitychange", onHidden, { capture: true });
       const stops = [
-        store.subscribe(followed.refreshTaskTags),
+        () => document.removeEventListener("visibilitychange", onHidden, { capture: true }),
+        store.subscribe(() => {
+          followed.refreshTaskTags();
+          align();
+        }),
         watchToday(clock, followed.refreshTaskTags),
-        followed.onTextChange(closeIfGone),
+        followed.onTextChange(() => {
+          closeIfGone();
+          // A task line pasted where there was none.
+          if (ready && notRead() && hasTaskLines()) void store.read();
+          align();
+        }),
+        followed.onLineLeft(align),
       ];
-      return () => {
-        for (const stop of stops) stop();
-        view = undefined;
-        if (chosenFrom !== undefined) openChoice(undefined);
-        chosenFrom = undefined;
+      return {
+        settle,
+        stop: () => {
+          stopped = true;
+          for (const stop of stops) stop();
+          view = undefined;
+          if (chosenFrom !== undefined) openChoice(undefined);
+          chosenFrom = undefined;
+        },
       };
     },
   };

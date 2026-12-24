@@ -132,6 +132,14 @@ describe("editing", () => {
     expect(shown(state)).toEqual(shown(at(after)));
   });
 
+  test("another character typed in the box, over none, leaves the ID", () => {
+    const emptied = applyEditIntent(at(raw, caret(0, 4)), { _tag: "DeleteBackward" }).state;
+    expect(shown(emptied)).toEqual(["- [] 買票"]);
+    expect(taskLinesOf(emptied.note)).toEqual([]);
+    const typed = applyEditIntent(emptied, { _tag: "InsertText", text: "x" }).state;
+    expect(textOf(typed)).toBe("- [x] 買票 ^t-a1");
+  });
+
   test("a line copied whole takes its ID along, part of one does not", () => {
     const text = `甲\n  ${raw}\n乙`;
     expect(selectedText(at(text, range(1, 0, 10)))).toBe(`  ${raw}`);
@@ -191,15 +199,25 @@ describe("the task lines of a note", () => {
     expect(textOf(undo(history)?.edit.state ?? state)).toBe("甲\n- [x] 買票 ^t-a1");
   });
 
-  test("undo of the check itself still takes it back", () => {
+  test("undo of the check itself takes only that back, not the title changed since", () => {
     const start = at("- [ ] 買票 ^t-a1", caret(0, 8));
     const checked = applyEditIntent(start, { _tag: "ToggleTask", line: 0 });
     let history = recordEdit(emptyHistory, start, checked, "alone", 0);
     const { replaced } = setTaskLines(checked.state, [{ line: 0, title: "買車票" }]);
     history = withLineReplaced(history, replaced);
-    expect(textOf(undo(history)?.edit.state ?? start)).toBe("- [ ] 買票 ^t-a1");
     const undone = undo(history);
+    expect(undone && textOf(undone.edit.state)).toBe("- [ ] 買車票 ^t-a1");
     expect(undone && textOf(redo(undone.history)?.edit.state ?? start)).toBe("- [x] 買車票 ^t-a1");
+  });
+
+  test("a copy that followed the check stays checked when the check is undone", () => {
+    const start = at("- [ ] 買票 ^t-a1\n- [ ] 買票 ^t-a1", caret(0, 8));
+    const checked = applyEditIntent(start, { _tag: "ToggleTask", line: 0 });
+    const history = recordEdit(emptyHistory, start, checked, "alone", 0);
+    const { replaced } = setTaskLines(checked.state, [{ line: 1, status: "done" }]);
+    const undone = undo(withLineReplaced(history, replaced));
+    // The one line taken back is what tells the task, which the other follows.
+    expect(undone && textOf(undone.edit.state)).toBe("- [ ] 買票 ^t-a1\n- [x] 買票 ^t-a1");
   });
 });
 

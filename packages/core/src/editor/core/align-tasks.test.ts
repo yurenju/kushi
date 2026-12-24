@@ -97,6 +97,8 @@ describe("what a line and its task come to", () => {
     const left = align(typing.text, typing.file, typing.matched);
     expect(left.text).toBe("- [x] 丙 ^t-1");
     expect(left.edits).toEqual([{ title: "甲乙" }, { title: "丙" }]);
+    // Nothing known to have matched: what the line says is no change of it.
+    expect(align("- [ ] 乙 ^t-1", store("甲"), new Map(), [0]).text).toBe("- [ ] 甲 ^t-1");
   });
 });
 

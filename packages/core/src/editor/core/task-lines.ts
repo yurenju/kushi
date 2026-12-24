@@ -8,7 +8,7 @@ import type { TaskStatus } from "../../core/tasks/index.ts";
 import { panic } from "../../lib/result/index.ts";
 import type { Edit, EditorState } from "./edit-intents.ts";
 import type { History } from "./history.ts";
-import { boxCharOf, taskTextFrom } from "./line-description.ts";
+import { boxCharOf, taskStateOf, taskTextFrom } from "./line-description.ts";
 import { taskBoxOf } from "./list-editing.ts";
 import { type Line, lineAt, type NoteText, parseNoteText } from "./note-text.ts";
 import { scanBlocks } from "./blocks.ts";
@@ -140,26 +140,70 @@ const withSelectionInside = ({ note, selection }: EditorState): EditorState => {
   };
 };
 
+/** What the line `text` says as a checkbox; undefined when it has no box, as while that is being edited. */
+const saidBy = (text: string): Checkbox | undefined => {
+  const from = taskTextFrom(text);
+  return from === undefined
+    ? undefined
+    : { title: titleOf(text), status: taskStateOf(text.slice(0, from).trimEnd().at(-2)) };
+};
+
+/** `line` with what the replacement of `old` by `now` changed, where it said the same as `old`. */
+const alsoChanged = (line: Line, old: Line, now: Line): Line => {
+  const [says, before, after] = [saidBy(line.text), saidBy(old.text), saidBy(now.text)];
+  if (says === undefined || before === undefined || after === undefined) return line;
+  const title = says.title === before.title && after.title !== before.title;
+  const status = says.status === before.status && after.status !== before.status;
+  return lineSaying(line, {
+    ...(title ? { title: after.title } : {}),
+    ...(status ? { status: after.status } : {}),
+  });
+};
+
 /**
  * `history` with each line of `replaced` in the place of the one it
  * replaced, in every state it goes back or forward to: undoing an edit does
- * not undo what was changed elsewhere meanwhile. A line the edit itself
- * changed is another line before it, and stays as it was.
+ * not undo what was changed elsewhere meanwhile. A task line the edit itself
+ * changed takes over what the edit left alone: undoing a check keeps the
+ * title given to the task since.
  */
 export const withLineReplaced = (history: History, replaced: ReplacedLines): History => {
   if (replaced.size === 0) return history;
+  const now = new Map(replaced);
+  /** The lines `to` that a step made of the lines `from`, or the other way around, take over what those did. */
+  const takeOver = (from: readonly Line[], to: readonly Line[]) => {
+    for (const line of to) {
+      if (line.taskLink === undefined || now.has(line)) continue;
+      const old = from.find((one) => one.taskLink === line.taskLink && now.has(one));
+      const its = old === undefined ? undefined : now.get(old);
+      if (old !== undefined && its !== undefined) now.set(line, alsoChanged(line, old, its));
+    }
+  };
+  // From the present outwards, so that what one state takes over reaches the next.
+  const changedLines = ({ before, after, change }: History["undo"][number]) => ({
+    before: before.note.lines.slice(change.from, change.from + change.removed),
+    after: after.note.lines.slice(change.from, change.from + change.inserted),
+  });
+  for (const step of history.undo.toReversed()) {
+    const { before, after } = changedLines(step);
+    takeOver(after, before);
+  }
+  for (const step of history.redo.toReversed()) {
+    const { before, after } = changedLines(step);
+    takeOver(before, after);
+  }
   const states = new Map<EditorState, EditorState>();
   const inState = (state: EditorState): EditorState => {
     const known = states.get(state);
     if (known !== undefined) return known;
-    const now = state.note.lines.some((line) => replaced.has(line))
+    const next = state.note.lines.some((line) => now.has(line))
       ? withSelectionInside({
-          note: { lines: state.note.lines.map((line) => replaced.get(line) ?? line) },
+          note: { lines: state.note.lines.map((line) => now.get(line) ?? line) },
           selection: state.selection,
         })
       : state;
-    states.set(state, now);
-    return now;
+    states.set(state, next);
+    return next;
   };
   const inSteps = (steps: History["undo"]) =>
     steps.map((step) => ({ ...step, before: inState(step.before), after: inState(step.after) }));

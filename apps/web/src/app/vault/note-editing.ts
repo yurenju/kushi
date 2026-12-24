@@ -329,7 +329,7 @@ export const editAndSave = (
   const start = handed?.start ?? opened.text;
   let view = mountEditor(host, handed?.text ?? opened.text, editorOptions());
   let hideInDev = showInDev(view);
-  let unfollowTasks = tasks.follow(view);
+  let followingTasks = tasks.follow(view);
   let saved = handed?.saved ?? opened.saved;
   /**
    * The text a move's link rewrites made of the note with nothing else not
@@ -366,11 +366,11 @@ export const editAndSave = (
     const { focus } = view.state().selection;
     unsubscribe();
     hideInDev();
-    unfollowTasks();
+    followingTasks.stop();
     view.destroy();
     view = mountEditor(host, text, editorOptions());
     hideInDev = showInDev(view);
-    unfollowTasks = tasks.follow(view);
+    followingTasks = tasks.follow(view);
     unsubscribe = view.onTextChange(autosave.changed);
     if (!focused) return;
     view.focus();
@@ -718,9 +718,11 @@ export const editAndSave = (
     removeOpenNote();
     stopChecking();
     links.close();
+    // A title being typed is its task's now; it may also bring the line another.
+    followingTasks.settle();
     unsubscribe();
     hideInDev();
-    unfollowTasks();
+    followingTasks.stop();
     closedWith = view.text();
     view.destroy();
     keepForNextEditor();

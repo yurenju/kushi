@@ -19,6 +19,7 @@ import {
   isCollapsed,
   lineText,
   linkTask,
+  type NoteText,
   type Position,
   positionAfter,
   positionBefore,
@@ -31,9 +32,12 @@ import {
   selectedText,
   serializeNoteText,
   setSelection,
+  setTaskLines,
   stepInHangingText,
   taskBoxOf,
+  type TaskLineChange,
   undo,
+  withLineReplaced,
 } from "@kushi/core/editor/core/index.ts";
 import { createCaret, type TypingArea } from "./caret.ts";
 import { type Composition, endComposition, startComposition } from "./composition.ts";
@@ -92,6 +96,19 @@ export type EditorView = {
    * none: an undo step of its own (see `NoteTasks.linkMoved`).
    */
   readonly linkTask: (line: number, id: string | undefined) => void;
+  /**
+   * Has the note's task lines say what `align` gives for them, as their
+   * tasks do: no undo step, the caret and the page staying where they are.
+   * `align` is given the lines whose title is still being typed. Made at
+   * once, or during a composition once it ends.
+   */
+  readonly alignTaskLines: (align: AlignTaskLines) => void;
+  /**
+   * Calls `listener` once no more is typed on a line for now: the caret goes
+   * to another line, or the focus leaves the editor. Returns a function that
+   * unsubscribes.
+   */
+  readonly onLineLeft: (listener: () => void) => () => void;
   /** Draws again what `NoteTasks.tagOf` says after each task line: the tasks changed, or the day did. */
   readonly refreshTaskTags: () => void;
   /** The line `tag`, one of those `NoteTasks.choose` was given, is on; undefined once it is gone. */
@@ -131,6 +148,12 @@ export type EditorView = {
   readonly settled: () => Promise<void>;
   readonly destroy: () => void;
 };
+
+/** What task lines of `note` are to say, those in `typing` still being typed (see `EditorView.alignTaskLines`). */
+export type AlignTaskLines = (
+  note: NoteText,
+  typing: ReadonlySet<number>,
+) => readonly TaskLineChange[];
 
 /** What the editor needs to know of the tasks its task lines are linked to. */
 export type NoteTasks = {
@@ -394,11 +417,11 @@ export const mountEditor = (
   };
 
   /** Edits from outside waiting for a composition to end. */
-  const waiting: ((text: string) => readonly Replacement[])[] = [];
+  const waiting: (() => void)[] = [];
 
   const replace = (replacementsFor: (text: string) => readonly Replacement[]) => {
     if (composition !== undefined) {
-      waiting.push(replacementsFor);
+      waiting.push(() => replace(replacementsFor));
       return;
     }
     const replacements = replacementsFor(serializeNoteText(state.note));
@@ -419,6 +442,38 @@ export const mountEditor = (
     state = edit.state;
     drawChange(edit.change, showWhereverFocused);
     textChanged();
+  };
+
+  /** The line being typed on: the caret's, while the editor has the focus. */
+  const typingLine = ({ selection } = state): number | undefined =>
+    element.contains(document.activeElement) ? selection.focus.line : undefined;
+
+  const alignTaskLines = (align: AlignTaskLines) => {
+    if (composition !== undefined) {
+      waiting.push(() => alignTaskLines(align));
+      return;
+    }
+    const before = syncedState();
+    const typing = typingLine(before);
+    const changes = align(before.note, new Set(typing === undefined ? [] : [typing]));
+    if (changes.length === 0) return;
+    const edit = setTaskLines(before, changes);
+    history = withLineReplaced(history, edit.replaced);
+    state = edit.state;
+    drawChange(edit.change, showWhereverFocused);
+    textChanged();
+  };
+
+  const lineLeftListeners = new Set<() => void>();
+  let lastTypingLine: number | undefined;
+  const tellLineLeft = () => {
+    // Drawing while the pointer places the caret would move the text under it.
+    if (composition !== undefined || pressing) return;
+    const now = typingLine();
+    if (now === lastTypingLine) return;
+    const left = lastTypingLine !== undefined;
+    lastTypingLine = now;
+    if (left) for (const listener of lineLeftListeners) listener();
   };
 
   /** The tag after the caret's line, with the line. */
@@ -593,11 +648,15 @@ export const mountEditor = (
       pressing = false;
       // A press that was taken over (Cmd+click on a link) may leave the
       // selection outside the editor: then there is nothing to show.
-      if (composition !== undefined || readDomSelection(element) === undefined) return;
+      if (composition !== undefined || readDomSelection(element) === undefined) {
+        tellLineLeft();
+        return;
+      }
       state = syncedState();
       settleSelection();
       followIfTyped(false);
       checkAfterInput([]);
+      tellLineLeft();
     },
     onMarkerPress: (position, extend) => {
       // A task's box only checks or unchecks it: the caret and the focus stay where they are.
@@ -626,6 +685,7 @@ export const mountEditor = (
         followIfTyped(!pressedLast);
         followsCompositionEnd = false;
       }
+      tellLineLeft();
       handled();
     },
     onCompositionStart: () => {
@@ -649,7 +709,8 @@ export const mountEditor = (
       drawChange(ended.redraw, () => showSelection(changed));
       followIfTyped(followsCompositionEnd);
       if (changed) textChanged();
-      for (const replacementsFor of waiting.splice(0)) replace(replacementsFor);
+      for (const run of waiting.splice(0)) run();
+      tellLineLeft();
       handled();
     },
   });
@@ -661,6 +722,10 @@ export const mountEditor = (
     select({ anchor: urlEnd, focus: urlEnd });
   });
   const onFocusChange = () => caret.update();
+  const onBlur = () => {
+    caret.update();
+    tellLineLeft();
+  };
   /**
    * Whether a mouse button, any of them, is going down on the editor: the
    * focus this brings comes before the browser is done with the mousedown.
@@ -672,9 +737,10 @@ export const mountEditor = (
   const onFocus = () => {
     if (mouseGoingDown || element.matches(":active")) caret.update();
     else showSelection();
+    tellLineLeft();
   };
   element.addEventListener("focus", onFocus);
-  element.addEventListener("blur", onFocusChange);
+  element.addEventListener("blur", onBlur);
   const onPress = () => {
     pressedLast = true;
   };
@@ -758,6 +824,11 @@ export const mountEditor = (
     select,
     replace,
     linkTask: linkLine,
+    alignTaskLines,
+    onLineLeft: (listener) => {
+      lineLeftListeners.add(listener);
+      return () => lineLeftListeners.delete(listener);
+    },
     refreshTaskTags: () => refreshTaskTags(),
     lineOfTaskTag,
     canChooseTask: () => composition === undefined && tagAtCaret() !== undefined,
@@ -784,7 +855,7 @@ export const mountEditor = (
       detachLinkTapping();
       detachLinkPreview();
       element.removeEventListener("focus", onFocus);
-      element.removeEventListener("blur", onFocusChange);
+      element.removeEventListener("blur", onBlur);
       element.removeEventListener("mousedown", onPress, { capture: true });
       element.removeEventListener("keydown", onKey, { capture: true });
       element.removeEventListener("keyup", onKeyUp);
@@ -794,6 +865,7 @@ export const mountEditor = (
       element.removeEventListener("click", onClick);
       caret.destroy();
       textListeners.clear();
+      lineLeftListeners.clear();
       container.remove();
     },
   };

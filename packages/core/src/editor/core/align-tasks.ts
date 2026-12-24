@@ -46,9 +46,9 @@ const settle = <Value>(inLines: readonly Value[], inTask: Value, matched: Value 
 /**
  * How `lines`, the task lines of a note, and the tasks of `file` come to say
  * the same. The title and the status are settled apart. Nothing is known to
- * have matched before for a task not in `matched`: then its lines follow it.
- * The titles of the lines in `typing` are left for later, and count as not
- * matched. A line whose task is deleted, or not there, is only text.
+ * have matched before for a task not in `matched`: then its lines follow it
+ * at once. The titles of the lines in `typing` are otherwise left for later,
+ * and count as not matched. A line whose task is deleted, or not there, is only text.
  */
 export const alignTaskLines = (
   lines: readonly TaskLine[],
@@ -66,7 +66,9 @@ export const alignTaskLines = (
     const its = lines.filter((line) => line.id === id);
     const before = matched.get(id);
 
-    const settled = its.filter(({ line }) => !typing.has(line));
+    const waiting = (line: TaskLine) => before !== undefined && typing.has(line.line);
+
+    const settled = its.filter((line) => !waiting(line));
     const typed = settled.flatMap((line) => cleanTitle(line.title) ?? []);
     const taskTitle = cleanTitle(task.title) ?? task.title;
     const title = settle(typed, taskTitle, before?.title);
@@ -90,9 +92,7 @@ export const alignTaskLines = (
       changes.set(line.line, { ...changes.get(line.line), status: status.value });
     }
 
-    const waits = its.some(
-      (line) => typing.has(line.line) && cleanTitle(line.title) !== title.value,
-    );
+    const waits = its.some((line) => waiting(line) && cleanTitle(line.title) !== title.value);
     now.set(id, {
       title: waits ? (before?.title ?? title.value) : title.value,
       status: status.value,

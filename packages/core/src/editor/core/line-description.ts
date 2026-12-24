@@ -234,7 +234,7 @@ const BOX_CHARS: Readonly<Record<TaskState, readonly [string, ...string[]]>> = {
 const STATES: readonly TaskState[] = ["open", "done", "cancelled"];
 
 /** The state of a task, as the one character in its box says. */
-const taskStateOf = (inside: string | undefined): TaskState =>
+export const taskStateOf = (inside: string | undefined): TaskState =>
   STATES.find((state) => inside !== undefined && BOX_CHARS[state].includes(inside)) ??
   panic(`a task box holds ${JSON.stringify(inside)}, which TASK_BOX should not accept`);
 

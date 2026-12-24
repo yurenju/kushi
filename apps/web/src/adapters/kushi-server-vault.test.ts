@@ -77,6 +77,33 @@ describe("watching a vault on a Kushi server", () => {
   });
 });
 
+describe("whether a vault on a Kushi server has a change on its way", () => {
+  test("while a write waits for the server's answer, told of as it starts and ends, not while the list is asked for", async () => {
+    const server = createMemoryServerVault({ files: { "a.md": "一" } });
+    const { promise: held, resolve: letThrough } = Promise.withResolvers<void>();
+    const vault = kushiServerVault("日記本", {
+      ...server,
+      write: async (...args) => {
+        await held;
+        return server.write(...args);
+      },
+    });
+    const told: boolean[] = [];
+    vault.remote.subscribe(() => told.push(vault.remote.transferring()));
+    await vault.listTree();
+    const read = await vault.readNote(notePath("a.md"));
+    const { version } = read._tag === "Ok" ? read.value : panic("a.md is not readable", read.error);
+    expect(told.length).toBeGreaterThan(0);
+    expect(told).not.toContain(true);
+
+    const writing = vault.writeNote(notePath("a.md"), "二", version);
+    await vi.waitFor(() => expect(told.at(-1)).toBe(true));
+    letThrough();
+    expect((await writing)._tag).toBe("Ok");
+    expect(told.at(-1)).toBe(false);
+  });
+});
+
 describe("watching a vault while this device moves", () => {
   test("does not tell of this device's own move, nor of the links it rewrote", async () => {
     const server = createMemoryServerVault({

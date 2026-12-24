@@ -1466,6 +1466,53 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
     return server.deleteFile(notePath(raw), read.value.version);
   };
 
+  test("what the server pushes is on its way until it is in the folder", async () => {
+    const { memory, server } = pushingServer({ "a.md": "甲" });
+    const folder = await newFolder();
+    const { promise: held, resolve: letThrough } = Promise.withResolvers<void>();
+    const tab = await openTab(folder, {
+      ...server,
+      read: async (path) => {
+        if (path === "手機.md") await held;
+        return server.read(path);
+      },
+    });
+    await idle(folder, tab);
+    expect(tab.vault.remote.transferring()).toBe(false);
+
+    await memory.asDevice("手機").create(notePath("手機.md"), encodeUtf8("來了"));
+    await until(tab.vault, () => tab.vault.remote.transferring());
+    letThrough();
+    await until(tab.vault, () => !tab.vault.remote.transferring());
+  });
+
+  test("back online, it is so from the server's first answer, while what waited is still being sent", async () => {
+    const { memory, server } = pushingServer({ "a.md": "甲" });
+    const folder = await newFolder();
+    const line = { cut: false };
+    const { promise: held, resolve: letThrough } = Promise.withResolvers<void>();
+    const tab = await openTab(folder, {
+      ...server,
+      list: async () => (line.cut ? err(new ServerUnreachable("offline")) : server.list()),
+      write: async (...args) => {
+        if (line.cut) return err(new ServerUnreachable("offline"));
+        await held;
+        return server.write(...args);
+      },
+    });
+    line.cut = true;
+    await save(tab.vault, "a.md", "甲改");
+    await until(tab.vault, () => !tab.vault.remote.online() && !tab.vault.remote.syncing());
+
+    line.cut = false;
+    tab.vault.remote.retryNow?.();
+    await until(tab.vault, () => tab.vault.remote.online());
+    expect(tab.vault.remote.pending()).toBe(1);
+    letThrough();
+    await until(tab.vault, () => tab.vault.remote.pending() === 0);
+    expect(await textOn(memory, "a.md")).toBe("甲改");
+  });
+
   test("a note saved is synced alone, its push coming back included", async () => {
     const { memory, server, fullSyncs, pushed } = pushingServer({ "a.md": "甲" });
     const folder = await newFolder();

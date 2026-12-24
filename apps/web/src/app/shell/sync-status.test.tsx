@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, test } from "vitest";
 import { type Locator, page, userEvent } from "vitest/browser";
+import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import type { UnsyncedFile } from "@kushi/core/sync/index.ts";
 import { createImportRun, ImportRunContext } from "../vault/import-progress.ts";
 import type { RemoteView } from "../vault/remote-status.ts";
@@ -18,6 +19,7 @@ const remote = (overrides: Partial<RemoteView>): RemoteView => ({
   online: true,
   pending: 0,
   syncing: false,
+  transferring: false,
   lastSynced: undefined,
   server: "https://kushi.example.com",
   offlineAccess: "folder",
@@ -26,23 +28,37 @@ const remote = (overrides: Partial<RemoteView>): RemoteView => ({
   ...overrides,
 });
 
+/** Renders the sync status of the vault 日常, `show` giving it another view. */
+const renderStatus = (view: RemoteView, onOpenFile: (path: string) => void = () => undefined) => {
+  const clock = createManualClock();
+  const importRun = createImportRun();
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const show = (next: RemoteView): void =>
+    act(() =>
+      root.render(
+        <ImportRunContext value={importRun}>
+          <SyncStatus vaultName="日常" remote={next} clock={clock} onOpenFile={onOpenFile} />
+        </ImportRunContext>,
+      ),
+    );
+  show(view);
+  unmounts.push(() => act(() => root.unmount()));
+  return { show, pass: (ms: number): void => act(() => clock.advance(ms)) };
+};
+
+/** The status as it reads; undefined while there is none. */
+const statusText = () => document.querySelector(".sync-status")?.textContent;
+
 /**
  * Renders the sync status of the vault 日常 and opens its details, the
  * status named `status`; gives the files opened.
  */
 const openDetails = async (view: RemoteView, status: RegExp = /沒同步|同步失敗/) => {
   const opened: string[] = [];
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  act(() =>
-    root.render(
-      <ImportRunContext value={createImportRun()}>
-        <SyncStatus vaultName="日常" remote={view} onOpenFile={(path) => opened.push(path)} />
-      </ImportRunContext>,
-    ),
-  );
-  unmounts.push(() => act(() => root.unmount()));
+  const { pass } = renderStatus(view, (path) => opened.push(path));
+  pass(2000);
   await userEvent.click(page.getByRole("button", { name: status }));
   return { opened, details: page.getByRole("dialog", { name: "同步狀態" }) };
 };
@@ -58,10 +74,84 @@ const failed = (path: string): UnsyncedFile => ({
   reason: { _tag: "ServerFailed", status: 500 },
 });
 
+describe("when the status is there", () => {
+  test("not while synced", () => {
+    renderStatus(remote({}));
+    expect(statusText()).toBeUndefined();
+  });
+
+  test("changes on their way or waiting to go: once they took 2 seconds, until they are through", () => {
+    for (const changing of [{ transferring: true }, { pending: 1 }]) {
+      const { show, pass } = renderStatus(remote(changing));
+      pass(1999);
+      expect(statusText()).toBeUndefined();
+      pass(1);
+      expect(statusText()).toBe("同步中");
+      show(remote({}));
+      expect(statusText()).toBeUndefined();
+      for (const unmount of unmounts.splice(0)) unmount();
+    }
+  });
+
+  test("each change is given its own 2 seconds", () => {
+    const { show, pass } = renderStatus(remote({ pending: 1 }));
+    pass(1500);
+    show(remote({}));
+    show(remote({ pending: 1 }));
+    pass(1500);
+    expect(statusText()).toBeUndefined();
+    pass(500);
+    expect(statusText()).toBe("同步中");
+  });
+
+  test("the two sides only compared: once that took 10 seconds", () => {
+    const { show, pass } = renderStatus(remote({ syncing: true }));
+    pass(9999);
+    expect(statusText()).toBeUndefined();
+    pass(1);
+    expect(statusText()).toBe("同步中");
+    show(remote({}));
+    expect(statusText()).toBeUndefined();
+  });
+
+  test("back online with changes to send: at once, in place of 離線", () => {
+    const { show } = renderStatus(remote({ online: false, pending: 2 }));
+    expect(statusText()).toBe("離線 · 2 筆待送");
+    show(remote({ pending: 2 }));
+    expect(statusText()).toBe("同步中");
+    show(remote({ pending: 1, syncing: true }));
+    expect(statusText()).toBe("同步中");
+    show(remote({ syncing: true }));
+    expect(statusText()).toBeUndefined();
+    show(remote({ pending: 1 }));
+    expect(statusText()).toBeUndefined();
+  });
+
+  test("back online with nothing to send: gone", () => {
+    const { show } = renderStatus(remote({ online: false }));
+    expect(statusText()).toBe("離線");
+    show(remote({ syncing: true }));
+    expect(statusText()).toBeUndefined();
+  });
+
+  test("well again while its details are open: until they are closed", async () => {
+    const { show } = renderStatus(remote({ online: false }));
+    await userEvent.click(page.getByRole("button", { name: "離線" }));
+    await expect.element(page.getByRole("dialog", { name: "同步狀態" })).toBeVisible();
+
+    show(remote({}));
+    expect(statusText()).toBe("已同步");
+    await expect.element(page.getByText("「日常」已同步")).toBeVisible();
+
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(statusText).toBeUndefined();
+  });
+});
+
 describe("the details of a sync of 20 files or more", () => {
   test("a progress bar and how many files have gone", async () => {
     const { details } = await openDetails(
-      remote({ syncing: true, transfer: { done: 5, total: 20 } }),
+      remote({ syncing: true, transferring: true, transfer: { done: 5, total: 20 } }),
       /^同步中/,
     );
 

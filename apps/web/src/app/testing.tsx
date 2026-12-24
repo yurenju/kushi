@@ -260,6 +260,14 @@ export const addressOf = (router: ReturnType<typeof createAppRouter>): string =>
   decodeURIComponent(router.state.location.pathname);
 
 /**
+ * How the open vault's sync stands (`SyncState`'s tag), told at once: the
+ * top bar shows nothing while Synced, and waits before it says 同步中.
+ * Undefined with no vault open, or one on this computer.
+ */
+export const syncState = (): string | undefined =>
+  document.querySelector<HTMLElement>(".app-shell")?.dataset["sync"];
+
+/**
  * Unmounts every app `renderApp` rendered and empties the page, so no
  * listener an app left on `window` or `document` reaches the next test.
  */

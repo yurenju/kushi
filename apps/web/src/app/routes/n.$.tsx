@@ -114,6 +114,8 @@ type VaultServices = {
   ) => void;
   /** The vault's files as last listed, for the editor's link suggestions. */
   readonly linkFiles: LinkFiles;
+  /** Whether those are only as the vault was last known (`VaultListing.provisional`). */
+  readonly filesProvisional: () => boolean;
   /** Adds the note's check for when the person comes back to Kushi; returns a function that removes it. */
   readonly checkOnComingBack: (check: ComingBackCheck) => () => void;
   /** Leaves the open note for the main area's 「從左邊選一篇筆記。」. */
@@ -253,6 +255,7 @@ const editAndSave = (
     relistVault,
     noteWritten,
     linkFiles,
+    filesProvisional,
     checkOnComingBack,
     leave,
     open,
@@ -267,6 +270,7 @@ const editAndSave = (
   const opened = openForEditing(path, file);
   const links = createLinkOpener({
     files: linkFiles,
+    provisional: filesProvisional,
     writer: () => path,
     open: (to) => void openAfterComposing(to),
     notices,
@@ -581,6 +585,7 @@ const NoteEditor = (props: {
         noteWritten: (at, version, modifiedAt = clock.now().getTime()) =>
           listing.written(at, modifiedAt, version),
         linkFiles: { current: listing.files, onChange: listing.subscribe },
+        filesProvisional: listing.provisional,
         checkOnComingBack: comingBack.checkNote,
         leave: () => void router.navigate({ to: "/" }),
         open: (at) => void router.navigate({ to: "/n/$", params: { _splat: at } }),

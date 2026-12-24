@@ -146,7 +146,7 @@ test("a first listing that fails leaves the vault as last known", async () => {
   walked();
   await listed;
   expect(names()).toEqual(["舊.md"]);
-  expect([listing.failed(), listing.provisional()]).toEqual([false, true]);
+  expect([listing.failed(), listing.provisional()]).toEqual([true, true]);
 });
 
 test("a first listing that failed gives way to the vault as last known", async () => {
@@ -156,5 +156,5 @@ test("a first listing that failed gives way to the vault as last known", async (
   expect(listing.failed()).toBe(true);
   known();
   await expect.poll(names).toEqual(["舊.md"]);
-  expect([listing.failed(), listing.provisional()]).toEqual([false, true]);
+  expect([listing.failed(), listing.provisional()]).toEqual([true, true]);
 });

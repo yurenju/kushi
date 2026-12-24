@@ -23,13 +23,13 @@ import { match, panic } from "@kushi/core/lib/result/index.ts";
  * adapter.
  */
 export type VaultListing = {
-  /** The tree as the file tree shows it; undefined until the vault is first listed. */
+  /** The tree as the file tree shows it; undefined until there is a listing, or what it was last known to hold. */
   readonly tree: () => readonly VaultEntry[] | undefined;
-  /** Every file, for the link suggestions; undefined until the vault is first listed. */
+  /** Every file, for the link suggestions; undefined as `tree` is. */
   readonly files: () => VaultFiles | undefined;
-  /** Every file with when it was last modified and its version, for the note list; undefined until the vault is first listed. */
+  /** Every file with when it was last modified and its version, for the note list; undefined as `tree` is. */
   readonly noteListFiles: () => readonly VaultFile[] | undefined;
-  /** Every folder, those with no notes included, for the note list; undefined until the vault is first listed. */
+  /** Every folder, those with no notes included, for the note list; undefined as `tree` is. */
   readonly folders: () => readonly NotePath[] | undefined;
   /**
    * Whether all this is only as the vault was last known, its first listing
@@ -37,11 +37,17 @@ export type VaultListing = {
    * remembered is to be forgotten for it, nor said to be gone.
    */
   readonly provisional: () => boolean;
-  /** Whether the vault could not be listed, and never was yet: there is nothing to show until it is. */
+  /**
+   * Resolves once the first listing ended, failed or not: what is about to
+   * act on every file there waits for it while `provisional`.
+   */
+  readonly firstEnded: Promise<void>;
+  /** Whether the vault could not be listed, and never was yet: there is at most what it was last known to hold. */
   readonly failed: () => boolean;
   /**
    * Calls `listener` each time a listing is done, and when what the vault was
-   * last known to hold is there before the first is. Returns a function that unsubscribes. */
+   * last known to hold is there before the first is. Returns a function that unsubscribes.
+   */
   readonly subscribe: (listener: () => void) => () => void;
   /**
    * Calls `listener` each time `noteListFiles`, `folders` or `failed` changes: a listing
@@ -74,6 +80,7 @@ export const createVaultListing = (vault: Vault): VaultListing => {
       }
     | undefined;
   let failed = false;
+  const { promise: firstEnded, resolve: endFirst } = Promise.withResolvers<void>();
   const listeners = new Set<() => void>();
   const noteListListeners = new Set<() => void>();
   let started = 0;
@@ -90,7 +97,6 @@ export const createVaultListing = (vault: Vault): VaultListing => {
       return write === undefined ? file : { ...file, modifiedAt: write.at, version: write.version };
     });
   const show = (entries: readonly VaultEntry[]) => {
-    failed = false;
     const tree = visibleTree(entries);
     listed = {
       tree,
@@ -114,16 +120,18 @@ export const createVaultListing = (vault: Vault): VaultListing => {
     match(result, {
       Ok: ({ value }) => {
         shown = listing;
+        failed = false;
         for (const [path, { during }] of writes) if (during < listing) writes.delete(path);
         show(value);
       },
       // Nothing to list now; the last listing stays, if there is one.
       Err: () => {
-        if (listed !== undefined || failed) return;
+        if (shown > 0 || failed) return;
         failed = true;
         for (const listener of noteListListeners) listener();
       },
     });
+    endFirst();
   };
   const addTo = (set: Set<() => void>) => (listener: () => void) => {
     set.add(listener);
@@ -135,6 +143,7 @@ export const createVaultListing = (vault: Vault): VaultListing => {
     noteListFiles: () => listed?.noteListFiles,
     folders: () => listed?.folders,
     provisional: () => listed !== undefined && shown === 0,
+    firstEnded,
     failed: () => failed,
     subscribe: addTo(listeners),
     subscribeNoteListFiles: addTo(noteListListeners),

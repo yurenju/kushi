@@ -98,13 +98,15 @@ export const withSynced = (
  * by the sync (another program wrote it, or deleted a file too large to
  * sync, say), stays as it was before, so the next look finds it. So does one
  * the sync counts as held here that neither listing has: a file deleted just
- * before the sync moved its folder.
+ * before the sync moved its folder. Not one of `unsynced`, though: a file
+ * deleted here that the sync left as it was is tried again when that is due.
  */
 export const leftBySync = (
   before: FolderSnapshot,
   after: FolderSnapshot,
   was: MirrorBase,
   base: MirrorBase,
+  unsynced: ReadonlySet<string>,
 ): FolderSnapshot => {
   const syncedBefore = snapshotOfBase(was);
   const synced = snapshotOfBase(base);
@@ -112,7 +114,7 @@ export const leftBySync = (
     (path) => after.get(path) === synced.get(path) && (after.has(path) || syncedBefore.has(path)),
   );
   const goneMeanwhile = Object.keys(base.files).filter(
-    (path) => !before.has(path) && !after.has(path),
+    (path) => !before.has(path) && !after.has(path) && !unsynced.has(path),
   );
   return withSynced(before, base, [...bySync, ...goneMeanwhile]);
 };

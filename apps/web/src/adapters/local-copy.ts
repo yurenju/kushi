@@ -122,7 +122,7 @@ import {
   syncedBetween,
   withSynced,
 } from "./local-copy-snapshot.ts";
-import { listedOnce } from "./local-copy-walks.ts";
+import { listedOnce } from "./listed-once.ts";
 import {
   LARGE_BATCH,
   type OfflineAccess,
@@ -604,12 +604,14 @@ export const localCopyAdapter = (
         for (const path of sent.keys()) movedFrom.delete(path);
         // What another program changed while this sync ran is left for the next look to find.
         // One left for the next sync is not in the base as it was sent.
-        const left = new Set([...report.skipped, ...report.unsynced].map(({ path }) => path));
+        const left = new Set<string>(
+          [...report.skipped, ...report.unsynced].map(({ path }) => path),
+        );
         looks.leftAs(
           after === undefined
             ? before
             : withSynced(
-                leftBySync(before ?? new Map(), after, base, next.base),
+                leftBySync(before ?? new Map(), after, base, next.base, left),
                 next.base,
                 report.uploaded.filter((path) => !left.has(path)),
               ),

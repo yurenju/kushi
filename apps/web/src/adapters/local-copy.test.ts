@@ -1197,6 +1197,28 @@ describe("looking at the folder for changes made outside Kushi", () => {
       tab.close();
     });
 
+    test("a file deleted here that the server fails to delete is tried again when due, and not by the looks", async () => {
+      stopTheClock();
+      const folder = await newFolder();
+      const memory = createMemoryServerVault({ files: { "a.md": "甲", "b.md": "乙" } });
+      const { server, told } = toldOfLists({
+        ...memory,
+        deleteFile: async () => err(new ServerFailed(503)),
+      });
+      const tab = await openTab(folder, server);
+      await folder.removeEntry("b.md");
+      const before = told.lists;
+      await syncInFull(folder, tab);
+      const { lists } = told;
+
+      // 40 s: only the retry due after 15 s, the one after it due 30 s later.
+      await lookTwice(folder);
+      await lookTwice(folder);
+
+      expect(told.lists - lists).toBe(lists - before);
+      tab.close();
+    });
+
     /** What another device changes, or nothing, before the sync an outside change comes in the middle of. */
     const elsewhere: readonly (readonly [string, (memory: ServerVault) => Promise<unknown>])[] = [
       ["changes nothing in the folder", async () => {}],

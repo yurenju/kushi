@@ -67,7 +67,8 @@ export const useFilterFolder = (vaultName: string): FilterFolder => {
     return { chosen: stored, filterFolder: stored, checked: undefined };
   });
   const { chosen, filterFolder } = filter;
-  if (folders !== undefined && folders !== filter.checked) {
+  // One not in what the vault was last known to hold may be there all the same.
+  if (folders !== undefined && folders !== filter.checked && !listing.provisional()) {
     setFilter({
       chosen,
       filterFolder: chosen === undefined ? undefined : closestIn(folders, chosen),

@@ -14,6 +14,19 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
+## Claiming an issue before implementing it
+
+An automatic agent also picks up issues in this repo, under its own GitHub account. The assignee says who is working on an issue, so claim it before you explore, branch or write code:
+
+1. Read the assignees: `gh issue view <number> --json state,assignees --jq '{state, assignees: [.assignees[].login]}'`.
+2. If someone other than you (`gh api user --jq .login`) is assigned, do not start. Tell the user who has it and let them decide.
+3. Otherwise claim it: `gh issue edit <number> --add-assignee @me`. If this fails, tell the user before going on.
+4. Read the assignees again. If someone else was added in the meantime, remove yourself (`--remove-assignee @me`) and do as in step 2.
+
+For a spec, do this for the spec issue and all its open sub-issues at the start, not one ticket at a time: the automatic agent could otherwise take a ticket that is still waiting. List them with `gh api --paginate repos/<owner>/<repo>/issues/<spec>/sub_issues --jq '.[] | select(.state == "open") | {number, assignees: [.assignees[].login]}'`. Check all of them before you claim any; if someone else has one, claim none and ask the user.
+
+Keep the assignment when the PR is open. If you give up the work without a PR, remove yourself from what you claimed, so that someone else can take it.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_

@@ -2,6 +2,11 @@
 
 用 `implement-spec` skill 實作一份 spec 時，這個 repo 另外要遵守的規則。流程本身照 skill；跟 skill 不同的地方以這份為準。
 
+## 認領
+
+- 動手之前（探索、開整合分支之前），主 agent 先把 spec 和它所有還開著的 ticket 都 assign 給自己；有任何一個已經 assign 給別人，就全部先不認領，問使用者。步驟見 [issue-tracker.md](issue-tracker.md) 的「Claiming an issue before implementing it」。
+- implementer 不用再認領，在 brief 裡寫明 ticket 已經由主 agent 認領。
+
 ## 分支與 PR
 
 - 一份 spec 一個 PR，從整合分支（integration branch）到 `main`。ticket 的分支合進整合分支，不直接合進 `main`，也不各自開 PR。

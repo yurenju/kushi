@@ -44,13 +44,11 @@ import {
 } from "@kushi/core/sync/local-folder.ts";
 import type { ContentHash } from "@kushi/core/sync/protocol.ts";
 import { inTurn } from "./file-system-vault.ts";
+import { FILES_AT_ONCE, FOLDERS_AT_ONCE, handlesIn, slotsOf } from "./folder-walks.ts";
 import { sha256Hex } from "./sha256.ts";
 
 /** Where temporary files wait before they are moved into place. */
 const TEMP_FOLDER = `${LOCAL_STATE_FOLDER}/tmp`;
-
-/** How many files a listing asks the browser about at the same time. */
-const LIST_CONCURRENCY = 32;
 
 /** What `currentHash` gives for a folder: a value no hash can be. */
 const FOLDER_HASH = "(a folder)";
@@ -77,15 +75,6 @@ type MovableFolder = FileSystemDirectoryHandle & {
 
 const bytesOf = async (handle: FileSystemFileHandle): Promise<Uint8Array<ArrayBuffer>> =>
   new Uint8Array(await (await handle.getFile()).arrayBuffer());
-
-/** Every file and folder directly in `folder`. */
-const handlesIn = async (
-  folder: FileSystemDirectoryHandle,
-): Promise<(FileSystemDirectoryHandle | FileSystemFileHandle)[]> => {
-  const handles: (FileSystemDirectoryHandle | FileSystemFileHandle)[] = [];
-  for await (const handle of folder.values()) handles.push(handle);
-  return handles;
-};
 
 /** A file found by a listing: its path (NFC), and its spelling on disk. */
 type ListedFile = {
@@ -363,35 +352,42 @@ export const openFileSystemLocalFolder = async (
     /** The failure the listing ends with once given up; asked before each file, as there may be many. */
     const givenUp = (path: string): Result<void, LocalFolderFailed> =>
       giveUp?.aborted === true ? err(new LocalFolderFailed(path, giveUp.reason)) : ok(undefined);
-    /** The folders and files found, in the order they are listed. */
-    const found: ListedHandle[] = [];
+    const readingFolders = slotsOf(FOLDERS_AT_ONCE);
+    /** Why the walk ends early: every folder not read yet is then left. */
+    const walked: { end: Result<void, LocalFolderFailed> } = { end: ok(undefined) };
+    const goOn = (relative: string): boolean => {
+      if (walked.end._tag === "Ok") walked.end = givenUp(relative);
+      return walked.end._tag === "Ok";
+    };
+    /** The folders and files in `folder` and below, each folder before what is in it. */
     const walk = async (
       folder: FileSystemDirectoryHandle,
       relative: string,
-    ): AsyncResult<void, LocalFolderFailed> => {
-      const handles = await fromPromise(() => handlesIn(folder), failed(relative));
-      if (handles._tag === "Err") return handles;
-      for (const handle of handles.value) {
-        const going = givenUp(relative);
-        if (going._tag === "Err") return going;
-        listingProgress += 1;
-        const spelled = relative === "" ? handle.name : `${relative}/${handle.name}`;
-        if (spelled === LOCAL_STATE_FOLDER) continue;
-        const parsed = parseNotePath(spelled.normalize("NFC"));
-        if (parsed._tag === "Err") continue;
-        const path = parsed.value;
-        if (handle.kind === "directory") {
-          found.push({ kind: "folder", path, spelled });
-          const inner = await walk(handle, spelled);
-          if (inner._tag === "Err") return inner;
-        } else {
-          found.push({ kind: "file", path, spelled, handle });
-        }
+    ): Promise<readonly ListedHandle[]> => {
+      // The slot is free again before the folders below ask for theirs.
+      const handles = await readingFolders(async () =>
+        goOn(relative) ? fromPromise(() => handlesIn(folder), failed(relative)) : ok([]),
+      );
+      if (handles._tag === "Err") {
+        if (walked.end._tag === "Ok") walked.end = handles;
+        return [];
       }
-      return ok(undefined);
+      const inside = await Promise.all(
+        handles.value.map(async (handle): Promise<readonly ListedHandle[]> => {
+          listingProgress += 1;
+          const spelled = relative === "" ? handle.name : `${relative}/${handle.name}`;
+          if (spelled === LOCAL_STATE_FOLDER) return [];
+          const parsed = parseNotePath(spelled.normalize("NFC"));
+          if (parsed._tag === "Err") return [];
+          const path = parsed.value;
+          if (handle.kind === "file") return [{ kind: "file", path, spelled, handle }];
+          return [{ kind: "folder", path, spelled }, ...(await walk(handle, spelled))];
+        }),
+      );
+      return inside.flat();
     };
-    const walked = await walk(root, "");
-    if (walked._tag === "Err") return walked;
+    const found = await walk(root, "");
+    if (walked.end._tag === "Err") return walked.end;
 
     // Asking for each file's size and time is most of a listing's time, so
     // many are asked for at once.
@@ -399,7 +395,7 @@ export const openFileSystemLocalFolder = async (
     const gone = new Set<ListedFile>();
     const looked = await forEachAtOnce(
       found.filter((item) => item.kind === "file"),
-      LIST_CONCURRENCY,
+      FILES_AT_ONCE,
       async (item) => {
         const going = givenUp(item.spelled);
         if (going._tag === "Err") return going;

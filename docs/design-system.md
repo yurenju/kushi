@@ -1,6 +1,6 @@
 # 設計系統
 
-Token 的值在 [`apps/web/src/app/styles/tokens.css`](../apps/web/src/app/styles/tokens.css)，以 CSS 變數提供，淺色、深色兩套，預設跟隨系統（`prefers-color-scheme`），也可以在 `<html>` 上用 `data-theme="light"` 或 `"dark"` 指定。使用者用深淺色切換（見 AppShell）選的就是寫在這裡，並存在 localStorage 的 `kushi-theme`，`apps/web/index.html` 在第一次繪製前套用。下文提到的 token 名稱，在 CSS 裡就是 `var(--名稱)`；字級樣式是 `font` 的簡寫，例如 `font: var(--note-body)`。`compact-width` 不能用在 media query 裡，要寫死成 720px。
+Token 的值在 [`apps/web/src/app/styles/tokens.css`](../apps/web/src/app/styles/tokens.css)，以 CSS 變數提供，淺色、深色兩套，預設跟隨系統（`prefers-color-scheme`），也可以在 `<html>` 上用 `data-theme="light"` 或 `"dark"` 指定。使用者用深淺色切換（見 AppShell）或設定頁的「外觀」（見 Settings）選的就是寫在這裡，並存在 localStorage 的 `kushi-theme`，`apps/web/index.html` 在第一次繪製前套用。下文提到的 token 名稱，在 CSS 裡就是 `var(--名稱)`；字級樣式是 `font` 的簡寫，例如 `font: var(--note-body)`。`compact-width` 不能用在 media query 裡，要寫死成 720px。
 
 Kushi 是一個人用的知識整理系統，一切從筆記出發。這份設計系統涵蓋電腦上的筆記 app（包括遠端模式）與之後的手機版。寫作畫面的外觀已經定案，這裡照定案整理成 tokens 與元件；還沒討論過的部分（例如通知）標成**未定案**，是先提出的做法，做到時再確認。
 
@@ -51,7 +51,7 @@ Kushi 是一個人用的知識整理系統，一切從筆記出發。這份設�
   - 筆記：`note-name`（筆記名稱）30.6px（字重 600、行高 41px），`note-h1` 是 1.6 倍（行高 33px）、`note-h2` 是 1.3 倍（行高 27px），`note-body` 16px（行高 27px），`note-table` 15px，`note-code` 14px（行高 24px），`note-caption` 13px（行高 20px），`note-level` 11px。
   - 筆記的行高都取整數像素：token 寫成倍數再捨入，例如正文是 `round(1.7em, 1px)`，筆記名稱 1.35 倍、H1 與 H2 1.3 倍、程式碼 1.7 倍、圖說 1.5 倍。這樣每一行都從整數的位置開始，圓點這類畫在文字旁邊的東西每一行都一樣。
   - 介面：`ui-body` 13px，`ui-section` 12px，`ui-meta` 11px（筆記清單每列的第三行），`ui-url` 12px（等寬），`ui-code` 20px（等寬、字重 500、行高 28px，要抄或要唸的編號）。
-  - 觸控裝置上打字的地方、按鈕、選單，以及底部面板用 `ui-touch` 16px（見 MobileShell）。手機版面的清單頁另有 `ui-title` 20px（字重 600，筆記庫名稱）和 `ui-touch-small` 14px（篩選鈕、內文、筆記頁上方的目錄）。
+  - 觸控裝置上打字的地方、按鈕、選單，以及底部面板用 `ui-touch` 16px（見 MobileShell）。手機版面的清單頁另有 `ui-title` 20px（字重 600，筆記庫名稱）和 `ui-touch-small` 14px（篩選鈕、內文、筆記頁上方的目錄）；設定頁在電腦上也用這兩個（見 Settings）。
 - **標點與空隙**：連續的全形標點擠緊（`text-spacing-trim`）；中英之間顯示時留 1/8 字（`text-autospace`，寬度由瀏覽器固定，不另設 token）。不支援的瀏覽器照原樣顯示。
 
 ## 間距與版面
@@ -94,7 +94,7 @@ Kushi 是一個人用的知識整理系統，一切從筆記出發。這份設�
 
 ## 圖示
 
-- 還沒有定案的圖示集。預覽用的是 16px（側欄 14px）、1.5 線寬、圓角端點的線條圖示，顏色跟著文字。只放在側欄、選單、通知和只有圖示的按鈕上，正文裡不放。只有圖示的按鈕要有 `aria-label`。
+- 還沒有定案的圖示集。預覽用的是 16px（側欄 14px）、1.5 線寬、圓角端點的線條圖示，顏色跟著文字。只放在側欄、選單、通知和只有圖示的按鈕上，正文裡不放；例外是設定頁裡打開 app 以外網頁的連結，後面有「↗」。只有圖示的按鈕要有 `aria-label`。
 - Kushi 還沒有 logo，名稱用 `font-sans` 600 排出來。
 
 ## 元件
@@ -750,7 +750,7 @@ GFM 表格，預設一直顯示成表格，在格子裡直接編輯。
 - 每個設定一列，上方一條 `line`，上下內距 `space-5`：左邊是名稱（`h3`，`ui-touch-small`、600）和 `ink-quote` 的說明，右邊是更改它的地方，寬度約 5:8。這一欄的內容窄於 480px 時（手機，或側欄很寬），右邊的移到名稱下面。
 - 依序是：
   1. **這台裝置**，說明「只影響這台裝置，不會同步。」。
-     - 「外觀」：「跟隨系統」「淺色」「深色」三個連在一個 `line-control` 外框裡，選中的 `ink` 底、`paper` 字。底下是原生的 radio，一個 Tab 停留點，方向鍵換選擇。選「淺色」「深色」就固定，和系統相同時也一樣；「跟隨系統」不記下選擇。用命令「深色」切換後，這裡跟著變；換回和系統相同時是「跟隨系統」。
+     - 「外觀」：「跟隨系統」「淺色」「深色」三個連在一個 `line-control` 外框裡，選中的 `ink` 底、`paper` 字。底下是原生的 radio，一個 Tab 停留點，方向鍵換選擇。同一個瀏覽器的其他分頁馬上跟著換。選「淺色」「深色」就固定，和系統相同時也一樣；「跟隨系統」不記下選擇。用命令「深色」切換後，這裡跟著變；換回和系統相同時是「跟隨系統」。
      - 「離線存取」：一個方框寫現在的選擇，右邊「更改…」，整個方框是按鈕，打開離線存取的對話框（見 Dialog 的「選項」），之後的流程不變。說明「這台裝置為「〈筆記庫〉」存下多少內容。」。
   2. **Kushi 伺服器**，說明「在伺服器的網頁上管理。」。「帳號」是一個同樣的方框，寫「打開帳號頁」，右邊 16px 的「↗」，在新分頁打開目前筆記庫所在伺服器的 `/account`。
   3. **關於**：「版本」和版本的詳情相同（見 Dialog 的「版本」），打開這一頁時檢查一次。

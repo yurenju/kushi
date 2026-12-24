@@ -14,7 +14,7 @@ import type { Shortcut } from "./shortcuts.ts";
 export type Command = {
   /** What the command palette and the menus call it; ends in … when it asks for more first. */
   readonly title: string;
-  /** What a menu calls it where that is not its title (設定… for 設定). */
+  /** What a menu calls it where that is not its title: 設定…, which leads to more, for the command 設定 (#445). */
   readonly menuTitle?: string;
   /** Its keyboard shortcut; a command may have none. */
   readonly shortcut?: Shortcut;

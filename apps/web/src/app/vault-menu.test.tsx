@@ -16,6 +16,7 @@ import {
   renderApp,
   showOnPhone,
   unmountApps,
+  runInPalette,
 } from "./testing.tsx";
 import { runningBuild } from "./update/running-build.ts";
 
@@ -164,12 +165,10 @@ describe("the vault menu, for a vault on a server", () => {
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => dialog.query()).toBeNull();
 
-    await openCommandPalette();
-    await userEvent.keyboard("活動紀錄{Enter}");
+    await runInPalette("活動紀錄");
     await expect.poll(() => addressOf(router)).toBe("/activity");
 
-    await openCommandPalette();
-    await userEvent.keyboard("切換筆記庫{Enter}");
+    await runInPalette("切換筆記庫");
     await expect.element(page.getByRole("button", { name: "開啟電腦上的目錄" })).toBeVisible();
   });
 });
@@ -201,12 +200,10 @@ describe("深色 and 版本", () => {
   test("深色 in the command palette switches, the sidebar closed, back in the editor", async () => {
     await withSelection();
     await userEvent.keyboard("{ControlOrMeta>}{Shift>}\\{/Shift}{/ControlOrMeta}");
-    await openCommandPalette();
-    await userEvent.keyboard("深色{Enter}");
+    await runInPalette("深色");
     await expect.poll(isDark).toBe(true);
     expect(document.activeElement).toBe(editor());
-    await openCommandPalette();
-    await userEvent.keyboard("深色{Enter}");
+    await runInPalette("深色");
     await expect.poll(isDark).toBe(false);
     // The system's theme again: followed, not pinned.
     expect(localStorage.getItem("kushi-theme")).toBeNull();
@@ -215,8 +212,7 @@ describe("深色 and 版本", () => {
 
   test("版本 in the command palette opens the version's details in a dialog, Esc back in the editor", async () => {
     await withSelection();
-    await openCommandPalette();
-    await userEvent.keyboard("版本{Enter}");
+    await runInPalette("版本");
     await expect.element(version()).toBeVisible();
     await expect.element(version().getByText(`目前版本 ${runningBuild.commit}`)).toBeVisible();
     await expect.element(version().getByRole("button", { name: "檢查更新" })).toBeVisible();
@@ -229,8 +225,7 @@ describe("深色 and 版本", () => {
   test("版本 in the command palette opens it with the sidebar closed, 關閉 back in the editor", async () => {
     await withSelection();
     await userEvent.keyboard("{ControlOrMeta>}{Shift>}\\{/Shift}{/ControlOrMeta}");
-    await openCommandPalette();
-    await userEvent.keyboard("版本{Enter}");
+    await runInPalette("版本");
     await expect.element(version()).toBeVisible();
     await userEvent.click(version().getByRole("button", { name: "關閉" }));
     await expect.element(version()).not.toBeInTheDocument();
@@ -241,8 +236,7 @@ describe("深色 and 版本", () => {
   test("版本 in the phone layout's command palette opens its sheet, Esc back where it was", async () => {
     await showOnPhone();
     await withSelection();
-    await openCommandPalette();
-    await userEvent.keyboard("版本{Enter}");
+    await runInPalette("版本");
     await expect.element(version()).toBeVisible();
     const { bottom } = version().element().getBoundingClientRect();
     expect(bottom).toBe(innerHeight);

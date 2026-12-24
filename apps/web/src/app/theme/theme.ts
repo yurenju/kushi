@@ -72,22 +72,28 @@ export const toggleTheme = (): void => {
 };
 
 /**
+ * Applies here what is chosen in another tab, on whatever page this one is.
+ * Returns the function that stops it.
+ */
+export const followOtherTabs = (): (() => void) => {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === THEME_STORAGE_KEY || event.key === null) setOverride(storedTheme());
+  };
+  addEventListener("storage", onStorage);
+  return () => removeEventListener("storage", onStorage);
+};
+
+/**
  * Calls `onChange` whenever the theme in effect may have changed: the
- * override on `<html>`, the system theme, or the stored override in another
- * tab (which is applied here too). Returns the unsubscribe function.
+ * override on `<html>`, or the system theme. Returns the unsubscribe function.
  */
 export const subscribeToTheme = (onChange: () => void): (() => void) => {
   const attributes = new MutationObserver(onChange);
   attributes.observe(document.documentElement, { attributeFilter: ["data-theme"] });
   const query = darkQuery();
   query.addEventListener("change", onChange);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === THEME_STORAGE_KEY || event.key === null) setOverride(storedTheme());
-  };
-  addEventListener("storage", onStorage);
   return () => {
     attributes.disconnect();
     query.removeEventListener("change", onChange);
-    removeEventListener("storage", onStorage);
   };
 };

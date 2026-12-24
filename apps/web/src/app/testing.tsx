@@ -347,6 +347,12 @@ export const openCommandPalette = async (): Promise<void> => {
   await expect.element(page.getByRole("combobox")).toHaveFocus();
 };
 
+/** Runs the one command `name` finds in the command palette. */
+export const runInPalette = async (name: string): Promise<void> => {
+  await openCommandPalette();
+  await userEvent.keyboard(`${name}{Enter}`);
+};
+
 /** The rows the open quick switcher or command palette lists, by name. */
 export const paletteRows = (): (string | null)[] =>
   Array.from(

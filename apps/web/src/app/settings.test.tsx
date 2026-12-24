@@ -12,11 +12,11 @@ import {
   addressOf,
   chooseInVaultMenu,
   emulateTouchScreen,
-  openCommandPalette,
   renderApp,
   showOnPhone,
   textsOf,
   unmountApps,
+  runInPalette,
 } from "./testing.tsx";
 import { fakeServiceWorker } from "./update/fake-service-worker.ts";
 import { runningBuild } from "./update/running-build.ts";
@@ -68,8 +68,7 @@ describe("opening the settings page", () => {
     (document.querySelector<HTMLElement>(".kushi-editor-text") ?? panic("no editor")).focus();
     await userEvent.keyboard("乙");
     await expect.element(topBar()).toHaveAttribute("data-immersed", "true");
-    await openCommandPalette();
-    await userEvent.keyboard("設定{Enter}");
+    await runInPalette("設定");
     await expect.poll(() => addressOf(router)).toBe("/settings");
     await expect.element(title()).toBeVisible();
     await expect.element(topBar()).toHaveAttribute("data-immersed", "false");
@@ -133,13 +132,20 @@ describe("外觀", () => {
   test("says what the command 深色 made of it", async () => {
     await renderApp("/settings", onThisComputer());
     await expect.element(theme("跟隨系統")).toBeChecked();
-    await openCommandPalette();
-    await userEvent.keyboard("深色{Enter}");
+    await runInPalette("深色");
     await expect.element(theme("深色")).toBeChecked();
     // Back to the system's theme, which the command then follows.
-    await openCommandPalette();
-    await userEvent.keyboard("深色{Enter}");
+    await runInPalette("深色");
     await expect.element(theme("跟隨系統")).toBeChecked();
+  });
+
+  test("chosen in another tab, applies in this one too, whatever page is open", async () => {
+    await renderApp("/n/a.md", onThisComputer());
+    await expect.element(page.getByRole("heading", { name: "a", level: 1 })).toBeVisible();
+    // What the browser tells this tab once the other one has stored it.
+    localStorage.setItem("kushi-theme", "dark");
+    window.dispatchEvent(new StorageEvent("storage", { key: "kushi-theme", newValue: "dark" }));
+    await expect.poll(paper).toBe(DARK_PAPER);
   });
 
   test("is one Tab stop, chosen in with the arrows, the focus drawn", async () => {

@@ -24,7 +24,7 @@ body {
   gap: var(--space-1);
 }
 
-/* With a vault open both are in the vault menu, and the corner is empty. */
+/* With a vault open both are on the settings page, and the corner is empty. */
 :root:has(.app-shell) {
   --above-corner: calc(var(--space-4) + var(--safe-bottom));
 }

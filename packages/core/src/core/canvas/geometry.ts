@@ -15,6 +15,13 @@ export const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.
 export const contains = (rect: Rect, { x, y }: Point): boolean =>
   rect.x <= x && x <= rect.x + rect.width && rect.y <= y && y <= rect.y + rect.height;
 
+/** Whether all of `inner` is in `outer`, their borders touching or not. */
+export const holds = (outer: Rect, inner: Rect): boolean =>
+  outer.x <= inner.x &&
+  outer.y <= inner.y &&
+  outer.x + outer.width >= inner.x + inner.width &&
+  outer.y + outer.height >= inner.y + inner.height;
+
 /** Whether two areas share a point, one on both their borders included. */
 export const touches = (a: Rect, b: Rect): boolean =>
   a.x <= b.x + b.width && b.x <= a.x + a.width && a.y <= b.y + b.height && b.y <= a.y + a.height;

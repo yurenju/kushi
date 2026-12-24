@@ -37,13 +37,27 @@ export {
 } from "./canvas-document.ts";
 export { type EdgePath, edgePath, labelArea } from "./edge-path.ts";
 export { createCanvasSearch, type Findable, findablesIn } from "./finding.ts";
-export { centerOf, distance, type Point, type Rect, type Size, touches } from "./geometry.ts";
+export { type DragKind, type DragPreview, type Grip, SMALLEST } from "./drags.ts";
 export {
+  centerOf,
+  boundsOf,
+  distance,
+  type Point,
+  type Rect,
+  type Size,
+  touches,
+} from "./geometry.ts";
+export {
+  type Allowed,
   type CanvasEvent,
   type CanvasKey,
   type CanvasState,
   type Gesture,
   type HeldKeys,
+  isDragging,
+  isOnlySelected,
+  NUDGE,
+  NUDGE_FAR,
   openCanvas,
   stepCanvas,
 } from "./gestures.ts";

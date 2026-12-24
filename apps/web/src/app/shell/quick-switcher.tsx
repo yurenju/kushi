@@ -29,7 +29,7 @@ import {
   type VaultEntry,
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
-import { MATCH_CLASS, platform } from "../../editor/view/index.ts";
+import { isShortcut, MATCH_CLASS, platform } from "../../editor/view/index.ts";
 import { match, type Result } from "@kushi/core/lib/result/index.ts";
 import { useNotices } from "../notice/notices.ts";
 import { showNotCreated } from "../vault/not-created.ts";
@@ -339,7 +339,19 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
   const step = (by: number) => setActive(Math.max(0, Math.min(choices - 1, activeIndex + by)));
 
   return (
-    <dialog className="dialog quick-switcher" aria-label={MODES[mode].dialog} {...dialogProps}>
+    <dialog
+      className="dialog quick-switcher"
+      aria-label={MODES[mode].dialog}
+      {...dialogProps}
+      onKeyDown={(event) => {
+        // The shell keeps the shortcut from leaving the page under a dialog (`leavePage`):
+        // here it is as choosing the command, which closes this first.
+        if (!isShortcut("today", event.nativeEvent)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        run("today");
+      }}
+    >
       <div className="quick-switcher-head">
         <input
           ref={box}

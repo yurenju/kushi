@@ -317,7 +317,7 @@ describe("the filter chips from the keyboard", () => {
     await expect.element(subfolderChip("projects")).toBeVisible();
     page.getByRole("button", { name: /^搜尋/ }).element().focus();
     await userEvent.keyboard("{Tab}");
-    await expect.element(page.getByRole("link", { name: "今天", exact: true })).toHaveFocus();
+    await expect.element(page.getByRole("link", { name: /^今天/ })).toHaveFocus();
     await userEvent.keyboard("{Tab}");
     await expect.element(page.getByRole("link", { name: "任務" })).toHaveFocus();
     await userEvent.keyboard("{Tab}");

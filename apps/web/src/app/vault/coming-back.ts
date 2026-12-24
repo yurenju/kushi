@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect } from "react";
 import { panic } from "@kushi/core/lib/result/index.ts";
 
 /** A check run on coming back; it handles its own failures and never rejects. */
@@ -53,3 +53,25 @@ export const ComingBackContext = createContext<ComingBack | undefined>(undefined
 
 export const useComingBack = (): ComingBack =>
   useContext(ComingBackContext) ?? panic("useComingBack outside an open vault");
+
+/** What is read from a file of Kushi's own: the tasks, the vault's settings. */
+type KeptFile = {
+  readonly getSnapshot: () => { readonly off: { readonly _tag: string } | undefined };
+  readonly read: () => Promise<void>;
+};
+
+/**
+ * Brings what `kept` read up to date when the person comes back to Kushi or
+ * the vault tells of a change made elsewhere, once it has been read at all.
+ */
+export const useReadOnComingBack = (
+  kept: KeptFile | undefined,
+  comingBack: ComingBack | undefined,
+): void => {
+  useEffect(() => {
+    if (kept === undefined || comingBack === undefined) return undefined;
+    return comingBack.checkNote(async () => {
+      if (kept.getSnapshot().off?._tag !== "NotRead") await kept.read();
+    });
+  }, [kept, comingBack]);
+};

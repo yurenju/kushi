@@ -15,7 +15,7 @@ import {
   VaultAccessFailed,
   type VaultEntry,
 } from "@kushi/core/core/vault/index.ts";
-import { mergerFor } from "@kushi/core/core/tasks/index.ts";
+import { mergerFor } from "@kushi/core/core/merging/index.ts";
 import {
   type AsyncResult,
   err,
@@ -243,6 +243,21 @@ const replaceBytes = async (
   );
 };
 
+/**
+ * Takes away the file a note was to be created in, when nothing could be
+ * written into it: left there empty, it would pass for a note, or for a
+ * settings file that cannot be read. Whatever else wrote into it is kept.
+ */
+const removeIfEmpty = async (
+  folder: FileSystemDirectoryHandle,
+  handle: FileSystemFileHandle,
+): Promise<void> => {
+  // When this fails too, the write that failed is what is told.
+  await fromPromise(async () => {
+    if ((await handle.getFile()).size === 0) await folder.removeEntry(handle.name);
+  }, accessFailed);
+};
+
 declare global {
   interface FileSystemFileHandle {
     /**
@@ -302,7 +317,12 @@ export const fileSystemVault = (root: FileSystemDirectoryHandle): Vault => ({
           () => folder.getFileHandle(name, { create: true }),
           accessFailed,
         );
-        yield* await fromPromise(() => replaceBytes(handle, encodeUtf8(text)), accessFailed);
+        const written = await fromPromise(
+          () => replaceBytes(handle, encodeUtf8(text)),
+          accessFailed,
+        );
+        if (written._tag === "Err") await removeIfEmpty(folder, handle);
+        yield* written;
         return yield* await versionWritten(path, handle, text);
       }),
     ),

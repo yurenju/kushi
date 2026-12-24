@@ -64,6 +64,10 @@ export const monthAndDay = (day: Day): string =>
 
 const WEEKDAYS = ["週日", "週一", "週二", "週三", "週四", "週五", "週六"];
 
+/** The day of the week a day is, as 「週三」. */
+export const weekdayOf = (day: Day): string =>
+  WEEKDAYS[(momentOf(day) ?? panic(`not a day: ${day}`)).getUTCDay()] ?? "";
+
 /**
  * How a task's day reads in its row: 今天, 明天, 「12/21 過期」 for an open
  * task's day gone by, 「12/28 週一」 for a later one, and the date alone for
@@ -79,5 +83,5 @@ export const dayLabel = (day: Day, today: Day, status: TaskStatus): string => {
   const short = monthAndDayOf(moment);
   const date = Math.abs(away) < 365 ? short : `${moment.getUTCFullYear()}/${short}`;
   if (status !== "open") return date;
-  return away < 0 ? `${date} 過期` : `${date} ${WEEKDAYS[moment.getUTCDay()] ?? ""}`;
+  return away < 0 ? `${date} 過期` : `${date} ${weekdayOf(day)}`;
 };

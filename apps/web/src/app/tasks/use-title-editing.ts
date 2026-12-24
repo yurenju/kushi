@@ -6,7 +6,7 @@ import { boxBeside, focusOnTasks } from "./task-focus.ts";
 import { type TitleEditing, taskTitleId } from "./task-title.tsx";
 import type { TasksShown, TaskStore } from "./task-store.ts";
 
-/** What the task page lists its tasks from. */
+/** What tasks are listed from. */
 type Listed = { readonly file: TasksFile; readonly today: Day };
 
 /** A title half edited. */
@@ -29,7 +29,7 @@ const withAddedHere = (file: TasksFile, now: TasksShown): TasksFile => {
 };
 
 /**
- * Editing titles on the task page: in the row, or in the phone layout in the
+ * Editing titles where tasks are listed: in the row, or in the phone layout in the
  * task's Bottom Sheet. While one is edited the page lists what
  * it did when that began (`listed`): a change from another device, or
  * midnight, could move the row to another group or take it away, and what is

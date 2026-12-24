@@ -22,13 +22,13 @@ import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { useVisibleArea } from "../shell/visible-area.ts";
 import { VaultShell } from "../shell/vault-shell.tsx";
 import type { Startup } from "../startup.ts";
-import { NewTaskNeedsVault } from "../tasks/new-task-needs-vault.tsx";
 import {
-  createTaskStore,
-  type TaskStore,
-  TaskStoreContext,
-  useTasksOnComingBack,
-} from "../tasks/task-store.ts";
+  createVaultSettings,
+  type VaultSettings,
+  VaultSettingsContext,
+} from "../settings/vault-settings.ts";
+import { NewTaskNeedsVault } from "../tasks/new-task-needs-vault.tsx";
+import { createTaskStore, type TaskStore, TaskStoreContext } from "../tasks/task-store.ts";
 import { followOtherTabs } from "../theme/theme.ts";
 import { ThemeToggle } from "../theme/theme-toggle.tsx";
 import { runningBuild } from "../update/running-build.ts";
@@ -36,7 +36,12 @@ import { UpdateBar } from "../update/update-bar.tsx";
 import { UpdaterContext } from "../update/update-context.ts";
 import { VersionPanel } from "../update/version-panel.tsx";
 import { createNotices, type Notices, NoticesContext } from "../notice/notices.ts";
-import { type ComingBack, ComingBackContext, createComingBack } from "../vault/coming-back.ts";
+import {
+  type ComingBack,
+  ComingBackContext,
+  createComingBack,
+  useReadOnComingBack,
+} from "../vault/coming-back.ts";
 import { CapabilitiesContext } from "../vault/vault-context.ts";
 import {
   createNotePreviews,
@@ -81,6 +86,7 @@ type OpenVault = {
   readonly recentNotes: RecentNotesStore;
   readonly moves: Moves;
   readonly tasks: TaskStore;
+  readonly settings: VaultSettings;
   /** 離線存取 chosen in the vault list, applied once the vault is open. */
   readonly applying?: OfflineAccess;
 };
@@ -124,6 +130,7 @@ const openVault = (
     recentNotes: createRecentNotes(vault.name),
     moves: createMoves(),
     tasks: createTaskStore({ vault, clock, autosaves, notices }),
+    settings: createVaultSettings({ vault, clock, notices }),
   };
 };
 
@@ -273,7 +280,8 @@ const Workspace = () => {
   useCheckOnComingBack(ready?.comingBack);
   useRecentListed(ready?.listing, ready?.recentNotes);
   useListing(ready?.listing, ready?.comingBack, startup);
-  useTasksOnComingBack(ready?.tasks, ready?.comingBack);
+  useReadOnComingBack(ready?.tasks, ready?.comingBack);
+  useReadOnComingBack(ready?.settings, ready?.comingBack);
   useLiveChanges(ready?.capabilities.watch, ready?.comingBack);
 
   useEffect(() => {
@@ -436,17 +444,21 @@ const Workspace = () => {
                   <RecentNotesContext value={state.recentNotes}>
                     <MovesContext value={state.moves}>
                       <TaskStoreContext value={state.tasks}>
-                        <CapabilitiesContext value={state.capabilities}>
-                          <VaultShell
-                            key={generation}
-                            vault={state.vault}
-                            onSwitch={(adapter) =>
-                              void switchTo(adapter.vault, adapter.capabilities)
-                            }
-                            onSwitchVault={() => void switchVault()}
-                            {...(state.applying === undefined ? {} : { applying: state.applying })}
-                          />
-                        </CapabilitiesContext>
+                        <VaultSettingsContext value={state.settings}>
+                          <CapabilitiesContext value={state.capabilities}>
+                            <VaultShell
+                              key={generation}
+                              vault={state.vault}
+                              onSwitch={(adapter) =>
+                                void switchTo(adapter.vault, adapter.capabilities)
+                              }
+                              onSwitchVault={() => void switchVault()}
+                              {...(state.applying === undefined
+                                ? {}
+                                : { applying: state.applying })}
+                            />
+                          </CapabilitiesContext>
+                        </VaultSettingsContext>
                       </TaskStoreContext>
                     </MovesContext>
                   </RecentNotesContext>

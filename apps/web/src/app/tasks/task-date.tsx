@@ -2,6 +2,7 @@ import { flushSync } from "react-dom";
 import { type Day, dayLabel, type Task } from "@kushi/core/core/tasks/index.ts";
 import { focusAndShow } from "../shell/page-focus.ts";
 import { DayButton } from "./day-choice.tsx";
+import { boxBeside, focusOnTasks } from "./task-focus.ts";
 import { useTasks, useTaskStore } from "./task-store.ts";
 
 const buttonIdOf = (task: Task): string => `task-date-${task.id}`;
@@ -21,9 +22,15 @@ export const TaskDay = (props: { readonly task: Task; readonly today: Day }) => 
 /**
  * The day a task is on (`TaskDay`). For an open task it is a
  * button that opens the choice of another; for a finished one, or while
- * tasks cannot be changed, only text, and nothing for a task on no day.
+ * tasks cannot be changed, only text, and nothing for a task on no day. In a
+ * list of one day (`listDay`), a task on it says its day only to be changed:
+ * while the row is pointed at or has the keyboard's focus, as ⋯ does.
  */
-export const TaskDate = (props: { readonly task: Task; readonly today: Day }) => {
+export const TaskDate = (props: {
+  readonly task: Task;
+  readonly today: Day;
+  readonly listDay?: Day | undefined;
+}) => {
   const { task, today } = props;
   const { day, status } = task;
   const store = useTaskStore();
@@ -31,20 +38,23 @@ export const TaskDate = (props: { readonly task: Task; readonly today: Day }) =>
   const label = day === null ? "排日期" : dayLabel(day, today, status);
   const time = day !== null && <TaskDay task={task} today={today} />;
   if (status !== "open" || off !== undefined) {
-    return time && <span className="task-date">{time}</span>;
+    return time && day !== props.listDay && <span className="task-date">{time}</span>;
   }
   return (
     <DayButton
       id={buttonIdOf(task)}
-      className="task-date"
+      className={day === props.listDay ? "task-date task-date-known" : "task-date"}
       label={`${label}，「${task.title}」的日期`}
       today={today}
       day={day}
       onChoose={(chosen) => {
+        const beside = boxBeside(task.id);
         // Drawn at once: in another group it is another button that takes the focus.
         flushSync(() => store.change(task.id, { day: chosen }));
         const date = document.getElementById(buttonIdOf(task));
-        if (date !== null) focusAndShow(date);
+        // On another day now than the list's, its row is gone.
+        if (date === null) focusOnTasks(beside);
+        else focusAndShow(date);
       }}
     >
       {time || label}

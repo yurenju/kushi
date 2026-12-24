@@ -66,6 +66,8 @@ const selectIn = (element: HTMLElement, all: boolean) => {
  */
 export const NoteName = (props: {
   readonly path: NotePath;
+  /** The day of the week a daily note is of, said beside its name. */
+  readonly weekday?: string | undefined;
   readonly ref?: RefObject<NoteNameHandle | null>;
 }) => {
   const { path } = props;
@@ -184,45 +186,48 @@ export const NoteName = (props: {
 
   return (
     <header className="note-name-column">
-      <h1 ref={heading} className="note-name">
-        <span
-          ref={field}
-          className="note-name-field"
-          role="textbox"
-          aria-label="筆記名稱"
-          aria-invalid={problem !== undefined}
-          aria-describedby={problem === undefined ? undefined : messageId}
-          contentEditable={off === undefined ? "plaintext-only" : false}
-          suppressContentEditableWarning
-          spellCheck={false}
-          translate="no"
-          onClick={() => {
-            if (off !== undefined) showRenamingOff(notices, off);
-          }}
-          onInput={(event) => setTyped(event.currentTarget.textContent)}
-          onKeyDown={(event) => {
-            // An input method's Enter picks a candidate; it does not rename.
-            if (isCompositionEvent(event.nativeEvent)) return;
-            if (event.key === "Enter" || (event.key === "ArrowDown" && !event.shiftKey)) {
+      <div className="note-name-line">
+        <h1 ref={heading} className="note-name">
+          <span
+            ref={field}
+            className="note-name-field"
+            role="textbox"
+            aria-label="筆記名稱"
+            aria-invalid={problem !== undefined}
+            aria-describedby={problem === undefined ? undefined : messageId}
+            contentEditable={off === undefined ? "plaintext-only" : false}
+            suppressContentEditableWarning
+            spellCheck={false}
+            translate="no"
+            onClick={() => {
+              if (off !== undefined) showRenamingOff(notices, off);
+            }}
+            onInput={(event) => setTyped(event.currentTarget.textContent)}
+            onKeyDown={(event) => {
+              // An input method's Enter picks a candidate; it does not rename.
+              if (isCompositionEvent(event.nativeEvent)) return;
+              if (event.key === "Enter" || (event.key === "ArrowDown" && !event.shiftKey)) {
+                event.preventDefault();
+                end("enter");
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                revert();
+                toText();
+              }
+            }}
+            onPaste={(event) => {
+              // One line: a pasted line break would be a name with one in it.
               event.preventDefault();
-              end("enter");
-            } else if (event.key === "Escape") {
-              event.preventDefault();
-              revert();
-              toText();
-            }
-          }}
-          onPaste={(event) => {
-            // One line: a pasted line break would be a name with one in it.
-            event.preventDefault();
-            const text = event.clipboardData.getData("text/plain").replaceAll(/\s*\n\s*/g, " ");
-            document.execCommand("insertText", false, text);
-          }}
-          onBlur={(event) => {
-            if (!onlyAway(event)) end("leaving");
-          }}
-        />
-      </h1>
+              const text = event.clipboardData.getData("text/plain").replaceAll(/\s*\n\s*/g, " ");
+              document.execCommand("insertText", false, text);
+            }}
+            onBlur={(event) => {
+              if (!onlyAway(event)) end("leaving");
+            }}
+          />
+        </h1>
+        {props.weekday !== undefined && <span className="note-name-weekday">{props.weekday}</span>}
+      </div>
       {problem !== undefined && (
         <p id={messageId} className="note-name-problem">
           {problemText(problem)}

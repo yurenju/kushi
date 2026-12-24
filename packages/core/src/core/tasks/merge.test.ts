@@ -1,21 +1,18 @@
 import { describe, expect, test } from "vitest";
 import { panic } from "../../lib/result/index.ts";
-import { mergerFor } from "./merge.ts";
+import { mergeTasksTexts } from "./merge.ts";
 import { addTask, changeTask, emptyTasksFile, type TaskEdit, type TasksFile } from "./task.ts";
-import { taskStorePath } from "./task-store-path.ts";
 import { tasksFileExamples } from "./tasks-file-examples.ts";
 import { writeTasksFile } from "./tasks-file.ts";
 import { read } from "./tasks-file-testing.ts";
 
 const at = (time: string) => new Date(`2026-12-23T${time}:00.000Z`);
 
-const merger = mergerFor(taskStorePath) ?? panic("the tasks file is not one that can be merged");
-
 /** The two merged either way round, which gives the same tasks. */
 const merge = (a: TasksFile, b: TasksFile): TasksFile => {
   const [one, other] = [
-    merger(writeTasksFile(a), writeTasksFile(b)),
-    merger(writeTasksFile(b), writeTasksFile(a)),
+    mergeTasksTexts(writeTasksFile(a), writeTasksFile(b)),
+    mergeTasksTexts(writeTasksFile(b), writeTasksFile(a)),
   ];
   if (one._tag === "Err" || other._tag === "Err") return panic("not merged");
   expect(read(one.value)).toEqual(read(other.value));
@@ -28,11 +25,6 @@ const edit = (file: TasksFile, id: string, set: TaskEdit, time: string, changeId
   changeTask(file, id, set, { at: at(time), changeId });
 
 const hotel = add(emptyTasksFile, "t-1", "訂旅館", "09:00");
-
-test("only the tasks file can be merged", () => {
-  expect(mergerFor("散步.md")).toBeUndefined();
-  expect(mergerFor(".kushi/tasks（Kushi 衝突 12-10 09.05）.json")).toBeUndefined();
-});
 
 describe("two devices", () => {
   test("that each added a task have both, in the order they were made", () => {
@@ -97,13 +89,13 @@ describe("the text a merge gives", () => {
 
   test("is theirs as it is when ours has nothing more, so there is nothing to write", () => {
     const theirs = reformatted(add(hotel, "t-2", "買票", "10:00"));
-    expect(merger(theirs, writeTasksFile(hotel))).toMatchObject({ value: theirs });
-    expect(merger(theirs, theirs)).toMatchObject({ value: theirs });
+    expect(mergeTasksTexts(theirs, writeTasksFile(hotel))).toMatchObject({ value: theirs });
+    expect(mergeTasksTexts(theirs, theirs)).toMatchObject({ value: theirs });
   });
 
   test("is ours as it is when theirs has nothing more, so there is nothing to take in", () => {
     const ours = reformatted(add(hotel, "t-2", "買票", "10:00"));
-    expect(merger(writeTasksFile(hotel), ours)).toMatchObject({ value: ours });
+    expect(mergeTasksTexts(writeTasksFile(hotel), ours)).toMatchObject({ value: ours });
   });
 });
 
@@ -114,7 +106,7 @@ describe("a file that cannot be merged is refused, whichever side it is on", () 
     ["of another shape", '{"version":1,"tasks":[{"id":1}]}', "UnreadableTasksFile"],
     ["of a newer version", '{"version":2,"tasks":[]}', "NewerTasksFile"],
   ])("one that is %s", (_, text, why) => {
-    expect(merger(text, readable)).toMatchObject({ _tag: "Err", error: { _tag: why } });
-    expect(merger(readable, text)).toMatchObject({ _tag: "Err", error: { _tag: why } });
+    expect(mergeTasksTexts(text, readable)).toMatchObject({ _tag: "Err", error: { _tag: why } });
+    expect(mergeTasksTexts(readable, text)).toMatchObject({ _tag: "Err", error: { _tag: why } });
   });
 });

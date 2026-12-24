@@ -1,0 +1,78 @@
+import { parseJson } from "../../lib/json/index.ts";
+import { isMoment } from "../../lib/moment/index.ts";
+import { isRecord } from "../../lib/record/index.ts";
+import { fail, gen, mapError, type Result } from "../../lib/result/index.ts";
+import { childPath, type NotePath, parseNotePath } from "../vault/index.ts";
+import type { SettingsFile } from "./settings.ts";
+
+/**
+ * Where a vault keeps its settings. As with the tasks file, no listing has
+ * it: it is read and written by this fixed path.
+ */
+export const settingsPath = childPath(childPath(undefined, ".kushi"), "settings.json");
+
+/** The version this Kushi writes: raised only by a change an older Kushi could not live with, never for a field added. */
+const CURRENT_VERSION = 1;
+
+/** The file was written by a newer Kushi: it is not used here, and never changed. */
+export class NewerSettingsFile {
+  readonly _tag = "NewerSettingsFile";
+  constructor(readonly version: number) {}
+}
+
+/** The file cannot be read as settings: not JSON, or `where` (`dailyNotes.folder`, "" for the whole) is not what it should be. */
+export class UnreadableSettingsFile {
+  readonly _tag = "UnreadableSettingsFile";
+  constructor(
+    readonly problem:
+      | { readonly _tag: "NotJson" }
+      | { readonly _tag: "Malformed"; readonly where: string },
+  ) {}
+}
+
+export type ParseSettingsError = NewerSettingsFile | UnreadableSettingsFile;
+
+const malformed = (where: string) => new UnreadableSettingsFile({ _tag: "Malformed", where });
+
+/** The folder `value` names; undefined when there is none. */
+const parseFolder = (value: unknown): Result<NotePath | undefined, UnreadableSettingsFile> =>
+  gen(function* () {
+    if (value === undefined) return undefined;
+    const where = "dailyNotes.folder";
+    if (typeof value !== "string") return yield* fail(malformed(where));
+    return yield* mapError(parseNotePath(value), () => malformed(where));
+  });
+
+/** What `text`, a settings file's, holds. */
+export const parseSettingsFile = (text: string): Result<SettingsFile, ParseSettingsError> =>
+  gen(function* () {
+    const json = yield* mapError(
+      parseJson(text),
+      () => new UnreadableSettingsFile({ _tag: "NotJson" }),
+    );
+    if (!isRecord(json)) return yield* fail(malformed(""));
+    const { version, changedAt, dailyNotes = {}, ...unknown } = json;
+    if (typeof version !== "number" || !Number.isInteger(version) || version < 1) {
+      return yield* fail(malformed("version"));
+    }
+    if (version > CURRENT_VERSION) return yield* fail(new NewerSettingsFile(version));
+    if (typeof changedAt !== "string" || !isMoment(changedAt)) {
+      return yield* fail(malformed("changedAt"));
+    }
+    if (!isRecord(dailyNotes)) return yield* fail(malformed("dailyNotes"));
+    const { folder: rawFolder, ...unknownDaily } = dailyNotes;
+    const folder = yield* parseFolder(rawFolder);
+    return { changedAt, dailyNotes: { folder, unknown: unknownDaily }, unknown };
+  });
+
+/** The text of a settings file holding `file`, laid out to be read by a person. */
+export const writeSettingsFile = ({ changedAt, dailyNotes, unknown }: SettingsFile): string => {
+  const { folder } = dailyNotes;
+  const file = {
+    version: CURRENT_VERSION,
+    changedAt,
+    dailyNotes: { ...(folder === undefined ? {} : { folder }), ...dailyNotes.unknown },
+    ...unknown,
+  };
+  return `${JSON.stringify(file, undefined, 2)}\n`;
+};

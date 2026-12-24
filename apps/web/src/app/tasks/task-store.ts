@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
+import { createContext, useContext, useSyncExternalStore } from "react";
 import {
   addTask,
   changeTask,
@@ -21,7 +21,6 @@ import { type FileVersion, sameVersion, type Vault } from "@kushi/core/core/vaul
 import { match, panic } from "@kushi/core/lib/result/index.ts";
 import { conflictCopyPath } from "@kushi/core/sync/index.ts";
 import type { Notices } from "../notice/notices.ts";
-import type { ComingBack } from "../vault/coming-back.ts";
 
 /** Why the tasks cannot be changed now. */
 export type TasksOff =
@@ -331,20 +330,4 @@ export const useTaskStore = (): TaskStore =>
 export const useTasks = (): TasksShown => {
   const store = useTaskStore();
   return useSyncExternalStore(store.subscribe, store.getSnapshot);
-};
-
-/**
- * Brings the tasks up to date when the person comes back to Kushi or the
- * vault tells of a change made elsewhere, once they have been read at all.
- */
-export const useTasksOnComingBack = (
-  store: TaskStore | undefined,
-  comingBack: ComingBack | undefined,
-): void => {
-  useEffect(() => {
-    if (store === undefined || comingBack === undefined) return undefined;
-    return comingBack.checkNote(async () => {
-      if (store.getSnapshot().off?._tag !== "NotRead") await store.read();
-    });
-  }, [store, comingBack]);
 };

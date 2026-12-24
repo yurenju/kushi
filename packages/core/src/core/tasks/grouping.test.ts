@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { groupTasks, openCount } from "./grouping.ts";
+import { groupTasks, openCount, tasksOn } from "./grouping.ts";
 import { addTask, changeTask, emptyTasksFile, type TaskEdit, type TasksFile } from "./task.ts";
 
 /** A file made of these tasks, a minute apart, each changed later as asked. */
@@ -108,4 +108,59 @@ test("a finished task kept in place is in the group of its day, where it would b
     undated: [],
     finished: ["早就完成"],
   });
+});
+
+test("one done that day and cancelled since stays among that day's", () => {
+  const at = (day: number, id: string) => ({ at: new Date(2026, 11, day, 9), changeId: `c-${id}` });
+  const done = changeTask(fileOf([["沒日期", null]]), "沒日期", { status: "done" }, at(21, "done"));
+  const cancelled = changeTask(done, "沒日期", { status: "cancelled" }, at(23, "cancelled"));
+  const on = (day: string) => tasksOn(cancelled, day, "2026-12-23").map(({ id }) => id);
+  expect(on("2026-12-21")).toEqual(["沒日期"]);
+  expect(on("2026-12-23")).toEqual([]);
+});
+
+test("a day has the tasks planned for it and those done on it, today the overdue ones too", () => {
+  const at = (day: number) => new Date(2026, 11, day, 9);
+  const file = fileOf([
+    ["今天", "2026-12-23"],
+    ["沒日期", null],
+    ["過期", "2026-12-21"],
+    ["明天", "2026-12-24"],
+    ["遲完成", "2026-12-21"],
+    ["遲取消", "2026-12-22"],
+    ["早取消", "2026-12-23"],
+    ["提早完成", "2026-12-28"],
+    ["沒排就完成", null],
+    ["刪除", "2026-12-23"],
+  ]);
+  const last = [
+    ["遲完成", { status: "done" }, 23],
+    ["遲取消", { status: "cancelled" }, 23],
+    ["早取消", { status: "cancelled" }, 21],
+    ["提早完成", { status: "done" }, 23],
+    ["沒排就完成", { status: "done" }, 23],
+    ["刪除", { deleted: true }, 23],
+  ] as const;
+  const now = last.reduce<TasksFile>(
+    (changed, [id, edit, day]) =>
+      changeTask(changed, id, edit, { at: at(day), changeId: `c-${id}` }),
+    file,
+  );
+  const on = (day: string, today = "2026-12-23") => tasksOn(now, day, today).map(({ id }) => id);
+  expect(on("2026-12-23")).toEqual([
+    ...["過期", "遲完成", "遲取消"],
+    ...["今天", "早取消", "沒排就完成"],
+    "提早完成",
+  ]);
+  // Seen the day after, the ones overdue then are not of that day.
+  expect(on("2026-12-23", "2026-12-24")).toEqual([
+    "遲完成",
+    "今天",
+    "早取消",
+    "沒排就完成",
+    "提早完成",
+  ]);
+  // Seen any day: planned for it, whatever became of them.
+  expect(on("2026-12-21")).toEqual(["過期", "遲完成"]);
+  expect(on("2026-12-28")).toEqual(["提早完成"]);
 });

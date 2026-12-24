@@ -4,7 +4,7 @@
  * offer (see `Vault.removeEmptyFolder`), file by file.
  */
 import { type AsyncResult, err, gen } from "../../lib/result/index.ts";
-import { movedAlong, type NotePath } from "./note-path.ts";
+import { foldersAbove, movedAlong, type NotePath } from "./note-path.ts";
 import { retryingChangedOutside } from "./retrying.ts";
 import type {
   CreateFolderError,
@@ -116,3 +116,25 @@ export const moveFolder = (vault: Vault, move: FolderMove): AsyncResult<void, Mo
     for (const folder of move.left) await vault.removeEmptyFolder(folder);
     return undefined;
   });
+
+/**
+ * What `moved` of the files `planned` to move, when a folder's move stopped
+ * partway: those files, and every folder inside it that has none left to
+ * move, each with where it is now.
+ */
+export const movedWhole = (
+  planned: ReadonlyMap<NotePath, NotePath>,
+  moved: ReadonlyMap<NotePath, NotePath>,
+): ReadonlyMap<NotePath, NotePath> => {
+  const folders = new Map<NotePath, NotePath>();
+  const left = new Set<NotePath>();
+  for (const [from, to] of planned) {
+    const now = foldersAbove(to).toReversed();
+    for (const [up, folder] of foldersAbove(from).toReversed().entries()) {
+      const there = now[up];
+      if (!moved.has(from) || there === undefined) left.add(folder);
+      else folders.set(folder, there);
+    }
+  }
+  return new Map([...moved, ...[...folders].filter(([folder]) => !left.has(folder))]);
+};

@@ -3,7 +3,10 @@ import type { Clock } from "@kushi/core/core/saving/index.ts";
 import {
   changeDailyNotesFolder,
   changeDailyNotesSubfolders,
+  changeDailyNotesTemplate,
   emptySettingsFile,
+  followMoves,
+  type Moved,
   NewerSettingsFile,
   parseSettingsFile,
   type SettingsFile,
@@ -30,6 +33,8 @@ export type SettingsShown = {
   readonly dailyNotesFolder: NotePath | undefined;
   /** The folders new daily notes go into below that; `none` too while that is not known. */
   readonly subfolders: DailyNotesSubfolders;
+  /** The note new daily notes start from (範本); undefined while there is none, or it is not known. */
+  readonly template: NotePath | undefined;
   /** Undefined while they can be changed. */
   readonly off: SettingsOff | undefined;
 };
@@ -52,6 +57,15 @@ export type VaultSettings = {
   readonly setDailyNotesFolder: (folder: NotePath | undefined) => Promise<void>;
   /** Has new daily notes go into `subfolders`, as `setDailyNotesFolder` does. */
   readonly setSubfolders: (subfolders: DailyNotesSubfolders) => Promise<void>;
+  /** Has new daily notes start from the note at `template`, or blank, as `setDailyNotesFolder` does. */
+  readonly setTemplate: (template: NotePath | undefined) => Promise<void>;
+  /**
+   * Kushi moved or renamed these: the folder and the template among them, or
+   * inside one of them, follow, both in one change; with those moved before
+   * that could not be written. Nothing is written, nor said, when neither
+   * is, or the file is one this Kushi must not write.
+   */
+  readonly moved: (moves: Moved) => Promise<void>;
 };
 
 /** How often in a row a change starts over because the file changed again meanwhile. */
@@ -64,6 +78,9 @@ type Change = {
   readonly isIn: (file: SettingsFile) => boolean;
   readonly change: (file: SettingsFile, at: Date) => SettingsFile;
 };
+
+/** For when there is nothing to change but what is still to follow. */
+const NO_OTHER: Change = { isIn: () => true, change: (file) => file };
 
 /** What the vault has at the settings file's path. */
 type FileRead =
@@ -139,6 +156,7 @@ export const createVaultSettings = (options: {
   let shown: SettingsShown = {
     dailyNotesFolder: undefined,
     subfolders: "none",
+    template: undefined,
     off: { _tag: "NotRead" },
   };
   const listeners = new Set<() => void>();
@@ -147,20 +165,23 @@ export const createVaultSettings = (options: {
     // Not readable for now: what was read before is still the best there is to go by.
     if (read._tag === "Off" && read.off._tag === "ReadFailed" && last._tag === "Read") return;
     last = read;
-    const folder = read._tag === "Read" ? read.file.dailyNotes.folder : undefined;
-    const subfolders =
-      (read._tag === "Read" ? read.file.dailyNotes.subfolders : undefined) ?? "none";
+    const {
+      folder,
+      subfolders = "none",
+      template,
+    } = (read._tag === "Read" ? read.file : emptySettingsFile).dailyNotes;
     const off = read._tag === "Read" ? undefined : read.off;
     // Read again and the same: nothing on screen is to be drawn again.
     if (
       off === undefined &&
       shown.off === undefined &&
       folder === shown.dailyNotesFolder &&
-      subfolders === shown.subfolders
+      subfolders === shown.subfolders &&
+      template === shown.template
     ) {
       return;
     }
-    shown = { dailyNotesFolder: folder, subfolders, off };
+    shown = { dailyNotesFolder: folder, subfolders, template, off };
     for (const listener of listeners) listener();
   };
 
@@ -192,10 +213,24 @@ export const createVaultSettings = (options: {
     return false;
   };
 
+  /** What was moved and is not followed yet, oldest first: it could not be written. */
+  let toFollow: readonly Moved[] = [];
+  const following = (file: SettingsFile, at: Date) =>
+    toFollow.reduce((followed, moved) => followMoves(followed, moved, at), file);
+  const isFollowed = (file: SettingsFile) => following(file, clock.now()) === file;
+
+  /** Makes `change`, over what is still to follow; a notice says so when it cannot be. */
   const set = (change: Change): Promise<void> =>
     inTurn(async () => {
       notices.dismiss(NOT_SAVED);
-      if (await write(change)) return;
+      const isWritten = await write({
+        isIn: (file) => isFollowed(file) && change.isIn(file),
+        change: (file, at) => change.change(following(file, at), at),
+      });
+      if (isWritten) {
+        toFollow = [];
+        return;
+      }
       notices.show({
         key: NOT_SAVED,
         tone: "danger",
@@ -224,6 +259,23 @@ export const createVaultSettings = (options: {
         isIn: ({ dailyNotes }) => (dailyNotes.subfolders ?? "none") === subfolders,
         change: (file, at) => changeDailyNotesSubfolders(file, subfolders, at),
       }),
+    setTemplate: (template) =>
+      set({
+        isIn: ({ dailyNotes }) => dailyNotes.template === template,
+        change: (file, at) => changeDailyNotesTemplate(file, template, at),
+      }),
+    moved: async (moves) => {
+      let concerned = true;
+      await inTurn(async () => {
+        toFollow = [...toFollow, moves];
+        // Most moves are of something else: what a notice says of another change stays.
+        if (last._tag === "Off" || isFollowed(last.file)) take(await readFile(vault));
+        const unwritable = last._tag === "Off" && last.off._tag !== "ReadFailed";
+        concerned = last._tag === "Read" ? !isFollowed(last.file) : !unwritable;
+        if (!concerned) toFollow = [];
+      });
+      if (concerned) await set(NO_OTHER);
+    },
   };
 };
 

@@ -12,6 +12,7 @@ import {
 import type { AutosaveGroup } from "@kushi/core/core/saving/index.ts";
 import { err, gen, match, ok, type Result, unreachable } from "@kushi/core/lib/result/index.ts";
 import { afterPaint } from "../vault/after-paint.ts";
+import { createDayNavFocus, DayNavFocusContext } from "../vault/day-nav.tsx";
 import { DayPage } from "../vault/day-page.tsx";
 import { type Moves, useMoves } from "../vault/moves.ts";
 import { NoteEditor } from "../vault/note-editor.tsx";
@@ -269,4 +270,14 @@ const NoteOrDay = (): ReactNode => {
   );
 };
 
-export const Route = createFileRoute("/_note")({ component: NoteOrDay });
+/** Stays from note to note and from day to day, and so keeps what is to be handed on to the next. */
+const NotePages = () => {
+  const [dayNavFocus] = useState(createDayNavFocus);
+  return (
+    <DayNavFocusContext value={dayNavFocus}>
+      <NoteOrDay />
+    </DayNavFocusContext>
+  );
+};
+
+export const Route = createFileRoute("/_note")({ component: NotePages });

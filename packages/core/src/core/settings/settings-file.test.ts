@@ -3,7 +3,9 @@ import { panic } from "../../lib/result/index.ts";
 import {
   changeDailyNotesFolder,
   changeDailyNotesSubfolders,
+  changeDailyNotesTemplate,
   emptySettingsFile,
+  followMoves,
 } from "./settings.ts";
 import { parseSettingsFile, writeSettingsFile } from "./settings-file.ts";
 import { parseNotePath } from "../vault/index.ts";
@@ -77,6 +79,92 @@ describe("the settings file", () => {
     expect(read(text)).toEqual(changed);
   });
 
+  test("has the template new daily notes start from, until it is let go of", () => {
+    expect(read(EXAMPLE).dailyNotes.template).toBeUndefined();
+    const chosen = changeDailyNotesTemplate(read(EXAMPLE), pathOf("範本/每日.md"), at("10:00"));
+    const text = writeSettingsFile(chosen);
+    expect(JSON.parse(text)).toEqual({
+      version: 1,
+      changedAt: "2026-12-23T10:00:00.000Z",
+      dailyNotes: { folder: "日記", template: "範本/每日.md" },
+    });
+    expect(read(text)).toEqual(chosen);
+    const none = changeDailyNotesTemplate(chosen, undefined, at("11:00"));
+    expect(JSON.parse(writeSettingsFile(none))).toEqual({
+      version: 1,
+      changedAt: "2026-12-23T11:00:00.000Z",
+      dailyNotes: { folder: "日記" },
+    });
+  });
+
+  describe("follows what is moved", () => {
+    const file = read(
+      JSON.stringify({
+        version: 1,
+        changedAt: "2026-12-23T09:00:00.000Z",
+        dailyNotes: { folder: "生活/日記", template: "生活/範本/每日.md" },
+      }),
+    );
+    const after = (...moved: readonly (readonly [string, string])[]) => {
+      const { changedAt, dailyNotes } = followMoves(
+        file,
+        new Map(moved.map(([from, to]) => [pathOf(from), pathOf(to)])),
+        at("10:00"),
+      );
+      return [dailyNotes.folder, dailyNotes.template, changedAt.slice(11, 16)];
+    };
+
+    test.each([
+      ["the folder", ["生活/日記", "日誌"], ["日誌", "生活/範本/每日.md", "10:00"]],
+      ["the template", ["生活/範本/每日.md", "新.md"], ["生活/日記", "新.md", "10:00"]],
+      [
+        "a folder above both",
+        ["生活", "舊/人生"],
+        ["舊/人生/日記", "舊/人生/範本/每日.md", "10:00"],
+      ],
+      [
+        "the folder into another",
+        ["生活/日記", "生活/日記本/日記"],
+        ["生活/日記本/日記", "生活/範本/每日.md", "10:00"],
+      ],
+    ] as const)("%s", (_, move, now) => {
+      expect(after(move)).toEqual(now);
+    });
+
+    test("the files of a folder moved only in part: the template, not the folder still there", () => {
+      expect(
+        after(
+          ["生活/日記/2026-12-22.md", "新/日記/2026-12-22.md"],
+          ["生活/範本/每日.md", "新/範本/每日.md"],
+        ),
+      ).toEqual(["生活/日記", "新/範本/每日.md", "10:00"]);
+    });
+
+    test.each([
+      ["a name that begins the same", ["生活/日", "生活/夜"]],
+      ["a name it begins", ["生活/日記本", "生活/手帳"]],
+      ["what is inside the folder", ["生活/日記/2026", "生活/日記/舊"]],
+      ["something else", ["專案", "工作"]],
+    ] as const)("not %s", (_, move) => {
+      expect(after(move)).toEqual(["生活/日記", "生活/範本/每日.md", "09:00"]);
+    });
+
+    test("composed otherwise in the vault than in the settings", () => {
+      const cafe = changeDailyNotesFolder(
+        emptySettingsFile,
+        pathOf("Cafe\u0301/日記"),
+        at("09:00"),
+      );
+      const moved = new Map([[pathOf("Caf\u00e9"), pathOf("店")]]);
+      expect(followMoves(cafe, moved, at("10:00")).dailyNotes.folder).toBe("店/日記");
+    });
+
+    test("with nothing set, is the same file", () => {
+      const moved = new Map([[pathOf("日記"), pathOf("日誌")]]);
+      expect(followMoves(emptySettingsFile, moved, at("10:00"))).toBe(emptySettingsFile);
+    });
+  });
+
   test("changed with the clock behind is still later than what it was", () => {
     const changed = changeDailyNotesFolder(read(EXAMPLE), pathOf("日誌"), at("08:00"));
     expect(changed.changedAt).toBe("2026-12-23T09:00:00.001Z");
@@ -101,6 +189,11 @@ describe("the settings file", () => {
       "a folder that is no path",
       '{"version":1,"changedAt":"2026-12-23T09:00:00Z","dailyNotes":{"folder":"../日記"}}',
       { _tag: "Malformed", where: "dailyNotes.folder" },
+    ],
+    [
+      "a template that is no path",
+      '{"version":1,"changedAt":"2026-12-23T09:00:00Z","dailyNotes":{"template":["每日.md"]}}',
+      { _tag: "Malformed", where: "dailyNotes.template" },
     ],
     [
       "a rule for subfolders it does not know",

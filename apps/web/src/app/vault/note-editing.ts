@@ -113,6 +113,8 @@ type VaultServices = {
  * first save that has something to write.
  */
 export type NewNote = {
+  /** What it starts with: its template's text (範本), or nothing. As long as that is all there is, it is not made. */
+  readonly start: string;
   /**
    * Where the note is to be made, or where it was made meanwhile, as the
    * vault is now; or why there is nowhere to make it.
@@ -125,14 +127,16 @@ export type NewNote = {
   readonly made: (path: NotePath, found: boolean) => void;
   /** Told once the editor is there, and with undefined once it goes. */
   readonly opened: (blank: BlankNote | undefined) => void;
-  /** Nothing is written in the editor any more, nor being composed: what was is taken back. */
+  /** The editor has only what it started with again, and nothing being composed: what was written is taken back. */
   readonly blankAgain: () => void;
   /** Opens the note not made yet again, to change what was written. */
   readonly openAgain: () => void;
 };
 
-/** The editor of a note not made yet, as long as it is blank. */
+/** The editor of a note not made yet, as long as it is blank: nothing in it but what it started with. */
 export type BlankNote = {
+  /** What it started with. */
+  readonly start: string;
   /** Whether nothing is typed in it, nor being composed. */
   readonly isBlank: () => boolean;
   /**
@@ -252,8 +256,8 @@ const catchUpCopy = async (
  * or moved outside Kushi is not written again until the person chooses:
  * put it back where it was (存回原處), or let the changes go (關閉).
  *
- * A note not made yet (`newNote` in place of `file`) starts empty and is
- * made by the first save with something to write; the editor goes on as it
+ * A note not made yet (`newNote` in place of `file`) starts with `start` and
+ * is made by the first save with anything else to write; the editor goes on as it
  * is. Closed before that worked, what was written is there when it is
  * opened again.
  *
@@ -292,7 +296,9 @@ export const editAndSave = (
   /** Where the note's file is: where it was opened, until Kushi moves it (`OpenNote.movedTo`). */
   let path = openedAt;
   const opened =
-    file === undefined ? { text: "", saved: notWritten(path) } : openForEditing(path, file);
+    file === undefined
+      ? { text: newNote.start, saved: notWritten(path) }
+      : openForEditing(path, file);
   const links = createLinkOpener({
     files: linkFiles,
     provisional: filesProvisional,
@@ -314,6 +320,8 @@ export const editAndSave = (
   taken?.release();
   // Another program may have made the note since, just as it was written here.
   const handed = taken?.text === opened.text ? undefined : taken;
+  /** What a note not made yet started with, in the editor its changes began in: as long as it has only that, it is not made. */
+  const start = handed?.start ?? opened.text;
   let view = mountEditor(host, handed?.text ?? opened.text, editorOptions());
   let hideInDev = showInDev(view);
   let saved = handed?.saved ?? opened.saved;
@@ -376,7 +384,7 @@ export const editAndSave = (
   const keepForNextEditor = () => {
     if (closedWith === undefined || kept !== undefined) return;
     const waits =
-      whereabouts === "notMade" ? closedWith !== "" : whereabouts === "there" && overLimit;
+      whereabouts === "notMade" ? closedWith !== start : whereabouts === "there" && overLimit;
     if (!waits) return;
     const release = () => {
       // The next editor writes them, also when this one is trying to.
@@ -386,6 +394,7 @@ export const editAndSave = (
     kept = {
       text: closedWith,
       saved,
+      ...(whereabouts === "notMade" ? { start } : {}),
       release,
     };
     openNotes.keepUnwritten(path, kept);
@@ -546,11 +555,11 @@ export const editAndSave = (
   /** Whether the vault is making the note: what is found there may be what was written here. */
   let making = false;
 
-  /** Makes the note, once there is something to write in it. */
+  /** Makes the note, once there is more to write in it than it started with. */
   const make = async ({ place, made, blankAgain }: NewNote): Promise<boolean> => {
-    /** Whether there is nothing to make after all: all of it deleted again, or the next editor has it. */
+    /** Whether there is nothing to make after all: all that was written taken back, or the next editor has it. */
     const nothing = () => {
-      if (whereabouts === "notMade" && textNow() !== "") return false;
+      if (whereabouts === "notMade" && textNow() !== start) return false;
       notices.dismiss(saveFailedKey(path));
       return true;
     };
@@ -664,8 +673,9 @@ export const editAndSave = (
     saved = { ...saved, path: to };
     if (closedWith === undefined) removeOpenNote = addOpenNote(to, thisNote);
   };
-  const isBlank = () => view.text() === "" && !view.composing();
+  const isBlank = () => view.text() === start && !view.composing();
   newNote?.opened({
+    start,
     isBlank,
     show: async (at) => {
       const read = await vault.readNote(at);

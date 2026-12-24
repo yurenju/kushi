@@ -1,50 +1,58 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { NotePath } from "@kushi/core/core/vault/index.ts";
+import { type NotePath, withoutNoteExtension } from "@kushi/core/core/vault/index.ts";
 import { isCompositionEvent } from "../../editor/view/index.ts";
 import { useBackCloses } from "../shell/back-closes.ts";
 
-/** A folder the dialog lists. */
-export type FolderChoice = {
+/** A folder or a note the dialog lists. */
+export type PathChoice = {
   /** Its path; undefined for the vault's root. */
-  readonly folder: NotePath | undefined;
+  readonly path: NotePath | undefined;
   /** Said beside it: 目前所在, say. */
   readonly note?: string;
   /** Why it cannot be chosen; absent when it can. */
   readonly problem?: string;
 };
 
-/** How the dialog shows a folder: its path from the root, the root itself as `/`. */
-const shownFolder = (folder: NotePath | undefined): string => folder ?? "/";
+/** What there is to choose from. */
+type Kind = "目錄" | "筆記";
+
+/** How the dialog shows a folder or a note: its path from the root, a note's without `.md`, the root itself as `/`. */
+const shownPath = (path: NotePath | undefined, kind: Kind): string =>
+  path === undefined ? "/" : kind === "筆記" ? withoutNoteExtension(path) : path;
+
+/** How many are listed at most: every note of a large vault would hold up the typing. */
+const MOST_LISTED = 200;
 
 /** The choices whose shown path has `query` in it, letters in any case. */
-const filtered = (choices: readonly FolderChoice[], query: string): FolderChoice[] => {
+const filtered = (choices: readonly PathChoice[], query: string, kind: Kind): PathChoice[] => {
   const lower = query.trim().toLowerCase();
-  return choices.filter(({ folder }) => shownFolder(folder).toLowerCase().includes(lower));
+  return choices.filter(({ path }) => shownPath(path, kind).toLowerCase().includes(lower));
 };
 
 /**
- * Choosing a folder of the vault: a modal dialog (Dialog in
+ * Choosing a folder or a note of the vault: a modal dialog (Dialog in
  * docs/design-system.md) listing `choices`, filtered as a name is typed. ↑↓
  * go through them, Enter or a click chooses; one with a problem is said why
  * and not chosen. Esc, a click outside or 取消 close it.
  */
-export const FolderDialog = (props: {
+export const PathDialog = (props: {
   readonly open: boolean;
+  readonly kind: Kind;
   readonly title: string;
-  readonly choices: readonly FolderChoice[];
+  readonly choices: readonly PathChoice[];
   /** The button that chooses: 搬移. */
   readonly action: string;
-  /** It closed, with the folder chosen, or undefined for none: `open` is to be false. */
-  readonly onEnd: (chosen: FolderChoice | undefined) => void;
+  /** It closed, with the one chosen, or undefined for none: `open` is to be false. */
+  readonly onEnd: (chosen: PathChoice | undefined) => void;
 }) => {
-  const { open } = props;
+  const { open, kind } = props;
   const dialog = useRef<HTMLDialogElement>(null);
   const box = useRef<HTMLInputElement>(null);
   useBackCloses(() => dialog.current?.close(), open);
   const ids = useId();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  // Closing once: choosing a folder closes the dialog, which fires `close` too.
+  // Closing once: choosing one closes the dialog, which fires `close` too.
   const ended = useRef(false);
 
   useEffect(() => {
@@ -58,21 +66,22 @@ export const FolderDialog = (props: {
     box.current?.focus();
   }, [open]);
 
-  const listed = open ? filtered(props.choices, query) : [];
+  const matching = open ? filtered(props.choices, query, kind) : [];
+  const listed = matching.slice(0, MOST_LISTED);
   const activeIndex = Math.min(active, listed.length - 1);
   const chosen = listed[activeIndex];
   const optionId = (index: number) => `${ids}-option-${index}`;
   const problemId = `${ids}-problem`;
   const problem = chosen?.problem;
 
-  const end = (choice: FolderChoice | undefined) => {
+  const end = (choice: PathChoice | undefined) => {
     if (!open || ended.current) return;
     ended.current = true;
     dialog.current?.close();
     props.onEnd(choice);
   };
 
-  const choose = (choice: FolderChoice | undefined) => {
+  const choose = (choice: PathChoice | undefined) => {
     if (choice === undefined || choice.problem !== undefined) return;
     end(choice);
   };
@@ -80,7 +89,7 @@ export const FolderDialog = (props: {
   const step = (by: number) =>
     setActive(Math.max(0, Math.min(listed.length - 1, activeIndex + by)));
 
-  // The chosen folder stays in sight as ↑↓ go through a long list.
+  // The chosen one stays in sight as ↑↓ go through a long list.
   useEffect(() => {
     document.getElementById(optionId(activeIndex))?.scrollIntoView({ block: "nearest" });
   });
@@ -88,7 +97,7 @@ export const FolderDialog = (props: {
   return (
     <dialog
       ref={dialog}
-      className="dialog folder-dialog"
+      className="dialog path-dialog"
       aria-labelledby={`${ids}-title`}
       closedby="any"
       onClose={() => end(undefined)}
@@ -100,13 +109,13 @@ export const FolderDialog = (props: {
         ref={box}
         className="text-field"
         role="combobox"
-        aria-label="篩選目錄"
+        aria-label={`篩選${kind}`}
         aria-expanded
         aria-controls={`${ids}-list`}
         aria-autocomplete="list"
         aria-activedescendant={chosen === undefined ? undefined : optionId(activeIndex)}
         aria-describedby={problem === undefined ? undefined : problemId}
-        placeholder="輸入目錄名稱篩選"
+        placeholder={`輸入${kind}名稱篩選`}
         value={query}
         spellCheck={false}
         autoComplete="off"
@@ -115,7 +124,7 @@ export const FolderDialog = (props: {
           setActive(0);
         }}
         onKeyDown={(event) => {
-          // An input method's keys pick its candidates; they do not choose a folder.
+          // An input method's keys pick its candidates; they choose nothing here.
           if (isCompositionEvent(event.nativeEvent)) return;
           const keys: Record<string, (() => void) | undefined> = {
             ArrowDown: () => step(1),
@@ -128,27 +137,32 @@ export const FolderDialog = (props: {
           action();
         }}
       />
-      <ul id={`${ids}-list`} role="listbox" aria-label="目錄" className="folder-dialog-list">
+      <ul id={`${ids}-list`} role="listbox" aria-label={kind} className="path-dialog-list">
         {listed.map((choice, index) => (
           <li
-            key={shownFolder(choice.folder)}
+            key={choice.path ?? "/"}
             id={optionId(index)}
             role="option"
-            className="folder-dialog-option"
+            className="path-dialog-option"
             aria-selected={choice === chosen}
             aria-disabled={choice.problem !== undefined}
             // Keeps focus in the box, so typing goes on filtering.
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => choose(choice)}
           >
-            <span className="folder-dialog-folder">{shownFolder(choice.folder)}</span>
-            {choice.note !== undefined && <span className="folder-dialog-note">{choice.note}</span>}
+            <span className="path-dialog-path">{shownPath(choice.path, kind)}</span>
+            {choice.note !== undefined && <span className="path-dialog-note">{choice.note}</span>}
           </li>
         ))}
       </ul>
-      {listed.length === 0 && <p className="folder-dialog-status">沒有相符的目錄</p>}
+      {listed.length === 0 && <p className="path-dialog-status">沒有相符的{kind}</p>}
+      {matching.length > listed.length && (
+        <p className="path-dialog-status">
+          還有 {matching.length - listed.length} 個，打名稱縮小範圍。
+        </p>
+      )}
       {problem !== undefined && (
-        <p id={problemId} className="folder-dialog-problem">
+        <p id={problemId} className="path-dialog-problem">
           {problem}
         </p>
       )}

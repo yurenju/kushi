@@ -31,6 +31,19 @@ export const newDailyNote = (
   return childPath(names.reduce<NotePath | undefined>(childPath, folder), `${day}.md`);
 };
 
+/** Whether a note named by a day is in `folder`, however deep, where the vault's daily notes are. */
+const isDailyNoteIn = (folder: NotePath, note: NotePath): boolean =>
+  nfc(note).startsWith(`${nfc(folder)}/`) && !isInDotEntry(note);
+
+/** Every day that has a daily note in `folder`, by the paths of the vault's files. */
+export const daysWithNotes = (folder: NotePath, notes: readonly NotePath[]): ReadonlySet<Day> =>
+  new Set(
+    notes.flatMap((each) => {
+      const day = dayNamed(each);
+      return day !== undefined && isDailyNoteIn(folder, each) ? [day] : [];
+    }),
+  );
+
 /**
  * The daily note (每日筆記) of `day`: the note named by the day, somewhere in
  * `folder`; of several, the one where a new one would go, or else the first
@@ -43,11 +56,8 @@ export const dailyNoteOn = (
   subfolders: DailyNotesSubfolders,
   notes: readonly NotePath[],
 ): NotePath | undefined => {
-  const inFolder = `${nfc(folder)}/`;
   const byRule = nfc(newDailyNote(day, folder, subfolders));
-  const those = notes.filter(
-    (each) => dayNamed(each) === day && nfc(each).startsWith(inFolder) && !isInDotEntry(each),
-  );
+  const those = notes.filter((each) => dayNamed(each) === day && isDailyNoteIn(folder, each));
   return (
     those.find((each) => nfc(each) === byRule) ??
     those.reduce<NotePath | undefined>(

@@ -86,7 +86,7 @@ describe("the folder of the daily notes", () => {
   });
 
   test("changed and let go of, tells when, and leaves the fields it does not know", async () => {
-    const vault = vaultOf({ [SETTINGS]: settingsText({ calendar: 1 }, { template: "範本.md" }) });
+    const vault = vaultOf({ [SETTINGS]: settingsText({ calendar: 1 }, { weekly: "每週.md" }) });
     const { clock } = await openOn(vault);
     await expect.element(folderBox()).toHaveAccessibleName("目錄 日記 更改…");
     await choose("專案");
@@ -94,7 +94,7 @@ describe("the folder of the daily notes", () => {
     expect(stored(vault)).toEqual({
       version: 1,
       changedAt: "2026-12-23T09:00:00.000Z",
-      dailyNotes: { folder: "專案", template: "範本.md" },
+      dailyNotes: { folder: "專案", weekly: "每週.md" },
       calendar: 1,
     });
     clock.advance(60_000);
@@ -105,7 +105,7 @@ describe("the folder of the daily notes", () => {
     expect(stored(vault)).toEqual({
       version: 1,
       changedAt: "2026-12-23T09:01:00.000Z",
-      dailyNotes: { template: "範本.md" },
+      dailyNotes: { weekly: "每週.md" },
       calendar: 1,
     });
   });
@@ -220,6 +220,65 @@ describe("the subfolders of new daily notes", () => {
   });
 });
 
+describe("the template of new daily notes", () => {
+  const templateBox = () => section().getByRole("button", { name: /^範本/ });
+  const noTemplate = () => section().getByRole("button", { name: "不用範本" });
+  const chooser = () => page.getByRole("dialog", { name: "新的每日筆記從哪篇筆記開始？" });
+  const noteOption = (name: string) =>
+    chooser().getByRole("option", { name: new RegExp(`^${name}( 目前的)?$`) });
+  const FILES = { "範本/每日.md": "", "範本/圖.png": "", [SETTINGS]: settingsText() };
+
+  test("is chosen from the vault's notes, changed, and let go of", async () => {
+    const { vault } = await openOn(vaultOf(FILES));
+    await expect.element(templateBox()).toHaveAccessibleName("範本 不用範本，從空白開始 選擇…");
+    await expect.element(noTemplate()).not.toBeInTheDocument();
+    await userEvent.click(templateBox());
+    await expect.element(chooser()).toBeVisible();
+    // Notes only, those of days last.
+    expect(textsOf("dialog[open] [role=option]")).toEqual([
+      "專案/搬家",
+      "範本/每日",
+      "日記/2026/2026-12-23",
+    ]);
+    await userEvent.keyboard("每日");
+    expect(textsOf("dialog[open] [role=option]")).toEqual(["範本/每日"]);
+    await userEvent.keyboard("{Enter}");
+    await expect.element(templateBox()).toHaveAccessibleName("範本 每日 範本 更改…");
+    await expect.element(templateBox()).toHaveFocus();
+    expect(stored(vault)).toEqual({
+      version: 1,
+      changedAt: "2026-12-23T09:00:00.000Z",
+      dailyNotes: { folder: "日記", template: "範本/每日.md" },
+    });
+    await userEvent.click(templateBox());
+    await expect.element(noteOption("範本/每日")).toMatchTextContent(/目前的/);
+    await userEvent.click(noteOption("專案/搬家"));
+    await expect.element(templateBox()).toHaveAccessibleName("範本 搬家 專案 更改…");
+    await userEvent.click(noTemplate());
+    await expect.element(templateBox()).toHaveAccessibleName("範本 不用範本，從空白開始 選擇…");
+    await expect.element(templateBox()).toHaveFocus();
+    expect(stored(vault)).toMatchObject({ dailyNotes: { folder: "日記" } });
+    expect(vault.textOf(SETTINGS)).not.toContain("template");
+  });
+
+  test("gone from the vault is said so, and stays as it was set", async () => {
+    const text = settingsText({}, { template: "範本/舊的.md" });
+    const { vault } = await openOn(vaultOf({ ...FILES, [SETTINGS]: text }));
+    await expect.element(templateBox()).toHaveAccessibleName("範本 舊的 範本 更改…");
+    await expect.element(templateBox()).toHaveAccessibleDescription(/^找不到「範本\/舊的」/);
+    expect(vault.textOf(SETTINGS)).toBe(text);
+    await userEvent.click(templateBox());
+    await userEvent.click(noteOption("範本/每日"));
+    await expect.element(section().getByText(/找不到/)).not.toBeInTheDocument();
+  });
+
+  test("cannot be chosen while the settings cannot be read", async () => {
+    await openOn(vaultOf({ [SETTINGS]: "{ 壞了" }));
+    await expect.element(section().getByRole("alert")).toBeVisible();
+    await expect.element(templateBox()).toBeDisabled();
+  });
+});
+
 describe("a settings file that must not be written", () => {
   test.each([
     ["of a newer version", '{"version":2}', /較新版本的 Kushi/],
@@ -273,14 +332,14 @@ describe("writing it", () => {
     await expect.element(folderBox()).toBeEnabled();
     vault.changeBeforeNextWrite(
       SETTINGS,
-      settingsText({ changedAt: "2026-12-23T10:00:00.000Z" }, { template: "範本.md" }),
+      settingsText({ changedAt: "2026-12-23T10:00:00.000Z" }, { weekly: "每週.md" }),
     );
     await choose("專案");
     await expect.element(folderBox()).toHaveAccessibleName("目錄 專案 更改…");
     expect(stored(vault)).toMatchObject({
       // Later than the other's, whose clock is ahead.
       changedAt: "2026-12-23T10:00:00.001Z",
-      dailyNotes: { folder: "專案", template: "範本.md" },
+      dailyNotes: { folder: "專案", weekly: "每週.md" },
     });
   });
 });
@@ -302,6 +361,7 @@ test("the first write failed on a real folder leaves no file behind, and goes th
     expect(settings.getSnapshot()).toEqual({
       dailyNotesFolder: undefined,
       subfolders: "none",
+      template: undefined,
       off: undefined,
     });
     await settings.setDailyNotesFolder(notePath("日記"));

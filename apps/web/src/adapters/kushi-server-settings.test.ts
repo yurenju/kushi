@@ -2,6 +2,7 @@
 // kept on the device, and merged as the pending list (待送清單) sends it.
 import { expect, test, vi } from "vitest";
 import { settingsPath } from "@kushi/core/core/settings/index.ts";
+import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { err } from "@kushi/core/lib/result/index.ts";
 import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import {
@@ -14,11 +15,11 @@ import { unwrap } from "@kushi/core/sync/single-file-testing.ts";
 import { kushiServerAdapter } from "./kushi-server-vault.ts";
 import { memoryCache } from "./local-cache.ts";
 
-const settings = (folder: string) =>
+const settings = (folder: string, more: object = {}) =>
   JSON.stringify({
     version: 1,
     changedAt: "2026-12-23T09:00:00.000Z",
-    dailyNotes: { folder },
+    dailyNotes: { folder, ...more },
   });
 
 test("the server failing to give it does not take the vault offline; it is asked for again", async () => {
@@ -68,4 +69,34 @@ test("changed at the same time on both, it is the same one whichever device send
   }
   expect([here, there]).toContain(results[0]);
   expect(results[1]).toBe(results[0]);
+});
+
+test("the template it names is kept on the device, unopened, and again as it changes or another is chosen", async () => {
+  const [daily, other] = [notePath("範本/每日.md"), notePath("範本/另一篇.md")];
+  const memory = createMemoryServerVault({
+    files: {
+      [daily]: "一",
+      [other]: "二",
+      "a.md": "",
+      [settingsPath]: settings("日記", { template: daily }),
+    },
+  });
+  const cache = memoryCache();
+  const { vault } = kushiServerAdapter("日記本", memory, { cache });
+  const kept = async (path: typeof daily) => (await cache.readNote(path))?.text;
+  await vault.listTree();
+  await vi.waitFor(async () => expect(await kept(daily)).toBe("一"));
+  expect(await kept(other)).toBeUndefined();
+
+  const phone = memory.asDevice("phone");
+  const { version } = unwrap(await phone.read(daily));
+  unwrap(await phone.write(daily, encodeUtf8("改過"), version));
+  await vault.listTree();
+  await vi.waitFor(async () => expect(await kept(daily)).toBe("改過"));
+
+  // Chosen here, it does not wait for the vault to be listed again.
+  const now = unwrap(await vault.readNote(settingsPath));
+  const chosen = settings("日記", { template: other });
+  unwrap(await vault.writeNote(settingsPath, chosen, now.version));
+  await vi.waitFor(async () => expect(await kept(other)).toBe("二"));
 });

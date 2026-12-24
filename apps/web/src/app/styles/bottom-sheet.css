@@ -128,6 +128,19 @@
     padding: var(--space-3) var(--space-5);
   }
 
+  /* Seven days side by side, each as wide as a finger needs, on the narrowest phone. */
+  & .calendar {
+    --calendar-day-height: var(--touch-target);
+    --calendar-gap: 0px;
+    padding: var(--space-2) var(--space-1) 0;
+    font: var(--ui-touch);
+  }
+
+  /* As tall as six weeks: the months' buttons do not move from under the finger. */
+  & .calendar-weeks {
+    min-block-size: calc(1lh + 6 * var(--touch-target));
+  }
+
   /* An icon before the name, and › at the end of a folder's. */
   & .menu-item:has(> svg) {
     display: flex;

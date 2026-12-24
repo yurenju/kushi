@@ -70,14 +70,20 @@ export const centeredOn = (rect: Rect, size: Size, zoom: number): View =>
 /** How much of the pane what is fitted may take: the rest is a margin around it. */
 const FIT = 0.92;
 
+/** The zoom at which `bounds` takes all a pane of `size` has for what is fitted. */
+export const fittingZoom = (bounds: Rect, size: Size): number =>
+  FIT * Math.min(size.width / Math.max(bounds.width, 1), size.height / Math.max(bounds.height, 1));
+
 /** The view that shows all of `bounds` in the middle of a pane of `size`, never larger than life. */
 export const fitView = (bounds: Rect | undefined, size: Size): View => {
   if (bounds === undefined || size.width <= 0 || size.height <= 0) return { x: 0, y: 0, zoom: 1 };
-  const room = Math.min(
-    size.width / Math.max(bounds.width, 1),
-    size.height / Math.max(bounds.height, 1),
-  );
-  return centeredOn(bounds, size, Math.min(1, room * FIT));
+  return centeredOn(bounds, size, Math.min(1, fittingZoom(bounds, size)));
+};
+
+/** Whether a pane of `size` shows all of `rect`. */
+export const showsAll = (view: View, size: Size, rect: Rect): boolean => {
+  const { x, y, width, height } = rectToScreen(view, rect);
+  return x >= 0 && y >= 0 && x + width <= size.width && y + height <= size.height;
 };
 
 /** `view` moved no further than it takes to show `rect`; its top left part when it is larger than the pane. */

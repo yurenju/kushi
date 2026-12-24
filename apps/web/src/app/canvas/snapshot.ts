@@ -10,6 +10,7 @@ import {
   type CanvasColor,
   type Card,
   type DetailLevel,
+  findablesIn,
   type Gesture,
   isCard,
   nodeById,
@@ -56,6 +57,23 @@ export type BlockShown = {
   readonly color: CanvasColor | undefined;
 };
 
+/** 找卡片, as its panel shows it. */
+export type FindShown = {
+  readonly open: boolean;
+  /** What is in its box, a composition in progress included. */
+  readonly query: string;
+  /** What is listed, from the top: the ids of cards and groups. */
+  readonly found: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly detail: string;
+  }[];
+  /** The id of the one Enter goes to, as a screen reader is told; undefined with none listed. */
+  readonly current?: string;
+  /** What it says under the list: that nothing has the name, or how many more do. */
+  readonly says: string;
+};
+
 export type CanvasSnapshot = {
   /** The canvas point at the pane's top left corner, and the zoom, as drawn. */
   readonly view: { readonly x: number; readonly y: number; readonly zoom: number };
@@ -79,6 +97,8 @@ export type CanvasSnapshot = {
   readonly groupNames: readonly string[];
   /** The zoom the bar at the bottom left says. */
   readonly zoomShown: string;
+  /** Finding a card (找卡片). */
+  readonly find: FindShown;
 };
 
 const pane = (): PaneOnScreen => paneOnScreen() ?? panic("no canvas is on screen");
@@ -184,6 +204,29 @@ const blocksDrawn = ({ element, store }: PaneOnScreen): readonly Block[] => {
 
 const near = (a: number, b: number): boolean => Math.abs(a - b) < 0.5;
 
+const findShown = ({ element }: PaneOnScreen): FindShown => {
+  const panel = element.parentElement?.querySelector(".canvas-find") ?? undefined;
+  const box = panel?.querySelector("input") ?? undefined;
+  if (panel === undefined || box === undefined) {
+    return { open: false, query: "", found: [], says: "" };
+  }
+  const textIn = (row: Element, part: string) => row.querySelector(part)?.textContent ?? "";
+  const rows = found(panel, "[data-finds]");
+  const active = box.getAttribute("aria-activedescendant");
+  const current = rows.find(({ id }) => id === active)?.dataset["finds"];
+  return {
+    open: true,
+    query: box.value,
+    found: rows.map((row) => ({
+      id: row.dataset["finds"] ?? "",
+      name: textIn(row, ".canvas-find-name"),
+      detail: textIn(row, ".canvas-find-detail"),
+    })),
+    ...(current === undefined ? {} : { current }),
+    says: textIn(panel, ".canvas-find-says"),
+  };
+};
+
 /** The canvas on screen as it is now. Panics when there is none. */
 export const canvasSnapshot = (): CanvasSnapshot => {
   const shown = pane();
@@ -220,6 +263,7 @@ export const canvasSnapshot = (): CanvasSnapshot => {
       .filter(inSight)
       .map(({ textContent }) => textContent),
     zoomShown: element.parentElement?.querySelector(".canvas-zoom-level")?.textContent ?? "",
+    find: findShown(shown),
   };
 };
 
@@ -344,6 +388,25 @@ export const checkCanvas = (): readonly CanvasMismatch[] => {
     "the edges, in order",
     canvas.edges.map(({ id }) => id).filter((id) => edges.includes(id)),
     edges,
+  );
+  const { found: listed, current } = findShown(shown);
+  const findable = new Map(
+    (listed.length === 0 ? [] : findablesIn(canvas)).map((each) => [each.id, each]),
+  );
+  compare(
+    "what the find panel lists",
+    listed.map(({ id }) => {
+      const item = findable.get(id);
+      return `${id}: ${(item?.name ?? "") + (item?.section ?? "")}, ${item?.detail ?? ""}`;
+    }),
+    listed.map(({ id, name, detail: where }) => `${id}: ${name}, ${where}`),
+  );
+  compare(
+    "what the find panel says is chosen",
+    current === undefined ? [] : [current],
+    found(document.body, ".canvas-find [aria-selected=true]").map(
+      ({ dataset }) => dataset["finds"],
+    ),
   );
   compare("the gesture", gesture.kind, element.dataset["gesture"]);
   for (const each of elements) {

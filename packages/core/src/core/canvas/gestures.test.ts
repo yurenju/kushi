@@ -293,6 +293,69 @@ describe("cards", () => {
   });
 });
 
+describe("going to something found", () => {
+  const board = parseCanvas(
+    JSON.stringify({
+      nodes: [
+        { id: "group", type: "group", x: 4000, y: 0, width: 3000, height: 1000, label: "一區" },
+        { id: "a", type: "file", x: 5000, y: 5000, width: 400, height: 400, file: "甲.md" },
+        { id: "tall", type: "file", x: 0, y: 5000, width: 400, height: 1200, file: "乙.md" },
+      ],
+    }),
+  );
+  const large = board._tag === "Ok" ? board.value : { nodes: [], edges: [] };
+  const openAt = (zoom: number) => openCanvas(large, size, { x: 0, y: 0, zoom });
+  const goTo = (node: string) => ({ type: "goTo", node, time: 0 }) satisfies CanvasEvent;
+  const middle = { x: 400, y: 300 };
+
+  test("flies there, the card in the middle, selected, large enough to read", () => {
+    const flying = run(openAt(0.05), goTo("a"));
+    expect(flying).toMatchObject({ selected: ["a"], view: { x: 0, y: 0, zoom: 0.05 } });
+    const there = run(flying, tick(9000));
+    expect(toCanvas(there.view, middle)).toMatchObject({ x: 5200, y: 5200 });
+    expect(there).toMatchObject({ detail: "content", flight: undefined });
+    expect(there.view.zoom).toBeCloseTo(0.6);
+  });
+
+  test("a zoom that shows content stays as it is", () => {
+    for (const zoom of [0.5, 1.2]) {
+      expect(run(openAt(zoom), goTo("a"), tick(9000)).view.zoom).toBe(zoom);
+    }
+    // Between the two levels only names may show there.
+    expect(run(openAt(0.46), goTo("a"), tick(9000)).view.zoom).toBeCloseTo(0.6);
+  });
+
+  test("a card larger than the pane fits in it", () => {
+    const { view } = run(openAt(1), goTo("tall"), tick(9000));
+    // 1200 high in 600, with a margin.
+    expect(view.zoom).toBeCloseTo(0.46);
+    expect(toCanvas(view, middle).x).toBeCloseTo(200);
+    expect(toCanvas(view, middle).y).toBeCloseTo(5600);
+  });
+
+  test("all of a group is shown, and what was selected no more", () => {
+    const { view, selected } = run(openAt(1), goTo("a"), goTo("group"), tick(9000));
+    expect(selected).toEqual([]);
+    // 3000 wide in 800, with a margin.
+    expect(view.zoom).toBeCloseTo(0.2453);
+    expect(toCanvas(view, middle).x).toBeCloseTo(5500);
+    expect(toCanvas(view, middle).y).toBeCloseTo(500);
+  });
+
+  test("the focus put there on the way does not cut the way short, one put elsewhere does", () => {
+    const flying = run(openAt(0.05), goTo("a"), { type: "focus", node: "a" });
+    expect(flying.view.zoom).toBe(0.05);
+    expect(run(flying, tick(9000)).view.zoom).toBeCloseTo(0.6);
+    const elsewhere = run(flying, { type: "focus", node: "tall" });
+    expect(elsewhere.flight).toBeUndefined();
+  });
+
+  test("what is not there anymore changes nothing", () => {
+    const before = openAt(1);
+    expect(run(before, goTo("gone"))).toBe(before);
+  });
+});
+
 describe("how much shows, and the name a block says", () => {
   const far = openCanvas(canvas, size, { x: 0, y: 0, zoom: 0.1 });
   const over = (at: Point | undefined) => ({ type: "hover", at }) satisfies CanvasEvent;

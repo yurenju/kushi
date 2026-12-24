@@ -6,6 +6,11 @@
   block-size: calc(100dvh - var(--bar-height));
 }
 
+/* The page is as high as the window: room below it, for a keyboard or the home bar, would scroll it. */
+:root .app-shell > .app-main:has(> .canvas-page) {
+  padding-block-end: 0;
+}
+
 /* The page does not scroll, so it needs no room for a scrollbar. */
 :root:has(.canvas-page) {
   scrollbar-gutter: auto;
@@ -397,4 +402,132 @@
   min-inline-size: 5ch;
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+
+/* 找卡片: a box over the top of the canvas, and what was found under it. */
+.canvas-find {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: calc(var(--space-3) + var(--visible-top));
+  inset-inline: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  inline-size: min(420px, 100% - 2 * var(--space-4));
+  /* Above a phone's keyboard. */
+  max-block-size: min(420px, var(--visible-height) - var(--bar-height) - 2 * var(--space-3));
+  margin-inline: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-popover);
+  overflow: clip;
+}
+
+.canvas-find-head {
+  flex: none;
+  display: flex;
+}
+
+/* As the quick switcher's: the one place to type, it always has the focus and needs no ring. */
+.canvas-find-box {
+  flex: 1;
+  min-inline-size: 0;
+  box-sizing: border-box;
+  block-size: 44px;
+  /* In line with the rows' text: the list's padding and a row's. */
+  padding-inline: calc(var(--space-1) + var(--space-3));
+  border: none;
+  background: none;
+  font: var(--ui-touch);
+  color: var(--ink);
+
+  &::placeholder {
+    color: var(--ink-muted);
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+.canvas-find-list {
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
+
+  &:not(:empty) {
+    padding: var(--space-1);
+    border-block-start: 1px solid var(--line);
+  }
+}
+
+/* Never cut short: the end of a name, or where it is, may be all that tells it from the next. */
+.canvas-find-option {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  min-block-size: var(--control-height);
+  padding: calc((var(--control-height) - 1lh) / 2) var(--space-3);
+  border-radius: var(--radius-item);
+  font: var(--ui-body);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  cursor: default;
+
+  &[aria-selected="true"] {
+    background: var(--label-raised);
+  }
+}
+
+.canvas-find-detail {
+  flex-shrink: 0;
+  max-inline-size: 45%;
+  margin-inline-start: auto;
+  color: var(--ink-muted);
+  text-align: end;
+}
+
+.canvas-find-says:not(:empty) {
+  flex: none;
+  margin: 0;
+  padding: var(--space-2) calc(var(--space-1) + var(--space-3));
+  border-block-start: 1px solid var(--line);
+  font: var(--ui-body);
+  color: var(--ink-muted);
+}
+
+.canvas-find-says:empty {
+  margin: 0;
+}
+
+/* Where it is goes under the name, as in the phone layout's search. */
+@media screen and (width < 720px) {
+  .canvas-find-option {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0;
+    padding-block: var(--space-2);
+    font: var(--ui-touch);
+
+    /* A finger goes to the one it taps; Enter still to the first. */
+    @media (pointer: coarse) {
+      &[aria-selected="true"] {
+        background: none;
+      }
+    }
+  }
+
+  .canvas-find-detail {
+    max-inline-size: none;
+    margin-inline-start: 0;
+    font: var(--ui-body);
+    text-align: start;
+  }
 }

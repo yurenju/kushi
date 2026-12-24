@@ -7,7 +7,7 @@
 import { parseJson } from "../../lib/json/index.ts";
 import { isRecord } from "../../lib/record/index.ts";
 import { err, ok, type Result, unreachable } from "../../lib/result/index.ts";
-import { isNote, nameOf, withoutNoteExtension } from "../vault/index.ts";
+import { nameOf, withoutNoteExtension } from "../vault/index.ts";
 import type { Rect } from "./geometry.ts";
 
 /** One of the six colours a canvas names by number, or any other as `#rrggbb` or `#rgb`, in lower case. */
@@ -204,6 +204,13 @@ export const parseCanvas = (text: string): Result<Canvas, NotACanvas> => {
 
 export const isCard = (node: CanvasNode): node is Card => node.kind !== "group";
 
+/** What the file at `file` is called on a canvas: a note's name without `.md`, any other's whole. */
+export const baseNameOf = (file: string): string => withoutNoteExtension(nameOf(file));
+
+/** The headings down to the section a card shows, or its block; none when it shows all of the file. */
+export const sectionsOf = ({ subpath }: FileCard): readonly string[] =>
+  subpath?.split("#").filter((section) => section !== "") ?? [];
+
 /** What a card is called: a note's name with its section, another file's name, an address, or a text's first line. */
 export const cardName = (card: Card): string => {
   switch (card.kind) {
@@ -211,11 +218,8 @@ export const cardName = (card: Card): string => {
       const line = card.text.split("\n").find((each) => each.trim() !== "");
       return line?.replace(/^\s*#{1,6}\s+/u, "").trim() ?? "空白的卡片";
     }
-    case "file": {
-      const name = nameOf(card.file);
-      const sections = card.subpath?.split("#").filter((section) => section !== "") ?? [];
-      return [isNote(card.file) ? withoutNoteExtension(name) : name, ...sections].join(" › ");
-    }
+    case "file":
+      return [baseNameOf(card.file), ...sectionsOf(card)].join(" › ");
     case "link":
       return card.url;
     default:

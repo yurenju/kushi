@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useEffectEvent } from "react";
+import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect } from "react";
 import { commandNames, type CommandName, shortcutOf } from "@kushi/core/core/keyboard/index.ts";
 import { isShortcut } from "../../editor/view/index.ts";
 
@@ -29,6 +29,29 @@ export const CommandActionsContext = createContext<CommandActions>({});
 
 /** What each command does now (`CommandActionsContext`). */
 export const useCommandActions = (): CommandActions => useContext(CommandActionsContext);
+
+/** How a page in the main area tells the shell what its own commands do; undefined outside the shell. */
+export const OfferCommandsContext = createContext<((actions: CommandActions) => void) | undefined>(
+  undefined,
+);
+
+const NONE: CommandActions = {};
+
+/**
+ * For a page in the main area with a command of its own, such as 找卡片 on a
+ * canvas (白板): the shell has it among its `actions` for as long as the
+ * page is there and offers it. `actions` is a new value only when what they
+ * do is; undefined offers nothing.
+ */
+export const useOfferCommands = (actions: CommandActions | undefined): void => {
+  const offer = useContext(OfferCommandsContext);
+  // Before the first paint, which then has the page's buttons in the top bar.
+  useLayoutEffect(() => {
+    if (actions === undefined || offer === undefined) return undefined;
+    offer(actions);
+    return () => offer(NONE);
+  }, [actions, offer]);
+};
 
 /** What `command` does now; undefined when it is not there or is off. */
 export const runnable = (

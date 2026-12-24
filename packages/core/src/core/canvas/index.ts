@@ -22,6 +22,13 @@ export { type Block, blocksOf } from "./blocks.ts";
 export { detailAt, type DetailLevel, nameSize } from "./detail.ts";
 export { type EdgePath, edgePath } from "./edge-path.ts";
 export {
+  type CanvasSearch,
+  createCanvasSearch,
+  type Findable,
+  findablesIn,
+  FOUND_LIMIT,
+} from "./finding.ts";
+export {
   boundsOf,
   centerOf,
   contains,

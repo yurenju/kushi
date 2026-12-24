@@ -5,7 +5,6 @@ import {
   hasNoteNamed,
   type LinkSuggestion,
   type LinkTarget,
-  markedPieces,
   type MatchRange,
   SUGGESTION_LIMIT,
   type VaultFiles,
@@ -27,11 +26,10 @@ import {
   newNotePath,
   type NotePath,
   notePathOf,
-  splitExtension,
   type VaultEntry,
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
-import { isShortcut, MATCH_CLASS, platform } from "../../editor/view/index.ts";
+import { isShortcut, platform } from "../../editor/view/index.ts";
 import { match, type Result } from "@kushi/core/lib/result/index.ts";
 import { useNotices } from "../notice/notices.ts";
 import { showNotCreated } from "../vault/not-created.ts";
@@ -43,6 +41,7 @@ import { useVaultListing } from "../vault/vault-listing.ts";
 import { useBoxDialog } from "./box-dialog.ts";
 import { availableCommands, type CommandActions, runnable } from "./commands.ts";
 import { useComposition } from "./composition.ts";
+import { Marked, MarkedFileName } from "./marked.tsx";
 import { usePhoneLayout } from "./phone-layout.ts";
 import { useTokenSearch } from "./token-search.ts";
 
@@ -77,47 +76,6 @@ const problemText = (problem: NameProblem): string =>
     DotName: () => "名稱不能以「.」開頭。",
     NameTaken: ({ taken }) => `已經有「${withoutNoteExtension(taken)}」。`,
   });
-
-/** `text`, what matched in it bold. */
-const Marked = (props: {
-  readonly text: string;
-  readonly ranges: readonly MatchRange[];
-  /** How each piece is written, when not as it is in `text`. */
-  readonly write?: (piece: string) => string;
-}) =>
-  markedPieces(props.text, props.ranges).map(({ text, matched }, index) => {
-    const written = props.write?.(text) ?? text;
-    return matched ? (
-      <mark key={index} className={MATCH_CLASS}>
-        {written}
-      </mark>
-    ) : (
-      written
-    );
-  });
-
-/** A note's name, or a canvas's with its extension faint, as every list of files has it. */
-const SuggestedName = ({ suggestion }: { readonly suggestion: LinkSuggestion }) => {
-  const { text } = suggestion.name;
-  const [base, extension] = isNote(suggestion.target.path) ? [text, ""] : splitExtension(text);
-  if (extension === "") return <Marked text={text} ranges={suggestion.nameMatches} />;
-  const inName = suggestion.nameMatches.map(({ from, to }) => ({
-    from,
-    to: Math.min(to, base.length),
-  }));
-  const inExtension = suggestion.nameMatches.map(({ from, to }) => ({
-    from: from - base.length,
-    to: to - base.length,
-  }));
-  return (
-    <>
-      <Marked text={base} ranges={inName} />
-      <span className="file-name-ext">
-        <Marked text={extension} ranges={inExtension} />
-      </span>
-    </>
-  );
-};
 
 /** A row's folder; on its own line in the phone layout, `專案 / 搬家` as the note list has it. */
 const Folder = (props: {
@@ -457,7 +415,11 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
             onClick={() => openAt(note.target.path)}
           >
             <span className="quick-switcher-name">
-              <SuggestedName suggestion={note} />
+              <MarkedFileName
+                name={note.name.text}
+                isNote={isNote(note.target.path)}
+                ranges={note.nameMatches}
+              />
             </span>
             <Folder path={note.target.path} ranges={note.folderMatches} spaced={phone} />
           </li>

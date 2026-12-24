@@ -1,6 +1,6 @@
 /** What is where on a canvas (白板): under a point, or in an area. */
-import { type Canvas, type CanvasNode, type Card, isCard } from "./canvas-file.ts";
-import { contains, type Point, type Rect, touches } from "./geometry.ts";
+import { type Canvas, type CanvasNode, type Card, type Group, isCard } from "./canvas-file.ts";
+import { centerOf, contains, type Point, type Rect, touches } from "./geometry.ts";
 
 /**
  * The card at the canvas point `at`, the one on top when several are.
@@ -8,6 +8,15 @@ import { contains, type Point, type Rect, touches } from "./geometry.ts";
  */
 export const cardAt = (canvas: Canvas, at: Point): Card | undefined =>
   canvas.nodes.findLast((node): node is Card => isCard(node) && contains(node.rect, at));
+
+/** Finds the group (群組) what is at `rect` lies in: the one its middle is in, the one on top when several are. */
+export const groupFinder = (canvas: Canvas): ((rect: Rect) => Group | undefined) => {
+  const groups = canvas.nodes.filter((node) => !isCard(node));
+  return (rect) => {
+    const middle = centerOf(rect);
+    return groups.findLast((group) => contains(group.rect, middle));
+  };
+};
 
 /** The nodes in the area `area` of the canvas, even partly, in their order. */
 export const nodesIn = (canvas: Canvas, area: Rect): readonly CanvasNode[] =>

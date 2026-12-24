@@ -20,7 +20,7 @@
 // server; moving a folder in one step
 // and renaming with links, done by the server; and `trashFile`: deleted
 // files go to the server's trash (垃圾桶), offline too, once it is reached.
-import { mergerFor } from "@kushi/core/core/tasks/index.ts";
+import { mergerFor } from "@kushi/core/core/merging/index.ts";
 import {
   AlreadyExists,
   ChangedOutside,

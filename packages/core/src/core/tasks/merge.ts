@@ -7,7 +7,6 @@ import {
   type TasksFile,
   type UnknownFields,
 } from "./task.ts";
-import { taskStorePath } from "./task-store-path.ts";
 import { type ParseTasksError, parseTasksFile, writeTasksFile } from "./tasks-file.ts";
 
 /**
@@ -76,16 +75,10 @@ export const mergeTasks = (a: TasksFile, b: TasksFile): TasksFile => ({
 });
 
 /**
- * Merges the text of a file changed in two places: `theirs`, where the
- * result is to be written (the server, the folder), and `ours`. It is
- * `theirs` itself when ours has nothing more, so nothing needs writing
- * (two devices would otherwise go on writing for each other), and `ours`
- * itself when theirs has nothing more. An error when either cannot be
- * merged: both are then kept, ours in a conflict copy (衝突副本).
+ * Merges the texts of two tasks files (`Merger`): the result is `theirs`
+ * itself when ours has nothing more, and `ours` itself when theirs has.
  */
-export type Merger = (theirs: string, ours: string) => Result<string, ParseTasksError>;
-
-const mergeTasksTexts: Merger = (theirs, ours) =>
+export const mergeTasksTexts = (theirs: string, ours: string): Result<string, ParseTasksError> =>
   gen(function* () {
     const there = yield* parseTasksFile(theirs);
     const here = yield* parseTasksFile(ours);
@@ -96,11 +89,3 @@ const mergeTasksTexts: Merger = (theirs, ours) =>
     if (merged === alone(here)) return ours;
     return merged;
   });
-
-/**
- * How the file at `path` is merged when it was changed in two places;
- * undefined for the files, every one but the tasks file, whose two versions
- * are both kept instead.
- */
-export const mergerFor = (path: string): Merger | undefined =>
-  path === taskStorePath ? mergeTasksTexts : undefined;

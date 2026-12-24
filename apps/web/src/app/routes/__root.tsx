@@ -22,6 +22,12 @@ import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { useVisibleArea } from "../shell/visible-area.ts";
 import { VaultShell } from "../shell/vault-shell.tsx";
 import type { Startup } from "../startup.ts";
+import {
+  createVaultSettings,
+  useSettingsOnComingBack,
+  type VaultSettings,
+  VaultSettingsContext,
+} from "../settings/vault-settings.ts";
 import { NewTaskNeedsVault } from "../tasks/new-task-needs-vault.tsx";
 import {
   createTaskStore,
@@ -81,6 +87,7 @@ type OpenVault = {
   readonly recentNotes: RecentNotesStore;
   readonly moves: Moves;
   readonly tasks: TaskStore;
+  readonly settings: VaultSettings;
   /** 離線存取 chosen in the vault list, applied once the vault is open. */
   readonly applying?: OfflineAccess;
 };
@@ -124,6 +131,7 @@ const openVault = (
     recentNotes: createRecentNotes(vault.name),
     moves: createMoves(),
     tasks: createTaskStore({ vault, clock, autosaves, notices }),
+    settings: createVaultSettings({ vault, clock, notices }),
   };
 };
 
@@ -274,6 +282,7 @@ const Workspace = () => {
   useRecentListed(ready?.listing, ready?.recentNotes);
   useListing(ready?.listing, ready?.comingBack, startup);
   useTasksOnComingBack(ready?.tasks, ready?.comingBack);
+  useSettingsOnComingBack(ready?.settings, ready?.comingBack);
   useLiveChanges(ready?.capabilities.watch, ready?.comingBack);
 
   useEffect(() => {
@@ -436,17 +445,21 @@ const Workspace = () => {
                   <RecentNotesContext value={state.recentNotes}>
                     <MovesContext value={state.moves}>
                       <TaskStoreContext value={state.tasks}>
-                        <CapabilitiesContext value={state.capabilities}>
-                          <VaultShell
-                            key={generation}
-                            vault={state.vault}
-                            onSwitch={(adapter) =>
-                              void switchTo(adapter.vault, adapter.capabilities)
-                            }
-                            onSwitchVault={() => void switchVault()}
-                            {...(state.applying === undefined ? {} : { applying: state.applying })}
-                          />
-                        </CapabilitiesContext>
+                        <VaultSettingsContext value={state.settings}>
+                          <CapabilitiesContext value={state.capabilities}>
+                            <VaultShell
+                              key={generation}
+                              vault={state.vault}
+                              onSwitch={(adapter) =>
+                                void switchTo(adapter.vault, adapter.capabilities)
+                              }
+                              onSwitchVault={() => void switchVault()}
+                              {...(state.applying === undefined
+                                ? {}
+                                : { applying: state.applying })}
+                            />
+                          </CapabilitiesContext>
+                        </VaultSettingsContext>
                       </TaskStoreContext>
                     </MovesContext>
                   </RecentNotesContext>

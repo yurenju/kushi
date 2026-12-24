@@ -225,16 +225,16 @@ describe("what is there", () => {
   test("for a vault on a server, all of it", async () => {
     await renderApp("/settings", onServer());
     await expect.element(title()).toBeVisible();
-    expect(sections()).toEqual(["這台裝置", "Kushi 伺服器", "關於"]);
-    expect(rows()).toEqual(["外觀", "離線存取", "帳號", "版本"]);
+    expect(sections()).toEqual(["每日筆記", "這台裝置", "Kushi 伺服器", "關於"]);
+    expect(rows()).toEqual(["目錄", "外觀", "離線存取", "帳號", "版本"]);
     await expect.element(page.getByText("只影響這台裝置，不會同步。")).toBeVisible();
   });
 
-  test("for a vault on this computer, only 外觀 and 關於", async () => {
+  test("for a vault on this computer, no 離線存取 nor server", async () => {
     await renderApp("/settings", onThisComputer());
     await expect.element(title()).toBeVisible();
-    expect(sections()).toEqual(["這台裝置", "關於"]);
-    expect(rows()).toEqual(["外觀", "版本"]);
+    expect(sections()).toEqual(["每日筆記", "這台裝置", "關於"]);
+    expect(rows()).toEqual(["目錄", "外觀", "版本"]);
   });
 });
 
@@ -266,8 +266,8 @@ describe("in the phone layout", () => {
     const toTap = [
       ...document.querySelectorAll(".settings-page :is(label, button, a), .top-bar-button"),
     ];
-    // Three themes, 離線存取, the account page, 檢查更新, 強制重設 and ‹.
-    expect(toTap).toHaveLength(8);
+    // The daily notes' folder, three themes, 離線存取, the account page, 檢查更新, 強制重設 and ‹.
+    expect(toTap).toHaveLength(9);
     for (const each of toTap) {
       const { width, height } = each.getBoundingClientRect();
       expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);

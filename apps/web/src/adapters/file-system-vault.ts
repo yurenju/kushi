@@ -15,7 +15,7 @@ import {
   VaultAccessFailed,
   type VaultEntry,
 } from "@kushi/core/core/vault/index.ts";
-import { mergerFor } from "@kushi/core/core/tasks/index.ts";
+import { mergerFor } from "@kushi/core/core/merging/index.ts";
 import {
   type AsyncResult,
   err,

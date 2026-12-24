@@ -5,7 +5,7 @@
 // A side that differs from the base changed; when both changed, the server's
 // version stays at the path and the local one goes to a conflict copy
 // (衝突副本), so no change is lost. A file that can be merged (`mergerFor`: the
-// tasks file, 任務庫) is merged onto both sides instead.
+// tasks file, 任務庫, and the settings file) is merged onto both sides instead.
 import {
   type AsyncResult,
   err,
@@ -18,7 +18,7 @@ import {
 import { sha256Hex } from "../lib/sha256/index.ts";
 import { decodeUtf8, encodeUtf8 } from "../lib/utf8/index.ts";
 import { conflictCopyName, isConflictCopyName } from "../core/saving/index.ts";
-import { type Merger, mergerFor } from "../core/tasks/index.ts";
+import { type Merger, mergerFor } from "../core/merging/index.ts";
 import {
   type AlreadyExists,
   childPath,

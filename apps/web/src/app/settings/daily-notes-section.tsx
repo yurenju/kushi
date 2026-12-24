@@ -7,13 +7,15 @@ import { useSaving } from "../vault/saving-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { Row, Section } from "./setting-rows.tsx";
 import { SubfolderChoices } from "./subfolder-choices.tsx";
+import { TemplateRow } from "./template-row.tsx";
 import { DailyNotesFolderDialog } from "./daily-notes-folder-dialog.tsx";
 import { offReason } from "./off-reason.ts";
 import { useReadSettings, useSettingsShown, useVaultSettings } from "./vault-settings.ts";
 
 /**
  * 每日筆記, first on the settings page: the folder the daily notes are in,
- * the folders new ones go into below it, and where that has today's.
+ * the folders new ones go into below it, the template they start from, and
+ * where that has today's.
  * It goes with the vault, so every device has the same.
  */
 export const DailyNotesSection = () => {
@@ -106,6 +108,7 @@ export const DailyNotesSection = () => {
           onChoose={(chosen) => void settings.setSubfolders(chosen)}
         />
       </Row>
+      <TemplateRow />
       {(place._tag === "There" || place._tag === "NotMade") && (
         <p className="settings-outcome">
           {place._tag === "There" ? "今天的筆記在 " : "今天的筆記會是 "}

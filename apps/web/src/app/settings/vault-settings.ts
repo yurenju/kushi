@@ -3,6 +3,7 @@ import type { Clock } from "@kushi/core/core/saving/index.ts";
 import {
   changeDailyNotesFolder,
   changeDailyNotesSubfolders,
+  changeDailyNotesTemplate,
   emptySettingsFile,
   NewerSettingsFile,
   parseSettingsFile,
@@ -30,6 +31,8 @@ export type SettingsShown = {
   readonly dailyNotesFolder: NotePath | undefined;
   /** The folders new daily notes go into below that; `none` too while that is not known. */
   readonly subfolders: DailyNotesSubfolders;
+  /** The note new daily notes start from (範本); undefined while there is none, or it is not known. */
+  readonly template: NotePath | undefined;
   /** Undefined while they can be changed. */
   readonly off: SettingsOff | undefined;
 };
@@ -52,6 +55,8 @@ export type VaultSettings = {
   readonly setDailyNotesFolder: (folder: NotePath | undefined) => Promise<void>;
   /** Has new daily notes go into `subfolders`, as `setDailyNotesFolder` does. */
   readonly setSubfolders: (subfolders: DailyNotesSubfolders) => Promise<void>;
+  /** Has new daily notes start from the note at `template`, or blank, as `setDailyNotesFolder` does. */
+  readonly setTemplate: (template: NotePath | undefined) => Promise<void>;
 };
 
 /** How often in a row a change starts over because the file changed again meanwhile. */
@@ -139,6 +144,7 @@ export const createVaultSettings = (options: {
   let shown: SettingsShown = {
     dailyNotesFolder: undefined,
     subfolders: "none",
+    template: undefined,
     off: { _tag: "NotRead" },
   };
   const listeners = new Set<() => void>();
@@ -147,20 +153,23 @@ export const createVaultSettings = (options: {
     // Not readable for now: what was read before is still the best there is to go by.
     if (read._tag === "Off" && read.off._tag === "ReadFailed" && last._tag === "Read") return;
     last = read;
-    const folder = read._tag === "Read" ? read.file.dailyNotes.folder : undefined;
-    const subfolders =
-      (read._tag === "Read" ? read.file.dailyNotes.subfolders : undefined) ?? "none";
+    const {
+      folder,
+      subfolders = "none",
+      template,
+    } = (read._tag === "Read" ? read.file : emptySettingsFile).dailyNotes;
     const off = read._tag === "Read" ? undefined : read.off;
     // Read again and the same: nothing on screen is to be drawn again.
     if (
       off === undefined &&
       shown.off === undefined &&
       folder === shown.dailyNotesFolder &&
-      subfolders === shown.subfolders
+      subfolders === shown.subfolders &&
+      template === shown.template
     ) {
       return;
     }
-    shown = { dailyNotesFolder: folder, subfolders, off };
+    shown = { dailyNotesFolder: folder, subfolders, template, off };
     for (const listener of listeners) listener();
   };
 
@@ -223,6 +232,11 @@ export const createVaultSettings = (options: {
       set({
         isIn: ({ dailyNotes }) => (dailyNotes.subfolders ?? "none") === subfolders,
         change: (file, at) => changeDailyNotesSubfolders(file, subfolders, at),
+      }),
+    setTemplate: (template) =>
+      set({
+        isIn: ({ dailyNotes }) => dailyNotes.template === template,
+        change: (file, at) => changeDailyNotesTemplate(file, template, at),
       }),
   };
 };

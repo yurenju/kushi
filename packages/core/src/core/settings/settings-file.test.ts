@@ -3,6 +3,7 @@ import { panic } from "../../lib/result/index.ts";
 import {
   changeDailyNotesFolder,
   changeDailyNotesSubfolders,
+  changeDailyNotesTemplate,
   emptySettingsFile,
 } from "./settings.ts";
 import { parseSettingsFile, writeSettingsFile } from "./settings-file.ts";
@@ -77,6 +78,24 @@ describe("the settings file", () => {
     expect(read(text)).toEqual(changed);
   });
 
+  test("has the template new daily notes start from, until it is let go of", () => {
+    expect(read(EXAMPLE).dailyNotes.template).toBeUndefined();
+    const chosen = changeDailyNotesTemplate(read(EXAMPLE), pathOf("範本/每日.md"), at("10:00"));
+    const text = writeSettingsFile(chosen);
+    expect(JSON.parse(text)).toEqual({
+      version: 1,
+      changedAt: "2026-12-23T10:00:00.000Z",
+      dailyNotes: { folder: "日記", template: "範本/每日.md" },
+    });
+    expect(read(text)).toEqual(chosen);
+    const none = changeDailyNotesTemplate(chosen, undefined, at("11:00"));
+    expect(JSON.parse(writeSettingsFile(none))).toEqual({
+      version: 1,
+      changedAt: "2026-12-23T11:00:00.000Z",
+      dailyNotes: { folder: "日記" },
+    });
+  });
+
   test("changed with the clock behind is still later than what it was", () => {
     const changed = changeDailyNotesFolder(read(EXAMPLE), pathOf("日誌"), at("08:00"));
     expect(changed.changedAt).toBe("2026-12-23T09:00:00.001Z");
@@ -101,6 +120,11 @@ describe("the settings file", () => {
       "a folder that is no path",
       '{"version":1,"changedAt":"2026-12-23T09:00:00Z","dailyNotes":{"folder":"../日記"}}',
       { _tag: "Malformed", where: "dailyNotes.folder" },
+    ],
+    [
+      "a template that is no path",
+      '{"version":1,"changedAt":"2026-12-23T09:00:00Z","dailyNotes":{"template":["每日.md"]}}',
+      { _tag: "Malformed", where: "dailyNotes.template" },
     ],
     [
       "a rule for subfolders it does not know",

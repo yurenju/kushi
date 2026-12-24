@@ -7,7 +7,7 @@ import {
   type NotePath,
   type VaultEntry,
 } from "@kushi/core/core/vault/index.ts";
-import { type FolderChoice, FolderDialog } from "./folder-dialog.tsx";
+import { type PathChoice, PathDialog } from "./path-dialog.tsx";
 import { useMoveEntry } from "./moving.ts";
 import { useVaultListing } from "./vault-listing.ts";
 
@@ -63,8 +63,8 @@ const takenText = (folder: NotePath | undefined, taken: string): string =>
     : `「${nameOf(folder)}」裡已經有「${taken}」。`;
 
 /** A place to move to, as the dialog lists it. */
-const choiceOf = ({ folder, here, taken }: MoveDestination): FolderChoice => ({
-  folder,
+const choiceOf = ({ folder, here, taken }: MoveDestination): PathChoice => ({
+  path: folder,
   ...(here ? { note: "目前所在" } : {}),
   ...(taken === undefined ? {} : { note: `已經有「${taken}」`, problem: takenText(folder, taken) }),
 });
@@ -82,23 +82,24 @@ type MoveDialogProps = {
 
 /**
  * 搬移到…: every folder of the vault the entry can go to, the root first
- * (`FolderDialog`); a folder already holding the name, in any case, is said
+ * (`PathDialog`); a folder already holding the name, in any case, is said
  * and not moved to.
  */
 export const MoveDialog = (props: MoveDialogProps) => {
   const { moving, entries } = props;
   const destinations = moving === undefined ? [] : moveDestinations(entries, moving);
   return (
-    <FolderDialog
+    <PathDialog
       open={moving !== undefined}
+      kind="目錄"
       title={`把「${moving === undefined ? "" : nameOf(moving)}」搬移到…`}
       choices={destinations.map(choiceOf)}
       action="搬移"
       onEnd={(chosen) => {
         if (moving === undefined) return;
-        const here = destinations.find(({ folder }) => folder === chosen?.folder)?.here;
+        const here = destinations.find(({ folder }) => folder === chosen?.path)?.here;
         if (chosen === undefined || here === true) props.onClose(moving);
-        else props.onMove(moving, chosen.folder);
+        else props.onMove(moving, chosen.path);
       }}
     />
   );

@@ -1,12 +1,13 @@
 import { useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { dayNamed } from "@kushi/core/core/daily-notes/index.ts";
+import { dayNamed, fromTemplate } from "@kushi/core/core/daily-notes/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
 import { offReason } from "../settings/off-reason.ts";
 import { useReadSettings, useVaultSettings } from "../settings/vault-settings.ts";
 import { type DailyNotePlace, dailyNotePlace, useDailyNotePlace } from "./daily-note-place.ts";
+import { useDailyNoteTemplate } from "./daily-note-template.ts";
 import type { BlankNote, NewNote } from "./note-editing.ts";
 import type { PlaceToSay } from "./day-note-place.tsx";
 import { NoteEditor } from "./note-editor.tsx";
@@ -32,8 +33,8 @@ const untilHidden = async (work: Promise<unknown>): Promise<void> => {
 
 /**
  * The day at `/day/<day>` with no daily note yet (每日筆記, DayPage in
- * docs/design-system.md): its tasks and an empty editor, whose first save
- * makes the note. A day that has one goes to the note's own address; so
+ * docs/design-system.md): its tasks and an editor with its template (範本),
+ * or empty, whose first save makes the note. A day that has one goes to the note's own address; so
  * does this page once it made it (`madeAt`), staying as it is there.
  */
 export const DayPage = (props: {
@@ -56,6 +57,9 @@ export const DayPage = (props: {
   const [shown, setShown] = useState<DailyNotePlace>({ _tag: "NotKnown" });
   /** Where the editor is to make the note; undefined while there is none. */
   const [writingAt, setWritingAt] = useState<NotePath | undefined>(undefined);
+  const template = useDailyNoteTemplate(now._tag === "NotMade");
+  /** What the editor started with. */
+  const [start, setStart] = useState("");
   /** What was last to say of where the note would go: once it is made, or found, that stays. */
   const [said, setSaid] = useState<PlaceToSay | undefined>(undefined);
   if (now !== said && madeAt === undefined && now._tag !== "NotKnown" && now._tag !== "There") {
@@ -95,15 +99,18 @@ export const DayPage = (props: {
         return;
       }
       setShown(now);
+      if (now._tag === "NotMade") {
+        // The editor comes, or starts over, once there is what it starts with.
+        if (template === undefined) return;
+        setStart(fromTemplate(template, day));
+        setWritingAt(now.path);
+        return;
+      }
       // With nowhere to make it, there is an editor only for what was written before and not saved.
-      setWritingAt(
-        now._tag === "NotMade"
-          ? now.path
-          : openNotes.unwrittenPaths().find((path) => dayNamed(path) === day),
-      );
+      setWritingAt(openNotes.unwrittenPaths().find((path) => dayNamed(path) === day));
     };
     showIfBlank.current();
-  }, [saved, madeAt, now, day, openNotes]);
+  }, [saved, madeAt, now, template, day, openNotes]);
   const blankAgain = useCallback(() => showIfBlank.current(), []);
 
   // Written with nowhere to go, it is saved as soon as there is somewhere.
@@ -166,8 +173,8 @@ export const DayPage = (props: {
     [router, day],
   );
   const newNote = useMemo(
-    (): NewNote => ({ place, made, opened, blankAgain, openAgain }),
-    [place, made, opened, blankAgain, openAgain],
+    (): NewNote => ({ start, place, made, opened, blankAgain, openAgain }),
+    [start, place, made, opened, blankAgain, openAgain],
   );
 
   const failed = useSyncExternalStore(listing.subscribeNoteListFiles, listing.failed);

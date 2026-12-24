@@ -147,6 +147,17 @@
   overflow-wrap: anywhere;
 }
 
+/* The folder a note set is in, below its name. */
+.settings-box-folder {
+  display: block;
+  font: var(--ui-body);
+  color: var(--ink-quote);
+
+  :disabled & {
+    color: inherit;
+  }
+}
+
 /* Under a setting: why it does not do what it says, or cannot be changed. */
 .settings-problem {
   display: flex;

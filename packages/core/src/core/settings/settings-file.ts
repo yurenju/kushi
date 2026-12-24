@@ -35,11 +35,13 @@ export type ParseSettingsError = NewerSettingsFile | UnreadableSettingsFile;
 
 const malformed = (where: string) => new UnreadableSettingsFile({ _tag: "Malformed", where });
 
-/** The folder `value` names; undefined when there is none. */
-const parseFolder = (value: unknown): Result<NotePath | undefined, UnreadableSettingsFile> =>
+/** The path `value`, the field `where`, is; undefined when there is none. */
+const parsePath = (
+  value: unknown,
+  where: string,
+): Result<NotePath | undefined, UnreadableSettingsFile> =>
   gen(function* () {
     if (value === undefined) return undefined;
-    const where = "dailyNotes.folder";
     if (typeof value !== "string") return yield* fail(malformed(where));
     return yield* mapError(parseNotePath(value), () => malformed(where));
   });
@@ -71,21 +73,32 @@ export const parseSettingsFile = (text: string): Result<SettingsFile, ParseSetti
       return yield* fail(malformed("changedAt"));
     }
     if (!isRecord(dailyNotes)) return yield* fail(malformed("dailyNotes"));
-    const { folder: rawFolder, subfolders: rawSubfolders, ...unknownDaily } = dailyNotes;
-    const folder = yield* parseFolder(rawFolder);
+    const {
+      folder: rawFolder,
+      subfolders: rawSubfolders,
+      template: rawTemplate,
+      ...unknownDaily
+    } = dailyNotes;
+    const folder = yield* parsePath(rawFolder, "dailyNotes.folder");
     const subfolders = yield* parseSubfolders(rawSubfolders);
-    return { changedAt, dailyNotes: { folder, subfolders, unknown: unknownDaily }, unknown };
+    const template = yield* parsePath(rawTemplate, "dailyNotes.template");
+    return {
+      changedAt,
+      dailyNotes: { folder, subfolders, template, unknown: unknownDaily },
+      unknown,
+    };
   });
 
 /** The text of a settings file holding `file`, laid out to be read by a person. */
 export const writeSettingsFile = ({ changedAt, dailyNotes, unknown }: SettingsFile): string => {
-  const { folder, subfolders } = dailyNotes;
+  const { folder, subfolders, template } = dailyNotes;
   const file = {
     version: CURRENT_VERSION,
     changedAt,
     dailyNotes: {
       ...(folder === undefined ? {} : { folder }),
       ...(subfolders === undefined ? {} : { subfolders }),
+      ...(template === undefined ? {} : { template }),
       ...dailyNotes.unknown,
     },
     ...unknown,

@@ -2,6 +2,7 @@ export { mergeSettingsTexts } from "./merge.ts";
 export {
   changeDailyNotesFolder,
   changeDailyNotesSubfolders,
+  changeDailyNotesTemplate,
   emptySettingsFile,
   type SettingsFile,
 } from "./settings.ts";

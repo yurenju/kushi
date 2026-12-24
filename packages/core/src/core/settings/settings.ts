@@ -14,6 +14,8 @@ export type SettingsFile = {
     readonly folder: NotePath | undefined;
     /** The folders new daily notes go into below it; undefined while none was chosen, which is as `none`. */
     readonly subfolders: DailyNotesSubfolders | undefined;
+    /** The note new daily notes start from (範本); undefined while they start blank. */
+    readonly template: NotePath | undefined;
     readonly unknown: UnknownFields;
   };
   readonly unknown: UnknownFields;
@@ -22,7 +24,7 @@ export type SettingsFile = {
 /** A vault whose settings were never changed, with no settings file. */
 export const emptySettingsFile: SettingsFile = {
   changedAt: new Date(0).toISOString(),
-  dailyNotes: { folder: undefined, subfolders: undefined, unknown: {} },
+  dailyNotes: { folder: undefined, subfolders: undefined, template: undefined, unknown: {} },
   unknown: {},
 };
 
@@ -56,3 +58,10 @@ export const changeDailyNotesSubfolders = (
   subfolders: DailyNotesSubfolders,
   at: Date,
 ): SettingsFile => changeDailyNotes(file, { subfolders }, at);
+
+/** `file` with new daily notes starting from the note at `template` (undefined: blank), as changed at `at`. */
+export const changeDailyNotesTemplate = (
+  file: SettingsFile,
+  template: NotePath | undefined,
+  at: Date,
+): SettingsFile => changeDailyNotes(file, { template }, at);

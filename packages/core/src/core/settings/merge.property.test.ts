@@ -7,7 +7,7 @@ import { parseSettingsFile, writeSettingsFile } from "./settings-file.ts";
 const fields = (...known: readonly string[]) =>
   fc.dictionary(
     fc
-      .oneof(fc.string(), fc.constantFrom("template", "__proto__", "toString"))
+      .oneof(fc.string(), fc.constantFrom("weekly", "__proto__", "toString"))
       .filter((name) => !known.includes(name)),
     fc.jsonValue(),
     { maxKeys: 3 },
@@ -17,7 +17,7 @@ const fields = (...known: readonly string[]) =>
 const anySettings = fc
   .tuple(
     fields("version", "changedAt", "dailyNotes"),
-    fields("folder", "subfolders"),
+    fields("folder", "subfolders", "template"),
     fc.constantFrom(
       "2026-12-23T09:00:00.000Z",
       "2026-12-23T17:00:00+08:00",
@@ -26,8 +26,9 @@ const anySettings = fc
     ),
     fc.option(fc.constantFrom("日記", "工作/日誌"), { nil: undefined }),
     fc.option(fc.constantFrom("none", "year", "month"), { nil: undefined }),
+    fc.option(fc.constantFrom("範本.md", "範本/每日.md"), { nil: undefined }),
   )
-  .map(([more, daily, changedAt, folder, subfolders]) =>
+  .map(([more, daily, changedAt, folder, subfolders, template]) =>
     JSON.stringify({
       ...more,
       version: 1,
@@ -36,6 +37,7 @@ const anySettings = fc
         ...daily,
         ...(folder === undefined ? {} : { folder }),
         ...(subfolders === undefined ? {} : { subfolders }),
+        ...(template === undefined ? {} : { template }),
       },
     }),
   );

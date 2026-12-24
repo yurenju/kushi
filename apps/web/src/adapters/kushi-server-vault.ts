@@ -14,7 +14,8 @@
 // the sync engine reports a file it leaves unsynced.
 // The files that are merged (`mergerFor`: the tasks file and the settings
 // file) are always kept on the device, and one changed here and on another
-// device is merged as it is sent, not made a conflict copy.
+// device is merged as it is sent, not made a conflict copy. The note new daily
+// notes start from (範本), which the settings file names, is kept there too.
 // Beyond the `Vault` minimum it has the `watch` capability: the server
 // pushes what other devices change (即時推送); `readMany`, which keeps what it
 // reads in the local cache as opening a note does; `thumbnail`, made by the
@@ -22,6 +23,7 @@
 // and renaming with links, done by the server; and `trashFile`: deleted
 // files go to the server's trash (垃圾桶), offline too, once it is reached.
 import { mergerFor } from "@kushi/core/core/merging/index.ts";
+import { parseSettingsFile, settingsPath } from "@kushi/core/core/settings/index.ts";
 import {
   AlreadyExists,
   ChangedOutside,
@@ -35,6 +37,7 @@ import {
   isNote,
   isWithin,
   nameOf,
+  nfc,
   type NoteFile,
   type NotePath,
   NoteTooLarge,
@@ -607,7 +610,7 @@ export const kushiServerAdapter = (
     }
     await cache.writeListing(listed);
     if (offlineAccess === "browser") void fetchAll();
-    void fetchMerged();
+    void fetchMerged().then(fetchTemplate);
     return ok(undefined);
   };
 
@@ -810,6 +813,7 @@ export const kushiServerAdapter = (
   const keepNotes = async (notes: readonly CachedNote[]) => {
     for (const note of notes) cachedVersions?.set(note.path, note.version);
     await cache.writeNotes(notes);
+    if (notes.some(({ path }) => path === settingsPath)) void fetchTemplate();
   };
   const keepNote = (note: CachedNote) => keepNotes([note]);
 
@@ -1447,12 +1451,12 @@ export const kushiServerAdapter = (
     return fetching;
   };
 
-  /** The merged files being downloaded, each with the version wanted. */
-  const fetchingMerged = new Map<NotePath, ServerVersion>();
-  /** Downloads the merged file at `path` when the cache has another version than `wanted`. */
-  const fetchOneMerged = async (path: NotePath, wanted: ServerVersion): Promise<void> => {
-    if (fetchingMerged.get(path) === wanted) return;
-    fetchingMerged.set(path, wanted);
+  /** The files being downloaded to be there offline, each with the version wanted. */
+  const fetchingKept = new Map<NotePath, ServerVersion>();
+  /** Downloads the file at `path` when the cache has another version than `wanted`. */
+  const fetchOneKept = async (path: NotePath, wanted: ServerVersion): Promise<void> => {
+    if (fetchingKept.get(path) === wanted) return;
+    fetchingKept.set(path, wanted);
     if ((await cache.readNote(path))?.version !== wanted) {
       // One file the server fails to give says nothing of the rest of the vault.
       const read = reached(await server.read(path), "file");
@@ -1465,7 +1469,7 @@ export const kushiServerAdapter = (
         }
       }
     }
-    if (fetchingMerged.get(path) === wanted) fetchingMerged.delete(path);
+    if (fetchingKept.get(path) === wanted) fetchingKept.delete(path);
   };
   /**
    * Downloads the files that are merged (the tasks file, the settings file)
@@ -1477,10 +1481,22 @@ export const kushiServerAdapter = (
     await Promise.all(
       (listed?.entries ?? []).flatMap((entry) =>
         entry.kind === "file" && mergerFor(entry.path) !== undefined
-          ? [fetchOneMerged(entry.path, entry.version)]
+          ? [fetchOneKept(entry.path, entry.version)]
           : [],
       ),
     );
+  };
+  /** Downloads the template (範本) as `fetchMerged` does, for the daily notes made offline to start from it. */
+  const fetchTemplate = async (): Promise<void> => {
+    const text = waitingAt(settingsPath)?.text ?? (await cache.readNote(settingsPath))?.text;
+    const settings = text === undefined ? undefined : parseSettingsFile(text);
+    const template = settings?._tag === "Ok" ? settings.value.dailyNotes.template : undefined;
+    if (template === undefined) return;
+    for (const entry of listed?.entries ?? []) {
+      if (entry.kind === "file" && nfc(entry.path) === nfc(template)) {
+        await fetchOneKept(entry.path, entry.version);
+      }
+    }
   };
 
   // The vault -------------------------------------------------------------

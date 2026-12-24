@@ -27,6 +27,7 @@ import {
   parseLocalBinding,
   parseLocalSyncState,
 } from "@kushi/core/sync/local-state.ts";
+import { LOCAL_SENT_PATH } from "@kushi/core/sync/sent-changes.ts";
 
 const isMissing = (cause: unknown): boolean =>
   cause instanceof DOMException &&
@@ -123,6 +124,26 @@ export const readSyncState = async (
 
 export const writeSyncState = (root: FileSystemDirectoryHandle, state: LocalSyncState) =>
   writeText(root, LOCAL_SYNC_STATE_PATH, localStateText(state));
+
+/** The text of `root`'s record of what was sent; undefined when there is none. */
+export const readSent = (root: FileSystemDirectoryHandle) => readText(root, LOCAL_SENT_PATH);
+
+/** Keeps `text` as `root`'s record of what was sent, or no file when undefined. */
+export const writeSent = async (
+  root: FileSystemDirectoryHandle,
+  text: string | undefined,
+): AsyncResult<void, LocalFolderFailed> => {
+  if (text !== undefined) return writeText(root, LOCAL_SENT_PATH, text);
+  const [parent = "", folder = "", name = ""] = LOCAL_SENT_PATH.split("/");
+  const removed = await fromPromise(
+    async () =>
+      (await (await root.getDirectoryHandle(parent)).getDirectoryHandle(folder)).removeEntry(name),
+    (cause) => cause,
+  );
+  return removed._tag === "Ok" || isMissing(removed.error)
+    ? ok(undefined)
+    : err(new LocalFolderFailed(LOCAL_SENT_PATH, removed.error));
+};
 
 /**
  * Deletes `.kushi/local/` in `root`, the binding and the sync state, so the

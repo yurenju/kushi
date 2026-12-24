@@ -64,11 +64,11 @@ export const NEEDS_FULL_SYNC_REASONS = [
   "changedThere",
   /** The server failed on the file, and may have taken it or not. */
   "serverFailed",
+  /** This device sent a change of the file that the sync state does not hold. */
+  "sentBefore",
   // Only when receiving (`receiveChanges`):
   /** A change that is not of one file: a move, or a folder's. */
   "otherChange",
-  /** This device sent a change of the file that the sync state does not hold. */
-  "sentBefore",
   /** The folder no longer holds what both sides held: changed on both sides. */
   "changedHere",
   /** This device cannot hold a file by that name. */

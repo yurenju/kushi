@@ -1,17 +1,24 @@
 // No content is lost, and both sides end the same, however changes, moves and
 // deletes on both sides fall together with syncs whose requests fail, carried
-// out by the server or not. The tasks file, which is merged, has its own:
+// out by the server or not, or in the middle of which Kushi closes; each sync
+// knows of those before it only what they kept. The tasks file, which is merged, has its own:
 // `mirror-merge.property.test.ts`.
 import * as fc from "fast-check";
 import { expect, test, vi } from "vitest";
 import { notePath } from "../core/vault/vault-contract.ts";
-import { err } from "../lib/result/index.ts";
+import { err, panic } from "../lib/result/index.ts";
 import { sha256Hex } from "../lib/sha256/index.ts";
 import { decodeUtf8, encodeUtf8 } from "../lib/utf8/index.ts";
 import type { MemoryLocalFolder } from "./memory-local-folder.ts";
 import { settleSent, syncMirror } from "./mirror.ts";
 import { ServerUnreachable, type ServerVault } from "./protocol.ts";
-import { noSentChanges } from "./sent-changes.ts";
+import {
+  dropExpired,
+  type KeepSent,
+  noSentChanges,
+  parseSentChanges,
+  sentChangesText,
+} from "./sent-changes.ts";
 import {
   deleteHere,
   deleteThere,
@@ -37,6 +44,15 @@ const MOVES = [
 const alongMove = (raw: string, [from, to]: (typeof MOVES)[number]): string | undefined =>
   raw === from || raw.startsWith(`${from}/`) ? `${to}${raw.slice(from.length)}` : undefined;
 
+/**
+ * What becomes of a change sent to the server: answered; carried out, its
+ * answer lost; not carried out; or Kushi closes, it being carried out or not.
+ */
+const FATES = ["answered", "lost", "failed", "closedAfter", "closedBefore"] as const;
+type Fate = (typeof FATES)[number];
+/** Where else Kushi closes: once a sync changed a file here, or kept its state but not yet what was sent. */
+const CLOSINGS = ["changedHere", "stateKept"] as const;
+
 type Step =
   /** `again`: the content is what the file had before its last change, that being undone, else a new one. */
   | {
@@ -48,7 +64,11 @@ type Step =
   | { readonly type: "delete"; readonly here: boolean; readonly file: string }
   | { readonly type: "move"; readonly here: boolean; readonly move: (typeof MOVES)[number] }
   /** One of `requests` for each change the sync sends; those after are answered. */
-  | { readonly type: "sync"; readonly requests: readonly ("answered" | "lost" | "failed")[] };
+  | {
+      readonly type: "sync";
+      readonly requests: readonly Fate[];
+      readonly closing: (typeof CLOSINGS)[number] | undefined;
+    };
 
 const file = fc.constantFrom(...FILES);
 const here = fc.boolean();
@@ -70,9 +90,8 @@ const step: fc.Arbitrary<Step> = fc.oneof(
     weight: 3,
     arbitrary: fc.record({
       type: fc.constant("sync" as const),
-      requests: fc.array(fc.constantFrom("answered" as const, "lost" as const, "failed" as const), {
-        maxLength: 4,
-      }),
+      requests: fc.array(fc.constantFrom(...FATES), { maxLength: 4 }),
+      closing: fc.option(fc.constantFrom(...CLOSINGS), { freq: 5, nil: undefined }),
     }),
   },
 );
@@ -94,14 +113,16 @@ const undoing: fc.Arbitrary<Step[]> = fc
       {
         weight: 3,
         arbitrary: fc
-          .constantFrom<("answered" | "lost" | "failed")[]>(
-            ["lost"],
-            ["failed"],
-            ["answered", "failed"],
+          .constantFrom<Pick<Extract<Step, { type: "sync" }>, "requests" | "closing">>(
+            { requests: ["lost"], closing: undefined },
+            { requests: ["failed"], closing: undefined },
+            { requests: ["answered", "failed"], closing: undefined },
+            { requests: ["closedAfter"], closing: undefined },
+            { requests: ["failed"], closing: "changedHere" },
           )
-          .map((requests): Step[] => [
+          .map((sync): Step[] => [
             { type: "write", here: true, file: "舊/a.md", again: false },
-            { type: "sync", requests },
+            { type: "sync", ...sync },
           ]),
       },
     ),
@@ -110,16 +131,17 @@ const undoing: fc.Arbitrary<Step[]> = fc
   .map((steps) => steps.flat());
 
 test.each([
-  ["whatever happens", fc.array(step, { maxLength: 12 }), ["failed", "copies"]],
-  ["when changes are undone", undoing, ["failed", "copies", "rewritten"]],
+  ["whatever happens", fc.array(step, { maxLength: 12 }), ["failed", "closed", "copies"]],
+  ["when changes are undone", undoing, ["failed", "closed", "copies", "rewritten"]],
 ] as const)("no content is lost, and both sides end the same, %s", async (_when, runs, meant) => {
-  const seen = { failed: 0, copies: 0, rewritten: 0 };
+  const seen = { failed: 0, closed: 0, copies: 0, rewritten: 0 };
   await fc.assert(
     fc.asyncProperty(runs, async (steps) => {
       const world = await syncedWorld({ "a.md": "a0", "舊/a.md": "舊0" });
       const { remote } = world;
       let { state } = world;
-      const sent = noSentChanges();
+      /** What the folder keeps of what was sent. */
+      let kept = sentChangesText(noSentChanges());
       const everHere = new Set(["a0", "舊0"]);
       const everThere = new Set(everHere);
       const textOf = (bytes: Uint8Array) => unwrap(decodeUtf8(bytes));
@@ -140,12 +162,17 @@ test.each([
       for (const [raw, text] of Object.entries(local.files())) cameFrom(raw, [text]);
       /** What the phone left at each path since the last sync that got through. */
       const byPhone = new Map<string, string>();
+      /** Runs once a sync changed a file here. */
+      let changedHere = async (): Promise<void> => undefined;
       /** The folder as a sync has it. */
       const synced: MemoryLocalFolder = {
         ...local,
         write: async (path, content, expected) => {
           const written = await local.write(path, content, expected);
-          if (written._tag === "Ok") comesFrom.set(path, new Set([textOf(content)]));
+          if (written._tag === "Ok") {
+            comesFrom.set(path, new Set([textOf(content)]));
+            await changedHere();
+          }
           return written;
         },
         rename: async (from, to, expected) => {
@@ -155,6 +182,7 @@ test.each([
           for (const [raw, text] of Object.entries(local.files())) {
             if (raw.startsWith(`${to}/`)) comesFrom.set(raw, new Set([text]));
           }
+          await changedHere();
           return renamed;
         },
       };
@@ -164,14 +192,23 @@ test.each([
         );
 
       /** Syncs, and checks that content only one side ever held is still on one of them. */
-      const sync = async (requests: readonly ("answered" | "lost" | "failed")[]) => {
+      const sync = async (requests: readonly Fate[], closing?: (typeof CLOSINGS)[number]) => {
         const queue = [...requests];
+        const closed = Promise.withResolvers<"closed">();
+        /** Kushi closes: nothing of the sync goes on. */
+        const close = () => {
+          closed.resolve("closed");
+          return new Promise<never>(() => undefined);
+        };
+        changedHere = async () => (closing === "changedHere" ? close() : undefined);
         const at =
           <A extends unknown[], R>(call: (...args: A) => Promise<R>, failure: () => R) =>
           async (...args: A): Promise<R> => {
             const next = queue.shift() ?? "answered";
             if (next === "failed") return failure();
+            if (next === "closedBefore") return close();
             const answer = await call(...args);
+            if (next === "closedAfter") return close();
             return next === "lost" ? failure() : answer;
           };
         const unreachable = () => err(new ServerUnreachable("no answer"));
@@ -196,12 +233,22 @@ test.each([
         seen.rewritten += phones.filter((text) => everHere.has(text)).length;
 
         const now = () => new Date(2026, 11, 10, 9, 5);
-        const report = await syncMirror({ local: synced, remote: server, ...state, now, sent });
-        if (report._tag === "Ok") {
+        const sent = parseSentChanges(kept) ?? panic("not what was kept");
+        dropExpired(sent, state.base);
+        const keepSent: KeepSent = async (next) => {
+          kept = sentChangesText(next);
+        };
+        const report = await Promise.race([
+          syncMirror({ local: synced, remote: server, ...state, now, sent, keepSent }),
+          closed.promise,
+        ]);
+        if (report === "closed") seen.closed += 1;
+        else if (report._tag === "Ok") {
           state = report.value;
           settleSent(sent, report.value);
           seen.copies += report.value.conflictCopies.length;
         } else seen.failed += 1;
+        if (report !== "closed" && closing !== "stateKept") await keepSent(sent);
 
         const filesNow = await filesThere();
         const there = Object.values(filesNow);
@@ -210,7 +257,8 @@ test.each([
           expect.arrayContaining([...onlyHere, ...onlyThere, ...phones]),
         );
         for (const [raw, text] of byPhone) {
-          if (report._tag === "Ok" || filesNow[raw] !== text) byPhone.delete(raw);
+          if ((report !== "closed" && report._tag === "Ok") || filesNow[raw] !== text)
+            byPhone.delete(raw);
         }
       };
 
@@ -260,7 +308,7 @@ test.each([
             break;
           }
           case "sync":
-            await sync(one.requests);
+            await sync(one.requests, one.closing);
             break;
         }
       }

@@ -43,6 +43,9 @@ export type { Embed, ImageSize, InlineStyle, Link, TextRange } from "./inline.ts
  * - `link-separator`: a `#` between an internal link's note and heading,
  *   in its text. Drawn as ` › ` while the link is collapsed (the text
  *   itself stays `#`), and as a faint `#` while it is expanded.
+ * - `callout-mark`: the `[!type]`, its `-` or `+` and the spaces around them,
+ *   on a callout's title line. Hidden until the selection reaches the line,
+ *   then drawn faint; on an untitled one, the type's name is drawn over it.
  */
 export type SpanRole =
   | "text"
@@ -54,7 +57,8 @@ export type SpanRole =
   | "task-mark"
   | "hanging-space"
   | "link-mark"
-  | "link-separator";
+  | "link-separator"
+  | "callout-mark";
 
 /**
  * A range of a line's text with its role and the inline styles it is inside,
@@ -85,9 +89,9 @@ export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
 /**
  * How to draw one line. Depends only on the line's own text, the block it is
- * in (see `scanBlocks`) and, for an indented list line, the note's list
+ * in (see `scanBlocks`), whether it opens a callout (see `scanCallouts`) and, for an indented list line, the note's list
  * indent unit; so an edit to one line changes how another is drawn only when
- * it opens or closes a block around it.
+ * it opens or closes a block around it, or a quote above it.
  *
  * - `blank`: empty or whitespace only; the break between two paragraphs.
  *   Drawn only `paragraph-gap` tall.
@@ -121,6 +125,10 @@ export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
  *   line whose rest is a list item or continues one is a `list-item` or
  *   `list-continuation` (or `task`) with a `quoteDepth`, its list level
  *   counted inside the quote.
+ * - `callout-title`: the first line of a callout (see `scanCallouts`), which
+ *   only the lines around it can tell: a quote line whose text starts with
+ *   `[!type]`. After the quote's marks comes the `callout-mark`, then the
+ *   title's text; `untitled` when there is none.
  * - `code-block`: a line of a closed code block. Its opening and closing
  *   lines (the ``` and the language name) are one faint `mark`; its content
  *   is one `text` span, shown as written, with nothing parsed.
@@ -146,10 +154,26 @@ export type LineDescription = LineShape & {
 /** What a task's box holds: a space (open), an x (done) or a - (cancelled). */
 export type TaskState = "open" | "done" | "cancelled";
 
+/** What a callout's title line says of it: its type, in lower case, and how it opens. */
+export type CalloutType = {
+  readonly type: string;
+  /** `-` after the type opens it folded, `+` unfolded; without either it cannot be folded. */
+  readonly folding: "folded" | "unfolded" | undefined;
+};
+
 type LineShape =
   | { readonly kind: "blank" | "divider" | "body"; readonly spans: readonly Span[] }
   | { readonly kind: "heading"; readonly level: HeadingLevel; readonly spans: readonly Span[] }
   | { readonly kind: "quote"; readonly depth: number; readonly spans: readonly Span[] }
+  | {
+      readonly kind: "callout-title";
+      /** How many `>`s the line has. */
+      readonly quoteDepth: number;
+      readonly callout: CalloutType;
+      /** Whether nothing follows the type, so its name stands in for a title. */
+      readonly untitled: boolean;
+      readonly spans: readonly Span[];
+    }
   | {
       readonly kind: "list-item";
       readonly ordered: boolean;
@@ -457,15 +481,19 @@ const propertySpans = (text: string): Span[] => {
 /**
  * How to draw the line `text`. `indentUnit` is the note's list indent, from
  * `listIndentUnit`; it only sets which level an indented list line is on.
- * `block` is the block `scanBlocks` found the line in, if any.
+ * `block` is the block `scanBlocks` found the line in, if any, and
+ * `opensCallout` whether `scanCallouts` found a callout that starts on it.
  */
 export const describeLine = (
   text: string,
   indentUnit: number = DEFAULT_INDENT_UNIT,
   block?: BlockLine,
+  opensCallout = false,
 ): LineDescription => {
   const found: FileEmbeds = [];
-  const shape = describeShape(text, indentUnit, block, found);
+  const shape =
+    (opensCallout ? describeCalloutTitle(text, found) : undefined) ??
+    describeShape(text, indentUnit, block, found);
   const description = found.length === 0 ? shape : { ...shape, fileEmbeds: found };
   return spansAreEmbedsOnly(text, description) ? { ...description, embedOnly: true } : description;
 };
@@ -590,6 +618,60 @@ const describeQuote = (
     kind: "quote",
     depth: quote.depth,
     spans: [...quote.spans, ...inlineSpans(text, contentFrom, text.length, found)],
+  };
+};
+
+/** How many `>`s `text` opens with, taken as a line outside any block. */
+export const quoteDepthOf = (text: string): number => quoteMarksOf(text)?.depth ?? 0;
+
+/**
+ * What a callout's title line has after its quote marks: `[!type]`, then `-`
+ * or `+`, if any, and the whitespace before the title. The title may follow at
+ * once, so typing one after a bare `[!type]` does not end the callout; but
+ * `[!type](` and the like are a link's.
+ */
+const CALLOUT_MARK = /^[ \t]*\[!([^[\]]*[^[\]\s][^[\]]*)\]([-+]?)(?![[(:])[ \t]*/;
+
+/**
+ * The callout mark after the quote marks of `text`: what it says, and where
+ * it is. Undefined when it has none. Whether the line does open a callout
+ * depends on the line before it (see `scanCallouts`).
+ */
+export const calloutMarkOf = (
+  text: string,
+): { readonly callout: CalloutType; readonly mark: TextRange } | undefined => {
+  // Most quote lines have none: told without taking their marks apart.
+  if (!text.includes("[!")) return undefined;
+  const from = quoteMarksOf(text)?.spans.at(-1)?.to;
+  if (from === undefined) return undefined;
+  const match = CALLOUT_MARK.exec(text.slice(from));
+  if (match === null) return undefined;
+  const [whole, type = "", sign] = match;
+  return {
+    callout: {
+      type: type.trim().toLowerCase(),
+      folding: sign === "-" ? "folded" : sign === "+" ? "unfolded" : undefined,
+    },
+    mark: { from, to: from + whole.length },
+  };
+};
+
+/** How to draw `text` as a callout's title line, or undefined when it has no callout mark. */
+const describeCalloutTitle = (text: string, found: FileEmbeds): LineDescription | undefined => {
+  const quote = quoteMarksOf(text);
+  const title = calloutMarkOf(text);
+  if (quote === undefined || title === undefined) return undefined;
+  const { callout, mark } = title;
+  return {
+    kind: "callout-title",
+    quoteDepth: quote.depth,
+    callout,
+    untitled: mark.to === text.length,
+    spans: [
+      ...quote.spans,
+      { ...mark, role: "callout-mark", styles: [] },
+      ...inlineSpans(text, mark.to, text.length, found),
+    ],
   };
 };
 

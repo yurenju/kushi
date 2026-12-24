@@ -1,10 +1,11 @@
 import { type BlockLine, scanBlocks } from "./blocks.ts";
+import { type Callout, type NoteCallouts, scanCallouts } from "./callouts.ts";
 import { describeLine, type LineDescription, listIndentUnit } from "./line-description.ts";
 import { lineText, type NoteText } from "./note-text.ts";
 
 /**
  * What describing one line needs from the rest of its note: which block each
- * line is in, and the note's list indent unit. Both are read from the whole
+ * line is in, which callouts, and the note's list indent unit. All are read from the whole
  * note, so an edit to one line can change how another is drawn: a ``` that
  * closes a block redraws the lines it encloses, and a line that changes the
  * indent unit (one indented by two spaces in a note indented by fours)
@@ -15,6 +16,7 @@ import { lineText, type NoteText } from "./note-text.ts";
 export type NoteContext = {
   readonly indentUnit: number;
   readonly blocks: readonly (BlockLine | undefined)[];
+  readonly callouts: NoteCallouts;
 };
 
 /** Notes are immutable, so each one's context is worked out once and kept while it lives. */
@@ -31,6 +33,7 @@ export const noteContextOf = (note: NoteText): NoteContext => {
       blocks,
     ),
     blocks,
+    callouts: scanCallouts(note, blocks),
   };
   contexts.set(note, context);
   return context;
@@ -39,5 +42,19 @@ export const noteContextOf = (note: NoteText): NoteContext => {
 /** How to draw line `index` of `note`, in the context of the rest of the note. */
 export const describeNoteLine = (note: NoteText, index: number): LineDescription => {
   const { indentUnit, blocks } = noteContextOf(note);
-  return describeLine(lineText(note, index), indentUnit, blocks[index]);
+  const opensCallout = calloutOpeningAt(note, index) !== undefined;
+  return describeLine(lineText(note, index), indentUnit, blocks[index], opensCallout);
+};
+
+/** The callouts of `note`, in the order of their title lines. */
+export const calloutsOf = (note: NoteText): readonly Callout[] => noteContextOf(note).callouts.all;
+
+/** The callouts line `index` of `note` is in, its title line included, outermost first. */
+export const calloutsAround = (note: NoteText, index: number): readonly Callout[] =>
+  noteContextOf(note).callouts.around[index] ?? [];
+
+/** The callout whose title is line `index` of `note`, if it is one. */
+export const calloutOpeningAt = (note: NoteText, index: number): Callout | undefined => {
+  const innermost = calloutsAround(note, index).at(-1);
+  return innermost?.from === index ? innermost : undefined;
 };

@@ -50,6 +50,9 @@ const TOKENS: Readonly<Record<string, string>> = {
   "--ink-meta": "#92908d",
   "--ink-faint": "#aaa8a5",
   "--ink-quote": "#565451",
+  "--warn": "#8a5a00",
+  "--danger": "#a3332a",
+  "--touch-target": "44px",
   "--accent": "#44638a",
   "--link": "var(--accent)",
   "--paper-raised": "#f4f3f1",
@@ -155,6 +158,34 @@ export const lineElements = (view: EditorView): HTMLElement[] => lineElementsOf(
 
 export const lineAt = (view: EditorView, index: number): HTMLElement =>
   lineElements(view)[index] ?? panic(`no line ${index}`);
+
+/** The text node and offset of `column` in `line`. */
+export const textAt = (
+  view: EditorView,
+  line: number,
+  column: number,
+): { node: Text; offset: number } => {
+  const walker = document.createTreeWalker(lineAt(view, line), NodeFilter.SHOW_TEXT);
+  let remaining = column;
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    if (node instanceof Text && remaining < node.length) return { node, offset: remaining };
+    remaining -= node.textContent?.length ?? 0;
+  }
+  return panic(`no character at ${line}:${column}`);
+};
+
+/** Where the character at `line`, `column` is drawn (its first box, if it wraps). */
+export const charBox = (view: EditorView, line: number, column: number): DOMRect => {
+  const { node, offset } = textAt(view, line, column);
+  const range = document.createRange();
+  range.setStart(node, offset);
+  range.setEnd(node, offset + 1);
+  return range.getClientRects()[0] ?? panic(`nothing drawn at ${line}:${column}`);
+};
+
+/** The computed style of the element the character at `line`, `column` is in. */
+export const styleAt = (view: EditorView, line: number, column: number): CSSStyleDeclaration =>
+  getComputedStyle(textAt(view, line, column).node.parentElement ?? panic("no parent"));
 
 /** Puts the caret at `line`, `column` and waits until the editor has handled the move (see `settled`). */
 export const placeCaret = async (view: EditorView, line: number, column: number) => {

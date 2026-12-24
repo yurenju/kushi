@@ -165,6 +165,33 @@ describe.runIf(inChromium)("composing with an IME", () => {
     expect(kindOfLine(view, 1)).toEqual({ kind: "body" });
   });
 
+  test("a blank line is as tall as text as soon as text is composed on it, and its caret with it", async () => {
+    const view = mountForTest("上\n\n下");
+    await placeCaret(view, 1, 0);
+    const heightOf = (index: number) => lineAt(view, index).getBoundingClientRect().height;
+    const caretOffset = () => {
+      const drawn = document.querySelector(".kushi-caret") ?? panic("no caret drawn");
+      return drawn.getBoundingClientRect().top - lineAt(view, 1).getBoundingClientRect().top;
+    };
+    const blank = heightOf(1);
+    const text = heightOf(0);
+    expect(blank).toBeLessThan(text);
+
+    await compose("ㄓ");
+    expect(heightOf(1)).toBe(text);
+    const composingCaret = caretOffset();
+    await compose(""); // Backspace: nothing left to compose
+    await view.settled();
+    expect(heightOf(1)).toBe(blank);
+
+    await compose("注音");
+    expect(heightOf(1)).toBe(text);
+    await commit("注音");
+    await view.settled();
+    expect(heightOf(1)).toBe(text);
+    expect(caretOffset()).toBe(composingCaret);
+  });
+
   test("the drawn caret follows the composed text", async () => {
     const view = mountForTest("abc");
     await placeCaret(view, 0, 3);

@@ -13,6 +13,7 @@ Kushi 的編輯器是自己寫的（[ADR 0002](../adr/0002-write-our-own-editor.
 
 - 組字中按 Enter 只是選字，不換行，也不觸發任何自動功能。判斷「正在組字」要同時看 `event.isComposing` 和 `keyCode === 229`，因為 Safari 的 `compositionend` 會比對應的 `keydown` 先到。
 - 組字中的文字不觸發 Markdown 的即時轉換，例如清單符號、標題。轉換等組字結束、文字確定後再判斷。
+- 空行比有字的行矮。在空行上組字時，緩衝區一有字，那一行就用有字的高度，不等送出（`showComposedText`）。只在行的元素上加屬性，不動裡面的文字，不然會打斷組字。
 
 ## 錄製與重播
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { foldsOnOpening, parseNote, sectionLines, topLines, wholeNote } from "./index.ts";
+import { foldsOnOpening, noteBody, parseNote, sectionLines, topLines, wholeNote } from "./index.ts";
 
 const NOTE = `---
 title: 甲
@@ -142,5 +142,27 @@ describe("the top of a note", () => {
       "四",
       "五",
     ]);
+  });
+});
+
+describe("a note without its frontmatter", () => {
+  const body = (text: string) => {
+    const note = parseNote(text);
+    const { from, to } = noteBody(note);
+    return note.lines.slice(from, to + 1).map((line) => line.text);
+  };
+
+  test("starts at its first line with something on it", () => {
+    expect(body("---\ntitle: 甲\n---\n\n  \n# 一\n\n二")).toEqual(["# 一", "", "二"]);
+  });
+
+  test("is nothing when frontmatter is all there is", () => {
+    expect(body("---\ntitle: 甲\n---")).toEqual([]);
+    expect(body("---\ntitle: 甲\n---\n\n")).toEqual([]);
+  });
+
+  test("is all of a note that has none, a divider at the top included", () => {
+    expect(body("\n一")).toEqual(["", "一"]);
+    expect(body("---\n一")).toEqual(["---", "一"]);
   });
 });

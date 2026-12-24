@@ -2,7 +2,7 @@
 // real files in a folder on this computer, synced while Kushi is open. The
 // folder is a folder in the origin private file system, handed to the app
 // by a directory picker that answers at once.
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { fakeKushiServer, type FakeKushiServer } from "../adapters/fake-kushi-server.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
@@ -62,6 +62,7 @@ const deleteDatabase = (name: string) =>
 beforeEach(() => showFileTreeIn("日記本"));
 
 afterEach(async () => {
+  vi.useRealTimers();
   unmountApps();
   // The folders the file tree keeps open, by vault.
   localStorage.clear();
@@ -150,6 +151,9 @@ const permissionAsking = (device: Device): LocalCopyMemory => {
   };
 };
 
+/** No look at the folder comes by itself while a test runs: `lookNow` has one come. */
+const NO_LOOKS = 3_600_000;
+
 const pickerOf = (device: Device): DirectoryPicker => ({
   showDirectoryPicker: async () => device.folder,
 });
@@ -176,7 +180,7 @@ const visit = (
     picker: options.picker ?? pickerOf(device),
     localCopies: permissionAsking(device),
     syncDelay: 0,
-    lookEvery: options.lookEvery ?? 100,
+    lookEvery: options.lookEvery ?? NO_LOOKS,
   });
 
 const signIn = async (
@@ -292,6 +296,14 @@ const writeAt = async (root: FileSystemDirectoryHandle, path: string, text: stri
   await writable.write(text);
   await writable.close();
 };
+
+/**
+ * Has Kushi look at the folder at once for what another program changed
+ * there, as coming back to Kushi does. A look now and then may come between
+ * two of a test's writes, and the next waits ten times what the last took:
+ * seconds, on a busy machine.
+ */
+const lookNow = () => window.dispatchEvent(new FocusEvent("focus"));
 
 /** Every file in the folder, its path from the root, `.kushi/local/tmp` left out. */
 const filesIn = async (root: FileSystemDirectoryHandle): Promise<string[]> => {
@@ -682,19 +694,37 @@ describe("同步到電腦上的目錄", () => {
   test("a note another program changes in the folder goes to the server while Kushi is open", async () => {
     const server = newServer();
     const device = await newDevice();
-    await signIn(server, device);
-    await syncToFolder();
-    await expect.poll(() => filesIn(device.folder), SYNCED).toEqual(EVERY_FILE);
-    await expect.poll(statusText, SYNCED).toBe("已同步");
+    const changed = Promise.withResolvers<void>();
+    const created = Promise.withResolvers<void>();
+    const telling: OpenServerVault = (vault) => {
+      const inner = server.openVault(vault);
+      return {
+        ...inner,
+        write: async (path, ...rest) => {
+          const written = await inner.write(path, ...rest);
+          if (path === "日記/散步.md") changed.resolve();
+          return written;
+        },
+        create: async (path, ...rest) => {
+          const made = await inner.create(path, ...rest);
+          if (path === "Obsidian.md") created.resolve();
+          return made;
+        },
+      };
+    };
+    // The clock a look is timed by stands still, so the next always comes 100 ms later.
+    vi.useFakeTimers({ toFake: ["performance"] });
+    await signIn(server, device, { openVault: telling, lookEvery: 100 });
+    await syncToFolderAndSettle();
 
     // As Obsidian would: straight into the folder, Kushi not told.
     await writeAt(device.folder, "日記/散步.md", "# 散步\n在 Obsidian 寫的\n");
     await writeAt(device.folder, "Obsidian.md", "# 新的\n");
 
-    await expect
-      .poll(() => textOn(server, "日記/散步.md"), SYNCED)
-      .toBe("# 散步\n在 Obsidian 寫的\n");
-    await expect.poll(() => textOn(server, "Obsidian.md"), SYNCED).toBe("# 新的\n");
+    await Promise.all([changed.promise, created.promise]);
+    expect(await textOn(server, "日記/散步.md")).toBe("# 散步\n在 Obsidian 寫的\n");
+    expect(await textOn(server, "Obsidian.md")).toBe("# 新的\n");
+    await expect.poll(statusText, SYNCED).toBe("已同步");
     await expect.element(page.getByRole("treeitem", { name: "Obsidian" })).toBeVisible();
   });
 
@@ -702,45 +732,45 @@ describe("同步到電腦上的目錄", () => {
     const server = newServer();
     const device = await newDevice();
     // The last file by path (匯入/9.md, after 匯入/20.md) goes up only once the test lets it.
-    let letThrough: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => {
-      letThrough = resolve;
-    });
+    const reached = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
     const holding: OpenServerVault = (vault) => {
       const inner = server.openVault(vault);
       return {
         ...inner,
         create: async (path, content) => {
-          if (path === "匯入/9.md") await held;
+          if (path === "匯入/9.md") {
+            reached.resolve();
+            await held.promise;
+          }
           return inner.create(path, content);
         },
       };
     };
     await signIn(server, device, { openVault: holding });
-    await syncToFolder();
-    await expect.poll(() => filesIn(device.folder), SYNCED).toEqual(EVERY_FILE);
-    await expect.poll(statusText, SYNCED).toBe("已同步");
+    await syncToFolderAndSettle();
 
     for (let n = 1; n <= 20; n += 1) await writeAt(device.folder, `匯入/${n}.md`, `# ${n}\n`);
+    lookNow();
 
-    await expect.poll(statusText, SYNCED).toBe("同步中 95%");
+    await reached.promise;
+    await expect.poll(statusText).toBe("同步中 95%");
     await userEvent.click(page.getByRole("button", { name: /^同步中/ }));
     await expect.poll(detailsText).toContain("已傳 19 / 20 個檔案");
-    letThrough();
+    held.resolve();
     await expect.poll(statusText, SYNCED).toBe("已同步");
   });
 
   test("coming back to Kushi sends a change made in the folder at once, without waiting for the next look", async () => {
     const server = newServer();
     const device = await newDevice();
-    // No look comes while the test runs.
-    await signIn(server, device, { lookEvery: 3_600_000 });
+    await signIn(server, device);
     await syncToFolder();
     await expect.poll(() => filesIn(device.folder), SYNCED).toEqual(EVERY_FILE);
     await expect.poll(statusText, SYNCED).toBe("已同步");
 
     await writeAt(device.folder, "a.md", "# 甲\n在 Obsidian 寫的\n");
-    window.dispatchEvent(new FocusEvent("focus"));
+    lookNow();
 
     await expect.poll(() => textOn(server, "a.md"), SYNCED).toBe("# 甲\n在 Obsidian 寫的\n");
   });
@@ -756,6 +786,7 @@ describe("同步到電腦上的目錄", () => {
 
     await writeAt(device.folder, "甲.md", "# 甲\n");
     await removeAt(device.folder, "a.md");
+    lookNow();
 
     await expect.poll(() => pathsOn(server), SYNCED).toContain("甲.md");
     expect(await pathsOn(server)).not.toContain("a.md");
@@ -1244,6 +1275,7 @@ describe("renaming and moving, with a folder on the computer", () => {
     await signIn(server, device);
     await syncToFolderAndSettle();
     await writeAt(device.folder, "長.md", `見 [[a]]\n${"長".repeat(100)}`);
+    lookNow();
     await expect.poll(statusText, SYNCED).toBe("已同步 · 1 個檔案沒同步");
 
     await userEvent.click(row("a"), { button: "right" });
@@ -1264,6 +1296,7 @@ describe("renaming and moving, with a folder on the computer", () => {
     await signIn(server, device);
     await syncToFolderAndSettle();
     await writeAt(device.folder, "日記/附件/錄影.mp4", "very large");
+    lookNow();
     await expect.poll(statusText, SYNCED).toBe("已同步 · 1 個檔案沒同步");
 
     await expectRenamingOff("日記", "裡面有檔案沒同步，無法改名");
@@ -1318,6 +1351,7 @@ describe("a file in the folder that does not sync", () => {
 
     await writeAt(device.folder, "附件/錄影.mp4", "very large");
     await writeAt(device.folder, "b.md", "# 乙\n");
+    lookNow();
 
     await expect.poll(statusText, SYNCED).toBe("已同步 · 1 個檔案沒同步");
     await expect.poll(() => textOn(server, "b.md"), SYNCED).toBe("# 乙\n");
@@ -1326,6 +1360,7 @@ describe("a file in the folder that does not sync", () => {
     expect(detailsText()).toContain("附件/錄影.mp4");
 
     await removeAt(await device.folder.getDirectoryHandle("附件"), "錄影.mp4");
+    lookNow();
 
     await expect.poll(statusText, SYNCED).toBe("已同步");
   });
@@ -1340,6 +1375,7 @@ describe("a file in the folder that does not sync", () => {
     await syncToFolderAndSettle();
 
     await writeAt(device.folder, "附件/錄影.mp4", "very large");
+    lookNow();
     await expect.poll(statusText, SYNCED).toBe("已同步 · 1 個檔案沒同步");
     await userEvent.click(page.getByRole("treeitem", { name: "附件" }));
 
@@ -1349,6 +1385,7 @@ describe("a file in the folder that does not sync", () => {
 
     tooLarge = false;
     await writeAt(device.folder, "附件/錄影.mp4", "smaller now");
+    lookNow();
 
     await expect.poll(statusText, SYNCED).toBe("已同步");
     await expect.element(page.getByRole("img", { name: "沒同步" })).not.toBeInTheDocument();
@@ -1363,6 +1400,7 @@ describe("a file in the folder that does not sync", () => {
     await syncToFolderAndSettle();
 
     await writeAt(device.folder, "附件/錄影.mp4", "very large");
+    lookNow();
     await expect.poll(statusText, SYNCED).toBe("已同步 · 1 個檔案沒同步");
     await userEvent.click(page.getByRole("button", { name: "已同步 · 1 個檔案沒同步" }));
     await userEvent.click(page.getByRole("button", { name: "附件/錄影.mp4" }));
@@ -1384,6 +1422,7 @@ describe("a file in the folder that does not sync", () => {
     await syncToFolderAndSettle();
 
     await writeAt(device.folder, "掃描/合約.pdf", "contract");
+    lookNow();
 
     await expect.poll(statusText, SYNCED).toBe("1 個檔案同步失敗");
     await userEvent.click(page.getByRole("button", { name: "1 個檔案同步失敗" }));

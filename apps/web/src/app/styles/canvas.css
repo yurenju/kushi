@@ -295,7 +295,7 @@
   cursor: pointer;
 
   &:hover {
-    background: var(--label);
+    background: var(--label-raised);
     color: var(--ink);
   }
 

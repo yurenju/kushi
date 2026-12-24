@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { childPath, type Vault } from "@kushi/core/core/vault/index.ts";
+import { childPath, type Vault, VaultAccessFailed } from "@kushi/core/core/vault/index.ts";
+import { err } from "@kushi/core/lib/result/index.ts";
 import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { createVaultListing } from "./vault-listing.ts";
 
@@ -76,4 +77,84 @@ test("the folders are every one of the vault, those with no notes included", asy
   expect(listing.folders()).toBeUndefined();
   await listing.list();
   expect(listing.folders()?.toSorted()).toEqual(["a", "a/b", "圖片", "空的"].toSorted());
+});
+
+/** A vault last known to hold only 舊.md, whose listing and whose last tree each wait to be let go. */
+const lastKnown = (listTree: Vault["listTree"]) => {
+  const walk = Promise.withResolvers<void>();
+  const last = Promise.withResolvers<void>();
+  const vault: Vault = {
+    ...createMemoryVault({ name: "v", files: {} }),
+    listTree: async () => {
+      await walk.promise;
+      return listTree();
+    },
+    lastTree: async () => {
+      await last.promise;
+      const path = childPath(undefined, "舊.md");
+      return [{ kind: "file", name: "舊.md", path, modifiedAt: 1 }];
+    },
+  };
+  const listing = createVaultListing(vault);
+  return {
+    listing,
+    walked: walk.resolve,
+    known: last.resolve,
+    names: () => listing.noteListFiles()?.map(({ name }) => name),
+  };
+};
+const one = createMemoryVault({ name: "v", files: { "a.md": "" } });
+const cannotList: Vault["listTree"] = async () => err(new VaultAccessFailed("gone"));
+
+test("while first listed, the vault is as last known, and then as it is", async () => {
+  const { listing, walked, known, names } = lastKnown(one.listTree);
+  const listed = listing.list();
+  expect(names()).toBeUndefined();
+  known();
+  await expect.poll(names).toEqual(["舊.md"]);
+  expect(listing.provisional()).toBe(true);
+
+  walked();
+  await listed;
+  expect(names()).toEqual(["a.md"]);
+  expect(listing.provisional()).toBe(false);
+});
+
+test("what the vault was last known to hold does not take the place of a listing done before", async () => {
+  const { listing, walked, known, names } = lastKnown(one.listTree);
+  walked();
+  await listing.list();
+  known();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(names()).toEqual(["a.md"]);
+});
+
+test("a note written before the vault as last known is there keeps its time", async () => {
+  const { listing, known, names } = lastKnown(one.listTree);
+  void listing.list();
+  listing.written(childPath(undefined, "舊.md"), 5, WRITTEN);
+  known();
+  await expect.poll(names).toEqual(["舊.md"]);
+  expect(listing.noteListFiles()?.[0]).toMatchObject({ modifiedAt: 5, version: WRITTEN });
+});
+
+test("a first listing that fails leaves the vault as last known", async () => {
+  const { listing, walked, known, names } = lastKnown(cannotList);
+  const listed = listing.list();
+  known();
+  await expect.poll(names).toEqual(["舊.md"]);
+  walked();
+  await listed;
+  expect(names()).toEqual(["舊.md"]);
+  expect([listing.failed(), listing.provisional()]).toEqual([false, true]);
+});
+
+test("a first listing that failed gives way to the vault as last known", async () => {
+  const { listing, walked, known, names } = lastKnown(cannotList);
+  walked();
+  await listing.list();
+  expect(listing.failed()).toBe(true);
+  known();
+  await expect.poll(names).toEqual(["舊.md"]);
+  expect([listing.failed(), listing.provisional()]).toEqual([false, true]);
 });

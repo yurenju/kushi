@@ -175,7 +175,8 @@ const useCheckOnComingBack = (comingBack: ComingBack | undefined) => {
 
 /**
  * Lists the open vault as it opens, and again whenever the person comes
- * back to Kushi, before the open notes are checked.
+ * back to Kushi, before the open notes are checked. Its files count as
+ * listed, for how long starting took, once there are any to show.
  */
 const useListing = (
   listing: VaultListing | undefined,
@@ -184,8 +185,13 @@ const useListing = (
 ) => {
   useEffect(() => {
     if (listing === undefined || comingBack === undefined) return undefined;
+    const unsubscribe = listing.subscribe(() => startup.listed(true));
     void listing.list().then(() => startup.listed(!listing.failed()));
-    return comingBack.checkTree(listing.list);
+    const stopChecking = comingBack.checkTree(listing.list);
+    return () => {
+      unsubscribe();
+      stopChecking();
+    };
   }, [listing, comingBack, startup]);
 };
 
@@ -218,7 +224,7 @@ const useLiveChanges = (
   }, [watch, comingBack]);
 };
 
-/** Each time the vault is listed, the recent notes it no longer holds go. */
+/** Each time the vault is listed, the recent notes it no longer holds go; not before it is, one may be new. */
 const useRecentListed = (
   listing: VaultListing | undefined,
   recentNotes: RecentNotesStore | undefined,
@@ -227,7 +233,7 @@ const useRecentListed = (
     if (listing === undefined || recentNotes === undefined) return undefined;
     return listing.subscribe(() => {
       const files = listing.files();
-      if (files !== undefined) recentNotes.listed(files);
+      if (files !== undefined && !listing.provisional()) recentNotes.listed(files);
     });
   }, [listing, recentNotes]);
 };

@@ -96,7 +96,9 @@ export const withSynced = (
  * The folder as a sync left it, listed `before` and `after` it, the sync
  * state going from `was` to `base`. A path that changed meanwhile, and not
  * by the sync (another program wrote it, or deleted a file too large to
- * sync, say), stays as it was before, so the next look finds it.
+ * sync, say), stays as it was before, so the next look finds it. So does one
+ * the sync counts as held here that neither listing has: a file deleted just
+ * before the sync moved its folder.
  */
 export const leftBySync = (
   before: FolderSnapshot,
@@ -109,5 +111,8 @@ export const leftBySync = (
   const bySync = differing(before, after).filter(
     (path) => after.get(path) === synced.get(path) && (after.has(path) || syncedBefore.has(path)),
   );
-  return withSynced(before, base, bySync);
+  const goneMeanwhile = Object.keys(base.files).filter(
+    (path) => !before.has(path) && !after.has(path),
+  );
+  return withSynced(before, base, [...bySync, ...goneMeanwhile]);
 };

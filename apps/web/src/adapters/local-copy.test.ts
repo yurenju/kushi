@@ -1157,6 +1157,40 @@ describe("looking at the folder for changes made outside Kushi", () => {
       tab.close();
     });
 
+    test("once when it only moves on the server what another program moved here", async () => {
+      stopTheClock();
+      const folder = await newFolder();
+      const memory = createMemoryServerVault({ files: { "a.md": "甲", "b.md": "乙" } });
+      const tab = await openTab(folder, memory);
+      await folder.removeEntry("b.md");
+      await writeFile(folder, "c.md", "乙");
+
+      expect(await syncInFull(folder, tab)).toBe(1);
+      expect(await filesOn(memory)).toEqual({ "a.md": "甲", "c.md": "乙" });
+      tab.close();
+    });
+
+    test("a file deleted here during a sync that moves its folder is found gone by the looks after", async () => {
+      stopTheClock();
+      const folder = await newFolder();
+      const memory = createMemoryServerVault({ files: { "舊/a.md": "甲", "舊/b.md": "乙" } });
+      // Not pushed: only a full sync brings the other device's move.
+      const { server, told } = toldOfLists({
+        ...memory,
+        subscribe: async () => ok(() => undefined),
+      });
+      const tab = await openTab(folder, server);
+      await memory.move(notePath("舊"), notePath("新"), { links: "keep" });
+      told.onList = async () => (await folder.getDirectoryHandle("舊")).removeEntry("b.md");
+
+      await syncInFull(folder, tab);
+      await lookTwice(folder);
+
+      expect(await filesOn(memory)).toEqual({ "新/a.md": "甲" });
+      expect(await inFolder(folder, "新/a.md")).toBe("甲");
+      tab.close();
+    });
+
     /** What another device changes, or nothing, before the sync an outside change comes in the middle of. */
     const elsewhere: readonly (readonly [string, (memory: ServerVault) => Promise<unknown>])[] = [
       ["changes nothing in the folder", async () => {}],
@@ -3345,5 +3379,108 @@ describe("what the Diagnostic Log (診斷紀錄) is told of a Local Copy's syncs
     const told = await sessionWith({ log });
     expect(syncs().at(-1)).toMatchObject({ conflictCopies: 1 });
     expect(told).toEqual(await sessionWith({}));
+  });
+});
+
+describe("the files as last known (上次的檔案清單), before the folder is walked", () => {
+  type Listed = Omit<VaultFile, "kind" | "name"> | Pick<VaultFile, "path">;
+  /** Every file and folder in `entries`, by path, as `listTree` tells of them. */
+  const flat = (entries: readonly VaultEntry[]): readonly Listed[] =>
+    entries
+      .flatMap((entry): readonly Listed[] =>
+        entry.kind === "file" ? [entry] : [{ path: entry.path }, ...flat(entry.children)],
+      )
+      .toSorted((a, b) => (a.path < b.path ? -1 : 1));
+  const listed = async (vault: Vault) => {
+    const tree = await vault.listTree();
+    return tree._tag === "Ok" ? flat(tree.value) : panic("the vault cannot be listed", tree.error);
+  };
+  const lastKnown = async (vault: Vault) => {
+    const tree = await vault.lastTree?.();
+    return tree === undefined ? undefined : flat(tree);
+  };
+  const FILES = {
+    "a.md": "甲",
+    "日記/2026/b.md": "乙",
+    ".obsidian/app.json": "{}",
+    ".kushi/ignore": "不同步/\n",
+  };
+  /** A folder synced once with `FILES`, an empty folder, and a file the rules exclude. */
+  const syncedBefore = async () => {
+    const server = createMemoryServerVault({ files: FILES, folders: ["空的"] });
+    const folder = await newFolder();
+    const excluded = await folder.getDirectoryHandle("不同步", { create: true });
+    await writeFile(excluded, "c.md", "丙");
+    const first = open(folder, server);
+    await synced(first.vault);
+    return { server, folder };
+  };
+
+  test("are what walking it gives while nothing changed: the same files, folders, times and versions", async () => {
+    const { server, folder } = await syncedBefore();
+    const { vault } = open(folder, server);
+
+    const last = await lastKnown(vault);
+
+    expect(last).toEqual(await listed(vault));
+    expect(last).toHaveLength(7);
+  });
+
+  test("need no walk, and lack what another program changed since", async () => {
+    const { server, folder } = await syncedBefore();
+    await writeFile(folder, "新.md", "新");
+    const own = await ownHandle(folder);
+    let walks = 0;
+    const gate = Promise.withResolvers<void>();
+    Object.defineProperty(own, "values", {
+      value: async function* () {
+        walks += 1;
+        await gate.promise;
+        yield* folder.values();
+      },
+    });
+    const { vault } = open(own, server);
+
+    const paths = (await lastKnown(vault))?.map(({ path }) => path);
+    expect(paths).toContain("a.md");
+    expect(paths).not.toContain("新.md");
+
+    gate.resolve();
+    expect(await listedFile(vault, "新.md")).toBeDefined();
+    expect(walks).toBeGreaterThan(0);
+    await synced(vault);
+  });
+
+  test("are not known before the first sync is done", async () => {
+    const memory = createMemoryServerVault({ files: { "a.md": "甲" } });
+    const gate = Promise.withResolvers<void>();
+    const server: ServerVault = {
+      ...memory,
+      read: async (path) => {
+        await gate.promise;
+        return memory.read(path);
+      },
+    };
+    const { vault } = open(await newFolder(), server);
+
+    expect(await lastKnown(vault)).toBeUndefined();
+    gate.resolve();
+    await synced(vault);
+  });
+
+  test.each([
+    ["state.json", "gone"],
+    ["state.json", "broken"],
+    ["hashes.json", "gone"],
+    ["hashes.json", "broken"],
+  ])("are not known with %s %s", async (name, how) => {
+    const { server, folder } = await syncedBefore();
+    const kept = await (await folder.getDirectoryHandle(".kushi")).getDirectoryHandle("local");
+    if (how === "gone") await kept.removeEntry(name);
+    else await writeFile(kept, name, '{"files":');
+    // No sync ever gets its turn, so none puts it back meanwhile.
+    const { vault } = open(folder, server, { exclusively: () => new Promise(() => undefined) });
+
+    expect(await lastKnown(vault)).toBeUndefined();
   });
 });

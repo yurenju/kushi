@@ -98,7 +98,7 @@ import {
   type FileSystemLocalFolder,
   openFileSystemLocalFolder,
 } from "./file-system-local-folder.ts";
-import { fileSystemVault, unchangedSince } from "./file-system-vault.ts";
+import { fileSystemVault, unchangedSince, versionAt } from "./file-system-vault.ts";
 import { type DeviceSetting, type EntryInTree, Offline, treeOf } from "./kushi-server-vault.ts";
 import { reportQueue } from "./report-queue.ts";
 import { readHashCache, readSyncState, writeSyncState } from "./local-copy-folder.ts";
@@ -603,13 +603,15 @@ export const localCopyAdapter = (
         noLongerDirty(new Map([...sent].filter(([path]) => !missed.has(nfc(path)))));
         for (const path of sent.keys()) movedFrom.delete(path);
         // What another program changed while this sync ran is left for the next look to find.
+        // One left for the next sync is not in the base as it was sent.
+        const left = new Set([...report.skipped, ...report.unsynced].map(({ path }) => path));
         looks.leftAs(
           after === undefined
             ? before
             : withSynced(
                 leftBySync(before ?? new Map(), after, base, next.base),
                 next.base,
-                report.uploaded,
+                report.uploaded.filter((path) => !left.has(path)),
               ),
         );
         return { report, sent };
@@ -1093,6 +1095,34 @@ export const localCopyAdapter = (
     );
   };
 
+  /**
+   * The files as the last sync or look left them, from what the folder keeps
+   * of them in `.kushi/local/`, without walking it: what another program
+   * changed since is not in it. Paths are in NFC, whatever the disk has. An
+   * empty folder the rules exclude is left out, as nothing kept tells of it.
+   */
+  const lastTree = async (): Promise<readonly VaultEntry[] | undefined> => {
+    await recalled;
+    const { base, hashes } = lastSync;
+    if (downloading || hashes.size === 0) return undefined;
+    const entries: EntryInTree[] = [
+      ...base.folders.map((path) => ({ kind: "folder", path }) as const),
+      ...[...hashes].map(
+        ([path, { size, modified }]) =>
+          ({
+            kind: "file",
+            path,
+            modifiedAt: modified,
+            version: versionAt(modified, size).token,
+          }) as const,
+      ),
+    ].flatMap((entry) => {
+      const path = parseNotePath(entry.path);
+      return path._tag === "Ok" ? [{ ...entry, path: path.value }] : [];
+    });
+    return withServerTimes(treeOf(entries));
+  };
+
   /** `read` in the folder, else, while downloading, `fallback` from the server. */
   const orServer = async <T, E extends { readonly _tag: string }>(
     read: () => AsyncResult<T, E>,
@@ -1376,6 +1406,7 @@ export const localCopyAdapter = (
     ...files,
     name: options.name,
     listTree,
+    lastTree,
     readNote: async (asked) => {
       const path = await onceMoved(asked);
       return orServer(

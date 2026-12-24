@@ -300,7 +300,15 @@ export const VaultShell = (props: {
     newNote,
     // While tasks cannot be changed too: it says why.
     newTask: () => setAddingTask(true),
-    today: openToday,
+    // Not from under a dialog, where something may be half typed or asked.
+    today: () => {
+      if (document.querySelector("dialog:modal") !== null) return;
+      // A menu left open would lie over the day.
+      for (const menu of document.querySelectorAll<HTMLElement>("[popover=auto]:popover-open")) {
+        menu.hidePopover();
+      }
+      openToday();
+    },
     tasks: () => void navigate({ to: "/tasks" }),
     commandPalette: () => setSwitching({ mode: "commands" }),
     print: () => window.print(),

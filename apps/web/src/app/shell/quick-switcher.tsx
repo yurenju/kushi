@@ -29,7 +29,7 @@ import {
   type VaultEntry,
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
-import { MATCH_CLASS, platform } from "../../editor/view/index.ts";
+import { isShortcut, MATCH_CLASS, platform } from "../../editor/view/index.ts";
 import { match, type Result } from "@kushi/core/lib/result/index.ts";
 import { useNotices } from "../notice/notices.ts";
 import { showNotCreated } from "../vault/not-created.ts";
@@ -365,6 +365,13 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
           onKeyDown={(event) => {
             // An input method's keys pick its candidates; they do not choose a note.
             if (isInputMethodKey(event)) return;
+            // Its shortcut leaves the box as choosing it does; the shell would not run it under a dialog.
+            if (isShortcut("today", event.nativeEvent)) {
+              event.preventDefault();
+              event.stopPropagation();
+              run("today");
+              return;
+            }
             const keys: Record<string, (() => void) | undefined> = {
               ArrowDown: () => step(1),
               ArrowUp: () => step(-1),

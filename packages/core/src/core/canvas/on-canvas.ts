@@ -13,8 +13,46 @@ export const cardAt = (canvas: Canvas, at: Point): Card | undefined =>
 export const nodesIn = (canvas: Canvas, area: Rect): readonly CanvasNode[] =>
   canvas.nodes.filter(({ rect }) => touches(rect, area));
 
-export const nodeById = (canvas: Canvas, id: string): CanvasNode | undefined =>
-  canvas.nodes.find((node) => node.id === id);
+/**
+ * What to draw: the nodes in `area`, and those with an id in `keep`
+ * wherever they are, in their order. A card with the focus is kept, and so is a selected one, which
+ * may be scrolled: gone from the screen, both would be lost.
+ */
+export const nodesShown = (
+  canvas: Canvas,
+  area: Rect,
+  keep: readonly string[],
+): readonly CanvasNode[] =>
+  canvas.nodes.filter(({ id, rect }) => touches(rect, area) || keep.includes(id));
+
+/**
+ * Where the keyboard goes from `from`, a step on or back in the order of
+ * the nodes, those out of sight too; from none, to the first one in `area`,
+ * or the first of all when it is empty. Undefined at either end: out of the
+ * canvas.
+ */
+export const nextNode = (
+  canvas: Canvas,
+  area: Rect,
+  from: string | undefined,
+  step: 1 | -1,
+): CanvasNode | undefined => {
+  if (from === undefined) {
+    if (step === -1) return undefined;
+    return canvas.nodes.find(({ rect }) => touches(rect, area)) ?? canvas.nodes[0];
+  }
+  const at = canvas.nodes.findIndex(({ id }) => id === from);
+  return at === -1 ? undefined : canvas.nodes[at + step];
+};
+
+/** The nodes of each canvas by their ids, for one of thousands is looked for at every step. */
+const byId = new WeakMap<Canvas, ReadonlyMap<string, CanvasNode>>();
+
+export const nodeById = (canvas: Canvas, id: string): CanvasNode | undefined => {
+  const nodes = byId.get(canvas) ?? new Map(canvas.nodes.map((node) => [node.id, node]));
+  byId.set(canvas, nodes);
+  return nodes.get(id);
+};
 
 /** What of `canvas` is the card `id`; undefined for a group too. */
 export const cardById = (canvas: Canvas, id: string): Card | undefined => {

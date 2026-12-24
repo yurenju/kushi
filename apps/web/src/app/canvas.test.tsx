@@ -148,13 +148,13 @@ describe("the sample canvas, with every field of JSON Canvas in it", () => {
 
   test("shows all of it at first, in the file's order", async () => {
     await open();
-    await cardsLoaded("picture");
+    await cardsLoaded("note", "section", "picture");
     const { cards, groups, edges, settled: still, gesture } = canvasSnapshot();
     expect({ still, gesture }).toEqual({ still: true, gesture: "idle" });
     expect(cards.map(({ id, kind, name, content }) => [id, kind, name, content])).toEqual([
       ["why", "text", "為什麼要去", "shown"],
-      ["note", "file", "在咖啡店寫字的一年", "unread"],
-      ["section", "file", "在咖啡店寫字的一年 › 卡住的時候", "unread"],
+      ["note", "file", "在咖啡店寫字的一年", "shown"],
+      ["section", "file", "在咖啡店寫字的一年 › 卡住的時候", "shown"],
       ["picture", "file", "咖啡豆.jpg", "shown"],
       ["site", "link", "https://example.com/map", "shown"],
       ["gone", "file", "弄丟的地圖.pdf", "missing"],

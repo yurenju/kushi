@@ -1,0 +1,70 @@
+/** The text a card (卡片) shows: a note's, or its own, as a note is shown, only to be read. */
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { NotePath } from "@kushi/core/core/vault/index.ts";
+import { type ReadOnlyNote, readOnlyNote } from "../../editor/view/index.ts";
+import { useCanvasReads } from "./canvas-reads.ts";
+
+/** The height of the lowest line a note may have, in canvas pixels. */
+const LOWEST_LINE = 12;
+
+export const CardText = (props: {
+  readonly text: string;
+  /** What paths in the text start from: the note, or the canvas for a card's own text. */
+  readonly path: NotePath;
+  /** The section of the note to show. */
+  readonly section?: string | undefined;
+  /** How much of it can be seen, unless `all` can, by scrolling. */
+  readonly height: number;
+  readonly all: boolean;
+  /** Whether to read the images it embeds. */
+  readonly images: boolean;
+  /** It is drawn, or no longer is. */
+  readonly onDrawn: (drawn: boolean) => void;
+}) => {
+  const { text, path, section, height, images, onDrawn } = props;
+  const reads = useCanvasReads();
+  const root = useRef<HTMLDivElement>(null);
+  const [note, setNote] = useState<ReadOnlyNote>();
+  // Once it was all drawn it stays so, scrolled to where it is.
+  const [all, setAll] = useState(props.all);
+  if (props.all && !all) setAll(true);
+  const lines = all ? undefined : Math.ceil(height / LOWEST_LINE);
+
+  useLayoutEffect(() => {
+    if (root.current === null) return undefined;
+    const drawn = readOnlyNote(root.current);
+    setNote(drawn);
+    return () => {
+      onDrawn(false);
+      drawn.destroy();
+    };
+  }, [onDrawn]);
+
+  useLayoutEffect(() => {
+    if (note === undefined) return undefined;
+    return reads.drawing.add(() => {
+      const scroller = root.current?.parentElement;
+      const at = scroller?.scrollTop ?? 0;
+      note.show(text, { section, lines });
+      if (at > 0) scroller?.scrollTo({ top: at, behavior: "instant" });
+      onDrawn(true);
+    });
+  }, [reads, note, text, section, lines, onDrawn]);
+
+  useEffect(() => {
+    if (note === undefined || !images) return undefined;
+    let live = true;
+    note.showImages({
+      notePath: path,
+      files: reads.files,
+      read: (image) => reads.images.read(image, () => live),
+    });
+    const forget = reads.onRetry(note.retryImages);
+    return () => {
+      live = false;
+      forget();
+    };
+  }, [reads, note, path, images]);
+
+  return <div ref={root} />;
+};

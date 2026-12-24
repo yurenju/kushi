@@ -1,3 +1,4 @@
+import { BIG_CANVAS_PATH, bigCanvas } from "../canvas/index.ts";
 import { SAMPLE_CANVAS, SAMPLE_CANVAS_PATH } from "./sample-canvas.ts";
 import { createMemoryVault, type FileContent, type MemoryVault } from "./memory-vault.ts";
 import { COFFEE_BEANS_JPG, COFFEE_CUP_PNG, STEAM_GIF } from "./sample-images.ts";
@@ -190,9 +191,13 @@ const SAMPLE_FILES: readonly (readonly [
  * sample note embeds), a hidden `.obsidian`, an empty folder, numbered names
  * that sort by value, a long name, and notes last modified from just now to
  * years ago. What is written once it is open gets the time `now` gives, in
- * milliseconds.
+ * milliseconds. With `big`, also the big canvas (白板) and its notes
+ * (`bigCanvas`), over a thousand files, last modified years ago.
  */
-export const createSampleVault = (now: () => number = Date.now): MemoryVault => {
+export const createSampleVault = (
+  now: () => number = Date.now,
+  big?: "with big canvas",
+): MemoryVault => {
   const opened = new Date(now());
   const vault = createMemoryVault({ name: "我的筆記", files: {}, folders: ["收件匣"] }, now);
   for (const [path, content, days, minutes] of SAMPLE_FILES) {
@@ -200,6 +205,13 @@ export const createSampleVault = (now: () => number = Date.now): MemoryVault => 
     at.setDate(at.getDate() - days);
     at.setTime(at.getTime() - minutes * MINUTE_MS);
     vault.writeOutside(path, content, at);
+  }
+  if (big !== undefined) {
+    const { text, notes } = bigCanvas();
+    const at = new Date(opened);
+    at.setFullYear(at.getFullYear() - 3);
+    vault.writeOutside(BIG_CANVAS_PATH, text, at);
+    for (const note of notes) vault.writeOutside(note.path, note.text, at);
   }
   return vault;
 };

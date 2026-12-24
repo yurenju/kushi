@@ -13,18 +13,28 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   type Canvas,
   type CanvasKey,
+  type CanvasNode,
+  type CanvasState,
   cardById,
   type Card,
+  cardName,
+  type DetailLevel,
   type HeldKeys,
   isCard,
+  nameSize,
+  nextNode,
   type Point,
+  rectToScreen,
+  shownArea,
   type View,
 } from "@kushi/core/core/canvas/index.ts";
 import {
@@ -36,34 +46,91 @@ import {
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { isShortcut, platform } from "../../editor/view/index.ts";
 import { MinusIcon, PlusIcon } from "../icons.tsx";
-import { CardView, GroupView } from "./canvas-card.tsx";
+import { useComingBack } from "../vault/coming-back.ts";
+import { useSaving } from "../vault/saving-context.ts";
+import { useCapabilities, useVault } from "../vault/vault-context.ts";
+import { useVaultListing } from "../vault/vault-listing.ts";
+import { CardBlocks, CardView, GroupNames, GroupView } from "./canvas-card.tsx";
 import { EdgesView } from "./canvas-edges.tsx";
 import { showPane } from "./canvas-on-screen.ts";
+import { CanvasReadsContext, createCanvasReads } from "./canvas-reads.ts";
 import { type CanvasStore, createCanvasStore } from "./canvas-store.ts";
+import { createDrawnPart, type DrawnPart } from "./drawn-part.ts";
 
-/** Everything on the canvas, drawn once where it lies; moving and zooming only moves the layer it is on. */
+/**
+ * What is drawn of the canvas, where it lies on it. Moving and zooming only
+ * moves the layer it is on, until something comes near or goes.
+ */
 const CanvasContents = memo(
-  ({ canvas, selected }: { readonly canvas: Canvas; readonly selected: readonly string[] }) => {
+  (props: {
+    readonly canvas: Canvas;
+    readonly part: DrawnPart;
+    readonly selected: readonly string[];
+    readonly detail: DetailLevel;
+  }) => {
+    const { canvas, part, selected, detail } = props;
     // Lines lie on the groups at the bottom and under the cards.
-    const firstCard = canvas.nodes.findIndex(isCard);
-    const under = firstCard === -1 ? canvas.nodes.length : firstCard;
-    const draw = (nodes: Canvas["nodes"]): ReactNode =>
+    const under = useMemo(() => {
+      const firstCard = canvas.nodes.findIndex(isCard);
+      return new Set(firstCard === -1 ? canvas.nodes : canvas.nodes.slice(0, firstCard));
+    }, [canvas]);
+    const draw = (nodes: readonly CanvasNode[]): ReactNode =>
       nodes.map((node) =>
         isCard(node) ? (
-          <CardView key={node.id} card={node} selected={selected.includes(node.id)} />
+          <CardView
+            key={node.id}
+            card={node}
+            selected={selected.includes(node.id)}
+            detail={detail}
+          />
         ) : (
-          <GroupView key={node.id} group={node} />
+          <GroupView key={node.id} group={node} label={detail !== "blocks"} />
         ),
       );
     return (
       <>
-        {draw(canvas.nodes.slice(0, under))}
-        <EdgesView canvas={canvas} />
-        {draw(canvas.nodes.slice(under))}
+        {draw(part.nodes.filter((node) => under.has(node)))}
+        <EdgesView edges={part.edges} labels={detail === "content"} />
+        {detail === "blocks" && <CardBlocks canvas={canvas} />}
+        {draw(part.nodes.filter((node) => !under.has(node)))}
+        {detail === "blocks" && <GroupNames groups={part.nodes.filter((node) => !isCard(node))} />}
       </>
     );
   },
 );
+
+/** The most a name takes across, as the styles have it, to keep it in the pane. */
+const TIP_WIDTH = 280;
+
+/**
+ * The name of a card that is a block of colour: the one the mouse rests on,
+ * beside the pointer, or else the one with the focus, under it.
+ */
+const NameTip = ({ state, focused }: { state: CanvasState; focused: string | undefined }) => {
+  const { canvas, hovered, detail, view, size, flight, gesture } = state;
+  if (detail !== "blocks" || flight !== undefined || gesture.kind !== "idle") return null;
+  const id = hovered?.card ?? focused;
+  const card = id === undefined ? undefined : cardById(canvas, id);
+  if (card === undefined) return null;
+  const { x, y, height } = rectToScreen(view, card.rect);
+  // The pointer covers what is below and right of it.
+  const at =
+    hovered === undefined
+      ? { x, y: y + height + 6 }
+      : { x: hovered.at.x + 14, y: hovered.at.y + 16 };
+  return (
+    <p
+      className="canvas-name-tip"
+      style={{
+        left: Math.max(0, Math.min(at.x, size.width - TIP_WIDTH)),
+        top: Math.max(0, Math.min(at.y, size.height - 40)),
+      }}
+      aria-hidden="true"
+    >
+      {cardName(card)}
+    </p>
+  );
+};
 
 /** The keys that move and choose, by `KeyboardEvent.key`; the zooming ones are registered shortcuts. */
 const KEYS: Readonly<Partial<Record<string, CanvasKey>>> = {
@@ -104,6 +171,13 @@ const keyOf = (event: KeyboardEvent): CanvasKey | undefined => {
 };
 
 const WHEEL_UNITS = ["pixel", "line", "page"] as const;
+
+/** The id of the card or the group `target` is in, if it is in one. */
+const nodeOf = (target: EventTarget | null): string | undefined => {
+  const node =
+    target instanceof Element ? target.closest<HTMLElement>("[data-card], [data-group]") : null;
+  return node?.dataset["card"] ?? node?.dataset["group"];
+};
 
 /** The id of the card `target` is in, if it is in one. */
 const cardOf = (target: EventTarget | null): string | undefined => {
@@ -161,8 +235,30 @@ export const CanvasPane = (props: {
   readonly onOpen: (card: Card) => void;
 }) => {
   const { canvas, onView } = props;
-  const [store] = useState(() => createCanvasStore(canvas, props.place));
+  const vault = useVault();
+  const capabilities = useCapabilities();
+  const listing = useVaultListing();
+  const comingBack = useComingBack();
+  const { clock, openNotes } = useSaving();
+  const [{ store, reads, partOf }] = useState(() => {
+    const opened = createCanvasStore(canvas, props.place);
+    return {
+      store: opened,
+      reads: createCanvasReads({
+        vault,
+        capabilities,
+        listing,
+        openNotes,
+        comingBack,
+        clock,
+        store: opened,
+      }),
+      partOf: createDrawnPart(),
+    };
+  });
   const state = useSyncExternalStore(store.subscribe, store.state);
+  /** The card or the group with the keyboard focus. */
+  const [focused, setFocused] = useState<string>();
   const { view, gesture } = state;
   const pane = useRef<HTMLDivElement>(null);
   const [element, setElement] = useState<HTMLElement | null>(null);
@@ -181,13 +277,15 @@ export const CanvasPane = (props: {
     measure();
     const resized = new ResizeObserver(measure);
     resized.observe(shown);
-    const forget = showPane({ element: shown, store });
+    const stopReading = reads.start();
+    const forget = showPane({ element: shown, store, drawing: reads.drawing });
     return () => {
+      stopReading();
       resized.disconnect();
       forget();
       store.stop();
     };
-  }, [store]);
+  }, [store, reads]);
 
   useEffect(() => {
     if (store.state().canvas !== canvas) store.send({ type: "canvas", canvas });
@@ -225,6 +323,19 @@ export const CanvasPane = (props: {
     held: heldIn(event),
   });
 
+  /** Tab goes over all that lies on the canvas, though only what is near is drawn; false at either end, where it leaves. */
+  const focusNext = (from: string | undefined, step: 1 | -1): boolean => {
+    const now = store.state();
+    const next = nextNode(now.canvas, shownArea(now.view, now.size), from, step);
+    if (next === undefined) return false;
+    // Drawn first, wherever it is; its focus then brings it into sight.
+    flushSync(() => setFocused(next.id));
+    Array.from(pane.current?.querySelectorAll<HTMLElement>("[data-card], [data-group]") ?? [])
+      .find((node) => nodeOf(node) === next.id)
+      ?.focus({ preventScroll: true });
+    return true;
+  };
+
   return (
     <div className="canvas-frame">
       <div
@@ -234,14 +345,18 @@ export const CanvasPane = (props: {
         aria-label={`白板「${props.name}」`}
         tabIndex={0}
         data-gesture={gesture.kind}
-        data-detail="content"
+        data-detail={state.detail}
         onPointerDown={(event) => {
           if (event.button !== 0) return;
           // From here on its events come here, wherever it goes, until it is let go or taken away.
           event.currentTarget.setPointerCapture(event.pointerId);
           store.send({ type: "down", touch: event.pointerType === "touch", ...pointer(event) });
         }}
-        onPointerMove={(event) => void store.send({ type: "move", ...pointer(event) })}
+        onPointerMove={(event) => {
+          store.send({ type: "move", ...pointer(event) });
+          if (event.pointerType !== "touch") store.send({ type: "hover", at: pointAt(event) });
+        }}
+        onPointerLeave={() => void store.send({ type: "hover", at: undefined })}
         onPointerUp={(event) => {
           if (event.button === 0) openAsked(store.send({ type: "up", ...pointer(event) }).asks);
         }}
@@ -252,6 +367,11 @@ export const CanvasPane = (props: {
         // The browser's own drag would take the pointer away.
         onDragStart={(event) => event.preventDefault()}
         onKeyDown={(event) => {
+          if (event.key === "Tab" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+            const step = event.shiftKey ? -1 : 1;
+            if (focusNext(nodeOf(event.target), step)) event.preventDefault();
+            return;
+          }
           const key = keyOf(event);
           if (key === undefined) return;
           event.preventDefault();
@@ -260,22 +380,36 @@ export const CanvasPane = (props: {
         onFocus={(event: FocusEvent<HTMLElement>) => {
           const { target } = event;
           const id = target.dataset["card"] ?? target.dataset["group"];
+          setFocused(nodeOf(target));
           // A press does not move what is pressed from under the pointer.
           if (id !== undefined && target.matches(":focus-visible")) {
             store.send({ type: "focus", node: id });
           }
+        }}
+        onBlur={(event) => {
+          // It keeps the focus while the window has none.
+          if (document.activeElement !== event.target) setFocused(undefined);
         }}
       >
         <div
           className="canvas-layer"
           style={{
             "--zoom": view.zoom,
+            "--name-size": `${nameSize(view.zoom)}px`,
             transform: `scale(${view.zoom}) translate(${-view.x}px, ${-view.y}px)`,
           }}
         >
-          <CanvasContents canvas={state.canvas} selected={state.selected} />
+          <CanvasReadsContext value={reads}>
+            <CanvasContents
+              canvas={state.canvas}
+              part={partOf(state, focused)}
+              selected={state.selected}
+              detail={state.detail}
+            />
+          </CanvasReadsContext>
         </div>
       </div>
+      <NameTip state={state} focused={focused} />
       {state.canvas.nodes.length === 0 && <p className="canvas-empty">這個白板還是空的。</p>}
       <div className="canvas-zoom" role="toolbar" aria-label="縮放">
         <ZoomButton command="zoomOut" onPress={(event) => act("zoomOut", undefined, event)}>

@@ -13,6 +13,7 @@ import {
   linesShowingCalloutSource,
   linesShowingSource,
   lineText,
+  type LineRange,
   type NoteText,
   type InlineStyle,
   type LineChange,
@@ -24,6 +25,7 @@ import {
   selectionTouches,
   type Span,
   type TextRange,
+  wholeNote,
 } from "@kushi/core/editor/core/index.ts";
 import {
   CALLOUT_MARK_CLASS,
@@ -494,15 +496,17 @@ const drawLine = (note: NoteText, index: number): HTMLElement => {
   return element;
 };
 
-/** Draws every line of the note into `root`. */
-export const renderNote = (root: HTMLElement, note: NoteText): void => {
+/**
+ * Draws every line of the note into `root`, or, for a note only read, those
+ * of `range`: it holds all of each block and callout it reaches.
+ */
+export const renderNote = (root: HTMLElement, note: NoteText, range = wholeNote(note)): void => {
   root.dataset[INDENT_UNIT_KEY] = String(noteContextOf(note).indentUnit);
   root.replaceChildren();
-  placeLines(
-    root,
-    note.lines.map((_, index) => drawLine(note, index)),
-    note,
-  );
+  // By the note's numbering, with none for the lines not drawn.
+  const lines: HTMLElement[] = [];
+  for (let index = range.from; index <= range.to; index++) lines[index] = drawLine(note, index);
+  placeLines(root, lines, note, range);
 };
 
 /**
@@ -549,7 +553,12 @@ export const renderChange = (
  * directly in `root`. Elements already in place are not moved, so the
  * browser lays out again only what changed.
  */
-const placeLines = (root: HTMLElement, lines: readonly HTMLElement[], note: NoteText): void => {
+const placeLines = (
+  root: HTMLElement,
+  lines: readonly HTMLElement[],
+  note: NoteText,
+  range = wholeNote(note),
+): void => {
   const { blocks } = noteContextOf(note);
   const reused = new Set<Element>();
   /**
@@ -641,7 +650,7 @@ const placeLines = (root: HTMLElement, lines: readonly HTMLElement[], note: Note
     return items;
   };
 
-  placeChildren(root, itemsFrom(0, lines.length - 1, 0));
+  placeChildren(root, itemsFrom(range.from, range.to, 0));
 };
 
 /** An empty callout element, for a callout as deep as `callout`. */
@@ -688,9 +697,16 @@ const createCalloutToggle = (): HTMLElement => {
 const calloutElementsOf = (root: HTMLElement): HTMLElement[] =>
   Array.from(root.querySelectorAll<HTMLElement>(`.${CALLOUT_CLASS}`));
 
-/** Draws each callout folded or not, as `folds` has it, for the note `root` draws. */
-export const showFolds = (root: HTMLElement, { note, folded }: NoteFolds): void => {
-  const callouts = calloutsOf(note);
+/** Draws each callout folded or not, as `folds` has it, for the note `root` draws, or `range` of it. */
+export const showFolds = (
+  root: HTMLElement,
+  { note, folded }: NoteFolds,
+  range?: LineRange,
+): void => {
+  const callouts =
+    range === undefined
+      ? calloutsOf(note)
+      : calloutsOf(note).filter(({ from }) => range.from <= from && from <= range.to);
   if (callouts.length === 0) return;
   for (const [index, element] of calloutElementsOf(root).entries()) {
     const { from } = callouts[index] ?? panic(`callout element ${index} draws no callout`);

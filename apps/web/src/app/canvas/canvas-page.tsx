@@ -27,6 +27,7 @@ import { openFile } from "../vault/open-file.ts";
 import { sizeFor, useRecorder } from "../vault/recording.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { useVault } from "../vault/vault-context.ts";
+import { CanvasPathContext } from "./canvas-card.tsx";
 import { FindFileContext, isOffline, onReadAgain, useCanvasFiles } from "./canvas-files.ts";
 import { CanvasPane } from "./canvas-pane.tsx";
 import { canvasPlace, keepCanvasPlace } from "./canvas-places.ts";
@@ -192,7 +193,15 @@ const OpenCanvas = (props: { readonly path: NotePath; readonly canvas: Canvas })
         {name}
       </h1>
       <FindFileContext value={find}>
-        <CanvasPane name={name} canvas={props.canvas} place={place} onView={onView} onOpen={open} />
+        <CanvasPathContext value={path}>
+          <CanvasPane
+            name={name}
+            canvas={props.canvas}
+            place={place}
+            onView={onView}
+            onOpen={open}
+          />
+        </CanvasPathContext>
       </FindFileContext>
     </div>
   );

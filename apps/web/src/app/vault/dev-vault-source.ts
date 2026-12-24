@@ -8,7 +8,8 @@ import { createSampleVault } from "@kushi/core/core/vault/sample-vault.ts";
  * opens the sample vault), `ready` (the sample vault already open), or
  * `needs-permission` (the list with the sample vault's folder, which opens
  * it, as does 開啟電腦上的目錄).
- * With `ready`, the sample vault is also `globalThis.kushiDevVault`.
+ * With `ready`, the sample vault is also `globalThis.kushiDevVault`, and has
+ * the big canvas (白板) too.
  */
 export const devVaultSource = (state: string): VaultSource => {
   const open = () => ({ _tag: "Opened", vault: createSampleVault() }) as const;
@@ -26,7 +27,7 @@ export const devVaultSource = (state: string): VaultSource => {
         pick: open,
       });
     case "ready": {
-      const vault = createSampleVault();
+      const vault = createSampleVault(Date.now, "with big canvas");
       // For checking by hand (docs/agents/testing.md): the console can change a
       // file outside Kushi (`kushiDevVault.writeOutside`) or make writes fail.
       Object.assign(globalThis, { kushiDevVault: vault });

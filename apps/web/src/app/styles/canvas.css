@@ -94,6 +94,8 @@
 }
 
 .canvas-card {
+  /* Its size is its own: what is in it lays nothing else out. */
+  contain: strict;
   --canvas-color: var(--line-strong);
   border: max(1px, var(--screen-pixel)) solid var(--canvas-color);
   border-radius: var(--radius-lg);
@@ -115,6 +117,10 @@
 }
 
 .canvas-card-body {
+  /* Only frames are drawn by the zoom: a step of it is not to go through all a note has in it. */
+  --zoom: 1;
+  --screen-pixel: 1px;
+  position: relative;
   box-sizing: border-box;
   block-size: 100%;
   padding: var(--space-4) var(--space-5);
@@ -126,7 +132,7 @@
     overscroll-behavior: contain;
   }
 
-  & p {
+  & > p {
     margin: 0;
   }
 }
@@ -139,11 +145,57 @@
     cursor: inherit;
     pointer-events: none;
   }
+
+  /* Nor scrolls for itself. */
+  & .kushi-code-scroll {
+    overflow: hidden;
+  }
 }
 
 .canvas-card-title {
   font: var(--ui-title);
   overflow-wrap: anywhere;
+
+  & + .kushi-editor-text,
+  & + .canvas-card-hint {
+    margin-block-start: var(--space-2);
+  }
+}
+
+/* All there is of a card when the canvas is zoomed out: written as large as it takes to read it. */
+.canvas-card-name {
+  position: absolute;
+  inset-inline: var(--space-5);
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  max-block-size: calc(100% - 2 * var(--space-2));
+  margin: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+  font: 500 var(--name-size) / 1.32 var(--font-sans);
+  overflow-wrap: anywhere;
+}
+
+/* The block that a chosen card is, or one with the focus, shows through its frame. */
+.canvas-pane[data-detail="blocks"] .canvas-card {
+  border-color: transparent;
+  background: none;
+}
+
+.canvas-blocks {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  overflow: visible;
+  pointer-events: none;
+
+  & > path {
+    --canvas-color: var(--canvas-none);
+    fill: var(--canvas-color);
+    fill-opacity: 0.55;
+  }
 }
 
 .canvas-card-url {
@@ -156,19 +208,14 @@
   color: var(--ink-meta);
 }
 
-.canvas-card-image {
+/* Over the room other cards leave around what they show. */
+.canvas-card-picture {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
   background: var(--image-bg);
-
-  & > .canvas-card-body {
-    padding: 0;
-  }
-
-  & img {
-    display: block;
-    inline-size: 100%;
-    block-size: 100%;
-    object-fit: contain;
-  }
 }
 
 .canvas-group {
@@ -211,8 +258,44 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font: var(--ui-touch-small);
+  /* Zoomed out it is no smaller on the screen. */
+  font-size: max(14px, calc(14 * var(--screen-pixel)));
+  line-height: 1.4;
   font-weight: 600;
   color: color-mix(in srgb, var(--canvas-color) 80%, var(--ink));
+}
+
+/* Over the blocks of the group's cards, in their middle, the same size on the screen at every zoom. */
+.canvas-group-name {
+  --canvas-color: var(--canvas-none);
+  position: absolute;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  padding: calc(2 * var(--screen-pixel)) calc(8 * var(--screen-pixel));
+  border-radius: calc(5 * var(--screen-pixel));
+  background: var(--paper);
+  font: 600 calc(14 * var(--screen-pixel)) / 1.4 var(--font-sans);
+  color: color-mix(in srgb, var(--canvas-color) 80%, var(--ink));
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* The name of a block, beside the pointer. */
+.canvas-name-tip {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  max-inline-size: 280px;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-popover);
+  font: var(--ui-body);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  pointer-events: none;
 }
 
 .canvas-edges {

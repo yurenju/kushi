@@ -77,6 +77,8 @@ export type OpenNotes = {
   readonly keepUnwritten: (path: NotePath, changes: Unwritten) => void;
   /** Forgets `changes`, written after all, unless others were kept for `path` since. */
   readonly forgetUnwritten: (path: NotePath, changes: Unwritten) => void;
+  /** The text of the changes kept for the note at `path`, if any, which stay kept. */
+  readonly unwrittenText: (path: NotePath) => string | undefined;
   /** Whether changes are kept for the note at `path`. */
   readonly hasUnwritten: (path: NotePath) => boolean;
   /** The notes changes are kept for. */
@@ -133,6 +135,7 @@ export const createOpenNotes = (): OpenNotes => {
     forgetUnwritten: (path, changes) => {
       if (unwritten.get(path) === changes) unwritten.delete(path);
     },
+    unwrittenText: (path) => unwritten.get(path)?.text,
     hasUnwritten: (path) => unwritten.has(path),
     unwrittenPaths: () => [...unwritten.keys()],
     takeUnwritten: (path) => {

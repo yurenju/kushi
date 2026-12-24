@@ -52,6 +52,7 @@ const TOKENS: Readonly<Record<string, string>> = {
   "--ink-quote": "#565451",
   "--warn": "#8a5a00",
   "--danger": "#a3332a",
+  "--touch-target": "44px",
   "--accent": "#44638a",
   "--link": "var(--accent)",
   "--paper-raised": "#f4f3f1",

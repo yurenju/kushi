@@ -326,6 +326,73 @@
 }
 
 /*
+ * The chevron of a callout that folds: 14px, in the middle of the indent the
+ * title's `>` hangs in, which is all pressable. The title's source has the
+ * `>` there instead.
+ */
+.kushi-callout-toggle {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-start: calc((var(--callout-depth) - 1) * var(--indent));
+  inline-size: var(--indent);
+  block-size: 1lh;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  font: inherit;
+  cursor: pointer;
+  user-select: none;
+
+  &::before {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    inline-size: 14px;
+    block-size: 14px;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 5.25L7 8.75l3.5-3.5'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    content: "";
+  }
+
+  &:hover {
+    color: var(--ink);
+  }
+}
+
+.kushi-callout[data-folded] {
+  & > .kushi-callout-toggle::before {
+    rotate: -90deg;
+  }
+
+  & > :not(.kushi-line[data-kind="callout-title"], .kushi-callout-toggle) {
+    display: none;
+  }
+}
+
+.kushi-line[data-kind="callout-title"][data-callout-source] ~ .kushi-callout-toggle {
+  visibility: hidden;
+}
+
+/*
+ * With a finger the whole title row toggles, so it is as tall as one needs.
+ * The room is a border, not padding: what hangs in the line is placed from
+ * inside it. It takes the callout's own padding first, so the title stays
+ * where it was.
+ */
+@media (pointer: coarse) {
+  .kushi-callout:has(> .kushi-callout-toggle) > .kushi-line[data-kind="callout-title"] {
+    border-block: round(up, max(0px, (var(--touch-target) - 1lh) / 2), 1px) solid transparent;
+    margin-block-start: calc(-1 * var(--space-2));
+  }
+
+  .kushi-callout[data-folded] > .kushi-line[data-kind="callout-title"] {
+    margin-block-end: calc(-1 * var(--space-2));
+  }
+}
+
+/*
  * Bullets: an unordered item's raw `-`, `*` or `+` hangs where the marker
  * would, but stays hidden behind an ink-faint dot drawn by ::before, its
  * right edge on the marker's and centred on the first line. It is a

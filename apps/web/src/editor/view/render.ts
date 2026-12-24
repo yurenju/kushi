@@ -4,6 +4,7 @@ import {
   type Callout,
   calloutOpeningAt,
   calloutsAround,
+  calloutsOf,
   type CalloutType,
   describeNoteLine,
   type Embed,
@@ -16,6 +17,7 @@ import {
   type InlineStyle,
   type LineChange,
   noteContextOf,
+  type NoteFolds,
   orderedRange,
   sameBlockLine,
   type Selection,
@@ -74,6 +76,12 @@ const CALLOUT_TONES: ReadonlyMap<string, "warn" | "danger"> = new Map([
   ["missing", "danger"],
   ["bug", "danger"],
 ]);
+
+/** Folds and unfolds a callout: a chevron where its title's `>` hangs. */
+export const CALLOUT_TOGGLE_CLASS = "kushi-callout-toggle";
+
+/** Set on a folded callout: only its title is drawn. */
+export const FOLDED_ATTRIBUTE = "data-folded";
 
 /** What an untitled callout is called: its type's name, the first letter in capitals. */
 export const calloutTypeName = ({ type }: CalloutType): string => {
@@ -564,6 +572,19 @@ const placeLines = (root: HTMLElement, lines: readonly HTMLElement[], note: Note
     return codeBlock;
   };
 
+  /** The toggle of `callout`, drawn in `element`, named after its title. */
+  const placedToggle = (element: HTMLElement, { from }: Callout): HTMLElement => {
+    const toggle =
+      element.querySelector<HTMLElement>(`:scope > .${CALLOUT_TOGGLE_CLASS}`) ??
+      createCalloutToggle();
+    const title = lines[from] ?? panic(`no line ${from}`);
+    if (namedAfter.get(toggle) !== title) {
+      toggle.ariaLabel = calloutName(note, from);
+      namedAfter.set(toggle, title);
+    }
+    return toggle;
+  };
+
   const placedCallout = (callout: Callout, nesting: number): HTMLElement => {
     const depth = String(callout.depth);
     const element =
@@ -573,7 +594,13 @@ const placeLines = (root: HTMLElement, lines: readonly HTMLElement[], note: Note
         (around) => around.dataset["depth"] === depth,
       ) ?? createCallout(callout);
     reused.add(element);
-    placeChildren(element, itemsFrom(callout.from, callout.to, nesting + 1));
+    const children = itemsFrom(callout.from, callout.to, nesting + 1);
+    if (callout.folding !== undefined) {
+      // Right after the title, and what is drawn below that, so it comes before the toggles inside.
+      const title = lines[callout.from] ?? panic(`no line ${callout.from}`);
+      children.splice(figuresOf.has(title) ? 2 : 1, 0, placedToggle(element, callout));
+    }
+    placeChildren(element, children);
     return element;
   };
 
@@ -618,6 +645,76 @@ const createCallout = ({ depth }: Callout): HTMLElement => {
   element.dataset["depth"] = String(depth);
   element.style.setProperty("--callout-depth", String(depth));
   return element;
+};
+
+/** The title line element each toggle was named after, so it is named again only when that is redrawn. */
+const namedAfter = new WeakMap<Element, Element>();
+
+/** A callout's title as it is read: without the marks around it, or its type's name when it has none. */
+const calloutName = (note: NoteText, title: number): string => {
+  const description = describeNoteLine(note, title);
+  if (description.kind !== "callout-title") return panic(`line ${title} opens no callout`);
+  if (description.untitled) return calloutTypeName(description.callout);
+  return description.spans
+    .filter(({ role }) => role === "text" || role === "mark")
+    .map(({ from, to }) => lineText(note, title).slice(from, to))
+    .join("")
+    .trim();
+};
+
+const createCalloutToggle = (): HTMLElement => {
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = CALLOUT_TOGGLE_CLASS;
+  toggle.contentEditable = "false";
+  toggle.ariaExpanded = "true";
+  // Pressing it neither moves the caret nor takes the focus, nor starts a selection.
+  toggle.addEventListener("mousedown", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  return toggle;
+};
+
+/** The elements that draw the callouts of the note, in the order of `calloutsOf`. */
+const calloutElementsOf = (root: HTMLElement): HTMLElement[] =>
+  Array.from(root.querySelectorAll<HTMLElement>(`.${CALLOUT_CLASS}`));
+
+/** Draws each callout folded or not, as `folds` has it, for the note `root` draws. */
+export const showFolds = (root: HTMLElement, { note, folded }: NoteFolds): void => {
+  const callouts = calloutsOf(note);
+  if (callouts.length === 0) return;
+  for (const [index, element] of calloutElementsOf(root).entries()) {
+    const { from } = callouts[index] ?? panic(`callout element ${index} draws no callout`);
+    const isFolded = folded.has(from);
+    if (element.hasAttribute(FOLDED_ATTRIBUTE) !== isFolded) {
+      element.toggleAttribute(FOLDED_ATTRIBUTE, isFolded);
+    }
+    const toggle = element.querySelector(`:scope > .${CALLOUT_TOGGLE_CLASS}`);
+    const expanded = String(!isFolded);
+    if (toggle !== null && toggle.ariaExpanded !== expanded) toggle.ariaExpanded = expanded;
+  }
+};
+
+/**
+ * The title line of the callout `target` toggles when a finger taps it: its
+ * whole title row, chevron included. Undefined off a title row, on one that
+ * cannot fold, and on one that shows its source, where a tap places the caret.
+ */
+export const calloutToggledAt = (
+  root: HTMLElement,
+  target: EventTarget | null,
+): number | undefined => {
+  const pressed =
+    target instanceof Element
+      ? target.closest(`.${CALLOUT_TOGGLE_CLASS}, .${LINE_CLASS}[data-kind="callout-title"]`)
+      : null;
+  const callout = pressed?.parentElement;
+  if (callout == null || !root.contains(callout)) return undefined;
+  if (callout.querySelector(`:scope > .${CALLOUT_TOGGLE_CLASS}`) === null) return undefined;
+  const title = callout.querySelector<HTMLElement>(`:scope > .${LINE_CLASS}`);
+  if (title === null || title.hasAttribute(CALLOUT_SOURCE_ATTRIBUTE)) return undefined;
+  return lineElementsOf(root).indexOf(title);
 };
 
 /** An empty code block element: a scroller for its lines and the copy button. */

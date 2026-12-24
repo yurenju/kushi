@@ -29,6 +29,17 @@ export {
   sameBlockLine,
   scanBlocks,
 } from "./blocks.ts";
+export {
+  foldedCalloutAround,
+  foldsAfter,
+  foldsOnOpening,
+  hiddenBetween,
+  type NoteFolds,
+  reachesInto,
+  toggleFold,
+  unfoldAllIn,
+  unfoldFor,
+} from "./callout-folds.ts";
 export type { Callout } from "./callouts.ts";
 export {
   type CalloutType,

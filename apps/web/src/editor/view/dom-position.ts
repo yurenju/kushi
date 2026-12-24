@@ -182,6 +182,8 @@ export const touchesHiddenSource = (root: HTMLElement, { line, column }: Positio
  */
 export const outsideHiddenSource = (root: HTMLElement, position: Position): Position => {
   const { line, column } = position;
+  // In a folded callout nothing of the line is drawn, so it has no ends on screen.
+  if (lineElementsOf(root)[line]?.checkVisibility() !== true) return position;
   const texts = drawnTextsAt(root, line);
   const after = texts.filter((text) => text.to > column);
   if (after.length > 0 && after.every((text) => !text.shown)) {

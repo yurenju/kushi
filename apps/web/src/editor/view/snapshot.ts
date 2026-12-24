@@ -12,6 +12,7 @@
  */
 import {
   type BlockPart,
+  calloutOpeningAt,
   calloutsAround,
   describeNoteLine,
   embedsOf,
@@ -41,6 +42,7 @@ import {
   CALLOUT_CLASS,
   CALLOUT_MARK_CLASS,
   CALLOUT_SOURCE_ATTRIBUTE,
+  CALLOUT_TOGGLE_CLASS,
   EMBED_ONLY_ATTRIBUTE,
   EXPANDED_ATTRIBUTE,
   FIGURE_CLASS,
@@ -50,6 +52,7 @@ import {
   HEADING_MARK_CLASS,
   INLINE_MARK_CLASS,
   LINE_MARK_CLASS,
+  FOLDED_ATTRIBUTE,
   LINK_CLASS,
   LINK_MARK_CLASS,
   LINK_SEPARATOR_CLASS,
@@ -112,6 +115,8 @@ export type InlineMarkSnapshot = {
   readonly expanded: boolean;
 };
 
+export type FoldSnapshot = "folded" | "unfolded" | "unclear";
+
 /** One line as drawn. */
 export type LineSnapshot = {
   /** The raw text the line element holds. */
@@ -126,6 +131,8 @@ export type LineSnapshot = {
   readonly callouts: readonly number[];
   /** Whether the line shows the source its callout hides: its `>`s and, on a title line, `[!type]`. */
   readonly showsCalloutSource: boolean;
+  /** For the title line of a callout that folds: whether it is folded, and `unclear` when what shows and what is announced differ. */
+  readonly fold?: FoldSnapshot;
   readonly spans: readonly SpanSnapshot[];
   /** The line's links, in order. */
   readonly links: readonly LinkSnapshot[];
@@ -204,6 +211,20 @@ const expandingIn = (line: HTMLElement, className: string) =>
     expanded: element.hasAttribute(EXPANDED_ATTRIBUTE),
   }));
 
+/** Whether the callout whose title `element` is, if it is one that folds, is drawn folded. */
+const foldOf = (element: HTMLElement): FoldSnapshot | undefined => {
+  if (element.dataset["kind"] !== "callout-title") return undefined;
+  const callout = element.parentElement;
+  const toggle = callout?.querySelector(`:scope > .${CALLOUT_TOGGLE_CLASS}`);
+  if (callout == null || toggle == null) return undefined;
+  const folded = callout.hasAttribute(FOLDED_ATTRIBUTE);
+  if (toggle.ariaExpanded !== String(!folded)) return "unclear";
+  return folded ? "folded" : "unfolded";
+};
+
+/** A snapshot's `fold`, left out when the line has none. */
+const withFold = (fold: FoldSnapshot | undefined) => (fold === undefined ? {} : { fold });
+
 const lineSnapshotOf = (element: HTMLElement): LineSnapshot => ({
   text: lineTextOf(element),
   kind: kindOf(element),
@@ -213,6 +234,7 @@ const lineSnapshotOf = (element: HTMLElement): LineSnapshot => ({
     .map((around) => Number(around.getAttribute("data-depth")))
     .toReversed(),
   showsCalloutSource: element.hasAttribute(CALLOUT_SOURCE_ATTRIBUTE),
+  ...withFold(foldOf(element)),
   spans: spansOf(element),
   links: expandingIn(element, LINK_CLASS),
   inlineMarks: expandingIn(element, INLINE_MARK_CLASS),
@@ -471,6 +493,13 @@ const expectedLine = (
     showsSource: showingSource.has(index),
     callouts: calloutsAround(note, index).map(({ depth }) => depth),
     showsCalloutSource: showingCalloutSource.has(index),
+    ...withFold(
+      calloutOpeningAt(note, index)?.folding === undefined
+        ? undefined
+        : view.folds().folded.has(index)
+          ? "folded"
+          : "unfolded",
+    ),
     spans: expectedSpans(description.spans),
     links: expectedLinks(description.spans, shownFor, index),
     inlineMarks: expectedInlineMarks(description.spans, shownFor, index),
@@ -487,6 +516,7 @@ export type MismatchItem =
   | "showsSource"
   | "callouts"
   | "showsCalloutSource"
+  | "fold"
   | "spans"
   | "links"
   | "inlineMarks"
@@ -499,6 +529,7 @@ const LINE_ITEMS = [
   "showsSource",
   "callouts",
   "showsCalloutSource",
+  "fold",
   "spans",
   "links",
   "inlineMarks",

@@ -354,14 +354,15 @@ export const editAndSave = (
     if (closedWith === undefined) open(to);
   };
 
-  /** Shows `text` in a new editor in place of the old one, keeping focus there and the caret's line. */
+  /** Shows `text` in a new editor in place of the old one, keeping focus there, the caret's line and what is folded. */
   const showInstead = (text: string) => {
     const focused = view.element.contains(document.activeElement);
     const { focus } = view.state().selection;
+    const folds = view.folds();
     unsubscribe();
     hideInDev();
     view.destroy();
-    view = mountEditor(host, text, editorOptions());
+    view = mountEditor(host, text, { ...editorOptions(), folds });
     hideInDev = showInDev(view);
     unsubscribe = view.onTextChange(autosave.changed);
     if (!focused) return;

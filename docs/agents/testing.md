@@ -83,7 +83,7 @@ PowerShell 寫成 `$env:KUSHI_TEST_BROWSER = "firefox"; pnpm exec vitest run --p
 
 筆記庫轉接器的共同規格寫在 `packages/core/src/core/vault/vault-contract.ts`，每個轉接器的測試都呼叫 `describeVaultContract` 跑一次。有擴充能力（Extended Capabilities）的轉接器，另外呼叫 `packages/core/src/sync/capabilities-contract.ts` 的 `describeCapabilitiesContract`，轉接器沒有的能力那一段會跳過。File System Access 轉接器用 OPFS（`navigator.storage.getDirectory()`）的 handle 測，Chromium 和 Firefox 都能跑。
 
-電腦上的目錄同步（Local Copy）的測試讀寫真的檔案，機器忙的時候會慢好幾倍，所以不要用固定時限等同步的結果：`expect.poll` 預設只等 1 秒，固定的 `setTimeout` 也一樣是在猜（#395）。改成等 app 自己發出的訊號，等到了再斷言一次：`apps/web/src/adapters/local-copy-testing.ts` 的 `synced(vault)` 等同步完成，`until(vault, 條件)` 在同步狀態每次改變時重新檢查；`local-copy.test.ts` 的 `idle(folder, ...tabs)` 等到沒有分頁在同步、也沒有東西待送。真的卡住時由測試本身的逾時擋下。懷疑測試靠時限過關，就在暫時的 `test-setup.ts` 讓 `FileSystemFileHandle.prototype` 的 `getFile`、`createWritable`、`move` 每次多等幾十毫秒，比把 CPU 負載拉高更容易重現。
+電腦上的目錄同步（Local Copy）的測試讀寫真的檔案，機器忙的時候會慢好幾倍，所以不要用固定時限等同步的結果：`expect.poll` 預設只等 1 秒，固定的 `setTimeout` 也一樣是在猜（#395）。改成等 app 自己發出的訊號，等到了再斷言一次：`apps/web/src/adapters/local-copy-testing.ts` 的 `synced(vault)` 等同步完成，`until(vault, 條件)` 在同步狀態每次改變時重新檢查；`local-copy.test.ts` 的 `idle(folder, ...tabs)` 等到沒有分頁在同步、也沒有東西待送。真的卡住時由測試本身的逾時擋下。別的程式改了目錄之後，也不要等定時查看：下一次查看至少隔上次耗時的十倍，又要連續兩次看到一樣才同步，查看一慢就要等好幾秒，還可能剛好落在測試的兩次寫入之間。寫完再讓它立刻看一次（`local-copy.test.tsx` 的 `lookNow`）；要測的就是定時查看時，用假的時鐘（#463）。懷疑測試靠時限過關，就在暫時的 `test-setup.ts` 讓 `FileSystemFileHandle.prototype` 的 `getFile`、`createWritable`、`move` 每次多等幾十毫秒，比把 CPU 負載拉高更容易重現。
 
 中文輸入法的測試方法另外寫在 [editor-input.md](editor-input.md)。
 

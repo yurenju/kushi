@@ -6,7 +6,7 @@ import { exports as worker, env } from "cloudflare:workers";
 import { createExecutionContext, runInDurableObject } from "cloudflare:test";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
+import { decodeUtf8, encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import { taskStorePath } from "@kushi/core/core/tasks/task-store-path.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import {
@@ -661,6 +661,189 @@ describe("the task store (任務庫)", () => {
 
     expect(must(await server.read(store)).content).toEqual(next);
     expect(await inR2(next)).toBe(false);
+  });
+});
+
+describe("canvases (白板)", () => {
+  const canvas = notePath("點子.canvas");
+  const rewrite = { links: "rewrite" } as const;
+  /** A canvas nobody else in this file stores, showing `file`, with `size` bytes of text. */
+  const showing = (file: string, size = 0) =>
+    encodeUtf8(
+      `{"id":"${crypto.randomUUID()}","nodes":[{"id":"n","type":"file","file":"${file}"}],"x":"${"x".repeat(size)}"}`,
+    );
+  const showingInstead = (content: Uint8Array, file: string) =>
+    encodeUtf8(must(decodeUtf8(content)).replace("想法.md", file));
+  const inR2 = async (content: Uint8Array) =>
+    (await env.ATTACHMENTS.head(sha256Hex(content))) !== null;
+  const objectOf = (server: ServerVault) =>
+    env.VAULT.get(env.VAULT.idFromName(vaultOf.get(server) ?? panic("no vault")));
+  /** A vault from before canvases kept their text there, holding `files`, those of `canvases` in R2. */
+  const fromBefore = async (
+    files: ProtocolSeed["files"],
+    canvases: Readonly<Record<string, Uint8Array<ArrayBuffer>>>,
+  ) => {
+    const server = await open({ files });
+    for (const [path, content] of Object.entries(canvases)) {
+      const hash = sha256Hex(content);
+      await env.ATTACHMENTS.put(hash, content);
+      must(await objectOf(server).createAttachment(notePath(path), hash));
+    }
+    return server;
+  };
+  /** Whether the vault keeps the text of the file at `path` itself. */
+  const isInVault = async (server: ServerVault, path = canvas) =>
+    must(await objectOf(server).read(path)).text !== null;
+
+  test.each([
+    ["with a Kushi-Hash", (content: Uint8Array) => ({ [HASH_HEADER]: sha256Hex(content) })],
+    ["without one", () => ({})],
+  ])("creating one and writing it %s puts nothing in R2", async (_, hashed) => {
+    const vault = await createVault(token, crypto.randomUUID());
+    const [first, second] = [showing("a.md"), showing("b.md")];
+    expect((await put(vault, canvas, first, hashed(first))).status).toBe(201);
+    const { version } = must(await client(vault).read(canvas));
+    const written = await worker.default.fetch(`${ORIGIN}${apiPaths.file(vault, canvas)}`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        [API_VERSION_HEADER]: String(API_VERSION),
+        "If-Match": version,
+        ...hashed(second),
+      },
+      body: second,
+    });
+    expect(written.status).toBe(200);
+    expect(must(await client(vault).read(canvas)).content).toEqual(second);
+    expect([await inR2(first), await inR2(second)]).toEqual([false, false]);
+  });
+
+  test("over a note's limit one goes to R2, and is text once it is small", async () => {
+    const server = await open({ files: {} });
+    const big = showing("a.md", limits.note);
+    const { version } = must(await server.create(canvas, big));
+    expect([await inR2(big), await isInVault(server)]).toEqual([true, false]);
+    must(await server.write(canvas, showing("a.md"), version));
+    expect(await isInVault(server)).toBe(true);
+  });
+
+  test("one from before is read, deleted, restored and moved as it is, and is text with its next write", async () => {
+    const old = showing("想法.md");
+    const server = await fromBefore({}, { [canvas]: old });
+    const { version, content } = must(await server.read(canvas));
+    expect(content).toEqual(old);
+
+    must(await server.deleteFile(canvas, version));
+    must(await server.restoreTrashed(must(await server.trash())[0]?.id ?? panic("no trash")));
+    const moved = notePath("舊/點子.canvas");
+    must(await server.move(canvas, moved, { links: "keep" }));
+    const read = must(await server.read(moved));
+    expect(read.content).toEqual(old);
+
+    const next = showing("b.md");
+    must(await server.write(moved, next, read.version));
+    expect(must(await server.read(moved)).content).toEqual(next);
+    expect([await isInVault(server, moved), await inR2(next)]).toEqual([true, false]);
+    // What it was before is still in its history, from R2.
+    const versions = must(await server.history(moved));
+    const contents = await Promise.all(
+      versions.map(async ({ id }) => must(await server.readVersion(moved, id)).content),
+    );
+    expect(contents).toContainEqual(old);
+  });
+
+  test("one from before follows a file renamed, itself moved too, its other bytes as they were", async () => {
+    const [first, second, other] = [showing("甲/想法.md"), showing("想法.md"), showing("b.md")];
+    const server = await fromBefore(
+      { "甲/想法.md": "" },
+      { "甲/一.canvas": first, "二.canvas": first, "三.canvas": second, "四.canvas": other },
+    );
+    const before = must(await server.list()).entries;
+    const moved = must(await server.move(notePath("甲"), notePath("乙"), rewrite));
+
+    expect(moved.notRewritten).toBeUndefined();
+    expect(moved.rewritten.map(({ path }) => path).toSorted()).toEqual(
+      ["二.canvas", "乙/一.canvas"].toSorted(),
+    );
+    const after = encodeUtf8(must(decodeUtf8(first)).replace("甲/想法.md", "乙/想法.md"));
+    for (const path of ["乙/一.canvas", "二.canvas"]) {
+      expect(must(await server.read(notePath(path))).content).toEqual(after);
+    }
+    // The others were only read: the same content, at the same version.
+    for (const [path, content] of [
+      ["三.canvas", second],
+      ["四.canvas", other],
+    ] as const) {
+      const read = must(await server.read(notePath(path)));
+      expect(read.content).toEqual(content);
+      expect(before).toContainEqual(
+        expect.objectContaining({ path, version: read.version, hash: read.hash }),
+      );
+    }
+  });
+
+  test("one written while a rename reads others from R2 keeps what was written, and follows too", async () => {
+    const [old, next] = [showing("想法.md"), showing("想法.md")];
+    const server = await fromBefore({ "想法.md": "" }, { [canvas]: old, "別的.canvas": old });
+    const vault = objectOf(server);
+    const { version } = must(await server.read(canvas));
+    await runInDurableObject(vault, async (object) => {
+      const moving = object.move(notePath("想法.md"), notePath("靈感.md"), rewrite);
+      const writing = object.write(canvas, next, version);
+      const written = await writing;
+      must(await moving);
+      // Whichever came first, the write is kept or refused, never lost.
+      expect(["Ok", "Err"]).toContain(written._tag);
+      const text = must(object.read(canvas)).text;
+      const kept = written._tag === "Ok" ? next : old;
+      expect(text).toBe(must(decodeUtf8(showingInstead(kept, "靈感.md"))));
+    });
+  });
+
+  test("one R2 does not give, or too large to rewrite, does not stop the rename, and is told of", async () => {
+    const [good, lost] = [showing("想法.md"), showing("想法.md")];
+    const huge = showing("想法.md", limits.note * 2);
+    const server = await fromBefore(
+      { "想法.md": "" },
+      { "好.canvas": good, "丟.canvas": lost, "大.canvas": huge },
+    );
+    await env.ATTACHMENTS.delete(sha256Hex(lost));
+
+    const moved = must(await server.move(notePath("想法.md"), notePath("靈感.md"), rewrite));
+
+    expect(moved.rewritten.map(({ path }) => path)).toEqual(["好.canvas"]);
+    expect(moved.notRewritten?.toSorted()).toEqual(["丟.canvas", "大.canvas"].toSorted());
+    expect(must(await server.read(notePath("大.canvas"))).content).toEqual(huge);
+    expect(must(await server.read(notePath("好.canvas"))).content).toEqual(
+      showingInstead(good, "靈感.md"),
+    );
+  });
+
+  test("one over a note's limit is rewritten in R2, the old content kept for its history", async () => {
+    const big = showing("想法.md", limits.note);
+    const server = await open({ files: { "想法.md": "", [canvas]: big } });
+    must(await server.move(notePath("想法.md"), notePath("靈感.md"), rewrite));
+    const after = showingInstead(big, "靈感.md");
+    expect(must(await server.read(canvas)).content).toEqual(after);
+    expect([await inR2(big), await inR2(after)]).toEqual([true, true]);
+  });
+
+  test("writing one forgets its versions from 30 days ago, though nobody looks at its history", async () => {
+    const vault = env.VAULT.get(env.VAULT.idFromName(crypto.randomUUID()));
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    try {
+      let { version } = must(await vault.create(canvas, encodeUtf8("0")));
+      for (const days of ["20", "40"]) {
+        vi.setSystemTime(Date.now() + 20 * 24 * 60 * 60 * 1000);
+        ({ version } = must(await vault.write(canvas, encodeUtf8(days), version)));
+      }
+      const kept = await runInDurableObject(vault, (_vault, { storage: { sql } }) =>
+        sql.exec<{ text: string }>("SELECT text FROM history ORDER BY seq").toArray(),
+      );
+      expect(kept.map(({ text }) => text)).toEqual(["20", "40"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

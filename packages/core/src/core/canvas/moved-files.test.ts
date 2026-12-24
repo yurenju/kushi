@@ -1,0 +1,69 @@
+import { describe, expect, test } from "vitest";
+import { vaultFilesOfPaths } from "../links/index.ts";
+import { notePath } from "../vault/vault-contract.ts";
+import { canvasAfterMove, namesUnreadably } from "./index.ts";
+
+const moving = (files: readonly string[], moves: Readonly<Record<string, string>>) => ({
+  before: vaultFilesOfPaths(files.map(notePath)),
+  moves: new Map(Object.entries(moves).map(([from, to]) => [notePath(from), notePath(to)])),
+});
+
+const place = '"x":0,"y":0,"width":1,"height":1';
+
+describe("the files a canvas names, when they move", () => {
+  test("a card's file and a group's image follow, and every other byte stays", () => {
+    const text = `\uFEFF{ "nodes" : [
+      {"type":"file", "file":"日記\\/一.md", "subpath":"#日記/一.md", ${place}, "id":"a", "file2":"日記/一.md"},\r
+      {"id":"g","type":"group","label":"日記/一.md","background":"附件/a.png",${place}},
+      {"id":"far","type":"file","file":"日記/一.md"},
+      {"id":"a","type":"file","file":"日記/一.md",${place}},
+      {"id":"t","type":"text","text":"[[日記/一]] 日記/一.md",${place}}, null
+    ],"edges":[{"file":"日記/一.md"}]}  \n`;
+    const files = ["日記/一.md", "附件/a.png", "日記/二.md"];
+    const moves = { "日記/一.md": "舊/一.md", "附件/a.png": "圖/b.png" };
+    expect(canvasAfterMove(text, moving(files, moves))).toBe(
+      text
+        .replace('"日記\\/一.md"', '"舊/一.md"')
+        .replace('"附件/a.png"', '"圖/b.png"')
+        .replace('"far","type":"file","file":"日記/一.md"', '"far","type":"file","file":"舊/一.md"')
+        .replace('"a","type":"file","file":"日記/一.md"', '"a","type":"file","file":"舊/一.md"'),
+    );
+  });
+
+  test.each([
+    [
+      "only the whole path is meant, not a name or the start of one",
+      ["想法.md", "a/想法.md"],
+      { "a/想法.md": "b/想法.md" },
+      "想法.md",
+      "想法.md",
+    ],
+    [
+      "a path spelled in another case is the file it shows",
+      ["Notes/A.md"],
+      { "Notes/A.md": "B.md" },
+      "notes/a.md",
+      "B.md",
+    ],
+    [
+      "of two that differ in case, the one written is meant",
+      ["A.md", "a.md"],
+      { "A.md": "B.md" },
+      "a.md",
+      "a.md",
+    ],
+    ["a path to no file stays", ["b.md"], { "b.md": "c.md" }, "沒有.md", "沒有.md"],
+  ])("%s", (_, files, moves, named, then) => {
+    const text = (file: string) => `{"nodes":[{"id":"a","type":"file","file":"${file}",${place}}]}`;
+    expect(canvasAfterMove(text(named), moving(files, moves))).toBe(text(then));
+  });
+
+  test("what is no canvas stays as it is, known to name a file that moves by its path", () => {
+    const broken = '{"nodes":[{"file":"想法.md"';
+    expect(canvasAfterMove(broken, moving(["想法.md"], { "想法.md": "b.md" }))).toBe(broken);
+    expect(namesUnreadably(broken, moving(["想法.md"], { "想法.md": "b.md" }))).toBe(true);
+    expect(namesUnreadably(broken, moving(["c.md"], { "c.md": "b.md" }))).toBe(false);
+    const empty = '{"metadata":"想法.md"}';
+    expect(namesUnreadably(empty, moving(["想法.md"], { "想法.md": "b.md" }))).toBe(false);
+  });
+});

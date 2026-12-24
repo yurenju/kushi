@@ -136,7 +136,9 @@ describe("the link index", () => {
     await evictDurableObject(vault);
 
     const text = await runInDurableObject(vault, async (object) => {
-      const moved = object.move(notePath("想法.md"), notePath("靈感.md"), { links: "rewrite" });
+      const moved = await object.move(notePath("想法.md"), notePath("靈感.md"), {
+        links: "rewrite",
+      });
       expect(moved._tag).toBe("Ok");
       const read = object.read(notePath("a.md"));
       return read._tag === "Ok" ? read.value.text : undefined;

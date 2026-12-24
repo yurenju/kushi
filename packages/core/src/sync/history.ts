@@ -1,6 +1,7 @@
 // How a Kushi server keeps the past (歷史版本) and what was deleted (垃圾桶):
 // the rules the in-memory server and the Worker share, so both keep the same
 // versions for the same writes.
+import { isCanvas } from "../core/vault/index.ts";
 import { taskStorePath } from "../core/tasks/task-store-path.ts";
 import type { ContentHash } from "./protocol.ts";
 
@@ -15,7 +16,7 @@ export const HISTORY_STEP_MS = 10 * 60 * 1000;
  */
 const TASK_STORE_STEP_MS = 24 * 60 * 60 * 1000;
 
-/** How long an attachment's old versions, and a deleted file in the trash, are kept. */
+/** How long an attachment's old versions, a canvas's (白板) and the task store's, and a deleted file in the trash, are kept. */
 export const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** The newest history version of a file, as far as the rule below cares. */
@@ -52,6 +53,13 @@ export const startsNewVersion = (
   if (path === taskStorePath) return age >= TASK_STORE_STEP_MS;
   return newest.device !== device || age >= HISTORY_STEP_MS;
 };
+
+/**
+ * Whether the old versions of the file at `path` are kept only as long as an
+ * attachment's (`KEPT_MS`), though they are text: those of the files Kushi
+ * itself writes again and again. A note's stay for good.
+ */
+export const forgetsOldText = (path: string): boolean => path === taskStorePath || isCanvas(path);
 
 /** The time before which what `KEPT_MS` keeps is gone. */
 export const keptSince = (now: number): number => now - KEPT_MS;

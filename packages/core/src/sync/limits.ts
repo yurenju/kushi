@@ -2,7 +2,7 @@
 // server checks before it writes, and a client checks with the same numbers
 // before it sends, though the server's word is final. Tests make them small
 // (`SizeLimits`), so they need not send 100 MB.
-import { isNote } from "../core/vault/index.ts";
+import { isCanvas, isNote } from "../core/vault/index.ts";
 import { decodeUtf8 } from "../lib/utf8/index.ts";
 
 /**
@@ -54,6 +54,21 @@ export const exceededLimit = (
   if (size > limits.note && isNote(path) && decodeUtf8(content)._tag === "Ok") return limits.note;
   return size > limits.attachment ? limits.attachment : undefined;
 };
+
+/**
+ * The limit `content`, which Kushi's own editor writes at `path`, is over.
+ * As `exceededLimit`, but a canvas (白板) is held to a note's limit too: a
+ * larger one the server keeps as an attachment, where every save of the many
+ * drawing makes would stay for good. One that large is only read.
+ */
+export const exceededEditLimit = (
+  path: string,
+  content: Uint8Array,
+  limits: SizeLimits,
+): number | undefined =>
+  isCanvas(path) && content.byteLength > limits.note
+    ? limits.note
+    : exceededLimit(path, content, limits);
 
 const SIZE_UNITS = ["B", "KB", "MB", "GB", "TB"];
 

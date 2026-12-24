@@ -24,6 +24,14 @@ describe("a conflict copy's file name", () => {
     expect(conflictCopyName("散步.md", at, taken)).toBe("散步（Kushi 衝突 12-10 09.05 3）.md");
   });
 
+  test("a canvas's copy is a canvas, numbered as a note's", () => {
+    const first = "點子（Kushi 衝突 12-10 09.05）.canvas";
+    expect(conflictCopyName("點子.canvas", at, new Set())).toBe(first);
+    expect(conflictCopyName("點子.canvas", at, new Set([first]))).toBe(
+      "點子（Kushi 衝突 12-10 09.05 2）.canvas",
+    );
+  });
+
   test("never gives a name that is taken, and always ends in .md", () => {
     const date = fc.date({
       min: new Date(2000, 0, 1),
@@ -51,12 +59,14 @@ describe("telling a note's conflict copy by its name", () => {
   test("knows the copies of the note, numbered ones too", () => {
     expect(isConflictCopyName("散步（Kushi 衝突 12-10 09.05）.md", "散步.md")).toBe(true);
     expect(isConflictCopyName("散步（Kushi 衝突 12-10 09.05 12）.md", "散步.md")).toBe(true);
+    expect(isConflictCopyName("點子（Kushi 衝突 12-10 09.05）.canvas", "點子.canvas")).toBe(true);
   });
 
   test("takes no other note for one", () => {
     expect(isConflictCopyName("散步.md", "散步.md")).toBe(false);
     expect(isConflictCopyName("散步二（Kushi 衝突 12-10 09.05）.md", "散步.md")).toBe(false);
     expect(isConflictCopyName("散步（舊）.md", "散步.md")).toBe(false);
+    expect(isConflictCopyName("散步（Kushi 衝突 12-10 09.05）.canvas", "散步.md")).toBe(false);
     // A copy of the copy is not one of the note itself.
     expect(
       isConflictCopyName("散步（Kushi 衝突 12-10 09.05）（Kushi 衝突 12-11 10.00）.md", "散步.md"),

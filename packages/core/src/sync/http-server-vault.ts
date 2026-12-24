@@ -335,7 +335,15 @@ const parseMoved = (value: unknown): Moved | undefined => {
     const written = parseWritten(note);
     return path === undefined || written === undefined ? undefined : { path, ...written };
   });
-  return rewritten.every((note) => note !== undefined) ? { rewritten } : undefined;
+  if (!rewritten.every((note) => note !== undefined)) return undefined;
+  const listed: unknown = value["notRewritten"];
+  const notRewritten = Array.isArray(listed)
+    ? listed.flatMap((raw: unknown) => {
+        const path = parseNotePath(typeof raw === "string" ? raw : "");
+        return path._tag === "Ok" ? [path.value] : [];
+      })
+    : [];
+  return notRewritten.length === 0 ? { rewritten } : { rewritten, notRewritten };
 };
 
 const parseVersions = (value: unknown): HistoryVersion[] | undefined => {

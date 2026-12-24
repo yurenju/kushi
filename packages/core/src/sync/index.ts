@@ -24,7 +24,7 @@ export {
   redoRelinks,
   writeRedoingRelinks,
 } from "./relinks.ts";
-export { namesAMoveChanges, notesMovedBy, planServerMove } from "./server-move.ts";
+export { namesAMoveChanges, notesMovedBy, planServerMove, rewriteCanvases } from "./server-move.ts";
 export {
   DEFAULT_IGNORE_TEXT,
   type EntryKind,
@@ -154,6 +154,7 @@ export {
 } from "./protocol.ts";
 export { THUMBNAIL_SIZE } from "./thumbnails.ts";
 export {
+  exceededEditLimit,
   exceededLimit,
   MAX_ATTACHMENT_BYTES,
   MAX_NOTE_BYTES,

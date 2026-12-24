@@ -7,6 +7,7 @@ import { isWithin, parseNotePath } from "@kushi/core/core/vault/index.ts";
 import { actorOf, namedVersions } from "../access/access.ts";
 import { failure, type McpGrant, openVault, success } from "./grant.ts";
 import { atNote, PATH, refusal, VAULT_ID, VERSION } from "./notes.ts";
+import { CURSOR, pageOf, PAGING } from "./paging.ts";
 
 const VERSION_ID = z.string().describe("The version's ID, from note_history.");
 
@@ -112,20 +113,28 @@ export const registerHistoryTools = (server: McpServer, grant: McpGrant): void =
     {
       description:
         "Lists the deleted files still in the trash, the most recently deleted " +
-        "first. Deleted files stay 30 days; put one back with restore_from_trash.",
-      inputSchema: z.object({ vault: VAULT_ID }),
+        "first. Deleted files stay 30 days; put one back with restore_from_trash. " +
+        PAGING,
+      inputSchema: z.object({ vault: VAULT_ID, cursor: CURSOR }),
       annotations: { readOnlyHint: true },
     },
-    async ({ vault: id }) => {
+    async ({ vault: id, cursor }) => {
       const opened = await openVault(grant, id, "read");
       if ("refusal" in opened) return opened.refusal;
-      const files = await opened.vault.trash();
+      // IDs count up as files are deleted, and the newest comes first.
+      const paged = pageOf(await opened.vault.trash(), cursor, {
+        keyOf: (file) => file.id,
+        isKey: (key) => /^\d+$/.test(key),
+        isAfter: (key, last) => Number(key) < Number(last),
+      });
+      if ("refusal" in paged) return paged.refusal;
       return success({
-        files: files.map((file) => ({
+        files: paged.page.items.map((file) => ({
           id: file.id,
           path: file.path,
           deletedAt: iso(file.deletedAt),
         })),
+        ...paged.page.rest,
       });
     },
   );

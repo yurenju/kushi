@@ -694,20 +694,25 @@ describe("同步到電腦上的目錄", () => {
   test("a note another program changes in the folder goes to the server while Kushi is open", async () => {
     const server = newServer();
     const device = await newDevice();
-    const changed = Promise.withResolvers<void>();
-    const created = Promise.withResolvers<void>();
+    const arrived = Promise.withResolvers<void>();
+    // A look may come before the second file is written: what has arrived counts, not that something was sent.
+    const checkArrived = async () => {
+      const walk = await textOn(server, "日記/散步.md");
+      const added = await textOn(server, "Obsidian.md");
+      if (walk === "# 散步\n在 Obsidian 寫的\n" && added === "# 新的\n") arrived.resolve();
+    };
     const telling: OpenServerVault = (vault) => {
       const inner = server.openVault(vault);
       return {
         ...inner,
         write: async (path, ...rest) => {
           const written = await inner.write(path, ...rest);
-          if (path === "日記/散步.md") changed.resolve();
+          await checkArrived();
           return written;
         },
         create: async (path, ...rest) => {
           const made = await inner.create(path, ...rest);
-          if (path === "Obsidian.md") created.resolve();
+          await checkArrived();
           return made;
         },
       };
@@ -721,9 +726,7 @@ describe("同步到電腦上的目錄", () => {
     await writeAt(device.folder, "日記/散步.md", "# 散步\n在 Obsidian 寫的\n");
     await writeAt(device.folder, "Obsidian.md", "# 新的\n");
 
-    await Promise.all([changed.promise, created.promise]);
-    expect(await textOn(server, "日記/散步.md")).toBe("# 散步\n在 Obsidian 寫的\n");
-    expect(await textOn(server, "Obsidian.md")).toBe("# 新的\n");
+    await arrived.promise;
     await expect.poll(statusText, SYNCED).toBe("已同步");
     await expect.element(page.getByRole("treeitem", { name: "Obsidian" })).toBeVisible();
   });
@@ -754,10 +757,14 @@ describe("同步到電腦上的目錄", () => {
     lookNow();
 
     await reached.promise;
-    await expect.poll(statusText).toBe("同步中 95%");
-    await userEvent.click(page.getByRole("button", { name: /^同步中/ }));
-    await expect.poll(detailsText).toContain("已傳 19 / 20 個檔案");
-    held.resolve();
+    try {
+      await expect.poll(statusText, SYNCED).toBe("同步中 95%");
+      await userEvent.click(page.getByRole("button", { name: /^同步中/ }));
+      await expect.poll(detailsText).toContain("已傳 19 / 20 個檔案");
+    } finally {
+      // Still held, the sync would keep the lock that cleaning up waits for.
+      held.resolve();
+    }
     await expect.poll(statusText, SYNCED).toBe("已同步");
   });
 

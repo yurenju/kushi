@@ -7,6 +7,7 @@ const failed = (fullName: string): RetriedTest => ({
   fullName,
   project: "node",
   browser: null,
+  duration: 1,
   errors: [],
 });
 

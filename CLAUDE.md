@@ -52,6 +52,7 @@ The development workflow uses these skills, from the owner's claude.ai account:
 
 - `clarify-scope`: settle the goal and scope in rounds of questions, before an issue is written or from a `needs-triage` one.
 - `write-issue`: record a problem as `needs-triage` without asking questions, or write what was settled as one `ready-for-agent` issue, or a spec with tickets.
+- `find-cause`: find why something is broken, flaky, or slow, before fixing it; works without an issue. The fix goes through `build-ticket`.
 - `build-ticket`: implement one issue, as one PR.
 - `build-spec`: implement a whole spec, as one PR.
 

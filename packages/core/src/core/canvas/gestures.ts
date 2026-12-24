@@ -8,15 +8,18 @@
  * Points are screen points, counted from the canvas pane's top left corner.
  */
 import { unreachable } from "../../lib/result/index.ts";
-import { type Canvas, isCard } from "./canvas-file.ts";
+import { type Canvas, type CanvasNode, isCard } from "./canvas-file.ts";
 import { detailAt, type DetailLevel } from "./detail.ts";
 import { boundsOf, distance, type Point, type Size } from "./geometry.ts";
 import { cardAt, nodeById } from "./on-canvas.ts";
 import {
+  centeredOn,
+  fittingZoom,
   fitView,
   limitedZoom,
   panBy,
   revealing,
+  showsAll,
   toCanvas,
   type View,
   viewBetween,
@@ -74,6 +77,8 @@ export type CanvasEvent =
   | (Told & { readonly type: "key"; readonly key: CanvasKey; readonly card: string | undefined })
   /** The keyboard brought the focus to a card or a group. */
   | { readonly type: "focus"; readonly node: string }
+  /** A card or a group was chosen from those found (找卡片): it is gone to, and a card selected. */
+  | { readonly type: "goTo"; readonly node: string; readonly time: number }
   /** Time goes on while the view is on its way (`flight`). */
   | { readonly type: "tick"; readonly time: number }
   | { readonly type: "resize"; readonly size: Size }
@@ -127,6 +132,9 @@ const DOUBLE_CLICK_MS = 500;
 
 /** How long the view takes to where a button or a key sends it. */
 const FLIGHT_MS = 350;
+
+/** How large a card gone to is shown, when the zoom there was shows no content or may not. */
+const READING_ZOOM = 0.6;
 
 /** How far an arrow key moves the canvas, in pixels. */
 const ARROW_STEP = 80;
@@ -339,10 +347,24 @@ const wheel = (state: CanvasState, event: Extract<CanvasEvent, { type: "wheel" }
 };
 
 /** On its way to `to`; pressed again on the way, a zoom goes on from where the last one was going. */
-const flying = (state: CanvasState, to: (from: View) => View, time: number): CanvasState => ({
+const onWay = (state: CanvasState, to: (from: View) => View, time: number): CanvasState => ({
   ...cancelled(state),
   flight: { from: state.view, to: to(state.flight?.to ?? state.view), started: time },
 });
+
+/** Where to look at `node` from: all of a group; a card at the zoom there is if that shows content, as far out as it takes to see it whole. */
+const viewOf = (node: CanvasNode, size: Size, { zoom }: View): View => {
+  if (!isCard(node)) return fitView(node.rect, size);
+  const reading = detailAt(zoom, "names") === "content" ? zoom : READING_ZOOM;
+  return centeredOn(node.rect, size, Math.min(reading, fittingZoom(node.rect, size)));
+};
+
+const wentTo = (state: CanvasState, id: string, time: number): CanvasState => {
+  const node = nodeById(state.canvas, id);
+  if (node === undefined) return state;
+  const flying = onWay(state, (from) => viewOf(node, state.size, from), time);
+  return { ...flying, selected: isCard(node) ? [id] : [] };
+};
 
 const pressedKey = (
   state: CanvasState,
@@ -365,11 +387,11 @@ const pressedKey = (
     case "select":
       return card === undefined ? state : { ...state, selected: [card] };
     case "zoomIn":
-      return flying(state, (view) => zoomAt(view, middle, ZOOM_STEP), time);
+      return onWay(state, (view) => zoomAt(view, middle, ZOOM_STEP), time);
     case "zoomOut":
-      return flying(state, (view) => zoomAt(view, middle, 1 / ZOOM_STEP), time);
+      return onWay(state, (view) => zoomAt(view, middle, 1 / ZOOM_STEP), time);
     case "fit":
-      return flying(state, () => fitOf(state.canvas, state.size), time);
+      return onWay(state, () => fitOf(state.canvas, state.size), time);
     default:
       return unreachable(key);
   }
@@ -387,6 +409,8 @@ const ticked = (state: CanvasState, time: number): CanvasState => {
 const focused = (state: CanvasState, id: string): CanvasState => {
   const node = nodeById(state.canvas, id);
   if (node === undefined) return state;
+  // It comes into sight by itself.
+  if (state.flight !== undefined && showsAll(state.flight.to, state.size, node.rect)) return state;
   return withView(state, revealing(state.view, state.size, node.rect, REVEAL_MARGIN));
 };
 
@@ -438,6 +462,8 @@ const handled = (before: CanvasState, event: CanvasEvent): CanvasState => {
       return pressedKey(state, event);
     case "focus":
       return focused(state, event.node);
+    case "goTo":
+      return wentTo(state, event.node, event.time);
     case "tick":
       return ticked(state, event.time);
     case "resize":

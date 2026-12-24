@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { settingsPath } from "@kushi/core/core/settings/index.ts";
 import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
+import { storedTask, tasksFileText } from "./tasks/testing.ts";
 import { unmountApps } from "./testing.tsx";
 import { openWithPhone } from "./two-devices-testing.ts";
 
@@ -21,7 +22,8 @@ const settings = (folder: string, hour: number, more: object = {}) =>
 const openApp = (start?: string, path = "/settings") =>
   openWithPhone(
     {
-      "日記/a.md": "",
+      "日記/2026-12-23.md": "喝咖啡。\n",
+      [taskStorePath]: tasksFileText([storedTask("訂旅館", { day: "2026-12-23" })]),
       "日誌/a.md": "",
       "專案/a.md": "",
       ...(start === undefined ? {} : { [settingsPath]: start }),
@@ -29,7 +31,7 @@ const openApp = (start?: string, path = "/settings") =>
     path,
     new Date(Date.UTC(2026, 11, 23, 9)),
   );
-const NOTES = ["專案/a.md", "日記/a.md", "日誌/a.md"];
+const OTHERS = [taskStorePath, "專案/a.md", "日記/2026-12-23.md", "日誌/a.md"];
 
 const folderBox = () => page.getByRole("button", { name: /^目錄/ });
 const shows = (folder: string) =>
@@ -44,6 +46,28 @@ test("changed on another device, the open settings page has it", async () => {
   await shows("日記");
   await app.changeThere(settingsPath, () => settings("專案", 2));
   await expect.element(folderBox()).toHaveAccessibleName("目錄 專案 更改…");
+});
+
+const DAILY = "/n/%E6%97%A5%E8%A8%98/2026-12-23.md";
+const dailyTasks = () => page.getByRole("region", { name: /^任務，/ });
+
+test("changed on another device, the daily note open has its tasks, or no longer", async () => {
+  const app = await openApp(settings("專案", 1), DAILY);
+  await expect.element(page.getByRole("main").getByText("喝咖啡。")).toBeVisible();
+  await app.changeThere(settingsPath, () => settings("日記", 2));
+  await expect.element(dailyTasks()).toBeVisible();
+  await app.changeThere(settingsPath, () => settings("專案", 3));
+  await expect.element(dailyTasks()).not.toBeInTheDocument();
+});
+
+test("a daily note opened offline has its tasks", async () => {
+  const app = await openApp(settings("日記", 1), DAILY);
+  await expect.element(dailyTasks()).toBeVisible();
+  await app.router.navigate({ to: "/tasks" });
+  app.goOffline();
+  await app.router.navigate({ to: "/n/$", params: { _splat: "日記/2026-12-23.md" } });
+  await expect.element(dailyTasks()).toBeVisible();
+  await expect.element(page.getByRole("checkbox", { name: "訂旅館" })).toBeVisible();
 });
 
 describe.each([
@@ -63,7 +87,7 @@ describe.each([
     await app.changeThere(settingsPath, () => theirs);
     app.comeBack();
     await expect.poll(() => app.vault.remote.pending()).toBe(0);
-    expect(await app.filesOnServer()).toEqual([settingsPath, ...NOTES].toSorted());
+    expect(await app.filesOnServer()).toEqual([settingsPath, ...OTHERS].toSorted());
     return { theirs, there: (await app.onServer(settingsPath))?.text };
   };
 

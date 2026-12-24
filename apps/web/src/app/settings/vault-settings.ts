@@ -13,7 +13,6 @@ import {
 import type { FileVersion, NotePath, Vault } from "@kushi/core/core/vault/index.ts";
 import { match, panic } from "@kushi/core/lib/result/index.ts";
 import type { Notices } from "../notice/notices.ts";
-import type { ComingBack } from "../vault/coming-back.ts";
 
 /** Why the settings that go with the vault are not known, and cannot be changed, now. */
 export type SettingsOff =
@@ -132,10 +131,11 @@ export const createVaultSettings = (options: {
     // Not readable for now: what was read before is still the best there is to go by.
     if (read._tag === "Off" && read.off._tag === "ReadFailed" && last._tag === "Read") return;
     last = read;
-    shown =
-      read._tag === "Read"
-        ? { dailyNotesFolder: read.file.dailyNotes.folder, off: undefined }
-        : { dailyNotesFolder: undefined, off: read.off };
+    const folder = read._tag === "Read" ? read.file.dailyNotes.folder : undefined;
+    const off = read._tag === "Read" ? undefined : read.off;
+    // Read again and the same: nothing on screen is to be drawn again.
+    if (off === undefined && shown.off === undefined && folder === shown.dailyNotesFolder) return;
+    shown = { dailyNotesFolder: folder, off };
     for (const listener of listeners) listener();
   };
 
@@ -199,27 +199,16 @@ export const VaultSettingsContext = createContext<VaultSettings | undefined>(und
 export const useVaultSettings = (): VaultSettings =>
   useContext(VaultSettingsContext) ?? panic("useVaultSettings outside an open vault");
 
-/** What the vault's settings are now, read as what shows them comes on screen, if it is `wanted`. */
-export const useSettingsShown = (wanted = true): SettingsShown => {
+/** Reads the vault's settings as what shows them comes on screen, if it is `wanted`. */
+export const useReadSettings = (wanted = true): void => {
   const settings = useVaultSettings();
   useEffect(() => {
     if (wanted) void settings.read();
   }, [settings, wanted]);
-  return useSyncExternalStore(settings.subscribe, settings.getSnapshot);
 };
 
-/**
- * Brings the settings up to date when the person comes back to Kushi or the
- * vault tells of a change made elsewhere, once they have been read at all.
- */
-export const useSettingsOnComingBack = (
-  settings: VaultSettings | undefined,
-  comingBack: ComingBack | undefined,
-): void => {
-  useEffect(() => {
-    if (settings === undefined || comingBack === undefined) return undefined;
-    return comingBack.checkNote(async () => {
-      if (settings.getSnapshot().off?._tag !== "NotRead") await settings.read();
-    });
-  }, [settings, comingBack]);
+/** What the vault's settings are now, as far as they have been read. */
+export const useSettingsShown = (): SettingsShown => {
+  const settings = useVaultSettings();
+  return useSyncExternalStore(settings.subscribe, settings.getSnapshot);
 };

@@ -29,6 +29,7 @@ import {
   type NotePath,
   parseNotePath,
   splitExtension,
+  nfc,
 } from "../core/vault/index.ts";
 import { type ExcludedPaths, excludedPathsIn, IGNORE_FILE_PATH } from "./excluded-paths.ts";
 import { exceededLimit, SIZE_LIMITS, type SizeLimits } from "./limits.ts";
@@ -261,8 +262,7 @@ const MERGE_TRIES = 3;
 /** Compares paths by code point, so the order is the same everywhere. */
 export const byPath = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** Unicode NFC, so the same name in NFD (as macOS may give it) is the same path. */
-export const nfc = (path: string): string => path.normalize("NFC");
+export { nfc };
 
 export const toPath = (raw: string): NotePath | undefined => {
   const parsed = parseNotePath(raw);

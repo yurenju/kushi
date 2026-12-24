@@ -110,6 +110,15 @@ test("a finished task kept in place is in the group of its day, where it would b
   });
 });
 
+test("one done that day and cancelled since stays among that day's", () => {
+  const at = (day: number, id: string) => ({ at: new Date(2026, 11, day, 9), changeId: `c-${id}` });
+  const done = changeTask(fileOf([["沒日期", null]]), "沒日期", { status: "done" }, at(21, "done"));
+  const cancelled = changeTask(done, "沒日期", { status: "cancelled" }, at(23, "cancelled"));
+  const on = (day: string) => tasksOn(cancelled, day, "2026-12-23").map(({ id }) => id);
+  expect(on("2026-12-21")).toEqual(["沒日期"]);
+  expect(on("2026-12-23")).toEqual([]);
+});
+
 test("a day has the tasks planned for it and those done on it, today the overdue ones too", () => {
   const at = (day: number) => new Date(2026, 11, day, 9);
   const file = fileOf([

@@ -24,17 +24,11 @@ import { VaultShell } from "../shell/vault-shell.tsx";
 import type { Startup } from "../startup.ts";
 import {
   createVaultSettings,
-  useSettingsOnComingBack,
   type VaultSettings,
   VaultSettingsContext,
 } from "../settings/vault-settings.ts";
 import { NewTaskNeedsVault } from "../tasks/new-task-needs-vault.tsx";
-import {
-  createTaskStore,
-  type TaskStore,
-  TaskStoreContext,
-  useTasksOnComingBack,
-} from "../tasks/task-store.ts";
+import { createTaskStore, type TaskStore, TaskStoreContext } from "../tasks/task-store.ts";
 import { followOtherTabs } from "../theme/theme.ts";
 import { ThemeToggle } from "../theme/theme-toggle.tsx";
 import { runningBuild } from "../update/running-build.ts";
@@ -42,7 +36,12 @@ import { UpdateBar } from "../update/update-bar.tsx";
 import { UpdaterContext } from "../update/update-context.ts";
 import { VersionPanel } from "../update/version-panel.tsx";
 import { createNotices, type Notices, NoticesContext } from "../notice/notices.ts";
-import { type ComingBack, ComingBackContext, createComingBack } from "../vault/coming-back.ts";
+import {
+  type ComingBack,
+  ComingBackContext,
+  createComingBack,
+  useReadOnComingBack,
+} from "../vault/coming-back.ts";
 import { CapabilitiesContext } from "../vault/vault-context.ts";
 import {
   createNotePreviews,
@@ -281,8 +280,8 @@ const Workspace = () => {
   useCheckOnComingBack(ready?.comingBack);
   useRecentListed(ready?.listing, ready?.recentNotes);
   useListing(ready?.listing, ready?.comingBack, startup);
-  useTasksOnComingBack(ready?.tasks, ready?.comingBack);
-  useSettingsOnComingBack(ready?.settings, ready?.comingBack);
+  useReadOnComingBack(ready?.tasks, ready?.comingBack);
+  useReadOnComingBack(ready?.settings, ready?.comingBack);
   useLiveChanges(ready?.capabilities.watch, ready?.comingBack);
 
   useEffect(() => {

@@ -1,6 +1,6 @@
 // The tasks of the day above the text of a daily note (每日筆記).
-import { afterEach, describe, expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { cdp, page, userEvent } from "vitest/browser";
 import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { inChromium } from "../editor/view/testing.ts";
 import { comeBack, emulateTouchScreen, showOnPhone, textsOf, unmountApps } from "./testing.tsx";
@@ -87,21 +87,83 @@ describe("which note has them", () => {
   test.each([
     ["outside the folder", "2026-12-23.md", {}],
     ["with no such date", "日記/2026-02-30.md", {}],
-    ["while no folder is set", TODAY, { [SETTINGS]: "" }],
     ["second by path for its day", TODAY, { "日記/2025/2026-12-23.md": "甲\n" }],
   ])("one %s is a plain note", async (_, note, files) => {
-    const { vault } = await openNote([storedTask("訂旅館", { day: "2026-12-23" })], note, {
-      [note]: TEXT,
-      ...files,
-    });
-    await expect.element(page.getByText("喝咖啡。")).toBeVisible();
-    // Time for the settings to be read and the vault listed.
-    await expect.poll(() => vault.textOf(note)).toBe(TEXT);
-    await new Promise((done) => {
-      setTimeout(done, 100);
-    });
+    // From one that has them, so that the folder and the vault's files are known.
+    const { router } = await openNote([], MONDAY, { [note]: "只有這篇。\n", ...files });
+    await expect.element(list()).toBeVisible();
+    await router.navigate({ to: "/n/$", params: { _splat: note } });
+    await expect.element(page.getByText("只有這篇。")).toBeVisible();
     await expect.element(list()).not.toBeInTheDocument();
     expect(textsOf(".note-name-weekday")).toEqual([]);
+  });
+
+  test.each([
+    ["no settings file", {}],
+    [
+      "no folder in it",
+      { [SETTINGS]: '{"version":1,"changedAt":"2026-12-20T09:00:00Z","dailyNotes":{}}' },
+    ],
+  ])("with %s, every note is a plain one", async (_, files) => {
+    const { router } = await openAppOn(vaultOf({ [TODAY]: TEXT, ...files }), "/settings");
+    // Said once the file has been looked for.
+    await expect.element(page.getByRole("button", { name: "目錄 還沒選 選擇…" })).toBeEnabled();
+    await router.navigate({ to: "/n/$", params: { _splat: TODAY } });
+    await expect.element(page.getByText("喝咖啡。")).toBeVisible();
+    await expect.element(list()).not.toBeInTheDocument();
+  });
+
+  test("until the vault is listed, one that may be the second for its day has none", async () => {
+    const vault = vaultOf({
+      [TODAY]: TEXT,
+      "日記/2025/2026-12-23.md": "甲\n",
+      [SETTINGS]: settings("日記"),
+    });
+    const { listTree, readNote } = vault;
+    const listed = Promise.withResolvers<undefined>();
+    let settingsRead = false;
+    vi.spyOn(vault, "listTree").mockImplementation(async () => {
+      await listed.promise;
+      return listTree();
+    });
+    vi.spyOn(vault, "readNote").mockImplementation(async (path) => {
+      const read = await readNote(path);
+      settingsRead ||= path === SETTINGS;
+      return read;
+    });
+    await openAppOn(vault, addressOfNote(TODAY));
+    await expect.element(page.getByText("喝咖啡。")).toBeVisible();
+    await expect.poll(() => settingsRead).toBe(true);
+    await expect.element(list()).not.toBeInTheDocument();
+    listed.resolve(undefined);
+    await expect.element(page.getByRole("complementary").getByText("想法").first()).toBeVisible();
+    await expect.element(list()).not.toBeInTheDocument();
+  });
+
+  test("opened from the note list, a link and the quick switcher alike", async () => {
+    const { router } = await openNote([storedTask("訂旅館", { day: "2026-12-23" })], "想法.md", {
+      "想法.md": "見 [[2026-12-23]]\n",
+    });
+    const away = async () => {
+      await router.navigate({ to: "/n/$", params: { _splat: "想法.md" } });
+      await expect.element(list()).not.toBeInTheDocument();
+    };
+    await userEvent.click(
+      page
+        .getByRole("complementary")
+        .getByRole("link", { name: /2026-12-23/ })
+        .first(),
+    );
+    await expect.poll(taskTitles).toEqual(["訂旅館"]);
+    await away();
+    await userEvent.keyboard("{ControlOrMeta>}o{/ControlOrMeta}");
+    await userEvent.keyboard("2026-12-23{Enter}");
+    await expect.poll(taskTitles).toEqual(["訂旅館"]);
+    await away();
+    await userEvent.click(page.getByRole("main").getByText("2026-12-23", { exact: true }), {
+      modifiers: ["ControlOrMeta"],
+    });
+    await expect.poll(taskTitles).toEqual(["訂旅館"]);
   });
 });
 
@@ -155,9 +217,11 @@ describe("which tasks", () => {
       storedTask("今天的", { day: "2026-12-23" }),
     ]);
     await expect.poll(taskTitles).toEqual(["過期的", "今天的"]);
+    const editor = document.querySelector(".kushi-editor");
     clock.advance(15 * 60 * 60 * 1000);
     await expect.poll(taskTitles).toEqual(["今天的"]);
     expect(textsOf(".note-name")).toEqual(["2026-12-23"]);
+    expect(document.querySelector(".kushi-editor")).toBe(editor);
   });
 });
 
@@ -253,6 +317,7 @@ test("the note's file, its caret and its undo know nothing of them, and the top 
   await userEvent.click(page.getByText("喝咖啡。"));
   await userEvent.keyboard("{End}好喝。");
   expect(immersed()).toBe(true);
+  const editor = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
   clock.advance(60_000);
   await expect.poll(() => vault.textOf(TODAY)).toBe("# 早上\n\n喝咖啡。好喝。\n");
   await userEvent.hover(list());
@@ -262,18 +327,56 @@ test("the note's file, its caret and its undo know nothing of them, and the top 
   await expect.poll(taskTitles).toEqual(["訂旅館", "買票"]);
   expect(immersed()).toBe(false);
   expect(vault.textOf(TODAY)).toBe("# 早上\n\n喝咖啡。好喝。\n");
-  // Back in the note, undo takes back what was typed there, nothing else.
-  await userEvent.click(page.getByText("喝咖啡。好喝。"));
+  // Back in the note by the keyboard, the caret is where it was.
+  editor?.focus();
+  await userEvent.keyboard("再來。");
+  await expect.poll(editorText).toContain("喝咖啡。好喝。再來。");
+  // Undo takes back what was typed there, nothing else.
+  await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
   await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
   clock.advance(60_000);
   await expect.poll(() => vault.textOf(TODAY)).toBe(TEXT);
   expect(taskTitles()).toEqual(["訂旅館", "買票"]);
 
   await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
-  expect(getSelection()?.toString()).not.toContain("訂旅館");
+  const selected = getSelection()?.toString();
+  expect(selected).toContain("喝咖啡");
+  expect(selected).not.toContain("訂旅館");
+});
+
+test.runIf(inChromium)("Enter while composing a new one is the IME's", async () => {
+  await openNote();
+  await userEvent.click(input());
+  await cdp().send("Input.imeSetComposition", {
+    text: "ㄌㄩˇ",
+    selectionStart: 3,
+    selectionEnd: 3,
+  });
+  await cdp().send("Input.dispatchKeyEvent", {
+    type: "rawKeyDown",
+    key: "Process",
+    code: "Enter",
+    windowsVirtualKeyCode: 229,
+    nativeVirtualKeyCode: 229,
+  });
+  await cdp().send("Input.insertText", { text: "旅" });
+  await expect.element(input()).toHaveValue("旅");
+  expect(taskTitles()).toEqual([]);
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(taskTitles).toEqual(["旅"]);
 });
 
 describe("a tasks file that cannot be changed", () => {
+  test("a newer Kushi's says so, its tasks only to be looked at", async () => {
+    const tasks = [storedTask("訂旅館", { day: "2026-12-23" })];
+    const text = tasksFileText(tasks, { version: 2 });
+    const { vault } = await openNote([], TODAY, { [TASKS]: text });
+    await expect.element(list().getByRole("alert")).toMatchTextContent(/較新版本的 Kushi/);
+    await expect.element(input()).not.toBeInTheDocument();
+    expect(taskTitles()).toEqual(["訂旅館"]);
+    expect(vault.textOf(TASKS)).toBe(text);
+  });
+
   test("says why in the last row's place; the note is still written", async () => {
     const { vault, clock } = await openNote([], TODAY, { [TASKS]: "{ 壞了" });
     await expect.element(list().getByRole("alert")).toMatchTextContent(/讀不懂任務檔案/);

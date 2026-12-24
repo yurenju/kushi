@@ -21,6 +21,7 @@ export {
   isWithin,
   movedAlong,
   nameOf,
+  nfc,
   type NotePath,
   notePathOf,
   parseNotePath,

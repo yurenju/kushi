@@ -66,9 +66,18 @@ export const groupTasks = (
 export const openCount = (tasks: readonly Task[]): number =>
   tasks.filter(({ status }) => status === "open").length;
 
+/** Whether a cancelled task had been done, on `day`, until then. */
+const wasDoneOn = (task: Task, day: Day): boolean => {
+  const before = task.changes.findLast(
+    ({ set }) => set.status !== undefined && set.status !== "cancelled",
+  );
+  return before?.set.status === "done" && localDay(new Date(before.at)) === day;
+};
+
 /**
  * The tasks of `day` for its daily note (每日筆記), whatever their status:
- * those planned for it, and those done on it wherever they were planned. On
+ * those planned for it, and those done on it wherever they were planned, one
+ * cancelled since staying where it was. On
  * `today`, the open ones of the days before too, and one of those cancelled
  * today, which stays where it was. By day, as in 今天, so the overdue ones
  * come first; one planned for no day is among those of `day`.
@@ -77,6 +86,7 @@ export const tasksOn = (file: TasksFile, day: Day, today: Day): readonly Task[] 
   const endedThen = (task: Task) => localDay(statusSince(task)) === day;
   const isOn = (task: Task): boolean => {
     if (task.day === day || (task.status === "done" && endedThen(task))) return true;
+    if (task.status === "cancelled" && wasDoneOn(task, day)) return true;
     const overdue = day === today && task.day !== null && task.day < day;
     return overdue && (task.status === "open" || (task.status === "cancelled" && endedThen(task)));
   };

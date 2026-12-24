@@ -3,6 +3,7 @@ import {
   isInDotEntry,
   isNote,
   nameOf,
+  nfc,
   type NotePath,
   withoutNoteExtension,
 } from "../vault/index.ts";
@@ -14,9 +15,6 @@ export const dayNamed = (path: NotePath): Day | undefined => {
   // Exactly so: `2026-12-23.MD` is a note, but not that day's.
   return isDay(day) && name === `${day}.md` ? day : undefined;
 };
-
-/** One way to write each letter: a Mac may list が as two, and the folder may be set from there. */
-const nfc = (path: NotePath): string => path.normalize("NFC");
 
 /**
  * The day whose daily note (每日筆記) the note at `path` is: one named by its

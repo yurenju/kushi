@@ -1,12 +1,18 @@
 import { useId, useRef, useState, useSyncExternalStore } from "react";
 import { settingsPath } from "@kushi/core/core/settings/index.ts";
-import type { NotePath } from "@kushi/core/core/vault/index.ts";
+import { nfc, type NotePath } from "@kushi/core/core/vault/index.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
 import { FolderIcon } from "../icons.tsx";
 import { FolderDialog } from "../vault/folder-dialog.tsx";
+import { unreadableText } from "../vault/unreadable-text.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { Row, Section } from "./setting-rows.tsx";
-import { type SettingsOff, useSettingsShown, useVaultSettings } from "./vault-settings.ts";
+import {
+  type SettingsOff,
+  useReadSettings,
+  useSettingsShown,
+  useVaultSettings,
+} from "./vault-settings.ts";
 
 /** Why the settings cannot be read or changed, in words; undefined while they are still being read. */
 const offReason = (off: SettingsOff): string | undefined =>
@@ -15,17 +21,8 @@ const offReason = (off: SettingsOff): string | undefined =>
     ReadFailed: () => "沒辦法讀取設定。",
     NewerSettingsFile: () =>
       "這裡的設定是較新版本的 Kushi 存的，這個版本不能用，也不會改動它。更新 Kushi 之後就能用。",
-    UnreadableSettingsFile: ({ problem }) => {
-      const what =
-        problem._tag === "NotJson"
-          ? "不是完整的 JSON"
-          : `格式不對${problem.where === "" ? "" : `（${problem.where}）`}`;
-      return `讀不懂設定檔「${settingsPath}」：${what}。Kushi 不會改動它，修好之後再試一次。`;
-    },
+    UnreadableSettingsFile: ({ problem }) => unreadableText("設定檔", settingsPath, problem),
   });
-
-/** Whether two paths are the same however their letters are written: a Mac may list が as two. */
-const sameName = (a: NotePath, b: NotePath): boolean => a.normalize("NFC") === b.normalize("NFC");
 
 /**
  * 每日筆記, first on the settings page: the folder the daily notes are in.
@@ -33,6 +30,7 @@ const sameName = (a: NotePath, b: NotePath): boolean => a.normalize("NFC") === b
  */
 export const DailyNotesSection = () => {
   const settings = useVaultSettings();
+  useReadSettings();
   const { dailyNotesFolder: folder, off } = useSettingsShown();
   const listing = useVaultListing();
   const folders = useSyncExternalStore(listing.subscribe, listing.folders);
@@ -40,7 +38,7 @@ export const DailyNotesSection = () => {
   const box = useRef<HTMLButtonElement>(null);
   const ids = useId();
   const missing =
-    folder !== undefined && folders?.some((each) => sameName(each, folder)) === false
+    folder !== undefined && folders?.some((each) => nfc(each) === nfc(folder)) === false
       ? folder
       : undefined;
   const reason = off === undefined ? undefined : offReason(off);
@@ -107,7 +105,7 @@ export const DailyNotesSection = () => {
           title="每日筆記放在哪個目錄？"
           choices={(folders ?? []).map((each) => ({
             folder: each,
-            ...(folder !== undefined && sameName(each, folder) ? { note: "目前的" } : {}),
+            ...(folder !== undefined && nfc(each) === nfc(folder) ? { note: "目前的" } : {}),
           }))}
           action="選擇"
           onEnd={(chosen) => {

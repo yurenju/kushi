@@ -11,12 +11,20 @@
 // all it is about to send (`SentRecord`): Kushi may close at any moment after.
 // Noting what then is not sent does no harm, as content counts only when the
 // server has just that, and a delete at most has a file stay.
+import type { AlreadyExists, FileNotFound } from "../core/vault/index.ts";
 import { isRecord } from "../lib/record/index.ts";
-import { type Result, tryCatch } from "../lib/result/index.ts";
+import { type AsyncResult, match, ok, type Result, tryCatch } from "../lib/result/index.ts";
 import { sha256Hex } from "../lib/sha256/index.ts";
 import { LOCAL_STATE_FOLDER } from "./excluded-paths.ts";
+import type { LocalFolderFailed } from "./local-folder.ts";
 import type { MirrorBase } from "./mirror.ts";
-import type { ContentHash, ServerVault } from "./protocol.ts";
+import type {
+  ContentHash,
+  RequestError,
+  ServerVault,
+  TooLarge,
+  VersionConflict,
+} from "./protocol.ts";
 
 /** What was sent of one file; a move is a delete at one path, and content sent to the other. */
 export type SentFile = {
@@ -30,6 +38,20 @@ export type SentFile = {
 
 /** Files sent to the server and not yet in the folder's sync state, by path (NFC). */
 export type SentChanges = Map<string, SentFile>;
+
+/** `SentChanges` for who only reads them. */
+export type ReadonlySentChanges = ReadonlyMap<string, SentFile>;
+
+/** The one way a `SentFile` is made: what does not apply is left out, as in the file kept. */
+const sentFile = (
+  sent: readonly ContentHash[],
+  deleted: boolean,
+  base: ContentHash | undefined,
+): SentFile => ({
+  ...(sent.length > 0 ? { sent } : {}),
+  ...(deleted ? { deleted } : {}),
+  ...(base === undefined ? {} : { base }),
+});
 
 export const noSentChanges = (): SentChanges => new Map();
 
@@ -52,14 +74,24 @@ export const forgetSent = (sent: SentChanges, paths: Iterable<string>): void => 
 /** Whether the server carried out a request: surely ("done"), maybe, or not. */
 type Outcome = "done" | "maybe" | "no";
 
-type Answer =
-  | { readonly _tag: "Ok" }
-  | { readonly _tag: "Err"; readonly error: { readonly _tag: string } };
+/** What a change sent to the server (a write, create, delete or move) can fail with. */
+type SendError = VersionConflict | AlreadyExists | FileNotFound | TooLarge | RequestError;
 
-const outcomeOf = (answer: Answer): Outcome => {
+const outcomeOf = (answer: Result<unknown, SendError>): Outcome => {
   if (answer._tag === "Ok") return "done";
-  const { _tag } = answer.error;
-  return _tag === "ServerUnreachable" || _tag === "ServerFailed" ? "maybe" : "no";
+  const no = (): Outcome => "no";
+  const maybe = (): Outcome => "maybe";
+  return match<SendError, Outcome>(answer.error, {
+    VersionConflict: no,
+    AlreadyExists: no,
+    FileNotFound: no,
+    TooLarge: no,
+    Unauthenticated: no,
+    Forbidden: no,
+    IncompatibleApiVersion: no,
+    ServerUnreachable: maybe,
+    ServerFailed: maybe,
+  });
 };
 
 /** A file to send, by its path (NFC): its content's hash, or a delete of it when undefined. */
@@ -72,32 +104,44 @@ const withSent = (
   { raw, hash }: ToSend,
 ): SentFile => {
   const hashes = [...new Set([...(before?.sent ?? []), ...(hash === undefined ? [] : [hash])])];
-  const synced = base.files[raw];
-  return {
-    ...(hashes.length > 0 ? { sent: hashes } : {}),
-    ...(hash === undefined || before?.deleted === true ? { deleted: true } : {}),
-    ...(synced === undefined ? {} : { base: synced }),
-  };
+  return sentFile(hashes, hash === undefined || before?.deleted === true, base.files[raw]);
 };
 
 /**
  * Writes what was sent, given whole, where the next sync finds it, whoever
- * runs it. One that cannot tells nobody: the sync goes on all the same.
+ * runs it. Where it fails, the sync goes on all the same.
  */
-export type KeepSent = (sent: ReadonlyMap<string, SentFile>) => Promise<void>;
+export type KeepSent = (sent: ReadonlySentChanges) => AsyncResult<void, LocalFolderFailed>;
 
 /** SHA-256 in hex, as `sha256Hex`; a browser's own does not hold up the screen over a large file. */
 export type HashContent = (content: Uint8Array<ArrayBuffer>) => ContentHash | Promise<ContentHash>;
+
+/** What a sync that sends goes by, and keeps, of what this device sent: all of it, or none by default. */
+export type SentOptions = {
+  /**
+   * What earlier syncs sent and the sync state does not hold (none by
+   * default), so it is not taken for another device's change. The sync adds
+   * what it sends; once its state is kept, the caller drops what that holds.
+   */
+  readonly sent?: SentChanges;
+  /**
+   * Writes `sent` where Kushi started again finds it, called before the first
+   * change goes out with all the sync is to send; nowhere by default.
+   */
+  readonly keepSent?: KeepSent;
+  /** Hashes what is sent, for `sent`; `sha256Hex` by default. */
+  readonly hashOf?: HashContent;
+};
 
 /** What was sent as one sync works on it, in memory and where it is kept. */
 export type SentRecord = {
   /** Notes what the sync is about to send, to be kept before the first of it goes out. */
   readonly intend: (file: ToSend) => void;
   /** Runs `send`, which sends `files`: they are kept before, and noted by its answer after. */
-  readonly sending: <A extends Answer>(
+  readonly sending: <T, E extends SendError>(
     files: readonly ToSend[],
-    send: () => Promise<A>,
-  ) => Promise<A>;
+    send: () => AsyncResult<T, E>,
+  ) => AsyncResult<T, E>;
   /**
    * Runs `replace`, which puts what the server has at `paths` in the folder.
    * What was sent before is then not what is there comes from. It is out of
@@ -106,8 +150,8 @@ export type SentRecord = {
    */
   readonly replacing: <T, E>(
     paths: readonly string[],
-    replace: () => Promise<Result<T, E>>,
-  ) => Promise<Result<T, E>>;
+    replace: () => AsyncResult<T, E>,
+  ) => AsyncResult<T, E>;
   /** Drops the files at `paths`, which the server has otherwise than sent before. */
   readonly forget: (paths: readonly string[]) => Promise<void>;
 };
@@ -121,13 +165,14 @@ export type SentRecord = {
 export const recordOfSent = (
   sent: SentChanges,
   base: MirrorBase,
-  keep: KeepSent = async () => undefined,
+  keep: KeepSent = async () => ok(undefined),
 ): SentRecord => {
   /** What is kept, or could not be: that is not tried for each file. */
-  let kept: ReadonlyMap<string, SentFile> = new Map(sent);
+  let kept: ReadonlySentChanges = new Map(sent);
   const intended = new Map<string, ToSend>();
-  const write = async (next: typeof kept) => {
+  const write = async (next: ReadonlySentChanges) => {
     kept = next;
+    // Whether it could be kept is ignored: it is only a help, and `sent` has it for this tab.
     await keep(next);
   };
   const isKept = ({ raw, hash }: ToSend): boolean => {
@@ -212,7 +257,7 @@ export const recordingSent = (
 export const LOCAL_SENT_PATH = `${LOCAL_STATE_FOLDER}/sent.json`;
 
 /** What was sent as the file holds it: JSON, paths in order, ending in a newline. */
-export const sentChangesText = (sent: ReadonlyMap<string, SentFile>): string => {
+export const sentChangesText = (sent: ReadonlySentChanges): string => {
   const files = Object.fromEntries([...sent].toSorted(([a], [b]) => (a < b ? -1 : 1)));
   return `${JSON.stringify({ files })}\n`;
 };
@@ -233,12 +278,7 @@ export const parseSentChanges = (text: string): SentChanges | undefined => {
       if (!Array.isArray(sent) || !sent.every((hash) => typeof hash === "string")) return [];
       if (base !== undefined && typeof base !== "string") return [];
       if (sent.length === 0 && deleted !== true) return [];
-      const file: SentFile = {
-        ...(sent.length > 0 ? { sent } : {}),
-        ...(deleted === true ? { deleted } : {}),
-        ...(base === undefined ? {} : { base }),
-      };
-      return [[raw, file]];
+      return [[raw, sentFile(sent, deleted === true, base)]];
     }),
   );
 };
@@ -255,11 +295,9 @@ export const dropExpired = (sent: SentChanges, base: MirrorBase): void => {
 /** Adds what `other` has to `sent`, both of files with the same base. */
 export const addSent = (sent: SentChanges, other: SentChanges): void => {
   for (const [raw, file] of other) {
-    const hashes = [...new Set([...(file.sent ?? []), ...(sent.get(raw)?.sent ?? [])])];
-    sent.set(raw, {
-      ...(hashes.length > 0 ? { sent: hashes } : {}),
-      ...(file.deleted === true || sent.get(raw)?.deleted === true ? { deleted: true } : {}),
-      ...(file.base === undefined ? {} : { base: file.base }),
-    });
+    const known = sent.get(raw);
+    const hashes = [...new Set([...(file.sent ?? []), ...(known?.sent ?? [])])];
+    const deleted = file.deleted === true || known?.deleted === true;
+    sent.set(raw, sentFile(hashes, deleted, file.base));
   }
 };

@@ -778,6 +778,7 @@ describe("what this device sent before, that no sync state holds", () => {
       keepSent: async (sent) => {
         expect(await onServer(world.remote)).toEqual({ "a.md": "甲", "b.md": "乙", "c.md": "丙" });
         kept.push(sentChangesText(sent));
+        return ok(undefined);
       },
     });
 

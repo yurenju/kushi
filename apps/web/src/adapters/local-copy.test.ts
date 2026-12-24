@@ -1222,6 +1222,12 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
     if (read._tag === "Err") return panic(`${raw} is not on the server`, read.error);
     return server.write(notePath(raw), encodeUtf8(text), read.value.version);
   };
+  /** Deletes `raw` on the server as another device. */
+  const deleteElsewhere = async (server: ServerVault, raw: string) => {
+    const read = await server.read(notePath(raw));
+    if (read._tag === "Err") return panic(`${raw} is not on the server`, read.error);
+    return server.deleteFile(notePath(raw), read.value.version);
+  };
 
   test("a note saved is synced alone, its push coming back included", async () => {
     const { memory, server, fullSyncs, pushed } = pushingServer({ "a.md": "甲" });
@@ -1736,12 +1742,6 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
         },
       });
       return { own, walks };
-    };
-
-    const deleteElsewhere = async (server: ServerVault, raw: string) => {
-      const read = await server.read(notePath(raw));
-      if (read._tag === "Err") return panic(`${raw} is not on the server`, read.error);
-      return server.deleteFile(notePath(raw), read.value.version);
     };
 
     const kinds: Readonly<
@@ -2549,108 +2549,71 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
     /** How the tab, in reach of the server again, comes upon what the server took. */
     const finds = [["by a full sync"], ["by the server's push"]] as const;
 
-    test.each(finds)("a note deleted and put back stays, found %s", async (how) => {
-      const { memory, folder, tab, line, release, syncEnded, move } = await openCutOff({
-        "a.md": "甲",
-        "b.md": "乙",
-      });
-      await moveToTrash(tab.vault, notePath("b.md"));
-      await expect.poll(() => pathsOn(memory)).toEqual(["a.md"]);
-      await syncEnded();
-      await move(".trash/b.md", "b.md");
-      await syncEnded();
-
-      line.cut = false;
-      if (how === "by the server's push") release();
-      else tab.vault.remote.retryNow?.();
-      await idle(folder, tab);
-
-      expect(await inFolder(folder, "b.md")).toBe("乙");
-      expect(await filesOn(memory)).toEqual({ "a.md": "甲", "b.md": "乙" });
-    });
-
-    test.each(finds)(
-      "a note saved, then written on, is sent as it is now, found %s",
-      async (how) => {
-        const { memory, folder, tab, line, release, syncEnded } = await openCutOff({
-          "a.md": "甲",
-        });
-        await save(tab.vault, "a.md", "甲改");
-        await expect.poll(() => textOn(memory, "a.md")).toBe("甲改");
-        await syncEnded();
-        await save(tab.vault, "a.md", "甲改再改");
-        await syncEnded();
-
-        line.cut = false;
-        if (how === "by the server's push") release();
-        else tab.vault.remote.retryNow?.();
-        await idle(folder, tab);
-
-        expect(await inFolder(folder, "a.md")).toBe("甲改再改");
-        expect(await filesOn(memory)).toEqual({ "a.md": "甲改再改" });
-      },
-    );
-
-    test.each(finds)(
-      "a note saved, then changed back, stays changed back, found %s",
-      async (how) => {
-        const { memory, folder, tab, line, release, syncEnded } = await openCutOff({
-          "a.md": "甲",
-        });
-        await save(tab.vault, "a.md", "甲改");
-        await expect.poll(() => textOn(memory, "a.md")).toBe("甲改");
-        await syncEnded();
-        await save(tab.vault, "a.md", "甲");
-        await syncEnded();
-
-        line.cut = false;
-        if (how === "by the server's push") release();
-        else tab.vault.remote.retryNow?.();
-        await idle(folder, tab);
-
-        expect(await inFolder(folder, "a.md")).toBe("甲");
-        expect(await filesOn(memory)).toEqual({ "a.md": "甲" });
-      },
-    );
-
-    test.each(finds)("a note saved, then deleted, does not come back, found %s", async (how) => {
-      const { memory, folder, tab, line, release, syncEnded } = await openCutOff({
-        "a.md": "甲",
-        "b.md": "乙",
-      });
-      await save(tab.vault, "b.md", "乙改");
-      await expect.poll(() => textOn(memory, "b.md")).toBe("乙改");
-      await syncEnded();
-      await moveToTrash(tab.vault, notePath("b.md"));
-      await syncEnded();
-
-      line.cut = false;
-      if (how === "by the server's push") release();
-      else tab.vault.remote.retryNow?.();
-      await idle(folder, tab);
-
-      expect(await inFolder(folder, "b.md")).toBe("FileNotFound");
-      expect(await filesOn(memory)).toEqual({ "a.md": "甲" });
-    });
-
-    test.each(finds)("a note made and deleted does not come back, found %s", async (how) => {
-      const { memory, folder, tab, line, release, syncEnded } = await openCutOff({ "a.md": "甲" });
-      await tab.vault.createNote(notePath("b.md"), "乙");
-      await expect.poll(() => pathsOn(memory)).toEqual(["a.md", "b.md"]);
-      await syncEnded();
-      await moveToTrash(tab.vault, notePath("b.md"));
-      await syncEnded();
-
-      line.cut = false;
-      if (how === "by the server's push") release();
-      else tab.vault.remote.retryNow?.();
-      await idle(folder, tab);
-
-      expect(await inFolder(folder, "b.md")).toBe("FileNotFound");
-      expect(await filesOn(memory)).toEqual({ "a.md": "甲" });
-    });
-
     type CutOff = Awaited<ReturnType<typeof openCutOff>>;
+    /** Each change the server took, what Kushi changed next, and what both sides then are to hold. */
+    const undone: Record<
+      string,
+      {
+        readonly send: (cut: CutOff) => Promise<unknown>;
+        readonly sent: Record<string, string>;
+        readonly since: (cut: CutOff) => Promise<unknown>;
+        readonly then: Record<string, string>;
+      }
+    > = {
+      "a note deleted and put back stays": {
+        send: ({ tab }) => moveToTrash(tab.vault, notePath("b.md")),
+        sent: { "a.md": "甲" },
+        since: ({ move }) => move(".trash/b.md", "b.md"),
+        then: { "a.md": "甲", "b.md": "乙" },
+      },
+      "a note saved, then written on, is sent as it is now": {
+        send: ({ tab }) => save(tab.vault, "b.md", "乙改"),
+        sent: { "a.md": "甲", "b.md": "乙改" },
+        since: ({ tab }) => save(tab.vault, "b.md", "乙改再改"),
+        then: { "a.md": "甲", "b.md": "乙改再改" },
+      },
+      "a note saved, then changed back, stays changed back": {
+        send: ({ tab }) => save(tab.vault, "b.md", "乙改"),
+        sent: { "a.md": "甲", "b.md": "乙改" },
+        since: ({ tab }) => save(tab.vault, "b.md", "乙"),
+        then: { "a.md": "甲", "b.md": "乙" },
+      },
+      "a note saved, then deleted, does not come back": {
+        send: ({ tab }) => save(tab.vault, "b.md", "乙改"),
+        sent: { "a.md": "甲", "b.md": "乙改" },
+        since: ({ tab }) => moveToTrash(tab.vault, notePath("b.md")),
+        then: { "a.md": "甲" },
+      },
+      "a note made and deleted does not come back": {
+        send: ({ tab }) => tab.vault.createNote(notePath("c.md"), "丙"),
+        sent: { "a.md": "甲", "b.md": "乙", "c.md": "丙" },
+        since: ({ tab }) => moveToTrash(tab.vault, notePath("c.md")),
+        then: { "a.md": "甲", "b.md": "乙" },
+      },
+    };
+
+    describe.each(Object.entries(undone))("%s", (_what, { send, sent, since, then }) => {
+      test.each(finds)("found %s", async (how) => {
+        const cut = await openCutOff({ "a.md": "甲", "b.md": "乙" });
+        const { memory, folder, tab, line, release, syncEnded } = cut;
+        await send(cut);
+        await expect.poll(() => filesOn(memory)).toEqual(sent);
+        await syncEnded();
+        await since(cut);
+        await syncEnded();
+
+        line.cut = false;
+        if (how === "by the server's push") release();
+        else tab.vault.remote.retryNow?.();
+        await idle(folder, tab);
+
+        for (const raw of ["a.md", "b.md", "c.md"]) {
+          expect(await inFolder(folder, raw)).toBe(then[raw] ?? "FileNotFound");
+        }
+        expect(await filesOn(memory)).toEqual(then);
+      });
+    });
+
     /** What `folder` has at `raw`, as a program other than Kushi changes it. */
     const removeFile = (folder: FileSystemDirectoryHandle, raw: string) => folder.removeEntry(raw);
     /** Each change sent, what became of the files since, and what both sides then are to hold. */
@@ -2811,6 +2774,32 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       await idle(folder, tab);
 
       expect(await recordIn(folder)).toBeUndefined();
+    });
+
+    test("a delete a failed sync never sent is not taken for sent, the file being put back", async () => {
+      const { memory, server } = pushingServer({ "b.md": "乙", "c.md": "丙" });
+      const folder = await newFolder();
+      const line = { cut: false };
+      const tab = await openTab(folder, {
+        ...server,
+        create: async (...args) =>
+          line.cut ? err(new ServerUnreachable("offline")) : server.create(...args),
+      });
+      await writeFile(folder, "a.md", "甲");
+      await removeFile(folder, "b.md");
+      line.cut = true;
+      tab.vault.remote.retryNow?.();
+      await expect.poll(() => tab.vault.remote.online()).toBe(false);
+      await expect.poll(() => tab.vault.remote.syncing()).toBe(false);
+      expect(await pathsOn(memory)).toEqual(["b.md", "c.md"]);
+      await writeFile(folder, "b.md", "乙");
+      await deleteElsewhere(memory.asDevice("手機"), "b.md");
+
+      line.cut = false;
+      await openTab(folder, server);
+
+      expect(await inFolder(folder, "b.md")).toBe("FileNotFound");
+      expect(await filesOn(memory)).toEqual({ "a.md": "甲", "c.md": "丙" });
     });
 
     test("a record that is no such thing counts as none, and is gone after", async () => {

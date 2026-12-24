@@ -6,7 +6,15 @@
 // version stays at the path and the local one goes to a conflict copy
 // (衝突副本), so no change is lost. A file that can be merged (`mergerFor`: the
 // tasks file, 任務庫) is merged onto both sides instead.
-import { type AsyncResult, err, gen, ok, panic, type Result } from "../lib/result/index.ts";
+import {
+  type AsyncResult,
+  err,
+  gen,
+  ok,
+  panic,
+  type Result,
+  unreachable,
+} from "../lib/result/index.ts";
 import { sha256Hex } from "../lib/sha256/index.ts";
 import { decodeUtf8, encodeUtf8 } from "../lib/utf8/index.ts";
 import { conflictCopyName, isConflictCopyName } from "../core/saving/index.ts";
@@ -36,14 +44,13 @@ import { noSyncRun, type SyncRun } from "./sync-log.ts";
 import {
   forgetSent,
   isSent,
-  type HashContent,
-  type KeepSent,
   noSentChanges,
   recordingSent,
   recordOfSent,
   sentContent,
   sentDelete,
   type SentChanges,
+  type SentOptions,
 } from "./sent-changes.ts";
 import {
   type ContentHash,
@@ -153,7 +160,8 @@ export type MirrorReport = {
   readonly known: KnownFiles;
 };
 
-export type MirrorOptions = {
+/** `sent` is what `base` does not hold; `settleSent` drops from it what the report does, once that is kept. */
+export type MirrorOptions = SentOptions & {
   readonly local: LocalFolder;
   readonly remote: ServerVault;
   readonly base: MirrorBase;
@@ -180,20 +188,6 @@ export type MirrorOptions = {
    * folder since (none by default).
    */
   readonly unsentConflictCopies?: UnsentConflictCopies;
-  /**
-   * What earlier syncs sent and `base` does not hold (none by default), so
-   * it is not taken for another device's change. This sync adds what it
-   * sends; once its report is kept, the caller drops what that holds
-   * (`settleSent`).
-   */
-  readonly sent?: SentChanges;
-  /**
-   * Writes `sent` where Kushi started again finds it, called before the first
-   * change goes out with all this sync is to send; nowhere by default.
-   */
-  readonly keepSent?: KeepSent;
-  /** Hashes what is sent, for `sent`; `sha256Hex` by default. */
-  readonly hashOf?: HashContent;
   /** Told how the sync goes, for the Diagnostic Log. The caller started it, and ends it. */
   readonly run?: SyncRun;
 };
@@ -210,6 +204,31 @@ const FATAL: ReadonlySet<string> = new Set([
   "ServerFailed",
   "LocalFolderFailed",
 ]);
+
+/** What is to be done about one file, by what the folder, the server and the last sync hold. */
+type Decision =
+  /** Both sides hold the same, `hash`, or no such file. */
+  | { readonly _tag: "Alike"; readonly hash: ContentHash | undefined }
+  /** A file on one side and a folder on the other. */
+  | { readonly _tag: "KindClash" }
+  /** The folder's file goes to the server, over `onServer` or as a new one. */
+  | {
+      readonly _tag: "Send";
+      readonly hash: ContentHash;
+      readonly onServer: ServerFile | undefined;
+    }
+  /** Deleted here: the server's goes too. */
+  | { readonly _tag: "DeleteThere"; readonly onServer: ServerFile }
+  /** Deleted on the server: the folder's goes too. */
+  | { readonly _tag: "DeleteHere"; readonly hash: ContentHash }
+  /** The server's file takes the place of the folder's `hash`, or of none. */
+  | {
+      readonly _tag: "Fetch";
+      readonly hash: ContentHash | undefined;
+      readonly onServer: ServerFile;
+    }
+  /** Both sides changed the file: it is merged, or the folder's goes to a conflict copy. */
+  | { readonly _tag: "Both"; readonly hash: ContentHash; readonly onServer: ServerFile };
 
 type Tagged = { readonly _tag: string };
 
@@ -325,8 +344,8 @@ export const syncMirror = async (
   const { now, run = noSyncRun } = options;
   const local = run.folder(options.local);
   const server = run.server(options.remote);
-  const unkept = options.sent ?? noSentChanges();
-  const record = recordOfSent(unkept, options.base, options.keepSent);
+  const unsettled = options.sent ?? noSentChanges();
+  const record = recordOfSent(unsettled, options.base, options.keepSent);
   const remote = recordingSent(server, record, options.hashOf);
   const limits = options.limits ?? SIZE_LIMITS;
 
@@ -379,6 +398,14 @@ export const syncMirror = async (
 
   /** Names in use, by folder, for picking conflict copy names. */
   const taken = new Set<string>([...localFiles.keys(), ...remoteFiles.keys()]);
+  /** The conflict copy each file in conflict is to go to, by the file's path, as recorded to be sent. */
+  const plannedCopies = new Map<NotePath, NotePath>();
+  /** Picks the path of a conflict copy of the file at `path`, no other's from then on. */
+  const pickCopyPath = (path: NotePath): NotePath => {
+    const copy = conflictCopyPath(path, now(), taken);
+    taken.add(copy);
+    return copy;
+  };
   /** Local paths by lower case, to see case clashes on a case-insensitive file system. */
   const lowerCased = new Set<string>(
     [...localFiles.keys(), ...localFolders].map((path) => path.toLowerCase()),
@@ -508,8 +535,7 @@ export const syncMirror = async (
       }
       const content = read.value;
       const hash = sha256Hex(content);
-      const copy = conflictCopyPath(path, now(), taken);
-      taken.add(copy);
+      const copy = plannedCopies.get(path) ?? pickCopyPath(path);
       const keptLocally = yield* soft(await local.write(copy, content, undefined));
       if (keptLocally._tag === "Err") {
         skip(path, "changedDuringSync");
@@ -601,29 +627,73 @@ export const syncMirror = async (
   /** Whether only this device changed the file at `raw`, as this device sent it or not, its answer lost say. */
   const changedOnlyHere = (raw: string): boolean => {
     const there = remoteFiles.get(raw)?.hash;
-    return there === baseFiles.get(raw) || (there !== undefined && sentContent(unkept, raw, there));
+    return (
+      there === baseFiles.get(raw) || (there !== undefined && sentContent(unsettled, raw, there))
+    );
   };
   /**
    * Whether the file at `raw` is as it was after the last sync. One sent
    * otherwise, or deleted, since then was changed back here: not left alone.
    */
   const unchangedHere = (raw: string): boolean =>
-    localFiles.get(raw) === baseFiles.get(raw) && !isSent(unkept, raw);
+    localFiles.get(raw) === baseFiles.get(raw) && !isSent(unsettled, raw);
+
+  /** What to do about the file at `raw`, going by the two lists as they are now. */
+  const decide = (raw: string): Decision => {
+    const hash = localFiles.get(raw);
+    const onServer = remoteFiles.get(raw);
+    if (hash === onServer?.hash) return { _tag: "Alike", hash };
+    if (
+      (hash === undefined && localFolders.has(raw)) ||
+      (onServer === undefined && remoteFolders.has(raw))
+    ) {
+      return { _tag: "KindClash" };
+    }
+    if (onServer === undefined) {
+      if (hash === undefined) return { _tag: "Alike", hash };
+      // The server deleted the file; one changed, or put back, here wins.
+      const deletedThere = !changedOnlyHere(raw) && unchangedHere(raw);
+      return deletedThere ? { _tag: "DeleteHere", hash } : { _tag: "Send", hash, onServer };
+    }
+    if (changedOnlyHere(raw)) {
+      return hash === undefined
+        ? { _tag: "DeleteThere", onServer }
+        : { _tag: "Send", hash, onServer };
+    }
+    // Only the server changed the file, or this device deleted one changed there.
+    if (hash === undefined || unchangedHere(raw)) return { _tag: "Fetch", hash, onServer };
+    return { _tag: "Both", hash, onServer };
+  };
+  const everyFile = () =>
+    new Set([...localFiles.keys(), ...remoteFiles.keys(), ...baseFiles.keys()]);
 
   // All that is to be sent, going by the two lists: to be recorded in one go,
-  // before the first of it is. A move is a delete and a new file here.
-  for (const raw of new Set([...localFiles.keys(), ...baseFiles.keys()])) {
-    const hash = localFiles.get(raw);
-    const there = remoteFiles.get(raw)?.hash;
-    if (hash === there || excluded(raw, "file")) continue;
-    const putBack = hash !== undefined && there === undefined && !unchangedHere(raw);
-    if (changedOnlyHere(raw) || putBack) record.intend({ raw, hash });
+  // before the first of it is. A move is a delete and a new file here. A
+  // conflict copy is named here already, so it is recorded with the rest.
+  const inConflict: { readonly path: NotePath; readonly hash: ContentHash }[] = [];
+  for (const raw of everyFile()) {
+    if (excluded(raw, "file")) continue;
+    const decision = decide(raw);
+    if (decision._tag === "Send") record.intend({ raw, hash: decision.hash });
+    else if (decision._tag === "DeleteThere") record.intend({ raw, hash: undefined });
+    else if (decision._tag === "Both") {
+      const path = toPath(raw);
+      // One that can be merged gets a copy only where that fails.
+      if (path === undefined || mergerFor(path) !== undefined) continue;
+      inConflict.push({ path, hash: decision.hash });
+    }
   }
+  for (const { path, hash } of inConflict.toSorted((a, b) => byPath(a.path, b.path))) {
+    const copy = pickCopyPath(path);
+    plannedCopies.set(path, copy);
+    record.intend({ raw: copy, hash });
+  }
+
   /** Runs `move`, which moves `files` on the server, each a delete at one path and content sent to the other. */
-  const sendMove = <A extends Awaited<ReturnType<ServerVault["move"]>>>(
+  const sendMove = (
     files: readonly { readonly from: string; readonly to: string; readonly hash: ContentHash }[],
-    move: () => Promise<A>,
-  ): Promise<A> =>
+    move: () => ReturnType<ServerVault["move"]>,
+  ): ReturnType<ServerVault["move"]> =>
     record.sending(
       files.flatMap(({ from, to, hash }) => [
         { raw: from, hash: undefined },
@@ -736,7 +806,7 @@ export const syncMirror = async (
     const toAt = to === undefined ? undefined : toPath(to);
     if (to === undefined || toAt === undefined || fromAt === undefined) continue;
     // Moved there by this device, and back here since: no rename to follow.
-    if (filesIn(from).some(([raw]) => sentDelete(unkept, raw))) continue;
+    if (filesIn(from).some(([raw]) => sentDelete(unsettled, raw))) continue;
     // What was sent to either path is not what the folder's file comes from then.
     const following = [...localFiles.keys()].filter((raw) => inside(from, raw));
     const renamed = soft(
@@ -797,7 +867,7 @@ export const syncMirror = async (
   }
 
   run.step("compare");
-  const allFiles = new Set([...localFiles.keys(), ...remoteFiles.keys(), ...baseFiles.keys()]);
+  const allFiles = everyFile();
   /**
    * Whether the file at `raw` differs between the two sides, and is synced:
    * what the progress counts.
@@ -814,61 +884,46 @@ export const syncMirror = async (
 
   /** Brings the file at `raw` in line on both sides. */
   const syncFile = async (raw: string, path: NotePath): AsyncResult<void, MirrorError> => {
-    const localHash = localFiles.get(raw);
-    const remoteFile = remoteFiles.get(raw);
-
-    if (localHash === remoteFile?.hash) {
-      if (localHash !== undefined) nextFiles.set(raw, localHash);
-      return DONE;
-    }
-    if (
-      (localHash === undefined && localFolders.has(raw)) ||
-      (remoteFile === undefined && remoteFolders.has(raw))
-    ) {
-      skip(raw, "kindClash");
-      return DONE;
-    }
-
-    if (changedOnlyHere(raw)) {
-      if (localHash === undefined) {
-        if (remoteFile === undefined) return DONE;
-        const deleted = soft(await remote.deleteFile(remoteFile.path, remoteFile.version));
+    const decision = decide(raw);
+    switch (decision._tag) {
+      case "Alike":
+        if (decision.hash !== undefined) nextFiles.set(raw, decision.hash);
+        return DONE;
+      case "KindClash":
+        skip(raw, "kindClash");
+        return DONE;
+      case "Send": {
+        const sent = await upload(path, decision.onServer);
+        return sent._tag === "Err" ? sent : DONE;
+      }
+      case "DeleteThere": {
+        const { onServer } = decision;
+        const deleted = soft(await remote.deleteFile(onServer.path, onServer.version));
         if (deleted._tag === "Err") return deleted;
         if (deleted.value._tag === "Err") skip(raw, "changedDuringSync");
         else deletedOnServer.push(raw);
         return DONE;
       }
-      const sent = await upload(path, remoteFile);
-      return sent._tag === "Err" ? sent : DONE;
+      case "DeleteHere": {
+        const deleted = soft(await local.deleteFile(path, decision.hash));
+        if (deleted._tag === "Err") return deleted;
+        // Changed here meanwhile: the next sync sends it back.
+        if (deleted.value._tag === "Err") skip(raw, "changedDuringSync");
+        else deletedLocally.push(raw);
+        return DONE;
+      }
+      case "Fetch": {
+        const fetched = await download(path, decision.onServer, decision.hash);
+        if (fetched._tag === "Err") return fetched;
+        // Another program wrote the file while this sync ran.
+        if (fetched.value === "localChanged") return settleBoth(path, decision.onServer);
+        return DONE;
+      }
+      case "Both":
+        return settleBoth(path, decision.onServer);
+      default:
+        return unreachable(decision);
     }
-
-    const unchanged = unchangedHere(raw);
-    if (unchanged && localHash !== undefined && remoteFile === undefined) {
-      // Only the server changed the file: it deleted it.
-      const deleted = soft(await local.deleteFile(path, localHash));
-      if (deleted._tag === "Err") return deleted;
-      // Changed here meanwhile: the next sync sends it back.
-      if (deleted.value._tag === "Err") skip(raw, "changedDuringSync");
-      else deletedLocally.push(raw);
-      return DONE;
-    }
-
-    if (remoteFile === undefined) {
-      // The server deleted a file changed, or put back, here: the change wins.
-      const sent = await upload(path, undefined);
-      return sent._tag === "Err" ? sent : DONE;
-    }
-
-    if (unchanged || localHash === undefined) {
-      // Only the server changed the file, or this device deleted one changed there.
-      const fetched = await download(path, remoteFile, localHash);
-      if (fetched._tag === "Err") return fetched;
-      // Another program wrote the file while this sync ran.
-      if (fetched.value === "localChanged") return settleBoth(path, remoteFile);
-      return DONE;
-    }
-
-    return settleBoth(path, remoteFile);
   };
 
   run.step("transfer");

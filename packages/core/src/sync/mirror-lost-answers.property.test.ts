@@ -6,7 +6,7 @@
 import * as fc from "fast-check";
 import { expect, test, vi } from "vitest";
 import { notePath } from "../core/vault/vault-contract.ts";
-import { err, panic } from "../lib/result/index.ts";
+import { err, ok, panic } from "../lib/result/index.ts";
 import { sha256Hex } from "../lib/sha256/index.ts";
 import { decodeUtf8, encodeUtf8 } from "../lib/utf8/index.ts";
 import type { MemoryLocalFolder } from "./memory-local-folder.ts";
@@ -237,6 +237,7 @@ test.each([
         dropExpired(sent, state.base);
         const keepSent: KeepSent = async (next) => {
           kept = sentChangesText(next);
+          return ok(undefined);
         };
         const report = await Promise.race([
           syncMirror({ local: synced, remote: server, ...state, now, sent, keepSent }),

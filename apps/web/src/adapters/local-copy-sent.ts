@@ -9,10 +9,13 @@ import {
   dropExpired,
   type MirrorBase,
   noSentChanges,
+  type LocalFolderFailed,
   parseSentChanges,
+  type ReadonlySentChanges,
   type SentChanges,
   sentChangesText,
 } from "@kushi/core/sync/index.ts";
+import { type AsyncResult, ok } from "@kushi/core/lib/result/index.ts";
 import { readSent, writeSent } from "./local-copy-folder.ts";
 
 export type KeptSent = {
@@ -23,8 +26,12 @@ export type KeptSent = {
    * from `base`: what was sent from another base is dropped, there too.
    */
   readonly load: (base: MirrorBase) => Promise<void>;
-  /** Has the folder keep `sent`, `changes` by default; no file is left for none. */
-  readonly keep: (sent?: Parameters<typeof sentChangesText>[0]) => Promise<void>;
+  /**
+   * Has the folder keep `sent`, `changes` by default; no file is left for
+   * none. Where it fails, `changes` still has it for this tab: the caller
+   * may ignore that, and does.
+   */
+  readonly keep: (sent?: ReadonlySentChanges) => AsyncResult<void, LocalFolderFailed>;
 };
 
 /** What the Local Copy in `folder` keeps of what it sent. Used under the sync's lock only. */
@@ -40,10 +47,11 @@ export const keptSent = (folder: FileSystemDirectoryHandle): KeptSent => {
     if (text !== inFolder) {
       const written = await writeSent(folder, text);
       unwritten = written._tag === "Err";
-      if (unwritten) return;
+      if (written._tag === "Err") return written;
       inFolder = text;
     }
     unwritten = false;
+    return ok(undefined);
   };
 
   const load: KeptSent["load"] = async (base) => {
@@ -62,6 +70,7 @@ export const keptSent = (folder: FileSystemDirectoryHandle): KeptSent => {
     }
     dropExpired(changes, base);
     // Left there, one from another base would count again were the file ever back at that.
+    // That it cannot be written is ignored, as `keep` says.
     if (read._tag === "Ok") await keep();
   };
 

@@ -1,9 +1,9 @@
-// What a Local Copy (本機副本) sent to the server and its sync state does not
-// hold (`@kushi/core/sync/sent-changes.ts`), kept in the folder's
-// `.kushi/local/sent.json`: each sync reads it anew under the lock, so what
-// another tab, or Kushi before it closed, sent is known too. The file is only
-// a help: where it cannot be read or written, the syncs go on by what this
-// tab has in memory.
+// What a Local Copy (本機副本) sent to the server, or received from it, and
+// its sync state does not hold (`@kushi/core/sync/sent-changes.ts`), kept in
+// the folder's `.kushi/local/sent.json`: each sync reads it anew under the
+// lock, so what another tab, or Kushi before it closed, sent is known too.
+// The file is only a help: where it cannot be read or written, the syncs go
+// on by what this tab has in memory.
 import {
   addSent,
   dropExpired,

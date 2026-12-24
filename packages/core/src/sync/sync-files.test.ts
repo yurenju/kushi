@@ -8,7 +8,7 @@ import { LocalFolderFailed } from "./local-folder.ts";
 import { EMPTY_LOCAL_SYNC_STATE, localStateText } from "./local-state.ts";
 import type { MemoryLocalFolder } from "./memory-local-folder.ts";
 import { createMemoryServerVault } from "./memory-server.ts";
-import type { ServerFile } from "./mirror.ts";
+import { type ServerFile, syncMirror } from "./mirror.ts";
 import { ServerFailed, ServerUnreachable, type ServerVault } from "./protocol.ts";
 import {
   deleteThere,
@@ -764,6 +764,20 @@ describe("what this device sent before, that no sync state holds", () => {
     const synced = await syncOnly(world, ["b.md"], { sent, deleted: ["b.md"] });
 
     expect(synced).toMatchObject({ settled: [], rest: { error: { reason: "sentBefore" } } });
+  });
+
+  test("a file another device's change came down to, no sync state holding it, is left to the full sync", async () => {
+    const world = await syncedWorld({ "a.md": "甲" });
+    await writeThere(world.remote, "a.md", "甲改");
+    const sent = noSentChanges();
+    const offline = { ...world.remote, create: async () => err(new ServerUnreachable("offline")) };
+    await writeHere(world.local, "z.md", "z");
+    await syncMirror({ ...world, remote: offline, ...world.state, now: () => new Date(0), sent });
+    await writeHere(world.local, "a.md", "甲改再改");
+
+    const synced = await syncOnly(world, ["a.md"], { sent });
+
+    expect(synced).toMatchObject({ settled: [], rest: { error: { reason: "receivedBefore" } } });
   });
 
   test("several files are kept in one go, before the first goes out", async () => {

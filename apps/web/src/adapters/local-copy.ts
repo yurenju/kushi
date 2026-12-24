@@ -433,7 +433,7 @@ export const localCopyAdapter = (
   };
   /** The versions on the server of the files both sides hold; only in memory. */
   let known = new Map<string, ServerFile>();
-  /** What was sent and the folder's sync state does not hold, by any tab; the folder has it too. */
+  /** What was sent, or came down, and the folder's sync state does not hold, by any tab; the folder has it too. */
   const unsettled = keptSent(folder);
   /** The same, as a sync that sends takes it. */
   const sentOptions: SentOptions = {
@@ -613,7 +613,7 @@ export const localCopyAdapter = (
             : withSynced(
                 leftBySync(before ?? new Map(), after, base, next.base, left),
                 next.base,
-                report.uploaded.filter((path) => !left.has(path)),
+                [...report.uploaded, ...report.deletedLocally].filter((path) => !left.has(path)),
               ),
         );
         return { report, sent };
@@ -776,11 +776,14 @@ export const localCopyAdapter = (
       known,
       changes,
       sent: unsettled.changes,
+      keepSent: unsettled.keep,
     });
     if (rest._tag === "Err" && rest.error._tag === "NeedsFullSync") {
       fullSyncReason = rest.error.reason;
     }
     if (paths.length === 0) {
+      // What it was to take in, and did not, is not to count.
+      await unsettled.keep();
       run.end(rest);
       // Passed over, they show the folder in line with the server, unless a full sync is owed.
       if (rest._tag === "Ok" && !fullOwed) {
@@ -792,6 +795,8 @@ export const localCopyAdapter = (
     run.step("saveState");
     const written = await keep(kept.value, next, () => whole.rehash(paths));
     run.end(written._tag === "Err" ? written : rest);
+    if (written._tag === "Ok") forgetSent(unsettled.changes, paths);
+    await unsettled.keep();
     if (written._tag === "Ok") {
       looks.leftSynced(next.base, paths);
       syncedNow();

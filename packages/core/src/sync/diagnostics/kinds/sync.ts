@@ -66,6 +66,8 @@ export const NEEDS_FULL_SYNC_REASONS = [
   "serverFailed",
   /** This device sent a change of the file that the sync state does not hold. */
   "sentBefore",
+  /** A sync put another device's change of the file in the folder that the sync state does not hold. */
+  "receivedBefore",
   // Only when receiving (`receiveChanges`):
   /** A change that is not of one file: a move, or a folder's. */
   "otherChange",

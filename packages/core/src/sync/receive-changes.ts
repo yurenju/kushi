@@ -16,7 +16,14 @@ import type { LocalFolder, LocalFolderFailed } from "./local-folder.ts";
 import type { LocalSyncState } from "./local-state.ts";
 import { type MirrorBase, type MirrorError, nfc, type ServerFile, toPath } from "./mirror.ts";
 import { noSyncRun, type SyncRun } from "./sync-log.ts";
-import { isSent, type SentChanges } from "./sent-changes.ts";
+import {
+  isReceived,
+  isSent,
+  noSentChanges,
+  type Received,
+  recordOfSent,
+  type SentOptions,
+} from "./sent-changes.ts";
 import type {
   ChangeEvent,
   Changes,
@@ -37,7 +44,13 @@ import {
   withReportsSent,
 } from "./sync-files.ts";
 
-export type ReceiveOptions = {
+/**
+ * `sent` is what `state` does not hold: a push of what this device sent is
+ * not another device's change. What is taken in is added, and kept with
+ * `keepSent` before the first file changes; once the state is kept, the
+ * caller drops what that holds.
+ */
+export type ReceiveOptions = Pick<SentOptions, "sent" | "keepSent"> & {
   readonly local: LocalFolder;
   readonly remote: ServerVault;
   /** Where the folder's last sync left off, read anew under the sync's lock. */
@@ -46,8 +59,6 @@ export type ReceiveOptions = {
   readonly known: Map<string, ServerFile>;
   /** What the server pushed, oldest first. */
   readonly changes: Changes;
-  /** What this device sent and `state` does not hold: a push of it is not another device's change. */
-  readonly sent?: SentChanges;
   /** Told how the sync goes, for the Diagnostic Log. The caller started it, and ends it. */
   readonly run?: SyncRun;
 };
@@ -74,6 +85,23 @@ const fileIn = (
       return change.entry.kind === "file" ? change.entry : undefined;
     case "delete":
       return base.folders.includes(nfc(change.path)) ? undefined : change;
+    case "moveFile":
+    case "moveFolder":
+      return undefined;
+    default:
+      return unreachable(change);
+  }
+};
+
+/** What a change of one file leaves at its path; undefined for a move or a folder's change. */
+const leaves = (change: ChangeEvent): Received | undefined => {
+  switch (change.type) {
+    case "write":
+      return change.hash;
+    case "create":
+      return change.entry.kind === "file" ? change.entry.hash : undefined;
+    case "delete":
+      return null;
     case "moveFile":
     case "moveFolder":
       return undefined;
@@ -116,6 +144,10 @@ export const receiveChanges = async (options: ReceiveOptions): Promise<ChangesRe
   const local = run.folder(options.local);
   const remote = run.server(options.remote);
   let state = options.state;
+  const sent = options.sent ?? noSentChanges();
+  const record = recordOfSent(sent, state.base, options.keepSent);
+  /** The files that came down before, `state` not telling of it: they are not as it says. */
+  const cameBefore = new Set([...sent.keys()].filter((raw) => isReceived(sent, raw)));
   const received = new Set<NotePath>();
   const ended = (rest: ChangesReceived["rest"]): ChangesReceived => ({
     state,
@@ -130,6 +162,12 @@ export const receiveChanges = async (options: ReceiveOptions): Promise<ChangesRe
     if (fileIn(change, state.base) !== undefined) continue;
     if (await alreadySynced(remote, state.base, new Set(), change)) continue;
     return ended(err(new NeedsFullSync("otherChange")));
+  }
+  for (const change of changes.changes) {
+    const raw = nfc(fileIn(change, state.base)?.path ?? "");
+    const left = leaves(change);
+    if (raw === "" || left === undefined || (state.base.files[raw] ?? null) === left) continue;
+    record.intend({ raw, received: left });
   }
 
   /** The rules, once a change is to be made; what else holds for all of them is looked at then too. */
@@ -172,7 +210,7 @@ export const receiveChanges = async (options: ReceiveOptions): Promise<ChangesRe
       return read;
     };
 
-    const left = new Set(leftBefore(state, path) ? [path] : []);
+    const left = new Set(leftBefore(state, path) || cameBefore.has(path) ? [path] : []);
     if (await alreadySynced({ read: readNow }, state.base, left, change)) {
       learnFrom(known, state.base, change);
       // Saved again as it was: only its time is new. A late push has an earlier one.
@@ -197,7 +235,8 @@ export const receiveChanges = async (options: ReceiveOptions): Promise<ChangesRe
     // To a sync, an excluded file does not exist: there is nothing to do.
     if (doubt === "excluded" && synced === undefined) return ok(undefined);
     if (doubt !== undefined) return unsure(doubt);
-    if (options.sent !== undefined && isSent(options.sent, path)) return unsure("sentBefore");
+    if (cameBefore.has(path)) return unsure("receivedBefore");
+    if (isSent(sent, path)) return unsure("sentBefore");
     // The server may hold the name in NFC and in NFD, two files that are one here.
     if (before !== undefined && before.path !== file.path) return unsure("caseClash");
 
@@ -207,7 +246,9 @@ export const receiveChanges = async (options: ReceiveOptions): Promise<ChangesRe
     // Pushed as written, and gone by now: what became of it is yet to be pushed.
     if (change.type !== "delete" || synced === undefined) return unsure("changedThere");
     if (before === undefined) return unsure("unknownVersion");
-    const deleted = await local.deleteFile(path, synced);
+    const deleted = await record.receiving([{ raw: path, received: null }], () =>
+      local.deleteFile(path, synced),
+    );
     if (deleted._tag === "Err") {
       return match<typeof deleted.error, ChangesReceived["rest"]>(deleted.error, {
         LocalChanged: () => unsure("changedHere"),
@@ -231,7 +272,9 @@ export const receiveChanges = async (options: ReceiveOptions): Promise<ChangesRe
     const { version, hash } = file;
     const modifiedAt = await timeOf(there, version);
     if (modifiedAt === undefined) return unsure("unknownTime");
-    const written = await local.write(path, file.content, synced);
+    const written = await record.receiving([{ raw: path, received: hash }], () =>
+      local.write(path, file.content, synced),
+    );
     const held = await match<typeof written, Promise<ChangesReceived["rest"]>>(written, {
       Ok: async () => ok(undefined),
       Err: ({ error }) =>

@@ -26,7 +26,8 @@ export const emptySettingsFile: SettingsFile = {
 /**
  * `file` with the daily notes in `folder` (undefined: in none), changed at
  * `at`, or just after its last change when the clock is behind: a change
- * made on top of another is always the later one.
+ * made on top of another is always the later one, up to the last moment
+ * there is a way to write.
  */
 export const changeDailyNotesFolder = (
   file: SettingsFile,

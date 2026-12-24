@@ -151,7 +151,8 @@ export const createVaultSettings = (options: {
 
   /** Writes the change, over what is in the file by then. Says whether it is there. */
   const write = async (folder: NotePath | undefined): Promise<boolean> => {
-    if (last._tag === "Off") take(await readFile(vault));
+    // Set already, as far as is known: the file may have been changed since.
+    if (last._tag === "Off" || last.file.dailyNotes.folder === folder) take(await readFile(vault));
     for (let attempt = 0; attempt < WRITE_ATTEMPTS && last._tag === "Read"; attempt += 1) {
       if (last.file.dailyNotes.folder === folder) return true;
       const file = changeDailyNotesFolder(last.file, folder, clock.now());

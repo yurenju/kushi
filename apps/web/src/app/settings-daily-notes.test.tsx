@@ -1,6 +1,6 @@
 // 每日筆記 on the settings page: the folder the daily notes are in, kept in
 // the vault's `.kushi/settings.json`.
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
@@ -132,6 +132,17 @@ describe("the folder of the daily notes", () => {
     await expect.element(section().getByText(/找不到/)).not.toBeInTheDocument();
   });
 
+  test("the one shown chosen again, when the file has another by then, is written", async () => {
+    const vault = vaultOf({ [SETTINGS]: settingsText() });
+    await openOn(vault);
+    await expect.element(folderBox()).toHaveAccessibleName("目錄 日記 更改…");
+    vault.writeOutside(SETTINGS, settingsText({}, { folder: "專案" }));
+    await choose("日記");
+    await expect
+      .poll(() => stored(vault))
+      .toMatchObject({ changedAt: "2026-12-23T09:00:00.000Z", dailyNotes: { folder: "日記" } });
+  });
+
   test("changed by something else shows on coming back", async () => {
     const vault = vaultOf();
     await openOn(vault);
@@ -205,6 +216,30 @@ describe("writing it", () => {
       dailyNotes: { folder: "專案", template: "範本.md" },
     });
   });
+});
+
+test("the first write failed on a real folder leaves no file behind, and goes through again", async () => {
+  const root = await navigator.storage.getDirectory();
+  const folder = await root.getDirectoryHandle("settings-first-write", { create: true });
+  const failing = vi
+    .spyOn(FileSystemFileHandle.prototype, "createWritable")
+    .mockRejectedValueOnce(new DOMException("full", "QuotaExceededError"));
+  try {
+    const clock = createManualClock(NOW);
+    const notices = createNotices(clock);
+    const vault = fileSystemVault(folder);
+    const settings = createVaultSettings({ vault, clock, notices });
+    await settings.setDailyNotesFolder(notePath("日記"));
+    expect(notices.list().map(({ text }) => text)).toEqual(["設定沒有存進去。"]);
+    await settings.read();
+    expect(settings.getSnapshot()).toEqual({ dailyNotesFolder: undefined, off: undefined });
+    await settings.setDailyNotesFolder(notePath("日記"));
+    expect(notices.list()).toEqual([]);
+    expect(settings.getSnapshot().dailyNotesFolder).toBe("日記");
+  } finally {
+    failing.mockRestore();
+    await root.removeEntry("settings-first-write", { recursive: true });
+  }
 });
 
 test("two tabs on one folder, both writing at once, end with one of the two, whole, in both", async () => {

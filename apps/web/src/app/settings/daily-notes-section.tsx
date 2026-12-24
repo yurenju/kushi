@@ -24,6 +24,9 @@ const offReason = (off: SettingsOff): string | undefined =>
     },
   });
 
+/** Whether two paths are the same however their letters are written: a Mac may list が as two. */
+const sameName = (a: NotePath, b: NotePath): boolean => a.normalize("NFC") === b.normalize("NFC");
+
 /**
  * 每日筆記, first on the settings page: the folder the daily notes are in.
  * It goes with the vault, so every device has the same.
@@ -37,7 +40,9 @@ export const DailyNotesSection = () => {
   const box = useRef<HTMLButtonElement>(null);
   const ids = useId();
   const missing =
-    folder !== undefined && folders !== undefined && !folders.includes(folder) ? folder : undefined;
+    folder !== undefined && folders?.some((each) => sameName(each, folder)) === false
+      ? folder
+      : undefined;
   const reason = off === undefined ? undefined : offReason(off);
   const set = (chosen: NotePath | undefined) => void settings.setDailyNotesFolder(chosen);
   return (
@@ -102,7 +107,7 @@ export const DailyNotesSection = () => {
           title="每日筆記放在哪個目錄？"
           choices={(folders ?? []).map((each) => ({
             folder: each,
-            ...(each === folder ? { note: "目前的" } : {}),
+            ...(folder !== undefined && sameName(each, folder) ? { note: "目前的" } : {}),
           }))}
           action="選擇"
           onEnd={(chosen) => {

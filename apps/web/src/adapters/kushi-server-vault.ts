@@ -1448,7 +1448,8 @@ export const kushiServerAdapter = (
     if (fetchingMerged.get(path) === wanted) return;
     fetchingMerged.set(path, wanted);
     if ((await cache.readNote(path))?.version !== wanted) {
-      const read = reached(await server.read(path));
+      // One file the server fails to give says nothing of the rest of the vault.
+      const read = reached(await server.read(path), "file");
       const text = read._tag === "Ok" ? decodeUtf8(read.value.content) : read;
       // One written or changed since is kept as it is now, not put back.
       if (read._tag === "Ok" && text._tag === "Ok") {

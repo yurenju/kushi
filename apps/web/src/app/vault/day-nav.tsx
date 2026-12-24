@@ -47,9 +47,9 @@ export const createDayNavFocus = (): DayNavFocus => {
 /** Given by what stays from day to day (`_note.tsx`). */
 export const DayNavFocusContext = createContext<DayNavFocus | undefined>(undefined);
 
-/** Whether a link is opened here by a key: a click made by one counts no presses, and one with a modifier opens it elsewhere. */
-const opensByKey = (event: MouseEvent): boolean =>
-  event.detail === 0 && !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey);
+/** Whether a click on a link opens it elsewhere, in a new tab, say. */
+const opensElsewhere = (event: MouseEvent): boolean =>
+  event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
 
 /**
  * Beside the name of a day (換日期, DayNav in docs/design-system.md): the day
@@ -66,6 +66,13 @@ export const DayNav = (props: { readonly day: Day; readonly clock: Clock }) => {
     nav.current?.querySelector<HTMLElement>(`[data-control="${on}"]`)?.focus();
   }, [focus, day]);
 
+  // `detail` does not tell for a link: in Firefox, a click made by a key counts one press.
+  const isPressed = useRef(false);
+  const opensByKey = (event: MouseEvent): boolean => {
+    const byKey = !isPressed.current;
+    isPressed.current = false;
+    return byKey && !opensElsewhere(event);
+  };
   const goingTo = (to: Day, on: Control, byKey: boolean) => {
     if (byKey && to !== day) focus.keep(to, on);
     // Kept for a day that did not open here, it is not for one opened later.
@@ -89,7 +96,17 @@ export const DayNav = (props: { readonly day: Day; readonly clock: Clock }) => {
   };
 
   return (
-    <nav ref={nav} className="day-nav" aria-label="換日期">
+    <nav
+      ref={nav}
+      className="day-nav"
+      aria-label="換日期"
+      onPointerDown={() => {
+        isPressed.current = true;
+      }}
+      onKeyDown={() => {
+        isPressed.current = false;
+      }}
+    >
       {neighbour("before")}
       <DayLink
         day={today}

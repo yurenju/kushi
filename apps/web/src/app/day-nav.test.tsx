@@ -135,6 +135,17 @@ describe("the day before, the day after and today", () => {
     await ready();
   });
 
+  test("a click made by a key keeps the focus however many presses the browser counts for it", async () => {
+    const { router } = await openAppOn(diary(), DAY);
+    await ready();
+    // As Firefox makes it for a link; not a key pressed, for Chromium counts none.
+    after()
+      .element()
+      .dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    await expect.poll(() => addressOf(router)).toBe("/day/2026-12-24");
+    await expect.element(after()).toHaveFocus();
+  });
+
   test("the first and the last day there is have none before or after", async () => {
     const { router } = await openAppOn(diary(), "/day/9999-12-31");
     await expect.element(before()).toBeVisible();

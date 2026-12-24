@@ -5,6 +5,7 @@ import {
   type CanvasNode,
   documentAfterMove,
   documentText,
+  type EdgeChange,
   editDocument,
   EditDoesNotFit,
   openDocument,
@@ -210,6 +211,43 @@ describe("undoing once the file changed elsewhere", () => {
     expect(documentText(unwrap(undoEdit(opened(there), moved.undo)).document)).toBe(
       OBSIDIAN.replace("訂旅館", "訂好了").replace("京都", "大阪"),
     );
+  });
+
+  test.each([
+    ["moved on another way", '"y":0', '"y":500'],
+    ["made larger", '"height":60', '"height":90'],
+  ])("does not put a card %s since where nobody had it", (_, was, now) => {
+    const text = documentText(moved.document);
+    const at = text.indexOf('"id":"b"');
+    const there = opened(text.slice(0, at) + text.slice(at).replace(was, now));
+    expect(documentText(there)).not.toBe(text);
+    expect(undoEdit(there, moved.undo)._tag).toBe("Err");
+  });
+
+  test("a card put back there already stays there, and its colour from there too", () => {
+    const there = OBSIDIAN.replace("京都", "大阪");
+    expect(documentText(unwrap(undoEdit(opened(there), moved.undo)).document)).toBe(there);
+  });
+
+  test("an end of an edge is taken back whole or not at all, the other end left as it is", () => {
+    const more = after(OBSIDIAN, { type: "addNode", node: card("n", "一") });
+    const { document, undo } = unwrap(
+      editDocument(opened(more), [
+        { type: "changeEdge", id: "e", to: { to: { node: "n", side: "left", arrow: true } } },
+      ]),
+    );
+    const elsewhere = (to: EdgeChange) =>
+      unwrap(editDocument(document, [{ type: "changeEdge", id: "e", to }])).document;
+    const side = elsewhere({ to: { node: "n", side: "top", arrow: true } });
+    expect(undoEdit(side, undo)._tag).toBe("Err");
+    const arrow = elsewhere({ to: { node: "n", side: "left", arrow: false } });
+    expect(undoEdit(arrow, undo)._tag).toBe("Err");
+
+    const other = elsewhere({ from: { node: "a", side: "top", arrow: true }, label: "先" });
+    const [was] = opened(OBSIDIAN).canvas.edges;
+    expect(unwrap(undoEdit(other, undo)).document.canvas.edges).toEqual([
+      { ...was, from: { node: "a", side: "top", arrow: true }, label: "先" },
+    ]);
   });
 
   test("does nothing where the same thing was changed", () => {

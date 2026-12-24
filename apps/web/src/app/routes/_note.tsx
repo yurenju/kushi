@@ -1,5 +1,6 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { createFileRoute, useMatch, useRouter } from "@tanstack/react-router";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type Day, isDay } from "@kushi/core/core/tasks/index.ts";
 import {
   type InvalidNotePath,
   isNote,
@@ -11,6 +12,7 @@ import {
 import type { AutosaveGroup } from "@kushi/core/core/saving/index.ts";
 import { err, gen, match, ok, type Result, unreachable } from "@kushi/core/lib/result/index.ts";
 import { afterPaint } from "../vault/after-paint.ts";
+import { DayPage } from "../vault/day-page.tsx";
 import { type Moves, useMoves } from "../vault/moves.ts";
 import { NoteEditor } from "../vault/note-editor.tsx";
 import { useRecentNotes } from "../vault/recent-notes.ts";
@@ -109,7 +111,7 @@ const NoNote = (props: { readonly children: string }) => {
 };
 
 /** The note at `/n/<note path>` (ADR 0004), in the editor. */
-const NotePage = () => {
+const NotePage = (props: { readonly raw: string }) => {
   const vault = useVault();
   const { autosaves } = useSaving();
   const recentNotes = useRecentNotes();
@@ -118,7 +120,7 @@ const NotePage = () => {
   const remote = useRemoteStatus(vault);
   const recorder = useRecorder();
   const { startup } = Route.useRouteContext();
-  const { _splat: raw = "" } = Route.useParams();
+  const { raw } = props;
   const [loaded, setLoaded] = useState<{ readonly raw: string; readonly state: Loaded }>({
     raw,
     state: { _tag: "Loading" },
@@ -211,4 +213,45 @@ const NotePage = () => {
   }
 };
 
-export const Route = createFileRoute("/n/$")({ component: NotePage });
+/**
+ * What `/n/…` and `/day/…` show: a note, or a day with no daily note yet.
+ * One component for both addresses, so that the editor a note was made in
+ * stays as it is while the address becomes the note's.
+ */
+const NoteOrDay = (): ReactNode => {
+  const raw = useMatch({
+    from: "/_note/n/$",
+    shouldThrow: false,
+    select: ({ params: { _splat: path = "" } }) => path,
+  });
+  const dayNamed = useMatch({
+    from: "/_note/day/$day",
+    shouldThrow: false,
+    select: ({ params }) => params.day,
+  });
+  /** The note made on a day's page, for as long as that page is on screen. */
+  const [made, setMade] = useState<{ readonly day: Day; readonly path: NotePath } | undefined>(
+    undefined,
+  );
+  if (made !== undefined && raw !== made.path && dayNamed !== made.day) setMade(undefined);
+  const day = dayNamed ?? (raw === made?.path ? made?.day : undefined);
+  const onMade = useCallback(
+    (path: NotePath) => {
+      if (day !== undefined) setMade({ day, path });
+    },
+    [day],
+  );
+  if (day === undefined) return raw === undefined ? null : <NotePage raw={raw} />;
+  if (!isDay(day)) return <NoNote key={day}>找不到筆記</NoNote>;
+  return (
+    <DayPage
+      key={day}
+      day={day}
+      atDay={dayNamed !== undefined}
+      madeAt={made?.day === day ? made.path : undefined}
+      onMade={onMade}
+    />
+  );
+};
+
+export const Route = createFileRoute("/_note")({ component: NoteOrDay });

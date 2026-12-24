@@ -16,6 +16,8 @@ import {
   type AutosaveGroup,
   type Clock,
   createAutosave,
+  makeNote,
+  notWritten,
   openForEditing,
   restoreNote,
   type SavedNote,
@@ -29,7 +31,7 @@ import {
   type LinkFiles,
   mountEditor,
 } from "../../editor/view/index.ts";
-import { type AsyncResult, match, ok, unreachable } from "@kushi/core/lib/result/index.ts";
+import { type AsyncResult, match, ok, panic, unreachable } from "@kushi/core/lib/result/index.ts";
 import type { Notices } from "../notice/notices.ts";
 import { typingArea } from "../shell/typing-area.ts";
 import { sizeLabel } from "@kushi/core/sync/index.ts";
@@ -78,8 +80,8 @@ type VaultServices = {
   readonly autosaves: AutosaveGroup;
   readonly clock: Clock;
   readonly notices: Notices;
-  /** Lists the vault again, for the note list, the file tree and the link suggestions alike. */
-  readonly relistVault: () => void;
+  /** Lists the vault again, for the note list, the file tree and the link suggestions alike. Resolves once it is listed. */
+  readonly relistVault: () => Promise<void>;
   /** The note at `path` was written as `version`, at `modifiedAt` when the vault said, or now: the note list has it first. */
   readonly noteWritten: (
     path: NotePath,
@@ -104,14 +106,33 @@ type VaultServices = {
   readonly recorder: Recorder;
 };
 
+/**
+ * A note not made yet: a day with no daily note. Its file is made with the
+ * first save that has something to write.
+ */
+export type NewNote = {
+  /**
+   * Where the note is to be made, or where it was made meanwhile, as the
+   * vault is now; or why there is nowhere to make it.
+   */
+  readonly place: () => Promise<
+    | { readonly _tag: "At"; readonly path: NotePath }
+    | { readonly _tag: "Nowhere"; readonly why: string }
+  >;
+  /** The note is at `path` now, in the editor still open. */
+  readonly made: (path: NotePath) => void;
+  /** Told once the editor is there: whether nothing is typed in it, nor being composed. */
+  readonly opened: (isBlank: () => boolean) => void;
+};
+
 const saveFailedKey = (path: NotePath) => `save-failed:${path}`;
 
-/** Says the note was not written, until a later try (`retry`, 再試一次) writes it. */
-const showSaveFailed = (notices: Notices, path: NotePath, retry: () => void) =>
+/** Says the note was not written, and `why` when that is known, until a later try (`retry`, 再試一次) writes it. */
+const showSaveFailed = (notices: Notices, path: NotePath, retry: () => void, why = "") =>
   notices.show({
     key: saveFailedKey(path),
     tone: "danger",
-    text: `「${shownName(path)}」沒有存進去。`,
+    text: `「${shownName(path)}」沒有存進去。${why}`,
     actions: [{ label: "再試一次", run: retry }],
   });
 
@@ -153,11 +174,11 @@ const showGone = (
   });
 
 /**
- * Where a note's file stands for its saving: `there`; `gone` (deleted or
+ * Where a note's file stands for its saving: `notMade` yet; `there`; `gone` (deleted or
  * moved outside Kushi), waiting for the person to choose; `puttingBack`,
  * chosen 存回原處; or `dropped`, chosen 關閉, so nothing is written again.
  */
-type Whereabouts = "there" | "gone" | "puttingBack" | "dropped";
+type Whereabouts = "notMade" | "there" | "gone" | "puttingBack" | "dropped";
 
 /** The caret at `position`, or as near it as `note` has: on its line, or its last. */
 const caretNear = (note: NoteText, position: Position) => {
@@ -213,13 +234,26 @@ const catchUpCopy = async (
  * or moved outside Kushi is not written again until the person chooses:
  * put it back where it was (存回原處), or let the changes go (關閉).
  *
+ * A note not made yet (`newNote` in place of `file`) starts empty and is
+ * made by the first save with something to write; the editor goes on as it
+ * is. Closed before that worked, what was written is there when it is
+ * opened again.
+ *
  * Coming back to Kushi reads the file again: a new version replaces the
  * editor's text when it has no changes not yet written (with changes, the
  * next save keeps both), and a file that is gone says so at once.
  */
 export const editAndSave = (
   host: HTMLElement,
-  { vault, path: openedAt, file }: { vault: Vault; path: NotePath; file: NoteFile },
+  {
+    vault,
+    path: openedAt,
+    file,
+    newNote,
+  }: { readonly vault: Vault; readonly path: NotePath } & (
+    | { readonly file: NoteFile; readonly newNote?: undefined }
+    | { readonly file?: undefined; readonly newNote: NewNote }
+  ),
   {
     autosaves,
     clock,
@@ -238,7 +272,8 @@ export const editAndSave = (
 ): (() => void) => {
   /** Where the note's file is: where it was opened, until Kushi moves it (`OpenNote.movedTo`). */
   let path = openedAt;
-  const opened = openForEditing(path, file);
+  const opened =
+    file === undefined ? { text: "", saved: notWritten(path) } : openForEditing(path, file);
   const links = createLinkOpener({
     files: linkFiles,
     writer: () => path,
@@ -254,9 +289,11 @@ export const editAndSave = (
     typingArea,
     ...devEditorOptions,
   };
-  // Changes the note was closed with, over the size limit: the editor starts from them and writes them.
-  const handed = openNotes.takeUnwritten(path);
-  handed?.release();
+  // Changes the note was closed with, not written: the editor starts from them and writes them.
+  const taken = openNotes.takeUnwritten(path);
+  taken?.release();
+  // Another program may have made the note since, just as it was written here.
+  const handed = taken?.text === opened.text ? undefined : taken;
   let view = mountEditor(host, handed?.text ?? opened.text, editorOptions);
   let hideInDev = showInDev(view);
   let saved = handed?.saved ?? opened.saved;
@@ -266,10 +303,10 @@ export const editAndSave = (
    */
   let relinked: string | undefined;
   /** Whether the changes are over the size limit, as far as is known: the last write said so. */
-  let overLimit = handed !== undefined;
-  /** The changes kept for the next editor on the note, once closed over the limit. */
+  let overLimit = handed !== undefined && file !== undefined;
+  /** The changes kept for the next editor on the note, once closed over the limit or before it was made. */
   let kept: Unwritten | undefined;
-  let whereabouts: Whereabouts = "there";
+  let whereabouts: Whereabouts = newNote === undefined ? "there" : "notMade";
   /** Writes wait while the file moves (`OpenNote.hold`). */
   let holding = false;
   /** The editor's text when it went; until then the editor has it. */
@@ -304,17 +341,34 @@ export const editAndSave = (
     view.select(caretNear(view.state().note, focus));
   };
 
-  const failed = () => {
-    showSaveFailed(notices, path, () => void tracked.flush());
+  const failed = (why?: string) => {
+    showSaveFailed(notices, path, () => void tracked.flush(), why);
     return false;
   };
 
-  /** Closed over the limit, the changes wait for the note to open again, to be cut down there. */
+  /**
+   * Closed over the limit, the changes wait for the note to open again, to
+   * be cut down there. Closed before the note was made, what was written
+   * waits too: there is no file to find it missing from.
+   */
   const keepForNextEditor = () => {
-    if (closedWith === undefined || kept !== undefined || !overLimit) return;
-    if (whereabouts !== "there") return;
-    kept = { text: closedWith, saved, release: () => tracked.drop() };
+    if (closedWith === undefined || kept !== undefined) return;
+    const waits =
+      whereabouts === "notMade" ? closedWith !== "" : whereabouts === "there" && overLimit;
+    if (!waits) return;
+    kept = {
+      text: closedWith,
+      saved,
+      release: () => {
+        // The next editor makes the note, also when this one is about to.
+        if (whereabouts === "notMade") whereabouts = "dropped";
+        tracked.drop();
+      },
+    };
     openNotes.keepUnwritten(path, kept);
+  };
+  const forgetKept = () => {
+    if (kept !== undefined) openNotes.forgetUnwritten(path, kept);
   };
 
   /** Over the vault's size limit: tried again with the next change. */
@@ -396,11 +450,11 @@ export const editAndSave = (
         saved = outside;
         if (closedWith === undefined) showInstead(outside.text);
         else closedWith = outside.text;
-        relistVault();
+        void relistVault();
         showKeptBoth(notices, path, inCopy.path);
         return true;
       },
-      Err: failed,
+      Err: () => failed(),
     });
 
   /** Writes the editor's text to the file, or puts the file back (存回原處). */
@@ -410,17 +464,17 @@ export const editAndSave = (
       Ok: ({ value }) => {
         notices.dismiss(saveFailedKey(path));
         overLimit = false;
-        if (kept !== undefined) openNotes.forgetUnwritten(path, kept);
+        forgetKept();
         if (puttingBack) {
           whereabouts = "there";
-          relistVault();
+          void relistVault();
         }
         return match(value, {
           Saved: ({ saved: now, modifiedAt }) => {
             // The same when there was nothing to write.
             if (now !== saved) {
               // Whether rewritten links alone change the modification time is the vault's to say.
-              if (now.text === relinked) relistVault();
+              if (now.text === relinked) void relistVault();
               else noteWritten(path, now.version, modifiedAt);
               relinked = undefined;
             }
@@ -433,12 +487,56 @@ export const editAndSave = (
       Err: ({ error }) =>
         match(error, {
           FileNotFound: () => {
-            relistVault();
+            void relistVault();
             return gone(true);
           },
           NoteTooLarge: tooLarge,
-          VaultAccessFailed: failed,
+          VaultAccessFailed: () => failed(),
         }),
+    });
+  };
+
+  /** The note not made yet goes to `to`: another place was chosen, or it was made there meanwhile. */
+  const makeAt = (to: NotePath) => {
+    if (to === path) return;
+    notices.dismiss(saveFailedKey(path));
+    forgetKept();
+    moveTo(to);
+    if (kept !== undefined) openNotes.keepUnwritten(path, kept);
+  };
+
+  /** Makes the note, once there is something to write in it. */
+  const make = async ({ place, made }: NewNote): Promise<boolean> => {
+    /** Whether there is nothing to make after all: all of it deleted again, or the next editor has it. */
+    const nothing = () => {
+      if (whereabouts === "notMade" && textNow() !== "") return false;
+      notices.dismiss(saveFailedKey(path));
+      return true;
+    };
+    if (nothing()) return true;
+    const where = await place();
+    if (nothing()) return true;
+    if (where._tag === "Nowhere") return failed(where.why);
+    makeAt(where.path);
+    const save = recordingSave(recorder, makeNote);
+    return match(await save(vault, saved, textNow(), clock.now()), {
+      Ok: async ({ value }) => {
+        notices.dismiss(saveFailedKey(path));
+        forgetKept();
+        if (whereabouts === "notMade") whereabouts = "there";
+        if (closedWith === undefined) made(path);
+        return match(value, {
+          Saved: async ({ saved: now, modifiedAt }) => {
+            saved = now;
+            noteWritten(path, now.version, modifiedAt);
+            // Written once it is listed: whoever waited for that finds it.
+            await relistVault();
+            return true;
+          },
+          KeptBoth: ({ saved: outside, copy }) => keptBoth(outside, copy),
+        });
+      },
+      Err: async () => failed(),
     });
   };
 
@@ -448,6 +546,8 @@ export const editAndSave = (
       // Still pending: written once the move is over, at the path it moved to.
       if (holding) return false;
       switch (whereabouts) {
+        case "notMade":
+          return make(newNote ?? panic("a note not made that cannot be"));
         case "there":
           return write(false);
         case "puttingBack":
@@ -487,13 +587,7 @@ export const editAndSave = (
         void tracked.flush();
       };
     },
-    movedTo: (to) => {
-      removeOpenNote();
-      path = to;
-      // A move keeps the file's content and version: the next save writes there as usual.
-      saved = { ...saved, path: to };
-      removeOpenNote = addOpenNote(to, thisNote);
-    },
+    movedTo: (to) => moveTo(to),
     pending: autosave.pending,
     deleted: () => {
       whereabouts = "dropped";
@@ -511,6 +605,14 @@ export const editAndSave = (
     },
   };
   let removeOpenNote = addOpenNote(path, thisNote);
+  const moveTo = (to: NotePath) => {
+    removeOpenNote();
+    path = to;
+    // A move keeps the file's content and version: the next save writes there as usual.
+    saved = { ...saved, path: to };
+    if (closedWith === undefined) removeOpenNote = addOpenNote(to, thisNote);
+  };
+  newNote?.opened(() => view.text() === "" && !view.composing());
 
   return () => {
     removeOpenNote();

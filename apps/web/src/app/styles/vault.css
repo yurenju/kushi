@@ -498,6 +498,31 @@
   color: var(--danger);
 }
 
+/* A day with no daily note yet: what is said above its empty text, as wide
+   as the text, whose measure is in its own em. */
+.day-note-place {
+  box-sizing: content-box;
+  max-inline-size: var(--measure);
+  margin-inline: auto;
+  padding: 0 var(--space-6) var(--space-4);
+  font: var(--note-body);
+
+  /* The note is made: its place stays, so the text being typed does not move. */
+  &[data-made="true"] {
+    visibility: hidden;
+  }
+
+  & > p {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-md);
+    font: var(--ui-body);
+    color: var(--ink-quote);
+    overflow-wrap: anywhere;
+  }
+}
+
 .note-text-host > .kushi-editor {
   padding-block-start: 0;
 }

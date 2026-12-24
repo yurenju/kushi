@@ -14,11 +14,13 @@ import {
   type NotePath,
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
+import type { Day } from "@kushi/core/core/tasks/index.ts";
 import { ChevronDownIcon } from "../icons.tsx";
+import { useDailyNotePlace } from "../vault/daily-note-place.ts";
 import { spacedPath } from "../vault/spaced-path.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
-import { useFileAddress } from "./addresses.ts";
+import { useDayAddress, useFileAddress } from "./addresses.ts";
 import { BottomSheet } from "./bottom-sheet.tsx";
 import { FolderMenu } from "./folder-menu.tsx";
 import { useMenuButton } from "./use-menu-button.ts";
@@ -174,6 +176,20 @@ const PathToNote = (props: {
   );
 };
 
+/** The folder the daily note of a day with none yet would be in, and the day: only text, for what is not there. */
+const PathToDay = (props: { readonly day: Day; readonly nameGone: boolean }) => {
+  const { day, nameGone } = props;
+  const place = useDailyNotePlace(day);
+  const folder = place._tag === "NotMade" ? folderOf(place.path) : undefined;
+  return (
+    <p className="breadcrumb">
+      {[...(folder === undefined ? [] : [spacedPath(folder)]), ...(nameGone ? [day] : [])].join(
+        " / ",
+      )}
+    </p>
+  );
+};
+
 /**
  * The folder the open note is in, in the middle of the note page's top bar
  * (MobileShell in docs/design-system.md): one button with its whole path,
@@ -187,11 +203,19 @@ export const NotePlace = (props: { readonly onBrowse: (folder: NotePath) => void
   const onTasks = useMatch({ from: "/tasks", shouldThrow: false }) !== undefined;
   const onSettings = useMatch({ from: "/settings", shouldThrow: false }) !== undefined;
   const path = useFileAddress();
+  const day = useDayAddress();
   const folder = path === undefined ? undefined : folderOf(path);
   if (onTasks || onSettings) {
     return (
       <p className="folder-page-title" aria-hidden="true">
         {onTasks ? "任務" : "設定"}
+      </p>
+    );
+  }
+  if (day !== undefined) {
+    return (
+      <p className="folder-page-title" aria-hidden="true">
+        {day}
       </p>
     );
   }
@@ -221,7 +245,8 @@ export const NotePlace = (props: { readonly onBrowse: (folder: NotePath) => void
  * each a button for a menu of what is in it (only text in a dot folder, which
  * is never listed), then its name, which is only text, drawn only once the
  * page no longer shows it, but always said to a screen reader. Before a note is
- * picked, or at a folder's address, the vault's name; on the activity
+ * picked, or at a folder's address, the vault's name; for a day with no
+ * daily note yet, where it would be; on the activity
  * log, 活動紀錄, on the task page, 任務, and on the settings page, 設定.
  */
 export const Breadcrumb = (props: {
@@ -232,12 +257,14 @@ export const Breadcrumb = (props: {
 }) => {
   const vault = useVault();
   const path = useFileAddress();
+  const day = useDayAddress();
   const onActivity = useMatch({ from: "/activity", shouldThrow: false }) !== undefined;
   const onTasks = useMatch({ from: "/tasks", shouldThrow: false }) !== undefined;
   const onSettings = useMatch({ from: "/settings", shouldThrow: false }) !== undefined;
   if (onActivity) return <p className="breadcrumb">活動紀錄</p>;
   if (onTasks) return <p className="breadcrumb">任務</p>;
   if (onSettings) return <p className="breadcrumb">設定</p>;
+  if (day !== undefined) return <PathToDay day={day} nameGone={props.nameGone} />;
   if (path === undefined) return <p className="breadcrumb">{vault.name}</p>;
   return (
     <nav className="breadcrumb" aria-label="麵包屑">

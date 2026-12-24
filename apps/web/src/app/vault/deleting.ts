@@ -39,6 +39,7 @@ import {
 } from "@kushi/core/sync/diagnostics/index.ts";
 import { adapterIn, vaultIn } from "../../adapters/remote-vault.ts";
 import { type Notices, showClosableWarning, useNotices } from "../notice/notices.ts";
+import { noteAddressNow } from "../shell/addresses.ts";
 import { shownName } from "./moving.ts";
 import type { OpenNote } from "./open-notes.ts";
 import { useRecorder } from "./recording.ts";
@@ -301,10 +302,7 @@ export const useDeleteEntry = (): ((
   const recorder = useRecorder();
   /** The path of the note open now: the person may have opened another meanwhile. */
   const current = (): NotePath | undefined => {
-    const matched = router.matchRoute({ to: "/n/$" });
-    if (matched === false) return undefined;
-    const { _splat: raw } = matched;
-    const path = parseNotePath(raw ?? "");
+    const path = parseNotePath(noteAddressNow(router) ?? "");
     return path._tag === "Ok" ? path.value : undefined;
   };
   const showNoNote = () => void router.navigate({ to: "/", replace: true });

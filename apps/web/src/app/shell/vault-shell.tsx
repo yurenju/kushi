@@ -54,7 +54,9 @@ import {
   RecentlyModifiedEntry,
   SearchEntry,
   TasksEntry,
+  TodayEntry,
 } from "./sidebar-entries.tsx";
+import { useOpenToday } from "./today.tsx";
 import { VaultMenu } from "./vault-menu.tsx";
 import { OfflineAccessDialog, offlineAccessLabel } from "./offline-access-dialog.tsx";
 import { QuickSwitcher, type QuickSwitcherOpening } from "./quick-switcher.tsx";
@@ -280,6 +282,7 @@ export const VaultShell = (props: {
     };
   };
   const makeNote = useNewNote(props.vault);
+  const openToday = useOpenToday(clock);
   /**
    * 新增筆記, whichever note is open: on the folder page, in its folder;
    * elsewhere in the filter folder while the sidebar
@@ -296,6 +299,7 @@ export const VaultShell = (props: {
     newNote,
     // While tasks cannot be changed too: it says why.
     newTask: () => setAddingTask(true),
+    today: openToday,
     tasks: () => void navigate({ to: "/tasks" }),
     commandPalette: () => setSwitching({ mode: "commands" }),
     print: () => window.print(),
@@ -384,6 +388,7 @@ export const VaultShell = (props: {
                     <VaultMenu vaultName={props.vault.name} actions={actions} />
                   </div>
                   <SearchEntry onOpen={openSwitcher} />
+                  <TodayEntry clock={clock} />
                   <TasksEntry />
                   {sidebarView === "folders" && (
                     <RecentlyModifiedEntry ref={switchView} onBack={() => showInSidebar("notes")} />

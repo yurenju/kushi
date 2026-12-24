@@ -17,6 +17,7 @@ import type { Vault } from "@kushi/core/core/vault/index.ts";
 import { match, unreachable } from "@kushi/core/lib/result/index.ts";
 import type { Capabilities } from "@kushi/core/sync/capabilities.ts";
 import type { AppRouterContext } from "../router.tsx";
+import { noteAddressNow } from "../shell/addresses.ts";
 import { useBackCloses } from "../shell/back-closes.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { useVisibleArea } from "../shell/visible-area.ts";
@@ -288,10 +289,8 @@ const Workspace = () => {
     let live = true;
     void vaultSource.start().then((start) => {
       if (!live) return;
-      const matched = router.matchRoute({ to: "/n/$" });
-      const { _splat: note } = matched === false ? {} : matched;
       if (start._tag === "List") startup.listShown();
-      else startup.vaultOpened(note);
+      else startup.vaultOpened(noteAddressNow(router));
       setState(shown(start, { clock, thumbnailCache, diagnostics }));
     });
     return () => {

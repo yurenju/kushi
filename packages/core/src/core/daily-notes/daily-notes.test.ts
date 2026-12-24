@@ -1,6 +1,6 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { notePath } from "../vault/vault-contract.ts";
-import { dayOfDailyNote } from "./daily-notes.ts";
+import { dailyNoteOn, dayOfDailyNote, newDailyNote } from "./daily-notes.ts";
 
 const dayOf = (path: string, folder: string | undefined, others: readonly string[] = []) =>
   dayOfDailyNote(
@@ -43,4 +43,29 @@ test("of two for one day, only the first by path is", () => {
   expect(dayOf(second, "日記", [first])).toBeUndefined();
   // One that is not a daily note itself takes nothing away.
   expect(dayOf(second, "日記", ["a/2026-12-23.md", "日記/2025/2026-12-22.md"])).toBe("2026-12-23");
+});
+
+describe("the note of a day", () => {
+  const noteOn = (...notes: readonly string[]) =>
+    dailyNoteOn("2026-12-23", notePath("日記"), notes.map(notePath));
+
+  test("is found anywhere in the folder", () => {
+    expect(noteOn("a.md", "日記/舊的/2026-12-23.md", "日記/2026-12-22.md")).toBe(
+      "日記/舊的/2026-12-23.md",
+    );
+  });
+
+  test("is none when only other folders have one of that name", () => {
+    expect(noteOn("2026-12-23.md", "日記本/2026-12-23.md")).toBeUndefined();
+  });
+
+  test("is the first by path of two", () => {
+    expect(noteOn("日記/2026/2026-12-23.md", "日記/2025/2026-12-23.md")).toBe(
+      "日記/2025/2026-12-23.md",
+    );
+  });
+});
+
+test("a new one goes right in the folder", () => {
+  expect(newDailyNote("2026-12-23", notePath("日記"))).toBe("日記/2026-12-23.md");
 });

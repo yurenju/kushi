@@ -63,6 +63,8 @@ export const commands = {
       },
     },
   },
+  // The sidebar's 今天: opens today's daily note, or the day while it has none.
+  today: { title: "今天" },
   // The sidebar's 任務: opens the task page.
   tasks: { title: "任務" },
   // Of the open vault, or the app. The vault menu (筆記庫選單) has 活動紀錄 to 設定,

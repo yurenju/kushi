@@ -1,1 +1,1 @@
-export { dayNamed, dayOfDailyNote } from "./daily-notes.ts";
+export { dailyNoteOn, dayNamed, dayOfDailyNote, newDailyNote } from "./daily-notes.ts";

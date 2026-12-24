@@ -1,7 +1,7 @@
 import { type Day, isDay } from "../tasks/index.ts";
 import {
+  childPath,
   isInDotEntry,
-  isNote,
   nameOf,
   nfc,
   type NotePath,
@@ -17,23 +17,40 @@ export const dayNamed = (path: NotePath): Day | undefined => {
 };
 
 /**
- * The day whose daily note (每日筆記) the note at `path` is: one named by its
- * day, somewhere in `folder`. Of several for one day only the first by path
- * is. `notes` has the paths of the vault's files, as far as they are known;
- * undefined `folder` means the vault has no daily notes.
+ * The daily note (每日筆記) of `day`: the note named by the day, somewhere in
+ * `folder`; of several, the first by path. `notes` has the paths of the
+ * vault's files, as far as they are known.
+ */
+export const dailyNoteOn = (
+  day: Day,
+  folder: NotePath,
+  notes: readonly NotePath[],
+): NotePath | undefined => {
+  const inFolder = `${nfc(folder)}/`;
+  return notes
+    .filter(
+      (each) => dayNamed(each) === day && nfc(each).startsWith(inFolder) && !isInDotEntry(each),
+    )
+    .reduce<NotePath | undefined>(
+      (first, each) => (first === undefined || each < first ? each : first),
+      undefined,
+    );
+};
+
+/** Where the daily note of `day` goes when it is made. */
+export const newDailyNote = (day: Day, folder: NotePath): NotePath =>
+  childPath(folder, `${day}.md`);
+
+/**
+ * The day whose daily note (`dailyNoteOn`) the note at `path` is; undefined
+ * for any other note. Undefined `folder` means the vault has no daily notes.
  */
 export const dayOfDailyNote = (
   path: NotePath,
   folder: NotePath | undefined,
   notes: readonly NotePath[],
 ): Day | undefined => {
-  const isIn = (each: NotePath) =>
-    folder !== undefined &&
-    isNote(each) &&
-    nfc(each).startsWith(`${nfc(folder)}/`) &&
-    !isInDotEntry(each);
   const day = dayNamed(path);
-  if (day === undefined || !isIn(path)) return undefined;
-  const name = nameOf(path);
-  return notes.some((each) => each < path && nameOf(each) === name && isIn(each)) ? undefined : day;
+  if (day === undefined || folder === undefined) return undefined;
+  return dailyNoteOn(day, folder, [path, ...notes]) === path ? day : undefined;
 };

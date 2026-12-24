@@ -25,7 +25,7 @@ import {
   nodeOf,
   NotACanvas,
 } from "./canvas-file.ts";
-import type { Rect } from "./geometry.ts";
+import { holds, type Rect } from "./geometry.ts";
 import {
   elementsOf,
   isSameJson,
@@ -578,12 +578,6 @@ const changing = (entry: Entry, fields: readonly Field[]): readonly FieldStep[] 
   ];
 };
 
-const holds = (outer: Rect, inner: Rect): boolean =>
-  outer.x <= inner.x &&
-  outer.y <= inner.y &&
-  outer.x + outer.width >= inner.x + inner.width &&
-  outer.y + outer.height >= inner.y + inner.height;
-
 /** The step putting an entry with `fields` at `index` of the list `name`. */
 const putStep = (
   pieces: Pieces,
@@ -800,6 +794,16 @@ export const undoEdit = (
     };
   });
 };
+
+/** Undoes two changes made one after the other, `first` and then `next`, as one. */
+export const joinedUndo = (first: CanvasUndo, next: CanvasUndo): CanvasUndo => ({
+  exact:
+    first.exact !== undefined && first.exact.after === next.exact?.before
+      ? { after: next.exact.after, before: first.exact.before }
+      : undefined,
+  steps: [...next.steps, ...first.steps],
+  done: [...first.done, ...next.done],
+});
 
 // Files that move ------------------------------------------------------------------------
 

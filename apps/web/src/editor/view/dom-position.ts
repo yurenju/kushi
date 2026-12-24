@@ -9,6 +9,15 @@ import type { Position, Selection } from "@kushi/core/editor/core/index.ts";
  */
 export const HANGING_ATTRIBUTE = "data-kushi-hanging";
 
+/** Holds a callout's raw `[!type]`, shown only while its title line shows its source. */
+export const CALLOUT_MARK_CLASS = "kushi-callout-mark";
+
+/**
+ * Set on a quote's `>` that a callout around the line stands in for: hidden,
+ * keeping its place, until the line shows its callout source.
+ */
+export const CALLOUT_QUOTE_ATTRIBUTE = "data-callout-quote";
+
 /** Every element that draws one line of the note has this class. */
 export const LINE_CLASS = "kushi-line";
 
@@ -137,6 +146,8 @@ type DrawnText = {
   readonly shown: boolean;
   /** Drawn outside the line's text flow (see `HANGING_ATTRIBUTE`). */
   readonly hanging: boolean;
+  /** A callout's `[!type]`: a caret beside it belongs to the title after it. */
+  readonly calloutMark: boolean;
 };
 
 const drawnTextsOf = (lineElement: Element): DrawnText[] => {
@@ -145,7 +156,8 @@ const drawnTextsOf = (lineElement: Element): DrawnText[] => {
     const from = at;
     at += node.length;
     const shown = node.parentElement?.checkVisibility() === true;
-    return { node, from, to: at, shown, hanging: isHanging(node) };
+    const calloutMark = node.parentElement?.classList.contains(CALLOUT_MARK_CLASS) === true;
+    return { node, from, to: at, shown, hanging: isHanging(node), calloutMark };
   });
 };
 
@@ -164,7 +176,9 @@ export const touchesHiddenSource = (root: HTMLElement, { line, column }: Positio
  * `position`, moved out over collapsed source that is all there is between
  * it and the end of the line, or the start of the line's text. The browser
  * puts a caret at the end of a line that ends in bold before the hidden
- * `**`; what is typed at the end of a line belongs after them.
+ * `**`; what is typed at the end of a line belongs after them. At the start
+ * of a callout's title it stays after the hidden `[!type]`: what is typed
+ * before that would leave no callout.
  */
 export const outsideHiddenSource = (root: HTMLElement, position: Position): Position => {
   const { line, column } = position;
@@ -174,11 +188,36 @@ export const outsideHiddenSource = (root: HTMLElement, position: Position): Posi
     return { line, column: after.at(-1)?.to ?? column };
   }
   const before = texts.filter((text) => text.from < column);
-  const hidden = before.filter((text) => !text.shown);
+  const hidden = before.filter((text) => !text.shown && !text.calloutMark);
   if (hidden.length > 0 && before.every((text) => !text.shown || text.hanging)) {
     return { line, column: hidden[0]?.from ?? column };
   }
   return position;
+};
+
+/**
+ * The start of the line's text, for a caret at `position` in the source a
+ * callout hides before it (its `>`s and, on a title line, its `[!type]`) or
+ * at that source's end. A caret the browser puts there came for the text.
+ * Undefined for a caret anywhere else, or when the line shows its source.
+ */
+export const afterHiddenCalloutSource = (
+  root: HTMLElement,
+  position: Position,
+): Position | undefined => {
+  const texts = drawnTextsAt(root, position.line);
+  const isHiddenQuote = ({ node }: DrawnText): boolean =>
+    node.parentElement?.matches(`[${CALLOUT_QUOTE_ATTRIBUTE}]`) === true &&
+    !node.parentElement.checkVisibility({ visibilityProperty: true });
+  const first = texts.find(isHiddenQuote);
+  const last = texts.findLastIndex(isHiddenQuote);
+  if (first === undefined || position.column < first.from) return undefined;
+  let end = texts[last]?.to ?? 0;
+  for (const text of texts.slice(last + 1)) {
+    if (!text.calloutMark && !(text.hanging && text.node.data.trim() === "")) break;
+    end = text.to;
+  }
+  return position.column <= end ? { ...position, column: end } : undefined;
 };
 
 /**

@@ -1,13 +1,15 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
-import { panic } from "@kushi/core/lib/result/index.ts";
 import type { EditorView } from "./index.ts";
 import {
+  charBox,
   lineAt,
   measureLayout,
   mountForTest as mount,
   mouse,
   placeCaret,
+  styleAt,
+  textAt,
   unmountAll,
   ONE_CALL_AT_A_TIME_TIMEOUT_MS,
   whileRunning,
@@ -21,30 +23,6 @@ const INK_QUOTE = "rgb(86, 84, 81)";
 /** `indent` is 1.5em and `marker-gap` 0.5em of the 16px body text. */
 const INDENT = 24;
 const MARKER_GAP = 8;
-
-/** The text node and offset of `column` in `line`. */
-const textAt = (view: EditorView, line: number, column: number): { node: Text; offset: number } => {
-  const walker = document.createTreeWalker(lineAt(view, line), NodeFilter.SHOW_TEXT);
-  let remaining = column;
-  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-    if (node instanceof Text && remaining < node.length) return { node, offset: remaining };
-    remaining -= node.textContent?.length ?? 0;
-  }
-  return panic(`no character at ${line}:${column}`);
-};
-
-/** Where the character at `line`, `column` is drawn (its first box, if it wraps). */
-const charBox = (view: EditorView, line: number, column: number): DOMRect => {
-  const { node, offset } = textAt(view, line, column);
-  const range = document.createRange();
-  range.setStart(node, offset);
-  range.setEnd(node, offset + 1);
-  return range.getClientRects()[0] ?? panic(`nothing drawn at ${line}:${column}`);
-};
-
-/** The computed style of the element the character at `line`, `column` is in. */
-const styleAt = (view: EditorView, line: number, column: number): CSSStyleDeclaration =>
-  getComputedStyle(textAt(view, line, column).node.parentElement ?? panic("no parent"));
 
 /** The left edge of body text: where the text of a line with no indent starts. */
 const marginOf = (view: EditorView): number => view.element.getBoundingClientRect().left;
@@ -111,12 +89,6 @@ describe("quotes", () => {
     expect(line?.links.map(({ from, to }) => line.text.slice(from, to))).toEqual([
       "[連結](https://example.com)",
     ]);
-  });
-
-  test("a callout is drawn as a quote, its [!note] plain text", () => {
-    const view = mount("> [!note] 標題");
-    expect(charBox(view, 0, 2).left).toBeCloseTo(marginOf(view) + INDENT, 0);
-    expect(styleAt(view, 0, 2).color).toBe(INK_QUOTE);
   });
 });
 

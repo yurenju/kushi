@@ -41,6 +41,7 @@ import {
   lineElementsOf,
   onSameRow,
   outsideHiddenSource,
+  afterHiddenCalloutSource,
   readDomSelection,
   touchesHiddenSource,
   writeDomSelection,
@@ -60,6 +61,7 @@ import {
   renderChange,
   renderNote,
   revealFocusInCodeBlock,
+  showCalloutSource,
   showInlineSource,
   showLineMarks,
 } from "./render.ts";
@@ -101,7 +103,7 @@ export type EditorView = {
   readonly showsSelectionSource: () => boolean;
   /**
    * Whether the mouse button is held on the note's text, placing the caret
-   * or dragging a selection. Links and inline marks then stay as they were
+   * or dragging a selection. Links, inline marks and callouts then stay as they were
    * when it went down, whatever the selection reaches, so the text does not
    * move under the pointer; they follow the selection once it is released.
    */
@@ -268,7 +270,9 @@ export const mountEditor = (
   const showSource = () => {
     selectionSourceShown = true;
     showLineMarks(element, state.note, state.selection);
-    if (!pressing) showInlineSource(element, state.selection);
+    if (pressing) return;
+    showCalloutSource(element, state.note, state.selection);
+    showInlineSource(element, state.selection);
   };
 
   /** The browser moved the DOM selection; the model already has it. */
@@ -279,13 +283,28 @@ export const mountEditor = (
     suggestions.update();
   };
 
+  /** Where the caret belongs when it is in the source a callout hides (see `afterHiddenCalloutSource`). */
+  const caretInHiddenCalloutSource = (): Position | undefined =>
+    isCollapsed(state.selection)
+      ? afterHiddenCalloutSource(element, state.selection.focus)
+      : undefined;
+
   /**
    * The browser moved the selection, and the source it reaches is still
    * hidden: takes the ends of the selection that are at a line's start or
-   * end on screen out over the hidden source there.
+   * end on screen out over the hidden source there, and a caret to the
+   * start of the text after the source a callout hides.
    */
   const settleSelection = () => {
     const { anchor, focus } = state.selection;
+    const textStart = caretInHiddenCalloutSource();
+    if (textStart !== undefined) {
+      // Shown even when it is the position the model has: the browser's caret
+      // may be at the end of the hidden `>`, and has to be in the text.
+      state = setSelection(state, caretAt(textStart.line, textStart.column));
+      showSelection();
+      return;
+    }
     const outside: Selection = {
       anchor: outsideHiddenSource(element, anchor),
       focus: outsideHiddenSource(element, focus),
@@ -302,8 +321,9 @@ export const mountEditor = (
   };
 
   /**
-   * Shows the model's selection. Links and inline marks expand before the DOM
-   * selection is written, so it is never put in hidden source.
+   * Shows the model's selection. Links, inline marks and callout titles
+   * expand before the DOM selection is written, so it is never put in hidden
+   * source.
    * With `typed`, it is where typing or deleting text left it, which is what
    * opens the link suggestions.
    */
@@ -536,8 +556,10 @@ export const mountEditor = (
         // selection, or the focus coming back to someone reading elsewhere.
         const moved = selectionPending();
         state = syncedState();
-        // Setting the selection would lose the column ↑ and ↓ come back to.
-        if (vertical || pressing) selectionMoved();
+        // Setting the selection would lose the column ↑ and ↓ come back to,
+        // which matters little in the source a callout hides: it is short, at
+        // the line's start, and ↓ from inside it would stop twice on the line.
+        if (pressing || (vertical && caretInHiddenCalloutSource() === undefined)) selectionMoved();
         else settleSelection();
         if (moved && !pressing) followIfTyped(!pressedLast);
         checkAfterInput([]);

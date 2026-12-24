@@ -12,11 +12,13 @@
  */
 import {
   type BlockPart,
+  calloutsAround,
   describeNoteLine,
   embedsOf,
   type InlineStyle,
   isListLine,
   type LineDescription,
+  linesShowingCalloutSource,
   linesShowingSource,
   orderedRange,
   type Selection,
@@ -36,6 +38,9 @@ import {
 import {
   BOX_CLASSES,
   BULLET_MARK_CLASS,
+  CALLOUT_CLASS,
+  CALLOUT_MARK_CLASS,
+  CALLOUT_SOURCE_ATTRIBUTE,
   EMBED_ONLY_ATTRIBUTE,
   EXPANDED_ATTRIBUTE,
   FIGURE_CLASS,
@@ -117,6 +122,10 @@ export type LineSnapshot = {
    * `- [ ]`, the source of a line of embeds only.
    */
   readonly showsSource: boolean;
+  /** How deep each callout drawn around the line is, outermost first (its `>`s). */
+  readonly callouts: readonly number[];
+  /** Whether the line shows the source its callout hides: its `>`s and, on a title line, `[!type]`. */
+  readonly showsCalloutSource: boolean;
   readonly spans: readonly SpanSnapshot[];
   /** The line's links, in order. */
   readonly links: readonly LinkSnapshot[];
@@ -199,6 +208,11 @@ const lineSnapshotOf = (element: HTMLElement): LineSnapshot => ({
   text: lineTextOf(element),
   kind: kindOf(element),
   showsSource: element.hasAttribute(SOURCE_ATTRIBUTE),
+  callouts: ancestorsOf(element, null)
+    .filter((around) => around.classList.contains(CALLOUT_CLASS))
+    .map((around) => Number(around.getAttribute("data-depth")))
+    .toReversed(),
+  showsCalloutSource: element.hasAttribute(CALLOUT_SOURCE_ATTRIBUTE),
   spans: spansOf(element),
   links: expandingIn(element, LINK_CLASS),
   inlineMarks: expandingIn(element, INLINE_MARK_CLASS),
@@ -212,6 +226,7 @@ const LINE_KINDS: Readonly<Record<LineDescription["kind"], true>> = {
   body: true,
   heading: true,
   quote: true,
+  "callout-title": true,
   "list-item": true,
   task: true,
   "list-continuation": true,
@@ -290,6 +305,7 @@ const ROLE_CLASSES: readonly (readonly [string, SpanRole])[] = [
   [BULLET_MARK_CLASS, "bullet-mark"],
   [TASK_MARK_CLASS, "task-mark"],
   [HANGING_SPACE_CLASS, "hanging-space"],
+  [CALLOUT_MARK_CLASS, "callout-mark"],
 ];
 
 /** Every inline style, in the order a snapshot lists them, with the class that draws it. */
@@ -323,8 +339,8 @@ const stylesOf = (ancestors: readonly Element[]): InlineStyle[] =>
     ancestors.some((element) => element.classList.contains(className)),
   ).map(([style]) => style);
 
-/** The elements between `node` and the line element, nearest first. */
-const ancestorsOf = (node: Node, line: Element): Element[] => {
+/** The elements around `node`, nearest first, up to `line` (not included) or, given null, all. */
+const ancestorsOf = (node: Node, line: Element | null): Element[] => {
   const ancestors: Element[] = [];
   for (let element = node.parentElement; element !== null && element !== line;) {
     ancestors.push(element);
@@ -437,12 +453,14 @@ const expectedInlineMarks = (
 
 /**
  * What line `index` of the view's note should look like on screen, worked
- * out from the model; `showingSource` are the lines that show their source.
+ * out from the model; `showingSource` are the lines that show their source,
+ * `showingCalloutSource` those that show their callout source.
  */
 const expectedLine = (
   view: EditorView,
   index: number,
   showingSource: ReadonlySet<number>,
+  showingCalloutSource: ReadonlySet<number>,
 ): LineSnapshot => {
   const { note, selection } = view.state();
   const description = describeNoteLine(note, index);
@@ -451,6 +469,8 @@ const expectedLine = (
     text: note.lines[index]?.text ?? "",
     kind: expectedKind(description),
     showsSource: showingSource.has(index),
+    callouts: calloutsAround(note, index).map(({ depth }) => depth),
+    showsCalloutSource: showingCalloutSource.has(index),
     spans: expectedSpans(description.spans),
     links: expectedLinks(description.spans, shownFor, index),
     inlineMarks: expectedInlineMarks(description.spans, shownFor, index),
@@ -465,6 +485,8 @@ export type MismatchItem =
   | "text"
   | "kind"
   | "showsSource"
+  | "callouts"
+  | "showsCalloutSource"
   | "spans"
   | "links"
   | "inlineMarks"
@@ -475,6 +497,8 @@ const LINE_ITEMS = [
   "text",
   "kind",
   "showsSource",
+  "callouts",
+  "showsCalloutSource",
   "spans",
   "links",
   "inlineMarks",
@@ -505,7 +529,11 @@ export type CheckScope = "whole" | { readonly lines: readonly number[] };
 const BROWSER_OWNED_ITEMS: ReadonlySet<MismatchItem> = new Set(["text", "spans", "inlineMarks"]);
 
 /** The items that wait for the mouse button to be released (see `EditorView.pressing`). */
-const PRESS_HELD_ITEMS: ReadonlySet<MismatchItem> = new Set(["links", "inlineMarks"]);
+const PRESS_HELD_ITEMS: ReadonlySet<MismatchItem> = new Set([
+  "links",
+  "inlineMarks",
+  "showsCalloutSource",
+]);
 
 /**
  * The model's lines an IME composition in progress is on, if one is: the
@@ -536,7 +564,12 @@ const linesTheSelectionShapes = (
   const lines = [...showingSource];
   for (let line = start.line; line <= end.line; line++) lines.push(line);
   lineElementsOf(view.element).forEach((element, index) => {
-    if (element.matches(`[${SOURCE_ATTRIBUTE}], :has([${EXPANDED_ATTRIBUTE}])`)) lines.push(index);
+    if (
+      element.matches(
+        `[${SOURCE_ATTRIBUTE}], [${CALLOUT_SOURCE_ATTRIBUTE}], :has([${EXPANDED_ATTRIBUTE}])`,
+      )
+    )
+      lines.push(index);
   });
   return lines;
 };
@@ -582,6 +615,9 @@ export const checkConsistency = (view: EditorView, scope: CheckScope = "whole"):
   const showingSource = new Set(
     view.showsSelectionSource() ? linesShowingSource(note, selection) : [],
   );
+  const showingCalloutSource = new Set(
+    view.showsSelectionSource() ? linesShowingCalloutSource(note, selection) : [],
+  );
   const browserOwns = composingLines(view);
   const mismatches: Mismatch[] = [];
   if (expectedCount !== actualCount && browserOwns === undefined) {
@@ -609,7 +645,7 @@ export const checkConsistency = (view: EditorView, scope: CheckScope = "whole"):
   for (const index of lines.toSorted((a, b) => a - b)) {
     const element = elementFor(index);
     if (element === undefined) continue;
-    const expected = expectedLine(view, index, showingSource);
+    const expected = expectedLine(view, index, showingSource, showingCalloutSource);
     const actual = lineSnapshotOf(element);
     for (const item of LINE_ITEMS) {
       if (browserOwns?.has(index) === true && BROWSER_OWNED_ITEMS.has(item)) continue;

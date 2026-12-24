@@ -18,6 +18,8 @@ describe("snapshotOf", () => {
         kind: { kind: "heading", level: 2 },
         // The caret is at the start of the heading.
         showsSource: true,
+        callouts: [],
+        showsCalloutSource: false,
         spans: [
           { from: 0, to: 3, role: "heading-mark", styles: [] },
           { from: 3, to: 5, role: "text", styles: [] },

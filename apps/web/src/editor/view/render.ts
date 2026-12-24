@@ -1,11 +1,17 @@
 import { panic, unreachable } from "@kushi/core/lib/result/index.ts";
 import {
   type BlockLine,
-  describeLine,
+  type Callout,
+  calloutOpeningAt,
+  calloutsAround,
+  type CalloutType,
+  describeNoteLine,
   type Embed,
   embedsOf,
   isListLine,
+  linesShowingCalloutSource,
   linesShowingSource,
+  lineText,
   type NoteText,
   type InlineStyle,
   type LineChange,
@@ -17,9 +23,15 @@ import {
   type Span,
   type TextRange,
 } from "@kushi/core/editor/core/index.ts";
-import { HANGING_ATTRIBUTE, LINE_CLASS, lineElementsOf } from "./dom-position.ts";
+import {
+  CALLOUT_MARK_CLASS,
+  CALLOUT_QUOTE_ATTRIBUTE,
+  HANGING_ATTRIBUTE,
+  LINE_CLASS,
+  lineElementsOf,
+} from "./dom-position.ts";
 
-export { LINE_CLASS } from "./dom-position.ts";
+export { CALLOUT_MARK_CLASS, LINE_CLASS } from "./dom-position.ts";
 
 /**
  * Draws a whole code block, so its lines share one background and scroll
@@ -33,6 +45,41 @@ const CODE_SCROLL_CLASS = "kushi-code-scroll";
 
 /** A code block's copy button, which the editor listens for. */
 export const CODE_COPY_CLASS = "kushi-code-copy";
+
+/**
+ * Draws a whole callout, its lines and the callouts inside it, on one
+ * background (see editor.css). Its `data-depth` is how many `>`s its lines
+ * have at least.
+ */
+export const CALLOUT_CLASS = "kushi-callout";
+
+/**
+ * Set on each line of a callout the selection reaches: the title line shows
+ * its raw source instead of the title, any other line its `>`.
+ */
+export const CALLOUT_SOURCE_ATTRIBUTE = "data-callout-source";
+
+/** Set on a callout's title line of a type that warns: which colour and icon it has. */
+export const CALLOUT_TONE_ATTRIBUTE = "data-callout-tone";
+
+/** The callout types that warn, as Obsidian names them, by how they are drawn. Every other type looks alike. */
+const CALLOUT_TONES: ReadonlyMap<string, "warn" | "danger"> = new Map([
+  ["warning", "warn"],
+  ["caution", "warn"],
+  ["attention", "warn"],
+  ["danger", "danger"],
+  ["error", "danger"],
+  ["failure", "danger"],
+  ["fail", "danger"],
+  ["missing", "danger"],
+  ["bug", "danger"],
+]);
+
+/** What an untitled callout is called: its type's name, the first letter in capitals. */
+export const calloutTypeName = ({ type }: CalloutType): string => {
+  const [first = "", ...rest] = type;
+  return first.toUpperCase() + rest.join("");
+};
 
 /** Holds a heading's raw `#`s, drawn hanging left of the margin (see editor.css). */
 export const HEADING_MARK_CLASS = "kushi-heading-mark";
@@ -242,6 +289,8 @@ const renderSpan = (text: string, span: Span, inCode: boolean): Node => {
     }
     case "link-mark":
       return wrap(raw, [...classes, LINK_MARK_CLASS]);
+    case "callout-mark":
+      return wrap(raw, [CALLOUT_MARK_CLASS]);
     case "link-separator": {
       const element = document.createElement("span");
       element.className = [...classes, LINK_SEPARATOR_CLASS].join(" ");
@@ -345,15 +394,10 @@ const renderBoxes = (
  * line's raw text; the images of its embeds go in an image area that
  * `placeLines` puts right after it. An empty line, or one ending in hanging text, ends in a
  * `<br>` so it has a row's height and the caret can sit on it.
- * `indentUnit` is the note's list indent, and `block` the block the line is
- * in, if any (see `NoteContext`).
  */
-const renderLine = (
-  text: string,
-  indentUnit: number,
-  block: BlockLine | undefined,
-): HTMLElement => {
-  const description = describeLine(text, indentUnit, block);
+const renderLine = (note: NoteText, index: number): HTMLElement => {
+  const text = lineText(note, index);
+  const description = describeNoteLine(note, index);
   const element = document.createElement("div");
   element.className = LINE_CLASS;
   element.dataset["kind"] = description.kind;
@@ -376,7 +420,22 @@ const renderLine = (
     element.dataset["quoteDepth"] = String(quoteDepth);
     element.style.setProperty("--quote-depth", String(quoteDepth));
   }
+  if (description.kind === "callout-title") {
+    const tone = CALLOUT_TONES.get(description.callout.type);
+    if (tone !== undefined) element.setAttribute(CALLOUT_TONE_ATTRIBUTE, tone);
+    if (description.untitled) element.dataset["untitled"] = calloutTypeName(description.callout);
+  }
   if (text !== "") element.append(...renderSpans(text, description.spans));
+  const [callout] = calloutsAround(note, index);
+  if (callout !== undefined) {
+    for (const mark of element.querySelectorAll<HTMLElement>(
+      `.${LINE_MARK_CLASS}[data-hang-level]`,
+    )) {
+      if (Number(mark.dataset["hangLevel"]) >= callout.depth) {
+        mark.setAttribute(CALLOUT_QUOTE_ATTRIBUTE, "");
+      }
+    }
+  }
   // Hanging text is out of the line's flow, so a line that ends in it (such
   // as a bare `#`) needs a <br> too, or it has no height and the next line
   // is drawn over it.
@@ -390,33 +449,51 @@ const renderLine = (
 /** Where `root` keeps the indent unit its lines were drawn with. */
 const INDENT_UNIT_KEY = "indentUnit";
 
-/** The place in a block each line element was drawn for, so a redraw can tell whether it moved. */
-const drawnBlocks = new WeakMap<Element, BlockLine | undefined>();
+/** What a line is drawn by besides its own text and the indent unit. */
+type LinePlace = {
+  readonly block: BlockLine | undefined;
+  /** Whether it is a callout's title. */
+  readonly opensCallout: boolean;
+  /** The depth of the outermost callout it is in. */
+  readonly calloutDepth: number | undefined;
+};
 
-/** Draws line `index` of `note`, remembering the block it was drawn in. */
+const placeOf = (note: NoteText, index: number): LinePlace => ({
+  block: noteContextOf(note).blocks[index],
+  opensCallout: calloutOpeningAt(note, index) !== undefined,
+  calloutDepth: calloutsAround(note, index)[0]?.depth,
+});
+
+const samePlace = (a: LinePlace | undefined, b: LinePlace): boolean =>
+  a !== undefined &&
+  sameBlockLine(a.block, b.block) &&
+  a.opensCallout === b.opensCallout &&
+  a.calloutDepth === b.calloutDepth;
+
+/** The place each line element was drawn for, so a redraw can tell whether it changed. */
+const drawnPlaces = new WeakMap<Element, LinePlace>();
+
+/** Draws line `index` of `note`, remembering the place it was drawn for. */
 const drawLine = (note: NoteText, index: number): HTMLElement => {
-  const { indentUnit, blocks } = noteContextOf(note);
-  const block = blocks[index];
-  const element = renderLine(note.lines[index]?.text ?? "", indentUnit, block);
-  drawnBlocks.set(element, block);
+  const element = renderLine(note, index);
+  drawnPlaces.set(element, placeOf(note, index));
   return element;
 };
 
 /** Draws every line of the note into `root`. */
 export const renderNote = (root: HTMLElement, note: NoteText): void => {
-  const { indentUnit, blocks } = noteContextOf(note);
-  root.dataset[INDENT_UNIT_KEY] = String(indentUnit);
+  root.dataset[INDENT_UNIT_KEY] = String(noteContextOf(note).indentUnit);
   root.replaceChildren();
   placeLines(
     root,
     note.lines.map((_, index) => drawLine(note, index)),
-    blocks,
+    note,
   );
 };
 
 /**
- * Redraws the lines an edit touched, and the lines whose place in a block it
- * changed (typing a closing ``` redraws the lines it encloses). Every other
+ * Redraws the lines an edit touched, and the lines whose place in a block
+ * or a callout it changed (typing a closing ``` redraws the lines it encloses). Every other
  * line element stays as it is. When the edit changed the note's indent unit,
  * every line's level may have changed, so the whole note is redrawn: the
  * price of letting notes indented by two and by four spaces both nest one
@@ -430,8 +507,7 @@ export const renderChange = (
 ): readonly number[] => {
   const { from, removed, inserted } = change;
   if (removed === 0 && inserted === 0) return [];
-  const { indentUnit, blocks } = noteContextOf(note);
-  if (root.dataset[INDENT_UNIT_KEY] !== String(indentUnit)) {
+  if (root.dataset[INDENT_UNIT_KEY] !== String(noteContextOf(note).indentUnit)) {
     renderNote(root, note);
     return note.lines.map((_, index) => index);
   }
@@ -444,56 +520,104 @@ export const renderChange = (
   const lines = note.lines.map((_, index) => {
     const kept =
       index < from ? old[index] : index >= from + inserted ? old[index - shift] : undefined;
-    if (kept !== undefined && sameBlockLine(drawnBlocks.get(kept), blocks[index])) return kept;
+    if (kept !== undefined && samePlace(drawnPlaces.get(kept), placeOf(note, index))) return kept;
     drawn.push(index);
     return drawLine(note, index);
   });
-  placeLines(root, lines, blocks);
+  placeLines(root, lines, note);
   return drawn;
 };
 
 /**
- * Makes `root` draw `lines` in order: each code block's lines, from its
- * opening to its closing line, inside one block element, and every other
- * line directly in `root`. `blocks` says which block each line is in.
- * Elements already in place are not moved, so the browser lays out again
- * only what changed.
+ * Makes `root` draw `lines`, the line elements of `note`, in order: each
+ * code block's lines, from its opening to its closing line, inside one block
+ * element, each callout's inside one callout element, and every other line
+ * directly in `root`. Elements already in place are not moved, so the
+ * browser lays out again only what changed.
  */
-const placeLines = (
-  root: HTMLElement,
-  lines: readonly HTMLElement[],
-  blocks: readonly (BlockLine | undefined)[],
-): void => {
-  const items: HTMLElement[] = [];
+const placeLines = (root: HTMLElement, lines: readonly HTMLElement[], note: NoteText): void => {
+  const { blocks } = noteContextOf(note);
   const reused = new Set<Element>();
-  for (let index = 0; index < lines.length; index++) {
-    const line = lines[index] ?? panic(`no line ${index}`);
-    const block = blocks[index];
-    if (block?.block !== "code-block" || block.part !== "open") {
-      items.push(line);
-      const figures = figuresOf.get(line);
-      if (figures !== undefined) items.push(figures);
-      continue;
+  /**
+   * The element of `className` that one of `elements` is in already, if it
+   * `fits` and is not taken yet, so a block or callout keeps its element.
+   */
+  const existingAround = (
+    elements: readonly HTMLElement[],
+    className: string,
+    fits: (element: HTMLElement) => boolean = () => true,
+  ): HTMLElement | undefined => {
+    for (const element of elements) {
+      const around = element.closest<HTMLElement>(`.${className}`);
+      if (around !== null && !reused.has(around) && fits(around)) return around;
     }
-    let close = index + 1;
-    while (close < lines.length && blocks[close]?.part !== "close") close++;
-    if (close === lines.length)
-      panic(`the code block opening at line ${index} has no closing line`);
-    const blockLines = lines.slice(index, close + 1);
-    // Keep the block element one of these lines is already in, if any.
-    const existing = blockLines
-      .map((element) => element.closest<HTMLElement>(`.${CODE_BLOCK_CLASS}`))
-      .find((element) => element !== null && !reused.has(element));
-    const codeBlock = existing ?? createCodeBlock();
+    return undefined;
+  };
+
+  const placedCodeBlock = (blockLines: readonly HTMLElement[]): HTMLElement => {
+    const codeBlock = existingAround(blockLines, CODE_BLOCK_CLASS) ?? createCodeBlock();
     reused.add(codeBlock);
     const scroller =
       codeBlock.querySelector<HTMLElement>(`.${CODE_SCROLL_CLASS}`) ??
       panic("a code block has no scroller");
     placeChildren(scroller, blockLines);
-    items.push(codeBlock);
-    index = close;
-  }
-  placeChildren(root, items);
+    return codeBlock;
+  };
+
+  const placedCallout = (callout: Callout, nesting: number): HTMLElement => {
+    const depth = String(callout.depth);
+    const element =
+      existingAround(
+        lines.slice(callout.from, callout.to + 1),
+        CALLOUT_CLASS,
+        (around) => around.dataset["depth"] === depth,
+      ) ?? createCallout(callout);
+    reused.add(element);
+    placeChildren(element, itemsFrom(callout.from, callout.to, nesting + 1));
+    return element;
+  };
+
+  /**
+   * What draws lines `from` to `to`, all of them inside the same `nesting`
+   * callouts: their elements, or those of the blocks and callouts they are in.
+   */
+  const itemsFrom = (from: number, to: number, nesting: number): HTMLElement[] => {
+    const items: HTMLElement[] = [];
+    for (let index = from; index <= to; index++) {
+      const callout = calloutsAround(note, index)[nesting];
+      if (callout !== undefined) {
+        items.push(placedCallout(callout, nesting));
+        index = callout.to;
+        continue;
+      }
+      const line = lines[index] ?? panic(`no line ${index}`);
+      const block = blocks[index];
+      if (block?.block !== "code-block" || block.part !== "open") {
+        items.push(line);
+        const figures = figuresOf.get(line);
+        if (figures !== undefined) items.push(figures);
+        continue;
+      }
+      let close = index + 1;
+      while (close < lines.length && blocks[close]?.part !== "close") close++;
+      if (close === lines.length)
+        panic(`the code block opening at line ${index} has no closing line`);
+      items.push(placedCodeBlock(lines.slice(index, close + 1)));
+      index = close;
+    }
+    return items;
+  };
+
+  placeChildren(root, itemsFrom(0, lines.length - 1, 0));
+};
+
+/** An empty callout element, for a callout as deep as `callout`. */
+const createCallout = ({ depth }: Callout): HTMLElement => {
+  const element = document.createElement("div");
+  element.className = CALLOUT_CLASS;
+  element.dataset["depth"] = String(depth);
+  element.style.setProperty("--callout-depth", String(depth));
+  return element;
 };
 
 /** An empty code block element: a scroller for its lines and the copy button. */
@@ -577,6 +701,23 @@ export const revealFocusInCodeBlock = (root: HTMLElement): void => {
   const padding = parseFloat(getComputedStyle(scroller).paddingInlineEnd) || 0;
   if (rect.right > view.right - padding) scroller.scrollLeft += rect.right - view.right + padding;
   else if (rect.left < view.left + padding) scroller.scrollLeft -= view.left + padding - rect.left;
+};
+
+/**
+ * Shows the source of each line of a callout the selection reaches: the
+ * title line's `[!type]` with its `>`, and any other line's `>`.
+ */
+export const showCalloutSource = (
+  root: HTMLElement,
+  note: NoteText,
+  selection: Selection,
+): void => {
+  const lineElements = lineElementsOf(root);
+  const lines = linesShowingCalloutSource(note, selection);
+  const elements = lines.map(
+    (line) => lineElements[line] ?? panic(`the editor has no line ${line}`),
+  );
+  markLines(root, CALLOUT_SOURCE_ATTRIBUTE, new Set(elements));
 };
 
 /** Every element that expands while the selection touches its range. */

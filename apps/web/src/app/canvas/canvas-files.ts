@@ -1,7 +1,7 @@
 /** The files of the vault a canvas (白板) shows. */
 import { createContext, useContext, useSyncExternalStore } from "react";
-import type { VaultFiles } from "@kushi/core/core/links/index.ts";
-import { nfc, type NotePath, type Vault } from "@kushi/core/core/vault/index.ts";
+import { vaultFileAt } from "@kushi/core/core/canvas/index.ts";
+import type { NotePath, Vault } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { remoteOf } from "../../adapters/remote-vault.ts";
 import type { ComingBack } from "../vault/coming-back.ts";
@@ -24,11 +24,6 @@ export type CardContent =
   | "offline"
   | "missing"
   | "failed";
-
-/** The file a canvas writes as `file`, a path from the vault's root, found as a link finds it: case aside. */
-export const vaultFileAt = (files: VaultFiles, file: string): NotePath | undefined =>
-  files.linkIndex.byPath.get(file.toLowerCase()) ??
-  files.linkIndex.byPath.get(nfc(file).toLowerCase());
 
 /** Whether a file a canvas names is in the vault; `unknown` while the vault is first listed. */
 export type FoundFile = NotePath | "missing" | "unknown";

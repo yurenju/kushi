@@ -95,6 +95,7 @@ import {
   serverCapabilities,
   type ServerVault,
   type ServerVersion,
+  exceededEditLimit,
   exceededLimit,
   SIZE_LIMITS,
   type SizeLimits,
@@ -1761,7 +1762,7 @@ export const kushiServerAdapter = (
       },
       writeNote: async (path, text, expected) => {
         // Over the limit, the server would refuse it, now or once sent: it never waits.
-        const limit = exceededLimit(path, encodeUtf8(text), limits);
+        const limit = exceededEditLimit(path, encodeUtf8(text), limits);
         if (limit !== undefined) return err(new NoteTooLarge(path, limit));
         await upToDate();
         /** Sent now with no answer: the server may have it. */
@@ -2096,7 +2097,10 @@ export const kushiServerAdapter = (
           const moved = await move(asked, from, to, { links: "rewrite" });
           return moved._tag === "Err"
             ? moved
-            : ok({ rewritten: moved.value.rewritten.map((note) => note.path) });
+            : ok({
+                rewritten: moved.value.rewritten.map((note) => note.path),
+                notRewritten: moved.value.notRewritten ?? [],
+              });
         },
       },
     };

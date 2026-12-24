@@ -24,6 +24,7 @@ import {
   FileNotFound,
   isInDotEntry,
   isInTrash,
+  isCanvas,
   isNote,
   isWithin,
   movedAlong,
@@ -51,7 +52,7 @@ import {
 } from "@kushi/core/lib/result/index.ts";
 import { sha256Hex } from "@kushi/core/lib/sha256/index.ts";
 import { decodeUtf8, encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
-import { linkNamesIn, type MovePlan } from "@kushi/core/editor/core/index.ts";
+import { linkNamesIn, type MovePlan, rewriteLinks } from "@kushi/core/editor/core/index.ts";
 import {
   type Changes,
   type Cursor,
@@ -1260,7 +1261,7 @@ export const localCopyAdapter = (
       : changed(path, await files.writeNote(path, redone, version));
   };
 
-  /** The files at or inside `from`, or notes whose links `plan` changes, with changes not on the server. */
+  /** The files at or inside `from`, or notes and canvases whose links `plan` changes, with changes not on the server. */
   const unsentFor = async (
     opened: LocalFolder,
     plan: MovePlan,
@@ -1278,12 +1279,14 @@ export const localCopyAdapter = (
       if (path._tag === "Err") continue;
       const here = nfc(path.value);
       if (isWithin(here, from)) return here;
-      if (!isNote(here)) continue;
+      if (!isNote(here) && !isCanvas(here)) continue;
       const read = await opened.read(here);
       const text = read._tag === "Ok" ? decodeUtf8(read.value) : read;
-      if (text._tag === "Ok" && [...linkNamesIn(text.value)].some((name) => names.has(name))) {
-        return here;
-      }
+      if (text._tag === "Err") continue;
+      const isChanged = isCanvas(here)
+        ? rewriteLinks(plan, [{ path: here, text: text.value }]).length > 0
+        : [...linkNamesIn(text.value)].some((name) => names.has(name));
+      if (isChanged) return here;
     }
     return undefined;
   };
@@ -1368,7 +1371,7 @@ export const localCopyAdapter = (
         if (moved.error._tag === "ServerUnreachable") lostServer();
         return yield* fail(moveFailed(from, moved.error));
       }
-      const { rewritten } = moved.value;
+      const { rewritten, notRewritten = [] } = moved.value;
       if (source !== undefined) {
         const hash = source.kind === "file" ? source.hash : undefined;
         await followMove(opened, move, hash, plan, rewritten);
@@ -1376,7 +1379,7 @@ export const localCopyAdapter = (
       // Renamed already, whether this sync gets through or not.
       asking.add("move");
       syncEnded(await syncOnce(log.start()));
-      return { rewritten: rewritten.map((note) => note.path) };
+      return { rewritten: rewritten.map((note) => note.path), notRewritten };
     });
 
   /**

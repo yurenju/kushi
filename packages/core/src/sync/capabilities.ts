@@ -22,8 +22,13 @@ import type {
 /** Why a move done by the server failed. */
 export type ServerMoveError = AlreadyExists | ChangedOutside | FileNotFound | VaultAccessFailed;
 
-/** What a rename with links did: the notes whose links it rewrote, at their paths after it. */
-export type Relinked = { readonly rewritten: readonly NotePath[] };
+/** What a rename with links did, each file at its path after it. */
+export type Relinked = {
+  /** The notes whose links it rewrote, and the canvases (白板) that show what moved. */
+  readonly rewritten: readonly NotePath[];
+  /** The canvases that may still name a file by its old path, as they could not be rewritten. */
+  readonly notRewritten: readonly NotePath[];
+};
 
 /** A note as read in a batch. */
 export type BatchNote = {
@@ -56,7 +61,8 @@ export type ExtendedCapabilities = {
   readonly moveFolder: (from: NotePath, to: NotePath) => AsyncResult<void, ServerMoveError>;
   /**
    * Renames or moves a note, an attachment or a folder and rewrites the
-   * links the move changes in every note (ADR 0009), all on the server in
+   * links the move changes in every note, and the files canvases show
+   * (ADR 0009), all on the server in
    * one transaction (伺服器端改名並改寫連結). `beforeMove` is called at most
    * once, as late as it can be with what it writes still sent before the
    * move: the editors on what moves stop writing then. A rename refused

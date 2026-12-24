@@ -8,7 +8,7 @@ import {
   childPath,
   type FileVersion,
   folderOf,
-  isNote,
+  canOpen,
   isWithin,
   nameOf,
   type NotePath,
@@ -220,7 +220,7 @@ export const createRenamedNotes = (): RenamedNotes => {
       const before = new Map([...plan.moves].map(([from, to]) => [to, from]));
       const touched = new Set(
         [...paths, ...plan.moves.values()].filter(
-          (path) => isNote(path) && !changedThere.has(path),
+          (path) => canOpen(path) && !changedThere.has(path),
         ),
       );
       const next = [...touched].flatMap((after): [string, Renamed][] => {

@@ -687,6 +687,38 @@ describe("a note whose links the server rewrote", () => {
   });
 });
 
+describe("a canvas (白板) whose files the server renamed", () => {
+  const board = (file: string, x: number) =>
+    `{"nodes":[{"id":"n","type":"file","file":"${file}","x":${x}}]}`;
+
+  test("saved as it was read before, with a change, gets the new path, and is kept once", async () => {
+    const server = createMemoryServerVault({
+      files: { "想法.md": "", "板.canvas": board("想法.md", 1), "壞.canvas": '{"file":"想法.md"' },
+    });
+    const { vault, capabilities } = kushiServerAdapter("筆記", server);
+    await vault.listTree();
+    const read = await vault.readNote(notePath("板.canvas"));
+    if (read._tag === "Err") return panic("板.canvas is not readable");
+    const rename = capabilities.renameWithLinks ?? panic("no rename");
+
+    expect(await rename(notePath("想法.md"), notePath("靈感.md"))).toEqual(
+      ok({ rewritten: ["板.canvas"], notRewritten: ["壞.canvas"] }),
+    );
+    const written = await vault.writeNote(
+      notePath("板.canvas"),
+      board("想法.md", 2),
+      read.value.version,
+    );
+
+    expect(written._tag).toBe("Ok");
+    const there = await server.read(notePath("板.canvas"));
+    expect(there._tag === "Ok" && new TextDecoder().decode(there.value.content)).toBe(
+      board("靈感.md", 2),
+    );
+    return undefined;
+  });
+});
+
 describe("a vault whose server no longer knows the cursor", () => {
   test("is listed again from scratch", async () => {
     const server = createMemoryServerVault({ files: { "a.md": "一" } });
@@ -828,6 +860,22 @@ describe("a note over the size limit of a Kushi server", () => {
     const written = await vault.writeNote(notePath("a.md"), tooLarge, read.value.version);
 
     expect(written).toEqual(err(new NoteTooLarge(notePath("a.md"), 30)));
+    return undefined;
+  });
+
+  test("a canvas is held to it as well, for each save of a larger one would stay in R2; one that large is read", async () => {
+    const memory = createMemoryServerVault({ files: { "板.canvas": tooLarge } }, { limits });
+    const { vault } = kushiServerAdapter("筆記", memory, { limits });
+    const path = notePath("板.canvas");
+    const read = await vault.readNote(path);
+    if (read._tag === "Err") return panic("板.canvas is not readable");
+    expect(read.value.text).toBe(tooLarge);
+
+    const { version } = read.value;
+    expect(await vault.writeNote(path, `${tooLarge}。`, version)).toEqual(
+      err(new NoteTooLarge(path, 30)),
+    );
+    expect((await vault.writeNote(path, "{}", version))._tag).toBe("Ok");
     return undefined;
   });
 

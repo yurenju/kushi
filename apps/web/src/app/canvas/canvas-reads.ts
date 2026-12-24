@@ -4,7 +4,13 @@
  * is not read, and nothing here is ever written.
  */
 import { createContext, useCallback, useContext, useState, useSyncExternalStore } from "react";
-import { type CanvasNode, isCard, nodesIn, shownArea } from "@kushi/core/core/canvas/index.ts";
+import {
+  type CanvasNode,
+  isCard,
+  nodesIn,
+  shownArea,
+  vaultFileAt,
+} from "@kushi/core/core/canvas/index.ts";
 import type { VaultFiles } from "@kushi/core/core/links/index.ts";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { isNote, type NotePath, type Vault } from "@kushi/core/core/vault/index.ts";
@@ -21,7 +27,7 @@ import {
 import type { OpenNotes } from "../vault/open-notes.ts";
 import type { ReadsByVersion } from "../vault/reads-by-version.ts";
 import type { VaultListing } from "../vault/vault-listing.ts";
-import { vaultFileAt, onReadAgain } from "./canvas-files.ts";
+import { onReadAgain } from "./canvas-files.ts";
 import type { CanvasStore } from "./canvas-store.ts";
 import { createDrawQueue, type DrawQueue } from "./draw-queue.ts";
 import { createImageReads, type ImageReads } from "./image-reads.ts";

@@ -1,13 +1,16 @@
 /**
- * Moving files with the links to them rewritten (ADR 0009): every note is
- * read, the files move, and each note whose links the move changes is
+ * Moving files with the links to them rewritten (ADR 0009): every note and
+ * canvas (白板) is
+ * read, the files move, and each whose links the move changes is
  * written back with them pointing where they pointed before. Only
  * `readNote`, the move and `writeNote` are used, no transaction across
  * files, so the same steps work against a remote vault.
  */
 import { filesAfterMoves, type VaultFiles } from "@kushi/core/core/links/index.ts";
 import {
+  canOpen,
   type CreateFolderError,
+  isCanvas,
   isNote,
   type MoveError,
   type MoveFolderError,
@@ -25,7 +28,11 @@ import {
   rewriteLinks,
 } from "@kushi/core/editor/core/index.ts";
 import { type AsyncResult, err, gen, ok, type Result } from "@kushi/core/lib/result/index.ts";
-import type { ExtendedCapabilities, ServerMoveError } from "@kushi/core/sync/index.ts";
+import {
+  type ExtendedCapabilities,
+  rewriteCanvases,
+  type ServerMoveError,
+} from "@kushi/core/sync/index.ts";
 import type { OpenNote } from "./open-notes.ts";
 import { type ReadNote, readNotes } from "./reading-notes.ts";
 
@@ -86,9 +93,11 @@ export type Rewritten = {
   readonly moved: Moves;
   /** Why the move stopped partway; undefined when every file moved. */
   readonly stopped: PartlyMoved | undefined;
-  /** How many notes had their links rewritten. */
+  /** How many notes and canvases had their links rewritten. */
   readonly rewritten: number;
-  /** The notes, at their paths after the move, whose links could not be read or written. */
+  /** How many of them are canvases. */
+  readonly rewrittenCanvases: number;
+  /** The notes and canvases, at their paths after the move, whose links could not be read or written. */
   readonly notRewritten: readonly NotePath[];
 };
 
@@ -101,6 +110,15 @@ const movedBy = (
   const { error } = move;
   return error._tag === "PartlyMoved" ? ok({ moved: error.moved, stopped: error }) : err(error);
 };
+
+/** The canvases at `paths`, which are not UTF-8, for `rewriteCanvases` to say which may name what moves. */
+const bytesOf = async (vault: Vault, paths: readonly NotePath[]) =>
+  Promise.all(
+    paths.map(async (path) => {
+      const read = await vault.readBytes(path);
+      return { path, content: read._tag === "Ok" ? read.value : undefined };
+    }),
+  );
 
 /**
  * Rewrites the links of the notes of `notes` open in an editor there, in
@@ -129,7 +147,7 @@ const rewriteInEditors = (
 
 /**
  * Moves files (`move`) and rewrites the links a move changes in every
- * note. The notes are read before the move; a move that fails rewrites
+ * note, and the files canvases show. The notes are read before the move; a move that fails rewrites
  * nothing, and one that stops partway rewrites the links the files that
  * moved change. Each rewrite is written to the note's path after the move,
  * only if it is still the version read, else on the note read again.
@@ -146,11 +164,12 @@ export const moveRewritingLinks = async (
   linked: LinkedMove,
 ): AsyncResult<Rewritten, CreateFolderError | MoveError> => {
   const { vault, files, moves, editorAt } = linked;
-  const paths = files.targets.map((target) => target.path).filter(isNote);
+  const paths = files.targets.map((target) => target.path).filter(canOpen);
   const reading = (done: number) =>
     linked.onProgress({ stage: "reading", done, total: paths.length });
   reading(0);
-  const { notes, unread } = await readNotes(vault, paths, { onRead: reading });
+  const { notes, unread, notText } = await readNotes(vault, paths, { onRead: reading });
+  const notTextCanvases = await bytesOf(vault, notText.filter(isCanvas));
   const movingEditors = [...moves.keys()].flatMap((from) => {
     const editor = editorAt(from);
     return editor === undefined ? [] : [{ from, editor }];
@@ -173,15 +192,25 @@ export const moveRewritingLinks = async (
   const writing = (count: number) =>
     linked.onProgress({ stage: "writing", done: count, total: withRewrites.length });
   let { rewritten } = inEditors;
-  const notRewritten = unread.map((path) => moved.get(path) ?? path);
+  let rewrittenCanvases = 0;
+  const canvases = notes.flatMap(({ path, text }) =>
+    isCanvas(path) ? [{ path, content: text }] : [],
+  );
+  const notRewritten = [
+    ...unread.map((path) => moved.get(path) ?? path),
+    ...rewriteCanvases(plan, [...canvases, ...notTextCanvases]).notRewritten,
+  ];
   for (const [index, note] of withRewrites.entries()) {
     writing(index);
     const written = await writeRewrite(vault, plan, note);
     if (written._tag === "Err") notRewritten.push(moved.get(note.path) ?? note.path);
-    else if (written.value === "Written") rewritten += 1;
+    else if (written.value === "Written") {
+      rewritten += 1;
+      if (isCanvas(note.path)) rewrittenCanvases += 1;
+    }
   }
   writing(withRewrites.length);
-  return ok({ moved, stopped, rewritten, notRewritten });
+  return ok({ moved, stopped, rewritten, rewrittenCanvases, notRewritten });
 };
 
 /** What moving files with the server rewriting their links needs. */
@@ -237,6 +266,7 @@ export const moveOnServerRewritingLinks = async (
     moved: moves,
     stopped: undefined,
     rewritten: renamed.value.rewritten.length,
-    notRewritten: [],
+    rewrittenCanvases: renamed.value.rewritten.filter(isCanvas).length,
+    notRewritten: renamed.value.notRewritten,
   });
 };

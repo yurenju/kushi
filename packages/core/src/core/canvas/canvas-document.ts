@@ -339,7 +339,11 @@ const written = (fields: readonly Field[], style?: ObjectStyle): string =>
 
 // Steps -----------------------------------------------------------------------------
 
-/** One field an edit sets, as JSON, undefined for none: what it was, and what it is to be. */
+/**
+ * One field an edit sets, as JSON, undefined for none: what it was, and what
+ * it is to be. The two are the same for one that stays, but is one value with
+ * another that changes.
+ */
 type FieldStep = {
   readonly key: string;
   readonly was: string | undefined;
@@ -489,6 +493,21 @@ const isSameValue = (one: string | undefined, other: string | undefined): boolea
   one === other ||
   (one !== undefined && other !== undefined && isSameJson(valueOf(one), valueOf(other)));
 
+/**
+ * The fields that are one value together: where a node is and how large, and
+ * each end of an edge. Changed elsewhere in one of them, putting back another
+ * would make a place, or an end, nobody chose.
+ */
+const WHOLES = [
+  ["x", "y", "width", "height"],
+  ["fromNode", "fromSide", "fromEnd"],
+  ["toNode", "toSide", "toEnd"],
+];
+
+/** The fields `key` is one value with, itself among them: alone, for most. */
+const wholeOf = (key: string): readonly string[] =>
+  WHOLES.find((keys) => keys.includes(key)) ?? [key];
+
 const setFields = (
   pieces: Pieces,
   { list: name, id, fields }: Extract<Step, { type: "set" }>,
@@ -499,17 +518,20 @@ const setFields = (
   if (entry === undefined) return misfit();
   let { raw } = entry;
   const back: FieldStep[] = [];
-  for (const { key, was, now } of fields) {
-    const is = memberOf(raw, key);
+  for (const whole of Map.groupBy(fields, ({ key }) => wholeOf(key)[0]).values()) {
+    const found = whole.map((field) => ({ ...field, is: memberOf(raw, field.key) }));
     // So elsewhere already.
-    if (isSameValue(is, now)) continue;
-    if (!isSameValue(is, was)) return misfit();
-    if ((key === "fromNode" || key === "toNode") && now !== undefined) {
-      const end = valueOf(now);
-      if (typeof end !== "string" || !hasNode(pieces, end)) return misfit();
+    if (found.every(({ is, now }) => isSameValue(is, now))) continue;
+    if (!found.every(({ is, was }) => isSameValue(is, was))) return misfit();
+    for (const { key, now, is } of found) {
+      back.push({ key, was: now, now: is });
+      if (isSameValue(is, now)) continue;
+      if ((key === "fromNode" || key === "toNode") && now !== undefined) {
+        const end = valueOf(now);
+        if (typeof end !== "string" || !hasNode(pieces, end)) return misfit();
+      }
+      raw = withMember(raw, key, now);
     }
-    raw = withMember(raw, key, now);
-    back.push({ key, was: now, now: is });
   }
   const made = entryOf(name, entry.lead, raw, valueOf(raw));
   // It could not be read any more, and would be gone from the canvas.
@@ -536,12 +558,25 @@ const stepOn = (pieces: Pieces, step: Step): Result<Stepped, EditDoesNotFit> => 
 
 // Edits as steps ----------------------------------------------------------------------
 
-/** Those of `fields` that say something else than `entry` does. */
-const changing = (entry: Entry, fields: readonly Field[]): readonly FieldStep[] =>
-  fields.flatMap(([key, now]) => {
+/**
+ * Those of `fields` that say something else than `entry` does, with the
+ * others each is one value with (`wholeOf`), which stay as they are.
+ */
+const changing = (entry: Entry, fields: readonly Field[]): readonly FieldStep[] => {
+  const changed = fields.flatMap(([key, now]): FieldStep[] => {
     const was = memberOf(entry.raw, key);
     return isSameValue(was, now) ? [] : [{ key, was, now }];
   });
+  const keys = new Set(changed.map(({ key }) => key));
+  const beside = new Set([...keys].flatMap(wholeOf).filter((key) => !keys.has(key)));
+  return [
+    ...changed,
+    ...[...beside].map((key) => {
+      const is = memberOf(entry.raw, key);
+      return { key, was: is, now: is };
+    }),
+  ];
+};
 
 const holds = (outer: Rect, inner: Rect): boolean =>
   outer.x <= inner.x &&
@@ -739,7 +774,7 @@ export const editDocument = (
  * file is what it was, byte for byte. Once something else changed the file,
  * only what the change did is taken back, and nothing at all
  * (EditDoesNotFit) where another change has been made to the same thing
- * since. Its own `undo` does the change again (重做).
+ * since: a field, or a node's place and size together, or an end of an edge. Its own `undo` does the change again (重做).
  */
 export const undoEdit = (
   document: CanvasDocument,

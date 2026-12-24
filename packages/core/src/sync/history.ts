@@ -16,6 +16,13 @@ export const HISTORY_STEP_MS = 10 * 60 * 1000;
  */
 const TASK_STORE_STEP_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * How long a history version of a canvas (白板) takes writes from the same
+ * device: longer than a note's, as each holds the whole canvas, often
+ * hundreds of KB, and one is drawn on for hours.
+ */
+const CANVAS_STEP_MS = 60 * 60 * 1000;
+
 /** How long an attachment's old versions, a canvas's (白板) and the task store's, and a deleted file in the trash, are kept. */
 export const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -27,19 +34,23 @@ export type NewestVersion = {
   readonly device: string;
   /** The hash of its content. */
   readonly hash: ContentHash;
+  /** Whether it was saved as a file whose old text goes (`forgetsOldText`). */
+  readonly passing: boolean;
 };
 
 /**
  * Whether a write to `path` by `device` at `now` starts a new history version,
  * rather than replacing the newest one: when there is none, when it started
- * more than ten minutes ago, or when another device wrote it. So typing with
- * autosave keeps one version per ten minutes, not one per save. The task
+ * more than ten minutes ago (a canvas's: an hour), or when another device
+ * wrote it. So typing with autosave keeps one version per ten minutes, not
+ * one per save. The task
  * store starts one a day at most: it is written with every task ticked, on
  * any device, and keeps the history of each task itself.
  *
  * A newest version that does not hold what is written over, whose hash is
  * `over`, is another file's, deleted from here before this one was moved in:
- * it is never replaced.
+ * it is never replaced. Nor is a version that was a note's, by a canvas (白板)
+ * the note was renamed to: a note's versions stay.
  */
 export const startsNewVersion = (
   path: string,
@@ -51,13 +62,15 @@ export const startsNewVersion = (
   if (newest === undefined || newest.hash !== over) return true;
   const age = now - newest.startedAt;
   if (path === taskStorePath) return age >= TASK_STORE_STEP_MS;
-  return newest.device !== device || age >= HISTORY_STEP_MS;
+  if (isCanvas(path) && !newest.passing) return true;
+  return newest.device !== device || age >= (isCanvas(path) ? CANVAS_STEP_MS : HISTORY_STEP_MS);
 };
 
 /**
  * Whether the old versions of the file at `path` are kept only as long as an
  * attachment's (`KEPT_MS`), though they are text: those of the files Kushi
- * itself writes again and again. A note's stay for good.
+ * itself writes again and again. A note's stay for good, also once it is
+ * renamed to such a file: only versions saved while it was one (`passing`) go.
  */
 export const forgetsOldText = (path: string): boolean => path === taskStorePath || isCanvas(path);
 

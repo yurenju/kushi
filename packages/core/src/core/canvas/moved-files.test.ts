@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { encodeUtf8 } from "../../lib/utf8/index.ts";
 import { vaultFilesOfPaths } from "../links/index.ts";
 import { notePath } from "../vault/vault-contract.ts";
 import { canvasAfterMove, namesUnreadably } from "./index.ts";
@@ -65,5 +66,32 @@ describe("the files a canvas names, when they move", () => {
     expect(namesUnreadably(broken, moving(["c.md"], { "c.md": "b.md" }))).toBe(false);
     const empty = '{"metadata":"想法.md"}';
     expect(namesUnreadably(empty, moving(["想法.md"], { "想法.md": "b.md" }))).toBe(false);
+  });
+
+  const bytes = (text: string) => new Uint8Array([...encodeUtf8(text), 0xe9, 0xff]);
+
+  test.each([
+    ["with its slashes escaped", String.raw`{"file":"日記\/Ideas é.md",}`],
+    ["as escapes", String.raw`{"file":"\u65e5\u8A18\/Id\u0065as \u00e9.md",}`],
+    ["after an escaped backslash", String.raw`{"text":"\\u65e5","file":"日記/Ideas é.md",}`],
+    ["in another case", `{"file":"日記/IDEAS É.MD",}`],
+    ["decomposed", `{"file":"日記/Ideas e\u0301.md",}`],
+  ])("one that cannot be read is known to name a file %s", (_, text) => {
+    const files = ["日記/Ideas é.md", "日記/b.md", "c.md"];
+    const alone = moving(files, { "日記/Ideas é.md": "b.md" });
+    const folder = moving(files, { "日記/Ideas é.md": "舊/a.md", "日記/b.md": "舊/b.md" });
+    const other = moving(files, { "c.md": "d.md" });
+    for (const content of [text, bytes(text)]) {
+      expect(namesUnreadably(content, alone)).toBe(true);
+      expect(namesUnreadably(content, folder)).toBe(true);
+      expect(namesUnreadably(content, other)).toBe(false);
+    }
+  });
+
+  test("files moving from more than one folder are each looked for", () => {
+    const files = ["a.md", "日記/b.md", "c.md"];
+    const two = moving(files, { "a.md": "x.md", "日記/b.md": "b.md" });
+    expect(namesUnreadably('{"file":"日記/b.md",}', two)).toBe(true);
+    expect(namesUnreadably('{"file":"c.md",}', two)).toBe(false);
   });
 });

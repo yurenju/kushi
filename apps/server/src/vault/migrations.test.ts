@@ -191,12 +191,13 @@ describe("the key for path tokens (路徑代號)", () => {
           (table) => sql.exec(`SELECT * FROM ${table}`).toArray(),
         ),
       );
+    const before = await everything();
     await runInDurableObject(vault, (_vault, { storage }) => {
-      // Undo the step: back to the schema the vault had before.
+      // Undo the steps since: back to the schema the vault had before.
       storage.sql.exec("DROP TABLE path_key");
+      storage.sql.exec("ALTER TABLE history DROP COLUMN passing");
       storage.sql.exec("UPDATE schema_version SET version = ?", BEFORE.length);
     });
-    const before = await everything();
     expect(before.flat().length).toBeGreaterThan(5);
 
     await evictDurableObject(vault);
@@ -294,5 +295,41 @@ describe("the indexes of notes only", () => {
       sql.exec("SELECT source FROM links").toArray(),
     ]);
     expect(indexed).toEqual([[{ path: "a.md" }], [{ source: "a.md" }]]);
+  });
+});
+
+describe("the versions that pass (30 days)", () => {
+  test("those a vault held at a canvas's path as text were a note's, and stay; the task store's go", async () => {
+    const vault = newVault();
+    const old = Date.now() - 40 * 24 * 60 * 60 * 1000;
+    await runInDurableObject(vault, (_vault, state) => {
+      wipe(state.storage);
+      migrate(state.storage, VAULT_MIGRATIONS.slice(0, 11));
+      const { sql } = state.storage;
+      for (const path of ["點子.canvas", ".kushi/tasks.json"]) {
+        sql.exec(
+          "INSERT INTO files (path, kind, version, hash, text, modified_at) VALUES (?, 'file', 'v', 'h2', '二', 0)",
+          path,
+        );
+        for (const at of [1, 2]) {
+          sql.exec(
+            "INSERT INTO history (path, started_at, saved_at, device, hash, text) VALUES (?, ?, ?, '', ?, ?)",
+            path,
+            old + at,
+            old + at,
+            `h${at}`,
+            at === 1 ? "一" : "二",
+          );
+        }
+      }
+    });
+
+    await evictDurableObject(vault);
+
+    const countOf = async (raw: string) => {
+      const history = await vault.history(notePath(raw));
+      return history._tag === "Ok" ? history.value.length : undefined;
+    };
+    expect([await countOf("點子.canvas"), await countOf(".kushi/tasks.json")]).toEqual([2, 1]);
   });
 });

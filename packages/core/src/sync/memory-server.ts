@@ -54,13 +54,14 @@ import {
   startsNewVersion,
 } from "./history.ts";
 import {
+  byPath,
   canvasContent,
   type CanvasToCheck,
-  largeCanvasLimit,
   namesAMoveChanges,
   notesMovedBy,
   planServerMove,
   rewriteCanvases,
+  roomForCanvases,
 } from "./server-move.ts";
 import { canHaveThumbnail, THUMBNAIL_SIZE } from "./thumbnails.ts";
 import { searchNotes } from "./search.ts";
@@ -105,6 +106,8 @@ type StoredVersion = {
   readonly hash: ContentHash;
   /** Whether the real server keeps it as text, not as an attachment. */
   readonly text: boolean;
+  /** Whether it was saved as a file whose old text goes (`forgetsOldText`). */
+  readonly passing: boolean;
 };
 
 /** A deleted file in the trash. */
@@ -321,6 +324,7 @@ export const createMemoryServerVault = (
       content: file.content,
       hash: file.hash,
       text: file.text,
+      passing: forgetsOldText(path),
     };
     if (fresh || newest === undefined || startsNewVersion(path, newest, over, device, now)) {
       versions.push({ id: newId(), startedAt: now, ...saved });
@@ -345,7 +349,7 @@ export const createMemoryServerVault = (
           (version, index) =>
             index === versions.length - 1 ||
             version.savedAt >= since ||
-            (version.text && !forgetsOldText(path)),
+            (version.text && !(version.passing && forgetsOldText(path))),
         ),
       );
     }
@@ -435,19 +439,21 @@ export const createMemoryServerVault = (
     });
   };
 
-  /** Every canvas, for `rewriteCanvases`. */
-  const canvases = (): CanvasToCheck[] =>
-    [...files].flatMap(([path, { content }]) =>
-      isCanvas(path)
-        ? [
-            {
-              path,
-              content:
-                content.byteLength > largeCanvasLimit(limits) ? undefined : canvasContent(content),
-            },
-          ]
-        : [],
-    );
+  /** Every canvas, for `rewriteCanvases`: those the real server would read. */
+  const canvases = (): CanvasToCheck[] => {
+    const hasRoom = roomForCanvases(limits);
+    /** Whether each content not kept as text is read, by hash. */
+    const read = new Map<ContentHash, boolean>();
+    return [...files]
+      .flatMap(([path, { content, hash }]) => (isCanvas(path) ? [{ path, content, hash }] : []))
+      .toSorted(byPath)
+      .map(({ path, content, hash }) => {
+        const isRead =
+          read.get(hash) ?? (isKeptAsText(path, content, limits) || hasRoom(content.byteLength));
+        read.set(hash, isRead);
+        return { path, content: isRead ? canvasContent(content) : undefined };
+      });
+  };
 
   /** Moves everything at or inside `from` to `to`, logged as one move by `actor`. */
   const moveEntries = (from: NotePath, to: NotePath, folder: boolean, actor: ActivityActor) => {

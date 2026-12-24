@@ -1533,13 +1533,13 @@ export const describeProtocolContract = (open: OpenServerVault, hooks: ProtocolH
       ).toEqual(["a.md"]);
     });
 
-    test("saved again and again, it keeps a version for ten minutes of each device, those of 30 days", async () => {
+    test("saved again and again, it keeps a version for an hour of each device, those of 30 days", async () => {
       const server = await open({ files: {} });
       const other = await hooks.anotherDevice(server);
       unwrap(await server.create(canvas, bytes("1")));
-      later(9 * MINUTE);
+      later(49 * MINUTE);
       await write(server, canvas, "2");
-      later(MINUTE);
+      later(11 * MINUTE);
       await write(server, canvas, "3");
       await write(other, canvas, "4");
       expect(await versions(server, canvas)).toEqual(["4", "3", "2"].map(bytes));
@@ -1548,6 +1548,29 @@ export const describeProtocolContract = (open: OpenServerVault, hooks: ProtocolH
       expect(await versions(server, canvas)).toEqual(["4", "3"].map(bytes));
       later(MINUTE);
       expect(await versions(server, canvas)).toEqual([bytes("4")]);
+    });
+
+    test("a note renamed to one keeps the versions it had as a note, however old", async () => {
+      const server = await open({ files: { "想法.md": "一" } });
+      later(DAY);
+      await write(server, "想法.md", "二");
+      unwrap(await server.move(notePath("想法.md"), canvas, keep));
+      await write(server, canvas, "三");
+      expect(await versions(server, canvas)).toEqual(["三", "二", "一"].map(bytes));
+
+      later(31 * DAY);
+      await write(server, canvas, "四");
+      expect(await versions(server, canvas)).toEqual(["四", "二", "一"].map(bytes));
+    });
+
+    test("one renamed to a note keeps the versions it has then", async () => {
+      const server = await open({ files: { [canvas]: "一" } });
+      later(DAY);
+      await write(server, canvas, "二");
+      unwrap(await server.move(canvas, notePath("想法.md"), keep));
+      later(31 * DAY);
+      await write(server, "想法.md", "三");
+      expect(await versions(server, "想法.md")).toEqual(["三", "二", "一"].map(bytes));
     });
 
     test("an older version is put back, and what it went over kept", async () => {
@@ -1696,6 +1719,42 @@ export const describeProtocolContract = (open: OpenServerVault, hooks: ProtocolH
       expect(moved.notRewritten?.toSorted()).toEqual(["壞/位元組.canvas", "舊/壞.canvas"]);
       expect(await textAt(server, "舊/壞.canvas")).toBe(broken);
       expect(unwrap(await server.read(notePath("壞/位元組.canvas"))).content).toEqual(cut);
+    });
+
+    test("of those over a note's limit a rename follows what fits in twice that, the first by path, each content counted once", async () => {
+      const big = (more: number) => showing(["想法.md"], BIG + more);
+      const files = {
+        "c.canvas": big(3),
+        "b.canvas": big(2),
+        "d.canvas": big(1),
+        "a.canvas": big(1),
+        "e.canvas": showing(["想法.md"]),
+        "想法.md": "",
+      };
+      const server = await open({ files });
+      const moved = unwrap(await server.move(notePath("想法.md"), notePath("靈感.md"), rewrite));
+      expect(moved.rewritten.map(({ path }) => path).toSorted()).toEqual([
+        "a.canvas",
+        "d.canvas",
+        "e.canvas",
+      ]);
+      expect(moved.notRewritten?.toSorted()).toEqual(["b.canvas", "c.canvas"]);
+      expect(await textAt(server, "b.canvas")).toBe(files["b.canvas"]);
+    });
+
+    test("one that cannot be read is told of however it writes the path of what moved", async () => {
+      const server = await open({
+        files: {
+          "日記/Ideas.md": "",
+          "別的/b.md": "",
+          "1.canvas": String.raw`{"file":"日記\/Ideas.md",}`,
+          "2.canvas": String.raw`{"file":"\u65e5\u8a18/Ideas.md",}`,
+          "3.canvas": new Uint8Array([...bytes(String.raw`{"file":"日記\/IDEAS.md"`), 0xff]),
+          "4.canvas": '{"file":"別的/b.md",}',
+        },
+      });
+      const moved = unwrap(await server.move(notePath("日記"), notePath("舊"), rewrite));
+      expect(moved.notRewritten?.toSorted()).toEqual(["1.canvas", "2.canvas", "3.canvas"]);
     });
 
     test("a rename that is refused leaves every canvas as it is", async () => {

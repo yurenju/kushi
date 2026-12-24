@@ -63,6 +63,7 @@ export {
 export {
   type FolderMove,
   moveFolder,
+  movedWhole,
   type MoveError,
   type MoveFolderError,
   moveOneFile,

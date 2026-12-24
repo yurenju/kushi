@@ -83,6 +83,13 @@ export const FolderIcon = () => (
   </svg>
 );
 
+/** A sheet with its corner folded: a note set in the settings, 16px (Icons in docs/design-system.md). */
+export const NoteIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">
+    <path d="M3.5 2H9l3.5 3.5V14h-9zM9 2v3.5h3.5" strokeWidth="1.25" strokeLinejoin="round" />
+  </svg>
+);
+
 /** ›, before a folder in the file tree (turned down when it is open), and after the name of one that can be gone down into (Icons in docs/design-system.md). */
 export const ChevronRightIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">

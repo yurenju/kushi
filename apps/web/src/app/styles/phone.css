@@ -389,6 +389,17 @@
     padding-inline: var(--space-5);
   }
 
+  /* Under the name, its first icon at the name's left edge. */
+  & .day-nav {
+    flex-basis: 100%;
+    /* allow-px: the icon's 14px, centred in its button. */
+    margin-inline-start: calc((14px - var(--control-height)) / 2);
+  }
+
+  & .note-name-column:has(> .day-nav) .note-name {
+    margin-block-end: var(--space-1);
+  }
+
   /* The heading a page opens with the focus on is not something to press. */
   & h1:focus {
     outline: none;

@@ -185,7 +185,7 @@ export const NoteName = (props: {
   };
 
   return (
-    <header className="note-name-column">
+    <header className="note-name-head">
       <div className="note-name-line">
         <h1 ref={heading} className="note-name">
           <span

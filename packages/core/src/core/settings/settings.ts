@@ -1,6 +1,6 @@
 import { LAST_MOMENT } from "../../lib/moment/index.ts";
 import type { DailyNotesSubfolders } from "../daily-notes/index.ts";
-import type { NotePath } from "../vault/index.ts";
+import { childPath, nfc, type NotePath } from "../vault/index.ts";
 
 /** Fields of the file this version does not know: kept as they are, and written back. */
 type UnknownFields = Readonly<Record<string, unknown>>;
@@ -14,6 +14,8 @@ export type SettingsFile = {
     readonly folder: NotePath | undefined;
     /** The folders new daily notes go into below it; undefined while none was chosen, which is as `none`. */
     readonly subfolders: DailyNotesSubfolders | undefined;
+    /** The note new daily notes start from (範本); undefined while they start blank. */
+    readonly template: NotePath | undefined;
     readonly unknown: UnknownFields;
   };
   readonly unknown: UnknownFields;
@@ -22,7 +24,7 @@ export type SettingsFile = {
 /** A vault whose settings were never changed, with no settings file. */
 export const emptySettingsFile: SettingsFile = {
   changedAt: new Date(0).toISOString(),
-  dailyNotes: { folder: undefined, subfolders: undefined, unknown: {} },
+  dailyNotes: { folder: undefined, subfolders: undefined, template: undefined, unknown: {} },
   unknown: {},
 };
 
@@ -56,3 +58,38 @@ export const changeDailyNotesSubfolders = (
   subfolders: DailyNotesSubfolders,
   at: Date,
 ): SettingsFile => changeDailyNotes(file, { subfolders }, at);
+
+/** `file` with new daily notes starting from the note at `template` (undefined: blank), as changed at `at`. */
+export const changeDailyNotesTemplate = (
+  file: SettingsFile,
+  template: NotePath | undefined,
+  at: Date,
+): SettingsFile => changeDailyNotes(file, { template }, at);
+
+/** Files and folders moved at once, each from the path it was at. */
+export type Moved = ReadonlyMap<NotePath, NotePath>;
+
+/** Where what was at `path` is after `moved`, whichever way its characters are composed there. */
+const pathAfter = (path: NotePath, moved: Moved): NotePath => {
+  for (const [from, to] of moved) {
+    if (nfc(path) !== nfc(from) && !nfc(path).startsWith(`${nfc(from)}/`)) continue;
+    return path.split("/").slice(from.split("/").length).reduce(childPath, to);
+  }
+  return path;
+};
+
+/**
+ * `file` with its paths, the folder and the template, following what was
+ * `moved`, as one change made at `at`; `file` itself when they are not
+ * among it.
+ */
+export const followMoves = (file: SettingsFile, moved: Moved, at: Date): SettingsFile => {
+  const { folder, template } = file.dailyNotes;
+  const now = {
+    folder: folder === undefined ? undefined : pathAfter(folder, moved),
+    template: template === undefined ? undefined : pathAfter(template, moved),
+  };
+  return now.folder === folder && now.template === template
+    ? file
+    : changeDailyNotes(file, now, at);
+};

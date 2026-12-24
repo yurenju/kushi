@@ -13,6 +13,7 @@ import {
   type CreateFolderError,
   type MoveError,
   moveFolder,
+  movedWhole,
   moveOneFile,
   nameOf,
   type NotePath,
@@ -35,6 +36,7 @@ import {
   moveRewritingLinks,
   type Rewritten,
 } from "./link-rewriting.ts";
+import { useVaultSettings } from "../settings/vault-settings.ts";
 import { useMoves } from "./moves.ts";
 import { useRecentNotes } from "./recent-notes.ts";
 import { useRecorder } from "./recording.ts";
@@ -179,7 +181,8 @@ export type NotMovedSaid = "said" | "showNotice";
  * not be written; an open note moved goes on at its new path (address,
  * breadcrumb and saving), and pages further back in the history find what
  * moved (`Moves`); `onMoved` is called; and the vault is listed
- * again, so the tree, link suggestions and embeds have the new names. A
+ * again, so the tree, link suggestions and embeds have the new names. The
+ * vault's settings with the path of what moved have the new one too. A
  * move that fails says why in a notice and rewrites no link; a folder's
  * move that stops partway says which file stayed, and rewrites the links
  * the files that moved change. Either way the vault is listed again.
@@ -199,6 +202,7 @@ export const useMoveEntry = (): ((
   const listing = useVaultListing();
   const recentNotes = useRecentNotes();
   const moves = useMoves();
+  const settings = useVaultSettings();
   const notices = useNotices();
   const router = useRouter();
   const recorder = useRecorder();
@@ -273,7 +277,8 @@ export const useMoveEntry = (): ((
         }
         if (stopped !== undefined) showPartlyMoved(notices, from, stopped);
         else onMoved?.();
-        await listing.list();
+        const places = stopped === undefined ? new Map([[from, to]]) : movedWhole(paths, moved);
+        await Promise.all([settings.moved(places), listing.list()]);
         return stopped === undefined;
       }
       case "Err":

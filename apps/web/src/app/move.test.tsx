@@ -36,7 +36,7 @@ const filterBox = () => moveDialog().getByRole("combobox");
 const listedFolders = () =>
   Array.from(
     document.querySelectorAll("dialog[open] [role=option]"),
-    (option) => option.querySelector(".folder-dialog-folder")?.textContent,
+    (option) => option.querySelector(".path-dialog-path")?.textContent,
   );
 
 /** The path of the focused row of the file tree. */

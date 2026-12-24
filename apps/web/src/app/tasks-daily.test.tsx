@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
-import { inChromium } from "../editor/view/testing.ts";
+import { inChromium, mouse } from "../editor/view/testing.ts";
 import { comeBack, emulateTouchScreen, showOnPhone, textsOf, unmountApps } from "./testing.tsx";
 import {
   changesOf,
@@ -45,6 +45,8 @@ const openNote = async (
   note = TODAY,
   files: Readonly<Record<string, string>> = {},
 ) => {
+  // Where another test left it, it could be over a row, which then says its day.
+  await mouse.move(0, 0);
   const vault = vaultOf({
     [TODAY]: TEXT,
     [MONDAY]: TEXT,

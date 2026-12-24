@@ -24,7 +24,16 @@ import {
   routeFetchToWorker,
   signedInOwner,
 } from "../oauth/testing.ts";
-import { FOUND_TASKS, LISTING, mcpClient, parsed, registerMcpClient, TASK } from "./testing.ts";
+import {
+  FOUND_TASKS,
+  HISTORY,
+  LISTING,
+  mcpClient,
+  parsed,
+  registerMcpClient,
+  TASK,
+  TRASH,
+} from "./testing.ts";
 
 const TASKS_FILE = ".kushi/tasks.json";
 /** `TEST_SIZE_LIMITS.note` (vitest.config.ts): a larger tasks file is kept in R2. */
@@ -576,5 +585,114 @@ describe("changing tasks", () => {
       expect(await refusalOf(mcp, "update_task", update)).toEqual({ error });
     }
     expect((await tasksFile(vault)).version).toBe(before.version);
+  });
+});
+
+describe("the tasks file itself", () => {
+  /** A vault with tasks, another file beside theirs and a note, and an agent that may write. */
+  const withFiles = async () => {
+    const agent = await agentWith(tasksText([["訂旅館", null]]));
+    const fresh = { "If-None-Match": "*" };
+    for (const path of [".kushi/other.json", "projects/a.md"]) {
+      await send(ownerToken, "PUT", apiPaths.file(agent.vault, path), "{}", fresh);
+    }
+    return { ...agent, before: await tasksFile(agent.vault) };
+  };
+
+  test("is not written, created, deleted or moved with the tools for notes, which name those for tasks", async () => {
+    const { vault, mcp, before } = await withFiles();
+    const version = before.version ?? "";
+
+    for (const [tool, args] of [
+      ["write_note", { path: TASKS_FILE, content: "{}", version }],
+      ["create_note", { path: TASKS_FILE, content: "{}" }],
+      ["delete_note", { path: TASKS_FILE, version }],
+      ["move", { from: TASKS_FILE, to: "tasks.json" }],
+      ["move", { from: ".kushi", to: "old" }],
+      ["move", { from: "projects/a.md", to: TASKS_FILE }],
+    ] as const) {
+      const refused = await call(mcp, tool, { vault, ...args });
+      expect(refused.structuredContent).toEqual({ error: "use_task_tools" });
+      expect(refused.isError).toBe(true);
+      for (const name of ["list_tasks", "add_task", "update_task"]) {
+        expect(JSON.stringify(refused.content)).toContain(name);
+      }
+    }
+    expect((await tasksFile(vault)).version).toBe(version);
+  });
+
+  test("is not made with them where there is none, nor a folder in its place", async () => {
+    const { vault, mcp } = await agentWith();
+    await call(mcp, "create_note", { vault, path: "mine/tasks.json", content: "{}" });
+
+    for (const [tool, args] of [
+      ["create_note", { path: TASKS_FILE, content: "{}" }],
+      ["create_note", { path: `${TASKS_FILE}/a.md`, content: "a" }],
+      ["move", { from: "mine/tasks.json", to: TASKS_FILE }],
+      ["move", { from: "mine/tasks.json", to: `${TASKS_FILE}/a.json` }],
+      ["move", { from: "mine", to: ".kushi" }],
+    ] as const) {
+      expect(await refusalOf(mcp, tool, { vault, ...args })).toEqual({ error: "use_task_tools" });
+    }
+    const listed = await call(mcp, "list_notes", { vault, recursive: true });
+    expect(parsed(listed, LISTING).entries.map(({ path }) => path)).toEqual([
+      "mine",
+      "mine/tasks.json",
+    ]);
+  });
+
+  test("is still read, and put back from its history or the trash", async () => {
+    const { vault, mcp, before } = await withFiles();
+    const path = TASKS_FILE;
+    const file = await call(mcp, "read_file", { vault, path });
+    expect(file.structuredContent).toMatchObject({ version: before.version, kind: "text" });
+    const history = parsed(await call(mcp, "note_history", { vault, path }), HISTORY);
+    const id = history.versions.at(-1)?.id;
+    const restore = async () => {
+      const { version } = await tasksFile(vault);
+      const restored = await call(mcp, "restore_note_version", { vault, path, id, version });
+      expect(restored.isError).toBeFalsy();
+    };
+    // The tasks file has one version a day, but for what is put back, which starts another.
+    await restore();
+    await task(mcp, "update_task", { vault, id: "訂旅館", status: "done" });
+    expect((await tasksFile(vault)).text).not.toBe(before.text);
+    await restore();
+    expect((await tasksFile(vault)).text).toBe(before.text);
+
+    const now = (await tasksFile(vault)).version ?? "";
+    const gone = await send(ownerToken, "DELETE", apiPaths.file(vault, path), undefined, {
+      "If-Match": now,
+    });
+    expect(gone.ok).toBe(true);
+    const [trashed] = parsed(await call(mcp, "list_trash", { vault }), TRASH).files;
+    const back = await call(mcp, "restore_from_trash", { vault, id: trashed?.id });
+    expect(back.isError).toBeFalsy();
+    expect((await tasksFile(vault)).text).toBe(before.text);
+  });
+
+  test("is alone in this: the files beside it and notes are changed as ever", async () => {
+    const { vault, mcp } = await withFiles();
+
+    for (const [tool, args] of [
+      ["create_note", { path: ".kushi/new.json", content: "{}" }],
+      ["move", { from: ".kushi/other.json", to: ".kushi/tasks.json.bak" }],
+      ["move", { from: "projects/a.md", to: ".kushi/a.md" }],
+      ["create_note", { path: "tasks.json", content: "{}" }],
+    ] as const) {
+      expect((await call(mcp, tool, { vault, ...args })).isError).toBeFalsy();
+    }
+  });
+
+  test("is written by the app through the API as ever", async () => {
+    const { vault, before } = await withFiles();
+    const text = tasksText([["app 寫的", null]]);
+
+    const written = await send(ownerToken, "PUT", apiPaths.file(vault, TASKS_FILE), text, {
+      "If-Match": before.version ?? "",
+    });
+
+    expect(written.ok).toBe(true);
+    expect((await tasksFile(vault)).text).toBe(text);
   });
 });

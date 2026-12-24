@@ -3,10 +3,19 @@
 // that broke a note can see what it was and put it back.
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
 import { isWithin, parseNotePath } from "@kushi/core/core/vault/index.ts";
 import { actorOf, namedVersions } from "../access/access.ts";
 import { failure, type McpGrant, openVault, success } from "./grant.ts";
-import { atNote, PATH, refusal, VAULT_ID, VERSION } from "./notes.ts";
+import {
+  atNote,
+  isTaskStorePlace,
+  PATH,
+  refusal,
+  useTaskTools,
+  VAULT_ID,
+  VERSION,
+} from "./notes.ts";
 import { CURSOR, pageOf, PAGING } from "./paging.ts";
 
 const VERSION_ID = z.string().describe("The version's ID, from note_history.");
@@ -43,6 +52,10 @@ export const registerHistoryTools = (server: McpServer, grant: McpGrant): void =
       }
       const opened = await openVault(grant, id, "write");
       if ("refusal" in opened) return opened.refusal;
+      // From it or to it, by itself or in the folder it is in.
+      const [source, target] = [from.value, to.value];
+      if (isTaskStorePlace(source) || isWithin(taskStorePath, source)) return useTaskTools(rawFrom);
+      if (isTaskStorePlace(target) || isWithin(taskStorePath, target)) return useTaskTools(rawTo);
       const moved = await opened.vault.move(from.value, to.value, { links: "rewrite" }, actor);
       if (moved._tag === "Err") return refusal(moved.error, moved.error.path ?? rawFrom);
       return success({ rewritten: moved.value.rewritten.map((note) => note.path) });

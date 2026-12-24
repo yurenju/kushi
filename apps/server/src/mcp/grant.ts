@@ -32,7 +32,14 @@ export const success = (value: Record<string, unknown>): CallToolResult => ({
 export type ToolError =
   | Pick<ErrorBody, "error" | "current">
   | TaskProblem
-  | { readonly error: "invalid_path" | "not_a_note" | "not_text" | "invalid_request" };
+  | {
+      readonly error:
+        | "invalid_path"
+        | "not_a_note"
+        | "not_text"
+        | "invalid_request"
+        | "use_task_tools";
+    };
 
 /** A tool's refusal: its error code, and a sentence an agent can act on. */
 export const failure = (body: ToolError, message: string): CallToolResult => ({

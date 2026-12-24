@@ -15,10 +15,12 @@ import {
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { apiPaths } from "@kushi/core/sync/http-server-vault.ts";
 import { call as send } from "../access/testing.ts";
+import { grantOf } from "../oauth/grants.ts";
 import {
   authorize,
   type Browser,
   createVault,
+  grantDirectly,
   routeFetchToWorker,
   signedInOwner,
 } from "../oauth/testing.ts";
@@ -325,6 +327,21 @@ describe("adding a task", () => {
       [undefined, "Claude"],
       ["Claude"],
     ]);
+  });
+
+  test("names the client of a grant from before grants kept the name", async () => {
+    const { vault } = await agentWith();
+    const accountId = grantOf(ownerToken)?.accountId ?? panic("Not a token of the provider.");
+    const older = await grantDirectly(
+      accountId,
+      { access: "write", vaults: [vault] },
+      await registerMcpClient(),
+      { clientName: "舊的 agent" },
+    );
+
+    await task(await mcpClient(older.access_token), "add_task", { vault, title: "買票" });
+
+    expect((await tasksFile(vault)).tasks[0]?.changes[0]?.by).toBe("舊的 agent");
   });
 
   test("sent again with the same idempotency_key, answers as the first time and adds once", async () => {

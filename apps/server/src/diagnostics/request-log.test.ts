@@ -15,7 +15,7 @@ import {
 import { apiPaths } from "@kushi/core/sync/http-server-vault.ts";
 import { call, createIntegrationKey } from "../access/testing.ts";
 import handler from "../index.ts";
-import { mcpClient, registerMcpClient } from "../mcp/testing.ts";
+import { mcpClient, parsed, registerMcpClient, TASK } from "../mcp/testing.ts";
 import { authorize, type Browser, createVault, ORIGIN, signedInOwner } from "../oauth/testing.ts";
 import { captureLog } from "./testing.ts";
 
@@ -471,7 +471,8 @@ describe("privacy", () => {
     await tool("restore_note_version", { path: moved, id: "1", version: QUERY });
     await tool("delete_note", { path: moved, version: QUERY });
     await tool("list_trash", {});
-    await tool("add_task", { title: CONTENT, idempotency_key: NAME });
+    const added = await tool("add_task", { title: CONTENT, idempotency_key: NAME });
+    await tool("update_task", { id: parsed(added, TASK).id, title: `${CONTENT}二` });
     await tool("add_task", { title: CONTENT, day: QUERY });
     await tool("update_task", { id: QUERY, title: CONTENT });
     await tool("list_tasks", {});
@@ -481,8 +482,8 @@ describe("privacy", () => {
     await tool("read_note", { path: [NAME] }).catch(() => undefined);
     await tool(NAME, { path }).catch(() => undefined);
 
-    const events = await log.settled(25);
-    expect(events.filter((event) => event.tool !== undefined).length).toBeGreaterThanOrEqual(23);
+    const events = await log.settled(26);
+    expect(events.filter((event) => event.tool !== undefined).length).toBeGreaterThanOrEqual(24);
     expectNothingOf(log.lines, [granted.access_token]);
   });
 });

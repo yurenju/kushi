@@ -91,7 +91,11 @@ const withChanges = (task: Task, changes: readonly TaskChange[]): Task => {
 
 /** `title` as a task keeps it, on one line with no space around it; undefined when it is blank. */
 export const cleanTitle = (title: string): string | undefined =>
-  title.trim().replaceAll(/\s*\n\s*/g, " ") || undefined;
+  title
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "")
+    .join(" ") || undefined;
 
 /** Who makes a change, for the change to hold: nothing when nobody is said. */
 const madeBy = ({ by }: Pick<ChangeStamp, "by">): Pick<TaskChange, "by"> =>

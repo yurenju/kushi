@@ -20,6 +20,7 @@ import {
   type AsyncResult,
   err,
   fail,
+  fromPromise,
   gen,
   ok,
   panic,
@@ -171,13 +172,18 @@ const readTasks = async (
     : err(problemOf(error));
 };
 
-/** Who the tasks are changed by: the grant's client, by the name the user granted it under. */
-const authorOf = async ({ env, origin, credential }: McpGrant): Promise<TaskAuthor> => {
-  const grants = await grantsOf(origin, env, credential.accountId);
-  const grant = grants.find(({ id }) => id === credential.grantId);
-  // The list of grants may be some seconds behind; the change is still told from the app's.
-  const clientName = grant?.clientName ?? credential.auth.clientId ?? "MCP";
-  return { actor: actorOf(credential), clientName };
+/** The name the user granted the client under. */
+const clientNameOf = async ({ env, origin, credential }: McpGrant): Promise<string> => {
+  if (credential.clientName !== undefined) return credential.clientName;
+  // A grant from before it kept the name: the list of grants has it.
+  const grants = await fromPromise(
+    () => grantsOf(origin, env, credential.accountId),
+    () => undefined,
+  );
+  const listed = grants._tag === "Ok" ? grants.value : [];
+  const grant = listed.find(({ id }) => id === credential.grantId);
+  // Not to know the name is no reason to refuse; the change is still told from the app's.
+  return grant?.clientName ?? credential.auth.clientId ?? "MCP";
 };
 
 /** Changes the tasks of vault `id` with `change`, when the grant may. */
@@ -188,7 +194,8 @@ const changing = async (
 ): Promise<CallToolResult> => {
   const opened = await openVault(grant, id, "write");
   if ("refusal" in opened) return opened.refusal;
-  const outcome = await change(opened.vault, await authorOf(grant));
+  const author = { actor: actorOf(grant.credential), clientName: await clientNameOf(grant) };
+  const outcome = await change(opened.vault, author);
   return outcome._tag === "Ok" ? success(outcome.value) : problem(outcome.error);
 };
 

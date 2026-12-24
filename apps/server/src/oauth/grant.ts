@@ -11,16 +11,22 @@ import { isRecord } from "@kushi/core/lib/record/index.ts";
 export const SCOPES = ["read", "write"] as const;
 export type Scope = (typeof SCOPES)[number];
 
-/** The props of a grant: the vaults it covers; "all" includes vaults made later. */
-export type GrantProps = { readonly vaults: "all" | readonly string[] };
+/** The props of a grant. */
+export type GrantProps = {
+  /** The vaults it covers; "all" includes vaults made later. */
+  readonly vaults: "all" | readonly string[];
+  /** The client's name when the user approved it; a grant given before this was kept has none. */
+  readonly clientName?: string;
+};
 
 /** A grant's props as stored; undefined when they are not a grant of this server. */
 export const parseGrantProps = (value: unknown): GrantProps | undefined => {
   if (!isRecord(value)) return undefined;
-  const vaults = value["vaults"];
-  if (vaults === "all") return { vaults };
+  const { vaults, clientName } = value;
+  const named = typeof clientName === "string" ? { clientName } : {};
+  if (vaults === "all") return { vaults, ...named };
   if (Array.isArray(vaults) && vaults.every((id) => typeof id === "string")) {
-    return { vaults: vaults.filter((id) => typeof id === "string") };
+    return { vaults: vaults.filter((id) => typeof id === "string"), ...named };
   }
   return undefined;
 };
@@ -43,6 +49,7 @@ export const grantCredential = (
     grantId: grant.id,
     reach: { _tag: "Vaults", vaults: props.vaults },
     scope: auth.scope,
+    ...(props.clientName === undefined ? {} : { clientName: props.clientName }),
     auth,
   };
 };

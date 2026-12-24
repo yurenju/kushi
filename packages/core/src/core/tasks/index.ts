@@ -7,8 +7,9 @@ export {
   nextMidnight,
   type QuickDay,
   quickDays,
+  weekdayOf,
 } from "./days.ts";
-export { groupTasks, openCount, statusSince, type TaskGroups } from "./grouping.ts";
+export { groupTasks, openCount, statusSince, type TaskGroups, tasksOn } from "./grouping.ts";
 export {
   addTask,
   changeTask,
@@ -25,7 +26,7 @@ export {
   type TaskStatus,
   type TaskValues,
 } from "./task.ts";
-export { type Merger, mergerFor, mergeTasks } from "./merge.ts";
+export { mergeTasks, mergeTasksTexts } from "./merge.ts";
 export { taskStorePath } from "./task-store-path.ts";
 export {
   CURRENT_VERSION,

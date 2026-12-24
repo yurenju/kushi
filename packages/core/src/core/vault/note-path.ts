@@ -37,6 +37,9 @@ const isNotePath = (raw: string): raw is NotePath =>
 /** The last segment of a path: the file or folder name. */
 export const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 
+/** Unicode NFC, so the same name in NFD (as macOS may give it) is the same path. */
+export const nfc = (path: string): string => path.normalize("NFC");
+
 /** The folder `path` is in, or undefined at the vault's root: `a/b/c.md` → `a/b`. */
 export const folderOf = (path: NotePath): NotePath | undefined => {
   const slash = path.lastIndexOf("/");

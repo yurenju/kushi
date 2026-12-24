@@ -11,7 +11,7 @@ import { type BoxLeft, useInPlaceBox } from "../shell/in-place-box.ts";
 /** The ID of a task's title in the document, for who puts the focus on it. */
 export const taskTitleId = (taskId: string): string => `task-title-${taskId}`;
 
-/** Editing the titles on the task page (`useTitleEditing`). */
+/** Editing the titles where tasks are listed (`useTitleEditing`). */
 export type TitleEditing = {
   /** The task whose title is being edited, if any. */
   readonly editing: string | undefined;

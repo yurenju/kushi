@@ -34,7 +34,11 @@ export const useImmersion = (
     const element = area.current;
     if (element === null) return undefined;
     // An IME's first key starts a composition before any input.
-    const immerse = () => setImmersed(true);
+    const immerse = ({ target }: Event) => {
+      // A daily note's tasks are not its text: typing there is as on the task page.
+      if (target instanceof Element && target.closest(".daily-tasks") !== null) return;
+      setImmersed(true);
+    };
     // Browsers also send mousemove when the page moves under a still mouse
     // (scrolling, layout); only a mouse that moved counts.
     let last: { readonly x: number; readonly y: number } | undefined;

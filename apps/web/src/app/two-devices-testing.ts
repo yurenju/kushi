@@ -1,0 +1,95 @@
+// The app on a Kushi server's vault, and another device on the same one, for
+// the tests of what comes of the changes both make.
+import { expect } from "vitest";
+import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
+import type { NotePath } from "@kushi/core/core/vault/index.ts";
+import { err, panic } from "@kushi/core/lib/result/index.ts";
+import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
+import {
+  createMemoryServerVault,
+  ServerUnreachable,
+  type ServerVault,
+} from "@kushi/core/sync/index.ts";
+import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
+import { kushiServerAdapter } from "../adapters/kushi-server-vault.ts";
+import { memoryCache } from "../adapters/local-cache.ts";
+import { renderApp } from "./testing.tsx";
+
+/** Opens the app at `path`, at `now`, on a Kushi server's vault that has `files`; the other device is "phone". */
+export const openWithPhone = async (
+  files: Readonly<Record<string, string>>,
+  path: string,
+  now: Date,
+) => {
+  const memory = createMemoryServerVault({ files });
+  let reachable = true;
+  const guarded =
+    <A extends unknown[], T>(call: (...args: A) => Promise<T>) =>
+    async (...args: A) =>
+      reachable ? call(...args) : err(new ServerUnreachable("offline"));
+  const server: ServerVault = {
+    ...memory,
+    list: guarded(memory.list),
+    changesSince: guarded(memory.changesSince),
+    read: guarded(memory.read),
+    readMany: guarded(memory.readMany),
+    write: guarded(memory.write),
+    create: guarded(memory.create),
+    report: guarded(memory.report),
+  };
+  const events = new EventTarget();
+  const clock = createManualClock(now);
+  const cache = memoryCache();
+  const { vault, capabilities } = kushiServerAdapter("日記本", server, {
+    cache,
+    events,
+    now: clock.now,
+  });
+  const setReachable = (value: boolean) => {
+    reachable = value;
+    events.dispatchEvent(new Event(value ? "online" : "offline"));
+  };
+  const { router } = await renderApp(
+    path,
+    fakeVaultSource({ start: { _tag: "Ready", vault, capabilities } }),
+    { clock },
+  );
+  await expect.poll(() => memory.subscribers()).toBe(1);
+
+  const phone = memory.asDevice("phone");
+  /** The text and version of the file on the server; undefined when there is none. */
+  const onServer = async (file: NotePath) => {
+    const read = await phone.read(file);
+    return read._tag === "Ok"
+      ? { text: new TextDecoder().decode(read.value.content), version: read.value.version }
+      : undefined;
+  };
+  /** The other device writes what `change` makes of the file on the server. */
+  const changeThere = async (file: NotePath, change: (text: string | undefined) => string) => {
+    const there = await onServer(file);
+    const bytes = encodeUtf8(change(there?.text));
+    const written = await (there === undefined
+      ? phone.create(file, bytes)
+      : phone.write(file, bytes, there.version));
+    if (written._tag === "Err") panic("the other device did not write", written.error);
+  };
+  const filesOnServer = async () => {
+    const listing = await phone.list();
+    return listing._tag === "Ok"
+      ? listing.value.entries
+          .flatMap(({ kind, path: each }) => (kind === "file" ? [each] : []))
+          .toSorted()
+      : panic("the server does not list", listing.error);
+  };
+  return {
+    vault,
+    cache,
+    clock,
+    router,
+    onServer,
+    changeThere,
+    filesOnServer,
+    goOffline: () => setReachable(false),
+    comeBack: () => setReachable(true),
+  };
+};

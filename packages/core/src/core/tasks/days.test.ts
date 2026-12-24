@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { dayLabel, isDay, localDay, monthAndDay, nextMidnight, quickDays } from "./days.ts";
+import {
+  dayLabel,
+  isDay,
+  localDay,
+  monthAndDay,
+  nextMidnight,
+  quickDays,
+  weekdayOf,
+} from "./days.ts";
 
 test("a day is a date in the calendar", () => {
   expect(["2026-12-23", "2028-02-29"].every(isDay)).toBe(true);
@@ -84,4 +92,12 @@ describe("the next day begins at the next local midnight", () => {
     vi.stubEnv("TZ", zone);
     expect(nextMidnight(moment).getTime() - moment.getTime()).toBe(away);
   });
+});
+
+test("the day of the week is the calendar's, wherever the device is", () => {
+  expect(["2026-12-23", "2026-12-27", "2028-02-29"].map(weekdayOf)).toEqual([
+    "週三",
+    "週日",
+    "週二",
+  ]);
 });

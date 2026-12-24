@@ -8,10 +8,10 @@ export const boxBeside = (id: string): Element | undefined => {
   return boxes[at + 1] ?? boxes[at - 1];
 };
 
-/** Puts the focus on `target`, or on the page's heading when that is gone, if what had it is gone. */
+/** Puts the focus on `target`, or on the heading of the tasks when that is gone, if what had it is gone. */
 export const focusOnTasks = (target: Element | null | undefined): void => {
   if (hasFocusOnScreen()) return;
-  const heading = document.querySelector(".task-page h1");
+  const heading = document.querySelector(".task-page h1, .daily-tasks h2");
   const element = target?.isConnected === true ? target : heading;
   if (element instanceof HTMLElement) focusAndShow(element);
 };

@@ -1,3 +1,4 @@
+import { LAST_MOMENT } from "../../lib/moment/index.ts";
 import { panic } from "../../lib/result/index.ts";
 import type { Day } from "./days.ts";
 
@@ -109,9 +110,6 @@ const differenceFrom = (task: Task, { title, status, day, deleted }: TaskEdit): 
   ...(deleted === undefined || deleted === task.deleted ? {} : { deleted }),
 });
 
-/** The last time a tasks file can hold: a year has four digits there. */
-const LAST_TIME = Date.parse("9999-12-31T23:59:59.999Z");
-
 /**
  * The time and ID that make a change the last one, after `last` (see
  * `compareChanges`): made at `at`, or just after `last` when the clock is
@@ -120,11 +118,11 @@ const LAST_TIME = Date.parse("9999-12-31T23:59:59.999Z");
  */
 const stampAfter = (last: TaskChange, { at, changeId }: ChangeStamp) => {
   const next = Date.parse(last.at) + 1;
-  return next > LAST_TIME
+  return next > LAST_MOMENT
     ? { id: `${last.id}${changeId}`, at: last.at }
     : {
         id: changeId,
-        at: new Date(Math.max(Math.min(at.getTime(), LAST_TIME), next)).toISOString(),
+        at: new Date(Math.max(Math.min(at.getTime(), LAST_MOMENT), next)).toISOString(),
       };
 };
 

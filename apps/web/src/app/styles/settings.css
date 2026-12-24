@@ -10,11 +10,12 @@
   font: var(--ui-body);
   color: var(--ink);
 
-  & :is(h1, h2, h3, p) {
+  /* The page's own text, not that of a dialog it opens. */
+  & :is(h1, h2, h3, p):not(dialog *) {
     margin: 0;
   }
 
-  & h1 {
+  & > h1 {
     font: var(--note-name);
   }
 
@@ -27,7 +28,7 @@
     font-weight: 600;
   }
 
-  & p {
+  & p:not(dialog *) {
     color: var(--ink-quote);
   }
 
@@ -36,7 +37,7 @@
     padding: var(--space-5) var(--space-4);
 
     /* The top bar has it; the page still opens with the focus on it. */
-    & h1 {
+    & > h1 {
       position: absolute;
       /* allow-px: the smallest box that is still read out. */
       inline-size: 1px;
@@ -106,8 +107,19 @@
   text-decoration: none;
   cursor: pointer;
 
-  &:hover {
+  &:hover:not(:disabled) {
     background: var(--label-raised);
+  }
+
+  &:disabled {
+    border-color: var(--line);
+    background: none;
+    color: var(--ink-faint);
+    cursor: default;
+
+    & > .settings-box-action {
+      color: inherit;
+    }
   }
 
   &:focus-visible {
@@ -126,6 +138,51 @@
   flex: none;
   font: var(--ui-body);
   color: var(--ink-quote);
+}
+
+/* What is set, after an icon: 更改… stays at the other end. */
+.settings-box-value {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Under a setting: why it does not do what it says, or cannot be changed. */
+.settings-problem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+
+  .settings-box + & {
+    margin-block-start: var(--space-2);
+  }
+}
+
+.settings-page p.settings-problem:not(dialog *) {
+  color: var(--danger);
+}
+
+/* Lets go of a setting, under it: text to look at, underlined as a link is. */
+.settings-let-go {
+  min-block-size: var(--control-height);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-item);
+  background: none;
+  font: var(--ui-body);
+  color: var(--ink-quote);
+  text-decoration: underline;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--ink);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+  }
 }
 
 /* A few choices joined in one outline, the one chosen in ink. */

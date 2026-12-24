@@ -39,6 +39,8 @@ import {
   type Result,
   unreachable,
 } from "@kushi/core/lib/result/index.ts";
+import { weekdayOf } from "@kushi/core/core/tasks/index.ts";
+import { DailyTasks } from "../tasks/daily-tasks.tsx";
 import { type Notices, useNotices } from "../notice/notices.ts";
 import { type ComingBackCheck, useComingBack } from "../vault/coming-back.ts";
 import type { OpenNote, OpenNotes, Unwritten } from "../vault/open-notes.ts";
@@ -49,6 +51,7 @@ import { type Moves, useMoves } from "../vault/moves.ts";
 import { useRecentNotes } from "../vault/recent-notes.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
+import { useDailyNoteDay } from "../vault/use-daily-note-day.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useRemoteStatus } from "../vault/remote-status.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
@@ -572,6 +575,7 @@ const NoteEditor = (props: {
   const router = useRouter();
   const recorder = useRecorder();
   const { path, file, onShown } = props;
+  const dailyOf = useDailyNoteDay(path);
   useEffect(() => {
     if (host.current === null) return undefined;
     const close = editAndSave(
@@ -613,7 +617,12 @@ const NoteEditor = (props: {
   ]);
   return (
     <>
-      <NoteName ref={name} path={path} />
+      <NoteName
+        ref={name}
+        path={path}
+        weekday={dailyOf === undefined ? undefined : weekdayOf(dailyOf)}
+      />
+      {dailyOf !== undefined && <DailyTasks day={dailyOf} clock={clock} />}
       <div ref={host} className="note-text-host" />
     </>
   );

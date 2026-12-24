@@ -5,7 +5,7 @@
 // A side that differs from the base changed; when both changed, the server's
 // version stays at the path and the local one goes to a conflict copy
 // (衝突副本), so no change is lost. A file that can be merged (`mergerFor`: the
-// tasks file, 任務庫) is merged onto both sides instead.
+// tasks file, 任務庫, and the settings file) is merged onto both sides instead.
 import {
   type AsyncResult,
   err,
@@ -18,7 +18,7 @@ import {
 import { sha256Hex } from "../lib/sha256/index.ts";
 import { decodeUtf8, encodeUtf8 } from "../lib/utf8/index.ts";
 import { conflictCopyName, isConflictCopyName } from "../core/saving/index.ts";
-import { type Merger, mergerFor } from "../core/tasks/index.ts";
+import { type Merger, mergerFor } from "../core/merging/index.ts";
 import {
   type AlreadyExists,
   childPath,
@@ -29,6 +29,7 @@ import {
   type NotePath,
   parseNotePath,
   splitExtension,
+  nfc,
 } from "../core/vault/index.ts";
 import { type ExcludedPaths, excludedPathsIn, IGNORE_FILE_PATH } from "./excluded-paths.ts";
 import { exceededLimit, SIZE_LIMITS, type SizeLimits } from "./limits.ts";
@@ -261,8 +262,7 @@ const MERGE_TRIES = 3;
 /** Compares paths by code point, so the order is the same everywhere. */
 export const byPath = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** Unicode NFC, so the same name in NFD (as macOS may give it) is the same path. */
-export const nfc = (path: string): string => path.normalize("NFC");
+export { nfc };
 
 export const toPath = (raw: string): NotePath | undefined => {
   const parsed = parseNotePath(raw);

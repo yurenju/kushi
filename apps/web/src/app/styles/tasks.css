@@ -417,6 +417,21 @@
   }
 }
 
+/* The day the whole list is of: its place is kept, shown as ⋯ is. */
+.task-date-known {
+  opacity: 0;
+
+  .task-row:hover &,
+  .task-row:has(:focus-visible) &,
+  &[aria-expanded="true"] {
+    opacity: 1;
+  }
+
+  @media (pointer: coarse) {
+    opacity: 1;
+  }
+}
+
 .task-row:not([data-task-state="open"]) .task-date {
   color: var(--ink-meta);
 }
@@ -569,6 +584,88 @@
 
     & > .task-date:not(:has([data-overdue="true"])) {
       color: var(--ink-meta);
+    }
+  }
+}
+
+/* DailyTasks (docs/design-system.md): the day's tasks above a daily note's
+   text, in its column. Selecting the note's text leaves them out. */
+.daily-tasks {
+  box-sizing: content-box;
+  max-inline-size: var(--measure);
+  margin-inline: auto;
+  padding: 0 var(--space-6) var(--h1-gap-above);
+  /* The column is as wide as the note's, whose measure is in its own em. */
+  font: var(--note-body);
+  color: var(--ink);
+  user-select: none;
+
+  & :is(input, textarea) {
+    user-select: text;
+  }
+
+  & .task-group {
+    margin-block-start: 0;
+    font: var(--ui-body);
+  }
+
+  & .tasks-off {
+    padding-block: var(--space-2);
+  }
+}
+
+/* The last row, which adds one: ＋ where the others have their box. */
+.daily-task-input {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--control-height);
+  color: var(--ink-muted);
+  cursor: text;
+
+  & svg {
+    flex: none;
+    inline-size: 14px;
+    block-size: 14px;
+    /* allow-px: in the middle of the 28px a row's box has. */
+    margin-inline: 7px calc(7px + var(--space-1));
+  }
+
+  & > input {
+    flex: 1;
+    min-inline-size: 0;
+    align-self: stretch;
+    padding: 0;
+    border: none;
+    outline: none;
+    background: none;
+    font: inherit;
+    font-size: 15px;
+    color: var(--ink);
+    caret-color: var(--caret);
+
+    &::placeholder {
+      color: var(--ink-meta);
+      opacity: 1;
+    }
+  }
+
+  @media (pointer: coarse) {
+    min-block-size: var(--touch-target);
+
+    & > input {
+      font: var(--ui-touch);
+    }
+
+    & svg {
+      /* allow-px: in the middle of the 44px a row's box has there. */
+      margin-inline: 15px calc(15px + var(--space-1));
+    }
+  }
+
+  @media screen and (width < 720px) {
+    & svg {
+      /* allow-px: in the middle of the 48px a row's box has there. */
+      margin-inline: 17px;
     }
   }
 }

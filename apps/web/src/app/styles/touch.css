@@ -37,11 +37,11 @@
   .vault-menu-button,
   .sidebar-entry,
   .file-tree-row,
-  .move-dialog-option {
+  .folder-dialog-option {
     padding-block: var(--space-3);
   }
 
-  .move-dialog-list {
+  .folder-dialog-list {
     max-block-size: calc(8 * (1lh + 2 * var(--space-3)));
   }
 

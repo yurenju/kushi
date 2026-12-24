@@ -1,5 +1,7 @@
+import { parseJson } from "../../lib/json/index.ts";
+import { isMoment } from "../../lib/moment/index.ts";
 import { isRecord } from "../../lib/record/index.ts";
-import { err, fail, gen, mapError, ok, type Result, tryCatch } from "../../lib/result/index.ts";
+import { err, fail, gen, mapError, ok, type Result } from "../../lib/result/index.ts";
 import { type Day, isDay } from "./days.ts";
 import {
   type Task,
@@ -40,11 +42,6 @@ export class UnreadableTasksFile {
 export type ParseTasksError = NewerTasksFile | UnreadableTasksFile;
 
 const malformed = (where: string) => new UnreadableTasksFile({ _tag: "Malformed", where });
-
-/** A date and time in ISO 8601 with its time zone, so it means the same moment everywhere. */
-const isMoment = (text: string): boolean =>
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(text) &&
-  !Number.isNaN(Date.parse(text));
 
 const isStatus = (value: unknown): value is TaskStatus =>
   value === "open" || value === "done" || value === "cancelled";
@@ -155,12 +152,8 @@ const parseCurrent = (raw: RawTasksFile): Result<TasksFile, UnreadableTasksFile>
 /** What `text`, a tasks file's, holds, brought to the current version. */
 export const parseTasksFile = (text: string): Result<TasksFile, ParseTasksError> =>
   gen(function* () {
-    // Another app may have put a BOM in front, which JSON does not take.
-    const json: unknown = yield* mapError(
-      tryCatch(
-        (): unknown => JSON.parse(text.replace(/^\uFEFF/, "")),
-        () => undefined,
-      ),
+    const json = yield* mapError(
+      parseJson(text),
       () => new UnreadableTasksFile({ _tag: "NotJson" }),
     );
     const raw = yield* record(json, "");

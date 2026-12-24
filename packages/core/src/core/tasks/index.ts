@@ -11,6 +11,7 @@ export {
   quickDays,
   weekdayOf,
 } from "./days.ts";
+export { findTasks, type TaskQuery } from "./finding.ts";
 export { groupTasks, openCount, statusSince, type TaskGroups, tasksOn } from "./grouping.ts";
 export {
   addTask,

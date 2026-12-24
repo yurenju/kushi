@@ -1,8 +1,19 @@
 import { DurableObject } from "cloudflare:workers";
 import { decodeUtf8, encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import { SIZE_LIMITS } from "@kushi/core/sync/limits.ts";
-import { taskStorePath } from "@kushi/core/core/tasks/task-store-path.ts";
-import { panic, tryCatch } from "@kushi/core/lib/result/index.ts";
+import {
+  addTask,
+  changeTask,
+  type ChangeStamp,
+  type Day,
+  emptyTasksFile,
+  parseTasksFile,
+  type TaskEdit,
+  type TasksFile,
+  taskStorePath,
+  writeTasksFile,
+} from "@kushi/core/core/tasks/index.ts";
+import { ok, panic, tryCatch } from "@kushi/core/lib/result/index.ts";
 import { sha256Hex as sha256HexNow } from "@kushi/core/lib/sha256/index.ts";
 import {
   foldersAbove,
@@ -66,6 +77,15 @@ import {
 import { parsePathKey, type PathKey } from "@kushi/core/sync/diagnostics/index.ts";
 import { isKeptAsText } from "@kushi/core/sync/kept-text.ts";
 import { indexLinks, migrate, VAULT_MIGRATIONS } from "./migrations.ts";
+import {
+  addedTaskOf,
+  problemOf,
+  summaryOf,
+  type TaskAuthor,
+  type TaskOutcome,
+  type TaskProblem,
+  tasksTextInR2,
+} from "./tasks.ts";
 import { sha256Hex } from "../sha256.ts";
 
 /**
@@ -172,7 +192,7 @@ const refused = (error: ErrorBody["error"], extra: Partial<ErrorBody> = {}): Out
   error: { error, ...extra },
 });
 
-/** How long what an append with an Idempotency-Key answered is kept: 30 days. */
+/** How long what an append, or a task added, with an idempotency key answered is kept: 30 days. */
 const APPEND_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** What an append answered, as kept for its Idempotency-Key. */
@@ -896,18 +916,8 @@ export class VaultObject extends DurableObject {
     idempotencyKey?: string,
   ): Outcome<AppendResult> {
     return this.ctx.storage.transactionSync(() => {
-      const now = Date.now();
-      this.sql.exec("DELETE FROM appends WHERE appended_at < ?", now - APPEND_KEPT_MS);
-      if (idempotencyKey !== undefined) {
-        const kept = this.sql
-          .exec<{ result: string }>(
-            "SELECT result FROM appends WHERE credential = ? AND key = ?",
-            actor,
-            idempotencyKey,
-          )
-          .toArray()[0];
-        if (kept !== undefined) return done(appendResultOf(kept.result));
-      }
+      const kept = this.keptAnswer(actor, idempotencyKey);
+      if (kept !== undefined) return done(appendResultOf(kept));
       const row = this.row(path);
       if (row !== undefined && (row.kind !== "file" || row.text === null)) {
         return refused("already_exists");
@@ -915,32 +925,139 @@ export class VaultObject extends DurableObject {
       const place = row === undefined ? this.placeFor(path) : done([]);
       if (place._tag === "Err") return place;
       const appended = appendToSection(row?.text ?? undefined, heading, text);
-      const hash = sha256HexNow(encodeUtf8(appended.text));
-      this.addFolders(place.value, actor);
-      const written = this.storeFile(path, hash, appended.text, actor, appended.created);
-      this.log(
-        appended.created
-          ? { type: "create", entry: { kind: "file", path, ...written } }
-          : { type: "write", path, ...written, reason: "edit" },
-        actor,
-      );
+      const written = this.putText(path, appended.text, place.value, appended.created, actor);
       const result: AppendResult = {
         version: written.version,
-        hash,
+        hash: written.hash,
         created: appended.created,
         headingAdded: appended.headingAdded,
       };
-      if (idempotencyKey !== undefined) {
-        this.sql.exec(
-          "INSERT INTO appends (credential, key, appended_at, result) VALUES (?, ?, ?, ?)",
-          actor,
-          idempotencyKey,
-          now,
-          JSON.stringify(result),
-        );
-      }
+      this.keepAnswer(actor, idempotencyKey, JSON.stringify(result));
       return done(result);
     });
+  }
+
+  /**
+   * Stores `text`, made here from what is at `path`, there: over that file,
+   * or with `created` as a new one, the `missing` folders above it made too.
+   */
+  private putText(
+    path: NotePath,
+    text: string,
+    missing: readonly NotePath[],
+    created: boolean,
+    actor: string,
+  ): StoredWrite {
+    this.addFolders(missing, actor);
+    const written = this.storeFile(path, sha256HexNow(encodeUtf8(text)), text, actor, created);
+    this.log(
+      created
+        ? { type: "create", entry: { kind: "file", path, ...written } }
+        : { type: "write", path, ...written, reason: "edit" },
+      actor,
+    );
+    return written;
+  }
+
+  /**
+   * What was answered (`keepAnswer`) to what `credential` sent with `key` in
+   * the last 30 days; undefined when nothing was, or it came with no key.
+   */
+  private keptAnswer(credential: string, key: string | undefined): string | undefined {
+    this.sql.exec("DELETE FROM appends WHERE appended_at < ?", Date.now() - APPEND_KEPT_MS);
+    if (key === undefined) return undefined;
+    return this.sql
+      .exec<{ result: string }>(
+        "SELECT result FROM appends WHERE credential = ? AND key = ?",
+        credential,
+        key,
+      )
+      .toArray()[0]?.result;
+  }
+
+  /** Keeps `answer` for when `credential` sends the same again with `key`, if it came with one. */
+  private keepAnswer(credential: string, key: string | undefined, answer: string): void {
+    if (key === undefined) return;
+    this.sql.exec(
+      "INSERT INTO appends (credential, key, appended_at, result) VALUES (?, ?, ?, ?)",
+      credential,
+      key,
+      Date.now(),
+      answer,
+    );
+  }
+
+  /**
+   * Adds an open task to the task store (任務庫), which it makes when there
+   * is none. With an `idempotencyKey`, a task `author` already added with that
+   * key in the last 30 days is answered as it was then, and none is added.
+   */
+  async addTask(
+    task: { readonly title: string; readonly day: Day | null },
+    author: TaskAuthor,
+    idempotencyKey?: string,
+  ): Promise<TaskOutcome> {
+    const id = crypto.randomUUID();
+    return this.changeTasks(id, author, (file, stamp) => addTask(file, { id, ...task }, stamp), {
+      // No actor has this prefix, so a key an append came with too is another one here.
+      credential: `add_task:${author.actor}`,
+      key: idempotencyKey,
+    });
+  }
+
+  /** Edits the task `id`, as one change; when it is like that already, nothing is written. */
+  async updateTask(id: string, edit: TaskEdit, author: TaskAuthor): Promise<TaskOutcome> {
+    return this.changeTasks(id, author, (file, stamp) => changeTask(file, id, edit, stamp));
+  }
+
+  /**
+   * Puts the tasks as `change` leaves them in place of the tasks file, read
+   * and written in one transaction, so changes made at the same time are all
+   * kept; gives the task `id` as it is then. A file that cannot be read, or
+   * is over a note's size, before or after, stays as it is. `fromR2` is what
+   * R2 holds under a hash, for a file whose text is not kept here.
+   */
+  private async changeTasks(
+    id: string,
+    author: TaskAuthor,
+    change: (file: TasksFile, stamp: ChangeStamp) => TasksFile,
+    once?: { readonly credential: string; readonly key: string | undefined },
+    fromR2?: { readonly hash: ContentHash; readonly text: string },
+  ): Promise<TaskOutcome> {
+    const refuse = (error: TaskProblem): TaskOutcome => ({ _tag: "Err", error });
+    const limit = (this.env.TEST_SIZE_LIMITS ?? SIZE_LIMITS).note;
+    const outcome = this.ctx.storage.transactionSync((): TaskOutcome | { inR2: ContentHash } => {
+      const kept = once === undefined ? undefined : this.keptAnswer(once.credential, once.key);
+      if (kept !== undefined) return { _tag: "Ok", value: addedTaskOf(kept) };
+      const row = this.row(taskStorePath);
+      if (row !== undefined && row.hash === null) return refuse({ error: "already_exists" });
+      const stored = row?.text ?? (row?.hash === fromR2?.hash ? fromR2?.text : undefined);
+      if (row?.hash != null && stored === undefined) return { inR2: row.hash };
+      const place = row === undefined ? this.placeFor(taskStorePath) : done([]);
+      if (place._tag === "Err") return refuse({ error: "already_exists" });
+      const read = stored === undefined ? ok(emptyTasksFile) : parseTasksFile(stored);
+      if (read._tag === "Err") return refuse(problemOf(read.error));
+      const stamp = { at: new Date(), changeId: crypto.randomUUID(), by: author.clientName };
+      const changed = change(read.value, stamp);
+      const task = changed.tasks.find((one) => one.id === id && !one.deleted);
+      if (task === undefined) return refuse({ error: "not_found" });
+      const summary = summaryOf(task);
+      if (changed !== read.value) {
+        const text = writeTasksFile(changed);
+        const size = encodeUtf8(text).byteLength;
+        if (size > limit) return refuse({ error: "too_large", size, limit });
+        this.putText(taskStorePath, text, place.value, row === undefined, author.actor);
+      }
+      if (once !== undefined) {
+        this.keepAnswer(once.credential, once.key, JSON.stringify(summary));
+      }
+      return { _tag: "Ok", value: summary };
+    });
+    if (!("inR2" in outcome)) return outcome;
+    const hash = outcome.inR2;
+    const text = await tasksTextInR2(this.env.ATTACHMENTS, hash, limit);
+    if (text._tag === "Err") return refuse(text.error);
+    return this.changeTasks(id, author, change, once, { hash, text: text.value });
   }
 
   createFolder(path: NotePath, actor = ""): Outcome<null> {

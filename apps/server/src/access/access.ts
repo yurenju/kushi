@@ -47,6 +47,8 @@ export type Credential =
       readonly reach: Reach;
       /** The OAuth scopes: `read`, and `write` with it. */
       readonly scope: readonly string[];
+      /** The client's name when the user approved it, unless the grant is from before it was kept. */
+      readonly clientName?: string;
       /** The provider's view of the token, for insufficient_scope challenges. */
       readonly auth: OAuthResourceAuth;
     }

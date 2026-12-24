@@ -27,6 +27,8 @@ export type TaskChange = {
   /** When, in ISO 8601. */
   readonly at: string;
   readonly set: TaskEdit;
+  /** The client that made it, by name, when an agent did, over MCP; not there for one made in the app. */
+  readonly by?: string;
   readonly unknown: UnknownFields;
   readonly unknownInSet: UnknownFields;
 };
@@ -52,8 +54,8 @@ export type TasksFile = {
 /** A vault with no tasks yet, or no tasks file. */
 export const emptyTasksFile: TasksFile = { tasks: [], unknown: {} };
 
-/** When a change is made and the ID it gets: both come from outside. */
-export type ChangeStamp = { readonly at: Date; readonly changeId: string };
+/** When a change is made, the ID it gets, and the client that makes it when it is not the app: all come from outside. */
+export type ChangeStamp = { readonly at: Date; readonly changeId: string; readonly by?: string };
 
 /** The order changes apply in: by time, then by ID, so every device has the same one. */
 export const compareChanges = (a: TaskChange, b: TaskChange): number =>
@@ -87,17 +89,33 @@ const withChanges = (task: Task, changes: readonly TaskChange[]): Task => {
   );
 };
 
-/** `title` as a task keeps it, with no space around it; undefined when it is blank. */
-export const cleanTitle = (title: string): string | undefined => title.trim() || undefined;
+/** `title` as a task keeps it, on one line with no space around it; undefined when it is blank. */
+export const cleanTitle = (title: string): string | undefined =>
+  title
+    .split(/[\r\n\u2028\u2029]/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "")
+    .join(" ") || undefined;
+
+/** Who makes a change, for the change to hold: nothing when nobody is said. */
+const madeBy = ({ by }: Pick<ChangeStamp, "by">): Pick<TaskChange, "by"> =>
+  by === undefined ? {} : { by };
 
 /** `file` with a new, open task at its end. */
 export const addTask = (
   file: TasksFile,
   { id, title, day }: { readonly id: string; readonly title: string; readonly day: Day | null },
-  { at, changeId }: ChangeStamp,
+  stamp: ChangeStamp,
 ): TasksFile => {
   const set: TaskEdit = { title, status: "open", day };
-  const created = { id: changeId, at: at.toISOString(), set, unknown: {}, unknownInSet: {} };
+  const created = {
+    id: stamp.changeId,
+    at: stamp.at.toISOString(),
+    set,
+    ...madeBy(stamp),
+    unknown: {},
+    unknownInSet: {},
+  };
   const task = taskOf(id, [created], {}) ?? panic("a new task has no title");
   return { ...file, tasks: [...file.tasks, task] };
 };
@@ -143,7 +161,13 @@ export const changeTask = (
   const set = differenceFrom(task, edit);
   if (Object.keys(set).length === 0) return file;
   const last = task.changes.at(-1) ?? panic("a task has no changes");
-  const change = { ...stampAfter(last, stamp), set, unknown: {}, unknownInSet: {} };
+  const change = {
+    ...stampAfter(last, stamp),
+    set,
+    ...madeBy(stamp),
+    unknown: {},
+    unknownInSet: {},
+  };
   const changed = withChanges(task, [change]);
   return { ...file, tasks: file.tasks.map((one) => (one === task ? changed : one)) };
 };

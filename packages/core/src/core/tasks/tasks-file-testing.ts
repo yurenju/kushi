@@ -23,15 +23,21 @@ const at = fc
 const setFields = ["title", "status", "day", "deleted"] as const;
 const change = fc
   .tuple(
-    unknownFields("id", "at", "set"),
+    unknownFields("id", "at", "set", "by"),
     unknownFields(...setFields),
     fc.record(
       { title: fc.string(), status, day, deleted: fc.boolean() },
       { requiredKeys: ["title"] },
     ),
     at,
+    fc.option(fc.constantFrom("Claude", "另一個 agent", ""), { nil: undefined }),
   )
-  .map(([more, moreSet, set, time]) => ({ ...more, at: time, set: { ...moreSet, ...set } }));
+  .map(([more, moreSet, set, time, by]) => ({
+    ...more,
+    at: time,
+    set: { ...moreSet, ...set },
+    ...(by === undefined ? {} : { by }),
+  }));
 
 const task = fc
   .tuple(

@@ -4,17 +4,8 @@ import type { ActivityActor, ActivityEntry, ActivityPage } from "@kushi/core/syn
 import { keyOfActor } from "../access/access.ts";
 import { accounts } from "../auth/session.ts";
 import type { Env } from "../env.ts";
-import { accountGrants, deviceName } from "../oauth/grants.ts";
-import { oauthHelpers } from "../oauth/provider.ts";
+import { deviceName, grantsOf } from "../oauth/grants.ts";
 import type { LoggedActivity } from "../vault/vault-object.ts";
-
-/** The provider's helpers, here only to list the account's grants. */
-const grantsOf = async (origin: string, env: Env, accountId: string) =>
-  accountGrants(
-    env,
-    oauthHelpers(origin, env, async () => new Response(null, { status: 404 })),
-    accountId,
-  );
 
 /**
  * The page of `logged` entries of a vault of `accountId`, each actor named:

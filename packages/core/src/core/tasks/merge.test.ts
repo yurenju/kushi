@@ -27,6 +27,18 @@ const edit = (file: TasksFile, id: string, set: TaskEdit, time: string, changeId
 const hotel = add(emptyTasksFile, "t-1", "訂旅館", "09:00");
 
 describe("two devices", () => {
+  test("keep who made each change, also one that only one of them says it of", () => {
+    const stamp = { at: at("10:00"), changeId: "c-agent" };
+    const told = changeTask(hotel, "t-1", { status: "done" }, { ...stamp, by: "Claude" });
+    const untold = changeTask(hotel, "t-1", { status: "done" }, stamp);
+    const here = edit(untold, "t-1", { day: "2026-12-28" }, "11:00");
+    expect(merge(told, here).tasks[0]?.changes.map(({ by }) => by)).toEqual([
+      undefined,
+      "Claude",
+      undefined,
+    ]);
+  });
+
   test("that each added a task have both, in the order they were made", () => {
     const merged = merge(add(hotel, "t-2", "買票", "11:00"), add(hotel, "t-3", "打包", "10:00"));
     expect(merged.tasks.map(({ title }) => title)).toEqual(["訂旅館", "打包", "買票"]);

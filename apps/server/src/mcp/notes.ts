@@ -4,7 +4,8 @@
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
-import { isNote, type NotePath, parseNotePath } from "@kushi/core/core/vault/index.ts";
+import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
+import { isNote, isWithin, type NotePath, parseNotePath } from "@kushi/core/core/vault/index.ts";
 import type { ErrorBody } from "@kushi/core/sync/http-server-vault.ts";
 import type { ListEntry } from "@kushi/core/sync/protocol.ts";
 import { type Ability, actorOf, reachableVaults } from "../access/access.ts";
@@ -57,6 +58,33 @@ export const atNote = async (
   const opened = await openVault(grant, id, need);
   return "refusal" in opened ? opened.refusal : run(opened.vault, path.value);
 };
+
+/** The answer to a tool for notes asked to change the task store, which agents change by its tasks. */
+export const useTaskTools = (raw: string): CallToolResult =>
+  failure(
+    { error: "use_task_tools" },
+    `"${raw}" is where the vault keeps the user's tasks, and is not changed as a file. ` +
+      "Use list_tasks, add_task and update_task.",
+  );
+
+/**
+ * Whether `path` is the task store (任務庫), the folder it is in, or inside
+ * it: a file or folder put at any of these would be in its place.
+ */
+export const isTaskStorePlace = (path: NotePath): boolean =>
+  isWithin(path, taskStorePath) || isWithin(taskStorePath, path);
+
+/** `atNote` for the tools that change what is at a path: any but the task store. */
+const atChangedNote = async (
+  grant: McpGrant,
+  id: string,
+  raw: string,
+  need: "append" | "write",
+  run: (vault: VaultStub, path: NotePath) => Promise<CallToolResult>,
+): Promise<CallToolResult> =>
+  atNote(grant, id, raw, need, async (vault, path) =>
+    isTaskStorePlace(path) ? useTaskTools(raw) : run(vault, path),
+  );
 
 /** How many files each folder holds, at any depth; a folder without any is left out. */
 const filesInFolders = (entries: readonly ListEntry[]): ReadonlyMap<string, number> => {
@@ -176,7 +204,7 @@ export const registerNoteTools = (server: McpServer, grant: McpGrant): void => {
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     },
     async ({ vault: id, path: raw, content, version }) =>
-      atNote(grant, id, raw, "write", async (vault, path) => {
+      atChangedNote(grant, id, raw, "write", async (vault, path) => {
         const written = await vault.write(
           path,
           encodeUtf8(content),
@@ -199,7 +227,7 @@ export const registerNoteTools = (server: McpServer, grant: McpGrant): void => {
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
     async ({ vault: id, path: raw, content }) =>
-      atNote(grant, id, raw, "write", async (vault, path) => {
+      atChangedNote(grant, id, raw, "write", async (vault, path) => {
         const created = await vault.create(path, encodeUtf8(content), actorOf(grant.credential));
         return created._tag === "Ok"
           ? success({ version: created.value.version })
@@ -216,7 +244,7 @@ export const registerNoteTools = (server: McpServer, grant: McpGrant): void => {
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     },
     async ({ vault: id, path: raw, version }) =>
-      atNote(grant, id, raw, "write", async (vault, path) => {
+      atChangedNote(grant, id, raw, "write", async (vault, path) => {
         const deleted = await vault.deleteFile(path, version, actorOf(grant.credential));
         return deleted._tag === "Ok" ? success({}) : refusal(deleted.error, raw);
       }),
@@ -253,7 +281,7 @@ export const registerNoteTools = (server: McpServer, grant: McpGrant): void => {
         return failure({ error: "invalid_request" }, append.error.message);
       }
       const asked = append.value;
-      return atNote(grant, id, raw, "append", async (vault, path) => {
+      return atChangedNote(grant, id, raw, "append", async (vault, path) => {
         if (!isNote(path)) {
           return failure({ error: "invalid_request" }, "Only a note (`.md`) is appended to.");
         }

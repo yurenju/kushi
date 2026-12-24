@@ -13,6 +13,7 @@ import type { McpGrant } from "./grant.ts";
 import { registerHistoryTools } from "./history.ts";
 import { registerNoteTools } from "./notes.ts";
 import { registerSearchTools } from "./search.ts";
+import { registerTaskTools } from "./tasks.ts";
 
 export const MCP_ROUTE = "/mcp";
 
@@ -24,6 +25,7 @@ const kushiMcpServer = (grant: McpGrant, request: Request): McpServer => {
   registerFileTools(server, grant);
   registerSearchTools(server, grant);
   registerHistoryTools(server, grant);
+  registerTaskTools(server, grant);
   return server;
 };
 
@@ -34,7 +36,11 @@ export class McpHandler extends WorkerEntrypoint {
   override async fetch(request: Request): Promise<Response> {
     const credential = grantCredential(this.ctx.auth, this.ctx.props);
     if (credential === undefined) return Response.json({ error: "forbidden" }, { status: 403 });
-    const grant: McpGrant = { env: this.env, credential };
+    const grant: McpGrant = {
+      env: this.env,
+      origin: new URL(request.url).origin,
+      credential,
+    };
     const handler = createMcpHandler(() => kushiMcpServer(grant, request), {
       route: MCP_ROUTE,
       // The OAuth provider answers CORS for any origin, as for the API: a

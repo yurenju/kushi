@@ -404,7 +404,7 @@ describe("the breadcrumb", () => {
     expect(getComputedStyle(path).textOverflow).toBe("ellipsis");
     expect(path.getAttribute("title")).toBe(deep);
     // The top bar does not grow with it.
-    expect(document.documentElement.scrollWidth).toBe(innerWidth);
+    expect(document.documentElement.scrollWidth).toBe(document.body.getBoundingClientRect().width);
 
     segment("很深的目錄 12").element().focus();
     const box = segment("很深的目錄 12").element().getBoundingClientRect();

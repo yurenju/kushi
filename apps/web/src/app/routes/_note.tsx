@@ -1,5 +1,5 @@
 import { createFileRoute, useMatch, useRouter } from "@tanstack/react-router";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { type Day, isDay } from "@kushi/core/core/tasks/index.ts";
 import {
   type InvalidNotePath,
@@ -12,12 +12,14 @@ import {
 import type { AutosaveGroup } from "@kushi/core/core/saving/index.ts";
 import { err, gen, match, ok, type Result, unreachable } from "@kushi/core/lib/result/index.ts";
 import { afterPaint } from "../vault/after-paint.ts";
-import { createDayNavFocus, DayNavFocusContext } from "../vault/day-nav.tsx";
 import { DayPage } from "../vault/day-page.tsx";
 import { type Moves, useMoves } from "../vault/moves.ts";
 import { NoteEditor } from "../vault/note-editor.tsx";
+import { NoteHead } from "../vault/note-head.tsx";
+import type { NoteNameHandle } from "../vault/note-name.tsx";
 import { useRecentNotes } from "../vault/recent-notes.ts";
 import { useSaving } from "../vault/saving-context.ts";
+import { useDailyNoteDay } from "../vault/use-daily-note-day.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useRemoteStatus } from "../vault/remote-status.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
@@ -111,8 +113,16 @@ const NoNote = (props: { readonly children: string }) => {
   );
 };
 
+/** How reading the note an address names went. */
+type ReadAt = { readonly raw: string; readonly opened: boolean };
+
 /** The note at `/n/<note path>` (ADR 0004), in the editor. */
-const NotePage = (props: { readonly raw: string }) => {
+const NotePage = (props: {
+  readonly raw: string;
+  /** Told as the page shows what was read, and with undefined as it is left. */
+  readonly onRead: (read: ReadAt | undefined) => void;
+  readonly name: RefObject<NoteNameHandle | null>;
+}) => {
   const vault = useVault();
   const { autosaves } = useSaving();
   const recentNotes = useRecentNotes();
@@ -121,7 +131,7 @@ const NotePage = (props: { readonly raw: string }) => {
   const remote = useRemoteStatus(vault);
   const recorder = useRecorder();
   const { startup } = Route.useRouteContext();
-  const { raw } = props;
+  const { raw, onRead, name } = props;
   const [loaded, setLoaded] = useState<{ readonly raw: string; readonly state: Loaded }>({
     raw,
     state: { _tag: "Loading" },
@@ -182,14 +192,16 @@ const NotePage = (props: { readonly raw: string }) => {
       // However it was opened (the tree, a link, the quick switcher, the app loaded again).
       if (state._tag === "Opened") recentNotes.opened(state.path);
       setLoaded({ raw, state });
+      onRead({ raw, opened: state._tag === "Opened" });
     });
     return () => {
       live = false;
+      onRead(undefined);
       painted?.();
       // Only when it was not there yet: an operation ends once.
       operation.end({ outcome: "left", ...at });
     };
-  }, [vault, autosaves, moves, router, recentNotes, raw, recorder, startup]);
+  }, [vault, autosaves, moves, router, recentNotes, raw, recorder, startup, onRead]);
 
   // Until this path is read, show nothing rather than the previous note.
   const state = loaded.raw === raw ? loaded.state : { _tag: "Loading" as const };
@@ -197,7 +209,15 @@ const NotePage = (props: { readonly raw: string }) => {
     case "Loading":
       return null;
     case "Opened":
-      return <NoteEditor key={raw} path={state.path} file={state.file} onShown={state.onShown} />;
+      return (
+        <NoteEditor
+          key={raw}
+          name={name}
+          path={state.path}
+          file={state.file}
+          onShown={state.onShown}
+        />
+      );
     case "NotFound": {
       const tooLarge = remote?.unsynced?.find(
         (file) => file.path === raw && file.reason._tag === "TooLarge",
@@ -257,27 +277,43 @@ const NoteOrDay = (): ReactNode => {
     },
     [day],
   );
-  if (day === undefined) return raw === undefined ? null : <NotePage raw={raw} />;
-  if (!isDay(day)) return <NoNote key={day}>找不到筆記</NoNote>;
+  const name = useRef<NoteNameHandle>(null);
+  const [read, setRead] = useState<ReadAt | undefined>(undefined);
+  const named = day === undefined && raw !== undefined ? noteToOpen(raw) : undefined;
+  const path = named?._tag === "Ok" ? named.value : undefined;
+  const dailyOf = useDailyNoteDay(path);
+
+  if (day !== undefined && !isDay(day)) return <NoNote key={day}>找不到筆記</NoNote>;
+  if (day === undefined && raw === undefined) return null;
+  const madeAt = made?.day === day ? made?.path : undefined;
+  const opened = read !== undefined && read.raw === raw ? read.opened : undefined;
+  // The name of a daily note does not wait for its text, for what is beside it is to stay (`NoteHead`).
+  const showsName = opened ?? dailyOf !== undefined;
   return (
-    <DayPage
-      key={`${day} ${pagesLeft}`}
-      day={day}
-      atDay={dayNamed !== undefined}
-      madeAt={made?.day === day ? made.path : undefined}
-      onMade={onMade}
-    />
+    <>
+      {day !== undefined ? (
+        <NoteHead path={madeAt} day={day} nameRef={name} />
+      ) : (
+        <NoteHead
+          path={showsName ? path : undefined}
+          day={showsName ? dailyOf : undefined}
+          nameRef={name}
+        />
+      )}
+      {day !== undefined ? (
+        <DayPage
+          key={`${day} ${pagesLeft}`}
+          day={day}
+          atDay={dayNamed !== undefined}
+          madeAt={madeAt}
+          onMade={onMade}
+          name={name}
+        />
+      ) : (
+        raw !== undefined && <NotePage raw={raw} onRead={setRead} name={name} />
+      )}
+    </>
   );
 };
 
-/** Stays from note to note and from day to day, and so keeps what is to be handed on to the next. */
-const NotePages = () => {
-  const [dayNavFocus] = useState(createDayNavFocus);
-  return (
-    <DayNavFocusContext value={dayNavFocus}>
-      <NoteOrDay />
-    </DayNavFocusContext>
-  );
-};
-
-export const Route = createFileRoute("/_note")({ component: NotePages });
+export const Route = createFileRoute("/_note")({ component: NoteOrDay });

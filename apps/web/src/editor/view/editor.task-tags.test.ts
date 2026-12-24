@@ -134,6 +134,17 @@ describe("editing a task line", () => {
     expect(view.text()).toBe("- [ ] 買正文 ^t-1");
   });
 
+  test("a caret the browser puts in what follows the line goes back to the title's end", async () => {
+    // As Firefox's End does: nothing composed there would be in the text.
+    const { view } = mount(`${raw}\n正文`);
+    view.select(caret(0, 6));
+    const tag = tagOn(view, 0);
+    document.getSelection()?.collapse(tag, 0);
+    await view.settled();
+    await expect.poll(() => tag.contains(document.getSelection()?.focusNode ?? null)).toBe(false);
+    expect(view.state().selection).toEqual(caret(0, 8));
+  });
+
   test("Ctrl+Backspace after a click past the day deletes a word of the title", async () => {
     const { view } = mount("- [ ] buy tickets ^t-1");
     const line = lineAt(view, 0);

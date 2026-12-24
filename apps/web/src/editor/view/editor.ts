@@ -714,10 +714,15 @@ export const mountEditor = (
   const crossesTag = (a: Position, b: Position): boolean =>
     a.line !== b.line && tagOfLine(lineElementsOf(element)[Math.min(a.line, b.line)]) !== undefined;
 
-  /** Whether the browser put the caret past the tag after a line, where an IME would compose. */
+  /**
+   * Whether the browser put the caret past the tag after a line, where an IME
+   * would compose, or in it, as End does in Firefox, where the text of an IME
+   * would be lost.
+   */
   const isPastTag = (): boolean => {
     const node = document.getSelection()?.focusNode;
-    return node instanceof Element && element.contains(node) && tagOfLine(node) !== undefined;
+    if (!(node instanceof Element) || !element.contains(node)) return false;
+    return tagOfLine(node) !== undefined || node.classList.contains(TASK_TAG_CLASS);
   };
 
   /**

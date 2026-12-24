@@ -47,30 +47,32 @@ const findLinking = async (
 /**
  * The notes that link to any of the files at `targets`, those at `targets`
  * left out. Checked once, as the component mounts, against the vault as
- * listed then; unmounting it stops the reading. Notes that cannot be read
+ * listed then, or once it is while it is only as last known; unmounting it stops the reading. Notes that cannot be read
  * are counted, so the check always ends and never passes them for notes
  * without links.
  */
 export const useLinkCheck = (targets: readonly NotePath[]): LinkCheck => {
   const vault = useVault();
   const listing = useVaultListing();
-  const [asked] = useState(() => ({ files: listing.files(), targets: new Set(targets) }));
+  const [asked] = useState(() => new Set(targets));
   const [check, setCheck] = useState<LinkCheck>(CHECKING);
   useEffect(() => {
     const unmounted = new AbortController();
     const { signal } = unmounted;
-    // Listed before anything in the tree can be deleted.
-    const files = asked.files ?? vaultFilesOf([]);
-    const paths = notesToCheck(files, asked.targets);
-    let found: Found = { notes: [], unread: paths.length };
+    let found: Found = { notes: [], unread: 0 };
     const run = async () => {
-      found = await findLinking(vault, files, paths, asked.targets, signal);
+      if (listing.provisional()) await listing.firstEnded;
+      // Listed before anything in the tree can be deleted.
+      const files = listing.files() ?? vaultFilesOf([]);
+      const paths = notesToCheck(files, asked);
+      found = { notes: [], unread: paths.length };
+      found = await findLinking(vault, files, paths, asked, signal);
     };
     // Even a defect ends the check, with nothing checked: it must not leave the files impossible to delete.
     void run().finally(() => {
       if (!signal.aborted) setCheck({ _tag: "Checked", ...found });
     });
     return () => unmounted.abort();
-  }, [vault, asked]);
+  }, [vault, listing, asked]);
   return check;
 };

@@ -8,7 +8,7 @@ export type Startup = {
   readonly listShown: () => void;
   /** The vault is open; `note` is the note the address names, as in the address, if any. */
   readonly vaultOpened: (note: string | undefined) => void;
-  /** The vault's files were listed, or could not be. */
+  /** The vault's files are there to show, if only as last known, or could not be listed. */
   readonly listed: (done: boolean) => void;
   /** The note at the address `note` is being opened. */
   readonly noteOpening: (note: string) => void;

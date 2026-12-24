@@ -44,7 +44,7 @@ export const useDayAddress = (): Day | undefined => {
 
 /** The folder the address `/f/<path>` names (目錄頁, docs/design-system.md). */
 export type FolderAddress =
-  /** The root when `folder` is undefined. Until the vault is listed, any folder is taken to be there. */
+  /** The root when `folder` is undefined. Until the vault is first listed, any folder is taken to be there. */
   | { readonly _tag: "There"; readonly folder: NotePath | undefined }
   /** The vault has no such folder; `above` is the closest one above it there is, the root when undefined. */
   | { readonly _tag: "Gone"; readonly above: NotePath | undefined };
@@ -69,6 +69,7 @@ export const useFolderAddress = (moves: Moves): FolderAddress | undefined => {
       if (folders === undefined || folders.includes(folder)) return { _tag: "There", folder };
       const now = moves.placesOf(folder).find((path) => folders.includes(path));
       if (now !== undefined) return { _tag: "There", folder: now };
+      if (listing.provisional()) return { _tag: "There", folder };
       return { _tag: "Gone", above: foldersTo(folder).findLast((path) => folders.includes(path)) };
     },
     Err: () => ({ _tag: "Gone", above: undefined }),

@@ -261,14 +261,16 @@ export const FolderPage = (props: {
     void deleteEntry(trash, { kind: "folder", path: folder }, () => props.onDeleted(folder));
   };
 
-  const status =
-    tree === undefined
-      ? failed
-        ? "沒辦法列出筆記。"
-        : "正在列出筆記…"
-      : entries.length === 0 && naming !== "newFolder"
-        ? "這裡是空的。"
-        : undefined;
+  const known =
+    tree !== undefined &&
+    (folder === undefined || !listing.provisional() || folderAt(tree, folder) !== undefined);
+  const status = !known
+    ? failed
+      ? "沒辦法列出筆記。"
+      : "正在列出筆記…"
+    : entries.length === 0 && naming !== "newFolder"
+      ? "這裡是空的。"
+      : undefined;
   return (
     <div className="phone-page folder-page">
       <div ref={scroller} className="sidebar-body">

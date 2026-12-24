@@ -41,7 +41,13 @@ export const useOpenToday = (clock: Clock): (() => void) => {
   const settings = useVaultSettings();
   return () => {
     const day = localDay(clock.now());
-    const place = dailyNotePlace(day, settings.getSnapshot(), listing.files(), listing.folders());
+    const place = dailyNotePlace(
+      day,
+      settings.getSnapshot(),
+      listing.files(),
+      listing.folders(),
+      listing.provisional(),
+    );
     void navigate(todayAt(day, place));
   };
 };

@@ -12,7 +12,7 @@ import { useVaultListing } from "./vault-listing.ts";
 
 /** Where the daily note (每日筆記) of a day is, or would be made. */
 export type DailyNotePlace =
-  /** The settings are not read yet, or the vault is not listed. */
+  /** The settings are not read yet, or the vault is not listed: what it was last known to hold tells only of a note there. */
   | { readonly _tag: "NotKnown" }
   /** The settings cannot be read. */
   | { readonly _tag: "SettingsOff"; readonly off: SettingsOff }
@@ -21,12 +21,13 @@ export type DailyNotePlace =
   | { readonly _tag: "There"; readonly path: NotePath }
   | { readonly _tag: "NotMade"; readonly path: NotePath };
 
-/** Where the daily note of `day` is, in the vault as listed: `files` and `folders`. */
+/** Where the daily note of `day` is, in the vault as listed: `files` and `folders`, or as last known (`provisional`). */
 export const dailyNotePlace = (
   day: Day,
   { dailyNotesFolder: set, subfolders, off }: SettingsShown,
   files: VaultFiles | undefined,
   folders: readonly NotePath[] | undefined,
+  provisional: boolean,
 ): DailyNotePlace => {
   if (off !== undefined) {
     return off._tag === "NotRead" ? { _tag: "NotKnown" } : { _tag: "SettingsOff", off };
@@ -35,16 +36,19 @@ export const dailyNotePlace = (
   if (set === undefined) return { _tag: "NoFolder", missing: undefined };
   // As the vault writes it, which may be another way than the settings do.
   const folder = folders.find((each) => nfc(each) === nfc(set));
-  if (folder === undefined) return { _tag: "NoFolder", missing: set };
+  if (folder === undefined) {
+    return provisional ? { _tag: "NotKnown" } : { _tag: "NoFolder", missing: set };
+  }
   const there = dailyNoteOn(
     day,
     folder,
     subfolders,
     files.targets.map(({ path }) => path),
   );
-  return there === undefined
-    ? { _tag: "NotMade", path: newDailyNote(day, folder, subfolders) }
-    : { _tag: "There", path: there };
+  if (there !== undefined) return { _tag: "There", path: there };
+  return provisional
+    ? { _tag: "NotKnown" }
+    : { _tag: "NotMade", path: newDailyNote(day, folder, subfolders) };
 };
 
 /** Where the daily note of `day` is now, as far as the settings have been read. */
@@ -53,8 +57,9 @@ export const useDailyNotePlace = (day: Day): DailyNotePlace => {
   const listing = useVaultListing();
   const files = useSyncExternalStore(listing.subscribe, listing.files);
   const folders = useSyncExternalStore(listing.subscribe, listing.folders);
+  const provisional = useSyncExternalStore(listing.subscribe, listing.provisional);
   return useMemo(
-    () => dailyNotePlace(day, settings, files, folders),
-    [day, settings, files, folders],
+    () => dailyNotePlace(day, settings, files, folders, provisional),
+    [day, settings, files, folders, provisional],
   );
 };

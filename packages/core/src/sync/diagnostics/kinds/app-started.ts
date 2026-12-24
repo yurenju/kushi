@@ -15,7 +15,8 @@ export const appStarted = {
   /**
    * `code`: until the app's code runs. `vault`: opening the vault. Then
    * `list` and `note`, both counted from there as they go on at the same
-   * time: listing its files, and opening the note the address names, which
+   * time: listing its files, until there are any to show, if only as the
+   * vault was last known (its Local Copy's `lastTree`), and opening the note the address names, which
    * is left out when it names none.
    */
   steps: field.optional(field.steps(["code", "vault", "list", "note"])),

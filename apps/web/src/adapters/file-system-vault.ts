@@ -28,6 +28,7 @@ import {
 } from "@kushi/core/lib/result/index.ts";
 import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import { sha256Hex } from "./sha256.ts";
+import { FILES_AT_ONCE, FOLDERS_AT_ONCE, handlesIn, slotsOf } from "./folder-walks.ts";
 
 /** What File System Access throws when a path is missing or names the wrong kind of entry. */
 const isMissing = (cause: unknown): boolean =>
@@ -56,26 +57,34 @@ const listFile = async (
 };
 
 /**
- * What is in `folder`. Its files are asked for their times together: one at
- * a time is slow with thousands.
+ * What is in `folder` and below. Folders are read side by side, and files
+ * asked for their times too: one at a time is slow with thousands.
  */
-const listFolder = async (
-  folder: FileSystemDirectoryHandle,
-  path: NotePath | undefined,
-): Promise<VaultEntry[]> => {
-  const entries: Promise<VaultEntry | undefined>[] = [];
-  for await (const handle of folder.values()) {
-    // Dot entries (`.git`, `.obsidian`) are not the vault's notes: never walked into.
-    if (isDotEntry(handle.name)) continue;
-    const entryPath = childPath(path, handle.name);
-    if (handle.kind === "directory") {
-      const children = await listFolder(handle, entryPath);
-      entries.push(
-        Promise.resolve({ kind: "folder", name: handle.name, path: entryPath, children }),
-      );
-    } else entries.push(listFile(handle, entryPath));
-  }
-  return (await Promise.all(entries)).filter((entry) => entry !== undefined);
+const listFolder = (folder: FileSystemDirectoryHandle): Promise<VaultEntry[]> => {
+  const readingFolders = slotsOf(FOLDERS_AT_ONCE);
+  const askingFiles = slotsOf(FILES_AT_ONCE);
+  const listed = async (
+    handle: FileSystemDirectoryHandle | FileSystemFileHandle,
+    path: NotePath,
+  ): Promise<VaultEntry | undefined> =>
+    handle.kind === "file"
+      ? askingFiles(() => listFile(handle, path))
+      : { kind: "folder", name: handle.name, path, children: await inside(handle, path) };
+  const inside = async (
+    within: FileSystemDirectoryHandle,
+    path: NotePath | undefined,
+  ): Promise<VaultEntry[]> => {
+    // The slot is free again before the folders below ask for theirs.
+    const handles = await readingFolders(() => handlesIn(within));
+    const entries = await Promise.all(
+      handles
+        // Dot entries (`.git`, `.obsidian`) are not the vault's notes: never walked into.
+        .filter((handle) => !isDotEntry(handle.name))
+        .map((handle) => listed(handle, childPath(path, handle.name))),
+    );
+    return entries.filter((entry) => entry !== undefined);
+  };
+  return inside(folder, undefined);
 };
 
 /** Any other failure of File System Access: the folder could not be reached as asked. */
@@ -275,7 +284,7 @@ declare global {
  */
 export const fileSystemVault = (root: FileSystemDirectoryHandle): Vault => ({
   name: root.name,
-  listTree: () => fromPromise(() => listFolder(root, undefined), accessFailed),
+  listTree: () => fromPromise(() => listFolder(root), accessFailed),
   readNote: (path) =>
     gen(async function* () {
       const { file, bytes } = yield* await contentAt(root, path);

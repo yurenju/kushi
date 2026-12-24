@@ -208,6 +208,8 @@ export const useMoveEntry = (): ((
     const operation = recorder.start("EntryMoved");
     const adapter = adapterIn({ vault, capabilities }, operation.id);
     const { renameWithLinks } = adapter.capabilities;
+    // One in the folder that only a listing tells of would be left behind by its open editor.
+    if (listing.provisional()) await listing.firstEnded;
     operation.step("save");
     await autosaves.flush();
     operation.step("move");

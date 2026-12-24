@@ -29,7 +29,9 @@ export const DailyNotesSection = () => {
   const box = useRef<HTMLButtonElement>(null);
   const ids = useId();
   const missing =
-    folder !== undefined && folders?.some((each) => nfc(each) === nfc(folder)) === false
+    folder !== undefined &&
+    !listing.provisional() &&
+    folders?.some((each) => nfc(each) === nfc(folder)) === false
       ? folder
       : undefined;
   const reason = off === undefined ? undefined : offReason(off);

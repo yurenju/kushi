@@ -9,7 +9,7 @@ import { useReadSettings, useVaultSettings } from "../settings/vault-settings.ts
 import { type DailyNotePlace, dailyNotePlace, useDailyNotePlace } from "./daily-note-place.ts";
 import type { BlankNote, NewNote } from "./note-editing.ts";
 import type { PlaceToSay } from "./day-note-place.tsx";
-import { DayWithoutNote, NoteEditor } from "./note-editor.tsx";
+import { NoteEditor } from "./note-editor.tsx";
 import { useRecentNotes } from "./recent-notes.ts";
 import { useSaving } from "./saving-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
@@ -129,7 +129,13 @@ export const DayPage = (props: {
     // Another program may have made it since the vault was listed, anywhere in
     // the folder. Put away, the page may be gone at any moment: only writing counts.
     if (document.visibilityState === "visible") await untilHidden(listing.list());
-    const at = dailyNotePlace(day, settings.getSnapshot(), listing.files(), listing.folders());
+    const at = dailyNotePlace(
+      day,
+      settings.getSnapshot(),
+      listing.files(),
+      listing.folders(),
+      listing.provisional(),
+    );
     return match<DailyNotePlace, Awaited<ReturnType<NewNote["place"]>>>(at, {
       There: ({ path }) => ({ _tag: "At", path }),
       NotMade: ({ path }) => ({ _tag: "At", path }),
@@ -165,15 +171,13 @@ export const DayPage = (props: {
   );
 
   const failed = useSyncExternalStore(listing.subscribeNoteListFiles, listing.failed);
-  // Nothing is known of the vault's files: the list beside says so.
-  if (now._tag === "NotKnown" && failed) return <DayWithoutNote day={day} said={undefined} />;
-  if (shown._tag === "NotKnown" || shown._tag === "There" || said === undefined) return null;
-  if (writingAt === undefined) return <DayWithoutNote day={day} said={said} />;
+  // The vault takes long to list, or cannot be: the day and its tasks do not wait for it.
+  // They stay from then on, as a task may be being typed.
+  const [ahead, setAhead] = useState(false);
+  if (!ahead && now._tag === "NotKnown" && (failed || listing.provisional())) setAhead(true);
+
+  if (shown._tag === "There" || (shown._tag === "NotKnown" && !ahead)) return null;
   return (
-    <NoteEditor
-      key={writingAt}
-      path={writingAt}
-      ofDay={{ day, madeAt, said: found ? undefined : said, newNote }}
-    />
+    <NoteEditor path={writingAt} ofDay={{ day, madeAt, said: found ? undefined : said, newNote }} />
   );
 };

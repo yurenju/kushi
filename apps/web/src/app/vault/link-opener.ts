@@ -25,6 +25,8 @@ export type LinkOpener = {
 
 export const createLinkOpener = (note: {
   readonly files: LinkFiles;
+  /** Whether a file missing from `files` may be there all the same (`VaultListing.provisional`). */
+  readonly provisional: () => boolean;
   /** Where the note writing the links is now; a move changes it. */
   readonly writer: () => NotePath;
   readonly open: (path: NotePath) => void;
@@ -39,12 +41,10 @@ export const createLinkOpener = (note: {
     // A heading in this same note: it is open already.
     if (target === "") return;
     const listed = files.current();
-    if (listed === undefined) {
+    const path = listed === undefined ? undefined : resolveLink(listed, writer(), target);
+    if (listed === undefined || (path === undefined && note.provisional())) {
       say("還沒列完筆記庫的檔案，等一下再點一次。");
-      return;
-    }
-    const path = resolveLink(listed, writer(), target);
-    if (path === undefined) say(`找不到筆記「${withoutNoteExtension(target)}」。`);
+    } else if (path === undefined) say(`找不到筆記「${withoutNoteExtension(target)}」。`);
     else if (!isNote(path)) say(`「${nameOf(path)}」不是筆記，不能在這裡打開。`);
     else if (path !== writer()) note.open(path);
   };

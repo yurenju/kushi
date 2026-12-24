@@ -32,21 +32,6 @@ const DayName = (props: { readonly day: Day }) => {
   );
 };
 
-/** A day with nowhere to make its note: its name, its tasks, and what is in the way, when that is known. */
-export const DayWithoutNote = (props: {
-  readonly day: Day;
-  readonly said: PlaceToSay | undefined;
-}) => {
-  const { clock } = useSaving();
-  return (
-    <>
-      <DayName day={props.day} />
-      <DailyTasks day={props.day} clock={clock} />
-      {props.said !== undefined && <DayNotePlace day={props.day} place={props.said} />}
-    </>
-  );
-};
-
 /** A daily note not made yet, and once it is, in the same editor. */
 export type NoteOfDay = {
   readonly day: Day;
@@ -54,7 +39,7 @@ export type NoteOfDay = {
   readonly newNote: NewNote;
   /** Where the note was made; undefined until then. */
   readonly madeAt: NotePath | undefined;
-  /** Where it will be, or what is in the way of making it; undefined for one found, not made here. */
+  /** Where it will be, or what is in the way of making it; undefined while not known, and for one found, not made here. */
   readonly said: PlaceToSay | undefined;
 };
 
@@ -65,16 +50,21 @@ const typingElsewhere = (): boolean =>
 /**
  * The editor on a note, saving as it is edited; another note needs a new
  * key. With `ofDay` in place of `file` the note is made once it is written
- * in: it stays the same editor then, under the name of a note.
+ * in: it stays the same editor then, under the name of a note. While the
+ * day has nowhere to make it (no `path`) there is no editor, only the name
+ * and the tasks, which stay as they are once there is.
  */
 export const NoteEditor = (
   props: {
-    readonly path: NotePath;
     /** Called once the note can be typed in. */
     readonly onShown?: () => void;
   } & (
-    | { readonly file: NoteFile; readonly ofDay?: undefined }
-    | { readonly file?: undefined; readonly ofDay: NoteOfDay }
+    | { readonly path: NotePath; readonly file: NoteFile; readonly ofDay?: undefined }
+    | {
+        readonly path: NotePath | undefined;
+        readonly file?: undefined;
+        readonly ofDay: NoteOfDay;
+      }
   ),
 ) => {
   const host = useRef<HTMLDivElement>(null);
@@ -91,7 +81,7 @@ export const NoteEditor = (
   const dailyOf = useDailyNoteDay(path);
   const day = ofDay?.day ?? dailyOf;
   useEffect(() => {
-    if (host.current === null) return undefined;
+    if (host.current === null || path === undefined) return undefined;
     const services = {
       autosaves,
       clock,
@@ -100,6 +90,7 @@ export const NoteEditor = (
       noteWritten: (at: NotePath, version: FileVersion, modifiedAt = clock.now().getTime()) =>
         listing.written(at, modifiedAt, version),
       linkFiles: { current: listing.files, onChange: listing.subscribe },
+      filesProvisional: listing.provisional,
       checkOnComingBack: comingBack.checkNote,
       leave: () => void router.navigate({ to: "/" }),
       open: (at: NotePath) => void router.navigate({ to: "/n/$", params: { _splat: at } }),
@@ -133,23 +124,19 @@ export const NoteEditor = (
     recorder,
     onShown,
   ]);
-  const madeAt = ofDay === undefined ? path : ofDay.madeAt;
+  const at = ofDay === undefined ? path : ofDay.madeAt;
   return (
     <>
-      {madeAt === undefined && ofDay !== undefined ? (
-        <DayName day={ofDay.day} />
+      {at === undefined ? (
+        day !== undefined && <DayName day={day} />
       ) : (
-        <NoteName
-          ref={name}
-          path={madeAt ?? path}
-          weekday={day === undefined ? undefined : weekdayOf(day)}
-        />
+        <NoteName ref={name} path={at} weekday={day === undefined ? undefined : weekdayOf(day)} />
       )}
       {day !== undefined && <DailyTasks day={day} clock={clock} />}
       {ofDay?.said !== undefined && (
-        <DayNotePlace day={ofDay.day} place={ofDay.said} made={madeAt !== undefined} />
+        <DayNotePlace day={ofDay.day} place={ofDay.said} made={at !== undefined} />
       )}
-      <div ref={host} className="note-text-host" />
+      {path !== undefined && <div ref={host} className="note-text-host" />}
     </>
   );
 };

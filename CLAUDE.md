@@ -12,7 +12,9 @@ Start with `docs/overview.md` (goal, principles, roadmap, M1 scope), then `GLOSS
 
 ## Checks
 
-`pnpm check` is the one check command: type check, format check, lint, all tests (Node and browser). It must pass before you push or open a PR, and CI runs it too. Its error messages say how to fix each problem; follow them.
+`pnpm check` is the one check command: type check, format check, lint, all tests (Node and browser). Its error messages say how to fix each problem; follow them.
+
+Run the full `pnpm check` once per PR, before the first push; CI runs it on every push after that, plus Firefox, in about four minutes. If that one run fails, fix it and rerun only the tests that failed. For every later push (the next ticket, review fixes, a merge of `main`), run `pnpm check:fast` and the browser tests your change affects (`pnpm exec vitest run --project browser <files>`), push, and go on working while CI runs. The PR is done only when CI is green on its latest commit: read the result yourself, and fix a red run before you push anything else. A PR that conflicts with `main` gets no CI run, so resolve conflicts first.
 
 `pnpm check:fast` is the same minus the browser tests, and minus the server's tests unless the branch changes something they load (`apps/server`, `packages/core`, shared config; see `scripts/server-tests.ts`). Without the server's tests it is meant to stay within about fifteen seconds. Run it yourself when you finish a change, before you report it done or commit. Fix what your change broke; if you cannot make it pass, say plainly in your report which step fails and why. If a failure is not caused by your change, do not fix it; mention it in your report. When it is a test in a full `pnpm check` that looks unrelated, spend no more than a couple of minutes on it: run `pnpm flaky:observe --note "<why it looks unrelated, any clue you saw>" "<part of the test name>"` before running the tests again, link the issue it prints in your report (a test with no `flaky` issue is not recorded: give its name and error in your report instead, and open no issue), and go back to your work.
 

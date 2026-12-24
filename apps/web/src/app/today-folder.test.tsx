@@ -147,7 +147,7 @@ describe("on a phone", () => {
     expect(addressOf(router)).toBe(DAY);
     expect(textsOf(".folder-page-title")).toEqual(["2026-12-23"]);
     // The keyboard is not brought up over the tasks.
-    expect(document.activeElement?.className).toBe("note-name");
+    await expect.poll(() => document.activeElement?.className).toBe("note-name");
     await userEvent.click(page.elementLocator(editor()));
     await typeOn("早安");
     clock.advance(1000);

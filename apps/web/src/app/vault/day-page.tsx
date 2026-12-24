@@ -7,12 +7,28 @@ import { match } from "@kushi/core/lib/result/index.ts";
 import { offReason } from "../settings/off-reason.ts";
 import { useReadSettings, useVaultSettings } from "../settings/vault-settings.ts";
 import { type DailyNotePlace, dailyNotePlace, useDailyNotePlace } from "./daily-note-place.ts";
-import type { NewNote } from "./note-editing.ts";
+import type { BlankNote, NewNote } from "./note-editing.ts";
 import type { PlaceToSay } from "./day-note-place.tsx";
 import { DayWithoutNote, NoteEditor } from "./note-editor.tsx";
 import { useRecentNotes } from "./recent-notes.ts";
 import { useSaving } from "./saving-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
+
+/** Resolves with `work`, or as soon as the page is put away. */
+const untilHidden = async (work: Promise<unknown>): Promise<void> => {
+  const over = new AbortController();
+  const hidden = new Promise<void>((resolve) => {
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (document.visibilityState === "hidden") resolve();
+      },
+      { signal: over.signal },
+    );
+  });
+  await Promise.race([work, hidden]);
+  over.abort();
+};
 
 /**
  * The day at `/day/<day>` with no daily note yet (每日筆記, DayPage in
@@ -45,8 +61,10 @@ export const DayPage = (props: {
   if (now !== said && madeAt === undefined && now._tag !== "NotKnown" && now._tag !== "There") {
     setSaid(now);
   }
-  /** Whether nothing is written in the editor, nor being composed; so too while there is none. */
-  const isBlank = useRef<() => boolean>(() => true);
+  /** Whether the editor turned to a note made elsewhere: there is nothing to say of it then. */
+  const [found, setFound] = useState(false);
+  /** The editor, last told; undefined while there was none. */
+  const editor = useRef<BlankNote | undefined>(undefined);
 
   // A note of this day just left is written, and listed, first: it may be what makes it.
   const [saved, setSaved] = useState(false);
@@ -67,10 +85,14 @@ export const DayPage = (props: {
   const showIfBlank = useRef<() => void>(() => undefined);
   useEffect(() => {
     showIfBlank.current = () => {
-      if (!saved || madeAt !== undefined || !isBlank.current()) return;
-      // Ready to be typed in, it is still so with the note that takes its place.
-      if (now._tag === "There" && document.activeElement?.closest(".note-text-host")) {
-        openNotes.focusOnceOpen(now.path);
+      if (!saved || madeAt !== undefined || editor.current?.isBlank() === false) return;
+      if (now._tag === "There" && editor.current !== undefined) {
+        // The same editor takes the note, so that there is always one to type in.
+        void editor.current.show(now.path).then((shows) => {
+          // The note's own page says it cannot be read.
+          if (!shows) setShown(now);
+        });
+        return;
       }
       setShown(now);
       // With nowhere to make it, there is an editor only for what was written before and not saved.
@@ -87,7 +109,7 @@ export const DayPage = (props: {
   // Written with nowhere to go, it is saved as soon as there is somewhere.
   const hasPlace = now._tag === "NotMade" || now._tag === "There";
   useEffect(() => {
-    if (hasPlace && !isBlank.current()) void autosaves.flush();
+    if (hasPlace && editor.current?.isBlank() === false) void autosaves.flush();
   }, [hasPlace, autosaves]);
 
   const there = madeAt ?? (shown._tag === "There" ? shown.path : undefined);
@@ -106,7 +128,7 @@ export const DayPage = (props: {
   const place = useCallback<NewNote["place"]>(async () => {
     // Another program may have made it since the vault was listed, anywhere in
     // the folder. Put away, the page may be gone at any moment: only writing counts.
-    if (document.visibilityState === "visible") await listing.list();
+    if (document.visibilityState === "visible") await untilHidden(listing.list());
     const at = dailyNotePlace(day, settings.getSnapshot(), listing.files(), listing.folders());
     return match<DailyNotePlace, Awaited<ReturnType<NewNote["place"]>>>(at, {
       There: ({ path }) => ({ _tag: "At", path }),
@@ -123,15 +145,20 @@ export const DayPage = (props: {
     });
   }, [day, listing, settings]);
   const made = useCallback(
-    (path: NotePath) => {
+    (path: NotePath, wasFound: boolean) => {
       recentNotes.opened(path);
+      setFound(wasFound);
       onMade(path);
     },
     [recentNotes, onMade],
   );
-  const opened = useCallback((blank: () => boolean) => {
-    isBlank.current = blank;
+  const opened = useCallback((blank: BlankNote) => {
+    editor.current = blank;
   }, []);
+  const openAgain = useCallback(
+    () => void router.navigate({ to: "/day/$day", params: { day } }),
+    [router, day],
+  );
 
   if (shown._tag === "NotKnown" || shown._tag === "There" || said === undefined) return null;
   if (writingAt === undefined) return <DayWithoutNote day={day} said={said} />;
@@ -139,7 +166,16 @@ export const DayPage = (props: {
     <NoteEditor
       key={writingAt}
       path={writingAt}
-      ofDay={{ day, madeAt, said, place, made, opened, blankAgain }}
+      ofDay={{
+        day,
+        madeAt,
+        said: found ? undefined : said,
+        place,
+        made,
+        opened,
+        blankAgain,
+        openAgain,
+      }}
     />
   );
 };

@@ -48,8 +48,8 @@ export type NoteOfDay = NewNote & {
   readonly day: Day;
   /** Where the note was made; undefined until then. */
   readonly madeAt: NotePath | undefined;
-  /** Where it will be, or what is in the way of making it. */
-  readonly said: PlaceToSay;
+  /** Where it will be, or what is in the way of making it; undefined for one found, not made here. */
+  readonly said: PlaceToSay | undefined;
 };
 
 /** Whether the focus is where something is typed, so that it is not to be taken from there. */
@@ -81,7 +81,7 @@ export const NoteEditor = (
   const router = useRouter();
   const recorder = useRecorder();
   const { path, file, onShown, ofDay } = props;
-  const { place, made, opened, blankAgain } = ofDay ?? {};
+  const { place, made, opened, blankAgain, openAgain } = ofDay ?? {};
   const dailyOf = useDailyNoteDay(path);
   const day = ofDay?.day ?? dailyOf;
   useEffect(() => {
@@ -111,11 +111,12 @@ export const NoteEditor = (
       place === undefined ||
       made === undefined ||
       opened === undefined ||
-      blankAgain === undefined
+      blankAgain === undefined ||
+      openAgain === undefined
     ) {
       return undefined;
     }
-    const newNote = { place, made, opened, blankAgain };
+    const newNote = { place, made, opened, blankAgain, openAgain };
     const close = editAndSave(host.current, { vault, path, newNote }, services);
     // Ready to be written in; on a phone the keyboard would cover the tasks.
     if (!inPhoneLayout() && !typingElsewhere()) openNotes.get(path)?.focusAtStart();
@@ -128,6 +129,7 @@ export const NoteEditor = (
     made,
     opened,
     blankAgain,
+    openAgain,
     autosaves,
     clock,
     openNotes,
@@ -151,7 +153,7 @@ export const NoteEditor = (
         />
       )}
       {day !== undefined && <DailyTasks day={day} clock={clock} />}
-      {ofDay !== undefined && (
+      {ofDay?.said !== undefined && (
         <DayNotePlace day={ofDay.day} place={ofDay.said} made={madeAt !== undefined} />
       )}
       <div ref={host} className="note-text-host" />

@@ -812,6 +812,8 @@ describe("a note over the size limit of a Kushi server", () => {
       list: async () => (reachable ? memory.list() : err(new ServerUnreachable("offline"))),
       write: async (path, content, expected) =>
         reachable ? memory.write(path, content, expected) : err(new ServerUnreachable("offline")),
+      create: async (path, content, options) =>
+        reachable ? memory.create(path, content, options) : err(new ServerUnreachable("offline")),
     };
     const { vault } = kushiServerAdapter("筆記", server, { limits, events: new EventTarget() });
     await vault.listTree();
@@ -822,6 +824,12 @@ describe("a note over the size limit of a Kushi server", () => {
     const written = await vault.writeNote(notePath("a.md"), tooLarge, read.value.version);
 
     expect(written).toEqual(err(new NoteTooLarge(notePath("a.md"), 30)));
+    expect(vault.remote.pending()).toBe(0);
+
+    // Waiting, a new one would hold up everything after it.
+    expect(await vault.createNote(notePath("b.md"), tooLarge)).toEqual(
+      err(new NoteTooLarge(notePath("b.md"), 30)),
+    );
     expect(vault.remote.pending()).toBe(0);
     return undefined;
   });

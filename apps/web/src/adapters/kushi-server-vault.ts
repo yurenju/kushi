@@ -1729,6 +1729,9 @@ export const kushiServerAdapter = (
         return waits._tag === "Err" ? waits : ok(versionOf(token));
       },
       createNote: async (path, text, { conflictOf } = {}) => {
+        // As with a write: refused once sent, it would hold up all that waits after it.
+        const limit = exceededLimit(path, encodeUtf8(text), limits);
+        if (limit !== undefined) return err(new NoteTooLarge(path, limit));
         await upToDate();
         /** Sent now with no answer: the server may have it. */
         const tried: ContentHash[] = [];

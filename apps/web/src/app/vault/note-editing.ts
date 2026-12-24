@@ -119,12 +119,26 @@ export type NewNote = {
     | { readonly _tag: "At"; readonly path: NotePath }
     | { readonly _tag: "Nowhere"; readonly why: string | undefined }
   >;
-  /** The note is at `path` now, in the editor still open. */
-  readonly made: (path: NotePath) => void;
-  /** Told once the editor is there: whether nothing is typed in it, nor being composed. */
-  readonly opened: (isBlank: () => boolean) => void;
+  /** The note is at `path` now, in the editor still open: made there, or `found` there by `BlankNote.show`. */
+  readonly made: (path: NotePath, found: boolean) => void;
+  /** Told once the editor is there. */
+  readonly opened: (blank: BlankNote) => void;
   /** Nothing is written in the editor any more, nor being composed: what was is taken back. */
   readonly blankAgain: () => void;
+  /** Opens the note not made yet again, to change what was written. */
+  readonly openAgain: () => void;
+};
+
+/** The editor of a note not made yet, as long as it is blank. */
+export type BlankNote = {
+  /** Whether nothing is typed in it, nor being composed. */
+  readonly isBlank: () => boolean;
+  /**
+   * Turns it into the editor of the note found at `path`, unless something
+   * is typed by the time that is read. Resolves to false when the note
+   * cannot be read.
+   */
+  readonly show: (path: NotePath) => Promise<boolean>;
 };
 
 const saveFailedKey = (path: NotePath) => `save-failed:${path}`;
@@ -283,20 +297,20 @@ export const editAndSave = (
     notices,
   });
   // The editor reads the images the note embeds from the vault, by path.
-  const editorOptions = {
+  const editorOptions = () => ({
     linkFiles,
     images: { files: linkFiles, notePath: path, read: vault.readBytes },
     onUpFromTop: focusNoteName,
     onOpenLink: links.open,
     typingArea,
     ...devEditorOptions,
-  };
+  });
   // Changes the note was closed with, not written: the editor starts from them and writes them.
   const taken = openNotes.takeUnwritten(path);
   taken?.release();
   // Another program may have made the note since, just as it was written here.
   const handed = taken?.text === opened.text ? undefined : taken;
-  let view = mountEditor(host, handed?.text ?? opened.text, editorOptions);
+  let view = mountEditor(host, handed?.text ?? opened.text, editorOptions());
   let hideInDev = showInDev(view);
   let saved = handed?.saved ?? opened.saved;
   /**
@@ -335,7 +349,7 @@ export const editAndSave = (
     unsubscribe();
     hideInDev();
     view.destroy();
-    view = mountEditor(host, text, editorOptions);
+    view = mountEditor(host, text, editorOptions());
     hideInDev = showInDev(view);
     unsubscribe = view.onTextChange(autosave.changed);
     if (!focused) return;
@@ -381,7 +395,9 @@ export const editAndSave = (
     overLimit = true;
     // Closed before a write was tried, the last one says so.
     keepForNextEditor();
-    showTooLarge(notices, path, limit, () => open(path));
+    showTooLarge(notices, path, limit, () =>
+      whereabouts === "notMade" ? newNote?.openAgain() : open(path),
+    );
     return false;
   };
 
@@ -450,15 +466,17 @@ export const editAndSave = (
 
   /**
    * Both versions are kept: show the outside one, and say where Kushi's
-   * went. A word being composed is let end first, and goes there too.
+   * went. A word being composed is let end first, and goes there too;
+   * what is typed already does not wait for it.
    */
   const keptBoth = async (outside: SavedNote, copy: SavedNote): Promise<boolean> => {
-    await view.settled();
     const caughtUp = await catchUpCopy(vault, copy, textNow, { clock, recorder });
     return match(caughtUp, {
       Ok: async ({ value: inCopy }) => {
-        // Another word begun meanwhile.
-        if (closedWith === undefined && view.composing()) return keptBoth(outside, inCopy);
+        if (closedWith === undefined && view.composing()) {
+          await view.settled();
+          return keptBoth(outside, inCopy);
+        }
         saved = outside;
         if (closedWith === undefined) showInstead(outside.text);
         else closedWith = outside.text;
@@ -521,6 +539,9 @@ export const editAndSave = (
     openNotes.keepUnwritten(path, kept);
   };
 
+  /** Whether the vault is making the note: what is found there may be what was written here. */
+  let making = false;
+
   /** Makes the note, once there is something to write in it. */
   const make = async ({ place, made, blankAgain }: NewNote): Promise<boolean> => {
     /** Whether there is nothing to make after all: all of it deleted again, or the next editor has it. */
@@ -538,12 +559,15 @@ export const editAndSave = (
     if (where._tag === "Nowhere") return failed(where.why);
     makeAt(where.path);
     const save = recordingSave(recorder, makeNote);
-    return match(await save(vault, saved, textNow(), clock.now()), {
+    making = true;
+    const result = await save(vault, saved, textNow(), clock.now());
+    making = false;
+    return match(result, {
       Ok: ({ value }) => {
         notices.dismiss(saveFailedKey(path));
         forgetKept();
         if (whereabouts === "notMade") whereabouts = "there";
-        if (closedWith === undefined) made(path);
+        if (closedWith === undefined) made(path, false);
         return match(value, {
           Saved: ({ saved: now, modifiedAt }) => {
             saved = now;
@@ -637,7 +661,27 @@ export const editAndSave = (
     if (closedWith === undefined) removeOpenNote = addOpenNote(to, thisNote);
   };
   const isBlank = () => view.text() === "" && !view.composing();
-  newNote?.opened(isBlank);
+  newNote?.opened({
+    isBlank,
+    show: async (at) => {
+      const read = await vault.readNote(at);
+      if (closedWith !== undefined || whereabouts !== "notMade" || making || !isBlank())
+        return true;
+      return match(read, {
+        Ok: ({ value }) => {
+          const found = openForEditing(at, value);
+          notices.dismiss(saveFailedKey(path));
+          moveTo(at);
+          saved = found.saved;
+          whereabouts = "there";
+          showInstead(found.text);
+          newNote.made(at, true);
+          return true;
+        },
+        Err: () => false,
+      });
+    },
+  });
   /** Given up, a composition leaves no change of the text to tell of it. */
   const onCompositionEnd = () =>
     void view.settled().then(() => {

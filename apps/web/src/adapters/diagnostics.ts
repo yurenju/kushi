@@ -236,7 +236,8 @@ export const createDiagnostics = (options: DiagnosticsOptions): Diagnostics => {
   const start = (): (() => void) => {
     const onError = (event: ErrorEvent) => {
       const error: unknown = event.error;
-      exceptions.caught(error, "error", stackFrame(event.filename, event.lineno, event.colno));
+      const thrownAt = stackFrame(event.filename, event.lineno, event.colno);
+      exceptions.caught(error, "error", { message: event.message, thrownAt });
     };
     const onRejection = (event: PromiseRejectionEvent) => {
       const reason: unknown = event.reason;

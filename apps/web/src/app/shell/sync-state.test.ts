@@ -7,6 +7,7 @@ const remote = (overrides: Partial<RemoteView>): RemoteView => ({
   online: true,
   pending: 0,
   syncing: false,
+  transferring: false,
   lastSynced: undefined,
   server: undefined,
   offlineAccess: "opened",
@@ -26,6 +27,7 @@ describe("the sync status", () => {
 
   test("is 同步中 while sending or receiving, or with changes about to go", () => {
     expect(shown(remote({ syncing: true }))).toEqual(["同步中", "quiet"]);
+    expect(shown(remote({ transferring: true }))).toEqual(["同步中", "quiet"]);
     expect(shown(remote({ pending: 2 }))).toEqual(["同步中", "quiet"]);
   });
 

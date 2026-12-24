@@ -1,5 +1,6 @@
 // The activity log (活動紀錄) screen, on a vault of a memory server opened
 // as the app opens one on a Kushi server, and its entry in the vault menu.
+import { act } from "react";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
@@ -468,16 +469,64 @@ describe("the vault menu's 活動紀錄", () => {
   });
 });
 
+describe("上次同步 on the activity log", () => {
+  const openSynced = async (lastSynced: Date | undefined, server?: ServerVault) => {
+    const vault =
+      server === undefined ? await vaultWithActivity() : kushiServerVault("日記本", server);
+    const remote = { ...vault.remote, lastSynced: () => lastSynced };
+    const clock = createManualClock(TODAY);
+    const shown = { ...vault, remote };
+    await renderApp("/activity", fakeVaultSource({ start: { _tag: "Ready", vault: shown } }), {
+      clock,
+    });
+    await expect.element(page.getByRole("heading", { name: "活動紀錄", level: 1 })).toBeVisible();
+    return { clock };
+  };
+
+  test("says how long ago this device last synced, and keeps up", async () => {
+    const { clock } = await openSynced(new Date(at(10, 9, 2)));
+    await expect.element(page.getByText("上次同步：3 分鐘前")).toBeVisible();
+    act(() => clock.advance(60_000));
+    await expect.element(page.getByText("上次同步：4 分鐘前")).toBeVisible();
+  });
+
+  test("is there offline too, when the log cannot be read", async () => {
+    const server = createMemoryServerVault({ files: {} });
+    await openSynced(new Date(at(10, 9, 2)), {
+      ...server,
+      activity: async () => err(new ServerUnreachable("offline")),
+    });
+    await expect.element(page.getByText("離線時看不到活動紀錄。")).toBeVisible();
+    await expect.element(page.getByText("上次同步：3 分鐘前")).toBeVisible();
+  });
+
+  test("is not there before the first sync since Kushi opened", async () => {
+    await openSynced(undefined);
+    expect(document.querySelector(".activity-header")?.textContent).not.toContain("上次同步");
+  });
+});
+
 describe("the sync status's 活動紀錄", () => {
-  const openSyncStatus = async () => {
-    await userEvent.click(page.getByRole("button", { name: "已同步" }));
-    return page.getByRole("dialog", { name: "同步狀態" });
+  /** Opens the app at `/` offline, for the status to be there, and the status's details. */
+  const openSyncStatus = async (localFolder?: string) => {
+    const vault = await vaultWithActivity();
+    const remote = {
+      ...vault.remote,
+      online: () => false,
+      ...(localFolder === undefined ? {} : { localFolder }),
+    };
+    const shown = { ...vault, remote };
+    const { router } = await renderApp(
+      "/",
+      fakeVaultSource({ start: { _tag: "Ready", vault: shown } }),
+      { clock: createManualClock(TODAY) },
+    );
+    await userEvent.click(page.getByRole("button", { name: "離線" }));
+    return { router, details: page.getByRole("dialog", { name: "同步狀態" }) };
   };
 
   test("sums up the latest entry and opens the activity log", async () => {
-    const { router } = await openActivity("/");
-
-    const details = await openSyncStatus();
+    const { router, details } = await openSyncStatus();
     await expect.element(details.getByText("最近：09:05 另存 1 份衝突副本")).toBeVisible();
     await userEvent.click(details.getByRole("link", { name: "活動紀錄" }));
 
@@ -487,14 +536,8 @@ describe("the sync status's 活動紀錄", () => {
   });
 
   test("is the last thing in the details, after the note on the folder on this computer too", async () => {
-    const vault = await vaultWithActivity();
     // As a vault synced to a folder on this computer shows its sync status.
-    const synced = { ...vault, remote: { ...vault.remote, localFolder: "日記本" } };
-    await renderApp("/", fakeVaultSource({ start: { _tag: "Ready", vault: synced } }), {
-      clock: createManualClock(TODAY),
-    });
-
-    const details = await openSyncStatus();
+    const { details } = await openSyncStatus("日記本");
     await expect.element(details.getByText(/Kushi 關著時不同步/)).toBeVisible();
 
     expect(details.element().lastElementChild?.querySelector("a")?.textContent).toBe("活動紀錄");

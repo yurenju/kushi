@@ -1,6 +1,7 @@
 import { useHeadingFocus } from "../shell/page-focus.ts";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
+import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
 import type {
   ActivityEntry,
@@ -8,6 +9,8 @@ import type {
   ReadActivity,
   RequestError,
 } from "@kushi/core/sync/protocol.ts";
+import { agoLabel } from "../shell/sync-state.ts";
+import { useNow } from "../shell/use-now.ts";
 import { daysOf, type SentencePart } from "./activity-view.ts";
 import "../styles/activity.css";
 
@@ -41,8 +44,10 @@ export const ActivityLog = (props: {
   readonly vaultName: string;
   /** Reads a page of the log from the server. */
   readonly read: ReadActivity;
+  /** When this device last matched the server; undefined before it has since Kushi opened. */
+  readonly lastSynced: Date | undefined;
   /** The time now, which tells 今天 and 昨天 and whether a deleted file is still in the trash. */
-  readonly now: () => Date;
+  readonly clock: Clock;
 }) => {
   const heading = useHeadingFocus<HTMLHeadingElement>();
   // Counts up each time 再試一次 reads the log again: the entries start anew.
@@ -61,6 +66,7 @@ export const ActivityLog = (props: {
       <header className="activity-header">
         <h1 ref={heading}>活動紀錄</h1>
         <p>「{props.vaultName}」最近 90 天發生的事，每台裝置看到的都一樣。</p>
+        {props.lastSynced !== undefined && <LastSynced at={props.lastSynced} clock={props.clock} />}
       </header>
       <div className="activity-filter" role="group" aria-label="顯示">
         <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>
@@ -78,7 +84,7 @@ export const ActivityLog = (props: {
         key={`${filter} ${attempt}`}
         vaultName={props.vaultName}
         read={readFiltered}
-        now={props.now}
+        now={props.clock.now}
         empty={filter === "problems" ? "沒有問題。" : "還沒有任何紀錄。"}
         onRead={setProblems}
         onRetry={() => setAttempt((count) => count + 1)}
@@ -86,6 +92,11 @@ export const ActivityLog = (props: {
     </div>
   );
 };
+
+/** 上次同步, which tells whether what another device did has come here. */
+const LastSynced = (props: { readonly at: Date; readonly clock: Clock }) => (
+  <p>上次同步：{agoLabel(props.at, useNow(props.clock, props.at.getTime()))}</p>
+);
 
 /** The log's entries, read when shown, and a page more each time asked. */
 const Entries = (props: {

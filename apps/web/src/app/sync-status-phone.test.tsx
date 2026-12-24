@@ -1,5 +1,6 @@
 // The sync status's details (同步狀態) in the phone layout (MobileShell in
 // docs/design-system.md): a Bottom Sheet with what a computer's popover says.
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
@@ -39,7 +40,7 @@ const sheetIsOpen = () => document.querySelector("dialog[open]") !== null;
 /**
  * Opens a vault on a server whose last change is a conflict copy, then the
  * details of the sync status, which reads `label`; `remote` is what is not
- * as in a vault that is synced.
+ * as in a vault that is synced, which shows no status.
  */
 const openDetails = async (label: string, remote: Partial<RemoteStatus> = {}) => {
   const server = createMemoryServerVault(
@@ -54,9 +55,12 @@ const openDetails = async (label: string, remote: Partial<RemoteStatus> = {}) =>
   if (copied._tag === "Err") panic("no conflict copy", copied.error);
   const synced = kushiServerVault("日記本", server);
   const vault = { ...synced, remote: { ...synced.remote, ...remote } };
+  const clock = createManualClock(NOW);
   const { router } = await renderApp("/", fakeVaultSource({ start: { _tag: "Ready", vault } }), {
-    clock: createManualClock(NOW),
+    clock,
   });
+  // Long enough for 同步中 to be shown.
+  act(() => clock.advance(2000));
   await userEvent.click(status(label));
   await expect.element(details()).toBeVisible();
   expect(sheetIsOpen()).toBe(true);
@@ -65,10 +69,10 @@ const openDetails = async (label: string, remote: Partial<RemoteStatus> = {}) =>
 
 describe("the sync status's details in the phone layout", () => {
   test("open as a sheet at the bottom of the window, a conflict the last thing that happened", async () => {
-    await openDetails("已同步");
+    await openDetails("同步中", { pending: () => 1 });
     const { left, right, bottom } = details().element().getBoundingClientRect();
     expect({ left, right, bottom }).toEqual({ left: 0, right: 390, bottom: 844 });
-    await expect.element(details().getByText("「日記本」已同步")).toBeVisible();
+    await expect.element(details().getByText("「日記本」同步中")).toBeVisible();
     await expect.element(details().getByText("最近：09:05 另存 1 份衝突副本")).toBeVisible();
   });
 
@@ -99,7 +103,7 @@ describe("the sync status's details in the phone layout", () => {
   });
 
   test("活動紀錄 opens the activity log, and back leads from there to the page before", async () => {
-    const { router } = await openDetails("已同步");
+    const { router } = await openDetails("同步中", { pending: () => 1 });
     await userEvent.click(details().getByRole("link", { name: "活動紀錄" }));
     await expect.poll(() => addressOf(router)).toBe("/activity");
     await expect.element(page.getByRole("heading", { name: "活動紀錄", level: 1 })).toBeVisible();
@@ -109,32 +113,32 @@ describe("the sync status's details in the phone layout", () => {
   });
 
   test("close on a click outside and on the system's back, the page as it was", async () => {
-    const { router } = await openDetails("已同步");
+    const { router } = await openDetails("同步中", { pending: () => 1 });
     await mouse.click(195, 100);
     await expect.poll(sheetIsOpen).toBe(false);
-    await expect.element(status("已同步")).toHaveFocus();
+    await expect.element(status("同步中")).toHaveFocus();
 
-    await userEvent.click(status("已同步"));
+    await userEvent.click(status("同步中"));
     await expect.poll(sheetIsOpen).toBe(true);
     router.history.back();
     await expect.poll(sheetIsOpen).toBe(false);
-    await expect.element(status("已同步")).toHaveFocus();
+    await expect.element(status("同步中")).toHaveFocus();
     expect(addressOf(router)).toBe("/");
   });
 
   test("are the popover again on a computer's window, and closed on the way", async () => {
-    await openDetails("已同步");
+    await openDetails("同步中", { pending: () => 1 });
     await showOnComputer();
     await expect.poll(sheetIsOpen).toBe(false);
-    await userEvent.click(status("已同步"));
-    await expect.element(details().getByText("「日記本」已同步")).toBeVisible();
+    await userEvent.click(status("同步中"));
+    await expect.element(details().getByText("「日記本」同步中")).toBeVisible();
     expect(sheetIsOpen()).toBe(false);
     expect(details().element().matches(":popover-open")).toBe(true);
 
     await showOnPhone();
     await expect.element(details()).not.toBeInTheDocument();
     await showOnComputer();
-    await expect.element(status("已同步")).toHaveAttribute("aria-expanded", "false");
+    await expect.element(status("同步中")).toHaveAttribute("aria-expanded", "false");
   });
 
   test.runIf(inChromium)("what can be tapped in them is at least 44px high", async () => {

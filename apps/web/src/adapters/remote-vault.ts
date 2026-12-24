@@ -95,6 +95,11 @@ export interface RemoteStatus {
   readonly pending: () => number;
   /** Whether changes are being sent or the file list brought up to date now. */
   readonly syncing: () => boolean;
+  /**
+   * Whether a change is on its way now, to the server or from it, rather
+   * than the two only being compared; what waits to be sent is `pending`.
+   */
+  readonly transferring: () => boolean;
   /** When the vault last matched the server with nothing waiting; undefined before that. */
   readonly lastSynced: () => Date | undefined;
   /** The server's origin, where it is known. */

@@ -1,8 +1,12 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { fakeKushiServer, type FakeKushiServer } from "../adapters/fake-kushi-server.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
-import { type SettingStore, withKushiServer } from "../adapters/kushi-server-source.ts";
+import {
+  type OpenServerVault,
+  type SettingStore,
+  withKushiServer,
+} from "../adapters/kushi-server-source.ts";
 import type { VaultSource } from "../adapters/vault-source.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
@@ -11,7 +15,14 @@ import type { MemoryServerSeed } from "@kushi/core/sync/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { decodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import { mouse } from "../editor/view/testing.ts";
-import { loggingFetch, renderApp, showOnPhone, signInProgress, unmountApps } from "./testing.tsx";
+import {
+  loggingFetch,
+  renderApp,
+  showOnPhone,
+  signInProgress,
+  syncState,
+  unmountApps,
+} from "./testing.tsx";
 
 /** The IndexedDB databases the tests made, deleted after each test. */
 const caches: string[] = [];
@@ -56,13 +67,14 @@ const visit = (
     readonly callback?: string;
     readonly redirects?: string[];
     readonly requests?: string[];
+    readonly openVault?: OpenServerVault | undefined;
   } = {},
 ): VaultSource =>
   withKushiServer(fakeVaultSource({}), {
     appOrigin: APP_ORIGIN,
     fetch:
       options.requests === undefined ? server.fetch : loggingFetch(server.fetch, options.requests),
-    openVault: server.openVault,
+    openVault: options.openVault ?? server.openVault,
     settings: device.settings,
     cache: device.cache,
     redirect: (url) => options.redirects?.push(url),
@@ -70,7 +82,7 @@ const visit = (
   });
 
 /** Signs in to `server` on a new device and opens the app at `path`. */
-const signIn = async (server: FakeKushiServer, path = "/") => {
+const signIn = async (server: FakeKushiServer, path = "/", openVault?: OpenServerVault) => {
   const device = newDevice();
   const redirects: string[] = [];
   const requests: string[] = [];
@@ -86,7 +98,7 @@ const signIn = async (server: FakeKushiServer, path = "/") => {
   const callback = server.approve(redirects[0] ?? "");
   unmountApps();
   const clock = createManualClock();
-  await renderApp(path, visit(server, device, { callback }), { clock });
+  await renderApp(path, visit(server, device, { callback, openVault }), { clock });
   return { clock };
 };
 
@@ -118,6 +130,17 @@ const editor = () =>
 
 /** The sync status on the top bar, as its text reads. */
 const statusText = () => document.querySelector(".sync-status")?.textContent ?? undefined;
+/** Every status there was from now on, as it read; until the test ends. */
+const everyStatus = (): string[] => {
+  const seen: string[] = [];
+  const observer = new MutationObserver(() => {
+    const text = statusText();
+    if (text !== undefined) seen.push(text);
+  });
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  onTestFinished(() => observer.disconnect());
+  return seen;
+};
 const status = () =>
   document.querySelector<HTMLElement>(".sync-status") ?? panic("no sync status on screen");
 
@@ -141,68 +164,104 @@ const typeAtStart = async (text: string) => {
   await userEvent.keyboard(`{ControlOrMeta>}{Home}{/ControlOrMeta}${text}`);
 };
 
+/** How the sync stands at once, whatever the top bar shows of it. */
+const syncedNow = () => expect.poll(syncState).toBe("Synced");
+
+/** `server`, whose vaults hold every write back while `held()` gives what to wait for. */
+const holdingWrites =
+  (server: FakeKushiServer, held: () => Promise<void> | undefined): OpenServerVault =>
+  (vault) => {
+    const inner = server.openVault(vault);
+    return {
+      ...inner,
+      write: async (...args) => {
+        await held();
+        return inner.write(...args);
+      },
+    };
+  };
+
 describe("the sync status on the top bar", () => {
-  test("says 已同步 on a server, 離線 · 1 筆待送 after an edit offline, and 已同步 once it is sent", async () => {
+  test("is not there as a vault opens nor as a note is saved, and 離線 · 1 筆待送 after an edit offline until it is sent", async () => {
     const server = fakeKushiServer({ vaults: diary });
+    const seen = everyStatus();
     const { clock } = await signIn(server, "/n/a.md");
     await expect.poll(editorText).toBe("# 甲\n");
-    await expect.poll(statusText).toBe("已同步");
+    await syncedNow();
+    await typeAtStart("新");
+    clock.advance(1000);
+    await expect.poll(() => textOn(server, "a.md")).toBe("# 新甲\n");
+    await syncedNow();
+    expect(seen).toEqual([]);
 
     goOffline(server);
-    await typeAtStart("新");
+    await typeAtStart("又");
     clock.advance(1000);
     await expect.poll(statusText).toBe("離線 · 1 筆待送");
 
     goOnline(server);
-    await expect.poll(() => textOn(server, "a.md")).toBe("# 新甲\n");
-    await expect.poll(statusText).toBe("已同步");
+    await expect.poll(() => textOn(server, "a.md")).toBe("# 又新甲\n");
+    await expect.poll(statusText).toBeUndefined();
+  });
+
+  test("a save still on its way after 2 seconds is 同步中, which fades with the top bar while immersed", async () => {
+    const server = fakeKushiServer({ vaults: diary });
+    const { promise: held, resolve: letThrough } = Promise.withResolvers<void>();
+    const { clock } = await signIn(
+      server,
+      "/n/a.md",
+      holdingWrites(server, () => held),
+    );
+    await expect.poll(editorText).toBe("# 甲\n");
+    await syncedNow();
+
+    await typeAtStart("新");
+    clock.advance(1000);
+    await expect.poll(syncState).toBe("Syncing");
+    expect(statusText()).toBeUndefined();
+    clock.advance(2000);
+    await expect.poll(statusText).toBe("同步中");
+    await expect.poll(shownOpacity(status())).toBe(0);
+    await mouse.move(200, 300);
+    await mouse.move(210, 310);
+    await expect.poll(shownOpacity(status())).toBe(1);
+
+    letThrough();
+    await expect.poll(statusText).toBeUndefined();
+    expect(await textOn(server, "a.md")).toBe("# 新甲\n");
   });
 
   test("opened, tells the last sync, the server and what waits, and that renaming waits offline", async () => {
     const server = fakeKushiServer({ vaults: diary });
     const { clock } = await signIn(server, "/n/a.md");
     await expect.poll(editorText).toBe("# 甲\n");
-    await expect.poll(statusText).toBe("已同步");
-
-    await userEvent.click(page.getByRole("button", { name: "已同步" }));
-    const details = page.getByRole("dialog", { name: "同步狀態" });
-    await expect.element(details).toBeVisible();
-    await expect.poll(detailsText).toContain("「日記本」已同步");
-    await expect.poll(detailsText).toContain("上次同步剛剛");
-    await expect.poll(detailsText).toContain("伺服器kushi.test");
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(detailsOpen).toBe(false);
+    await syncedNow();
 
     goOffline(server);
     await typeAtStart("新");
     clock.advance(1000);
     await expect.poll(statusText).toBe("離線 · 1 筆待送");
     await userEvent.click(status());
+    await expect.element(page.getByRole("dialog", { name: "同步狀態" })).toBeVisible();
     await expect.poll(detailsText).toContain("離線中");
     await expect.poll(detailsText).toContain("1 筆修改還沒送出，恢復連線後自動送出。");
     await expect.poll(detailsText).toContain("離線時無法改名。");
+    await expect.poll(detailsText).toContain("上次同步剛剛");
+    await expect.poll(detailsText).toContain("伺服器kushi.test");
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(detailsOpen).toBe(false);
   });
 
-  test("fades with the top bar while immersed when synced, and stays offline", async () => {
+  test("stays while immersed when offline, the rest of the top bar gone", async () => {
     const server = fakeKushiServer({ vaults: diary });
     const { clock } = await signIn(server, "/n/a.md");
     await expect.poll(editorText).toBe("# 甲\n");
-    await expect.poll(statusText).toBe("已同步");
-
-    await typeAtStart("新");
-    await expect.poll(shownOpacity(status())).toBe(0);
-    clock.advance(1000);
-    await expect.poll(() => textOn(server, "a.md")).toBe("# 新甲\n");
-
-    await mouse.move(200, 300);
-    await mouse.move(210, 310);
-    await expect.poll(shownOpacity(status())).toBe(1);
+    await syncedNow();
 
     goOffline(server);
     await typeAtStart("又");
     clock.advance(1000);
     await expect.poll(statusText).toBe("離線 · 1 筆待送");
-    // Typing immersed: the rest of the top bar has gone, the status has not.
     const noteMenu =
       document.querySelector<HTMLElement>(".top-bar > .top-bar-button") ?? panic("no ⋯ on screen");
     await expect.poll(shownOpacity(noteMenu)).toBe(0);
@@ -222,34 +281,43 @@ describe("the sync status on the top bar", () => {
 describe("in the phone layout", () => {
   const phoneStatus = () => page.getByRole("banner").getByRole("button", { name: /同步|離線/ });
 
-  test("the list page has only a dot while synced, which a screen reader hears in words", async () => {
-    const server = fakeKushiServer({ vaults: diary });
-    await signIn(server);
-    await showOnPhone();
-    await expect.element(phoneStatus()).toHaveAccessibleName("已同步");
-    // Polled: the computer's layout has the same name, so the name does not
-    // tell that the phone layout is drawn yet (#359).
-    await expect.poll(() => phoneStatus().element().getBoundingClientRect().width).toBeLessThan(48);
-    await userEvent.click(phoneStatus());
-    await expect.element(page.getByRole("dialog", { name: "同步狀態" })).toBeVisible();
-    await userEvent.keyboard("{Escape}");
-    goOffline(server);
-    await expect.element(phoneStatus()).toHaveAccessibleName("離線");
-    expect(phoneStatus().element().getBoundingClientRect().width).toBeGreaterThan(48);
-  });
+  for (const [where, path] of [
+    ["the list page", "/"],
+    ["a note's page", "/n/a.md"],
+  ] as const) {
+    test(`${where} has none while synced, and has it offline`, async () => {
+      const server = fakeKushiServer({ vaults: diary });
+      await signIn(server, path);
+      await showOnPhone();
+      await syncedNow();
+      await expect.element(phoneStatus()).not.toBeInTheDocument();
+      goOffline(server);
+      await expect.element(phoneStatus()).toHaveAccessibleName("離線");
+      expect(phoneStatus().element().getBoundingClientRect().width).toBeGreaterThan(48);
+      goOnline(server);
+      await expect.element(phoneStatus()).not.toBeInTheDocument();
+    });
+  }
 
-  test("a note's page has none while synced, and has it offline", async () => {
+  test("a save still on its way after 2 seconds is a dot on the note's page, 同步中 to a screen reader", async () => {
     const server = fakeKushiServer({ vaults: diary });
-    await signIn(server, "/n/a.md");
-    await expect.element(phoneStatus()).toHaveAccessibleName("已同步");
-    const heading = page.getByRole("heading", { level: 1, name: "a", exact: true });
-    await expect.element(heading).toBeVisible();
+    const { promise: held, resolve: letThrough } = Promise.withResolvers<void>();
+    const { clock } = await signIn(
+      server,
+      "/n/a.md",
+      holdingWrites(server, () => held),
+    );
     await showOnPhone();
-    await expect.element(phoneStatus()).not.toBeInTheDocument();
-    goOffline(server);
-    await expect.element(phoneStatus()).toHaveAccessibleName("離線");
-    await expect.element(heading).toBeVisible();
-    goOnline(server);
+    await expect.poll(editorText).toBe("# 甲\n");
+    await syncedNow();
+    await typeAtStart("新");
+    clock.advance(1000);
+    await expect.poll(syncState).toBe("Syncing");
+    clock.advance(2000);
+
+    await expect.element(phoneStatus()).toHaveAccessibleName("同步中");
+    expect(phoneStatus().element().getBoundingClientRect().width).toBeLessThan(48);
+    letThrough();
     await expect.element(phoneStatus()).not.toBeInTheDocument();
   });
 });

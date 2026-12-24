@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, type ToggleEvent, useEffect, useId, useState } from "react";
 import { unreachable } from "@kushi/core/lib/result/index.ts";
+import type { Clock } from "@kushi/core/core/saving/index.ts";
 import type { UnsyncedFile } from "@kushi/core/sync/index.ts";
 import type { ReadActivity } from "@kushi/core/sync/protocol.ts";
 import { latestSummary } from "../activity/activity-view.ts";
@@ -13,17 +14,18 @@ import {
   serverLabel,
   type SyncState,
   syncLabel,
-  syncStateOf,
   syncTone,
 } from "./sync-state.ts";
+import { useShownSyncState } from "./use-shown-sync-state.ts";
 import { usePopover } from "./use-popover.ts";
 import { useSheetButton } from "./use-sheet-button.ts";
 
 /**
  * The top bar's sync status (SyncStatus in docs/design-system.md): a dot
- * and a word left of ⋯, for a vault on a server. A vault on this computer
- * (no `remote`) shows it only while an import runs. Quiet states fade with
- * the top bar; `warn` ones stay while immersed. Clicked, it opens the details,
+ * and a word left of ⋯, for a vault on a server, while there is something
+ * worth knowing: nothing is shown while synced (`useShownSyncState`). A vault
+ * on this computer (no `remote`) shows it only while an import runs. Quiet
+ * states fade with the top bar; `warn` ones stay while immersed. Clicked, it opens the details,
  * in the phone layout as a Bottom Sheet.
  */
 export const SyncStatus = (props: {
@@ -36,10 +38,13 @@ export const SyncStatus = (props: {
   readonly onOpenFile?: (path: string) => void;
   /** The vault's activity log, which the details link to; absent where there is none. */
   readonly activity?: ActivityOf;
+  /** Tells how long a sync has gone on. */
+  readonly clock: Clock;
   /**
    * How a state with nothing wrong shows in the phone layout: only its dot,
-   * the words for a screen reader (`dot`), or not at all (`hidden`). With
-   * its words when left out, as anything wrong always is.
+   * the words for a screen reader (`dot`), or not at all (`hidden`), but for
+   * changes not all sent, whose dot shows on every page. With its words when
+   * left out, as anything wrong always is.
    */
   readonly quiet?: "dot" | "hidden";
 }) => {
@@ -56,17 +61,13 @@ export const SyncStatus = (props: {
     setOpen(opened);
   };
 
-  const state: SyncState | undefined =
-    props.remote !== undefined
-      ? syncStateOf(props.remote, importing)
-      : importing === undefined
-        ? undefined
-        : { _tag: "Importing", ...importing };
+  const state = useShownSyncState(props.remote, importing, props.clock);
   if (state === undefined) return null;
   const tone = syncTone(state);
-  const quiet = tone === "quiet" ? props.quiet : undefined;
+  const quiet =
+    tone === "warn" ? undefined : state._tag === "Syncing" && props.quiet ? "dot" : props.quiet;
   // Well again while its details are open: they stay until closed.
-  if (quiet === "hidden" && !open && !sheetOpen) return null;
+  if ((state._tag === "Synced" || quiet === "hidden") && !open && !sheetOpen) return null;
   const shown = {
     state,
     vaultName: props.vaultName,

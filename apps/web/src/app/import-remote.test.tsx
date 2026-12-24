@@ -13,6 +13,7 @@ import {
   renderApp,
   showFileTreeIn,
   signInProgress,
+  syncState,
   unmountApps,
 } from "./testing.tsx";
 
@@ -163,7 +164,10 @@ describe("importing into a vault on a Kushi server", () => {
       ["收件匣.md", "專案/", "專案/路線圖.md", ...imported].toSorted(),
     );
     expect(await textOn(server, "Obsidian 筆記/日記/b.md")).toBe("# b\n");
-    await expect.poll(statusText).toBe("已同步");
+    await expect.poll(syncState).toBe("Synced");
+    // Its details still open, the status waits for them to be closed.
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(statusText).toBeUndefined();
     expect(asksToConfirmLeaving()).toBe(false);
   });
 
@@ -243,7 +247,7 @@ describe("importing into a vault on a Kushi server", () => {
       "資料/b.png",
       "資料/c.png",
     ]);
-    await expect.poll(statusText).toBe("已同步");
+    await expect.poll(syncState).toBe("Synced");
   });
 
   test("a file the server errs on is not imported; the vault stays online and the rest come in", async () => {
@@ -270,6 +274,6 @@ describe("importing into a vault on a Kushi server", () => {
       "資料/d.png",
       "資料/e.png",
     ]);
-    await expect.poll(statusText).toBe("已同步");
+    await expect.poll(syncState).toBe("Synced");
   });
 });

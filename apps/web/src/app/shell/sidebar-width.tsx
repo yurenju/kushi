@@ -13,6 +13,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { readSetting, writeSetting } from "../storage/local-settings.ts";
 
@@ -101,7 +102,12 @@ export const SidebarEdge = () => {
     if (current === undefined) return;
     const by = event.clientX - current.x;
     if (Math.abs(by) >= SLOP) current.moved = true;
-    if (current.moved) resize(current.width + by);
+    if (!current.moved) return;
+    // Drawn now, not after the next frame: the note list, told of its new size
+    // in that frame, draws at once too (note-where.tsx). That would draw a width
+    // still waiting along with it and change the size again under the
+    // ResizeObserver, which the browser reports as an error.
+    flushSync(() => resize(current.width + by));
   };
   const onLostPointerCapture = () => {
     drag.current = undefined;

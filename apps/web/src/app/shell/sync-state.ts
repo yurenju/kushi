@@ -70,6 +70,10 @@ const failedFirst = (files: readonly UnsyncedFile[]): UnsyncedFile[] => [
   ...files.filter((file) => file.reason._tag !== "ServerFailed"),
 ];
 
+/** Whether changes are being sent or received, or wait to be, rather than the two sides only compared. */
+export const isChanging = (remote: RemoteView): boolean =>
+  remote.transferring || remote.pending > 0;
+
 /**
  * The state `remote` is in, `importing` into it or not: a folder waiting for
  * permission wins over everything else, then offline. Files that did not
@@ -96,7 +100,7 @@ export const syncStateOf = (remote: RemoteView, importing?: ImportProgress): Syn
     };
   }
   if (unsynced.length > 0) return { _tag: "Unsynced", files: unsynced, ...shownTransfer };
-  if (remote.syncing || remote.pending > 0) return { _tag: "Syncing", ...shownTransfer };
+  if (remote.syncing || isChanging(remote)) return { _tag: "Syncing", ...shownTransfer };
   return { _tag: "Synced" };
 };
 

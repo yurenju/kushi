@@ -279,16 +279,16 @@ export type Moved = {
   readonly rewritten: readonly RewrittenNote[];
   /**
    * The canvases that may name a file that moved and stay as they were,
-   * where they are after the move: not JSON or not UTF-8, or too large to
-   * rewrite. Left out when there is none; a server from before this knows of none.
+   * where they are after the move: not JSON or not UTF-8, too large to
+   * rewrite, or not stored rewritten. Left out when there is none; a server from before this knows of none.
    */
   readonly notRewritten?: readonly NotePath[];
 };
 
 /**
  * A version of a file the server keeps in its history (歷史版本). Writes from
- * one device within ten minutes share a version, and all writes to the task
- * store within a day do (see `startsNewVersion`), so the newest one holds the
+ * one device within ten minutes share a version, those to a canvas (白板)
+ * within an hour, and all writes to the task store within a day (see `startsNewVersion`), so the newest one holds the
  * file's current content.
  */
 export type HistoryVersion = {

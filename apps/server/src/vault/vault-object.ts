@@ -30,13 +30,14 @@ import {
 } from "@kushi/core/editor/core/index.ts";
 import { withTasksNow } from "@kushi/core/sync/merge-notes.ts";
 import {
+  byPath,
   canvasContent,
   type CanvasToCheck,
-  largeCanvasLimit,
   namesAMoveChanges,
   notesMovedBy,
   planServerMove,
   rewriteCanvases,
+  roomForCanvases,
 } from "@kushi/core/sync/server-move.ts";
 import {
   type AppendResult,
@@ -159,6 +160,8 @@ type HistoryRow = {
   device: string;
   hash: string;
   text: string | null;
+  /** 1 when it was saved as a file whose old text goes (`forgetsOldText`), else 0. */
+  passing: number;
 };
 
 type TrashRow = {
@@ -194,10 +197,11 @@ const A_NOTE = "substr(path, -3) = '.md'";
 const A_CANVAS = "substr(path, -7) = '.canvas'";
 
 /**
- * The SQL condition on a row's `path` for a file whose old versions go
- * though they are text, as `forgetsOldText` tells it; binds the task store's path.
+ * The SQL condition on a version whose content is kept only 30 days: an
+ * attachment's, or one saved as a file whose old text goes, and at the path
+ * of such a file still (`forgetsOldText`); binds the task store's path.
  */
-const FORGETS_OLD_TEXT = `(path = ? OR ${A_CANVAS})`;
+const PASSES = `(text IS NULL OR (passing = 1 AND (path = ? OR ${A_CANVAS})))`;
 
 /** What a `delete` in the change log took away, as it is kept beside the event. */
 const deletedKindOf = (stored: unknown): "file" | "folder" =>
@@ -528,6 +532,7 @@ export class VaultObject extends DurableObject {
     fresh: boolean,
   ): void {
     const now = Date.now();
+    const passing = forgetsOldText(path) ? 1 : 0;
     const newest = this.sql
       .exec<HistoryRow>("SELECT * FROM history WHERE path = ? ORDER BY seq DESC LIMIT 1", path)
       .toArray()[0];
@@ -536,34 +541,46 @@ export class VaultObject extends DurableObject {
       newest === undefined ||
       startsNewVersion(
         path,
-        { startedAt: newest.started_at, device: newest.device, hash: newest.hash },
+        {
+          startedAt: newest.started_at,
+          device: newest.device,
+          hash: newest.hash,
+          passing: newest.passing === 1,
+        },
         over,
         device,
         now,
       )
     ) {
       this.sql.exec(
-        "INSERT INTO history (path, started_at, saved_at, device, hash, text) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO history (path, started_at, saved_at, device, hash, text, passing) VALUES (?, ?, ?, ?, ?, ?, ?)",
         path,
         now,
         now,
         device,
         hash,
         text,
+        passing,
       );
       // `purge` runs when someone looks at the past. The task store and the
       // canvases go on getting versions whether or not anyone does, so they
       // forget here too.
       if (forgetsOldText(path)) {
-        this.sql.exec("DELETE FROM history WHERE path = ? AND saved_at < ?", path, keptSince(now));
+        this.sql.exec(
+          `DELETE FROM history WHERE path = ? AND saved_at < ? AND ${PASSES}`,
+          path,
+          keptSince(now),
+          taskStorePath,
+        );
       }
     } else {
       this.sql.exec(
-        "UPDATE history SET saved_at = ?, device = ?, hash = ?, text = ? WHERE seq = ?",
+        "UPDATE history SET saved_at = ?, device = ?, hash = ?, text = ?, passing = ? WHERE seq = ?",
         now,
         device,
         hash,
         text,
+        passing,
         newest.seq,
       );
     }
@@ -581,7 +598,7 @@ export class VaultObject extends DurableObject {
     const since = keptSince(Date.now());
     this.sql.exec("DELETE FROM trash WHERE deleted_at < ?", since);
     this.sql.exec(
-      `DELETE FROM history WHERE (text IS NULL OR ${FORGETS_OLD_TEXT}) AND saved_at < ?
+      `DELETE FROM history WHERE ${PASSES} AND saved_at < ?
        AND seq NOT IN (SELECT MAX(seq) FROM history GROUP BY path)`,
       taskStorePath,
       since,
@@ -630,39 +647,41 @@ export class VaultObject extends DurableObject {
   }
 
   /**
-   * The canvases kept in R2 `large` does not know yet: one stored before
-   * canvases kept their text here, not UTF-8, or over a note's limit.
+   * The canvases kept in R2 `large` does not know yet, each content once, in
+   * the order of `byPath`: one stored before canvases kept their text here,
+   * not UTF-8, or over a note's limit.
    */
   private canvasesInR2(large: ReadonlyMap<ContentHash, CanvasToCheck["content"]>): ContentHash[] {
-    const hashes = this.sql
-      .exec<{ hash: string }>(
-        `SELECT DISTINCT hash FROM files WHERE kind = 'file' AND text IS NULL AND ${A_CANVAS}`,
+    const rows = this.sql
+      .exec<{ path: string; hash: string }>(
+        `SELECT path, hash FROM files WHERE kind = 'file' AND text IS NULL AND ${A_CANVAS}`,
       )
       .toArray();
-    return hashes.flatMap(({ hash }) => (large.has(hash) ? [] : [hash]));
+    const hashes = new Set(rows.toSorted(byPath).map(({ hash }) => hash));
+    return [...hashes].filter((hash) => !large.has(hash));
   }
 
   /**
    * Reads the canvases R2 holds under `hashes`, for a move to rewrite. One
    * whose text the vault keeps now is put here, as its next write would, at
    * the version it has: a vault may hold many from before, too much for the
-   * object's memory together. The others go into `large`, up to
-   * `largeCanvasLimit` in all; one that is more, or that R2 does not give,
-   * has no content there, and is told of as not rewritten.
+   * object's memory together. The others go into `large`, as long as there is
+   * room for them (`roomForCanvases`); one there is none for, or that R2 does
+   * not give, has no content there, and is told of as not rewritten.
    */
   private async readCanvases(
     hashes: readonly ContentHash[],
     large: Map<ContentHash, CanvasToCheck["content"]>,
+    hasRoom: (size: number) => boolean,
   ): Promise<void> {
     const limits = this.env.TEST_SIZE_LIMITS ?? SIZE_LIMITS;
-    let held = 0;
     for (const hash of hashes) {
       large.set(hash, undefined);
       const got = await fromPromise(
         async () => {
           const object = await this.env.ATTACHMENTS.get(hash);
           if (object === null) return undefined;
-          if (object.size <= limits.note || held + object.size <= largeCanvasLimit(limits)) {
+          if (object.size <= limits.note || hasRoom(object.size)) {
             return new Uint8Array(await object.arrayBuffer());
           }
           await object.body.cancel();
@@ -678,8 +697,8 @@ export class VaultObject extends DurableObject {
           content,
           hash,
         );
-      } else if (held + got.value.byteLength <= largeCanvasLimit(limits)) {
-        held += got.value.byteLength;
+      } else if (got.value.byteLength > limits.note || hasRoom(got.value.byteLength)) {
+        // Room for one over a note's limit was made before it was read.
         large.set(hash, content);
       }
     }
@@ -1220,13 +1239,18 @@ export class VaultObject extends DurableObject {
   ): Promise<Outcome<MovedEntry>> {
     const large = new Map<ContentHash, CanvasToCheck["content"]>();
     const stored = new Set<ContentHash>();
+    const refusedByR2 = new Set<ContentHash>();
+    const hasRoom = roomForCanvases(this.env.TEST_SIZE_LIMITS ?? SIZE_LIMITS);
     for (;;) {
-      const tried = this.tryMove(from, to, options, device, { large, stored });
+      const tried = this.tryMove(from, to, options, device, { large, stored, refusedByR2 });
       if (tried._tag !== "R2") return tried;
-      await this.readCanvases(tried.unread, large);
+      await this.readCanvases(tried.unread, large, hasRoom);
       for (const { hash, content } of tried.unstored) {
-        await this.env.ATTACHMENTS.put(hash, content, { sha256: hash });
-        stored.add(hash);
+        const put = await fromPromise(
+          () => this.env.ATTACHMENTS.put(hash, content, { sha256: hash }),
+          () => undefined,
+        );
+        (put._tag === "Ok" ? stored : refusedByR2).add(hash);
       }
     }
   }
@@ -1242,6 +1266,8 @@ export class VaultObject extends DurableObject {
       readonly large: ReadonlyMap<ContentHash, CanvasToCheck["content"]>;
       /** The rewritten canvases over a note's limit R2 has by now. */
       readonly stored: ReadonlySet<ContentHash>;
+      /** Those R2 did not take: the canvas stays as it is, and is told of as not rewritten. */
+      readonly refusedByR2: ReadonlySet<ContentHash>;
     },
   ): Outcome<MovedEntry> | NeedsR2 {
     return this.ctx.storage.transactionSync(() => {
@@ -1262,13 +1288,16 @@ export class VaultObject extends DurableObject {
       const notes = isRewriting ? rewriteLinks(plan, this.notesToCheck(plan)) : [];
       const canvases = rewriteCanvases(plan, isRewriting ? this.canvases(inR2.large) : []);
       const limit = (this.env.TEST_SIZE_LIMITS ?? SIZE_LIMITS).note;
-      const rewrites = [...notes, ...canvases.rewrites].map((rewrite) => {
+      const made = [...notes, ...canvases.rewrites].map((rewrite) => {
         const content = encodeUtf8(rewrite.text);
         const inVault = isNote(rewrite.path) || content.byteLength <= limit;
         const path = plan.moves.get(rewrite.path) ?? rewrite.path;
         const text = inVault ? rewrite.text : null;
         return { path, hash: sha256HexNow(content), text, content: inVault ? undefined : content };
       });
+      const isRefused = ({ hash, content }: (typeof made)[number]) =>
+        content !== undefined && inR2.refusedByR2.has(hash);
+      const rewrites = made.filter((rewrite) => !isRefused(rewrite));
       const unstored = rewrites.flatMap(({ hash, content }) =>
         content === undefined || inR2.stored.has(hash) ? [] : [{ hash, content }],
       );
@@ -1286,7 +1315,10 @@ export class VaultObject extends DurableObject {
         this.log({ type: "write", path, ...written, reason: "renameLinks" }, device);
         return { path, version: written.version, hash };
       });
-      const { notRewritten } = canvases;
+      const notRewritten = [
+        ...canvases.notRewritten,
+        ...made.filter(isRefused).map(({ path }) => path),
+      ];
       return done({
         rewritten,
         ...(notRewritten.length === 0 ? {} : { notRewritten }),

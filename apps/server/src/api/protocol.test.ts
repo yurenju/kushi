@@ -828,6 +828,28 @@ describe("canvases (白板)", () => {
     expect([await inR2(big), await inR2(after)]).toEqual([true, true]);
   });
 
+  test("one over a note's limit that R2 does not take stays as it is, and the rename goes on without it", async () => {
+    const [big, small] = [showing("想法.md", limits.note), showing("想法.md")];
+    const server = await open({
+      files: { "想法.md": "", "a.md": "[[想法]]", "甲/大.canvas": big, "甲/小.canvas": small },
+    });
+    const failing = vi.spyOn(env.ATTACHMENTS, "put").mockRejectedValue(new Error("put: 10001"));
+    let puts = 0;
+    const moved = await server
+      .move(notePath("想法.md"), notePath("甲/靈感.md"), rewrite)
+      .finally(() => {
+        puts = failing.mock.calls.length;
+        failing.mockRestore();
+      });
+
+    expect(puts).toBe(1);
+    const { rewritten, notRewritten } = must(moved);
+    expect(rewritten.map(({ path }) => path).toSorted()).toEqual(["a.md", "甲/小.canvas"]);
+    expect(notRewritten).toEqual(["甲/大.canvas"]);
+    expect(must(await server.read(notePath("甲/大.canvas"))).content).toEqual(big);
+    expect(must(await server.read(notePath("甲/靈感.md"))).content).toEqual(encodeUtf8(""));
+  });
+
   test("writing one forgets its versions from 30 days ago, though nobody looks at its history", async () => {
     const vault = env.VAULT.get(env.VAULT.idFromName(crypto.randomUUID()));
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });

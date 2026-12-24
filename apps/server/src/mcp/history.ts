@@ -71,7 +71,7 @@ export const registerHistoryTools = (server: McpServer, grant: McpGrant): void =
       description:
         "Lists the saved versions of a note (or an attachment), newest first; the " +
         "newest is its current content. Writes from one client within ten minutes " +
-        "share a version. Read one with read_note_version.",
+        "(to a canvas: an hour) share a version. Read one with read_note_version.",
       inputSchema: z.object({ vault: VAULT_ID, path: PATH }),
       annotations: { readOnlyHint: true },
     },

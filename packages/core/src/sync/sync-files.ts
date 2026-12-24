@@ -294,7 +294,11 @@ export const syncFiles = async (given: SyncFilesOptions): Promise<FilesSynced> =
   const { run = noSyncRun } = given;
   const local = run.folder(given.local);
   const options: SyncFilesOptions = { ...given, local };
-  const remote = notingSent(run.server(options.remote), options.sent ?? noSentChanges());
+  const remote = notingSent(
+    run.server(options.remote),
+    options.sent ?? noSentChanges(),
+    options.state.base,
+  );
   let state = options.state;
   const sent: ServerFile[] = [];
   const deleted: NotePath[] = [];

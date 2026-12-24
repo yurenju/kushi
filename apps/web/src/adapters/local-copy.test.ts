@@ -2465,7 +2465,7 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
   });
 
   describe("what the server took, but no sync got to keep in the folder", () => {
-    /** A watched tab whose server, while cut off, takes deletes and new files but never answers. */
+    /** A watched tab whose server, while cut off, takes changes to files but never answers. */
     const openCutOff = async (files: Record<string, string>) => {
       const pushing = pushingServer(files);
       const { memory, server } = pushing;
@@ -2476,6 +2476,7 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
         ...server,
         list: async () => lost(await server.list()),
         create: async (...args) => lost(await server.create(...args)),
+        write: async (...args) => lost(await server.write(...args)),
         deleteFile: async (...args) => lost(await server.deleteFile(...args)),
       });
       pushing.hold();
@@ -2509,6 +2510,70 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
 
       expect(await inFolder(folder, "b.md")).toBe("乙");
       expect(await filesOn(memory)).toEqual({ "a.md": "甲", "b.md": "乙" });
+    });
+
+    test.each(finds)(
+      "a note saved, then written on, is sent as it is now, found %s",
+      async (how) => {
+        const { memory, folder, tab, line, release, syncEnded } = await openCutOff({
+          "a.md": "甲",
+        });
+        await save(tab.vault, "a.md", "甲改");
+        await expect.poll(() => textOn(memory, "a.md")).toBe("甲改");
+        await syncEnded();
+        await save(tab.vault, "a.md", "甲改再改");
+        await syncEnded();
+
+        line.cut = false;
+        if (how === "by the server's push") release();
+        else tab.vault.remote.retryNow?.();
+        await idle(folder, tab);
+
+        expect(await inFolder(folder, "a.md")).toBe("甲改再改");
+        expect(await filesOn(memory)).toEqual({ "a.md": "甲改再改" });
+      },
+    );
+
+    test.each(finds)(
+      "a note saved, then changed back, stays changed back, found %s",
+      async (how) => {
+        const { memory, folder, tab, line, release, syncEnded } = await openCutOff({
+          "a.md": "甲",
+        });
+        await save(tab.vault, "a.md", "甲改");
+        await expect.poll(() => textOn(memory, "a.md")).toBe("甲改");
+        await syncEnded();
+        await save(tab.vault, "a.md", "甲");
+        await syncEnded();
+
+        line.cut = false;
+        if (how === "by the server's push") release();
+        else tab.vault.remote.retryNow?.();
+        await idle(folder, tab);
+
+        expect(await inFolder(folder, "a.md")).toBe("甲");
+        expect(await filesOn(memory)).toEqual({ "a.md": "甲" });
+      },
+    );
+
+    test.each(finds)("a note saved, then deleted, does not come back, found %s", async (how) => {
+      const { memory, folder, tab, line, release, syncEnded } = await openCutOff({
+        "a.md": "甲",
+        "b.md": "乙",
+      });
+      await save(tab.vault, "b.md", "乙改");
+      await expect.poll(() => textOn(memory, "b.md")).toBe("乙改");
+      await syncEnded();
+      await moveToTrash(tab.vault, notePath("b.md"));
+      await syncEnded();
+
+      line.cut = false;
+      if (how === "by the server's push") release();
+      else tab.vault.remote.retryNow?.();
+      await idle(folder, tab);
+
+      expect(await inFolder(folder, "b.md")).toBe("FileNotFound");
+      expect(await filesOn(memory)).toEqual({ "a.md": "甲" });
     });
 
     test.each(finds)("a note made and deleted does not come back, found %s", async (how) => {

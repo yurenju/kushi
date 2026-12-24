@@ -359,6 +359,8 @@
   display: inline-block;
   box-sizing: border-box;
   margin-inline-start: var(--space-2);
+  /* Its smaller text centred on the line's. */
+  vertical-align: 0.1em;
   padding: 0 var(--space-2);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-full);

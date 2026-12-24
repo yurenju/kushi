@@ -30,7 +30,7 @@ const shownAfter = (view: EditorView, line: number): string => {
   const tag = tagOfLine(lineAt(view, line));
   if (tag === undefined) return "";
   const { visibility, content } = getComputedStyle(tag, "::before");
-  return visibility === "hidden" ? "" : (tag.dataset["text"] ?? JSON.parse(content));
+  return visibility === "hidden" ? "" : (tag.dataset["text"] ?? content.slice(1, -1));
 };
 
 const HINT = "＋ 變成任務";
@@ -48,7 +48,10 @@ describe("what follows a checkbox", () => {
   test("a checkbox says it can be a task while it has the caret or the pointer, and nothing moves", async () => {
     const { view } = mount("- [ ] 買票\n- [ ] 訂房\n正文\n- [ ] ");
     const boxes = () =>
-      [0, 1, 2].map((line) => lineAt(view, line).getBoundingClientRect().toJSON());
+      [0, 1, 2].map((line) => {
+        const { x, y, width, height } = lineAt(view, line).getBoundingClientRect();
+        return [x, y, width, height];
+      });
     view.select(caret(2, 0));
     const before = boxes();
     expect([0, 1, 2, 3].map((line) => shownAfter(view, line))).toEqual(["", "", "", ""]);

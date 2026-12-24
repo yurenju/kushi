@@ -14,6 +14,7 @@ const editorCounting = () => {
     movedTo: () => undefined,
     pending: () => false,
     deleted: () => undefined,
+    chooseTask: () => undefined,
     focusAtStart: () => {
       focused += 1;
     },

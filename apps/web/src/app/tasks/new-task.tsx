@@ -37,7 +37,7 @@ export const NewTask = (props: { readonly today: Day }) => {
   }
 
   const add = (): boolean => {
-    if (!store.add(draft.title, draft.day)) return false;
+    if (store.add(draft.title, draft.day) === undefined) return false;
     setDraft(NOTHING);
     return true;
   };

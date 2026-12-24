@@ -41,7 +41,7 @@ const AddToDay = (props: { readonly day: Day }) => {
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Enter" || isInputMethodKey(event)) return;
     event.preventDefault();
-    if (store.add(title, props.day)) setTitle("");
+    if (store.add(title, props.day) !== undefined) setTitle("");
   };
   // While the file is still being read, a task can be added: it waits for it.
   if (off !== undefined && off._tag !== "NotRead") {

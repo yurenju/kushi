@@ -282,6 +282,8 @@ export const VaultShell = (props: {
       moveNote: () => setMovingNote(note),
     };
   };
+  /** 變成任務或改期…, while the caret is on a checkbox of the note open. */
+  const lineTask = note === undefined ? undefined : openNotes.get(note)?.chooseTask();
   const makeNote = useNewNote(props.vault);
   const openToday = useOpenToday(clock);
   /**
@@ -314,6 +316,7 @@ export const VaultShell = (props: {
     toggleTheme,
     version: () => setVersionOpen(true),
     ...noteActions(),
+    ...(lineTask === undefined ? {} : { lineTask }),
   };
   useCommandShortcuts(actions);
   return (

@@ -6,6 +6,9 @@ import { panic } from "@kushi/core/lib/result/index.ts";
 import { useNotices } from "../notice/notices.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
+import { LineTaskMenu } from "../tasks/line-task-menu.tsx";
+import { createTasksOfNote, type LineTaskChoice } from "../tasks/note-tasks.ts";
+import { useTaskStore } from "../tasks/task-store.ts";
 import { DailyTasks } from "../tasks/daily-tasks.tsx";
 import { useComingBack } from "./coming-back.ts";
 import { DayNav } from "./day-nav.tsx";
@@ -86,6 +89,8 @@ export const NoteEditor = (
   const comingBack = useComingBack();
   const router = useRouter();
   const recorder = useRecorder();
+  const taskStore = useTaskStore();
+  const [lineTask, setLineTask] = useState<LineTaskChoice>();
   const { path, file, onShown, ofDay } = props;
   const newNote = ofDay?.newNote;
   const dailyOf = useDailyNoteDay(path);
@@ -107,6 +112,7 @@ export const NoteEditor = (
       open: (at: NotePath) => void router.navigate({ to: "/n/$", params: { _splat: at } }),
       openNotes,
       addOpenNote: openNotes.add,
+      tasks: createTasksOfNote({ store: taskStore, clock, openChoice: setLineTask }),
       focusNoteName: () => name.current?.focusAtEnd() ?? false,
       recorder,
     };
@@ -133,6 +139,7 @@ export const NoteEditor = (
     comingBack,
     router,
     recorder,
+    taskStore,
     onShown,
     focusBefore,
   ]);
@@ -152,6 +159,13 @@ export const NoteEditor = (
         <DayNotePlace day={ofDay.day} place={ofDay.said} made={at !== undefined} />
       )}
       {path !== undefined && <div ref={host} className="note-text-host" />}
+      {lineTask !== undefined && (
+        <LineTaskMenu
+          choice={lineTask}
+          clock={clock}
+          onClose={() => setLineTask((now) => (now === lineTask ? undefined : now))}
+        />
+      )}
     </>
   );
 };

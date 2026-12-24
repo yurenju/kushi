@@ -43,7 +43,7 @@ const TOKENS: Readonly<Record<string, string>> = {
   "--radius-xs": "2px",
   "--radius-sm": "3px",
   "--ui-section": "400 12px/16px sans-serif",
-  "--paper": "#fbfaf8",
+  "--paper": "#edebe7",
   "--space-1": "4px",
   "--space-2": "8px",
   "--space-3": "12px",

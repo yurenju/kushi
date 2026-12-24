@@ -37,6 +37,7 @@ import { typingArea } from "../shell/typing-area.ts";
 import { sizeLabel } from "@kushi/core/sync/index.ts";
 import type { Recorder } from "@kushi/core/sync/diagnostics/index.ts";
 import type { ComingBackCheck } from "./coming-back.ts";
+import type { TasksOfNote } from "../tasks/note-tasks.ts";
 import { createLinkOpener } from "./link-opener.ts";
 import type { OpenNote, OpenNotes, Unwritten } from "./open-notes.ts";
 import { recordingSave } from "./recording.ts";
@@ -102,6 +103,8 @@ type VaultServices = {
   readonly openNotes: Pick<OpenNotes, "keepUnwritten" | "forgetUnwritten" | "takeUnwritten">;
   /** Adds the note's editor at `path` for edits from outside it; returns a function that removes it. */
   readonly addOpenNote: (path: NotePath, note: OpenNote) => () => void;
+  /** The tasks the note's task lines are linked to. */
+  readonly tasks: TasksOfNote;
   /** Focuses the note name above the editor: ↑ on the note's first row. Returns whether it did. */
   readonly focusNoteName: () => boolean;
   /** Where each save is recorded (診斷紀錄). */
@@ -289,6 +292,7 @@ export const editAndSave = (
     open,
     openNotes,
     addOpenNote,
+    tasks,
     focusNoteName,
     recorder,
   }: VaultServices,
@@ -313,6 +317,7 @@ export const editAndSave = (
     onUpFromTop: focusNoteName,
     onOpenLink: links.open,
     typingArea,
+    tasks: tasks.forEditor,
     ...devEditorOptions,
   });
   // Changes the note was closed with, not written: the editor starts from them and writes them.
@@ -324,6 +329,7 @@ export const editAndSave = (
   const start = handed?.start ?? opened.text;
   let view = mountEditor(host, handed?.text ?? opened.text, editorOptions());
   let hideInDev = showInDev(view);
+  let unfollowTasks = tasks.follow(view);
   let saved = handed?.saved ?? opened.saved;
   /**
    * The text a move's link rewrites made of the note with nothing else not
@@ -360,9 +366,11 @@ export const editAndSave = (
     const { focus } = view.state().selection;
     unsubscribe();
     hideInDev();
+    unfollowTasks();
     view.destroy();
     view = mountEditor(host, text, editorOptions());
     hideInDev = showInDev(view);
+    unfollowTasks = tasks.follow(view);
     unsubscribe = view.onTextChange(autosave.changed);
     if (!focused) return;
     view.focus();
@@ -660,6 +668,7 @@ export const editAndSave = (
       notices.dismiss(goneKey(path));
       notices.dismiss(saveFailedKey(path));
     },
+    chooseTask: () => (view.canChooseTask() ? view.chooseTask : undefined),
     focusAtStart: () => {
       view.focus();
       view.select(caret(0, 0));
@@ -711,6 +720,7 @@ export const editAndSave = (
     links.close();
     unsubscribe();
     hideInDev();
+    unfollowTasks();
     closedWith = view.text();
     view.destroy();
     keepForNextEditor();

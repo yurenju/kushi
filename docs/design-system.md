@@ -126,7 +126,7 @@ Kushi 是一個人用的知識整理系統，一切從筆記出發。這份設�
   - 頂列上的按鈕照 Button 的規則，不加外框，至少 `control-height` 見方。
 - **☰**：開關側欄的圖示按鈕，`aria-label`「側欄」，用 `aria-expanded` 表示側欄是否打開。它在視窗左上角，和筆記庫名稱、頂列同一列，側欄開關前後位置相同，可以連按兩下開了又關；在 Tab 順序裡是第一個。側欄開著時它屬於側欄，打字時不淡出；側欄收起時屬於頂列，跟著頂列淡出和淡入，麵包屑接在它後面。
 - **開關側欄**：按 ☰，或 ⌘⇧\（macOS）／Ctrl+Shift+\（其他系統），焦點在哪裡都可以，焦點不會移動。輸入法組字中按快速鍵不觸發。快速鍵的規則見 [keyboard-shortcuts.md](keyboard-shortcuts.md)。開關狀態存在 localStorage 的 `kushi-sidebar`，重新打開時維持上次的狀態；第一次是開的。
-- **側欄**是固定的一欄，不是疊在文字上的浮動層：Kushi 任務的入口在這裡，之後也拿它管理專案。底色 `paper-sunk`，右邊一條 `line`。
+- **側欄**是固定的一欄，不是疊在文字上的浮動層：Kushi 任務的入口在這裡，之後也拿它管理專案。底色 `paper-sunk`，右邊一條 `line`。裡面的文字都是拿來點的，雙擊或拖曳都不選取（`user-select: none`）；改名的輸入框，和從目錄樹打開的對話框，照樣可以選取。
 - **側欄寬度**：預設 240px，最窄 200px，最寬 480px，而且不超過視窗的一半。程式是 `apps/web/src/app/shell/sidebar-width.tsx`，現在的寬度在 `.app-shell` 的 `--sidebar-width`。
   - 拖側欄右邊的線調整，滑鼠和觸控都可以，版面即時跟著變。能抓的範圍寬 `space-2`（8px），以線為中心；平常只看得到線，滑鼠移到上面或拖曳時線變成 `line-strong`，游標是左右箭頭（`col-resize`）。拖到最窄就停住，不會收起側欄。按下後移動不到 3px 不算拖曳，寬度不變。拖曳時不選取文字，焦點和插入點不變。按兩下回到預設。
   - 線是一個 Tab 停留點，排在側欄的內容之後，焦點框照 `focus-ring`。←／→ 每次調 16px，Home／End 到最窄／最寬。螢幕閱讀器：`role="separator"`、`aria-orientation="vertical"`、`aria-label`「側欄寬度」，用 `aria-valuenow`、`aria-valuemin`、`aria-valuemax` 說出現在的寬度和範圍。

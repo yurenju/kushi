@@ -416,7 +416,7 @@ export const kushiServerAdapter = (
   /** The versions this device wrote, until the server pushes them back. */
   const ours = new Set<string>();
   /**
-   * The writes and creates on their way. The server may push a change
+   * The changes on their way: writes, creates, moves, deletions. The server may push a change
    * before the request that made it has its answer: what is pushed waits
    * for them, so this device's own changes are known as its own.
    */
@@ -1823,7 +1823,7 @@ export const kushiServerAdapter = (
       createFolder: async (path) => {
         await upToDate();
         if (direct()) {
-          const created = reached(await asked.createFolder(path));
+          const created = reached(await track(asked.createFolder(path)));
           if (created._tag === "Ok") {
             listedNow({ kind: "folder", path });
             return ok(undefined);
@@ -1841,7 +1841,7 @@ export const kushiServerAdapter = (
       removeEmptyFolder: async (path) => {
         await upToDate();
         if (direct()) {
-          const removed = reached(await asked.deleteFolder(path));
+          const removed = reached(await track(asked.deleteFolder(path)));
           if (removed._tag === "Ok") {
             unlistedNow(path);
             return ok(undefined);

@@ -550,9 +550,17 @@ export const localCopyAdapter = (
         const sent: ReadonlyMap<NotePath, number> = new Map(dirty);
         run.step("listFolder");
         const before = await snapshotOf({ ...opened, list: run.folder(walked).list });
+        const asked = serverOf(run);
         const mirrored = await syncMirror({
           local: inTurn(walked),
-          remote: serverOf(run),
+          remote: {
+            ...asked,
+            list: async () => {
+              const listing = await asked.list();
+              if (listing._tag === "Ok") foundServer();
+              return listing;
+            },
+          },
           run,
           base,
           cursor,
@@ -913,6 +921,13 @@ export const localCopyAdapter = (
   const cameBack = () => {
     clearTimeout(comingBackTimer);
     comingBackTimer = setTimeout(followAnew, COMING_BACK);
+  };
+
+  /** The server answers again: what waited is now being sent, no longer held up. */
+  const foundServer = () => {
+    if (online) return;
+    online = true;
+    notify();
   };
 
   /** The server cannot be reached: tried again later. */

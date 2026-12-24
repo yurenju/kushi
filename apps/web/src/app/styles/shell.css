@@ -191,9 +191,9 @@ p.breadcrumb,
   color: var(--ink-faint);
 }
 
-/* SyncStatus (docs/design-system.md): a dot and a word left of ⋯, always
-   with text. Quiet when synced (an ok dot, ink-muted words); warn states
-   colour both. */
+/* SyncStatus (docs/design-system.md): a dot and a word left of ⋯, there
+   only while there is something worth a look. Ink-muted while syncing; warn
+   states colour both. */
 .sync-status {
   display: inline-flex;
   align-items: center;

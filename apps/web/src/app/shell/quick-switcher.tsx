@@ -339,7 +339,19 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
   const step = (by: number) => setActive(Math.max(0, Math.min(choices - 1, activeIndex + by)));
 
   return (
-    <dialog className="dialog quick-switcher" aria-label={MODES[mode].dialog} {...dialogProps}>
+    <dialog
+      className="dialog quick-switcher"
+      aria-label={MODES[mode].dialog}
+      {...dialogProps}
+      onKeyDown={(event) => {
+        // The shell keeps the shortcut from leaving the page under a dialog (`leavePage`):
+        // here it is as choosing the command, which closes this first.
+        if (!isShortcut("today", event.nativeEvent)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        run("today");
+      }}
+    >
       <div className="quick-switcher-head">
         <input
           ref={box}
@@ -365,13 +377,6 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
           onKeyDown={(event) => {
             // An input method's keys pick its candidates; they do not choose a note.
             if (isInputMethodKey(event)) return;
-            // Its shortcut leaves the box as choosing it does; the shell would not run it under a dialog.
-            if (isShortcut("today", event.nativeEvent)) {
-              event.preventDefault();
-              event.stopPropagation();
-              run("today");
-              return;
-            }
             const keys: Record<string, (() => void) | undefined> = {
               ArrowDown: () => step(1),
               ArrowUp: () => step(-1),

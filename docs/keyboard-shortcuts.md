@@ -81,7 +81,7 @@
 - **字母看 `event.key`**，不分大小寫，這樣 Dvorak 這類配置的使用者按的就是鍵帽上的字母。
 - **標點和符號看 `event.code`**：它們的 `key` 會隨鍵盤配置和 Shift 改變，例如 Shift+\ 的 `key` 是 `|`。
 - **組字中不觸發**：`event.isComposing` 或 `keyCode === 229` 時直接跳過，見 [editor-input.md](agents/editor-input.md)。
-- **只在真的處理了才呼叫 `preventDefault()`**，沒有對應動作的組合一律放行。
+- **只在真的處理了才呼叫 `preventDefault()`**，沒有對應動作的組合一律放行。例外是會換頁的快速鍵（「今天」）：其他對話框開著時不換頁，但照樣攔下來，才不會跳出瀏覽器的書籤視窗。這類快速鍵用 `app/shell/leave-page.ts` 的 `leavePage`。
 
 ## 作用範圍與單鍵
 

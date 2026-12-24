@@ -12,7 +12,7 @@ import {
   textsOf,
   unmountApps,
 } from "./testing.tsx";
-import { DAY, diary, editorText, entry, ready, typeOn } from "./today-testing.ts";
+import { DAY, NOTE, diary, editorText, entry, ready, typeOn } from "./today-testing.ts";
 import { compose, editor, frame } from "./typing-testing.ts";
 
 afterEach(unmountApps);
@@ -62,6 +62,25 @@ describe("opens today", () => {
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   });
 
+  test("from 取消 beside the phone layout's search", async () => {
+    await showOnPhone();
+    const { router } = await openAppOn(diary(), "/");
+    await userEvent.click(page.getByRole("button", { name: "搜尋" }));
+    page.getByRole("button", { name: "取消" }).element().focus();
+    await pressShortcut();
+    await expect.poll(() => addressOf(router)).toBe(DAY);
+  });
+
+  test("from a note's name half typed, renaming it", async () => {
+    const { router, vault } = await openAppOn(diary({ "想法.md": "# 想法\n" }), "/n/想法.md");
+    await userEvent.click(page.getByRole("textbox", { name: "筆記名稱" }));
+    await userEvent.keyboard("{End}二");
+    await pressShortcut();
+    await ready();
+    expect(addressOf(router)).toBe(DAY);
+    await expect.poll(() => vault.textOf("想法二.md")).toBe("# 想法\n");
+  });
+
   test("from an open menu, closing it", async () => {
     const { router } = await openAppOn(diary(), "/tasks");
     await userEvent.click(page.getByRole("button", { name: "筆記庫", exact: true }));
@@ -71,6 +90,18 @@ describe("opens today", () => {
     expect(addressOf(router)).toBe(DAY);
     await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
   });
+});
+
+test("pressed in today's note, the caret stays where it was", async () => {
+  const { router } = await openAppOn(diary({ [NOTE]: "早安\n" }), `/n/${NOTE}`);
+  await expect.poll(editorText).toBe("早安");
+  editor().focus();
+  await userEvent.keyboard("{ArrowRight}");
+  await pressShortcut();
+  await frame();
+  await typeOn("X");
+  await expect.poll(editorText).toBe("早X安");
+  expect(addressOf(router)).toBe(`/n/${NOTE}`);
 });
 
 test("the sidebar's 今天 shows it at the end of the row", async () => {

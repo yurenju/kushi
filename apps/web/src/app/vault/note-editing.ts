@@ -135,6 +135,8 @@ export type NewNote = {
 
 /** The editor of a note not made yet, as long as it is blank: nothing in it but what it started with. */
 export type BlankNote = {
+  /** What it started with. */
+  readonly start: string;
   /** Whether nothing is typed in it, nor being composed. */
   readonly isBlank: () => boolean;
   /**
@@ -318,6 +320,8 @@ export const editAndSave = (
   taken?.release();
   // Another program may have made the note since, just as it was written here.
   const handed = taken?.text === opened.text ? undefined : taken;
+  /** What a note not made yet started with, in the editor its changes began in: as long as it has only that, it is not made. */
+  const start = handed?.start ?? opened.text;
   let view = mountEditor(host, handed?.text ?? opened.text, editorOptions());
   let hideInDev = showInDev(view);
   let saved = handed?.saved ?? opened.saved;
@@ -380,7 +384,7 @@ export const editAndSave = (
   const keepForNextEditor = () => {
     if (closedWith === undefined || kept !== undefined) return;
     const waits =
-      whereabouts === "notMade" ? closedWith !== opened.text : whereabouts === "there" && overLimit;
+      whereabouts === "notMade" ? closedWith !== start : whereabouts === "there" && overLimit;
     if (!waits) return;
     const release = () => {
       // The next editor writes them, also when this one is trying to.
@@ -390,6 +394,7 @@ export const editAndSave = (
     kept = {
       text: closedWith,
       saved,
+      ...(whereabouts === "notMade" ? { start } : {}),
       release,
     };
     openNotes.keepUnwritten(path, kept);
@@ -554,7 +559,7 @@ export const editAndSave = (
   const make = async ({ place, made, blankAgain }: NewNote): Promise<boolean> => {
     /** Whether there is nothing to make after all: all that was written taken back, or the next editor has it. */
     const nothing = () => {
-      if (whereabouts === "notMade" && textNow() !== opened.text) return false;
+      if (whereabouts === "notMade" && textNow() !== start) return false;
       notices.dismiss(saveFailedKey(path));
       return true;
     };
@@ -668,8 +673,9 @@ export const editAndSave = (
     saved = { ...saved, path: to };
     if (closedWith === undefined) removeOpenNote = addOpenNote(to, thisNote);
   };
-  const isBlank = () => view.text() === opened.text && !view.composing();
+  const isBlank = () => view.text() === start && !view.composing();
   newNote?.opened({
+    start,
     isBlank,
     show: async (at) => {
       const read = await vault.readNote(at);

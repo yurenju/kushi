@@ -36,6 +36,8 @@ export type Unwritten = {
   readonly text: string;
   /** The note as last written, which the changes are based on. */
   readonly saved: SavedNote;
+  /** For a note not made yet, what it started with: changed back to that, it is not made. */
+  readonly start?: string;
   /** Stops the closed note's own attempts to write them: the next editor writes them now. */
   readonly release: () => void;
 };

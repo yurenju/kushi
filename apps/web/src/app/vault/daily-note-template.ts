@@ -27,7 +27,11 @@ const NOT_READ = "template-not-read";
  * and when it cannot be read, which a notice says for as long as the page is
  * on screen. Undefined until that is known.
  */
-export const useDailyNoteTemplate = (wanted: boolean): string | undefined => {
+export const useDailyNoteTemplate = (
+  wanted: boolean,
+  /** Whether the page has a note it did not make, which a missing template says nothing of. */
+  found: boolean,
+): string | undefined => {
   const vault = useVault();
   const notices = useNotices();
   const { template: set } = useSettingsShown();
@@ -48,7 +52,7 @@ export const useDailyNoteTemplate = (wanted: boolean): string | undefined => {
     let live = true;
     void vault.readNote(path).then((result) => {
       if (!live) return;
-      const found = match(result, {
+      const came = match(result, {
         Ok: ({ value }): TemplateRead["found"] => ({
           _tag: "Text",
           text: openForEditing(path, value).text,
@@ -57,7 +61,7 @@ export const useDailyNoteTemplate = (wanted: boolean): string | undefined => {
           _tag: error._tag === "FileNotFound" ? "Missing" : "Unreadable",
         }),
       });
-      setRead({ path, version, asked, found });
+      setRead({ path, version, asked, found: came });
     });
     return () => {
       live = false;
@@ -65,7 +69,7 @@ export const useDailyNoteTemplate = (wanted: boolean): string | undefined => {
   }, [vault, wanted, path, version, asked]);
 
   const known = read !== undefined && read.path === path ? read : undefined;
-  const problem = known === undefined || known.found._tag === "Text" ? undefined : known;
+  const problem = known === undefined || known.found._tag === "Text" || found ? undefined : known;
   useEffect(() => {
     if (problem === undefined) return undefined;
     const missing = problem.found._tag === "Missing";

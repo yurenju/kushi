@@ -57,21 +57,21 @@ export const DayPage = (props: {
   const [shown, setShown] = useState<DailyNotePlace>({ _tag: "NotKnown" });
   /** Where the editor is to make the note; undefined while there is none. */
   const [writingAt, setWritingAt] = useState<NotePath | undefined>(undefined);
-  const template = useDailyNoteTemplate(now._tag === "NotMade");
+  /** Whether the editor turned to a note made elsewhere: there is nothing to say of it then. */
+  const [found, setFound] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const template = useDailyNoteTemplate(saved && now._tag === "NotMade", found);
   /** What the editor started with. */
-  const [start, setStart] = useState("");
+  const [start, setStart] = useState({ text: "" });
   /** What was last to say of where the note would go: once it is made, or found, that stays. */
   const [said, setSaid] = useState<PlaceToSay | undefined>(undefined);
   if (now !== said && madeAt === undefined && now._tag !== "NotKnown" && now._tag !== "There") {
     setSaid(now);
   }
-  /** Whether the editor turned to a note made elsewhere: there is nothing to say of it then. */
-  const [found, setFound] = useState(false);
   /** The editor; undefined while there is none. */
   const editor = useRef<BlankNote | undefined>(undefined);
 
-  // A note of this day just left is written, and listed, first: it may be what makes it.
-  const [saved, setSaved] = useState(false);
+  // Notes just left are written, and listed, first: one of this day may be what makes it, and the template one of them.
   useEffect(() => {
     let live = true;
     void autosaves
@@ -102,7 +102,10 @@ export const DayPage = (props: {
       if (now._tag === "NotMade") {
         // The editor comes, or starts over, once there is what it starts with.
         if (template === undefined) return;
-        setStart(fromTemplate(template, day));
+        const text = fromTemplate(template, day);
+        // An editor blank again, but with what was the template before, is to start over too.
+        const inEditor = editor.current?.start ?? text;
+        setStart((before) => (before.text === text && inEditor === text ? before : { text }));
         setWritingAt(now.path);
         return;
       }
@@ -173,7 +176,7 @@ export const DayPage = (props: {
     [router, day],
   );
   const newNote = useMemo(
-    (): NewNote => ({ start, place, made, opened, blankAgain, openAgain }),
+    (): NewNote => ({ start: start.text, place, made, opened, blankAgain, openAgain }),
     [start, place, made, opened, blankAgain, openAgain],
   );
 

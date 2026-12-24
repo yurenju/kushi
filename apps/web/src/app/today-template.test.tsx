@@ -133,6 +133,51 @@ describe("a day with no note", () => {
   });
 });
 
+test("the template edited and left before it was saved, a day starts with what was written", async () => {
+  const { vault, router } = await openAppOn(templated(), `/n/${encodeURI(TEMPLATE)}`);
+  await startShown("{{date}}");
+  await userEvent.click(
+    document.querySelector(".kushi-editor-text .kushi-line") ?? panic("no editor"),
+  );
+  await userEvent.keyboard("{Control>}{Home}{/Control}");
+  const { writeNote } = vault;
+  // Slow enough for the template to be read meanwhile.
+  Object.assign(vault, {
+    writeNote: async (...args: Parameters<typeof writeNote>) => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      return writeNote(...args);
+    },
+  });
+  await typeOn("新的 ");
+  expect(lines()[0]).toContain("新的");
+  await router.navigate({ to: "/day/$day", params: { day: "2026-12-23" } });
+  await expect.element(hint()).toBeVisible();
+  await startShown();
+  expect(lines()[0]).toContain("新的");
+});
+
+test("what was written before the template changed, taken back, makes no file", async () => {
+  const { vault, clock, router } = await openAppOn(templated(), DAY);
+  await ready();
+  await startShown();
+  vault.failWrites(true);
+  await typeOn("一");
+  clock.advance(1000);
+  await expect.poll(notices).toContain("沒有存進去。");
+  await router.navigate({ to: "/tasks" });
+  vault.writeOutside(TEMPLATE, "換了\n");
+  comeBack();
+  await userEvent.click(entry());
+  await expect.poll(() => lines().join("\n")).toContain("一");
+  vault.failWrites(false);
+  await expect.poll(() => document.activeElement?.className).toContain("kushi-editor-text");
+  await userEvent.keyboard("{Control>}{Home}{/Control}{Delete}");
+  clock.advance(1000);
+  // Nothing written any more, it starts from the template there is now.
+  await expect.poll(editorText).toBe("換了");
+  await noNoteIn(vault);
+});
+
 test("the template changed: a day with nothing written has the new one, a note made stays as it is", async () => {
   const { vault, clock, router } = await openAppOn(templated(), DAY);
   await ready();
@@ -180,6 +225,17 @@ describe("a template that is not there to read", () => {
     await startShown();
     await expect.poll(notices).toBe("");
   });
+});
+
+test("a note made elsewhere is not said to have started blank", async () => {
+  const vault = diary({ [SETTINGS]: withTemplate() });
+  await openAppOn(vault, DAY);
+  await ready();
+  await expect.poll(notices).toContain("找不到範本");
+  vault.writeOutside(NOTE, "別的程式寫的\n");
+  comeBack();
+  await expect.poll(editorText).toBe("別的程式寫的");
+  await expect.poll(notices).toBe("");
 });
 
 describe("on a Kushi server", () => {

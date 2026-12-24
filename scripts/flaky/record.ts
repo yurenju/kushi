@@ -31,7 +31,6 @@ const runInfo = ({ load, cores }: ResultsFile): RunInfo => ({
   screenshots: env("KUSHI_SCREENSHOTS_URL") ?? null,
   load,
   cores,
-  now: new Date(),
 });
 
 const warn = (message: string): void => {

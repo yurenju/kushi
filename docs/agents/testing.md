@@ -148,14 +148,14 @@ KUSHI_TRACE=1 pnpm test:perf apps/web/src/editor/view/editor.perf.test.ts -t "ty
   - 沒有 issue：開一個「測試：…」issue，標上 `needs-triage` 和 `flaky`，第一筆紀錄寫在留言裡。
 - **每筆紀錄**附上 run 連結、branch、commit、瀏覽器、測試耗時（含重試）、當時的 load average 與核心數、錯誤訊息、失敗的行號和截圖 artifact 的連結。行號只列 repo 裡的檔案，最裡面的在前，所以在 helper 裡失敗時，也看得到是測試的哪一行呼叫它。同一個測試在 Chromium 和 Firefox 的紀錄記在同一個 issue，留言寫明是哪個瀏覽器。
 - **重試後仍失敗時，指出已知的不穩紀錄。** 失敗的測試有對應的 `flaky` issue（open 或 closed）時，job summary 寫出「這個測試有已知的不穩紀錄：#N」，CI 也在那個 issue 留一筆「重試後仍失敗」的紀錄；issue 維持原本的狀態，關掉的不會重新打開。比對不到 issue 就什麼都不做，失敗本身已經讓 job 紅了。
-- **到了門檻自動排進待辦。** CI 留紀錄時順便數這個 issue 最近 14 天（含這次）有幾筆 CI 紀錄，「重試後才通過」和「重試後仍失敗」都算，人寫的留言不算。到了 3 筆，而且 issue 還標著 `needs-triage`，就把 `needs-triage` 換成 `ready-for-agent`；關著、這次也沒被重開的 issue（只記了一筆「重試後仍失敗」）不改。只出現一兩次的不穩先放著；已經被人改標成別的（例如 `ready-for-human`）的不會被動到。
-- **修好後復發，重新累積。** 被重新打開的 issue 只算關掉之後的紀錄。還標著 `ready-for-agent` 的，換回 `needs-triage`，等它再累積到門檻才回到待辦；這次就到了門檻的，維持 `ready-for-agent`。這樣復發一次不會靠修好之前的舊紀錄就排進待辦。
+- **CI 不決定要修哪些。** 不管累積幾筆，CI 都不會把 issue 改標 `ready-for-agent`，留在 `needs-triage` 等討論（見下面的「什麼時候修」）。自動接 issue 的 agent 才不會在討論之前就動手。
+- **修好後復發，回到討論。** 被重新打開的 issue 還標著 `ready-for-agent` 的，換回 `needs-triage`；被人改標成別的（例如 `ready-for-human`）不會動。
 - 記錄這一步出錯（例如 GitHub API 失敗）只印警告，不讓 job 紅。
 
 比對靠寫在 HTML 註解裡的標記，在 GitHub 上看不到，編輯 issue 時不要刪掉：
 
 - issue 內文裡的 `<!-- kushi-flaky-test: <測試全名> -->`，標出這個 issue 追的是哪個測試。測試全名是從 repo 根目錄算起的測試檔路徑，接著 describe 與測試名稱，用 `>` 連起來，不含瀏覽器，例如 `apps/web/src/app/sign-in.test.tsx > sign-in > redirects after signing in`。同一個原因造成好幾個測試不穩時，一個 issue 可以放好幾行標記，每個測試一行；但一個測試只放在一個 issue。手動開的不穩 issue 也要加上標記和 `flaky` label，CI 才不會再開一個重複的。測試改名或搬檔時，也要更新標記。
-- CI 留言開頭的 `<!-- kushi-flaky-record: flaky -->`（重試後仍失敗的紀錄是 `failed`），用來數 CI 記了幾筆，人寫的留言不算在內。本機觀察的開頭是 `<!-- kushi-flaky-record: local -->`，也不算在內。
+- CI 留言開頭的 `<!-- kushi-flaky-record: flaky -->`（重試後仍失敗的紀錄是 `failed`），討論時用來數 CI 記了幾筆，人寫的留言不算在內。本機觀察的開頭是 `<!-- kushi-flaky-record: local -->`，也不算在內。
 
 所以 CI 紅了，先看是哪個測試：重試後還紅，job summary 又沒指出不穩 issue，是真的壞了，照一般的 bug 處理；summary 指出了 issue，先讀 issue 裡以前的紀錄，判斷是又不穩了還是這次的改動弄壞的；只是重試後才過，不用另外做什麼，紀錄已經在 issue 上。修不穩的測試時，issue 的留言就是每次發生的時間、branch 與錯誤訊息。
 
@@ -172,7 +172,7 @@ pnpm flaky:observe --note "只改了編輯器的游標，和匯入無關。像�
 - 指令（`scripts/flaky/observe.ts`）先單獨重跑那個測試檔。又失敗就不記，它比較可能是真的壞了，回頭看是不是自己的改動造成的；通過才用測試全名找 `flaky` issue 留言。留言附上錯誤訊息、失敗的行號、branch、commit、改動的檔案、瀏覽器、耗時，以及失敗那次的 load average 與核心數，錯誤訊息裡的本機路徑會去掉。
 - **沒有對應的 issue 就不記，也不要自己開一個。** 機器過載時一次會紅好幾個測試，每個都開 issue 只會把同一件事拆散。指令會印出沒記的測試，在回報裡寫出它的名稱和錯誤訊息就好；它真的不穩的話，CI 遇到時會開 issue。
 - 單獨重跑通過不代表一定和改動無關，所以由 agent 判斷要不要執行，`pnpm check` 不會自己記。
-- 本機觀察**不算進門檻**，也不會改 label 或重新打開已關閉的 issue：同一台忙碌的機器可能短時間內記下很多筆，也可能誤判。它是給之後修的人看的線索；要排進待辦，靠 CI 的紀錄或維護者改標。
+- 本機觀察**不算 CI 紀錄**，也不會改 label 或重新打開已關閉的 issue：同一台忙碌的機器可能短時間內記下很多筆，也可能誤判。它是給之後修的人看的線索。
 - 記完就回到原本的工作，在回報裡附上 issue 連結（有的話）。只有 `pnpm check` 和 `pnpm check:fast` 會留下失敗清單，直接跑 `vitest` 不會。
 
 ### 動手前：找出同一個原因的 issue
@@ -214,7 +214,20 @@ CI 一個測試開一個 issue，因為它判斷不了原因，所以同一個�
 
 ### 什麼時候修
 
-每週排程從 2026-12-24 起停用。現在的做法是先讓 CI 蒐集紀錄，累積夠了，由維護者和 agent 一起看過 open 的 `flaky` issue，按原因分組，討論好要修哪幾組再動手。討論時先看標了 `ready-for-agent` 的（到了門檻），以及有「重試後仍失敗」紀錄的（會讓 CI 變紅）。
+每週排程從 2026-12-24 起停用。現在的做法是先讓 CI 蒐集紀錄，累積夠了，由維護者和 agent 一起看過 open 的 `flaky` issue，按原因分組，討論好要修哪幾組再動手。討論時先看最近 14 天 CI 紀錄最多的，以及有「重試後仍失敗」紀錄的（會讓 CI 變紅）。決定要修的，才由維護者或 agent 把 `needs-triage` 換成 `ready-for-agent`。
+
+這個指令列出每個 open 的 `flaky` issue，紀錄多的在前面，依序是最近 14 天的 CI 紀錄筆數、其中重試後仍失敗的筆數、issue 編號與標題：
+
+```bash
+since=$(date -u -d '14 days ago' +%Y-%m-%dT%H:%M:%SZ)
+gh api -X GET repos/yurenju/kushi/issues -f labels=flaky -f state=open -f per_page=100 \
+  --jq '.[] | select(.pull_request | not) | "\(.number) \(.title)"' |
+  while read -r n title; do
+    kinds=$(gh api --paginate "repos/yurenju/kushi/issues/$n/comments?per_page=100&since=$since" \
+      --jq ".[] | select(.created_at >= \"$since\") | .body | capture(\"^<!-- kushi-flaky-record: (?<kind>flaky|failed) -->\").kind")
+    echo "$(grep -c . <<<"$kinds") $(grep -c failed <<<"$kinds") #$n $title"
+  done | sort -k1,1nr
+```
 
 排程的 prompt 留在 [weekly-flaky.md](weekly-flaky.md)，要恢復時用。
 

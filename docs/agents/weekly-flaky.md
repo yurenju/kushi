@@ -1,6 +1,6 @@
 # 每週處理一個不穩的測試
 
-CI 把每一次不穩（flaky test）記到標了 `flaky` 的 issue 上，累積到門檻就改標 `ready-for-agent`（見 [testing.md](testing.md) 的「測試偶爾失敗」）。這份文件是每週排程（cloud scheduled task）執行的 prompt：每週一次，cloud agent 從這些 issue 挑一組同原因的來處理，開 PR 給維護者 review。
+CI 把每一次不穩（flaky test）記到標了 `flaky` 的 issue 上，討論後決定要修的改標 `ready-for-agent`（見 [testing.md](testing.md) 的「測試偶爾失敗」）。這份文件是每週排程（cloud scheduled task）執行的 prompt：每週一次，cloud agent 從這些 issue 挑一組同原因的來處理，開 PR 給維護者 review。
 
 **目前停用（2026-12-24 起）**：維護者改成紀錄蒐集夠了先討論，再決定修哪些，見 [testing.md](testing.md) 的「什麼時候修」。下面的內容留著，恢復排程時用。
 
@@ -40,7 +40,7 @@ pnpm exec playwright install chromium firefox
 
 ### 2. 挑一個 issue
 
-候選是同時標了 `flaky` 和 `ready-for-agent` 的 open issue。依最近 14 天內的 CI 紀錄筆數排序，跟 CI 改標用的門檻是同一個時間窗，所以排序反映的是最近有多常發生，不是累積了多久。CI 紀錄是開頭第一行是 `<!-- kushi-flaky-record: flaky -->` 或 `<!-- kushi-flaky-record: failed -->` 的留言（格式見 `scripts/flaky/decide.ts` 的 `recordMarker`），人寫的留言不算。
+候選是同時標了 `flaky` 和 `ready-for-agent` 的 open issue。依最近 14 天內的 CI 紀錄筆數排序，所以排序反映的是最近有多常發生，不是累積了多久。CI 紀錄是開頭第一行是 `<!-- kushi-flaky-record: flaky -->` 或 `<!-- kushi-flaky-record: failed -->` 的留言（格式見 `scripts/flaky/decide.ts` 的 `recordMarker`），人寫的留言不算。
 
 ```bash
 since=$(date -u -d '14 days ago' +%Y-%m-%dT%H:%M:%SZ)

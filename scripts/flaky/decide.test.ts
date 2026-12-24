@@ -5,8 +5,6 @@ import {
   decideObservation,
   type FlakyIssue,
   markedTests,
-  recordKind,
-  recordMarker,
   type Observation,
   type RunInfo,
   testMarker,
@@ -20,7 +18,6 @@ const run: RunInfo = {
   screenshots: "https://github.com/yurenju/kushi/actions/runs/42/artifacts/7",
   load: 5.25,
   cores: 4,
-  now: new Date("2026-12-21T10:00:00Z"),
 };
 
 const error = (message: string, at: readonly string[] = []): TestFailure => ({ message, at });
@@ -126,8 +123,6 @@ const issue = (overrides: Partial<FlakyIssue> = {}): FlakyIssue => ({
   state: "open",
   body: `<!-- kushi-flaky-test: ${localCopy} -->\n\nlocal-copy fails now and then.`,
   labels: ["flaky", "needs-triage"],
-  closedAt: null,
-  comments: [],
   ...overrides,
 });
 
@@ -327,8 +322,8 @@ describe("pointing out a known flaky issue when a test failed after its retry", 
   test("a failed record reads differently from a flaky one", () => {
     const flakyRecord = posted(decide({ tests: [flaky()], run, issues: [issue()] }).actions);
     const failedRecord = posted(decide({ tests: [failed()], run, issues: [issue()] }).actions);
-    expect(recordKind(flakyRecord)).toBe("flaky");
-    expect(recordKind(failedRecord)).toBe("failed");
+    expect(flakyRecord).toMatch(/^<!-- kushi-flaky-record: flaky -->\n/);
+    expect(failedRecord).toMatch(/^<!-- kushi-flaky-record: failed -->\n/);
     expect(flakyRecord).toContain("重試後才通過");
     expect(failedRecord).toContain("重試後仍失敗");
   });
@@ -376,144 +371,21 @@ describe("the markers CI reads back from GitHub", () => {
     ]);
     expect(markedTests("Seen twice.")).toEqual([]);
   });
-
-  test("only a comment that opens with a record marker is a CI record", () => {
-    expect(recordKind(`${recordMarker("flaky")}\n\nCI 遇到一次`)).toBe("flaky");
-    expect(recordKind(`${recordMarker("failed")}\n\nCI 遇到一次`)).toBe("failed");
-    expect(recordKind(`I think this is it:\n> ${recordMarker("flaky")}`)).toBeUndefined();
-  });
 });
 
-/** A comment on an issue, written the given number of days before the run. */
-const commentAt = (daysAgo: number, body: string) => ({
-  body,
-  createdAt: new Date(run.now.getTime() - daysAgo * 24 * 60 * 60 * 1000),
-});
-
-const ciRecord = (daysAgo: number) => commentAt(daysAgo, `${recordMarker("flaky")}\n\nCI 遇到一次`);
-
-describe("queueing an issue for an agent once it is common", () => {
-  test("the third record in 14 days swaps needs-triage for ready-for-agent", () => {
-    const { actions } = decide({
-      tests: [flaky()],
-      run,
-      issues: [issue({ comments: [ciRecord(10), ciRecord(1)] })],
-    });
-    expect(steps(actions)).toEqual(["comment #254", "relabel #254"]);
-    expect(actions[1]).toEqual({
-      _tag: "Relabel",
-      issue: 254,
-      add: ["ready-for-agent"],
-      remove: ["needs-triage"],
-    });
-  });
-
-  test("the second record leaves the labels alone", () => {
-    const { actions } = decide({
-      tests: [flaky()],
-      run,
-      issues: [issue({ comments: [ciRecord(3)] })],
-    });
-    expect(steps(actions)).toEqual(["comment #254"]);
-  });
-
-  test("records older than 14 days do not count", () => {
-    const { actions } = decide({
-      tests: [flaky()],
-      run,
-      issues: [issue({ comments: [ciRecord(15), ciRecord(30), ciRecord(13)] })],
-    });
-    expect(steps(actions)).toEqual(["comment #254"]);
-  });
-
-  test("comments people write do not count", () => {
-    const { actions } = decide({
-      tests: [flaky()],
-      run,
-      issues: [
-        issue({
-          comments: [
-            commentAt(2, "Seen it again on my branch."),
-            commentAt(1, `Quoting CI:\n> ${recordMarker("flaky")}`),
-            ciRecord(1),
-          ],
-        }),
-      ],
-    });
-    expect(steps(actions)).toEqual(["comment #254"]);
-  });
-
-  test("records of a test that failed after its retry count too", () => {
-    const failedRecord = commentAt(4, `${recordMarker("failed")}\n\nCI 遇到一次`);
-    const { actions } = decide({
-      tests: [flaky()],
-      run,
-      issues: [issue({ comments: [failedRecord, ciRecord(1)] })],
-    });
-    expect(steps(actions)).toEqual(["comment #254", "relabel #254"]);
-  });
-
-  test("a run whose only record is a failed one can reach the threshold", () => {
-    const { actions } = decide({
-      tests: [flaky({ outcome: "failed" })],
-      run,
-      issues: [issue({ comments: [ciRecord(10), ciRecord(1)] })],
-    });
-    expect(steps(actions)).toEqual(["comment #254", "relabel #254"]);
-  });
-
-  test("an issue already ready for an agent is not relabelled again", () => {
-    const { actions } = decide({
-      tests: [flaky()],
-      run,
-      issues: [
-        issue({ labels: ["flaky", "ready-for-agent"], comments: [ciRecord(5), ciRecord(1)] }),
-      ],
-    });
-    expect(steps(actions)).toEqual(["comment #254"]);
-  });
-
-  test("an issue a person triaged some other way keeps its label", () => {
-    const { actions } = decide({
-      tests: [flaky()],
-      run,
-      issues: [
-        issue({ labels: ["flaky", "ready-for-human"], comments: [ciRecord(5), ciRecord(1)] }),
-      ],
-    });
-    expect(steps(actions)).toEqual(["comment #254"]);
-  });
-
-  test("a closed issue that only gets a failed record is not queued, as it stays closed", () => {
-    const { actions } = decide({
-      tests: [flaky({ outcome: "failed" })],
-      run,
-      issues: [issue({ state: "closed", comments: [ciRecord(6), ciRecord(2)] })],
-    });
-    expect(steps(actions)).toEqual(["comment #254"]);
-  });
-
-  test("a reopened issue that reaches the threshold is queued after its comment", () => {
-    const { actions } = decide({
-      tests: [flaky()],
-      run,
-      issues: [issue({ state: "closed", comments: [ciRecord(6), ciRecord(2)] })],
-    });
-    expect(steps(actions)).toEqual(["reopen #254", "comment #254", "relabel #254"]);
+describe("the labels of an issue CI records on", () => {
+  test("stay as they are while it is open: people decide what gets fixed", () => {
+    for (const label of ["needs-triage", "ready-for-agent", "ready-for-human"]) {
+      const issues = [issue({ labels: ["flaky", label] })];
+      expect(steps(decide({ tests: [flaky()], run, issues }).actions)).toEqual(["comment #254"]);
+    }
   });
 
   test("a fixed issue that comes back goes back to triage", () => {
     const { actions } = decide({
       tests: [flaky()],
       run,
-      issues: [
-        issue({
-          state: "closed",
-          labels: ["flaky", "ready-for-agent"],
-          closedAt: commentAt(5, "").createdAt,
-          comments: [ciRecord(10), ciRecord(8), ciRecord(7)],
-        }),
-      ],
+      issues: [issue({ state: "closed", labels: ["flaky", "ready-for-agent"] })],
     });
     expect(steps(actions)).toEqual(["reopen #254", "comment #254", "relabel #254"]);
     expect(actions[2]).toEqual({
@@ -524,47 +396,11 @@ describe("queueing an issue for an agent once it is common", () => {
     });
   });
 
-  test("a fixed issue that is common again since it was closed stays queued", () => {
-    const { actions } = decide({
-      tests: [flaky()],
-      run,
-      issues: [
-        issue({
-          state: "closed",
-          labels: ["flaky", "ready-for-agent"],
-          closedAt: commentAt(5, "").createdAt,
-          comments: [ciRecord(8), ciRecord(4), ciRecord(2)],
-        }),
-      ],
-    });
-    expect(steps(actions)).toEqual(["reopen #254", "comment #254"]);
-  });
-
-  test("records from before an issue was closed do not queue it again", () => {
-    const { actions } = decide({
-      tests: [flaky()],
-      run,
-      issues: [
-        issue({
-          state: "closed",
-          closedAt: commentAt(5, "").createdAt,
-          comments: [ciRecord(8), ciRecord(7)],
-        }),
-      ],
-    });
-    expect(steps(actions)).toEqual(["reopen #254", "comment #254"]);
-  });
-
   test("a closed issue a person triaged some other way keeps its label when it comes back", () => {
     const { actions } = decide({
       tests: [flaky()],
       run,
-      issues: [
-        issue({
-          state: "closed",
-          labels: ["flaky", "ready-for-human"],
-        }),
-      ],
+      issues: [issue({ state: "closed", labels: ["flaky", "ready-for-human"] })],
     });
     expect(steps(actions)).toEqual(["reopen #254", "comment #254"]);
   });
@@ -586,8 +422,6 @@ describe("a failure seen locally", () => {
     state,
     body: testMarker(seen.test.fullName),
     labels: ["needs-triage", "flaky"],
-    closedAt: null,
-    comments: [],
   });
 
   test("becomes a comment on the test's issue, open or closed, with what the next agent needs", () => {
@@ -608,17 +442,9 @@ describe("a failure seen locally", () => {
     expect(decideObservation(seen, [])).toBeUndefined();
   });
 
-  test("is not a CI record, so it never counts towards the threshold", () => {
-    const action = decideObservation(seen, [tracking("open")]);
-    const body = action?.body ?? "";
-    expect(body).not.toBe("");
-    expect(recordKind(body)).toBeUndefined();
-    const comments = [body, body, body].map((text) => ({ body: text, createdAt: run.now }));
-    const { actions } = decide({
-      tests: [flaky()],
-      run,
-      issues: [{ ...tracking("open"), comments }],
-    });
-    expect(actions.map(({ _tag }) => _tag)).toEqual(["Comment"]);
+  test("carries a marker of its own, so nobody counts it as a CI record", () => {
+    expect(decideObservation(seen, [tracking("open")])?.body).toMatch(
+      /^<!-- kushi-flaky-record: local -->\n/,
+    );
   });
 });

@@ -84,6 +84,7 @@ import {
   type TaskAuthor,
   type TaskOutcome,
   type TaskProblem,
+  tasksTextInR2,
 } from "./tasks.ts";
 import { sha256Hex } from "../sha256.ts";
 
@@ -1053,17 +1054,9 @@ export class VaultObject extends DurableObject {
       return { _tag: "Ok", value: summary };
     });
     if (!("inR2" in outcome)) return outcome;
-    // Over a note's size, not UTF-8, or stored before the vault kept its text (`isKeptAsText`).
     const hash = outcome.inR2;
-    const object = await this.env.ATTACHMENTS.get(hash);
-    if (object === null) return panic(`The tasks file's content ${hash} is missing from R2.`);
-    const { size } = object;
-    if (size > limit) {
-      await object.body.cancel();
-      return refuse({ error: "too_large", size, limit });
-    }
-    const text = decodeUtf8(new Uint8Array(await object.arrayBuffer()));
-    if (text._tag === "Err") return refuse({ error: "unreadable_tasks_file" });
+    const text = await tasksTextInR2(this.env.ATTACHMENTS, hash, limit);
+    if (text._tag === "Err") return refuse(text.error);
     return this.changeTasks(id, author, change, once, { hash, text: text.value });
   }
 

@@ -206,6 +206,7 @@ describe("listing tasks", () => {
     expect(parsed(usual, FOUND_TASKS)).toMatchObject({ total: 101, truncated: true });
     expect(parsed(usual, FOUND_TASKS).tasks).toHaveLength(100);
     expect(JSON.stringify(usual.content)).toContain("100 of the 101");
+    expect(JSON.stringify(usual.content)).toContain("`limit`");
     expect(two.tasks.map(({ title }) => title)).toEqual(["任務 0", "任務 1"]);
     expect(two).toMatchObject({ total: 101, truncated: true });
     expect(parsed(all, FOUND_TASKS)).toMatchObject({ total: 101, truncated: false });
@@ -218,6 +219,7 @@ describe("listing tasks", () => {
     ["a day said in words", { day_to: "today" }],
     ["no day together with a range of days", { undated: true, day_to: "2026-12-24" }],
     ["a time without its time zone", { finished_from: "2026-12-24T00:00:00" }],
+    ["a time on a day not in the calendar", { finished_from: "2026-02-30T00:00:00+08:00" }],
     ["a time that is only a day", { finished_before: "2026-12-24" }],
     ["when open tasks were finished", { finished_from: "2026-12-24T00:00:00Z", status: ["open"] }],
   ])("refuses %s", async (_, query) => {
@@ -372,6 +374,21 @@ describe("adding a task", () => {
     expect(again.structuredContent).toEqual(first.structuredContent);
     expect(parsed(other, TASK).id).not.toBe(parsed(first, TASK).id);
     expect(await titles(mcp, vault)).toEqual(["訂旅館", "訂民宿"]);
+  });
+
+  test("with the key another client used adds its own", async () => {
+    const { vault, mcp } = await agentWith();
+    const { access_token } = await authorize(
+      owner,
+      { access: "write", vaults: [vault] },
+      await registerMcpClient(),
+    );
+    const add = { vault, title: "訂旅館", idempotency_key: "once" };
+
+    await task(mcp, "add_task", add);
+    await task(await mcpClient(access_token), "add_task", add);
+
+    expect(await titles(mcp, vault)).toEqual(["訂旅館", "訂旅館"]);
   });
 
   test("refuses a blank title, a day not in the calendar and an empty key, and makes no file", async () => {
@@ -607,6 +624,7 @@ describe("the tasks file itself", () => {
       ["write_note", { path: TASKS_FILE, content: "{}", version }],
       ["create_note", { path: TASKS_FILE, content: "{}" }],
       ["delete_note", { path: TASKS_FILE, version }],
+      ["append_note", { path: TASKS_FILE, text: "a" }],
       ["move", { from: TASKS_FILE, to: "tasks.json" }],
       ["move", { from: ".kushi", to: "old" }],
       ["move", { from: "projects/a.md", to: TASKS_FILE }],
@@ -628,6 +646,8 @@ describe("the tasks file itself", () => {
     for (const [tool, args] of [
       ["create_note", { path: TASKS_FILE, content: "{}" }],
       ["create_note", { path: `${TASKS_FILE}/a.md`, content: "a" }],
+      ["create_note", { path: ".kushi", content: "{}" }],
+      ["append_note", { path: `${TASKS_FILE}/a.md`, text: "a" }],
       ["move", { from: "mine/tasks.json", to: TASKS_FILE }],
       ["move", { from: "mine/tasks.json", to: `${TASKS_FILE}/a.json` }],
       ["move", { from: "mine", to: ".kushi" }],

@@ -177,4 +177,5 @@ test("a title is kept without the space around it, and a blank one is none", () 
 
 test("a title is one line", () => {
   expect(cleanTitle("訂旅館\n  京都 \r\n\n兩晚\n")).toBe("訂旅館 京都 兩晚");
+  expect(cleanTitle("訂旅館\r京都\u2028兩晚")).toBe("訂旅館 京都 兩晚");
 });

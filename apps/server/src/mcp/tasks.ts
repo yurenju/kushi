@@ -23,10 +23,8 @@ import {
   fromPromise,
   gen,
   ok,
-  panic,
   type Result,
 } from "@kushi/core/lib/result/index.ts";
-import { decodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import { actorOf } from "../access/access.ts";
 import { IDEMPOTENCY_KEY_RULE, isIdempotencyKey } from "../api/append.ts";
 import { grantsOf } from "../oauth/grants.ts";
@@ -36,13 +34,16 @@ import {
   type TaskAuthor,
   type TaskOutcome,
   type TaskProblem,
-  type TasksFileProblem,
+  tasksTextInR2,
 } from "../vault/tasks.ts";
 import { failure, type McpGrant, openVault, success, type VaultStub } from "./grant.ts";
 import { VAULT_ID } from "./notes.ts";
 
 /** How many tasks `list_tasks` gives when not told, and at most. */
 const LIMIT = { usual: 100, most: 500 };
+
+/** What to do when the list is cut off. */
+const NARROW = `ask for fewer days, a shorter time or one status, or raise \`limit\` (up to ${LIMIT.most}).`;
 
 const STATUS = z.enum(["open", "done", "cancelled"]);
 
@@ -74,7 +75,8 @@ const momentOf = (
   raw: string | undefined,
 ): Result<Date | undefined, InvalidTaskArguments> => {
   if (raw === undefined) return ok(undefined);
-  return isMoment(raw)
+  // Date.parse takes 02-30 for 03-02.
+  return isMoment(raw) && isDay(raw.slice(0, 10))
     ? ok(new Date(raw))
     : err(
         new InvalidTaskArguments(
@@ -135,8 +137,8 @@ const problem = (why: TaskProblem): CallToolResult => {
     not_found: "There is no task with that `id`, or it was deleted. Find it with list_tasks.",
     already_exists: `Something else is where the vault's tasks file goes, "${taskStorePath}".`,
     too_large:
-      `The vault's tasks file, "${taskStorePath}", is as large as it may be, and nothing was ` +
-      "changed. Tell the user.",
+      `With this the vault's tasks file, "${taskStorePath}", would be larger than it may be, or it ` +
+      "already is; nothing was changed. Shorten a long title, or else tell the user.",
   };
   return failure(why, messages[why.error]);
 };
@@ -145,22 +147,18 @@ const problem = (why: TaskProblem): CallToolResult => {
 const tasksText = async (
   grant: McpGrant,
   vault: VaultStub,
-): AsyncResult<string | undefined, TasksFileProblem> => {
+): AsyncResult<string | undefined, TaskProblem> => {
   const read = await vault.read(taskStorePath);
   if (read._tag === "Err") return ok(undefined);
   const { hash, text } = read.value;
-  if (text !== null) return ok(text);
-  const object = await grant.env.ATTACHMENTS.get(hash);
-  if (object === null) return panic(`The tasks file's content ${hash} is missing from R2.`);
-  const decoded = decodeUtf8(new Uint8Array(await object.arrayBuffer()));
-  return decoded._tag === "Ok" ? decoded : err({ error: "unreadable_tasks_file" });
+  return text === null ? tasksTextInR2(grant.env.ATTACHMENTS, hash) : ok(text);
 };
 
 /** The tasks to look at: also what this Kushi can make of a newer one's. */
 const readTasks = async (
   grant: McpGrant,
   vault: VaultStub,
-): AsyncResult<TasksFile, TasksFileProblem> => {
+): AsyncResult<TasksFile, TaskProblem> => {
   const text = await tasksText(grant, vault);
   if (text._tag === "Err") return text;
   if (text.value === undefined) return ok(emptyTasksFile);
@@ -173,7 +171,7 @@ const readTasks = async (
 };
 
 /** The name the user granted the client under. */
-const clientNameOf = async ({ env, origin, credential }: McpGrant): Promise<string> => {
+const grantedName = async ({ env, origin, credential }: McpGrant): Promise<string> => {
   if (credential.clientName !== undefined) return credential.clientName;
   // A grant from before it kept the name: the list of grants has it.
   const grants = await fromPromise(
@@ -194,7 +192,7 @@ const changing = async (
 ): Promise<CallToolResult> => {
   const opened = await openVault(grant, id, "write");
   if ("refusal" in opened) return opened.refusal;
-  const author = { actor: actorOf(grant.credential), clientName: await clientNameOf(grant) };
+  const author = { actor: actorOf(grant.credential), clientName: await grantedName(grant) };
   const outcome = await change(opened.vault, author);
   return outcome._tag === "Ok" ? success(outcome.value) : problem(outcome.error);
 };
@@ -236,8 +234,7 @@ export const registerTaskTools = (server: McpServer, grant: McpGrant): void => {
         "cancelled ones last, the last finished first. For what is due today with what is " +
         "overdue, pass today as `day_to`; for what was finished today, the start of the " +
         `user's day and of the next as \`finished_from\` and \`finished_before\`. ${DAYS} ` +
-        "`total` is how many tasks fit; when `truncated` is true these are not all of them: " +
-        "ask for fewer days or a shorter time.",
+        `\`total\` is how many tasks fit; when \`truncated\` is true these are not all of them: ${NARROW}`,
       inputSchema: z.object({
         vault: VAULT_ID,
         status: z
@@ -291,7 +288,7 @@ export const registerTaskTools = (server: McpServer, grant: McpGrant): void => {
       const truncated = found.length > tasks.length;
       const answer = success({ tasks, total: found.length, truncated });
       if (!truncated) return answer;
-      const text = `These are the first ${tasks.length} of the ${found.length} tasks. Ask for fewer days or a shorter time to see the others.`;
+      const text = `These are the first ${tasks.length} of the ${found.length} tasks. To see the others, ${NARROW}`;
       return { ...answer, content: [...answer.content, { type: "text", text }] };
     },
   );

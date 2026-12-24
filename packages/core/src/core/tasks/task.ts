@@ -92,7 +92,7 @@ const withChanges = (task: Task, changes: readonly TaskChange[]): Task => {
 /** `title` as a task keeps it, on one line with no space around it; undefined when it is blank. */
 export const cleanTitle = (title: string): string | undefined =>
   title
-    .split("\n")
+    .split(/[\r\n\u2028\u2029]/)
     .map((line) => line.trim())
     .filter((line) => line !== "")
     .join(" ") || undefined;

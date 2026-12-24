@@ -35,8 +35,9 @@ test("open ones come by day, those with none after them, the newest first, and f
     ["過期", "2026-11-21"],
     ["沒日期新", null],
     ["同一天後加的", "2026-11-21"],
+    ["上個世紀", "1999-12-31"],
   ]);
-  const open = ["過期", "同一天後加的", "明年", "沒日期新", "沒日期舊"];
+  const open = ["上個世紀", "過期", "同一天後加的", "明年", "沒日期新", "沒日期舊"];
   expect(found(file, { status: ["open"] })).toEqual(open);
   expect(found(file, { status: ["cancelled", "done", "open"] })).toEqual([
     ...open,

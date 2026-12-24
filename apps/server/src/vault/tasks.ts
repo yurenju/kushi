@@ -2,7 +2,9 @@
 // of a task, and why it cannot do what was asked.
 import { z } from "zod";
 import { type ParseTasksError, statusSince, type Task } from "@kushi/core/core/tasks/index.ts";
-import { match, panic } from "@kushi/core/lib/result/index.ts";
+import { type AsyncResult, err, match, panic } from "@kushi/core/lib/result/index.ts";
+import { decodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
+import type { ContentHash } from "@kushi/core/sync/protocol.ts";
 
 /** A task as it is now, without its changes. A plain object: it crosses the RPC boundary. */
 export type TaskSummary = Pick<Task, "id" | "title" | "status" | "day"> & {
@@ -19,9 +21,9 @@ export const summaryOf = (task: Task): TaskSummary => ({
 });
 
 /** Why the tasks file cannot be used. */
-export type TasksFileProblem = {
-  readonly error: "unreadable_tasks_file" | "newer_tasks_file";
-};
+export type TasksFileProblem =
+  | { readonly error: "unreadable_tasks_file" }
+  | { readonly error: "newer_tasks_file" };
 
 export const problemOf = (error: ParseTasksError): TasksFileProblem =>
   match(error, {
@@ -38,6 +40,26 @@ export type TaskProblem =
   | { readonly error: "already_exists" }
   /** The file is over the size of a note, or would be. */
   | { readonly error: "too_large"; readonly size: number; readonly limit: number };
+
+/**
+ * The text of the tasks file R2 holds under `hash`: one over a note's size,
+ * not UTF-8, or stored before the vault kept its text (`isKeptAsText`).
+ */
+export const tasksTextInR2 = async (
+  bucket: R2Bucket,
+  hash: ContentHash,
+  limit = Number.POSITIVE_INFINITY,
+): AsyncResult<string, Extract<TaskProblem, { error: "too_large" | "unreadable_tasks_file" }>> => {
+  const object = await bucket.get(hash);
+  if (object === null) return panic(`The tasks file's content ${hash} is missing from R2.`);
+  const { size } = object;
+  if (size > limit) {
+    await object.body.cancel();
+    return err({ error: "too_large", size, limit });
+  }
+  const text = decodeUtf8(new Uint8Array(await object.arrayBuffer()));
+  return text._tag === "Ok" ? text : err({ error: "unreadable_tasks_file" });
+};
 
 /** What adding or changing a task came to: the task as it is now. A plain object, as `Outcome`. */
 export type TaskOutcome =

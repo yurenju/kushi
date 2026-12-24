@@ -67,17 +67,22 @@ export const useTaskTools = (raw: string): CallToolResult =>
       "Use list_tasks, add_task and update_task.",
   );
 
-/** Whether something at `path` is the task store (任務庫), or would be a folder in its place. */
-export const isTaskStorePlace = (path: NotePath): boolean => isWithin(path, taskStorePath);
+/**
+ * Whether `path` is the task store (任務庫), the folder it is in, or inside
+ * it: a file or folder put at any of these would be in its place.
+ */
+export const isTaskStorePlace = (path: NotePath): boolean =>
+  isWithin(path, taskStorePath) || isWithin(taskStorePath, path);
 
-/** `atNote` for the tools that write, create or delete a file: any but the task store. */
+/** `atNote` for the tools that change what is at a path: any but the task store. */
 const atChangedNote = async (
   grant: McpGrant,
   id: string,
   raw: string,
+  need: "append" | "write",
   run: (vault: VaultStub, path: NotePath) => Promise<CallToolResult>,
 ): Promise<CallToolResult> =>
-  atNote(grant, id, raw, "write", async (vault, path) =>
+  atNote(grant, id, raw, need, async (vault, path) =>
     isTaskStorePlace(path) ? useTaskTools(raw) : run(vault, path),
   );
 
@@ -199,7 +204,7 @@ export const registerNoteTools = (server: McpServer, grant: McpGrant): void => {
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     },
     async ({ vault: id, path: raw, content, version }) =>
-      atChangedNote(grant, id, raw, async (vault, path) => {
+      atChangedNote(grant, id, raw, "write", async (vault, path) => {
         const written = await vault.write(
           path,
           encodeUtf8(content),
@@ -222,7 +227,7 @@ export const registerNoteTools = (server: McpServer, grant: McpGrant): void => {
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
     async ({ vault: id, path: raw, content }) =>
-      atChangedNote(grant, id, raw, async (vault, path) => {
+      atChangedNote(grant, id, raw, "write", async (vault, path) => {
         const created = await vault.create(path, encodeUtf8(content), actorOf(grant.credential));
         return created._tag === "Ok"
           ? success({ version: created.value.version })
@@ -239,7 +244,7 @@ export const registerNoteTools = (server: McpServer, grant: McpGrant): void => {
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     },
     async ({ vault: id, path: raw, version }) =>
-      atChangedNote(grant, id, raw, async (vault, path) => {
+      atChangedNote(grant, id, raw, "write", async (vault, path) => {
         const deleted = await vault.deleteFile(path, version, actorOf(grant.credential));
         return deleted._tag === "Ok" ? success({}) : refusal(deleted.error, raw);
       }),
@@ -276,7 +281,7 @@ export const registerNoteTools = (server: McpServer, grant: McpGrant): void => {
         return failure({ error: "invalid_request" }, append.error.message);
       }
       const asked = append.value;
-      return atNote(grant, id, raw, "append", async (vault, path) => {
+      return atChangedNote(grant, id, raw, "append", async (vault, path) => {
         if (!isNote(path)) {
           return failure({ error: "invalid_request" }, "Only a note (`.md`) is appended to.");
         }

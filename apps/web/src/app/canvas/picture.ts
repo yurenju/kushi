@@ -1,60 +1,119 @@
 /** An image of the vault as a card (卡片) or a group (群組) shows it. */
 import { useEffect, useState } from "react";
 import { imageMimeTypeOf } from "@kushi/core/core/vault/index.ts";
-import { match } from "@kushi/core/lib/result/index.ts";
+import { type AsyncResult, fromPromise, match } from "@kushi/core/lib/result/index.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { type CardContent, type FoundFile, isOffline } from "./canvas-files.ts";
-import { useCanvasReads } from "./canvas-reads.ts";
+import { useCanvasReads, useVersionOf } from "./canvas-reads.ts";
 
 /** An image to draw from `url`, an object URL of its bytes. */
 export type Picture = { readonly url: string | undefined; readonly content: CardContent };
 
-const UNREAD: Picture = { url: undefined, content: "unread" };
+/** The browser could not decode the bytes as an image. */
+class ImageDecodeFailed {
+  readonly _tag = "ImageDecodeFailed";
+  constructor(readonly cause: unknown) {}
+}
+
+const decoded = (url: string): AsyncResult<void, ImageDecodeFailed> => {
+  const image = new Image();
+  image.src = url;
+  return fromPromise(
+    () => image.decode(),
+    (cause) => new ImageDecodeFailed(cause),
+  );
+};
 
 /**
- * The image at `path`, read once `wanted`. One that could not be read is
- * read again when it may be there after all.
+ * The image at `path`, read once `wanted`, and again when its file has
+ * another version: until that one can be drawn, the one before stays. One
+ * that could not be read is read again when it may be there after all.
  */
 export const usePicture = (path: FoundFile, wanted: boolean): Picture => {
   const vault = useVault();
   const reads = useCanvasReads();
-  const [picture, setPicture] = useState<{ readonly path: FoundFile; readonly shown: Picture }>({
-    path,
-    shown: UNREAD,
-  });
+  const file = path === "missing" || path === "unknown" ? undefined : path;
+  const version = useVersionOf(file);
+  const [picture, setPicture] = useState<{ readonly path: FoundFile; readonly shown: Picture }>();
+  /** The object URLs given to `setPicture` and not let go of yet. */
+  const [urls] = useState(() => new Set<string>());
+
   useEffect(() => {
-    if (!wanted || path === "missing" || path === "unknown") return undefined;
+    if (!wanted || file === undefined) return undefined;
     let live = true;
-    let url: string | undefined;
+    let done = false;
+    const show = (shown: Picture) => setPicture({ path: file, shown });
     const read = async () => {
-      const bytes = await reads.images.read(path, () => live);
-      if (!live || url !== undefined) return;
-      const shown = match(bytes, {
-        Ok: ({ value }): Picture => {
-          url = URL.createObjectURL(new Blob([value], { type: imageMimeTypeOf(path) ?? "" }));
-          return { url, content: "shown" };
+      const bytes = await reads.images.read(file, version, () => live);
+      if (!live || done) return;
+      if (bytes._tag === "Err") {
+        const without: Picture = match(bytes.error, {
+          FileNotFound: (): Picture => ({ url: undefined, content: "missing" }),
+          VaultAccessFailed: (): Picture => ({
+            url: undefined,
+            content: isOffline(vault) ? "offline" : "failed",
+          }),
+        });
+        // One drawn before stays while it only cannot be read again.
+        setPicture((last) =>
+          last?.path === file && last.shown.url !== undefined && without.content !== "missing"
+            ? last
+            : { path: file, shown: without },
+        );
+        return;
+      }
+      done = true;
+      const url = URL.createObjectURL(
+        new Blob([bytes.value], { type: imageMimeTypeOf(file) ?? "" }),
+      );
+      const image = await decoded(url);
+      if (!live) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      match(image, {
+        Ok: () => {
+          urls.add(url);
+          show({ url, content: "shown" });
         },
         Err: ({ error }) =>
           match(error, {
-            FileNotFound: (): Picture => ({ url: undefined, content: "missing" }),
-            VaultAccessFailed: () => ({
-              url: undefined,
-              content: isOffline(vault) ? "offline" : "failed",
-            }),
+            ImageDecodeFailed: () => {
+              URL.revokeObjectURL(url);
+              show({ url: undefined, content: "failed" });
+            },
           }),
       });
-      setPicture({ path, shown });
     };
     void read();
     const forget = reads.onRetry(() => {
-      if (url === undefined) void read();
+      if (!done) void read();
     });
     return () => {
       live = false;
       forget();
-      if (url !== undefined) URL.revokeObjectURL(url);
     };
-  }, [vault, reads, path, wanted]);
+  }, [vault, reads, file, version, wanted, urls]);
+
+  const shown = picture?.path === path ? picture.shown : undefined;
+  const url = shown?.url;
+  useEffect(() => {
+    if (url === undefined) return undefined;
+    // Replaced on screen by another, or gone from it.
+    return () => {
+      urls.delete(url);
+      URL.revokeObjectURL(url);
+    };
+  }, [url, urls]);
+  // One that came as this went is on no screen.
+  useEffect(
+    () => () => {
+      for (const each of urls) URL.revokeObjectURL(each);
+      urls.clear();
+    },
+    [urls],
+  );
+
   if (path === "missing") return { url: undefined, content: "missing" };
-  return picture.path === path ? picture.shown : UNREAD;
+  return shown ?? { url: undefined, content: wanted && file !== undefined ? "loading" : "unread" };
 };

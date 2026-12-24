@@ -21,7 +21,7 @@ import {
 import type { OpenNotes } from "../vault/open-notes.ts";
 import type { ReadsByVersion } from "../vault/reads-by-version.ts";
 import type { VaultListing } from "../vault/vault-listing.ts";
-import { fileAt, onReadAgain } from "./canvas-files.ts";
+import { vaultFileAt, onReadAgain } from "./canvas-files.ts";
 import type { CanvasStore } from "./canvas-store.ts";
 import { createDrawQueue, type DrawQueue } from "./draw-queue.ts";
 import { createImageReads, type ImageReads } from "./image-reads.ts";
@@ -37,6 +37,9 @@ export type CanvasReads = {
   readonly restsOn: (id: string) => boolean;
   readonly subscribeRest: (listener: () => void) => () => void;
   readonly images: ImageReads;
+  /** The version of the file at `path` as last listed; undefined when it has none. */
+  readonly versionOf: (path: NotePath) => string | undefined;
+  readonly subscribeVersions: (listener: () => void) => () => void;
   /** Calls `retry` when what could not be read may be there now. */
   readonly onRetry: (retry: () => void) => () => void;
   /** The files of the vault, to find what a note embeds. */
@@ -73,7 +76,7 @@ export const createCanvasReads = (options: {
     if (files === undefined || store.state().detail !== "content") return [];
     return nodesInSight().flatMap((node) => {
       if (!isCard(node) || node.kind !== "file" || !rested.has(node.id)) return [];
-      const path = fileAt(files, node.file);
+      const path = vaultFileAt(files, node.file);
       return path !== undefined && isNote(path) ? [path] : [];
     });
   };
@@ -140,7 +143,9 @@ export const createCanvasReads = (options: {
       restListeners.add(listener);
       return () => restListeners.delete(listener);
     },
-    images: createImageReads(vault, listed),
+    images: createImageReads(vault),
+    versionOf: (path) => listed().get(path),
+    subscribeVersions: listing.subscribeNoteListFiles,
     onRetry: (retry) => {
       retries.add(retry);
       return () => retries.delete(retry);
@@ -165,10 +170,23 @@ export const useNoteOutcome = (path: NotePath): NoteOutcome | undefined => {
   return useSyncExternalStore(subscribe, () => reads.note(path));
 };
 
+/** The version of the file at `path` as last listed, kept current. */
+export const useVersionOf = (path: NotePath | undefined): string | undefined => {
+  const reads = useCanvasReads();
+  return useSyncExternalStore(reads.subscribeVersions, () =>
+    path === undefined ? undefined : reads.versionOf(path),
+  );
+};
+
+/** Whether the view rests on the card or the group `id` now, which is when its note is read. */
+export const useRestsOn = (id: string): boolean => {
+  const reads = useCanvasReads();
+  return useSyncExternalStore(reads.subscribeRest, () => reads.restsOn(id));
+};
+
 /** Whether the view has rested on the card or the group `id` since it is drawn. */
 export const useRestedOn = (id: string): boolean => {
-  const reads = useCanvasReads();
-  const rests = useSyncExternalStore(reads.subscribeRest, () => reads.restsOn(id));
+  const rests = useRestsOn(id);
   const [rested, setRested] = useState(rests);
   if (rests && !rested) setRested(true);
   return rested;

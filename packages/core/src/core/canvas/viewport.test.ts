@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { fitView, rectToScreen, revealing, toScreen, viewBetween } from "./index.ts";
+import { fitView, revealing, viewBetween } from "./viewport.ts";
+import { rectToScreen, toScreen } from "./index.ts";
 
 const size = { width: 1000, height: 500 };
 

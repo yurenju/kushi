@@ -198,8 +198,15 @@ const sendTouch = async (
   await cdp().send("Input.dispatchTouchEvent", { type, touchPoints });
 };
 
-/** A finger put down at `from`, moved to `to` in steps and lifted. Chromium only. */
-export const touchDrag = async (from: Point, to: Point): Promise<void> => {
+/**
+ * A finger put down at `from`, moved to `to` in steps and lifted, or with
+ * `cancelled` taken away by the browser there (`pointercancel`). Chromium only.
+ */
+export const touchDrag = async (
+  from: Point,
+  to: Point,
+  { cancelled = false }: { readonly cancelled?: boolean } = {},
+): Promise<void> => {
   await sendTouch("touchStart", from);
   for (const share of [0.1, 0.25, 0.5, 0.75, 1]) {
     await sendTouch("touchMove", {
@@ -207,7 +214,7 @@ export const touchDrag = async (from: Point, to: Point): Promise<void> => {
       y: from.y + (to.y - from.y) * share,
     });
   }
-  await sendTouch("touchEnd");
+  await sendTouch(cancelled ? "touchCancel" : "touchEnd");
 };
 
 /** A finger put down at `point` and lifted, after `heldMs` when it rests there. Chromium only. */

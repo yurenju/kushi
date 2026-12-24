@@ -40,6 +40,11 @@ export type CanvasKey =
   | "down"
   | "left"
   | "right"
+  /** A page up or down in the content of the selected card, to its start and its end. */
+  | "pageUp"
+  | "pageDown"
+  | "start"
+  | "end"
   /** Opens the card with the focus. */
   | "open"
   /** Selects the card with the focus. */
@@ -53,15 +58,29 @@ type Told = { readonly time: number; readonly held: HeldKeys };
 type PointerTold = Told & { readonly pointer: number; readonly at: Point };
 
 export type CanvasEvent =
-  | (PointerTold & { readonly type: "down"; readonly touch: boolean })
-  | (PointerTold & { readonly type: "move" })
+  | (PointerTold & {
+      readonly type: "down";
+      readonly touch: boolean;
+      /** The card under it whose content is taller than it, if one is, and how far that is scrolled, in canvas pixels. */
+      readonly scrollable: Scrollable | undefined;
+    })
+  /** `pressed`: whether the pointer is still down, which a mouse is not when its release went elsewhere. */
+  | (PointerTold & { readonly type: "move"; readonly pressed: boolean })
   | (PointerTold & { readonly type: "up" })
+  /**
+   * A trackpad's pinch, where the browser tells of it as a gesture of its
+   * own (desktop Safari) and not as a wheel: `scale` is how far apart the
+   * fingers are, by how far they were at its start.
+   */
+  | { readonly type: "zoomStart"; readonly at: Point }
+  | { readonly type: "zoomTo"; readonly at: Point; readonly scale: number }
+  | { readonly type: "zoomEnd" }
   /** A mouse, not a finger, is over this point; `undefined`, over the canvas no more. */
   | { readonly type: "hover"; readonly at: Point | undefined }
   /**
    * The one way a gesture ends without being done: the browser took the
    * pointer (`pointercancel`), its capture was lost, or, with no `pointer`,
-   * the window lost the focus.
+   * the window lost the focus. A `move` of what is no longer `pressed` is one too.
    */
   | { readonly type: "cancel"; readonly pointer?: number }
   | (Told & {
@@ -85,6 +104,8 @@ export type CanvasEvent =
   /** The file was read again. */
   | { readonly type: "canvas"; readonly canvas: Canvas };
 
+type Scrollable = { readonly card: string; readonly top: number };
+
 type Finger = {
   readonly pointer: number;
   readonly at: Point;
@@ -94,16 +115,34 @@ type Finger = {
 export type Gesture =
   | { readonly kind: "idle" }
   /** Down, and not yet far enough to be a drag: let go here, it is a click. */
-  | (Finger & { readonly kind: "pressed"; readonly card: string | undefined })
+  | (Finger & {
+      readonly kind: "pressed";
+      readonly card: string | undefined;
+      /** The content a drag from here scrolls; it moves the canvas when there is none. */
+      readonly scrolls: Scrollable | undefined;
+    })
   | (Finger & { readonly kind: "panning" })
-  | { readonly kind: "pinching"; readonly fingers: readonly [Finger, Finger] };
+  /** A finger drags the content of a selected card, from where it was when put down at `from`. */
+  | (Finger & { readonly kind: "scrolling"; readonly from: Point; readonly scrolls: Scrollable })
+  | { readonly kind: "pinching"; readonly fingers: readonly [Finger, Finger] }
+  /** A trackpad's pinch about the canvas point `held`, from the zoom `from`. */
+  | {
+      readonly kind: "zooming";
+      readonly at: Point;
+      readonly held: Point;
+      readonly from: number;
+    };
 
 /** What an event asks of the app, beyond drawing the state. */
 export type Asks =
   /** To open what the card shows. */
   | { readonly open: string }
   /** To let the browser scroll this card's content. */
-  | { readonly scroll: string };
+  | { readonly scroll: string }
+  /** To scroll this card's content to `top`, in canvas pixels from its start, as near as it goes. */
+  | { readonly scrollTo: string; readonly top: number }
+  /** To scroll this card's content by as many pages; to its start or end by infinitely many. */
+  | { readonly scrollBy: string; readonly pages: number };
 
 export type CanvasState = {
   readonly canvas: Canvas;
@@ -190,7 +229,10 @@ const withView = (state: CanvasState, view: View): CanvasState => {
       return moved;
     case "pressed":
     case "panning":
+    case "scrolling":
       return { ...moved, gesture: { ...gesture, ...regrabbed(view, gesture) } };
+    case "zooming":
+      return { ...moved, gesture: { ...gesture, held: toCanvas(view, gesture.at) } };
     case "pinching": {
       const [a, b] = gesture.fingers;
       return {
@@ -212,6 +254,12 @@ const pinchedView = (view: View, [a, b]: readonly [Finger, Finger]): View => {
   return viewHolding(between(a.held, b.held), between(a.at, b.at), zoom);
 };
 
+/** `card` when its content is what scrolls: it is selected, and shows its content. */
+const scrolledIn = (state: CanvasState, card: string | undefined): string | undefined =>
+  card !== undefined && state.detail === "content" && state.selected.includes(card)
+    ? card
+    : undefined;
+
 const down = (state: CanvasState, event: Extract<CanvasEvent, { type: "down" }>): CanvasState => {
   const { gesture } = state;
   const finger = {
@@ -219,9 +267,20 @@ const down = (state: CanvasState, event: Extract<CanvasEvent, { type: "down" }>)
     at: event.at,
     held: toCanvas(state.view, event.at),
   };
-  if (gesture.kind === "idle") {
+  // On a touch screen Safari tells of a pinch both ways: the fingers are what counts.
+  if (gesture.kind === "idle" || gesture.kind === "zooming") {
     const card = cardAt(state.canvas, finger.held)?.id;
-    return { ...state, flight: undefined, gesture: { ...finger, kind: "pressed", card } };
+    const scrolls = event.touch ? scrolledIn(state, event.scrollable?.card) : undefined;
+    return {
+      ...state,
+      flight: undefined,
+      gesture: {
+        ...finger,
+        kind: "pressed",
+        card,
+        scrolls: scrolls === undefined ? undefined : event.scrollable,
+      },
+    };
   }
   // A second finger makes a pinch of whatever the first was doing; more of them do nothing.
   if (!event.touch || gesture.kind === "pinching" || gesture.pointer === event.pointer) {
@@ -239,11 +298,38 @@ const moved = (
   const { gesture } = state;
   switch (gesture.kind) {
     case "idle":
+    case "zooming":
       return state;
     case "pressed":
+      if (gesture.pointer !== pointer || distance(gesture.at, at) <= DRAG_DISTANCE) return state;
+      return moved(
+        {
+          ...state,
+          gesture:
+            gesture.scrolls === undefined
+              ? { kind: "panning", pointer, at, held: gesture.held }
+              : {
+                  kind: "scrolling",
+                  pointer,
+                  at,
+                  held: gesture.held,
+                  from: gesture.at,
+                  scrolls: gesture.scrolls,
+                },
+        },
+        { pointer, at },
+      );
+    case "scrolling": {
+      if (gesture.pointer !== pointer) return state;
+      const { card, top } = gesture.scrolls;
+      return {
+        ...state,
+        gesture: { ...gesture, at },
+        asks: { scrollTo: card, top: top + (gesture.from.y - at.y) / state.view.zoom },
+      };
+    }
     case "panning": {
       if (gesture.pointer !== pointer) return state;
-      if (gesture.kind === "pressed" && distance(gesture.at, at) <= DRAG_DISTANCE) return state;
       return {
         ...state,
         view: viewHolding(gesture.held, at, state.view.zoom),
@@ -286,11 +372,13 @@ const up = (state: CanvasState, event: Extract<CanvasEvent, { type: "up" }>): Ca
   const { gesture } = last;
   switch (gesture.kind) {
     case "idle":
+    case "zooming":
       return last;
     case "pressed":
       if (gesture.pointer !== event.pointer) return last;
       return clicked({ ...last, gesture: IDLE }, gesture.card, event.time);
     case "panning":
+    case "scrolling":
       return gesture.pointer === event.pointer
         ? { ...last, gesture: IDLE, click: undefined }
         : last;
@@ -316,9 +404,11 @@ const cancelled = (state: CanvasState): CanvasState => ({
 const isPartOf = (gesture: Gesture, pointer: number): boolean => {
   switch (gesture.kind) {
     case "idle":
+    case "zooming":
       return false;
     case "pressed":
     case "panning":
+    case "scrolling":
       return gesture.pointer === pointer;
     case "pinching":
       return gesture.fingers.some((finger) => finger.pointer === pointer);
@@ -327,8 +417,21 @@ const isPartOf = (gesture: Gesture, pointer: number): boolean => {
   }
 };
 
+const zoomedTo = (
+  state: CanvasState,
+  { at, scale }: Extract<CanvasEvent, { type: "zoomTo" }>,
+): CanvasState => {
+  const { gesture, view } = state;
+  if (gesture.kind !== "zooming") return state;
+  return {
+    ...state,
+    view: viewHolding(gesture.held, at, limitedZoom(gesture.from * scale, view.zoom)),
+    gesture: { ...gesture, at },
+  };
+};
+
 const wheel = (state: CanvasState, event: Extract<CanvasEvent, { type: "wheel" }>): CanvasState => {
-  if (state.gesture.kind === "pinching") return state;
+  if (state.gesture.kind === "pinching" || state.gesture.kind === "zooming") return state;
   const { width, height } = state.size;
   const worth = (amount: number, page: number): number =>
     event.unit === "pixel" ? amount : amount * (event.unit === "line" ? LINE_PIXELS : page);
@@ -339,10 +442,8 @@ const wheel = (state: CanvasState, event: Extract<CanvasEvent, { type: "wheel" }
     const by = Math.min(WHEEL_ZOOM_MOST, Math.max(-WHEEL_ZOOM_MOST, dy));
     return withView(state, zoomAt(state.view, event.at, Math.exp(-by * WHEEL_ZOOM)));
   }
-  const scrolls = state.detail === "content" ? event.scrollable : undefined;
-  if (scrolls !== undefined && state.selected.includes(scrolls)) {
-    return { ...state, asks: { scroll: scrolls } };
-  }
+  const scrolls = scrolledIn(state, event.scrollable);
+  if (scrolls !== undefined) return { ...state, asks: { scroll: scrolls } };
   return withView(state, panBy(state.view, dx, dy));
 };
 
@@ -366,6 +467,12 @@ const wentTo = (state: CanvasState, id: string, time: number): CanvasState => {
   return { ...flying, selected: isCard(node) ? [id] : [] };
 };
 
+/** The content of the selected card scrolled by `pages`: of the one with the focus, `card`, when it is one. */
+const paged = (state: CanvasState, card: string | undefined, pages: number): CanvasState => {
+  const scrolls = scrolledIn(state, card) ?? scrolledIn(state, state.selected[0]);
+  return scrolls === undefined ? state : { ...state, asks: { scrollBy: scrolls, pages } };
+};
+
 const pressedKey = (
   state: CanvasState,
   { key, card, time }: Extract<CanvasEvent, { type: "key" }>,
@@ -382,6 +489,14 @@ const pressedKey = (
       return withView(state, panBy(state.view, -ARROW_STEP, 0));
     case "right":
       return withView(state, panBy(state.view, ARROW_STEP, 0));
+    case "pageUp":
+      return paged(state, card, -1);
+    case "pageDown":
+      return paged(state, card, 1);
+    case "start":
+      return paged(state, card, -Infinity);
+    case "end":
+      return paged(state, card, Infinity);
     case "open":
       return card === undefined ? state : { ...state, asks: { open: card } };
     case "select":
@@ -447,9 +562,28 @@ const handled = (before: CanvasState, event: CanvasEvent): CanvasState => {
     case "down":
       return down(state, event);
     case "move":
-      return moved(state, event);
+      return event.pressed || !isPartOf(state.gesture, event.pointer)
+        ? moved(state, event)
+        : cancelled(state);
     case "up":
       return up(state, event);
+    case "zoomStart":
+      return state.gesture.kind === "idle"
+        ? {
+            ...state,
+            flight: undefined,
+            gesture: {
+              kind: "zooming",
+              at: event.at,
+              held: toCanvas(state.view, event.at),
+              from: state.view.zoom,
+            },
+          }
+        : state;
+    case "zoomTo":
+      return zoomedTo(state, event);
+    case "zoomEnd":
+      return state.gesture.kind === "zooming" ? cancelled(state) : state;
     case "hover":
       return state;
     case "cancel":

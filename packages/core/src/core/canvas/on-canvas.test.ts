@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { cardAt, nextNode, nodesIn, nodesShown, parseCanvas } from "./index.ts";
+import { cardAt } from "./on-canvas.ts";
+import { nextNode, nodesIn, nodesShown, parseCanvas } from "./index.ts";
 
 const parsed = parseCanvas(
   JSON.stringify({

@@ -345,8 +345,8 @@ const mismatches = await page.evaluate(() => globalThis.kushiDevEditor.check());
 
 `pnpm dev` 下，畫面上的白板是 `globalThis.kushiDevCanvas`，載入和移除的時機同 `kushiDevEditor`，正式版沒有。它只能讀，沒有會改變白板的函式；操作一律用真的滑鼠、手指和鍵盤（ADR 0022）。
 
-- `snapshot()`：畫面上有什麼，從 DOM 讀：位置與比例、是否穩定、進行中的手勢，目前是哪一層（`detail`：`content`、`names` 或 `blocks`），看得到的卡片（`rect` 是視窗座標，還有是否選取、內容的狀態 `content`）、群組、連線、群組名稱。縮到只剩色塊時，卡片在 `blocks`（從畫出來的形狀讀回來，不是抄模型），`cards` 只剩選取的和有焦點的；`nameTip` 是色塊旁邊顯示的名稱。`find` 是找卡片：`open`、框裡的字 `query`、清單 `found`（由上到下，每項有卡片或群組的 `id`、`name`、寫在哪裡的 `detail`）、Enter 會前往的 `current`（id，清單空的時候沒有），和清單下面那句話 `says`。可以直接從 `page.evaluate` 傳回來。
-- `check()`：畫面和模型的一致性檢查，一致時是 `[]`。找卡片開著時也檢查清單每一項的名稱和位置，以及選到的是哪一項。
+- `snapshot()`：畫面上有什麼，從 DOM 讀：位置與比例、是否穩定、進行中的手勢，目前是哪一層（`detail`：`content`、`names` 或 `blocks`），看得到的卡片（`rect` 是視窗座標，還有是否選取、內容的狀態 `content`：`unread` 還沒要讀、`loading` 正在讀或畫、`shown`、`offline`、`missing`、`failed`，只顯示名稱時是 `named`）、群組、連線、群組名稱。縮到只剩色塊時，卡片在 `blocks`（位置和顏色從畫出來的形狀讀回來，不是抄模型，由它們認出是哪一張；種類和名稱是那張卡片的，`selected` 看外框），`cards` 只剩選取的和有焦點的；`nameTip` 是色塊旁邊顯示的名稱。`find` 是找卡片：`open`、框裡的字 `query`、清單 `found`（由上到下，每項有卡片或群組的 `id`、`name`、寫在哪裡的 `where`）、Enter 會前往的 `current`（id，清單空的時候沒有），和清單下面那句話 `says`。可以直接從 `page.evaluate` 傳回來。
+- `check()`：畫面和模型的一致性檢查，一致時是 `[]`。連線比對畫面附近該有哪些、怎麼走、箭頭和文字。找卡片開著時也檢查清單每一項的名稱和位置，以及選到的是哪一項。
 - `settled()`：動畫和重畫都做完時 resolve，不等檔案讀完。
 - `loaded(...ids)`：這些卡片在目前這一層該顯示的都顯示了（內嵌的圖片也算），或確定顯示不了時 resolve。筆記要等白板停下來才讀，由 app 的時鐘決定：瀏覽器測試用 `createManualClock` 時，移動之後要 `clock.advance(1000)` 才會讀。卡片不在畫面附近就沒有元素，會一直等。
 - `toClient({ x, y })`：白板座標換成視窗座標，拿來給滑鼠用。
@@ -403,7 +403,7 @@ const mismatches = await page.evaluate(() => globalThis.kushiDevCanvas.check());
 改到編輯器輸入、算繪、選取的熱路徑（hot path）時，push 前在自己的機器上跑一次 `pnpm test:perf` 與 `pnpm perf:compare`：前者確認每個情境仍在 50ms 上限內，後者確認沒有比錨點版本（anchor）慢。兩個指令分開跑，因為一個是絕對上限、一個是相對錨點，失敗時的處理不同。CI 跑的是同樣兩個指令。
 
 - **它做什麼**：把量測頁面（`apps/web/src/app/measurement/`，只放編輯器）分別從錨點 commit 與目前的工作目錄 build 出來，在同一個 headless Chromium 的兩個分頁裡，交錯量測核心情境（開頭打字、中間打字、組字結束、換行、貼上、`[[` 後打字），每個情境比較兩邊的中位數。任一情境超過錨點的 1.2 倍就失敗。兩邊在同一台機器、同一段時間量，機器快慢在比值裡抵消，所以任何機器都適用。本機約 20 秒，錨點的 build 會快取在 `node_modules/.cache/perf-compare/`。
-- **CI**：`.github/workflows/perf-compare.yml` 的 `perf-compare` job 在 PR 上先跑 `pnpm test:perf`，再跑 `pnpm perf:compare`，跟 `check` 平行。它只在 PR 改到編輯器時跑：`apps/web/src/editor/`、它往下依賴的 `packages/core/src/`、量測頁面與 `apps/web/src/app/styles/`、`scripts/perf/`（含錨點檔）、`apps/web/vite.measurement.config.ts`、各套件的 `package.json`、`pnpm-lock.yaml`，以及這個 workflow 本身。其他 PR 不會跑它。
+- **CI**：`.github/workflows/perf-compare.yml` 的 `perf-compare` job 在 PR 上先跑 `pnpm test:perf`，再跑 `pnpm perf:compare`，跟 `check` 平行。它只在 PR 改到編輯器或白板時跑：`apps/web/src/editor/`、它往下依賴的 `packages/core/src/`、量測頁面與 `apps/web/src/app/styles/`、`scripts/perf/`（含錨點檔）、`apps/web/vite.measurement.config.ts`、各套件的 `package.json`、`pnpm-lock.yaml`，以及這個 workflow 本身。其他 PR 不會跑它。
 - **錨點**：`scripts/perf/anchor.txt` 裡的 commit hash。量測的是工作目錄，所以還沒 commit 的改動也算在內。
 - **失敗時**：失敗訊息列出每個情境兩邊的數字。先找出改動讓每次輸入多做了什麼，修好再跑。如果這個成本是刻意的（例如新功能本來就要多做事），就移動錨點。
 

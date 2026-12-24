@@ -1,6 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { detailAt, type DetailLevel, nameSize } from "./index.ts";
+import { detailAt } from "./detail.ts";
+import { type DetailLevel, nameSize } from "./index.ts";
 
 describe("what cards show at a zoom", () => {
   test.each<[number, DetailLevel]>([

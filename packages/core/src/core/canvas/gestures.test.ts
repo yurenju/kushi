@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { toCanvas } from "./viewport.ts";
 import {
   type CanvasEvent,
   type CanvasState,
@@ -6,7 +7,6 @@ import {
   parseCanvas,
   type Point,
   stepCanvas,
-  toCanvas,
 } from "./index.ts";
 
 const parsed = parseCanvas(
@@ -24,7 +24,11 @@ const size = { width: 800, height: 600 };
 const start = openCanvas(canvas, size, { x: 0, y: 0, zoom: 1 });
 
 const none = { command: false, shift: false, alt: false };
-const down = (at: Point, more: { pointer?: number; time?: number; touch?: boolean } = {}) =>
+type Scrollable = Extract<CanvasEvent, { type: "down" }>["scrollable"];
+const down = (
+  at: Point,
+  more: { pointer?: number; time?: number; touch?: boolean; scrollable?: Scrollable } = {},
+) =>
   ({
     type: "down",
     pointer: more.pointer ?? 1,
@@ -32,9 +36,10 @@ const down = (at: Point, more: { pointer?: number; time?: number; touch?: boolea
     at,
     time: more.time ?? 0,
     held: none,
+    scrollable: more.scrollable,
   }) satisfies CanvasEvent;
 const move = (at: Point, pointer = 1) =>
-  ({ type: "move", pointer, at, time: 0, held: none }) satisfies CanvasEvent;
+  ({ type: "move", pointer, at, time: 0, held: none, pressed: true }) satisfies CanvasEvent;
 const up = (at: Point, more: { pointer?: number; time?: number } = {}) =>
   ({
     type: "up",
@@ -231,6 +236,145 @@ describe("cancelling", () => {
     // A released pointer loses its capture just after.
     expect(run(panning, { type: "cancel", pointer: 7 })).toEqual(panning);
   });
+});
+
+describe("a finger on a selected card whose content is taller than it", () => {
+  const scrollable = { card: "a", top: 40 };
+  const finger = (more: object = {}) => ({ touch: true, scrollable, ...more });
+  const selected = run(start, down(onA), up(onA));
+
+  test("scrolls the content, which follows it, and not the canvas", () => {
+    const scrolling = run(selected, down(onA, finger()), move({ x: 170, y: 120 }));
+    expect(scrolling.gesture.kind).toBe("scrolling");
+    expect(scrolling).toMatchObject({ view: start.view, asks: { scrollTo: "a", top: 70 } });
+    // Only where it was put down and where it is count.
+    const back = run(scrolling, move({ x: 0, y: 900 }), move({ x: 150, y: 140 }));
+    expect(back.asks).toEqual({ scrollTo: "a", top: 50 });
+    const done = run(back, up({ x: 150, y: 100 }));
+    expect(done).toMatchObject({
+      gesture: { kind: "idle" },
+      selected: ["a"],
+      asks: { scrollTo: "a", top: 90 },
+    });
+  });
+
+  test("the content follows at any zoom", () => {
+    const large = openCanvas(canvas, size, { x: 0, y: 0, zoom: 2 });
+    const at = { x: 300, y: 300 };
+    const state = run(large, down(at), up(at), down(at, finger()), move({ x: 300, y: 240 }));
+    expect(state.asks).toEqual({ scrollTo: "a", top: 70 });
+  });
+
+  test("hardly moved it is a tap, and two open the card", () => {
+    const first = run(selected, down(onA, finger()), up(onA));
+    expect(first).toMatchObject({ gesture: { kind: "idle" }, selected: ["a"] });
+    expect(run(start, down(onA), up(onA), down(onA, finger()), up(onA)).asks).toEqual({
+      open: "a",
+    });
+  });
+
+  test("anywhere else, with a mouse and where no content shows it moves the canvas", () => {
+    const to = { x: 150, y: 100 };
+    expect(run(start, down(onA, finger()), move(to)).gesture.kind).toBe("panning");
+    expect(run(selected, down(onA, { touch: true }), move(to)).gesture.kind).toBe("panning");
+    expect(run(selected, down(onA, { scrollable }), move(to)).gesture.kind).toBe("panning");
+    const names = openCanvas(canvas, size, { x: 0, y: 0, zoom: 0.3 });
+    const at = { x: 45, y: 45 };
+    const there = run(names, down(at), up(at), down(at, finger()), move({ x: 45, y: 90 }));
+    expect(there.selected).toEqual(["a"]);
+    expect(there.gesture.kind).toBe("panning");
+  });
+
+  test("a second finger zooms, whatever the first scrolled", () => {
+    const pinching = run(
+      selected,
+      down({ x: 150, y: 150 }, finger()),
+      move({ x: 150, y: 100 }),
+      down({ x: 250, y: 100 }, finger({ pointer: 2 })),
+      move({ x: 350, y: 100 }, 2),
+    );
+    expect(pinching.gesture.kind).toBe("pinching");
+    expect(pinching.view.zoom).toBeCloseTo(2);
+    expect(pinching.asks).toBeUndefined();
+  });
+
+  test("is cancelled as any other gesture", () => {
+    for (const cancel of [
+      { type: "cancel", pointer: 1 },
+      { type: "cancel" },
+      key("escape"),
+    ] satisfies readonly CanvasEvent[]) {
+      const state = run(selected, down(onA, finger()), move({ x: 150, y: 100 }), cancel);
+      expect(state).toMatchObject({ gesture: { kind: "idle" }, selected: ["a"], asks: undefined });
+      expect(run(state, move({ x: 150, y: 50 })).asks).toBeUndefined();
+    }
+  });
+});
+
+test("the keys that go by pages, to the start and to the end scroll the selected card", () => {
+  const selected = run(start, down(onA), up(onA));
+  expect(run(selected, key("pageDown", "a")).asks).toEqual({ scrollBy: "a", pages: 1 });
+  expect(run(selected, key("pageUp")).asks).toEqual({ scrollBy: "a", pages: -1 });
+  expect(run(selected, key("start")).asks).toEqual({ scrollBy: "a", pages: -Infinity });
+  expect(run(selected, key("end")).asks).toEqual({ scrollBy: "a", pages: Infinity });
+  expect(run(selected, key("pageDown")).view).toEqual(start.view);
+  expect(run(start, key("pageDown", "a")).asks).toBeUndefined();
+  const names = openCanvas(canvas, size, { x: 0, y: 0, zoom: 0.3 });
+  expect(run(names, key("select", "a"), key("pageDown", "a")).asks).toBeUndefined();
+});
+
+describe("a trackpad's pinch told as a gesture of its own, as desktop Safari does", () => {
+  const zoomStart = { type: "zoomStart", at: onB } satisfies CanvasEvent;
+  const zoomTo = (scale: number, at: Point = onB) =>
+    ({ type: "zoomTo", at, scale }) satisfies CanvasEvent;
+  const zoomEnd = { type: "zoomEnd" } satisfies CanvasEvent;
+
+  test("zooms about the pointer, by how far it went since its start", () => {
+    const zooming = run(start, zoomStart, zoomTo(9), zoomTo(1.5));
+    expect(zooming.gesture.kind).toBe("zooming");
+    expect(zooming.view.zoom).toBeCloseTo(1.5);
+    expect(toCanvas(zooming.view, onB).x).toBeCloseTo(onB.x);
+    expect(toCanvas(zooming.view, onB).y).toBeCloseTo(onB.y);
+    const done = run(zooming, zoomEnd);
+    expect(done).toMatchObject({ view: zooming.view, gesture: { kind: "idle" } });
+    expect(run(done, zoomTo(3)).view).toEqual(done.view);
+    expect(run(start, zoomStart, zoomTo(9)).view.zoom).toBe(2);
+  });
+
+  test("what the fingers of a touch screen zoom already is not zoomed again", () => {
+    // iOS tells of the same pinch both ways.
+    const touch = (x: number, pointer: number) =>
+      down({ x, y: 300 }, { pointer, touch: true }) satisfies CanvasEvent;
+    const pinching = run(start, touch(300, 1), touch(400, 2), zoomStart);
+    const moves = [move({ x: 250, y: 300 }, 1), zoomTo(1.5), move({ x: 450, y: 300 }, 2)];
+    const both = run(pinching, ...moves, zoomTo(2));
+    expect(both.gesture.kind).toBe("pinching");
+    expect(both.view.zoom).toBeCloseTo(2);
+    // Nor when it is told of first, or ends first.
+    const first = run(start, zoomStart, touch(300, 1), zoomTo(1.5), touch(400, 2), ...moves);
+    expect(first.view.zoom).toBeCloseTo(2);
+    expect(run(both, zoomEnd).gesture.kind).toBe("pinching");
+  });
+
+  test("is cancelled as any other gesture", () => {
+    const zooming = run(start, zoomStart, zoomTo(1.5));
+    for (const cancel of [{ type: "cancel" }, key("escape")] satisfies readonly CanvasEvent[]) {
+      const cancelled = run(zooming, cancel, zoomTo(1.8));
+      expect(cancelled).toMatchObject({ view: zooming.view, gesture: { kind: "idle" } });
+    }
+  });
+
+  test("the canvas moved meanwhile stays under the pointer", () => {
+    const state = run(start, zoomStart, zoomTo(1.5), key("right"));
+    expect(run(state, zoomTo(1.5)).view.x).toBeCloseTo(state.view.x);
+  });
+});
+
+test("a mouse that moves with its button up ends the drag whose release never came", () => {
+  const panning = run(start, down(empty), move({ x: 480, y: 270 }));
+  const over = run(panning, { ...move({ x: 100, y: 100 }), pressed: false });
+  expect(over).toMatchObject({ view: panning.view, gesture: { kind: "idle" } });
+  expect(run(start, { ...move(onA), pressed: false })).toBe(start);
 });
 
 describe("cards", () => {

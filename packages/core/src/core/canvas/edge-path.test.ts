@@ -1,5 +1,5 @@
-import { expect, test } from "vitest";
-import { type Edge, edgePath } from "./index.ts";
+import { describe, expect, test } from "vitest";
+import { type Edge, edgePath, labelArea } from "./index.ts";
 
 const edge = (fields: { from?: Partial<Edge["from"]>; to?: Partial<Edge["to"]> }): Edge => ({
   id: "e",
@@ -44,4 +44,20 @@ test.each([
 
 test("the text of a straight edge goes half way", () => {
   expect(edgePath(edge({}), card(0, 0), card(300, 0)).middle).toEqual({ x: 200, y: 25 });
+});
+
+describe("the area an edge's text takes", () => {
+  const middle = { x: 1000, y: 500 };
+
+  test("none without one, and around the middle with one", () => {
+    expect(labelArea("", middle)).toBeUndefined();
+    expect(labelArea("接著", middle)).toEqual({ x: 880, y: 490, width: 240, height: 20 });
+  });
+
+  test("is higher for a text of many lines, written or wrapped", () => {
+    const heightOf = (label: string) => labelArea(label, middle)?.height ?? 0;
+    expect(heightOf("一\n二\n三")).toBe(60);
+    // At most 240 wide, seventeen characters fit a line.
+    expect(heightOf("字".repeat(160))).toBeGreaterThanOrEqual(200);
+  });
 });

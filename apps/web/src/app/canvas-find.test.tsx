@@ -2,16 +2,19 @@
 // the canvas's snapshot (docs/agents/testing.md).
 import { afterEach, describe, expect, onTestFinished, test } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
-import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
-import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
-import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
+import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import type { View } from "@kushi/core/core/canvas/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { inChromium, mouse } from "../editor/view/testing.ts";
-import { keepCanvasPlace } from "./canvas/canvas-places.ts";
 import { canvasSnapshot, checkCanvas, rectInClient, settled, toClient } from "./canvas/snapshot.ts";
-import { openBigCanvas } from "./canvas-testing.ts";
+import {
+  middleOf,
+  middleOfRect,
+  openBigCanvas,
+  openCanvas as openIn,
+  pane,
+  vaultWith as boardVault,
+} from "./canvas-testing.ts";
 import {
   addressOf,
   canBeTapped,
@@ -19,8 +22,6 @@ import {
   emulateTouchScreen,
   openCommandPalette,
   paletteRows,
-  renderApp,
-  showFileTreeIn,
   showKeyboard,
   showOnPhone,
   touchTap,
@@ -50,40 +51,22 @@ const BOARD = [
   { id: "text", type: "text", x: 600, y: 0, width: 200, height: 100, text: "豆子和散步" },
 ];
 
-const vaultWith = (nodes: readonly object[] | string): MemoryVault =>
-  createMemoryVault({
-    name: "筆記庫",
-    files: {
-      "圖/板.canvas": typeof nodes === "string" ? nodes : JSON.stringify({ nodes }),
+const vaultWith = (nodes: readonly object[]): MemoryVault =>
+  boardVault(
+    { nodes },
+    {
       "圖/小.canvas": JSON.stringify({ nodes: [file("only", 0, 0, "散步.md")] }),
       "圖/空.canvas": "",
       "日記/散步.md": "# 開頭\n第一段\n# 河堤\n第二段\n",
       "散步.md": "另一篇\n",
     },
-  });
+  );
+const openCanvas = (vault = vaultWith(BOARD), place?: View) => openIn(vault, { place });
 
-const renderCanvas = async (
-  vault: MemoryVault = vaultWith(BOARD),
-  { path = "圖/板.canvas", place }: { readonly path?: string; readonly place?: View } = {},
-) => {
-  showFileTreeIn("筆記庫");
-  if (place !== undefined) keepCanvasPlace(vault.name, notePath(path), place);
-  const source = fakeVaultSource({ start: { _tag: "Ready", vault } });
-  return { vault, ...(await renderApp(`/n/${path}`, source, { clock: createManualClock() })) };
-};
-/** Opens the canvas in `vault`, and waits until it is still. */
-const openCanvas = async (...given: Parameters<typeof renderCanvas>) => {
-  const app = await renderCanvas(...given);
-  await expect.element(pane()).toBeVisible();
-  await settled();
-  return app;
-};
-
-const pane = () => page.getByRole("region", { name: /^白板/ });
 const box = () => page.getByRole("combobox", { name: "找卡片" });
 const findButton = () => page.getByRole("button", { name: "找卡片" });
 const find = () => canvasSnapshot().find;
-const rows = () => find().found.map(({ id, detail }) => [id, detail]);
+const rows = () => find().found.map(({ id, where }) => [id, where]);
 const FIND = "{ControlOrMeta>}f{/ControlOrMeta}";
 /** Opens the panel with the command key + F, and types `query`. */
 const openFind = async (query = "") => {
@@ -105,7 +88,6 @@ const takesFind = (): boolean => {
   (document.activeElement ?? document.body).dispatchEvent(event);
   return event.defaultPrevented;
 };
-const middleOf = ({ x, y, width, height }: DOMRect) => ({ x: x + width / 2, y: y + height / 2 });
 const row = (id: string) =>
   document.querySelector(`[data-finds="${id}"]`) ?? panic(`${id} is not listed`);
 
@@ -206,10 +188,10 @@ describe("what it lists", () => {
       open: true,
       query: "散步",
       found: [
-        { id: "walk-elsewhere", name: "散步", detail: "/ · 咖啡區" },
-        { id: "walk", name: "散步", detail: "日記 · 散步區" },
-        { id: "walk-again", name: "散步 › 河堤", detail: "日記 · 咖啡區" },
-        { id: "first", name: "散步區", detail: "群組" },
+        { id: "walk-elsewhere", name: "散步", where: "/ · 咖啡區" },
+        { id: "walk", name: "散步", where: "日記 · 散步區" },
+        { id: "walk-again", name: "散步 › 河堤", where: "日記 · 咖啡區" },
+        { id: "first", name: "散步區", where: "群組" },
       ],
       current: "walk-elsewhere",
       says: "",
@@ -258,7 +240,7 @@ describe("choosing one", () => {
     expect(detail).toBe("content");
     expect(view.zoom).toBeCloseTo(0.6);
     expect(cards.filter(({ selected }) => selected).map(({ id }) => id)).toEqual(["walk-again"]);
-    const { x, y } = middleOf(DOMRect.fromRect(rectInClient("walk-again")));
+    const { x, y } = middleOf("walk-again");
     expect(x).toBeCloseTo(area.x + area.width / 2, 0);
     expect(y).toBeCloseTo(area.y + area.height / 2, 0);
     await expect.element(page.getByRole("article", { name: "散步 › 河堤" })).toHaveFocus();
@@ -268,7 +250,7 @@ describe("choosing one", () => {
   });
 
   test("a zoom good for reading stays; a click chooses too; a group is shown whole", async () => {
-    await openCanvas(vaultWith(BOARD), { place: { x: 0, y: 0, zoom: 0.8 } });
+    await openCanvas(vaultWith(BOARD), { x: 0, y: 0, zoom: 0.8 });
     await openFind("豆");
     await userEvent.click(row("beans"));
     await settled();
@@ -409,7 +391,7 @@ describe.runIf(inChromium)("on a phone", () => {
     await emulateTouchScreen();
     return openCanvas();
   };
-  const tap = (element: Element) => touchTap(middleOf(element.getBoundingClientRect()));
+  const tap = (element: Element) => touchTap(middleOfRect(element.getBoundingClientRect()));
 
   test("the button opens it, all of it above the keyboard, and a tap goes to a card", async () => {
     await openOnPhone();
@@ -460,7 +442,7 @@ describe.runIf(inChromium)("on a phone", () => {
 test("zoomed out to blocks, a double click on one opens its note", async () => {
   const { router } = await openCanvas();
   expect(canvasSnapshot().detail).toBe("blocks");
-  const { x, y } = middleOf(DOMRect.fromRect(rectInClient("walk-elsewhere")));
+  const { x, y } = middleOf("walk-elsewhere");
   await mouse.click(x, y);
   await mouse.click(x, y);
   await expect.poll(() => addressOf(router)).toBe("/n/散步.md");

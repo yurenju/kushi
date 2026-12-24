@@ -57,7 +57,7 @@ export const CardText = (props: {
     note.showImages({
       notePath: path,
       files: reads.files,
-      read: (image) => reads.images.read(image, () => live),
+      read: (image) => reads.images.read(image, reads.versionOf(image), () => live),
     });
     const forget = reads.onRetry(note.retryImages);
     return () => {

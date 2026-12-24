@@ -1,18 +1,9 @@
 import * as fc from "fast-check";
 import { expect, test } from "vitest";
-import {
-  type Canvas,
-  cardAt,
-  contains,
-  fitView,
-  nodesIn,
-  type Rect,
-  rectToScreen,
-  shownArea,
-  toCanvas,
-  toScreen,
-  zoomAt,
-} from "./index.ts";
+import { contains } from "./geometry.ts";
+import { cardAt } from "./on-canvas.ts";
+import { fitView, toCanvas, zoomAt } from "./viewport.ts";
+import { type Canvas, nodesIn, type Rect, rectToScreen, shownArea, toScreen } from "./index.ts";
 
 const number = (min: number, max: number) => fc.double({ min, max, noNaN: true });
 const place = fc.record({ x: number(-50_000, 50_000), y: number(-50_000, 50_000) });

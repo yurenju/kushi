@@ -20,6 +20,7 @@ test("where a drag ends depends on its press and its release, not on what is bet
         at: from,
         time: 0,
         held,
+        scrollable: undefined,
       };
       const release: CanvasEvent = { type: "up", pointer: 1, at: to, time: 0, held };
       const moves = between.map((at): CanvasEvent => ({
@@ -28,6 +29,7 @@ test("where a drag ends depends on its press and its release, not on what is bet
         at,
         time: 0,
         held,
+        pressed: true,
       }));
       const { view, gesture } = [press, ...moves, release].reduce(stepCanvas, start);
       expect(view.x).toBeCloseTo(from.x - to.x);

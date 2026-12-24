@@ -5,12 +5,13 @@ import { nfc, type NotePath, type Vault } from "@kushi/core/core/vault/index.ts"
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { remoteOf } from "../../adapters/remote-vault.ts";
 import type { ComingBack } from "../vault/coming-back.ts";
+import { onReachedAgain } from "../vault/note-reads.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 
 /**
  * How far what a card shows has come: `named`, only its name shows, as for
  * every card zoomed out that far; `unread`, only its name, for the view does
- * not rest there yet or it is being read; `loading`, it is read but not
+ * not rest there and it was not asked for; `loading`, it is being read or
  * drawn; `shown`, all there is to show is there; `offline`, this device has
  * none of it; `missing`, there is no such file; `failed`, it is not what it
  * should be, or could not be read.
@@ -25,7 +26,7 @@ export type CardContent =
   | "failed";
 
 /** The file a canvas writes as `file`, a path from the vault's root, found as a link finds it: case aside. */
-export const fileAt = (files: VaultFiles, file: string): NotePath | undefined =>
+export const vaultFileAt = (files: VaultFiles, file: string): NotePath | undefined =>
   files.linkIndex.byPath.get(file.toLowerCase()) ??
   files.linkIndex.byPath.get(nfc(file).toLowerCase());
 
@@ -37,7 +38,7 @@ export const useCanvasFiles = (): ((file: string) => FoundFile) => {
   const listing = useVaultListing();
   const files = useSyncExternalStore(listing.subscribe, listing.files);
   return (file) => {
-    const path = files === undefined ? undefined : fileAt(files, file);
+    const path = files === undefined ? undefined : vaultFileAt(files, file);
     if (path !== undefined) return path;
     return files === undefined || listing.provisional() ? "unknown" : "missing";
   };
@@ -63,14 +64,9 @@ export const onReadAgain = (
   read: () => Promise<void>,
 ): (() => void) => {
   const forget = comingBack.checkNote(read);
-  let offline = isOffline(vault);
-  const unsubscribe = remoteOf(vault)?.subscribe(() => {
-    const was = offline;
-    offline = isOffline(vault);
-    if (was && !offline) void read();
-  });
+  const unsubscribe = onReachedAgain(vault, () => void read());
   return () => {
     forget();
-    unsubscribe?.();
+    unsubscribe();
   };
 };

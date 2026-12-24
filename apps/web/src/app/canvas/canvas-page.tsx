@@ -12,6 +12,7 @@ import {
   nameOf,
   type NotePath,
   parseNotePath,
+  type ReadNoteError,
   splitExtension,
 } from "@kushi/core/core/vault/index.ts";
 import { match, unreachable } from "@kushi/core/lib/result/index.ts";
@@ -43,7 +44,15 @@ type Loaded =
 const loadedFrom = (text: string): Loaded =>
   match(parseCanvas(text), {
     Ok: ({ value }): Loaded => ({ _tag: "Opened", text, canvas: value }),
-    Err: () => ({ _tag: "NotACanvas" }),
+    Err: ({ error }) => match(error, { NotACanvas: (): Loaded => ({ _tag: "NotACanvas" }) }),
+  });
+
+/** What to show in place of a canvas whose file could not be read. */
+const loadedWithout = (error: ReadNoteError, offline: boolean): Loaded =>
+  match(error, {
+    FileNotFound: (): Loaded => ({ _tag: "NotFound" }),
+    NotUtf8: () => ({ _tag: "NotACanvas" }),
+    VaultAccessFailed: () => ({ _tag: "Unreadable", offline }),
   });
 
 /**
@@ -84,11 +93,7 @@ export const CanvasPage = (props: { readonly raw: string; readonly startup: Star
       if (read._tag === "Err") {
         operation.end({ outcome: "failed", path: fileAt(path), ...failureOf(read.error) });
         startup.noteShown(false);
-        setLoaded(
-          read.error._tag === "FileNotFound"
-            ? { _tag: "NotFound" }
-            : { _tag: "Unreadable", offline: isOffline(vault) },
-        );
+        setLoaded(loadedWithout(read.error, isOffline(vault)));
         return;
       }
       const { file } = read.value;
@@ -105,17 +110,23 @@ export const CanvasPage = (props: { readonly raw: string; readonly startup: Star
       );
     };
     const opening = open();
+    /** How many times it was read again, and which of them is on screen: an answer older than that comes too late. */
+    let asked = 0;
+    let shown = 0;
     const forget = onReadAgain(vault, comingBack, async () => {
       await opening;
+      asked += 1;
+      const turn = asked;
       const read = await vault.readNote(path);
-      if (!live) return;
+      if (!live || turn < shown) return;
+      // What is on screen stays while it cannot be read, as offline.
+      if (read._tag === "Err" && read.error._tag === "VaultAccessFailed") return;
+      shown = turn;
       setLoaded((last) =>
         match(read, {
           Ok: ({ value: { text } }) =>
             last._tag === "Opened" && last.text === text ? last : loadedFrom(text),
-          Err: ({ error }): Loaded =>
-            // What is on screen stays while it cannot be read, as offline.
-            error._tag === "FileNotFound" ? { _tag: "NotFound" } : last,
+          Err: ({ error }) => loadedWithout(error, isOffline(vault)),
         }),
       );
     });

@@ -1,18 +1,14 @@
 // What the cards of a canvas (白板) show, and how much of it at each zoom:
 // the texts of notes, read only where the person stops to look, their names,
 // blocks of colour. Told by the snapshot, as in canvas.test.tsx.
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, type MockInstance, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { BIG_CANVAS_PATH, bigCanvas, type View } from "@kushi/core/core/canvas/index.ts";
-import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { NoteTooLarge } from "@kushi/core/core/vault/index.ts";
 import { COFFEE_CUP_PNG } from "@kushi/core/core/vault/sample-images.ts";
-import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { err, panic } from "@kushi/core/lib/result/index.ts";
-import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { mouse } from "../editor/view/testing.ts";
-import { keepCanvasPlace } from "./canvas/canvas-places.ts";
 import {
   canvasSnapshot,
   cardsLoaded,
@@ -21,14 +17,21 @@ import {
   settled,
   toClient,
 } from "./canvas/snapshot.ts";
-import { comeBack, renderApp, showFileTreeIn, unmountApps } from "./testing.tsx";
+import {
+  BOARD_PATH,
+  card,
+  middleOf,
+  middleOfRect,
+  openCanvas,
+  pane,
+  vaultWith as boardVault,
+} from "./canvas-testing.ts";
+import { comeBack, unmountApps } from "./testing.tsx";
 
 afterEach(() => {
   vi.restoreAllMocks();
   unmountApps();
 });
-
-const PATH = "圖/板.canvas";
 
 const file = (id: string, x: number, name: string, more: object = {}) => ({
   id,
@@ -41,30 +44,16 @@ const file = (id: string, x: number, name: string, more: object = {}) => ({
   ...more,
 });
 
-type Files = Parameters<typeof createMemoryVault>[0]["files"];
-
-const vaultWith = (nodes: readonly object[], files: Files, edges: readonly object[] = []) =>
-  createMemoryVault({
-    name: "筆記庫",
-    files: { [PATH]: JSON.stringify({ nodes, edges }), ...files },
-  });
-
-/** Opens the canvas in `vault` at `view`, waiting until it is still; its clock moves only when told. */
-const open = async (vault: MemoryVault, view?: View, path = PATH) => {
-  // Its rows read nothing, as the note list's would.
-  showFileTreeIn(vault.name);
-  if (view !== undefined) keepCanvasPlace(vault.name, notePath(path), view);
-  const clock = createManualClock();
-  const source = fakeVaultSource({ start: { _tag: "Ready", vault } });
-  const { router } = await renderApp(`/n/${path}`, source, { clock });
-  await expect.element(pane()).toBeVisible();
-  await settled();
-  return { clock, router };
-};
+const vaultWith = (
+  nodes: readonly object[],
+  files: Parameters<typeof boardVault>[1],
+  edges: readonly object[] = [],
+) => boardVault({ nodes, edges }, files);
+const open = (vault: MemoryVault, place?: View, path = BOARD_PATH) =>
+  openCanvas(vault, { path, place });
 
 const AT_START: View = { x: -20, y: -20, zoom: 1 };
 
-const pane = () => page.getByRole("region", { name: /^白板/ });
 const article = (id: string) =>
   document.querySelector<HTMLElement>(`[data-card="${id}"]`) ?? panic(`no card ${id}`);
 const bodyOf = (id: string) =>
@@ -83,20 +72,10 @@ const wordsOn = (id: string, words: string): DOMRect => {
   }
   return panic(`${words} are not on ${id}`);
 };
-const card = (id: string) =>
-  canvasSnapshot().cards.find((each) => each.id === id) ?? panic(`no card ${id} in sight`);
-const middleOf = (id: string) => {
-  const { x, y, width, height } = rectInClient(id);
-  return { x: x + width / 2, y: y + height / 2 };
-};
-const middleOfPane = () => {
-  const { x, y, width, height } = canvasSnapshot().pane;
-  return { x: x + width / 2, y: y + height / 2 };
-};
 /** Turns the wheel over the middle of the canvas and waits until it is done; `by` pixels to move, or to zoom with `keys`. */
 const wheel = async (dx: number, dy: number, keys: ["Control"] | [] = []) => {
   const { view } = canvasSnapshot();
-  const { x, y } = middleOfPane();
+  const { x, y } = middleOfRect(canvasSnapshot().pane);
   await mouse.wheel(x, y, dx, dy, keys);
   await expect.poll(() => canvasSnapshot().view).not.toEqual(view);
   await settled();
@@ -104,7 +83,7 @@ const wheel = async (dx: number, dy: number, keys: ["Control"] | [] = []) => {
 /** The notes `vault` was asked for the text of, except the canvas itself. */
 const readsOf = (vault: MemoryVault) => {
   const read = vi.spyOn(vault, "readNote");
-  return () => read.mock.calls.map(([path]) => String(path)).filter((path) => path !== PATH);
+  return () => read.mock.calls.map(([path]) => String(path)).filter((path) => path !== BOARD_PATH);
 };
 
 describe("a note on a card", () => {
@@ -127,7 +106,7 @@ describe("a note on a card", () => {
     const written = vi.spyOn(vault, "writeNote");
     const opened = await open(vault, AT_START);
     await cardsLoaded("a", "b");
-    return { vault, written, ...opened };
+    return { written, ...opened };
   };
 
   test("shows its name and its text as a note does, images too, without a task's ID", async () => {
@@ -319,17 +298,63 @@ describe("zoomed out", () => {
     await wheel(0, 100, ["Control"]);
     const blocks = canvasSnapshot();
     expect(blocks).toMatchObject({ detail: "blocks", cards: [], groupNames: ["一區"] });
-    expect(blocks.blocks.map(({ id, color }) => `${id} ${color}`).toSorted()).toEqual([
-      "image 2",
-      "link 4",
-      "note 4",
-      "text 4",
+    expect(
+      blocks.blocks
+        .map((block) => [block.id, block.kind, block.name, block.color].join(" "))
+        .toSorted(),
+    ).toEqual([
+      "image file 杯.png 2",
+      "link link https://example.com/ 4",
+      "note file 甲 4",
+      "text text 想到 4",
     ]);
+    expect(blocks.blocks.some(({ selected }) => selected)).toBe(false);
+    const { x, y } = middleOf("note");
+    await mouse.click(x, y);
+    expect(
+      canvasSnapshot()
+        .blocks.filter(({ selected }) => selected)
+        .map(({ id }) => id),
+    ).toEqual(["note"]);
     expect(blocks.blocks.find(({ id }) => id === "link")?.rect.x).toBeCloseTo(
       rectInClient("link").x,
       1,
     );
     expect(blocks.edges.map(({ id }) => id)).toEqual(["edge"]);
+  });
+
+  test("names on small cards are whole lines only, ending in … where they go on", async () => {
+    const long = "弄丟的地圖和找不到的票根還有收據.pdf";
+    const small = (id: string, x: number, width: number, height: number) =>
+      file(id, x, long, { width, height });
+    await open(
+      vaultWith(
+        [
+          small("one line", 0, 200, 90),
+          small("two lines", 300, 200, 150),
+          small("low", 600, 400, 60),
+          file("fits", 1100, "短.pdf"),
+        ],
+        {},
+      ),
+      { x: -100, y: -100, zoom: 0.26 },
+    );
+    const { view } = canvasSnapshot();
+    const linesIn = (id: string): number => {
+      const name = article(id).querySelector<HTMLElement>(".canvas-card-name") ?? panic("no name");
+      const lines = name.clientHeight / parseFloat(getComputedStyle(name).lineHeight);
+      expect(lines).toBeCloseTo(Math.round(lines), 1);
+      // All of each is on the card.
+      const box = article(id).getBoundingClientRect();
+      const at = name.getBoundingClientRect();
+      expect(at.top).toBeGreaterThanOrEqual(box.top + view.zoom);
+      expect(at.bottom).toBeLessThanOrEqual(box.bottom - view.zoom);
+      expect(getComputedStyle(name).display).toMatch(/flow-root|-webkit-box/);
+      return Math.round(lines);
+    };
+    expect(["one line", "two lines", "low", "fits"].map(linesIn)).toEqual([1, 2, 1, 1]);
+    const cut = article("one line").querySelector(".canvas-card-name");
+    expect(cut?.scrollHeight).toBeGreaterThan(cut?.clientHeight ?? Infinity);
   });
 
   test("a zoom resting where two levels meet does not go back and forth between them", async () => {
@@ -424,6 +449,39 @@ describe("what is read", () => {
     expect(reads()).toEqual(["n0.md", "n3.md"]);
   });
 
+  test("the snapshot tells what is being read from what was not asked for", async () => {
+    const vault = vaultWith(
+      [file("note", 0, "甲.md"), file("image", 400, "杯.png"), file("far", 3000, "乙.md")],
+      { "甲.md": "字\n", "乙.md": "字\n", "杯.png": COFFEE_CUP_PNG },
+    );
+    const until = Promise.withResolvers<void>();
+    const { readNote, readBytes } = vault;
+    const slow: MemoryVault = {
+      ...vault,
+      readNote: async (path) => {
+        if (path !== BOARD_PATH) await until.promise;
+        return readNote(path);
+      },
+      readBytes: async (path) => {
+        await until.promise;
+        return readBytes(path);
+      },
+    };
+    const contents = () => canvasSnapshot().cards.map(({ id, content }) => [id, content]);
+    const { clock } = await open(slow, AT_START);
+    await expect.poll(contents).toEqual([
+      ["note", "loading"],
+      ["image", "loading"],
+    ]);
+    await wheel(3000, 0);
+    expect(contents()).toEqual([["far", "unread"]]);
+    clock.advance(1000);
+    await expect.poll(contents).toEqual([["far", "loading"]]);
+    until.resolve();
+    await cardsLoaded("far");
+    expect(contents()).toEqual([["far", "shown"]]);
+  });
+
   test("nothing while only names show, and what is in sight once the texts do", async () => {
     const vault = vaultWith([file("a", 0, "甲.md"), file("b", 400, "甲.md")], { "甲.md": "字\n" });
     const reads = readsOf(vault);
@@ -462,6 +520,76 @@ describe("what is read", () => {
     expect(cards.length).toBeGreaterThan(8);
     await cardsLoaded(...cards.map(({ id }) => id));
     expect(most).toBeLessThanOrEqual(8);
+  });
+});
+
+describe("an image", () => {
+  const addresses = (made: MockInstance<typeof URL.createObjectURL>): readonly string[] =>
+    made.mock.results.flatMap((result) => (result.type === "return" ? [result.value] : []));
+  const BLUE = "blue";
+  const RED = "red";
+  /** An image all of one colour. */
+  const svg = (color: string) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="${color}"/></svg>`;
+  const BOARD = [
+    { id: "group", type: "group", x: -50, y: -50, width: 900, height: 400, background: "圖.svg" },
+    file("image", 0, "圖.svg"),
+  ];
+  const picture = () => article("image").querySelector("img");
+  const background = () =>
+    /url\("(.*)"\)/.exec(
+      document.querySelector<HTMLElement>(".canvas-group-background")?.style.backgroundImage ?? "",
+    )?.[1];
+  const textAt = async (url: string | undefined) => (await fetch(url ?? panic("no image"))).text();
+
+  test("replaced elsewhere, its card and its group show the new one, the old one until then", async () => {
+    const made = vi.spyOn(URL, "createObjectURL");
+    const revoked = vi.spyOn(URL, "revokeObjectURL");
+    const vault = vaultWith(BOARD, { "圖.svg": svg(BLUE), "別的.md": "字" });
+    let until: Promise<void> | undefined;
+    const { readBytes } = vault;
+    const read = vi.fn<typeof readBytes>(async (path) => {
+      await until;
+      return readBytes(path);
+    });
+    await open({ ...vault, readBytes: read }, AT_START);
+    await cardsLoaded("image");
+    await expect.poll(background).toBeDefined();
+    const [before, behind] = [picture()?.src, background()];
+    expect(await textAt(before)).toBe(svg(BLUE));
+    expect(read).toHaveBeenCalledTimes(1);
+
+    // Another file changed: this one is not read again.
+    vault.writeOutside("別的.md", "改了");
+    comeBack();
+    await expect.element(page.getByRole("treeitem", { name: "別的", exact: true })).toBeVisible();
+    await settled();
+    expect(read).toHaveBeenCalledTimes(1);
+
+    const held = Promise.withResolvers<void>();
+    until = held.promise;
+    vault.writeOutside("圖.svg", svg(RED));
+    comeBack();
+    await expect.poll(() => read.mock.calls.length).toBe(2);
+    expect(card("image").content).toBe("shown");
+    expect([picture()?.src, background()]).toEqual([before, behind]);
+    held.resolve();
+    await expect.poll(() => picture()?.src).not.toBe(before);
+    await expect.poll(background).not.toBe(behind);
+    expect(await textAt(picture()?.src)).toBe(svg(RED));
+    expect(await textAt(background())).toBe(svg(RED));
+    unmountApps();
+    const gone = revoked.mock.calls.map(([url]) => url);
+    expect(addresses(made).filter((url) => !gone.includes(url))).toEqual([]);
+  });
+
+  test("that cannot be decoded says so under its name", async () => {
+    await open(vaultWith(BOARD, { "圖.svg": "不是圖片" }), AT_START);
+    await cardsLoaded("image");
+    expect(card("image").content).toBe("failed");
+    expect(article("image").innerText).toBe("圖.svg\n\n無法顯示這張圖片。");
+    expect(picture()).toBeNull();
+    expect(background()).toBeUndefined();
   });
 });
 

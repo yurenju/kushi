@@ -2,15 +2,13 @@
 // nothing to edit it with. CDP sends the touches, so Chromium only.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { inChromium } from "../editor/view/testing.ts";
-import { canvasSnapshot, rectInClient, settled, toClient } from "./canvas/snapshot.ts";
+import { middleOf, openCanvas, vaultWith } from "./canvas-testing.ts";
+import { canvasSnapshot, settled, toClient } from "./canvas/snapshot.ts";
 import {
   addressOf,
   emulateTouchScreen,
-  renderApp,
   showOnPhone,
   touchDrag,
   touchPinch,
@@ -30,23 +28,12 @@ const CANVAS = {
   ],
 };
 
-const openOnPhone = async () => {
+const openOnPhone = async (canvas: object = CANVAS) => {
   await showOnPhone();
   await emulateTouchScreen();
-  const vault = createMemoryVault({
-    name: "筆記庫",
-    files: { "圖/板.canvas": JSON.stringify(CANVAS), "甲.md": "甲的內容\n" },
-  });
-  const source = fakeVaultSource({ start: { _tag: "Ready", vault } });
-  const { router } = await renderApp("/n/圖/板.canvas", source);
-  await expect.element(page.getByRole("region", { name: "白板「板」" })).toBeVisible();
-  await settled();
+  const vault = vaultWith(canvas, { "甲.md": "甲的內容\n" });
+  const { router } = await openCanvas(vault);
   return router;
-};
-
-const middleOf = (id: string) => {
-  const { x, y, width, height } = rectInClient(id);
-  return { x: x + width / 2, y: y + height / 2 };
 };
 
 describe.runIf(inChromium)("on a phone", () => {
@@ -61,6 +48,59 @@ describe.runIf(inChromium)("on a phone", () => {
     expect(view.y).toBeCloseTo(before.y + 90 / before.zoom, 0);
     expect(cards.some(({ selected }) => selected)).toBe(false);
     expect(window.scrollY).toBe(0);
+  });
+
+  test("one the browser takes away is no tap and leaves nothing under way", async () => {
+    await openOnPhone();
+    const from = middleOf("note");
+    const { view } = canvasSnapshot();
+    await touchDrag(from, { x: from.x + 40, y: from.y }, { cancelled: true });
+    await expect.poll(() => canvasSnapshot().gesture).toBe("idle");
+    expect(canvasSnapshot().view.x).toBeCloseTo(view.x - 40 / view.zoom, 0);
+    // Pressed and hardly moved, it would else select the card.
+    await touchDrag(from, { x: from.x + 1, y: from.y }, { cancelled: true });
+    await expect.poll(() => canvasSnapshot().gesture).toBe("idle");
+    expect(canvasSnapshot().cards.some(({ selected }) => selected)).toBe(false);
+    await touchDrag(middleOf("note"), { x: from.x, y: from.y + 80 });
+    await expect.poll(() => canvasSnapshot().gesture).toBe("idle");
+  });
+
+  test("a card once tapped scrolls under the finger, and elsewhere the canvas still moves", async () => {
+    const lines = Array.from({ length: 60 }, (_, line) => `第 ${line} 行`).join("\n");
+    const long = { id: "long", type: "text", x: 0, y: 0, width: 300, height: 240, text: lines };
+    await openOnPhone({ nodes: [long] });
+    const body = () => document.querySelector('[data-card="long"] .canvas-card-body');
+    const at = middleOf("long");
+    const to = { x: at.x + 10, y: at.y - 90 };
+    const { view } = canvasSnapshot();
+    await touchTap(at);
+    await expect.poll(() => canvasSnapshot().cards[0]?.selected).toBe(true);
+    await settled();
+    await touchDrag(at, to);
+    await expect.poll(() => canvasSnapshot().gesture).toBe("idle");
+    expect(body()?.scrollTop).toBeCloseTo(90 / view.zoom, 0);
+    expect(canvasSnapshot().view).toEqual(view);
+    // From where it is, and back.
+    await touchDrag(to, { x: to.x, y: to.y + 40 });
+    await expect.poll(() => body()?.scrollTop).toBeCloseTo(50 / view.zoom, 0);
+    const under = toClient({ x: 150, y: 400 });
+    await touchDrag(under, { x: under.x, y: under.y - 60 });
+    await expect.poll(() => canvasSnapshot().view.y).toBeCloseTo(view.y + 60 / view.zoom, 0);
+    expect(body()?.scrollTop).toBeCloseTo(50 / view.zoom, 0);
+    // Two fingers zoom, on the card too.
+    const { x, y } = middleOf("long");
+    await touchPinch(
+      [
+        { x: x - 60, y },
+        { x: x + 60, y },
+      ],
+      [
+        { x: x - 40, y },
+        { x: x + 40, y },
+      ],
+    );
+    await expect.poll(() => canvasSnapshot().gesture).toBe("idle");
+    expect(canvasSnapshot().view.zoom).toBeLessThan(view.zoom);
   });
 
   test("two fingers zoom it, what is between them staying there", async () => {

@@ -19,7 +19,7 @@ export type CanvasStore = {
   readonly subscribe: (listener: () => void) => () => void;
   /** Tells the state machine of an event; gives the state it came to. */
   readonly send: (event: CanvasEvent) => CanvasState;
-  /** The pane is this large. The first size it has decides the first view, when no place was kept. */
+  /** The pane is this large. The first size it has with something on the canvas decides the first view, when no place was kept. */
   readonly measured: (size: Size) => void;
   /** Resolves once no animation goes on, at once when none does. */
   readonly still: () => Promise<void>;
@@ -74,6 +74,12 @@ export const createCanvasStore = (canvas: Canvas, place: View | undefined): Canv
 
   const send = (event: CanvasEvent): CanvasState => {
     const next = stepCanvas(state, event);
+    // Shown whole once there is something on it, and a pane to show it in.
+    if (!placed && next.canvas.nodes.length > 0 && next.size.width > 0 && next.size.height > 0) {
+      placed = true;
+      set(openCanvas(next.canvas, next.size));
+      return state;
+    }
     if (next !== state) set(next);
     goOn();
     return next;
@@ -86,14 +92,7 @@ export const createCanvasStore = (canvas: Canvas, place: View | undefined): Canv
       return () => listeners.delete(listener);
     },
     send,
-    measured: (size) => {
-      if (placed || size.width <= 0 || size.height <= 0) {
-        send({ type: "resize", size });
-        return;
-      }
-      placed = true;
-      set(openCanvas(state.canvas, size));
-    },
+    measured: (size) => void send({ type: "resize", size }),
     still: () => whenStill.promise,
     stop,
   };

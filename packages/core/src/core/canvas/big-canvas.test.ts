@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
-import { BIG_CANVAS_FOLDER, bigCanvas, boundsOf, isCard, parseCanvas } from "./index.ts";
+import { BIG_CANVAS_FOLDER } from "./big-canvas.ts";
+import { boundsOf } from "./geometry.ts";
+import { bigCanvas, isCard, parseCanvas } from "./index.ts";
 import { panic } from "../../lib/result/index.ts";
 
 const parsed = () => {

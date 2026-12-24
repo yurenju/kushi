@@ -21,7 +21,7 @@ const canvasOf = (...nodes: readonly object[]): Canvas => {
 const rows = (canvas: Canvas, query: string) =>
   createCanvasSearch(canvas)
     .search(query)
-    .found.map(({ item }) => [item.id, item.name + item.section, item.detail]);
+    .found.map(({ item }) => [item.id, item.name + item.section, item.where]);
 const ids = (canvas: Canvas, query: string) => rows(canvas, query).map(([id]) => id);
 
 describe("finding something on a canvas", () => {

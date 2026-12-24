@@ -199,3 +199,18 @@ test("a card is named by its first line, its file or its address", () => {
     "https://example.com",
   );
 });
+
+test("a node too far away or too large to draw is left out, for the rest to show", () => {
+  const node = (id: string, more: object) => ({ id, type: "text", ...at, text: id, ...more });
+  const canvas = read({
+    nodes: [
+      node("fine", {}),
+      node("right", { x: 1e308 }),
+      node("up", { y: -2_000_000 }),
+      node("wide", { width: 1e300 }),
+      node("far but fine", { x: -900_000 }),
+    ],
+    edges: [{ id: "to one left out", fromNode: "fine", toNode: "right" }],
+  });
+  expect(canvas).toMatchObject({ nodes: [{ id: "fine" }, { id: "far but fine" }], edges: [] });
+});

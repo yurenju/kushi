@@ -13,6 +13,7 @@ import {
   blocksOf,
   type Canvas,
   type CanvasColor,
+  type CanvasNode,
   type Card,
   cardName,
   type DetailLevel,
@@ -27,7 +28,7 @@ import { panic, unreachable } from "@kushi/core/lib/result/index.ts";
 import { FileName } from "../vault/file-name.tsx";
 import type { NoteOutcome } from "../vault/note-reads.ts";
 import { type CardContent, type FoundFile, useFindFile } from "./canvas-files.ts";
-import { useNoteOutcome, useRestedOn } from "./canvas-reads.ts";
+import { useNoteOutcome, useRestedOn, useRestsOn } from "./canvas-reads.ts";
 import { CardText } from "./card-text.tsx";
 import { usePicture } from "./picture.ts";
 
@@ -44,7 +45,8 @@ declare module "react" {
   interface CSSProperties {
     readonly "--canvas-color"?: string;
     readonly "--zoom"?: number;
-    readonly "--name-size"?: string;
+    readonly "--name-size"?: number;
+    readonly "--card-height"?: number;
   }
 }
 
@@ -131,9 +133,9 @@ const ImageContent = ({ card, onContent }: ContentProps<FileCard>) => {
   );
 };
 
-/** How far a note has come whose text is not drawn. */
-const contentOf = (outcome: NoteOutcome | undefined): CardContent => {
-  if (outcome === undefined) return "unread";
+/** How far a note has come whose text is not drawn, `asked` for or not. */
+const contentOf = (outcome: NoteOutcome | undefined, asked: boolean): CardContent => {
+  if (outcome === undefined) return asked ? "loading" : "unread";
   switch (outcome._tag) {
     case "Read":
       return "loading";
@@ -153,7 +155,7 @@ const NoteContent = (props: ContentProps<FileCard> & { readonly path: NotePath }
   const outcome = useNoteOutcome(path);
   const rested = useRestedOn(card.id);
   const [drawn, setDrawn] = useState(false);
-  const content = contentOf(outcome);
+  const content = contentOf(outcome, useRestsOn(card.id));
   useTold(drawn ? "shown" : content, props.onContent);
   return (
     <>
@@ -231,8 +233,13 @@ export const CardView = memo(
     return (
       <article
         className="canvas-card"
-        style={{ ...placeStyle(card.rect), ...colorStyle(card.color) }}
-        tabIndex={0}
+        style={{
+          ...placeStyle(card.rect),
+          ...colorStyle(card.color),
+          "--card-height": card.rect.height,
+        }}
+        // The canvas is one stop: its own keys go over what lies on it (canvas-pane.tsx).
+        tabIndex={-1}
         aria-label={cardName(card)}
         aria-description={selected ? "已選取" : undefined}
         data-card={card.id}
@@ -320,7 +327,7 @@ export const GroupView = memo(
       className="canvas-group"
       style={{ ...placeStyle(group.rect), ...colorStyle(group.color) }}
       role="group"
-      tabIndex={0}
+      tabIndex={-1}
       aria-label={group.label === "" ? "沒有名稱的群組" : group.label}
       data-group={group.id}
     >
@@ -332,23 +339,25 @@ export const GroupView = memo(
   ),
 );
 
-/** The names of groups over the blocks of their cards, in the middle of each; the groups themselves say them. */
-export const GroupNames = ({ groups }: { readonly groups: readonly Group[] }) =>
-  groups.map(
-    ({ id, label, color, rect }) =>
-      label !== "" && (
+/** The names of the groups among `nodes` over the blocks of their cards, in the middle of each; the groups themselves say them. */
+export const GroupNames = memo(({ nodes }: { readonly nodes: readonly CanvasNode[] }) =>
+  nodes.map(
+    (node) =>
+      node.kind === "group" &&
+      node.label !== "" && (
         <p
-          key={id}
+          key={node.id}
           className="canvas-group-name"
           style={{
-            left: rect.x + rect.width / 2,
-            top: rect.y + rect.height / 2,
-            ...colorStyle(color),
+            left: node.rect.x + node.rect.width / 2,
+            top: node.rect.y + node.rect.height / 2,
+            ...colorStyle(node.color),
           }}
           aria-hidden="true"
-          data-name-of={id}
+          data-name-of={node.id}
         >
-          {label}
+          {node.label}
         </p>
       ),
-  );
+  ),
+);

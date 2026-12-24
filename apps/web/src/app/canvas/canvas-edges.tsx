@@ -7,14 +7,16 @@ import {
   type EdgePath,
   edgePath,
   isCard,
+  labelArea,
   nodeById,
   type Point,
+  type Rect,
 } from "@kushi/core/core/canvas/index.ts";
 import { colorStyle } from "./canvas-card.tsx";
 
 const at = ({ x, y }: Point): string => `${x} ${y}`;
 
-const curve = ({ start, controls: [a, b], end }: EdgePath): string =>
+export const curve = ({ start, controls: [a, b], end }: EdgePath): string =>
   `M ${at(start)} C ${at(a)} ${at(b)} ${at(end)}`;
 
 const shape = (corners: readonly Point[]): string => `M ${corners.map(at).join(" L ")} Z`;
@@ -23,6 +25,8 @@ const shape = (corners: readonly Point[]): string => `M ${corners.map(at).join("
 export type DrawnEdge = {
   readonly edge: Edge;
   readonly path: EdgePath;
+  /** The area its text takes, when it has one. */
+  readonly label: Rect | undefined;
   readonly from: string;
   readonly to: string;
 };
@@ -38,7 +42,15 @@ export const drawnEdges = (canvas: Canvas): readonly DrawnEdge[] => {
     const to = nodeById(canvas, edge.to.node);
     if (from === undefined || to === undefined) return [];
     const path = edgePath(edge, from.rect, to.rect);
-    return [{ edge, path, from: nameOf(edge.from.node), to: nameOf(edge.to.node) }];
+    return [
+      {
+        edge,
+        path,
+        label: labelArea(edge.label, path.middle),
+        from: nameOf(edge.from.node),
+        to: nameOf(edge.to.node),
+      },
+    ];
   });
 };
 

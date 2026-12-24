@@ -194,7 +194,7 @@ export const FindCard = (props: {
             onClick={() => onChoose(item.id)}
           >
             <Name item={item} matches={matches} />
-            {item.detail !== "" && <span className="canvas-find-detail">{item.detail}</span>}
+            {item.where !== "" && <span className="canvas-find-where">{item.where}</span>}
           </li>
         ))}
       </ul>

@@ -29,6 +29,11 @@ import {
   VaultSettingsContext,
 } from "../settings/vault-settings.ts";
 import { CommandsNeedVault } from "../shell/commands-need-vault.tsx";
+import {
+  createMatchedRecords,
+  type MatchedRecords,
+  MatchedRecordsContext,
+} from "../tasks/matched-records.ts";
 import { createTaskStore, type TaskStore, TaskStoreContext } from "../tasks/task-store.ts";
 import { followOtherTabs } from "../theme/theme.ts";
 import { ThemeToggle } from "../theme/theme-toggle.tsx";
@@ -87,6 +92,7 @@ type OpenVault = {
   readonly recentNotes: RecentNotesStore;
   readonly moves: Moves;
   readonly tasks: TaskStore;
+  readonly matchedRecords: MatchedRecords;
   readonly settings: VaultSettings;
   /** 離線存取 chosen in the vault list, applied once the vault is open. */
   readonly applying?: OfflineAccess;
@@ -117,6 +123,7 @@ const openVault = (
   const listing = createVaultListing(vault);
   const autosaves = createAutosaveGroup();
   const notices = createNotices(clock);
+  const tasks = createTaskStore({ vault, clock, autosaves, notices });
   return {
     _tag: "Ready",
     ...(applying === undefined ? {} : { applying }),
@@ -130,7 +137,8 @@ const openVault = (
     openNotes: createOpenNotes(),
     recentNotes: createRecentNotes(vault.name),
     moves: createMoves(),
-    tasks: createTaskStore({ vault, clock, autosaves, notices }),
+    tasks,
+    matchedRecords: createMatchedRecords({ vaultName: vault.name, store: tasks, listing }),
     settings: createVaultSettings({ vault, clock, notices }),
   };
 };
@@ -449,21 +457,23 @@ const Workspace = () => {
                   <RecentNotesContext value={state.recentNotes}>
                     <MovesContext value={state.moves}>
                       <TaskStoreContext value={state.tasks}>
-                        <VaultSettingsContext value={state.settings}>
-                          <CapabilitiesContext value={state.capabilities}>
-                            <VaultShell
-                              key={generation}
-                              vault={state.vault}
-                              onSwitch={(adapter) =>
-                                void switchTo(adapter.vault, adapter.capabilities)
-                              }
-                              onSwitchVault={() => void switchVault()}
-                              {...(state.applying === undefined
-                                ? {}
-                                : { applying: state.applying })}
-                            />
-                          </CapabilitiesContext>
-                        </VaultSettingsContext>
+                        <MatchedRecordsContext value={state.matchedRecords}>
+                          <VaultSettingsContext value={state.settings}>
+                            <CapabilitiesContext value={state.capabilities}>
+                              <VaultShell
+                                key={generation}
+                                vault={state.vault}
+                                onSwitch={(adapter) =>
+                                  void switchTo(adapter.vault, adapter.capabilities)
+                                }
+                                onSwitchVault={() => void switchVault()}
+                                {...(state.applying === undefined
+                                  ? {}
+                                  : { applying: state.applying })}
+                              />
+                            </CapabilitiesContext>
+                          </VaultSettingsContext>
+                        </MatchedRecordsContext>
                       </TaskStoreContext>
                     </MovesContext>
                   </RecentNotesContext>

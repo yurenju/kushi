@@ -88,6 +88,17 @@ export const commands = {
   // The note open's, in the top bar's ⋯ (這篇筆記的選單).
   renameNote: { title: "改名" },
   moveNote: { title: "搬移到…" },
+  // The checkbox or task line the caret is on: opens the choice of a day (#500).
+  lineTask: {
+    title: "變成任務或改期…",
+    shortcut: {
+      scope: "editor",
+      keys: {
+        apple: [{ command: true, code: "Enter" }],
+        other: [{ command: true, code: "Enter" }],
+      },
+    },
+  },
   // After the note's commands, last of what the palette lists (#291 story 23).
   print: { title: "列印…" },
   // Kept for the shortcut list, which is not made yet.

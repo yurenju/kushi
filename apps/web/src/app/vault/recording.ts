@@ -28,9 +28,9 @@ export const sizeFor = (operation: { readonly id: DiagnosticId | undefined }, te
  */
 export const recordingSave =
   (recorder: Recorder, save: typeof saveNote, putBack = false): typeof saveNote =>
-  (vault, saved, text, at) => {
+  (vault, saved, text, at, merge) => {
     const operation = recorder.start("NoteSaved");
-    const saving = save(vaultIn(vault, operation.id), saved, text, at);
+    const saving = save(vaultIn(vault, operation.id), saved, text, at, merge);
     const end = (
       outcome: "saved" | "kept-both" | "failed",
       files: number,

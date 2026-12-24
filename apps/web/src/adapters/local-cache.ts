@@ -67,13 +67,15 @@ type WaitingText = {
   readonly token: string;
   readonly modifiedAt?: number;
   readonly tried?: readonly ContentHash[];
+  /** What the note was when this was written from it, where neither the cache nor the server has that. */
+  readonly madeFrom?: string;
 };
 
 /**
  * A note sent from the pending list: the version Kushi was given for it
  * offline, and what the server made of it. `relinked` when its links were
  * rewritten for a rename as it was sent (衝突時重做改寫連結), or another
- * device's changes were merged into it (the tasks file), so a tab holding the
+ * device's changes were merged into it (the tasks file, a note's task lines), so a tab holding the
  * offline version does not have the text the server has.
  */
 export type SentNote = Written & { readonly token: string; readonly relinked?: true };
@@ -241,6 +243,7 @@ const parsePendingChange = (value: unknown): PendingChange | undefined => {
   const about = {
     ...(typeof at === "number" ? { modifiedAt: at } : {}),
     ...(tried === undefined ? {} : { tried }),
+    ...(typeof value["madeFrom"] === "string" ? { madeFrom: value["madeFrom"] } : {}),
   };
   switch (value["type"]) {
     case "write": {

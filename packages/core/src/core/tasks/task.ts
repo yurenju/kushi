@@ -101,13 +101,23 @@ export const cleanTitle = (title: string): string | undefined =>
 const madeBy = ({ by }: Pick<ChangeStamp, "by">): Pick<TaskChange, "by"> =>
   by === undefined ? {} : { by };
 
-/** `file` with a new, open task at its end. */
+/** `file` with a new task at its end, open unless told otherwise. */
 export const addTask = (
   file: TasksFile,
-  { id, title, day }: { readonly id: string; readonly title: string; readonly day: Day | null },
+  {
+    id,
+    title,
+    day,
+    status = "open",
+  }: {
+    readonly id: string;
+    readonly title: string;
+    readonly day: Day | null;
+    readonly status?: TaskStatus;
+  },
   stamp: ChangeStamp,
 ): TasksFile => {
-  const set: TaskEdit = { title, status: "open", day };
+  const set: TaskEdit = { title, status, day };
   const created = {
     id: stamp.changeId,
     at: stamp.at.toISOString(),

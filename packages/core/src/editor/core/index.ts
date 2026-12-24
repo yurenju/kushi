@@ -61,6 +61,18 @@ export {
 export { type LinkQuery, linkQueryAt } from "./link-completion.ts";
 export { taskBoxOf } from "./list-editing.ts";
 export {
+  type Checkbox,
+  checkboxOf,
+  linkTask,
+  parseNote,
+  setTaskLines,
+  type TaskLine,
+  type TaskLineChange,
+  taskIdOfLine,
+  taskLinesOf,
+  withLineReplaced,
+} from "./task-lines.ts";
+export {
   calloutOpeningAt,
   calloutsAround,
   calloutsOf,
@@ -116,3 +128,15 @@ export {
   InvalidHeading,
   parseHeading,
 } from "./append.ts";
+export {
+  type Alignment,
+  alignTaskLines,
+  followTasks,
+  knowing,
+  type Matched,
+  type MatchedTask,
+  matchedIn,
+  mergeByTasks,
+  pastTexts,
+  sayingAs,
+} from "./align-tasks.ts";

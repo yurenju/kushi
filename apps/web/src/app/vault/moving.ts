@@ -37,6 +37,7 @@ import {
   type Rewritten,
 } from "./link-rewriting.ts";
 import { useVaultSettings } from "../settings/vault-settings.ts";
+import { useMatchedRecords } from "../tasks/matched-records.ts";
 import { useMoves } from "./moves.ts";
 import { useRecentNotes } from "./recent-notes.ts";
 import { useRecorder } from "./recording.ts";
@@ -202,6 +203,7 @@ export const useMoveEntry = (): ((
   const listing = useVaultListing();
   const recentNotes = useRecentNotes();
   const moves = useMoves();
+  const matchedRecords = useMatchedRecords();
   const settings = useVaultSettings();
   const notices = useNotices();
   const router = useRouter();
@@ -266,7 +268,9 @@ export const useMoveEntry = (): ((
             : { ...failureOf(stopped.error), stoppedAt: fileAt(stopped.failed) }),
         });
         recentNotes.moved(moved);
-        moves.add(stopped === undefined ? [[from, to]] : moved);
+        const made = stopped === undefined ? new Map([[from, to]]) : moved;
+        moves.add(made);
+        matchedRecords.moved(made);
         showRewritten(notices, result.value, (path) => {
           void router.navigate({ to: "/n/$", params: { _splat: path } });
         });

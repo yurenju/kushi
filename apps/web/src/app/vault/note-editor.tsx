@@ -4,7 +4,12 @@ import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { FileVersion, NoteFile, NotePath } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { useNotices } from "../notice/notices.ts";
-import { inPhoneLayout } from "../shell/phone-layout.ts";
+import { inPhoneLayout, usePhoneLayout } from "../shell/phone-layout.ts";
+import { LineTaskMenu } from "../tasks/line-task-menu.tsx";
+import { LineTaskSheet } from "../tasks/line-task-sheet.tsx";
+import { useMatchedRecords } from "../tasks/matched-records.ts";
+import { createTasksOfNote, type LineTaskChoice } from "../tasks/note-tasks.ts";
+import { useTaskStore } from "../tasks/task-store.ts";
 import { DailyTasks } from "../tasks/daily-tasks.tsx";
 import { useComingBack } from "./coming-back.ts";
 import { DayNotePlace, type PlaceToSay } from "./day-note-place.tsx";
@@ -70,6 +75,9 @@ export const NoteEditor = (
   const comingBack = useComingBack();
   const router = useRouter();
   const recorder = useRecorder();
+  const taskStore = useTaskStore();
+  const matchedRecords = useMatchedRecords();
+  const [lineTask, setLineTask] = useState<LineTaskChoice>();
   const { path, file, onShown, ofDay, name } = props;
   const newNote = ofDay?.newNote;
   const dailyOf = useDailyNoteDay(path);
@@ -91,6 +99,12 @@ export const NoteEditor = (
       open: (at: NotePath) => void router.navigate({ to: "/n/$", params: { _splat: at } }),
       openNotes,
       addOpenNote: openNotes.add,
+      tasks: createTasksOfNote({
+        store: taskStore,
+        records: matchedRecords,
+        clock,
+        openChoice: setLineTask,
+      }),
       focusNoteName: () => name.current?.focusAtEnd() ?? false,
       recorder,
     };
@@ -117,10 +131,13 @@ export const NoteEditor = (
     comingBack,
     router,
     recorder,
+    taskStore,
+    matchedRecords,
     onShown,
     focusBefore,
     name,
   ]);
+  const LineTask = usePhoneLayout() ? LineTaskSheet : LineTaskMenu;
   return (
     <>
       {day !== undefined && <DailyTasks day={day} clock={clock} />}
@@ -128,6 +145,13 @@ export const NoteEditor = (
         <DayNotePlace day={ofDay.day} place={ofDay.said} made={ofDay.madeAt !== undefined} />
       )}
       {path !== undefined && <div ref={host} className="note-text-host" />}
+      {lineTask !== undefined && (
+        <LineTask
+          choice={lineTask}
+          clock={clock}
+          onClose={() => setLineTask((now) => (now === lineTask ? undefined : now))}
+        />
+      )}
     </>
   );
 };

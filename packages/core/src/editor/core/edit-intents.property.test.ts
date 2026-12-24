@@ -18,12 +18,15 @@ const text = fc
       // List marks, so Enter and Tab often land in list items.
       fc.constantFrom("\t", "- ", "* ", "1. ", "10) "),
       // Task boxes, so Enter and toggling land in tasks.
-      fc.constantFrom("[ ] ", "[x] ", "- [ ] ", "- [X]"),
+      fc.constantFrom("[ ] ", "[x] ", "- [ ] ", "- [X]", " ^t-1", "- [ ] 甲 ^t-2"),
       fc.constantFrom("\n", "\r\n", "  ", "👩‍👩‍👧", "é", "中文", "🇹🇼"),
     ),
     { maxLength: 12 },
   )
   .map((pieces) => pieces.join(""));
+
+/** Text with no task's ID, which moves off the line's text, or away, as it is pasted (`task-lines.test.ts`). */
+const textWithoutIds = text.filter((raw) => !raw.includes("^t-"));
 
 /** Any position in `text`, at a code unit boundary of some line. */
 const positionIn = (raw: string) => {
@@ -35,11 +38,12 @@ const positionIn = (raw: string) => {
     );
 };
 
-const stateArbitrary = text.chain((raw) =>
+const stateOf = (raw: string) =>
   fc
     .tuple(positionIn(raw), positionIn(raw))
-    .map(([anchor, focus]): EditorState => createState(raw, { anchor, focus })),
-);
+    .map(([anchor, focus]): EditorState => createState(raw, { anchor, focus }));
+const stateArbitrary = text.chain(stateOf);
+const stateWithoutIds = textWithoutIds.chain(stateOf);
 
 const intent: fc.Arbitrary<EditIntent> = fc.oneof(
   fc.record({ _tag: fc.constant("InsertText" as const), text }),
@@ -125,7 +129,7 @@ const offsetOf = (state: EditorState, position: Position): number =>
 describe("pasting", () => {
   test("puts the pasted text in place of the selection, its line breaks in the note's own ending", () => {
     fc.assert(
-      fc.property(stateArbitrary, text, (state, pasted) => {
+      fc.property(stateWithoutIds, textWithoutIds, (state, pasted) => {
         const before = serializeNoteText(state.note);
         const noteEnding = state.note.lines.find((line) => line.ending !== "")?.ending ?? "\n";
         const normalized = pasted.replaceAll(/\r\n|\n/g, noteEnding);

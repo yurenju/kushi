@@ -24,7 +24,9 @@ import {
   isCollapsed,
   lineCount,
   lineText,
+  linkTask,
   type NoteFolds,
+  type NoteText,
   orderedRange,
   type Position,
   positionAfter,
@@ -39,12 +41,15 @@ import {
   selectedText,
   serializeNoteText,
   setSelection,
+  setTaskLines,
   stepInHangingText,
   taskBoxOf,
+  type TaskLineChange,
   toggleFold,
   undo,
   unfoldAllIn,
   unfoldFor,
+  withLineReplaced,
 } from "@kushi/core/editor/core/index.ts";
 import { createCaret, type TypingArea } from "./caret.ts";
 import {
@@ -81,6 +86,7 @@ import {
   showInlineSource,
   showLineMarks,
 } from "./render.ts";
+import { showTaskTags, tagOfLine, type TaskTag, TASK_TAG_CLASS } from "./task-tags.ts";
 
 export type EditorView = {
   /** The contenteditable element; it draws the note's lines (see `lineElementsOf`). */
@@ -103,6 +109,32 @@ export type EditorView = {
    * or during a composition once it ends, on the text as it is then.
    */
   readonly replace: (replacementsFor: (text: string) => readonly Replacement[]) => void;
+  /**
+   * Links the checkbox on `line` to the task `id` in the task store, or to
+   * none: an undo step of its own (see `NoteTasks.linkMoved`).
+   */
+  readonly linkTask: (line: number, id: string | undefined) => void;
+  /**
+   * Has the note's task lines say what `align` gives for them, as their
+   * tasks do: no undo step, the caret and the page staying where they are.
+   * `align` is given the lines whose title is still being typed. Made at
+   * once, or during a composition once it ends.
+   */
+  readonly alignTaskLines: (align: AlignTaskLines) => void;
+  /**
+   * Calls `listener` once no more is typed on a line for now: the caret goes
+   * to another line, or the focus leaves the editor. Returns a function that
+   * unsubscribes.
+   */
+  readonly onLineLeft: (listener: () => void) => () => void;
+  /** Draws again what `NoteTasks.tagOf` says after each task line: the tasks changed, or the day did. */
+  readonly refreshTaskTags: () => void;
+  /** The line `tag`, one of those `NoteTasks.choose` was given, is on; undefined once it is gone. */
+  readonly lineOfTaskTag: (tag: HTMLElement) => number | undefined;
+  /** Whether the caret is on a checkbox with a title, or a task line. */
+  readonly canChooseTask: () => boolean;
+  /** Does what pressing the tag of the caret's line does. Returns whether there is one. */
+  readonly chooseTask: () => boolean;
   readonly focus: () => void;
   /** Which callouts are folded, to hand to an editor that takes this one's place (`EditorOptions.folds`). */
   readonly folds: () => NoteFolds;
@@ -141,6 +173,22 @@ export type EditorView = {
    */
   readonly settled: () => Promise<void>;
   readonly destroy: () => void;
+};
+
+/** What task lines of `note` are to say, those in `typing` still being typed (see `EditorView.alignTaskLines`). */
+export type AlignTaskLines = (
+  note: NoteText,
+  typing: ReadonlySet<number>,
+) => readonly TaskLineChange[];
+
+/** What the editor needs to know of the tasks its task lines are linked to. */
+export type NoteTasks = {
+  /** What to say after a line linked to the task `id`; undefined when there is no such task: the line is a checkbox. */
+  readonly tagOf: (id: string) => TaskTag | undefined;
+  /** The tag after `line` was pressed, or the shortcut there: choose what becomes of its task. */
+  readonly choose: (line: number, tag: HTMLElement, byPointer: boolean) => void;
+  /** An undo or a redo linked a line to the task `id` again, or not `linked`, took the link away. */
+  readonly linkMoved: (id: string, linked: boolean) => void;
 };
 
 /** What an editor may be given besides its text. */
@@ -183,6 +231,8 @@ export type EditorOptions = {
    * it, the page stays where it is.
    */
   readonly typingArea?: TypingArea;
+  /** The tasks lines can be linked to; without them every task line is a checkbox, with nothing after it. */
+  readonly tasks?: NoteTasks;
 };
 
 /** Resolves after the next frame and the tasks queued before it, such as a selectionchange. */
@@ -253,6 +303,15 @@ export const mountEditor = (
       : foldsAfter(options.folds, state.note);
   renderNote(element, state.note);
   showFolds(element, folds);
+  const { tasks } = options;
+  /** Draws the tags of the lines `drawn`, or of every line. */
+  const refreshTaskTags = (drawn?: readonly number[]) => {
+    // What is composed is the browser's: its lines are drawn again once it ends.
+    if (tasks !== undefined && composition === undefined) {
+      showTaskTags(lineElementsOf(element), state.note, tasks.tagOf, drawn);
+    }
+  };
+  refreshTaskTags();
   const caret = createCaret(container, element, options.typingArea);
   const images =
     options.images === undefined
@@ -413,7 +472,8 @@ export const mountEditor = (
     };
     if (
       comparePositions(anchor, outside.anchor) === 0 &&
-      comparePositions(focus, outside.focus) === 0
+      comparePositions(focus, outside.focus) === 0 &&
+      !isPastTag()
     ) {
       selectionMoved();
       return;
@@ -461,6 +521,7 @@ export const mountEditor = (
     pressing = false;
     foldedOnto = undefined;
     const drawn = renderChange(element, state.note, redraw);
+    refreshTaskTags(drawn);
     folds = foldsAfter(folds, state.note, change);
     showFolds(element, folds);
     images.sync();
@@ -506,12 +567,18 @@ export const mountEditor = (
     if (changed) textChanged();
   };
 
+  /** Shows the selection after an edit from outside: writing the DOM selection would take the focus from wherever it is. */
+  const showWhereverFocused = () => {
+    if (element.contains(document.activeElement)) showSelection();
+    else showSource();
+  };
+
   /** Edits from outside waiting for a composition to end. */
-  const waiting: ((text: string) => readonly Replacement[])[] = [];
+  const waiting: (() => void)[] = [];
 
   const replace = (replacementsFor: (text: string) => readonly Replacement[]) => {
     if (composition !== undefined) {
-      waiting.push(replacementsFor);
+      waiting.push(() => replace(replacementsFor));
       return;
     }
     const replacements = replacementsFor(serializeNoteText(state.note));
@@ -520,12 +587,64 @@ export const mountEditor = (
     const edit = replaceRanges(before, replacements);
     history = recordEdit(history, before, edit, "alone", performance.now());
     state = edit.state;
-    // Writing the DOM selection would take the focus from wherever it is.
-    drawChange(edit.change, () => {
-      if (element.contains(document.activeElement)) showSelection();
-      else showSource();
-    });
+    drawChange(edit.change, showWhereverFocused);
     textChanged();
+  };
+
+  const linkLine = (line: number, id: string | undefined) => {
+    const before = syncedState();
+    const edit = linkTask(before, line, id);
+    if (!changesText(before, edit)) return;
+    history = recordEdit(history, before, edit, "alone", performance.now());
+    state = edit.state;
+    drawChange(edit.change, showWhereverFocused);
+    textChanged();
+  };
+
+  /** The line being typed on: the caret's, while the editor has the focus. */
+  const typingLine = ({ selection } = state): number | undefined =>
+    element.contains(document.activeElement) ? selection.focus.line : undefined;
+
+  const alignTaskLines = (align: AlignTaskLines) => {
+    if (composition !== undefined) {
+      waiting.push(() => alignTaskLines(align));
+      return;
+    }
+    const before = syncedState();
+    const typing = typingLine(before);
+    const changes = align(before.note, new Set(typing === undefined ? [] : [typing]));
+    if (changes.length === 0) return;
+    const edit = setTaskLines(before, changes);
+    history = withLineReplaced(history, edit.replaced);
+    state = edit.state;
+    drawChange(edit.change, showWhereverFocused);
+    textChanged();
+  };
+
+  const lineLeftListeners = new Set<() => void>();
+  let lastTypingLine: number | undefined;
+  const tellLineLeft = () => {
+    // Drawing while the pointer places the caret would move the text under it.
+    if (composition !== undefined || pressing) return;
+    const now = typingLine();
+    if (now === lastTypingLine) return;
+    const left = lastTypingLine !== undefined;
+    lastTypingLine = now;
+    if (left) for (const listener of lineLeftListeners) listener();
+  };
+
+  /** The tag after the caret's line, with the line. */
+  const tagAtCaret = () => {
+    const { line } = state.selection.focus;
+    const tag = tagOfLine(lineElementsOf(element)[line]);
+    return tag === undefined ? undefined : { line, tag };
+  };
+
+  const chooseTask = (): boolean => {
+    const at = composition === undefined ? tagAtCaret() : undefined;
+    if (at === undefined || tasks === undefined) return false;
+    tasks.choose(at.line, at.tag, false);
+    return true;
   };
 
   /** Undo or redo: back to the state before or after a step, scrolled to its caret. */
@@ -544,6 +663,8 @@ export const mountEditor = (
     });
     // Only steps that changed the text are kept, so moving through one always does.
     textChanged();
+    const { taskLink } = moved.edit;
+    if (taskLink !== undefined) tasks?.linkMoved(taskLink.id, taskLink.linked);
   };
 
   /** Who waits for the editor to handle its next selectionchange or composition end. */
@@ -589,6 +710,21 @@ export const mountEditor = (
     return selection === undefined ? state : setSelection(state, selection);
   };
 
+  /** Whether the tag after a line is between two places next to each other: the browser would stop at it. */
+  const crossesTag = (a: Position, b: Position): boolean =>
+    a.line !== b.line && tagOfLine(lineElementsOf(element)[Math.min(a.line, b.line)]) !== undefined;
+
+  /**
+   * Whether the browser put the caret past the tag after a line, where an IME
+   * would compose, or in it, as End does in Firefox, where the text of an IME
+   * would be lost.
+   */
+  const isPastTag = (): boolean => {
+    const node = document.getSelection()?.focusNode;
+    if (!(node instanceof Element) || !element.contains(node)) return false;
+    return tagOfLine(node) !== undefined || node.classList.contains(TASK_TAG_CLASS);
+  };
+
   /**
    * Where one character left or right of `focus` is, when that is in folded
    * content: past all of it, at the end of the title or the start of the line
@@ -630,7 +766,7 @@ export const mountEditor = (
     const inHanging = stepInHangingText(state.note, focus, backward ? "backward" : "forward");
     if (inHanging !== undefined) return inHanging;
     const next = backward ? positionBefore(state.note, focus) : positionAfter(state.note, focus);
-    return touchesHiddenSource(element, next) ? next : undefined;
+    return touchesHiddenSource(element, next) || crossesTag(focus, next) ? next : undefined;
   };
 
   /** Whether ↑ from `selection` leaves the editor: a caret on the note's first visual row. */
@@ -674,6 +810,10 @@ export const mountEditor = (
     selectedText: () => selectedText(syncedState()),
     onSelectAll: () => select(selectAll(state).selection),
     indentsItems: () => indentsItems(syncedState()),
+    onChooseTask: () => {
+      state = syncedState();
+      return chooseTask();
+    },
     onMotion,
     onDragPastHanging: (position) => {
       const { anchor, focus } = syncedState().selection;
@@ -689,11 +829,15 @@ export const mountEditor = (
       foldedOnto = undefined;
       // A press that was taken over (Cmd+click on a link) may leave the
       // selection outside the editor: then there is nothing to show.
-      if (composition !== undefined || readDomSelection(element) === undefined) return;
+      if (composition !== undefined || readDomSelection(element) === undefined) {
+        tellLineLeft();
+        return;
+      }
       state = syncedState();
       settleSelection();
       followIfTyped(false);
       checkAfterInput([]);
+      tellLineLeft();
     },
     onMarkerPress: (position, extend) => {
       // A task's box only checks or unchecks it: the caret and the focus stay where they are.
@@ -724,6 +868,7 @@ export const mountEditor = (
         followIfTyped(!pressedLast);
         followsCompositionEnd = false;
       }
+      tellLineLeft();
       handled();
     },
     onCompositionStart: () => {
@@ -754,7 +899,10 @@ export const mountEditor = (
       drawChange(ended.edit.change, () => showSelection(changed), ended.redraw);
       followIfTyped(followsCompositionEnd);
       if (changed) textChanged();
-      for (const replacementsFor of waiting.splice(0)) replace(replacementsFor);
+      // Left as they were while it lasted.
+      refreshTaskTags();
+      for (const run of waiting.splice(0)) run();
+      tellLineLeft();
       handled();
     },
   });
@@ -771,6 +919,10 @@ export const mountEditor = (
     select({ anchor: urlEnd, focus: urlEnd });
   });
   const onFocusChange = () => caret.update();
+  const onBlur = () => {
+    caret.update();
+    tellLineLeft();
+  };
   /**
    * Whether a mouse button, any of them, is going down on the editor: the
    * focus this brings comes before the browser is done with the mousedown.
@@ -782,9 +934,10 @@ export const mountEditor = (
   const onFocus = () => {
     if (mouseGoingDown || element.matches(":active")) caret.update();
     else showSelection();
+    tellLineLeft();
   };
   element.addEventListener("focus", onFocus);
-  element.addEventListener("blur", onFocusChange);
+  element.addEventListener("blur", onBlur);
   const onPress = () => {
     pressedLast = true;
   };
@@ -804,6 +957,9 @@ export const mountEditor = (
   // A code block scrolling sideways moves the text under the caret.
   element.addEventListener("scroll", onFocusChange, { capture: true });
 
+  /** The tag after a line `target` is, if it is one. */
+  const taskTagOf = (target: EventTarget | null): HTMLElement | null =>
+    target instanceof Element ? target.closest<HTMLElement>(`.${TASK_TAG_CLASS}`) : null;
   /** The copy button `target` is, if it is one. */
   const copyButtonOf = (target: EventTarget | null): Element | null =>
     target instanceof Element ? target.closest(`.${CODE_COPY_CLASS}`) : null;
@@ -826,7 +982,18 @@ export const mountEditor = (
     element.focus({ preventScroll: true });
     select(caretAt(line, lineText(state.note, line).length));
   };
+  const lineOfTaskTag = (tag: HTMLElement): number | undefined => {
+    const line = lineElementsOf(element).findIndex((candidate) => candidate.contains(tag));
+    return line === -1 ? undefined : line;
+  };
   const onClick = (event: MouseEvent) => {
+    const tag = taskTagOf(event.target);
+    const tagged = tag === null ? undefined : lineOfTaskTag(tag);
+    if (tag !== null && tagged !== undefined && composition === undefined) {
+      // A click a screen reader makes counts no presses.
+      tasks?.choose(tagged, tag, event.detail > 0);
+      return;
+    }
     if (event.target instanceof Element && event.target.closest(`.${CALLOUT_TOGGLE_CLASS}`)) {
       const title = calloutToggledAt(element, event.target);
       if (title !== undefined) void pressCallout(title);
@@ -858,6 +1025,16 @@ export const mountEditor = (
     text: () => serializeNoteText(state.note),
     select,
     replace,
+    linkTask: linkLine,
+    alignTaskLines,
+    onLineLeft: (listener) => {
+      lineLeftListeners.add(listener);
+      return () => lineLeftListeners.delete(listener);
+    },
+    refreshTaskTags: () => refreshTaskTags(),
+    lineOfTaskTag,
+    canChooseTask: () => composition === undefined && tagAtCaret() !== undefined,
+    chooseTask,
     onTextChange: (listener) => {
       textListeners.add(listener);
       return () => textListeners.delete(listener);
@@ -882,7 +1059,7 @@ export const mountEditor = (
       detachTapping();
       detachLinkPreview();
       element.removeEventListener("focus", onFocus);
-      element.removeEventListener("blur", onFocusChange);
+      element.removeEventListener("blur", onBlur);
       element.removeEventListener("mousedown", onPress, { capture: true });
       element.removeEventListener("keydown", onKey, { capture: true });
       element.removeEventListener("keyup", onKeyUp);
@@ -892,6 +1069,7 @@ export const mountEditor = (
       element.removeEventListener("click", onClick);
       caret.destroy();
       textListeners.clear();
+      lineLeftListeners.clear();
       container.remove();
     },
   };

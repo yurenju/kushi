@@ -192,6 +192,15 @@
   min-inline-size: 216px;
 }
 
+/* From the end of a line of the note, which may be anywhere across the text. */
+.line-task-menu {
+  position-area: block-end span-inline-end;
+
+  &:focus {
+    outline: none;
+  }
+}
+
 /* 選日期…: a date field in the menu's place. */
 .day-field {
   display: flex;

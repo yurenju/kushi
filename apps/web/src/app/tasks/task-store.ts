@@ -12,6 +12,7 @@ import {
   type Task,
   type TaskEdit,
   taskStorePath,
+  type TaskStatus,
   type TasksFile,
   UnreadableTasksFile,
   writeTasksFile,
@@ -53,12 +54,15 @@ export type TaskStore = {
   /** Reads the file, or reads it again if something else changed it. Resolves once `getSnapshot` tells. */
   readonly read: () => Promise<void>;
   /**
-   * Adds an open task. False when it was not: the title is blank, or the
-   * tasks cannot be changed. One added before the file was read waits for it.
+   * Adds a task, open unless told otherwise, and returns its ID. Undefined
+   * when it was not added: the title is blank, or the tasks cannot be
+   * changed. One added before the file was read waits for it.
    */
-  readonly add: (title: string, day: Day | null) => boolean;
+  readonly add: (title: string, day: Day | null, status?: TaskStatus) => string | undefined;
   /** Edits a task (`changeTask`): title, status, day, deleted. False when the tasks cannot be changed. */
   readonly change: (id: string, edit: TaskEdit) => boolean;
+  /** Whether the file has the task `id` as it is here, no change of it waiting to be written. */
+  readonly isSaved: (id: string) => boolean;
   /** Writes at once what is not written yet, for the moments that cannot wait. */
   readonly flush: () => Promise<void>;
 };
@@ -277,8 +281,11 @@ export const createTaskStore = (options: {
       saving = save();
       const saved = await saving;
       saving = undefined;
-      if (saved) notices.dismiss(NOT_SAVED);
-      else sayNotSaved();
+      if (saved) {
+        notices.dismiss(NOT_SAVED);
+        // The tasks are the same, but written now (`isSaved`).
+        show({ file: shown.file });
+      } else sayNotSaved();
       return saved;
     },
   });
@@ -302,21 +309,22 @@ export const createTaskStore = (options: {
       return () => listeners.delete(listener);
     },
     read,
-    add: (raw, day) => {
+    add: (raw, day, status = "open") => {
       const title = cleanTitle(raw);
-      if (title === undefined || !changeable()) return false;
+      if (title === undefined || !changeable()) return undefined;
       const id = `t-${crypto.randomUUID()}`;
-      const file = addTask(shown.file, { id, title, day }, stamp());
+      const file = addTask(shown.file, { id, title, day, status }, stamp());
       const added = file.tasks.filter((task) => task.id === id);
       shown = { ...shown, added: [...shown.added, ...added] };
       changed(id, file);
-      return true;
+      return id;
     },
     change: (id, edit) => {
       if (!changeable()) return false;
       changed(id, changeTask(shown.file, id, edit, stamp()));
       return true;
     },
+    isSaved: (id) => !unsaved.has(id),
     flush: tracked.flush,
   };
 };

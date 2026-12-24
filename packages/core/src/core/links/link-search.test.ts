@@ -181,9 +181,9 @@ describe("link suggestions", () => {
   });
 });
 
-describe("a search of notes only (the quick switcher)", () => {
+describe("a search of what Kushi can open (the quick switcher)", () => {
   const searchNotes = (paths: readonly string[], query: string): string[] =>
-    createLinkSearch(vaultFilesOf(treeOf(paths)), { notesOnly: true })
+    createLinkSearch(vaultFilesOf(treeOf(paths)), { openableOnly: true })
       .search(query)
       .map((suggestion) => suggestion.target.path);
 
@@ -193,6 +193,16 @@ describe("a search of notes only (the quick switcher)", () => {
     expect(searchNotes(paths, "")).toEqual(["日記/散步.md", "散步.md"]);
     expect(searchNotes(paths, "散步")).toEqual(["日記/散步.md", "散步.md"]);
     expect(searchNotes(paths, "附件")).toEqual([]);
+  });
+
+  test("lists a canvas too, told from a note by its extension", () => {
+    const openable = createLinkSearch(
+      vaultFilesOf(treeOf(["散步.md", "散步.canvas", "散步.png"])),
+      {
+        openableOnly: true,
+      },
+    );
+    expect(openable.search("散步").map(({ name }) => name.text)).toEqual(["散步", "散步.canvas"]);
   });
 
   test("matches and ranks the way the link suggestions do", () => {
@@ -218,7 +228,7 @@ describe("a search of notes only (the quick switcher)", () => {
   test("a longer query narrows what the shorter one found, still notes only", () => {
     const notes = createLinkSearch(
       vaultFilesOf(treeOf(["會議.png", "會議記錄.md", "會議記錄.png"])),
-      { notesOnly: true },
+      { openableOnly: true },
     );
     const paths = (query: string) => notes.search(query).map((found) => found.target.path);
     expect(paths("會")).toEqual(["會議記錄.md"]);

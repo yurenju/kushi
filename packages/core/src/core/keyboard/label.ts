@@ -7,6 +7,10 @@ const codeLabels: Readonly<Record<string, string>> = {
   Backslash: "\\",
   // Only bound on Apple platforms, whose keycap and menus show ⌫.
   Backspace: "⌫",
+  Digit1: "1",
+  // As it is said, ⌘+, though the key alone types =.
+  Equal: "+",
+  Minus: "-",
   Slash: "/",
   Space: "Space",
 };

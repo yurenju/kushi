@@ -1,4 +1,5 @@
 export {
+  holdsCommandKey,
   isCommandKeyOnly,
   isComposition,
   type KeyPress,

@@ -1,7 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type FolderContents, folderContents } from "@kushi/core/core/note-list/index.ts";
-import { folderOf, foldersTo, nameOf, type NotePath } from "@kushi/core/core/vault/index.ts";
+import {
+  canOpen,
+  folderOf,
+  foldersTo,
+  nameOf,
+  type NotePath,
+} from "@kushi/core/core/vault/index.ts";
 import { FileName } from "../vault/file-name.tsx";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { isCompositionEvent } from "../../editor/view/index.ts";
@@ -24,8 +30,8 @@ const nearestThere = (
 /**
  * What the menu of a folder in the breadcrumb shows (Menu in
  * docs/design-system.md): what is right in `folder`, under a line saying so:
- * its folders, its notes, last modified first, then its other files, which
- * cannot be opened. With more files than it lists, a last row says how many
+ * its folders, its notes, last modified first, then its other files, of which
+ * only a canvas (白板) can be opened. With more files than it lists, a last row says how many
  * and goes on to
  * the file tree, or the folder page in the phone layout. A folder chosen takes the place of the one
  * shown, and the line at the top then goes back up, as ← does, as far as
@@ -38,11 +44,11 @@ const nearestThere = (
  */
 export const FolderMenu = (props: {
   readonly folder: NotePath;
-  /** The note open now. */
+  /** The note or the canvas open now. */
   readonly current: NotePath;
   /** Whether it is in a Bottom Sheet, not in a popover. */
   readonly inSheet: boolean;
-  /** A note was chosen; its link opens it. */
+  /** A note or a canvas was chosen; its link opens it. */
   readonly onChoose: () => void;
   /** The last row was chosen: the rest of the files in `folder`, the one listed, are wanted. */
   readonly onBrowse: (folder: NotePath) => void;
@@ -106,6 +112,33 @@ export const FolderMenu = (props: {
     focused.current = undefined;
     if (document.activeElement === document.body) firstItem()?.focus();
   });
+  const fileItem = (file: NotePath) =>
+    canOpen(file) ? (
+      <Link
+        key={file}
+        to="/n/$"
+        params={{ _splat: file }}
+        className="menu-item"
+        role="menuitem"
+        title={nameOf(file)}
+        aria-current={file === props.current ? "page" : undefined}
+        onClick={props.onChoose}
+      >
+        <FileName name={nameOf(file)} />
+      </Link>
+    ) : (
+      // Listed so the menu shows the whole folder; still focusable, as every item that is off.
+      <button
+        key={file}
+        type="button"
+        className="menu-item"
+        role="menuitem"
+        title={nameOf(file)}
+        aria-disabled
+      >
+        <FileName name={nameOf(file)} />
+      </button>
+    );
   return (
     <>
       {parent === undefined && (
@@ -182,33 +215,8 @@ export const FolderMenu = (props: {
             )}
           </button>
         ))}
-        {contents?.notes.map((note) => (
-          <Link
-            key={note}
-            to="/n/$"
-            params={{ _splat: note }}
-            className="menu-item"
-            role="menuitem"
-            title={nameOf(note)}
-            aria-current={note === props.current ? "page" : undefined}
-            onClick={props.onChoose}
-          >
-            <FileName name={nameOf(note)} />
-          </Link>
-        ))}
-        {contents?.otherFiles.map((file) => (
-          // Listed so the menu shows the whole folder; still focusable, as every item that is off.
-          <button
-            key={file}
-            type="button"
-            className="menu-item"
-            role="menuitem"
-            title={nameOf(file)}
-            aria-disabled
-          >
-            <FileName name={nameOf(file)} />
-          </button>
-        ))}
+        {contents?.notes.map(fileItem)}
+        {contents?.otherFiles.map(fileItem)}
         {left !== undefined && (
           <button
             type="button"

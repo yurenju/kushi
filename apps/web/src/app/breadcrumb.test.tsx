@@ -104,13 +104,21 @@ describe("the menu of a folder in the breadcrumb", () => {
     await expect.element(item("第 10 次")).toHaveAttribute("aria-current", "page");
   });
 
-  test("a file that is not a note is off: choosing it does nothing", async () => {
+  test("a canvas opens as a note does", async () => {
     const { router } = await openVaultOf(FILES, "/n/專案/第 2 次.md");
     await userEvent.click(segment("專案"));
-    await expect.element(item("白板.canvas")).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(item("白板.canvas"));
+    await expect.poll(() => addressOf(router)).toBe("/n/專案/白板.canvas");
+    await expect.element(menu()).not.toBeInTheDocument();
+  });
+
+  test("a file Kushi cannot open is off: choosing it does nothing", async () => {
+    const { router } = await openVaultOf([...FILES, "專案/地圖.png"], "/n/專案/第 2 次.md");
+    await userEvent.click(segment("專案"));
+    await expect.element(item("地圖.png")).toHaveAttribute("aria-disabled", "true");
     // Playwright waits for a disabled button to be enabled.
-    await userEvent.click(item("白板.canvas"), { force: true });
-    item("白板.canvas").element().focus();
+    await userEvent.click(item("地圖.png"), { force: true });
+    item("地圖.png").element().focus();
     await userEvent.keyboard("{Enter}");
     await expect.element(menu()).toBeVisible();
     expect(addressOf(router)).toBe("/n/專案/第 2 次.md");

@@ -277,9 +277,9 @@ describe("cards", () => {
 
   test("a card that gets the focus off the screen is brought onto it", () => {
     const away = run(start, wheel(5000, 0));
-    const shown = run(away, { type: "focus", card: "a" });
+    const shown = run(away, { type: "focus", node: "a" });
     expect(shown.view.x).toBeLessThanOrEqual(100);
-    expect(run(start, { type: "focus", card: "a" }).view).toEqual(start.view);
+    expect(run(start, { type: "focus", node: "a" }).view).toEqual(start.view);
   });
 
   test("the canvas read again keeps the view and what is still selected", () => {

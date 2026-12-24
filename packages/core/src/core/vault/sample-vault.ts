@@ -1,3 +1,4 @@
+import { SAMPLE_CANVAS, SAMPLE_CANVAS_PATH } from "./sample-canvas.ts";
 import { createMemoryVault, type FileContent, type MemoryVault } from "./memory-vault.ts";
 import { COFFEE_BEANS_JPG, COFFEE_CUP_PNG, STEAM_GIF } from "./sample-images.ts";
 
@@ -172,6 +173,7 @@ const SAMPLE_FILES: readonly (readonly [
   ["日記/2026-12-11.md", "# 2026-12-11\n", 0, 0],
   ["專案/Kushi/設計.md", "# 設計\n\n一切從筆記出發。\n", 4, 0],
   ["專案/Kushi/白板.canvas", "{}", 4, 0],
+  [SAMPLE_CANVAS_PATH, SAMPLE_CANVAS, 3, 0],
   ["專案/讀書會/第 2 次.md", "# 第 2 次\n", 200, 0],
   ["專案/讀書會/第 10 次.md", "# 第 10 次\n", 10, 0],
   ["附件/咖啡豆.jpg", COFFEE_BEANS_JPG, 1, 0],

@@ -10,6 +10,7 @@ import type { MemoryServerSeed } from "@kushi/core/sync/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { decodeUtf8, encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import { askToDelete, deleteEntry, dialog, dialogButton, pressDelete } from "./delete-testing.ts";
+import { canvasSnapshot } from "./canvas/snapshot.ts";
 import {
   addressOf,
   chooseInVaultMenu,
@@ -151,6 +152,66 @@ const foldersOn = async (server: FakeKushiServer) => {
   if (listed._tag === "Err") return [];
   return listed.value.entries.flatMap((entry) => (entry.kind === "folder" ? [entry.path] : []));
 };
+
+describe("a canvas on a Kushi server", () => {
+  const BOARD = JSON.stringify({
+    nodes: [
+      { id: "note", type: "file", x: 0, y: 0, width: 200, height: 100, file: "a.md" },
+      { id: "picture", type: "file", x: 300, y: 0, width: 200, height: 100, file: "圖.svg" },
+    ],
+  });
+  const withCanvas: Readonly<Record<string, MemoryServerSeed>> = {
+    日記本: {
+      files: {
+        "a.md": "# 甲\n",
+        "板.canvas": BOARD,
+        "沒開過.canvas": BOARD,
+        "圖.svg": '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>',
+      },
+    },
+  };
+  const contents = () => canvasSnapshot().cards.map(({ id, content }) => [id, content]);
+  const pane = page.getByRole("region", { name: /^白板/ });
+
+  test("opens offline once it was seen, its images coming back with the connection", async () => {
+    const server = fakeKushiServer({ vaults: withCanvas });
+    const device = newDevice();
+    await signIn(server, device, "/n/板.canvas");
+    await expect.element(pane).toBeVisible();
+    await expect.poll(contents).toEqual([
+      ["note", "unread"],
+      ["picture", "shown"],
+    ]);
+    // A card shows only the note's name: its text is not asked for.
+    expect(server.reads()).not.toContain("a.md");
+    goOffline(server);
+    await comeBack(server, device, "/n/板.canvas");
+    await expect.element(pane).toBeVisible();
+    await expect.poll(contents).toEqual([
+      ["note", "unread"],
+      ["picture", "offline"],
+    ]);
+    await expect.element(page.getByText("離線時無法顯示這張圖片。")).toBeVisible();
+    goOnline(server);
+    await expect.poll(contents).toEqual([
+      ["note", "unread"],
+      ["picture", "shown"],
+    ]);
+  });
+
+  test("never seen on this device, it says why it does not open offline, and opens once it can", async () => {
+    const server = fakeKushiServer({ vaults: withCanvas });
+    const device = newDevice();
+    await signIn(server, device);
+    await expect.element(row("a")).toBeVisible();
+    goOffline(server);
+    await comeBack(server, device, "/n/沒開過.canvas");
+    await expect.element(page.getByRole("heading", { name: "打不開這個白板。" })).toBeVisible();
+    await expect.element(page.getByText("離線時只能打開在這台裝置看過的白板。")).toBeVisible();
+    goOnline(server);
+    await expect.element(pane).toBeVisible();
+  });
+});
 
 describe("offline on a Kushi server", () => {
   test("an edit made offline is sent once the server can be reached again", async () => {

@@ -3,6 +3,7 @@ import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useStat
 import { type Day, isDay } from "@kushi/core/core/tasks/index.ts";
 import {
   type InvalidNotePath,
+  isCanvas,
   isNote,
   type NoteFile,
   type NotePath,
@@ -12,22 +13,20 @@ import {
 import type { AutosaveGroup } from "@kushi/core/core/saving/index.ts";
 import { err, gen, match, ok, type Result, unreachable } from "@kushi/core/lib/result/index.ts";
 import { afterPaint } from "../vault/after-paint.ts";
+import { CanvasPage } from "../canvas/canvas-page.tsx";
 import { DayPage } from "../vault/day-page.tsx";
 import { type Moves, useMoves } from "../vault/moves.ts";
+import { NoNote, NotThere } from "../vault/no-note.tsx";
 import { NoteEditor } from "../vault/note-editor.tsx";
 import { NoteHead } from "../vault/note-head.tsx";
 import type { NoteNameHandle } from "../vault/note-name.tsx";
+import { openFile } from "../vault/open-file.ts";
 import { useRecentNotes } from "../vault/recent-notes.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { useDailyNoteDay } from "../vault/use-daily-note-day.ts";
 import { useVault } from "../vault/vault-context.ts";
-import { useRemoteStatus } from "../vault/remote-status.ts";
-import { useHeadingFocus } from "../shell/page-focus.ts";
-import { inPhoneLayout } from "../shell/phone-layout.ts";
-import { reasonLabel } from "../shell/sync-state.ts";
-import type { UnsyncedFile } from "@kushi/core/sync/index.ts";
 import { failureOf, fileAt, type Operation } from "@kushi/core/sync/diagnostics/index.ts";
-import { remoteOf, vaultIn } from "../../adapters/remote-vault.ts";
+import { remoteOf } from "../../adapters/remote-vault.ts";
 import { sizeFor, useRecorder } from "../vault/recording.ts";
 
 class NotANote {
@@ -42,13 +41,7 @@ const noteToOpen = (raw: string): Result<NotePath, InvalidNotePath | NotANote> =
     Err: ({ error }) => err(error),
   });
 
-/**
- * Reads the note the address names, once the notes being left are written,
- * so it reads what was just typed in them. In the phone layout, where
- * folders are moved from pages of their own and back leads to the notes
- * before them, a note no longer there that Kushi moved is read where it is
- * now (`moved`); a computer says it is not there.
- */
+/** Reads the note the address names (`openFile`). */
 const openNote = (
   vault: Vault,
   autosaves: AutosaveGroup,
@@ -58,18 +51,7 @@ const openNote = (
 ) =>
   gen(async function* () {
     const path = yield* noteToOpen(raw);
-    operation.step("save");
-    await autosaves.flush();
-    operation.step("read");
-    const reading = vaultIn(vault, operation.id);
-    const read = await reading.readNote(path);
-    if (read._tag === "Err" && read.error._tag === "FileNotFound" && inPhoneLayout()) {
-      for (const place of moves.placesOf(path)) {
-        const there = await reading.readNote(place);
-        if (there._tag === "Ok") return { path: place, file: there.value, moved: true };
-      }
-    }
-    return { path, file: yield* read, moved: false };
+    return yield* await openFile(vault, autosaves, moves, path, operation);
   });
 
 type Loaded =
@@ -82,36 +64,6 @@ type Loaded =
     }
   | { readonly _tag: "NotFound" }
   | { readonly _tag: "Unreadable" };
-
-/**
- * A file the sync to the folder on this computer left out for being too
- * large, opened: it is only in that folder, and other devices do not see it.
- */
-const OnlyOnThisComputer = (props: { readonly file: UnsyncedFile; readonly folder: string }) => {
-  const heading = useHeadingFocus<HTMLHeadingElement>();
-  return (
-    <div className="main-hint main-hint-file">
-      <h1 ref={heading} className="main-hint-name">
-        {props.file.path.split("/").at(-1)}
-      </h1>
-      <p>
-        {reasonLabel(props.file.reason)}，沒有同步到伺服器。
-        <br />
-        只在這台電腦上的「{props.folder}」目錄裡，別的裝置看不到。
-      </p>
-    </div>
-  );
-};
-
-/** What the page says in the note's place when it cannot be opened: the page's heading. */
-const NoNote = (props: { readonly children: string }) => {
-  const heading = useHeadingFocus<HTMLHeadingElement>();
-  return (
-    <div className="main-hint">
-      <h1 ref={heading}>{props.children}</h1>
-    </div>
-  );
-};
 
 /** How reading the note an address names went. */
 type ReadAt = { readonly raw: string; readonly opened: boolean };
@@ -128,7 +80,6 @@ const NotePage = (props: {
   const recentNotes = useRecentNotes();
   const moves = useMoves();
   const router = useRouter();
-  const remote = useRemoteStatus(vault);
   const recorder = useRecorder();
   const { startup } = Route.useRouteContext();
   const { raw, onRead, name } = props;
@@ -218,15 +169,12 @@ const NotePage = (props: {
           onShown={state.onShown}
         />
       );
-    case "NotFound": {
-      const tooLarge = remote?.unsynced?.find(
-        (file) => file.path === raw && file.reason._tag === "TooLarge",
+    case "NotFound":
+      return (
+        <NotThere key={raw} path={raw}>
+          找不到筆記
+        </NotThere>
       );
-      if (tooLarge !== undefined && remote?.localFolder !== undefined) {
-        return <OnlyOnThisComputer file={tooLarge} folder={remote.localFolder} />;
-      }
-      return <NoNote key={raw}>找不到筆記</NoNote>;
-    }
     case "Unreadable":
       return <NoNote key={raw}>打不開這篇筆記。</NoNote>;
     default:
@@ -235,11 +183,13 @@ const NotePage = (props: {
 };
 
 /**
- * What `/n/…` and `/day/…` show: a note, or a day with no daily note yet.
+ * What `/n/…` and `/day/…` show: a note, a canvas (白板), or a day with no
+ * daily note yet.
  * One component for both addresses, so that the editor a note was made in
  * stays as it is while the address becomes the note's.
  */
 const NoteOrDay = (): ReactNode => {
+  const { startup } = Route.useRouteContext();
   const raw = useMatch({
     from: "/_note/n/$",
     shouldThrow: false,
@@ -285,6 +235,9 @@ const NoteOrDay = (): ReactNode => {
 
   if (day !== undefined && !isDay(day)) return <NoNote key={day}>找不到筆記</NoNote>;
   if (day === undefined && raw === undefined) return null;
+  if (day === undefined && raw !== undefined && isCanvas(raw)) {
+    return <CanvasPage key={raw} raw={raw} startup={startup} />;
+  }
   const madeAt = made?.day === day ? made?.path : undefined;
   const opened = read !== undefined && read.raw === raw ? read.opened : undefined;
   // The name of a daily note does not wait for its text, for what is beside it is to stay (`NoteHead`).

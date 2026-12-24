@@ -10,15 +10,14 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
+  canOpen,
   childPath,
   entriesIn,
   folderAt,
   folderOf,
-  isNote,
   nameOf,
   type NotePath,
   type VaultEntry,
-  withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
 import { ChevronRightIcon, FolderIcon, MoreIcon } from "../icons.tsx";
 import { ItemsMenuButton } from "../shell/menu-button.tsx";
@@ -127,10 +126,12 @@ const Row = (props: { readonly entry: VaultEntry }) => {
       </Link>
     );
   }
-  if (isNote(path)) {
+  if (canOpen(path)) {
     return (
       <Link to="/n/$" params={{ _splat: path }} className="folder-page-row" data-entry-path={path}>
-        <span className="folder-page-name">{withoutNoteExtension(name)}</span>
+        <span className="folder-page-name">
+          <FileName name={name} />
+        </span>
       </Link>
     );
   }

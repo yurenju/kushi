@@ -10,7 +10,7 @@
 import { unreachable } from "../../lib/result/index.ts";
 import { type Canvas, isCard } from "./canvas-file.ts";
 import { boundsOf, distance, type Point, type Size } from "./geometry.ts";
-import { cardAt, cardById } from "./on-canvas.ts";
+import { cardAt, nodeById } from "./on-canvas.ts";
 import {
   fitView,
   limitedZoom,
@@ -69,8 +69,8 @@ export type CanvasEvent =
     })
   /** A key pressed on the canvas, or its button; `card` has the focus. */
   | (Told & { readonly type: "key"; readonly key: CanvasKey; readonly card: string | undefined })
-  /** The keyboard brought the focus to `card`. */
-  | { readonly type: "focus"; readonly card: string }
+  /** The keyboard brought the focus to a card or a group. */
+  | { readonly type: "focus"; readonly node: string }
   /** Time goes on while the view is on its way (`flight`). */
   | { readonly type: "tick"; readonly time: number }
   | { readonly type: "resize"; readonly size: Size }
@@ -134,7 +134,7 @@ const WHEEL_ZOOM_MOST = 80;
 /** What a line of a wheel that counts lines is worth. */
 const LINE_PIXELS = 30;
 
-/** The room left around a card brought onto the screen. */
+/** The room left around a card or a group brought onto the screen. */
 const REVEAL_MARGIN = 24;
 
 const IDLE: Gesture = { kind: "idle" };
@@ -372,9 +372,9 @@ const ticked = (state: CanvasState, time: number): CanvasState => {
 };
 
 const focused = (state: CanvasState, id: string): CanvasState => {
-  const card = cardById(state.canvas, id);
-  if (card === undefined) return state;
-  return withView(state, revealing(state.view, state.size, card.rect, REVEAL_MARGIN));
+  const node = nodeById(state.canvas, id);
+  if (node === undefined) return state;
+  return withView(state, revealing(state.view, state.size, node.rect, REVEAL_MARGIN));
 };
 
 const readAgain = (state: CanvasState, canvas: Canvas): CanvasState => {
@@ -401,7 +401,7 @@ export const stepCanvas = (before: CanvasState, event: CanvasEvent): CanvasState
     case "key":
       return pressedKey(state, event);
     case "focus":
-      return focused(state, event.card);
+      return focused(state, event.node);
     case "tick":
       return ticked(state, event.time);
     case "resize":

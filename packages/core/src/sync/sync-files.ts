@@ -54,13 +54,11 @@ import type { NEEDS_FULL_SYNC_REASONS } from "./diagnostics/kinds/sync.ts";
 import { sendReports } from "./reports.ts";
 import { noSyncRun, type SyncRun } from "./sync-log.ts";
 import {
-  type HashContent,
-  type KeepSent,
   noSentChanges,
   isSent,
   recordingSent,
   recordOfSent,
-  type SentChanges,
+  type SentOptions,
   type ToSend,
 } from "./sent-changes.ts";
 
@@ -76,7 +74,8 @@ export class NeedsFullSync {
   ) {}
 }
 
-export type SyncFilesOptions = {
+/** `sent` is what `state` does not hold. */
+export type SyncFilesOptions = SentOptions & {
   readonly local: LocalFolder;
   readonly remote: ServerVault;
   /** Where the folder's last sync left off, read anew under the sync's lock. */
@@ -92,12 +91,6 @@ export type SyncFilesOptions = {
   readonly deleted: ReadonlyMap<string, NotePath>;
   /** The size limits a file is held to before it is sent; every deployment's by default. */
   readonly limits?: SizeLimits;
-  /** What this device sent and `state` does not hold; this notes what it sends too, until the state is kept. */
-  readonly sent?: SentChanges;
-  /** As in `MirrorOptions`: called before the first change goes out. */
-  readonly keepSent?: KeepSent;
-  /** As in `MirrorOptions`. */
-  readonly hashOf?: HashContent;
   /** Told how the sync goes, for the Diagnostic Log. The caller started it, and ends it. */
   readonly run?: SyncRun;
 };

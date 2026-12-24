@@ -71,12 +71,12 @@ export {
   addSent,
   dropExpired,
   forgetSent,
-  type KeepSent,
-  LOCAL_SENT_PATH,
   noSentChanges,
   parseSentChanges,
+  type ReadonlySentChanges,
   type SentChanges,
   sentChangesText,
+  type SentOptions,
 } from "./sent-changes.ts";
 export {
   createSyncLog,

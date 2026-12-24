@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { err, match, panic, unreachable } from "../lib/result/index.ts";
+import { err, match, ok, panic, unreachable } from "../lib/result/index.ts";
 import { decodeUtf8, encodeUtf8 } from "../lib/utf8/index.ts";
 import { AlreadyExists, isWithin, type NotePath, parseNotePath } from "../core/vault/index.ts";
 import { CannotHoldName } from "./local-folder.ts";
@@ -900,6 +900,7 @@ const keepingSent = () => {
     kept: texts,
     keepSent: async (sent: Parameters<KeepSent>[0]) => {
       texts.push(sentChangesText(sent));
+      return ok(undefined);
     },
     /** What a sync from `base` finds kept. */
     keptSent: (base: MirrorBase) => {
@@ -1201,6 +1202,28 @@ describe("what is kept of what a sync sends", () => {
     );
   });
 
+  test("is written once with the conflict copies too, however many files are in conflict", async () => {
+    const many = Array.from({ length: 30 }, (_, nth) => `${nth}.md`);
+    const { memory, local, base } = await synced(
+      Object.fromEntries(many.map((raw) => [raw, "v0"])),
+    );
+    for (const raw of many) {
+      await put(local, raw, `${raw} 這裡的`);
+      await writeOnServer(memory, raw, `${raw} 手機的`);
+    }
+    for (const raw of many) await put(local, `新/${raw}`, `${raw} 新的`);
+    const { kept, keepSent, keptSent } = keepingSent();
+
+    const { conflictCopies } = await sync(local, memory, base, { keepSent });
+
+    expect(conflictCopies).toHaveLength(30);
+    expect(kept).toHaveLength(1);
+    expect([...keptSent(base).keys()].toSorted()).toEqual(
+      [...conflictCopies, ...many.map((raw) => `新/${raw}`)].toSorted(),
+    );
+    expect(await serverFiles(memory)).toEqual(local.files());
+  });
+
   test("is not written when nothing is sent", async () => {
     const { memory, local, base } = await synced({ "a.md": "v0", "b.md": "乙" });
     await writeOnServer(memory, "a.md", "theirs");
@@ -1296,6 +1319,52 @@ describe("what is kept of what a sync sends", () => {
     await sync(local, memory, base, { sent: keptSent(base) });
 
     expect(Object.values(local.files())).toEqual(expect.arrayContaining(["theirs", "v1"]));
+    expect(await serverFiles(memory)).toEqual(local.files());
+  });
+
+  test("has a file again that could not be replaced, though Kushi closed right after", async () => {
+    const { memory, local, base } = await synced({ "a.md": "v0" });
+    const { keepSent, keptSent } = keepingSent();
+    const lost: ServerVault = {
+      ...memory,
+      write: async (...args) => {
+        await memory.write(...args);
+        return err(new ServerUnreachable("no answer"));
+      },
+    };
+    await put(local, "a.md", "v1");
+    await syncMirror({ local, remote: lost, base, now: () => AT, keepSent });
+    await writeOnServer(memory, "a.md", "theirs");
+    await put(local, "a.md", "v2");
+    await put(local, "z.md", "z");
+    // Changed back by another program, just as the sync is to replace it.
+    const changing: MemoryLocalFolder = {
+      ...local,
+      write: async (at, ...rest) => {
+        if (at === "a.md") await put(local, "a.md", "v0");
+        return local.write(at, ...rest);
+      },
+    };
+    const closed = Promise.withResolvers<"closed">();
+    const closing: ServerVault = {
+      ...memory,
+      create: async (at, ...rest) => {
+        if (at !== "z.md") return memory.create(at, ...rest);
+        closed.resolve("closed");
+        return new Promise<never>(() => undefined);
+      },
+    };
+    const sent = keptSent(base);
+    const now = () => AT;
+    await Promise.race([
+      syncMirror({ local: changing, remote: closing, base, now, sent, keepSent }),
+      closed.promise,
+    ]);
+    expect(local.files()["a.md"]).toBe("v0");
+
+    await sync(local, memory, base, { sent: keptSent(base) });
+
+    expect(Object.values(local.files()).toSorted()).toEqual(["theirs", "v0", "v2", "z"]);
     expect(await serverFiles(memory)).toEqual(local.files());
   });
 });

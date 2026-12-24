@@ -73,6 +73,7 @@ import {
   type Relinked,
   type RequestError,
   type RewrittenNote,
+  type SentOptions,
   type ServerFile,
   type ServerMoveError,
   type ServerVault,
@@ -431,7 +432,13 @@ export const localCopyAdapter = (
   /** The versions on the server of the files both sides hold; only in memory. */
   let known = new Map<string, ServerFile>();
   /** What was sent and the folder's sync state does not hold, by any tab; the folder has it too. */
-  const unkept = keptSent(folder);
+  const unsettled = keptSent(folder);
+  /** The same, as a sync that sends takes it. */
+  const sentOptions: SentOptions = {
+    sent: unsettled.changes,
+    keepSent: unsettled.keep,
+    hashOf: hashNatively,
+  };
   let following: Unsubscribe | undefined;
   /** Where to follow the server from anew: every change before it was handed on, or synced in full. */
   let followedTo: Cursor | undefined;
@@ -490,7 +497,7 @@ export const localCopyAdapter = (
     lastSync = { ...kept, hashes: await readHashCache(folder) };
     // Made again there, a file has another version, even with the same content.
     for (const path of paths) if (kept.base.files[path] === undefined) known.delete(path);
-    forgetSent(unkept.changes, paths);
+    forgetSent(unsettled.changes, paths);
     looks.leftSynced(kept.base, paths);
     tell(paths);
   };
@@ -528,7 +535,7 @@ export const localCopyAdapter = (
         const kept = yield* await state;
         const { base, reports, unsentConflictCopies } = kept;
         await catchUp(kept);
-        await unkept.load(base);
+        await unsettled.load(base);
         const first = nothingSynced({ base });
         if (!first && downloading) {
           downloading = false;
@@ -545,9 +552,7 @@ export const localCopyAdapter = (
           now,
           reports,
           unsentConflictCopies,
-          sent: unkept.changes,
-          keepSent: unkept.keep,
-          hashOf: hashNatively,
+          ...sentOptions,
           folderName: folder.name,
           onProgress: (done: number, total: number) => {
             if (first) {
@@ -558,8 +563,9 @@ export const localCopyAdapter = (
             notify();
           },
         });
-        // Not all it was to send went out.
-        if (mirrored._tag === "Err") await unkept.keep();
+        // Not all it was to send went out: a delete that did not is not to count as sent.
+        // Here and below, that it cannot be written is ignored: `unsettled.changes` still has it.
+        if (mirrored._tag === "Err") await unsettled.keep();
         const report = yield* mirrored;
         run.step("saveState");
         const next: LocalSyncState = {
@@ -576,8 +582,8 @@ export const localCopyAdapter = (
           after = await snapshotOf(opened);
           return readHashCache(folder);
         });
-        settleSent(unkept.changes, report);
-        await unkept.keep();
+        settleSent(unsettled.changes, report);
+        await unsettled.keep();
         known = new Map(report.known);
         // One that changed under the sync was not sent, and waits for the next.
         const missed = new Set(
@@ -618,7 +624,7 @@ export const localCopyAdapter = (
         // Read again each time: another tab or browser may have synced meanwhile.
         const kept = yield* await readSyncState(folder);
         await catchUp(kept);
-        await unkept.load(kept.base);
+        await unsettled.load(kept.base);
         const sending: ReadonlyMap<NotePath, number> = new Map(dirty);
         const synced = await syncFiles({
           local: opened,
@@ -628,9 +634,7 @@ export const localCopyAdapter = (
           known,
           paths: [...sending.keys()],
           deleted: trashed,
-          sent: unkept.changes,
-          keepSent: unkept.keep,
-          hashOf: hashNatively,
+          ...sentOptions,
         });
         const { state: next, settled: paths, rest } = synced;
         run.step("saveState");
@@ -639,8 +643,8 @@ export const localCopyAdapter = (
           const inTrash = paths.flatMap((path) => trashed.get(path) ?? []);
           return opened.rehash([...paths, ...inTrash]);
         });
-        forgetSent(unkept.changes, paths);
-        await unkept.keep();
+        forgetSent(unsettled.changes, paths);
+        await unsettled.keep();
         for (const file of synced.sent) known.set(nfc(file.path), file);
         for (const path of synced.deleted) known.delete(path);
         if (paths.length > 0) {
@@ -740,7 +744,7 @@ export const localCopyAdapter = (
       return false;
     }
     const { value: whole } = opened;
-    await unkept.load(kept.value.base);
+    await unsettled.load(kept.value.base);
     const {
       state: next,
       received: paths,
@@ -752,7 +756,7 @@ export const localCopyAdapter = (
       state: kept.value,
       known,
       changes,
-      sent: unkept.changes,
+      sent: unsettled.changes,
     });
     if (rest._tag === "Err" && rest.error._tag === "NeedsFullSync") {
       fullSyncReason = rest.error.reason;

@@ -2,9 +2,9 @@
 // passes on tests that failed in the last local `pnpm check` though the change
 // at hand did not cause it, so whoever fixes flaky tests later has the
 // evidence. Runs them again on their own; each that passes is recorded on its
-// `flaky` issue (scripts/flaky/decide.ts). One that fails again is not
-// recorded: it is more likely broken than flaky. See docs/agents/testing.md
-// (測試偶爾失敗).
+// `flaky` issue (scripts/flaky/decide.ts), if it has one: only CI opens them.
+// One that fails again is not recorded: it is more likely broken than flaky.
+// See docs/agents/testing.md (測試偶爾失敗).
 import { spawn, spawnSync } from "node:child_process";
 import { readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { spawnPlan } from "../command.ts";
 import { decideObservation } from "./decide.ts";
-import { comment, createIssue, fetchIssues } from "./github.ts";
+import { comment, fetchIssues } from "./github.ts";
 import { parseResults, RESULTS_FILE, type ResultsFile, type RetriedTest } from "./results.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -123,7 +123,10 @@ const main = async (): Promise<void> => {
       {
         test: {
           ...test,
-          errors: test.errors.map((error) => withoutLocalPaths(error, ROOT, homedir())),
+          errors: test.errors.map(({ message, at }) => ({
+            message: withoutLocalPaths(message, ROOT, homedir()),
+            at,
+          })),
         },
         note: withoutLocalPaths(note, ROOT, homedir()),
         branch: git("branch", "--show-current"),
@@ -131,13 +134,17 @@ const main = async (): Promise<void> => {
         changed: changed === "" ? [] : changed.split("\n"),
         finishedAt: results.finishedAt,
         load: results.load,
+        cores: results.cores,
       },
       issues,
     );
-    const url =
-      action._tag === "Comment"
-        ? await comment(action.issue, action.body)
-        : await createIssue(action);
+    if (action === undefined) {
+      process.stdout.write(
+        `Not recorded, it passed on its own but has no flaky issue; name it in your report: ${test.fullName}\n`,
+      );
+      continue;
+    }
+    const url = await comment(action.issue, action.body);
     process.stdout.write(`Recorded: ${test.fullName}\n  ${url}\n`);
   }
 };

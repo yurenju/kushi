@@ -32,7 +32,7 @@ export const filesOf = async (vault: MemoryVault) =>
   filesIn(await treeOf(vault)).map(({ path }) => path);
 
 export const sidebar = () => page.getByRole("complementary");
-export const entry = () => sidebar().getByRole("link", { name: "今天" });
+export const entry = () => sidebar().getByRole("link", { name: /^今天/ });
 export const hint = () => page.getByText(/^還沒有這一天的筆記。/);
 export const editorText = () => document.querySelector(".kushi-editor-text")?.textContent;
 export const notices = () => textsOf(".notice").join("");

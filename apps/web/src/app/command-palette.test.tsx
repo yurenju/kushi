@@ -108,7 +108,7 @@ describe("opening the command palette", () => {
         ["快速切換…", label("⌘O", "Ctrl+O")],
         ["新增筆記"],
         ["新增任務", label("⌘⇧K", "Ctrl+Shift+K")],
-        ["今天"],
+        ["今天", label("⌘⇧D", "Ctrl+Shift+D")],
         ["任務"],
         ["切換筆記庫…"],
         ["標記問題…"],

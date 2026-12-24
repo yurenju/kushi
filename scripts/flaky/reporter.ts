@@ -7,10 +7,25 @@
 // KUSHI_FLAKY_RESULTS writes the file elsewhere.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { loadavg } from "node:os";
-import { dirname, relative } from "node:path";
+import { availableParallelism, loadavg } from "node:os";
+import { dirname, isAbsolute, relative } from "node:path";
 import type { Reporter, TestCase, TestModule, Vitest } from "vitest/node";
 import { RESULTS_FILE, RUNNING_FILE, type ResultsFile, type RetriedTest } from "./results.ts";
+
+/**
+ * The lines of an error's stack that are in the repo itself, not in a package,
+ * as `path:line`: the test's line, after those of any helper that failed.
+ */
+export const linesInRepo = (
+  root: string,
+  stacks: readonly { readonly file: string; readonly line: number }[] | undefined,
+): readonly string[] =>
+  (stacks ?? []).flatMap(({ file, line }) => {
+    const path = relative(root, file).replaceAll("\\", "/");
+    return path.startsWith("../") || isAbsolute(path) || path.includes("node_modules/")
+      ? []
+      : [`${path}:${line}`];
+  });
 
 /** The test as the results file has it, or undefined when it passed the first time. */
 const retried = (root: string, test: TestCase): RetriedTest | undefined => {
@@ -30,12 +45,15 @@ const retried = (root: string, test: TestCase): RetriedTest | undefined => {
     fullName: `${file} > ${test.fullName}`,
     project: test.project.name,
     browser: browser.enabled ? browser.name : null,
+    duration: test.diagnostic()?.duration ?? 0,
     // A passed test keeps the errors of the tries that failed.
-    errors: (result.errors ?? []).map((error) =>
-      error.name === undefined || error.name === ""
-        ? error.message
-        : `${error.name}: ${error.message}`,
-    ),
+    errors: (result.errors ?? []).map((error) => ({
+      message:
+        error.name === undefined || error.name === ""
+          ? error.message
+          : `${error.name}: ${error.message}`,
+      at: linesInRepo(root, error.stacks),
+    })),
   };
 };
 
@@ -78,9 +96,10 @@ export default class RetriedTestsReporter implements Reporter {
       }),
     );
     const file: ResultsFile = {
-      version: 1,
+      version: 2,
       finishedAt: new Date().toISOString(),
       load: process.platform === "win32" ? null : (loadavg()[0] ?? null),
+      cores: availableParallelism(),
       tests,
     };
     const path = process.env["KUSHI_FLAKY_RESULTS"] ?? RESULTS_FILE;

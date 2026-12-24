@@ -34,7 +34,7 @@ const FAILED_TESTS_REPORTER = ["--reporter", "./scripts/flaky/reporter.ts"];
 const OBSERVE_HINT =
   "A failing test your change has nothing to do with? Do not chase it: before you run the tests again, run\n" +
   '  pnpm flaky:observe --note "<一兩句：為什麼看起來無關、順手看到的線索>" "<part of the test name>"\n' +
-  "It runs the test alone and, if it passes, records it on the test's flaky issue (docs/agents/testing.md, 本機遇到時).";
+  "It runs the test alone and, if it passes, records it on the test's flaky issue if it has one (docs/agents/testing.md, 本機遇到時).";
 
 /** Shown right below the format step's output, in CI too: oxfmt does not know this repo's command. */
 const FORMAT_HINT = "Run `pnpm format` to fix it, then run this check again.";

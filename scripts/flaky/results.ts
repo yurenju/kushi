@@ -28,14 +28,28 @@ export const RUNNING_FILE = fileURLToPath(
  *   the browser, so the same test in Chromium and Firefox is one name.
  * - `project`: the Vitest project, e.g. `node` or `browser (firefox)`.
  * - `browser`: the browser it ran in, or null outside the browser projects.
- * - `errors`: the message of each error the failed tries threw.
+ * - `duration`: how long it took in milliseconds, all its tries together.
+ * - `errors`: each error the failed tries threw.
  */
 export type RetriedTest = {
   readonly outcome: "flaky" | "failed";
   readonly fullName: string;
   readonly project: string;
   readonly browser: string | null;
-  readonly errors: readonly string[];
+  readonly duration: number;
+  readonly errors: readonly TestFailure[];
+};
+
+/**
+ * An error a test threw.
+ *
+ * - `at`: the repo's own lines it came through, innermost first, each as
+ *   `path:line`. Many messages (`expected false to be true`) say nothing
+ *   without them. Empty when the error has no such line.
+ */
+export type TestFailure = {
+  readonly message: string;
+  readonly at: readonly string[];
 };
 
 /**
@@ -44,25 +58,35 @@ export type RetriedTest = {
  * - `finishedAt`: when the run ended, as an ISO date.
  * - `load`: the machine's one-minute load average then; many flaky tests
  *   fail only on a busy machine. Null on Windows, which has none.
+ * - `cores`: how many cores the machine has; a load means little without it.
  */
 export type ResultsFile = {
-  readonly version: 1;
+  readonly version: 2;
   readonly finishedAt: string;
   readonly load: number | null;
+  readonly cores: number;
   readonly tests: readonly RetriedTest[];
 };
 
 const isStringArray = (value: unknown): value is readonly string[] =>
   Array.isArray(value) && value.every((item) => typeof item === "string");
 
+const parseFailure = (value: unknown): TestFailure | undefined => {
+  if (!isRecord(value)) return undefined;
+  const { message, at } = value;
+  return typeof message === "string" && isStringArray(at) ? { message, at } : undefined;
+};
+
 const parseTest = (value: unknown): RetriedTest | undefined => {
   if (!isRecord(value)) return undefined;
-  const { outcome, fullName, project, browser, errors } = value;
+  const { outcome, fullName, project, browser, duration, errors } = value;
   if (outcome !== "flaky" && outcome !== "failed") return undefined;
   if (typeof fullName !== "string" || typeof project !== "string") return undefined;
   if (browser !== null && typeof browser !== "string") return undefined;
-  if (!isStringArray(errors)) return undefined;
-  return { outcome, fullName, project, browser, errors };
+  if (typeof duration !== "number" || !Array.isArray(errors)) return undefined;
+  const failures = errors.flatMap((error: unknown) => parseFailure(error) ?? []);
+  if (failures.length !== errors.length) return undefined;
+  return { outcome, fullName, project, browser, duration, errors: failures };
 };
 
 /**
@@ -80,18 +104,19 @@ export const parseResults = (
   } catch (error) {
     return { ok: false, reason: `not JSON: ${String(error)}` };
   }
-  if (!isRecord(json) || json["version"] !== 1 || !Array.isArray(json["tests"])) {
-    return { ok: false, reason: "not a version 1 results file" };
+  if (!isRecord(json) || json["version"] !== 2 || !Array.isArray(json["tests"])) {
+    return { ok: false, reason: "not a version 2 results file" };
   }
-  const { finishedAt, load } = json;
+  const { finishedAt, load, cores } = json;
   if (typeof finishedAt !== "string" || (load !== null && typeof load !== "number")) {
     return { ok: false, reason: "no finishedAt or load" };
   }
+  if (typeof cores !== "number") return { ok: false, reason: "no cores" };
   const tests: RetriedTest[] = [];
   for (const [index, item] of json["tests"].entries()) {
     const test = parseTest(item);
     if (test === undefined) return { ok: false, reason: `tests[${index}] is not a retried test` };
     tests.push(test);
   }
-  return { ok: true, file: { version: 1, finishedAt, load, tests } };
+  return { ok: true, file: { version: 2, finishedAt, load, cores, tests } };
 };

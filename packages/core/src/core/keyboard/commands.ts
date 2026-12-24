@@ -20,6 +20,18 @@ export type Command = {
   readonly shortcut?: Shortcut;
 };
 
+/** `+`, with Shift and without, and the number pad's. */
+const ZOOM_IN = [
+  { code: "Equal" },
+  { shift: true, code: "Equal" },
+  { code: "NumpadAdd" },
+] as const satisfies Shortcut["keys"]["other"];
+
+const ZOOM_OUT = [
+  { code: "Minus" },
+  { code: "NumpadSubtract" },
+] as const satisfies Shortcut["keys"]["other"];
+
 /**
  * Every command, by its name, in the order the command palette lists them.
  * The names are the keys users will customise shortcuts by, so a name once
@@ -99,6 +111,14 @@ export const commands = {
       },
     },
   },
+  // The canvas's (白板) open, once it has something on it: a box to find a card by name.
+  findCard: {
+    title: "白板：找卡片…",
+    shortcut: {
+      scope: "global",
+      keys: { apple: [{ command: true, key: "f" }], other: [{ command: true, key: "f" }] },
+    },
+  },
   // After the note's commands, last of what the palette lists (#291 story 23).
   print: { title: "列印…" },
   // Kept for the shortcut list, which is not made yet.
@@ -151,6 +171,31 @@ export const commands = {
     shortcut: {
       scope: { component: "fileTree" },
       keys: { apple: [{ command: true, code: "Backspace" }], other: [{ code: "Delete" }] },
+    },
+  },
+  // A canvas's (白板), as its buttons do.
+  zoomIn: {
+    title: "白板：放大",
+    shortcut: {
+      scope: { component: "canvas" },
+      keys: { apple: ZOOM_IN, other: ZOOM_IN },
+    },
+  },
+  zoomOut: {
+    title: "白板：縮小",
+    shortcut: {
+      scope: { component: "canvas" },
+      keys: { apple: ZOOM_OUT, other: ZOOM_OUT },
+    },
+  },
+  zoomToFit: {
+    title: "白板：看全部",
+    shortcut: {
+      scope: { component: "canvas" },
+      keys: {
+        apple: [{ shift: true, code: "Digit1" }],
+        other: [{ shift: true, code: "Digit1" }],
+      },
     },
   },
 } as const satisfies Record<string, Command>;

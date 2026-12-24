@@ -1,6 +1,6 @@
 import { resolveLink } from "@kushi/core/core/links/index.ts";
 import {
-  isNote,
+  canOpen,
   nameOf,
   type NotePath,
   withoutNoteExtension,
@@ -15,8 +15,8 @@ const NOTICE_KEY = "link-not-opened";
 export type LinkOpener = {
   /**
    * Opens the note a link names, `target` being what it writes without a
-   * heading. When it cannot (no such note, a file that is not a note, a
-   * vault not listed yet), says so and stays.
+   * heading, or the canvas (白板). When it cannot (no such note, another kind
+   * of file, a vault not listed yet), says so and stays.
    */
   readonly open: (target: string) => void;
   /** The note closes: takes away what was said of its links. */
@@ -45,7 +45,7 @@ export const createLinkOpener = (note: {
     if (listed === undefined || (path === undefined && note.provisional())) {
       say("還沒列完筆記庫的檔案，等一下再點一次。");
     } else if (path === undefined) say(`找不到筆記「${withoutNoteExtension(target)}」。`);
-    else if (!isNote(path)) say(`「${nameOf(path)}」不是筆記，不能在這裡打開。`);
+    else if (!canOpen(path)) say(`「${nameOf(path)}」不是筆記，不能在這裡打開。`);
     else if (path !== writer()) note.open(path);
   };
 

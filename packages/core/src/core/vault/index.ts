@@ -12,11 +12,13 @@ export { matchKey } from "./match-key.ts";
 export { newNotePath, untitledNotePath } from "./new-note.ts";
 export { imageMimeTypeOf, isImagePath } from "./image-file.ts";
 export {
+  canOpen,
   childPath,
   folderOf,
   foldersAbove,
   foldersTo,
   InvalidNotePath,
+  isCanvas,
   isNote,
   isWithin,
   movedAlong,

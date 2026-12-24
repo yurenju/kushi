@@ -1,0 +1,543 @@
+/* Canvas (白板, Canvas in docs/design-system.md). */
+
+/* All of the main area under the top bar: the page itself does not scroll. */
+.canvas-page {
+  position: relative;
+  block-size: calc(100dvh - var(--bar-height));
+}
+
+/* The page is as high as the window: room below it, for a keyboard or the home bar, would scroll it. */
+:root .app-shell > .app-main:has(> .canvas-page) {
+  padding-block-end: 0;
+}
+
+/* The page does not scroll, so it needs no room for a scrollbar. */
+:root:has(.canvas-page) {
+  scrollbar-gutter: auto;
+}
+
+/* A computer's top bar says the name; a phone's only the folder, so it is over the canvas there. */
+.canvas-name {
+  position: absolute;
+  z-index: 1;
+  margin: var(--space-3) var(--space-4) 0;
+  padding: 0 var(--space-1);
+  max-inline-size: calc(100% - 2 * var(--space-4));
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: var(--radius-item);
+  background: var(--paper);
+  font: var(--ui-touch);
+  font-weight: 600;
+  color: var(--ink);
+  outline: none;
+  pointer-events: none;
+
+  @media (width >= 720px) {
+    /* allow-px: the smallest box that is still read out. */
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+  }
+}
+
+.canvas-frame {
+  position: relative;
+  block-size: 100%;
+  border-block-start: 1px solid var(--line);
+  box-sizing: border-box;
+}
+
+.canvas-pane {
+  position: absolute;
+  inset: 0;
+  /* Clipped, not hidden: the browser would scroll a hidden one to what gets the focus. */
+  overflow: clip;
+  /* Fingers move and zoom the canvas, not the page. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+
+  &:is([data-gesture="panning"], [data-gesture="pinching"]) {
+    cursor: grabbing;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  /* A card that scrolls is a scroller of its own, which starts over. */
+  & * {
+    touch-action: none;
+  }
+}
+
+/* What lies on the canvas, in its own coordinates; the view moves and scales it. */
+.canvas-layer {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  transform-origin: 0 0;
+  /* As thick on the screen however far out: a line of 1px zoomed out is gone. */
+  --screen-pixel: calc(1px / var(--zoom));
+}
+
+.canvas-card,
+.canvas-group {
+  position: absolute;
+  box-sizing: border-box;
+
+  &:focus-visible {
+    outline: calc(2 * var(--screen-pixel)) solid var(--focus-ring);
+    outline-offset: var(--screen-pixel);
+  }
+}
+
+.canvas-card {
+  /* Its size is its own: what is in it lays nothing else out. */
+  contain: strict;
+  --canvas-color: var(--line-strong);
+  border: max(1px, var(--screen-pixel)) solid var(--canvas-color);
+  border-radius: var(--radius-lg);
+  background: var(--paper-raised);
+  color: var(--ink);
+  font: var(--note-body);
+  overflow: clip;
+
+  /* A coloured card has a thicker line of its colour, and a little of it inside. */
+  &[data-colored="true"] {
+    border-width: max(2px, calc(2 * var(--screen-pixel)));
+    background: color-mix(in srgb, var(--canvas-color) 8%, var(--paper-raised));
+  }
+
+  &[data-selected="true"] {
+    outline: calc(2 * var(--screen-pixel)) solid var(--focus-ring);
+    outline-offset: var(--screen-pixel);
+  }
+}
+
+.canvas-card-body {
+  /* Only frames are drawn by the zoom: a step of it is not to go through all a note has in it. */
+  --zoom: 1;
+  --screen-pixel: 1px;
+  position: relative;
+  box-sizing: border-box;
+  block-size: 100%;
+  padding: var(--space-4) var(--space-5);
+  overflow: hidden;
+
+  /* Selected, its content scrolls, and the canvas does not go on when it ends. */
+  [data-selected="true"] > & {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  & > p {
+    margin: 0;
+  }
+}
+
+/* Read only: the text is not edited here, so nothing in it asks to be pressed. */
+.canvas-card .kushi-editor-text {
+  caret-color: auto;
+
+  & * {
+    cursor: inherit;
+    pointer-events: none;
+  }
+
+  /* Nor scrolls for itself. */
+  & .kushi-code-scroll {
+    overflow: hidden;
+  }
+}
+
+.canvas-card-title {
+  font: var(--ui-title);
+  overflow-wrap: anywhere;
+
+  & + .kushi-editor-text,
+  & + .canvas-card-hint {
+    margin-block-start: var(--space-2);
+  }
+}
+
+/*
+ * All there is of a card when the canvas is zoomed out: written as large as
+ * it takes to read it, in as many whole lines as the card has room for, five
+ * at most. Sizes are numbers of canvas pixels, for the lines to be counted.
+ */
+.canvas-card-name {
+  position: absolute;
+  inset-inline: var(--space-5);
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  /* Within both lines around it, two pixels on the screen each. */
+  --room: calc(var(--card-height) - 4 / var(--zoom));
+  --line: calc(var(--name-size) * 1.32);
+  margin: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: clamp(1, round(down, var(--room) / var(--line), 1), 5);
+  overflow: hidden;
+  /* A card too low for one line has a smaller one. */
+  font: 500 calc(min(var(--name-size), var(--room) / 1.32) * 1px) / 1.32 var(--font-sans);
+  overflow-wrap: anywhere;
+}
+
+/* The block that a chosen card is, or one with the focus, shows through its frame. */
+.canvas-pane[data-detail="blocks"] .canvas-card {
+  border-color: transparent;
+  background: none;
+}
+
+.canvas-blocks {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  overflow: visible;
+  pointer-events: none;
+
+  & > path {
+    --canvas-color: var(--canvas-none);
+    fill: var(--canvas-color);
+    fill-opacity: 0.55;
+  }
+}
+
+.canvas-card-url {
+  color: var(--link);
+  overflow-wrap: anywhere;
+}
+
+.canvas-card-hint {
+  font: var(--ui-body);
+  color: var(--ink-meta);
+}
+
+/* Over the room other cards leave around what they show. */
+.canvas-card-picture {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+  background: var(--image-bg);
+}
+
+.canvas-group {
+  --canvas-color: var(--canvas-none);
+  border: max(1.5px, calc(1.5 * var(--screen-pixel))) solid
+    color-mix(in srgb, var(--canvas-color) 60%, transparent);
+  border-radius: var(--radius-sheet);
+  background: color-mix(in srgb, var(--canvas-color) 10%, transparent);
+}
+
+.canvas-group-background {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+
+  &[data-background="ratio"] {
+    background-size: contain;
+  }
+
+  &[data-background="repeat"] {
+    background-position: top left;
+    background-size: auto;
+    background-repeat: repeat;
+  }
+}
+
+/* Above the group's start, so it covers nothing in it. */
+.canvas-group-label {
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline-start: 0;
+  margin: 0;
+  padding: 0 var(--space-1) var(--space-1);
+  max-inline-size: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--ui-touch-small);
+  /* Zoomed out it is no smaller on the screen. */
+  font-size: max(14px, calc(14 * var(--screen-pixel)));
+  line-height: 1.4;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--canvas-color) 80%, var(--ink));
+}
+
+/* Over the blocks of the group's cards, in their middle, the same size on the screen at every zoom. */
+.canvas-group-name {
+  --canvas-color: var(--canvas-none);
+  position: absolute;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  padding: calc(2 * var(--screen-pixel)) calc(8 * var(--screen-pixel));
+  border-radius: calc(5 * var(--screen-pixel));
+  background: var(--paper);
+  font: 600 calc(14 * var(--screen-pixel)) / 1.4 var(--font-sans);
+  color: color-mix(in srgb, var(--canvas-color) 80%, var(--ink));
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* The name of a block, beside the pointer. */
+.canvas-name-tip {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  max-inline-size: 280px;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-popover);
+  font: var(--ui-body);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.canvas-edges {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.canvas-edge {
+  --canvas-color: var(--ink-muted);
+}
+
+.canvas-edge-line {
+  fill: none;
+  stroke: var(--canvas-color);
+  stroke-width: max(2px, var(--screen-pixel));
+}
+
+.canvas-edge-arrow {
+  fill: var(--canvas-color);
+}
+
+.canvas-edge-label {
+  --canvas-color: var(--ink-muted);
+  position: absolute;
+  margin: 0;
+  /* The layer it is on has no width of its own to fit. */
+  inline-size: max-content;
+  /* `labelArea` counts on these: it tells whether any of the text is in sight. */
+  max-inline-size: 240px;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  padding: 0 var(--space-2);
+  transform: translate(-50%, -50%);
+  border-radius: var(--radius-item);
+  background: var(--paper);
+  font: var(--ui-body);
+  color: color-mix(in srgb, var(--canvas-color) 70%, var(--ink));
+  text-align: center;
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+.canvas-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  font: var(--ui-body);
+  color: var(--ink-meta);
+  pointer-events: none;
+}
+
+/* 縮小, the zoom, 放大 and 看全部, floating over the bottom left corner. */
+.canvas-zoom {
+  position: absolute;
+  inset-block-end: calc(var(--space-4) + var(--safe-bottom));
+  inset-inline-start: var(--space-4);
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-popover);
+  font: var(--ui-body);
+  color: var(--ink-muted);
+}
+
+.canvas-zoom-button {
+  display: grid;
+  place-items: center;
+  min-inline-size: var(--control-height);
+  min-block-size: var(--control-height);
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-item);
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--label-raised);
+    color: var(--ink);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  & svg {
+    inline-size: 14px;
+    block-size: 14px;
+  }
+}
+
+.canvas-zoom-level {
+  min-inline-size: 5ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 找卡片: a box over the top of the canvas, and what was found under it. */
+.canvas-find {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: calc(var(--space-3) + var(--visible-top));
+  inset-inline: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  inline-size: min(420px, 100% - 2 * var(--space-4));
+  /* Above a phone's keyboard. */
+  max-block-size: min(420px, var(--visible-height) - var(--bar-height) - 2 * var(--space-3));
+  margin-inline: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-popover);
+  overflow: clip;
+}
+
+.canvas-find-head {
+  flex: none;
+  display: flex;
+}
+
+/* As the quick switcher's: the one place to type, it always has the focus and needs no ring. */
+.canvas-find-box {
+  flex: 1;
+  min-inline-size: 0;
+  box-sizing: border-box;
+  block-size: 44px;
+  /* In line with the rows' text: the list's padding and a row's. */
+  padding-inline: calc(var(--space-1) + var(--space-3));
+  border: none;
+  background: none;
+  font: var(--ui-touch);
+  color: var(--ink);
+
+  &::placeholder {
+    color: var(--ink-muted);
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+.canvas-find-list {
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
+
+  &:not(:empty) {
+    padding: var(--space-1);
+    border-block-start: 1px solid var(--line);
+  }
+}
+
+/* Never cut short: the end of a name, or where it is, may be all that tells it from the next. */
+.canvas-find-option {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  min-block-size: var(--control-height);
+  padding: calc((var(--control-height) - 1lh) / 2) var(--space-3);
+  border-radius: var(--radius-item);
+  font: var(--ui-body);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  cursor: default;
+
+  &[aria-selected="true"] {
+    background: var(--label-raised);
+  }
+}
+
+.canvas-find-where {
+  flex-shrink: 0;
+  max-inline-size: 45%;
+  margin-inline-start: auto;
+  color: var(--ink-muted);
+  text-align: end;
+}
+
+.canvas-find-says:not(:empty) {
+  flex: none;
+  margin: 0;
+  padding: var(--space-2) calc(var(--space-1) + var(--space-3));
+  border-block-start: 1px solid var(--line);
+  font: var(--ui-body);
+  color: var(--ink-muted);
+}
+
+.canvas-find-says:empty {
+  margin: 0;
+}
+
+/* Where it is goes under the name, as in the phone layout's search. */
+@media screen and (width < 720px) {
+  .canvas-find-option {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0;
+    padding-block: var(--space-2);
+    font: var(--ui-touch);
+
+    /* A finger goes to the one it taps; Enter still to the first. */
+    @media (pointer: coarse) {
+      &[aria-selected="true"] {
+        background: none;
+      }
+    }
+  }
+
+  .canvas-find-where {
+    max-inline-size: none;
+    margin-inline-start: 0;
+    font: var(--ui-body);
+    text-align: start;
+  }
+}

@@ -339,9 +339,12 @@ export type MouseModifier = "Alt" | "Control" | "Meta" | "Shift";
 
 /** One mouse action; scripts/browser-commands.ts carries it out and declares the same type. */
 type MouseAction = {
-  readonly type: "down" | "move" | "up" | "click";
+  readonly type: "down" | "move" | "up" | "click" | "wheel";
   readonly x: number;
   readonly y: number;
+  readonly steps?: number;
+  readonly dx?: number;
+  readonly dy?: number;
   readonly modifiers?: readonly MouseModifier[];
 };
 
@@ -364,20 +367,24 @@ declare module "vitest/browser" {
  * await mouse.move(to.x, to.y);
  * await mouse.up(to.x, to.y);
  * await mouse.click(x, y, ["Shift"]);
+ * await mouse.wheel(x, y, 0, 120);
  * ```
  */
 export const mouse = {
   /** Moves to the point and presses the left button, holding `modifiers`. */
   down: (x: number, y: number, modifiers: readonly MouseModifier[] = []) =>
     commands.mouse({ type: "down", x, y, modifiers }),
-  /** Moves to the point, the button staying as it is. */
-  move: (x: number, y: number) => commands.mouse({ type: "move", x, y }),
+  /** Moves to the point, the button staying as it is, by `steps` points on the way there. */
+  move: (x: number, y: number, steps = 1) => commands.mouse({ type: "move", x, y, steps }),
   /** Moves to the point and releases the left button, holding `modifiers`. */
   up: (x: number, y: number, modifiers: readonly MouseModifier[] = []) =>
     commands.mouse({ type: "up", x, y, modifiers }),
   /** Presses and releases the left button at the point, holding `modifiers`. */
   click: (x: number, y: number, modifiers: readonly MouseModifier[] = []) =>
     commands.mouse({ type: "click", x, y, modifiers }),
+  /** Moves to the point and turns the wheel by `dx`, `dy` pixels, holding `modifiers`. */
+  wheel: (x: number, y: number, dx: number, dy: number, modifiers: readonly MouseModifier[] = []) =>
+    commands.mouse({ type: "wheel", x, y, dx, dy, modifiers }),
 };
 
 /**

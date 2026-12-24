@@ -69,13 +69,16 @@ const versionProblems = (files: DistFiles): readonly string[] => {
 };
 
 /**
- * Text only dev-only code holds, with what it is: the global the app gives
- * agents under `pnpm dev`, and the message `formatMismatches` in
- * apps/web/src/editor/view/snapshot.ts writes, which minifying leaves as it is.
+ * Text only dev-only code holds, with what it is: the globals the app gives
+ * agents under `pnpm dev`, and the messages `formatMismatches` in
+ * apps/web/src/editor/view/snapshot.ts and `canvasMismatchText` in
+ * apps/web/src/app/canvas/snapshot.ts write, which minifying leaves as they are.
  */
 const DEV_ONLY_MARKERS: readonly (readonly [string, string])[] = [
   ["kushiDevEditor", "kushiDevEditor"],
   ["disagrees with its model", "the editor's snapshot module"],
+  ["kushiDevCanvas", "kushiDevCanvas"],
+  ["the canvas on screen is not its model", "the canvas's snapshot module"],
 ];
 
 const devOnlyProblems = (files: DistFiles): readonly string[] =>

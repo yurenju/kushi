@@ -9,7 +9,7 @@ export type PageScroll = {
   readonly scrolled: boolean;
   /**
    * The file's name on the page is all above the top bar's lower edge, or
-   * the page is a sentence (找不到筆記) that does not say it. False until
+   * the page does not say it: a sentence (找不到筆記), a canvas (白板). False until
    * there is a page to tell from.
    */
   readonly nameGone: boolean;
@@ -22,7 +22,7 @@ const measure = (main: HTMLElement, topBar: HTMLElement): PageScroll => {
     scrolled: window.scrollY > 0,
     nameGone:
       name === null
-        ? main.querySelector(".main-hint") !== null
+        ? main.querySelector(".main-hint, .canvas-page") !== null
         : name.getBoundingClientRect().bottom <= topBar.getBoundingClientRect().bottom,
   };
 };

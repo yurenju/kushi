@@ -11,11 +11,11 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
+  canOpen,
   childPath,
   folderOf,
   folderAt,
   foldersAbove,
-  isNote,
   isWithin,
   type NotePath,
   parseNotePath,
@@ -65,10 +65,10 @@ const visibleRows = (
   ]);
 
 /**
- * Rows that can be the tree's Tab stop: folders and notes. Other files are
+ * Rows that can be the tree's Tab stop: folders, notes and canvases. Other files are
  * reached with the arrow keys only.
  */
-const canTabTo = (entry: VaultEntry): boolean => entry.kind === "folder" || isNote(entry.path);
+const canTabTo = (entry: VaultEntry): boolean => entry.kind === "folder" || canOpen(entry.path);
 
 /**
  * A file the last sync to the folder on this computer left unsynced: a warn
@@ -222,7 +222,7 @@ const EntryRows = (props: LevelProps) =>
     const marked = unsynced === undefined ? undefined : "file-tree-row-marked";
     return (
       <li key={entry.path} role="none">
-        {isNote(entry.path) ? (
+        {canOpen(entry.path) ? (
           <Link
             {...shared}
             to="/n/$"

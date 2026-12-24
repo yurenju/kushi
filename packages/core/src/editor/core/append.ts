@@ -44,7 +44,7 @@ const asLines = (text: string, eol: string): string =>
   (text.endsWith("\n") ? text : `${text}\n`).replace(/\r?\n/g, eol);
 
 /** The heading on a line outside any block, or undefined when the line is not one. */
-const headingOn = (line: string): Heading | undefined => {
+export const headingOn = (line: string): Heading | undefined => {
   const markEnd = headingMarkEnd(line);
   if (markEnd === undefined) return undefined;
   const level = LEVELS[line.slice(0, markEnd).trim().length - 1];

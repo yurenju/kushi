@@ -9,7 +9,10 @@ import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import type { MemoryServerSeed } from "@kushi/core/sync/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { decodeUtf8, encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
+import { mouse } from "../editor/view/testing.ts";
 import { askToDelete, deleteEntry, dialog, dialogButton, pressDelete } from "./delete-testing.ts";
+import { keepCanvasPlace } from "./canvas/canvas-places.ts";
+import { canvasSnapshot, cardsLoaded, settled } from "./canvas/snapshot.ts";
 import {
   addressOf,
   chooseInVaultMenu,
@@ -151,6 +154,158 @@ const foldersOn = async (server: FakeKushiServer) => {
   if (listed._tag === "Err") return [];
   return listed.value.entries.flatMap((entry) => (entry.kind === "folder" ? [entry.path] : []));
 };
+
+describe("a canvas on a Kushi server", () => {
+  const BOARD = JSON.stringify({
+    nodes: [
+      { id: "note", type: "file", x: 0, y: 0, width: 200, height: 100, file: "a.md" },
+      { id: "picture", type: "file", x: 300, y: 0, width: 200, height: 100, file: "圖.svg" },
+    ],
+  });
+  const withCanvas: Readonly<Record<string, MemoryServerSeed>> = {
+    日記本: {
+      files: {
+        "a.md": "# 甲\n",
+        "板.canvas": BOARD,
+        "沒開過.canvas": BOARD,
+        "圖.svg": '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>',
+      },
+    },
+  };
+  const contents = () => canvasSnapshot().cards.map(({ id, content }) => [id, content]);
+  const pane = page.getByRole("region", { name: /^白板/ });
+
+  test("reads only the notes in sight; offline the others show their name, and their text once it is back", async () => {
+    const note = { type: "file", y: 0, width: 200, height: 150 };
+    const files = {
+      "a.md": "甲的內容\n",
+      "b.md": "乙的內容\n",
+      "板.canvas": JSON.stringify({
+        nodes: [
+          { ...note, id: "a", x: 0, file: "a.md" },
+          { ...note, id: "b", x: 5000, file: "b.md" },
+        ],
+      }),
+    };
+    keepCanvasPlace("日記本", notePath("板.canvas"), { x: -50, y: -50, zoom: 1 });
+    const server = fakeKushiServer({ vaults: { 日記本: { files } } });
+    const device = newDevice();
+    await signIn(server, device, "/n/板.canvas");
+    await expect.element(pane).toBeVisible();
+    await cardsLoaded("a");
+    const read = [...server.reads(), ...server.batchReads().flat()];
+    expect(read.filter((path) => path.endsWith(".md"))).toEqual(["a.md"]);
+
+    goOffline(server);
+    const { clock } = await comeBack(server, device, "/n/板.canvas");
+    await expect.element(pane).toBeVisible();
+    await cardsLoaded("a");
+    await expect.element(page.getByText("甲的內容")).toBeVisible();
+    pane.element().focus();
+    await userEvent.keyboard("{Tab}{Tab}");
+    await settled();
+    clock.advance(1000);
+    await cardsLoaded("b");
+    const cardB = page.getByRole("article", { name: "b", exact: true });
+    expect(contents()).toEqual([["b", "offline"]]);
+    expect(cardB.element().textContent).toBe("b");
+
+    goOnline(server);
+    await expect.element(cardB.getByText("乙的內容")).toBeVisible();
+    await settled();
+    expect(contents()).toEqual([["b", "shown"]]);
+  });
+
+  test("cards passed over quickly are not read from the server", async () => {
+    const names = Array.from({ length: 12 }, (_, index) => `n${index}`);
+    const nodes = names.flatMap((name, index) => [
+      {
+        type: "file",
+        id: name,
+        x: index * 1500,
+        y: 0,
+        width: 200,
+        height: 150,
+        file: `${name}.md`,
+      },
+      {
+        type: "file",
+        id: `${name}-image`,
+        x: index * 1500 + 300,
+        y: 0,
+        width: 200,
+        height: 150,
+        file: `${name}.svg`,
+      },
+    ]);
+    const image = '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>';
+    const files = {
+      "板.canvas": JSON.stringify({ nodes }),
+      ...Object.fromEntries(names.map((name) => [`${name}.md`, `${name} 的字\n`])),
+      ...Object.fromEntries(names.map((name) => [`${name}.svg`, image])),
+    };
+    keepCanvasPlace("日記本", notePath("板.canvas"), { x: -50, y: -50, zoom: 1 });
+    const server = fakeKushiServer({ vaults: { 日記本: { files } } });
+    const { clock } = await signIn(server, newDevice(), "/n/板.canvas");
+    await expect.element(pane).toBeVisible();
+    await cardsLoaded("n0", "n0-image");
+    const read = () =>
+      [...server.reads(), ...server.batchReads().flat()]
+        .filter((path) => path !== "板.canvas")
+        .toSorted();
+    expect(read()).toEqual(["n0.md", "n0.svg"]);
+    const { x, y } = canvasSnapshot().pane;
+    // Every pair of cards is in sight for a moment on the way.
+    const passed = new Set<string>();
+    for (let step = 1; step < 12; step += 1) {
+      await mouse.wheel(x + 300, y + 400, 1500, 0);
+      await expect.poll(() => canvasSnapshot().view.x).toBeCloseTo(step * 1500 - 50);
+      for (const { id } of canvasSnapshot().cards) passed.add(id);
+      clock.advance(100);
+    }
+    expect(passed.has("n5")).toBe(true);
+    clock.advance(1000);
+    await cardsLoaded("n11", "n11-image");
+    expect(read()).toEqual(["n0.md", "n0.svg", "n11.md", "n11.svg"]);
+  });
+
+  test("opens offline once it was seen, its images coming back with the connection", async () => {
+    const server = fakeKushiServer({ vaults: withCanvas });
+    const device = newDevice();
+    await signIn(server, device, "/n/板.canvas");
+    await expect.element(pane).toBeVisible();
+    await expect.poll(contents).toEqual([
+      ["note", "shown"],
+      ["picture", "shown"],
+    ]);
+    goOffline(server);
+    await comeBack(server, device, "/n/板.canvas");
+    await expect.element(pane).toBeVisible();
+    await expect.poll(contents).toEqual([
+      ["note", "shown"],
+      ["picture", "offline"],
+    ]);
+    await expect.element(page.getByText("離線時無法顯示這張圖片。")).toBeVisible();
+    goOnline(server);
+    await expect.poll(contents).toEqual([
+      ["note", "shown"],
+      ["picture", "shown"],
+    ]);
+  });
+
+  test("never seen on this device, it says why it does not open offline, and opens once it can", async () => {
+    const server = fakeKushiServer({ vaults: withCanvas });
+    const device = newDevice();
+    await signIn(server, device);
+    await expect.element(row("a")).toBeVisible();
+    goOffline(server);
+    await comeBack(server, device, "/n/沒開過.canvas");
+    await expect.element(page.getByRole("heading", { name: "打不開這個白板。" })).toBeVisible();
+    await expect.element(page.getByText("離線時只能打開在這台裝置看過的白板。")).toBeVisible();
+    goOnline(server);
+    await expect.element(pane).toBeVisible();
+  });
+});
 
 describe("offline on a Kushi server", () => {
   test("an edit made offline is sent once the server can be reached again", async () => {

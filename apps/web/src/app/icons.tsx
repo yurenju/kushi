@@ -40,6 +40,13 @@ export const PlusIcon = () => (
   </svg>
 );
 
+/** －, 14px, beside ＋ (Icons in docs/design-system.md). */
+export const MinusIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">
+    <path d="M3 8h10" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
 /** ‹, 14px in the sidebar, larger in the phone layout (Icons in docs/design-system.md). */
 export const BackIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">

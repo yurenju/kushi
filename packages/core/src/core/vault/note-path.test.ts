@@ -3,6 +3,8 @@ import {
   folderOf,
   foldersAbove,
   foldersTo,
+  canOpen,
+  isCanvas,
   isNote,
   isWithin,
   pathInside,
@@ -115,4 +117,13 @@ describe("a path and the folders it is in", () => {
     expect(pathInside(path("專案二/a.md"), path("專案"))).toBe("專案二/a.md");
     expect(pathInside(path("專案"), path("專案"))).toBe("專案");
   });
+});
+
+test("isCanvas, canOpen", () => {
+  expect(isCanvas("專案/想法.canvas")).toBe(true);
+  expect(isCanvas("canvas.md")).toBe(false);
+  expect(["a.md", "b.canvas", "c.png", "d.canvas.png"].filter(canOpen)).toEqual([
+    "a.md",
+    "b.canvas",
+  ]);
 });

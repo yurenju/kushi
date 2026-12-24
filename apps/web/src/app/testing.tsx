@@ -12,6 +12,7 @@ import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import type { Fetch } from "@kushi/core/sync/http-server-vault.ts";
+import { canvasMismatchText, checkCanvas } from "./canvas/snapshot.ts";
 import { reactErrors } from "./react-errors.ts";
 import { createAppRouter } from "./router.tsx";
 import { UpdaterContext } from "./update/update-context.ts";
@@ -182,17 +183,30 @@ export const emulateTouchScreen = async (): Promise<void> => {
   });
 };
 
-/** Sends one touch event with a finger at `point`, or none left. Chromium only. */
-const sendTouch = async (type: "touchStart" | "touchMove" | "touchEnd", point?: Point) => {
+/** Sends one touch event with a finger at each of `points`, or none left. Chromium only. */
+const sendTouch = async (
+  type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
+  ...points: readonly Point[]
+) => {
   // The tests run in an iframe; CDP counts from the page around it.
   const frame = window.frameElement?.getBoundingClientRect();
-  const touchPoints =
-    point === undefined ? [] : [{ x: (frame?.x ?? 0) + point.x, y: (frame?.y ?? 0) + point.y }];
+  const touchPoints = points.map(({ x, y }, id) => ({
+    x: (frame?.x ?? 0) + x,
+    y: (frame?.y ?? 0) + y,
+    id,
+  }));
   await cdp().send("Input.dispatchTouchEvent", { type, touchPoints });
 };
 
-/** A finger put down at `from`, moved to `to` in steps and lifted. Chromium only. */
-export const touchDrag = async (from: Point, to: Point): Promise<void> => {
+/**
+ * A finger put down at `from`, moved to `to` in steps and lifted, or with
+ * `cancelled` taken away by the browser there (`pointercancel`). Chromium only.
+ */
+export const touchDrag = async (
+  from: Point,
+  to: Point,
+  { cancelled = false }: { readonly cancelled?: boolean } = {},
+): Promise<void> => {
   await sendTouch("touchStart", from);
   for (const share of [0.1, 0.25, 0.5, 0.75, 1]) {
     await sendTouch("touchMove", {
@@ -200,13 +214,30 @@ export const touchDrag = async (from: Point, to: Point): Promise<void> => {
       y: from.y + (to.y - from.y) * share,
     });
   }
-  await sendTouch("touchEnd");
+  await sendTouch(cancelled ? "touchCancel" : "touchEnd");
 };
 
 /** A finger put down at `point` and lifted, after `heldMs` when it rests there. Chromium only. */
 export const touchTap = async (point: Point, heldMs = 0): Promise<void> => {
   await sendTouch("touchStart", point);
   if (heldMs > 0) await new Promise((resolve) => setTimeout(resolve, heldMs));
+  await sendTouch("touchEnd");
+};
+
+/** Two fingers put down at `from`, each moved to its place in `to` in steps, and lifted. Chromium only. */
+export const touchPinch = async (
+  from: readonly [Point, Point],
+  to: readonly [Point, Point],
+): Promise<void> => {
+  await sendTouch("touchStart", from[0]);
+  await sendTouch("touchStart", ...from);
+  const between = (a: Point, b: Point, share: number): Point => ({
+    x: a.x + (b.x - a.x) * share,
+    y: a.y + (b.y - a.y) * share,
+  });
+  for (const share of [0.25, 0.5, 0.75, 1]) {
+    await sendTouch("touchMove", between(from[0], to[0], share), between(from[1], to[1], share));
+  }
   await sendTouch("touchEnd");
 };
 
@@ -294,13 +325,17 @@ export const untilShown = (holds: () => boolean): Promise<void> =>
 /**
  * Unmounts every app `renderApp` rendered and empties the page, so no
  * listener an app left on `window` or `document` reaches the next test.
+ * A canvas (白板) on screen is checked against its model first: every test
+ * that opens one fails when they disagree.
  */
 export const unmountApps = (): void => {
+  const mismatches = checkCanvas();
   act(() => {
     for (const root of rendered.splice(0)) root.unmount();
   });
   document.body.replaceChildren();
   pointerLog.length = 0;
+  expect(canvasMismatchText(mismatches)).toBe("");
 };
 
 /**

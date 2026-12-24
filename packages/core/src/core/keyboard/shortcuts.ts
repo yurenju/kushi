@@ -65,7 +65,7 @@ export type AppleBinding = BindingWith<true>;
  * is in one component. A smaller scope wins over a larger one.
  */
 /** The components that take keys while they have the focus. */
-export type Component = "fileTree" | "menu";
+export type Component = "canvas" | "fileTree" | "menu";
 
 export type Scope = "global" | "editor" | { readonly component: Component };
 

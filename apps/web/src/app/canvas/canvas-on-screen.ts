@@ -1,0 +1,37 @@
+/**
+ * The canvas (白板) on screen now, for what reads it from outside: the
+ * snapshot, in tests and for agents under `pnpm dev`. The app itself never
+ * reads it.
+ */
+import type { CanvasStore } from "./canvas-store.ts";
+import type { DrawQueue } from "./draw-queue.ts";
+
+export type PaneOnScreen = {
+  readonly element: HTMLElement;
+  readonly store: CanvasStore;
+  /** What is still to be drawn of the cards' texts. */
+  readonly drawing: DrawQueue;
+};
+
+/**
+ * The tools dev builds give agents (dev-canvas.ts), loaded on the side;
+ * production builds neither load nor bundle them, which
+ * `scripts/verify-dist.ts` checks.
+ */
+const devCanvas = import.meta.env.DEV ? import("../dev-canvas.ts") : undefined;
+
+let shown: PaneOnScreen | undefined;
+
+/** `pane` is on screen from now on. Returns a function that says it is gone. */
+export const showPane = (pane: PaneOnScreen): (() => void) => {
+  shown = pane;
+  const toAgents = devCanvas?.then(({ showToAgents }) =>
+    shown === pane ? showToAgents() : undefined,
+  );
+  return () => {
+    if (shown === pane) shown = undefined;
+    void toAgents?.then((takeBack) => takeBack?.());
+  };
+};
+
+export const paneOnScreen = (): PaneOnScreen | undefined => shown;

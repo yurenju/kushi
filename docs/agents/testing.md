@@ -51,7 +51,7 @@ PowerShell 寫成 `$env:KUSHI_TEST_BROWSER = "firefox"; pnpm exec vitest run --p
 
 寫測試時要讓兩個瀏覽器都成立：
 
-- **滑鼠**：用 `apps/web/src/editor/view/testing.ts` 的 `mouse`（`down`、`move`、`up`、`click`，可帶 Shift 等修飾鍵）。它透過 Vitest 的自訂 command（`scripts/browser-commands.ts`）呼叫 Playwright 的 `page.mouse`，兩個瀏覽器都會送出 trusted event。座標用測試裡 `getBoundingClientRect` 量到的值，不用自己加上 iframe 的位移。不要用 CDP 的 `Input.dispatchMouseEvent`。
+- **滑鼠**：用 `apps/web/src/editor/view/testing.ts` 的 `mouse`（`down`、`move`、`up`、`click`、`wheel`，可帶 Shift 等修飾鍵；`move` 可以指定中間經過幾個點）。它透過 Vitest 的自訂 command（`scripts/browser-commands.ts`）呼叫 Playwright 的 `page.mouse`，兩個瀏覽器都會送出 trusted event。座標用測試裡 `getBoundingClientRect` 量到的值，不用自己加上 iframe 的位移。不要用 CDP 的 `Input.dispatchMouseEvent`。
 - **截圖**：用 `vitest/browser` 的 `page.screenshot({ element, save: false })`，不用 CDP 的 `Page.captureScreenshot`。
 - **剪貼簿**：用 `userEvent.copy()`、`userEvent.paste()`。自己建的 `new ClipboardEvent(…, { clipboardData })`，Firefox 會忽略 `clipboardData`；真的要自己發事件，就用 `Object.defineProperty` 把資料設在事件上。
 - **真剪貼簿要用 `withClipboard`**：瀏覽器只有一個剪貼簿，好幾個測試檔同時在跑，一個測試複製之後、貼上之前，可能被別的檔案的複製蓋掉。所以碰真剪貼簿的測試（`userEvent.copy()`、`cut()`、`paste()`，或其他寫入真剪貼簿再讀回的做法）要把整段從第一次複製到最後一次貼上包在 `testing.ts` 的 `withClipboard(async () => …)` 裡。它向 Node 端取一把鎖（`scripts/browser-commands.ts`，各測試檔共用同一個 Node 程序，鎖才能跨檔案），執行完不論成敗都釋放；測試逾時、裡面的程式一直沒結束時，測試結束時也會釋放。持有鎖的只有那一段，其他測試檔照樣平行跑。只 mock `navigator.clipboard`，或只用事件本身的 `clipboardData`（自己發的 `ClipboardEvent`）的測試不需要。
@@ -107,6 +107,8 @@ PowerShell 寫成 `$env:KUSHI_TEST_BROWSER = "firefox"; pnpm exec vitest run --p
 - **版本比較**（`pnpm perf:compare`，見下面）：同一台機器上交錯量測錨點版本與目前的版本，超過 1.2 倍就失敗。它抓的是 DOM 改動數看不到的變慢，例如每次按鍵重新解析整篇，或一點一點累積的退步。
 
 50ms 上限雖然只擋災難性的退步，量的仍是絕對毫秒：好幾個 agent 同時在一台機器上跑瀏覽器測試（load 6 到 10）時，它偶爾會紅，每次是不同的情境，同一份程式單獨跑又會通過（#139）。`pnpm check` 紅了應該代表程式真的壞了，所以時間關卡不放在 `pnpm check`，改由 `pnpm test:perf` 跑：Vitest 的 `perf` project 收 `apps/web/src/` 底下所有的 `*.perf.test.ts`，在瀏覽器裡跑，`node` 與 `browser` 兩個 project 都排除它們，`pnpm check` 只跑 `node`、`server`、`browser` 三個 project。之後在 app 裡新增的時間關卡只要把檔名取成 `*.perf.test.ts`，不必改設定或 check 腳本（放在別的套件就要先在 `scripts/test-projects.ts` 把它加進 `perf` project）。CI 在動到編輯器的 PR 上由 `perf-compare` workflow 跑 `pnpm test:perf`（見下面的「版本比較」）；Firefox job 跑的是 `browser` project，本來就不含時間關卡。跟機器無關的 DOM 改動數關卡留在 `pnpm check`。
+
+白板也照這個分法，用同一份大白板（`apps/web/src/app/canvas-testing.ts` 的 `openBigCanvas`）：`canvas.dom-changes.test.ts` 在大白板和只有同一個局部的小白板上移動、縮放一步，新增、移除、改動的卡片、群組與連線要完全相等，在 `pnpm check` 裡；`canvas.perf.test.ts` 量每一層的移動、縮放和換層，p95 小於 50ms，在 `pnpm test:perf` 裡。
 
 長、短筆記的**時間比值**關卡延後到 #108：現在的編輯器每次輸入本來就有隨長度增加的工作（強制排版、對所有行的查詢），長短比已經在 2 倍左右，分不出現況和「每次重新解析整篇」這類退步，要等這些工作去掉後再上。
 
@@ -339,12 +341,69 @@ const mismatches = await page.evaluate(() => globalThis.kushiDevEditor.check());
 
 `pnpm dev` 下另外還有增量檢查（incremental check）：app 給編輯器 `checkAfterInput` 選項（`snapshot.ts` 的 `logMismatches`），每次輸入處理完，就對改到的行、選取範圍與顯示原文的行跑一致性檢查，不一致時用 `console.error` 印出 `formatMismatches` 的訊息，編輯器照常運作。所以用 Playwright 操作時，順手收集 console 的 error（`page.on("console", …)`），有這則訊息就是畫面與模型不一致。它只看改到的行，沒改到的行壞了要靠 `check()` 才看得到。正式版不傳這個選項，也不 import 檢查模組；`scripts/verify-dist.ts` 會檢查正式版的 JavaScript 裡沒有這些程式。瀏覽器測試要打開它時，傳給 `mountForTest(text, { checkAfterInput: logMismatches })`。
 
+### 用 `kushiDevCanvas` 驗證白板
+
+`pnpm dev` 下，畫面上的白板是 `globalThis.kushiDevCanvas`，載入和移除的時機同 `kushiDevEditor`，正式版沒有。它只能讀，沒有會改變白板的函式；操作一律用真的滑鼠、手指和鍵盤（ADR 0022）。
+
+- `snapshot()`：畫面上有什麼，從 DOM 讀：位置與比例、是否穩定、進行中的手勢，目前是哪一層（`detail`：`content`、`names` 或 `blocks`），看得到的卡片（`rect` 是視窗座標，還有是否選取、內容的狀態 `content`：`unread` 還沒要讀、`loading` 正在讀或畫、`shown`、`offline`、`missing`、`failed`，只顯示名稱時是 `named`）、群組、連線、群組名稱。縮到只剩色塊時，卡片在 `blocks`（位置和顏色從畫出來的形狀讀回來，不是抄模型，由它們認出是哪一張；種類和名稱是那張卡片的，`selected` 看外框），`cards` 只剩選取的和有焦點的；`nameTip` 是色塊旁邊顯示的名稱。`find` 是找卡片：`open`、框裡的字 `query`、清單 `found`（由上到下，每項有卡片或群組的 `id`、`name`、寫在哪裡的 `where`）、Enter 會前往的 `current`（id，清單空的時候沒有），和清單下面那句話 `says`。可以直接從 `page.evaluate` 傳回來。
+- `check()`：畫面和模型的一致性檢查，一致時是 `[]`。連線比對畫面附近該有哪些、怎麼走、箭頭和文字。找卡片開著時也檢查清單每一項的名稱和位置，以及選到的是哪一項。
+- `settled()`：動畫和重畫都做完時 resolve，不等檔案讀完。
+- `loaded(...ids)`：這些卡片在目前這一層該顯示的都顯示了（內嵌的圖片也算），或確定顯示不了時 resolve。筆記要等白板停下來才讀，由 app 的時鐘決定：瀏覽器測試用 `createManualClock` 時，移動之後要 `clock.advance(1000)` 才會讀。卡片不在畫面附近就沒有元素，會一直等。
+- `toClient({ x, y })`：白板座標換成視窗座標，拿來給滑鼠用。
+- `rectOf(id)`：一張卡片或一個群組在視窗裡的矩形，不在畫面上也算得出來。
+
+`?fake-vault=ready` 的 `專案/Kushi/旅行計畫.canvas` 用到 JSON Canvas 1.0 的所有欄位，`白板.canvas` 是空的。`大白板/大白板.canvas` 是用固定種子產生的大白板（1,200 張筆記卡片、16 個群組、200 條連線，約 47,000 × 43,000），用來看縮放的三層和順不順。它和它的筆記由 `packages/core/src/core/canvas/big-canvas.ts` 的 `bigCanvas()` 產生，只有 `?fake-vault=ready` 和要它的測試才有，一般測試用的 `createSampleVault()` 沒有。
+
+```js
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+await page.goto(
+  `http://localhost:5173/n/${encodeURIComponent("專案/Kushi/旅行計畫.canvas")}?fake-vault=ready`,
+);
+await page.waitForFunction(() => globalThis.kushiDevCanvas !== undefined);
+await page.evaluate(() => globalThis.kushiDevCanvas.settled());
+
+// 點一張卡片來選取它。
+const note = await page.evaluate(() => globalThis.kushiDevCanvas.rectOf("note"));
+await page.mouse.click(note.x + note.width / 2, note.y + note.height / 2);
+
+// 按住白板座標 (-100, 330) 的空白處，往右下拖。
+const from = await page.evaluate(() => globalThis.kushiDevCanvas.toClient({ x: -100, y: 330 }));
+await page.mouse.move(from.x, from.y);
+await page.mouse.down();
+await page.mouse.move(from.x + 90, from.y + 60, { steps: 5 });
+const dragging = await page.evaluate(() => globalThis.kushiDevCanvas.snapshot().gesture);
+await page.mouse.up();
+
+// 放大，等動畫結束。
+await page.getByRole("button", { name: "放大" }).click();
+await page.evaluate(() => globalThis.kushiDevCanvas.settled());
+const snapshot = await page.evaluate(() => globalThis.kushiDevCanvas.snapshot());
+const mismatches = await page.evaluate(() => globalThis.kushiDevCanvas.check());
+```
+
+這段跑完，`dragging` 是 `"panning"`，`mismatches` 是 `[]`，`snapshot.view.zoom` 約 0.88（一開始約 0.70，放大一次乘 1.25），點過的那張卡片是：
+
+```json
+{
+  "id": "note",
+  "kind": "file",
+  "name": "在咖啡店寫字的一年",
+  "rect": { "x": 687.8, "y": 134.9, "width": 228.6, "height": 175.9 },
+  "selected": true,
+  "content": "shown"
+}
+```
+
+（`rect` 的數字只留一位小數。）`content` 是 `named`（縮小了，只有名稱或色塊）、`unread`（還沒讀到）、`loading`（讀到了，還沒畫）、`shown`、`offline`、`missing` 或 `failed`。
+
+瀏覽器測試用同一組函式，在 `apps/web/src/app/canvas/snapshot.ts`（`canvasSnapshot`、`settled`、`cardsLoaded`、`checkCanvas`、`toClient`、`rectInClient`）：操作用 `mouse`、手指用 `testing.tsx` 的 `touchDrag`、`touchPinch`、`touchTap`，斷言寫在快照上。一致性檢查不用自己呼叫：`unmountApps` 卸下畫面前會先檢查，不一致時那個測試失敗。手勢的規則先在 `packages/core/src/core/canvas/gestures.test.ts` 用事件序列測，瀏覽器測試只確認事件轉得對、畫面畫得對。
+
 ## 版本比較（`pnpm perf:compare`）
 
 改到編輯器輸入、算繪、選取的熱路徑（hot path）時，push 前在自己的機器上跑一次 `pnpm test:perf` 與 `pnpm perf:compare`：前者確認每個情境仍在 50ms 上限內，後者確認沒有比錨點版本（anchor）慢。兩個指令分開跑，因為一個是絕對上限、一個是相對錨點，失敗時的處理不同。CI 跑的是同樣兩個指令。
 
 - **它做什麼**：把量測頁面（`apps/web/src/app/measurement/`，只放編輯器）分別從錨點 commit 與目前的工作目錄 build 出來，在同一個 headless Chromium 的兩個分頁裡，交錯量測核心情境（開頭打字、中間打字、組字結束、換行、貼上、`[[` 後打字），每個情境比較兩邊的中位數。任一情境超過錨點的 1.2 倍就失敗。兩邊在同一台機器、同一段時間量，機器快慢在比值裡抵消，所以任何機器都適用。本機約 20 秒，錨點的 build 會快取在 `node_modules/.cache/perf-compare/`。
-- **CI**：`.github/workflows/perf-compare.yml` 的 `perf-compare` job 在 PR 上先跑 `pnpm test:perf`，再跑 `pnpm perf:compare`，跟 `check` 平行。它只在 PR 改到編輯器時跑：`apps/web/src/editor/`、它往下依賴的 `packages/core/src/`、量測頁面與 `apps/web/src/app/styles/`、`scripts/perf/`（含錨點檔）、`apps/web/vite.measurement.config.ts`、各套件的 `package.json`、`pnpm-lock.yaml`，以及這個 workflow 本身。其他 PR 不會跑它。
+- **CI**：`.github/workflows/perf-compare.yml` 的 `perf-compare` job 在 PR 上先跑 `pnpm test:perf`，再跑 `pnpm perf:compare`，跟 `check` 平行。它只在 PR 改到編輯器或白板時跑：`apps/web/src/editor/`、它往下依賴的 `packages/core/src/`、量測頁面與 `apps/web/src/app/styles/`、`scripts/perf/`（含錨點檔）、`apps/web/vite.measurement.config.ts`、各套件的 `package.json`、`pnpm-lock.yaml`，以及這個 workflow 本身。其他 PR 不會跑它。
 - **錨點**：`scripts/perf/anchor.txt` 裡的 commit hash。量測的是工作目錄，所以還沒 commit 的改動也算在內。
 - **失敗時**：失敗訊息列出每個情境兩邊的數字。先找出改動讓每次輸入多做了什麼，修好再跑。如果這個成本是刻意的（例如新功能本來就要多做事），就移動錨點。
 

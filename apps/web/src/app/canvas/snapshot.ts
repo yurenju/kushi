@@ -1,0 +1,481 @@
+/**
+ * What a canvas (白板) shows, read back from its DOM, and whether that is
+ * what its model says: for tests and for agents under `pnpm dev`
+ * (docs/agents/testing.md). A production build has none of it
+ * (scripts/verify-dist.ts checks).
+ */
+import {
+  type Block,
+  blocksOf,
+  type CanvasColor,
+  type Card,
+  cardById,
+  cardName,
+  type DetailLevel,
+  findablesIn,
+  type Gesture,
+  isCard,
+  nodeById,
+  type Point,
+  type Rect,
+  rectToScreen,
+  toScreen,
+  touches,
+} from "@kushi/core/core/canvas/index.ts";
+import { panic } from "@kushi/core/lib/result/index.ts";
+import type { CardContent } from "./canvas-files.ts";
+import { type PaneOnScreen, paneOnScreen } from "./canvas-on-screen.ts";
+import { curve, drawnEdges } from "./canvas-edges.tsx";
+import { edgesNear, nodesDrawn } from "./drawn-part.ts";
+
+/** A card (卡片) in sight, as it is on screen; one drawn only as a block of colour is in `blocks`. */
+export type CardShown = {
+  readonly id: string;
+  readonly kind: Card["kind"];
+  /** Its accessible name. */
+  readonly name: string;
+  /** In the window, as `getBoundingClientRect` counts. */
+  readonly rect: Rect;
+  readonly selected: boolean;
+  readonly content: CardContent;
+};
+
+/** A group (群組) in sight. */
+export type GroupShown = { readonly id: string; readonly name: string; readonly rect: Rect };
+
+/** An edge (連線) in sight, the ids of what it is between, and which ends have an arrow drawn. */
+export type EdgeShown = {
+  readonly id: string;
+  readonly from: string;
+  readonly to: string;
+  readonly label: string;
+  readonly arrows: readonly ("from" | "to")[];
+};
+
+/**
+ * A card in sight drawn as a block of colour. The shape drawn says where it
+ * is and its colour, and so which card it is; what a block does not show,
+ * its kind and name, is that card's.
+ */
+export type BlockShown = {
+  readonly id: string;
+  readonly kind: Card["kind"] | undefined;
+  readonly name: string;
+  /** Whether its frame is drawn over it as selected. */
+  readonly selected: boolean;
+  readonly rect: Rect;
+  /** As the canvas file writes it, the card's own or its group's. */
+  readonly color: CanvasColor | undefined;
+};
+
+/** 找卡片, as its panel shows it. */
+export type FindShown = {
+  readonly open: boolean;
+  /** What is in its box, a composition in progress included. */
+  readonly query: string;
+  /** What is listed, from the top: the ids of cards and groups. */
+  readonly found: readonly {
+    readonly id: string;
+    readonly name: string;
+    /** Where it says it is, to tell it from others of its name. */
+    readonly where: string;
+  }[];
+  /** The id of the one Enter goes to, as a screen reader is told; undefined with none listed. */
+  readonly current?: string;
+  /** What it says under the list: that nothing has the name, or how many more do. */
+  readonly says: string;
+};
+
+export type CanvasSnapshot = {
+  /** The canvas point at the pane's top left corner, and the zoom, as drawn. */
+  readonly view: { readonly x: number; readonly y: number; readonly zoom: number };
+  /** Where the canvas is in the window. */
+  readonly pane: Rect;
+  /** What cards show at this zoom: their content, only their names, or only blocks of colour. */
+  readonly detail: DetailLevel;
+  /** Whether nothing is moving by itself: no animation, no redraw to come. What is being read is not waited for. */
+  readonly settled: boolean;
+  /** What the pointer or the fingers are doing. */
+  readonly gesture: Gesture["kind"];
+  /** Those in sight, from the bottom to the top. */
+  readonly cards: readonly CardShown[];
+  /** The cards drawn as blocks of colour, read back from the shapes drawn. */
+  readonly blocks: readonly BlockShown[];
+  /** The name of a block, shown beside the mouse or for the one with the focus. */
+  readonly nameTip: string | undefined;
+  readonly groups: readonly GroupShown[];
+  readonly edges: readonly EdgeShown[];
+  /** The names of groups shown, on the group or over its blocks. */
+  readonly groupNames: readonly string[];
+  /** The zoom the bar at the bottom left says. */
+  readonly zoomShown: string;
+  /** Finding a card (找卡片). */
+  readonly find: FindShown;
+};
+
+const pane = (): PaneOnScreen => paneOnScreen() ?? panic("no canvas is on screen");
+
+const rectOf = (element: Element): Rect => {
+  const { x, y, width, height } = element.getBoundingClientRect();
+  return { x, y, width, height };
+};
+
+const found = (root: Element, selector: string): readonly HTMLElement[] =>
+  Array.from(root.querySelectorAll<HTMLElement>(selector));
+
+/** The view the layer is drawn at, from its transform. */
+const viewDrawn = ({ element }: PaneOnScreen): CanvasSnapshot["view"] => {
+  const layer = element.querySelector(".canvas-layer") ?? panic("the canvas has no layer");
+  const { a, e, f } = new DOMMatrix(getComputedStyle(layer).transform);
+  // Never -0, which reads as another number.
+  return { x: 0 - e / a, y: 0 - f / a, zoom: a };
+};
+
+const CONTENTS: readonly CardContent[] = [
+  "named",
+  "unread",
+  "loading",
+  "shown",
+  "offline",
+  "missing",
+  "failed",
+];
+const KINDS: readonly Card["kind"][] = ["text", "file", "link"];
+const GESTURES: readonly Gesture["kind"][] = [
+  "idle",
+  "pressed",
+  "panning",
+  "scrolling",
+  "pinching",
+  "zooming",
+];
+
+const DETAILS: readonly DetailLevel[] = ["content", "names", "blocks"];
+
+/** The one of `known` an attribute says. */
+const said = <Known extends string>(known: readonly Known[], value: string | undefined): Known =>
+  known.find((each) => each === value) ?? panic(`the canvas says ${value}, which is nothing`);
+
+const cardShown = (element: HTMLElement): CardShown => ({
+  id: element.dataset["card"] ?? "",
+  kind: said(KINDS, element.dataset["kind"]),
+  name: element.ariaLabel ?? "",
+  rect: rectOf(element),
+  selected: element.dataset["selected"] === "true",
+  content: said(CONTENTS, element.dataset["content"]),
+});
+
+const groupShown = (element: HTMLElement): GroupShown => ({
+  id: element.dataset["group"] ?? "",
+  name: element.ariaLabel ?? "",
+  rect: rectOf(element),
+});
+
+const labelOf = (root: Element, edge: string | undefined): HTMLElement | undefined =>
+  found(root, "[data-label-of]").find((label) => label.dataset["labelOf"] === edge);
+
+const edgeShown = (root: Element, element: HTMLElement): EdgeShown => {
+  const { edge = "", from = "", to = "" } = element.dataset;
+  return {
+    id: edge,
+    from,
+    to,
+    label: labelOf(root, edge)?.textContent ?? "",
+    arrows: found(element, "[data-end]").map((arrow) =>
+      said(["from", "to"] as const, arrow.dataset["end"]),
+    ),
+  };
+};
+
+const NUMBER = /-?\d+(?:\.\d+)?(?:e-?\d+)?/g;
+
+/** The rectangles with round corners drawn in `path`, on the canvas (`blockShape` in canvas-card.tsx). */
+const shapesIn = (path: Element): readonly Rect[] =>
+  (path.getAttribute("d") ?? "")
+    .split("z")
+    .filter((shape) => shape !== "")
+    .map((shape) => {
+      // M x+r,y h w-2r a r,r 0 0 1 r,r v h-2r …
+      const [x = NaN, y = NaN, w = NaN, r = NaN, , , , , , , h = NaN] = (
+        shape.match(NUMBER) ?? []
+      ).map(Number);
+      return { x: x - r, y, width: w + 2 * r, height: h + 2 * r };
+    });
+
+const blockKey = ({ x, y, width, height }: Rect, color: string): string =>
+  [...[x, y, width, height].map((each) => Math.round(each * 10)), color].join(" ");
+
+/** The blocks drawn, where they are on the canvas; "" for one no card is to be drawn as. */
+const blocksDrawn = ({ element, store }: PaneOnScreen): readonly Block[] => {
+  const paths = found(element, ".canvas-blocks > path");
+  if (paths.length === 0) return [];
+  const cards = Map.groupBy(blocksOf(store.state().canvas), ({ rect, color }) =>
+    blockKey(rect, color ?? ""),
+  );
+  return paths.flatMap((path) => {
+    const color = path.dataset["color"] ?? "";
+    return shapesIn(path).map((rect) => ({
+      id: cards.get(blockKey(rect, color))?.shift()?.id ?? "",
+      rect,
+      color: color === "" ? undefined : color,
+    }));
+  });
+};
+
+const blockShown = ({ element, store }: PaneOnScreen, { id, rect, color }: Block): BlockShown => {
+  const card = cardById(store.state().canvas, id);
+  const frame = found(element, "[data-card]").find(({ dataset }) => dataset["card"] === id);
+  return {
+    id,
+    kind: card?.kind,
+    name: frame?.ariaLabel ?? (card === undefined ? "" : cardName(card)),
+    selected: frame?.dataset["selected"] === "true",
+    rect,
+    color,
+  };
+};
+
+const near = (a: number, b: number): boolean => Math.abs(a - b) < 0.5;
+
+const findShown = ({ element }: PaneOnScreen): FindShown => {
+  const panel = element.parentElement?.querySelector(".canvas-find") ?? undefined;
+  const box = panel?.querySelector("input") ?? undefined;
+  if (panel === undefined || box === undefined) {
+    return { open: false, query: "", found: [], says: "" };
+  }
+  const textIn = (row: Element, part: string) => row.querySelector(part)?.textContent ?? "";
+  const rows = found(panel, "[data-finds]");
+  const active = box.getAttribute("aria-activedescendant");
+  const current = rows.find(({ id }) => id === active)?.dataset["finds"];
+  return {
+    open: true,
+    query: box.value,
+    found: rows.map((row) => ({
+      id: row.dataset["finds"] ?? "",
+      name: textIn(row, ".canvas-find-name"),
+      where: textIn(row, ".canvas-find-where"),
+    })),
+    ...(current === undefined ? {} : { current }),
+    says: textIn(panel, ".canvas-find-says"),
+  };
+};
+
+/** The canvas on screen as it is now. Panics when there is none. */
+export const canvasSnapshot = (): CanvasSnapshot => {
+  const shown = pane();
+  const { element, store } = shown;
+  const box = rectOf(element);
+  const inSight = (each: Element) => touches(rectOf(each), box);
+  const view = viewDrawn(shown);
+  const state = store.state();
+  const drawn = toScreen(view, { x: 0, y: 0 });
+  const meant = toScreen(state.view, { x: 0, y: 0 });
+  return {
+    view,
+    pane: box,
+    detail: said(DETAILS, element.dataset["detail"]),
+    settled:
+      state.flight === undefined &&
+      shown.drawing.empty() &&
+      near(drawn.x, meant.x) &&
+      near(drawn.y, meant.y),
+    gesture: said(GESTURES, element.dataset["gesture"]),
+    cards: found(element, "[data-card]").filter(inSight).map(cardShown),
+    blocks: blocksDrawn(shown)
+      .map((block) => {
+        const { x, y, width, height } = rectToScreen(view, block.rect);
+        return { ...block, rect: { x: box.x + x, y: box.y + y, width, height } };
+      })
+      .filter(({ rect }) => touches(rect, box))
+      .map((block) => blockShown(shown, block)),
+    nameTip: element.parentElement?.querySelector(".canvas-name-tip")?.textContent ?? undefined,
+    groups: found(element, "[data-group]").filter(inSight).map(groupShown),
+    edges: found(element, "[data-edge]")
+      .filter((edge) => {
+        const label = labelOf(element, edge.dataset["edge"]);
+        return inSight(edge) || (label !== undefined && inSight(label));
+      })
+      .map((edge) => edgeShown(element, edge)),
+    groupNames: found(element, ".canvas-group-label, .canvas-group-name")
+      .filter(inSight)
+      .map(({ textContent }) => textContent),
+    zoomShown: element.parentElement?.querySelector(".canvas-zoom-level")?.textContent ?? "",
+    find: findShown(shown),
+  };
+};
+
+/** Resolves once no animation goes on and what it came to is drawn. Reading files is not waited for (`cardsLoaded`). */
+export const settled = async (): Promise<void> => {
+  const { store, drawing } = pane();
+  do {
+    await store.still();
+    await drawing.drawn();
+    // The frame after it is drawn from the state as it is now.
+    if (document.visibilityState === "visible") {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+  } while (store.state().flight !== undefined);
+};
+
+/** Whether the card in `element` shows what it is to show at this zoom, its images too, or why it cannot. */
+const isLoaded = (element: HTMLElement): boolean => {
+  const { content } = cardShown(element);
+  return (
+    content !== "unread" &&
+    content !== "loading" &&
+    // An image embedded in a note has nothing in its place until it is drawn, or it is said why not.
+    element.querySelector(".kushi-figure:empty") === null
+  );
+};
+
+/**
+ * Resolves once the cards of these ids are drawn with what they are to show
+ * at this zoom, or why they cannot. A card is read once the view rests on
+ * it, which the app's clock tells: with a manual clock, the test advances
+ * it after a move.
+ */
+export const cardsLoaded = (...ids: readonly string[]): Promise<void> => {
+  const { element } = pane();
+  const loaded = () =>
+    ids.every((id) =>
+      found(element, "[data-card]").some((card) => card.dataset["card"] === id && isLoaded(card)),
+    );
+  return new Promise((resolve) => {
+    if (loaded()) {
+      resolve();
+      return;
+    }
+    const observer = new MutationObserver(() => {
+      if (!loaded()) return;
+      observer.disconnect();
+      resolve();
+    });
+    observer.observe(element, { attributes: true, childList: true, subtree: true });
+  });
+};
+
+/** Where a canvas point is in the window now. */
+export const toClient = (point: Point): Point => {
+  const { element, store } = pane();
+  const { x, y } = rectOf(element);
+  const at = toScreen(store.state().view, point);
+  return { x: x + at.x, y: y + at.y };
+};
+
+/** Where the card or the group `id` is to be in the window now, in sight or not. */
+export const rectInClient = (id: string): Rect => {
+  const { element, store } = pane();
+  const { canvas, view } = store.state();
+  const node = nodeById(canvas, id) ?? panic("no card or group has this id");
+  const { x, y } = rectOf(element);
+  const at = rectToScreen(view, node.rect);
+  return { ...at, x: x + at.x, y: y + at.y };
+};
+
+/** One thing on screen that is not as the model has it. */
+export type CanvasMismatch = {
+  readonly what: string;
+  readonly expected: unknown;
+  readonly shown: unknown;
+};
+
+const roughly = ({ x, y, width, height }: Rect) =>
+  [x, y, width, height].map((each) => Math.round(each)).join(" ");
+
+const blockText = ({ id, rect, color }: Block): string =>
+  `${id} at ${roughly(rect)}${color === undefined ? "" : ` in ${color}`}`;
+
+const sameRect = (a: Rect, b: Rect): boolean =>
+  near(a.x, b.x) && near(a.y, b.y) && near(a.width, b.width) && near(a.height, b.height);
+
+/**
+ * How the canvas on screen is not what its model says: what of it is drawn,
+ * in which order, where, at which level of detail, how the edges run and what they say, and what is selected.
+ * None when it all agrees, and when no canvas is on screen.
+ */
+export const checkCanvas = (): readonly CanvasMismatch[] => {
+  const shown = paneOnScreen();
+  if (shown === undefined || !shown.element.isConnected) return [];
+  const { element, store } = shown;
+  const state = store.state();
+  const { canvas, selected, gesture, detail } = state;
+  const mismatches: CanvasMismatch[] = [];
+  const compare = (what: string, expected: unknown, actual: unknown) => {
+    if (JSON.stringify(expected) !== JSON.stringify(actual)) {
+      mismatches.push({ what, expected, shown: actual });
+    }
+  };
+  const elements = found(element, "[data-card], [data-group]");
+  const idOf = ({ dataset }: HTMLElement) => dataset["card"] ?? dataset["group"] ?? "";
+  const focused = elements.find((each) => each.contains(document.activeElement));
+  compare("the level of detail", detail, element.dataset["detail"]);
+  compare(
+    "the cards and groups near what is in sight, from the bottom up",
+    nodesDrawn(state, focused && idOf(focused)).map(({ id }) => id),
+    elements.map(idOf),
+  );
+  compare(
+    "the cards drawn as blocks",
+    detail === "blocks" ? blocksOf(canvas).map(blockText).toSorted() : [],
+    blocksDrawn(shown).map(blockText).toSorted(),
+  );
+  const labels = detail === "content";
+  compare(
+    "the edges near what is in sight, in order",
+    edgesNear(drawnEdges(canvas), state).map(({ edge: { id, from, to, label }, path }) => ({
+      id,
+      from: from.node,
+      to: to.node,
+      label: labels ? label : "",
+      arrows: [...(from.arrow ? ["from"] : []), ...(to.arrow ? ["to"] : [])],
+      line: curve(path),
+    })),
+    found(element, "[data-edge]").map((edge) => ({
+      ...edgeShown(element, edge),
+      line: edge.querySelector(".canvas-edge-line")?.getAttribute("d"),
+    })),
+  );
+  const { found: listed, current } = findShown(shown);
+  const findable = new Map(
+    (listed.length === 0 ? [] : findablesIn(canvas)).map((each) => [each.id, each]),
+  );
+  compare(
+    "what the find panel lists",
+    listed.map(({ id }) => {
+      const item = findable.get(id);
+      return `${id}: ${(item?.name ?? "") + (item?.section ?? "")}, ${item?.where ?? ""}`;
+    }),
+    listed.map(({ id, name, where }) => `${id}: ${name}, ${where}`),
+  );
+  compare(
+    "what the find panel says is chosen",
+    current === undefined ? [] : [current],
+    found(document.body, ".canvas-find [aria-selected=true]").map(
+      ({ dataset }) => dataset["finds"],
+    ),
+  );
+  compare("the gesture", gesture.kind, element.dataset["gesture"]);
+  for (const each of elements) {
+    const node = nodeById(canvas, idOf(each));
+    if (node === undefined) continue;
+    const expected = rectInClient(node.id);
+    const actual = rectOf(each);
+    if (!sameRect(expected, actual)) {
+      compare(`where ${node.id} is`, roughly(expected), `${roughly(actual)} (in pixels)`);
+    }
+    if (isCard(node)) {
+      const says = each.dataset["selected"] === "true";
+      compare(`whether ${node.id} is selected`, selected.includes(node.id), says);
+    }
+  }
+  return mismatches;
+};
+
+/** What `checkCanvas` found, to read; "" for nothing. */
+export const canvasMismatchText = (mismatches: readonly CanvasMismatch[]): string =>
+  mismatches
+    .map(
+      ({ what, expected, shown }) =>
+        `the canvas on screen is not its model: ${what}: expected ${JSON.stringify(expected)}, shown ${JSON.stringify(shown)}`,
+    )
+    .join("\n");

@@ -129,8 +129,8 @@ export const useExpandedFolders = (vault: Vault, treeShown: boolean): ExpandedFo
       checked: undefined,
     });
   }
-  // Each listing forgets the open folders no longer in the vault.
-  if (listed !== undefined && listed !== opened.checked) {
+  // Each listing forgets the open folders no longer in the vault; what it was last known to hold does not.
+  if (listed !== undefined && listed !== opened.checked && !listing.provisional()) {
     setOpened({ ...forgetGoneFolders(opened, new Set(folderPaths(listed))), checked: listed });
   }
   if (current !== undefined && current !== opened.revealed) {

@@ -168,6 +168,12 @@ export interface Vault {
   readonly name: string;
   /** Every folder and file in the vault, nested, dot entries and what is inside them left out. */
   readonly listTree: () => AsyncResult<readonly VaultEntry[], ListTreeError>;
+  /**
+   * The tree as the vault was last known, at once, for one whose `listTree`
+   * may take long: something to show until that is done. It may lack what is
+   * there now and hold what is gone. Undefined when nothing is known.
+   */
+  readonly lastTree?: () => Promise<readonly VaultEntry[] | undefined>;
   /** The text and version of the file at `path`. */
   readonly readNote: (path: NotePath) => AsyncResult<NoteFile, ReadNoteError>;
   /** The bytes of the file at `path` as they are, any kind of file (an image), never decoded. */

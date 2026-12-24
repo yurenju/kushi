@@ -36,7 +36,13 @@ import type { RemoteVault } from "./remote-vault.ts";
 import { fileSystemVault } from "./file-system-vault.ts";
 import { localCopyAdapter, type LocalCopyOptions } from "./local-copy.ts";
 import { synced, until } from "./local-copy-testing.ts";
-import { readSent, readSyncState, removeLocalState, writeSent } from "./local-copy-folder.ts";
+import {
+  readHashCache,
+  readSent,
+  readSyncState,
+  removeLocalState,
+  writeSent,
+} from "./local-copy-folder.ts";
 import { type RemoteStatus, StopSyncFailed } from "./remote-vault.ts";
 
 const SCRATCH = "local-copy-adapter-tests";
@@ -1095,6 +1101,190 @@ describe("looking at the folder for changes made outside Kushi", () => {
 
     expect(await textOn(server, "b.md")).toBe("乙");
     second.close();
+  });
+
+  describe("a full sync walks the folder only as often as it must (完整比對)", () => {
+    /** `memory`, which calls `onList` as a sync lists it: past the sync's first walk of the folder. */
+    const toldOfLists = (memory: ServerVault) => {
+      const told = { lists: 0, onList: async () => {} };
+      const server: ServerVault = {
+        ...memory,
+        list: async () => {
+          told.lists += 1;
+          const { onList } = told;
+          told.onList = async () => {};
+          await onList();
+          return memory.list();
+        },
+      };
+      return { server, told };
+    };
+    /** Syncs `tab` in full, and gives how many times that walked the folder. */
+    const syncInFull = async (folder: FileSystemDirectoryHandle, tab: Tab) => {
+      tab.seen.lists = 0;
+      tab.vault.remote.retryNow?.();
+      await locksSettled(folder);
+      return tab.seen.lists;
+    };
+    /** Lets enough looks go by to find and sync a change made outside. */
+    const lookTwice = async (folder: FileSystemDirectoryHandle) => {
+      await pass(folder, EVERY);
+      await pass(folder, EVERY);
+    };
+
+    test("once when nothing changed", async () => {
+      stopTheClock();
+      const folder = await newFolder();
+      const memory = createMemoryServerVault({ files: { "a.md": "甲", "工作/b.md": "乙" } });
+      const tab = await openTab(folder, memory);
+
+      expect(await syncInFull(folder, tab)).toBe(1);
+      tab.close();
+    });
+
+    test("once when it only sends, and the looks after find nothing to sync", async () => {
+      stopTheClock();
+      const folder = await newFolder();
+      const memory = createMemoryServerVault({
+        files: { "a.md": "甲", "b.md": "乙", "c.md": "丙" },
+      });
+      const { server, told } = toldOfLists(memory);
+      const tab = await openTab(folder, server);
+      await writeFile(folder, "a.md", "甲改");
+      await writeFile(folder, "新.md", "新");
+      await folder.removeEntry("b.md");
+
+      expect(await syncInFull(folder, tab)).toBe(1);
+      const after = { "a.md": "甲改", "c.md": "丙", "新.md": "新" };
+      expect(await filesOn(memory)).toEqual(after);
+      const { lists } = told;
+      await lookTwice(folder);
+      expect(told.lists).toBe(lists);
+      tab.close();
+    });
+
+    test("once when it only moves on the server what another program moved here", async () => {
+      stopTheClock();
+      const folder = await newFolder();
+      const memory = createMemoryServerVault({ files: { "a.md": "甲", "b.md": "乙" } });
+      const tab = await openTab(folder, memory);
+      await folder.removeEntry("b.md");
+      await writeFile(folder, "c.md", "乙");
+
+      expect(await syncInFull(folder, tab)).toBe(1);
+      expect(await filesOn(memory)).toEqual({ "a.md": "甲", "c.md": "乙" });
+      tab.close();
+    });
+
+    test("a file deleted here during a sync that moves its folder is found gone by the looks after", async () => {
+      stopTheClock();
+      const folder = await newFolder();
+      const memory = createMemoryServerVault({ files: { "舊/a.md": "甲", "舊/b.md": "乙" } });
+      // Not pushed: only a full sync brings the other device's move.
+      const { server, told } = toldOfLists({
+        ...memory,
+        subscribe: async () => ok(() => undefined),
+      });
+      const tab = await openTab(folder, server);
+      await memory.move(notePath("舊"), notePath("新"), { links: "keep" });
+      told.onList = async () => (await folder.getDirectoryHandle("舊")).removeEntry("b.md");
+
+      await syncInFull(folder, tab);
+      await lookTwice(folder);
+
+      expect(await filesOn(memory)).toEqual({ "新/a.md": "甲" });
+      expect(await inFolder(folder, "新/a.md")).toBe("甲");
+      tab.close();
+    });
+
+    test("a file deleted here that the server fails to delete is tried again when due, and not by the looks", async () => {
+      stopTheClock();
+      const folder = await newFolder();
+      const memory = createMemoryServerVault({ files: { "a.md": "甲", "b.md": "乙" } });
+      const { server, told } = toldOfLists({
+        ...memory,
+        deleteFile: async () => err(new ServerFailed(503)),
+      });
+      const tab = await openTab(folder, server);
+      await folder.removeEntry("b.md");
+      const before = told.lists;
+      await syncInFull(folder, tab);
+      const { lists } = told;
+
+      // 40 s: only the retry due after 15 s, the one after it due 30 s later.
+      await lookTwice(folder);
+      await lookTwice(folder);
+
+      expect(told.lists - lists).toBe(lists - before);
+      tab.close();
+    });
+
+    /** What another device changes, or nothing, before the sync an outside change comes in the middle of. */
+    const elsewhere: readonly (readonly [string, (memory: ServerVault) => Promise<unknown>])[] = [
+      ["changes nothing in the folder", async () => {}],
+      [
+        "writes into the folder",
+        (memory) => memory.create(notePath("別台.md"), encodeUtf8("別台")),
+      ],
+    ];
+    test.each(elsewhere)(
+      "what another program changes during a sync that %s is found by the looks after",
+      async (_, change) => {
+        stopTheClock();
+        const folder = await newFolder();
+        const memory = createMemoryServerVault({
+          files: { "a.md": "甲", "b.md": "乙", "c.md": "丙" },
+        });
+        // Not pushed: only a full sync brings the other device's change.
+        const { server, told } = toldOfLists({
+          ...memory,
+          subscribe: async () => ok(() => undefined),
+        });
+        const tab = await openTab(folder, server);
+        await change(memory);
+        const before = await filesOn(memory);
+        told.onList = async () => {
+          await writeFile(folder, "a.md", "在 Obsidian 改的");
+          await writeFile(folder, "新.md", "新");
+          await folder.removeEntry("b.md");
+        };
+
+        await syncInFull(folder, tab);
+        await lookTwice(folder);
+
+        const { "b.md": _gone, ...left } = before;
+        const after = { ...left, "a.md": "在 Obsidian 改的", "新.md": "新" };
+        expect(await filesOn(memory)).toEqual(after);
+        for (const [path, text] of Object.entries(after)) {
+          expect(await inFolder(folder, path)).toBe(text);
+        }
+        // What the sync wrote itself is no change made outside.
+        const { lists } = told;
+        await lookTwice(folder);
+        expect(told.lists).toBe(lists);
+        tab.close();
+      },
+    );
+
+    test("a file changed again between the walk and its sending is sent as it is, and not again", async () => {
+      stopTheClock();
+      const folder = await newFolder();
+      const memory = createMemoryServerVault({ files: { "a.md": "甲" } });
+      const { server, told } = toldOfLists(memory);
+      const tab = await openTab(folder, server);
+      await writeFile(folder, "a.md", "改一次");
+      told.onList = () => writeFile(folder, "a.md", "又改一次");
+
+      await syncInFull(folder, tab);
+
+      expect(await textOn(memory, "a.md")).toBe("又改一次");
+      const hashes = await readHashCache(folder);
+      expect(hashes.get("a.md")?.hash).toBe(sha256Hex(encodeUtf8("又改一次")));
+      const { lists } = told;
+      await lookTwice(folder);
+      expect(told.lists).toBe(lists);
+      tab.close();
+    });
   });
 });
 
@@ -3258,5 +3448,108 @@ describe("what the Diagnostic Log (診斷紀錄) is told of a Local Copy's syncs
     const told = await sessionWith({ log });
     expect(syncs().at(-1)).toMatchObject({ conflictCopies: 1 });
     expect(told).toEqual(await sessionWith({}));
+  });
+});
+
+describe("the files as last known (上次的檔案清單), before the folder is walked", () => {
+  type Listed = Omit<VaultFile, "kind" | "name"> | Pick<VaultFile, "path">;
+  /** Every file and folder in `entries`, by path, as `listTree` tells of them. */
+  const flat = (entries: readonly VaultEntry[]): readonly Listed[] =>
+    entries
+      .flatMap((entry): readonly Listed[] =>
+        entry.kind === "file" ? [entry] : [{ path: entry.path }, ...flat(entry.children)],
+      )
+      .toSorted((a, b) => (a.path < b.path ? -1 : 1));
+  const listed = async (vault: Vault) => {
+    const tree = await vault.listTree();
+    return tree._tag === "Ok" ? flat(tree.value) : panic("the vault cannot be listed", tree.error);
+  };
+  const lastKnown = async (vault: Vault) => {
+    const tree = await vault.lastTree?.();
+    return tree === undefined ? undefined : flat(tree);
+  };
+  const FILES = {
+    "a.md": "甲",
+    "日記/2026/b.md": "乙",
+    ".obsidian/app.json": "{}",
+    ".kushi/ignore": "不同步/\n",
+  };
+  /** A folder synced once with `FILES`, an empty folder, and a file the rules exclude. */
+  const syncedBefore = async () => {
+    const server = createMemoryServerVault({ files: FILES, folders: ["空的"] });
+    const folder = await newFolder();
+    const excluded = await folder.getDirectoryHandle("不同步", { create: true });
+    await writeFile(excluded, "c.md", "丙");
+    const first = open(folder, server);
+    await synced(first.vault);
+    return { server, folder };
+  };
+
+  test("are what walking it gives while nothing changed: the same files, folders, times and versions", async () => {
+    const { server, folder } = await syncedBefore();
+    const { vault } = open(folder, server);
+
+    const last = await lastKnown(vault);
+
+    expect(last).toEqual(await listed(vault));
+    expect(last).toHaveLength(7);
+  });
+
+  test("need no walk, and lack what another program changed since", async () => {
+    const { server, folder } = await syncedBefore();
+    await writeFile(folder, "新.md", "新");
+    const own = await ownHandle(folder);
+    let walks = 0;
+    const gate = Promise.withResolvers<void>();
+    Object.defineProperty(own, "values", {
+      value: async function* () {
+        walks += 1;
+        await gate.promise;
+        yield* folder.values();
+      },
+    });
+    const { vault } = open(own, server);
+
+    const paths = (await lastKnown(vault))?.map(({ path }) => path);
+    expect(paths).toContain("a.md");
+    expect(paths).not.toContain("新.md");
+
+    gate.resolve();
+    expect(await listedFile(vault, "新.md")).toBeDefined();
+    expect(walks).toBeGreaterThan(0);
+    await synced(vault);
+  });
+
+  test("are not known before the first sync is done", async () => {
+    const memory = createMemoryServerVault({ files: { "a.md": "甲" } });
+    const gate = Promise.withResolvers<void>();
+    const server: ServerVault = {
+      ...memory,
+      read: async (path) => {
+        await gate.promise;
+        return memory.read(path);
+      },
+    };
+    const { vault } = open(await newFolder(), server);
+
+    expect(await lastKnown(vault)).toBeUndefined();
+    gate.resolve();
+    await synced(vault);
+  });
+
+  test.each([
+    ["state.json", "gone"],
+    ["state.json", "broken"],
+    ["hashes.json", "gone"],
+    ["hashes.json", "broken"],
+  ])("are not known with %s %s", async (name, how) => {
+    const { server, folder } = await syncedBefore();
+    const kept = await (await folder.getDirectoryHandle(".kushi")).getDirectoryHandle("local");
+    if (how === "gone") await kept.removeEntry(name);
+    else await writeFile(kept, name, '{"files":');
+    // No sync ever gets its turn, so none puts it back meanwhile.
+    const { vault } = open(folder, server, { exclusively: () => new Promise(() => undefined) });
+
+    expect(await lastKnown(vault)).toBeUndefined();
   });
 });

@@ -98,7 +98,7 @@ import {
   type FileSystemLocalFolder,
   openFileSystemLocalFolder,
 } from "./file-system-local-folder.ts";
-import { fileSystemVault, unchangedSince } from "./file-system-vault.ts";
+import { fileSystemVault, unchangedSince, versionAt } from "./file-system-vault.ts";
 import { type DeviceSetting, type EntryInTree, Offline, treeOf } from "./kushi-server-vault.ts";
 import { reportQueue } from "./report-queue.ts";
 import { readHashCache, readSyncState, writeSyncState } from "./local-copy-folder.ts";
@@ -120,7 +120,9 @@ import {
   leftBySync,
   snapshotOf,
   syncedBetween,
+  withSynced,
 } from "./local-copy-snapshot.ts";
+import { listedOnce } from "./listed-once.ts";
 import {
   LARGE_BATCH,
   type OfflineAccess,
@@ -532,6 +534,7 @@ export const localCopyAdapter = (
         // Read again each time: another tab or browser may have synced meanwhile.
         state = readSyncState(folder);
         const opened = yield* await local;
+        const walked = listedOnce(opened);
         const kept = yield* await state;
         const { base, reports, unsentConflictCopies } = kept;
         await catchUp(kept);
@@ -543,9 +546,9 @@ export const localCopyAdapter = (
         }
         const sent: ReadonlyMap<NotePath, number> = new Map(dirty);
         run.step("listFolder");
-        const before = await snapshotOf({ ...opened, list: run.folder(opened).list });
+        const before = await snapshotOf({ ...opened, list: run.folder(walked).list });
         const mirrored = await syncMirror({
-          local: inTurn(opened),
+          local: inTurn(walked),
           remote: serverOf(run),
           run,
           base,
@@ -579,8 +582,14 @@ export const localCopyAdapter = (
         let after: FolderSnapshot | undefined;
         yield* await keep(kept, next, async () => {
           // The hashes are those of the listing, which hashes what this sync wrote.
-          after = await snapshotOf(opened);
-          return readHashCache(folder);
+          after = await snapshotOf(walked);
+          // One changed again before it was read to be sent is not as it was listed.
+          const sentOtherwise = report.uploaded.flatMap((raw) => {
+            const path = parseNotePath(raw);
+            const asListed = after?.get(raw) === next.base.files[raw];
+            return asListed || path._tag === "Err" ? [] : [path.value];
+          });
+          return sentOtherwise.length === 0 ? readHashCache(folder) : opened.rehash(sentOtherwise);
         });
         settleSent(unsettled.changes, report);
         await unsettled.keep();
@@ -594,8 +603,18 @@ export const localCopyAdapter = (
         noLongerDirty(new Map([...sent].filter(([path]) => !missed.has(nfc(path)))));
         for (const path of sent.keys()) movedFrom.delete(path);
         // What another program changed while this sync ran is left for the next look to find.
+        // One left for the next sync is not in the base as it was sent.
+        const left = new Set<string>(
+          [...report.skipped, ...report.unsynced].map(({ path }) => path),
+        );
         looks.leftAs(
-          after === undefined ? before : leftBySync(before ?? new Map(), after, base, next.base),
+          after === undefined
+            ? before
+            : withSynced(
+                leftBySync(before ?? new Map(), after, base, next.base, left),
+                next.base,
+                report.uploaded.filter((path) => !left.has(path)),
+              ),
         );
         return { report, sent };
       }),
@@ -1078,6 +1097,34 @@ export const localCopyAdapter = (
     );
   };
 
+  /**
+   * The files as the last sync or look left them, from what the folder keeps
+   * of them in `.kushi/local/`, without walking it: what another program
+   * changed since is not in it. Paths are in NFC, whatever the disk has. An
+   * empty folder the rules exclude is left out, as nothing kept tells of it.
+   */
+  const lastTree = async (): Promise<readonly VaultEntry[] | undefined> => {
+    await recalled;
+    const { base, hashes } = lastSync;
+    if (downloading || hashes.size === 0) return undefined;
+    const entries: EntryInTree[] = [
+      ...base.folders.map((path) => ({ kind: "folder", path }) as const),
+      ...[...hashes].map(
+        ([path, { size, modified }]) =>
+          ({
+            kind: "file",
+            path,
+            modifiedAt: modified,
+            version: versionAt(modified, size).token,
+          }) as const,
+      ),
+    ].flatMap((entry) => {
+      const path = parseNotePath(entry.path);
+      return path._tag === "Ok" ? [{ ...entry, path: path.value }] : [];
+    });
+    return withServerTimes(treeOf(entries));
+  };
+
   /** `read` in the folder, else, while downloading, `fallback` from the server. */
   const orServer = async <T, E extends { readonly _tag: string }>(
     read: () => AsyncResult<T, E>,
@@ -1361,6 +1408,7 @@ export const localCopyAdapter = (
     ...files,
     name: options.name,
     listTree,
+    lastTree,
     readNote: async (asked) => {
       const path = await onceMoved(asked);
       return orServer(

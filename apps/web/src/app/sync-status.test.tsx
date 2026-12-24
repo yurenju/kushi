@@ -227,7 +227,9 @@ describe("in the phone layout", () => {
     await signIn(server);
     await showOnPhone();
     await expect.element(phoneStatus()).toHaveAccessibleName("已同步");
-    expect(phoneStatus().element().getBoundingClientRect().width).toBeLessThan(48);
+    // Polled: the computer's layout has the same name, so the name does not
+    // tell that the phone layout is drawn yet (#359).
+    await expect.poll(() => phoneStatus().element().getBoundingClientRect().width).toBeLessThan(48);
     await userEvent.click(phoneStatus());
     await expect.element(page.getByRole("dialog", { name: "同步狀態" })).toBeVisible();
     await userEvent.keyboard("{Escape}");

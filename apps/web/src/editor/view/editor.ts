@@ -793,7 +793,9 @@ export const mountEditor = (
     // On Apple platforms the move is made from a selection's end, not its
     // focus: moving the focus of one made upwards would only shorten it.
     if (platform() === "apple" && comparePositions(focus, anchor) < 0) return;
-    writeDomSelection(element, { anchor, focus: { ...focus, column: textStart } });
+    // As the editor's own move, which shows the source the caret is then
+    // beside: from source still hidden, Firefox's End goes nowhere.
+    select({ anchor, focus: { ...focus, column: textStart } });
   };
 
   const onMotion = (motion: Motion, extend: boolean): boolean => {

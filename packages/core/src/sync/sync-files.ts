@@ -53,7 +53,14 @@ import type {
 import type { NEEDS_FULL_SYNC_REASONS } from "./diagnostics/kinds/sync.ts";
 import { sendReports } from "./reports.ts";
 import { noSyncRun, type SyncRun } from "./sync-log.ts";
-import { noSentChanges, notingSent, type SentChanges } from "./sent-changes.ts";
+import {
+  noSentChanges,
+  isSent,
+  recordingSent,
+  recordOfSent,
+  type SentOptions,
+  type ToSend,
+} from "./sent-changes.ts";
 
 /** Why the single-file sync leaves a file to the full sync: each is told in `NEEDS_FULL_SYNC_REASONS`. */
 export type FullSyncReason = (typeof NEEDS_FULL_SYNC_REASONS)[number];
@@ -67,7 +74,8 @@ export class NeedsFullSync {
   ) {}
 }
 
-export type SyncFilesOptions = {
+/** `sent` is what `state` does not hold. */
+export type SyncFilesOptions = SentOptions & {
   readonly local: LocalFolder;
   readonly remote: ServerVault;
   /** Where the folder's last sync left off, read anew under the sync's lock. */
@@ -83,8 +91,6 @@ export type SyncFilesOptions = {
   readonly deleted: ReadonlyMap<string, NotePath>;
   /** The size limits a file is held to before it is sent; every deployment's by default. */
   readonly limits?: SizeLimits;
-  /** Where to note what this sends, for the next full sync, until the state is kept. */
-  readonly sent?: SentChanges;
   /** Told how the sync goes, for the Diagnostic Log. The caller started it, and ends it. */
   readonly run?: SyncRun;
 };
@@ -114,6 +120,7 @@ type Decision =
   | {
       readonly _tag: "Modify";
       readonly content: Uint8Array<ArrayBuffer>;
+      readonly hash: ContentHash;
       readonly onServer: ServerFile;
     }
   /** The file is new here, in a folder both sides hold. */
@@ -167,7 +174,7 @@ export const clashesInCase = ({ base, skipped }: LocalSyncState, raw: string): b
  * certainly one of `Decision` is `NeedsFullSync`.
  */
 const decide = async (
-  { local, known, deleted, limits = SIZE_LIMITS }: SyncFilesOptions,
+  { local, known, deleted, limits = SIZE_LIMITS, sent }: SyncFilesOptions,
   state: LocalSyncState,
   rules: ExcludedPaths,
   path: NotePath,
@@ -180,6 +187,9 @@ const decide = async (
   if (!local.caseSensitive && clashesInCase(state, path)) return unsure("caseClash");
   const synced = state.base.files[path];
   const onServer = known.get(path);
+  // Sent otherwise since the last sync, the server may not have what both sides held then.
+  const nothing = (): Result<Decision, NeedsFullSync> =>
+    sent !== undefined && isSent(sent, path) ? unsure("sentBefore") : ok({ _tag: "Nothing" });
   const read = await local.read(path);
   if (read._tag === "Err") {
     if (read.error._tag !== "FileNotFound") return err(read.error);
@@ -188,44 +198,48 @@ const decide = async (
     // Where the trash is synced too, the file moved there.
     if (!rules.isExcluded(nfc(trashed), "file")) return unsure("moved");
     // Made and deleted since the last sync.
-    if (synced === undefined) return ok({ _tag: "Nothing" });
+    if (synced === undefined) return nothing();
     if (onServer?.hash !== synced) return unsure("unknownVersion");
     return ok({ _tag: "Delete", onServer });
   }
   const content = read.value;
   const hash = sha256Hex(content);
-  if (hash === synced) return ok({ _tag: "Nothing" });
+  if (hash === synced) return nothing();
   if (exceededLimit(path, content, limits) !== undefined) return unsure("tooLarge");
   if (synced === undefined) {
     const inSynced = foldersAbove(path).every((folder) => state.base.folders.includes(folder));
     return inSynced ? ok({ _tag: "Create", content, hash }) : unsure("newFolder");
   }
   if (onServer?.hash !== synced) return unsure("unknownVersion");
-  return ok({ _tag: "Modify", content, onServer });
+  return ok({ _tag: "Modify", content, hash, onServer });
 };
 
 /**
  * Whether each of `paths` is certain by itself and none may have moved to
  * another. Asked before anything is sent: once one end of a move is on the
  * server, or gone from it, the full sync cannot tell it was one, and the
- * file's history is lost. It keeps no content, as there may be many files.
+ * file's history is lost. Ok with what is to be sent; it keeps no content,
+ * as there may be many files.
  */
 const allCertain = (
   options: SyncFilesOptions,
   rules: ExcludedPaths,
   paths: readonly NotePath[],
-): AsyncResult<void, NeedsFullSync | LocalFolderFailed> =>
+): AsyncResult<readonly ToSend[], NeedsFullSync | LocalFolderFailed> =>
   gen(async function* () {
+    const toSend: ToSend[] = [];
     const created = new Set<ContentHash>();
     const deleted: ServerFile[] = [];
     for (const path of paths) {
       const change = yield* await decide(options, options.state, rules, path);
+      if (change._tag === "Nothing") continue;
+      toSend.push({ raw: path, hash: change._tag === "Delete" ? undefined : change.hash });
       if (change._tag === "Create") created.add(change.hash);
       else if (change._tag === "Delete") deleted.push(change.onServer);
     }
     const moved = deleted.find((file) => created.has(file.hash));
     if (moved !== undefined) return yield* fail(new NeedsFullSync("moved", nfc(moved.path)));
-    return undefined;
+    return toSend;
   });
 
 /** Why a change the server did not take stops the single-file sync. */
@@ -294,7 +308,12 @@ export const syncFiles = async (given: SyncFilesOptions): Promise<FilesSynced> =
   const { run = noSyncRun } = given;
   const local = run.folder(given.local);
   const options: SyncFilesOptions = { ...given, local };
-  const remote = notingSent(run.server(options.remote), options.sent ?? noSentChanges());
+  const record = recordOfSent(
+    options.sent ?? noSentChanges(),
+    options.state.base,
+    options.keepSent,
+  );
+  const remote = recordingSent(run.server(options.remote), record, options.hashOf);
   let state = options.state;
   const sent: ServerFile[] = [];
   const deleted: NotePath[] = [];
@@ -325,6 +344,7 @@ export const syncFiles = async (given: SyncFilesOptions): Promise<FilesSynced> =
   if (paths.length > 1) {
     const certain = await allCertain(options, rules.value, paths);
     if (certain._tag === "Err") return ended(certain);
+    for (const file of certain.value) record.intend(file);
   }
 
   for (const path of paths) {

@@ -27,6 +27,7 @@ import {
   parseLocalBinding,
   parseLocalSyncState,
 } from "@kushi/core/sync/local-state.ts";
+import { LOCAL_SENT_PATH } from "@kushi/core/sync/sent-changes.ts";
 
 const isMissing = (cause: unknown): boolean =>
   cause instanceof DOMException &&
@@ -96,6 +97,27 @@ const writeText = (
     (cause) => new LocalFolderFailed(path, cause),
   );
 
+/** Deletes what is at `path` under `root`: a folder only when empty, unless `recursive`. Already gone is fine. */
+const removeAt = async (
+  root: FileSystemDirectoryHandle,
+  path: string,
+  options: FileSystemRemoveOptions = {},
+): AsyncResult<void, LocalFolderFailed> => {
+  const removed = await fromPromise(
+    async () => {
+      const segments = path.split("/");
+      const name = segments.pop() ?? "";
+      let folder = root;
+      for (const segment of segments) folder = await folder.getDirectoryHandle(segment);
+      await folder.removeEntry(name, options);
+    },
+    (cause) => cause,
+  );
+  return removed._tag === "Ok" || isMissing(removed.error)
+    ? ok(undefined)
+    : err(new LocalFolderFailed(path, removed.error));
+};
+
 /** The vault `root` is bound to; undefined when it is bound to none. */
 export const readBinding = async (
   root: FileSystemDirectoryHandle,
@@ -124,23 +146,25 @@ export const readSyncState = async (
 export const writeSyncState = (root: FileSystemDirectoryHandle, state: LocalSyncState) =>
   writeText(root, LOCAL_SYNC_STATE_PATH, localStateText(state));
 
+/** The text of `root`'s record of what was sent; undefined when there is none. */
+export const readSent = (root: FileSystemDirectoryHandle) => readText(root, LOCAL_SENT_PATH);
+
+/** Keeps `text` as `root`'s record of what was sent, or no file when undefined. */
+export const writeSent = async (
+  root: FileSystemDirectoryHandle,
+  text: string | undefined,
+): AsyncResult<void, LocalFolderFailed> => {
+  if (text !== undefined) return writeText(root, LOCAL_SENT_PATH, text);
+  return removeAt(root, LOCAL_SENT_PATH);
+};
+
 /**
  * Deletes `.kushi/local/` in `root`, the binding and the sync state, so the
  * folder is an ordinary folder again (停止同步); the rest of `.kushi/` stays.
  * Already gone is fine.
  */
-export const removeLocalState = async (
-  root: FileSystemDirectoryHandle,
-): AsyncResult<void, LocalFolderFailed> => {
-  const [parent = "", name = ""] = LOCAL_STATE_FOLDER.split("/");
-  const removed = await fromPromise(
-    async () => (await root.getDirectoryHandle(parent)).removeEntry(name, { recursive: true }),
-    (cause) => cause,
-  );
-  return removed._tag === "Ok" || isMissing(removed.error)
-    ? ok(undefined)
-    : err(new LocalFolderFailed(LOCAL_STATE_FOLDER, removed.error));
-};
+export const removeLocalState = (root: FileSystemDirectoryHandle) =>
+  removeAt(root, LOCAL_STATE_FOLDER, { recursive: true });
 
 /** What the system leaves in a folder that nobody put there. */
 const SYSTEM_FILES: ReadonlySet<string> = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);

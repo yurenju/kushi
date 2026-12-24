@@ -20,6 +20,13 @@ import {
   writeHere,
   writeThere,
 } from "./single-file-testing.ts";
+import {
+  type KeepSent,
+  noSentChanges,
+  parseSentChanges,
+  type SentChanges,
+  sentChangesText,
+} from "./sent-changes.ts";
 import { learnFrom, syncFiles } from "./sync-files.ts";
 
 /** Where Kushi puts the file at `raw` when it is deleted. */
@@ -51,6 +58,8 @@ const syncOnly = (
     readonly remote?: ServerVault;
     readonly limits?: SizeLimits;
     readonly deleted?: readonly string[];
+    readonly sent?: SentChanges;
+    readonly keepSent?: KeepSent;
   } = {},
 ) =>
   syncFiles({
@@ -61,6 +70,8 @@ const syncOnly = (
     paths: paths.map(notePath),
     deleted: new Map((options.deleted ?? []).map((raw) => [raw, inTrash(raw)])),
     ...(options.limits === undefined ? {} : { limits: options.limits }),
+    ...(options.sent === undefined ? {} : { sent: options.sent }),
+    ...(options.keepSent === undefined ? {} : { keepSent: options.keepSent }),
   });
 
 describe("syncing only the files changed here (單檔同步)", () => {
@@ -717,5 +728,66 @@ describe("what a push tells of the versions on the server", () => {
     const known = knowing("v3", "h2");
     learnFrom(known, base, push("v1", "h2"));
     expect(known).toEqual(knowing("v3", "h2"));
+  });
+});
+
+describe("what this device sent before, that no sync state holds", () => {
+  /** `remote`, which takes changes but never answers. */
+  const unanswered = (remote: ServerVault): ServerVault => {
+    const noAnswer = () => err(new ServerUnreachable("no answer"));
+    return {
+      ...remote,
+      write: async (...args) => remote.write(...args).then(noAnswer),
+      create: async (...args) => remote.create(...args).then(noAnswer),
+    };
+  };
+
+  test("a file changed back since is left to the full sync, not passed over as unchanged", async () => {
+    const world = await syncedWorld({ "a.md": "甲" });
+    const sent = noSentChanges();
+    await writeHere(world.local, "a.md", "甲改");
+    await syncOnly(world, ["a.md"], { remote: unanswered(world.remote), sent });
+    await writeHere(world.local, "a.md", "甲");
+
+    const synced = await syncOnly(world, ["a.md"], { sent });
+
+    expect(synced).toMatchObject({ settled: [], rest: { error: { reason: "sentBefore" } } });
+  });
+
+  test("a file made, and deleted since, is left to the full sync", async () => {
+    const world = await syncedWorld({ "a.md": "甲" });
+    const sent = noSentChanges();
+    await writeHere(world.local, "b.md", "乙");
+    await syncOnly(world, ["b.md"], { remote: unanswered(world.remote), sent });
+    await trashHere(world.local, "b.md");
+
+    const synced = await syncOnly(world, ["b.md"], { sent, deleted: ["b.md"] });
+
+    expect(synced).toMatchObject({ settled: [], rest: { error: { reason: "sentBefore" } } });
+  });
+
+  test("several files are kept in one go, before the first goes out", async () => {
+    const world = await syncedWorld({ "a.md": "甲", "b.md": "乙", "c.md": "丙" });
+    await writeHere(world.local, "a.md", "甲改");
+    await trashHere(world.local, "b.md");
+    await writeHere(world.local, "d.md", "丁");
+    const kept: string[] = [];
+
+    const synced = await syncOnly(world, ["a.md", "b.md", "c.md", "d.md"], {
+      deleted: ["b.md"],
+      keepSent: async (sent) => {
+        expect(await onServer(world.remote)).toEqual({ "a.md": "甲", "b.md": "乙", "c.md": "丙" });
+        kept.push(sentChangesText(sent));
+        return ok(undefined);
+      },
+    });
+
+    expect(synced.rest).toEqual(ok(undefined));
+    expect(kept).toHaveLength(1);
+    expect([...(parseSentChanges(kept[0] ?? "") ?? [])].map(([raw]) => raw)).toEqual([
+      "a.md",
+      "b.md",
+      "d.md",
+    ]);
   });
 });

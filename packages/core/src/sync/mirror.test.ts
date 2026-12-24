@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { err, match, panic, unreachable } from "../lib/result/index.ts";
+import { err, match, ok, panic, unreachable } from "../lib/result/index.ts";
 import { decodeUtf8, encodeUtf8 } from "../lib/utf8/index.ts";
 import { AlreadyExists, isWithin, type NotePath, parseNotePath } from "../core/vault/index.ts";
 import { CannotHoldName } from "./local-folder.ts";
@@ -15,7 +15,13 @@ import {
   syncMirror,
 } from "./mirror.ts";
 import { ServerFailed, type ServerVault, ServerUnreachable, Unauthenticated } from "./protocol.ts";
-import { noSentChanges } from "./sent-changes.ts";
+import {
+  dropExpired,
+  type KeepSent,
+  noSentChanges,
+  parseSentChanges,
+  sentChangesText,
+} from "./sent-changes.ts";
 import { localStateText, parseLocalSyncState } from "./local-state.ts";
 
 const path = (raw: string): NotePath =>
@@ -52,6 +58,20 @@ const writeOnServer = async (server: ServerVault, raw: string, content: string) 
   if (version === undefined) await server.create(path(raw), encodeUtf8(content));
   else await server.write(path(raw), encodeUtf8(content), version);
 };
+
+/** Deletes the file at `raw` on the server, as another device would. */
+const deleteOnServer = async (server: ServerVault, raw: string) => {
+  const version = (await versionOn(server, raw)) ?? panic(`${raw} is not on the server`);
+  await server.deleteFile(path(raw), version);
+};
+
+/** Writes `content` at `raw` in the folder, over what is there. */
+const put = async (local: MemoryLocalFolder, raw: string, content: string) =>
+  local.write(path(raw), encodeUtf8(content), local.hashOf(path(raw)));
+
+/** Deletes the file at `raw` from the folder. */
+const remove = async (local: MemoryLocalFolder, raw: string) =>
+  local.deleteFile(path(raw), local.hashOf(path(raw)) ?? panic(`${raw} is not there`));
 
 const AT = new Date(2026, 11, 10, 9, 5);
 
@@ -693,8 +713,6 @@ describe("what an earlier sync sent, but failed before its state was kept", () =
     };
     return { memory, local, sent, failedSync, next };
   };
-  const remove = async (local: MemoryLocalFolder, raw: string) =>
-    local.deleteFile(path(raw), local.hashOf(path(raw)) ?? panic(`${raw} is not there`));
 
   test("a file it deleted, put back since, stays, and goes to the server again", async () => {
     const { memory, local, failedSync, next } = await failingLater({ "a.md": "" });
@@ -771,7 +789,612 @@ describe("what an earlier sync sent, but failed before its state was kept", () =
     expect(local.files()).toEqual({ "a.md": "甲" });
     expect(await serverFiles(memory)).toEqual({ "a.md": "甲" });
   });
+
+  test("a conflict copy the server failed on, but made, deleted since, does not come back", async () => {
+    const memory = createMemoryServerVault({ files: { "a.md": "v0" } });
+    const local = createMemoryLocalFolder({});
+    const { base } = await sync(local, memory, EMPTY_MIRROR_BASE);
+    const sent = noSentChanges();
+    const failing: ServerVault = {
+      ...memory,
+      create: async (...args) => {
+        await memory.create(...args);
+        return err(new ServerFailed(500));
+      },
+    };
+    await put(local, "a.md", "mine");
+    await writeOnServer(memory, "a.md", "theirs");
+    const first = await sync(local, failing, base, { sent });
+    settleSent(sent, first);
+    const copy = "a（Kushi 衝突 12-10 09.05）.md";
+    expect(await serverFiles(memory)).toEqual({ "a.md": "theirs", [copy]: "mine" });
+    // The person settles the conflict: theirs it is.
+    await remove(local, copy);
+    await put(local, "a.md", "theirs");
+
+    const { reports, unsentConflictCopies } = first;
+    await sync(local, memory, first.base, { sent, reports, unsentConflictCopies });
+
+    expect(local.files()).toEqual({ "a.md": "theirs" });
+    expect(await serverFiles(memory)).toEqual({ "a.md": "theirs" });
+  });
+
+  // Another device's content took the file's place here, in a sync that
+  // failed too: what this device sent before is not what the file comes from.
+  test("a file deleted here, replaced by another device's, then changed back there, keeps both contents", async () => {
+    const { memory, local, failedSync, next } = await failingLater({ "a.md": "v0" });
+    await put(local, "a.md", "v1");
+    await failedSync();
+    await writeOnServer(memory, "a.md", "theirs");
+    await remove(local, "a.md");
+    await failedSync();
+    expect(local.files()).toEqual({ "a.md": "theirs", "z.md": "z" });
+    await writeOnServer(memory, "a.md", "v1");
+
+    await next();
+
+    const both = { "a.md": "v1", "a（Kushi 衝突 12-10 09.05）.md": "theirs", "z.md": "z" };
+    expect(local.files()).toEqual(both);
+    expect(await serverFiles(memory)).toEqual(both);
+  });
+
+  test("a file in conflict, replaced by another device's, then changed back there, keeps every content", async () => {
+    const { memory, local, failedSync, next } = await failingLater({ "a.md": "v0" });
+    await put(local, "a.md", "v1");
+    await failedSync();
+    await writeOnServer(memory, "a.md", "theirs");
+    await put(local, "a.md", "v2");
+    await failedSync();
+    await writeOnServer(memory, "a.md", "v1");
+
+    await next();
+
+    expect(Object.values(local.files()).toSorted()).toEqual(["theirs", "v1", "v2", "z"]);
+    expect(await serverFiles(memory)).toEqual(local.files());
+  });
+
+  test("a file a folder renamed on another device put here, then changed there, keeps both contents", async () => {
+    const { memory, local, failedSync, next } = await failingLater({ "old/a.md": "v0" });
+    await put(local, "new/a.md", "v1");
+    await failedSync();
+    await remove(local, "new/a.md");
+    await local.deleteFolder(path("new"));
+    await deleteOnServer(memory, "new/a.md");
+    await memory.deleteFolder(path("new"));
+    await memory.move(path("old"), path("new"), { links: "keep" });
+    await failedSync();
+    expect(local.files()).toEqual({ "new/a.md": "v0", "z.md": "z" });
+    await writeOnServer(memory, "new/a.md", "v1");
+
+    await next();
+
+    const both = { "new/a.md": "v1", "new/a（Kushi 衝突 12-10 09.05）.md": "v0", "z.md": "z" };
+    expect(local.files()).toEqual(both);
+    expect(await serverFiles(memory)).toEqual(both);
+  });
+
+  test("a file made anew on another device where a folder it renamed was comes down", async () => {
+    const { memory, local, failedSync, next } = await failingLater({ "old/a.md": "v0" });
+    await put(local, "old/a.md", "v1");
+    await failedSync();
+    await writeOnServer(memory, "old/a.md", "v0");
+    await put(local, "old/a.md", "v0");
+    await memory.move(path("old"), path("new"), { links: "keep" });
+    await failedSync();
+    expect(local.files()).toEqual({ "new/a.md": "v0", "z.md": "z" });
+    await writeOnServer(memory, "old/a.md", "v1");
+
+    await next();
+
+    const both = { "new/a.md": "v0", "old/a.md": "v1", "z.md": "z" };
+    expect(local.files()).toEqual(both);
+    expect(await serverFiles(memory)).toEqual(both);
+  });
 });
+
+/** What the folder keeps of what was sent, as text, and how a sync reads and writes it. */
+const keepingSent = () => {
+  const texts: string[] = [];
+  return {
+    /** Every text kept, the last being what is kept now. */
+    kept: texts,
+    keepSent: async (sent: Parameters<KeepSent>[0]) => {
+      texts.push(sentChangesText(sent));
+      return ok(undefined);
+    },
+    /** What a sync from `base` finds kept. */
+    keptSent: (base: MirrorBase) => {
+      const sent = parseSentChanges(texts.at(-1) ?? sentChangesText(noSentChanges()));
+      if (sent === undefined) return panic("not what was kept", texts.at(-1));
+      dropExpired(sent, base);
+      return sent;
+    },
+  };
+};
+
+describe.each([
+  ["whose answers were lost", "lost"],
+  ["that failed later, at another file", "later"],
+  ["that Kushi closed on, waiting for the answer", "closed"],
+] as const)("what this device changed again after a sync %s", (_how, end) => {
+  /**
+   * A folder and a server in sync holding `files`, and a sync the server
+   * carried out, but whose state was never kept. Each sync knows only what
+   * was kept of those before it, as one after Kushi started again does.
+   */
+  const interrupted = async (files: Record<string, string>) => {
+    const memory = createMemoryServerVault({ files });
+    const local = createMemoryLocalFolder({});
+    const { base } = await sync(local, memory, EMPTY_MIRROR_BASE);
+    const { kept, keepSent, keptSent } = keepingSent();
+    const closed = Promise.withResolvers<"closed">();
+    const answer = async <T>(done: T) => {
+      if (end === "later") return done;
+      if (end === "lost") return err(new ServerUnreachable("no answer"));
+      closed.resolve("closed");
+      return new Promise<never>(() => undefined);
+    };
+    const cut: ServerVault = {
+      ...memory,
+      create: async (at, ...rest) =>
+        at === "z.md"
+          ? err(new ServerUnreachable("offline"))
+          : answer(await memory.create(at, ...rest)),
+      write: async (...args) => answer(await memory.write(...args)),
+      deleteFile: async (...args) => answer(await memory.deleteFile(...args)),
+      move: async (...args) => answer(await memory.move(...args)),
+    };
+    const cutSync = async () => {
+      if (end === "later") await put(local, "z.md", "z");
+      const sent = keptSent(base);
+      const failed = await Promise.race([
+        syncMirror({ local, remote: cut, base, now: () => AT, sent, keepSent }),
+        closed.promise,
+      ]);
+      expect(failed).toEqual(
+        end === "closed" ? "closed" : expect.objectContaining({ _tag: "Err" }),
+      );
+      if (failed !== "closed") await keepSent(sent);
+      if (end === "later") await remove(local, "z.md");
+    };
+    /** The next sync, which gets through, and what both sides hold after it. */
+    const next = async () => {
+      const sent = keptSent(base);
+      const report = await sync(local, memory, base, { sent, keepSent });
+      settleSent(sent, report);
+      await keepSent(sent);
+      expect(await serverFiles(memory)).toEqual(local.files());
+      return report;
+    };
+    return { memory, local, kept, keptSent, cutSync, next };
+  };
+
+  test("a file changed, then changed further, is sent as it is now, with no conflict copy", async () => {
+    const { memory, local, cutSync, next } = await interrupted({ "a.md": "v0" });
+    await put(local, "a.md", "v1");
+    await cutSync();
+    expect(await serverFiles(memory)).toEqual({ "a.md": "v1" });
+    await put(local, "a.md", "v2");
+
+    await next();
+
+    expect(local.files()).toEqual({ "a.md": "v2" });
+  });
+
+  test("a file made, then changed, is sent as it is now, with no conflict copy", async () => {
+    const { local, cutSync, next } = await interrupted({});
+    await put(local, "a.md", "v1");
+    await cutSync();
+    await put(local, "a.md", "v2");
+
+    await next();
+
+    expect(local.files()).toEqual({ "a.md": "v2" });
+  });
+
+  test("a file changed, then changed back, stays changed back", async () => {
+    const { local, cutSync, next } = await interrupted({ "a.md": "v0" });
+    await put(local, "a.md", "v1");
+    await cutSync();
+    await put(local, "a.md", "v0");
+
+    await next();
+
+    expect(local.files()).toEqual({ "a.md": "v0" });
+  });
+
+  test("a file changed, then deleted, does not come back", async () => {
+    const { local, cutSync, next } = await interrupted({ "a.md": "v0" });
+    await put(local, "a.md", "v1");
+    await cutSync();
+    await remove(local, "a.md");
+
+    await next();
+
+    expect(local.files()).toEqual({});
+  });
+
+  test("a file changed, then moved, is only where it was moved to", async () => {
+    const { local, cutSync, next } = await interrupted({ "a.md": "v0" });
+    await put(local, "a.md", "v1");
+    await cutSync();
+    await renameIn(local, "a.md", "b.md");
+
+    await next();
+
+    expect(local.files()).toEqual({ "b.md": "v1" });
+  });
+
+  test("a file moved, then deleted, does not come back", async () => {
+    const { memory, local, cutSync, next } = await interrupted({ "a.md": "甲" });
+    await renameIn(local, "a.md", "b.md");
+    await cutSync();
+    expect(await serverFiles(memory)).toEqual({ "b.md": "甲" });
+    await remove(local, "b.md");
+
+    await next();
+
+    expect(local.files()).toEqual({});
+  });
+
+  test("a file moved, then changed, is sent as it is now, with no conflict copy", async () => {
+    const { local, cutSync, next } = await interrupted({ "a.md": "甲" });
+    await renameIn(local, "a.md", "b.md");
+    await cutSync();
+    await put(local, "b.md", "乙");
+
+    await next();
+
+    expect(local.files()).toEqual({ "b.md": "乙" });
+  });
+
+  test("a file moved, then moved back, is only where it was", async () => {
+    const { local, cutSync, next } = await interrupted({ "a.md": "甲" });
+    await renameIn(local, "a.md", "b.md");
+    await cutSync();
+    await renameIn(local, "b.md", "a.md");
+
+    await next();
+
+    expect(local.files()).toEqual({ "a.md": "甲" });
+  });
+
+  test("a folder moved, the files in it then deleted, brings none of them back", async () => {
+    const { memory, local, cutSync, next } = await interrupted({
+      "舊/a.md": "甲",
+      "舊/深/b.md": "乙",
+    });
+    await renameIn(local, "舊", "新");
+    await cutSync();
+    expect(await serverFiles(memory)).toEqual({ "新/a.md": "甲", "新/深/b.md": "乙" });
+    await remove(local, "新/a.md");
+    await remove(local, "新/深/b.md");
+
+    await next();
+
+    expect(local.files()).toEqual({});
+  });
+
+  test("a folder moved, then moved back, has its files only where they were", async () => {
+    const files = { "舊/a.md": "甲", "舊/深/b.md": "乙" };
+    const { local, cutSync, next } = await interrupted(files);
+    await renameIn(local, "舊", "新");
+    await cutSync();
+    await renameIn(local, "新", "舊");
+
+    await next();
+
+    expect(local.files()).toEqual(files);
+  });
+
+  test("a file another device changed too keeps both contents", async () => {
+    const { memory, local, cutSync, next } = await interrupted({ "a.md": "v0" });
+    await put(local, "a.md", "v1");
+    await cutSync();
+    await writeOnServer(memory, "a.md", "theirs");
+    await put(local, "a.md", "v2");
+
+    await next();
+
+    expect(local.files()).toEqual({ "a.md": "theirs", "a（Kushi 衝突 12-10 09.05）.md": "v2" });
+  });
+
+  test("a file changed back here, and changed on another device, keeps both contents", async () => {
+    const { memory, local, cutSync, next } = await interrupted({ "a.md": "v0" });
+    await put(local, "a.md", "v1");
+    await cutSync();
+    await writeOnServer(memory, "a.md", "theirs");
+    await put(local, "a.md", "v0");
+
+    await next();
+
+    expect(local.files()).toEqual({ "a.md": "theirs", "a（Kushi 衝突 12-10 09.05）.md": "v0" });
+  });
+
+  test("a file changed back here, and deleted on another device, stays", async () => {
+    const { memory, local, cutSync, next } = await interrupted({ "a.md": "v0" });
+    await put(local, "a.md", "v1");
+    await cutSync();
+    await deleteOnServer(memory, "a.md");
+    await put(local, "a.md", "v0");
+
+    await next();
+
+    expect(local.files()).toEqual({ "a.md": "v0" });
+  });
+
+  test("a file deleted here, and changed on another device, comes down", async () => {
+    const { memory, local, cutSync, next } = await interrupted({ "a.md": "v0" });
+    await put(local, "a.md", "v1");
+    await cutSync();
+    await writeOnServer(memory, "a.md", "theirs");
+    await remove(local, "a.md");
+
+    await next();
+
+    expect(local.files()).toEqual({ "a.md": "theirs" });
+  });
+
+  test("once a sync got through, other devices' changes and deletes are taken as theirs again", async () => {
+    const { memory, local, keptSent, cutSync, next } = await interrupted({
+      "a.md": "v0",
+      "b.md": "v0",
+      "c.md": "丙",
+    });
+    await put(local, "a.md", "v1");
+    await put(local, "b.md", "v1");
+    await renameIn(local, "c.md", "d.md");
+    await cutSync();
+    await put(local, "a.md", "v2");
+    await put(local, "b.md", "v2");
+    const { base } = await next();
+    // The very content this device sent before, now another device's.
+    await writeOnServer(memory, "a.md", "v1");
+    await deleteOnServer(memory, "b.md");
+    await deleteOnServer(memory, "d.md");
+
+    await sync(local, memory, base, { sent: keptSent(base) });
+
+    expect(local.files()).toEqual({ "a.md": "v1" });
+    expect(await serverFiles(memory)).toEqual({ "a.md": "v1" });
+  });
+});
+
+describe("what is kept of what a sync sends", () => {
+  const synced = async (files: Record<string, string>) => {
+    const memory = createMemoryServerVault({ files });
+    const local = createMemoryLocalFolder({});
+    const { base } = await sync(local, memory, EMPTY_MIRROR_BASE);
+    return { memory, local, base };
+  };
+
+  test("is written once, whole, before the first change goes out, however many there are", async () => {
+    const { memory, local, base } = await synced({ "a.md": "v0", "b.md": "乙", "舊/c.md": "丙" });
+    await put(local, "a.md", "v1");
+    await remove(local, "b.md");
+    await renameIn(local, "舊", "新");
+    for (let nth = 0; nth < 30; nth += 1) await put(local, `${nth}.md`, `第 ${nth} 篇`);
+    const { kept, keepSent, keptSent } = keepingSent();
+    const keptBefore: number[] = [];
+    const sending =
+      <A extends unknown[], R>(call: (...args: A) => Promise<R>) =>
+      async (...args: A) => {
+        keptBefore.push(kept.length);
+        return call(...args);
+      };
+    const server: ServerVault = {
+      ...memory,
+      create: sending(memory.create),
+      write: sending(memory.write),
+      deleteFile: sending(memory.deleteFile),
+      move: sending(memory.move),
+    };
+
+    await sync(local, server, base, { sent: noSentChanges(), keepSent });
+
+    expect(keptBefore).toEqual(Array.from({ length: 33 }, () => 1));
+    expect(kept).toHaveLength(1);
+    expect([...keptSent(base).keys()].toSorted()).toEqual(
+      [
+        ...Array.from({ length: 30 }, (_, nth) => `${nth}.md`),
+        ...["a.md", "b.md", "新/c.md", "舊/c.md"],
+      ].toSorted(),
+    );
+  });
+
+  test("is written once with the conflict copies too, however many files are in conflict", async () => {
+    const many = Array.from({ length: 30 }, (_, nth) => `${nth}.md`);
+    const { memory, local, base } = await synced(
+      Object.fromEntries(many.map((raw) => [raw, "v0"])),
+    );
+    for (const raw of many) {
+      await put(local, raw, `${raw} 這裡的`);
+      await writeOnServer(memory, raw, `${raw} 手機的`);
+    }
+    for (const raw of many) await put(local, `新/${raw}`, `${raw} 新的`);
+    const { kept, keepSent, keptSent } = keepingSent();
+
+    const { conflictCopies } = await sync(local, memory, base, { keepSent });
+
+    expect(conflictCopies).toHaveLength(30);
+    expect(kept).toHaveLength(1);
+    expect([...keptSent(base).keys()].toSorted()).toEqual(
+      [...conflictCopies, ...many.map((raw) => `新/${raw}`)].toSorted(),
+    );
+    expect(await serverFiles(memory)).toEqual(local.files());
+  });
+
+  test("is not written when nothing is sent", async () => {
+    const { memory, local, base } = await synced({ "a.md": "v0", "b.md": "乙" });
+    await writeOnServer(memory, "a.md", "theirs");
+    await deleteOnServer(memory, "b.md");
+    await put(local, "大.png", "太大了");
+    const { kept, keepSent } = keepingSent();
+    const limits = { attachment: 1, note: 100, unhashedUpload: 100 };
+
+    const { unsynced } = await sync(local, memory, base, { keepSent, limits });
+
+    expect(unsynced.map((file) => file.path)).toEqual(["大.png"]);
+    expect(kept).toEqual([]);
+  });
+
+  test("has a file saved again while the sync ran as it is sent", async () => {
+    const { memory, local, base } = await synced({ "a.md": "v0", "b.md": "v0" });
+    await put(local, "a.md", "v1");
+    await put(local, "b.md", "v1");
+    const { keepSent, keptSent } = keepingSent();
+    const closing: ServerVault = {
+      ...memory,
+      write: async (at, ...rest) => {
+        await memory.write(at, ...rest);
+        if (at === "a.md") await put(local, "b.md", "v2");
+        return err(at === "a.md" ? new ServerFailed(500) : new ServerUnreachable("no answer"));
+      },
+    };
+    await syncMirror({ local, remote: closing, base, now: () => AT, keepSent });
+    await put(local, "b.md", "v3");
+
+    await sync(local, memory, base, { sent: keptSent(base) });
+
+    expect(local.files()).toEqual({ "a.md": "v1", "b.md": "v3" });
+    expect(await serverFiles(memory)).toEqual(local.files());
+  });
+
+  test("counts no more once the sync state holds it, though Kushi closed before it was cleared", async () => {
+    const { memory, local, base } = await synced({ "a.md": "v0", "b.md": "乙" });
+    await put(local, "a.md", "v1");
+    await put(local, "c.md", "丙");
+    await remove(local, "b.md");
+    const { keepSent, keptSent } = keepingSent();
+    const next = await sync(local, memory, base, { keepSent });
+    const phone = memory.asDevice("手機");
+    await writeOnServer(phone, "a.md", "v0");
+    await writeOnServer(phone, "b.md", "手機的乙");
+    await deleteOnServer(phone, "c.md");
+
+    await sync(local, memory, next.base, { sent: keptSent(next.base) });
+
+    expect(local.files()).toEqual({ "a.md": "v0", "b.md": "手機的乙" });
+    expect(await serverFiles(memory)).toEqual(local.files());
+  });
+
+  // Another device's content took the file's place here, and Kushi closed
+  // before the sync state told of it.
+  test.each([
+    ["deleted here", async (local: MemoryLocalFolder) => remove(local, "a.md")],
+    ["in conflict", async (local: MemoryLocalFolder) => put(local, "a.md", "v2")],
+  ])("leaves out a file %s once another device's content replaces it", async (_how, change) => {
+    const { memory, local, base } = await synced({ "a.md": "v0" });
+    const { keepSent, keptSent } = keepingSent();
+    const lost: ServerVault = {
+      ...memory,
+      write: async (...args) => {
+        await memory.write(...args);
+        return err(new ServerUnreachable("no answer"));
+      },
+    };
+    await put(local, "a.md", "v1");
+    await syncMirror({ local, remote: lost, base, now: () => AT, keepSent });
+    await writeOnServer(memory, "a.md", "theirs");
+    await change(local);
+    const closed = Promise.withResolvers<"closed">();
+    const closing: MemoryLocalFolder = {
+      ...local,
+      write: async (at, ...rest) => {
+        const written = await local.write(at, ...rest);
+        if (at !== "a.md") return written;
+        closed.resolve("closed");
+        return new Promise<never>(() => undefined);
+      },
+    };
+    const sent = keptSent(base);
+    const now = () => AT;
+    await Promise.race([
+      syncMirror({ local: closing, remote: memory, base, now, sent, keepSent }),
+      closed.promise,
+    ]);
+    expect(local.files()["a.md"]).toBe("theirs");
+    await writeOnServer(memory, "a.md", "v1");
+
+    await sync(local, memory, base, { sent: keptSent(base) });
+
+    expect(Object.values(local.files())).toEqual(expect.arrayContaining(["theirs", "v1"]));
+    expect(await serverFiles(memory)).toEqual(local.files());
+  });
+
+  test("has a file again that could not be replaced, though Kushi closed right after", async () => {
+    const { memory, local, base } = await synced({ "a.md": "v0" });
+    const { keepSent, keptSent } = keepingSent();
+    const lost: ServerVault = {
+      ...memory,
+      write: async (...args) => {
+        await memory.write(...args);
+        return err(new ServerUnreachable("no answer"));
+      },
+    };
+    await put(local, "a.md", "v1");
+    await syncMirror({ local, remote: lost, base, now: () => AT, keepSent });
+    await writeOnServer(memory, "a.md", "theirs");
+    await put(local, "a.md", "v2");
+    await put(local, "z.md", "z");
+    // Changed back by another program, just as the sync is to replace it.
+    const changing: MemoryLocalFolder = {
+      ...local,
+      write: async (at, ...rest) => {
+        if (at === "a.md") await put(local, "a.md", "v0");
+        return local.write(at, ...rest);
+      },
+    };
+    const closed = Promise.withResolvers<"closed">();
+    const closing: ServerVault = {
+      ...memory,
+      create: async (at, ...rest) => {
+        if (at !== "z.md") return memory.create(at, ...rest);
+        closed.resolve("closed");
+        return new Promise<never>(() => undefined);
+      },
+    };
+    const sent = keptSent(base);
+    const now = () => AT;
+    await Promise.race([
+      syncMirror({ local: changing, remote: closing, base, now, sent, keepSent }),
+      closed.promise,
+    ]);
+    expect(local.files()["a.md"]).toBe("v0");
+
+    await sync(local, memory, base, { sent: keptSent(base) });
+
+    expect(Object.values(local.files()).toSorted()).toEqual(["theirs", "v0", "v2", "z"]);
+    expect(await serverFiles(memory)).toEqual(local.files());
+  });
+});
+
+test.each([0, 1, 2, 3, 4, 5, 6, 7])(
+  "a file changed three times, no answer coming back, is sent as it is now, whichever got there (%i)",
+  async (arrived) => {
+    const memory = createMemoryServerVault({ files: { "a.md": "v0" } });
+    const local = createMemoryLocalFolder({});
+    const { base } = await sync(local, memory, EMPTY_MIRROR_BASE);
+    const sent = noSentChanges();
+    for (const nth of [0, 1, 2]) {
+      const cut: ServerVault = {
+        ...memory,
+        write: async (...args) => {
+          if (Math.floor(arrived / 2 ** nth) % 2 === 1) await memory.write(...args);
+          return err(new ServerUnreachable("no answer"));
+        },
+      };
+      await put(local, "a.md", `v${nth + 1}`);
+      await syncMirror({ local, remote: cut, base, now: () => AT, sent });
+    }
+    await put(local, "a.md", "now");
+
+    await sync(local, memory, base, { sent });
+
+    expect(local.files()).toEqual({ "a.md": "now" });
+    expect(await serverFiles(memory)).toEqual({ "a.md": "now" });
+  },
+);
 
 /** What changed on the server since `cursor`, as `type from→to` or `type path` lines. */
 const changesOn = async (server: ServerVault, cursor: string): Promise<string[]> => {

@@ -67,7 +67,17 @@ export {
   type UnsyncedReason,
 } from "./mirror.ts";
 export { type ChangesReceived, receiveChanges, type ReceiveOptions } from "./receive-changes.ts";
-export { forgetSent, noSentChanges, type SentChanges } from "./sent-changes.ts";
+export {
+  addSent,
+  dropExpired,
+  forgetSent,
+  noSentChanges,
+  parseSentChanges,
+  type ReadonlySentChanges,
+  type SentChanges,
+  sentChangesText,
+  type SentOptions,
+} from "./sent-changes.ts";
 export {
   createSyncLog,
   type LoggedFullSyncReason,

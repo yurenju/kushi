@@ -11,22 +11,29 @@ import {
   type RunInfo,
   testMarker,
 } from "./decide.ts";
-import type { RetriedTest } from "./results.ts";
+import type { RetriedTest, TestFailure } from "./results.ts";
 
 const run: RunInfo = {
   url: "https://github.com/yurenju/kushi/actions/runs/42",
   branch: "claude/issue-1",
   commit: "0123456789abcdef",
   screenshots: "https://github.com/yurenju/kushi/actions/runs/42/artifacts/7",
+  load: 5.25,
+  cores: 4,
   now: new Date("2026-12-21T10:00:00Z"),
 };
+
+const error = (message: string, at: readonly string[] = []): TestFailure => ({ message, at });
 
 const flaky = (overrides: Partial<RetriedTest> = {}): RetriedTest => ({
   outcome: "flaky",
   fullName: "apps/web/src/adapters/local/local-copy.test.ts > offline > renames a note",
   project: "browser (chromium)",
   browser: "chromium",
-  errors: ["AssertionError: expected 'a.md' to be 'b.md'"],
+  duration: 1234.5,
+  errors: [
+    error("AssertionError: expected 'a.md' to be 'b.md'", ["apps/web/src/adapters/local/a.ts:12"]),
+  ],
   ...overrides,
 });
 
@@ -43,7 +50,10 @@ describe("what CI does about the tests that needed a retry", () => {
           fullName: "apps/web/src/app/sign-in.test.tsx > sign-in > redirects after signing in",
           project: "browser (firefox)",
           browser: "firefox",
-          errors: ["AssertionError: expected 0 to be 1", "Error: second try timed out"],
+          errors: [
+            error("AssertionError: expected 0 to be 1"),
+            error("Error: second try timed out"),
+          ],
         }),
       ],
       run,
@@ -61,6 +71,7 @@ describe("what CI does about the tests that needed a retry", () => {
         "",
         "```text",
         "AssertionError: expected 'a.md' to be 'b.md'",
+        "  ❯ apps/web/src/adapters/local/a.ts:12",
         "```",
         "",
         "### `apps/web/src/app/sign-in.test.tsx > sign-in > redirects after signing in`",
@@ -88,7 +99,7 @@ describe("what CI does about the tests that needed a retry", () => {
 
   test("an error message that holds a code fence stays inside its own block", () => {
     const { summary } = decide({
-      tests: [flaky({ errors: ["expected:\n```\nfoo\n```"] })],
+      tests: [flaky({ errors: [error("expected:\n```\nfoo\n```")] })],
       run,
       issues: [],
     });
@@ -97,7 +108,7 @@ describe("what CI does about the tests that needed a retry", () => {
 
   test("a very long error message is cut in the summary", () => {
     const message = Array.from({ length: 100 }, (_, i) => `line ${i}`).join("\n");
-    const { summary } = decide({ tests: [flaky({ errors: [message] })], run, issues: [] });
+    const { summary } = decide({ tests: [flaky({ errors: [error(message)] })], run, issues: [] });
     expect(summary).toContain("line 39\n… 60 more lines\n```");
     expect(summary).not.toContain("line 40\n");
   });
@@ -168,10 +179,13 @@ describe("recording each flaky test on its issue", () => {
         "- branch：`claude/issue-1`",
         "- commit：`0123456789abcdef`",
         "- 瀏覽器：chromium",
+        "- 耗時：1.2 秒（含重試）",
+        "- load average：5.3（4 核）",
         "- 截圖：https://github.com/yurenju/kushi/actions/runs/42/artifacts/7",
         "",
         "```text",
         "AssertionError: expected 'a.md' to be 'b.md'",
+        "  ❯ apps/web/src/adapters/local/a.ts:12",
         "```",
         "",
       ].join("\n"),
@@ -283,10 +297,13 @@ describe("pointing out a known flaky issue when a test failed after its retry", 
         "- branch：`claude/issue-1`",
         "- commit：`0123456789abcdef`",
         "- 瀏覽器：chromium",
+        "- 耗時：1.2 秒（含重試）",
+        "- load average：5.3（4 核）",
         "- 截圖：https://github.com/yurenju/kushi/actions/runs/42/artifacts/7",
         "",
         "```text",
         "AssertionError: expected 'a.md' to be 'b.md'",
+        "  ❯ apps/web/src/adapters/local/a.ts:12",
         "```",
         "",
       ].join("\n"),
@@ -562,6 +579,7 @@ describe("a failure seen locally", () => {
     changed: ["apps/web/src/editor/view/caret.ts"],
     finishedAt: "2026-12-22T05:00:00.000Z",
     load: 4.25,
+    cores: 16,
   };
   const tracking = (state: "open" | "closed"): FlakyIssue => ({
     number: 7,
@@ -575,24 +593,25 @@ describe("a failure seen locally", () => {
   test("becomes a comment on the test's issue, open or closed, with what the next agent needs", () => {
     for (const state of ["open", "closed"] as const) {
       const action = decideObservation(seen, [tracking(state)]);
-      const body = action._tag === "Comment" && action.issue === 7 ? action.body : "";
+      const body = action?.issue === 7 ? action.body : "";
       expect(body).toContain("> 只改了游標，和匯入無關。\n> 像是請求晚到。");
       expect(body).toContain("- commit：`0123456789abcdef`");
-      expect(body).toContain("- 瀏覽器：chromium");
+      expect(body).toContain("- 瀏覽器：chromium\n- 耗時：1.2 秒\n");
+      expect(body).toContain("- load average：4.3（16 核）");
+      expect(body).toContain("  ❯ apps/web/src/adapters/local/a.ts:12");
       expect(body).toContain("`apps/web/src/editor/view/caret.ts`");
       expect(body).toContain("AssertionError: expected 'a.md' to be 'b.md'");
     }
   });
 
-  test("opens an issue CI will find when the test has none", () => {
-    const action = decideObservation(seen, []);
-    expect(action).toMatchObject({ _tag: "OpenIssue", labels: ["needs-triage", "flaky"] });
-    expect(action._tag === "OpenIssue" && markedTests(action.body)).toEqual([seen.test.fullName]);
+  test("is not recorded when the test has no issue: only CI opens one", () => {
+    expect(decideObservation(seen, [])).toBeUndefined();
   });
 
   test("is not a CI record, so it never counts towards the threshold", () => {
     const action = decideObservation(seen, [tracking("open")]);
-    const body = action._tag === "Comment" ? action.body : "";
+    const body = action?.body ?? "";
+    expect(body).not.toBe("");
     expect(recordKind(body)).toBeUndefined();
     const comments = [body, body, body].map((text) => ({ body: text, createdAt: run.now }));
     const { actions } = decide({

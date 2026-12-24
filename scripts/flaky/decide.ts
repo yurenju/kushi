@@ -4,7 +4,7 @@
 // failed it but have a flaky issue (#258). Pure: scripts/flaky/record.ts
 // fetches the issues with `gh`, calls decide, then carries out the actions
 // and writes the summary.
-import type { RetriedTest } from "./results.ts";
+import type { RetriedTest, TestFailure } from "./results.ts";
 
 /**
  * The CI run the tests ran in.
@@ -14,6 +14,8 @@ import type { RetriedTest } from "./results.ts";
  * - `commit`: the commit tested (a PR's head, not GitHub's merge commit).
  * - `screenshots`: the link to the failure-screenshot artifact, or null
  *   when the run uploaded none.
+ * - `load`, `cores`: the runner's load average when the tests ended, and how
+ *   many cores it has.
  * - `now`: when the step runs; CI records count back from it.
  */
 export type RunInfo = {
@@ -21,6 +23,8 @@ export type RunInfo = {
   readonly branch: string;
   readonly commit: string;
   readonly screenshots: string | null;
+  readonly load: number | null;
+  readonly cores: number;
   readonly now: Date;
 };
 
@@ -138,10 +142,19 @@ const codeBlock = (text: string): string => {
   return `${fence}text\n${text}\n${fence}`;
 };
 
+const errorText = ({ message, at }: TestFailure): string =>
+  [cut(message), ...at.map((line) => `  ❯ ${line}`)].join("\n");
+
+const errorBlock = (tests: readonly RetriedTest[]): string =>
+  codeBlock(tests.flatMap((test) => test.errors.map(errorText)).join("\n\n"));
+
+const seconds = (milliseconds: number): string => `${(milliseconds / 1000).toFixed(1)} 秒`;
+
+const loadText = (load: number | null, cores: number): string =>
+  load === null ? "沒有紀錄" : `${load.toFixed(1)}（${cores} 核）`;
+
 const flakySection = (test: RetriedTest): string =>
-  [`### \`${test.fullName}\``, where(test), codeBlock(test.errors.map(cut).join("\n\n"))].join(
-    "\n\n",
-  );
+  [`### \`${test.fullName}\``, where(test), errorBlock([test])].join("\n\n");
 
 const where = (test: RetriedTest): string =>
   test.browser === null ? `project：${test.project}` : `瀏覽器：${test.browser}`;
@@ -155,10 +168,14 @@ const record = (kind: RecordKind, tests: readonly RetriedTest[], run: RunInfo): 
       `- run：${run.url}`,
       `- branch：\`${run.branch}\``,
       `- commit：\`${run.commit}\``,
-      ...tests.map((test) => `- ${where(test)}`),
+      ...tests.flatMap((test) => [
+        `- ${where(test)}`,
+        `- 耗時：${seconds(test.duration)}（含重試）`,
+      ]),
+      `- load average：${loadText(run.load, run.cores)}`,
       `- 截圖：${run.screenshots ?? "這次沒有上傳截圖"}`,
     ].join("\n"),
-    codeBlock(tests.flatMap((test) => test.errors.map(cut)).join("\n\n")),
+    errorBlock(tests),
   ].join("\n\n") + "\n";
 
 /**
@@ -168,7 +185,7 @@ const record = (kind: RecordKind, tests: readonly RetriedTest[], run: RunInfo): 
 const title = (fullName: string): string => `測試：${fullName} 偶爾失敗`;
 
 const ISSUE_FOOTER =
-  "CI 每遇到一次就在這裡留言記一筆（run 連結、branch、瀏覽器、錯誤訊息與截圖）。處理方式見 `docs/agents/testing.md` 的「測試偶爾失敗」。";
+  "CI 每遇到一次就在這裡留言記一筆（run 連結、branch、瀏覽器、錯誤訊息、失敗的行號與截圖）。處理方式見 `docs/agents/testing.md` 的「測試偶爾失敗」。";
 
 const newIssue = (fullName: string, tests: readonly RetriedTest[], run: RunInfo): Action => ({
   _tag: "OpenIssue",
@@ -189,7 +206,8 @@ const newIssue = (fullName: string, tests: readonly RetriedTest[], run: RunInfo)
  *
  * - `note`: why it seems unrelated to their change, and any clue they saw.
  * - `changed`: the files their branch changes, to judge that by.
- * - `finishedAt`, `load`: when the failing run ended, and the load then.
+ * - `finishedAt`, `load`, `cores`: when the failing run ended, the load then,
+ *   and how many cores the machine has.
  */
 export type Observation = {
   readonly test: RetriedTest;
@@ -199,6 +217,7 @@ export type Observation = {
   readonly changed: readonly string[];
   readonly finishedAt: string;
   readonly load: number | null;
+  readonly cores: number;
 };
 
 /** How many changed files an observation lists. */
@@ -214,7 +233,8 @@ const observationText = (seen: Observation): string =>
       `- branch：\`${seen.branch}\``,
       `- commit：\`${seen.commit}\``,
       `- ${where(seen.test)}`,
-      `- load average：${seen.load?.toFixed(1) ?? "沒有紀錄"}`,
+      `- 耗時：${seconds(seen.test.duration)}`,
+      `- load average：${loadText(seen.load, seen.cores)}`,
       `- 當時改動的檔案：${
         seen.changed.length === 0
           ? "沒有"
@@ -225,35 +245,23 @@ const observationText = (seen: Observation): string =>
             (seen.changed.length > MAX_CHANGED ? ` 等 ${seen.changed.length} 個` : "")
       }`,
     ].join("\n"),
-    codeBlock(seen.test.errors.map(cut).join("\n\n")),
+    errorBlock([seen.test]),
   ].join("\n\n") + "\n";
 
 /**
- * Where a local observation goes: a comment on the test's issue, or a new
- * issue when it has none. A closed issue stays closed and no label changes;
- * only CI's records do that.
+ * The comment a local observation leaves on the test's issue, or undefined when
+ * the test has none: only CI opens issues, as one overloaded machine can fail
+ * many tests at once, and an issue for each says nothing new. A closed issue
+ * stays closed and no label changes; only CI's records do that.
  */
 export const decideObservation = (
   seen: Observation,
   issues: readonly FlakyIssue[],
-): Extract<Action, { _tag: "Comment" | "OpenIssue" }> => {
-  const { fullName } = seen.test;
-  const tracked = issueFor(fullName, issues);
-  if (tracked !== undefined)
-    return { _tag: "Comment", issue: tracked.number, body: observationText(seen) };
-  return {
-    _tag: "OpenIssue",
-    title: title(fullName),
-    body:
-      [
-        testMarker(fullName),
-        "有人在本機發現這個測試不穩：`pnpm check` 失敗，單獨重跑後通過。",
-        `測試：\`${fullName}\``,
-        ISSUE_FOOTER,
-      ].join("\n\n") + "\n",
-    labels: ["needs-triage", "flaky"],
-    comment: observationText(seen),
-  };
+): Extract<Action, { _tag: "Comment" }> | undefined => {
+  const tracked = issueFor(seen.test.fullName, issues);
+  return tracked === undefined
+    ? undefined
+    : { _tag: "Comment", issue: tracked.number, body: observationText(seen) };
 };
 
 /** The tests grouped by full name, in the order they first appear. */
@@ -305,7 +313,7 @@ const RECORD_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
  * An issue this run reopens was fixed once and starts over: only records
  * since it was closed count, and one still queued for an agent goes back to
  * `needs-triage` until it is common again, so a single recurrence does not
- * take the weekly agent's turn on the strength of its old records.
+ * queue it on the strength of its old records.
  */
 const relabels = (
   actions: readonly Action[],

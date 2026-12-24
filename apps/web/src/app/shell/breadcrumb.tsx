@@ -179,18 +179,19 @@ const PathToNote = (props: {
  * (MobileShell in docs/design-system.md): one button with its whole path,
  * cut from the outermost folder, for the same menu the breadcrumb's folders
  * open. The note's own name is right below, so it is not said here. For a
- * note at the root, and any other page, the vault's name; on the task page,
- * 任務, which its heading says to a screen reader.
+ * note at the root, and any other page, the vault's name; on the task page
+ * 任務 and on the settings page 設定, which the page's heading says to a screen reader.
  */
 export const NotePlace = (props: { readonly onBrowse: (folder: NotePath) => void }) => {
   const vault = useVault();
   const onTasks = useMatch({ from: "/tasks", shouldThrow: false }) !== undefined;
+  const onSettings = useMatch({ from: "/settings", shouldThrow: false }) !== undefined;
   const path = useFileAddress();
   const folder = path === undefined ? undefined : folderOf(path);
-  if (onTasks) {
+  if (onTasks || onSettings) {
     return (
       <p className="folder-page-title" aria-hidden="true">
-        任務
+        {onTasks ? "任務" : "設定"}
       </p>
     );
   }
@@ -220,7 +221,8 @@ export const NotePlace = (props: { readonly onBrowse: (folder: NotePath) => void
  * each a button for a menu of what is in it (only text in a dot folder, which
  * is never listed), then its name, which is only text, drawn only once the
  * page no longer shows it, but always said to a screen reader. Before a note is
- * picked, or at a folder's address, the vault's name; on the activity log, 活動紀錄, and on the task page, 任務.
+ * picked, or at a folder's address, the vault's name; on the activity
+ * log, 活動紀錄, on the task page, 任務, and on the settings page, 設定.
  */
 export const Breadcrumb = (props: {
   /** The page does not show the note's name now (`PageScroll`). */
@@ -232,8 +234,10 @@ export const Breadcrumb = (props: {
   const path = useFileAddress();
   const onActivity = useMatch({ from: "/activity", shouldThrow: false }) !== undefined;
   const onTasks = useMatch({ from: "/tasks", shouldThrow: false }) !== undefined;
+  const onSettings = useMatch({ from: "/settings", shouldThrow: false }) !== undefined;
   if (onActivity) return <p className="breadcrumb">活動紀錄</p>;
   if (onTasks) return <p className="breadcrumb">任務</p>;
+  if (onSettings) return <p className="breadcrumb">設定</p>;
   if (path === undefined) return <p className="breadcrumb">{vault.name}</p>;
   return (
     <nav className="breadcrumb" aria-label="麵包屑">

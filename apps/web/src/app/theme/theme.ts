@@ -12,6 +12,9 @@ export const THEME_STORAGE_KEY = "kushi-theme";
 
 export type Theme = "light" | "dark";
 
+/** What the person chose: a theme, or to follow the system's (跟隨系統). */
+export type ThemeChoice = Theme | "system";
+
 const isTheme = (value: unknown): value is Theme => value === "light" || value === "dark";
 
 const darkQuery = () => matchMedia("(prefers-color-scheme: dark)");
@@ -36,10 +39,26 @@ const setOverride = (theme: Theme | undefined): void => {
   else dataset["theme"] = theme;
 };
 
-/** The theme on screen now: the override on `<html>`, or else the system's. */
-export const themeInEffect = (): Theme => {
+/** What is chosen now: the override on `<html>`, or to follow the system. */
+export const themeChoice = (): ThemeChoice => {
   const override = document.documentElement.dataset["theme"];
-  return isTheme(override) ? override : systemTheme();
+  return isTheme(override) ? override : "system";
+};
+
+/**
+ * Applies `choice` now and remembers it. A theme chosen stays, even while the
+ * system's is the same one today.
+ */
+export const chooseTheme = (choice: ThemeChoice): void => {
+  const override = choice === "system" ? undefined : choice;
+  storeTheme(override);
+  setOverride(override);
+};
+
+/** The theme on screen now: the one chosen, or else the system's. */
+export const themeInEffect = (): Theme => {
+  const choice = themeChoice();
+  return choice === "system" ? systemTheme() : choice;
 };
 
 /**
@@ -49,9 +68,7 @@ export const themeInEffect = (): Theme => {
  */
 export const toggleTheme = (): void => {
   const target: Theme = themeInEffect() === "dark" ? "light" : "dark";
-  const override = target === systemTheme() ? undefined : target;
-  storeTheme(override);
-  setOverride(override);
+  chooseTheme(target === systemTheme() ? "system" : target);
 };
 
 /**

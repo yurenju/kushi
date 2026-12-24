@@ -1,26 +1,22 @@
-import { type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { BottomSheet } from "../shell/bottom-sheet.tsx";
 import { useModalDialog } from "../shell/dialog.tsx";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
-import { runningBuild } from "./running-build.ts";
-import { UpdaterContext } from "./update-context.ts";
-import { VersionDetails } from "./version-details.tsx";
+import { RunningVersion } from "./running-version.tsx";
 
 /**
- * 版本, from the vault menu or the command palette: what the version panel
+ * 版本, from the command palette: what the version panel
  * says, in a Dialog, or in a Bottom Sheet in the phone layout. It opens as it
  * mounts, and checks for a new version; unmount it once it closes. The focus
  * goes back to what had it before.
  */
 export const VersionView = (props: { readonly onClose: () => void }) => {
   const phone = usePhoneLayout();
-  const updater = useContext(UpdaterContext);
-  // The menu or the palette it was chosen in has closed, and given the focus back.
+  // The palette it was chosen in has closed, and given the focus back.
   const [opener] = useState(() => ({
     current: document.activeElement instanceof HTMLElement ? document.activeElement : null,
   }));
-  useEffect(() => void updater?.check(), [updater]);
-  const details = <VersionDetails {...runningBuild} updater={updater} />;
+  const details = <RunningVersion />;
   if (!phone) return <VersionDialog onClose={props.onClose}>{details}</VersionDialog>;
   return (
     <BottomSheet label="版本" title="版本" opener={opener} onClose={props.onClose}>

@@ -708,7 +708,8 @@ describe("離線存取", () => {
   const KEEP_ALL = "在這個瀏覽器存下全部筆記";
 
   const openOfflineAccess = async () => {
-    await chooseInVaultMenu("離線存取…");
+    await openCommandPalette();
+    await userEvent.keyboard("離線存取{Enter}");
   };
 
   /** Switches to `vault` from the vault list. */

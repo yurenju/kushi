@@ -177,8 +177,8 @@ body {
   padding: var(--space-3) var(--space-4);
 }
 
-/* What the version panel, the dialog and the phone layout's sheet say. */
-:is(.version-panel, .version-dialog, .version-sheet) p {
+/* What the version panel, the dialog, the phone layout's sheet and the settings page say. */
+:is(.version-panel, .version-dialog, .version-sheet, .settings-version) p {
   margin: 0 0 var(--space-2);
 }
 

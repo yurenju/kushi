@@ -52,6 +52,18 @@ export const BackIcon = () => (
   </svg>
 );
 
+/** ↗, after a link that opens a page outside the app (Icons in docs/design-system.md). */
+export const OpenOutsideIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">
+    <path
+      d="M4 12 12 4M5.5 4H12v6.5"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 /** ⌄: a chevron pointing down, 14px in the sidebar (Icons in docs/design-system.md). */
 export const ChevronDownIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">

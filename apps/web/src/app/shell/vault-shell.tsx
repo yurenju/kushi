@@ -41,7 +41,7 @@ import { Breadcrumb } from "./breadcrumb.tsx";
 import { useImmersion } from "./immersion.ts";
 import { usePageScroll } from "./page-scroll.ts";
 import { LocalCopyFolderDialog, type NonEmptyFolder } from "./local-copy-folder-dialog.tsx";
-import { type CommandActions, useCommandShortcuts } from "./commands.ts";
+import { type CommandActions, CommandActionsContext, useCommandShortcuts } from "./commands.ts";
 import { MarkProblemDialog, MarkProblemInFileDialog } from "./mark-problem-dialog.tsx";
 import { NoteMenu } from "./note-menu.tsx";
 import { useListFocus, useTopBarLetsGo } from "./page-focus.ts";
@@ -153,8 +153,9 @@ export const VaultShell = (props: {
         ? { kind: "note" }
         : { kind: "folder", folder, gone: atFolder._tag === "Gone", goUp };
   const onTaskPage = useMatch({ from: "/tasks", shouldThrow: false }) !== undefined;
-  // Naming a folder on its page is not writing, nor is what is typed on the task page.
-  const notWriting = onFolderPage || onTaskPage;
+  const onSettings = useMatch({ from: "/settings", shouldThrow: false }) !== undefined;
+  // Naming a folder on its page is not writing, nor is what is typed on the task page or the settings page.
+  const notWriting = onFolderPage || onTaskPage || onSettings;
   const immersed = typing && !notWriting;
   // The computer's layout has the file tree for the folder the address names:
   // shown, and open down to it, as the address or the layout comes to be so.
@@ -304,6 +305,7 @@ export const VaultShell = (props: {
       : { activityLog: () => void navigate({ to: "/activity" }) }),
     switchVault: props.onSwitchVault,
     markProblem: () => setMarkingProblem(true),
+    settings: () => void navigate({ to: "/settings" }),
     toggleTheme,
     version: () => setVersionOpen(true),
     ...noteActions(),
@@ -422,7 +424,9 @@ export const VaultShell = (props: {
           {!phone && sidebarOpen && <SidebarEdge />}
           <main ref={main} className="app-main" hidden={onListPage}>
             {!onFolderPage ? (
-              <Outlet />
+              <CommandActionsContext value={actions}>
+                <Outlet />
+              </CommandActionsContext>
             ) : atFolder._tag === "Gone" ? (
               <FolderGone />
             ) : (

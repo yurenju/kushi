@@ -37,6 +37,7 @@ import { mouse } from "../editor/view/testing.ts";
 import { solidPng } from "../editor/view/solid-png.ts";
 import {
   chooseInVaultMenu,
+  openCommandPalette,
   previewsShown,
   renderApp,
   showFileTreeIn,
@@ -217,7 +218,8 @@ const SYNC_TO_FOLDER = "同步到電腦上的目錄";
 const SYNCED = { timeout: 5000 };
 
 const openOfflineAccess = async () => {
-  await chooseInVaultMenu("離線存取…");
+  await openCommandPalette();
+  await userEvent.keyboard("離線存取{Enter}");
 };
 
 /** 離線存取… → 同步到電腦上的目錄 → 選擇目錄…, the picker answering with the device's folder. */

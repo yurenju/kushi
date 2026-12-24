@@ -9,6 +9,7 @@ import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import type { MemoryServerSeed } from "@kushi/core/sync/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { decodeUtf8, encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
+import { mouse } from "../editor/view/testing.ts";
 import { askToDelete, deleteEntry, dialog, dialogButton, pressDelete } from "./delete-testing.ts";
 import { keepCanvasPlace } from "./canvas/canvas-places.ts";
 import { canvasSnapshot, cardsLoaded, settled } from "./canvas/snapshot.ts";
@@ -213,6 +214,59 @@ describe("a canvas on a Kushi server", () => {
     await expect.element(cardB.getByText("乙的內容")).toBeVisible();
     await settled();
     expect(contents()).toEqual([["b", "shown"]]);
+  });
+
+  test("cards passed over quickly are not read from the server", async () => {
+    const names = Array.from({ length: 12 }, (_, index) => `n${index}`);
+    const nodes = names.flatMap((name, index) => [
+      {
+        type: "file",
+        id: name,
+        x: index * 1500,
+        y: 0,
+        width: 200,
+        height: 150,
+        file: `${name}.md`,
+      },
+      {
+        type: "file",
+        id: `${name}-image`,
+        x: index * 1500 + 300,
+        y: 0,
+        width: 200,
+        height: 150,
+        file: `${name}.svg`,
+      },
+    ]);
+    const image = '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>';
+    const files = {
+      "板.canvas": JSON.stringify({ nodes }),
+      ...Object.fromEntries(names.map((name) => [`${name}.md`, `${name} 的字\n`])),
+      ...Object.fromEntries(names.map((name) => [`${name}.svg`, image])),
+    };
+    keepCanvasPlace("日記本", notePath("板.canvas"), { x: -50, y: -50, zoom: 1 });
+    const server = fakeKushiServer({ vaults: { 日記本: { files } } });
+    const { clock } = await signIn(server, newDevice(), "/n/板.canvas");
+    await expect.element(pane).toBeVisible();
+    await cardsLoaded("n0", "n0-image");
+    const read = () =>
+      [...server.reads(), ...server.batchReads().flat()]
+        .filter((path) => path !== "板.canvas")
+        .toSorted();
+    expect(read()).toEqual(["n0.md", "n0.svg"]);
+    const { x, y } = canvasSnapshot().pane;
+    // Every pair of cards is in sight for a moment on the way.
+    const passed = new Set<string>();
+    for (let step = 1; step < 12; step += 1) {
+      await mouse.wheel(x + 300, y + 400, 1500, 0);
+      await expect.poll(() => canvasSnapshot().view.x).toBeCloseTo(step * 1500 - 50);
+      for (const { id } of canvasSnapshot().cards) passed.add(id);
+      clock.advance(100);
+    }
+    expect(passed.has("n5")).toBe(true);
+    clock.advance(1000);
+    await cardsLoaded("n11", "n11-image");
+    expect(read()).toEqual(["n0.md", "n0.svg", "n11.md", "n11.svg"]);
   });
 
   test("opens offline once it was seen, its images coming back with the connection", async () => {

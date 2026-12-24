@@ -1,6 +1,7 @@
 /** The files of the vault a canvas (白板) names, and where they go when files move. */
 import type { VaultFiles } from "../links/index.ts";
 import { nfc, type NotePath } from "../vault/index.ts";
+import { parseCanvas } from "./canvas-file.ts";
 import { canvasTextAfterMove, type MovedTo } from "./canvas-document.ts";
 
 /** The file a canvas writes as `file`, a path from the vault's root, found as a link finds it: case aside. */
@@ -33,12 +34,12 @@ export const movedToBy = ({ before, moves }: FilesMoving): MovedTo => {
 };
 
 /**
- * Whether `text`, a `.canvas` file's Kushi cannot read as a canvas, may name
+ * Whether `text`, a `.canvas` file's, cannot be read as a canvas and may name
  * one of the files that move: it holds the path of one. Its paths stay as
  * they are, which whoever moves the files should be told of.
  */
-export const mayNameMoved = (text: string, { moves }: FilesMoving): boolean =>
-  [...moves.keys()].some((path) => text.includes(path));
+export const namesUnreadably = (text: string, moving: FilesMoving): boolean =>
+  parseCanvas(text)._tag === "Err" && [...moving.moves.keys()].some((path) => text.includes(path));
 
 /** `text`, a `.canvas` file's, naming the files that move where they go (`canvasTextAfterMove`). */
 export const canvasAfterMove = (text: string, moving: FilesMoving): string =>

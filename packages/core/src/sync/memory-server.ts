@@ -6,6 +6,7 @@ import {
   FileNotFound,
   FolderNotEmpty,
   foldersAbove,
+  isCanvas,
   isNote,
   isWithin,
   movedAlong,
@@ -45,8 +46,22 @@ import { taskStorePath } from "../core/tasks/task-store-path.ts";
 import { isKeptAsText } from "./kept-text.ts";
 import { withTasksNow } from "./merge-notes.ts";
 import { exceededLimit, SIZE_LIMITS, type SizeLimits } from "./limits.ts";
-import { changesKeptSince, HISTORY_STEP_MS, keptSince, startsNewVersion } from "./history.ts";
-import { namesAMoveChanges, notesMovedBy, planServerMove } from "./server-move.ts";
+import {
+  changesKeptSince,
+  forgetsOldText,
+  HISTORY_STEP_MS,
+  keptSince,
+  startsNewVersion,
+} from "./history.ts";
+import {
+  canvasContent,
+  type CanvasToCheck,
+  largeCanvasLimit,
+  namesAMoveChanges,
+  notesMovedBy,
+  planServerMove,
+  rewriteCanvases,
+} from "./server-move.ts";
 import { canHaveThumbnail, THUMBNAIL_SIZE } from "./thumbnails.ts";
 import { searchNotes } from "./search.ts";
 import {
@@ -317,7 +332,7 @@ export const createMemoryServerVault = (
 
   /**
    * Forgets what is kept no longer: the trash and the old versions of
-   * attachments and the task store past 30 days, and the changes and reports past 90.
+   * attachments, canvases and the task store past 30 days, and the changes and reports past 90.
    */
   const purge = () => {
     forgetOldChanges();
@@ -330,7 +345,7 @@ export const createMemoryServerVault = (
           (version, index) =>
             index === versions.length - 1 ||
             version.savedAt >= since ||
-            (version.text && path !== taskStorePath),
+            (version.text && !forgetsOldText(path)),
         ),
       );
     }
@@ -419,6 +434,20 @@ export const createMemoryServerVault = (
       return named || moving.has(path) ? [{ path, text }] : [];
     });
   };
+
+  /** Every canvas, for `rewriteCanvases`. */
+  const canvases = (): CanvasToCheck[] =>
+    [...files].flatMap(([path, { content }]) =>
+      isCanvas(path)
+        ? [
+            {
+              path,
+              content:
+                content.byteLength > largeCanvasLimit(limits) ? undefined : canvasContent(content),
+            },
+          ]
+        : [],
+    );
 
   /** Moves everything at or inside `from` to `to`, logged as one move by `actor`. */
   const moveEntries = (from: NotePath, to: NotePath, folder: boolean, actor: ActivityActor) => {
@@ -556,10 +585,12 @@ export const createMemoryServerVault = (
         const place = placeFor(to);
         if (place._tag === "Err") return place;
         const plan = planServerMove([...files.keys()], from, to);
-        const toCheck = options.links === "rewrite" ? notesToCheck(plan) : [];
+        const isRewriting = options.links === "rewrite";
+        const notes = isRewriting ? rewriteLinks(plan, notesToCheck(plan)) : [];
+        const { rewrites, notRewritten } = rewriteCanvases(plan, isRewriting ? canvases() : []);
         addFolders(place.value, actor);
         moveEntries(from, to, folder, actor);
-        const rewritten = rewriteLinks(plan, toCheck).map((rewrite): RewrittenNote => {
+        const rewritten = [...notes, ...rewrites].map((rewrite): RewrittenNote => {
           const path = plan.moves.get(rewrite.path) ?? rewrite.path;
           const kept = files.get(path)?.modifiedAt;
           const content = encodeUtf8(rewrite.text);
@@ -567,7 +598,7 @@ export const createMemoryServerVault = (
           logged({ type: "write", path, version, hash, modifiedAt, reason: "renameLinks" }, actor);
           return { path, version, hash };
         });
-        return ok({ rewritten });
+        return ok(notRewritten.length === 0 ? { rewritten } : { rewritten, notRewritten });
       },
       deleteFolder: async (path) => {
         if (!folders.has(path)) return err(new FileNotFound(path));

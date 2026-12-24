@@ -50,8 +50,8 @@ export {
 export {
   canvasAfterMove,
   type FilesMoving,
-  mayNameMoved,
   movedToBy,
+  namesUnreadably,
   vaultFileAt,
 } from "./moved-files.ts";
 export { cardById, nextNode, nodeById, nodesIn, nodesShown } from "./on-canvas.ts";

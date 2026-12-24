@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { vaultFilesOfPaths } from "../links/index.ts";
 import { notePath } from "../vault/vault-contract.ts";
-import { canvasAfterMove, mayNameMoved } from "./index.ts";
+import { canvasAfterMove, namesUnreadably } from "./index.ts";
 
 const moving = (files: readonly string[], moves: Readonly<Record<string, string>>) => ({
   before: vaultFilesOfPaths(files.map(notePath)),
@@ -61,7 +61,9 @@ describe("the files a canvas names, when they move", () => {
   test("what is no canvas stays as it is, known to name a file that moves by its path", () => {
     const broken = '{"nodes":[{"file":"想法.md"';
     expect(canvasAfterMove(broken, moving(["想法.md"], { "想法.md": "b.md" }))).toBe(broken);
-    expect(mayNameMoved(broken, moving(["想法.md"], { "想法.md": "b.md" }))).toBe(true);
-    expect(mayNameMoved(broken, moving(["c.md"], { "c.md": "b.md" }))).toBe(false);
+    expect(namesUnreadably(broken, moving(["想法.md"], { "想法.md": "b.md" }))).toBe(true);
+    expect(namesUnreadably(broken, moving(["c.md"], { "c.md": "b.md" }))).toBe(false);
+    const empty = '{"metadata":"想法.md"}';
+    expect(namesUnreadably(empty, moving(["想法.md"], { "想法.md": "b.md" }))).toBe(false);
   });
 });

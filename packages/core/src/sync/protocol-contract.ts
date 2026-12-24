@@ -1426,6 +1426,294 @@ export const describeProtocolContract = (open: OpenServerVault, hooks: ProtocolH
     });
   });
 
+  describe("canvases (白板)", () => {
+    const MINUTE = 60 * 1000;
+    const DAY = 24 * 60 * MINUTE;
+    const { limits } = hooks;
+    const canvas = notePath("點子.canvas");
+    const keep = { links: "keep" } as const;
+    const rewrite = { links: "rewrite" } as const;
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const later = (ms: number) => {
+      vi.setSystemTime(Date.now() + ms);
+    };
+
+    const write = async (server: ServerVault, raw: string, content: string | Uint8Array) =>
+      unwrap(
+        await server.write(
+          notePath(raw),
+          typeof content === "string" ? bytes(content) : content.slice(),
+          await versionAt(server, raw),
+        ),
+      );
+
+    /** The bytes of every version of the file at `raw`, newest first. */
+    const versions = async (server: ServerVault, raw: string) =>
+      Promise.all(
+        unwrap(await server.history(notePath(raw))).map(
+          async ({ id }) => unwrap(await server.readVersion(notePath(raw), id)).content,
+        ),
+      );
+
+    const foundIn = async (server: ServerVault, query: string) =>
+      unwrap(await server.search(query)).map((hit) => hit.path);
+
+    /** A canvas with a card for each of `files`, and text of `padding` characters. */
+    const showing = (files: readonly string[], padding = 0): string =>
+      JSON.stringify(
+        {
+          nodes: [
+            ...files.map((file, at) => ({
+              id: `n${at}`,
+              type: "file",
+              file,
+              x: at * 500,
+              y: 0,
+              width: 400,
+              height: 400,
+            })),
+            { id: "t", type: "text", text: "字".repeat(padding), x: 0, y: 0, width: 1, height: 1 },
+          ],
+          edges: [],
+        },
+        null,
+        "\t",
+      );
+    /** One over a note's limit: 3 bytes a character. */
+    const BIG = Math.ceil(limits.note / 3);
+    const cut = new Uint8Array([...bytes('{"nodes":[{"file":"想法.md"'), 0xe9, 0xff]);
+
+    test.each([
+      ["text", bytes(`${showing(["想法.md"])}\r\n \n`)],
+      ["text with a byte order mark", new Uint8Array([0xef, 0xbb, 0xbf, 0x7b, 0x7d])],
+      ["text that is no canvas", bytes("訂\u0000旅館")],
+      ["nothing", new Uint8Array()],
+      ["bytes that are not UTF-8", cut],
+      ["more than a note holds", bytes(showing([], BIG))],
+    ])("%s reads back byte for byte, created and written over", async (_, content) => {
+      const created = await open({ files: {} });
+      const { hash } = unwrap(await created.create(canvas, content.slice()));
+      expect(unwrap(await created.read(canvas))).toEqual(
+        expect.objectContaining({ content, hash }),
+      );
+
+      const written = await open({ files: { [canvas]: "{}" } });
+      await write(written, canvas, content);
+      expect(unwrap(await written.read(canvas))).toEqual(
+        expect.objectContaining({ content, hash }),
+      );
+      expect((await versions(written, canvas))[0]).toEqual(content);
+    });
+
+    test("over a note's limit one is taken, up to an attachment's", async () => {
+      const server = await open({ files: { [canvas]: "{}" } });
+      const over = new Uint8Array(limits.attachment + 1);
+      expect(failure(await server.write(canvas, over, await versionAt(server, canvas)))).toEqual(
+        new TooLarge(canvas, limits.attachment),
+      );
+      await write(server, canvas, showing([], BIG));
+      await write(server, canvas, "{}");
+      expect(await textAt(server, canvas)).toBe("{}");
+    });
+
+    test("is not a note: no search finds it, and a batch read leaves it out", async () => {
+      const server = await open({ files: { [canvas]: "訂京都的旅館", "a.md": "" } });
+      await write(server, canvas, "改訂大阪的旅館");
+      expect(await foundIn(server, "大阪的旅館")).toEqual([]);
+      expect(await foundIn(server, "旅館")).toEqual([]);
+      expect(
+        unwrap(await server.readMany([canvas, notePath("a.md")])).map(({ path }) => path),
+      ).toEqual(["a.md"]);
+    });
+
+    test("saved again and again, it keeps a version for ten minutes of each device, those of 30 days", async () => {
+      const server = await open({ files: {} });
+      const other = await hooks.anotherDevice(server);
+      unwrap(await server.create(canvas, bytes("1")));
+      later(9 * MINUTE);
+      await write(server, canvas, "2");
+      later(MINUTE);
+      await write(server, canvas, "3");
+      await write(other, canvas, "4");
+      expect(await versions(server, canvas)).toEqual(["4", "3", "2"].map(bytes));
+
+      later(30 * DAY);
+      expect(await versions(server, canvas)).toEqual(["4", "3"].map(bytes));
+      later(MINUTE);
+      expect(await versions(server, canvas)).toEqual([bytes("4")]);
+    });
+
+    test("an older version is put back, and what it went over kept", async () => {
+      const server = await open({ files: { [canvas]: showing(["想法.md"]) } });
+      later(DAY);
+      await write(server, canvas, "{}");
+      const [, good] = unwrap(await server.history(canvas));
+      const id = good?.id ?? panic("no older version");
+      unwrap(await server.restoreVersion(canvas, id, await versionAt(server, canvas)));
+      expect(await textAt(server, canvas)).toBe(showing(["想法.md"]));
+      expect(await versions(server, canvas)).toHaveLength(3);
+    });
+
+    test.each([
+      ["small", showing(["想法.md"])],
+      ["over a note's limit", showing(["想法.md"], BIG)],
+    ])("deleted while %s, it comes back from the trash the same", async (_, text) => {
+      const server = await open({ files: { [canvas]: text } });
+      unwrap(await server.deleteFile(canvas, await versionAt(server, canvas)));
+      const [trashed] = unwrap(await server.trash());
+      unwrap(await server.restoreTrashed(trashed?.id ?? panic("not in the trash")));
+      expect(await textAt(server, canvas)).toBe(text);
+    });
+
+    test("renamed to a note it is found, and no longer once it is a canvas again", async () => {
+      const server = await open({ files: { [canvas]: "帶雨傘 [[行李]]", "行李.md": "" } });
+      const note = notePath("想法.md");
+      unwrap(await server.move(canvas, note, keep));
+      expect(await foundIn(server, "帶雨傘")).toEqual([note]);
+      unwrap(await server.move(note, canvas, keep));
+      expect(await foundIn(server, "帶雨傘")).toEqual([]);
+      unwrap(await server.move(notePath("行李.md"), notePath("清單.md"), rewrite));
+      expect(await textAt(server, canvas)).toBe("帶雨傘 [[行李]]");
+    });
+
+    test("a file renamed is followed by every canvas that shows it, with the notes that link to it, each a write for the rename", async () => {
+      const text = `\uFEFF${showing(["想法.md", "日記/想法.md", "沒有.md"])}\r\n`;
+      const server = await open({
+        files: {
+          "想法.md": "",
+          "日記/想法.md": "",
+          "a.md": "[[/想法.md]] ![[想法.md]]",
+          [canvas]: text,
+          "別的.canvas": showing(["日記/想法.md"]),
+        },
+      });
+      const { cursor } = unwrap(await server.list());
+      const at = Date.now();
+      later(DAY);
+
+      const { rewritten, notRewritten } = unwrap(
+        await server.move(notePath("想法.md"), notePath("舊/靈感.md"), rewrite),
+      );
+
+      expect(rewritten.map(({ path }) => path).toSorted()).toEqual(["a.md", canvas]);
+      expect(notRewritten).toBeUndefined();
+      const after = text.replace('"想法.md"', '"舊/靈感.md"');
+      expect(await textAt(server, canvas)).toBe(after);
+      const { changes } = unwrap(await server.changesSince(cursor));
+      expect(changes).toContainEqual({
+        type: "write",
+        path: canvas,
+        version: await versionAt(server, canvas),
+        hash: sha256Hex(bytes(after)),
+        modifiedAt: at,
+        reason: "renameLinks",
+      });
+      expect(changes).toHaveLength(4);
+      const again = unwrap(await server.move(notePath("舊/靈感.md"), notePath("想法.md"), rewrite));
+      expect(again.rewritten.map(({ path }) => path)).toContain(canvas);
+      expect(await textAt(server, canvas)).toBe(text);
+    });
+
+    test("an image renamed is followed on its card and as a group's background", async () => {
+      const text = `{"nodes":[
+        {"id":"g","type":"group","x":0,"y":0,"width":1,"height":1,"background":"附件/a.png"},
+        {"id":"i","type":"file","file":"附件/a.png","x":0,"y":0,"width":1,"height":1}
+      ]}`;
+      const server = await open({ files: { "附件/a.png": new Uint8Array([1]), [canvas]: text } });
+      unwrap(await server.move(notePath("附件/a.png"), notePath("附件/b.png"), rewrite));
+      expect(await textAt(server, canvas)).toBe(text.replaceAll("附件/a.png", "附件/b.png"));
+    });
+
+    test("a folder moved with a canvas inside is followed there too, and by its history", async () => {
+      const server = await open({
+        files: { "舊/想法.md": "", "舊/圖.canvas": showing(["舊/想法.md", "b.md"]), "b.md": "" },
+      });
+      const { rewritten } = unwrap(await server.move(notePath("舊"), notePath("新/的"), rewrite));
+      expect(rewritten.map(({ path }) => path)).toEqual(["新/的/圖.canvas"]);
+      expect(await textAt(server, "新/的/圖.canvas")).toBe(showing(["新/的/想法.md", "b.md"]));
+      expect(await versions(server, "新/的/圖.canvas")).toHaveLength(2);
+    });
+
+    test("a canvas moved alone, and one shown on itself", async () => {
+      const server = await open({
+        files: { [canvas]: showing(["b.md"]), "b.md": "", "自己.canvas": showing(["自己.canvas"]) },
+      });
+      expect(unwrap(await server.move(canvas, notePath("新/點子.canvas"), rewrite))).toEqual({
+        rewritten: [],
+      });
+      expect(await textAt(server, "新/點子.canvas")).toBe(showing(["b.md"]));
+      unwrap(await server.move(notePath("自己.canvas"), notePath("新/己.canvas"), rewrite));
+      expect(await textAt(server, "新/己.canvas")).toBe(showing(["新/己.canvas"]));
+    });
+
+    test("with links kept, no canvas is touched", async () => {
+      const server = await open({ files: { "想法.md": "", [canvas]: showing(["想法.md"]) } });
+      expect(unwrap(await server.move(notePath("想法.md"), notePath("b.md"), keep))).toEqual({
+        rewritten: [],
+      });
+      expect(await textAt(server, canvas)).toBe(showing(["想法.md"]));
+    });
+
+    test("one over a note's limit is followed too, and one that comes over it", async () => {
+      const room = limits.note - bytes(showing(["a.md"])).byteLength;
+      const files = {
+        "a.md": "",
+        "大.canvas": showing(["a.md"], BIG),
+        "剛好.canvas": showing(["a.md"], Math.floor(room / 3)),
+      };
+      const server = await open({ files });
+      const long = "很長的名字.md";
+      const moved = unwrap(await server.move(notePath("a.md"), notePath(long), rewrite));
+      expect(moved.rewritten.map(({ path }) => path).toSorted()).toEqual([
+        "剛好.canvas",
+        "大.canvas",
+      ]);
+      expect(await textAt(server, "大.canvas")).toBe(files["大.canvas"].replace("a.md", long));
+      expect(await textAt(server, "剛好.canvas")).toBe(files["剛好.canvas"].replace("a.md", long));
+    });
+
+    test("one that cannot be read as a canvas stays as it is, and is told of where it may name what moved", async () => {
+      const broken = '{"nodes":[{"file":"想法.md"},]}';
+      const files = {
+        "想法.md": "",
+        "別的.md": "",
+        "舊/壞.canvas": broken,
+        "壞/位元組.canvas": cut,
+      };
+      const server = await open({ files });
+      const none = unwrap(await server.move(notePath("別的.md"), notePath("c.md"), rewrite));
+      expect(none).toEqual({ rewritten: [] });
+
+      const moved = unwrap(await server.move(notePath("想法.md"), notePath("靈感.md"), rewrite));
+      expect(moved.rewritten).toEqual([]);
+      expect(moved.notRewritten?.toSorted()).toEqual(["壞/位元組.canvas", "舊/壞.canvas"]);
+      expect(await textAt(server, "舊/壞.canvas")).toBe(broken);
+      expect(unwrap(await server.read(notePath("壞/位元組.canvas"))).content).toEqual(cut);
+    });
+
+    test("a rename that is refused leaves every canvas as it is", async () => {
+      const server = await open({
+        files: { "想法.md": "", "b.md": "", [canvas]: showing(["想法.md"]) },
+      });
+      const { cursor } = unwrap(await server.list());
+      const refused = [
+        await server.move(notePath("想法.md"), notePath("b.md"), rewrite),
+        await server.move(notePath("想法.md"), notePath("c.md"), { ...rewrite, expected: "0" }),
+        await server.move(notePath("沒有.md"), notePath("c.md"), rewrite),
+      ];
+      expect(refused.map(({ _tag }) => _tag)).toEqual(["Err", "Err", "Err"]);
+      expect(await textAt(server, canvas)).toBe(showing(["想法.md"]));
+      expect(unwrap(await server.changesSince(cursor)).changes).toEqual([]);
+    });
+  });
+
   describe("modification times (修改時間)", () => {
     const MINUTE = 60 * 1000;
 

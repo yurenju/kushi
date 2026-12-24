@@ -260,3 +260,16 @@ describe("the replacements of a note's links", () => {
     ]);
   });
 });
+
+describe("the files a canvas shows", () => {
+  test("are followed by their whole paths, with the notes that link to them", () => {
+    const canvas = (file: string) =>
+      `{"nodes":[{"id":"a","type":"file","file":"${file}"},{"id":"t","text":"[[想法]]"}]}`;
+    expect(
+      rewritten(
+        { "想法.md": "", "日記/a.md": "[[想法]]", "圖.canvas": canvas("想法.md") },
+        { "想法.md": "工作/靈感.md", "圖.canvas": "日記/圖.canvas" },
+      ),
+    ).toEqual({ "日記/a.md": "[[靈感]]", "圖.canvas": canvas("工作/靈感.md") });
+  });
+});

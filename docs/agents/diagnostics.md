@@ -150,9 +150,15 @@ read -rs TOKEN && printf '%s' "$TOKEN" | sbx secret set-custom \
 在 claude.ai/code 的環境設定裡：
 
 1. **Network secrets** 加一個 Bearer secret，host 是 `api.cloudflare.com`。token 留在 session 外面，由 Anthropic 的 proxy 加進請求，加了之後那個 host 也連得到。
-2. **Environment variables** 設 `CLOUDFLARE_ACCOUNT_ID`，以及 `KUSHI_LOGS_TOKEN=network-secret`。後者只是佔位值，因為指令需要它有值。
+2. `CLOUDFLARE_ACCOUNT_ID` 和 `KUSHI_LOGS_TOKEN=network-secret` 寫在指令前面，或設成 **Environment variables**。後者只是佔位值，因為指令需要它有值；proxy 會把請求裡的佔位值換成真的 token（2026-12-24 實際查詢確認過）。
 
-proxy 會不會蓋掉請求裡已經有的 `Authorization`，[文件](https://code.claude.com/docs/en/cloud-environments.md#add-network-secrets)沒有寫，還沒確認過。不行的話只能把真的 token 設成環境變數，那樣用得到這個環境的人和 agent 都讀得到它。
+不要把真的 token 設成環境變數：用得到這個環境的人和 agent 都讀得到它。
+
+容器預設的 Node 22 不會讓指令走 proxy，會出現 `ENOTFOUND`，要改用容器裡的 Node 24：
+
+```bash
+PATH=/opt/node24/bin:$PATH KUSHI_LOGS_TOKEN=network-secret CLOUDFLARE_ACCOUNT_ID=… pnpm diagnostics
+```
 
 ### CI
 

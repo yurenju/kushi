@@ -184,10 +184,14 @@ jobs:
   # never touches production data. PRs from forks get no secrets, so they skip
   # this job. It waits for the owner's approval (see `deploy`): Cloudflare has
   # no token that can deploy a Worker's previews and not the Worker itself.
+  #
+  # Off for now (2026-12): a run waiting for that approval never turns green.
+  # Previews come back on a Worker of their own, whose token cannot touch
+  # production; then drop `false &&` below.
   preview:
     needs: check
     environment: preview
-    if: github.repository == 'yurenju/kushi' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    if: false && github.repository == 'yurenju/kushi' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

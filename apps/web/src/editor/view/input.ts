@@ -11,8 +11,8 @@ import { TASK_TAG_CLASS } from "./task-tags.ts";
 
 /**
  * A caret move the editor may make itself: one character left or right, up,
- * or to the start or end of the line (Home and End, or Cmd+Left and Cmd+Right
- * on Apple platforms).
+ * to the start of the line (Home, or Cmd+Left on Apple platforms) or to its
+ * end (End, or Cmd+Right on Apple platforms).
  */
 export type Motion = "left" | "right" | "lineStart" | "lineEnd" | "up";
 
@@ -173,7 +173,8 @@ const motionOf = (event: KeyboardEvent): { motion: Motion; extend: boolean } | u
     case "Home":
       return { motion: "lineStart", extend };
     case "End":
-      return { motion: "lineEnd", extend };
+      // On Apple platforms End scrolls, and the caret stays.
+      return platform() === "apple" ? undefined : { motion: "lineEnd", extend };
     case "ArrowUp":
       return { motion: "up", extend };
     default:

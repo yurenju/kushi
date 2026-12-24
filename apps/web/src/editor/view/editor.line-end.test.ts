@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { cdp, userEvent } from "vitest/browser";
 import { caret, type Selection } from "@kushi/core/editor/core/index.ts";
 import type { EditorView } from "./index.ts";
 import {
+  inChromium,
   mountForTest as mount,
   ONE_CALL_AT_A_TIME_TIMEOUT_MS,
   placeCaret,
@@ -102,15 +103,55 @@ describe("End at the start of a list item", () => {
     });
   });
 
-  test("Cmd+Right does the same on Apple platforms", async () => {
+  test("with Shift, scrolls to the end of the selection", async () => {
+    const view = mount(["- 買票", ...Array.from({ length: 200 }, () => "正文")].join("\n"));
+    await placeCaret(view, 0, 0);
+    scrollTo(0, 2000);
+    expect(scrollY).toBe(2000);
+    await press(view, "{Shift>}{End}{/Shift}");
+    expect(scrollY).toBeLessThan(100);
+  });
+});
+
+/** Presses Cmd+Right with what macOS tells Chromium the keys do. */
+const pressCmdRight = async (view: EditorView, extend: boolean): Promise<Selection> => {
+  const key = { key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 };
+  const modifiers = 4 + (extend ? 8 : 0);
+  const commands = [extend ? "MoveToRightEndOfLineAndModifySelection" : "MoveToRightEndOfLine"];
+  await cdp().send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key, modifiers, commands });
+  await cdp().send("Input.dispatchKeyEvent", { type: "keyUp", ...key, modifiers });
+  await view.settled();
+  return view.state().selection;
+};
+
+describe.runIf(inChromium)("Cmd+Right in the mark of a list item, on Apple platforms", () => {
+  beforeEach(() => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Macintosh; Intel Mac OS X");
+  });
+
+  test("goes to the end of the line", async () => {
     const view = mount("- 買票\n正文");
     await placeCaret(view, 0, 0);
-    expect(await press(view, "{Meta>}{ArrowRight}{/Meta}")).toEqual(caret(0, 4));
+    expect(await pressCmdRight(view, false)).toEqual(caret(0, 4));
+  });
+
+  test("with Shift, selects to the end of the line", async () => {
+    const view = mount("- 買票\n正文");
     await placeCaret(view, 0, 1);
-    expect(await press(view, "{Meta>}{Shift>}{ArrowRight}{/Shift}{/Meta}")).toEqual({
+    expect(await pressCmdRight(view, true)).toEqual({
       anchor: { line: 0, column: 1 },
       focus: { line: 0, column: 4 },
     });
+  });
+
+  test("a selection made upwards keeps the mark for the browser to extend", async () => {
+    const view = mount("- 買票\n正文");
+    const upwards = { anchor: { line: 1, column: 1 }, focus: { line: 0, column: 0 } };
+    view.select(upwards);
+    await view.settled();
+    // No command: the move macOS makes from here is not one Chromium makes elsewhere.
+    await userEvent.keyboard("{Meta>}{Shift>}{ArrowRight}{/Shift}{/Meta}");
+    await view.settled();
+    expect(view.state().selection).toEqual(upwards);
   });
 });

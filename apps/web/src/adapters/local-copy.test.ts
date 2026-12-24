@@ -26,6 +26,7 @@ import { decodeUtf8, encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import {
   AlreadyExists,
   moveToTrash,
+  NoteTooLarge,
   type Vault,
   type VaultEntry,
   type VaultFile,
@@ -460,6 +461,59 @@ describe("the modification times (修改時間) a Local Copy lists", () => {
     expect(await timeOf(vault, "c.md")).toBeGreaterThanOrEqual(before);
     expect(await timeOf(vault, "新/d.md")).toBe(1000);
     return undefined;
+  });
+});
+
+describe("a canvas (白板) over a note's limit in a Local Copy", () => {
+  const path = notePath("板.canvas");
+  const small = '{"nodes":[]}';
+  const large = `{"nodes":[],"x":"${"x".repeat(1_500_000)}"}`;
+  const refused = err(new NoteTooLarge(path, 1_500_000));
+  const versionIn = async (vault: Vault) => {
+    const read = await vault.readNote(path);
+    return read._tag === "Ok" ? read.value.version : panic("not readable", read.error);
+  };
+
+  test("is not written by Kushi, whose every save would stay on the server; from another program it goes up", async () => {
+    const server = createMemoryServerVault({ files: { [path]: small } });
+    const folder = await newFolder();
+    const { vault } = open(folder, server);
+    await synced(vault);
+
+    expect(await vault.writeNote(path, large, await versionIn(vault))).toEqual(refused);
+    expect(await vault.readNote(path)).toMatchObject({ value: { text: small } });
+
+    await writeFile(folder, path, large);
+    const again = open(folder, server).vault;
+    await synced(again);
+    expect(await textOn(server, path)).toBe(large);
+    expect(await again.writeNote(path, `${large} `, await versionIn(again))).toEqual(refused);
+    expect((await again.writeNote(path, small, await versionIn(again)))._tag).toBe("Ok");
+  });
+
+  test("is not written on the server either, before it came down", async () => {
+    const memory = createMemoryServerVault({ files: { [path]: small } });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let reads = 0;
+    const server: ServerVault = {
+      ...memory,
+      read: async (asked) => {
+        reads += 1;
+        if (reads === 1) await held;
+        return memory.read(asked);
+      },
+    };
+    const { vault } = open(await newFolder(), server);
+    await until(vault, () => vault.remote.download?.()?.total === 1);
+    await expect.poll(() => reads).toBe(1);
+
+    expect(await vault.writeNote(path, large, await versionIn(vault))).toEqual(refused);
+    expect(await textOn(memory, path)).toBe(small);
+    release();
+    await synced(vault);
   });
 });
 

@@ -56,6 +56,7 @@ import { linkNamesIn, type MovePlan, rewriteLinks } from "@kushi/core/editor/cor
 import {
   type Changes,
   type Cursor,
+  exceededEditLimit,
   filesBehind,
   followChanges,
   forgetReceived,
@@ -76,6 +77,7 @@ import {
   type RequestError,
   type RewrittenNote,
   type SentOptions,
+  SIZE_LIMITS,
   type ServerFile,
   type ServerMoveError,
   type ServerVault,
@@ -1240,6 +1242,18 @@ export const localCopyAdapter = (
     | undefined;
 
   /**
+   * NoteTooLarge for a canvas (白板) over a note's limit, which Kushi only
+   * reads: synced, each save of it would stay on the server for good
+   * (`exceededEditLimit`). A note that large is written and listed as left
+   * unsynced, and what another program writes syncs whatever its size.
+   */
+  const canvasWithinLimit = (path: NotePath, text: string): Result<void, NoteTooLarge> => {
+    if (!isCanvas(path)) return ok(undefined);
+    const limit = exceededEditLimit(path, encodeUtf8(text), SIZE_LIMITS);
+    return limit === undefined ? ok(undefined) : err(new NoteTooLarge(path, limit));
+  };
+
+  /**
    * Writes a note in the folder. One based on the note as it was before a
    * rename moved it or rewrote its links gets the same rewrites, and is no
    * conflict; with nothing but them, the file has it already.
@@ -1252,12 +1266,19 @@ export const localCopyAdapter = (
       file?._tag !== "Ok" ||
       sha256Hex(encodeUtf8(file.value.text)) !== since.hash
     ) {
-      return changed(path, await files.writeNote(path, text, expected));
+      const within = canvasWithinLimit(path, text);
+      return within._tag === "Err"
+        ? within
+        : changed(path, await files.writeNote(path, text, expected));
     }
     const { version } = file.value;
     const redone = redoRelinks(since.relinks, text);
-    return redone === file.value.text
-      ? ok({ token: version.token, ...withModifiedAt(lastSync.modifiedAt[nfc(path)]) })
+    if (redone === file.value.text) {
+      return ok({ token: version.token, ...withModifiedAt(lastSync.modifiedAt[nfc(path)]) });
+    }
+    const within = canvasWithinLimit(path, redone);
+    return within._tag === "Err"
+      ? within
       : changed(path, await files.writeNote(path, redone, version));
   };
 
@@ -1485,6 +1506,8 @@ export const localCopyAdapter = (
         return changeHere(() => writeHere(path, text, expected));
       }
       // A note read from the server before it came down: written there.
+      const within = canvasWithinLimit(path, text);
+      if (within._tag === "Err") return within;
       const written = mapError(await server.write(path, encodeUtf8(text), version), (error) =>
         writeFailed(path, error),
       );

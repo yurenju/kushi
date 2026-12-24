@@ -4,6 +4,7 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+import { cspHeaders } from "../../scripts/app-csp.ts";
 import { colorToken, readTokensCss } from "../../scripts/color-tokens.ts";
 import { serverRoutePatterns, serverRoutes } from "../../scripts/server-routes.ts";
 
@@ -56,6 +57,27 @@ const versionJson = (): Plugin => ({
   },
 });
 
+/**
+ * Emits `_headers` with the app's Content-Security-Policy, made from the
+ * built index.html: it allows the inline scripts there by their hashes. Not
+ * in `pnpm dev`, whose hot reloading adds inline scripts of its own.
+ */
+const contentSecurityPolicy = (): Plugin => ({
+  name: "kushi:content-security-policy",
+  apply: "build",
+  generateBundle: {
+    // After Vite has put index.html in the bundle.
+    order: "post",
+    handler(_options, bundle) {
+      const html = bundle["index.html"];
+      if (html?.type !== "asset") this.error("The build has no index.html to make the CSP from.");
+      const source =
+        typeof html.source === "string" ? html.source : new TextDecoder().decode(html.source);
+      this.emitFile({ type: "asset", fileName: "_headers", source: cspHeaders(source) });
+    },
+  },
+});
+
 export default defineConfig({
   // `pnpm diagnostics` reads the deployed maps to turn a stack back into places in
   // the source, which is public anyway. The service worker does not precache them:
@@ -75,6 +97,7 @@ export default defineConfig({
     react(),
     themeColor(),
     versionJson(),
+    contentSecurityPolicy(),
     VitePWA({
       // The app decides when a waiting version takes over: right away when it
       // is found on load, after the viewer taps 更新 when found in use. See

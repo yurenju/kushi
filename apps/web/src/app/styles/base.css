@@ -5,6 +5,15 @@ body {
   color: var(--ink);
 }
 
+/* With a vault open, a scrollbar has its room whether there is one or not:
+   what is centred stays where it is from a long note to a short one. In the
+   phone layout nothing is, and the room is needed. */
+@media (width >= 720px) {
+  :root:has(.app-shell) {
+    scrollbar-gutter: stable;
+  }
+}
+
 /* What floats above the bottom-right corner (the update bar, notices) starts
    this far up. The phone layout's ＋ is there too (phone.css). */
 :root {

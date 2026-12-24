@@ -1,5 +1,13 @@
 import { useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { dayNamed, fromTemplate } from "@kushi/core/core/daily-notes/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
@@ -11,6 +19,7 @@ import { useDailyNoteTemplate } from "./daily-note-template.ts";
 import type { BlankNote, NewNote } from "./note-editing.ts";
 import type { PlaceToSay } from "./day-note-place.tsx";
 import { NoteEditor } from "./note-editor.tsx";
+import type { NoteNameHandle } from "./note-name.tsx";
 import { useRecentNotes } from "./recent-notes.ts";
 import { useSaving } from "./saving-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
@@ -44,8 +53,10 @@ export const DayPage = (props: {
   /** Where the note was made on this page; undefined until then. */
   readonly madeAt: NotePath | undefined;
   readonly onMade: (path: NotePath) => void;
+  /** The name above, the note's once it is made. */
+  readonly name: RefObject<NoteNameHandle | null>;
 }) => {
-  const { day, atDay, madeAt, onMade } = props;
+  const { day, atDay, madeAt, onMade, name } = props;
   const router = useRouter();
   const listing = useVaultListing();
   const settings = useVaultSettings();
@@ -188,6 +199,10 @@ export const DayPage = (props: {
 
   if (shown._tag === "There" || (shown._tag === "NotKnown" && !ahead)) return null;
   return (
-    <NoteEditor path={writingAt} ofDay={{ day, madeAt, said: found ? undefined : said, newNote }} />
+    <NoteEditor
+      name={name}
+      path={writingAt}
+      ofDay={{ day, madeAt, said: found ? undefined : said, newNote }}
+    />
   );
 };

@@ -15,7 +15,7 @@ import {
   today,
 } from "./day-nav-testing.ts";
 import { openAppOn } from "./tasks/testing.ts";
-import { addressOf, comeBack, textsOf, unmountApps } from "./testing.tsx";
+import { addressOf, comeBack, textsOf, unmountApps, withHeldReads } from "./testing.tsx";
 import {
   DAY,
   diary,
@@ -161,6 +161,55 @@ describe("the day before, the day after and today", () => {
     await expect.element(before()).not.toBeInTheDocument();
   });
 
+  test("they stay where they are from day to day, also while the note is read", async () => {
+    const long = "一段。\n\n".repeat(100);
+    const { vault, hold, heldReads, releaseReads } = withHeldReads(
+      diary({ "日記/2026-12-21.md": long, "日記/2026-12-20.md": "短的\n" }),
+    );
+    const { router } = await openAppOn(vault, "/n/日記/2026-12-22.md");
+    await expect.poll(editorText).toBe("昨天的");
+    const shown = nav().element();
+    const { left, top } = shown.getBoundingClientRect();
+    const stays = () => {
+      // The very same, or a press on its way would be lost.
+      expect(nav().element()).toBe(shown);
+      const now = shown.getBoundingClientRect();
+      expect([now.left, now.top]).toEqual([left, top]);
+    };
+    for (const day of ["2026-12-21", "2026-12-20"]) {
+      hold();
+      await userEvent.click(before());
+      await expect.poll(() => addressOf(router)).toBe(`/n/日記/${day}.md`);
+      await expect.poll(heldReads).toBeGreaterThan(0);
+      expect(editorText()).toBeUndefined();
+      await expect.element(page.getByRole("heading", { level: 1 })).toHaveTextContent(day);
+      stays();
+      releaseReads();
+      await expect.poll(editorText).toBeDefined();
+      stays();
+    }
+    // To a day with no note as well, and back.
+    await userEvent.click(before());
+    await ready();
+    stays();
+    await userEvent.click(after());
+    await expect.poll(editorText).toBe("短的");
+    stays();
+  });
+
+  test("a note with a scrollbar has its column where one without has it", async () => {
+    await openAppOn(diary(), DAY);
+    await ready();
+    // The tests' browser draws no scrollbar that takes room.
+    expect(getComputedStyle(document.documentElement).scrollbarGutter).toBe("stable");
+  });
+
+  test("are not on a daily note that cannot be found", async () => {
+    await openAppOn(diary(), "/n/日記/2026-12-19.md");
+    await expect.element(page.getByRole("heading", { name: "找不到筆記" })).toBeVisible();
+    await expect.element(nav()).not.toBeInTheDocument();
+  });
+
   test("they stand beside the name, and do not move the text", async () => {
     const { vault, clock } = await openAppOn(diary(), DAY);
     await ready();
@@ -247,6 +296,17 @@ describe("the calendar", () => {
     await expect.element(calendar()).toBeVisible();
     // Its dot comes with the note.
     await expect.poll(() => daysThat("[data-has-note]")).toEqual(["2026-12-22", "2026-12-23"]);
+  });
+
+  test("closes as another day opens under it", async () => {
+    const { router } = await openAppOn(diary(), "/n/日記/2026-12-22.md");
+    await expect.poll(editorText).toBe("昨天的");
+    await userEvent.click(after());
+    await ready();
+    await openCalendar();
+    router.history.back();
+    await expect.poll(editorText).toBe("昨天的");
+    await expect.element(calendar()).not.toBeInTheDocument();
   });
 
   test("the months before and after, over a year's end", async () => {

@@ -19,6 +19,18 @@ const BLANK = /^[ \t]*$/;
 
 const isBlank = (note: NoteText, line: number): boolean => BLANK.test(lineText(note, line));
 
+/** All of `note` but its frontmatter and the blank lines after it: no lines at all when it has nothing else. */
+export const noteBody = (note: NoteText): LineRange => {
+  const { blocks } = noteContextOf(note);
+  const all = wholeNote(note);
+  if (blocks[0]?.block !== "frontmatter") return all;
+  let { from } = all;
+  while (from <= all.to && (blocks[from]?.block === "frontmatter" || isBlank(note, from))) {
+    from += 1;
+  }
+  return { from, to: all.to };
+};
+
 /** `range` with all of the code block, frontmatter or callout either end is in: what is drawn as one. */
 const withWholeBlocks = (note: NoteText, { from, to }: LineRange): LineRange => {
   const { blocks } = noteContextOf(note);

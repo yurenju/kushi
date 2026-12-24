@@ -13,6 +13,8 @@ export const CardText = (props: {
   readonly path: NotePath;
   /** The section of the note to show. */
   readonly section?: string | undefined;
+  /** Leaves out the frontmatter of a note, which would fill the card before its text. */
+  readonly bodyOnly?: boolean;
   /** How much of it can be seen, unless `all` can, by scrolling. */
   readonly height: number;
   readonly all: boolean;
@@ -21,7 +23,7 @@ export const CardText = (props: {
   /** It is drawn, or no longer is. */
   readonly onDrawn: (drawn: boolean) => void;
 }) => {
-  const { text, path, section, height, images, onDrawn } = props;
+  const { text, path, section, bodyOnly = false, height, images, onDrawn } = props;
   const reads = useCanvasReads();
   const root = useRef<HTMLDivElement>(null);
   const [note, setNote] = useState<ReadOnlyNote>();
@@ -45,11 +47,11 @@ export const CardText = (props: {
     return reads.drawing.add(() => {
       const scroller = root.current?.parentElement;
       const at = scroller?.scrollTop ?? 0;
-      note.show(text, { section, lines });
+      note.show(text, { section, bodyOnly, lines });
       if (at > 0) scroller?.scrollTo({ top: at, behavior: "instant" });
       onDrawn(true);
     });
-  }, [reads, note, text, section, lines, onDrawn]);
+  }, [reads, note, text, section, bodyOnly, lines, onDrawn]);
 
   useEffect(() => {
     if (note === undefined || !images) return undefined;

@@ -42,7 +42,7 @@ export {
   unfoldFor,
 } from "./callout-folds.ts";
 export type { Callout } from "./callouts.ts";
-export { type LineRange, sectionLines, topLines, wholeNote } from "./excerpt.ts";
+export { type LineRange, noteBody, sectionLines, topLines, wholeNote } from "./excerpt.ts";
 export {
   type CalloutType,
   describeLine,

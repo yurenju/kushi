@@ -117,6 +117,27 @@ describe("a note on a card", () => {
     expect(textOf("a")?.querySelector("img")?.width).toBe(40);
   });
 
+  test("does not show its frontmatter, nor when its section is gone; a text card shows all it holds", async () => {
+    const vault = vaultWith(
+      [
+        file("a", 0, "甲.md"),
+        file("gone", 320, "甲.md", { subpath: "#沒有" }),
+        file("only", 640, "乙.md"),
+        { ...file("text", 0, ""), type: "text", y: 240, text: "---\n字\n---" },
+      ],
+      {
+        "甲.md": "---\ntags: [咖啡]\n---\n\n開頭\n",
+        "乙.md": "---\ntags: [咖啡]\n---\n",
+      },
+    );
+    await open(vault, AT_START);
+    await cardsLoaded("a", "gone", "only", "text");
+    expect(linesOf("a")).toEqual(["開頭"]);
+    expect(linesOf("gone")).toEqual(["開頭"]);
+    expect(linesOf("only")).toEqual([]);
+    expect(linesOf("text")).toContain("字");
+  });
+
   test("is only read: pressing a box, a link, a callout or typing changes nothing", async () => {
     const { vault, written, router } = await openNote();
     expect(document.querySelector('.canvas-pane [contenteditable="true"]')).toBeNull();

@@ -1,5 +1,6 @@
 import {
   foldsOnOpening,
+  noteBody,
   parseNote,
   sectionLines,
   topLines,
@@ -17,6 +18,8 @@ import { CALLOUT_TOGGLE_CLASS, CODE_COPY_CLASS, renderNote, showFolds } from "./
 export type ShownPart = {
   /** The section a subpath (`#heading`, `#^block`) names; all of a note that has no such section. */
   readonly section?: string | undefined;
+  /** Not its frontmatter. */
+  readonly bodyOnly?: boolean;
   /** Only the first lines, about as many as this, where there is room for no more. */
   readonly lines?: number | undefined;
 };
@@ -47,11 +50,11 @@ export const readOnlyNote = (root: HTMLElement): ReadOnlyNote => {
     images = attachEmbedImages(root, from);
   };
   return {
-    show: (text, { section, lines } = {}) => {
+    show: (text, { section, bodyOnly = false, lines } = {}) => {
       const note = parseNote(text.replace(/^\uFEFF/, ""));
       const folds = foldsOnOpening(note);
       const named = section === undefined ? undefined : sectionLines(note, section);
-      const all = named ?? wholeNote(note);
+      const all = named ?? (bodyOnly ? noteBody(note) : wholeNote(note));
       const range = lines === undefined ? all : topLines(folds, all, lines);
       renderNote(root, note, range);
       showFolds(root, folds, range);

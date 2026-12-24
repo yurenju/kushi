@@ -165,6 +165,7 @@ const NoteContent = (props: ContentProps<FileCard> & { readonly path: NotePath }
           text={outcome.text}
           path={path}
           section={card.subpath}
+          bodyOnly
           height={card.rect.height}
           all={props.selected}
           images={rested}

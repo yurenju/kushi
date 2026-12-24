@@ -47,7 +47,9 @@ const menuItems = () => textsOf(".line-task-menu [role=menuitem]").map((text) =>
 const item = (name: string | RegExp) => page.getByRole("menuitem", { name });
 /** Puts the caret at the end of the line. */
 const caretOn = async (index: number) => {
-  await userEvent.click(line(index), { position: { x: 30, y: 10 } });
+  // Not by its text, which the note list may show as well.
+  const { left, top } = line(index).getBoundingClientRect();
+  await mouse.click(left + 30, top + 10);
   await userEvent.keyboard("{End}");
 };
 const saved = (clock: { advance: (ms: number) => void }) => act(async () => clock.advance(1500));

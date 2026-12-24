@@ -45,7 +45,7 @@ export const caretSection = (text: string, note: NoteLength): number => {
 
 /**
  * One section of the fixture notes: a heading, paragraphs with every inline
- * style and links, a divider, a table, a list, task lines and a code block.
+ * style and links, a divider, a table, a list, task lines, quotes, callouts and a code block.
  */
 export const section = (index: number): string =>
   [
@@ -74,6 +74,11 @@ export const section = (index: number): string =>
     "> > 第二層的引用",
     "> - 引用裡的清單",
     "",
+    "> [!info]- 有 **粗體** 的 callout",
+    "> 內容",
+    "> > [!warning] 裡面的 callout",
+    "> > 內容",
+    "",
     "```ts",
     `const section = ${index}; // **not bold** in a code block`,
     "```",
@@ -98,7 +103,7 @@ export const noteOf = (
 /**
  * A note of at least 10,000 characters with frontmatter, headings, bold,
  * italic, inline code, highlight, strikethrough, external and internal
- * links, dividers, tables, lists, task lines, quotes and code blocks.
+ * links, dividers, tables, lists, task lines, quotes, callouts and code blocks.
  */
 export const LONG_NOTE = noteOf(10_000);
 

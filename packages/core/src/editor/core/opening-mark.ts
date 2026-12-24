@@ -5,7 +5,7 @@
  * the other hanging text a line can start with, and which lines show theirs.
  */
 import { type SpanRole, textOpeningMarkEnd } from "./line-description.ts";
-import { describeNoteLine, noteContextOf } from "./note-context.ts";
+import { calloutsAround, describeNoteLine, noteContextOf } from "./note-context.ts";
 import { lineCount, lineText, type NoteText } from "./note-text.ts";
 import { comparePositions, orderedRange, type Position, type Selection } from "./selection.ts";
 
@@ -109,6 +109,19 @@ export const linesShowingSource = (note: NoteText, selection: Selection): number
       comparePositions(start, { line, column: markEnd }) < 0 &&
       comparePositions(end, { line, column: 0 }) > 0;
     if (caretInMark || covered) lines.push(line);
+  }
+  return lines;
+};
+
+/**
+ * The lines that show their callout source: those of a callout, its title
+ * line included, that the selection reaches onto at all. In order.
+ */
+export const linesShowingCalloutSource = (note: NoteText, selection: Selection): number[] => {
+  const { start, end } = orderedRange(selection);
+  const lines: number[] = [];
+  for (let line = start.line; line <= end.line; line++) {
+    if (calloutsAround(note, line).length > 0) lines.push(line);
   }
   return lines;
 };

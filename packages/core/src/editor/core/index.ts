@@ -30,6 +30,20 @@ export {
   scanBlocks,
 } from "./blocks.ts";
 export {
+  changeBetween,
+  foldedCalloutAround,
+  foldsAfter,
+  foldsOnOpening,
+  hiddenBetween,
+  type NoteFolds,
+  reachesInto,
+  toggleFold,
+  unfoldAllIn,
+  unfoldFor,
+} from "./callout-folds.ts";
+export type { Callout } from "./callouts.ts";
+export {
+  type CalloutType,
   describeLine,
   type Embed,
   type ImageSize,
@@ -58,10 +72,17 @@ export {
   taskLinesOf,
   withLineReplaced,
 } from "./task-lines.ts";
-export { describeNoteLine, noteContextOf } from "./note-context.ts";
+export {
+  calloutOpeningAt,
+  calloutsAround,
+  calloutsOf,
+  describeNoteLine,
+  noteContextOf,
+} from "./note-context.ts";
 export {
   openingMarkLineStart,
   openingMarkEnd,
+  linesShowingCalloutSource,
   linesShowingSource,
   stepInHangingText,
 } from "./opening-mark.ts";

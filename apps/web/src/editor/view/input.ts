@@ -47,6 +47,8 @@ export type InputHandlers = {
   readonly onPressEnd: () => void;
   /** An IME composition started; until it ends the browser edits the DOM itself. */
   readonly onCompositionStart: () => void;
+  /** The browser changed the composed text in the DOM. */
+  readonly onComposed: () => void;
   /** The composition ended, committed or cancelled; the DOM holds its result. */
   readonly onCompositionEnd: () => void;
   /** The raw text of the selection, for copy and cut. */
@@ -253,6 +255,9 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
     composing = true;
     handlers.onCompositionStart();
   };
+  const onInput = () => {
+    if (composing) handlers.onComposed();
+  };
   const onCompositionEnd = () => {
     composing = false;
     handlers.onCompositionEnd();
@@ -362,6 +367,7 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
   root.addEventListener("keydown", onKeyDown);
   root.addEventListener("mousedown", onMouseDown);
   root.addEventListener("compositionstart", onCompositionStart);
+  root.addEventListener("input", onInput);
   root.addEventListener("compositionend", onCompositionEnd);
   root.addEventListener("copy", onCopy);
   root.addEventListener("cut", onCut);
@@ -376,6 +382,7 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
     root.removeEventListener("keydown", onKeyDown);
     root.removeEventListener("mousedown", onMouseDown);
     root.removeEventListener("compositionstart", onCompositionStart);
+    root.removeEventListener("input", onInput);
     root.removeEventListener("compositionend", onCompositionEnd);
     root.removeEventListener("copy", onCopy);
     root.removeEventListener("cut", onCut);

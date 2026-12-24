@@ -24,7 +24,12 @@ import {
   type SaveError,
   saveNote,
 } from "@kushi/core/core/saving/index.ts";
-import { caret, type NoteText, type Position } from "@kushi/core/editor/core/index.ts";
+import {
+  caret,
+  changeBetween,
+  type NoteText,
+  type Position,
+} from "@kushi/core/editor/core/index.ts";
 import {
   type EditorOptions,
   type EditorView,
@@ -205,9 +210,15 @@ const showGone = (
  */
 type Whereabouts = "notMade" | "there" | "gone" | "puttingBack" | "dropped";
 
-/** The caret at `position`, or as near it as `note` has: on its line, or its last. */
-const caretNear = (note: NoteText, position: Position) => {
-  const line = Math.min(position.line, note.lines.length - 1);
+/**
+ * The caret where `position` of `before` is in `note`, the same note changed
+ * outside, or as near it as `note` has: on its line, moved with the lines
+ * added or gone above it, or the last.
+ */
+const caretNear = (before: NoteText, note: NoteText, position: Position) => {
+  const { from, removed, inserted } = changeBetween(before, note);
+  const shift = position.line >= from + removed ? inserted - removed : 0;
+  const line = Math.min(position.line + shift, note.lines.length - 1);
   const column = Math.min(position.column, note.lines[line]?.text.length ?? 0);
   return caret(line, column);
 };
@@ -368,21 +379,22 @@ export const editAndSave = (
     if (closedWith === undefined) open(to);
   };
 
-  /** Shows `text` in a new editor in place of the old one, keeping focus there and the caret's line. */
+  /** Shows `text` in a new editor in place of the old one, keeping focus there, the caret's line and what is folded. */
   const showInstead = (text: string) => {
     const focused = view.element.contains(document.activeElement);
     const { focus } = view.state().selection;
+    const folds = view.folds();
     unsubscribe();
     hideInDev();
     followingTasks.stop();
     view.destroy();
-    view = mountEditor(host, text, editorOptions());
+    view = mountEditor(host, text, { ...editorOptions(), folds });
     hideInDev = showInDev(view);
     followingTasks = tasks.follow(view);
     unsubscribe = view.onTextChange(autosave.changed);
     if (!focused) return;
     view.focus();
-    view.select(caretNear(view.state().note, focus));
+    view.select(caretNear(folds.note, view.state().note, focus));
   };
 
   const failed = (why?: string) => {

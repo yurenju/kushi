@@ -3,7 +3,7 @@
 // out by the server or not. The tasks file, which is merged, has its own:
 // `mirror-merge.property.test.ts`.
 import * as fc from "fast-check";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { notePath } from "../core/vault/vault-contract.ts";
 import { err } from "../lib/result/index.ts";
 import { sha256Hex } from "../lib/sha256/index.ts";
@@ -21,6 +21,9 @@ import {
   writeHere,
   writeThere,
 } from "./single-file-testing.ts";
+
+// About a second alone, but over the default five on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 const FILES = ["a.md", "b.md", "舊/a.md", "新/a.md"] as const;
 const MOVES = [

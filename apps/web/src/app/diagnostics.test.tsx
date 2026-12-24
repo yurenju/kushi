@@ -212,6 +212,13 @@ describe("an exception nothing caught", () => {
         colno: 6,
       }),
     );
+    tell(
+      "error",
+      new ErrorEvent("error", {
+        message: "ResizeObserver loop completed with undelivered notifications.",
+        filename: "https://app.kushi.test/",
+      }),
+    );
     const promise = Promise.resolve();
     tell(
       "unhandledrejection",
@@ -226,6 +233,7 @@ describe("an exception nothing caught", () => {
         name: "not-an-error",
         stack: [{ source: "chunk-9.js", line: 5, column: 6 }],
       },
+      { from: "error", name: "ResizeObserverLoop" },
       { from: "unhandledrejection", name: "RangeError", stack: [{ line: 20 }] },
     ]);
   });

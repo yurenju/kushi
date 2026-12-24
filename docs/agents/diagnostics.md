@@ -107,6 +107,13 @@ pnpm --silent diagnostics --rows --from 10m |
 - 找不到（只出現「建立〈f-…〉」）：檔案已經刪除、改名或搬走，或是裝置剛第一次打開這個筆記庫，還沒拿到密鑰，等幾秒再貼一次。改名和搬移的事件同時帶新舊兩個代號，可以用新的那個再找。
 - 目錄的代號 `d-…` 不能這樣找。
 
+### 沒接住的例外
+
+`UncaughtException` 的 `name` 不一定是真的錯誤：
+
+- `ResizeObserverLoop`：瀏覽器的通知，不是例外。`ResizeObserver` 的 callback 又改了被觀察的大小，瀏覽器留到下一個畫面才通知，沒有東西遺失。反覆出現時，找 callback 裡同步重畫的地方，例如 `apps/web/src/app/vault/note-where.tsx`（#496）。
+- `not-an-error`：丟出來的不是 `Error`，或瀏覽器沒有交出錯誤。#496 之前，`ResizeObserverLoop` 也記成這個。
+
 ### stack
 
 app 的 stack 用部署中的 source map 換回原始碼的位置，後面的括號是壓縮後的位置。只有部署中的那一版有 source map。事件來自別的版本時，指令印出它的 commit，以及怎麼 build 那一版、再用 `--app http://localhost:4173` 查一次。

@@ -43,6 +43,11 @@ export const EXCEPTION_NAMES = [
   "TypeMismatchError",
   "UnknownError",
   "VersionError",
+  /**
+   * No exception, but the browser's notice that a ResizeObserver changed sizes
+   * it still has to tell of. It does so in the next frame, so nothing is lost.
+   */
+  "ResizeObserverLoop",
   "other",
   /** What was thrown is no error at all. */
   "not-an-error",

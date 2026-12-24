@@ -8,9 +8,20 @@ import type { Recorder } from "./recorder.ts";
 export type ExceptionSource = (typeof EXCEPTION_SOURCES)[number];
 export type ExceptionName = (typeof EXCEPTION_NAMES)[number];
 
-/** The name of `error` when it is a known one; another name is "other", as it can be any text. */
-export const exceptionNameOf = (error: unknown): ExceptionName => {
-  if (!(error instanceof Error)) return "not-an-error";
+/** How the browser's notice starts; what follows differs between browsers. */
+const RESIZE_OBSERVER_LOOP = "ResizeObserver loop";
+
+/**
+ * The name of `error` when it is a known one; another name is "other", as it
+ * can be any text. `message` is what an error event says: it is only looked at,
+ * where there is no error, for the browser's own notice.
+ */
+export const exceptionNameOf = (error: unknown, message = ""): ExceptionName => {
+  if (!(error instanceof Error)) {
+    const hasNone = error === null || error === undefined;
+    const isNotice = hasNone && message.startsWith(RESIZE_OBSERVER_LOOP);
+    return isNotice ? "ResizeObserverLoop" : "not-an-error";
+  }
   return EXCEPTION_NAMES.find((name) => name === error.name && name !== "not-an-error") ?? "other";
 };
 
@@ -56,16 +67,26 @@ export const framesOf = (error: unknown): readonly StackFrame[] => {
 /** How long the same exception again only counts. */
 const REPEAT_MS = 60_000;
 
+/** What an error event says beside its error, which it may be without. */
+export type ErrorEventSays = {
+  readonly message: string;
+  /** Where it was thrown, when the event tells. */
+  readonly thrownAt: StackFrame | undefined;
+};
+
 export type ExceptionLog = {
-  /** Records `error`, or counts it when the same was recorded less than a minute ago. */
-  caught(error: unknown, from: ExceptionSource, thrownAt?: StackFrame): void;
+  /**
+   * Records `error`, or counts it when the same was recorded less than a
+   * minute ago. `event` is what the browser's error event says beside it.
+   */
+  caught(error: unknown, from: ExceptionSource, event?: ErrorEventSays): void;
   /** Records what is counted so far, not waiting for the minute to pass. */
   flush(): void;
 };
 
 /**
  * Records exceptions with `recorder`; `after` runs something later, and gives
- * what cancels it. `thrownAt` stands in for the stack of one that has none.
+ * what cancels it. An event's `thrownAt` stands in for the stack of an error that has none.
  */
 export const createExceptionLog = ({
   recorder,
@@ -77,8 +98,9 @@ export const createExceptionLog = ({
   /** The exceptions recorded less than a minute ago, by what makes them the same: what records their count. */
   const recent = new Map<string, { again: () => void; close: () => void }>();
   return {
-    caught(error, from, thrownAt) {
-      const name = exceptionNameOf(error);
+    caught(error, from, event) {
+      const name = exceptionNameOf(error, event?.message);
+      const thrownAt = event?.thrownAt;
       const frames = framesOf(error);
       const stack = frames.length > 0 ? frames : thrownAt === undefined ? undefined : [thrownAt];
       const same = JSON.stringify([from, name, stack]);

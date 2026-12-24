@@ -677,6 +677,17 @@ export class AccountObject extends DurableObject {
       .toArray()[0];
   }
 
+  /** The grant whose refresh token `hash` is, the newest or the one before it: the two the provider takes. */
+  grantOfRefreshToken(hash: string): GrantRef | undefined {
+    return this.sql
+      .exec<GrantRef>(
+        `SELECT id, account_id AS accountId FROM grants
+         WHERE current_refresh_hash = ?1 OR previous_refresh_hash = ?1`,
+        hash,
+      )
+      .toArray()[0];
+  }
+
   /** Records that a client used the grant `grantId` just now. */
   grantUsed(grantId: string): void {
     this.sql.exec("UPDATE grants SET last_used_at = ? WHERE id = ?", Date.now(), grantId);

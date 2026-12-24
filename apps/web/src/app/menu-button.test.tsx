@@ -35,6 +35,8 @@ const openVaultList = () => {
       choose: unused,
       create: unused,
       setOfflineAccess: unused,
+      signOutEffects: unused,
+      signOut: unused,
     },
   };
   return renderApp("/", source);

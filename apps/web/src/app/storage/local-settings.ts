@@ -49,6 +49,26 @@ export const readJsonSetting = (key: string): unknown => {
   );
 };
 
+/** What the app keeps for one vault is under `kushi-<what>:<the vault's name>`. */
+const OF_A_VAULT = /^kushi-[a-z-]+:(.*)$/s;
+
+/**
+ * Removes what is kept for each vault, by its name (its recent notes, open
+ * folders…), but for the vaults named in `kept`. Settings of the whole device
+ * stay.
+ */
+export const forgetVaults = (kept: readonly string[]): void => {
+  const keys = tryCatch(
+    () => Object.keys(localStorage),
+    (cause) => new StorageUnavailable(cause),
+  );
+  if (keys._tag === "Err") return;
+  for (const key of keys.value) {
+    const vault = OF_A_VAULT.exec(key)?.[1];
+    if (vault !== undefined && !kept.includes(vault)) writeSetting(key, undefined);
+  }
+};
+
 /** Stores `value` under `key`, or removes the setting when it is undefined. */
 export const writeSetting = (key: string, value: string | undefined): void => {
   tryCatch(

@@ -77,7 +77,27 @@ export type Provider = {
   fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response>;
 };
 
-/** The token endpoint, with refresh token reuse detection in front. */
+/**
+ * A client giving its refresh token `token` back (RFC 7009), as the app does
+ * when it signs out. The provider checks the client and revokes the tokens;
+ * the rest of the grant ends with them. Whether the token is one is asked of
+ * the account, not of the provider, which answers 200 either way.
+ */
+const revocation = async (
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  provider: Provider,
+  oauth: () => OAuthHelpers,
+  token: string,
+): Promise<Response> => {
+  const grant = await accounts(env).grantOfRefreshToken(await sha256Hex(token));
+  const response = await provider.fetch(request, env, ctx);
+  if (response.ok && grant !== undefined) await endGrant(env, oauth(), grant);
+  return response;
+};
+
+/** The token endpoint, with refresh token reuse detection in front; tokens are given back there too. */
 const tokenEndpoint = async (
   request: Request,
   env: Env,
@@ -87,6 +107,10 @@ const tokenEndpoint = async (
 ): Promise<Response> => {
   const form = await formOf(request);
   const grantType = form?.get("grant_type");
+  const givenBack = form?.get("token");
+  if (!grantType && typeof givenBack === "string") {
+    return revocation(request, env, ctx, provider, oauth, givenBack);
+  }
   const presented = grantType === "refresh_token" ? form?.get("refresh_token") : undefined;
   const presentedHash = typeof presented === "string" ? await sha256Hex(presented) : null;
   const store = accounts(env);

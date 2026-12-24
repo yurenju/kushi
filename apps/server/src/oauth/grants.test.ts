@@ -9,6 +9,7 @@ import {
   authorize,
   type Browser,
   browser,
+  giveBack,
   grantIdOf,
   refresh,
   refreshed,
@@ -59,6 +60,37 @@ describe("refresh tokens", () => {
     expect(await stolen.json()).toEqual(expect.objectContaining({ error: "invalid_grant" }));
     expect((await api(third.access_token, "GET", "/api/vaults")).status).toBe(401);
     expect((await refresh(APP, third.refresh_token)).status).toBe(400);
+  });
+});
+
+describe("a client that gives its refresh token back (signing out)", () => {
+  test("ends its grant at once, and the account page no longer lists it", async () => {
+    const first = await authorize(owner, { access: "write", vaults: "all" });
+    const tokens = await refreshed(APP, first.refresh_token);
+
+    expect((await giveBack(APP, tokens.refresh_token)).status).toBe(200);
+
+    expect((await api(tokens.access_token, "GET", "/api/vaults")).status).toBe(401);
+    expect((await refresh(APP, tokens.refresh_token)).status).toBe(400);
+    expect(await (await owner.get("/account")).text()).not.toContain(grantIdOf(tokens));
+  });
+
+  test("leaves the account's other grants alone", async () => {
+    const here = await authorize(owner, { access: "write", vaults: "all" });
+    const elsewhere = await authorize(owner, { access: "write", vaults: "all" });
+
+    await giveBack(APP, here.refresh_token);
+
+    expect((await api(elsewhere.access_token, "GET", "/api/vaults")).status).toBe(200);
+  });
+
+  test("ends nothing when the token is not one the server gave", async () => {
+    const tokens = await authorize(owner, { access: "write", vaults: "all" });
+    const [account, grant] = tokens.refresh_token.split(":");
+
+    expect((await giveBack(APP, `${account}:${grant}:guess`)).status).toBe(200);
+
+    expect((await api(tokens.access_token, "GET", "/api/vaults")).status).toBe(200);
   });
 });
 

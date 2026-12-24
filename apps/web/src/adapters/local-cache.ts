@@ -20,7 +20,8 @@ import {
 import { parseReportState } from "@kushi/core/sync/reports.ts";
 import type { Written } from "@kushi/core/sync/protocol.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
-import { inDatabase, settled } from "./indexed-db.ts";
+import { panic } from "@kushi/core/lib/result/index.ts";
+import { type InDatabase, inDatabase, settled } from "./indexed-db.ts";
 
 /** A note as last downloaded or sent: its text, and the server's version of it. */
 export type CachedNote = {
@@ -271,11 +272,85 @@ const parsePendingChange = (value: unknown): PendingChange | undefined => {
   }
 };
 
+/** The IndexedDB database `database`, which holds the caches of every vault this browser opened on a server. */
+const cachesIn = (database: string): InDatabase =>
+  inDatabase(database, 2, (db, oldVersion) => {
+    if (oldVersion < 1) {
+      db.createObjectStore(LISTINGS);
+      db.createObjectStore(PENDING);
+      db.createObjectStore(NOTES, { keyPath: ["vault", "path"] }).createIndex(BY_VAULT, "vault");
+    }
+    if (oldVersion < 2) db.createObjectStore(REPORTS);
+  });
+
+/** How the cache of the vault `vault` on `server` is named in the database. */
+export const cacheKeyOf = (server: string, vault: string): string => `${server} ${vault}`;
+
+/** The caches of every vault on one server, for signing out of it (登出). */
+export type ServerCaches = {
+  /** The ID of each vault cached, and how many changes of it wait to be sent (待送). */
+  readonly vaults: () => Promise<ReadonlyMap<string, number>>;
+  /** Deletes all of them, changes waiting included; false when the browser refused, and none is. */
+  readonly clear: () => Promise<boolean>;
+};
+
+/** The caches of the vaults on `server` in the IndexedDB database `database`. */
+export const serverCaches = (database: string, server: string): ServerCaches => {
+  const run = cachesIn(database);
+  // Every key that starts with the server's name: no vault's ID starts with the last character there is.
+  const first = cacheKeyOf(server, "");
+  const last = cacheKeyOf(server, "\uffff");
+  const byVault = () => IDBKeyRange.bound(first, last);
+  /** Those of the note store, and what was sent, are kept by the vault and one thing more. */
+  const byVaultAndMore = () => IDBKeyRange.bound([first], [last]);
+  return {
+    vaults: () =>
+      run<ReadonlyMap<string, number>>(
+        [LISTINGS, PENDING],
+        "readonly",
+        async (transaction) => {
+          const waiting = new Map<string, number>();
+          const idOf = (key: IDBValidKey) =>
+            typeof key === "string" ? key.slice(first.length) : panic("The range holds only text.");
+          const listed = await settled(transaction.objectStore(LISTINGS).getAllKeys(byVault()));
+          for (const key of listed) waiting.set(idOf(key), 0);
+          const pending = transaction.objectStore(PENDING);
+          for (const key of await settled(pending.getAllKeys(byVault()))) {
+            waiting.set(idOf(key), parseChanges(await settled(pending.get(key))).length);
+          }
+          return waiting;
+        },
+        new Map(),
+      ),
+    clear: () =>
+      run(
+        [LISTINGS, NOTES, PENDING, REPORTS],
+        "readwrite",
+        async (transaction) => {
+          for (const store of [LISTINGS, PENDING, REPORTS]) {
+            transaction.objectStore(store).delete(byVault());
+          }
+          for (const store of [NOTES, PENDING]) {
+            transaction.objectStore(store).delete(byVaultAndMore());
+          }
+          return true;
+        },
+        false,
+      ),
+  };
+};
+
 /**
  * The cache of the vault `vault` in the IndexedDB database `database`,
  * which holds the caches of every vault this browser opened on a server.
+ * While `keeps` says no, it reads as empty and keeps nothing: what is still
+ * under way as the person signs out must not fill it again.
  */
-export const indexedDbCache = (database: string, vault: string): LocalCache => {
+export const indexedDbCache = (
+  database: string,
+  vault: string,
+  keeps: () => boolean = () => true,
+): LocalCache => {
   /** Names the lock and the channel this vault's tabs share. */
   const sharedName = `kushi-pending ${database} ${vault}`;
   /** Opened when first used, so a cache only made, never opened, listens to nothing. */
@@ -292,14 +367,9 @@ export const indexedDbCache = (database: string, vault: string): LocalCache => {
     const sentAs: unknown = await settled(store.get(sentKey));
     return { changes: parseChanges(changes), sentAs: parseSentAs(sentAs) };
   };
-  const run = inDatabase(database, 2, (db, oldVersion) => {
-    if (oldVersion < 1) {
-      db.createObjectStore(LISTINGS);
-      db.createObjectStore(PENDING);
-      db.createObjectStore(NOTES, { keyPath: ["vault", "path"] }).createIndex(BY_VAULT, "vault");
-    }
-    if (oldVersion < 2) db.createObjectStore(REPORTS);
-  });
+  const inCaches = cachesIn(database);
+  const run: InDatabase = async (stores, mode, use, fallback) =>
+    keeps() ? inCaches(stores, mode, use, fallback) : fallback;
 
   return {
     readListing: () =>

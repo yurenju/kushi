@@ -12,6 +12,7 @@ export const showNotCreated = (notices: Notices, path: NotePath, error: CreateNo
   const why = match(error, {
     AlreadyExists: (): string => "那裡已經有同名的檔案，",
     FileNotFound: () => "它的目錄位置上有一個檔案，",
+    NoteTooLarge: () => "",
     VaultAccessFailed: () => "",
   });
   showClosableWarning(

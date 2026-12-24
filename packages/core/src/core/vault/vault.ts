@@ -126,7 +126,7 @@ export type ReadBytesError = FileNotFound | VaultAccessFailed;
 /** NoteTooLarge: the vault does not take a note that large. */
 export type WriteNoteError = ChangedOutside | FileNotFound | NoteTooLarge | VaultAccessFailed;
 /** FileNotFound: a file stands where one of the folders above the note should be. */
-export type CreateNoteError = AlreadyExists | FileNotFound | VaultAccessFailed;
+export type CreateNoteError = AlreadyExists | FileNotFound | NoteTooLarge | VaultAccessFailed;
 
 /** How a note is created. */
 export type CreateNoteOptions = {
@@ -134,7 +134,7 @@ export type CreateNoteOptions = {
   readonly conflictOf?: NotePath;
 };
 /** FileTooLarge: the vault does not take a file that large. */
-export type CreateFileError = CreateNoteError | FileTooLarge;
+export type CreateFileError = AlreadyExists | FileNotFound | FileTooLarge | VaultAccessFailed;
 export type ReadVersionError = FileNotFound | VaultAccessFailed;
 /**
  * AlreadyExists: something is at the destination. FileNotFound: nothing is

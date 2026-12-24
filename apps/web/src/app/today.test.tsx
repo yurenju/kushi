@@ -1,16 +1,22 @@
 // 今天: the day's tasks and its daily note, made only once something is written.
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
+import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { filesIn } from "@kushi/core/core/vault/index.ts";
 import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { inChromium } from "../editor/view/testing.ts";
+import { createMemoryServerVault } from "@kushi/core/sync/index.ts";
+import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
+import { kushiServerAdapter } from "../adapters/kushi-server-vault.ts";
+import { inChromium, mouse } from "../editor/view/testing.ts";
 import { openAppOn, storedTask, tasksFileText, taskTitles, vaultOf } from "./tasks/testing.ts";
 import {
   addressOf,
   asksToConfirmLeaving,
+  comeBack,
   paletteRows,
+  renderApp,
   openCommandPalette,
   runInPalette,
   textsOf,
@@ -37,12 +43,11 @@ const diary = (files: Readonly<Record<string, string>> = {}) =>
     ...files,
   });
 
-const filesOf = async (vault: MemoryVault) => {
+const treeOf = async (vault: MemoryVault) => {
   const listed = await vault.listTree();
-  return listed._tag === "Ok"
-    ? filesIn(listed.value).map(({ path }) => path)
-    : panic("the vault does not list");
+  return listed._tag === "Ok" ? listed.value : panic("the vault does not list");
 };
+const filesOf = async (vault: MemoryVault) => filesIn(await treeOf(vault)).map(({ path }) => path);
 
 const sidebar = () => page.getByRole("complementary");
 const entry = () => sidebar().getByRole("link", { name: "今天" });
@@ -54,7 +59,12 @@ const ready = async () => {
   await expect.element(hint()).toBeVisible();
   await expect.poll(() => document.activeElement?.className).toContain("kushi-editor-text");
 };
-/** The text there is with what is typed next put in at the caret: where it is, without saying so. */
+/** Ends immersion, which holds an info notice back. */
+const moveTheMouse = async () => {
+  await mouse.move(300, 300);
+  await mouse.move(310, 310);
+};
+/** Types at the caret, wherever it is. */
 const typeOn = async (text: string) => {
   await userEvent.keyboard(text);
 };
@@ -98,8 +108,8 @@ describe("opening today", () => {
   });
 
   test("only looked at, it leaves no file or folder", async () => {
-    const vault = diary();
-    const before = await filesOf(vault);
+    const vault = diary({ [SETTINGS]: settings({ folder: "日記", subfolders: "month" }) });
+    const before = await treeOf(vault);
     const { clock, router } = await openAppOn(vault, DAY);
     await ready();
     // Written and taken back again: there is still nothing in it.
@@ -107,7 +117,7 @@ describe("opening today", () => {
     clock.advance(5000);
     await router.navigate({ to: "/tasks" });
     await expect.element(page.getByRole("heading", { name: "任務", level: 1 })).toBeVisible();
-    expect(await filesOf(vault)).toEqual(before);
+    expect(await treeOf(vault)).toEqual(before);
     expect(asksToConfirmLeaving()).toBe(false);
   });
 
@@ -132,11 +142,16 @@ describe("opening today", () => {
     await expect.element(page.getByRole("heading", { name: "找不到筆記" })).toBeVisible();
   });
 
-  test("starting Kushi does not go there by itself", async () => {
-    const { router } = await openAppOn(diary(), "/n/%E6%83%B3%E6%B3%95.md");
-    await expect.poll(editorText).toContain("想法");
-    expect(addressOf(router)).toBe("/n/想法.md");
-  });
+  test.each(["/", "/n/想法.md", "/tasks"])(
+    "starting Kushi at %s stays there, not going to today by itself",
+    async (place) => {
+      const { router } = await openAppOn(diary(), encodeURI(place));
+      await expect.element(entry()).toBeVisible();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(addressOf(router)).toBe(place);
+      await expect.element(entry()).not.toHaveAttribute("aria-current");
+    },
+  );
 
   test("past midnight it is the new day; what is being written stays", async () => {
     const { vault, clock, router } = await openAppOn(
@@ -179,14 +194,32 @@ describe("writing makes the note", () => {
     expect(editorText()).toBe("早，安");
     clock.advance(1000);
     await expect.poll(() => vault.textOf(NOTE)).toBe("早，安");
-    await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
-    await expect.poll(editorText).not.toBe("早，安");
+    // What was typed before the note was made can be taken back too.
+    for (let times = 0; times < 4 && editorText() !== ""; times += 1) {
+      await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+    }
+    await expect.poll(editorText).toBe("");
+    await userEvent.keyboard("{ControlOrMeta>}{Shift>}z{/Shift}{/ControlOrMeta}");
+    await expect.poll(editorText).not.toBe("");
     // It is a note like any other now.
     await expect.element(page.getByRole("textbox", { name: "筆記名稱" })).toBeVisible();
     await expect.element(page.getByRole("button", { name: "這篇筆記的選單" })).toBeInTheDocument();
     await expect.element(sidebar().getByTitle("日記/2026-12-23", { exact: true })).toBeVisible();
     router.history.back();
     await expect.poll(() => addressOf(router)).toBe("/tasks");
+  });
+
+  test("with what was selected still selected", async () => {
+    const { vault, clock, router } = await openAppOn(diary(), DAY);
+    await ready();
+    await typeOn("早安{Shift>}{ArrowLeft}{/Shift}");
+    expect(document.getSelection()?.toString()).toBe("安");
+    clock.advance(1000);
+    await expect.poll(() => vault.textOf(NOTE)).toBe("早安");
+    await expect.poll(() => addressOf(router)).toBe(`/n/${NOTE}`);
+    expect(document.getSelection()?.toString()).toBe("安");
+    await typeOn("餐");
+    expect(editorText()).toBe("早餐");
   });
 
   test.runIf(inChromium)("with its first word still being composed", async () => {
@@ -246,7 +279,14 @@ describe("writing makes the note", () => {
   });
 
   test("offline, it waits with the other changes", async () => {
-    const { clock, router, goOffline, comeBack, onServer, filesOnServer } = await openWithPhone(
+    const {
+      clock,
+      router,
+      goOffline,
+      comeBack: online,
+      onServer,
+      filesOnServer,
+    } = await openWithPhone(
       { [SETTINGS]: settings(), "日記/2026-12-22.md": "昨天的\n" },
       DAY,
       new Date(2026, 11, 23, 9, 0),
@@ -257,7 +297,7 @@ describe("writing makes the note", () => {
     clock.advance(1000);
     await expect.poll(() => addressOf(router)).toBe(`/n/${NOTE}`);
     expect(editorText()).toBe("在火車上");
-    comeBack();
+    online();
     await expect
       .poll(async () => (await onServer(notePath(NOTE)))?.text, { timeout: 5000 })
       .toBe("在火車上");
@@ -294,4 +334,327 @@ describe("subfolders", () => {
     await expect.poll(editorText).toBe("照規則的");
     expect(addressOf(router)).toBe(`/n/${byRule}`);
   });
+});
+
+describe("the day's note made elsewhere meanwhile", () => {
+  /** The copy with what was written here, named by the minute it was kept. */
+  const COPY = "日記/2026-12-23（Kushi 衝突 12-23 09.00）.md";
+  const ofTheDay = async (vault: MemoryVault) =>
+    (await filesOf(vault)).filter((path) => path.includes("2026-12-23"));
+
+  test.each([[NOTE], ["日記/別的/2026-12-23.md"]])(
+    "at %s, before anything is written here, it is shown on coming back",
+    async (there) => {
+      const { vault, router } = await openAppOn(diary(), DAY);
+      await ready();
+      vault.writeOutside(there, "別的程式寫的\n");
+      comeBack();
+      await expect.poll(editorText).toBe("別的程式寫的");
+      expect(addressOf(router)).toBe(`/n/${there}`);
+      expect(await ofTheDay(vault)).toEqual([there]);
+      expect(notices()).toBe("");
+    },
+  );
+
+  test("before anything is written here, it is shown as the sync brings it", async () => {
+    const { changeThere, router } = await openWithPhone(
+      { [SETTINGS]: settings(), "日記/2026-12-22.md": "" },
+      DAY,
+      new Date(2026, 11, 23, 9, 0),
+    );
+    await ready();
+    await changeThere(notePath(NOTE), () => "手機寫的\n");
+    await expect.poll(editorText).toBe("手機寫的");
+    expect(addressOf(router)).toBe(`/n/${NOTE}`);
+    // It could be typed in as it was swapped, and still can.
+    await expect.poll(() => document.activeElement).toBe(editor());
+  });
+
+  test("while something was written and taken back again, it is shown", async () => {
+    const { vault, clock, router } = await openAppOn(diary(), DAY);
+    await ready();
+    await typeOn("a");
+    vault.writeOutside(NOTE, "別的程式寫的\n");
+    comeBack();
+    await expect.element(sidebar().getByTitle("日記/2026-12-23", { exact: true })).toBeVisible();
+    expect(editorText()).toBe("a");
+    expect(addressOf(router)).toBe(DAY);
+    await userEvent.keyboard("{Backspace}");
+    clock.advance(1000);
+    await expect.poll(editorText).toBe("別的程式寫的");
+    expect(await ofTheDay(vault)).toEqual([NOTE]);
+  });
+
+  test.runIf(inChromium)("while composing, the editor stays; given up, it is shown", async () => {
+    const { vault, router } = await openAppOn(diary(), DAY);
+    await ready();
+    const first = editor();
+    await compose("ㄗㄠ");
+    vault.writeOutside(NOTE, "別的程式寫的\n");
+    comeBack();
+    await expect.element(sidebar().getByTitle("日記/2026-12-23", { exact: true })).toBeVisible();
+    expect(editor()).toBe(first);
+    expect(addressOf(router)).toBe(DAY);
+    await compose("");
+    await expect.poll(editorText).toBe("別的程式寫的");
+    expect(addressOf(router)).toBe(`/n/${NOTE}`);
+  });
+
+  test.each([[NOTE], ["日記/別的/2026-12-23.md"]])(
+    "at %s, with something written here: it stays there, and ours is in a conflict copy",
+    async (there) => {
+      const { vault, clock, router } = await openAppOn(diary(), DAY);
+      await ready();
+      await typeOn("這裡寫的");
+      vault.writeOutside(there, "別的程式寫的\n");
+      clock.advance(1000);
+      await expect.poll(editorText).toBe("別的程式寫的");
+      const copy = there.replace(".md", "（Kushi 衝突 12-23 09.00）.md");
+      expect(vault.textOf(there)).toBe("別的程式寫的\n");
+      expect(vault.textOf(copy)).toBe("這裡寫的");
+      expect(await ofTheDay(vault)).toHaveLength(2);
+      expect(addressOf(router)).toBe(`/n/${there}`);
+      await moveTheMouse();
+      await expect
+        .poll(notices)
+        .toContain(
+          "「2026-12-23」在別的地方被改過，已載入新的版本。這裡的修改另存成「2026-12-23（Kushi 衝突 12-23 09.00）」。",
+        );
+    },
+  );
+
+  test.runIf(inChromium)(
+    "found with the next word being composed: only then is the editor swapped, the word kept too",
+    async () => {
+      const { vault, clock } = await openAppOn(diary(), DAY);
+      await ready();
+      const first = editor();
+      await typeOn("這裡");
+      vault.writeOutside(NOTE, "別的程式寫的\n");
+      await compose("ㄒ");
+      clock.advance(1000);
+      await expect.poll(() => vault.textOf(COPY)).toBe("這裡");
+      expect(editor()).toBe(first);
+      await cdp().send("Input.insertText", { text: "寫" });
+      await expect.poll(editorText).toBe("別的程式寫的");
+      expect(vault.textOf(COPY)).toBe("這裡寫");
+    },
+  );
+
+  test("saying the same, there is no copy", async () => {
+    const { vault, clock, router } = await openAppOn(diary(), DAY);
+    await ready();
+    await typeOn("一樣");
+    vault.writeOutside(NOTE, "一樣");
+    clock.advance(1000);
+    await expect.poll(() => addressOf(router)).toBe(`/n/${NOTE}`);
+    await typeOn("的");
+    clock.advance(1000);
+    await expect.poll(() => vault.textOf(NOTE)).toBe("一樣的");
+    expect(await ofTheDay(vault)).toEqual([NOTE]);
+    expect(notices()).toBe("");
+  });
+
+  test.each([
+    ["different", "手機在離線時寫的", 2],
+    ["the same", "電腦寫的", 1],
+  ])("both written offline, %s: all of it is there after", async (_, there, files) => {
+    const {
+      clock,
+      goOffline,
+      comeBack: online,
+      changeThere,
+      onServer,
+      filesOnServer,
+      router,
+    } = await openWithPhone(
+      { [SETTINGS]: settings(), "日記/2026-12-22.md": "" },
+      DAY,
+      new Date(2026, 11, 23, 9, 0),
+    );
+    await ready();
+    goOffline();
+    await typeOn("電腦寫的");
+    clock.advance(1000);
+    await expect.poll(() => addressOf(router)).toBe(`/n/${NOTE}`);
+    // The other device is back first.
+    await changeThere(notePath(NOTE), () => there);
+    online();
+    const day = async () => (await filesOnServer()).filter((path) => path.includes("2026-12-23"));
+    await expect.poll(day).toHaveLength(files);
+    // As with any note changed there meanwhile, the open one shows it on coming back.
+    comeBack();
+    await expect.poll(editorText).toBe(there);
+    const texts = await Promise.all(
+      (await day()).map(async (path) => (await onServer(notePath(path)))?.text),
+    );
+    expect(texts).toHaveLength(files);
+    expect(new Set(texts)).toEqual(new Set([there, "電腦寫的"]));
+    expect((await onServer(notePath(NOTE)))?.text).toBe(there);
+  });
+
+  test("on a server's vault, with something written here: both are kept", async () => {
+    const { clock, changeThere, onServer } = await openWithPhone(
+      { [SETTINGS]: settings(), "日記/2026-12-22.md": "" },
+      DAY,
+      new Date(2026, 11, 23, 9, 0),
+    );
+    await ready();
+    await typeOn("電腦寫的");
+    await changeThere(notePath(NOTE), () => "手機寫的");
+    clock.advance(1000);
+    await expect.poll(editorText).toBe("手機寫的");
+    await expect
+      .poll(async () => (await onServer(notePath(COPY)))?.text, { timeout: 5000 })
+      .toBe("電腦寫的");
+    expect((await onServer(notePath(NOTE)))?.text).toBe("手機寫的");
+  });
+});
+
+describe("leaving with the note not made yet", () => {
+  /** Has the vault's next `createNote` wait until the function given back is called. */
+  const holdCreate = (vault: MemoryVault) => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { createNote } = vault;
+    const create = vi.spyOn(vault, "createNote").mockImplementationOnce(async (...args) => {
+      await held;
+      return createNote(...args);
+    });
+    return { release: () => release(), create };
+  };
+
+  test("while it is being made, more typed meanwhile: all of it is there, once", async () => {
+    const { vault, clock, router } = await openAppOn(diary(), DAY);
+    await ready();
+    const { release, create } = holdCreate(vault);
+    await typeOn("一");
+    clock.advance(1000);
+    await expect.poll(() => create.mock.calls.length).toBe(1);
+    await typeOn("二");
+    await router.navigate({ to: "/tasks" });
+    await userEvent.click(entry());
+    // Not an empty day while the note is on its way.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await expect.element(hint()).not.toBeInTheDocument();
+    release();
+    await expect.poll(editorText).toBe("一二");
+    await expect.poll(() => vault.textOf(NOTE)).toBe("一二");
+    expect((await filesOf(vault)).filter((path) => path.includes("12-23"))).toEqual([NOTE]);
+  });
+
+  test("on the way to another page as it is made, the person is not taken back", async () => {
+    const { vault, clock, router } = await openAppOn(diary(), DAY);
+    await ready();
+    await typeOn("早");
+    // The other page is not on screen yet: its code is still loading.
+    let arrive: () => void = () => undefined;
+    const blocked = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    const { component } = router.routesById["/settings"].options;
+    const { preload } = component ?? panic("no component");
+    Object.assign(component ?? {}, { preload: () => blocked });
+    void router.navigate({ to: "/settings" });
+    clock.advance(1000);
+    await expect.poll(() => vault.textOf(NOTE)).toBe("早");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    arrive();
+    await expect.element(page.getByRole("heading", { name: "設定", level: 1 })).toBeVisible();
+    expect(addressOf(router)).toBe("/settings");
+    Object.assign(component ?? {}, { preload });
+  });
+
+  test("what was written goes to the folder set by the time it can be made", async () => {
+    const { vault, clock, router } = await openAppOn(diary({ "日誌/a.md": "" }), DAY);
+    await ready();
+    vault.failWrites(true);
+    await typeOn("別弄丟");
+    clock.advance(1000);
+    await expect.poll(notices).toContain("沒有存進去。");
+    await router.navigate({ to: "/tasks" });
+    vault.writeOutside(SETTINGS, settings({ folder: "日誌" }));
+    comeBack();
+    await userEvent.click(entry());
+    await expect.poll(editorText).toBe("別弄丟");
+    await expect.element(hint()).toMatchTextContent(/日誌\/2026-12-23\.md$/);
+    vault.failWrites(false);
+    await userEvent.click(page.getByRole("button", { name: "再試一次" }));
+    const there = "日誌/2026-12-23.md";
+    await expect.poll(() => vault.textOf(there)).toBe("別弄丟");
+    expect(vault.textOf(NOTE)).toBeUndefined();
+    await expect.poll(() => addressOf(router)).toBe(`/n/${there}`);
+    await expect.poll(notices).toBe("");
+  });
+
+  test("and the day's note made elsewhere since: both are kept", async () => {
+    const there = "日記/舊/2026-12-23.md";
+    const { vault, clock, router } = await openAppOn(diary(), DAY);
+    await ready();
+    vault.failWrites(true);
+    await typeOn("別弄丟");
+    clock.advance(1000);
+    await expect.poll(notices).toContain("沒有存進去。");
+    await router.navigate({ to: "/tasks" });
+    vault.writeOutside(there, "別的程式寫的\n");
+    comeBack();
+    await userEvent.click(entry());
+    await expect.poll(editorText).toBe("別弄丟");
+    vault.failWrites(false);
+    await userEvent.click(page.getByRole("button", { name: "再試一次" }));
+    await expect.poll(editorText).toBe("別的程式寫的");
+    expect(vault.textOf(there)).toBe("別的程式寫的\n");
+    expect(vault.textOf("日記/舊/2026-12-23（Kushi 衝突 12-23 09.00）.md")).toBe("別弄丟");
+    expect(vault.textOf(NOTE)).toBeUndefined();
+  });
+});
+
+test("listing the vault after the note is made holds nothing up", async () => {
+  const { vault, clock } = await openAppOn(diary(), DAY);
+  await ready();
+  await typeOn("一");
+  const { createNote, listTree } = vault;
+  const listing = vi.spyOn(vault, "listTree");
+  vi.spyOn(vault, "createNote").mockImplementationOnce(async (...args) => {
+    const made = await createNote(...args);
+    listing.mockImplementationOnce(() => new Promise(() => undefined));
+    return made;
+  });
+  clock.advance(1000);
+  await expect.poll(() => vault.textOf(NOTE)).toBe("一");
+  await typeOn("二");
+  clock.advance(1000);
+  await expect.poll(() => vault.textOf(NOTE)).toBe("一二");
+  listing.mockImplementation(listTree);
+});
+
+test("over the server's size limit, it says so as for any note, and is made once cut down", async () => {
+  // Small, so a few characters go over: a note of 30 bytes at most.
+  const limits = { attachment: 1_000, note: 30, unhashedUpload: 1_000 };
+  const server = createMemoryServerVault(
+    { files: { [SETTINGS]: settings(), "日記/2026-12-22.md": "" } },
+    { limits },
+  );
+  const clock = createManualClock(new Date(2026, 11, 23, 9, 0));
+  const { router } = await renderApp(
+    DAY,
+    fakeVaultSource({ start: { _tag: "Ready", ...kushiServerAdapter("日記本", server) } }),
+    { clock },
+  );
+  await ready();
+  await typeOn("a".repeat(31));
+  clock.advance(1000);
+  await expect.poll(notices).toContain("超過 30 B 的上限，沒有存進去。");
+  expect(addressOf(router)).toBe(DAY);
+  // Left and come back to, it is there to be cut down.
+  await router.navigate({ to: "/tasks" });
+  await userEvent.click(entry());
+  await expect.poll(editorText).toBe("a".repeat(31));
+  await userEvent.click(page.elementLocator(editor()));
+  await userEvent.keyboard("{End}{Backspace}");
+  clock.advance(1000);
+  await expect.poll(() => addressOf(router)).toBe(`/n/${NOTE}`);
+  await expect.poll(notices).toBe("");
 });

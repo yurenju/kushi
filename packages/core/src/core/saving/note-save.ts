@@ -192,6 +192,7 @@ export const restoreNote = async (
       match(error, {
         AlreadyExists: () => keepBoth(vault, saved, text, fileText, at),
         FileNotFound: async (inTheWay) => err(inTheWay),
+        NoteTooLarge: async (large) => err(large),
         VaultAccessFailed: async (failed) => err(failed),
       }),
   });
@@ -220,6 +221,7 @@ export const makeNote = async (
             : keepBoth(vault, unmade, text, text, at);
         },
         FileNotFound: async (inTheWay) => err(inTheWay),
+        NoteTooLarge: async (large) => err(large),
         VaultAccessFailed: async (failed) => err(failed),
       }),
   });

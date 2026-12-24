@@ -88,7 +88,7 @@ export const NoteEditor = (
   const router = useRouter();
   const recorder = useRecorder();
   const { path, file, onShown, ofDay } = props;
-  const { place, made, opened } = ofDay ?? {};
+  const { place, made, opened, blankAgain } = ofDay ?? {};
   const dailyOf = useDailyNoteDay(path);
   const day = ofDay?.day ?? dailyOf;
   useEffect(() => {
@@ -97,7 +97,7 @@ export const NoteEditor = (
       autosaves,
       clock,
       notices,
-      relistVault: listing.list,
+      relistVault: () => void listing.list(),
       noteWritten: (at: NotePath, version: FileVersion, modifiedAt = clock.now().getTime()) =>
         listing.written(at, modifiedAt, version),
       linkFiles: { current: listing.files, onChange: listing.subscribe },
@@ -114,8 +114,15 @@ export const NoteEditor = (
       onShown?.();
       return close;
     }
-    if (place === undefined || made === undefined || opened === undefined) return undefined;
-    const newNote = { place, made, opened };
+    if (
+      place === undefined ||
+      made === undefined ||
+      opened === undefined ||
+      blankAgain === undefined
+    ) {
+      return undefined;
+    }
+    const newNote = { place, made, opened, blankAgain };
     const close = editAndSave(host.current, { vault, path, newNote }, services);
     // Ready to be written in; on a phone the keyboard would cover the tasks.
     if (!inPhoneLayout() && !typingElsewhere()) openNotes.get(path)?.focusAtStart();
@@ -127,6 +134,7 @@ export const NoteEditor = (
     place,
     made,
     opened,
+    blankAgain,
     autosaves,
     clock,
     openNotes,

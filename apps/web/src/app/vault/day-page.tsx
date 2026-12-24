@@ -29,44 +29,60 @@ export const DayPage = (props: {
   const listing = useVaultListing();
   const settings = useVaultSettings();
   const recentNotes = useRecentNotes();
-  const { autosaves } = useSaving();
+  const { autosaves, openNotes } = useSaving();
   useReadSettings();
   const now = useDailyNotePlace(day);
   const [shown, setShown] = useState<DailyNotePlace>({ _tag: "NotKnown" });
   /** Whether nothing is written in the editor, nor being composed; so too while there is none. */
   const isBlank = useRef<() => boolean>(() => true);
 
-  // A note of this day just left is written first: it may be what makes it.
+  // A note of this day just left is written, and listed, first: it may be what makes it.
   const [saved, setSaved] = useState(false);
   useEffect(() => {
     let live = true;
-    void autosaves.flush().then(() => {
-      if (live) setSaved(true);
-    });
+    void autosaves
+      .flush()
+      .then(listing.settled)
+      .then(() => {
+        if (live) setSaved(true);
+      });
     return () => {
       live = false;
     };
-  }, [autosaves]);
+  }, [autosaves, listing]);
 
   // What is written is never taken from the screen: only its save finds what changed meanwhile.
+  const showIfBlank = useRef<() => void>(() => undefined);
   useEffect(() => {
-    if (saved && madeAt === undefined && isBlank.current()) setShown(now);
-  }, [saved, madeAt, now]);
+    showIfBlank.current = () => {
+      if (!saved || madeAt !== undefined || !isBlank.current()) return;
+      // Ready to be typed in, it is still so with the note that takes its place.
+      if (now._tag === "There" && document.activeElement?.closest(".note-text-host")) {
+        openNotes.focusOnceOpen(now.path);
+      }
+      setShown(now);
+    };
+    showIfBlank.current();
+  }, [saved, madeAt, now, openNotes]);
+  const blankAgain = useCallback(() => showIfBlank.current(), []);
 
   const there = madeAt ?? (shown._tag === "There" ? shown.path : undefined);
   useEffect(() => {
     if (!atDay || there === undefined) return;
+    // On the way to another page already, only not on screen yet: that is where the person wants to be.
+    if (router.latestLocation.pathname !== `/day/${day}`) return;
     void router.navigate({
       to: "/n/$",
       params: { _splat: there },
       replace: true,
       resetScroll: false,
     });
-  }, [router, atDay, there]);
+  }, [router, atDay, day, there]);
 
   const place = useCallback(async () => {
-    // Another program may have made it since the vault was listed, anywhere in the folder.
-    await listing.list();
+    // Another program may have made it since the vault was listed, anywhere in
+    // the folder. Put away, the page may be gone at any moment: only writing counts.
+    if (document.visibilityState === "visible") await listing.list();
     const at = dailyNotePlace(day, settings.getSnapshot(), listing.files(), listing.folders());
     return at._tag === "There" || at._tag === "NotMade"
       ? { _tag: "At" as const, path: at.path }
@@ -92,7 +108,7 @@ export const DayPage = (props: {
         <NoteEditor
           key={shown.path}
           path={shown.path}
-          ofDay={{ day, madeAt, place, made, opened }}
+          ofDay={{ day, madeAt, place, made, opened, blankAgain }}
         />
       );
     case "NoFolder":

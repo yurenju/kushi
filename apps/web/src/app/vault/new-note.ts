@@ -42,6 +42,7 @@ export const useNewNote = (
         // Taken outside Kushi since the vault was listed: the next name is tried.
         AlreadyExists: () => true,
         FileNotFound: () => false,
+        NoteTooLarge: () => false,
         VaultAccessFailed: () => false,
       });
       if (!tryNext) {

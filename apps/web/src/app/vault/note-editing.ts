@@ -80,8 +80,8 @@ type VaultServices = {
   readonly autosaves: AutosaveGroup;
   readonly clock: Clock;
   readonly notices: Notices;
-  /** Lists the vault again, for the note list, the file tree and the link suggestions alike. Resolves once it is listed. */
-  readonly relistVault: () => Promise<void>;
+  /** Lists the vault again, for the note list, the file tree and the link suggestions alike. */
+  readonly relistVault: () => void;
   /** The note at `path` was written as `version`, at `modifiedAt` when the vault said, or now: the note list has it first. */
   readonly noteWritten: (
     path: NotePath,
@@ -123,6 +123,8 @@ export type NewNote = {
   readonly made: (path: NotePath) => void;
   /** Told once the editor is there: whether nothing is typed in it, nor being composed. */
   readonly opened: (isBlank: () => boolean) => void;
+  /** Nothing is written in the editor any more, nor being composed: what was is taken back. */
+  readonly blankAgain: () => void;
 };
 
 const saveFailedKey = (path: NotePath) => `save-failed:${path}`;
@@ -342,6 +344,8 @@ export const editAndSave = (
   };
 
   const failed = (why?: string) => {
+    // The next editor has the changes: what comes of them is its to say.
+    if (whereabouts === "dropped") return true;
     showSaveFailed(notices, path, () => void tracked.flush(), why);
     return false;
   };
@@ -356,14 +360,15 @@ export const editAndSave = (
     const waits =
       whereabouts === "notMade" ? closedWith !== "" : whereabouts === "there" && overLimit;
     if (!waits) return;
+    const release = () => {
+      // The next editor writes them, also when this one is trying to.
+      whereabouts = "dropped";
+      tracked.drop();
+    };
     kept = {
       text: closedWith,
       saved,
-      release: () => {
-        // The next editor makes the note, also when this one is about to.
-        if (whereabouts === "notMade") whereabouts = "dropped";
-        tracked.drop();
-      },
+      release,
     };
     openNotes.keepUnwritten(path, kept);
   };
@@ -443,19 +448,27 @@ export const editAndSave = (
     });
   };
 
-  /** Both versions are kept: show the outside one, and say where Kushi's went. */
-  const keptBoth = async (outside: SavedNote, copy: SavedNote): Promise<boolean> =>
-    match(await catchUpCopy(vault, copy, textNow, { clock, recorder }), {
-      Ok: ({ value: inCopy }) => {
+  /**
+   * Both versions are kept: show the outside one, and say where Kushi's
+   * went. A word being composed is let end first, and goes there too.
+   */
+  const keptBoth = async (outside: SavedNote, copy: SavedNote): Promise<boolean> => {
+    await view.settled();
+    const caughtUp = await catchUpCopy(vault, copy, textNow, { clock, recorder });
+    return match(caughtUp, {
+      Ok: async ({ value: inCopy }) => {
+        // Another word begun meanwhile.
+        if (closedWith === undefined && view.composing()) return keptBoth(outside, inCopy);
         saved = outside;
         if (closedWith === undefined) showInstead(outside.text);
         else closedWith = outside.text;
-        void relistVault();
+        relistVault();
         showKeptBoth(notices, path, inCopy.path);
         return true;
       },
-      Err: () => failed(),
+      Err: async () => failed(),
     });
+  };
 
   /** Writes the editor's text to the file, or puts the file back (存回原處). */
   const write = async (puttingBack: boolean): Promise<boolean> => {
@@ -467,14 +480,14 @@ export const editAndSave = (
         forgetKept();
         if (puttingBack) {
           whereabouts = "there";
-          void relistVault();
+          relistVault();
         }
         return match(value, {
           Saved: ({ saved: now, modifiedAt }) => {
             // The same when there was nothing to write.
             if (now !== saved) {
               // Whether rewritten links alone change the modification time is the vault's to say.
-              if (now.text === relinked) void relistVault();
+              if (now.text === relinked) relistVault();
               else noteWritten(path, now.version, modifiedAt);
               relinked = undefined;
             }
@@ -487,7 +500,7 @@ export const editAndSave = (
       Err: ({ error }) =>
         match(error, {
           FileNotFound: () => {
-            void relistVault();
+            relistVault();
             return gone(true);
           },
           NoteTooLarge: tooLarge,
@@ -502,41 +515,52 @@ export const editAndSave = (
     notices.dismiss(saveFailedKey(path));
     forgetKept();
     moveTo(to);
-    if (kept !== undefined) openNotes.keepUnwritten(path, kept);
+    if (kept === undefined) return;
+    // The next editor writes to where it goes now.
+    kept = { ...kept, saved };
+    openNotes.keepUnwritten(path, kept);
   };
 
   /** Makes the note, once there is something to write in it. */
-  const make = async ({ place, made }: NewNote): Promise<boolean> => {
+  const make = async ({ place, made, blankAgain }: NewNote): Promise<boolean> => {
     /** Whether there is nothing to make after all: all of it deleted again, or the next editor has it. */
     const nothing = () => {
       if (whereabouts === "notMade" && textNow() !== "") return false;
       notices.dismiss(saveFailedKey(path));
       return true;
     };
-    if (nothing()) return true;
+    if (nothing()) {
+      if (closedWith === undefined && !view.composing()) blankAgain();
+      return true;
+    }
     const where = await place();
     if (nothing()) return true;
     if (where._tag === "Nowhere") return failed(where.why);
     makeAt(where.path);
     const save = recordingSave(recorder, makeNote);
     return match(await save(vault, saved, textNow(), clock.now()), {
-      Ok: async ({ value }) => {
+      Ok: ({ value }) => {
         notices.dismiss(saveFailedKey(path));
         forgetKept();
         if (whereabouts === "notMade") whereabouts = "there";
         if (closedWith === undefined) made(path);
         return match(value, {
-          Saved: async ({ saved: now, modifiedAt }) => {
+          Saved: ({ saved: now, modifiedAt }) => {
             saved = now;
+            overLimit = false;
             noteWritten(path, now.version, modifiedAt);
-            // Written once it is listed: whoever waited for that finds it.
-            await relistVault();
+            relistVault();
             return true;
           },
           KeptBoth: ({ saved: outside, copy }) => keptBoth(outside, copy),
         });
       },
-      Err: async () => failed(),
+      Err: ({ error }) =>
+        match(error, {
+          FileNotFound: () => failed(),
+          NoteTooLarge: tooLarge,
+          VaultAccessFailed: () => failed(),
+        }),
     });
   };
 
@@ -612,9 +636,17 @@ export const editAndSave = (
     saved = { ...saved, path: to };
     if (closedWith === undefined) removeOpenNote = addOpenNote(to, thisNote);
   };
-  newNote?.opened(() => view.text() === "" && !view.composing());
+  const isBlank = () => view.text() === "" && !view.composing();
+  newNote?.opened(isBlank);
+  /** Given up, a composition leaves no change of the text to tell of it. */
+  const onCompositionEnd = () =>
+    void view.settled().then(() => {
+      if (closedWith === undefined && whereabouts === "notMade" && isBlank()) newNote?.blankAgain();
+    });
+  if (newNote !== undefined) host.addEventListener("compositionend", onCompositionEnd);
 
   return () => {
+    host.removeEventListener("compositionend", onCompositionEnd);
     removeOpenNote();
     stopChecking();
     links.close();

@@ -6,6 +6,7 @@ export {
   type Card,
   cardName,
   type Edge,
+  type EdgeEnd,
   type FileCard,
   type Group,
   isCard,
@@ -18,6 +19,22 @@ export {
 export { BIG_CANVAS_PATH, bigCanvas } from "./big-canvas.ts";
 export { type Block, blocksOf } from "./blocks.ts";
 export { type DetailLevel, nameSize } from "./detail.ts";
+export {
+  type CanvasDocument,
+  type CanvasEdit,
+  type CanvasUndo,
+  documentAfterMove,
+  documentText,
+  type EdgeChange,
+  editDocument,
+  type Edited,
+  EditDoesNotFit,
+  type MovedTo,
+  type NodeChange,
+  openDocument,
+  undoAfterMove,
+  undoEdit,
+} from "./canvas-document.ts";
 export { type EdgePath, edgePath, labelArea } from "./edge-path.ts";
 export { createCanvasSearch, type Findable, findablesIn } from "./finding.ts";
 export { centerOf, distance, type Point, type Rect, type Size, touches } from "./geometry.ts";
@@ -30,5 +47,12 @@ export {
   openCanvas,
   stepCanvas,
 } from "./gestures.ts";
+export {
+  canvasAfterMove,
+  type FilesMoving,
+  mayNameMoved,
+  movedToBy,
+  vaultFileAt,
+} from "./moved-files.ts";
 export { cardById, nextNode, nodeById, nodesIn, nodesShown } from "./on-canvas.ts";
 export { rectToScreen, shownArea, toScreen, type View } from "./viewport.ts";

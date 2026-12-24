@@ -161,3 +161,19 @@ describe("upgrading", () => {
     expect(upgrade({ kept: 1 }, 3, steps)).toEqual({ kept: 1 });
   });
 });
+
+test("who made a change is written right after what it set, and read back", () => {
+  const text = `{
+  "version": 1,
+  "tasks": [
+    {"id":"t-1","title":"訂旅館","status":"done","day":null,"changes":[${JSON.stringify(created)},{"id":"c-2","at":"2026-12-24T09:00:00.000Z","set":{"status":"done"},"by":"Claude"}]}
+  ]
+}
+`;
+  const file = read(text);
+  expect(file.tasks[0]?.changes.map(({ by }) => by)).toEqual([undefined, "Claude"]);
+  expect(writeTasksFile(file)).toBe(text);
+  expect(errorOf(fileOf({ id: "t-1", changes: [{ ...created, by: 1 }] }))).toMatchObject({
+    problem: { where: "tasks[0].changes[0].by" },
+  });
+});

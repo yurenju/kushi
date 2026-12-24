@@ -6,7 +6,15 @@ import { z } from "zod";
 import { isWithin, parseNotePath } from "@kushi/core/core/vault/index.ts";
 import { actorOf, namedVersions } from "../access/access.ts";
 import { failure, type McpGrant, openVault, success } from "./grant.ts";
-import { atNote, PATH, refusal, VAULT_ID, VERSION } from "./notes.ts";
+import {
+  atNote,
+  isTaskStorePlace,
+  PATH,
+  refusal,
+  useTaskTools,
+  VAULT_ID,
+  VERSION,
+} from "./notes.ts";
 import { CURSOR, pageOf, PAGING } from "./paging.ts";
 
 const VERSION_ID = z.string().describe("The version's ID, from note_history.");
@@ -43,6 +51,8 @@ export const registerHistoryTools = (server: McpServer, grant: McpGrant): void =
       }
       const opened = await openVault(grant, id, "write");
       if ("refusal" in opened) return opened.refusal;
+      if (isTaskStorePlace(from.value)) return useTaskTools(rawFrom);
+      if (isTaskStorePlace(to.value)) return useTaskTools(rawTo);
       const moved = await opened.vault.move(from.value, to.value, { links: "rewrite" }, actor);
       if (moved._tag === "Err") return refusal(moved.error, moved.error.path ?? rawFrom);
       return success({ rewritten: moved.value.rewritten.map((note) => note.path) });

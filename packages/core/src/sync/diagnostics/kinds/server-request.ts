@@ -65,6 +65,9 @@ export const MCP_TOOLS = [
   "restore_note_version",
   "list_trash",
   "restore_from_trash",
+  "list_tasks",
+  "add_task",
+  "update_task",
 ] as const;
 
 /**

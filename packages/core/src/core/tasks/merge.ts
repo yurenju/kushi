@@ -43,10 +43,12 @@ const mergeById = <T extends { readonly id: string }>(
 
 const mergeChange = (a: TaskChange, b: TaskChange): TaskChange => {
   const { at, set } = eitherOf({ at: a.at, set: a.set }, { at: b.at, set: b.set });
+  const by = a.by === undefined || b.by === undefined ? (a.by ?? b.by) : eitherOf(a.by, b.by);
   return {
     id: a.id,
     at,
     set,
+    ...(by === undefined ? {} : { by }),
     unknown: mergeUnknown(a.unknown, b.unknown),
     unknownInSet: mergeUnknown(a.unknownInSet, b.unknownInSet),
   };

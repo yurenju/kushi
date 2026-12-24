@@ -16,6 +16,10 @@ export const IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
 /** The longest Idempotency-Key kept. */
 const KEY_LENGTH = 255;
 
+/** Whether `key` may be an idempotency key, and what one is. */
+export const isIdempotencyKey = (key: string): boolean => key !== "" && key.length <= KEY_LENGTH;
+export const IDEMPOTENCY_KEY_RULE = `1 to ${KEY_LENGTH} characters`;
+
 /** An append as asked for. */
 export type AppendRequest = {
   readonly heading: Heading | undefined;
@@ -48,8 +52,8 @@ export const parseAppendRequest = (
   if (heading?._tag === "Err") {
     return invalid("`heading` is `#` to `######`, a space, then the heading's text.");
   }
-  if (idempotencyKey !== null && (idempotencyKey === "" || idempotencyKey.length > KEY_LENGTH)) {
-    return invalid(`${IDEMPOTENCY_KEY_HEADER} is 1 to ${KEY_LENGTH} characters.`);
+  if (idempotencyKey !== null && !isIdempotencyKey(idempotencyKey)) {
+    return invalid(`${IDEMPOTENCY_KEY_HEADER} is ${IDEMPOTENCY_KEY_RULE}.`);
   }
   return ok({ heading: heading?.value, text, idempotencyKey: idempotencyKey ?? undefined });
 };

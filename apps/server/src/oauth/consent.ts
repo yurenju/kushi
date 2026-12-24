@@ -195,7 +195,7 @@ const answerConsent = async (
       userId: account.id,
       metadata,
       scope: approved.value.request.scope,
-      props: chosen.props,
+      props: { ...chosen.props, clientName: metadata.clientName } satisfies GrantProps,
     }),
   );
   if (completed._tag === "Err") return expired();

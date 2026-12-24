@@ -60,8 +60,9 @@ const LAST: readonly VaultEntry[] = [
  * The app on a vault with 想法.md, 新/計畫.md and more in 專案, known as
  * `LAST`; `walked` ends its listing, and `cannotWalk` has it fail.
  */
-const openWalking = async (path: string) => {
+const openWalking = async (path: string, more: Readonly<Record<string, string>> = {}) => {
   const files = {
+    ...more,
     "想法.md": "見[[計畫]]\n最後一行",
     "新/計畫.md": "見[[想法]]\n最後一行",
     "專案/一.md": "一",
@@ -190,4 +191,23 @@ test("renaming a folder takes along the open note in it that is not among them",
 
   await expect.poll(() => addressOf(router)).toBe("/n/工作/二.md");
   expect(memory.textOf("工作/二.md")).toBe("二");
+});
+
+test("the daily notes' folder not among them is not said to be missing before the vault is listed", async () => {
+  showFileTreeIn(VAULT);
+  const settings = {
+    version: 1,
+    changedAt: "2026-12-20T09:00:00.000Z",
+    dailyNotes: { folder: "沒有" },
+  };
+  const { walked } = await openWalking("/settings", {
+    ".kushi/settings.json": JSON.stringify(settings),
+  });
+  const box = page.getByRole("button", { name: /^目錄/u });
+  await expect.element(row("舊")).toBeVisible();
+  await expect.element(box).toHaveAccessibleName("目錄 沒有 更改…");
+  await expect.element(box).not.toHaveAccessibleDescription();
+
+  walked();
+  await expect.element(box).toHaveAccessibleDescription(/^找不到「沒有」/u);
 });

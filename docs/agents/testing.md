@@ -108,7 +108,7 @@ PowerShell 寫成 `$env:KUSHI_TEST_BROWSER = "firefox"; pnpm exec vitest run --p
 
 50ms 上限雖然只擋災難性的退步，量的仍是絕對毫秒：好幾個 agent 同時在一台機器上跑瀏覽器測試（load 6 到 10）時，它偶爾會紅，每次是不同的情境，同一份程式單獨跑又會通過（#139）。`pnpm check` 紅了應該代表程式真的壞了，所以時間關卡不放在 `pnpm check`，改由 `pnpm test:perf` 跑：Vitest 的 `perf` project 收 `apps/web/src/` 底下所有的 `*.perf.test.ts`，在瀏覽器裡跑，`node` 與 `browser` 兩個 project 都排除它們，`pnpm check` 只跑 `node`、`server`、`browser` 三個 project。之後在 app 裡新增的時間關卡只要把檔名取成 `*.perf.test.ts`，不必改設定或 check 腳本（放在別的套件就要先在 `scripts/test-projects.ts` 把它加進 `perf` project）。CI 在動到編輯器的 PR 上由 `perf-compare` workflow 跑 `pnpm test:perf`（見下面的「版本比較」）；Firefox job 跑的是 `browser` project，本來就不含時間關卡。跟機器無關的 DOM 改動數關卡留在 `pnpm check`。
 
-白板也照這個分法，用同一份大白板（`apps/web/src/app/canvas-testing.ts` 的 `openBigCanvas`）：`canvas.dom-changes.test.ts` 在大白板和只有同一個局部的小白板上移動、縮放一步，新增、移除、改動的卡片、群組與連線要完全相等，在 `pnpm check` 裡；`canvas.perf.test.ts` 量每一層的移動、縮放和換層，p95 小於 50ms，在 `pnpm test:perf` 裡。
+白板也照這個分法，用同一份大白板（`apps/web/src/app/canvas-testing.ts` 的 `openBigCanvas`）：`canvas.dom-changes.test.ts` 在大白板和只有同一個局部的小白板上移動、縮放一步，新增、移除、改動的卡片、群組與連線要完全相等，在 `pnpm check` 裡；`canvas.perf.test.ts` 量每一層的移動、縮放和換層，p95 小於 50ms，在 `pnpm test:perf` 裡。拖曳也在這兩份裡：拖一張時其他卡片的 DOM 不變；拖一張每次移動小於 50ms，一次拖一個群組的 175 張小於 100ms。
 
 長、短筆記的**時間比值**關卡延後到 #108：現在的編輯器每次輸入本來就有隨長度增加的工作（強制排版、對所有行的查詢），長短比已經在 2 倍左右，分不出現況和「每次重新解析整篇」這類退步，要等這些工作去掉後再上。
 
@@ -345,7 +345,7 @@ const mismatches = await page.evaluate(() => globalThis.kushiDevEditor.check());
 
 `pnpm dev` 下，畫面上的白板是 `globalThis.kushiDevCanvas`，載入和移除的時機同 `kushiDevEditor`，正式版沒有。它只能讀，沒有會改變白板的函式；操作一律用真的滑鼠、手指和鍵盤（ADR 0022）。
 
-- `snapshot()`：畫面上有什麼，從 DOM 讀：位置與比例、是否穩定、進行中的手勢，目前是哪一層（`detail`：`content`、`names` 或 `blocks`），看得到的卡片（`rect` 是視窗座標，還有是否選取、內容的狀態 `content`：`unread` 還沒要讀、`loading` 正在讀或畫、`shown`、`offline`、`missing`、`failed`，只顯示名稱時是 `named`）、群組、連線、群組名稱。縮到只剩色塊時，卡片在 `blocks`（位置和顏色從畫出來的形狀讀回來，不是抄模型，由它們認出是哪一張；種類和名稱是那張卡片的，`selected` 看外框），`cards` 只剩選取的和有焦點的；`nameTip` 是色塊旁邊顯示的名稱。`find` 是找卡片：`open`、框裡的字 `query`、清單 `found`（由上到下，每項有卡片或群組的 `id`、`name`、寫在哪裡的 `where`）、Enter 會前往的 `current`（id，清單空的時候沒有），和清單下面那句話 `says`。可以直接從 `page.evaluate` 傳回來。
+- `snapshot()`：畫面上有什麼，從 DOM 讀：位置與比例、是否穩定、進行中的手勢，目前是哪一層（`detail`：`content`、`names` 或 `blocks`），看得到的卡片（`rect` 是視窗座標，還有是否選取、內容的狀態 `content`：`unread` 還沒要讀、`loading` 正在讀或畫、`shown`、`offline`、`missing`、`failed`，只顯示名稱時是 `named`）、群組、連線、群組名稱。縮到只剩色塊時，卡片在 `blocks`（位置和顏色從畫出來的形狀讀回來，不是抄模型，由它們認出是哪一張；種類和名稱是那張卡片的，`selected` 看外框），`cards` 只剩選取的和有焦點的；`nameTip` 是色塊旁邊顯示的名稱。編輯的狀態：`selected`（選取的 id，不在畫面上的也算）、`drag`（進行中的拖曳：`kind` 是 `moving`、`resizing` 或 `selecting`，拖的 `ids`，預覽的 `rects` 和框選的 `area` 是白板座標，`target` 會放在哪個東西上，`accepted` 現在放開算不算數）、`toolbar`（按鈕和位置）、`menu`（右鍵選單的項目）、`allowed`（`all`、超過上限時的 `less`、只能看的 `none`）、`canUndo`、`canRedo`、`unsaved`（還有修改沒寫進檔案）。`find` 是找卡片：`open`、框裡的字 `query`、清單 `found`（由上到下，每項有卡片或群組的 `id`、`name`、寫在哪裡的 `where`）、Enter 會前往的 `current`（id，清單空的時候沒有），和清單下面那句話 `says`。可以直接從 `page.evaluate` 傳回來。
 - `check()`：畫面和模型的一致性檢查，一致時是 `[]`。連線比對畫面附近該有哪些、怎麼走、箭頭和文字。找卡片開著時也檢查清單每一項的名稱和位置，以及選到的是哪一項。
 - `settled()`：動畫和重畫都做完時 resolve，不等檔案讀完。
 - `loaded(...ids)`：這些卡片在目前這一層該顯示的都顯示了（內嵌的圖片也算），或確定顯示不了時 resolve。筆記要等白板停下來才讀，由 app 的時鐘決定：瀏覽器測試用 `createManualClock` 時，移動之後要 `clock.advance(1000)` 才會讀。卡片不在畫面附近就沒有元素，會一直等。
@@ -396,7 +396,18 @@ const mismatches = await page.evaluate(() => globalThis.kushiDevCanvas.check());
 
 （`rect` 的數字只留一位小數。）`content` 是 `named`（縮小了，只有名稱或色塊）、`unread`（還沒讀到）、`loading`（讀到了，還沒畫）、`shown`、`offline`、`missing` 或 `failed`。
 
-瀏覽器測試用同一組函式，在 `apps/web/src/app/canvas/snapshot.ts`（`canvasSnapshot`、`settled`、`cardsLoaded`、`checkCanvas`、`toClient`、`rectInClient`）：操作用 `mouse`、手指用 `testing.tsx` 的 `touchDrag`、`touchPinch`、`touchTap`，斷言寫在快照上。一致性檢查不用自己呼叫：`unmountApps` 卸下畫面前會先檢查，不一致時那個測試失敗。手勢的規則先在 `packages/core/src/core/canvas/gestures.test.ts` 用事件序列測，瀏覽器測試只確認事件轉得對、畫面畫得對。
+瀏覽器測試用同一組函式，在 `apps/web/src/app/canvas/snapshot.ts`（`canvasSnapshot`、`settled`、`cardsLoaded`、`checkCanvas`、`toClient`、`rectInClient`）：操作用 `mouse`、手指用 `testing.tsx` 的 `touchDrag`、`touchPinch`、`touchTap`，斷言寫在快照上。拖曳用 `mouse.drag`（見下面）。一致性檢查不用自己呼叫：`unmountApps` 卸下畫面前會先檢查，不一致時那個測試失敗。手勢的規則先在 `packages/core/src/core/canvas/gestures.test.ts` 用事件序列測，瀏覽器測試只確認事件轉得對、畫面畫得對。
+
+**拖曳用真實滑鼠，不要 `dispatchEvent`。** 自己送的事件沒有指標捕捉、`pointercancel` 和瀏覽器的拖放，漏掉的正是會出錯的地方。用 `editor/view/testing.ts` 的 `mouse.drag(from, to, { via, steps, before, modifiers })`：在 `from` 按下，經過 `via` 到 `to`，每一段送 `steps` 次移動，執行 `before`，再放開。位置從畫面拿（`rectInClient`、`toClient`），不要寫死像素。`before` 用來看拖到一半的樣子，或按 Esc 取消：
+
+```ts
+await mouse.drag(middleOf("甲"), middleOf("乙"), {
+  before: () => expect(canvasSnapshot().drag).toMatchObject({ kind: "moving", ids: ["甲"] }),
+});
+await mouse.drag(corner, blank, { modifiers: ["Shift"] }); // 框選
+```
+
+放開時離按下的位置 4px 以內是點一下，所以「拖出去再拖回來」也不算拖曳。例外是 `canvas.perf.test.ts`：它量每次移動要多久，移動事件是程式送的，只看時間，不拿來確認行為。
 
 ## 版本比較（`pnpm perf:compare`）
 

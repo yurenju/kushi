@@ -10,7 +10,7 @@
  */
 import { useEffect, useEffectEvent } from "react";
 import type { FileCard, Point } from "@kushi/core/core/canvas/index.ts";
-import { type ClientPoint, heldIn, isPressed, startsGesture } from "./canvas-input.ts";
+import { type ClientPoint, heldIn, isLetGo, isPressed, startsGesture } from "./canvas-input.ts";
 import type { CanvasStore } from "./canvas-store.ts";
 
 /** The path of the row of the sidebar `target` is in, as the lists write it; a folder's too. */
@@ -103,10 +103,27 @@ export const useDragIn = (options: {
         time: event.timeStamp,
         held: heldIn(event),
       });
+      const letGo = (event: PointerEvent) => {
+        if (store.state().gesture.kind === "idle") {
+          // Called off by something else, as the window losing the focus.
+          stop?.();
+          return;
+        }
+        const done = store.send({ type: "up", ...told(event) });
+        const { asks } = done;
+        // Let go far away with no move told of before, it was a drag all the same.
+        if (asks === undefined || !("letClick" in asks)) isNoClick();
+        became(done, event);
+        if (done.selected.includes(card.id)) onAdded(card.id);
+      };
       window.addEventListener(
         "pointermove",
         (event) => {
           if (event.pointerId !== pointer) return;
+          if (isLetGo(event)) {
+            letGo(event);
+            return;
+          }
           became(store.send({ type: "move", pressed: isPressed(event), ...told(event) }), event);
         },
         listening,
@@ -114,18 +131,17 @@ export const useDragIn = (options: {
       window.addEventListener(
         "pointerup",
         (event) => {
-          if (event.pointerId !== pointer || event.button !== 0) return;
-          if (store.state().gesture.kind === "idle") {
-            // Called off by something else, as the window losing the focus.
-            stop?.();
-            return;
-          }
-          const done = store.send({ type: "up", ...told(event) });
-          const { asks } = done;
-          // Let go far away with no move told of before, it was a drag all the same.
-          if (asks === undefined || !("letClick" in asks)) isNoClick();
-          became(done, event);
-          if (done.selected.includes(card.id)) onAdded(card.id);
+          if (event.pointerId === pointer && event.button === 0) letGo(event);
+        },
+        listening,
+      );
+      window.addEventListener(
+        "contextmenu",
+        (event) => {
+          // Another button in the middle of a drag: that goes on.
+          if (!dragged) return;
+          event.preventDefault();
+          event.stopPropagation();
         },
         listening,
       );
@@ -133,7 +149,13 @@ export const useDragIn = (options: {
         window.addEventListener(
           type,
           (event) => {
-            if (event.pointerId === pointer) stop?.();
+            if (event.pointerId !== pointer) return;
+            // Chromium takes it away when another button comes up in the middle of the drag.
+            if (type === "lostpointercapture" && isPressed(event)) {
+              document.documentElement.setPointerCapture(pointer);
+            } else {
+              stop?.();
+            }
           },
           listening,
         );

@@ -89,6 +89,10 @@ export const startsGesture = (event: Modified & { readonly button: number }): bo
 /** Whether the main button, or the finger, is down in `buttons` (`PointerEvent.buttons`). */
 export const isPressed = ({ buttons }: { readonly buttons: number }): boolean => buttons % 2 === 1;
 
+/** Whether a move of the pointer says the main button was let go: so it does while another one stays down. */
+export const isLetGo = (event: { readonly button: number; readonly buttons: number }): boolean =>
+  event.button === 0 && !isPressed(event);
+
 /** Whether a press is on the scrollbar of a card's content, which is the browser's to follow. */
 export const onScrollbar = ({ target, nativeEvent }: PointerEvent): boolean =>
   target instanceof HTMLElement &&

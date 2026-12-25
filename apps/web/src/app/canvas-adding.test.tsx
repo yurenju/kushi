@@ -230,6 +230,23 @@ describe("dragging from the sidebar", () => {
     await expect.poll(() => addressOf(router)).toBe("/n/筆記 10.md");
   });
 
+  test("the right button on the way opens nothing, and it goes on", async () => {
+    await open();
+    const from = onRow("茶.md");
+    const to = toClient({ x: 0, y: 300 });
+    await mouse.drag(from, to, {
+      before: async () => {
+        await mouse.downRight(to.x, to.y);
+        await mouse.upRight(to.x, to.y);
+        await settled();
+        expect(canvasSnapshot()).toMatchObject({ gesture: "adding", menu: undefined });
+      },
+    });
+    await settled();
+    expect(canvasSnapshot()).toMatchObject({ gesture: "idle", menu: undefined });
+    expect(canvasSnapshot().cards).toHaveLength(2);
+  });
+
   test("let go over the sidebar, or outside the window, it adds and opens nothing", async () => {
     const { router } = await open();
     const from = onRow("筆記 10.md");

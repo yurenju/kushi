@@ -23,13 +23,15 @@ export type MouseAction = {
   /** How far the wheel turns, in pixels, for `wheel`. */
   readonly dx?: number;
   readonly dy?: number;
+  /** The button pressed or released; the left one when left out. */
+  readonly button?: "right";
   readonly modifiers?: readonly MouseModifier[];
   /** Whether `modifiers` stay down after the action, until one that has them releases them. */
   readonly keepsModifiers?: boolean;
 };
 
 /**
- * Moves the mouse to the point, then presses, releases, or clicks the left
+ * Moves the mouse to the point, then presses, releases, or clicks a
  * button, or turns the wheel, if asked, holding `modifiers` for that action,
  * and after it with `keepsModifiers`. The test page sits in an iframe, so the
  * point is shifted by the iframe's place in the page.
@@ -41,8 +43,9 @@ const mouse: BrowserCommand<[action: MouseAction]> = async (context, action) => 
   const modifiers = action.modifiers ?? [];
   for (const key of modifiers) await keyboard.down(key);
   await pointer.move(frame.x + action.x, frame.y + action.y, { steps: action.steps ?? 1 });
-  if (action.type === "down" || action.type === "click") await pointer.down();
-  if (action.type === "up" || action.type === "click") await pointer.up();
+  const button = { button: action.button ?? "left" } as const;
+  if (action.type === "down" || action.type === "click") await pointer.down(button);
+  if (action.type === "up" || action.type === "click") await pointer.up(button);
   if (action.type === "wheel") await pointer.wheel(action.dx ?? 0, action.dy ?? 0);
   if (action.keepsModifiers === true) return;
   for (const key of modifiers.toReversed()) await keyboard.up(key);

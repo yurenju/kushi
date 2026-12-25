@@ -179,6 +179,46 @@ describe("dragging with the mouse", () => {
     expect(fileOf(vault)).toBe(BOARD);
   });
 
+  test("the right button opens nothing on the way, and the drag goes on", async () => {
+    await open();
+    const { x, y } = by("甲", 60, 40);
+    const isGoingOn = async () => {
+      await settled();
+      expect(canvasSnapshot()).toMatchObject({ gesture: "moving", menu: undefined });
+    };
+    await mouse.drag(middleOf("甲"), by("甲", 100, 70), {
+      via: [{ x, y }],
+      before: async () => {
+        await mouse.downRight(x, y);
+        await isGoingOn();
+        await mouse.upRight(x, y);
+        await isGoingOn();
+      },
+    });
+    await settled();
+    expect(canvasSnapshot()).toMatchObject({ gesture: "idle", menu: undefined });
+    expect(placed("甲")).toMatchObject(rectInClient("甲"));
+    await press("{ControlOrMeta>}z{/ControlOrMeta}");
+    expect(canvasSnapshot().canUndo).toBe(false);
+  });
+
+  test("let go while the right button is still down, it is where it was let go", async () => {
+    await open();
+    const before = placed("甲");
+    const from = middleOf("甲");
+    const to = by("甲", 60, 40);
+    await mouse.down(from.x, from.y);
+    await mouse.move(to.x, to.y, 4);
+    await mouse.downRight(to.x, to.y);
+    await mouse.up(to.x, to.y);
+    await settled();
+    expect(canvasSnapshot().gesture).toBe("idle");
+    await mouse.upRight(to.x, to.y);
+    await settled();
+    expect(canvasSnapshot()).toMatchObject({ gesture: "idle", canUndo: true });
+    expect(placed("甲")).toEqual({ ...before, x: before.x + 60, y: before.y + 40 });
+  });
+
   test("Esc calls off selecting an area, with Shift held until the end", async () => {
     await open();
     await click("茶");

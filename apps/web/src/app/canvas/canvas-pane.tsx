@@ -108,6 +108,7 @@ import {
   isForNode,
   boxAt,
   isIn,
+  isLetGo,
   isPressed,
   isResizing,
   keyOf,
@@ -499,6 +500,9 @@ export const CanvasPane = (props: {
     time: event.timeStamp,
     held: heldIn(event),
   });
+
+  const letGo = (event: PointerEvent) =>
+    doAsked(store.send({ type: "up", ...pointer(event) }).asks, event);
 
   /** Escape was pressed: Tab leaves the canvas from where the focus is, rather than go on over what lies on it. */
   const leaving = useRef(false);
@@ -928,6 +932,10 @@ export const CanvasPane = (props: {
           });
         }}
         onPointerMove={(event) => {
+          if (isLetGo(event)) {
+            letGo(event);
+            return;
+          }
           doAsked(store.send({ type: "move", pressed: isPressed(event), ...pointer(event) }).asks);
           if (event.pointerType === "touch") return;
           mouseAt.current = { clientX: event.clientX, clientY: event.clientY };
@@ -939,14 +947,18 @@ export const CanvasPane = (props: {
           store.send({ type: "hover", at: undefined });
         }}
         onPointerUp={(event) => {
-          if (event.button !== 0) return;
-          doAsked(store.send({ type: "up", ...pointer(event) }).asks, event);
+          if (event.button === 0) letGo(event);
         }}
         onPointerCancel={(event) => void store.send({ type: "cancel", pointer: event.pointerId })}
         onLostPointerCapture={(event) =>
           void store.send({ type: "cancel", pointer: event.pointerId })
         }
         onContextMenu={(event) => {
+          // Another button in the middle of a drag: that goes on.
+          if (store.state().gesture.kind !== "idle") {
+            event.preventDefault();
+            return;
+          }
           // Where nothing is edited, and in what is being written, it is the browser's.
           if (state.allowed === "none" || isWritten(event.target, written)) return;
           // The key for it says no point: it is for what has the focus, or else what is selected.

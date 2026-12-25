@@ -449,6 +449,25 @@ describe("moving a group", () => {
       expect(textOf(run(done, key("undo")))).toBe(text);
     });
 
+    test("clicked, the arrow keys move it, and it is removed without its cards", () => {
+      const clicked = run(start, ...click());
+      expect(placeOf(run(clicked, key("right")), "in")).toEqual([120, 350]);
+      const left = run(clicked, key("remove")).canvas.nodes;
+      expect(left.map(({ id }) => id)).toEqual(["a", "b", "c", "in", "half"]);
+    });
+
+    test("selected, it moves by a drag from an edge in it as well", () => {
+      const around = fromOk(
+        openDocument(
+          `{"nodes":[{"id":"g","type":"group","x":50,"y":50,"width":500,"height":300},${node("a", 100, 100)},${node("b", 400, 100)}],"edges":[${AB}]}`,
+        ),
+      );
+      const on = { x: 300, y: 150 };
+      const moved = run(openAt(1, around), select("g"), down(on), up({ x: 310, y: 150 }));
+      expect(["g", "a", "b"].map((id) => placeOf(moved, id)?.[0])).toEqual([60, 110, 410]);
+      expect(run(openAt(1, around), select("g"), down(on), up(on)).selected).toEqual(["ab"]);
+    });
+
     test("a drag moves the view while it is not selected", () => {
       for (const state of [start, run(start, select("a"))]) {
         const dragged = run(state, down(inside), up(beside));

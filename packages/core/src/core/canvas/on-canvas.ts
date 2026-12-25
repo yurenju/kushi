@@ -26,7 +26,7 @@ export const groupFinder = (canvas: Canvas): ((rect: Rect) => Group | undefined)
   };
 };
 
-/** The innermost group (群組) around the canvas point `at`: the smallest, and of those as small the one on top. */
+/** The innermost group (群組) around the canvas point `at`: the smallest, and of those as small the one on top. Not the one `groupFinder` finds: files may list a group before one inside of it, or after. */
 export const innermostGroupAt = (canvas: Canvas, at: Point): Group | undefined => {
   const area = ({ rect }: Group) => rect.width * rect.height;
   let innermost: Group | undefined;

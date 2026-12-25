@@ -1,4 +1,4 @@
-import { createRootRouteWithContext, Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { createRootRouteWithContext, useNavigate, useRouter } from "@tanstack/react-router";
 import { useContext, useEffect, useState } from "react";
 import "../styles/fonts.css";
 import "../styles/tokens.css";
@@ -17,7 +17,8 @@ import type { Vault } from "@kushi/core/core/vault/index.ts";
 import { match, unreachable } from "@kushi/core/lib/result/index.ts";
 import type { Capabilities } from "@kushi/core/sync/capabilities.ts";
 import type { AppRouterContext } from "../router.tsx";
-import { noteAddressNow } from "../shell/addresses.ts";
+import { itemAt } from "../panes/pane-address.ts";
+import { PanesProvider } from "../panes/panes.tsx";
 import { useBackCloses } from "../shell/back-closes.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { useTouchSizes } from "../shell/touch-screen.ts";
@@ -75,17 +76,7 @@ import {
   VaultListingContext,
 } from "../vault/vault-listing.ts";
 import { vaultListMessages } from "../vault/vault-list.messages.ts";
-import { pageMessages } from "./routes.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
-
-const NotFound = () => (
-  <>
-    <h1>{t(pageMessages.notFound)}</h1>
-    <p>
-      <Link to="/">{t(pageMessages.home)}</Link>
-    </p>
-  </>
-);
 
 /** An open vault, with the autosaves of its open notes and the notices about them. */
 type OpenVault = {
@@ -333,7 +324,10 @@ const Workspace = () => {
     void vaultSource.start().then((start) => {
       if (!live) return;
       if (start._tag === "List") startup.listShown();
-      else startup.vaultOpened(noteAddressNow(router));
+      else {
+        const item = itemAt(router.state.matches);
+        startup.vaultOpened(item.kind === "file" ? item.path : undefined);
+      }
       setState(shown(start, { clock, thumbnailCache, diagnostics }));
     });
     return () => {
@@ -490,17 +484,18 @@ const Workspace = () => {
                           <MatchedRecordsContext value={state.matchedRecords}>
                             <VaultSettingsContext value={state.settings}>
                               <CapabilitiesContext value={state.capabilities}>
-                                <VaultShell
-                                  key={generation}
-                                  vault={state.vault}
-                                  onSwitch={(adapter) =>
-                                    void switchTo(adapter.vault, adapter.capabilities)
-                                  }
-                                  onSwitchVault={() => void switchVault()}
-                                  {...(state.applying === undefined
-                                    ? {}
-                                    : { applying: state.applying })}
-                                />
+                                <PanesProvider key={generation}>
+                                  <VaultShell
+                                    vault={state.vault}
+                                    onSwitch={(adapter) =>
+                                      void switchTo(adapter.vault, adapter.capabilities)
+                                    }
+                                    onSwitchVault={() => void switchVault()}
+                                    {...(state.applying === undefined
+                                      ? {}
+                                      : { applying: state.applying })}
+                                  />
+                                </PanesProvider>
                               </CapabilitiesContext>
                             </VaultSettingsContext>
                           </MatchedRecordsContext>
@@ -532,5 +527,4 @@ const AppShell = () => {
 
 export const Route = createRootRouteWithContext<AppRouterContext>()({
   component: AppShell,
-  notFoundComponent: NotFound,
 });

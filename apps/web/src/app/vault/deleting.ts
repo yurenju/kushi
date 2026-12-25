@@ -14,7 +14,6 @@ import {
   moveToTrash,
   nameOf,
   type NotePath,
-  parseNotePath,
   retryingChangedOutside,
   type TrashFileError,
   type Vault,
@@ -39,7 +38,7 @@ import {
 } from "@kushi/core/sync/diagnostics/index.ts";
 import { adapterIn, vaultIn } from "../../adapters/remote-vault.ts";
 import { type Notices, showClosableWarning, useNotices } from "../notice/notices.ts";
-import { noteAddressNow } from "../shell/addresses.ts";
+import { currentFile, usePanes } from "../panes/panes.tsx";
 import { shownName } from "./moving.ts";
 import type { OpenFile } from "./open-notes.ts";
 import { useRecorder } from "./recording.ts";
@@ -311,12 +310,10 @@ export const useDeleteEntry = (): ((
   const listing = useVaultListing();
   const notices = useNotices();
   const router = useRouter();
+  const panes = usePanes();
   const recorder = useRecorder();
   /** The path of the note open now: the person may have opened another meanwhile. */
-  const current = (): NotePath | undefined => {
-    const path = parseNotePath(noteAddressNow(router) ?? "");
-    return path._tag === "Ok" ? path.value : undefined;
-  };
+  const current = (): NotePath | undefined => currentFile(panes.now());
   const showNoNote = () => void router.navigate({ to: "/", replace: true });
   return async (trash, target, onGone) => {
     const { kind, path } = target;

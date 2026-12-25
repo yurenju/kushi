@@ -1,0 +1,62 @@
+/**
+ * The address and what it names (ADR 0004): the one place that reads one for
+ * what is in the main area. Everything else asks the panes (panes.tsx).
+ */
+import { linkOptions, type RegisteredRouter } from "@tanstack/react-router";
+import type { PaneItem } from "@kushi/core/core/panes/index.ts";
+import { unreachable } from "@kushi/core/lib/result/index.ts";
+
+/** What the address names, by the routes it matches: the pane in use shows it. */
+export const itemAt = (matches: RegisteredRouter["state"]["matches"]): PaneItem => {
+  const match = matches.at(-1);
+  switch (match?.routeId) {
+    case "/":
+      return { kind: "start" };
+    case "/n/$": {
+      const { _splat: path = "" } = match.params;
+      return { kind: "file", path };
+    }
+    case "/f/$": {
+      const { _splat: path = "" } = match.params;
+      return { kind: "folder", path };
+    }
+    case "/day/$day":
+      return { kind: "day", day: match.params.day };
+    case "/tasks": {
+      const { open } = match.search;
+      return { kind: "tasks", ...(open === undefined ? {} : { params: { open } }) };
+    }
+    case "/settings":
+      return { kind: "settings" };
+    case "/activity":
+      return { kind: "activity" };
+    case "__root__":
+    case undefined:
+      return { kind: "notFound" };
+    default:
+      return unreachable(match);
+  }
+};
+
+/** The address of `item`, which `itemAt` reads as it. */
+export const addressOf = (item: PaneItem) => {
+  switch (item.kind) {
+    case "file":
+      return linkOptions({ to: "/n/$", params: { _splat: item.path } });
+    case "folder":
+      return linkOptions({ to: "/f/$", params: { _splat: item.path } });
+    case "day":
+      return linkOptions({ to: "/day/$day", params: { day: item.day } });
+    case "tasks":
+      return linkOptions({ to: "/tasks", search: { open: item.params?.["open"] } });
+    case "settings":
+      return linkOptions({ to: "/settings" });
+    case "activity":
+      return linkOptions({ to: "/activity" });
+    case "start":
+    case "notFound":
+      return linkOptions({ to: "/" });
+    default:
+      return unreachable(item);
+  }
+};

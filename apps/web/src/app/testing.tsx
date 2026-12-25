@@ -291,6 +291,13 @@ export const showFileTreeIn = (...vaultNames: readonly string[]): void => {
   for (const name of vaultNames) storeSidebarView(name, "folders");
 };
 
+/** What the page in the pane in use (窗格) scrolls in: the pane, or in the phone layout the window. */
+export const pageScroller = (): Element => {
+  const pane = document.querySelector('.pane[data-used="true"]') ?? panic("no pane on screen");
+  const window = document.scrollingElement ?? panic("the window does not scroll");
+  return matchMedia("(width < 720px)").matches ? window : pane;
+};
+
 /** The address the app is at, decoded, as the address bar shows it. */
 export const addressOf = (router: ReturnType<typeof createAppRouter>): string =>
   decodeURIComponent(router.state.location.pathname);

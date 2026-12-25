@@ -1,7 +1,7 @@
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouteContext } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
-import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { groupTasks, type Task } from "@kushi/core/core/tasks/index.ts";
+import { usePaneItem } from "../panes/panes.tsx";
 import { useHeadingFocus } from "../shell/page-focus.ts";
 import { FinishedTasks } from "./finished-tasks.tsx";
 import { NewTask } from "./new-task.tsx";
@@ -17,14 +17,12 @@ import { tasksMessages } from "./tasks.messages.ts";
  * The task page (任務頁, TaskPage in docs/design-system.md): what
  * adds tasks (`NewTask`), then 今天, 之後, 沒排日期 and 已完成, each only while it has any.
  */
-export const TaskPage = (props: {
-  /** Says what today is, and when the next day begins. */
-  readonly clock: Clock;
+export const TaskPage = () => {
+  const { clock } = useRouteContext({ from: "__root__" });
   /** The ID of a task to open as the page does, for who comes from one of its subtasks. */
-  readonly open?: string | undefined;
-}) => {
+  const wanted = usePaneItem().params?.["open"];
   const heading = useHeadingFocus<HTMLHeadingElement>();
-  const { today, listed, inPlace, rows, over } = useTaskList(props.clock);
+  const { today, listed, inPlace, rows, over } = useTaskList(clock);
   const { subtasks } = rows;
   const groups = useMemo(
     () => groupTasks(listed.file, listed.today, inPlace, subtasks),
@@ -45,7 +43,6 @@ export const TaskPage = (props: {
   };
   const { file, off } = useTasks();
   const navigate = useNavigate();
-  const wanted = props.open;
   const isRead = off?._tag !== "NotRead";
   const openWanted = useEffectEvent((id: string) => {
     const task = file.tasks.find((one) => one.id === id && !one.deleted);

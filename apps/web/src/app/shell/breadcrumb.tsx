@@ -1,4 +1,3 @@
-import { useMatch } from "@tanstack/react-router";
 import {
   type FocusEvent,
   type ReactNode,
@@ -18,12 +17,13 @@ import type { Day } from "@kushi/core/core/tasks/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { ChevronDownIcon } from "../icons.tsx";
 import { settingsMessages } from "../settings/settings.messages.ts";
+import { usePaneScroll } from "../panes/pane-scroll.ts";
+import { dayOf, fileOf, usePaneItem } from "../panes/panes.tsx";
 import { useMainNoteOf } from "../tasks/main-note.ts";
 import { useDailyNotePlace } from "../vault/daily-note-place.ts";
 import { spacedPath } from "../vault/spaced-path.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
-import { useDayAddress, useFileAddress } from "./addresses.ts";
 import { BottomSheet } from "./bottom-sheet.tsx";
 import { FolderMenu } from "./folder-menu.tsx";
 import { useMenuButton } from "./use-menu-button.ts";
@@ -210,15 +210,14 @@ const PathToDay = (props: { readonly day: Day; readonly nameGone: boolean }) => 
  */
 export const NotePlace = (props: { readonly onBrowse: (folder: NotePath) => void }) => {
   const vault = useVault();
-  const onTasks = useMatch({ from: "/tasks", shouldThrow: false }) !== undefined;
-  const onSettings = useMatch({ from: "/settings", shouldThrow: false }) !== undefined;
-  const path = useFileAddress();
-  const day = useDayAddress();
+  const item = usePaneItem();
+  const path = fileOf(item);
+  const day = dayOf(item);
   const folder = path === undefined ? undefined : folderOf(path);
-  if (onTasks || onSettings) {
+  if (item.kind === "tasks" || item.kind === "settings") {
     return (
       <p className="folder-page-title" aria-hidden="true">
-        {t(onTasks ? breadcrumbMessages.tasks : settingsMessages.title)}
+        {t(item.kind === "tasks" ? breadcrumbMessages.tasks : settingsMessages.title)}
       </p>
     );
   }
@@ -251,7 +250,7 @@ export const NotePlace = (props: { readonly onBrowse: (folder: NotePath) => void
 };
 
 /**
- * Where the open note is (AppShell in docs/design-system.md): its folders,
+ * Where the note open in the pane is (AppShell in docs/design-system.md): its folders,
  * each a button for a menu of what is in it (only text in a dot folder, which
  * is never listed), then its name, which is only text, drawn only once the
  * page no longer shows it, but always said to a screen reader; for a main
@@ -261,28 +260,26 @@ export const NotePlace = (props: { readonly onBrowse: (folder: NotePath) => void
  * log, 活動紀錄, on the task page, 任務, and on the settings page, 設定.
  */
 export const Breadcrumb = (props: {
-  /** The page does not show the note's name now (`PageScroll`). */
-  readonly nameGone: boolean;
   /** The rest of what is in a folder is wanted: shows it in the file tree. */
   readonly onBrowse: (folder: NotePath) => void;
 }) => {
   const vault = useVault();
-  const path = useFileAddress();
-  const day = useDayAddress();
+  const item = usePaneItem();
+  const { nameGone } = usePaneScroll();
+  const path = fileOf(item);
+  const day = dayOf(item);
   const isMainNote = useMainNoteOf(path)._tag === "Of";
-  const onActivity = useMatch({ from: "/activity", shouldThrow: false }) !== undefined;
-  const onTasks = useMatch({ from: "/tasks", shouldThrow: false }) !== undefined;
-  const onSettings = useMatch({ from: "/settings", shouldThrow: false }) !== undefined;
-  if (onActivity) return <p className="breadcrumb">{t(breadcrumbMessages.activity)}</p>;
-  if (onTasks) return <p className="breadcrumb">{t(breadcrumbMessages.tasks)}</p>;
-  if (onSettings) return <p className="breadcrumb">{t(settingsMessages.title)}</p>;
-  if (day !== undefined) return <PathToDay day={day} nameGone={props.nameGone} />;
+  if (item.kind === "activity")
+    return <p className="breadcrumb">{t(breadcrumbMessages.activity)}</p>;
+  if (item.kind === "tasks") return <p className="breadcrumb">{t(breadcrumbMessages.tasks)}</p>;
+  if (item.kind === "settings") return <p className="breadcrumb">{t(settingsMessages.title)}</p>;
+  if (day !== undefined) return <PathToDay day={day} nameGone={nameGone} />;
   if (path === undefined) return <p className="breadcrumb">{vault.name}</p>;
   return (
     <nav className="breadcrumb" aria-label={t(breadcrumbMessages.label)}>
       <PathToNote
         path={path}
-        nameGone={props.nameGone}
+        nameGone={nameGone}
         foldersOnly={isMainNote}
         onBrowse={props.onBrowse}
       />

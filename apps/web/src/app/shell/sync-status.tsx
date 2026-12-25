@@ -1,5 +1,14 @@
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, type ToggleEvent, useEffect, useId, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  type ToggleEvent,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+} from "react";
 import { unreachable } from "@kushi/core/lib/result/index.ts";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import type { UnsyncedFile } from "@kushi/core/sync/index.ts";
@@ -33,7 +42,14 @@ import { t } from "../../lib/i18n/index.ts";
  * states fade with the top bar; `warn` ones stay while immersed. Clicked, it opens the details,
  * in the phone layout as a Bottom Sheet.
  */
-export const SyncStatus = (props: {
+export const SyncStatus = (props: SyncStatusProps) => {
+  const kept = useContext(ShownSyncContext);
+  const importing = useImportProgress();
+  const own = useShownSyncState(props.remote, importing, props.clock);
+  return <SyncStatusOf {...props} state={kept === undefined ? own : kept.state} />;
+};
+
+type SyncStatusProps = {
   readonly vaultName: string;
   /** The server the vault syncs with; undefined for a vault on this computer. */
   readonly remote: RemoteView | undefined;
@@ -52,8 +68,31 @@ export const SyncStatus = (props: {
    * left out, as anything wrong always is.
    */
   readonly quiet?: "dot" | "hidden";
-}) => {
-  const importing = useImportProgress();
+};
+
+/** The state shown, kept by `ShownSyncProvider`. */
+const ShownSyncContext = createContext<{ readonly state: SyncState | undefined } | undefined>(
+  undefined,
+);
+
+/**
+ * Tells how long a sync has gone on for every `SyncStatus` in it: one that
+ * goes to another top bar, or comes back, says the same as before.
+ */
+export const ShownSyncProvider = (
+  props: Pick<SyncStatusProps, "remote" | "clock"> & { readonly children: ReactNode },
+) => {
+  const state = useShownSyncState(props.remote, useImportProgress(), props.clock);
+  const shown = useMemo(() => ({ state }), [state]);
+  return <ShownSyncContext value={shown}>{props.children}</ShownSyncContext>;
+};
+
+const SyncStatusOf = (
+  props: SyncStatusProps & {
+    /** Undefined when there is nothing to say of the vault at all. */
+    readonly state: SyncState | undefined;
+  },
+) => {
   const detailsId = useId();
   const { open, setOpen, close: closeDetails, popoverRef } = usePopover();
   const { inSheet, sheetOpen, button, sheetButtonProps, sheetProps } = useSheetButton();
@@ -66,7 +105,7 @@ export const SyncStatus = (props: {
     setOpen(opened);
   };
 
-  const state = useShownSyncState(props.remote, importing, props.clock);
+  const { state } = props;
   if (state === undefined) return null;
   const tone = syncTone(state);
   const quiet =

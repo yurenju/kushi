@@ -7,12 +7,12 @@
 }
 
 /* The page is as high as the window: room below it, for a keyboard or the home bar, would scroll it. */
-:root .app-shell > .app-main:has(> .canvas-page) {
+:root .app-main:has(> .canvas-page) {
   padding-block-end: 0;
 }
 
 /* The page does not scroll, so it needs no room for a scrollbar. */
-:root:has(.canvas-page) {
+.pane:has(.canvas-page) {
   scrollbar-gutter: auto;
 }
 

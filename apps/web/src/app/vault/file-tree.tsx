@@ -1,4 +1,4 @@
-import { Link, useParams } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import {
   type KeyboardEvent,
   type MouseEvent,
@@ -18,11 +18,10 @@ import {
   foldersAbove,
   isWithin,
   type NotePath,
-  parseNotePath,
   type VaultEntry,
 } from "@kushi/core/core/vault/index.ts";
 import { isShortcut } from "../../editor/view/index.ts";
-import { match } from "@kushi/core/lib/result/index.ts";
+import { useCurrentEntry } from "../panes/panes.tsx";
 import type { UnsyncedReason } from "@kushi/core/sync/index.ts";
 import { ChevronRightIcon } from "../icons.tsx";
 import { reasonLabel } from "../shell/sync-state.ts";
@@ -312,11 +311,7 @@ export const FileTree = (props: {
   const { expanded, toggle, expand, moved: foldersMoved } = props.folders;
   const vault = useVault();
   const listing = useVaultListing();
-  const { _splat: raw } = useParams({ strict: false });
-  const current = match(parseNotePath(raw ?? ""), {
-    Ok: ({ value }): NotePath | undefined => value,
-    Err: () => undefined,
-  });
+  const current = useCurrentEntry();
   const listed = useSyncExternalStore(listing.subscribe, listing.tree);
   const entries = listed ?? NOTHING_LISTED;
   const [active, setActive] = useState<string | undefined>(undefined);

@@ -1,4 +1,4 @@
-import { createFileRoute, useMatch, useRouter } from "@tanstack/react-router";
+import { useRouteContext, useRouter } from "@tanstack/react-router";
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { type Day, isDay } from "@kushi/core/core/tasks/index.ts";
 import {
@@ -12,25 +12,26 @@ import {
 } from "@kushi/core/core/vault/index.ts";
 import type { AutosaveGroup } from "@kushi/core/core/saving/index.ts";
 import { err, gen, match, ok, type Result, unreachable } from "@kushi/core/lib/result/index.ts";
-import { afterPaint } from "../vault/after-paint.ts";
+import { afterPaint } from "./after-paint.ts";
 import { CanvasPage } from "../canvas/canvas-page.tsx";
+import { usePaneItem } from "../panes/panes.tsx";
 import { MainNoteOffNotice } from "../tasks/tasks-off-notice.tsx";
 import { useMainNoteOf, useTabTitle } from "../tasks/main-note.ts";
-import { DayPage } from "../vault/day-page.tsx";
-import { type Moves, useMoves } from "../vault/moves.ts";
-import { NoNote, NotThere } from "../vault/no-note.tsx";
-import { NoteEditor } from "../vault/note-editor.tsx";
-import { NoteHead } from "../vault/note-head.tsx";
-import type { NoteNameHandle } from "../vault/note-name.tsx";
-import { openFile } from "../vault/open-file.ts";
-import { useRecentNotes } from "../vault/recent-notes.ts";
-import { useSaving } from "../vault/saving-context.ts";
-import { useDailyNoteDay } from "../vault/use-daily-note-day.ts";
-import { useVault } from "../vault/vault-context.ts";
+import { DayPage } from "./day-page.tsx";
+import { type Moves, useMoves } from "./moves.ts";
+import { NoNote, NotThere } from "./no-note.tsx";
+import { NoteEditor } from "./note-editor.tsx";
+import { NoteHead } from "./note-head.tsx";
+import type { NoteNameHandle } from "./note-name.tsx";
+import { openFile } from "./open-file.ts";
+import { useRecentNotes } from "./recent-notes.ts";
+import { useSaving } from "./saving-context.ts";
+import { useDailyNoteDay } from "./use-daily-note-day.ts";
+import { useVault } from "./vault-context.ts";
 import { failureOf, fileAt, type Operation } from "@kushi/core/sync/diagnostics/index.ts";
 import { remoteOf } from "../../adapters/remote-vault.ts";
-import { sizeFor, useRecorder } from "../vault/recording.ts";
-import { pageMessages } from "./routes.messages.ts";
+import { sizeFor, useRecorder } from "./recording.ts";
+import { pageMessages } from "../routes/routes.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 
 class NotANote {
@@ -87,7 +88,7 @@ const NotePage = (props: {
   const moves = useMoves();
   const router = useRouter();
   const recorder = useRecorder();
-  const { startup } = Route.useRouteContext();
+  const { startup } = useRouteContext({ from: "__root__" });
   const { raw, onRead, name } = props;
   const [loaded, setLoaded] = useState<{ readonly raw: string; readonly state: Loaded }>({
     raw,
@@ -192,21 +193,14 @@ const NotePage = (props: {
 /**
  * What `/n/…` and `/day/…` show: a note, a canvas (白板), or a day with no
  * daily note yet.
- * One component for both addresses, so that the editor a note was made in
+ * One component for both, so that the editor a note was made in
  * stays as it is while the address becomes the note's.
  */
-const NoteOrDay = (): ReactNode => {
-  const { startup } = Route.useRouteContext();
-  const raw = useMatch({
-    from: "/_note/n/$",
-    shouldThrow: false,
-    select: ({ params: { _splat: path = "" } }) => path,
-  });
-  const dayNamed = useMatch({
-    from: "/_note/day/$day",
-    shouldThrow: false,
-    select: ({ params }) => params.day,
-  });
+export const NoteOrDay = (): ReactNode => {
+  const { startup } = useRouteContext({ from: "__root__" });
+  const item = usePaneItem();
+  const raw = item.kind === "file" ? item.path : undefined;
+  const dayNamed = item.kind === "day" ? item.day : undefined;
   /** The note made on a day's page, for as long as that page is on screen. */
   const [made, setMade] = useState<
     | {
@@ -291,5 +285,3 @@ const NoteOrDay = (): ReactNode => {
     </>
   );
 };
-
-export const Route = createFileRoute("/_note")({ component: NoteOrDay });

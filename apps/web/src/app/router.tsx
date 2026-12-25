@@ -62,6 +62,8 @@ export const createAppRouter = (options: {
       reload: options.reload ?? (() => location.reload()),
     },
     history,
+    // Another page starts at its top. The router does so for the window by itself.
+    scrollToTopSelectors: [() => document.querySelector('.pane[data-used="true"]')],
   });
 };
 

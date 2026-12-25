@@ -1,9 +1,11 @@
-import { useNavigate, useRouter } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { flushSync } from "react-dom";
+import { inUse, type PaneItem, sameItem, shownIn } from "@kushi/core/core/panes/index.ts";
 import { linkedTasksIn, type Task } from "@kushi/core/core/tasks/index.ts";
 import { folderOf, nfc, type NotePath } from "@kushi/core/core/vault/index.ts";
 import { type Notices, useNotices } from "../notice/notices.ts";
+import { usePanes } from "../panes/panes.tsx";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
 import { isTyping } from "../shell/visible-area.ts";
 import { useComingBack } from "../vault/coming-back.ts";
@@ -111,7 +113,7 @@ export const useLinkFolder = (): {
   const [linking, setLinking] = useState<Linking>();
   const notices = useNotices();
   const navigate = useNavigate();
-  const router = useRouter();
+  const panes = usePanes();
   const moveEntry = useMoveEntry();
   const store = useTaskStore();
   const { autosaves, clock, openNotes } = useSaving();
@@ -140,9 +142,9 @@ export const useLinkFolder = (): {
     });
 
   /** Opens the main note the task was linked to, unless the person is at something else since. */
-  const goOn = ({ title }: Task, mainNote: NotePath, startedAt: string) => {
+  const goOn = ({ title }: Task, mainNote: NotePath, startedAt: PaneItem) => {
     const open = openNotes.get(mainNote);
-    const isElsewhere = open === undefined && router.history.location.pathname !== startedAt;
+    const isElsewhere = open === undefined && !sameItem(shownIn(inUse(panes.now())), startedAt);
     if (isElsewhere || isTyping()) {
       if (open !== undefined) return;
       notices.show({
@@ -173,7 +175,7 @@ export const useLinkFolder = (): {
   const linkAs = async (
     task: Task,
     { rename, ...target }: LinkChoice,
-    startedAt: string,
+    startedAt: PaneItem,
   ): Promise<{ readonly error: NotLinked; readonly again: LinkChoice } | undefined> => {
     if (rename !== undefined) {
       const error = await whyNotLinkable(services, task.id, target.mainNote);
@@ -194,7 +196,7 @@ export const useLinkFolder = (): {
     const { beingLinked } = store;
     if (beingLinked.has(task.id)) return;
     beingLinked.add(task.id);
-    const startedAt = router.history.location.pathname;
+    const startedAt = shownIn(inUse(panes.now()));
     const failed = await linkAs(task, choice, startedAt).finally(() => {
       beingLinked.delete(task.id);
       notices.dismiss(BEING_LINKED);

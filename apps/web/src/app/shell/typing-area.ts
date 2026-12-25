@@ -1,4 +1,5 @@
 import type { TypingArea } from "../../editor/view/index.ts";
+import { scrollerOf } from "../panes/pane-scroll.ts";
 import { inPhoneLayout } from "./phone-layout.ts";
 import { onTouchScreen } from "./touch-screen.ts";
 import { onVisibleAreaChange, zoomedIn } from "./visible-area.ts";
@@ -19,18 +20,31 @@ const topOf = (element: Element): number => {
 const onPhoneKeyboard = (): boolean => inPhoneLayout() || onTouchScreen();
 
 /**
- * The part of the window a note is typed in (`TypingArea` of the editor):
- * under the top bar, above a phone's keyboard and what floats over the note
- * there. On a computer, the page stays put for the mouse.
+ * The part of the window text at `element` is typed in (`TypingArea` of the
+ * editor). In a pane (窗格): under its top bar, above a phone's keyboard and
+ * what floats over the note there. On a computer, the page stays put for the
+ * mouse. In a Bottom Sheet, which is over the panes and the notices: the part
+ * of the sheet that shows, and the sheet scrolls.
  */
-export const typingArea: TypingArea = {
+export const typingAreaAt = (element: HTMLElement): TypingArea => {
+  const sheet = element.closest<HTMLElement>(".bottom-sheet-body");
+  return sheet === null ? areaInPane(element.closest<HTMLElement>(".pane")) : areaInSheet(sheet);
+};
+
+/** `pane` is null for an editor on its own, as in its tests: all of the window. */
+const areaInPane = (pane: HTMLElement | null): TypingArea => ({
+  scroller: () => (pane === null ? undefined : scrollerOf(pane)),
   now: () => {
     const viewport = window.visualViewport;
     if (viewport === null) return undefined;
-    const bar = document.querySelector(".top-bar")?.getBoundingClientRect();
+    const bar = pane?.querySelector(".top-bar")?.getBoundingClientRect();
     return {
       top: Math.max(viewport.offsetTop, bar?.bottom ?? 0),
-      bottom: Math.min(viewport.offsetTop + viewport.height, ...Array.from(floating(), topOf)),
+      bottom: Math.min(
+        viewport.offsetTop + viewport.height,
+        (pane === null ? undefined : scrollerOf(pane))?.getBoundingClientRect().bottom ?? Infinity,
+        ...Array.from(floating(), topOf),
+      ),
     };
   },
   followsPress: onPhoneKeyboard,
@@ -42,34 +56,25 @@ export const typingArea: TypingArea = {
       if (onPhoneKeyboard() || viewport === null || !zoomedIn(viewport)) listener();
     });
     const resized = new ResizeObserver(listener);
-    for (const element of floating()) resized.observe(element);
+    for (const over of floating()) resized.observe(over);
     return () => {
       stop();
       resized.disconnect();
     };
   },
-};
+});
 
-/**
- * The same for text at `element`: in a Bottom Sheet, which is over the page
- * and the notices, that is the part of the sheet that shows, and the sheet
- * scrolls.
- */
-export const typingAreaAt = (element: HTMLElement): TypingArea => {
-  const scroller = element.closest<HTMLElement>(".bottom-sheet-body");
-  if (scroller === null) return typingArea;
-  return {
-    scroller,
-    now: () => {
-      const { top, bottom } = scroller.getBoundingClientRect();
-      return { top, bottom };
-    },
-    followsPress: onPhoneKeyboard,
-    onChange: (listener) => {
-      // The keyboard under the sheet leaves it less room.
-      const resized = new ResizeObserver(listener);
-      resized.observe(scroller);
-      return () => resized.disconnect();
-    },
-  };
-};
+const areaInSheet = (sheet: HTMLElement): TypingArea => ({
+  scroller: () => sheet,
+  now: () => {
+    const { top, bottom } = sheet.getBoundingClientRect();
+    return { top, bottom };
+  },
+  followsPress: onPhoneKeyboard,
+  onChange: (listener) => {
+    // The keyboard under the sheet leaves it less room.
+    const resized = new ResizeObserver(listener);
+    resized.observe(sheet);
+    return () => resized.disconnect();
+  },
+});

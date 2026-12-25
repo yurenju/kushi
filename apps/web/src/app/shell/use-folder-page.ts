@@ -1,23 +1,27 @@
 import { useNavigate, useRouteContext, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
-import { folderOf, isWithin, type NotePath } from "@kushi/core/core/vault/index.ts";
+import { inUse, type PaneItem, shownIn } from "@kushi/core/core/panes/index.ts";
+import { folderOf, isNote, isWithin, type NotePath } from "@kushi/core/core/vault/index.ts";
 import type { FolderTrail } from "../vault/folder-page.tsx";
-import { useMoves } from "../vault/moves.ts";
-import { useFolderAddress } from "./addresses.ts";
+import { fileOf, usePanes } from "../panes/panes.tsx";
+import { useFolderAddress } from "./folder-address.ts";
 
 /**
- * The folder the address names (`/f/…`), which the phone layout has a page
+ * The folder the pane in use is at (`/f/…`), which the phone layout has a page
  * for (目錄頁, MobileShell in docs/design-system.md) and a computer opens the
  * file tree at: where it is, and the ways off its page.
  */
 export const useFolderPage = (
-  /** The note open now. */
-  note: NotePath | undefined,
+  /** What the pane in use shows. */
+  item: PaneItem,
 ) => {
   const navigate = useNavigate();
   const router = useRouter();
   const { listEntry } = useRouteContext({ from: "__root__" });
-  const address = useFolderAddress(useMoves());
+  const panes = usePanes();
+  const address = useFolderAddress(item);
+  const file = fileOf(item);
+  const note = file !== undefined && isNote(file) ? file : undefined;
   const folder = address?._tag === "There" ? address.folder : undefined;
   const trail = useRef<FolderTrail>({ last: undefined, scrolled: new Map() });
   useEffect(() => {
@@ -26,12 +30,9 @@ export const useFolderPage = (
   // Moved in Kushi, the folder's address follows it, once it is listed there.
   useEffect(() => {
     if (folder === undefined) return;
-    const matched = router.matchRoute({ to: "/f/$" });
-    if (matched === false) return;
-    const { _splat: path } = matched;
-    if (path === folder) return;
+    if (item.kind !== "folder" || item.path === folder) return;
     void navigate({ to: "/f/$", params: { _splat: folder }, replace: true });
-  }, [folder, navigate, router]);
+  }, [folder, item, navigate]);
 
   /** Goes up to the page of the folder `to`, the root when undefined. */
   const goUpTo = (to: NotePath | undefined) =>
@@ -49,10 +50,8 @@ export const useFolderPage = (
     goUp: atTop ? undefined : () => goUpTo(above),
     /** The folder shown, deleted from its page: goes up, unless another page was opened meanwhile. */
     leaveDeleted: (deleted: NotePath) => {
-      const matched = router.matchRoute({ to: "/f/$" });
-      if (matched === false) return;
-      const { _splat: path = "" } = matched;
-      if (!isWithin(path, deleted)) return;
+      const now = shownIn(inUse(panes.now()));
+      if (now.kind !== "folder" || !isWithin(now.path, deleted)) return;
       // Its row is still listed above, but is about to go.
       trail.current.last = undefined;
       goUpTo(folderOf(deleted));

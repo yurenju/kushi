@@ -1,4 +1,4 @@
-import { Link, useParams } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import {
   type KeyboardEvent,
   memo,
@@ -23,11 +23,11 @@ import {
   folderOf,
   nameOf,
   type NotePath,
-  notePathOf,
   pathInside,
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
 import { useTitlesNow } from "../tasks/main-note-titles.ts";
+import { useCurrentFile } from "../panes/panes.tsx";
 import { useNow } from "../shell/use-now.ts";
 import { DropLabel, useDropTarget } from "./drop-import.tsx";
 import { FilterChips } from "./filter-chips.tsx";
@@ -211,8 +211,7 @@ const Notes = (props: {
   const { groups, filterFolder, scroller, leftPlace } = props;
   const follow = useNearRows(scroller);
   const titles = useTitlesNow();
-  const { _splat: raw } = useParams({ strict: false });
-  const current = notePathOf(raw ?? "");
+  const current = useCurrentFile();
   const paths = groups.flatMap((group) => group.notes.map((note) => note.path));
   const [count, setCount] = useState(() => leftPlace?.leftIn(filterFolder)?.count ?? BATCH);
   /** The row last focused: the Tab stop while it is listed. */

@@ -1,6 +1,7 @@
 import { gen, panic, type Result } from "../../lib/result/index.ts";
 import {
   compareChanges,
+  settleParents,
   type Task,
   type TaskChange,
   taskOf,
@@ -72,7 +73,7 @@ const compareMade = (a: Task, b: Task): number => {
  * merged in any order, any number of times.
  */
 export const mergeTasks = (a: TasksFile, b: TasksFile): TasksFile => ({
-  tasks: mergeById(a.tasks, b.tasks, mergeTask).toSorted(compareMade),
+  tasks: settleParents(mergeById(a.tasks, b.tasks, mergeTask).toSorted(compareMade)),
   unknown: mergeUnknown(a.unknown, b.unknown),
 });
 

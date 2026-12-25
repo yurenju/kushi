@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { groupTasks, openCount, tasksOn } from "./grouping.ts";
 import { addTask, changeTask, emptyTasksFile, type TaskEdit, type TasksFile } from "./task.ts";
 
@@ -163,4 +163,53 @@ test("a day has the tasks planned for it and those done on it, today the overdue
   // Seen any day: planned for it, whatever became of them.
   expect(on("2026-12-21")).toEqual(["過期", "遲完成"]);
   expect(on("2026-12-28")).toEqual(["提早完成"]);
+});
+
+describe("a subtask (子任務)", () => {
+  const under = (parent: string): TaskEdit => ({ parent });
+
+  test("on a day is in that day's group, and done among the finished; on none it is not listed", () => {
+    const file = fileOf([
+      ["陽台種菜", null],
+      ["把東西買齊", null, [under("陽台種菜")]],
+      ["量長寬", "2026-12-23", [under("把東西買齊")]],
+      ["訂花盆", "2026-12-28", [under("把東西買齊")]],
+      ["決定種什麼", null, [under("陽台種菜"), { status: "done" }]],
+    ]);
+    expect(titles(file)).toEqual({
+      today: ["量長寬"],
+      later: ["訂花盆"],
+      undated: ["陽台種菜"],
+      finished: ["決定種什麼"],
+    });
+    expect(tasksOn(file, "2026-12-23", "2026-12-23").map(({ title }) => title)).toEqual(["量長寬"]);
+  });
+
+  test("on no day is listed once one above it, at any level, is done or cancelled", () => {
+    const file = (status: "done" | "cancelled") =>
+      fileOf([
+        ["陽台種菜", null, [{ status }]],
+        ["把東西買齊", null, [under("陽台種菜")]],
+        ["量長寬", null, [under("把東西買齊")]],
+        ["決定種什麼", null, [under("陽台種菜"), { status: "done" }]],
+      ]);
+    for (const status of ["done", "cancelled"] as const) {
+      expect(titles(file(status))).toMatchObject({ undated: ["量長寬", "把東西買齊"] });
+    }
+    // Finished on the page just now, that one is where it was, and they are under it.
+    const inPlace = new Set(["陽台種菜"]);
+    expect(titles(file("done"), "2026-12-23", inPlace)).toMatchObject({ undated: ["陽台種菜"] });
+    // And one of them finished there stays where it is too.
+    const ticked = titles(file("done"), "2026-12-23", new Set(["決定種什麼"]));
+    expect(ticked.undated).toEqual(["決定種什麼", "量長寬", "把東西買齊"]);
+  });
+
+  test("whose parent is deleted is listed as any other task", () => {
+    const file = fileOf([
+      ["陽台種菜", null, [{ deleted: true }]],
+      ["把東西買齊", null, [under("陽台種菜")]],
+      ["量長寬", null, [under("把東西買齊")]],
+    ]);
+    expect(titles(file)).toMatchObject({ undated: ["把東西買齊"] });
+  });
 });

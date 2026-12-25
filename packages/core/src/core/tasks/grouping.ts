@@ -1,4 +1,5 @@
 import { type Day, localDay } from "./days.ts";
+import { madeAt, subtasksIn } from "./subtasks.ts";
 import type { Task, TasksFile } from "./task.ts";
 
 /** The groups of the task page (任務頁), each in the order it is shown in. */
@@ -7,14 +8,11 @@ export type TaskGroups = {
   readonly today: readonly Task[];
   /** 之後: by day. */
   readonly later: readonly Task[];
-  /** 沒排日期: the newest first. */
+  /** 沒排日期: the newest first; no subtask, but one it could not be found without (`groupTasks`). */
   readonly undated: readonly Task[];
   /** 已完成: done and cancelled ones, the last finished first. */
   readonly finished: readonly Task[];
 };
-
-/** When a task was made: its first change. */
-const madeAt = (task: Task): number => Date.parse(task.changes[0]?.at ?? "");
 
 /** When a task last became what it is now, open, done or cancelled. */
 export const statusSince = (task: Task): Date =>
@@ -37,17 +35,13 @@ const compareNewestFirst = (a: Task, b: Task): number => madeAt(b) - madeAt(a);
 const compareLastFinished = (a: Task, b: Task): number =>
   statusSince(b).getTime() - statusSince(a).getTime();
 
-/**
- * The tasks of `file` in their groups, `today` being the local day; deleted
- * ones are in none. A finished task whose ID is in `inPlace` is not among
- * the finished yet, but where it would be were it open.
- */
-export const groupTasks = (
-  file: TasksFile,
+/** `tasks` in their groups, every one that is not deleted (`groupTasks`). */
+export const inGroups = (
+  tasks: readonly Task[],
   today: Day,
   inPlace: ReadonlySet<string> = new Set(),
 ): TaskGroups => {
-  const kept = file.tasks.filter(({ deleted }) => !deleted);
+  const kept = tasks.filter(({ deleted }) => !deleted);
   const isFinished = ({ id, status }: Task) => status !== "open" && !inPlace.has(id);
   const byDay = Object.groupBy(
     kept.filter((task) => !isFinished(task)),
@@ -60,6 +54,29 @@ export const groupTasks = (
     undated: (byDay.undated ?? []).toReversed().toSorted(compareNewestFirst),
     finished: kept.filter(isFinished).toSorted(compareLastFinished),
   };
+};
+
+/**
+ * The tasks of `file` in their groups, `today` being the local day; deleted
+ * ones are in none. A finished task whose ID is in `inPlace` is not among
+ * the finished yet, but where it would be were it open. A subtask (子任務) on
+ * no day is in none either: it is to be seen under its parent, unless one of
+ * those above it is finished.
+ */
+export const groupTasks = (
+  file: TasksFile,
+  today: Day,
+  inPlace: ReadonlySet<string> = new Set(),
+): TaskGroups => {
+  const { above } = subtasksIn(file);
+  const groups = inGroups(file.tasks, today, inPlace);
+  const isListed = (task: Task) => {
+    const over = above(task);
+    return (
+      over.length === 0 || over.some(({ id, status }) => status !== "open" && !inPlace.has(id))
+    );
+  };
+  return { ...groups, undated: groups.undated.filter(isListed) };
 };
 
 /** The number beside a group: how many of its tasks are still to do. */

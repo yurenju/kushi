@@ -141,7 +141,7 @@ describe("a new card", () => {
     const { x, y } = empty();
     const { x: left, y: top } = canvasSnapshot().pane;
     await userEvent.click(pane(), { button: "right", position: { x: x - left, y: y - top } });
-    await expect.poll(() => canvasSnapshot().menu).toEqual(["新增文字卡片"]);
+    await expect.poll(() => canvasSnapshot().menu).toEqual(["加入筆記…", "新增文字卡片"]);
     await userEvent.click(menuItem("新增文字卡片"));
     await settled();
     const { card: id = "" } = writing() ?? {};

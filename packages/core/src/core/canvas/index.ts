@@ -16,6 +16,7 @@ export {
   parseCanvas,
   type TextCard,
 } from "./canvas-file.ts";
+export { imageCardSize, FILE_CARD, newFileCard, placedAside } from "./adding.ts";
 export { BIG_CANVAS_PATH, bigCanvas } from "./big-canvas.ts";
 export { type Block, blocksOf } from "./blocks.ts";
 export { type DetailLevel, nameSize } from "./detail.ts";
@@ -45,6 +46,7 @@ export {
   distance,
   type Point,
   type Rect,
+  rectAround,
   type Size,
   touches,
 } from "./geometry.ts";

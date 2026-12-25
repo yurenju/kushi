@@ -8,8 +8,15 @@
  * Points are screen points, counted from the canvas pane's top left corner.
  */
 import { unreachable } from "../../lib/result/index.ts";
+import { addingStep } from "./adding.ts";
 import type { CanvasDocument, CanvasEdit, MovedTo } from "./canvas-document.ts";
-import { type Canvas, type CanvasNode, isCard, type TextCard } from "./canvas-file.ts";
+import {
+  type Canvas,
+  type CanvasNode,
+  type FileCard,
+  isCard,
+  type TextCard,
+} from "./canvas-file.ts";
 import { detailAt, type DetailLevel } from "./detail.ts";
 import {
   type Box,
@@ -38,7 +45,16 @@ import {
   stepped,
   takenBack,
 } from "./editing.ts";
-import { boundsOf, contains, distance, type Point, type Rect, type Size } from "./geometry.ts";
+import {
+  boundsOf,
+  centerOf,
+  contains,
+  distance,
+  type Point,
+  type Rect,
+  rectAround,
+  type Size,
+} from "./geometry.ts";
 import { cardAt, cardById, nodeById } from "./on-canvas.ts";
 import {
   centeredOn,
@@ -113,6 +129,15 @@ export type CanvasEvent =
       /** The box under it that a click ticks. */
       readonly box?: Box | undefined;
     })
+  /** A mouse pressed what stands for a file in a list beside the canvas, at the screen point `at`: dragged, it adds `card`. */
+  | {
+      readonly type: "take";
+      readonly pointer: number;
+      readonly at: Point;
+      readonly card: FileCard;
+    }
+  /** How large the new card `card` is to be, once that is known: on its way, or just added. */
+  | { readonly type: "sized"; readonly card: string; readonly size: Size }
   /** `pressed`: whether the pointer is still down, which a mouse is not when its release went elsewhere. */
   | (PointerTold & { readonly type: "move"; readonly pressed: boolean })
   | (PointerTold & { readonly type: "up" })
@@ -226,6 +251,8 @@ export type Asks =
   | { readonly open: string }
   /** To add a text card here, a canvas point, and write in it (`addText`). */
   | { readonly addText: Point }
+  /** To let the browser make its click of what was pressed in a list beside the canvas: it was no drag. */
+  | { readonly letClick: true }
   /** To tick this box, or take the tick away. */
   | { readonly tick: Box }
   /** To let the browser scroll this card's content. */
@@ -352,11 +379,14 @@ const regrabbed = (view: View, { pointer, at }: Finger): Finger => ({
 
 /** Whether a gesture is a drag that does something to the canvas. */
 export const isDragging = (gesture: Gesture): gesture is Dragging =>
-  gesture.kind === "moving" || gesture.kind === "resizing" || gesture.kind === "selecting";
+  gesture.kind === "moving" ||
+  gesture.kind === "resizing" ||
+  gesture.kind === "selecting" ||
+  gesture.kind === "adding";
 
-/** How far the pointer is on the screen from what was pressed, wherever the view has gone since. */
-const draggedBy = ({ view }: CanvasState, { start }: DragPress, at: Point): number =>
-  distance(toScreen(view, start), at);
+/** How far the pointer is on the screen from what was pressed, wherever the view has gone since: a list beside it stays. */
+const draggedBy = ({ view }: CanvasState, { start, drag }: DragPress, at: Point): number =>
+  distance(drag.kind === "adding" ? drag.from : toScreen(view, start), at);
 
 /** The press of a drag, or the drag, with the pointer at `at`: a drag once it went far enough. */
 const dragTo = (
@@ -385,6 +415,7 @@ const withView = (state: CanvasState, view: View): CanvasState => {
     case "moving":
     case "resizing":
     case "selecting":
+    case "adding":
       return dragTo(moved, gesture, gesture.press, gesture.at);
     case "pressed":
       // A drag holds the point it began at; the view moving far enough under the pointer makes it one.
@@ -497,6 +528,58 @@ const down = (before: CanvasState, event: Extract<CanvasEvent, { type: "down" }>
   return { ...state, gesture: { kind: "pinching", fingers: [first, finger] } };
 };
 
+/** The press of a drag that adds a card, while nothing else goes on. */
+const taken = (
+  before: CanvasState,
+  { pointer, at, card }: Extract<CanvasEvent, { type: "take" }>,
+): CanvasState => {
+  if (!canAdd(before) || before.gesture.kind !== "idle") return before;
+  const state = finished(before);
+  const start = toCanvas(state.view, at);
+  return {
+    ...state,
+    flight: undefined,
+    gesture: {
+      kind: "pressed",
+      pointer,
+      at,
+      held: start,
+      card: undefined,
+      scrolls: undefined,
+      press: {
+        drag: { kind: "adding", ids: [card.id], card, from: at },
+        start,
+        before: state.selected,
+        card: undefined,
+        adding: false,
+      },
+    },
+  };
+};
+
+/** The new card `id` is to be as large as `size`: about the same middle when it was just added, in that same step. */
+const sizedTo = (
+  state: CanvasState,
+  { card: id, size }: Extract<CanvasEvent, { type: "sized" }>,
+): CanvasState => {
+  const { gesture, editing } = state;
+  if ((gesture.kind === "pressed" || isDragging(gesture)) && gesture.press !== undefined) {
+    const { press } = gesture;
+    if (press.drag.kind === "adding" && press.drag.card.id === id) {
+      const card = { ...press.drag.card, rect: { ...press.drag.card.rect, ...size } };
+      return {
+        ...state,
+        gesture: { ...gesture, press: { ...press, drag: { ...press.drag, card } } },
+      };
+    }
+  }
+  const node = nodeById(state.canvas, id);
+  // Something was done since: it is as it is.
+  if (node === undefined || editing?.going?.of !== addingStep(id)) return state;
+  const rect = rectAround(centerOf(node.rect), size);
+  return withEdits(state, [{ type: "changeNode", id, to: { rect } }], editing.going);
+};
+
 /** The gesture and the view once its pointer is at the event's point. */
 const moved = (
   state: CanvasState,
@@ -510,6 +593,7 @@ const moved = (
     case "moving":
     case "resizing":
     case "selecting":
+    case "adding":
       return gesture.pointer === pointer ? dragTo(state, gesture, gesture.press, at) : state;
     case "pressed":
       if (gesture.pointer === pointer && gesture.press !== undefined) {
@@ -724,8 +808,18 @@ const writingAfter = (
 };
 
 /** What a drag comes to where the pointer is now. */
-const previewIn = ({ canvas, view, size }: CanvasState, { press, at }: Dragging): DragPreview =>
-  previewOf(canvas, press, toCanvas(view, at), contains({ x: 0, y: 0, ...size }, at));
+const previewIn = (state: CanvasState, { press, at }: Dragging): DragPreview => {
+  const { canvas, view, size } = state;
+  const inside = contains({ x: 0, y: 0, ...size }, at);
+  const accepted = inside && (press.drag.kind !== "adding" || canAdd(state));
+  return previewOf(canvas, press, toCanvas(view, at), accepted);
+};
+
+/** What was pressed beside the canvas was let go right there: the click is the browser's to make. */
+const leftToClick = (state: CanvasState): CanvasState => ({
+  ...cancelled(state),
+  asks: { letClick: true },
+});
 
 /**
  * A drag is let go: a click where it is no farther from what was pressed
@@ -735,6 +829,7 @@ const previewIn = ({ canvas, view, size }: CanvasState, { press, at }: Dragging)
 const letGo = (state: CanvasState, gesture: Dragging, time: number): CanvasState => {
   const { press, at } = gesture;
   if (draggedBy(state, press, at) <= DRAG_DISTANCE) {
+    if (press.drag.kind === "adding") return leftToClick(state);
     return clicked(cancelled(state), press.card, { at, time }, press);
   }
   const preview = previewIn(state, gesture);
@@ -742,11 +837,13 @@ const letGo = (state: CanvasState, gesture: Dragging, time: number): CanvasState
   const done = { ...state, gesture: IDLE, click: undefined };
   const edits = editsOf(preview);
   if (edits.length === 0) return done;
-  const made = withEdits(done, edits);
+  const { adds } = preview;
+  const made = withEdits(done, edits, adds && { of: addingStep(adds.id), time: 0 });
   // Too far away for the file to hold.
-  return made === done && preview.rects.some(({ id, rect }) => !isAt(state.canvas, id, rect))
-    ? cancelled(state)
-    : made;
+  if (made === done && preview.rects.some(({ id, rect }) => !isAt(state.canvas, id, rect))) {
+    return cancelled(state);
+  }
+  return adds === undefined ? made : { ...made, selected: preview.ids };
 };
 
 const isAt = (canvas: Canvas, id: string, { x, y, width, height }: Rect): boolean => {
@@ -765,10 +862,12 @@ const up = (state: CanvasState, event: Extract<CanvasEvent, { type: "up" }>): Ca
     case "moving":
     case "resizing":
     case "selecting":
+    case "adding":
       return gesture.pointer === event.pointer ? letGo(last, gesture, event.time) : last;
     case "pressed": {
       if (gesture.pointer !== event.pointer) return last;
       const { press } = gesture;
+      if (press?.drag.kind === "adding") return leftToClick(last);
       return clicked({ ...last, gesture: IDLE }, press?.card ?? gesture.card, event, press);
     }
     case "panning":
@@ -812,6 +911,7 @@ const isPartOf = (gesture: Gesture, pointer: number): boolean => {
     case "moving":
     case "resizing":
     case "selecting":
+    case "adding":
     case "pressed":
     case "panning":
     case "scrolling":
@@ -1152,6 +1252,10 @@ const handled = (before: CanvasState, event: CanvasEvent): CanvasState => {
   switch (event.type) {
     case "down":
       return down(state, event);
+    case "take":
+      return taken(state, event);
+    case "sized":
+      return sizedTo(state, event);
     case "move":
       return event.pressed || !isPartOf(state.gesture, event.pointer)
         ? moved(state, event)

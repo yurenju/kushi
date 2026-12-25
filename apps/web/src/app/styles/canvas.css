@@ -622,6 +622,56 @@
   }
 }
 
+/* 加入筆記…: beside the place the card goes to, which canvas-pane.tsx knows. */
+.canvas-find[data-panel="add"] {
+  /* allow-px: add-note.tsx places it by this size. */
+  inline-size: min(340px, 100% - 2 * var(--space-3));
+  /* allow-px: add-note.tsx places it by this size. */
+  max-block-size: min(360px, var(--visible-height) - var(--bar-height) - 2 * var(--space-3));
+  inset-inline-end: auto;
+  margin-inline: 0;
+}
+
+.canvas-find-folder {
+  display: block;
+  color: var(--ink-muted);
+}
+
+/* The place a card being chosen goes to. */
+.canvas-place {
+  position: absolute;
+  box-sizing: border-box;
+  border: calc(2 * var(--screen-pixel)) dashed var(--focus-ring);
+  border-radius: var(--radius-md);
+  background: var(--highlight);
+  pointer-events: none;
+}
+
+/* A file on its way from the sidebar: over all of the window, moved by carried-card.tsx. */
+.canvas-carried {
+  position: fixed;
+  z-index: 3;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  transform-origin: 0 0;
+  --screen-pixel: calc(1px / var(--zoom));
+  pointer-events: none;
+
+  & > .canvas-card {
+    box-shadow: var(--shadow-popover);
+  }
+
+  /* Let go here, nothing is added. */
+  &[data-accepted="false"] {
+    opacity: 0.5;
+  }
+}
+
+:root[data-carrying],
+:root[data-carrying] * {
+  cursor: grabbing;
+}
+
 /* The area being selected. */
 .canvas-marquee {
   position: absolute;

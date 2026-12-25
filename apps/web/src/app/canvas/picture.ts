@@ -1,5 +1,6 @@
 /** An image of the vault as a card (卡片) or a group (群組) shows it. */
 import { useEffect, useState } from "react";
+import type { Size } from "@kushi/core/core/canvas/index.ts";
 import { imageMimeTypeOf } from "@kushi/core/core/vault/index.ts";
 import { type AsyncResult, fromPromise, match } from "@kushi/core/lib/result/index.ts";
 import { useVault } from "../vault/vault-context.ts";
@@ -15,13 +16,26 @@ class ImageDecodeFailed {
   constructor(readonly cause: unknown) {}
 }
 
-const decoded = (url: string): AsyncResult<void, ImageDecodeFailed> => {
+const decoded = (url: string): AsyncResult<HTMLImageElement, ImageDecodeFailed> => {
   const image = new Image();
   image.src = url;
   return fromPromise(
-    () => image.decode(),
+    async () => {
+      await image.decode();
+      return image;
+    },
     (cause) => new ImageDecodeFailed(cause),
   );
+};
+
+/** How many pixels the image `bytes` is of `type` has, as it is drawn; undefined when the browser cannot tell. */
+export const pixelsOf = async (bytes: BlobPart, type: string): Promise<Size | undefined> => {
+  const url = URL.createObjectURL(new Blob([bytes], { type }));
+  const image = await decoded(url);
+  URL.revokeObjectURL(url);
+  return image._tag === "Ok"
+    ? { width: image.value.naturalWidth, height: image.value.naturalHeight }
+    : undefined;
 };
 
 /**

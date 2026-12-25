@@ -398,7 +398,7 @@ const mismatches = await page.evaluate(() => globalThis.kushiDevCanvas.check());
 
 瀏覽器測試用同一組函式，在 `apps/web/src/app/canvas/snapshot.ts`（`canvasSnapshot`、`settled`、`cardsLoaded`、`checkCanvas`、`toClient`、`rectInClient`）：操作用 `mouse`、手指用 `testing.tsx` 的 `touchDrag`、`touchPinch`、`touchTap`，斷言寫在快照上。拖曳用 `mouse.drag`（見下面）。一致性檢查不用自己呼叫：`unmountApps` 卸下畫面前會先檢查，不一致時那個測試失敗。手勢的規則先在 `packages/core/src/core/canvas/gestures.test.ts` 用事件序列測，瀏覽器測試只確認事件轉得對、畫面畫得對。
 
-**拖曳用真實滑鼠，不要 `dispatchEvent`。** 自己送的事件沒有指標捕捉、`pointercancel` 和瀏覽器的拖放，漏掉的正是會出錯的地方。用 `editor/view/testing.ts` 的 `mouse.drag(from, to, { via, steps, before, modifiers })`：在 `from` 按下，經過 `via` 到 `to`，每一段送 `steps` 次移動，執行 `before`，再放開。`modifiers` 從按下之前一直按到放開之後，和人的手一樣，所以 `before` 裡的按鍵也帶著它們：框選時按 Esc 其實是 Shift+Esc。位置從畫面拿（`rectInClient`、`toClient`），不要寫死像素。`before` 用來看拖到一半的樣子，或按 Esc 取消：
+**拖曳用真實滑鼠，不要 `dispatchEvent`。** 自己送的事件沒有指標捕捉、`pointercancel` 和瀏覽器的拖放，漏掉的正是會出錯的地方。用 `editor/view/testing.ts` 的 `mouse.drag(from, to, { via, steps, before, modifiers })`：在 `from` 按下，經過 `via` 到 `to`，每一段送 `steps` 次移動，執行 `before`，再放開。`modifiers` 從按下之前一直按到放開之後，和人的手一樣，所以 `before` 裡的按鍵也帶著它們：框選時按 Esc 其實是 Shift+Esc。位置從畫面拿（`rectInClient`、`toClient`），不要寫死像素。從側欄拖檔案到白板也一樣，起點是那一列（`[data-note-path]` 或 `[data-entry-path]`）的位置；`snapshot().drag.adds` 是拖的檔案和預覽在視窗裡的矩形。`before` 用來看拖到一半的樣子，或按 Esc 取消：
 
 ```ts
 await mouse.drag(middleOf("甲"), middleOf("乙"), {

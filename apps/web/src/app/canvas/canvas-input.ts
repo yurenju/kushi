@@ -106,6 +106,12 @@ const EDITING_COMMANDS = [
 const KEEPS_KEYS =
   'input, textarea, select, dialog, [role="menu"], [contenteditable]:not([contenteditable="false"])';
 
+/** Whether what is done at `target` is for the canvas on `page`: on it, or while nothing on the whole page has the focus. */
+export const isForCanvas = (target: EventTarget | null, page: Element | null): boolean =>
+  target instanceof Element &&
+  (target === document.body || page?.contains(target) === true) &&
+  target.closest(KEEPS_KEYS) === null;
+
 /**
  * Calls `onKey` for the shortcuts that edit the canvas on `page`, whatever
  * of it has the focus or while nothing on the whole page has: what is
@@ -116,10 +122,7 @@ export const useEditingKeys = (
   onKey: (key: EditingKey, event: KeyboardEvent["nativeEvent"]) => boolean,
 ): void => {
   const onKeyDown = useEffectEvent((event: globalThis.KeyboardEvent) => {
-    const { target } = event;
-    if (event.defaultPrevented || !(target instanceof Element)) return;
-    if (target !== document.body && page?.contains(target) !== true) return;
-    if (target.closest(KEEPS_KEYS) !== null) return;
+    if (event.defaultPrevented || !isForCanvas(event.target, page)) return;
     const found = EDITING_COMMANDS.find(([command]) => isShortcut(command, event));
     if (found !== undefined && onKey(found[1], event)) event.preventDefault();
   });

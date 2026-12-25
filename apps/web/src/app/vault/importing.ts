@@ -43,7 +43,7 @@ import {
   noRecorder,
   type Recorder,
 } from "@kushi/core/sync/diagnostics/index.ts";
-import { exceededLimit, type SizeLimits, sizeLabel } from "@kushi/core/sync/index.ts";
+import { exceededLimit, SIZE_LIMITS, type SizeLimits, sizeLabel } from "@kushi/core/sync/index.ts";
 import {
   IMPORT_FAILED_LISTED,
   type ImportFailedReason,
@@ -95,6 +95,28 @@ export const readDrop = async (
     excluded.isExcluded(vaultPathOf(target, from), kind),
   );
   return dropped._tag === "Err" ? dropped : ok({ dropped: dropped.value, excluded });
+};
+
+/** `files`, each with a name of its own, as if they were dropped. */
+export const pendingFiles = async (
+  vault: Vault,
+  files: readonly File[],
+): Promise<PendingImport> => ({
+  excluded: await excludedPathsOf(vault),
+  dropped: {
+    source: files.map(({ name, size }) => ({ kind: "file", name, size })),
+    files: new Map(files.map((file) => [file.name, file])),
+  },
+});
+
+/**
+ * The most `vault` takes of a file. Straight to a server, one too large is
+ * held back before it is sent; synced to a folder on this computer, it goes
+ * into the folder, and the sync tells it apart.
+ */
+export const limitsFor = (vault: Vault): { readonly limits?: SizeLimits } => {
+  const remote = remoteOf(vault);
+  return remote !== undefined && remote.localFolder === undefined ? { limits: SIZE_LIMITS } : {};
 };
 
 /** Every file and folder in `entries`, by path. */

@@ -122,6 +122,7 @@ export const commands = {
     },
   },
   // Where the canvas may be edited: in the middle of what is in sight.
+  addNote: { title: "白板：加入筆記…", menuTitle: "加入筆記…" },
   addTextCard: { title: "白板：新增文字卡片", menuTitle: "新增文字卡片" },
   // After the note's commands, last of what the palette lists (#291 story 23).
   print: { title: "列印…" },

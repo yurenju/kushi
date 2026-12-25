@@ -65,6 +65,8 @@ export type DragShown = {
   readonly rects: readonly { readonly id: string; readonly rect: Rect }[];
   /** The area being selected, on the canvas, as it is drawn. */
   readonly area?: Rect;
+  /** The file being added, and where its preview is drawn in the window. */
+  readonly adds?: { readonly file: string; readonly rect: Rect };
   /** What it would be let go on; undefined for the canvas itself. */
   readonly target?: string;
   /** Whether letting go now would do anything: not outside the canvas. */
@@ -104,16 +106,16 @@ export type BlockShown = {
   readonly color: CanvasColor | undefined;
 };
 
-/** 找卡片, as its panel shows it. */
+/** 找卡片, or 加入筆記…, as its panel shows it. */
 export type FindShown = {
   readonly open: boolean;
   /** What is in its box, a composition in progress included. */
   readonly query: string;
-  /** What is listed, from the top: the ids of cards and groups. */
+  /** What is listed, from the top: the ids of cards and groups, or the paths of notes. */
   readonly found: readonly {
     readonly id: string;
     readonly name: string;
-    /** Where it says it is, to tell it from others of its name. */
+    /** Where it says it is, to tell it from others of its name; of a note, whether it is on the canvas already. */
     readonly where: string;
   }[];
   /** The id of the one Enter goes to, as a screen reader is told; undefined with none listed. */
@@ -170,6 +172,8 @@ export type CanvasSnapshot = {
   readonly zoomShown: string;
   /** Finding a card (找卡片). */
   readonly find: FindShown;
+  /** Choosing a note to add (加入筆記…), and where on the canvas the frame says its card goes. */
+  readonly addNote: FindShown & { readonly place?: Rect };
 };
 
 const pane = (): PaneOnScreen => paneOnScreen() ?? panic("no canvas is on screen");
@@ -210,6 +214,7 @@ const GESTURES: readonly Gesture["kind"][] = [
   "moving",
   "resizing",
   "selecting",
+  "adding",
 ];
 
 const DETAILS: readonly DetailLevel[] = ["content", "names", "blocks"];
@@ -244,15 +249,25 @@ const areaDrawn = (shown: PaneOnScreen): Rect | undefined => {
   return { x: x + at(left), y: y + at(top), width: at(width), height: at(height) };
 };
 
+/** The card on its way from the sidebar (carried-card.tsx), as drawn in the window. */
+const carriedDrawn = ({ element }: PaneOnScreen): Rect | undefined => {
+  const card = element.parentElement?.querySelector(".canvas-carried > .canvas-card") ?? undefined;
+  return card && rectOf(card);
+};
+
 const dragShown = (shown: PaneOnScreen): DragShown | undefined => {
   const { gesture, preview } = shown.store.state();
   if (!isDragging(gesture) || preview === undefined) return undefined;
   const area = areaDrawn(shown);
+  const carried = carriedDrawn(shown);
   return {
     kind: gesture.kind,
     ids: preview.ids,
     rects: preview.rects,
     ...(area === undefined ? {} : { area }),
+    ...(preview.adds === undefined || carried === undefined
+      ? {}
+      : { adds: { file: preview.adds.file, rect: carried } }),
     ...(preview.target === undefined ? {} : { target: preview.target }),
     accepted: preview.accepted,
   };
@@ -353,8 +368,9 @@ const writingShown = ({ element, store, editor }: PaneOnScreen): CanvasSnapshot[
 
 const near = (a: number, b: number): boolean => Math.abs(a - b) < 0.5;
 
-const findShown = ({ element }: PaneOnScreen): FindShown => {
-  const panel = element.parentElement?.querySelector(".canvas-find") ?? undefined;
+const findShown = ({ element }: PaneOnScreen, kind: "find" | "add"): FindShown => {
+  const panel =
+    element.parentElement?.querySelector(`.canvas-find[data-panel="${kind}"]`) ?? undefined;
   const box = panel?.querySelector("input") ?? undefined;
   if (panel === undefined || box === undefined) {
     return { open: false, query: "", found: [], says: "" };
@@ -376,6 +392,15 @@ const findShown = ({ element }: PaneOnScreen): FindShown => {
   };
 };
 
+/** Where the frame of the card being chosen is drawn, on the canvas. */
+const placeDrawn = ({ element }: PaneOnScreen): Rect | undefined => {
+  const place = element.querySelector<HTMLElement>(".canvas-place");
+  if (place === null) return undefined;
+  const { left, top, width, height } = place.style;
+  const [x = NaN, y = NaN, w = NaN, h = NaN] = [left, top, width, height].map(Number.parseFloat);
+  return { x, y, width: w, height: h };
+};
+
 /** The canvas on screen as it is now. Panics when there is none. */
 export const canvasSnapshot = (): CanvasSnapshot => {
   const shown = pane();
@@ -384,6 +409,7 @@ export const canvasSnapshot = (): CanvasSnapshot => {
   const inSight = (each: Element) => touches(rectOf(each), box);
   const view = viewDrawn(shown);
   const state = store.state();
+  const place = placeDrawn(shown);
   const drawn = toScreen(view, { x: 0, y: 0 });
   const meant = toScreen(state.view, { x: 0, y: 0 });
   return {
@@ -425,7 +451,11 @@ export const canvasSnapshot = (): CanvasSnapshot => {
       .filter(inSight)
       .map(({ textContent }) => textContent),
     zoomShown: element.parentElement?.querySelector(".canvas-zoom-level")?.textContent ?? "",
-    find: findShown(shown),
+    find: findShown(shown, "find"),
+    addNote: {
+      ...findShown(shown, "add"),
+      ...(place === undefined ? {} : { place }),
+    },
   };
 };
 
@@ -560,7 +590,7 @@ export const checkCanvas = (): readonly CanvasMismatch[] => {
       line: edge.querySelector(".canvas-edge-line")?.getAttribute("d"),
     })),
   );
-  const { found: listed, current } = findShown(shown);
+  const { found: listed, current } = findShown(shown, "find");
   const findable = new Map(
     (listed.length === 0 ? [] : findablesIn(canvas)).map((each) => [each.id, each]),
   );
@@ -575,7 +605,7 @@ export const checkCanvas = (): readonly CanvasMismatch[] => {
   compare(
     "what the find panel says is chosen",
     current === undefined ? [] : [current],
-    found(document.body, ".canvas-find [aria-selected=true]").map(
+    found(document.body, ".canvas-find[data-panel=find] [aria-selected=true]").map(
       ({ dataset }) => dataset["finds"],
     ),
   );
@@ -597,6 +627,14 @@ export const checkCanvas = (): readonly CanvasMismatch[] => {
   compare("the gesture", gesture.kind, element.dataset["gesture"]);
   const area = areaDrawn(shown);
   compare("the area being selected", preview?.area && roughly(preview.area), area && roughly(area));
+  const carried = carriedDrawn(shown);
+  const box = rectOf(element);
+  const adds = preview?.adds && rectToScreen(state.view, preview.adds.rect);
+  compare(
+    "the card on its way from the sidebar",
+    adds && roughly({ ...adds, x: adds.x + box.x, y: adds.y + box.y }),
+    carried && roughly(carried),
+  );
   const dragged = new Set(preview?.ids);
   for (const each of elements) {
     const node = nodeById(canvas, idOf(each));

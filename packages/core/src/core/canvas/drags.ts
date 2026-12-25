@@ -1,13 +1,13 @@
 /**
  * What a drag does to a canvas (白板): moving what is selected, resizing it,
- * or selecting an area. Each is settled at the press, and shown as a preview
+ * selecting an area, or adding a file from the sidebar. Each is settled at the press, and shown as a preview
  * of where things would come to; what a drag comes to follows from its press
  * and where the pointer is now, and from nothing in between.
  */
 import { unreachable } from "../../lib/result/index.ts";
 import type { CanvasEdit } from "./canvas-document.ts";
-import { type Canvas, isCard } from "./canvas-file.ts";
-import { holds, type Point, type Rect, type Size, touches } from "./geometry.ts";
+import { type Canvas, type FileCard, isCard } from "./canvas-file.ts";
+import { holds, type Point, type Rect, rectAround, type Size, touches } from "./geometry.ts";
 import { cardAt, nodeById } from "./on-canvas.ts";
 import { rectToScreen, toCanvas, type View } from "./viewport.ts";
 
@@ -20,7 +20,18 @@ export type Drag =
   | { readonly kind: "moving"; readonly ids: readonly string[] }
   | { readonly kind: "resizing"; readonly id: string; readonly grip: Grip }
   /** Selects what is in the area dragged over, besides what was. */
-  | { readonly kind: "selecting" };
+  | { readonly kind: "selecting" }
+  /**
+   * Adds `card`, whose id is the only one of `ids`, with its middle where it
+   * is let go. The press was not on the canvas but in a list beside it, at
+   * the screen point `from`.
+   */
+  | {
+      readonly kind: "adding";
+      readonly ids: readonly string[];
+      readonly card: FileCard;
+      readonly from: Point;
+    };
 
 /** The kinds of gesture that may change the canvas, or what is selected. */
 export type DragKind = Drag["kind"];
@@ -45,10 +56,12 @@ export type DragPress = {
 
 /** What letting go now would come to. */
 export type DragPreview = {
-  /** The cards and groups dragged. */
+  /** The cards and groups dragged, or the one to be added. */
   readonly ids: readonly string[];
   /** Where each of them would be, on the canvas. */
   readonly rects: readonly { readonly id: string; readonly rect: Rect }[];
+  /** The card to be added, where it would be: on no canvas yet. */
+  readonly adds?: FileCard;
   /** The area being selected, on the canvas. */
   readonly area: Rect | undefined;
   /** The card or the group it would be let go on, for a drag that goes to one; undefined for the canvas itself. */
@@ -159,6 +172,7 @@ export const selectedBy = (
     case "moving":
       return drag.ids;
     case "resizing":
+    case "adding":
       return before;
     case "selecting": {
       const area = areaBetween(start, now);
@@ -174,15 +188,15 @@ export const selectedBy = (
   }
 };
 
-/** What a drag from `press` comes to with the pointer at the canvas point `now`, `inside` the pane or not. */
+/** What a drag from `press` comes to with the pointer at the canvas point `now`, where it would be `accepted` or not. */
 export const previewOf = (
   canvas: Canvas,
   { drag, start }: DragPress,
   now: Point,
-  inside: boolean,
+  accepted: boolean,
 ): DragPreview => {
   const by = { x: now.x - start.x, y: now.y - start.y };
-  const none = { target: undefined, accepted: inside };
+  const none = { target: undefined, accepted };
   switch (drag.kind) {
     case "moving": {
       const rects = drag.ids.flatMap((id) => {
@@ -199,14 +213,19 @@ export const previewOf = (
     }
     case "selecting":
       return { ...none, ids: [], rects: [], area: areaBetween(start, now) };
+    case "adding": {
+      const adds = { ...drag.card, rect: rectAround(now, drag.card.rect) };
+      const rects = [{ id: adds.id, rect: adds.rect }];
+      return { ...none, ids: drag.ids, rects, adds, area: undefined };
+    }
     default:
       return unreachable(drag);
   }
 };
 
-/** `canvas` as it is drawn during a drag: with what is dragged where it would come to, all else the same objects. */
-export const canvasWith = (canvas: Canvas, { rects }: DragPreview): Canvas => {
-  if (rects.length === 0) return canvas;
+/** `canvas` as it is drawn during a drag: with what is dragged where it would come to, all else the same objects; without what is to be added, which is on it only once let go. */
+export const canvasWith = (canvas: Canvas, { rects, adds }: DragPreview): Canvas => {
+  if (rects.length === 0 || adds !== undefined) return canvas;
   const places = new Map(rects.map(({ id, rect }) => [id, rect]));
   return {
     ...canvas,
@@ -218,5 +237,7 @@ export const canvasWith = (canvas: Canvas, { rects }: DragPreview): Canvas => {
 };
 
 /** The edits that make a preview so. */
-export const editsOf = ({ rects }: DragPreview): readonly CanvasEdit[] =>
-  rects.map(({ id, rect }) => ({ type: "changeNode", id, to: { rect } }));
+export const editsOf = ({ rects, adds }: DragPreview): readonly CanvasEdit[] =>
+  adds === undefined
+    ? rects.map(({ id, rect }) => ({ type: "changeNode", id, to: { rect } }))
+    : [{ type: "addNode", node: adds }];

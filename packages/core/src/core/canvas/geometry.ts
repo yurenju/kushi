@@ -10,6 +10,14 @@ export const centerOf = ({ x, y, width, height }: Rect): Point => ({
   y: y + height / 2,
 });
 
+/** The area of `size` with its middle at `middle`, starting at a whole pixel. */
+export const rectAround = ({ x, y }: Point, { width, height }: Size): Rect => ({
+  x: Math.round(x - width / 2),
+  y: Math.round(y - height / 2),
+  width,
+  height,
+});
+
 export const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
 
 export const contains = (rect: Rect, { x, y }: Point): boolean =>

@@ -61,7 +61,7 @@
   },
   "weakAbout": {
     "from": "Passkeys marked “Weaker” use a 256-bit curve. Register a stronger passkey later, then revoke the weaker one.",
-    "text": "「弱め」と表示されたパスキーは 256 ビットの曲線を使用しています。いずれ、より強いパスキーを登録してから取り消してください。"
+    "text": "「弱め」と表示されたパスキーは 256 ビットの曲線を使用しています。いずれ、より強いパスキーを登録し、「弱め」のパスキーを取り消してください。"
   },
   "passkeyUsed": {
     "from": "Registered {created} · Last sign-in {used}",

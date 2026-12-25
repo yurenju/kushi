@@ -89,7 +89,9 @@ test("the task page in English: dates, counts and statuses, Cancelled apart from
   await menuOf("Trip", "Menu for this task");
   expect(itemsShown()).toEqual(["Mark as cancelled", "Move under…", "Link a folder…", "Delete"]);
   await userEvent.click(page.getByRole("menuitem", { name: "Mark as cancelled" }));
-  await expect.element(page.getByRole("dialog", { name: "Cancel “Trip”?" })).toBeVisible();
+  await expect
+    .element(page.getByRole("dialog", { name: "Mark “Trip” as cancelled?" }))
+    .toBeVisible();
   await expect.element(page.getByText("It has 1 unfinished subtask.")).toBeVisible();
   expect(answers()).toEqual(["Cancel only this one", "Cancel them all"]);
   expect(await otherLanguageIn("dialog[open]")).toEqual([]);

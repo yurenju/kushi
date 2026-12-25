@@ -64,7 +64,7 @@
 | 改名                       | rename                    | 名前を変更               |
 | 本機模式                   | local mode                | ローカルモード           |
 | 標記問題                   | mark a problem            | 問題を記録               |
-| 診斷檔                     | diagnostics file          | 診断ファイル             |
+| 診斷檔                     | diagnostic file           | 診断ファイル             |
 
 ## 語氣
 

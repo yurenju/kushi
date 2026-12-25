@@ -24,6 +24,6 @@ export const commandMenuMessages = defineMessages("command-menu", {
   zoomOut: { about: "aria-label and tooltip of a canvas’s button −", en: "Zoom out" },
   zoomToFit: {
     about: "aria-label and tooltip of a canvas’s button that zooms so that all of it is in sight",
-    en: "Show everything",
+    en: "Show all",
   },
 });

@@ -77,7 +77,7 @@
   },
   "keyExpiry": {
     "from": "The expiration has to be the end of a day, or not set.",
-    "text": "期限は、ある日の終わりにするか、設定しないでください。"
+    "text": "期限は、その日の終わりの時刻にするか、未設定にしてください。"
   },
   "keyReach": {
     "from": "The reach is a whole vault, a folder or a single file.",

@@ -424,18 +424,6 @@ export const syncMirror = async (
     taken.add(copy);
     return copy;
   };
-  /**
-   * The conflict copy of the file at `path` that has its content, `hash`,
-   * already: one an earlier sync made before it was cut short, whatever the
-   * language it was named in.
-   */
-  const copyMadeBefore = (path: NotePath, hash: ContentHash): NotePath | undefined => {
-    for (const [raw, other] of localFiles) {
-      const copy = other === hash ? toPath(raw) : undefined;
-      if (copy !== undefined && isConflictCopyPath(copy, path)) return copy;
-    }
-    return undefined;
-  };
   /** Local paths by lower case, to see case clashes on a case-insensitive file system. */
   const lowerCased = new Set<string>(
     [...localFiles.keys(), ...localFolders].map((path) => path.toLowerCase()),
@@ -567,15 +555,6 @@ export const syncMirror = async (
       }
       const content = read.value;
       const hash = sha256Hex(content);
-      const before = copyMadeBefore(path, hash);
-      if (before !== undefined) {
-        const there = yield* soft(await local.read(before));
-        if (there._tag === "Ok" && sha256Hex(there.value) === hash) {
-          const fetched = yield* await download(path, remoteFile, hash);
-          if (fetched === "localChanged") skip(path, "changedDuringSync");
-          return;
-        }
-      }
       const copy = plannedCopies.get(path) ?? pickCopyPath(path);
       const keptLocally = yield* soft(await local.write(copy, content, undefined));
       if (keptLocally._tag === "Err") {
@@ -783,12 +762,6 @@ export const syncMirror = async (
     }
   }
   for (const { path, hash } of inConflict.toSorted((a, b) => byPath(a.path, b.path))) {
-    const before = copyMadeBefore(path, hash);
-    if (before !== undefined) {
-      // It goes to the server as any new file, logged as the copy it is.
-      if (!remoteFiles.has(before)) unsentCopies.set(before, path);
-      continue;
-    }
     const copy = pickCopyPath(path);
     plannedCopies.set(path, copy);
     record.intend({ raw: copy, hash });

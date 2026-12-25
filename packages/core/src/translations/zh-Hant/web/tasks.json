@@ -236,7 +236,7 @@
     "text": "完成「{title}」？"
   },
   "cancelQuestion": {
-    "from": "Cancel “{title}”?",
+    "from": "Mark “{title}” as cancelled?",
     "text": "取消「{title}」？"
   },
   "openBelow": {
@@ -253,7 +253,7 @@
     "text": "只完成這一個"
   },
   "finishCancelsBelow": {
-    "from": "Cancel its subtasks",
+    "from": "Finish and cancel subtasks",
     "text": "一起取消"
   },
   "finishAll": {

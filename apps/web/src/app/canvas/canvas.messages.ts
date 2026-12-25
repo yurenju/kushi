@@ -178,7 +178,7 @@ export const canvasMessages = defineMessages("canvas", {
   },
   makeGroup: {
     about: "Button and menu item: puts a group around the selected cards",
-    en: "Make a group",
+    en: "Group",
   },
   startHere: {
     about:

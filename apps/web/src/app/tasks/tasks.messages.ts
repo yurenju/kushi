@@ -191,7 +191,7 @@ export const tasksMessages = defineMessages("tasks", {
   cancelQuestion: {
     about:
       "Title of the question when a task with subtasks to do is marked as cancelled. {title}: the task's title",
-    en: "Cancel “{title}”?",
+    en: "Mark “{title}” as cancelled?",
   },
   openBelow: {
     about: "Text of that question. count: how many tasks under it are still to do",
@@ -203,7 +203,7 @@ export const tasksMessages = defineMessages("tasks", {
   },
   finishCancelsBelow: {
     about: "Answer: the task is done, and its unfinished subtasks are cancelled",
-    en: "Cancel its subtasks",
+    en: "Finish and cancel subtasks",
   },
   finishAll: {
     about: "Answer: the task and its unfinished subtasks are done",

@@ -55,6 +55,12 @@ export const longDate = (day: Day, today: Day): string =>
     }),
   );
 
+/** The time of day in this device's time zone; Chinese has it by 24 hours, as it does everywhere in Kushi: 「15:04」. */
+export const timeOfDay = (at: Date): string =>
+  isChinese()
+    ? t.date(at, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    : t.date(at, { timeStyle: "short" });
+
 /** The month `month` (`YYYY-MM`), as a calendar is headed: 「2026 年 12 月」. */
 export const monthName = (month: string): string =>
   spaced(written(`${month}-01`, { year: "numeric", month: "long" }));

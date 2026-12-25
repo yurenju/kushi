@@ -129,7 +129,7 @@
   },
   "removeFromCanvas": {
     "from": "Canvas: remove from the canvas",
-    "text": "キャンバス：キャンバスから取り除く"
+    "text": "キャンバス：キャンバスから外す"
   },
   "zoomIn": {
     "from": "Canvas: zoom in",
@@ -140,7 +140,7 @@
     "text": "キャンバス：縮小"
   },
   "zoomToFit": {
-    "from": "Canvas: show everything",
+    "from": "Canvas: show all",
     "text": "キャンバス：全体を表示"
   }
 }

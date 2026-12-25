@@ -22,6 +22,7 @@ test.each([
     title: "Activity log",
     intro: "What happened in “Notes” in the last 90 days, the same on every device.",
     filters: ["All", "Problems only · 0"],
+    time: "9:05 AM",
     heading: "Today · December 10",
     entries: ["Created folder Trip", "Created a.md"],
     device: "Kushi · Chrome on macOS",
@@ -32,6 +33,7 @@ test.each([
     title: "アクティビティログ",
     intro: "「Notes」で過去 90 日間にあったことです。どの端末でも同じ内容です。",
     filters: ["すべて", "問題のみ · 0"],
+    time: "9:05",
     heading: "今日 · 12月10日",
     entries: ["フォルダ Trip を作成しました", "a.md を作成しました"],
     device: "Kushi · macOS の Chrome",
@@ -55,6 +57,13 @@ test.each([
   await expect.poll(() => textsOf(".activity-what")).toEqual(said.entries);
   expect(textsOf(".activity-filter button")).toEqual(said.filters);
   expect(textsOf(".activity-day h2")).toEqual([said.heading]);
+  const times = [...document.querySelectorAll(".activity-time")];
+  expect(times.map((time) => time.textContent)).toEqual([said.time, said.time]);
+  for (const time of times) {
+    const text = document.createRange();
+    text.selectNodeContents(time);
+    expect(text.getClientRects()).toHaveLength(1);
+  }
   expect(textsOf(".activity-actor")).toEqual([said.device, said.device]);
   expect(await otherLanguageIn(".activity-filter, .activity-day")).toEqual([]);
   await userEvent.click(page.getByRole("button", { name: said.filters[1] }));

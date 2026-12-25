@@ -18,7 +18,7 @@ import type {
 } from "@kushi/core/sync/protocol.ts";
 import { sizeLabel } from "../size-text.ts";
 import { t } from "../../lib/i18n/index.ts";
-import { longDate } from "../days/day-text.ts";
+import { longDate, timeOfDay } from "../days/day-text.ts";
 import { activityMessages as messages } from "./activity.messages.ts";
 
 /** A piece of an entry's sentence: text, a path that opens its file, or 任務, which opens the task page. */
@@ -104,9 +104,6 @@ const dayHeading = (day: Day, today: Day): string => {
   const date = longDate(day, today);
   return near === undefined ? date : t(messages[near], { date });
 };
-
-const timeLabel = (date: Date): string =>
-  `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 
 /** Who made a change, as the log names them. */
 const actorLabel = ({ kind, name }: ActivityActor): string => {
@@ -266,8 +263,8 @@ const told = (entry: ActivityEntry, now: Date, vaultName: string): Told => {
       const sentence = sentenceOf(messages.changed, { path: file(event.path) });
       if (event.reason === "renameLinks") return { sentence, detail: t(messages.changedByRename) };
       // Saves merged into one entry tell the time they span.
-      const since = entry.since === undefined ? undefined : timeLabel(new Date(entry.since));
-      const until = timeLabel(new Date(entry.at));
+      const since = entry.since === undefined ? undefined : timeOfDay(new Date(entry.since));
+      const until = timeOfDay(new Date(entry.at));
       return since === undefined || since === until
         ? { sentence }
         : { sentence, detail: `${since}–${until}` };
@@ -318,7 +315,7 @@ export const daysOf = (
     const { sentence, detail, list } = told(entry, now, vaultName);
     const view: EntryView = {
       id: entry.id,
-      time: timeLabel(date),
+      time: timeOfDay(date),
       sentence: spaced(sentence),
       ...(detail === undefined ? {} : { detail }),
       ...(list === undefined ? {} : { list }),
@@ -406,7 +403,7 @@ const summed = ({ event }: ActivityEntry): string => {
 export const latestSummary = (entry: ActivityEntry, now: Date): string => {
   const at = new Date(entry.at);
   const [day, today] = [localDay(at), localDay(now)];
-  const said = { time: timeLabel(at), what: summed(entry) };
+  const said = { time: timeOfDay(at), what: summed(entry) };
   const near = nearDay(day, today);
   if (near === "today") return t(messages.latest, said);
   return near === "yesterday"

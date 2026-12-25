@@ -90,7 +90,7 @@
   },
   "draftDate": {
     "from": "Date: {day}",
-    "text": "日付: {day}"
+    "text": "日付：{day}"
   },
   "chooseDate": {
     "from": "Choose a date…",
@@ -229,14 +229,14 @@
   },
   "belongsTo": {
     "from": "Under “{path}”, open",
-    "text": "「{path}」の下、開く"
+    "text": "「{path}」のサブタスク、親タスクを開く"
   },
   "finishQuestion": {
     "from": "Finish “{title}”?",
     "text": "「{title}」を完了しますか？"
   },
   "cancelQuestion": {
-    "from": "Cancel “{title}”?",
+    "from": "Mark “{title}” as cancelled?",
     "text": "「{title}」をキャンセル済みにしますか？"
   },
   "openBelow": {
@@ -253,8 +253,8 @@
     "text": "これだけ完了"
   },
   "finishCancelsBelow": {
-    "from": "Cancel its subtasks",
-    "text": "サブタスクはキャンセル"
+    "from": "Finish and cancel subtasks",
+    "text": "完了してサブタスクはキャンセル"
   },
   "finishAll": {
     "from": "Finish them all",
@@ -274,7 +274,7 @@
   },
   "moveFilter": {
     "from": "Filter by task title",
-    "text": "タスク名で絞り込み"
+    "text": "タスク名で絞り込む"
   },
   "underNone": {
     "from": "Not under any task",

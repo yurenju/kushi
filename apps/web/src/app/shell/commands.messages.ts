@@ -98,6 +98,6 @@ export const commandMessages = defineMessages("commands", {
   zoomOut: { about: "Command, only on a canvas", en: "Canvas: zoom out" },
   zoomToFit: {
     about: "Command, only on a canvas: zooms so that all of it is in sight",
-    en: "Canvas: show everything",
+    en: "Canvas: show all",
   },
 });

@@ -57,7 +57,7 @@
   },
   "where": {
     "from": "Where to put it",
-    "text": "置き場所"
+    "text": "保存場所"
   },
   "notChosen": {
     "from": "Not chosen yet",
@@ -117,7 +117,7 @@
   },
   "noteFilter": {
     "from": "Filter by note name",
-    "text": "ノート名で絞り込み"
+    "text": "ノート名で絞り込む"
   },
   "newMainNote": {
     "from": "Create a new {file}",
@@ -173,7 +173,7 @@
   },
   "strayWhy": {
     "from": "The task has a description again that isn’t in the main note yet:",
-    "text": "タスクに、まだメインノートにない説明があります:"
+    "text": "タスクに、まだメインノートにない説明があります："
   },
   "moveIn": {
     "from": "Move into main note",

@@ -27,7 +27,7 @@ export const LANGUAGE_PARAMETER = "ui_locales";
 export const SOURCE_LANGUAGE = "en";
 
 /** A language kept in translation files. */
-export type TranslatedLanguage = Exclude<Language, typeof SOURCE_LANGUAGE>;
+type TranslatedLanguage = Exclude<Language, typeof SOURCE_LANGUAGE>;
 
 export const isLanguage = (value: unknown): value is Language =>
   typeof value === "string" && Object.hasOwn(LANGUAGES, value);

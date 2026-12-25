@@ -258,9 +258,9 @@ describe("in other languages", () => {
     expect(day(new Date(2026, 11, 9, 23, 10))?.label).toBe("Yesterday · December 9");
     expect(day(new Date(2025, 11, 2, 8, 5))?.label).toBe("December 2, 2025");
     const write: ActivityEvent = { type: "write", path: notePath("a.md"), reason: "edit" };
-    expect(summary(write)).toBe("Latest: 09:12 · Changed 1 note");
+    expect(summary(write)).toBe("Latest: 9:12 AM · Changed 1 note");
     expect(summary(write, new Date(2026, 11, 2, 8, 5))).toBe(
-      "Latest: December 2, 08:05 · Changed 1 note",
+      "Latest: December 2, 8:05 AM · Changed 1 note",
     );
   });
 
@@ -281,7 +281,7 @@ describe("in other languages", () => {
         path: notePath("a.mp4"),
         reason: { _tag: "ServerFailed", status: 503 },
       }),
-    ).toBe("最新：09:12 ファイル 1 件の同期に失敗しました");
+    ).toBe("最新：9:12 ファイル 1 件の同期に失敗しました");
   });
 });
 

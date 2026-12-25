@@ -9,7 +9,6 @@ export {
   languages,
   matchLanguage,
   SOURCE_LANGUAGE,
-  type TranslatedLanguage,
 } from "./language.ts";
 export {
   defineMessages,

@@ -15,11 +15,12 @@ const load = async (language: Language, areas: readonly string[]): Promise<Loade
   return { language, texts: Object.fromEntries(texts) };
 };
 
-const loaded = new Map<Language, Promise<Loaded>>();
+const loaded = new Map<string, Promise<Loaded>>();
 
 /** What the server shows in `language`, in the `areas` it has. */
 export const serverTexts = (language: Language, areas: readonly string[]): Promise<Loaded> => {
-  const loading = loaded.get(language) ?? load(language, areas);
-  loaded.set(language, loading);
+  const key = [language, ...areas].join(" ");
+  const loading = loaded.get(key) ?? load(language, areas);
+  loaded.set(key, loading);
   return loading;
 };

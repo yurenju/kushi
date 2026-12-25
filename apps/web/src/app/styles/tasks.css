@@ -1050,7 +1050,11 @@
     margin-block-start: var(--space-3);
   }
 
-  /* What the mock-up has under the note's name, before its text. */
+  /* It ends where the text does. */
+  & .subtasks {
+    padding-inline-end: 0;
+  }
+
   & .stray-description {
     margin-block-start: var(--space-4);
   }
@@ -1079,10 +1083,13 @@
   }
 
   & > .note-name {
+    flex: 1;
     margin: 0;
   }
 
   & > .task-more {
+    /* The line it is centred on is in the title's em. */
+    font: inherit;
     margin-block: calc((var(--title-line) - var(--task-more-size)) / 2);
     opacity: 1;
   }
@@ -1136,6 +1143,26 @@
   inline-size: calc(var(--task-box) * 0.5);
   block-size: var(--task-check-stroke);
   background: var(--ink-meta);
+}
+
+/* A phone is narrow: a step is no wider than what is seen of the arrow, which a finger finds from the edge on. */
+@media screen and (width < 720px) {
+  .main-note-top {
+    /* allow-px: a step as on a computer. */
+    --subtask-step: 28px;
+  }
+
+  .task-fold {
+    /* allow-px: as tall as the box of a row there. */
+    block-size: 48px;
+
+    &::after {
+      position: absolute;
+      inset-block: 0;
+      inset-inline: calc(var(--subtask-step) - var(--touch-target)) 0;
+      content: "";
+    }
+  }
 }
 
 /* Under the title, in line with it: the tasks above, and the day. */
@@ -1338,6 +1365,13 @@
 }
 
 /* 連結目錄… (Dialog in docs/design-system.md): a new folder for a task. */
+@media screen and (width < 720px) {
+  /* Typed in: above the keyboard. */
+  .link-folder-dialog:modal {
+    margin-block: var(--space-4) auto;
+  }
+}
+
 .link-folder-label {
   display: block;
   margin: var(--space-3) 0 var(--space-1);
@@ -1364,6 +1398,8 @@
 
   & svg {
     flex: none;
+    inline-size: 16px;
+    block-size: 16px;
   }
 
   & > .link-folder-change {

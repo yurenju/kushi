@@ -13,6 +13,8 @@ import { useMoveTask } from "../tasks/move-task.tsx";
 import { useStatusQuestion } from "../tasks/status-question.tsx";
 import { useTaskStore } from "../tasks/task-store.ts";
 import { DailyTasks } from "../tasks/daily-tasks.tsx";
+import { MainNoteFiles } from "../tasks/main-note-files.tsx";
+import { MainNoteTop } from "../tasks/main-note-top.tsx";
 import { useComingBack } from "./coming-back.ts";
 import { DayNotePlace, type PlaceToSay } from "./day-note-place.tsx";
 import { editAndSave, type NewNote } from "./note-editing.ts";
@@ -60,6 +62,8 @@ export const NoteEditor = (
     readonly name: RefObject<NoteNameHandle | null>;
     /** Called once the note can be typed in. */
     readonly onShown?: () => void;
+    /** The ID of the task whose main note (主筆記) it is: its title is above, not the note's name. */
+    readonly mainNoteOf?: string | undefined;
   } & (
     | { readonly path: NotePath; readonly file: NoteFile; readonly ofDay?: undefined }
     | {
@@ -82,7 +86,7 @@ export const NoteEditor = (
   const [lineTask, setLineTask] = useState<LineTaskChoice>();
   const { ask, question } = useStatusQuestion();
   const { move, choice } = useMoveTask();
-  const { path, file, onShown, ofDay, name } = props;
+  const { path, file, onShown, ofDay, name, mainNoteOf } = props;
   const newNote = ofDay?.newNote;
   const dailyOf = useDailyNoteDay(path);
   const day = ofDay?.day ?? dailyOf;
@@ -149,11 +153,23 @@ export const NoteEditor = (
   const LineTask = usePhoneLayout() ? LineTaskSheet : LineTaskMenu;
   return (
     <>
+      {mainNoteOf !== undefined && path !== undefined && (
+        <MainNoteTop
+          key={mainNoteOf}
+          taskId={mainNoteOf}
+          path={path}
+          clock={clock}
+          nameRef={name}
+        />
+      )}
       {day !== undefined && <DailyTasks day={day} clock={clock} />}
       {ofDay?.said !== undefined && (
         <DayNotePlace day={ofDay.day} place={ofDay.said} made={ofDay.madeAt !== undefined} />
       )}
       {path !== undefined && <div ref={host} className="note-text-host" />}
+      {mainNoteOf !== undefined && path !== undefined && (
+        <MainNoteFiles path={path} clock={clock} />
+      )}
       {lineTask !== undefined && (
         <LineTask
           choice={lineTask}

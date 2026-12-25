@@ -8,4 +8,5 @@ export {
   type NoteListFile,
   type NoteListing,
   type Subfolder,
+  timeText,
 } from "./note-list.ts";

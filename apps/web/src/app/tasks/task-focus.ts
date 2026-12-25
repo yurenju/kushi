@@ -26,7 +26,7 @@ export const boxesBeside = (rowId: string): readonly Element[] => {
  */
 export const focusOnTasks = (targets: readonly Element[]): void => {
   if (hasFocusOnScreen()) return;
-  const heading = document.querySelector(".task-page h1, .daily-tasks h2");
+  const heading = document.querySelector(".task-page h1, .main-note-top h1, .daily-tasks h2");
   const element = targets.find(({ isConnected }) => isConnected) ?? heading;
   if (element instanceof HTMLElement) focusAndShow(element);
 };

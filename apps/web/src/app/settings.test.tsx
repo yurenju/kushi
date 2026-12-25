@@ -162,7 +162,8 @@ describe("外觀", () => {
     await expect.element(theme("深色")).toBeChecked();
     expect(paper()).toBe(DARK_PAPER);
     await userEvent.keyboard("{Tab}");
-    expect(document.activeElement?.closest('[role="radiogroup"]')).toBeNull();
+    const group = theme("深色").element().closest('[role="radiogroup"]') ?? panic("no group");
+    expect(group.contains(document.activeElement)).toBe(false);
   });
 });
 
@@ -228,6 +229,54 @@ describe("關於", () => {
   });
 });
 
+describe("操作方式", () => {
+  const pointing = (name: string) =>
+    page.getByRole("radiogroup", { name: "操作方式" }).getByRole("radio", { name, exact: true });
+  const choose = (name: string) => userEvent.click(pointing(name));
+  const height = () =>
+    (document.querySelector(".sidebar-entry") ?? panic("no entry")).getBoundingClientRect().height;
+  /** What the browser tells this tab once another one has stored `choice`. */
+  const storedElsewhere = (choice: "touch" | "mouse" | null) => {
+    if (choice === null) localStorage.removeItem("kushi-pointing");
+    else localStorage.setItem("kushi-pointing", choice);
+    window.dispatchEvent(new StorageEvent("storage", { key: "kushi-pointing", newValue: choice }));
+  };
+  afterEach(() => storedElsewhere(null));
+
+  test("觸控 makes what is tapped large at once, and is kept; 自動 follows the browser again", async () => {
+    await renderApp("/settings", onThisComputer());
+    await expect.element(pointing("自動")).toBeChecked();
+    expect(height()).toBeLessThan(44);
+    await choose("觸控");
+    await expect.element(pointing("觸控")).toBeChecked();
+    await expect.poll(height).toBeGreaterThanOrEqual(44);
+    expect(localStorage.getItem("kushi-pointing")).toBe("touch");
+    unmountApps();
+    await renderApp("/settings", onThisComputer());
+    await expect.element(pointing("觸控")).toBeChecked();
+    expect(height()).toBeGreaterThanOrEqual(44);
+    await choose("自動");
+    await expect.poll(height).toBeLessThan(44);
+    expect(localStorage.getItem("kushi-pointing")).toBeNull();
+  });
+
+  test.runIf(inChromium)("滑鼠 keeps the usual sizes on a touch screen", async () => {
+    await emulateTouchScreen();
+    await renderApp("/settings", onThisComputer());
+    expect(height()).toBeGreaterThanOrEqual(44);
+    await choose("滑鼠");
+    await expect.poll(height).toBeLessThan(44);
+  });
+
+  test("chosen in another tab, applies in this one too", async () => {
+    await renderApp("/settings", onThisComputer());
+    await expect.element(pointing("自動")).toBeChecked();
+    storedElsewhere("touch");
+    await expect.element(pointing("觸控")).toBeChecked();
+    await expect.poll(height).toBeGreaterThanOrEqual(44);
+  });
+});
+
 describe("what is there", () => {
   const sections = () => textsOf(".settings-page h2");
   const rows = () => textsOf(".settings-page h3");
@@ -243,6 +292,7 @@ describe("what is there", () => {
       "放在哪裡",
       "主筆記的範本",
       "外觀",
+      "操作方式",
       "語言",
       "離線存取",
       "帳號",
@@ -262,6 +312,7 @@ describe("what is there", () => {
       "放在哪裡",
       "主筆記的範本",
       "外觀",
+      "操作方式",
       "語言",
       "版本",
     ]);
@@ -296,8 +347,8 @@ describe("in the phone layout", () => {
     const toTap = [
       ...document.querySelectorAll(".settings-page :is(label, button, a), .top-bar-button"),
     ];
-    // The daily notes' folder, three rules and template, three themes, the language, 離線存取, the account page, 檢查更新, 強制重設 and ‹.
-    expect(toTap).toHaveLength(16);
+    // The daily notes' folder, three rules and template, three themes, three ways to point, the language, 離線存取, the account page, 檢查更新, 強制重設 and ‹.
+    expect(toTap).toHaveLength(19);
     for (const each of toTap) {
       const { width, height } = each.getBoundingClientRect();
       expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);

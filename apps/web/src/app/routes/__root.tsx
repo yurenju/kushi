@@ -20,6 +20,7 @@ import type { AppRouterContext } from "../router.tsx";
 import { noteAddressNow } from "../shell/addresses.ts";
 import { useBackCloses } from "../shell/back-closes.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
+import { useTouchSizes } from "../shell/touch-screen.ts";
 import { useVisibleArea } from "../shell/visible-area.ts";
 import { VaultShell } from "../shell/vault-shell.tsx";
 import type { Startup } from "../startup.ts";
@@ -317,6 +318,7 @@ const Workspace = () => {
   const ready = state._tag === "Ready" ? state : undefined;
   const autosaves = ready?.autosaves;
   useVisibleArea();
+  useTouchSizes();
   useSaveOnLeaving(autosaves);
   useCheckOnComingBack(ready?.comingBack);
   useRecentListed(ready?.listing, ready?.recentNotes);

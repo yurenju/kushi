@@ -161,7 +161,7 @@
     outline-offset: -2px;
   }
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     opacity: 1;
   }
 }
@@ -304,7 +304,7 @@
   }
 
   /* A finger leaves :hover behind once it is lifted. */
-  @media (hover: hover) {
+  :where(:root:not([data-touch])) & {
     &:hover::after {
       background: var(--line-strong);
     }
@@ -1224,7 +1224,7 @@
     block-size: 14px;
   }
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     inline-size: var(--touch-target);
     block-size: var(--touch-target);
     margin-block: calc((1lh - var(--touch-target)) / 2);

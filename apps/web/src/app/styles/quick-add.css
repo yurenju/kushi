@@ -34,7 +34,7 @@
   color: var(--ink-meta);
 
   /* The keyboard on the screen has its own word for it. */
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     display: none;
   }
 }

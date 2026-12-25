@@ -159,6 +159,26 @@
     "from": "Dark",
     "text": "ダーク"
   },
+  "pointing": {
+    "from": "Input",
+    "text": "操作方法"
+  },
+  "pointingAbout": {
+    "from": "Buttons and text are larger for touch. “Automatic” goes by what the browser says, which may be touch even with a mouse connected to a touchscreen.",
+    "text": "タッチではボタンと文字が大きくなります。「自動」はブラウザの判定に従うため、タッチスクリーンにマウスをつないでもタッチと判定されることがあります。"
+  },
+  "pointingAuto": {
+    "from": "Automatic",
+    "text": "自動"
+  },
+  "pointingTouch": {
+    "from": "Touch",
+    "text": "タッチ"
+  },
+  "pointingMouse": {
+    "from": "Mouse",
+    "text": "マウス"
+  },
   "offlineAccess": {
     "from": "Offline access",
     "text": "オフラインアクセス"

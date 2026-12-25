@@ -10,6 +10,7 @@ import { RunningVersion } from "../update/running-version.tsx";
 import { accountPageAddress, useRemoteStatus } from "../vault/remote-status.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { DailyNotesSection } from "./daily-notes-section.tsx";
+import { PointingChoices } from "./pointing-choices.tsx";
 import { Row, Section } from "./setting-rows.tsx";
 import { settingsMessages } from "./settings.messages.ts";
 import { SignOutRow } from "./sign-out.tsx";
@@ -30,6 +31,7 @@ export const SettingsPage = () => {
   const remote = useRemoteStatus(vault);
   const changeOfflineAccess = runnable(useCommandActions(), "offlineAccess");
   const themeName = `${ids}-theme`;
+  const pointingName = `${ids}-pointing`;
   const offlineName = `${ids}-offline`;
   const offlineValue = `${ids}-offline-value`;
   const offlineChange = `${ids}-offline-change`;
@@ -44,6 +46,13 @@ export const SettingsPage = () => {
       >
         <Row name={t(settingsMessages.theme)} nameId={themeName}>
           <ThemeChoices labelledBy={themeName} />
+        </Row>
+        <Row
+          name={t(settingsMessages.pointing)}
+          nameId={pointingName}
+          description={t(settingsMessages.pointingAbout)}
+        >
+          <PointingChoices labelledBy={pointingName} />
         </Row>
         <LanguageRow />
         {remote !== undefined && (

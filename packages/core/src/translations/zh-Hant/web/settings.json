@@ -159,6 +159,26 @@
     "from": "Dark",
     "text": "深色"
   },
+  "pointing": {
+    "from": "Input",
+    "text": "操作方式"
+  },
+  "pointingAbout": {
+    "from": "Buttons and text are larger for touch. “Automatic” goes by what the browser says, which may be touch even with a mouse connected to a touchscreen.",
+    "text": "觸控時按鈕和文字比較大。「自動」照瀏覽器說的，觸控螢幕接了滑鼠也可能算成觸控。"
+  },
+  "pointingAuto": {
+    "from": "Automatic",
+    "text": "自動"
+  },
+  "pointingTouch": {
+    "from": "Touch",
+    "text": "觸控"
+  },
+  "pointingMouse": {
+    "from": "Mouse",
+    "text": "滑鼠"
+  },
   "offlineAccess": {
     "from": "Offline access",
     "text": "離線存取"

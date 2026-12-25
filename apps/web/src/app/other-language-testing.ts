@@ -14,16 +14,12 @@ const ATTRIBUTES = [
   "data-offer",
 ];
 
-/** What the editor has wherever one is, for its own tests. */
-const OF_THE_EDITOR = ".kushi-link-suggestions, .kushi-link-preview";
-
 /** Every text in the elements `within` selects, those only read out or shown on hover too. */
 const textsWithin = (within: string): readonly string[] => {
   const roots = document.querySelectorAll(within);
   if (roots.length === 0) return panic(`nothing on the page is ${within}`);
   return [...roots]
     .flatMap((root) => [root, ...root.querySelectorAll("*")])
-    .filter((element) => element.closest(OF_THE_EDITOR) === null)
     .flatMap((element) => [
       ...ATTRIBUTES.flatMap((name) => element.getAttribute(name) ?? []),
       ...[...element.childNodes].flatMap((node) =>

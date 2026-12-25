@@ -383,7 +383,7 @@
  * inside it. It takes the callout's own padding first, so the title stays
  * where it was.
  */
-@media (pointer: coarse) {
+:where(:root[data-touch]) {
   .kushi-callout:has(> .kushi-callout-toggle) > .kushi-line[data-kind="callout-title"] {
     border-block: round(up, max(0px, (var(--touch-target) - 1lh) / 2), 1px) solid transparent;
     margin-block-start: calc(-1 * var(--space-2));
@@ -612,7 +612,7 @@
   visibility: visible;
 }
 
-@media (hover: hover) {
+:where(:root:not([data-touch])) {
   .kushi-line:hover > .kushi-task-tag:not([data-text])::before {
     visibility: visible;
   }
@@ -623,7 +623,7 @@
 }
 
 /* As much to tap as touch-target, over the text around it but under the other tags. */
-@media (pointer: coarse) {
+:where(:root[data-touch]) {
   .kushi-task-tag[data-text] {
     position: relative;
   }

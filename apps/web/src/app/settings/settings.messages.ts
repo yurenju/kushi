@@ -138,6 +138,21 @@ export const settingsMessages = defineMessages("settings", {
   },
   themeLight: { about: "A choice of the setting Appearance", en: "Light" },
   themeDark: { about: "A choice of the setting Appearance", en: "Dark" },
+  pointing: {
+    about:
+      "Name of a setting: what the person mostly uses this device with, a finger or a mouse. Buttons and text take their size from it",
+    en: "Input",
+  },
+  pointingAbout: {
+    about: "Under that name. “Automatic” is the first choice, as it is written there",
+    en: "Buttons and text are larger for touch. “Automatic” goes by what the browser says, which may be touch even with a mouse connected to a touchscreen.",
+  },
+  pointingAuto: {
+    about: "A choice of the setting Input, beside Touch and Mouse; short, on one line",
+    en: "Automatic",
+  },
+  pointingTouch: { about: "A choice of the setting Input: a finger on the screen", en: "Touch" },
+  pointingMouse: { about: "A choice of the setting Input", en: "Mouse" },
   offlineAccess: {
     about: "Name of a setting: how much of the vault is kept on the device",
     en: "Offline access",

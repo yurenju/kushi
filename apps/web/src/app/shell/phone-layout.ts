@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
  * The phone layout (手機版面, MobileShell in docs/design-system.md) is for a
  * window narrower than `compact-width`; CSS asks with the same query. On the
  * screen only: a narrow sheet of paper is not a phone. Touch sizes are asked
- * for apart, with `pointer: coarse`, in CSS.
+ * for apart, with `data-touch` (touch-screen.ts), in CSS.
  */
 const query = matchMedia("screen and (width < 720px)");
 

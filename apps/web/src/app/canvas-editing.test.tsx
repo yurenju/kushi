@@ -15,6 +15,7 @@ import {
   paletteRows,
   runInPalette,
   showOnPhone,
+  touchDrag,
   unmountApps,
 } from "./testing.tsx";
 
@@ -436,23 +437,38 @@ describe("a new canvas", () => {
     await expect.poll(() => addressOf(router)).toBe("/n/未命名 2.canvas");
   });
 
-  test.runIf(inChromium)(
-    "is not offered on a touch screen, however wide, as none is edited there",
-    async () => {
-      await emulateTouchScreen();
-      await open();
-      expect(canvasSnapshot().allowed).toBe("none");
-      await userEvent.click(page.getByRole("treeitem", { name: "札記" }), { button: "right" });
-      await expect.element(page.getByRole("menuitem", { name: "新增筆記" })).toBeVisible();
-      await expect
-        .element(page.getByRole("menuitem", { name: "新增 Canvas" }))
-        .not.toBeInTheDocument();
-      await press("{Escape}");
-      await openCommandPalette();
-      await expect.poll(paletteRows).toContain("新增筆記");
-      expect(paletteRows()).not.toContain("新增 Canvas");
-    },
-  );
+  test.runIf(inChromium)("is offered on a touch screen too, and edited with a mouse", async () => {
+    await emulateTouchScreen();
+    const { router } = await open();
+    expect(canvasSnapshot().allowed).toBe("all");
+    await mouse.drag(middleOf("甲"), by("甲", 40, 40));
+    await expect.poll(() => canvasSnapshot().canUndo).toBe(true);
+    await openCommandPalette();
+    await expect.poll(paletteRows).toContain("新增 Canvas");
+    await press("{Escape}");
+    await userEvent.click(page.getByRole("treeitem", { name: "札記" }), { button: "right" });
+    await userEvent.click(page.getByRole("menuitem", { name: "新增 Canvas" }));
+    await expect.poll(() => addressOf(router)).toBe("/n/札記/未命名.canvas");
+  });
+
+  test("is not offered in the phone layout, as none is edited there", async () => {
+    await showOnPhone();
+    await open();
+    await openCommandPalette();
+    await expect.poll(paletteRows).toContain("新增筆記");
+    expect(paletteRows()).not.toContain("新增 Canvas");
+  });
+});
+
+test.runIf(inChromium)("a finger's drag moves the view, and no card", async () => {
+  await emulateTouchScreen();
+  const { vault } = await open();
+  const { view } = canvasSnapshot();
+  await touchDrag(middleOf("甲"), by("甲", 40, 40));
+  await settled();
+  expect(canvasSnapshot().view).not.toEqual(view);
+  expect(canvasSnapshot()).toMatchObject({ allowed: "all", canUndo: false, unsaved: false });
+  expect(fileOf(vault)).toBe(BOARD);
 });
 
 describe("only looked at", () => {

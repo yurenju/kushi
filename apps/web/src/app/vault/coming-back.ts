@@ -16,6 +16,11 @@ export type ComingBack = {
    * done, another is skipped rather than queued.
    */
   readonly run: () => Promise<void>;
+  /**
+   * `run`, of all that is there now: after the one in progress, which may have read a file before
+   * what was just written there.
+   */
+  readonly runAfresh: () => Promise<void>;
   /** Adds a check of the file tree. Returns a function that removes it. */
   readonly checkTree: (check: ComingBackCheck) => () => void;
   /** Adds a check of an open note. Returns a function that removes it. */
@@ -25,23 +30,30 @@ export type ComingBack = {
 export const createComingBack = (): ComingBack => {
   const treeChecks = new Set<ComingBackCheck>();
   const noteChecks = new Set<ComingBackCheck>();
-  let running = false;
+  let running: Promise<void> | undefined;
   const add = (checks: Set<ComingBackCheck>) => (check: ComingBackCheck) => {
     checks.add(check);
     return () => checks.delete(check);
   };
+  const run = async () => {
+    if (running !== undefined) return undefined;
+    const checkAll = async () => {
+      await Promise.all([...treeChecks].map((check) => check()));
+      await Promise.all([...noteChecks].map((check) => check()));
+    };
+    // A defect in a check still surfaces, but never stops later comings back.
+    running = checkAll().finally(() => {
+      running = undefined;
+    });
+    return running;
+  };
   return {
-    run: async () => {
-      if (running) return undefined;
-      running = true;
-      const checkAll = async () => {
-        await Promise.all([...treeChecks].map((check) => check()));
-        await Promise.all([...noteChecks].map((check) => check()));
-      };
-      // A defect in a check still surfaces, but never stops later comings back.
-      return checkAll().finally(() => {
-        running = false;
-      });
+    run,
+    runAfresh: async () => {
+      // Its defects are for whoever ran it.
+      await Promise.allSettled([running]);
+      // One begun since then has what is there now, too.
+      return running ?? run();
     },
     checkTree: add(treeChecks),
     checkNote: add(noteChecks),

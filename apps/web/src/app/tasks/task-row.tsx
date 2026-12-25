@@ -183,7 +183,12 @@ export const ParentsOf = (props: TaskListProps & { readonly above: readonly Task
   return (
     <TaskParents
       above={above}
-      onGoTo={() => (mainNote === undefined ? onGoTo(above) : folders.onOpen(mainNote))}
+      onGoTo={() => {
+        // Not kept, what is typed would go with the page.
+        if (!props.editing.keepTyped()) return;
+        if (mainNote === undefined) onGoTo(above);
+        else folders.onOpen(mainNote);
+      }}
     />
   );
 };
@@ -319,6 +324,7 @@ const WideRow = (props: TaskRowProps) => {
           task={task}
           editable={editable}
           onEdit={() => editing.start(task, within, "description")}
+          onOpenLink={editing.keepTyped}
         />
       )}
       {open && (
@@ -356,6 +362,8 @@ const DescriptionShown = (props: {
   readonly task: Task;
   readonly editable: boolean;
   readonly onEdit: () => void;
+  /** As `TaskDescription` has it, of what is typed in the subtask. */
+  readonly onOpenLink: () => boolean;
 }) => (
   // The editor in it takes the keyboard's focus, which is as good as the press.
   <div
@@ -375,7 +383,7 @@ const DescriptionShown = (props: {
       onType={() => {}}
       onFocus={props.onEdit}
       onEscape={() => {}}
-      onOpenLink={() => true}
+      onOpenLink={props.onOpenLink}
     />
   </div>
 );

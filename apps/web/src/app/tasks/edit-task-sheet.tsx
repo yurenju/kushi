@@ -131,7 +131,10 @@ const EditTask = (
       {state !== undefined && (
         <FolderNotice
           state={state}
-          onOpen={(mainNote) => choose(() => folders.onOpen(mainNote))}
+          onOpen={(mainNote) => {
+            // Not kept, what is typed stays here: it would go with the page.
+            if (editing.keepTyped()) choose(() => folders.onOpen(mainNote));
+          }}
           onLink={
             off === undefined
               ? (folder) => choose((now) => folders.onLink(now, within, folder))

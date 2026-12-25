@@ -128,7 +128,7 @@ export const createTasksOfNote = (options: {
 
   /** Deletes the task `id` and those below it, its line being linked to it no more. */
   const remove = (id: string): Removal | undefined => {
-    const removal = removeTask(store, id);
+    const removal = removeTask(store, notices, id);
     // Nothing deleted, nothing for undo to bring back.
     if (removal === undefined) removals.delete(id);
     else removals.set(id, removal);

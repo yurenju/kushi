@@ -70,7 +70,10 @@ export const LinkFolderDialogs = (props: {
   const [typed, setTyped] = useState<string>();
   const newFolder = () => setStep({ _tag: "NewFolder" });
   const make = (folder: NotePath) =>
-    onEnd({ mainNote: childPath(folder, mainNoteName), make: { template } });
+    onEnd({
+      mainNote: childPath(folder, mainNoteName),
+      make: { template, isNewFolder: step._tag === "NewFolder" },
+    });
   switch (step._tag) {
     case "NewFolder":
       return (
@@ -251,7 +254,9 @@ const FolderDialog = (props: {
       kind="目錄"
       title={`「${task.title}」要連結哪個目錄？`}
       choices={(folders ?? []).map((path) => {
-        const other = linked.linkedTo(path).find(({ id }) => id !== task.id);
+        // Two devices may have linked it to two tasks: it is the first one's (ADR 0023).
+        const [first] = linked.linkedTo(path);
+        const other = first?.id === task.id ? undefined : first;
         const isCurrent = task.folder !== null && nfc(path) === nfc(task.folder);
         return {
           path,
@@ -282,6 +287,9 @@ const MainNoteDialog = (props: {
   const remote = useRemoteStatus(useVault());
   const listing = useVaultListing();
   const files = useSyncExternalStore(listing.subscribeNoteListFiles, listing.noteListFiles);
+  // They say what a new one starts from.
+  const { off } = useSettingsShown();
+  const notMade = off === undefined ? undefined : (offReason(off) ?? "正在讀取設定…");
   const notes = (files ?? []).flatMap(({ path }) =>
     isNote(path) && nfc(folderOf(path) ?? "") === nfc(folder) ? [path] : [],
   );
@@ -300,7 +308,14 @@ const MainNoteDialog = (props: {
         return {
           found: [
             ...(makesNew
-              ? [{ id: "", value: { _tag: "New" as const }, shows: NEW_MAIN_NOTE }]
+              ? [
+                  {
+                    id: "",
+                    value: { _tag: "New" as const },
+                    shows: NEW_MAIN_NOTE,
+                    problem: notMade,
+                  },
+                ]
               : []),
             ...matching.slice(0, MOST_LISTED).map((path) => ({
               id: path,

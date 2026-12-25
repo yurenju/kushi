@@ -7,6 +7,7 @@ import {
   type TasksFile,
   type TaskStatus,
 } from "@kushi/core/core/tasks/index.ts";
+import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { useNotices } from "../notice/notices.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { deleteTask } from "./delete-task.ts";
@@ -55,7 +56,7 @@ export const useTaskList = (
   const phone = usePhoneLayout();
   const { ask, question } = useStatusQuestion();
   const { move, choice } = useMoveTask();
-  const { link, unlink, openMainNote, dialogs } = useLinkFolder();
+  const { link, unlink, openMainNote, sayBeingLinked, dialogs } = useLinkFolder();
   const stateOf = useFolderStatesNow();
   const { inPlace, setStatus } = useTaskStatus(store, ask);
   const { editing, listed, task: edited } = useTaskEditing(store, tasks, today);
@@ -63,6 +64,7 @@ export const useTaskList = (
   const folded = useFoldedTasks();
   /** `editing.start`, those above a subtask in the row of another shown: folded, they would hide it. */
   const start: typeof editing.start = (task, within, field) => {
+    if (sayBeingLinked(task)) return;
     if (within !== undefined) folded.unfold(subtasks.above(task).map(({ id }) => id));
     editing.start(task, within, field);
   };
@@ -84,6 +86,7 @@ export const useTaskList = (
     if (now !== undefined) move({ ...now, rowId: rowIdOf(task.id, within) });
   };
   const onLink: TaskListProps["folders"]["onLink"] = (task, within, folder) => {
+    if (sayBeingLinked(task)) return;
     const now = finished(task, within);
     if (now !== undefined) link(now, rowIdOf(task.id, within), folder);
   };
@@ -91,7 +94,11 @@ export const useTaskList = (
     const now = finished(task, within);
     if (now !== undefined) unlink(now);
   };
-  const folders = { stateOf, onOpen: openMainNote, onLink, onUnlink };
+  const onOpen = (mainNote: NotePath) => {
+    // Not kept, what is typed in an open row would go with the page.
+    if (editing.keepTyped()) openMainNote(mainNote);
+  };
+  const folders = { stateOf, onOpen, onLink, onUnlink };
   return {
     today,
     listed,

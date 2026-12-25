@@ -363,7 +363,7 @@ describe("on a Kushi server", () => {
     const first = srcOf("a");
     expect(srcOf("b")).toBe(first);
     // The image itself is not downloaded for it.
-    expect(read).toEqual([]);
+    expect(read.filter((path) => !path.startsWith(".kushi/"))).toEqual([]);
     const before = asked.length;
     await visit();
     await expect.poll(() => srcOf("a"), DRAWN).toBe(first);

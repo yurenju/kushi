@@ -3,7 +3,9 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
-import { panic } from "@kushi/core/lib/result/index.ts";
+import { VaultAccessFailed } from "@kushi/core/core/vault/index.ts";
+import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
+import { err, panic } from "@kushi/core/lib/result/index.ts";
 import { openAppOn, storedTask, tasksFileText, vaultOf } from "./tasks/testing.ts";
 import { addressOf, comeBack, textsOf, unmountApps } from "./testing.tsx";
 import { editorText } from "./today-testing.ts";
@@ -36,6 +38,23 @@ describe("the note list", () => {
     expect(textsOf(`[data-note-path="${README}"] .note-list-folder-said`)).toEqual([
       "專案 / 陽台種菜",
     ]);
+  });
+
+  test("has the titles once the tasks, out of reach at first, can be read on coming back", async () => {
+    const memory = vaultWith();
+    let offline = true;
+    const vault: MemoryVault = {
+      ...memory,
+      readNote: async (path) =>
+        offline && path === taskStorePath
+          ? err(new VaultAccessFailed(new Error("offline")))
+          : memory.readNote(path),
+    };
+    await openAppOn(vault, "/");
+    await expect.poll(listed).toContain("README");
+    offline = false;
+    comeBack();
+    await expect.poll(listed).toContain(TITLE);
   });
 
   test("follows the task as it is renamed and unlinked", async () => {

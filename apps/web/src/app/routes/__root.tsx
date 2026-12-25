@@ -261,9 +261,20 @@ const useRecentListed = (
   }, [listing, recentNotes]);
 };
 
-/** Reads the tasks of the open vault as it opens: wherever its files are listed, main notes (主筆記) have their tasks' titles. */
-const useTasksRead = (tasks: TaskStore | undefined) => {
-  useEffect(() => void tasks?.read(), [tasks]);
+/**
+ * Reads the tasks of the open vault as it opens: wherever its files are
+ * listed, main notes (主筆記) have their tasks' titles. Out of reach then,
+ * they are read as the person comes back; `useReadOnComingBack` goes on
+ * once they are.
+ */
+const useTasksRead = (tasks: TaskStore | undefined, comingBack: ComingBack | undefined) => {
+  useEffect(() => {
+    if (tasks === undefined || comingBack === undefined) return undefined;
+    void tasks.read({ quiet: true });
+    return comingBack.checkNote(async () => {
+      if (tasks.getSnapshot().off?._tag === "NotRead") await tasks.read({ quiet: true });
+    });
+  }, [tasks, comingBack]);
 };
 
 /** The bottom-right corner until a vault is open; from then on the settings page has both. */
@@ -307,7 +318,7 @@ const Workspace = () => {
   useCheckOnComingBack(ready?.comingBack);
   useRecentListed(ready?.listing, ready?.recentNotes);
   useListing(ready?.listing, ready?.comingBack, startup);
-  useTasksRead(ready?.tasks);
+  useTasksRead(ready?.tasks, ready?.comingBack);
   useReadOnComingBack(ready?.tasks, ready?.comingBack);
   useReadOnComingBack(ready?.settings, ready?.comingBack);
   useLiveChanges(ready?.capabilities.watch, ready?.comingBack);

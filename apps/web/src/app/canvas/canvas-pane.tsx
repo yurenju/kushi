@@ -33,6 +33,7 @@ import {
   nextNode,
   type Point,
   rectToScreen,
+  resizedByKeys,
   shownArea,
   type View,
 } from "@kushi/core/core/canvas/index.ts";
@@ -60,7 +61,9 @@ import {
   cardOf,
   type ClientPoint,
   heldIn,
+  isForNode,
   isPressed,
+  isResizing,
   keyOf,
   type Modified,
   onScrollbar,
@@ -466,15 +469,18 @@ export const CanvasPane = (props: {
             if (!leaving.current && focusNext(nodeOf(event.target), step)) event.preventDefault();
             return;
           }
-          const key = keyOf(event);
+          const isIdle = store.state().gesture.kind === "idle";
+          const key = keyOf(event, !isIdle);
           if (key === undefined) return;
+          // With nothing to resize, it is the browser's.
+          if (isResizing(key) && resizedByKeys(store.state()) === undefined) return;
           event.preventDefault();
           // In the middle of a gesture it only ends that.
-          if (key === "escape" && gesture.kind === "idle") {
+          if (key === "escape" && isIdle) {
             pane.current?.focus({ preventScroll: true });
             leaving.current = true;
           }
-          act(key, cardOf(event.target), event);
+          act(key, (isForNode(key) ? nodeOf : cardOf)(event.target), event);
         }}
         // Where the canvas is does not change: only `focusNext` brings what it goes to into sight,
         // not the window or a dialog that gives the focus back, nor a press.

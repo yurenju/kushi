@@ -22,6 +22,7 @@ import {
   gripAt,
   movedBy,
   previewOf,
+  resized,
   selectedBy,
 } from "./drags.ts";
 import {
@@ -72,13 +73,19 @@ export type CanvasKey =
   | "end"
   /** Opens the card with the focus. */
   | "open"
-  /** Selects the card with the focus. */
+  /** Selects the card or the group with the focus. */
   | "select"
+  /** Selects it besides what is selected, or takes it out again. */
+  | "toggle"
+  | ResizingKey
   | "zoomIn"
   | "zoomOut"
   /** Shows all of it (看全部). */
   | "fit"
   | EditingKey;
+
+/** The keys that make the only thing selected larger or smaller: its right side or its bottom moves. */
+export type ResizingKey = "wider" | "narrower" | "taller" | "shorter";
 
 /** The keys that edit, or select what is to be edited: nothing where the canvas is only looked at. */
 export type EditingKey = "undo" | "redo" | "selectAll" | "remove";
@@ -128,7 +135,7 @@ export type CanvasEvent =
       /** The card under the pointer whose content is taller than it and scrolls, if one is. */
       readonly scrollable: string | undefined;
     })
-  /** A key pressed on the canvas, or its button; `card` has the focus. */
+  /** A key pressed on the canvas, or its button; `card` has the focus, or for the keys that select, that or a group. */
   | (Told & { readonly type: "key"; readonly key: CanvasKey; readonly card: string | undefined })
   /** The keyboard brought the focus to a card or a group. */
   | { readonly type: "focus"; readonly node: string }
@@ -738,23 +745,63 @@ const arrow = (
   { x, y }: Point,
   { time, held }: Extract<CanvasEvent, { type: "key" }>,
 ): CanvasState => {
-  const { canvas, selected, allowed, view, size } = state;
+  const { canvas, selected, allowed, view } = state;
   if (selected.length === 0 || allowed !== "all" || state.editing === undefined) {
     return withView(state, panBy(view, x * ARROW_STEP, y * ARROW_STEP));
   }
   const far = held.shift ? NUDGE_FAR : NUDGE;
+  const by = { x: x * far, y: y * far };
   const moving = selected.flatMap((id) => nodeById(canvas, id) ?? []);
-  const rects = moving.map(({ rect }) => movedBy(rect, { x: x * far, y: y * far }));
-  const edits = moving.flatMap(({ id }, index): CanvasEdit[] => {
-    const rect = rects[index];
-    return rect === undefined ? [] : [{ type: "changeNode", id, to: { rect } }];
-  });
   // Key after key it is one move, and so one step.
-  const next = withEdits(state, edits, { of: `arrows ${selected.join(" ")}`, time });
-  const [from, to] = [boundsOf(moving.map(({ rect }) => rect)), boundsOf(rects)];
+  const repeated = { of: `arrows ${selected.join(" ")}`, time };
+  return placedByKey(state, moving, (rect) => movedBy(rect, by), repeated);
+};
+
+/** `nodes` each where `placed` has it, by a key: followed there when they were all in sight. */
+const placedByKey = (
+  state: CanvasState,
+  nodes: readonly CanvasNode[],
+  placed: (rect: Rect) => Rect,
+  repeated: Repeated,
+): CanvasState => {
+  const { view, size } = state;
+  const places = nodes.map(({ id, rect }) => ({ id, rect: placed(rect) }));
+  const edits = places.map(({ id, rect }): CanvasEdit => ({
+    type: "changeNode",
+    id,
+    to: { rect },
+  }));
+  const next = withEdits(state, edits, repeated);
+  const from = boundsOf(nodes.map(({ rect }) => rect));
+  const to = boundsOf(places.map(({ rect }) => rect));
   const leaves =
     from !== undefined && to !== undefined && showsAll(view, size, from) && next !== state;
   return leaves ? withView(next, revealing(view, size, to, REVEAL_MARGIN)) : next;
+};
+
+/** What the keys that resize are about: the only thing selected, where it may be changed. */
+export const resizedByKeys = (state: CanvasState): CanvasNode | undefined => {
+  const [id, ...others] = state.selected;
+  if (id === undefined || others.length > 0) return undefined;
+  return state.allowed === "all" && state.editing !== undefined
+    ? nodeById(state.canvas, id)
+    : undefined;
+};
+
+/** How far each key moves the bottom right corner. */
+const STRETCHES: Readonly<Record<ResizingKey, Point>> = {
+  wider: { x: NUDGE, y: 0 },
+  narrower: { x: -NUDGE, y: 0 },
+  taller: { x: 0, y: NUDGE },
+  shorter: { x: 0, y: -NUDGE },
+};
+
+/** The only thing selected a step larger or smaller, as a drag of its bottom right corner would make it. */
+const stretchedBy = (state: CanvasState, key: ResizingKey, time: number): CanvasState => {
+  const node = resizedByKeys(state);
+  if (node === undefined) return state;
+  const repeated = { of: `size ${node.id}`, time };
+  return placedByKey(state, [node], (rect) => resized(rect, "se", STRETCHES[key]), repeated);
 };
 
 /** The last step undone, or done again; nothing can be once a change made elsewhere is in the way. */
@@ -814,6 +861,17 @@ const pressedKey = (
       return card === undefined ? state : { ...state, asks: { open: card } };
     case "select":
       return card === undefined ? state : { ...state, selected: [card] };
+    case "toggle":
+      if (card === undefined) return state;
+      // Where nothing is edited, there is nothing to do with several.
+      return state.allowed === "none" || state.editing === undefined
+        ? { ...state, selected: [card] }
+        : clicked(state, card, time, true);
+    case "wider":
+    case "narrower":
+    case "taller":
+    case "shorter":
+      return state.gesture.kind === "idle" ? stretchedBy(state, key, time) : state;
     case "zoomIn":
       return onWay(state, (view) => zoomAt(view, middle, ZOOM_STEP), time);
     case "zoomOut":

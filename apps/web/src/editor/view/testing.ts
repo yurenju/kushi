@@ -349,6 +349,7 @@ type MouseAction = {
   readonly dx?: number;
   readonly dy?: number;
   readonly modifiers?: readonly MouseModifier[];
+  readonly keepsModifiers?: boolean;
 };
 
 declare module "vitest/browser" {
@@ -387,9 +388,11 @@ export const mouse = {
   click: (x: number, y: number, modifiers: readonly MouseModifier[] = []) =>
     commands.mouse({ type: "click", x, y, modifiers }),
   /**
-   * Presses the left button at `from` holding `modifiers`, moves over `via`
-   * to `to`, `steps` moves for each leg, and releases it there. `before` runs
-   * just before the release, to look at a drag in progress or to call it off.
+   * Presses the left button at `from`, moves over `via` to `to`, `steps`
+   * moves for each leg, and releases it there, holding `modifiers` from
+   * before the press until after the release, as a person does. `before` runs
+   * just before the release, the modifiers still held, to look at a drag in
+   * progress or to call it off.
    * Take the points from what is on screen, never write pixels.
    */
   drag: async (
@@ -407,10 +410,14 @@ export const mouse = {
       readonly modifiers?: readonly MouseModifier[];
     } = {},
   ): Promise<void> => {
-    await mouse.down(from.x, from.y, modifiers);
-    for (const { x, y } of [...via, to]) await mouse.move(x, y, steps);
-    await before?.();
-    await mouse.up(to.x, to.y);
+    await commands.mouse({ type: "down", x: from.x, y: from.y, modifiers, keepsModifiers: true });
+    try {
+      for (const { x, y } of [...via, to]) await mouse.move(x, y, steps);
+      await before?.();
+    } finally {
+      // Whatever `before` found, no button and no key stays down for the next test.
+      await mouse.up(to.x, to.y, modifiers);
+    }
   },
   /** Moves to the point and turns the wheel by `dx`, `dy` pixels, holding `modifiers`. */
   wheel: (x: number, y: number, dx: number, dy: number, modifiers: readonly MouseModifier[] = []) =>

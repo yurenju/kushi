@@ -16,16 +16,6 @@ export const entryMenuMessages = defineMessages("entry-menu", {
   rename: { about: "Menu item", en: "Rename" },
   move: { about: "Menu item: asks for the folder to move it to", en: "Move to…" },
   delete: { about: "Menu item, red: asks before it deletes", en: "Delete" },
-  keyForFolder: {
-    about:
-      "Menu item: opens the server’s page to make a key that lets another service reach this folder",
-    en: "Create an integration key for this folder…",
-  },
-  keyForFile: {
-    about:
-      "Menu item: opens the server’s page to make a key that lets another service reach this file",
-    en: "Create an integration key for this file…",
-  },
   offline: {
     about: "Small print at the end of a menu, why Rename and Move to… are off",
     en: "Can’t rename while offline",
@@ -59,9 +49,5 @@ export const entryMenuMessages = defineMessages("entry-menu", {
   unsyncedInsideSaid: {
     about: "The same as a sentence, in a notice about a folder",
     en: "Can’t rename: some files in it aren’t synced.",
-  },
-  newKeyOffline: {
-    about: "Small print at the end of a menu, why the item for an integration key is off",
-    en: "Can’t create an integration key while offline",
   },
 });

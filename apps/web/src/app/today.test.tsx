@@ -9,6 +9,7 @@ import { createMemoryServerVault } from "@kushi/core/sync/index.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { kushiServerAdapter } from "../adapters/kushi-server-vault.ts";
 import { inChromium } from "../editor/view/testing.ts";
+import { pressDelete } from "./delete-testing.ts";
 import { openAppOn, taskTitles } from "./tasks/testing.ts";
 import {
   addressOf,
@@ -780,4 +781,52 @@ test("over the server's size limit, it says so as for any note, and is made once
   clock.advance(1000);
   await expect.poll(() => addressOf(router)).toBe(`/n/${NOTE}`);
   await expect.poll(notices).toBe("");
+});
+
+describe("a daily note deleted", () => {
+  const deleteOpenNote = async () => {
+    await userEvent.click(page.getByRole("button", { name: "這篇筆記的選單" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "刪除" }));
+    await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "刪除" }));
+  };
+
+  test("leaves its day, with no note yet, to be written again", async () => {
+    const { vault, router, clock } = await openAppOn(diary({ [NOTE]: "寫過了\n" }), `/n/${NOTE}`);
+    await expect.poll(editorText).toBe("寫過了");
+    await deleteOpenNote();
+    await expect.poll(() => addressOf(router)).toBe(DAY);
+    await ready();
+    expect(vault.textOf(NOTE)).toBeUndefined();
+    await typeOn("重寫");
+    clock.advance(1000);
+    await expect.poll(() => vault.textOf(NOTE)).toBe("重寫");
+  });
+
+  test("from the note list, the focus goes on to the next row, not to the day's editor", async () => {
+    const vault = diary({ [NOTE]: "寫過了\n", "別的.md": "別的\n" });
+    const { router } = await openAppOn(vault, `/n/${NOTE}`);
+    await expect.poll(editorText).toBe("寫過了");
+    const row = document.querySelector<HTMLElement>(`[data-note-path="${NOTE}"]`);
+    (row ?? panic("not listed")).focus();
+    await pressDelete();
+    await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "刪除" }));
+    await expect.poll(() => addressOf(router)).toBe(DAY);
+    await expect.element(editor()).toBeVisible();
+    await expect.element(hint()).toBeVisible();
+    expect(document.activeElement?.getAttribute("data-note-path")).toMatch(/\.md$/);
+  });
+
+  test("one made on the day's own page too", async () => {
+    const { vault, router, clock } = await openAppOn(diary(), DAY);
+    await ready();
+    await typeOn("早安");
+    clock.advance(1000);
+    await expect.poll(() => addressOf(router)).toBe(`/n/${NOTE}`);
+    await moveTheMouse();
+    await deleteOpenNote();
+    await expect.poll(() => addressOf(router)).toBe(DAY);
+    await ready();
+    expect(vault.textOf(NOTE)).toBeUndefined();
+    expect(editorText()).toBe("");
+  });
 });

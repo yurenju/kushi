@@ -11,6 +11,9 @@ import { commandMenuTitle } from "./command-title.ts";
 /** A menu item and what it does: a command, or another action. */
 export type ActionItem = MenuListItem & { readonly run?: () => void };
 
+/** The commands in the danger colour, as deleting is in every menu. */
+const DANGEROUS: ReadonlySet<CommandName> = new Set<CommandName>(["deleteNote"]);
+
 /** What every menu button is given, whatever its items are. */
 type MenuButtonLook = {
   /** The button, for who opens something else from an item: the focus goes back to it. */
@@ -112,6 +115,7 @@ export const MenuButton = (
       {
         label: commandMenuTitle(command),
         shortcut: shortcutLabel(command, platform()),
+        danger: DANGEROUS.has(command),
         ...(typeof action === "function" ? { run: action } : { off: action.off }),
       },
     ];

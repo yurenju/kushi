@@ -23,6 +23,7 @@ import type { NoteNameHandle } from "./note-name.tsx";
 import { useRecorder } from "./recording.ts";
 import { useSaving } from "./saving-context.ts";
 import { useDailyNoteDay } from "./use-daily-note-day.ts";
+import { doesFocusStay } from "./focus-stays.ts";
 import { useVault } from "./vault-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
 
@@ -40,13 +41,16 @@ export type NoteOfDay = {
 /**
  * Whether the focus is not to be taken from where it is: where something is
  * typed, on what leads from day to day (`DayNav`), or anywhere the person
- * went since the page opened, when it was on `before`.
+ * went since the page opened, when it was on `before`; or, where it `stays`
+ * (`doesFocusStay`), anywhere at all.
  */
-const focusIsTaken = (before: Element | null): boolean => {
+const focusIsTaken = (before: Element | null, stays: boolean): boolean => {
   const { activeElement: on } = document;
   if (on === null || on === document.body) return false;
   return (
-    on !== before || on.closest("input, textarea, [contenteditable], dialog, .day-nav") !== null
+    stays ||
+    on !== before ||
+    on.closest("input, textarea, [contenteditable], dialog, .day-nav") !== null
   );
 };
 
@@ -129,7 +133,8 @@ export const NoteEditor = (
     if (newNote === undefined) return panic("an editor on neither a note nor a day");
     const close = editAndSave(host.current, { vault, path, newNote }, services);
     // Ready to be written in; on a phone the keyboard would cover the tasks.
-    if (!inPhoneLayout() && !focusIsTaken(focusBefore)) openNotes.get(path)?.focusAtStart();
+    if (!inPhoneLayout() && !focusIsTaken(focusBefore, doesFocusStay(router.history)))
+      openNotes.get(path)?.focusAtStart();
     return close;
   }, [
     vault,

@@ -6,6 +6,8 @@ import type { Vault } from "@kushi/core/core/vault/index.ts";
 import { createMemoryServerVault } from "@kushi/core/sync/index.ts";
 import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
+import { mouse } from "../editor/view/testing.ts";
+import { dialogButton } from "./delete-testing.ts";
 import {
   addressOf,
   openCommandPalette,
@@ -69,11 +71,12 @@ const openNote = async (vault: MemoryVault, path: string, shownText: string) => 
 };
 
 describe("the ⋯ menu of the note open", () => {
-  test("lists 改名、搬移到… and then 列印…", async () => {
+  test("lists 改名、搬移到…, then 列印…, and 刪除 last, in the danger colour", async () => {
     await openNote(walk(), "日記/散步.md", "# 河堤\n");
     await userEvent.click(noteMenuButton());
     await expect.element(item("改名")).toBeVisible();
-    expect(groupsOf(item("改名").element())).toEqual([["改名", "搬移到…"], ["列印…"]]);
+    expect(groupsOf(item("改名").element())).toEqual([["改名", "搬移到…"], ["列印…"], ["刪除"]]);
+    await expect.element(item("刪除")).toHaveAttribute("data-tone", "danger");
   });
 
   test("opens from the keyboard onto 改名, and Esc closes it, back on ⋯", async () => {
@@ -203,7 +206,54 @@ describe("列印… from ⋯", () => {
   });
 });
 
+describe("刪除 from ⋯", () => {
+  test("asks first; 取消 leaves the note open, focus back on ⋯", async () => {
+    const vault = walk();
+    const { router } = await openNote(vault, "想法.md", "# 想法\n");
+    await userEvent.click(noteMenuButton());
+    await userEvent.click(item("刪除"));
+    await expect.element(page.getByRole("dialog", { name: "刪除「想法」？" })).toBeVisible();
+    await userEvent.click(dialogButton("取消"));
+    await expect.element(noteMenuButton()).toHaveFocus();
+    expect(vault.textOf("想法.md")).toBe("# 想法\n");
+    expect(addressOf(router)).toBe("/n/想法.md");
+  });
+
+  test("deletes the note with what was just typed, and asks to pick another", async () => {
+    const vault = walk();
+    const { router } = await openNote(vault, "想法.md", "# 想法\n");
+    await userEvent.click(document.querySelector(".kushi-line") ?? panic("no line"));
+    await userEvent.keyboard("{End}更多");
+    // Back from being immersed, which hides ⋯.
+    await mouse.move(300, 300);
+    await mouse.move(310, 310);
+    await userEvent.click(noteMenuButton());
+    await userEvent.click(item("刪除"));
+    await userEvent.click(dialogButton("刪除"));
+    await expect.element(page.getByText("從左邊選一篇筆記。")).toBeVisible();
+    expect(vault.textOf(".trash/想法.md")).toBe("# 想法更多\n");
+    expect(vault.textOf("想法.md")).toBeUndefined();
+    expect(addressOf(router)).toBe("/");
+    expect(noteMenuButton().query()).toBeNull();
+  });
+
+  test("is not there for a note that is not", async () => {
+    await renderApp("/n/沒有.md", ready(walk()));
+    await expect.element(page.getByRole("heading", { name: "找不到筆記" })).toBeVisible();
+    await userEvent.click(noteMenuButton());
+    await expect.element(item("列印…")).toBeVisible();
+    await expect.poll(() => item("刪除").query()).toBeNull();
+  });
+});
+
 describe("the note's commands in the command palette", () => {
+  test("刪除 does what it does from ⋯", async () => {
+    await openNote(walk(), "日記/散步.md", "# 河堤\n");
+    await openCommandPalette();
+    await userEvent.keyboard("刪除{Enter}");
+    await expect.element(page.getByRole("dialog", { name: "刪除「散步」？" })).toBeVisible();
+  });
+
   test("改名 does what it does from ⋯", async () => {
     await openNote(walk(), "日記/散步.md", "# 河堤\n");
     await openCommandPalette();

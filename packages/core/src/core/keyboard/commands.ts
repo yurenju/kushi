@@ -93,6 +93,7 @@ export const commands = {
   // The note open's, in the top bar's ⋯ (這篇筆記的選單).
   renameNote: {},
   moveNote: {},
+  deleteNote: {},
   // The checkbox or task line the caret is on: opens the choice of a day (#500).
   lineTask: {
     shortcut: {
@@ -156,13 +157,13 @@ export const commands = {
   },
   renameEntry: {
     shortcut: {
-      scope: { component: "fileTree" },
+      scope: { component: "sidebar" },
       keys: { apple: [{ code: "F2" }], other: [{ code: "F2" }] },
     },
   },
   deleteEntry: {
     shortcut: {
-      scope: { component: "fileTree" },
+      scope: { component: "sidebar" },
       keys: { apple: [{ command: true, code: "Backspace" }], other: [{ code: "Delete" }] },
     },
   },

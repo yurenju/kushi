@@ -4,6 +4,8 @@
  * files go there one by one. No link to them is rewritten: they work again
  * once the files are put back.
  */
+import { focusStaysOnRow } from "./focus-stays.ts";
+import { dayOfDailyNote } from "@kushi/core/core/daily-notes/index.ts";
 import { useRouter } from "@tanstack/react-router";
 import {
   FileNotFound,
@@ -38,6 +40,7 @@ import {
   folderAt as folderPath,
 } from "@kushi/core/sync/diagnostics/index.ts";
 import { adapterIn, vaultIn } from "../../adapters/remote-vault.ts";
+import { useVaultSettings } from "../settings/vault-settings.ts";
 import { type Notices, showClosableWarning, useNotices } from "../notice/notices.ts";
 import { noteAddressNow } from "../shell/addresses.ts";
 import { shownName } from "./moving.ts";
@@ -254,7 +257,7 @@ const recordedAs = (error: DeleteFileError | DeleteFolderError) => {
   }
 };
 
-/** What the file tree deletes: the file or the folder at `path`. */
+/** What is deleted: the file or the folder at `path`. */
 export type DeleteTarget = { readonly kind: "file" | "folder"; readonly path: NotePath };
 
 /** Why the folder called `name` was not deleted, or not all of it. */
@@ -293,9 +296,10 @@ const showNotDeleted = (
 };
 
 /**
- * Deletes a file or a folder of the open vault into `trash`, for the file
- * tree. First every change typed is written, so what goes is the latest;
- * the note open deleted, the main area goes back to 「從左邊選一篇筆記。」.
+ * Deletes a file or a folder of the open vault into `trash`, wherever it is
+ * asked for. First every change typed is written, so what goes is the latest;
+ * the note open deleted, the main area goes back to 「從左邊選一篇筆記。」,
+ * or, for the daily note of a day, to that day, with no note yet.
  * The vault is listed again either way, which takes what went off the tree,
  * the note list, the link suggestions and the recent notes, and a notice
  * says how it went. `onGone` is called before the listing once nothing is
@@ -312,14 +316,33 @@ export const useDeleteEntry = (): ((
   const notices = useNotices();
   const router = useRouter();
   const recorder = useRecorder();
+  const settings = useVaultSettings();
   /** The path of the note open now: the person may have opened another meanwhile. */
   const current = (): NotePath | undefined => {
     const path = parseNotePath(noteAddressNow(router) ?? "");
     return path._tag === "Ok" ? path.value : undefined;
   };
   const showNoNote = () => void router.navigate({ to: "/", replace: true });
+  /** The day whose daily note the note at `path` is, if it is one. */
+  const dayOf = (path: NotePath) => {
+    const { dailyNotesFolder, subfolders } = settings.getSnapshot();
+    const files = listing.files()?.targets ?? [];
+    return dayOfDailyNote(
+      path,
+      dailyNotesFolder,
+      subfolders,
+      files.map((file) => file.path),
+    );
+  };
   return async (trash, target, onGone) => {
     const { kind, path } = target;
+    const day = kind === "file" ? dayOf(path) : undefined;
+    /** Whether the day is shown once the vault is listed without its note, which its page would open again before that. */
+    let thenDay = false;
+    const closePage = () => {
+      if (day === undefined) showNoNote();
+      else thenDay = true;
+    };
     const operation = recorder.start("EntryDeleted");
     operation.step("save");
     await autosaves.flush();
@@ -342,7 +365,7 @@ export const useDeleteEntry = (): ((
       closedUnwritten: openNotes.hasUnwritten,
       // At once, not when a whole folder is done: nothing typed there is written any more.
       onDeleted: (file) => {
-        if (current() === file) showNoNote();
+        if (current() === file) closePage();
       },
     };
     const deleted = await (kind === "folder" ? deleteFolder : deleteOneFile)(deleting, path);
@@ -358,10 +381,18 @@ export const useDeleteEntry = (): ((
       const editor = open === undefined ? undefined : openNotes.fileAt(open);
       if (open !== undefined && isWithin(open, path) && editor?.pending() !== true) {
         editor?.deleted();
-        showNoNote();
+        closePage();
       }
     }
     await listing.list();
+    if (thenDay && day !== undefined && current() === path) {
+      void router.navigate({
+        to: "/day/$day",
+        params: { day },
+        replace: true,
+        state: focusStaysOnRow(),
+      });
+    }
     match(deleted, {
       Ok: () => {
         notices.dismiss(`not-deleted:${path}`);

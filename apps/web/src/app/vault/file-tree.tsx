@@ -28,7 +28,7 @@ import { ChevronRightIcon } from "../icons.tsx";
 import { reasonLabel } from "../shell/sync-state.ts";
 import { LinkedTaskButton } from "../tasks/linked-task-button.tsx";
 import { type LinkedTaskOf, useLinkedTaskOf } from "../tasks/linked-tasks.ts";
-import { useMenuOnRelease } from "../shell/point-menu.tsx";
+import { menuPointFor, useMenuOnRelease } from "../shell/point-menu.tsx";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { EntryMenu, type MenuAt, type MenuTarget } from "./entry-menu.tsx";
 import { menuGroups } from "./menu-items.ts";
@@ -43,13 +43,7 @@ import { useMoveEntry } from "./moving.ts";
 import { useNotices } from "../notice/notices.ts";
 import { useNewFolder } from "./new-folder.ts";
 import { useNewCanvas, useNewNote } from "./new-note.ts";
-import {
-  renamingOff,
-  whyRenamingOff,
-  showRenamingOff,
-  useNewKeyPage,
-  useRemoteStatus,
-} from "./remote-status.ts";
+import { renamingOff, whyRenamingOff, showRenamingOff, useRemoteStatus } from "./remote-status.ts";
 import { RenameBox } from "./rename-box.tsx";
 import { useVault } from "./vault-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
@@ -333,7 +327,6 @@ export const FileTree = (props: {
   const phone = usePhoneLayout();
   const makeFolder = useNewFolder();
   const notices = useNotices();
-  const newKey = useNewKeyPage();
   const [renaming, setRenaming] = useState<NotePath | undefined>(undefined);
   const [newFolder, setNewFolder] = useState<NewFolder | undefined>(undefined);
   const [menu, setMenu] = useState<MenuAt | undefined>(undefined);
@@ -559,7 +552,6 @@ export const FileTree = (props: {
       move: startMoving,
       deleteEntry: startDeleting,
       renamingOff: renamingOff(remoteView, target.kind === "root" ? undefined : target.path),
-      newKey,
     });
 
   const openMenuAt = (at: MenuAt, buttons: number) => onRelease(buttons, () => setMenu(at));
@@ -664,14 +656,10 @@ export const FileTree = (props: {
           linkedTaskOf={linkedTaskOf}
           openMenu={(entry, event) => {
             event.preventDefault();
-            const from = event.currentTarget.getBoundingClientRect();
-            // From the keyboard (the menu key, Shift+F10) there is no pointer: open below the row.
-            const byPointer = event.button === 2;
             openMenuAt(
               {
                 target: { kind: entry.kind === "folder" ? "folder" : "file", path: entry.path },
-                x: byPointer ? event.clientX : from.left + from.width / 2,
-                y: byPointer ? event.clientY : from.bottom,
+                ...menuPointFor(event, event.currentTarget),
               },
               event.buttons,
             );

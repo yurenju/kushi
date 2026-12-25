@@ -1,6 +1,6 @@
 // The account page's integration keys (整合金鑰, ADR 0014): the list, the
-// form that creates one and its script, and the form filled in from the
-// page's address. ./pages.ts puts them into the account page.
+// form that creates one and its script. ./pages.ts puts them into the
+// account page.
 import type { VaultSummary } from "@kushi/core/sync/http-server-vault.ts";
 import type { Listing } from "@kushi/core/sync/protocol.ts";
 import { unreachable } from "@kushi/core/lib/result/index.ts";
@@ -407,50 +407,4 @@ ${vaults
   })}</p>
 <button type="button" data-key-saved>${html(integrationKeysMessages.saved)}</button>
 </div>`;
-};
-
-/**
- * The account page with the form for a new integration key filled in from
- * its address, `?vault=…&reach=file|folder&path=…`, as the app's file tree
- * opens it (為這個檔案建立整合金鑰…): the vault ticked, the reach and path
- * set, and focus, so the page too, on the key's name, the one thing left.
- * The page's script then shows the path field as for any reach. A vault
- * that is not the account's fills in nothing.
- */
-export const prefillKeyForm = (
-  response: Response,
-  url: URL,
-  vaults: readonly VaultSummary[],
-): Response => {
-  const vault = url.searchParams.get("vault");
-  if (vault === null || !vaults.some((each) => each.id === vault)) return response;
-  const reach = url.searchParams.get("reach");
-  const path = url.searchParams.get("path") ?? "";
-  const narrowed = (reach === "file" || reach === "folder") && path !== "";
-  const rewriter = new HTMLRewriter()
-    .on('#create-key input[name="name"]', {
-      element: (input) => {
-        input.setAttribute("autofocus", "");
-      },
-    })
-    .on('#create-key input[name="vault"]', {
-      element: (input) => {
-        if (input.getAttribute("value") === vault) input.setAttribute("checked", "");
-      },
-    });
-  if (!narrowed) return rewriter.transform(response);
-  return rewriter
-    .on('#create-key input[name="reach"]', {
-      element: (input) => {
-        if (input.getAttribute("value") === reach) input.setAttribute("checked", "");
-        else input.removeAttribute("checked");
-      },
-    })
-    .on('#create-key input[name="path"]', {
-      element: (input) => {
-        // The rewriter escapes only the quote: an `&` would read as a character reference.
-        input.setAttribute("value", escape(path));
-      },
-    })
-    .transform(response);
 };

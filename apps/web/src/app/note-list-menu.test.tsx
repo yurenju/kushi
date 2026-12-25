@@ -147,6 +147,7 @@ describe("renaming in the note list", () => {
 
   test("changed elsewhere meanwhile, the row stays where it is, with what was typed", async () => {
     const vault = three();
+    vault.writeOutside("丙.md", "丙的內容\n", new Date(2026, 11, 22));
     await open(vault);
     await openMenu("丙");
     await userEvent.click(item(/^改名/));
@@ -164,17 +165,18 @@ describe("renaming in the note list", () => {
 
   test("a row that moves past those drawn so far still gets the focus back", async () => {
     const vault = createMemoryVault({ name: "筆記庫", files: {} });
-    for (let n = 1; n <= 60; n += 1) {
-      vault.writeOutside(`第 ${n} 篇.md`, "", new Date(2026, 11, 20, 12, 60 - n));
+    vault.writeOutside("主題.md", "主題的內容\n", at(8));
+    // Rewriting their links makes them all newer.
+    for (let n = 1; n <= 90; n += 1) {
+      vault.writeOutside(`第 ${n} 篇.md`, "[[主題]]\n", new Date(2026, 11, 1, 12, n));
     }
-    vault.writeOutside("舊的.md", "[[第 60 篇]]\n", new Date(2026, 11, 1));
     await openAppOn(vault, "/");
-    await expect.poll(names).toContain("第 60 篇");
-    row("第 60 篇").element().focus();
+    await expect.poll(() => names()[0]).toBe("主題");
+    row("主題").element().focus();
     await userEvent.keyboard("{F2}");
-    await userEvent.keyboard("最後{Enter}");
-    await expect.poll(() => names()[0]).toBe("舊的");
-    await expect.poll(focused).toBe("最後.md");
+    await userEvent.keyboard("新主題{Enter}");
+    await expect.poll(focused).toBe("新主題.md");
+    expect(names().at(-1)).toBe("新主題");
   });
 
   test("the row keeps its height, and its other lines", async () => {

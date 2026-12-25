@@ -16,6 +16,8 @@ import { createUpdater, LatestVersionUnreachable } from "./updater.ts";
 import { UpdaterContext } from "./update-context.ts";
 import { VersionPanel } from "./version-panel.tsx";
 import { VersionView } from "./version-view.tsx";
+import { showIn } from "../../lib/i18n/testing.ts";
+import { chineseShown } from "../language-testing.ts";
 
 const render = async (node: ReactNode): Promise<void> => {
   const container = document.createElement("div");
@@ -182,5 +184,53 @@ describe("VersionView", () => {
     await expect.element(dialog.getByRole("button", { name: "清除並重新載入" })).toBeVisible();
     await dialog.getByRole("button", { name: "取消" }).click();
     await expect.element(dialog.getByRole("button", { name: "強制重設" })).toBeVisible();
+  });
+});
+
+describe("in the other languages", () => {
+  test.each([
+    {
+      language: "en",
+      bar: "A new version is ready: def5678",
+      update: "Update",
+      running: "This version: abc1234",
+      latest: "Latest version: def5678, downloaded",
+      check: "Check for updates",
+      reset: "Force reset",
+    },
+    {
+      language: "ja",
+      bar: "新しいバージョンがあります：def5678",
+      update: "更新",
+      running: "現在のバージョン abc1234",
+      latest: "最新バージョン def5678、ダウンロード済み",
+      check: "更新を確認",
+      reset: "強制リセット",
+    },
+  ] as const)("the bar and the version's details, in $language", async (said) => {
+    await showIn(said.language);
+    const { serviceWorker, updater } = setup();
+    await render(
+      <>
+        <UpdateBar updater={updater} />
+        <VersionPanel commit="abc1234" updater={updater} reset={async () => ok(undefined)} />
+      </>,
+    );
+    await page.getByRole("button", { name: "abc1234" }).click();
+    await act(async () => {
+      await updater.check();
+      serviceWorker.newVersionWaiting();
+    });
+
+    await expect.element(page.getByText(said.bar)).toBeVisible();
+    await expect
+      .element(page.getByRole("button", { name: said.update, exact: true }))
+      .toBeVisible();
+    await expect.element(page.getByText(said.running)).toBeVisible();
+    await expect.element(page.getByText(said.latest)).toBeVisible();
+    await expect.element(page.getByRole("button", { name: said.check })).toBeVisible();
+    expect(await chineseShown(said.language)).toEqual([]);
+    await page.getByRole("button", { name: said.reset }).click();
+    expect(await chineseShown(said.language)).toEqual([]);
   });
 });

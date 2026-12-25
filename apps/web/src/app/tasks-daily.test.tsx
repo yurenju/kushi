@@ -1,6 +1,7 @@
 // The tasks of the day above the text of a daily note (每日筆記).
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
+import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { inChromium, mouse } from "../editor/view/testing.ts";
 import { comeBack, emulateTouchScreen, showOnPhone, textsOf, unmountApps } from "./testing.tsx";
@@ -276,6 +277,28 @@ describe("what is done to them", () => {
     await expect
       .poll(() => changesOf(vault, "甲"))
       .toEqual([{ title: "甲一" }, { day: "2026-12-24" }]);
+  });
+
+  test("one is opened to write its description, as on the task page; a press in the note keeps it", async () => {
+    const { vault, clock } = await openNote([
+      storedTask("甲", { day: "2026-12-23", description: "帶護照" }),
+      storedTask("乙", { day: "2026-12-23" }),
+    ]);
+    const description = page.getByRole("textbox", { name: "說明" });
+    await userEvent.click(page.getByRole("button", { name: "甲，有說明，修改標題" }));
+    await userEvent.keyboard("{Tab}{ControlOrMeta>}{End}{/ControlOrMeta}{Enter}和機票");
+    await expect.element(description).toHaveTextContent("帶護照和機票");
+    await userEvent.click(page.getByText("喝咖啡。"));
+    await expect.element(description).not.toBeInTheDocument();
+    await userEvent.keyboard("{End}很燙");
+    clock.advance(1000);
+    await expect.poll(() => changesOf(vault, "甲")).toEqual([{ description: "帶護照\n和機票" }]);
+    await expect
+      .poll(async () => {
+        const note = await vault.readNote(notePath(TODAY));
+        return note._tag === "Ok" ? note.value.text : "";
+      })
+      .toBe("# 早上\n\n喝咖啡。很燙\n");
   });
 
   test("reopened on the day it was done but not planned for, it goes, the focus to the next", async () => {

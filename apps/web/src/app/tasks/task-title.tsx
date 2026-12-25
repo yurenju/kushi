@@ -1,96 +1,140 @@
 import {
   type ChangeEvent,
   type CompositionEvent,
+  type KeyboardEvent,
+  type Ref,
   useEffectEvent,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
 } from "react";
 import type { Task } from "@kushi/core/core/tasks/index.ts";
+import { isCompositionEvent } from "../../editor/view/index.ts";
+import { DescriptionIcon } from "../icons.tsx";
 import { type BoxLeft, useInPlaceBox } from "../shell/in-place-box.ts";
+import type { TaskEditing } from "./use-task-editing.ts";
 
 /** The ID of a task's title in the document, for who puts the focus on it. */
 export const taskTitleId = (taskId: string): string => `task-title-${taskId}`;
 
-/** Editing the titles where tasks are listed (`useTitleEditing`). */
-export type TitleEditing = {
-  /** The task whose title is being edited, if any. */
-  readonly editing: string | undefined;
-  readonly start: (task: Task) => void;
-  /** What is typed so far, for the box that shows it; undefined while none is edited. */
-  readonly typed: () => string | undefined;
-  /** Tells what is typed; `composing` while the end of it is an input method's, half composed. */
-  readonly onType: (typed: string, composing: boolean) => void;
-  /**
-   * Keeps what is typed as the title, unless it is blank or as it was. False
-   * when it could not be, the tasks being off: it is not in the file then.
-   */
-  readonly keepTyped: () => boolean;
-  /** Lets go of what is typed (Esc): the title is again as it was when the editing began. */
-  readonly letGo: () => void;
-  /** Editing is over; `refocus` when it was by a key, so the focus goes back to the title. */
-  readonly end: (task: Task, refocus: boolean) => void;
-};
+/** After the title of a task that has a description (說明): that it has. */
+export const DescriptionMark = (props: { readonly task: Task }) =>
+  props.task.description === "" ? null : (
+    <span role="img" aria-label="有說明" className="task-description-mark">
+      <DescriptionIcon />
+    </span>
+  );
 
-/** A task's title, over as many lines as it takes. A click edits it, in its place. */
+/** A task's title, over as many lines as it takes. A click opens the task, to edit it in its place. */
 export const TaskTitle = (props: {
   readonly task: Task;
-  /** Whether tasks can be changed: otherwise the title is only looked at. */
+  /** Whether tasks can be changed: otherwise it opens only to be read. */
   readonly editable: boolean;
-  readonly titles: TitleEditing;
+  readonly onOpen: () => void;
 }) => {
-  const { task, titles } = props;
-  // Off meanwhile, what is typed is still there to be copied.
-  if (titles.editing === task.id) return <TitleBox task={task} titles={titles} />;
-  if (!props.editable) return <span className="task-title">{task.title}</span>;
+  const { task } = props;
+  // The name is said in place of what is in the button, the mark too.
+  const parts = [
+    task.title,
+    ...(task.description === "" ? [] : ["有說明"]),
+    props.editable ? "修改標題" : "看說明",
+  ];
   return (
     <button
       type="button"
       id={taskTitleId(task.id)}
       className="task-title"
-      aria-label={`${task.title}，修改標題`}
-      onClick={() => titles.start(task)}
+      aria-label={parts.join("，")}
+      onClick={props.onOpen}
     >
       {task.title}
+      <DescriptionMark task={task} />
     </button>
   );
 };
 
-/** Has a box tell what is typed in it: spread it on the box. */
-export const typingProps = (titles: TitleEditing) => ({
+/** Has a box tell what is typed in it as the title: spread it on the box. */
+export const typingProps = (tasks: TaskEditing) => ({
   onChange: ({ currentTarget, nativeEvent }: ChangeEvent<HTMLTextAreaElement>) =>
-    titles.onType(
-      currentTarget.value,
+    tasks.onType(
+      { title: currentTarget.value },
       nativeEvent instanceof InputEvent && nativeEvent.isComposing,
     ),
   onCompositionEnd: ({ currentTarget }: CompositionEvent<HTMLTextAreaElement>) =>
-    titles.onType(currentTarget.value, false),
+    tasks.onType({ title: currentTarget.value }),
+  onFocus: () => tasks.onFocus("title"),
 });
 
 /** Has a box go on from what is typed so far, the caret at its end: in the other layout's box, it may be. */
-export const continueTyping = (box: HTMLTextAreaElement | null, titles: TitleEditing): void => {
+export const continueTyping = (box: HTMLTextAreaElement | null, tasks: TaskEditing): void => {
   if (box === null) return;
-  box.value = titles.typed() ?? box.value;
+  box.value = tasks.typed()?.title ?? box.value;
   box.setSelectionRange(box.value.length, box.value.length);
 };
 
-/** A title while it is edited. Enter or leaving it keeps what is typed, Esc leaves it as it was. */
-const TitleBox = (props: { readonly task: Task; readonly titles: TitleEditing }) => {
-  const { task, titles } = props;
+/** Whether ↓ in `box` has no row to go to. A textarea does not tell its rows: its text is laid out beside it. */
+const isOnLastRow = (box: HTMLTextAreaElement): boolean => {
+  const mirror = document.createElement("div");
+  mirror.className = box.className;
+  mirror.style.position = "absolute";
+  mirror.style.visibility = "hidden";
+  mirror.style.inlineSize = `${box.offsetWidth}px`;
+  // Something to measure at the very end.
+  mirror.textContent = `${box.value}\u200b`;
+  box.after(mirror);
+  const text = mirror.firstChild;
+  const bottomAt = (index: number): number => {
+    if (text === null) return 0;
+    const range = document.createRange();
+    range.setStart(text, index);
+    range.setEnd(text, index + 1);
+    return range.getBoundingClientRect().bottom;
+  };
+  const onLast = bottomAt(box.selectionEnd) >= bottomAt(box.value.length);
+  mirror.remove();
+  return onLast;
+};
+
+/** Whether a key pressed in a title's box goes on to the description: Tab, or ↓ on the last row. */
+export const goesToDescription = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => {
+  if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return false;
+  if (isCompositionEvent(event.nativeEvent)) return false;
+  return event.key === "Tab" || (event.key === "ArrowDown" && isOnLastRow(event.currentTarget));
+};
+
+/** What the row of an open task can ask of its title. */
+export type TitleBoxHandle = { readonly focusAtEnd: () => void };
+
+/** The title of an open task. Enter keeps what is typed, Esc leaves it as it was; both close the task. */
+export const TitleBox = (props: {
+  readonly ref: Ref<TitleBoxHandle>;
+  readonly task: Task;
+  readonly readOnly: boolean;
+  readonly tasks: TaskEditing;
+  /** Tab, or ↓ on its last row. */
+  readonly onDown: () => void;
+}) => {
+  const { task, tasks } = props;
   const box = useRef<HTMLTextAreaElement>(null);
   const onEnd = (how: BoxLeft): boolean => {
-    if (how === "escape") titles.letGo();
-    else if (!titles.keepTyped()) return false;
-    titles.end(task, how !== "blur");
+    if (how === "escape") tasks.letGo();
+    else if (!tasks.keepTyped()) return false;
+    tasks.end(task, true);
     return true;
   };
-  const { boxProps } = useInPlaceBox({ onEnd });
+  // Not its blur: the focus may go on in the row (`useLeaving`).
+  const { onKeyDown } = useInPlaceBox({ onEnd }).boxProps;
+
+  const focusAtEnd = () => {
+    const element = box.current;
+    element?.focus();
+    element?.setSelectionRange(element.value.length, element.value.length);
+  };
+  useImperativeHandle(props.ref, () => ({ focusAtEnd }));
 
   // Only as it opens: from then on the box itself has what is typed.
-  const goOn = useEffectEvent(() => continueTyping(box.current, titles));
-  useLayoutEffect(() => {
-    goOn();
-    box.current?.focus();
-  }, []);
+  const goOn = useEffectEvent(() => continueTyping(box.current, tasks));
+  useLayoutEffect(() => goOn(), []);
 
   return (
     <textarea
@@ -101,8 +145,13 @@ const TitleBox = (props: { readonly task: Task; readonly titles: TitleEditing })
       defaultValue={task.title}
       autoComplete="off"
       enterKeyHint="done"
-      {...typingProps(titles)}
-      {...boxProps}
+      readOnly={props.readOnly}
+      {...typingProps(tasks)}
+      onKeyDown={(event) => {
+        if (!goesToDescription(event)) return onKeyDown(event);
+        event.preventDefault();
+        props.onDown();
+      }}
     />
   );
 };

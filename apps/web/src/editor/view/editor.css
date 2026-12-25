@@ -946,6 +946,11 @@
   content: "";
 }
 
+/* Read-only, there is nowhere to type. */
+.kushi-editor-text[aria-readonly] ~ .kushi-caret {
+  display: none;
+}
+
 .kushi-caret {
   position: absolute;
   inset-block-start: 0;

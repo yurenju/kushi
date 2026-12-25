@@ -388,6 +388,86 @@
   }
 }
 
+/* After the title, on its last line. */
+.task-description-mark {
+  display: inline-block;
+  margin-inline-start: var(--space-2);
+  color: var(--ink-meta);
+
+  & svg {
+    display: block;
+    inline-size: 14px;
+    block-size: 14px;
+  }
+}
+
+/* Open: one frame round the title, what is beside it and the description under
+   them. The caret says which of the two is typed in, so neither has an outline. */
+.task-row[data-expanded] {
+  flex-wrap: wrap;
+  row-gap: 0;
+  border-block-end-color: transparent;
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  /* Not a border, which would move what is in the row. */
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+
+  & > .task-title-box {
+    outline: none;
+    /* The frame is under it. */
+    background: none;
+  }
+}
+
+/* A small note under the title, in line with it, as large as it. */
+.task-description {
+  position: relative;
+  flex-basis: 100%;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  padding: 0 var(--space-3) var(--space-3) calc(28px + var(--space-1));
+  cursor: text;
+
+  @media (pointer: coarse) {
+    padding-inline-start: calc(var(--touch-target) + var(--space-1));
+  }
+
+  & > .kushi-editor {
+    max-inline-size: none;
+    padding: 0;
+    font: var(--ui-body);
+    font-size: var(--task-description-size, 15px);
+    line-height: 24px;
+    color: var(--ink-quote);
+  }
+
+  /* It is short: a heading in it is only bold. */
+  & .kushi-line[data-kind="heading"][data-level] {
+    --heading-gap-above: 0px;
+    --heading-gap-below: 0px;
+
+    font: inherit;
+    font-weight: 700;
+  }
+
+  /* 加上說明, where the first line is, which is then as tall as one with text. */
+  &[data-empty] {
+    &::before {
+      position: absolute;
+      font: var(--ui-body);
+      font-size: var(--task-description-size, 15px);
+      line-height: 24px;
+      color: var(--ink-meta);
+      pointer-events: none;
+      content: attr(data-hint);
+    }
+
+    & .kushi-line {
+      line-height: inherit;
+    }
+  }
+}
+
 .task-row[data-task-state="done"] .task-title {
   color: var(--ink-meta);
   text-decoration: line-through currentColor;
@@ -609,7 +689,7 @@
   color: var(--ink);
   user-select: none;
 
-  & :is(input, textarea) {
+  & :is(input, textarea, .kushi-editor-text) {
     user-select: text;
   }
 

@@ -30,6 +30,8 @@ export const TaskDate = (props: {
   readonly task: Task;
   readonly today: Day;
   readonly listDay?: Day | undefined;
+  /** What is to be done first as another day is chosen; the day stays when it gives false. */
+  readonly beforeChange: () => boolean;
 }) => {
   const { task, today } = props;
   const { day, status } = task;
@@ -48,6 +50,7 @@ export const TaskDate = (props: {
       today={today}
       day={day}
       onChoose={(chosen) => {
+        if (!props.beforeChange()) return;
         const beside = boxBeside(task.id);
         // Drawn at once: in another group it is another button that takes the focus.
         flushSync(() => store.change(task.id, { day: chosen }));

@@ -1,0 +1,156 @@
+import { useRouter } from "@tanstack/react-router";
+import {
+  type MouseEvent,
+  type Ref,
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+} from "react";
+import { childPath, type NotePath } from "@kushi/core/core/vault/index.ts";
+import { panic } from "@kushi/core/lib/result/index.ts";
+import { caret } from "@kushi/core/editor/core/index.ts";
+import { type EditorView, isCompositionEvent, mountEditor } from "../../editor/view/index.ts";
+import { useNotices } from "../notice/notices.ts";
+import { typingArea } from "../shell/typing-area.ts";
+import { createLinkOpener } from "../vault/link-opener.ts";
+import { useVault } from "../vault/vault-context.ts";
+import { useVaultListing } from "../vault/vault-listing.ts";
+import "../styles/tasks.css";
+
+/** Where a description's links are written, as far as resolving them goes: a file at the vault's root. */
+const AT_ROOT = childPath(undefined, "說明");
+
+/** What the place a description is in can ask of it. */
+export type TaskDescriptionHandle = {
+  /** Puts the focus in it, the caret where it was last, or else at its start. */
+  readonly focus: () => void;
+  readonly focusAtStart: () => void;
+  readonly focusAtEnd: () => void;
+};
+
+/**
+ * A task's description (說明, GLOSSARY.md) to read and write, in Kushi's
+ * editor: a small note of its own, with no place in the vault. It knows
+ * nothing of where it is shown. The editor has the text once it is there;
+ * `onType` tells each change of it.
+ */
+export const TaskDescription = (props: {
+  readonly ref?: Ref<TaskDescriptionHandle>;
+  /** The text it starts with, asked for as it opens. */
+  readonly startsWith: () => string;
+  /** While tasks cannot be changed: it can be read, selected and copied. */
+  readonly readOnly: boolean;
+  readonly onType: (text: string) => void;
+  /** The focus came to it. */
+  readonly onFocus?: () => void;
+  /** ↑ on its first row: returns whether the focus went to what is above. */
+  readonly onUp?: () => boolean;
+  /** Esc, when it is neither an input method's nor the link suggestions'. */
+  readonly onEscape: () => void;
+  /** A link in it is about to open another page: what is typed is to be kept. */
+  readonly onOpenLink: () => void;
+}) => {
+  const { readOnly } = props;
+  const host = useRef<HTMLDivElement>(null);
+  const view = useRef<EditorView>(undefined);
+  const vault = useVault();
+  const listing = useVaultListing();
+  const notices = useNotices();
+  const router = useRouter();
+
+  const startsWith = useEffectEvent(() => props.startsWith());
+  const onType = useEffectEvent((text: string) => props.onType(text));
+  const onUp = useEffectEvent(() => props.onUp?.() ?? false);
+  const onOpenLink = useEffectEvent(() => props.onOpenLink());
+
+  // Before the panel or row it is in gives the focus to it.
+  useLayoutEffect(() => {
+    const element = host.current ?? panic("a description with nowhere to be");
+    const linkFiles = { current: listing.files, onChange: listing.subscribe };
+    let closed = false;
+    /** Opens the file at `to`, a word half composed in the text first. */
+    const open = async (to: NotePath) => {
+      if (mounted.composing()) {
+        mounted.element.blur();
+        await mounted.settled();
+      }
+      if (closed) return;
+      onOpenLink();
+      await router.navigate({ to: "/n/$", params: { _splat: to } });
+    };
+    const links = createLinkOpener({
+      files: linkFiles,
+      provisional: listing.provisional,
+      writer: () => AT_ROOT,
+      open: (to) => void open(to),
+      notices,
+    });
+    const mounted = mountEditor(element, startsWith(), {
+      linkFiles,
+      images: { files: linkFiles, notePath: AT_ROOT, read: vault.readBytes },
+      onUpFromTop: () => onUp(),
+      onOpenLink: links.open,
+      typingArea,
+    });
+    mounted.element.ariaLabel = "說明";
+    view.current = mounted;
+    // The hint shows only while there is nothing, not even a word being composed.
+    const showHint = () =>
+      element.toggleAttribute("data-empty", mounted.text() === "" && !mounted.composing());
+    showHint();
+    const unsubscribe = mounted.onTextChange(() => {
+      showHint();
+      onType(mounted.text());
+    });
+    element.addEventListener("compositionstart", showHint);
+    element.addEventListener("compositionend", showHint);
+    return () => {
+      closed = true;
+      element.removeEventListener("compositionstart", showHint);
+      element.removeEventListener("compositionend", showHint);
+      unsubscribe();
+      links.close();
+      mounted.destroy();
+      view.current = undefined;
+    };
+  }, [vault, listing, notices, router]);
+
+  useEffect(() => view.current?.setReadOnly(readOnly), [readOnly]);
+
+  const focusAt = (line: "first" | "last") => {
+    const editor = view.current;
+    if (editor === undefined) return;
+    const { lines } = editor.state().note;
+    const last = lines.length - 1;
+    editor.focus();
+    editor.select(line === "first" ? caret(0, 0) : caret(last, lines[last]?.text.length ?? 0));
+  };
+  useImperativeHandle(props.ref, () => ({
+    focus: () => view.current?.focus(),
+    focusAtStart: () => focusAt("first"),
+    focusAtEnd: () => focusAt("last"),
+  }));
+
+  return (
+    <div
+      ref={host}
+      className="task-description"
+      data-hint={readOnly ? "沒有說明" : "加上說明"}
+      onFocus={props.onFocus}
+      onMouseDown={(event: MouseEvent) => {
+        // Beside or under the text is the text's too.
+        if (event.target !== event.currentTarget) return;
+        event.preventDefault();
+        focusAt("last");
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || isCompositionEvent(event.nativeEvent)) return;
+        // Of a dialog it is in, too, which would close at once.
+        event.preventDefault();
+        props.onEscape();
+      }}
+    />
+  );
+};

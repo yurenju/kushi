@@ -8,13 +8,14 @@ import { SheetDays } from "./day-chips.tsx";
 import { taskActions } from "./task-menu.tsx";
 import type { SetStatus } from "./task-row.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
-import { continueTyping, taskTitleId, type TitleEditing, typingProps } from "./task-title.tsx";
+import { continueTyping, taskTitleId, typingProps } from "./task-title.tsx";
 import { TasksOffNotice } from "./tasks-off-notice.tsx";
+import type { TaskEditing } from "./use-task-editing.ts";
 
 type EditTaskProps = {
   readonly task: Task;
   readonly today: Day;
-  readonly titles: TitleEditing;
+  readonly editing: TaskEditing;
   readonly onSetStatus: SetStatus;
   readonly onDelete: (task: Task) => void;
 };
@@ -26,7 +27,7 @@ type EditTaskProps = {
  * leaving the title does there; only Esc in the title lets go of it.
  */
 export const EditTaskSheet = (props: EditTaskProps) => {
-  const { task, titles } = props;
+  const { task, editing } = props;
   const opener = useRef<HTMLElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -38,11 +39,11 @@ export const EditTaskSheet = (props: EditTaskProps) => {
       label="編輯任務"
       opener={opener}
       onClose={() => {
-        titles.keepTyped();
-        titles.end(task, true);
+        editing.keepTyped();
+        editing.end(task, true);
       }}
       // The title only while it is being typed: the keyboard comes with it.
-      focusOn={() => (titles.typed() === task.title ? content.current : box.current)}
+      focusOn={() => (!editing.isTyped() ? content.current : box.current)}
     >
       {(close) => <EditTask {...props} box={box} content={content} close={close} />}
     </BottomSheet>
@@ -56,7 +57,7 @@ const EditTask = (
     readonly close: () => void;
   },
 ) => {
-  const { task, titles, box } = props;
+  const { task, editing, box } = props;
   const store = useTaskStore();
   const { off } = useTasks();
   const reasonId = useId();
@@ -67,20 +68,20 @@ const EditTask = (
     // Drawn at once: in another group it is another row that takes the focus.
     flushSync(() => {
       // First: until then the page lists what it did, and a task deleted stays there.
-      titles.end(task, true);
+      editing.end(task, true);
       run();
     });
   };
   /** The same for what is chosen in the sheet, the title typed kept before it. */
   const choose = (run: (task: Task) => void) => {
-    titles.keepTyped();
+    editing.keepTyped();
     // With the title it has by now, for the notice of a deletion.
     const now = store.getSnapshot().file.tasks.find(({ id }) => id === task.id) ?? task;
     closeThen(() => run(now));
   };
   const onEnd = (how: BoxLeft): boolean => {
-    if (how === "escape") titles.letGo();
-    else if (!titles.keepTyped()) return false;
+    if (how === "escape") editing.letGo();
+    else if (!editing.keepTyped()) return false;
     closeThen(() => {});
     return true;
   };
@@ -88,7 +89,7 @@ const EditTask = (
   const { onKeyDown } = useInPlaceBox({ onEnd }).boxProps;
 
   // Only as it opens: from then on the box itself has what is typed.
-  const goOn = useEffectEvent(() => continueTyping(box.current, titles));
+  const goOn = useEffectEvent(() => continueTyping(box.current, editing));
   useLayoutEffect(() => {
     goOn();
   }, []);
@@ -105,7 +106,7 @@ const EditTask = (
         autoComplete="off"
         enterKeyHint="done"
         readOnly={off !== undefined}
-        {...typingProps(titles)}
+        {...typingProps(editing)}
         onKeyDown={onKeyDown}
       />
       {off === undefined ? (

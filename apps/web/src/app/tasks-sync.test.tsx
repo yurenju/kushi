@@ -151,6 +151,21 @@ describe.each(["online", "offline"] as const)("%s, two devices changing one task
     expect(task.changes.map(({ set }) => set.title)).toEqual(["訂旅館", "訂民宿", "訂青年旅館"]);
   });
 
+  test("its description here and its day there: both stay", async () => {
+    const { task } = await both(10, { description: "- 先問朋友" }, { day: "2026-12-28" }, 11);
+    expect(task).toMatchObject({ description: "- 先問朋友", day: "2026-12-28" });
+  });
+
+  test("its description on both: the later one, the earlier among its changes", async () => {
+    const { task } = await both(12, { description: "這裡寫的" }, { description: "那裡寫的" }, 11);
+    expect(task.description).toBe("這裡寫的");
+    expect(task.changes.map(({ set }) => set.description)).toEqual([
+      undefined,
+      "那裡寫的",
+      "這裡寫的",
+    ]);
+  });
+
   test("deleted there: it does not come back, here or on the server", async () => {
     const { app, task } = await both(12, { title: "訂民宿" }, { deleted: true }, 11);
     expect(task.deleted).toBe(true);

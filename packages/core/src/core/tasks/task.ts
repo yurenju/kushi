@@ -64,7 +64,7 @@ export const compareChanges = (a: TaskChange, b: TaskChange): number =>
   Date.parse(a.at) - Date.parse(b.at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /** `description` as a task has it: one of nothing but space is none. */
-const cleanDescription = (description: string): string =>
+export const cleanDescription = (description: string): string =>
   description.trim() === "" ? "" : description;
 
 /**

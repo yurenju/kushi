@@ -41,7 +41,12 @@ let made = 0;
 /** A task for a tasks file, made at `at` by one change with these values. */
 export const storedTask = (
   title: string,
-  values: { readonly status?: string; readonly day?: string; readonly deleted?: boolean } = {},
+  values: {
+    readonly description?: string;
+    readonly status?: string;
+    readonly day?: string;
+    readonly deleted?: boolean;
+  } = {},
   at = "2026-12-20T01:00:00.000Z",
 ): StoredTask => {
   made += 1;

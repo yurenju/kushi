@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect } from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
-import type { Day, Task, TasksFile } from "@kushi/core/core/tasks/index.ts";
+import type { Day, Task, TasksFile, TaskStatus } from "@kushi/core/core/tasks/index.ts";
 import { useNotices } from "../notice/notices.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { deleteTask } from "./delete-task.ts";
@@ -8,7 +8,7 @@ import { EditTaskSheet } from "./edit-task-sheet.tsx";
 import type { TaskListProps } from "./task-row.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
 import { useTaskStatus } from "./use-task-status.ts";
-import { useTitleEditing } from "./use-title-editing.ts";
+import { useTaskEditing } from "./use-task-editing.ts";
 import { useToday } from "./use-today.ts";
 
 /**
@@ -20,7 +20,7 @@ export const useTaskList = (
   clock: Clock,
 ): {
   readonly today: Day;
-  /** What to list, and the day it was then: as it was while a title is edited (`useTitleEditing`). */
+  /** What to list, and the day it was then: as it was while one is edited (`useTaskEditing`). */
   readonly listed: { readonly file: TasksFile; readonly today: Day };
   /** The tasks finished here (`useTaskStatus`). */
   readonly inPlace: ReadonlySet<string>;
@@ -40,24 +40,36 @@ export const useTaskList = (
   const today = useToday(clock);
   const phone = usePhoneLayout();
   const { inPlace, setStatus } = useTaskStatus(store);
-  const { titles, listed, editing } = useTitleEditing(store, tasks, today);
-  const onDelete = (task: Task) => deleteTask(store, notices, task);
+  const { tasks: taskEditing, listed, editing } = useTaskEditing(store, tasks, today);
+  /** `task` with what was just typed in it, for what is done to it next; undefined when that could not be kept. */
+  const finished = (task: Task): Task | undefined =>
+    taskEditing.finish()
+      ? (store.getSnapshot().file.tasks.find(({ id }) => id === task.id) ?? task)
+      : undefined;
+  const onSetStatus = (task: Task, status: TaskStatus) => {
+    const now = finished(task);
+    if (now !== undefined) setStatus(now, status);
+  };
+  const onDelete = (task: Task) => {
+    const now = finished(task);
+    if (now !== undefined) deleteTask(store, notices, now);
+  };
   return {
     today,
     listed,
     inPlace,
     rows: {
       today: listed.today,
-      titles,
+      editing: taskEditing,
       onDelete,
-      onSetStatus: tasks.off === undefined ? setStatus : undefined,
+      onSetStatus: tasks.off === undefined ? onSetStatus : undefined,
     },
     sheet: phone && editing !== undefined && (
       <EditTaskSheet
         task={editing}
         today={today}
-        titles={titles}
-        onSetStatus={setStatus}
+        editing={taskEditing}
+        onSetStatus={onSetStatus}
         onDelete={onDelete}
       />
     ),

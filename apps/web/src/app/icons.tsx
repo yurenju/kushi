@@ -9,6 +9,13 @@ export const MoreIcon = () => (
   </svg>
 );
 
+/** Three lines of text, the last a short one, 14px: a task has a description (Icons in docs/design-system.md). */
+export const DescriptionIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">
+    <path d="M3 5h10M3 8h10M3 11h6" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
 /** A magnifying glass, 14px in the sidebar, larger in the phone layout (Icons in docs/design-system.md). */
 export const SearchIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">

@@ -16,6 +16,7 @@ import {
   showFileTreeIn,
   unmountApps,
 } from "./testing.tsx";
+import { copyMark } from "./vault/file-names.ts";
 
 // Some of these look for files in the file tree, which the sidebar shows once chosen.
 beforeEach(() => showFileTreeIn("日記本"));
@@ -347,7 +348,9 @@ describe("a note over the size limit of a Kushi server", () => {
     const clock = createManualClock();
     const { router } = await renderApp(
       "/n/a.md",
-      fakeVaultSource({ start: { _tag: "Ready", vault: kushiServerVault("日記本", server) } }),
+      fakeVaultSource({
+        start: { _tag: "Ready", vault: kushiServerVault("日記本", server, { copyMark }) },
+      }),
       { clock },
     );
     await expect.poll(editorText).toBe("# 甲\n");

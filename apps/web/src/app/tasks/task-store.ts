@@ -31,6 +31,7 @@ import type { Notices } from "../notice/notices.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { commonMessages } from "../common.messages.ts";
 import { tasksMessages } from "./tasks.messages.ts";
+import { copyMark } from "../vault/file-names.ts";
 
 /** An edit of the task `id`. */
 export type EditOf = {
@@ -259,7 +260,7 @@ export const createTaskStore = (options: {
     // `listTree` does not list dot folders, so a name taken is only found by trying it.
     const taken = new Set<string>();
     while (taken.size < COPY_NAMES) {
-      const copy = conflictCopyPath(taskStorePath, clock.now(), taken);
+      const copy = conflictCopyPath(taskStorePath, { at: clock.now(), copyMark }, taken);
       const created = await vault.createNote(copy, text, { conflictOf: taskStorePath });
       if (created._tag === "Ok") {
         unsaved.clear();

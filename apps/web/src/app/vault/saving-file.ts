@@ -22,6 +22,7 @@ import { sentences } from "../joining.ts";
 import { commonMessages } from "../common.messages.ts";
 import { savingMessages } from "./saving.messages.ts";
 import { rich, t } from "../../lib/i18n/index.ts";
+import { copyMark } from "./file-names.ts";
 
 /** A file's name as notices say it: without `.md` or `.canvas`. */
 const shownName = (path: NotePath): string =>
@@ -106,7 +107,7 @@ export const catchUpCopy = async (
   const save = recordingSave(recorder, saveNote);
   let inCopy = copy;
   while (textNow() !== inCopy.text) {
-    const updated = await save(vault, inCopy, textNow(), clock.now());
+    const updated = await save(vault, inCopy, textNow(), { at: clock.now(), copyMark });
     if (updated._tag === "Err") return updated;
     // The copy changed outside too: what was typed is in a copy of it now.
     inCopy = match(updated.value, {

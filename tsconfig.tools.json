@@ -9,7 +9,7 @@
     "outDir": "node_modules/.cache/tsc/tools",
     "tsBuildInfoFile": "node_modules/.cache/tsc/tools.tsbuildinfo"
   },
-  "include": ["*.ts", "scripts", "lint"],
+  "include": ["apps/web/src/app/vault/file-names.messages.ts", "*.ts", "scripts", "lint"],
   // scripts/perf/compare.ts loads the performance tests' notes from editor/core.
   "references": [{ "path": "./packages/core" }]
 }

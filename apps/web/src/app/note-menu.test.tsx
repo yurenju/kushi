@@ -14,6 +14,7 @@ import {
   showFileTreeIn,
   unmountApps,
 } from "./testing.tsx";
+import { copyMark } from "./vault/file-names.ts";
 
 // These tests work in the file tree, which the sidebar shows once chosen.
 beforeEach(() => showFileTreeIn("日記本"));
@@ -104,7 +105,11 @@ describe("the ⋯ menu of the note open", () => {
   });
 
   test("is not there on 活動紀錄, nor are the note's commands", async () => {
-    const vault = kushiServerVault("日記本", createMemoryServerVault({ files: { "想法.md": "" } }));
+    const vault = kushiServerVault(
+      "日記本",
+      createMemoryServerVault({ files: { "想法.md": "" } }),
+      { copyMark },
+    );
     await renderApp("/activity", ready(vault));
     await expect.element(page.getByRole("heading", { name: "活動紀錄", level: 1 })).toBeVisible();
     expect(noteMenuButton().query()).toBeNull();

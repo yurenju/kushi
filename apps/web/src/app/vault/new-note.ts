@@ -13,6 +13,7 @@ import { useSaving } from "./saving-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
 import { namingMessages } from "./naming.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
+import { fileNameMessages } from "./file-names.messages.ts";
 
 /** How many 未命名 names 新增筆記 tries, each taken outside Kushi meanwhile, before it gives up. */
 const NEW_NOTE_ATTEMPTS = 5;
@@ -33,8 +34,9 @@ const useMakeUntitled = (vault: Vault): MakeUntitled => {
   const notices = useNotices();
   return async (folder, kind) => {
     const tried: NotePath[] = [];
+    const untitled = t(fileNameMessages.untitled);
     for (let attempt = 0; attempt < NEW_NOTE_ATTEMPTS; attempt += 1) {
-      const path = untitledNotePath(folder, listing.tree() ?? [], tried, kind);
+      const path = untitledNotePath(folder, untitled, listing.tree() ?? [], tried, kind);
       const made = await vault.createNote(path, "");
       if (made._tag === "Ok") return path;
       const { error } = made;
@@ -56,7 +58,7 @@ const useMakeUntitled = (vault: Vault): MakeUntitled => {
       notices,
       "new-note-failed",
       t(kind === "canvas" ? namingMessages.noFreeCanvasName : namingMessages.noFreeNoteName, {
-        name: "未命名",
+        name: untitled,
       }),
     );
     return undefined;

@@ -16,7 +16,7 @@ import { err, panic } from "@kushi/core/lib/result/index.ts";
 import type { VaultList } from "../adapters/vault-source.ts";
 import { SignInFailed } from "../adapters/vault-source.ts";
 import { showIn } from "../lib/i18n/testing.ts";
-import { chineseShown } from "./language-testing.ts";
+import { otherLanguageIn } from "./language-testing.ts";
 import { LocalCopyFolderDialog } from "./shell/local-copy-folder-dialog.tsx";
 import { StopSyncDialog } from "./shell/stop-sync-dialog.tsx";
 import { SyncStatus } from "./shell/sync-status.tsx";
@@ -162,13 +162,13 @@ describe("the vault list", () => {
     for (const name of said.items) {
       await expect.element(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
     }
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
     await userEvent.keyboard("{Escape}");
     await userEvent.click(button(said.create));
     await userEvent.fill(page.getByRole("textbox", { name: said.name }), "Work");
     await userEvent.click(button(said.creating));
     await expect.element(page.getByText(said.notCreated)).toBeVisible();
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
 
     unmountAll();
     await show({ canOpenFolders: true, folders: [] });
@@ -177,7 +177,7 @@ describe("the vault list", () => {
     await userEvent.fill(page.getByRole("textbox", { name: said.address }), "x");
     await userEvent.click(button(said.signIn));
     await expect.element(page.getByText(said.invalid)).toBeVisible();
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
 
     unmountAll();
     await show({
@@ -187,7 +187,7 @@ describe("the vault list", () => {
     });
     await expect.element(page.getByText(said.unreachable)).toBeVisible();
     await expect.element(button(said.again)).toBeVisible();
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
   });
 });
 
@@ -262,7 +262,7 @@ describe("the sync status and its details", () => {
       texts.downloading,
     );
     expect(textsOf(".sync-details-count")).toEqual([texts.count]);
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
 
     const twoHoursAgo = new Date(Date.now() - 2.5 * 3_600_000);
     expect(await said(view({ online: false, pending: 1, lastSynced: twoHoursAgo }))).toEqual(
@@ -270,22 +270,22 @@ describe("the sync status and its details", () => {
     );
     expect(textsOf(".sync-details-note")).toEqual([texts.waits]);
     expect(textsOf(".sync-details-facts > div")).toEqual(texts.facts);
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
 
     expect(await said(view({ unsynced: [tooLarge] }))).toEqual(texts.unsynced);
     expect(textsOf(".sync-details-reason")).toEqual([texts.why]);
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
 
     const retryAt = new Date(Date.now() + 9.5 * 60_000);
     const unsynced = [failed, { ...failed, path: "Other.pdf" }];
     expect(await said(view({ unsynced, retryAt, retryNow: nothing }))).toEqual(texts.failing);
     expect(textsOf(".sync-details-reason")).toEqual([texts.retry, texts.retry]);
     await expect.element(button(texts.now)).toBeVisible();
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
 
     expect(await said(view({ needsPermission: true }))).toEqual(texts.permission);
     await expect.element(button(texts.allow)).toBeVisible();
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
   });
 });
 
@@ -338,14 +338,14 @@ describe("syncing to a folder on this computer", () => {
     expect(textsOf(".dialog-text")[0]).toContain(said.counts);
     expect(textsOf(".dialog-text")[1]).toBe(said.leftOut);
     await expect.element(button(said.upload)).toBeVisible();
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
 
     unmountAll();
     await render(
       <LocalCopyFolderDialog picked={{ _tag: "NotEmpty", folder: "Notes" }} {...handlers} />,
     );
     await expect.element(page.getByRole("dialog", { name: said.refused })).toBeVisible();
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
 
     unmountAll();
     await render(
@@ -361,6 +361,6 @@ describe("syncing to a folder on this computer", () => {
     await expect.element(page.getByRole("dialog", { name: said.stop })).toBeVisible();
     expect(document.body.textContent).toContain(said.unsent);
     await expect.element(button(said.anyway)).toBeVisible();
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
   });
 });

@@ -1,0 +1,18 @@
+{
+  "untitled": {
+    "from": "Untitled",
+    "text": "未命名"
+  },
+  "folder": {
+    "from": "Untitled folder",
+    "text": "未命名目錄"
+  },
+  "conflictMark": {
+    "from": " (Kushi conflict {when})",
+    "text": "（Kushi 衝突 {when}）"
+  },
+  "importMark": {
+    "from": " (imported {when})",
+    "text": "（匯入 {when}）"
+  }
+}

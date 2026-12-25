@@ -19,4 +19,5 @@ export {
   restoreNote,
   saveNote,
 } from "./note-save.ts";
-export { conflictCopyName, isConflictCopyName } from "./conflict-copy.ts";
+export type { CopyMark } from "./copy-mark.ts";
+export { conflictCopyName, type CopyNaming, isConflictCopyName, stampOf } from "./conflict-copy.ts";

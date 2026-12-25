@@ -32,6 +32,7 @@ import {
   tasksIn,
   tasksThere,
 } from "./tasks-file-testing.ts";
+import { copyMark } from "../core/saving/copy-mark-testing.ts";
 
 const COPY = ".kushi/tasks（Kushi 衝突 12-10 09.05）.json";
 
@@ -49,7 +50,13 @@ const washing = add("t-4", "洗衣服", 30);
 const sync = async (world: World, over: Partial<World> = {}): Promise<MirrorReport> => {
   const { local, remote, state } = { ...world, ...over };
   return unwrap(
-    await syncMirror({ local, remote, ...state, now: () => new Date(2026, 11, 10, 9, 5) }),
+    await syncMirror({
+      copyMark,
+      local,
+      remote,
+      ...state,
+      now: () => new Date(2026, 11, 10, 9, 5),
+    }),
   );
 };
 
@@ -312,7 +319,13 @@ describe("a merge that is disturbed", () => {
       const world = await bothChanged();
       const { local, remote, state } = { ...world, ...broken(world) };
 
-      const stopped = await syncMirror({ local, remote, ...state, now: () => new Date() });
+      const stopped = await syncMirror({
+        copyMark,
+        local,
+        remote,
+        ...state,
+        now: () => new Date(),
+      });
 
       expect(stopped._tag).toBe("Err");
       expect(tasksIn(await tasksThere(world.remote))).toEqual(["訂旅館", "買票", "打包"]);
@@ -350,12 +363,12 @@ describe("a merge that is disturbed", () => {
               },
               remote,
             };
-      const failed = await syncMirror({ ...cut, ...state, now, sent });
+      const failed = await syncMirror({ copyMark, ...cut, ...state, now, sent });
       expect(failed._tag).toBe("Err");
       // The folder still lacks 打包, which the server's file has.
       await editHere(local, washing);
 
-      unwrap(await syncMirror({ local, remote, ...state, now, sent }));
+      unwrap(await syncMirror({ copyMark, local, remote, ...state, now, sent }));
 
       await expectBoth(world, ["訂旅館", "買票", "打包", "洗衣服"]);
     },

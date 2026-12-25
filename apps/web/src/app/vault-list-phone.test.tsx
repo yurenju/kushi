@@ -16,6 +16,7 @@ import {
   textsOf,
   unmountApps,
 } from "./testing.tsx";
+import { copyMark } from "./vault/file-names.ts";
 
 /** The IndexedDB caches the tests made, removed after each test. */
 const caches: string[] = [];
@@ -59,6 +60,7 @@ const device = (server: FakeKushiServer, canOpenFolders: boolean) => {
     renderApp(
       "/",
       withKushiServer(fakeVaultSource({ canOpenFolders }), {
+        copyMark,
         appOrigin: "https://app.kushi.test",
         fetch: loggingFetch(server.fetch, requests),
         openVault: server.openVault,

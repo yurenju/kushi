@@ -13,6 +13,7 @@ import { kushiServerAdapter } from "../adapters/kushi-server-vault.ts";
 import { drawnFonts, inChromium } from "../editor/view/testing.ts";
 import { showIn } from "../lib/i18n/testing.ts";
 import { addressOf, renderApp, showOnPhone, unmountApps } from "./testing.tsx";
+import { copyMark } from "./vault/file-names.ts";
 
 beforeEach(() => caches.delete(TRANSLATIONS_CACHE));
 afterEach(() => {
@@ -30,6 +31,7 @@ const onServer = () =>
     start: {
       _tag: "Ready",
       ...kushiServerAdapter("Notes", createMemoryServerVault({ files }), {
+        copyMark,
         server: "https://notes.example",
         vaultId: "vault-1",
       }),

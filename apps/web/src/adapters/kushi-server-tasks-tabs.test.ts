@@ -13,6 +13,7 @@ import {
 import { edited, TASKS, tasksIn } from "@kushi/core/sync/tasks-file-testing.ts";
 import { kushiServerAdapter } from "./kushi-server-vault.ts";
 import { indexedDbCache, type LocalCache } from "./local-cache.ts";
+import { copyMark } from "@kushi/core/core/saving/copy-mark-testing.ts";
 
 /** `text`, a tasks file's (none when undefined), with a task added, whose ID is its title. */
 const adding = (text: string | undefined, title: string): string =>
@@ -104,6 +105,7 @@ const browserOn = (files: Record<string, string>) => {
       writeListing: async (listing) => (state.gone ? undefined : own.writeListing(listing)),
     };
     const { vault, capabilities } = kushiServerAdapter("筆記", server, {
+      copyMark,
       cache,
       events,
       now: () => new Date(2026, 11, 23, 9, 5),

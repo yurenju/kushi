@@ -7,7 +7,7 @@ import type { Language } from "@kushi/core/lib/i18n/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { mouse } from "../editor/view/testing.ts";
 import { showIn } from "../lib/i18n/testing.ts";
-import { otherLanguageIn } from "./other-language-testing.ts";
+import { otherLanguageIn } from "./language-testing.ts";
 import {
   finishedTasks,
   openAppOn,
@@ -84,7 +84,7 @@ test("the task page in English: dates, counts and statuses, Cancelled apart from
     ["Book", "Cancelled Dec 22"],
     ["Milk", "Done Dec 22"],
   ]);
-  expect(otherLanguageIn("main")).toEqual([]);
+  expect(await otherLanguageIn("main")).toEqual([]);
 
   await menuOf("Trip", "Menu for this task");
   expect(itemsShown()).toEqual(["Mark as cancelled", "Move under…", "Link a folder…", "Delete"]);
@@ -92,7 +92,7 @@ test("the task page in English: dates, counts and statuses, Cancelled apart from
   await expect.element(page.getByRole("dialog", { name: "Cancel “Trip”?" })).toBeVisible();
   await expect.element(page.getByText("It has 1 unfinished subtask.")).toBeVisible();
   expect(answers()).toEqual(["Cancel only this one", "Cancel them all"]);
-  expect(otherLanguageIn("dialog[open]")).toEqual([]);
+  expect(await otherLanguageIn("dialog[open]")).toEqual([]);
   await userEvent.keyboard("{Escape}");
 
   await menuOf("Bank", "Set a date for “Bank”");
@@ -107,7 +107,7 @@ test("the task page in English: dates, counts and statuses, Cancelled apart from
   await menuOf("Bank", "Menu for this task");
   await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
   await expect.element(page.getByText("Deleted “Bank”")).toBeVisible();
-  expect(otherLanguageIn(".notice")).toEqual([]);
+  expect(await otherLanguageIn(".notice")).toEqual([]);
 });
 
 test("the task page in Japanese", async () => {
@@ -129,13 +129,13 @@ test("the task page in Japanese", async () => {
     "Book、キャンセル済み",
     "Milk",
   ]);
-  expect(otherLanguageIn("main")).toEqual([]);
+  expect(await otherLanguageIn("main")).toEqual([]);
 
   await menuOf("Trip", "このタスクのメニュー");
   await userEvent.click(page.getByRole("menuitem", { name: "別のタスクの下に移動…" }));
   await expect.element(page.getByRole("dialog", { name: "「Trip」の移動先" })).toBeVisible();
   await expect.element(page.getByText("どのタスクの下にも置かない")).toBeVisible();
-  expect(otherLanguageIn("dialog[open]")).toEqual([]);
+  expect(await otherLanguageIn("dialog[open]")).toEqual([]);
 });
 
 test.each([
@@ -162,10 +162,10 @@ test.each([
     await menuOf("Trip", menu);
     await userEvent.click(page.getByRole("menuitem", { name: item }));
     await expect.element(page.getByRole("dialog", { name: title })).toBeVisible();
-    expect(otherLanguageIn("dialog[open]")).toEqual([]);
+    expect(await otherLanguageIn("dialog[open]")).toEqual([]);
     await userEvent.click(button(existing));
     await expect.element(page.getByRole("dialog", { name: which })).toBeVisible();
-    expect(otherLanguageIn("dialog[open]")).toEqual([]);
+    expect(await otherLanguageIn("dialog[open]")).toEqual([]);
   },
 );
 
@@ -177,7 +177,7 @@ test.each([
   await expect.element(page.getByRole("region", { name: subtasks })).toBeVisible();
   await expect.element(page.getByRole("heading", { name: files })).toBeVisible();
   await expect.element(page.getByRole("textbox", { name: add })).toBeVisible();
-  expect(otherLanguageIn(".main-note-top, .main-note-files header")).toEqual([]);
+  expect(await otherLanguageIn(".main-note-top, .main-note-files header")).toEqual([]);
 });
 
 test.each([
@@ -199,7 +199,7 @@ test.each([
   await mouse.click(left + 30, top + 10);
   await userEvent.keyboard("{Control>}{Enter}{/Control}");
   await expect.poll(() => itemsShown().length).toBeGreaterThan(3);
-  expect(otherLanguageIn(".kushi-task-tag, .line-task-menu")).toEqual([]);
+  expect(await otherLanguageIn(".kushi-task-tag, .line-task-menu")).toEqual([]);
 });
 
 test.each([
@@ -224,5 +224,5 @@ test.each([
   expect(Array.from(document.querySelectorAll(".day-chip"), (chip) => chip.textContent)).toEqual(
     days,
   );
-  expect(otherLanguageIn("dialog[open]")).toEqual([]);
+  expect(await otherLanguageIn("dialog[open]")).toEqual([]);
 });

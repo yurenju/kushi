@@ -7,8 +7,10 @@ import { pathToFileURL } from "node:url";
 import { isText } from "../../packages/core/src/lib/i18n/index.ts";
 import { isRecord } from "../../packages/core/src/lib/record/index.ts";
 import { type App, ROOT, TRANSLATIONS } from "./files.ts";
-import { type Area, type Defined, findProblems } from "./rules.ts";
+import { type Area, type Defined, findProblems, pageProblems } from "./rules.ts";
 
+/** The app's page. */
+const PAGE = "apps/web/index.html";
 const SUFFIX = ".messages.ts";
 
 const isDefined = (value: unknown): value is Defined & { readonly area: string } =>
@@ -72,6 +74,7 @@ const main = async (): Promise<void> => {
     : [];
   const problems = [
     ...strayDefinitions(code),
+    ...pageProblems(PAGE, readFileSync(join(ROOT, PAGE), "utf8")),
     ...read.filter((each) => typeof each === "string"),
     ...findProblems({
       areas: read.filter((each) => typeof each !== "string"),

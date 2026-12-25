@@ -40,6 +40,7 @@ import "../styles/tasks.css";
 import { t } from "../../lib/i18n/index.ts";
 import { commonMessages } from "../common.messages.ts";
 import { taskFoldersMessages } from "./task-folders.messages.ts";
+import { fileNameMessages } from "../vault/file-names.messages.ts";
 
 /** What was chosen: the main note (主筆記), and the note to be renamed to be it first, if one was picked. */
 export type LinkChoice = LinkTarget & { readonly rename?: NotePath };
@@ -147,7 +148,7 @@ const NewFolderDialog = (props: {
   const tree = useSyncExternalStore(listing.subscribe, listing.tree);
   const taken =
     where === undefined ? [] : entriesIn(tree ?? [], folderAtPlace(where)).map(({ name }) => name);
-  const name = props.typed ?? folderNameFor(title, taken);
+  const name = props.typed ?? folderNameFor(title, taken, t(fileNameMessages.untitled));
   const checked = checkEntryName(name, taken);
   const problem = checked._tag === "Err" ? problemText(checked.error) : undefined;
   const reason = off === undefined ? undefined : offReason(off);

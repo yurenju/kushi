@@ -41,7 +41,7 @@ import type { ExpandedFolders } from "./expanded-folders.ts";
 import { MoveEntryDialog } from "./move-dialog.tsx";
 import { useMoveEntry } from "./moving.ts";
 import { useNotices } from "../notice/notices.ts";
-import { NEW_FOLDER_NAME, useNewFolder } from "./new-folder.ts";
+import { useNewFolder } from "./new-folder.ts";
 import { useNewCanvas, useNewNote } from "./new-note.ts";
 import {
   renamingOff,
@@ -55,6 +55,7 @@ import { useVault } from "./vault-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
 import { folderMessages } from "./folder.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
+import { fileNameMessages } from "./file-names.messages.ts";
 
 /** A row on screen: an entry whose folders above are all open. */
 type Row = {
@@ -162,7 +163,7 @@ const Entries = (props: LevelProps) => (
     {props.newFolder !== undefined && props.newFolder.in === props.parent && (
       <li role="none">
         <RenameBox
-          name={NEW_FOLDER_NAME}
+          name={t(fileNameMessages.folder)}
           wholeName
           naming="new"
           others={props.entries.map((entry) => entry.name)}

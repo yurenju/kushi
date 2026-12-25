@@ -74,7 +74,11 @@ await showIn("ja");
 await renderApp("/settings");
 ```
 
-照介面文字找元素時直接寫出那句中文，不要 import 訊息來比對：那樣翻譯寫錯了也會過。每句都有翻譯、變數對得上，由 `pnpm check:static` 檢查，不用另外寫測試；`showIn` 用來驗證版面放得下、字型，和依語言而不同的行為。
+照介面文字找元素時直接寫出那句中文，不要 import 訊息來比對：那樣翻譯寫錯了也會過。每句都有翻譯、變數對得上，由 `pnpm check:static` 檢查，不用另外寫測試；`showIn` 用來驗證版面放得下、字型，和依語言而不同的行為。畫面上有沒有漏翻的字，用 `apps/web/src/app/language-testing.ts` 的 `otherLanguageIn()` 找，可以傳入選擇器只看一部分；測試的筆記庫內容要用同一種語言寫，才不會被當成漏翻：
+
+```ts
+expect(await otherLanguageIn()).toEqual([]);
+```
 
 ### 手機尺寸的測試
 

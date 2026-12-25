@@ -122,6 +122,7 @@ import type { OfflineAccess, RemoteStatus, RemoteVault, SyncedAdapter } from "./
 import { reportQueue } from "./report-queue.ts";
 import { sha256Hex } from "./sha256.ts";
 import { mergeByKey, sharedState } from "./shared-state.ts";
+import type { CopyMark } from "@kushi/core/core/saving/index.ts";
 
 /** A request that could not be made or was refused: the vault cannot be reached. */
 const accessFailed = (error: RequestError | TooLarge) => new VaultAccessFailed(error);
@@ -296,6 +297,8 @@ export type KushiServerAdapterOptions = {
   readonly attachments?: AttachmentCache;
   /** Offline Access (離線存取) on this device; the notes seen, and not remembered, by default. */
   readonly offlineAccess?: DeviceSetting<OfflineAccess>;
+  /** What the names of conflict copies have after the note's, in the interface's language. */
+  readonly copyMark: CopyMark;
   /** The time now, which names conflict copies. */
   readonly now?: () => Date;
   /** Where the browser says it went offline or online; `window` by default. */
@@ -412,8 +415,11 @@ const unreachableServer = (error: { readonly _tag: string }, scope: Scope = "vau
  * on the device and is brought up to date from the server's change log each
  * time the vault is listed.
  */
-export const kushiServerVault = (name: string, server: ServerVault): RemoteVault =>
-  kushiServerAdapter(name, server).vault;
+export const kushiServerVault = (
+  name: string,
+  server: ServerVault,
+  options: KushiServerAdapterOptions,
+): RemoteVault => kushiServerAdapter(name, server, options).vault;
 
 /**
  * The vault `name` on a Kushi server, with its capabilities. `watch` tells
@@ -426,7 +432,7 @@ export const kushiServerVault = (name: string, server: ServerVault): RemoteVault
 export const kushiServerAdapter = (
   name: string,
   server: ServerVault,
-  options: KushiServerAdapterOptions = {},
+  options: KushiServerAdapterOptions,
 ): SyncedAdapter => {
   const relinks = createRelinkLog();
   /** The versions this device wrote, until the server pushes them back. */
@@ -929,7 +935,11 @@ export const kushiServerAdapter = (
       if (there !== undefined) {
         return { _tag: "sent", copy: { path: there.path, version: there.version } };
       }
-      const copy = conflictCopyPath(beside, now(), new Set([...takenPaths(), ...refused]));
+      const copy = conflictCopyPath(
+        beside,
+        { at: now(), copyMark: options.copyMark },
+        new Set([...takenPaths(), ...refused]),
+      );
       const created = reached(await ownCreate(asked, copy, content, { conflictOf: of }));
       if (created._tag === "Ok") {
         listedNow({ kind: "file", path: copy, ...created.value });

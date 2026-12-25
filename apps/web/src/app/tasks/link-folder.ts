@@ -40,6 +40,7 @@ import type { TaskStore } from "./task-store.ts";
 import { tasksOffReason } from "./tasks-off-notice.tsx";
 import { t } from "../../lib/i18n/index.ts";
 import { taskFoldersMessages } from "./task-folders.messages.ts";
+import { fileNameMessages } from "../vault/file-names.messages.ts";
 
 /** What linking a task to a folder goes through. */
 export type LinkServices = {
@@ -228,7 +229,10 @@ const placeOfNew = async (
     there._tag === "Ok" &&
     descriptionWithin(there.value.text, description);
   if (isIt) return path;
-  return childPath(childPath(above, folderNameFor(nameOf(folder), taken)), nameOf(path));
+  return childPath(
+    childPath(above, folderNameFor(nameOf(folder), taken, t(fileNameMessages.untitled))),
+    nameOf(path),
+  );
 };
 
 /** The task `id` as it is now, when it can be linked to `folder`. */

@@ -32,6 +32,7 @@ import {
   textsOf,
   unmountApps,
 } from "./testing.tsx";
+import { copyMark } from "./vault/file-names.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -714,7 +715,9 @@ describe("files as they come", () => {
     let hold: PromiseWithResolvers<void> | undefined;
     let online = true;
     const listeners = new Set<() => void>();
-    const { remote } = kushiServerVault("筆記庫", createMemoryServerVault({ files: {} }));
+    const { remote } = kushiServerVault("筆記庫", createMemoryServerVault({ files: {} }), {
+      copyMark,
+    });
     const vault = {
       ...memory,
       readNote: async (path: NotePath) => {

@@ -20,6 +20,7 @@ import {
   textsOf,
   unmountApps,
 } from "./testing.tsx";
+import { copyMark } from "./vault/file-names.ts";
 
 const SETTINGS = ".kushi/settings.json";
 
@@ -408,7 +409,9 @@ test("on a Kushi server's vault, it is written there", async () => {
   const server = createMemoryServerVault({ files: { "日記/a.md": "" } });
   await renderApp(
     "/settings",
-    fakeVaultSource({ start: { _tag: "Ready", ...kushiServerAdapter("日記本", server) } }),
+    fakeVaultSource({
+      start: { _tag: "Ready", ...kushiServerAdapter("日記本", server, { copyMark }) },
+    }),
     { clock: createManualClock(NOW) },
   );
   await expect.element(folderBox()).toHaveAccessibleName("目錄 還沒選 選擇…");

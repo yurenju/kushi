@@ -32,7 +32,7 @@ import { FileName } from "./file-name.tsx";
 import { menuGroups } from "./menu-items.ts";
 import { MoveEntryDialog } from "./move-dialog.tsx";
 import { useMoveEntry } from "./moving.ts";
-import { NEW_FOLDER_NAME, useNewFolder } from "./new-folder.ts";
+import { useNewFolder } from "./new-folder.ts";
 import { renamingOff, useNewKeyPage, useRemoteStatus } from "./remote-status.ts";
 import { RenameBox } from "./rename-box.tsx";
 import { spacedPath } from "./spaced-path.ts";
@@ -41,6 +41,7 @@ import { useVaultListing } from "./vault-listing.ts";
 import { noteListMessages } from "./note-list.messages.ts";
 import { folderMessages } from "./folder.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
+import { fileNameMessages } from "./file-names.messages.ts";
 
 /** Says, in the page's heading, that the folder the address names is not in the vault. */
 export const FolderGone = () => {
@@ -327,7 +328,7 @@ export const FolderPage = (props: {
             {naming === "newFolder" && (
               <li className="folder-page-naming">
                 <RenameBox
-                  name={NEW_FOLDER_NAME}
+                  name={t(fileNameMessages.folder)}
                   wholeName
                   naming="new"
                   others={entries.map((entry) => entry.name)}

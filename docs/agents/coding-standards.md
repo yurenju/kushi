@@ -99,7 +99,9 @@ repo 是 pnpm workspace（`pnpm-workspace.yaml`）：部署的東西放在 `apps
 - **模組載入時不要呼叫 `t`**，那時還不知道是什麼語言，會 panic。常數和 prop 放訊息本身（型別是 `Message`），顯示時才 `t(message)`。
 - **下層不決定字。** `@kushi/core` 和 `adapters/` 回傳是什麼情況（預期錯誤的 `_tag`、狀態），由 `app/` 選哪一則訊息。
 - 好幾個地方意思完全一樣的（取消、關閉、再試一次）用 `common.messages.ts`；只是剛好同一個英文字的，各自寫。
-- 使用者寫的東西、檔名、路徑、程式碼不翻譯。
+- 使用者寫的東西、已經有的檔名、路徑、程式碼不翻譯。
+- **程式碼的字串不寫中文或日文**，包括樣板字串、JSX 的文字和 `index.html`，全形標點也算；lint（`kushi/no-untranslated-text`）會擋下。註解和正規表示式不檢查。不檢查的檔案列在 `.oxlintrc.json`：測試和它們的輔助檔、合約測試，以及範例筆記庫、大型 Canvas 和效能測試的筆記，不要為了介面文字加進去。真的不是介面文字的（例如語言自己的名稱、存檔格式的一部分），在那一行加 lint 例外註解並寫明原因。
+- **寫進筆記庫的檔名**（「未命名」、衝突副本、匯入的副本）放在 `apps/web/src/app/vault/file-names.messages.ts`，建立檔案的當下用介面語言取名。`@kushi/core` 和 `adapters/` 要取名時，由呼叫的人把字傳進去（`copyMark`、`untitled`），沒有預設值。檔案建立之後不能靠這些字認它或做判斷，別的裝置可能用別的語言；衝突副本只靠 `COPY_MARK` 的格式認。`pnpm check:static` 會檢查每種語言的翻譯符合那個格式，也沒有檔名不能用的字元。
 - **伺服器的網頁**每個請求各有自己的 `t`，由 `apps/server/src/auth/language.ts` 的 `interfaceOf(request)` 給；`html` 寫出來的文字已經 escape。語言看網址的 `ui_locales`，app 開啟這些頁面時都要帶上；沒有或不支援才看 `Accept-Language`。頁面之間用 `inLanguage` 把它帶下去，不存 cookie。頁面裡的 script 用 `page-script.messages.ts`。新的區域加進 `language.ts` 的 `AREAS`。
 
 ### 加一種語言

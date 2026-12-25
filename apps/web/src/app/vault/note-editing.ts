@@ -45,6 +45,7 @@ import {
   showSaveFailed,
   showTooLarge,
 } from "./saving-file.ts";
+import { copyMark } from "./file-names.ts";
 
 /** What a note's saving uses of the open vault besides the vault itself. */
 type VaultServices = {
@@ -407,7 +408,7 @@ export const editAndSave = (
   const write = async (puttingBack: boolean): Promise<boolean> => {
     const save = recordingSave(recorder, puttingBack ? restoreNote : saveNote, puttingBack);
     const text = textNow();
-    return match(await save(vault, saved, text, clock.now(), tasks.merge), {
+    return match(await save(vault, saved, text, { at: clock.now(), copyMark }, tasks.merge), {
       Ok: ({ value }) => {
         notices.dismiss(saveFailedKey(path));
         overLimit = false;
@@ -489,7 +490,7 @@ export const editAndSave = (
     makeAt(where.path);
     const save = recordingSave(recorder, makeNote);
     making = true;
-    const result = await save(vault, saved, textNow(), clock.now());
+    const result = await save(vault, saved, textNow(), { at: clock.now(), copyMark });
     making = false;
     return match(result, {
       Ok: ({ value }) => {

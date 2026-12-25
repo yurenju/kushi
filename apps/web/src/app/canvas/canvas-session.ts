@@ -60,6 +60,7 @@ import type { VaultListing } from "../vault/vault-listing.ts";
 import { onReadAgain } from "./canvas-files.ts";
 import { type CanvasStore, createCanvasStore } from "./canvas-store.ts";
 import { type CardWriting, createCardWriting } from "./card-writing.ts";
+import { copyMark } from "../vault/file-names.ts";
 
 /** What a canvas's saving uses of the open vault. */
 export type CanvasServices = {
@@ -351,7 +352,7 @@ const sessionOf = (
     if (limit !== undefined) return tooLarge(limit);
     const save = recordingSave(recorder, puttingBack ? restoreNote : saveNote, puttingBack);
     const { path } = saved;
-    return match(await save(vault, saved, now, clock.now()), {
+    return match(await save(vault, saved, now, { at: clock.now(), copyMark }), {
       Ok: ({ value }) => {
         notices.dismiss(saveFailedKey(path));
         setOverLimit(false);

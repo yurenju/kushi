@@ -8,8 +8,9 @@ import { createMemoryServerVault } from "@kushi/core/sync/index.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { kushiServerVault } from "../adapters/kushi-server-vault.ts";
 import { showIn } from "../lib/i18n/testing.ts";
-import { otherLanguageIn } from "./other-language-testing.ts";
+import { otherLanguageIn } from "./language-testing.ts";
 import { renderApp, textsOf, unmountApps } from "./testing.tsx";
+import { copyMark } from "./vault/file-names.ts";
 
 afterEach(unmountApps);
 
@@ -44,7 +45,7 @@ test.each([
   );
   await server.create(notePath("a.md"), encodeUtf8("Rain"));
   await server.createFolder(notePath("Trip"));
-  const vault = kushiServerVault("Notes", server);
+  const vault = kushiServerVault("Notes", server, { copyMark });
   await renderApp("/activity", fakeVaultSource({ start: { _tag: "Ready", vault } }), {
     clock: createManualClock(NOW),
   });
@@ -55,7 +56,7 @@ test.each([
   expect(textsOf(".activity-filter button")).toEqual(said.filters);
   expect(textsOf(".activity-day h2")).toEqual([said.heading]);
   expect(textsOf(".activity-actor")).toEqual([said.device, said.device]);
-  expect(otherLanguageIn(".activity-filter, .activity-day")).toEqual([]);
+  expect(await otherLanguageIn(".activity-filter, .activity-day")).toEqual([]);
   await userEvent.click(page.getByRole("button", { name: said.filters[1] }));
   await expect.element(page.getByText(said.none)).toBeVisible();
 });

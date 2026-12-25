@@ -33,6 +33,7 @@ import { indexedDbAttachmentCache } from "./attachment-cache.ts";
 import { kushiServerAdapter, kushiServerVault } from "./kushi-server-vault.ts";
 import { type LocalCache, memoryCache } from "./local-cache.ts";
 import type { RemoteVault } from "./remote-vault.ts";
+import { copyMark } from "@kushi/core/core/saving/copy-mark-testing.ts";
 
 const deleteDatabase = (name: string) =>
   new Promise((resolve) => {
@@ -43,6 +44,7 @@ describeVaultContract(async (seed) =>
   kushiServerVault(
     seed.name,
     createMemoryServerVault({ files: seed.files, folders: seed.folders ?? [] }),
+    { copyMark },
   ),
 );
 
@@ -50,13 +52,17 @@ describeCapabilitiesContract(async (seed) =>
   kushiServerAdapter(
     seed.name,
     createMemoryServerVault({ files: seed.files, folders: seed.folders ?? [] }),
+    { copyMark },
   ),
 );
 
 // The same vault, its requests told as part of an operation (`RemoteStatus.inOperation`).
 const inOperation = (seed: VaultSeed) => {
   const server = createMemoryServerVault({ files: seed.files, folders: seed.folders ?? [] });
-  const { vault } = kushiServerAdapter(seed.name, server, { serverFor: () => ({ ...server }) });
+  const { vault } = kushiServerAdapter(seed.name, server, {
+    copyMark,
+    serverFor: () => ({ ...server }),
+  });
   const operation = diagnosticId("operation-1") ?? panic("not an ID");
   return vault.remote.inOperation?.(operation) ?? panic("no inOperation");
 };
@@ -66,7 +72,7 @@ describeCapabilitiesContract(async (seed) => inOperation(seed));
 describe("watching a vault on a Kushi server", () => {
   test("tells of the paths another device changes, and not of what this device wrote", async () => {
     const server = createMemoryServerVault({ files: { "a.md": "一" } });
-    const { vault, capabilities } = kushiServerAdapter("筆記", server);
+    const { vault, capabilities } = kushiServerAdapter("筆記", server, { copyMark });
     const told: string[] = [];
     const stop = capabilities.watch?.((path) => told.push(path)) ?? panic("no watch");
     await vi.waitFor(() => expect(server.subscribers()).toBe(1));
@@ -87,13 +93,17 @@ describe("whether a vault on a Kushi server has a change on its way", () => {
   test("while a write waits for the server's answer, told of as it starts and ends, not while the list is asked for", async () => {
     const server = createMemoryServerVault({ files: { "a.md": "一" } });
     const { promise: held, resolve: letThrough } = Promise.withResolvers<void>();
-    const vault = kushiServerVault("日記本", {
-      ...server,
-      write: async (...args) => {
-        await held;
-        return server.write(...args);
+    const vault = kushiServerVault(
+      "日記本",
+      {
+        ...server,
+        write: async (...args) => {
+          await held;
+          return server.write(...args);
+        },
       },
-    });
+      { copyMark },
+    );
     const told: boolean[] = [];
     vault.remote.subscribe(() => told.push(vault.remote.transferring()));
     await vault.listTree();
@@ -115,7 +125,7 @@ describe("watching a vault while this device moves", () => {
     const server = createMemoryServerVault({
       files: { "舊/a.md": "一", "b.md": "見 [[a]]", "c.md": "見 [[舊/a]]" },
     });
-    const { capabilities } = kushiServerAdapter("筆記", server);
+    const { capabilities } = kushiServerAdapter("筆記", server, { copyMark });
     const told: string[] = [];
     const stop = capabilities.watch?.((path) => told.push(path)) ?? panic("no watch");
     await vi.waitFor(() => expect(server.subscribers()).toBe(1));
@@ -141,7 +151,7 @@ describe("trashing a file of a vault on a Kushi server", () => {
 
   test("puts it in the server's trash, logged as deleted, not as another device's change", async () => {
     const server = createMemoryServerVault({ files: { "日記/a.md": "一" } });
-    const { vault, capabilities } = kushiServerAdapter("筆記", server);
+    const { vault, capabilities } = kushiServerAdapter("筆記", server, { copyMark });
     const told: string[] = [];
     const stop = capabilities.watch?.((path) => told.push(path)) ?? panic("no watch");
     await vi.waitFor(() => expect(server.subscribers()).toBe(1));
@@ -223,7 +233,12 @@ describe("trashing files while the server cannot be reached (離線時刪除)", 
     /** The vault as a page opens it, and what tells it the server is back. */
     const load = () => {
       const events = new EventTarget();
-      const adapter = kushiServerAdapter("筆記", server, { cache, events, now: () => AT });
+      const adapter = kushiServerAdapter("筆記", server, {
+        copyMark,
+        cache,
+        events,
+        now: () => AT,
+      });
       const trash = async (raw: string, expected?: FileVersion) => {
         const version = expected ?? (await versionOf(adapter.vault, raw));
         return (adapter.capabilities.trashFile ?? panic("no trashFile"))(notePath(raw), version);
@@ -677,7 +692,7 @@ describe("trashing files while the server cannot be reached (離線時刪除)", 
 describe("a note whose links the server rewrote", () => {
   test("listed twice at once, then changed on another device, is still a change outside", async () => {
     const server = createMemoryServerVault({ files: { "想法.md": "", "a.md": "見 [[想法]]" } });
-    const { vault, capabilities } = kushiServerAdapter("筆記", server);
+    const { vault, capabilities } = kushiServerAdapter("筆記", server, { copyMark });
     await vault.listTree();
     const rename = capabilities.renameWithLinks ?? panic("no rename");
     await rename(notePath("想法.md"), notePath("靈感.md"));
@@ -701,7 +716,7 @@ describe("a canvas (白板) whose files the server renamed", () => {
     const server = createMemoryServerVault({
       files: { "想法.md": "", "板.canvas": board("想法.md", 1), "壞.canvas": '{"file":"想法.md"' },
     });
-    const { vault, capabilities } = kushiServerAdapter("筆記", server);
+    const { vault, capabilities } = kushiServerAdapter("筆記", server, { copyMark });
     await vault.listTree();
     const read = await vault.readNote(notePath("板.canvas"));
     if (read._tag === "Err") return panic("板.canvas is not readable");
@@ -728,7 +743,7 @@ describe("a canvas (白板) whose files the server renamed", () => {
 describe("a vault whose server no longer knows the cursor", () => {
   test("is listed again from scratch", async () => {
     const server = createMemoryServerVault({ files: { "a.md": "一" } });
-    const vault = kushiServerVault("筆記", server);
+    const vault = kushiServerVault("筆記", server, { copyMark });
     await vault.listTree();
 
     server.forgetCursors();
@@ -754,7 +769,7 @@ describe("a vault whose server no longer knows the cursor", () => {
       create: async (path, content) => (reachable ? memory.create(path, content) : offline()),
     };
     const events = new EventTarget();
-    const { vault } = kushiServerAdapter("筆記", server, { events });
+    const { vault } = kushiServerAdapter("筆記", server, { copyMark, events });
     await vault.listTree();
     const a = await vault.readNote(notePath("a.md"));
     if (a._tag === "Err") return panic("a.md is not readable");
@@ -783,7 +798,10 @@ describe("a vault whose server no longer knows the cursor", () => {
 
   test("is watched again from a new listing", async () => {
     const server = createMemoryServerVault({ files: { "a.md": "一" } });
-    const { capabilities } = kushiServerAdapter("筆記", server, { reconnectWait: async () => {} });
+    const { capabilities } = kushiServerAdapter("筆記", server, {
+      copyMark,
+      reconnectWait: async () => {},
+    });
     const told: string[] = [];
     const stop = capabilities.watch?.((path) => told.push(path)) ?? panic("no watch");
     await vi.waitFor(() => expect(server.subscribers()).toBe(1));
@@ -801,7 +819,7 @@ describe("a vault whose server no longer knows the cursor", () => {
 describe("the capabilities of a vault on a Kushi server", () => {
   test("include the server's search and history", async () => {
     const server = createMemoryServerVault({ files: { "a.md": "今天天氣很好" } });
-    const { capabilities } = kushiServerAdapter("筆記", server);
+    const { capabilities } = kushiServerAdapter("筆記", server, { copyMark });
 
     const found = await (capabilities.search ?? panic("no search"))("天氣");
     const versions = await (capabilities.history ?? panic("no history")).list(notePath("a.md"));
@@ -830,7 +848,7 @@ describe("an edit waiting to be sent to a Kushi server", () => {
             : ((refused += 1), err(new Unauthenticated())),
     };
     const events = new EventTarget();
-    const { vault } = kushiServerAdapter("筆記", server, { events });
+    const { vault } = kushiServerAdapter("筆記", server, { copyMark, events });
     await vault.listTree();
     const a = await vault.readNote(notePath("a.md"));
     const b = await vault.readNote(notePath("b.md"));
@@ -859,7 +877,7 @@ describe("a note over the size limit of a Kushi server", () => {
 
   test("is refused as too large, with the limit, and not written", async () => {
     const memory = createMemoryServerVault({ files: { "a.md": "一" } }, { limits });
-    const { vault } = kushiServerAdapter("筆記", memory, { limits });
+    const { vault } = kushiServerAdapter("筆記", memory, { copyMark, limits });
     const read = await vault.readNote(notePath("a.md"));
     if (read._tag === "Err") return panic("a.md is not readable");
 
@@ -871,7 +889,7 @@ describe("a note over the size limit of a Kushi server", () => {
 
   test("a canvas is held to it as well, for each save of a larger one would stay in R2; one that large is read", async () => {
     const memory = createMemoryServerVault({ files: { "板.canvas": tooLarge } }, { limits });
-    const { vault } = kushiServerAdapter("筆記", memory, { limits });
+    const { vault } = kushiServerAdapter("筆記", memory, { copyMark, limits });
     const path = notePath("板.canvas");
     const read = await vault.readNote(path);
     if (read._tag === "Err") return panic("板.canvas is not readable");
@@ -896,7 +914,11 @@ describe("a note over the size limit of a Kushi server", () => {
       create: async (path, content, options) =>
         reachable ? memory.create(path, content, options) : err(new ServerUnreachable("offline")),
     };
-    const { vault } = kushiServerAdapter("筆記", server, { limits, events: new EventTarget() });
+    const { vault } = kushiServerAdapter("筆記", server, {
+      copyMark,
+      limits,
+      events: new EventTarget(),
+    });
     await vault.listTree();
     const read = await vault.readNote(notePath("a.md"));
     if (read._tag === "Err") return panic("a.md is not readable");
@@ -922,6 +944,7 @@ describe("creating a file on a Kushi server", () => {
     const { vault } = kushiServerAdapter(
       "筆記",
       createMemoryServerVault({ files: {} }, { limits }),
+      { copyMark },
     );
 
     const created = await vault.createFile(notePath("大.png"), new Uint8Array([1, 2, 3, 4]));
@@ -941,7 +964,7 @@ describe("creating a file on a Kushi server", () => {
         return memory.apiVersion();
       },
     };
-    const { vault } = kushiServerAdapter("筆記", server, { events: new EventTarget() });
+    const { vault } = kushiServerAdapter("筆記", server, { copyMark, events: new EventTarget() });
     await vault.listTree();
 
     const created = await vault.createFile(notePath("圖.png"), new Uint8Array([0xff]));
@@ -958,7 +981,7 @@ describe("creating a file on a Kushi server", () => {
       create: async () => err(new ServerUnreachable("offline")),
       apiVersion: async () => err(new ServerUnreachable("offline")),
     };
-    const { vault } = kushiServerAdapter("筆記", server, { events: new EventTarget() });
+    const { vault } = kushiServerAdapter("筆記", server, { copyMark, events: new EventTarget() });
     await vault.listTree();
 
     const created = await vault.createFile(notePath("圖.png"), new Uint8Array([0xff]));
@@ -989,7 +1012,7 @@ describe("a conflict copy made on a Kushi server", () => {
       apiVersion: async () => (reachable ? memory.apiVersion() : offline()),
     };
     const events = new EventTarget();
-    const { vault } = kushiServerAdapter("筆記", server, { events, now: () => AT });
+    const { vault } = kushiServerAdapter("筆記", server, { copyMark, events, now: () => AT });
     reachable = true;
     await vault.listTree();
     const a = await vault.readNote(notePath("a.md"));
@@ -1018,7 +1041,7 @@ describe("a conflict copy made on a Kushi server", () => {
 
   test("by the editor, for a note changed elsewhere since it was opened, is logged as one", async () => {
     const memory = createMemoryServerVault({ files: { "a.md": "一" } });
-    const { vault } = kushiServerAdapter("筆記", memory, { events: new EventTarget() });
+    const { vault } = kushiServerAdapter("筆記", memory, { copyMark, events: new EventTarget() });
     const read = await vault.readNote(notePath("a.md"));
     if (read._tag === "Err") return panic("a.md is not readable");
     const opened = openForEditing(notePath("a.md"), read.value).saved;
@@ -1031,7 +1054,7 @@ describe("a conflict copy made on a Kushi server", () => {
       version?.kind === "file" ? version.version : "",
     );
 
-    const saved = await saveNote(vault, opened, "這裡", AT);
+    const saved = await saveNote(vault, opened, "這裡", { at: AT, copyMark });
 
     expect(saved._tag === "Ok" ? saved.value._tag : saved).toBe("KeptBoth");
     expect(await problemsOn(memory)).toEqual([{ type: "conflictCopy", path: COPY, from: "a.md" }]);
@@ -1052,7 +1075,7 @@ describe("a report (回報) to the activity log of a vault on a Kushi server", (
       report: async (reports) => (reachable ? memory.report(reports) : offline()),
     };
     const events = new EventTarget();
-    const { vault } = kushiServerAdapter("筆記", server, { events });
+    const { vault } = kushiServerAdapter("筆記", server, { copyMark, events });
     await vault.listTree();
 
     reachable = false;
@@ -1130,7 +1153,7 @@ describe("a change waiting that the server will not take (送不出去的修改)
     const memory = createMemoryServerVault({ files: { "a.md": "一" } }, { limits });
     const { server, state } = flaky(memory);
     const events = new EventTarget();
-    const { vault } = kushiServerAdapter("筆記", server, { events });
+    const { vault } = kushiServerAdapter("筆記", server, { copyMark, events });
 
     await writeOffline(vault, state, events, tooLarge);
     await vi.waitFor(async () => expect(await reportsOn(memory)).toHaveLength(1));
@@ -1153,7 +1176,7 @@ describe("a change waiting that the server will not take (送不出去的修改)
     const memory = createMemoryServerVault({ files: { "a.md": "一" } }, { limits });
     const { server, state } = flaky(memory);
     const events = new EventTarget();
-    const { vault } = kushiServerAdapter("筆記", server, { events });
+    const { vault } = kushiServerAdapter("筆記", server, { copyMark, events });
     const waiting = await writeOffline(vault, state, events, tooLarge);
     await vi.waitFor(async () => expect(await reportsOn(memory)).toHaveLength(1));
 
@@ -1173,7 +1196,7 @@ describe("a change waiting that the server will not take (送不出去的修改)
     const memory = createMemoryServerVault({ files: { "a.md": "一" } }, { limits });
     const { server, state } = flaky(memory);
     const events = new EventTarget();
-    const { vault } = kushiServerAdapter("筆記", server, { events });
+    const { vault } = kushiServerAdapter("筆記", server, { copyMark, events });
     state.reports = false;
     await writeOffline(vault, state, events, tooLarge);
     await vi.waitFor(async () => {
@@ -1201,11 +1224,15 @@ describe("a change waiting that the server will not take (送不出去的修改)
     const { server, state } = flaky(memory);
     const cache = memoryCache();
     const events = new EventTarget();
-    const before = kushiServerAdapter("筆記", server, { events, cache }).vault;
+    const before = kushiServerAdapter("筆記", server, { copyMark, events, cache }).vault;
     await writeOffline(before, state, events, tooLarge);
     await vi.waitFor(async () => expect(await reportsOn(memory)).toHaveLength(1));
 
-    const { vault } = kushiServerAdapter("筆記", server, { events: new EventTarget(), cache });
+    const { vault } = kushiServerAdapter("筆記", server, {
+      copyMark,
+      events: new EventTarget(),
+      cache,
+    });
     await vault.listTree();
     const read = await vault.readNote(notePath("a.md"));
     if (read._tag === "Err") return panic("a.md is not readable");
@@ -1267,6 +1294,7 @@ describe("the modification times (修改時間) in the file list", () => {
 
   const open = (server: ServerVault, cache: LocalCache, time: number) =>
     kushiServerAdapter("筆記", server, {
+      copyMark,
       cache,
       events: new EventTarget(),
       now: () => new Date(time),
@@ -1381,7 +1409,7 @@ describe("reading many notes of a vault on a Kushi server (批次讀取)", () =>
       },
       read: async (path) => (state.reachable ? memory.read(path) : refused()),
     };
-    const { vault, capabilities } = kushiServerAdapter("筆記", server);
+    const { vault, capabilities } = kushiServerAdapter("筆記", server, { copyMark });
     await vault.listTree();
     const readMany = async (...paths: string[]) => {
       const read = await (capabilities.readMany ?? panic("no readMany"))(paths.map(notePath));
@@ -1492,6 +1520,7 @@ describe("an attachment read while the server cannot be reached", () => {
       /** Opens the vault, as a page loaded anew would. */
       open: () =>
         kushiServerAdapter("筆記", server, {
+          copyMark,
           cache,
           attachments: indexedDbAttachmentCache(database),
           events: new EventTarget(),
@@ -1553,13 +1582,17 @@ describe("the thumbnail of an image (縮圖)", () => {
   const openWith = (answer?: ServerVault["thumbnail"]) => {
     const memory = createMemoryServerVault({ files: { "a.png": PNG, "b.svg": "<svg/>" } });
     const asked: string[] = [];
-    const { vault, capabilities } = kushiServerAdapter("筆記", {
-      ...memory,
-      thumbnail: (path) => {
-        asked.push(path);
-        return (answer ?? memory.thumbnail)(path);
+    const { vault, capabilities } = kushiServerAdapter(
+      "筆記",
+      {
+        ...memory,
+        thumbnail: (path) => {
+          asked.push(path);
+          return (answer ?? memory.thumbnail)(path);
+        },
       },
-    });
+      { copyMark },
+    );
     const thumbnail = (path: string) =>
       (capabilities.thumbnail ?? panic("no thumbnail"))(notePath(path));
     return { vault, asked, thumbnail };
@@ -1621,7 +1654,11 @@ describe("what is recorded (診斷紀錄) of the connection and of sending what 
     };
     const recorder = createMemoryRecorder();
     const events = new EventTarget();
-    const { vault, capabilities } = kushiServerAdapter("筆記", server, { recorder, events });
+    const { vault, capabilities } = kushiServerAdapter("筆記", server, {
+      copyMark,
+      recorder,
+      events,
+    });
     await vault.listTree();
     for (const path of Object.keys(files)) await vault.readNote(notePath(path));
     state.reachable = false;

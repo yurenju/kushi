@@ -14,6 +14,7 @@ import {
   saveNote,
   type SavedNote,
 } from "./note-save.ts";
+import { copyMark } from "./copy-mark-testing.ts";
 
 /** 10 December, 09:05, in local time. */
 const at = new Date(2026, 11, 10, 9, 5);
@@ -61,7 +62,7 @@ describe("saving a note", () => {
   test("writes the new text, and what the file now holds becomes the saved note", async () => {
     const vault = createMemoryVault({ name: "v", files: { "a.md": "一\n" } });
     const saved = await open(vault, notePath("a.md"));
-    const result = await saveNote(vault, saved, "一\n二\n", at);
+    const result = await saveNote(vault, saved, "一\n二\n", { at, copyMark });
     expect(vault.textOf("a.md")).toBe("一\n二\n");
     expect(result).toEqual({
       _tag: "Ok",
@@ -75,7 +76,7 @@ describe("saving a note", () => {
   test("keeps the BOM of a file that had one", async () => {
     const vault = createMemoryVault({ name: "v", files: { "a.md": "﻿一\n" } });
     const saved = await open(vault, notePath("a.md"));
-    await saveNote(vault, saved, "一\n二\n", at);
+    await saveNote(vault, saved, "一\n二\n", { at, copyMark });
     expect(vault.textOf("a.md")).toBe("﻿一\n二\n");
   });
 
@@ -83,7 +84,7 @@ describe("saving a note", () => {
     const vault = createMemoryVault({ name: "v", files: { "a.md": "一\n" } });
     const before = vault.versionOf("a.md");
     const saved = await open(vault, notePath("a.md"));
-    const result = await saveNote(vault, saved, "一\n", at);
+    const result = await saveNote(vault, saved, "一\n", { at, copyMark });
     expect(result).toEqual({ _tag: "Ok", value: { _tag: "Saved", saved } });
     expect(vault.versionOf("a.md")).toEqual(before);
   });
@@ -92,7 +93,7 @@ describe("saving a note", () => {
     const vault = createMemoryVault({ name: "v", files: { "日記/散步.md": "一\n" } });
     const saved = await open(vault, notePath("日記/散步.md"));
     vault.writeOutside("日記/散步.md", "Obsidian 改的\n");
-    const result = await saveNote(vault, saved, "Kushi 改的\n", at);
+    const result = await saveNote(vault, saved, "Kushi 改的\n", { at, copyMark });
     const copy = "日記/散步（Kushi 衝突 12-10 09.05）.md";
     expect(vault.textOf("日記/散步.md")).toBe("Obsidian 改的\n");
     expect(vault.textOf(copy)).toBe("Kushi 改的\n");
@@ -118,7 +119,7 @@ describe("saving a note", () => {
     });
     const saved = await open(vault, notePath("散步.md"));
     vault.writeOutside("散步.md", "Obsidian 改的\n");
-    await saveNote(vault, saved, "Kushi 改的\n", at);
+    await saveNote(vault, saved, "Kushi 改的\n", { at, copyMark });
     expect(vault.textOf("散步（Kushi 衝突 12-10 09.05）.md")).toBe("上一次的\n");
     expect(vault.textOf("散步（Kushi 衝突 12-10 09.05 2）.md")).toBe("Kushi 改的\n");
   });
@@ -127,7 +128,7 @@ describe("saving a note", () => {
     const vault = createMemoryVault({ name: "v", files: { "a.md": "\uFEFF一\n" } });
     const saved = await open(vault, notePath("a.md"));
     vault.writeOutside("a.md", "\uFEFF外面\n");
-    const result = await saveNote(vault, saved, "Kushi\n", at);
+    const result = await saveNote(vault, saved, "Kushi\n", { at, copyMark });
     expect(vault.textOf("a（Kushi 衝突 12-10 09.05）.md")).toBe("\uFEFFKushi\n");
     expect(result._tag === "Ok" && result.value._tag === "KeptBoth" && result.value.saved).toEqual(
       expect.objectContaining({ bom: true, text: "外面\n" }),
@@ -138,7 +139,7 @@ describe("saving a note", () => {
     const vault = createMemoryVault({ name: "v", files: { "a.md": "一\n" } });
     const saved = await open(vault, notePath("a.md"));
     vault.failWrites(true);
-    const result = await saveNote(vault, saved, "二\n", at);
+    const result = await saveNote(vault, saved, "二\n", { at, copyMark });
     expect(result._tag === "Err" && result.error._tag).toBe("VaultAccessFailed");
     expect(vault.textOf("a.md")).toBe("一\n");
   });
@@ -149,7 +150,7 @@ describe("putting back a note deleted or moved outside Kushi (存回原處)", ()
     const vault = createMemoryVault({ name: "v", files: { "a.md": "一\n" } });
     const saved = await open(vault, notePath("a.md"));
     vault.deleteOutside("a.md");
-    const result = await saveNote(vault, saved, "二\n", at);
+    const result = await saveNote(vault, saved, "二\n", { at, copyMark });
     expect(result._tag === "Err" && result.error._tag).toBe("FileNotFound");
   });
 
@@ -157,7 +158,7 @@ describe("putting back a note deleted or moved outside Kushi (存回原處)", ()
     const vault = createMemoryVault({ name: "v", files: { "日記/散步.md": "一\n" } });
     const saved = await open(vault, notePath("日記/散步.md"));
     vault.deleteOutside("日記/散步.md");
-    const result = await restoreNote(vault, saved, "一\n二\n", at);
+    const result = await restoreNote(vault, saved, "一\n二\n", { at, copyMark });
     expect(vault.textOf("日記/散步.md")).toBe("一\n二\n");
     expect(result).toEqual({
       _tag: "Ok",
@@ -172,7 +173,7 @@ describe("putting back a note deleted or moved outside Kushi (存回原處)", ()
     const vault = createMemoryVault({ name: "v", files: { "a.md": "\uFEFF一\n" } });
     const saved = await open(vault, notePath("a.md"));
     vault.deleteOutside("a.md");
-    await restoreNote(vault, saved, "二\n", at);
+    await restoreNote(vault, saved, "二\n", { at, copyMark });
     expect(vault.textOf("a.md")).toBe("\uFEFF二\n");
   });
 
@@ -181,7 +182,7 @@ describe("putting back a note deleted or moved outside Kushi (存回原處)", ()
     const saved = await open(vault, notePath("a.md"));
     vault.deleteOutside("a.md");
     vault.writeOutside("a.md", "搬回來的\n");
-    const result = await restoreNote(vault, saved, "Kushi 的\n", at);
+    const result = await restoreNote(vault, saved, "Kushi 的\n", { at, copyMark });
     expect(vault.textOf("a.md")).toBe("搬回來的\n");
     expect(vault.textOf("a（Kushi 衝突 12-10 09.05）.md")).toBe("Kushi 的\n");
     expect(result._tag === "Ok" && result.value._tag).toBe("KeptBoth");
@@ -192,7 +193,7 @@ describe("putting back a note deleted or moved outside Kushi (存回原處)", ()
     const saved = await open(vault, notePath("a.md"));
     vault.deleteOutside("a.md");
     vault.failWrites(true);
-    const result = await restoreNote(vault, saved, "二\n", at);
+    const result = await restoreNote(vault, saved, "二\n", { at, copyMark });
     expect(result._tag === "Err" && result.error._tag).toBe("VaultAccessFailed");
     expect(vault.textOf("a.md")).toBeUndefined();
   });
@@ -203,7 +204,7 @@ describe("making a note only once something is written in it", () => {
 
   test("creates the file and the folders above it, with what was written", async () => {
     const vault = createMemoryVault({ name: "v", files: {} });
-    const result = await makeNote(vault, nothingYet, "早安\n", at);
+    const result = await makeNote(vault, nothingYet, "早安\n", { at, copyMark });
     expect(vault.textOf("日記/2026-12-23.md")).toBe("早安\n");
     expect(result).toEqual({
       _tag: "Ok",
@@ -220,7 +221,7 @@ describe("making a note only once something is written in it", () => {
 
   test("keeps both when another was made there meanwhile", async () => {
     const vault = createMemoryVault({ name: "v", files: { "日記/2026-12-23.md": "別處的\n" } });
-    const result = await makeNote(vault, nothingYet, "這裡的\n", at);
+    const result = await makeNote(vault, nothingYet, "這裡的\n", { at, copyMark });
     expect(vault.textOf("日記/2026-12-23.md")).toBe("別處的\n");
     expect(vault.textOf("日記/2026-12-23（Kushi 衝突 12-10 09.05）.md")).toBe("這裡的\n");
     expect(result._tag === "Ok" && result.value._tag).toBe("KeptBoth");
@@ -228,7 +229,7 @@ describe("making a note only once something is written in it", () => {
 
   test("takes the one made there meanwhile for its own when it says the same", async () => {
     const vault = createMemoryVault({ name: "v", files: { "日記/2026-12-23.md": "一樣\n" } });
-    const result = await makeNote(vault, nothingYet, "一樣\n", at);
+    const result = await makeNote(vault, nothingYet, "一樣\n", { at, copyMark });
     expect(result).toEqual({
       _tag: "Ok",
       value: {
@@ -247,7 +248,7 @@ describe("making a note only once something is written in it", () => {
   test("fails, creating nothing, when writes fail", async () => {
     const vault = createMemoryVault({ name: "v", files: {} });
     vault.failWrites(true);
-    const result = await makeNote(vault, nothingYet, "早安\n", at);
+    const result = await makeNote(vault, nothingYet, "早安\n", { at, copyMark });
     expect(result._tag === "Err" && result.error._tag).toBe("VaultAccessFailed");
     expect(vault.textOf("日記/2026-12-23.md")).toBeUndefined();
   });

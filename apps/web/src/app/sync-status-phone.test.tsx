@@ -20,6 +20,7 @@ import {
   showOnPhone,
   unmountApps,
 } from "./testing.tsx";
+import { copyMark } from "./vault/file-names.ts";
 
 beforeEach(async () => {
   localStorage.clear();
@@ -53,7 +54,7 @@ const openDetails = async (label: string, remote: Partial<RemoteStatus> = {}) =>
     { conflictOf: notePath("搬家.md") },
   );
   if (copied._tag === "Err") panic("no conflict copy", copied.error);
-  const synced = kushiServerVault("日記本", server);
+  const synced = kushiServerVault("日記本", server, { copyMark });
   const vault = { ...synced, remote: { ...synced.remote, ...remote } };
   const clock = createManualClock(NOW);
   const { router } = await renderApp("/", fakeVaultSource({ start: { _tag: "Ready", vault } }), {

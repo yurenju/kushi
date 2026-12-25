@@ -17,6 +17,7 @@ import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { showIn } from "../lib/i18n/testing.ts";
 import { renderApp, syncState, unmountApps } from "./testing.tsx";
+import { copyMark } from "./vault/file-names.ts";
 
 const APP_ORIGIN = "https://app.kushi.test";
 const SCRATCH = "sign-out-tests";
@@ -80,6 +81,7 @@ type VisitOptions = {
 const visit = (server: FakeKushiServer, device: Device, options: VisitOptions = {}) => {
   const { folder } = options;
   return withKushiServer(options.local ?? fakeVaultSource({}), {
+    copyMark,
     appOrigin: APP_ORIGIN,
     fetch: server.fetch,
     openVault: server.openVault,
@@ -278,6 +280,7 @@ describe("signing out", () => {
     });
     const asked: string[] = [];
     const other = withKushiServer(fakeVaultSource({}), {
+      copyMark,
       appOrigin: APP_ORIGIN,
       fetch: async (url, init) => {
         const response = await server.fetch(url, init);

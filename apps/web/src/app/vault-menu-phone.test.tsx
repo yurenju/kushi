@@ -14,6 +14,7 @@ import {
   textsOf,
   unmountApps,
 } from "./testing.tsx";
+import { copyMark } from "./vault/file-names.ts";
 
 beforeEach(async () => {
   localStorage.clear();
@@ -34,6 +35,7 @@ const openMenu = async () => {
   const vault = kushiServerVault(
     "日記本",
     createMemoryServerVault({ files: { "a.md": "# 甲\n" } }),
+    { copyMark },
   );
   const app = await renderApp("/", fakeVaultSource({ start: { _tag: "Ready", vault } }));
   await userEvent.click(vaultName());

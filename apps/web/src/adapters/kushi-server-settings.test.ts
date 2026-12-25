@@ -14,6 +14,7 @@ import {
 import { unwrap } from "@kushi/core/sync/single-file-testing.ts";
 import { kushiServerAdapter } from "./kushi-server-vault.ts";
 import { memoryCache } from "./local-cache.ts";
+import { copyMark } from "@kushi/core/core/saving/copy-mark-testing.ts";
 
 const settings = (folder: string, more: object = {}) =>
   JSON.stringify({
@@ -31,7 +32,7 @@ test("the server failing to give it does not take the vault offline; it is asked
     failing ? err(new ServerFailed(500)) : memory.read(path),
   );
   const cache = memoryCache();
-  const { vault } = kushiServerAdapter("日記本", { ...memory, read: reads }, { cache });
+  const { vault } = kushiServerAdapter("日記本", { ...memory, read: reads }, { copyMark, cache });
   await vault.listTree();
   await vi.waitFor(() => expect(reads).toHaveBeenCalled());
   await vault.listTree();
@@ -52,7 +53,11 @@ test("changed at the same time on both, it is the same one whichever device send
     let reachable = true;
     const write: ServerVault["write"] = async (...args) =>
       reachable ? memory.write(...args) : err(new ServerUnreachable("offline"));
-    const { vault } = kushiServerAdapter("日記本", { ...memory, write }, { cache: memoryCache() });
+    const { vault } = kushiServerAdapter(
+      "日記本",
+      { ...memory, write },
+      { copyMark, cache: memoryCache() },
+    );
     await vault.listTree();
     const { version } = unwrap(await vault.readNote(settingsPath));
     reachable = false;
@@ -82,7 +87,7 @@ test("the template it names is kept on the device, unopened, and again as it cha
     },
   });
   const cache = memoryCache();
-  const { vault } = kushiServerAdapter("日記本", memory, { cache });
+  const { vault } = kushiServerAdapter("日記本", memory, { copyMark, cache });
   const kept = async (path: typeof daily) => (await cache.readNote(path))?.text;
   await vault.listTree();
   await vi.waitFor(async () => expect(await kept(daily)).toBe("一"));

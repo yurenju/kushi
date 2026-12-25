@@ -3,7 +3,6 @@ export {
   filesToCompare,
   type ImportExclusions,
   type ImportInput,
-  importMark,
   type ImportPlan,
   type PlannedFile,
   planImport,

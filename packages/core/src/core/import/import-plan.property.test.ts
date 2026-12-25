@@ -4,6 +4,9 @@ import { matchKey } from "../vault/match-key.ts";
 import { foldersAbove, parseNotePath } from "../vault/note-path.ts";
 import { type EntryKind, planImport, type SourceEntry } from "./import-plan.ts";
 
+/** What the app has a copy made by importing called, in Chinese. */
+const importMark = (when: string) => `（匯入 ${when}）`;
+
 /** Few letters, so names collide often, in case and in Unicode form too. */
 const name = fc
   .array(fc.constantFrom("a", "A", "b", ".", "é", "é", "\\", "（"), {
@@ -82,6 +85,7 @@ describe("an import plan, for any drop and any vault", () => {
     fc.assert(
       fc.property(scenario, ({ source, existing: vault, isExcluded, identicalOdds }) => {
         const plan = planImport({
+          copyMark: importMark,
           source,
           target: undefined,
           excluded: { isExcluded },
@@ -102,6 +106,7 @@ describe("an import plan, for any drop and any vault", () => {
     fc.assert(
       fc.property(scenario, ({ source, existing: vault, isExcluded, identicalOdds }) => {
         const plan = planImport({
+          copyMark: importMark,
           source,
           target: undefined,
           excluded: { isExcluded },
@@ -129,6 +134,7 @@ describe("an import plan, for any drop and any vault", () => {
     fc.assert(
       fc.property(scenario, ({ source, existing: vault, isExcluded, identicalOdds }) => {
         const plan = planImport({
+          copyMark: importMark,
           source,
           target: undefined,
           excluded: { isExcluded },

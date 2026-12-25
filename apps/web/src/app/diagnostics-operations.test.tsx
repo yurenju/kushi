@@ -33,6 +33,7 @@ import type { Fetch } from "@kushi/core/sync/http-server-vault.ts";
 import { deleteEntry } from "./delete-testing.ts";
 import { blankOfTree, drop, droppedFile, droppedFolder } from "./drop-testing.ts";
 import { renderApp, showFileTreeIn, unmountApps, withHeldReads } from "./testing.tsx";
+import { copyMark } from "./vault/file-names.ts";
 
 const VAULT = "獨特的筆記庫";
 
@@ -345,6 +346,7 @@ const openRemote = async (
   const redirects: string[] = [];
   const source = (callback?: string) =>
     withKushiServer(fakeVaultSource({}), {
+      copyMark,
       appOrigin: "https://app.kushi.test",
       fetch: overHttpWith ?? server.fetch,
       ...(overHttpWith === undefined ? { openVault: server.openVault } : {}),
@@ -568,6 +570,7 @@ describe("where a note opened came from", () => {
     // The first sync waits for its list, so nothing comes down.
     const { promise: listing, resolve: letSync } = Promise.withResolvers<void>();
     const adapter = localCopyAdapter({
+      copyMark,
       name: VAULT,
       vaultId: "vault-1",
       folder,

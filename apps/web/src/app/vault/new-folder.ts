@@ -5,9 +5,6 @@ import { useVault } from "./vault-context.ts";
 import { namingMessages } from "./naming.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 
-/** The name a new folder's box starts with, all selected. */
-export const NEW_FOLDER_NAME = "未命名目錄";
-
 /** How making a folder went: its name was `taken` outside Kushi meanwhile, or a notice says why it was `notMade`. */
 export type FolderMade = "made" | "taken" | "notMade";
 

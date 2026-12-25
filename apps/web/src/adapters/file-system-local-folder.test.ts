@@ -15,6 +15,7 @@ import { edited, TASKS, tasksIn } from "@kushi/core/sync/tasks-file-testing.ts";
 import { openFileSystemLocalFolder } from "./file-system-local-folder.ts";
 import { fileSystemVault } from "./file-system-vault.ts";
 import { sha256Hex } from "./sha256.ts";
+import { copyMark } from "@kushi/core/core/saving/copy-mark-testing.ts";
 
 // The origin private file system gives real FileSystemDirectoryHandles in
 // Chromium and Firefox alike, with no directory picker to click through.
@@ -233,7 +234,13 @@ test("the mirror syncs a folder in the browser with a vault on a server, both wa
   const root = await seeded({ "只在這台.md": "local" });
   const local = await opened(root);
   const sync = async (base: MirrorBase) => {
-    const synced = await syncMirror({ local, remote: server, base, now: () => new Date() });
+    const synced = await syncMirror({
+      copyMark,
+      local,
+      remote: server,
+      base,
+      now: () => new Date(),
+    });
     return synced._tag === "Ok" ? synced.value.base : panic("sync failed", synced.error);
   };
 
@@ -281,6 +288,7 @@ test("a full sync while another tab is making the tasks file waits for its text,
   await making;
 
   const synced = await syncMirror({
+    copyMark,
     local: {
       ...local,
       read: async (path) => {

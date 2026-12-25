@@ -20,6 +20,7 @@ import {
   tasksHere,
   tasksThere,
 } from "./tasks-file-testing.ts";
+import { copyMark } from "../core/saving/copy-mark-testing.ts";
 
 // About a second alone, but over the default five on a busy machine.
 vi.setConfig({ testTimeout: 30_000 });
@@ -125,7 +126,14 @@ test("no change is lost, no conflict copy is made, and both sides end the same",
 
         const full = async () => {
           const now = () => new Date(2026, 11, 10, 9, 5);
-          const synced = await syncMirror({ local: folder, remote: server, ...state, now, sent });
+          const synced = await syncMirror({
+            copyMark,
+            local: folder,
+            remote: server,
+            ...state,
+            now,
+            sent,
+          });
           if (synced._tag === "Err" || crash) return;
           state = synced.value;
           known = new Map(synced.value.known);

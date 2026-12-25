@@ -256,6 +256,7 @@
 .task-row {
   /* The box is in proportion to the title, as in a note. */
   --task-title-size: 15px;
+  --task-description-size: 15px;
   /* allow-px: what a line of 24px leaves of a row 36px tall. */
   --task-row-padding: 6px;
   display: flex;
@@ -272,6 +273,8 @@
   }
 
   @media (pointer: coarse) {
+    /* Typed in: anything smaller, and an iPhone zooms the page in. */
+    --task-description-size: 16px;
     /* allow-px: what a line of 24px leaves of touch-target. */
     --task-row-padding: 10px;
   }
@@ -437,7 +440,7 @@
     max-inline-size: none;
     padding: 0;
     font: var(--ui-body);
-    font-size: var(--task-description-size, 15px);
+    font-size: var(--task-description-size);
     line-height: 24px;
     color: var(--ink-quote);
   }
@@ -456,7 +459,7 @@
     &::before {
       position: absolute;
       font: var(--ui-body);
-      font-size: var(--task-description-size, 15px);
+      font-size: var(--task-description-size);
       line-height: 24px;
       color: var(--ink-meta);
       pointer-events: none;

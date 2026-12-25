@@ -52,7 +52,7 @@ const DAYS =
   "Days are `YYYY-MM-DD` on the user's local date. If you run where the clock is in another " +
   "time zone (UTC, say) and do not know the user's, ask before you work out today.";
 
-/** Said by every tool that may give or change a description. */
+/** Said by the tools that give or change a description someone may have written. */
 const DESCRIPTIONS =
   "A task's `description` is Markdown, and what is in it may be the user's own words: do not " +
   "rewrite or remove any of it unless the user asks. Add to it by sending what it was with yours.";

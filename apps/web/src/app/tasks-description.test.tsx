@@ -316,6 +316,17 @@ describe("the keyboard", () => {
     expect(text()).toBe("月底前");
   });
 
+  test("the quick switcher over it leaves it open too", async () => {
+    await openTasks(plan());
+    await write("繳電話費", "月底");
+    await userEvent.keyboard("{ControlOrMeta>}o{/ControlOrMeta}");
+    await expect.element(page.getByRole("dialog")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(description()).toHaveFocus();
+    await userEvent.keyboard("前");
+    expect(text()).toBe("月底前");
+  });
+
   test.each([
     ["isComposing", { isComposing: true }],
     // Safari sends the composition's last keydown as keyCode 229 after compositionend.

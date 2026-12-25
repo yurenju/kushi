@@ -40,10 +40,10 @@ export const useTaskList = (
   const today = useToday(clock);
   const phone = usePhoneLayout();
   const { inPlace, setStatus } = useTaskStatus(store);
-  const { tasks: taskEditing, listed, editing } = useTaskEditing(store, tasks, today);
+  const { editing, listed, task: edited } = useTaskEditing(store, tasks, today);
   /** `task` with what was just typed in it, for what is done to it next; undefined when that could not be kept. */
   const finished = (task: Task): Task | undefined =>
-    taskEditing.finish()
+    editing.finish()
       ? (store.getSnapshot().file.tasks.find(({ id }) => id === task.id) ?? task)
       : undefined;
   const onSetStatus = (task: Task, status: TaskStatus) => {
@@ -60,15 +60,15 @@ export const useTaskList = (
     inPlace,
     rows: {
       today: listed.today,
-      editing: taskEditing,
+      editing,
       onDelete,
       onSetStatus: tasks.off === undefined ? onSetStatus : undefined,
     },
-    sheet: phone && editing !== undefined && (
+    sheet: phone && edited !== undefined && (
       <EditTaskSheet
-        task={editing}
+        task={edited}
         today={today}
-        editing={taskEditing}
+        editing={editing}
         onSetStatus={onSetStatus}
         onDelete={onDelete}
       />

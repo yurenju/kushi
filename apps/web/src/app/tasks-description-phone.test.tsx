@@ -1,6 +1,7 @@
 // A task's description (說明) in the phone layout's 「編輯任務」.
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { inChromium, mouse } from "../editor/view/testing.ts";
 import {
@@ -13,6 +14,7 @@ import {
   vaultOf,
 } from "./tasks/testing.ts";
 import {
+  comeBack,
   showKeyboard,
   showOnComputer,
   showOnPhone,
@@ -20,7 +22,7 @@ import {
   touchTap,
   unmountApps,
 } from "./testing.tsx";
-import { frame } from "./typing-testing.ts";
+import { compose, frame } from "./typing-testing.ts";
 
 const TASKS = ".kushi/tasks.json";
 const LONG = Array.from({ length: 60 }, (_, index) => `第 ${index + 1} 行`).join("\n");
@@ -177,7 +179,7 @@ test.runIf(inChromium)("a tap in it puts the caret there; the sheet stays", asyn
   await expect.element(sheet()).toBeVisible();
 });
 
-test("the window crossing 720px, both go on in the row, and back, the caret where it was typed", async () => {
+test("the window crossing 720px, both go on in the row, and back, the caret after what is typed", async () => {
   const { vault, clock } = await openTasks();
   await open("繳電話費");
   await typeBoth("和網路費", "月底");
@@ -209,4 +211,44 @@ test("while tasks cannot be changed, it can only be read", async () => {
   await userEvent.click(description());
   await userEvent.keyboard("字");
   expect(text()).toBe("靠車站");
+});
+
+test("become so while it is typed in, what is typed is there again when the task is next opened", async () => {
+  const { vault, clock } = await openTasks();
+  await open("繳電話費");
+  await typeBoth("和網路費", "月底前");
+  const read = await vault.readNote(notePath(TASKS));
+  const before = read._tag === "Ok" ? read.value.text : panic("no tasks file");
+  vault.writeOutside(TASKS, JSON.stringify({ version: 2, tasks: [] }));
+  comeBack();
+  await expect.element(description()).toHaveAttribute("aria-readonly", "true");
+  await mouse.click(200, sheet().element().getBoundingClientRect().top - 40);
+  await expect.poll(() => document.querySelector(".task-sheet")).toBe(null);
+
+  vault.writeOutside(TASKS, before);
+  comeBack();
+  await expect.poll(taskTitles).toEqual(["訂旅館", "繳電話費"]);
+  await open("繳電話費");
+  await expect.element(titleBox()).toHaveValue("繳電話費和網路費");
+  expect(text()).toBe("月底前");
+  await userEvent.keyboard("{Escape}");
+  clock.advance(1000);
+  await expect
+    .poll(() => changesOf(vault, "繳電話費"))
+    .toEqual([{ title: "繳電話費和網路費", description: "月底前" }]);
+});
+
+// A composition over CDP (docs/agents/editor-input.md): only Chromium.
+test.runIf(inChromium)("a word half composed goes along as the window crosses 720px", async () => {
+  await openTasks();
+  await open("繳電話費");
+  await typeBoth("", "月底");
+  await compose("前");
+  await showOnComputer();
+  await expect.element(sheet()).not.toBeInTheDocument();
+  expect(text()).toBe("月底前");
+  await compose("繳");
+  await showOnPhone();
+  await expect.element(sheet()).toBeVisible();
+  expect(text()).toBe("月底前繳");
 });

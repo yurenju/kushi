@@ -14,7 +14,7 @@ import {
   taskStorePath,
   writeTasksFile,
 } from "@kushi/core/core/tasks/index.ts";
-import { ok, panic, tryCatch } from "@kushi/core/lib/result/index.ts";
+import { ok, panic, type Result, tryCatch } from "@kushi/core/lib/result/index.ts";
 import { sha256Hex as sha256HexNow } from "@kushi/core/lib/sha256/index.ts";
 import {
   foldersAbove,
@@ -1051,7 +1051,7 @@ export class VaultObject extends DurableObject {
     change: (file: TasksFile, stamp: ChangeStamp) => TasksFile,
     options: {
       readonly once?: { readonly credential: string; readonly key: string | undefined };
-      readonly check?: (task: Task) => TaskProblem | undefined;
+      readonly check?: (task: Task) => Result<undefined, TaskProblem>;
     },
     fromR2?: { readonly hash: ContentHash; readonly text: string },
   ): Promise<TaskOutcome> {
@@ -1071,7 +1071,7 @@ export class VaultObject extends DurableObject {
       if (read._tag === "Err") return refuse(problemOf(read.error));
       const before = read.value.tasks.find((one) => one.id === id && !one.deleted);
       const wrong = before && check?.(before);
-      if (wrong !== undefined) return refuse(wrong);
+      if (wrong?._tag === "Err") return refuse(wrong.error);
       const stamp = { at: new Date(), changeId: crypto.randomUUID(), by: author.clientName };
       const changed = change(read.value, stamp);
       const task = changed.tasks.find((one) => one.id === id && !one.deleted);

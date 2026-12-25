@@ -54,21 +54,21 @@ export const TaskTitle = (props: {
 };
 
 /** Has a box tell what is typed in it as the title: spread it on the box. */
-export const typingProps = (tasks: TaskEditing) => ({
+export const typingProps = (editing: TaskEditing) => ({
   onChange: ({ currentTarget, nativeEvent }: ChangeEvent<HTMLTextAreaElement>) =>
-    tasks.onType(
+    editing.onType(
       { title: currentTarget.value },
       nativeEvent instanceof InputEvent && nativeEvent.isComposing,
     ),
   onCompositionEnd: ({ currentTarget }: CompositionEvent<HTMLTextAreaElement>) =>
-    tasks.onType({ title: currentTarget.value }),
-  onFocus: () => tasks.onFocus("title"),
+    editing.onType({ title: currentTarget.value }),
+  onFocus: () => editing.onFocus("title"),
 });
 
 /** Has a box go on from what is typed so far, the caret at its end: in the other layout's box, it may be. */
-export const continueTyping = (box: HTMLTextAreaElement | null, tasks: TaskEditing): void => {
+export const continueTyping = (box: HTMLTextAreaElement | null, editing: TaskEditing): void => {
   if (box === null) return;
-  box.value = tasks.typed()?.title ?? box.value;
+  box.value = editing.typed()?.title ?? box.value;
   box.setSelectionRange(box.value.length, box.value.length);
 };
 
@@ -110,16 +110,16 @@ export const TitleBox = (props: {
   readonly ref: Ref<TitleBoxHandle>;
   readonly task: Task;
   readonly readOnly: boolean;
-  readonly tasks: TaskEditing;
+  readonly editing: TaskEditing;
   /** Tab, or ↓ on its last row. */
   readonly onDown: () => void;
 }) => {
-  const { task, tasks } = props;
+  const { task, editing } = props;
   const box = useRef<HTMLTextAreaElement>(null);
   const onEnd = (how: BoxLeft): boolean => {
-    if (how === "escape") tasks.letGo();
-    else if (!tasks.keepTyped()) return false;
-    tasks.end(task, true);
+    if (how === "escape") editing.letGo();
+    else if (!editing.keepTyped()) return false;
+    editing.end(task, true);
     return true;
   };
   // Not its blur: the focus may go on in the row (`useLeaving`).
@@ -133,7 +133,7 @@ export const TitleBox = (props: {
   useImperativeHandle(props.ref, () => ({ focusAtEnd }));
 
   // Only as it opens: from then on the box itself has what is typed.
-  const goOn = useEffectEvent(() => continueTyping(box.current, tasks));
+  const goOn = useEffectEvent(() => continueTyping(box.current, editing));
   useLayoutEffect(() => goOn(), []);
 
   return (
@@ -146,7 +146,7 @@ export const TitleBox = (props: {
       autoComplete="off"
       enterKeyHint="done"
       readOnly={props.readOnly}
-      {...typingProps(tasks)}
+      {...typingProps(editing)}
       onKeyDown={(event) => {
         if (!goesToDescription(event)) return onKeyDown(event);
         event.preventDefault();

@@ -35,7 +35,7 @@ export const BottomSheet = (props: {
   readonly children: (close: () => void) => ReactNode;
 }) => {
   const { opener } = props;
-  const first = useEffectEvent(() => props.focusOn?.());
+  const focusFirst = useEffectEvent(() => props.focusOn?.()?.focus());
 
   const {
     sheet: dialog,
@@ -52,10 +52,8 @@ export const BottomSheet = (props: {
   useLayoutEffect(() => {
     const element = dialog.current;
     if (element === null) return undefined;
-    // Asked first: the dialog focuses something of its own choice as it opens.
-    const focused = first();
     element.showModal();
-    focused?.focus();
+    focusFirst();
     return () => element.close();
   }, [dialog]);
   useBackCloses(close);

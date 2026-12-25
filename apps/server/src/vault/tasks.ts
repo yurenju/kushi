@@ -8,7 +8,14 @@ import {
   type Task,
   type TaskEdit,
 } from "@kushi/core/core/tasks/index.ts";
-import { type AsyncResult, err, match, panic } from "@kushi/core/lib/result/index.ts";
+import {
+  type AsyncResult,
+  err,
+  match,
+  ok,
+  panic,
+  type Result,
+} from "@kushi/core/lib/result/index.ts";
 import { decodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import type { ContentHash } from "@kushi/core/sync/protocol.ts";
 
@@ -41,6 +48,13 @@ export const summaryOf = (task: Task): TaskSummary => ({
   ...(task.status === "open" ? {} : { finishedAt: statusSince(task).toISOString() }),
 });
 
+/** The description was changed after it was read: what it is now, and its version. */
+export type VersionConflict = {
+  readonly error: "version_conflict";
+  readonly description: string;
+  readonly version: string;
+};
+
 /**
  * What is wrong with an `edit` that was made for the description at `version`:
  * nothing when it leaves the description alone, or asks for what it is already,
@@ -50,13 +64,13 @@ export const descriptionConflict = (
   task: Task,
   edit: TaskEdit,
   version: string | undefined,
-): TaskProblem | undefined => {
+): Result<undefined, VersionConflict> => {
   const { description } = task;
   const current = descriptionVersion(task);
-  if (edit.description === undefined || version === current) return undefined;
+  if (edit.description === undefined || version === current) return ok(undefined);
   return cleanDescription(edit.description) === description
-    ? undefined
-    : { error: "version_conflict", description, version: current };
+    ? ok(undefined)
+    : err({ error: "version_conflict", description, version: current });
 };
 
 /** Why the tasks file cannot be used. */
@@ -73,12 +87,7 @@ export const problemOf = (error: ParseTasksError): TasksFileProblem =>
 /** Why a task was not added or changed. */
 export type TaskProblem =
   | TasksFileProblem
-  /** The description was changed after it was read: what it is now, and its version. */
-  | {
-      readonly error: "version_conflict";
-      readonly description: string;
-      readonly version: string;
-    }
+  | VersionConflict
   /** There is no such task, or it was deleted. */
   | { readonly error: "not_found" }
   /** Something that is no file, or no folder, is where the tasks file goes. */

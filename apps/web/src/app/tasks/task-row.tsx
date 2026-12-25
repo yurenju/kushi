@@ -80,7 +80,7 @@ const WideRow = (props: TaskRowProps) => {
   const { task, today, editing } = props;
   const editable = props.onSetStatus !== undefined;
   const onSetStatus = props.onSetStatus?.bind(undefined, task);
-  const open = editing.editing === task.id;
+  const open = editing.taskId === task.id;
   const row = useRef<HTMLLIElement>(null);
   const title = useRef<TitleBoxHandle>(null);
   const description = useRef<TaskDescriptionHandle>(null);
@@ -112,7 +112,7 @@ const WideRow = (props: TaskRowProps) => {
           ref={title}
           task={task}
           readOnly={!editable}
-          tasks={editing}
+          editing={editing}
           onDown={() => description.current?.focusAtStart()}
         />
       ) : (
@@ -131,10 +131,7 @@ const WideRow = (props: TaskRowProps) => {
           readOnly={!editable}
           onType={(typed) => editing.onType({ description: typed })}
           onFocus={() => editing.onFocus("description")}
-          onUp={() => {
-            title.current?.focusAtEnd();
-            return true;
-          }}
+          onUp={() => title.current?.focusAtEnd()}
           onEscape={() => {
             if (editing.keepTyped()) editing.end(task, true);
           }}

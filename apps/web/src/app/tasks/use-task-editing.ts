@@ -18,8 +18,8 @@ export type TaskText = Pick<Task, "title" | "description">;
 
 /** Editing the tasks where they are listed: their titles and their descriptions (說明). */
 export type TaskEditing = {
-  /** The task being edited, if any; one at a time. */
-  readonly editing: string | undefined;
+  /** The ID of the task being edited, if any; one at a time. */
+  readonly taskId: string | undefined;
   /** Begins with `task`, unless what is typed in another cannot be kept. */
   readonly start: (task: Task) => void;
   /** What is typed so far, for the boxes that show it; undefined while none is edited. */
@@ -38,11 +38,13 @@ export type TaskEditing = {
   readonly keepTyped: () => boolean;
   /**
    * Lets go of the title typed (Esc in it), which is again as it was when the
-   * editing began, and keeps the description. While tasks are off that
-   * cannot be kept, and goes too: the way out.
+   * editing began, and keeps the description.
    */
   readonly letGo: () => void;
-  /** Editing is over; `refocus` when it was by a key, so the focus goes back to the title. */
+  /**
+   * Editing is over. What could not be kept, the tasks being off, is typed
+   * again when the task is next opened on this page. `refocus` when it was by a key, so the focus goes back to the title.
+   */
   readonly end: (task: Task, refocus: boolean) => void;
   /**
    * Keeps what is typed and ends the editing, the page drawn anew at once:
@@ -97,16 +99,19 @@ export const useTaskEditing = (
   now: TasksShown,
   today: Day,
 ): {
-  readonly tasks: TaskEditing;
+  readonly editing: TaskEditing;
   readonly listed: Listed;
   /** The task being edited, as it was when that began. */
-  readonly editing: Task | undefined;
+  readonly task: Task | undefined;
 } => {
   const [edited, setEdited] = useState<{ readonly task: Task; readonly listed: Listed }>();
   /** The task whose title takes the focus back, and the box that does if its row is gone. */
   const refocus = useRef<{ readonly id: string; readonly beside: Element | undefined }>(undefined);
   /** What is typed so far. Not state: the page need not be drawn again for each letter. */
   const draft = useRef<Draft>(undefined);
+
+  /** What was typed in tasks closed while it could not be kept, by their IDs. */
+  const unkept = useRef(new Map<string, Partial<TaskText>>());
 
   // Once the title is back in the row, wherever that is by now.
   useLayoutEffect(() => {
@@ -119,19 +124,23 @@ export const useTaskEditing = (
     else focusOnPage(title);
   });
 
-  /** Has the task be as `typed`, in one change; true when there is nothing to change. */
-  const keep = (typed: TaskText): boolean => {
-    if (draft.current === undefined) return true;
-    const { task, saved } = draft.current;
+  /** What of `typed` is not in the task yet. */
+  const unsavedOf = (typed: TaskText, { task, saved }: Draft): Partial<TaskText> => {
     const text = cleaned(typed, task);
     // Against what it began with: another device may have changed the task since.
-    const edit = {
+    return {
       ...(text.title === saved.title ? {} : { title: text.title }),
       ...(text.description === saved.description ? {} : { description: text.description }),
     };
+  };
+  /** Has the task be as `typed`, in one change; true when there is nothing to change. */
+  const keep = (typed: TaskText): boolean => {
+    if (draft.current === undefined) return true;
+    const { task } = draft.current;
+    const edit = unsavedOf(typed, draft.current);
     if (Object.keys(edit).length === 0) return true;
     if (!store.change(task.id, edit)) return false;
-    draft.current = { ...draft.current, saved: text };
+    draft.current = { ...draft.current, saved: cleaned(typed, task) };
     return true;
   };
   const keepTyped = () => draft.current === undefined || keep(draft.current.typed);
@@ -190,6 +199,9 @@ export const useTaskEditing = (
   }, [phone]);
 
   const end = ({ id }: Task, focusBack: boolean) => {
+    if (draft.current !== undefined && !keepTyped()) {
+      unkept.current.set(id, unsavedOf(draft.current.typed, draft.current));
+    }
     draft.current = undefined;
     if (focusBack) refocus.current = { id, beside: boxBeside(id) };
     setEdited(undefined);
@@ -200,14 +212,16 @@ export const useTaskEditing = (
       edited === undefined
         ? { file: now.file, today }
         : { ...edited.listed, file: withAddedHere(edited.listed.file, now) },
-    editing: edited?.task,
-    tasks: {
-      editing: edited?.task.id,
+    task: edited?.task,
+    editing: {
+      taskId: edited?.task.id,
       start: (task) => {
         if (!keepTyped()) return;
         const { title, description } = task;
         const text = { title, description };
-        draft.current = { task, typed: text, composed: text, saved: text };
+        const typed = { ...text, ...unkept.current.get(task.id) };
+        unkept.current.delete(task.id);
+        draft.current = { task, typed, composed: typed, saved: text };
         setEdited({ task, listed: { file: store.getSnapshot().file, today } });
       },
       typed: () => draft.current?.typed,
@@ -233,7 +247,9 @@ export const useTaskEditing = (
         // Unless another device has given it one more since.
         const current = store.getSnapshot().file.tasks.find(({ id }) => id === task.id);
         const title = current?.title === saved.title ? task.title : saved.title;
-        keep({ title, description: typed.description });
+        const text = { title, description: typed.description };
+        draft.current = { ...draft.current, typed: text, composed: text };
+        keep(text);
       },
       end,
       finish: () => {

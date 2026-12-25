@@ -24,8 +24,6 @@ const AT_ROOT = childPath(undefined, "說明");
 
 /** What the place a description is in can ask of it. */
 export type TaskDescriptionHandle = {
-  /** Puts the focus in it, the caret where it was last, or else at its start. */
-  readonly focus: () => void;
   readonly focusAtStart: () => void;
   readonly focusAtEnd: () => void;
 };
@@ -45,8 +43,8 @@ export const TaskDescription = (props: {
   readonly onType: (text: string) => void;
   /** The focus came to it. */
   readonly onFocus?: () => void;
-  /** ↑ on its first row: returns whether the focus went to what is above. */
-  readonly onUp?: () => boolean;
+  /** ↑ on its first row, for what is above to take the focus; without it, the caret goes to the start. */
+  readonly onUp?: () => void;
   /** Esc, when it is neither an input method's nor the link suggestions'. */
   readonly onEscape: () => void;
   /**
@@ -65,7 +63,10 @@ export const TaskDescription = (props: {
 
   const startsWith = useEffectEvent(() => props.startsWith());
   const onType = useEffectEvent((text: string) => props.onType(text));
-  const onUp = useEffectEvent(() => props.onUp?.() ?? false);
+  const onUp = useEffectEvent((): boolean => {
+    props.onUp?.();
+    return props.onUp !== undefined;
+  });
   const onOpenLink = useEffectEvent(() => props.onOpenLink());
 
   // Before the panel or row it is in gives the focus to it.
@@ -110,6 +111,11 @@ export const TaskDescription = (props: {
     element.addEventListener("compositionend", showHint);
     return () => {
       closed = true;
+      // The window crosses 720px, say: a word half composed ends here, and goes along.
+      if (mounted.composing()) {
+        mounted.element.blur();
+        onType(mounted.text());
+      }
       element.removeEventListener("compositionstart", showHint);
       element.removeEventListener("compositionend", showHint);
       unsubscribe();
@@ -130,7 +136,6 @@ export const TaskDescription = (props: {
     editor.select(line === "first" ? caret(0, 0) : caret(last, lines[last]?.text.length ?? 0));
   };
   useImperativeHandle(props.ref, () => ({
-    focus: () => view.current?.focus(),
     focusAtStart: () => focusAt("first"),
     focusAtEnd: () => focusAt("last"),
   }));

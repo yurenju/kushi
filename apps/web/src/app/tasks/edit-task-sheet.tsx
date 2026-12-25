@@ -1,4 +1,4 @@
-import { type RefObject, useId, useEffectEvent, useLayoutEffect, useRef } from "react";
+import { type RefObject, useId, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Day, Task } from "@kushi/core/core/tasks/index.ts";
 import { BottomSheet } from "../shell/bottom-sheet.tsx";
@@ -33,10 +33,12 @@ export const EditTaskSheet = (props: EditTaskProps) => {
   const box = useRef<HTMLTextAreaElement>(null);
   const description = useRef<TaskDescriptionHandle>(null);
   const content = useRef<HTMLDivElement>(null);
+  // Asked as it is drawn: the dialog focuses something of its own choice as it opens.
+  const [typedIn] = useState(() => (editing.isTyped() ? editing.lastFocused() : undefined));
   // Only what is being typed in: the keyboard comes with it.
   const focusOn = () => {
-    if (!editing.isTyped()) return content.current;
-    if (editing.lastFocused() !== "description") return box.current;
+    if (typedIn === undefined) return content.current;
+    if (typedIn === "title") return box.current;
     return { focus: () => description.current?.focusAtEnd() };
   };
   useLayoutEffect(() => {

@@ -109,6 +109,15 @@ const list = async (mcp: Client, vault: string, query: Record<string, unknown> =
 const titles = async (mcp: Client, vault: string, query: Record<string, unknown> = {}) =>
   (await list(mcp, vault, query)).tasks.map(({ title }) => title);
 
+/** What the tools say of an open task as `tasksText` makes it, but its day. */
+const plain = (title: string) => ({
+  id: title,
+  title,
+  description: "",
+  version: `${title}-0`,
+  status: "open",
+});
+
 describe("listing tasks", () => {
   test("gives the open ones, in the order of the task page, with nothing of their changes", async () => {
     const { vault, mcp } = await agentWith(
@@ -127,10 +136,10 @@ describe("listing tasks", () => {
 
     expect(found.structuredContent).toEqual({
       tasks: [
-        { id: "過期", title: "過期", status: "open", day: "2026-12-21" },
-        { id: "下週", title: "下週", status: "open", day: "2026-12-28" },
-        { id: "沒日期新", title: "沒日期新", status: "open", day: null },
-        { id: "沒日期舊", title: "沒日期舊", status: "open", day: null },
+        { ...plain("過期"), day: "2026-12-21" },
+        { ...plain("下週"), day: "2026-12-28" },
+        { ...plain("沒日期新"), day: null },
+        { ...plain("沒日期舊"), day: null },
       ],
       total: 4,
       truncated: false,
@@ -177,15 +186,13 @@ describe("listing tasks", () => {
 
     expect((await list(mcp, vault, today)).tasks).toEqual([
       {
-        id: "中午取消",
-        title: "中午取消",
+        ...plain("中午取消"),
         status: "cancelled",
         day: "2026-12-20",
         finishedAt: "2026-12-24T04:00:00.000Z",
       },
       {
-        id: "一早完成",
-        title: "一早完成",
+        ...plain("一早完成"),
         status: "done",
         day: null,
         finishedAt: "2026-12-23T16:00:00.000Z",
@@ -319,12 +326,31 @@ describe("adding a task", () => {
     const dated = await task(mcp, "add_task", { vault, title: " 訂旅館 ", day: "2026-12-28" });
     const undated = await task(mcp, "add_task", { vault, title: "買票" });
 
-    expect(dated).toEqual({ id: dated.id, title: "訂旅館", status: "open", day: "2026-12-28" });
-    expect(undated).toEqual({ id: undated.id, title: "買票", status: "open", day: null });
     const { tasks, text } = await tasksFile(vault);
+    const [version, other] = tasks.map(({ changes }) => changes[0]?.id);
+    const open = { description: "", status: "open" };
+    expect(dated).toEqual({ ...open, id: dated.id, title: "訂旅館", day: "2026-12-28", version });
+    expect(undated).toEqual({ ...open, id: undated.id, title: "買票", day: null, version: other });
     expect(tasks.map(({ id }) => id)).toEqual([dated.id, undated.id]);
     expect(JSON.parse(text)).toMatchObject({ version: 1 });
     expect((await list(mcp, vault)).tasks).toEqual([dated, undated]);
+  });
+
+  test("with a description, kept as given; one of only space is none", async () => {
+    const { vault, mcp } = await agentWith();
+    const description = "- [ ] 先問朋友\n\n見 [[京都行程]]";
+
+    const added = await task(mcp, "add_task", { vault, title: "訂旅館", description });
+    const blank = await task(mcp, "add_task", { vault, title: "買票", description: " \n" });
+
+    expect(added.description).toBe(description);
+    expect(blank.description).toBe("");
+    expect((await list(mcp, vault)).tasks).toEqual([blank, added]);
+    const { tasks } = await tasksFile(vault);
+    expect(tasks.map(({ changes }) => changes[0]?.set.description)).toEqual([
+      description,
+      undefined,
+    ]);
   });
 
   test("records the change as the client's, by the name the user granted it under", async () => {
@@ -423,7 +449,7 @@ describe("updating a task", () => {
     expect(done).toMatchObject({ title: "訂民宿", day: "2026-12-28", status: "done" });
     expect(undated).toEqual({ ...done, day: null });
     expect(cancelled).toMatchObject({ status: "cancelled", day: null });
-    expect(open).toEqual({ id: "訂旅館", title: "訂民宿", status: "open", day: null });
+    expect(open).toEqual({ ...plain("訂旅館"), title: "訂民宿", day: null });
     const { tasks } = await tasksFile(vault);
     const [, ...changes] = tasks[0]?.changes ?? [];
     expect(changes.map(({ set }) => set)).toEqual([
@@ -442,7 +468,7 @@ describe("updating a task", () => {
     const same = { title: "訂旅館 ", day: "2026-12-24", status: "open" };
     const answer = await task(mcp, "update_task", { vault, id: "訂旅館", ...same });
 
-    expect(answer).toEqual({ id: "訂旅館", title: "訂旅館", status: "open", day: "2026-12-24" });
+    expect(answer).toEqual({ ...plain("訂旅館"), day: "2026-12-24" });
     expect((await tasksFile(vault)).version).toBe(before.version);
   });
 
@@ -474,6 +500,130 @@ describe("updating a task", () => {
       await refusalOf(none.mcp, "update_task", { vault: none.vault, id: "x", status: "done" }),
     ).toEqual({ error: "not_found" });
     expect((await tasksFile(vault)).version).toBe(before.version);
+  });
+});
+
+describe("a task's description", () => {
+  const AT = "2026-12-24T01:00:00Z";
+  const written = () =>
+    agentWith(tasksText([["訂旅館", "2026-12-24", [[AT, { description: "靠車站" }]]]]));
+  /** Has the app, on another device, put `text` in place of the tasks file. */
+  const replace = async (vault: string, text: string) => {
+    const { version } = await tasksFile(vault);
+    const put = await send(ownerToken, "PUT", apiPaths.file(vault, TASKS_FILE), text, {
+      "If-Match": version ?? "",
+    });
+    expect(put.status).toBe(200);
+  };
+
+  test("is changed, and taken away, at the version it was read at, by the client's name", async () => {
+    const { vault, mcp } = await written();
+    const [read1] = (await list(mcp, vault)).tasks;
+    expect(read1).toMatchObject({ description: "靠車站", version: "訂旅館-1" });
+
+    const changed = await task(mcp, "update_task", {
+      vault,
+      id: "訂旅館",
+      description: "靠車站\n- 含早餐",
+      version: read1?.version,
+    });
+    expect(changed.description).toBe("靠車站\n- 含早餐");
+    const cleared = await task(mcp, "update_task", {
+      vault,
+      id: "訂旅館",
+      description: "",
+      version: changed.version,
+    });
+
+    expect(cleared.description).toBe("");
+    const [, , ...changes] = (await tasksFile(vault)).tasks[0]?.changes ?? [];
+    expect(changes.map(({ by, set }) => [by, set])).toEqual([
+      ["Claude", { description: "靠車站\n- 含早餐" }],
+      ["Claude", { description: "" }],
+    ]);
+  });
+
+  test("is not changed without a version, which says why", async () => {
+    const { vault, mcp } = await written();
+    const before = await tasksFile(vault);
+
+    const answer = await call(mcp, "update_task", { vault, id: "訂旅館", description: "新的" });
+
+    expect(answer.isError).toBe(true);
+    expect(answer.structuredContent).toEqual({ error: "invalid_request" });
+    expect(JSON.stringify(answer.content)).toContain("`version`");
+    expect((await tasksFile(vault)).version).toBe(before.version);
+  });
+
+  test("changed since, it is refused with what it is now; at that version it goes in", async () => {
+    const { vault, mcp } = await written();
+    const { tasks } = await tasksFile(vault);
+    const later = { at: new Date("2026-12-24T02:00:00Z"), changeId: "user" };
+    await replace(
+      vault,
+      writeTasksFile(
+        changeTask(read((await tasksFile(vault)).text), "訂旅館", { description: "我寫的" }, later),
+      ),
+    );
+    const edit = { vault, id: "訂旅館", description: "agent 寫的", status: "done" };
+
+    expect(await refusalOf(mcp, "update_task", { ...edit, version: "訂旅館-1" })).toEqual({
+      error: "version_conflict",
+      description: "我寫的",
+      version: "user",
+    });
+    // None of it, the status neither.
+    expect((await tasksFile(vault)).tasks[0]?.changes).toHaveLength(
+      (tasks[0]?.changes.length ?? 0) + 1,
+    );
+    expect(await task(mcp, "update_task", { ...edit, version: "user" })).toMatchObject({
+      description: "agent 寫的",
+      status: "done",
+    });
+  });
+
+  test("written offline before the task was read, and synced after, it is not lost either", async () => {
+    const { vault, mcp } = await agentWith(
+      tasksText([["訂旅館", null, [["2026-12-24T03:00:00Z", { day: "2026-12-28" }]]]]),
+    );
+    const [seen] = (await list(mcp, vault)).tasks;
+    await replace(
+      vault,
+      tasksText([
+        [
+          "訂旅館",
+          null,
+          [
+            [AT, { description: "離線寫的" }],
+            ["2026-12-24T03:00:00Z", { day: "2026-12-28" }],
+          ],
+        ],
+      ]),
+    );
+
+    expect(
+      await refusalOf(mcp, "update_task", {
+        vault,
+        id: "訂旅館",
+        description: "agent 寫的",
+        version: seen?.version,
+      }),
+    ).toMatchObject({ error: "version_conflict", description: "離線寫的" });
+  });
+
+  test("is changed with the version still when only the day, the status or the title was", async () => {
+    const { vault, mcp } = await written();
+    const { version } = (await list(mcp, vault)).tasks[0] ?? panic("no task");
+    await task(mcp, "update_task", { vault, id: "訂旅館", day: null, status: "done" });
+    await task(mcp, "update_task", { vault, id: "訂旅館", title: "訂民宿" });
+
+    const edit = { vault, id: "訂旅館", description: "訂好了", version };
+    const changed = await task(mcp, "update_task", edit);
+    // Sent again, its answer lost: it is that already.
+    const again = await task(mcp, "update_task", edit);
+
+    expect(changed).toMatchObject({ title: "訂民宿", status: "done", description: "訂好了" });
+    expect(again).toEqual(changed);
   });
 });
 

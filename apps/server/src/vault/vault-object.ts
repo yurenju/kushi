@@ -8,6 +8,7 @@ import {
   type Day,
   emptyTasksFile,
   parseTasksFile,
+  type Task,
   type TaskEdit,
   type TasksFile,
   taskStorePath,
@@ -80,6 +81,7 @@ import { isKeptAsText } from "@kushi/core/sync/kept-text.ts";
 import { indexLinks, migrate, VAULT_MIGRATIONS } from "./migrations.ts";
 import {
   addedTaskOf,
+  descriptionConflict,
   problemOf,
   summaryOf,
   type TaskAuthor,
@@ -1004,37 +1006,56 @@ export class VaultObject extends DurableObject {
    * key in the last 30 days is answered as it was then, and none is added.
    */
   async addTask(
-    task: { readonly title: string; readonly day: Day | null },
+    task: { readonly title: string; readonly day: Day | null; readonly description: string },
     author: TaskAuthor,
     idempotencyKey?: string,
   ): Promise<TaskOutcome> {
     const id = crypto.randomUUID();
     return this.changeTasks(id, author, (file, stamp) => addTask(file, { id, ...task }, stamp), {
-      // No actor has this prefix, so a key an append came with too is another one here.
-      credential: `add_task:${author.actor}`,
-      key: idempotencyKey,
+      once: {
+        // No actor has this prefix, so a key an append came with too is another one here.
+        credential: `add_task:${author.actor}`,
+        key: idempotencyKey,
+      },
     });
   }
 
-  /** Edits the task `id`, as one change; when it is like that already, nothing is written. */
-  async updateTask(id: string, edit: TaskEdit, author: TaskAuthor): Promise<TaskOutcome> {
-    return this.changeTasks(id, author, (file, stamp) => changeTask(file, id, edit, stamp));
+  /**
+   * Edits the task `id`, as one change; when it is like that already, nothing
+   * is written. An edit of the description is refused when that is no longer
+   * the one of `version` (`descriptionVersion`).
+   */
+  async updateTask(
+    id: string,
+    edit: TaskEdit,
+    author: TaskAuthor,
+    version?: string,
+  ): Promise<TaskOutcome> {
+    const change = (file: TasksFile, stamp: ChangeStamp) => changeTask(file, id, edit, stamp);
+    return this.changeTasks(id, author, change, {
+      check: (task) => descriptionConflict(task, edit, version),
+    });
   }
 
   /**
    * Puts the tasks as `change` leaves them in place of the tasks file, read
    * and written in one transaction, so changes made at the same time are all
    * kept; gives the task `id` as it is then. A file that cannot be read, or
-   * is over a note's size, before or after, stays as it is. `fromR2` is what
+   * is over a note's size, before or after, stays as it is, as does one whose
+   * task `check` finds a problem with. `fromR2` is what
    * R2 holds under a hash, for a file whose text is not kept here.
    */
   private async changeTasks(
     id: string,
     author: TaskAuthor,
     change: (file: TasksFile, stamp: ChangeStamp) => TasksFile,
-    once?: { readonly credential: string; readonly key: string | undefined },
+    options: {
+      readonly once?: { readonly credential: string; readonly key: string | undefined };
+      readonly check?: (task: Task) => TaskProblem | undefined;
+    },
     fromR2?: { readonly hash: ContentHash; readonly text: string },
   ): Promise<TaskOutcome> {
+    const { once, check } = options;
     const refuse = (error: TaskProblem): TaskOutcome => ({ _tag: "Err", error });
     const limit = (this.env.TEST_SIZE_LIMITS ?? SIZE_LIMITS).note;
     const outcome = this.ctx.storage.transactionSync((): TaskOutcome | { inR2: ContentHash } => {
@@ -1048,6 +1069,9 @@ export class VaultObject extends DurableObject {
       if (place._tag === "Err") return refuse({ error: "already_exists" });
       const read = stored === undefined ? ok(emptyTasksFile) : parseTasksFile(stored);
       if (read._tag === "Err") return refuse(problemOf(read.error));
+      const before = read.value.tasks.find((one) => one.id === id && !one.deleted);
+      const wrong = before && check?.(before);
+      if (wrong !== undefined) return refuse(wrong);
       const stamp = { at: new Date(), changeId: crypto.randomUUID(), by: author.clientName };
       const changed = change(read.value, stamp);
       const task = changed.tasks.find((one) => one.id === id && !one.deleted);
@@ -1068,7 +1092,7 @@ export class VaultObject extends DurableObject {
     const hash = outcome.inR2;
     const text = await tasksTextInR2(this.env.ATTACHMENTS, hash, limit);
     if (text._tag === "Err") return refuse(text.error);
-    return this.changeTasks(id, author, change, once, { hash, text: text.value });
+    return this.changeTasks(id, author, change, options, { hash, text: text.value });
   }
 
   createFolder(path: NotePath, actor = ""): Outcome<null> {

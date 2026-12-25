@@ -1426,6 +1426,7 @@ describe("an attachment read while the server cannot be reached", () => {
     databases.push(database);
     const cache = memoryCache();
     let offline = false;
+    let failing = false;
     const unlessOffline =
       <A extends unknown[], T>(call: (...args: A) => Promise<T>) =>
       async (...args: A) =>
@@ -1434,7 +1435,9 @@ describe("an attachment read while the server cannot be reached", () => {
       ...memory,
       list: unlessOffline(memory.list),
       changesSince: unlessOffline(memory.changesSince),
-      read: unlessOffline(memory.read),
+      read: unlessOffline(async (path) =>
+        failing ? err(new ServerFailed(500)) : memory.read(path),
+      ),
     };
     return {
       memory,
@@ -1447,6 +1450,10 @@ describe("an attachment read while the server cannot be reached", () => {
         }).vault,
       setOffline: (value: boolean) => {
         offline = value;
+      },
+      /** Whether the server fails on every file read, and on nothing else. */
+      setFailing: (value: boolean) => {
+        failing = value;
       },
     };
   };
@@ -1466,6 +1473,17 @@ describe("an attachment read while the server cannot be reached", () => {
       expect(await each.readBytes(B)).toMatchObject({ error: { _tag: "VaultAccessFailed" } });
       expect(await each.readBytes(C)).toMatchObject({ error: { _tag: "FileNotFound" } });
     }
+  });
+
+  test("the server failing on one attachment gives the one kept, if any, and stays online", async () => {
+    const { open, setFailing } = device();
+    const vault = open();
+    await vault.listTree();
+    await vault.readBytes(A);
+    setFailing(true);
+    expect(await vault.readBytes(A)).toMatchObject({ _tag: "Ok" });
+    expect(await vault.readBytes(B)).toMatchObject({ error: { _tag: "VaultAccessFailed" } });
+    expect(vault.remote.online()).toBe(true);
   });
 
   test("is not given as it was before another device changed it", async () => {

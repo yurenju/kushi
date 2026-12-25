@@ -750,7 +750,9 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
     // First the sign-in, without which no tab keeps anything more; it comes
     // back when what is kept cannot be deleted.
     saveConnection(undefined);
-    // Before the notes and the changes waiting: refused, those are all still there.
+    // Before the notes and the changes waiting: refused, those are all still
+    // there. Those then refused, or more changes waiting, the attachments are
+    // gone all the same, and kept again as they are seen.
     if (!(await clearAttachments(attachmentDatabase))) {
       saveConnection(connection);
       return err(new SignOutFailed());

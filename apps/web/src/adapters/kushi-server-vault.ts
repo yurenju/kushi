@@ -393,7 +393,8 @@ const isRequestError = (error: { readonly _tag: string }): error is RequestError
 
 /**
  * What a request is about: the vault as a whole (its list, a move, a
- * folder, a note's text) or one file on its own (created by an import, an image's thumbnail).
+ * folder, a note's text) or one file on its own (created by an import, an
+ * attachment's bytes, an image's thumbnail).
  */
 type Scope = "vault" | "file";
 
@@ -1568,16 +1569,20 @@ export const kushiServerAdapter = (
 
   // The vault -------------------------------------------------------------
 
-  /** The bytes of the file at `path` as this device keeps them, for when the server cannot be reached. */
+  /** The bytes of the file at `path` as this device keeps them, for when the server did not give them (`why`). */
   const keptBytes = async (
     path: NotePath,
+    why: RequestError,
   ): AsyncResult<Uint8Array<ArrayBuffer>, FileNotFound | VaultAccessFailed> => {
     await upToDate();
     const entry = localEntries().get(path);
     if (listed !== undefined && entry?.kind !== "file") return err(new FileNotFound(path));
     const content =
       entry?.kind === "file" ? await options.attachments?.read(entry.hash) : undefined;
-    return content === undefined ? err(new VaultAccessFailed(new Offline())) : ok(content);
+    if (content !== undefined) return ok(content);
+    return err(
+      unreachableServer(why, "file") ? new VaultAccessFailed(new Offline()) : accessFailed(why),
+    );
   };
 
   /** Where each note given by `readNote` was read from. */
@@ -1767,10 +1772,12 @@ export const kushiServerAdapter = (
         });
       },
       readBytes: async (path) => {
-        const read = reached(await asked.read(path));
+        // One attachment the server fails on, read again and again, must not take the vault offline.
+        const read = reached(await asked.read(path), "file");
         if (read._tag === "Err") {
-          if (unreachableServer(read.error)) return keptBytes(path);
-          return err(read.error._tag === "FileNotFound" ? read.error : accessFailed(read.error));
+          const { error } = read;
+          if (error._tag === "FileNotFound") return err(error);
+          return unreachableServer(error) ? keptBytes(path, error) : err(accessFailed(error));
         }
         const { content, hash } = read.value;
         // Kept before it is shown, as a note's text is: what was seen is there offline.

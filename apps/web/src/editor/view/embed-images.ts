@@ -186,11 +186,14 @@ export type EmbedImages = {
  * Each file is read once while any figure shows it, and its object URL is
  * revoked when none does. A line redrawn with the same embed takes over the
  * old figure's image, so typing never reloads or flickers it. When the vault
- * is listed again, figures whose file was not found look again.
+ * is listed again, or its server can be reached again, figures whose file was
+ * not found or could not be read offline look again.
  */
 export const attachEmbedImages = (root: HTMLElement, source: ImageSource): EmbedImages => {
   const urls = new Map<ImageKey, SharedUrl>();
   const states = new Map<Element, FigureState>();
+  /** How many times what could not be read may have come back. */
+  let comebacks = 0;
 
   const acquire = (origin: ImageOrigin): Promise<Loaded> => {
     const shared = urls.get(origin.key);
@@ -263,6 +266,7 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
   const load = (figure: HTMLElement, embed: Embed, origin: ImageOrigin) => {
     const { key } = origin;
     const loading: FigureState = { _tag: "image", key, phase: "loading" };
+    const comebacksBefore = comebacks;
     states.set(figure, loading);
     reserve(figure, embed, key);
     // Whether the figure is still drawn for this load, which then may finish.
@@ -276,6 +280,8 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
         const { failure } = loaded;
         if (stillFor(failure === "unloadable" ? "drawn" : failure)) {
           showFailure(figure, embed, failure);
+          // Back while this read was failing: nothing more will tell.
+          if (failure === "offline" && comebacks !== comebacksBefore) lookAgain();
         }
         return;
       }
@@ -399,8 +405,13 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
     sync();
   };
 
-  const unsubscribe = source.files.onChange(lookAgain);
-  const stopRetrying = source.onRetry?.(lookAgain);
+  const cameBack = () => {
+    comebacks += 1;
+    lookAgain();
+  };
+
+  const unsubscribe = source.files.onChange(cameBack);
+  const stopRetrying = source.onRetry?.(cameBack);
   sync();
 
   return {

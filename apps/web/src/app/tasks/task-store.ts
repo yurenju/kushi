@@ -54,8 +54,12 @@ export type TasksShown = {
 export type TaskStore = {
   readonly getSnapshot: () => TasksShown;
   readonly subscribe: (listener: () => void) => () => void;
-  /** Reads the file, or reads it again if something else changed it. Resolves once `getSnapshot` tells. */
-  readonly read: () => Promise<void>;
+  /**
+   * Reads the file, or reads it again if something else changed it. Resolves once `getSnapshot` tells.
+   * With `quiet`, for no one who asked for the tasks: one that cannot be had for now stays not read,
+   * so what is typed as a new task meanwhile still waits for it.
+   */
+  readonly read: (how?: { readonly quiet: boolean }) => Promise<void>;
   /**
    * Adds a task, open and under no other unless told otherwise, and returns its ID. Undefined
    * when it was not added: the title is blank, or the tasks cannot be
@@ -170,7 +174,7 @@ export const createTaskStore = (options: {
     }
   };
 
-  const read = async () => {
+  const read = async (how?: { readonly quiet: boolean }) => {
     // Read again when a save went on meanwhile: what was read may be from before it.
     for (;;) {
       await saving;
@@ -178,6 +182,8 @@ export const createTaskStore = (options: {
       const now = await readFile(vault);
       if (saving !== undefined || before !== base) continue;
       const seen = shown.off === undefined && now._tag === "Read" ? now.version : undefined;
+      const isFailed = now._tag === "Off" && now.off._tag === "ReadFailed";
+      if (how?.quiet === true && isFailed && shown.off?._tag === "NotRead") return;
       if (seen !== undefined && base !== undefined && sameVersion(seen, base)) return;
       take(now);
       // The file can be written again: what waited for that is, soon.
@@ -275,7 +281,7 @@ export const createTaskStore = (options: {
   const letGo = () => {
     notices.dismiss(NOT_SAVED);
     unsaved.clear();
-    void tracked.flush().then(read);
+    void tracked.flush().then(() => read());
   };
 
   const sayNotSaved = () =>

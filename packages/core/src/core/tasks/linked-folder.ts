@@ -11,6 +11,8 @@ export type LinkedTasks = {
    * have linked it to two, and this is the same on both (ADR 0023).
    */
   readonly linkedTo: (folder: NotePath) => readonly Task[];
+  /** Every folder a task is linked to, once each. */
+  readonly folders: readonly NotePath[];
 };
 
 export const linkedTasksIn = (file: TasksFile): LinkedTasks => {
@@ -18,11 +20,16 @@ export const linkedTasksIn = (file: TasksFile): LinkedTasks => {
     const change = task.changes.findLast(({ set }) => set.folder !== undefined);
     return task.deleted || task.folder === null || change === undefined
       ? []
-      : [{ task, change, folder: nfc(task.folder) }];
+      : [{ task, change, folder: task.folder }];
   });
   linked.sort((a, b) => compareChanges(a.change, b.change) || (a.task.id < b.task.id ? -1 : 1));
-  const byFolder = Map.groupBy(linked, ({ folder }) => folder);
-  return { linkedTo: (folder) => (byFolder.get(nfc(folder)) ?? []).map(({ task }) => task) };
+  const byFolder = Map.groupBy(linked, ({ folder }) => nfc(folder));
+  return {
+    linkedTo: (folder) => (byFolder.get(nfc(folder)) ?? []).map(({ task }) => task),
+    folders: [...byFolder.values()].flatMap(([first]) =>
+      first === undefined ? [] : [first.folder],
+    ),
+  };
 };
 
 const MAIN_NOTE = "README.md";
@@ -48,6 +55,19 @@ export const mainNotesIn = (paths: readonly NotePath[]): MainNotes => {
   }
   return { of: (folder) => notes.get(nfc(folder)) };
 };
+
+/** The title each main note is listed by, its task's, by the note's path. */
+export const mainNoteTitlesIn = (
+  tasks: LinkedTasks,
+  notes: MainNotes,
+): ReadonlyMap<NotePath, string> =>
+  new Map(
+    tasks.folders.flatMap((folder) => {
+      const note = notes.of(folder);
+      const task = tasks.linkedTo(folder)[0];
+      return note === undefined || task === undefined ? [] : [[note, task.title] as const];
+    }),
+  );
 
 /** The task whose main note is at `path`; undefined for any other note. One not among `notes`, just made, counts too. */
 export const taskOfMainNote = (

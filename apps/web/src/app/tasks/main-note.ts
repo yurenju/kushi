@@ -40,3 +40,20 @@ export const useMainNoteOf = (path: NotePath | undefined): MainNoteOf => {
   const task = taskOfMainNote(file, candidate, notes);
   return task === undefined ? { _tag: "None" } : { _tag: "Of", task };
 };
+
+/** While the note at `path` is a main note, has the browser's tab say its task's title and the folder; any other has the app's name. */
+export const useTabTitle = (path: NotePath | undefined, mainNoteOf: MainNoteOf): void => {
+  const folder = path === undefined ? undefined : folderOf(path);
+  const title =
+    mainNoteOf._tag === "Of" && folder !== undefined
+      ? `${mainNoteOf.task.title} · ${folder}`
+      : undefined;
+  useEffect(() => {
+    if (title === undefined) return undefined;
+    const before = document.title;
+    document.title = title;
+    return () => {
+      document.title = before;
+    };
+  }, [title]);
+};

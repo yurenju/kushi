@@ -6,8 +6,9 @@ import { searchTermsOf } from "./search-key.ts";
 import { type LinkName, type LinkTarget, type VaultFiles } from "./vault-files.ts";
 
 /**
- * One file the link suggestions list, the name it is shown and matched by,
- * and which of their characters hold what was typed.
+ * One file the link suggestions list, the name it is shown by, and which of
+ * their characters hold what was typed. That is the name it matched by, but
+ * a main note (主筆記) is always shown by its task's title.
  */
 export type LinkSuggestion = {
   readonly target: LinkTarget;
@@ -240,7 +241,8 @@ export const createLinkSearch = (
   ): LinkSuggestion[] =>
     best.flatMap(({ target, name }) => {
       const found = targets[target];
-      const linkName = found?.names[name];
+      const first = found?.names[0];
+      const linkName = first?.source === "taskTitle" ? first : found?.names[name];
       if (found === undefined || linkName === undefined) return [];
       const folder = folderOf(found.path);
       return [

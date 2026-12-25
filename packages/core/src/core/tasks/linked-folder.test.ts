@@ -7,6 +7,7 @@ import {
   isMainNoteName,
   linkedTasksIn,
   mainNotesIn,
+  mainNoteTitlesIn,
   otherFilesIn,
   taskOfMainNote,
   withDescription,
@@ -253,4 +254,29 @@ test("the other files of the folder, at every depth, the last modified first", (
     "專案/陽台種菜/日照紀錄.md",
     "專案/陽台種菜/舊.md",
   ]);
+});
+
+describe("the titles main notes are listed by", () => {
+  const OTHER = pathOf("專案/搬家");
+  const notes = mainNotesIn(
+    ["專案/陽台種菜/README.md", "專案/陽台種菜/資料/README.md", "別處/README.md"].map(pathOf),
+  );
+  const titles = (file: TasksFile) => [...mainNoteTitlesIn(linkedTasksIn(file), notes)];
+
+  test("are their tasks', and only of the folder's own README", () => {
+    expect(titles(two)).toEqual([]);
+    const linked = edit(two, "A", { folder: BALCONY }, "10:00");
+    expect(titles(linked)).toEqual([["專案/陽台種菜/README.md", "A"]]);
+    expect(titles(edit(linked, "A", { title: "種菜" }, "10:01"))).toEqual([
+      ["專案/陽台種菜/README.md", "種菜"],
+    ]);
+  });
+
+  test("are the first task's where two are linked, and none's where there is no README", () => {
+    const first = edit(two, "B", { folder: BALCONY }, "10:00");
+    expect(titles(edit(first, "A", { folder: BALCONY }, "10:01"))).toEqual([
+      ["專案/陽台種菜/README.md", "B"],
+    ]);
+    expect(titles(edit(two, "A", { folder: OTHER }, "10:00"))).toEqual([]);
+  });
 });

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
 import { attachmentDatabaseOf, clearAttachments } from "../adapters/attachment-cache.ts";
 import { fakeKushiServer, type FakeKushiServer } from "../adapters/fake-kushi-server.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
@@ -252,7 +253,7 @@ describe("a canvas on a Kushi server", () => {
     await cardsLoaded("n0", "n0-image");
     const read = () =>
       [...server.reads(), ...server.batchReads().flat()]
-        .filter((path) => path !== "板.canvas")
+        .filter((path) => path !== "板.canvas" && path !== taskStorePath)
         .toSorted();
     expect(read()).toEqual(["n0.md", "n0.svg"]);
     const { x, y } = canvasSnapshot().pane;
@@ -867,7 +868,7 @@ describe("the previews of the note list (預覽)", () => {
     await comeBack(server, device);
     await expect.poll(previewsShown).toEqual({ ...READ, 打包清單: "在手機改的" });
     expect(server.batchReads()).toHaveLength(2);
-    expect(server.reads()).toEqual([]);
+    expect(server.reads().filter((path) => path.endsWith(".md"))).toEqual([]);
   });
 
   test("offline are those read before, whose notes open; one never downloaded says so until it is", async () => {
@@ -962,7 +963,7 @@ describe("離線存取", () => {
     await expect
       .poll(() => server.batchReads().flat().toSorted())
       .toEqual(["a.md", "專案/路線圖.md"]);
-    expect(server.reads()).toEqual([]);
+    expect(server.reads().filter((path) => path.endsWith(".md"))).toEqual([]);
 
     await switchVault("日常");
     await expect.element(row("b")).toBeVisible();

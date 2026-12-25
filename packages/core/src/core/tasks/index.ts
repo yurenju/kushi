@@ -22,6 +22,7 @@ export {
   mainNoteName,
   type MainNotes,
   mainNotesIn,
+  mainNoteTitlesIn,
   otherFilesIn,
   taskOfMainNote,
   withDescription,

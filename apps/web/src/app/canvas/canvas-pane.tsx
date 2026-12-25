@@ -58,6 +58,7 @@ import { MinusIcon, PlusIcon } from "../icons.tsx";
 import { useNotices } from "../notice/notices.ts";
 import { useOfferCommands } from "../shell/commands.ts";
 import { leavePage } from "../shell/leave-page.ts";
+import { useMainNoteTitles } from "../tasks/main-note-titles.ts";
 import { asImageRead } from "../vault/image-source.ts";
 import { useComingBack } from "../vault/coming-back.ts";
 import { useSaving } from "../vault/saving-context.ts";
@@ -252,6 +253,7 @@ export const CanvasPane = (props: {
   const vault = useVault();
   const capabilities = useCapabilities();
   const listing = useVaultListing();
+  const mainNoteTitles = useMainNoteTitles();
   const comingBack = useComingBack();
   const { clock, openNotes } = useSaving();
   const [{ reads, partOf }] = useState(() => ({
@@ -285,7 +287,7 @@ export const CanvasPane = (props: {
     () => ({
       writing,
       services: {
-        linkFiles: reads.files,
+        linkFiles: { current: mainNoteTitles.files, onChange: mainNoteTitles.subscribe },
         images: {
           read: (image: NotePath) =>
             asImageRead(
@@ -298,7 +300,7 @@ export const CanvasPane = (props: {
         openLink: links.open,
       },
     }),
-    [vault, writing, reads, session, links],
+    [vault, writing, reads, mainNoteTitles, session, links],
   );
   const { view, gesture } = state;
   const pane = useRef<HTMLDivElement>(null);

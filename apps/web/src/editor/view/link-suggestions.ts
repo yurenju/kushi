@@ -45,7 +45,7 @@ export const SUGGESTION_NAME_CLASS = `${LINK_SUGGESTIONS_CLASS}-name`;
 /** The extension of a candidate other than a note, drawn faint inside its name. */
 const SUGGESTION_EXTENSION_CLASS = `${LINK_SUGGESTIONS_CLASS}-ext`;
 
-/** A candidate's folder, shown when files of the same name are in other folders. */
+/** A candidate's folder, shown when files of the same name are in other folders, and for a main note. */
 export const SUGGESTION_FOLDER_CLASS = `${LINK_SUGGESTIONS_CLASS}-folder`;
 
 /** What the editor gives the link suggestions. */
@@ -216,9 +216,13 @@ export const attachLinkSuggestions = (
       name.append(ext);
     }
     row.append(name);
-    // Files sharing a name are told apart by the folder each is in.
+    // Files sharing a name are told apart by the folder each is in. A main note
+    // has it too: its task's title says nothing of where it is.
     const files = host.files.current();
-    if (files !== undefined && sharesName(files, path)) {
+    if (
+      suggestion.name.source === "taskTitle" ||
+      (files !== undefined && sharesName(files, path))
+    ) {
       const folder = document.createElement("span");
       folder.className = SUGGESTION_FOLDER_CLASS;
       appendMarked(folder, folderOf(path) ?? "/", suggestion.folderMatches);

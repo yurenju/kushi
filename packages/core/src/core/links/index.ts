@@ -23,4 +23,5 @@ export {
   type VaultFiles,
   vaultFilesOf,
   vaultFilesOfPaths,
+  withTaskTitles,
 } from "./vault-files.ts";

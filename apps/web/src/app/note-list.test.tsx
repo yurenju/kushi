@@ -305,7 +305,8 @@ describe("the preview of a note", () => {
     const held = withHeldReads(vault);
     held.hold();
     await open("/", { vault: held.vault, clock });
-    await expect.poll(held.heldReads).toBe(2);
+    // The two notes, and the tasks, which main notes have their titles from.
+    await expect.poll(held.heldReads).toBe(3);
     expect(previewsShown()).toEqual({ 打包清單: "", 明年想做的事: "" });
     const heights = () => rows().map((link) => link.getBoundingClientRect().height);
     expect(heights()).toEqual([68, 68]);

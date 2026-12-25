@@ -14,6 +14,7 @@ import { useStatusQuestion } from "../tasks/status-question.tsx";
 import { useTaskStore } from "../tasks/task-store.ts";
 import { DailyTasks } from "../tasks/daily-tasks.tsx";
 import { MainNoteFiles } from "../tasks/main-note-files.tsx";
+import { useMainNoteTitles } from "../tasks/main-note-titles.ts";
 import { MainNoteTop } from "../tasks/main-note-top.tsx";
 import { useComingBack } from "./coming-back.ts";
 import { DayNotePlace, type PlaceToSay } from "./day-note-place.tsx";
@@ -78,6 +79,7 @@ export const NoteEditor = (
   const { autosaves, clock, openNotes } = useSaving();
   const notices = useNotices();
   const listing = useVaultListing();
+  const mainNoteTitles = useMainNoteTitles();
   const comingBack = useComingBack();
   const router = useRouter();
   const recorder = useRecorder();
@@ -100,7 +102,7 @@ export const NoteEditor = (
       relistVault: () => void listing.list(),
       noteWritten: (at: NotePath, version: FileVersion, modifiedAt = clock.now().getTime()) =>
         listing.written(at, modifiedAt, version),
-      linkFiles: { current: listing.files, onChange: listing.subscribe },
+      linkFiles: { current: mainNoteTitles.files, onChange: mainNoteTitles.subscribe },
       filesProvisional: listing.provisional,
       checkOnComingBack: comingBack.checkNote,
       leave: () => void router.navigate({ to: "/" }),
@@ -139,6 +141,7 @@ export const NoteEditor = (
     openNotes,
     notices,
     listing,
+    mainNoteTitles,
     comingBack,
     router,
     recorder,

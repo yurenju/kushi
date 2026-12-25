@@ -1160,7 +1160,7 @@
   font-weight: 500;
   color: var(--ink-quote);
 
-  & svg {
+  & > svg {
     flex: none;
     inline-size: 14px;
     block-size: 14px;
@@ -1169,8 +1169,58 @@
   }
 
   /* › turned to point down. */
-  &[aria-expanded="true"] svg {
+  &[aria-expanded="true"] > svg {
     rotate: 90deg;
+  }
+
+  /* The task's box is right after the name. */
+  &:has(> .linked-task) > .file-tree-name {
+    flex: 0 1 auto;
+  }
+}
+
+/* The box of the task a folder is linked to (連結目錄), after its name in the
+   file tree and on the folder page: as high as the row, which stays as high
+   as any other. */
+.linked-task {
+  flex: none;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  inline-size: 24px;
+  block-size: calc(1lh + 2 * var(--space-1));
+  margin-block: calc(-1 * var(--space-1));
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-item);
+  background: none;
+  font: inherit;
+  color: var(--ink-muted);
+  cursor: pointer;
+
+  &[data-task-state="done"],
+  &[data-task-state="cancelled"] {
+    color: var(--ink-meta);
+  }
+
+  &:hover {
+    color: var(--ink);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  & svg {
+    inline-size: 14px;
+    block-size: 14px;
+  }
+
+  @media (pointer: coarse) {
+    inline-size: var(--touch-target);
+    block-size: var(--touch-target);
+    margin-block: calc((1lh - var(--touch-target)) / 2);
   }
 }
 

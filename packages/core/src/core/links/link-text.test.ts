@@ -40,4 +40,11 @@ describe("link text", () => {
   test("names differing only in case are the same name", () => {
     expect(linkTexts(["Kushi.md", "專案/kushi.md"])).toEqual(["Kushi", "專案/kushi"]);
   });
+
+  // Every folder may have one, a main note (主筆記): its name alone would soon mean another.
+  test("a README in a folder is written with its whole path, even while it is the only one", () => {
+    expect(linkTexts(["專案/陽台種菜/README.md"], ["想法.md"])).toEqual(["專案/陽台種菜/README"]);
+    expect(linkTexts(["專案/readme.md"])).toEqual(["專案/readme"]);
+    expect(linkTexts(["README.md"])).toEqual(["README"]);
+  });
 });

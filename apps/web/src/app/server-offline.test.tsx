@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
 import { attachmentDatabaseOf, clearAttachments } from "../adapters/attachment-cache.ts";
@@ -541,20 +541,24 @@ describe("offline on a Kushi server", () => {
     expect(rows).not.toContain("搬移到…");
   });
 
-  test("offline, creating an integration key is off, saying why", async () => {
+  test("offline, a note in the note list can be deleted, not renamed or moved, saying why", async () => {
+    localStorage.clear();
     const server = fakeKushiServer({ vaults: diary });
     await signIn(server, newDevice());
-    await expect.element(row("a")).toBeVisible();
+    const inList = page
+      .getByRole("navigation", { name: "筆記清單" })
+      .getByRole("link", { name: /^a / });
+    await expect.element(inList).toBeVisible();
     goOffline(server);
-    await userEvent.click(row("a"), { button: "right" });
-    const create = page.getByRole("menuitem", { name: /整合金鑰/ });
-    await expect.element(create).toHaveAttribute("aria-disabled", "true");
-    await expect.element(create).toHaveAccessibleDescription("離線時無法建立整合金鑰");
-    const open = vi.spyOn(window, "open").mockReturnValue(null);
-    // Forced: Playwright takes an aria-disabled item for not clickable.
-    await userEvent.click(create, { force: true });
-    expect(open).not.toHaveBeenCalled();
-    open.mockRestore();
+    await userEvent.click(inList, { button: "right" });
+    for (const name of [/^改名/, /^搬移到/]) {
+      const item = page.getByRole("menuitem", { name });
+      await expect.element(item).toHaveAttribute("aria-disabled", "true");
+      await expect.element(item).toHaveAccessibleDescription("離線時無法改名");
+    }
+    await userEvent.click(page.getByRole("menuitem", { name: /^刪除/ }));
+    await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "刪除" }));
+    await expect.poll(() => inList.query()).toBeNull();
   });
 
   test("offline, F2 on a row says renaming waits for the connection", async () => {

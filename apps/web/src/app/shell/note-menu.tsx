@@ -8,7 +8,7 @@ import { t } from "../../lib/i18n/index.ts";
 
 /**
  * The top bar's ⋯, the menu of the note open (這篇筆記的選單; AppShell and
- * Menu in docs/design-system.md): 改名、搬移到… / 列印…. The vault's and the
+ * Menu in docs/design-system.md): 改名、搬移到… / 列印… / 刪除. The vault's and the
  * app's actions are in the vault menu (VaultMenu). The shell shows it only
  * while a note is open.
  */
@@ -17,7 +17,7 @@ export const NoteMenu = (props: { readonly note: NotePath; readonly actions: Com
   const title = useTitlesNow().get(props.note) ?? withoutNoteExtension(nameOf(props.note));
   return (
     <MenuButton
-      commands={[["renameNote", "moveNote"], ["print"]]}
+      commands={[["renameNote", "moveNote"], ["print"], ["deleteNote"]]}
       actions={props.actions}
       className="top-bar-button"
       label={t(sidebarMessages.noteMenu)}

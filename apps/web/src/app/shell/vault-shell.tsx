@@ -37,6 +37,8 @@ import {
   useConfirmLeavingWhileImporting,
 } from "../vault/import-progress.ts";
 import { createLeftListPlace } from "../vault/list-place.ts";
+import { DeleteFileDialog } from "../vault/delete-file-dialog.tsx";
+import { useMayBeThere } from "../vault/may-be-there.ts";
 import { MoveEntryDialog } from "../vault/move-dialog.tsx";
 import { useNewCanvas, useNewNote } from "../vault/new-note.ts";
 import { NoteList } from "../vault/note-list.tsx";
@@ -204,6 +206,9 @@ export const VaultShell = (props: {
   }, [onListPage, notWriting, reveal]);
   /** The note 搬移到… is open for, from ⋯ or the command palette. */
   const [movingNote, setMovingNote] = useState<NotePath | undefined>(undefined);
+  /** The note 刪除 asks about, from ⋯ or the command palette. */
+  const [deletingNote, setDeletingNote] = useState<NotePath | undefined>(undefined);
+  const noteIsThere = useMayBeThere(note);
   /** Why renaming and moving the note are off now; undefined while they are not. */
   const noteRenamingOff = renamingOff(remote, note);
   /** The choice 停止同步 waits to be confirmed for; undefined while it is not asked. */
@@ -294,16 +299,19 @@ export const VaultShell = (props: {
   // The shell is made again for each vault, so an import belongs to the vault it runs in.
   const [importRun] = useState(createImportRun);
   useConfirmLeavingWhileImporting(importRun);
-  /** 改名 and 搬移到… for the note open, off with why while renaming is; none with no note open. */
+  /** 改名, 搬移到… and 刪除 for the note open, the first two off with why while renaming is; none with no note open. */
   const noteActions = (): CommandActions => {
     if (note === undefined) return {};
+    // Nothing to delete where the page says there is no such note.
+    const deleting = noteIsThere ? { deleteNote: () => setDeletingNote(note) } : {};
     if (noteRenamingOff !== undefined) {
       const off = { off: noteRenamingOff };
-      return { renameNote: off, moveNote: off };
+      return { renameNote: off, moveNote: off, ...deleting };
     }
     return {
       renameNote: () => openNotes.editName(note),
       moveNote: () => setMovingNote(note),
+      ...deleting,
     };
   };
   /** 變成任務或改期…, while the caret is on a checkbox of the note open. */
@@ -500,6 +508,9 @@ export const VaultShell = (props: {
         {addingTask && <QuickAdd clock={clock} onClose={() => setAddingTask(false)} />}
         {/* The dialog gives the focus back to where 搬移到… started: ⋯, or the editor. */}
         <MoveEntryDialog moving={movingNote} onEnd={() => setMovingNote(undefined)} />
+        {deletingNote !== undefined && (
+          <DeleteFileDialog path={deletingNote} onEnd={() => setDeletingNote(undefined)} />
+        )}
         {remote !== undefined && settingOfflineAccess && (
           <OfflineAccessDialog
             vaultName={props.vault.name}

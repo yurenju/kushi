@@ -38,7 +38,7 @@ describe("problemsOf", () => {
 
   test("refuses the IME's Shift keys off Apple platforms, Shift first or last", () => {
     const shiftThenCtrl: Shortcut = {
-      scope: { component: "fileTree" },
+      scope: { component: "sidebar" },
       keys: { apple: [], other: [{ shift: true, code: "ControlLeft" }] },
     };
     expect(problemsOf({ shiftThenCtrl })).toEqual([
@@ -84,7 +84,7 @@ describe("problemsOf", () => {
   });
 
   test("lets two components use the same key, as the focus is in one of them", () => {
-    const rename: Shortcut = { scope: { component: "fileTree" }, keys: both([{ code: "F2" }]) };
+    const rename: Shortcut = { scope: { component: "sidebar" }, keys: both([{ code: "F2" }]) };
     const renameAgain: Shortcut = { scope: { component: "menu" }, keys: both([{ code: "F2" }]) };
     expect(problemsOf({ rename, renameAgain })).toEqual([]);
   });

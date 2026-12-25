@@ -2,6 +2,8 @@ import { Link, useParams } from "@tanstack/react-router";
 import {
   type KeyboardEvent,
   memo,
+  type MouseEvent,
+  type ReactNode,
   type RefObject,
   useCallback,
   useEffect,
@@ -27,12 +29,15 @@ import {
   pathInside,
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
+import { isShortcut } from "../../editor/view/index.ts";
 import { useTitlesNow } from "../tasks/main-note-titles.ts";
 import { useNow } from "../shell/use-now.ts";
 import { DropLabel, useDropTarget } from "./drop-import.tsx";
 import { FilterChips } from "./filter-chips.tsx";
 import type { LeftListPlace } from "./list-place.ts";
 import { useNotePreview, useNotePreviews, useNoteThumbnail } from "./note-previews.ts";
+import { useNoteRowActions } from "./note-row-actions.tsx";
+import { NoteRowRename } from "./note-row-rename.tsx";
 import { NoteWhere } from "./note-where.tsx";
 import { useSaving } from "./saving-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
@@ -139,6 +144,38 @@ const Thumbnail = (props: { readonly path: NotePath }) => {
   return <img className="note-list-thumbnail" src={url} alt="" draggable={false} />;
 };
 
+/** The lines of a row below its name, and its thumbnail. */
+const RowRest = (props: {
+  readonly path: NotePath;
+  readonly time: string | undefined;
+  readonly filterFolder: NotePath | undefined;
+}) => (
+  <>
+    <PreviewLine path={props.path} />
+    <Thumbnail path={props.path} />
+    <NoteWhere folder={folderFrom(props.path, props.filterFolder)} time={props.time} />
+  </>
+);
+
+/** A note's row while it is renamed: `box` in place of its name, the rest as it was. */
+const RenamedRow = (props: {
+  readonly path: NotePath;
+  readonly time: string | undefined;
+  readonly filterFolder: NotePath | undefined;
+  readonly follow: FollowRow;
+  readonly box: ReactNode;
+}) => {
+  const { path, follow } = props;
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => (row.current === null ? undefined : follow(row.current, path)), [follow, path]);
+  return (
+    <div ref={row} className="note-list-row note-list-renamed">
+      {props.box}
+      <RowRest path={path} time={props.time} filterFolder={props.filterFolder} />
+    </div>
+  );
+};
+
 /**
  * A note's row. Drawn again only when what it is given changes: a batch
  * added, or the focus moved, leaves the thousands already listed alone.
@@ -171,9 +208,7 @@ const NoteRow = memo(function NoteRow(props: {
       <span className="note-list-name">
         {props.taskTitle ?? withoutNoteExtension(nameOf(path))}
       </span>
-      <PreviewLine path={path} />
-      <Thumbnail path={path} />
-      <NoteWhere folder={folderFrom(path, props.filterFolder)} time={time} />
+      <RowRest path={path} time={time} filterFolder={props.filterFolder} />
     </Link>
   );
 });
@@ -195,7 +230,8 @@ const ListEnd = (props: { readonly onReached: () => void }) => {
 
 /**
  * The notes of the note list, in their groups. A click or Enter opens a
- * note. They are one Tab stop, moved in with ↑ ↓ Home End. Only a first
+ * note, and a right-click, F2 and Delete do what they do in the file tree.
+ * They are one Tab stop, moved in with ↑ ↓ Home End. Only a first
  * batch of rows is drawn; the next is added as the list is scrolled to its
  * end. Files dragged in from the computer are imported into the root.
  */
@@ -224,6 +260,13 @@ const Notes = (props: {
   /** The row that has the focus, or is to have it once it is listed. */
   const focused = useRef<NotePath | undefined>(undefined);
 
+  /** The row to focus once it is listed, after what was done with the note at `from`; `beside` once that is gone without it. */
+  const focusNext = useRef<{
+    readonly from: NotePath;
+    readonly to: NotePath | undefined;
+    readonly beside: NotePath | undefined;
+  }>(undefined);
+
   // It lists no folders: files dropped anywhere on it go to the root.
   const { dropAt, handlers } = useDropTarget();
 
@@ -233,6 +276,34 @@ const Notes = (props: {
     ).find((element) => element.dataset["notePath"] === path);
     row?.focus();
   };
+
+  const actions = useNoteRowActions({
+    focus: focusRow,
+    focusOnceListed: (from, to) => {
+      const index = paths.indexOf(from);
+      focusNext.current = { from, to, beside: paths[index + 1] ?? paths[index - 1] };
+    },
+    cancel: () => {
+      focusNext.current = undefined;
+    },
+  });
+
+  // Unless the person has put the focus somewhere else meanwhile (the
+  // editor, to go on typing), where it stays.
+  useEffect(() => {
+    const next = focusNext.current;
+    if (next === undefined) return;
+    const { activeElement } = document;
+    const elsewhere = activeElement !== null && activeElement !== document.body;
+    if (elsewhere && navRef.current?.contains(activeElement) !== true) {
+      focusNext.current = undefined;
+      return;
+    }
+    const isListed = next.to !== undefined && paths.includes(next.to);
+    if (!isListed && paths.includes(next.from)) return;
+    focusNext.current = undefined;
+    focusRow(isListed ? next.to : next.beside);
+  });
 
   const putBack = useEffectEvent((element: Element) => {
     const left = leftPlace?.leftIn(filterFolder);
@@ -266,7 +337,20 @@ const Notes = (props: {
     const { target } = event;
     if (!(target instanceof HTMLElement)) return;
     const index = listed.findIndex((path) => path === target.dataset["notePath"]);
-    if (index === -1) return;
+    const path = listed[index];
+    if (path === undefined) return;
+    const shortcut = !actions.on
+      ? undefined
+      : isShortcut("renameEntry", event.nativeEvent)
+        ? actions.startRenaming
+        : isShortcut("deleteEntry", event.nativeEvent)
+          ? actions.startDeleting
+          : undefined;
+    if (shortcut !== undefined) {
+      event.preventDefault();
+      shortcut(path);
+      return;
+    }
     const to: Record<string, number | undefined> = {
       ArrowDown: Math.min(index + 1, paths.length - 1),
       ArrowUp: Math.max(index - 1, 0),
@@ -286,6 +370,18 @@ const Notes = (props: {
     setCount((shown) => shown + BATCH);
   };
 
+  const onContextMenu = (event: MouseEvent) => {
+    const row =
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>("[data-note-path]")
+        : null;
+    const path = listed.find((each) => each === row?.dataset["notePath"]);
+    if (row !== null && path !== undefined) actions.openMenu(event, row, path);
+  };
+
+  /** The line of a row that says when its note was last modified. */
+  const timeOf = (note: NoteGroup["notes"][number]) => note.time && modifiedLabel(note.time);
+
   return (
     <nav
       ref={navRef}
@@ -294,6 +390,7 @@ const Notes = (props: {
       data-drop-target={dropAt === undefined ? undefined : ""}
       {...handlers}
       onKeyDown={onKeyDown}
+      onContextMenu={onContextMenu}
       onFocus={(event) => {
         const path = paths.find((each) => each === event.target.dataset["notePath"]);
         focused.current = path;
@@ -314,15 +411,31 @@ const Notes = (props: {
           <ul className="note-list-rows">
             {group.notes.map((note) => (
               <li key={note.path}>
-                <NoteRow
-                  path={note.path}
-                  taskTitle={titles.get(note.path)}
-                  time={note.time && modifiedLabel(note.time)}
-                  filterFolder={props.filterFolder}
-                  current={note.path === current}
-                  tabStop={note.path === (tabStop ?? listed[0])}
-                  follow={follow}
-                />
+                {note.path === actions.renaming ? (
+                  <RenamedRow
+                    path={note.path}
+                    time={timeOf(note)}
+                    filterFolder={filterFolder}
+                    follow={follow}
+                    box={
+                      <NoteRowRename
+                        path={note.path}
+                        taskTitle={titles.get(note.path)}
+                        onEnd={actions.endRenaming}
+                      />
+                    }
+                  />
+                ) : (
+                  <NoteRow
+                    path={note.path}
+                    taskTitle={titles.get(note.path)}
+                    time={timeOf(note)}
+                    filterFolder={filterFolder}
+                    current={note.path === current}
+                    tabStop={note.path === (tabStop ?? listed[0])}
+                    follow={follow}
+                  />
+                )}
               </li>
             ))}
           </ul>
@@ -332,6 +445,7 @@ const Notes = (props: {
       {count < paths.length && (
         <ListEnd key={count} onReached={() => setCount((shown) => shown + BATCH)} />
       )}
+      {actions.overlays}
     </nav>
   );
 };

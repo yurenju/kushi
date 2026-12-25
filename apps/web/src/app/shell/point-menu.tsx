@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { type MouseEvent, useEffect, useRef } from "react";
 import { itemsIn } from "./menu.ts";
 import { MenuList, type MenuListItem } from "./menu-list.tsx";
 
@@ -18,6 +18,17 @@ export type MenuGroup = readonly MenuItem[];
 
 /** A point of the viewport. */
 export type MenuPoint = { readonly x: number; readonly y: number };
+
+/**
+ * Where the menu of `row` opens for a `contextmenu` event: at the pointer,
+ * or from the keyboard (the menu key, Shift+F10), which has none, below the
+ * row.
+ */
+export const menuPointFor = (event: MouseEvent, row: Element): MenuPoint => {
+  if (event.button === 2) return { x: event.clientX, y: event.clientY };
+  const { left, width, bottom } = row.getBoundingClientRect();
+  return { x: left + width / 2, y: bottom };
+};
 
 /**
  * A menu opened at a point (右鍵選單; Menu in docs/design-system.md): at the

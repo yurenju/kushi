@@ -174,16 +174,6 @@ export const showRenamingOff = (notices: Notices, why: RenamingOff): void =>
   notices.show({ key: "renaming-off", tone: "info", text: t(RENAMING_OFF[why].said) });
 
 /**
- * Where a vault on a Kushi server makes integration keys: the account
- * page's address with the form for a new key filled in for an entry, and
- * whether the server cannot be reached now.
- */
-export type NewKeyPage = {
-  readonly address: (path: NotePath, folder: boolean) => string;
-  readonly offline: boolean;
-};
-
-/**
  * The account page (帳號頁) on `server`, where the account, passkeys, grants
  * and keys are managed, in the interface's language.
  */
@@ -191,36 +181,4 @@ export const accountPageAddress = (server: string): string => {
   const address = new URL("/account", server);
   address.searchParams.set(LANGUAGE_PARAMETER, t.language());
   return address.href;
-};
-
-/**
- * The account page on `server`, its form for a new integration key filled
- * in for the file or folder at `path` in the vault `vaultId`.
- */
-export const newKeyAddress = (
-  server: string,
-  vaultId: string,
-  path: NotePath,
-  folder: boolean,
-): string => {
-  const address = new URL(accountPageAddress(server));
-  address.searchParams.set("vault", vaultId);
-  address.searchParams.set("reach", folder ? "folder" : "file");
-  address.searchParams.set("path", path);
-  return address.href;
-};
-
-/**
- * Where the open vault makes integration keys; undefined when it is not on
- * a Kushi server (a folder on this computer), which has none.
- */
-export const useNewKeyPage = (): NewKeyPage | undefined => {
-  const remote = useRemoteStatus(useVault());
-  const server = remote?.server;
-  const vaultId = remote?.vaultId;
-  if (remote === undefined || server === undefined || vaultId === undefined) return undefined;
-  return {
-    address: (path, folder) => newKeyAddress(server, vaultId, path, folder),
-    offline: !remote.online,
-  };
 };

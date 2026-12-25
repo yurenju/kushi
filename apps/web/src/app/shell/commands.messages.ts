@@ -41,6 +41,7 @@ export const commandMessages = defineMessages("commands", {
   },
   renameNote: { about: "Command: renames the open note", en: "Rename" },
   moveNote: { about: "Command: asks for the folder to move the open note to", en: "Move to…" },
+  deleteNote: { about: "Command, red in a menu: asks, then deletes the open note", en: "Delete" },
   lineTask: {
     about:
       "Command: makes a task of the checkbox the caret is on, or changes the day of the task there",
@@ -83,12 +84,14 @@ export const commandMessages = defineMessages("commands", {
     en: "Select all",
   },
   renameEntry: {
-    about: "Command, only in the file tree: renames the file or folder with the focus",
-    en: "File tree: rename",
+    about:
+      "Command, only in the file tree and the note list: renames the file or folder with the focus",
+    en: "Sidebar: rename",
   },
   deleteEntry: {
-    about: "Command, only in the file tree: deletes the file or folder with the focus",
-    en: "File tree: delete",
+    about:
+      "Command, only in the file tree and the note list: deletes the file or folder with the focus",
+    en: "Sidebar: delete",
   },
   removeFromCanvas: {
     about: "Command, only on a canvas: takes what is selected off it; the notes stay in the vault",

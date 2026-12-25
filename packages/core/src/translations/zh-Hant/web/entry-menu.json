@@ -31,14 +31,6 @@
     "from": "Delete",
     "text": "刪除"
   },
-  "keyForFolder": {
-    "from": "Create an integration key for this folder…",
-    "text": "為這個目錄建立整合金鑰…"
-  },
-  "keyForFile": {
-    "from": "Create an integration key for this file…",
-    "text": "為這個檔案建立整合金鑰…"
-  },
   "offline": {
     "from": "Can’t rename while offline",
     "text": "離線時無法改名"
@@ -70,9 +62,5 @@
   "unsyncedInsideSaid": {
     "from": "Can’t rename: some files in it aren’t synced.",
     "text": "裡面有檔案沒同步，無法改名。"
-  },
-  "newKeyOffline": {
-    "from": "Can’t create an integration key while offline",
-    "text": "離線時無法建立整合金鑰"
   }
 }

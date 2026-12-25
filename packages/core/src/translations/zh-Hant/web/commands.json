@@ -67,6 +67,10 @@
     "from": "Move to…",
     "text": "搬移到…"
   },
+  "deleteNote": {
+    "from": "Delete",
+    "text": "刪除"
+  },
   "lineTask": {
     "from": "Make a task or reschedule…",
     "text": "變成任務或改期…"
@@ -120,12 +124,12 @@
     "text": "全選"
   },
   "renameEntry": {
-    "from": "File tree: rename",
-    "text": "目錄樹：改名"
+    "from": "Sidebar: rename",
+    "text": "側欄：改名"
   },
   "deleteEntry": {
-    "from": "File tree: delete",
-    "text": "目錄樹：刪除"
+    "from": "Sidebar: delete",
+    "text": "側欄：刪除"
   },
   "removeFromCanvas": {
     "from": "Canvas: remove from the canvas",

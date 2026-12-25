@@ -1,0 +1,26 @@
+{
+  "settingsNotJson": {
+    "from": "Can’t read the settings file “{path}”: it isn’t complete JSON. Kushi won’t change it. Fix it, then try again.",
+    "text": "設定ファイル「{path}」を読み込めません。JSON として不完全です。Kushi はこのファイルを変更しません。修正してからもう一度お試しください。"
+  },
+  "settingsMalformed": {
+    "from": "Can’t read the settings file “{path}”: its format is wrong. Kushi won’t change it. Fix it, then try again.",
+    "text": "設定ファイル「{path}」を読み込めません。形式が正しくありません。Kushi はこのファイルを変更しません。修正してからもう一度お試しください。"
+  },
+  "settingsMalformedAt": {
+    "from": "Can’t read the settings file “{path}”: its format is wrong ({where}). Kushi won’t change it. Fix it, then try again.",
+    "text": "設定ファイル「{path}」を読み込めません。形式が正しくありません（{where}）。Kushi はこのファイルを変更しません。修正してからもう一度お試しください。"
+  },
+  "tasksNotJson": {
+    "from": "Can’t read the tasks file “{path}”: it isn’t complete JSON. Kushi won’t change it. Fix it, then try again.",
+    "text": "タスクファイル「{path}」を読み込めません。JSON として不完全です。Kushi はこのファイルを変更しません。修正してからもう一度お試しください。"
+  },
+  "tasksMalformed": {
+    "from": "Can’t read the tasks file “{path}”: its format is wrong. Kushi won’t change it. Fix it, then try again.",
+    "text": "タスクファイル「{path}」を読み込めません。形式が正しくありません。Kushi はこのファイルを変更しません。修正してからもう一度お試しください。"
+  },
+  "tasksMalformedAt": {
+    "from": "Can’t read the tasks file “{path}”: its format is wrong ({where}). Kushi won’t change it. Fix it, then try again.",
+    "text": "タスクファイル「{path}」を読み込めません。形式が正しくありません（{where}）。Kushi はこのファイルを変更しません。修正してからもう一度お試しください。"
+  }
+}

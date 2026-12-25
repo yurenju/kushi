@@ -1,3 +1,5 @@
+import { isRecord } from "../record/index.ts";
+
 /** What a message says in one language: one text or, where a number changes the words, one for each plural form. */
 export type Text = string | PluralForms;
 
@@ -5,6 +7,13 @@ export type Text = string | PluralForms;
 export type PluralForms = {
   readonly [Form in Exclude<Intl.LDMLPluralRule, "other">]?: string;
 } & { readonly other: string };
+
+/** Whether `value`, from a file, is a text or plural forms, all of them texts. */
+export const isText = (value: unknown): value is Text =>
+  typeof value === "string" ||
+  (isRecord(value) &&
+    typeof value["other"] === "string" &&
+    Object.values(value).every((form) => typeof form === "string"));
 
 /** English as it is written in the code. */
 type EnglishText = string | { readonly one: string; readonly other: string };

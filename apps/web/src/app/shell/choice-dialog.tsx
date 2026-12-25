@@ -1,6 +1,10 @@
 import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import type { Message } from "@kushi/core/lib/i18n/index.ts";
 import { isCompositionEvent } from "../../editor/view/index.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
+import { choiceDialogMessages } from "./choice-dialog.messages.ts";
 import { DialogOrSheet } from "./dialog-or-sheet.tsx";
 import { usePhoneLayout } from "./phone-layout.ts";
 
@@ -19,9 +23,30 @@ export type Choice<Value> = {
 /** How many are listed at most: every note of a large vault would hold up the typing. */
 export const MOST_LISTED = 200;
 
+/** What a dialog can list, and what it says of it. */
+const KINDS: Readonly<
+  Record<"folder" | "note" | "task", Readonly<Record<"list" | "filter" | "none", Message>>>
+> = {
+  folder: {
+    list: choiceDialogMessages.folders,
+    filter: choiceDialogMessages.filterFolders,
+    none: choiceDialogMessages.noFolders,
+  },
+  note: {
+    list: choiceDialogMessages.notes,
+    filter: choiceDialogMessages.filterNotes,
+    none: choiceDialogMessages.noNotes,
+  },
+  task: {
+    list: choiceDialogMessages.tasks,
+    filter: choiceDialogMessages.filterTasks,
+    none: choiceDialogMessages.noTasks,
+  },
+};
+
 type ChoiceDialogProps<Value> = {
-  /** What is listed: 目錄, say. */
-  readonly kind: string;
+  /** What is listed. */
+  readonly kind: keyof typeof KINDS;
   readonly title: string;
   readonly placeholder: string;
   /** The best of what `query` finds, at most `MOST_LISTED`, and how much it finds in all. */
@@ -89,7 +114,8 @@ const Choices = <Value,>(
     readonly hasButtons: boolean;
   },
 ) => {
-  const { kind, query, onEnd } = props;
+  const { query, onEnd } = props;
+  const kind = KINDS[props.kind];
   const ids = useId();
   const [active, setActive] = useState(0);
   const { found: listed, total } = props.find(query);
@@ -120,7 +146,7 @@ const Choices = <Value,>(
         ref={props.box}
         className="text-field"
         role="combobox"
-        aria-label={`篩選${kind}`}
+        aria-label={t(kind.filter)}
         aria-expanded
         aria-controls={`${ids}-list`}
         aria-autocomplete="list"
@@ -145,7 +171,12 @@ const Choices = <Value,>(
           action();
         }}
       />
-      <ul id={`${ids}-list`} role="listbox" aria-label={kind} className="choice-dialog-list">
+      <ul
+        id={`${ids}-list`}
+        role="listbox"
+        aria-label={t(kind.list)}
+        className="choice-dialog-list"
+      >
         {listed.map((choice, index) => (
           <li
             key={choice.id}
@@ -167,9 +198,11 @@ const Choices = <Value,>(
           </li>
         ))}
       </ul>
-      {listed.length === 0 && <p className="choice-dialog-status">沒有相符的{kind}</p>}
+      {listed.length === 0 && <p className="choice-dialog-status">{t(kind.none)}</p>}
       {total > listed.length && (
-        <p className="choice-dialog-status">還有 {total - listed.length} 個，打名稱縮小範圍。</p>
+        <p className="choice-dialog-status">
+          {t(choiceDialogMessages.more, { count: total - listed.length })}
+        </p>
       )}
       {problem !== undefined && (
         <p id={problemId} className="choice-dialog-problem">
@@ -179,7 +212,7 @@ const Choices = <Value,>(
       {props.hasButtons && (
         <div className="dialog-actions">
           <button type="button" className="button" onClick={() => onEnd(undefined)}>
-            取消
+            {t(commonMessages.cancel)}
           </button>
           <button
             type="button"

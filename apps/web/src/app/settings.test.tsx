@@ -233,6 +233,7 @@ describe("what is there", () => {
       "放在哪裡",
       "主筆記的範本",
       "外觀",
+      "語言",
       "離線存取",
       "帳號",
       "版本",
@@ -244,7 +245,16 @@ describe("what is there", () => {
     await renderApp("/settings", onThisComputer());
     await expect.element(title()).toBeVisible();
     expect(sections()).toEqual(["每日筆記", "任務的目錄", "這台裝置", "關於"]);
-    expect(rows()).toEqual(["目錄", "子目錄", "範本", "放在哪裡", "主筆記的範本", "外觀", "版本"]);
+    expect(rows()).toEqual([
+      "目錄",
+      "子目錄",
+      "範本",
+      "放在哪裡",
+      "主筆記的範本",
+      "外觀",
+      "語言",
+      "版本",
+    ]);
   });
 });
 
@@ -276,8 +286,8 @@ describe("in the phone layout", () => {
     const toTap = [
       ...document.querySelectorAll(".settings-page :is(label, button, a), .top-bar-button"),
     ];
-    // The daily notes' folder, three rules and template, three themes, 離線存取, the account page, 檢查更新, 強制重設 and ‹.
-    expect(toTap).toHaveLength(15);
+    // The daily notes' folder, three rules and template, three themes, the language, 離線存取, the account page, 檢查更新, 強制重設 and ‹.
+    expect(toTap).toHaveLength(16);
     for (const each of toTap) {
       const { width, height } = each.getBoundingClientRect();
       expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);

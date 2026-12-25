@@ -2,8 +2,11 @@ import { useSyncExternalStore } from "react";
 import { dayNamed } from "@kushi/core/core/daily-notes/index.ts";
 import { type FolderPlace, VAULT_TOP } from "@kushi/core/core/settings/index.ts";
 import { isNote, nfc, type NotePath } from "@kushi/core/core/vault/index.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
 import { type PathChoice, PathDialog } from "../vault/path-dialog.tsx";
 import { useVaultListing } from "../vault/vault-listing.ts";
+import { settingsMessages } from "./settings.messages.ts";
 
 type SettingDialogProps<Place = NotePath> = {
   readonly title: string;
@@ -20,7 +23,9 @@ const choicesOf = (
 ): readonly PathChoice[] =>
   paths.map((path) => ({
     path,
-    ...(current !== undefined && nfc(path) === nfc(current) ? { note: "目前的" } : {}),
+    ...(current !== undefined && nfc(path) === nfc(current)
+      ? { note: t(settingsMessages.current) }
+      : {}),
   }));
 
 /** Chooses a folder for a setting from the vault's. It opens as it mounts. */
@@ -31,10 +36,10 @@ export const FolderSettingDialog = (props: SettingDialogProps) => {
   return (
     <PathDialog
       open
-      kind="目錄"
+      kind="folder"
       title={title}
       choices={choicesOf(folders ?? [], current)}
-      action="選擇"
+      action={t(commonMessages.choose)}
       onEnd={(chosen) => {
         onEnd();
         if (chosen?.path !== undefined) onChoose(chosen.path);
@@ -42,9 +47,6 @@ export const FolderSettingDialog = (props: SettingDialogProps) => {
     />
   );
 };
-
-/** The vault's top level, as a place that is set is shown. */
-export const VAULT_TOP_NAME = "筆記庫最上層";
 
 /** `FolderSettingDialog`, for a place that may be the vault's top level too, which is listed first. */
 export const PlaceSettingDialog = (props: SettingDialogProps<FolderPlace>) => {
@@ -55,13 +57,16 @@ export const PlaceSettingDialog = (props: SettingDialogProps<FolderPlace>) => {
   return (
     <PathDialog
       open
-      kind="目錄"
+      kind="folder"
       title={title}
       choices={[
-        { path: undefined, note: isTop ? `${VAULT_TOP_NAME}，目前的` : VAULT_TOP_NAME },
+        {
+          path: undefined,
+          note: t(isTop ? settingsMessages.vaultTopCurrent : settingsMessages.vaultTop),
+        },
         ...choicesOf(folders ?? [], isTop ? undefined : current),
       ]}
-      action="選擇"
+      action={t(commonMessages.choose)}
       onEnd={(chosen) => {
         onEnd();
         if (chosen !== undefined) onChoose(chosen.path ?? VAULT_TOP);
@@ -82,10 +87,10 @@ export const NoteSettingDialog = (props: SettingDialogProps) => {
   return (
     <PathDialog
       open
-      kind="筆記"
+      kind="note"
       title={title}
       choices={choicesOf([...others, ...ofDays], current)}
-      action="選擇"
+      action={t(commonMessages.choose)}
       onEnd={(chosen) => {
         onEnd();
         if (chosen?.path !== undefined) onChoose(chosen.path);

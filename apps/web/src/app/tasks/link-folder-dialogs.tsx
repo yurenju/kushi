@@ -280,7 +280,7 @@ const FolderDialog = (props: {
   return (
     <PathDialog
       open
-      kind="目錄"
+      kind="folder"
       title={`「${task.title}」要連結哪個目錄？`}
       choices={(folders ?? []).map((path) => {
         // Two devices may have linked it to two tasks: it is the first one's (ADR 0023).
@@ -325,7 +325,7 @@ const MainNoteDialog = (props: {
   return (
     <ChoiceDialog<MainNoteChoice>
       open
-      kind="筆記"
+      kind="note"
       title={`「${nameOf(folder)}」裡還沒有 ${mainNoteName}`}
       placeholder="輸入筆記名稱篩選"
       find={(query) => {

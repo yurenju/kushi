@@ -10,9 +10,19 @@ export {
   SOURCE_LANGUAGE,
   type TranslatedLanguage,
 } from "./language.ts";
-export { defineMessages, type Message, type PluralForms, type Text } from "./message.ts";
+export {
+  defineMessages,
+  isText,
+  type Message,
+  type PluralForms,
+  TAG,
+  type Text,
+  VARIABLE,
+} from "./message.ts";
 export {
   createTranslator,
+  isTexts,
+  type Join,
   type Loaded,
   type NodeValues,
   type Texts,

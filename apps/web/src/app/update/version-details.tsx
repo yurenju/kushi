@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { match, unreachable, type AsyncResult } from "@kushi/core/lib/result/index.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
 import type { ResetFailed } from "./reset.ts";
 import { useUpdaterState } from "./use-updater-state.ts";
 import type { Updater, UpdaterState } from "./updater.ts";
+import { versionMessages } from "./version.messages.ts";
 
 export type VersionProps = {
   /** Short hash of the running build. */
@@ -16,12 +19,14 @@ const latestLine = (commit: string, { latest, updateReady }: UpdaterState): stri
   switch (latest._tag) {
     case "NotChecked":
     case "Checking":
-      return "檢查中…";
+      return t(versionMessages.checking);
     case "Unreachable":
-      return "無法取得最新版本";
+      return t(versionMessages.unreachable);
     case "Known":
-      if (latest.commit === commit) return "已是最新";
-      return `最新版 ${latest.commit}，${updateReady ? "已下載" : "下載中…"}`;
+      if (latest.commit === commit) return t(versionMessages.upToDate);
+      return t(updateReady ? versionMessages.downloaded : versionMessages.downloading, {
+        commit: latest.commit,
+      });
     default:
       return unreachable(latest);
   }
@@ -43,8 +48,8 @@ export const VersionDetails = ({ commit, updater, reset }: VersionProps) => {
 
   return (
     <>
-      <p>目前版本 {commit}</p>
-      <p>{unavailable ? "開發模式沒有 service worker" : latestLine(commit, state)}</p>
+      <p>{t(versionMessages.running, { commit })}</p>
+      <p>{unavailable ? t(versionMessages.noServiceWorker) : latestLine(commit, state)}</p>
       {step === "idle" && (
         <div className="version-panel-actions">
           <button
@@ -53,7 +58,7 @@ export const VersionDetails = ({ commit, updater, reset }: VersionProps) => {
             disabled={unavailable || state.latest._tag === "Checking"}
             onClick={() => void updater?.check()}
           >
-            檢查更新
+            {t(versionMessages.check)}
           </button>
           <button
             type="button"
@@ -61,24 +66,24 @@ export const VersionDetails = ({ commit, updater, reset }: VersionProps) => {
             disabled={unavailable}
             onClick={() => setStep("confirming")}
           >
-            強制重設
+            {t(versionMessages.reset)}
           </button>
         </div>
       )}
       {step === "confirming" && (
         <>
-          <p>清除 Kushi 的快取並重新載入，筆記和設定不受影響。</p>
+          <p>{t(versionMessages.resetAbout)}</p>
           <div className="version-panel-actions">
             <button type="button" className="button" onClick={() => setStep("idle")}>
-              取消
+              {t(commonMessages.cancel)}
             </button>
             <button type="button" className="button" onClick={() => void runReset()}>
-              清除並重新載入
+              {t(versionMessages.resetConfirm)}
             </button>
           </div>
         </>
       )}
-      {step === "failed" && <p>無法清除快取。請在瀏覽器設定裡刪除這個網站的資料。</p>}
+      {step === "failed" && <p>{t(versionMessages.resetFailed)}</p>}
     </>
   );
 };

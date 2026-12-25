@@ -154,8 +154,9 @@ export const testProjects = <Provider, Commands, ServerPlugins>(
         retry,
         root: WEB_ROOT,
         include: BROWSER_TESTS,
-        // Empties localStorage before each test: files share a browser.
-        setupFiles: ["src/test-setup.ts"],
+        // The first empties localStorage before each test, as files share a
+        // browser; the second puts the interface in Traditional Chinese.
+        setupFiles: ["src/test-setup.ts", "src/test-language.ts"],
         exclude: [...configDefaults.exclude, PERF_TESTS],
         // A failed diff prints every line, not only the five around each
         // change: a flaky test's diagnostics (`signInProgress`, #174) are
@@ -175,6 +176,7 @@ export const testProjects = <Provider, Commands, ServerPlugins>(
         retry: 0,
         root: WEB_ROOT,
         include: [PERF_TESTS],
+        setupFiles: ["src/test-language.ts"],
         exclude: [...configDefaults.exclude],
         ...browserTestOptions(setup),
       },

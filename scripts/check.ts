@@ -86,6 +86,9 @@ export const STEPS: readonly Step[] = [
   // An exhaustive switch's default must be unreachable(...); oxlint's rule
   // cannot allow that one default, so this script filters its report.
   { name: "switch-defaults", command: ["node", "scripts/switch-defaults.ts"] },
+  // Every text of the interface is there in every language, and translated
+  // from the English of now (scripts/translations/rules.ts).
+  { name: "translations", command: ["node", "scripts/translations/check.ts"] },
   // The timing gates (`*.perf.test.ts`, the `perf` project) depend on how
   // busy the machine is, so they run in `pnpm test:perf` instead.
   {

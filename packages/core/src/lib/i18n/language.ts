@@ -34,7 +34,7 @@ export const languages: readonly Language[] = Object.keys(LANGUAGES).filter(isLa
  * has, whatever its region or script: any Chinese gets `zh-Hant`.
  *
  * The build writes this very function into index.html and the service worker
- * (scripts/translations/vite-plugin.ts), which run before the app's code: it
+ * (apps/web/translations-plugin.ts), which run before the app's code: it
  * must use nothing from outside itself.
  */
 export const matchLanguage = <Supported extends string>(

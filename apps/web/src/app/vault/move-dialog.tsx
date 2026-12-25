@@ -91,7 +91,7 @@ export const MoveDialog = (props: MoveDialogProps) => {
   return (
     <PathDialog
       open={moving !== undefined}
-      kind="目錄"
+      kind="folder"
       title={`把「${moving === undefined ? "" : nameOf(moving)}」搬移到…`}
       choices={destinations.map(choiceOf)}
       action="搬移"

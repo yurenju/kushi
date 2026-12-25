@@ -1,4 +1,7 @@
 import { type ComponentType, type ReactNode, useId, useRef, useState } from "react";
+import { t } from "../../lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
+import { settingsMessages } from "./settings.messages.ts";
 import { useSettingsShown } from "./vault-settings.ts";
 
 /**
@@ -49,7 +52,7 @@ export const PathSetting = (props: {
           {off === undefined ? props.value : ""}
         </span>
         <span id={`${ids}-change`} className="settings-box-action">
-          {props.isSet ? "更改…" : "選擇…"}
+          {t(props.isSet ? commonMessages.change : settingsMessages.choose)}
         </span>
       </button>
       {missing !== undefined && (
@@ -62,7 +65,7 @@ export const PathSetting = (props: {
           <p id={problemId}>{unreadable.reason}</p>
           {unreadable.onRetry !== undefined && (
             <button type="button" className="button" onClick={unreadable.onRetry}>
-              再試一次
+              {t(commonMessages.tryAgain)}
             </button>
           )}
         </div>

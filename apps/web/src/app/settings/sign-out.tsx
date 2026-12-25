@@ -2,6 +2,8 @@ import { useRouteContext } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
 import { remoteOf } from "../../adapters/remote-vault.ts";
 import type { ServerSignIn, SignOutEffects } from "../../adapters/vault-source.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
 import { useNotices } from "../notice/notices.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
 import { DialogWarning, useModalDialog } from "../shell/dialog.tsx";
@@ -12,6 +14,7 @@ import { useSaving } from "../vault/saving-context.ts";
 import { hostOf } from "../vault/server-sign-in.tsx";
 import { useVault } from "../vault/vault-context.ts";
 import { Row } from "./setting-rows.tsx";
+import { signOutMessages } from "./sign-out.messages.ts";
 
 /**
  * 登出, last of what is about the Kushi server on the settings page: signs
@@ -32,13 +35,11 @@ export const SignOutRow = (props: { readonly remote: RemoteView; readonly server
   };
   return (
     <Row
-      name="登出"
-      description={
-        importing ? "匯入完成後才能登出。" : "清掉這台裝置上的登入，和從伺服器存下的筆記和附件。"
-      }
+      name={t(signOutMessages.name)}
+      description={t(importing ? signOutMessages.importing : signOutMessages.description)}
     >
       <button type="button" className="button" disabled={importing} onClick={() => void ask()}>
-        登出…
+        {t(signOutMessages.ask)}
       </button>
       {asking && (
         <SignOutDialog
@@ -134,8 +135,10 @@ const SignOutDialog = (props: {
         notices.show({
           key: "sign-out-failed",
           tone: "danger",
-          text: "瀏覽器不讓 Kushi 清掉這台裝置上的筆記，還沒有登出。",
-          actions: [{ label: "關閉", run: () => notices.dismiss("sign-out-failed") }],
+          text: t(signOutMessages.failed),
+          actions: [
+            { label: t(commonMessages.close), run: () => notices.dismiss("sign-out-failed") },
+          ],
         });
       },
     });
@@ -151,36 +154,27 @@ const SignOutDialog = (props: {
       onClose={() => (leaving ? dialog.current?.showModal() : props.onClose())}
     >
       <h1 id={`${ids}-title`} className="dialog-title">
-        {`登出 ${hostOf(props.server)}？`}
+        {t(signOutMessages.title, { server: hostOf(props.server) })}
       </h1>
       <div role="status">
         {losesChanges && (
           <DialogWarning>
-            {lost.here > 0 && <div>{`有 ${lost.here} 個修改還沒送到伺服器，登出就會消失。`}</div>}
+            {lost.here > 0 && <div>{t(signOutMessages.unsentHere, { count: lost.here })}</div>}
             {lost.elsewhere > 0 && (
-              <div>
-                {`其他筆記庫有 ${lost.elsewhere} 個修改還沒送到伺服器，登出就會消失。打開那個筆記庫，連上之後會自動送出。`}
-              </div>
+              <div>{t(signOutMessages.unsentElsewhere, { count: lost.elsewhere })}</div>
             )}
           </DialogWarning>
         )}
       </div>
-      <p className="dialog-text">
-        這台裝置會清掉登入和從伺服器存下的筆記和附件。伺服器上的筆記不受影響，之後可以再登入。
-      </p>
+      <p className="dialog-text">{t(signOutMessages.whatGoes)}</p>
       {effects?.folders.map((folder) => (
         <p key={folder} className="dialog-text">
-          {`電腦上的「${folder}」目錄裡的檔案會留著，不再跟伺服器同步。`}
-          {folder === remote.localFolder &&
-            inFolder > 0 &&
-            `那裡有 ${inFolder} 個修改還沒送到伺服器，重新登入後再選這個目錄，就會接著送出。`}
+          {folder === remote.localFolder && inFolder > 0
+            ? t(signOutMessages.folderStaysUnsent, { folder, count: inFolder })
+            : t(signOutMessages.folderStays, { folder })}
         </p>
       ))}
-      {!remote.online && (
-        <p className="dialog-text">
-          現在連不到伺服器，登出後帳號頁上還會列著這台裝置，可以在那裡撤銷。
-        </p>
-      )}
+      {!remote.online && <p className="dialog-text">{t(signOutMessages.offline)}</p>}
       <div className="dialog-actions">
         <button
           type="button"
@@ -188,7 +182,7 @@ const SignOutDialog = (props: {
           disabled={leaving}
           onClick={() => dialog.current?.close()}
         >
-          取消
+          {t(commonMessages.cancel)}
         </button>
         <button
           type="button"
@@ -196,7 +190,13 @@ const SignOutDialog = (props: {
           disabled={lost === undefined || leaving}
           onClick={() => void signOut()}
         >
-          {leaving ? "正在登出…" : losesChanges ? "放棄修改並登出" : "登出"}
+          {t(
+            leaving
+              ? signOutMessages.leaving
+              : losesChanges
+                ? signOutMessages.confirmLosing
+                : signOutMessages.confirm,
+          )}
         </button>
       </div>
     </dialog>

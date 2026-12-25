@@ -1,0 +1,55 @@
+{
+  "folders": {
+    "from": "Folders",
+    "text": "フォルダ"
+  },
+  "notes": {
+    "from": "Notes",
+    "text": "ノート"
+  },
+  "tasks": {
+    "from": "Tasks",
+    "text": "タスク"
+  },
+  "filterFolders": {
+    "from": "Filter folders",
+    "text": "フォルダを絞り込む"
+  },
+  "filterNotes": {
+    "from": "Filter notes",
+    "text": "ノートを絞り込む"
+  },
+  "filterTasks": {
+    "from": "Filter tasks",
+    "text": "タスクを絞り込む"
+  },
+  "typeFolder": {
+    "from": "Type a folder’s name to filter",
+    "text": "フォルダ名で絞り込む"
+  },
+  "typeNote": {
+    "from": "Type a note’s name to filter",
+    "text": "ノート名で絞り込む"
+  },
+  "noFolders": {
+    "from": "No matching folders",
+    "text": "一致するフォルダはありません"
+  },
+  "noNotes": {
+    "from": "No matching notes",
+    "text": "一致するノートはありません"
+  },
+  "noTasks": {
+    "from": "No matching tasks",
+    "text": "一致するタスクはありません"
+  },
+  "more": {
+    "from": {
+      "one": "{count} more. Type a name to narrow it down.",
+      "other": "{count} more. Type a name to narrow them down."
+    },
+    "text": {
+      "other": "ほかに {count} 件あります。名前を入力して絞り込んでください。"
+    }
+  }
+}

@@ -787,13 +787,13 @@ p.breadcrumb,
   }
 }
 
-/* 離線存取… (Dialog in docs/design-system.md): wider than a confirmation,
-   one bordered choice per kind of keeping, the chosen one on paper. */
-.offline-access-dialog:modal {
+/* The options of a dialog (Dialog in docs/design-system.md: 離線存取…, 語言): wider than a confirmation,
+   one bordered choice each, the chosen one on paper. */
+.options-dialog:modal {
   inline-size: min(500px, 100% - 2 * var(--space-4));
 }
 
-.offline-access-choices {
+.dialog-options {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -802,7 +802,7 @@ p.breadcrumb,
   border: none;
 }
 
-.offline-access-choice {
+.dialog-option {
   display: flex;
   gap: var(--space-3);
   padding: var(--space-3);
@@ -824,17 +824,17 @@ p.breadcrumb,
   }
 }
 
-.offline-access-text {
+.dialog-option-text {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
 }
 
-.offline-access-description {
+.dialog-option-description {
   color: var(--ink-quote);
 }
 
-.offline-access-note {
+.dialog-option-note {
   font: var(--ui-section);
   color: var(--ink-meta);
 }

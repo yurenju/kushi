@@ -1,4 +1,6 @@
 import { type NotePath, withoutNoteExtension } from "@kushi/core/core/vault/index.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { choiceDialogMessages } from "../shell/choice-dialog.messages.ts";
 import { ChoiceDialog, MOST_LISTED } from "../shell/choice-dialog.tsx";
 
 /** A folder or a note the dialog lists. */
@@ -12,11 +14,11 @@ export type PathChoice = {
 };
 
 /** What there is to choose from. */
-type Kind = "目錄" | "筆記";
+type Kind = "folder" | "note";
 
 /** How the dialog shows a folder or a note: its path from the root, a note's without `.md`, the root itself as `/`. */
 const shownPath = (path: NotePath | undefined, kind: Kind): string =>
-  path === undefined ? "/" : kind === "筆記" ? withoutNoteExtension(path) : path;
+  path === undefined ? "/" : kind === "note" ? withoutNoteExtension(path) : path;
 
 /** The choices whose shown path has `query` in it, letters in any case. */
 const filtered = (choices: readonly PathChoice[], query: string, kind: Kind): PathChoice[] => {
@@ -41,7 +43,9 @@ export const PathDialog = (props: {
       open={open}
       kind={kind}
       title={title}
-      placeholder={`輸入${kind}名稱篩選`}
+      placeholder={t(
+        kind === "folder" ? choiceDialogMessages.typeFolder : choiceDialogMessages.typeNote,
+      )}
       find={(query) => {
         const matching = filtered(choices, query, kind);
         return {

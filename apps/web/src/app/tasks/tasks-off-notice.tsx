@@ -13,7 +13,7 @@ export const tasksOffReason = (off: TasksOff): string | undefined =>
       file === undefined
         ? "這裡的任務是較新版本的 Kushi 存的，這個版本讀不懂。更新 Kushi 之後就能用。"
         : "這裡的任務是較新版本的 Kushi 存的，現在只能看。更新 Kushi 之後就能修改。",
-    UnreadableTasksFile: ({ problem }) => unreadableText("任務檔案", taskStorePath, problem),
+    UnreadableTasksFile: ({ problem }) => unreadableText("tasks", taskStorePath, problem),
   });
 
 /** In place of the box that adds tasks, while they cannot be changed: why, and 再試一次. */

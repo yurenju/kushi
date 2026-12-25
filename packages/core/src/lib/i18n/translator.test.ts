@@ -56,25 +56,24 @@ describe("a translator", () => {
     expect(ja(messages.untranslated, { count: 1 })).toBe("1 day");
   });
 
-  test("gives the pieces of a message with elements, in the translation's order", () => {
+  test("puts elements where the translation has them, one inside another", () => {
+    type Html = { readonly html: string };
+    const join = (pieces: readonly (string | Html)[]): Html => ({
+      html: pieces
+        .map((piece) => (typeof piece === "string" ? piece.replaceAll("<", "&lt;") : piece.html))
+        .join(""),
+    });
     const values = {
-      path: { file: "a.md" },
-      name: "Mei",
-      link: (children: readonly unknown[]) => ({ link: children }),
+      path: { html: "<code>a.md</code>" },
+      name: "<Mei>",
+      link: ({ html }: Html) => ({ html: `<a>${html}</a>` }),
     };
-    expect(en.pieces(messages.help, values)).toEqual([
-      "Read ",
-      { file: "a.md" },
-      " or ",
-      { link: ["ask ", "Mei"] },
-      ".",
-    ]);
-    expect(ja.pieces(messages.help, values)).toEqual([
-      { link: ["Mei", "に聞く"] },
-      "か、",
-      { file: "a.md" },
-      "を読む。",
-    ]);
+    expect(en.compose(join, messages.help, values)).toEqual({
+      html: "Read <code>a.md</code> or <a>ask &lt;Mei></a>.",
+    });
+    expect(ja.compose(join, messages.help, values)).toEqual({
+      html: "<a>&lt;Mei>に聞く</a>か、<code>a.md</code>を読む。",
+    });
   });
 
   test("writes dates and lists, and sorts, as the language does", () => {
@@ -110,7 +109,7 @@ describe("the types", () => {
       // @ts-expect-error -- its element would be lost
       en(messages.help, { path: "a", name: "b" });
       // @ts-expect-error -- its element is missing
-      en.pieces(messages.help, { path: "a", name: "b" });
+      en.compose(String, messages.help, { path: "a", name: "b" });
       // @ts-expect-error -- a plain message takes nothing, this one does
       const label: Message = messages.greeting;
       return [name, label];

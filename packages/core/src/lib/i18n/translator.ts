@@ -1,9 +1,17 @@
-import { panic } from "../result/index.ts";
+// Not from its index: Node, where the check of the translations reads the
+// messages, cannot run the classes there as they are written.
+import { panic } from "../result/defect.ts";
+import { isRecord } from "../record/index.ts";
 import { type Language, SOURCE_LANGUAGE } from "./language.ts";
-import { type Message, TAG, type Text, VARIABLE } from "./message.ts";
+import { isText, type Message, TAG, type Text, VARIABLE } from "./message.ts";
 
 /** The translations of a language, by the area and the name of each message. */
 export type Texts = { readonly [area: string]: { readonly [name: string]: Text } | undefined };
+
+/** Whether `value`, from a file, is the translations of a language. */
+export const isTexts = (value: unknown): value is Texts =>
+  isRecord(value) &&
+  Object.values(value).every((area) => isRecord(area) && Object.values(area).every(isText));
 
 /** The language something is written in, with its translations; English needs none. */
 export type Loaded = { readonly language: Language; readonly texts: Texts };
@@ -19,7 +27,10 @@ type Given<Variables extends string> = [Variables] extends [never]
   : [values: Values<Variables>];
 
 /** An element around part of a text, from what is in it. */
-export type Wrap<Node> = (children: readonly (string | Node)[]) => Node;
+export type Wrap<Node> = (children: Node) => Node;
+
+/** Makes one of the pieces of a text: plain text, and elements. */
+export type Join<Node> = (pieces: readonly (string | Node)[]) => Node;
 
 /** What a message with elements in it is to be given: a variable may be an element itself. */
 export type NodeValues<Variables extends string, Tags extends string, Node> = {
@@ -34,11 +45,12 @@ export type Translator = {
     ...values: Given<Variables>
   ): string;
   readonly language: () => Language;
-  /** The text of `message` in pieces, for what puts elements in it: React, or HTML. */
-  readonly pieces: <Node, Variables extends string = never, Tags extends string = never>(
+  /** `message` with elements in it, its pieces put together by `join`: into React nodes, or HTML. */
+  readonly compose: <Node, Variables extends string = never, Tags extends string = never>(
+    join: Join<Node>,
     message: Message<Variables, Tags>,
     values: NodeValues<Variables, Tags, Node>,
-  ) => readonly (string | Node)[];
+  ) => Node;
   readonly number: (value: number, options?: Intl.NumberFormatOptions) => string;
   readonly date: (value: Date, options: Intl.DateTimeFormatOptions) => string;
   /** The items as one text: "a, b, and c". */
@@ -96,7 +108,8 @@ const fill = <Node>(
   content: string,
   language: Language,
   values: AnyValues<Node>,
-): readonly (string | Node)[] => {
+  join: Join<Node>,
+): Node => {
   const pieces: (string | Node)[] = [];
   const addText = (text: string) => {
     let end = 0;
@@ -114,12 +127,12 @@ const fill = <Node>(
     addText(content.slice(end, index));
     end = index + whole.length;
     const wrap = values[name];
-    const children = fill(inside, language, values);
+    const children = fill(inside, language, values, join);
     if (wrap !== undefined && isWrap(wrap)) pieces.push(wrap(children));
-    else pieces.push(...children);
+    else pieces.push(children);
   }
   addText(content.slice(end));
-  return pieces;
+  return join(pieces);
 };
 
 /**
@@ -128,21 +141,20 @@ const fill = <Node>(
  * apps/web/src/lib/i18n/).
  */
 export const createTranslator = (loaded: () => Loaded): Translator => {
-  const pieces: Translator["pieces"] = <Node>(
+  const compose = <Node>(
+    join: Join<Node>,
     message: Message<string, string>,
     values: AnyValues<Node>,
   ) => {
     const { language, content } = contentOf(loaded(), message, values["count"]);
-    return fill<Node>(content, language, values);
+    return fill(content, language, values, join);
   };
-  const write = (message: Message<string>, values: AnyValues<never> = {}): string => {
-    const { language, content } = contentOf(loaded(), message, values["count"]);
-    return fill<never>(content, language, values).join("");
-  };
+  const write = (message: Message<string>, values: AnyValues<string> = {}): string =>
+    compose<string>((pieces) => pieces.join(""), message, values);
   const language = () => loaded().language;
   return Object.assign(write, {
     language,
-    pieces,
+    compose,
     number: (value: number, options?: Intl.NumberFormatOptions) =>
       numbers(language(), options).format(value),
     date: (value: Date, options: Intl.DateTimeFormatOptions) =>

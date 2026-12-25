@@ -197,6 +197,32 @@
   --font-mono:
     "JetBrains Mono Variable", "Noto Sans TC Variable", "Noto Sans SC Variable",
     "Noto Sans JP Variable", monospace;
+  /* The interface's own text; notes are in one of the three above. */
+  --font-ui: var(--font-sans);
+}
+
+/* The order the fonts of Chinese and Japanese are tried in goes with the
+   interface's language (介面語言): one whose readers draw a character their
+   own way has its own fonts first. A new language without a rule here has the
+   order above. */
+:root:lang(ja) {
+  --font-sans:
+    "Kushi CJK Punct Sans", "Inter Variable", "Noto Sans JP Variable", "Noto Sans TC Variable",
+    "Noto Sans SC Variable", sans-serif;
+  --font-serif:
+    "Kushi CJK Punct Serif", "Source Serif 4 Variable", "Noto Serif JP Variable",
+    "Noto Serif TC Variable", "Noto Serif SC Variable", serif;
+  --font-mono:
+    "JetBrains Mono Variable", "Noto Sans JP Variable", "Noto Sans TC Variable",
+    "Noto Sans SC Variable", monospace;
+}
+
+/* English draws … ’ “ ” — with Inter, narrow and on the baseline: the
+   Chinese ones, two characters wide, are for notes. */
+:root:lang(en) {
+  --font-ui:
+    "Inter Variable", "Noto Sans TC Variable", "Noto Sans SC Variable", "Noto Sans JP Variable",
+    sans-serif;
 }
 
 /* Type styles. A row of a note is a whole number of pixels tall, so what is
@@ -210,12 +236,12 @@
   --note-code: 400 14px/round(1.7em, 1px) var(--font-mono);
   --note-caption: 400 13px/round(1.5em, 1px) var(--font-sans);
   --note-level: 400 11px/15px var(--font-sans);
-  --ui-body: 400 13px/20px var(--font-sans);
-  --ui-section: 400 12px/16px var(--font-sans);
-  --ui-meta: 400 11px/14px var(--font-sans);
+  --ui-body: 400 13px/20px var(--font-ui);
+  --ui-section: 400 12px/16px var(--font-ui);
+  --ui-meta: 400 11px/14px var(--font-ui);
   --ui-url: 400 12px/1.5 var(--font-mono);
   --ui-code: 500 20px/28px var(--font-mono);
-  --ui-touch: 400 16px/24px var(--font-sans);
-  --ui-touch-small: 400 14px/20px var(--font-sans);
-  --ui-title: 600 20px/28px var(--font-sans);
+  --ui-touch: 400 16px/24px var(--font-ui);
+  --ui-touch-small: 400 14px/20px var(--font-ui);
+  --ui-title: 600 20px/28px var(--font-ui);
 }

@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, useSyncExternalStore } from "react";
+import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   folderNameFor,
   linkedTasksIn,
@@ -28,7 +28,8 @@ import {
 } from "../settings/task-folders-section.tsx";
 import { useReadSettings, useSettingsShown, useVaultSettings } from "../settings/vault-settings.ts";
 import { ChoiceDialog, MOST_LISTED } from "../shell/choice-dialog.tsx";
-import { useModalDialog } from "../shell/dialog.tsx";
+import { DialogOrSheet } from "../shell/dialog-or-sheet.tsx";
+import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { PathDialog } from "../vault/path-dialog.tsx";
 import { renamingOff, useRemoteStatus } from "../vault/remote-status.ts";
 import { problemText } from "../vault/rename-box.tsx";
@@ -130,7 +131,11 @@ const NewFolderDialog = (props: {
   readonly onEnd: () => void;
 }) => {
   const { title } = props.task;
-  const { dialog, end } = useModalDialog();
+  const phone = usePhoneLayout();
+  const box = useRef<HTMLInputElement>(null);
+  const content = useRef<HTMLFormElement>(null);
+  /** Whether the name has the focus, for the other layout to give it to. */
+  const typing = useRef(false);
   const ids = useId();
   const settings = useVaultSettings();
   const { taskFolder: where, off } = useSettingsShown();
@@ -145,96 +150,121 @@ const NewFolderDialog = (props: {
   const problem = checked._tag === "Err" ? problemText(checked.error) : undefined;
   const reason = off === undefined ? undefined : offReason(off);
   const canMake = where !== undefined && !isGone && off === undefined && problem === undefined;
-  const make = () => {
-    if (where !== undefined && canMake)
-      end(() => props.onMake(childPath(folderAtPlace(where), name)));
+  const make = (
+    <button type="submit" className="button button-primary" disabled={!canMake}>
+      建立並連結
+    </button>
+  );
+  const existing = (end: (then: () => void) => void) => (
+    <button type="button" className="button" onClick={() => end(props.onExisting)}>
+      選已有的目錄…
+    </button>
+  );
+  const focusName = () => {
+    const element = box.current;
+    element?.focus();
+    element?.setSelectionRange(element.value.length, element.value.length);
   };
   return (
-    <dialog
-      ref={dialog}
-      className="dialog link-folder-dialog"
-      aria-labelledby={`${ids}-title`}
-      closedby="any"
-      onClose={() => end(props.onEnd)}
+    <DialogOrSheet
+      title={`為「${title}」建立目錄`}
+      className="link-folder-dialog"
+      // A phone's keyboard comes with the box: only once it is typed in.
+      focusOn={() => (phone && !typing.current ? content.current : { focus: focusName })}
+      onClose={props.onEnd}
     >
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          make();
-        }}
-      >
-        <h1 id={`${ids}-title`} className="dialog-title">
-          為「{title}」建立目錄
-        </h1>
-        <label className="link-folder-label" htmlFor={`${ids}-name`}>
-          目錄的名稱
-        </label>
-        <input
-          id={`${ids}-name`}
-          className="text-field"
-          value={name}
-          spellCheck={false}
-          autoComplete="off"
-          aria-invalid={problem !== undefined}
-          aria-describedby={problem === undefined ? undefined : `${ids}-problem`}
-          onChange={(event) => props.onType(event.currentTarget.value)}
-        />
-        {problem !== undefined && (
-          <p id={`${ids}-problem`} className="link-folder-problem">
-            {problem}
-          </p>
-        )}
-        <p id={`${ids}-where`} className="link-folder-label">
-          放在哪裡
-        </p>
-        <button
-          type="button"
-          className="link-folder-where"
-          disabled={off !== undefined}
-          aria-haspopup="dialog"
-          aria-labelledby={`${ids}-where ${ids}-folder ${ids}-change`}
-          onClick={() => end(props.onWhere)}
+      {(end) => (
+        <form
+          ref={content}
+          className={phone ? "link-folder-sheet" : undefined}
+          tabIndex={phone ? -1 : undefined}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (where !== undefined && canMake)
+              end(() => props.onMake(childPath(folderAtPlace(where), name)));
+          }}
         >
-          <FolderIcon />
-          <span id={`${ids}-folder`}>{placeName ?? "還沒選"}</span>
-          <span id={`${ids}-change`} className="link-folder-change">
-            {where === undefined ? "選擇…" : "更改…"}
-          </span>
-        </button>
-        {where === undefined && off === undefined && (
-          <p className="link-folder-hint">選好之後會記住，之後在設定頁可以更改。</p>
-        )}
-        {isGone && (
-          <p className="link-folder-problem">
-            找不到「{where}」，可能被搬走或刪掉了。重新選一個，或把它放回來。
+          <label className="link-folder-label" htmlFor={`${ids}-name`}>
+            目錄的名稱
+          </label>
+          <input
+            ref={box}
+            id={`${ids}-name`}
+            className="text-field"
+            value={name}
+            spellCheck={false}
+            autoComplete="off"
+            aria-invalid={problem !== undefined}
+            aria-describedby={problem === undefined ? undefined : `${ids}-problem`}
+            onChange={(event) => props.onType(event.currentTarget.value)}
+            onFocus={() => {
+              typing.current = true;
+            }}
+            onBlur={(event) => {
+              // Not as the dialog itself closes.
+              if (event.currentTarget.closest("dialog")?.open === true) typing.current = false;
+            }}
+          />
+          {problem !== undefined && (
+            <p id={`${ids}-problem`} className="link-folder-problem">
+              {problem}
+            </p>
+          )}
+          <p id={`${ids}-where`} className="link-folder-label">
+            放在哪裡
           </p>
-        )}
-        {reason !== undefined && (
-          <div role="alert" className="link-folder-problem">
-            <p>{reason}</p>
-            {off?._tag !== "NewerSettingsFile" && (
-              <button type="button" className="button" onClick={() => void settings.read()}>
-                再試一次
+          <button
+            type="button"
+            className="link-folder-where"
+            disabled={off !== undefined}
+            aria-haspopup="dialog"
+            aria-labelledby={`${ids}-where ${ids}-folder ${ids}-change`}
+            onClick={() => end(props.onWhere)}
+          >
+            <FolderIcon />
+            <span id={`${ids}-folder`}>{placeName ?? "還沒選"}</span>
+            <span id={`${ids}-change`} className="link-folder-change">
+              {where === undefined ? "選擇…" : "更改…"}
+            </span>
+          </button>
+          {where === undefined && off === undefined && (
+            <p className="link-folder-hint">選好之後會記住，之後在設定頁可以更改。</p>
+          )}
+          {isGone && (
+            <p className="link-folder-problem">
+              找不到「{where}」，可能被搬走或刪掉了。重新選一個，或把它放回來。
+            </p>
+          )}
+          {reason !== undefined && (
+            <div role="alert" className="link-folder-problem">
+              <p>{reason}</p>
+              {off?._tag !== "NewerSettingsFile" && (
+                <button type="button" className="button" onClick={() => void settings.read()}>
+                  再試一次
+                </button>
+              )}
+            </div>
+          )}
+          <p className="dialog-text">
+            會在裡面建立主筆記 {mainNoteName}，任務的說明搬進去，接著就打開它。
+          </p>
+          {phone ? (
+            <>
+              {make}
+              {existing(end)}
+            </>
+          ) : (
+            <div className="dialog-actions link-folder-actions">
+              {existing(end)}
+              <button type="button" className="button" onClick={() => end(props.onEnd)}>
+                取消
               </button>
-            )}
-          </div>
-        )}
-        <p className="dialog-text">
-          會在裡面建立主筆記 {mainNoteName}，任務的說明搬進去，接著就打開它。
-        </p>
-        <div className="dialog-actions link-folder-actions">
-          <button type="button" className="button" onClick={() => end(props.onExisting)}>
-            選已有的目錄…
-          </button>
-          <button type="button" className="button" onClick={() => end(props.onEnd)}>
-            取消
-          </button>
-          <button type="submit" className="button button-primary" disabled={!canMake}>
-            建立並連結
-          </button>
-        </div>
-      </form>
-    </dialog>
+              {make}
+            </div>
+          )}
+        </form>
+      )}
+    </DialogOrSheet>
   );
 };
 

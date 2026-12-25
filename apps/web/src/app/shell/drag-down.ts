@@ -11,6 +11,8 @@ const FLICK = 0.5;
 type Press = {
   readonly x: number;
   readonly y: number;
+  /** Whether it is on what scrolls, not on the line over it. */
+  readonly onScroller: boolean;
   /** Where the sheet began to follow, once it does. */
   from?: number;
   /** The last move, and how fast it was. */
@@ -23,7 +25,8 @@ type Press = {
  * sheet follows the finger or the mouse from anywhere on it, and closes when
  * it is let go far enough down or in a flick; otherwise it goes back. Only
  * what is typed in keeps its own drags. Over
- * what scrolls, a finger scrolls first and drags only from the very top.
+ * what scrolls, a finger scrolls first and drags only from the very top; the
+ * line at the top of the sheet always drags.
  * Put `sheet` and `handlers` on the sheet, `scroller` on what scrolls in it.
  */
 export const useDragDown = <Sheet extends HTMLElement>(options: {
@@ -40,7 +43,8 @@ export const useDragDown = <Sheet extends HTMLElement>(options: {
     // In what is typed in, a drag moves the caret or selects.
     if (target instanceof Element && target.closest("input, textarea, [contenteditable]") !== null)
       return;
-    press.current = { x, y, last: { y, at }, speed: 0 };
+    const onScroller = target instanceof Node && scroller.current?.contains(target) === true;
+    press.current = { x, y, onScroller, last: { y, at }, speed: 0 };
   };
 
   /** Follows a move; whether it is the sheet's, not a scroll or still a tap. */
@@ -50,7 +54,8 @@ export const useDragDown = <Sheet extends HTMLElement>(options: {
     if (current.from === undefined) {
       const down = y - current.y;
       if (Math.hypot(x - current.x, down) < SLOP) return false;
-      if (down <= Math.abs(x - current.x) || (scroller.current?.scrollTop ?? 0) > 0) {
+      const isScrolled = current.onScroller && (scroller.current?.scrollTop ?? 0) > 0;
+      if (down <= Math.abs(x - current.x) || isScrolled) {
         // Sideways, up, or over something scrolled down: not a drag, however it goes on.
         press.current = undefined;
         return false;

@@ -1,6 +1,8 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { isCompositionEvent } from "../../editor/view/index.ts";
-import { useBackCloses } from "./back-closes.ts";
+import { DialogOrSheet } from "./dialog-or-sheet.tsx";
+import { usePhoneLayout } from "./phone-layout.ts";
 
 /** One of what the dialog lists. */
 export type Choice<Value> = {
@@ -17,14 +19,7 @@ export type Choice<Value> = {
 /** How many are listed at most: every note of a large vault would hold up the typing. */
 export const MOST_LISTED = 200;
 
-/**
- * Choosing one of many: a modal dialog (Dialog in docs/design-system.md)
- * with a box, and under it what `find` gives for what is typed there. ↑↓
- * go through them, Enter or a click chooses; one with a problem is said why
- * and not chosen. Esc, a click outside or 取消 close it.
- */
-export const ChoiceDialog = <Value,>(props: {
-  readonly open: boolean;
+type ChoiceDialogProps<Value> = {
   /** What is listed: 目錄, say. */
   readonly kind: string;
   readonly title: string;
@@ -38,68 +33,91 @@ export const ChoiceDialog = <Value,>(props: {
   readonly action: string;
   /** It closed, with the one chosen, or undefined for none: `open` is to be false. */
   readonly onEnd: (chosen: Choice<Value> | undefined) => void;
-}) => {
-  const { open, kind } = props;
-  const dialog = useRef<HTMLDialogElement>(null);
+};
+
+/**
+ * Choosing one of many: a Dialog or, in the phone layout, a Bottom Sheet
+ * (`DialogOrSheet`) with a box, and under it what `find` gives for what is typed there. ↑↓
+ * go through them, Enter or a click chooses; one with a problem is said why
+ * and not chosen. Esc, a click outside or 取消 close it; a sheet has no
+ * buttons, as any other.
+ */
+export const ChoiceDialog = <Value,>({
+  open,
+  ...props
+}: ChoiceDialogProps<Value> & { readonly open: boolean }) => open && <OpenChoice {...props} />;
+
+const OpenChoice = <Value,>(props: ChoiceDialogProps<Value>) => {
   const box = useRef<HTMLInputElement>(null);
-  useBackCloses(() => dialog.current?.close(), open);
-  const ids = useId();
+  // Kept here, above the two layouts.
   const [query, setQuery] = useState("");
+  const phone = usePhoneLayout();
+  const focusBox = () => {
+    const element = box.current;
+    element?.focus();
+    element?.setSelectionRange(element.value.length, element.value.length);
+  };
+  return (
+    <DialogOrSheet
+      title={props.title}
+      className="choice-dialog"
+      focusOn={() => ({ focus: focusBox })}
+      onClose={() => props.onEnd(undefined)}
+    >
+      {(end) => {
+        const choices = (
+          <Choices
+            {...props}
+            box={box}
+            query={query}
+            onQuery={setQuery}
+            onEnd={(chosen) => end(() => props.onEnd(chosen))}
+            hasButtons={!phone}
+          />
+        );
+        return phone ? <div className="choice-sheet">{choices}</div> : choices;
+      }}
+    </DialogOrSheet>
+  );
+};
+
+const Choices = <Value,>(
+  props: ChoiceDialogProps<Value> & {
+    readonly box: RefObject<HTMLInputElement | null>;
+    readonly query: string;
+    readonly onQuery: (query: string) => void;
+    readonly hasButtons: boolean;
+  },
+) => {
+  const { kind, query, onEnd } = props;
+  const ids = useId();
   const [active, setActive] = useState(0);
-  // Closing once: choosing one closes the dialog, which fires `close` too.
-  const ended = useRef(false);
-
-  useEffect(() => {
-    const element = dialog.current;
-    if (!open || element === null) return;
-    ended.current = false;
-    setQuery("");
-    setActive(0);
-    element.showModal();
-    // React keeps `autoFocus` to itself, so the dialog would focus its first button.
-    box.current?.focus();
-  }, [open]);
-
-  const { found: listed, total } = open ? props.find(query) : { found: [], total: 0 };
+  const { found: listed, total } = props.find(query);
   const activeIndex = Math.min(active, listed.length - 1);
   const chosen = listed[activeIndex];
   const optionId = (index: number) => `${ids}-option-${index}`;
   const problemId = `${ids}-problem`;
   const problem = chosen?.problem;
 
-  const end = (choice: Choice<Value> | undefined) => {
-    if (!open || ended.current) return;
-    ended.current = true;
-    dialog.current?.close();
-    props.onEnd(choice);
-  };
-
   const choose = (choice: Choice<Value> | undefined) => {
     if (choice === undefined || choice.problem !== undefined) return;
-    end(choice);
+    onEnd(choice);
   };
 
-  const step = (by: number) =>
-    setActive(Math.max(0, Math.min(listed.length - 1, activeIndex + by)));
-
-  // The chosen one stays in sight as ↑↓ go through a long list.
-  useEffect(() => {
-    document.getElementById(optionId(activeIndex))?.scrollIntoView({ block: "nearest" });
-  });
+  /** Has the one at `index` be the chosen one, in sight in a long list. */
+  const goTo = (index: number, typed = query) => {
+    flushSync(() => {
+      props.onQuery(typed);
+      setActive(index);
+    });
+    document.getElementById(optionId(index))?.scrollIntoView({ block: "nearest" });
+  };
+  const step = (by: number) => goTo(Math.max(0, Math.min(listed.length - 1, activeIndex + by)));
 
   return (
-    <dialog
-      ref={dialog}
-      className="dialog choice-dialog"
-      aria-labelledby={`${ids}-title`}
-      closedby="any"
-      onClose={() => end(undefined)}
-    >
-      <h1 id={`${ids}-title`} className="dialog-title">
-        {props.title}
-      </h1>
+    <>
       <input
-        ref={box}
+        ref={props.box}
         className="text-field"
         role="combobox"
         aria-label={`篩選${kind}`}
@@ -112,10 +130,7 @@ export const ChoiceDialog = <Value,>(props: {
         value={query}
         spellCheck={false}
         autoComplete="off"
-        onChange={(event) => {
-          setQuery(event.currentTarget.value);
-          setActive(0);
-        }}
+        onChange={(event) => goTo(0, event.currentTarget.value)}
         onKeyDown={(event) => {
           // An input method's keys pick its candidates; they choose nothing here.
           if (isCompositionEvent(event.nativeEvent)) return;
@@ -141,7 +156,11 @@ export const ChoiceDialog = <Value,>(props: {
             aria-disabled={choice.problem !== undefined}
             // Keeps focus in the box, so typing goes on filtering.
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => choose(choice)}
+            onClick={() => {
+              // Not chosen, it is said why.
+              if (choice.problem !== undefined) setActive(index);
+              else choose(choice);
+            }}
           >
             {choice.shows}
             {choice.note !== undefined && <span className="choice-dialog-note">{choice.note}</span>}
@@ -157,19 +176,21 @@ export const ChoiceDialog = <Value,>(props: {
           {problem}
         </p>
       )}
-      <div className="dialog-actions">
-        <button type="button" className="button" onClick={() => end(undefined)}>
-          取消
-        </button>
-        <button
-          type="button"
-          className="button"
-          disabled={chosen === undefined || problem !== undefined}
-          onClick={() => choose(chosen)}
-        >
-          {props.action}
-        </button>
-      </div>
-    </dialog>
+      {props.hasButtons && (
+        <div className="dialog-actions">
+          <button type="button" className="button" onClick={() => onEnd(undefined)}>
+            取消
+          </button>
+          <button
+            type="button"
+            className="button"
+            disabled={chosen === undefined || problem !== undefined}
+            onClick={() => choose(chosen)}
+          >
+            {props.action}
+          </button>
+        </div>
+      )}
+    </>
   );
 };

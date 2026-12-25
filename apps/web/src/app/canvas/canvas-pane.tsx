@@ -84,6 +84,7 @@ import {
 } from "../shell/point-menu.tsx";
 import { useOfferCommands } from "../shell/commands.ts";
 import { leavePage } from "../shell/leave-page.ts";
+import { asImageRead } from "../vault/image-source.ts";
 import { useComingBack } from "../vault/coming-back.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { useCapabilities, useVault } from "../vault/vault-context.ts";
@@ -324,13 +325,19 @@ export const CanvasPane = (props: {
       writing,
       services: {
         linkFiles: reads.files,
-        readImage: (image: NotePath) =>
-          reads.images.read(image, reads.versionOf(image), () => true),
+        images: {
+          read: (image: NotePath) =>
+            asImageRead(
+              vault,
+              reads.images.read(image, reads.versionOf(image), () => true),
+            ),
+          onRetry: reads.onRetry,
+        },
         path: session.path,
         openLink: links.open,
       },
     }),
-    [writing, reads, session, links],
+    [vault, writing, reads, session, links],
   );
   /** The card or the group with the keyboard focus. */
   const [focused, setFocused] = useState<string>();

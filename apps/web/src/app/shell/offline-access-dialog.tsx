@@ -21,13 +21,13 @@ const CHOICES: readonly Choice[] = [
   {
     access: "opened",
     label: "只存看過的筆記",
-    description: "最省空間。離線時只能打開看過的筆記。",
+    description: "最省空間。離線時只能打開看過的筆記和圖片。",
     action: "套用",
   },
   {
     access: "browser",
     label: "在這個瀏覽器存下全部筆記",
-    description: "離線時每篇筆記都能打開，附件用到才下載。手機也能用。",
+    description: "離線時每篇筆記都能打開，圖片要看過才有。手機也能用。",
     action: "套用",
   },
 ];

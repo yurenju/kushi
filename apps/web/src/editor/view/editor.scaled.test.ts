@@ -67,8 +67,10 @@ describe.each([0.5, 1, 1.5])("drawn %s times as large", (scale) => {
     expect(caretBox().height).toBeCloseTo(box.height, 0);
   });
 
+  // Latin text: the font that stands in for Chinese may be taller than the
+  // editor's own, which an empty line goes by.
   test("on an empty item too it is as high as the text and in its middle", async () => {
-    const view = await mountScaled(scale, "- 字\n- ");
+    const view = await mountScaled(scale, "- x\n- ");
     await placeCaret(view, 0, 2);
     const beside = caretBox();
     const lines =

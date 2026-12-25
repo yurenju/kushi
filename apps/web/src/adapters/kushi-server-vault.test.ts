@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   type FileVersion,
   FileTooLarge,
@@ -29,9 +29,15 @@ import {
   type SizeLimits,
   Unauthenticated,
 } from "@kushi/core/sync/index.ts";
+import { indexedDbAttachmentCache } from "./attachment-cache.ts";
 import { kushiServerAdapter, kushiServerVault } from "./kushi-server-vault.ts";
 import { type LocalCache, memoryCache } from "./local-cache.ts";
 import type { RemoteVault } from "./remote-vault.ts";
+
+const deleteDatabase = (name: string) =>
+  new Promise((resolve) => {
+    indexedDB.deleteDatabase(name).onsuccess = resolve;
+  });
 
 describeVaultContract(async (seed) =>
   kushiServerVault(
@@ -1450,6 +1456,95 @@ describe("reading many notes of a vault on a Kushi server (批次讀取)", () =>
     expect(await opened("a.md")).toBe("一改");
     expect(await opened("b.md")).toBe("二");
     return undefined;
+  });
+});
+
+describe("an attachment read while the server cannot be reached", () => {
+  const databases: string[] = [];
+  afterEach(async () => {
+    await Promise.all(databases.splice(0).map(deleteDatabase));
+  });
+
+  /** A device with a vault of two attachments, whose server `setOffline` takes away. */
+  const device = () => {
+    const memory = createMemoryServerVault({
+      files: { "a.png": new Uint8Array([1, 2]), "b.png": new Uint8Array([3]) },
+    });
+    const database = `attachments-test-${crypto.randomUUID()}`;
+    databases.push(database);
+    const cache = memoryCache();
+    let offline = false;
+    let failing = false;
+    const unlessOffline =
+      <A extends unknown[], T>(call: (...args: A) => Promise<T>) =>
+      async (...args: A) =>
+        offline ? err(new ServerUnreachable("offline")) : call(...args);
+    const server: ServerVault = {
+      ...memory,
+      list: unlessOffline(memory.list),
+      changesSince: unlessOffline(memory.changesSince),
+      read: unlessOffline(async (path) =>
+        failing ? err(new ServerFailed(500)) : memory.read(path),
+      ),
+    };
+    return {
+      memory,
+      /** Opens the vault, as a page loaded anew would. */
+      open: () =>
+        kushiServerAdapter("筆記", server, {
+          cache,
+          attachments: indexedDbAttachmentCache(database),
+          events: new EventTarget(),
+        }).vault,
+      setOffline: (value: boolean) => {
+        offline = value;
+      },
+      /** Whether the server fails on every file read, and on nothing else. */
+      setFailing: (value: boolean) => {
+        failing = value;
+      },
+    };
+  };
+  const [A, B, C] = [notePath("a.png"), notePath("b.png"), notePath("c.png")];
+
+  test("is there when it was read before; another cannot be read, and one not listed is not found", async () => {
+    const { open, setOffline } = device();
+    const vault = open();
+    await vault.listTree();
+    await vault.readBytes(A);
+    setOffline(true);
+    for (const each of [vault, open()]) {
+      expect(await each.readBytes(A)).toMatchObject({
+        _tag: "Ok",
+        value: new Uint8Array([1, 2]),
+      });
+      expect(await each.readBytes(B)).toMatchObject({ error: { _tag: "VaultAccessFailed" } });
+      expect(await each.readBytes(C)).toMatchObject({ error: { _tag: "FileNotFound" } });
+    }
+  });
+
+  test("the server failing on one attachment gives the one kept, if any, and stays online", async () => {
+    const { open, setFailing } = device();
+    const vault = open();
+    await vault.listTree();
+    await vault.readBytes(A);
+    setFailing(true);
+    expect(await vault.readBytes(A)).toMatchObject({ _tag: "Ok" });
+    expect(await vault.readBytes(B)).toMatchObject({ error: { _tag: "VaultAccessFailed" } });
+    expect(vault.remote.online()).toBe(true);
+  });
+
+  test("is not given as it was before another device changed it", async () => {
+    const { memory, open, setOffline } = device();
+    const vault = open();
+    await vault.listTree();
+    await vault.readBytes(A);
+    const read = await memory.read(A);
+    const { version } = read._tag === "Ok" ? read.value : panic("no a.png");
+    await memory.write(A, new Uint8Array([9]), version);
+    await vault.listTree();
+    setOffline(true);
+    expect(await vault.readBytes(A)).toMatchObject({ error: { _tag: "VaultAccessFailed" } });
   });
 });
 

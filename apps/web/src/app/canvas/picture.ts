@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 import type { Size } from "@kushi/core/core/canvas/index.ts";
 import { imageMimeTypeOf } from "@kushi/core/core/vault/index.ts";
 import { type AsyncResult, fromPromise, match } from "@kushi/core/lib/result/index.ts";
+import { isOffline } from "../../adapters/remote-vault.ts";
 import { useVault } from "../vault/vault-context.ts";
-import { type CardContent, type FoundFile, isOffline } from "./canvas-files.ts";
+import { type CardContent, type FoundFile } from "./canvas-files.ts";
 import { useCanvasReads, useVersionOf } from "./canvas-reads.ts";
 
 /** An image to draw from `url`, an object URL of its bytes. */

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { childPath } from "@kushi/core/core/vault/index.ts";
-import { ok, panic } from "@kushi/core/lib/result/index.ts";
+import { err, ok, panic } from "@kushi/core/lib/result/index.ts";
+import { ImageOffline, type ReadImage } from "./embed-images.ts";
 import type { EditorView } from "./index.ts";
 import { caret } from "@kushi/core/editor/core/index.ts";
 import {
@@ -314,6 +315,45 @@ describe("loading", () => {
     const view = mount("![[a.png]]", vault);
     await expect.poll(() => figuresBelow(view, 0)[0]?.textContent).toBe("找不到 a.png");
     vault.add("a.png", png(30, 30));
+    await expect.poll(() => sizesBelow(view, 0)).toEqual(["30x30"]);
+  });
+});
+
+describe("an image that cannot be read offline", () => {
+  /** A note with one image, whose reads end as told; `retry` says it may be there now. */
+  const offlineNote = () => {
+    const reads: ((read: Awaited<ReturnType<ReadImage>>) => void)[] = [];
+    let retry = () => {};
+    const view = mountForTest("![[a.png]]", {
+      images: {
+        files: fakeVault({ "a.png": png(30, 30) }).linkFiles,
+        notePath: NOTE_PATH,
+        read: () => new Promise((resolve) => reads.push(resolve)),
+        onRetry: (listener) => {
+          retry = listener;
+          return () => {};
+        },
+      },
+    });
+    return { view, reads, retry: () => retry() };
+  };
+  const text = (view: EditorView) => figuresBelow(view, 0)[0]?.textContent;
+
+  test("says so, and is read again once it may be there", async () => {
+    const { view, reads, retry } = offlineNote();
+    reads[0]?.(err(new ImageOffline()));
+    await expect.poll(() => text(view)).toBe("離線時無法顯示 a.png");
+    retry();
+    reads[1]?.(ok(png(30, 30)));
+    await expect.poll(() => sizesBelow(view, 0)).toEqual(["30x30"]);
+  });
+
+  test("is read again too when it may be there before the read has failed", async () => {
+    const { view, reads, retry } = offlineNote();
+    retry();
+    reads[0]?.(err(new ImageOffline()));
+    await expect.poll(() => reads).toHaveLength(2);
+    reads[1]?.(ok(png(30, 30)));
     await expect.poll(() => sizesBelow(view, 0)).toEqual(["30x30"]);
   });
 });

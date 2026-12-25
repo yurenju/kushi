@@ -17,6 +17,7 @@ import {
   type NotePath,
 } from "@kushi/core/core/vault/index.ts";
 import { sizeLabel } from "@kushi/core/sync/index.ts";
+import { isOffline } from "../../adapters/remote-vault.ts";
 import { type Notices, showClosableWarning, useNotices } from "../notice/notices.ts";
 import { useImportRun } from "../vault/import-progress.ts";
 import { type ImportDone, importInto, limitsFor, pendingFiles } from "../vault/importing.ts";
@@ -24,7 +25,7 @@ import { useRecorder } from "../vault/recording.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
-import { isOffline } from "./canvas-files.ts";
+
 import { isForCanvas } from "./canvas-input.ts";
 import type { CanvasStore } from "./canvas-store.ts";
 import { newId } from "./new-id.ts";

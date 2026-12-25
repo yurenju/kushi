@@ -27,6 +27,11 @@ import {
   createSyncLog,
 } from "@kushi/core/sync/index.ts";
 import type { DiagnosticId } from "@kushi/core/sync/diagnostics/index.ts";
+import {
+  attachmentDatabaseOf,
+  clearAttachments,
+  indexedDbAttachmentCache,
+} from "./attachment-cache.ts";
 import { type Diagnostics, noDiagnostics } from "./diagnostics.ts";
 import { kushiServerAdapter } from "./kushi-server-vault.ts";
 import { cacheKeyOf, indexedDbCache, type LocalCache, serverCaches } from "./local-cache.ts";
@@ -97,7 +102,10 @@ export type KushiServerOptions = {
   readonly reconnectWait?: (attempt: number) => Promise<void>;
   /** Runs a token refresh alone; by default under a Web Lock shared by every tab. */
   readonly exclusively?: <T>(refresh: () => Promise<T>) => Promise<T>;
-  /** The IndexedDB database of the local cache (本機快取); tests give each device its own. */
+  /**
+   * The IndexedDB database of the local cache (本機快取), which also names
+   * that of the attachments; tests give each device its own.
+   */
   readonly cache?: string;
   /**
    * Picks a folder on this computer to sync a vault to (同步到電腦上的目錄);
@@ -514,6 +522,13 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       () => loadConnection()?.server === server,
     );
 
+  const attachmentDatabase = attachmentDatabaseOf(cacheDatabase);
+  /** The attachments shown, of every vault on `server`; signed out, nothing more, as in `cacheOf`. */
+  const attachmentsOf = (server: string) =>
+    indexedDbAttachmentCache(attachmentDatabase, {
+      keeps: () => loadConnection()?.server === server,
+    });
+
   /** Whether the vault opened last in this tab is a folder on this computer, which signing out leaves alone. */
   let onLocalFolder = false;
 
@@ -548,6 +563,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
     return kushiServerAdapter(vault.name, openVault(at), {
       serverFor: (operation) => openVault({ ...at, operation }),
       cache: cacheOf(server, vault),
+      attachments: attachmentsOf(server),
       server,
       vaultId: vault.id,
       recorder: diagnostics.recorderFor({ server, vault: vault.id }),
@@ -734,6 +750,13 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
     // First the sign-in, without which no tab keeps anything more; it comes
     // back when what is kept cannot be deleted.
     saveConnection(undefined);
+    // Before the notes and the changes waiting: refused, those are all still
+    // there. Those then refused, or more changes waiting, the attachments are
+    // gone all the same, and kept again as they are seen.
+    if (!(await clearAttachments(attachmentDatabase))) {
+      saveConnection(connection);
+      return err(new SignOutFailed());
+    }
     const cleared = await serverCaches(cacheDatabase, connection.server).clear(told);
     if (cleared._tag !== "Cleared") {
       saveConnection(connection);

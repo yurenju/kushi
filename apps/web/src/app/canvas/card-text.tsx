@@ -2,6 +2,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { type ReadOnlyNote, readOnlyNote } from "../../editor/view/index.ts";
+import { asImageRead } from "../vault/image-source.ts";
+import { useVault } from "../vault/vault-context.ts";
 import { useCanvasReads } from "./canvas-reads.ts";
 
 /** The height of the lowest line a note may have, in canvas pixels. */
@@ -26,6 +28,7 @@ export const CardText = (props: {
   readonly onDrawn: (drawn: boolean) => void;
 }) => {
   const { text, path, section, bodyOnly = false, height, images, leftAt, onDrawn } = props;
+  const vault = useVault();
   const reads = useCanvasReads();
   const root = useRef<HTMLDivElement>(null);
   const [note, setNote] = useState<ReadOnlyNote>();
@@ -65,14 +68,18 @@ export const CardText = (props: {
     note.showImages({
       notePath: path,
       files: reads.files,
-      read: (image) => reads.images.read(image, reads.versionOf(image), () => live),
+      read: (image) =>
+        asImageRead(
+          vault,
+          reads.images.read(image, reads.versionOf(image), () => live),
+        ),
     });
     const forget = reads.onRetry(note.retryImages);
     return () => {
       live = false;
       forget();
     };
-  }, [reads, note, path, images]);
+  }, [vault, reads, note, path, images]);
 
   return <div ref={root} />;
 };

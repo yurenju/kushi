@@ -25,7 +25,7 @@ type ClientPoint = { readonly x: number; readonly y: number };
 /** What the editor of a card uses of the open vault. */
 export type CardEditorServices = {
   readonly linkFiles: LinkFiles;
-  readonly readImage: NonNullable<EditorOptions["images"]>["read"];
+  readonly images: Pick<NonNullable<EditorOptions["images"]>, "read" | "onRetry">;
   /** Where the canvas is now: what links and embeds start from. */
   readonly path: () => NotePath;
   readonly openLink: (target: string) => void;
@@ -138,7 +138,7 @@ export const createCardWriting = (store: CanvasStore): CardWriting => {
 
     const options = (): EditorOptions => ({
       linkFiles: services.linkFiles,
-      images: { files: services.linkFiles, notePath: services.path(), read: services.readImage },
+      images: { files: services.linkFiles, notePath: services.path(), ...services.images },
       onOpenLink: services.openLink,
       plane: { scale, reveal },
       ...devEditorOptions,

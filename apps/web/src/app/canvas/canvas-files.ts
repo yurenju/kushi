@@ -3,7 +3,6 @@ import { createContext, useContext, useSyncExternalStore } from "react";
 import { vaultFileAt } from "@kushi/core/core/canvas/index.ts";
 import type { NotePath, Vault } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { remoteOf } from "../../adapters/remote-vault.ts";
 import type { ComingBack } from "../vault/coming-back.ts";
 import { onReachedAgain } from "../vault/note-reads.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
@@ -44,9 +43,6 @@ export const FindFileContext = createContext<((file: string) => FoundFile) | und
 
 export const useFindFile = (): ((file: string) => FoundFile) =>
   useContext(FindFileContext) ?? panic("useFindFile outside a canvas");
-
-/** Whether `vault` is on a server that cannot be reached now. */
-export const isOffline = (vault: Vault): boolean => remoteOf(vault)?.online() === false;
 
 /**
  * Calls `read` when what was read of the vault may have changed: the person

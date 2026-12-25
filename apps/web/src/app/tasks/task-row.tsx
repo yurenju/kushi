@@ -7,7 +7,7 @@ import { usePhoneLayout } from "../shell/phone-layout.ts";
 import type { FoldedTasks } from "./folded-tasks.ts";
 import { FolderNotice } from "./folder-notice.tsx";
 import type { FolderState } from "./linked-folders.ts";
-import { SubtaskList } from "./subtask-list.tsx";
+import { focusNewSubtask, SubtaskList } from "./subtask-list.tsx";
 import { TaskCheck } from "./task-check.tsx";
 import { TaskDate, TaskDay } from "./task-date.tsx";
 import { TaskDescription, type TaskDescriptionHandle } from "./task-description.tsx";
@@ -89,10 +89,11 @@ export const TaskRow = (props: TaskRowProps) => {
   const mainNote = mainNoteOf(props, task);
   const phone = usePhoneLayout();
   if (phone) {
-    // Not 今天 again, under the group's name, nor a daily note's own day.
+    // Not 今天 again, under the group's name, nor a daily note's own day. Subtasks under theirs say it.
+    const known = props.listDay ?? (within === undefined ? today : undefined);
     const day =
       props.insteadOfDate ??
-      (task.day !== null && task.day !== (props.listDay ?? today) && (
+      (task.day !== null && task.day !== known && (
         <span className="task-date">
           <TaskDay task={task} today={today} />
         </span>
@@ -233,7 +234,9 @@ const WideRow = (props: TaskRowProps) => {
 
   // As it opens: where it was typed in last, in the other layout it may be.
   const focusFirst = () => {
-    if (editing.lastFocused() === "description") description.current?.focusAtEnd();
+    const field = editing.lastFocused();
+    if (field === "description") description.current?.focusAtEnd();
+    else if (field === "newSubtask") focusNewSubtask(task.id);
     else title.current?.focusAtEnd();
   };
 

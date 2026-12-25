@@ -1,0 +1,202 @@
+// 連結目錄… and 移到…底下 in the phone layout: each a Bottom Sheet, usable with the keyboard up.
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { inChromium, mouse } from "../editor/view/testing.ts";
+import {
+  addressOf,
+  canBeTapped,
+  emulateTouchScreen,
+  showKeyboard,
+  showOnComputer,
+  showOnPhone,
+  showSafeAreas,
+  unmountApps,
+} from "./testing.tsx";
+import {
+  openAppOn,
+  storedFile,
+  storedTask,
+  tasksFileText,
+  taskTitles,
+  vaultOf,
+} from "./tasks/testing.ts";
+import { SETTINGS } from "./today-testing.ts";
+
+const FOLDER = "專案/書桌";
+const README = "專案/陽台種菜/README.md";
+
+beforeEach(() => showOnPhone());
+afterEach(() => {
+  unmountApps();
+  localStorage.clear();
+});
+
+const openTasks = async (taskFolders: Readonly<Record<string, string>> = { folder: "專案" }) => {
+  await mouse.move(0, 0);
+  const top = storedTask("陽台種菜", { description: "自己種的菜" });
+  const vault = vaultOf({
+    [`${FOLDER}/README.md`]: "書桌\n",
+    "資料/日照.md": "四個小時\n",
+    ".kushi/tasks.json": tasksFileText([
+      top,
+      storedTask("量長寬", { parent: top.id }),
+      storedTask("修理書桌", { folder: FOLDER }),
+    ]),
+    [SETTINGS]: JSON.stringify({
+      version: 1,
+      changedAt: "2026-12-20T09:00:00.000Z",
+      taskFolders,
+    }),
+  });
+  const app = await openAppOn(vault);
+  await expect.poll(taskTitles).toContain("修理書桌");
+  return app;
+};
+
+const sheet = () => page.getByRole("dialog");
+const nameBox = () => sheet().getByRole("textbox", { name: "目錄的名稱" });
+const make = () => sheet().getByRole("button", { name: "建立並連結" });
+const existing = () => sheet().getByRole("button", { name: "選已有的目錄…" });
+const filter = () => sheet().getByRole("combobox");
+const taskRow = (title: string) => page.getByRole("button", { name: new RegExp(`^${title}`) });
+const openLink = async () => {
+  await userEvent.click(taskRow("陽台種菜"));
+  await userEvent.click(page.getByRole("menuitem", { name: "連結目錄…" }));
+  await expect.element(nameBox()).toBeVisible();
+};
+
+describe("連結目錄…", () => {
+  test("makes the folder from its sheet and opens the main note, whose back is the task page", async () => {
+    const { vault, router } = await openTasks();
+    await openLink();
+    await expect.element(sheet()).toHaveClass("bottom-sheet");
+    await expect.element(sheet().getByText("為「陽台種菜」建立目錄")).toBeVisible();
+    // The name is ready: no keyboard until it is tapped.
+    await expect.element(nameBox()).toHaveValue("陽台種菜");
+    await expect.element(nameBox()).not.toHaveFocus();
+    await userEvent.click(make());
+    await expect.poll(() => addressOf(router)).toBe(`/n/${README}`);
+    expect(vault.textOf(README)).toBe("自己種的菜\n");
+    router.history.back();
+    await expect.poll(() => addressOf(router)).toBe("/tasks");
+    await userEvent.click(taskRow("陽台種菜"));
+    await expect.poll(() => addressOf(router)).toBe(`/n/${README}`);
+  });
+
+  test("the system's back goes from a choice to the first sheet, then closes that", async () => {
+    const { router } = await openTasks();
+    await openLink();
+    await userEvent.fill(nameBox(), "菜園");
+    await userEvent.click(existing());
+    await expect.element(sheet()).toHaveClass("bottom-sheet");
+    await expect.element(filter()).toHaveFocus();
+    router.history.back();
+    await expect.element(nameBox()).toHaveValue("菜園");
+    await userEvent.click(sheet().getByRole("button", { name: /^放在哪裡/ }));
+    await expect.element(filter()).toBeVisible();
+    router.history.back();
+    await expect.element(nameBox()).toHaveValue("菜園");
+    router.history.back();
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+    expect(addressOf(router)).toBe("/tasks");
+    await expect.element(taskRow("陽台種菜")).toHaveFocus();
+  });
+
+  test("a folder of another task says whose it is; one with no main note asks for it", async () => {
+    const { vault, router } = await openTasks();
+    await openLink();
+    await userEvent.click(existing());
+    await userEvent.click(sheet().getByRole("option", { name: /^專案\/書桌/ }), { force: true });
+    await expect.element(sheet().getByText("「修理書桌」已經連結這個目錄。")).toBeVisible();
+    await userEvent.click(sheet().getByRole("option", { name: "資料" }));
+    await expect.element(sheet().getByText("「資料」裡還沒有 README.md")).toBeVisible();
+    await expect.element(sheet()).toHaveClass("bottom-sheet");
+    await userEvent.click(sheet().getByRole("option", { name: /^日照/ }));
+    await expect.poll(() => addressOf(router)).toBe("/n/資料/README.md");
+    expect(vault.textOf("資料/README.md")).toBe("四個小時\n\n自己種的菜\n");
+  });
+
+  test("the window crossing 720px, the name half typed goes on, and back", async () => {
+    await openTasks();
+    await openLink();
+    await userEvent.click(nameBox());
+    await userEvent.keyboard("{End}計");
+    await showOnComputer();
+    await expect.element(sheet()).toHaveClass("dialog");
+    await expect.element(nameBox()).toHaveValue("陽台種菜計");
+    await expect.element(nameBox()).toHaveFocus();
+    await userEvent.keyboard("畫");
+    await showOnPhone();
+    await expect.element(sheet()).toHaveClass("bottom-sheet");
+    await expect.element(nameBox()).toHaveValue("陽台種菜計畫");
+    await expect.element(nameBox()).toHaveFocus();
+    await userEvent.keyboard("二");
+    await expect.element(nameBox()).toHaveValue("陽台種菜計畫二");
+  });
+
+  test.each([
+    ["only what can be seen gets smaller", 390, () => showKeyboard(420, 60)],
+    ["the window itself does", 320, () => showOnPhone(320, 300)],
+  ])("with the keyboard up (%s), the name and the buttons can be tapped", async (_, width, up) => {
+    await showOnPhone(width, 640);
+    showSafeAreas({ top: 47, bottom: 34 });
+    await openTasks({});
+    await openLink();
+    await userEvent.click(nameBox());
+    await up();
+    await expect.poll(() => canBeTapped(nameBox().element())).toBe(true);
+    for (const button of [make(), existing()]) {
+      button.element().scrollIntoView({ block: "nearest" });
+      expect(
+        document.elementFromPoint(width / 2, button.element().getBoundingClientRect().top + 8),
+      ).not.toBeNull();
+      const { top, bottom } = button.element().getBoundingClientRect();
+      const visible = window.visualViewport;
+      expect(top).toBeGreaterThanOrEqual(visible?.offsetTop ?? 0);
+      expect(bottom).toBeLessThanOrEqual((visible?.offsetTop ?? 0) + (visible?.height ?? 0));
+    }
+    expect(document.documentElement.scrollWidth).toBe(innerWidth);
+  });
+
+  test.runIf(inChromium)("all there is to tap is at least 44px, what is typed 16px", async () => {
+    await emulateTouchScreen();
+    await openTasks();
+    await openLink();
+    const all = Array.from(document.querySelectorAll("dialog[open] :is(button, input)"));
+    expect(all.length).toBe(4);
+    for (const element of all) {
+      const { width, height } = element.getBoundingClientRect();
+      expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+    }
+    expect(Number.parseFloat(getComputedStyle(nameBox().element()).fontSize)).toBe(16);
+  });
+});
+
+describe("移到…底下", () => {
+  test("from a subtask in the sheet: chosen in a sheet, then said on the page", async () => {
+    const { vault, clock } = await openTasks();
+    await userEvent.click(taskRow("陽台種菜"));
+    await userEvent.click(sheet().getByRole("button", { name: /^量長寬/ }));
+    await userEvent.click(page.getByRole("menuitem", { name: "移到…底下" }));
+    await expect.element(filter()).toHaveFocus();
+    await expect.element(sheet()).toHaveClass("bottom-sheet");
+    await userEvent.keyboard("修理");
+    await userEvent.click(sheet().getByRole("option", { name: /^修理書桌/ }));
+    await expect.element(page.getByText("已把「量長寬」移到「修理書桌」底下")).toBeVisible();
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+    clock.advance(1000);
+    const of = (title: string) => storedFile(vault).tasks.find((task) => task.title === title);
+    await expect.poll(() => of("量長寬")?.parent).toBe(of("修理書桌")?.id);
+  });
+
+  test("the system's back changes nothing, and is back on the page", async () => {
+    const { router } = await openTasks();
+    await userEvent.click(taskRow("陽台種菜"));
+    await userEvent.click(page.getByRole("menuitem", { name: "移到…底下" }));
+    await expect.element(filter()).toHaveFocus();
+    router.history.back();
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+    expect(addressOf(router)).toBe("/tasks");
+    await expect.element(taskRow("陽台種菜")).toHaveFocus();
+  });
+});

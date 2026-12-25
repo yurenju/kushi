@@ -1,4 +1,5 @@
-import { type KeyboardEvent, useState } from "react";
+import { type KeyboardEvent, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { PlusIcon } from "../icons.tsx";
 import { useComposition } from "../shell/composition.ts";
 import "../styles/tasks.css";
@@ -13,6 +14,9 @@ export const AddRow = (props: {
   readonly onType?: (title: string) => void;
   /** Adds a task; false when it was not added: what is typed stays. */
   readonly onAdd: (title: string) => boolean;
+  /** The box's id, for who puts the focus in it. */
+  readonly boxId?: string;
+  readonly onFocus?: () => void;
   /** Esc, when it is not an input method's. */
   readonly onEscape?: (() => void) | undefined;
 }) => {
@@ -23,11 +27,16 @@ export const AddRow = (props: {
     props.onType?.(typed);
   };
   const { isInputMethodKey, compositionProps } = useComposition();
+  const box = useRef<HTMLInputElement>(null);
   const onKeyDown = (event: KeyboardEvent) => {
     if (isInputMethodKey(event)) return;
     if (event.key === "Enter") {
       event.preventDefault();
-      if (props.onAdd(title)) type("");
+      flushSync(() => {
+        if (props.onAdd(title)) type("");
+      });
+      // The task added is over it now, and may have pushed it out of sight.
+      box.current?.scrollIntoView({ block: "nearest" });
     } else if (event.key === "Escape" && onEscape !== undefined) {
       event.preventDefault();
       onEscape();
@@ -37,6 +46,8 @@ export const AddRow = (props: {
     <label className="task-add-row">
       <PlusIcon />
       <input
+        ref={box}
+        id={props.boxId}
         type="text"
         aria-label={label}
         placeholder={label}
@@ -44,6 +55,7 @@ export const AddRow = (props: {
         enterKeyHint="done"
         value={title}
         onChange={(event) => type(event.target.value)}
+        onFocus={props.onFocus}
         {...compositionProps}
         onKeyDown={onKeyDown}
       />

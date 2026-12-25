@@ -310,9 +310,9 @@ describe("under the task they belong to", () => {
     await app.router.navigate({ to: "/tasks" });
     await openTop();
     await expect.element(adding()).toHaveValue("搭棚");
+    // In the other layout and back, with the task still open.
     await showOnPhone();
     await showOnComputer();
-    await openTop();
     await userEvent.click(adding());
     await userEvent.keyboard("架{Enter}");
     await expect.element(adding()).toHaveValue("");

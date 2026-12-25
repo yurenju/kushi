@@ -17,6 +17,9 @@ import type { TasksShown, TaskStore } from "./task-store.ts";
 /** What of a task is typed. */
 export type TaskText = Pick<Task, "title" | "description">;
 
+/** What of an open task is typed in: its title, its description, or a new subtask of it. */
+export type TaskField = keyof TaskText | "newSubtask";
+
 /** Editing the tasks where they are listed: their titles and their descriptions (說明). */
 export type TaskEditing = {
   /** The ID of the task being edited, if any; one at a time. */
@@ -35,13 +38,13 @@ export type TaskEditing = {
   readonly start: (task: Task, within?: string, field?: keyof TaskText) => void;
   /** What is typed so far, for the boxes that show it; undefined while none is edited. */
   readonly typed: () => TaskText | undefined;
-  /** Whether anything typed is other than it was. */
+  /** Whether anything typed is other than it was, or a new subtask of it is half typed. */
   readonly isTyped: () => boolean;
   /** Tells what is typed; `composing` while the end of it is an input method's, half composed. */
   readonly onType: (typed: Partial<TaskText>, composing?: boolean) => void;
-  /** Which of the two last had the focus, for the other layout to give it to; undefined for neither. */
-  readonly lastFocused: () => keyof TaskText | undefined;
-  readonly onFocus: (field: keyof TaskText) => void;
+  /** Which of them last had the focus, for the other layout to give it to; undefined for none. */
+  readonly lastFocused: () => TaskField | undefined;
+  readonly onFocus: (field: TaskField) => void;
   /**
    * Keeps what is typed, in one change, a title unless it is blank. False
    * when it could not be, the tasks being off: it is not in the file then.
@@ -53,7 +56,7 @@ export type TaskEditing = {
    */
   readonly letGo: () => void;
   /**
-   * Editing is over. What could not be kept, the tasks being off, is typed
+   * Editing is over, at the row of `task`: the one edited, or in the phone layout the one whose sheet went on into it. What could not be kept, the tasks being off, is typed
    * again when the task is next opened on this page. `refocus` when it was by a key, so the focus goes back to the title.
    * The open row closes too, but for the one of the task `within`.
    */
@@ -84,7 +87,7 @@ type Draft = {
   readonly composed: TaskText;
   /** What the task had when that began, or what has been saved from it since, as the app went to the background. */
   readonly saved: TaskText;
-  readonly focused?: keyof TaskText;
+  readonly focused?: TaskField;
 };
 
 /**
@@ -219,7 +222,11 @@ export const useTaskEditing = (
   const isTyped = () => {
     if (draft.current === undefined) return false;
     const { task, typed } = draft.current;
-    return typed.title !== task.title || typed.description !== task.description;
+    return (
+      typed.title !== task.title ||
+      typed.description !== task.description ||
+      (store.newSubtasks.get(task.id) ?? "").trim() !== ""
+    );
   };
 
   // A sheet nothing was typed in only closes as the window gets wide.
@@ -237,7 +244,7 @@ export const useTaskEditing = (
 
   const end = ({ id }: Task, focusBack: boolean, within?: string) => {
     if (draft.current !== undefined && !keepTyped()) {
-      unkept.current.set(id, unsavedOf(draft.current.typed, draft.current));
+      unkept.current.set(draft.current.task.id, unsavedOf(draft.current.typed, draft.current));
     }
     draft.current = undefined;
     const rowId = rowIdOf(id, within);

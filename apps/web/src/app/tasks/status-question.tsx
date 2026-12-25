@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useId, useState } from "react";
 import { openBelow, type TaskStatus } from "@kushi/core/core/tasks/index.ts";
-import { BottomSheet } from "../shell/bottom-sheet.tsx";
+import { BottomSheet, useOpenedFrom } from "../shell/bottom-sheet.tsx";
 import { useClickOutside } from "../shell/click-outside.ts";
 import { useModalDialog } from "../shell/dialog.tsx";
 import { MenuList } from "../shell/menu-list.tsx";
@@ -157,10 +157,7 @@ const QuestionDialog = ({ question, onClose }: QuestionProps) => {
 
 /** The question in the phone layout. */
 const QuestionSheet = ({ question, onClose }: QuestionProps) => {
-  // What was pressed, or what had the focus before the sheet it was pressed in.
-  const [opener] = useState(() => ({
-    current: document.activeElement instanceof HTMLElement ? document.activeElement : null,
-  }));
+  const opener = useOpenedFrom();
   return (
     <BottomSheet
       label={titleOf(question)}

@@ -202,9 +202,9 @@ test("in the phone layout it is in the task's sheet", async () => {
   await userEvent.click(page.getByRole("button", { name: /^買土/ }));
   await userEvent.click(page.getByRole("menuitem", { name: "移到…底下" }));
   await expect.element(filter()).toHaveFocus();
-  // Seen, not only read out as the page's own heading is there.
-  const heading = page.getByRole("heading", { name: "把「買土」移到…底下" }).element();
-  expect(heading.getBoundingClientRect().height).toBeGreaterThan(10);
+  await expect
+    .element(page.getByRole("dialog").getByText("把「買土」移到…底下", { exact: true }))
+    .toBeVisible();
   await userEvent.click(page.getByRole("option", { name: /^陽台種菜/ }));
   await expect.element(page.getByText("已把「買土」移到「陽台種菜」底下")).toBeVisible();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();

@@ -1325,24 +1325,71 @@
   scrollbar-color: var(--scrollbar) transparent;
 }
 
-/* On a phone, right under the top: the list gives way for the buttons to stay
-   above the keyboard, down to two rows; lower than that, the dialog scrolls. */
-@media screen and (width < 720px) {
-  .choice-dialog[open] {
-    margin-block: var(--space-4) auto;
+/* The same in a Bottom Sheet. It is as tall as one can be: the box stays put
+   while filtering shortens the list. All of it scrolls, but the box over the
+   list and what is said of the chosen one under it. */
+.bottom-sheet:has(.choice-sheet) {
+  block-size: calc(var(--visible-height) - var(--space-6) - var(--safe-top));
+}
 
-    & > * {
-      flex: none;
-    }
+.bottom-sheet-body:has(> .choice-sheet) {
+  flex: 1;
+  /* The box, and the space around it. */
+  scroll-padding-block-start: calc(var(--touch-target) + 2 * var(--space-2));
+}
 
-    & > .choice-dialog-list {
-      flex: 0 1 auto;
+.choice-sheet {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-block-size: 100%;
 
-      &:has(> :nth-child(2)) {
-        min-block-size: calc(2 * var(--touch-target));
-      }
-    }
+  & > .text-field {
+    position: sticky;
+    inset-block-start: var(--space-2);
+    z-index: 1;
+    flex: none;
+    inline-size: auto;
+    min-block-size: var(--touch-target);
+    margin: var(--space-2) var(--space-4);
+    font: var(--ui-touch);
+    /* The list goes by under it: none of it shows over or beside it. */
+    box-shadow: 0 0 0 var(--space-2) var(--paper-raised);
   }
+
+  & > .choice-dialog-list {
+    max-block-size: none;
+    margin: 0;
+    overflow: visible;
+  }
+
+  /* From edge to edge, as large as a sheet's other items. */
+  & .choice-dialog-option {
+    padding: var(--space-3) var(--space-5);
+    border-radius: 0;
+  }
+
+  & > .choice-dialog-status {
+    padding-inline: var(--space-5);
+  }
+
+  & > .choice-dialog-problem {
+    position: sticky;
+    inset-block-end: 0;
+    margin-block-start: auto;
+    padding: var(--space-3) var(--space-5) 0;
+    background: var(--paper-raised);
+    font: var(--ui-touch-small);
+  }
+}
+
+/* A question about a title: in two lines at most, for the end of it to be seen. */
+.bottom-sheet:has(:is(.choice-sheet, .link-folder-sheet)) .bottom-sheet-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .choice-dialog-option {

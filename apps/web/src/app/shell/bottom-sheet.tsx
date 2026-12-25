@@ -1,13 +1,29 @@
-import { type ReactNode, type RefObject, useEffectEvent, useLayoutEffect } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useState,
+} from "react";
 import { useBackCloses } from "./back-closes.ts";
 import { useClickOutside } from "./click-outside.ts";
 import { useDragDown } from "./drag-down.ts";
+import { onVisibleAreaChange } from "./visible-area.ts";
 
 /** What is in the sheet: rendered apart, so that `close` is handed on, not run, while rendering. */
 const Contents = (props: {
   readonly close: () => void;
   readonly children: (close: () => void) => ReactNode;
 }) => props.children(props.close);
+
+/** For a sheet's `opener`: what was pressed, or what had the focus before the sheet it was pressed in. */
+export const useOpenedFrom = (): RefObject<HTMLElement | null> => {
+  const [opener] = useState(() => ({
+    current: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+  }));
+  return opener;
+};
 
 /**
  * A Bottom Sheet (底部面板, docs/design-system.md): a modal dialog at the
@@ -25,6 +41,12 @@ export const BottomSheet = (props: {
   readonly opener: RefObject<HTMLElement | null>;
   /** What in it has the focus as it opens; the first thing that can, when left out. */
   readonly focusOn?: () => Pick<HTMLElement, "focus"> | null;
+  /**
+   * For a sheet that shows something further in: goes back to what it showed
+   * before. Esc and Android's back do this in place of closing it; for the
+   * other phones' back, the history needs an entry too (`useBackCloses`).
+   */
+  readonly onStepBack?: (() => void) | undefined;
   /** It is closed: render it no more. */
   readonly onClose: () => void;
   /**
@@ -35,7 +57,7 @@ export const BottomSheet = (props: {
   readonly children: (close: () => void) => ReactNode;
 }) => {
   const { opener } = props;
-  const focusFirst = useEffectEvent(() => props.focusOn?.()?.focus());
+  const first = useEffectEvent(() => props.focusOn?.());
 
   const {
     sheet: dialog,
@@ -52,11 +74,31 @@ export const BottomSheet = (props: {
   useLayoutEffect(() => {
     const element = dialog.current;
     if (element === null) return undefined;
+    // Asked before it is shown: that gives the focus to something in it already,
+    // a text box in Firefox, which is not one the person was typing in.
+    const focused = first();
     element.showModal();
-    focusFirst();
+    focused?.focus();
     return () => element.close();
   }, [dialog]);
   useBackCloses(close);
+
+  // The keyboard makes the sheet lower: a box typed in further down stays in
+  // sight. The editor sees to that itself (typing-area.ts).
+  useEffect(
+    () =>
+      onVisibleAreaChange(() => {
+        const { activeElement } = document;
+        if (
+          (activeElement instanceof HTMLInputElement ||
+            activeElement instanceof HTMLTextAreaElement) &&
+          scroller.current?.contains(activeElement) === true
+        ) {
+          activeElement.scrollIntoView({ block: "nearest" });
+        }
+      }),
+    [scroller],
+  );
 
   const outside = useClickOutside(dialog, close);
 
@@ -71,6 +113,11 @@ export const BottomSheet = (props: {
         handlers.onPointerDown(event);
       }}
       onClick={outside.onClick}
+      onCancel={(event) => {
+        if (props.onStepBack === undefined || event.target !== dialog.current) return;
+        event.preventDefault();
+        props.onStepBack();
+      }}
       onClose={() => {
         // Closed and shown again before the event came: strict mode's second mount.
         if (dialog.current?.open !== true) props.onClose();

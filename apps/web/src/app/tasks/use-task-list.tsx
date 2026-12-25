@@ -99,33 +99,31 @@ export const useTaskList = (
     if (editing.keepTyped()) openMainNote(mainNote);
   };
   const folders = { stateOf, onOpen, onLink, onUnlink };
+  const rows: Omit<TaskListProps, "onGoTo"> = {
+    today: listed.today,
+    editing: { ...editing, start },
+    onDelete,
+    onMove,
+    folders,
+    subtasks,
+    inPlace,
+    folded,
+    onSetStatus: tasks.off === undefined ? onSetStatus : undefined,
+  };
   return {
     today,
     listed,
     inPlace,
-    rows: {
-      today: listed.today,
-      editing: { ...editing, start },
-      onDelete,
-      onMove,
-      folders,
-      subtasks,
-      inPlace,
-      folded,
-      onSetStatus: tasks.off === undefined ? onSetStatus : undefined,
-    },
+    rows,
     over: (
       <>
         {phone && edited !== undefined && edited.id !== pageOf && (
           <EditTaskSheet
             task={edited}
             within={editing.openId === edited.id ? undefined : editing.openId}
-            folders={folders}
             today={today}
-            editing={editing}
-            onSetStatus={onSetStatus}
-            onMove={onMove}
-            onDelete={onDelete}
+            pageOf={pageOf}
+            rows={rows}
           />
         )}
         {question}

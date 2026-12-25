@@ -977,6 +977,66 @@
   }
 }
 
+/* ‹ and the task above, in the sheet's own line at the top. */
+.bottom-sheet-title:has(> .task-sheet-up) {
+  padding-block: 0;
+  overflow: visible;
+}
+
+.task-sheet-up {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-inline-size: 100%;
+  min-inline-size: var(--touch-target);
+  min-block-size: var(--touch-target);
+  margin-inline-start: calc(-1 * var(--space-2));
+  padding: 0 var(--space-1) 0 0;
+  border: none;
+  border-radius: var(--radius-item);
+  background: none;
+  font: var(--ui-touch);
+  color: var(--ink-muted);
+  cursor: pointer;
+
+  & > svg {
+    flex: none;
+    inline-size: 18px;
+    block-size: 18px;
+  }
+
+  & > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &:hover {
+    color: var(--ink);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+}
+
+/* As on the page, from edge to edge. */
+.task-sheet > .subtasks {
+  /* allow-px: a step as on a computer. */
+  --subtask-step: 28px;
+
+  margin-inline: calc(-1 * var(--space-4));
+  padding-inline-end: 0;
+  padding-block-end: 0;
+  font: var(--ui-body);
+
+  & ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+}
+
 .add-task-head {
   display: flex;
   align-items: center;
@@ -1081,9 +1141,11 @@
     font: inherit;
 
     @media (pointer: coarse) {
-      /* As wide as touch-target for a finger, over the page's edge. */
+      /* As large as touch-target for a finger, over the page's edge. */
       inline-size: var(--touch-target);
+      block-size: var(--touch-target);
       margin-inline: calc((var(--task-box) - var(--touch-target)) / 2);
+      margin-block: calc((var(--title-line) - var(--touch-target)) / 2);
     }
   }
 
@@ -1158,8 +1220,9 @@
   }
 
   .task-fold {
-    /* allow-px: as tall as the box of a row there. */
-    block-size: 48px;
+    /* In the middle of the row, as its box is there. */
+    inset-block: 0;
+    block-size: auto;
 
     &::after {
       position: absolute;
@@ -1188,6 +1251,21 @@
   & > :is(.task-date, .task-finished-day) {
     display: inline-block;
     margin-inline: calc(-1 * var(--space-2));
+  }
+
+  & > .task-date:is(button) {
+    position: relative;
+
+    @media (pointer: coarse) {
+      /* What can be pressed is as tall as touch-target, over what is under it: the title is right above. */
+      &::after {
+        position: absolute;
+        inset-inline: 0;
+        inset-block-start: calc(-1 * var(--space-1));
+        block-size: var(--touch-target);
+        content: "";
+      }
+    }
   }
 }
 
@@ -1369,11 +1447,32 @@
   cursor: pointer;
 }
 
-/* 連結目錄… (Dialog in docs/design-system.md): a new folder for a task. */
-@media screen and (width < 720px) {
-  /* Typed in: above the keyboard. */
-  .link-folder-dialog:modal {
-    margin-block: var(--space-4) auto;
+/* 連結目錄… (Dialog in docs/design-system.md): a new folder for a task. Here in a Bottom Sheet. */
+.link-folder-sheet {
+  padding: 0 var(--space-4);
+
+  /* It has the focus as the sheet opens, but is nothing to press. */
+  &:focus {
+    outline: none;
+  }
+
+  & > :is(.button, .link-folder-where, .text-field) {
+    inline-size: 100%;
+    min-block-size: var(--touch-target);
+    font: var(--ui-touch);
+  }
+
+  & > .button {
+    margin-block-start: var(--space-3);
+  }
+
+  & > .button-primary {
+    margin-block-start: var(--space-4);
+    font-weight: 600;
+  }
+
+  & > :is(.link-folder-label, .link-folder-hint, .link-folder-problem) {
+    font: var(--ui-touch-small);
   }
 }
 

@@ -3,6 +3,8 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
+import { VaultAccessFailed } from "@kushi/core/core/vault/index.ts";
+import { err } from "@kushi/core/lib/result/index.ts";
 import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import {
   changesOf,
@@ -63,6 +65,9 @@ describe("the page", () => {
     await expect.element(main().getByRole("checkbox", { name: "陽台種菜" })).toBeVisible();
     expect(textsOf(".main-note-top .task-group-head")).toEqual(["子任務2"]);
     expect(textsOf(".main-note-top .task-title")).toEqual(["把東西買齊", "量長寬"]);
+    // As above any heading of a section.
+    const date = document.querySelector(".main-note-about")?.getBoundingClientRect();
+    expect(top(".main-note-top .task-group-head") - (date?.bottom ?? 0)).toBeCloseTo(28);
     // No name of the note: it is called as its task, and the path says the folders.
     await expect.element(page.getByRole("textbox", { name: "筆記名稱" })).not.toBeInTheDocument();
     expect(textsOf(".breadcrumb-path li").map((text) => text?.replaceAll(/[ /]/g, ""))).toEqual([
@@ -180,6 +185,38 @@ describe("the task on it", () => {
     await save(clock);
     await expect.poll(() => vault.textOf(README)).toBe(`還能寫。${TEXT}`);
   });
+});
+
+test("in a vault whose tasks file is broken, a README in a folder says so, and is any other note", async () => {
+  const vault = vaultOf({ [README]: TEXT, "README.md": TEXT, [taskStorePath]: "{ 壞了" });
+  const { router } = await openAppOn(vault, `/n/${README}`);
+  await expect
+    .element(
+      main()
+        .getByRole("alert")
+        .getByText(/任務檔案/),
+    )
+    .toBeVisible();
+  await expect.element(page.getByRole("textbox", { name: "筆記名稱" })).toBeVisible();
+  // At the top of the vault it is no task's.
+  await router.navigate({ to: "/n/$", params: { _splat: "README.md" } });
+  await expect.element(main().getByRole("alert")).not.toBeInTheDocument();
+  await router.navigate({ to: "/n/$", params: { _splat: README } });
+  vault.writeOutside(taskStorePath, tasksFileText([garden()]));
+  await userEvent.click(main().getByRole("button", { name: "再試一次" }));
+  await expect.element(heading()).toBeVisible();
+});
+
+test("in one whose tasks cannot be had for now, a README says nothing of them", async () => {
+  const vault = vaultWith();
+  const { readNote } = vault;
+  Object.assign(vault, {
+    readNote: async (...args: Parameters<typeof readNote>) =>
+      args[0] === taskStorePath ? err(new VaultAccessFailed("offline")) : readNote(...args),
+  });
+  await openAppOn(vault, `/n/${README}`);
+  await expect.poll(editorText).toContain("為什麼要種菜");
+  await expect.element(main().getByRole("alert")).not.toBeInTheDocument();
 });
 
 describe("the note's text", () => {

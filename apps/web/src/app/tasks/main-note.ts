@@ -7,7 +7,7 @@ import {
 } from "@kushi/core/core/tasks/index.ts";
 import { folderOf, nameOf, type NotePath } from "@kushi/core/core/vault/index.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
-import { useTasks, useTaskStore } from "./task-store.ts";
+import { type TasksOff, useTasks, useTaskStore } from "./task-store.ts";
 
 /** Whose main note (主筆記) a note is. */
 export type MainNoteOf =
@@ -15,6 +15,8 @@ export type MainNoteOf =
   | { readonly _tag: "None" }
   /** It is called as one, and the tasks are not read yet. */
   | { readonly _tag: "NotKnown" }
+  /** It is called as one, and the tasks file is there but cannot be read: nothing tells whose it is. */
+  | { readonly _tag: "Unreadable"; readonly off: TasksOff }
   | { readonly _tag: "Of"; readonly task: Task };
 
 /** Whose main note the note at `path` is; the tasks are read for it when it may be one. */
@@ -37,6 +39,10 @@ export const useMainNoteOf = (path: NotePath | undefined): MainNoteOf => {
   }, [store, mayBe]);
   if (candidate === undefined) return { _tag: "None" };
   if (off?._tag === "NotRead") return { _tag: "NotKnown" };
+  const isUnreadable =
+    off?._tag === "UnreadableTasksFile" ||
+    (off?._tag === "NewerTasksFile" && off.file === undefined);
+  if (isUnreadable) return { _tag: "Unreadable", off };
   const task = taskOfMainNote(file, candidate, notes);
   return task === undefined ? { _tag: "None" } : { _tag: "Of", task };
 };

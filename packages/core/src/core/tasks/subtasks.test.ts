@@ -32,6 +32,10 @@ const under = (file: TasksFile, id: string) =>
   subtasksIn(file)
     .under(the(file, id))
     .map(({ title }) => title);
+const below = (file: TasksFile, id: string) =>
+  subtasksIn(file)
+    .below(the(file, id))
+    .map(({ title }) => title);
 const above = (file: TasksFile, id: string) =>
   subtasksIn(file)
     .above(the(file, id))
@@ -42,6 +46,7 @@ test("a task has those right under it, in the order they were made, and those ab
   const file = { ...balcony, tasks: balcony.tasks.toReversed() };
   expect(under(file, "陽台種菜")).toEqual(["把東西買齊", "種下第一批"]);
   expect(under(file, "量長寬")).toEqual([]);
+  expect(below(file, "陽台種菜")).toEqual(["把東西買齊", "種下第一批", "量長寬"]);
   expect(above(file, "量長寬")).toEqual(["陽台種菜", "把東西買齊"]);
   expect(above(file, "陽台種菜")).toEqual([]);
 });
@@ -50,6 +55,8 @@ test("under a task that is deleted, or not there, it is under none, until that i
   const deleted = edit(balcony, "把東西買齊", { deleted: true });
   expect(above(deleted, "量長寬")).toEqual([]);
   expect(under(deleted, "陽台種菜")).toEqual(["種下第一批"]);
+  // So it is not below what that was under.
+  expect(below(deleted, "陽台種菜")).toEqual(["種下第一批"]);
   expect(above(edit(deleted, "把東西買齊", { deleted: false }), "量長寬")).toEqual([
     "陽台種菜",
     "把東西買齊",

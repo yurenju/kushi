@@ -65,6 +65,8 @@ export type TaskStore = {
   ) => string | undefined;
   /** Edits a task (`changeTask`): title, description, status, day, parent, deleted. False when the tasks cannot be changed. */
   readonly change: (id: string, edit: TaskEdit) => boolean;
+  /** What is half typed as the title of a new subtask, by the task it would be under: kept only while the vault is open. */
+  readonly newSubtasks: Map<string, string>;
   /** Whether the file has the task `id` as it is here, no change of it waiting to be written. */
   readonly isSaved: (id: string) => boolean;
   /** Writes at once what is not written yet, for the moments that cannot wait. */
@@ -329,6 +331,7 @@ export const createTaskStore = (options: {
       changed(id, changeTask(shown.file, id, edit, stamp()));
       return true;
     },
+    newSubtasks: new Map(),
     isSaved: (id) => !unsaved.has(id),
     flush: tracked.flush,
   };

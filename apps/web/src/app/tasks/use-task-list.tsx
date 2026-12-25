@@ -49,6 +49,13 @@ export const useTaskList = (
   const phone = usePhoneLayout();
   const { inPlace, setStatus } = useTaskStatus(store);
   const { editing, listed, task: edited } = useTaskEditing(store, tasks, today);
+  const subtasks = useMemo(() => subtasksIn(listed.file), [listed.file]);
+  const folded = useFoldedTasks();
+  /** `editing.start`, those above a subtask in the row of another shown: folded, they would hide it. */
+  const start: typeof editing.start = (task, within, field) => {
+    if (within !== undefined) folded.unfold(subtasks.above(task).map(({ id }) => id));
+    editing.start(task, within, field);
+  };
   /** `task` with what was just typed in it, for what is done to it next; undefined when that could not be kept. */
   const finished = (task: Task, within: string | undefined): Task | undefined =>
     editing.finishFor(task, within)
@@ -62,15 +69,13 @@ export const useTaskList = (
     const now = finished(task, within);
     if (now !== undefined) deleteTask(store, notices, now, rowIdOf(task.id, within));
   };
-  const folded = useFoldedTasks();
-  const subtasks = useMemo(() => subtasksIn(listed.file), [listed.file]);
   return {
     today,
     listed,
     inPlace,
     rows: {
       today: listed.today,
-      editing,
+      editing: { ...editing, start },
       onDelete,
       subtasks,
       inPlace,

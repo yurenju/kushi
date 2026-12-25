@@ -7,7 +7,6 @@ export {
   changeTaskFoldersTemplate,
   emptySettingsFile,
   followMoves,
-  type Moved,
   type SettingsFile,
 } from "./settings.ts";
 export {

@@ -4,7 +4,7 @@
  * offer (see `Vault.removeEmptyFolder`), file by file.
  */
 import { type AsyncResult, err, gen } from "../../lib/result/index.ts";
-import { foldersAbove, movedAlong, type NotePath } from "./note-path.ts";
+import { childPath, foldersAbove, movedAlong, nfc, type NotePath } from "./note-path.ts";
 import { retryingChangedOutside } from "./retrying.ts";
 import type {
   CreateFolderError,
@@ -137,4 +137,16 @@ export const movedWhole = (
     }
   }
   return new Map([...moved, ...[...folders].filter(([folder]) => !left.has(folder))]);
+};
+
+/** Files and folders moved at once, each from the path it was at. */
+export type Moved = ReadonlyMap<NotePath, NotePath>;
+
+/** Where what was at `path` is after `moved`, whichever way its characters are composed there. */
+export const pathAfter = (path: NotePath, moved: Moved): NotePath => {
+  for (const [from, to] of moved) {
+    if (nfc(path) !== nfc(from) && !nfc(path).startsWith(`${nfc(from)}/`)) continue;
+    return path.split("/").slice(from.split("/").length).reduce(childPath, to);
+  }
+  return path;
 };

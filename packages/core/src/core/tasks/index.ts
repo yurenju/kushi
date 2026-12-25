@@ -27,6 +27,7 @@ export {
   taskOfMainNote,
   withDescription,
 } from "./linked-folder.ts";
+export { followFolders } from "./folder-moves.ts";
 export { type ParentChoice, parentSearch } from "./moving.ts";
 export {
   ABOVE_SEPARATOR,

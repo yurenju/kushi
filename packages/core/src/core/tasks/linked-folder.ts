@@ -15,14 +15,21 @@ export type LinkedTasks = {
   readonly folders: readonly NotePath[];
 };
 
+/** Each task linked to a folder, a deleted one too, by when it was linked to it (`linkedTo`). */
+export const linksIn = (
+  file: TasksFile,
+): readonly { readonly task: Task; readonly folder: NotePath }[] =>
+  file.tasks
+    .flatMap((task) => {
+      const change = task.changes.findLast(({ set }) => set.folder !== undefined);
+      return task.folder === null || change === undefined
+        ? []
+        : [{ task, change, folder: task.folder }];
+    })
+    .toSorted((a, b) => compareChanges(a.change, b.change) || (a.task.id < b.task.id ? -1 : 1));
+
 export const linkedTasksIn = (file: TasksFile): LinkedTasks => {
-  const linked = file.tasks.flatMap((task) => {
-    const change = task.changes.findLast(({ set }) => set.folder !== undefined);
-    return task.deleted || task.folder === null || change === undefined
-      ? []
-      : [{ task, change, folder: task.folder }];
-  });
-  linked.sort((a, b) => compareChanges(a.change, b.change) || (a.task.id < b.task.id ? -1 : 1));
+  const linked = linksIn(file).filter(({ task }) => !task.deleted);
   const byFolder = Map.groupBy(linked, ({ folder }) => nfc(folder));
   return {
     linkedTo: (folder) => (byFolder.get(nfc(folder)) ?? []).map(({ task }) => task),

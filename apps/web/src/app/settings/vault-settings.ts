@@ -8,7 +8,6 @@ import {
   changeTaskFoldersTemplate,
   emptySettingsFile,
   followMoves,
-  type Moved,
   NewerSettingsFile,
   parseSettingsFile,
   type SettingsFile,
@@ -17,7 +16,7 @@ import {
   writeSettingsFile,
 } from "@kushi/core/core/settings/index.ts";
 import type { DailyNotesSubfolders } from "@kushi/core/core/daily-notes/index.ts";
-import type { FileVersion, NotePath, Vault } from "@kushi/core/core/vault/index.ts";
+import type { FileVersion, Moved, NotePath, Vault } from "@kushi/core/core/vault/index.ts";
 import { match, panic } from "@kushi/core/lib/result/index.ts";
 import type { Notices } from "../notice/notices.ts";
 

@@ -73,16 +73,12 @@ export {
   isDragging,
   canAdd,
   canWrite,
-  dotsShown,
-  handlesShown,
   isWriting,
   isWrittenIn,
   openCanvas,
-  resizedByKeys,
   type ResizingKey,
-  stepCanvas,
-  thingAt,
-} from "./gestures.ts";
+} from "./canvas-state.ts";
+export { dotsShown, handlesShown, resizedByKeys, stepCanvas, thingAt } from "./gestures.ts";
 export {
   canvasAfterMove,
   movedToBy,

@@ -303,6 +303,8 @@ describe("the keyboard", () => {
     // Still in the row: what adds a subtask.
     await expect.element(page.getByRole("textbox", { name: "新增子任務" })).toHaveFocus();
     await userEvent.keyboard("{Tab}");
+    await expect.element(page.getByRole("button", { name: "連結目錄…" })).toHaveFocus();
+    await userEvent.keyboard("{Tab}");
     await closed();
     await expect.element(page.getByRole("checkbox", { name: "還書" })).toHaveFocus();
   });

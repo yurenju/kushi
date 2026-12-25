@@ -365,7 +365,7 @@ describe("deleting a task", () => {
       Array.from(document.querySelectorAll(".menu:popover-open [role=menu] > *"), (item) =>
         item.matches("hr") ? "—" : item.textContent,
       ),
-    ).toEqual(["標成已取消", "移到…底下", "—", "刪除"]);
+    ).toEqual(["標成已取消", "移到…底下", "連結目錄…", "—", "刪除"]);
     await userEvent.click(page.getByRole("menuitem", { name: "刪除" }));
     expect(taskTitles()).toEqual(["回覆確認信", "確認燈光"]);
     expect(taskGroups()[0]?.[1]).toBe("1");

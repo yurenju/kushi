@@ -74,6 +74,26 @@ export const taskLinesOf = (note: NoteText): readonly TaskLine[] =>
     return id === undefined || checkbox === undefined ? [] : [{ line, id, ...checkbox }];
   });
 
+/**
+ * The task lines that say they are done or cancelled once `edit` is made to
+ * `before`, and did not: a box checked, by a press or by typing in it, or a
+ * line pasted.
+ */
+export const linesFinished = (
+  before: NoteText,
+  { state: { note }, change: { from, removed, inserted } }: Edit,
+): readonly TaskLine[] => {
+  const touched = note.lines.slice(from, from + inserted);
+  if (!touched.some(({ taskLink }) => taskLink !== undefined)) return [];
+  const among = (all: readonly TaskLine[], count: number) =>
+    all.filter(({ line }) => line >= from && line < from + count);
+  const were = among(taskLinesOf(before), removed);
+  return among(taskLinesOf(note), inserted).filter(
+    ({ id, status }) =>
+      status !== "open" && !were.some((was) => was.id === id && was.status === status),
+  );
+};
+
 /** Links the checkbox on `line` to the task `id`, or to none; the text and the selection stay. */
 export const linkTask = (state: EditorState, line: number, id: string | undefined): Edit => {
   const { text, ending } = lineAt(state.note, line);

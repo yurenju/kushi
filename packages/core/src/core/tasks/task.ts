@@ -174,7 +174,37 @@ export const cleanTitle = (title: string): string | undefined =>
 const madeBy = ({ by }: Pick<ChangeStamp, "by">): Pick<TaskChange, "by"> =>
   by === undefined ? {} : { by };
 
-/** `file` with a new task at its end, open unless told otherwise. */
+/**
+ * The time and ID that make a change the last one, after `last` (see
+ * `compareChanges`): made at `at`, or just after `last` when the clock is
+ * behind, or, when no later time can be written, at the same one with an ID
+ * that sorts after.
+ */
+const stampAfter = (last: TaskChange, { at, changeId }: ChangeStamp) => {
+  const next = Date.parse(last.at) + 1;
+  return next > LAST_MOMENT
+    ? { id: `${last.id}${changeId}`, at: last.at }
+    : {
+        id: changeId,
+        at: new Date(Math.max(Math.min(at.getTime(), LAST_MOMENT), next)).toISOString(),
+      };
+};
+
+/** The last change that gave any task of `file` a parent. Before that, the parents would not be the ones a move is made among. */
+const lastMove = (file: TasksFile): TaskChange | undefined => {
+  const moves = file.tasks.flatMap(({ changes }) =>
+    changes.filter((change) => change.set.parent !== undefined),
+  );
+  return moves.length === 0
+    ? undefined
+    : moves.reduce((latest, change) => (compareChanges(change, latest) > 0 ? change : latest));
+};
+
+/**
+ * `file` with a new task at its end, open unless told otherwise. Under a
+ * parent it is made later than any move known (`lastMove`), and so than its
+ * siblings, even when the clock is behind.
+ */
 export const addTask = (
   file: TasksFile,
   {
@@ -202,9 +232,11 @@ export const addTask = (
     day,
     ...(parent === null ? {} : { parent }),
   };
+  const last = parent === null ? undefined : lastMove(file);
   const created = {
-    id: stamp.changeId,
-    at: stamp.at.toISOString(),
+    ...(last === undefined
+      ? { id: stamp.changeId, at: stamp.at.toISOString() }
+      : stampAfter(last, stamp)),
     set,
     ...madeBy(stamp),
     unknown: {},
@@ -234,33 +266,11 @@ const differenceFrom = (
   };
 };
 
-/**
- * The time and ID that make a change the last one, after `last` (see
- * `compareChanges`): made at `at`, or just after `last` when the clock is
- * behind, or, when no later time can be written, at the same one with an ID
- * that sorts after.
- */
-const stampAfter = (last: TaskChange, { at, changeId }: ChangeStamp) => {
-  const next = Date.parse(last.at) + 1;
-  return next > LAST_MOMENT
-    ? { id: `${last.id}${changeId}`, at: last.at }
-    : {
-        id: changeId,
-        at: new Date(Math.max(Math.min(at.getTime(), LAST_MOMENT), next)).toISOString(),
-      };
-};
-
-/**
- * The change one of `task` that sets `set` comes after: its last, or a later
- * one that gave any task of `file` a parent, when it sets one. Before that,
- * the parents would not be the ones this move was made among.
- */
+/** The change one of `task` that sets `set` comes after: its last, or a later move (`lastMove`), when it sets a parent. */
 const lastBefore = (file: TasksFile, task: Task, set: TaskEdit): TaskChange => {
   const last = task.changes.at(-1) ?? panic("a task has no changes");
-  if (set.parent === undefined) return last;
-  return file.tasks
-    .flatMap(({ changes }) => changes.filter((change) => change.set.parent !== undefined))
-    .reduce((latest, change) => (compareChanges(change, latest) > 0 ? change : latest), last);
+  const move = set.parent === undefined ? undefined : lastMove(file);
+  return move !== undefined && compareChanges(move, last) > 0 ? move : last;
 };
 
 /**

@@ -9,17 +9,24 @@ import { taskCheckId } from "./task-check.tsx";
 export const rowIdOf = (id: string, within: string | undefined): string =>
   within === undefined ? id : `${within}--${id}`;
 
-/** The box of the row after the row `rowId` on the page, or of the one before: what takes the focus once it is gone. */
-export const boxBeside = (rowId: string): Element | undefined => {
+/**
+ * The boxes of the rows after the row `rowId` on the page, then of those
+ * before it, the nearest first: the first one left takes the focus once the
+ * row is gone, and maybe others with it.
+ */
+export const boxesBeside = (rowId: string): readonly Element[] => {
   const boxes = Array.from(document.querySelectorAll(".task-check"));
   const at = boxes.findIndex((box) => box.id === taskCheckId(rowId));
-  return boxes[at + 1] ?? boxes[at - 1];
+  return [...boxes.slice(at + 1), ...boxes.slice(0, Math.max(at, 0)).toReversed()];
 };
 
-/** Puts the focus on `target`, or on the heading of the tasks when that is gone, if what had it is gone. */
-export const focusOnTasks = (target: Element | null | undefined): void => {
+/**
+ * Puts the focus on the first of `targets` still there, or on the heading of
+ * the tasks when none is, if what had it is gone.
+ */
+export const focusOnTasks = (targets: readonly Element[]): void => {
   if (hasFocusOnScreen()) return;
   const heading = document.querySelector(".task-page h1, .daily-tasks h2");
-  const element = target?.isConnected === true ? target : heading;
+  const element = targets.find(({ isConnected }) => isConnected) ?? heading;
   if (element instanceof HTMLElement) focusAndShow(element);
 };

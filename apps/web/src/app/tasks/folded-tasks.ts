@@ -6,6 +6,8 @@ import { useVault } from "../vault/vault-context.ts";
 export type FoldedTasks = {
   readonly has: (taskId: string) => boolean;
   readonly toggle: (taskId: string) => void;
+  /** Shows them again under each of these. */
+  readonly unfold: (taskIds: readonly string[]) => void;
 };
 
 const storageKey = (vaultName: string) => `kushi-folded-tasks:${vaultName}`;
@@ -28,6 +30,10 @@ export const useFoldedTasks = (): FoldedTasks => {
       const next = new Set(folded);
       if (!next.delete(taskId)) next.add(taskId);
       setFolded(next);
+    },
+    unfold: (taskIds) => {
+      if (!taskIds.some((id) => folded.has(id))) return;
+      setFolded(new Set([...folded].filter((id) => !taskIds.includes(id))));
     },
   };
 };

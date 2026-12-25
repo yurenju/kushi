@@ -12,12 +12,16 @@ type SubtasksOf = TaskListProps & {
   readonly task: Task;
   /** The ID of the task the list is of, at the top. */
   readonly within: string;
+  /** Whether `task` is among the finished ones at the end, or under one: all of its own are under it there. */
+  readonly underFinished?: boolean;
 };
 
 /**
  * The subtasks (子任務) of `task` and all below them (SubtaskList in
  * docs/design-system.md), and a row that adds one, wherever the task is
- * shown. Each is a row as in any other list of tasks.
+ * shown. Each is a row as in any other list of tasks. For one of the tasks
+ * in a list, opened there, it is a part of that list, which has the finished
+ * ones of all of it at its end.
  */
 export const SubtaskList = (
   props: SubtasksOf & {
@@ -28,14 +32,22 @@ export const SubtaskList = (
   const { onEscape, listDay: _day, ...shown } = props;
   const { task } = props;
   const store = useTaskStore();
+  const { newSubtasks } = store;
   const add = (title: string) => store.add(title, null, { parent: task.id }) !== undefined;
   return (
     <div className="subtasks">
-      <OpenSubtasks {...shown} />
+      <Subtasks {...shown} />
       {shown.onSetStatus !== undefined && (
-        <AddRow label="新增子任務" onAdd={add} onEscape={onEscape} />
+        <AddRow
+          key={task.id}
+          label="新增子任務"
+          startsWith={newSubtasks.get(task.id)}
+          onType={(title) => newSubtasks.set(task.id, title)}
+          onAdd={add}
+          onEscape={onEscape}
+        />
       )}
-      <FinishedSubtasks {...shown} />
+      {task.id === shown.within && <FinishedSubtasks {...shown} />}
     </div>
   );
 };
@@ -44,34 +56,61 @@ export const SubtaskList = (
 const isPutAway = ({ id, status }: Task, { inPlace }: TaskListProps): boolean =>
   status !== "open" && !inPlace.has(id);
 
+/** The subtasks that have their rows right under `task`. */
+const rowsUnder = (task: Task, shown: Omit<SubtasksOf, "task">): readonly Task[] =>
+  shown.subtasks
+    .under(task)
+    .filter((one) => shown.underFinished === true || !isPutAway(one, shown));
+
+/** Of all below `task`, the topmost finished one of each branch. */
+const finishedBelow = (task: Task, shown: TaskListProps): readonly Task[] =>
+  shown.subtasks
+    .under(task)
+    .flatMap((one) => (isPutAway(one, shown) ? [one] : finishedBelow(one, shown)));
+
 /** Those right under the task, each with its own under it. */
-const OpenSubtasks = (props: SubtasksOf) => {
+const Subtasks = (props: SubtasksOf) => {
   const { task, ...shown } = props;
-  const rows = shown.subtasks.under(task).filter((one) => !isPutAway(one, shown));
+  const rows = rowsUnder(task, shown);
   if (rows.length === 0) return null;
   return (
     <ul aria-label={`「${task.title}」的子任務`}>
       {rows.map((one) => (
-        <TaskRow key={one.id} task={one} {...shown} below={<Below task={one} {...shown} />} />
+        <SubtaskRow key={one.id} {...shown} task={one} />
       ))}
     </ul>
   );
 };
 
-/** What is under a subtask's row, unless it is folded. */
-const Below = (props: SubtasksOf) => (
-  <>
-    <OpenSubtasks {...props} />
-    <FinishedSubtasks {...props} />
-  </>
-);
+/** One subtask, its own under it unless it is folded. */
+const SubtaskRow = (props: SubtasksOf & { readonly saysParents?: boolean }) => {
+  const { saysParents = false, ...shown } = props;
+  const { task, today } = shown;
+  return (
+    <TaskRow
+      {...shown}
+      saysParents={saysParents}
+      insteadOfDate={isPutAway(task, shown) ? <FinishedDay task={task} today={today} /> : undefined}
+      below={rowsUnder(task, shown).length > 0 ? <Subtasks {...shown} /> : undefined}
+    />
+  );
+};
 
-/** 已完成 N, at the end: the finished ones right under the task, closed until it is opened. */
+/**
+ * 已完成 N, at the end: the finished ones of every level, closed until it is
+ * opened. It stays open while one in there is edited.
+ */
 const FinishedSubtasks = (props: SubtasksOf) => {
   const { task, ...shown } = props;
-  const [open, setOpen] = useState(false);
+  const { subtasks, editing } = shown;
+  const rows = finishedBelow(task, shown);
+  const isEdited =
+    editing.taskId !== undefined &&
+    rows.some((row) => [row, ...subtasks.below(row)].some(({ id }) => id === editing.taskId));
+  // Edited already as it comes: back from the other layout.
+  const [opened, setOpened] = useState(isEdited);
+  const open = opened || isEdited;
   const listId = useId();
-  const rows = shown.subtasks.under(task).filter((one) => isPutAway(one, shown));
   if (rows.length === 0) return null;
   return (
     <>
@@ -80,7 +119,7 @@ const FinishedSubtasks = (props: SubtasksOf) => {
         className="finished-tasks-toggle finished-subtasks-toggle"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        onClick={() => setOpen(!open)}
+        onClick={() => setOpened(!open)}
       >
         <ChevronRightIcon />
         已完成 {rows.length}
@@ -88,12 +127,12 @@ const FinishedSubtasks = (props: SubtasksOf) => {
       {open && (
         <ul id={listId} aria-label={`「${task.title}」已完成的子任務`}>
           {rows.map((one) => (
-            <TaskRow
+            <SubtaskRow
               key={one.id}
-              task={one}
               {...shown}
-              insteadOfDate={<FinishedDay task={one} today={shown.today} />}
-              below={<Below task={one} {...shown} />}
+              task={one}
+              underFinished
+              saysParents={one.parent !== task.id}
             />
           ))}
         </ul>

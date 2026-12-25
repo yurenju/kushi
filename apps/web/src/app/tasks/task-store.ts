@@ -23,6 +23,9 @@ import { match, panic } from "@kushi/core/lib/result/index.ts";
 import { conflictCopyPath } from "@kushi/core/sync/index.ts";
 import type { Notices } from "../notice/notices.ts";
 
+/** An edit of the task `id`. */
+export type EditOf = { readonly id: string; readonly edit: TaskEdit };
+
 /** Why the tasks cannot be changed now. */
 export type TasksOff =
   /** Not read yet. */
@@ -65,6 +68,10 @@ export type TaskStore = {
   ) => string | undefined;
   /** Edits a task (`changeTask`): title, description, status, day, parent, deleted. False when the tasks cannot be changed. */
   readonly change: (id: string, edit: TaskEdit) => boolean;
+  /** `change` for each, together: what one action does to several tasks is shown, and written, at once. */
+  readonly changeAll: (edits: readonly EditOf[]) => boolean;
+  /** What is half typed as the title of a new subtask, by the task it would be under: kept only while the vault is open. */
+  readonly newSubtasks: Map<string, string>;
   /** Whether the file has the task `id` as it is here, no change of it waiting to be written. */
   readonly isSaved: (id: string) => boolean;
   /** Writes at once what is not written yet, for the moments that cannot wait. */
@@ -299,15 +306,31 @@ export const createTaskStore = (options: {
   });
   const tracked = options.autosaves.track(autosave);
 
-  const stamp = (): ChangeStamp => ({ at: clock.now(), changeId: crypto.randomUUID() });
+  const stamp = (at = clock.now()): ChangeStamp => ({ at, changeId: crypto.randomUUID() });
 
-  /** Shows `file`, in which the task `id` changed, and has it written. */
-  const changed = (id: string, file: TasksFile) => {
-    const task = file.tasks.find((one) => one.id === id);
-    if (task === undefined || file === shown.file) return;
-    unsaved.set(id, task);
-    show({ file, changedHere: new Map(shown.changedHere).set(id, task) });
+  /** Shows `file`, in which the tasks `ids` may have changed, and has it written if so. */
+  const changed = (ids: readonly string[], file: TasksFile) => {
+    if (file === shown.file) return;
+    const before = new Set(shown.file.tasks);
+    const wanted = new Set(ids);
+    const changedHere = new Map(shown.changedHere);
+    for (const task of file.tasks) {
+      if (!wanted.has(task.id) || before.has(task)) continue;
+      unsaved.set(task.id, task);
+      changedHere.set(task.id, task);
+    }
+    show({ file, changedHere });
     autosave.changed();
+  };
+
+  const changeAll = (edits: readonly EditOf[]) => {
+    if (!changeable()) return false;
+    const now = clock.now();
+    changed(
+      edits.map(({ id }) => id),
+      edits.reduce((file, { id, edit }) => changeTask(file, id, edit, stamp(now)), shown.file),
+    );
+    return true;
   };
 
   return {
@@ -321,14 +344,12 @@ export const createTaskStore = (options: {
       const title = cleanTitle(raw);
       if (title === undefined || !changeable()) return undefined;
       const id = `t-${crypto.randomUUID()}`;
-      changed(id, addTask(shown.file, { id, title, day, ...more }, stamp()));
+      changed([id], addTask(shown.file, { id, title, day, ...more }, stamp()));
       return id;
     },
-    change: (id, edit) => {
-      if (!changeable()) return false;
-      changed(id, changeTask(shown.file, id, edit, stamp()));
-      return true;
-    },
+    change: (id, edit) => changeAll([{ id, edit }]),
+    changeAll,
+    newSubtasks: new Map(),
     isSaved: (id) => !unsaved.has(id),
     flush: tracked.flush,
   };

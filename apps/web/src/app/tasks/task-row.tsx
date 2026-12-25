@@ -47,8 +47,12 @@ type TaskRowProps = TaskListProps & {
   readonly task: Task;
   /** What the row says in place of the task's day. */
   readonly insteadOfDate?: ReactNode;
-  /** What is under a subtask's row while it is not open, its own subtasks: drawn when it has any and is not folded. */
+  /** What is under a subtask's row while it is not open, its own subtasks: drawn unless it is folded. */
   readonly below?: ReactNode;
+  /** Whether the row says where its subtask belongs though it is one of a `SubtaskList`. */
+  readonly saysParents?: boolean;
+  /** For the `SubtaskList` in it, as there. */
+  readonly underFinished?: boolean;
 };
 
 /**
@@ -113,14 +117,14 @@ const TaskProgress = ({ task, subtasks }: TaskRowProps) => {
 };
 
 /** Where a subtask belongs, unless its row is under its parent's. */
-const Belongs = ({ task, within, subtasks, onGoTo }: TaskRowProps) => {
-  const above = within === undefined ? subtasks.above(task) : [];
+const Belongs = ({ task, within, saysParents, subtasks, onGoTo }: TaskRowProps) => {
+  const above = within === undefined || saysParents === true ? subtasks.above(task) : [];
   return above.length > 0 && <TaskParents above={above} onGoTo={() => onGoTo(above)} />;
 };
 
 /** Before a subtask that has its own under it: hides them, and shows them again. */
-const Fold = ({ task, subtasks, folded }: TaskRowProps) =>
-  subtasks.under(task).length > 0 && (
+const Fold = ({ task, below, folded }: TaskRowProps) =>
+  below !== undefined && (
     <button
       type="button"
       className="task-fold"
@@ -158,8 +162,8 @@ const WideRow = (props: TaskRowProps) => {
     else title.current?.focusAtEnd();
   };
 
-  const subtasksBelow =
-    nested && !open && !props.folded.has(task.id) && props.subtasks.under(task).length > 0;
+  // What is said of this row alone is not of those in it.
+  const { insteadOfDate, below, saysParents: _parents, ...shown } = props;
   return (
     <>
       <li
@@ -192,7 +196,7 @@ const WideRow = (props: TaskRowProps) => {
           />
         )}
         {!open && <TaskProgress {...props} />}
-        {props.insteadOfDate ?? (
+        {insteadOfDate ?? (
           <TaskDate
             task={task}
             rowId={rowId}
@@ -235,7 +239,7 @@ const WideRow = (props: TaskRowProps) => {
         )}
         {open && (
           <SubtaskList
-            {...props}
+            {...shown}
             within={within ?? task.id}
             onEscape={() => {
               if (editing.keepTyped()) close();
@@ -243,7 +247,9 @@ const WideRow = (props: TaskRowProps) => {
           />
         )}
       </li>
-      {subtasksBelow && <li className="task-below">{props.below}</li>}
+      {below !== undefined && !open && !props.folded.has(task.id) && (
+        <li className="task-below">{below}</li>
+      )}
     </>
   );
 };

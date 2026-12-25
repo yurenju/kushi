@@ -218,6 +218,110 @@ describe("under the task they belong to", () => {
     expect(subtaskRows()).toContain("訂花盆");
   });
 
+  test("in a finished task opened in 已完成, each says its own day, to be changed", async () => {
+    const top = storedTask("搬家", { status: "done" });
+    await openTasks([top, storedTask("退租", { parent: top.id, day: "2026-12-24" })]);
+    await userEvent.click(page.getByRole("button", { name: "已完成", exact: true }));
+    await userEvent.click(titleOf("搬家"));
+    await expect
+      .element(under("搬家").getByRole("button", { name: "明天，「退租」的日期" }))
+      .toBeVisible();
+  });
+
+  test("one under a folded one, opened there, is edited in its place", async () => {
+    await openTasks(balcony());
+    await openTop();
+    await userEvent.click(fold("把東西買齊"));
+    await userEvent.click(titleOf("把東西買齊"));
+    await userEvent.click(titleOf("訂花盆"));
+    await expect.element(titleBox()).toHaveValue("訂花盆");
+    await expect.element(titleBox()).toHaveFocus();
+    await expect.element(fold("把東西買齊")).toHaveAttribute("aria-expanded", "true");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(titleOf("訂花盆")).toHaveFocus();
+  });
+
+  describe("the finished ones", () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 11, 20, 1, minute)).toISOString();
+    /** 陽台種菜, with finished ones on every level: 訂花盆 under an open one, 量長寬 under a finished one. */
+    const withFinished = () => {
+      const top = storedTask("陽台種菜", {}, at(0));
+      const buy = storedTask("把東西買齊", { parent: top.id }, at(1));
+      const plan = storedTask("決定種什麼", { parent: top.id, status: "done" }, at(2));
+      return [
+        top,
+        buy,
+        plan,
+        storedTask("訂花盆", { parent: buy.id, status: "done" }, at(3)),
+        storedTask("量長寬", { parent: plan.id, status: "cancelled" }, at(4)),
+        storedTask("問鄰居", { parent: plan.id }, at(5)),
+      ];
+    };
+    const putAway = () => page.getByRole("button", { name: /^已完成 \d/ });
+    const finished = () => page.getByRole("list", { name: "「陽台種菜」已完成的子任務" });
+
+    test("of every level are in one 已完成 at the end, each saying where it belongs", async () => {
+      await openTasks(withFinished());
+      await openTop();
+      expect(subtaskRows()).toEqual(["把東西買齊 1／1"]);
+      // Nothing to show or hide under it.
+      await expect.element(fold("把東西買齊")).not.toBeInTheDocument();
+      expect(textsOf(".finished-subtasks-toggle")).toEqual(["已完成 2"]);
+      expect(document.querySelector(".subtasks")?.lastElementChild?.textContent).toBe("已完成 2");
+      await userEvent.click(putAway());
+      expect(subtaskRows().slice(1)).toEqual(["訂花盆", "決定種什麼 0／1", "量長寬", "問鄰居"]);
+      expect(textsOf(".subtasks .task-parents")).toEqual(["陽台種菜 › 把東西買齊"]);
+      expect(textsOf(".subtasks .task-finished-day")).toHaveLength(3);
+      // Opening one in between makes no other.
+      await userEvent.click(titleOf("把東西買齊"));
+      expect(textsOf(".finished-subtasks-toggle")).toEqual(["已完成 2"]);
+    });
+
+    test("stay shown while one in there is edited, on any level", async () => {
+      await openTasks(withFinished());
+      await openTop();
+      await userEvent.click(putAway());
+      await userEvent.click(titleOf("決定種什麼"));
+      await expect.element(titleBox()).toHaveFocus();
+      await userEvent.click(finished().getByRole("button", { name: "量長寬，修改標題" }));
+      await expect.element(titleBox()).toHaveValue("量長寬");
+      await expect.element(titleBox()).toHaveFocus();
+      await userEvent.keyboard("囉");
+      // In the other layout and back, too.
+      await showOnPhone();
+      await expect.element(page.getByRole("dialog", { name: "編輯任務" })).toBeVisible();
+      await showOnComputer();
+      await expect.element(titleBox()).toHaveValue("量長寬囉");
+      await userEvent.click(putAway());
+      await expect.element(finished()).not.toBeInTheDocument();
+      expect(document.querySelector(".task-title-box")).toBeNull();
+    });
+  });
+
+  test("a new one half typed is there when the task is opened again, for each task", async () => {
+    const app = await openTasks(balcony());
+    await openTop();
+    await userEvent.click(adding());
+    await userEvent.keyboard("搭棚");
+    await userEvent.click(titleOf("把東西買齊"));
+    await expect.element(adding().first()).toHaveValue("");
+    await userEvent.click(page.getByRole("heading", { name: "任務" }));
+    await app.router.navigate({ to: "/" });
+    await app.router.navigate({ to: "/tasks" });
+    await openTop();
+    await expect.element(adding()).toHaveValue("搭棚");
+    await showOnPhone();
+    await showOnComputer();
+    await openTop();
+    await userEvent.click(adding());
+    await userEvent.keyboard("架{Enter}");
+    await expect.element(adding()).toHaveValue("");
+    expect((await saved(app, "搭棚架")).parent).toBe(taskOf(app.vault, "陽台種菜").id);
+    await userEvent.keyboard("{Escape}");
+    await openTop();
+    await expect.element(adding()).toHaveValue("");
+  });
+
   test("another device's change waits while one is edited, what is done here does not", async () => {
     const { vault } = await openTasks(balcony());
     await openTop();

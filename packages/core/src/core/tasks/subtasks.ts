@@ -11,6 +11,8 @@ export type Progress = { readonly done: number; readonly all: number };
 export type Subtasks = {
   /** Those right under `task`, whatever their status, in the order they were made. */
   readonly under: (task: Task) => readonly Task[];
+  /** Those of every level below `task`, the nearest levels first. */
+  readonly below: (task: Task) => readonly Task[];
   /** The task `task` is under, the one that is under, and so on, the topmost first. */
   readonly above: (task: Task) => readonly Task[];
   /** Of those right under `task`, but the cancelled ones; undefined when there are none. */
@@ -32,6 +34,12 @@ export const subtasksIn = (file: TasksFile): Subtasks => {
     (byParent.get(id) ?? []).toSorted((a, b) => madeAt(a) - madeAt(b));
   return {
     under,
+    below: (task) => {
+      const below = [...under(task)];
+      // It grows as it is gone through; a file has no cycle (`settleParents`).
+      for (const one of below) below.push(...under(one));
+      return below;
+    },
     above: (task) => {
       const above: Task[] = [];
       // A file has no cycle (`settleParents`).
@@ -47,4 +55,17 @@ export const subtasksIn = (file: TasksFile): Subtasks => {
       return counted.length === 0 ? undefined : { done, all: counted.length };
     },
   };
+};
+
+/**
+ * Those below the task `id` that are still to do, on any level: what is
+ * asked about before it is done or cancelled. None for a deleted task.
+ */
+export const openBelow = (file: TasksFile, id: string): readonly Task[] => {
+  const task = file.tasks.find((one) => one.id === id && !one.deleted);
+  return task === undefined
+    ? []
+    : subtasksIn(file)
+        .below(task)
+        .filter(({ status }) => status === "open");
 };

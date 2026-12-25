@@ -10,7 +10,7 @@ import {
 } from "@kushi/core/core/tasks/index.ts";
 import { focusOnPage } from "../shell/page-focus.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
-import { boxBeside, focusOnTasks, rowIdOf } from "./task-focus.ts";
+import { boxesBeside, focusOnTasks, rowIdOf } from "./task-focus.ts";
 import { taskTitleId } from "./task-title.tsx";
 import type { TasksShown, TaskStore } from "./task-store.ts";
 
@@ -139,8 +139,8 @@ export const useTaskEditing = (
     readonly changedHere: TasksShown["changedHere"];
   }>();
   const [openId, setOpenId] = useState<string>();
-  /** The row whose title takes the focus back, and the box that does if it is gone. */
-  const refocus = useRef<{ readonly rowId: string; readonly beside: Element | undefined }>(
+  /** The row whose title takes the focus back, and the boxes that do if it is gone. */
+  const refocus = useRef<{ readonly rowId: string; readonly beside: readonly Element[] }>(
     undefined,
   );
   /** What is typed so far. Not state: the page need not be drawn again for each letter. */
@@ -241,7 +241,7 @@ export const useTaskEditing = (
     }
     draft.current = undefined;
     const rowId = rowIdOf(id, within);
-    if (focusBack) refocus.current = { rowId, beside: boxBeside(rowId) };
+    if (focusBack) refocus.current = { rowId, beside: boxesBeside(rowId) };
     setEdited(undefined);
     setOpenId(within);
   };

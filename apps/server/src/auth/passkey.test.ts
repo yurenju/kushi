@@ -27,6 +27,7 @@ const browser = () => {
       redirect: "manual",
       headers: {
         Origin: ORIGIN,
+        "Accept-Language": "zh-TW",
         ...(cookie === "" ? {} : { Cookie: cookie }),
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },

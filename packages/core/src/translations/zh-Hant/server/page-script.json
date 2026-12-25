@@ -1,0 +1,87 @@
+{
+  "answered": {
+    "from": "The server answered {status}.",
+    "text": "伺服器回應 {status}。"
+  },
+  "failed": {
+    "from": "Something went wrong: {reason}",
+    "text": "發生錯誤：{reason}"
+  },
+  "hasPasskey": {
+    "from": "This passkey manager already has a passkey for this account.",
+    "text": "這個 passkey 管理工具裡已經有這個帳號的 passkey。"
+  },
+  "unsupported": {
+    "from": "This browser doesn’t support passkeys. Use a recent version of Chrome, Edge, Safari or Firefox.",
+    "text": "這個瀏覽器不支援 passkey。請改用新版的 Chrome、Edge、Safari 或 Firefox。"
+  },
+  "noSetupCode": {
+    "from": "This address is missing its setup code. Use the full address you got when you deployed the server.",
+    "text": "這個網址少了設定碼。請用部署時拿到的完整網址。"
+  },
+  "accountRenamed": {
+    "from": "The account name is now “{name}”.",
+    "text": "帳號名稱改成「{name}」。"
+  },
+  "keyRenamed": {
+    "from": "The key is now called “{name}”.",
+    "text": "金鑰改名為「{name}」。"
+  },
+  "reachAll": {
+    "from": "All vaults are selected, so the key reaches everything in each of them. To limit it to a folder or a file, select a single vault.",
+    "text": "選了全部筆記庫，範圍就是每個筆記庫的全部。要縮小到目錄或檔案，只勾一個筆記庫。"
+  },
+  "reachMany": {
+    "from": {
+      "one": "{count} vault is selected, so the key reaches everything in it. To limit it to a folder or a file, select a single vault.",
+      "other": "{count} vaults are selected, so the key reaches everything in them. To limit it to a folder or a file, select a single vault."
+    },
+    "text": {
+      "other": "勾了 {count} 個筆記庫，範圍就是這些筆記庫的全部。要縮小到目錄或檔案，只勾一個筆記庫。"
+    }
+  },
+  "reachOne": {
+    "from": "You can limit the key to a folder or a single file only when one vault is selected.",
+    "text": "只勾一個筆記庫時，才能縮小到目錄或單一檔案。"
+  },
+  "folderPath": {
+    "from": "Folder path",
+    "text": "目錄路徑"
+  },
+  "filePath": {
+    "from": "File path",
+    "text": "檔案路徑"
+  },
+  "folderExample": {
+    "from": "For example, 00-inbox",
+    "text": "例如 00-inbox"
+  },
+  "fileExample": {
+    "from": "For example, 00-inbox/pebble.md",
+    "text": "例如 00-inbox/pebble.md"
+  },
+  "folderHint": {
+    "from": "Matching folders in the vault are listed as you type. The key reaches files in the folder at any depth.",
+    "text": "輸入時會列出筆記庫裡相符的目錄。金鑰碰得到這個目錄底下所有層的檔案。"
+  },
+  "fileHint": {
+    "from": "Matching paths in the vault are listed as you type. The file doesn’t have to exist yet. It is created the first time something is appended.",
+    "text": "輸入時會列出筆記庫裡相符的路徑。檔案還不存在也可以，第一次追加時建立。"
+  },
+  "noVault": {
+    "from": "Select at least one vault.",
+    "text": "至少勾一個筆記庫。"
+  },
+  "noAbility": {
+    "from": "Select at least one thing the key can do.",
+    "text": "至少勾一種能力。"
+  },
+  "keyCreated": {
+    "from": "Created “{name}”",
+    "text": "已建立「{name}」"
+  },
+  "keyCopied": {
+    "from": "Key copied.",
+    "text": "已複製金鑰。"
+  }
+}

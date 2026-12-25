@@ -1,0 +1,182 @@
+{
+  "separator": {
+    "from": ", ",
+    "text": "、"
+  },
+  "deletedVault": {
+    "from": "Deleted vault",
+    "text": "已刪除的筆記庫"
+  },
+  "allVaults": {
+    "from": "All vaults",
+    "text": "全部筆記庫"
+  },
+  "wholeVaults": {
+    "from": "{vaults} · Whole vault",
+    "text": "{vaults} · 整個筆記庫"
+  },
+  "appendOnly": {
+    "from": "Append only",
+    "text": "只能追加"
+  },
+  "read": {
+    "from": "Read",
+    "text": "讀取"
+  },
+  "append": {
+    "from": "Append",
+    "text": "追加"
+  },
+  "write": {
+    "from": "Write",
+    "text": "寫入"
+  },
+  "never": {
+    "from": "Never expires",
+    "text": "永不過期"
+  },
+  "expires": {
+    "from": "Expires {day}",
+    "text": "{day} 到期"
+  },
+  "expired": {
+    "from": "Expired {day}. This key no longer works.",
+    "text": "{day} 已到期，這把金鑰不能再用。"
+  },
+  "folderGone": {
+    "from": "This folder is gone, so the key can’t reach any files.",
+    "text": "這個目錄已經不在了，金鑰碰不到任何檔案。"
+  },
+  "fileNotYet": {
+    "from": "This file doesn’t exist yet. It is created the first time something is appended or written.",
+    "text": "這個檔案還不存在，第一次追加或寫入時建立。"
+  },
+  "fileGone": {
+    "from": "This file is gone, so the key can’t reach any files.",
+    "text": "這個檔案已經不在了，金鑰碰不到任何檔案。"
+  },
+  "used": {
+    "from": "Created {created} · Last used {used}",
+    "text": "建立於 {created} · 上次使用 {used}"
+  },
+  "notUsed": {
+    "from": "Created {created} · Not used yet",
+    "text": "建立於 {created} · 還沒用過"
+  },
+  "newName": {
+    "from": "New name",
+    "text": "新名稱"
+  },
+  "save": {
+    "from": "Save",
+    "text": "儲存"
+  },
+  "cancel": {
+    "from": "Cancel",
+    "text": "取消"
+  },
+  "rename": {
+    "from": "Rename",
+    "text": "改名"
+  },
+  "revoke": {
+    "from": "Revoke",
+    "text": "撤銷"
+  },
+  "title": {
+    "from": "Integration keys",
+    "text": "整合金鑰"
+  },
+  "about": {
+    "from": "For webhooks, automations and other services that can’t sign in. Each key reaches only what you choose, does only what you select, and can be revoked at any time. After you create one, you can only change its name. To change what it reaches, what it can do or when it expires, revoke it and create another.",
+    "text": "給 webhook、自動化這類不會登入的服務用。每把金鑰只能碰你指定的範圍、做你勾選的事，可以隨時撤銷。建立之後只能改名稱；要改範圍、能力或期限，就撤銷再建一把。"
+  },
+  "createTitle": {
+    "from": "Create an integration key",
+    "text": "建立整合金鑰"
+  },
+  "name": {
+    "from": "Name",
+    "text": "名稱"
+  },
+  "nameExample": {
+    "from": "For example, Pebble relay",
+    "text": "例如 Pebble relay"
+  },
+  "vaults": {
+    "from": "Vaults",
+    "text": "筆記庫"
+  },
+  "everyVault": {
+    "from": "All vaults, including ones added later",
+    "text": "全部筆記庫，包括之後新增的"
+  },
+  "reach": {
+    "from": "Reach",
+    "text": "範圍"
+  },
+  "reachVault": {
+    "from": "The whole vault",
+    "text": "整個筆記庫"
+  },
+  "reachFolder": {
+    "from": "A folder and the files in it",
+    "text": "一個目錄和底下的檔案"
+  },
+  "reachFile": {
+    "from": "A single file",
+    "text": "單一檔案"
+  },
+  "abilities": {
+    "from": "What it can do",
+    "text": "能做什麼"
+  },
+  "abilityRead": {
+    "from": "Read",
+    "text": "讀取"
+  },
+  "abilityAppend": {
+    "from": "Append under a heading",
+    "text": "追加到標題底下"
+  },
+  "abilityWrite": {
+    "from": "Write (overwrite, create, delete)",
+    "text": "寫入（覆寫、建立、刪除）"
+  },
+  "expiry": {
+    "from": "Expiration",
+    "text": "期限"
+  },
+  "expiryNever": {
+    "from": "Never expires, works until revoked",
+    "text": "永不過期，撤銷才失效"
+  },
+  "expiryDay": {
+    "from": "Until a date",
+    "text": "到某一天為止"
+  },
+  "lastDay": {
+    "from": "Last day",
+    "text": "最後一天"
+  },
+  "create": {
+    "from": "Create the key",
+    "text": "建立金鑰"
+  },
+  "shownOnce": {
+    "from": "This is the only time you can see the whole key. Once you leave this page, not even Kushi can get it back. If you lose it, revoke it and create another.",
+    "text": "這是唯一一次看得到完整金鑰。離開這頁之後，Kushi 也拿不出來；弄丟了就撤銷，再建一把新的。"
+  },
+  "copy": {
+    "from": "Copy",
+    "text": "複製"
+  },
+  "usage": {
+    "from": "Send it in the header of each request: {header}",
+    "text": "呼叫時帶在 header：{header}"
+  },
+  "saved": {
+    "from": "I’ve saved it",
+    "text": "我已經存好了"
+  }
+}

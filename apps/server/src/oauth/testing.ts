@@ -34,12 +34,16 @@ export const routeFetchToWorker = (): void => {
   });
 };
 
-/** A browser: it keeps the cookies the server sets, by name. */
-export const browser = () => {
+/**
+ * A browser: it keeps the cookies the server sets, by name. It prefers
+ * `language`; tests are in Traditional Chinese unless they are of another one.
+ */
+export const browser = (language = "zh-TW") => {
   const cookies = new Map<string, string>();
   const send = async (path: string, init: RequestInit = {}): Promise<Response> => {
     const headers = new Headers(init.headers);
     headers.set("Origin", ORIGIN);
+    if (!headers.has("Accept-Language")) headers.set("Accept-Language", language);
     if (cookies.size > 0) {
       headers.set("Cookie", [...cookies].map(([name, value]) => `${name}=${value}`).join("; "));
     }

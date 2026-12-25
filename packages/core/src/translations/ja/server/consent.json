@@ -1,0 +1,90 @@
+{
+  "title": {
+    "from": "Authorize {client}",
+    "text": "{client} を許可"
+  },
+  "heading": {
+    "from": "Let {client} use your vaults?",
+    "text": "{client} に保管庫の使用を許可しますか？"
+  },
+  "from": {
+    "from": "Provided by <strong>{domain}</strong>. Once you authorize it, access is sent to <strong>{host}</strong>.",
+    "text": "提供元：<strong>{domain}</strong>。許可すると、アクセス権は <strong>{host}</strong> に送られます。"
+  },
+  "fromNowhere": {
+    "from": "This app registered itself, and its name has not been verified. Once you authorize it, access is sent to <strong>{host}</strong>.",
+    "text": "このアプリは自己登録されたもので、名前は確認されていません。許可すると、アクセス権は <strong>{host}</strong> に送られます。"
+  },
+  "loopback": {
+    "from": "Access goes to a program on your computer. Continue only if you just started signing in from that program.",
+    "text": "アクセス権はこのパソコン上のプログラムに送られます。今そのプログラムからサインインを始めた場合だけ続けてください。"
+  },
+  "vaults": {
+    "from": "Vaults",
+    "text": "保管庫"
+  },
+  "allVaults": {
+    "from": "All vaults, including ones created later",
+    "text": "すべての保管庫（今後作るものを含む）"
+  },
+  "chosenVaults": {
+    "from": "Only the vaults selected here",
+    "text": "選択した保管庫だけ"
+  },
+  "access": {
+    "from": "Permission",
+    "text": "権限"
+  },
+  "write": {
+    "from": "Read and write",
+    "text": "読み書き"
+  },
+  "read": {
+    "from": "Read-only",
+    "text": "読み取り専用"
+  },
+  "allow": {
+    "from": "Allow",
+    "text": "許可"
+  },
+  "deny": {
+    "from": "Deny",
+    "text": "許可しない"
+  },
+  "failedTitle": {
+    "from": "Can’t authorize",
+    "text": "許可できません"
+  },
+  "invalidRequest": {
+    "from": "There is a problem with this authorization request: {reason}",
+    "text": "この許可リクエストには問題があります：{reason}"
+  },
+  "unknownClient": {
+    "from": "Can’t read this app’s description, so there is no way to tell who it is. Try again later.",
+    "text": "このアプリの説明ファイルを読み込めず、提供元を確認できません。しばらくしてからもう一度お試しください。"
+  },
+  "expiredTitle": {
+    "from": "This page has expired",
+    "text": "このページは無効になりました"
+  },
+  "expired": {
+    "from": "This page was already used, is more than ten minutes old, or was not opened in this browser. Go back to the app and sign in again.",
+    "text": "このページは、使用済みか、10 分以上経っているか、このブラウザで開いたものではありません。アプリに戻って、もう一度サインインしてください。"
+  },
+  "unreadableTitle": {
+    "from": "Can’t read this answer",
+    "text": "この回答を読み取れません"
+  },
+  "unreadable": {
+    "from": "What this page sent back is not a form. Go back to the app and sign in again.",
+    "text": "このページから送られたデータはフォームではありません。アプリに戻って、もう一度サインインしてください。"
+  },
+  "noVaultTitle": {
+    "from": "No vault selected",
+    "text": "保管庫が選択されていません"
+  },
+  "noVault": {
+    "from": "Select at least one vault. Go back to the app and sign in again.",
+    "text": "保管庫を 1 つ以上選ぶ必要があります。アプリに戻って、もう一度サインインしてください。"
+  }
+}

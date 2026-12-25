@@ -100,12 +100,13 @@ repo 是 pnpm workspace（`pnpm-workspace.yaml`）：部署的東西放在 `apps
 - **下層不決定字。** `@kushi/core` 和 `adapters/` 回傳是什麼情況（預期錯誤的 `_tag`、狀態），由 `app/` 選哪一則訊息。
 - 好幾個地方意思完全一樣的（取消、關閉、再試一次）用 `common.messages.ts`；只是剛好同一個英文字的，各自寫。
 - 使用者寫的東西、檔名、路徑、程式碼不翻譯。
+- **伺服器的網頁**每個請求各有自己的 `t`，由 `apps/server/src/auth/language.ts` 的 `interfaceOf(request)` 給；`html` 寫出來的文字已經 escape。語言看網址的 `ui_locales`，app 開啟這些頁面時都要帶上；沒有或不支援才看 `Accept-Language`。頁面之間用 `inLanguage` 把它帶下去，不存 cookie。頁面裡的 script 用 `page-script.messages.ts`。新的區域加進 `language.ts` 的 `AREAS`。
 
 ### 加一種語言
 
 1. `packages/core/src/lib/i18n/language.ts` 的 `LANGUAGES` 加一列：語言代碼，和它自己的名稱。
 2. 在 `packages/core/src/translations/<語言>/` 寫 `guide.md`，`pnpm check:static` 會列出還缺哪些翻譯。
-3. 漢字的寫法和台灣不同時（例如簡體中文、韓文），在 `apps/web/src/app/styles/tokens.css` 加 `:root:lang(<語言>)` 的字型順序。
+3. 漢字的寫法和台灣不同時（例如簡體中文、韓文），在 `apps/web/src/app/styles/tokens.css` 加 `:root:lang(<語言>)` 的字型順序，伺服器網頁的在 `apps/server/src/auth/pages.ts` 的 `STYLE`。
 
 設定頁、`index.html`、service worker 都照這個清單，不用改。選語言只比對主要的語言，不看地區（`zh-CN` 得到 `zh-Hant`）；同一個語言要有兩種寫法時，`matchLanguage` 要先改。
 

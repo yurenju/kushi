@@ -31,20 +31,20 @@ describe("colorToken", () => {
   });
 });
 
-describe("tokens.css", () => {
-  /** The custom properties declared in the block that starts at `opening`. */
-  const declarations = (tokens: string, opening: string): Map<string, string> => {
-    const start = tokens.indexOf(opening);
-    expect(start, `tokens.css has no block starting with ${opening}`).toBeGreaterThan(-1);
-    const block = tokens.slice(start, tokens.indexOf("}", start));
-    return new Map(
-      [...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, name = "", value = ""]) => [
-        name,
-        value.trim(),
-      ]),
-    );
-  };
+/** The custom properties declared in the block that starts at `opening`. */
+const declarations = (tokens: string, opening: string): Map<string, string> => {
+  const start = tokens.indexOf(opening);
+  expect(start, `there is no block starting with ${opening}`).toBeGreaterThan(-1);
+  const block = tokens.slice(start, tokens.indexOf("}", start));
+  return new Map(
+    [...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, name = "", value = ""]) => [
+      name,
+      value.trim(),
+    ]),
+  );
+};
 
+describe("tokens.css", () => {
   test("the system dark block matches the [data-theme=dark] block", () => {
     const tokens = readTokensCss();
     expect(declarations(tokens, ':root:not([data-theme="light"]) {')).toEqual(
@@ -80,7 +80,8 @@ describe("copies of the design tokens", () => {
       const other = /^var\(--([\w-]+)\)$/.exec(value)?.[1];
       return other === undefined ? value : resolved(theme, other);
     };
-    const declared = [...pages.matchAll(/^\s*--([\w-]+):\s*([^;]+);/gm)].map(
+    const [inEveryLanguage = ""] = pages.split(":root:lang(");
+    const declared = [...inEveryLanguage.matchAll(/^\s*--([\w-]+):\s*([^;]+);/gm)].map(
       ([, name = "", value = ""]) => [name, value] as const,
     );
     /** What tokens.css says the copy should be: `light-dark(light, dark)` for a colour. */
@@ -97,6 +98,19 @@ describe("copies of the design tokens", () => {
       declared,
       "the custom properties in apps/server/src/auth/pages.ts must match tokens.css",
     ).toEqual(declared.map(expected));
+  });
+
+  test("the server's own pages have the fonts of each language as tokens.css has them", () => {
+    const pages = readFileSync("apps/server/src/auth/pages.ts", "utf8");
+    const tokens = readTokensCss();
+    const openings = tokens.match(/^:root:lang\([\w-]+\) \{/gm) ?? [];
+    expect(openings.length).toBeGreaterThan(0);
+    for (const opening of openings) {
+      const expected = declarations(tokens, opening);
+      // The pages have no notes, which are what is set in a serif.
+      expected.delete("font-serif");
+      expect(declarations(pages, opening)).toEqual(expected);
+    }
   });
 
   test("the editor's browser tests (apps/web/src/editor/view/testing.ts) copy the light tokens", () => {

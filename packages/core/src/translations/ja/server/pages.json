@@ -1,0 +1,142 @@
+{
+  "setupTitle": {
+    "from": "Register a passkey",
+    "text": "パスキーを登録"
+  },
+  "setupAbout": {
+    "from": "Use this address to register a passkey for this Kushi server. The address works only once. After that, you sign in with the passkey.",
+    "text": "この URL で、この Kushi サーバーのパスキーを登録します。URL は一度しか使えません。その後はパスキーでサインインします。"
+  },
+  "setupDomain": {
+    "from": "The passkey is tied to this domain. If you change the domain later, use the deploy wizard to register again.",
+    "text": "パスキーはこのドメインに結び付けられます。あとでドメインを変える場合は、デプロイウィザードで登録し直します。"
+  },
+  "loginTitle": {
+    "from": "Sign in",
+    "text": "サインイン"
+  },
+  "loginHeading": {
+    "from": "Sign in to Kushi",
+    "text": "Kushi にサインイン"
+  },
+  "loginAbout": {
+    "from": "Use a passkey for this server. There is no account name to type.",
+    "text": "このサーバーのパスキーを使います。アカウント名の入力は不要です。"
+  },
+  "login": {
+    "from": "Sign in with a passkey",
+    "text": "パスキーでサインイン"
+  },
+  "accountTitle": {
+    "from": "Account",
+    "text": "アカウント"
+  },
+  "onlyPasskey": {
+    "from": "Register one more passkey, on another device or in another passkey manager. If you lose every passkey, only the deploy wizard can get you back in.",
+    "text": "別の端末か別のパスキー管理ツールに、パスキーをもう 1 つ登録しておくことをおすすめします。すべて失うと、デプロイウィザードでしか復旧できません。"
+  },
+  "accountName": {
+    "from": "Account name",
+    "text": "アカウント名"
+  },
+  "rename": {
+    "from": "Rename",
+    "text": "名前を変更"
+  },
+  "renameAbout": {
+    "from": "The name already saved in your passkey manager does not change with it.",
+    "text": "パスキー管理ツールに保存済みの名前は変わりません。"
+  },
+  "passkeys": {
+    "from": "Passkeys",
+    "text": "パスキー"
+  },
+  "weak": {
+    "from": "Weaker",
+    "text": "弱め"
+  },
+  "weakTitle": {
+    "from": "Uses a 256-bit curve. Replace it with a stronger passkey later.",
+    "text": "256 ビットの曲線を使用しています。いずれ、より強いパスキーに替えてください"
+  },
+  "weakAbout": {
+    "from": "Passkeys marked “Weaker” use a 256-bit curve. Register a stronger passkey later, then revoke the weaker one.",
+    "text": "「弱め」と表示されたパスキーは 256 ビットの曲線を使用しています。いずれ、より強いパスキーを登録してから取り消してください。"
+  },
+  "passkeyUsed": {
+    "from": "Registered {created} · Last sign-in {used}",
+    "text": "登録：{created} · 前回のサインイン：{used}"
+  },
+  "passkeyNotUsed": {
+    "from": "Registered {created} · Not used to sign in yet",
+    "text": "登録：{created} · サインインにはまだ未使用"
+  },
+  "revoke": {
+    "from": "Revoke",
+    "text": "取り消す"
+  },
+  "lastPasskey": {
+    "from": "You can’t revoke your last passkey",
+    "text": "最後のパスキーは取り消せません"
+  },
+  "addPasskey": {
+    "from": "Add a passkey",
+    "text": "パスキーを追加"
+  },
+  "firstVault": {
+    "from": "Create your first vault",
+    "text": "最初の保管庫を作成"
+  },
+  "firstVaultApp": {
+    "from": "Open the <app>Kushi app</app> and connect to this server to create your first vault. If this server does not come with the app, connect to <code>{origin}</code> from any Kushi app instead.",
+    "text": "<app>Kushi アプリ</app>を開いてこのサーバーに接続すると、最初の保管庫を作れます。このサーバーにアプリが付いていない場合は、ほかの Kushi アプリから <code>{origin}</code> に接続しても同じです。"
+  },
+  "firstVaultFolder": {
+    "from": "If you already have a folder of notes, create an empty vault, then drag the folder to the sidebar to import it. To keep the folder and the vault in sync, open “Offline access…” in Chrome or Edge on a computer and choose “Sync to a folder on this computer”.",
+    "text": "すでにノートのフォルダがある場合は、空の保管庫を作ってから、フォルダをサイドバーにドラッグしてインポートします。フォルダと保管庫を同期し続けるには、パソコンの Chrome か Edge で「オフラインアクセス…」を開き、「このパソコンのフォルダと同期」を選びます。"
+  },
+  "grants": {
+    "from": "Authorized apps",
+    "text": "許可したアプリ"
+  },
+  "noGrants": {
+    "from": "No apps are authorized yet.",
+    "text": "許可したアプリはまだありません。"
+  },
+  "grantsAbout": {
+    "from": "These apps can reach your vaults. Once revoked, an app has to sign in again before it can.",
+    "text": "これらのアプリは保管庫にアクセスできます。取り消したアプリは、もう一度サインインするまで使えません。"
+  },
+  "grantWrite": {
+    "from": "Read and write · Authorized {created}",
+    "text": "読み書き · 許可：{created}"
+  },
+  "grantRead": {
+    "from": "Read-only · Authorized {created}",
+    "text": "読み取り専用 · 許可：{created}"
+  },
+  "grantWriteOn": {
+    "from": "Read and write · Authorized {created} from {device}",
+    "text": "読み書き · 許可：{created} · 許可した端末：{device}"
+  },
+  "grantReadOn": {
+    "from": "Read-only · Authorized {created} from {device}",
+    "text": "読み取り専用 · 許可：{created} · 許可した端末：{device}"
+  },
+  "browserOn": {
+    "from": "{browser} on {system}",
+    "text": "{system} の {browser}"
+  },
+  "grantUsed": {
+    "from": "Last used {used}",
+    "text": "最終使用：{used}"
+  },
+  "grantNotUsed": {
+    "from": "No use recorded yet",
+    "text": "使用記録はまだありません"
+  },
+  "logout": {
+    "from": "Sign out",
+    "text": "サインアウト"
+  }
+}

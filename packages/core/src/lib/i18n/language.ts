@@ -14,6 +14,13 @@ export const LANGUAGES = {
 
 export type Language = keyof typeof LANGUAGES;
 
+/**
+ * The query parameter the app says its language in when it opens one of the
+ * server's pages: the name OpenID Connect gives it, so the sign-in request may
+ * have it as well.
+ */
+export const LANGUAGE_PARAMETER = "ui_locales";
+
 /** What the texts in the code are in; it needs no translation, and is there when one cannot be had. */
 export const SOURCE_LANGUAGE = "en";
 

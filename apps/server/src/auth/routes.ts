@@ -1,5 +1,7 @@
 // The HTTP routes of passkeys and the account: what the setup, sign-in and
-// account pages call. They answer JSON, only to the server's own origin.
+// account pages call. They answer JSON, only to the server's own origin. A
+// problem comes in the words the page shows, in the page's language, which
+// its script says in Accept-Language.
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { fromPromise, match } from "@kushi/core/lib/result/index.ts";
@@ -7,8 +9,11 @@ import type { Env } from "../env.ts";
 import { revokeGrant } from "../oauth/grants.ts";
 import { accounts, currentAccount, endSession, relyingParty, sessionCookie } from "./session.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
+import type { Message, Translator } from "@kushi/core/lib/i18n/index.ts";
 import { reply } from "../reply.ts";
-import { keyJson, parseKeyForm } from "../access/integration-keys.ts";
+import { type KeyFormProblem, keyJson, parseKeyForm } from "../access/integration-keys.ts";
+import { authRoutesMessages } from "./auth-routes.messages.ts";
+import { interfaceOf } from "./language.ts";
 import { MAX_NAME_LENGTH } from "./account-object.ts";
 
 const string = (record: Record<string, unknown>, key: string): string | undefined => {
@@ -83,6 +88,15 @@ const options = (json: string): unknown => JSON.parse(json);
 
 const problem = (status: number, error: string): Response => reply(status, { error });
 
+/** Written with `t` where the answer is made: the page shows it as it comes. */
+const KEY_FORM_PROBLEMS: Record<KeyFormProblem, Message> = {
+  incomplete: authRoutesMessages.keyIncomplete,
+  expiry: authRoutesMessages.keyExpiry,
+  reach: authRoutesMessages.keyReach,
+  severalVaults: authRoutesMessages.keyOneVault,
+  path: authRoutesMessages.keyPath,
+};
+
 const body = async (request: Request): Promise<Record<string, unknown>> => {
   const parsed = await fromPromise(
     () => request.json<unknown>(),
@@ -103,8 +117,9 @@ export const authRoute = async (
 ): Promise<Response | undefined> => {
   const url = new URL(request.url);
   if (!url.pathname.startsWith("/auth/")) return undefined;
+  const { t } = await interfaceOf(request);
   if (request.method !== "GET" && request.headers.get("Origin") !== url.origin) {
-    return problem(403, "只接受這台伺服器自己頁面送來的要求。");
+    return problem(403, t(authRoutesMessages.otherOrigin));
   }
   const rp = relyingParty(request);
   const route = `${request.method} ${url.pathname}`;
@@ -115,37 +130,39 @@ export const authRoute = async (
       const offered = await accounts(env).registrationOptions(code, rp);
       return match(offered, {
         Options: (offer) => reply(200, { purpose: offer.purpose, options: options(offer.options) }),
-        InvalidCode: () => problem(403, "這個設定網址已經用過，或不正確。"),
+        InvalidCode: () => problem(403, t(authRoutesMessages.invalidCode)),
       });
     }
     case "POST /auth/register/verify": {
       const input = await body(request);
       const response = registrationResponse(input["response"]);
-      if (response === undefined) return problem(400, "這不是 passkey 的註冊回應。");
+      if (response === undefined) return problem(400, t(authRoutesMessages.notRegistration));
       const registered = await accounts(env).register(string(input, "code") ?? "", response, rp);
       return match(registered, {
         SignedIn: ({ session }) => reply(200, {}, { "Set-Cookie": sessionCookie(session) }),
-        InvalidCode: () => problem(403, "這個設定網址已經用過，或不正確。"),
-        VerificationFailed: ({ reason }) => problem(400, `passkey 驗證失敗：${reason}`),
+        InvalidCode: () => problem(403, t(authRoutesMessages.invalidCode)),
+        VerificationFailed: ({ reason }) =>
+          problem(400, t(authRoutesMessages.passkeyFailed, { reason })),
       });
     }
     case "POST /auth/login/options":
       return reply(200, options(await accounts(env).loginOptions(rp)));
     case "POST /auth/login/verify": {
       const response = authenticationResponse((await body(request))["response"]);
-      if (response === undefined) return problem(400, "這不是 passkey 的登入回應。");
+      if (response === undefined) return problem(400, t(authRoutesMessages.notSignIn));
       const signedIn = await accounts(env).login(response, rp);
       return match(signedIn, {
         SignedIn: ({ session }) => reply(200, {}, { "Set-Cookie": sessionCookie(session) }),
         // 404 lets the page tell the browser the passkey is gone from the server.
-        UnknownPasskey: () => problem(404, "這把 passkey 沒有註冊在這台伺服器上。"),
-        VerificationFailed: ({ reason }) => problem(400, `passkey 驗證失敗：${reason}`),
+        UnknownPasskey: () => problem(404, t(authRoutesMessages.unknownPasskey)),
+        VerificationFailed: ({ reason }) =>
+          problem(400, t(authRoutesMessages.passkeyFailed, { reason })),
       });
     }
     case "POST /auth/logout":
       return reply(200, {}, { "Set-Cookie": await endSession(request, env) });
     default:
-      return signedInRoute(request, env, oauth, route);
+      return signedInRoute(request, env, oauth, route, t);
   }
 };
 
@@ -155,9 +172,10 @@ const signedInRoute = async (
   env: Env,
   oauth: OAuthHelpers,
   route: string,
+  t: Translator,
 ): Promise<Response> => {
   const account = await currentAccount(request, env);
-  if (account === undefined) return problem(401, "請先登入。");
+  if (account === undefined) return problem(401, t(authRoutesMessages.signInFirst));
   const rp = relyingParty(request);
   const store = accounts(env);
 
@@ -167,8 +185,9 @@ const signedInRoute = async (
     const renamed = await store.rename(account.id, name);
     return match(renamed, {
       Renamed: () => reply(200, { name: name.trim() }),
-      NameTaken: () => problem(409, "這台伺服器上已經有帳號叫這個名稱。"),
-      InvalidName: () => problem(400, `帳號名稱要 1 到 ${MAX_NAME_LENGTH} 個字。`),
+      NameTaken: () => problem(409, t(authRoutesMessages.nameTaken)),
+      InvalidName: () =>
+        problem(400, t(authRoutesMessages.accountNameLength, { max: MAX_NAME_LENGTH })),
     });
   }
   if (route === "POST /auth/passkeys/options") {
@@ -176,11 +195,12 @@ const signedInRoute = async (
   }
   if (route === "POST /auth/passkeys/verify") {
     const response = registrationResponse((await body(request))["response"]);
-    if (response === undefined) return problem(400, "這不是 passkey 的註冊回應。");
+    if (response === undefined) return problem(400, t(authRoutesMessages.notRegistration));
     const added = await store.addPasskey(account.id, response, rp);
     return match(added, {
       PasskeyAdded: () => reply(200, {}),
-      VerificationFailed: ({ reason }) => problem(400, `passkey 驗證失敗：${reason}`),
+      VerificationFailed: ({ reason }) =>
+        problem(400, t(authRoutesMessages.passkeyFailed, { reason })),
     });
   }
   const revoke = /^DELETE \/auth\/passkeys\/([\w-]+)$/.exec(route);
@@ -188,8 +208,8 @@ const signedInRoute = async (
     const revoked = await store.revokePasskey(account.id, revoke[1]);
     return match(revoked, {
       Revoked: () => reply(200, {}),
-      NotFound: () => problem(404, "這個帳號沒有這把 passkey。"),
-      LastPasskey: () => problem(409, "最後一把 passkey 不能撤銷。"),
+      NotFound: () => problem(404, t(authRoutesMessages.noPasskey)),
+      LastPasskey: () => problem(409, t(authRoutesMessages.lastPasskey)),
     });
   }
   if (route === "GET /auth/integration-keys") {
@@ -199,13 +219,14 @@ const signedInRoute = async (
   }
   if (route === "POST /auth/integration-keys") {
     const parsed = parseKeyForm(await body(request));
-    if (parsed._tag === "Err") return problem(400, parsed.error.message);
+    if (parsed._tag === "Err") return problem(400, t(KEY_FORM_PROBLEMS[parsed.error.problem]));
     const created = await store.createKey(account.id, parsed.value);
     return match(created, {
       Created: ({ key, view }) => reply(201, { ...keyJson(view, Date.now()), key }),
-      InvalidName: () => problem(400, `整合金鑰的名稱要 1 到 ${MAX_NAME_LENGTH} 個字。`),
-      UnknownVault: () => problem(400, "這個帳號沒有這個筆記庫。"),
-      AlreadyExpired: () => problem(400, "到期日要在今天或之後。"),
+      InvalidName: () =>
+        problem(400, t(authRoutesMessages.keyNameLength, { max: MAX_NAME_LENGTH })),
+      UnknownVault: () => problem(400, t(authRoutesMessages.noVault)),
+      AlreadyExpired: () => problem(400, t(authRoutesMessages.alreadyExpired)),
     });
   }
   const renaming = /^PATCH \/auth\/integration-keys\/([\w-]+)$/.exec(route);
@@ -213,13 +234,14 @@ const signedInRoute = async (
     // Only the name: a key's reach, abilities and expiry stay as created.
     const { name, ...rest } = await body(request);
     if (typeof name !== "string" || Object.keys(rest).length > 0) {
-      return problem(400, "整合金鑰建立之後只能改名稱。");
+      return problem(400, t(authRoutesMessages.onlyRename));
     }
     const renamed = await store.renameKey(account.id, renaming[1], name);
     return match(renamed, {
       Renamed: ({ view }) => reply(200, keyJson(view, Date.now())),
-      InvalidName: () => problem(400, `整合金鑰的名稱要 1 到 ${MAX_NAME_LENGTH} 個字。`),
-      NotFound: () => problem(404, "這個帳號沒有這把整合金鑰。"),
+      InvalidName: () =>
+        problem(400, t(authRoutesMessages.keyNameLength, { max: MAX_NAME_LENGTH })),
+      NotFound: () => problem(404, t(authRoutesMessages.noKey)),
     });
   }
   // The folders and files of a vault, for the key form to suggest paths.
@@ -227,7 +249,7 @@ const signedInRoute = async (
   if (paths?.[1] !== undefined) {
     const id = paths[1];
     if (!(await store.vaults(account.id)).some((vault) => vault.id === id)) {
-      return problem(404, "這個帳號沒有這個筆記庫。");
+      return problem(404, t(authRoutesMessages.noVault));
     }
     const { entries } = await env.VAULT.get(env.VAULT.idFromName(id)).list();
     return reply(200, { entries: entries.map(({ path, kind }) => ({ path, kind })) });
@@ -237,7 +259,7 @@ const signedInRoute = async (
     const revoked = await store.revokeKey(account.id, key[1]);
     return match(revoked, {
       Revoked: () => reply(200, {}),
-      NotFound: () => problem(404, "這個帳號沒有這把整合金鑰。"),
+      NotFound: () => problem(404, t(authRoutesMessages.noKey)),
     });
   }
   const grant = /^DELETE \/auth\/grants\/([\w-]+)$/.exec(route);
@@ -245,8 +267,8 @@ const signedInRoute = async (
     const revoked = await revokeGrant(env, oauth, account.id, grant[1]);
     return match(revoked, {
       Ok: () => reply(200, {}),
-      Err: () => problem(404, "這個帳號沒有授權給這個 app。"),
+      Err: () => problem(404, t(authRoutesMessages.noGrant)),
     });
   }
-  return problem(404, "沒有這個路徑。");
+  return problem(404, t(authRoutesMessages.noRoute));
 };

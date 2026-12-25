@@ -4,38 +4,44 @@
 
 ## 譯名
 
-| 中文                       | 英文              | 日文                     |
-| -------------------------- | ----------------- | ------------------------ |
-| 筆記                       | note              | ノート                   |
-| 筆記庫                     | vault             | 保管庫                   |
-| 目錄                       | folder            | フォルダ                 |
-| 子目錄                     | subfolder         | サブフォルダ             |
-| 每日筆記                   | daily note        | デイリーノート           |
-| 任務                       | task              | タスク                   |
-| 任務的目錄                 | task folder       | タスクのフォルダ         |
-| 主筆記                     | main note         | メインノート             |
-| 白板                       | canvas            | キャンバス               |
-| 範本                       | template          | テンプレート             |
-| 附件                       | attachment        | 添付ファイル             |
-| 本機副本                   | local copy        | ローカルコピー           |
-| 衝突副本                   | conflict copy     | 競合コピー               |
-| 整合金鑰                   | integration key   | 連携キー                 |
-| 離線存取                   | offline access    | オフラインアクセス       |
-| 裝置                       | device            | 端末                     |
-| 電腦                       | computer          | パソコン                 |
-| 手機                       | phone             | スマートフォン           |
-| Kushi 伺服器               | Kushi server      | Kushi サーバー           |
-| 帳號                       | account           | アカウント               |
-| passkey                    | passkey           | パスキー                 |
-| 已授權的 app               | authorized app    | 許可したアプリ           |
-| 匯入                       | import            | インポート               |
-| 同步                       | sync              | 同期                     |
-| 登入、登出                 | sign in、sign out | サインイン、サインアウト |
-| 撤銷                       | revoke            | 取り消す                 |
-| 修改（還沒存或還沒送出的） | change            | 変更                     |
-| 版本                       | version           | バージョン               |
-| 外觀                       | appearance        | 外観                     |
-| 筆記庫最上層               | top of the vault  | 保管庫の最上位           |
+| 中文                       | 英文                | 日文                     |
+| -------------------------- | ------------------- | ------------------------ |
+| 筆記                       | note                | ノート                   |
+| 筆記庫                     | vault               | 保管庫                   |
+| 目錄                       | folder              | フォルダ                 |
+| 子目錄                     | subfolder           | サブフォルダ             |
+| 每日筆記                   | daily note          | デイリーノート           |
+| 任務                       | task                | タスク                   |
+| 任務的目錄                 | task folder         | タスクのフォルダ         |
+| 主筆記                     | main note           | メインノート             |
+| 白板                       | canvas              | キャンバス               |
+| 範本                       | template            | テンプレート             |
+| 附件                       | attachment          | 添付ファイル             |
+| 本機副本                   | local copy          | ローカルコピー           |
+| 衝突副本                   | conflict copy       | 競合コピー               |
+| 整合金鑰                   | integration key     | 連携キー                 |
+| 離線存取                   | offline access      | オフラインアクセス       |
+| 裝置                       | device              | 端末                     |
+| 電腦                       | computer            | パソコン                 |
+| 手機                       | phone               | スマートフォン           |
+| Kushi 伺服器               | Kushi server        | Kushi サーバー           |
+| 帳號                       | account             | アカウント               |
+| passkey                    | passkey             | パスキー                 |
+| 已授權的 app               | authorized app      | 許可したアプリ           |
+| 匯入                       | import              | インポート               |
+| 同步                       | sync                | 同期                     |
+| 登入、登出                 | sign in、sign out   | サインイン、サインアウト |
+| 授權                       | authorize           | 許可                     |
+| 部署精靈                   | deploy wizard       | デプロイウィザード       |
+| 設定碼                     | setup code          | セットアップコード       |
+| 整合金鑰的範圍             | reach               | 範囲                     |
+| 讀取、追加、寫入           | read、append、write | 読み取り、追記、書き込み |
+| 期限                       | expiration          | 期限、有効期限           |
+| 撤銷                       | revoke              | 取り消す                 |
+| 修改（還沒存或還沒送出的） | change              | 変更                     |
+| 版本                       | version             | バージョン               |
+| 外觀                       | appearance          | 外観                     |
+| 筆記庫最上層               | top of the vault    | 保管庫の最上位           |
 
 ## 語氣
 

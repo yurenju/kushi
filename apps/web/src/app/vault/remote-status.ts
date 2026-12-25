@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 import type { NotePath, Vault } from "@kushi/core/core/vault/index.ts";
+import { LANGUAGE_PARAMETER } from "@kushi/core/lib/i18n/index.ts";
 import type { UnsyncedFile } from "@kushi/core/sync/index.ts";
 import {
   type OfflineAccess,
@@ -8,6 +9,7 @@ import {
   type RemoteStatus,
 } from "../../adapters/remote-vault.ts";
 import type { Notices } from "../notice/notices.ts";
+import { t } from "../../lib/i18n/index.ts";
 import { useVault } from "./vault-context.ts";
 
 /**
@@ -166,8 +168,15 @@ export type NewKeyPage = {
   readonly offline: boolean;
 };
 
-/** The account page (帳號頁) on `server`, where the account, passkeys, grants and keys are managed. */
-export const accountPageAddress = (server: string): string => new URL("/account", server).href;
+/**
+ * The account page (帳號頁) on `server`, where the account, passkeys, grants
+ * and keys are managed, in the interface's language.
+ */
+export const accountPageAddress = (server: string): string => {
+  const address = new URL("/account", server);
+  address.searchParams.set(LANGUAGE_PARAMETER, t.language());
+  return address.href;
+};
 
 /**
  * The account page on `server`, its form for a new integration key filled
@@ -180,11 +189,9 @@ export const newKeyAddress = (
   folder: boolean,
 ): string => {
   const address = new URL(accountPageAddress(server));
-  address.search = new URLSearchParams({
-    vault: vaultId,
-    reach: folder ? "folder" : "file",
-    path,
-  }).toString();
+  address.searchParams.set("vault", vaultId);
+  address.searchParams.set("reach", folder ? "folder" : "file");
+  address.searchParams.set("path", path);
   return address.href;
 };
 

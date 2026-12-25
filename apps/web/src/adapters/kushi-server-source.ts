@@ -60,6 +60,8 @@ import {
   type VaultStart,
 } from "./vault-source.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
+import { LANGUAGE_PARAMETER } from "@kushi/core/lib/i18n/index.ts";
+import { t } from "../lib/i18n/index.ts";
 
 /** Where the app's client ID metadata document is, on the app's origin (the server's oauth/clients.ts serves it). */
 export const APP_CLIENT_PATH = "/oauth/clients/app.json";
@@ -714,6 +716,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       code_challenge: await challengeOf(verifier),
       code_challenge_method: "S256",
       resource: server,
+      [LANGUAGE_PARAMETER]: t.language(),
     }).toString();
     options.redirect(url.toString());
     return ok(undefined);

@@ -69,6 +69,10 @@ const valueEnd = (text: string, at: number): number => {
 /** What the JSON `raw` holds. */
 export const valueOf = (raw: string): unknown => JSON.parse(raw);
 
+/** What the string `raw` says, which the many without an escape do as they are written. */
+const stringOf = (raw: string): string =>
+  raw.includes("\\") ? String(valueOf(raw)) : raw.slice(1, -1);
+
 /** The members of the object opened by the `{` at `at`, in the order they are written. */
 export const membersOf = (text: string, at = 0): readonly Member[] => {
   const members: Member[] = [];
@@ -78,7 +82,7 @@ export const membersOf = (text: string, at = 0): readonly Member[] => {
     // Past the colon.
     const from = pastSpace(text, pastSpace(text, name.to) + 1);
     const value = { from, to: valueEnd(text, from) };
-    members.push({ key: String(valueOf(text.slice(name.from, name.to))), name, value });
+    members.push({ key: stringOf(text.slice(name.from, name.to)), name, value });
     next = pastSpace(text, value.to);
     if (text.charCodeAt(next) === COMMA) next = pastSpace(text, next + 1);
   }
@@ -159,11 +163,15 @@ const withoutMember = (raw: string, key: string): string => {
 /**
  * `raw`, an object, with `value`, JSON, at `key`, or without that member
  * when it is undefined: written over where it is, a new one at the end the
- * way the others are.
+ * way the others are. `members` are those of `raw`, when they are known.
  */
-export const withMember = (raw: string, key: string, value: string | undefined): string => {
+export const withMember = (
+  raw: string,
+  key: string,
+  value: string | undefined,
+  members: readonly Member[] = membersOf(raw),
+): string => {
   if (value === undefined) return withoutMember(raw, key);
-  const members = membersOf(raw);
   const member = members.findLast((each) => each.key === key);
   if (member !== undefined) {
     return raw.slice(0, member.value.from) + value + raw.slice(member.value.to);

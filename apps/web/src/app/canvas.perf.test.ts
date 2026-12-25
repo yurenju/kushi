@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { contains, type DetailLevel } from "@kushi/core/core/canvas/index.ts";
+import {
+  type CanvasEvent,
+  contains,
+  type DetailLevel,
+  documentText,
+  type EditingKey,
+  openDocument,
+} from "@kushi/core/core/canvas/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { p95, SAMPLES, settle, traced, WARM_UP } from "../editor/view/performance-testing.ts";
 import { inChromium, mouse } from "../editor/view/testing.ts";
@@ -152,6 +159,68 @@ describe.runIf(inChromium)(
       expect(store.state().editing?.undos).toHaveLength(1);
       expect(p95(samples)).toBeLessThan(limit);
       expect(release).toBeLessThan(RELEASE_LIMIT_MS);
+    });
+  },
+);
+
+describe.runIf(inChromium)(
+  "on the big canvas, an edit of all of it takes the model under 50ms",
+  () => {
+    const key = (name: EditingKey | "right", time: number): CanvasEvent => ({
+      type: "key",
+      key: name,
+      card: undefined,
+      time,
+      held: { command: false, shift: false, alt: false },
+    });
+
+    const editAll = async () => {
+      await showOnComputer();
+      await openBigCanvas({ ...AMONG_CARDS, zoom: 0.5 });
+      const { store } = paneOnScreen() ?? panic("no canvas is on screen");
+      // Without what React draws of it.
+      const timed = (event: CanvasEvent): number => {
+        const started = performance.now();
+        store.send(event);
+        return performance.now() - started;
+      };
+      /** The file written anew by another app: nothing can be undone by the document there was. */
+      const rewriteElsewhere = () => {
+        const { document } = store.state().editing ?? panic("it is not edited");
+        const again = openDocument(JSON.stringify(JSON.parse(documentText(document)), null, 1));
+        const read = again._tag === "Ok" ? again.value : panic("it is no canvas");
+        store.send({ type: "canvas", canvas: read.canvas, document: read });
+      };
+      store.send(key("selectAll", 0));
+      const count = store.state().canvas.nodes.length;
+      return { store, timed, rewriteElsewhere, count };
+    };
+
+    test("moved by an arrow key held down, and undone after another app wrote it", async () => {
+      const { store, timed, rewriteElsewhere } = await editAll();
+      const presses: number[] = [];
+      for (let press = 0; press < WARM_UP + SAMPLES; press += 1) {
+        const took = timed(key("right", press * 100));
+        if (press >= WARM_UP) presses.push(took);
+        await settle();
+      }
+      expect(store.state().editing?.undos).toHaveLength(1);
+      rewriteElsewhere();
+      const undo = timed(key("undo", 0));
+      expect(store.state().editing?.redos).toHaveLength(1);
+      expect(p95(presses)).toBeLessThan(LIMIT_MS);
+      expect(undo).toBeLessThan(LIMIT_MS);
+    });
+
+    test("removed, and undone after another app wrote it", async () => {
+      const { store, timed, rewriteElsewhere, count } = await editAll();
+      const remove = timed(key("remove", 0));
+      expect(store.state().canvas.nodes).toHaveLength(0);
+      rewriteElsewhere();
+      const undo = timed(key("undo", 0));
+      expect(store.state().canvas.nodes).toHaveLength(count);
+      expect(remove).toBeLessThan(LIMIT_MS);
+      expect(undo).toBeLessThan(LIMIT_MS);
     });
   },
 );

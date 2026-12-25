@@ -14,8 +14,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
-  type ListedNote,
   type NoteGroup,
+  type NoteGroupTitle,
   noteList,
   type NoteListFile,
 } from "@kushi/core/core/note-list/index.ts";
@@ -36,6 +36,11 @@ import { useNotePreview, useNotePreviews, useNoteThumbnail } from "./note-previe
 import { NoteWhere } from "./note-where.tsx";
 import { useSaving } from "./saving-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
+import { type Message } from "@kushi/core/lib/i18n/index.ts";
+import { modifiedLabel } from "./note-time.ts";
+import { nameOrder } from "./name-order.ts";
+import { noteListMessages } from "./note-list.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** How many notes are listed at first, and how many more each time the list is scrolled to its end. */
 const BATCH = 60;
@@ -43,6 +48,8 @@ const BATCH = 60;
 /** What the list is made from until the vault is first listed. */
 const NO_FILES: readonly NoteListFile[] = [];
 const NO_FOLDERS: readonly NotePath[] = [];
+
+const GROUP_TITLES: Readonly<Record<NoteGroupTitle, Message>> = noteListMessages;
 
 /** The first `count` notes of `groups`, in their groups. */
 const firstNotes = (groups: readonly NoteGroup[], count: number): readonly NoteGroup[] => {
@@ -110,9 +117,9 @@ const PreviewLine = (props: { readonly path: NotePath }) => {
   const preview = useNotePreview(props.path);
   const missing =
     preview?._tag === "NotDownloaded"
-      ? "還沒下載"
+      ? t(noteListMessages.notDownloaded)
       : preview !== undefined && preview.firstLine === undefined
-        ? "沒有內文"
+        ? t(noteListMessages.noText)
         : undefined;
   return (
     <span className="note-list-preview" data-missing={missing === undefined ? undefined : ""}>
@@ -140,7 +147,8 @@ const NoteRow = memo(function NoteRow(props: {
   readonly path: NotePath;
   /** The title of the task whose main note (主筆記) it is, said in place of its name. */
   readonly taskTitle: string | undefined;
-  readonly time: ListedNote["time"];
+  /** When it was last modified, in words: a new day or language draws the row again, nothing else does. */
+  readonly time: string | undefined;
   readonly filterFolder: NotePath | undefined;
   readonly current: boolean;
   readonly tabStop: boolean;
@@ -282,7 +290,7 @@ const Notes = (props: {
     <nav
       ref={navRef}
       className="note-list"
-      aria-label="筆記清單"
+      aria-label={t(noteListMessages.label)}
       data-drop-target={dropAt === undefined ? undefined : ""}
       {...handlers}
       onKeyDown={onKeyDown}
@@ -301,7 +309,7 @@ const Notes = (props: {
       {firstNotes(groups, count).map((group, index) => (
         <section key={group.title} aria-labelledby={`${idPrefix}-${index}`}>
           <h2 id={`${idPrefix}-${index}`} className="note-list-heading">
-            {group.title}
+            {t(GROUP_TITLES[group.title])}
           </h2>
           <ul className="note-list-rows">
             {group.notes.map((note) => (
@@ -309,7 +317,7 @@ const Notes = (props: {
                 <NoteRow
                   path={note.path}
                   taskTitle={titles.get(note.path)}
-                  time={note.time}
+                  time={note.time && modifiedLabel(note.time)}
                   filterFolder={props.filterFolder}
                   current={note.path === current}
                   tabStop={note.path === (tabStop ?? listed[0])}
@@ -349,13 +357,21 @@ export const NoteList = (props: {
   const now = useNow(clock, files);
   const scroller = useRef<HTMLDivElement>(null);
   const { groups, count, path, subfolders } = useMemo(
-    () => noteList({ files: files ?? NO_FILES, folders: folders ?? NO_FOLDERS, filterFolder, now }),
+    () =>
+      noteList({
+        files: files ?? NO_FILES,
+        folders: folders ?? NO_FOLDERS,
+        filterFolder,
+        now,
+        compare: nameOrder(),
+      }),
     [files, folders, filterFolder, now],
   );
   const statusOf = (): string | undefined => {
-    if (files === undefined) return failed ? "沒辦法列出筆記。" : "正在列出筆記…";
+    if (files === undefined)
+      return t(failed ? noteListMessages.cannotList : noteListMessages.listing);
     if (count > 0) return undefined;
-    return filterFolder === undefined ? "還沒有筆記。" : "這裡沒有筆記。";
+    return t(filterFolder === undefined ? noteListMessages.none : noteListMessages.noneHere);
   };
   return (
     <>

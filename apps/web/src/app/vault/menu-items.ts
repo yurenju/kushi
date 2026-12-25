@@ -3,7 +3,9 @@ import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { platform } from "../../editor/view/index.ts";
 import type { MenuGroup, MenuItem } from "../shell/point-menu.tsx";
 import type { MenuTarget } from "./entry-menu.tsx";
-import { type NewKeyPage, OFFLINE_NEW_KEY } from "./remote-status.ts";
+import type { NewKeyPage } from "./remote-status.ts";
+import { entryMenuMessages } from "./entry-menu.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** What the file tree does for the items of its menu, and what holds them back. */
 export type MenuActions = {
@@ -27,9 +29,9 @@ export type MenuActions = {
  * The groups of the file tree's menu for `target`, in their fixed order
  * (Menu in docs/design-system.md):
  *
- * - a folder: 新增筆記、新增白板、新增目錄 / 改名、搬移到… / 刪除
+ * - a folder: 新增筆記、新增 Canvas、新增目錄 / 改名、搬移到… / 刪除
  * - a file: 改名、搬移到… / 刪除
- * - the blank space (the root): 新增筆記、新增白板、新增目錄
+ * - the blank space (the root): 新增筆記、新增 Canvas、新增目錄
  * - and last, on a Kushi server, a folder's or file's integration key.
  *
  * Each item says itself whether it is off: renaming and moving are when
@@ -41,22 +43,33 @@ export const menuGroups = (target: MenuTarget, actions: MenuActions): MenuGroup[
   if (target.kind !== "file") {
     const folder = target.kind === "folder" ? target.path : undefined;
     creating.push(
-      { label: "新增筆記", choose: () => actions.newNote(folder) },
-      ...(newCanvas === undefined ? [] : [{ label: "新增白板", choose: () => newCanvas(folder) }]),
-      { label: "新增目錄", choose: () => actions.newFolder(folder) },
+      { label: t(entryMenuMessages.newNote), choose: () => actions.newNote(folder) },
+      ...(newCanvas === undefined
+        ? []
+        : [{ label: t(entryMenuMessages.newCanvas), choose: () => newCanvas(folder) }]),
+      { label: t(entryMenuMessages.newFolder), choose: () => actions.newFolder(folder) },
     );
   }
   if (target.kind === "root") return [creating];
   const { path } = target;
   const folder = target.kind === "folder";
   const editing: MenuItem[] = [
-    { label: "改名", shortcut: "F2", off: actions.renamingOff, choose: () => actions.rename(path) },
-    { label: "搬移到…", off: actions.renamingOff, choose: () => actions.move(path) },
+    {
+      label: t(entryMenuMessages.rename),
+      shortcut: "F2",
+      off: actions.renamingOff,
+      choose: () => actions.rename(path),
+    },
+    {
+      label: t(entryMenuMessages.move),
+      off: actions.renamingOff,
+      choose: () => actions.move(path),
+    },
   ];
   const { newKey } = actions;
   const deleting: MenuItem[] = [
     {
-      label: "刪除",
+      label: t(entryMenuMessages.delete),
       shortcut: shortcutLabel("deleteEntry", platform()),
       danger: true,
       choose: () => actions.deleteEntry(path),
@@ -67,8 +80,8 @@ export const menuGroups = (target: MenuTarget, actions: MenuActions): MenuGroup[
       ? []
       : [
           {
-            label: folder ? "為這個目錄建立整合金鑰…" : "為這個檔案建立整合金鑰…",
-            off: newKey.offline ? OFFLINE_NEW_KEY : undefined,
+            label: t(folder ? entryMenuMessages.keyForFolder : entryMenuMessages.keyForFile),
+            off: newKey.offline ? t(entryMenuMessages.newKeyOffline) : undefined,
             // The page opens in another tab: focus goes back to the row.
             refocus: true,
             choose: () => {

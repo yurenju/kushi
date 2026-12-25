@@ -1,0 +1,58 @@
+{
+  "newName": {
+    "from": "New name",
+    "text": "新的名稱"
+  },
+  "noteName": {
+    "from": "Note name",
+    "text": "筆記名稱"
+  },
+  "blank": {
+    "from": "A name can’t be blank.",
+    "text": "名稱不能是空白。"
+  },
+  "slashes": {
+    "from": "A name can’t contain “/” or “\\”.",
+    "text": "名稱不能有「/」或「\\」。"
+  },
+  "backslash": {
+    "from": "A name can’t contain “\\”.",
+    "text": "名稱不能有「\\」。"
+  },
+  "dot": {
+    "from": "A name can’t start with “.”.",
+    "text": "名稱不能以「.」開頭。"
+  },
+  "takenHere": {
+    "from": "This folder already has “{name}”.",
+    "text": "這個目錄裡已經有「{name}」。"
+  },
+  "taken": {
+    "from": "“{name}” already exists.",
+    "text": "已經有「{name}」。"
+  },
+  "notMade": {
+    "from": "“{name}” wasn’t created.",
+    "text": "「{name}」沒有建立。"
+  },
+  "notMadeExists": {
+    "from": "“{name}” wasn’t created. A file with that name is already there.",
+    "text": "那裡已經有同名的檔案，「{name}」沒有建立。"
+  },
+  "notMadeInFile": {
+    "from": "“{name}” wasn’t created. There is a file where its folder would go.",
+    "text": "它的目錄位置上有一個檔案，「{name}」沒有建立。"
+  },
+  "notMadeFolderGone": {
+    "from": "“{name}” wasn’t created. “{above}” is no longer where it was.",
+    "text": "「{above}」已經不在原來的位置，「{name}」沒有建立。"
+  },
+  "noFreeNoteName": {
+    "from": "Every name like “{name}” is taken, so no note was created.",
+    "text": "「{name}」的名稱都被佔用了，筆記沒有建立。"
+  },
+  "noFreeCanvasName": {
+    "from": "Every name like “{name}” is taken, so no canvas was created.",
+    "text": "「{name}」的名稱都被佔用了，Canvas 沒有建立。"
+  }
+}

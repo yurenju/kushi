@@ -1,0 +1,259 @@
+{
+  "label": {
+    "from": "Sync status",
+    "text": "同步狀態"
+  },
+  "synced": {
+    "from": "Synced",
+    "text": "已同步"
+  },
+  "syncing": {
+    "from": "Syncing",
+    "text": "同步中"
+  },
+  "syncingSoFar": {
+    "from": "Syncing {percent}",
+    "text": "同步中 {percent}"
+  },
+  "uploading": {
+    "from": "Uploading {percent}",
+    "text": "上傳中 {percent}"
+  },
+  "downloading": {
+    "from": "Downloading {percent}",
+    "text": "下載中 {percent}"
+  },
+  "importing": {
+    "from": "Importing {percent}",
+    "text": "匯入中 {percent}"
+  },
+  "offline": {
+    "from": "Offline",
+    "text": "離線"
+  },
+  "offlinePending": {
+    "from": {
+      "one": "Offline · {count} to send",
+      "other": "Offline · {count} to send"
+    },
+    "text": {
+      "other": "離線 · {count} 筆待送"
+    }
+  },
+  "needsPermission": {
+    "from": "Sync paused: permission needed",
+    "text": "同步暫停：需要許可"
+  },
+  "unsynced": {
+    "from": {
+      "one": "Synced · {count} file not synced",
+      "other": "Synced · {count} files not synced"
+    },
+    "text": {
+      "other": "已同步 · {count} 個檔案沒同步"
+    }
+  },
+  "failed": {
+    "from": {
+      "one": "{count} file failed to sync",
+      "other": "{count} files failed to sync"
+    },
+    "text": {
+      "other": "{count} 個檔案同步失敗"
+    }
+  },
+  "justNow": {
+    "from": "Just now",
+    "text": "剛剛"
+  },
+  "minutesAgo": {
+    "from": {
+      "one": "{count} minute ago",
+      "other": "{count} minutes ago"
+    },
+    "text": {
+      "other": "{count} 分鐘前"
+    }
+  },
+  "hoursAgo": {
+    "from": {
+      "one": "{count} hour ago",
+      "other": "{count} hours ago"
+    },
+    "text": {
+      "other": "{count} 小時前"
+    }
+  },
+  "daysAgo": {
+    "from": {
+      "one": "{count} day ago",
+      "other": "{count} days ago"
+    },
+    "text": {
+      "other": "{count} 天前"
+    }
+  },
+  "tooLarge": {
+    "from": "{size}, over the {limit} limit",
+    "text": "{size}，超過 {limit} 的上限"
+  },
+  "serverFailed": {
+    "from": "Server error, will try again later",
+    "text": "伺服器出錯，稍後自動再試"
+  },
+  "serverFailedSeconds": {
+    "from": {
+      "one": "Server error, will try again in {count} second",
+      "other": "Server error, will try again in {count} seconds"
+    },
+    "text": {
+      "other": "伺服器出錯，{count} 秒後自動再試"
+    }
+  },
+  "serverFailedMinutes": {
+    "from": {
+      "one": "Server error, will try again in {count} minute",
+      "other": "Server error, will try again in {count} minutes"
+    },
+    "text": {
+      "other": "伺服器出錯，{count} 分鐘後自動再試"
+    }
+  },
+  "changedElsewhere": {
+    "from": "Changed on another device, so not deleted",
+    "text": "別的裝置改過，沒有刪除"
+  },
+  "vaultSynced": {
+    "from": "“{vault}” is synced",
+    "text": "「{vault}」已同步"
+  },
+  "vaultSyncing": {
+    "from": "Syncing “{vault}”",
+    "text": "「{vault}」同步中"
+  },
+  "folderUploading": {
+    "from": "Uploading the folder “{folder}” on this computer to “{vault}”",
+    "text": "正在把電腦上的「{folder}」目錄上傳到「{vault}」"
+  },
+  "vaultDownloading": {
+    "from": "Downloading “{vault}” to the folder “{folder}” on this computer",
+    "text": "正在把「{vault}」下載到電腦上的「{folder}」目錄"
+  },
+  "isOffline": {
+    "from": "Offline",
+    "text": "離線中"
+  },
+  "vaultUnsynced": {
+    "from": {
+      "one": "“{vault}” is synced, except for {count} file",
+      "other": "“{vault}” is synced, except for {count} files"
+    },
+    "text": {
+      "other": "「{vault}」已同步，{count} 個檔案沒同步"
+    }
+  },
+  "lastSynced": {
+    "from": "Last synced",
+    "text": "上次同步"
+  },
+  "localFolder": {
+    "from": "Folder on this computer",
+    "text": "電腦上的目錄"
+  },
+  "folderName": {
+    "from": "“{folder}”",
+    "text": "「{folder}」"
+  },
+  "server": {
+    "from": "Server",
+    "text": "伺服器"
+  },
+  "filesDone": {
+    "from": {
+      "one": "{done} of {count} file",
+      "other": "{done} of {count} files"
+    },
+    "text": {
+      "other": "{done} / {count} 個檔案"
+    }
+  },
+  "filesSent": {
+    "from": {
+      "one": "{done} of {count} file transferred",
+      "other": "{done} of {count} files transferred"
+    },
+    "text": {
+      "other": "已傳 {done} / {count} 個檔案"
+    }
+  },
+  "more": {
+    "from": {
+      "one": "{count} more",
+      "other": "{count} more"
+    },
+    "text": {
+      "other": "還有 {count} 個"
+    }
+  },
+  "retryNow": {
+    "from": "Try now",
+    "text": "現在再試"
+  },
+  "allowFolder": {
+    "from": "Keep using “{folder}”",
+    "text": "繼續使用「{folder}」"
+  },
+  "onlyWhileOpen": {
+    "from": "Kushi doesn’t sync while closed. It catches up the next time you open it.",
+    "text": "Kushi 關著時不同步，下次打開時會補上。"
+  },
+  "activity": {
+    "from": "Activity log",
+    "text": "活動紀錄"
+  },
+  "uploadPauses": {
+    "from": "Pauses when you close Kushi, and goes on the next time you open it.",
+    "text": "關掉 Kushi 時暫停，下次打開接著上傳。"
+  },
+  "downloadPauses": {
+    "from": "Until it is done, notes not downloaded yet still open from the server. Pauses when you close Kushi, and goes on the next time you open it.",
+    "text": "下載完之前，還沒下載的筆記照樣從伺服器打開。關掉 Kushi 時暫停，下次打開接著下載。"
+  },
+  "importPauses": {
+    "from": "Imported notes show in the file tree right away. Pauses when you close Kushi. To go on, open it again and drop the same folder once more.",
+    "text": "已經匯入的筆記馬上出現在目錄樹裡。關掉 Kushi 時暫停，下次打開，再拖一次同一個目錄就接著匯入。"
+  },
+  "willSync": {
+    "from": "Syncs by itself once back online.",
+    "text": "恢復連線後自動同步。"
+  },
+  "willSend": {
+    "from": {
+      "one": "{count} change hasn’t been sent. It will be once back online.",
+      "other": "{count} changes haven’t been sent. They will be once back online."
+    },
+    "text": {
+      "other": "{count} 筆修改還沒送出，恢復連線後自動送出。"
+    }
+  },
+  "allowToGoOn": {
+    "from": "To go on syncing “{folder}”, the browser needs your permission. Until then, changes are kept in Kushi.",
+    "text": "要繼續同步「{folder}」，需要瀏覽器的許可。在許可之前，修改會先存在 Kushi 裡。"
+  },
+  "stayHere": {
+    "from": "Files over the limit stay in the folder “{folder}” on this computer. They aren’t sent to the server, and other devices don’t see them.",
+    "text": "這些檔案留在電腦上的「{folder}」目錄裡，不會送到伺服器，別的裝置看不到。"
+  },
+  "othersGoOn": {
+    "from": "Other files sync as usual.",
+    "text": "其他檔案照常同步。"
+  },
+  "fileTooLarge": {
+    "from": "{size}, over the {limit} limit, so it isn’t synced to the server.",
+    "text": "{size}，超過 {limit} 的上限，沒有同步到伺服器。"
+  },
+  "onlyOnThisComputer": {
+    "from": "It is only in the folder “{folder}” on this computer. Other devices don’t see it.",
+    "text": "只在這台電腦上的「{folder}」目錄裡，別的裝置看不到。"
+  }
+}

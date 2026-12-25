@@ -1,0 +1,10 @@
+{
+  "sentence": {
+    "from": "{before} {next}",
+    "text": "{before}{next}"
+  },
+  "name": {
+    "from": "{before}, {next}",
+    "text": "{before}、{next}"
+  }
+}

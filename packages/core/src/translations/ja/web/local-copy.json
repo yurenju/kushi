@@ -1,0 +1,83 @@
+{
+  "stopTitle": {
+    "from": "Stop syncing to the folder “{folder}” on this computer?",
+    "text": "パソコンのフォルダ「{folder}」との同期を停止しますか？"
+  },
+  "stopUnsent": {
+    "from": {
+      "one": "Offline, and changes in {count} note haven’t reached the server. If you stop now, they stay only in the folder on this computer.",
+      "other": "Offline, and changes in {count} notes haven’t reached the server. If you stop now, they stay only in the folder on this computer."
+    },
+    "text": {
+      "other": "オフラインです。{count} 件のノートの変更がまだサーバーに送信されていません。今停止すると、これらの変更はパソコンのフォルダにだけ残ります。"
+    }
+  },
+  "stopText": {
+    "from": "The files in the folder stay on this computer, but no longer sync with the server. “{vault}” on the server is not affected. This device changes to “{access}”.",
+    "text": "フォルダ内のファイルはこのパソコンに残りますが、サーバーとは連動しなくなります。サーバー上の「{vault}」はそのまま残り、この端末の設定は「{access}」に変わります。"
+  },
+  "stop": {
+    "from": "Stop syncing",
+    "text": "同期を停止"
+  },
+  "stopAnyway": {
+    "from": "Stop syncing anyway",
+    "text": "それでも同期を停止"
+  },
+  "stopFailed": {
+    "from": "Can’t delete .kushi/local/ in the folder “{folder}” on this computer. It is still syncing.",
+    "text": "パソコンのフォルダ「{folder}」にある .kushi/local/ を削除できません。同期は続いています。"
+  },
+  "cannotUse": {
+    "from": "Can’t use this folder on this computer.",
+    "text": "パソコンのこのフォルダは使えません。"
+  },
+  "uploadTitle": {
+    "from": "Sync the folder “{folder}” with “{vault}”?",
+    "text": "フォルダ「{folder}」を「{vault}」と同期しますか？"
+  },
+  "uploadText": {
+    "from": "“{vault}” is empty now. The files in the folder (notes: {notes}, other files: {others}) will be uploaded to it, and from then on the two stay in sync.",
+    "text": "「{vault}」は現在空です。フォルダ内のノート {notes} 件とその他のファイル {others} 件を「{vault}」にアップロードし、その後はこのフォルダと「{vault}」を同期します。"
+  },
+  "rulesThere": {
+    "from": "Files that match the rules in the folder’s .kushi/ignore are not uploaded.",
+    "text": "フォルダ内の .kushi/ignore のルールに一致するファイルはアップロードされません。"
+  },
+  "rulesMade": {
+    "from": "Rules for what not to upload will be written to the folder’s .kushi/ignore.",
+    "text": "アップロードしないファイルのルールを、フォルダ内の .kushi/ignore に書き込みます。"
+  },
+  "leftOutRulesThere": {
+    "from": "Not uploaded: {names}. The rules are in the folder’s .kushi/ignore.",
+    "text": "アップロードしないもの：{names}。ルールはフォルダ内の .kushi/ignore にあります。"
+  },
+  "leftOutRulesMade": {
+    "from": "Not uploaded: {names}. The rules will be written to the folder’s .kushi/ignore.",
+    "text": "アップロードしないもの：{names}。ルールはフォルダ内の .kushi/ignore に書き込みます。"
+  },
+  "manyLeftOutRulesThere": {
+    "from": "Not uploaded: {count} items, among them {names}. The rules are in the folder’s .kushi/ignore.",
+    "text": "アップロードしないもの：{names} など {count} 項目。ルールはフォルダ内の .kushi/ignore にあります。"
+  },
+  "manyLeftOutRulesMade": {
+    "from": "Not uploaded: {count} items, among them {names}. The rules will be written to the folder’s .kushi/ignore.",
+    "text": "アップロードしないもの：{names} など {count} 項目。ルールはフォルダ内の .kushi/ignore に書き込みます。"
+  },
+  "upload": {
+    "from": "Upload and sync",
+    "text": "アップロードして同期"
+  },
+  "refusedTitle": {
+    "from": "Can’t sync “{folder}” with “{vault}”",
+    "text": "「{folder}」と「{vault}」は同期できません"
+  },
+  "refusedText": {
+    "from": "Both “{folder}” and “{vault}” already have files. Choose an empty folder. To put the files of “{folder}” into “{vault}”, drag it onto the sidebar to import it.",
+    "text": "「{folder}」と「{vault}」の両方にすでにファイルがあります。空のフォルダを選んでください。「{folder}」のファイルを「{vault}」に入れるには、サイドバーにドラッグしてインポートします。"
+  },
+  "pickOther": {
+    "from": "Choose another folder…",
+    "text": "別のフォルダを選択…"
+  }
+}

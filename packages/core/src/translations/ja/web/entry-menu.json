@@ -1,0 +1,78 @@
+{
+  "folder": {
+    "from": "Folder",
+    "text": "フォルダ"
+  },
+  "file": {
+    "from": "File",
+    "text": "ファイル"
+  },
+  "newNote": {
+    "from": "New note",
+    "text": "新規ノート"
+  },
+  "newCanvas": {
+    "from": "New canvas",
+    "text": "新規キャンバス"
+  },
+  "newFolder": {
+    "from": "New folder",
+    "text": "新規フォルダ"
+  },
+  "rename": {
+    "from": "Rename",
+    "text": "名前を変更"
+  },
+  "move": {
+    "from": "Move to…",
+    "text": "移動…"
+  },
+  "delete": {
+    "from": "Delete",
+    "text": "削除"
+  },
+  "keyForFolder": {
+    "from": "Create an integration key for this folder…",
+    "text": "このフォルダの連携キーを作成…"
+  },
+  "keyForFile": {
+    "from": "Create an integration key for this file…",
+    "text": "このファイルの連携キーを作成…"
+  },
+  "offline": {
+    "from": "Can’t rename while offline",
+    "text": "オフラインでは名前を変更できません"
+  },
+  "firstSync": {
+    "from": "Can’t rename until the sync is done",
+    "text": "同期が終わるまで名前を変更できません"
+  },
+  "unsynced": {
+    "from": "Can’t rename: this file isn’t synced",
+    "text": "未同期のファイルのため、名前を変更できません"
+  },
+  "unsyncedInside": {
+    "from": "Can’t rename: some files in it aren’t synced",
+    "text": "未同期のファイルがあるため、名前を変更できません"
+  },
+  "offlineSaid": {
+    "from": "Can’t rename while offline.",
+    "text": "オフラインでは名前を変更できません。"
+  },
+  "firstSyncSaid": {
+    "from": "Can’t rename until the sync is done.",
+    "text": "同期が終わるまで名前を変更できません。"
+  },
+  "unsyncedSaid": {
+    "from": "Can’t rename: this file isn’t synced.",
+    "text": "未同期のファイルのため、名前を変更できません。"
+  },
+  "unsyncedInsideSaid": {
+    "from": "Can’t rename: some files in it aren’t synced.",
+    "text": "未同期のファイルがあるため、名前を変更できません。"
+  },
+  "newKeyOffline": {
+    "from": "Can’t create an integration key while offline",
+    "text": "オフラインでは連携キーを作成できません"
+  }
+}

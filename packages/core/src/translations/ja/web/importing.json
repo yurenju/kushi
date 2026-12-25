@@ -1,0 +1,162 @@
+{
+  "dropInto": {
+    "from": "Import into “{name}”",
+    "text": "「{name}」にインポート"
+  },
+  "unreadable": {
+    "from": "Can’t read “{name}”, so nothing was imported.",
+    "text": "「{name}」を読み込めないため、インポートしていません。"
+  },
+  "title": {
+    "from": "Import “{name}” into “{vault}”?",
+    "text": "「{name}」を「{vault}」にインポートしますか？"
+  },
+  "titleSeveral": {
+    "from": "Import {count} items, “{name}” and more, into “{vault}”?",
+    "text": "「{name}」など {count} 項目を「{vault}」にインポートしますか？"
+  },
+  "where": {
+    "from": "Into",
+    "text": "インポート先"
+  },
+  "change": {
+    "from": "Change",
+    "text": "変更"
+  },
+  "notes": {
+    "from": "Notes",
+    "text": "ノート"
+  },
+  "others": {
+    "from": "Other files",
+    "text": "その他のファイル"
+  },
+  "size": {
+    "from": "Total size",
+    "text": "合計サイズ"
+  },
+  "leftOut": {
+    "from": "Not imported",
+    "text": "対象外"
+  },
+  "noteCount": {
+    "from": "{count}",
+    "text": "{count} 件"
+  },
+  "fileCount": {
+    "from": "{count}",
+    "text": "{count} 件"
+  },
+  "onceFolder": {
+    "from": "This is a one-time copy. After the import, the folder “{name}” on this computer has no link with “{vault}”, and changes made there won’t reach it.",
+    "text": "これは一度だけのコピーです。インポートした後、パソコンのフォルダ「{name}」は「{vault}」と連動せず、そこでの変更は「{vault}」に反映されません。"
+  },
+  "onceFile": {
+    "from": "This is a one-time copy. After the import, “{name}” on this computer has no link with “{vault}”, and changes made there won’t reach it.",
+    "text": "これは一度だけのコピーです。インポートした後、パソコンの「{name}」は「{vault}」と連動せず、そこでの変更は「{vault}」に反映されません。"
+  },
+  "onceSeveral": {
+    "from": "This is a one-time copy. After the import, the files and folders on this computer have no link with “{vault}”, and changes made there won’t reach it.",
+    "text": "これは一度だけのコピーです。インポートした後、パソコンのファイルとフォルダは「{vault}」と連動せず、そこでの変更は「{vault}」に反映されません。"
+  },
+  "import": {
+    "from": "Import",
+    "text": "インポート"
+  },
+  "running": {
+    "from": "Importing “{name}”",
+    "text": "「{name}」をインポート中"
+  },
+  "runningSeveral": {
+    "from": "Importing {count} items, “{name}” and more",
+    "text": "「{name}」など {count} 項目をインポート中"
+  },
+  "notesDone": {
+    "from": {
+      "one": "Imported {count} note into “{folder}”.",
+      "other": "Imported {count} notes into “{folder}”."
+    },
+    "text": {
+      "other": "{count} 件のノートを「{folder}」にインポートしました。"
+    }
+  },
+  "othersDone": {
+    "from": {
+      "one": "Imported {count} file into “{folder}”.",
+      "other": "Imported {count} files into “{folder}”."
+    },
+    "text": {
+      "other": "{count} 件のその他のファイルを「{folder}」にインポートしました。"
+    }
+  },
+  "bothDone": {
+    "from": "Imported into “{folder}”. Notes: {notes}, other files: {others}.",
+    "text": "ノート {notes} 件とその他のファイル {others} 件を「{folder}」にインポートしました。"
+  },
+  "allThere": {
+    "from": "“{folder}” already has these files, so nothing was imported.",
+    "text": "「{folder}」にはこれらのファイルがすでにあるため、何もインポートしていません。"
+  },
+  "nothing": {
+    "from": "There were no files to import.",
+    "text": "インポートできるファイルはありませんでした。"
+  },
+  "noteCopies": {
+    "from": {
+      "one": "{count} note has the name of one that was there but different content, so it was saved as “…{mark}”.",
+      "other": "{count} notes have the names of ones that were there but different content, so they were saved as “…{mark}”."
+    },
+    "text": {
+      "other": "{count} 件は既存のノートと同じ名前で内容が違うため、「…{mark}」として保存しました。"
+    }
+  },
+  "fileCopies": {
+    "from": {
+      "one": "{count} file has the name of one that was there but different content, so it was saved as “…{mark}”.",
+      "other": "{count} files have the names of ones that were there but different content, so they were saved as “…{mark}”."
+    },
+    "text": {
+      "other": "{count} 件は既存のファイルと同じ名前で内容が違うため、「…{mark}」として保存しました。"
+    }
+  },
+  "failed": {
+    "from": {
+      "one": "{count} file wasn’t imported.",
+      "other": "{count} files weren’t imported."
+    },
+    "text": {
+      "other": "{count} 件のファイルはインポートできませんでした。"
+    }
+  },
+  "tooLarge": {
+    "from": {
+      "one": "{count} file is over the {limit} limit and wasn’t imported:",
+      "other": "{count} files are over the {limit} limit and weren’t imported:"
+    },
+    "text": {
+      "other": "次の {count} 件のファイルは上限の {limit} を超えるため、インポートしていません："
+    }
+  },
+  "tooLargeEach": {
+    "from": {
+      "one": "{count} file is over the limit ({notes} for notes, {others} for other files) and wasn’t imported:",
+      "other": "{count} files are over the limit ({notes} for notes, {others} for other files) and weren’t imported:"
+    },
+    "text": {
+      "other": "次の {count} 件のファイルは上限（ノート {notes}、その他のファイル {others}）を超えるため、インポートしていません："
+    }
+  },
+  "tooLargeFile": {
+    "from": "{name} ({size})",
+    "text": "{name}（{size}）"
+  },
+  "moreFiles": {
+    "from": {
+      "one": "{count} more",
+      "other": "{count} more"
+    },
+    "text": {
+      "other": "ほかに {count} 件"
+    }
+  }
+}

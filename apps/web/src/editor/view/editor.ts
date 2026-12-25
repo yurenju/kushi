@@ -96,6 +96,8 @@ import {
   showLineMarks,
 } from "./render.ts";
 import { showTaskTags, tagOfLine, type TaskTag, TASK_TAG_CLASS } from "./task-tags.ts";
+import { editorMessages } from "./editor.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 export type EditorView = {
   /** The contenteditable element; it draws the note's lines (see `lineElementsOf`). */
@@ -327,6 +329,8 @@ export const mountEditor = (
 
   const container = document.createElement("div");
   container.className = "kushi-editor";
+  // What the offer to make a task says, which editor.css draws.
+  container.style.setProperty("--kushi-make-task", JSON.stringify(t(editorMessages.makeTask)));
   const element = document.createElement("div");
   element.className = "kushi-editor-text";
   element.contentEditable = "true";

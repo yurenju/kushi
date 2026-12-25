@@ -1,0 +1,26 @@
+{
+  "notSaved": {
+    "from": "“{name}” wasn’t saved.",
+    "text": "「{name}」沒有存進去。"
+  },
+  "noteTooLarge": {
+    "from": "“<open>{name}</open>” is over the {limit} limit and wasn’t saved. Delete some of it, and it will be saved.",
+    "text": "「<open>{name}</open>」超過 {limit} 的上限，沒有存進去。刪掉一些內容就會再存。"
+  },
+  "canvasTooLarge": {
+    "from": "“<open>{name}</open>” is over the {limit} limit and wasn’t saved. Remove some cards or undo the last changes, and it will be saved.",
+    "text": "「<open>{name}</open>」超過 {limit} 的上限，沒有存進去。移除一些卡片，或復原剛才的修改就會再存。"
+  },
+  "gone": {
+    "from": "“{name}” is no longer where it was. It may have been deleted or moved.",
+    "text": "「{name}」已經不在原來的位置，可能被刪除或移動了。"
+  },
+  "putBack": {
+    "from": "Put it back",
+    "text": "存回原處"
+  },
+  "keptBoth": {
+    "from": "“{name}” was changed elsewhere, and the new version is loaded. Your changes here are in “{copy}”.",
+    "text": "「{name}」在別的地方被改過，已載入新的版本。這裡的修改另存成「{copy}」。"
+  }
+}

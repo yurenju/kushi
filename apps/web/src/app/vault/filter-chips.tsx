@@ -6,9 +6,13 @@ import type {
   Subfolder,
 } from "@kushi/core/core/note-list/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
+import { noteListMessages } from "./note-list.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** What a chip stands for: a step of the path, 全部 included, or a folder to go down to. */
 type Chip = FilterPathSegment | Subfolder;
+
+const chipName = (chip: Chip): string => chip.name ?? t(noteListMessages.all);
 
 /** ← → Home End between the chips of a row. */
 const moveInRow = (event: KeyboardEvent<HTMLElement>): void => {
@@ -64,13 +68,13 @@ const ChipRow = (props: {
           <button
             type="button"
             className="filter-chip"
-            title={chip.name}
+            title={chipName(chip)}
             tabIndex={chip === tabStop ? 0 : -1}
             aria-current={chip === current ? "location" : undefined}
             onClick={() => props.onChoose(chip.folder)}
             onFocus={() => setFocused(chip)}
           >
-            {chip.name}
+            {chipName(chip)}
           </button>
         </li>
       ))}
@@ -104,7 +108,7 @@ export const FilterChips = (props: {
   };
   // In the phone layout the path is one row that scrolls: its end, where the list is now, is in view.
   // The count takes some of the row once it is there.
-  const pathShown = [count !== undefined, ...path.map((segment) => segment.name)].join("/");
+  const pathShown = [count !== undefined, ...path.map(chipName)].join("/");
   const scrolledFor = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     if (scrolledFor.current === pathShown) return;
@@ -131,8 +135,10 @@ export const FilterChips = (props: {
     >
       <div className="filter-chips-where">
         {/* First, for the path to flow around it as text does. */}
-        {count !== undefined && <p className="note-list-count">{count} 篇</p>}
-        <nav ref={pathRef} aria-label="目前所在">
+        {count !== undefined && (
+          <p className="note-list-count">{t(noteListMessages.count, { count })}</p>
+        )}
+        <nav ref={pathRef} aria-label={t(noteListMessages.path)}>
           <ChipRow
             as="ol"
             className="filter-chips-path"
@@ -148,7 +154,11 @@ export const FilterChips = (props: {
           key={current?.folder ?? ""}
           as="ul"
           className="filter-chips-subfolders"
-          label={current?.folder === undefined ? "第一層" : "往下一層"}
+          label={t(
+            current?.folder === undefined
+              ? noteListMessages.topFolders
+              : noteListMessages.subfolders,
+          )}
           chips={subfolders}
           onChoose={choose}
         />

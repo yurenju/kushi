@@ -1,0 +1,60 @@
+{
+  "tree": {
+    "from": "File tree",
+    "text": "ファイルツリー"
+  },
+  "unsynced": {
+    "from": "Not synced",
+    "text": "未同期"
+  },
+  "unsyncedWhy": {
+    "from": "Not synced: {reason}",
+    "text": "未同期：{reason}"
+  },
+  "gone": {
+    "from": "Folder not found",
+    "text": "フォルダが見つかりません"
+  },
+  "menu": {
+    "from": "Folder menu",
+    "text": "このフォルダのメニュー"
+  },
+  "folderNamed": {
+    "from": "{name}, folder",
+    "text": "{name}、フォルダ"
+  },
+  "contents": {
+    "from": "Folder contents",
+    "text": "フォルダの内容"
+  },
+  "empty": {
+    "from": "This folder is empty.",
+    "text": "このフォルダは空です。"
+  },
+  "caption": {
+    "from": "In {folder}",
+    "text": "{folder} の中"
+  },
+  "captionBack": {
+    "from": "In {folder}, back to {parent}",
+    "text": "{folder} の中、{parent} に戻る"
+  },
+  "moreFiles": {
+    "from": {
+      "one": "{count} more file",
+      "other": "{count} more files"
+    },
+    "text": {
+      "other": "ほかに {count} 件のファイル"
+    }
+  },
+  "moreNotes": {
+    "from": {
+      "one": "{count} more note",
+      "other": "{count} more notes"
+    },
+    "text": {
+      "other": "ほかに {count} 件のノート"
+    }
+  }
+}

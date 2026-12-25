@@ -1,16 +1,17 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { type NotePath, parseNotePath, type VaultEntry } from "@kushi/core/core/vault/index.ts";
-import { sizeLabel } from "@kushi/core/sync/index.ts";
 import {
   type PendingImport,
   previewImport,
   shownFolder,
-  sourceText,
+  sourceOf,
   summaryOf,
 } from "./importing.ts";
 import { useBackCloses } from "../shell/back-closes.ts";
-
-const counted = (count: number): string => count.toLocaleString("zh-TW");
+import { sizeLabel } from "../size-text.ts";
+import { commonMessages } from "../common.messages.ts";
+import { importingMessages } from "./importing.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** Every folder of the vault, at every level, in the order the tree shows them. */
 const foldersIn = (entries: readonly VaultEntry[]): NotePath[] =>
@@ -18,17 +19,24 @@ const foldersIn = (entries: readonly VaultEntry[]): NotePath[] =>
     entry.kind === "folder" ? [entry.path, ...foldersIn(entry.children)] : [],
   );
 
-/** What stays on the computer, in the sentence about the one-time copy. */
-const leftBehindText = (pending: PendingImport): string => {
-  const [first] = pending.dropped.source;
-  if (pending.dropped.source.length > 1 || first === undefined) return "這些檔案和目錄";
-  return first.kind === "folder" ? `「${first.name}」目錄` : `「${first.name}」`;
+const titleText = (pending: PendingImport, vault: string): string => {
+  const { name, count } = sourceOf(pending);
+  return count === 1
+    ? t(importingMessages.title, { name, vault })
+    : t(importingMessages.titleSeveral, { name, count, vault });
 };
 
 /** The sentence saying an import is a one-time copy (#184: 匯入 is never 同步). */
-const oneTimeCopyText = (pending: PendingImport, vaultName: string): string =>
-  `這是一次性的複製。匯入之後，電腦上的${leftBehindText(pending)}不會再跟「${vaultName}」連動，` +
-  `在那裡的修改不會進到「${vaultName}」。`;
+const oneTimeCopyText = (pending: PendingImport, vault: string): string => {
+  const [first] = pending.dropped.source;
+  if (pending.dropped.source.length > 1 || first === undefined) {
+    return t(importingMessages.onceSeveral, { vault });
+  }
+  return t(first.kind === "folder" ? importingMessages.onceFolder : importingMessages.onceFile, {
+    name: first.name,
+    vault,
+  });
+};
 
 type ImportDialogProps = {
   /** The drop waiting for its confirmation; undefined while the dialog is closed. */
@@ -95,11 +103,11 @@ export const ImportDialog = (props: ImportDialogProps) => {
       {pending !== undefined && summary !== undefined && (
         <>
           <h1 id={`${ids}-title`} className="dialog-title">
-            把{sourceText(pending)}匯入「{props.vaultName}」？
+            {titleText(pending, props.vaultName)}
           </h1>
           <dl className="import-dialog-facts">
             <div>
-              <dt id={`${ids}-where`}>放到</dt>
+              <dt id={`${ids}-where`}>{t(importingMessages.where)}</dt>
               <dd>
                 {changing ? (
                   <select
@@ -126,41 +134,41 @@ export const ImportDialog = (props: ImportDialogProps) => {
                       className="import-dialog-change"
                       onClick={() => setChanging(true)}
                     >
-                      更改
+                      {t(importingMessages.change)}
                     </button>
                   </>
                 )}
               </dd>
             </div>
             <div>
-              <dt>筆記</dt>
-              <dd>{counted(summary.notes)} 篇</dd>
+              <dt>{t(importingMessages.notes)}</dt>
+              <dd>{t(importingMessages.noteCount, { count: summary.notes })}</dd>
             </div>
             <div>
-              <dt>其他檔案</dt>
-              <dd>{counted(summary.others)} 個</dd>
+              <dt>{t(importingMessages.others)}</dt>
+              <dd>{t(importingMessages.fileCount, { count: summary.others })}</dd>
             </div>
             <div>
-              <dt>總大小</dt>
+              <dt>{t(importingMessages.size)}</dt>
               <dd>{sizeLabel(summary.bytes)}</dd>
             </div>
             {summary.leftOut > 0 && (
               <div>
-                <dt>不匯入</dt>
-                <dd>{counted(summary.leftOut)} 個</dd>
+                <dt>{t(importingMessages.leftOut)}</dt>
+                <dd>{t(importingMessages.fileCount, { count: summary.leftOut })}</dd>
               </div>
             )}
           </dl>
           {summary.leftOut > 0 && (
-            <p className="import-dialog-left-out">{summary.leftOutNames.join("　")}</p>
+            <p className="import-dialog-left-out">{summary.leftOutNames.join("\u3000")}</p>
           )}
           <p className="dialog-text">{oneTimeCopyText(pending, props.vaultName)}</p>
           <div className="dialog-actions">
             <button type="button" className="button" onClick={() => end(false)}>
-              取消
+              {t(commonMessages.cancel)}
             </button>
             <button type="button" className="button button-primary" onClick={() => end(true)}>
-              匯入
+              {t(importingMessages.import)}
             </button>
           </div>
         </>

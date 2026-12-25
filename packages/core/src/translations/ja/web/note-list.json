@@ -1,0 +1,105 @@
+{
+  "label": {
+    "from": "Note list",
+    "text": "ノート一覧"
+  },
+  "today": {
+    "from": "Today",
+    "text": "今日"
+  },
+  "yesterday": {
+    "from": "Yesterday",
+    "text": "昨日"
+  },
+  "past7Days": {
+    "from": "Past 7 days",
+    "text": "過去 7 日間"
+  },
+  "thisMonth": {
+    "from": "This month",
+    "text": "今月"
+  },
+  "thisYear": {
+    "from": "This year",
+    "text": "今年"
+  },
+  "earlier": {
+    "from": "Earlier",
+    "text": "それ以前"
+  },
+  "modifiedNow": {
+    "from": "Just now",
+    "text": "たった今"
+  },
+  "modifiedMinutes": {
+    "from": {
+      "one": "{count} min ago",
+      "other": "{count} min ago"
+    },
+    "text": {
+      "other": "{count} 分前"
+    }
+  },
+  "modifiedHours": {
+    "from": {
+      "one": "{count} hr ago",
+      "other": "{count} hr ago"
+    },
+    "text": {
+      "other": "{count} 時間前"
+    }
+  },
+  "modifiedYesterday": {
+    "from": "Yesterday",
+    "text": "昨日"
+  },
+  "listing": {
+    "from": "Listing notes…",
+    "text": "ノートを読み込んでいます…"
+  },
+  "cannotList": {
+    "from": "Can’t list the notes.",
+    "text": "ノートを読み込めません。"
+  },
+  "none": {
+    "from": "No notes yet.",
+    "text": "ノートはまだありません。"
+  },
+  "noneHere": {
+    "from": "No notes here.",
+    "text": "ここにノートはありません。"
+  },
+  "notDownloaded": {
+    "from": "Not downloaded yet",
+    "text": "未ダウンロード"
+  },
+  "noText": {
+    "from": "No text",
+    "text": "本文なし"
+  },
+  "count": {
+    "from": {
+      "one": "{count} note",
+      "other": "{count} notes"
+    },
+    "text": {
+      "other": "{count} 件"
+    }
+  },
+  "all": {
+    "from": "All",
+    "text": "すべて"
+  },
+  "path": {
+    "from": "Current folder",
+    "text": "現在のフォルダ"
+  },
+  "topFolders": {
+    "from": "Top-level folders",
+    "text": "最上位のフォルダ"
+  },
+  "subfolders": {
+    "from": "Subfolders",
+    "text": "サブフォルダ"
+  }
+}

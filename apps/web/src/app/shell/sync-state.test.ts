@@ -77,7 +77,7 @@ describe("the sync status", () => {
   });
 
   test("while importing, is 匯入中 with how far it has come, over syncing but not over offline", () => {
-    const importing = { source: "「筆記」", done: 1206, total: 4826 };
+    const importing = { source: { name: "筆記", count: 1 }, done: 1206, total: 4826 };
     expect(shown(remote({ syncing: true }), importing)).toEqual(["匯入中 24%", "quiet"]);
     expect(shown(remote({}), { ...importing, done: 0, total: 0 })).toEqual(["匯入中 0%", "quiet"]);
     expect(shown(remote({ online: false }), importing)).toEqual(["離線", "warn"]);

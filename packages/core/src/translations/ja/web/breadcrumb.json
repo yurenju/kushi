@@ -1,0 +1,22 @@
+{
+  "label": {
+    "from": "Breadcrumb",
+    "text": "パンくずリスト"
+  },
+  "openMenu": {
+    "from": "Open the menu of “{folder}”",
+    "text": "「{folder}」のメニューを開く"
+  },
+  "menu": {
+    "from": "Menu of “{folder}”",
+    "text": "「{folder}」のメニュー"
+  },
+  "activity": {
+    "from": "Activity log",
+    "text": "アクティビティ"
+  },
+  "tasks": {
+    "from": "Tasks",
+    "text": "タスク"
+  }
+}

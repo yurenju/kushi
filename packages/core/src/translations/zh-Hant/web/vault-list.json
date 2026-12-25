@@ -1,0 +1,145 @@
+{
+  "pickAFolder": {
+    "from": "Choose a folder of Markdown files as your vault.",
+    "text": "選一個裝 Markdown 檔案的目錄當作筆記庫。"
+  },
+  "signInFirst": {
+    "from": "Sign in to your Kushi server to open a vault there.",
+    "text": "登入你的 Kushi 伺服器，打開那裡的筆記庫。"
+  },
+  "cannotOpenFolders": {
+    "from": "This browser can’t open folders on this computer. Use Chrome or Edge instead.",
+    "text": "這個瀏覽器不能開啟電腦上的目錄。請改用 Chrome 或 Edge。"
+  },
+  "folders": {
+    "from": "Folders on this computer",
+    "text": "這台電腦上的目錄"
+  },
+  "openFolder": {
+    "from": "Open a folder on this computer",
+    "text": "開啟電腦上的目錄"
+  },
+  "createOnServer": {
+    "from": "Create a vault on the server…",
+    "text": "在伺服器建立筆記庫…"
+  },
+  "connect": {
+    "from": "Connect to a Kushi server",
+    "text": "連到 Kushi 伺服器"
+  },
+  "signedIn": {
+    "from": "Signed in",
+    "text": "已登入"
+  },
+  "noVaults": {
+    "from": "{server} has no vaults yet.",
+    "text": "{server} 上還沒有筆記庫。"
+  },
+  "signIn": {
+    "from": "Sign in",
+    "text": "登入"
+  },
+  "more": {
+    "from": "More",
+    "text": "更多"
+  },
+  "open": {
+    "from": "Open",
+    "text": "打開"
+  },
+  "offlineAccess": {
+    "from": "Offline access…",
+    "text": "離線存取…"
+  },
+  "folderGone": {
+    "from": "Can’t find the folder “{folder}” on this computer. It may have been deleted or moved.",
+    "text": "找不到電腦上的「{folder}」目錄，可能已經被刪除或搬走。"
+  },
+  "local": {
+    "from": "Local mode",
+    "text": "本機模式"
+  },
+  "keepsOpened": {
+    "from": "Keeps only notes you’ve opened",
+    "text": "只存看過的筆記"
+  },
+  "keepsAll": {
+    "from": "Keeps all notes in the browser",
+    "text": "瀏覽器裡存全部筆記"
+  },
+  "syncsToFolder": {
+    "from": "Syncs to a folder on this computer",
+    "text": "同步到電腦上的目錄"
+  },
+  "syncsTo": {
+    "from": "Syncs to the folder “{folder}” on this computer",
+    "text": "同步到電腦上的「{folder}」目錄"
+  },
+  "syncsToNow": {
+    "from": "Syncs to the folder “{folder}” on this computer · synced just now",
+    "text": "同步到電腦上的「{folder}」目錄 · 剛剛同步"
+  },
+  "syncsToMinutes": {
+    "from": {
+      "one": "Syncs to the folder “{folder}” on this computer · synced {count} minute ago",
+      "other": "Syncs to the folder “{folder}” on this computer · synced {count} minutes ago"
+    },
+    "text": {
+      "other": "同步到電腦上的「{folder}」目錄 · {count} 分鐘前同步"
+    }
+  },
+  "syncsToHours": {
+    "from": {
+      "one": "Syncs to the folder “{folder}” on this computer · synced {count} hour ago",
+      "other": "Syncs to the folder “{folder}” on this computer · synced {count} hours ago"
+    },
+    "text": {
+      "other": "同步到電腦上的「{folder}」目錄 · {count} 小時前同步"
+    }
+  },
+  "syncsToDays": {
+    "from": {
+      "one": "Syncs to the folder “{folder}” on this computer · synced {count} day ago",
+      "other": "Syncs to the folder “{folder}” on this computer · synced {count} days ago"
+    },
+    "text": {
+      "other": "同步到電腦上的「{folder}」目錄 · {count} 天前同步"
+    }
+  },
+  "address": {
+    "from": "Server address",
+    "text": "伺服器網址"
+  },
+  "vaultName": {
+    "from": "Vault name",
+    "text": "筆記庫名稱"
+  },
+  "create": {
+    "from": "Create vault",
+    "text": "建立筆記庫"
+  },
+  "notCreated": {
+    "from": "Couldn’t create this vault. There may already be one with that name.",
+    "text": "建立不了這個筆記庫，可能已經有同名的筆記庫。"
+  },
+  "outdatedServer": {
+    "from": "Update your Kushi server: {server} runs an older version than this Kushi.",
+    "text": "請更新你的 Kushi 伺服器：{server} 的版本比這個 Kushi 舊。"
+  },
+  "outdatedApp": {
+    "from": "{server} runs a newer version than this Kushi. Reload the page to update Kushi.",
+    "text": "{server} 的版本比這個 Kushi 新，請重新整理頁面更新 Kushi。"
+  },
+  "unreachable": {
+    "from": "Can’t reach the Kushi server {server}.",
+    "text": "連不上 Kushi 伺服器 {server}。"
+  },
+  "signedOut": {
+    "from": "Sign in again to keep using the vaults on {server}.",
+    "text": "要繼續使用 {server} 上的筆記庫，請重新登入。"
+  },
+  "invalidAddress": {
+    "from": "This isn’t a server’s address.",
+    "text": "這不是伺服器的網址。"
+  }
+}

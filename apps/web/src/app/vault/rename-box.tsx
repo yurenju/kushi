@@ -2,14 +2,16 @@ import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
 import { checkEntryName, type NameProblem, splitExtension } from "@kushi/core/core/vault/index.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
 import { useInPlaceBox } from "../shell/in-place-box.ts";
+import { namingMessages } from "./naming.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** What a name box (TextField in docs/design-system.md) says about a name it cannot take. */
 export const problemText = (problem: NameProblem): string =>
   match(problem, {
-    BlankName: (): string => "名稱不能是空白。",
-    NameWithSlash: () => "名稱不能有「/」或「\\」。",
-    DotName: () => "名稱不能以「.」開頭。",
-    NameTaken: ({ taken }) => `這個目錄裡已經有「${taken}」。`,
+    BlankName: (): string => t(namingMessages.blank),
+    NameWithSlash: () => t(namingMessages.slashes),
+    DotName: () => t(namingMessages.dot),
+    NameTaken: ({ taken }) => t(namingMessages.takenHere, { name: taken }),
   });
 
 type RenameBoxProps = {
@@ -82,7 +84,7 @@ export const RenameBox = (props: RenameBoxProps) => {
       <input
         ref={box}
         className="file-tree-rename-box"
-        aria-label="新的名稱"
+        aria-label={t(namingMessages.newName)}
         aria-invalid={problem !== undefined}
         aria-describedby={problem === undefined ? undefined : messageId}
         value={value}

@@ -49,7 +49,7 @@ import {
   toCanvas,
   type View,
 } from "@kushi/core/core/canvas/index.ts";
-import { type CommandName, commandTitle, shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
+import { type CommandName, shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
 import { withTaskToggled } from "@kushi/core/editor/core/index.ts";
 import { imageMimeTypeOf, type NotePath, parseNotePath } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
@@ -107,6 +107,7 @@ import { LabelBox } from "./label-box.tsx";
 import { newId } from "./new-id.ts";
 import { usePasteImages } from "./paste-images.ts";
 import { pixelsOf } from "./picture.ts";
+import { commandMenuTitle } from "../shell/command-title.ts";
 
 /**
  * What is drawn of the canvas, where it lies on it. Moving and zooming only
@@ -876,13 +877,13 @@ const ZoomLevel = ({ zoom }: { readonly zoom: number }) => {
   );
 };
 
-/** A button of the zoom bar, named as its command is, without 「白板：」. */
+/** A button of the zoom bar, named as a menu names its command. */
 const ZoomButton = (props: {
   readonly command: CommandName;
   readonly onPress: (event: Modified) => void;
   readonly children: ReactNode;
 }) => {
-  const name = commandTitle(props.command).replace("白板：", "");
+  const name = commandMenuTitle(props.command);
   return (
     <button
       type="button"

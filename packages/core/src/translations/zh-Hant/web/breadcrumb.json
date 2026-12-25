@@ -1,0 +1,22 @@
+{
+  "label": {
+    "from": "Breadcrumb",
+    "text": "麵包屑"
+  },
+  "openMenu": {
+    "from": "Open the menu of “{folder}”",
+    "text": "打開{folder}的選單"
+  },
+  "menu": {
+    "from": "Menu of “{folder}”",
+    "text": "{folder}的選單"
+  },
+  "activity": {
+    "from": "Activity log",
+    "text": "活動紀錄"
+  },
+  "tasks": {
+    "from": "Tasks",
+    "text": "任務"
+  }
+}

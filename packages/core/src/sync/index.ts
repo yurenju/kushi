@@ -161,6 +161,6 @@ export {
   MAX_UNHASHED_UPLOAD_BYTES,
   SIZE_LIMITS,
   type SizeLimits,
-  sizeLabel,
-  tooLargeLabel,
+  inSizeUnit,
+  type SizeInUnit,
 } from "./limits.ts";

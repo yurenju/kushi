@@ -1,0 +1,103 @@
+import { defineMessages } from "@kushi/core/lib/i18n/index.ts";
+
+/** What the command palette calls each command, by its name in the registry (`@kushi/core/core/keyboard`): people find a command by these words. Ends in … when it asks for more first. */
+export const commandMessages = defineMessages("commands", {
+  toggleSidebar: { about: "Command: opens or closes the sidebar", en: "Toggle sidebar" },
+  quickSwitcher: {
+    about: "Command: opens the box that finds a note by its name",
+    en: "Quick switcher…",
+  },
+  commandPalette: {
+    about: "Command: opens the box that lists these commands",
+    en: "Command palette",
+  },
+  newNote: { about: "Command: makes an empty note and opens it", en: "New note" },
+  newCanvas: { about: "Command: makes an empty canvas and opens it", en: "New canvas" },
+  newTask: { about: "Command: opens a box to type a new task in", en: "New task" },
+  today: { about: "Command: opens today’s daily note", en: "Today" },
+  tasks: { about: "Command: opens the page with all tasks", en: "Tasks" },
+  offlineAccess: {
+    about: "Command: opens the dialog that chooses how much of the vault this device keeps",
+    en: "Offline access…",
+  },
+  activityLog: {
+    about: "Command: opens the page that lists what was changed in the vault, and by whom",
+    en: "Activity log",
+  },
+  switchVault: { about: "Command: shows the list of vaults", en: "Switch vault…" },
+  markProblem: {
+    about:
+      "Command: opens the dialog that marks in the diagnostic log that something went wrong just now",
+    en: "Mark a problem…",
+  },
+  settings: { about: "Command: opens the settings page", en: "Settings" },
+  toggleTheme: {
+    about: "Command: switches between the dark and the light appearance",
+    en: "Dark mode",
+  },
+  version: {
+    about: "Command: shows the version of Kushi, and looks for a newer one",
+    en: "Version",
+  },
+  renameNote: { about: "Command: renames the open note", en: "Rename" },
+  moveNote: { about: "Command: asks for the folder to move the open note to", en: "Move to…" },
+  lineTask: {
+    about:
+      "Command: makes a task of the checkbox the caret is on, or changes the day of the task there",
+    en: "Make a task or reschedule…",
+  },
+  findCard: {
+    about: "Command, only on a canvas: opens a box to find a card by its name",
+    en: "Canvas: find a card…",
+  },
+  addNote: {
+    about: "Command, only on a canvas: asks for a note to put on it",
+    en: "Canvas: add a note…",
+  },
+  addTextCard: {
+    about: "Command, only on a canvas: puts an empty card of text on it",
+    en: "Canvas: new text card",
+  },
+  addGroup: {
+    about: "Command, only on a canvas: puts an empty group on it, a frame around cards",
+    en: "Canvas: new group",
+  },
+  connectSelected: {
+    about: "Command, only on a canvas: draws a line between the two cards selected",
+    en: "Canvas: connect the two selected cards",
+  },
+  groupSelected: {
+    about: "Command, only on a canvas: puts a group around what is selected",
+    en: "Canvas: group the selection",
+  },
+  selectionMenu: {
+    about: "Command, only on a canvas: opens the menu of what is selected",
+    en: "Canvas: open the menu of the selection",
+  },
+  print: { about: "Command: prints the open page", en: "Print…" },
+  showShortcuts: { about: "Command: lists the keyboard shortcuts", en: "Keyboard shortcuts" },
+  undo: { about: "Command: takes the last change back", en: "Undo" },
+  redo: { about: "Command: makes the change taken back again", en: "Redo" },
+  selectAll: {
+    about: "Command: selects everything in the note or on the canvas",
+    en: "Select all",
+  },
+  renameEntry: {
+    about: "Command, only in the file tree: renames the file or folder with the focus",
+    en: "File tree: rename",
+  },
+  deleteEntry: {
+    about: "Command, only in the file tree: deletes the file or folder with the focus",
+    en: "File tree: delete",
+  },
+  removeFromCanvas: {
+    about: "Command, only on a canvas: takes what is selected off it; the notes stay in the vault",
+    en: "Canvas: remove from the canvas",
+  },
+  zoomIn: { about: "Command, only on a canvas", en: "Canvas: zoom in" },
+  zoomOut: { about: "Command, only on a canvas", en: "Canvas: zoom out" },
+  zoomToFit: {
+    about: "Command, only on a canvas: zooms so that all of it is in sight",
+    en: "Canvas: show everything",
+  },
+});

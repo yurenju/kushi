@@ -12,10 +12,8 @@ export { findCommands, type FoundCommand } from "./command-search.ts";
 export {
   type Command,
   commandNames,
-  commandMenuTitle,
   type CommandName,
   commands,
-  commandTitle,
   shortcutOf,
   commandShortcuts,
 } from "./commands.ts";

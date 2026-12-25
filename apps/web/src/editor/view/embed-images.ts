@@ -14,6 +14,9 @@ import { type AsyncResult, fromPromise, match } from "@kushi/core/lib/result/ind
 import type { Embed, ImageSize } from "@kushi/core/editor/core/index.ts";
 import type { LinkFiles } from "./link-suggestions.ts";
 import { embedOfFigure, FIGURE_CLASS } from "./render.ts";
+import { type Message } from "@kushi/core/lib/i18n/index.ts";
+import { editorMessages } from "./editor.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** The image is on a server that cannot be reached now, and this device has not kept it. */
 export class ImageOffline {
@@ -98,10 +101,10 @@ const sizeImage = (image: HTMLImageElement, embed: Embed) => {
 /** Why a figure shows a box rather than its image. */
 type Failure = "missing" | "offline" | "unloadable";
 
-const FAILURE_TEXT: Readonly<Record<Failure, string>> = {
-  missing: "找不到",
-  offline: "離線時無法顯示",
-  unloadable: "無法載入",
+const FAILURES: Readonly<Record<Failure, Message<"file">>> = {
+  missing: editorMessages.imageMissing,
+  offline: editorMessages.imageOffline,
+  unloadable: editorMessages.imageUnloadable,
 };
 
 /**
@@ -246,7 +249,7 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
   const showFailure = (figure: HTMLElement, embed: Embed, failure: Failure) => {
     const box = document.createElement("span");
     box.className = FIGURE_FAILED_CLASS;
-    box.append(`${FAILURE_TEXT[failure]} ${nameShownFor(embed)}`);
+    box.append(t(FAILURES[failure], { file: nameShownFor(embed) }));
     figure.removeAttribute("style");
     figure.replaceChildren(box);
   };

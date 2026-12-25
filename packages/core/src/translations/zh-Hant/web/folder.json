@@ -1,0 +1,60 @@
+{
+  "tree": {
+    "from": "File tree",
+    "text": "目錄樹"
+  },
+  "unsynced": {
+    "from": "Not synced",
+    "text": "沒同步"
+  },
+  "unsyncedWhy": {
+    "from": "Not synced: {reason}",
+    "text": "沒同步：{reason}"
+  },
+  "gone": {
+    "from": "Folder not found",
+    "text": "找不到目錄"
+  },
+  "menu": {
+    "from": "Folder menu",
+    "text": "這個目錄的選單"
+  },
+  "folderNamed": {
+    "from": "{name}, folder",
+    "text": "{name}，目錄"
+  },
+  "contents": {
+    "from": "Folder contents",
+    "text": "目錄的內容"
+  },
+  "empty": {
+    "from": "This folder is empty.",
+    "text": "這裡是空的。"
+  },
+  "caption": {
+    "from": "In {folder}",
+    "text": "{folder}裡"
+  },
+  "captionBack": {
+    "from": "In {folder}, back to {parent}",
+    "text": "{folder}裡，退回{parent}"
+  },
+  "moreFiles": {
+    "from": {
+      "one": "{count} more file",
+      "other": "{count} more files"
+    },
+    "text": {
+      "other": "還有 {count} 個檔案"
+    }
+  },
+  "moreNotes": {
+    "from": {
+      "one": "{count} more note",
+      "other": "{count} more notes"
+    },
+    "text": {
+      "other": "還有 {count} 篇"
+    }
+  }
+}

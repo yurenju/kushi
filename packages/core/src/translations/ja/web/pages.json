@@ -1,0 +1,42 @@
+{
+  "notFound": {
+    "from": "Page not found",
+    "text": "ページが見つかりません"
+  },
+  "home": {
+    "from": "Go to the home page",
+    "text": "ホームに戻る"
+  },
+  "noteNotFound": {
+    "from": "Note not found",
+    "text": "ノートが見つかりません"
+  },
+  "noteUnreadable": {
+    "from": "Can’t open this note.",
+    "text": "このノートを開けません。"
+  },
+  "pickANote": {
+    "from": "Choose a note on the left.",
+    "text": "左からノートを選んでください。"
+  },
+  "newTaskNeedsVault": {
+    "from": "Open a vault first to add a task.",
+    "text": "タスクを追加するには、先に保管庫を開いてください。"
+  },
+  "todayNeedsVault": {
+    "from": "Open a vault first to open today’s note.",
+    "text": "今日のノートを開くには、先に保管庫を開いてください。"
+  },
+  "linkTooEarly": {
+    "from": "Still listing the files of the vault. Click again in a moment.",
+    "text": "保管庫のファイルを読み込んでいます。少し待ってからもう一度クリックしてください。"
+  },
+  "linkNotFound": {
+    "from": "Can’t find the note “{note}”.",
+    "text": "ノート「{note}」が見つかりません。"
+  },
+  "linkNotANote": {
+    "from": "“{file}” isn’t a note, so it can’t be opened here.",
+    "text": "「{file}」はノートではないため、ここでは開けません。"
+  }
+}

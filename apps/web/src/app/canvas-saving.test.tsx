@@ -368,7 +368,7 @@ describe("a note on it renamed in Kushi while it can hold no change", () => {
     comeBack();
     await expect.element(page.getByText("讀不懂這個白板。")).toBeVisible();
     await renameTea(vault);
-    await expect.element(page.getByText(/這 1 個白板的連結沒有更新/)).toBeVisible();
+    await expect.element(page.getByText(/這 1 個 Canvas 的連結沒有更新/)).toBeVisible();
     clock.advance(60_000);
     await expect.poll(asksToConfirmLeaving).toBe(false);
     expect(writes).toEqual([]);
@@ -386,7 +386,7 @@ describe("a note on it renamed in Kushi while it can hold no change", () => {
     const { vault, clock, file } = await open(boardOf(LIMIT + 100, 0));
     await renameTea(vault);
     await expect.poll(() => file()).toBe(boardOf(LIMIT + 100, 0, RED));
-    await expect.element(page.getByText("更新了 1 個白板的連結。")).toBeVisible();
+    await expect.element(page.getByText("更新了 1 個 Canvas 的連結。")).toBeVisible();
     await expect.poll(() => canvasSnapshot().cards.map(({ name }) => name)).toContain("紅茶");
     clock.advance(60_000);
     expect(canvasSnapshot()).toMatchObject({ allowed: "none", unsaved: false });
@@ -415,7 +415,7 @@ describe("a note on it renamed in Kushi while it can hold no change", () => {
     clock.advance(3000);
     await expect.poll(() => canvasSnapshot().allowed).toBe("less");
     await renameTea(vault);
-    await expect.element(page.getByText(/這 1 個白板的連結沒有更新/)).toBeVisible();
+    await expect.element(page.getByText(/這 1 個 Canvas 的連結沒有更新/)).toBeVisible();
     expect(file()).toBe(boardOf(LIMIT, 0));
     expect(canvasSnapshot()).toMatchObject({ allowed: "less", unsaved: true });
     const { x, y } = middleOf("甲");

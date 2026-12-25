@@ -1,0 +1,83 @@
+{
+  "stopTitle": {
+    "from": "Stop syncing to the folder “{folder}” on this computer?",
+    "text": "停止同步電腦上的「{folder}」目錄？"
+  },
+  "stopUnsent": {
+    "from": {
+      "one": "Offline, and changes in {count} note haven’t reached the server. If you stop now, they stay only in the folder on this computer.",
+      "other": "Offline, and changes in {count} notes haven’t reached the server. If you stop now, they stay only in the folder on this computer."
+    },
+    "text": {
+      "other": "離線中，有 {count} 篇筆記的修改還沒送到伺服器。現在停止，這些修改只留在電腦上的目錄裡。"
+    }
+  },
+  "stopText": {
+    "from": "The files in the folder stay on this computer, but no longer sync with the server. “{vault}” on the server is not affected. This device changes to “{access}”.",
+    "text": "目錄裡的檔案留在這台電腦上，不再跟伺服器連動。伺服器上的「{vault}」不受影響，這台裝置之後改成「{access}」。"
+  },
+  "stop": {
+    "from": "Stop syncing",
+    "text": "停止同步"
+  },
+  "stopAnyway": {
+    "from": "Stop syncing anyway",
+    "text": "仍然停止同步"
+  },
+  "stopFailed": {
+    "from": "Can’t delete .kushi/local/ in the folder “{folder}” on this computer. It is still syncing.",
+    "text": "沒辦法刪掉電腦上的「{folder}」目錄裡的 .kushi/local/，還在同步。"
+  },
+  "cannotUse": {
+    "from": "Can’t use this folder on this computer.",
+    "text": "沒辦法使用這個電腦上的目錄。"
+  },
+  "uploadTitle": {
+    "from": "Sync the folder “{folder}” with “{vault}”?",
+    "text": "把「{folder}」目錄和「{vault}」同步？"
+  },
+  "uploadText": {
+    "from": "“{vault}” is empty now. The files in the folder (notes: {notes}, other files: {others}) will be uploaded to it, and from then on the two stay in sync.",
+    "text": "「{vault}」現在是空的。目錄裡的 {notes} 篇筆記和 {others} 個其他檔案會上傳到「{vault}」，之後這個目錄和「{vault}」保持同步。"
+  },
+  "rulesThere": {
+    "from": "Files that match the rules in the folder’s .kushi/ignore are not uploaded.",
+    "text": "規則在目錄裡的 .kushi/ignore，符合規則的檔案不上傳。"
+  },
+  "rulesMade": {
+    "from": "Rules for what not to upload will be written to the folder’s .kushi/ignore.",
+    "text": "規則寫進目錄裡的 .kushi/ignore，符合規則的檔案不上傳。"
+  },
+  "leftOutRulesThere": {
+    "from": "Not uploaded: {names}. The rules are in the folder’s .kushi/ignore.",
+    "text": "不上傳：{names}，規則在目錄裡的 .kushi/ignore。"
+  },
+  "leftOutRulesMade": {
+    "from": "Not uploaded: {names}. The rules will be written to the folder’s .kushi/ignore.",
+    "text": "不上傳：{names}，規則寫進目錄裡的 .kushi/ignore。"
+  },
+  "manyLeftOutRulesThere": {
+    "from": "Not uploaded: {count} items, among them {names}. The rules are in the folder’s .kushi/ignore.",
+    "text": "不上傳：{names} 等 {count} 項，規則在目錄裡的 .kushi/ignore。"
+  },
+  "manyLeftOutRulesMade": {
+    "from": "Not uploaded: {count} items, among them {names}. The rules will be written to the folder’s .kushi/ignore.",
+    "text": "不上傳：{names} 等 {count} 項，規則寫進目錄裡的 .kushi/ignore。"
+  },
+  "upload": {
+    "from": "Upload and sync",
+    "text": "上傳並同步"
+  },
+  "refusedTitle": {
+    "from": "Can’t sync “{folder}” with “{vault}”",
+    "text": "不能把「{folder}」和「{vault}」同步"
+  },
+  "refusedText": {
+    "from": "Both “{folder}” and “{vault}” already have files. Choose an empty folder. To put the files of “{folder}” into “{vault}”, drag it onto the sidebar to import it.",
+    "text": "「{folder}」和「{vault}」都已經有檔案。請選一個空目錄；要把「{folder}」裡的檔案放進「{vault}」，請把它拖到側欄上匯入。"
+  },
+  "pickOther": {
+    "from": "Choose another folder…",
+    "text": "選其他目錄…"
+  }
+}

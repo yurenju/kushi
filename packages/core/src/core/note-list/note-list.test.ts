@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { childPath, filesIn, foldersIn, type NotePath, type VaultEntry } from "../vault/index.ts";
-import { noteList, type NoteListFile } from "./index.ts";
+import { type ModifiedTime, noteList, type NoteListFile } from "./index.ts";
 
 /** Thursday 10 December 2026, 15:30 local time. */
 const NOW = new Date(2026, 11, 10, 15, 30);
@@ -75,12 +75,12 @@ describe("the groups", () => {
         file("今天.md", new Date(2026, 11, 10, 8, 0)),
       ]),
     ).toEqual([
-      ["今天", ["今天.md"]],
-      ["昨天", ["昨天.md"]],
-      ["過去 7 天", ["這週.md"]],
-      ["本月", ["本月.md"]],
-      ["今年", ["今年.md"]],
-      ["更早", ["更早.md"]],
+      ["today", ["今天.md"]],
+      ["yesterday", ["昨天.md"]],
+      ["past7Days", ["這週.md"]],
+      ["thisMonth", ["本月.md"]],
+      ["thisYear", ["今年.md"]],
+      ["earlier", ["更早.md"]],
     ]);
   });
 
@@ -92,8 +92,8 @@ describe("the groups", () => {
         file("圖.png", new Date(2026, 11, 8)),
       ]),
     ).toEqual([
-      ["今天", ["a.md"]],
-      ["更早", ["b.md"]],
+      ["today", ["a.md"]],
+      ["earlier", ["b.md"]],
     ]);
     expect(groupsOf([])).toEqual([]);
   });
@@ -104,20 +104,20 @@ describe("the groups", () => {
       file("後.md", new Date(2026, 11, 10, 0, 0)),
     ];
     expect(groupsOf(files, new Date(2026, 11, 10, 23, 59, 59, 999))).toEqual([
-      ["今天", ["後.md"]],
-      ["昨天", ["前.md"]],
+      ["today", ["後.md"]],
+      ["yesterday", ["前.md"]],
     ]);
     expect(groupsOf(files, new Date(2026, 11, 11, 0, 0))).toEqual([
-      ["昨天", ["後.md"]],
-      ["過去 7 天", ["前.md"]],
+      ["yesterday", ["後.md"]],
+      ["past7Days", ["前.md"]],
     ]);
   });
 
   test("yesterday on the 1st of a month or a year is the last day of the one before", () => {
     const files = [file("除夕.md", new Date(2026, 11, 31, 0, 0))];
-    expect(groupsOf(files, new Date(2027, 0, 1, 9, 0))).toEqual([["昨天", ["除夕.md"]]]);
+    expect(groupsOf(files, new Date(2027, 0, 1, 9, 0))).toEqual([["yesterday", ["除夕.md"]]]);
     const monthEnd = [file("月底.md", new Date(2026, 10, 30, 0, 0))];
-    expect(groupsOf(monthEnd, new Date(2026, 11, 1, 9, 0))).toEqual([["昨天", ["月底.md"]]]);
+    expect(groupsOf(monthEnd, new Date(2026, 11, 1, 9, 0))).toEqual([["yesterday", ["月底.md"]]]);
   });
 
   test("the past 7 days are the 7 calendar days before today, whatever the time now", () => {
@@ -127,8 +127,8 @@ describe("the groups", () => {
     ];
     for (const now of [new Date(2026, 11, 20, 0, 0), new Date(2026, 11, 20, 23, 59)]) {
       expect(groupsOf(files, now)).toEqual([
-        ["過去 7 天", ["第 7 天.md"]],
-        ["本月", ["第 8 天.md"]],
+        ["past7Days", ["第 7 天.md"]],
+        ["thisMonth", ["第 8 天.md"]],
       ]);
     }
   });
@@ -143,8 +143,8 @@ describe("the groups", () => {
         new Date(2026, 11, 20),
       ),
     ).toEqual([
-      ["本月", ["月初.md"]],
-      ["今年", ["上個月底.md"]],
+      ["thisMonth", ["月初.md"]],
+      ["thisYear", ["上個月底.md"]],
     ]);
   });
 
@@ -155,8 +155,8 @@ describe("the groups", () => {
         new Date(2026, 11, 2, 9, 0),
       ),
     ).toEqual([
-      ["過去 7 天", ["a.md"]],
-      ["今年", ["b.md"]],
+      ["past7Days", ["a.md"]],
+      ["thisYear", ["b.md"]],
     ]);
   });
 
@@ -167,8 +167,8 @@ describe("the groups", () => {
         file("除夕.md", new Date(2025, 11, 31, 23, 59, 59, 999)),
       ]),
     ).toEqual([
-      ["今年", ["元旦.md"]],
-      ["更早", ["除夕.md"]],
+      ["thisYear", ["元旦.md"]],
+      ["earlier", ["除夕.md"]],
     ]);
   });
 
@@ -179,13 +179,13 @@ describe("the groups", () => {
         new Date(2027, 0, 3, 9, 0),
       ),
     ).toEqual([
-      ["過去 7 天", ["a.md"]],
-      ["更早", ["b.md"]],
+      ["past7Days", ["a.md"]],
+      ["earlier", ["b.md"]],
     ]);
   });
 
   test("a time ahead of the clock counts as today", () => {
-    expect(groupsOf([file("a.md", new Date(2026, 11, 11, 9, 0))])).toEqual([["今天", ["a.md"]]]);
+    expect(groupsOf([file("a.md", new Date(2026, 11, 11, 9, 0))])).toEqual([["today", ["a.md"]]]);
   });
 
   test("a note whose time is unknown comes last, among the earlier ones", () => {
@@ -196,68 +196,91 @@ describe("the groups", () => {
         file("新.md", new Date(2026, 11, 10, 8, 0)),
       ]),
     ).toEqual([
-      ["今天", ["新.md"]],
-      ["更早", ["舊.md", "未知.md"]],
+      ["today", ["新.md"]],
+      ["earlier", ["舊.md", "未知.md"]],
     ]);
   });
 });
 
 /** The time shown on a note modified at `modified`. */
-const timeOf = (modified: Date | undefined, now = NOW): string | undefined =>
+const timeOf = (modified: Date | undefined, now = NOW): ModifiedTime | undefined =>
   listOf([file("a.md", modified)], undefined, now).groups[0]?.notes[0]?.time;
 
+const minutes = (count: number): ModifiedTime => ({ _tag: "MinutesAgo", count });
+const hours = (count: number): ModifiedTime => ({ _tag: "HoursAgo", count });
+
 describe("the time shown", () => {
-  test("is 剛剛 until a minute has passed", () => {
-    expect(timeOf(NOW)).toBe("剛剛");
-    expect(timeOf(new Date(2026, 11, 10, 15, 29, 0, 1))).toBe("剛剛");
+  test("is just now until a minute has passed", () => {
+    expect(timeOf(NOW)).toEqual({ _tag: "JustNow" });
+    expect(timeOf(new Date(2026, 11, 10, 15, 29, 0, 1))).toEqual({ _tag: "JustNow" });
   });
 
   test("is whole minutes from a minute until an hour has passed", () => {
-    expect(timeOf(new Date(2026, 11, 10, 15, 29, 0))).toBe("1 分鐘");
-    expect(timeOf(new Date(2026, 11, 10, 15, 19, 30))).toBe("10 分鐘");
-    expect(timeOf(new Date(2026, 11, 10, 14, 30, 0, 1))).toBe("59 分鐘");
+    expect(timeOf(new Date(2026, 11, 10, 15, 29, 0))).toEqual(minutes(1));
+    expect(timeOf(new Date(2026, 11, 10, 15, 19, 30))).toEqual(minutes(10));
+    expect(timeOf(new Date(2026, 11, 10, 14, 30, 0, 1))).toEqual(minutes(59));
   });
 
   test("is whole hours from an hour on, for the rest of the day", () => {
-    expect(timeOf(new Date(2026, 11, 10, 14, 30))).toBe("1 小時");
-    expect(timeOf(new Date(2026, 11, 10, 12, 0))).toBe("3 小時");
-    expect(timeOf(new Date(2026, 11, 10, 0, 0))).toBe("15 小時");
+    expect(timeOf(new Date(2026, 11, 10, 14, 30))).toEqual(hours(1));
+    expect(timeOf(new Date(2026, 11, 10, 12, 0))).toEqual(hours(3));
+    expect(timeOf(new Date(2026, 11, 10, 0, 0))).toEqual(hours(15));
   });
 
-  test("is 昨天 for any time on the day before", () => {
-    expect(timeOf(new Date(2026, 11, 9, 23, 59))).toBe("昨天");
-    expect(timeOf(new Date(2026, 11, 9, 0, 0))).toBe("昨天");
+  test("is yesterday for any time on the day before", () => {
+    expect(timeOf(new Date(2026, 11, 9, 23, 59))).toEqual({ _tag: "Yesterday" });
+    expect(timeOf(new Date(2026, 11, 9, 0, 0))).toEqual({ _tag: "Yesterday" });
   });
 
-  test("just after midnight is 剛剛 within a minute, then 昨天", () => {
+  test("just after midnight is just now within a minute, then yesterday", () => {
     const beforeMidnight = new Date(2026, 11, 9, 23, 59, 50);
-    expect(timeOf(beforeMidnight, new Date(2026, 11, 10, 0, 0, 20))).toBe("剛剛");
-    expect(timeOf(beforeMidnight, new Date(2026, 11, 10, 0, 5))).toBe("昨天");
+    expect(timeOf(beforeMidnight, new Date(2026, 11, 10, 0, 0, 20))).toEqual({ _tag: "JustNow" });
+    expect(timeOf(beforeMidnight, new Date(2026, 11, 10, 0, 5))).toEqual({ _tag: "Yesterday" });
   });
 
-  test("is 昨天 on 1 January for 31 December", () => {
-    expect(timeOf(new Date(2025, 11, 31, 20, 0), new Date(2026, 0, 1, 9, 0))).toBe("昨天");
+  test("is yesterday on 1 January for 31 December", () => {
+    expect(timeOf(new Date(2025, 11, 31, 20, 0), new Date(2026, 0, 1, 9, 0))).toEqual({
+      _tag: "Yesterday",
+    });
   });
 
   test("is the month and day for the rest of this year", () => {
-    expect(timeOf(new Date(2026, 11, 8, 23, 59))).toBe("12/8");
-    expect(timeOf(new Date(2026, 0, 1, 0, 0))).toBe("1/1");
+    expect(timeOf(new Date(2026, 11, 8, 23, 59))).toEqual({
+      _tag: "Day",
+      date: new Date(2026, 11, 8, 23, 59),
+    });
+    expect(timeOf(new Date(2026, 0, 1, 0, 0))).toEqual({
+      _tag: "Day",
+      date: new Date(2026, 0, 1, 0, 0),
+    });
   });
 
   test("is the month and day all through the past 7 days, those of last year included", () => {
     const now = new Date(2027, 0, 3, 9, 0);
-    expect(timeOf(new Date(2026, 11, 28), now)).toBe("12/28");
-    expect(timeOf(new Date(2026, 11, 27, 0, 0), now)).toBe("12/27");
-    expect(timeOf(new Date(2026, 11, 26, 23, 59), now)).toBe("2026/12");
+    expect(timeOf(new Date(2026, 11, 28), now)).toEqual({
+      _tag: "Day",
+      date: new Date(2026, 11, 28),
+    });
+    expect(timeOf(new Date(2026, 11, 27, 0, 0), now)).toEqual({
+      _tag: "Day",
+      date: new Date(2026, 11, 27, 0, 0),
+    });
+    expect(timeOf(new Date(2026, 11, 26, 23, 59), now)).toEqual({
+      _tag: "Month",
+      date: new Date(2026, 11, 26, 23, 59),
+    });
   });
 
   test("is the year and month for the years before", () => {
-    expect(timeOf(new Date(2024, 2, 15))).toBe("2024/3");
-    expect(timeOf(new Date(2025, 11, 31, 23, 59))).toBe("2025/12");
+    expect(timeOf(new Date(2024, 2, 15))).toEqual({ _tag: "Month", date: new Date(2024, 2, 15) });
+    expect(timeOf(new Date(2025, 11, 31, 23, 59))).toEqual({
+      _tag: "Month",
+      date: new Date(2025, 11, 31, 23, 59),
+    });
   });
 
-  test("is 剛剛 for a time ahead of the clock", () => {
-    expect(timeOf(new Date(2026, 11, 10, 15, 35))).toBe("剛剛");
+  test("is just now for a time ahead of the clock", () => {
+    expect(timeOf(new Date(2026, 11, 10, 15, 35))).toEqual({ _tag: "JustNow" });
   });
 
   test("is left out when it is not known", () => {
@@ -282,13 +305,18 @@ describe("with a filter folder", () => {
     );
     expect(groups).toEqual([
       {
-        title: "今天",
+        title: "today",
         notes: [
-          { path: "projects/搬家/d.md", time: "1 小時" },
-          { path: "projects/b.md", time: "6 小時" },
+          { path: "projects/搬家/d.md", time: hours(1) },
+          { path: "projects/b.md", time: hours(6) },
         ],
       },
-      { title: "更早", notes: [{ path: "projects/搬家/紙箱/a.md", time: "2024/3" }] },
+      {
+        title: "earlier",
+        notes: [
+          { path: "projects/搬家/紙箱/a.md", time: { _tag: "Month", date: new Date(2024, 2, 1) } },
+        ],
+      },
     ]);
   });
 
@@ -314,9 +342,9 @@ describe("with a filter folder", () => {
     expect(listOf(files, childPath(undefined, "空的")).count).toBe(0);
   });
 
-  test("its path starts at 全部, the whole vault, and ends with it, however deep", () => {
+  test("its path starts at the whole vault and ends with it, however deep", () => {
     const pathOf = (filterFolder?: NotePath) => listOf([], filterFolder).path;
-    const all = { name: "全部", folder: undefined };
+    const all = { name: undefined, folder: undefined };
     expect(pathOf()).toEqual([all]);
     expect(pathOf(projects)).toEqual([all, { name: "projects", folder: "projects" }]);
     expect(pathOf(childPath(projects, "搬家/2026/紙箱/第 2 箱/雜物"))).toEqual([
@@ -354,6 +382,18 @@ describe("with a filter folder", () => {
         .toSorted(),
     ).toEqual(["projects", "projects-old", "日誌"].toSorted());
     expect(subfoldersOf(childPath(projects, "第 2 次/照片"))).toEqual([]);
+  });
+
+  test("its subfolders are in the order asked for instead", () => {
+    const folders = ["b", "a", "c"].map((path) => childPath(undefined, path));
+    const { subfolders } = noteList({
+      files: [],
+      folders,
+      filterFolder: undefined,
+      now: NOW,
+      compare: (a, b) => (a < b ? 1 : -1),
+    });
+    expect(subfolders.map(({ name }) => name)).toEqual(["c", "b", "a"]);
   });
 
   test("a subfolder with no notes, or with nothing in it, is there too", () => {

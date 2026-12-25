@@ -1,0 +1,105 @@
+{
+  "label": {
+    "from": "Note list",
+    "text": "筆記清單"
+  },
+  "today": {
+    "from": "Today",
+    "text": "今天"
+  },
+  "yesterday": {
+    "from": "Yesterday",
+    "text": "昨天"
+  },
+  "past7Days": {
+    "from": "Past 7 days",
+    "text": "過去 7 天"
+  },
+  "thisMonth": {
+    "from": "This month",
+    "text": "本月"
+  },
+  "thisYear": {
+    "from": "This year",
+    "text": "今年"
+  },
+  "earlier": {
+    "from": "Earlier",
+    "text": "更早"
+  },
+  "modifiedNow": {
+    "from": "Just now",
+    "text": "剛剛"
+  },
+  "modifiedMinutes": {
+    "from": {
+      "one": "{count} min ago",
+      "other": "{count} min ago"
+    },
+    "text": {
+      "other": "{count} 分鐘"
+    }
+  },
+  "modifiedHours": {
+    "from": {
+      "one": "{count} hr ago",
+      "other": "{count} hr ago"
+    },
+    "text": {
+      "other": "{count} 小時"
+    }
+  },
+  "modifiedYesterday": {
+    "from": "Yesterday",
+    "text": "昨天"
+  },
+  "listing": {
+    "from": "Listing notes…",
+    "text": "正在列出筆記…"
+  },
+  "cannotList": {
+    "from": "Can’t list the notes.",
+    "text": "沒辦法列出筆記。"
+  },
+  "none": {
+    "from": "No notes yet.",
+    "text": "還沒有筆記。"
+  },
+  "noneHere": {
+    "from": "No notes here.",
+    "text": "這裡沒有筆記。"
+  },
+  "notDownloaded": {
+    "from": "Not downloaded yet",
+    "text": "還沒下載"
+  },
+  "noText": {
+    "from": "No text",
+    "text": "沒有內文"
+  },
+  "count": {
+    "from": {
+      "one": "{count} note",
+      "other": "{count} notes"
+    },
+    "text": {
+      "other": "{count} 篇"
+    }
+  },
+  "all": {
+    "from": "All",
+    "text": "全部"
+  },
+  "path": {
+    "from": "Current folder",
+    "text": "目前所在"
+  },
+  "topFolders": {
+    "from": "Top-level folders",
+    "text": "第一層"
+  },
+  "subfolders": {
+    "from": "Subfolders",
+    "text": "往下一層"
+  }
+}

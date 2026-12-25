@@ -4,23 +4,38 @@ import type { VaultEntry, VaultFile, VaultFolder } from "./vault.ts";
 // `numeric` orders the numbers inside names by value: "2" before "10".
 const collator = new Intl.Collator("zh-Hant", { numeric: true });
 
-/** Natural order of names, the file tree's: numbers inside names by value. */
+/** An order of names, as `Array.sort` takes it. */
+export type CompareNames = (a: string, b: string) => number;
+
+/**
+ * Natural order of names: numbers inside names by value. The same whatever
+ * the interface's language, for what has to come out the same everywhere:
+ * which file a link means, on the server too. What shows names in order
+ * passes the order of its own language (`visibleTree`).
+ */
 export const compareNames = (a: string, b: string): number => collator.compare(a, b);
 
-const byKindThenName = (a: VaultEntry, b: VaultEntry): number =>
-  a.kind === b.kind ? collator.compare(a.name, b.name) : a.kind === "folder" ? -1 : 1;
+const byKindThenName =
+  (compare: CompareNames) =>
+  (a: VaultEntry, b: VaultEntry): number =>
+    a.kind === b.kind ? compare(a.name, b.name) : a.kind === "folder" ? -1 : 1;
 
 /**
  * The tree as the file tree shows it: folders before files, names in
- * natural order, at every level. Dot entries never get here: the vault
+ * the order of `compare`, at every level. Dot entries never get here: the vault
  * leaves them out (see `Vault.listTree`).
  */
-export const visibleTree = (entries: readonly VaultEntry[]): readonly VaultEntry[] =>
+export const visibleTree = (
+  entries: readonly VaultEntry[],
+  compare: CompareNames = compareNames,
+): readonly VaultEntry[] =>
   entries
     .map((entry) =>
-      entry.kind === "folder" ? { ...entry, children: visibleTree(entry.children) } : entry,
+      entry.kind === "folder"
+        ? { ...entry, children: visibleTree(entry.children, compare) }
+        : entry,
     )
-    .toSorted(byKindThenName);
+    .toSorted(byKindThenName(compare));
 
 /** The folder at `path` in `tree`; undefined when no folder is there. */
 export const folderAt = (tree: readonly VaultEntry[], path: NotePath): VaultFolder | undefined => {

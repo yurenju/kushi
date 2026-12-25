@@ -20,7 +20,6 @@ import {
 } from "@kushi/core/core/vault/index.ts";
 import { match, unreachable } from "@kushi/core/lib/result/index.ts";
 import { failureOf, fileAt } from "@kushi/core/sync/diagnostics/index.ts";
-import { sizeLabel } from "@kushi/core/sync/index.ts";
 import { isOffline, remoteOf } from "../../adapters/remote-vault.ts";
 import { useNotices } from "../notice/notices.ts";
 import { useCanvasesOnlyShown } from "../shell/touch-screen.ts";
@@ -41,6 +40,7 @@ import { CanvasPane } from "./canvas-pane.tsx";
 import { type CanvasServices, type CanvasSession, openCanvasFile } from "./canvas-session.ts";
 import { canvasPlace, keepCanvasPlace } from "./canvas-places.ts";
 import "../styles/canvas.css";
+import { sizeLabel } from "../size-text.ts";
 
 type Loaded =
   | { readonly _tag: "Loading" }

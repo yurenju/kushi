@@ -431,7 +431,7 @@ describe("without the mouse", () => {
     pane().element().focus();
     await press("{Tab} {Tab}{Tab}{Shift>}{Enter}{/Shift}");
     expect(canvasSnapshot().selected).toEqual(["甲", "丙"]);
-    await runInPalette("白板：把選取的兩張卡片連起來");
+    await runInPalette("Canvas：把選取的兩張卡片連起來");
     await settled();
     expect(edge()).toMatchObject({ from: "甲", to: "丙", arrows: ["to"] });
     expect(focused()).toBe(document.querySelector(`[data-edge="${edge().id}"]`));
@@ -467,7 +467,7 @@ describe("without the mouse", () => {
     );
     pane().element().focus();
     await press("{Tab} ");
-    await runInPalette("白板：打開選取的東西的選單");
+    await runInPalette("Canvas：打開選取的東西的選單");
     await expect.poll(() => canvasSnapshot().menu).toEqual(["編輯", "選取連線", "從白板移除"]);
     await press("{ArrowDown}{Enter}");
     await expect.poll(() => canvasSnapshot().selected).toEqual(["甲乙"]);
@@ -486,7 +486,7 @@ describe("without the mouse", () => {
   test("a colour is chosen from the menu, by its name, and the focus comes back", async () => {
     await open();
     await click("甲");
-    await runInPalette("白板：打開選取的東西的選單");
+    await runInPalette("Canvas：打開選取的東西的選單");
     await expect.poll(() => chosen(canvasSnapshot().menuChoices)).toEqual(["沒有顏色"]);
     await userEvent.click(page.getByRole("menuitemradio", { name: "綠色" }));
     expect(chosen(canvasSnapshot().toolbar?.colors)).toEqual(["綠色"]);

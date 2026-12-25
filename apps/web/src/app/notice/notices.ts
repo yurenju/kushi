@@ -1,9 +1,21 @@
-import { createContext, useContext } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
+import { commonMessages } from "../common.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** A button on a notice. */
 export type NoticeAction = { readonly label: string; readonly run: () => void };
+
+/**
+ * A text that names the note it is about as a link that opens it: the way
+ * back to a note closed with changes not yet written. `write` gives the
+ * text, `link` around the note's name.
+ */
+export type LinkedText = {
+  readonly open: () => void;
+  readonly write: (link: (name: ReactNode) => ReactNode) => ReactNode;
+};
 
 /**
  * A notice (Notice in docs/design-system.md). `info` goes by itself after a
@@ -15,12 +27,7 @@ export type Notice = {
   /** One notice per key: showing a key again replaces the notice. */
   readonly key: string;
   readonly tone: "info" | "warn" | "danger";
-  readonly text: string;
-  /**
-   * The note the notice is about, named in 「」 before `text` as a link that
-   * opens it: the way back to a note closed with changes not yet written.
-   */
-  readonly note?: NoticeAction;
+  readonly text: string | LinkedText;
   /** Notes the text is about, listed under it, each opening its note. */
   readonly notes?: readonly NoticeAction[];
   /** Plain lines listed under the text, for what cannot be opened (files not in the vault). */
@@ -123,7 +130,7 @@ export const showClosableWarning = (notices: Notices, key: string, text: string)
     key,
     tone: "warn",
     text,
-    actions: [{ label: "關閉", run: () => notices.dismiss(key) }],
+    actions: [{ label: t(commonMessages.close), run: () => notices.dismiss(key) }],
   });
 
 /** The open vault's notices. The root route provides them along with the vault. */

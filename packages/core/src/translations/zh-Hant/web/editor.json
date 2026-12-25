@@ -1,0 +1,38 @@
+{
+  "imageMissing": {
+    "from": "Can’t find {file}",
+    "text": "找不到 {file}"
+  },
+  "imageOffline": {
+    "from": "Can’t show {file} offline",
+    "text": "離線時無法顯示 {file}"
+  },
+  "imageUnloadable": {
+    "from": "Can’t load {file}",
+    "text": "無法載入 {file}"
+  },
+  "suggestions": {
+    "from": "Link suggestions",
+    "text": "連結建議"
+  },
+  "listing": {
+    "from": "Listing files…",
+    "text": "正在列出檔案…"
+  },
+  "noFiles": {
+    "from": "No matching files",
+    "text": "沒有相符的檔案"
+  },
+  "editLink": {
+    "from": "Edit",
+    "text": "編輯"
+  },
+  "copyCode": {
+    "from": "Copy",
+    "text": "複製"
+  },
+  "makeTask": {
+    "from": "+ Make a task",
+    "text": "＋ 變成任務"
+  }
+}

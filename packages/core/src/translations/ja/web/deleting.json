@@ -1,0 +1,135 @@
+{
+  "file": {
+    "from": "Delete “{name}”?",
+    "text": "「{name}」を削除しますか？"
+  },
+  "emptyFolder": {
+    "from": "Delete the folder “{name}”?",
+    "text": "フォルダ「{name}」を削除しますか？"
+  },
+  "folder": {
+    "from": {
+      "one": "Delete the folder “{name}” and the {count} file in it?",
+      "other": "Delete the folder “{name}” and the {count} files in it?"
+    },
+    "text": {
+      "other": "フォルダ「{name}」と中の {count} 件のファイルを削除しますか？"
+    }
+  },
+  "toVaultTrash": {
+    "from": "Goes to the .trash folder in the vault.",
+    "text": "保管庫の .trash フォルダに移動します。"
+  },
+  "toTrash": {
+    "from": "Goes to the trash, where it can be restored for 30 days.",
+    "text": "ゴミ箱に移動します。30 日以内なら元に戻せます。"
+  },
+  "checking": {
+    "from": "Checking links…",
+    "text": "リンクを確認しています…"
+  },
+  "linkedToFile": {
+    "from": {
+      "one": "{count} note links to it. Once it is deleted, the link won’t work:",
+      "other": "{count} notes link to it. Once it is deleted, the links won’t work:"
+    },
+    "text": {
+      "other": "{count} 件のノートがリンクしています。削除すると、これらのリンクは開けなくなります："
+    }
+  },
+  "linkedIntoFolder": {
+    "from": {
+      "one": "{count} note outside the folder links to files in it:",
+      "other": "{count} notes outside the folder link to files in it:"
+    },
+    "text": {
+      "other": "フォルダの外の {count} 件のノートが、中のファイルにリンクしています："
+    }
+  },
+  "moreNotes": {
+    "from": {
+      "one": "{count} more",
+      "other": "{count} more"
+    },
+    "text": {
+      "other": "ほかに {count} 件"
+    }
+  },
+  "fileNotLinked": {
+    "from": "No notes link to it.",
+    "text": "リンクしているノートはありません。"
+  },
+  "folderNotLinked": {
+    "from": "No notes outside the folder link to files in it.",
+    "text": "フォルダの外から中のファイルにリンクしているノートはありません。"
+  },
+  "unread": {
+    "from": {
+      "one": "{count} note couldn’t be read, so it wasn’t checked.",
+      "other": "{count} notes couldn’t be read, so they weren’t checked."
+    },
+    "text": {
+      "other": "{count} 件のノートを読み込めず、確認できませんでした。"
+    }
+  },
+  "delete": {
+    "from": "Delete",
+    "text": "削除"
+  },
+  "inVaultTrash": {
+    "from": "Moved “{name}” to .trash.",
+    "text": "「{name}」を .trash に移動しました。"
+  },
+  "inTrash": {
+    "from": "Moved “{name}” to the trash.",
+    "text": "「{name}」をゴミ箱に移動しました。"
+  },
+  "gone": {
+    "from": "“{name}” wasn’t deleted. It is no longer where it was.",
+    "text": "「{name}」は元の場所にないため、削除していません。"
+  },
+  "changing": {
+    "from": "“{name}” wasn’t deleted. It keeps being changed elsewhere.",
+    "text": "「{name}」はほかの場所で変更が続いているため、削除していません。"
+  },
+  "unsaved": {
+    "from": "“{name}” wasn’t deleted. It has changes that aren’t saved yet.",
+    "text": "「{name}」に保存されていない変更があるため、削除していません。"
+  },
+  "failed": {
+    "from": "“{name}” wasn’t deleted.",
+    "text": "「{name}」を削除できませんでした。"
+  },
+  "partlyChanging": {
+    "from": "“{name}” was only partly deleted. “{failed}” keeps being changed elsewhere.",
+    "text": "「{name}」は一部だけ削除しました。「{failed}」はほかの場所で変更が続いています。"
+  },
+  "partlyUnsaved": {
+    "from": "“{name}” was only partly deleted. “{failed}” has changes that aren’t saved yet.",
+    "text": "「{name}」は一部だけ削除しました。「{failed}」に保存されていない変更があります。"
+  },
+  "partlyFailed": {
+    "from": "“{name}” was only partly deleted. “{failed}” can’t be deleted.",
+    "text": "「{name}」は一部だけ削除しました。「{failed}」を削除できません。"
+  },
+  "partlyNotEmpty": {
+    "from": "“{name}” was only partly deleted. It still has files that Kushi doesn’t list or that were just put there.",
+    "text": "「{name}」は一部だけ削除しました。Kushi の一覧にないファイルか、追加されたばかりのファイルが残っています。"
+  },
+  "folderChanging": {
+    "from": "“{name}” wasn’t deleted. “{failed}” keeps being changed elsewhere.",
+    "text": "「{name}」を削除できませんでした。「{failed}」はほかの場所で変更が続いています。"
+  },
+  "folderUnsaved": {
+    "from": "“{name}” wasn’t deleted. “{failed}” has changes that aren’t saved yet.",
+    "text": "「{name}」を削除できませんでした。「{failed}」に保存されていない変更があります。"
+  },
+  "folderFailed": {
+    "from": "“{name}” wasn’t deleted. “{failed}” can’t be deleted.",
+    "text": "「{name}」を削除できませんでした。「{failed}」を削除できません。"
+  },
+  "folderNotEmpty": {
+    "from": "“{name}” wasn’t deleted. It still has files that Kushi doesn’t list or that were just put there.",
+    "text": "「{name}」を削除できませんでした。Kushi の一覧にないファイルか、追加されたばかりのファイルが残っています。"
+  }
+}

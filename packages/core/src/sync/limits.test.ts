@@ -1,13 +1,17 @@
 import { expect, test } from "vitest";
-import { sizeLabel, tooLargeLabel } from "./limits.ts";
+import { inSizeUnit } from "./limits.ts";
 
-test("a size is written in powers of 1000, as the limits are set, to one decimal at most", () => {
+test("a size is in powers of 1000, as the limits are set, in the largest unit it fills", () => {
   expect(
-    [6, 12_000, 1_500_000, 1_234_567, 100_000_000, 120_400_000, 2_000_000_000].map(sizeLabel),
-  ).toEqual(["6 B", "12 KB", "1.5 MB", "1.2 MB", "100 MB", "120.4 MB", "2 GB"]);
-});
-
-test("a file too large says its size and the limit it is over", () => {
-  expect(tooLargeLabel(120_000_000, 100_000_000)).toBe("120 MB，超過 100 MB 的上限");
-  expect(tooLargeLabel(40, 30)).toBe("40 B，超過 30 B 的上限");
+    [6, 999, 1000, 12_000, 1_500_000, 100_000_000, 2_000_000_000, 5e15].map(inSizeUnit),
+  ).toEqual([
+    { value: 6, unit: "B" },
+    { value: 999, unit: "B" },
+    { value: 1, unit: "KB" },
+    { value: 12, unit: "KB" },
+    { value: 1.5, unit: "MB" },
+    { value: 100, unit: "MB" },
+    { value: 2, unit: "GB" },
+    { value: 5000, unit: "TB" },
+  ]);
 });

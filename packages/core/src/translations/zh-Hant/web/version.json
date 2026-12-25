@@ -46,5 +46,21 @@
   "resetFailed": {
     "from": "Can’t clear the cache. Delete this site’s data in the browser’s settings.",
     "text": "無法清除快取。請在瀏覽器設定裡刪除這個網站的資料。"
+  },
+  "title": {
+    "from": "Version",
+    "text": "版本"
+  },
+  "newVersion": {
+    "from": "A new version is ready",
+    "text": "有新版本"
+  },
+  "newVersionNamed": {
+    "from": "A new version is ready: {commit}",
+    "text": "有新版本 {commit}"
+  },
+  "update": {
+    "from": "Update",
+    "text": "更新"
   }
 }

@@ -171,13 +171,13 @@ describe("a new group", () => {
     await userEvent.click(page.getByRole("menuitem", { name: "新增群組" }));
     await expect.poll(() => canvasSnapshot().labelling).toBeDefined();
     await press("一{Enter}");
-    await runInPalette("白板：新增群組");
+    await runInPalette("Canvas：新增群組");
     await expect.poll(() => canvasSnapshot().labelling?.text).toBe("");
     await press("二{Enter}");
     expect(canvasSnapshot().groupNames).toEqual(expect.arrayContaining(["一", "二"]));
     await click("乙");
     await click("丙", ["Shift"]);
-    await runInPalette("白板：把選取的東西變成群組");
+    await runInPalette("Canvas：把選取的東西變成群組");
     await expect.poll(() => canvasSnapshot().labelling?.text).toBe("");
     await press("三{Enter}");
     expect(canvasSnapshot().groupNames).toContain("三");

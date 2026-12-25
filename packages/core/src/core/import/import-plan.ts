@@ -58,10 +58,13 @@ export type ImportPlan = {
 const isUnnamable = (name: string): boolean =>
   name === "" || name === "." || name === ".." || name.includes("/") || name.includes("\\");
 
+/** What follows the name of a copy made by importing, before its extension: `（匯入 12-17 15.02）`. */
+export const importMark = (stamp: string): string => `（匯入 ${stamp}）`;
+
 /** `name` as a copy made by importing: `散步（匯入 12-17 15.02 2）.md`; a folder's name stays whole. */
 const importCopyName = (name: string, kind: EntryKind, stamp: string, count: number): string => {
   const [base, extension] = kind === "folder" ? [name, ""] : splitExtension(name);
-  return `${base}（匯入 ${stamp}${count === 1 ? "" : ` ${count}`}）${extension}`;
+  return `${base}${importMark(count === 1 ? stamp : `${stamp} ${count}`)}${extension}`;
 };
 
 type Known = { readonly path: NotePath; readonly kind: EntryKind; readonly planned: boolean };

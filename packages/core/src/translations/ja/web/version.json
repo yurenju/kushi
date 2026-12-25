@@ -46,5 +46,21 @@
   "resetFailed": {
     "from": "Can’t clear the cache. Delete this site’s data in the browser’s settings.",
     "text": "キャッシュを消せませんでした。ブラウザの設定で、このサイトのデータを削除してください。"
+  },
+  "title": {
+    "from": "Version",
+    "text": "バージョン"
+  },
+  "newVersion": {
+    "from": "A new version is ready",
+    "text": "新しいバージョンがあります"
+  },
+  "newVersionNamed": {
+    "from": "A new version is ready: {commit}",
+    "text": "新しいバージョンがあります：{commit}"
+  },
+  "update": {
+    "from": "Update",
+    "text": "更新"
   }
 }

@@ -1,0 +1,54 @@
+{
+  "label": {
+    "from": "Sidebar",
+    "text": "側欄"
+  },
+  "width": {
+    "from": "Sidebar width",
+    "text": "側欄寬度"
+  },
+  "search": {
+    "from": "Search",
+    "text": "搜尋"
+  },
+  "today": {
+    "from": "Today",
+    "text": "今天"
+  },
+  "tasks": {
+    "from": "Tasks",
+    "text": "任務"
+  },
+  "newNote": {
+    "from": "New note",
+    "text": "新增筆記"
+  },
+  "browseTree": {
+    "from": "Browse folders…",
+    "text": "瀏覽目錄…"
+  },
+  "browse": {
+    "from": "Browse folders",
+    "text": "瀏覽目錄"
+  },
+  "recent": {
+    "from": "Recently modified",
+    "text": "最近修改"
+  },
+  "backToList": {
+    "from": "Back to the list",
+    "text": "回到清單"
+  },
+  "upOneFolder": {
+    "from": "Up one folder",
+    "text": "回到上一層"
+  },
+  "vaultMenu": {
+    "from": "Vault menu",
+    "text": "筆記庫選單"
+  },
+  "noteMenu": {
+    "from": "Note menu",
+    "text": "這篇筆記的選單"
+  }
+}

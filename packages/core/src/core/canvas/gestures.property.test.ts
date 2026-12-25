@@ -106,7 +106,7 @@ const wheelAt = (at: Point, dy: number, command: boolean): CanvasEvent => ({
 /**
  * Where each kind of drag that does something begins: on a card, one of two,
  * a border, empty canvas with Shift, a dot of a card and of a group, either
- * end of an edge, the border of a group, and in one that is selected.
+ * end of an edge, the border of a group, and a card selected with one.
  */
 const press = fc.constantFrom(
   { selected: [], at: { x: 200, y: 180 }, shift: false },
@@ -120,7 +120,7 @@ const press = fc.constantFrom(
   { selected: ["ab"], at: { x: 300, y: 175 }, shift: false },
   { selected: ["ab"], at: { x: 400, y: 250 }, shift: false },
   { selected: ["a"], at: { x: 500, y: 80 }, shift: false },
-  { selected: ["g", "b"], at: { x: 600, y: 420 }, shift: false },
+  { selected: ["g", "b"], at: { x: 450, y: 250 }, shift: false },
 );
 
 test("each of those presses comes to the drag it is there for", () => {
@@ -130,7 +130,7 @@ test("each of those presses comes to the drag it is there for", () => {
     [["ab"], { x: 300, y: 175 }, "reconnecting"],
     [["ab"], { x: 400, y: 250 }, "reconnecting"],
     [["a"], { x: 500, y: 80 }, "moving"],
-    [["g", "b"], { x: 600, y: 420 }, "moving"],
+    [["g", "b"], { x: 450, y: 250 }, "moving"],
   ] as const;
   for (const [selected, at, kind] of kinds) {
     const dragged = [pressAt(at, false), moveTo({ x: 700, y: 30 })].reduce(

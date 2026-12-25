@@ -15,6 +15,7 @@ import {
   edgesAt,
   groupAround,
   isDragging,
+  isWriting,
   nodeById,
   partsOf,
   placedEdges,
@@ -49,8 +50,8 @@ export type CanvasAction = {
 };
 
 /** Whether what is selected can be changed as one likes, and not only made less. */
-const isChangeable = ({ selected, allowed, writing, labelling }: CanvasState): boolean =>
-  selected.length > 0 && allowed === "all" && writing === undefined && labelling === undefined;
+const isChangeable = (state: CanvasState): boolean =>
+  state.selected.length > 0 && state.allowed === "all" && !isWriting(state);
 
 /**
  * What can be done with what is selected in `state`, the groups of the menu
@@ -61,8 +62,8 @@ export const actionsFor = (
   state: CanvasState,
   main: "open" | "write" | undefined,
 ): readonly (readonly CanvasAction[])[] => {
-  const { canvas, selected, allowed, writing, labelling } = state;
-  if (selected.length === 0 || allowed === "none" || (writing ?? labelling) !== undefined) {
+  const { canvas, selected, allowed } = state;
+  if (selected.length === 0 || allowed === "none" || isWriting(state)) {
     return [];
   }
   const first: CanvasAction[] =

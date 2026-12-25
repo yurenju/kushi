@@ -115,6 +115,12 @@ describe("selecting", () => {
     expect(all.selected).toEqual(["group", "a", "b", "note"]);
   });
 
+  test("Shift and a drag keeps an edge that was selected", () => {
+    const edge = run(start, { type: "select", ids: ["ab", "note"] });
+    const done = run(edge, down({ x: 250, y: 50 }, shift), up({ x: 320, y: 120 }));
+    expect(done.selected).toEqual(["b", "note", "ab"]);
+  });
+
   test("called off, what was selected before is again", () => {
     const a = run(start, down(onA), up(onA));
     const dragging = run(a, down(empty, shift), move({ x: 320, y: 120 }));
@@ -241,6 +247,14 @@ describe("moving cards", () => {
 
   test("the preview says when letting go would call it off", () => {
     expect(run(start, down(onA), move({ x: -20, y: 150 })).preview?.accepted).toBe(false);
+  });
+
+  test("a pane made smaller under it changes whether it would be", () => {
+    const to = { x: 700, y: 300 };
+    const dragging = run(start, down(onA), move(to));
+    expect(dragging.preview?.accepted).toBe(true);
+    const resized = run(dragging, { type: "resize", size: { width: 600, height: 600 } });
+    expect(resized.preview?.accepted).toBe(false);
   });
 
   test("nothing but Escape and the canvas moving counts in the middle of one", () => {

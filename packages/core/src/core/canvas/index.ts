@@ -77,6 +77,7 @@ export {
   dotsShown,
   handlesShown,
   isOnlySelected,
+  isWriting,
   isWrittenIn,
   NUDGE,
   NUDGE_FAR,

@@ -76,7 +76,6 @@ import {
   groupAt,
   handleAt,
   isAroundDots,
-  isInGroup,
   namePlace,
 } from "./pointing.ts";
 import {
@@ -511,6 +510,10 @@ export const isOnlySelected = ({ selected }: CanvasState, id: string): boolean =
 export const isWrittenIn = ({ writing }: CanvasState, id: string): boolean =>
   writing?.card.id === id;
 
+/** Whether something is being written, in a card or as a label: most of what is done meanwhile would end that. */
+export const isWriting = ({ writing, labelling }: CanvasState): boolean =>
+  writing !== undefined || labelling !== undefined;
+
 /** `card` when its content is what scrolls: it alone is selected, and shows its content. */
 const scrolledIn = (state: CanvasState, card: string | undefined): string | undefined =>
   card !== undefined &&
@@ -546,8 +549,7 @@ export const handlesShown = (state: CanvasState): readonly EdgeHandle[] => {
 
 const takesHandles = (state: CanvasState): boolean =>
   canAdd(state) &&
-  state.writing === undefined &&
-  state.labelling === undefined &&
+  !isWriting(state) &&
   state.flight === undefined &&
   (state.gesture.kind === "idle" || state.gesture.kind === "pressed");
 
@@ -605,11 +607,6 @@ const dragFrom = (
     // As blocks, cards fill the canvas: dragging moves the view there but from those selected.
     const isGround = node === undefined || (isCard(node) && detail === "blocks");
     if (!isGround) return moving(held.shift ? [...selected, node.id] : [node.id]);
-    // A selected group is held anywhere in it.
-    const isFree = thing === undefined || node !== undefined;
-    if (!held.shift && isFree && isInGroup(canvas, selected, toCanvas(view, at))) {
-      return moving(selected);
-    }
   }
   return held.shift ? { kind: "selecting" } : undefined;
 };
@@ -915,10 +912,10 @@ const addsText = (state: CanvasState, card: TextCard, time: number): CanvasState
     : writing;
 };
 
-/** What was written, known as `step`, is taken back, as it is now what it was before: nothing is left to undo. */
-const unwritten = (state: CanvasState, step: string): CanvasState => {
+/** What was written, known as `step`, is taken back, as it is now what it was before: nothing is left to undo. Undefined when it cannot be. */
+const unwritten = (state: CanvasState, step: string): CanvasState | undefined => {
   const back = state.editing && takenBack(state.editing, step);
-  return back === undefined ? state : withEditing(state, back);
+  return back && withEditing(state, back);
 };
 
 const isBlank = (text: string): boolean => text.trim() === "";
@@ -930,7 +927,13 @@ const typed = (before: CanvasState, text: string): CanvasState => {
   const state = { ...before, writing: { ...writing, text } };
   const { card, isNew } = writing;
   const isThere = nodeById(state.canvas, card.id) !== undefined;
-  if (isNew && isBlank(text)) return isThere ? unwritten(state, writingStep(card)) : state;
+  if (isNew && isBlank(text)) {
+    if (!isThere) return state;
+    // Changed elsewhere meanwhile, there is no taking it back: it is removed, as a step.
+    return (
+      unwritten(state, writingStep(card)) ?? withEdits(state, [{ type: "removeNode", id: card.id }])
+    );
+  }
   const edit: CanvasEdit = isThere
     ? { type: "changeNode", id: card.id, to: { text } }
     : { type: "addNode", node: { ...card, text } };
@@ -980,14 +983,14 @@ const labelled = (state: CanvasState, text: string): CanvasState => {
 /** Nothing more is written, in a card or as a label: what was is one step, or none where it came to nothing. */
 const finished = (state: CanvasState): CanvasState => {
   const { writing, labelling } = state;
-  if (writing === undefined && labelling === undefined) return state;
+  if (!isWriting(state)) return state;
   const isAsBefore =
     writing === undefined
       ? labelling?.isNew === false && labelIn(labelling.text) === labelling.before
       : !writing.isNew && writing.text === writing.card.text;
   const step =
     writing === undefined ? labellingStep(labelling?.id ?? "") : writingStep(writing.card);
-  const kept = isAsBefore ? unwritten(state, step) : state;
+  const kept = (isAsBefore ? unwritten(state, step) : undefined) ?? state;
   const done = { ...kept, writing: undefined, labelling: undefined };
   return {
     ...done,
@@ -1006,9 +1009,12 @@ const writingAfter = (
   const now = cardById(canvas, id);
   if (now === undefined && nodeById(before, id) === undefined) return { writing, goesOn: true };
   if (now?.kind !== "text") return { writing: undefined, goesOn: false };
-  return now.text === writing.text
-    ? { writing, goesOn: true }
-    : { writing: { card: now, isNew: false, text: now.text }, goesOn: false };
+  if (now.text !== writing.text) {
+    return { writing: { card: now, isNew: false, text: now.text }, goesOn: false };
+  }
+  // Where it is now, should it be emptied and written in again.
+  const { text } = writing.card;
+  return { writing: { ...writing, card: { ...now, text } }, goesOn: true };
 };
 
 /** The edge or the group whose text is written once the canvas is `canvas`, by a change made elsewhere; `goesOn`, when nothing of the text changed. */
@@ -1313,7 +1319,7 @@ const pressedKey = (
   // In the middle of a drag there is only calling it off.
   if (isDragging(state.gesture) && key !== "escape") return state;
   // What is written in has its own keys: these come from a button or the command palette.
-  if ((state.writing ?? state.labelling) !== undefined && !MOVES_VIEW.has(key)) {
+  if (isWriting(state) && !MOVES_VIEW.has(key)) {
     const done = finished(state);
     return key === "escape" ? done : pressedKey(done, event);
   }
@@ -1426,11 +1432,7 @@ const hoveredAt = (state: CanvasState, at: Point | undefined): CanvasState["hove
 
 /** By which border a mouse at `at` would resize what is selected, while nothing is going on. */
 const gripUnder = (state: CanvasState, at: Point | undefined): Grip | undefined =>
-  at === undefined ||
-  state.gesture.kind !== "idle" ||
-  state.allowed !== "all" ||
-  state.writing !== undefined ||
-  state.labelling !== undefined
+  at === undefined || state.gesture.kind !== "idle" || state.allowed !== "all" || isWriting(state)
     ? undefined
     : gripAt(state.canvas, state.view, state.selected, at)?.grip;
 
@@ -1444,7 +1446,7 @@ const pointedAt = (
   // A press has not taken it anywhere yet.
   if (gesture.kind === "pressed" && at !== undefined) return before;
   if (at === undefined || gesture.kind !== "idle" || state.flight !== undefined) return undefined;
-  if (!canSelect(state) || (state.writing ?? state.labelling) !== undefined) return undefined;
+  if (!canSelect(state) || isWriting(state)) return undefined;
   const card = cardAt(canvas, toCanvas(view, at));
   const last = before?.dotsOf === undefined ? undefined : nodeById(canvas, before.dotsOf);
   const near = last !== undefined && isAroundDots(view, last, at) ? last.id : undefined;
@@ -1513,6 +1515,7 @@ export const stepCanvas = (before: CanvasState, event: CanvasEvent): CanvasState
     next === before ||
     (next.canvas === before.canvas &&
       next.view === before.view &&
+      next.size === before.size &&
       next.gesture === before.gesture &&
       next.writing === before.writing);
   if (
@@ -1605,14 +1608,7 @@ const handled = (before: CanvasState, event: CanvasEvent): CanvasState => {
     case "filesMoved":
       return state.editing === undefined
         ? state
-        : withEditing(
-            state,
-            filesMovedIn(
-              state.editing,
-              event.movedTo,
-              (state.writing ?? state.labelling) !== undefined,
-            ),
-          );
+        : withEditing(state, filesMovedIn(state.editing, event.movedTo, isWriting(state)));
     case "forgetSteps":
       return state.editing === undefined ? state : { ...state, editing: forgetting(state.editing) };
     case "allow":

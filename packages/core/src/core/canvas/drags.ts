@@ -209,11 +209,13 @@ export const selectedBy = (
     case "selecting": {
       const area = areaBetween(start, now);
       const kept = new Set(before);
-      return canvas.nodes.flatMap((node) => {
+      const nodes = canvas.nodes.flatMap((node) => {
         // A group is around much of the canvas: only one taken in whole is meant.
         const taken = isCard(node) ? touches(node.rect, area) : holds(area, node.rect);
         return taken || kept.has(node.id) ? [node.id] : [];
       });
+      // It takes in no edge, but leaves those there were.
+      return [...nodes, ...before.filter((id) => edgeById(canvas, id) !== undefined)];
     }
     default:
       return unreachable(drag);

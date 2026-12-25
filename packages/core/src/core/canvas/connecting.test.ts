@@ -424,16 +424,23 @@ describe("moving a group", () => {
     ]);
   });
 
-  test("by its border, and once selected from anywhere in it; a click in it is on the canvas", () => {
+  test("by its border; inside of it is empty canvas, once it is selected too", () => {
     const border = { x: 300, y: 548 };
     expect(run(start, down(border), up(border)).selected).toEqual(["g"]);
     expect(placeOf(run(start, down(border), up({ x: 310, y: 548 })), "in")).toEqual([110, 350]);
     const inside = { x: 300, y: 450 };
     const group = run(start, select("g"));
-    expect(placeOf(run(group, down(inside), up({ x: 310, y: 450 })), "in")).toEqual([110, 350]);
     expect(run(group, down(inside), up(inside)).selected).toEqual([]);
-    // Not selected, a drag in it moves the canvas.
-    expect(run(start, down(inside), up({ x: 310, y: 450 })).view.x).toBe(-10);
+    for (const state of [start, group]) {
+      const dragged = run(state, down(inside), up({ x: 310, y: 450 }));
+      expect(dragged.view.x).toBe(-10);
+      expect(dragged.canvas).toBe(state.canvas);
+    }
+  });
+
+  test("along with a selected card that is dragged, with what is in it", () => {
+    const both = run(start, select("g", "a"), down({ x: 150, y: 150 }), up({ x: 160, y: 150 }));
+    expect(["a", "g", "in"].map((id) => placeOf(both, id)?.[0])).toEqual([110, 60, 110]);
   });
 
   test("nothing moves twice, whatever is selected with it", () => {

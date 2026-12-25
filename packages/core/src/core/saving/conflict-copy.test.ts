@@ -62,14 +62,31 @@ describe("telling a note's conflict copy by its name", () => {
     expect(isConflictCopyName("點子（Kushi 衝突 12-10 09.05）.canvas", "點子.canvas")).toBe(true);
   });
 
+  test.each([
+    ["散步 (Kushi conflict 12-25 10.30).md", "散步.md"],
+    ["散步 (Kushi conflict 12-25 10.30 2).md", "散步.md"],
+    ["散步（Kushi 競合 12-25 10.30）.md", "散步.md"],
+    ["點子 (Kushi conflict 12-25 10.30).canvas", "點子.canvas"],
+  ])("knows %s, named in another language, as a copy of %s", (copy, note) => {
+    expect(isConflictCopyName(copy, note)).toBe(true);
+  });
+
   test("takes no other note for one", () => {
     expect(isConflictCopyName("散步.md", "散步.md")).toBe(false);
     expect(isConflictCopyName("散步二（Kushi 衝突 12-10 09.05）.md", "散步.md")).toBe(false);
     expect(isConflictCopyName("散步（舊）.md", "散步.md")).toBe(false);
+    expect(isConflictCopyName("散步（匯入 12-17 15.02）.md", "散步.md")).toBe(false);
+    expect(isConflictCopyName("散步（Kushi 筆記）.md", "散步.md")).toBe(false);
     expect(isConflictCopyName("散步（Kushi 衝突 12-10 09.05）.canvas", "散步.md")).toBe(false);
     // A copy of the copy is not one of the note itself.
     expect(
       isConflictCopyName("散步（Kushi 衝突 12-10 09.05）（Kushi 衝突 12-11 10.00）.md", "散步.md"),
+    ).toBe(false);
+    expect(
+      isConflictCopyName(
+        "散步 (Kushi conflict 12-10 09.05) (Kushi conflict 12-11 10.00).md",
+        "散步.md",
+      ),
     ).toBe(false);
   });
 });

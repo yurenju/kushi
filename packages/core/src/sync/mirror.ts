@@ -304,7 +304,7 @@ export const conflictCopyPath = (
   return childPath(folder, `${copy.slice(0, -".md".length)}${extension}`);
 };
 
-/** Whether `other` is a path `conflictCopyPath` gives a conflict copy of the file at `path`, whenever made. */
+/** Whether `other` is the path of a conflict copy of the file at `path`, whenever made and in any language. */
 export const isConflictCopyPath = (other: NotePath, path: NotePath): boolean => {
   if (folderOf(other) !== folderOf(path)) return false;
   const name = nameOf(path);

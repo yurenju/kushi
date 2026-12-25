@@ -112,6 +112,21 @@ describe("a note closed", () => {
     expect(changesOf(vault, "買票")).toEqual([]);
   });
 
+  test.each([["旅行（Kushi 衝突 12-10 09.05）"], ["旅行 (Kushi conflict 12-10 09.05)"]])(
+    "the line follows the task where another device's note took its place, ours kept in %s",
+    async (copy) => {
+      const { vault, open, save } = await openedBefore();
+      vault.writeOutside(NOTE, "- [x] 買票 ^t-a1\n別台的");
+      vault.writeOutside(`${copy}.md`, `${LINE}\n這裡的`);
+      comeBack();
+      await expect.element(page.getByText(copy).first()).toBeVisible();
+      await open(NOTE);
+      await expect.poll(lines).toEqual(["- [ ] 買票", "別台的"]);
+      await save();
+      expect(changesOf(vault, "買票")).toEqual([]);
+    },
+  );
+
   test("with the ID taken off, the task stays", async () => {
     const { vault, router, save } = await openedBefore();
     vault.writeOutside(NOTE, "- [x] 買票");

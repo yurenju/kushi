@@ -8,6 +8,7 @@ import { createMemoryLocalFolder, type MemoryLocalFolder } from "./memory-local-
 import { createMemoryServerVault } from "./memory-server.ts";
 import {
   EMPTY_MIRROR_BASE,
+  isConflictCopyPath,
   type MirrorBase,
   type MirrorOptions,
   type MirrorReport,
@@ -200,6 +201,28 @@ describe("a full mirror between a local folder and a vault on a server", () => {
     await sync(local, remote, base);
 
     expect(local.files()["img/a（Kushi 衝突 12-10 09.05）.png"]).toBe("mine");
+  });
+});
+
+describe("telling a file's conflict copy by its path", () => {
+  test.each([
+    ["日記/散步（Kushi 衝突 12-25 10.30）.md", "日記/散步.md"],
+    ["日記/散步 (Kushi conflict 12-25 10.30).md", "日記/散步.md"],
+    ["圖/點子 (Kushi conflict 12-25 10.30).canvas", "圖/點子.canvas"],
+    ["img/a（Kushi 衝突 12-25 10.30 2）.png", "img/a.png"],
+    ["img/a (Kushi conflict 12-25 10.30 2).png", "img/a.png"],
+    ["img/a（Kushi 競合 12-25 10.30）.png", "img/a.png"],
+  ])("%s is one of %s", (copy, file) => {
+    expect(isConflictCopyPath(path(copy), path(file))).toBe(true);
+  });
+
+  test.each([
+    ["img/a (Kushi conflict 12-25 10.30).jpg", "img/a.png"],
+    ["a (Kushi conflict 12-25 10.30).png", "img/a.png"],
+    ["img/a（匯入 12-17 15.02）.png", "img/a.png"],
+    ["img/a（Kushi 筆記）.png", "img/a.png"],
+  ])("%s is none of %s", (other, file) => {
+    expect(isConflictCopyPath(path(other), path(file))).toBe(false);
   });
 });
 

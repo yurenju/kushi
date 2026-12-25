@@ -71,7 +71,8 @@
   }
 
   /* Dragged from a card it is the card that moves. */
-  &[data-allowed="all"][data-gesture="idle"]:not([data-detail="blocks"]) .canvas-card {
+  &[data-allowed="all"][data-gesture="idle"]:not([data-detail="blocks"])
+    .canvas-card:not([data-written="true"]) {
     cursor: default;
   }
 
@@ -152,6 +153,9 @@
   background: var(--paper-raised);
   color: var(--ink);
   font: var(--note-body);
+  /* As the editor's, which takes the place of a text without moving any of it. */
+  text-autospace: normal;
+  text-spacing-trim: normal;
   overflow: clip;
 
   /* A coloured card has a thicker line of its colour, and a little of it inside. */
@@ -182,8 +186,43 @@
   }
 }
 
+/* Being written in: the editor fills the card, so that a press anywhere in it is one in the text. */
+.canvas-card[data-written="true"] {
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+
+  & > .canvas-card-body {
+    padding: 0;
+  }
+
+  & .canvas-card-editor,
+  & .kushi-editor {
+    box-sizing: border-box;
+    min-block-size: 100%;
+    display: grid;
+  }
+
+  & .kushi-editor {
+    max-inline-size: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  & .kushi-editor-text {
+    box-sizing: border-box;
+    min-inline-size: 0;
+    padding: var(--space-4) var(--space-5);
+  }
+}
+
+/* A box in a text card is ticked without writing in it, where the canvas is edited. */
+.canvas-pane[data-allowed="all"] .canvas-card[data-kind="text"] .kushi-task-mark {
+  pointer-events: auto;
+}
+
 /* Read only: the text is not edited here, so nothing in it asks to be pressed. */
-.canvas-card .kushi-editor-text {
+.canvas-card:not([data-written="true"]) .kushi-editor-text {
   caret-color: auto;
 
   & * {
@@ -231,7 +270,7 @@
 }
 
 /* The block that a chosen card is, or one with the focus, shows through its frame. */
-.canvas-pane[data-detail="blocks"] .canvas-card {
+.canvas-pane[data-detail="blocks"] .canvas-card:not([data-written="true"]) {
   border-color: transparent;
   background: none;
 }
@@ -624,4 +663,14 @@
   background: var(--paper-raised);
   font: var(--ui-body);
   color: var(--ink-quote);
+}
+
+/* 「＋ 加入」, with its word beside the icon. */
+.top-bar-button.canvas-add-button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
+  font: var(--ui-body);
+  color: var(--ink);
 }

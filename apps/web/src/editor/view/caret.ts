@@ -18,6 +18,14 @@ export type TypingArea = {
   readonly onChange: (listener: () => void) => () => void;
 };
 
+/** The plane an editor is on that is drawn larger or smaller, and moved, by a transform: a canvas (白板). */
+export type Plane = {
+  /** How many pixels of the window one of the plane's takes now. */
+  readonly scale: () => number;
+  /** Brings `box`, where the caret is drawn as it is typed at or moved, into sight. */
+  readonly reveal: (box: DOMRect) => void;
+};
+
 /**
  * The drawn caret: 2px wide and blinking at `duration-blink`, which the
  * native caret cannot do. The native caret stays in place but transparent,
@@ -29,8 +37,8 @@ export type Caret = {
   /** Scrolls the caret into view. False when no caret is drawn, as for a selected range. */
   readonly reveal: () => boolean;
   /**
-   * Scrolls the page so the caret is in the typing area; not at all when it
-   * is there, or none is drawn. Only the page moves, not the selection, so
+   * Scrolls the page so the caret is in the typing area, or on a plane
+   * shows it there; not at all when it is in sight, or none is drawn. Only the page moves, not the selection, so
    * an IME goes on composing.
    */
   readonly follow: () => void;
@@ -45,7 +53,7 @@ const AIR = 12;
 export const createCaret = (
   container: HTMLElement,
   root: HTMLElement,
-  typingArea?: TypingArea,
+  { typingArea, plane }: { readonly typingArea?: TypingArea; readonly plane?: Plane } = {},
 ): Caret => {
   const element = document.createElement("div");
   element.className = CARET_CLASS;
@@ -54,15 +62,16 @@ export const createCaret = (
   container.append(element);
 
   const update = () => {
-    const rect = caretRect(root);
+    const scale = plane?.scale() ?? 1;
+    const rect = caretRect(root, scale);
     if (rect === undefined) {
       element.hidden = true;
       return;
     }
     const origin = container.getBoundingClientRect();
     element.hidden = false;
-    element.style.translate = `${rect.left - origin.left}px ${rect.top - origin.top}px`;
-    element.style.blockSize = `${rect.height}px`;
+    element.style.translate = `${(rect.left - origin.left) / scale}px ${(rect.top - origin.top) / scale}px`;
+    element.style.blockSize = `${rect.height / scale}px`;
     // Stay solid right after a move, then blink again from the start.
     for (const animation of element.getAnimations()) animation.currentTime = 0;
   };
@@ -74,6 +83,10 @@ export const createCaret = (
   };
 
   const follow = () => {
+    if (plane !== undefined) {
+      if (!element.hidden) plane.reveal(element.getBoundingClientRect());
+      return;
+    }
     area = typingArea?.now();
     if (area === undefined || element.hidden) return;
     const { top, bottom } = element.getBoundingClientRect();
@@ -107,9 +120,10 @@ export const createCaret = (
   };
 };
 
-/** Where the collapsed selection is drawn, or undefined when there is no caret to draw. */
+/** Where in the window the collapsed selection is, in text drawn `scale` times its size, or undefined when there is no caret to draw. */
 const caretRect = (
   root: HTMLElement,
+  scale: number,
 ): { left: number; top: number; height: number } | undefined => {
   const selection = document.getSelection();
   if (
@@ -141,7 +155,7 @@ const caretRect = (
   const { left, top, height } = lineBreak.getBoundingClientRect();
   // Firefox's <br> is as tall as the line, Chromium's as the font. Text is
   // centred in its line, so centre a caret of the font's height.
-  const fontHeight = fontHeightOf(line);
+  const fontHeight = fontHeightOf(line) * scale;
   return { left, top: top + (height - fontHeight) / 2, height: fontHeight };
 };
 

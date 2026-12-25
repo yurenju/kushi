@@ -3,7 +3,13 @@ import { scanBlocks } from "./blocks.ts";
 import { boxCharOf, taskTextFrom } from "./line-description.ts";
 import { linkCompletion } from "./link-completion.ts";
 import { itemMarksOf, reindentItems, taskBoxOf } from "./list-editing.ts";
-import { type NoteText, type Line, type LineEnding, lineAt } from "./note-text.ts";
+import {
+  type NoteText,
+  type Line,
+  type LineEnding,
+  lineAt,
+  serializeNoteText,
+} from "./note-text.ts";
 import {
   caret,
   comparePositions,
@@ -443,4 +449,12 @@ const checkedSelection = (note: NoteText, selection: Selection): Selection => {
     }
   }
   return selection;
+};
+
+/** The note `text` with the box on `line` ticked, or its tick taken away; undefined where there is none. */
+export const withTaskToggled = (text: string, line: number): string | undefined => {
+  const state = createState(text);
+  if (line >= state.note.lines.length || taskBoxOf(state.note, line) === undefined)
+    return undefined;
+  return serializeNoteText(applyEditIntent(state, { _tag: "ToggleTask", line }).state.note);
 };

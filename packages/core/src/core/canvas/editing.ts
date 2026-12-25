@@ -89,23 +89,43 @@ export const stepped = (
   });
 };
 
+/**
+ * As if the changes known as `of` had not been made: the last step, taken
+ * back with nothing to do again. Undefined when that is not the last step,
+ * or a change made elsewhere since is in the way.
+ */
+export const takenBack = (editing: CanvasEditing, of: string): CanvasEditing | undefined => {
+  if (editing.going?.of !== of) return undefined;
+  const back = stepped(editing, "undo");
+  return back._tag === "Ok" ? { ...back.value, redos: [] } : undefined;
+};
+
+/** The next change is a step of its own. */
+export const stepEnded = (editing: CanvasEditing): CanvasEditing =>
+  editing.going === undefined ? editing : { ...editing, going: undefined };
+
 /** With nothing left to undo. */
 export const forgetting = ({ document }: CanvasEditing): CanvasEditing => startEditing(document);
 
-/** The file is `document` now, by a change made elsewhere: no step, and what was done here can still be undone where it is as it was left. */
+/** The file is `document` now, by a change made elsewhere: no step, and what was done here can still be undone where it is as it was left. `goesOn`: whether the last change may go on after it, as nothing of it changed. */
 export const changedElsewhere = (
   editing: CanvasEditing,
   document: CanvasDocument,
+  goesOn = false,
 ): CanvasEditing => ({
   ...editing,
   document,
-  going: undefined,
+  going: goesOn ? editing.going : undefined,
 });
 
-/** The files the canvas names moved: it names them where they are, and so does what is undone. */
-export const filesMovedIn = (editing: CanvasEditing, movedTo: MovedTo): CanvasEditing => ({
+/** The files the canvas names moved: it names them where they are, and so does what is undone. `goesOn` as in `changedElsewhere`. */
+export const filesMovedIn = (
+  editing: CanvasEditing,
+  movedTo: MovedTo,
+  goesOn = false,
+): CanvasEditing => ({
   document: documentAfterMove(editing.document, movedTo),
   undos: editing.undos.map((undo) => undoAfterMove(undo, movedTo)),
   redos: editing.redos.map((undo) => undoAfterMove(undo, movedTo)),
-  going: undefined,
+  going: goesOn ? editing.going : undefined,
 });

@@ -189,7 +189,7 @@ describe("moving cards", () => {
     const wandered = run(start, down(onA), move({ x: 300, y: 300 }), up({ x: 154, y: 150 }, 10));
     expect(wandered.canvas).toBe(start.canvas);
     expect(wandered.selected).toEqual(["a"]);
-    expect(wandered.click).toEqual({ card: "a", time: 10 });
+    expect(wandered.click).toEqual({ card: "a", at: { x: 154, y: 150 }, time: 10 });
     expect(rectOf(run(start, down(onA), up({ x: 155, y: 150 })), "a")?.x).toBe(105);
   });
 

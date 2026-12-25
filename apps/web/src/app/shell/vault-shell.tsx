@@ -27,6 +27,7 @@ import { VersionView } from "../update/version-view.tsx";
 import { DropImport } from "../vault/drop-import.tsx";
 import { useExpandedFolders } from "../vault/expanded-folders.ts";
 import { FileTree, type FileTreeHandle } from "../vault/file-tree.tsx";
+import { AddButton } from "../canvas/add-button.tsx";
 import { FindCardButton } from "../canvas/find-card.tsx";
 import { FolderGone, FolderPage, type FolderPageHandle } from "../vault/folder-page.tsx";
 import { useFilterFolder } from "../vault/filter-folder.ts";
@@ -402,6 +403,7 @@ export const VaultShell = (props: {
                 folderMenu={folderMenu}
               />
             )}
+            <AddButton actions={actions} />
             {findCard !== undefined && <FindCardButton onFind={findCard} />}
             {note !== undefined && <NoteMenu note={note} actions={actions} />}
           </header>

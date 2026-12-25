@@ -54,6 +54,7 @@ import {
 } from "../vault/saving-file.ts";
 import { onReadAgain } from "./canvas-files.ts";
 import { type CanvasStore, createCanvasStore } from "./canvas-store.ts";
+import { type CardWriting, createCardWriting } from "./card-writing.ts";
 
 /** What a canvas's saving uses of the open vault. */
 export type CanvasServices = {
@@ -91,6 +92,8 @@ export type CanvasStatus = {
 
 export type CanvasSession = {
   readonly store: CanvasStore;
+  /** Writing in its text cards. */
+  readonly writing: CardWriting;
   /** Where its file is now, which a move changes. */
   readonly path: () => NotePath;
   readonly status: () => CanvasStatus;
@@ -147,6 +150,7 @@ const sessionOf = (
 ): CanvasSession => {
   const { vault, clock, notices, recorder, openNotes, relistVault } = services;
   const store = createCanvasStore(opened, place);
+  const writing = createCardWriting(store);
   /**
    * The document the state machine had last, which another in its place is a
    * change of; undefined while there is none (`holdNone`).
@@ -181,6 +185,8 @@ const sessionOf = (
   const allow = () => {
     const only = !editableHere || status.over !== undefined || whereabouts === "dropped";
     const none = only || known === undefined;
+    // What is being composed is not lost with the editor.
+    if (none) writing.settle();
     store.send({ type: "allow", allowed: none ? "none" : overLimit ? "less" : "all" });
   };
 
@@ -280,6 +286,11 @@ const sessionOf = (
   const keptBoth = async (outside: SavedNote, copy: SavedNote): Promise<boolean> => {
     const caughtUp = await catchUpCopy(vault, copy, textNow, { clock, recorder });
     if (caughtUp._tag === "Err") return failed();
+    if (writing.composing()) {
+      // A word being composed is let end first, and goes there too.
+      await writing.composed();
+      return keptBoth(outside, caughtUp.value);
+    }
     showInstead(outside);
     // Undone here, what is in the copy now would come back into the canvas in pieces.
     store.send({ type: "forgetSteps" });
@@ -380,6 +391,11 @@ const sessionOf = (
     const late = (since: SavedNote): boolean => {
       if (closed || whereabouts !== "there" || turn < shown) return true;
       if (holding || autosave.pending()) checkLater = true;
+      // Another text in the card would end the composition: it is looked at once that is over.
+      else if (writing.composing()) {
+        checkLater = true;
+        void writing.composed().then(checkIfTold);
+      }
       // Written meanwhile: whether that is still what the file holds is asked anew.
       else if (saved !== since) void check();
       else return false;
@@ -477,6 +493,7 @@ const sessionOf = (
 
   return {
     store,
+    writing,
     path: () => saved.path,
     status: () => status,
     subscribe: (listener) => {
@@ -490,6 +507,7 @@ const sessionOf = (
     unsaved: autosave.pending,
     close: () => {
       if (closed) return;
+      writing.finish();
       closed = true;
       removeOpen();
       stopChecking();

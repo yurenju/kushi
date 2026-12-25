@@ -25,6 +25,12 @@ import {
   touches,
 } from "@kushi/core/core/canvas/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
+import {
+  checkConsistency,
+  type EditorSnapshot,
+  formatMismatches,
+  snapshotOf,
+} from "../../editor/view/snapshot.ts";
 import type { CardContent } from "./canvas-files.ts";
 import { type PaneOnScreen, paneOnScreen } from "./canvas-on-screen.ts";
 import { curve, drawnEdges } from "./canvas-edges.tsx";
@@ -139,6 +145,15 @@ export type CanvasSnapshot = {
   readonly allowed: Allowed;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
+  /** The text card being written in, and its editor as it is on screen. */
+  readonly writing:
+    | {
+        readonly card: string;
+        /** Added to be written in, and not kept if nothing is. */
+        readonly isNew: boolean;
+        readonly editor: EditorSnapshot;
+      }
+    | undefined;
   /** Whether it has changes not yet written to its file, or being written. */
   readonly unsaved: boolean;
   /** Those in sight, from the bottom to the top. */
@@ -325,6 +340,17 @@ const blockShown = ({ element, store }: PaneOnScreen, { id, rect, color }: Block
   };
 };
 
+const writingShown = ({ element, store, editor }: PaneOnScreen): CanvasSnapshot["writing"] => {
+  const card = found(element, '[data-written="true"]')[0]?.dataset["card"];
+  const view = editor();
+  if (card === undefined || view === undefined) return undefined;
+  return {
+    card,
+    isNew: store.state().writing?.isNew === true,
+    editor: snapshotOf(view),
+  };
+};
+
 const near = (a: number, b: number): boolean => Math.abs(a - b) < 0.5;
 
 const findShown = ({ element }: PaneOnScreen): FindShown => {
@@ -375,6 +401,7 @@ export const canvasSnapshot = (): CanvasSnapshot => {
     toolbar: toolbarShown(shown),
     menu: menuShown(shown),
     allowed: state.allowed,
+    writing: writingShown(shown),
     canUndo: (state.editing?.undos.length ?? 0) > 0,
     canRedo: (state.editing?.redos.length ?? 0) > 0,
     unsaved: shown.unsaved(),
@@ -552,6 +579,21 @@ export const checkCanvas = (): readonly CanvasMismatch[] => {
       ({ dataset }) => dataset["finds"],
     ),
   );
+  const { writing } = state;
+  compare(
+    "the cards being written in",
+    writing === undefined ? [] : [writing.card.id],
+    found(element, '[data-written="true"]').map(idOf),
+  );
+  const view = shown.editor();
+  compare("whether there is an editor", writing !== undefined, view !== undefined);
+  if (writing !== undefined && view !== undefined) {
+    if (!view.composing()) compare("the text being written", writing.text, view.text());
+    const inEditor = checkConsistency(view);
+    if (inEditor.length > 0) {
+      compare("the editor in the card", "its model", formatMismatches(inEditor));
+    }
+  }
   compare("the gesture", gesture.kind, element.dataset["gesture"]);
   const area = areaDrawn(shown);
   compare("the area being selected", preview?.area && roughly(preview.area), area && roughly(area));

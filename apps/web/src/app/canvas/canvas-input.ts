@@ -1,6 +1,7 @@
 /** What the browser says of the pointer, the wheel and the keys over a canvas (白板), as the state machine is told of it. */
 import { type KeyboardEvent, type PointerEvent, useEffect, useEffectEvent } from "react";
 import type {
+  Box,
   CanvasKey,
   EditingKey,
   HeldKeys,
@@ -8,7 +9,7 @@ import type {
   ResizingKey,
 } from "@kushi/core/core/canvas/index.ts";
 import { type CommandName, holdsCommandKey } from "@kushi/core/core/keyboard/index.ts";
-import { isShortcut, platform } from "../../editor/view/index.ts";
+import { boxLineAt, isShortcut, platform } from "../../editor/view/index.ts";
 import type { CanvasStore } from "./canvas-store.ts";
 
 /** The keys that move, choose and scroll, by `KeyboardEvent.key`; the zooming ones are registered shortcuts. */
@@ -147,6 +148,21 @@ export const nodeOf = (target: EventTarget | null): string | undefined => {
 export const cardOf = (target: EventTarget | null): string | undefined => {
   const card = target instanceof Element ? target.closest<HTMLElement>("[data-card]") : null;
   return card?.dataset["card"];
+};
+
+/** Whether `target` is in the card `id`. */
+export const isIn = (target: EventTarget | null, id: string | undefined): boolean =>
+  id !== undefined && cardOf(target) === id;
+
+/** Whether `target` is what a card is written in with. */
+export const isInEditor = (target: EventTarget | null): boolean =>
+  target instanceof Element && target.closest(".canvas-card-editor") !== null;
+
+/** The box `target` is in a text card, which the styles let be pressed. */
+export const boxAt = (target: EventTarget | null): Box | undefined => {
+  const line = boxLineAt(target);
+  const card = cardOf(target);
+  return line === undefined || card === undefined ? undefined : { card, line };
 };
 
 /** The card `target` is in when its content is larger than it, and how far that is scrolled. */

@@ -6,7 +6,7 @@
 // is for canvas.perf.test.ts.
 import { afterEach, describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
-import { distance, type Rect } from "@kushi/core/core/canvas/index.ts";
+import { distance, newTextCard, type Rect } from "@kushi/core/core/canvas/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { mouse } from "../editor/view/testing.ts";
 import {
@@ -114,6 +114,22 @@ test("moving over blocks adds and removes nothing", async () => {
   expect(canvasSnapshot().blocks.length).toBeGreaterThan(100);
   const { changes } = await changesOf(100, 0, []);
   expect(changes.filter((change) => change.includes("ed card "))).toEqual([]);
+});
+
+test("writing in a card on the big canvas changes nothing of any other, from start to end", async () => {
+  await openBigCanvas({ ...AMONG_CARDS, zoom: 0.5 });
+  const { store } = paneOnScreen() ?? panic("no canvas is on screen");
+  const middle = { x: AMONG_CARDS.x + 700, y: AMONG_CARDS.y + 500 };
+  const card = newTextCard("新的", middle, store.state().canvas);
+  const changes = await changesIn(async () => {
+    store.send({ type: "addText", card, time: 0 });
+    await expect.poll(() => canvasSnapshot().writing?.card).toBe("新的");
+    await userEvent.keyboard("一二三{Enter}四");
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => canvasSnapshot().writing).toBeUndefined();
+  });
+  expect(canvasSnapshot().canUndo).toBe(true);
+  expect(new Set(changes)).toEqual(new Set(["added card 新的", "changed card 新的"]));
 });
 
 describe("dragging on the big canvas", () => {

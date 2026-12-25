@@ -272,6 +272,10 @@ const CanvasOnPage = (props: {
     [vault, path],
   );
 
+  const goToFile = useCallback(
+    (to: NotePath) => void router.navigate({ to: "/n/$", params: { _splat: to } }),
+    [router],
+  );
   /** How to open what a card shows; undefined where Kushi cannot. */
   const opens = (card: Card): (() => void) | undefined => {
     switch (card.kind) {
@@ -287,7 +291,7 @@ const CanvasOnPage = (props: {
       case "file": {
         const file = find(card.file);
         if (file === "missing" || file === "unknown" || !canOpen(file)) return undefined;
-        return () => void router.navigate({ to: "/n/$", params: { _splat: file } });
+        return () => goToFile(file);
       }
       default:
         return unreachable(card);
@@ -301,7 +305,13 @@ const CanvasOnPage = (props: {
       </h1>
       <FindFileContext value={find}>
         <CanvasPathContext value={path}>
-          <CanvasPane name={name} session={session} onView={onView} opens={opens} />
+          <CanvasPane
+            name={name}
+            session={session}
+            onView={onView}
+            opens={opens}
+            openFile={goToFile}
+          />
         </CanvasPathContext>
       </FindFileContext>
       {over !== undefined && (

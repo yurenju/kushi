@@ -5,6 +5,7 @@ import {
   type DetailLevel,
   documentText,
   type EditingKey,
+  newTextCard,
   openDocument,
 } from "@kushi/core/core/canvas/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
@@ -160,6 +161,47 @@ describe.runIf(inChromium)(
       expect(p95(samples)).toBeLessThan(limit);
       expect(release).toBeLessThan(RELEASE_LIMIT_MS);
     });
+  },
+);
+
+test.runIf(inChromium)(
+  "on the big canvas, a key typed in a card has its p95 under 50ms",
+  async () => {
+    await showOnComputer();
+    await openBigCanvas({ ...AMONG_CARDS, zoom: 0.5 });
+    const { store, editor } = paneOnScreen() ?? panic("no canvas is on screen");
+    const card = newTextCard("新的", { x: -20_000, y: -17_000 }, store.state().canvas);
+    store.send({ type: "addText", card, time: 0 });
+    await settled();
+    const { element, text } = editor() ?? panic("no card is written in");
+    const typeWork = async (): Promise<number> => {
+      const started = performance.now();
+      element.dispatchEvent(
+        new InputEvent("beforeinput", {
+          bubbles: true,
+          cancelable: true,
+          inputType: "insertText",
+          data: "字",
+        }),
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+      document.body.getBoundingClientRect();
+      return performance.now() - started;
+    };
+    const run = async (keys: number) => {
+      const samples: number[] = [];
+      for (let index = 0; index < keys; index += 1) {
+        samples.push(await typeWork());
+        await settle();
+      }
+      return samples;
+    };
+    await run(WARM_UP);
+    const samples = await traced(() => run(SAMPLES));
+    expect(text()).toHaveLength(WARM_UP + SAMPLES);
+    expect(store.state().editing?.undos).toHaveLength(1);
+    expect(p95(samples)).toBeLessThan(LIMIT_MS);
   },
 );
 

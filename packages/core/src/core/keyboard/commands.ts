@@ -121,6 +121,8 @@ export const commands = {
       keys: { apple: [{ command: true, key: "f" }], other: [{ command: true, key: "f" }] },
     },
   },
+  // Where the canvas may be edited: in the middle of what is in sight.
+  addTextCard: { title: "白板：新增文字卡片", menuTitle: "新增文字卡片" },
   // After the note's commands, last of what the palette lists (#291 story 23).
   print: { title: "列印…" },
   // Kept for the shortcut list, which is not made yet.

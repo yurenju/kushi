@@ -7,7 +7,7 @@
 import type { TaskStatus } from "../../core/tasks/index.ts";
 import { panic } from "../../lib/result/index.ts";
 import type { Edit, EditorState } from "./edit-intents.ts";
-import type { History } from "./history.ts";
+import { changesText, type History } from "./history.ts";
 import { boxCharOf, taskStateOf, taskTextFrom } from "./line-description.ts";
 import { taskBoxOf } from "./list-editing.ts";
 import { type Line, lineAt, type NoteText, parseNoteText } from "./note-text.ts";
@@ -178,6 +178,20 @@ const alsoChanged = (line: Line, old: Line, now: Line): Line => {
     ...(title ? { title: after.title } : {}),
     ...(status ? { status: after.status } : {}),
   });
+};
+
+/**
+ * `edit`, of `before`, with the lines of `changes` saying what they are given:
+ * everything else it does stays. Where that leaves nothing of it, the note is
+ * the one before it.
+ */
+export const withTaskLinesSet = (
+  before: EditorState,
+  edit: Edit,
+  changes: readonly TaskLineChange[],
+): Edit => {
+  const set = { ...edit, state: setTaskLines(edit.state, changes).state };
+  return changesText(before, set) ? set : { ...set, state: { ...set.state, note: before.note } };
 };
 
 /**

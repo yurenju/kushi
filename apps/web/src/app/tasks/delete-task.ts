@@ -15,6 +15,13 @@ export type Removal = {
    * something else since. False when the tasks cannot be changed.
    */
   readonly undo: () => boolean;
+  /** The change that deleted each task this did, by the task's ID. */
+  readonly made: ReadonlyMap<string, string | undefined>;
+  /**
+   * `later` only took back what had brought some of these back: what it
+   * deleted of them, `undo` brings back too.
+   */
+  readonly takeOver: (later: Removal) => void;
 };
 
 /**
@@ -38,10 +45,15 @@ export const removeTask = (store: TaskStore, id: string): Removal | undefined =>
           one.changes.findLast(({ set }) => set.deleted !== undefined)?.id,
         ]),
     );
-  const made = lastDeletions();
+  const last = lastDeletions();
+  const made = new Map(ids.map((one) => [one, last.get(one)]));
   return {
     task,
     below: ids.length - 1,
+    made,
+    takeOver: (later) => {
+      for (const [one, change] of later.made) if (made.has(one)) made.set(one, change);
+    },
     undo: () => {
       const now = lastDeletions();
       return store.changeAll(

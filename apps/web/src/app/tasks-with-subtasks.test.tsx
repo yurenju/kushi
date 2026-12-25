@@ -340,10 +340,10 @@ describe("in a note", () => {
       document.querySelectorAll<HTMLElement>(".kushi-task-tag"),
       ({ dataset }) => dataset["text"],
     );
-  const openNote = async (text = TEXT) => {
-    const vault = vaultOf({ [NOTE]: text, [TASKS]: tasksFileText(tasks()) });
+  const openNote = async (text = TEXT, stored = tasks()) => {
+    const vault = vaultOf({ [NOTE]: text, [TASKS]: tasksFileText(stored) });
     const app = await openAppOn(vault, `/n/${encodeURIComponent(NOTE)}`);
-    await expect.poll(tags).toContain("沒排日期");
+    await expect.poll(tags).not.toEqual([]);
     const save = async () => {
       app.clock.advance(1500);
       await frame();
@@ -411,8 +411,8 @@ describe("in a note", () => {
     await userEvent.keyboard("{Home}{ArrowLeft}{ArrowLeft}{ArrowLeft}{Delete}-");
     await expect.element(page.getByRole("dialog", { name: "取消「搬家」？" })).toBeVisible();
     await userEvent.keyboard("{Escape}");
-    await expect.poll(() => shown()[0]).toBe("- [] 搬家");
-    await userEvent.keyboard("x");
+    await expect.poll(() => shown()[0]).toBe("- [ ] 搬家");
+    await userEvent.keyboard("{Backspace}x");
     await userEvent.click(answer("只完成這一個"));
     expect(shown()).toEqual(["- [x] 搬家", "- [ ] 打包", "正文"]);
     // Where the caret goes on from.
@@ -429,11 +429,191 @@ describe("in a note", () => {
     await compose("x");
     await cdp().send("Input.insertText", { text: "x" });
     await expect.element(question()).toBeVisible();
-    expect(shown()[0]).toBe("- [] 搬家");
+    expect(shown()[0]).toBe("- [ ] 搬家");
     await userEvent.click(answer("一起取消"));
     expect(shown()).toEqual(["- [x] 搬家", "- [-] 打包", "正文"]);
     await save();
     expect(status(vault)).toMatchObject({ 搬家: "done", 打包: "cancelled", 買紙箱: "cancelled" });
+  });
+
+  /** Pastes `text` at the caret. */
+  const paste = (text: string) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", text);
+    const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: clipboardData });
+    document.activeElement?.dispatchEvent(event);
+  };
+  const asked = () => textsOf("dialog[open] .dialog-title");
+
+  test("a finished line pasted where the note had none of its task follows it, asking nothing", async () => {
+    const { vault, save, text } = await openNote("- [ ] 打包 ^t-pack\n正文");
+    await caretOn(1);
+    paste("\n- [x] 搬家 ^t-top");
+    await expect.poll(shown).toEqual(["- [ ] 打包", "正文", "- [ ] 搬家"]);
+    await frame();
+    expect(asked()).toEqual([]);
+    await save();
+    expect(text()).toBe("- [ ] 打包 ^t-pack\n正文\n- [ ] 搬家 ^t-top");
+    expect(changesOf(vault, "搬家")).toEqual([]);
+  });
+
+  test("what is pasted with a finished line is in the note while it asks, and stays", async () => {
+    const { vault, save } = await openNote();
+    await caretOn(2);
+    paste("\n甲\n- [x] 搬家 ^t-top\n乙");
+    await expect.element(question()).toBeVisible();
+    const pasted = ["- [ ] 搬家", "- [ ] 打包", "正文", "甲", "- [ ] 搬家", "乙"];
+    expect(shown()).toEqual(pasted);
+    // Another device finishes 打包 meanwhile, which changes its line.
+    vault.writeOutside(
+      TASKS,
+      tasksFileText(
+        tasks().map((task) =>
+          task.id === "t-pack"
+            ? {
+                ...task,
+                changes: [
+                  ...task.changes,
+                  { id: "x-1", at: "2026-12-22T01:00:00.000Z", set: { status: "done" } },
+                ],
+              }
+            : task,
+        ),
+      ),
+    );
+    comeBack();
+    await expect.poll(() => shown()[1]).toBe("- [x] 打包");
+    await userEvent.click(answer("一起完成"));
+    expect(shown()).toEqual(["- [x] 搬家", "- [x] 打包", "正文", "甲", "- [x] 搬家", "乙"]);
+    await undo();
+    expect(shown()).toEqual(["- [ ] 搬家", "- [x] 打包", "正文", "甲", "- [ ] 搬家", "乙"]);
+    await undo();
+    expect(shown()).toEqual(["- [ ] 搬家", "- [x] 打包", "正文"]);
+    await save();
+    expect(status(vault)).toMatchObject({ 搬家: "open", 打包: "done", 買紙箱: "done" });
+  });
+
+  test("the same task on two pasted lines is asked about once, and the next one after it", async () => {
+    const { vault, save } = await openNote(TEXT, [
+      ...tasks(),
+      { ...storedTask("找人幫忙", { parent: "t-top" }), id: "t-help" },
+    ]);
+    const writes = vi.spyOn(vault, "writeNote");
+    await caretOn(2);
+    paste("\n- [x] 搬家 ^t-top\n- [x] 搬家 ^t-top\n- [x] 打包 ^t-pack");
+    // 買紙箱 and 找人幫忙, not 打包: that is finished by the same paste.
+    await expect.element(question().getByText("底下還有 2 個未完成的任務。")).toBeVisible();
+    await userEvent.click(answer("只完成這一個"));
+    await expect.poll(asked).toEqual(["完成「打包」？"]);
+    await expect
+      .element(page.getByRole("dialog").getByText("底下還有 1 個未完成的任務。"))
+      .toBeVisible();
+    await userEvent.click(answer("一起取消"));
+    await frame();
+    expect(asked()).toEqual([]);
+    await save();
+    expect(status(vault)).toMatchObject({
+      搬家: "done",
+      打包: "done",
+      買紙箱: "cancelled",
+      找人幫忙: "open",
+    });
+    for (const title of ["搬家", "打包", "買紙箱"]) {
+      expect(changesOf(vault, title)).toHaveLength(1);
+    }
+    expect(writes.mock.calls.filter(([path]) => path === TASKS)).toHaveLength(1);
+  });
+
+  test("what the first answer settles is not asked about again", async () => {
+    const { vault, save } = await openNote(TEXT, [
+      ...tasks(),
+      { ...storedTask("找人幫忙", { parent: "t-top" }), id: "t-help" },
+    ]);
+    await caretOn(2);
+    paste("\n- [x] 搬家 ^t-top\n- [x] 打包 ^t-pack");
+    await userEvent.click(answer("一起取消"));
+    await frame();
+    expect(asked()).toEqual([]);
+    await save();
+    expect(status(vault)).toMatchObject({
+      搬家: "done",
+      打包: "done",
+      買紙箱: "cancelled",
+      找人幫忙: "cancelled",
+    });
+    expect(changesOf(vault, "買紙箱")).toEqual([{ status: "cancelled" }]);
+  });
+
+  test("two asked about in the phone layout, one sheet after the other", async () => {
+    await showOnPhone();
+    const { vault, save } = await openNote();
+    await caretOn(2);
+    paste("\n- [x] 搬家 ^t-top\n- [x] 打包 ^t-pack");
+    const choose = (title: string, name: string) =>
+      userEvent.click(
+        page.getByRole("dialog", { name: `完成「${title}」？` }).getByRole("menuitem", { name }),
+      );
+    await choose("搬家", "只完成這一個");
+    await choose("打包", "一起完成");
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+    await save();
+    expect(status(vault)).toMatchObject({ 搬家: "done", 打包: "done", 買紙箱: "done" });
+  });
+
+  test("finished together with all below it, it asks nothing", async () => {
+    const { vault, save } = await openNote(`${TEXT}\n- [ ] 買紙箱 ^t-box`);
+    await caretOn(2);
+    paste("\n- [x] 搬家 ^t-top\n- [x] 打包 ^t-pack\n- [x] 買紙箱 ^t-box");
+    await frame();
+    expect(asked()).toEqual([]);
+    await save();
+    expect(status(vault)).toMatchObject({ 搬家: "done", 打包: "done", 買紙箱: "done" });
+  });
+
+  describe("checked before the tasks are read", () => {
+    const checkedEarly = async () => {
+      const memory = vaultOf({ [NOTE]: TEXT, [TASKS]: tasksFileText(tasks()) });
+      const read = Promise.withResolvers<void>();
+      const vault: MemoryVault = {
+        ...memory,
+        readNote: async (path) => {
+          if (path === TASKS) await read.promise;
+          return memory.readNote(path);
+        },
+      };
+      const { clock } = await openAppOn(vault, `/n/${encodeURIComponent(NOTE)}`);
+      await expect.poll(shown).toHaveLength(3);
+      await clickBox(0);
+      expect(shown()[0]).toBe("- [x] 搬家");
+      expect(asked()).toEqual([]);
+      read.resolve();
+      await expect.element(question()).toBeVisible();
+      expect(shown()[0]).toBe("- [ ] 搬家");
+      const save = async () => {
+        clock.advance(1500);
+        await frame();
+      };
+      return { vault: memory, save };
+    };
+
+    test("it asks once they are", async () => {
+      const { vault, save } = await checkedEarly();
+      await userEvent.click(answer("一起完成"));
+      expect(shown()).toEqual(["- [x] 搬家", "- [x] 打包", "正文"]);
+      await save();
+      expect(status(vault)).toMatchObject({ 搬家: "done", 打包: "done", 買紙箱: "done" });
+      expect(changesOf(vault, "搬家")).toEqual([{ status: "done" }]);
+    });
+
+    test("and Esc leaves it open", async () => {
+      const { vault, save } = await checkedEarly();
+      await userEvent.keyboard("{Escape}");
+      await expect.element(question()).not.toBeInTheDocument();
+      await save();
+      expect(shown()).toEqual(["- [ ] 搬家", "- [ ] 打包", "正文"]);
+      expect([vault.textOf(NOTE), changesOf(vault, "搬家")]).toEqual([TEXT, []]);
+    });
   });
 
   test("the note changed from outside while it asks: the answer still counts", async () => {
@@ -460,12 +640,14 @@ describe("in a note", () => {
     expect(status(vault)).toMatchObject({ 搬家: "done", 打包: "open", 買紙箱: "open" });
   });
 
-  const unlink = async () => {
-    const tag = line(0).querySelector(".kushi-task-tag") ?? panic("no tag");
-    const { left, right, top, bottom } = tag.getBoundingClientRect();
-    await mouse.click((left + right) / 2 + 4, (top + bottom) / 2);
-    await page.getByRole("menuitem", { name: "變回勾選框" }).click();
+  /** Opens the menu of the line from what follows its text, and chooses `name`. */
+  const chooseOn = async (index: number, name: string | RegExp) => {
+    const tag = line(index).querySelector(".kushi-task-tag") ?? panic("no tag");
+    const { left, right, top, bottom, width } = tag.getBoundingClientRect();
+    await mouse.click(width === 0 ? right + 20 : (left + right) / 2 + 4, (top + bottom) / 2);
+    await page.getByRole("menuitem", { name }).click();
   };
+  const unlink = () => chooseOn(0, "變回勾選框");
   const deleted = (vault: MemoryVault) =>
     storedFile(vault)
       .tasks.filter((task) => "deleted" in task && task.deleted === true)
@@ -501,5 +683,103 @@ describe("in a note", () => {
     await save();
     expect(deleted(vault)).toEqual(["退租"]);
     expect(text()).toBe(TEXT);
+  });
+
+  const undoInNotice = () => userEvent.click(page.getByRole("button", { name: "復原" }));
+
+  test("復原 links the line again after an undo and a redo too", async () => {
+    const { vault, save, text } = await openNote();
+    await caretOn(2);
+    await unlink();
+    await undo();
+    await redo();
+    await undoInNotice();
+    await save();
+    expect(deleted(vault)).toEqual(["退租"]);
+    expect(text()).toBe(TEXT);
+  });
+
+  test("復原 links the line again when 變成任務 was undone, others put below it since", async () => {
+    const { vault, clock, save, text } = await openNote("- [ ] 繳電話費\n正文");
+    await caretOn(1);
+    await caretOn(0);
+    await chooseOn(0, "不排日期");
+    await save();
+    const made = storedFile(vault).tasks.at(-1) ?? panic("no task made");
+    const linked = `- [ ] 繳電話費 ^${made.id}\n正文`;
+    expect(text()).toBe(linked);
+    vault.writeOutside(
+      TASKS,
+      tasksFileText([...storedFile(vault).tasks, storedTask("找帳單", { parent: made.id })]),
+    );
+    const reads = vi.spyOn(vault, "readNote");
+    comeBack();
+    await expect.poll(() => reads.mock.calls.map(([path]) => path)).toContain(TASKS);
+    await frame();
+    await undo();
+    await expect.element(page.getByText("已刪除「繳電話費」和底下 1 個任務")).toBeVisible();
+    await undoInNotice();
+    clock.advance(1500);
+    await frame();
+    expect(deleted(vault)).toEqual(["退租"]);
+    expect(text()).toBe(linked);
+  });
+
+  test("復原 links the line again in a note read again since", async () => {
+    const { vault, save, text } = await openNote();
+    await unlink();
+    await save();
+    vault.writeOutside(NOTE, `先寫的\n${text()}`);
+    comeBack();
+    await expect.poll(() => shown()[0]).toBe("先寫的");
+    await undoInNotice();
+    await save();
+    expect(deleted(vault)).toEqual(["退租"]);
+    expect(text()).toBe(`先寫的\n${TEXT}`);
+  });
+
+  test("one of them made a task again in between: undone too, all of them are back", async () => {
+    const { vault, save, text } = await openNote();
+    await caretOn(2);
+    await unlink();
+    await caretOn(1);
+    await chooseOn(1, /明天/);
+    await save();
+    expect(deleted(vault)).toEqual(["搬家", "買紙箱", "退租"]);
+    await undo();
+    await save();
+    expect(deleted(vault)).toEqual(["搬家", "打包", "買紙箱", "退租"]);
+    await undo();
+    await save();
+    expect(deleted(vault)).toEqual(["退租"]);
+    expect(text()).toBe(TEXT);
+  });
+
+  test("a redo that found them deleted elsewhere already is undone without bringing any back", async () => {
+    const { vault, save } = await openNote();
+    await caretOn(2);
+    await unlink();
+    await undo();
+    await save();
+    expect(deleted(vault)).toEqual(["退租"]);
+    vault.writeOutside(
+      TASKS,
+      tasksFileText(
+        storedFile(vault).tasks.map((task) => ({
+          ...task,
+          deleted: true,
+          changes: [
+            ...task.changes,
+            { id: `x-${task.id}`, at: "2026-12-23T12:00:00.000Z", set: { deleted: true } },
+          ],
+        })),
+      ),
+    );
+    comeBack();
+    await expect.poll(tags).toEqual([undefined, undefined]);
+    await redo();
+    await undo();
+    await save();
+    expect(deleted(vault)).toEqual(["搬家", "打包", "買紙箱", "退租"]);
   });
 });

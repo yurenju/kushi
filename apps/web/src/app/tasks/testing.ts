@@ -13,6 +13,8 @@ export type StoredTask = {
   readonly status: string;
   readonly day: string | null;
   readonly parent?: string;
+  readonly folder?: string;
+  readonly description?: string;
   readonly changes: readonly {
     readonly id: string;
     readonly at: string;
@@ -48,6 +50,8 @@ export const storedTask = (
     readonly day?: string;
     /** The ID of the task it is under. */
     readonly parent?: string;
+    /** The folder it is linked to (連結目錄). */
+    readonly folder?: string;
     readonly deleted?: boolean;
   } = {},
   at = "2026-12-20T01:00:00.000Z",

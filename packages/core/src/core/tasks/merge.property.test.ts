@@ -39,8 +39,10 @@ const fieldsOf = (file: TasksFile): readonly string[] => {
     ...asList(tasks).flatMap((task) => {
       const { id, changes } = asRecord(task);
       return [
-        // Said only of a deleted task, or one with a description or a parent, which another change may undo.
-        ...at(String(id), task).filter((field) => !/ "(deleted|description|parent)"$/.test(field)),
+        // Said only of a deleted task, or one with a description, a parent or a folder, which another change may undo.
+        ...at(String(id), task).filter(
+          (field) => !/ "(deleted|description|parent|folder)"$/.test(field),
+        ),
         ...asList(changes).flatMap((change) => {
           const { id: changeId, set } = asRecord(change);
           const where = `${String(id)} ${String(changeId)}`;
@@ -53,7 +55,7 @@ const fieldsOf = (file: TasksFile): readonly string[] => {
 
 test("every task, change and field the format does not know, of either file, is in the result", () => {
   // The same change is the same on every device, so its known fields are, too.
-  const known = / set "(title|description|status|day|parent|deleted)"$/;
+  const known = / set "(title|description|status|day|parent|folder|deleted)"$/;
   fc.assert(
     fc.property(files, ([a, b]) => {
       const merged = new Set(fieldsOf(mergeTasks(a, b)));
@@ -100,9 +102,9 @@ test("devices that each have some of the changes have them all, as they were mad
       // And the values beside the changes are what the changes come to.
       const values = (tasks: TasksFile["tasks"]) =>
         new Map(
-          tasks.map(({ id, title, description, status, day, parent, deleted }) => [
+          tasks.map(({ id, title, description, status, day, parent, folder, deleted }) => [
             id,
-            { title, description, status, day, parent, deleted },
+            { title, description, status, day, parent, folder, deleted },
           ]),
         );
       expect(values(read(merged).tasks)).toEqual(values(read(whole).tasks));

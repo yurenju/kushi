@@ -16,7 +16,7 @@ const fields = (...known: readonly string[]) =>
 /** The text of any settings file; few moments, so that two often have the same one, said in two ways. */
 const anySettings = fc
   .tuple(
-    fields("version", "changedAt", "dailyNotes"),
+    fields("version", "changedAt", "dailyNotes", "taskFolders"),
     fields("folder", "subfolders", "template"),
     fc.constantFrom(
       "2026-12-23T09:00:00.000Z",
@@ -27,8 +27,16 @@ const anySettings = fc
     fc.option(fc.constantFrom("日記", "工作/日誌"), { nil: undefined }),
     fc.option(fc.constantFrom("none", "year", "month"), { nil: undefined }),
     fc.option(fc.constantFrom("範本.md", "範本/每日.md"), { nil: undefined }),
+    fc.option(
+      fc.constantFrom(
+        { folder: "專案" },
+        { template: "範本/專案.md" },
+        { folder: "專案", template: "範本/專案.md", later: 1 },
+      ),
+      { nil: undefined },
+    ),
   )
-  .map(([more, daily, changedAt, folder, subfolders, template]) =>
+  .map(([more, daily, changedAt, folder, subfolders, template, taskFolders]) =>
     JSON.stringify({
       ...more,
       version: 1,
@@ -39,6 +47,7 @@ const anySettings = fc
         ...(subfolders === undefined ? {} : { subfolders }),
         ...(template === undefined ? {} : { template }),
       },
+      ...(taskFolders === undefined ? {} : { taskFolders }),
     }),
   );
 

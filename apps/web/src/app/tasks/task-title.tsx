@@ -10,7 +10,7 @@ import {
 } from "react";
 import type { Task } from "@kushi/core/core/tasks/index.ts";
 import { isCompositionEvent } from "../../editor/view/index.ts";
-import { DescriptionIcon } from "../icons.tsx";
+import { DescriptionIcon, FolderIcon } from "../icons.tsx";
 import { type BoxLeft, useInPlaceBox } from "../shell/in-place-box.ts";
 import type { TaskEditing } from "./use-task-editing.ts";
 
@@ -25,12 +25,25 @@ export const DescriptionMark = (props: { readonly task: Task }) =>
     </span>
   );
 
-/** A task's title, over as many lines as it takes. A click opens the task, to edit it in its place. */
+/** After the title of a task linked to a folder (連結目錄): that it is. */
+export const FolderMark = (props: { readonly task: Task }) =>
+  props.task.folder === null ? null : (
+    <span role="img" aria-label="有連結目錄" className="task-description-mark">
+      <FolderIcon />
+    </span>
+  );
+
+/**
+ * A task's title, over as many lines as it takes. A click opens the task, to
+ * edit it in its place, or goes to its main note (主筆記).
+ */
 export const TaskTitle = (props: {
   readonly task: Task;
   readonly rowId: string;
   /** Whether tasks can be changed: otherwise it opens only to be read. */
   readonly editable: boolean;
+  /** Whether a click goes to the task's main note. */
+  readonly toMainNote: boolean;
   readonly onOpen: () => void;
 }) => {
   const { task } = props;
@@ -38,18 +51,21 @@ export const TaskTitle = (props: {
   const parts = [
     task.title,
     ...(task.description === "" ? [] : ["有說明"]),
-    props.editable ? "修改標題" : "看說明",
+    ...(task.folder === null ? [] : ["有連結目錄"]),
+    props.toMainNote ? "打開主筆記" : props.editable ? "修改標題" : "看說明",
   ];
   return (
     <button
       type="button"
       id={taskTitleId(props.rowId)}
       className="task-title"
+      data-to-main-note={props.toMainNote ? "" : undefined}
       aria-label={parts.join("，")}
       onClick={props.onOpen}
     >
       {task.title}
       <DescriptionMark task={task} />
+      <FolderMark task={task} />
     </button>
   );
 };

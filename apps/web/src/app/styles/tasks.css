@@ -1039,3 +1039,405 @@
   font: var(--ui-touch);
   color: var(--ink-quote);
 }
+
+/* 專案畫面 (docs/design-system.md): the task above its main note's text, in place of the note's name. */
+.main-note-top {
+  /* allow-px: as in a row of tasks, which its box and ⋯ are made for. */
+  --task-row-padding: 0px;
+  padding-block-start: var(--space-6);
+
+  & .task-group {
+    margin-block-start: var(--space-3);
+  }
+
+  /* It ends where the text does. */
+  & .subtasks {
+    padding-inline-end: 0;
+  }
+
+  & .stray-description {
+    margin-block-start: var(--space-4);
+  }
+}
+
+.main-note-line {
+  /* allow-px: the box before the name of a page. */
+  --task-box: 20px;
+  --title-line: round(1.35em, 1px);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  font: var(--note-name);
+
+  & > .task-check {
+    inline-size: var(--task-box);
+    block-size: var(--title-line);
+    margin-block: 0;
+    font: inherit;
+
+    @media (pointer: coarse) {
+      /* As wide as touch-target for a finger, over the page's edge. */
+      inline-size: var(--touch-target);
+      margin-inline: calc((var(--task-box) - var(--touch-target)) / 2);
+    }
+  }
+
+  & > .note-name {
+    flex: 1;
+    margin: 0;
+  }
+
+  & > .task-more {
+    /* The line it is centred on is in the title's em. */
+    font: inherit;
+    margin-block: calc((var(--title-line) - var(--task-more-size)) / 2);
+    opacity: 1;
+  }
+
+  & .task-title-box,
+  & .main-note-title {
+    display: block;
+    box-sizing: border-box;
+    inline-size: 100%;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-item);
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: start;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    outline-offset: 2px;
+  }
+
+  & .task-title-box {
+    outline: none;
+  }
+
+  & .main-note-title:is(button) {
+    cursor: text;
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring);
+    }
+  }
+}
+
+.main-note-head:not([data-task-state="open"]) .main-note-title {
+  color: var(--ink-meta);
+}
+
+.main-note-head[data-task-state="done"] > .main-note-line > .task-check::after {
+  display: block;
+  inline-size: calc(var(--task-box) * 0.275);
+  block-size: calc(var(--task-box) * 0.5625);
+  border: solid var(--ink-meta);
+  border-width: 0 var(--task-check-stroke) var(--task-check-stroke) 0;
+  transform: translateY(calc(var(--task-box) * -0.0625)) rotate(45deg);
+}
+
+.main-note-head[data-task-state="cancelled"] > .main-note-line > .task-check::after {
+  display: block;
+  inline-size: calc(var(--task-box) * 0.5);
+  block-size: var(--task-check-stroke);
+  background: var(--ink-meta);
+}
+
+/* A phone is narrow: a step is no wider than what is seen of the arrow, which a finger finds from the edge on. */
+@media screen and (width < 720px) {
+  .main-note-top {
+    /* allow-px: a step as on a computer. */
+    --subtask-step: 28px;
+  }
+
+  .task-fold {
+    /* allow-px: as tall as the box of a row there. */
+    block-size: 48px;
+
+    &::after {
+      position: absolute;
+      inset-block: 0;
+      inset-inline: calc(var(--subtask-step) - var(--touch-target)) 0;
+      content: "";
+    }
+  }
+}
+
+/* Under the title, in line with it: the tasks above, and the day. */
+.main-note-about {
+  /* allow-px: the 20px of the box before the title. */
+  padding-inline-start: calc(20px + var(--space-3));
+  font: var(--ui-body);
+
+  & > .task-parents-line {
+    --before-title: 0px;
+    margin-block: 0;
+  }
+
+  & .task-parents {
+    padding-inline: 0;
+  }
+
+  & > :is(.task-date, .task-finished-day) {
+    display: inline-block;
+    margin-inline: calc(-1 * var(--space-2));
+  }
+}
+
+/* What a linked task was given as its description since, above the text it belongs in. */
+.stray-description {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  font: var(--ui-body);
+
+  & > p {
+    margin: 0 0 var(--space-2);
+  }
+}
+
+.stray-description-why {
+  color: var(--ink-muted);
+}
+
+.stray-description-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* 目錄裡的檔案: in the text's column, under it. */
+.main-note-files {
+  box-sizing: content-box;
+  max-inline-size: var(--measure);
+  margin-inline: auto;
+  padding: 0 var(--space-6) var(--space-7);
+  /* The column is as wide as the note's, whose measure is in its own em. */
+  font: var(--note-body);
+  color: var(--ink);
+  user-select: none;
+
+  & > ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font: var(--ui-body);
+  }
+}
+
+.main-note-file,
+.main-note-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: var(--control-height);
+  border: none;
+  border-block-end: 1px solid var(--line);
+  background: none;
+  font: var(--ui-body);
+  color: inherit;
+  text-align: start;
+  text-decoration: none;
+
+  &:is(a, button) {
+    cursor: pointer;
+
+    &:hover {
+      background: var(--paper-sunk);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: -2px;
+    }
+  }
+
+  @media (pointer: coarse) {
+    min-block-size: var(--touch-target);
+    font: var(--ui-touch);
+  }
+}
+
+.main-note-more {
+  border-block-end: none;
+  color: var(--ink-muted);
+}
+
+.main-note-file-name {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The folder it is in below the main note's, after its name. */
+.main-note-file-folder {
+  margin-inline-start: var(--space-2);
+  font: var(--ui-section);
+  color: var(--ink-meta);
+}
+
+.main-note-file-time {
+  flex: none;
+  font: var(--ui-section);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Listed, but cannot be opened. */
+.main-note-file-other {
+  color: var(--ink-faint);
+}
+
+/* In the place of a linked task's description: what its folder is, and what to do about it. */
+.folder-notice {
+  flex-basis: 100%;
+  box-sizing: border-box;
+  /* allow-px: the 28px of the box before the title. */
+  padding: 0 var(--space-3) var(--space-3) calc(28px + var(--space-1));
+  color: var(--ink-quote);
+  overflow-wrap: anywhere;
+
+  & > p {
+    margin: 0 0 var(--space-2);
+  }
+
+  @media (pointer: coarse) {
+    padding-inline-start: calc(var(--touch-target) + var(--space-1));
+  }
+
+  .task-sheet > & {
+    padding-inline: 0;
+  }
+}
+
+.folder-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* 連結目錄…: the last thing in an open task, in line with what adds a subtask. */
+.link-folder-button {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--control-height);
+  margin: 0 var(--space-3) var(--space-2) var(--subtask-step);
+  padding: 0 var(--space-2) 0 0;
+  border: none;
+  border-radius: var(--radius-item);
+  background: none;
+  font: inherit;
+  color: var(--ink-muted);
+  cursor: pointer;
+
+  & svg {
+    inline-size: 14px;
+    block-size: 14px;
+    /* allow-px: in the middle of the 28px a row's box has, as ＋ is. */
+    margin-inline: 7px calc(7px + var(--space-1));
+  }
+
+  &:hover {
+    color: var(--ink);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+  }
+
+  @media (pointer: coarse) {
+    min-block-size: var(--touch-target);
+
+    & svg {
+      /* allow-px: in the middle of the 44px a row's box has there. */
+      margin-inline: 15px calc(15px + var(--space-1));
+    }
+  }
+}
+
+/* A linked task's title goes to its main note. */
+.task-title[data-to-main-note] {
+  cursor: pointer;
+}
+
+/* 連結目錄… (Dialog in docs/design-system.md): a new folder for a task. */
+@media screen and (width < 720px) {
+  /* Typed in: above the keyboard. */
+  .link-folder-dialog:modal {
+    margin-block: var(--space-4) auto;
+  }
+}
+
+.link-folder-label {
+  display: block;
+  margin: var(--space-3) 0 var(--space-1);
+  font: var(--ui-section);
+  color: var(--ink-muted);
+}
+
+.link-folder-where {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: var(--control-height);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-item);
+  background: var(--paper-raised);
+  font: var(--ui-body);
+  color: var(--ink);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+
+  & svg {
+    flex: none;
+    inline-size: 16px;
+    block-size: 16px;
+  }
+
+  & > .link-folder-change {
+    flex: none;
+    margin-inline-start: auto;
+    color: var(--ink-muted);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+  }
+
+  &:disabled {
+    color: var(--ink-faint);
+    cursor: default;
+  }
+
+  @media (pointer: coarse) {
+    min-block-size: var(--touch-target);
+    font: var(--ui-touch);
+  }
+}
+
+.link-folder-hint,
+.link-folder-problem {
+  margin: var(--space-1) 0 0;
+  font: var(--ui-section);
+  color: var(--ink-muted);
+}
+
+.link-folder-problem {
+  color: var(--danger);
+}
+
+.link-folder-actions {
+  flex-wrap: wrap;
+
+  & > :first-child {
+    margin-inline-end: auto;
+  }
+}

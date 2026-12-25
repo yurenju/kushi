@@ -13,6 +13,19 @@ export {
 } from "./days.ts";
 export { findTasks, type TaskQuery } from "./finding.ts";
 export { groupTasks, openCount, statusSince, type TaskGroups, tasksOn } from "./grouping.ts";
+export {
+  descriptionWithin,
+  folderNameFor,
+  isMainNoteName,
+  type LinkedTasks,
+  linkedTasksIn,
+  mainNoteName,
+  type MainNotes,
+  mainNotesIn,
+  otherFilesIn,
+  taskOfMainNote,
+  withDescription,
+} from "./linked-folder.ts";
 export { type ParentChoice, parentSearch } from "./moving.ts";
 export {
   ABOVE_SEPARATOR,

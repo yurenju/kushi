@@ -16,6 +16,7 @@ import {
 } from "@kushi/core/core/vault/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import { ChevronDownIcon } from "../icons.tsx";
+import { useMainNoteOf } from "../tasks/main-note.ts";
 import { useDailyNotePlace } from "../vault/daily-note-place.ts";
 import { spacedPath } from "../vault/spaced-path.ts";
 import { useVault } from "../vault/vault-context.ts";
@@ -111,9 +112,11 @@ const inPlaceOf = (folder: NotePath, from: NotePath, to: NotePath): NotePath | u
 const PathToNote = (props: {
   readonly path: NotePath;
   readonly nameGone: boolean;
+  /** Only the folders: a main note (主筆記) is its folder's, and shows its task's title. */
+  readonly foldersOnly: boolean;
   readonly onBrowse: (folder: NotePath) => void;
 }) => {
-  const { path } = props;
+  const { path, foldersOnly } = props;
   const list = useRef<HTMLOListElement>(null);
   /** The folder with the focus on it or in its menu, or that had it when it was taken away. */
   const focused = useRef<NotePath | undefined>(undefined);
@@ -147,11 +150,11 @@ const PathToNote = (props: {
       ref={list}
       role="list"
       className="breadcrumb-path"
-      data-note-name={props.nameGone ? "shown" : "screen-reader-only"}
+      data-note-name={props.nameGone || foldersOnly ? "shown" : "screen-reader-only"}
       title={path}
       onBlur={onBlur}
     >
-      {foldersAbove(path).map((folder) => (
+      {foldersAbove(path).map((folder, index, all) => (
         <li
           key={folder}
           onFocus={() => {
@@ -164,14 +167,18 @@ const PathToNote = (props: {
           ) : (
             <BreadcrumbFolder folder={folder} current={path} onBrowse={props.onBrowse} />
           )}
-          <span className="breadcrumb-separator" aria-hidden="true">
-            {" / "}
-          </span>
+          {!(foldersOnly && index === all.length - 1) && (
+            <span className="breadcrumb-separator" aria-hidden="true">
+              {" / "}
+            </span>
+          )}
         </li>
       ))}
-      <li aria-current="page">
-        <span className="breadcrumb-name">{withoutNoteExtension(nameOf(path))}</span>
-      </li>
+      {!foldersOnly && (
+        <li aria-current="page">
+          <span className="breadcrumb-name">{withoutNoteExtension(nameOf(path))}</span>
+        </li>
+      )}
     </ol>
   );
 };
@@ -244,7 +251,8 @@ export const NotePlace = (props: { readonly onBrowse: (folder: NotePath) => void
  * Where the open note is (AppShell in docs/design-system.md): its folders,
  * each a button for a menu of what is in it (only text in a dot folder, which
  * is never listed), then its name, which is only text, drawn only once the
- * page no longer shows it, but always said to a screen reader. Before a note is
+ * page no longer shows it, but always said to a screen reader; for a main
+ * note (主筆記) only the folders. Before a note is
  * picked, or at a folder's address, the vault's name; for a day with no
  * daily note yet, where it would be; on the activity
  * log, 活動紀錄, on the task page, 任務, and on the settings page, 設定.
@@ -258,6 +266,7 @@ export const Breadcrumb = (props: {
   const vault = useVault();
   const path = useFileAddress();
   const day = useDayAddress();
+  const isMainNote = useMainNoteOf(path)._tag === "Of";
   const onActivity = useMatch({ from: "/activity", shouldThrow: false }) !== undefined;
   const onTasks = useMatch({ from: "/tasks", shouldThrow: false }) !== undefined;
   const onSettings = useMatch({ from: "/settings", shouldThrow: false }) !== undefined;
@@ -268,7 +277,12 @@ export const Breadcrumb = (props: {
   if (path === undefined) return <p className="breadcrumb">{vault.name}</p>;
   return (
     <nav className="breadcrumb" aria-label="麵包屑">
-      <PathToNote path={path} nameGone={props.nameGone} onBrowse={props.onBrowse} />
+      <PathToNote
+        path={path}
+        nameGone={props.nameGone}
+        foldersOnly={isMainNote}
+        onBrowse={props.onBrowse}
+      />
     </nav>
   );
 };

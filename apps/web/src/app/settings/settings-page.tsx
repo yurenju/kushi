@@ -9,6 +9,7 @@ import { useVault } from "../vault/vault-context.ts";
 import { DailyNotesSection } from "./daily-notes-section.tsx";
 import { Row, Section } from "./setting-rows.tsx";
 import { SignOutRow } from "./sign-out.tsx";
+import { TaskFoldersSection } from "./task-folders-section.tsx";
 import { ThemeChoices } from "./theme-choices.tsx";
 import "../styles/settings.css";
 
@@ -32,6 +33,7 @@ export const SettingsPage = () => {
     <div className="settings-page">
       <h1 ref={heading}>設定</h1>
       <DailyNotesSection />
+      <TaskFoldersSection />
       <Section name="這台裝置" description="只影響這台裝置，不會同步。">
         <Row name="外觀" nameId={themeName}>
           <ThemeChoices labelledBy={themeName} />

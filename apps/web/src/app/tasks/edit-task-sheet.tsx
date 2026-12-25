@@ -4,9 +4,11 @@ import type { Day, Task } from "@kushi/core/core/tasks/index.ts";
 import { BottomSheet } from "../shell/bottom-sheet.tsx";
 import { type BoxLeft, useInPlaceBox } from "../shell/in-place-box.ts";
 import { MenuList } from "../shell/menu-list.tsx";
+import { FolderNotice } from "./folder-notice.tsx";
 import { SheetDays } from "./day-chips.tsx";
 import { taskActions } from "./task-menu.tsx";
-import type { SetStatus } from "./task-row.tsx";
+import { rowIdOf } from "./task-focus.ts";
+import type { SetStatus, TaskFolders } from "./task-row.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
 import { TaskDescription, type TaskDescriptionHandle } from "./task-description.tsx";
 import { continueTyping, taskTitleId, typingProps } from "./task-title.tsx";
@@ -15,11 +17,14 @@ import type { TaskEditing } from "./use-task-editing.ts";
 
 type EditTaskProps = {
   readonly task: Task;
+  /** For a subtask in the list of another's: the ID of that one. */
+  readonly within: string | undefined;
+  readonly folders: TaskFolders;
   readonly today: Day;
   readonly editing: TaskEditing;
   readonly onSetStatus: SetStatus;
-  readonly onMove: (task: Task) => void;
-  readonly onDelete: (task: Task) => void;
+  readonly onMove: (task: Task, within?: string) => void;
+  readonly onDelete: (task: Task, within?: string) => void;
 };
 
 /**
@@ -29,7 +34,7 @@ type EditTaskProps = {
  * closing the row does there; only Esc in the title lets go of the title.
  */
 export const EditTaskSheet = (props: EditTaskProps) => {
-  const { task, editing } = props;
+  const { task, within, editing } = props;
   const opener = useRef<HTMLElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const description = useRef<TaskDescriptionHandle>(null);
@@ -43,15 +48,15 @@ export const EditTaskSheet = (props: EditTaskProps) => {
     return { focus: () => description.current?.focusAtEnd() };
   };
   useLayoutEffect(() => {
-    opener.current = document.getElementById(taskTitleId(task.id));
-  }, [task.id]);
+    opener.current = document.getElementById(taskTitleId(rowIdOf(task.id, within)));
+  }, [task.id, within]);
   return (
     <BottomSheet
       label="編輯任務"
       opener={opener}
       onClose={() => {
         editing.keepTyped();
-        editing.end(task, true);
+        editing.end(task, true, within);
       }}
       focusOn={focusOn}
     >
@@ -70,10 +75,11 @@ const EditTask = (
     readonly close: () => void;
   },
 ) => {
-  const { task, editing, box } = props;
+  const { task, within, folders, editing, box } = props;
   const store = useTaskStore();
   const { off } = useTasks();
   const reasonId = useId();
+  const state = folders.stateOf(task);
 
   /** Closes the sheet, and then has `run` done on the page. */
   const closeThen = (run: () => void) => {
@@ -81,7 +87,7 @@ const EditTask = (
     // Drawn at once: in another group it is another row that takes the focus.
     flushSync(() => {
       // First: until then the page lists what it did, and a task deleted stays there.
-      editing.end(task, true);
+      editing.end(task, true, within);
       run();
     });
   };
@@ -122,17 +128,31 @@ const EditTask = (
         {...typingProps(editing)}
         onKeyDown={onKeyDown}
       />
-      <TaskDescription
-        ref={props.description}
-        startsWith={() => editing.typed()?.description ?? task.description}
-        readOnly={off !== undefined}
-        onType={(typed) => editing.onType({ description: typed })}
-        onFocus={() => editing.onFocus("description")}
-        onEscape={() => {
-          if (editing.keepTyped()) closeThen(() => {});
-        }}
-        onOpenLink={editing.keepTyped}
-      />
+      {state !== undefined && (
+        <FolderNotice
+          state={state}
+          onOpen={(mainNote) => choose(() => folders.onOpen(mainNote))}
+          onLink={
+            off === undefined
+              ? (folder) => choose((now) => folders.onLink(now, within, folder))
+              : undefined
+          }
+          onUnlink={() => choose((now) => folders.onUnlink(now, within))}
+        />
+      )}
+      {(task.folder === null || task.description !== "") && (
+        <TaskDescription
+          ref={props.description}
+          startsWith={() => editing.typed()?.description ?? task.description}
+          readOnly={off !== undefined}
+          onType={(typed) => editing.onType({ description: typed })}
+          onFocus={() => editing.onFocus("description")}
+          onEscape={() => {
+            if (editing.keepTyped()) closeThen(() => {});
+          }}
+          onOpenLink={editing.keepTyped}
+        />
+      )}
       {off === undefined ? (
         <>
           {task.status === "open" && (
@@ -147,9 +167,11 @@ const EditTask = (
             <MenuList
               label="這個任務的動作"
               groups={taskActions(task, {
-                onSetStatus: (status) => choose((now) => props.onSetStatus(now, status)),
-                onMove: () => choose(props.onMove),
-                onDelete: () => choose(props.onDelete),
+                onSetStatus: (status) => choose((now) => props.onSetStatus(now, status, within)),
+                onMove: () => choose((now) => props.onMove(now, within)),
+                onLink: () => choose((now) => folders.onLink(now, within)),
+                onUnlink: () => choose((now) => folders.onUnlink(now, within)),
+                onDelete: () => choose((now) => props.onDelete(now, within)),
               })}
               onChoose={(item) => item.run?.()}
             />

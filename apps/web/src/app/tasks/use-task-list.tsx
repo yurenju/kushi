@@ -14,9 +14,11 @@ import { EditTaskSheet } from "./edit-task-sheet.tsx";
 import { useFoldedTasks } from "./folded-tasks.ts";
 import { rowIdOf } from "./task-focus.ts";
 import { useMoveTask } from "./move-task.tsx";
+import { useFolderStatesNow } from "./linked-folders.ts";
 import { useStatusQuestion } from "./status-question.tsx";
 import type { TaskListProps } from "./task-row.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
+import { useLinkFolder } from "./use-link-folder.tsx";
 import { useTaskStatus } from "./use-task-status.ts";
 import { useTaskEditing } from "./use-task-editing.ts";
 import { useToday } from "./use-today.ts";
@@ -28,6 +30,8 @@ import { useToday } from "./use-today.ts";
  */
 export const useTaskList = (
   clock: Clock,
+  /** The ID of the task the page itself is of (專案畫面), if any: edited there, it needs no sheet. */
+  pageOf?: string,
 ): {
   readonly today: Day;
   /** What to list, and the day it was then: as it was while one is edited (`useTaskEditing`). */
@@ -36,7 +40,7 @@ export const useTaskList = (
   readonly inPlace: ReadonlySet<string>;
   /** What every row is shown with, but the way to where a subtask belongs. */
   readonly rows: Omit<TaskListProps, "onGoTo">;
-  /** What is open over the page: the question (`useStatusQuestion`), the choice of what a task goes under (`useMoveTask`), or in the phone layout the sheet of the task being edited; to be put after the rows. */
+  /** What is open over the page: the question (`useStatusQuestion`), the choice of what a task goes under (`useMoveTask`) or is linked to (`useLinkFolder`), or in the phone layout the sheet of the task being edited; to be put after the rows. */
   readonly over: ReactNode;
 } => {
   const store = useTaskStore();
@@ -51,6 +55,8 @@ export const useTaskList = (
   const phone = usePhoneLayout();
   const { ask, question } = useStatusQuestion();
   const { move, choice } = useMoveTask();
+  const { link, unlink, openMainNote, dialogs } = useLinkFolder();
+  const stateOf = useFolderStatesNow();
   const { inPlace, setStatus } = useTaskStatus(store, ask);
   const { editing, listed, task: edited } = useTaskEditing(store, tasks, today);
   const subtasks = useMemo(() => subtasksIn(listed.file), [listed.file]);
@@ -77,6 +83,15 @@ export const useTaskList = (
     const now = finished(task, within);
     if (now !== undefined) move({ ...now, rowId: rowIdOf(task.id, within) });
   };
+  const onLink: TaskListProps["folders"]["onLink"] = (task, within, folder) => {
+    const now = finished(task, within);
+    if (now !== undefined) link(now, rowIdOf(task.id, within), folder);
+  };
+  const onUnlink = (task: Task, within?: string) => {
+    const now = finished(task, within);
+    if (now !== undefined) unlink(now);
+  };
+  const folders = { stateOf, onOpen: openMainNote, onLink, onUnlink };
   return {
     today,
     listed,
@@ -86,6 +101,7 @@ export const useTaskList = (
       editing: { ...editing, start },
       onDelete,
       onMove,
+      folders,
       subtasks,
       inPlace,
       folded,
@@ -93,9 +109,11 @@ export const useTaskList = (
     },
     over: (
       <>
-        {phone && edited !== undefined && (
+        {phone && edited !== undefined && edited.id !== pageOf && (
           <EditTaskSheet
             task={edited}
+            within={editing.openId === edited.id ? undefined : editing.openId}
+            folders={folders}
             today={today}
             editing={editing}
             onSetStatus={onSetStatus}
@@ -105,6 +123,7 @@ export const useTaskList = (
         )}
         {question}
         {choice}
+        {dialogs}
       </>
     ),
   };

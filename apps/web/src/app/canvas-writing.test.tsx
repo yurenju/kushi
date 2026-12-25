@@ -177,7 +177,7 @@ describe("a new card", () => {
 
   test("without the mouse: from the command palette, then Esc, and Enter to go on", async () => {
     const { file, clock } = await open("{}");
-    await expect.element(page.getByText("這個白板還是空的。")).toBeVisible();
+    await expect.element(page.getByText("這個 Canvas 還是空的。")).toBeVisible();
     await openCommandPalette();
     expect(paletteRows().join(" ")).toContain("白板：新增文字卡片");
     await press("{Escape}");
@@ -386,7 +386,7 @@ describe("writing in a card", () => {
     const { x, y } = middleOf("甲");
     await mouse.click(x, y);
     await settled();
-    expect(canvasSnapshot().toolbar?.buttons).toEqual(["編輯", "從白板移除"]);
+    expect(canvasSnapshot().toolbar?.buttons).toEqual(["編輯", "從 Canvas 移除"]);
     await userEvent.click(page.getByRole("button", { name: "編輯" }));
     expect(writing()?.card).toBe("甲");
     await type("！");
@@ -679,7 +679,7 @@ describe("while it is written in", () => {
     await write("甲");
     vault.writeOutside(BOARD_PATH, "壞掉了");
     comeBack();
-    await expect.element(page.getByText("讀不懂這個白板。")).toBeVisible();
+    await expect.element(page.getByText("讀不懂這個 Canvas。")).toBeVisible();
     expect(file()).toBe("壞掉了");
   });
 

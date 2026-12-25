@@ -1,0 +1,315 @@
+{
+  "notFound": {
+    "from": "Can’t find the canvas",
+    "text": "キャンバスが見つかりません"
+  },
+  "notOpened": {
+    "from": "Can’t open this canvas.",
+    "text": "このキャンバスを開けません。"
+  },
+  "notOpenedOffline": {
+    "from": "Offline, only canvases you’ve viewed on this device can be opened.",
+    "text": "オフラインのときは、この端末で表示したことのあるキャンバスだけを開けます。"
+  },
+  "notUnderstood": {
+    "from": "Can’t read this canvas.",
+    "text": "このキャンバスを読み取れません。"
+  },
+  "notUnderstoodWhy": {
+    "from": "The file may be damaged, or saved in a format Kushi doesn’t know yet. Kushi hasn’t changed the file.",
+    "text": "ファイルが壊れているか、Kushi がまだ対応していない形式で保存された可能性があります。Kushi はこのファイルを変更していません。"
+  },
+  "tooLargeToEdit": {
+    "from": "This canvas is over the {limit} limit, so it can be viewed but not edited.",
+    "text": "このキャンバスは上限の {limit} を超えているため、表示だけできます。編集はできません。"
+  },
+  "label": {
+    "from": "Canvas “{name}”",
+    "text": "キャンバス「{name}」"
+  },
+  "empty": {
+    "from": "Nothing on this canvas yet.",
+    "text": "このキャンバスにはまだ何もありません。"
+  },
+  "notUndone": {
+    "from": "This canvas was changed elsewhere, so your earlier changes can’t be undone anymore.",
+    "text": "このキャンバスはほかの場所で変更されたため、以前の変更はもう元に戻せません。"
+  },
+  "zoomBar": {
+    "from": "Zoom",
+    "text": "拡大と縮小"
+  },
+  "zoomLevel": {
+    "from": "Zoom level",
+    "text": "倍率"
+  },
+  "zoomIn": {
+    "from": "Zoom in",
+    "text": "拡大"
+  },
+  "zoomOut": {
+    "from": "Zoom out",
+    "text": "縮小"
+  },
+  "zoomToFit": {
+    "from": "Show all",
+    "text": "全体を表示"
+  },
+  "withShortcut": {
+    "from": "{label} ({shortcut})",
+    "text": "{label}（{shortcut}）"
+  },
+  "addTo": {
+    "from": "Add to canvas",
+    "text": "キャンバスに追加"
+  },
+  "add": {
+    "from": "Add",
+    "text": "追加"
+  },
+  "addNote": {
+    "from": "Add a note",
+    "text": "ノートを追加"
+  },
+  "addNoteHint": {
+    "from": "Which note or image?",
+    "text": "追加するノートまたは画像"
+  },
+  "addNoteList": {
+    "from": "Notes and files",
+    "text": "ノートとファイル"
+  },
+  "alreadyOn": {
+    "from": "On this canvas",
+    "text": "追加済み"
+  },
+  "listing": {
+    "from": "Listing files…",
+    "text": "ファイルの一覧を読み込み中…"
+  },
+  "noNoteFound": {
+    "from": "No matching notes or files",
+    "text": "一致するノートやファイルはありません"
+  },
+  "find": {
+    "from": "Find a card",
+    "text": "カードを検索"
+  },
+  "findHint": {
+    "from": "Name of a note, file, or group",
+    "text": "ノート、ファイル、グループの名前"
+  },
+  "findList": {
+    "from": "Cards and groups found",
+    "text": "見つかったカードとグループ"
+  },
+  "noCardFound": {
+    "from": "No matching cards. Only the names of notes, files, and groups are searched, not what’s in them.",
+    "text": "一致するカードはありません。ノート、ファイル、グループの名前だけを検索し、内容は検索しません。"
+  },
+  "moreFound": {
+    "from": {
+      "one": "{count} more match. Type more to narrow it down.",
+      "other": "{count} more match. Type more to narrow it down."
+    },
+    "text": {
+      "other": "ほかに {count} 件一致しています。さらに入力して絞り込んでください。"
+    }
+  },
+  "nthCard": {
+    "from": "Card {number}",
+    "text": "{number} 枚目"
+  },
+  "nthGroup": {
+    "from": "No. {number}",
+    "text": "{number} 個目"
+  },
+  "card": {
+    "from": "Card",
+    "text": "カード"
+  },
+  "group": {
+    "from": "Group",
+    "text": "グループ"
+  },
+  "connection": {
+    "from": "Connection",
+    "text": "接続線"
+  },
+  "canvas": {
+    "from": "Canvas",
+    "text": "キャンバス"
+  },
+  "blankCard": {
+    "from": "Blank card",
+    "text": "空白のカード"
+  },
+  "unnamedGroup": {
+    "from": "Unnamed group",
+    "text": "名前のないグループ"
+  },
+  "connects": {
+    "from": "Connection from “{from}” to “{to}”",
+    "text": "「{from}」から「{to}」への接続線"
+  },
+  "connectsWithText": {
+    "from": "Connection from “{from}” to “{to}”: {text}",
+    "text": "「{from}」から「{to}」への接続線：{text}"
+  },
+  "selected": {
+    "from": "Selected",
+    "text": "選択中"
+  },
+  "cardText": {
+    "from": "Card text",
+    "text": "カードのテキスト"
+  },
+  "groupName": {
+    "from": "Group name",
+    "text": "グループ名"
+  },
+  "connectionText": {
+    "from": "Connection text",
+    "text": "接続線のテキスト"
+  },
+  "fileMissing": {
+    "from": "Can’t find this file",
+    "text": "このファイルが見つかりません"
+  },
+  "imageOffline": {
+    "from": "This image can’t be shown offline.",
+    "text": "オフラインではこの画像を表示できません。"
+  },
+  "imageFailed": {
+    "from": "Can’t show this image.",
+    "text": "この画像を表示できません。"
+  },
+  "noteFailed": {
+    "from": "Can’t show this note.",
+    "text": "このノートを表示できません。"
+  },
+  "toolbar": {
+    "from": "Selection",
+    "text": "選択中の項目"
+  },
+  "open": {
+    "from": "Open",
+    "text": "開く"
+  },
+  "write": {
+    "from": "Edit",
+    "text": "編集"
+  },
+  "rename": {
+    "from": "Rename",
+    "text": "名前を変更"
+  },
+  "editText": {
+    "from": "Edit text",
+    "text": "テキストを編集"
+  },
+  "connect": {
+    "from": "Connect",
+    "text": "つなぐ"
+  },
+  "makeGroup": {
+    "from": "Make a group",
+    "text": "グループにする"
+  },
+  "startHere": {
+    "from": "Start here",
+    "text": "始点をここにつなぐ"
+  },
+  "endHere": {
+    "from": "End here",
+    "text": "終点をここにつなぐ"
+  },
+  "selectConnection": {
+    "from": "Select a connection",
+    "text": "接続線を選択"
+  },
+  "remove": {
+    "from": "Remove from canvas",
+    "text": "キャンバスから外す"
+  },
+  "color": {
+    "from": "Color",
+    "text": "色"
+  },
+  "noColor": {
+    "from": "No color",
+    "text": "色なし"
+  },
+  "red": {
+    "from": "Red",
+    "text": "赤"
+  },
+  "orange": {
+    "from": "Orange",
+    "text": "オレンジ"
+  },
+  "yellow": {
+    "from": "Yellow",
+    "text": "黄"
+  },
+  "green": {
+    "from": "Green",
+    "text": "緑"
+  },
+  "cyan": {
+    "from": "Cyan",
+    "text": "シアン"
+  },
+  "purple": {
+    "from": "Purple",
+    "text": "紫"
+  },
+  "ownColor": {
+    "from": "Custom color",
+    "text": "カスタムの色"
+  },
+  "arrows": {
+    "from": "Arrows",
+    "text": "矢印"
+  },
+  "noArrows": {
+    "from": "No arrows",
+    "text": "矢印なし"
+  },
+  "oneArrow": {
+    "from": "One-way arrow",
+    "text": "片方向の矢印"
+  },
+  "bothArrows": {
+    "from": "Two-way arrow",
+    "text": "双方向の矢印"
+  },
+  "pastedImage": {
+    "from": "“{name}”",
+    "text": "「{name}」"
+  },
+  "pasteTooLarge": {
+    "from": "The image is over the {limit} limit and wasn’t pasted.",
+    "text": "画像が上限の {limit} を超えているため、貼り付けませんでした。"
+  },
+  "pasteExcluded": {
+    "from": "This vault excludes images in this location, so nothing was pasted.",
+    "text": "この保管庫ではこの場所の画像が除外されているため、貼り付けませんでした。"
+  },
+  "pasteOffline": {
+    "from": "You’re offline, so the image couldn’t be saved to the vault and wasn’t pasted. Paste it again once you’re connected.",
+    "text": "オフラインのため画像を保管庫に保存できず、貼り付けませんでした。接続してからもう一度貼り付けてください。"
+  },
+  "pasteFailed": {
+    "from": "The image couldn’t be saved to the vault and wasn’t pasted.",
+    "text": "画像を保管庫に保存できず、貼り付けませんでした。"
+  },
+  "pasteNoRoom": {
+    "from": "This canvas is over the {limit} limit, so nothing was pasted. Remove some cards or undo your last changes, then paste again.",
+    "text": "このキャンバスは上限の {limit} を超えているため、貼り付けませんでした。カードをいくつか外すか、直前の変更を元に戻してから、もう一度貼り付けてください。"
+  },
+  "pasteNotPlaced": {
+    "from": "The pasted images were saved to the vault but not put on the canvas:",
+    "text": "貼り付けた画像は保管庫に保存しましたが、キャンバスには置きませんでした："
+  }
+}

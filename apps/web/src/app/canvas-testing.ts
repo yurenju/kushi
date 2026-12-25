@@ -46,7 +46,7 @@ export const vaultWith = (canvas: object | string, files: Files = {}): MemoryVau
   });
 
 /** The canvas on screen, for a screen reader and the keys. */
-export const pane = () => page.getByRole("region", { name: /^白板/ });
+export const pane = () => page.getByRole("region", { name: /^Canvas/ });
 
 /**
  * Opens the canvas at `path` in `vault`, at `place` if one is given, and

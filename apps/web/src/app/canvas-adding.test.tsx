@@ -413,7 +413,7 @@ describe("加入筆記…", () => {
     await menuAt({ x: 400, y: 200 });
     await userEvent.click(menuItem("加入筆記…"));
     await userEvent.keyboard("茶");
-    expect(picker().found).toEqual([{ id: "茶.md", name: "茶", where: "已在白板上" }]);
+    expect(picker().found).toEqual([{ id: "茶.md", name: "茶", where: "已在 Canvas 上" }]);
     await userEvent.keyboard("{Enter}");
     await settled();
     expect(canvasSnapshot().cards.map(({ name }) => name)).toHaveLength(2);
@@ -633,7 +633,7 @@ describe("pasting an image", () => {
       await leave(opened);
       held.resolve();
       await expect.poll(notices).toEqual([expect.stringContaining("圖/image.png")]);
-      expect(notices()[0]).toContain("沒有放到白板上");
+      expect(notices()[0]).toContain("沒有放到 Canvas 上");
       expect((await vault.readBytes(notePath("圖/image.png")))._tag).toBe("Ok");
       unmountApps();
     }

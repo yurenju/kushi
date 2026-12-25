@@ -13,6 +13,8 @@ import type { Point } from "@kushi/core/core/canvas/index.ts";
 import { useBackCloses } from "../shell/back-closes.ts";
 import { useComposition } from "../shell/composition.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
 
 /** One of what was found, and how its row shows it. */
 type PanelOption = { readonly id: string; readonly shows: ReactNode };
@@ -149,7 +151,7 @@ export const SearchPanel = (props: {
         />
         {phone && (
           <button type="button" className="quick-switcher-cancel" onClick={onClose}>
-            取消
+            {t(commonMessages.cancel)}
           </button>
         )}
       </div>

@@ -257,7 +257,7 @@ describe("dragging on the big canvas", () => {
     });
     expect(changes).toEqual([]);
     const { addNote } = canvasSnapshot();
-    expect(addNote.found.every(({ where }) => where === "已在白板上")).toBe(true);
+    expect(addNote.found.every(({ where }) => where === "已在 Canvas 上")).toBe(true);
   });
 
   test("a group's worth of cards changes only those of them that are drawn", async () => {

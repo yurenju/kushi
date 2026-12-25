@@ -157,11 +157,11 @@ describe("opening and closing it", () => {
     expect(takesFind()).toBe(false);
     await expect.element(findButton()).not.toBeInTheDocument();
     await to("圖/空.canvas");
-    await expect.element(page.getByText("這個白板還是空的。")).toBeVisible();
+    await expect.element(page.getByText("這個 Canvas 還是空的。")).toBeVisible();
     expect(takesFind()).toBe(false);
     await expect.element(findButton()).not.toBeInTheDocument();
     await to("圖/沒有.canvas");
-    await expect.element(page.getByText("找不到白板")).toBeVisible();
+    await expect.element(page.getByText("找不到 Canvas")).toBeVisible();
     expect(takesFind()).toBe(false);
   });
 
@@ -347,7 +347,7 @@ describe("what changes while it is open", () => {
     await openFind("散步");
     vault.writeOutside("圖/板.canvas", "{}");
     comeBack();
-    await expect.element(page.getByText("這個白板還是空的。")).toBeVisible();
+    await expect.element(page.getByText("這個 Canvas 還是空的。")).toBeVisible();
     expect(find().open).toBe(false);
     await expect.element(pane()).toHaveFocus();
     expect(takesFind()).toBe(false);
@@ -358,7 +358,7 @@ describe("what changes while it is open", () => {
     await openFind("散步");
     vault.writeOutside("圖/板.canvas", "[]");
     comeBack();
-    await expect.element(page.getByText("讀不懂這個白板。")).toBeVisible();
+    await expect.element(page.getByText("讀不懂這個 Canvas。")).toBeVisible();
     await expect.element(box()).not.toBeInTheDocument();
     await expect.element(findButton()).not.toBeInTheDocument();
   });
@@ -367,7 +367,7 @@ describe("what changes while it is open", () => {
     const { router } = await openCanvas();
     await openFind("散步");
     await router.navigate({ to: "/n/$", params: { _splat: "圖/小.canvas" } });
-    await expect.element(page.getByRole("region", { name: "白板「小」" })).toBeVisible();
+    await expect.element(page.getByRole("region", { name: "Canvas「小」" })).toBeVisible();
     expect(find().open).toBe(false);
     await openFind("散步");
     expect(rows()).toEqual([["only", ""]]);

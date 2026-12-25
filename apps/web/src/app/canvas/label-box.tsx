@@ -10,6 +10,8 @@ import {
 } from "@kushi/core/core/canvas/index.ts";
 import { colorStyle } from "./canvas-card.tsx";
 import type { CardWriting } from "./card-writing.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { canvasMessages } from "./canvas.messages.ts";
 
 /** A text in a box as wide as it: the browser's own way (`field-sizing`) is not in Firefox yet. */
 const Box = (props: {
@@ -34,9 +36,20 @@ const Box = (props: {
   return (
     <div ref={around} className="canvas-label-size">
       {props.isGroup ? (
-        <input {...shared} aria-label="群組名稱" placeholder="群組名稱" size={1} />
+        <input
+          {...shared}
+          aria-label={t(canvasMessages.groupName)}
+          placeholder={t(canvasMessages.groupName)}
+          size={1}
+        />
       ) : (
-        <textarea {...shared} aria-label="連線的文字" placeholder="連線的文字" rows={1} cols={1} />
+        <textarea
+          {...shared}
+          aria-label={t(canvasMessages.connectionText)}
+          placeholder={t(canvasMessages.connectionText)}
+          rows={1}
+          cols={1}
+        />
       )}
     </div>
   );

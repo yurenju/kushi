@@ -566,7 +566,7 @@ describe("the cards", () => {
     expect(addressOf(router)).toBe("/n/圖/板.canvas");
     await doubleClick("other");
     await expect.poll(() => addressOf(router)).toBe("/n/圖/別的.canvas");
-    await expect.element(page.getByText("這個白板還是空的。")).toBeVisible();
+    await expect.element(page.getByText("這個 Canvas 還是空的。")).toBeVisible();
   });
 
   test("the keyboard reaches each, brings it into sight, selects and opens it", async () => {
@@ -643,20 +643,20 @@ describe("files as they come", () => {
   test("a canvas that is not there says so", async () => {
     const source = fakeVaultSource({ start: { _tag: "Ready", vault: vaultWith("{}") } });
     await renderApp("/n/沒有.canvas", source);
-    await expect.element(page.getByRole("heading", { name: "找不到白板" })).toBeVisible();
+    await expect.element(page.getByRole("heading", { name: "找不到 Canvas" })).toBeVisible();
   });
 
   test("one that is not a canvas says it cannot be read", async () => {
     const vault = vaultWith('{"nodes": [');
     const source = fakeVaultSource({ start: { _tag: "Ready", vault } });
     await renderApp("/n/圖/板.canvas", source);
-    await expect.element(page.getByRole("heading", { name: "讀不懂這個白板。" })).toBeVisible();
+    await expect.element(page.getByRole("heading", { name: "讀不懂這個 Canvas。" })).toBeVisible();
     expect(vault.textOf("圖/板.canvas")).toBe('{"nodes": [');
   });
 
   test.each(["", "{}"])("an empty one (%j) opens and says it is empty", async (content) => {
     await openCanvas(vaultWith(content));
-    await expect.element(page.getByText("這個白板還是空的。")).toBeVisible();
+    await expect.element(page.getByText("這個 Canvas 還是空的。")).toBeVisible();
     expect(canvasSnapshot()).toMatchObject({ cards: [], zoomShown: "100%" });
   });
 
@@ -695,7 +695,9 @@ describe("files as they come", () => {
     const vault = vaultWith(SMALL);
     await openCanvas(vault);
     const says = async () => {
-      await expect.element(page.getByRole("heading", { name: "讀不懂這個白板。" })).toBeVisible();
+      await expect
+        .element(page.getByRole("heading", { name: "讀不懂這個 Canvas。" }))
+        .toBeVisible();
       await expect.element(page.getByText(/Kushi 沒有改動這個檔案。/)).toBeVisible();
     };
     vault.writeOutside("圖/板.canvas", new Uint8Array([0x7b, 0xff, 0xfe, 0x7d]));
@@ -789,7 +791,7 @@ describe("files as they come", () => {
     expect(canvasSnapshot().view).toEqual(view);
     vault.deleteOutside("圖/板.canvas");
     comeBack();
-    await expect.element(page.getByRole("heading", { name: "找不到白板" })).toBeVisible();
+    await expect.element(page.getByRole("heading", { name: "找不到 Canvas" })).toBeVisible();
   });
 
   test("a file is found whatever the case, and nodes may lie at fractions and below zero", async () => {

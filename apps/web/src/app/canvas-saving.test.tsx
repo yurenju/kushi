@@ -228,7 +228,7 @@ describe("changed elsewhere", () => {
     const { vault } = await open();
     vault.deleteOutside(BOARD_PATH);
     comeBack();
-    await expect.element(page.getByText("找不到白板")).toBeVisible();
+    await expect.element(page.getByText("找不到 Canvas")).toBeVisible();
   });
 
   test("into no canvas, with something to write: that is kept beside it", async () => {
@@ -236,7 +236,7 @@ describe("changed elsewhere", () => {
     await moveBy(50);
     vault.writeOutside(BOARD_PATH, "壞掉了");
     clock.advance(3000);
-    await expect.element(page.getByText("讀不懂這個白板。")).toBeVisible();
+    await expect.element(page.getByText("讀不懂這個 Canvas。")).toBeVisible();
     expect(file(COPY_PATH)).toBe(board(50));
     expect(file()).toBe("壞掉了");
   });
@@ -313,7 +313,9 @@ describe("not written", () => {
     const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
     Object.defineProperty(event, "clipboardData", { value: clipboardData });
     document.body.dispatchEvent(event);
-    await expect.element(page.getByText(/^這個白板超過 1.5 MB 的上限，沒有貼上。/)).toBeVisible();
+    await expect
+      .element(page.getByText(/^這個 Canvas 超過 1.5 MB 的上限，沒有貼上。/))
+      .toBeVisible();
     await settled();
     expect(canvasSnapshot().cards).toHaveLength(2);
     expect((await vault.readBytes(notePath("圖/a.png")))._tag).toBe("Err");
@@ -366,7 +368,7 @@ describe("a note on it renamed in Kushi while it can hold no change", () => {
     const outside = "壞掉了 札記/茶.md";
     vault.writeOutside(BOARD_PATH, outside);
     comeBack();
-    await expect.element(page.getByText("讀不懂這個白板。")).toBeVisible();
+    await expect.element(page.getByText("讀不懂這個 Canvas。")).toBeVisible();
     await renameTea(vault);
     await expect.element(page.getByText(/這 1 個白板的連結沒有更新/)).toBeVisible();
     clock.advance(60_000);
@@ -517,7 +519,7 @@ describe("moved in Kushi", () => {
     });
     const said: string[] = [];
     const observer = new MutationObserver(() => {
-      if (document.body.textContent.includes("找不到白板")) said.push("gone");
+      if (document.body.textContent.includes("找不到 Canvas")) said.push("gone");
     });
     observer.observe(document.body, { subtree: true, childList: true, characterData: true });
     await rename("板.canvas", "新的板.canvas");

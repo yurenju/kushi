@@ -25,6 +25,9 @@ export type Drag =
 /** The kinds of gesture that may change the canvas, or what is selected. */
 export type DragKind = Drag["kind"];
 
+/** A box to tick (勾選框) in the text of a card, by its line. */
+export type Box = { readonly card: string; readonly line: number };
+
 /** A press a drag may come of. */
 export type DragPress = {
   readonly drag: Drag;
@@ -36,6 +39,8 @@ export type DragPress = {
   readonly card: string | undefined;
   /** Whether Shift was held: a click adds to what is selected. */
   readonly adding: boolean;
+  /** The box of a text card pressed, which a click ticks in place of selecting. */
+  readonly box?: Box | undefined;
 };
 
 /** What letting go now would come to. */

@@ -37,7 +37,7 @@ export {
 } from "./canvas-document.ts";
 export { type EdgePath, edgePath, labelArea } from "./edge-path.ts";
 export { createCanvasSearch, type Findable, findablesIn } from "./finding.ts";
-export { type DragKind, type DragPreview, type Grip, SMALLEST } from "./drags.ts";
+export { type Box, type DragKind, type DragPreview, type Grip, SMALLEST } from "./drags.ts";
 export {
   boundsOf,
   centerOf,
@@ -57,7 +57,10 @@ export {
   type Gesture,
   type HeldKeys,
   isDragging,
+  canAdd,
+  canWrite,
   isOnlySelected,
+  isWrittenIn,
   NUDGE,
   NUDGE_FAR,
   openCanvas,
@@ -73,4 +76,5 @@ export {
   vaultFileAt,
 } from "./moved-files.ts";
 export { cardById, nextNode, nodeById, nodesIn, nodesShown } from "./on-canvas.ts";
+export { newTextCard, type Writing } from "./writing.ts";
 export { rectToScreen, shownArea, toScreen, type View } from "./viewport.ts";

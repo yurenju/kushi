@@ -44,6 +44,12 @@ export type TaskChange = {
   readonly set: TaskEdit;
   /** The client that made it, by name, when an agent did, over MCP; not there for one made in the app. */
   readonly by?: string;
+  /**
+   * The ID of the change of this task whose description it moved to the main
+   * note (主筆記): its own is blank, and says nothing of any other's, which
+   * may have been made before it and not be known where it was (ADR 0023).
+   */
+  readonly movedDescription?: string;
   readonly unknown: UnknownFields;
   readonly unknownInSet: UnknownFields;
 };
@@ -80,6 +86,18 @@ export const compareChanges = (a: TaskChange, b: TaskChange): number =>
 export const cleanDescription = (description: string): string =>
   description.trim() === "" ? "" : description;
 
+/** The last of `changes`, in order, that wrote a description, or cleared it; undefined when that very one was moved to the main note. */
+const lastDescribing = (changes: readonly TaskChange[]): TaskChange | undefined => {
+  const last = changes.findLast(
+    ({ set, movedDescription }) => set.description !== undefined && movedDescription === undefined,
+  );
+  return changes.some(({ movedDescription }) => movedDescription === last?.id) ? undefined : last;
+};
+
+/** The change that wrote the description `task` has now; undefined while it has none. */
+export const descriptionChangeOf = ({ description, changes }: Task): TaskChange | undefined =>
+  description === "" ? undefined : lastDescribing(changes);
+
 /**
  * The task `changes` make, in any order; undefined when none of them gave it
  * a title, as only the changes of a task that was never added would. Its
@@ -95,7 +113,6 @@ export const taskOf = (
   const edits = inOrder.reduce((last, { set }) => ({ ...last, ...set }), none);
   const {
     title,
-    description = "",
     status = "open",
     day = null,
     parent = null,
@@ -106,7 +123,7 @@ export const taskOf = (
   return {
     id,
     title,
-    description: cleanDescription(description),
+    description: cleanDescription(lastDescribing(inOrder)?.set.description ?? ""),
     status,
     day,
     parent,
@@ -294,21 +311,29 @@ const lastBefore = (file: TasksFile, task: Task, set: TaskEdit): TaskChange => {
  * the task has, and with a parent than any other task's (`lastBefore`), even
  * when the clock is behind; with none different, `file` itself. A parent that
  * is the task itself or one below it is left out.
+ *
+ * `movedDescription` is the ID of the change (`descriptionChangeOf`) whose
+ * description was put in the main note: when the task still has that one,
+ * the change takes it away too.
  */
 export const changeTask = (
   file: TasksFile,
   id: string,
   edit: TaskEdit,
   stamp: ChangeStamp,
+  movedDescription?: string,
 ): TasksFile => {
   const task = file.tasks.find((one) => one.id === id);
   if (task === undefined) return file;
-  const set = differenceFrom(file, task, edit);
+  const isMoved =
+    movedDescription !== undefined && descriptionChangeOf(task)?.id === movedDescription;
+  const set = differenceFrom(file, task, isMoved ? { ...edit, description: "" } : edit);
   if (Object.keys(set).length === 0) return file;
   const change = {
     ...stampAfter(lastBefore(file, task, set), stamp),
     set,
     ...madeBy(stamp),
+    ...(isMoved ? { movedDescription } : {}),
     unknown: {},
     unknownInSet: {},
   };

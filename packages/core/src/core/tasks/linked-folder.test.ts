@@ -16,6 +16,7 @@ import { mergeTasks } from "./merge.ts";
 import {
   addTask,
   changeTask,
+  descriptionChangeOf,
   emptyTasksFile,
   type TaskEdit,
   taskOf,
@@ -89,6 +90,85 @@ describe("a task's linked folder (連結目錄)", () => {
       expect(asRecord(task)).not.toHaveProperty("folder");
     },
   );
+});
+
+test("a folder that is no path, set after one that is, lets go of that one, and is written back", () => {
+  const change = (id: string, set: object) => ({ id, at: `2026-12-23T09:00:0${id}.000Z`, set });
+  const changes = [
+    change("1", { title: "甲", folder: "專案" }),
+    change("2", { folder: "../外面" }),
+  ];
+  const text = JSON.stringify({ version: 1, tasks: [{ id: "A", changes }] });
+  const file = read(text);
+  expect(taskIn(file, "A").folder).toBeNull();
+  expect(linkedTasksIn(file).folders).toEqual([]);
+  const [task] = asList(asRecord(JSON.parse(writeTasksFile(file)))["tasks"]);
+  expect(asList(asRecord(task)["changes"]).at(-1)).toMatchObject({ set: { folder: "../外面" } });
+});
+
+describe("the description moved to the main note", () => {
+  const written = edit(two, "A", { description: "先量長寬" }, "08:55", "typed");
+  /** 連結目錄, the description `typed` having gone to the main note. */
+  const link = (file: TasksFile, time = "10:00", moved = "typed") =>
+    changeTask(file, "A", { folder: BALCONY }, { at: at(time), changeId: `link-${time}` }, moved);
+
+  test("is blank, the change that did it saying which change of it was moved", () => {
+    const linked = link(written);
+    expect(taskIn(linked, "A")).toMatchObject({ folder: BALCONY, description: "" });
+    const text = writeTasksFile(linked);
+    const [task] = asList(asRecord(JSON.parse(text))["tasks"]);
+    // As an older Kushi, which does not know the field, is to take it.
+    expect(asList(asRecord(task)["changes"]).at(-1)).toMatchObject({
+      set: { folder: BALCONY, description: "" },
+      movedDescription: "typed",
+    });
+    expect(writeTasksFile(read(text))).toBe(text);
+    expect(read(text)).toEqual(linked);
+  });
+
+  test("written on another device before that, but not known here then, it is there again", () => {
+    const phone = edit(written, "A", { description: "先買土" }, "09:30", "phone");
+    for (const merged of [mergeTasks(link(written), phone), mergeTasks(phone, link(written))]) {
+      expect(taskIn(merged, "A")).toMatchObject({ folder: BALCONY, description: "先買土" });
+      // 搬進主筆記 of that.
+      const moved = changeTask(merged, "A", {}, { at: at("11:00"), changeId: "in" }, "phone");
+      expect(taskIn(moved, "A")).toMatchObject({ folder: BALCONY, description: "" });
+      expect(taskIn(mergeTasks(moved, phone), "A").description).toBe("");
+    }
+  });
+
+  test("that none was moved of leaves one written meanwhile there", () => {
+    const phone = edit(two, "A", { description: "先買土" }, "09:30", "phone");
+    const linked = edit(two, "A", { folder: BALCONY }, "10:00");
+    expect(taskIn(mergeTasks(linked, phone), "A").description).toBe("先買土");
+  });
+
+  test("changed here since it was read, stays", () => {
+    const changed = edit(written, "A", { description: "先量長寬高" }, "09:30");
+    expect(taskIn(link(changed), "A")).toMatchObject({
+      folder: BALCONY,
+      description: "先量長寬高",
+    });
+    expect(taskIn(link(changed), "A").changes.at(-1)).not.toHaveProperty("movedDescription");
+  });
+
+  test("written again after it, the same words too, is a description as any other, until it is cleared", () => {
+    const again = edit(link(written), "A", { description: "先量長寬" }, "11:00", "again");
+    expect(taskIn(again, "A").description).toBe("先量長寬");
+    expect(descriptionChangeOf(taskIn(again, "A"))?.id).toBe("again");
+    expect(taskIn(link(again, "12:00", "again"), "A").description).toBe("");
+    expect(taskIn(edit(again, "A", { description: "" }, "12:00"), "A").description).toBe("");
+  });
+
+  test("does not come back when the folder is let go of, linked again, or the task deleted and restored", () => {
+    const after = [
+      { folder: null },
+      { folder: BALCONY },
+      { deleted: true },
+      { deleted: false },
+    ].reduce((file, set, index) => edit(file, "A", set, `11:0${index}`), link(written));
+    expect(taskIn(after, "A")).toMatchObject({ folder: BALCONY, description: "", deleted: false });
+  });
 });
 
 describe("the task of a folder", () => {

@@ -53,11 +53,11 @@ const isDayOrNone = (value: unknown): value is Day | null =>
 const isParentOrNone = (value: unknown): value is string | null => value === null || isText(value);
 const isDeleted = (value: unknown): value is boolean => typeof value === "boolean";
 
-/** What `value` says of a linked folder; undefined when it is not there, or is nothing this version can use. */
+/** What `value` says of a linked folder: undefined when it is not there, none when it is no path. */
 const folderIn = (value: unknown): NotePath | null | undefined => {
-  if (value === null) return null;
+  if (value === undefined) return undefined;
   const path = typeof value === "string" ? parseNotePath(value) : undefined;
-  return path?._tag === "Ok" ? path.value : undefined;
+  return path?._tag === "Ok" ? path.value : null;
 };
 
 /** `value` when it is there and as it should be; undefined when it is not there. */
@@ -126,20 +126,35 @@ const parseSet = (value: unknown, where: string) =>
       ...(folder === undefined ? {} : { folder }),
       ...(deleted === undefined ? {} : { deleted }),
     };
-    // A folder that is no path links the task to nothing, and is kept as it is: not worth losing every task for.
-    const isKept = rawFolder !== undefined && folder === undefined;
+    // One that is no path is written back as it is: not worth losing every task for.
+    const isKept = rawFolder !== null && folder === null;
     return { set, unknown: isKept ? { ...unknown, folder: rawFolder } : unknown };
   });
 
 const parseChange = (value: unknown, where: string, taken: Set<string>) =>
   gen(function* () {
-    const { id: rawId, at, set: rawSet, by: rawBy, ...unknown } = yield* record(value, where);
+    const {
+      id: rawId,
+      at,
+      set: rawSet,
+      by: rawBy,
+      movedDescription: rawMoved,
+      ...unknown
+    } = yield* record(value, where);
     const id = yield* newId(rawId, taken, `${where}.id`);
     if (typeof at !== "string" || !isMoment(at)) return yield* fail(malformed(`${where}.at`));
     const { set, unknown: unknownInSet } = yield* parseSet(rawSet, `${where}.set`);
     const by = yield* optional(rawBy, isText, `${where}.by`);
-    const made = by === undefined ? {} : { by };
-    return { id, at, set, ...made, unknown, unknownInSet } satisfies TaskChange;
+    const movedDescription = yield* optional(rawMoved, isText, `${where}.movedDescription`);
+    return {
+      id,
+      at,
+      set,
+      ...(by === undefined ? {} : { by }),
+      ...(movedDescription === undefined ? {} : { movedDescription }),
+      unknown,
+      unknownInSet,
+    } satisfies TaskChange;
   });
 
 const parseTask = (value: unknown, where: string, taken: Set<string>) =>
@@ -195,11 +210,20 @@ export const parseTasksFile = (text: string): Result<TasksFile, ParseTasksError>
     return yield* parseCurrent(upgrade(raw, version));
   });
 
-const changeToWrite = ({ id, at, set, by, unknown, unknownInSet }: TaskChange) => ({
+const changeToWrite = ({
+  id,
+  at,
+  set,
+  by,
+  movedDescription,
+  unknown,
+  unknownInSet,
+}: TaskChange) => ({
   id,
   at,
   set: { ...set, ...unknownInSet },
   ...(by === undefined ? {} : { by }),
+  ...(movedDescription === undefined ? {} : { movedDescription }),
   ...unknown,
 });
 

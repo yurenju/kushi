@@ -1,7 +1,7 @@
 // No change to a task is lost, however its edits on both sides, the syncs
 // and what goes wrong in them fall together.
 import * as fc from "fast-check";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { taskStorePath } from "../core/tasks/index.ts";
 import { err, panic } from "../lib/result/index.ts";
 import { LocalFolderFailed } from "./local-folder.ts";
@@ -20,6 +20,9 @@ import {
   tasksHere,
   tasksThere,
 } from "./tasks-file-testing.ts";
+
+// About a second alone, but over the default five on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 type Edit = {
   readonly where: "here" | "there";

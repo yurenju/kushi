@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useCallback, useId, useState } from "react";
 import { openBelow, type TaskStatus } from "@kushi/core/core/tasks/index.ts";
 import { BottomSheet } from "../shell/bottom-sheet.tsx";
 import { useClickOutside } from "../shell/click-outside.ts";
@@ -12,7 +12,6 @@ type Finished = Exclude<TaskStatus, "open">;
 
 /** What is asked before a task with others below it still to do is done or cancelled. */
 export type StatusQuestion = {
-  readonly taskId: string;
   readonly title: string;
   readonly status: Finished;
   /** How many below it, on any level, are still to do. */
@@ -26,22 +25,24 @@ export type StatusQuestion = {
  * `give` is called with the edits of the tasks below it that go with that,
  * at once when there is nothing to ask, or else once the question put to
  * `ask` is answered. It is not called when that is only closed: nothing is
- * to change then. Those done or cancelled already are left as they are.
+ * to change then. Those done or cancelled already are left as they are, and
+ * so are those of `settled`, which the same action gives a status itself.
  */
 export const askingBelow = (
   { store, ask }: { readonly store: TaskStore; readonly ask: (question: StatusQuestion) => void },
   { id, title }: { readonly id: string; readonly title: string },
   status: TaskStatus,
   give: (below: readonly EditOf[]) => void,
+  settled: ReadonlySet<string> = new Set(),
 ): void => {
-  const open = () => openBelow(store.getSnapshot().file, id);
+  const open = () =>
+    openBelow(store.getSnapshot().file, id).filter((task) => !settled.has(task.id));
   const asked = status === "open" ? [] : open().map((task) => task.id);
   if (status === "open" || asked.length === 0) {
     give([]);
     return;
   }
   ask({
-    taskId: id,
     title,
     status,
     open: asked.length,
@@ -62,15 +63,20 @@ export const useStatusQuestion = (): {
   readonly ask: (question: StatusQuestion) => void;
   readonly question: ReactNode;
 } => {
-  const [asked, setAsked] = useState<StatusQuestion>();
+  /** With a key of its own: two in a row may be about the same task, or differ in nothing. */
+  const [asked, setAsked] = useState<{ readonly question: StatusQuestion; readonly key: string }>();
+  const ask = useCallback(
+    (question: StatusQuestion) => setAsked({ question, key: crypto.randomUUID() }),
+    [],
+  );
   const phone = usePhoneLayout();
   const Question = phone ? QuestionSheet : QuestionDialog;
   return {
-    ask: setAsked,
+    ask,
     question: asked !== undefined && (
       <Question
-        key={asked.taskId}
-        question={asked}
+        key={asked.key}
+        question={asked.question}
         onClose={() => setAsked((now) => (now === asked ? undefined : now))}
       />
     ),

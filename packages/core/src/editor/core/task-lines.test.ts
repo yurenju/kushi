@@ -12,6 +12,7 @@ import {
   taskLinesOf,
   taskIdOfLine,
   withLineReplaced,
+  withTaskLinesSet,
 } from "./task-lines.ts";
 import { previewOf } from "./preview.ts";
 
@@ -221,6 +222,17 @@ describe("the task lines of a note", () => {
     ]);
     expect(textOf(set)).toBe("- [x] 買 ^t-a1\n- [ ] 訂房 ^t-b2");
     expect(set.selection).toEqual(caret(0, 7));
+  });
+
+  test("in what an edit makes, the rest of it staying; nothing left of it, the note is the same one", () => {
+    const start = at("甲\n- [ ] 買票 ^t-a1", caret(0, 1));
+    const pasted = applyEditIntent(start, { _tag: "Paste", text: "\n- [x] 買票 ^t-a1\n乙" });
+    expect(textOf(withTaskLinesSet(start, pasted, [{ line: 1, status: "open" }]).state)).toBe(
+      "甲\n- [ ] 買票 ^t-a1\n乙\n- [ ] 買票 ^t-a1",
+    );
+    const checked = applyEditIntent(start, { _tag: "ToggleTask", line: 1 });
+    const { state } = withTaskLinesSet(start, checked, [{ line: 1, status: "open" }]);
+    expect(state.note).toBe(start.note);
   });
 
   test("undo of another edit does not bring back what was set from outside", () => {

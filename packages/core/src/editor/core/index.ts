@@ -74,6 +74,7 @@ export {
   taskIdOfLine,
   taskLinesOf,
   withLineReplaced,
+  withTaskLinesSet,
 } from "./task-lines.ts";
 export {
   calloutOpeningAt,

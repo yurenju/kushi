@@ -16,7 +16,7 @@ const mount = (text: string, tags: Record<string, TaskTag> = { "t-1": { text: "æ
     tasks: {
       tagOf: (id) => tags[id],
       choose: (line) => chosen.push(line),
-      finishing: () => false,
+      finishing: () => [],
       linkMoved: (id, linked) => moved.push([id, linked]),
     },
   });

@@ -10,6 +10,7 @@ import {
   type CanvasUndo,
   documentAfterMove,
   editDocument,
+  filesPutBack,
   type EditDoesNotFit,
   type MovedTo,
   joinedUndo,
@@ -128,9 +129,33 @@ export const filesMovedIn = (
   editing: CanvasEditing,
   movedTo: MovedTo,
   goesOn = false,
-): CanvasEditing => ({
-  document: documentAfterMove(editing.document, movedTo),
-  undos: editing.undos.map((undo) => undoAfterMove(undo, movedTo)),
-  redos: editing.redos.map((undo) => undoAfterMove(undo, movedTo)),
-  going: goesOn ? editing.going : undefined,
-});
+): CanvasEditing => {
+  const document = documentAfterMove(editing.document, movedTo);
+  const undos = editing.undos.map((undo) => undoAfterMove(undo, movedTo));
+  const redos = editing.redos.map((undo) => undoAfterMove(undo, movedTo));
+  const isSame =
+    document === editing.document &&
+    undos.every((undo, index) => undo === editing.undos[index]) &&
+    redos.every((undo, index) => undo === editing.redos[index]);
+  return isSame ? editing : { document, undos, redos, going: goesOn ? editing.going : undefined };
+};
+
+/**
+ * The files `isGone` tells of are not where the steps have them, and nobody
+ * knows where they went: a step that would put one back on the canvas, by a
+ * path that may be stale, can no longer be undone or done again, nor can
+ * those that come after it.
+ */
+export const filesGoneFrom = (
+  editing: CanvasEditing,
+  isGone: (file: string) => boolean,
+): CanvasEditing => {
+  const left = (steps: readonly CanvasUndo[]) => {
+    const last = steps.findLastIndex((step) => filesPutBack(step).some(isGone));
+    return last === -1 ? steps : steps.slice(last + 1);
+  };
+  const [undos, redos] = [left(editing.undos), left(editing.redos)];
+  return undos === editing.undos && redos === editing.redos
+    ? editing
+    : { ...editing, undos, redos, going: undos.length === 0 ? undefined : editing.going };
+};

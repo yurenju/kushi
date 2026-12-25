@@ -38,6 +38,7 @@ import {
   type CanvasEditing,
   changedElsewhere,
   edited,
+  filesGoneFrom,
   filesMovedIn,
   forgetting,
   type Repeated,
@@ -234,6 +235,8 @@ export type CanvasEvent =
   | { readonly type: "finish" }
   /** Files of the vault moved: the canvas names them where they are now. */
   | { readonly type: "filesMoved"; readonly movedTo: MovedTo }
+  /** Files are gone from where they were, nobody knows where to: no step puts one back on the canvas. */
+  | { readonly type: "filesGone"; readonly isGone: (file: string) => boolean }
   /** What was done can no longer be undone. */
   | { readonly type: "forgetSteps" }
   | { readonly type: "allow"; readonly allowed: Allowed }
@@ -1609,6 +1612,10 @@ const handled = (before: CanvasState, event: CanvasEvent): CanvasState => {
       return state.editing === undefined
         ? state
         : withEditing(state, filesMovedIn(state.editing, event.movedTo, isWriting(state)));
+    case "filesGone":
+      return state.editing === undefined
+        ? state
+        : withEditing(state, filesGoneFrom(state.editing, event.isGone));
     case "forgetSteps":
       return state.editing === undefined ? state : { ...state, editing: forgetting(state.editing) };
     case "allow":

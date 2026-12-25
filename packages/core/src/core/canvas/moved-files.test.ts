@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { encodeUtf8 } from "../../lib/utf8/index.ts";
 import { vaultFilesOfPaths } from "../links/index.ts";
 import { notePath } from "../vault/vault-contract.ts";
-import { canvasAfterMove, namesUnreadably } from "./index.ts";
+import { canvasAfterMove, movedToElsewhere, namesUnreadably } from "./index.ts";
 
 const moving = (files: readonly string[], moves: Readonly<Record<string, string>>) => ({
   before: vaultFilesOfPaths(files.map(notePath)),
@@ -94,4 +94,19 @@ describe("the files a canvas names, when they move", () => {
     expect(namesUnreadably('{"file":"日記/b.md",}', two)).toBe(true);
     expect(namesUnreadably('{"file":"c.md",}', two)).toBe(false);
   });
+});
+
+test("a move made elsewhere, of a file or of a folder, takes along what it holds, spelled in another case too", () => {
+  const files = vaultFilesOfPaths(["Notes/A.md", "Notes/深/b.md", "NotesB.md"].map(notePath));
+  const folder = movedToElsewhere(notePath("Notes"), notePath("舊"), files);
+  expect(folder("Notes/A.md")).toBe("舊/A.md");
+  expect(folder("notes/深/b.md")).toBe("舊/深/b.md");
+  expect(folder("NotesB.md")).toBeUndefined();
+  const file = movedToElsewhere(notePath("Notes/A.md"), notePath("C.md"), files);
+  expect(file("notes/a.md")).toBe("C.md");
+  expect(file("Notes/深/b.md")).toBeUndefined();
+  // Listed since, or not yet.
+  expect(movedToElsewhere(notePath("茶.md"), notePath("C.md"), undefined)("茶.md")).toBe("C.md");
+  const both = vaultFilesOfPaths(["A.md", "a.md"].map(notePath));
+  expect(movedToElsewhere(notePath("A.md"), notePath("C.md"), both)("a.md")).toBeUndefined();
 });

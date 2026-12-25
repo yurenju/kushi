@@ -1008,26 +1008,46 @@ export const documentAfterMove = (document: CanvasDocument, movedTo: MovedTo): C
   return documentOf({ frame, lists: { ...lists, nodes: { entries, tail: nodes.tail } } });
 };
 
-/** `undo` for the document `documentAfterMove` gave: it brings back no path from before the move. */
+/** The files `undo` puts back on the canvas, by the paths it has them. */
+export const filesPutBack = ({ steps }: CanvasUndo): readonly string[] =>
+  steps.flatMap((step) => {
+    if (step.list === "edges" || step.type === "take") return [];
+    if (step.type === "put") return fileNamedIn(valueOf(step.raw))?.file ?? [];
+    return step.fields.flatMap(({ key, now }) => {
+      const file =
+        now !== undefined && (key === "file" || key === "background") ? valueOf(now) : undefined;
+      return typeof file === "string" ? file : [];
+    });
+  });
+
+/** `undo` for the document `documentAfterMove` gave: it brings back no path from before the move. The same when it has none of the files that moved. */
 export const undoAfterMove = (undo: CanvasUndo, movedTo: MovedTo): CanvasUndo => {
   const valueAfter = (raw: string | undefined): string | undefined => {
     const file = raw === undefined ? undefined : valueOf(raw);
     const moved = typeof file === "string" ? movedTo(file) : undefined;
-    return moved === undefined ? raw : jsonOf(moved);
+    return moved === undefined || moved === file ? raw : jsonOf(moved);
   };
   const stepAfter = (step: Step): Step => {
     if (step.list === "edges") return step;
-    if (step.type !== "set") return { ...step, raw: nodeMoved(step.raw, movedTo) };
-    return {
-      ...step,
-      fields: step.fields.map((field) =>
-        field.key === "file" || field.key === "background"
-          ? { ...field, was: valueAfter(field.was), now: valueAfter(field.now) }
-          : field,
-      ),
-    };
+    if (step.type !== "set") {
+      const raw = nodeMoved(step.raw, movedTo);
+      return raw === step.raw ? step : { ...step, raw };
+    }
+    const fields = step.fields.map((field) => {
+      if (field.key !== "file" && field.key !== "background") return field;
+      const [was, now] = [valueAfter(field.was), valueAfter(field.now)];
+      return was === field.was && now === field.now ? field : { ...field, was, now };
+    });
+    return fields.every((field, index) => field === step.fields[index])
+      ? step
+      : { ...step, fields };
   };
-  return { exact: undefined, steps: undo.steps.map(stepAfter), done: undo.done.map(stepAfter) };
+  const steps = undo.steps.map(stepAfter);
+  const done = undo.done.map(stepAfter);
+  const isSame =
+    steps.every((step, index) => step === undo.steps[index]) &&
+    done.every((step, index) => step === undo.done[index]);
+  return isSame ? undo : { exact: undefined, steps, done };
 };
 
 /**

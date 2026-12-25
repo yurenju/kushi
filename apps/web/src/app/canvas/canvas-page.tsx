@@ -77,7 +77,7 @@ const useCanvasServices = (): CanvasServices => {
       comingBack,
       recorder,
       openNotes,
-      relistVault: () => void listing.list(),
+      listing,
       written: (at, version, modifiedAt = clock.now().getTime()) =>
         listing.written(at, modifiedAt, version),
       leave: () => void router.navigate({ to: "/" }),

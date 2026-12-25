@@ -91,6 +91,7 @@ export {
   canvasAfterMove,
   type FilesMoving,
   movedToBy,
+  movedToElsewhere,
   namesUnreadably,
   vaultFileAt,
 } from "./moved-files.ts";

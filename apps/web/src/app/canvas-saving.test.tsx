@@ -381,6 +381,48 @@ describe("a note on it renamed in Kushi while it can hold no change", () => {
   });
 });
 
+describe("a note whose card was taken off", () => {
+  const take = async (id: string) => {
+    const { x, y } = middleOf(id);
+    await mouse.click(x, y);
+    await userEvent.keyboard("{Delete}");
+    await settled();
+  };
+  const undo = async () => {
+    await userEvent.keyboard(withCommand("z"));
+    await settled();
+  };
+  const names = () => canvasSnapshot().cards.map(({ name }) => name);
+
+  test("renamed in Kushi since: undone, the card has it where it is", async () => {
+    const { vault, clock, file } = await open();
+    await take("茶");
+    await renameTea(vault);
+    document.querySelector<HTMLElement>(".canvas-pane")?.focus();
+    await undo();
+    await expect.poll(names).toEqual(["甲", "紅茶"]);
+    clock.advance(3000);
+    await expect.poll(() => file()).toBe(board(0, RED));
+  });
+
+  test("renamed by another program since: only what came after it can be undone", async () => {
+    const { vault, clock, file } = await open();
+    await take("茶");
+    await moveBy(50);
+    vault.deleteOutside("札記/茶.md");
+    vault.writeOutside(RED, "茶的內容\n");
+    comeBack();
+    await userEvent.click(page.getByRole("treeitem", { name: "札記" }));
+    await expect.element(page.getByRole("treeitem", { name: "紅茶" })).toBeVisible();
+    document.querySelector<HTMLElement>(".canvas-pane")?.focus();
+    await undo();
+    expect(canvasSnapshot()).toMatchObject({ canUndo: false, canRedo: true });
+    expect(names()).toEqual(["甲"]);
+    clock.advance(3000);
+    await expect.poll(() => file()).not.toContain("茶.md");
+  });
+});
+
 describe("moved in Kushi", () => {
   test("a note on it: it names the note where it is, with what was not written yet", async () => {
     const { vault, clock, file } = await open();

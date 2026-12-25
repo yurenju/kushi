@@ -1,10 +1,11 @@
 /* Touch sizes (MobileShell in docs/design-system.md): what can be tapped is
    at least touch-target, and what is typed is ui-touch (16px), or an iPhone
-   zooms the page in. For a finger, however wide the window: a tablet has the
-   computer's layout with these sizes. Loaded last, over each component's own. */
-@media (pointer: coarse) {
+   zooms the page in. For a finger (`data-touch` on the root,
+   from src/app/shell/touch-screen.ts), however wide the window: a tablet has
+   the computer's layout with these sizes. Loaded last, over each component's own. */
+:where(:root[data-touch]) {
   /* Buttons, fields and the top bar take their size from these. */
-  :root {
+  &:root {
     --control-height: var(--touch-target);
     --topbar-height: 48px;
     /* A chip's line (ui-section) makes up the rest of touch-target. */

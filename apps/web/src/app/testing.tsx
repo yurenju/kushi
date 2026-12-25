@@ -172,12 +172,15 @@ export const canBeTapped = (element: Element): boolean => {
 };
 
 /**
- * Makes the pointer a finger (`pointer: coarse`) for the rest of the test,
+ * Makes the pointer a finger (`pointer: coarse`, and so `data-touch`) for the rest of the test,
  * for the touch sizes, which do not depend on the width. Chromium only:
  * mark the test `runIf(inChromium)`.
  */
 export const emulateTouchScreen = async (): Promise<void> => {
   await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  // An app already on screen hears of it with the next frame.
+  await new Promise(requestAnimationFrame);
+  await new Promise(requestAnimationFrame);
   onTestFinished(async () => {
     await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
   });

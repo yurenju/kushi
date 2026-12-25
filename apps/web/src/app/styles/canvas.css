@@ -758,7 +758,7 @@
     font: var(--ui-touch);
 
     /* A finger goes to the one it taps; Enter still to the first. */
-    @media (pointer: coarse) {
+    :where(:root[data-touch]) & {
       &[aria-selected="true"] {
         background: none;
       }
@@ -873,6 +873,10 @@
 .canvas-toolbar-choice {
   min-inline-size: 26px;
   padding: 0 var(--space-1);
+
+  :where(:root[data-touch]) & {
+    min-inline-size: var(--touch-target);
+  }
 
   &[aria-pressed="true"] {
     background: var(--label-raised);

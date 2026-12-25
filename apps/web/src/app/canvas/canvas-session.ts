@@ -104,7 +104,7 @@ export type CanvasSession = {
   readonly status: () => CanvasStatus;
   /** Calls `listener` when its status changes. Returns a function that unsubscribes. */
   readonly subscribe: (listener: () => void) => () => void;
-  /** Whether it may be edited where it is shown: not on a phone, nor on a touch screen. */
+  /** Whether it may be edited where it is shown: not in the phone layout. */
   readonly editable: (now: boolean) => void;
   /** Whether it has changes not yet written, or being written. */
   readonly unsaved: () => boolean;

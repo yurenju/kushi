@@ -7,6 +7,7 @@ import { RunningVersion } from "../update/running-version.tsx";
 import { accountPageAddress, useRemoteStatus } from "../vault/remote-status.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { DailyNotesSection } from "./daily-notes-section.tsx";
+import { PointingChoices } from "./pointing-choices.tsx";
 import { Row, Section } from "./setting-rows.tsx";
 import { SignOutRow } from "./sign-out.tsx";
 import { TaskFoldersSection } from "./task-folders-section.tsx";
@@ -26,6 +27,7 @@ export const SettingsPage = () => {
   const remote = useRemoteStatus(vault);
   const changeOfflineAccess = runnable(useCommandActions(), "offlineAccess");
   const themeName = `${ids}-theme`;
+  const pointingName = `${ids}-pointing`;
   const offlineName = `${ids}-offline`;
   const offlineValue = `${ids}-offline-value`;
   const offlineChange = `${ids}-offline-change`;
@@ -37,6 +39,13 @@ export const SettingsPage = () => {
       <Section name="這台裝置" description="只影響這台裝置，不會同步。">
         <Row name="外觀" nameId={themeName}>
           <ThemeChoices labelledBy={themeName} />
+        </Row>
+        <Row
+          name="操作方式"
+          nameId={pointingName}
+          description="觸控時按鈕和文字比較大。「自動」照瀏覽器說的，觸控螢幕接了滑鼠也可能算成觸控。"
+        >
+          <PointingChoices labelledBy={pointingName} />
         </Row>
         {remote !== undefined && (
           <Row

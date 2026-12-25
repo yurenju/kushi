@@ -60,7 +60,6 @@ import { MarkProblemDialog, MarkProblemInFileDialog } from "./mark-problem-dialo
 import { NoteMenu } from "./note-menu.tsx";
 import { useListFocus, useTopBarLetsGo } from "./page-focus.ts";
 import { usePhoneLayout } from "./phone-layout.ts";
-import { useCanvasesOnlyShown } from "./touch-screen.ts";
 import { type PhonePage, PhoneTopBarEnd, PhoneTopBarStart } from "./phone-top-bar.tsx";
 import {
   BrowseFoldersEntry,
@@ -150,7 +149,6 @@ export const VaultShell = (props: {
   /** What the page in the main area offers of its own: 找卡片 on a canvas. */
   const [pageActions, setPageActions] = useState<CommandActions>({});
   const phone = usePhoneLayout();
-  const canvasesOnlyShown = useCanvasesOnlyShown();
   const atRoot = useMatch({ from: "/", shouldThrow: false }) !== undefined;
   /** The phone layout's list page shows now. */
   const onListPage = phone && atRoot;
@@ -323,7 +321,7 @@ export const VaultShell = (props: {
     ...(phone ? {} : { toggleSidebar }),
     quickSwitcher: openSwitcher,
     newNote,
-    ...(canvasesOnlyShown ? {} : { newCanvas: () => void makeCanvas(newIn) }),
+    ...(phone ? {} : { newCanvas: () => void makeCanvas(newIn) }),
     // While tasks cannot be changed too: it says why.
     newTask: () => setAddingTask(true),
     today: () => leavePage(openToday),

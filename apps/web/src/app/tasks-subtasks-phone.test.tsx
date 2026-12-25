@@ -1,11 +1,12 @@
 // Subtasks (子任務) in the phone layout: in the task's Bottom Sheet 編輯任務, which goes on into each of them and back.
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { inChromium, mouse } from "../editor/view/testing.ts";
 import {
   addressOf,
   canBeTapped,
+  comeBack,
   emulateTouchScreen,
   showKeyboard,
   showOnComputer,
@@ -24,6 +25,7 @@ import {
   taskTitles,
   vaultOf,
 } from "./tasks/testing.ts";
+import { frame } from "./typing-testing.ts";
 
 const TASKS = ".kushi/tasks.json";
 const FOLDER = "專案/書櫃";
@@ -152,6 +154,47 @@ describe("a tap on one", () => {
     await expect
       .poll(() => changesOf(app.vault, "把東西買齊"))
       .toEqual([{ title: "把東西買齊了" }]);
+  });
+
+  test("another device having changed it, or the one above, it is shown as it is now", async () => {
+    const { vault } = await openTasks(balcony());
+    const change = (title: string, set: object, id: string) => {
+      vault.writeOutside(
+        TASKS,
+        tasksFileText(
+          storedFile(vault).tasks.map((task) =>
+            task.title === title
+              ? {
+                  ...task,
+                  changes: [
+                    ...task.changes,
+                    { id, at: "2026-12-23T00:30:00.000Z", set: { ...set } },
+                  ],
+                }
+              : task,
+          ),
+        ),
+      );
+    };
+    const seen = async () => {
+      const reads = vi.spyOn(vault, "readNote");
+      comeBack();
+      await expect
+        .poll(() => reads.mock.settledResults.map(({ type }) => type))
+        .toContain("fulfilled");
+      reads.mockRestore();
+      await frame();
+    };
+    await openTop();
+    change("把東西買齊", { title: "把東西都買齊", description: "先列清單" }, "there-1");
+    await seen();
+    await userEvent.click(inSheet("把東西買齊"));
+    await expect.element(titleBox()).toHaveValue("把東西都買齊");
+    await expect.element(sheet().getByText("先列清單")).toBeVisible();
+    change("陽台種菜", { title: "陽台的菜園" }, "there-2");
+    await seen();
+    await userEvent.click(sheet().getByRole("button", { name: /^退回/ }));
+    await expect.element(titleBox()).toHaveValue("陽台的菜園");
   });
 
   test("the system's back goes up one at a time, then closes the sheet, then leaves the page", async () => {

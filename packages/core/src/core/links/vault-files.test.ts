@@ -112,6 +112,11 @@ describe("the files with the titles of the tasks whose main notes some are", () 
     expect(resolveLink(files, path("a.md"), "專案/陽台種菜/README")).toBe(main);
   });
 
+  test("a note can be made with a title's name: no file has it", () => {
+    expect(hasNoteNamed(files, "把陽台變成菜園")).toBe(false);
+    expect(hasNoteNamed(files, "README")).toBe(true);
+  });
+
   test("are the very same files when no main note is among them", () => {
     expect(withTaskTitles(listed, new Map())).toBe(listed);
     expect(withTaskTitles(listed, new Map([[path("不在.md"), "不在"]]))).toBe(listed);

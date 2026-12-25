@@ -1,6 +1,6 @@
 // Linking a task to a folder (連結目錄): its description moves to the folder's
 // main note (主筆記), whatever fails on the way.
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
 import { VaultAccessFailed } from "@kushi/core/core/vault/index.ts";
@@ -18,6 +18,7 @@ import {
 import { addressOf, textsOf, unmountApps, untilShown } from "./testing.tsx";
 import { editorText, notices, SETTINGS } from "./today-testing.ts";
 import { openWithPhone } from "./two-devices-testing.ts";
+import { frame } from "./typing-testing.ts";
 
 afterEach(() => {
   unmountApps();
@@ -160,32 +161,39 @@ describe("a new folder", () => {
     expect(vault.textOf(README)?.match(/自己種的菜/g)).toHaveLength(1);
   });
 
-  test("made, but the tasks broken meanwhile: nothing is lost, and 再試一次 adds the text no second time", async () => {
-    const vault = vaultWith();
-    const { createNote } = vault;
-    const text = vault.textOf(taskStorePath) ?? "";
-    let isFirst = true;
-    Object.assign(vault, {
-      createNote: async (...args: Parameters<typeof createNote>) => {
-        const made = await createNote(...args);
-        if (isFirst) {
-          isFirst = false;
-          vault.writeOutside(taskStorePath, "{ 壞了");
-          window.dispatchEvent(new Event("focus"));
-          await untilShown(() => document.body.textContent.includes("任務檔案"));
-        }
-        return made;
-      },
-    });
-    await openAppOn(vault);
-    await chooseLink();
-    await make();
-    await expect.poll(notices).toContain("沒有連結目錄");
-    vault.writeOutside(taskStorePath, text);
-    await userEvent.click(button("再試一次").last());
-    await expect.poll(() => taskNow(vault)?.folder).toBe("專案/陽台種菜");
-    expect(vault.textOf(README)?.match(/自己種的菜/g)).toHaveLength(1);
-  });
+  test.each([[""], ["，順便種香草"]])(
+    "made, but the tasks broken meanwhile: nothing is lost, and 再試一次 puts there the description it has then, once (with %j added)",
+    async (added) => {
+      const vault = vaultWith();
+      const { createNote } = vault;
+      const text = vault.textOf(taskStorePath) ?? "";
+      let isFirst = true;
+      Object.assign(vault, {
+        createNote: async (...args: Parameters<typeof createNote>) => {
+          const made = await createNote(...args);
+          if (isFirst) {
+            isFirst = false;
+            vault.writeOutside(taskStorePath, "{ 壞了");
+            window.dispatchEvent(new Event("focus"));
+            await untilShown(() => document.body.textContent.includes("任務檔案"));
+          }
+          return made;
+        },
+      });
+      await openAppOn(vault);
+      await chooseLink();
+      await make();
+      await expect.poll(notices).toContain("沒有連結目錄");
+      vault.writeOutside(
+        taskStorePath,
+        text.replaceAll("想吃到自己種的菜。", `想吃到自己種的菜。${added}`),
+      );
+      await userEvent.click(button("再試一次").last());
+      await expect.poll(() => taskNow(vault)?.folder).toBe("專案/陽台種菜");
+      expect(vault.textOf(README)?.match(/自己種的菜/g)).toHaveLength(1);
+      expect(vault.textOf(README)).toContain(`想吃到自己種的菜。${added}\n`);
+    },
+  );
 });
 
 describe("a folder already there", () => {
@@ -339,6 +347,49 @@ describe("in the task's row", () => {
     await userEvent.click(button("復原"));
     clock.advance(2_000);
     await expect.poll(() => taskNow(vault)?.folder).toBe("專案/陽台種菜");
+  });
+
+  test.each([
+    [
+      "another task's by then",
+      (vault: MemoryVault) =>
+        vault.writeOutside(
+          taskStorePath,
+          tasksFileText([
+            ...storedFile(vault).tasks,
+            storedTask("香草", { folder: "專案/陽台種菜" }),
+          ]),
+        ),
+      "它已經連結「香草」。",
+    ],
+    [
+      "gone by then",
+      (vault: MemoryVault) => vault.deleteOutside(README),
+      "找不到這個目錄，可能被搬走或刪掉了。",
+    ],
+  ])("復原 of that with the folder %s says why it is not linked", async (_, change, why) => {
+    const vault = vaultWith({ [README]: "內文\n" }, [
+      garden({ folder: "專案/陽台種菜", description: "" }),
+    ]);
+    await openAppOn(vault);
+    await expect.element(page.getByRole("button", { name: /有連結目錄/ })).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "這個任務的選單" }).last());
+    await userEvent.click(page.getByRole("menuitem", { name: "取消連結目錄" }));
+    await expect.poll(() => changesOf(vault, "陽台種菜")).toEqual([{ folder: null }]);
+    const lists = vi.spyOn(vault, "listTree");
+    const reads = vi.spyOn(vault, "readNote");
+    change(vault);
+    window.dispatchEvent(new Event("focus"));
+    for (const calls of [lists, reads]) {
+      await expect
+        .poll(() => calls.mock.settledResults.map(({ type }) => type))
+        .toContain("fulfilled");
+    }
+    await frame();
+    await userEvent.click(button("復原"));
+    await expect.poll(notices).toContain(`「陽台種菜」沒有重新連結「專案/陽台種菜」：${why}`);
+    expect(notices()).not.toContain("不再連結");
+    expect(changesOf(vault, "陽台種菜")).toEqual([{ folder: null }]);
   });
 
   test("the folder gone: it opens in place, says so, and can be chosen anew or unlinked", async () => {

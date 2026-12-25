@@ -111,13 +111,19 @@ export const withDescription = (note: string, description: string): string => {
   return `${note}${gap}${text}`;
 };
 
-/** What Windows, macOS or a Kushi server may refuse in a name. */
+/** `note` without `description` at its end, when `withDescription` left it there: what was before it, and as it is otherwise. */
+export const withoutDescription = (note: string, description: string): string => {
+  if (description.trim() === "" || !descriptionWithin(note, description)) return note;
+  return note.trimEnd().slice(0, -inLineEndsOf(note, description).trimEnd().length);
+};
+
+/** What Windows, macOS or a Kushi server may refuse in a name, and what a link to a note in the folder could not have (`#`, `^`, `[`, `]`). */
 // oxlint-disable-next-line no-control-regex -- these are what it takes out.
-const NOT_IN_NAMES = /[/\\:*?"<>|\u0000-\u0008\u000b-\u001f\u007f]/g;
+const NOT_IN_NAMES = /[/\\:*?"<>|#^[\]\u0000-\u0008\u000b-\u001f\u007f]/g;
 /** In characters: four bytes each at most, that and a number are within the 255 most file systems take. */
 const LONGEST_NAME = 60;
 
-/** What a new folder for the task `title` is called: that, but for what no name can have, and a number when it is `taken`. */
+/** What a new folder for the task `title` is called: that, but for `NOT_IN_NAMES`, and a number when it is `taken`. */
 export const folderNameFor = (title: string, taken: readonly string[]): string => {
   const usable = title
     .replaceAll(/\s/g, " ")

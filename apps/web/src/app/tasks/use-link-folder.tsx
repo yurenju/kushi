@@ -2,7 +2,7 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { flushSync } from "react-dom";
 import { linkedTasksIn, type Task } from "@kushi/core/core/tasks/index.ts";
-import { folderOf, type NotePath } from "@kushi/core/core/vault/index.ts";
+import { folderOf, nfc, type NotePath } from "@kushi/core/core/vault/index.ts";
 import { type Notices, useNotices } from "../notice/notices.ts";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
 import { isTyping } from "../shell/visible-area.ts";
@@ -10,8 +10,8 @@ import { useComingBack } from "../vault/coming-back.ts";
 import { useMoveEntry } from "../vault/moving.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { useVault } from "../vault/vault-context.ts";
-import { useVaultListing } from "../vault/vault-listing.ts";
-import { sayWithUndo } from "./delete-task.ts";
+import { useVaultListing, type VaultListing } from "../vault/vault-listing.ts";
+import { sayWithUndo } from "./say-with-undo.ts";
 import {
   linkFolder,
   type LinkServices,
@@ -34,9 +34,33 @@ const BEING_LINKED = "folder-being-linked";
 const NOT_MOVED_IN = "description-not-moved";
 /** Of all unlinkings: only the last one can be undone. */
 const UNLINKED = "folder-unlinked";
+const NOT_LINKED_AGAIN = "folder-not-linked-again";
+
+/** Why the task `id`, unlinked from `folder`, is not linked to it again, as things are now; undefined when it can be. */
+const whyNotAgain = (
+  store: TaskStore,
+  listing: VaultListing,
+  id: string,
+  folder: NotePath,
+): string | undefined => {
+  const { file } = store.getSnapshot();
+  const [other] = linkedTasksIn(file).linkedTo(folder);
+  if (other !== undefined && other.id !== id) return `它已經連結「${other.title}」。`;
+  const now = file.tasks.find((one) => one.id === id)?.folder;
+  if (now !== undefined && now !== null) return `任務已經連結「${now}」。`;
+  const isThere = listing.folders()?.some((one) => nfc(one) === nfc(folder)) ?? false;
+  // Not all listed, it is not said to be missing.
+  const isGone = !isThere && !listing.provisional() && !listing.failed();
+  return isGone ? "找不到這個目錄，可能被搬走或刪掉了。" : undefined;
+};
 
 /** 取消連結目錄: the task has a description of its own again; no file is touched. */
-const unlinkFolder = (store: TaskStore, notices: Notices, { id, title, folder }: Task): void => {
+const unlinkFolder = (
+  store: TaskStore,
+  listing: VaultListing,
+  notices: Notices,
+  { id, title, folder }: Task,
+): void => {
   if (folder === null || !store.change(id, { folder: null })) return;
   void store.flush();
   sayWithUndo(notices, {
@@ -44,11 +68,15 @@ const unlinkFolder = (store: TaskStore, notices: Notices, { id, title, folder }:
     text: `「${title}」不再連結「${folder}」，檔案都還在。`,
     title,
     bringBack: () => {
-      const { file } = store.getSnapshot();
-      const now = file.tasks.find((one) => one.id === id);
-      // Linked to another folder since, or this one to another task: that stays.
-      if (now?.folder !== null || linkedTasksIn(file).linkedTo(folder).length > 0) return true;
-      return store.change(id, { folder });
+      const why = whyNotAgain(store, listing, id, folder);
+      if (why === undefined) return store.change(id, { folder });
+      notices.show({
+        key: NOT_LINKED_AGAIN,
+        tone: "warn",
+        text: `「${title}」沒有重新連結「${folder}」：${why}`,
+        actions: [{ label: "關閉", run: () => notices.dismiss(NOT_LINKED_AGAIN) }],
+      });
+      return true;
     },
     onUndone: () => {},
   });
@@ -186,7 +214,7 @@ export const useLinkFolder = (): {
 
   const moveIn = async (task: Task, mainNote: NotePath): Promise<void> => {
     notices.dismiss(NOT_MOVED_IN);
-    const moved = await moveDescription(services, task, mainNote);
+    const moved = await moveDescription(services, task.id, mainNote);
     if (moved._tag === "Ok") return;
     notices.show({
       key: NOT_MOVED_IN,
@@ -198,7 +226,7 @@ export const useLinkFolder = (): {
 
   return {
     link: (task, rowId, folder) => setLinking({ task, rowId, folder }),
-    unlink: (task) => unlinkFolder(store, notices, task),
+    unlink: (task) => unlinkFolder(store, services.listing, notices, task),
     moveIn,
     openMainNote,
     sayBeingLinked,

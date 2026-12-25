@@ -4,17 +4,26 @@ import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
 import { VaultAccessFailed } from "@kushi/core/core/vault/index.ts";
-import { err } from "@kushi/core/lib/result/index.ts";
+import { err, panic } from "@kushi/core/lib/result/index.ts";
 import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import {
   changesOf,
+  clickLineBox,
   openAppOn,
   storedFile,
   storedTask,
   tasksFileText,
   vaultOf,
 } from "./tasks/testing.ts";
-import { addressOf, showFileTreeIn, showOnPhone, textsOf, unmountApps } from "./testing.tsx";
+import { inChromium } from "../editor/view/testing.ts";
+import {
+  addressOf,
+  emulateTouchScreen,
+  showFileTreeIn,
+  showOnPhone,
+  textsOf,
+  unmountApps,
+} from "./testing.tsx";
 import { editorText } from "./today-testing.ts";
 
 afterEach(() => {
@@ -187,6 +196,42 @@ describe("the task on it", () => {
   });
 });
 
+describe("a subtask on it", () => {
+  test("in 已完成, a click on where it belongs opens the nearest there, the page's own task being open", async () => {
+    const task = garden();
+    const buy = storedTask("把東西買齊", { parent: task.id });
+    await openMainNote(
+      vaultWith([task, buy, storedTask("量長寬", { parent: buy.id, status: "done" })]),
+    );
+    await userEvent.click(main().getByRole("button", { name: "已完成 1" }));
+    await userEvent.click(
+      main().getByRole("button", { name: "屬於「陽台種菜 › 把東西買齊」，打開" }),
+    );
+    await expect
+      .element(main().getByRole("textbox", { name: "任務的標題" }))
+      .toHaveValue("把東西買齊");
+  });
+
+  test("done by its line in the text it stays where it was until the page is left", async () => {
+    const task = garden();
+    const buy = storedTask("買土", { parent: task.id });
+    const { router } = await openMainNote(
+      vaultWith([task, buy], { [README]: `${TEXT}- [ ] 買土 ^${buy.id}\n` }),
+    );
+    const box = main().getByRole("checkbox", { name: "買土" });
+    await expect.element(box).toBeVisible();
+    const lines = Array.from(document.querySelectorAll<HTMLElement>(".kushi-line"));
+    await clickLineBox(
+      lines.find((line) => line.textContent.includes("買土")) ?? panic("no such line"),
+    );
+    await expect.element(box).toBeChecked();
+    await expect.element(main().getByRole("button", { name: /^已完成/ })).not.toBeInTheDocument();
+    await router.navigate({ to: "/" });
+    await router.navigate({ to: "/n/$", params: { _splat: README } });
+    await expect.element(main().getByRole("button", { name: "已完成 1" })).toBeVisible();
+  });
+});
+
 test("in a vault whose tasks file is broken, a README in a folder says so, and is any other note", async () => {
   const vault = vaultOf({ [README]: TEXT, "README.md": TEXT, [taskStorePath]: "{ 壞了" });
   const { router } = await openAppOn(vault, `/n/${README}`);
@@ -291,6 +336,31 @@ describe("in the phone layout", () => {
     await userEvent.click(main().getByRole("button", { name: "陽台種菜", exact: true }));
     await expect.element(main().getByRole("textbox", { name: "任務的標題" })).toHaveFocus();
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  test("the note's ⋯ is of the task by its title", async () => {
+    await showOnPhone();
+    await openMainNote();
+    await userEvent.click(page.getByRole("button", { name: "這篇筆記的選單" }));
+    const sheet = page.getByRole("dialog", { name: "這篇筆記的選單" });
+    await expect.element(sheet.getByText("陽台種菜", { exact: true })).toBeVisible();
+    await expect.element(sheet.getByText("README")).not.toBeInTheDocument();
+  });
+
+  test.runIf(inChromium)("its title is tall enough for a finger, and moves nothing", async () => {
+    await showOnPhone();
+    await openMainNote();
+    const title = () => main().getByRole("button", { name: "陽台種菜", exact: true }).element();
+    /** From the first row of the title to what is under it. */
+    const gap = () => {
+      const range = document.createRange();
+      range.selectNodeContents(title());
+      return top(".main-note-about") - range.getBoundingClientRect().top;
+    };
+    const before = gap();
+    await emulateTouchScreen();
+    expect(title().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    expect(gap()).toBeCloseTo(before);
   });
 
   test("a task is linked from its sheet, and one whose folder is gone says so there", async () => {

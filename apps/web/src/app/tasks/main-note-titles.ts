@@ -3,8 +3,6 @@ import { type VaultFiles, withTaskTitles } from "@kushi/core/core/links/index.ts
 import {
   emptyTasksFile,
   linkedTasksIn,
-  type MainNotes,
-  mainNotesIn,
   mainNoteTitlesIn,
   type TasksFile,
 } from "@kushi/core/core/tasks/index.ts";
@@ -37,20 +35,18 @@ const sameTitles = (a: ReadonlyMap<NotePath, string>, b: ReadonlyMap<NotePath, s
 
 export const createMainNoteTitles = (options: {
   readonly store: Pick<TaskStore, "getSnapshot" | "subscribe">;
-  readonly listing: Pick<VaultListing, "files" | "subscribe">;
+  readonly listing: Pick<VaultListing, "files" | "mainNotes" | "subscribe">;
 }): MainNoteTitles => {
   const { store, listing } = options;
   /** What was last worked out, and of what. */
   let last: {
     readonly tasks: TasksFile;
     readonly listed: VaultFiles | undefined;
-    readonly notes: MainNotes;
     readonly titles: ReadonlyMap<NotePath, string>;
     readonly files: VaultFiles | undefined;
   } = {
     tasks: emptyTasksFile,
     listed: undefined,
-    notes: mainNotesIn([]),
     titles: new Map(),
     files: undefined,
   };
@@ -59,10 +55,7 @@ export const createMainNoteTitles = (options: {
     const listed = listing.files();
     const isListed = listed === last.listed;
     if (isListed && tasks === last.tasks) return last;
-    const notes = isListed
-      ? last.notes
-      : mainNotesIn((listed?.targets ?? []).map(({ path }) => path));
-    const found = mainNoteTitlesIn(linkedTasksIn(tasks), notes);
+    const found = mainNoteTitlesIn(linkedTasksIn(tasks), listing.mainNotes());
     const titles = sameTitles(found, last.titles) ? last.titles : found;
     const files =
       isListed && titles === last.titles
@@ -70,7 +63,7 @@ export const createMainNoteTitles = (options: {
         : listed === undefined
           ? undefined
           : withTaskTitles(listed, titles);
-    last = { tasks, listed, notes, titles, files };
+    last = { tasks, listed, titles, files };
     return last;
   };
   return {

@@ -196,6 +196,10 @@ export const updateTaskIn = (
         mainNote,
       });
     }
+    // Only now: of a linked task there is no version to go and get.
+    if (edit.description !== undefined && version === undefined) {
+      return yield* fail({ error: "invalid_request" as const });
+    }
     yield* descriptionConflict(task, edit, version);
     if (parent !== undefined) yield* canBeUnder(file, task, parent);
     const below = status === undefined || status === "open" ? [] : openBelow(file, id);
@@ -229,6 +233,8 @@ export const updateTaskIn = (
 export type TaskProblem =
   | TasksFileProblem
   | VersionConflict
+  /** A new description came without the version it is for. */
+  | { readonly error: "invalid_request" }
   | LinkProblem
   | ParentProblem
   /** The task is linked to a folder: its description is the main note, null when there is none there. */

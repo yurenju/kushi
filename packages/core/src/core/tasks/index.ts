@@ -26,6 +26,7 @@ export {
   otherFilesIn,
   taskOfMainNote,
   withDescription,
+  withoutDescription,
 } from "./linked-folder.ts";
 export { followFolders } from "./folder-moves.ts";
 export { type ParentChoice, parentSearch } from "./moving.ts";

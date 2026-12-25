@@ -26,11 +26,8 @@ import { match } from "@kushi/core/lib/result/index.ts";
 import type { UnsyncedReason } from "@kushi/core/sync/index.ts";
 import { ChevronRightIcon } from "../icons.tsx";
 import { reasonLabel } from "../shell/sync-state.ts";
-import {
-  LinkedTaskButton,
-  type LinkedTask,
-  useLinkedTaskOf,
-} from "../tasks/linked-task-button.tsx";
+import { LinkedTaskButton } from "../tasks/linked-task-button.tsx";
+import { type LinkedTaskOf, useLinkedTaskOf } from "../tasks/linked-tasks.ts";
 import { useMenuOnRelease } from "../shell/point-menu.tsx";
 import { useCanvasesOnlyShown } from "../shell/touch-screen.ts";
 import { EntryMenu, type MenuAt, type MenuTarget } from "./entry-menu.tsx";
@@ -144,7 +141,7 @@ type LevelProps = {
   /** The folder files dragged in from the computer would be imported into, lit with what is in it. */
   readonly dropFolder: NotePath | undefined;
   /** The task a folder is linked to (連結目錄), whose box is after its name. */
-  readonly linkedTaskOf: (folder: NotePath) => LinkedTask | undefined;
+  readonly linkedTaskOf: LinkedTaskOf;
   /** Why each file the last sync to a folder on this computer left unsynced did not sync, by path. */
   readonly unsynced: ReadonlyMap<string, UnsyncedReason>;
 };

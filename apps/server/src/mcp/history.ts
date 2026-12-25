@@ -5,7 +5,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { isWithin, parseNotePath } from "@kushi/core/core/vault/index.ts";
 import { actorOf, namedVersions } from "../access/access.ts";
-import { failure, type McpGrant, openVault, success } from "./grant.ts";
+import { failure, grantedName, type McpGrant, openVault, success } from "./grant.ts";
 import {
   atNote,
   isTaskStorePlace,
@@ -16,7 +16,6 @@ import {
   VERSION,
 } from "./notes.ts";
 import { CURSOR, pageOf, PAGING } from "./paging.ts";
-import { grantedName } from "./tasks.ts";
 
 const VERSION_ID = z.string().describe("The version's ID, from note_history.");
 

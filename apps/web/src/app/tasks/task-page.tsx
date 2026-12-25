@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { groupTasks, type Task } from "@kushi/core/core/tasks/index.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
@@ -22,7 +22,11 @@ export const TaskPage = (props: {
 }) => {
   const heading = useHeadingFocus<HTMLHeadingElement>();
   const { today, listed, inPlace, rows, over } = useTaskList(props.clock);
-  const groups = groupTasks(listed.file, listed.today, inPlace);
+  const { subtasks } = rows;
+  const groups = useMemo(
+    () => groupTasks(listed.file, listed.today, inPlace, subtasks),
+    [listed, inPlace, subtasks],
+  );
   const [finishedOpen, setFinishedOpen] = useState(false);
 
   const openTask = (task: Task) => {

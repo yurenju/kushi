@@ -4,6 +4,7 @@ import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memo
 import { isRecord } from "@kushi/core/lib/record/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { fakeVaultSource } from "../../adapters/fake-vault-source.ts";
+import { mouse } from "../../editor/view/testing.ts";
 import { renderApp, textsOf } from "../testing.tsx";
 
 /** A task as the tasks file holds it, read without the core's own reading, so tests see the file itself. */
@@ -89,6 +90,14 @@ export const changesOf = (vault: MemoryVault, title: string) =>
     .tasks.find(({ changes }) => changes[0]?.set["title"] === title)
     ?.changes.slice(1)
     .map(({ set }) => set);
+
+/** Clicks the box drawn over the start of `line`, one of a note's in the editor. */
+export const clickLineBox = async (line: HTMLElement) => {
+  const mark = line.querySelector(".kushi-task-mark") ?? panic("the line has no box");
+  const { width, right: gap } = getComputedStyle(mark, "::before");
+  const { right, top, bottom } = mark.getBoundingClientRect();
+  await mouse.click(right - parseFloat(gap) - parseFloat(width) / 2, (top + bottom) / 2);
+};
 
 /** The titles on the task page, in its order. */
 export const taskTitles = () => textsOf(".task-title");

@@ -338,9 +338,14 @@ export const changeTask = (
     unknownInSet: {},
   };
   const changed = withChanges(task, [change]);
+  const replaced = (by: Task) => file.tasks.map((one) => (one === task ? by : one));
   return {
     ...file,
-    tasks: settleParents(file.tasks.map((one) => (one === task ? changed : one))),
+    // Settling goes through every change of every task: only for a move. Any other leaves the parents settled as they are.
+    tasks:
+      set.parent === undefined
+        ? replaced({ ...changed, parent: task.parent })
+        : settleParents(replaced(changed)),
   };
 };
 

@@ -4,7 +4,7 @@ import { type ParentChoice, parentSearch } from "@kushi/core/core/tasks/index.ts
 import { type Notices, useNotices } from "../notice/notices.ts";
 import { ChoiceDialog, MOST_LISTED } from "../shell/choice-dialog.tsx";
 import { Marked } from "../shell/marked.tsx";
-import { sayWithUndo } from "./delete-task.ts";
+import { sayWithUndo } from "./say-with-undo.ts";
 import { taskCheckId } from "./task-check.tsx";
 import { boxesBeside, focusOnTasks } from "./task-focus.ts";
 import { type TaskStore, useTasks, useTaskStore } from "./task-store.ts";

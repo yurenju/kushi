@@ -138,6 +138,19 @@ describe("in local mode", () => {
     await expect.poll(() => foldersIn(vault)).toEqual(["計畫/陽台種菜", "計畫/搬家"]);
   });
 
+  test("renamed to where another task's was before it went in another program: it is not that one's, and all of its own follow", async () => {
+    const old = storedTask("以前的", { folder: "專案/花園" });
+    const task = garden();
+    const { vault } = await open(tasksFileText([old, task]));
+    await expect.element(main().getByText("把陽台變成菜園")).toBeVisible();
+    const other = storedTask("別處連的", { folder: GARDEN });
+    vault.writeOutside(taskStorePath, tasksFileText([old, task, other]));
+    await userEvent.click(row("專案"));
+    await rename("陽台種菜", "花園");
+    await expect.poll(() => foldersIn(vault)).toEqual([undefined, "專案/花園", "專案/花園"]);
+    expect(changesOf(vault, "以前的")).toEqual([{ folder: null }]);
+  });
+
   test("a move that fails changes no task", async () => {
     const text = tasksFileText([garden()]);
     const { vault } = await open(text);

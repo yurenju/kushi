@@ -90,6 +90,48 @@ describe("a folder moved", () => {
   });
 });
 
+describe("a folder moved to where another task's folder was, gone from there in another program", () => {
+  test("is not that one's: it is linked to none, in one change, and the one that follows has it", () => {
+    const file = linkedTo("菜", "菜 2", "菜/苗");
+    const moved = followFolders(file, moves(["菜 2", "菜"]), stamp());
+    expect(foldersOf(moved)).toEqual([null, "菜", "菜/苗"]);
+    expect(moved.tasks[0]?.changes.slice(2)).toMatchObject([{ set: { folder: null } }]);
+    expect(
+      linkedTasksIn(moved)
+        .linkedTo(notePath("菜"))
+        .map(({ id }) => id),
+    ).toEqual(["t-1"]);
+  });
+
+  test("a deleted one's too, for when it is restored", () => {
+    const file = changeTask(
+      linkedTo("菜", "菜 2"),
+      "t-0",
+      { deleted: true },
+      { at: NOW, changeId: "x" },
+    );
+    expect(foldersOf(followFolders(file, moves(["菜 2", "菜"]), stamp()))).toEqual([null, "菜"]);
+  });
+
+  test("it stays linked when no link moves there, and when its own moves on in the same move", () => {
+    const alone = linkedTo("菜", "別的");
+    expect(followFolders(alone, moves(["菜 2", "菜"]), stamp())).toBe(alone);
+    const both = followFolders(
+      linkedTo("菜", "菜 2"),
+      moves(["菜", "舊"], ["菜 2", "菜"]),
+      stamp(),
+    );
+    expect(foldersOf(both)).toEqual(["舊", "菜"]);
+  });
+
+  test("one that followed the same move a moment before stays", () => {
+    const file = linkedTo("菜", "菜 2");
+    expect(
+      foldersOf(followFolders(file, moves(["菜 2", "菜"]), stamp(), new Set(["t-0"]))),
+    ).toEqual(["菜", "菜"]);
+  });
+});
+
 const anyFile = anyTasksFile.map((file) => read(JSON.stringify(file)));
 const anyMove = fc.constantFrom(
   moves(["專案", "封存/專案"]),

@@ -347,6 +347,41 @@ describe("under the task they belong to", () => {
     expect(subtaskRows()).toContain("別處加的");
   });
 
+  test("one another device changed meanwhile is edited as it is now, not as it is listed", async () => {
+    const app = await openTasks(balcony());
+    const { vault, clock } = app;
+    await openTop();
+    const reads = vi.spyOn(vault, "readNote");
+    const set = { title: "訂大花盆", description: "要有排水孔" };
+    vault.writeOutside(
+      TASKS,
+      tasksFileText(
+        storedFile(vault).tasks.map((task) =>
+          task.title === "訂花盆"
+            ? {
+                ...task,
+                changes: [...task.changes, { id: "there", at: "2026-12-23T00:30:00.000Z", set }],
+              }
+            : task,
+        ),
+      ),
+    );
+    comeBack();
+    await expect
+      .poll(() => reads.mock.settledResults.map(({ type }) => type))
+      .toContain("fulfilled");
+    await frame();
+    await userEvent.click(titleOf("訂花盆"));
+    await expect.element(titleBox()).toHaveValue("訂大花盆");
+    await userEvent.click(page.getByRole("textbox", { name: "說明" }).last());
+    await userEvent.keyboard("{End}，三個");
+    clock.advance(1000);
+    await userEvent.click(titleBox());
+    await userEvent.keyboard("{Enter}");
+    const task = await saved(app, "訂大花盆");
+    expect(task.description).toBe("要有排水孔，三個");
+  });
+
   test("while tasks cannot be changed they can be seen, and none is added", async () => {
     const vault = vaultOf({
       [TASKS]: JSON.stringify({ version: 2, tasks: balcony() }),

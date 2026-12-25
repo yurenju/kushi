@@ -15,7 +15,7 @@ import { EditTaskSheet } from "./edit-task-sheet.tsx";
 import { useFoldedTasks } from "./folded-tasks.ts";
 import { rowIdOf } from "./task-focus.ts";
 import { useMoveTask } from "./move-task.tsx";
-import { useFolderStatesNow } from "./linked-folders.ts";
+import { useFolderStates } from "./linked-folders.ts";
 import { useStatusQuestion } from "./status-question.tsx";
 import type { TaskListProps } from "./task-row.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
@@ -41,6 +41,8 @@ export const useTaskList = (
   readonly inPlace: ReadonlySet<string>;
   /** What every row is shown with, but the way to where a subtask belongs. */
   readonly rows: Omit<TaskListProps, "onGoTo">;
+  /** As `useLinkFolder` has it. */
+  readonly moveIn: ReturnType<typeof useLinkFolder>["moveIn"];
   /** What is open over the page: the question (`useStatusQuestion`), the choice of what a task goes under (`useMoveTask`) or is linked to (`useLinkFolder`), or in the phone layout the sheet of the task being edited; to be put after the rows. */
   readonly over: ReactNode;
 } => {
@@ -56,9 +58,9 @@ export const useTaskList = (
   const phone = usePhoneLayout();
   const { ask, question } = useStatusQuestion();
   const { move, choice } = useMoveTask();
-  const { link, unlink, openMainNote, sayBeingLinked, dialogs } = useLinkFolder();
-  const stateOf = useFolderStatesNow();
-  const { inPlace, setStatus } = useTaskStatus(store, ask);
+  const { link, unlink, moveIn, openMainNote, sayBeingLinked, dialogs } = useLinkFolder();
+  const stateOf = useFolderStates();
+  const { inPlace, setStatus } = useTaskStatus(store, tasks, ask);
   const { editing, listed, task: edited } = useTaskEditing(store, tasks, today);
   const subtasks = useMemo(() => subtasksIn(listed.file), [listed.file]);
   const folded = useFoldedTasks();
@@ -115,6 +117,7 @@ export const useTaskList = (
     listed,
     inPlace,
     rows,
+    moveIn,
     over: (
       <>
         {phone && edited !== undefined && edited.id !== pageOf && (

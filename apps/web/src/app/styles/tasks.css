@@ -1186,6 +1186,14 @@
   & .main-note-title:is(button) {
     cursor: text;
 
+    @media (pointer: coarse) {
+      /* As tall as touch-target for a finger, over the edges of what is beside it. */
+      --more: calc(max(0px, var(--touch-target) - var(--title-line)) / 2);
+
+      padding-block: var(--more);
+      margin-block: calc(-1 * var(--more));
+    }
+
     &:focus-visible {
       outline: 2px solid var(--focus-ring);
     }

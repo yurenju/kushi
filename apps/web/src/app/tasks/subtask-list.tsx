@@ -34,13 +34,21 @@ type SubtasksOf = TaskListProps & {
  * ones of all of it at its end.
  */
 export const SubtaskList = (
-  props: SubtasksOf & {
+  props: Omit<SubtasksOf, "onGoTo"> & {
     /** Esc in the row that adds one. */
     readonly onEscape?: () => void;
   },
 ) => {
-  const { onEscape, listDay: _day, ...shown } = props;
-  const { task, editing } = props;
+  const { onEscape, listDay: _day, ...rest } = props;
+  const { task, editing, within } = props;
+  const shown: SubtasksOf = {
+    ...rest,
+    // The nearest, opened in its place in the list.
+    onGoTo: (above) => {
+      const nearest = above.at(-1);
+      if (nearest !== undefined) editing.start(nearest, within);
+    },
+  };
   const store = useTaskStore();
   const { newSubtasks } = store;
   const add = (title: string) => store.add(title, null, { parent: task.id }) !== undefined;

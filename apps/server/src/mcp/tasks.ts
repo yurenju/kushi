@@ -21,7 +21,6 @@ import {
   type AsyncResult,
   err,
   fail,
-  fromPromise,
   gen,
   ok,
   type Result,
@@ -29,7 +28,6 @@ import {
 } from "@kushi/core/lib/result/index.ts";
 import { actorOf } from "../access/access.ts";
 import { IDEMPOTENCY_KEY_RULE, isIdempotencyKey } from "../api/append.ts";
-import { grantsOf } from "../oauth/grants.ts";
 import {
   OPEN_BELOW,
   parentThere,
@@ -41,7 +39,14 @@ import {
   tasksTextInR2,
   type TaskUpdate,
 } from "../vault/tasks.ts";
-import { failure, type McpGrant, openVault, success, type VaultStub } from "./grant.ts";
+import {
+  failure,
+  grantedName,
+  type McpGrant,
+  openVault,
+  success,
+  type VaultStub,
+} from "./grant.ts";
 import { VAULT_ID } from "./notes.ts";
 
 /** How many tasks `list_tasks` gives when not told, and at most. */
@@ -162,6 +167,11 @@ const messageOf = (why: TaskProblem): string => {
         `The vault's tasks file, "${taskStorePath}", was written by a newer Kushi than this server, ` +
         "which cannot change it. Tell the user to update the server."
       );
+    case "invalid_request":
+      return (
+        "To change the `description`, give the task's `version` from list_tasks too, so that " +
+        "nothing the user wrote since you read it is lost."
+      );
     case "version_conflict":
       return (
         "The task's description was changed since you read it, and nothing was changed now. " +
@@ -275,20 +285,6 @@ const readTasks = async (
     : err(problemOf(error));
 };
 
-/** The name the user granted the client under. */
-export const grantedName = async ({ env, origin, credential }: McpGrant): Promise<string> => {
-  if (credential.clientName !== undefined) return credential.clientName;
-  // A grant from before it kept the name: the list of grants has it.
-  const grants = await fromPromise(
-    () => grantsOf(origin, env, credential.accountId),
-    () => undefined,
-  );
-  const listed = grants._tag === "Ok" ? grants.value : [];
-  const grant = listed.find(({ id }) => id === credential.grantId);
-  // Not to know the name is no reason to refuse; the change is still told from the app's.
-  return grant?.clientName ?? credential.auth.clientId ?? "MCP";
-};
-
 /** Changes the tasks of vault `id` with `change`, when the grant may. */
 const changing = async (
   grant: McpGrant,
@@ -376,14 +372,6 @@ const updateOf = ({
       return yield* fail(
         new InvalidTaskArguments(
           "The tasks below a cancelled one are cancelled with it or left open: `open_tasks_below` is `cancel` or `leave_open`.",
-        ),
-      );
-    }
-    if (description !== undefined && version === undefined) {
-      return yield* fail(
-        new InvalidTaskArguments(
-          "To change the `description`, give the task's `version` from list_tasks too, so that " +
-            "nothing the user wrote since you read it is lost.",
         ),
       );
     }

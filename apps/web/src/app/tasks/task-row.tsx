@@ -177,17 +177,22 @@ const Belongs = (props: TaskRowProps) => {
   return above.length > 0 && <ParentsOf {...props} above={above} />;
 };
 
-/** Those above a task: a click goes to the main note of the nearest that has one, or to the topmost. */
+/**
+ * Those above a task: a click goes to the main note of the nearest that has one, or to the topmost.
+ * In a `SubtaskList`, whose own task is open already, it goes to none but those in there.
+ */
 export const ParentsOf = (props: TaskListProps & { readonly above: readonly Task[] }) => {
-  const { above, folders, onGoTo } = props;
-  const mainNote = above.map((task) => mainNoteOf(props, task)).findLast((path) => path);
+  const { above, within, folders, onGoTo } = props;
+  // All of them when `within` is none of them, or not there.
+  const here = above.slice(above.findIndex(({ id }) => id === within) + 1);
+  const mainNote = here.map((task) => mainNoteOf(props, task)).findLast((path) => path);
   return (
     <TaskParents
       above={above}
       onGoTo={() => {
         // Not kept, what is typed would go with the page.
         if (!props.editing.keepTyped()) return;
-        if (mainNote === undefined) onGoTo(above);
+        if (mainNote === undefined) onGoTo(here);
         else folders.onOpen(mainNote);
       }}
     />

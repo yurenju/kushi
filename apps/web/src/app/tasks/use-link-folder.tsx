@@ -186,7 +186,7 @@ export const useLinkFolder = (): {
 
   const moveIn = async (task: Task, mainNote: NotePath): Promise<void> => {
     notices.dismiss(NOT_MOVED_IN);
-    const moved = await moveDescription(services, task, mainNote);
+    const moved = await moveDescription(services, task.id, mainNote);
     if (moved._tag === "Ok") return;
     notices.show({
       key: NOT_MOVED_IN,

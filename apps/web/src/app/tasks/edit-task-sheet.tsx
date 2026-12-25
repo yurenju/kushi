@@ -292,10 +292,6 @@ const EditTask = (
       <SubtaskList
         {...rows}
         folders={{ ...folders, onOpen: openMainNote }}
-        onGoTo={(tasks) => {
-          const nearest = tasks.at(-1);
-          if (nearest !== undefined) editing.start(nearest);
-        }}
         task={task}
         within={task.id}
         onEscape={() => {

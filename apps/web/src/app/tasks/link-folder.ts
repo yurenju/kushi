@@ -286,15 +286,18 @@ export const linkFolder = async (
 /** 搬進主筆記: the description a linked task was given since goes to the end of its main note too. */
 export const moveDescription = async (
   services: LinkServices,
-  task: Task,
+  id: string,
   mainNote: NotePath,
 ): AsyncResult<void, NotLinked> => {
   const { store } = services;
+  // As it is now: the page may list what it was as something else began to be edited.
+  const task = store.getSnapshot().file.tasks.find((one) => one.id === id);
+  if (task === undefined) return ok(undefined);
   const moved = describedAt(services.listing, mainNote, task.description);
   await services.autosaves.flush();
   const added = await addToNote(services, mainNote, moved);
   if (added._tag === "Err") return added;
-  if (!store.change(task.id, {}, descriptionChangeOf(task)?.id)) {
+  if (!store.change(id, {}, descriptionChangeOf(task)?.id)) {
     return err(new NotLinked("任務現在不能修改。"));
   }
   void store.flush();

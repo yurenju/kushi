@@ -1,5 +1,5 @@
 import { type Day, localDay } from "./days.ts";
-import { madeAt, subtasksIn } from "./subtasks.ts";
+import { madeAt, type Subtasks, subtasksIn } from "./subtasks.ts";
 import type { Task, TasksFile } from "./task.ts";
 
 /** The groups of the task page (任務頁), each in the order it is shown in. */
@@ -60,15 +60,15 @@ export const inGroups = (
  * The tasks of `file` in their groups, `today` being the local day; deleted
  * ones are in none. A finished task whose ID is in `inPlace` is not among
  * the finished yet, but where it would be were it open. A subtask (子任務) on
- * no day is in none either: it is to be seen under its parent, unless one of
+ * no day is in none either (the last argument is `subtasksIn` the file, for who has it): it is to be seen under its parent, unless one of
  * those above it is finished.
  */
 export const groupTasks = (
   file: TasksFile,
   today: Day,
   inPlace: ReadonlySet<string> = new Set(),
+  { above }: Pick<Subtasks, "above"> = subtasksIn(file),
 ): TaskGroups => {
-  const { above } = subtasksIn(file);
   const groups = inGroups(file.tasks, today, inPlace);
   const isListed = (task: Task) => {
     const over = above(task);

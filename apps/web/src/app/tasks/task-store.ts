@@ -383,12 +383,14 @@ export const createTaskStore = (options: {
     changeAll,
     moved: async (folders) => {
       if (folders.size === 0) return;
+      /** The IDs of the tasks that followed already. */
+      const followed = new Set<string>();
       const follow = () => {
         if (shown.off !== undefined) return;
-        const file = followFolders(shown.file, folders, {
-          at: clock.now(),
-          newId: () => crypto.randomUUID(),
-        });
+        const before = new Set(shown.file.tasks);
+        const made = { at: clock.now(), newId: () => crypto.randomUUID() };
+        const file = followFolders(shown.file, folders, made, followed);
+        for (const task of file.tasks) if (!before.has(task)) followed.add(task.id);
         changed(
           file.tasks.map(({ id }) => id),
           file,

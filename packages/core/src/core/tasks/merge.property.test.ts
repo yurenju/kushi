@@ -136,6 +136,9 @@ test("whatever devices know and their clocks say, a description is there unless 
       const at = (device: number) => devices[device] ?? panic("no device");
       /** The IDs of the changes whose descriptions were moved. */
       const moved = new Set<string>();
+      /** Each description written, or cleared, with the change it became. */
+      const written: { readonly at: string; readonly id: string; readonly description: string }[] =
+        [];
       for (const [index, { device, does, from, minute }] of done.entries()) {
         const stamp = { at: new Date(2026, 11, 23, 9, minute), changeId: `c-${index}` };
         const file = at(device);
@@ -147,18 +150,23 @@ test("whatever devices know and their clocks say, a description is there unless 
           moved.add(known);
         } else {
           const description = does === "clear" ? "" : `第 ${index} 段`;
-          devices[device] = changeTask(file, "t", { description }, stamp);
+          const changed = changeTask(file, "t", { description }, stamp);
+          devices[device] = changed;
+          // Clearing what is blank already is no change.
+          if (changed === file) continue;
+          const { at: when } = taskIn(changed).changes.at(-1) ?? panic("no change");
+          written.push({ at: when, id: stamp.changeId, description });
         }
       }
       const [a, b, c] = [at(0), at(1), at(2)];
       const all = taskIn(mergeTasks(a, mergeTasks(b, c)));
       expect(taskIn(mergeTasks(mergeTasks(c, a), b))).toEqual(all);
-      const last = all.changes.findLast(
-        ({ set, movedDescription }) =>
-          set.description !== undefined && movedDescription === undefined,
+      const last = written
+        .toSorted((one, other) => (`${one.at} ${one.id}` < `${other.at} ${other.id}` ? -1 : 1))
+        .at(-1);
+      expect(all.description).toBe(
+        last === undefined || moved.has(last.id) ? "" : last.description,
       );
-      const isMoved = last !== undefined && moved.has(last.id);
-      expect(all.description).toBe(isMoved ? "" : (last?.set.description ?? ""));
     }),
   );
 });

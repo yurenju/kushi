@@ -4,20 +4,44 @@ import { taskCheckId } from "./task-check.tsx";
 import { boxesBeside, focusOnTasks, rowIdOf } from "./task-focus.ts";
 import type { SetStatus } from "./task-row.tsx";
 import { askingBelow, type StatusQuestion } from "./status-question.tsx";
-import type { TaskStore } from "./task-store.ts";
+import type { TasksShown, TaskStore } from "./task-store.ts";
+
+/**
+ * The IDs of the tasks finished on this device between `before` and `now`.
+ * Not one that was finished already: in 已完成 it stays there.
+ */
+const finishedHere = (before: TasksShown, now: TasksShown): readonly string[] => {
+  const finished = [...now.changedHere.values()].filter(
+    (task) => task.status !== "open" && before.changedHere.get(task.id) !== task,
+  );
+  if (finished.length === 0) return [];
+  const open = new Set(
+    before.file.tasks.flatMap(({ id, status }) => (status === "open" ? id : [])),
+  );
+  return finished.flatMap(({ id }) => (open.has(id) ? id : []));
+};
 
 /**
  * Finishing and reopening tasks where they are listed. A task finished here stays
  * where it is until the page is left, so that a wrong click is easily taken
  * back: `inPlace` has the IDs of those (see `groupTasks`). It is the page's
- * own, kept nowhere, so reading the file again changes nothing of it.
+ * own, kept nowhere, so reading the file again changes nothing of it. It does
+ * not matter how it was finished here: its line in the note's text does too.
  * `ask` asks what becomes of those below it that are still to do.
  */
 export const useTaskStatus = (
   store: TaskStore,
+  tasks: TasksShown,
   ask: (question: StatusQuestion) => void,
 ): { readonly inPlace: ReadonlySet<string>; readonly setStatus: SetStatus } => {
   const [inPlace, setInPlace] = useState<ReadonlySet<string>>(new Set());
+  const [seen, setSeen] = useState(tasks);
+  if (seen !== tasks) {
+    // As it is drawn, for a row not to be put away and come back.
+    setSeen(tasks);
+    const finished = finishedHere(seen, tasks);
+    if (finished.length > 0) setInPlace((ids) => new Set([...ids, ...finished]));
+  }
   const changed = useRef<{
     readonly rowId: string;
     readonly byKey: boolean;
@@ -44,11 +68,6 @@ export const useTaskStatus = (
       const beside = boxesBeside(rowId);
       if (!store.changeAll([{ id: task.id, edit: { status } }, ...below])) return;
       changed.current = { rowId, byKey, beside };
-      // Not one that was finished already: in 已完成 it stays there.
-      const finished = [...(task.status === "open" ? [task] : []), ...below];
-      if (finished.length > 0) {
-        setInPlace((ids) => new Set([...ids, ...finished.map(({ id }) => id)]));
-      }
     });
 
   return { inPlace, setStatus };

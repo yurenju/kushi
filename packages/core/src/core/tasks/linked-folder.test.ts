@@ -305,6 +305,10 @@ describe("the name of a new folder", () => {
     expect(folderNameFor(title, [])).toBe(name);
   });
 
+  test("without what would end or cut a link to a note in it", () => {
+    expect(folderNameFor("修好 #123 [急] a^b", [])).toBe("修好 123 急 ab");
+  });
+
   test("taken, in any case or width, it gets the first number that is not", () => {
     expect(folderNameFor("Garden", ["garden", "GARDEN 2", "Ｇarden 3"])).toBe("Garden 4");
   });

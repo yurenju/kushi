@@ -58,7 +58,7 @@ export const useTaskList = (
   const { move, choice } = useMoveTask();
   const { link, unlink, openMainNote, sayBeingLinked, dialogs } = useLinkFolder();
   const stateOf = useFolderStatesNow();
-  const { inPlace, setStatus } = useTaskStatus(store, ask);
+  const { inPlace, setStatus } = useTaskStatus(store, tasks, ask);
   const { editing, listed, task: edited } = useTaskEditing(store, tasks, today);
   const subtasks = useMemo(() => subtasksIn(listed.file), [listed.file]);
   const folded = useFoldedTasks();

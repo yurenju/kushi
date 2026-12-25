@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   cleanDescription,
@@ -31,7 +31,7 @@ export type TaskEditing = {
    */
   readonly openId: string | undefined;
   /**
-   * Begins with `task`, unless what is typed in another cannot be kept. For
+   * Begins with `task`, as it is now, unless what is typed in another cannot be kept. For
    * a subtask in the row of the task `within`, that one stays open. `field`
    * has the focus first, the title when left out.
    */
@@ -260,29 +260,43 @@ export const useTaskEditing = (
     return true;
   };
 
-  return {
-    listed:
+  // The same until a task or the day changes: all that is worked out of it is kept with it.
+  const listed = useMemo(
+    () =>
       edited === undefined
         ? { file: now.file, today }
         : {
             ...edited.listed,
             file: withChangedHere(edited.listed.file, edited.changedHere, now, edited.task),
           },
+    [edited, now, today],
+  );
+
+  return {
+    listed,
     task: edited?.task,
     editing: {
       taskId: edited?.task.id,
       openId,
-      start: (task, within, field) => {
+      start: ({ id }, within, field) => {
         if (!keepTyped()) return;
+        const { file, changedHere } = store.getSnapshot();
+        // Not as it is listed: while one is edited, that is what it was when that began.
+        const task = file.tasks.find((one) => one.id === id && !one.deleted);
+        if (task === undefined) {
+          draft.current = undefined;
+          setEdited(undefined);
+          setOpenId(within);
+          return;
+        }
         const { title, description } = task;
         const text = { title, description };
-        const typed = { ...text, ...unkept.current.get(task.id) };
-        unkept.current.delete(task.id);
+        const typed = { ...text, ...unkept.current.get(id) };
+        unkept.current.delete(id);
         draft.current = { task, typed, composed: typed, saved: text };
         if (field !== undefined) draft.current = { ...draft.current, focused: field };
-        const { file, changedHere } = store.getSnapshot();
         setEdited({ task, listed: { file, today }, changedHere });
-        setOpenId(within ?? task.id);
+        setOpenId(within ?? id);
       },
       typed: () => draft.current?.typed,
       isTyped,

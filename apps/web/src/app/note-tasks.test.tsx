@@ -8,6 +8,7 @@ import { panic } from "@kushi/core/lib/result/index.ts";
 import { mouse } from "../editor/view/testing.ts";
 import {
   changesOf,
+  clickLineBox,
   openAppOn,
   storedFile,
   storedTask,
@@ -305,13 +306,7 @@ describe("a task line and its task, while the note is open", () => {
     return { ...app, text: () => vault.textOf(DAILY) };
   };
   const shown = (index: number) => line(index).textContent;
-  /** Clicks the box drawn over the start of the line. */
-  const clickBox = async (index: number) => {
-    const mark = line(index).querySelector(".kushi-task-mark") ?? panic(`line ${index} has no box`);
-    const { width, right: gap } = getComputedStyle(mark, "::before");
-    const { right, top, bottom } = mark.getBoundingClientRect();
-    await mouse.click(right - parseFloat(gap) - parseFloat(width) / 2, (top + bottom) / 2);
-  };
+  const clickBox = (index: number) => clickLineBox(line(index));
   const listed = () => page.getByRole("checkbox", { name: "買票" });
   /** Gives the task listed above the note another title there. */
   const renameAbove = async (title: string) => {

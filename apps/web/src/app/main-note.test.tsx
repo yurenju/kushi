@@ -4,10 +4,11 @@ import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
 import { VaultAccessFailed } from "@kushi/core/core/vault/index.ts";
-import { err } from "@kushi/core/lib/result/index.ts";
+import { err, panic } from "@kushi/core/lib/result/index.ts";
 import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import {
   changesOf,
+  clickLineBox,
   openAppOn,
   storedFile,
   storedTask,
@@ -184,6 +185,42 @@ describe("the task on it", () => {
     await userEvent.keyboard("{Home}還能寫。");
     await save(clock);
     await expect.poll(() => vault.textOf(README)).toBe(`還能寫。${TEXT}`);
+  });
+});
+
+describe("a subtask on it", () => {
+  test("in 已完成, a click on where it belongs opens the nearest there, the page's own task being open", async () => {
+    const task = garden();
+    const buy = storedTask("把東西買齊", { parent: task.id });
+    await openMainNote(
+      vaultWith([task, buy, storedTask("量長寬", { parent: buy.id, status: "done" })]),
+    );
+    await userEvent.click(main().getByRole("button", { name: "已完成 1" }));
+    await userEvent.click(
+      main().getByRole("button", { name: "屬於「陽台種菜 › 把東西買齊」，打開" }),
+    );
+    await expect
+      .element(main().getByRole("textbox", { name: "任務的標題" }))
+      .toHaveValue("把東西買齊");
+  });
+
+  test("done by its line in the text it stays where it was until the page is left", async () => {
+    const task = garden();
+    const buy = storedTask("買土", { parent: task.id });
+    const { router } = await openMainNote(
+      vaultWith([task, buy], { [README]: `${TEXT}- [ ] 買土 ^${buy.id}\n` }),
+    );
+    const box = main().getByRole("checkbox", { name: "買土" });
+    await expect.element(box).toBeVisible();
+    const lines = Array.from(document.querySelectorAll<HTMLElement>(".kushi-line"));
+    await clickLineBox(
+      lines.find((line) => line.textContent.includes("買土")) ?? panic("no such line"),
+    );
+    await expect.element(box).toBeChecked();
+    await expect.element(main().getByRole("button", { name: /^已完成/ })).not.toBeInTheDocument();
+    await router.navigate({ to: "/" });
+    await router.navigate({ to: "/n/$", params: { _splat: README } });
+    await expect.element(main().getByRole("button", { name: "已完成 1" })).toBeVisible();
   });
 });
 

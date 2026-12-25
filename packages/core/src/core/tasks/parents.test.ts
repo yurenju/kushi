@@ -60,6 +60,37 @@ describe("a task's parent (父任務)", () => {
     expect(parentsOf(edit(file, "A", { title: "甲" }, "10:01"))["A"]).toBe("B");
   });
 
+  test("an edit of anything else leaves it, also after a move that would have closed a cycle", () => {
+    const file = edit(three, "A", { parent: "B" }, "10:00");
+    const other = edit(three, "B", { parent: "A" }, "10:01");
+    const settled = merged(file, other);
+    expect(parentsOf(settled)).toMatchObject({ A: "B", B: null });
+    const renamed = edit(settled, "B", { title: "乙" }, "10:02");
+    expect(parentsOf(renamed)).toMatchObject({ A: "B", B: null });
+    expect(parentsOf(read(writeTasksFile(renamed)))).toMatchObject({ A: "B", B: null });
+  });
+
+  test("an edit of anything else reads no other task's history, however many there are", () => {
+    const file = edit(three, "A", { parent: "B" }, "10:00");
+    let reads = 0;
+    const watched = {
+      ...file,
+      tasks: file.tasks.map((task) =>
+        task.id === "C"
+          ? task
+          : {
+              ...task,
+              get changes() {
+                reads += 1;
+                return task.changes;
+              },
+            },
+      ),
+    };
+    expect(edit(watched, "C", { status: "done" }, "10:01").tasks[2]?.status).toBe("done");
+    expect(reads).toBe(0);
+  });
+
   test("that is no text is malformed, with where", () => {
     const text = writeTasksFile(edit(three, "A", { parent: "B" }, "10:00"));
     expect(parseTasksFile(text.replaceAll('"parent":"B"', '"parent":1'))).toMatchObject({

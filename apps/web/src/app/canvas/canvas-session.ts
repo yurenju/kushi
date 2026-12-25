@@ -11,6 +11,7 @@
  */
 import {
   type CanvasDocument,
+  documentAfterMove,
   documentText,
   isDragging,
   type MovedTo,
@@ -78,7 +79,11 @@ export type CanvasServices = {
 
 /** What there is to show of the canvas; the same object until it changes. */
 export type CanvasStatus = {
-  /** `gone`: no file is at its path, and nothing is left to put back there; `unreadable`: what the file holds now is no canvas. */
+  /**
+   * `gone`: no file is at its path, and nothing is left to put back there;
+   * `unreadable`: what the file holds now is no canvas. Either way the
+   * session holds none, so nothing can write what it was.
+   */
   readonly shows: "canvas" | "gone" | "unreadable";
   /** The size limit its file is over, which makes it one only to look at. */
   readonly over: number | undefined;
@@ -142,8 +147,11 @@ const sessionOf = (
 ): CanvasSession => {
   const { vault, clock, notices, recorder, openNotes, relistVault } = services;
   const store = createCanvasStore(opened, place);
-  /** The document the state machine had last, which another in its place is a change of. */
-  let known = opened;
+  /**
+   * The document the state machine had last, which another in its place is a
+   * change of; undefined while there is none (`holdNone`).
+   */
+  let known: CanvasDocument | undefined = opened;
   let saved = savedAtFirst;
   let whereabouts: Whereabouts = "there";
   /** Writes wait while the file moves (`OpenFile.hold`). */
@@ -172,14 +180,29 @@ const sessionOf = (
 
   const allow = () => {
     const only = !editableHere || status.over !== undefined || whereabouts === "dropped";
-    store.send({ type: "allow", allowed: only ? "none" : overLimit ? "less" : "all" });
+    const none = only || known === undefined;
+    store.send({ type: "allow", allowed: none ? "none" : overLimit ? "less" : "all" });
   };
 
   let text = { of: opened, is: documentText(opened) };
   /** The canvas as its file would have it; nothing is put into text but to be written or compared. */
   const textNow = (): string => {
+    // With none, there is nothing but what the file has.
+    if (known === undefined) return saved.text;
     if (text.of !== known) text = { of: known, is: documentText(known) };
     return text.is;
+  };
+
+  /**
+   * The file holds no canvas any more, and all here is written: what it was
+   * is let go, with its steps. Kept, a rename of a note on it, an undo or a
+   * save still to come would write it over what is there now.
+   */
+  const holdNone = (shows: "gone" | "unreadable") => {
+    known = undefined;
+    relinked = undefined;
+    store.send({ type: "canvas", canvas: store.state().canvas });
+    setStatus({ shows, over: undefined });
   };
 
   /** What the file holds now, by a change made elsewhere, is what is on screen from here on. */
@@ -187,7 +210,7 @@ const sessionOf = (
     saved = now;
     const read = openDocument(now.text);
     if (read._tag === "Err") {
-      setStatus({ shows: "unreadable" });
+      holdNone("unreadable");
       return;
     }
     known = read.value;
@@ -204,6 +227,7 @@ const sessionOf = (
 
   const keepForNext = () => {
     if (!closed || kept !== undefined || whereabouts !== "there" || !overLimit) return;
+    if (known === undefined) return;
     kept = {
       text: textNow(),
       saved,
@@ -266,6 +290,7 @@ const sessionOf = (
   };
 
   const write = async (puttingBack: boolean): Promise<boolean> => {
+    if (known === undefined) return true;
     const now = textNow();
     const limit = now === saved.text ? undefined : limitOf(now);
     if (limit !== undefined) return tooLarge(limit);
@@ -321,7 +346,7 @@ const sessionOf = (
         case "puttingBack": {
           const done = await write(whereabouts === "puttingBack");
           // Told of a change while there was one to write: now there is nothing in the way of reading it.
-          if (done && checkLater) void autosave.settled().then(check);
+          if (done && checkLater) void autosave.settled().then(checkIfTold);
           return done;
         }
         // Not written until the person chooses.
@@ -336,7 +361,7 @@ const sessionOf = (
   });
   const tracked = services.autosaves.track(autosave);
 
-  /** A change made elsewhere was told of while there were changes to write. */
+  /** A change made elsewhere was told of while there were changes to write, or while the file moved. */
   let checkLater = false;
   /** How many times the file was looked at, and which of them is on screen: an answer older than that comes too late. */
   let asked = 0;
@@ -344,7 +369,8 @@ const sessionOf = (
   /**
    * The file may have changed: it is read again when its version is another
    * than the one last read or written here. With changes not yet written it
-   * is left to the save, which finds the change and keeps both.
+   * is left to the save, which finds the change and keeps both. While Kushi
+   * moves the file, it is neither here nor there: it is looked at after that.
    */
   const check = async (): Promise<void> => {
     checkLater = false;
@@ -353,7 +379,7 @@ const sessionOf = (
     /** Whether what was asked no longer counts; `since`, what the file held then. */
     const late = (since: SavedNote): boolean => {
       if (closed || whereabouts !== "there" || turn < shown) return true;
-      if (autosave.pending()) checkLater = true;
+      if (holding || autosave.pending()) checkLater = true;
       // Written meanwhile: whether that is still what the file holds is asked anew.
       else if (saved !== since) void check();
       else return false;
@@ -379,16 +405,19 @@ const sessionOf = (
         match(error, {
           FileNotFound: () => {
             shown = turn;
-            setStatus({ shows: "gone" });
+            holdNone("gone");
           },
           NotUtf8: () => {
             shown = turn;
-            setStatus({ shows: "unreadable" });
+            holdNone("unreadable");
           },
           // What is on screen stays while it cannot be read, as offline.
           VaultAccessFailed: () => undefined,
         }),
     });
+  };
+  const checkIfTold = () => {
+    if (checkLater) void check();
   };
   const stopChecking = onReadAgain(vault, services.comingBack, check);
 
@@ -403,19 +432,27 @@ const sessionOf = (
 
   const openedCanvas: OpenCanvas = {
     filesMoved: (movedTo: MovedTo) => {
-      const before = known;
-      const onlyRelinks = !autosave.pending() || textNow() === relinked;
+      if (known === undefined || whereabouts === "dropped" || status.over !== undefined) {
+        return "NotHeld";
+      }
+      const after = documentAfterMove(known, movedTo);
+      if (after === known) return "Unchanged";
+      const isSaved = !autosave.pending();
+      const isOver = limitOf(documentText(after)) !== undefined;
+      // Longer names alone take it over the limit: nobody here changed anything to make smaller.
+      if (isSaved && isOver) return "NotHeld";
+      const onlyRelinks = isSaved || textNow() === relinked;
       store.send({ type: "filesMoved", movedTo });
-      if (known === before) return false;
       if (onlyRelinks) relinked = textNow();
-      return true;
+      return isOver ? "TooLarge" : "Written";
     },
+    readAgain: () => void check(),
     hold: async () => {
       holding = true;
       await tracked.flush();
       return () => {
         holding = false;
-        void tracked.flush();
+        void tracked.flush().then(checkIfTold);
       };
     },
     movedTo: (to) => {

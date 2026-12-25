@@ -61,6 +61,8 @@ export {
   NUDGE,
   NUDGE_FAR,
   openCanvas,
+  resizedByKeys,
+  type ResizingKey,
   stepCanvas,
 } from "./gestures.ts";
 export {

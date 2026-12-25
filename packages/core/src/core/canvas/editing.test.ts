@@ -71,6 +71,34 @@ describe("steps", () => {
   });
 });
 
+/** `count` moves of 甲 and 乙 in turns, as one step. */
+const manyMoves = (count: number): CanvasEditing =>
+  Array.from({ length: count }, (_, at) => at).reduce(
+    (editing, at) =>
+      value(
+        edited(editing, [move("a", at + 1), move("b", 201 + at)], { of: "keys", time: at * 10 }),
+      ),
+    start,
+  );
+
+test("however often it goes on, a step holds one change of each thing, from what it was to what it came to", () => {
+  const run = manyMoves(30);
+  expect(run.undos).toHaveLength(1);
+  expect(run.undos[0]?.steps).toHaveLength(2);
+  expect(run.undos[0]?.done).toHaveLength(2);
+  // The file written anew elsewhere: undone by its steps, not by the document there was.
+  const back = value(stepped(changedElsewhere(run, opened(text(run))), "undo"));
+  expect(text(back)).toBe(FILE);
+  expect(xOf(value(stepped(changedElsewhere(back, opened(text(back))), "redo")), "a")).toBe(30);
+});
+
+test("moved there and back, there is nothing of it for a change made elsewhere to be in the way of", () => {
+  const away = value(edited(start, [move("a", 10), move("b", 300)], { of: "keys", time: 0 }));
+  const back = value(edited(away, [move("a", 0)], { of: "keys", time: 100 }));
+  const now = changedElsewhere(back, opened(text(back).replace('"x":0', '"x":77')));
+  expect(text(value(stepped(now, "undo")))).toBe(FILE.replace('"x":0', '"x":77'));
+});
+
 describe("a change made elsewhere", () => {
   const elsewhere = FILE.replace('"乙"', '"丙"').replace('"x":200', '"x":500');
 

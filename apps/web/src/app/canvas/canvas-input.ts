@@ -1,6 +1,12 @@
 /** What the browser says of the pointer, the wheel and the keys over a canvas (白板), as the state machine is told of it. */
 import { type KeyboardEvent, type PointerEvent, useEffect, useEffectEvent } from "react";
-import type { CanvasKey, EditingKey, HeldKeys, Point } from "@kushi/core/core/canvas/index.ts";
+import type {
+  CanvasKey,
+  EditingKey,
+  HeldKeys,
+  Point,
+  ResizingKey,
+} from "@kushi/core/core/canvas/index.ts";
 import { type CommandName, holdsCommandKey } from "@kushi/core/core/keyboard/index.ts";
 import { isShortcut, platform } from "../../editor/view/index.ts";
 import type { CanvasStore } from "./canvas-store.ts";
@@ -22,6 +28,14 @@ const KEYS: Readonly<Partial<Record<string, CanvasKey>>> = {
 
 const ARROWS: ReadonlySet<CanvasKey> = new Set(["up", "down", "left", "right"]);
 
+/** What the arrows do with the command key and Shift held: they move the right side, or the bottom. */
+const RESIZING: Readonly<Partial<Record<string, ResizingKey>>> = {
+  ArrowRight: "wider",
+  ArrowLeft: "narrower",
+  ArrowDown: "taller",
+  ArrowUp: "shorter",
+};
+
 const ZOOM_COMMANDS = [
   ["zoomOut", "zoomOut"],
   ["zoomIn", "zoomIn"],
@@ -41,12 +55,25 @@ export const heldIn = (event: Modified): HeldKeys => ({
   alt: event.altKey,
 });
 
-export const keyOf = (event: KeyboardEvent): CanvasKey | undefined => {
+/** The command key and Shift, and nothing else. */
+const holdsCommandShift = (event: Modified): boolean =>
+  holdsCommandKey(event, platform()) &&
+  event.metaKey !== event.ctrlKey &&
+  event.shiftKey &&
+  !event.altKey;
+
+/** The key `event` is on the canvas; `gesturing`, while a gesture goes on. */
+export const keyOf = (event: KeyboardEvent, gesturing: boolean): CanvasKey | undefined => {
+  // It calls off a gesture whatever is held: Shift is, all through selecting an area.
+  if (gesturing && event.key === "Escape") return "escape";
   for (const [command, key] of ZOOM_COMMANDS) {
     if (isShortcut(command, event.nativeEvent)) return key;
   }
+  if (holdsCommandShift(event)) return RESIZING[event.key];
   if (event.metaKey || event.ctrlKey || event.altKey) return undefined;
   const key = KEYS[event.key];
+  // Shift adds to what is selected, as with a click.
+  if (event.shiftKey && key === "open") return "toggle";
   // With Shift an arrow moves what is selected further.
   return event.shiftKey && (key === undefined || !ARROWS.has(key)) ? undefined : key;
 };
@@ -102,6 +129,12 @@ export const useEditingKeys = (
     return () => document.removeEventListener("keydown", listener);
   }, [page]);
 };
+
+/** The keys that go to the card or the group with the focus, and those that go to a card only. */
+export const isForNode = (key: CanvasKey): boolean => key === "select" || key === "toggle";
+
+export const isResizing = (key: CanvasKey): key is ResizingKey =>
+  Object.values(RESIZING).some((each) => each === key);
 
 /** The id of the card or the group `target` is in, if it is in one. */
 export const nodeOf = (target: EventTarget | null): string | undefined => {

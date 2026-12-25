@@ -291,14 +291,97 @@ describe("not written", () => {
   });
 });
 
-describe("moved in Kushi", () => {
-  const rename = async (row: string, to: string) => {
-    await userEvent.click(page.getByRole("treeitem", { name: row }), { button: "right" });
-    await userEvent.click(page.getByRole("menuitem", { name: /^改名/ }));
-    await userEvent.keyboard(withCommand("a"));
-    await userEvent.keyboard(`${to}{Enter}`);
-  };
+const rename = async (row: string, to: string) => {
+  await userEvent.click(page.getByRole("treeitem", { name: row }), { button: "right" });
+  await userEvent.click(page.getByRole("menuitem", { name: /^改名/ }));
+  await userEvent.keyboard(withCommand("a"));
+  await userEvent.keyboard(`${to}{Enter}`);
+};
+/** The note 茶 renamed to `to`, from the file tree. */
+const renameTea = async (vault: MemoryVault, to = "紅茶") => {
+  await userEvent.click(page.getByRole("treeitem", { name: "札記" }));
+  await rename("茶", `${to}.md`);
+  await expect.poll(() => vault.textOf(`札記/${to}.md`)).toBe("茶的內容\n");
+};
+const RED = "札記/紅茶.md";
+const notSaved = () => page.getByText(/沒有存進去/);
 
+/** `board` made larger by 甲's text, to `bytes`. */
+const boardOf = (bytes: number, x: number, file?: string) => {
+  const more = bytes - encodeUtf8(board(0)).byteLength;
+  return board(x, file).replace('"text":"甲"', `"text":"甲${"a".repeat(more)}"`);
+};
+const LIMIT = 1_500_000;
+
+describe("a note on it renamed in Kushi while it can hold no change", () => {
+  test("into no canvas elsewhere: what it was is never written over that", async () => {
+    const { vault, clock, writes, file } = await open();
+    const outside = "壞掉了 札記/茶.md";
+    vault.writeOutside(BOARD_PATH, outside);
+    comeBack();
+    await expect.element(page.getByText("讀不懂這個白板。")).toBeVisible();
+    await renameTea(vault);
+    await expect.element(page.getByText(/這 1 個白板的連結沒有更新/)).toBeVisible();
+    clock.advance(60_000);
+    await expect.poll(asksToConfirmLeaving).toBe(false);
+    expect(writes).toEqual([]);
+    expect(file()).toBe(outside);
+    // Made a canvas again elsewhere, it goes on from there.
+    vault.writeOutside(BOARD_PATH, board(40, RED));
+    comeBack();
+    await expect.poll(() => canvasSnapshot().cards.map(({ name }) => name)).toEqual(["甲", "紅茶"]);
+    await moveBy(10);
+    clock.advance(3000);
+    await expect.poll(() => file()).toBe(board(50, RED));
+  });
+
+  test("over the size limit: its file is written as a closed one's, and nothing is left to save", async () => {
+    const { vault, clock, file } = await open(boardOf(LIMIT + 100, 0));
+    await renameTea(vault);
+    await expect.poll(() => file()).toBe(boardOf(LIMIT + 100, 0, RED));
+    await expect.element(page.getByText("更新了 1 個白板的連結。")).toBeVisible();
+    await expect.poll(() => canvasSnapshot().cards.map(({ name }) => name)).toContain("紅茶");
+    clock.advance(60_000);
+    expect(canvasSnapshot()).toMatchObject({ allowed: "none", unsaved: false });
+    await expect.element(notSaved()).not.toBeInTheDocument();
+    // What comes from elsewhere still shows.
+    vault.writeOutside(BOARD_PATH, board(70, RED));
+    comeBack();
+    await expect.poll(() => canvasSnapshot().allowed).toBe("all");
+    expect(placeOf("甲")).toBeDefined();
+  });
+
+  test("taken over the limit by the longer name alone: so too", async () => {
+    const { vault, clock, file } = await open(boardOf(LIMIT, 0));
+    await renameTea(vault);
+    await expect.poll(() => file()).toBe(boardOf(LIMIT, 0, RED));
+    await expect.poll(() => canvasSnapshot()).toMatchObject({ allowed: "none", unsaved: false });
+    clock.advance(60_000);
+    await settled();
+    expect(canvasSnapshot().unsaved).toBe(false);
+    await expect.element(notSaved()).not.toBeInTheDocument();
+  });
+
+  test("with changes over the limit: those are kept, and it says the file is not updated until it is smaller", async () => {
+    const { vault, clock, file } = await open(boardOf(LIMIT, 0));
+    await moveBy(50);
+    clock.advance(3000);
+    await expect.poll(() => canvasSnapshot().allowed).toBe("less");
+    await renameTea(vault);
+    await expect.element(page.getByText(/這 1 個白板的連結沒有更新/)).toBeVisible();
+    expect(file()).toBe(boardOf(LIMIT, 0));
+    expect(canvasSnapshot()).toMatchObject({ allowed: "less", unsaved: true });
+    const { x, y } = middleOf("甲");
+    await mouse.click(x, y);
+    await userEvent.keyboard("{Delete}");
+    clock.advance(3000);
+    await expect.poll(() => file()).not.toContain("甲");
+    expect(file()).toContain(`"file":"${RED}"`);
+    expect(file(COPY_PATH)).toBeUndefined();
+  });
+});
+
+describe("moved in Kushi", () => {
   test("a note on it: it names the note where it is, with what was not written yet", async () => {
     const { vault, clock, file } = await open();
     await moveBy(50);
@@ -329,6 +412,51 @@ describe("moved in Kushi", () => {
     clock.advance(3000);
     await expect.poll(() => file("圖/新的板.canvas")).toBe(board(60));
     expect(file()).toBeUndefined();
+  });
+
+  test("the canvas itself, looked at while it moves: it is never said to be gone", async () => {
+    const { vault, router } = await open();
+    const [moving, moved] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const { moveFile } = vault;
+    Object.assign(vault, {
+      moveFile: async (...args: Parameters<Vault["moveFile"]>) => {
+        const done = await moveFile(...args);
+        moving.resolve();
+        await moved.promise;
+        return done;
+      },
+    });
+    const said: string[] = [];
+    const observer = new MutationObserver(() => {
+      if (document.body.textContent.includes("找不到白板")) said.push("gone");
+    });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+    await rename("板.canvas", "新的板.canvas");
+    await moving.promise;
+    // At the path the session still has there is nothing now; every read of it is done before the move is.
+    const { readVersion, readNote } = vault;
+    let looks = 0;
+    const counting =
+      <A extends unknown[], T>(read: (...args: A) => Promise<T>) =>
+      async (...args: A) => {
+        looks += 1;
+        return read(...args).finally(() => {
+          looks -= 1;
+        });
+      };
+    Object.assign(vault, { readVersion: counting(readVersion), readNote: counting(readNote) });
+    comeBack();
+    await settled();
+    await expect.poll(() => looks).toBe(0);
+    await settled();
+    expect(said).toEqual([]);
+    vault.writeOutside("圖/新的板.canvas", board(300));
+    moved.resolve();
+    await expect.poll(() => addressOf(router)).toBe("/n/圖/新的板.canvas");
+    // Looked at again once it is there.
+    await expect.poll(() => (placeOf("甲") ?? 0) - (placeOf("茶") ?? 0)).toBe(300);
+    observer.disconnect();
+    expect(said).toEqual([]);
   });
 
   test("the canvas itself deleted: nothing of it comes back", async () => {

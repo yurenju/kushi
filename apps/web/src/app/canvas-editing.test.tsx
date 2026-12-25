@@ -179,6 +179,54 @@ describe("dragging with the mouse", () => {
     expect(fileOf(vault)).toBe(BOARD);
   });
 
+  test("Esc calls off selecting an area, with Shift held until the end", async () => {
+    await open();
+    await click("茶");
+    await mouse.drag(toClient({ x: 250, y: -80 }), toClient({ x: 450, y: 60 }), {
+      modifiers: ["Shift"],
+      before: async () => {
+        await settled();
+        expect(canvasSnapshot()).toMatchObject({ gesture: "selecting" });
+        expect(canvasSnapshot().selected).toContain("乙");
+        await press("{Escape}");
+        await settled();
+        expect(canvasSnapshot()).toMatchObject({ gesture: "idle", selected: ["茶"] });
+      },
+    });
+    await settled();
+    expect(canvasSnapshot()).toMatchObject({ gesture: "idle", selected: ["茶"] });
+  });
+
+  test.for([[], ["Shift"], ["Alt"]] as const)(
+    "Esc calls off resizing, with %s held until the end",
+    async (modifiers) => {
+      await open();
+      await click("甲");
+      const before = placed("甲");
+      const corner = { x: before.x + before.width, y: before.y + before.height };
+      await mouse.drag(
+        corner,
+        { x: corner.x + 70, y: corner.y + 50 },
+        {
+          modifiers,
+          before: async () => {
+            await settled();
+            expect(canvasSnapshot().drag).toMatchObject({
+              kind: "resizing",
+              rects: [{ id: "甲", rect: { x: 0, y: 0, width: 270, height: 170 } }],
+            });
+            await press("{Escape}");
+            await settled();
+            expect(canvasSnapshot()).toMatchObject({ gesture: "idle", selected: ["甲"] });
+          },
+        },
+      );
+      await settled();
+      expect(placed("甲")).toEqual(before);
+      expect(canvasSnapshot()).toMatchObject({ canUndo: false, unsaved: false });
+    },
+  );
+
   test("the wheel moves the canvas under a card being dragged", async () => {
     await open();
     const to = by("甲", 60, 0);
@@ -220,6 +268,37 @@ describe("with the keys", () => {
     await press(`{${command}>}{Shift>}z{/Shift}{/${command}}`);
     clock.advance(3000);
     await expect.poll(() => fileOf(vault)).toContain('"text":"乙","x":440,"y":100');
+  });
+
+  test("several cards are selected and moved without the mouse", async () => {
+    const { vault, clock } = await open();
+    pane().element().focus();
+    await press("{Tab} {Tab}{Shift>}{Enter}{/Shift}");
+    expect(canvasSnapshot().selected).toEqual(["甲", "乙"]);
+    await press("{Tab}{Shift>}{Enter}{Enter}{/Shift}");
+    expect(canvasSnapshot().selected).toEqual(["甲", "乙"]);
+    await press("{ArrowDown}");
+    clock.advance(3000);
+    await expect.poll(() => fileOf(vault)).toContain('"text":"甲","x":0,"y":20');
+    expect(fileOf(vault)).toContain('"text":"乙","x":400,"y":20');
+  });
+
+  test("a card is resized without the mouse, one key after another as one step", async () => {
+    const { vault, clock } = await open();
+    pane().element().focus();
+    await press("{Tab} ");
+    const larger = "{ArrowRight}{ArrowRight}{ArrowDown}{ArrowLeft}";
+    await press(`{${command}>}{Shift>}${larger}{/Shift}{/${command}}`);
+    await settled();
+    expect(placed("甲")).toMatchObject({ width: 220, height: 140 });
+    clock.advance(3000);
+    await expect
+      .poll(() => fileOf(vault))
+      .toContain('"text":"甲","x":0,"y":0,"width":220,"height":140');
+    await press(`{${command}>}z{/${command}}`);
+    clock.advance(3000);
+    await expect.poll(() => fileOf(vault)).toBe(BOARD);
+    expect(canvasSnapshot().canUndo).toBe(false);
   });
 
   test("Delete takes a card off with its lines; its note stays", async () => {

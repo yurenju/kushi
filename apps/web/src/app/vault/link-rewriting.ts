@@ -33,7 +33,7 @@ import {
   rewriteCanvases,
   type ServerMoveError,
 } from "@kushi/core/sync/index.ts";
-import type { OpenFile, OpenNotes } from "./open-notes.ts";
+import type { FilesMoved, OpenFile, OpenNotes } from "./open-notes.ts";
 import { type ReadNote, readNotes } from "./reading-notes.ts";
 
 /** How far a move with its links rewritten is: reading the notes, then writing the rewrites. */
@@ -123,19 +123,17 @@ const bytesOf = async (vault: Vault, paths: readonly NotePath[]) =>
 /**
  * Rewrites the links of the note at `path` open in an editor there, in the
  * editor's text, and the files the canvas open there names, in what it
- * holds. Undefined when none is open there.
+ * holds. `NotHeld` when none is open there, or a canvas that can save nothing.
  */
 const rewriteOpen = (
   plan: MovePlan,
   path: NotePath,
   open: Pick<OpenNotes, "get" | "canvasAt">,
-): RewriteWritten | undefined => {
+): FilesMoved => {
   const canvas = open.canvasAt(path);
-  if (canvas !== undefined) {
-    return canvas.filesMoved(movedToBy(plan)) ? "Written" : "Unchanged";
-  }
+  if (canvas !== undefined) return canvas.filesMoved(movedToBy(plan));
   const editor = open.get(path);
-  if (editor === undefined) return undefined;
+  if (editor === undefined) return "NotHeld";
   const replacementsFor = (text: string) => linkReplacements(plan, path, text);
   if (replacementsFor(editor.text()).length === 0) return "Unchanged";
   editor.rewriteLinks(replacementsFor);
@@ -144,7 +142,8 @@ const rewriteOpen = (
 
 /**
  * Rewrites the links of those of `notes` open on screen there. Resolves to
- * how many it rewrote, and the notes left to write to their files.
+ * how many it rewrote, the canvases whose files stay as they were for now,
+ * and the notes left to write to their files.
  */
 const rewriteInEditors = (
   plan: MovePlan,
@@ -153,6 +152,7 @@ const rewriteInEditors = (
 ) => {
   let rewritten = 0;
   let rewrittenCanvases = 0;
+  const tooLarge: NotePath[] = [];
   // Written under its editor, the next save would find the file changed and keep both.
   const toWrite = notes.filter(({ path }) => {
     const there = rewriteOpen(plan, path, open);
@@ -160,9 +160,10 @@ const rewriteInEditors = (
       rewritten += 1;
       if (isCanvas(path)) rewrittenCanvases += 1;
     }
-    return there === undefined;
+    if (there === "TooLarge") tooLarge.push(path);
+    return there === "NotHeld";
   });
-  return { rewritten, rewrittenCanvases, toWrite };
+  return { rewritten, rewrittenCanvases, tooLarge, toWrite };
 };
 
 /**
@@ -173,7 +174,9 @@ const rewriteInEditors = (
  * only if it is still the version read, else on the note read again.
  *
  * A note open in an editor, or a canvas, is rewritten there instead, with
- * what is not yet written, and saved as typing is. One that moves stops
+ * what is not yet written, and saved as typing is; a canvas that can save
+ * nothing, for its file is over the size limit or no canvas, is written as a
+ * closed one, and read again. One that moves stops
  * writing just before the move (`OpenNote.hold`), so nothing typed is
  * written to the path it leaves, and goes on at its new path.
  *
@@ -216,7 +219,7 @@ export const moveRewritingLinks = async (
     isCanvas(path) ? [{ path, content: text }] : [],
   );
   const notRewritten = [
-    ...unread.map((path) => moved.get(path) ?? path),
+    ...[...unread, ...inEditors.tooLarge].map((path) => moved.get(path) ?? path),
     ...rewriteCanvases(plan, [...canvases, ...notTextCanvases]).notRewritten,
   ];
   for (const [index, note] of withRewrites.entries()) {
@@ -226,6 +229,7 @@ export const moveRewritingLinks = async (
     else if (written.value === "Written") {
       rewritten += 1;
       if (isCanvas(note.path)) rewrittenCanvases += 1;
+      open.canvasAt(moved.get(note.path) ?? note.path)?.readAgain();
     }
   }
   writing(withRewrites.length);
@@ -253,6 +257,7 @@ export type ServerLinkedMove = {
  * save carries them; the server's copy has them already, and the save that
  * meets it is sent again on it (`writeRedoingRelinks`), not kept twice, or
  * not at all when the rewrites are all it has: a rename is no modification.
+ * A canvas that can save nothing is only read again.
  * One that moves stops writing during the move and goes on at its new path.
  */
 export const moveOnServerRewritingLinks = async (
@@ -274,6 +279,10 @@ export const moveOnServerRewritingLinks = async (
     for (const { to, editor } of movingEditors) editor.movedTo(to);
   }
   resumes.forEach((resume) => resume());
+  if (renamed._tag === "Ok") {
+    // One that took nothing shows what the server made of it; the others meet it as they save.
+    for (const path of renamed.value.rewritten) open.canvasAt(path)?.readAgain();
+  }
   if (renamed._tag === "Err") return renamed;
   return ok({
     moved: moves,

@@ -121,6 +121,15 @@ describe("selecting", () => {
     expect(run(dragging, key("escape")).selected).toEqual(["a"]);
   });
 
+  test("the keys add the card or the group with the focus, or take it out again", () => {
+    const toggle = (node: string) => ({ ...key("toggle"), card: node });
+    const both = run(start, { ...key("select"), card: "a" }, toggle("b"), toggle("group"));
+    expect(both.selected).toEqual(["a", "b", "group"]);
+    expect(run(both, toggle("a")).selected).toEqual(["b", "group"]);
+    expect(run(both, key("toggle")).selected).toEqual(["a", "b", "group"]);
+    expect(steps(both)).toBe(0);
+  });
+
   test("everything can be selected at once", () => {
     expect(run(start, key("selectAll")).selected).toEqual(["group", "a", "b", "note"]);
   });
@@ -327,6 +336,35 @@ describe("resizing", () => {
     expect(rectOf(small, "a")).toEqual({ x: 120, y: 140, width: 80, height: 60 });
   });
 
+  test("the keys move the right side and the bottom, one after another as one step", () => {
+    const larger = run(a, key("wider", 0), key("wider", 500), key("taller", 900));
+    expect(rectOf(larger, "a")).toEqual({ x: 100, y: 100, width: 140, height: 120 });
+    expect(larger.view).toEqual(start.view);
+    expect(steps(larger)).toBe(1);
+    expect(textOf(run(larger, key("undo")))).toBe(text);
+    const smaller = run(a, key("narrower", 0), key("shorter", 100));
+    expect(rectOf(smaller, "a")).toEqual({ x: 100, y: 100, width: 80, height: 80 });
+  });
+
+  test("the keys make it no smaller than the smallest, nor two things at once any other size", () => {
+    const names = Array.from({ length: 9 }, (_, at) => at * 100);
+    const small = run(
+      a,
+      ...names.flatMap((time) => [key("narrower", time), key("shorter", time + 50)]),
+    );
+    expect(rectOf(small, "a")).toEqual({ x: 100, y: 100, width: 80, height: 60 });
+    const both = run(a, down(onB, shift), up(onB));
+    expect(run(both, key("wider"))).toBe(both);
+    expect(run(start, key("wider"))).toBe(start);
+  });
+
+  test("a side the keys take off the screen is followed", () => {
+    const near = run(start, down({ x: 200, y: 500 }), up({ x: 200, y: 500 }));
+    const large = run(near, key("taller", 0), key("taller", 100), key("taller", 200));
+    expect(rectOf(large, "note")).toMatchObject({ y: 450, height: 160 });
+    expect(large.view.y).toBeGreaterThan(0);
+  });
+
   test("the pointer over a border says which one would be held", () => {
     const over = (at: Point) => run(a, { type: "hover", at }).grip;
     expect(over({ x: 202, y: 150 })).toBe("e");
@@ -378,6 +416,14 @@ describe("where not all is allowed", () => {
     const done = run(start, down(onA, none, true), up({ x: 100, y: 100 }));
     expect(done.canvas).toBe(start.canvas);
     expect(done.view).toEqual({ x: 50, y: 50, zoom: 1 });
+  });
+
+  test("the keys resize nothing there, and select one card", () => {
+    const looked = run(start, { type: "allow", allowed: "none" }, down(onA), up(onA));
+    expect(run(looked, key("wider"))).toBe(looked);
+    expect(run(looked, { ...key("toggle"), card: "b" }).selected).toEqual(["b"]);
+    const less = run(start, { type: "allow", allowed: "less" }, down(onA), up(onA));
+    expect(run(less, key("wider"))).toBe(less);
   });
 
   test("over the size limit, cards are removed but not moved", () => {

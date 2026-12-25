@@ -6,12 +6,13 @@
  *
  * A file is held in pieces: each node and edge with its own text, and the
  * text around them. A change makes new pieces only for what it touches, so
- * the nodes it leaves alone stay the same objects in `canvas`, and a large
- * canvas takes it in a few milliseconds.
+ * the nodes it leaves alone stay the same objects in `canvas`. The edits of
+ * one change are made on one copy, a draft, that finds things by their ids:
+ * all of a large canvas is moved in a few milliseconds.
  */
 import { parseJson } from "../../lib/json/index.ts";
 import { isRecord } from "../../lib/record/index.ts";
-import { err, gen, ok, type Result, unreachable } from "../../lib/result/index.ts";
+import { err, gen, ok, panic, type Result, unreachable } from "../../lib/result/index.ts";
 import {
   type BackgroundStyle,
   type Canvas,
@@ -29,7 +30,7 @@ import { holds, type Rect } from "./geometry.ts";
 import {
   elementsOf,
   isSameJson,
-  memberOf,
+  type Member,
   membersOf,
   type ObjectStyle,
   styleOf,
@@ -379,114 +380,213 @@ type Step =
       readonly fields: readonly FieldStep[];
     };
 
-/** The pieces after a step, and the step back. */
-type Stepped = { readonly pieces: Pieces; readonly back: Step };
-
 const misfit = (): Result<never, EditDoesNotFit> => err(new EditDoesNotFit());
 
-const entriesOf = ({ lists }: Pieces, name: ListName): readonly Entry[] =>
+/**
+ * A list while a change is made to it: its entries, changed in place, and
+ * what is looked up in them. One change may be about over a thousand of
+ * them, so none of its steps goes through them all by id.
+ */
+type DraftList = {
+  /** The list as it was. */
+  readonly was: List;
+  isChanged: boolean;
+  readonly entries: Entry[];
+  tail: string;
+  /** The entries by their ids, those that do not show too. */
+  readonly byId: Map<string, Entry[]>;
+  /** The edges by the ids of the nodes they say they are between. */
+  readonly byEnd: Map<string, Entry[]>;
+};
+
+/** The pieces of a document while a change is made to them; dropped when the change does not fit. */
+type Draft = {
+  frame: Frame;
+  lists: Record<ListName, DraftList | undefined>;
+  /** The entry read last (`membersIn`). */
+  read: { readonly entry: Entry; readonly members: readonly Member[] } | undefined;
+};
+
+/** The ids of the nodes an edge says it is between, whether or not they are there: one where both ends are at it. */
+const endsOf = (entry: Entry): readonly string[] => {
+  const from = stringIn(entry, "fromNode");
+  const to = stringIn(entry, "toNode");
+  return [from, to === from ? undefined : to].filter((end) => end !== undefined);
+};
+
+/** Each index an entry is in, and the key it is there by. */
+const indexesOf = ({ byId, byEnd }: DraftList, entry: Entry) => {
+  const id = stringIn(entry, "id");
+  return [
+    ...(id === undefined ? [] : [{ index: byId, key: id }]),
+    ...endsOf(entry).map((key) => ({ index: byEnd, key })),
+  ];
+};
+
+const remember = (list: DraftList, entry: Entry): void => {
+  for (const { index, key } of indexesOf(list, entry)) {
+    const there = index.get(key);
+    if (there === undefined) index.set(key, [entry]);
+    else there.push(entry);
+  }
+};
+
+const forget = (list: DraftList, entry: Entry): void => {
+  for (const { index, key } of indexesOf(list, entry)) {
+    const there = index.get(key);
+    const at = there?.indexOf(entry) ?? -1;
+    if (at !== -1) there?.splice(at, 1);
+  }
+};
+
+/** Puts `made` into `list` at `at`, in place of the `instead` entries there. */
+const spliceIn = (list: DraftList, at: number, instead: number, ...made: readonly Entry[]) => {
+  list.isChanged = true;
+  for (const entry of list.entries.splice(at, instead, ...made)) forget(list, entry);
+  for (const entry of made) remember(list, entry);
+};
+
+const draftOf = ({ frame, lists }: Pieces): Draft => {
+  const drafted = (was: List | undefined): DraftList | undefined => {
+    if (was === undefined) return undefined;
+    const { entries, tail } = was;
+    const [byId, byEnd] = [new Map<string, Entry[]>(), new Map<string, Entry[]>()];
+    const list = { was, isChanged: false, entries: [...entries], tail, byId, byEnd };
+    for (const entry of entries) remember(list, entry);
+    return list;
+  };
+  return {
+    frame,
+    lists: { nodes: drafted(lists.nodes), edges: drafted(lists.edges) },
+    read: undefined,
+  };
+};
+
+/** The document `draft` came to. */
+const documentIn = ({ frame, lists }: Draft): CanvasDocument => {
+  const kept = (list: DraftList | undefined): List | undefined =>
+    list?.isChanged === true ? { entries: list.entries, tail: list.tail } : list?.was;
+  return documentOf({ frame, lists: { nodes: kept(lists.nodes), edges: kept(lists.edges) } });
+};
+
+const entriesOf = ({ lists }: Draft, name: ListName): readonly Entry[] =>
   lists[name]?.entries ?? [];
 
-const withEntries = (
-  pieces: Pieces,
-  name: ListName,
-  entries: readonly Entry[],
-  tail: string,
-): Pieces => ({ ...pieces, lists: { ...pieces.lists, [name]: { entries, tail } } });
+/** The entries at a key of an index. */
+const at = (index: Map<string, Entry[]> | undefined, key: string): readonly Entry[] =>
+  index?.get(key) ?? [];
 
 /** Whether the file has a node with the id `id`, one Kushi cannot read too. */
-const hasNode = (pieces: Pieces, id: string): boolean =>
-  entriesOf(pieces, "nodes").some((entry) => stringIn(entry, "id") === id);
+const hasNode = ({ lists }: Draft, id: string): boolean => at(lists.nodes?.byId, id).length > 0;
 
-/** The ids of the nodes an edge says it is between, whether or not they are there. */
-const endsOf = (entry: Entry): readonly string[] =>
-  ["fromNode", "toNode"].flatMap((key) => stringIn(entry, key) ?? []);
+/** Where the first entry with the id `id` is that `fits`; -1 for none. */
+const placeWith = (
+  list: DraftList | undefined,
+  id: string,
+  fits: (entry: Entry) => boolean,
+): number => {
+  const places = at(list?.byId, id)
+    .filter(fits)
+    .map((entry) => list?.entries.indexOf(entry) ?? -1);
+  return places.length === 0 ? -1 : Math.min(...places);
+};
 
 /** Where the entry `id` that shows is. */
-const placeOf = (pieces: Pieces, name: ListName, id: string): number =>
-  entriesOf(pieces, name).findIndex((entry) => shownId(entry) === id);
+const placeOf = ({ lists }: Draft, name: ListName, id: string): number =>
+  placeWith(lists[name], id, (entry) => shownId(entry) === id);
 
+/** The list `name` of `draft`, an empty one made where the file had none. */
+const listIn = (draft: Draft, name: ListName): DraftList => {
+  const there = draft.lists[name];
+  if (there !== undefined) return there;
+  const { frame, lists } = draftOf(withList(draft, name));
+  draft.frame = frame;
+  draft.lists = lists;
+  return lists[name] ?? panic(`the list ${name} was just made`);
+};
+
+/** Each step is made on `draft`, and gives the step back. */
 const putIn = (
-  pieces: Pieces,
-  step: Extract<Step, { type: "put" }>,
-): Result<Stepped, EditDoesNotFit> => {
-  const { list: name, raw, ends } = step;
-  const list = pieces.lists[name];
-  if (list === undefined) return putIn(withList(pieces, name), step);
+  draft: Draft,
+  { list: name, raw, ends, after, index: wanted }: Extract<Step, { type: "put" }>,
+): Result<Step, EditDoesNotFit> => {
+  const list = listIn(draft, name);
   const { entries } = list;
   const made = entryOf(name, "", raw, valueOf(raw));
   const id = shownId(made);
-  if (id !== undefined && placeOf(pieces, name, id) !== -1) return misfit();
-  if (!ends.every((end) => hasNode(pieces, end))) return misfit();
+  if (id !== undefined && placeOf(draft, name, id) !== -1) return misfit();
+  if (!ends.every((end) => hasNode(draft, end))) return misfit();
 
-  const idAt = (at: number) => {
-    const entry = entries[at];
-    return entry === undefined ? undefined : stringIn(entry, "id");
-  };
-  const counted = Math.min(step.index, entries.length);
+  const counted = Math.min(wanted, entries.length);
+  const counting = entries[counted - 1];
   const before =
-    step.after === undefined || idAt(counted - 1) === step.after
+    after === undefined || (counting !== undefined && stringIn(counting, "id") === after)
       ? -1
-      : entries.findIndex((entry) => stringIn(entry, "id") === step.after);
+      : placeWith(list, after, () => true);
   const index = before === -1 ? counted : before + 1;
 
-  const back: Step = { type: "take", list: name, raw, index };
-  const first = entries[0];
+  const [first, second] = entries;
   if (first === undefined) {
-    const { lead, tail } = spacingOf(pieces, name);
-    return ok({ pieces: withEntries(pieces, name, [{ ...made, lead }], tail), back });
+    const { lead, tail } = spacingOf(draft, name);
+    spliceIn(list, 0, 0, { ...made, lead });
+    list.tail = tail;
+  } else {
+    const between = second?.lead ?? `,${first.lead}`;
+    if (index === 0) {
+      spliceIn(list, 0, 1, { ...made, lead: first.lead }, { ...first, lead: between });
+    } else {
+      const lead = (entries[index] ?? entries.at(-1))?.lead ?? between;
+      // The only one had no comma before it.
+      spliceIn(list, index, 0, { ...made, lead: lead.includes(",") ? lead : between });
+    }
   }
-  const between = entries[1]?.lead ?? `,${first.lead}`;
-  const next =
-    index === 0
-      ? [{ ...made, lead: first.lead }, { ...first, lead: between }, ...entries.slice(1)]
-      : [
-          ...entries.slice(0, index),
-          { ...made, lead: (entries[index] ?? entries.at(-1))?.lead ?? between },
-          ...entries.slice(index),
-        ];
-  // The only one had no comma before it.
-  const placed = next.map((entry, at) =>
-    at > 0 && !entry.lead.includes(",") ? { ...entry, lead: between } : entry,
-  );
-  return ok({ pieces: withEntries(pieces, name, placed, list.tail), back });
+  return ok({ type: "take", list: name, raw, index });
 };
 
 const takeOut = (
-  pieces: Pieces,
+  draft: Draft,
   { list: name, raw, index: counted }: Extract<Step, { type: "take" }>,
-): Result<Stepped, EditDoesNotFit> => {
-  const entries = entriesOf(pieces, name);
-  const id = stringIn(entryOf(name, "", raw, valueOf(raw)), "id");
+): Result<Step, EditDoesNotFit> => {
+  const list = draft.lists[name];
+  if (list === undefined) return misfit();
+  const { entries } = list;
+  const isSame = (entry: Entry) => entry.raw === raw;
+  const there = entries[counted];
+  const isThere = there !== undefined && isSame(there);
+  const value = isThere ? there.value : valueOf(raw);
+  const id = isRecord(value) && typeof value["id"] === "string" ? value["id"] : undefined;
   // Counted from where it was; written anew elsewhere, it is known by its id, and must hold the same.
-  const index =
-    entries[counted]?.raw === raw ? counted : entries.findIndex((entry) => entry.raw === raw);
-  const at = index !== -1 || id === undefined ? index : placeOf(pieces, name, id);
-  const entry = entries[at];
-  if (entry === undefined || (entry.raw !== raw && !isSameJson(entry.value, valueOf(raw)))) {
-    return misfit();
-  }
-  const before = entries[at - 1];
+  const same = isThere
+    ? counted
+    : id === undefined
+      ? entries.findIndex(isSame)
+      : placeWith(list, id, isSame);
+  const index = same !== -1 || id === undefined ? same : placeOf(draft, name, id);
+  const entry = entries[index];
+  if (entry === undefined || (!isSame(entry) && !isSameJson(entry.value, value))) return misfit();
+  const before = entries[index - 1];
   const back: Step = {
     type: "put",
     list: name,
     raw: entry.raw,
-    index: at,
+    index,
     after: before === undefined ? undefined : stringIn(before, "id"),
-    ends: name === "edges" ? endsOf(entry).filter((end) => hasNode(pieces, end)) : [],
+    ends: name === "edges" ? endsOf(entry).filter((end) => hasNode(draft, end)) : [],
   };
-  const left = [...entries.slice(0, at), ...entries.slice(at + 1)];
-  const [first] = left;
-  if (at === 0 && first !== undefined) left[0] = { ...first, lead: entry.lead };
-  const tail = left.length === 0 ? "" : (pieces.lists[name]?.tail ?? "");
-  const next = withEntries(pieces, name, left, tail);
+  const next = entries[index + 1];
+  if (index === 0 && next !== undefined) {
+    spliceIn(list, 0, 2, { ...next, lead: entry.lead });
+  } else {
+    spliceIn(list, index, 1);
+  }
+  if (entries.length === 0) list.tail = "";
   // An edge somebody drew to it since would be left with no end.
   const isLeft =
     name === "nodes" &&
     id !== undefined &&
-    !hasNode(next, id) &&
-    entriesOf(next, "edges").some((edge) => endsOf(edge).includes(id));
-  return isLeft ? misfit() : ok({ pieces: next, back });
+    !hasNode(draft, id) &&
+    at(draft.lists.edges?.byEnd, id).length > 0;
+  return isLeft ? misfit() : ok(back);
 };
 
 const isSameValue = (one: string | undefined, other: string | undefined): boolean =>
@@ -508,49 +608,65 @@ const WHOLES = [
 const wholeOf = (key: string): readonly string[] =>
   WHOLES.find((keys) => keys.includes(key)) ?? [key];
 
-const setFields = (
-  pieces: Pieces,
-  { list: name, id, fields }: Extract<Step, { type: "set" }>,
-): Result<Stepped, EditDoesNotFit> => {
-  const at = placeOf(pieces, name, id);
-  const entries = entriesOf(pieces, name);
-  const entry = entries[at];
-  if (entry === undefined) return misfit();
-  let { raw } = entry;
-  const back: FieldStep[] = [];
-  for (const whole of Map.groupBy(fields, ({ key }) => wholeOf(key)[0]).values()) {
-    const found = whole.map((field) => ({ ...field, is: memberOf(raw, field.key) }));
-    // So elsewhere already.
-    if (found.every(({ is, now }) => isSameValue(is, now))) continue;
-    if (!found.every(({ is, was }) => isSameValue(is, was))) return misfit();
-    for (const { key, now, is } of found) {
-      back.push({ key, was: now, now: is });
-      if (isSameValue(is, now)) continue;
-      if ((key === "fromNode" || key === "toNode") && now !== undefined) {
-        const end = valueOf(now);
-        if (typeof end !== "string" || !hasNode(pieces, end)) return misfit();
-      }
-      raw = withMember(raw, key, now);
-    }
-  }
-  const made = entryOf(name, entry.lead, raw, valueOf(raw));
-  // It could not be read any more, and would be gone from the canvas.
-  if (shownId(made) !== id) return misfit();
-  const next = [...entries.slice(0, at), made, ...entries.slice(at + 1)];
-  return ok({
-    pieces: withEntries(pieces, name, next, pieces.lists[name]?.tail ?? ""),
-    back: { type: "set", list: name, id, fields: back },
-  });
+/** The members of `entry`, read once for all that one edit asks of it. */
+const membersIn = (draft: Draft, entry: Entry): readonly Member[] => {
+  if (draft.read?.entry !== entry) draft.read = { entry, members: membersOf(entry.raw) };
+  return draft.read.members;
 };
 
-const stepOn = (pieces: Pieces, step: Step): Result<Stepped, EditDoesNotFit> => {
+/** What `entry` has at `key`, as it is written: the last one where the key comes twice, which is the one read. */
+const fieldOf = (draft: Draft, entry: Entry, key: string): string | undefined => {
+  const member = membersIn(draft, entry).findLast((each) => each.key === key);
+  return member && entry.raw.slice(member.value.from, member.value.to);
+};
+
+const setFields = (
+  draft: Draft,
+  { list: name, id, fields }: Extract<Step, { type: "set" }>,
+): Result<Step, EditDoesNotFit> => {
+  const list = draft.lists[name];
+  const place = placeOf(draft, name, id);
+  const entry = list?.entries[place];
+  if (list === undefined || entry === undefined) return misfit();
+  let { raw } = entry;
+  /** What `raw` holds, without reading all of it again. */
+  const value: Record<string, unknown> = isRecord(entry.value) ? { ...entry.value } : {};
+  const back: FieldStep[] = [];
+  for (const whole of Map.groupBy(fields, ({ key }) => wholeOf(key)[0]).values()) {
+    const found = whole.map(({ key, was, now }) => {
+      const is = fieldOf(draft, entry, key);
+      return { key, was, now, is, isSo: isSameValue(is, now) };
+    });
+    // So elsewhere already.
+    if (found.every(({ isSo }) => isSo)) continue;
+    if (!found.every(({ is, was }) => isSameValue(is, was))) return misfit();
+    for (const { key, now, is, isSo } of found) {
+      back.push({ key, was: now, now: is });
+      if (isSo) continue;
+      const read = now === undefined ? undefined : valueOf(now);
+      if ((key === "fromNode" || key === "toNode") && now !== undefined) {
+        if (typeof read !== "string" || !hasNode(draft, read)) return misfit();
+      }
+      raw = withMember(raw, key, now, raw === entry.raw ? membersIn(draft, entry) : undefined);
+      if (now === undefined) Reflect.deleteProperty(value, key);
+      else value[key] = read;
+    }
+  }
+  const made = entryOf(name, entry.lead, raw, value);
+  // It could not be read any more, and would be gone from the canvas.
+  if (shownId(made) !== id) return misfit();
+  spliceIn(list, place, 1, made);
+  return ok({ type: "set", list: name, id, fields: back });
+};
+
+const stepOn = (draft: Draft, step: Step): Result<Step, EditDoesNotFit> => {
   switch (step.type) {
     case "put":
-      return putIn(pieces, step);
+      return putIn(draft, step);
     case "take":
-      return takeOut(pieces, step);
+      return takeOut(draft, step);
     case "set":
-      return setFields(pieces, step);
+      return setFields(draft, step);
     default:
       return unreachable(step);
   }
@@ -562,17 +678,20 @@ const stepOn = (pieces: Pieces, step: Step): Result<Stepped, EditDoesNotFit> => 
  * Those of `fields` that say something else than `entry` does, with the
  * others each is one value with (`wholeOf`), which stay as they are.
  */
-const changing = (entry: Entry, fields: readonly Field[]): readonly FieldStep[] => {
-  const changed = fields.flatMap(([key, now]): FieldStep[] => {
-    const was = memberOf(entry.raw, key);
-    return isSameValue(was, now) ? [] : [{ key, was, now }];
-  });
-  const keys = new Set(changed.map(({ key }) => key));
-  const beside = new Set([...keys].flatMap(wholeOf).filter((key) => !keys.has(key)));
+const changing = (draft: Draft, entry: Entry, fields: readonly Field[]): readonly FieldStep[] => {
+  const set = fields.map(([key, now]): FieldStep => ({
+    key,
+    was: fieldOf(draft, entry, key),
+    now,
+  }));
+  const changed = set.filter(({ was, now }) => !isSameValue(was, now));
+  const beside = WHOLES.filter((keys) => changed.some(({ key }) => keys.includes(key)))
+    .flat()
+    .filter((key) => changed.every((field) => field.key !== key));
   return [
     ...changed,
-    ...[...beside].map((key) => {
-      const is = memberOf(entry.raw, key);
+    ...beside.map((key) => {
+      const is = fieldOf(draft, entry, key);
       return { key, was: is, now: is };
     }),
   ];
@@ -580,50 +699,47 @@ const changing = (entry: Entry, fields: readonly Field[]): readonly FieldStep[] 
 
 /** The step putting an entry with `fields` at `index` of the list `name`. */
 const putStep = (
-  pieces: Pieces,
+  draft: Draft,
   name: ListName,
   fields: readonly Field[],
   index: number,
   ends: readonly string[] = [],
 ): Step => {
-  const before = entriesOf(pieces, name)[index - 1];
+  const before = entriesOf(draft, name)[index - 1];
   const after = before === undefined ? undefined : stringIn(before, "id");
-  const raw = written(fields, entryStyle(pieces, name));
+  const raw = written(fields, entryStyle(draft, name));
   return { type: "put", list: name, raw, index, after, ends };
 };
 
-const addNodeSteps = (
-  pieces: Pieces,
-  node: CanvasNode,
-): Result<readonly Step[], EditDoesNotFit> => {
+const addNodeSteps = (draft: Draft, node: CanvasNode): Result<readonly Step[], EditDoesNotFit> => {
   const { id, rect } = node;
   const fields = nodeFields(node);
-  if (hasNode(pieces, id) || nodeOf(valueOf(written(fields))) === undefined) return misfit();
-  const entries = entriesOf(pieces, "nodes");
+  if (hasNode(draft, id) || nodeOf(valueOf(written(fields))) === undefined) return misfit();
+  const entries = entriesOf(draft, "nodes");
   const index =
     node.kind === "group"
       ? entries.findLastIndex(
           (each) => each.node?.kind === "group" && holds(each.node.rect, rect),
         ) + 1
       : entries.length;
-  return ok([putStep(pieces, "nodes", fields, index)]);
+  return ok([putStep(draft, "nodes", fields, index)]);
 };
 
-const addEdgeSteps = (pieces: Pieces, edge: Edge): Result<readonly Step[], EditDoesNotFit> => {
-  const entries = entriesOf(pieces, "edges");
+const addEdgeSteps = (draft: Draft, edge: Edge): Result<readonly Step[], EditDoesNotFit> => {
+  const entries = entriesOf(draft, "edges");
   const taken = entries.some((entry) => stringIn(entry, "id") === edge.id);
   const ends = [edge.from.node, edge.to.node];
   // An edge at a node that does not show would not show either.
-  if (taken || ends.some((end) => placeOf(pieces, "nodes", end) === -1)) return misfit();
-  return ok([putStep(pieces, "edges", edgeFields(edge), entries.length, ends)]);
+  if (taken || ends.some((end) => placeOf(draft, "nodes", end) === -1)) return misfit();
+  return ok([putStep(draft, "edges", edgeFields(edge), entries.length, ends)]);
 };
 
 const changeNodeSteps = (
-  pieces: Pieces,
+  draft: Draft,
   id: string,
   to: NodeChange,
 ): Result<readonly Step[], EditDoesNotFit> => {
-  const entry = entriesOf(pieces, "nodes")[placeOf(pieces, "nodes", id)];
+  const entry = entriesOf(draft, "nodes")[placeOf(draft, "nodes", id)];
   const node = entry?.node;
   if (entry === undefined || node === undefined) return misfit();
   const { rect, color, text, file, label, background } = to;
@@ -650,7 +766,7 @@ const changeNodeSteps = (
       fields.push(asStyle);
     }
   }
-  return ok([{ type: "set", list: "nodes", id, fields: changing(entry, fields) }]);
+  return ok([{ type: "set", list: "nodes", id, fields: changing(draft, entry, fields) }]);
 };
 
 /** Whether `color`, when it is to change at all, is another than `was`: one spelled in capitals is not. */
@@ -675,60 +791,60 @@ const endChange = (
 };
 
 const changeEdgeSteps = (
-  pieces: Pieces,
+  draft: Draft,
   id: string,
   to: EdgeChange,
 ): Result<readonly Step[], EditDoesNotFit> => {
-  const entry = entriesOf(pieces, "edges")[placeOf(pieces, "edges", id)];
+  const entry = entriesOf(draft, "edges")[placeOf(draft, "edges", id)];
   const edge = entry?.edge;
   if (entry === undefined || edge === undefined) return misfit();
   const ends = [to.from?.node, to.to?.node].filter((end) => end !== undefined);
-  if (ends.some((end) => placeOf(pieces, "nodes", end) === -1)) return misfit();
+  if (ends.some((end) => placeOf(draft, "nodes", end) === -1)) return misfit();
   const fields: Field[] = [
     ...endChange("from", edge.from, to.from),
     ...endChange("to", edge.to, to.to),
   ];
   if (isOtherColor(edge.color, to.color)) fields.push(["color", optional(to.color)]);
   if (to.label !== undefined && to.label !== edge.label) fields.push(["label", optional(to.label)]);
-  return ok([{ type: "set", list: "edges", id, fields: changing(entry, fields) }]);
+  return ok([{ type: "set", list: "edges", id, fields: changing(draft, entry, fields) }]);
 };
 
 const removeSteps = (
-  pieces: Pieces,
+  draft: Draft,
   name: ListName,
   id: string,
 ): Result<readonly Step[], EditDoesNotFit> => {
-  const at = placeOf(pieces, name, id);
-  const entry = entriesOf(pieces, name)[at];
+  const index = placeOf(draft, name, id);
+  const entry = entriesOf(draft, name)[index];
   if (entry === undefined) return misfit();
-  const take: Step = { type: "take", list: name, raw: entry.raw, index: at };
+  const take: Step = { type: "take", list: name, raw: entry.raw, index };
   // Another node with the same id takes over the edges.
-  const shared =
-    entriesOf(pieces, "nodes").filter((each) => stringIn(each, "id") === id).length > 1;
-  if (name === "edges" || shared) return ok([take]);
+  const isShared = at(draft.lists.nodes?.byId, id).length > 1;
+  if (name === "edges" || isShared) return ok([take]);
   // Those that do not show, as their other end is not there, go too. From the last, as each moves those after it.
-  const edges = entriesOf(pieces, "edges")
-    .flatMap((edge, index): Step[] =>
-      endsOf(edge).includes(id) ? [{ type: "take", list: "edges", raw: edge.raw, index }] : [],
-    )
-    .toReversed();
+  const edges = at(draft.lists.edges?.byEnd, id)
+    .map((edge): Step & { type: "take" } => {
+      const place = entriesOf(draft, "edges").indexOf(edge);
+      return { type: "take", list: "edges", raw: edge.raw, index: place };
+    })
+    .toSorted((one, other) => other.index - one.index);
   return ok([...edges, take]);
 };
 
-const stepsOf = (pieces: Pieces, edit: CanvasEdit): Result<readonly Step[], EditDoesNotFit> => {
+const stepsOf = (draft: Draft, edit: CanvasEdit): Result<readonly Step[], EditDoesNotFit> => {
   switch (edit.type) {
     case "addNode":
-      return addNodeSteps(pieces, edit.node);
+      return addNodeSteps(draft, edit.node);
     case "changeNode":
-      return changeNodeSteps(pieces, edit.id, edit.to);
+      return changeNodeSteps(draft, edit.id, edit.to);
     case "removeNode":
-      return removeSteps(pieces, "nodes", edit.id);
+      return removeSteps(draft, "nodes", edit.id);
     case "addEdge":
-      return addEdgeSteps(pieces, edit.edge);
+      return addEdgeSteps(draft, edit.edge);
     case "changeEdge":
-      return changeEdgeSteps(pieces, edit.id, edit.to);
+      return changeEdgeSteps(draft, edit.id, edit.to);
     case "removeEdge":
-      return removeSteps(pieces, "edges", edit.id);
+      return removeSteps(draft, "edges", edit.id);
     default:
       return unreachable(edit);
   }
@@ -744,22 +860,20 @@ export const editDocument = (
   edits: readonly CanvasEdit[],
 ): Result<Edited, EditDoesNotFit> =>
   gen(function* () {
-    let { pieces } = document;
+    const draft = draftOf(document.pieces);
     const done: Step[] = [];
     const back: Step[] = [];
     for (const edit of edits) {
-      for (const step of yield* stepsOf(pieces, edit)) {
+      for (const step of yield* stepsOf(draft, edit)) {
         if (step.type === "set" && step.fields.length === 0) continue;
-        const stepped = yield* stepOn(pieces, step);
-        pieces = stepped.pieces;
+        back.push(yield* stepOn(draft, step));
         done.push(step);
-        back.unshift(stepped.back);
       }
     }
-    const after = done.length === 0 ? document : documentOf(pieces);
+    const after = done.length === 0 ? document : documentIn(draft);
     return {
       document: after,
-      undo: { exact: { after, before: document }, steps: back, done },
+      undo: { exact: { after, before: document }, steps: back.toReversed(), done },
     };
   });
 
@@ -780,19 +894,62 @@ export const undoEdit = (
     return ok({ document: before, undo: redo });
   }
   return gen(function* () {
-    let { pieces } = document;
+    const draft = draftOf(document.pieces);
     const back: Step[] = [];
-    for (const step of steps) {
-      const stepped = yield* stepOn(pieces, step);
-      pieces = stepped.pieces;
-      back.unshift(stepped.back);
-    }
-    const after = documentOf(pieces);
+    for (const step of steps) back.push(yield* stepOn(draft, step));
+    const after = documentIn(draft);
     return {
       document: after,
-      undo: { exact: { after, before: document }, steps: back, done: steps },
+      undo: { exact: { after, before: document }, steps: back.toReversed(), done: steps },
     };
   });
+};
+
+/** Two settings of the same thing's fields as one, without those that are what they were again. */
+const joinedFields = (
+  first: readonly FieldStep[],
+  next: readonly FieldStep[],
+): readonly FieldStep[] => {
+  const fields = [
+    ...first.map(({ key, was, now }, index) => {
+      // The same fields in the same order, for the same change over and over.
+      const beside = next[index];
+      const later = beside?.key === key ? beside : next.find((field) => field.key === key);
+      return { key, was, now: later === undefined ? now : later.now };
+    }),
+    ...next.filter(({ key }) => first.every((field) => field.key !== key)),
+  ];
+  const changed = fields.filter(({ was, now }) => was !== now).map(({ key }) => key);
+  return fields.filter(({ key }) => wholeOf(key).some((each) => changed.includes(each)));
+};
+
+/**
+ * `earliest` and then `latest`, those that set fields of the same thing as one, from what
+ * the first found to what the last leaves: a key held down moves the same
+ * cards over and over. Not across one put in or taken out, which may be what
+ * the others are about.
+ */
+const joinedSteps = (earliest: readonly Step[], latest: readonly Step[]): readonly Step[] => {
+  const joined: Step[] = [];
+  const places = { nodes: new Map<string, number>(), edges: new Map<string, number>() };
+  const add = (step: Step) => {
+    if (step.type !== "set") {
+      places.nodes.clear();
+      places.edges.clear();
+      joined.push(step);
+      return;
+    }
+    const place = places[step.list].get(step.id) ?? joined.length;
+    const earlier = joined[place];
+    places[step.list].set(step.id, place);
+    joined[place] =
+      earlier?.type === "set"
+        ? { ...step, fields: joinedFields(earlier.fields, step.fields) }
+        : step;
+  };
+  earliest.forEach(add);
+  latest.forEach(add);
+  return joined.filter((step) => step.type !== "set" || step.fields.length > 0);
 };
 
 /** Undoes two changes made one after the other, `first` and then `next`, as one. */
@@ -801,8 +958,8 @@ export const joinedUndo = (first: CanvasUndo, next: CanvasUndo): CanvasUndo => (
     first.exact !== undefined && first.exact.after === next.exact?.before
       ? { after: next.exact.after, before: first.exact.before }
       : undefined,
-  steps: [...next.steps, ...first.steps],
-  done: [...first.done, ...next.done],
+  steps: joinedSteps(next.steps, first.steps),
+  done: joinedSteps(first.done, next.done),
 });
 
 // Files that move ------------------------------------------------------------------------
@@ -847,7 +1004,8 @@ export const documentAfterMove = (document: CanvasDocument, movedTo: MovedTo): C
     const raw = nodeMoved(entry.raw, movedTo);
     return entryOf("nodes", entry.lead, raw, valueOf(raw));
   });
-  return documentOf(withEntries(document.pieces, "nodes", entries, nodes.tail));
+  const { frame, lists } = document.pieces;
+  return documentOf({ frame, lists: { ...lists, nodes: { entries, tail: nodes.tail } } });
 };
 
 /** `undo` for the document `documentAfterMove` gave: it brings back no path from before the move. */

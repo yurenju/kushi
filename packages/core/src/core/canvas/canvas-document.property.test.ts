@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { panic, type Result } from "../../lib/result/index.ts";
 import { isRecord } from "../../lib/record/index.ts";
 import { canvasFiles, editOf } from "./canvas-document-testing.ts";
+import { joinedUndo } from "./canvas-document.ts";
 import {
   type CanvasDocument,
   type CanvasEdit,
@@ -92,6 +93,27 @@ const idsComeTwice = (text: string): boolean =>
     const ids = listIn(text, name).map(idOf);
     return new Set(ids).size < ids.length;
   });
+
+/** The text of a file with what `text` has, written another app's way, and a node added. */
+const theirs = {
+  id: "theirs",
+  type: "text",
+  text: "別處加的",
+  x: 9999,
+  y: 0,
+  width: 1,
+  height: 1,
+};
+const writtenElsewhere = (text: string): string => {
+  const nodes = [...listIn(text, "nodes"), theirs];
+  return JSON.stringify({ ...parsed(text), nodes }, null, 1);
+};
+
+/** What the lists of `text` hold, without what was added elsewhere. */
+const heldIn = (text: string) => ({
+  nodes: listIn(text, "nodes").filter((node) => idOf(node) !== "theirs"),
+  edges: listIn(text, "edges"),
+});
 
 const settings = { numRuns: 400 };
 
@@ -185,18 +207,7 @@ describe("a canvas edited as text", () => {
     fc.assert(
       fc.property(edited, ({ text, changes }) => {
         const after = documentText(changes.at(-1)?.change.document ?? panic("no change"));
-        const value = parsed(after);
-        const theirs = {
-          id: "theirs",
-          type: "text",
-          text: "別處加的",
-          x: 9999,
-          y: 0,
-          width: 1,
-          height: 1,
-        };
-        const nodes = [...listIn(after, "nodes"), theirs];
-        let document = unwrap(openDocument(JSON.stringify({ ...value, nodes }, null, 1)));
+        let document = unwrap(openDocument(writtenElsewhere(after)));
         let undone = 0;
         for (const { change } of changes.toReversed()) {
           const result = undoEdit(document, change.undo);
@@ -207,11 +218,56 @@ describe("a canvas edited as text", () => {
         }
         expect(undone).toBe(changes.length);
         const now = documentText(document);
-        expect(listIn(now, "nodes").filter((node) => idOf(node) !== "theirs")).toEqual(
-          listIn(text, "nodes"),
-        );
+        expect(heldIn(now)).toEqual(heldIn(text));
         expect(listIn(now, "nodes")).toContainEqual(theirs);
-        expect(listIn(now, "edges")).toEqual(listIn(text, "edges"));
+      }),
+      settings,
+    );
+  });
+
+  test("several edits at once come to the same bytes as one after another", () => {
+    fc.assert(
+      fc.property(edited, ({ text, changes }) => {
+        const edits = changes.flatMap((change) => change.edits);
+        const once = unwrap(editDocument(unwrap(openDocument(text)), edits));
+        const last = changes.at(-1)?.change.document ?? panic("no change");
+        expect(documentText(once.document)).toBe(documentText(last));
+      }),
+      settings,
+    );
+  });
+
+  test("undone as one, the file is what it was before them all, byte for byte, and done again too", () => {
+    fc.assert(
+      fc.property(edited, ({ text, changes }) => {
+        const undo = changes.map(({ change }) => change.undo).reduce(joinedUndo);
+        const last = changes.at(-1)?.change.document ?? panic("no change");
+        const undone = unwrap(undoEdit(last, undo));
+        expect(documentText(undone.document)).toBe(text);
+        const again = unwrap(undoEdit(undone.document, undone.undo));
+        expect(documentText(again.document)).toBe(documentText(last));
+      }),
+      settings,
+    );
+  });
+
+  test("undone as one after another app wrote the file, only the changes are taken back, and done again too", () => {
+    fc.assert(
+      fc.property(edited, ({ text, changes }) => {
+        const after = documentText(changes.at(-1)?.change.document ?? panic("no change"));
+        const undo = changes.map(({ change }) => change.undo).reduce(joinedUndo);
+        const undone = undoEdit(unwrap(openDocument(writtenElsewhere(after))), undo);
+        // With an id that comes twice it may be unclear which one is meant: then nothing is changed.
+        if (undone._tag === "Err" && idsComeTwice(text)) return;
+        const back = documentText(unwrap(undone).document);
+        expect(heldIn(back)).toEqual(heldIn(text));
+        expect(listIn(back, "nodes")).toContainEqual(theirs);
+        const reopened = unwrap(openDocument(JSON.stringify(parsed(back))));
+        const again = undoEdit(reopened, unwrap(undone).undo);
+        if (again._tag === "Err" && idsComeTwice(text)) return;
+        const now = documentText(unwrap(again).document);
+        expect(heldIn(now)).toEqual(heldIn(after));
+        expect(listIn(now, "nodes")).toContainEqual(theirs);
       }),
       settings,
     );

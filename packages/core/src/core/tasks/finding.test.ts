@@ -93,3 +93,13 @@ test("subtasks on no day are found too, though the task page has them only under
   expect(found(file, { status: ["open"] })).toEqual(["把東西買齊", "陽台種菜"]);
   expect(found(file, { status: ["open"], undated: true })).toHaveLength(2);
 });
+
+test("those right under one task, whatever their day", () => {
+  const file = fileOf([
+    ["種菜", null],
+    ["買土", null, [{ parent: "種菜" }]],
+    ["買盆", "2026-12-24", [{ parent: "種菜" }]],
+    ["挑盆", null, [{ parent: "買盆" }]],
+  ]);
+  expect(found(file, { status: ["open"], parent: "種菜" })).toEqual(["買盆", "買土"]);
+});

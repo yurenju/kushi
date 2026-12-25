@@ -8,4 +8,4 @@ export {
   daysWithNotes,
   newDailyNote,
 } from "./daily-notes.ts";
-export { fromTemplate } from "./template.ts";
+export { fromTemplate, saysDay } from "./template.ts";

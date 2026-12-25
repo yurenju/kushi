@@ -145,3 +145,4 @@ export {
   pastTexts,
   sayingAs,
 } from "./align-tasks.ts";
+export { DESCRIPTION_AT, descriptionAt } from "./task-description.ts";

@@ -124,6 +124,10 @@ export const TASK = z.strictObject({
   status: z.enum(["open", "done", "cancelled"]),
   day: z.string().nullable(),
   finishedAt: z.string().optional(),
+  parent: z.string().nullable(),
+  folder: z.string().nullable(),
+  mainNote: z.string().nullable(),
+  mainNoteCreated: z.literal(true).optional(),
 });
 
 /** What `list_tasks` answers. */

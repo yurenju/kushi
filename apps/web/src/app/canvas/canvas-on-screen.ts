@@ -27,18 +27,19 @@ export type PaneOnScreen = {
  */
 const devCanvas = import.meta.env.DEV ? import("../dev-canvas.ts") : undefined;
 
-let shown: PaneOnScreen | undefined;
+/** Every canvas on screen, the last to come at the end. */
+const shown: PaneOnScreen[] = [];
 
 /** `pane` is on screen from now on. Returns a function that says it is gone. */
 export const showPane = (pane: PaneOnScreen): (() => void) => {
-  shown = pane;
+  shown.push(pane);
   const toAgents = devCanvas?.then(({ showToAgents }) =>
-    shown === pane ? showToAgents() : undefined,
+    shown.includes(pane) ? showToAgents() : undefined,
   );
   return () => {
-    if (shown === pane) shown = undefined;
+    shown.splice(shown.indexOf(pane), 1);
     void toAgents?.then((takeBack) => takeBack?.());
   };
 };
 
-export const paneOnScreen = (): PaneOnScreen | undefined => shown;
+export const paneOnScreen = (): PaneOnScreen | undefined => shown.at(-1);

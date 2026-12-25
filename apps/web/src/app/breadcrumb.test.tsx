@@ -17,6 +17,7 @@ import {
   textsOf,
   unmountApps,
   withHeldReads,
+  pageScroller,
 } from "./testing.tsx";
 
 // Other test files leave theirs behind.
@@ -392,7 +393,7 @@ describe("the breadcrumb", () => {
     await expect.poll(() => document.querySelector(".kushi-line")).not.toBeNull();
     // Drawn once the one on the page has scrolled away.
     document.querySelector<HTMLElement>(".app-main")?.style.setProperty("min-height", "3000px");
-    scrollTo(0, 600);
+    pageScroller().scrollTo(0, 600);
     await expect.poll(() => nameBox().width).toBeGreaterThan(10);
     const textTop = (selector: string) => {
       const range = document.createRange();

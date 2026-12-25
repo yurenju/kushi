@@ -10,21 +10,16 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as NoteRouteImport } from './routes/_note'
 import { Route as ActivityRouteImport } from './routes/activity'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TasksRouteImport } from './routes/tasks'
+import { Route as DayDayRouteImport } from './routes/day.$day'
 import { Route as FSplatRouteImport } from './routes/f.$'
-import { Route as NoteDayDayRouteImport } from './routes/_note.day.$day'
-import { Route as NoteNSplatRouteImport } from './routes/_note.n.$'
+import { Route as NSplatRouteImport } from './routes/n.$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const NoteRoute = NoteRouteImport.update({
-  id: '/_note',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ActivityRoute = ActivityRouteImport.update({
@@ -42,20 +37,20 @@ const TasksRoute = TasksRouteImport.update({
   path: '/tasks',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DayDayRoute = DayDayRouteImport.update({
+  id: '/day/$day',
+  path: '/day/$day',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FSplatRoute = FSplatRouteImport.update({
   id: '/f/$',
   path: '/f/$',
   getParentRoute: () => rootRouteImport,
 } as any)
-const NoteDayDayRoute = NoteDayDayRouteImport.update({
-  id: '/day/$day',
-  path: '/day/$day',
-  getParentRoute: () => NoteRoute,
-} as any)
-const NoteNSplatRoute = NoteNSplatRouteImport.update({
+const NSplatRoute = NSplatRouteImport.update({
   id: '/n/$',
   path: '/n/$',
-  getParentRoute: () => NoteRoute,
+  getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -63,55 +58,54 @@ export interface FileRoutesByFullPath {
   '/activity': typeof ActivityRoute
   '/settings': typeof SettingsRoute
   '/tasks': typeof TasksRoute
+  '/day/$day': typeof DayDayRoute
   '/f/$': typeof FSplatRoute
-  '/day/$day': typeof NoteDayDayRoute
-  '/n/$': typeof NoteNSplatRoute
+  '/n/$': typeof NSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
   '/settings': typeof SettingsRoute
   '/tasks': typeof TasksRoute
+  '/day/$day': typeof DayDayRoute
   '/f/$': typeof FSplatRoute
-  '/day/$day': typeof NoteDayDayRoute
-  '/n/$': typeof NoteNSplatRoute
+  '/n/$': typeof NSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/_note': typeof NoteRouteWithChildren
   '/activity': typeof ActivityRoute
   '/settings': typeof SettingsRoute
   '/tasks': typeof TasksRoute
+  '/day/$day': typeof DayDayRoute
   '/f/$': typeof FSplatRoute
-  '/_note/day/$day': typeof NoteDayDayRoute
-  '/_note/n/$': typeof NoteNSplatRoute
+  '/n/$': typeof NSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/activity' | '/settings' | '/tasks' | '/f/$' | '/day/$day' | '/n/$'
+    '/' | '/activity' | '/settings' | '/tasks' | '/day/$day' | '/f/$' | '/n/$'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/activity' | '/settings' | '/tasks' | '/f/$' | '/day/$day' | '/n/$'
+  to: '/' | '/activity' | '/settings' | '/tasks' | '/day/$day' | '/f/$' | '/n/$'
   id:
     | '__root__'
     | '/'
-    | '/_note'
     | '/activity'
     | '/settings'
     | '/tasks'
+    | '/day/$day'
     | '/f/$'
-    | '/_note/day/$day'
-    | '/_note/n/$'
+    | '/n/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  NoteRoute: typeof NoteRouteWithChildren
   ActivityRoute: typeof ActivityRoute
   SettingsRoute: typeof SettingsRoute
   TasksRoute: typeof TasksRoute
+  DayDayRoute: typeof DayDayRoute
   FSplatRoute: typeof FSplatRoute
+  NSplatRoute: typeof NSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -121,13 +115,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_note': {
-      id: '/_note'
-      path: ''
-      fullPath: '/'
-      preLoaderRoute: typeof NoteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/activity': {
@@ -151,6 +138,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TasksRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/day/$day': {
+      id: '/day/$day'
+      path: '/day/$day'
+      fullPath: '/day/$day'
+      preLoaderRoute: typeof DayDayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/f/$': {
       id: '/f/$'
       path: '/f/$'
@@ -158,42 +152,24 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_note/day/$day': {
-      id: '/_note/day/$day'
-      path: '/day/$day'
-      fullPath: '/day/$day'
-      preLoaderRoute: typeof NoteDayDayRouteImport
-      parentRoute: typeof NoteRoute
-    }
-    '/_note/n/$': {
-      id: '/_note/n/$'
+    '/n/$': {
+      id: '/n/$'
       path: '/n/$'
       fullPath: '/n/$'
-      preLoaderRoute: typeof NoteNSplatRouteImport
-      parentRoute: typeof NoteRoute
+      preLoaderRoute: typeof NSplatRouteImport
+      parentRoute: typeof rootRouteImport
     }
   }
 }
 
-interface NoteRouteChildren {
-  NoteDayDayRoute: typeof NoteDayDayRoute
-  NoteNSplatRoute: typeof NoteNSplatRoute
-}
-
-const NoteRouteChildren: NoteRouteChildren = {
-  NoteDayDayRoute: NoteDayDayRoute,
-  NoteNSplatRoute: NoteNSplatRoute,
-}
-
-const NoteRouteWithChildren = NoteRoute._addFileChildren(NoteRouteChildren)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  NoteRoute: NoteRouteWithChildren,
   ActivityRoute: ActivityRoute,
   SettingsRoute: SettingsRoute,
   TasksRoute: TasksRoute,
+  DayDayRoute: DayDayRoute,
   FSplatRoute: FSplatRoute,
+  NSplatRoute: NSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

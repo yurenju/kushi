@@ -13,6 +13,7 @@ import {
   showFileTreeIn,
   textsOf,
   unmountApps,
+  pageScroller,
 } from "./testing.tsx";
 
 // These tests work in the file tree, which the sidebar shows once chosen.
@@ -35,7 +36,7 @@ const editorOnPage = async (): Promise<HTMLElement> => {
 const sidebarShown = () => document.querySelector<HTMLElement>(".sidebar")?.hidden === false;
 
 /** Where the page ends, beside the room kept for a scrollbar. */
-const pageRight = () => document.body.getBoundingClientRect().right;
+const pageRight = () => pageScroller().getBoundingClientRect().left + pageScroller().clientWidth;
 
 describe("the sidebar", () => {
   test("is open the first time, and ☰ closes and opens it", async () => {
@@ -84,8 +85,8 @@ describe("the sidebar beside the top bar", () => {
     await renderApp("/n/長.md", fakeVaultSource({ start: { _tag: "Ready", vault } }));
     await editorOnPage();
     const button = boxOf(menuButton().element());
-    scrollTo(0, 1500);
-    expect(scrollY).toBe(1500);
+    pageScroller().scrollTo(0, 1500);
+    expect(pageScroller().scrollTop).toBe(1500);
     expect(boxOf(page.getByRole("complementary").element()).top).toBe(0);
     expect(boxOf(menuButton().element())).toEqual(button);
   });

@@ -1,0 +1,82 @@
+import { describe, expect, test } from "vitest";
+import { onePane, parseLayout, split, writeLayout } from "./index.ts";
+
+const pane = (id: number, items: unknown = [{ kind: "tasks" }]) => ({
+  kind: "pane",
+  id,
+  items,
+  shown: 0,
+});
+const row = (...nodes: readonly unknown[]) => ({
+  kind: "split",
+  id: 9,
+  direction: "row",
+  parts: nodes.map((node) => ({ node, share: 1 / nodes.length })),
+});
+const stored = (root: unknown, used: readonly unknown[], more: object = {}) =>
+  JSON.stringify({ version: 1, root, used, next: 10, ...more });
+
+test("a layout is read as it was written, with what its things are shown with", () => {
+  const two = split(
+    onePane({ kind: "file", path: "日記/2026-12-10.md" }),
+    1,
+    { kind: "tasks", params: { query: "week" } },
+    "row",
+  );
+  const layout = split(two, 1, { kind: "day", day: "2026-12-11" }, "column");
+  expect(parseLayout(writeLayout(layout))).toEqual({ _tag: "Ok", value: layout });
+});
+
+test("several things in a pane, one of them shown, are read too", () => {
+  const items = [{ kind: "settings" }, { kind: "activity" }];
+  const read = parseLayout(stored({ ...pane(1, items), shown: 1 }, [1]));
+  expect(read).toMatchObject({ _tag: "Ok", value: { root: { items, shown: 1 } } });
+});
+
+test("shares that do not quite add up are made to", () => {
+  const root = {
+    ...row(),
+    parts: [
+      { node: pane(1), share: 1 },
+      { node: pane(2), share: 3 },
+    ],
+  };
+  expect(parseLayout(stored(root, [2, 1]))).toMatchObject({
+    _tag: "Ok",
+    value: { root: { parts: [{ share: 0.25 }, { share: 0.75 }] } },
+  });
+});
+
+describe("what cannot be understood is told, not guessed at", () => {
+  test.each([
+    ["no JSON", "{"],
+    ["no object", "[]"],
+    ["a later version", stored(pane(1), [1], { version: 2 })],
+    ["no panes", stored(undefined, [])],
+    ["a pane with nothing in it", stored(pane(1, []), [1])],
+    ["a pane showing what is not there", stored({ ...pane(1), shown: 1 }, [1])],
+    ["a kind of thing not known", stored(pane(1, [{ kind: "query" }]), [1])],
+    ["a file without a path", stored(pane(1, [{ kind: "file" }]), [1])],
+    ["params that are no texts", stored(pane(1, [{ kind: "tasks", params: { a: 1 } }]), [1])],
+    ["a split of one", stored(row(pane(1)), [1])],
+    ["a split no way known", stored({ ...row(pane(1), pane(2)), direction: "up" }, [1, 2])],
+    [
+      "a share of nothing",
+      stored(
+        {
+          ...row(),
+          parts: [
+            { node: pane(1), share: 0 },
+            { node: pane(2), share: 1 },
+          ],
+        },
+        [1, 2],
+      ),
+    ],
+    ["two of the same number", stored(row(pane(1), pane(1)), [1])],
+    ["one never used", stored(row(pane(1), pane(2)), [1])],
+    ["one used that is not there", stored(pane(1), [1, 2])],
+  ])("%s", (_, text) => {
+    expect(parseLayout(text)).toMatchObject({ _tag: "Err", error: { _tag: "UnreadableLayout" } });
+  });
+});

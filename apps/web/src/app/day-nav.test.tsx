@@ -15,7 +15,14 @@ import {
   today,
 } from "./day-nav-testing.ts";
 import { openAppOn } from "./tasks/testing.ts";
-import { addressOf, comeBack, textsOf, unmountApps, withHeldReads } from "./testing.tsx";
+import {
+  addressOf,
+  comeBack,
+  pageScroller,
+  textsOf,
+  unmountApps,
+  withHeldReads,
+} from "./testing.tsx";
 import {
   DAY,
   diary,
@@ -201,7 +208,7 @@ describe("the day before, the day after and today", () => {
     await openAppOn(diary(), DAY);
     await ready();
     // The tests' browser draws no scrollbar that takes room.
-    expect(getComputedStyle(document.documentElement).scrollbarGutter).toBe("stable");
+    expect(getComputedStyle(pageScroller()).scrollbarGutter).toBe("stable");
   });
 
   test("are not on a daily note that cannot be found", async () => {

@@ -7,6 +7,7 @@ import { panic } from "@kushi/core/lib/result/index.ts";
 import {
   addressOf,
   openVaultOf,
+  pageScroller,
   renderApp,
   segment,
   showOnPhone,
@@ -56,7 +57,7 @@ const lined = () => {
 
 /** Scrolls the page until the note's name is `gap` under the top bar's lower edge. */
 const scrollNameTo = (gap: number) =>
-  scrollBy(
+  pageScroller().scrollBy(
     0,
     noteName().getBoundingClientRect().bottom - topBar().getBoundingClientRect().bottom - gap,
   );
@@ -82,7 +83,7 @@ describe("the note's name in the top bar", () => {
   test("is all there is for a note at the root, once scrolled", async () => {
     await openNote("想法.md", { "想法.md": LONG });
     expect(drawn()).toBe("");
-    scrollTo(0, 600);
+    pageScroller().scrollTo(0, 600);
     await expect.poll(drawn).toBe("想法");
   });
 
@@ -91,7 +92,7 @@ describe("the note's name in the top bar", () => {
     const current = breadcrumb().getByRole("listitem").last();
     await expect.element(current).toHaveAttribute("aria-current", "page");
     expect(current.element().textContent).toBe("設計");
-    scrollTo(0, 600);
+    pageScroller().scrollTo(0, 600);
     await expect.poll(drawn).toBe("專案 / 設計");
     await expect.element(current).toHaveAttribute("aria-current", "page");
     expect(current.element().textContent).toBe("設計");
@@ -99,20 +100,20 @@ describe("the note's name in the top bar", () => {
 
   test("goes when another note opens at its top, and is the new one's once that is scrolled", async () => {
     const { router } = await openNote("專案/設計.md", { "專案/設計.md": LONG, "想法.md": LONGER });
-    scrollTo(0, 600);
+    pageScroller().scrollTo(0, 600);
     await expect.poll(drawn).toBe("專案 / 設計");
     await router.navigate({ to: "/n/$", params: { _splat: "想法.md" } });
     await expect.poll(() => noteName().textContent).toBe("想法");
-    scrollTo(0, 0);
+    pageScroller().scrollTo(0, 0);
     await expect.poll(drawn).toBe("");
     expect(lined()).toBe(false);
-    scrollTo(0, 600);
+    pageScroller().scrollTo(0, 600);
     await expect.poll(drawn).toBe("想法");
   });
 
   test("goes, with the line, when a short note opens in place of one scrolled", async () => {
     const { router } = await openNote("專案/設計.md", { "專案/設計.md": LONG, "短.md": "短\n" });
-    scrollTo(0, 600);
+    pageScroller().scrollTo(0, 600);
     await expect.poll(lined).toBe(true);
     await router.navigate({ to: "/n/$", params: { _splat: "短.md" } });
     await expect.poll(() => noteName().textContent).toBe("短");
@@ -129,9 +130,9 @@ describe("the note's name in the top bar", () => {
     // Typing the name faded the top bar out.
     await mouse.move(600, 300);
     await mouse.move(610, 310);
-    scrollTo(0, 0);
+    pageScroller().scrollTo(0, 0);
     await expect.poll(drawn).toBe("專案");
-    scrollTo(0, 600);
+    pageScroller().scrollTo(0, 600);
     await expect.poll(drawn).toBe("專案 / 設計稿");
   });
 
@@ -141,11 +142,11 @@ describe("the note's name in the top bar", () => {
     await openNote(`${long}.md`, { [`${long}.md`]: LONG });
     // The page stays where it is; the name's end comes up past the top bar.
     scrollNameTo(20);
-    const { scrollY: there } = window;
+    const { scrollTop: there } = pageScroller();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(drawn()).toBe("");
     await page.viewport(1280, 700);
-    scrollTo(0, there);
+    pageScroller().scrollTo(0, there);
     await expect.poll(() => drawn()).toBe(long);
   });
 
@@ -162,19 +163,19 @@ describe("the line under the top bar", () => {
     expect(lined()).toBe(false);
     const { height } = topBar().getBoundingClientRect();
     const top = noteName().getBoundingClientRect().top;
-    scrollTo(0, 1);
+    pageScroller().scrollTo(0, 1);
     await expect.poll(lined).toBe(true);
     expect(topBar().getBoundingClientRect().height).toBe(height);
     expect(noteName().getBoundingClientRect().top).toBeCloseTo(top - 1, 1);
-    scrollTo(0, 0);
+    pageScroller().scrollTo(0, 0);
     await expect.poll(lined).toBe(false);
   });
 
   test("never comes for a note too short to scroll", async () => {
     await openNote("短.md", { "短.md": "短\n" });
-    scrollTo(0, 600);
+    pageScroller().scrollTo(0, 600);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(scrollY).toBe(0);
+    expect(pageScroller().scrollTop).toBe(0);
     expect(lined()).toBe(false);
     expect(drawn()).toBe("");
   });

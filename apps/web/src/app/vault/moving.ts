@@ -4,7 +4,7 @@
  * all go the same way. Moves found outside Kushi are never taken for
  * renames here; they show as a file gone and one added.
  */
-import { useParams, useRouter } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { vaultFilesOf } from "@kushi/core/core/links/index.ts";
 import {
   folderAt,
@@ -18,7 +18,6 @@ import {
   moveOneFile,
   nameOf,
   type NotePath,
-  parseNotePath,
   type PartlyMoved,
   planFolderMove,
   type Vault,
@@ -30,6 +29,8 @@ import { failureOf, fileAt, folderAt as folderPath } from "@kushi/core/sync/diag
 import { CannotTakeName } from "../../adapters/local-copy-rename.ts";
 import { NotOnServer } from "../../adapters/local-copy.ts";
 import { adapterIn } from "../../adapters/remote-vault.ts";
+import { pathsChanged } from "@kushi/core/core/panes/index.ts";
+import { currentFile, usePanes } from "../panes/panes.tsx";
 import { type Notices, useNotices } from "../notice/notices.ts";
 import {
   type LinkProgress,
@@ -220,13 +221,6 @@ const showRewritten = (
 /** How often, in notes read, the progress is shown again. */
 const PROGRESS_EVERY = 16;
 
-/** The path of the note or the canvas the address has open, if any. */
-const notePathOf = (raw: string | undefined): NotePath | undefined =>
-  match(parseNotePath(raw ?? ""), {
-    Ok: ({ value }): NotePath | undefined => value,
-    Err: () => undefined,
-  });
-
 /** Moving files in a folder: the steps, and every file's path before and after. */
 const folderMoveOf = (folder: VaultFolder, to: NotePath) => {
   const plan = planFolderMove(folder, to);
@@ -281,10 +275,8 @@ export const useMoveEntry = (): ((
   const notices = useNotices();
   const router = useRouter();
   const recorder = useRecorder();
-  const { _splat: raw } = useParams({ strict: false });
-  const current = notePathOf(raw);
+  const panes = usePanes();
   return async (from, to, onMoved, onNotMoved) => {
-    const { pathname: startedAt } = router.history.location;
     const operation = recorder.start("EntryMoved");
     const adapter = adapterIn({ vault, capabilities }, operation.id);
     const { renameWithLinks } = adapter.capabilities;
@@ -353,11 +345,9 @@ export const useMoveEntry = (): ((
         const isByServer = renameWithLinks !== undefined;
         // Under way before the page of a main note is at its new address.
         const following = isByServer ? tasks.read({ quiet: true }) : tasks.moved(folders);
-        const movedCurrent = current === undefined ? undefined : moved.get(current);
-        // Gone to another page meanwhile, the person stays there.
-        if (movedCurrent !== undefined && router.history.location.pathname === startedAt) {
-          void router.navigate({ to: "/n/$", params: { _splat: movedCurrent }, replace: true });
-        }
+        // Wherever a moved file is shown, it goes on; the address follows the pane in use.
+        const movedTo = new Map<string, NotePath>(moved);
+        panes.change((layout) => pathsChanged(layout, (path) => movedTo.get(path) ?? path));
         if (stopped !== undefined) showPartlyMoved(notices, from, stopped);
         else onMoved?.();
         // Read first, they are found to have followed; only a server from before that leaves them to this.
@@ -367,6 +357,7 @@ export const useMoveEntry = (): ((
         };
         await Promise.all([following, settingsFollow(), listing.list()]);
         // On screen as it was read, it would still show its files where they were.
+        const current = currentFile(panes.now());
         if (current !== undefined && isCanvas(current)) await comingBack.run();
         return stopped === undefined;
       }

@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useId, useState, useSyncExternalStore } from "react";
 import {
   hasNoteNamed,
@@ -14,12 +14,11 @@ import {
 } from "@kushi/core/core/keyboard/index.ts";
 import {
   canOpen,
-  isNote,
   type NameProblem,
+  isNote,
   nameOf,
   newNotePath,
   type NotePath,
-  notePathOf,
   type VaultEntry,
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
@@ -36,6 +35,7 @@ import { availableCommands, type CommandActions, runnable } from "./commands.ts"
 import { useComposition } from "./composition.ts";
 import { Marked, MarkedFileName } from "./marked.tsx";
 import { usePhoneLayout } from "./phone-layout.ts";
+import { useCurrentFile } from "../panes/panes.tsx";
 import { shownFolder, unmarked, useNoteFinder } from "./note-finder.ts";
 import { useTokenSearch } from "./token-search.ts";
 import { commandTitle } from "./command-title.ts";
@@ -181,8 +181,8 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
   const { openNotes } = useSaving();
   const notices = useNotices();
   const navigate = useNavigate();
-  const { _splat: current } = useParams({ strict: false });
-  const openNote = current === undefined ? undefined : notePathOf(current);
+  const current = useCurrentFile();
+  const openNote = current !== undefined && isNote(current) ? current : undefined;
   const { files, targets, find } = useNoteFinder(openNote);
   /** What the box shows, a composition in progress included. */
   const [typed, setTyped] = useState("");

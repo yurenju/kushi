@@ -3,6 +3,7 @@
  * snapshot, in tests and for agents under `pnpm dev`. The app itself never
  * reads it.
  */
+import type { EditorView } from "../../editor/view/index.ts";
 import type { CanvasStore } from "./canvas-store.ts";
 import type { DrawQueue } from "./draw-queue.ts";
 
@@ -13,6 +14,8 @@ export type PaneOnScreen = {
   readonly drawing: DrawQueue;
   /** Whether there are changes not yet written to its file. */
   readonly unsaved: () => boolean;
+  /** The editor of the card being written in. */
+  readonly editor: () => EditorView | undefined;
 };
 
 /**

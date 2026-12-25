@@ -88,7 +88,7 @@ describe("dragging with the mouse", () => {
       unsaved: true,
     });
     expect(after.drag).toBeUndefined();
-    expect(after.toolbar?.buttons).toEqual(["從白板移除"]);
+    expect(after.toolbar?.buttons).toEqual(["編輯", "從白板移除"]);
     expect(fileOf(vault)).toBe(BOARD);
     clock.advance(3000);
     await expect

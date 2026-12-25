@@ -4,8 +4,10 @@ import {
   createContext,
   memo,
   type ReactNode,
+  useCallback,
   useContext,
   useLayoutEffect,
+  useRef,
   useState,
 } from "react";
 import {
@@ -30,10 +32,19 @@ import type { NoteOutcome } from "../vault/note-reads.ts";
 import { type CardContent, type FoundFile, useFindFile } from "./canvas-files.ts";
 import { useNoteOutcome, useRestedOn, useRestsOn } from "./canvas-reads.ts";
 import { CardText } from "./card-text.tsx";
+import type { CardEditorServices, CardWriting } from "./card-writing.ts";
 import { usePicture } from "./picture.ts";
 
 /** The path of the canvas on screen. */
 export const CanvasPathContext = createContext<NotePath | undefined>(undefined);
+
+/** Writing in the text cards of the canvas on screen, and what their editor uses. */
+export const CardWritingContext = createContext<
+  { readonly writing: CardWriting; readonly services: CardEditorServices } | undefined
+>(undefined);
+
+const useCardWriting = () =>
+  useContext(CardWritingContext) ?? panic("a text card outside a canvas pane");
 
 /** What has no colour of its own takes the one the styles give it. */
 export const colorStyle = (color: CanvasColor | undefined): CSSProperties =>
@@ -76,9 +87,13 @@ const useTold = (content: CardContent, onContent: OnContent) => {
 /** A text as a note shows it, not to be edited; what it embeds is found from the canvas. */
 const TextContent = ({ card, selected, onContent }: ContentProps<TextCard>) => {
   const [drawn, setDrawn] = useState(false);
+  const { writing } = useCardWriting();
+  const { id } = card;
+  const leftAt = useCallback(() => writing.leftAt(id), [writing, id]);
   useTold(drawn ? "shown" : "loading", onContent);
   return (
     <CardText
+      leftAt={leftAt}
       text={card.text}
       path={useContext(CanvasPathContext) ?? panic("a card outside a canvas")}
       height={card.rect.height}
@@ -88,6 +103,20 @@ const TextContent = ({ card, selected, onContent }: ContentProps<TextCard>) => {
     />
   );
 };
+
+/** Kushi's editor in the card `card`; what is typed goes to the state machine, not through here. */
+const CardEditor = memo(
+  ({ card, onContent }: { readonly card: string; readonly onContent: OnContent }) => {
+    const { writing, services } = useCardWriting();
+    const host = useRef<HTMLDivElement>(null);
+    useTold("shown", onContent);
+    useLayoutEffect(
+      () => (host.current === null ? undefined : writing.mount(host.current, card, services)),
+      [writing, services, card],
+    );
+    return <div ref={host} className="canvas-card-editor" />;
+  },
+);
 
 /** An address, only written: nothing is asked of the site it names. */
 const LinkContent = ({ card, onContent }: ContentProps<LinkCard>) => {
@@ -250,9 +279,12 @@ export const CardView = memo(
     /** Whether its content scrolls: it alone is selected. */
     readonly scrolls: boolean;
     readonly dragged: boolean;
+    /** Whether it is being written in: then its content is an editor, at every level of detail. */
+    readonly written: boolean;
     readonly detail: DetailLevel;
   }): ReactNode => {
-    const { card, selected, scrolls, dragged, detail } = props;
+    const { card, selected, scrolls, dragged, written } = props;
+    const detail = written ? "content" : props.detail;
     const [content, setContent] = useState<CardContent>("unread");
     return (
       <article
@@ -271,12 +303,17 @@ export const CardView = memo(
         data-selected={selected}
         data-scrolls={scrolls}
         data-dragged={dragged}
+        data-written={written}
         data-content={detail === "content" ? content : "named"}
         data-colored={card.color !== undefined}
       >
         {detail === "content" && (
           <div className="canvas-card-body">
-            <Content card={card} selected={scrolls} onContent={setContent} />
+            {written ? (
+              <CardEditor card={card.id} onContent={setContent} />
+            ) : (
+              <Content card={card} selected={scrolls} onContent={setContent} />
+            )}
           </div>
         )}
         {detail === "names" && (

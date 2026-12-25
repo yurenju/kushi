@@ -40,7 +40,11 @@ const typed = (text: string) => ({ type: "typed", text }) satisfies CanvasEvent;
 const finish = { type: "finish" } satisfies CanvasEvent;
 const key = (name: Extract<CanvasEvent, { type: "key" }>["key"]) =>
   ({ type: "key", key: name, card: undefined, time: 0, held: none }) satisfies CanvasEvent;
-const add = { type: "addText", card: newTextCard("n", { x: 400, y: 400 }), time: 0 } as const;
+const add = {
+  type: "addText",
+  card: newTextCard("n", { x: 400, y: 400 }, document.canvas),
+  time: 0,
+} as const;
 const click = (
   point: Point,
   time: number,
@@ -309,7 +313,7 @@ test("however it is written and undone, undoing all of it leaves every byte as i
     fc.constantFrom<CanvasEvent>(write("a"), write("b"), finish, key("undo"), key("escape")),
     fc.integer({ min: 0, max: 99 }).map((id) => ({
       type: "addText",
-      card: newTextCard(`n${id}`, { x: 400, y: 400 }),
+      card: newTextCard(`n${id}`, { x: 400, y: 400 }, document.canvas),
       time: 0,
     })),
   );
@@ -324,4 +328,11 @@ test("however it is written and undone, undoing all of it leaves every byte as i
       expect(fileOf(back)).toBe(FILE);
     }),
   );
+});
+
+test("a new card is not put right over one of the same size, but a little aside", () => {
+  const first = newTextCard("n1", { x: 400, y: 400 }, document.canvas);
+  expect(first.rect).toEqual({ x: 260, y: 350, width: 280, height: 100 });
+  const { canvas } = run(start, { type: "addText", card: first, time: 0 }, typed("字"), finish);
+  expect(newTextCard("n2", { x: 400, y: 400 }, canvas).rect).toMatchObject({ x: 280, y: 370 });
 });

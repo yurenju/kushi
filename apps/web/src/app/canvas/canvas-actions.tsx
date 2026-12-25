@@ -16,7 +16,7 @@ import { platform } from "../../editor/view/index.ts";
 
 export type CanvasAction = {
   /** What it does, which the pane carries out. */
-  readonly does: "open" | "remove";
+  readonly does: "open" | "write" | "remove";
   readonly label: string;
   /** The command that does the same, for its shortcut to be shown. */
   readonly command?: CommandName;
@@ -24,16 +24,16 @@ export type CanvasAction = {
 
 /**
  * What can be done with what is selected in `state`, the groups of the menu
- * in order: nothing where the canvas is only looked at. `opens`: whether the
- * only card selected shows something Kushi can open.
+ * in order: nothing where the canvas is only looked at, nor while a card is
+ * written in. `main`: what a double click does with the only card selected.
  */
 export const actionsFor = (
-  { selected, allowed }: CanvasState,
-  opens: boolean,
+  { selected, allowed, writing }: CanvasState,
+  main: "open" | "write" | undefined,
 ): readonly (readonly CanvasAction[])[] => {
-  if (selected.length === 0 || allowed === "none") return [];
+  if (selected.length === 0 || allowed === "none" || writing !== undefined) return [];
   return [
-    opens ? [{ does: "open", label: "打開" }] : [],
+    main === undefined ? [] : [{ does: main, label: main === "open" ? "打開" : "編輯" }],
     [{ does: "remove", label: "從白板移除", command: "removeFromCanvas" }],
   ];
 };

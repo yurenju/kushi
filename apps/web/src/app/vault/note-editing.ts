@@ -21,26 +21,18 @@ import {
   type SavedNote,
   saveNote,
 } from "@kushi/core/core/saving/index.ts";
-import {
-  caret,
-  changeBetween,
-  type NoteText,
-  type Position,
-} from "@kushi/core/editor/core/index.ts";
-import {
-  type EditorOptions,
-  type EditorView,
-  type LinkFiles,
-  mountEditor,
-} from "../../editor/view/index.ts";
+import { type LinkFiles, mountEditor } from "../../editor/view/index.ts";
 import { match, panic, unreachable } from "@kushi/core/lib/result/index.ts";
 import type { Notices } from "../notice/notices.ts";
 import { typingArea } from "../shell/typing-area.ts";
 import type { Recorder } from "@kushi/core/sync/diagnostics/index.ts";
+import { caret } from "@kushi/core/editor/core/index.ts";
+import { caretNear } from "./caret-near.ts";
 import type { ComingBackCheck } from "./coming-back.ts";
 import type { TasksOfNote } from "../tasks/note-tasks.ts";
 import { createLinkOpener } from "./link-opener.ts";
 import type { OpenNote, OpenNotes, Unwritten } from "./open-notes.ts";
+import { devEditorOptions, showInDev } from "./shown-in-dev.ts";
 import { recordingSave } from "./recording.ts";
 import {
   catchUpCopy,
@@ -51,37 +43,6 @@ import {
   showSaveFailed,
   showTooLarge,
 } from "./saving-file.ts";
-
-type DevEditorModule = typeof import("../dev-editor.ts");
-
-/**
- * The tools dev builds give agents and developers (dev-editor.ts), loaded
- * on the side; production builds neither load nor bundle them, which
- * `scripts/verify-dist.ts` checks.
- */
-const devEditorModule: Promise<DevEditorModule> | undefined = import.meta.env.DEV
-  ? import("../dev-editor.ts")
-  : undefined;
-/** The dev tools once loaded: an input handled before then goes unchecked. */
-let devEditor: DevEditorModule | undefined;
-void devEditorModule?.then((loaded) => {
-  devEditor = loaded;
-});
-
-/** Dev builds check the editor's screen against its model after each input and log what disagrees. */
-const devEditorOptions: Pick<EditorOptions, "checkAfterInput"> = import.meta.env.DEV
-  ? { checkAfterInput: (view, lines) => devEditor?.checkAfterInput(view, lines) }
-  : {};
-
-/**
- * Gives agents `view` as `kushiDevEditor` in dev builds, once the dev tools
- * are loaded; returns a function that takes it back, in that order.
- */
-const showInDev = (view: EditorView): (() => void) => {
-  if (devEditorModule === undefined) return () => undefined;
-  const shown = devEditorModule.then((loaded) => loaded.showToAgents(view));
-  return () => void shown.then((hide) => hide());
-};
 
 /** What a note's saving uses of the open vault besides the vault itself. */
 type VaultServices = {
@@ -163,19 +124,6 @@ export type BlankNote = {
  * chosen 存回原處; or `dropped`, chosen 關閉, so nothing is written again.
  */
 type Whereabouts = "notMade" | "there" | "gone" | "puttingBack" | "dropped";
-
-/**
- * The caret where `position` of `before` is in `note`, the same note changed
- * outside, or as near it as `note` has: on its line, moved with the lines
- * added or gone above it, or the last.
- */
-const caretNear = (before: NoteText, note: NoteText, position: Position) => {
-  const { from, removed, inserted } = changeBetween(before, note);
-  const shift = position.line >= from + removed ? inserted - removed : 0;
-  const line = Math.min(position.line + shift, note.lines.length - 1);
-  const column = Math.min(position.column, note.lines[line]?.text.length ?? 0);
-  return caret(line, column);
-};
 
 /**
  * Mounts the editor on `file` inside `host` and saves what is typed back to

@@ -77,4 +77,4 @@ export {
 } from "./moved-files.ts";
 export { cardById, nextNode, nodeById, nodesIn, nodesShown } from "./on-canvas.ts";
 export { newTextCard, type Writing } from "./writing.ts";
-export { rectToScreen, shownArea, toScreen, type View } from "./viewport.ts";
+export { rectToScreen, toCanvas, shownArea, toScreen, type View } from "./viewport.ts";

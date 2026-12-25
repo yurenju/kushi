@@ -64,6 +64,7 @@ import {
   lineElementsOf,
   onSameRow,
   outsideHiddenSource,
+  positionFromDom,
   afterHiddenCalloutSource,
   readDomSelection,
   touchesHiddenSource,
@@ -138,6 +139,8 @@ export type EditorView = {
   /** Does what pressing the tag of the caret's line does. Returns whether there is one. */
   readonly chooseTask: () => boolean;
   readonly focus: () => void;
+  /** Puts the caret where a click at `point` of the window would, or with none or no text there at the end of the text, shown. */
+  readonly placeCaretAt: (point: { readonly x: number; readonly y: number } | undefined) => void;
   /** Says that the editor was moved on the screen other than by scrolling: what floats beside its text goes with it. */
   readonly moved: () => void;
   /** Which callouts are folded, to hand to an editor that takes this one's place (`EditorOptions.folds`). */
@@ -147,6 +150,11 @@ export type EditorView = {
    * lines it is on, and the model catches up when it ends.
    */
   readonly composing: () => boolean;
+  /**
+   * Ends a composition in progress, what is composed so far staying as typed
+   * text: the editor is about to go. The focus leaves it.
+   */
+  readonly endComposition: () => void;
   /**
    * Whether the editor draws its selection's source: the lines that show
    * their source and the links and inline marks that are expanded. Not until
@@ -838,6 +846,27 @@ export const mountEditor = (
             applyAndRender({ _tag: "CompleteLink", text: linkText }, undefined),
         });
 
+  /** The composition is over: what it left on screen goes into the model. */
+  const compositionEnded = () => {
+    if (composition === undefined) return;
+    const ended = endComposition(element, state, composition);
+    composition = undefined;
+    // Composed text is typing, one step with the typing around it.
+    history = recordEdit(history, state, ended.edit, "typing", performance.now());
+    const before = state;
+    state = ended.edit.state;
+    // A cancelled composition typed nothing.
+    const changed = changesText(before, ended.edit);
+    drawChange(ended.edit.change, () => showSelection(changed), ended.redraw);
+    followIfTyped(followsCompositionEnd);
+    if (changed) textChanged();
+    // Left as they were while it lasted.
+    refreshTaskTags();
+    for (const run of waiting.splice(0)) run();
+    tellLineLeft();
+    handled();
+  };
+
   const detachInput = attachInput(element, {
     onEditIntent: applyAndRender,
     selectedText: () => selectedText(syncedState()),
@@ -919,25 +948,7 @@ export const mountEditor = (
       showComposedText(element, composition);
       caret.update();
     },
-    onCompositionEnd: () => {
-      if (composition === undefined) return;
-      const ended = endComposition(element, state, composition);
-      composition = undefined;
-      // Composed text is typing, one step with the typing around it.
-      history = recordEdit(history, state, ended.edit, "typing", performance.now());
-      const before = state;
-      state = ended.edit.state;
-      // A cancelled composition typed nothing.
-      const changed = changesText(before, ended.edit);
-      drawChange(ended.edit.change, () => showSelection(changed), ended.redraw);
-      followIfTyped(followsCompositionEnd);
-      if (changed) textChanged();
-      // Left as they were while it lasted.
-      refreshTaskTags();
-      for (const run of waiting.splice(0)) run();
-      tellLineLeft();
-      handled();
-    },
+    onCompositionEnd: compositionEnded,
   });
   const detachLinkOpening = attachLinkOpening(element, options.onOpenLink);
   const { onOpenLink } = options;
@@ -1076,9 +1087,26 @@ export const mountEditor = (
       element.focus();
       select(state.selection);
     },
+    placeCaretAt: (point) => {
+      // Safari got it late.
+      const at =
+        point !== undefined && "caretPositionFromPoint" in document
+          ? document.caretPositionFromPoint(point.x, point.y)
+          : null;
+      const position = at === null ? undefined : positionFromDom(element, at.offsetNode, at.offset);
+      const { line, column } = position ?? selectAll(state).selection.focus;
+      select(caretAt(line, column));
+      if (position === undefined) caret.follow();
+    },
     moved: () => suggestions.moved(),
     folds: () => folds,
     composing: () => composition !== undefined,
+    endComposition: () => {
+      if (composition === undefined) return;
+      // The input method lets go of it, and most browsers say so at once.
+      element.blur();
+      compositionEnded();
+    },
     showsSelectionSource: () => selectionSourceShown,
     pressing: () => pressing,
     quietTitle,

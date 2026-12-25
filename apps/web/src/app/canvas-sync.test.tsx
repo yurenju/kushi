@@ -1,6 +1,7 @@
 // A canvas (白板) changed on two devices: both are kept, each a canvas that
 // opens, and neither is ever merged into the other.
 import { afterEach, describe, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { BIG_CANVAS_PATH, bigCanvas } from "@kushi/core/core/canvas/index.ts";
 import { openForEditing, saveNote } from "@kushi/core/core/saving/index.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
@@ -127,6 +128,30 @@ describe("a canvas edited here", () => {
       .toBe(board("一").replace('"x":0', '"x":70'));
     expect(await app.filesOnServer()).toEqual([CANVAS]);
   });
+});
+
+test("a note renamed on the server, on a canvas over the size limit: it is read again, with nothing to save", async () => {
+  const large = (file: string) =>
+    `{"nodes":[{"id":"長","type":"text","text":"${"a".repeat(1_500_000)}","x":0,"y":0,"width":200,"height":100},` +
+    `{"id":"茶","type":"file","file":"${file}","x":300,"y":0,"width":200,"height":100}],"edges":[]}`;
+  showFileTreeIn("日記本");
+  const app = await openWithPhone(
+    { [CANVAS]: large("茶.md"), "茶.md": "茶\n" },
+    `/n/${CANVAS}`,
+    NOW,
+  );
+  await expect.element(pane()).toBeVisible();
+  await settled();
+  expect(canvasSnapshot().allowed).toBe("none");
+  await userEvent.click(page.getByRole("treeitem", { name: "茶" }), { button: "right" });
+  await userEvent.click(page.getByRole("menuitem", { name: /^改名/ }));
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}紅茶.md{Enter}");
+  await expect.poll(async () => (await app.onServer(CANVAS))?.text === large("紅茶.md")).toBe(true);
+  await expect.poll(() => canvasSnapshot().cards.map(({ name }) => name)).toContain("紅茶");
+  app.clock.advance(60_000);
+  await settled();
+  expect(canvasSnapshot()).toMatchObject({ allowed: "none", unsaved: false });
+  expect(app.writes).toEqual([]);
 });
 
 describe("on a canvas of over a thousand cards", () => {

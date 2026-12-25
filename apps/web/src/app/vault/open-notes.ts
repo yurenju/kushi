@@ -34,14 +34,26 @@ export type OpenNote = OpenFile & {
   readonly focusAtStart: () => void;
 };
 
+/**
+ * What an open canvas made of files that moved: `Written`, it names them
+ * where they are, and is saved so; `TooLarge`, it does, but its changes are
+ * over the size limit, so its file stays as it was until they are smaller;
+ * `Unchanged`, it names none of them; `NotHeld`, it can save nothing now (its
+ * file is over the limit, or no canvas), so its file is anyone's to write,
+ * as a closed one's.
+ */
+export type FilesMoved = "Written" | "TooLarge" | "Unchanged" | "NotHeld";
+
 /** A canvas open on screen, as a move that changes the files it names needs it. */
 export type OpenCanvas = OpenFile & {
   /**
    * Has it name the files that moved where they are now, in what it holds,
    * changes not yet written included: saving that alone is no modification
-   * (修改). Returns whether it named any.
+   * (修改).
    */
-  readonly filesMoved: (movedTo: MovedTo) => boolean;
+  readonly filesMoved: (movedTo: MovedTo) => FilesMoved;
+  /** Its file was written, and not by it: what that holds now is shown. */
+  readonly readAgain: () => void;
 };
 
 /**

@@ -12,13 +12,17 @@ Start with `docs/overview.md` (goal, principles, roadmap, M1 scope), then `GLOSS
 
 ## Checks
 
-`pnpm check` is the one check command: type check, format check, lint, all tests (Node and browser). It must pass before you push or open a PR, and CI runs it too. Its error messages say how to fix each problem; follow them.
+`pnpm check` is the one check command: type check, format check, lint, all tests (Node and browser). Its error messages say how to fix each problem; follow them.
+
+Run the full `pnpm check` once per PR, before the first push; CI runs it on every push after that, plus Firefox, in about four minutes. If that one run fails, fix it and rerun only the tests that failed. For every later push (the next ticket, review fixes, a merge of `main`), run `pnpm check:fast` and the browser tests your change affects (`pnpm exec vitest run --project browser <files>`), push, and go on working while CI runs. The PR is done only when CI is green on its latest commit: read the result yourself, and fix a red run before you push anything else. A PR that conflicts with `main` gets no CI run, so resolve conflicts first.
 
 `pnpm check:fast` is the same minus the browser tests, and minus the server's tests unless the branch changes something they load (`apps/server`, `packages/core`, shared config; see `scripts/server-tests.ts`). Without the server's tests it is meant to stay within about fifteen seconds. Run it yourself when you finish a change, before you report it done or commit. Fix what your change broke; if you cannot make it pass, say plainly in your report which step fails and why. If a failure is not caused by your change, do not fix it; mention it in your report. When it is a test in a full `pnpm check` that looks unrelated, spend no more than a couple of minutes on it: run `pnpm flaky:observe --note "<why it looks unrelated, any clue you saw>" "<part of the test name>"` before running the tests again, link the issue it prints in your report (a test with no `flaky` issue is not recorded: give its name and error in your report instead, and open no issue), and go back to your work.
 
 First-time setup: `pnpm install`, then `pnpm exec playwright install chromium` for the browser tests (CI also runs them in Firefox; see `docs/agents/testing.md` to run that locally). If `pnpm` is not on PATH, run `corepack enable pnpm` (it installs the version `packageManager` pins); when Node's own folder is not on PATH (fnm on Windows), add `--install-directory` with a folder that is. On Windows on ARM the browser tests run in the installed Edge, because Playwright's Chromium for Windows is x64 only (see `vitest.config.ts`).
 
-After each Edit/Write, a PostToolUse hook formats the file with oxfmt and lints it; fix any lint errors it reports right away. `pnpm format` formats the whole repo.
+`pnpm check` and `pnpm check:fast` stop before the tests when the type check, format check, or lint fails (CI runs everything), so fix those and run the check again.
+
+`pnpm check:static` runs only those steps, no tests, in about ten seconds. Run it after each round of edits. After an Edit/Write, a PostToolUse hook also formats the file with oxfmt and lints it (fix what it reports right away), but nothing does that for files you change through the shell, and cloud sessions that start outside the repo's folder do not load the hook at all. `pnpm format` formats the whole repo.
 
 ## Working rules
 

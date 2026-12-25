@@ -431,7 +431,7 @@ describe("the cards", () => {
     expect(card("text").selected).toBe(false);
   });
 
-  test("PageDown, PageUp, Home and End scroll the one selected, and the arrows still move the canvas", async () => {
+  test("PageDown, PageUp, Home and End scroll the one selected, and the arrows move it", async () => {
     await openCanvas();
     const at = middleOf("text");
     const { view } = canvasSnapshot();
@@ -452,9 +452,11 @@ describe("the cards", () => {
     await userEvent.keyboard("{Home}");
     expect(body.scrollTop).toBe(0);
     expect(canvasSnapshot().view).toEqual(view);
+    const { rect } = card("text");
     await userEvent.keyboard("{ArrowDown}");
     expect(body.scrollTop).toBe(0);
-    expect(canvasSnapshot().view.y).toBeCloseTo(view.y + 80);
+    expect(card("text").rect.y).toBeCloseTo(rect.y + 20 * view.zoom);
+    expect(canvasSnapshot().view).toEqual(view);
   });
 
   test("a double click on a note opens it; back is at the same place, and so is opening Kushi again", async () => {

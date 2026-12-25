@@ -9,7 +9,7 @@ export {
 export { compareNames, entriesIn, filesIn, folderAt, foldersIn, visibleTree } from "./file-tree.ts";
 export { type MoveDestination, moveDestinations } from "./move-destinations.ts";
 export { matchKey } from "./match-key.ts";
-export { newNotePath, untitledNotePath } from "./new-note.ts";
+export { type NewFileKind, newNotePath, untitledNotePath } from "./new-note.ts";
 export { imageMimeTypeOf, isImagePath } from "./image-file.ts";
 export {
   canOpen,

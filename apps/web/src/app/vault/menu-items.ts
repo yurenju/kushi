@@ -1,13 +1,16 @@
 import { shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { platform } from "../../editor/view/index.ts";
-import type { MenuGroup, MenuItem, MenuTarget } from "./entry-menu.tsx";
+import type { MenuGroup, MenuItem } from "../shell/point-menu.tsx";
+import type { MenuTarget } from "./entry-menu.tsx";
 import { type NewKeyPage, OFFLINE_NEW_KEY } from "./remote-status.ts";
 
 /** What the file tree does for the items of its menu, and what holds them back. */
 export type MenuActions = {
   /** Makes a note in `folder` (the root when undefined) and opens it, to be named. */
   readonly newNote: (folder: NotePath | undefined) => void;
+  /** Makes a canvas (白板) in `folder` (the root when undefined) and opens it; undefined on a phone, which only shows them. */
+  readonly newCanvas: ((folder: NotePath | undefined) => void) | undefined;
   /** Starts naming a new folder in `folder` (the root when undefined). */
   readonly newFolder: (folder: NotePath | undefined) => void;
   readonly rename: (path: NotePath) => void;
@@ -24,20 +27,22 @@ export type MenuActions = {
  * The groups of the file tree's menu for `target`, in their fixed order
  * (Menu in docs/design-system.md):
  *
- * - a folder: 新增筆記、新增目錄 / 改名、搬移到… / 刪除
+ * - a folder: 新增筆記、新增白板、新增目錄 / 改名、搬移到… / 刪除
  * - a file: 改名、搬移到… / 刪除
- * - the blank space (the root): 新增筆記、新增目錄
+ * - the blank space (the root): 新增筆記、新增白板、新增目錄
  * - and last, on a Kushi server, a folder's or file's integration key.
  *
  * Each item says itself whether it is off: renaming and moving are when
  * `renamingOff` says why, as offline; creating and deleting are not (ADR 0011).
  */
 export const menuGroups = (target: MenuTarget, actions: MenuActions): MenuGroup[] => {
+  const { newCanvas } = actions;
   const creating: MenuItem[] = [];
   if (target.kind !== "file") {
     const folder = target.kind === "folder" ? target.path : undefined;
     creating.push(
       { label: "新增筆記", choose: () => actions.newNote(folder) },
+      ...(newCanvas === undefined ? [] : [{ label: "新增白板", choose: () => newCanvas(folder) }]),
       { label: "新增目錄", choose: () => actions.newFolder(folder) },
     );
   }

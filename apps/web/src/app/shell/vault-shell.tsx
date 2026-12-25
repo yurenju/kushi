@@ -37,7 +37,7 @@ import {
 } from "../vault/import-progress.ts";
 import { createLeftListPlace } from "../vault/list-place.ts";
 import { MoveEntryDialog } from "../vault/move-dialog.tsx";
-import { useNewNote } from "../vault/new-note.ts";
+import { useNewCanvas, useNewNote } from "../vault/new-note.ts";
 import { NoteList } from "../vault/note-list.tsx";
 import { renamingOff, useRemoteStatus } from "../vault/remote-status.ts";
 import { useSaving } from "../vault/saving-context.ts";
@@ -303,6 +303,7 @@ export const VaultShell = (props: {
   /** 變成任務或改期…, while the caret is on a checkbox of the note open. */
   const lineTask = note === undefined ? undefined : openNotes.get(note)?.chooseTask();
   const makeNote = useNewNote(props.vault);
+  const makeCanvas = useNewCanvas(props.vault);
   const openToday = useOpenToday(clock);
   /**
    * 新增筆記, whichever note is open: on the folder page, in its folder;
@@ -311,13 +312,16 @@ export const VaultShell = (props: {
    * root while it is on the file tree, where the filter folder cannot be seen.
    */
   const showsList = phone || sidebarView === "notes";
-  const newNote = () => void makeNote(onFolderPage ? folder : showsList ? filterFolder : undefined);
+  const newIn = onFolderPage ? folder : showsList ? filterFolder : undefined;
+  const newNote = () => void makeNote(newIn);
   /** What each command does here; one left out cannot run now (commands.ts). */
   const actions: CommandActions = {
     // The phone layout has no sidebar.
     ...(phone ? {} : { toggleSidebar }),
     quickSwitcher: openSwitcher,
     newNote,
+    // A phone only shows canvases.
+    ...(phone ? {} : { newCanvas: () => void makeCanvas(newIn) }),
     // While tasks cannot be changed too: it says why.
     newTask: () => setAddingTask(true),
     today: () => leavePage(openToday),

@@ -352,7 +352,7 @@ const mismatches = await page.evaluate(() => globalThis.kushiDevEditor.check());
 - `toClient({ x, y })`：白板座標換成視窗座標，拿來給滑鼠用。
 - `rectOf(id)`：一張卡片或一個群組在視窗裡的矩形，不在畫面上也算得出來。
 
-`?fake-vault=ready` 的 `專案/Kushi/旅行計畫.canvas` 用到 JSON Canvas 1.0 的所有欄位，`白板.canvas` 是空的。`大白板/大白板.canvas` 是用固定種子產生的大白板（1,200 張筆記卡片、16 個群組、200 條連線，約 47,000 × 43,000），用來看縮放的三層和順不順。它和它的筆記由 `packages/core/src/core/canvas/big-canvas.ts` 的 `bigCanvas()` 產生，只有 `?fake-vault=ready` 和要它的測試才有，一般測試用的 `createSampleVault()` 沒有。
+`?fake-vault=ready` 的 `專案/Kushi/旅行計畫.canvas` 用到 JSON Canvas 1.0 的所有欄位，`白板.canvas` 是空的。`大白板/大白板.canvas` 是用固定種子產生的大白板（1,218 張筆記卡片、16 個群組（最大的一個有 175 張卡片）、210 條連線，約 47,000 × 43,000，檔案超過 226 KB），用來看縮放的三層和順不順。它和它的筆記由 `packages/core/src/core/canvas/big-canvas.ts` 的 `bigCanvas()` 產生，只有 `?fake-vault=ready` 和要它的測試才有，一般測試用的 `createSampleVault()` 沒有。
 
 ```js
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });

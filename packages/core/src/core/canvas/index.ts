@@ -52,6 +52,7 @@ export {
   type CanvasEvent,
   type CanvasKey,
   type CanvasState,
+  type EditingKey,
   type Gesture,
   type HeldKeys,
   isDragging,

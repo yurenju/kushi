@@ -86,6 +86,7 @@ export const FolderPageMenu = (props: {
     folder === undefined ? { kind: "root" } : { kind: "folder", path: folder },
     {
       newNote: props.onNewNote,
+      newCanvas: undefined,
       newFolder: () => page.current?.newFolder(),
       rename: () => page.current?.rename(),
       move: () => page.current?.move(),

@@ -41,7 +41,7 @@ import { adapterIn, vaultIn } from "../../adapters/remote-vault.ts";
 import { type Notices, showClosableWarning, useNotices } from "../notice/notices.ts";
 import { noteAddressNow } from "../shell/addresses.ts";
 import { shownName } from "./moving.ts";
-import type { OpenNote } from "./open-notes.ts";
+import type { OpenFile } from "./open-notes.ts";
 import { useRecorder } from "./recording.ts";
 import { useSaving } from "./saving-context.ts";
 import { useCapabilities, useVault } from "./vault-context.ts";
@@ -115,8 +115,8 @@ export type DeleteFileError = NotSaved | TrashFileError;
 type Deleting = {
   readonly vault: Vault;
   readonly trash: Trash;
-  /** The editor on the note at a path, if one is open. */
-  readonly editorAt: (path: NotePath) => OpenNote | undefined;
+  /** The note or the canvas open at a path, if one is. */
+  readonly editorAt: (path: NotePath) => OpenFile | undefined;
   /** Whether the note at a path was closed with changes that could not be written. */
   readonly closedUnwritten: (path: NotePath) => boolean;
   /** Called as each file goes to the trash, no text of it left in an editor. */
@@ -326,7 +326,7 @@ export const useDeleteEntry = (): ((
           return putting;
         },
       },
-      editorAt: openNotes.get,
+      editorAt: openNotes.fileAt,
       closedUnwritten: openNotes.hasUnwritten,
       // At once, not when a whole folder is done: nothing typed there is written any more.
       onDeleted: (file) => {
@@ -343,7 +343,7 @@ export const useDeleteEntry = (): ((
     if (deleted._tag === "Ok") {
       // A note of the folder gone outside before its turn: its page closes too, unless changes are left in it.
       const open = current();
-      const editor = open === undefined ? undefined : openNotes.get(open);
+      const editor = open === undefined ? undefined : openNotes.fileAt(open);
       if (open !== undefined && isWithin(open, path) && editor?.pending() !== true) {
         editor?.deleted();
         showNoNote();

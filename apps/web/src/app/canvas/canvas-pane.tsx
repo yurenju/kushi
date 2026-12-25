@@ -10,6 +10,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -26,6 +27,8 @@ import {
   type Card,
   cardName,
   type DetailLevel,
+  type EditingKey,
+  type Grip,
   isCard,
   nameSize,
   nextNode,
@@ -38,12 +41,20 @@ import { type CommandName, commandTitle, shortcutLabel } from "@kushi/core/core/
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { platform } from "../../editor/view/index.ts";
 import { MinusIcon, PlusIcon } from "../icons.tsx";
+import { useNotices } from "../notice/notices.ts";
+import {
+  type MenuItem,
+  type MenuPoint,
+  PointMenu,
+  useMenuOnRelease,
+} from "../shell/point-menu.tsx";
 import { useOfferCommands } from "../shell/commands.ts";
 import { leavePage } from "../shell/leave-page.ts";
 import { useComingBack } from "../vault/coming-back.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { useCapabilities, useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
+import { actionsFor, CanvasToolbar, onlyCard } from "./canvas-actions.tsx";
 import { CardBlocks, CardView, GroupNames, GroupView } from "./canvas-card.tsx";
 import { EdgesView } from "./canvas-edges.tsx";
 import {
@@ -53,6 +64,8 @@ import {
   isPressed,
   keyOf,
   type Modified,
+  onScrollbar,
+  useEditingKeys,
   nodeOf,
   scrollableAt,
   startsGesture,
@@ -61,7 +74,7 @@ import {
 } from "./canvas-input.ts";
 import { showPane } from "./canvas-on-screen.ts";
 import { CanvasReadsContext, createCanvasReads } from "./canvas-reads.ts";
-import { createCanvasStore } from "./canvas-store.ts";
+import type { CanvasSession } from "./canvas-session.ts";
 import { FindCard } from "./find-card.tsx";
 import { createDrawnPart, type DrawnPart } from "./drawn-part.ts";
 
@@ -74,9 +87,13 @@ const CanvasContents = memo(
     readonly canvas: Canvas;
     readonly part: DrawnPart;
     readonly selected: readonly string[];
+    /** The cards and groups being dragged. */
+    readonly dragged: readonly string[] | undefined;
     readonly detail: DetailLevel;
   }) => {
-    const { canvas, part, selected, detail } = props;
+    const { canvas, part, detail } = props;
+    const selected = useMemo(() => new Set(props.selected), [props.selected]);
+    const dragged = useMemo(() => new Set(props.dragged), [props.dragged]);
     // Lines lie on the groups at the bottom and under the cards.
     const under = useMemo(() => {
       const firstCard = canvas.nodes.findIndex(isCard);
@@ -88,11 +105,19 @@ const CanvasContents = memo(
           <CardView
             key={node.id}
             card={node}
-            selected={selected.includes(node.id)}
+            selected={selected.has(node.id)}
+            scrolls={selected.size === 1 && selected.has(node.id)}
+            dragged={dragged.has(node.id)}
             detail={detail}
           />
         ) : (
-          <GroupView key={node.id} group={node} label={detail !== "blocks"} />
+          <GroupView
+            key={node.id}
+            group={node}
+            selected={selected.has(node.id)}
+            dragged={dragged.has(node.id)}
+            label={detail !== "blocks"}
+          />
         ),
       );
     return (
@@ -106,6 +131,24 @@ const CanvasContents = memo(
     );
   },
 );
+
+/** The area being selected. */
+const Marquee = ({ state: { preview, view } }: { readonly state: CanvasState }) => {
+  if (preview?.area === undefined) return null;
+  const { x, y, width, height } = rectToScreen(view, preview.area);
+  return (
+    <div className="canvas-marquee" style={{ left: x, top: y, width, height }} aria-hidden="true" />
+  );
+};
+
+/** The border held, or one the mouse rests on that can be: the pointer says so. */
+const gripShown = ({ gesture, grip }: CanvasState): Grip | undefined => {
+  const drag = "press" in gesture ? gesture.press?.drag : undefined;
+  return drag?.kind === "resizing" ? drag.grip : grip;
+};
+
+/** The keys held for an action that is no key pressed. */
+const NOTHING_HELD: Modified = { metaKey: false, ctrlKey: false, shiftKey: false, altKey: false };
 
 /** The most a name takes across, as the styles have it, to keep it in the pane. */
 const TIP_WIDTH = 280;
@@ -146,36 +189,32 @@ const PAGE = 0.9;
 export const CanvasPane = (props: {
   /** What a screen reader calls it. */
   readonly name: string;
-  readonly canvas: Canvas;
-  /** Where the person last was on it. */
-  readonly place: View | undefined;
+  readonly session: CanvasSession;
   /** The view changed. */
   readonly onView: (view: View) => void;
-  /** Opens what a card shows, where Kushi can. */
-  readonly onOpen: (card: Card) => void;
+  /** How to open what a card shows; undefined where Kushi cannot. */
+  readonly opens: (card: Card) => (() => void) | undefined;
 }) => {
-  const { canvas, onView } = props;
+  const { session, onView } = props;
+  const { store } = session;
+  const notices = useNotices();
   const vault = useVault();
   const capabilities = useCapabilities();
   const listing = useVaultListing();
   const comingBack = useComingBack();
   const { clock, openNotes } = useSaving();
-  const [{ store, reads, partOf }] = useState(() => {
-    const opened = createCanvasStore(canvas, props.place);
-    return {
-      store: opened,
-      reads: createCanvasReads({
-        vault,
-        capabilities,
-        listing,
-        openNotes,
-        comingBack,
-        clock,
-        store: opened,
-      }),
-      partOf: createDrawnPart(),
-    };
-  });
+  const [{ reads, partOf }] = useState(() => ({
+    reads: createCanvasReads({
+      vault,
+      capabilities,
+      listing,
+      openNotes,
+      comingBack,
+      clock,
+      store,
+    }),
+    partOf: createDrawnPart(),
+  }));
   const state = useSyncExternalStore(store.subscribe, store.state);
   /** The card or the group with the keyboard focus. */
   const [focused, setFocused] = useState<string>();
@@ -198,18 +237,19 @@ export const CanvasPane = (props: {
     const resized = new ResizeObserver(measure);
     resized.observe(shown);
     const stopReading = reads.start();
-    const forget = showPane({ element: shown, store, drawing: reads.drawing });
+    const forget = showPane({
+      element: shown,
+      store,
+      drawing: reads.drawing,
+      unsaved: session.unsaved,
+    });
     return () => {
       stopReading();
       resized.disconnect();
       forget();
       store.stop();
     };
-  }, [store, reads]);
-
-  useEffect(() => {
-    if (store.state().canvas !== canvas) store.send({ type: "canvas", canvas });
-  }, [store, canvas]);
+  }, [store, reads, session]);
 
   // On its way the view is nowhere the person stopped.
   const { flight, size } = state;
@@ -240,7 +280,13 @@ export const CanvasPane = (props: {
     if (asks === undefined) return;
     if ("open" in asks) {
       const card = cardById(store.state().canvas, asks.open);
-      if (card !== undefined) props.onOpen(card);
+      if (card !== undefined) props.opens(card)?.();
+    } else if ("say" in asks) {
+      notices.show({
+        key: "canvas-cannot-undo",
+        tone: "info",
+        text: "這個白板在別的地方改過，之前的修改沒辦法復原了。",
+      });
     } else if ("scrollTo" in asks) {
       bodyOf(asks.scrollTo)?.scrollTo({ top: asks.top, behavior: "instant" });
     } else if ("scrollBy" in asks) {
@@ -297,8 +343,52 @@ export const CanvasPane = (props: {
   );
   const closeFind = useCallback(() => setFinding(false), []);
   const focusPane = useCallback(() => pane.current?.focus({ preventScroll: true }), []);
+
+  /** Undoes, removes and so on, with the focus back on the canvas when what had it is gone. */
+  const edit = useEffectEvent((key: EditingKey): boolean => {
+    if (store.state().allowed === "none") return false;
+    act(key, undefined, NOTHING_HELD);
+    if (document.activeElement === document.body || key === "remove") focusPane();
+    return true;
+  });
+  useEditingKeys(element?.closest(".canvas-page") ?? null, edit);
+  const canUndo = state.allowed !== "none" && (state.editing?.undos.length ?? 0) > 0;
+  const canRedo = state.allowed !== "none" && (state.editing?.redos.length ?? 0) > 0;
+  const canSelect = state.allowed !== "none" && hasNodes;
+  const canRemove = state.allowed !== "none" && state.selected.length > 0;
+  // An Effect Event is not to be passed on: the store is what the commands go to.
+  const runs = useRef<(key: EditingKey) => void>(() => undefined);
+  useEffect(() => {
+    runs.current = (key) => void edit(key);
+  }, []);
   useOfferCommands(
-    useMemo(() => (hasNodes ? { findCard: openFind } : undefined), [hasNodes, openFind]),
+    useMemo(() => {
+      const does = (key: EditingKey) => () => runs.current(key);
+      return {
+        ...(hasNodes ? { findCard: openFind } : {}),
+        ...(canUndo ? { undo: does("undo") } : {}),
+        ...(canRedo ? { redo: does("redo") } : {}),
+        ...(canSelect ? { selectAll: does("selectAll") } : {}),
+        ...(canRemove ? { removeFromCanvas: does("remove") } : {}),
+      };
+    }, [hasNodes, openFind, canUndo, canRedo, canSelect, canRemove]),
+  );
+  const selectedCard = onlyCard(state);
+  const actions = actionsFor(state, {
+    open: selectedCard && props.opens(selectedCard),
+    remove: () => {
+      act("remove", undefined, NOTHING_HELD);
+      focusPane();
+    },
+  });
+  const [menuAt, setMenuAt] = useState<MenuPoint>();
+  const onRelease = useMenuOnRelease();
+  const menuGroups = [...Map.groupBy(actions, ({ group }) => group).values()].map((group) =>
+    group.map(({ label, command, run }): MenuItem => ({
+      label,
+      shortcut: command && shortcutLabel(command, platform()),
+      choose: run,
+    })),
   );
   // Emptied elsewhere, there is nothing left to find.
   if (finding && !hasNodes) setFinding(false);
@@ -320,8 +410,11 @@ export const CanvasPane = (props: {
         tabIndex={0}
         data-gesture={gesture.kind}
         data-detail={state.detail}
+        data-allowed={state.allowed}
+        data-grip={gripShown(state)}
+        data-accepted={state.preview?.accepted}
         onPointerDown={(event) => {
-          if (!startsGesture(event)) return;
+          if (!startsGesture(event) || onScrollbar(event)) return;
           // From here on its events come here, wherever it goes, until it is let go or taken away.
           event.currentTarget.setPointerCapture(event.pointerId);
           store.send({
@@ -343,6 +436,17 @@ export const CanvasPane = (props: {
         onLostPointerCapture={(event) =>
           void store.send({ type: "cancel", pointer: event.pointerId })
         }
+        onContextMenu={(event) => {
+          const id = cardOf(event.target);
+          // On empty canvas, and where nothing is edited, it is the browser's.
+          if (id === undefined || state.allowed === "none") return;
+          event.preventDefault();
+          const { clientX: x, clientY: y } = event;
+          onRelease(event.buttons, () => {
+            if (!store.state().selected.includes(id)) store.send({ type: "select", ids: [id] });
+            setMenuAt({ x, y });
+          });
+        }}
         // The browser's own drag would take the pointer away.
         onDragStart={(event) => event.preventDefault()}
         onKeyDown={(event) => {
@@ -384,15 +488,19 @@ export const CanvasPane = (props: {
         >
           <CanvasReadsContext value={reads}>
             <CanvasContents
-              canvas={state.canvas}
+              canvas={state.shown}
               part={partOf(state, focused)}
               selected={state.selected}
+              dragged={state.preview?.ids}
               detail={state.detail}
             />
           </CanvasReadsContext>
         </div>
       </div>
+      <Marquee state={state} />
       <NameTip state={state} focused={focused} />
+      <CanvasToolbar state={state} actions={actions} />
+      <PointMenu at={menuAt} label="卡片" groups={menuGroups} onClose={focusPane} />
       {state.canvas.nodes.length === 0 && <p className="canvas-empty">這個白板還是空的。</p>}
       {finding && (
         <FindCard

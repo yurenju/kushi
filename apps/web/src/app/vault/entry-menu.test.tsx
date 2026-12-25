@@ -5,7 +5,8 @@ import { page, userEvent } from "vitest/browser";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import "../styles/tokens.css";
 import "../styles/shell.css";
-import { EntryMenu, type MenuAt, type MenuGroup, type MenuItem } from "./entry-menu.tsx";
+import type { MenuGroup, MenuItem } from "../shell/point-menu.tsx";
+import { EntryMenu, type MenuAt } from "./entry-menu.tsx";
 
 const unmounts: (() => void)[] = [];
 

@@ -388,6 +388,10 @@ export const CanvasPane = (props: {
   const writtenIn = written ?? labelled;
   const focus = useCanvasFocus(store, pane, writtenIn);
   const { focused, focusOn, focusPane } = focus;
+  /** A button outside the pane was pressed with a pointer: the keys are the canvas's again. */
+  const takeKeys = () => {
+    if (pane.current?.contains(document.activeElement) !== true) focusPane();
+  };
 
   /** Has the text of an edge or the name of a group written, with its box there and the focus in it within the press that asks for it. */
   const writeLabel = useCallback((id: string) => flushSync(() => writing.label(id)), [writing]);
@@ -792,9 +796,7 @@ export const CanvasPane = (props: {
         onChoose={selection.choose}
         onColor={selection.color}
         onArrows={selection.arrows}
-        onPressed={() => {
-          if (pane.current?.contains(document.activeElement) !== true) focusPane();
-        }}
+        onPressed={takeKeys}
       />
       {menu.menu}
       {state.shown.nodes.length === 0 && <p className="canvas-empty">這個白板還是空的。</p>}
@@ -820,7 +822,16 @@ export const CanvasPane = (props: {
           giveFocusBack={focusPane}
         />
       )}
-      <div className="canvas-zoom" role="toolbar" aria-label="縮放" onMouseDown={keepFocus}>
+      <div
+        className="canvas-zoom"
+        role="toolbar"
+        aria-label="縮放"
+        onMouseDown={keepFocus}
+        // With the keys the focus stays on the button; `detail` counts the clicks of a pointer.
+        onClick={({ detail }) => {
+          if (detail > 0) takeKeys();
+        }}
+      >
         <ZoomButton command="zoomOut" onPress={(event) => act("zoomOut", undefined, event)}>
           <MinusIcon />
         </ZoomButton>

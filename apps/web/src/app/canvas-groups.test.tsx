@@ -297,6 +297,17 @@ describe("colours", () => {
     expect(document.activeElement).toBe(button("紅色").element());
   });
 
+  test("a click on the zoom bar leaves the keys to the canvas too", async () => {
+    await open();
+    await click("丙");
+    await userEvent.click(button("縮小"));
+    await settled();
+    const zoomedOut = card("丙").rect;
+    await press("{ArrowRight}");
+    await expect.poll(() => card("丙").rect.x).toBeGreaterThan(zoomedOut.x + 10);
+    expect(card("丙").rect.y).toBeCloseTo(zoomedOut.y, 1);
+  });
+
   test("of several at once, one step; a colour of the file's own stays as it is until another is chosen", async () => {
     const app = await open();
     await click("丙");

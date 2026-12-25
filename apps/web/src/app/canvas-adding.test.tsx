@@ -3,14 +3,14 @@
 // by its file (docs/agents/testing.md). What the drag comes to in every case
 // is for adding.test.ts, in Node.
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
 import type { View } from "@kushi/core/core/canvas/index.ts";
 import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { SIZE_LIMITS } from "@kushi/core/sync/index.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { mouse } from "../editor/view/testing.ts";
+import { inChromium, mouse } from "../editor/view/testing.ts";
 import { solidPng } from "../editor/view/solid-png.ts";
 import { BOARD_PATH, middleOfRect, openCanvas, pane, vaultWith } from "./canvas-testing.ts";
 import { canvasSnapshot, settled, toClient } from "./canvas/snapshot.ts";
@@ -31,6 +31,13 @@ afterEach(() => {
 
 const BOARD = JSON.stringify({
   nodes: [{ id: "茶", type: "file", file: "茶.md", x: 0, y: 0, width: 200, height: 120 }],
+});
+const BOARD_WITH_EDGE = JSON.stringify({
+  nodes: [
+    { id: "茶", type: "file", file: "茶.md", x: 0, y: 0, width: 200, height: 120 },
+    { id: "杯", type: "text", text: "杯", x: 320, y: 0, width: 200, height: 120 },
+  ],
+  edges: [{ id: "茶杯", fromNode: "茶", fromSide: "right", toNode: "杯", toSide: "left" }],
 });
 const LINES = Array.from({ length: 60 }, (_, index) => `筆記 ${index + 10}.md`);
 /** Wider than high, and larger than a new card. */
@@ -223,6 +230,23 @@ describe("dragging from the sidebar", () => {
     await expect.poll(() => addressOf(router)).toBe("/n/筆記 10.md");
   });
 
+  test("the right button on the way opens nothing, and it goes on", async () => {
+    await open();
+    const from = onRow("茶.md");
+    const to = toClient({ x: 0, y: 300 });
+    await mouse.drag(from, to, {
+      before: async () => {
+        await mouse.downRight(to.x, to.y);
+        await mouse.upRight(to.x, to.y);
+        await settled();
+        expect(canvasSnapshot()).toMatchObject({ gesture: "adding", menu: undefined });
+      },
+    });
+    await settled();
+    expect(canvasSnapshot()).toMatchObject({ gesture: "idle", menu: undefined });
+    expect(canvasSnapshot().cards).toHaveLength(2);
+  });
+
   test("let go over the sidebar, or outside the window, it adds and opens nothing", async () => {
     const { router } = await open();
     const from = onRow("筆記 10.md");
@@ -396,7 +420,31 @@ describe("加入筆記…", () => {
     await menuAt({ x: 700, y: 300 });
     await userEvent.click(menuItem("加入筆記…"));
     await userEvent.keyboard("板");
-    expect(picker()).toMatchObject({ found: [], says: "沒有相符的筆記" });
+    expect(picker()).toMatchObject({ found: [], says: "沒有相符的筆記或檔案" });
+  });
+
+  test("an image, under the notes, by keys alone: as large as it asks for, one step", async () => {
+    const { vault, clock } = await openCanvas(
+      vaultWith(BOARD, { ...files, "杯子的歷史.md": "杯\n", "附件/杯.pdf": "x" }),
+      { place: VIEW },
+    );
+    await runInPalette("白板：加入筆記…");
+    await expect.element(pickerBox()).toHaveFocus();
+    await userEvent.keyboard("杯");
+    expect(picker().found.map(({ id }) => id)).toEqual(["杯子的歷史.md", "附件/杯.pdf", "杯.png"]);
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    await expect.poll(() => added().rect).toMatchObject({ width: 400, height: 200 });
+    const { pane: at, selected } = canvasSnapshot();
+    near(middleOfRect(added().rect), middleOfRect(at));
+    expect(selected).toEqual([added().id]);
+    expect(document.activeElement?.getAttribute("data-card")).toBe(added().id);
+    clock.advance(3000);
+    await expect
+      .poll(() => nodesOf(vault).at(-1))
+      .toMatchObject({ file: "杯.png", width: 400, height: 200 });
+    await userEvent.keyboard(command("z"));
+    expect(canvasSnapshot()).toMatchObject({ canUndo: false });
+    expect(canvasSnapshot().cards).toHaveLength(1);
   });
 
   test("by keys alone from 「＋ 加入」, in the middle, the next one beside it", async () => {
@@ -478,8 +526,8 @@ const screenshot = (width = 800, height = 400) =>
 const notices = () => textsOf(".notice");
 
 /** A vault that stores no file until `held` is resolved, as one on a slow server. */
-const slowVault = () => {
-  const vault = vaultWith(BOARD, files);
+const slowVault = (board = BOARD) => {
+  const vault = vaultWith(board, files);
   const held = Promise.withResolvers<void>();
   const create = vault.createFile;
   vi.spyOn(vault, "createFile").mockImplementation(async (...told) => {
@@ -487,6 +535,13 @@ const slowVault = () => {
     return create(...told);
   });
   return { vault, held };
+};
+
+/** Resolves once the image pasted is stored, listed and read, so nothing but the canvas keeps it from being put there. */
+const inFileTree = async (path: string) => {
+  await expect.poll(() => row(path)).toBeDefined();
+  await settled();
+  await settled();
 };
 
 describe("pasting an image", () => {
@@ -601,6 +656,65 @@ describe("pasting an image", () => {
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => canvasSnapshot().cards).toHaveLength(3);
     expect(canvasSnapshot().cards.map(({ name }) => name)).toContain("寫到一半");
+  });
+
+  test("waits for the name of a new group", async () => {
+    const { vault, held } = slowVault();
+    await openCanvas(vault, { place: VIEW });
+    pane().element().focus();
+    paste(screenshot());
+    await runInPalette("白板：新增群組");
+    await userEvent.keyboard("一");
+    held.resolve();
+    await inFileTree("圖/image.png");
+    await userEvent.keyboard("二{Backspace}三");
+    expect(canvasSnapshot().labelling?.text).toBe("一三");
+    expect(canvasSnapshot().cards).toHaveLength(1);
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => canvasSnapshot().cards).toHaveLength(2);
+    expect(canvasSnapshot().groups.map(({ name }) => name)).toEqual([
+      expect.stringContaining("一三"),
+    ]);
+  });
+
+  test("waits for the text of an edge", async () => {
+    const { vault, held } = slowVault(BOARD_WITH_EDGE);
+    await openCanvas(vault, { place: VIEW });
+    const { x, y } = toClient({ x: 260, y: 60 });
+    pane().element().focus();
+    paste(screenshot());
+    await mouse.click(x, y);
+    await mouse.click(x, y);
+    await userEvent.keyboard("路");
+    held.resolve();
+    await inFileTree("圖/image.png");
+    await userEvent.keyboard("上");
+    expect(canvasSnapshot().labelling?.text).toBe("路上");
+    expect(canvasSnapshot().cards).toHaveLength(2);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => canvasSnapshot().cards).toHaveLength(3);
+    expect(canvasSnapshot().edges.map(({ label }) => label)).toEqual(["路上"]);
+  });
+
+  test.runIf(inChromium)("leaves what is composed in a name as it is", async () => {
+    const { vault, held } = slowVault();
+    await openCanvas(vault, { place: VIEW });
+    pane().element().focus();
+    paste(screenshot());
+    await runInPalette("白板：新增群組");
+    await cdp().send("Input.imeSetComposition", {
+      text: "ㄓㄨˋ",
+      selectionStart: 3,
+      selectionEnd: 3,
+    });
+    held.resolve();
+    await inFileTree("圖/image.png");
+    expect(canvasSnapshot().labelling?.text).toBe("ㄓㄨˋ");
+    await cdp().send("Input.insertText", { text: "注" });
+    expect(canvasSnapshot().labelling?.text).toBe("注");
+    expect(canvasSnapshot().cards).toHaveLength(1);
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => canvasSnapshot().cards).toHaveLength(2);
   });
 
   test("in a text card, a search box, or of no image is not the canvas's", async () => {

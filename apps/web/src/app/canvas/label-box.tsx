@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef } from "react";
 import {
   type CanvasState,
+  centerOf,
   edgeById,
   type Labelling,
   nodeById,
@@ -50,7 +51,7 @@ export const LabelBox = (props: { readonly state: CanvasState; readonly writing:
     node === undefined
       ? placedEdges(shown).get(id)?.path.middle
       : detail === "blocks"
-        ? { x: node.rect.x + node.rect.width / 2, y: node.rect.y + node.rect.height / 2 }
+        ? centerOf(node.rect)
         : undefined;
   const at = middle ?? node?.rect;
   if (at === undefined) return null;

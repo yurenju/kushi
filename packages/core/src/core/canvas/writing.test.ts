@@ -258,6 +258,22 @@ describe("what goes on meanwhile", () => {
     expect(textOf(run(done, key("undo")), "n")).toBe("別處");
   });
 
+  test("a new card moved elsewhere, then emptied, is not kept; written in again, it is where it was moved", () => {
+    const added = run(start, add, typed("字"));
+    const now = fileOf(added)?.replace('"x":260', '"x":500') ?? "";
+    const emptied = run(added, elsewhere(now), typed(""));
+    expect(fileOf(emptied)).toBe(FILE);
+    expect(emptied.shown.nodes.at(-1)).toMatchObject({ id: "n", text: "", rect: { x: 500 } });
+    const done = run(emptied, finish);
+    expect(done.canvas.nodes.map(({ id }) => id)).toEqual(["a", "b", "f"]);
+    expect(done.selected).toEqual([]);
+    const back = run(done, key("undo"));
+    expect(back.asks).toBeUndefined();
+    expect(fileOf(back)).toBe(now);
+    const again = run(emptied, typed("二"), finish);
+    expect(again.canvas.nodes.at(-1)).toMatchObject({ id: "n", text: "二", rect: { x: 500 } });
+  });
+
   test("a file moved leaves it one step", () => {
     const movedTo = (file: string) => (file === "茶.md" ? "新/茶.md" : undefined);
     const done = run(writing, { type: "filesMoved", movedTo }, typed("一二"), finish);

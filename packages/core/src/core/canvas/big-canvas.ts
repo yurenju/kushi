@@ -11,7 +11,7 @@ export const BIG_CANVAS_FOLDER = "大白板";
 /** Where to put the canvas itself, so that it is found beside them. */
 export const BIG_CANVAS_PATH = `${BIG_CANVAS_FOLDER}/大白板.canvas`;
 
-export type BigCanvas = {
+type BigCanvas = {
   /** The text of the `.canvas` file. */
   readonly text: string;
   readonly notes: readonly { readonly path: string; readonly text: string }[];

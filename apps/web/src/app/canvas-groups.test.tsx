@@ -245,6 +245,25 @@ describe("the name of a group", () => {
   });
 });
 
+test("a name with a line break in it, which the box has no room for, stays unless typed in", async () => {
+  const text = BOARD.replace('"label":"第一區"', '"label":"第一\\n區"');
+  const app = await open(text);
+  const { x, y } = nameOf("區");
+  for (const leave of ["{Enter}", "{Escape}", "{Tab}"]) {
+    await mouse.click(x, y);
+    await mouse.click(x, y);
+    expect(canvasSnapshot().labelling?.text).toBe("第一區");
+    await press(leave);
+    expect(canvasSnapshot().labelling).toBeUndefined();
+  }
+  expect(canvasSnapshot()).toMatchObject({ unsaved: false, canUndo: false });
+  await inFile(app, text);
+  await mouse.click(x, y);
+  await mouse.click(x, y);
+  await press("{End}二{Enter}");
+  await inFile(app, text.replace("\\n區", "區二"));
+});
+
 test("removing a group leaves its cards", async () => {
   await open();
   const { x, y } = nameOf("區");
@@ -255,6 +274,29 @@ test("removing a group leaves its cards", async () => {
 });
 
 describe("colours", () => {
+  test("chosen with the mouse, the keys stay the canvas's; with the keys, the button's", async () => {
+    await open();
+    await click("丙");
+    const before = card("丙").rect;
+    const isAt = (x: number) =>
+      expect.poll(() => card("丙").rect).toEqual({ ...before, x: before.x + x });
+    await userEvent.click(button("綠色"));
+    await press("{ArrowRight}");
+    await isAt(20);
+    // The sidebar had the focus: from the canvas's toolbar it goes there.
+    page.getByRole("button", { name: "最近修改" }).element().focus();
+    await userEvent.click(button("青色"));
+    await press("{ArrowRight}");
+    await isAt(40);
+    // Tab comes to it after the last card.
+    document.querySelector<HTMLElement>('[data-card="丙"]')?.focus();
+    await press("{Tab}");
+    expect(document.activeElement).toBe(button("編輯").element());
+    await press("{Tab}{Tab}{Enter}");
+    expect(chosen(canvasSnapshot().toolbar?.colors)).toEqual(["紅色"]);
+    expect(document.activeElement).toBe(button("紅色").element());
+  });
+
   test("of several at once, one step; a colour of the file's own stays as it is until another is chosen", async () => {
     const app = await open();
     await click("丙");

@@ -4,8 +4,10 @@
  */
 import { useEffect, useEffectEvent, useRef } from "react";
 import {
+  ASIDE,
   canAdd,
   imageCardSize,
+  isWriting,
   newFileCard,
   placedAside,
   type Point,
@@ -16,7 +18,7 @@ import {
   isImagePath,
   type NotePath,
 } from "@kushi/core/core/vault/index.ts";
-import { sizeLabel } from "@kushi/core/sync/index.ts";
+import { SIZE_LIMITS, sizeLabel } from "@kushi/core/sync/index.ts";
 import { isOffline } from "../../adapters/remote-vault.ts";
 import { type Notices, showClosableWarning, useNotices } from "../notice/notices.ts";
 import { useImportRun } from "../vault/import-progress.ts";
@@ -30,9 +32,6 @@ import { isForCanvas } from "./canvas-input.ts";
 import type { CanvasStore } from "./canvas-store.ts";
 import { newId } from "./new-id.ts";
 import { pixelsOf } from "./picture.ts";
-
-/** How far each image of several is put from the one before, in canvas pixels. */
-const ASIDE = 20;
 
 /** What an image is called that came with no name for its kind. */
 const EXTENSIONS: ReadonlyMap<string, string> = new Map(
@@ -77,6 +76,14 @@ const failureText = (done: ImportDone, offline: boolean): string | undefined => 
     : "圖片存不進筆記庫，沒有貼上。";
 };
 
+/** Over the size limit there is no room for one more card: nothing is stored that could not be put there. */
+const showNoRoom = (notices: Notices) =>
+  showClosableWarning(
+    notices,
+    "canvas-paste-failed",
+    `這個白板超過 ${sizeLabel(SIZE_LIMITS.note)} 的上限，沒有貼上。移除一些卡片，或復原剛才的修改之後再貼一次。`,
+  );
+
 /** The images were stored, but there is no canvas to put them on any more: says where they are. */
 const showNotPlaced = (notices: Notices, paths: readonly NotePath[]) => {
   const key = "canvas-paste-not-placed";
@@ -93,8 +100,8 @@ const showNotPlaced = (notices: Notices, paths: readonly NotePath[]) => {
 const atRest = (store: CanvasStore, left: AbortSignal): Promise<void> =>
   new Promise((resolve) => {
     const check = () => {
-      const { gesture, writing } = store.state();
-      if (!left.aborted && (gesture.kind !== "idle" || writing !== undefined)) return;
+      const state = store.state();
+      if (!left.aborted && (state.gesture.kind !== "idle" || isWriting(state))) return;
       stop();
       resolve();
     };
@@ -189,7 +196,9 @@ export const usePasteImages = (options: {
     const images = Array.from(event.clipboardData?.files ?? []).flatMap(
       (file) => imageOf(file) ?? [],
     );
-    if (images.length === 0 || !canAdd(store.state())) return;
+    if (images.length === 0) return;
+    if (store.state().allowed === "less") showNoRoom(notices);
+    if (!canAdd(store.state())) return;
     event.preventDefault();
     const at = placeAt();
     before.current = before.current.then(() => paste(images, at, left));

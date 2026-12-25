@@ -348,6 +348,7 @@ type MouseAction = {
   readonly steps?: number;
   readonly dx?: number;
   readonly dy?: number;
+  readonly button?: "right";
   readonly modifiers?: readonly MouseModifier[];
   readonly keepsModifiers?: boolean;
 };
@@ -384,6 +385,10 @@ export const mouse = {
   /** Moves to the point and releases the left button, holding `modifiers`. */
   up: (x: number, y: number, modifiers: readonly MouseModifier[] = []) =>
     commands.mouse({ type: "up", x, y, modifiers }),
+  /** Moves to the point and presses the right button, whether the left one is down or not. */
+  downRight: (x: number, y: number) => commands.mouse({ type: "down", button: "right", x, y }),
+  /** Moves to the point and releases the right button. */
+  upRight: (x: number, y: number) => commands.mouse({ type: "up", button: "right", x, y }),
   /** Presses and releases the left button at the point, holding `modifiers`. */
   click: (x: number, y: number, modifiers: readonly MouseModifier[] = []) =>
     commands.mouse({ type: "click", x, y, modifiers }),

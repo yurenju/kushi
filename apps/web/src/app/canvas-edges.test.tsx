@@ -319,6 +319,30 @@ describe("the text of an edge", () => {
     expect(edge("甲乙").label).toBe("別處寫的");
   });
 
+  test("only typing changes it: a line ending the box writes another way stays", async () => {
+    const text = BOARD.replace('"toSide":"left"', '"toSide":"left","label":"一\\r\\n二\\r三"');
+    const app = await open(text);
+    await twice(onLine());
+    expect(canvasSnapshot().labelling?.text).toBe("一\n二\n三");
+    await press("{Escape}");
+    await twice(onLine());
+    await click("丙");
+    expect(canvasSnapshot()).toMatchObject({
+      labelling: undefined,
+      unsaved: false,
+      canUndo: false,
+    });
+    // Another there now, of which the box is told, is as little typed.
+    await twice(onLine());
+    const other = text.replace("三", "四");
+    app.vault.writeOutside(BOARD_PATH, other);
+    comeBack();
+    await expect.poll(() => canvasSnapshot().labelling?.text).toBe("一\n二\n四");
+    await press("{Enter}");
+    expect(canvasSnapshot()).toMatchObject({ unsaved: false, canUndo: false });
+    await inFile(app, other);
+  });
+
   test("the canvas left, what is typed is written", async () => {
     const { vault } = await open();
     await twice(onLine());

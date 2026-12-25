@@ -2,7 +2,7 @@
 // opens, and neither is ever merged into the other.
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { BIG_CANVAS_PATH, bigCanvas } from "@kushi/core/core/canvas/index.ts";
+import { BIG_CANVAS_PATH, bigCanvas, newFileCard } from "@kushi/core/core/canvas/index.ts";
 import { openForEditing, saveNote } from "@kushi/core/core/saving/index.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import type { Vault } from "@kushi/core/core/vault/index.ts";
@@ -128,6 +128,103 @@ describe("a canvas edited here", () => {
       .toBe(board("一").replace('"x":0', '"x":70'));
     expect(await app.filesOnServer()).toEqual([CANVAS]);
   });
+});
+
+describe("a note renamed on the other device", () => {
+  const TEA = notePath("札記/茶.md");
+  const RED = notePath("札記/紅茶.md");
+  /** 一 at `x`, and with `file` a card of that note. */
+  const withNote = (x: number, file?: string) =>
+    `{"nodes":[{"id":"一","type":"text","text":"一","x":${x},"y":0,"width":200,"height":100}` +
+    `${file === undefined ? "" : `,{"id":"茶","type":"file","file":"${file}","x":0,"y":200,"width":200,"height":100}`}],"edges":[]}`;
+  const openTea = async () => {
+    showFileTreeIn("日記本");
+    const app = await openWithPhone(
+      { [CANVAS]: withNote(0, TEA), [TEA]: "茶的內容\n" },
+      `/n/${CANVAS}`,
+      NOW,
+    );
+    await expect.element(pane()).toBeVisible();
+    await settled();
+    return app;
+  };
+  const names = () => canvasSnapshot().cards.map(({ name }) => name);
+  const undo = async () => {
+    pane().element().focus();
+    await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+    await settled();
+  };
+  const save = async ({ clock }: Awaited<ReturnType<typeof openTea>>) => {
+    clock.advance(3000);
+    await expect.poll(() => canvasSnapshot().unsaved).toBe(false);
+  };
+  const removeTea = async () => {
+    const { x, y } = middleOf("茶");
+    await mouse.click(x, y);
+    await userEvent.keyboard("{Delete}");
+    await settled();
+  };
+
+  test.for(["online", "offline"] as const)(
+    "with changes here not saved yet, %s: the card shows it, and all is still one canvas",
+    async (where) => {
+      const app = await openTea();
+      if (where === "offline") app.goOffline();
+      await drag("一", 60);
+      if (where === "offline") await save(app);
+      await app.renameThere(TEA, RED);
+      if (where === "offline") app.comeBack();
+      else await save(app);
+
+      await expect.poll(async () => (await app.onServer(CANVAS))?.text).toBe(withNote(60, RED));
+      await expect.poll(names).toEqual(["一", "紅茶"]);
+      await expect
+        .poll(() => canvasSnapshot().cards.map(({ content }) => content))
+        .not.toContain("missing");
+      expect(canvasSnapshot().unsaved).toBe(false);
+      // What was done here can still be undone, and is written over what is there now.
+      await undo();
+      await save(app);
+      await expect.poll(async () => (await app.onServer(CANVAS))?.text).toBe(withNote(0, RED));
+      expect(await app.filesOnServer()).toEqual([CANVAS, RED].toSorted());
+    },
+  );
+
+  test("read again, a new note at the old path is not taken for it", async () => {
+    const app = await openTea();
+    await drag("一", 60);
+    await app.renameThere(TEA, RED);
+    await save(app);
+    await expect.poll(names).toEqual(["一", "紅茶"]);
+    await app.changeThere(TEA, () => "新的\n");
+    paneOnScreen()?.store.send({
+      type: "edit",
+      edits: [{ type: "addNode", node: newFileCard("新", TEA, { x: 500, y: 100 }) }],
+    });
+    await save(app);
+    expect((await app.onServer(CANVAS))?.text).toContain(`"file":"${TEA}"`);
+  });
+
+  test.for([
+    ["the note", TEA, RED, "紅茶"],
+    ["its folder", notePath("札記"), notePath("筆記"), "茶"],
+  ] as const)(
+    "after its card was removed here, %s: undone, the card shows it where it is",
+    async ([, from, to, name]) => {
+      const app = await openTea();
+      await removeTea();
+      await save(app);
+      await app.renameThere(from, to);
+      const now = to === RED ? RED : notePath("筆記/茶.md");
+      await expect
+        .poll(() => document.querySelector(`[data-entry-path="${to}"]`) !== null)
+        .toBe(to !== RED);
+      await undo();
+      await expect.poll(names).toEqual(["一", name]);
+      await save(app);
+      expect((await app.onServer(CANVAS))?.text).toBe(withNote(0, now));
+    },
+  );
 });
 
 test("a note renamed on the server, on a canvas over the size limit: it is read again, with nothing to save", async () => {

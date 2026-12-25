@@ -21,10 +21,9 @@ import {
 import { match, unreachable } from "@kushi/core/lib/result/index.ts";
 import { failureOf, fileAt } from "@kushi/core/sync/diagnostics/index.ts";
 import { sizeLabel } from "@kushi/core/sync/index.ts";
-import { remoteOf } from "../../adapters/remote-vault.ts";
+import { isOffline, remoteOf } from "../../adapters/remote-vault.ts";
 import { useNotices } from "../notice/notices.ts";
-import { usePhoneLayout } from "../shell/phone-layout.ts";
-import { useTouchScreen } from "../shell/touch-screen.ts";
+import { useCanvasesOnlyShown } from "../shell/touch-screen.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
 import type { Startup } from "../startup.ts";
 import { afterPaint } from "../vault/after-paint.ts";
@@ -37,7 +36,6 @@ import { useSaving } from "../vault/saving-context.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { CanvasPathContext } from "./canvas-card.tsx";
-import { isOffline } from "../../adapters/remote-vault.ts";
 import { FindFileContext, onReadAgain, useCanvasFiles } from "./canvas-files.ts";
 import { CanvasPane } from "./canvas-pane.tsx";
 import { type CanvasServices, type CanvasSession, openCanvasFile } from "./canvas-session.ts";
@@ -77,7 +75,7 @@ const useCanvasServices = (): CanvasServices => {
       comingBack,
       recorder,
       openNotes,
-      relistVault: () => void listing.list(),
+      listing,
       written: (at, version, modifiedAt = clock.now().getTime()) =>
         listing.written(at, modifiedAt, version),
       leave: () => void router.navigate({ to: "/" }),
@@ -241,7 +239,7 @@ const OpenedCanvas = (props: {
 }) => {
   const { path, raw, session } = props;
   const { shows, over } = useSyncExternalStore(session.subscribe, session.status);
-  const onlyLooks = [usePhoneLayout(), useTouchScreen()].includes(true);
+  const onlyLooks = useCanvasesOnlyShown();
   // Before the first press.
   useLayoutEffect(() => session.editable(!onlyLooks), [session, onlyLooks]);
   switch (shows) {

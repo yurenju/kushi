@@ -5,6 +5,7 @@ import {
   type CanvasEditing,
   changedElsewhere,
   edited,
+  filesGoneFrom,
   filesMovedIn,
   startEditing,
   stepped,
@@ -118,4 +119,33 @@ test("files that move are named where they are, by what is undone too", () => {
   const removed = value(edited(start, [{ type: "removeNode", id: "a" }]));
   const moved = filesMovedIn(removed, (file) => (file === "想法.md" ? "舊/想法.md" : undefined));
   expect(text(value(stepped(moved, "undo")))).toContain('"file":"舊/想法.md"');
+});
+
+test("files that move and are named nowhere change nothing", () => {
+  const removed = value(edited(start, [{ type: "removeNode", id: "a" }]));
+  expect(filesMovedIn(removed, (file) => (file === "別的.md" ? "舊/別的.md" : undefined))).toBe(
+    removed,
+  );
+});
+
+describe("a file gone, nobody knows where to", () => {
+  const gone = (file: string) => file === "想法.md";
+  const removed = value(edited(start, [move("b", 300)]));
+  const steps = value(edited(removed, [{ type: "removeNode", id: "a" }]));
+  const after = value(edited(steps, [move("b", 400)]));
+
+  test("no step puts it back on the canvas, nor any before that", () => {
+    const now = filesGoneFrom(after, gone);
+    const back = value(stepped(now, "undo"));
+    expect(xOf(back, "b")).toBe(300);
+    expect(back.undos).toEqual([]);
+    expect(filesGoneFrom(after, () => false)).toBe(after);
+  });
+
+  test("a step that takes it off is still undone and done again", () => {
+    const undone = value(stepped(value(stepped(after, "undo")), "undo"));
+    const now = filesGoneFrom(undone, gone);
+    expect(now).toBe(undone);
+    expect(text(value(stepped(now, "redo")))).not.toContain("想法");
+  });
 });

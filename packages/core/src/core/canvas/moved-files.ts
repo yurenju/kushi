@@ -1,7 +1,7 @@
 /** The files of the vault a canvas (白板) names, and where they go when files move. */
 import type { VaultFiles } from "../links/index.ts";
 import { decodeUtf8Loosely } from "../../lib/utf8/index.ts";
-import { folderOf, nfc, type NotePath } from "../vault/index.ts";
+import { folderOf, isWithin, nfc, type NotePath } from "../vault/index.ts";
 import { parseCanvas } from "./canvas-file.ts";
 import { canvasTextAfterMove, type MovedTo } from "./canvas-document.ts";
 
@@ -11,7 +11,7 @@ export const vaultFileAt = (files: VaultFiles, file: string): NotePath | undefin
   files.linkIndex.byPath.get(nfc(file).toLowerCase());
 
 /** Files moving: the vault's files before, and each that moves, old path to new: one file, or all of a folder's. */
-export type FilesMoving = {
+type FilesMoving = {
   readonly before: VaultFiles;
   readonly moves: ReadonlyMap<NotePath, NotePath>;
 };
@@ -33,6 +33,22 @@ export const movedToBy = ({ before, moves }: FilesMoving): MovedTo => {
     return to;
   };
 };
+
+/**
+ * As `movedToBy`, for a move made elsewhere: of the file or the folder
+ * `from`, to `to`. `files` are the vault's as last listed, to find a path
+ * spelled in another case.
+ */
+export const movedToElsewhere =
+  (from: NotePath, to: NotePath, files: VaultFiles | undefined): MovedTo =>
+  (file) => {
+    if (isWithin(file, from)) return to + file.slice(from.length);
+    const found = files && vaultFileAt(files, file);
+    if (found === undefined || !isWithin(found, from)) return undefined;
+    // Of two whose paths differ only in case, the one spelled as written is meant.
+    if (files?.targets.some(({ path }) => path === file) === true) return undefined;
+    return to + found.slice(from.length);
+  };
 
 /** What JSON's escapes of one letter stand for, those of a line and the like as a space: no path has one. */
 const unescaped = (_: string, hex: string | undefined, letter: string): string => {

@@ -18,7 +18,7 @@ export const shownFolder = (path: NotePath): string => folderOf(path) ?? "/";
 /** The search over what Kushi can open of `files`, made once per listing. */
 const useNoteSearch = (files: VaultFiles | undefined) =>
   useMemo(
-    () => (files === undefined ? undefined : createLinkSearch(files, { openableOnly: true })),
+    () => (files === undefined ? undefined : createLinkSearch(files, { only: "openable" })),
     [files],
   );
 

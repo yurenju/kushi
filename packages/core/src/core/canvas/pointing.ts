@@ -15,7 +15,7 @@ import {
 import type { DetailLevel } from "./detail.ts";
 import { distanceToPath, sideMiddle } from "./edge-path.ts";
 import { centerOf, contains, distance, type Point, type Rect } from "./geometry.ts";
-import { cardAt, nodeById, placedEdges } from "./on-canvas.ts";
+import { cardAt, placedEdges } from "./on-canvas.ts";
 import { rectToScreen, toCanvas, toScreen, type View } from "./viewport.ts";
 
 /** How far outside a side its dot is, past where the border is held to resize, and how near to it is on it, in pixels on the screen. */
@@ -23,7 +23,7 @@ const DOT_OUT = 15;
 const DOT_REACH = 10;
 
 /** How near an edge is near enough, in pixels on the screen. */
-export const EDGE_REACH = 8;
+const EDGE_REACH = 8;
 
 /** An edge with its ends nearer than this is too small to be meant, as cards drawn as blocks would leave nothing around them. */
 const EDGE_LEAST = 16;
@@ -175,10 +175,3 @@ export const dropAt = (
     )
   );
 };
-
-/** Whether the canvas point `at` is in one of the groups `ids`. */
-export const isInGroup = (canvas: Canvas, ids: readonly string[], at: Point): boolean =>
-  ids.some((id) => {
-    const node = nodeById(canvas, id);
-    return node !== undefined && !isCard(node) && contains(node.rect, at);
-  });

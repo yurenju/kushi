@@ -14,8 +14,11 @@ import {
   documentAfterMove,
   documentText,
   isDragging,
+  isWriting,
   type MovedTo,
+  movedToElsewhere,
   openDocument,
+  vaultFileAt,
   type View,
 } from "@kushi/core/core/canvas/index.ts";
 import {
@@ -39,6 +42,7 @@ import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import { match, ok, panic, type Result, unreachable } from "@kushi/core/lib/result/index.ts";
 import type { Recorder } from "@kushi/core/sync/diagnostics/index.ts";
 import { exceededEditLimit, SIZE_LIMITS } from "@kushi/core/sync/index.ts";
+import { remoteOf } from "../../adapters/remote-vault.ts";
 import type { Notices } from "../notice/notices.ts";
 import type { ComingBack } from "../vault/coming-back.ts";
 import type { OpenCanvas, OpenNotes, Unwritten } from "../vault/open-notes.ts";
@@ -52,6 +56,7 @@ import {
   showSaveFailed,
   showTooLarge,
 } from "../vault/saving-file.ts";
+import type { VaultListing } from "../vault/vault-listing.ts";
 import { onReadAgain } from "./canvas-files.ts";
 import { type CanvasStore, createCanvasStore } from "./canvas-store.ts";
 import { type CardWriting, createCardWriting } from "./card-writing.ts";
@@ -68,8 +73,8 @@ export type CanvasServices = {
     OpenNotes,
     "addCanvas" | "keepUnwritten" | "forgetUnwritten" | "takeUnwritten"
   >;
-  /** Lists the vault again. */
-  readonly relistVault: () => void;
+  /** The vault as last listed (`VaultListing`). */
+  readonly listing: Pick<VaultListing, "files" | "provisional" | "subscribe" | "list">;
   /** The canvas at `path` was written as `version`, at `modifiedAt` when the vault said, or now. */
   readonly written: (path: NotePath, version: FileVersion, modifiedAt: number | undefined) => void;
   /** Leaves the canvas for the main area's 「從左邊選一篇筆記。」. */
@@ -79,7 +84,7 @@ export type CanvasServices = {
 };
 
 /** What there is to show of the canvas; the same object until it changes. */
-export type CanvasStatus = {
+type CanvasStatus = {
   /**
    * `gone`: no file is at its path, and nothing is left to put back there;
    * `unreadable`: what the file holds now is no canvas. Either way the
@@ -148,7 +153,9 @@ const sessionOf = (
   place: View | undefined,
   services: CanvasServices,
 ): CanvasSession => {
-  const { vault, clock, notices, recorder, openNotes, relistVault } = services;
+  const { vault, clock, notices, recorder, openNotes, listing } = services;
+  const remote = remoteOf(vault);
+  const relistVault = () => void listing.list();
   const store = createCanvasStore(opened, place);
   const writing = createCardWriting(store);
   /**
@@ -222,8 +229,45 @@ const sessionOf = (
     known = read.value;
     text = { of: known, is: now.text };
     store.send({ type: "canvas", canvas: known.canvas, document: known });
+    for (const movedTo of movesToCome.splice(0)) stepsFollow(movedTo);
     setStatus({ shows: "canvas", over: limitOf(now.text) });
   };
+
+  /** Moves made elsewhere of files the canvas names, until it is read again with where they went. */
+  const movesToCome: MovedTo[] = [];
+  /**
+   * What is undone puts nothing back by a path from before a move: at once
+   * where the canvas itself names nothing that moved. Where it does, it is
+   * read again for that, and until then what it was is what fits it; saved
+   * meanwhile, the server makes the move in it (`rewroteLinks`).
+   */
+  const stepsFollow = (movedTo: MovedTo) => {
+    if (known === undefined) return;
+    if (documentAfterMove(known, movedTo) === known) store.send({ type: "filesMoved", movedTo });
+    else movesToCome.push(movedTo);
+  };
+  const stopFollowing = remote?.watchMoves?.((from, to) =>
+    stepsFollow(movedToElsewhere(from, to, listing.files())),
+  );
+
+  /**
+   * A file gone from the vault may have been moved by another program, which
+   * tells nobody where to: what is undone would put it back by a stale path.
+   */
+  let filesBefore = listing.provisional() ? undefined : listing.files();
+  const stopListening = listing.subscribe(() => {
+    const [before, files] = [filesBefore, listing.files()];
+    if (listing.provisional() || files === undefined) return;
+    filesBefore = files;
+    if (before === undefined || known === undefined) return;
+    store.send({
+      type: "filesGone",
+      isGone: (file) =>
+        vaultFileAt(files, file) === undefined &&
+        vaultFileAt(before, file) !== undefined &&
+        movesToCome.every((movedTo) => movedTo(file) === undefined),
+    });
+  });
 
   const failed = () => {
     if (whereabouts === "dropped") return true;
@@ -324,6 +368,8 @@ const sessionOf = (
               relinked = undefined;
             }
             saved = written;
+            // A rename made elsewhere is in the file now, but not in what is here.
+            if (remote?.rewroteLinks?.(path, written.version) === true) checkLater = true;
             return true;
           },
           Merged: () => panic("nothing merges two versions of a canvas"),
@@ -406,7 +452,8 @@ const sessionOf = (
     const version = await vault.readVersion(before.path);
     if (late(before)) return;
     const same = version._tag === "Ok" && sameVersion(version.value, before.version);
-    if (same && status.shows === "canvas") return;
+    const lacks = remote?.rewroteLinks?.(before.path, before.version) === true;
+    if (same && !lacks && status.shows === "canvas") return;
     const read = await vault.readNote(before.path);
     if (late(before)) return;
     match(read, {
@@ -415,7 +462,10 @@ const sessionOf = (
         const now = openForEditing(before.path, value).saved;
         // Most likely what Kushi itself wrote.
         if (now.text === before.text && status.shows === "canvas") saved = now;
-        else showInstead(now);
+        else {
+          const writeOver = remote?.tookRewrites?.(now.path, now.version) ?? now.version;
+          showInstead({ ...now, version: writeOver });
+        }
       },
       Err: ({ error }) =>
         match(error, {
@@ -437,13 +487,25 @@ const sessionOf = (
   };
   const stopChecking = onReadAgain(vault, services.comingBack, check);
 
+  /** The document last found over the size limit here. */
+  let measured: CanvasDocument | undefined;
+  /**
+   * Cut down enough, all may be done again at once. What is typed is measured
+   * when it is saved and when the writing ends: that takes the whole text of
+   * a large canvas, too slow for each key.
+   */
+  const measure = () => {
+    if (!overLimit || known === measured || isWriting(store.state())) return;
+    measured = known;
+    if (limitOf(textNow()) === undefined) setOverLimit(false);
+  };
   const stopWatching = store.subscribe(() => {
     const now = store.state().editing?.document;
-    if (now === undefined || now === known) return;
-    known = now;
-    // Cut down enough, all may be done again at once.
-    if (overLimit && limitOf(textNow()) === undefined) setOverLimit(false);
-    autosave.changed();
+    if (now !== undefined && now !== known) {
+      known = now;
+      autosave.changed();
+    }
+    measure();
   });
 
   const openedCanvas: OpenCanvas = {
@@ -452,11 +514,18 @@ const sessionOf = (
         return "NotHeld";
       }
       const after = documentAfterMove(known, movedTo);
-      if (after === known) return "Unchanged";
+      if (after === known) {
+        // It names none of them, but what is undone may.
+        stepsFollow(movedTo);
+        return "Unchanged";
+      }
       const isSaved = !autosave.pending();
       const isOver = limitOf(documentText(after)) !== undefined;
       // Longer names alone take it over the limit: nobody here changed anything to make smaller.
-      if (isSaved && isOver) return "NotHeld";
+      if (isSaved && isOver) {
+        movesToCome.push(movedTo);
+        return "NotHeld";
+      }
       const onlyRelinks = isSaved || textNow() === relinked;
       store.send({ type: "filesMoved", movedTo });
       if (onlyRelinks) relinked = textNow();
@@ -512,6 +581,8 @@ const sessionOf = (
       removeOpen();
       stopChecking();
       stopWatching();
+      stopFollowing?.();
+      stopListening();
       keepForNext();
       void tracked.close();
     },

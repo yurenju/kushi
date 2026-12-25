@@ -5,11 +5,12 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { mouse } from "../editor/view/testing.ts";
+import { inChromium, mouse } from "../editor/view/testing.ts";
 import { BOARD_PATH, card, middleOf, openCanvas, pane, vaultWith } from "./canvas-testing.ts";
 import { canvasSnapshot, rectInClient, settled, toClient } from "./canvas/snapshot.ts";
 import {
   addressOf,
+  emulateTouchScreen,
   openCommandPalette,
   paletteRows,
   runInPalette,
@@ -177,6 +178,46 @@ describe("dragging with the mouse", () => {
     expect(canvasSnapshot()).toMatchObject({ canUndo: false, unsaved: false, selected: ["乙"] });
     clock.advance(60_000);
     expect(fileOf(vault)).toBe(BOARD);
+  });
+
+  test("the right button opens nothing on the way, and the drag goes on", async () => {
+    await open();
+    const { x, y } = by("甲", 60, 40);
+    const isGoingOn = async () => {
+      await settled();
+      expect(canvasSnapshot()).toMatchObject({ gesture: "moving", menu: undefined });
+    };
+    await mouse.drag(middleOf("甲"), by("甲", 100, 70), {
+      via: [{ x, y }],
+      before: async () => {
+        await mouse.downRight(x, y);
+        await isGoingOn();
+        await mouse.upRight(x, y);
+        await isGoingOn();
+      },
+    });
+    await settled();
+    expect(canvasSnapshot()).toMatchObject({ gesture: "idle", menu: undefined });
+    expect(placed("甲")).toMatchObject(rectInClient("甲"));
+    await press("{ControlOrMeta>}z{/ControlOrMeta}");
+    expect(canvasSnapshot().canUndo).toBe(false);
+  });
+
+  test("let go while the right button is still down, it is where it was let go", async () => {
+    await open();
+    const before = placed("甲");
+    const from = middleOf("甲");
+    const to = by("甲", 60, 40);
+    await mouse.down(from.x, from.y);
+    await mouse.move(to.x, to.y, 4);
+    await mouse.downRight(to.x, to.y);
+    await mouse.up(to.x, to.y);
+    await settled();
+    expect(canvasSnapshot().gesture).toBe("idle");
+    await mouse.upRight(to.x, to.y);
+    await settled();
+    expect(canvasSnapshot()).toMatchObject({ gesture: "idle", canUndo: true });
+    expect(placed("甲")).toEqual({ ...before, x: before.x + 60, y: before.y + 40 });
   });
 
   test("Esc calls off selecting an area, with Shift held until the end", async () => {
@@ -394,6 +435,24 @@ describe("a new canvas", () => {
     await runInPalette("新增白板");
     await expect.poll(() => addressOf(router)).toBe("/n/未命名 2.canvas");
   });
+
+  test.runIf(inChromium)(
+    "is not offered on a touch screen, however wide, as none is edited there",
+    async () => {
+      await emulateTouchScreen();
+      await open();
+      expect(canvasSnapshot().allowed).toBe("none");
+      await userEvent.click(page.getByRole("treeitem", { name: "札記" }), { button: "right" });
+      await expect.element(page.getByRole("menuitem", { name: "新增筆記" })).toBeVisible();
+      await expect
+        .element(page.getByRole("menuitem", { name: "新增白板" }))
+        .not.toBeInTheDocument();
+      await press("{Escape}");
+      await openCommandPalette();
+      await expect.poll(paletteRows).toContain("新增筆記");
+      expect(paletteRows()).not.toContain("新增白板");
+    },
+  );
 });
 
 describe("only looked at", () => {

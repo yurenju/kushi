@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { Vault } from "@kushi/core/core/vault/index.ts";
 import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
+import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import { mouse } from "../editor/view/testing.ts";
 import { BOARD_PATH, middleOf, openCanvas, vaultWith } from "./canvas-testing.ts";
@@ -289,6 +290,52 @@ describe("not written", () => {
     expect(file()).toContain('"x":50,');
     await expect.poll(() => canvasSnapshot().unsaved).toBe(false);
   });
+
+  /** A canvas as large as it may be, by a long text far away from 甲; opened, and made larger by moving 甲. */
+  const openOver = async () => {
+    const long = (text: string) =>
+      board(0).replace(
+        '"nodes":[',
+        `"nodes":[{"id":"長","type":"text","text":"${text}","x":9000,"y":0,"width":200,"height":120},`,
+      );
+    const room = LIMIT - encodeUtf8(long("")).byteLength;
+    const app = await open(long("a".repeat(room)));
+    await moveBy(50);
+    app.clock.advance(3000);
+    await expect.poll(() => canvasSnapshot().allowed).toBe("less");
+    return app;
+  };
+
+  test("over the limit an image is not pasted, and it says why", async () => {
+    const { vault, router } = await openOver();
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File(["x"], "a.png", { type: "image/png" }));
+    const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: clipboardData });
+    document.body.dispatchEvent(event);
+    await expect.element(page.getByText(/^這個白板超過 1.5 MB 的上限，沒有貼上。/)).toBeVisible();
+    await settled();
+    expect(canvasSnapshot().cards).toHaveLength(2);
+    expect((await vault.readBytes(notePath("圖/a.png")))._tag).toBe("Err");
+    expect(addressOf(router)).toBe(`/n/${BOARD_PATH}`);
+  });
+
+  test("over the limit, the canvas is measured once a card is written, not for each key", async () => {
+    const { clock, file } = await openOver();
+    const { x, y } = middleOf("甲");
+    await mouse.click(x, y);
+    await mouse.click(x, y);
+    await expect.poll(() => canvasSnapshot().writing).toBeDefined();
+    await userEvent.keyboard("更長了{Backspace}{Backspace}{Backspace}{Backspace}");
+    // Small enough again, which is not known yet.
+    expect(canvasSnapshot().allowed).toBe("less");
+    await userEvent.keyboard("{Escape}");
+    // At once, before it is saved.
+    await expect.poll(() => canvasSnapshot().allowed).toBe("all");
+    clock.advance(3000);
+    await expect.poll(() => file()).toContain('"id":"甲","type":"text","text":"","x":50,');
+    await expect.element(notSaved()).not.toBeInTheDocument();
+  });
 });
 
 const rename = async (row: string, to: string) => {
@@ -378,6 +425,48 @@ describe("a note on it renamed in Kushi while it can hold no change", () => {
     await expect.poll(() => file()).not.toContain("甲");
     expect(file()).toContain(`"file":"${RED}"`);
     expect(file(COPY_PATH)).toBeUndefined();
+  });
+});
+
+describe("a note whose card was taken off", () => {
+  const take = async (id: string) => {
+    const { x, y } = middleOf(id);
+    await mouse.click(x, y);
+    await userEvent.keyboard("{Delete}");
+    await settled();
+  };
+  const undo = async () => {
+    await userEvent.keyboard(withCommand("z"));
+    await settled();
+  };
+  const names = () => canvasSnapshot().cards.map(({ name }) => name);
+
+  test("renamed in Kushi since: undone, the card has it where it is", async () => {
+    const { vault, clock, file } = await open();
+    await take("茶");
+    await renameTea(vault);
+    document.querySelector<HTMLElement>(".canvas-pane")?.focus();
+    await undo();
+    await expect.poll(names).toEqual(["甲", "紅茶"]);
+    clock.advance(3000);
+    await expect.poll(() => file()).toBe(board(0, RED));
+  });
+
+  test("renamed by another program since: only what came after it can be undone", async () => {
+    const { vault, clock, file } = await open();
+    await take("茶");
+    await moveBy(50);
+    vault.deleteOutside("札記/茶.md");
+    vault.writeOutside(RED, "茶的內容\n");
+    comeBack();
+    await userEvent.click(page.getByRole("treeitem", { name: "札記" }));
+    await expect.element(page.getByRole("treeitem", { name: "紅茶" })).toBeVisible();
+    document.querySelector<HTMLElement>(".canvas-pane")?.focus();
+    await undo();
+    expect(canvasSnapshot()).toMatchObject({ canUndo: false, canRedo: true });
+    expect(names()).toEqual(["甲"]);
+    clock.advance(3000);
+    await expect.poll(() => file()).not.toContain("茶.md");
   });
 });
 

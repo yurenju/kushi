@@ -84,6 +84,11 @@ export const openWithPhone = async (
       : phone.write(file, bytes, there.version));
     if (written._tag === "Err") panic("the other device did not write", written.error);
   };
+  /** The other device renames the file or the folder at `from`, the server rewriting what names it. */
+  const renameThere = async (from: NotePath, to: NotePath) => {
+    const moved = await phone.move(from, to, { links: "rewrite" });
+    if (moved._tag === "Err") panic("the other device did not rename", moved.error);
+  };
   const filesOnServer = async () => {
     const listing = await phone.list();
     return listing._tag === "Ok"
@@ -99,6 +104,7 @@ export const openWithPhone = async (
     router,
     onServer,
     changeThere,
+    renameThere,
     filesOnServer,
     reads,
     writes,

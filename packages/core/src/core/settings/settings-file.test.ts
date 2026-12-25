@@ -4,6 +4,8 @@ import {
   changeDailyNotesFolder,
   changeDailyNotesSubfolders,
   changeDailyNotesTemplate,
+  changeTaskFoldersFolder,
+  changeTaskFoldersTemplate,
   emptySettingsFile,
   followMoves,
 } from "./settings.ts";
@@ -97,7 +99,46 @@ describe("the settings file", () => {
     });
   });
 
+  test("has where the folders of tasks go and what their notes start from, until they are let go of", () => {
+    expect(read(EXAMPLE).taskFolders).toMatchObject({ folder: undefined, template: undefined });
+    const into = changeTaskFoldersFolder(read(EXAMPLE), pathOf("專案"), at("10:00"));
+    const both = changeTaskFoldersTemplate(into, pathOf("範本/專案.md"), at("10:01"));
+    const text = writeSettingsFile(both);
+    expect(JSON.parse(text)).toEqual({
+      version: 1,
+      changedAt: "2026-12-23T10:01:00.000Z",
+      dailyNotes: { folder: "日記" },
+      taskFolders: { folder: "專案", template: "範本/專案.md" },
+    });
+    expect(read(text)).toEqual(both);
+    const none = changeTaskFoldersTemplate(
+      changeTaskFoldersFolder(both, undefined, at("11:00")),
+      undefined,
+      at("11:01"),
+    );
+    expect(JSON.parse(writeSettingsFile(none))).not.toHaveProperty("taskFolders");
+  });
+
   describe("follows what is moved", () => {
+    test("the folder and the template of the tasks' folders, with the daily notes', as one change", () => {
+      const tasks = changeTaskFoldersTemplate(
+        changeTaskFoldersFolder(read(EXAMPLE), pathOf("生活/專案"), at("09:01")),
+        pathOf("生活/範本/專案.md"),
+        at("09:02"),
+      );
+      const moved = followMoves(
+        tasks,
+        new Map([[pathOf("生活"), pathOf("封存/生活")]]),
+        at("10:00"),
+      );
+      expect(moved.taskFolders).toMatchObject({
+        folder: "封存/生活/專案",
+        template: "封存/生活/範本/專案.md",
+      });
+      expect(moved.dailyNotes.folder).toBe("日記");
+      expect(moved.changedAt).toBe("2026-12-23T10:00:00.000Z");
+    });
+
     const file = read(
       JSON.stringify({
         version: 1,
@@ -194,6 +235,11 @@ describe("the settings file", () => {
       "a template that is no path",
       '{"version":1,"changedAt":"2026-12-23T09:00:00Z","dailyNotes":{"template":["每日.md"]}}',
       { _tag: "Malformed", where: "dailyNotes.template" },
+    ],
+    [
+      "a folder of the tasks' that is no path",
+      '{"version":1,"changedAt":"2026-12-23T09:00:00Z","taskFolders":{"folder":"/"}}',
+      { _tag: "Malformed", where: "taskFolders.folder" },
     ],
     [
       "a rule for subfolders it does not know",

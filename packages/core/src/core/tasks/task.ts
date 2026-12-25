@@ -1,5 +1,6 @@
 import { LAST_MOMENT } from "../../lib/moment/index.ts";
 import { panic } from "../../lib/result/index.ts";
+import type { NotePath } from "../vault/note-path.ts";
 import type { Day } from "./days.ts";
 
 export type TaskStatus = "open" | "done" | "cancelled";
@@ -18,6 +19,12 @@ export type TaskValues = {
    * back. In a file, never one that would close a cycle (`settleParents`).
    */
   readonly parent: string | null;
+  /**
+   * The folder it is linked to (連結目錄), whose main note is its
+   * description; null for none. It may be of no folder in the vault, and
+   * two devices may have linked one folder to two tasks (`linkedTasksIn`).
+   */
+  readonly folder: NotePath | null;
   /** A deleted task stays in the file, and is shown nowhere. */
   readonly deleted: boolean;
 };
@@ -92,6 +99,7 @@ export const taskOf = (
     status = "open",
     day = null,
     parent = null,
+    folder = null,
     deleted = false,
   } = edits;
   if (title === undefined) return undefined;
@@ -102,6 +110,7 @@ export const taskOf = (
     status,
     day,
     parent,
+    folder,
     deleted,
     changes: inOrder,
     unknown,
@@ -253,7 +262,7 @@ export const addTask = (
 const differenceFrom = (
   file: TasksFile,
   task: Task,
-  { title, description: typed, status, day, parent, deleted }: TaskEdit,
+  { title, description: typed, status, day, parent, folder, deleted }: TaskEdit,
 ): TaskEdit => {
   const description = typed === undefined ? undefined : cleanDescription(typed);
   return {
@@ -266,6 +275,7 @@ const differenceFrom = (
     closesCycle(parentsOf(file), task.id, parent)
       ? {}
       : { parent }),
+    ...(folder === undefined || folder === task.folder ? {} : { folder }),
     ...(deleted === undefined || deleted === task.deleted ? {} : { deleted }),
   };
 };
@@ -279,8 +289,8 @@ const lastBefore = (file: TasksFile, task: Task, set: TaskEdit): TaskChange => {
 
 /**
  * `file` with the task `id` edited: the one way to change a title, a
- * description, a status, a day or a parent, to delete a task and to bring it
- * back. It adds one change with the values that are different, later than any
+ * description, a status, a day, a parent or a linked folder, to delete a task
+ * and to bring it back. It adds one change with the values that are different, later than any
  * the task has, and with a parent than any other task's (`lastBefore`), even
  * when the clock is behind; with none different, `file` itself. A parent that
  * is the task itself or one below it is left out.

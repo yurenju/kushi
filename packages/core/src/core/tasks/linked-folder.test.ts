@@ -1,0 +1,259 @@
+import { describe, expect, test } from "vitest";
+import { panic } from "../../lib/result/index.ts";
+import { type NotePath, parseNotePath } from "../vault/index.ts";
+import {
+  descriptionWithin,
+  folderNameFor,
+  isMainNoteName,
+  linkedTasksIn,
+  mainNotesIn,
+  otherFilesIn,
+  taskOfMainNote,
+  withDescription,
+} from "./linked-folder.ts";
+import { mergeTasks } from "./merge.ts";
+import {
+  addTask,
+  changeTask,
+  emptyTasksFile,
+  type TaskEdit,
+  taskOf,
+  type TasksFile,
+} from "./task.ts";
+import { parseTasksFile, writeTasksFile } from "./tasks-file.ts";
+import { asList, asRecord, read } from "./tasks-file-testing.ts";
+
+const pathOf = (raw: string): NotePath => {
+  const parsed = parseNotePath(raw);
+  return parsed._tag === "Ok" ? parsed.value : panic("not a path");
+};
+const at = (time: string) => new Date(`2026-12-23T${time}:00.000Z`);
+const edit = (file: TasksFile, id: string, set: TaskEdit, time: string, changeId = `at-${time}`) =>
+  changeTask(file, id, set, { at: at(time), changeId });
+const two = ["A", "B"].reduce(
+  (file, id) =>
+    addTask(file, { id, title: id, day: null }, { at: at("09:00"), changeId: `made-${id}` }),
+  emptyTasksFile,
+);
+const BALCONY = pathOf("專案/陽台種菜");
+const taskIn = (file: TasksFile, id: string) =>
+  file.tasks.find((task) => task.id === id) ?? panic(`no ${id}`);
+const linkedTo = (file: TasksFile, folder = BALCONY) =>
+  linkedTasksIn(file)
+    .linkedTo(folder)
+    .map(({ id }) => id);
+
+describe("a task's linked folder (連結目錄)", () => {
+  test("is one value of a change, with the description it takes over, until it is let go of", () => {
+    const written = edit(two, "A", { description: "先量長寬" }, "10:00");
+    const linked = edit(written, "A", { folder: BALCONY, description: "" }, "10:01");
+    expect(taskIn(linked, "A")).toMatchObject({ folder: BALCONY, description: "" });
+    expect(taskIn(linked, "A").changes.at(-1)?.set).toEqual({ folder: BALCONY, description: "" });
+    expect(edit(linked, "A", { folder: BALCONY }, "10:02")).toBe(linked);
+    expect(taskIn(edit(linked, "A", { folder: null }, "10:03"), "A").folder).toBeNull();
+  });
+
+  test("is written beside the changes only while there is one, and read back; the version stays", () => {
+    expect(writeTasksFile(two)).not.toContain("folder");
+    const text = writeTasksFile(edit(two, "A", { folder: BALCONY }, "10:00"));
+    const file = asRecord(JSON.parse(text));
+    expect(asRecord(asList(file["tasks"])[0])).toMatchObject({ folder: "專案/陽台種菜" });
+    expect(file["version"]).toBe(1);
+    expect(writeTasksFile(read(text))).toBe(text);
+  });
+
+  test.each([["../外面"], ["專案//陽台"], [""], [7], [{ path: "專案" }]])(
+    "%j, which is no path, links to nothing, keeps every task, and is written back",
+    (folder) => {
+      const text = JSON.stringify({
+        version: 1,
+        tasks: [
+          {
+            id: "t-1",
+            changes: [
+              { id: "c-1", at: "2026-12-23T09:00:00.000Z", set: { title: "甲", folder } },
+              { id: "c-2", at: "2026-12-23T09:01:00.000Z", set: { status: "done" } },
+            ],
+          },
+        ],
+      });
+      const file = parseTasksFile(text);
+      if (file._tag !== "Ok") throw new Error("not read");
+      expect(taskIn(file.value, "t-1")).toMatchObject({
+        title: "甲",
+        status: "done",
+        folder: null,
+      });
+      const [task] = asList(asRecord(JSON.parse(writeTasksFile(file.value)))["tasks"]);
+      expect(asList(asRecord(task)["changes"])[0]).toMatchObject({ set: { folder } });
+      expect(asRecord(task)).not.toHaveProperty("folder");
+    },
+  );
+});
+
+describe("the task of a folder", () => {
+  test("is the one linked to it; a deleted one, or one let go of, is not", () => {
+    const linked = edit(two, "A", { folder: BALCONY }, "10:00");
+    expect(linkedTo(linked)).toEqual(["A"]);
+    expect(linkedTo(linked, pathOf("專案"))).toEqual([]);
+    expect(linkedTo(edit(linked, "A", { status: "done" }, "10:01"))).toEqual(["A"]);
+    expect(linkedTo(edit(linked, "A", { deleted: true }, "10:01"))).toEqual([]);
+    expect(linkedTo(edit(linked, "A", { folder: null }, "10:01"))).toEqual([]);
+  });
+
+  test("of two linked to it apart, on every device the one linked first; the other after it", () => {
+    const here = edit(two, "A", { folder: BALCONY }, "10:05", "x");
+    const there = edit(two, "B", { folder: BALCONY }, "10:00", "y");
+    for (const file of [mergeTasks(here, there), mergeTasks(there, here)]) {
+      expect(linkedTo(file)).toEqual(["B", "A"]);
+      // Once the first lets go, it is the other's.
+      expect(linkedTo(edit(file, "B", { folder: null }, "11:00"))).toEqual(["A"]);
+      // Linked again, it comes last.
+      const again = edit(
+        edit(file, "B", { folder: null }, "11:00"),
+        "B",
+        { folder: BALCONY },
+        "11:01",
+      );
+      expect(linkedTo(again)).toEqual(["A", "B"]);
+    }
+  });
+
+  test("two linked at one moment by changes of one ID are told apart by their own", () => {
+    const linked = ["B", "A"].map(
+      (id) =>
+        taskOf(
+          id,
+          [
+            {
+              id: "c",
+              at: at("10:00").toISOString(),
+              set: { title: id, folder: BALCONY },
+              unknown: {},
+              unknownInSet: {},
+            },
+          ],
+          {},
+        ) ?? panic("no title"),
+    );
+    expect(linkedTo({ tasks: linked, unknown: {} })).toEqual(["A", "B"]);
+  });
+
+  test("is found however the path is composed", () => {
+    const linked = edit(two, "A", { folder: pathOf("Cafe\u0301") }, "10:00");
+    expect(linkedTo(linked, pathOf("Caf\u00e9"))).toEqual(["A"]);
+  });
+});
+
+describe("the main note (主筆記)", () => {
+  test.each([
+    ["README.md", true],
+    ["readme.md", true],
+    ["Readme.md", true],
+    ["README", false],
+    ["README.txt", false],
+    ["README 2.md", false],
+    ["我的README.md", false],
+  ])("%s: %s", (name, is) => {
+    expect(isMainNoteName(name)).toBe(is);
+  });
+
+  test("is right in its folder, as it is written there; README.md before another of them", () => {
+    const notes = mainNotesIn(
+      ["a/readme.md", "a/b/x.md", "a/c/README.md", "a/c/Readme.md", "a/d/e/README.md"].map(pathOf),
+    );
+    expect(["a", "a/b", "a/c", "a/d", "a/d/e"].map((folder) => notes.of(pathOf(folder)))).toEqual([
+      "a/readme.md",
+      undefined,
+      "a/c/README.md",
+      undefined,
+      "a/d/e/README.md",
+    ]);
+  });
+
+  test("is the first linked task's; another README, or note, is nobody's", () => {
+    const file = edit(two, "A", { folder: BALCONY }, "10:00");
+    const files = ["專案/陽台種菜/README.md", "專案/陽台種菜/readme.md"].map(pathOf);
+    const notes = mainNotesIn(files);
+    const idOf = (path: string) => taskOfMainNote(file, pathOf(path), notes)?.id;
+    expect(idOf("專案/陽台種菜/README.md")).toBe("A");
+    expect(idOf("專案/陽台種菜/readme.md")).toBeUndefined();
+    expect(idOf("專案/陽台種菜/日照紀錄.md")).toBeUndefined();
+    expect(idOf("專案/README.md")).toBeUndefined();
+    expect(idOf("README.md")).toBeUndefined();
+    // Not listed yet: just made.
+    expect(taskOfMainNote(file, pathOf("專案/陽台種菜/readme.md"), mainNotesIn([]))?.id).toBe("A");
+  });
+});
+
+describe("the description in the main note", () => {
+  test.each([
+    ["an empty note", "", "先量長寬\n"],
+    ["one of blank lines", "\n\n", "先量長寬\n"],
+    ["after a line with its end", "## 目標\n", "## 目標\n\n先量長寬\n"],
+    ["after one with none", "## 目標", "## 目標\n\n先量長寬\n"],
+    ["after a blank line", "## 目標\n\n", "## 目標\n\n先量長寬\n"],
+    ["after several", "## 目標\n\n\n", "## 目標\n\n\n先量長寬\n"],
+    ["with the note's own line ends", "a\r\n", "a\r\n\r\n先量長寬\r\n"],
+  ])("%s", (_, note, after) => {
+    expect(withDescription(note, "先量長寬")).toBe(after);
+    // What is there already is not put in again.
+    expect(withDescription(after, "先量長寬")).toBe(after);
+    expect(descriptionWithin(after, "先量長寬")).toBe(true);
+  });
+
+  test("of several lines, and none", () => {
+    expect(withDescription("a\r\n", "一\n二\n")).toBe("a\r\n\r\n一\r\n二\r\n");
+    expect(withDescription("a", "")).toBe("a");
+  });
+
+  test("is not taken to be there when the note only ends as it does", () => {
+    expect(descriptionWithin("記得先量長寬\n", "先量長寬")).toBe(false);
+    expect(withDescription("記得先量長寬\n", "先量長寬")).toBe("記得先量長寬\n\n先量長寬\n");
+  });
+});
+
+describe("the name of a new folder", () => {
+  test.each([
+    ["陽台種菜", "陽台種菜"],
+    ["買菜/煮飯: 週末?", "買菜煮飯 週末"],
+    ["..\\祕密", "祕密"],
+    ["句點結尾. ", "句點結尾"],
+    ["???", "未命名"],
+    ["a\u0000b\tc", "ab c"],
+  ])("%j: %j", (title, name) => {
+    expect(folderNameFor(title, [])).toBe(name);
+  });
+
+  test("taken, in any case or width, it gets the first number that is not", () => {
+    expect(folderNameFor("Garden", ["garden", "GARDEN 2", "Ｇarden 3"])).toBe("Garden 4");
+  });
+
+  test("a very long one is cut where every file system takes it, with its number", () => {
+    const name = folderNameFor("🌱".repeat(200), []);
+    expect(new TextEncoder().encode(name).length).toBeLessThanOrEqual(240);
+    expect(name.isWellFormed()).toBe(true);
+  });
+});
+
+test("the other files of the folder, at every depth, the last modified first", () => {
+  const file = (path: string, modifiedAt?: number) => ({
+    path: pathOf(path),
+    ...(modifiedAt === undefined ? {} : { modifiedAt }),
+  });
+  const files = [
+    file("專案/陽台種菜/README.md", 9),
+    file("專案/陽台種菜/舊.md"),
+    file("專案/陽台種菜/日照紀錄.md", 1),
+    file("專案/陽台種菜/圖/陽台.jpg", 3),
+    file("專案/陽台種菜/圖/README.md", 2),
+    file("專案/陽台種菜 2/別的.md", 8),
+    file("專案/.git/x", 9),
+  ];
+  expect(otherFilesIn(pathOf("專案/陽台種菜/README.md"), files).map(({ path }) => path)).toEqual([
+    "專案/陽台種菜/圖/陽台.jpg",
+    "專案/陽台種菜/圖/README.md",
+    "專案/陽台種菜/日照紀錄.md",
+    "專案/陽台種菜/舊.md",
+  ]);
+});

@@ -20,7 +20,7 @@ const at = fc
   .date({ min: new Date(2026, 0, 1), max: new Date(2027, 0, 1), noInvalidDate: true })
   .map((date) => date.toISOString());
 
-const setFields = ["title", "description", "status", "day", "parent", "deleted"] as const;
+const setFields = ["title", "description", "status", "day", "parent", "folder", "deleted"] as const;
 const change = fc
   .tuple(
     unknownFields("id", "at", "set", "by"),
@@ -32,6 +32,7 @@ const change = fc
         status,
         day,
         parent: fc.option(fc.constantFrom("t-0", "t-1", "t-2", "t-3", "t-gone"), { nil: null }),
+        folder: fc.option(fc.constantFrom("專案", "專案/陽台種菜"), { nil: null }),
         deleted: fc.boolean(),
       },
       { requiredKeys: ["title"] },
@@ -86,6 +87,7 @@ export const comparable = (text: string): unknown => {
         status: _s,
         day: _d,
         parent: _p,
+        folder: _f,
         deleted: _x,
         changes,
         ...rest

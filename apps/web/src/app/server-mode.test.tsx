@@ -174,7 +174,7 @@ describe("signing in to a Kushi server", () => {
     await expect.element(tree()).toBeVisible();
     await expect.element(row("a")).toBeVisible();
     await expect.element(row("日記")).toBeVisible();
-    expect(server.reads()).toEqual([]);
+    expect(server.reads().filter((path) => path.endsWith(".md"))).toEqual([]);
   });
 
   test("tasks are kept in the vault on the server, and one added on another device shows", async () => {
@@ -294,7 +294,9 @@ describe("a vault on a Kushi server", () => {
     await userEvent.click(row("a"));
     await expect.poll(editorText).toBe("# 甲\n");
     // Strict mode opens the note twice, so it may be read twice: only which notes counts.
-    expect([...new Set(server.reads())]).toEqual(["a.md"]);
+    expect(new Set(server.reads().filter((path) => path.endsWith(".md")))).toEqual(
+      new Set(["a.md"]),
+    );
   });
 
   test("writes an edit back to the server after typing stops", async () => {
@@ -355,8 +357,8 @@ describe("renaming on a Kushi server", () => {
     await expect.poll(() => textOn(server, "筆記庫", "a.md")).toBe("見 [[靈感]]\n");
     expect(await textOn(server, "筆記庫", "日記/b.md")).toBe("[說明](../靈感.md)\n");
     await expect.element(row("靈感")).toBeVisible();
-    // The settings are read: they may name what was renamed.
-    expect(server.reads().filter((path) => path !== ".kushi/settings.json")).toEqual([]);
+    // The settings and the tasks are read, which are no notes.
+    expect(server.reads().filter((path) => path.endsWith(".md"))).toEqual([]);
   });
 
   test("a note open while what it links to is renamed keeps its modification time, having had no edit of its own", async () => {

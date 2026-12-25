@@ -14,7 +14,7 @@ import type { AutosaveGroup } from "@kushi/core/core/saving/index.ts";
 import { err, gen, match, ok, type Result, unreachable } from "@kushi/core/lib/result/index.ts";
 import { afterPaint } from "../vault/after-paint.ts";
 import { CanvasPage } from "../canvas/canvas-page.tsx";
-import { useMainNoteOf } from "../tasks/main-note.ts";
+import { useMainNoteOf, useTabTitle } from "../tasks/main-note.ts";
 import { DayPage } from "../vault/day-page.tsx";
 import { type Moves, useMoves } from "../vault/moves.ts";
 import { NoNote, NotThere } from "../vault/no-note.tsx";
@@ -237,6 +237,7 @@ const NoteOrDay = (): ReactNode => {
   const path = named?._tag === "Ok" ? named.value : undefined;
   const dailyOf = useDailyNoteDay(path);
   const mainNoteOf = useMainNoteOf(path);
+  useTabTitle(path, mainNoteOf);
 
   if (day !== undefined && !isDay(day)) return <NoNote key={day}>找不到筆記</NoNote>;
   if (day === undefined && raw === undefined) return null;

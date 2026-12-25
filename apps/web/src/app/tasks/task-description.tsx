@@ -18,6 +18,7 @@ import { createLinkOpener } from "../vault/link-opener.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { DESCRIPTION_AT } from "./link-folder.ts";
+import { useMainNoteTitles } from "./main-note-titles.ts";
 import "../styles/tasks.css";
 
 /** What the place a description is in can ask of it. */
@@ -58,6 +59,7 @@ export const TaskDescription = (props: {
   const view = useRef<EditorView>(undefined);
   const vault = useVault();
   const listing = useVaultListing();
+  const mainNoteTitles = useMainNoteTitles();
   const notices = useNotices();
   const router = useRouter();
 
@@ -72,7 +74,7 @@ export const TaskDescription = (props: {
   // Before the panel or row it is in gives the focus to it.
   useLayoutEffect(() => {
     const element = host.current ?? panic("a description with nowhere to be");
-    const linkFiles = { current: listing.files, onChange: listing.subscribe };
+    const linkFiles = { current: mainNoteTitles.files, onChange: mainNoteTitles.subscribe };
     let closed = false;
     /** Opens the file at `to`, a word half composed in the text first. */
     const open = async (to: NotePath) => {
@@ -123,7 +125,7 @@ export const TaskDescription = (props: {
       mounted.destroy();
       view.current = undefined;
     };
-  }, [vault, listing, notices, router]);
+  }, [vault, listing, mainNoteTitles, notices, router]);
 
   useEffect(() => view.current?.setReadOnly(readOnly), [readOnly]);
 

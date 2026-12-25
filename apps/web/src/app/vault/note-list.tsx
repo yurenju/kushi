@@ -27,6 +27,7 @@ import {
   pathInside,
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
+import { useTitlesNow } from "../tasks/main-note-titles.ts";
 import { useNow } from "../shell/use-now.ts";
 import { DropLabel, useDropTarget } from "./drop-import.tsx";
 import { FilterChips } from "./filter-chips.tsx";
@@ -137,6 +138,8 @@ const Thumbnail = (props: { readonly path: NotePath }) => {
  */
 const NoteRow = memo(function NoteRow(props: {
   readonly path: NotePath;
+  /** The title of the task whose main note (主筆記) it is, said in place of its name. */
+  readonly taskTitle: string | undefined;
   readonly time: ListedNote["time"];
   readonly filterFolder: NotePath | undefined;
   readonly current: boolean;
@@ -157,7 +160,9 @@ const NoteRow = memo(function NoteRow(props: {
       tabIndex={props.tabStop ? 0 : -1}
       aria-current={props.current ? "page" : undefined}
     >
-      <span className="note-list-name">{withoutNoteExtension(nameOf(path))}</span>
+      <span className="note-list-name">
+        {props.taskTitle ?? withoutNoteExtension(nameOf(path))}
+      </span>
       <PreviewLine path={path} />
       <Thumbnail path={path} />
       <NoteWhere folder={folderFrom(path, props.filterFolder)} time={time} />
@@ -197,6 +202,7 @@ const Notes = (props: {
 }) => {
   const { groups, filterFolder, scroller, leftPlace } = props;
   const follow = useNearRows(scroller);
+  const titles = useTitlesNow();
   const { _splat: raw } = useParams({ strict: false });
   const current = notePathOf(raw ?? "");
   const paths = groups.flatMap((group) => group.notes.map((note) => note.path));
@@ -302,6 +308,7 @@ const Notes = (props: {
               <li key={note.path}>
                 <NoteRow
                   path={note.path}
+                  taskTitle={titles.get(note.path)}
                   time={note.time}
                   filterFolder={props.filterFolder}
                   current={note.path === current}

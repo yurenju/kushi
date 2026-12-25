@@ -327,6 +327,7 @@
 }
 
 .folder-page-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -338,7 +339,8 @@
   color: var(--ink);
   text-decoration: none;
 
-  &[href]:hover {
+  &[href]:hover,
+  &:has(> .folder-page-linked:hover) {
     background: var(--label);
   }
 
@@ -368,6 +370,37 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Its link takes the whole row but the task's box, which is over it. */
+.folder-page-linked {
+  flex: 0 1 auto;
+  color: inherit;
+  text-decoration: none;
+
+  &::after {
+    position: absolute;
+    inset: 0;
+    content: "";
+  }
+
+  &:focus-visible {
+    outline: none;
+
+    &::after {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: -2px;
+    }
+  }
+
+  & + .linked-task {
+    position: relative;
+    margin-inline-start: calc(-1 * var(--space-3));
+  }
+
+  & ~ svg {
+    margin-inline-start: auto;
+  }
 }
 
 /* Listed, but cannot be opened yet. */

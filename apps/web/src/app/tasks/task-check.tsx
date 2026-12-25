@@ -1,6 +1,7 @@
 import type { Task, TaskStatus } from "@kushi/core/core/tasks/index.ts";
 
-const STATUS_NAMES: Readonly<Record<TaskStatus, string>> = {
+/** What each status is called. */
+export const STATUS_NAMES: Readonly<Record<TaskStatus, string>> = {
   open: "未完成",
   done: "已完成",
   cancelled: "已取消",

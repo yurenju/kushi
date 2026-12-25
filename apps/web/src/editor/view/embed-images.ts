@@ -15,8 +15,15 @@ import type { Embed, ImageSize } from "@kushi/core/editor/core/index.ts";
 import type { LinkFiles } from "./link-suggestions.ts";
 import { embedOfFigure, FIGURE_CLASS } from "./render.ts";
 
+/** The image is on a server that cannot be reached now, and this device has not kept it. */
+export class ImageOffline {
+  readonly _tag = "ImageOffline";
+}
+
+export type ReadImageError = ReadBytesError | ImageOffline;
+
 /** Reads the bytes of a file of the vault, by its Note Path. */
-export type ReadImage = (path: NotePath) => AsyncResult<Uint8Array<ArrayBuffer>, ReadBytesError>;
+export type ReadImage = (path: NotePath) => AsyncResult<Uint8Array<ArrayBuffer>, ReadImageError>;
 
 /** What the editor needs to draw the images a note embeds. */
 export type ImageSource = {
@@ -25,6 +32,12 @@ export type ImageSource = {
   /** The vault's files, which destinations are resolved against. */
   readonly files: LinkFiles;
   readonly read: ReadImage;
+  /**
+   * Calls `retry` when an image that could not be read while offline may be
+   * there now. Returns a function that stops it. Without it, only the next
+   * listing reads one again.
+   */
+  readonly onRetry?: (retry: () => void) => () => void;
 };
 
 /** The box that stands in for an image the embed cannot show; its text says why. */
@@ -83,10 +96,11 @@ const sizeImage = (image: HTMLImageElement, embed: Embed) => {
 };
 
 /** Why a figure shows a box rather than its image. */
-type Failure = "missing" | "unloadable";
+type Failure = "missing" | "offline" | "unloadable";
 
 const FAILURE_TEXT: Readonly<Record<Failure, string>> = {
   missing: "找不到",
+  offline: "離線時無法顯示",
   unloadable: "無法載入",
 };
 
@@ -141,9 +155,10 @@ type Origin =
 /**
  * How far an image has come: `loading`; `drawn`, the image or a box saying
  * it cannot be loaded; `missing`, a box saying the file listed was not
- * there when read, which the next listing reads again.
+ * there when read, and `offline`, one saying it cannot be read offline, both
+ * of which are read again.
  */
-type ImagePhase = "loading" | "drawn" | "missing";
+type ImagePhase = "loading" | "drawn" | "missing" | "offline";
 
 /**
  * What a figure is drawn for. `waiting`: nothing yet, before the vault is
@@ -201,6 +216,7 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
           Err: ({ error }) =>
             match(error, {
               FileNotFound: () => ({ _tag: "Failed", failure: "missing" }),
+              ImageOffline: () => ({ _tag: "Failed", failure: "offline" }),
               VaultAccessFailed: () => ({ _tag: "Failed", failure: "unloadable" }),
             }),
         }),
@@ -257,8 +273,10 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
     };
     void acquire(origin).then(async (loaded) => {
       if (loaded._tag === "Failed") {
-        const phase = loaded.failure === "missing" ? "missing" : "drawn";
-        if (stillFor(phase)) showFailure(figure, embed, loaded.failure);
+        const { failure } = loaded;
+        if (stillFor(failure === "unloadable" ? "drawn" : failure)) {
+          showFailure(figure, embed, failure);
+        }
         return;
       }
       const image = new Image();
@@ -365,12 +383,15 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
   };
 
   /**
-   * The vault was listed again: look again for the files not found, not
-   * looked for yet, or found but gone when read.
+   * The vault was listed again, or its server can be reached again: look
+   * again for the files not found, not looked for yet, found but gone when
+   * read, or not to be read offline.
    */
-  const relisted = () => {
+  const lookAgain = () => {
     for (const [figure, state] of states) {
-      if (state._tag === "image" && state.phase !== "missing") continue;
+      if (state._tag === "image" && (state.phase === "loading" || state.phase === "drawn")) {
+        continue;
+      }
       states.delete(figure);
       // Every figure gone with this file lets go of it, so it is read afresh.
       if (state._tag === "image") release(state.key);
@@ -378,13 +399,15 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
     sync();
   };
 
-  const unsubscribe = source.files.onChange(relisted);
+  const unsubscribe = source.files.onChange(lookAgain);
+  const stopRetrying = source.onRetry?.(lookAgain);
   sync();
 
   return {
     sync,
     destroy: () => {
       unsubscribe();
+      stopRetrying?.();
       for (const state of states.values()) if (state._tag === "image") release(state.key);
       states.clear();
     },

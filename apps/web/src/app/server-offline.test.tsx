@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { attachmentDatabaseOf, clearAttachments } from "../adapters/attachment-cache.ts";
 import { fakeKushiServer, type FakeKushiServer } from "../adapters/fake-kushi-server.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { type SettingStore, withKushiServer } from "../adapters/kushi-server-source.ts";
@@ -62,7 +63,7 @@ type Device = { readonly settings: SettingStore; readonly cache: string };
 
 const newDevice = (): Device => {
   const cache = `kushi-cache-test-${crypto.randomUUID()}`;
-  caches.push(cache);
+  caches.push(cache, attachmentDatabaseOf(cache));
   return { settings: memorySettings(), cache };
 };
 
@@ -269,7 +270,7 @@ describe("a canvas on a Kushi server", () => {
     expect(read()).toEqual(["n0.md", "n0.svg", "n11.md", "n11.svg"]);
   });
 
-  test("opens offline once it was seen, its images coming back with the connection", async () => {
+  test("opens offline once it was seen, with its images; one not kept comes back with the connection", async () => {
     const server = fakeKushiServer({ vaults: withCanvas });
     const device = newDevice();
     await signIn(server, device, "/n/板.canvas");
@@ -279,6 +280,14 @@ describe("a canvas on a Kushi server", () => {
       ["picture", "shown"],
     ]);
     goOffline(server);
+    await comeBack(server, device, "/n/板.canvas");
+    await expect.element(pane).toBeVisible();
+    await expect.poll(contents).toEqual([
+      ["note", "shown"],
+      ["picture", "shown"],
+    ]);
+
+    await clearAttachments(attachmentDatabaseOf(device.cache));
     await comeBack(server, device, "/n/板.canvas");
     await expect.element(pane).toBeVisible();
     await expect.poll(contents).toEqual([
@@ -304,6 +313,45 @@ describe("a canvas on a Kushi server", () => {
     await expect.element(page.getByText("離線時只能打開在這台裝置看過的白板。")).toBeVisible();
     goOnline(server);
     await expect.element(pane).toBeVisible();
+  });
+});
+
+describe("the images of a note on a Kushi server, offline", () => {
+  const square = (size: number) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"/>`;
+  const withImages: Readonly<Record<string, MemoryServerSeed>> = {
+    日記本: {
+      files: {
+        "看過.md": "![[看過.svg]]\n",
+        "兩張.md": "![[看過.svg]]\n![[沒看過.svg]]\n",
+        "附件/看過.svg": square(9),
+        "附件/沒看過.svg": square(12),
+      },
+    },
+  };
+  /** What stands below each embed: the width of its image, or what its box says. */
+  const figures = () =>
+    Array.from(document.querySelectorAll(".kushi-figure"), (figure) => {
+      const image = figure.querySelector("img");
+      return image === null ? figure.textContent : image.naturalWidth;
+    });
+
+  test("one seen on this device shows; one never seen says why it does not, until the server is back", async () => {
+    const server = fakeKushiServer({ vaults: withImages });
+    const device = newDevice();
+    const { router } = await signIn(server, device, "/n/兩張.md");
+    await expect.poll(figures).toEqual([9, 12]);
+    // The browser cleared what was kept, and only one was seen since.
+    await clearAttachments(attachmentDatabaseOf(device.cache));
+    await router.navigate({ to: "/n/$", params: { _splat: "看過.md" } });
+    await expect.poll(figures).toEqual([9]);
+
+    goOffline(server);
+    await comeBack(server, device, "/n/兩張.md");
+    await expect.poll(figures).toEqual([9, "離線時無法顯示 沒看過.svg"]);
+
+    goOnline(server);
+    await expect.poll(figures).toEqual([9, 12]);
   });
 });
 

@@ -3,6 +3,7 @@
 // of first.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { attachmentDatabaseOf, indexedDbAttachmentCache } from "../adapters/attachment-cache.ts";
 import { fakeKushiServer, type FakeKushiServer } from "../adapters/fake-kushi-server.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { type SettingStore, withKushiServer } from "../adapters/kushi-server-source.ts";
@@ -38,7 +39,7 @@ const newDevice = (): Device => {
   const stored = new Map<string, string>();
   const cache = `sign-out-cache-${crypto.randomUUID()}`;
   const copies = `sign-out-copies-${crypto.randomUUID()}`;
-  databases.push(cache, copies);
+  databases.push(cache, attachmentDatabaseOf(cache), copies);
   return {
     stored,
     settings: {
@@ -154,6 +155,9 @@ describe("signing out", () => {
     await expect.poll(editorText).toBe("# 甲\n");
     await expect.poll(() => cacheOf(device).readNote(notePath("a.md"))).toBeDefined();
     await device.thumbnails.write("hash", { _tag: "None" });
+    const attachments = indexedDbAttachmentCache(attachmentDatabaseOf(device.cache));
+    await attachments.write("hash", new Uint8Array([1]));
+    expect(await attachments.read("hash")).toBeDefined();
     await router.navigate({ to: "/settings" });
 
     await userEvent.click(signOutButton());
@@ -165,6 +169,7 @@ describe("signing out", () => {
     expect(await cacheOf(device).readNote(notePath("a.md"))).toBeUndefined();
     expect(await cacheOf(device).readListing()).toBeUndefined();
     expect(await device.thumbnails.read("hash")).toBeUndefined();
+    expect(await attachments.read("hash")).toBeUndefined();
     expect([...device.stored]).toEqual(SIGNED_OUT);
     expect(localStorage.getItem("kushi-recent-notes:日記本")).toBeNull();
 

@@ -401,6 +401,9 @@ export const CanvasPane = (props: {
     })),
   );
 
+  // Emptied elsewhere, there is nothing left to find.
+  if (finding && !hasNodes) setFinding(false);
+
   /** Goes to what was found, a card selected, with the focus on it: Enter then opens it. */
   const goTo = (id: string) => {
     store.send({ type: "goTo", node: id, time: performance.now() });

@@ -7,6 +7,16 @@ import { type TaskListProps, TaskRow } from "./task-row.tsx";
 import { useTaskStore } from "./task-store.ts";
 import "../styles/tasks.css";
 
+const newSubtaskBoxId = (id: string): string => `new-subtask-${id}`;
+
+/** Has the box a new subtask of the task `id` is typed into go on from what is in it. */
+export const focusNewSubtask = (id: string): void => {
+  const box = document.getElementById(newSubtaskBoxId(id));
+  if (!(box instanceof HTMLInputElement)) return;
+  box.focus();
+  box.setSelectionRange(box.value.length, box.value.length);
+};
+
 /** What the subtasks of one task are shown with: `task`, whose they are, and the list they are all in. */
 type SubtasksOf = TaskListProps & {
   readonly task: Task;
@@ -30,7 +40,7 @@ export const SubtaskList = (
   },
 ) => {
   const { onEscape, listDay: _day, ...shown } = props;
-  const { task } = props;
+  const { task, editing } = props;
   const store = useTaskStore();
   const { newSubtasks } = store;
   const add = (title: string) => store.add(title, null, { parent: task.id }) !== undefined;
@@ -44,6 +54,11 @@ export const SubtaskList = (
           startsWith={newSubtasks.get(task.id)}
           onType={(title) => newSubtasks.set(task.id, title)}
           onAdd={add}
+          boxId={newSubtaskBoxId(task.id)}
+          onFocus={() => {
+            // Another may be the one edited, in a row under this.
+            if (editing.taskId === task.id) editing.onFocus("newSubtask");
+          }}
           onEscape={onEscape}
         />
       )}

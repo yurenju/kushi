@@ -15,7 +15,7 @@
 | daily note           | 每日筆記         | 日記               |
 | task                 | 任務             | 待辦、工作         |
 | main note            | 主筆記           |                    |
-| canvas               | 白板             | 畫布               |
+| canvas               | Canvas           | 白板、畫布         |
 | template             | 範本             | 模板               |
 | attachment           | 附件             |                    |
 | local copy           | 本機副本         |                    |
@@ -39,7 +39,7 @@ passkey、app、Obsidian、git 這類名稱照原樣。
 ## 標點
 
 - 全形標點，引號用「」，書名用《》，刪節號在按鈕和狀態裡用一個字元 …。
-- 中英之間不加空白，顯示時會自動留空隙。例外：`Kushi` 和數字前後照現有的寫法加一個空白（「這個版本的 Kushi」「還有 {count} 個」）；變數是文字時不加（「下載{language}」）。
+- 中英之間不加空白，顯示時會自動留空隙。例外：`Kushi` 和數字前後照現有的寫法加一個空白（「這個版本的 Kushi」「還有 {count} 個」），`Canvas` 和中文之間也加（「新增 Canvas」）；變數是文字時不加（「下載{language}」）。
 
 ## 單複數
 

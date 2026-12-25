@@ -15,7 +15,12 @@
 | 每日筆記         | daily note           |
 | 任務             | task                 |
 | 主筆記           | main note            |
-| 白板             | canvas               |
+| Canvas           | canvas               |
+| 連線             | connection           |
+| 子任務           | subtask              |
+| 任務過期         | overdue              |
+| 任務已取消       | Cancelled            |
+| 活動紀錄         | activity log         |
 | 範本             | template             |
 | 附件             | attachment           |
 | 本機副本         | local copy           |

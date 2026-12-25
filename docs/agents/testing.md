@@ -127,7 +127,7 @@ await renderApp("/settings");
 
 50ms 上限雖然只擋災難性的退步，量的仍是絕對毫秒：好幾個 agent 同時在一台機器上跑瀏覽器測試（load 6 到 10）時，它偶爾會紅，每次是不同的情境，同一份程式單獨跑又會通過（#139）。`pnpm check` 紅了應該代表程式真的壞了，所以時間關卡不放在 `pnpm check`，改由 `pnpm test:perf` 跑：Vitest 的 `perf` project 收 `apps/web/src/` 底下所有的 `*.perf.test.ts`，在瀏覽器裡跑，`node` 與 `browser` 兩個 project 都排除它們，`pnpm check` 只跑 `node`、`server`、`browser` 三個 project。之後在 app 裡新增的時間關卡只要把檔名取成 `*.perf.test.ts`，不必改設定或 check 腳本（放在別的套件就要先在 `scripts/test-projects.ts` 把它加進 `perf` project）。CI 在動到編輯器的 PR 上由 `perf-compare` workflow 跑 `pnpm test:perf`（見下面的「版本比較」）；Firefox job 跑的是 `browser` project，本來就不含時間關卡。跟機器無關的 DOM 改動數關卡留在 `pnpm check`。
 
-白板也照這個分法，用同一份大白板（`apps/web/src/app/canvas-testing.ts` 的 `openBigCanvas`）：`canvas.dom-changes.test.ts` 在大白板和只有同一個局部的小白板上移動、縮放一步，新增、移除、改動的卡片、群組與連線要完全相等，在 `pnpm check` 裡；`canvas.perf.test.ts` 量每一層的移動、縮放和換層，p95 小於 50ms，在 `pnpm test:perf` 裡。拖曳也在這兩份裡：拖一張時其他卡片的 DOM 不變；拖一張每次移動小於 50ms，一次拖一個群組的 175 張小於 100ms，選取它們拖或拖群組的名稱都一樣。拉連線時所有卡片、群組和連線的 DOM 都不變，放開只多一條；拉連線、滑鼠在上面移動（要找出指到哪一條線）每次小於 50ms。編輯文字卡片也是：從新增到結束，其他卡片的 DOM 不變；每打一個字小於 50ms。
+Canvas 也照這個分法，用同一份大型 Canvas（`apps/web/src/app/canvas-testing.ts` 的 `openBigCanvas`）：`canvas.dom-changes.test.ts` 在大型 Canvas 和只有同一個局部的小型 Canvas 上移動、縮放一步，新增、移除、改動的卡片、群組與連線要完全相等，在 `pnpm check` 裡；`canvas.perf.test.ts` 量每一層的移動、縮放和換層，p95 小於 50ms，在 `pnpm test:perf` 裡。拖曳也在這兩份裡：拖一張時其他卡片的 DOM 不變；拖一張每次移動小於 50ms，一次拖一個群組的 175 張小於 100ms，選取它們拖或拖群組的名稱都一樣。拉連線時所有卡片、群組和連線的 DOM 都不變，放開只多一條；拉連線、滑鼠在上面移動（要找出指到哪一條線）每次小於 50ms。編輯文字卡片也是：從新增到結束，其他卡片的 DOM 不變；每打一個字小於 50ms。
 
 長、短筆記的**時間比值**關卡延後到 #108：現在的編輯器每次輸入本來就有隨長度增加的工作（強制排版、對所有行的查詢），長短比已經在 2 倍左右，分不出現況和「每次重新解析整篇」這類退步，要等這些工作去掉後再上。
 
@@ -314,7 +314,7 @@ wait
 
 ### 用 `kushiDevEditor` 驗證編輯器
 
-`pnpm dev` 下，目前打開那則筆記的編輯器是 `globalThis.kushiDevEditor`，不用從 DOM 找編輯器。換一則筆記時它換成新的編輯器，離開筆記畫面（回到「從左邊選一篇筆記。」）時移除。白板上正在編輯文字卡片時，它是那張卡片的編輯器，每次輸入後的檢查也一樣會跑；`kushiDevCanvas.check()` 也會檢查它。有沒有 `?fake-vault` 都有，正式版沒有。它在 app 載入後另外載入（`import.meta.env.DEV` 下的動態 import），所以頁面剛打開時要先等它出現（下面例子裡的 `waitForFunction`）；在它載入前的輸入也不會跑增量檢查。它就是那個 `EditorView`（`text()`、`state()`、`composing()`、`settled()` 等），再加上兩個函式：
+`pnpm dev` 下，目前打開那則筆記的編輯器是 `globalThis.kushiDevEditor`，不用從 DOM 找編輯器。換一則筆記時它換成新的編輯器，離開筆記畫面（回到「從左邊選一篇筆記。」）時移除。Canvas 上正在編輯文字卡片時，它是那張卡片的編輯器，每次輸入後的檢查也一樣會跑；`kushiDevCanvas.check()` 也會檢查它。有沒有 `?fake-vault` 都有，正式版沒有。它在 app 載入後另外載入（`import.meta.env.DEV` 下的動態 import），所以頁面剛打開時要先等它出現（下面例子裡的 `waitForFunction`）；在它載入前的輸入也不會跑增量檢查。它就是那個 `EditorView`（`text()`、`state()`、`composing()`、`settled()` 等），再加上兩個函式：
 
 - `snapshot()`：`snapshotOf` 讀出的 snapshot，可以直接從 `page.evaluate` 傳回來。
 - `check()`：整篇的一致性檢查（`checkConsistency`），一致時是 `[]`。
@@ -360,18 +360,18 @@ const mismatches = await page.evaluate(() => globalThis.kushiDevEditor.check());
 
 `pnpm dev` 下另外還有增量檢查（incremental check）：app 給編輯器 `checkAfterInput` 選項（`snapshot.ts` 的 `logMismatches`），每次輸入處理完，就對改到的行、選取範圍與顯示原文的行跑一致性檢查，不一致時用 `console.error` 印出 `formatMismatches` 的訊息，編輯器照常運作。所以用 Playwright 操作時，順手收集 console 的 error（`page.on("console", …)`），有這則訊息就是畫面與模型不一致。它只看改到的行，沒改到的行壞了要靠 `check()` 才看得到。正式版不傳這個選項，也不 import 檢查模組；`scripts/verify-dist.ts` 會檢查正式版的 JavaScript 裡沒有這些程式。瀏覽器測試要打開它時，傳給 `mountForTest(text, { checkAfterInput: logMismatches })`。
 
-### 用 `kushiDevCanvas` 驗證白板
+### 用 `kushiDevCanvas` 驗證 Canvas
 
-`pnpm dev` 下，畫面上的白板是 `globalThis.kushiDevCanvas`，載入和移除的時機同 `kushiDevEditor`，正式版沒有。它只能讀，沒有會改變白板的函式；操作一律用真的滑鼠、手指和鍵盤（ADR 0022）。
+`pnpm dev` 下，畫面上的 Canvas 是 `globalThis.kushiDevCanvas`，載入和移除的時機同 `kushiDevEditor`，正式版沒有。它只能讀，沒有會改變 Canvas 的函式；操作一律用真的滑鼠、手指和鍵盤（ADR 0022）。
 
-- `snapshot()`：畫面上有什麼，從 DOM 讀：位置與比例、是否穩定、進行中的手勢，目前是哪一層（`detail`：`content`、`names` 或 `blocks`），看得到的卡片（`rect` 是視窗座標，還有是否選取、內容的狀態 `content`：`unread` 還沒要讀、`loading` 正在讀或畫、`shown`、`offline`、`missing`、`failed`，只顯示名稱時是 `named`）、群組、連線、群組名稱。縮到只剩色塊時，卡片在 `blocks`（位置和顏色從畫出來的形狀讀回來，不是抄模型，由它們認出是哪一張；種類和名稱是那張卡片的，`selected` 看外框），`cards` 只剩選取的和有焦點的；`nameTip` 是色塊旁邊顯示的名稱。編輯的狀態：`selected`（選取的 id，不在畫面上的也算）、`drag`（進行中的拖曳：`kind` 是 `moving`、`resizing`、`selecting`、`adding`、`connecting` 或 `reconnecting`，拖的 `ids`，預覽的 `rects` 和框選的 `area` 是白板座標，`target` 會放在哪個東西上，`accepted` 現在放開算不算數；拉連線或改接時 `line` 是畫出來的那條線，`path` 是它的路徑，`joins` 是會接上的 `node` 和 `side`）、`dots`（看得到的圓點和連線兩端：`of` 是哪個東西的，`which` 是 `top`、`right`、`bottom`、`left` 或 `from`、`to`，`at` 是視窗座標，從那裡拖）、`toolbar`（按鈕、位置，和 `colors`、`arrows` 的選項與選了哪個）、`menu`（右鍵選單的項目）、`menuChoices`（選單裡的顏色和箭頭）、`labelling`（正在寫的連線文字或群組名稱：`id`、框裡的 `text`，組字中的也算）、`allowed`（`all`、超過上限時的 `less`、只能看的 `none`）、`canUndo`、`canRedo`、`unsaved`（還有修改沒寫進檔案），以及 `writing`（正在編輯的文字卡片：`card` 是 id，`isNew` 是新增的、沒寫東西就不留下，`editor` 是它的編輯器的 snapshot，同 `kushiDevEditor.snapshot()`）。`find` 是找卡片：`open`、框裡的字 `query`、清單 `found`（由上到下，每項有卡片或群組的 `id`、`name`、寫在哪裡的 `where`）、Enter 會前往的 `current`（id，清單空的時候沒有），和清單下面那句話 `says`。可以直接從 `page.evaluate` 傳回來。
+- `snapshot()`：畫面上有什麼，從 DOM 讀：位置與比例、是否穩定、進行中的手勢，目前是哪一層（`detail`：`content`、`names` 或 `blocks`），看得到的卡片（`rect` 是視窗座標，還有是否選取、內容的狀態 `content`：`unread` 還沒要讀、`loading` 正在讀或畫、`shown`、`offline`、`missing`、`failed`，只顯示名稱時是 `named`）、群組、連線、群組名稱。縮到只剩色塊時，卡片在 `blocks`（位置和顏色從畫出來的形狀讀回來，不是抄模型，由它們認出是哪一張；種類和名稱是那張卡片的，`selected` 看外框），`cards` 只剩選取的和有焦點的；`nameTip` 是色塊旁邊顯示的名稱。編輯的狀態：`selected`（選取的 id，不在畫面上的也算）、`drag`（進行中的拖曳：`kind` 是 `moving`、`resizing`、`selecting`、`adding`、`connecting` 或 `reconnecting`，拖的 `ids`，預覽的 `rects` 和框選的 `area` 是 Canvas 座標，`target` 會放在哪個東西上，`accepted` 現在放開算不算數；拉連線或改接時 `line` 是畫出來的那條線，`path` 是它的路徑，`joins` 是會接上的 `node` 和 `side`）、`dots`（看得到的圓點和連線兩端：`of` 是哪個東西的，`which` 是 `top`、`right`、`bottom`、`left` 或 `from`、`to`，`at` 是視窗座標，從那裡拖）、`toolbar`（按鈕、位置，和 `colors`、`arrows` 的選項與選了哪個）、`menu`（右鍵選單的項目）、`menuChoices`（選單裡的顏色和箭頭）、`labelling`（正在寫的連線文字或群組名稱：`id`、框裡的 `text`，組字中的也算）、`allowed`（`all`、超過上限時的 `less`、只能看的 `none`）、`canUndo`、`canRedo`、`unsaved`（還有修改沒寫進檔案），以及 `writing`（正在編輯的文字卡片：`card` 是 id，`isNew` 是新增的、沒寫東西就不留下，`editor` 是它的編輯器的 snapshot，同 `kushiDevEditor.snapshot()`）。`find` 是找卡片：`open`、框裡的字 `query`、清單 `found`（由上到下，每項有卡片或群組的 `id`、`name`、寫在哪裡的 `where`）、Enter 會前往的 `current`（id，清單空的時候沒有），和清單下面那句話 `says`。可以直接從 `page.evaluate` 傳回來。
 - `check()`：畫面和模型的一致性檢查，一致時是 `[]`。連線比對畫面附近該有哪些、怎麼走、箭頭、文字、顏色和是否選取；圓點、拉到一半的線和正在寫的框也比對。找卡片開著時也檢查清單每一項的名稱和位置，以及選到的是哪一項。
 - `settled()`：動畫和重畫都做完時 resolve，不等檔案讀完。
-- `loaded(...ids)`：這些卡片在目前這一層該顯示的都顯示了（內嵌的圖片也算），或確定顯示不了時 resolve。筆記要等白板停下來才讀，由 app 的時鐘決定：瀏覽器測試用 `createManualClock` 時，移動之後要 `clock.advance(1000)` 才會讀。卡片不在畫面附近就沒有元素，會一直等。
-- `toClient({ x, y })`：白板座標換成視窗座標，拿來給滑鼠用。
+- `loaded(...ids)`：這些卡片在目前這一層該顯示的都顯示了（內嵌的圖片也算），或確定顯示不了時 resolve。筆記要等 Canvas 停下來才讀，由 app 的時鐘決定：瀏覽器測試用 `createManualClock` 時，移動之後要 `clock.advance(1000)` 才會讀。卡片不在畫面附近就沒有元素，會一直等。
+- `toClient({ x, y })`：Canvas 座標換成視窗座標，拿來給滑鼠用。
 - `rectOf(id)`：一張卡片或一個群組在視窗裡的矩形，不在畫面上也算得出來。
 
-`?fake-vault=ready` 的 `專案/Kushi/旅行計畫.canvas` 用到 JSON Canvas 1.0 的所有欄位，`白板.canvas` 是空的。`大白板/大白板.canvas` 是用固定種子產生的大白板（1,218 張筆記卡片、16 個群組（最大的一個有 175 張卡片）、210 條連線，約 47,000 × 43,000，檔案超過 226 KB），用來看縮放的三層和順不順。它和它的筆記由 `packages/core/src/core/canvas/big-canvas.ts` 的 `bigCanvas()` 產生，只有 `?fake-vault=ready` 和要它的測試才有，一般測試用的 `createSampleVault()` 沒有。
+`?fake-vault=ready` 的 `專案/Kushi/旅行計畫.canvas` 用到 JSON Canvas 1.0 的所有欄位，`白板.canvas` 是空的。`大白板/大白板.canvas` 是用固定種子產生的大型 Canvas（1,218 張筆記卡片、16 個群組（最大的一個有 175 張卡片）、210 條連線，約 47,000 × 43,000，檔案超過 226 KB），用來看縮放的三層和順不順。它和它的筆記由 `packages/core/src/core/canvas/big-canvas.ts` 的 `bigCanvas()` 產生，只有 `?fake-vault=ready` 和要它的測試才有，一般測試用的 `createSampleVault()` 沒有。
 
 ```js
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
@@ -385,7 +385,7 @@ await page.evaluate(() => globalThis.kushiDevCanvas.settled());
 const note = await page.evaluate(() => globalThis.kushiDevCanvas.rectOf("note"));
 await page.mouse.click(note.x + note.width / 2, note.y + note.height / 2);
 
-// 按住白板座標 (-100, 330) 的空白處，往右下拖。
+// 按住 Canvas 座標 (-100, 330) 的空白處，往右下拖。
 const from = await page.evaluate(() => globalThis.kushiDevCanvas.toClient({ x: -100, y: 330 }));
 await page.mouse.move(from.x, from.y);
 await page.mouse.down();
@@ -417,7 +417,7 @@ const mismatches = await page.evaluate(() => globalThis.kushiDevCanvas.check());
 
 瀏覽器測試用同一組函式，在 `apps/web/src/app/canvas/snapshot.ts`（`canvasSnapshot`、`settled`、`cardsLoaded`、`checkCanvas`、`toClient`、`rectInClient`）：操作用 `mouse`、手指用 `testing.tsx` 的 `touchDrag`、`touchPinch`、`touchTap`，斷言寫在快照上。拖曳用 `mouse.drag`（見下面）。一致性檢查不用自己呼叫：`unmountApps` 卸下畫面前會先檢查，不一致時那個測試失敗。手勢的規則先在 `packages/core/src/core/canvas/gestures.test.ts` 用事件序列測，瀏覽器測試只確認事件轉得對、畫面畫得對。
 
-**拖曳用真實滑鼠，不要 `dispatchEvent`。** 自己送的事件沒有指標捕捉、`pointercancel` 和瀏覽器的拖放，漏掉的正是會出錯的地方。用 `editor/view/testing.ts` 的 `mouse.drag(from, to, { via, steps, before, modifiers })`：在 `from` 按下，經過 `via` 到 `to`，每一段送 `steps` 次移動，執行 `before`，再放開。`modifiers` 從按下之前一直按到放開之後，和人的手一樣，所以 `before` 裡的按鍵也帶著它們：框選時按 Esc 其實是 Shift+Esc。位置從畫面拿（`rectInClient`、`toClient`），不要寫死像素。從側欄拖檔案到白板也一樣，起點是那一列（`[data-note-path]` 或 `[data-entry-path]`）的位置；`snapshot().drag.adds` 是拖的檔案和預覽在視窗裡的矩形。`before` 用來看拖到一半的樣子，或按 Esc 取消：
+**拖曳用真實滑鼠，不要 `dispatchEvent`。** 自己送的事件沒有指標捕捉、`pointercancel` 和瀏覽器的拖放，漏掉的正是會出錯的地方。用 `editor/view/testing.ts` 的 `mouse.drag(from, to, { via, steps, before, modifiers })`：在 `from` 按下，經過 `via` 到 `to`，每一段送 `steps` 次移動，執行 `before`，再放開。`modifiers` 從按下之前一直按到放開之後，和人的手一樣，所以 `before` 裡的按鍵也帶著它們：框選時按 Esc 其實是 Shift+Esc。位置從畫面拿（`rectInClient`、`toClient`），不要寫死像素。從側欄拖檔案到 Canvas 也一樣，起點是那一列（`[data-note-path]` 或 `[data-entry-path]`）的位置；`snapshot().drag.adds` 是拖的檔案和預覽在視窗裡的矩形。`before` 用來看拖到一半的樣子，或按 Esc 取消：
 
 ```ts
 await mouse.drag(middleOf("甲"), middleOf("乙"), {
@@ -433,7 +433,7 @@ await mouse.drag(corner, blank, { modifiers: ["Shift"] }); // 框選
 改到編輯器輸入、算繪、選取的熱路徑（hot path）時，push 前在自己的機器上跑一次 `pnpm test:perf` 與 `pnpm perf:compare`：前者確認每個情境仍在 50ms 上限內，後者確認沒有比錨點版本（anchor）慢。兩個指令分開跑，因為一個是絕對上限、一個是相對錨點，失敗時的處理不同。CI 跑的是同樣兩個指令。
 
 - **它做什麼**：把量測頁面（`apps/web/src/app/measurement/`，只放編輯器）分別從錨點 commit 與目前的工作目錄 build 出來，在同一個 headless Chromium 的兩個分頁裡，交錯量測核心情境（開頭打字、中間打字、組字結束、換行、貼上、`[[` 後打字），每個情境比較兩邊的中位數。任一情境超過錨點的 1.2 倍就失敗。兩邊在同一台機器、同一段時間量，機器快慢在比值裡抵消，所以任何機器都適用。本機約 20 秒，錨點的 build 會快取在 `node_modules/.cache/perf-compare/`。
-- **CI**：`.github/workflows/perf-compare.yml` 的 `perf-compare` job 在 PR 上先跑 `pnpm test:perf`，再跑 `pnpm perf:compare`，跟 `check` 平行。它只在 PR 改到編輯器或白板時跑：`apps/web/src/editor/`、它往下依賴的 `packages/core/src/`、量測頁面與 `apps/web/src/app/styles/`、`scripts/perf/`（含錨點檔）、`apps/web/vite.measurement.config.ts`、各套件的 `package.json`、`pnpm-lock.yaml`，以及這個 workflow 本身。其他 PR 不會跑它。
+- **CI**：`.github/workflows/perf-compare.yml` 的 `perf-compare` job 在 PR 上先跑 `pnpm test:perf`，再跑 `pnpm perf:compare`，跟 `check` 平行。它只在 PR 改到編輯器或 Canvas 時跑：`apps/web/src/editor/`、它往下依賴的 `packages/core/src/`、量測頁面與 `apps/web/src/app/styles/`、`scripts/perf/`（含錨點檔）、`apps/web/vite.measurement.config.ts`、各套件的 `package.json`、`pnpm-lock.yaml`，以及這個 workflow 本身。其他 PR 不會跑它。
 - **錨點**：`scripts/perf/anchor.txt` 裡的 commit hash。量測的是工作目錄，所以還沒 commit 的改動也算在內。
 - **失敗時**：失敗訊息列出每個情境兩邊的數字。先找出改動讓每次輸入多做了什麼，修好再跑。如果這個成本是刻意的（例如新功能本來就要多做事），就移動錨點。
 

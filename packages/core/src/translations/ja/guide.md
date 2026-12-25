@@ -14,7 +14,18 @@
 | 任務                       | task                | タスク                   |
 | 任務的目錄                 | task folder         | タスクのフォルダ         |
 | 主筆記                     | main note           | メインノート             |
-| 白板                       | canvas              | キャンバス               |
+| Canvas                     | canvas              | キャンバス               |
+| 卡片                       | card                | カード                   |
+| 群組                       | group               | グループ                 |
+| 連線                       | connection          | 接続線                   |
+| 子任務                     | subtask             | サブタスク               |
+| 任務過期                   | overdue             | 期限切れ                 |
+| 任務已取消（狀態）         | Cancelled           | キャンセル済み           |
+| 完成、未完成               | done、not done      | 完了、未完了             |
+| 連結目錄、取消連結目錄     | link、unlink folder | リンク、リンクを解除     |
+| 活動紀錄                   | activity log        | アクティビティログ       |
+| 垃圾桶                     | trash               | ゴミ箱                   |
+| 復原                       | undo                | 元に戻す                 |
 | 範本                       | template            | テンプレート             |
 | 附件                       | attachment          | 添付ファイル             |
 | 本機副本                   | local copy          | ローカルコピー           |

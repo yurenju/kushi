@@ -14,6 +14,7 @@ import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { kushiServerAdapter } from "../adapters/kushi-server-vault.ts";
 import { memoryCache } from "../adapters/local-cache.ts";
 import { renderApp } from "./testing.tsx";
+import { copyMark } from "./vault/file-names.ts";
 
 /** Opens the app at `path`, at `now`, on a Kushi server's vault that has `files`; the other device is "phone". */
 export const openWithPhone = async (
@@ -52,6 +53,7 @@ export const openWithPhone = async (
   const clock = createManualClock(now);
   const cache = memoryCache();
   const { vault, capabilities } = kushiServerAdapter("日記本", server, {
+    copyMark,
     cache,
     events,
     now: clock.now,
@@ -98,6 +100,8 @@ export const openWithPhone = async (
       : panic("the server does not list", listing.error);
   };
   return {
+    /** The server as the other device reaches it. */
+    phone,
     vault,
     cache,
     clock,

@@ -20,6 +20,7 @@ import {
   signInProgress,
   unmountApps,
 } from "./testing.tsx";
+import { copyMark } from "./vault/file-names.ts";
 
 /** The OPFS folders and IndexedDB caches the tests made, removed after each test. */
 const folders: string[] = [];
@@ -111,6 +112,7 @@ const visit = (
       device.memory,
     ),
     {
+      copyMark,
       appOrigin: APP_ORIGIN,
       fetch:
         options.requests === undefined

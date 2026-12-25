@@ -6,7 +6,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { stampOf } from "@kushi/core/core/saving/conflict-copy.ts";
 import { nameOf, type NotePath, type VaultEntry } from "@kushi/core/core/vault/index.ts";
 import { match, panic } from "@kushi/core/lib/result/index.ts";
 import { failureOf, folderAt } from "@kushi/core/sync/diagnostics/index.ts";
@@ -133,7 +132,7 @@ export const DropImport = (props: { readonly children: ReactNode }) => {
       await listing.list();
       importRun.set(undefined);
       notices.show(
-        importNotice(done, shownFolder(vault.name, target), stampOf(at), () =>
+        importNotice(done, shownFolder(vault.name, target), at, () =>
           notices.dismiss("import-done"),
         ),
       );

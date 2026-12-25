@@ -38,9 +38,12 @@ import {
   SyncToFolderFailed,
   type SyncToFolderOutcome,
 } from "./remote-vault.ts";
+import type { CopyMark } from "@kushi/core/core/saving/index.ts";
 
 export type LocalCopySourceOptions = {
   readonly settings: SettingStore;
+  /** What the names of conflict copies have after the note's, in the interface's language. */
+  readonly copyMark: CopyMark;
   /** Where the folder each vault syncs to is remembered. */
   readonly localCopies: LocalCopyMemory;
   /** Picks a folder on this computer; undefined where the browser has no picker. */
@@ -127,6 +130,7 @@ export const localCopySource = (options: LocalCopySourceOptions) => {
       name: vault.name,
       vaultId: vault.id,
       folder,
+      copyMark: options.copyMark,
       server: options.serverVault(server, vault),
       serverFor: (sync) => options.serverVault(server, vault, sync),
       log: options.syncLog(server, vault),

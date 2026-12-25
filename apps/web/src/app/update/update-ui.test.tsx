@@ -17,7 +17,8 @@ import { UpdaterContext } from "./update-context.ts";
 import { VersionPanel } from "./version-panel.tsx";
 import { VersionView } from "./version-view.tsx";
 import { showIn } from "../../lib/i18n/testing.ts";
-import { chineseShown } from "../language-testing.ts";
+import { otherLanguageIn } from "../language-testing.ts";
+import { showOnComputer, showOnPhone } from "../testing.tsx";
 
 const render = async (node: ReactNode): Promise<void> => {
   const container = document.createElement("div");
@@ -41,6 +42,28 @@ const setup = (
 };
 
 describe("UpdateBar", () => {
+  test("a message longer than a phone is wide wraps, and the button's word does not", async () => {
+    await showOnPhone(320);
+    await showIn("ja");
+    const { serviceWorker, updater } = setup();
+    await render(<UpdateBar updater={updater} />);
+    await act(async () => {
+      await updater.check();
+      serviceWorker.newVersionWaiting();
+    });
+
+    const linesOf = (text: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      return new Set(Array.from(range.getClientRects(), (line) => line.top)).size;
+    };
+    const update = page.getByRole("button", { name: "更新", exact: true });
+    await expect.element(update).toBeVisible();
+    expect(linesOf(page.getByText(/^新しいバージョン/u).element())).toBe(2);
+    expect(linesOf(update.element())).toBe(1);
+    await showOnComputer();
+  });
+
   test("stays empty while no new version is ready", async () => {
     const { updater } = setup();
     await render(<UpdateBar updater={updater} />);
@@ -229,8 +252,8 @@ describe("in the other languages", () => {
     await expect.element(page.getByText(said.running)).toBeVisible();
     await expect.element(page.getByText(said.latest)).toBeVisible();
     await expect.element(page.getByRole("button", { name: said.check })).toBeVisible();
-    expect(await chineseShown(said.language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
     await page.getByRole("button", { name: said.reset }).click();
-    expect(await chineseShown(said.language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
   });
 });

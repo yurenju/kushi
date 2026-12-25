@@ -320,19 +320,21 @@ describe("the name of a new folder", () => {
     ["???", "未命名"],
     ["a\u0000b\tc", "ab c"],
   ])("%j: %j", (title, name) => {
-    expect(folderNameFor(title, [])).toBe(name);
+    expect(folderNameFor(title, [], "未命名")).toBe(name);
   });
 
   test("without what would end or cut a link to a note in it", () => {
-    expect(folderNameFor("修好 #123 [急] a^b", [])).toBe("修好 123 急 ab");
+    expect(folderNameFor("修好 #123 [急] a^b", [], "未命名")).toBe("修好 123 急 ab");
   });
 
   test("taken, in any case or width, it gets the first number that is not", () => {
-    expect(folderNameFor("Garden", ["garden", "GARDEN 2", "Ｇarden 3"])).toBe("Garden 4");
+    expect(folderNameFor("Garden", ["garden", "GARDEN 2", "Ｇarden 3"], "未命名")).toBe("Garden 4");
   });
 
   test("a very long one is cut where every file system takes it, with its number", () => {
-    expect(folderNameFor("🌱".repeat(200), ["🌱".repeat(60)])).toBe(`${"🌱".repeat(60)} 2`);
+    expect(folderNameFor("🌱".repeat(200), ["🌱".repeat(60)], "未命名")).toBe(
+      `${"🌱".repeat(60)} 2`,
+    );
   });
 });
 

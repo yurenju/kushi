@@ -6,31 +6,32 @@
 
 名稱照 `GLOSSARY.md` 每個詞條的英文，句子裡用小寫。常用的：
 
-| 中文             | 英文                 |
-| ---------------- | -------------------- |
-| 筆記             | note                 |
-| 筆記庫           | vault                |
-| 目錄             | folder               |
-| 子目錄           | subfolder            |
-| 每日筆記         | daily note           |
-| 任務             | task                 |
-| 主筆記           | main note            |
-| Canvas           | canvas               |
-| 連線             | connection           |
-| 子任務           | subtask              |
-| 任務過期         | overdue              |
-| 任務已取消       | Cancelled            |
-| 活動紀錄         | activity log         |
-| 範本             | template             |
-| 附件             | attachment           |
-| 本機副本         | local copy           |
-| 衝突副本         | conflict copy        |
-| 整合金鑰         | integration key      |
-| 離線存取         | offline access       |
-| 裝置             | device               |
-| 匯入             | import               |
-| 登入、登出       | sign in、sign out    |
-| 改名、搬移、刪除 | rename、move、delete |
+| 中文                 | 英文                      |
+| -------------------- | ------------------------- |
+| 筆記                 | note                      |
+| 筆記庫               | vault                     |
+| 目錄                 | folder                    |
+| 子目錄               | subfolder                 |
+| 每日筆記             | daily note                |
+| 任務                 | task                      |
+| 主筆記               | main note                 |
+| Canvas               | canvas                    |
+| 連線                 | connection                |
+| 子任務               | subtask                   |
+| 任務過期             | overdue                   |
+| 任務已取消           | Cancelled                 |
+| 活動紀錄             | activity log              |
+| 範本                 | template                  |
+| 附件                 | attachment                |
+| 本機副本             | local copy                |
+| 衝突副本             | conflict copy             |
+| 還沒取名的檔案、目錄 | Untitled、Untitled folder |
+| 整合金鑰             | integration key           |
+| 離線存取             | offline access            |
+| 裝置                 | device                    |
+| 匯入                 | import                    |
+| 登入、登出           | sign in、sign out         |
+| 改名、搬移、刪除     | rename、move、delete      |
 
 ## 語氣
 

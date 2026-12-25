@@ -28,6 +28,7 @@ import {
   sentChangesText,
 } from "./sent-changes.ts";
 import { learnFrom, syncFiles } from "./sync-files.ts";
+import { copyMark } from "../core/saving/copy-mark-testing.ts";
 
 /** Where Kushi puts the file at `raw` when it is deleted. */
 const inTrash = (raw: string) => notePath(`.trash/${raw}`);
@@ -772,7 +773,14 @@ describe("what this device sent before, that no sync state holds", () => {
     const sent = noSentChanges();
     const offline = { ...world.remote, create: async () => err(new ServerUnreachable("offline")) };
     await writeHere(world.local, "z.md", "z");
-    await syncMirror({ ...world, remote: offline, ...world.state, now: () => new Date(0), sent });
+    await syncMirror({
+      copyMark,
+      ...world,
+      remote: offline,
+      ...world.state,
+      now: () => new Date(0),
+      sent,
+    });
     await writeHere(world.local, "a.md", "甲改再改");
 
     const synced = await syncOnly(world, ["a.md"], { sent });

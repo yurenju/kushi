@@ -1,20 +1,21 @@
-// What of the page is still in another language than the interface's, for the
-// tests that go through the screens in English and in Japanese.
+// What on the page is in another language than the interface's, for the tests
+// that go through the screens in English and in Japanese.
 import { translationFiles } from "virtual:kushi-translations";
 import { isTexts, type Language, type Texts } from "@kushi/core/lib/i18n/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
+import { t } from "../lib/i18n/index.ts";
 
 const loadTexts = async (language: Language): Promise<Texts> => {
-  const texts: unknown = await (await fetch(translationFiles[language] ?? "")).json();
-  return isTexts(texts) ? texts : panic(`no translations in ${language}`);
+  const file = translationFiles[language];
+  if (file === null) return {};
+  const texts: unknown = await (await fetch(file)).json();
+  return isTexts(texts) ? texts : panic(`no translations in ${file}`);
 };
 
-const formsOf = (texts: Texts): string[] =>
+const formsOf = (texts: Texts): readonly string[] =>
   Object.values(texts)
     .flatMap((area) => Object.values(area ?? {}))
     .flatMap((text) => (typeof text === "string" ? [text] : Object.values(text)));
-
-const CHINESE = /[\u3400-\u9fff]/u;
 
 /** What reads as `form` with anything for its variables; its tags put nothing on screen. */
 const patternOf = (form: string): RegExp => {
@@ -23,41 +24,64 @@ const patternOf = (form: string): RegExp => {
   return new RegExp(`^${pieces.map(literal).join(".+")}$`, "u");
 };
 
-/** Everything the page says, to the eye and to a screen reader. */
-const saidOnPage = (): string[] => {
-  const said: (string | null)[] = [];
-  const walker = document.createTreeWalker(
-    document.body,
-    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
-  );
-  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-    if (!(node instanceof Element)) {
-      said.push(node.nodeValue);
-      continue;
-    }
-    for (const name of ["aria-label", "title", "placeholder", "alt", "aria-description"]) {
-      said.push(node.getAttribute(name));
-    }
-    // What a sentence with elements in it says is in pieces above.
-    if (node.children.length > 0 && node.children.length < 4) said.push(node.textContent);
-  }
-  return said.map((text) => text?.trim() ?? "").filter((text) => text !== "");
+const HAN = /\p{Script=Han}/u;
+const NOT_ENGLISH = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}，。、；：（）「」]/u;
+/** Characters the Chinese interface is full of, which Japanese writes another way or not at all. */
+const ONLY_CHINESE =
+  /[這個們沒還檔裡讀寫關與為從對說擇刪會應當發實經續斷單雙專區參變嗎把也很吧讓邊錄號圖據處總歸兩戶檢剛]/u;
+
+/** The texts of the Chinese interface that `language` writes otherwise, as patterns. */
+const chineseTexts = async (language: Language): Promise<readonly RegExp[]> => {
+  const [chinese, own] = await Promise.all([loadTexts("zh-Hant"), loadTexts(language)]);
+  const known = new Set(formsOf(own));
+  return formsOf(chinese)
+    .filter((form) => HAN.test(form.replaceAll(/\{\w+\}|<\/?\w+>/gu, "")) && !known.has(form))
+    .map(patternOf);
+};
+
+const ATTRIBUTES = [
+  "aria-label",
+  "aria-description",
+  "title",
+  "placeholder",
+  "abbr",
+  "alt",
+  "data-hint",
+  "data-text",
+  "data-offer",
+];
+
+/** Everything the elements `within` selects say, to the eye, on hover, and to a screen reader. */
+const saidWithin = (within: string): readonly string[] => {
+  const roots = document.querySelectorAll(within);
+  if (roots.length === 0) return panic(`nothing on the page is ${within}`);
+  return [...roots]
+    .flatMap((root) => [root, ...root.querySelectorAll("*")])
+    .flatMap((element) => [
+      ...ATTRIBUTES.flatMap((name) => element.getAttribute(name) ?? []),
+      ...[...element.childNodes].flatMap((node) => (node instanceof Text ? [node.data] : [])),
+      // What a sentence with elements in it says is in pieces above.
+      ...(element.children.length > 0 && element.children.length < 4 ? [element.textContent] : []),
+    ])
+    .map((text) => text.trim())
+    .filter((text) => text !== "");
 };
 
 /**
- * What the page says in the Chinese interface's words while the interface
- * is in `language`: in a test, whose files have names of their own, that is
- * a text nobody translated. Words the two languages write alike do not count.
+ * The texts on the page, or in the elements `within` selects, that are not
+ * in the interface's language: known by the letters they are in, and by
+ * being what the Chinese interface says, as Japanese has the letters too.
+ * What the test's vault holds has to be in the interface's language as well.
  */
-export const chineseShown = async (language: Language): Promise<string[]> => {
-  const chinese = formsOf(await loadTexts("zh-Hant")).filter((form) =>
-    CHINESE.test(form.replaceAll(/\{\w+\}|<\/?\w+>/gu, "")),
-  );
-  const own = new Set(
-    translationFiles[language] === null ? [] : formsOf(await loadTexts(language)),
-  );
-  const patterns = chinese.filter((form) => !own.has(form)).map(patternOf);
+export const otherLanguageIn = async (within = "body"): Promise<readonly string[]> => {
+  const language = t.language();
+  const letters = language === "en" ? NOT_ENGLISH : ONLY_CHINESE;
+  const chinese = await chineseTexts(language);
   return [
-    ...new Set(saidOnPage().filter((text) => patterns.some((pattern) => pattern.test(text)))),
+    ...new Set(
+      saidWithin(within).filter(
+        (text) => letters.test(text) || chinese.some((pattern) => pattern.test(text)),
+      ),
+    ),
   ];
 };

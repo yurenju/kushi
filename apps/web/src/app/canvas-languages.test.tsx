@@ -9,7 +9,7 @@ import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { mouse } from "../editor/view/testing.ts";
 import { showIn } from "../lib/i18n/testing.ts";
 import { canvasSnapshot, rectInClient, settled } from "./canvas/snapshot.ts";
-import { otherLanguageIn } from "./other-language-testing.ts";
+import { otherLanguageIn } from "./language-testing.ts";
 import { renderApp, textsOf, unmountApps } from "./testing.tsx";
 
 afterEach(unmountApps);
@@ -95,17 +95,17 @@ test.each([
   ).toEqual(said.labels);
   const zoom = document.querySelectorAll(".canvas-zoom button");
   expect(Array.from(zoom, ({ ariaLabel }) => ariaLabel)).toEqual(said.zoom);
-  expect(otherLanguageIn(".canvas-page")).toEqual([]);
+  expect(await otherLanguageIn(".canvas-page")).toEqual([]);
 
   await mouse.click(...middleOf("text"));
   await expect.poll(() => canvasSnapshot().toolbar?.buttons).toEqual(said.toolbar);
   expect(canvasSnapshot().toolbar?.colors.map(({ name }) => name)).toEqual(said.colors);
-  expect(otherLanguageIn(".canvas-page")).toEqual([]);
+  expect(await otherLanguageIn(".canvas-page")).toEqual([]);
 
   await userEvent.click(page.getByRole("button", { name: said.find }));
   await userEvent.keyboard("tea");
   await expect.poll(() => textsOf(".canvas-find-where")).toEqual(said.where);
-  expect(otherLanguageIn(".canvas-find")).toEqual([]);
+  expect(await otherLanguageIn(".canvas-find")).toEqual([]);
 });
 
 test.each([
@@ -120,7 +120,7 @@ test.each([
   await mouse.click((x + to) / 2, y);
   await expect.poll(() => canvasSnapshot().toolbar?.buttons).toEqual(buttons);
   expect(canvasSnapshot().toolbar?.arrows.map(({ name }) => name)).toEqual(arrows);
-  expect(otherLanguageIn(".canvas-page")).toEqual([]);
+  expect(await otherLanguageIn(".canvas-page")).toEqual([]);
 });
 
 test.each([
@@ -132,7 +132,7 @@ test.each([
     await openIn(language, "{}");
     await expect.element(page.getByText(empty)).toBeVisible();
     expect(textsOf(".canvas-add-button")).toEqual([add]);
-    expect(otherLanguageIn(".canvas-page, .canvas-add-button")).toEqual([]);
+    expect(await otherLanguageIn(".canvas-page, .canvas-add-button")).toEqual([]);
     unmountApps();
     await openIn(language, "no canvas");
     await expect.element(page.getByRole("heading", { name: bad })).toBeVisible();

@@ -8,7 +8,7 @@ import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memo
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { showIn } from "../lib/i18n/testing.ts";
 import { blankOfTree, drop, droppedFile, droppedFolder } from "./drop-testing.ts";
-import { chineseShown } from "./language-testing.ts";
+import { otherLanguageIn } from "./language-testing.ts";
 import {
   addressOf,
   paletteRows,
@@ -109,7 +109,7 @@ describe("the note list", () => {
     for (const name of said.links) {
       await expect.element(startingWith("link", name)).toBeVisible();
     }
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
   });
 });
 
@@ -162,7 +162,7 @@ describe("the file tree", () => {
     for (const name of said.items) {
       await expect.element(startingWith("menuitem", name)).toBeVisible();
     }
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
     await userEvent.keyboard("{Escape}");
 
     await userEvent.click(row("List"));
@@ -179,10 +179,10 @@ describe("the file tree", () => {
     await expect.element(page.getByText(said.where)).toBeVisible();
     await expect.poll(() => textsOf(".delete-dialog-links")[0]).toContain(said.linked);
     await expect.element(button(said.cancel)).toBeVisible();
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
     await userEvent.click(button(said.items[5]));
     await expect.poll(noticeTexts).toEqual([expect.stringContaining(said.done)]);
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
   });
 });
 
@@ -224,11 +224,11 @@ describe("moving", () => {
     await expect.element(page.getByRole("dialog", { name: said.title })).toBeVisible();
     await expect.element(page.getByText(said.here)).toBeVisible();
     await expect.element(page.getByText(said.has)).toBeVisible();
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
     await expect.element(button(said.move)).toBeInTheDocument();
     await userEvent.click(page.getByRole("dialog").getByText("Work", { exact: true }));
     await expect.poll(noticeTexts).toEqual([expect.stringContaining(said.done)]);
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
   });
 });
 
@@ -263,12 +263,12 @@ describe("the quick switcher and the command palette", () => {
     await expect.element(page.getByPlaceholder(said.placeholder)).toHaveFocus();
     await userEvent.keyboard("Fresh");
     await expect.poll(paletteRows).toEqual([said.create]);
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
 
     await userEvent.fill(page.getByRole("combobox"), ">");
     await expect.element(page.getByRole("dialog", { name: said.palette })).toBeVisible();
     await expect.poll(() => paletteRows().length).toBeGreaterThan(10);
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
     await userEvent.fill(page.getByRole("combobox"), `>${said.query}`);
     await expect.poll(paletteRows).toEqual([said.found]);
     await userEvent.fill(page.getByRole("combobox"), ">zzz");
@@ -314,11 +314,11 @@ describe("importing", () => {
     expect(textsOf("dialog[open] dt")).toEqual(said.facts);
     expect(textsOf("dialog[open] dd").at(-1)).toBe(said.size);
     await expect.element(page.getByText(said.once)).toBeVisible();
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
     await userEvent.click(button(said.go));
     await expect.poll(noticeTexts).toEqual([expect.stringContaining(said.done)]);
     expect(noticeTexts()[0]).toContain(said.copies);
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
   });
 });
 
@@ -353,22 +353,22 @@ describe("a phone", () => {
     for (const name of said.icons) {
       await expect.element(page.getByLabelText(name, { exact: true })).toBeVisible();
     }
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
     await router.navigate({ to: "/f/$", params: { _splat: "Work" } });
     await expect.element(page.getByLabelText(said.back, { exact: true })).toBeVisible();
     await expect.element(page.getByLabelText(said.contents, { exact: true })).toBeVisible();
     await userEvent.click(button(said.menu));
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
     await userEvent.keyboard("{Escape}");
     await router.navigate({ to: "/n/$", params: { _splat: "Work/Plan.md" } });
     expect(addressOf(router)).toBe("/n/Work/Plan.md");
     await expect.element(button(said.folder)).toBeVisible();
     await userEvent.click(button(said.noteMenu));
     for (const name of said.items) await expect.element(item(name)).toBeVisible();
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
     await showOnComputer();
     await expect.element(page.getByRole("navigation", { name: said.breadcrumb })).toBeVisible();
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
   });
 });
 
@@ -397,15 +397,66 @@ describe("a problem and a page that is not there", () => {
     const { router } = await open(vaultOf({ "Plan.md": "" }), "/n/Missing.md");
     await expect.element(page.getByText(said.notFound)).toBeVisible();
     await userEvent.click(button("Notes of mine"));
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
     await userEvent.click(item(said.mark));
     await expect.element(page.getByRole("dialog", { name: said.dialog })).toBeVisible();
     await expect.element(page.getByRole("textbox", { name: said.question })).toBeVisible();
     await expect.element(button(said.download)).toBeVisible();
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
     await userEvent.keyboard("{Escape}");
     router.history.push("/nowhere/at/all");
     await expect.element(page.getByRole("heading", { name: said.noPage })).toBeVisible();
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
+  });
+});
+
+describe("the names Kushi gives files and folders", () => {
+  test.each([
+    {
+      language: "en",
+      items: ["New note", "New canvas", "New folder"],
+      made: ["Untitled.md", "Untitled 2.md", "Untitled.canvas"],
+      folder: "Untitled folder",
+      importing: "Import",
+      copied: "Plan (imported 12-10 22.00).md",
+      done: "… (imported 12-10 22.00)",
+    },
+    {
+      language: "ja",
+      items: ["新規ノート", "新規キャンバス", "新規フォルダ"],
+      made: ["無題.md", "無題 2.md", "無題.canvas"],
+      folder: "無題のフォルダ",
+      importing: "インポート",
+      copied: "Plan（インポート 12-10 22.00）.md",
+      done: "…（インポート 12-10 22.00）",
+    },
+  ] as const)("are in $language, those there already left as they are", async (said) => {
+    await showIn(said.language);
+    showFileTreeIn("Notes of mine");
+    const vault = vaultOf({ "Plan.md": "old", "未命名.md": "" });
+    const { router } = await open(vault);
+    const pressAtTop = async (choice: string) => {
+      const { left, bottom } = blankOfTree().getBoundingClientRect();
+      blankOfTree().dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, clientX: left + 20, clientY: bottom - 5 }),
+      );
+      await userEvent.click(startingWith("menuitem", choice));
+    };
+    await expect.element(row("未命名")).toBeVisible();
+
+    for (const made of said.made) {
+      await pressAtTop(made.endsWith(".canvas") ? said.items[1] : said.items[0]);
+      await expect.poll(() => addressOf(router)).toBe(`/n/${made}`);
+      expect(vault.textOf(made)).toBe("");
+    }
+    await pressAtTop(said.items[2]);
+    await expect.element(page.getByRole("textbox").first()).toHaveValue(said.folder);
+    await userEvent.keyboard("{Escape}");
+
+    drop(blankOfTree(), [droppedFile("Plan.md", "new")]);
+    await userEvent.click(page.getByRole("dialog").getByRole("button", { name: said.importing }));
+    await expect.poll(() => vault.textOf(said.copied)).toBe("new");
+    await expect.poll(noticeTexts).toEqual([expect.stringContaining(said.done)]);
+    expect(vault.textOf("未命名.md")).toBe("");
   });
 });

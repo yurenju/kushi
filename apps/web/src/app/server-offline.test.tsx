@@ -28,6 +28,7 @@ import {
   unmountApps,
   runInPalette,
 } from "./testing.tsx";
+import { copyMark } from "./vault/file-names.ts";
 
 /** The IndexedDB databases the tests made, deleted after each test. */
 const caches: string[] = [];
@@ -79,6 +80,7 @@ const visit = (
   } = {},
 ): VaultSource =>
   withKushiServer(fakeVaultSource({}), {
+    copyMark,
     appOrigin: APP_ORIGIN,
     fetch:
       options.requests === undefined ? server.fetch : loggingFetch(server.fetch, options.requests),

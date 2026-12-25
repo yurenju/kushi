@@ -7,7 +7,6 @@
 import {
   type EntryKind,
   filesToCompare,
-  importMark,
   type ImportInput,
   type ImportOutcome,
   type ImportPlan,
@@ -65,6 +64,8 @@ import { sentences } from "../joining.ts";
 import { commonMessages } from "../common.messages.ts";
 import { importingMessages } from "./importing.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
+import { importMark } from "./file-names.ts";
+import { stampOf } from "@kushi/core/core/saving/index.ts";
 
 /** A drop read and waiting for its confirmation. */
 export type PendingImport = {
@@ -148,6 +149,7 @@ export const previewImport = (
     existing: existingIn(entries),
     identical: new Set(),
     at,
+    copyMark: importMark,
   });
 
 /** What the confirmation says the drop holds. */
@@ -267,6 +269,7 @@ export const importInto = async (
     excluded: pending.excluded,
     existing: existingIn(listed._tag === "Ok" ? listed.value : []),
     at,
+    copyMark: importMark,
   };
   const hashes = remoteOf(vault)?.hashes?.();
   const identical = new Set<string>();
@@ -420,7 +423,7 @@ const tooLargeLines = (tooLarge: readonly TooLargeFile[]): string[] => [
 export const importNotice = (
   done: ImportDone,
   folder: string,
-  stamp: string,
+  at: Date,
   dismiss: () => void,
 ): Notice => {
   const { plan, outcome, tooLarge } = done;
@@ -440,7 +443,7 @@ export const importNotice = (
           renamed.every(({ to }) => isNote(to))
             ? importingMessages.noteCopies
             : importingMessages.fileCopies,
-          { count: renamed.length, mark: importMark(stamp) },
+          { count: renamed.length, mark: importMark(stampOf(at)) },
         );
   const otherFailures = outcome.failed.length - tooLarge.length;
   const failed =

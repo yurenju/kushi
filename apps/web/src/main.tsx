@@ -13,6 +13,7 @@ import { createAppRouter } from "./app/router.tsx";
 import { readSetting, writeSetting } from "./app/storage/local-settings.ts";
 import { fetchDeployedCommit } from "./app/update/deployed-version.ts";
 import { pwaServiceWorker } from "./app/update/pwa-service-worker.ts";
+import { copyMark } from "./app/vault/file-names.ts";
 import { UpdaterContext } from "./app/update/update-context.ts";
 import { createUpdater } from "./app/update/updater.ts";
 import { watchForUpdates } from "./app/update/watch.ts";
@@ -69,6 +70,7 @@ const vaultSource = async (): Promise<VaultSource> => {
       appOrigin: location.origin,
       fetch: (url, init) => fetch(url, init),
       settings: { read: readSetting, write: writeSetting },
+      copyMark,
       redirect: (url) => location.assign(url),
       callback: signInCallback(),
       picker,

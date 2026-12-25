@@ -17,6 +17,7 @@ import {
 import { edited, readTasks, TASKS, tasksIn } from "@kushi/core/sync/tasks-file-testing.ts";
 import { kushiServerAdapter } from "./kushi-server-vault.ts";
 import { memoryCache } from "./local-cache.ts";
+import { copyMark } from "@kushi/core/core/saving/copy-mark-testing.ts";
 
 const COPY = ".kushi/tasks（Kushi 衝突 12-23 09.05）.json";
 
@@ -115,6 +116,7 @@ const openDevice = async (
   const load = () => {
     const events = new EventTarget();
     const adapter = kushiServerAdapter("筆記", server, {
+      copyMark,
       cache,
       events,
       recorder,

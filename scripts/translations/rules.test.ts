@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Text } from "../../packages/core/src/lib/i18n/index.ts";
-import { type Area, type Defined, findProblems } from "./rules.ts";
+import { type Area, type Defined, findProblems, pageProblems } from "./rules.ts";
 
 const changes = { one: "{count} change", other: "{count} changes" };
 const english: Record<string, Defined> = {
@@ -209,4 +209,68 @@ describe("the files", () => {
       expect.stringContaining("fr/web/settings.json: the Français translation of"),
     ]);
   });
+});
+
+describe("the names Kushi gives files", () => {
+  const names: Record<string, Defined> = {
+    untitled: { about: "File name", en: "Untitled" },
+    conflictMark: { about: "After the name. {when} is the time", en: " (Kushi conflict {when})" },
+  };
+  const problemsWith = (untitled: string, conflictMark: string, messages = names) =>
+    findProblems({
+      areas: [areaOf(messages, "file-names")],
+      languages: { en: "English", ja: "日本語" },
+      files: new Map([
+        ["en/guide.md", ""],
+        ["ja/guide.md", ""],
+        [
+          "ja/web/file-names.json",
+          JSON.stringify({
+            untitled: { from: messages["untitled"]?.en, text: untitled },
+            conflictMark: { from: messages["conflictMark"]?.en, text: conflictMark },
+          }),
+        ],
+      ]),
+    });
+
+  test("may be another word, in brackets of either width", () => {
+    expect(problemsWith("無題", "（Kushi 競合 {when}）")).toEqual([]);
+    expect(problemsWith("無題", " (Kushi 競合コピー {when})")).toEqual([]);
+  });
+
+  test.each(["無題/新規", "無題?", "無題: 1", ".無題", "無題 ", "無題#1"])(
+    "cannot be “%s”, which a file cannot be called everywhere",
+    (untitled) => {
+      expect(onlyProblem(problemsWith(untitled, "（Kushi 競合 {when}）"))).toContain(
+        '"untitled" (日本語): a file cannot be called',
+      );
+    },
+  );
+
+  test.each([
+    "（競合 {when}）",
+    "（Kushi {when}）",
+    "（Kushi 競合（{when}））",
+    "【Kushi 競合 {when}】",
+  ])("cannot mark a conflict copy as “%s”, which no device knows one by", (mark) => {
+    const problem = onlyProblem(problemsWith("無題", mark));
+    expect(problem).toContain('"conflictMark" (日本語)');
+    expect(problem).toContain("（Kushi <one word> {when}）");
+  });
+
+  test("in English too", () => {
+    const conflictMark = { about: "After the name. {when} is the time", en: " (conflict {when})" };
+    expect(
+      onlyProblem(problemsWith("無題", "（Kushi 競合 {when}）", { ...names, conflictMark })),
+    ).toContain('apps/web/src/app/file-names.messages.ts: "conflictMark"');
+  });
+});
+
+test("a page has no Chinese or Japanese but in its comments", () => {
+  const page = (title: string) =>
+    `<html>\n<!-- 開啟時\n的標題 -->\n<title>${title}</title>\n</html>`;
+  expect(pageProblems("index.html", page("Kushi"))).toEqual([]);
+  const problem = onlyProblem(pageProblems("index.html", page("筆記")));
+  expect(problem).toContain("index.html:4: Chinese or Japanese");
+  expect(problem).toContain("<area>.messages.ts");
 });

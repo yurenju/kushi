@@ -9,7 +9,9 @@ import {
   type Text,
   VARIABLE,
 } from "../../packages/core/src/lib/i18n/index.ts";
+import { COPY_MARK } from "../../packages/core/src/core/saving/copy-mark.ts";
 import { isRecord } from "../../packages/core/src/lib/record/index.ts";
+import { CHINESE_OR_JAPANESE } from "../../lint/kushi-plugin.ts";
 import { type App, TRANSLATIONS } from "./files.ts";
 
 /** A message as the code has it. */
@@ -115,7 +117,7 @@ const textProblems = (text: Text, english: Text, language: string): readonly str
 const pluralFormsOf = (language: string): readonly string[] =>
   new Intl.PluralRules(language).resolvedOptions().pluralCategories;
 
-const sourceProblems = ({ file, messages }: Area): readonly string[] =>
+const sourceProblems = ({ area, file, messages }: Area): readonly string[] =>
   [...messages].flatMap(([name, { about, en }]) => {
     const problems: string[] = [];
     if (about.trim() === "") {
@@ -135,9 +137,46 @@ const sourceProblems = ({ file, messages }: Area): readonly string[] =>
         "A message with plural forms has to say {count} in `other`: it is the number that chooses the form.",
       );
     }
-    problems.push(...textProblems(en, en, SOURCE_LANGUAGE));
+    problems.push(...textProblems(en, en, SOURCE_LANGUAGE), ...fileNameProblems(area, name, en));
     return problems.map((problem) => `${file}: "${name}": ${problem}`);
   });
+
+/** The area whose messages are names of files (apps/web/src/app/vault/file-names.messages.ts). */
+const FILE_NAMES = "file-names";
+/** In it, what a conflict copy has after the name of its note. */
+const CONFLICT_MARK = "conflictMark";
+/** What Windows, macOS, or a link to the note may not take in a name. */
+// oxlint-disable-next-line no-control-regex -- these are among them.
+const NOT_IN_FILE_NAMES = /[/\\:*?"<>|#^[\]\u0000-\u001f\u007f]/;
+
+/** What keeps the text `name` of `FILE_NAMES` from being a file's name; nothing for any other area. */
+const fileNameProblems = (area: string, name: string, text: Text): readonly string[] => {
+  if (area !== FILE_NAMES) return [];
+  const contents = Object.values(formsOf(text));
+  const isMark = contents.some((content) => content.includes("{when}"));
+  if (
+    contents.some((content) => {
+      const rest = content.replace(VARIABLE, "");
+      return (
+        NOT_IN_FILE_NAMES.test(rest) || /^\.|[. ]$/.test(rest) || (!isMark && rest.startsWith(" "))
+      );
+    })
+  ) {
+    return [
+      'a file cannot be called this on every system. Leave out / \\ : * ? " < > | # ^ [ ], a dot at the start, a dot or a space at the end, and a space at the start of a whole name.',
+    ];
+  }
+  const isKnown = contents.every((content) =>
+    ["12-25 10.30", "12-25 10.30 2"].every((when) =>
+      COPY_MARK.test(content.replace("{when}", when)),
+    ),
+  );
+  return name !== CONFLICT_MARK || isKnown
+    ? []
+    : [
+        "every device knows a conflict copy by the form of its name, which this has not. Write （Kushi <one word> {when}）, or the same in half-width brackets with a space before them, no other bracket in it.",
+      ];
+};
 
 const parsed = (text: string): unknown => {
   try {
@@ -197,7 +236,12 @@ const translationProblems = (
         `the English has changed since this was translated.\n    from: ${JSON.stringify(from)}\n    now:  ${JSON.stringify(en)}\n  ${guide} Then look at "text" again, change it where needed, and set "from" to the English of now.`,
       );
     }
-    for (const problem of isText(text) ? textProblems(text, en, language) : []) add(name, problem);
+    for (const problem of [
+      ...textProblems(text, en, language),
+      ...fileNameProblems(area, name, text),
+    ]) {
+      add(name, problem);
+    }
   }
   for (const name of Object.keys(translations)) {
     if (!messages.has(name)) {
@@ -254,4 +298,22 @@ export const findProblems = ({
     );
   }
   return problems;
+};
+
+/**
+ * What is in Chinese or Japanese in a page as it is written, `file`: seen by
+ * everyone until the app runs. The rest of the code is checked by lint
+ * (kushi/no-untranslated-text).
+ */
+export const pageProblems = (file: string, html: string): readonly string[] => {
+  const code = html.replaceAll(/<!--[\s\S]*?-->/g, (comment) => comment.replaceAll(/[^\n]/g, " "));
+  return code
+    .split("\n")
+    .flatMap((line, index) =>
+      CHINESE_OR_JAPANESE.test(line)
+        ? [
+            `${file}:${index + 1}: Chinese or Japanese in the page is shown so in every language. Write it in English, or have the app write it from a message in <area>.messages.ts.`,
+          ]
+        : [],
+    );
 };

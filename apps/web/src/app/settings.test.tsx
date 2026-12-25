@@ -22,6 +22,7 @@ import {
 import { fakeServiceWorker } from "./update/fake-service-worker.ts";
 import { runningBuild } from "./update/running-build.ts";
 import { createUpdater } from "./update/updater.ts";
+import { copyMark } from "./vault/file-names.ts";
 
 afterEach(() => {
   unmountApps();
@@ -38,6 +39,7 @@ const onServer = () =>
     start: {
       _tag: "Ready",
       ...kushiServerAdapter("日記本", createMemoryServerVault({ files }), {
+        copyMark,
         server: "https://notes.example",
         vaultId: "vault-1",
       }),

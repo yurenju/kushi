@@ -5,6 +5,11 @@ import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { TaskEdit } from "@kushi/core/core/tasks/index.ts";
 import { childPath } from "@kushi/core/core/vault/index.ts";
+import { copyMark as chineseMark } from "@kushi/core/core/saving/copy-mark-testing.ts";
+import { err, panic } from "@kushi/core/lib/result/index.ts";
+import { ServerUnreachable, type ServerVault } from "@kushi/core/sync/index.ts";
+import { kushiServerAdapter } from "../adapters/kushi-server-vault.ts";
+import { showIn } from "../lib/i18n/testing.ts";
 import { edited, TASKS } from "@kushi/core/sync/tasks-file-testing.ts";
 import { storedIn } from "./tasks/testing.ts";
 import { unmountApps } from "./testing.tsx";
@@ -26,14 +31,14 @@ const editor = () => page.getByRole("textbox", { name: "" }).first();
 const lines = () =>
   Array.from(document.querySelectorAll(".kushi-line"), (line) => line.textContent);
 
-/** The app on the note at 09:00, and what the other device does. */
-const openApp = async () => {
+/** The app on the note at 09:00, and what the other device does; `undated` is what it says of a task with no day. */
+const openApp = async (undated = "沒排日期") => {
   const app = await openWithPhone(
     { [NOTE]: START, [TASKS]: HOTEL },
     `/n/${encodeURIComponent(NOTE)}`,
     at(9),
   );
-  await expect.poll(() => document.querySelector("[data-text='沒排日期']")).not.toBeNull();
+  await expect.poll(() => document.querySelector(`[data-text='${undated}']`)).not.toBeNull();
   const taskThere = async () => {
     const task = storedIn((await app.onServer(TASKS))?.text).tasks[0];
     return { title: task?.title, status: task?.status };
@@ -184,5 +189,89 @@ describe("both devices changing the task and the note, one of them offline", () 
     await app.save();
     expect(await app.taskThere()).toEqual({ title: "訂旅館", status: "done" });
     await expect.poll(app.noteThere).toBe(`${DONE}那裡`);
+  });
+});
+
+describe("the note written in on both, the app here in English and the one there in Chinese", () => {
+  /** The app of the other device, as far as its vault goes, which can be cut off. */
+  const otherApp = async (server: ServerVault) => {
+    const state = { reachable: true };
+    const guarded =
+      <A extends unknown[], T>(call: (...args: A) => Promise<T>) =>
+      async (...args: A) =>
+        state.reachable ? call(...args) : err(new ServerUnreachable("offline"));
+    const events = new EventTarget();
+    const { vault } = kushiServerAdapter(
+      "日記本",
+      {
+        ...server,
+        list: guarded(server.list),
+        changesSince: guarded(server.changesSince),
+        read: guarded(server.read),
+        readMany: guarded(server.readMany),
+        write: guarded(server.write),
+        create: guarded(server.create),
+      },
+      { copyMark: chineseMark, events, now: () => at(9) },
+    );
+    await vault.listTree();
+    const opened = await vault.readNote(NOTE);
+    if (opened._tag === "Err") return panic("the note cannot be read there", opened.error);
+    return {
+      vault,
+      write: async (text: string) => {
+        const written = await vault.writeNote(NOTE, text, opened.value.version);
+        expect(written._tag).toBe("Ok");
+      },
+      setReachable: (reachable: boolean) => {
+        state.reachable = reachable;
+        events.dispatchEvent(new Event(reachable ? "online" : "offline"));
+      },
+    };
+  };
+  const writeHere = async (app: App) => {
+    await checkOnTaskPage(app);
+    await app.toNote();
+    await userEvent.click(editor());
+    await userEvent.keyboard("{Control>}{End}{/Control}這裡");
+    await app.save();
+  };
+  /** One copy, whoever made it, however long both go on; the task is done, and so says the note. */
+  const expectOneCopy = async (app: App, copy: string, copied: string, kept: string) => {
+    const files = [TASKS, NOTE, copy].toSorted();
+    await expect.poll(app.filesOnServer).toEqual(files);
+    expect((await app.onServer(childPath(undefined, copy)))?.text).toBe(copied);
+    await app.toTasks();
+    await app.toNote();
+    await expect.poll(lines).toEqual(kept.replaceAll(" ^t-1", "").split("\n"));
+    await app.save();
+    await expect.poll(app.noteThere).toBe(kept);
+    expect(await app.taskThere()).toEqual({ title: "訂旅館", status: "done" });
+    expect(await app.filesOnServer()).toEqual(files);
+  };
+
+  test("this one sending later: the copy is named in English", async () => {
+    await showIn("en");
+    const app = await openApp("No date");
+    const other = await otherApp(app.phone);
+    app.goOffline();
+    await writeHere(app);
+    await other.write(`${START}那裡`);
+    app.comeBack();
+    await expectOneCopy(app, "旅行 (Kushi conflict 12-23 09.00).md", `${DONE}這裡`, `${DONE}那裡`);
+    await other.vault.listTree();
+    expect(other.vault.remote.pending()).toBe(0);
+  });
+
+  test("the other one sending later: the copy is named in Chinese", async () => {
+    await showIn("en");
+    const app = await openApp("No date");
+    const other = await otherApp(app.phone);
+    other.setReachable(false);
+    await other.write(`${START}那裡`);
+    await writeHere(app);
+    await expect.poll(app.noteThere).toBe(`${DONE}這裡`);
+    other.setReachable(true);
+    await expectOneCopy(app, "旅行（Kushi 衝突 12-23 09.00）.md", `${START}那裡`, `${DONE}這裡`);
   });
 });

@@ -16,6 +16,7 @@ import {
 import { kushiServerAdapter } from "./kushi-server-vault.ts";
 import { indexedDbCache, type LocalCache } from "./local-cache.ts";
 import type { RemoteVault } from "./remote-vault.ts";
+import { copyMark } from "@kushi/core/core/saving/copy-mark-testing.ts";
 
 const AT = new Date(2026, 11, 10, 9, 5);
 const COPY = "a（Kushi 衝突 12-10 09.05）.md";
@@ -99,6 +100,7 @@ const browserOn = (
       ...(missesNotices ? { onPendingChanged: () => {} } : {}),
     };
     const { vault, capabilities } = kushiServerAdapter("筆記", server, {
+      copyMark,
       cache,
       events,
       now: () => AT,

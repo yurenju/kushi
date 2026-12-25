@@ -20,6 +20,7 @@ import {
   untilShown,
 } from "./testing.tsx";
 import { storedIn, storedTask, tasksFileText, taskTitles } from "./tasks/testing.ts";
+import { copyMark } from "./vault/file-names.ts";
 
 /**
  * Each device's local cache, an IndexedDB database of its own, by the
@@ -79,6 +80,7 @@ const visit = (
   } = {},
 ): VaultSource =>
   withKushiServer(fakeVaultSource({}), {
+    copyMark,
     appOrigin: APP_ORIGIN,
     fetch:
       options.requests === undefined ? server.fetch : loggingFetch(server.fetch, options.requests),

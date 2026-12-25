@@ -123,8 +123,12 @@ const NOT_IN_NAMES = /[/\\:*?"<>|#^[\]\u0000-\u0008\u000b-\u001f\u007f]/g;
 /** In characters: four bytes each at most, that and a number are within the 255 most file systems take. */
 const LONGEST_NAME = 60;
 
-/** What a new folder for the task `title` is called: that, but for `NOT_IN_NAMES`, and a number when it is `taken`. */
-export const folderNameFor = (title: string, taken: readonly string[]): string => {
+/** What a new folder for the task `title` is called: that, but for `NOT_IN_NAMES`, or `untitled` when nothing is left, and a number when it is `taken`. */
+export const folderNameFor = (
+  title: string,
+  taken: readonly string[],
+  untitled: string,
+): string => {
   const usable = title
     .replaceAll(/\s/g, " ")
     .replaceAll(NOT_IN_NAMES, "")
@@ -133,7 +137,7 @@ export const folderNameFor = (title: string, taken: readonly string[]): string =
     .slice(0, LONGEST_NAME)
     .join("")
     .replace(/[. ]+$/, "");
-  const name = cleaned === "" ? "未命名" : cleaned;
+  const name = cleaned === "" ? untitled : cleaned;
   const keys = new Set(taken.map(matchKey));
   for (let number = 1; ; number += 1) {
     const numbered = number === 1 ? name : `${name} ${number}`;

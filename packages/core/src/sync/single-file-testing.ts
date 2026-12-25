@@ -11,6 +11,7 @@ import { createMemoryServerVault, type MemoryServerVault } from "./memory-server
 import { type KnownFiles, syncMirror } from "./mirror.ts";
 import type { ServerVault } from "./protocol.ts";
 import { noSentChanges, type SentOptions } from "./sent-changes.ts";
+import { copyMark } from "../core/saving/copy-mark-testing.ts";
 
 const AT = new Date(2026, 11, 10, 9, 5);
 
@@ -36,7 +37,9 @@ export const fullSync = async (
 ): Promise<World> => {
   const { local, remote, state, sent = noSentChanges() } = world;
   const now = () => AT;
-  const report = unwrap(await syncMirror({ local, remote, ...state, now, sent, ...options }));
+  const report = unwrap(
+    await syncMirror({ copyMark, local, remote, ...state, now, sent, ...options }),
+  );
   const { cursor, base, skipped, reports, unsentConflictCopies, modifiedAt, known } = report;
   return {
     local,

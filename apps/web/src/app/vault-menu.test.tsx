@@ -19,6 +19,7 @@ import {
   runInPalette,
 } from "./testing.tsx";
 import { runningBuild } from "./update/running-build.ts";
+import { copyMark } from "./vault/file-names.ts";
 
 afterEach(() => {
   unmountApps();
@@ -33,7 +34,10 @@ const onThisComputer = () =>
   });
 const onServer = () =>
   fakeVaultSource({
-    start: { _tag: "Ready", vault: kushiServerVault("日記本", createMemoryServerVault({ files })) },
+    start: {
+      _tag: "Ready",
+      vault: kushiServerVault("日記本", createMemoryServerVault({ files }), { copyMark }),
+    },
   });
 
 const vaultName = () => page.getByRole("button", { name: "日記本", exact: true });

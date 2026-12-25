@@ -14,6 +14,7 @@ import { mouse } from "../editor/view/testing.ts";
 import { AMONG_CARDS, bigCards, middleOf, pane } from "./canvas-testing.ts";
 import { showFileTreeIn, unmountApps } from "./testing.tsx";
 import { openWithPhone } from "./two-devices-testing.ts";
+import { copyMark } from "./vault/file-names.ts";
 
 afterEach(() => {
   unmountApps();
@@ -70,7 +71,7 @@ describe("a canvas changed on this device and on another", () => {
     const saved = await savedIn(app.vault);
     await app.changeThere(CANVAS, () => board("一", "手機"));
 
-    const outcome = await saveNote(app.vault, saved, board("一", "電腦"), NOW);
+    const outcome = await saveNote(app.vault, saved, board("一", "電腦"), { at: NOW, copyMark });
 
     expect(outcome).toMatchObject({
       _tag: "Ok",
@@ -84,7 +85,7 @@ describe("a canvas changed on this device and on another", () => {
     const saved = await savedIn(app.vault);
     app.goOffline();
     await app.changeThere(CANVAS, () => board("一", "手機"));
-    const outcome = await saveNote(app.vault, saved, board("一", "電腦"), NOW);
+    const outcome = await saveNote(app.vault, saved, board("一", "電腦"), { at: NOW, copyMark });
     expect(outcome).toMatchObject({ _tag: "Ok", value: { _tag: "Saved" } });
 
     app.comeBack();

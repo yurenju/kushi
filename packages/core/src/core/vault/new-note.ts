@@ -48,20 +48,19 @@ export const newNotePath = (
   return ok(childPath(folder, checked.value));
 };
 
-/** The name a note made with 新增筆記 has until it is named. */
-const UNTITLED = "未命名";
-
 /** What 新增筆記 and 新增 Canvas make, by its extension. */
 export type NewFileKind = "md" | "canvas";
 
 /**
  * Where 新增筆記 (the file tree's menu, the sidebar's button, the command)
- * makes a note in `folder` (the root when undefined): the first of 未命名.md, 未命名 2.md, 未命名 3.md… that no
+ * makes a note in `folder` (the root when undefined): the first of 未命名.md, 未命名 2.md, 未命名 3.md…,
+ * `untitled` being what the app calls a file with no name yet, that no
  * entry of the folder in `tree`, nor any path in `tried`, has in any case
- * or width (`matchKey`); of a canvas (白板), 未命名.canvas and so on.
+ * or width (`matchKey`); of a canvas, 未命名.canvas and so on.
  */
 export const untitledNotePath = (
   folder: NotePath | undefined,
+  untitled: string,
   tree: readonly VaultEntry[],
   tried: readonly NotePath[] = [],
   kind: NewFileKind = "md",
@@ -71,7 +70,7 @@ export const untitledNotePath = (
     [...inFolder.map((entry) => entry.name), ...tried.map((path) => nameOf(path))].map(matchKey),
   );
   for (let number = 1; ; number += 1) {
-    const name = number === 1 ? `${UNTITLED}.${kind}` : `${UNTITLED} ${number}.${kind}`;
+    const name = number === 1 ? `${untitled}.${kind}` : `${untitled} ${number}.${kind}`;
     if (!taken.has(matchKey(name))) return childPath(folder, name);
   }
 };

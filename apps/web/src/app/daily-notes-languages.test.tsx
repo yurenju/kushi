@@ -4,7 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import type { Language } from "@kushi/core/lib/i18n/index.ts";
 import { showIn } from "../lib/i18n/testing.ts";
-import { otherLanguageIn } from "./other-language-testing.ts";
+import { otherLanguageIn } from "./language-testing.ts";
 import { openAppOn } from "./tasks/testing.ts";
 import { showOnPhone, textsOf, unmountApps } from "./testing.tsx";
 import { DAY, SETTINGS, settings } from "./today-testing.ts";
@@ -54,7 +54,7 @@ test.each([
     await expect.poll(() => textsOf(".day-note-place").join("")).toBe(place);
     const nav = document.querySelectorAll(".day-nav > [aria-label]:not([popover])");
     expect(Array.from(nav, ({ ariaLabel }) => ariaLabel)).toEqual(controls);
-    expect(otherLanguageIn(PAGE)).toEqual([]);
+    expect(await otherLanguageIn(PAGE)).toEqual([]);
 
     await userEvent.click(page.getByRole("button", { name: controls[2] }));
     await expect.element(page.getByRole("heading", { name: month })).toBeVisible();
@@ -62,7 +62,7 @@ test.each([
     await expect.element(page.getByRole("button", { name: withNote })).toBeVisible();
     await expect.element(page.getByRole("button", { name: without })).toBeVisible();
     await expect.element(page.getByText(legend)).toBeVisible();
-    expect(otherLanguageIn(".calendar-popover")).toEqual([]);
+    expect(await otherLanguageIn(".calendar-popover")).toEqual([]);
   },
 );
 
@@ -76,7 +76,7 @@ test.each([
     await openToday(language);
     await expect.element(page.getByRole("button", { name: choose })).toBeVisible();
     await expect.element(page.getByText(why)).toBeVisible();
-    expect(otherLanguageIn(PAGE)).toEqual([]);
+    expect(await otherLanguageIn(PAGE)).toEqual([]);
   },
 );
 

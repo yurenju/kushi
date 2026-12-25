@@ -7,7 +7,7 @@ import { page, userEvent } from "vitest/browser";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { childPath } from "@kushi/core/core/vault/index.ts";
 import { showIn } from "../../lib/i18n/testing.ts";
-import { chineseShown } from "../language-testing.ts";
+import { otherLanguageIn } from "../language-testing.ts";
 import { NoticeArea } from "../notice/notice-area.tsx";
 import { createNotices } from "../notice/notices.ts";
 import { textsOf } from "../testing.tsx";
@@ -67,7 +67,7 @@ describe("what saving says", () => {
     for (const name of buttons) {
       await expect.element(page.getByRole("button", { name, exact: true })).toBeVisible();
     }
-    expect(await chineseShown(language)).toEqual([]);
+    expect(await otherLanguageIn()).toEqual([]);
     // The name in the middle of the sentence opens the note.
     await userEvent.click(page.getByText("Long", { exact: true }));
     expect(open).toHaveBeenCalledTimes(1);

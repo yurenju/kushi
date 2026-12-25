@@ -6,12 +6,12 @@
  * `readNote`, the move and `writeNote` are used, no transaction across
  * files, so the same steps work against a remote vault.
  */
+import { movedToBy } from "@kushi/core/core/canvas/index.ts";
 import { filesAfterMoves, type VaultFiles } from "@kushi/core/core/links/index.ts";
 import {
   canOpen,
   type CreateFolderError,
   isCanvas,
-  isNote,
   type MoveError,
   type MoveFolderError,
   type NotePath,
@@ -33,7 +33,7 @@ import {
   rewriteCanvases,
   type ServerMoveError,
 } from "@kushi/core/sync/index.ts";
-import type { OpenNote } from "./open-notes.ts";
+import type { OpenFile, OpenNotes } from "./open-notes.ts";
 import { type ReadNote, readNotes } from "./reading-notes.ts";
 
 /** How far a move with its links rewritten is: reading the notes, then writing the rewrites. */
@@ -54,8 +54,8 @@ export type LinkedMove = {
   readonly move: () => AsyncResult<void, MoveFolderError>;
   /** Called as notes are read, then as their rewrites are written. */
   readonly onProgress: (progress: LinkProgress) => void;
-  /** The editor on the note at a path, if one is open. */
-  readonly editorAt: (path: NotePath) => OpenNote | undefined;
+  /** The notes and the canvas open on screen. */
+  readonly open: Pick<OpenNotes, "get" | "canvasAt" | "fileAt">;
 };
 
 /** How many times a rewrite is written when the note keeps changing outside in between. */
@@ -121,28 +121,48 @@ const bytesOf = async (vault: Vault, paths: readonly NotePath[]) =>
   );
 
 /**
- * Rewrites the links of the notes of `notes` open in an editor there, in
- * the editor's text. Resolves to how many it rewrote and the notes left to
- * write to their files.
+ * Rewrites the links of the note at `path` open in an editor there, in the
+ * editor's text, and the files the canvas open there names, in what it
+ * holds. Undefined when none is open there.
+ */
+const rewriteOpen = (
+  plan: MovePlan,
+  path: NotePath,
+  open: Pick<OpenNotes, "get" | "canvasAt">,
+): RewriteWritten | undefined => {
+  const canvas = open.canvasAt(path);
+  if (canvas !== undefined) {
+    return canvas.filesMoved(movedToBy(plan)) ? "Written" : "Unchanged";
+  }
+  const editor = open.get(path);
+  if (editor === undefined) return undefined;
+  const replacementsFor = (text: string) => linkReplacements(plan, path, text);
+  if (replacementsFor(editor.text()).length === 0) return "Unchanged";
+  editor.rewriteLinks(replacementsFor);
+  return "Written";
+};
+
+/**
+ * Rewrites the links of those of `notes` open on screen there. Resolves to
+ * how many it rewrote, and the notes left to write to their files.
  */
 const rewriteInEditors = (
   plan: MovePlan,
   notes: readonly ReadNote[],
-  editorAt: (path: NotePath) => OpenNote | undefined,
-): { readonly rewritten: number; readonly toWrite: readonly ReadNote[] } => {
+  open: Pick<OpenNotes, "get" | "canvasAt">,
+) => {
   let rewritten = 0;
+  let rewrittenCanvases = 0;
   // Written under its editor, the next save would find the file changed and keep both.
   const toWrite = notes.filter(({ path }) => {
-    const editor = editorAt(path);
-    if (editor === undefined) return true;
-    const replacementsFor = (text: string) => linkReplacements(plan, path, text);
-    if (replacementsFor(editor.text()).length > 0) {
-      editor.rewriteLinks(replacementsFor);
+    const there = rewriteOpen(plan, path, open);
+    if (there === "Written") {
       rewritten += 1;
+      if (isCanvas(path)) rewrittenCanvases += 1;
     }
-    return false;
+    return there === undefined;
   });
-  return { rewritten, toWrite };
+  return { rewritten, rewrittenCanvases, toWrite };
 };
 
 /**
@@ -152,7 +172,7 @@ const rewriteInEditors = (
  * moved change. Each rewrite is written to the note's path after the move,
  * only if it is still the version read, else on the note read again.
  *
- * A note open in an editor is rewritten there instead, in its text with
+ * A note open in an editor, or a canvas, is rewritten there instead, with
  * what is not yet written, and saved as typing is. One that moves stops
  * writing just before the move (`OpenNote.hold`), so nothing typed is
  * written to the path it leaves, and goes on at its new path.
@@ -163,7 +183,7 @@ const rewriteInEditors = (
 export const moveRewritingLinks = async (
   linked: LinkedMove,
 ): AsyncResult<Rewritten, CreateFolderError | MoveError> => {
-  const { vault, files, moves, editorAt } = linked;
+  const { vault, files, moves, open } = linked;
   const paths = files.targets.map((target) => target.path).filter(canOpen);
   const reading = (done: number) =>
     linked.onProgress({ stage: "reading", done, total: paths.length });
@@ -171,7 +191,7 @@ export const moveRewritingLinks = async (
   const { notes, unread, notText } = await readNotes(vault, paths, { onRead: reading });
   const notTextCanvases = await bytesOf(vault, notText.filter(isCanvas));
   const movingEditors = [...moves.keys()].flatMap((from) => {
-    const editor = editorAt(from);
+    const editor = open.fileAt(from);
     return editor === undefined ? [] : [{ from, editor }];
   });
   const resumes = await Promise.all(movingEditors.map(({ editor }) => editor.hold()));
@@ -182,7 +202,7 @@ export const moveRewritingLinks = async (
   }
   const { moved, stopped } = done.value;
   const plan = { before: files, after: filesAfterMoves(files, moved), moves: moved };
-  const inEditors = rewriteInEditors(plan, notes, editorAt);
+  const inEditors = rewriteInEditors(plan, notes, open);
   for (const { from, editor } of movingEditors) {
     const to = moved.get(from);
     if (to !== undefined) editor.movedTo(to);
@@ -191,8 +211,7 @@ export const moveRewritingLinks = async (
   const withRewrites = inEditors.toWrite.filter((note) => rewriteLinks(plan, [note]).length > 0);
   const writing = (count: number) =>
     linked.onProgress({ stage: "writing", done: count, total: withRewrites.length });
-  let { rewritten } = inEditors;
-  let rewrittenCanvases = 0;
+  let { rewritten, rewrittenCanvases } = inEditors;
   const canvases = notes.flatMap(({ path, text }) =>
     isCanvas(path) ? [{ path, content: text }] : [],
   );
@@ -223,14 +242,14 @@ export type ServerLinkedMove = {
   readonly renameWithLinks: (
     beforeMove: () => Promise<void>,
   ) => ReturnType<ExtendedCapabilities["renameWithLinks"]>;
-  /** The editor on the note at a path, if one is open. */
-  readonly editorAt: (path: NotePath) => OpenNote | undefined;
+  /** The notes and the canvas open on screen. */
+  readonly open: Pick<OpenNotes, "get" | "canvasAt" | "fileAt">;
 };
 
 /**
  * Moves files with the server rewriting the links in every note, in one
- * step (ADR 0011): nothing is read here. A note open in an editor gets the
- * same rewrites in its text, with what is not yet written, so its next
+ * step (ADR 0011): nothing is read here. A note open in an editor, or a
+ * canvas, gets the same rewrites in what it holds, with what is not yet written, so its next
  * save carries them; the server's copy has them already, and the save that
  * meets it is sent again on it (`writeRedoingRelinks`), not kept twice, or
  * not at all when the rewrites are all it has: a rename is no modification.
@@ -239,25 +258,19 @@ export type ServerLinkedMove = {
 export const moveOnServerRewritingLinks = async (
   linked: ServerLinkedMove,
 ): AsyncResult<Rewritten, ServerMoveError> => {
-  const { files, moves, editorAt } = linked;
-  let movingEditors: readonly { readonly to: NotePath; readonly editor: OpenNote }[] = [];
+  const { files, moves, open } = linked;
+  let movingEditors: readonly { readonly to: NotePath; readonly editor: OpenFile }[] = [];
   let resumes: readonly (() => void)[] = [];
   const renamed = await linked.renameWithLinks(async () => {
     movingEditors = [...moves].flatMap(([from, to]) => {
-      const editor = editorAt(from);
+      const editor = open.fileAt(from);
       return editor === undefined ? [] : [{ to, editor }];
     });
     resumes = await Promise.all(movingEditors.map(({ editor }) => editor.hold()));
   });
   if (renamed._tag === "Ok") {
     const plan = { before: files, after: filesAfterMoves(files, moves), moves };
-    const notes = files.targets.map((target) => target.path).filter(isNote);
-    for (const path of notes) {
-      const editor = editorAt(path);
-      if (editor === undefined) continue;
-      const replacementsFor = (text: string) => linkReplacements(plan, path, text);
-      if (replacementsFor(editor.text()).length > 0) editor.rewriteLinks(replacementsFor);
-    }
+    for (const { path } of files.targets) rewriteOpen(plan, path, open);
     for (const { to, editor } of movingEditors) editor.movedTo(to);
   }
   resumes.forEach((resume) => resume());

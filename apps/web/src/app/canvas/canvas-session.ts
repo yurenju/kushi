@@ -1,0 +1,464 @@
+/**
+ * An open canvas (白板) and its file: when what is changed on it is written,
+ * and what comes of a file changed, gone, moved or too large meanwhile. It
+ * goes by the same steps as a note does (note-editing.ts), over the state
+ * machine's document in place of an editor's text.
+ *
+ * Every save sends the whole file, some hundred kilobytes for a large one,
+ * so it is written seldom (`CANVAS_AUTOSAVE`), never during a drag nor twice
+ * at once, and only then put into text; and Kushi's own save told of by the
+ * server as a change is known by its version, with nothing read again.
+ */
+import {
+  type CanvasDocument,
+  documentText,
+  isDragging,
+  type MovedTo,
+  openDocument,
+  type View,
+} from "@kushi/core/core/canvas/index.ts";
+import {
+  type AutosaveGroup,
+  CANVAS_AUTOSAVE,
+  type Clock,
+  createAutosave,
+  openForEditing,
+  restoreNote,
+  type SavedNote,
+  saveNote,
+} from "@kushi/core/core/saving/index.ts";
+import {
+  type FileVersion,
+  type NoteFile,
+  type NotePath,
+  sameVersion,
+  type Vault,
+} from "@kushi/core/core/vault/index.ts";
+import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
+import { match, ok, panic, type Result, unreachable } from "@kushi/core/lib/result/index.ts";
+import type { Recorder } from "@kushi/core/sync/diagnostics/index.ts";
+import { exceededEditLimit, SIZE_LIMITS } from "@kushi/core/sync/index.ts";
+import type { Notices } from "../notice/notices.ts";
+import type { ComingBack } from "../vault/coming-back.ts";
+import type { OpenCanvas, OpenNotes, Unwritten } from "../vault/open-notes.ts";
+import { recordingSave } from "../vault/recording.ts";
+import {
+  catchUpCopy,
+  goneKey,
+  saveFailedKey,
+  showGone,
+  showKeptBoth,
+  showSaveFailed,
+  showTooLarge,
+} from "../vault/saving-file.ts";
+import { onReadAgain } from "./canvas-files.ts";
+import { type CanvasStore, createCanvasStore } from "./canvas-store.ts";
+
+/** What a canvas's saving uses of the open vault. */
+export type CanvasServices = {
+  readonly vault: Vault;
+  readonly autosaves: AutosaveGroup;
+  readonly clock: Clock;
+  readonly notices: Notices;
+  readonly comingBack: ComingBack;
+  readonly recorder: Recorder;
+  readonly openNotes: Pick<
+    OpenNotes,
+    "addCanvas" | "keepUnwritten" | "forgetUnwritten" | "takeUnwritten"
+  >;
+  /** Lists the vault again. */
+  readonly relistVault: () => void;
+  /** The canvas at `path` was written as `version`, at `modifiedAt` when the vault said, or now. */
+  readonly written: (path: NotePath, version: FileVersion, modifiedAt: number | undefined) => void;
+  /** Leaves the canvas for the main area's 「從左邊選一篇筆記。」. */
+  readonly leave: () => void;
+  /** Opens the canvas at `path`. */
+  readonly open: (path: NotePath) => void;
+};
+
+/** What there is to show of the canvas; the same object until it changes. */
+export type CanvasStatus = {
+  /** `gone`: no file is at its path, and nothing is left to put back there; `unreadable`: what the file holds now is no canvas. */
+  readonly shows: "canvas" | "gone" | "unreadable";
+  /** The size limit its file is over, which makes it one only to look at. */
+  readonly over: number | undefined;
+};
+
+export type CanvasSession = {
+  readonly store: CanvasStore;
+  /** Where its file is now, which a move changes. */
+  readonly path: () => NotePath;
+  readonly status: () => CanvasStatus;
+  /** Calls `listener` when its status changes. Returns a function that unsubscribes. */
+  readonly subscribe: (listener: () => void) => () => void;
+  /** Whether it may be edited where it is shown: not on a phone, nor on a touch screen. */
+  readonly editable: (now: boolean) => void;
+  /** Whether it has changes not yet written, or being written. */
+  readonly unsaved: () => boolean;
+  /** It is left: what is not written yet is, now. */
+  readonly close: () => void;
+};
+
+/**
+ * Where its file stands for the saving: `there`; `gone` (deleted or moved
+ * outside Kushi) with changes not written, waiting for the person to choose;
+ * `puttingBack`, chosen 存回原處; or `dropped`, chosen 關閉 or deleted in
+ * Kushi, so nothing is written again.
+ */
+type Whereabouts = "there" | "gone" | "puttingBack" | "dropped";
+
+/** Opens the canvas `file` read at `openedAt`, at the `place` the person last was on it; an error when it is no canvas. */
+export const openCanvasFile = (
+  openedAt: NotePath,
+  file: NoteFile,
+  place: View | undefined,
+  services: CanvasServices,
+): Result<CanvasSession, { readonly _tag: "NotACanvas" }> => {
+  const opened = openForEditing(openedAt, file);
+  // Changes it was closed with, too large to be written: they are cut down from here.
+  const taken = services.openNotes.takeUnwritten(openedAt);
+  taken?.release();
+  const document = openDocument(taken?.text ?? opened.text);
+  return document._tag === "Err"
+    ? document
+    : ok(
+        sessionOf(
+          document.value,
+          taken?.saved ?? opened.saved,
+          taken !== undefined,
+          place,
+          services,
+        ),
+      );
+};
+
+const sessionOf = (
+  opened: CanvasDocument,
+  savedAtFirst: SavedNote,
+  /** Whether it has changes over the limit already. */
+  handed: boolean,
+  place: View | undefined,
+  services: CanvasServices,
+): CanvasSession => {
+  const { vault, clock, notices, recorder, openNotes, relistVault } = services;
+  const store = createCanvasStore(opened, place);
+  /** The document the state machine had last, which another in its place is a change of. */
+  let known = opened;
+  let saved = savedAtFirst;
+  let whereabouts: Whereabouts = "there";
+  /** Writes wait while the file moves (`OpenFile.hold`). */
+  let holding = false;
+  let closed = false;
+  /** Whether the changes made here are over the size limit. */
+  let overLimit = handed;
+  let editableHere = false;
+  /** The changes kept for the next time it is opened, once closed over the limit. */
+  let kept: Unwritten | undefined;
+  /** The text a move's rewrites made of it with nothing else not yet written: saving it is no modification (修改) to note. */
+  let relinked: string | undefined;
+
+  const limitOf = (text: string): number | undefined =>
+    exceededEditLimit(saved.path, encodeUtf8(text), SIZE_LIMITS);
+
+  const listeners = new Set<() => void>();
+  let status: CanvasStatus = { shows: "canvas", over: limitOf(savedAtFirst.text) };
+  const setStatus = (next: Partial<CanvasStatus>) => {
+    const merged = { ...status, ...next };
+    if (merged.shows === status.shows && merged.over === status.over) return;
+    status = merged;
+    allow();
+    for (const listener of listeners) listener();
+  };
+
+  const allow = () => {
+    const only = !editableHere || status.over !== undefined || whereabouts === "dropped";
+    store.send({ type: "allow", allowed: only ? "none" : overLimit ? "less" : "all" });
+  };
+
+  let text = { of: opened, is: documentText(opened) };
+  /** The canvas as its file would have it; nothing is put into text but to be written or compared. */
+  const textNow = (): string => {
+    if (text.of !== known) text = { of: known, is: documentText(known) };
+    return text.is;
+  };
+
+  /** What the file holds now, by a change made elsewhere, is what is on screen from here on. */
+  const showInstead = (now: SavedNote) => {
+    saved = now;
+    const read = openDocument(now.text);
+    if (read._tag === "Err") {
+      setStatus({ shows: "unreadable" });
+      return;
+    }
+    known = read.value;
+    text = { of: known, is: now.text };
+    store.send({ type: "canvas", canvas: known.canvas, document: known });
+    setStatus({ shows: "canvas", over: limitOf(now.text) });
+  };
+
+  const failed = () => {
+    if (whereabouts === "dropped") return true;
+    showSaveFailed(notices, saved.path, () => void tracked.flush());
+    return false;
+  };
+
+  const keepForNext = () => {
+    if (!closed || kept !== undefined || whereabouts !== "there" || !overLimit) return;
+    kept = {
+      text: textNow(),
+      saved,
+      release: () => {
+        // The next one writes them, also when this one is trying to.
+        whereabouts = "dropped";
+        tracked.drop();
+      },
+    };
+    openNotes.keepUnwritten(saved.path, kept);
+  };
+  const forgetKept = () => {
+    if (kept !== undefined) openNotes.forgetUnwritten(saved.path, kept);
+  };
+
+  const setOverLimit = (now: boolean) => {
+    if (overLimit === now) return;
+    overLimit = now;
+    allow();
+  };
+
+  /** Not written, for it is over `limit`: tried again with the next change, which can only make it smaller. */
+  const tooLarge = (limit: number) => {
+    setOverLimit(true);
+    keepForNext();
+    const { path } = saved;
+    showTooLarge(notices, path, limit, () => services.open(path));
+    return false;
+  };
+
+  /** Says the file is gone with changes not written, and asks what becomes of them. */
+  const sayGone = () => {
+    const { path } = saved;
+    showGone(notices, path, {
+      putBack: () => {
+        notices.dismiss(goneKey(path));
+        whereabouts = "puttingBack";
+        void tracked.flush();
+      },
+      drop: () => {
+        notices.dismiss(goneKey(path));
+        whereabouts = "dropped";
+        tracked.drop();
+        allow();
+        if (!closed) services.leave();
+      },
+    });
+  };
+
+  const keptBoth = async (outside: SavedNote, copy: SavedNote): Promise<boolean> => {
+    const caughtUp = await catchUpCopy(vault, copy, textNow, { clock, recorder });
+    if (caughtUp._tag === "Err") return failed();
+    showInstead(outside);
+    // Undone here, what is in the copy now would come back into the canvas in pieces.
+    store.send({ type: "forgetSteps" });
+    setOverLimit(false);
+    relistVault();
+    showKeptBoth(notices, outside.path, caughtUp.value.path);
+    return true;
+  };
+
+  const write = async (puttingBack: boolean): Promise<boolean> => {
+    const now = textNow();
+    const limit = now === saved.text ? undefined : limitOf(now);
+    if (limit !== undefined) return tooLarge(limit);
+    const save = recordingSave(recorder, puttingBack ? restoreNote : saveNote, puttingBack);
+    const { path } = saved;
+    return match(await save(vault, saved, now, clock.now()), {
+      Ok: ({ value }) => {
+        notices.dismiss(saveFailedKey(path));
+        setOverLimit(false);
+        forgetKept();
+        if (puttingBack) {
+          whereabouts = "there";
+          relistVault();
+        }
+        return match(value, {
+          Saved: ({ saved: written, modifiedAt }) => {
+            if (written !== saved) {
+              if (now === relinked) relistVault();
+              else services.written(path, written.version, modifiedAt);
+              relinked = undefined;
+            }
+            saved = written;
+            return true;
+          },
+          Merged: () => panic("nothing merges two versions of a canvas"),
+          KeptBoth: ({ saved: outside, copy }) => keptBoth(outside, copy),
+        });
+      },
+      Err: ({ error }) =>
+        match(error, {
+          FileNotFound: () => {
+            relistVault();
+            whereabouts = "gone";
+            notices.dismiss(saveFailedKey(path));
+            sayGone();
+            return false;
+          },
+          NoteTooLarge: (large) => tooLarge(large.limit),
+          VaultAccessFailed: () => failed(),
+        }),
+    });
+  };
+
+  const autosave = createAutosave({
+    clock,
+    ...CANVAS_AUTOSAVE,
+    busy: () => isDragging(store.state().gesture),
+    write: async (): Promise<boolean> => {
+      // Still pending: written once the move is over, at the path it moved to.
+      if (holding) return false;
+      switch (whereabouts) {
+        case "there":
+        case "puttingBack": {
+          const done = await write(whereabouts === "puttingBack");
+          // Told of a change while there was one to write: now there is nothing in the way of reading it.
+          if (done && checkLater) void autosave.settled().then(check);
+          return done;
+        }
+        // Not written until the person chooses.
+        case "gone":
+          return false;
+        case "dropped":
+          return true;
+        default:
+          return unreachable(whereabouts);
+      }
+    },
+  });
+  const tracked = services.autosaves.track(autosave);
+
+  /** A change made elsewhere was told of while there were changes to write. */
+  let checkLater = false;
+  /** How many times the file was looked at, and which of them is on screen: an answer older than that comes too late. */
+  let asked = 0;
+  let shown = 0;
+  /**
+   * The file may have changed: it is read again when its version is another
+   * than the one last read or written here. With changes not yet written it
+   * is left to the save, which finds the change and keeps both.
+   */
+  const check = async (): Promise<void> => {
+    checkLater = false;
+    asked += 1;
+    const turn = asked;
+    /** Whether what was asked no longer counts; `since`, what the file held then. */
+    const late = (since: SavedNote): boolean => {
+      if (closed || whereabouts !== "there" || turn < shown) return true;
+      if (autosave.pending()) checkLater = true;
+      // Written meanwhile: whether that is still what the file holds is asked anew.
+      else if (saved !== since) void check();
+      else return false;
+      return true;
+    };
+    const before = saved;
+    if (late(before)) return;
+    const version = await vault.readVersion(before.path);
+    if (late(before)) return;
+    const same = version._tag === "Ok" && sameVersion(version.value, before.version);
+    if (same && status.shows === "canvas") return;
+    const read = await vault.readNote(before.path);
+    if (late(before)) return;
+    match(read, {
+      Ok: ({ value }) => {
+        shown = turn;
+        const now = openForEditing(before.path, value).saved;
+        // Most likely what Kushi itself wrote.
+        if (now.text === before.text && status.shows === "canvas") saved = now;
+        else showInstead(now);
+      },
+      Err: ({ error }) =>
+        match(error, {
+          FileNotFound: () => {
+            shown = turn;
+            setStatus({ shows: "gone" });
+          },
+          NotUtf8: () => {
+            shown = turn;
+            setStatus({ shows: "unreadable" });
+          },
+          // What is on screen stays while it cannot be read, as offline.
+          VaultAccessFailed: () => undefined,
+        }),
+    });
+  };
+  const stopChecking = onReadAgain(vault, services.comingBack, check);
+
+  const stopWatching = store.subscribe(() => {
+    const now = store.state().editing?.document;
+    if (now === undefined || now === known) return;
+    known = now;
+    // Cut down enough, all may be done again at once.
+    if (overLimit && limitOf(textNow()) === undefined) setOverLimit(false);
+    autosave.changed();
+  });
+
+  const openedCanvas: OpenCanvas = {
+    filesMoved: (movedTo: MovedTo) => {
+      const before = known;
+      const onlyRelinks = !autosave.pending() || textNow() === relinked;
+      store.send({ type: "filesMoved", movedTo });
+      if (known === before) return false;
+      if (onlyRelinks) relinked = textNow();
+      return true;
+    },
+    hold: async () => {
+      holding = true;
+      await tracked.flush();
+      return () => {
+        holding = false;
+        void tracked.flush();
+      };
+    },
+    movedTo: (to) => {
+      removeOpen();
+      saved = { ...saved, path: to };
+      if (!closed) removeOpen = openNotes.addCanvas(to, openedCanvas);
+    },
+    pending: autosave.pending,
+    deleted: () => {
+      whereabouts = "dropped";
+      tracked.drop();
+      allow();
+      notices.dismiss(goneKey(saved.path));
+      notices.dismiss(saveFailedKey(saved.path));
+    },
+  };
+  let removeOpen = openNotes.addCanvas(saved.path, openedCanvas);
+  if (handed) {
+    autosave.changed();
+    void tracked.flush();
+  }
+
+  return {
+    store,
+    path: () => saved.path,
+    status: () => status,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    editable: (now) => {
+      editableHere = now;
+      allow();
+    },
+    unsaved: autosave.pending,
+    close: () => {
+      if (closed) return;
+      closed = true;
+      removeOpen();
+      stopChecking();
+      stopWatching();
+      keepForNext();
+      void tracked.close();
+    },
+  };
+};

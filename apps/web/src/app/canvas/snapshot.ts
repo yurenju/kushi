@@ -5,6 +5,7 @@
  * (scripts/verify-dist.ts checks).
  */
 import {
+  type Allowed,
   type Block,
   blocksOf,
   type CanvasColor,
@@ -12,9 +13,10 @@ import {
   cardById,
   cardName,
   type DetailLevel,
+  type DragKind,
   findablesIn,
   type Gesture,
-  isCard,
+  isDragging,
   nodeById,
   type Point,
   type Rect,
@@ -41,7 +43,35 @@ export type CardShown = {
 };
 
 /** A group (群組) in sight. */
-export type GroupShown = { readonly id: string; readonly name: string; readonly rect: Rect };
+export type GroupShown = {
+  readonly id: string;
+  readonly name: string;
+  readonly rect: Rect;
+  readonly selected: boolean;
+};
+
+/** A drag that does something to the canvas, in progress (`CanvasState.preview`). */
+export type DragShown = {
+  readonly kind: DragKind;
+  /** The cards and groups dragged. */
+  readonly ids: readonly string[];
+  /** Where each of them would be let go, on the canvas: those near what is in sight are drawn there. */
+  readonly rects: readonly { readonly id: string; readonly rect: Rect }[];
+  /** The area being selected, on the canvas, as it is drawn. */
+  readonly area?: Rect;
+  /** What it would be let go on; undefined for the canvas itself. */
+  readonly target?: string;
+  /** Whether letting go now would do anything: not outside the canvas. */
+  readonly accepted: boolean;
+};
+
+/** The toolbar above what is selected. */
+export type ToolbarShown = {
+  /** What its buttons say, from the start. */
+  readonly buttons: readonly string[];
+  /** In the window. */
+  readonly rect: Rect;
+};
 
 /** An edge (連線) in sight, the ids of what it is between, and which ends have an arrow drawn. */
 export type EdgeShown = {
@@ -97,6 +127,20 @@ export type CanvasSnapshot = {
   readonly settled: boolean;
   /** What the pointer or the fingers are doing. */
   readonly gesture: Gesture["kind"];
+  /** The drag in progress that moves, resizes or selects; undefined with none. */
+  readonly drag: DragShown | undefined;
+  /** The ids of all that is selected, in sight or not, as the model has it. */
+  readonly selected: readonly string[];
+  /** The toolbar above what is selected; undefined while it is away. */
+  readonly toolbar: ToolbarShown | undefined;
+  /** What the open context menu of a card lists; undefined with none open. */
+  readonly menu: readonly string[] | undefined;
+  /** Whether it can be edited: `less`, only made smaller, as it is over the size limit; `none`, only looked at. */
+  readonly allowed: Allowed;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  /** Whether it has changes not yet written to its file, or being written. */
+  readonly unsaved: boolean;
   /** Those in sight, from the bottom to the top. */
   readonly cards: readonly CardShown[];
   /** The cards drawn as blocks of colour, read back from the shapes drawn. */
@@ -148,6 +192,9 @@ const GESTURES: readonly Gesture["kind"][] = [
   "scrolling",
   "pinching",
   "zooming",
+  "moving",
+  "resizing",
+  "selecting",
 ];
 
 const DETAILS: readonly DetailLevel[] = ["content", "names", "blocks"];
@@ -169,7 +216,50 @@ const groupShown = (element: HTMLElement): GroupShown => ({
   id: element.dataset["group"] ?? "",
   name: element.ariaLabel ?? "",
   rect: rectOf(element),
+  selected: element.dataset["selected"] === "true",
 });
+
+/** The area drawn as being selected, on the canvas. */
+const areaDrawn = (shown: PaneOnScreen): Rect | undefined => {
+  const area = shown.element.parentElement?.querySelector<HTMLElement>(".canvas-marquee");
+  if (area === null || area === undefined) return undefined;
+  const { x, y, zoom } = viewDrawn(shown);
+  const { left, top, width, height } = area.style;
+  const at = (side: string) => Number.parseFloat(side) / zoom;
+  return { x: x + at(left), y: y + at(top), width: at(width), height: at(height) };
+};
+
+const dragShown = (shown: PaneOnScreen): DragShown | undefined => {
+  const { gesture, preview } = shown.store.state();
+  if (!isDragging(gesture) || preview === undefined) return undefined;
+  const area = areaDrawn(shown);
+  return {
+    kind: gesture.kind,
+    ids: preview.ids,
+    rects: preview.rects,
+    ...(area === undefined ? {} : { area }),
+    ...(preview.target === undefined ? {} : { target: preview.target }),
+    accepted: preview.accepted,
+  };
+};
+
+const toolbarShown = ({ element }: PaneOnScreen): ToolbarShown | undefined => {
+  const bar = element.parentElement?.querySelector(".canvas-toolbar") ?? undefined;
+  if (bar === undefined || getComputedStyle(bar).visibility !== "visible") return undefined;
+  return {
+    buttons: found(bar, "button").map(
+      ({ ariaLabel, textContent }) => ariaLabel ?? textContent.trim(),
+    ),
+    rect: rectOf(bar),
+  };
+};
+
+const menuShown = ({ element }: PaneOnScreen): readonly string[] | undefined => {
+  const menu = element.parentElement?.querySelector(".entry-menu:popover-open") ?? undefined;
+  return (
+    menu && found(menu, "[role=menuitem]").map((item) => item.firstChild?.textContent?.trim() ?? "")
+  );
+};
 
 const labelOf = (root: Element, edge: string | undefined): HTMLElement | undefined =>
   found(root, "[data-label-of]").find((label) => label.dataset["labelOf"] === edge);
@@ -209,7 +299,7 @@ const blockKey = ({ x, y, width, height }: Rect, color: string): string =>
 const blocksDrawn = ({ element, store }: PaneOnScreen): readonly Block[] => {
   const paths = found(element, ".canvas-blocks > path");
   if (paths.length === 0) return [];
-  const cards = Map.groupBy(blocksOf(store.state().canvas), ({ rect, color }) =>
+  const cards = Map.groupBy(blocksOf(store.state().shown), ({ rect, color }) =>
     blockKey(rect, color ?? ""),
   );
   return paths.flatMap((path) => {
@@ -223,7 +313,7 @@ const blocksDrawn = ({ element, store }: PaneOnScreen): readonly Block[] => {
 };
 
 const blockShown = ({ element, store }: PaneOnScreen, { id, rect, color }: Block): BlockShown => {
-  const card = cardById(store.state().canvas, id);
+  const card = cardById(store.state().shown, id);
   const frame = found(element, "[data-card]").find(({ dataset }) => dataset["card"] === id);
   return {
     id,
@@ -280,6 +370,14 @@ export const canvasSnapshot = (): CanvasSnapshot => {
       near(drawn.x, meant.x) &&
       near(drawn.y, meant.y),
     gesture: said(GESTURES, element.dataset["gesture"]),
+    drag: dragShown(shown),
+    selected: state.selected,
+    toolbar: toolbarShown(shown),
+    menu: menuShown(shown),
+    allowed: state.allowed,
+    canUndo: (state.editing?.undos.length ?? 0) > 0,
+    canRedo: (state.editing?.redos.length ?? 0) > 0,
+    unsaved: shown.unsaved(),
     cards: found(element, "[data-card]").filter(inSight).map(cardShown),
     blocks: blocksDrawn(shown)
       .map((block) => {
@@ -365,7 +463,7 @@ export const toClient = (point: Point): Point => {
 /** Where the card or the group `id` is to be in the window now, in sight or not. */
 export const rectInClient = (id: string): Rect => {
   const { element, store } = pane();
-  const { canvas, view } = store.state();
+  const { shown: canvas, view } = store.state();
   const node = nodeById(canvas, id) ?? panic("no card or group has this id");
   const { x, y } = rectOf(element);
   const at = rectToScreen(view, node.rect);
@@ -398,7 +496,7 @@ export const checkCanvas = (): readonly CanvasMismatch[] => {
   if (shown === undefined || !shown.element.isConnected) return [];
   const { element, store } = shown;
   const state = store.state();
-  const { canvas, selected, gesture, detail } = state;
+  const { shown: canvas, selected, gesture, detail, preview } = state;
   const mismatches: CanvasMismatch[] = [];
   const compare = (what: string, expected: unknown, actual: unknown) => {
     if (JSON.stringify(expected) !== JSON.stringify(actual)) {
@@ -455,6 +553,9 @@ export const checkCanvas = (): readonly CanvasMismatch[] => {
     ),
   );
   compare("the gesture", gesture.kind, element.dataset["gesture"]);
+  const area = areaDrawn(shown);
+  compare("the area being selected", preview?.area && roughly(preview.area), area && roughly(area));
+  const dragged = new Set(preview?.ids);
   for (const each of elements) {
     const node = nodeById(canvas, idOf(each));
     if (node === undefined) continue;
@@ -463,10 +564,13 @@ export const checkCanvas = (): readonly CanvasMismatch[] => {
     if (!sameRect(expected, actual)) {
       compare(`where ${node.id} is`, roughly(expected), `${roughly(actual)} (in pixels)`);
     }
-    if (isCard(node)) {
-      const says = each.dataset["selected"] === "true";
-      compare(`whether ${node.id} is selected`, selected.includes(node.id), says);
-    }
+    const says = each.dataset["selected"] === "true";
+    compare(`whether ${node.id} is selected`, selected.includes(node.id), says);
+    compare(
+      `whether ${node.id} is dragged`,
+      dragged.has(node.id),
+      each.dataset["dragged"] === "true",
+    );
   }
   return mismatches;
 };

@@ -31,7 +31,12 @@ export type DrawnEdge = {
   readonly to: string;
 };
 
-export const drawnEdges = (canvas: Canvas): readonly DrawnEdge[] => {
+/** The edges of `canvas`; of `before`, those drawn of a canvas before, the same object where the edge and what it is between are the same. */
+export const drawnEdges = (
+  canvas: Canvas,
+  before?: { readonly canvas: Canvas; readonly edges: readonly DrawnEdge[] },
+): readonly DrawnEdge[] => {
+  const last = new Map(before?.edges.map((drawn) => [drawn.edge, drawn]));
   const nameOf = (id: string) => {
     const node = nodeById(canvas, id);
     if (node === undefined) return "";
@@ -41,6 +46,15 @@ export const drawnEdges = (canvas: Canvas): readonly DrawnEdge[] => {
     const from = nodeById(canvas, edge.from.node);
     const to = nodeById(canvas, edge.to.node);
     if (from === undefined || to === undefined) return [];
+    const drawn = last.get(edge);
+    if (
+      drawn !== undefined &&
+      before !== undefined &&
+      nodeById(before.canvas, from.id) === from &&
+      nodeById(before.canvas, to.id) === to
+    ) {
+      return [drawn];
+    }
     const path = edgePath(edge, from.rect, to.rect);
     return [
       {

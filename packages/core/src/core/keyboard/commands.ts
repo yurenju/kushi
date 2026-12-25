@@ -64,6 +64,8 @@ export const commands = {
   },
   // The sidebar's ＋ 新增筆記.
   newNote: { title: "新增筆記" },
+  // In the folder 新增筆記 makes a note in; not on a phone, which only shows canvases.
+  newCanvas: { title: "新增白板" },
   // 快速新增 (Quick Add): a box over whatever is on screen.
   newTask: {
     title: "新增任務",
@@ -173,7 +175,17 @@ export const commands = {
       keys: { apple: [{ command: true, code: "Backspace" }], other: [{ code: "Delete" }] },
     },
   },
-  // A canvas's (白板), as its buttons do.
+  // A canvas's (白板), where 復原, 重做 and 全選 are too, outside of any text; the rest as its buttons do.
+  removeFromCanvas: {
+    title: "白板：從白板移除",
+    shortcut: {
+      scope: { component: "canvas" },
+      keys: {
+        apple: [{ code: "Backspace" }, { code: "Delete" }],
+        other: [{ code: "Delete" }, { code: "Backspace" }],
+      },
+    },
+  },
   zoomIn: {
     title: "白板：放大",
     shortcut: {

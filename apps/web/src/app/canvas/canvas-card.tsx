@@ -63,6 +63,7 @@ type OnContent = (content: CardContent) => void;
 
 type ContentProps<Shown extends Card> = {
   readonly card: Shown;
+  /** Whether all of it is to be drawn, for it to be scrolled. */
   readonly selected: boolean;
   readonly onContent: OnContent;
 };
@@ -200,22 +201,41 @@ const FileContent = (props: ContentProps<FileCard>) => {
   );
 };
 
-const Content = ({ card, ...more }: ContentProps<Card>): ReactNode => {
-  switch (card.kind) {
+/** Whether two cards show the same in the same height, wherever they lie: what is moved is not drawn anew. */
+const showSame = (a: Card, b: Card): boolean => {
+  if (a === b) return true;
+  if (a.id !== b.id || a.rect.height !== b.rect.height) return false;
+  switch (a.kind) {
     case "text":
-      return <TextContent card={card} {...more} />;
+      return b.kind === "text" && a.text === b.text;
     case "link":
-      return <LinkContent card={card} {...more} />;
+      return b.kind === "link" && a.url === b.url;
     case "file":
-      return isImagePath(card.file) ? (
-        <ImageContent card={card} {...more} />
-      ) : (
-        <FileContent card={card} {...more} />
-      );
+      return b.kind === "file" && a.file === b.file && a.subpath === b.subpath;
     default:
-      return unreachable(card);
+      return unreachable(a);
   }
 };
+
+const Content = memo(
+  ({ card, ...more }: ContentProps<Card>): ReactNode => {
+    switch (card.kind) {
+      case "text":
+        return <TextContent card={card} {...more} />;
+      case "link":
+        return <LinkContent card={card} {...more} />;
+      case "file":
+        return isImagePath(card.file) ? (
+          <ImageContent card={card} {...more} />
+        ) : (
+          <FileContent card={card} {...more} />
+        );
+      default:
+        return unreachable(card);
+    }
+  },
+  (a, b) => a.selected === b.selected && a.onContent === b.onContent && showSame(a.card, b.card),
+);
 
 /**
  * A card: its frame, which says what it is and is called to a screen reader,
@@ -227,9 +247,12 @@ export const CardView = memo(
   (props: {
     readonly card: Card;
     readonly selected: boolean;
+    /** Whether its content scrolls: it alone is selected. */
+    readonly scrolls: boolean;
+    readonly dragged: boolean;
     readonly detail: DetailLevel;
   }): ReactNode => {
-    const { card, selected, detail } = props;
+    const { card, selected, scrolls, dragged, detail } = props;
     const [content, setContent] = useState<CardContent>("unread");
     return (
       <article
@@ -246,12 +269,14 @@ export const CardView = memo(
         data-card={card.id}
         data-kind={card.kind}
         data-selected={selected}
+        data-scrolls={scrolls}
+        data-dragged={dragged}
         data-content={detail === "content" ? content : "named"}
         data-colored={card.color !== undefined}
       >
         {detail === "content" && (
           <div className="canvas-card-body">
-            <Content card={card} selected={selected} onContent={setContent} />
+            <Content card={card} selected={scrolls} onContent={setContent} />
           </div>
         )}
         {detail === "names" && (
@@ -323,14 +348,27 @@ const Background = (props: {
 
 /** `label`: whether it says its name itself, rather than `GroupNames` over the blocks. */
 export const GroupView = memo(
-  ({ group, label }: { readonly group: Group; readonly label: boolean }) => (
+  ({
+    group,
+    selected,
+    dragged,
+    label,
+  }: {
+    readonly group: Group;
+    readonly selected: boolean;
+    readonly dragged: boolean;
+    readonly label: boolean;
+  }) => (
     <section
       className="canvas-group"
       style={{ ...placeStyle(group.rect), ...colorStyle(group.color) }}
       role="group"
       tabIndex={-1}
       aria-label={group.label === "" ? "沒有名稱的群組" : group.label}
+      aria-description={selected ? "已選取" : undefined}
       data-group={group.id}
+      data-selected={selected}
+      data-dragged={dragged}
     >
       {group.background !== undefined && (
         <Background group={group.id} file={group.background.file} style={group.background.style} />

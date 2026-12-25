@@ -157,3 +157,67 @@ describe("autosave", () => {
     expect(autosave.pending()).toBe(false);
   });
 });
+
+describe("with a pause of its own, as a canvas has", () => {
+  const setUpSlow = () => {
+    const clock = createManualClock();
+    let writes = 0;
+    let busy = false;
+    const autosave = createAutosave({
+      clock,
+      write: async () => {
+        writes += 1;
+        return true;
+      },
+      pause: 3000,
+      longest: 15_000,
+      busy: () => busy,
+    });
+    return {
+      clock,
+      autosave,
+      writes: () => writes,
+      isBusy: (now: boolean) => {
+        busy = now;
+      },
+    };
+  };
+
+  test("a burst of changes is one write, after the pause", () => {
+    const { clock, autosave, writes } = setUpSlow();
+    for (let change = 0; change < 5; change += 1) {
+      autosave.changed();
+      clock.advance(1500);
+    }
+    expect(writes()).toBe(0);
+    clock.advance(1500);
+    expect(writes()).toBe(1);
+  });
+
+  test("changes that go on and on are written at the latest after the longest wait", async () => {
+    const { clock, autosave, writes } = setUpSlow();
+    for (let second = 0; second < 40; second += 1) {
+      autosave.changed();
+      clock.advance(1000);
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+    expect(writes()).toBe(2);
+  });
+
+  test("nothing is written while it is busy, but by a flush", async () => {
+    const { clock, autosave, writes, isBusy } = setUpSlow();
+    autosave.changed();
+    isBusy(true);
+    clock.advance(20_000);
+    expect(writes()).toBe(0);
+    isBusy(false);
+    clock.advance(3000);
+    expect(writes()).toBe(1);
+    await autosave.flush();
+    isBusy(true);
+    autosave.changed();
+    await autosave.flush();
+    expect(writes()).toBe(2);
+  });
+});

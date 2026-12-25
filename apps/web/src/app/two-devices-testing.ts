@@ -27,13 +27,24 @@ export const openWithPhone = async (
     <A extends unknown[], T>(call: (...args: A) => Promise<T>) =>
     async (...args: A) =>
       reachable ? call(...args) : err(new ServerUnreachable("offline"));
+  /** What the app asked the server to read and to write, by path. */
+  const [reads, writes]: [NotePath[], NotePath[]] = [[], []];
   const server: ServerVault = {
     ...memory,
     list: guarded(memory.list),
     changesSince: guarded(memory.changesSince),
-    read: guarded(memory.read),
-    readMany: guarded(memory.readMany),
-    write: guarded(memory.write),
+    read: guarded((file) => {
+      reads.push(file);
+      return memory.read(file);
+    }),
+    readMany: guarded((paths) => {
+      reads.push(...paths);
+      return memory.readMany(paths);
+    }),
+    write: guarded((file, ...more) => {
+      writes.push(file);
+      return memory.write(file, ...more);
+    }),
     create: guarded(memory.create),
     report: guarded(memory.report),
   };
@@ -89,6 +100,8 @@ export const openWithPhone = async (
     onServer,
     changeThere,
     filesOnServer,
+    reads,
+    writes,
     goOffline: () => setReachable(false),
     comeBack: () => setReachable(true),
   };

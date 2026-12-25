@@ -1,0 +1,346 @@
+// When a canvas (白板) edited here is written, and what comes of its file
+// changed, moved, deleted or out of reach meanwhile: no edit is ever lost.
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import type { Vault } from "@kushi/core/core/vault/index.ts";
+import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
+import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
+import { mouse } from "../editor/view/testing.ts";
+import { BOARD_PATH, middleOf, openCanvas, vaultWith } from "./canvas-testing.ts";
+import { canvasSnapshot, settled } from "./canvas/snapshot.ts";
+import { addressOf, asksToConfirmLeaving, comeBack, unmountApps } from "./testing.tsx";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  unmountApps();
+});
+
+const COPY_PATH = "圖/板（Kushi 衝突 12-10 09.05）.canvas";
+
+/** 甲 at `x`, and the note 茶 at `file`. */
+const board = (x: number, file = "札記/茶.md") =>
+  `{"nodes":[{"id":"甲","type":"text","text":"甲","x":${x},"y":0,"width":200,"height":120},` +
+  `{"id":"茶","type":"file","file":"${file}","x":0,"y":300,"width":200,"height":120}],"edges":[]}`;
+
+/** `vault` with what is written to a canvas, and how often one is read, counted. */
+const counted = (vault: MemoryVault) => {
+  const [writes, reads]: [string[], { count: number }] = [[], { count: 0 }];
+  const counting: MemoryVault = {
+    ...vault,
+    writeNote: (path, text, version) => {
+      if (path.endsWith(".canvas")) writes.push(text);
+      return vault.writeNote(path, text, version);
+    },
+    readNote: (path) => {
+      if (path.endsWith(".canvas")) reads.count += 1;
+      return vault.readNote(path);
+    },
+  };
+  return { vault: counting, writes, reads };
+};
+
+const open = async (text = board(0)) => {
+  const { vault, writes, reads } = counted(
+    vaultWith(text, { "札記/茶.md": "茶的內容\n", "札記/別的.md": "別的\n" }),
+  );
+  const app = await openCanvas(vault, { place: { x: -200, y: -150, zoom: 1 } });
+  return { ...app, writes, reads, file: (path = BOARD_PATH) => vault.textOf(path) };
+};
+
+/** 甲 dragged by `x` pixels, which at this zoom are the canvas's. */
+const moveBy = async (x: number) => {
+  const from = middleOf("甲");
+  await mouse.drag(from, { x: from.x + x, y: from.y });
+  await settled();
+};
+const placeOf = (id: string) => canvasSnapshot().cards.find((each) => each.id === id)?.rect.x;
+/** `keys` with the command key held. */
+const withCommand = (keys: string): string => {
+  const command = navigator.platform.startsWith("Mac") ? "Meta" : "Control";
+  return `{${command}>}${keys}{/${command}}`;
+};
+const button = (name: string) => page.getByRole("button", { name, exact: true });
+
+describe("when it is written", () => {
+  test("one change after another is one save, of the last", async () => {
+    const { clock, writes } = await open();
+    for (const step of [20, 30, 40]) {
+      await moveBy(step);
+      clock.advance(2000);
+    }
+    expect(writes).toEqual([]);
+    clock.advance(1000);
+    await expect.poll(() => writes).toEqual([board(90)]);
+    clock.advance(60_000);
+    expect(writes).toHaveLength(1);
+  });
+
+  test("however long the changes go on, within fifteen seconds of the first", async () => {
+    const { clock, writes } = await open();
+    for (let step = 0; step < 8; step += 1) {
+      await moveBy(10);
+      clock.advance(2000);
+    }
+    await expect.poll(() => writes).toHaveLength(1);
+  });
+
+  test("changed back, nothing is", async () => {
+    const { clock, writes } = await open();
+    await moveBy(50);
+    await userEvent.keyboard(withCommand("z"));
+    clock.advance(3000);
+    await expect.poll(() => canvasSnapshot().unsaved).toBe(false);
+    expect(writes).toEqual([]);
+  });
+
+  test("a change during a save goes in the next, never two at once", async () => {
+    const { clock, vault, writes, file } = await open();
+    const [first, again] = [Promise.withResolvers<void>(), vault.writeNote];
+    let running = 0;
+    let most = 0;
+    Object.assign(vault, {
+      writeNote: async (...args: Parameters<Vault["writeNote"]>) => {
+        running += 1;
+        most = Math.max(most, running);
+        await first.promise;
+        const written = await again(...args);
+        running -= 1;
+        return written;
+      },
+    });
+    await moveBy(20);
+    clock.advance(3000);
+    await expect.poll(() => running).toBe(1);
+    await moveBy(30);
+    clock.advance(3000);
+    first.resolve();
+    await expect.poll(() => file()).toBe(board(50));
+    expect(writes).toEqual([board(20), board(50)]);
+    expect(most).toBe(1);
+  });
+
+  test("leaving it writes at once, and it opens as it was left, with nothing to undo", async () => {
+    const { router, file } = await open();
+    await moveBy(50);
+    await router.navigate({ to: "/n/$", params: { _splat: "札記/別的.md" } });
+    await expect.poll(() => file()).toBe(board(50));
+    await router.navigate({ to: "/n/$", params: { _splat: BOARD_PATH } });
+    await expect.poll(() => document.querySelectorAll("[data-card]").length).toBe(2);
+    await settled();
+    expect(canvasSnapshot()).toMatchObject({ canUndo: false, unsaved: false });
+  });
+
+  test("so does the page hidden; leaving Kushi asks only while something is not written", async () => {
+    const { file } = await open();
+    expect(asksToConfirmLeaving()).toBe(false);
+    await moveBy(50);
+    expect(asksToConfirmLeaving()).toBe(true);
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await expect.poll(() => file()).toBe(board(50));
+    vi.restoreAllMocks();
+    await expect.poll(asksToConfirmLeaving).toBe(false);
+  });
+});
+
+describe("changed elsewhere", () => {
+  test("what Kushi wrote itself is neither read again nor drawn anew", async () => {
+    const { clock, reads, writes } = await open();
+    await moveBy(50);
+    clock.advance(3000);
+    await expect.poll(() => canvasSnapshot().unsaved).toBe(false);
+    expect(writes).toHaveLength(1);
+    const { count } = reads;
+    const changes: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => changes.push(...records));
+    const layer = document.querySelector(".canvas-layer");
+    if (layer !== null)
+      observer.observe(layer, { subtree: true, childList: true, attributes: true });
+    comeBack();
+    await expect.poll(() => canvasSnapshot().unsaved).toBe(false);
+    await settled();
+    observer.disconnect();
+    expect(reads.count).toBe(count);
+    expect(changes).toEqual([]);
+  });
+
+  test("with nothing to write, it is what the file is now, where the person was, and what was done can be undone", async () => {
+    const { clock, vault, file } = await open();
+    await moveBy(50);
+    clock.advance(3000);
+    await expect.poll(() => file()).toBe(board(50));
+    const { view } = canvasSnapshot();
+    vault.writeOutside(BOARD_PATH, board(50).replace('"x":0,"y":300', '"x":500,"y":300'));
+    comeBack();
+    await expect.poll(() => (placeOf("茶") ?? 0) - (placeOf("甲") ?? 0)).toBe(450);
+    expect(canvasSnapshot().view).toEqual(view);
+    await userEvent.click(document.querySelector('[data-card="甲"]') ?? document.body);
+    await userEvent.keyboard(withCommand("z"));
+    clock.advance(3000);
+    // Only what was done here is taken back.
+    await expect.poll(() => file()).toBe(board(0).replace('"x":0,"y":300', '"x":500,"y":300'));
+  });
+
+  test("with something to write, both are kept", async () => {
+    const { clock, vault, file } = await open();
+    await moveBy(50);
+    vault.writeOutside(BOARD_PATH, board(700));
+    comeBack();
+    await settled();
+    clock.advance(3000);
+    await expect.poll(() => file(COPY_PATH)).toBe(board(50));
+    expect(file()).toBe(board(700));
+    await expect.element(page.getByText(/這裡的修改另存成「板（Kushi 衝突/)).toBeVisible();
+    await expect.poll(() => canvasSnapshot()).toMatchObject({ canUndo: false, unsaved: false });
+    await expect.poll(() => (placeOf("甲") ?? 0) - (placeOf("茶") ?? 0)).toBe(700);
+  });
+
+  test("in the middle of a drag, the card goes on from where it now is", async () => {
+    const { vault, clock, file } = await open();
+    const from = middleOf("甲");
+    await mouse.drag(
+      from,
+      { x: from.x + 50, y: from.y },
+      {
+        before: async () => {
+          vault.writeOutside(BOARD_PATH, board(300));
+          comeBack();
+          await expect.poll(() => canvasSnapshot().drag?.rects[0]?.rect.x).toBe(350);
+        },
+      },
+    );
+    clock.advance(3000);
+    await expect.poll(() => file()).toBe(board(350));
+  });
+
+  test("deleted, with something to write it asks; put back, all is there", async () => {
+    const { vault, clock, file } = await open();
+    await moveBy(50);
+    vault.deleteOutside(BOARD_PATH);
+    clock.advance(3000);
+    await userEvent.click(button("存回原處"));
+    await expect.poll(() => file()).toBe(board(50));
+    await expect.poll(() => canvasSnapshot().unsaved).toBe(false);
+  });
+
+  test("deleted, with nothing to write it says it is not there", async () => {
+    const { vault } = await open();
+    vault.deleteOutside(BOARD_PATH);
+    comeBack();
+    await expect.element(page.getByText("找不到白板")).toBeVisible();
+  });
+
+  test("into no canvas, with something to write: that is kept beside it", async () => {
+    const { vault, clock, file } = await open();
+    await moveBy(50);
+    vault.writeOutside(BOARD_PATH, "壞掉了");
+    clock.advance(3000);
+    await expect.element(page.getByText("讀不懂這個白板。")).toBeVisible();
+    expect(file(COPY_PATH)).toBe(board(50));
+    expect(file()).toBe("壞掉了");
+  });
+});
+
+describe("not written", () => {
+  test("it says so, keeps the change, and 再試一次 writes it", async () => {
+    const { vault, clock, file } = await open();
+    vault.failWrites(true);
+    await moveBy(50);
+    clock.advance(3000);
+    await expect.element(page.getByText("「板」沒有存進去。")).toBeVisible();
+    expect(canvasSnapshot().unsaved).toBe(true);
+    vault.failWrites(false);
+    await userEvent.click(button("再試一次"));
+    await expect.poll(() => file()).toBe(board(50));
+    await expect.element(page.getByText("「板」沒有存進去。")).not.toBeInTheDocument();
+  });
+
+  test("left before it could be, it still is later", async () => {
+    const { vault, clock, router, file } = await open();
+    vault.failWrites(true);
+    await moveBy(50);
+    clock.advance(3000);
+    await router.navigate({ to: "/n/$", params: { _splat: "札記/別的.md" } });
+    await expect.element(page.getByText("別的", { exact: true }).last()).toBeVisible();
+    await expect.element(button("再試一次")).toBeVisible();
+    vault.failWrites(false);
+    await userEvent.click(button("再試一次"));
+    await expect.poll(() => file()).toBe(board(50));
+  });
+
+  test("grown over the size limit: it can only be made smaller, and then it is written", async () => {
+    // As large as it may be: a longer number for the place of a card is too much.
+    const bytes = (x: number) => encodeUtf8(board(x)).byteLength;
+    const long = (x: number) =>
+      board(x).replace('"text":"甲"', `"text":"甲${"a".repeat(1_500_000 - bytes(0))}"`);
+    const { clock, file } = await open(long(0));
+    await moveBy(50);
+    clock.advance(3000);
+    await expect.element(page.getByText(/超過 1.5 MB 的上限，沒有存進去/)).toBeVisible();
+    expect(file()).toBe(long(0));
+    expect(canvasSnapshot()).toMatchObject({ allowed: "less", unsaved: true });
+    // It cannot be moved now, but a card can be taken off.
+    const tea = middleOf("茶");
+    await mouse.click(tea.x, tea.y);
+    await userEvent.keyboard("{Delete}");
+    await expect.poll(() => canvasSnapshot().allowed).toBe("all");
+    clock.advance(3000);
+    await expect.poll(() => file()?.includes("茶")).toBe(false);
+    expect(file()).toContain('"x":50,');
+    await expect.poll(() => canvasSnapshot().unsaved).toBe(false);
+  });
+});
+
+describe("moved in Kushi", () => {
+  const rename = async (row: string, to: string) => {
+    await userEvent.click(page.getByRole("treeitem", { name: row }), { button: "right" });
+    await userEvent.click(page.getByRole("menuitem", { name: /^改名/ }));
+    await userEvent.keyboard(withCommand("a"));
+    await userEvent.keyboard(`${to}{Enter}`);
+  };
+
+  test("a note on it: it names the note where it is, with what was not written yet", async () => {
+    const { vault, clock, file } = await open();
+    await moveBy(50);
+    await userEvent.click(page.getByRole("treeitem", { name: "札記" }));
+    await rename("茶", "紅茶.md");
+    await expect.poll(() => vault.textOf("札記/紅茶.md")).toBe("茶的內容\n");
+    await expect.poll(() => canvasSnapshot().cards.map(({ name }) => name)).toEqual(["甲", "紅茶"]);
+    await moveBy(10);
+    clock.advance(3000);
+    await expect.poll(() => file()).toBe(board(60, "札記/紅茶.md"));
+    expect(file(COPY_PATH)).toBeUndefined();
+    // Undone, it does not name the note where it was.
+    await userEvent.keyboard(withCommand("zz"));
+    clock.advance(3000);
+    await expect.poll(() => file()).toBe(board(0, "札記/紅茶.md"));
+  });
+
+  test("the canvas itself: it stays as it is on screen, and is written where it went", async () => {
+    const { clock, router, file } = await open();
+    await moveBy(50);
+    const element = document.querySelector('[data-card="甲"]');
+    await rename("板.canvas", "新的板.canvas");
+    await expect.poll(() => addressOf(router)).toBe("/n/圖/新的板.canvas");
+    await settled();
+    expect(document.querySelector('[data-card="甲"]')).toBe(element);
+    expect(canvasSnapshot().canUndo).toBe(true);
+    await moveBy(10);
+    clock.advance(3000);
+    await expect.poll(() => file("圖/新的板.canvas")).toBe(board(60));
+    expect(file()).toBeUndefined();
+  });
+
+  test("the canvas itself deleted: nothing of it comes back", async () => {
+    const { clock, router, vault, file } = await open();
+    await moveBy(50);
+    await userEvent.click(page.getByRole("treeitem", { name: "板.canvas" }), { button: "right" });
+    await userEvent.click(page.getByRole("menuitem", { name: /^刪除/ }));
+    await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "刪除" }));
+    await expect.poll(() => addressOf(router)).toBe("/");
+    clock.advance(60_000);
+    expect(file()).toBeUndefined();
+    // What was changed went with it.
+    expect(vault.textOf(".trash/圖/板.canvas") ?? vault.textOf(".trash/板.canvas")).toBe(board(50));
+  });
+});

@@ -51,23 +51,27 @@ export const newNotePath = (
 /** The name a note made with 新增筆記 has until it is named. */
 const UNTITLED = "未命名";
 
+/** What 新增筆記 and 新增白板 make, by its extension. */
+export type NewFileKind = "md" | "canvas";
+
 /**
  * Where 新增筆記 (the file tree's menu, the sidebar's button, the command)
  * makes a note in `folder` (the root when undefined): the first of 未命名.md, 未命名 2.md, 未命名 3.md… that no
  * entry of the folder in `tree`, nor any path in `tried`, has in any case
- * or width (`matchKey`).
+ * or width (`matchKey`); of a canvas (白板), 未命名.canvas and so on.
  */
 export const untitledNotePath = (
   folder: NotePath | undefined,
   tree: readonly VaultEntry[],
   tried: readonly NotePath[] = [],
+  kind: NewFileKind = "md",
 ): NotePath => {
   const inFolder = entriesIn(tree, folder);
   const taken = new Set(
     [...inFolder.map((entry) => entry.name), ...tried.map((path) => nameOf(path))].map(matchKey),
   );
   for (let number = 1; ; number += 1) {
-    const name = number === 1 ? `${UNTITLED}.md` : `${UNTITLED} ${number}.md`;
+    const name = number === 1 ? `${UNTITLED}.${kind}` : `${UNTITLED} ${number}.${kind}`;
     if (!taken.has(matchKey(name))) return childPath(folder, name);
   }
 };

@@ -1,4 +1,10 @@
-export { AUTOSAVE_DELAY_MS, type Autosave, type Clock, createAutosave } from "./autosave.ts";
+export {
+  AUTOSAVE_DELAY_MS,
+  type Autosave,
+  CANVAS_AUTOSAVE,
+  type Clock,
+  createAutosave,
+} from "./autosave.ts";
 export { type AutosaveGroup, createAutosaveGroup, type TrackedAutosave } from "./autosave-group.ts";
 export {
   decideSave,

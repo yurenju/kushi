@@ -244,7 +244,7 @@ export const useMoveEntry = (): ((
             files,
             moves: paths,
             move: () => move(adapter.vault),
-            editorAt: openNotes.get,
+            open: openNotes,
             onProgress: (progress) => {
               // Reads come fast and many; rewrites, fewer and slower, each show.
               const often = progress.stage === "writing" || progress.done % PROGRESS_EVERY === 0;
@@ -257,7 +257,7 @@ export const useMoveEntry = (): ((
             files,
             moves: paths,
             renameWithLinks: (beforeMove) => renameWithLinks(from, to, beforeMove),
-            editorAt: openNotes.get,
+            open: openNotes,
           });
     const pathOf = folder === undefined ? fileAt : folderPath;
     const about = {

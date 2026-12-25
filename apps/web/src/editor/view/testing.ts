@@ -337,6 +337,9 @@ export const drawnFonts = async (query: string): Promise<string[]> => {
 /** A modifier key held while a mouse button changes, as Playwright names it. */
 export type MouseModifier = "Alt" | "Control" | "Meta" | "Shift";
 
+/** A point of the window. */
+type ScreenPoint = { readonly x: number; readonly y: number };
+
 /** One mouse action; scripts/browser-commands.ts carries it out and declares the same type. */
 type MouseAction = {
   readonly type: "down" | "move" | "up" | "click" | "wheel";
@@ -367,6 +370,7 @@ declare module "vitest/browser" {
  * await mouse.move(to.x, to.y);
  * await mouse.up(to.x, to.y);
  * await mouse.click(x, y, ["Shift"]);
+ * await mouse.drag(middleOf("甲"), middleOf("乙"), { before: () => expect(…) });
  * await mouse.wheel(x, y, 0, 120);
  * ```
  */
@@ -382,6 +386,32 @@ export const mouse = {
   /** Presses and releases the left button at the point, holding `modifiers`. */
   click: (x: number, y: number, modifiers: readonly MouseModifier[] = []) =>
     commands.mouse({ type: "click", x, y, modifiers }),
+  /**
+   * Presses the left button at `from` holding `modifiers`, moves over `via`
+   * to `to`, `steps` moves for each leg, and releases it there. `before` runs
+   * just before the release, to look at a drag in progress or to call it off.
+   * Take the points from what is on screen, never write pixels.
+   */
+  drag: async (
+    from: ScreenPoint,
+    to: ScreenPoint,
+    {
+      via = [],
+      steps = 4,
+      before,
+      modifiers = [],
+    }: {
+      readonly via?: readonly ScreenPoint[];
+      readonly steps?: number;
+      readonly before?: () => unknown;
+      readonly modifiers?: readonly MouseModifier[];
+    } = {},
+  ): Promise<void> => {
+    await mouse.down(from.x, from.y, modifiers);
+    for (const { x, y } of [...via, to]) await mouse.move(x, y, steps);
+    await before?.();
+    await mouse.up(to.x, to.y);
+  },
   /** Moves to the point and turns the wheel by `dx`, `dy` pixels, holding `modifiers`. */
   wheel: (x: number, y: number, dx: number, dy: number, modifiers: readonly MouseModifier[] = []) =>
     commands.mouse({ type: "wheel", x, y, dx, dy, modifiers }),

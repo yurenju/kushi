@@ -1,6 +1,6 @@
 /** What the browser says of the pointer, the wheel and the keys over a canvas (白板), as the state machine is told of it. */
-import { type KeyboardEvent, useEffect, useEffectEvent } from "react";
-import type { CanvasKey, HeldKeys, Point } from "@kushi/core/core/canvas/index.ts";
+import { type KeyboardEvent, type PointerEvent, useEffect, useEffectEvent } from "react";
+import type { CanvasKey, EditingKey, HeldKeys, Point } from "@kushi/core/core/canvas/index.ts";
 import { type CommandName, holdsCommandKey } from "@kushi/core/core/keyboard/index.ts";
 import { isShortcut, platform } from "../../editor/view/index.ts";
 import type { CanvasStore } from "./canvas-store.ts";
@@ -19,6 +19,8 @@ const KEYS: Readonly<Partial<Record<string, CanvasKey>>> = {
   Enter: "open",
   " ": "select",
 };
+
+const ARROWS: ReadonlySet<CanvasKey> = new Set(["up", "down", "left", "right"]);
 
 const ZOOM_COMMANDS = [
   ["zoomOut", "zoomOut"],
@@ -43,8 +45,10 @@ export const keyOf = (event: KeyboardEvent): CanvasKey | undefined => {
   for (const [command, key] of ZOOM_COMMANDS) {
     if (isShortcut(command, event.nativeEvent)) return key;
   }
-  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return undefined;
-  return KEYS[event.key];
+  if (event.metaKey || event.ctrlKey || event.altKey) return undefined;
+  const key = KEYS[event.key];
+  // With Shift an arrow moves what is selected further.
+  return event.shiftKey && (key === undefined || !ARROWS.has(key)) ? undefined : key;
 };
 
 /**
@@ -56,6 +60,48 @@ export const startsGesture = (event: Modified & { readonly button: number }): bo
 
 /** Whether the main button, or the finger, is down in `buttons` (`PointerEvent.buttons`). */
 export const isPressed = ({ buttons }: { readonly buttons: number }): boolean => buttons % 2 === 1;
+
+/** Whether a press is on the scrollbar of a card's content, which is the browser's to follow. */
+export const onScrollbar = ({ target, nativeEvent }: PointerEvent): boolean =>
+  target instanceof HTMLElement &&
+  target.matches(".canvas-card-body") &&
+  nativeEvent.offsetX >= target.clientWidth;
+
+const EDITING_COMMANDS = [
+  ["undo", "undo"],
+  ["redo", "redo"],
+  ["selectAll", "selectAll"],
+  ["removeFromCanvas", "remove"],
+] as const satisfies readonly (readonly [CommandName, EditingKey])[];
+
+/** What has keys of its own: what is typed in, menus and dialogs. */
+const KEEPS_KEYS =
+  'input, textarea, select, dialog, [role="menu"], [contenteditable]:not([contenteditable="false"])';
+
+/**
+ * Calls `onKey` for the shortcuts that edit the canvas on `page`, whatever
+ * of it has the focus or while nothing on the whole page has: what is
+ * typed in keeps its own. `onKey` returns whether it did anything with it.
+ */
+export const useEditingKeys = (
+  page: Element | null,
+  onKey: (key: EditingKey, event: KeyboardEvent["nativeEvent"]) => boolean,
+): void => {
+  const onKeyDown = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    const { target } = event;
+    if (event.defaultPrevented || !(target instanceof Element)) return;
+    if (target !== document.body && page?.contains(target) !== true) return;
+    if (target.closest(KEEPS_KEYS) !== null) return;
+    const found = EDITING_COMMANDS.find(([command]) => isShortcut(command, event));
+    if (found !== undefined && onKey(found[1], event)) event.preventDefault();
+  });
+  useEffect(() => {
+    if (page === null) return undefined;
+    const listener = (event: globalThis.KeyboardEvent) => onKeyDown(event);
+    document.addEventListener("keydown", listener);
+    return () => document.removeEventListener("keydown", listener);
+  }, [page]);
+};
 
 /** The id of the card or the group `target` is in, if it is in one. */
 export const nodeOf = (target: EventTarget | null): string | undefined => {

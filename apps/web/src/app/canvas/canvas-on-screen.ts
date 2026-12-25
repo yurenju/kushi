@@ -11,6 +11,8 @@ export type PaneOnScreen = {
   readonly store: CanvasStore;
   /** What is still to be drawn of the cards' texts. */
   readonly drawing: DrawQueue;
+  /** Whether there are changes not yet written to its file. */
+  readonly unsaved: () => boolean;
 };
 
 /**

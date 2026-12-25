@@ -62,8 +62,47 @@
   -webkit-touch-callout: none;
   cursor: grab;
 
-  &:is([data-gesture="panning"], [data-gesture="pinching"]) {
+  &:is([data-gesture="panning"], [data-gesture="pinching"], [data-gesture="moving"]) {
     cursor: grabbing;
+  }
+
+  &[data-gesture="selecting"] {
+    cursor: crosshair;
+  }
+
+  /* Dragged from a card it is the card that moves. */
+  &[data-allowed="all"][data-gesture="idle"]:not([data-detail="blocks"]) .canvas-card {
+    cursor: default;
+  }
+
+  /* By which border it would be resized, whatever is under the pointer. */
+  &:is([data-grip="n"], [data-grip="s"]),
+  &:is([data-grip="n"], [data-grip="s"]) .canvas-card {
+    cursor: ns-resize;
+  }
+
+  &:is([data-grip="e"], [data-grip="w"]),
+  &:is([data-grip="e"], [data-grip="w"]) .canvas-card {
+    cursor: ew-resize;
+  }
+
+  &:is([data-grip="ne"], [data-grip="sw"]),
+  &:is([data-grip="ne"], [data-grip="sw"]) .canvas-card {
+    cursor: nesw-resize;
+  }
+
+  &:is([data-grip="nw"], [data-grip="se"]),
+  &:is([data-grip="nw"], [data-grip="se"]) .canvas-card {
+    cursor: nwse-resize;
+  }
+
+  /* Let go here, outside the canvas, it would go back. */
+  &[data-accepted="false"] {
+    cursor: not-allowed;
+
+    & [data-dragged="true"] {
+      opacity: 0.5;
+    }
   }
 
   &:focus-visible {
@@ -92,10 +131,16 @@
   position: absolute;
   box-sizing: border-box;
 
-  &:focus-visible {
+  &:focus-visible,
+  &[data-selected="true"] {
     outline: calc(2 * var(--screen-pixel)) solid var(--focus-ring);
     outline-offset: var(--screen-pixel);
   }
+}
+
+/* Over what it is dragged past. */
+.canvas-card[data-dragged="true"] {
+  z-index: 1;
 }
 
 .canvas-card {
@@ -114,11 +159,6 @@
     border-width: max(2px, calc(2 * var(--screen-pixel)));
     background: color-mix(in srgb, var(--canvas-color) 8%, var(--paper-raised));
   }
-
-  &[data-selected="true"] {
-    outline: calc(2 * var(--screen-pixel)) solid var(--focus-ring);
-    outline-offset: var(--screen-pixel);
-  }
 }
 
 .canvas-card-body {
@@ -131,8 +171,8 @@
   padding: var(--space-4) var(--space-5);
   overflow: hidden;
 
-  /* Selected, its content scrolls, and the canvas does not go on when it ends. */
-  [data-selected="true"] > & {
+  /* The only one selected, its content scrolls, and the canvas does not go on when it ends. */
+  [data-scrolls="true"] > & {
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -379,7 +419,8 @@
   color: var(--ink-muted);
 }
 
-.canvas-zoom-button {
+.canvas-zoom-button,
+.canvas-toolbar-button {
   display: grid;
   place-items: center;
   min-inline-size: var(--control-height);
@@ -540,4 +581,47 @@
     font: var(--ui-body);
     text-align: start;
   }
+}
+
+/* The area being selected. */
+.canvas-marquee {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  border: 1px solid var(--focus-ring);
+  background: var(--highlight);
+  pointer-events: none;
+}
+
+/* Above what is selected; canvas-actions.tsx says where. */
+.canvas-toolbar {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  display: flex;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-popover);
+  font: var(--ui-body);
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+/* Why a canvas over the size limit cannot be edited. */
+.canvas-read-only {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: var(--space-4);
+  inset-inline-end: var(--space-4);
+  max-inline-size: calc(100% - 2 * var(--space-4));
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  font: var(--ui-body);
+  color: var(--ink-quote);
 }

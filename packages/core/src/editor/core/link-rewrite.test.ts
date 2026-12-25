@@ -95,6 +95,15 @@ describe("rewriting links written as a name alone for a move", () => {
     ).toEqual({ "a.md": "[[日記/想法]]" });
   });
 
+  test("a note renamed README, to be a main note, is written with the whole path, the only one or not", () => {
+    expect(
+      rewritten(
+        { "a.md": "見 [[目標]]", "專案/陽台種菜/目標.md": "" },
+        { "專案/陽台種菜/目標.md": "專案/陽台種菜/README.md" },
+      ),
+    ).toEqual({ "a.md": "見 [[專案/陽台種菜/README]]" });
+  });
+
   test("a link that pointed to no file stays as it is", () => {
     expect(
       rewritten({ "想法.md": "", "a.md": "[[不存在]] [[想法]]" }, { "想法.md": "靈感.md" }),

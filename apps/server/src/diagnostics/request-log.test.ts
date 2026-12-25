@@ -475,6 +475,13 @@ describe("privacy", () => {
     await tool("update_task", { id: parsed(added, TASK).id, title: `${CONTENT}二` });
     await tool("add_task", { title: CONTENT, day: QUERY });
     await tool("update_task", { id: QUERY, title: CONTENT });
+    const task = parsed(added, TASK).id;
+    await tool("add_task", { title: `${CONTENT}三`, parent: task });
+    await tool("add_task", { title: CONTENT, parent: QUERY });
+    await tool("update_task", { id: task, status: "done" });
+    await tool("update_task", { id: task, folder: `${FOLDER}三/${NAME}` });
+    await tool("update_task", { id: task, folder: `.${NAME}` });
+    await tool("update_task", { id: task, description: CONTENT, version: QUERY });
     await tool("list_tasks", {});
     await tool("list_tasks", { day_to: QUERY });
     await tool("restore_from_trash", { id: QUERY });
@@ -482,8 +489,8 @@ describe("privacy", () => {
     await tool("read_note", { path: [NAME] }).catch(() => undefined);
     await tool(NAME, { path }).catch(() => undefined);
 
-    const events = await log.settled(26);
-    expect(events.filter((event) => event.tool !== undefined).length).toBeGreaterThanOrEqual(24);
+    const events = await log.settled(32);
+    expect(events.filter((event) => event.tool !== undefined).length).toBeGreaterThanOrEqual(30);
     expectNothingOf(log.lines, [granted.access_token]);
   });
 });

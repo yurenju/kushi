@@ -1,31 +1,79 @@
 import { flushSync } from "react-dom";
-import type { Task } from "@kushi/core/core/tasks/index.ts";
+import { subtasksIn, type Task } from "@kushi/core/core/tasks/index.ts";
 import type { Notices } from "../notice/notices.ts";
 import { taskCheckId } from "./task-check.tsx";
-import { boxBeside, focusOnTasks } from "./task-focus.ts";
+import { boxesBeside, focusOnTasks } from "./task-focus.ts";
 import type { TaskStore } from "./task-store.ts";
 
-/**
- * Deletes a task, asking nothing: a notice says so and offers 復原. Each
- * deletion has a notice of its own, which needs the task page no more: 復原
- * works from any page, and after other deletions. `rowId` is the row it is deleted from (`rowIdOf`).
- */
-export const deleteTask = (
-  store: TaskStore,
-  notices: Notices,
-  { id, title }: Task,
-  rowId: string,
-): void => {
-  const key = `task-deleted-${id}`;
+/** A task deleted together with those below it. */
+export type Removal = {
+  readonly task: Task;
+  /** How many below it were deleted with it. */
+  readonly below: number;
+  /**
+   * Brings back the ones this deleted, but one brought back or deleted by
+   * something else since. False when the tasks cannot be changed.
+   */
+  readonly undo: () => boolean;
+};
 
+/**
+ * Deletes the task `id` and every one below it, together: the one way a task
+ * is deleted. Undefined when it is not there, or the tasks cannot be changed.
+ */
+export const removeTask = (store: TaskStore, id: string): Removal | undefined => {
+  const { file } = store.getSnapshot();
+  const task = file.tasks.find((one) => one.id === id && !one.deleted);
+  if (task === undefined) return undefined;
+  const ids = [task, ...subtasksIn(file).below(task)].map((one) => one.id);
+  if (!store.changeAll(ids.map((one) => ({ id: one, edit: { deleted: true } })))) return undefined;
+
+  /** The change that last deleted each task, or brought it back. */
+  const lastDeletions = () =>
+    new Map(
+      store
+        .getSnapshot()
+        .file.tasks.map((one) => [
+          one.id,
+          one.changes.findLast(({ set }) => set.deleted !== undefined)?.id,
+        ]),
+    );
+  const made = lastDeletions();
+  return {
+    task,
+    below: ids.length - 1,
+    undo: () => {
+      const now = lastDeletions();
+      return store.changeAll(
+        ids
+          .filter((one) => now.get(one) === made.get(one))
+          .map((one) => ({ id: one, edit: { deleted: false } })),
+      );
+    },
+  };
+};
+
+const noticeKey = (id: string) => `task-deleted-${id}`;
+
+/**
+ * Says that a task was deleted, and offers 復原, `onUndone` being called
+ * after it. Each deletion has a notice of its own, which needs the page it
+ * was made on no more: 復原 works from any page, and after other deletions.
+ */
+export const sayDeleted = (
+  notices: Notices,
+  { task: { id, title }, below, undo: bringBack }: Removal,
+  onUndone: () => void,
+): void => {
+  const key = noticeKey(id);
   const undo = () => {
     const restored = flushSync(() => {
-      if (!store.change(id, { deleted: false })) return false;
+      if (!bringBack()) return false;
       notices.dismiss(key);
       return true;
     });
     if (restored) {
-      focusOnTasks(document.getElementById(taskCheckId(rowId)));
+      onUndone();
       return;
     }
     notices.show({
@@ -38,15 +86,32 @@ export const deleteTask = (
       ],
     });
   };
-
-  // The row goes, and the focus in it.
-  const next = boxBeside(rowId);
-  if (!flushSync(() => store.change(id, { deleted: true }))) return;
-  focusOnTasks(next);
   notices.show({
     key,
     tone: "info",
-    text: `已刪除「${title}」`,
+    text: below === 0 ? `已刪除「${title}」` : `已刪除「${title}」和底下 ${below} 個任務`,
     actions: [{ label: "復原", run: undo }],
+  });
+};
+
+/** Takes away what `sayDeleted` says of the task `id`: it was brought back in another way. */
+export const dismissDeleted = (notices: Notices, id: string): void =>
+  notices.dismiss(noticeKey(id));
+
+/** Deletes a task where it is listed, asking nothing (`sayDeleted`). `rowId` is the row it is deleted from (`rowIdOf`). */
+export const deleteTask = (
+  store: TaskStore,
+  notices: Notices,
+  { id }: Task,
+  rowId: string,
+): void => {
+  // The row goes, and the focus in it.
+  const next = boxesBeside(rowId);
+  const removal = flushSync(() => removeTask(store, id));
+  if (removal === undefined) return;
+  focusOnTasks(next);
+  sayDeleted(notices, removal, () => {
+    const box = document.getElementById(taskCheckId(rowId));
+    focusOnTasks(box === null ? [] : [box]);
   });
 };

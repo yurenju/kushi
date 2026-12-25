@@ -2,7 +2,7 @@ import { flushSync } from "react-dom";
 import { type Day, dayLabel, type Task } from "@kushi/core/core/tasks/index.ts";
 import { focusAndShow } from "../shell/page-focus.ts";
 import { DayButton } from "./day-choice.tsx";
-import { boxBeside, focusOnTasks } from "./task-focus.ts";
+import { boxesBeside, focusOnTasks } from "./task-focus.ts";
 import { useTasks, useTaskStore } from "./task-store.ts";
 
 const buttonIdOf = (rowId: string): string => `task-date-${rowId}`;
@@ -52,7 +52,7 @@ export const TaskDate = (props: {
       day={day}
       onChoose={(chosen) => {
         if (!props.beforeChange()) return;
-        const beside = boxBeside(rowId);
+        const beside = boxesBeside(rowId);
         // Drawn at once: in another group it is another button that takes the focus.
         flushSync(() => store.change(task.id, { day: chosen }));
         const date = document.getElementById(buttonIdOf(rowId));

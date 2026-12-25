@@ -21,7 +21,7 @@ export const TaskPage = (props: {
   readonly open?: string | undefined;
 }) => {
   const heading = useHeadingFocus<HTMLHeadingElement>();
-  const { today, listed, inPlace, rows, sheet } = useTaskList(props.clock);
+  const { today, listed, inPlace, rows, over } = useTaskList(props.clock);
   const groups = groupTasks(listed.file, listed.today, inPlace);
   const [finishedOpen, setFinishedOpen] = useState(false);
 
@@ -62,7 +62,7 @@ export const TaskPage = (props: {
         onOpen={setFinishedOpen}
         {...list}
       />
-      {sheet}
+      {over}
     </div>
   );
 };

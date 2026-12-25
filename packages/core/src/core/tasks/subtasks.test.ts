@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { panic } from "../../lib/result/index.ts";
-import { subtasksIn } from "./subtasks.ts";
+import { openBelow, subtasksIn } from "./subtasks.ts";
 import { addTask, changeTask, emptyTasksFile, type TaskEdit, type TasksFile } from "./task.ts";
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 23, 9, minute));
@@ -83,4 +83,15 @@ test("how many are done counts those right under it, the cancelled ones not", ()
   // None, or none but cancelled ones: there is nothing to say.
   expect(progress(some, "量長寬")).toBeUndefined();
   expect(progress(edit(some, "量長寬", { status: "cancelled" }), "把東西買齊")).toBeUndefined();
+});
+
+test("those still to do are found on every level, also under a finished one, not under a deleted one", () => {
+  const open = (file: TasksFile, id = "陽台種菜") => openBelow(file, id).map(({ title }) => title);
+  expect(open(balcony)).toEqual(["把東西買齊", "種下第一批", "量長寬"]);
+  const some = edit(balcony, "把東西買齊", { status: "done" });
+  expect(open(some)).toEqual(["種下第一批", "量長寬"]);
+  expect(open(edit(some, "種下第一批", { status: "cancelled" }))).toEqual(["量長寬"]);
+  const deleted = edit(balcony, "把東西買齊", { deleted: true });
+  expect(open(deleted)).toEqual(["種下第一批"]);
+  expect(open(deleted, "把東西買齊")).toEqual([]);
 });

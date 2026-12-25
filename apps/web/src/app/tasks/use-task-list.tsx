@@ -13,6 +13,7 @@ import { deleteTask } from "./delete-task.ts";
 import { EditTaskSheet } from "./edit-task-sheet.tsx";
 import { useFoldedTasks } from "./folded-tasks.ts";
 import { rowIdOf } from "./task-focus.ts";
+import { useStatusQuestion } from "./status-question.tsx";
 import type { TaskListProps } from "./task-row.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
 import { useTaskStatus } from "./use-task-status.ts";
@@ -34,8 +35,8 @@ export const useTaskList = (
   readonly inPlace: ReadonlySet<string>;
   /** What every row is shown with, but the way to where a subtask belongs. */
   readonly rows: Omit<TaskListProps, "onGoTo">;
-  /** In the phone layout, the sheet of the task being edited; to be put after the rows. */
-  readonly sheet: ReactNode;
+  /** What is open over the page: the question (`useStatusQuestion`), or in the phone layout the sheet of the task being edited; to be put after the rows. */
+  readonly over: ReactNode;
 } => {
   const store = useTaskStore();
   const tasks = useTasks();
@@ -47,7 +48,8 @@ export const useTaskList = (
   }, [store]);
   const today = useToday(clock);
   const phone = usePhoneLayout();
-  const { inPlace, setStatus } = useTaskStatus(store);
+  const { ask, question } = useStatusQuestion();
+  const { inPlace, setStatus } = useTaskStatus(store, ask);
   const { editing, listed, task: edited } = useTaskEditing(store, tasks, today);
   const subtasks = useMemo(() => subtasksIn(listed.file), [listed.file]);
   const folded = useFoldedTasks();
@@ -82,14 +84,19 @@ export const useTaskList = (
       folded,
       onSetStatus: tasks.off === undefined ? onSetStatus : undefined,
     },
-    sheet: phone && edited !== undefined && (
-      <EditTaskSheet
-        task={edited}
-        today={today}
-        editing={editing}
-        onSetStatus={onSetStatus}
-        onDelete={onDelete}
-      />
+    over: (
+      <>
+        {phone && edited !== undefined && (
+          <EditTaskSheet
+            task={edited}
+            today={today}
+            editing={editing}
+            onSetStatus={onSetStatus}
+            onDelete={onDelete}
+          />
+        )}
+        {question}
+      </>
     ),
   };
 };

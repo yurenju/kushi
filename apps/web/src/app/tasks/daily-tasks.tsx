@@ -15,7 +15,7 @@ import "../styles/tasks.css";
  */
 export const DailyTasks = (props: { readonly day: Day; readonly clock: Clock }) => {
   const { day } = props;
-  const { listed, rows, sheet } = useTaskList(props.clock);
+  const { listed, rows, over } = useTaskList(props.clock);
   const navigate = useNavigate();
   return (
     <div className="daily-tasks">
@@ -29,7 +29,7 @@ export const DailyTasks = (props: { readonly day: Day; readonly clock: Clock }) 
       >
         <AddToDay day={day} />
       </TaskGroup>
-      {sheet}
+      {over}
     </div>
   );
 };

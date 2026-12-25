@@ -56,3 +56,16 @@ export const subtasksIn = (file: TasksFile): Subtasks => {
     },
   };
 };
+
+/**
+ * Those below the task `id` that are still to do, on any level: what is
+ * asked about before it is done or cancelled. None for a deleted task.
+ */
+export const openBelow = (file: TasksFile, id: string): readonly Task[] => {
+  const task = file.tasks.find((one) => one.id === id && !one.deleted);
+  return task === undefined
+    ? []
+    : subtasksIn(file)
+        .below(task)
+        .filter(({ status }) => status === "open");
+};

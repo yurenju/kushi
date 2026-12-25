@@ -924,20 +924,20 @@ const joinedFields = (
 };
 
 /**
- * `steps` with those that set fields of the same thing as one, from what
+ * `earliest` and then `latest`, those that set fields of the same thing as one, from what
  * the first found to what the last leaves: a key held down moves the same
  * cards over and over. Not across one put in or taken out, which may be what
  * the others are about.
  */
-const joinedSteps = (steps: readonly Step[]): readonly Step[] => {
+const joinedSteps = (earliest: readonly Step[], latest: readonly Step[]): readonly Step[] => {
   const joined: Step[] = [];
   const places = { nodes: new Map<string, number>(), edges: new Map<string, number>() };
-  for (const step of steps) {
+  const add = (step: Step) => {
     if (step.type !== "set") {
       places.nodes.clear();
       places.edges.clear();
       joined.push(step);
-      continue;
+      return;
     }
     const place = places[step.list].get(step.id) ?? joined.length;
     const earlier = joined[place];
@@ -946,7 +946,9 @@ const joinedSteps = (steps: readonly Step[]): readonly Step[] => {
       earlier?.type === "set"
         ? { ...step, fields: joinedFields(earlier.fields, step.fields) }
         : step;
-  }
+  };
+  earliest.forEach(add);
+  latest.forEach(add);
   return joined.filter((step) => step.type !== "set" || step.fields.length > 0);
 };
 
@@ -956,8 +958,8 @@ export const joinedUndo = (first: CanvasUndo, next: CanvasUndo): CanvasUndo => (
     first.exact !== undefined && first.exact.after === next.exact?.before
       ? { after: next.exact.after, before: first.exact.before }
       : undefined,
-  steps: joinedSteps([...next.steps, ...first.steps]),
-  done: joinedSteps([...first.done, ...next.done]),
+  steps: joinedSteps(next.steps, first.steps),
+  done: joinedSteps(first.done, next.done),
 });
 
 // Files that move ------------------------------------------------------------------------

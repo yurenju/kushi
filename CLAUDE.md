@@ -28,7 +28,7 @@ First-time setup: `pnpm install`, then `pnpm exec playwright install chromium fi
 
 ## Working rules
 
-- Features and bug fixes start with a failing test (TDD).
+- Features and bug fixes start with a failing test (TDD). Watch new browser tests fail with `KUSHI_EXPECT_RED=1`: a missing element then fails after 1 second instead of 15. Never set it for any other run. See `docs/agents/testing.md`.
 - Failures are either expected errors, carried in the return type, or defects, raised with `panic`.
 - The repo is a pnpm workspace: `packages/core` (`@kushi/core`: `lib`, `core`, `editor/core`, `sync`; no DOM), `apps/web` (the app: `editor/view`, `adapters`, `app`, static files, Vite config), `apps/server`. A package imports only what its `package.json` lists; the server never depends on React or `editor/view`. See `docs/agents/coding-standards.md` (套件).
 - Each package's `src/` is layered and imports only point down: `lib` → `core` → `editor/core` → `sync` → `editor/view` → `adapters` → `app`.

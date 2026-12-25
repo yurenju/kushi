@@ -48,9 +48,12 @@
 
 ## 派 subagent 寫 ticket
 
-- 一次做一個 ticket。彼此沒有相依、也不會改到同一批檔案時，可以同時做，最多兩個。
+- 派第一個 ticket 之前，先排好順序：列出每個 ticket 依賴誰、大概會改哪些檔案。之後每做完一個，照實際改到的檔案再看一次。
+- 沒有相依，重疊的檔案也少（沒有共用，或至少一邊在共用的檔案裡只改幾行到幾十行）的兩個 ticket，就同時做，最多兩個。兩邊都會大改同一個檔案時（例如白板的 `canvas-pane.tsx`），一次做一個，因為同時做省下的時間會花在解衝突上。
+- 同時做的兩個大小差很多時，把接下來也能做的小 ticket 接在短的那個後面，交給同一個 subagent 依序做，每個 ticket 仍各自 commit。同一批派出的 subagent 要全部回來，主 agent 才會繼續，先做完的那個就空等。
 - 每個 subagent 用自己的 worktree 和分支，分支合進整合分支，不直接合進 `main`。合併由主 agent 做（`git merge --no-ff`），有衝突也由它解。
 - brief 裡寫明 ticket 已經由主 agent 認領，並附上前面 ticket 做過、會影響它的決定。UI ticket 要把設計稿一起交給它。
+- brief 裡也寫明：確認紅燈時用 `KUSHI_EXPECT_RED=1`（見 [testing.md](testing.md) 開頭）。
 - subagent 不跑完整的 `pnpm check`，只跑 `pnpm check:fast`、受影響的瀏覽器測試檔，以及自己新增或改過的測試檔的 Firefox 版。同時跑好幾份完整的瀏覽器測試會讓機器過載，對負載敏感的測試就會紅。
 - ticket 的分支合併後，就移除它的 worktree，不要留到最後，免得佔滿磁碟。
 - 最後的 review 找到的問題，由主 agent 確認後，交給一個新的 subagent 一次修完。

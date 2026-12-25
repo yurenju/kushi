@@ -356,7 +356,7 @@ describe("加入筆記…", () => {
   test("from the menu on empty canvas, where the frame is; one step", async () => {
     const { vault, clock } = await open();
     await menuAt({ x: 100, y: 200 });
-    expect(canvasSnapshot().menu).toEqual(["加入筆記…", "新增文字卡片"]);
+    expect(canvasSnapshot().menu).toEqual(["加入筆記…", "新增文字卡片", "新增群組"]);
     await userEvent.click(menuItem("加入筆記…"));
     await expect.element(pickerBox()).toHaveFocus();
     const place = { x: -100, y: 0, width: 400, height: 400 };

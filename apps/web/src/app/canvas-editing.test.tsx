@@ -341,7 +341,7 @@ describe("with buttons and menus", () => {
     expect((toolbar?.rect.y ?? 0) + (toolbar?.rect.height ?? 0)).toBeLessThan(card("茶").rect.y);
     await click("乙", ["Shift"]);
     await settled();
-    expect(canvasSnapshot().toolbar?.buttons).toEqual(["從白板移除"]);
+    expect(canvasSnapshot().toolbar?.buttons).toEqual(["連起來", "變成群組", "從白板移除"]);
     await userEvent.click(page.getByRole("button", { name: "從白板移除" }));
     expect(canvasSnapshot().cards.map(({ id }) => id)).toEqual(["甲"]);
     expect(document.activeElement).toBe(pane().element());
@@ -353,7 +353,7 @@ describe("with buttons and menus", () => {
     await click("甲");
     const chosen = document.querySelector('[data-card="茶"]') ?? panic("no card");
     await userEvent.click(chosen, { button: "right" });
-    await expect.poll(() => canvasSnapshot().menu).toEqual(["打開", "從白板移除"]);
+    await expect.poll(() => canvasSnapshot().menu).toEqual(["打開", "選取連線", "從白板移除"]);
     expect(canvasSnapshot().selected).toEqual(["茶"]);
     await press("{Escape}");
     await expect.poll(() => canvasSnapshot().menu).toBeUndefined();

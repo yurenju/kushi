@@ -45,11 +45,14 @@ const same = <T>(a: readonly T[], b: readonly T[]): boolean =>
 export const edgesNear = (
   edges: readonly DrawnEdge[],
   { view, size }: CanvasState,
+  focused: string | undefined,
 ): readonly DrawnEdge[] => {
   const area = shownArea(view, size, DRAWN_MARGIN);
   return edges.filter(
-    ({ path, label }) =>
-      touches(path.bounds, area) || (label !== undefined && touches(label, area)),
+    ({ edge, path, label }) =>
+      touches(path.bounds, area) ||
+      (label !== undefined && touches(label, area)) ||
+      edge.id === focused,
   );
 };
 
@@ -63,7 +66,7 @@ export const createDrawnPart = (): ((
   return (state, focused) => {
     const { shown: canvas } = state;
     if (of?.canvas !== canvas) of = { canvas, edges: drawnEdges(canvas, of) };
-    const found = { nodes: nodesDrawn(state, focused), edges: edgesNear(of.edges, state) };
+    const found = { nodes: nodesDrawn(state, focused), edges: edgesNear(of.edges, state, focused) };
     const nodes = same(last.nodes, found.nodes) ? last.nodes : found.nodes;
     const edges = same(last.edges, found.edges) ? last.edges : found.edges;
     if (nodes !== last.nodes || edges !== last.edges) last = { nodes, edges };

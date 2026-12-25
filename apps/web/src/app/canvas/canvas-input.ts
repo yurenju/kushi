@@ -134,17 +134,32 @@ export const useEditingKeys = (
   }, [page]);
 };
 
-/** The keys that go to the card or the group with the focus, and those that go to a card only. */
-export const isForNode = (key: CanvasKey): boolean => key === "select" || key === "toggle";
+/** The keys that go to the card, the group or the edge with the focus; all others go to a card only. */
+export const isForNode = (key: CanvasKey): boolean =>
+  key === "select" || key === "toggle" || key === "open";
 
 export const isResizing = (key: CanvasKey): key is ResizingKey =>
   Object.values(RESIZING).some((each) => each === key);
 
-/** The id of the card or the group `target` is in, if it is in one. */
+/** The id of the card, the group or the edge `target` is in, or the text of which is written in it. */
 export const nodeOf = (target: EventTarget | null): string | undefined => {
   const node =
-    target instanceof Element ? target.closest<HTMLElement>("[data-card], [data-group]") : null;
-  return node?.dataset["card"] ?? node?.dataset["group"];
+    target instanceof Element
+      ? target.closest<HTMLElement | SVGElement>(
+          "[data-card], [data-group], [data-edge], [data-labels]",
+        )
+      : null;
+  const { card, group, edge, labels } = node?.dataset ?? {};
+  return card ?? group ?? edge ?? labels;
+};
+
+/** The edge whose text, or the group whose name, `target` is. */
+export const namedAt = (target: EventTarget | null): string | undefined => {
+  const label =
+    target instanceof Element
+      ? target.closest<HTMLElement>("[data-label-of], [data-name-of]")
+      : null;
+  return label?.dataset["labelOf"] ?? label?.dataset["nameOf"];
 };
 
 /** The id of the card `target` is in, if it is in one. */
@@ -157,9 +172,14 @@ export const cardOf = (target: EventTarget | null): string | undefined => {
 export const isIn = (target: EventTarget | null, id: string | undefined): boolean =>
   id !== undefined && cardOf(target) === id;
 
-/** Whether `target` is what a card is written in with. */
+/** Whether `target` is what the text of an edge or the name of a group is written in with. */
+export const isInLabelBox = (target: EventTarget | null): boolean =>
+  target instanceof Element && target.closest("[data-labels]") !== null;
+
+/** Whether `target` is what is written in with. */
 export const isInEditor = (target: EventTarget | null): boolean =>
-  target instanceof Element && target.closest(".canvas-card-editor") !== null;
+  isInLabelBox(target) ||
+  (target instanceof Element && target.closest(".canvas-card-editor") !== null);
 
 /** The box `target` is in a text card, which the styles let be pressed. */
 export const boxAt = (target: EventTarget | null): Box | undefined => {

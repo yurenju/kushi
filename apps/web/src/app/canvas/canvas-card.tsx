@@ -390,11 +390,14 @@ export const GroupView = memo(
     selected,
     dragged,
     label,
+    written,
   }: {
     readonly group: Group;
     readonly selected: boolean;
     readonly dragged: boolean;
     readonly label: boolean;
+    /** Whether its name is being written. */
+    readonly written: boolean;
   }) => (
     <section
       className="canvas-group"
@@ -404,36 +407,50 @@ export const GroupView = memo(
       aria-label={group.label === "" ? "沒有名稱的群組" : group.label}
       aria-description={selected ? "已選取" : undefined}
       data-group={group.id}
+      data-colored={group.color !== undefined}
       data-selected={selected}
       data-dragged={dragged}
     >
       {group.background !== undefined && (
         <Background group={group.id} file={group.background.file} style={group.background.style} />
       )}
-      {label && group.label !== "" && <p className="canvas-group-label">{group.label}</p>}
+      {label && group.label !== "" && (
+        <p className="canvas-group-label" data-name-of={group.id} data-covered={written}>
+          {group.label}
+        </p>
+      )}
     </section>
   ),
 );
 
 /** The names of the groups among `nodes` over the blocks of their cards, in the middle of each; the groups themselves say them. */
-export const GroupNames = memo(({ nodes }: { readonly nodes: readonly CanvasNode[] }) =>
-  nodes.map(
-    (node) =>
-      node.kind === "group" &&
-      node.label !== "" && (
-        <p
-          key={node.id}
-          className="canvas-group-name"
-          style={{
-            left: node.rect.x + node.rect.width / 2,
-            top: node.rect.y + node.rect.height / 2,
-            ...colorStyle(node.color),
-          }}
-          aria-hidden="true"
-          data-name-of={node.id}
-        >
-          {node.label}
-        </p>
-      ),
-  ),
+export const GroupNames = memo(
+  ({
+    nodes,
+    written,
+  }: {
+    readonly nodes: readonly CanvasNode[];
+    /** The group whose name is being written. */
+    readonly written: string | undefined;
+  }) =>
+    nodes.map(
+      (node) =>
+        node.kind === "group" &&
+        node.label !== "" && (
+          <p
+            key={node.id}
+            className="canvas-group-name"
+            style={{
+              left: node.rect.x + node.rect.width / 2,
+              top: node.rect.y + node.rect.height / 2,
+              ...colorStyle(node.color),
+            }}
+            aria-hidden="true"
+            data-name-of={node.id}
+            data-covered={node.id === written}
+          >
+            {node.label}
+          </p>
+        ),
+    ),
 );

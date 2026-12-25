@@ -14,13 +14,17 @@ import {
   cardName,
   type DetailLevel,
   type DragKind,
+  dotsShown,
+  edgeById,
   findablesIn,
   type Gesture,
+  handlesShown,
   isDragging,
   nodeById,
   type Point,
   type Rect,
   rectToScreen,
+  type Side,
   toScreen,
   touches,
 } from "@kushi/core/core/canvas/index.ts";
@@ -69,14 +73,36 @@ export type DragShown = {
   readonly adds?: { readonly file: string; readonly rect: Rect };
   /** What it would be let go on; undefined for the canvas itself. */
   readonly target?: string;
+  /** The edge being drawn, or taken elsewhere, as drawn on the canvas, and what it is shown to join. */
+  readonly line?: {
+    /** As the `d` of its path says it, on the canvas. */
+    readonly path: string;
+    /** The outlined card or group, and the side marked on it; undefined while it goes to the pointer. */
+    readonly joins: { readonly node: string; readonly side: Side } | undefined;
+  };
   /** Whether letting go now would do anything: not outside the canvas. */
   readonly accepted: boolean;
 };
 
+/** One of a few of which one at most is chosen, by its name. */
+export type ChoiceShown = { readonly name: string; readonly chosen: boolean };
+
+/** A dot an edge can be drawn from, or an end of the edge selected. */
+export type DotShown = {
+  /** The card, the group or the edge it is of. */
+  readonly of: string;
+  readonly which: Side | "from" | "to";
+  /** Its middle, in the window. */
+  readonly at: Point;
+};
+
 /** The toolbar above what is selected. */
 export type ToolbarShown = {
-  /** What its buttons say, from the start. */
+  /** What its buttons say, from the start, but those of `colors` and `arrows`. */
   readonly buttons: readonly string[];
+  /** The colours to choose from, and the arrows; [] while it has none. */
+  readonly colors: readonly ChoiceShown[];
+  readonly arrows: readonly ChoiceShown[];
   /** In the window. */
   readonly rect: Rect;
 };
@@ -88,6 +114,9 @@ export type EdgeShown = {
   readonly to: string;
   readonly label: string;
   readonly arrows: readonly ("from" | "to")[];
+  readonly selected: boolean;
+  /** As the canvas file writes it. */
+  readonly color?: CanvasColor;
 };
 
 /**
@@ -141,8 +170,12 @@ export type CanvasSnapshot = {
   readonly selected: readonly string[];
   /** The toolbar above what is selected; undefined while it is away. */
   readonly toolbar: ToolbarShown | undefined;
-  /** What the open context menu of a card lists; undefined with none open. */
+  /** What the open context menu lists, but the choices in it; undefined with none open. */
   readonly menu: readonly string[] | undefined;
+  /** The colours and the arrows it lists, one of each chosen at most. */
+  readonly menuChoices: readonly ChoiceShown[];
+  /** The dots and the ends shown that an edge is dragged from. */
+  readonly dots: readonly DotShown[];
   /** Whether it can be edited: `less`, only made smaller, as it is over the size limit; `none`, only looked at. */
   readonly allowed: Allowed;
   readonly canUndo: boolean;
@@ -155,6 +188,10 @@ export type CanvasSnapshot = {
         readonly isNew: boolean;
         readonly editor: EditorSnapshot;
       }
+    | undefined;
+  /** The edge whose text, or the group whose name, is being written, and what is in its box, a composition in progress included. */
+  readonly labelling:
+    | { readonly id: string; readonly text: string; readonly rect: Rect }
     | undefined;
   /** Whether it has changes not yet written to its file, or being written. */
   readonly unsaved: boolean;
@@ -215,7 +252,10 @@ const GESTURES: readonly Gesture["kind"][] = [
   "resizing",
   "selecting",
   "adding",
+  "connecting",
+  "reconnecting",
 ];
+const SIDES: readonly Side[] = ["top", "right", "bottom", "left"];
 
 const DETAILS: readonly DetailLevel[] = ["content", "names", "blocks"];
 
@@ -255,11 +295,26 @@ const carriedDrawn = ({ element }: PaneOnScreen): Rect | undefined => {
   return card && rectOf(card);
 };
 
+const drawnOver = ({ element }: PaneOnScreen, selector: string): HTMLElement | undefined =>
+  element.parentElement?.querySelector<HTMLElement>(selector) ?? undefined;
+
+/** The edge on its way, as drawn. */
+const lineDrawn = (shown: PaneOnScreen): DragShown["line"] => {
+  const path = shown.element.querySelector("[data-drawing] > .canvas-edge-line")?.getAttribute("d");
+  if (path === undefined || path === null) return undefined;
+  const target = drawnOver(shown, ".canvas-target")?.dataset;
+  return {
+    path,
+    joins: target && { node: target["target"] ?? "", side: said(SIDES, target["joins"]) },
+  };
+};
+
 const dragShown = (shown: PaneOnScreen): DragShown | undefined => {
   const { gesture, preview } = shown.store.state();
   if (!isDragging(gesture) || preview === undefined) return undefined;
   const area = areaDrawn(shown);
   const carried = carriedDrawn(shown);
+  const line = lineDrawn(shown);
   return {
     kind: gesture.kind,
     ids: preview.ids,
@@ -269,17 +324,43 @@ const dragShown = (shown: PaneOnScreen): DragShown | undefined => {
       ? {}
       : { adds: { file: preview.adds.file, rect: carried } }),
     ...(preview.target === undefined ? {} : { target: preview.target }),
+    ...(line === undefined ? {} : { line }),
     accepted: preview.accepted,
   };
+};
+
+const choicesIn = (root: Element, selector: string, attribute: string): readonly ChoiceShown[] =>
+  found(root, selector).map((each) => ({
+    name: each.ariaLabel ?? each.textContent.trim(),
+    chosen: each.getAttribute(attribute) === "true",
+  }));
+
+const dotsDrawn = ({ element }: PaneOnScreen): readonly DotShown[] =>
+  found(element.parentElement ?? element, "[data-dot]").map((dot) => {
+    const { x, y, width, height } = rectOf(dot);
+    return {
+      of: dot.dataset["dotOf"] ?? "",
+      which: said([...SIDES, "from", "to"] as const, dot.dataset["dot"]),
+      at: { x: x + width / 2, y: y + height / 2 },
+    };
+  });
+
+const labellingShown = ({ element }: PaneOnScreen): CanvasSnapshot["labelling"] => {
+  const box = element.querySelector<HTMLInputElement | HTMLTextAreaElement>("[data-labels]");
+  return box === null
+    ? undefined
+    : { id: box.dataset["labels"] ?? "", text: box.value, rect: rectOf(box) };
 };
 
 const toolbarShown = ({ element }: PaneOnScreen): ToolbarShown | undefined => {
   const bar = element.parentElement?.querySelector(".canvas-toolbar") ?? undefined;
   if (bar === undefined || getComputedStyle(bar).visibility !== "visible") return undefined;
   return {
-    buttons: found(bar, "button").map(
+    buttons: found(bar, "button:not([aria-pressed])").map(
       ({ ariaLabel, textContent }) => ariaLabel ?? textContent.trim(),
     ),
+    colors: choicesIn(bar, '[aria-label="顏色"] > button', "aria-pressed"),
+    arrows: choicesIn(bar, '[aria-label="箭頭"] > button', "aria-pressed"),
     rect: rectOf(bar),
   };
 };
@@ -291,11 +372,17 @@ const menuShown = ({ element }: PaneOnScreen): readonly string[] | undefined => 
   );
 };
 
+const menuChoicesShown = ({ element }: PaneOnScreen): readonly ChoiceShown[] => {
+  const menu = element.parentElement?.querySelector(".entry-menu:popover-open") ?? undefined;
+  return menu === undefined ? [] : choicesIn(menu, "[role=menuitemradio]", "aria-checked");
+};
+
 const labelOf = (root: Element, edge: string | undefined): HTMLElement | undefined =>
   found(root, "[data-label-of]").find((label) => label.dataset["labelOf"] === edge);
 
 const edgeShown = (root: Element, element: HTMLElement): EdgeShown => {
   const { edge = "", from = "", to = "" } = element.dataset;
+  const color = element.style.getPropertyValue("--canvas-color");
   return {
     id: edge,
     from,
@@ -304,6 +391,8 @@ const edgeShown = (root: Element, element: HTMLElement): EdgeShown => {
     arrows: found(element, "[data-end]").map((arrow) =>
       said(["from", "to"] as const, arrow.dataset["end"]),
     ),
+    selected: element.dataset["selected"] === "true",
+    ...(color === "" ? {} : { color: /^var\(--canvas-(.+)\)$/.exec(color)?.[1] ?? color }),
   };
 };
 
@@ -426,8 +515,11 @@ export const canvasSnapshot = (): CanvasSnapshot => {
     selected: state.selected,
     toolbar: toolbarShown(shown),
     menu: menuShown(shown),
+    menuChoices: menuChoicesShown(shown),
+    dots: dotsDrawn(shown),
     allowed: state.allowed,
     writing: writingShown(shown),
+    labelling: labellingShown(shown),
     canUndo: (state.editing?.undos.length ?? 0) > 0,
     canRedo: (state.editing?.redos.length ?? 0) > 0,
     unsaved: shown.unsaved(),
@@ -540,6 +632,9 @@ const roughly = ({ x, y, width, height }: Rect) =>
 const blockText = ({ id, rect, color }: Block): string =>
   `${id} at ${roughly(rect)}${color === undefined ? "" : ` in ${color}`}`;
 
+const dotText = (of: string, which: string, { x, y }: Point): string =>
+  `${which} of ${of} at ${Math.round(x)} ${Math.round(y)}`;
+
 const sameRect = (a: Rect, b: Rect): boolean =>
   near(a.x, b.x) && near(a.y, b.y) && near(a.width, b.width) && near(a.height, b.height);
 
@@ -561,6 +656,7 @@ export const checkCanvas = (): readonly CanvasMismatch[] => {
     }
   };
   const elements = found(element, "[data-card], [data-group]");
+  const focusedEdge = found(element, "[data-edge]").find((each) => each === document.activeElement);
   const idOf = ({ dataset }: HTMLElement) => dataset["card"] ?? dataset["group"] ?? "";
   const focused = elements.find((each) => each.contains(document.activeElement));
   compare("the level of detail", detail, element.dataset["detail"]);
@@ -577,12 +673,18 @@ export const checkCanvas = (): readonly CanvasMismatch[] => {
   const labels = detail === "content";
   compare(
     "the edges near what is in sight, in order",
-    edgesNear(drawnEdges(canvas), state).map(({ edge: { id, from, to, label }, path }) => ({
+    edgesNear(
+      drawnEdges(canvas),
+      state,
+      (focused && idOf(focused)) ?? focusedEdge?.dataset["edge"],
+    ).map(({ edge: { id, from, to, label, color }, path }) => ({
       id,
       from: from.node,
       to: to.node,
       label: labels ? label : "",
       arrows: [...(from.arrow ? ["from"] : []), ...(to.arrow ? ["to"] : [])],
+      selected: selected.includes(id) && edgeById(canvas, id) !== undefined,
+      ...(color === undefined ? {} : { color }),
       line: curve(path),
     })),
     found(element, "[data-edge]").map((edge) => ({
@@ -609,7 +711,13 @@ export const checkCanvas = (): readonly CanvasMismatch[] => {
       ({ dataset }) => dataset["finds"],
     ),
   );
-  const { writing } = state;
+  const { writing, labelling } = state;
+  const labelBox = labellingShown(shown);
+  compare("the label being written", labelling?.id, labelBox?.id);
+  // What is being composed is told to the model when it ends.
+  if (labelling !== undefined && !shown.composing()) {
+    compare("the text of the label being written", labelling.text, labelBox?.text);
+  }
   compare(
     "the cards being written in",
     writing === undefined ? [] : [writing.card.id],
@@ -625,6 +733,29 @@ export const checkCanvas = (): readonly CanvasMismatch[] => {
     }
   }
   compare("the gesture", gesture.kind, element.dataset["gesture"]);
+  const drawnLine = lineDrawn(shown);
+  compare(
+    "the edge on its way, and what it would join",
+    preview?.line && {
+      path: curve(preview.line.path),
+      joins:
+        preview.target === undefined
+          ? undefined
+          : { node: preview.target, side: preview.line.side },
+    },
+    drawnLine,
+  );
+  compare(
+    "the dots edges are drawn from",
+    [
+      ...dotsShown(state).map(({ node, side, at }) => dotText(node, side, at)),
+      ...handlesShown(state).map(({ edge, end, at }) => dotText(edge, end, at)),
+    ],
+    dotsDrawn(shown).map(({ of, which, at }) => {
+      const { x, y } = rectOf(element);
+      return dotText(of, which, { x: at.x - x, y: at.y - y });
+    }),
+  );
   const area = areaDrawn(shown);
   compare("the area being selected", preview?.area && roughly(preview.area), area && roughly(area));
   const carried = carriedDrawn(shown);

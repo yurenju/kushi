@@ -68,36 +68,74 @@ export const drawnEdges = (
   });
 };
 
-const EdgeView = memo(({ drawn }: { readonly drawn: DrawnEdge }) => {
+/** The line of an edge, with its arrows. */
+export const EdgeLine = ({ path }: { readonly path: EdgePath }) => (
+  <>
+    <path className="canvas-edge-line" d={curve(path)} />
+    {path.startArrow !== undefined && (
+      <path className="canvas-edge-arrow" data-end="from" d={shape(path.startArrow)} />
+    )}
+    {path.endArrow !== undefined && (
+      <path className="canvas-edge-arrow" data-end="to" d={shape(path.endArrow)} />
+    )}
+  </>
+);
+
+type EdgeViewProps = {
+  readonly drawn: DrawnEdge;
+  readonly selected: boolean;
+  /** Whether an end of it is on its way elsewhere, where another line is drawn. */
+  readonly dragged: boolean;
+};
+
+const EdgeView = memo(({ drawn, selected, dragged }: EdgeViewProps) => {
   const { edge, path, from, to } = drawn;
   return (
     <g
       className="canvas-edge"
       style={colorStyle(edge.color)}
       role="img"
+      tabIndex={-1}
       aria-label={`從「${from}」到「${to}」的連線${edge.label === "" ? "" : `：${edge.label}`}`}
+      aria-description={selected ? "已選取" : undefined}
+      data-selected={selected}
+      data-dragged={dragged}
       data-edge={edge.id}
       data-from={edge.from.node}
       data-to={edge.to.node}
     >
-      <path className="canvas-edge-line" d={curve(path)} />
-      {path.startArrow !== undefined && (
-        <path className="canvas-edge-arrow" data-end="from" d={shape(path.startArrow)} />
-      )}
-      {path.endArrow !== undefined && (
-        <path className="canvas-edge-arrow" data-end="to" d={shape(path.endArrow)} />
-      )}
+      {/* Seen where it is selected or has the focus. */}
+      <path className="canvas-edge-halo" d={curve(path)} />
+      <EdgeLine path={path} />
     </g>
   );
 });
 
 /** `edges`, the ones in sight; their texts too, unless it is zoomed out too far to read them. */
 export const EdgesView = memo(
-  ({ edges, labels }: { readonly edges: readonly DrawnEdge[]; readonly labels: boolean }) => (
+  ({
+    edges,
+    labels,
+    selected,
+    dragged,
+    labelled,
+  }: {
+    readonly edges: readonly DrawnEdge[];
+    readonly labels: boolean;
+    readonly selected: ReadonlySet<string>;
+    readonly dragged: ReadonlySet<string>;
+    /** The one whose text is being written. */
+    readonly labelled: string | undefined;
+  }) => (
     <>
       <svg className="canvas-edges" width="1" height="1">
         {edges.map((drawn) => (
-          <EdgeView key={drawn.edge.id} drawn={drawn} />
+          <EdgeView
+            key={drawn.edge.id}
+            drawn={drawn}
+            selected={selected.has(drawn.edge.id)}
+            dragged={dragged.has(drawn.edge.id)}
+          />
         ))}
       </svg>
       {labels &&
@@ -111,6 +149,7 @@ export const EdgesView = memo(
                 // The edge itself says it.
                 aria-hidden="true"
                 data-label-of={edge.id}
+                data-covered={edge.id === labelled}
               >
                 {edge.label}
               </p>

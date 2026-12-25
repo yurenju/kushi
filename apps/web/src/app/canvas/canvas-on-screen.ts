@@ -16,6 +16,8 @@ export type PaneOnScreen = {
   readonly unsaved: () => boolean;
   /** The editor of the card being written in. */
   readonly editor: () => EditorView | undefined;
+  /** Whether something is being composed, in that editor or in the box of a label. */
+  readonly composing: () => boolean;
 };
 
 /**

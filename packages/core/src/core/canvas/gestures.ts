@@ -580,10 +580,17 @@ const dragFrom = (
   if (touch || !canSelect(state)) return undefined;
   if (canAdd(state)) {
     const end = handleAt(handlesShown(state), at);
-    if (end !== undefined) return { kind: "reconnecting", id: end.edge, end: end.end };
+    if (end !== undefined) {
+      return { kind: "reconnecting", id: end.edge, ids: [end.edge], end: end.end };
+    }
     const dot = newEdge === undefined ? undefined : handleAt(dotsShown(state), at);
     if (dot !== undefined && newEdge !== undefined) {
-      return { kind: "connecting", id: newEdge, from: { node: dot.node, side: dot.side } };
+      return {
+        kind: "connecting",
+        id: newEdge,
+        ids: [newEdge],
+        from: { node: dot.node, side: dot.side },
+      };
     }
     // A name lies over the border of its group.
     const grip = named === undefined ? gripAt(canvas, view, selected, at) : undefined;

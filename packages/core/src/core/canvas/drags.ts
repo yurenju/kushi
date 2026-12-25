@@ -44,10 +44,17 @@ export type Drag =
   | {
       readonly kind: "connecting";
       readonly id: string;
+      /** Only `id`, the same all through the drag, as in `moving`. */
+      readonly ids: readonly string[];
       readonly from: { readonly node: string; readonly side: Side };
     }
   /** Takes the end `end` of the edge `id` to the one it is let go on. */
-  | { readonly kind: "reconnecting"; readonly id: string; readonly end: "from" | "to" };
+  | {
+      readonly kind: "reconnecting";
+      readonly id: string;
+      readonly ids: readonly string[];
+      readonly end: "from" | "to";
+    };
 
 /** The kinds of gesture that may change the canvas, or what is selected. */
 export type DragKind = Drag["kind"];
@@ -292,7 +299,7 @@ export const previewOf = (
       return {
         ...drawn,
         accepted: accepted && drawn.accepted,
-        ids: [drag.id],
+        ids: drag.ids,
         rects: [],
         area: undefined,
       };
@@ -311,7 +318,7 @@ export const previewOf = (
       return {
         ...drawn,
         accepted: accepted && drawn.accepted,
-        ids: [id],
+        ids: drag.ids,
         rects: [],
         area: undefined,
       };

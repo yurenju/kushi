@@ -11,7 +11,13 @@ import {
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { p95, SAMPLES, settle, traced, WARM_UP } from "../editor/view/performance-testing.ts";
 import { inChromium, mouse } from "../editor/view/testing.ts";
-import { AMONG_CARDS, bigCards, middleOf, openBigCanvas } from "./canvas-testing.ts";
+import {
+  AMONG_CARDS,
+  bigCards,
+  middleOf,
+  openAtBigGroup,
+  openBigCanvas,
+} from "./canvas-testing.ts";
 import { paneOnScreen } from "./canvas/canvas-on-screen.ts";
 import { canvasSnapshot, settled } from "./canvas/snapshot.ts";
 import { showOnComputer, unmountApps } from "./testing.tsx";
@@ -163,6 +169,65 @@ describe.runIf(inChromium)(
     });
   },
 );
+
+describe.runIf(inChromium)("on the big canvas, among all its edges and groups", () => {
+  /** The p95 of a move of the pointer to each of 40 places around `at`. */
+  const movingAround = async (at: { readonly x: number; readonly y: number }) => {
+    const run = async (moves: number) => {
+      const samples: number[] = [];
+      for (let index = 0; index < moves; index += 1) {
+        samples.push(await dragWork("pointermove", at.x + 20 + (index % 40), at.y + (index % 40)));
+        await settle();
+      }
+      return samples;
+    };
+    await run(WARM_UP);
+    return p95(await traced(() => run(SAMPLES)));
+  };
+
+  test.each([0.5, 0.2, 0.02])("the mouse over it, at a zoom of %d", async (zoom) => {
+    await showOnComputer();
+    await openBigCanvas({ ...AMONG_CARDS, zoom });
+    const { x, y, width, height } = canvasSnapshot().pane;
+    expect(await movingAround({ x: x + width / 2, y: y + height / 2 })).toBeLessThan(LIMIT_MS);
+  });
+
+  test("an edge being drawn", async () => {
+    await showOnComputer();
+    await openBigCanvas({ ...AMONG_CARDS, zoom: 0.5 });
+    const { x, y, width, height } = canvasSnapshot().pane;
+    await mouse.move(x + width / 2, y + height / 2);
+    const [first] = canvasSnapshot().cards.filter(({ rect }) =>
+      contains({ x: x + 60, y: y + 60, width: width - 120, height: height - 120 }, rect),
+    );
+    const from = middleOf(first?.id ?? panic("no card in sight"));
+    await mouse.move(from.x, from.y);
+    await settled();
+    const [dot] = canvasSnapshot().dots;
+    if (dot === undefined) panic("no dot to drag");
+    await mouse.down(dot.at.x, dot.at.y);
+    const work = await movingAround(from);
+    expect(canvasSnapshot().drag?.kind).toBe("connecting");
+    await mouse.up(dot.at.x, dot.at.y);
+    expect(work).toBeLessThan(LIMIT_MS);
+  });
+
+  test.each<[string, number]>([
+    ["with their content", 0.5],
+    ["as blocks", 0.03],
+  ])("a group of 175 cards by its name, %s", async (_, zoom) => {
+    await showOnComputer();
+    const { at } = await openAtBigGroup("散步與城市", zoom);
+    await mouse.down(at.x, at.y);
+    const work = await movingAround(at);
+    expect(canvasSnapshot().drag?.ids.length).toBeGreaterThanOrEqual(175);
+    const release = await dragWork("pointerup", at.x + 30, at.y + 10);
+    await mouse.up(at.x + 30, at.y + 10);
+    // As with that many cards selected.
+    expect(work).toBeLessThan(2 * LIMIT_MS);
+    expect(release).toBeLessThan(200);
+  });
+});
 
 test.runIf(inChromium)(
   "on the big canvas, a key typed in a card has its p95 under 50ms",

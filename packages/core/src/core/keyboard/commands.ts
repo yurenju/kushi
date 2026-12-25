@@ -124,6 +124,11 @@ export const commands = {
   // Where the canvas may be edited: in the middle of what is in sight.
   addNote: { title: "白板：加入筆記…", menuTitle: "加入筆記…" },
   addTextCard: { title: "白板：新增文字卡片", menuTitle: "新增文字卡片" },
+  addGroup: { title: "白板：新增群組", menuTitle: "新增群組" },
+  // Of what is selected on it, as the toolbar and the menu above it have them.
+  connectSelected: { title: "白板：把選取的兩張卡片連起來", menuTitle: "連起來" },
+  groupSelected: { title: "白板：把選取的東西變成群組", menuTitle: "變成群組" },
+  selectionMenu: { title: "白板：打開選取的東西的選單" },
   // After the note's commands, last of what the palette lists (#291 story 23).
   print: { title: "列印…" },
   // Kept for the shortcut list, which is not made yet.

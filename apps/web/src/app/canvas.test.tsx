@@ -148,10 +148,41 @@ describe("the sample canvas, with every field of JSON Canvas in it", () => {
       "重複的底圖",
     ]);
     expect(edges).toEqual([
-      { id: "why-note", from: "why", to: "note", label: "先讀這篇", arrows: ["to"] },
-      { id: "note-picture", from: "note", to: "picture", label: "", arrows: ["from", "to"] },
-      { id: "section-long", from: "section", to: "long", label: "沒有箭頭", arrows: [] },
-      { id: "plan-cover", from: "plan", to: "cover", label: "接著想", arrows: ["to"] },
+      {
+        id: "why-note",
+        from: "why",
+        to: "note",
+        label: "先讀這篇",
+        arrows: ["to"],
+        selected: false,
+      },
+      {
+        id: "note-picture",
+        from: "note",
+        to: "picture",
+        label: "",
+        arrows: ["from", "to"],
+        selected: false,
+        color: "1",
+      },
+      {
+        id: "section-long",
+        from: "section",
+        to: "long",
+        label: "沒有箭頭",
+        arrows: [],
+        selected: false,
+        color: "#7b1fa2",
+      },
+      {
+        id: "plan-cover",
+        from: "plan",
+        to: "cover",
+        label: "接著想",
+        arrows: ["to"],
+        selected: false,
+        color: "5",
+      },
     ]);
   });
 

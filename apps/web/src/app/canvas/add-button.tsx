@@ -5,7 +5,11 @@ import { type CommandActions, runnable } from "../shell/commands.ts";
 import { MenuButton } from "../shell/menu-button.tsx";
 
 /** The commands that put something on the canvas, in the order they are offered; the menu on empty canvas has the same. */
-export const ADDING_COMMANDS = ["addNote", "addTextCard"] as const satisfies readonly CommandName[];
+export const ADDING_COMMANDS = [
+  "addNote",
+  "addTextCard",
+  "addGroup",
+] as const satisfies readonly CommandName[];
 
 /** There where any of them can be done now. */
 export const AddButton = ({ actions }: { readonly actions: CommandActions }) =>

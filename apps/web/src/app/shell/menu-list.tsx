@@ -10,6 +10,8 @@ export type MenuListItem = {
   readonly value?: string;
   /** Why it is off now (offline, say); absent while it can be chosen. */
   readonly off?: string | undefined;
+  /** Of a few items of which one is chosen, whether it is this one. */
+  readonly checked?: boolean;
   /** In the danger colour: deleting. */
   readonly danger?: boolean;
 };
@@ -46,7 +48,8 @@ export const MenuList = <Item extends MenuListItem>(
     <button
       type="button"
       className="menu-item"
-      role="menuitem"
+      role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+      aria-checked={item.checked}
       data-tone={item.danger === true ? "danger" : undefined}
       // Still focusable, so the reason is read out with it.
       aria-disabled={item.off === undefined ? undefined : true}

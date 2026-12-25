@@ -141,6 +141,7 @@ describe("opening the command palette", () => {
         "版本",
         "改名",
         "搬移到…",
+        "刪除",
         "列印…",
       ]);
   });

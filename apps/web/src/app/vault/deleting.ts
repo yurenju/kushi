@@ -4,6 +4,7 @@
  * files go there one by one. No link to them is rewritten: they work again
  * once the files are put back.
  */
+import { focusStaysOnRow } from "./focus-stays.ts";
 import { dayOfDailyNote } from "@kushi/core/core/daily-notes/index.ts";
 import { useRouter } from "@tanstack/react-router";
 import {
@@ -385,7 +386,12 @@ export const useDeleteEntry = (): ((
     }
     await listing.list();
     if (thenDay && day !== undefined && current() === path) {
-      void router.navigate({ to: "/day/$day", params: { day }, replace: true });
+      void router.navigate({
+        to: "/day/$day",
+        params: { day },
+        replace: true,
+        state: focusStaysOnRow(),
+      });
     }
     match(deleted, {
       Ok: () => {

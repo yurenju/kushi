@@ -7,8 +7,15 @@ import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
 import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { platform } from "../editor/view/index.ts";
 import { deleteItem, dialog, dialogButton, pressDelete } from "./delete-testing.ts";
-import { openAppOn, storedTask, tasksFileText } from "./tasks/testing.ts";
-import { addressOf, showOnPhone, subfolderChip, textsOf, unmountApps } from "./testing.tsx";
+import { openAppOn, storedFile, storedTask, tasksFileText } from "./tasks/testing.ts";
+import {
+  addressOf,
+  comeBack,
+  showOnPhone,
+  subfolderChip,
+  textsOf,
+  unmountApps,
+} from "./testing.tsx";
 
 afterEach(unmountApps);
 
@@ -138,6 +145,38 @@ describe("renaming in the note list", () => {
     expect(names()).toEqual(["甲", "乙", "丙"]);
   });
 
+  test("changed elsewhere meanwhile, the row stays where it is, with what was typed", async () => {
+    const vault = three();
+    await open(vault);
+    await openMenu("丙");
+    await userEvent.click(item(/^改名/));
+    await userEvent.keyboard("打到一半");
+    vault.writeOutside("丁.md", "新的一篇\n", at(9));
+    vault.writeOutside("丙.md", "改過\n", new Date(2026, 11, 23, 8, 59));
+    comeBack();
+    // Listed again, with the new note.
+    await expect.element(page.getByText("4 篇")).toBeVisible();
+    await expect.element(box()).toHaveValue("打到一半.md");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(names).toEqual(["丁", "打到一半", "甲", "乙"]);
+    await expect.poll(focused).toBe("打到一半.md");
+  });
+
+  test("a row that moves past those drawn so far still gets the focus back", async () => {
+    const vault = createMemoryVault({ name: "筆記庫", files: {} });
+    for (let n = 1; n <= 60; n += 1) {
+      vault.writeOutside(`第 ${n} 篇.md`, "", new Date(2026, 11, 20, 12, 60 - n));
+    }
+    vault.writeOutside("舊的.md", "[[第 60 篇]]\n", new Date(2026, 11, 1));
+    await openAppOn(vault, "/");
+    await expect.poll(names).toContain("第 60 篇");
+    row("第 60 篇").element().focus();
+    await userEvent.keyboard("{F2}");
+    await userEvent.keyboard("最後{Enter}");
+    await expect.poll(() => names()[0]).toBe("舊的");
+    await expect.poll(focused).toBe("最後.md");
+  });
+
   test("the row keeps its height, and its other lines", async () => {
     await open(three());
     const heightOf = (selector: string) =>
@@ -176,6 +215,22 @@ describe("renaming in the note list", () => {
     clock.advance(3000);
     await expect.poll(() => vault.textOf(taskStorePath)).toContain("種番茄/辣椒");
     expect(vault.textOf(README)).toBe("為什麼\n");
+  });
+
+  test("a main note deleted, its task and the folder it is linked to stay", async () => {
+    const vault = withMainNote();
+    vault.writeOutside("專案/陽台/預算.md", "表格\n", at(5));
+    await open(vault);
+    await expect.poll(names).toContain("把陽台變成菜園");
+    await openMenu("把陽台變成菜園");
+    await userEvent.click(deleteItem());
+    await userEvent.click(dialogButton("刪除"));
+    await expect.poll(names).toEqual(["甲", "乙", "丙", "預算"]);
+    expect(vault.textOf(README)).toBeUndefined();
+    expect(vault.textOf("專案/陽台/預算.md")).toBe("表格\n");
+    expect(storedFile(vault).tasks).toMatchObject([
+      { title: "把陽台變成菜園", folder: "專案/陽台" },
+    ]);
   });
 
   test("a main note's title emptied, or left with Esc, stays", async () => {

@@ -597,15 +597,12 @@ export const authPage = async (
       const ui = await interfaceOf(request);
       const account = await currentAccount(request, env);
       if (account === undefined) {
-        // What the address asks for is kept through signing in.
-        const next =
-          url.search === "" ? "" : `?next=${encodeURIComponent(`/account${url.search}`)}`;
-        return Response.redirect(`${url.origin}${inLanguage(`/login${next}`, ui.asked)}`, 303);
+        return Response.redirect(`${url.origin}${inLanguage("/login", ui.asked)}`, 303);
       }
       const store = accounts(env);
       const vaults = await store.vaults(account.id);
       const keys = await store.integrationKeys(account.id);
-      const shown = accountPage(
+      return accountPage(
         ui,
         await store.account(account.id),
         await accountGrants(env, oauth, account.id),
@@ -615,7 +612,6 @@ export const authPage = async (
         url.hostname,
         url.origin,
       );
-      return shown;
     }
     default:
       return undefined;

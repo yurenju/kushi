@@ -66,19 +66,18 @@ export const useNoteRowActions = (
     return off !== undefined;
   };
 
+  /** Says why the tasks, a main note's title with them, cannot be changed now, if they cannot. */
+  const areTasksOff = (): boolean => {
+    const { off } = store.getSnapshot();
+    const reason = off === undefined ? undefined : tasksOffReason(off);
+    if (reason !== undefined) showClosableWarning(notices, "tasks-off", reason);
+    return off !== undefined;
+  };
+
   const startRenaming = (path: NotePath) => {
     setMenu(undefined);
-    if (!titles.has(path)) {
-      if (!isHeldBack(path)) setRenaming(path);
-      return;
-    }
-    const { off } = store.getSnapshot();
-    if (off === undefined) {
-      setRenaming(path);
-      return;
-    }
-    const reason = tasksOffReason(off);
-    if (reason !== undefined) showClosableWarning(notices, "tasks-off", reason);
+    if (isHeldBack(path) || (titles.has(path) && areTasksOff())) return;
+    setRenaming(path);
   };
 
   const endRenaming = (name: string | undefined, refocus: boolean) => {
@@ -90,7 +89,7 @@ export const useNoteRowActions = (
     if (refocus) rows.focusOnceListed(from, to);
     if (name !== undefined && isMainNote) {
       const task = taskOfMainNote(store.getSnapshot().file, from, listing.mainNotes());
-      if (task !== undefined) store.change(task.id, { title: name });
+      if (task !== undefined && !store.change(task.id, { title: name })) areTasksOff();
     }
     if (to === from) return;
     void moveEntry(from, to).then((moved) => {
@@ -134,7 +133,6 @@ export const useNoteRowActions = (
                   move: startMoving,
                   deleteEntry: startDeleting,
                   renamingOff: renamingOff(remoteView, menu.path),
-                  renamesTitle: titles.has(menu.path),
                 })
           }
           onClose={() => {

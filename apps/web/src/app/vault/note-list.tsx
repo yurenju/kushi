@@ -244,7 +244,10 @@ const Notes = (props: {
   readonly scroller: RefObject<Element | null>;
   readonly leftPlace: LeftListPlace | undefined;
 }) => {
-  const { groups, filterFolder, scroller, leftPlace } = props;
+  const { filterFolder, scroller, leftPlace } = props;
+  /** The groups as they were when the renaming in a row began: it is not to move, its box and what is typed made anew. */
+  const [held, setHeld] = useState<readonly NoteGroup[] | undefined>(undefined);
+  const groups = held ?? props.groups;
   const follow = useNearRows(scroller);
   const titles = useTitlesNow();
   const { _splat: raw } = useParams({ strict: false });
@@ -288,9 +291,12 @@ const Notes = (props: {
     },
   });
 
+  const isRenaming = actions.renaming !== undefined;
+  if (isRenaming !== (held !== undefined)) setHeld(isRenaming ? props.groups : undefined);
+
   // Unless the person has put the focus somewhere else meanwhile (the
   // editor, to go on typing), where it stays.
-  useEffect(() => {
+  const focusOnceDrawn = useEffectEvent(() => {
     const next = focusNext.current;
     if (next === undefined) return;
     const { activeElement } = document;
@@ -301,9 +307,16 @@ const Notes = (props: {
     }
     const isListed = next.to !== undefined && paths.includes(next.to);
     if (!isListed && paths.includes(next.from)) return;
+    const row = isListed ? next.to : next.beside;
+    // Moved past the rows drawn so far, it comes with the next of them.
+    if (row !== undefined && !listed.includes(row) && paths.includes(row)) {
+      setCount((shown) => shown + BATCH);
+      return;
+    }
     focusNext.current = undefined;
-    focusRow(isListed ? next.to : next.beside);
+    focusRow(row);
   });
+  useEffect(() => focusOnceDrawn());
 
   const putBack = useEffectEvent((element: Element) => {
     const left = leftPlace?.leftIn(filterFolder);

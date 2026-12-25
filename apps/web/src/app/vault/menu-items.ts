@@ -14,8 +14,6 @@ export type EntryActions = {
   readonly deleteEntry: (path: NotePath) => void;
   /** Why renaming and moving are off now (`renamingOff`); undefined while they are not. */
   readonly renamingOff: string | undefined;
-  /** Whether it is called something other than its file, which can be renamed all the same: a main note (主筆記), by its task's title. */
-  readonly renamesTitle?: boolean;
 };
 
 /** What the file tree does for the items of its menu, and what holds them back. */
@@ -37,7 +35,7 @@ export const entryGroups = (path: NotePath, actions: EntryActions): MenuGroup[] 
     {
       label: t(entryMenuMessages.rename),
       shortcut: shortcutLabel("renameEntry", platform()),
-      off: actions.renamesTitle === true ? undefined : actions.renamingOff,
+      off: actions.renamingOff,
       choose: () => actions.rename(path),
     },
     {

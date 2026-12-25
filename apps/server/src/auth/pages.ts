@@ -117,6 +117,9 @@ ul.passkeys li, ul.grants li, ul.keys li {
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
 }
+/* Two buttons beside the text: on a phone, long ones go under it (Japanese). */
+ul.keys li { flex-wrap: wrap; }
+ul.keys li > :first-child { flex: 1 1 200px; }
 .passkey-name, .grant-name, .key-name { font: var(--ui-body); color: var(--ink); }
 .passkey-meta, .grant-meta, .key-meta { font: var(--ui-section); color: var(--ink-muted); }
 .key-meta.warn { color: var(--warn); }

@@ -171,6 +171,12 @@ body {
     border: none;
     box-shadow: none;
   }
+
+  /* The message wraps; between its characters a Chinese or Japanese button's
+     words would too. */
+  & > .button {
+    flex: none;
+  }
 }
 
 /* Opened from the commit hash: just above the bottom-right corner. */
@@ -276,6 +282,11 @@ body {
   justify-content: flex-end;
   gap: var(--space-2);
   margin-block-start: var(--space-4);
+}
+
+/* A hint too long for its box, in some language on a narrow phone. */
+input:placeholder-shown {
+  text-overflow: ellipsis;
 }
 
 /* TextField (docs/design-system.md). */

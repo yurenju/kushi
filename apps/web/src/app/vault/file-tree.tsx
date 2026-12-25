@@ -27,6 +27,7 @@ import type { UnsyncedReason } from "@kushi/core/sync/index.ts";
 import { ChevronRightIcon } from "../icons.tsx";
 import { reasonLabel } from "../shell/sync-state.ts";
 import { useMenuOnRelease } from "../shell/point-menu.tsx";
+import { useCanvasesOnlyShown } from "../shell/touch-screen.ts";
 import { EntryMenu, type MenuAt, type MenuTarget } from "./entry-menu.tsx";
 import { menuGroups } from "./menu-items.ts";
 import { DeleteDialog } from "./delete-dialog.tsx";
@@ -305,6 +306,7 @@ export const FileTree = (props: {
   const moveEntry = useMoveEntry();
   const newNote = useNewNote(vault);
   const newCanvas = useNewCanvas(vault);
+  const canvasesOnlyShown = useCanvasesOnlyShown();
   const makeFolder = useNewFolder();
   const notices = useNotices();
   const newKey = useNewKeyPage();
@@ -527,7 +529,7 @@ export const FileTree = (props: {
   const menuGroupsFor = (target: MenuTarget) =>
     menuGroups(target, {
       newNote: startNewNote,
-      newCanvas: startNewCanvas,
+      newCanvas: canvasesOnlyShown ? undefined : startNewCanvas,
       newFolder: startNewFolder,
       rename: startRenaming,
       move: startMoving,

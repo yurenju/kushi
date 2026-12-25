@@ -5,11 +5,12 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { mouse } from "../editor/view/testing.ts";
+import { inChromium, mouse } from "../editor/view/testing.ts";
 import { BOARD_PATH, card, middleOf, openCanvas, pane, vaultWith } from "./canvas-testing.ts";
 import { canvasSnapshot, rectInClient, settled, toClient } from "./canvas/snapshot.ts";
 import {
   addressOf,
+  emulateTouchScreen,
   openCommandPalette,
   paletteRows,
   runInPalette,
@@ -434,6 +435,24 @@ describe("a new canvas", () => {
     await runInPalette("新增白板");
     await expect.poll(() => addressOf(router)).toBe("/n/未命名 2.canvas");
   });
+
+  test.runIf(inChromium)(
+    "is not offered on a touch screen, however wide, as none is edited there",
+    async () => {
+      await emulateTouchScreen();
+      await open();
+      expect(canvasSnapshot().allowed).toBe("none");
+      await userEvent.click(page.getByRole("treeitem", { name: "札記" }), { button: "right" });
+      await expect.element(page.getByRole("menuitem", { name: "新增筆記" })).toBeVisible();
+      await expect
+        .element(page.getByRole("menuitem", { name: "新增白板" }))
+        .not.toBeInTheDocument();
+      await press("{Escape}");
+      await openCommandPalette();
+      await expect.poll(paletteRows).toContain("新增筆記");
+      expect(paletteRows()).not.toContain("新增白板");
+    },
+  );
 });
 
 describe("only looked at", () => {

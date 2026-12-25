@@ -17,7 +17,7 @@ import {
   isImagePath,
   type NotePath,
 } from "@kushi/core/core/vault/index.ts";
-import { sizeLabel } from "@kushi/core/sync/index.ts";
+import { SIZE_LIMITS, sizeLabel } from "@kushi/core/sync/index.ts";
 import { isOffline } from "../../adapters/remote-vault.ts";
 import { type Notices, showClosableWarning, useNotices } from "../notice/notices.ts";
 import { useImportRun } from "../vault/import-progress.ts";
@@ -77,6 +77,14 @@ const failureText = (done: ImportDone, offline: boolean): string | undefined => 
     ? "現在離線，圖片存不進筆記庫，沒有貼上。連上之後再貼一次。"
     : "圖片存不進筆記庫，沒有貼上。";
 };
+
+/** Over the size limit there is no room for one more card: nothing is stored that could not be put there. */
+const showNoRoom = (notices: Notices) =>
+  showClosableWarning(
+    notices,
+    "canvas-paste-failed",
+    `這個白板超過 ${sizeLabel(SIZE_LIMITS.note)} 的上限，沒有貼上。移除一些卡片，或復原剛才的修改之後再貼一次。`,
+  );
 
 /** The images were stored, but there is no canvas to put them on any more: says where they are. */
 const showNotPlaced = (notices: Notices, paths: readonly NotePath[]) => {
@@ -190,7 +198,9 @@ export const usePasteImages = (options: {
     const images = Array.from(event.clipboardData?.files ?? []).flatMap(
       (file) => imageOf(file) ?? [],
     );
-    if (images.length === 0 || !canAdd(store.state())) return;
+    if (images.length === 0) return;
+    if (store.state().allowed === "less") showNoRoom(notices);
+    if (!canAdd(store.state())) return;
     event.preventDefault();
     const at = placeAt();
     before.current = before.current.then(() => paste(images, at, left));

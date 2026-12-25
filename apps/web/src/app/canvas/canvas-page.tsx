@@ -23,8 +23,7 @@ import { failureOf, fileAt } from "@kushi/core/sync/diagnostics/index.ts";
 import { sizeLabel } from "@kushi/core/sync/index.ts";
 import { remoteOf } from "../../adapters/remote-vault.ts";
 import { useNotices } from "../notice/notices.ts";
-import { usePhoneLayout } from "../shell/phone-layout.ts";
-import { useTouchScreen } from "../shell/touch-screen.ts";
+import { useCanvasesOnlyShown } from "../shell/touch-screen.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
 import type { Startup } from "../startup.ts";
 import { afterPaint } from "../vault/after-paint.ts";
@@ -241,7 +240,7 @@ const OpenedCanvas = (props: {
 }) => {
   const { path, raw, session } = props;
   const { shows, over } = useSyncExternalStore(session.subscribe, session.status);
-  const onlyLooks = [usePhoneLayout(), useTouchScreen()].includes(true);
+  const onlyLooks = useCanvasesOnlyShown();
   // Before the first press.
   useLayoutEffect(() => session.editable(!onlyLooks), [session, onlyLooks]);
   switch (shows) {

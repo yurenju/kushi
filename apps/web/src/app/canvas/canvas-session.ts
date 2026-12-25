@@ -14,6 +14,7 @@ import {
   documentAfterMove,
   documentText,
   isDragging,
+  isWriting,
   type MovedTo,
   movedToElsewhere,
   openDocument,
@@ -486,13 +487,25 @@ const sessionOf = (
   };
   const stopChecking = onReadAgain(vault, services.comingBack, check);
 
+  /** The document last found over the size limit here. */
+  let measured: CanvasDocument | undefined;
+  /**
+   * Cut down enough, all may be done again at once. What is typed is measured
+   * when it is saved and when the writing ends: that takes the whole text of
+   * a large canvas, too slow for each key.
+   */
+  const measure = () => {
+    if (!overLimit || known === measured || isWriting(store.state())) return;
+    measured = known;
+    if (limitOf(textNow()) === undefined) setOverLimit(false);
+  };
   const stopWatching = store.subscribe(() => {
     const now = store.state().editing?.document;
-    if (now === undefined || now === known) return;
-    known = now;
-    // Cut down enough, all may be done again at once.
-    if (overLimit && limitOf(textNow()) === undefined) setOverLimit(false);
-    autosave.changed();
+    if (now !== undefined && now !== known) {
+      known = now;
+      autosave.changed();
+    }
+    measure();
   });
 
   const openedCanvas: OpenCanvas = {

@@ -536,21 +536,24 @@ describe("a conflict copy (衝突副本) of a change waiting", () => {
     expect(await notesOn(memory)).toEqual({ "a.md": "手機", [COPY]: "這裡" });
   });
 
-  test("the server took before the tab closed is not made again", async () => {
+  test.each([
+    ["", COPY],
+    [", named in another language,", "a (Kushi conflict 12-10 09.05).md"],
+  ])("the server took before the tab closed%s is not made again", async (_, copy) => {
     const { memory, tab, openTab } = await inConflict();
     const make = memory.create;
     // The tab closes here: it hears no answer, nor does anything after it.
-    vi.spyOn(memory, "create").mockImplementationOnce(async (...args) => {
+    vi.spyOn(memory, "create").mockImplementationOnce(async (_path, ...args) => {
       tab.state.loseNextAnswer = true;
-      return make(...args);
+      return make(notePath(copy), ...args);
     });
     tab.goOnline();
-    await vi.waitFor(async () => expect(Object.keys(await notesOn(memory))).toContain(COPY));
+    await vi.waitFor(async () => expect(Object.keys(await notesOn(memory))).toContain(copy));
 
     const again = await openTab({ missesNotices: true });
     await allSent(again.vault);
 
-    expect(await notesOn(memory)).toEqual({ "a.md": "手機", [COPY]: "這裡" });
+    expect(await notesOn(memory)).toEqual({ "a.md": "手機", [copy]: "這裡" });
   });
 });
 

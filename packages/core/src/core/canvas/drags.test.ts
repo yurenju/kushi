@@ -91,7 +91,8 @@ describe("selecting", () => {
     const both = run(start, down(onA), up(onA), down(onB, shift), up(onB));
     expect(both.selected).toEqual(["a", "b"]);
     expect(run(both, down(onA, shift), up(onA)).selected).toEqual(["b"]);
-    expect(run(both, down(empty, shift), up(empty)).selected).toEqual(["a", "b"]);
+    const nowhere = { x: 650, y: 300 };
+    expect(run(both, down(nowhere, shift), up(nowhere)).selected).toEqual(["a", "b"]);
   });
 
   test("Shift and a drag over empty canvas adds the cards it touches, and the groups all in it", () => {

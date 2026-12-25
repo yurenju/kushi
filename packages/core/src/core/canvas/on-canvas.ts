@@ -26,6 +26,17 @@ export const groupFinder = (canvas: Canvas): ((rect: Rect) => Group | undefined)
   };
 };
 
+/** The innermost group (群組) around the canvas point `at`: the smallest, and of those as small the one on top. Not the one `groupFinder` finds: files may list a group before one inside of it, or after. */
+export const innermostGroupAt = (canvas: Canvas, at: Point): Group | undefined => {
+  const area = ({ rect }: Group) => rect.width * rect.height;
+  let innermost: Group | undefined;
+  for (const node of canvas.nodes) {
+    if (isCard(node) || !contains(node.rect, at)) continue;
+    if (innermost === undefined || area(node) <= area(innermost)) innermost = node;
+  }
+  return innermost;
+};
+
 /** The nodes in the area `area` of the canvas, even partly, in their order. */
 export const nodesIn = (canvas: Canvas, area: Rect): readonly CanvasNode[] =>
   canvas.nodes.filter(({ rect }) => touches(rect, area));

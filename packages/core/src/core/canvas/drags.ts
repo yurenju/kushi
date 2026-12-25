@@ -62,6 +62,13 @@ export type DragKind = Drag["kind"];
 /** A box to tick (勾選框) in the text of a card, by its line. */
 export type Box = { readonly card: string; readonly line: number };
 
+/** A press inside a group (群組), where nothing else is. */
+export type Inside = {
+  readonly group: string;
+  /** Whether it ended what was being written: a click there does only that. */
+  readonly endsWriting: boolean;
+};
+
 /** A press a drag may come of. */
 export type DragPress = {
   readonly drag: Drag;
@@ -71,6 +78,8 @@ export type DragPress = {
   readonly before: readonly string[];
   /** What a click there selects: a card, a group or an edge. */
   readonly card: string | undefined;
+  /** Where it is on nothing, the group it is inside of. */
+  readonly inside: Inside | undefined;
   /** Whether Shift was held: a click adds to what is selected. */
   readonly adding: boolean;
   /** The box of a text card pressed, which a click ticks in place of selecting. */

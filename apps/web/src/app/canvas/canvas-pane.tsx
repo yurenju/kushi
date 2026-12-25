@@ -207,7 +207,7 @@ const NameTip = ({ state, focused }: { state: CanvasState; focused: string | und
   const { canvas, hovered, detail, view, size, flight, gesture } = state;
   if (detail !== "blocks" || flight !== undefined || gesture.kind !== "idle") return null;
   // What a press there takes is the group, not the card under its name.
-  if (state.pointed?.on !== undefined) return null;
+  if (state.pointed?.on !== undefined && state.pointed.on !== "inside") return null;
   const id = hovered?.card ?? focused;
   const card = id === undefined ? undefined : cardById(canvas, id);
   if (card === undefined) return null;

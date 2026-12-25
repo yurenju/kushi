@@ -401,7 +401,8 @@ describe("moving and zooming", () => {
 
   test("the keys do the same: + - ⇧1 and the arrows", async () => {
     await openCanvas();
-    const { x, y } = inGroup();
+    // Outside the group: with that selected, the arrows would move it.
+    const { x, y } = toClient({ x: 300, y: -40 });
     await mouse.click(x, y);
     await userEvent.keyboard("-");
     await settled();

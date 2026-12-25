@@ -14,13 +14,14 @@ import type { CanvasEdit } from "./canvas-document.ts";
 import { type Canvas, type CanvasNode, isCard } from "./canvas-file.ts";
 import { detailAt } from "./detail.ts";
 import {
-  type Box,
   canvasWith,
   type Drag,
+  type DragPress,
   type DragPreview,
   editsOf,
   type Grip,
   gripAt,
+  type Inside,
   movedBy,
   previewOf,
   resized,
@@ -45,7 +46,15 @@ import {
   rectAround,
 } from "./geometry.ts";
 import { labelOf } from "./labelling.ts";
-import { cardAt, cardById, edgeById, isOnCanvas, nodeById, withContents } from "./on-canvas.ts";
+import {
+  cardAt,
+  cardById,
+  edgeById,
+  innermostGroupAt,
+  isOnCanvas,
+  nodeById,
+  withContents,
+} from "./on-canvas.ts";
 import {
   type Dot,
   dotsAround,
@@ -191,7 +200,8 @@ const takesHandles = (state: CanvasState): boolean =>
 /**
  * What a press or a mouse at the screen point `at` is on, from what lies on
  * top: a text the screen says is there, a card, the line of an edge, or the
- * border of a group. What is inside a group is empty canvas.
+ * border of a group. What is inside a group is empty canvas: for what a click
+ * and a drag do there, see `Inside` and `isInSelectedGroup`.
  */
 export const thingAt = (
   state: CanvasState,
@@ -205,6 +215,13 @@ export const thingAt = (
     cardAt(canvas, toCanvas(view, at))?.id ?? edgeAt(canvas, view, at) ?? groupAt(canvas, view, at)
   );
 };
+
+/** Whether the canvas point `at` is inside a group that is selected. */
+const isInSelectedGroup = ({ canvas, selected }: CanvasState, at: Point): boolean =>
+  selected.some((id) => {
+    const node = nodeById(canvas, id);
+    return node !== undefined && !isCard(node) && contains(node.rect, at);
+  });
 
 /** What a drag from a press at `at`, on `thing`, does to the canvas; undefined when it moves the view, or scrolls a card. */
 const dragFrom = (
@@ -242,6 +259,7 @@ const dragFrom = (
     // As blocks, cards fill the canvas: dragging moves the view there but from those selected.
     const isGround = node === undefined || (isCard(node) && detail === "blocks");
     if (!isGround) return moving(held.shift ? [...selected, node.id] : [node.id]);
+    if (!held.shift && isInSelectedGroup(state, toCanvas(view, at))) return moving(selected);
   }
   return held.shift ? { kind: "selecting" } : undefined;
 };
@@ -279,6 +297,11 @@ const down = (before: CanvasState, event: Extract<CanvasEvent, { type: "down" }>
       : thingAt(state, event.at, event.named);
     const drag = dragFrom(state, event, under);
     const card = heldBy(drag, under);
+    const group =
+      card === undefined && canSelect(state)
+        ? innermostGroupAt(state.canvas, finger.held)?.id
+        : undefined;
+    const inside = group === undefined ? undefined : { group, endsWriting: isWriting(before) };
     const scrolls = event.touch ? scrolledIn(state, event.scrollable?.card) : undefined;
     return {
       ...state,
@@ -287,12 +310,14 @@ const down = (before: CanvasState, event: Extract<CanvasEvent, { type: "down" }>
         ...finger,
         kind: "pressed",
         card,
+        inside,
         scrolls: scrolls === undefined ? undefined : event.scrollable,
         press: drag && {
           drag,
           start: finger.held,
           before: state.selected,
           card,
+          inside,
           adding: event.held.shift,
           box: state.allowed === "all" && !event.held.shift ? event.box : undefined,
         },
@@ -329,12 +354,14 @@ const taken = (
       at,
       held: start,
       card: undefined,
+      inside: undefined,
       scrolls: undefined,
       press: {
         drag: { kind: "adding", ids: [card.id], card, from: at },
         start,
         before: state.selected,
         card: undefined,
+        inside: undefined,
         adding: false,
       },
     },
@@ -446,6 +473,12 @@ const toggled = (state: CanvasState, card: string | undefined): CanvasState => {
   return { ...state, selected, click: undefined };
 };
 
+/** What a click on nothing leaves selected: the group it is inside of, or what was where it only ended what was written. */
+const selectedInside = ({ canvas, selected }: CanvasState, inside: Inside | undefined) => {
+  if (inside === undefined || !isOnCanvas(canvas, inside.group)) return [];
+  return inside.endsWriting ? selected : [inside.group];
+};
+
 /** What opening `id` asks for: a card is opened, the text of an edge or a group written. */
 const opening = (state: CanvasState, id: string): Asks | undefined => {
   if (cardById(state.canvas, id) !== undefined) return { open: id };
@@ -456,10 +489,11 @@ const clicked = (
   state: CanvasState,
   card: string | undefined,
   { at, time }: { readonly at: Point; readonly time: number },
-  { adding = false, box }: { readonly adding?: boolean; readonly box?: Box | undefined } = {},
+  press: Pick<DragPress, "inside"> & Partial<Pick<DragPress, "adding" | "box">>,
 ): CanvasState => {
+  const { adding = false, box, inside } = press;
   if (box !== undefined) return { ...state, click: undefined, asks: { tick: box } };
-  if (adding) return toggled(state, card);
+  if (adding) return toggled(state, card ?? (inside?.endsWriting ? undefined : inside?.group));
   const last = state.click;
   const twice = last !== undefined && last.card === card && time - last.time <= DOUBLE_CLICK_MS;
   if (card === undefined) {
@@ -467,7 +501,7 @@ const clicked = (
       twice && distance(last.at, at) <= DOUBLE_CLICK_DISTANCE && canAdd({ ...state, selected: [] });
     return {
       ...state,
-      selected: [],
+      selected: adds ? [] : selectedInside(state, inside),
       click: adds ? undefined : { card, at, time },
       asks: adds ? { addText: toCanvas(state.view, at) } : undefined,
     };
@@ -545,7 +579,12 @@ const up = (state: CanvasState, event: Extract<CanvasEvent, { type: "up" }>): Ca
       if (gesture.pointer !== event.pointer) return last;
       const { press } = gesture;
       if (press?.drag.kind === "adding") return leftToClick(last);
-      return clicked({ ...last, gesture: IDLE }, press?.card ?? gesture.card, event, press);
+      return clicked(
+        { ...last, gesture: IDLE },
+        press?.card ?? gesture.card,
+        event,
+        press ?? gesture,
+      );
     }
     case "panning":
     case "scrolling":
@@ -869,11 +908,17 @@ const pointedAt = (
   const seen = { ...state, pointed: { on: undefined, dotsOf } };
   const handle = handleAt([...handlesShown(seen), ...dotsShown(seen)], at);
   const thing = handle === undefined ? thingAt(state, at, named) : undefined;
+  const isHeldInside =
+    canAdd(state) &&
+    (card === undefined || detail === "blocks") &&
+    isInSelectedGroup(state, toCanvas(view, at));
   const on =
     handle !== undefined
       ? "dot"
       : thing === undefined || cardById(canvas, thing) !== undefined
-        ? undefined
+        ? isHeldInside
+          ? "inside"
+          : undefined
         : edgeById(canvas, thing) === undefined
           ? "group"
           : "edge";

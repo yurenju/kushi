@@ -1,10 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
-import {
-  linkedTasksIn,
-  mainNotesIn,
-  type Task,
-  type TasksFile,
-} from "@kushi/core/core/tasks/index.ts";
+import { linkedTasksIn, type Task } from "@kushi/core/core/tasks/index.ts";
 import { nfc, type NotePath } from "@kushi/core/core/vault/index.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { useTasks } from "./task-store.ts";
@@ -23,16 +18,16 @@ export type FolderState = { readonly folder: NotePath } & (
 /** Where the folder of a task stands; undefined for a task linked to none. */
 export type FolderStates = (task: Task) => FolderState | undefined;
 
-/** The folders the tasks of `file` are linked to, as the vault is listed now. */
-export const useFolderStates = (file: TasksFile): FolderStates => {
+/** The folders the tasks are linked to, as the tasks are and the vault is listed now. */
+export const useFolderStates = (): FolderStates => {
+  const { file } = useTasks();
   const listing = useVaultListing();
-  const files = useSyncExternalStore(listing.subscribeNoteListFiles, listing.noteListFiles);
+  const notes = useSyncExternalStore(listing.subscribe, listing.mainNotes);
   const folders = useSyncExternalStore(listing.subscribeNoteListFiles, listing.folders);
   const isAllListed = useSyncExternalStore(
     listing.subscribeNoteListFiles,
     () => !listing.provisional() && !listing.failed(),
   );
-  const notes = useMemo(() => mainNotesIn((files ?? []).map(({ path }) => path)), [files]);
   const known = useMemo(() => new Set((folders ?? []).map(nfc)), [folders]);
   const linked = useMemo(() => linkedTasksIn(file), [file]);
   return ({ id, folder }) => {
@@ -45,6 +40,3 @@ export const useFolderStates = (file: TasksFile): FolderStates => {
     return { _tag: known.has(nfc(folder)) ? "NoMainNote" : "NoFolder", folder };
   };
 };
-
-/** `useFolderStates` of the tasks as they are now. */
-export const useFolderStatesNow = (): FolderStates => useFolderStates(useTasks().file);

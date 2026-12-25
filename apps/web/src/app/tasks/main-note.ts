@@ -1,10 +1,5 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
-import {
-  isMainNoteName,
-  mainNotesIn,
-  type Task,
-  taskOfMainNote,
-} from "@kushi/core/core/tasks/index.ts";
+import { useEffect, useSyncExternalStore } from "react";
+import { isMainNoteName, type Task, taskOfMainNote } from "@kushi/core/core/tasks/index.ts";
 import { folderOf, nameOf, type NotePath } from "@kushi/core/core/vault/index.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { type TasksOff, useTasks, useTaskStore } from "./task-store.ts";
@@ -24,16 +19,12 @@ export const useMainNoteOf = (path: NotePath | undefined): MainNoteOf => {
   const store = useTaskStore();
   const { file, off } = useTasks();
   const listing = useVaultListing();
-  const files = useSyncExternalStore(listing.subscribeNoteListFiles, listing.noteListFiles);
+  const notes = useSyncExternalStore(listing.subscribe, listing.mainNotes);
   const candidate =
     path !== undefined && folderOf(path) !== undefined && isMainNoteName(nameOf(path))
       ? path
       : undefined;
   const mayBe = candidate !== undefined;
-  const notes = useMemo(
-    () => mainNotesIn(mayBe ? (files ?? []).map((one) => one.path) : []),
-    [files, mayBe],
-  );
   useEffect(() => {
     if (mayBe) void store.read();
   }, [store, mayBe]);

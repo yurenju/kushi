@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import { type VaultFiles, vaultFilesOf } from "@kushi/core/core/links/index.ts";
+import { type MainNotes, mainNotesIn } from "@kushi/core/core/tasks/index.ts";
 import {
   filesIn,
   type FileVersion,
@@ -31,6 +32,8 @@ export type VaultListing = {
   readonly noteListFiles: () => readonly VaultFile[] | undefined;
   /** Every folder, those with no notes included, for the note list; undefined as `tree` is. */
   readonly folders: () => readonly NotePath[] | undefined;
+  /** Which of the files are main notes (主筆記), by their folder: worked out once per listing. */
+  readonly mainNotes: () => MainNotes;
   /**
    * Whether all this is only as the vault was last known, its first listing
    * not done yet: what is missing may be there all the same, so nothing
@@ -72,6 +75,8 @@ export type VaultListing = {
   readonly settled: () => Promise<void>;
 };
 
+const NO_MAIN_NOTES = mainNotesIn([]);
+
 export const createVaultListing = (vault: Vault): VaultListing => {
   let listed:
     | {
@@ -79,6 +84,7 @@ export const createVaultListing = (vault: Vault): VaultListing => {
         readonly files: VaultFiles;
         readonly noteListFiles: readonly VaultFile[];
         readonly folders: readonly NotePath[];
+        readonly mainNotes: MainNotes;
       }
     | undefined;
   let failed = false;
@@ -100,11 +106,13 @@ export const createVaultListing = (vault: Vault): VaultListing => {
     });
   const show = (entries: readonly VaultEntry[]) => {
     const tree = visibleTree(entries);
+    const files = filesIn(tree);
     listed = {
       tree,
       files: vaultFilesOf(entries),
-      noteListFiles: withWrites(filesIn(tree)),
+      noteListFiles: withWrites(files),
       folders: foldersIn(tree),
+      mainNotes: mainNotesIn(files.map(({ path }) => path)),
     };
     for (const listener of [...listeners, ...noteListListeners]) listener();
   };
@@ -149,6 +157,7 @@ export const createVaultListing = (vault: Vault): VaultListing => {
     files: () => listed?.files,
     noteListFiles: () => listed?.noteListFiles,
     folders: () => listed?.folders,
+    mainNotes: () => listed?.mainNotes ?? NO_MAIN_NOTES,
     provisional: () => listed !== undefined && shown === 0,
     firstEnded,
     failed: () => failed,

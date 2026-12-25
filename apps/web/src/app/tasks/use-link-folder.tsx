@@ -11,7 +11,7 @@ import { useMoveEntry } from "../vault/moving.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing, type VaultListing } from "../vault/vault-listing.ts";
-import { sayWithUndo } from "./delete-task.ts";
+import { sayWithUndo } from "./say-with-undo.ts";
 import {
   linkFolder,
   type LinkServices,

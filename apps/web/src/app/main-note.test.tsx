@@ -15,7 +15,15 @@ import {
   tasksFileText,
   vaultOf,
 } from "./tasks/testing.ts";
-import { addressOf, showFileTreeIn, showOnPhone, textsOf, unmountApps } from "./testing.tsx";
+import { inChromium } from "../editor/view/testing.ts";
+import {
+  addressOf,
+  emulateTouchScreen,
+  showFileTreeIn,
+  showOnPhone,
+  textsOf,
+  unmountApps,
+} from "./testing.tsx";
 import { editorText } from "./today-testing.ts";
 
 afterEach(() => {
@@ -328,6 +336,31 @@ describe("in the phone layout", () => {
     await userEvent.click(main().getByRole("button", { name: "陽台種菜", exact: true }));
     await expect.element(main().getByRole("textbox", { name: "任務的標題" })).toHaveFocus();
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  test("the note's ⋯ is of the task by its title", async () => {
+    await showOnPhone();
+    await openMainNote();
+    await userEvent.click(page.getByRole("button", { name: "這篇筆記的選單" }));
+    const sheet = page.getByRole("dialog", { name: "這篇筆記的選單" });
+    await expect.element(sheet.getByText("陽台種菜", { exact: true })).toBeVisible();
+    await expect.element(sheet.getByText("README")).not.toBeInTheDocument();
+  });
+
+  test.runIf(inChromium)("its title is tall enough for a finger, and moves nothing", async () => {
+    await showOnPhone();
+    await openMainNote();
+    const title = () => main().getByRole("button", { name: "陽台種菜", exact: true }).element();
+    /** From the first row of the title to what is under it. */
+    const gap = () => {
+      const range = document.createRange();
+      range.selectNodeContents(title());
+      return top(".main-note-about") - range.getBoundingClientRect().top;
+    };
+    const before = gap();
+    await emulateTouchScreen();
+    expect(title().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    expect(gap()).toBeCloseTo(before);
   });
 
   test("a task is linked from its sheet, and one whose folder is gone says so there", async () => {

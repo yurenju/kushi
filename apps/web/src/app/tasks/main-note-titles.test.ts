@@ -7,6 +7,7 @@ import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { createNotices } from "../notice/notices.ts";
 import { createVaultListing } from "../vault/vault-listing.ts";
+import { createLinkedTasks } from "./linked-tasks.ts";
 import { createMainNoteTitles } from "./main-note-titles.ts";
 import { createTaskStore } from "./task-store.ts";
 import { storedTask, tasksFileText, vaultOf } from "./testing.ts";
@@ -55,4 +56,27 @@ test("a title changed is told once, at once, and so is an unlinking; nothing mor
   stop();
   store.change(garden.id, { folder: notePath("專案/陽台種菜") });
   expect(told).toHaveBeenCalledTimes(2);
+});
+
+test("what a folder shows of its task stays the same while anything else changes, and is written", async () => {
+  const { garden, other, listing, store } = await opened();
+  const linked = createLinkedTasks({ store, listing });
+  const of = linked.of();
+  const folder = notePath("專案/陽台種菜");
+  expect(of(folder)).toEqual({
+    id: garden.id,
+    title: "陽台種菜",
+    status: "open",
+    mainNote: README,
+  });
+  expect(of(notePath("專案"))).toBeUndefined();
+  store.change(other.id, { status: "done" });
+  store.change(garden.id, { day: null, description: "先量長寬" });
+  await store.flush();
+  await listing.list();
+  expect(linked.of()).toBe(of);
+  store.change(garden.id, { status: "done" });
+  expect(linked.of()(folder)).toMatchObject({ status: "done" });
+  store.change(garden.id, { folder: null });
+  expect(linked.of()(folder)).toBeUndefined();
 });

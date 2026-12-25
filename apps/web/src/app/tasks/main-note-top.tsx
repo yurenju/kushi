@@ -17,7 +17,6 @@ import { useTasks, useTaskStore } from "./task-store.ts";
 import { taskTitleId, TitleBox, type TitleBoxHandle } from "./task-title.tsx";
 import { TasksOffNotice } from "./tasks-off-notice.tsx";
 import { useTaskList } from "./use-task-list.tsx";
-import { useLinkFolder } from "./use-link-folder.tsx";
 import "../styles/tasks.css";
 
 type MainNoteTopProps = {
@@ -38,8 +37,7 @@ export const MainNoteTop = (props: MainNoteTopProps) => {
   const { taskId } = props;
   const store = useTaskStore();
   const { off } = useTasks();
-  const { listed, rows, over } = useTaskList(props.clock, taskId);
-  const { moveIn } = useLinkFolder();
+  const { listed, rows, moveIn, over } = useTaskList(props.clock, taskId);
   const navigate = useNavigate();
   const task = listed.file.tasks.find(({ id }) => id === taskId);
   if (task === undefined) return null;

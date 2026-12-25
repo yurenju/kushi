@@ -3,7 +3,6 @@ import {
   folderNameFor,
   linkedTasksIn,
   mainNoteName,
-  mainNotesIn,
   type Task,
 } from "@kushi/core/core/tasks/index.ts";
 import { folderAtPlace } from "@kushi/core/core/settings/index.ts";
@@ -61,7 +60,7 @@ export const LinkFolderDialogs = (props: {
 }) => {
   const { task, onEnd } = props;
   const listing = useVaultListing();
-  const files = useSyncExternalStore(listing.subscribeNoteListFiles, listing.noteListFiles);
+  const mainNotes = useSyncExternalStore(listing.subscribe, listing.mainNotes);
   const { taskTemplate: template } = useSettingsShown();
   useReadSettings();
   const [step, setStep] = useState<Step>(
@@ -96,7 +95,7 @@ export const LinkFolderDialogs = (props: {
           task={task}
           onEnd={(folder) => {
             if (folder === undefined) return newFolder();
-            const mainNote = mainNotesIn((files ?? []).map(({ path }) => path)).of(folder);
+            const mainNote = mainNotes.of(folder);
             if (mainNote === undefined) setStep({ _tag: "MainNote", folder });
             else onEnd({ mainNote });
           }}

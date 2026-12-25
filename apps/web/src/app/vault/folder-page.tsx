@@ -26,11 +26,8 @@ import { NewNoteButton } from "../shell/sidebar-entries.tsx";
 import { DeleteDialog } from "./delete-dialog.tsx";
 import { aboutFolder, type DeleteQuestion } from "./delete-question.ts";
 import { useDeleteEntry, useTrash } from "./deleting.ts";
-import {
-  LinkedTaskButton,
-  type LinkedTask,
-  useLinkedTaskOf,
-} from "../tasks/linked-task-button.tsx";
+import { LinkedTaskButton } from "../tasks/linked-task-button.tsx";
+import { type LinkedTask, useLinkedTaskOf } from "../tasks/linked-tasks.ts";
 import { FileName } from "./file-name.tsx";
 import { menuGroups } from "./menu-items.ts";
 import { MoveEntryDialog } from "./move-dialog.tsx";

@@ -1,10 +1,18 @@
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useMemo } from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
-import type { Day, Task, TasksFile, TaskStatus } from "@kushi/core/core/tasks/index.ts";
+import {
+  type Day,
+  subtasksIn,
+  type Task,
+  type TasksFile,
+  type TaskStatus,
+} from "@kushi/core/core/tasks/index.ts";
 import { useNotices } from "../notice/notices.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { deleteTask } from "./delete-task.ts";
 import { EditTaskSheet } from "./edit-task-sheet.tsx";
+import { useFoldedTasks } from "./folded-tasks.ts";
+import { rowIdOf } from "./task-focus.ts";
 import type { TaskListProps } from "./task-row.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
 import { useTaskStatus } from "./use-task-status.ts";
@@ -24,8 +32,8 @@ export const useTaskList = (
   readonly listed: { readonly file: TasksFile; readonly today: Day };
   /** The tasks finished here (`useTaskStatus`). */
   readonly inPlace: ReadonlySet<string>;
-  /** What every row is shown with. */
-  readonly rows: TaskListProps;
+  /** What every row is shown with, but the way to where a subtask belongs. */
+  readonly rows: Omit<TaskListProps, "onGoTo">;
   /** In the phone layout, the sheet of the task being edited; to be put after the rows. */
   readonly sheet: ReactNode;
 } => {
@@ -42,18 +50,20 @@ export const useTaskList = (
   const { inPlace, setStatus } = useTaskStatus(store);
   const { editing, listed, task: edited } = useTaskEditing(store, tasks, today);
   /** `task` with what was just typed in it, for what is done to it next; undefined when that could not be kept. */
-  const finished = (task: Task): Task | undefined =>
-    editing.finish()
+  const finished = (task: Task, within: string | undefined): Task | undefined =>
+    editing.finishFor(task, within)
       ? (store.getSnapshot().file.tasks.find(({ id }) => id === task.id) ?? task)
       : undefined;
-  const onSetStatus = (task: Task, status: TaskStatus) => {
-    const now = finished(task);
-    if (now !== undefined) setStatus(now, status);
+  const onSetStatus = (task: Task, status: TaskStatus, within?: string) => {
+    const now = finished(task, within);
+    if (now !== undefined) setStatus(now, status, within);
   };
-  const onDelete = (task: Task) => {
-    const now = finished(task);
-    if (now !== undefined) deleteTask(store, notices, now);
+  const onDelete = (task: Task, within?: string) => {
+    const now = finished(task, within);
+    if (now !== undefined) deleteTask(store, notices, now, rowIdOf(task.id, within));
   };
+  const folded = useFoldedTasks();
+  const subtasks = useMemo(() => subtasksIn(listed.file), [listed.file]);
   return {
     today,
     listed,
@@ -62,6 +72,9 @@ export const useTaskList = (
       today: listed.today,
       editing,
       onDelete,
+      subtasks,
+      inPlace,
+      folded,
       onSetStatus: tasks.off === undefined ? onSetStatus : undefined,
     },
     sheet: phone && edited !== undefined && (

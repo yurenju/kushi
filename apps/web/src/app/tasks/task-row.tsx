@@ -1,11 +1,16 @@
 import { type ReactNode, useEffectEvent, useLayoutEffect, useRef } from "react";
-import type { Day, Task, TaskStatus } from "@kushi/core/core/tasks/index.ts";
+import type { Day, Subtasks, Task, TaskStatus } from "@kushi/core/core/tasks/index.ts";
+import { ChevronRightIcon } from "../icons.tsx";
 import { useLeaving } from "../shell/leaving.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
+import type { FoldedTasks } from "./folded-tasks.ts";
+import { SubtaskList } from "./subtask-list.tsx";
 import { TaskCheck } from "./task-check.tsx";
 import { TaskDate, TaskDay } from "./task-date.tsx";
 import { TaskDescription, type TaskDescriptionHandle } from "./task-description.tsx";
+import { rowIdOf } from "./task-focus.ts";
 import { TaskMenu } from "./task-menu.tsx";
+import { TaskParents } from "./task-parents.tsx";
 import {
   DescriptionMark,
   TaskTitle,
@@ -15,8 +20,8 @@ import {
 } from "./task-title.tsx";
 import type { TaskEditing } from "./use-task-editing.ts";
 
-/** Gives a task another status. */
-export type SetStatus = (task: Task, status: TaskStatus) => void;
+/** Gives a task another status, `within` as in `TaskListProps`. */
+export type SetStatus = (task: Task, status: TaskStatus, within?: string) => void;
 
 /** What every task is shown with, whichever list it is in. */
 export type TaskListProps = {
@@ -25,24 +30,39 @@ export type TaskListProps = {
   readonly listDay?: Day;
   /** Absent while tasks cannot be changed. */
   readonly onSetStatus: SetStatus | undefined;
-  readonly onDelete: (task: Task) => void;
+  readonly onDelete: (task: Task, within?: string) => void;
   readonly editing: TaskEditing;
+  /** Which tasks are under which. */
+  readonly subtasks: Subtasks;
+  /** The tasks finished on this page, which stay where they were until it is left (`useTaskStatus`). */
+  readonly inPlace: ReadonlySet<string>;
+  readonly folded: FoldedTasks;
+  /** Goes to where a subtask belongs, `above` being the tasks above it, the topmost first. */
+  readonly onGoTo: (above: readonly Task[]) => void;
+  /** For the rows of a `SubtaskList`: the ID of the task it is of, at the top. */
+  readonly within?: string;
 };
 
 type TaskRowProps = TaskListProps & {
   readonly task: Task;
   /** What the row says in place of the task's day. */
   readonly insteadOfDate?: ReactNode;
+  /** What is under a subtask's row while it is not open, its own subtasks: drawn when it has any and is not folded. */
+  readonly below?: ReactNode;
 };
 
 /**
  * A task in a list: its box, its title, its day and its ⋯, each a component
- * of its own. A click on the title opens it in its place (`OpenTask`). In the phone layout the title, the day under it, opens the
- * task's sheet (`EditTaskSheet`), which has the rest.
+ * of its own; before the day, how many of its subtasks are done, and under
+ * the title of a subtask listed apart from its parent, where it belongs. A
+ * click on the title opens it in its place, its subtasks under it. In the
+ * phone layout the title, the day under it, opens the task's sheet
+ * (`EditTaskSheet`), which has the rest.
  */
 export const TaskRow = (props: TaskRowProps) => {
-  const { task, today } = props;
-  const onSetStatus = props.onSetStatus?.bind(undefined, task);
+  const { task, today, within } = props;
+  const onSetStatus = statusSetter(props);
+  const rowId = rowIdOf(task.id, within);
   const phone = usePhoneLayout();
   if (phone) {
     // Not 今天 again, under the group's name, nor a daily note's own day.
@@ -55,10 +75,10 @@ export const TaskRow = (props: TaskRowProps) => {
       ));
     return (
       <li className="task-row" data-task-state={task.status}>
-        <TaskCheck task={task} onSetStatus={onSetStatus} />
+        <TaskCheck task={task} rowId={rowId} onSetStatus={onSetStatus} />
         <button
           type="button"
-          id={taskTitleId(task.id)}
+          id={taskTitleId(rowId)}
           className="task-open"
           aria-haspopup="dialog"
           onClick={() => props.editing.start(task)}
@@ -67,77 +87,199 @@ export const TaskRow = (props: TaskRowProps) => {
             {task.title}
             <DescriptionMark task={task} />
           </span>
+          <TaskProgress {...props} />
           {day && <> {day}</>}
         </button>
+        <Belongs {...props} />
       </li>
     );
   }
   return <WideRow {...props} />;
 };
 
-/** The row where there is room for all of it: open, its title and its description are edited there. */
+const statusSetter = ({ onSetStatus, task, within }: TaskRowProps) =>
+  onSetStatus && ((status: TaskStatus) => onSetStatus(task, status, within));
+
+/** How many of the task's subtasks are done, when there are any that count. */
+const TaskProgress = ({ task, subtasks }: TaskRowProps) => {
+  const progress = subtasks.progressOf(task);
+  if (progress === undefined) return null;
+  const { done, all } = progress;
+  return (
+    <span className="task-progress" role="img" aria-label={`${all} 個子任務，完成 ${done} 個`}>
+      {done}／{all}
+    </span>
+  );
+};
+
+/** Where a subtask belongs, unless its row is under its parent's. */
+const Belongs = ({ task, within, subtasks, onGoTo }: TaskRowProps) => {
+  const above = within === undefined ? subtasks.above(task) : [];
+  return above.length > 0 && <TaskParents above={above} onGoTo={() => onGoTo(above)} />;
+};
+
+/** Before a subtask that has its own under it: hides them, and shows them again. */
+const Fold = ({ task, subtasks, folded }: TaskRowProps) =>
+  subtasks.under(task).length > 0 && (
+    <button
+      type="button"
+      className="task-fold"
+      aria-expanded={!folded.has(task.id)}
+      aria-label={`「${task.title}」的子任務`}
+      onClick={() => folded.toggle(task.id)}
+    >
+      <ChevronRightIcon />
+    </button>
+  );
+
+/**
+ * The row where there is room for all of it: open, its title and its
+ * description are edited there. While a subtask in it is edited instead, it
+ * stays open, both only shown, until one is pressed.
+ */
 const WideRow = (props: TaskRowProps) => {
-  const { task, today, editing } = props;
+  const { task, today, editing, within } = props;
   const editable = props.onSetStatus !== undefined;
-  const onSetStatus = props.onSetStatus?.bind(undefined, task);
-  const open = editing.taskId === task.id;
+  const onSetStatus = statusSetter(props);
+  const rowId = rowIdOf(task.id, within);
+  const edited = editing.taskId === task.id && editing.openId === (within ?? task.id);
+  const open = edited || (within === undefined && editing.openId === task.id);
+  const nested = within !== undefined;
   const row = useRef<HTMLLIElement>(null);
   const title = useRef<TitleBoxHandle>(null);
   const description = useRef<TaskDescriptionHandle>(null);
-  useLeaving(row, open, () => void editing.finish());
+  useLeaving(row, open, () => void editing.finish(within));
+  /** Closes it, by a key. */
+  const close = () => editing.end(task, true, within);
 
   // As it opens: where it was typed in last, in the other layout it may be.
-  const focusFirst = useEffectEvent(() => {
+  const focusFirst = () => {
     if (editing.lastFocused() === "description") description.current?.focusAtEnd();
     else title.current?.focusAtEnd();
-  });
-  useLayoutEffect(() => {
-    if (open) focusFirst();
-  }, [open]);
+  };
 
+  const subtasksBelow =
+    nested && !open && !props.folded.has(task.id) && props.subtasks.under(task).length > 0;
   return (
-    <li
-      ref={row}
-      className="task-row"
-      data-task-state={task.status}
-      data-expanded={open ? "" : undefined}
-      onMouseDown={(event) => {
-        // Between its parts there is nothing to press: what is typed in keeps the focus.
-        if (open && event.target === event.currentTarget) event.preventDefault();
-      }}
-    >
-      <TaskCheck task={task} onSetStatus={onSetStatus} />
-      {open ? (
-        <TitleBox
-          ref={title}
-          task={task}
-          readOnly={!editable}
-          editing={editing}
-          onDown={() => description.current?.focusAtStart()}
-        />
-      ) : (
-        <TaskTitle task={task} editable={editable} onOpen={() => editing.start(task)} />
-      )}
-      {props.insteadOfDate ?? (
-        <TaskDate task={task} today={today} listDay={props.listDay} beforeChange={editing.finish} />
-      )}
-      {onSetStatus !== undefined && (
-        <TaskMenu task={task} onSetStatus={onSetStatus} onDelete={() => props.onDelete(task)} />
-      )}
-      {open && (
-        <TaskDescription
-          ref={description}
-          startsWith={() => editing.typed()?.description ?? task.description}
-          readOnly={!editable}
-          onType={(typed) => editing.onType({ description: typed })}
-          onFocus={() => editing.onFocus("description")}
-          onUp={() => title.current?.focusAtEnd()}
-          onEscape={() => {
-            if (editing.keepTyped()) editing.end(task, true);
-          }}
-          onOpenLink={editing.keepTyped}
-        />
-      )}
-    </li>
+    <>
+      <li
+        ref={row}
+        className="task-row"
+        data-task-state={task.status}
+        data-expanded={open ? "" : undefined}
+        onMouseDown={(event) => {
+          // Between its parts there is nothing to press: what is typed in keeps the focus.
+          if (open && event.target === event.currentTarget) event.preventDefault();
+        }}
+      >
+        {nested && !open && <Fold {...props} />}
+        <TaskCheck task={task} rowId={rowId} onSetStatus={onSetStatus} />
+        {edited ? (
+          <TitleBox
+            ref={title}
+            task={task}
+            readOnly={!editable}
+            editing={editing}
+            onEnd={close}
+            onDown={() => description.current?.focusAtStart()}
+          />
+        ) : (
+          <TaskTitle
+            task={task}
+            rowId={rowId}
+            editable={editable}
+            onOpen={() => editing.start(task, within)}
+          />
+        )}
+        {!open && <TaskProgress {...props} />}
+        {props.insteadOfDate ?? (
+          <TaskDate
+            task={task}
+            rowId={rowId}
+            today={today}
+            listDay={props.listDay}
+            beforeChange={() => editing.finishFor(task, within)}
+          />
+        )}
+        {onSetStatus !== undefined && (
+          <TaskMenu
+            task={task}
+            onSetStatus={onSetStatus}
+            onDelete={() => props.onDelete(task, within)}
+          />
+        )}
+        <Belongs {...props} />
+        {edited && (
+          <TaskDescription
+            ref={description}
+            startsWith={() => editing.typed()?.description ?? task.description}
+            readOnly={!editable}
+            onType={(typed) => editing.onType({ description: typed })}
+            onFocus={() => editing.onFocus("description")}
+            onUp={() => title.current?.focusAtEnd()}
+            onEscape={() => {
+              if (editing.keepTyped()) close();
+            }}
+            onOpenLink={editing.keepTyped}
+          />
+        )}
+        {edited && <Opened onOpened={focusFirst} />}
+        {open && !edited && (
+          <DescriptionShown
+            // The editor has the text once it is there: another text is another one.
+            key={task.description}
+            task={task}
+            editable={editable}
+            onEdit={() => editing.start(task, within, "description")}
+          />
+        )}
+        {open && (
+          <SubtaskList
+            {...props}
+            within={within ?? task.id}
+            onEscape={() => {
+              if (editing.keepTyped()) close();
+            }}
+          />
+        )}
+      </li>
+      {subtasksBelow && <li className="task-below">{props.below}</li>}
+    </>
   );
 };
+
+/** Tells once what is before it in the row is there, each time that is new: in development React puts it there twice. */
+const Opened = (props: { readonly onOpened: () => void }) => {
+  const onOpened = useEffectEvent(props.onOpened);
+  useLayoutEffect(() => onOpened(), []);
+  return null;
+};
+
+/** The description of a task that is open while a subtask in its row is edited: pressed, it is edited. */
+const DescriptionShown = (props: {
+  readonly task: Task;
+  readonly editable: boolean;
+  readonly onEdit: () => void;
+}) => (
+  // The editor in it takes the keyboard's focus, which is as good as the press.
+  <div
+    className="task-description-shown"
+    role="presentation"
+    onMouseDownCapture={(event) => {
+      // Not the editor's: it would take the focus, and be gone in the middle of the press.
+      event.preventDefault();
+      event.stopPropagation();
+    }}
+    onClick={props.onEdit}
+  >
+    <TaskDescription
+      startsWith={() => props.task.description}
+      readOnly
+      hint={props.editable ? "加上說明" : "沒有說明"}
+      onType={() => {}}
+      onFocus={props.onEdit}
+      onEscape={() => {}}
+      onOpenLink={() => true}
+    />
+  </div>
+);

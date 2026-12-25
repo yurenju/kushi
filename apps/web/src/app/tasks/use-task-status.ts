@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { focusAndShow, hasFocusOnScreen } from "../shell/page-focus.ts";
 import { taskCheckId } from "./task-check.tsx";
-import { boxBeside, focusOnTasks } from "./task-focus.ts";
+import { boxBeside, focusOnTasks, rowIdOf } from "./task-focus.ts";
 import type { SetStatus } from "./task-row.tsx";
 import type { TaskStore } from "./task-store.ts";
 
@@ -16,7 +16,7 @@ export const useTaskStatus = (
 ): { readonly inPlace: ReadonlySet<string>; readonly setStatus: SetStatus } => {
   const [inPlace, setInPlace] = useState<ReadonlySet<string>>(new Set());
   const changed = useRef<{
-    readonly id: string;
+    readonly rowId: string;
     readonly byKey: boolean;
     readonly beside: Element | undefined;
   }>(undefined);
@@ -25,20 +25,21 @@ export const useTaskStatus = (
   // focus went with the old one: it goes to the new one's box.
   useLayoutEffect(() => {
     if (changed.current === undefined) return;
-    const { id, byKey, beside } = changed.current;
+    const { rowId, byKey, beside } = changed.current;
     changed.current = undefined;
-    const box = document.getElementById(taskCheckId(id));
+    const box = document.getElementById(taskCheckId(rowId));
     // Reopened in a daily note, it may be none of that day's.
     if (box === null) return focusOnTasks(beside);
     if (hasFocusOnScreen() && document.activeElement !== box) return;
     focusAndShow(box, byKey);
   });
 
-  const setStatus: SetStatus = (task, status) => {
+  const setStatus: SetStatus = (task, status, within) => {
+    const rowId = rowIdOf(task.id, within);
     const byKey = document.activeElement?.matches(":focus-visible") ?? false;
-    const beside = boxBeside(task.id);
+    const beside = boxBeside(rowId);
     if (!store.change(task.id, { status })) return;
-    changed.current = { id: task.id, byKey, beside };
+    changed.current = { rowId, byKey, beside };
     // Not one that was finished already: in 已完成 it stays there.
     if (task.status === "open") setInPlace((ids) => new Set(ids).add(task.id));
   };

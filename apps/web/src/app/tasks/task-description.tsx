@@ -40,6 +40,8 @@ export const TaskDescription = (props: {
   readonly startsWith: () => string;
   /** While tasks cannot be changed: it can be read, selected and copied. */
   readonly readOnly: boolean;
+  /** What it says while it is empty; when left out, as `readOnly` has it. */
+  readonly hint?: string;
   readonly onType: (text: string) => void;
   /** The focus came to it. */
   readonly onFocus?: () => void;
@@ -144,7 +146,7 @@ export const TaskDescription = (props: {
     <div
       ref={host}
       className="task-description"
-      data-hint={readOnly ? "沒有說明" : "加上說明"}
+      data-hint={props.hint ?? (readOnly ? "沒有說明" : "加上說明")}
       onFocus={props.onFocus}
       onMouseDown={(event: MouseEvent) => {
         // Beside or under the text is the text's too.

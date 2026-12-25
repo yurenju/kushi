@@ -103,7 +103,7 @@ export const createTasksOfNote = (options: {
       if (store.change(id, { deleted: false, title, status, day })) on.linkTask(line, id);
       return;
     }
-    const made = store.add(title, day, status);
+    const made = store.add(title, day, { status });
     if (made !== undefined) on.linkTask(line, made);
   };
 

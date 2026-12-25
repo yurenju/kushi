@@ -14,8 +14,8 @@ import { DescriptionIcon } from "../icons.tsx";
 import { type BoxLeft, useInPlaceBox } from "../shell/in-place-box.ts";
 import type { TaskEditing } from "./use-task-editing.ts";
 
-/** The ID of a task's title in the document, for who puts the focus on it. */
-export const taskTitleId = (taskId: string): string => `task-title-${taskId}`;
+/** The ID of the title in the row `rowId` (`rowIdOf`) in the document, for who puts the focus on it. */
+export const taskTitleId = (rowId: string): string => `task-title-${rowId}`;
 
 /** After the title of a task that has a description (說明): that it has. */
 export const DescriptionMark = (props: { readonly task: Task }) =>
@@ -28,6 +28,7 @@ export const DescriptionMark = (props: { readonly task: Task }) =>
 /** A task's title, over as many lines as it takes. A click opens the task, to edit it in its place. */
 export const TaskTitle = (props: {
   readonly task: Task;
+  readonly rowId: string;
   /** Whether tasks can be changed: otherwise it opens only to be read. */
   readonly editable: boolean;
   readonly onOpen: () => void;
@@ -42,7 +43,7 @@ export const TaskTitle = (props: {
   return (
     <button
       type="button"
-      id={taskTitleId(task.id)}
+      id={taskTitleId(props.rowId)}
       className="task-title"
       aria-label={parts.join("，")}
       onClick={props.onOpen}
@@ -111,6 +112,8 @@ export const TitleBox = (props: {
   readonly task: Task;
   readonly readOnly: boolean;
   readonly editing: TaskEditing;
+  /** It is over: Enter or Esc ended it. */
+  readonly onEnd: () => void;
   /** Tab, or ↓ on its last row. */
   readonly onDown: () => void;
 }) => {
@@ -119,7 +122,7 @@ export const TitleBox = (props: {
   const onEnd = (how: BoxLeft): boolean => {
     if (how === "escape") editing.letGo();
     else if (!editing.keepTyped()) return false;
-    editing.end(task, true);
+    props.onEnd();
     return true;
   };
   // Not its blur: the focus may go on in the row (`useLeaving`).

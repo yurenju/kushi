@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { panic } from "../lib/result/index.ts";
 import { sha256Hex } from "../lib/sha256/index.ts";
 import { decodeUtf8, encodeUtf8 } from "../lib/utf8/index.ts";
-import { taskStorePath } from "../core/tasks/task-store-path.ts";
+import { parseTasksFile, taskStorePath } from "../core/tasks/index.ts";
+import { settingsPath } from "../core/settings/settings-file.ts";
 import { notePath } from "../core/vault/vault-contract.ts";
 import {
   API_VERSION,
@@ -1770,6 +1771,151 @@ export const describeProtocolContract = (open: OpenServerVault, hooks: ProtocolH
       expect(refused.map(({ _tag }) => _tag)).toEqual(["Err", "Err", "Err"]);
       expect(await textAt(server, canvas)).toBe(showing(["想法.md"]));
       expect(unwrap(await server.changesSince(cursor)).changes).toEqual([]);
+    });
+  });
+
+  describe("a move and what says where folders are", () => {
+    const { limits } = hooks;
+    const rewrite = { links: "rewrite" } as const;
+    const change = (id: string, set: Record<string, unknown>) => ({
+      id,
+      at: "2026-12-01T00:00:00.000Z",
+      set,
+    });
+    /** A tasks file with a task linked to each folder, whose ID and title are the folder. */
+    const linkedTo = (...folders: readonly string[]) =>
+      JSON.stringify({
+        version: 1,
+        tasks: folders.map((folder) => ({
+          id: folder,
+          changes: [change("made", { title: folder, folder })],
+        })),
+      });
+    const settingsOf = (dailyNotes: object, taskFolders: object, version = 1) =>
+      JSON.stringify({ version, changedAt: "2026-12-01T00:00:00.000Z", dailyNotes, taskFolders });
+    /** What each task's folder is now, and the changes made since the first. */
+    const linksOf = async (server: ServerVault) => {
+      const file = unwrap(parseTasksFile(await textAt(server, taskStorePath)));
+      return file.tasks.map(({ folder, changes }) => ({
+        folder,
+        made: changes.slice(1).map(({ set, by }) => ({ set, by })),
+      }));
+    };
+    const followed = (folder: string) => ({ folder, made: [{ set: { folder }, by: undefined }] });
+
+    test("the tasks linked to a folder moved, or inside it, follow in the same step, one change each", async () => {
+      const server = await open({
+        files: {
+          "專案/菜/README.md": "",
+          "a.md": "[[專案/菜/README]]",
+          [taskStorePath]: linkedTo("專案/菜", "專案/菜/苗", "專案2/菜"),
+        },
+      });
+      const { cursor } = unwrap(await server.list());
+      const pushed = await subscribed(server, cursor);
+
+      const moved = unwrap(await server.move(notePath("專案"), notePath("封存/專案"), rewrite));
+
+      expect(moved.rewritten.map(({ path }) => path)).toEqual(["a.md"]);
+      expect(await linksOf(server)).toEqual([
+        followed("封存/專案/菜"),
+        followed("封存/專案/菜/苗"),
+        { folder: "專案2/菜", made: [] },
+      ]);
+      const { changes } = unwrap(await server.changesSince(cursor));
+      expect(
+        changes.map((each) => ("reason" in each ? [each.path, each.reason] : each.type)),
+      ).toEqual(["create", "moveFolder", ["a.md", "renameLinks"], [taskStorePath, "edit"]]);
+      expect(changes.at(-1)).toMatchObject({ version: await versionAt(server, taskStorePath) });
+      await vi.waitFor(() => expect(pushed.pushed).toEqual(changes));
+      pushed.stop();
+      expect(await linksOf(await hooks.anotherDevice(server))).toEqual(await linksOf(server));
+    });
+
+    test("the settings follow a folder and a note moved, in every place they name", async () => {
+      const files = {
+        "生活/日記/a.md": "",
+        "生活/範本.md": "",
+        [settingsPath]: settingsOf(
+          { folder: "生活/日記", template: "生活/範本.md", weekly: 1 },
+          { folder: "專案", template: "生活/範本.md" },
+        ),
+      };
+      const server = await open({ files });
+      unwrap(await server.move(notePath("生活"), notePath("人生"), rewrite));
+      unwrap(await server.move(notePath("人生/範本.md"), notePath("新.md"), rewrite));
+      expect(JSON.parse(await textAt(server, settingsPath))).toMatchObject({
+        dailyNotes: { folder: "人生/日記", template: "新.md", weekly: 1 },
+        taskFolders: { folder: "專案", template: "新.md" },
+      });
+    });
+
+    test.each([
+      ["a file, even where a link says a folder is", "專案", "計畫", rewrite],
+      ["the main note", "菜/README.md", "菜/說明.md", rewrite],
+      ["something else", "別的", "另外", rewrite],
+      ["a folder, outside Kushi", "菜", "舊", { links: "keep" }],
+    ] as const)(
+      "moving %s leaves the tasks and the settings as they are",
+      async (_, from, to, how) => {
+        const texts = {
+          [taskStorePath]: linkedTo("專案", "菜"),
+          [settingsPath]: settingsOf({ folder: "菜" }, {}),
+        };
+        const server = await open({
+          files: { 專案: "", "菜/README.md": "", "別的/a.md": "", ...texts },
+        });
+        unwrap(await server.move(notePath(from), notePath(to), how));
+        for (const [path, text] of Object.entries(texts)) {
+          expect(await textAt(server, path)).toBe(text);
+        }
+      },
+    );
+
+    test("a move refused changes neither", async () => {
+      const server = await open({
+        files: { "菜/a.md": "", "b/a.md": "", [taskStorePath]: linkedTo("菜") },
+      });
+      const { cursor } = unwrap(await server.list());
+      expect((await server.move(notePath("菜"), notePath("b"), rewrite))._tag).toBe("Err");
+      expect(unwrap(await server.changesSince(cursor)).changes).toEqual([]);
+    });
+
+    test.each([
+      ["not JSON", "{ 壞了 專案", "{ 壞了 專案"],
+      ["not UTF-8", new Uint8Array([0x7b, 0xff]), new Uint8Array([0x7b, 0xff])],
+      [
+        "of a newer Kushi",
+        linkedTo("專案").replace('"version":1', '"version":99'),
+        settingsOf({ folder: "專案" }, {}, 99),
+      ],
+      [
+        "over a note's limit",
+        linkedTo("專案", "長".repeat(limits.note)),
+        settingsOf({ folder: "專案" }, { note: "長".repeat(limits.note) }),
+      ],
+      ["over it once followed", linkedTo("專案"), settingsOf({ folder: "專案" }, {})],
+    ])("files %s are left byte for byte, and the move is made", async (name, tasks, settings) => {
+      const server = await open({
+        files: { "專案/a.md": "", [taskStorePath]: tasks, [settingsPath]: settings },
+      });
+      const long = name === "over it once followed" ? "長".repeat(limits.note / 3 + 1) : "舊";
+      unwrap(await server.move(notePath("專案"), notePath(long), rewrite));
+      expect(await textAt(server, `${long}/a.md`)).toBe("");
+      const kept = async (path: string) => unwrap(await server.read(notePath(path))).content;
+      const given = (content: string | Uint8Array) =>
+        typeof content === "string" ? bytes(content) : content;
+      expect(await kept(taskStorePath)).toEqual(given(tasks));
+      expect(await kept(settingsPath)).toEqual(given(settings));
+    });
+
+    test("with neither file, none is made", async () => {
+      const server = await open({ files: { "菜/a.md": "" } });
+      unwrap(await server.move(notePath("菜"), notePath("舊"), rewrite));
+      expect(lines(unwrap(await server.list()).entries).map((line) => line.split(" ")[1])).toEqual([
+        "舊/a.md",
+        "舊",
+      ]);
     });
   });
 

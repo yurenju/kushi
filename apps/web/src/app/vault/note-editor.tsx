@@ -9,6 +9,7 @@ import { LineTaskMenu } from "../tasks/line-task-menu.tsx";
 import { LineTaskSheet } from "../tasks/line-task-sheet.tsx";
 import { useMatchedRecords } from "../tasks/matched-records.ts";
 import { createTasksOfNote, type LineTaskChoice } from "../tasks/note-tasks.ts";
+import { useMoveTask } from "../tasks/move-task.tsx";
 import { useStatusQuestion } from "../tasks/status-question.tsx";
 import { useTaskStore } from "../tasks/task-store.ts";
 import { DailyTasks } from "../tasks/daily-tasks.tsx";
@@ -80,6 +81,7 @@ export const NoteEditor = (
   const matchedRecords = useMatchedRecords();
   const [lineTask, setLineTask] = useState<LineTaskChoice>();
   const { ask, question } = useStatusQuestion();
+  const { move, choice } = useMoveTask();
   const { path, file, onShown, ofDay, name } = props;
   const newNote = ofDay?.newNote;
   const dailyOf = useDailyNoteDay(path);
@@ -107,6 +109,7 @@ export const NoteEditor = (
         clock,
         openChoice: setLineTask,
         ask,
+        move,
         notices,
       }),
       focusNoteName: () => name.current?.focusAtEnd() ?? false,
@@ -138,6 +141,7 @@ export const NoteEditor = (
     taskStore,
     matchedRecords,
     ask,
+    move,
     onShown,
     focusBefore,
     name,
@@ -158,6 +162,7 @@ export const NoteEditor = (
         />
       )}
       {question}
+      {choice}
     </>
   );
 };

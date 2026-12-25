@@ -4,7 +4,7 @@ import type { TaskEdit, TasksFile } from "@kushi/core/core/tasks/index.ts";
 import { createAutosaveGroup } from "@kushi/core/core/saving/index.ts";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { edited, TASKS, tasksIn } from "@kushi/core/sync/tasks-file-testing.ts";
+import { edited, readTasks, TASKS, tasksIn } from "@kushi/core/sync/tasks-file-testing.ts";
 import { fileSystemVault } from "../adapters/file-system-vault.ts";
 import { inChromium } from "../editor/view/testing.ts";
 import { createNotices } from "./notice/notices.ts";
@@ -216,6 +216,55 @@ describe("a change another device makes", () => {
     expect(ended).not.toHaveBeenCalled();
     await cdp().send("Input.insertText", { text: "旅" });
     await expect.element(input()).toHaveValue("旅");
+  });
+});
+
+describe("offline, each device moving one of two tasks under the other", () => {
+  const TWO = added(added(undefined, "陽台種菜", 7), "整理書櫃", 7);
+  /** The task each is under, by the text of the tasks file or in the app's. */
+  const parentsIn = ({ tasks }: TasksFile) =>
+    Object.fromEntries(tasks.map(({ id, parent }) => [id, parent]));
+
+  test.each([
+    ["the move here first", 10, { 陽台種菜: "整理書櫃", 整理書櫃: null }],
+    ["the move there first", 8, { 陽台種菜: null, 整理書櫃: "陽台種菜" }],
+  ])("%s: it stands on both, the other closing a cycle", async (_, thereHour, expected) => {
+    const app = await openApp(TWO);
+    await expect.poll(taskTitles).toHaveLength(2);
+    app.goOffline();
+    const row = page.getByRole("listitem").filter({ hasText: "陽台種菜" });
+    await userEvent.hover(row);
+    await userEvent.click(row.getByRole("button", { name: "這個任務的選單" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "移到…底下" }));
+    await userEvent.click(page.getByRole("option", { name: "整理書櫃" }));
+    await expect.poll(taskTitles).toEqual(["整理書櫃"]);
+    app.clock.advance(1000);
+    await expect.poll(() => app.vault.remote.pending()).toBe(1);
+    await app.changeThere((text) =>
+      edited(text, {
+        task: "整理書櫃",
+        changeId: "there",
+        set: { parent: "陽台種菜" },
+        minute: minuteOf(thereHour),
+      }),
+    );
+    app.comeBack();
+
+    // Both moves are in the file, on the server as here, and one of the two is not made.
+    const onServer = async () => readTasks((await app.onServer(TASKS))?.text ?? panic("no tasks"));
+    const moves = async () =>
+      (await onServer()).tasks.map(
+        ({ changes }) => changes.filter(({ set }) => set.parent !== undefined).length,
+      );
+    await expect.poll(moves).toEqual([1, 1]);
+    expect(parentsIn(await onServer())).toEqual(expected);
+    const [under, top] = Object.entries(expected).toSorted(([, parent]) => (parent ? -1 : 1));
+    // The other is under it, and neither is lost.
+    await expect.poll(taskTitles).toEqual([top?.[0]]);
+    await userEvent.click(page.getByRole("button", { name: `${top?.[0]}，修改標題` }));
+    const list = page.getByRole("list", { name: `「${top?.[0]}」的子任務` });
+    await expect.element(list.getByRole("checkbox", { name: under?.[0] ?? "" })).toBeVisible();
+    expect(await app.filesOnServer()).toEqual(sorted("想法.md", TASKS));
   });
 });
 

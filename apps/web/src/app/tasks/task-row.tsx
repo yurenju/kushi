@@ -31,6 +31,8 @@ export type TaskListProps = {
   /** Absent while tasks cannot be changed. */
   readonly onSetStatus: SetStatus | undefined;
   readonly onDelete: (task: Task, within?: string) => void;
+  /** Asks what the task is to go under (`useMoveTask`). */
+  readonly onMove: (task: Task, within?: string) => void;
   readonly editing: TaskEditing;
   /** Which tasks are under which. */
   readonly subtasks: Subtasks;
@@ -209,6 +211,7 @@ const WideRow = (props: TaskRowProps) => {
           <TaskMenu
             task={task}
             onSetStatus={onSetStatus}
+            onMove={() => props.onMove(task, within)}
             onDelete={() => props.onDelete(task, within)}
           />
         )}

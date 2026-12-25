@@ -65,7 +65,36 @@ export const sayDeleted = (
   { task: { id, title }, below, undo: bringBack }: Removal,
   onUndone: () => void,
 ): void => {
-  const key = noticeKey(id);
+  sayWithUndo(notices, {
+    key: noticeKey(id),
+    text: below === 0 ? `已刪除「${title}」` : `已刪除「${title}」和底下 ${below} 個任務`,
+    title,
+    bringBack,
+    onUndone,
+  });
+};
+
+/**
+ * Says `text`, what was done to the task `title`, and offers 復原:
+ * `bringBack`, false when the tasks cannot be changed, which is said then,
+ * and `onUndone` after it.
+ */
+export const sayWithUndo = (
+  notices: Notices,
+  {
+    key,
+    text,
+    title,
+    bringBack,
+    onUndone,
+  }: {
+    readonly key: string;
+    readonly text: string;
+    readonly title: string;
+    readonly bringBack: () => boolean;
+    readonly onUndone: () => void;
+  },
+): void => {
   const undo = () => {
     const restored = flushSync(() => {
       if (!bringBack()) return false;
@@ -86,12 +115,7 @@ export const sayDeleted = (
       ],
     });
   };
-  notices.show({
-    key,
-    tone: "info",
-    text: below === 0 ? `已刪除「${title}」` : `已刪除「${title}」和底下 ${below} 個任務`,
-    actions: [{ label: "復原", run: undo }],
-  });
+  notices.show({ key, tone: "info", text, actions: [{ label: "復原", run: undo }] });
 };
 
 /** Takes away what `sayDeleted` says of the task `id`: it was brought back in another way. */

@@ -3,6 +3,7 @@ import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { BottomSheet } from "../shell/bottom-sheet.tsx";
 import { MenuList } from "../shell/menu-list.tsx";
 import { SheetDays } from "./day-chips.tsx";
+import { MOVE_UNDER } from "./move-task.tsx";
 import type { LineTaskChoice } from "./note-tasks.ts";
 import { useTasks, useTaskStore } from "./task-store.ts";
 import { TasksOffNotice } from "./tasks-off-notice.tsx";
@@ -16,7 +17,7 @@ const textWith = (tag: HTMLElement): HTMLElement | null => {
 
 /**
  * `LineTaskMenu` in the phone layout: a Bottom Sheet with the line's text,
- * the days, and for a task line 變回勾選框. The focus is not in the note's
+ * the days, and for a task line 移到…底下 and 變回勾選框. The focus is not in the note's
  * text while it is open, so the keyboard goes away, and it comes back to the
  * text only if it was there. Closed without a choice, it changes nothing.
  */
@@ -68,10 +69,15 @@ export const LineTaskSheet = (props: {
                 <div className="edit-task-actions">
                   <MenuList
                     label="這個任務的動作"
-                    groups={[[{ label: "變回勾選框" }]]}
-                    onChoose={() => {
+                    groups={[
+                      [
+                        { label: MOVE_UNDER, run: choice.onMove },
+                        { label: "變回勾選框", run: choice.onUnlink },
+                      ],
+                    ]}
+                    onChoose={({ run }) => {
                       close();
-                      choice.onUnlink();
+                      run();
                     }}
                   />
                 </div>

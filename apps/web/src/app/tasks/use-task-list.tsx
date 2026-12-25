@@ -13,6 +13,7 @@ import { deleteTask } from "./delete-task.ts";
 import { EditTaskSheet } from "./edit-task-sheet.tsx";
 import { useFoldedTasks } from "./folded-tasks.ts";
 import { rowIdOf } from "./task-focus.ts";
+import { useMoveTask } from "./move-task.tsx";
 import { useStatusQuestion } from "./status-question.tsx";
 import type { TaskListProps } from "./task-row.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
@@ -35,7 +36,7 @@ export const useTaskList = (
   readonly inPlace: ReadonlySet<string>;
   /** What every row is shown with, but the way to where a subtask belongs. */
   readonly rows: Omit<TaskListProps, "onGoTo">;
-  /** What is open over the page: the question (`useStatusQuestion`), or in the phone layout the sheet of the task being edited; to be put after the rows. */
+  /** What is open over the page: the question (`useStatusQuestion`), the choice of what a task goes under (`useMoveTask`), or in the phone layout the sheet of the task being edited; to be put after the rows. */
   readonly over: ReactNode;
 } => {
   const store = useTaskStore();
@@ -49,6 +50,7 @@ export const useTaskList = (
   const today = useToday(clock);
   const phone = usePhoneLayout();
   const { ask, question } = useStatusQuestion();
+  const { move, choice } = useMoveTask();
   const { inPlace, setStatus } = useTaskStatus(store, ask);
   const { editing, listed, task: edited } = useTaskEditing(store, tasks, today);
   const subtasks = useMemo(() => subtasksIn(listed.file), [listed.file]);
@@ -71,6 +73,10 @@ export const useTaskList = (
     const now = finished(task, within);
     if (now !== undefined) deleteTask(store, notices, now, rowIdOf(task.id, within));
   };
+  const onMove = (task: Task, within?: string) => {
+    const now = finished(task, within);
+    if (now !== undefined) move({ ...now, rowId: rowIdOf(task.id, within) });
+  };
   return {
     today,
     listed,
@@ -79,6 +85,7 @@ export const useTaskList = (
       today: listed.today,
       editing: { ...editing, start },
       onDelete,
+      onMove,
       subtasks,
       inPlace,
       folded,
@@ -92,10 +99,12 @@ export const useTaskList = (
             today={today}
             editing={editing}
             onSetStatus={onSetStatus}
+            onMove={onMove}
             onDelete={onDelete}
           />
         )}
         {question}
+        {choice}
       </>
     ),
   };

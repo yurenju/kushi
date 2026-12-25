@@ -7,7 +7,7 @@ import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 import { browserCommands } from "./scripts/browser-commands.ts";
 import { runsInCi } from "./scripts/ci.ts";
-import { browserLaunchOptions, testProjects } from "./scripts/test-projects.ts";
+import { browserLaunchOptions, redRunOptions, testProjects } from "./scripts/test-projects.ts";
 import { traceCommands, tracingRequested } from "./scripts/trace.ts";
 
 // The browser tests run in Chromium. KUSHI_TEST_BROWSER=firefox runs them in
@@ -28,7 +28,10 @@ if (tracing && testBrowserName !== "chromium") {
   throw new Error("KUSHI_TRACE records Chromium traces; unset KUSHI_TEST_BROWSER or KUSHI_TRACE.");
 }
 
+// KUSHI_EXPECT_RED=1 is for watching new tests fail before the code exists
+// (see docs/agents/testing.md).
 const browserProvider = playwright({
+  ...redRunOptions(process.env["KUSHI_EXPECT_RED"]),
   launchOptions: browserLaunchOptions(testBrowserName, process.platform, process.arch),
 });
 

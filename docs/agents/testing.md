@@ -2,6 +2,14 @@
 
 新功能和修 bug 都先寫一個會失敗的測試，看它變紅，再寫實作讓它變綠（TDD）。修 bug 時，那個紅燈的測試就是 bug 存在的證據，也是之後的回歸測試。
 
+確認瀏覽器測試的紅燈時，設 `KUSHI_EXPECT_RED=1`，只跑新寫的測試：
+
+```bash
+KUSHI_EXPECT_RED=1 pnpm exec vitest run --project browser <測試檔> -t "<測試名稱的一部分>"
+```
+
+功能還沒做時，測試會一直等不存在的按鈕或欄位，每個紅燈要等滿 15 秒的逾時。設了它，每次等元素最多 1 秒，整個測試的逾時不變。看錯誤訊息指的是哪一行、在等哪個元素，確認是因為功能還沒做才紅：機器忙的時候，前面正常的步驟也可能超過 1 秒而紅在別的地方，這時拿掉它再跑一次。只在確認紅燈時用，實作之後確認變綠、`pnpm check` 和 CI 都不要設。
+
 測試框架是 Vitest，設定在根目錄的 `vitest.config.ts`，一次跑所有套件的測試；哪些檔案進哪個 project 寫在 `scripts/test-projects.ts`，瀏覽器的 project 用 app 自己的 `apps/web/vite.config.ts` build。測試檔放在被測的檔案旁邊，命名為 `*.test.ts`（或 `*.test.tsx`），跑哪一種環境由所在的套件與目錄決定，不用另外標註。新增的套件如果有測試，把它的 `src/` 加進 `scripts/test-projects.ts` 的 glob，`scripts/test-projects.test.ts` 會檢查每個測試檔都只落在一個 project。型別層面的保證（例如漏處理一個 `_tag` 要編譯失敗）用 `// @ts-expect-error` 寫進測試，由 `pnpm check` 的型別檢查驗證。
 
 測試依它要碰到什麼，分成三種環境：

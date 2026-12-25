@@ -4,7 +4,7 @@
 import { glob } from "node:fs/promises";
 import { matchesGlob } from "node:path";
 import { expect, test } from "vitest";
-import { browserLaunchOptions, testProjects } from "./test-projects.ts";
+import { browserLaunchOptions, redRunOptions, testProjects } from "./test-projects.ts";
 
 const projects = testProjects({
   browserName: "chromium",
@@ -99,6 +99,13 @@ test("Chromium on Windows on ARM runs in the installed Edge, elsewhere in Playwr
   expect(browserLaunchOptions("chromium", "win32", "arm64")).toEqual({ channel: "msedge" });
   expect(browserLaunchOptions("chromium", "win32", "x64")).toEqual({});
   expect(browserLaunchOptions("chromium", "linux", "x64")).toEqual({});
+});
+
+test("KUSHI_EXPECT_RED gives up on a missing element after 1 second; otherwise nothing changes", () => {
+  expect(redRunOptions("1")).toEqual({ actionTimeout: 1_000 });
+  expect(redRunOptions(undefined)).toEqual({});
+  expect(redRunOptions("")).toEqual({});
+  expect(redRunOptions("0")).toEqual({});
 });
 
 test("in CI each test in pnpm check runs once more after it fails; locally never", () => {

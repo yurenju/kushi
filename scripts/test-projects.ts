@@ -52,6 +52,17 @@ export const browserLaunchOptions = (
 };
 
 /**
+ * The Playwright provider options for a run that expects new tests to fail,
+ * asked for with KUSHI_EXPECT_RED=1. A test of UI that does not exist yet
+ * waits for its first missing element until the test times out, 15 seconds;
+ * here each such wait stops after 1 second and still names the line. The test's
+ * own timeout stays, so a passing test that is slow as a whole still passes.
+ * Off by default: on a busy machine a working step can take over a second.
+ */
+export const redRunOptions = (value: string | undefined): { readonly actionTimeout?: number } =>
+  value === undefined || value === "" || value === "0" ? {} : { actionTimeout: 1_000 };
+
+/**
  * What the browser projects run in, decided by vitest.config.ts from the
  * environment, and the plugins that run the server's tests in workerd.
  * `ci` is whether the tests run in CI, where a failed test gets one retry.

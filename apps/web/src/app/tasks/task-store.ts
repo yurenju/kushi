@@ -6,6 +6,7 @@ import {
   cleanTitle,
   type Day,
   emptyTasksFile,
+  followFolders,
   NewerTasksFile,
   parseTasksFile,
   reapplyTasks,
@@ -18,7 +19,12 @@ import {
   writeTasksFile,
 } from "@kushi/core/core/tasks/index.ts";
 import { type AutosaveGroup, type Clock, createAutosave } from "@kushi/core/core/saving/index.ts";
-import { type FileVersion, sameVersion, type Vault } from "@kushi/core/core/vault/index.ts";
+import {
+  type FileVersion,
+  type Moved,
+  sameVersion,
+  type Vault,
+} from "@kushi/core/core/vault/index.ts";
 import { match, panic } from "@kushi/core/lib/result/index.ts";
 import { conflictCopyPath } from "@kushi/core/sync/index.ts";
 import type { Notices } from "../notice/notices.ts";
@@ -74,6 +80,13 @@ export type TaskStore = {
   readonly change: (id: string, edit: TaskEdit) => boolean;
   /** `change` for each, together: what one action does to several tasks is shown, and written, at once. */
   readonly changeAll: (edits: readonly EditOf[]) => boolean;
+  /**
+   * Kushi itself moved or renamed these folders: the tasks linked to one, or
+   * to one inside, are linked to where it is now. Only for a move this app made
+   * file by file: a Kushi server changes the tasks as it moves. Resolves once
+   * that is written; a tasks file that cannot be changed stays as it is.
+   */
+  readonly moved: (folders: Moved) => Promise<void>;
   /** What is half typed as the title of a new subtask, by the task it would be under: kept only while the vault is open. */
   readonly newSubtasks: Map<string, string>;
   /** Whether the file has the task `id` as it is here, no change of it waiting to be written. */
@@ -355,6 +368,25 @@ export const createTaskStore = (options: {
     },
     change: (id, edit) => changeAll([{ id, edit }]),
     changeAll,
+    moved: async (folders) => {
+      if (folders.size === 0) return;
+      const follow = () => {
+        if (shown.off !== undefined) return;
+        const file = followFolders(shown.file, folders, {
+          at: clock.now(),
+          newId: () => crypto.randomUUID(),
+        });
+        changed(
+          file.tasks.map(({ id }) => id),
+          file,
+        );
+      };
+      // At once, so what is on screen goes on; then those that another program or tab linked since.
+      follow();
+      await read({ quiet: true });
+      follow();
+      await tracked.flush();
+    },
     newSubtasks: new Map(),
     isSaved: (id) => !unsaved.has(id),
     flush: tracked.flush,

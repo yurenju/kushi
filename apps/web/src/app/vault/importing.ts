@@ -43,7 +43,7 @@ import {
   noRecorder,
   type Recorder,
 } from "@kushi/core/sync/diagnostics/index.ts";
-import { exceededLimit, SIZE_LIMITS, type SizeLimits, sizeLabel } from "@kushi/core/sync/index.ts";
+import { exceededLimit, SIZE_LIMITS, type SizeLimits } from "@kushi/core/sync/index.ts";
 import {
   IMPORT_FAILED_LISTED,
   type ImportFailedReason,
@@ -59,6 +59,13 @@ import { remoteOf, vaultIn } from "../../adapters/remote-vault.ts";
 import { sha256Hex } from "../../adapters/sha256.ts";
 import type { Notice } from "../notice/notices.ts";
 import { spacedPath } from "./spaced-path.ts";
+import { sizeLabel } from "../size-text.ts";
+import { sentences } from "../joining.ts";
+import { commonMessages } from "../common.messages.ts";
+import { importingMessages } from "./importing.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { importMark } from "./file-names.ts";
+import { stampOf } from "@kushi/core/core/saving/index.ts";
 
 /** A drop read and waiting for its confirmation. */
 export type PendingImport = {
@@ -142,6 +149,7 @@ export const previewImport = (
     existing: existingIn(entries),
     identical: new Set(),
     at,
+    copyMark: importMark,
   });
 
 /** What the confirmation says the drop holds. */
@@ -171,14 +179,13 @@ export const summaryOf = (plan: ImportPlan): ImportSummary => {
   };
 };
 
-/** How the title and the sync status name what was dropped: `「aaa」`, or `「aaa」等 3 項`. */
-export const sourceText = (pending: PendingImport): string => {
-  const [first] = pending.dropped.source;
-  const count = pending.dropped.source.length;
-  return count === 1
-    ? `「${first?.name ?? ""}」`
-    : `「${first?.name ?? ""}」等 ${counted(count)} 項`;
-};
+/** What the title and the sync status name of what was dropped: the first of it, and how many there are. */
+export const sourceOf = (
+  pending: PendingImport,
+): { readonly name: string; readonly count: number } => ({
+  name: pending.dropped.source[0]?.name ?? "",
+  count: pending.dropped.source.length,
+});
 
 /**
  * Whether the dropped `file` holds the same bytes as the vault's file at
@@ -262,6 +269,7 @@ export const importInto = async (
     excluded: pending.excluded,
     existing: existingIn(listed._tag === "Ok" ? listed.value : []),
     at,
+    copyMark: importMark,
   };
   const hashes = remoteOf(vault)?.hashes?.();
   const identical = new Set<string>();
@@ -371,38 +379,43 @@ export const importInto = async (
 export const shownFolder = (vaultName: string, target: NotePath | undefined): string =>
   target === undefined ? vaultName : spacedPath(target);
 
-const counted = (count: number): string => count.toLocaleString("zh-TW");
-
-/** What was imported, as a sentence: `1 篇筆記和 2 個其他檔案`. */
-const importedText = (notes: number, others: number): string =>
-  [
-    ...(notes > 0 ? [`${counted(notes)} 篇筆記`] : []),
-    ...(others > 0 ? [`${counted(others)} 個其他檔案`] : []),
-  ].join("和 ");
+/** What was imported into `folder`: notes, other files, or both. */
+const importedText = (notes: number, others: number, folder: string): string => {
+  if (others === 0) return t(importingMessages.notesDone, { count: notes, folder });
+  return notes === 0
+    ? t(importingMessages.othersDone, { count: others, folder })
+    : t(importingMessages.bothDone, { notes, others, folder });
+};
 
 /** How many files too large the notice lists by name; the rest are counted. */
 const TOO_LARGE_LISTED = 5;
 
 /** The sentence before the files too large: the limit they are over, or each limit when they differ. */
 const tooLargeText = (tooLarge: readonly TooLargeFile[]): string => {
-  const count = counted(tooLarge.length);
+  const count = tooLarge.length;
   const limits = [...new Set(tooLarge.map(({ limit }) => limit))].toSorted((a, b) => a - b);
   const [only] = limits;
   if (limits.length === 1 && only !== undefined) {
-    return `這 ${count} 個檔案超過 ${sizeLabel(only)} 的上限，沒有匯入：`;
+    return t(importingMessages.tooLarge, { count, limit: sizeLabel(only) });
   }
   const limitOf = (notes: boolean) =>
     tooLarge.find(({ file }) => isNote(file.to) === notes)?.limit ?? 0;
-  return `這 ${count} 個檔案超過上限（筆記 ${sizeLabel(limitOf(true))}、其他檔案 ${sizeLabel(limitOf(false))}），沒有匯入：`;
+  return t(importingMessages.tooLargeEach, {
+    count,
+    notes: sizeLabel(limitOf(true)),
+    others: sizeLabel(limitOf(false)),
+  });
 };
 
 /** The files too large, one line each with its size, the first few; then how many more. */
 const tooLargeLines = (tooLarge: readonly TooLargeFile[]): string[] => [
   ...tooLarge
     .slice(0, TOO_LARGE_LISTED)
-    .map(({ file }) => `${nameOf(file.to)}（${sizeLabel(file.size)}）`),
+    .map(({ file }) =>
+      t(importingMessages.tooLargeFile, { name: nameOf(file.to), size: sizeLabel(file.size) }),
+    ),
   ...(tooLarge.length > TOO_LARGE_LISTED
-    ? [`還有 ${counted(tooLarge.length - TOO_LARGE_LISTED)} 個`]
+    ? [t(importingMessages.moreFiles, { count: tooLarge.length - TOO_LARGE_LISTED })]
     : []),
 ];
 
@@ -410,7 +423,7 @@ const tooLargeLines = (tooLarge: readonly TooLargeFile[]): string[] => [
 export const importNotice = (
   done: ImportDone,
   folder: string,
-  stamp: string,
+  at: Date,
   dismiss: () => void,
 ): Notice => {
   const { plan, outcome, tooLarge } = done;
@@ -419,26 +432,35 @@ export const importNotice = (
   const renamed = plan.renamed.filter(({ to }) => outcome.written.some((file) => file.to === to));
   const what =
     notes + others > 0
-      ? `已把 ${importedText(notes, others)}匯入「${folder}」。`
+      ? importedText(notes, others, folder)
       : plan.skipped.length > 0
-        ? `「${folder}」裡已經有這些檔案，沒有匯入任何東西。`
-        : "沒有可以匯入的檔案。";
+        ? t(importingMessages.allThere, { folder })
+        : t(importingMessages.nothing);
   const copies =
     renamed.length === 0
-      ? ""
-      : renamed.every(({ to }) => isNote(to))
-        ? `${counted(renamed.length)} 篇和已有的筆記同名但內容不同，另存成「…（匯入 ${stamp}）」。`
-        : `${counted(renamed.length)} 個和已有的檔案同名但內容不同，另存成「…（匯入 ${stamp}）」。`;
+      ? undefined
+      : t(
+          renamed.every(({ to }) => isNote(to))
+            ? importingMessages.noteCopies
+            : importingMessages.fileCopies,
+          { count: renamed.length, mark: importMark(stampOf(at)) },
+        );
   const otherFailures = outcome.failed.length - tooLarge.length;
-  const failed = otherFailures === 0 ? "" : `${counted(otherFailures)} 個檔案沒有匯入。`;
+  const failed =
+    otherFailures === 0 ? undefined : t(importingMessages.failed, { count: otherFailures });
   if (outcome.failed.length === 0) {
-    return { key: "import-done", tone: "info", text: `${what}${copies}` };
+    return { key: "import-done", tone: "info", text: sentences(what, copies) };
   }
   return {
     key: "import-done",
     tone: "warn",
-    text: `${what}${copies}${failed}${tooLarge.length === 0 ? "" : tooLargeText(tooLarge)}`,
+    text: sentences(
+      what,
+      copies,
+      failed,
+      tooLarge.length === 0 ? undefined : tooLargeText(tooLarge),
+    ),
     ...(tooLarge.length === 0 ? {} : { lines: tooLargeLines(tooLarge) }),
-    actions: [{ label: "關閉", run: dismiss }],
+    actions: [{ label: t(commonMessages.close), run: dismiss }],
   };
 };

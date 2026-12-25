@@ -60,6 +60,9 @@ import {
   type VaultStart,
 } from "./vault-source.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
+import { LANGUAGE_PARAMETER } from "@kushi/core/lib/i18n/index.ts";
+import { t } from "../lib/i18n/index.ts";
+import type { CopyMark } from "@kushi/core/core/saving/index.ts";
 
 /** Where the app's client ID metadata document is, on the app's origin (the server's oauth/clients.ts serves it). */
 export const APP_CLIENT_PATH = "/oauth/clients/app.json";
@@ -90,6 +93,8 @@ export type KushiServerOptions = {
   readonly appOrigin: string;
   readonly fetch: Fetch;
   readonly settings: SettingStore;
+  /** What the names of conflict copies have after the note's, in the interface's language. */
+  readonly copyMark: CopyMark;
   /** Leaves the app for `url`, the server's sign-in page. */
   readonly redirect: (url: string) => void;
   /** The query the page was opened with at OAUTH_CALLBACK_PATH, coming back from signing in. */
@@ -535,6 +540,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
   const localCopies = options.localCopies ?? indexedDbLocalCopyMemory();
   const copies = localCopySource({
     settings: options.settings,
+    copyMark: options.copyMark,
     localCopies,
     showDirectoryPicker: options.picker?.showDirectoryPicker,
     serverVault: (server, vault, sync) =>
@@ -562,6 +568,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
     const at = { server, vault: vault.id, accessToken };
     return kushiServerAdapter(vault.name, openVault(at), {
       serverFor: (operation) => openVault({ ...at, operation }),
+      copyMark: options.copyMark,
       cache: cacheOf(server, vault),
       attachments: attachmentsOf(server),
       server,
@@ -714,6 +721,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       code_challenge: await challengeOf(verifier),
       code_challenge_method: "S256",
       resource: server,
+      [LANGUAGE_PARAMETER]: t.language(),
     }).toString();
     options.redirect(url.toString());
     return ok(undefined);

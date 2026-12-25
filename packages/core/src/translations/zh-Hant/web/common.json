@@ -1,0 +1,22 @@
+{
+  "cancel": {
+    "from": "Cancel",
+    "text": "取消"
+  },
+  "close": {
+    "from": "Close",
+    "text": "關閉"
+  },
+  "tryAgain": {
+    "from": "Try again",
+    "text": "再試一次"
+  },
+  "choose": {
+    "from": "Choose",
+    "text": "選擇"
+  },
+  "change": {
+    "from": "Change…",
+    "text": "更改…"
+  }
+}

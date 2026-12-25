@@ -16,6 +16,7 @@ import {
   textsOf,
   unmountApps,
 } from "./testing.tsx";
+import { copyMark } from "./vault/file-names.ts";
 
 /** The IndexedDB caches the tests made, removed after each test. */
 const caches: string[] = [];
@@ -59,6 +60,7 @@ const device = (server: FakeKushiServer, canOpenFolders: boolean) => {
     renderApp(
       "/",
       withKushiServer(fakeVaultSource({ canOpenFolders }), {
+        copyMark,
         appOrigin: "https://app.kushi.test",
         fetch: loggingFetch(server.fetch, requests),
         openVault: server.openVault,
@@ -125,10 +127,7 @@ describe("a browser that cannot open folders", () => {
     await userEvent.click(button("更多").first());
     await userEvent.click(page.getByRole("menuitem", { name: "離線存取…" }));
     await expect.element(page.getByRole("dialog")).toBeVisible();
-    expect(textsOf(".offline-access-label")).toEqual([
-      "只存看過的筆記",
-      "在這個瀏覽器存下全部筆記",
-    ]);
+    expect(textsOf(".dialog-option-label")).toEqual(["只存看過的筆記", "在這個瀏覽器存下全部筆記"]);
   });
 });
 

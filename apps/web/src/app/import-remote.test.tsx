@@ -16,6 +16,7 @@ import {
   syncState,
   unmountApps,
 } from "./testing.tsx";
+import { copyMark } from "./vault/file-names.ts";
 
 /** The IndexedDB databases the tests made, deleted after each test. */
 const caches: string[] = [];
@@ -62,6 +63,7 @@ const visit = (
   options: { readonly callback?: string; readonly redirects?: string[] } = {},
 ): VaultSource =>
   withKushiServer(fakeVaultSource({}), {
+    copyMark,
     appOrigin: APP_ORIGIN,
     fetch: server.fetch,
     openVault: server.openVault,

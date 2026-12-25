@@ -1,0 +1,54 @@
+{
+  "label": {
+    "from": "Sidebar",
+    "text": "サイドバー"
+  },
+  "width": {
+    "from": "Sidebar width",
+    "text": "サイドバーの幅"
+  },
+  "search": {
+    "from": "Search",
+    "text": "検索"
+  },
+  "today": {
+    "from": "Today",
+    "text": "今日"
+  },
+  "tasks": {
+    "from": "Tasks",
+    "text": "タスク"
+  },
+  "newNote": {
+    "from": "New note",
+    "text": "新規ノート"
+  },
+  "browseTree": {
+    "from": "Browse folders…",
+    "text": "フォルダ一覧…"
+  },
+  "browse": {
+    "from": "Browse folders",
+    "text": "フォルダ一覧"
+  },
+  "recent": {
+    "from": "Recently modified",
+    "text": "最近更新したノート"
+  },
+  "backToList": {
+    "from": "Back to the list",
+    "text": "一覧に戻る"
+  },
+  "upOneFolder": {
+    "from": "Up one folder",
+    "text": "上のフォルダに戻る"
+  },
+  "vaultMenu": {
+    "from": "Vault menu",
+    "text": "保管庫のメニュー"
+  },
+  "noteMenu": {
+    "from": "Note menu",
+    "text": "このノートのメニュー"
+  }
+}

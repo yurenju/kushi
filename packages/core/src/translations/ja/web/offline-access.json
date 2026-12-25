@@ -1,0 +1,42 @@
+{
+  "question": {
+    "from": "How much of “{vault}” should this device keep?",
+    "text": "この端末に「{vault}」をどれだけ保存しますか？"
+  },
+  "opened": {
+    "from": "Only notes you’ve opened",
+    "text": "開いたノートだけ保存"
+  },
+  "openedAbout": {
+    "from": "Takes the least space. Offline, only notes and images you’ve opened are there.",
+    "text": "使う容量が最も少なくなります。オフラインでは、一度開いたノートと画像だけを開けます。"
+  },
+  "browser": {
+    "from": "Keep all notes in this browser",
+    "text": "このブラウザにすべてのノートを保存"
+  },
+  "browserAbout": {
+    "from": "Every note opens offline, images only once you’ve seen them. Works on phones too.",
+    "text": "オフラインでもすべてのノートを開けます。画像は一度見たものだけです。スマートフォンでも使えます。"
+  },
+  "folder": {
+    "from": "Sync to a folder on this computer",
+    "text": "このパソコンのフォルダと同期"
+  },
+  "folderAbout": {
+    "from": "Notes and attachments are files on this computer, for Obsidian and git to open too. Syncs while Kushi is open.",
+    "text": "ノートと添付ファイルをパソコンのファイルとして保存し、Obsidian や git でも開けます。Kushi を開いている間に同期します。"
+  },
+  "folderNote": {
+    "from": "Only in Chrome and Edge on a computer.",
+    "text": "パソコンの Chrome と Edge だけで使えます。"
+  },
+  "apply": {
+    "from": "Apply",
+    "text": "適用"
+  },
+  "chooseFolder": {
+    "from": "Choose a folder…",
+    "text": "フォルダを選択…"
+  }
+}

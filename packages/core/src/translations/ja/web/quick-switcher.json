@@ -1,0 +1,50 @@
+{
+  "notesDialog": {
+    "from": "Quick switcher",
+    "text": "クイックスイッチャー"
+  },
+  "notesBox": {
+    "from": "Note name",
+    "text": "ノート名"
+  },
+  "notesList": {
+    "from": "Notes",
+    "text": "ノート"
+  },
+  "commandsDialog": {
+    "from": "Command palette",
+    "text": "コマンドパレット"
+  },
+  "commandsBox": {
+    "from": "Command name",
+    "text": "コマンド名"
+  },
+  "commandsList": {
+    "from": "Commands",
+    "text": "コマンド"
+  },
+  "placeholder": {
+    "from": "Note name, or {prefix} for commands",
+    "text": "ノート名、{prefix} でコマンド"
+  },
+  "create": {
+    "from": "Create “{name}”",
+    "text": "「{name}」を作成"
+  },
+  "noCommands": {
+    "from": "No matching commands",
+    "text": "一致するコマンドはありません"
+  },
+  "listing": {
+    "from": "Listing files…",
+    "text": "ファイルを読み込んでいます…"
+  },
+  "finding": {
+    "from": "Looking for the file…",
+    "text": "ファイルを探しています…"
+  },
+  "noNotes": {
+    "from": "No matching notes",
+    "text": "一致するノートはありません"
+  }
+}

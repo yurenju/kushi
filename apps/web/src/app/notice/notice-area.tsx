@@ -1,5 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { Notice, Notices } from "./notices.ts";
+import { noticeMessages } from "./notice.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** Icons in docs/design-system.md: 16px, 1.5 stroke, round caps, the text's colour. */
 const NoticeIcon = ({ tone }: { readonly tone: Notice["tone"] }) => (
@@ -17,6 +19,15 @@ const NoticeIcon = ({ tone }: { readonly tone: Notice["tone"] }) => (
   </svg>
 );
 
+const NoticeText = ({ text }: { readonly text: Notice["text"] }) =>
+  typeof text === "string"
+    ? text
+    : text.write((name) => (
+        <button type="button" className="notice-note" onClick={text.open}>
+          {name}
+        </button>
+      ));
+
 /**
  * Where notices show (Notice in docs/design-system.md): the bottom right,
  * outside the text column. The status region is always in the page, so a
@@ -30,7 +41,7 @@ export const NoticeArea = (props: { readonly notices: Notices; readonly immersed
   useEffect(() => notices.hold(immersed), [notices, immersed]);
   const shown = immersed ? list.filter((notice) => notice.tone !== "info") : list;
   return (
-    <div role="status" aria-label="通知" className="notice-area">
+    <div role="status" aria-label={t(noticeMessages.label)} className="notice-area">
       {shown.map((notice) => (
         <div
           key={notice.key}
@@ -45,16 +56,7 @@ export const NoticeArea = (props: { readonly notices: Notices; readonly immersed
         >
           <NoticeIcon tone={notice.tone} />
           <p className="notice-text">
-            {notice.note !== undefined && (
-              <>
-                「
-                <button type="button" className="notice-note" onClick={notice.note.run}>
-                  {notice.note.label}
-                </button>
-                」
-              </>
-            )}
-            {notice.text}
+            <NoticeText text={notice.text} />
           </p>
           {notice.notes !== undefined && notice.notes.length > 0 && (
             <ul className="notice-notes">

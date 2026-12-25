@@ -108,14 +108,19 @@
 
 .vault-list-name {
   flex: 1;
+  min-inline-size: 15%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* How this device keeps the vault, on the right, quieter than its name. */
+/* How this device keeps the vault, on the right, quieter than its name; a long
+   one wraps and leaves room for the name. */
 .vault-list-access {
-  flex: none;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  text-align: end;
   color: var(--ink-muted);
 }
 
@@ -199,7 +204,7 @@
 
   .vault-list-access {
     grid-column: 2;
-    overflow-wrap: anywhere;
+    text-align: start;
   }
 
   .vault-list-more {
@@ -343,6 +348,8 @@
 .sidebar-foot {
   flex: none;
   display: flex;
+  /* In a narrow sidebar the two buttons do not fit side by side in every language. */
+  flex-wrap: wrap;
   justify-content: space-between;
   padding: var(--space-2);
 }

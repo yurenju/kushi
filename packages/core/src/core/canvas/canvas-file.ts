@@ -232,12 +232,12 @@ export const baseNameOf = (file: string): string => withoutNoteExtension(nameOf(
 export const sectionsOf = ({ subpath }: FileCard): readonly string[] =>
   subpath?.split("#").filter((section) => section !== "") ?? [];
 
-/** What a card is called: a note's name with its section, another file's name, an address, or a text's first line. */
-export const cardName = (card: Card): string => {
+/** What a card is called: a note's name with its section, another file's name, an address, or a text's first line; undefined for a text with nothing in it. */
+export const cardName = (card: Card): string | undefined => {
   switch (card.kind) {
     case "text": {
       const line = card.text.split("\n").find((each) => each.trim() !== "");
-      return line?.replace(/^\s*#{1,6}\s+/u, "").trim() ?? "空白的卡片";
+      return line?.replace(/^\s*#{1,6}\s+/u, "").trim();
     }
     case "file":
       return [baseNameOf(card.file), ...sectionsOf(card)].join(" › ");

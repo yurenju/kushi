@@ -3,6 +3,8 @@ import type { Position } from "@kushi/core/editor/core/index.ts";
 import { positionFromDom } from "./dom-position.ts";
 import { isCommandKeyOnly } from "./keyboard.ts";
 import { EXPANDED_ATTRIBUTE, LINK_CLASS } from "./render.ts";
+import { editorMessages } from "./editor.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /**
  * Schemes a link may open. Anything else, such as `javascript:`, opens
@@ -106,7 +108,7 @@ export const attachLinkPreview = (
   url.className = `${LINK_PREVIEW_CLASS}-url`;
   const edit = document.createElement("button");
   edit.type = "button";
-  edit.textContent = "編輯";
+  edit.textContent = t(editorMessages.editLink);
   preview.append(url, edit);
   layer.append(preview);
 

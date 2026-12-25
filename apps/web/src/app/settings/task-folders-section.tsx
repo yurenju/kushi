@@ -1,11 +1,13 @@
 import { useId, useSyncExternalStore } from "react";
 import { VAULT_TOP } from "@kushi/core/core/settings/index.ts";
 import { nfc } from "@kushi/core/core/vault/index.ts";
+import { t } from "../../lib/i18n/index.ts";
 import { FolderIcon } from "../icons.tsx";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { PathSetting } from "./path-setting.tsx";
-import { PlaceSettingDialog, VAULT_TOP_NAME } from "./setting-dialogs.tsx";
+import { PlaceSettingDialog } from "./setting-dialogs.tsx";
 import { Row, Section } from "./setting-rows.tsx";
+import { settingsMessages } from "./settings.messages.ts";
 import { MainNoteTemplateRow } from "./template-row.tsx";
 import { useSettingsShown, useVaultSettings } from "./vault-settings.ts";
 
@@ -15,7 +17,7 @@ export const TaskFolderDialog = (props: { readonly onEnd: () => void }) => {
   const { taskFolder } = useSettingsShown();
   return (
     <PlaceSettingDialog
-      title="任務的目錄放在哪裡？"
+      title={t(settingsMessages.taskFolderQuestion)}
       current={taskFolder}
       onChoose={(folder) => void settings.setTaskFolder(folder)}
       onEnd={props.onEnd}
@@ -39,7 +41,7 @@ export const useTaskFolderGone = (): boolean => {
 /** Where the folders of tasks are set to go, in words; undefined while that is nowhere. */
 export const useTaskFolderName = (): string | undefined => {
   const { taskFolder } = useSettingsShown();
-  return taskFolder === VAULT_TOP ? VAULT_TOP_NAME : taskFolder;
+  return taskFolder === VAULT_TOP ? t(settingsMessages.vaultTop) : taskFolder;
 };
 
 /**
@@ -53,24 +55,24 @@ export const TaskFoldersSection = () => {
   const isGone = useTaskFolderGone();
   const nameId = useId();
   return (
-    <Section name="任務的目錄" description="跟著筆記庫，每台裝置都一樣。">
+    <Section name={t(settingsMessages.taskFolders)} description={t(settingsMessages.goesWithVault)}>
       <Row
-        name="放在哪裡"
+        name={t(settingsMessages.taskFolder)}
         nameId={nameId}
-        description="為任務建立新的目錄時放在這裡，已經連結的不會搬動。"
+        description={t(settingsMessages.taskFolderAbout)}
       >
         <PathSetting
           nameId={nameId}
           icon={<FolderIcon />}
-          value={placeName ?? "還沒選"}
+          value={placeName ?? t(settingsMessages.notChosen)}
           isSet={taskFolder !== undefined}
           missing={
-            isGone
-              ? `找不到「${taskFolder}」，可能被搬走或刪掉了。重新選一個，或把它放回來。`
+            isGone && taskFolder !== undefined
+              ? t(settingsMessages.folderGone, { folder: taskFolder })
               : undefined
           }
           dialog={TaskFolderDialog}
-          letGo="不指定目錄"
+          letGo={t(settingsMessages.noTaskFolder)}
           onLetGo={() => void settings.setTaskFolder(undefined)}
         />
       </Row>

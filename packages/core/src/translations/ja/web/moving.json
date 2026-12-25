@@ -1,0 +1,180 @@
+{
+  "title": {
+    "from": "Move “{name}” to…",
+    "text": "「{name}」の移動先"
+  },
+  "move": {
+    "from": "Move",
+    "text": "移動"
+  },
+  "here": {
+    "from": "Current location",
+    "text": "現在の場所"
+  },
+  "has": {
+    "from": "Already has “{name}”",
+    "text": "「{name}」がすでにあります"
+  },
+  "topHas": {
+    "from": "The top of the vault already has “{name}”.",
+    "text": "保管庫の最上位には「{name}」がすでにあります。"
+  },
+  "folderHas": {
+    "from": "“{folder}” already has “{name}”.",
+    "text": "「{folder}」には「{name}」がすでにあります。"
+  },
+  "notRenamedExists": {
+    "from": "“{name}” wasn’t renamed. “{taken}” is already there.",
+    "text": "「{taken}」がすでにあるため、「{name}」の名前を変更できませんでした。"
+  },
+  "notRenamedGone": {
+    "from": "“{name}” wasn’t renamed. It is no longer where it was.",
+    "text": "元の場所にないため、「{name}」の名前を変更できませんでした。"
+  },
+  "notRenamedChanging": {
+    "from": "“{name}” wasn’t renamed. It keeps being changed elsewhere.",
+    "text": "ほかの場所で変更が続いているため、「{name}」の名前を変更できませんでした。"
+  },
+  "notRenamedFailed": {
+    "from": "“{name}” wasn’t renamed.",
+    "text": "「{name}」の名前を変更できませんでした。"
+  },
+  "notRenamedBadName": {
+    "from": "“{name}” wasn’t renamed. This computer can’t use that name.",
+    "text": "このパソコンではその名前を使えないため、「{name}」の名前を変更できませんでした。"
+  },
+  "notRenamedUnsynced": {
+    "from": "“{name}” wasn’t renamed. “{file}” isn’t synced to the server.",
+    "text": "「{file}」がサーバーに同期されていないため、「{name}」の名前を変更できませんでした。"
+  },
+  "notRenamedLinksUnsynced": {
+    "from": "“{name}” wasn’t renamed. “{file}” has links to update, but isn’t synced to the server yet.",
+    "text": "更新するリンクがある「{file}」がまだサーバーに同期されていないため、「{name}」の名前を変更できませんでした。"
+  },
+  "notMovedExists": {
+    "from": "“{name}” wasn’t moved. “{taken}” is already there.",
+    "text": "「{taken}」がすでにあるため、「{name}」を移動できませんでした。"
+  },
+  "notMovedGone": {
+    "from": "“{name}” wasn’t moved. It is no longer where it was.",
+    "text": "元の場所にないため、「{name}」を移動できませんでした。"
+  },
+  "notMovedChanging": {
+    "from": "“{name}” wasn’t moved. It keeps being changed elsewhere.",
+    "text": "ほかの場所で変更が続いているため、「{name}」を移動できませんでした。"
+  },
+  "notMovedFailed": {
+    "from": "“{name}” wasn’t moved.",
+    "text": "「{name}」を移動できませんでした。"
+  },
+  "notMovedBadName": {
+    "from": "“{name}” wasn’t moved. This computer can’t use that name.",
+    "text": "このパソコンではその名前を使えないため、「{name}」を移動できませんでした。"
+  },
+  "notMovedUnsynced": {
+    "from": "“{name}” wasn’t moved. “{file}” isn’t synced to the server.",
+    "text": "「{file}」がサーバーに同期されていないため、「{name}」を移動できませんでした。"
+  },
+  "notMovedLinksUnsynced": {
+    "from": "“{name}” wasn’t moved. “{file}” has links to update, but isn’t synced to the server yet.",
+    "text": "更新するリンクがある「{file}」がまだサーバーに同期されていないため、「{name}」を移動できませんでした。"
+  },
+  "partlyExists": {
+    "from": "“{folder}” was only partly moved. “{name}” wasn’t moved: “{taken}” is already there.",
+    "text": "「{folder}」は一部だけ移動しました。移動先に「{taken}」がすでにあるため、「{name}」は移動していません。"
+  },
+  "partlyGone": {
+    "from": "“{folder}” was only partly moved. “{name}” is no longer where it was.",
+    "text": "「{folder}」は一部だけ移動しました。「{name}」は元の場所にありません。"
+  },
+  "partlyChanging": {
+    "from": "“{folder}” was only partly moved. “{name}” wasn’t moved: it keeps being changed elsewhere.",
+    "text": "「{folder}」は一部だけ移動しました。ほかの場所で変更が続いているため、「{name}」は移動していません。"
+  },
+  "partlyFailed": {
+    "from": "“{folder}” was only partly moved. “{name}” wasn’t moved.",
+    "text": "「{folder}」は一部だけ移動しました。「{name}」は移動していません。"
+  },
+  "checkingLinks": {
+    "from": "Checking links {done}/{total}",
+    "text": "リンクを確認中 {done}/{total}"
+  },
+  "updatingLinks": {
+    "from": "Updating links {done}/{total}",
+    "text": "リンクを更新中 {done}/{total}"
+  },
+  "noLinks": {
+    "from": "No links needed updating.",
+    "text": "更新が必要なリンクはありませんでした。"
+  },
+  "notesUpdated": {
+    "from": {
+      "one": "Updated the links in {count} note.",
+      "other": "Updated the links in {count} notes."
+    },
+    "text": {
+      "other": "{count} 件のノートのリンクを更新しました。"
+    }
+  },
+  "canvasesUpdated": {
+    "from": {
+      "one": "Updated the links in {count} canvas.",
+      "other": "Updated the links in {count} canvases."
+    },
+    "text": {
+      "other": "{count} 件のキャンバスのリンクを更新しました。"
+    }
+  },
+  "bothUpdated": {
+    "from": "Updated the links. Notes: {notes}, canvases: {canvases}.",
+    "text": "ノート {notes} 件とキャンバス {canvases} 件のリンクを更新しました。"
+  },
+  "someNotesUpdated": {
+    "from": {
+      "one": "Updated the links in {count} note.",
+      "other": "Updated the links in {count} notes."
+    },
+    "text": {
+      "other": "{count} 件のノートのリンクを更新しました。"
+    }
+  },
+  "someCanvasesUpdated": {
+    "from": {
+      "one": "Updated the links in {count} canvas.",
+      "other": "Updated the links in {count} canvases."
+    },
+    "text": {
+      "other": "{count} 件のキャンバスのリンクを更新しました。"
+    }
+  },
+  "someBothUpdated": {
+    "from": "Updated the links. Notes: {notes}, canvases: {canvases}.",
+    "text": "ノート {notes} 件とキャンバス {canvases} 件のリンクを更新しました。"
+  },
+  "notesLeft": {
+    "from": {
+      "one": "The links in {count} note weren’t updated:",
+      "other": "The links in {count} notes weren’t updated:"
+    },
+    "text": {
+      "other": "次の {count} 件のノートのリンクは更新できませんでした："
+    }
+  },
+  "canvasesLeft": {
+    "from": {
+      "one": "The links in {count} canvas weren’t updated:",
+      "other": "The links in {count} canvases weren’t updated:"
+    },
+    "text": {
+      "other": "次の {count} 件のキャンバスのリンクは更新できませんでした："
+    }
+  },
+  "bothLeft": {
+    "from": "These links weren’t updated. Notes: {notes}, canvases: {canvases}:",
+    "text": "次のノート {notes} 件とキャンバス {canvases} 件のリンクは更新できませんでした："
+  },
+  "someLeft": {
+    "from": "{updated} {left}",
+    "text": "{updated}{left}"
+  }
+}

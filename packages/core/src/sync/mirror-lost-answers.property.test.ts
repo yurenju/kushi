@@ -28,6 +28,7 @@ import {
   writeHere,
   writeThere,
 } from "./single-file-testing.ts";
+import { copyMark } from "../core/saving/copy-mark-testing.ts";
 
 // About a second alone, but over the default five on a busy machine.
 vi.setConfig({ testTimeout: 30_000 });
@@ -236,7 +237,7 @@ test.each([
           return ok(undefined);
         };
         const report = await Promise.race([
-          syncMirror({ local: synced, remote: server, ...state, now, sent, keepSent }),
+          syncMirror({ copyMark, local: synced, remote: server, ...state, now, sent, keepSent }),
           closed.promise,
         ]);
         if (report === "closed") seen.closed += 1;
@@ -377,7 +378,7 @@ test("a device where nothing changes makes no conflict copy, nor changes a file 
           };
           const now = () => new Date(2026, 11, 10, 9, 5);
           const report = await Promise.race([
-            syncMirror({ local: folder, remote, ...state, now, sent, keepSent }),
+            syncMirror({ copyMark, local: folder, remote, ...state, now, sent, keepSent }),
             closed.promise,
           ]);
           const through = report !== "closed" && report._tag === "Ok";

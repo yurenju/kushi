@@ -1,0 +1,146 @@
+{
+  "toggleSidebar": {
+    "from": "Toggle sidebar",
+    "text": "開合側欄"
+  },
+  "quickSwitcher": {
+    "from": "Quick switcher…",
+    "text": "快速切換…"
+  },
+  "commandPalette": {
+    "from": "Command palette",
+    "text": "命令面板"
+  },
+  "newNote": {
+    "from": "New note",
+    "text": "新增筆記"
+  },
+  "newCanvas": {
+    "from": "New canvas",
+    "text": "新增 Canvas"
+  },
+  "newTask": {
+    "from": "New task",
+    "text": "新增任務"
+  },
+  "today": {
+    "from": "Today",
+    "text": "今天"
+  },
+  "tasks": {
+    "from": "Tasks",
+    "text": "任務"
+  },
+  "offlineAccess": {
+    "from": "Offline access…",
+    "text": "離線存取…"
+  },
+  "activityLog": {
+    "from": "Activity log",
+    "text": "活動紀錄"
+  },
+  "switchVault": {
+    "from": "Switch vault…",
+    "text": "切換筆記庫…"
+  },
+  "markProblem": {
+    "from": "Mark a problem…",
+    "text": "標記問題…"
+  },
+  "settings": {
+    "from": "Settings",
+    "text": "設定"
+  },
+  "toggleTheme": {
+    "from": "Dark mode",
+    "text": "深色"
+  },
+  "version": {
+    "from": "Version",
+    "text": "版本"
+  },
+  "renameNote": {
+    "from": "Rename",
+    "text": "改名"
+  },
+  "moveNote": {
+    "from": "Move to…",
+    "text": "搬移到…"
+  },
+  "lineTask": {
+    "from": "Make a task or reschedule…",
+    "text": "變成任務或改期…"
+  },
+  "findCard": {
+    "from": "Canvas: find a card…",
+    "text": "Canvas：找卡片…"
+  },
+  "addNote": {
+    "from": "Canvas: add a note…",
+    "text": "Canvas：加入筆記…"
+  },
+  "addTextCard": {
+    "from": "Canvas: new text card",
+    "text": "Canvas：新增文字卡片"
+  },
+  "addGroup": {
+    "from": "Canvas: new group",
+    "text": "Canvas：新增群組"
+  },
+  "connectSelected": {
+    "from": "Canvas: connect the two selected cards",
+    "text": "Canvas：把選取的兩張卡片連起來"
+  },
+  "groupSelected": {
+    "from": "Canvas: group the selection",
+    "text": "Canvas：把選取的東西變成群組"
+  },
+  "selectionMenu": {
+    "from": "Canvas: open the menu of the selection",
+    "text": "Canvas：打開選取的東西的選單"
+  },
+  "print": {
+    "from": "Print…",
+    "text": "列印…"
+  },
+  "showShortcuts": {
+    "from": "Keyboard shortcuts",
+    "text": "快速鍵清單"
+  },
+  "undo": {
+    "from": "Undo",
+    "text": "復原"
+  },
+  "redo": {
+    "from": "Redo",
+    "text": "重做"
+  },
+  "selectAll": {
+    "from": "Select all",
+    "text": "全選"
+  },
+  "renameEntry": {
+    "from": "File tree: rename",
+    "text": "目錄樹：改名"
+  },
+  "deleteEntry": {
+    "from": "File tree: delete",
+    "text": "目錄樹：刪除"
+  },
+  "removeFromCanvas": {
+    "from": "Canvas: remove from the canvas",
+    "text": "Canvas：從 Canvas 移除"
+  },
+  "zoomIn": {
+    "from": "Canvas: zoom in",
+    "text": "Canvas：放大"
+  },
+  "zoomOut": {
+    "from": "Canvas: zoom out",
+    "text": "Canvas：縮小"
+  },
+  "zoomToFit": {
+    "from": "Canvas: show all",
+    "text": "Canvas：看全部"
+  }
+}

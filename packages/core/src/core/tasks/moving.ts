@@ -13,18 +13,18 @@ export type ParentChoice = {
   readonly current: boolean;
 };
 
-const UNDER_NONE = "不放在任何任務底下";
-
 /**
  * Finds what the task `id` of `file` can be put under, by title and by the
  * titles above: under none, first while nothing is typed, or any task still
  * to do, the newest first. Not itself nor one below it, also one that is so
  * only by way of a deleted task and is shown elsewhere: `changeTask` would
- * not make that move. At most `limit` are given.
+ * not make that move. `underNone` is what under none is called, and found by.
+ * At most `limit` are given.
  */
 export const parentSearch = (
   file: TasksFile,
   id: string,
+  underNone: string,
   limit?: number,
 ): NameSearch<ParentChoice> => {
   const parents = parentsOf(file);
@@ -44,7 +44,7 @@ export const parentSearch = (
       current: task.id === now,
     }));
   return createNameSearch<ParentChoice>(
-    [{ parent: null, title: UNDER_NONE, above: "", current: now === null }, ...choices],
+    [{ parent: null, title: underNone, above: "", current: now === null }, ...choices],
     ({ title }) => title,
     { placeOf: (choice) => choice.above, ...(limit === undefined ? {} : { limit }) },
   );

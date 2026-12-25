@@ -70,22 +70,25 @@ export const exceededEditLimit = (
     ? limits.note
     : exceededLimit(path, content, limits);
 
-const SIZE_UNITS = ["B", "KB", "MB", "GB", "TB"];
+const SIZE_UNITS = ["B", "KB", "MB", "GB", "TB"] as const;
 
-/**
- * A size in bytes as Kushi writes it: in powers of 1000, as the limits are
- * set, to one decimal at most: `6 B`, `12 KB`, `1.5 MB`, `120 MB`.
- */
-export const sizeLabel = (bytes: number): string => {
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1000 && unit < SIZE_UNITS.length - 1) {
-    value /= 1000;
-    unit += 1;
-  }
-  return `${value.toLocaleString("zh-TW", { maximumFractionDigits: 1 })} ${SIZE_UNITS[unit] ?? ""}`;
+/** A size in the unit it is written in: 1.5 and MB. */
+export type SizeInUnit = {
+  readonly value: number;
+  readonly unit: (typeof SIZE_UNITS)[number];
 };
 
-/** Why a file too large did not sync: its `size` and the `limit` it is over. */
-export const tooLargeLabel = (size: number, limit: number): string =>
-  `${sizeLabel(size)}，超過 ${sizeLabel(limit)} 的上限`;
+/**
+ * A size in bytes in the largest unit it fills, in powers of 1000, as the
+ * limits are set. Not rounded: how the number is written is the app's.
+ */
+export const inSizeUnit = (bytes: number): SizeInUnit => {
+  let value = bytes;
+  let unit: SizeInUnit["unit"] = "B";
+  for (const larger of SIZE_UNITS.slice(1)) {
+    if (value < 1000) break;
+    value /= 1000;
+    unit = larger;
+  }
+  return { value, unit };
+};

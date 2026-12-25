@@ -10,6 +10,8 @@ import {
 import { type PathChoice, PathDialog } from "./path-dialog.tsx";
 import { useMoveEntry } from "./moving.ts";
 import { useVaultListing } from "./vault-listing.ts";
+import { movingMessages } from "./moving.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** What the dialog lists until the vault is first listed. */
 const NOTHING_LISTED: readonly VaultEntry[] = [];
@@ -59,14 +61,16 @@ export const MoveEntryDialog = (props: {
 /** Why a move to `destination` is not made (TextField in docs/design-system.md). */
 const takenText = (folder: NotePath | undefined, taken: string): string =>
   folder === undefined
-    ? `最上層已經有「${taken}」。`
-    : `「${nameOf(folder)}」裡已經有「${taken}」。`;
+    ? t(movingMessages.topHas, { name: taken })
+    : t(movingMessages.folderHas, { folder: nameOf(folder), name: taken });
 
 /** A place to move to, as the dialog lists it. */
 const choiceOf = ({ folder, here, taken }: MoveDestination): PathChoice => ({
   path: folder,
-  ...(here ? { note: "目前所在" } : {}),
-  ...(taken === undefined ? {} : { note: `已經有「${taken}」`, problem: takenText(folder, taken) }),
+  ...(here ? { note: t(movingMessages.here) } : {}),
+  ...(taken === undefined
+    ? {}
+    : { note: t(movingMessages.has, { name: taken }), problem: takenText(folder, taken) }),
 });
 
 type MoveDialogProps = {
@@ -91,10 +95,10 @@ export const MoveDialog = (props: MoveDialogProps) => {
   return (
     <PathDialog
       open={moving !== undefined}
-      kind="目錄"
-      title={`把「${moving === undefined ? "" : nameOf(moving)}」搬移到…`}
+      kind="folder"
+      title={t(movingMessages.title, { name: moving === undefined ? "" : nameOf(moving) })}
       choices={destinations.map(choiceOf)}
-      action="搬移"
+      action={t(movingMessages.move)}
       onEnd={(chosen) => {
         if (moving === undefined) return;
         const here = destinations.find(({ folder }) => folder === chosen?.path)?.here;

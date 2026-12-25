@@ -37,7 +37,7 @@ export const nextMidnight = (moment: Date): Date =>
 
 /** The day `count` days after `day` on the calendar, or before it when negative; undefined past the years 0000 to 9999. */
 export const dayAway = (day: Day, count: number): Day | undefined => {
-  const moment = momentOf(day) ?? panic(`not a day: ${day}`);
+  const moment = momentOfDay(day);
   moment.setUTCDate(moment.getUTCDate() + count);
   const year = moment.getUTCFullYear();
   return year < 0 || year > 9999 ? undefined : moment.toISOString().slice(0, 10);
@@ -47,53 +47,48 @@ export const dayAway = (day: Day, count: number): Day | undefined => {
 const daysAfter = (day: Day, count: number): Day =>
   dayAway(day, count) ?? panic(`no day ${count} days after ${day}`);
 
+/** The day as a moment to write it from, with `Intl`: its midnight in UTC, to be read in UTC. */
+export const momentOfDay = (day: Day): Date => momentOf(day) ?? panic(`not a day: ${day}`);
+
 /** A day offered by its name, wherever a task's day is chosen. */
-export type QuickDay = { readonly name: string; readonly day: Day };
+export type QuickDay = { readonly name: "today" | "tomorrow" | "nextMonday"; readonly day: Day };
 
 /** 今天, 明天 and 下週一, the first Monday after today: on a Monday, the one a week away. */
 export const quickDays = (today: Day): readonly QuickDay[] => {
-  const weekday = (momentOf(today) ?? panic(`not a day: ${today}`)).getUTCDay();
+  const weekday = momentOfDay(today).getUTCDay();
   return [
-    { name: "今天", day: today },
-    { name: "明天", day: daysAfter(today, 1) },
-    { name: "下週一", day: daysAfter(today, (8 - weekday) % 7 || 7) },
+    { name: "today", day: today },
+    { name: "tomorrow", day: daysAfter(today, 1) },
+    { name: "nextMonday", day: daysAfter(today, (8 - weekday) % 7 || 7) },
   ];
 };
 
-const monthAndDayOf = (moment: Date): string =>
-  `${moment.getUTCMonth() + 1}/${moment.getUTCDate()}`;
+/** How many days after `from` the day `to` is; negative when it is before it. */
+const daysBetween = (from: Day, to: Day): number =>
+  Math.round((momentOfDay(to).getTime() - momentOfDay(from).getTime()) / MS_A_DAY);
 
-/** A day as 「12/28」, for beside a name that says the rest. */
-export const monthAndDay = (day: Day): string =>
-  monthAndDayOf(momentOf(day) ?? panic(`not a day: ${day}`));
+/** Whether `day` is a year or more from `today`: without its year it would be taken for the nearer one. */
+export const isYearAway = (day: Day, today: Day): boolean =>
+  Math.abs(daysBetween(today, day)) >= 365;
 
-const WEEKDAYS = ["週日", "週一", "週二", "週三", "週四", "週五", "週六"];
+/** What the row of a task says of its day: a word for a near one, or its date and what goes with it. */
+export type DayToSay =
+  | "today"
+  | "tomorrow"
+  | {
+      /** For an open task's day to come. */
+      readonly withWeekday: boolean;
+      /** An open task's day has gone by. */
+      readonly overdue: boolean;
+    };
 
-/** A day in full, as it is read out: 「2026 年 12 月 23 日 週三」. */
-export const fullDay = (day: Day): string => {
-  const moment = momentOf(day) ?? panic(`not a day: ${day}`);
-  const date = `${moment.getUTCFullYear()} 年 ${moment.getUTCMonth() + 1} 月 ${moment.getUTCDate()} 日`;
-  return `${date} ${weekdayOf(day)}`;
-};
-
-/** The day of the week a day is, as 「週三」. */
-export const weekdayOf = (day: Day): string =>
-  WEEKDAYS[(momentOf(day) ?? panic(`not a day: ${day}`)).getUTCDay()] ?? "";
-
-/**
- * How a task's day reads in its row: 今天, 明天, 「12/21 過期」 for an open
- * task's day gone by, 「12/28 週一」 for a later one, and the date alone for
- * a finished task. The year only when the day is a year or more away.
- */
-export const dayLabel = (day: Day, today: Day, status: TaskStatus): string => {
-  const moment = momentOf(day);
-  const now = momentOf(today);
-  if (moment === undefined || now === undefined) return day;
-  const away = Math.round((moment.getTime() - now.getTime()) / MS_A_DAY);
-  if (away === 0) return "今天";
-  if (away === 1) return "明天";
-  const short = monthAndDayOf(moment);
-  const date = Math.abs(away) < 365 ? short : `${moment.getUTCFullYear()}/${short}`;
-  if (status !== "open") return date;
-  return away < 0 ? `${date} 過期` : `${date} ${weekdayOf(day)}`;
+export const dayToSay = (day: Day, today: Day, status: TaskStatus): DayToSay => {
+  const away = daysBetween(today, day);
+  if (away === 0) return "today";
+  if (away === 1) return "tomorrow";
+  const isOpen = status === "open";
+  return {
+    withWeekday: isOpen && away > 0,
+    overdue: isOpen && away < 0,
+  };
 };

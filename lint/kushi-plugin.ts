@@ -13,6 +13,7 @@ type AstNode = ThrowStatement["parent"];
 
 const ERRORS_DOC = "docs/agents/errors.md";
 const LAYERS_DOC = "docs/agents/coding-standards.md (模組分層)";
+const TEXT_DOC = "docs/agents/coding-standards.md (介面文字)";
 const PACKAGES_DOC = "docs/agents/coding-standards.md (套件)";
 
 /** The name a function is known by: its own id, the variable, or the method it is assigned to. */
@@ -285,6 +286,43 @@ const packageImports: Rule = {
   },
 };
 
+/** Chinese characters, kana, and the full-width punctuation around them. */
+export const CHINESE_OR_JAPANESE =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー\u3001-\u303f\uff01-\uff65]/u;
+
+/**
+ * `.oxlintrc.json` says which files are left out: the tests with what helps
+ * them, and the notes of the sample vault, the big canvas and the performance
+ * tests, which are what a person writes.
+ */
+const noUntranslatedText: Rule = {
+  meta: {
+    type: "problem",
+    docs: { description: "No Chinese or Japanese in the code's strings, templates and JSX." },
+    messages: {
+      untranslated:
+        "Chinese or Japanese in the code is shown so in every language. " +
+        "Write an English message in `<area>.messages.ts` beside this file instead, with its `about`, " +
+        "show it with `t(…)`, and put this text in the area's translation in " +
+        "packages/core/src/translations/. " +
+        `See ${TEXT_DOC}.`,
+    },
+  },
+  create: (context) => {
+    const check = (node: AstNode, text: string) => {
+      if (CHINESE_OR_JAPANESE.test(text)) context.report({ node, messageId: "untranslated" });
+    };
+    return {
+      // A regular expression reads what is written, and shows nothing: its value is no string.
+      Literal: (node) => {
+        if (typeof node.value === "string") check(node, node.value);
+      },
+      TemplateLiteral: (node) => check(node, node.quasis.map(({ value }) => value.raw).join("")),
+      JSXText: (node) => check(node, node.value),
+    };
+  },
+};
+
 const plugin: { meta: { name: string }; rules: Record<string, Parameters<RuleTester["run"]>[1]> } =
   {
     meta: { name: "kushi" },
@@ -293,6 +331,7 @@ const plugin: { meta: { name: string }; rules: Record<string, Parameters<RuleTes
       "no-try-catch": noTryCatch,
       "layer-imports": layerImports,
       "package-imports": packageImports,
+      "no-untranslated-text": noUntranslatedText,
     },
   };
 

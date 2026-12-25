@@ -1,5 +1,8 @@
 import { useId } from "react";
+import { t } from "../../lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
 import { OpenOutsideIcon } from "../icons.tsx";
+import { LanguageRow } from "../language/language-row.tsx";
 import { runnable, useCommandActions } from "../shell/commands.ts";
 import { offlineAccessLabel } from "../shell/offline-access-dialog.tsx";
 import { useHeadingFocus } from "../shell/page-focus.ts";
@@ -9,6 +12,7 @@ import { useVault } from "../vault/vault-context.ts";
 import { DailyNotesSection } from "./daily-notes-section.tsx";
 import { PointingChoices } from "./pointing-choices.tsx";
 import { Row, Section } from "./setting-rows.tsx";
+import { settingsMessages } from "./settings.messages.ts";
 import { SignOutRow } from "./sign-out.tsx";
 import { TaskFoldersSection } from "./task-folders-section.tsx";
 import { ThemeChoices } from "./theme-choices.tsx";
@@ -33,25 +37,29 @@ export const SettingsPage = () => {
   const offlineChange = `${ids}-offline-change`;
   return (
     <div className="settings-page">
-      <h1 ref={heading}>設定</h1>
+      <h1 ref={heading}>{t(settingsMessages.title)}</h1>
       <DailyNotesSection />
       <TaskFoldersSection />
-      <Section name="這台裝置" description="只影響這台裝置，不會同步。">
-        <Row name="外觀" nameId={themeName}>
+      <Section
+        name={t(settingsMessages.thisDevice)}
+        description={t(settingsMessages.thisDeviceAbout)}
+      >
+        <Row name={t(settingsMessages.theme)} nameId={themeName}>
           <ThemeChoices labelledBy={themeName} />
         </Row>
         <Row
-          name="操作方式"
+          name={t(settingsMessages.pointing)}
           nameId={pointingName}
-          description="觸控時按鈕和文字比較大。「自動」照瀏覽器說的，觸控螢幕接了滑鼠也可能算成觸控。"
+          description={t(settingsMessages.pointingAbout)}
         >
           <PointingChoices labelledBy={pointingName} />
         </Row>
+        <LanguageRow />
         {remote !== undefined && (
           <Row
-            name="離線存取"
+            name={t(settingsMessages.offlineAccess)}
             nameId={offlineName}
-            description={`這台裝置為「${vault.name}」存下多少內容。`}
+            description={t(settingsMessages.offlineAccessAbout, { vault: vault.name })}
           >
             <button
               type="button"
@@ -62,33 +70,30 @@ export const SettingsPage = () => {
             >
               <span id={offlineValue}>{offlineAccessLabel(remote.offlineAccess)}</span>
               <span id={offlineChange} className="settings-box-action">
-                更改…
+                {t(commonMessages.change)}
               </span>
             </button>
           </Row>
         )}
       </Section>
       {remote?.server !== undefined && (
-        <Section name="Kushi 伺服器">
-          <Row
-            name="帳號"
-            description="名稱、passkey、已授權的 app 和整合金鑰，在伺服器的網頁上管理。"
-          >
+        <Section name={t(settingsMessages.server)}>
+          <Row name={t(settingsMessages.account)} description={t(settingsMessages.accountAbout)}>
             <a
               className="settings-box"
               href={accountPageAddress(remote.server)}
               target="_blank"
               rel="noopener noreferrer"
             >
-              打開帳號頁
+              {t(settingsMessages.openAccount)}
               <OpenOutsideIcon />
             </a>
           </Row>
           <SignOutRow remote={remote} server={remote.server} />
         </Section>
       )}
-      <Section name="關於">
-        <Row name="版本">
+      <Section name={t(settingsMessages.about)}>
+        <Row name={t(settingsMessages.version)}>
           <div className="settings-version">
             <RunningVersion />
           </div>

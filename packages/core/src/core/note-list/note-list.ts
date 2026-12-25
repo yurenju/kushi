@@ -1,4 +1,5 @@
 import {
+  type CompareNames,
   compareNames,
   folderOf,
   foldersTo,
@@ -16,13 +17,33 @@ export type NoteListFile = {
   readonly modifiedAt?: number | undefined;
 };
 
-export type NoteGroupTitle = "今天" | "昨天" | "過去 7 天" | "本月" | "今年" | "更早";
+/** Which stretch of time a group's notes were last modified in; what it is called is the app's. */
+export type NoteGroupTitle =
+  | "today"
+  | "yesterday"
+  | "past7Days"
+  | "thisMonth"
+  | "thisYear"
+  | "earlier";
+
+/** When a file was last modified, as its row says it; the words are the app's. */
+export type ModifiedTime =
+  | { readonly _tag: "JustNow" }
+  /** `count` whole minutes ago, earlier today. */
+  | { readonly _tag: "MinutesAgo"; readonly count: number }
+  /** `count` whole hours ago, earlier today. */
+  | { readonly _tag: "HoursAgo"; readonly count: number }
+  | { readonly _tag: "Yesterday" }
+  /** On the day of `date`, its year not said. */
+  | { readonly _tag: "Day"; readonly date: Date }
+  /** In the month of `date`, its year said. */
+  | { readonly _tag: "Month"; readonly date: Date };
 
 /** A note as the note list shows it. */
 export type ListedNote = {
   readonly path: NotePath;
   /** When it was last modified, as shown on its row; undefined when not known. */
-  readonly time: string | undefined;
+  readonly time: ModifiedTime | undefined;
 };
 
 /** Notes modified in the same stretch of time, last modified first; never empty. */
@@ -40,12 +61,15 @@ export type NoteListOptions = {
   readonly filterFolder: NotePath | undefined;
   /** The time now (`Clock.now`); days, months and years are in local time. */
   readonly now: Date;
+  /** The order of the subfolders' names, the file tree's; `compareNames` when undefined. */
+  readonly compare?: CompareNames | undefined;
 };
 
 /** A step of the way to the filter folder. */
 export type FilterPathSegment = {
-  readonly name: string;
-  /** The folder it stands for; undefined for the whole vault (全部). */
+  /** The folder's name; undefined for the whole vault. */
+  readonly name: string | undefined;
+  /** The folder it stands for; undefined for the whole vault. */
   readonly folder: NotePath | undefined;
 };
 
@@ -60,7 +84,7 @@ export type NoteListing = {
   readonly groups: readonly NoteGroup[];
   /** How many notes `groups` has in all. */
   readonly count: number;
-  /** The way from the whole vault (全部), always first, to the filter folder, last. */
+  /** The way from the whole vault, always first, to the filter folder, last. */
   readonly path: readonly FilterPathSegment[];
   /** The folders right in the filter folder, in the file tree's order, with or without notes. */
   readonly subfolders: readonly Subfolder[];
@@ -83,7 +107,7 @@ const isListed = ({ path }: NoteListFile): boolean => isNote(path) && !isInDotEn
 const startOfDay = (now: Date, daysBack = 0): number =>
   new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysBack).getTime();
 
-/** When the past 7 days (過去 7 天) start. */
+/** When the past 7 days start. */
 const startOfPastWeek = (now: Date): number => startOfDay(now, 7);
 
 /**
@@ -92,12 +116,12 @@ const startOfPastWeek = (now: Date): number => startOfDay(now, 7);
  * a year, the past 7 days start before the month or the year does.
  */
 const groupStarts = (now: Date): readonly (readonly [NoteGroupTitle, number])[] => [
-  ["今天", startOfDay(now)],
-  ["昨天", startOfDay(now, 1)],
-  ["過去 7 天", startOfPastWeek(now)],
-  ["本月", new Date(now.getFullYear(), now.getMonth(), 1).getTime()],
-  ["今年", new Date(now.getFullYear(), 0, 1).getTime()],
-  ["更早", UNKNOWN],
+  ["today", startOfDay(now)],
+  ["yesterday", startOfDay(now, 1)],
+  ["past7Days", startOfPastWeek(now)],
+  ["thisMonth", new Date(now.getFullYear(), now.getMonth(), 1).getTime()],
+  ["thisYear", new Date(now.getFullYear(), 0, 1).getTime()],
+  ["earlier", UNKNOWN],
 ];
 
 const MINUTE_MS = 60_000;
@@ -108,26 +132,29 @@ const HOUR_MS = 60 * MINUTE_MS;
  * the month and day, early in a year too, when some are last year's. A time ahead of `now` (another
  * device's clock, or a server's, runs fast) reads as just now.
  */
-export const timeText = (modifiedAt: number | undefined, now: Date): string | undefined => {
+export const modifiedTime = (
+  modifiedAt: number | undefined,
+  now: Date,
+): ModifiedTime | undefined => {
   if (modifiedAt === undefined) return undefined;
   const elapsed = now.getTime() - modifiedAt;
-  if (elapsed < MINUTE_MS) return "剛剛";
+  if (elapsed < MINUTE_MS) return { _tag: "JustNow" };
   if (modifiedAt >= startOfDay(now)) {
     return elapsed < HOUR_MS
-      ? `${Math.floor(elapsed / MINUTE_MS)} 分鐘`
-      : `${Math.floor(elapsed / HOUR_MS)} 小時`;
+      ? { _tag: "MinutesAgo", count: Math.floor(elapsed / MINUTE_MS) }
+      : { _tag: "HoursAgo", count: Math.floor(elapsed / HOUR_MS) };
   }
-  if (modifiedAt >= startOfDay(now, 1)) return "昨天";
-  const modified = new Date(modifiedAt);
-  return modifiedAt >= startOfPastWeek(now) || modified.getFullYear() === now.getFullYear()
-    ? `${modified.getMonth() + 1}/${modified.getDate()}`
-    : `${modified.getFullYear()}/${modified.getMonth() + 1}`;
+  if (modifiedAt >= startOfDay(now, 1)) return { _tag: "Yesterday" };
+  const date = new Date(modifiedAt);
+  return modifiedAt >= startOfPastWeek(now) || date.getFullYear() === now.getFullYear()
+    ? { _tag: "Day", date }
+    : { _tag: "Month", date };
 };
 
 const pathTo = (filterFolder: NotePath | undefined): readonly FilterPathSegment[] => {
   const folders = filterFolder === undefined ? [] : foldersTo(filterFolder);
   return [
-    { name: "全部", folder: undefined },
+    { name: undefined, folder: undefined },
     ...folders.map((folder) => ({ name: nameOf(folder), folder })),
   ];
 };
@@ -136,21 +163,28 @@ const pathTo = (filterFolder: NotePath | undefined): readonly FilterPathSegment[
 export const subfoldersOf = (
   folders: readonly NotePath[],
   parent: NotePath | undefined,
+  compare: CompareNames = compareNames,
 ): readonly Subfolder[] =>
   folders
     .filter((folder) => folderOf(folder) === parent && !isInDotEntry(folder))
     .map((folder) => ({ name: nameOf(folder), folder }))
-    .toSorted((a, b) => compareNames(a.name, b.name));
+    .toSorted((a, b) => compare(a.name, b.name));
 
 /**
  * The note list (筆記清單): the notes under the filter folder, last modified
  * first, in groups by how long ago that was. Dot entries and what is under
  * them are left out, as in the file tree.
  */
-export const noteList = ({ files, folders, filterFolder, now }: NoteListOptions): NoteListing => {
+export const noteList = ({
+  files,
+  folders,
+  filterFolder,
+  now,
+  compare,
+}: NoteListOptions): NoteListing => {
   const starts = groupStarts(now);
   const titleOf = (file: NoteListFile): NoteGroupTitle =>
-    starts.find(([, start]) => modifiedAtOf(file) >= start)?.[0] ?? "更早";
+    starts.find(([, start]) => modifiedAtOf(file) >= start)?.[0] ?? "earlier";
   const listed = files.filter(
     (file) => isListed(file) && (filterFolder === undefined || isWithin(file.path, filterFolder)),
   );
@@ -158,10 +192,10 @@ export const noteList = ({ files, folders, filterFolder, now }: NoteListOptions)
   return {
     groups: [...grouped].map(([title, notes]) => ({
       title,
-      notes: notes.map(({ path, modifiedAt }) => ({ path, time: timeText(modifiedAt, now) })),
+      notes: notes.map(({ path, modifiedAt }) => ({ path, time: modifiedTime(modifiedAt, now) })),
     })),
     count: listed.length,
     path: pathTo(filterFolder),
-    subfolders: subfoldersOf(folders, filterFolder),
+    subfolders: subfoldersOf(folders, filterFolder, compare),
   };
 };

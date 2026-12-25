@@ -24,6 +24,7 @@ import {
   sentChangesText,
 } from "./sent-changes.ts";
 import { localStateText, parseLocalSyncState } from "./local-state.ts";
+import { copyMark } from "../core/saving/copy-mark-testing.ts";
 
 const path = (raw: string): NotePath =>
   match(parseNotePath(raw), { Ok: ({ value }) => value, Err: () => panic(`bad path ${raw}`) });
@@ -82,7 +83,7 @@ const sync = async (
   base: MirrorBase,
   options: Partial<MirrorOptions> = {},
 ): Promise<MirrorReport> =>
-  match(await syncMirror({ local, remote, base, now: () => AT, ...options }), {
+  match(await syncMirror({ copyMark, local, remote, base, now: () => AT, ...options }), {
     Ok: ({ value }) => value,
     Err: ({ error }) => panic("sync failed", error),
   });
@@ -332,6 +333,7 @@ describe("a mirror the server stops accepting the sign-in of", () => {
     const remote: ServerVault = { ...memory, read: async () => err(new Unauthenticated()) };
 
     const synced = await syncMirror({
+      copyMark,
       local: createMemoryLocalFolder({}),
       remote,
       base: EMPTY_MIRROR_BASE,
@@ -440,7 +442,13 @@ describe("a file the server fails on", () => {
     const remote = failingOn(memory, "b.md", offline);
     const local = createMemoryLocalFolder({ "a.md": "a", "b.md": "b" });
 
-    const synced = await syncMirror({ local, remote, base: EMPTY_MIRROR_BASE, now: () => AT });
+    const synced = await syncMirror({
+      copyMark,
+      local,
+      remote,
+      base: EMPTY_MIRROR_BASE,
+      now: () => AT,
+    });
 
     expect(synced).toEqual(err(offline));
   });
@@ -697,6 +705,7 @@ test("a sync tells how many of the files it looks at it has gone through", async
   const progress: [number, number][] = [];
 
   await syncMirror({
+    copyMark,
     local,
     remote,
     base: EMPTY_MIRROR_BASE,
@@ -726,7 +735,14 @@ describe("what an earlier sync sent, but failed before its state was kept", () =
     };
     const failedSync = async () => {
       await local.write(path("z.md"), encodeUtf8("z"), undefined);
-      const failed = await syncMirror({ local, remote: failing, base, now: () => AT, sent });
+      const failed = await syncMirror({
+        copyMark,
+        local,
+        remote: failing,
+        base,
+        now: () => AT,
+        sent,
+      });
       expect(failed._tag).toBe("Err");
     };
     const next = async () => {
@@ -972,7 +988,7 @@ describe.each([
       if (end === "later") await put(local, "z.md", "z");
       const sent = keptSent(base);
       const failed = await Promise.race([
-        syncMirror({ local, remote: cut, base, now: () => AT, sent, keepSent }),
+        syncMirror({ copyMark, local, remote: cut, base, now: () => AT, sent, keepSent }),
         closed.promise,
       ]);
       expect(failed).toEqual(
@@ -1211,7 +1227,15 @@ describe.each([
       };
       const sent = keptSent(from);
       const cut = await Promise.race([
-        syncMirror({ local, remote: until(stop), base: from, now: () => AT, sent, keepSent }),
+        syncMirror({
+          copyMark,
+          local,
+          remote: until(stop),
+          base: from,
+          now: () => AT,
+          sent,
+          keepSent,
+        }),
         stopped.promise,
       ]);
       expect(cut).toEqual(end === "closed" ? "closed" : expect.objectContaining({ _tag: "Err" }));
@@ -1456,7 +1480,7 @@ describe("a record of what came down that a sync state kept since holds, the fil
     await first(memory);
     await put(local, "z.md", "z");
     const { base, cursor } = synced;
-    await syncMirror({ local, remote: offline, base, cursor, now, sent, keepSent });
+    await syncMirror({ copyMark, local, remote: offline, base, cursor, now, sent, keepSent });
     await keepSent(sent);
     await remove(local, "z.md");
     await back(memory);
@@ -1486,9 +1510,9 @@ test("a change the server surely took, then changed back there, is changed back 
   };
   await writeOnServer(memory, "a.md", "theirs");
   await put(local, "z.md", "z");
-  await syncMirror({ local, remote: offline, base, now: () => AT, sent });
+  await syncMirror({ copyMark, local, remote: offline, base, now: () => AT, sent });
   await put(local, "a.md", "mine");
-  await syncMirror({ local, remote: offline, base, now: () => AT, sent });
+  await syncMirror({ copyMark, local, remote: offline, base, now: () => AT, sent });
   expect(await serverFiles(memory)).toEqual({ "a.md": "mine" });
   await writeOnServer(memory, "a.md", "theirs");
 
@@ -1509,7 +1533,7 @@ test("a file brought here, changed, and failed on by the server is still known a
     ...memory,
     create: async () => err(new ServerUnreachable("offline")),
   };
-  await syncMirror({ local, remote: offline, base, now: () => AT, sent });
+  await syncMirror({ copyMark, local, remote: offline, base, now: () => AT, sent });
   await put(local, "a.md", "mine");
   const failing: ServerVault = {
     ...memory,
@@ -1646,7 +1670,7 @@ describe("what is kept of what a sync sends, and brings down", () => {
         return err(at === "a.md" ? new ServerFailed(500) : new ServerUnreachable("no answer"));
       },
     };
-    await syncMirror({ local, remote: closing, base, now: () => AT, keepSent });
+    await syncMirror({ copyMark, local, remote: closing, base, now: () => AT, keepSent });
     await put(local, "b.md", "v3");
 
     await sync(local, memory, base, { sent: keptSent(base) });
@@ -1691,7 +1715,7 @@ describe("what is kept of what a sync sends, and brings down", () => {
         },
       };
       await put(local, "a.md", "v1");
-      await syncMirror({ local, remote: lost, base, now: () => AT, keepSent });
+      await syncMirror({ copyMark, local, remote: lost, base, now: () => AT, keepSent });
       await writeOnServer(memory, "a.md", "theirs");
       await change(local);
       const closed = Promise.withResolvers<"closed">();
@@ -1707,7 +1731,7 @@ describe("what is kept of what a sync sends, and brings down", () => {
       const sent = keptSent(base);
       const now = () => AT;
       await Promise.race([
-        syncMirror({ local: closing, remote: memory, base, now, sent, keepSent }),
+        syncMirror({ copyMark, local: closing, remote: memory, base, now, sent, keepSent }),
         closed.promise,
       ]);
       expect(local.files()["a.md"]).toBe("theirs");
@@ -1731,7 +1755,7 @@ describe("what is kept of what a sync sends, and brings down", () => {
       },
     };
     await put(local, "a.md", "v1");
-    await syncMirror({ local, remote: lost, base, now: () => AT, keepSent });
+    await syncMirror({ copyMark, local, remote: lost, base, now: () => AT, keepSent });
     await writeOnServer(memory, "a.md", "theirs");
     await put(local, "a.md", "v2");
     await put(local, "z.md", "z");
@@ -1755,7 +1779,7 @@ describe("what is kept of what a sync sends, and brings down", () => {
     const sent = keptSent(base);
     const now = () => AT;
     await Promise.race([
-      syncMirror({ local: changing, remote: closing, base, now, sent, keepSent }),
+      syncMirror({ copyMark, local: changing, remote: closing, base, now, sent, keepSent }),
       closed.promise,
     ]);
     expect(local.files()["a.md"]).toBe("v0");
@@ -1783,7 +1807,7 @@ test.each([0, 1, 2, 3, 4, 5, 6, 7])(
         },
       };
       await put(local, "a.md", `v${nth + 1}`);
-      await syncMirror({ local, remote: cut, base, now: () => AT, sent });
+      await syncMirror({ copyMark, local, remote: cut, base, now: () => AT, sent });
     }
     await put(local, "a.md", "now");
 

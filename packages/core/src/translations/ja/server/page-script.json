@@ -1,0 +1,87 @@
+{
+  "answered": {
+    "from": "The server answered {status}.",
+    "text": "サーバーの応答：{status}"
+  },
+  "failed": {
+    "from": "Something went wrong: {reason}",
+    "text": "エラーが発生しました：{reason}"
+  },
+  "hasPasskey": {
+    "from": "This passkey manager already has a passkey for this account.",
+    "text": "このパスキー管理ツールには、このアカウントのパスキーがすでにあります。"
+  },
+  "unsupported": {
+    "from": "This browser doesn’t support passkeys. Use a recent version of Chrome, Edge, Safari or Firefox.",
+    "text": "このブラウザはパスキーに対応していません。新しいバージョンの Chrome、Edge、Safari、Firefox を使ってください。"
+  },
+  "noSetupCode": {
+    "from": "This address is missing its setup code. Use the full address you got when you deployed the server.",
+    "text": "この URL にはセットアップコードがありません。デプロイ時に表示された完全な URL を使ってください。"
+  },
+  "accountRenamed": {
+    "from": "The account name is now “{name}”.",
+    "text": "アカウント名を「{name}」に変更しました。"
+  },
+  "keyRenamed": {
+    "from": "The key is now called “{name}”.",
+    "text": "キーの名前を「{name}」に変更しました。"
+  },
+  "reachAll": {
+    "from": "All vaults are selected, so the key reaches everything in each of them. To limit it to a folder or a file, select a single vault.",
+    "text": "すべての保管庫を選択しているため、各保管庫の全体が対象です。フォルダやファイルに絞るには、保管庫を 1 つだけ選んでください。"
+  },
+  "reachMany": {
+    "from": {
+      "one": "{count} vault is selected, so the key reaches everything in it. To limit it to a folder or a file, select a single vault.",
+      "other": "{count} vaults are selected, so the key reaches everything in them. To limit it to a folder or a file, select a single vault."
+    },
+    "text": {
+      "other": "{count} 個の保管庫を選択しているため、それぞれの全体が対象です。フォルダやファイルに絞るには、保管庫を 1 つだけ選んでください。"
+    }
+  },
+  "reachOne": {
+    "from": "You can limit the key to a folder or a single file only when one vault is selected.",
+    "text": "フォルダや 1 つのファイルに絞れるのは、保管庫を 1 つだけ選んだときです。"
+  },
+  "folderPath": {
+    "from": "Folder path",
+    "text": "フォルダのパス"
+  },
+  "filePath": {
+    "from": "File path",
+    "text": "ファイルのパス"
+  },
+  "folderExample": {
+    "from": "For example, 00-inbox",
+    "text": "例：00-inbox"
+  },
+  "fileExample": {
+    "from": "For example, 00-inbox/pebble.md",
+    "text": "例：00-inbox/pebble.md"
+  },
+  "folderHint": {
+    "from": "Matching folders in the vault are listed as you type. The key reaches files in the folder at any depth.",
+    "text": "入力すると、保管庫内の一致するフォルダが表示されます。キーはこのフォルダの中のすべての階層のファイルにアクセスできます。"
+  },
+  "fileHint": {
+    "from": "Matching paths in the vault are listed as you type. The file doesn’t have to exist yet. It is created the first time something is appended.",
+    "text": "入力すると、保管庫内の一致するパスが表示されます。ファイルがまだなくてもかまいません。最初の追記のときに作られます。"
+  },
+  "noVault": {
+    "from": "Select at least one vault.",
+    "text": "保管庫を 1 つ以上選んでください。"
+  },
+  "noAbility": {
+    "from": "Select at least one thing the key can do.",
+    "text": "できることを 1 つ以上選んでください。"
+  },
+  "keyCreated": {
+    "from": "Created “{name}”",
+    "text": "「{name}」を作成しました"
+  },
+  "keyCopied": {
+    "from": "Key copied.",
+    "text": "キーをコピーしました。"
+  }
+}

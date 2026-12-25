@@ -1,0 +1,66 @@
+{
+  "running": {
+    "from": "This version: {commit}",
+    "text": "現在のバージョン {commit}"
+  },
+  "noServiceWorker": {
+    "from": "No service worker in development",
+    "text": "開発モードには service worker がありません"
+  },
+  "checking": {
+    "from": "Checking…",
+    "text": "確認中…"
+  },
+  "unreachable": {
+    "from": "Can’t get the latest version",
+    "text": "最新バージョンを取得できません"
+  },
+  "upToDate": {
+    "from": "Up to date",
+    "text": "最新です"
+  },
+  "downloaded": {
+    "from": "Latest version: {commit}, downloaded",
+    "text": "最新バージョン {commit}、ダウンロード済み"
+  },
+  "downloading": {
+    "from": "Latest version: {commit}, downloading…",
+    "text": "最新バージョン {commit}、ダウンロード中…"
+  },
+  "check": {
+    "from": "Check for updates",
+    "text": "更新を確認"
+  },
+  "reset": {
+    "from": "Force reset",
+    "text": "強制リセット"
+  },
+  "resetAbout": {
+    "from": "Clears Kushi’s cache and reloads. Your notes and settings are not affected.",
+    "text": "Kushi のキャッシュを消して再読み込みします。ノートと設定には影響しません。"
+  },
+  "resetConfirm": {
+    "from": "Clear and reload",
+    "text": "消して再読み込み"
+  },
+  "resetFailed": {
+    "from": "Can’t clear the cache. Delete this site’s data in the browser’s settings.",
+    "text": "キャッシュを消せませんでした。ブラウザの設定で、このサイトのデータを削除してください。"
+  },
+  "title": {
+    "from": "Version",
+    "text": "バージョン"
+  },
+  "newVersion": {
+    "from": "A new version is ready",
+    "text": "新しいバージョンがあります"
+  },
+  "newVersionNamed": {
+    "from": "A new version is ready: {commit}",
+    "text": "新しいバージョンがあります：{commit}"
+  },
+  "update": {
+    "from": "Update",
+    "text": "更新"
+  }
+}

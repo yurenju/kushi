@@ -8,7 +8,7 @@ import { createStartup, type Startup } from "./startup.ts";
 import { type BackCloses, backClosesOn } from "./shell/back-closes.ts";
 import { type ListEntry, listEntryOn } from "./shell/list-entry.ts";
 
-/** What every route can reach: how the app gets its vault, where time comes from, what this device keeps, where what the app does is recorded, how starting it goes, what the system's back closes, and the way back to the list page. */
+/** What every route can reach: how the app gets its vault, where time comes from, what this device keeps, where what the app does is recorded, how starting it goes, what the system's back closes, the way back to the list page, and how the page loads again. */
 export type AppRouterContext = {
   readonly vaultSource: VaultSource;
   readonly clock: Clock;
@@ -17,6 +17,8 @@ export type AppRouterContext = {
   readonly startup: Startup;
   readonly backCloses: BackCloses;
   readonly listEntry: ListEntry;
+  /** Loads the page again, which nothing in it survives. */
+  readonly reload: () => void;
 };
 
 /** Time from the browser's timers. */
@@ -42,6 +44,7 @@ export const createAppRouter = (options: {
   readonly clock?: Clock;
   readonly thumbnailCache?: ThumbnailCache;
   readonly diagnostics?: Diagnostics;
+  readonly reload?: () => void;
 }) => {
   const history = options.history ?? createBrowserHistory();
   const backCloses = backClosesOn(history);
@@ -56,6 +59,7 @@ export const createAppRouter = (options: {
       startup: createStartup(diagnostics.recorder),
       backCloses,
       listEntry: listEntryOn(history),
+      reload: options.reload ?? (() => location.reload()),
     },
     history,
   });

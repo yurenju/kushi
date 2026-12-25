@@ -6,11 +6,14 @@ import {
 } from "@kushi/core/core/daily-notes/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
+import type { Message } from "@kushi/core/lib/i18n/index.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { settingsMessages } from "./settings.messages.ts";
 
-const LABELS: Readonly<Record<DailyNotesSubfolders, string>> = {
-  none: "不分",
-  year: "依年",
-  month: "依年月",
+const LABELS: Readonly<Record<DailyNotesSubfolders, Message>> = {
+  none: settingsMessages.subfoldersNone,
+  year: settingsMessages.subfoldersYear,
+  month: settingsMessages.subfoldersMonth,
 };
 
 /**
@@ -42,7 +45,7 @@ export const SubfolderChoices = (props: {
             onChange={() => props.onChoose(each)}
           />
           <span>
-            <span id={`${ids}-${each}`}>{LABELS[each]}</span>
+            <span id={`${ids}-${each}`}>{t(LABELS[each])}</span>
             <span id={`${ids}-${each}-example`} className="settings-option-example">
               {newDailyNote(props.day, props.folder, each)}
             </span>

@@ -1,0 +1,135 @@
+{
+  "file": {
+    "from": "Delete “{name}”?",
+    "text": "刪除「{name}」？"
+  },
+  "emptyFolder": {
+    "from": "Delete the folder “{name}”?",
+    "text": "刪除目錄「{name}」？"
+  },
+  "folder": {
+    "from": {
+      "one": "Delete the folder “{name}” and the {count} file in it?",
+      "other": "Delete the folder “{name}” and the {count} files in it?"
+    },
+    "text": {
+      "other": "刪除目錄「{name}」和裡面的 {count} 個檔案？"
+    }
+  },
+  "toVaultTrash": {
+    "from": "Goes to the .trash folder in the vault.",
+    "text": "會移到筆記庫的 .trash 目錄。"
+  },
+  "toTrash": {
+    "from": "Goes to the trash, where it can be restored for 30 days.",
+    "text": "會移到垃圾桶，30 天內可以還原。"
+  },
+  "checking": {
+    "from": "Checking links…",
+    "text": "正在檢查連結…"
+  },
+  "linkedToFile": {
+    "from": {
+      "one": "{count} note links to it. Once it is deleted, the link won’t work:",
+      "other": "{count} notes link to it. Once it is deleted, the links won’t work:"
+    },
+    "text": {
+      "other": "有 {count} 篇筆記連到它，刪除後這些連結會找不到筆記："
+    }
+  },
+  "linkedIntoFolder": {
+    "from": {
+      "one": "{count} note outside the folder links to files in it:",
+      "other": "{count} notes outside the folder link to files in it:"
+    },
+    "text": {
+      "other": "目錄外有 {count} 篇筆記連到裡面的檔案："
+    }
+  },
+  "moreNotes": {
+    "from": {
+      "one": "{count} more",
+      "other": "{count} more"
+    },
+    "text": {
+      "other": "還有 {count} 篇"
+    }
+  },
+  "fileNotLinked": {
+    "from": "No notes link to it.",
+    "text": "沒有筆記連到它。"
+  },
+  "folderNotLinked": {
+    "from": "No notes outside the folder link to files in it.",
+    "text": "目錄外沒有筆記連到裡面的檔案。"
+  },
+  "unread": {
+    "from": {
+      "one": "{count} note couldn’t be read, so it wasn’t checked.",
+      "other": "{count} notes couldn’t be read, so they weren’t checked."
+    },
+    "text": {
+      "other": "有 {count} 篇筆記讀不到，沒有檢查。"
+    }
+  },
+  "delete": {
+    "from": "Delete",
+    "text": "刪除"
+  },
+  "inVaultTrash": {
+    "from": "Moved “{name}” to .trash.",
+    "text": "已把「{name}」移到 .trash。"
+  },
+  "inTrash": {
+    "from": "Moved “{name}” to the trash.",
+    "text": "已把「{name}」移到垃圾桶。"
+  },
+  "gone": {
+    "from": "“{name}” wasn’t deleted. It is no longer where it was.",
+    "text": "「{name}」已經不在原來的位置，沒有刪除。"
+  },
+  "changing": {
+    "from": "“{name}” wasn’t deleted. It keeps being changed elsewhere.",
+    "text": "「{name}」一直在別的地方被改，沒有刪除。"
+  },
+  "unsaved": {
+    "from": "“{name}” wasn’t deleted. It has changes that aren’t saved yet.",
+    "text": "「{name}」還有沒存進去的修改，沒有刪除。"
+  },
+  "failed": {
+    "from": "“{name}” wasn’t deleted.",
+    "text": "「{name}」沒有刪除。"
+  },
+  "partlyChanging": {
+    "from": "“{name}” was only partly deleted. “{failed}” keeps being changed elsewhere.",
+    "text": "「{name}」只刪了一部分：「{failed}」一直在別的地方被改。"
+  },
+  "partlyUnsaved": {
+    "from": "“{name}” was only partly deleted. “{failed}” has changes that aren’t saved yet.",
+    "text": "「{name}」只刪了一部分：「{failed}」還有沒存進去的修改。"
+  },
+  "partlyFailed": {
+    "from": "“{name}” was only partly deleted. “{failed}” can’t be deleted.",
+    "text": "「{name}」只刪了一部分：「{failed}」刪不掉。"
+  },
+  "partlyNotEmpty": {
+    "from": "“{name}” was only partly deleted. It still has files that Kushi doesn’t list or that were just put there.",
+    "text": "「{name}」只刪了一部分：裡面還有 Kushi 沒列出或剛放進去的檔案。"
+  },
+  "folderChanging": {
+    "from": "“{name}” wasn’t deleted. “{failed}” keeps being changed elsewhere.",
+    "text": "「{name}」沒有刪除：「{failed}」一直在別的地方被改。"
+  },
+  "folderUnsaved": {
+    "from": "“{name}” wasn’t deleted. “{failed}” has changes that aren’t saved yet.",
+    "text": "「{name}」沒有刪除：「{failed}」還有沒存進去的修改。"
+  },
+  "folderFailed": {
+    "from": "“{name}” wasn’t deleted. “{failed}” can’t be deleted.",
+    "text": "「{name}」沒有刪除：「{failed}」刪不掉。"
+  },
+  "folderNotEmpty": {
+    "from": "“{name}” wasn’t deleted. It still has files that Kushi doesn’t list or that were just put there.",
+    "text": "「{name}」沒有刪除：裡面還有 Kushi 沒列出或剛放進去的檔案。"
+  }
+}

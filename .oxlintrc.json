@@ -49,8 +49,22 @@
         "kushi/no-throw": "error",
         "kushi/no-try-catch": "error",
         "kushi/layer-imports": "error",
-        "kushi/package-imports": "error"
+        "kushi/package-imports": "error",
+        "kushi/no-untranslated-text": "error"
       }
+    },
+    {
+      "files": [
+        "**/*.test.{ts,tsx}",
+        "**/{,*-}testing.{ts,tsx}",
+        "**/*-contract.ts",
+        "packages/core/src/core/canvas/big-canvas.ts",
+        "packages/core/src/core/tasks/tasks-file-examples.ts",
+        "packages/core/src/core/vault/sample-canvas.ts",
+        "packages/core/src/core/vault/sample-vault.ts",
+        "packages/core/src/editor/core/performance-notes.ts"
+      ],
+      "rules": { "kushi/no-untranslated-text": "off" }
     },
     {
       "files": ["scripts/**", "lint/**", "*.config.ts", "apps/*/*.config.ts", ".claude/**"],

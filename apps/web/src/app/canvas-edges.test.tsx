@@ -175,7 +175,7 @@ describe("selecting an edge", () => {
   test("Delete takes it off the canvas, and the cards stay", async () => {
     const app = await open();
     await clickLine();
-    expect(canvasSnapshot().toolbar?.buttons).toEqual(["編輯文字", "從白板移除"]);
+    expect(canvasSnapshot().toolbar?.buttons).toEqual(["編輯文字", "從 Canvas 移除"]);
     await press("{Delete}");
     expect(canvasSnapshot().edges).toEqual([]);
     expect(canvasSnapshot().cards).toHaveLength(3);
@@ -185,7 +185,7 @@ describe("selecting an edge", () => {
   test("its menu opens on its line, and does the same", async () => {
     await open();
     await userEvent.click(pane(), { button: "right", position: positionOf(onLine()) });
-    await expect.poll(() => canvasSnapshot().menu).toEqual(["編輯文字", "從白板移除"]);
+    await expect.poll(() => canvasSnapshot().menu).toEqual(["編輯文字", "從 Canvas 移除"]);
     expect(canvasSnapshot().selected).toEqual(["甲乙"]);
     await userEvent.click(page.getByRole("menuitemradio", { name: "雙向箭頭" }));
     expect(edge().arrows).toEqual(["from", "to"]);
@@ -232,7 +232,7 @@ describe("changing an edge", () => {
     expect(canvasSnapshot().toolbar?.buttons).toEqual([
       "起點接到這裡",
       "終點接到這裡",
-      "從白板移除",
+      "從 Canvas 移除",
     ]);
     await userEvent.click(button("終點接到這裡"));
     expect(edge("甲乙")).toMatchObject({ from: "甲", to: "丙" });
@@ -431,7 +431,7 @@ describe("without the mouse", () => {
     pane().element().focus();
     await press("{Tab} {Tab}{Tab}{Shift>}{Enter}{/Shift}");
     expect(canvasSnapshot().selected).toEqual(["甲", "丙"]);
-    await runInPalette("白板：把選取的兩張卡片連起來");
+    await runInPalette("Canvas：把選取的兩張卡片連起來");
     await settled();
     expect(edge()).toMatchObject({ from: "甲", to: "丙", arrows: ["to"] });
     expect(focused()).toBe(document.querySelector(`[data-edge="${edge().id}"]`));
@@ -445,12 +445,14 @@ describe("without the mouse", () => {
     const asked = () => new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
     await press("{Shift>}{F10}{/Shift}");
     if (canvasSnapshot().menu === undefined) pane().element().dispatchEvent(asked());
-    await expect.poll(() => canvasSnapshot().menu).toEqual(["連起來", "變成群組", "從白板移除"]);
+    await expect
+      .poll(() => canvasSnapshot().menu)
+      .toEqual(["連起來", "變成群組", "從 Canvas 移除"]);
     await userEvent.click(page.getByRole("menuitem", { name: "連起來" }));
     await expect.poll(() => canvasSnapshot().edges).toHaveLength(2);
     await press("{Shift>}{F10}{/Shift}");
     if (canvasSnapshot().menu === undefined) focused()?.dispatchEvent(asked());
-    await expect.poll(() => canvasSnapshot().menu).toEqual(["編輯文字", "從白板移除"]);
+    await expect.poll(() => canvasSnapshot().menu).toEqual(["編輯文字", "從 Canvas 移除"]);
   });
 
   test("two cards are connected by the toolbar", async () => {
@@ -467,8 +469,8 @@ describe("without the mouse", () => {
     );
     pane().element().focus();
     await press("{Tab} ");
-    await runInPalette("白板：打開選取的東西的選單");
-    await expect.poll(() => canvasSnapshot().menu).toEqual(["編輯", "選取連線", "從白板移除"]);
+    await runInPalette("Canvas：打開選取的東西的選單");
+    await expect.poll(() => canvasSnapshot().menu).toEqual(["編輯", "選取連線", "從 Canvas 移除"]);
     await press("{ArrowDown}{Enter}");
     await expect.poll(() => canvasSnapshot().selected).toEqual(["甲乙"]);
     expect(focused()?.getAttribute("aria-label")).toBe("從「甲」到「乙」的連線");
@@ -486,7 +488,7 @@ describe("without the mouse", () => {
   test("a colour is chosen from the menu, by its name, and the focus comes back", async () => {
     await open();
     await click("甲");
-    await runInPalette("白板：打開選取的東西的選單");
+    await runInPalette("Canvas：打開選取的東西的選單");
     await expect.poll(() => chosen(canvasSnapshot().menuChoices)).toEqual(["沒有顏色"]);
     await userEvent.click(page.getByRole("menuitemradio", { name: "綠色" }));
     expect(chosen(canvasSnapshot().toolbar?.colors)).toEqual(["綠色"]);

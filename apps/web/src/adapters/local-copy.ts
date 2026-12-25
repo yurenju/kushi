@@ -135,6 +135,7 @@ import {
   type RemoteVault,
 } from "./remote-vault.ts";
 import { sha256Hex as hashNatively } from "./sha256.ts";
+import type { CopyMark } from "@kushi/core/core/saving/index.ts";
 
 export type LocalCopyOptions = {
   /** The vault's name, as the server has it. */
@@ -166,6 +167,8 @@ export type LocalCopyOptions = {
    * Files the server failed on are tried again as `nextRetryDelay` says.
    */
   readonly retryEvery?: number;
+  /** What the names of conflict copies have after the note's, in the interface's language. */
+  readonly copyMark: CopyMark;
   /** The time now, which names conflict copies. */
   readonly now?: () => Date;
   /**
@@ -568,6 +571,7 @@ export const localCopyAdapter = (
           base,
           cursor,
           now,
+          copyMark: options.copyMark,
           reports,
           unsentConflictCopies,
           ...sentOptions,

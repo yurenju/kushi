@@ -28,6 +28,10 @@ import {
 import { match, panic } from "@kushi/core/lib/result/index.ts";
 import { conflictCopyPath } from "@kushi/core/sync/index.ts";
 import type { Notices } from "../notice/notices.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
+import { tasksMessages } from "./tasks.messages.ts";
+import { copyMark } from "../vault/file-names.ts";
 
 /** An edit of the task `id`. */
 export type EditOf = {
@@ -256,15 +260,15 @@ export const createTaskStore = (options: {
     // `listTree` does not list dot folders, so a name taken is only found by trying it.
     const taken = new Set<string>();
     while (taken.size < COPY_NAMES) {
-      const copy = conflictCopyPath(taskStorePath, clock.now(), taken);
+      const copy = conflictCopyPath(taskStorePath, { at: clock.now(), copyMark }, taken);
       const created = await vault.createNote(copy, text, { conflictOf: taskStorePath });
       if (created._tag === "Ok") {
         unsaved.clear();
         notices.show({
           key: KEPT_IN_COPY,
           tone: "warn",
-          text: `任務檔案在別的地方被改過，現在不能修改。這裡的任務另存成「${copy}」。`,
-          actions: [{ label: "關閉", run: () => notices.dismiss(KEPT_IN_COPY) }],
+          text: t(tasksMessages.keptInCopy, { copy }),
+          actions: [{ label: t(commonMessages.close), run: () => notices.dismiss(KEPT_IN_COPY) }],
         });
         return true;
       }
@@ -310,11 +314,11 @@ export const createTaskStore = (options: {
     notices.show({
       key: NOT_SAVED,
       tone: "danger",
-      text: "任務的修改沒有存進去。",
+      text: t(tasksMessages.notSaved),
       actions: [
-        { label: "再試一次", run: () => void tracked.flush() },
+        { label: t(commonMessages.tryAgain), run: () => void tracked.flush() },
         // Only a file that must not be written: any other failure may well pass.
-        ...(shown.off === undefined ? [] : [{ label: "放棄修改", run: letGo }]),
+        ...(shown.off === undefined ? [] : [{ label: t(tasksMessages.discard), run: letGo }]),
       ],
     });
 

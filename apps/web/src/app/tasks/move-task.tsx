@@ -9,9 +9,8 @@ import { taskCheckId } from "./task-check.tsx";
 import { boxesBeside, focusOnTasks } from "./task-focus.ts";
 import { type TaskStore, useTasks, useTaskStore } from "./task-store.ts";
 import "../styles/tasks.css";
-
-/** The item that asks what a task is to go under, in every menu of a task. */
-export const MOVE_UNDER = "移到…底下";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 /** A task to be put under another, or under none. */
 export type MovingTask = {
@@ -49,8 +48,8 @@ const moveTask = (
     key: MOVED,
     text:
       parent === null
-        ? `已把「${title}」拿出來，不放在任何任務底下`
-        : `已把「${title}」移到「${under}」底下`,
+        ? t(tasksMessages.movedOut, { title })
+        : t(tasksMessages.movedUnder, { title, parent: under }),
     title,
     // Moved on since, on another device: it stays there.
     bringBack: () => parentNow() !== parent || store.change(id, { parent: before }),
@@ -87,13 +86,16 @@ const MoveTaskDialog = (props: {
 }) => {
   const { id, title } = props.moving;
   const { file } = useTasks();
-  const search = useMemo(() => parentSearch(file, id, MOST_LISTED), [file, id]);
+  const search = useMemo(
+    () => parentSearch(file, id, t(tasksMessages.underNone), MOST_LISTED),
+    [file, id],
+  );
   return (
     <ChoiceDialog
       open
-      kind="任務"
-      title={`把「${title}」移到…底下`}
-      placeholder="輸入任務標題篩選"
+      kind="task"
+      title={t(tasksMessages.moveTitle, { title })}
+      placeholder={t(tasksMessages.moveFilter)}
       find={(query) => {
         const { found, total } = search.search(query);
         return {
@@ -112,12 +114,12 @@ const MoveTaskDialog = (props: {
                 )}
               </span>
             ),
-            note: item.current ? "目前的" : undefined,
+            note: item.current ? t(tasksMessages.currentPlace) : undefined,
           })),
           total,
         };
       }}
-      action="移動"
+      action={t(tasksMessages.move)}
       onEnd={(chosen) => props.onEnd(chosen?.value)}
     />
   );

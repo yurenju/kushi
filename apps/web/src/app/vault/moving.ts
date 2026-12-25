@@ -48,18 +48,34 @@ import { useRecorder } from "./recording.ts";
 import { useSaving } from "./saving-context.ts";
 import { useCapabilities, useVault } from "./vault-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
+import { type Message } from "@kushi/core/lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
+import { movingMessages } from "./moving.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** A file's or folder's name as notices say it: a note's without `.md`, anything else's whole. */
 export const shownName = (path: NotePath): string => withoutNoteExtension(nameOf(path));
 
-/** Why a Local Copy refused to move `from`, when `cause` says; empty when it does not. */
-const whyRefused = (from: NotePath, cause: unknown): string => {
-  if (cause instanceof CannotTakeName) return "這台電腦不能用這個名稱，";
-  if (!(cause instanceof NotOnServer)) return "";
-  const name = shownName(cause.path);
-  return isWithin(cause.path, from)
-    ? `「${name}」沒有同步到伺服器，`
-    : `「${name}」裡有要更新的連結，但還沒同步到伺服器，`;
+/** Says that the file at `from` was not renamed, or, by `moving`, not moved, for a cause a Local Copy may name. */
+const refusedText = (from: NotePath, moving: boolean, cause: unknown): string => {
+  const name = shownName(from);
+  if (cause instanceof CannotTakeName) {
+    return t(moving ? movingMessages.notMovedBadName : movingMessages.notRenamedBadName, { name });
+  }
+  if (!(cause instanceof NotOnServer)) {
+    return t(moving ? movingMessages.notMovedFailed : movingMessages.notRenamedFailed, { name });
+  }
+  const file = shownName(cause.path);
+  if (isWithin(cause.path, from)) {
+    return t(moving ? movingMessages.notMovedUnsynced : movingMessages.notRenamedUnsynced, {
+      name,
+      file,
+    });
+  }
+  return t(moving ? movingMessages.notMovedLinksUnsynced : movingMessages.notRenamedLinksUnsynced, {
+    name,
+    file,
+  });
 };
 
 /** Says why the file at `from` was not moved to `to`; it stays until closed. */
@@ -70,17 +86,26 @@ const showNotMoved = (
   error: CreateFolderError | MoveError,
 ) => {
   const key = `not-moved:${from}`;
-  const why = match(error, {
-    AlreadyExists: (): string => `已經有「${shownName(to)}」，`,
-    FileNotFound: () => "它已經不在原來的位置，",
-    ChangedOutside: () => "它一直在別的地方被改，",
-    VaultAccessFailed: ({ cause }) => whyRefused(from, cause),
+  const name = shownName(from);
+  // Within its folder, it is only renamed.
+  const moving = folderOf(from) !== folderOf(to);
+  const text = match(error, {
+    AlreadyExists: (): string =>
+      t(moving ? movingMessages.notMovedExists : movingMessages.notRenamedExists, {
+        name,
+        taken: shownName(to),
+      }),
+    FileNotFound: () =>
+      t(moving ? movingMessages.notMovedGone : movingMessages.notRenamedGone, { name }),
+    ChangedOutside: () =>
+      t(moving ? movingMessages.notMovedChanging : movingMessages.notRenamedChanging, { name }),
+    VaultAccessFailed: ({ cause }) => refusedText(from, moving, cause),
   });
   notices.show({
     key,
     tone: "warn",
-    text: `${why}「${shownName(from)}」沒有${folderOf(from) === folderOf(to) ? "改名" : "搬移"}。`,
-    actions: [{ label: "關閉", run: () => notices.dismiss(key) }],
+    text,
+    actions: [{ label: t(commonMessages.close), run: () => notices.dismiss(key) }],
   });
 };
 
@@ -90,39 +115,65 @@ const showNotMoved = (
  */
 const showPartlyMoved = (notices: Notices, folder: NotePath, stopped: PartlyMoved) => {
   const key = `not-moved:${folder}`;
-  const name = shownName(stopped.failed);
-  const why = match(stopped.error, {
-    AlreadyExists: (): string => `「${name}」沒有搬過去：那裡已經有「${shownName(stopped.to)}」。`,
-    FileNotFound: () => `「${name}」已經不在原來的位置。`,
-    ChangedOutside: () => `「${name}」一直在別的地方被改，沒有搬過去。`,
-    VaultAccessFailed: () => `「${name}」沒有搬過去。`,
+  const names = { folder: shownName(folder), name: shownName(stopped.failed) };
+  const text = match(stopped.error, {
+    AlreadyExists: (): string =>
+      t(movingMessages.partlyExists, { ...names, taken: shownName(stopped.to) }),
+    FileNotFound: () => t(movingMessages.partlyGone, names),
+    ChangedOutside: () => t(movingMessages.partlyChanging, names),
+    VaultAccessFailed: () => t(movingMessages.partlyFailed, names),
   });
   notices.show({
     key,
     tone: "warn",
-    text: `「${shownName(folder)}」只搬了一部分，${why}`,
-    actions: [{ label: "關閉", run: () => notices.dismiss(key) }],
+    text,
+    actions: [{ label: t(commonMessages.close), run: () => notices.dismiss(key) }],
   });
 };
 
 /** One notice for rewriting links: its progress, then how it went. */
 const LINKS_NOTICE = "moving-links";
 
-const count = new Intl.NumberFormat("zh-TW");
+/** What is said of notes alone, of canvases alone, and of both. */
+type LinkingFiles = {
+  readonly notes: Message<"count">;
+  readonly canvases: Message<"count">;
+  readonly both: Message<"notes" | "canvases">;
+};
 
-/** `rewritten` files, `canvases` of them canvases: `2 篇筆記和 1 個白板`. */
-const linkingFiles = (rewritten: number, canvases: number): string =>
-  [
-    ...(rewritten > canvases ? [`${count.format(rewritten - canvases)} 篇筆記`] : []),
-    ...(canvases > 0 ? [`${count.format(canvases)} 個白板`] : []),
-  ].join("和 ");
+const UPDATED: LinkingFiles = {
+  notes: movingMessages.notesUpdated,
+  canvases: movingMessages.canvasesUpdated,
+  both: movingMessages.bothUpdated,
+};
+/** The same, before what was not updated (`someLeft`). */
+const SOME_UPDATED: LinkingFiles = {
+  notes: movingMessages.someNotesUpdated,
+  canvases: movingMessages.someCanvasesUpdated,
+  both: movingMessages.someBothUpdated,
+};
+const LEFT: LinkingFiles = {
+  notes: movingMessages.notesLeft,
+  canvases: movingMessages.canvasesLeft,
+  both: movingMessages.bothLeft,
+};
+
+/** Says `said` of `files` files, `canvases` of them canvases, the rest notes. */
+const ofLinkingFiles = (said: LinkingFiles, files: number, canvases: number): string => {
+  const notes = files - canvases;
+  if (canvases === 0) return t(said.notes, { count: notes });
+  return notes === 0 ? t(said.canvases, { count: canvases }) : t(said.both, { notes, canvases });
+};
 
 /** How far rewriting links is: how many notes are checked, then how many rewrites are written. */
 const showProgress = (notices: Notices, { stage, done, total }: LinkProgress) =>
   notices.show({
     key: LINKS_NOTICE,
     tone: "info",
-    text: `${stage === "reading" ? "正在檢查連結" : "正在更新連結"} ${count.format(done)}/${count.format(total)}`,
+    text: t(stage === "reading" ? movingMessages.checkingLinks : movingMessages.updatingLinks, {
+      done,
+      total,
+    }),
   });
 
 /**
@@ -136,26 +187,33 @@ const showRewritten = (
   { rewritten, rewrittenCanvases, notRewritten }: Rewritten,
   open: (path: NotePath) => void,
 ) => {
-  const updated = `更新了 ${linkingFiles(rewritten, rewrittenCanvases)}的連結`;
   if (notRewritten.length > 0) {
-    const done = rewritten === 0 ? "" : `${updated}，`;
-    const left = linkingFiles(notRewritten.length, notRewritten.filter(isCanvas).length);
+    const left = ofLinkingFiles(LEFT, notRewritten.length, notRewritten.filter(isCanvas).length);
     notices.show({
       key: LINKS_NOTICE,
       tone: "warn",
-      text: `${done}這 ${left}的連結沒有更新：`,
+      text:
+        rewritten === 0
+          ? left
+          : t(movingMessages.someLeft, {
+              updated: ofLinkingFiles(SOME_UPDATED, rewritten, rewrittenCanvases),
+              left,
+            }),
       notes: notRewritten.map((path) => ({
         label: withoutNoteExtension(path),
         run: () => open(path),
       })),
-      actions: [{ label: "關閉", run: () => notices.dismiss(LINKS_NOTICE) }],
+      actions: [{ label: t(commonMessages.close), run: () => notices.dismiss(LINKS_NOTICE) }],
     });
     return;
   }
   notices.show({
     key: LINKS_NOTICE,
     tone: "info",
-    text: rewritten === 0 ? "沒有需要更新的連結。" : `${updated}。`,
+    text:
+      rewritten === 0
+        ? t(movingMessages.noLinks)
+        : ofLinkingFiles(UPDATED, rewritten, rewrittenCanvases),
   });
 };
 

@@ -74,12 +74,15 @@ import {
   type VaultListing,
   VaultListingContext,
 } from "../vault/vault-listing.ts";
+import { vaultListMessages } from "../vault/vault-list.messages.ts";
+import { pageMessages } from "./routes.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 const NotFound = () => (
   <>
-    <h1>找不到這個頁面</h1>
+    <h1>{t(pageMessages.notFound)}</h1>
     <p>
-      <Link to="/">回到首頁</Link>
+      <Link to="/">{t(pageMessages.home)}</Link>
     </p>
   </>
 );
@@ -415,7 +418,7 @@ const Workspace = () => {
         return;
       case "Gone": {
         const name = list.folders.find((folder) => folder.id === id)?.name ?? "";
-        await showList(`找不到電腦上的「${name}」目錄，可能已經被刪除或搬走。`);
+        await showList(t(vaultListMessages.folderGone, { folder: name }));
         return;
       }
       default:

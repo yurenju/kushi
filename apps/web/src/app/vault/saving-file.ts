@@ -15,9 +15,14 @@ import {
 } from "@kushi/core/core/vault/index.ts";
 import { type AsyncResult, match, ok } from "@kushi/core/lib/result/index.ts";
 import type { Recorder } from "@kushi/core/sync/diagnostics/index.ts";
-import { sizeLabel } from "@kushi/core/sync/index.ts";
 import type { Notices } from "../notice/notices.ts";
 import { recordingSave } from "./recording.ts";
+import { sizeLabel } from "../size-text.ts";
+import { sentences } from "../joining.ts";
+import { commonMessages } from "../common.messages.ts";
+import { savingMessages } from "./saving.messages.ts";
+import { rich, t } from "../../lib/i18n/index.ts";
+import { copyMark } from "./file-names.ts";
 
 /** A file's name as notices say it: without `.md` or `.canvas`. */
 const shownName = (path: NotePath): string =>
@@ -26,12 +31,12 @@ const shownName = (path: NotePath): string =>
 export const saveFailedKey = (path: NotePath) => `save-failed:${path}`;
 
 /** Says the note was not written, and `why` when that is known, until a later try (`retry`, 再試一次) writes it. */
-export const showSaveFailed = (notices: Notices, path: NotePath, retry: () => void, why = "") =>
+export const showSaveFailed = (notices: Notices, path: NotePath, retry: () => void, why?: string) =>
   notices.show({
     key: saveFailedKey(path),
     tone: "danger",
-    text: `「${shownName(path)}」沒有存進去。${why}`,
-    actions: [{ label: "再試一次", run: retry }],
+    text: sentences(t(savingMessages.notSaved, { name: shownName(path) }), why),
+    actions: [{ label: t(commonMessages.tryAgain), run: retry }],
   });
 
 /**
@@ -44,8 +49,15 @@ export const showTooLarge = (notices: Notices, path: NotePath, limit: number, op
   notices.show({
     key: saveFailedKey(path),
     tone: "danger",
-    note: { label: shownName(path), run: open },
-    text: `超過 ${sizeLabel(limit)} 的上限，沒有存進去。${isCanvas(path) ? "移除一些卡片，或復原剛才的修改" : "刪掉一些內容"}就會再存。`,
+    text: {
+      open,
+      write: (link) =>
+        rich(isCanvas(path) ? savingMessages.canvasTooLarge : savingMessages.noteTooLarge, {
+          open: link,
+          name: shownName(path),
+          limit: sizeLabel(limit),
+        }),
+    },
   });
 
 export const goneKey = (path: NotePath) => `gone:${path}`;
@@ -64,10 +76,12 @@ export const showGone = (
   notices.show({
     key: goneKey(path),
     tone: "warn",
-    text: `「${shownName(path)}」已經不在原來的位置，可能被刪除或移動了。`,
+    text: t(savingMessages.gone, { name: shownName(path) }),
     actions: [
-      ...(choices.putBack === undefined ? [] : [{ label: "存回原處", run: choices.putBack }]),
-      { label: "關閉", run: choices.drop },
+      ...(choices.putBack === undefined
+        ? []
+        : [{ label: t(savingMessages.putBack), run: choices.putBack }]),
+      { label: t(commonMessages.close), run: choices.drop },
     ],
   });
 
@@ -76,9 +90,7 @@ export const showKeptBoth = (notices: Notices, path: NotePath, copy: NotePath) =
   notices.show({
     key: `kept-both:${path}`,
     tone: "info",
-    text:
-      `「${shownName(path)}」在別的地方被改過，已載入新的版本。` +
-      `這裡的修改另存成「${shownName(copy)}」。`,
+    text: t(savingMessages.keptBoth, { name: shownName(path), copy: shownName(copy) }),
   });
 
 /**
@@ -95,7 +107,7 @@ export const catchUpCopy = async (
   const save = recordingSave(recorder, saveNote);
   let inCopy = copy;
   while (textNow() !== inCopy.text) {
-    const updated = await save(vault, inCopy, textNow(), clock.now());
+    const updated = await save(vault, inCopy, textNow(), { at: clock.now(), copyMark });
     if (updated._tag === "Err") return updated;
     // The copy changed outside too: what was typed is in a copy of it now.
     inCopy = match(updated.value, {

@@ -1,0 +1,226 @@
+{
+  "title": {
+    "from": "Settings",
+    "text": "設定"
+  },
+  "goesWithVault": {
+    "from": "Kept with the vault, so every device has the same.",
+    "text": "跟著筆記庫，每台裝置都一樣。"
+  },
+  "choose": {
+    "from": "Choose…",
+    "text": "選擇…"
+  },
+  "notChosen": {
+    "from": "Not chosen yet",
+    "text": "還沒選"
+  },
+  "current": {
+    "from": "Current",
+    "text": "目前的"
+  },
+  "folderGone": {
+    "from": "Can’t find “{folder}”. It may have been moved or deleted. Choose another folder, or put it back.",
+    "text": "找不到「{folder}」，可能被搬走或刪掉了。重新選一個，或把它放回來。"
+  },
+  "vaultTop": {
+    "from": "Top of the vault",
+    "text": "筆記庫最上層"
+  },
+  "vaultTopCurrent": {
+    "from": "Top of the vault, current",
+    "text": "筆記庫最上層，目前的"
+  },
+  "dailyNotes": {
+    "from": "Daily notes",
+    "text": "每日筆記"
+  },
+  "dailyFolder": {
+    "from": "Folder",
+    "text": "目錄"
+  },
+  "dailyFolderAbout": {
+    "from": "New daily notes go here. Older notes named by date ({example}) are found in it too, however deep.",
+    "text": "新的每日筆記放在這裡。底下每一層裡，檔名是日期（{example}）的舊筆記也都認得。"
+  },
+  "dailyFolderQuestion": {
+    "from": "Which folder are your daily notes in?",
+    "text": "每日筆記放在哪個目錄？"
+  },
+  "noDailyNotes": {
+    "from": "Don’t use daily notes",
+    "text": "不用每日筆記"
+  },
+  "subfolders": {
+    "from": "Subfolders",
+    "text": "子目錄"
+  },
+  "subfoldersAbout": {
+    "from": "Only for notes made from now on. Notes you already have stay where they are.",
+    "text": "只影響之後新建的筆記，已經有的不會搬動。"
+  },
+  "subfoldersNone": {
+    "from": "None",
+    "text": "不分"
+  },
+  "subfoldersYear": {
+    "from": "By year",
+    "text": "依年"
+  },
+  "subfoldersMonth": {
+    "from": "By year and month",
+    "text": "依年月"
+  },
+  "template": {
+    "from": "Template",
+    "text": "範本"
+  },
+  "templateAbout": {
+    "from": "New notes start as a copy of this note, with {placeholder} replaced by the day’s date.",
+    "text": "建立時複製這篇筆記的內容，{placeholder} 會換成那天的日期。"
+  },
+  "templateQuestion": {
+    "from": "Which note do new daily notes start from?",
+    "text": "新的每日筆記從哪篇筆記開始？"
+  },
+  "noTemplateSet": {
+    "from": "No template, start blank",
+    "text": "不用範本，從空白開始"
+  },
+  "noTemplate": {
+    "from": "Don’t use a template",
+    "text": "不用範本"
+  },
+  "templateGone": {
+    "from": "Can’t find “{note}”. It may have been moved or deleted. New notes will start blank. Choose another note, or put it back.",
+    "text": "找不到「{note}」，可能被搬走或刪掉了，新的筆記會從空白開始。重新選一篇，或把它放回來。"
+  },
+  "todayIsAt": {
+    "from": "Today’s note is at {path}",
+    "text": "今天的筆記在 {path}"
+  },
+  "todayWillBeAt": {
+    "from": "Today’s note will be at {path}",
+    "text": "今天的筆記會是 {path}"
+  },
+  "taskFolders": {
+    "from": "Task folders",
+    "text": "任務的目錄"
+  },
+  "taskFolder": {
+    "from": "Location",
+    "text": "放在哪裡"
+  },
+  "taskFolderAbout": {
+    "from": "Folders made for a task go here. Folders already linked stay where they are.",
+    "text": "為任務建立新的目錄時放在這裡，已經連結的不會搬動。"
+  },
+  "taskFolderQuestion": {
+    "from": "Where do task folders go?",
+    "text": "任務的目錄放在哪裡？"
+  },
+  "noTaskFolder": {
+    "from": "Don’t set a location",
+    "text": "不指定目錄"
+  },
+  "mainNoteTemplate": {
+    "from": "Main note template",
+    "text": "主筆記的範本"
+  },
+  "mainNoteTemplateAbout": {
+    "from": "New main notes start as a copy of this note, with {placeholder} replaced by the date they are made.",
+    "text": "建立新的主筆記時複製這篇筆記的內容，{placeholder} 會換成當天的日期。"
+  },
+  "mainNoteTemplateQuestion": {
+    "from": "Which note do new main notes start from?",
+    "text": "新的主筆記從哪篇筆記開始？"
+  },
+  "thisDevice": {
+    "from": "This device",
+    "text": "這台裝置"
+  },
+  "thisDeviceAbout": {
+    "from": "Only for this device. Not synced.",
+    "text": "只影響這台裝置，不會同步。"
+  },
+  "theme": {
+    "from": "Appearance",
+    "text": "外觀"
+  },
+  "themeSystem": {
+    "from": "System",
+    "text": "跟隨系統"
+  },
+  "themeLight": {
+    "from": "Light",
+    "text": "淺色"
+  },
+  "themeDark": {
+    "from": "Dark",
+    "text": "深色"
+  },
+  "pointing": {
+    "from": "Input",
+    "text": "操作方式"
+  },
+  "pointingAbout": {
+    "from": "Buttons and text are larger for touch. “Automatic” goes by what the browser says, which may be touch even with a mouse connected to a touchscreen.",
+    "text": "觸控時按鈕和文字比較大。「自動」照瀏覽器說的，觸控螢幕接了滑鼠也可能算成觸控。"
+  },
+  "pointingAuto": {
+    "from": "Automatic",
+    "text": "自動"
+  },
+  "pointingTouch": {
+    "from": "Touch",
+    "text": "觸控"
+  },
+  "pointingMouse": {
+    "from": "Mouse",
+    "text": "滑鼠"
+  },
+  "offlineAccess": {
+    "from": "Offline access",
+    "text": "離線存取"
+  },
+  "offlineAccessAbout": {
+    "from": "How much of “{vault}” this device keeps.",
+    "text": "這台裝置為「{vault}」存下多少內容。"
+  },
+  "server": {
+    "from": "Kushi server",
+    "text": "Kushi 伺服器"
+  },
+  "account": {
+    "from": "Account",
+    "text": "帳號"
+  },
+  "accountAbout": {
+    "from": "Your name, passkeys, authorized apps and integration keys are managed on the server’s own page.",
+    "text": "名稱、passkey、已授權的 app 和整合金鑰，在伺服器的網頁上管理。"
+  },
+  "openAccount": {
+    "from": "Open the account page",
+    "text": "打開帳號頁"
+  },
+  "about": {
+    "from": "About",
+    "text": "關於"
+  },
+  "version": {
+    "from": "Version",
+    "text": "版本"
+  },
+  "notSaved": {
+    "from": "The setting wasn’t saved.",
+    "text": "設定沒有存進去。"
+  },
+  "readFailed": {
+    "from": "Can’t read the settings.",
+    "text": "沒辦法讀取設定。"
+  },
+  "newer": {
+    "from": "A newer version of Kushi saved these settings. This version can’t use them and won’t change them. Update Kushi to use them.",
+    "text": "這裡的設定是較新版本的 Kushi 存的，這個版本不能用，也不會改動它。更新 Kushi 之後就能用。"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "notSaved": {
+    "from": "“{name}” wasn’t saved.",
+    "text": "「{name}」を保存できませんでした。"
+  },
+  "noteTooLarge": {
+    "from": "“<open>{name}</open>” is over the {limit} limit and wasn’t saved. Delete some of it, and it will be saved.",
+    "text": "「<open>{name}</open>」は上限の {limit} を超えるため、保存していません。内容を減らすと保存されます。"
+  },
+  "canvasTooLarge": {
+    "from": "“<open>{name}</open>” is over the {limit} limit and wasn’t saved. Remove some cards or undo the last changes, and it will be saved.",
+    "text": "「<open>{name}</open>」は上限の {limit} を超えるため、保存していません。カードを減らすか、直前の変更を元に戻すと保存されます。"
+  },
+  "gone": {
+    "from": "“{name}” is no longer where it was. It may have been deleted or moved.",
+    "text": "「{name}」は元の場所にありません。削除または移動された可能性があります。"
+  },
+  "putBack": {
+    "from": "Put it back",
+    "text": "元の場所に保存"
+  },
+  "keptBoth": {
+    "from": "“{name}” was changed elsewhere, and the new version is loaded. Your changes here are in “{copy}”.",
+    "text": "「{name}」はほかの場所で変更されたため、新しいバージョンを読み込みました。ここでの変更は「{copy}」に保存しました。"
+  }
+}

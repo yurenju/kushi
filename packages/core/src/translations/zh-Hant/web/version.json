@@ -1,0 +1,66 @@
+{
+  "running": {
+    "from": "This version: {commit}",
+    "text": "目前版本 {commit}"
+  },
+  "noServiceWorker": {
+    "from": "No service worker in development",
+    "text": "開發模式沒有 service worker"
+  },
+  "checking": {
+    "from": "Checking…",
+    "text": "檢查中…"
+  },
+  "unreachable": {
+    "from": "Can’t get the latest version",
+    "text": "無法取得最新版本"
+  },
+  "upToDate": {
+    "from": "Up to date",
+    "text": "已是最新"
+  },
+  "downloaded": {
+    "from": "Latest version: {commit}, downloaded",
+    "text": "最新版 {commit}，已下載"
+  },
+  "downloading": {
+    "from": "Latest version: {commit}, downloading…",
+    "text": "最新版 {commit}，下載中…"
+  },
+  "check": {
+    "from": "Check for updates",
+    "text": "檢查更新"
+  },
+  "reset": {
+    "from": "Force reset",
+    "text": "強制重設"
+  },
+  "resetAbout": {
+    "from": "Clears Kushi’s cache and reloads. Your notes and settings are not affected.",
+    "text": "清除 Kushi 的快取並重新載入，筆記和設定不受影響。"
+  },
+  "resetConfirm": {
+    "from": "Clear and reload",
+    "text": "清除並重新載入"
+  },
+  "resetFailed": {
+    "from": "Can’t clear the cache. Delete this site’s data in the browser’s settings.",
+    "text": "無法清除快取。請在瀏覽器設定裡刪除這個網站的資料。"
+  },
+  "title": {
+    "from": "Version",
+    "text": "版本"
+  },
+  "newVersion": {
+    "from": "A new version is ready",
+    "text": "有新版本"
+  },
+  "newVersionNamed": {
+    "from": "A new version is ready: {commit}",
+    "text": "有新版本 {commit}"
+  },
+  "update": {
+    "from": "Update",
+    "text": "更新"
+  }
+}

@@ -12,6 +12,7 @@ import {
   visibleTree,
 } from "@kushi/core/core/vault/index.ts";
 import { match, panic } from "@kushi/core/lib/result/index.ts";
+import { nameOrder } from "./name-order.ts";
 
 /**
  * The open vault as last listed, shared by everything that needs to know
@@ -105,7 +106,7 @@ export const createVaultListing = (vault: Vault): VaultListing => {
       return write === undefined ? file : { ...file, modifiedAt: write.at, version: write.version };
     });
   const show = (entries: readonly VaultEntry[]) => {
-    const tree = visibleTree(entries);
+    const tree = visibleTree(entries, nameOrder());
     const files = filesIn(tree);
     listed = {
       tree,

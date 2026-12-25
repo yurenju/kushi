@@ -8,6 +8,7 @@ Start with `docs/overview.md` (goal, principles, roadmap, M1 scope), then `GLOSS
 
 - Docs (`docs/`, `GLOSSARY.md`, ADRs) are written in Traditional Chinese; give the English term the first time a domain term appears.
 - Code, comments, and commit messages are in English.
+- The app's interface text is written in English in the code, and every PR brings its translation into all supported languages. Read a language's guide (`packages/core/src/translations/<language>/guide.md`) before you translate into it. See `docs/agents/coding-standards.md` (介面文字).
 - PR titles and descriptions are in Traditional Chinese; keep identifiers, commands, and file names as they are.
 
 ## Checks
@@ -30,7 +31,7 @@ First-time setup: `pnpm install`, then `pnpm exec playwright install chromium fi
 
 - Features and bug fixes start with a failing test (TDD). Watch new browser tests fail with `KUSHI_EXPECT_RED=1`: a missing element then fails after 1 second instead of 15. Never set it for any other run. See `docs/agents/testing.md`.
 - Failures are either expected errors, carried in the return type, or defects, raised with `panic`.
-- The repo is a pnpm workspace: `packages/core` (`@kushi/core`: `lib`, `core`, `editor/core`, `sync`; no DOM), `apps/web` (the app: `editor/view`, `adapters`, `app`, static files, Vite config), `apps/server`. A package imports only what its `package.json` lists; the server never depends on React or `editor/view`. See `docs/agents/coding-standards.md` (套件).
+- The repo is a pnpm workspace: `packages/core` (`@kushi/core`: `lib`, `core`, `editor/core`, `sync`; no DOM), `apps/web` (the app: `lib`, `editor/view`, `adapters`, `app`, static files, Vite config), `apps/server`. A package imports only what its `package.json` lists; the server never depends on React or `editor/view`. See `docs/agents/coding-standards.md` (套件).
 - Each package's `src/` is layered and imports only point down: `lib` → `core` → `editor/core` → `sync` → `editor/view` → `adapters` → `app`.
 - Before you implement an issue or a spec (the `build-ticket` and `build-spec` skills, or a plain request), claim it: assign it to yourself before you explore or write anything, and stop if someone else already has it. Another agent picks up issues on its own. See `docs/agents/issue-tracker.md` (Claiming an issue before implementing it).
 - A standalone issue is one branch and one PR; a spec is one PR for the whole spec (next bullet). Keep PRs small; when one grows, say why in its description. The owner merges PRs.
@@ -39,6 +40,7 @@ First-time setup: `pnpm install`, then `pnpm exec playwright install chromium fi
 ## Which doc to read when
 
 - Before writing or changing code → `docs/agents/coding-standards.md`
+- Adding or changing text the interface shows → `docs/agents/coding-standards.md` (介面文字) and the guide of each language
 - A function can fail, or you wrap an external API → `docs/agents/errors.md`
 - Writing tests → `docs/agents/testing.md`
 - A test fails only sometimes, or only in CI → `docs/agents/testing.md` (測試偶爾失敗): CI retries and records it on a `flaky` issue; one you meet locally while working on something else goes there with `pnpm flaky:observe`, without digging; when fixing it is your task, first look for other `flaky` issues with the same cause, then 15 minutes to reproduce it, then add diagnostics; after two rounds pointing at the test environment, test it another way

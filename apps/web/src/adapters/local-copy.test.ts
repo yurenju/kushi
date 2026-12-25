@@ -45,6 +45,7 @@ import {
   writeSent,
 } from "./local-copy-folder.ts";
 import { type RemoteStatus, StopSyncFailed } from "./remote-vault.ts";
+import { copyMark } from "@kushi/core/core/saving/copy-mark-testing.ts";
 
 const SCRATCH = "local-copy-adapter-tests";
 
@@ -74,6 +75,7 @@ const open = (
   options: Partial<LocalCopyOptions> = {},
 ) =>
   localCopyAdapter({
+    copyMark,
     name: "日記本",
     vaultId: "vault-1",
     folder,

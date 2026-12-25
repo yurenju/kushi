@@ -1,7 +1,10 @@
-import { unreachable } from "@kushi/core/lib/result/index.ts";
-import { tooLargeLabel, type UnsyncedFile, type UnsyncedReason } from "@kushi/core/sync/index.ts";
+import { match, unreachable } from "@kushi/core/lib/result/index.ts";
+import { type UnsyncedFile, type UnsyncedReason } from "@kushi/core/sync/index.ts";
 import { LARGE_BATCH, type Progress } from "../../adapters/remote-vault.ts";
 import type { RemoteView } from "../vault/remote-status.ts";
+import { tooLargeLabel } from "../size-text.ts";
+import { syncStatusMessages } from "./sync-status.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /**
  * Where a remote vault's sync stands, as the top bar's sync status shows it
@@ -50,8 +53,8 @@ export type SyncState =
 
 /** How far an import into the vault has come (匯入中). */
 export type ImportProgress = {
-  /** What was dropped, as the details name it: `「aaa」`, or `「aaa」等 3 項`. */
-  readonly source: string;
+  /** What was dropped: `count` files and folders, the first called `name`. */
+  readonly source: { readonly name: string; readonly count: number };
   /** How many files are written or given up on, of `total`. */
   readonly done: number;
   readonly total: number;
@@ -60,6 +63,9 @@ export type ImportProgress = {
 /** How far `progress` has come, in whole percent, 100 only once every file is done. */
 export const percentOf = (progress: { readonly done: number; readonly total: number }): number =>
   progress.total === 0 ? 0 : Math.floor((progress.done / progress.total) * 100);
+
+const percentText = (progress: { readonly done: number; readonly total: number }): string =>
+  t.number(percentOf(progress) / 100, { style: "percent" });
 
 /** How a state shows: quiet ones fade with the top bar, `warn` ones stay while immersed. */
 export type SyncTone = "quiet" | "warn";
@@ -108,21 +114,27 @@ export const syncStateOf = (remote: RemoteView, importing?: ImportProgress): Syn
 export const syncLabel = (state: SyncState): string => {
   switch (state._tag) {
     case "Synced":
-      return "已同步";
+      return t(syncStatusMessages.synced);
     case "Syncing":
-      return state.transfer === undefined ? "同步中" : `同步中 ${percentOf(state.transfer)}%`;
+      return state.transfer === undefined
+        ? t(syncStatusMessages.syncing)
+        : t(syncStatusMessages.syncingSoFar, { percent: percentText(state.transfer) });
     case "Downloading":
-      return `${state.up === true ? "上傳中" : "下載中"} ${percentOf(state)}%`;
+      return t(state.up === true ? syncStatusMessages.uploading : syncStatusMessages.downloading, {
+        percent: percentText(state),
+      });
     case "Importing":
-      return `匯入中 ${percentOf(state)}%`;
+      return t(syncStatusMessages.importing, { percent: percentText(state) });
     case "Offline":
-      return state.pending === 0 ? "離線" : `離線 · ${state.pending} 筆待送`;
+      return state.pending === 0
+        ? t(syncStatusMessages.offline)
+        : t(syncStatusMessages.offlinePending, { count: state.pending });
     case "NeedsPermission":
-      return "同步暫停：需要許可";
+      return t(syncStatusMessages.needsPermission);
     case "Unsynced":
-      return `已同步 · ${state.files.length} 個檔案沒同步`;
+      return t(syncStatusMessages.unsynced, { count: state.files.length });
     case "SyncFailed":
-      return `${state.failed} 個檔案同步失敗`;
+      return t(syncStatusMessages.failed, { count: state.failed });
     default:
       return unreachable(state);
   }
@@ -149,24 +161,40 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** How long ago `then` was, at `now`: 剛剛, 〈n〉 分鐘前, 〈n〉 小時前, 〈n〉 天前. */
-export const agoLabel = (then: Date, now: Date): string => {
+/** How long it is, in whole units of the largest it fills. */
+export type Since =
+  | { readonly _tag: "JustNow" }
+  | { readonly _tag: "Minutes" | "Hours" | "Days"; readonly count: number };
+
+/** How long ago `then` was, at `now`; just now within a minute. */
+export const timeSince = (then: Date, now: Date): Since => {
   const elapsed = now.getTime() - then.getTime();
-  if (elapsed < MINUTE) return "剛剛";
-  if (elapsed < HOUR) return `${Math.floor(elapsed / MINUTE)} 分鐘前`;
-  if (elapsed < DAY) return `${Math.floor(elapsed / HOUR)} 小時前`;
-  return `${Math.floor(elapsed / DAY)} 天前`;
+  if (elapsed < MINUTE) return { _tag: "JustNow" };
+  if (elapsed < HOUR) return { _tag: "Minutes", count: Math.floor(elapsed / MINUTE) };
+  if (elapsed < DAY) return { _tag: "Hours", count: Math.floor(elapsed / HOUR) };
+  return { _tag: "Days", count: Math.floor(elapsed / DAY) };
 };
 
-/** How long until `at`, from `now`, as the reason says it: 〈n〉 秒後, 〈n〉 分鐘後. */
-const untilLabel = (at: Date, now: Date): string => {
+/** How long ago `then` was, at `now`, in words (`timeSince`). */
+export const agoLabel = (then: Date, now: Date): string =>
+  match(timeSince(then, now), {
+    JustNow: () => t(syncStatusMessages.justNow),
+    Minutes: ({ count }) => t(syncStatusMessages.minutesAgo, { count }),
+    Hours: ({ count }) => t(syncStatusMessages.hoursAgo, { count }),
+    Days: ({ count }) => t(syncStatusMessages.daysAgo, { count }),
+  });
+
+/** Why the server's failure keeps a file from syncing, which it is tried again at `at`. */
+const serverFailedUntil = (at: Date, now: Date): string => {
   const seconds = Math.max(0, Math.ceil((at.getTime() - now.getTime()) / 1000));
-  return seconds < 60 ? `${seconds} 秒後` : `${Math.ceil(seconds / 60)} 分鐘後`;
+  return seconds < 60
+    ? t(syncStatusMessages.serverFailedSeconds, { count: seconds })
+    : t(syncStatusMessages.serverFailedMinutes, { count: Math.ceil(seconds / 60) });
 };
 
 /**
  * Why a file did not sync, as its row in the details says it; with `retry`,
- * when it is tried again (`at`) counted from `now`, else 稍後.
+ * when it is tried again (`at`) counted from `now`, else only that it is.
  */
 export const reasonLabel = (
   reason: UnsyncedReason,
@@ -177,10 +205,10 @@ export const reasonLabel = (
       return tooLargeLabel(reason.size, reason.limit);
     case "ServerFailed":
       return retry?.at === undefined
-        ? "伺服器出錯，稍後自動再試"
-        : `伺服器出錯，${untilLabel(retry.at, retry.now)}自動再試`;
+        ? t(syncStatusMessages.serverFailed)
+        : serverFailedUntil(retry.at, retry.now);
     case "ChangedElsewhere":
-      return "別的裝置改過，沒有刪除";
+      return t(syncStatusMessages.changedElsewhere);
     default:
       return unreachable(reason);
   }

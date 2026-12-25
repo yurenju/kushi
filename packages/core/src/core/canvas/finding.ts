@@ -13,8 +13,12 @@ export type Findable = {
   readonly name: string;
   /** The section of the note it shows, as its card has it after the name: ` › 章節`; "" when it shows it all. */
   readonly section: string;
-  /** Where it is, to tell it from others of its name; "" when there is nothing to say. */
-  readonly where: string;
+  /** The folder of its file, where files of the name are in more than one: `/` for the top. */
+  readonly folder?: string;
+  /** The name of the group a card lies in, when it has one. */
+  readonly group?: string;
+  /** Which it is from the top, from 1 on, where all that leaves several alike. */
+  readonly nth?: number;
 };
 
 /** The most listed at once. */
@@ -62,9 +66,8 @@ const inOrder = (a: Named, b: Named): number =>
   a.node.rect.x - b.node.rect.x;
 
 /**
- * All that can be found on `canvas`. It says as `where` the folder, where
- * files of the name are in more than one; the group it lies in; and, when
- * that leaves several alike, which of them it is.
+ * All that can be found on `canvas`, each with what tells it from others of
+ * its name.
  */
 export const findablesIn = (canvas: Canvas): readonly Findable[] => {
   const named = namedIn(canvas).toSorted(inOrder);
@@ -76,26 +79,24 @@ export const findablesIn = (canvas: Canvas): readonly Findable[] => {
   }
   const groupOf = groupFinder(canvas);
   const found = named.map(({ node, name, section, folder }): Findable => {
-    const parts =
-      node.kind === "group"
-        ? ["群組"]
-        : [
-            (folders.get(matchKey(name))?.size ?? 0) > 1 ? folder : "",
-            groupOf(node.rect)?.label.trim() ?? "",
-          ];
-    const where = parts.filter((each) => each !== "").join(" · ");
-    const kind = node.kind === "file" && isNote(node.file) ? "note" : node.kind;
-    return { id: node.id, kind, name, section, where };
+    const { id } = node;
+    if (node.kind === "group") return { id, kind: "group", name, section };
+    const group = groupOf(node.rect)?.label.trim() ?? "";
+    return {
+      id,
+      kind: isNote(node.file) ? "note" : "file",
+      name,
+      section,
+      ...((folders.get(matchKey(name))?.size ?? 0) > 1 ? { folder } : {}),
+      ...(group === "" ? {} : { group }),
+    };
   });
-  const alike = Map.groupBy(found, ({ kind, name, section, where }) =>
-    JSON.stringify([kind, name, section, where]),
-  );
+  const saidOf = ({ kind, name, section, folder, group }: Findable) =>
+    JSON.stringify([kind, name, section, folder, group]);
+  const alike = Map.groupBy(found, saidOf);
   return found.map((each) => {
-    const { id, kind, name, section, where } = each;
-    const same = alike.get(JSON.stringify([kind, name, section, where])) ?? [];
-    if (same.length < 2) return each;
-    const which = `第 ${same.findIndex((other) => other.id === id) + 1} ${kind === "group" ? "個" : "張"}`;
-    return { ...each, where: where === "" ? which : `${where} · ${which}` };
+    const same = alike.get(saidOf(each)) ?? [];
+    return same.length < 2 ? each : { ...each, nth: same.indexOf(each) + 1 };
   });
 };
 

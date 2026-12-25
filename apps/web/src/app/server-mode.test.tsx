@@ -4,6 +4,7 @@ import { fakeKushiServer, type FakeKushiServer } from "../adapters/fake-kushi-se
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { type SettingStore, withKushiServer } from "../adapters/kushi-server-source.ts";
 import type { VaultSource } from "../adapters/vault-source.ts";
+import { showIn } from "../lib/i18n/testing.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
@@ -19,6 +20,7 @@ import {
   untilShown,
 } from "./testing.tsx";
 import { storedIn, storedTask, tasksFileText, taskTitles } from "./tasks/testing.ts";
+import { copyMark } from "./vault/file-names.ts";
 
 /**
  * Each device's local cache, an IndexedDB database of its own, by the
@@ -78,6 +80,7 @@ const visit = (
   } = {},
 ): VaultSource =>
   withKushiServer(fakeVaultSource({}), {
+    copyMark,
     appOrigin: APP_ORIGIN,
     fetch:
       options.requests === undefined ? server.fetch : loggingFetch(server.fetch, options.requests),
@@ -212,6 +215,15 @@ describe("signing in to a Kushi server", () => {
     const source = visit(server, settings, { callback: server.approve(redirects[0] ?? "") });
     const starts = await Promise.all([source.start(), source.start()]);
     expect(starts.map((start) => start._tag)).toEqual(["Ready", "Ready"]);
+  });
+
+  test("the server's sign-in page is asked for in the interface's language", async () => {
+    await showIn("ja");
+    const server = fakeKushiServer({ vaults: diary });
+    const redirects: string[] = [];
+    const source = visit(server, memorySettings(), { redirects });
+    await source.server?.signIn(server.origin);
+    expect(redirects.map((url) => new URL(url).searchParams.get("ui_locales"))).toEqual(["ja"]);
   });
 
   test("the next visit comes back to the same vault without signing in again", async () => {
@@ -533,6 +545,7 @@ describe("creating an integration key from the file tree", () => {
       vault: "vault-1",
       reach: "file",
       path: "日記/b.md",
+      ui_locales: "zh-Hant",
     });
   });
 
@@ -547,6 +560,7 @@ describe("creating an integration key from the file tree", () => {
       vault: "vault-1",
       reach: "folder",
       path: "日記",
+      ui_locales: "zh-Hant",
     });
   });
 

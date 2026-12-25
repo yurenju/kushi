@@ -2,6 +2,9 @@ import { describe, expect, test } from "vitest";
 import { notePath } from "../vault/vault-contract.ts";
 import { type ImportInput, planImport, type SourceEntry } from "./import-plan.ts";
 
+/** What the app has a copy made by importing called, in Chinese. */
+const importMark = (when: string) => `（匯入 ${when}）`;
+
 /** 17 December, 15:02, in local time. */
 const at = new Date(2026, 11, 17, 15, 2);
 
@@ -21,6 +24,7 @@ const input = (overrides: Partial<ImportInput>): ImportInput => ({
   existing: new Map(),
   identical: new Set(),
   at,
+  copyMark: importMark,
   ...overrides,
 });
 

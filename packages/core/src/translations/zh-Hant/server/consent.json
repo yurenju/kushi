@@ -1,0 +1,90 @@
+{
+  "title": {
+    "from": "Authorize {client}",
+    "text": "授權 {client}"
+  },
+  "heading": {
+    "from": "Let {client} use your vaults?",
+    "text": "讓 {client} 使用你的筆記庫？"
+  },
+  "from": {
+    "from": "Provided by <strong>{domain}</strong>. Once you authorize it, access is sent to <strong>{host}</strong>.",
+    "text": "由 <strong>{domain}</strong> 提供。授權之後，存取權會送到 <strong>{host}</strong>。"
+  },
+  "fromNowhere": {
+    "from": "This app registered itself, and its name has not been verified. Once you authorize it, access is sent to <strong>{host}</strong>.",
+    "text": "這個 app 自己註冊，名稱沒有經過驗證。授權之後，存取權會送到 <strong>{host}</strong>。"
+  },
+  "loopback": {
+    "from": "Access goes to a program on your computer. Continue only if you just started signing in from that program.",
+    "text": "存取權會送到你電腦上的程式。只有在你剛剛從那個程式開始登入時才繼續。"
+  },
+  "vaults": {
+    "from": "Vaults",
+    "text": "筆記庫"
+  },
+  "allVaults": {
+    "from": "All vaults, including ones created later",
+    "text": "全部筆記庫，包括之後建立的"
+  },
+  "chosenVaults": {
+    "from": "Only the vaults selected here",
+    "text": "只有勾選的筆記庫"
+  },
+  "access": {
+    "from": "Permission",
+    "text": "權限"
+  },
+  "write": {
+    "from": "Read and write",
+    "text": "讀寫"
+  },
+  "read": {
+    "from": "Read-only",
+    "text": "唯讀"
+  },
+  "allow": {
+    "from": "Allow",
+    "text": "允許"
+  },
+  "deny": {
+    "from": "Deny",
+    "text": "拒絕"
+  },
+  "failedTitle": {
+    "from": "Can’t authorize",
+    "text": "無法授權"
+  },
+  "invalidRequest": {
+    "from": "There is a problem with this authorization request: {reason}",
+    "text": "這個授權要求有問題：{reason}"
+  },
+  "unknownClient": {
+    "from": "Can’t read this app’s description, so there is no way to tell who it is. Try again later.",
+    "text": "讀不到這個 app 的描述檔，無法確認它是誰。請稍後再試。"
+  },
+  "expiredTitle": {
+    "from": "This page has expired",
+    "text": "授權頁已經失效"
+  },
+  "expired": {
+    "from": "This page was already used, is more than ten minutes old, or was not opened in this browser. Go back to the app and sign in again.",
+    "text": "這一頁已經用過、超過十分鐘，或不是在這個瀏覽器打開的。請回到 app 重新登入。"
+  },
+  "unreadableTitle": {
+    "from": "Can’t read this answer",
+    "text": "看不懂這個回答"
+  },
+  "unreadable": {
+    "from": "What this page sent back is not a form. Go back to the app and sign in again.",
+    "text": "授權頁送回來的不是表單。請回到 app 重新登入一次。"
+  },
+  "noVaultTitle": {
+    "from": "No vault selected",
+    "text": "沒有選擇筆記庫"
+  },
+  "noVault": {
+    "from": "Select at least one vault. Go back to the app and sign in again.",
+    "text": "請至少勾選一個筆記庫，再回到 app 重新登入一次。"
+  }
+}

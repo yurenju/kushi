@@ -46,6 +46,8 @@ import { useRecorder } from "./recording.ts";
 import { useSaving } from "./saving-context.ts";
 import { useCapabilities, useVault } from "./vault-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
+import { deletingMessages } from "./deleting.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** Where the open vault puts what is deleted (垃圾桶), and how the screen says it. */
 export type Trash = {
@@ -56,15 +58,15 @@ export type Trash = {
   readonly putFile: (path: NotePath, operation?: DiagnosticId) => AsyncResult<void, TrashFileError>;
   /** What the dialog says will happen. */
   readonly explanation: string;
-  /** What the notice says was done, after 已把「〈名稱〉」. */
-  readonly done: string;
+  /** What the notice says once it is done. */
+  readonly done: (name: string) => string;
 };
 
 /** The trash of a vault in a folder on this computer: its `.trash/`, as Obsidian has it. */
 const folderTrash = (vault: Vault): Trash => ({
   putFile: (path) => moveToTrash(vault, path),
-  explanation: "會移到筆記庫的 .trash 目錄。",
-  done: "移到 .trash",
+  explanation: t(deletingMessages.toVaultTrash),
+  done: (name) => t(deletingMessages.inVaultTrash, { name }),
 });
 
 /** How many times a file is put in the server's trash when it keeps changing elsewhere in between. */
@@ -87,8 +89,8 @@ const serverTrash = (vault: Vault, trashFile: ExtendedCapabilities["trashFile"])
       }),
     );
   },
-  explanation: "會移到垃圾桶，30 天內可以還原。",
-  done: "移到垃圾桶",
+  explanation: t(deletingMessages.toTrash),
+  done: (name) => t(deletingMessages.inTrash, { name }),
 });
 
 /**
@@ -255,6 +257,24 @@ const recordedAs = (error: DeleteFileError | DeleteFolderError) => {
 /** What the file tree deletes: the file or the folder at `path`. */
 export type DeleteTarget = { readonly kind: "file" | "folder"; readonly path: NotePath };
 
+/** Why the folder called `name` was not deleted, or not all of it. */
+const folderText = (name: string, { partly, failed: at, error }: FolderNotDeleted): string => {
+  const failed = shownName(at);
+  return match(error, {
+    ChangedOutside: () =>
+      t(partly ? deletingMessages.partlyChanging : deletingMessages.folderChanging, {
+        name,
+        failed,
+      }),
+    NotSaved: () =>
+      t(partly ? deletingMessages.partlyUnsaved : deletingMessages.folderUnsaved, { name, failed }),
+    VaultAccessFailed: () =>
+      t(partly ? deletingMessages.partlyFailed : deletingMessages.folderFailed, { name, failed }),
+    FolderNotEmpty: () =>
+      t(partly ? deletingMessages.partlyNotEmpty : deletingMessages.folderNotEmpty, { name }),
+  });
+};
+
 /** Says why `target` was not deleted, or not all of it; it stays until closed. */
 const showNotDeleted = (
   notices: Notices,
@@ -263,19 +283,11 @@ const showNotDeleted = (
 ) => {
   const name = kind === "folder" ? nameOf(path) : shownName(path);
   const text = match(error, {
-    FileNotFound: (): string => `「${name}」已經不在原來的位置，沒有刪除。`,
-    ChangedOutside: () => `「${name}」一直在別的地方被改，沒有刪除。`,
-    NotSaved: () => `「${name}」還有沒存進去的修改，沒有刪除。`,
-    VaultAccessFailed: () => `「${name}」沒有刪除。`,
-    FolderNotDeleted: ({ partly, failed, error: cause }) => {
-      const why = match(cause, {
-        ChangedOutside: (): string => `「${shownName(failed)}」一直在別的地方被改`,
-        NotSaved: () => `「${shownName(failed)}」還有沒存進去的修改`,
-        VaultAccessFailed: () => `「${shownName(failed)}」刪不掉`,
-        FolderNotEmpty: () => "裡面還有 Kushi 沒列出或剛放進去的檔案",
-      });
-      return `「${name}」${partly ? "只刪了一部分" : "沒有刪除"}：${why}。`;
-    },
+    FileNotFound: (): string => t(deletingMessages.gone, { name }),
+    ChangedOutside: () => t(deletingMessages.changing, { name }),
+    NotSaved: () => t(deletingMessages.unsaved, { name }),
+    VaultAccessFailed: () => t(deletingMessages.failed, { name }),
+    FolderNotDeleted: (stopped) => folderText(name, stopped),
   });
   showClosableWarning(notices, `not-deleted:${path}`, text);
 };
@@ -356,7 +368,7 @@ export const useDeleteEntry = (): ((
         notices.show({
           key: `deleted:${path}`,
           tone: "info",
-          text: `已把「${kind === "folder" ? nameOf(path) : shownName(path)}」${trash.done}。`,
+          text: trash.done(kind === "folder" ? nameOf(path) : shownName(path)),
         });
       },
       Err: ({ error }) => showNotDeleted(notices, target, error),

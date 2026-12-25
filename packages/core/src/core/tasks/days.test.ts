@@ -1,14 +1,13 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   dayAway,
-  dayLabel,
-  fullDay,
+  dayToSay,
   isDay,
+  isYearAway,
   localDay,
-  monthAndDay,
+  momentOfDay,
   nextMidnight,
   quickDays,
-  weekdayOf,
 } from "./days.ts";
 
 test("a day is a date in the calendar", () => {
@@ -23,28 +22,32 @@ test("the local day of a moment is the date on this device's calendar", () => {
   expect(localDay(new Date(2027, 0, 5, 23, 59))).toBe("2027-01-05");
 });
 
+const DATE = { withWeekday: false, overdue: false };
+
 test.each([
-  ["2026-12-23", "今天"],
-  ["2026-12-24", "明天"],
-  ["2026-12-21", "12/21 過期"],
-  ["2026-12-28", "12/28 週一"],
-  ["2027-01-03", "1/3 週日"],
-  // A year or more away, the date alone would be taken for the nearer one.
-  ["2027-12-23", "2027/12/23 週四"],
-  ["2025-12-20", "2025/12/20 過期"],
-])("an open task on %s reads %s", (day, label) => {
-  expect(dayLabel(day, "2026-12-23", "open")).toBe(label);
+  ["2026-12-23", "today"],
+  ["2026-12-24", "tomorrow"],
+  ["2026-12-21", { ...DATE, overdue: true }],
+  ["2026-12-28", { ...DATE, withWeekday: true }],
+])("what an open task on %s says of its day", (day, said) => {
+  expect(dayToSay(day, "2026-12-23", "open")).toEqual(said);
+});
+
+test("a day is a year away from 365 days on, either way", () => {
+  const away = (day: string) => isYearAway(day, "2026-12-23");
+  expect(["2027-12-22", "2025-12-24", "2026-12-23"].some(away)).toBe(false);
+  expect(["2027-12-23", "2025-12-23"].every(away)).toBe(true);
 });
 
 test("tomorrow is found across a month and a year", () => {
-  expect(dayLabel("2027-01-01", "2026-12-31", "open")).toBe("明天");
-  expect(dayLabel("2026-03-01", "2026-02-28", "open")).toBe("明天");
+  expect(dayToSay("2027-01-01", "2026-12-31", "open")).toBe("tomorrow");
+  expect(dayToSay("2026-03-01", "2026-02-28", "open")).toBe("tomorrow");
 });
 
 test("a finished task is never overdue", () => {
-  expect(dayLabel("2026-12-21", "2026-12-23", "done")).toBe("12/21");
-  expect(dayLabel("2026-12-26", "2026-12-23", "cancelled")).toBe("12/26");
-  expect(dayLabel("2026-12-23", "2026-12-23", "done")).toBe("今天");
+  expect(dayToSay("2026-12-21", "2026-12-23", "done")).toEqual(DATE);
+  expect(dayToSay("2026-12-26", "2026-12-23", "cancelled")).toEqual(DATE);
+  expect(dayToSay("2026-12-23", "2026-12-23", "done")).toBe("today");
 });
 
 describe("the days offered at once", () => {
@@ -61,15 +64,15 @@ describe("the days offered at once", () => {
     ["the day before a leap day", "2028-02-28", ["2028-02-28", "2028-02-29", "2028-03-06"]],
   ])("on %s", (_, today, days) => {
     expect(quickDays(today)).toEqual([
-      { name: "今天", day: days[0] },
-      { name: "明天", day: days[1] },
-      { name: "下週一", day: days[2] },
+      { name: "today", day: days[0] },
+      { name: "tomorrow", day: days[1] },
+      { name: "nextMonday", day: days[2] },
     ]);
   });
 });
 
-test("the month and day of a day, as a menu shows them", () => {
-  expect(["2026-12-23", "2027-01-04"].map(monthAndDay)).toEqual(["12/23", "1/4"]);
+test("the date of a day is the calendar's, wherever the device is, when read in UTC", () => {
+  expect(momentOfDay("2028-02-29").toISOString()).toBe("2028-02-29T00:00:00.000Z");
 });
 
 describe("the next day begins at the next local midnight", () => {
@@ -96,14 +99,6 @@ describe("the next day begins at the next local midnight", () => {
   });
 });
 
-test("the day of the week is the calendar's, wherever the device is", () => {
-  expect(["2026-12-23", "2026-12-27", "2028-02-29"].map(weekdayOf)).toEqual([
-    "週三",
-    "週日",
-    "週二",
-  ]);
-});
-
 test.each([
   ["2026-12-23", 1, "2026-12-24"],
   ["2026-12-31", 1, "2027-01-01"],
@@ -115,11 +110,4 @@ test.each([
   ["0000-01-01", -1, undefined],
 ])("from %s, %i days away is %s", (day, count, expected) => {
   expect(dayAway(day, count)).toBe(expected);
-});
-
-test("a day in full, as it is read out", () => {
-  expect(["2026-12-23", "2027-01-03"].map(fullDay)).toEqual([
-    "2026 年 12 月 23 日 週三",
-    "2027 年 1 月 3 日 週日",
-  ]);
 });

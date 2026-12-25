@@ -18,6 +18,8 @@ import type { TaskListProps } from "./task-row.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
 import { continueTyping, taskTitleId, typingProps } from "./task-title.tsx";
 import { TasksOffNotice } from "./tasks-off-notice.tsx";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 type EditTaskProps = {
   readonly task: Task;
@@ -106,13 +108,13 @@ export const EditTaskSheet = (
   return (
     <>
       <BottomSheet
-        label="編輯任務"
+        label={t(tasksMessages.editTask)}
         title={
           parent === undefined ? undefined : (
             <button
               type="button"
               className="task-sheet-up"
-              aria-label={`退回「${parent.title}」`}
+              aria-label={t(tasksMessages.backTo, { title: parent.title })}
               onClick={goUp}
             >
               <BackIcon />
@@ -246,7 +248,7 @@ const EditTask = (
       <textarea
         ref={box}
         className="text-field edit-task-title"
-        aria-label="任務的標題"
+        aria-label={t(tasksMessages.titleBox)}
         aria-describedby={off === undefined ? undefined : reasonId}
         rows={1}
         defaultValue={task.title}
@@ -301,7 +303,7 @@ const EditTask = (
       {off === undefined ? (
         <div className="edit-task-actions">
           <MenuList
-            label="這個任務的動作"
+            label={t(tasksMessages.actionsOf)}
             groups={taskActions(task, {
               onSetStatus: (status) =>
                 chooseAndGoUp((now) => rows.onSetStatus?.(now, status, props.aboveId ?? within)),

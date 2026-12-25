@@ -1,5 +1,8 @@
 import { flushSync } from "react-dom";
 import type { Notices } from "../notice/notices.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 /**
  * Says `text`, what was done to the task `title`, and offers 復原:
@@ -35,12 +38,12 @@ export const sayWithUndo = (
     notices.show({
       key,
       tone: "warn",
-      text: `「${title}」沒有復原，任務現在不能修改。`,
+      text: t(tasksMessages.notUndone, { title }),
       actions: [
-        { label: "再試一次", run: undo },
-        { label: "關閉", run: () => notices.dismiss(key) },
+        { label: t(commonMessages.tryAgain), run: undo },
+        { label: t(commonMessages.close), run: () => notices.dismiss(key) },
       ],
     });
   };
-  notices.show({ key, tone: "info", text, actions: [{ label: "復原", run: undo }] });
+  notices.show({ key, tone: "info", text, actions: [{ label: t(tasksMessages.undo), run: undo }] });
 };

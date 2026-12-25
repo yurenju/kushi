@@ -3,6 +3,9 @@ import { type NotePath, withoutNoteExtension } from "@kushi/core/core/vault/inde
 import { DialogWarning, useModalDialog } from "../shell/dialog.tsx";
 import type { DeleteQuestion } from "./delete-question.ts";
 import { useLinkCheck } from "./link-check.ts";
+import { commonMessages } from "../common.messages.ts";
+import { deletingMessages } from "./deleting.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** How many of the notes linking there are listed; the rest are counted. */
 const LISTED_NOTES = 5;
@@ -30,7 +33,7 @@ const LinkedFrom = (props: { readonly says: string; readonly notes: readonly Not
         <li key={path}>{withoutNoteExtension(path)}</li>
       ))}
       {props.notes.length > LISTED_NOTES && (
-        <li>{`還有 ${props.notes.length - LISTED_NOTES} 篇`}</li>
+        <li>{t(deletingMessages.moreNotes, { count: props.notes.length - LISTED_NOTES })}</li>
       )}
     </ul>
   </DialogWarning>
@@ -47,7 +50,7 @@ const CheckResult = (props: {
     <>
       {notes.length > 0 && <LinkedFrom says={question.linkedFrom(notes.length)} notes={notes} />}
       {unread > 0 && (
-        <p className="delete-dialog-unread">{`有 ${unread} 篇筆記讀不到，沒有檢查。`}</p>
+        <p className="delete-dialog-unread">{t(deletingMessages.unread, { count: unread })}</p>
       )}
       {notes.length === 0 && unread === 0 && (
         <span className="visually-hidden">{question.notLinked}</span>
@@ -85,14 +88,14 @@ export const DeleteDialog = (props: DeleteDialogProps) => {
       </p>
       <div role="status" id={`${ids}-links`} className="delete-dialog-links">
         {checking ? (
-          <p className="delete-dialog-checking">正在檢查連結…</p>
+          <p className="delete-dialog-checking">{t(deletingMessages.checking)}</p>
         ) : (
           <CheckResult question={props.question} notes={check.notes} unread={check.unread} />
         )}
       </div>
       <div className="dialog-actions">
         <button type="button" className="button" onClick={() => end(props.onCancel)}>
-          取消
+          {t(commonMessages.cancel)}
         </button>
         <button
           type="button"
@@ -100,7 +103,7 @@ export const DeleteDialog = (props: DeleteDialogProps) => {
           disabled={checking}
           onClick={() => end(props.onDelete)}
         >
-          刪除
+          {t(deletingMessages.delete)}
         </button>
       </div>
     </dialog>

@@ -1,5 +1,6 @@
 import { useId, useSyncExternalStore } from "react";
 import { nfc } from "@kushi/core/core/vault/index.ts";
+import { rich, t } from "../../lib/i18n/index.ts";
 import { FolderIcon } from "../icons.tsx";
 import { useToday } from "../tasks/use-today.ts";
 import { useDailyNotePlace } from "../vault/daily-note-place.ts";
@@ -7,6 +8,7 @@ import { useSaving } from "../vault/saving-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { PathSetting } from "./path-setting.tsx";
 import { Row, Section } from "./setting-rows.tsx";
+import { settingsMessages } from "./settings.messages.ts";
 import { SubfolderChoices } from "./subfolder-choices.tsx";
 import { TemplateRow } from "./template-row.tsx";
 import { DailyNotesFolderDialog } from "./daily-notes-folder-dialog.tsx";
@@ -37,21 +39,19 @@ export const DailyNotesSection = () => {
       : undefined;
   const reason = off === undefined ? undefined : offReason(off);
   return (
-    <Section name="每日筆記" description="跟著筆記庫，每台裝置都一樣。">
+    <Section name={t(settingsMessages.dailyNotes)} description={t(settingsMessages.goesWithVault)}>
       <Row
-        name="目錄"
+        name={t(settingsMessages.dailyFolder)}
         nameId={`${ids}-name`}
-        description="新的每日筆記放在這裡。底下每一層裡，檔名是日期（2026-12-23.md）的舊筆記也都認得。"
+        description={t(settingsMessages.dailyFolderAbout, { example: "2026-12-23.md" })}
       >
         <PathSetting
           nameId={`${ids}-name`}
           icon={<FolderIcon />}
-          value={folder ?? "還沒選"}
+          value={folder ?? t(settingsMessages.notChosen)}
           isSet={folder !== undefined}
           missing={
-            missing === undefined
-              ? undefined
-              : `找不到「${missing}」，可能被搬走或刪掉了。重新選一個，或把它放回來。`
+            missing === undefined ? undefined : t(settingsMessages.folderGone, { folder: missing })
           }
           unreadable={
             reason === undefined
@@ -63,14 +63,14 @@ export const DailyNotesSection = () => {
                 }
           }
           dialog={DailyNotesFolderDialog}
-          letGo="不用每日筆記"
+          letGo={t(settingsMessages.noDailyNotes)}
           onLetGo={() => void settings.setDailyNotesFolder(undefined)}
         />
       </Row>
       <Row
-        name="子目錄"
+        name={t(settingsMessages.subfolders)}
         nameId={`${ids}-subfolders`}
-        description="只影響之後新建的筆記，已經有的不會搬動。"
+        description={t(settingsMessages.subfoldersAbout)}
       >
         <SubfolderChoices
           labelledBy={`${ids}-subfolders`}
@@ -84,8 +84,10 @@ export const DailyNotesSection = () => {
       <TemplateRow />
       {(place._tag === "There" || place._tag === "NotMade") && (
         <p className="settings-outcome">
-          {place._tag === "There" ? "今天的筆記在 " : "今天的筆記會是 "}
-          <strong>{place.path}</strong>
+          {rich(
+            place._tag === "There" ? settingsMessages.todayIsAt : settingsMessages.todayWillBeAt,
+            { path: <strong>{place.path}</strong> },
+          )}
         </p>
       )}
     </Section>

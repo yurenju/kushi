@@ -1,0 +1,58 @@
+{
+  "newName": {
+    "from": "New name",
+    "text": "新しい名前"
+  },
+  "noteName": {
+    "from": "Note name",
+    "text": "ノート名"
+  },
+  "blank": {
+    "from": "A name can’t be blank.",
+    "text": "名前を空にはできません。"
+  },
+  "slashes": {
+    "from": "A name can’t contain “/” or “\\”.",
+    "text": "名前に「/」と「\\」は使えません。"
+  },
+  "backslash": {
+    "from": "A name can’t contain “\\”.",
+    "text": "名前に「\\」は使えません。"
+  },
+  "dot": {
+    "from": "A name can’t start with “.”.",
+    "text": "名前の先頭に「.」は使えません。"
+  },
+  "takenHere": {
+    "from": "This folder already has “{name}”.",
+    "text": "このフォルダには「{name}」がすでにあります。"
+  },
+  "taken": {
+    "from": "“{name}” already exists.",
+    "text": "「{name}」はすでにあります。"
+  },
+  "notMade": {
+    "from": "“{name}” wasn’t created.",
+    "text": "「{name}」を作成できませんでした。"
+  },
+  "notMadeExists": {
+    "from": "“{name}” wasn’t created. A file with that name is already there.",
+    "text": "同じ名前のファイルがすでにあるため、「{name}」を作成できませんでした。"
+  },
+  "notMadeInFile": {
+    "from": "“{name}” wasn’t created. There is a file where its folder would go.",
+    "text": "フォルダの場所にファイルがあるため、「{name}」を作成できませんでした。"
+  },
+  "notMadeFolderGone": {
+    "from": "“{name}” wasn’t created. “{above}” is no longer where it was.",
+    "text": "「{above}」が元の場所にないため、「{name}」を作成できませんでした。"
+  },
+  "noFreeNoteName": {
+    "from": "Every name like “{name}” is taken, so no note was created.",
+    "text": "「{name}」の名前がすべて使われているため、ノートを作成できませんでした。"
+  },
+  "noFreeCanvasName": {
+    "from": "Every name like “{name}” is taken, so no canvas was created.",
+    "text": "「{name}」の名前がすべて使われているため、キャンバスを作成できませんでした。"
+  }
+}

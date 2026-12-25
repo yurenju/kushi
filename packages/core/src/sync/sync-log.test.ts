@@ -39,6 +39,7 @@ import {
   type SyncTrigger,
 } from "./sync-log.ts";
 import { type NeedsFullSync, syncFiles } from "./sync-files.ts";
+import { copyMark } from "../core/saving/copy-mark-testing.ts";
 
 const AT = new Date(2026, 11, 10, 9, 5);
 
@@ -75,6 +76,7 @@ const full = (
   run.begin({ scope: "full", triggers: [] });
   return run.until(
     syncMirror({
+      copyMark,
       local,
       remote,
       ...world.state,
@@ -241,7 +243,7 @@ describe("a full sync (完整同步)", () => {
     expect(events[0]).not.toHaveProperty("scope");
     run.begin({ scope: "full", triggers: ["push"], fullSyncReason: "manyChanges" });
     const { remote, state } = world;
-    await run.until(syncMirror({ local, remote, ...state, now: () => AT, run }));
+    await run.until(syncMirror({ copyMark, local, remote, ...state, now: () => AT, run }));
 
     expect(of("SyncStarted")).toHaveLength(1);
     expect(of("Sync")).toMatchObject([
@@ -719,6 +721,7 @@ const outcomeOf = async (
     if (scope === "full") {
       const progress: unknown[] = [];
       const rest = await syncMirror({
+        copyMark,
         local,
         remote,
         ...state,

@@ -38,6 +38,7 @@ import {
   unmountApps,
   untilShown,
 } from "./testing.tsx";
+import { copyMark } from "./vault/file-names.ts";
 
 const APP_ORIGIN = "https://app.kushi.test";
 const NAME = "獨特的檔名";
@@ -109,6 +110,7 @@ const newDevice = (server: FakeKushiServer) => {
   ) => {
     const { openVault, ...others } = { openVault: server.openVault, ...options };
     return withKushiServer(fakeVaultSource({}), {
+      copyMark,
       appOrigin: APP_ORIGIN,
       fetch,
       settings,
@@ -452,6 +454,7 @@ describe("the app's requests to the API", () => {
       lock: database,
     });
     const vaultSource = withKushiServer(fakeVaultSource({}), {
+      copyMark,
       appOrigin: APP_ORIGIN,
       fetch,
       settings,

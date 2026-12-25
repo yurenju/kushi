@@ -1,0 +1,146 @@
+{
+  "toggleSidebar": {
+    "from": "Toggle sidebar",
+    "text": "サイドバーの表示を切り替え"
+  },
+  "quickSwitcher": {
+    "from": "Quick switcher…",
+    "text": "クイックスイッチャー…"
+  },
+  "commandPalette": {
+    "from": "Command palette",
+    "text": "コマンドパレット"
+  },
+  "newNote": {
+    "from": "New note",
+    "text": "新規ノート"
+  },
+  "newCanvas": {
+    "from": "New canvas",
+    "text": "新規キャンバス"
+  },
+  "newTask": {
+    "from": "New task",
+    "text": "新規タスク"
+  },
+  "today": {
+    "from": "Today",
+    "text": "今日"
+  },
+  "tasks": {
+    "from": "Tasks",
+    "text": "タスク"
+  },
+  "offlineAccess": {
+    "from": "Offline access…",
+    "text": "オフラインアクセス…"
+  },
+  "activityLog": {
+    "from": "Activity log",
+    "text": "アクティビティログ"
+  },
+  "switchVault": {
+    "from": "Switch vault…",
+    "text": "保管庫を切り替え…"
+  },
+  "markProblem": {
+    "from": "Mark a problem…",
+    "text": "問題を記録…"
+  },
+  "settings": {
+    "from": "Settings",
+    "text": "設定"
+  },
+  "toggleTheme": {
+    "from": "Dark mode",
+    "text": "ダークモード"
+  },
+  "version": {
+    "from": "Version",
+    "text": "バージョン"
+  },
+  "renameNote": {
+    "from": "Rename",
+    "text": "名前を変更"
+  },
+  "moveNote": {
+    "from": "Move to…",
+    "text": "移動…"
+  },
+  "lineTask": {
+    "from": "Make a task or reschedule…",
+    "text": "タスクにする、日付を変更…"
+  },
+  "findCard": {
+    "from": "Canvas: find a card…",
+    "text": "キャンバス：カードを検索…"
+  },
+  "addNote": {
+    "from": "Canvas: add a note…",
+    "text": "キャンバス：ノートを追加…"
+  },
+  "addTextCard": {
+    "from": "Canvas: new text card",
+    "text": "キャンバス：新規テキストカード"
+  },
+  "addGroup": {
+    "from": "Canvas: new group",
+    "text": "キャンバス：新規グループ"
+  },
+  "connectSelected": {
+    "from": "Canvas: connect the two selected cards",
+    "text": "キャンバス：選択した 2 枚のカードをつなぐ"
+  },
+  "groupSelected": {
+    "from": "Canvas: group the selection",
+    "text": "キャンバス：選択項目をグループ化"
+  },
+  "selectionMenu": {
+    "from": "Canvas: open the menu of the selection",
+    "text": "キャンバス：選択項目のメニューを開く"
+  },
+  "print": {
+    "from": "Print…",
+    "text": "印刷…"
+  },
+  "showShortcuts": {
+    "from": "Keyboard shortcuts",
+    "text": "キーボードショートカット"
+  },
+  "undo": {
+    "from": "Undo",
+    "text": "元に戻す"
+  },
+  "redo": {
+    "from": "Redo",
+    "text": "やり直す"
+  },
+  "selectAll": {
+    "from": "Select all",
+    "text": "すべて選択"
+  },
+  "renameEntry": {
+    "from": "File tree: rename",
+    "text": "ファイルツリー：名前を変更"
+  },
+  "deleteEntry": {
+    "from": "File tree: delete",
+    "text": "ファイルツリー：削除"
+  },
+  "removeFromCanvas": {
+    "from": "Canvas: remove from the canvas",
+    "text": "キャンバス：キャンバスから外す"
+  },
+  "zoomIn": {
+    "from": "Canvas: zoom in",
+    "text": "キャンバス：拡大"
+  },
+  "zoomOut": {
+    "from": "Canvas: zoom out",
+    "text": "キャンバス：縮小"
+  },
+  "zoomToFit": {
+    "from": "Canvas: show all",
+    "text": "キャンバス：全体を表示"
+  }
+}

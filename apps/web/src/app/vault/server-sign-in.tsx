@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { ServerSignIn, ServerTrouble, SignInFailed } from "../../adapters/vault-source.ts";
 import { match, unreachable } from "@kushi/core/lib/result/index.ts";
+import { vaultListMessages } from "./vault-list.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** A server's address as people write it: its host, without the scheme. */
 export const hostOf = (server: string): string =>
@@ -10,15 +12,15 @@ export const hostOf = (server: string): string =>
 export const troubleText = (server: string, trouble: ServerTrouble | "invalidAddress"): string => {
   switch (trouble) {
     case "outdatedServer":
-      return `請更新你的 Kushi 伺服器：${hostOf(server)} 的版本比這個 Kushi 舊。`;
+      return t(vaultListMessages.outdatedServer, { server: hostOf(server) });
     case "outdatedApp":
-      return `${hostOf(server)} 的版本比這個 Kushi 新，請重新整理頁面更新 Kushi。`;
+      return t(vaultListMessages.outdatedApp, { server: hostOf(server) });
     case "unreachable":
-      return `連不上 Kushi 伺服器 ${hostOf(server)}。`;
+      return t(vaultListMessages.unreachable, { server: hostOf(server) });
     case "signedOut":
-      return `要繼續使用 ${hostOf(server)} 上的筆記庫，請重新登入。`;
+      return t(vaultListMessages.signedOut, { server: hostOf(server) });
     case "invalidAddress":
-      return "這不是伺服器的網址。";
+      return t(vaultListMessages.invalidAddress);
     default:
       return unreachable(trouble);
   }
@@ -66,7 +68,7 @@ export const ServerConnect = ({ server }: { readonly server: ServerSignIn }) => 
         void signIn();
       }}
     >
-      <label htmlFor={fieldId}>伺服器網址</label>
+      <label htmlFor={fieldId}>{t(vaultListMessages.address)}</label>
       <input
         id={fieldId}
         className="text-field"
@@ -79,7 +81,7 @@ export const ServerConnect = ({ server }: { readonly server: ServerSignIn }) => 
         onChange={(event) => setAddress(event.currentTarget.value)}
       />
       <button type="submit" className="button" disabled={busy}>
-        登入
+        {t(vaultListMessages.signIn)}
       </button>
       {problem !== undefined && (
         <p className="server-connect-problem" role="alert">
@@ -107,7 +109,7 @@ export const CreateServerVault = (props: {
         void props.onCreate(name.trim()).then((created) => setFailed(!created));
       }}
     >
-      <label htmlFor={fieldId}>筆記庫名稱</label>
+      <label htmlFor={fieldId}>{t(vaultListMessages.vaultName)}</label>
       <input
         id={fieldId}
         className="text-field"
@@ -117,11 +119,11 @@ export const CreateServerVault = (props: {
         onChange={(event) => setName(event.currentTarget.value)}
       />
       <button type="submit" className="button">
-        建立筆記庫
+        {t(vaultListMessages.create)}
       </button>
       {failed && (
         <p className="server-connect-problem" role="alert">
-          建立不了這個筆記庫，可能已經有同名的筆記庫。
+          {t(vaultListMessages.notCreated)}
         </p>
       )}
     </form>

@@ -20,7 +20,6 @@ import {
 } from "@kushi/core/core/vault/index.ts";
 import { match, unreachable } from "@kushi/core/lib/result/index.ts";
 import { failureOf, fileAt } from "@kushi/core/sync/diagnostics/index.ts";
-import { sizeLabel } from "@kushi/core/sync/index.ts";
 import { isOffline, remoteOf } from "../../adapters/remote-vault.ts";
 import { useNotices } from "../notice/notices.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
@@ -41,6 +40,9 @@ import { CanvasPane } from "./canvas-pane.tsx";
 import { type CanvasServices, type CanvasSession, openCanvasFile } from "./canvas-session.ts";
 import { canvasPlace, keepCanvasPlace } from "./canvas-places.ts";
 import "../styles/canvas.css";
+import { sizeLabel } from "../size-text.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { canvasMessages } from "./canvas.messages.ts";
 
 type Loaded =
   | { readonly _tag: "Loading" }
@@ -202,7 +204,7 @@ export const CanvasPage = (props: { readonly raw: string; readonly startup: Star
     };
   }, [vault, autosaves, moves, router, comingBack, recorder, startup, services, raw, named]);
 
-  if (named._tag === "Err") return <NotThere path={raw}>找不到白板</NotThere>;
+  if (named._tag === "Err") return <NotThere path={raw}>{t(canvasMessages.notFound)}</NotThere>;
   // The one of the address before, unless the file moved to this one.
   const isThis = of === raw || (loaded._tag === "Opened" && loaded.session.path() === named.value);
   if (!isThis) return null;
@@ -212,11 +214,11 @@ export const CanvasPage = (props: { readonly raw: string; readonly startup: Star
     case "Opened":
       return <OpenedCanvas path={named.value} raw={raw} session={loaded.session} />;
     case "NotFound":
-      return <NotThere path={raw}>找不到白板</NotThere>;
+      return <NotThere path={raw}>{t(canvasMessages.notFound)}</NotThere>;
     case "Unreadable":
       return (
-        <NoNote {...(loaded.offline ? { more: "離線時只能打開在這台裝置看過的白板。" } : {})}>
-          打不開這個白板。
+        <NoNote {...(loaded.offline ? { more: t(canvasMessages.notOpenedOffline) } : {})}>
+          {t(canvasMessages.notOpened)}
         </NoNote>
       );
     case "NotACanvas":
@@ -227,9 +229,7 @@ export const CanvasPage = (props: { readonly raw: string; readonly startup: Star
 };
 
 const NotACanvas = () => (
-  <NoNote more="檔案可能壞了，或是用 Kushi 還不認得的格式存的。Kushi 沒有改動這個檔案。">
-    讀不懂這個白板。
-  </NoNote>
+  <NoNote more={t(canvasMessages.notUnderstoodWhy)}>{t(canvasMessages.notUnderstood)}</NoNote>
 );
 
 const OpenedCanvas = (props: {
@@ -246,7 +246,7 @@ const OpenedCanvas = (props: {
     case "canvas":
       return <CanvasOnPage path={path} session={session} over={onlyLooks ? undefined : over} />;
     case "gone":
-      return <NotThere path={raw}>找不到白板</NotThere>;
+      return <NotThere path={raw}>{t(canvasMessages.notFound)}</NotThere>;
     case "unreadable":
       return <NotACanvas />;
     default:
@@ -315,7 +315,7 @@ const CanvasOnPage = (props: {
       </FindFileContext>
       {over !== undefined && (
         <p className="canvas-read-only" role="note">
-          {`這個白板超過 ${sizeLabel(over)} 的上限，只能看，不能編輯。`}
+          {t(canvasMessages.tooLargeToEdit, { limit: sizeLabel(over) })}
         </p>
       )}
     </div>

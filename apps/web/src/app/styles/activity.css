@@ -65,6 +65,10 @@
   }
 
   & ol {
+    /* As wide as the longest time, which is more in a language of 12 hours: 「12:45 AM」. */
+    display: grid;
+    grid-template-columns: minmax(3em, max-content) 1em minmax(0, 1fr);
+    column-gap: var(--space-2);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -73,8 +77,8 @@
 
 .activity-entry {
   display: grid;
-  grid-template-columns: 3em 1em minmax(0, 1fr);
-  column-gap: var(--space-2);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   padding-block: var(--space-2);
   border-block-end: 1px solid var(--line);
   line-height: 1.5;

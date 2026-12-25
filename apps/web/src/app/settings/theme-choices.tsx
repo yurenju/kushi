@@ -1,10 +1,13 @@
 import { useId, useSyncExternalStore } from "react";
+import type { Message } from "@kushi/core/lib/i18n/index.ts";
+import { t } from "../../lib/i18n/index.ts";
 import { chooseTheme, subscribeToTheme, type ThemeChoice, themeChoice } from "../theme/theme.ts";
+import { settingsMessages } from "./settings.messages.ts";
 
-const CHOICES: readonly { readonly choice: ThemeChoice; readonly label: string }[] = [
-  { choice: "system", label: "跟隨系統" },
-  { choice: "light", label: "淺色" },
-  { choice: "dark", label: "深色" },
+const CHOICES: readonly { readonly choice: ThemeChoice; readonly label: Message }[] = [
+  { choice: "system", label: settingsMessages.themeSystem },
+  { choice: "light", label: settingsMessages.themeLight },
+  { choice: "dark", label: settingsMessages.themeDark },
 ];
 
 /**
@@ -27,7 +30,7 @@ export const ThemeChoices = (props: {
             checked={choice === chosen}
             onChange={() => chooseTheme(choice)}
           />
-          {label}
+          {t(label)}
         </label>
       ))}
     </div>

@@ -3,6 +3,7 @@
 // goes where before anything is written, so the same plan serves a local
 // folder and a Kushi server, and the confirmation can count it.
 import { stampOf } from "../saving/conflict-copy.ts";
+import type { CopyMark } from "../saving/copy-mark.ts";
 import { matchKey } from "../vault/match-key.ts";
 import { childPath, type NotePath, parseNotePath, splitExtension } from "../vault/note-path.ts";
 
@@ -34,6 +35,8 @@ export type ImportInput = {
   readonly identical: { readonly has: (from: string) => boolean };
   /** When the import happens, for the names of copies. */
   readonly at: Date;
+  /** What the name of a copy has after the file's own, before its extension: `（匯入 12-17 15.02）`. */
+  readonly copyMark: CopyMark;
 };
 
 /** A dropped file and where it goes. `from` is its path among what was dropped, names as given. */
@@ -58,10 +61,15 @@ export type ImportPlan = {
 const isUnnamable = (name: string): boolean =>
   name === "" || name === "." || name === ".." || name.includes("/") || name.includes("\\");
 
-/** `name` as a copy made by importing: `散步（匯入 12-17 15.02 2）.md`; a folder's name stays whole. */
-const importCopyName = (name: string, kind: EntryKind, stamp: string, count: number): string => {
+/** `name` as a copy made by importing `when`: `散步（匯入 12-17 15.02 2）.md`; a folder's name stays whole. */
+const importCopyName = (
+  name: string,
+  kind: EntryKind,
+  when: string,
+  copyMark: CopyMark,
+): string => {
   const [base, extension] = kind === "folder" ? [name, ""] : splitExtension(name);
-  return `${base}（匯入 ${stamp}${count === 1 ? "" : ` ${count}`}）${extension}`;
+  return `${base}${copyMark(when)}${extension}`;
 };
 
 type Known = { readonly path: NotePath; readonly kind: EntryKind; readonly planned: boolean };
@@ -71,7 +79,7 @@ type Known = { readonly path: NotePath; readonly kind: EntryKind; readonly plann
  * as it is, empty folders too, merged into folders the vault has. Nothing is
  * written over: a file the vault has at the same path, names matched as
  * macOS and Windows match them (`matchKey`), is skipped when its content is
- * the same and goes in as a copy (`〈名稱〉（匯入 MM-DD HH.mm）.〈副檔名〉`)
+ * the same and goes in as a copy (`copyMark`)
  * otherwise. Names go in NFC.
  */
 export const planImport = (input: ImportInput): ImportPlan => {
@@ -94,13 +102,11 @@ export const planImport = (input: ImportInput): ImportPlan => {
 
   /** The path of an import copy of `name` in `folder`, one nothing has. */
   const copyPath = (folder: NotePath | undefined, name: string, kind: EntryKind): NotePath => {
-    let count = 1;
-    let path = childPath(folder, importCopyName(name, kind, stamp, count));
-    while (known.has(matchKey(path))) {
-      count += 1;
-      path = childPath(folder, importCopyName(name, kind, stamp, count));
+    for (let count = 1; ; count += 1) {
+      const when = count === 1 ? stamp : `${stamp} ${count}`;
+      const path = childPath(folder, importCopyName(name, kind, when, input.copyMark));
+      if (!known.has(matchKey(path))) return path;
     }
-    return path;
   };
 
   const walk = (

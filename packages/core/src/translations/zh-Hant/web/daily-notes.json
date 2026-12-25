@@ -1,0 +1,74 @@
+{
+  "changeDay": {
+    "from": "Change day",
+    "text": "換日期"
+  },
+  "previousDay": {
+    "from": "Previous day",
+    "text": "前一天"
+  },
+  "nextDay": {
+    "from": "Next day",
+    "text": "後一天"
+  },
+  "chooseDate": {
+    "from": "Choose a date",
+    "text": "選日期"
+  },
+  "previousMonth": {
+    "from": "Previous month",
+    "text": "上個月"
+  },
+  "nextMonth": {
+    "from": "Next month",
+    "text": "下個月"
+  },
+  "dayWithNote": {
+    "from": "{date}, has a note",
+    "text": "{date}，有筆記"
+  },
+  "dayWithoutNote": {
+    "from": "{date}, no note",
+    "text": "{date}，沒有筆記"
+  },
+  "legend": {
+    "from": "Days with a note",
+    "text": "有筆記的日子"
+  },
+  "notMadeYet": {
+    "from": "No note for this day yet. Start writing to create {path}",
+    "text": "還沒有這一天的筆記。開始寫，就會建立 {path}"
+  },
+  "chooseFolderToday": {
+    "from": "Choose a folder for daily notes to write today’s note here.",
+    "text": "選一個目錄放每日筆記，就能在這裡寫今天的筆記。"
+  },
+  "chooseFolderThatDay": {
+    "from": "Choose a folder for daily notes to write this day’s note here.",
+    "text": "選一個目錄放每日筆記，就能在這裡寫這一天的筆記。"
+  },
+  "chooseFolder": {
+    "from": "Choose a folder…",
+    "text": "選擇目錄…"
+  },
+  "folderGone": {
+    "from": "Can’t find “{folder}”. It may have been moved or deleted. Put it back, or choose another one.",
+    "text": "找不到「{folder}」，可能被搬走或刪掉了。把它放回來，或重新選一個。"
+  },
+  "noFolderChosen": {
+    "from": "No folder for daily notes has been chosen.",
+    "text": "還沒選放每日筆記的目錄。"
+  },
+  "folderNotFound": {
+    "from": "Can’t find the folder for daily notes, “{folder}”.",
+    "text": "找不到放每日筆記的目錄「{folder}」。"
+  },
+  "templateNotFound": {
+    "from": "Can’t find the template “{template}”. This note starts blank.",
+    "text": "找不到範本「{template}」，這篇從空白開始。"
+  },
+  "templateNotRead": {
+    "from": "Can’t read the template “{template}”. This note starts blank.",
+    "text": "讀不到範本「{template}」，這篇從空白開始。"
+  }
+}

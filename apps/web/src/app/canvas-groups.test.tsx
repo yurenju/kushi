@@ -228,13 +228,13 @@ describe("a new group", () => {
     await userEvent.click(page.getByRole("menuitem", { name: "新增群組" }));
     await expect.poll(() => canvasSnapshot().labelling).toBeDefined();
     await press("一{Enter}");
-    await runInPalette("白板：新增群組");
+    await runInPalette("Canvas：新增群組");
     await expect.poll(() => canvasSnapshot().labelling?.text).toBe("");
     await press("二{Enter}");
     expect(canvasSnapshot().groupNames).toEqual(expect.arrayContaining(["一", "二"]));
     await click("乙");
     await click("丙", ["Shift"]);
-    await runInPalette("白板：把選取的東西變成群組");
+    await runInPalette("Canvas：把選取的東西變成群組");
     await expect.poll(() => canvasSnapshot().labelling?.text).toBe("");
     await press("三{Enter}");
     expect(canvasSnapshot().groupNames).toContain("三");
@@ -261,7 +261,7 @@ describe("the name of a group", () => {
       button: "right",
       position: { x: x - box.x, y: y - box.y },
     });
-    await expect.poll(() => canvasSnapshot().menu).toEqual(["改名", "從白板移除"]);
+    await expect.poll(() => canvasSnapshot().menu).toEqual(["改名", "從 Canvas 移除"]);
     await userEvent.click(page.getByRole("menuitem", { name: "改名" }));
     await press("一{Escape}");
     expect(group("區").name).toBe("一");
@@ -325,7 +325,7 @@ test("removing a group leaves its cards", async () => {
   await open();
   const { x, y } = nameOf("區");
   await mouse.click(x, y);
-  await userEvent.click(button("從白板移除"));
+  await userEvent.click(button("從 Canvas 移除"));
   expect(canvasSnapshot().groups).toEqual([]);
   expect(canvasSnapshot().cards.map(({ id }) => id)).toEqual(["甲", "乙", "丙"]);
 });

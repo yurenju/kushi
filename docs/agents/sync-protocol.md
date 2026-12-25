@@ -14,7 +14,7 @@
 伺服器和 client 不會同時更新：使用者的瀏覽器分頁可能比伺服器舊，也可能比伺服器新。`API_VERSION` 只在真的不相容時才加一（client 接受目前和前一個版本，見 `checkApiVersion`），所以平常的擴充都要讓兩邊互相容忍：
 
 - **新欄位一律選填，舊 client 要能忽略它。** client 的 parser 只取它認得的欄位，多出來的欄位不會出錯，例如 `create` 事件的 `conflictOf`。檔案的修改時間（modification time，`modifiedAt`）也是這樣加的：舊伺服器的清單和升級前記下的變更事件沒有它，client 要當成「不知道」，不能假設一定有；`applyChange` 遇到沒有它的 `write` 會留著上次知道的時間。
-- **`move` 的 `notRewritten` 也是選填**：伺服器說哪些白板可能還寫著舊路徑，沒有時不帶這個欄位。舊伺服器不改寫白板，也不會說；舊 client 忽略它，收到白板的 `renameLinks` 寫入就照一般的變更下載。
+- **`move` 的 `notRewritten` 也是選填**：伺服器說哪些 Canvas 可能還寫著舊路徑，沒有時不帶這個欄位。舊伺服器不改寫 Canvas，也不會說；舊 client 忽略它，收到 Canvas 的 `renameLinks` 寫入就照一般的變更下載。
 - **`move` 帶 `links: "rewrite"` 時，任務檔案和設定檔也在同一步跟著改**（`sync/server-move.ts` 的 `filesFollowing`），記成 `reason: "edit"` 的 `write`，放在所有 `renameLinks` 的寫入之後：`createRelinkLog` 把搬移後面連續的 `renameLinks` 當成能重做的改寫，標錯的話 client 會用自己的版本蓋掉它。它們不列在 `rewritten`。伺服器沒有回報自己會不會做：新的 client 不改任務檔案，所以連到舊伺服器時搬了目錄，任務的連結會斷，要重新選；設定檔則由 client 重讀之後補上。
 - **不要在 `ChangeEvent` 加新的 `type`。** `parseChanges` 只要有一個事件不認得，整批變更就當成「不是協定」丟掉，舊 client 會一直接不下去。活動紀錄（`parseActivityPage`）不一樣，它會略過不認得的那一筆，所以新種類的活動或回報可以加。
 - **伺服器不認得的東西要略過，不是拒絕。** 新 client 送給舊伺服器的回報，如果種類不認得就略過（`report` 的說明寫了這條，`protocol.test.ts` 也有測）；舊伺服器回傳時沒有新欄位，client 要給預設值（例如 `ActivityPage.problems` 沒有時當 0）。
@@ -70,9 +70,9 @@ MCP 的工具（`apps/server/src/mcp/`）不走 HTTP，直接呼叫 Durable Obje
 
 每個筆記庫一個 `VaultObject`，它的方法是 RPC，不實作 `ServerVault`，參數多了 `actor`。
 
-- `files.text` 有文字的不一定是筆記：任務檔案和白板（`.canvas`）的文字也存在這裡（`sync/kept-text.ts` 的 `isKeptAsText`），改了檔名的檔案也會帶著它。只給筆記的功能（搜尋、連結、批次讀取）要用路徑判斷（`isNote`、SQL 的 `A_NOTE`），不能只看有沒有文字。反過來，`text` 是 `null` 的白板也存在：改版前寫入的、超過筆記上限的、不是 UTF-8 的，內容在 R2。
-- 任務檔案和白板雖然是文字，舊版本只留 30 天（`sync/history.ts` 的 `forgetsOldText`，SQL 的 `PASSES`）。看的是版本存下時的路徑，記在 `history.passing`，加上現在的路徑：筆記改名成白板，之前的版本照樣永遠留著；白板改名成筆記，之後也不再過期。
-- `move` 改寫連結時可能要等 R2（讀白板、存超過上限的改寫結果），所以它試一次、缺什麼就去拿、再從頭試一次：每一次都在同一個 transaction 裡重新檢查版本並完成所有修改，等待的時候沒有任何東西改到一半。
+- `files.text` 有文字的不一定是筆記：任務檔案和 Canvas（`.canvas`）的文字也存在這裡（`sync/kept-text.ts` 的 `isKeptAsText`），改了檔名的檔案也會帶著它。只給筆記的功能（搜尋、連結、批次讀取）要用路徑判斷（`isNote`、SQL 的 `A_NOTE`），不能只看有沒有文字。反過來，`text` 是 `null` 的 Canvas 也存在：改版前寫入的、超過筆記上限的、不是 UTF-8 的，內容在 R2。
+- 任務檔案和 Canvas 雖然是文字，舊版本只留 30 天（`sync/history.ts` 的 `forgetsOldText`，SQL 的 `PASSES`）。看的是版本存下時的路徑，記在 `history.passing`，加上現在的路徑：筆記改名成 Canvas，之前的版本照樣永遠留著；Canvas 改名成筆記，之後也不再過期。
+- `move` 改寫連結時可能要等 R2（讀 Canvas、存超過上限的改寫結果），所以它試一次、缺什麼就去拿、再從頭試一次：每一次都在同一個 transaction 裡重新檢查版本並完成所有修改，等待的時候沒有任何東西改到一半。
 - 寫入變更紀錄都經過 `log()`。只有伺服器自己要用的欄位（例如 `delete` 的 `kind`）可以放進存下來的 JSON，`changesSince` 和即時推送用 `parseChangeEvent` 讀回存下來的 JSON，只留協定的欄位，所以這種欄位不能和協定的欄位同名。
 - 新的資料要跟變更紀錄和回報一樣只留 90 天（見 ADR 0016）時，清理加進 `forgetOldChanges`：定期的 `purge` 會呼叫它，讀變更紀錄和活動紀錄前也會，只加進 `purge` 的話讀取時會讀到過期的資料。
 - 寫入和建立時送上來的檔案內容先經過 `apps/server/src/api/files.ts` 的 `storeUpload`，才進 `create`、`write`；建立時要多帶的參數（例如 `conflictOf`）要加進 `Landing` 型別，筆記和附件（`createAttachment`）都要傳下去。

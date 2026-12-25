@@ -1,11 +1,5 @@
 import { describe, expect, test } from "vitest";
-import {
-  commandShortcuts,
-  commandTitle,
-  commandNames,
-  problemsOf,
-  type Shortcut,
-} from "./index.ts";
+import { commandShortcuts, problemsOf, type Shortcut } from "./index.ts";
 
 const both = (keys: Shortcut["keys"]["other"]): Shortcut["keys"] => ({ apple: keys, other: keys });
 
@@ -17,11 +11,6 @@ describe("problemsOf", () => {
   test("checks the command palette's shortcut too", () => {
     expect(Object.keys(commandShortcuts)).toContain("commandPalette");
     expect(Object.keys(commandShortcuts)).not.toContain("print");
-  });
-
-  test("gives every command a title of its own", () => {
-    const titles = commandNames.map(commandTitle);
-    expect(new Set(titles).size).toBe(titles.length);
   });
 
   test("refuses a key the browser keeps, saying why", () => {

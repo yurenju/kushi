@@ -6,7 +6,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { stampOf } from "@kushi/core/core/saving/conflict-copy.ts";
 import { nameOf, type NotePath, type VaultEntry } from "@kushi/core/core/vault/index.ts";
 import { match, panic } from "@kushi/core/lib/result/index.ts";
 import { failureOf, folderAt } from "@kushi/core/sync/diagnostics/index.ts";
@@ -22,12 +21,15 @@ import {
   type PendingImport,
   readDrop,
   shownFolder,
-  sourceText,
+  sourceOf,
 } from "./importing.ts";
 import { useRecorder } from "./recording.ts";
 import { useSaving } from "./saving-context.ts";
 import { useVault } from "./vault-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
+import { commonMessages } from "../common.messages.ts";
+import { importingMessages } from "./importing.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** How many files an import into a vault on a server sends at once. */
 const SERVER_IMPORT_CONCURRENCY = 4;
@@ -88,8 +90,10 @@ export const DropImport = (props: { readonly children: ReactNode }) => {
           notices.show({
             key: "import-unreadable",
             tone: "warn",
-            text: `讀不到「${nameOf(error.path)}」，沒有匯入。`,
-            actions: [{ label: "關閉", run: () => notices.dismiss("import-unreadable") }],
+            text: t(importingMessages.unreadable, { name: nameOf(error.path) }),
+            actions: [
+              { label: t(commonMessages.close), run: () => notices.dismiss("import-unreadable") },
+            ],
           });
         },
       }),
@@ -107,7 +111,7 @@ export const DropImport = (props: { readonly children: ReactNode }) => {
     if (confirmed === undefined) return;
     const at = clock.now();
     confirmed.onImport?.(target);
-    const source = sourceText(confirmed.pending);
+    const source = sourceOf(confirmed.pending);
     // One listing at a time while files come in; the last one comes after the import.
     let listingNow = false;
     const onProgress = (done: number, total: number) => {
@@ -128,7 +132,7 @@ export const DropImport = (props: { readonly children: ReactNode }) => {
       await listing.list();
       importRun.set(undefined);
       notices.show(
-        importNotice(done, shownFolder(vault.name, target), stampOf(at), () =>
+        importNotice(done, shownFolder(vault.name, target), at, () =>
           notices.dismiss("import-done"),
         ),
       );
@@ -218,13 +222,13 @@ export const DropLabel = (props: { readonly at: DropPlace }) => {
   if (folder === undefined) {
     return (
       <div className="drop-label-root">
-        <span className="drop-label">匯入到「{vault.name}」</span>
+        <span className="drop-label">{t(importingMessages.dropInto, { name: vault.name })}</span>
       </div>
     );
   }
   return (
     <span className="drop-label" style={{ insetBlockStart: top }}>
-      匯入到「{nameOf(folder)}」
+      {t(importingMessages.dropInto, { name: nameOf(folder) })}
     </span>
   );
 };

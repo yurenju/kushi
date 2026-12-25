@@ -32,19 +32,23 @@ import { FileName } from "./file-name.tsx";
 import { menuGroups } from "./menu-items.ts";
 import { MoveEntryDialog } from "./move-dialog.tsx";
 import { useMoveEntry } from "./moving.ts";
-import { NEW_FOLDER_NAME, useNewFolder } from "./new-folder.ts";
+import { useNewFolder } from "./new-folder.ts";
 import { renamingOff, useNewKeyPage, useRemoteStatus } from "./remote-status.ts";
 import { RenameBox } from "./rename-box.tsx";
 import { spacedPath } from "./spaced-path.ts";
 import { useVault } from "./vault-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
+import { noteListMessages } from "./note-list.messages.ts";
+import { folderMessages } from "./folder.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { fileNameMessages } from "./file-names.messages.ts";
 
 /** Says, in the page's heading, that the folder the address names is not in the vault. */
 export const FolderGone = () => {
   const heading = useHeadingFocus<HTMLHeadingElement>();
   return (
     <div className="main-hint">
-      <h1 ref={heading}>找不到目錄</h1>
+      <h1 ref={heading}>{t(folderMessages.gone)}</h1>
     </div>
   );
 };
@@ -101,8 +105,8 @@ export const FolderPageMenu = (props: {
     <ItemsMenuButton
       buttonRef={props.buttonRef}
       className="top-bar-button"
-      label="這個目錄的選單"
-      sheetLabel="這個目錄的選單"
+      label={t(folderMessages.menu)}
+      sheetLabel={t(folderMessages.menu)}
       sheetTitle={folder === undefined ? vault.name : nameOf(folder)}
       groups={groups.map((group) => group.map((item) => ({ ...item, run: item.choose })))}
     >
@@ -127,7 +131,7 @@ const Row = (props: { readonly entry: VaultEntry; readonly linked: LinkedTask | 
           params={{ _splat: path }}
           className="folder-page-name folder-page-linked"
           data-entry-path={path}
-          aria-label={`${name}，目錄`}
+          aria-label={t(folderMessages.folderNamed, { name })}
         >
           {name}
         </Link>
@@ -143,7 +147,7 @@ const Row = (props: { readonly entry: VaultEntry; readonly linked: LinkedTask | 
         params={{ _splat: path }}
         className="folder-page-row"
         data-entry-path={path}
-        aria-label={`${name}，目錄`}
+        aria-label={t(folderMessages.folderNamed, { name })}
       >
         <FolderIcon />
         <span className="folder-page-name">{name}</span>
@@ -293,10 +297,10 @@ export const FolderPage = (props: {
     (folder === undefined || !listing.provisional() || folderAt(tree, folder) !== undefined);
   const status = !known
     ? failed
-      ? "沒辦法列出筆記。"
-      : "正在列出筆記…"
+      ? t(noteListMessages.cannotList)
+      : t(noteListMessages.listing)
     : entries.length === 0 && naming !== "newFolder"
-      ? "這裡是空的。"
+      ? t(folderMessages.empty)
       : undefined;
   return (
     <div className="phone-page folder-page">
@@ -318,13 +322,13 @@ export const FolderPage = (props: {
             <p className="folder-page-path">{`${vault.name} / ${spacedPath(folder)}`}</p>
           )
         )}
-        <nav aria-label="目錄的內容">
+        <nav aria-label={t(folderMessages.contents)}>
           {/* The role is said again for Safari, which drops it from a list drawn without bullets. */}
           <ul role="list" className="folder-page-rows">
             {naming === "newFolder" && (
               <li className="folder-page-naming">
                 <RenameBox
-                  name={NEW_FOLDER_NAME}
+                  name={t(fileNameMessages.folder)}
                   wholeName
                   naming="new"
                   others={entries.map((entry) => entry.name)}

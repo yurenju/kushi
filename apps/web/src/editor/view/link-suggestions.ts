@@ -12,6 +12,8 @@ import { folderOf, isNote, splitExtension } from "@kushi/core/core/vault/index.t
 import { type EditorState, type LinkQuery, linkQueryAt } from "@kushi/core/editor/core/index.ts";
 import { characterBox, lineElementsOf } from "./dom-position.ts";
 import { isCompositionEvent } from "./input.ts";
+import { editorMessages } from "./editor.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /**
  * The vault's files as the editor reads them for its link suggestions:
@@ -152,7 +154,7 @@ export const attachLinkSuggestions = (
   list.id = listId;
   list.popover = "manual";
   list.role = "listbox";
-  list.ariaLabel = "連結建議";
+  list.ariaLabel = t(editorMessages.suggestions);
   layer.append(list);
 
   /** The search over the files as last listed, made once per listing. */
@@ -274,9 +276,9 @@ export const attachLinkSuggestions = (
   /** Writes every row anew and shows the list. */
   const redraw = (shown: Shown, chosen: number) => {
     if (shown._tag === "Listing") {
-      list.replaceChildren(statusRow("正在列出檔案…"));
+      list.replaceChildren(statusRow(t(editorMessages.listing)));
     } else if (shown.suggestions.length === 0) {
-      list.replaceChildren(statusRow("沒有相符的檔案"));
+      list.replaceChildren(statusRow(t(editorMessages.noFiles)));
     } else {
       list.replaceChildren(
         ...shown.suggestions.map((suggestion, index) =>

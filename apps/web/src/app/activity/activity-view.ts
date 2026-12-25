@@ -2,11 +2,12 @@
 // each a time, a sentence whose paths are links, details, and who made it.
 // No React here, so the wording stays in one place as more kinds of entry
 // come (merged edits, conflict copies, reports).
-import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
-import { folderOf, type NotePath } from "@kushi/core/core/vault/index.ts";
+import { type Day, dayAway, localDay, taskStorePath } from "@kushi/core/core/tasks/index.ts";
+import { folderOf, isNote, type NotePath } from "@kushi/core/core/vault/index.ts";
+import type { Message } from "@kushi/core/lib/i18n/index.ts";
 import { unreachable } from "@kushi/core/lib/result/index.ts";
 import { isProblem } from "@kushi/core/sync/activity.ts";
-import { tooLargeLabel } from "@kushi/core/sync/limits.ts";
+import { browserIn } from "@kushi/core/sync/device-name.ts";
 import type {
   ActivityActor,
   ActivityEntry,
@@ -15,6 +16,10 @@ import type {
   ResolvedHow,
   UnsyncedReason,
 } from "@kushi/core/sync/protocol.ts";
+import { sizeLabel } from "../size-text.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { longDate, timeOfDay } from "../days/day-text.ts";
+import { activityMessages as messages } from "./activity.messages.ts";
 
 /** A piece of an entry's sentence: text, a path that opens its file, or 任務, which opens the task page. */
 export type SentencePart =
@@ -43,206 +48,246 @@ export type EntryView = {
 };
 
 /** A day of the log: its heading, and its entries, newest first. */
-export type DayView = { readonly label: string; readonly entries: readonly EntryView[] };
+export type DayView = {
+  readonly day: Day;
+  readonly label: string;
+  readonly entries: readonly EntryView[];
+};
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** How long a deleted file stays in the trash: the entry says so while it can be restored. */
 const TRASH_KEPT_MS = 30 * DAY_MS;
 
+type Sentence = readonly SentencePart[];
+
 const text = (value: string): SentencePart => ({ _tag: "Text", text: value });
-const file = (path: NotePath): SentencePart => {
-  if (path === taskStorePath) return { _tag: "Tasks" };
+const file = (path: NotePath): Sentence => {
+  if (path === taskStorePath) return [{ _tag: "Tasks" }];
   // Kushi opens nothing else in there: a conflict copy of the tasks, say.
-  return path.startsWith(".kushi/") ? text(path) : { _tag: "File", path };
+  return [path.startsWith(".kushi/") ? text(path) : { _tag: "File", path }];
 };
 
-/** `sentence` without the spaces that set a path apart where 任務, a word, is in its place. */
-const spaced = (sentence: readonly SentencePart[]): readonly SentencePart[] =>
+const A_SPACE_BEFORE = /^\s+(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/u;
+const A_SPACE_AFTER = /(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])\s+$/u;
+
+/** `sentence` without the spaces that set a path apart from Chinese or Japanese where 任務, a word, is in its place. */
+const spaced = (sentence: Sentence): Sentence =>
   sentence.map((part, index) => {
     if (part._tag !== "Text") return part;
     const { text: value } = part;
-    const before = sentence[index - 1]?._tag === "Tasks" ? value.trimStart() : value;
-    return text(sentence[index + 1]?._tag === "Tasks" ? before.trimEnd() : before);
+    const before =
+      sentence[index - 1]?._tag === "Tasks" ? value.replace(A_SPACE_BEFORE, "") : value;
+    return text(sentence[index + 1]?._tag === "Tasks" ? before.replace(A_SPACE_AFTER, "") : before);
   });
 
-const startOfDay = (date: Date): number =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+/** `message` as a sentence, a file in it a link. */
+const sentenceOf = <Variables extends string>(
+  message: Message<Variables>,
+  values: {
+    readonly [Name in Variables]: Name extends "count" ? number : string | number | Sentence;
+  },
+): Sentence =>
+  t.compose<Sentence, Variables>(
+    (pieces) => pieces.flatMap((piece) => (typeof piece === "string" ? [text(piece)] : piece)),
+    message,
+    values,
+  );
 
-const dateLabel = (date: Date, today: Date): string => {
-  const monthDay = `${date.getMonth() + 1} 月 ${date.getDate()} 日`;
-  return date.getFullYear() === today.getFullYear()
-    ? monthDay
-    : `${date.getFullYear()} 年 ${monthDay}`;
+/** Which of the last two days `day` is, seen from `today`. */
+const nearDay = (day: Day, today: Day): "today" | "yesterday" | undefined =>
+  day === today ? "today" : day === dayAway(today, -1) ? "yesterday" : undefined;
+
+/** The heading of a day: 今天, 昨天, or the date alone. */
+const dayHeading = (day: Day, today: Day): string => {
+  const near = nearDay(day, today);
+  const date = longDate(day, today);
+  return near === undefined ? date : t(messages[near], { date });
 };
-
-/** The heading of the day `date` is on: 今天, 昨天, or the date alone. */
-export const dayLabel = (date: Date, today: Date): string => {
-  const daysAgo = Math.round((startOfDay(today) - startOfDay(date)) / DAY_MS);
-  const label = dateLabel(date, today);
-  if (daysAgo === 0) return `今天 · ${label}`;
-  if (daysAgo === 1) return `昨天 · ${label}`;
-  return label;
-};
-
-const timeLabel = (date: Date): string =>
-  `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 
 /** Who made a change, as the log names them. */
-export const actorLabel = (actor: ActivityActor): string => {
-  if (actor.kind === "integrationKey") {
-    return actor.name === undefined ? "已撤銷的整合金鑰" : `整合金鑰「${actor.name}」`;
+const actorLabel = ({ kind, name }: ActivityActor): string => {
+  if (kind === "integrationKey") {
+    return name === undefined ? t(messages.keyGone) : t(messages.key, { name });
   }
-  return actor.name ?? "已撤銷授權的裝置";
+  if (name === undefined) return t(messages.deviceGone);
+  const known = browserIn(name);
+  if (known === undefined) return name;
+  const { client, browser, system } = known;
+  return client === undefined
+    ? t(messages.device, { browser, system })
+    : t(messages.deviceInApp, { app: client, browser, system });
 };
 
-/** How a move reads: 改名成 when it stays in its folder, 搬到 when it leaves it. */
-const movedTo = (from: NotePath, to: NotePath): string =>
-  folderOf(from) === folderOf(to) ? "改名成" : "搬到";
+type MoveEvent = {
+  readonly from: NotePath;
+  readonly to: NotePath;
+  readonly rewritten?: readonly NotePath[];
+};
 
-/** What a move adds when it rewrote links: the sentence's end, and the list under it. */
-const rewrote = (
-  rewritten: readonly NotePath[] | undefined,
-): { end: SentencePart[]; list?: EntryView["list"] } =>
-  rewritten === undefined || rewritten.length === 0
-    ? { end: [] }
-    : {
-        end: [text(`，並更新了 ${rewritten.length} 篇筆記裡的連結`)],
-        list: { label: "更新了連結的筆記", items: rewritten.map((path) => [file(path)]) },
-      };
+/** What an entry says: its sentence, and what more there is to say. */
+type Told = Pick<EntryView, "sentence" | "detail" | "list">;
+
+const MOVED = {
+  File: {
+    renamed: [messages.renamedFile, messages.renamedFileLinks],
+    moved: [messages.movedFile, messages.movedFileLinks],
+  },
+  Folder: {
+    renamed: [messages.renamedFolder, messages.renamedFolderLinks],
+    moved: [messages.movedFolder, messages.movedFolderLinks],
+  },
+} as const;
+
+/** A move: 改名成 when it stays in its folder, 搬到 when it leaves it; and the notes it rewrote the links of. */
+const movedTold = (kind: "File" | "Folder", { from, to, rewritten = [] }: MoveEvent): Told => {
+  const [alone, withLinks] = MOVED[kind][folderOf(from) === folderOf(to) ? "renamed" : "moved"];
+  const paths = { from, to: kind === "File" ? file(to) : to };
+  if (rewritten.length === 0) return { sentence: sentenceOf(alone, paths) };
+  return {
+    sentence: sentenceOf(withLinks, { ...paths, count: rewritten.length }),
+    list: { label: t(messages.relinked), items: rewritten.map(file) },
+  };
+};
 
 /** Why a file of an import did not come in, as the list under the import says. */
 const importFailedText = (reason: ImportFailedReason): string => {
   switch (reason._tag) {
     case "TooLarge":
-      return tooLargeLabel(reason.size, reason.limit);
+      return t(messages.tooLarge, sizesOf(reason));
     case "Unreadable":
-      return "讀不到這個檔案";
+      return t(messages.notReadable);
     case "Exists":
-      return "同一個位置已經有檔案";
+      return t(messages.alreadyThere);
     case "WriteFailed":
-      return "沒辦法寫進筆記庫";
+      return t(messages.notWritten);
     default:
       return unreachable(reason);
   }
 };
 
+const sizesOf = ({ size, limit }: { readonly size: number; readonly limit: number }) => ({
+  size: sizeLabel(size),
+  limit: sizeLabel(limit),
+});
+
 /** What an import's report says: how many files came in, and the files left out under it. */
-const importedTold = (
-  event: ReportEvent & { type: "imported" },
-  vaultName: string,
-): { sentence: SentencePart[]; list?: EntryView["list"] } => {
+const importedTold = (event: ReportEvent & { type: "imported" }, vaultName: string): Told => {
+  const { imported: count, notImported: left, failed } = event;
   const folder = event.folder ?? vaultName;
-  const left = event.notImported === 0 ? "" : `，${event.notImported} 個沒匯入`;
-  const sentence = [text(`匯入「${folder}」：${event.imported} 個檔案${left}`)];
-  if (event.notImported === 0) return { sentence };
-  const unlisted = event.notImported - event.failed.length;
+  if (left === 0) return { sentence: sentenceOf(messages.imported, { folder, count }) };
+  const unlisted = left - failed.length;
   // Not in the vault, so not links.
   const items = [
-    ...event.failed.map(({ path, reason }) => [text(`${path}：${importFailedText(reason)}`)]),
-    ...(unlisted > 0 ? [[text(`還有 ${unlisted} 個`)]] : []),
+    ...failed.map(({ path, reason }) =>
+      t(messages.notImportedWhy, { path, why: importFailedText(reason) }),
+    ),
+    ...(unlisted > 0 ? [t(messages.moreNotImported, { count: unlisted })] : []),
   ];
-  return { sentence, list: { label: "沒匯入的檔案", items } };
+  return {
+    sentence: sentenceOf(messages.importedPart, { folder, count, left }),
+    list: { label: t(messages.notImported), items: items.map((item) => [text(item)]) },
+  };
 };
 
 /**
  * What a report (回報) says, a file that did not sync, one no longer so, or
  * an import done, and what more there is to say.
  */
-const reported = (
-  event: ReportEvent,
-  vaultName: string,
-): { sentence: SentencePart[]; detail?: string; list?: EntryView["list"] } => {
+const reported = (event: ReportEvent, vaultName: string): Told => {
   switch (event.type) {
     case "imported":
       return importedTold(event, vaultName);
     case "unsynced": {
       const { reason, keptIn } = event;
+      const path = file(event.path);
       if (reason._tag === "ServerFailed") {
         return {
-          sentence: [file(event.path), text(" 同步失敗")],
-          detail: `伺服器出錯（${reason.status}），之後會自動再試。`,
+          sentence: sentenceOf(messages.syncFailed, { path }),
+          detail: t(messages.serverError, { status: String(reason.status) }),
         };
       }
       if (reason._tag === "ChangedElsewhere") {
         return {
-          sentence: [file(event.path), text(" 沒有刪除")],
-          detail: "離線時刪除了它，但別的裝置在那之後改過，所以留著。",
+          sentence: sentenceOf(messages.notDeleted, { path }),
+          detail: t(messages.notDeletedWhy),
         };
       }
-      const kept = keptIn === undefined ? "" : `留在電腦上的「${keptIn}」目錄裡。`;
       return {
-        sentence: [file(event.path), text(" 沒同步")],
-        detail: `${tooLargeLabel(reason.size, reason.limit)}。${kept}`,
+        sentence: sentenceOf(messages.notSynced, { path }),
+        detail:
+          keptIn === undefined
+            ? t(messages.tooLargeToSync, sizesOf(reason))
+            : t(messages.tooLargeKept, { ...sizesOf(reason), folder: keptIn }),
       };
     }
-    case "resolved":
+    case "resolved": {
+      const path = file(event.path);
       switch (event.how) {
         case "synced":
-          return { sentence: [file(event.path), text(" 已同步")] };
+          return { sentence: sentenceOf(messages.synced, { path }) };
         case "excluded":
           return {
-            sentence: [file(event.path), text(" 不再同步")],
-            detail: "排除規則（.kushi/ignore）排除了它。",
+            sentence: sentenceOf(messages.noLongerSynced, { path }),
+            detail: t(messages.excluded),
           };
         case "deleted":
           // Gone, so not a link.
-          return { sentence: [text(`${event.path} 刪掉了，不必再同步`)] };
+          return { sentence: sentenceOf(messages.deletedUnsynced, { path: event.path }) };
         case "reasonChanged":
           return {
-            sentence: [file(event.path), text(" 沒同步的原因變了")],
-            detail: "新的原因在較新的那一筆。",
+            sentence: sentenceOf(messages.reasonChanged, { path }),
+            detail: t(messages.newReason),
           };
         default:
           return unreachable(event.how);
       }
+    }
     default:
       return unreachable(event);
   }
 };
 
 /** What happened, in a sentence, and what more there is to say. */
-const told = (
-  entry: ActivityEntry,
-  now: Date,
-  vaultName: string,
-): { sentence: SentencePart[]; detail?: string; list?: EntryView["list"] } => {
+const told = (entry: ActivityEntry, now: Date, vaultName: string): Told => {
   const { event } = entry;
   switch (event.type) {
     case "create":
-      return event.kind === "file"
-        ? { sentence: [text("建立 "), file(event.path)] }
-        : { sentence: [text(`建立目錄 ${event.path}`)] };
+      return {
+        sentence:
+          event.kind === "file"
+            ? sentenceOf(messages.created, { path: file(event.path) })
+            : sentenceOf(messages.createdFolder, { path: event.path }),
+      };
     case "write": {
-      if (event.reason === "renameLinks") {
-        return { sentence: [text("改了 "), file(event.path)], detail: "改名時更新了裡面的連結" };
-      }
+      const sentence = sentenceOf(messages.changed, { path: file(event.path) });
+      if (event.reason === "renameLinks") return { sentence, detail: t(messages.changedByRename) };
       // Saves merged into one entry tell the time they span.
-      const since = entry.since === undefined ? undefined : timeLabel(new Date(entry.since));
-      const until = timeLabel(new Date(entry.at));
-      const sentence = [text("改了 "), file(event.path)];
+      const since = entry.since === undefined ? undefined : timeOfDay(new Date(entry.since));
+      const until = timeOfDay(new Date(entry.at));
       return since === undefined || since === until
         ? { sentence }
         : { sentence, detail: `${since}–${until}` };
     }
-    case "delete":
-      if (event.kind === "folder") return { sentence: [text(`刪除目錄 ${event.path}`)] };
+    case "delete": {
+      if (event.kind === "folder") {
+        return { sentence: sentenceOf(messages.deletedFolder, { path: event.path }) };
+      }
+      const sentence = sentenceOf(messages.deleted, { path: event.path });
       return now.getTime() - entry.at < TRASH_KEPT_MS
-        ? { sentence: [text(`刪除 ${event.path}`)], detail: "在垃圾桶裡，30 天內可以還原。" }
-        : { sentence: [text(`刪除 ${event.path}`)] };
-    case "moveFile": {
-      const { end, list } = rewrote(event.rewritten);
-      const sentence = [text(`把 ${event.from} ${movedTo(event.from, event.to)} `), file(event.to)];
-      return { sentence: [...sentence, ...end], ...(list === undefined ? {} : { list }) };
+        ? { sentence, detail: t(messages.inTrash) }
+        : { sentence };
     }
-    case "moveFolder": {
-      const { end, list } = rewrote(event.rewritten);
-      const sentence = [text(`把目錄 ${event.from} ${movedTo(event.from, event.to)} ${event.to}`)];
-      return { sentence: [...sentence, ...end], ...(list === undefined ? {} : { list }) };
-    }
+    case "moveFile":
+      return movedTold("File", event);
+    case "moveFolder":
+      return movedTold("Folder", event);
     case "conflictCopy":
       return {
-        sentence: [file(event.from), text(" 兩邊都改過，這台裝置的版本另存成 "), file(event.path)],
+        sentence: sentenceOf(messages.conflictCopy, {
+          path: file(event.from),
+          copy: file(event.path),
+        }),
       };
     case "unsynced":
     case "resolved":
@@ -262,14 +307,15 @@ export const daysOf = (
   now: Date,
   vaultName: string,
 ): DayView[] => {
-  const days: { label: string; entries: EntryView[] }[] = [];
+  const today = localDay(now);
+  const days: { day: Day; label: string; entries: EntryView[] }[] = [];
   for (const entry of entries) {
     const date = new Date(entry.at);
-    const label = dayLabel(date, now);
+    const day = localDay(date);
     const { sentence, detail, list } = told(entry, now, vaultName);
     const view: EntryView = {
       id: entry.id,
-      time: timeLabel(date),
+      time: timeOfDay(date),
       sentence: spaced(sentence),
       ...(detail === undefined ? {} : { detail }),
       ...(list === undefined ? {} : { list }),
@@ -277,69 +323,73 @@ export const daysOf = (
       problem: isProblem(entry.event),
     };
     const last = days.at(-1);
-    if (last?.label === label) last.entries.push(view);
-    else days.push({ label, entries: [view] });
+    if (last?.day === day) last.entries.push(view);
+    else days.push({ day, label: dayHeading(day, today), entries: [view] });
   }
   return days;
 };
 
-/** What a change was done to, counted: 1 篇筆記, 1 個檔案, or 1 個目錄. */
-const counted = (kind: "file" | "folder", path: NotePath): string => {
-  if (kind === "folder") return "1 個目錄";
-  return path.endsWith(".md") ? "1 篇筆記" : "1 個檔案";
+/** What was done to one thing, by what it was. */
+type OfOne = { readonly note: Message; readonly file: Message; readonly folder: Message };
+type OfOneFile = Omit<OfOne, "folder">;
+
+const CREATED: OfOne = {
+  note: messages.sumCreatedNote,
+  file: messages.sumCreatedFile,
+  folder: messages.sumCreatedFolder,
+};
+const CHANGED: OfOneFile = { note: messages.sumChangedNote, file: messages.sumChangedFile };
+const DELETED: OfOne = {
+  note: messages.sumDeletedNote,
+  file: messages.sumDeletedFile,
+  folder: messages.sumDeletedFolder,
+};
+const MOVED_ONE: OfOne = {
+  note: messages.sumMovedNote,
+  file: messages.sumMovedFile,
+  folder: messages.sumMovedFolder,
+};
+const UNSYNCED: Readonly<Record<UnsyncedReason["_tag"], OfOneFile>> = {
+  TooLarge: { note: messages.sumNotSyncedNote, file: messages.sumNotSyncedFile },
+  ServerFailed: { note: messages.sumSyncFailedNote, file: messages.sumSyncFailedFile },
+  ChangedElsewhere: { note: messages.sumNotDeletedNote, file: messages.sumNotDeletedFile },
+};
+const NO_LONGER: OfOneFile = { note: messages.sumNoLongerNote, file: messages.sumNoLongerFile };
+const RESOLVED: Readonly<Record<ResolvedHow, OfOneFile>> = {
+  synced: { note: messages.sumSyncedNote, file: messages.sumSyncedFile },
+  excluded: NO_LONGER,
+  deleted: NO_LONGER,
+  reasonChanged: { note: messages.sumReasonNote, file: messages.sumReasonFile },
 };
 
-/** How a report of a file not synced is summed up after what it was about. */
-const unsyncedSummed = (reason: UnsyncedReason): string => {
-  switch (reason._tag) {
-    case "TooLarge":
-      return "沒同步";
-    case "ServerFailed":
-      return "同步失敗";
-    case "ChangedElsewhere":
-      return "沒有刪除";
-    default:
-      return unreachable(reason);
-  }
-};
-
-/** How a resolved report is summed up after what it was about. */
-const resolvedSummed = (how: ResolvedHow): string => {
-  switch (how) {
-    case "synced":
-      return "已同步";
-    case "excluded":
-    case "deleted":
-      return "不再同步";
-    case "reasonChanged":
-      return "沒同步的原因變了";
-    default:
-      return unreachable(how);
-  }
-};
+/** Of `did`, what it says for the file at `path`: a note, or any other. */
+const toFile = (did: OfOneFile, path: NotePath): string => t(isNote(path) ? did.note : did.file);
 
 /** What happened, said short enough for the sync status: no paths, only how many. */
-const summed = (entry: ActivityEntry): string => {
-  const { event } = entry;
+const summed = ({ event }: ActivityEntry): string => {
   switch (event.type) {
     case "create":
-      return `建立 ${counted(event.kind, event.path)}`;
+      return event.kind === "folder" ? t(CREATED.folder) : toFile(CREATED, event.path);
     case "write":
-      return `改了 ${counted("file", event.path)}`;
+      return toFile(CHANGED, event.path);
     case "delete":
-      return `刪除 ${counted(event.kind, event.path)}`;
+      return event.kind === "folder" ? t(DELETED.folder) : toFile(DELETED, event.path);
     case "moveFile":
-      return `搬了 ${counted("file", event.to)}`;
+      return toFile(MOVED_ONE, event.to);
     case "moveFolder":
-      return `搬了 ${counted("folder", event.to)}`;
+      return t(MOVED_ONE.folder);
     case "conflictCopy":
-      return "另存 1 份衝突副本";
+      return t(messages.sumConflict);
     case "unsynced":
-      return `${counted("file", event.path)}${unsyncedSummed(event.reason)}`;
+      return toFile(UNSYNCED[event.reason._tag], event.path);
     case "resolved":
-      return `${counted("file", event.path)}${resolvedSummed(event.how)}`;
-    case "imported":
-      return `匯入 ${event.imported} 個檔案${event.notImported === 0 ? "" : `，${event.notImported} 個沒匯入`}`;
+      return toFile(RESOLVED[event.how], event.path);
+    case "imported": {
+      const { imported: count, notImported: left } = event;
+      return left === 0
+        ? t(messages.sumImported, { count })
+        : t(messages.sumImportedPart, { count, left });
+    }
     default:
       return unreachable(event);
   }
@@ -351,9 +401,12 @@ const summed = (entry: ActivityEntry): string => {
  * when it was not today.
  */
 export const latestSummary = (entry: ActivityEntry, now: Date): string => {
-  const what = summed(entry);
-  const date = new Date(entry.at);
-  const daysAgo = Math.round((startOfDay(now) - startOfDay(date)) / DAY_MS);
-  const day = daysAgo === 0 ? "" : daysAgo === 1 ? "昨天 " : `${dateLabel(date, now)} `;
-  return `最近：${day}${timeLabel(date)} ${what}`;
+  const at = new Date(entry.at);
+  const [day, today] = [localDay(at), localDay(now)];
+  const said = { time: timeOfDay(at), what: summed(entry) };
+  const near = nearDay(day, today);
+  if (near === "today") return t(messages.latest, said);
+  return near === "yesterday"
+    ? t(messages.latestYesterday, said)
+    : t(messages.latestOn, { ...said, date: longDate(day, today) });
 };

@@ -38,6 +38,9 @@ import type { OpenNotes } from "../vault/open-notes.ts";
 import type { VaultListing } from "../vault/vault-listing.ts";
 import type { TaskStore } from "./task-store.ts";
 import { tasksOffReason } from "./tasks-off-notice.tsx";
+import { t } from "../../lib/i18n/index.ts";
+import { taskFoldersMessages } from "./task-folders.messages.ts";
+import { fileNameMessages } from "../vault/file-names.messages.ts";
 
 /** What linking a task to a folder goes through. */
 export type LinkServices = {
@@ -87,20 +90,20 @@ const describedAt = (listing: VaultListing, path: NotePath, description: string)
 const whyNotRead = (path: NotePath, error: ReadNoteError): NotLinked =>
   new NotLinked(
     match(error, {
-      FileNotFound: () => `找不到「${path}」。`,
-      NotUtf8: () => `讀不懂「${path}」的內容。`,
-      VaultAccessFailed: () => `讀不到「${path}」。`,
+      FileNotFound: () => t(taskFoldersMessages.noteNotFound, { path }),
+      NotUtf8: () => t(taskFoldersMessages.noteNotText, { path }),
+      VaultAccessFailed: () => t(taskFoldersMessages.noteNotRead, { path }),
     }),
   );
 
 const whyNotWritten = (path: NotePath, error: ReadNoteError | WriteNoteError): NotLinked => {
   switch (error._tag) {
     case "ChangedOutside":
-      return new NotLinked(`「${path}」一直在別的地方被修改。`);
+      return new NotLinked(t(taskFoldersMessages.noteKeepsChanging, { path }));
     case "NoteTooLarge":
-      return new NotLinked(`「${path}」加上說明就太大了。`);
+      return new NotLinked(t(taskFoldersMessages.noteTooLarge, { path }));
     case "VaultAccessFailed":
-      return new NotLinked(`「${path}」寫不進去。`);
+      return new NotLinked(t(taskFoldersMessages.noteNotWritten, { path }));
     case "FileNotFound":
     case "NotUtf8":
       return whyNotRead(path, error);
@@ -125,7 +128,7 @@ const addToNote = async (
 ): AsyncResult<void, NotLinked> => {
   const { vault, listing, openNotes, clock } = services;
   if (openNotes.get(path)?.pending() === true || openNotes.hasUnwritten(path)) {
-    return err(new NotLinked(`「${path}」還有沒存進去的修改。`));
+    return err(new NotLinked(t(taskFoldersMessages.noteUnsaved, { path })));
   }
   const added = await retryingChangedOutside(WRITE_TRIES, () =>
     gen(async function* () {
@@ -159,7 +162,11 @@ const startOf = async (
     Err: ({ error }) =>
       error._tag === "FileNotFound"
         ? ok("")
-        : err(new NotLinked(`讀不到範本「${withoutNoteExtension(path)}」。`)),
+        : err(
+            new NotLinked(
+              t(taskFoldersMessages.templateNotRead, { template: withoutNoteExtension(path) }),
+            ),
+          ),
   });
 };
 
@@ -185,7 +192,7 @@ const makeMainNote = async (
         case "AlreadyExists":
           return addToNote(services, path, description, tried);
         case "FileNotFound":
-          return err(new NotLinked(`「${path}」建立不了：路徑上有同名的檔案。`));
+          return err(new NotLinked(t(taskFoldersMessages.nameInTheWay, { path })));
         case "NoteTooLarge":
           return err(whyNotWritten(path, error));
         case "VaultAccessFailed":
@@ -222,7 +229,10 @@ const placeOfNew = async (
     there._tag === "Ok" &&
     descriptionWithin(there.value.text, description);
   if (isIt) return path;
-  return childPath(childPath(above, folderNameFor(nameOf(folder), taken)), nameOf(path));
+  return childPath(
+    childPath(above, folderNameFor(nameOf(folder), taken, t(fileNameMessages.untitled))),
+    nameOf(path),
+  );
 };
 
 /** The task `id` as it is now, when it can be linked to `folder`. */
@@ -232,14 +242,15 @@ const linkable = (
   folder: NotePath,
 ): { readonly task: Task } | NotLinked => {
   const { file, off } = store.getSnapshot();
-  if (off !== undefined) return new NotLinked(tasksOffReason(off) ?? "任務還沒讀完。");
+  if (off !== undefined)
+    return new NotLinked(tasksOffReason(off) ?? t(taskFoldersMessages.tasksNotReadYet));
   const task = file.tasks.find((one) => one.id === id && !one.deleted);
-  if (task === undefined) return new NotLinked("這個任務已經刪除了。");
+  if (task === undefined) return new NotLinked(t(taskFoldersMessages.taskDeleted));
   // The first one's, when two devices linked it to two (ADR 0023): that one may mend it.
   const [first] = linkedTasksIn(file).linkedTo(folder);
   return first === undefined || first.id === id
     ? { task }
-    : new NotLinked(`「${first.title}」已經連結這個目錄。`);
+    : new NotLinked(t(taskFoldersMessages.linkedTo, { title: first.title }));
 };
 
 /** Why the task `id` cannot be linked to the folder of the note at `mainNote`, as the tasks file is now; undefined when it can. */
@@ -249,7 +260,7 @@ export const whyNotLinkable = async (
   mainNote: NotePath,
 ): Promise<NotLinked | undefined> => {
   const folder = folderOf(mainNote);
-  if (folder === undefined) return new NotLinked("主筆記要在一個目錄裡。");
+  if (folder === undefined) return new NotLinked(t(taskFoldersMessages.needsFolder));
   await services.store.read();
   const now = linkable(services, id, folder);
   return "task" in now ? undefined : now;
@@ -272,7 +283,7 @@ export const linkFolder = async (
   const { make } = target;
   if (listing.provisional()) await listing.firstEnded;
   const wanted = folderOf(target.mainNote);
-  if (wanted === undefined) return err(new NotLinked("主筆記要在一個目錄裡。"));
+  if (wanted === undefined) return err(new NotLinked(t(taskFoldersMessages.needsFolder)));
   await store.read();
   const before = linkable(services, id, wanted);
   if (!("task" in before)) return err(before);
@@ -322,7 +333,7 @@ export const moveDescription = async (
   const added = await addToNote(services, mainNote, moved);
   if (added._tag === "Err") return added;
   if (!store.change(id, {}, descriptionChangeOf(task)?.id)) {
-    return err(new NotLinked("任務現在不能修改。"));
+    return err(new NotLinked(t(taskFoldersMessages.tasksReadOnly)));
   }
   void store.flush();
   return ok(undefined);

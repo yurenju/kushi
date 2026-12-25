@@ -40,6 +40,7 @@ import {
 } from "./today-testing.ts";
 import { openWithPhone } from "./two-devices-testing.ts";
 import { compose, editor } from "./typing-testing.ts";
+import { copyMark } from "./vault/file-names.ts";
 
 afterEach(unmountApps);
 
@@ -759,7 +760,9 @@ test("over the server's size limit, it says so as for any note, and is made once
   const clock = createManualClock(new Date(2026, 11, 23, 9, 0));
   const { router } = await renderApp(
     DAY,
-    fakeVaultSource({ start: { _tag: "Ready", ...kushiServerAdapter("日記本", server) } }),
+    fakeVaultSource({
+      start: { _tag: "Ready", ...kushiServerAdapter("日記本", server, { copyMark }) },
+    }),
     { clock },
   );
   await ready();

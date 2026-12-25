@@ -1,0 +1,42 @@
+{
+  "notFound": {
+    "from": "Page not found",
+    "text": "找不到這個頁面"
+  },
+  "home": {
+    "from": "Go to the home page",
+    "text": "回到首頁"
+  },
+  "noteNotFound": {
+    "from": "Note not found",
+    "text": "找不到筆記"
+  },
+  "noteUnreadable": {
+    "from": "Can’t open this note.",
+    "text": "打不開這篇筆記。"
+  },
+  "pickANote": {
+    "from": "Choose a note on the left.",
+    "text": "從左邊選一篇筆記。"
+  },
+  "newTaskNeedsVault": {
+    "from": "Open a vault first to add a task.",
+    "text": "打開筆記庫之後才能新增任務。"
+  },
+  "todayNeedsVault": {
+    "from": "Open a vault first to open today’s note.",
+    "text": "打開筆記庫之後才能打開今天的筆記。"
+  },
+  "linkTooEarly": {
+    "from": "Still listing the files of the vault. Click again in a moment.",
+    "text": "還沒列完筆記庫的檔案，等一下再點一次。"
+  },
+  "linkNotFound": {
+    "from": "Can’t find the note “{note}”.",
+    "text": "找不到筆記「{note}」。"
+  },
+  "linkNotANote": {
+    "from": "“{file}” isn’t a note, so it can’t be opened here.",
+    "text": "「{file}」不是筆記，不能在這裡打開。"
+  }
+}

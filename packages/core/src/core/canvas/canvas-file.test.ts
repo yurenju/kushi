@@ -190,7 +190,7 @@ test("a card is named by its first line, its file or its address", () => {
   expect(cardName({ ...card, kind: "text", text: "\n## 今年的**題目**\n內文" })).toBe(
     "今年的**題目**",
   );
-  expect(cardName({ ...card, kind: "text", text: " \n" })).toBe("空白的卡片");
+  expect(cardName({ ...card, kind: "text", text: " \n" })).toBeUndefined();
   const file = { ...card, kind: "file" } as const;
   expect(cardName({ ...file, file: "筆記/甲.md", subpath: undefined })).toBe("甲");
   expect(cardName({ ...file, file: "筆記/甲.md", subpath: "#一#二" })).toBe("甲 › 一 › 二");

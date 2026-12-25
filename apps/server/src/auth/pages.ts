@@ -8,13 +8,18 @@ import { type AccountView, MAX_NAME_LENGTH, type PasskeySummary } from "./accoun
 import { accounts, currentAccount } from "./session.ts";
 import type { VaultSummary } from "@kushi/core/sync/http-server-vault.ts";
 import type { KeyView } from "../access/integration-keys.ts";
-import { escape } from "./html.ts";
+import type { Message } from "@kushi/core/lib/i18n/index.ts";
+import { browserIn } from "@kushi/core/sync/device-name.ts";
+import { element, escape, type Html } from "./html.ts";
 import {
   KEYS_SCRIPT,
   keysMissingTargets,
   keysSection,
   prefillKeyForm,
 } from "./integration-keys-page.ts";
+import { inLanguage, type Interface, interfaceOf } from "./language.ts";
+import { scriptTexts, written } from "./page-script.ts";
+import { pagesMessages } from "./pages.messages.ts";
 
 // The design system's tokens (apps/web/src/app/styles/tokens.css) these
 // pages use, copied: the server cannot reach the app's built CSS.
@@ -39,12 +44,26 @@ const STYLE = `
   --font-mono:
     "JetBrains Mono Variable", "Noto Sans TC Variable", "Noto Sans SC Variable",
     "Noto Sans JP Variable", monospace;
-  --ui-body: 400 13px/20px var(--font-sans);
-  --ui-section: 400 12px/16px var(--font-sans);
-  --ui-touch: 400 16px/24px var(--font-sans);
+  --font-ui: var(--font-sans);
+  --ui-body: 400 13px/20px var(--font-ui);
+  --ui-section: 400 12px/16px var(--font-ui);
+  --ui-touch: 400 16px/24px var(--font-ui);
   --note-body: 350 16px/round(1.7em, 1px) var(--font-sans);
   --note-h1: 700 25.6px/round(1.3em, 1px) var(--font-sans);
   --note-h2: 700 20.8px/round(1.3em, 1px) var(--font-sans);
+}
+:root:lang(ja) {
+  --font-sans:
+    "Kushi CJK Punct Sans", "Inter Variable", "Noto Sans JP Variable", "Noto Sans TC Variable",
+    "Noto Sans SC Variable", sans-serif;
+  --font-mono:
+    "JetBrains Mono Variable", "Noto Sans JP Variable", "Noto Sans TC Variable",
+    "Noto Sans SC Variable", monospace;
+}
+:root:lang(en) {
+  --font-ui:
+    "Inter Variable", "Noto Sans TC Variable", "Noto Sans SC Variable", "Noto Sans JP Variable",
+    sans-serif;
 }
 * { box-sizing: border-box; }
 body {
@@ -69,6 +88,8 @@ button {
   background: transparent;
   color: var(--ink-muted);
   cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 button:hover:not(:disabled) { background: var(--label); color: var(--ink); }
 button:disabled { cursor: default; opacity: 0.5; }
@@ -96,6 +117,9 @@ ul.passkeys li, ul.grants li, ul.keys li {
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
 }
+/* Two buttons beside the text: on a phone, long ones go under it (Japanese). */
+ul.keys li { flex-wrap: wrap; }
+ul.keys li > :first-child { flex: 1 1 200px; }
 .passkey-name, .grant-name, .key-name { font: var(--ui-body); color: var(--ink); }
 .passkey-meta, .grant-meta, .key-meta { font: var(--ui-section); color: var(--ink-muted); }
 .key-meta.warn { color: var(--warn); }
@@ -174,19 +198,24 @@ pre code { font-size: inherit; white-space: pre; }
 
 // Browser code shared by the three pages. Plain JavaScript in a string: the
 // server's TypeScript has no DOM types. It uses the WebAuthn JSON helpers
-// (Baseline 2025) and feature-detects the Signal API.
+// (Baseline 2025) and feature-detects the Signal API. What it shows is in the
+// page's language: `write` and the texts are in ./page-script.ts.
 const SCRIPT = `
 const status = document.querySelector("[role=status]");
 const say = (text) => { status.textContent = text; };
 const post = (path, body, method = "POST") =>
   fetch(path, {
     method,
-    headers: body === undefined ? {} : { "Content-Type": "application/json" },
+    // A problem comes back in the page's language.
+    headers: {
+      "Accept-Language": language,
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 const problemOf = async (response) => {
   const body = await response.json().catch(() => ({}));
-  return body.error ?? "伺服器回應 " + response.status + "。";
+  return body.error ?? ${written("answered", "{ status: String(response.status) }")};
 };
 const supported = () =>
   "PublicKeyCredential" in window &&
@@ -201,7 +230,7 @@ const createPasskey = async (optionsJSON) => {
   } catch (error) {
     if (cancelled(error)) return null;
     if (error.name === "InvalidStateError") {
-      say("這個 passkey 管理工具裡已經有這個帳號的 passkey。");
+      say(${written("hasPasskey")});
       return null;
     }
     throw error;
@@ -218,7 +247,7 @@ const run = (button, action) => {
     try {
       await action();
     } catch (error) {
-      say("發生錯誤：" + error.message);
+      say(${written("failed", "{ reason: error.message }")});
     } finally {
       button.disabled = false;
     }
@@ -226,7 +255,7 @@ const run = (button, action) => {
 };
 for (const time of document.querySelectorAll("time[datetime]")) {
   time.textContent = new Date(time.dateTime).toLocaleString(
-    undefined,
+    language,
     "day" in time.dataset ? { dateStyle: "medium" } : { dateStyle: "medium", timeStyle: "short" },
   );
 }
@@ -242,13 +271,13 @@ for (const button of document.querySelectorAll("[data-revoke-grant]")) {
 }
 ${KEYS_SCRIPT}if (!supported()) {
   for (const button of document.querySelectorAll("[data-passkey]")) button.disabled = true;
-  say("這個瀏覽器不支援 passkey。請改用新版的 Chrome、Edge、Safari 或 Firefox。");
+  say(${written("unsupported")});
 } else if (page === "setup") {
   const code = location.hash.slice(1);
   const button = document.querySelector("#register");
   if (code === "") {
     button.disabled = true;
-    say("這個網址少了設定碼。請用部署時拿到的完整網址。");
+    say(${written("noSetupCode")});
   }
   run(button, async () => {
     const offer = await post("/auth/register/options", { code });
@@ -262,7 +291,7 @@ ${KEYS_SCRIPT}if (!supported()) {
       return say(await problemOf(verified));
     }
     history.replaceState(null, "", location.pathname);
-    location.assign("/account");
+    location.assign(document.body.dataset.account);
   });
 } else if (page === "login") {
   run(document.querySelector("#login"), async () => {
@@ -278,7 +307,7 @@ ${KEYS_SCRIPT}if (!supported()) {
     const verified = await post("/auth/login/verify", { response });
     if (verified.status === 404) await forget(options.rpId, response.id);
     if (!verified.ok) return say(await problemOf(verified));
-    location.assign(document.body.dataset.next || "/account");
+    location.assign(document.body.dataset.next);
   });
 } else if (page === "account") {
   const { rpId, userId } = document.body.dataset;
@@ -322,11 +351,11 @@ ${KEYS_SCRIPT}if (!supported()) {
         displayName: body.name,
       }).catch(() => {});
     }
-    say("帳號名稱改成「" + body.name + "」。");
+    say(${written("accountRenamed", "{ name: body.name }")});
   });
   run(document.querySelector("#logout"), async () => {
     await post("/auth/logout");
-    location.assign("/login");
+    location.assign(document.body.dataset.login);
   });
 }
 `;
@@ -354,6 +383,7 @@ export type PageOptions = {
 
 /** A page of the server's own, in the design system's look. */
 export const page = (
+  ui: Interface,
   title: string,
   bodyAttributes: Record<string, string>,
   content: string,
@@ -364,7 +394,7 @@ export const page = (
     .map(([name, value]) => ` data-${name}="${escape(value)}"`)
     .join("");
   const html = `<!doctype html>
-<html lang="zh-Hant-TW">
+<html lang="${ui.t.language()}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -377,7 +407,7 @@ export const page = (
 ${content}
 <p role="status"></p>
 </main>
-${options.script === false ? "" : `<script type="module" nonce="${nonce}">${SCRIPT}</script>`}
+${options.script === false ? "" : `<script type="module" nonce="${nonce}">${scriptTexts(ui)}${SCRIPT}</script>`}
 </body>
 </html>`;
   const headers = new Headers(options.headers);
@@ -400,14 +430,15 @@ ${options.script === false ? "" : `<script type="module" nonce="${nonce}">${SCRI
   return new Response(html, { status: options.status ?? 200, headers });
 };
 
-const setupPage = (): Response =>
+const setupPage = (ui: Interface): Response =>
   page(
-    "註冊 passkey",
-    { page: "setup" },
-    `<h1>註冊 passkey</h1>
-<p>用這個網址為這台 Kushi 伺服器註冊一把 passkey。網址只能用一次，之後都用 passkey 登入。</p>
-<p class="muted">passkey 綁定這個網域。之後換網域，要用部署精靈重新註冊。</p>
-<button type="button" class="primary" id="register" data-passkey>註冊 passkey</button>`,
+    ui,
+    ui.t(pagesMessages.setupTitle),
+    { page: "setup", account: inLanguage("/account", ui.asked) },
+    `<h1>${ui.html(pagesMessages.setupTitle)}</h1>
+<p>${ui.html(pagesMessages.setupAbout)}</p>
+<p class="muted">${ui.html(pagesMessages.setupDomain)}</p>
+<button type="button" class="primary" id="register" data-passkey>${ui.html(pagesMessages.setupTitle)}</button>`,
     { kushiFirst: true },
   );
 
@@ -419,61 +450,76 @@ const nextPath = (url: URL): string => {
     : "/account";
 };
 
-const loginPage = (url: URL): Response =>
+const loginPage = (ui: Interface, url: URL): Response =>
   page(
-    "登入",
-    { page: "login", next: nextPath(url) },
-    `<h1>登入 Kushi</h1>
-<p>用這台伺服器的 passkey 登入，不用輸入帳號名稱。</p>
-<button type="button" class="primary" id="login" data-passkey>用 passkey 登入</button>`,
+    ui,
+    ui.t(pagesMessages.loginTitle),
+    { page: "login", next: inLanguage(nextPath(url), ui.asked) },
+    `<h1>${ui.html(pagesMessages.loginHeading)}</h1>
+<p>${ui.html(pagesMessages.loginAbout)}</p>
+<button type="button" class="primary" id="login" data-passkey>${ui.html(pagesMessages.login)}</button>`,
   );
 
-const passkeyItem = (passkey: PasskeySummary, revocable: boolean): string => {
-  const created = new Date(passkey.createdAt).toISOString();
-  const used =
-    passkey.lastUsedAt === null
-      ? "還沒用來登入"
-      : `上次登入 <time datetime="${new Date(passkey.lastUsedAt).toISOString()}"></time>`;
+/** A moment, which the page's script writes in the reader's own time zone. */
+const moment = (at: number): Html => ({
+  html: `<time datetime="${new Date(at).toISOString()}"></time>`,
+});
+
+const passkeyItem = ({ html }: Interface, passkey: PasskeySummary, revocable: boolean): string => {
+  const created = moment(passkey.createdAt);
   return `<li data-passkey-id="${escape(passkey.id)}">
 <div>
 <div class="passkey-name">${escape(passkey.algorithmName)}${
     passkey.weak
-      ? ` <span class="weak" title="用 256-bit 曲線，之後換成較強的 passkey">較弱</span>`
+      ? ` <span class="weak" title="${html(pagesMessages.weakTitle)}">${html(pagesMessages.weak)}</span>`
       : ""
   }</div>
-<div class="passkey-meta">註冊於 <time datetime="${created}"></time> · ${used}</div>
+<div class="passkey-meta">${
+    passkey.lastUsedAt === null
+      ? html(pagesMessages.passkeyNotUsed, { created })
+      : html(pagesMessages.passkeyUsed, { created, used: moment(passkey.lastUsedAt) })
+  }</div>
 </div>
 <button type="button" class="danger" data-revoke="${escape(passkey.id)}"${
-    revocable ? "" : ` disabled title="最後一把 passkey 不能撤銷"`
-  }>撤銷</button>
+    revocable ? "" : ` disabled title="${html(pagesMessages.lastPasskey)}"`
+  }>${html(pagesMessages.revoke)}</button>
 </li>`;
 };
 
-const grantItem = (grant: GrantView): string => {
-  const access = grant.scope.includes("write") ? "讀寫" : "唯讀";
+const grantItem = ({ t, html }: Interface, grant: GrantView): string => {
+  const canWrite = grant.scope.includes("write");
+  const created = moment(grant.createdAt);
+  const browser = grant.device === undefined ? undefined : browserIn(grant.device);
+  const device = browser === undefined ? grant.device : t(pagesMessages.browserOn, browser);
+  const access =
+    device === undefined
+      ? html(canWrite ? pagesMessages.grantWrite : pagesMessages.grantRead, { created })
+      : html(canWrite ? pagesMessages.grantWriteOn : pagesMessages.grantReadOn, {
+          created,
+          device,
+        });
   const used =
     grant.lastUsedAt === undefined
-      ? "還沒有使用紀錄"
-      : `上次使用 <time datetime="${new Date(grant.lastUsedAt).toISOString()}"></time>`;
-  const where = grant.device === undefined ? "" : ` · 在 ${escape(grant.device)} 授權`;
+      ? html(pagesMessages.grantNotUsed)
+      : html(pagesMessages.grantUsed, { used: moment(grant.lastUsedAt) });
   return `<li data-grant-id="${escape(grant.id)}">
 <div>
 <div class="grant-name">${escape(grant.clientName)}</div>
-<div class="grant-meta">${access} · 授權於 <time datetime="${new Date(grant.createdAt).toISOString()}"></time>${where}</div>
+<div class="grant-meta">${access}</div>
 <div class="grant-meta">${used}</div>
 </div>
-<button type="button" class="danger" data-revoke-grant="${escape(grant.id)}">撤銷</button>
+<button type="button" class="danger" data-revoke-grant="${escape(grant.id)}">${html(pagesMessages.revoke)}</button>
 </li>`;
 };
 
-const grantsSection = (grants: readonly GrantView[]): string =>
-  `<h2>已授權的 app</h2>
+const grantsSection = (ui: Interface, grants: readonly GrantView[]): string =>
+  `<h2>${ui.html(pagesMessages.grants)}</h2>
 ${
   grants.length === 0
-    ? `<p class="muted">還沒有授權任何 app。</p>`
-    : `<p class="muted">這些 app 能碰你的筆記庫。撤銷之後，它要重新登入才能再用。</p>
+    ? `<p class="muted">${ui.html(pagesMessages.noGrants)}</p>`
+    : `<p class="muted">${ui.html(pagesMessages.grantsAbout)}</p>
 <ul class="grants">
-${grants.map(grantItem).join("\n")}
+${grants.map((grant) => grantItem(ui, grant)).join("\n")}
 </ul>`
 }`;
 
@@ -487,12 +533,17 @@ const base64url = (text: string): string =>
  * What to do once the owner can sign in: make a vault in the app, and
  * bring an existing folder into it. Shown until the account has a vault.
  */
-const firstVaultSection = (origin: string): string =>
-  `<h2>建立第一個筆記庫</h2>
-<p>打開 <a href="/">Kushi app</a>，連到這台伺服器，就能建立第一個筆記庫。這台伺服器沒有附上 app 時，用任何一個 Kushi app 連到 <code>${escape(origin)}</code> 也一樣。</p>
-<p>已經有一個筆記庫的資料夾，先建立空的筆記庫，再把資料夾拖到側欄匯入。想讓資料夾和筆記庫保持同步，就在電腦上的 Chrome 或 Edge 打開「離線存取…」，選「同步到電腦上的目錄」。</p>`;
+const firstVaultSection = ({ html }: Interface, origin: string): string =>
+  `<h2>${html(pagesMessages.firstVault)}</h2>
+<p>${html(pagesMessages.firstVaultApp, {
+    app: (text) => ({ html: `<a href="/">${text.html}</a>` }),
+    code: element("code"),
+    origin,
+  })}</p>
+<p>${html(pagesMessages.firstVaultFolder)}</p>`;
 
 const accountPage = (
+  ui: Interface,
   account: AccountView,
   grants: readonly GrantView[],
   keys: readonly KeyView[],
@@ -501,33 +552,36 @@ const accountPage = (
   rpId: string,
   origin: string,
 ): Response => {
-  const firstVault = vaults.length === 0 ? firstVaultSection(origin) : undefined;
+  const firstVault = vaults.length === 0 ? firstVaultSection(ui, origin) : undefined;
   const only = account.passkeys.length === 1;
   const anyWeak = account.passkeys.some((passkey) => passkey.weak);
+  const muted = (message: Message) => `<p class="muted">${ui.html(message)}</p>`;
   return page(
-    "帳號",
-    { page: "account", "rp-id": rpId, "user-id": base64url(account.id) },
-    `<h1>帳號</h1>
-${
-  only
-    ? `<p class="notice">建議再註冊一把 passkey，放在另一台裝置或另一個 passkey 管理工具裡。passkey 全部遺失時，只能用部署精靈救回。</p>`
-    : ""
-}
+    ui,
+    ui.t(pagesMessages.accountTitle),
+    {
+      page: "account",
+      "rp-id": rpId,
+      "user-id": base64url(account.id),
+      login: inLanguage("/login", ui.asked),
+    },
+    `<h1>${ui.html(pagesMessages.accountTitle)}</h1>
+${only ? `<p class="notice">${ui.html(pagesMessages.onlyPasskey)}</p>` : ""}
 <form id="rename" class="inline">
-<label>帳號名稱<input name="name" value="${escape(account.name)}" required maxlength="${MAX_NAME_LENGTH}" autocomplete="username"></label>
-<button type="submit">改名</button>
+<label>${ui.html(pagesMessages.accountName)}<input name="name" value="${escape(account.name)}" required maxlength="${MAX_NAME_LENGTH}" autocomplete="username"></label>
+<button type="submit">${ui.html(pagesMessages.rename)}</button>
 </form>
-<p class="muted">已經存進 passkey 管理工具的名稱不會跟著改。</p>
-<h2>passkey</h2>
+${muted(pagesMessages.renameAbout)}
+<h2>${ui.html(pagesMessages.passkeys)}</h2>
 <ul class="passkeys">
-${account.passkeys.map((passkey) => passkeyItem(passkey, !only)).join("\n")}
+${account.passkeys.map((passkey) => passkeyItem(ui, passkey, !only)).join("\n")}
 </ul>
-${anyWeak ? `<p class="muted">標成「較弱」的 passkey 用 256-bit 曲線，之後換成較強的 passkey，再撤銷它。</p>` : ""}
-<button type="button" id="add" data-passkey>新增 passkey</button>
+${anyWeak ? muted(pagesMessages.weakAbout) : ""}
+<button type="button" id="add" data-passkey>${ui.html(pagesMessages.addPasskey)}</button>
 ${firstVault ?? ""}
-${grantsSection(grants)}
-${keysSection(keys, vaults, missing, Date.now())}
-<footer><button type="button" id="logout">登出</button></footer>`,
+${grantsSection(ui, grants)}
+${keysSection(ui, keys, vaults, missing, Date.now())}
+<footer><button type="button" id="logout">${ui.html(pagesMessages.logout)}</button></footer>`,
   );
 };
 
@@ -541,21 +595,23 @@ export const authPage = async (
   const url = new URL(request.url);
   switch (url.pathname) {
     case "/setup":
-      return setupPage();
+      return setupPage(await interfaceOf(request));
     case "/login":
-      return loginPage(url);
+      return loginPage(await interfaceOf(request), url);
     case "/account": {
+      const ui = await interfaceOf(request);
       const account = await currentAccount(request, env);
       if (account === undefined) {
         // Signed in, the form is still filled in from the address.
         const next =
           url.search === "" ? "" : `?next=${encodeURIComponent(`/account${url.search}`)}`;
-        return Response.redirect(`${url.origin}/login${next}`, 303);
+        return Response.redirect(`${url.origin}${inLanguage(`/login${next}`, ui.asked)}`, 303);
       }
       const store = accounts(env);
       const vaults = await store.vaults(account.id);
       const keys = await store.integrationKeys(account.id);
       const shown = accountPage(
+        ui,
         await store.account(account.id),
         await accountGrants(env, oauth, account.id),
         keys,

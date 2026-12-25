@@ -86,14 +86,16 @@ export type KeyForm = {
   readonly expiresAt: number | null;
 };
 
-/** The form is not one; `message` says why, in words for the owner. */
+/** Why a form for a key is not one. */
+export type KeyFormProblem = "incomplete" | "expiry" | "reach" | "severalVaults" | "path";
+
 export class InvalidKeyForm {
   readonly _tag = "InvalidKeyForm";
-  constructor(readonly message: string) {}
+  constructor(readonly problem: KeyFormProblem) {}
 }
 
-const invalid = (message: string): Result<never, InvalidKeyForm> =>
-  err(new InvalidKeyForm(message));
+const invalid = (problem: KeyFormProblem): Result<never, InvalidKeyForm> =>
+  err(new InvalidKeyForm(problem));
 
 /**
  * The form's JSON body: `{ name, vaults: "all" | string[], abilities,
@@ -104,7 +106,7 @@ const invalid = (message: string): Result<never, InvalidKeyForm> =>
  * vaults are checked against the account when the key is made.
  */
 export const parseKeyForm = (value: unknown): Result<KeyForm, InvalidKeyForm> => {
-  const incomplete = invalid("整合金鑰要有名稱、至少一個筆記庫和一種能力。");
+  const incomplete = invalid("incomplete");
   if (!isRecord(value)) return incomplete;
   const name = value["name"];
   const vaults = value["vaults"];
@@ -116,7 +118,7 @@ export const parseKeyForm = (value: unknown): Result<KeyForm, InvalidKeyForm> =>
       : typeof expiry === "number" && Number.isSafeInteger(expiry)
         ? expiry
         : undefined;
-  if (expiresAt === undefined) return invalid("到期日要是一天的結束時間，或不設。");
+  if (expiresAt === undefined) return invalid("expiry");
   const kind = value["reach"] ?? "vault";
   if (typeof name !== "string" || !Array.isArray(abilities) || abilities.length === 0) {
     return incomplete;
@@ -124,7 +126,7 @@ export const parseKeyForm = (value: unknown): Result<KeyForm, InvalidKeyForm> =>
   const chosen = ABILITIES.filter((ability) => abilities.includes(ability));
   if (chosen.length !== new Set(abilities).size) return incomplete;
   if (kind !== "vault" && kind !== "folder" && kind !== "file") {
-    return invalid("範圍是整個筆記庫、一個目錄或單一檔案。");
+    return invalid("reach");
   }
   const form = (reach: Reach): Result<KeyForm, never> =>
     ok({ name, reach, abilities: chosen, expiresAt });
@@ -136,11 +138,11 @@ export const parseKeyForm = (value: unknown): Result<KeyForm, InvalidKeyForm> =>
   }
   const [vault, ...others] = new Set(ids);
   if (vault === undefined || others.length > 0) {
-    return invalid("要縮小到目錄或單一檔案，只勾一個筆記庫。");
+    return invalid("severalVaults");
   }
   const raw = value["path"];
   const path = parseNotePath(typeof raw === "string" ? raw.trim() : "");
-  if (path._tag === "Err") return invalid("路徑要是筆記庫裡的路徑，例如 00-inbox/pebble.md。");
+  if (path._tag === "Err") return invalid("path");
   return form({ _tag: kind === "folder" ? "Folder" : "File", vault, path: path.value });
 };
 

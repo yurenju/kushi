@@ -9,12 +9,15 @@ import {
   type ConsentDescription,
   type OAuthHelpers,
 } from "@cloudflare/workers-oauth-provider";
+import type { Message } from "@kushi/core/lib/i18n/index.ts";
 import { fromPromise, panic, type Result } from "@kushi/core/lib/result/index.ts";
 import type { VaultSummary } from "@kushi/core/sync/http-server-vault.ts";
 import type { Env } from "../env.ts";
-import { escape } from "../auth/html.ts";
+import { element, escape } from "../auth/html.ts";
+import { inLanguage, type Interface, interfaceOf } from "../auth/language.ts";
 import { page } from "../auth/pages.ts";
 import { accounts, currentAccount } from "../auth/session.ts";
+import { consentMessages } from "./consent.messages.ts";
 import type { GrantProps, Scope } from "./grant.ts";
 import { deviceOf, type GrantMetadata } from "./grants.ts";
 
@@ -28,32 +31,37 @@ const attempt = async <T>(
   call: () => Promise<T>,
 ): Promise<Result<T, AuthorizationError | CimdFetchError>> => fromPromise(call, expected);
 
-const problemPage = (title: string, message: string): Response =>
+const problemPage = (ui: Interface, title: Message, message: string): Response =>
   page(
-    title,
+    ui,
+    ui.t(title),
     { page: "consent-error" },
-    `<h1>${escape(title)}</h1>
+    `<h1>${ui.html(title)}</h1>
 <p>${escape(message)}</p>`,
     { status: 400, script: false },
   );
 
 /** What a failed authorization request shows: back to the client when that is safe, else here. */
-const failure = (error: AuthorizationError | CimdFetchError): Response => {
+const failure = (ui: Interface, error: AuthorizationError | CimdFetchError): Response => {
   if (error instanceof AuthorizationError && error.redirectTo !== undefined) {
     return Response.redirect(error.redirectTo, 302);
   }
   if (error instanceof AuthorizationError) {
-    return problemPage("無法授權", `這個授權要求有問題：${error.description}`);
+    return problemPage(
+      ui,
+      consentMessages.failedTitle,
+      ui.t(consentMessages.invalidRequest, { reason: error.description }),
+    );
   }
   // The page cannot say why, as the document's host is not the user's to fix;
   // the OAuth provider has printed the reason to the Worker's log.
-  return problemPage("無法授權", "讀不到這個 app 的描述檔，無法確認它是誰。請稍後再試。");
+  return problemPage(ui, consentMessages.failedTitle, ui.t(consentMessages.unknownClient));
 };
 
-const vaultChoices = (vaults: readonly VaultSummary[]): string =>
+const vaultChoices = (ui: Interface, vaults: readonly VaultSummary[]): string =>
   vaults.length === 0
     ? ""
-    : `<label class="choice"><input type="radio" name="vaults" value="chosen"> 只有勾選的筆記庫</label>
+    : `<label class="choice"><input type="radio" name="vaults" value="chosen"> ${ui.html(consentMessages.chosenVaults)}</label>
 ${vaults
   .map(
     (vault) =>
@@ -62,43 +70,45 @@ ${vaults
   .join("\n")}`;
 
 const consentPage = (
+  ui: Interface,
   details: ConsentDescription,
   handle: string,
   vaults: readonly VaultSummary[],
   headers: Headers,
 ): Response => {
-  const name = escape(details.clientName);
+  const { html, t } = ui;
+  const client = details.clientName;
+  const domain = details.clientDomain;
+  const host = details.redirectHost;
+  const strong = element("strong");
   const origin =
-    details.clientDomain === undefined
-      ? "這個 app 自己註冊，名稱沒有經過驗證。"
-      : `由 <strong>${escape(details.clientDomain)}</strong> 提供。`;
+    domain === undefined
+      ? html(consentMessages.fromNowhere, { host, strong })
+      : html(consentMessages.from, { domain, host, strong });
   // A client that asks only for `read` gets read-only by default.
   const wantsWrite = details.scope.length === 0 || details.scope.includes("write");
   return page(
-    `授權 ${details.clientName}`,
+    ui,
+    t(consentMessages.title, { client }),
     { page: "consent" },
-    `<h1>讓 ${name} 使用你的筆記庫？</h1>
-<p>${origin}授權之後，存取權會送到 <strong>${escape(details.redirectHost)}</strong>。</p>
-${
-  details.redirectIsLoopback
-    ? `<p class="notice">存取權會送到你電腦上的程式。只有在你剛剛從那個程式開始登入時才繼續。</p>`
-    : ""
-}
+    `<h1>${html(consentMessages.heading, { client })}</h1>
+<p>${origin}</p>
+${details.redirectIsLoopback ? `<p class="notice">${html(consentMessages.loopback)}</p>` : ""}
 <form method="post">
 <input type="hidden" name="handle" value="${escape(handle)}">
 <fieldset>
-<legend>筆記庫</legend>
-<label class="choice"><input type="radio" name="vaults" value="all" checked> 全部筆記庫，包括之後建立的</label>
-${vaultChoices(vaults)}
+<legend>${html(consentMessages.vaults)}</legend>
+<label class="choice"><input type="radio" name="vaults" value="all" checked> ${html(consentMessages.allVaults)}</label>
+${vaultChoices(ui, vaults)}
 </fieldset>
 <fieldset>
-<legend>權限</legend>
-<label class="choice"><input type="radio" name="access" value="write"${wantsWrite ? " checked" : ""}> 讀寫</label>
-<label class="choice"><input type="radio" name="access" value="read"${wantsWrite ? "" : " checked"}> 唯讀</label>
+<legend>${html(consentMessages.access)}</legend>
+<label class="choice"><input type="radio" name="access" value="write"${wantsWrite ? " checked" : ""}> ${html(consentMessages.write)}</label>
+<label class="choice"><input type="radio" name="access" value="read"${wantsWrite ? "" : " checked"}> ${html(consentMessages.read)}</label>
 </fieldset>
 <div class="actions">
-<button type="submit" class="primary" name="decision" value="approve">允許</button>
-<button type="submit" name="decision" value="deny">拒絕</button>
+<button type="submit" class="primary" name="decision" value="approve">${html(consentMessages.allow)}</button>
+<button type="submit" name="decision" value="deny">${html(consentMessages.deny)}</button>
 </div>
 </form>`,
     {
@@ -111,30 +121,28 @@ ${vaultChoices(vaults)}
 };
 
 /** The /login URL that comes back to this request once signed in. */
-const signInFirst = (url: URL): Response =>
+const signInFirst = (url: URL, asked: Interface["asked"]): Response =>
   Response.redirect(
-    `${url.origin}/login?next=${encodeURIComponent(`${url.pathname}${url.search}`)}`,
+    `${url.origin}${inLanguage(`/login?next=${encodeURIComponent(`${url.pathname}${url.search}`)}`, asked)}`,
     303,
   );
 
 const showConsent = async (request: Request, env: Env, oauth: OAuthHelpers): Promise<Response> => {
+  const ui = await interfaceOf(request);
   const parsed = await attempt(() => oauth.parseAuthRequest(request));
-  if (parsed._tag === "Err") return failure(parsed.error);
+  if (parsed._tag === "Err") return failure(ui, parsed.error);
   const account = await currentAccount(request, env);
-  if (account === undefined) return signInFirst(new URL(request.url));
+  if (account === undefined) return signInFirst(new URL(request.url), ui.asked);
   // Described first: a lookup that fails leaves nothing behind in KV.
   const details = await attempt(() => oauth.describeConsent(parsed.value));
-  if (details._tag === "Err") return failure(details.error);
+  if (details._tag === "Err") return failure(ui, details.error);
   const consent = await oauth.beginConsent(parsed.value);
   const vaults = await accounts(env).vaults(account.id);
-  return consentPage(details.value, consent.handle, vaults, consent.headers);
+  return consentPage(ui, details.value, consent.handle, vaults, consent.headers);
 };
 
-const expired = (): Response =>
-  problemPage(
-    "授權頁已經失效",
-    "這一頁已經用過、超過十分鐘，或不是在這個瀏覽器打開的。請回到 app 重新登入。",
-  );
+const expired = (ui: Interface): Response =>
+  problemPage(ui, consentMessages.expiredTitle, ui.t(consentMessages.expired));
 
 /** What the user chose, or undefined when the form does not make sense. */
 const choice = (
@@ -154,34 +162,36 @@ const answerConsent = async (
   env: Env,
   oauth: OAuthHelpers,
 ): Promise<Response> => {
+  // The form is sent to the address of the page it is on, language included.
+  const ui = await interfaceOf(request);
   const account = await currentAccount(request, env);
-  if (account === undefined) return expired();
+  if (account === undefined) return expired(ui);
   const read = await fromPromise(
     () => request.formData(),
     () => undefined,
   );
   if (read._tag === "Err") {
-    return problemPage("看不懂這個回答", "授權頁送回來的不是表單。請回到 app 重新登入一次。");
+    return problemPage(ui, consentMessages.unreadableTitle, ui.t(consentMessages.unreadable));
   }
   const form = read.value;
   const handle = form.get("handle");
-  if (typeof handle !== "string") return expired();
+  if (typeof handle !== "string") return expired(ui);
 
   if (form.get("decision") !== "approve") {
     const denied = await attempt(() => oauth.denyConsent(request, handle));
-    if (denied._tag === "Err") return expired();
+    if (denied._tag === "Err") return expired(ui);
     denied.value.headers.set("Location", denied.value.redirectTo);
     return new Response(null, { status: 302, headers: denied.value.headers });
   }
 
   const chosen = choice(form, await accounts(env).vaults(account.id));
   if (chosen === undefined) {
-    return problemPage("沒有選擇筆記庫", "請至少勾選一個筆記庫，再回到 app 重新登入一次。");
+    return problemPage(ui, consentMessages.noVaultTitle, ui.t(consentMessages.noVault));
   }
   const approved = await attempt(() =>
     oauth.approveConsent(request, handle, { scope: chosen.scope }),
   );
-  if (approved._tag === "Err") return expired();
+  if (approved._tag === "Err") return expired(ui);
   const described = await attempt(() => oauth.describeConsent(approved.value.request));
   const device = deviceOf(request.headers.get("User-Agent"));
   const metadata: GrantMetadata = {
@@ -198,7 +208,7 @@ const answerConsent = async (
       props: { ...chosen.props, clientName: metadata.clientName } satisfies GrantProps,
     }),
   );
-  if (completed._tag === "Err") return expired();
+  if (completed._tag === "Err") return expired(ui);
   approved.value.headers.set("Location", completed.value.redirectTo);
   return new Response(null, { status: 302, headers: approved.value.headers });
 };

@@ -18,7 +18,12 @@ import {
 } from "../lib/result/index.ts";
 import { sha256Hex } from "../lib/sha256/index.ts";
 import { decodeUtf8, encodeUtf8 } from "../lib/utf8/index.ts";
-import { conflictCopyName, isConflictCopyName } from "../core/saving/index.ts";
+import {
+  type CopyMark,
+  conflictCopyName,
+  type CopyNaming,
+  isConflictCopyName,
+} from "../core/saving/index.ts";
 import { mergerFor } from "../core/merging/index.ts";
 import { taskStorePath } from "../core/tasks/task-store-path.ts";
 import {
@@ -174,6 +179,8 @@ export type MirrorOptions = SentOptions & {
   readonly cursor?: string | undefined;
   /** The time a conflict copy is named after. */
   readonly now: () => Date;
+  /** What a conflict copy's name has after the note's. */
+  readonly copyMark: CopyMark;
   /**
    * Told how many of the `total` files that differ between the two sides
    * this sync has gone through, from 0; the files alike on both are not counted.
@@ -281,7 +288,7 @@ export const toPath = (raw: string): NotePath | undefined => {
 /** The path of a conflict copy of the file at `path`, beside it, at a path not in `taken`. */
 export const conflictCopyPath = (
   path: NotePath,
-  at: Date,
+  naming: CopyNaming,
   taken: ReadonlySet<string>,
 ): NotePath => {
   const folder = folderOf(path);
@@ -292,7 +299,7 @@ export const conflictCopyPath = (
       .filter((other) => other.startsWith(prefix) && !other.slice(prefix.length).includes("/"))
       .map((other) => other.slice(prefix.length)),
   );
-  if (isNote(name)) return childPath(folder, conflictCopyName(name, at, namesBeside));
+  if (isNote(name)) return childPath(folder, conflictCopyName(name, naming, namesBeside));
   // An attachment keeps its own extension: name it as a note, then swap.
   const [stem, extension] = splitExtension(name);
   const asNote = new Set(
@@ -300,7 +307,7 @@ export const conflictCopyPath = (
       .filter((n) => n.endsWith(extension))
       .map((n) => `${n.slice(0, n.length - extension.length)}.md`),
   );
-  const copy = conflictCopyName(`${stem}.md`, at, asNote);
+  const copy = conflictCopyName(`${stem}.md`, naming, asNote);
   return childPath(folder, `${copy.slice(0, -".md".length)}${extension}`);
 };
 
@@ -350,7 +357,7 @@ const loadRules = async (
 export const syncMirror = async (
   options: MirrorOptions,
 ): AsyncResult<MirrorReport, MirrorError> => {
-  const { now, run = noSyncRun } = options;
+  const { now, copyMark, run = noSyncRun } = options;
   const local = run.folder(options.local);
   const server = run.server(options.remote);
   const unsettled = options.sent ?? noSentChanges();
@@ -413,7 +420,7 @@ export const syncMirror = async (
   const plannedCopies = new Map<NotePath, NotePath>();
   /** Picks the path of a conflict copy of the file at `path`, no other's from then on. */
   const pickCopyPath = (path: NotePath): NotePath => {
-    const copy = conflictCopyPath(path, now(), taken);
+    const copy = conflictCopyPath(path, { at: now(), copyMark }, taken);
     taken.add(copy);
     return copy;
   };

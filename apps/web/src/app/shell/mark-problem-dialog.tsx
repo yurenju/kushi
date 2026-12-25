@@ -4,6 +4,9 @@ import type { MarkedProblem } from "../../adapters/diagnostics.ts";
 import { fromPromise, match } from "@kushi/core/lib/result/index.ts";
 import { isCompositionEvent } from "../../editor/view/index.ts";
 import { useModalDialog } from "./dialog.tsx";
+import { commonMessages } from "../common.messages.ts";
+import { markProblemMessages } from "./mark-problem.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 type MarkProblemDialogProps = {
   /** Whether the server cannot be reached now, so the marker waits on this device. */
@@ -39,23 +42,25 @@ export const MarkProblemDialog = (props: MarkProblemDialogProps) => {
   return (
     <ProblemDialog
       ref={dialog}
-      title={code === undefined ? "標記問題" : "已標記"}
+      title={t(code === undefined ? markProblemMessages.title : markProblemMessages.marked)}
       onClose={props.onClose}
     >
       {code === undefined ? (
         <WhatHappened
-          explanation="這句話會原樣送出。筆記內容和檔名不會。"
-          action="標記"
+          explanation={t(markProblemMessages.sentAsIs)}
+          action={t(markProblemMessages.mark)}
           onSubmit={mark}
           onCancel={close}
         />
       ) : (
         <Marked code={code} onClose={close}>
-          {props.offline
-            ? "現在離線，連上之後會自動送出，送到之後 agent 才查得到。"
-            : waiting
-              ? "還沒送出，之後會自動再試，送到之後 agent 才查得到。"
-              : "把編號貼給 agent，就能查前後發生的事。7 天內有效。"}
+          {t(
+            props.offline
+              ? markProblemMessages.waitsOffline
+              : waiting
+                ? markProblemMessages.waits
+                : markProblemMessages.whatNext,
+          )}
         </Marked>
       )}
     </ProblemDialog>
@@ -75,10 +80,10 @@ export const MarkProblemInFileDialog = (props: {
   const { dialog } = useModalDialog();
   const close = () => dialog.current?.close();
   return (
-    <ProblemDialog ref={dialog} title="標記問題" onClose={props.onClose}>
+    <ProblemDialog ref={dialog} title={t(markProblemMessages.title)} onClose={props.onClose}>
       <WhatHappened
-        explanation="這個筆記庫只在這台電腦上，所以不會送出，改成下載一個診斷檔。裡面有這句話，沒有筆記內容和檔名。"
-        action="下載診斷檔"
+        explanation={t(markProblemMessages.inFile)}
+        action={t(markProblemMessages.download)}
         onSubmit={(words) => {
           props.onDownload(words);
           close();
@@ -134,7 +139,7 @@ const WhatHappened = (props: {
       }}
     >
       <label className="mark-problem-field">
-        剛才發生了什麼？（可以不寫）
+        {t(markProblemMessages.question)}
         <input
           ref={box}
           type="text"
@@ -158,7 +163,7 @@ const WhatHappened = (props: {
       </p>
       <div className="dialog-actions">
         <button type="button" className="button" onClick={props.onCancel}>
-          取消
+          {t(commonMessages.cancel)}
         </button>
         <button type="submit" className="button button-primary">
           {props.action}
@@ -197,17 +202,17 @@ const Marked = (props: {
   return (
     <>
       <div className="mark-problem-code">
-        <output ref={shown} aria-label="編號">
+        <output ref={shown} aria-label={t(markProblemMessages.code)}>
           {props.code}
         </output>
         <button ref={copy} type="button" className="button" onClick={copyCode}>
-          {copied ? "已複製" : "複製"}
+          {t(copied ? markProblemMessages.copied : markProblemMessages.copy)}
         </button>
       </div>
       <p className="dialog-text">{props.children}</p>
       <div className="dialog-actions">
         <button type="button" className="button" onClick={props.onClose}>
-          關閉
+          {t(commonMessages.close)}
         </button>
       </div>
     </>

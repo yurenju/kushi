@@ -23,10 +23,9 @@ import { type LinkChoice, LinkFolderDialogs } from "./link-folder-dialogs.tsx";
 import { focusOnTasks } from "./task-focus.ts";
 import { type TaskStore, useTaskStore } from "./task-store.ts";
 import { taskTitleId } from "./task-title.tsx";
-
-/** The items that link a task to a folder and unlink it, in every menu of a task. */
-export const LINK_FOLDER = "連結目錄…";
-export const UNLINK_FOLDER = "取消連結目錄";
+import { t } from "../../lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
+import { taskFoldersMessages } from "./task-folders.messages.ts";
 
 const NOT_LINKED = "folder-not-linked";
 const LINKED = "folder-linked";
@@ -45,13 +44,15 @@ const whyNotAgain = (
 ): string | undefined => {
   const { file } = store.getSnapshot();
   const [other] = linkedTasksIn(file).linkedTo(folder);
-  if (other !== undefined && other.id !== id) return `它已經連結「${other.title}」。`;
+  if (other !== undefined && other.id !== id)
+    return t(taskFoldersMessages.folderLinkedTo, { title: other.title });
   const now = file.tasks.find((one) => one.id === id)?.folder;
-  if (now !== undefined && now !== null) return `任務已經連結「${now}」。`;
+  if (now !== undefined && now !== null)
+    return t(taskFoldersMessages.taskLinkedTo, { folder: now });
   const isThere = listing.folders()?.some((one) => nfc(one) === nfc(folder)) ?? false;
   // Not all listed, it is not said to be missing.
   const isGone = !isThere && !listing.provisional() && !listing.failed();
-  return isGone ? "找不到這個目錄，可能被搬走或刪掉了。" : undefined;
+  return isGone ? t(taskFoldersMessages.folderGone) : undefined;
 };
 
 /** 取消連結目錄: the task has a description of its own again; no file is touched. */
@@ -65,7 +66,7 @@ const unlinkFolder = (
   void store.flush();
   sayWithUndo(notices, {
     key: UNLINKED,
-    text: `「${title}」不再連結「${folder}」，檔案都還在。`,
+    text: t(taskFoldersMessages.unlinked, { title, folder }),
     title,
     bringBack: () => {
       const why = whyNotAgain(store, listing, id, folder);
@@ -73,8 +74,8 @@ const unlinkFolder = (
       notices.show({
         key: NOT_LINKED_AGAIN,
         tone: "warn",
-        text: `「${title}」沒有重新連結「${folder}」：${why}`,
-        actions: [{ label: "關閉", run: () => notices.dismiss(NOT_LINKED_AGAIN) }],
+        text: t(taskFoldersMessages.notLinkedAgain, { title, folder, why }),
+        actions: [{ label: t(commonMessages.close), run: () => notices.dismiss(NOT_LINKED_AGAIN) }],
       });
       return true;
     },
@@ -131,10 +132,10 @@ export const useLinkFolder = (): {
     notices.show({
       key: NOT_LINKED,
       tone: "danger",
-      text: `「${title}」沒有連結目錄，說明還在任務裡。${why}`,
+      text: t(taskFoldersMessages.notLinked, { title, why }),
       actions: [
-        { label: "再試一次", run: again },
-        { label: "關閉", run: () => notices.dismiss(NOT_LINKED) },
+        { label: t(commonMessages.tryAgain), run: again },
+        { label: t(commonMessages.close), run: () => notices.dismiss(NOT_LINKED) },
       ],
     });
 
@@ -147,10 +148,10 @@ export const useLinkFolder = (): {
       notices.show({
         key: LINKED,
         tone: "info",
-        text: `「${title}」連結了「${folderOf(mainNote) ?? ""}」。`,
+        text: t(taskFoldersMessages.linked, { title, folder: folderOf(mainNote) ?? "" }),
         actions: [
           {
-            label: "打開主筆記",
+            label: t(taskFoldersMessages.openMainNote),
             run: () => {
               notices.dismiss(LINKED);
               openMainNote(mainNote);
@@ -207,7 +208,7 @@ export const useLinkFolder = (): {
     notices.show({
       key: BEING_LINKED,
       tone: "info",
-      text: `正在連結「${title}」的目錄，連結好才能修改。`,
+      text: t(taskFoldersMessages.linking, { title }),
     });
     return true;
   };
@@ -219,8 +220,8 @@ export const useLinkFolder = (): {
     notices.show({
       key: NOT_MOVED_IN,
       tone: "danger",
-      text: `「${task.title}」的說明沒有搬進主筆記。${moved.error.why}`,
-      actions: [{ label: "關閉", run: () => notices.dismiss(NOT_MOVED_IN) }],
+      text: t(taskFoldersMessages.notMovedIn, { title: task.title, why: moved.error.why }),
+      actions: [{ label: t(commonMessages.close), run: () => notices.dismiss(NOT_MOVED_IN) }],
     });
   };
 

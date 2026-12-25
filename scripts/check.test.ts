@@ -24,7 +24,7 @@ describe("pnpm check report", () => {
   test("is a single line when every step passes", () => {
     const results = STEPS.map((step) => ({ step, ok: true, output: "lots of noise" }));
     expect(report(results)).toBe(
-      "pnpm check passed (routes, typecheck, format, lint, switch-defaults, test)",
+      "pnpm check passed (routes, typecheck, format, lint, switch-defaults, translations, test)",
     );
   });
 
@@ -124,6 +124,15 @@ describe("pnpm check", () => {
     }
   });
 
+  test("checks that every text of the interface is translated", () => {
+    for (const steps of [STEPS, FAST_STEPS]) {
+      expect(steps.find((step) => step.name === "translations")?.command).toEqual([
+        "node",
+        "scripts/translations/check.ts",
+      ]);
+    }
+  });
+
   test("checks that an exhaustive switch's default is unreachable(...), which lint alone cannot", () => {
     for (const steps of [STEPS, FAST_STEPS]) {
       expect(steps.find((step) => step.name === "switch-defaults")?.command).toEqual([
@@ -190,6 +199,7 @@ describe("pnpm check:fast", () => {
       "format",
       "lint",
       "switch-defaults",
+      "translations",
       "test",
     ]);
   });
@@ -197,7 +207,7 @@ describe("pnpm check:fast", () => {
   test("names itself in the report", () => {
     const results = FAST_STEPS.map((step) => ({ step, ok: true, output: "" }));
     expect(report(results, "pnpm check:fast")).toBe(
-      "pnpm check:fast passed (routes, typecheck, format, lint, switch-defaults, test)",
+      "pnpm check:fast passed (routes, typecheck, format, lint, switch-defaults, translations, test)",
     );
   });
 });
@@ -220,7 +230,14 @@ describe("when a step before the tests fails", () => {
   test("every other step before the tests still runs, but the tests do not", async () => {
     for (const steps of [STEPS, FAST_STEPS]) {
       const { ran } = await runWith(steps, ["typecheck"]);
-      expect(ran).toEqual(["routes", "typecheck", "format", "lint", "switch-defaults"]);
+      expect(ran).toEqual([
+        "routes",
+        "typecheck",
+        "format",
+        "lint",
+        "switch-defaults",
+        "translations",
+      ]);
     }
   });
 

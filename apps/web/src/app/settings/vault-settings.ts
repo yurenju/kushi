@@ -19,7 +19,10 @@ import {
 import type { DailyNotesSubfolders } from "@kushi/core/core/daily-notes/index.ts";
 import type { FileVersion, Moved, NotePath, Vault } from "@kushi/core/core/vault/index.ts";
 import { match, panic } from "@kushi/core/lib/result/index.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
 import type { Notices } from "../notice/notices.ts";
+import { settingsMessages } from "./settings.messages.ts";
 
 /** Why the settings that go with the vault are not known, and cannot be changed, now. */
 export type SettingsOff =
@@ -251,10 +254,10 @@ export const createVaultSettings = (options: {
       notices.show({
         key: NOT_SAVED,
         tone: "danger",
-        text: "設定沒有存進去。",
+        text: t(settingsMessages.notSaved),
         actions: [
-          { label: "再試一次", run: () => void set(change) },
-          { label: "關閉", run: () => notices.dismiss(NOT_SAVED) },
+          { label: t(commonMessages.tryAgain), run: () => void set(change) },
+          { label: t(commonMessages.close), run: () => notices.dismiss(NOT_SAVED) },
         ],
       });
     });

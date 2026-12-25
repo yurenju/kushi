@@ -47,6 +47,7 @@ import {
 } from "./testing.tsx";
 import { thumbnailsShown } from "./thumbnail-testing.ts";
 import { storeSidebarView } from "./vault/sidebar-view.ts";
+import { copyMark } from "./vault/file-names.ts";
 
 const APP_ORIGIN = "https://app.kushi.test";
 const SCRATCH = "local-copy-tests";
@@ -171,6 +172,7 @@ const visit = (
   } = {},
 ): VaultSource =>
   withKushiServer(fakeVaultSource({}), {
+    copyMark,
     appOrigin: APP_ORIGIN,
     fetch: server.fetch,
     openVault: options.openVault ?? server.openVault,

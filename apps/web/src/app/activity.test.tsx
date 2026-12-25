@@ -17,6 +17,7 @@ import {
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { kushiServerAdapter, kushiServerVault } from "../adapters/kushi-server-vault.ts";
 import { addressOf, renderApp, unmountApps, vaultMenuButton } from "./testing.tsx";
+import { copyMark } from "./vault/file-names.ts";
 
 afterEach(() => {
   unmountApps();
@@ -82,7 +83,7 @@ const vaultWithActivity = async () => {
       conflictOf: notePath("日記/2026-12-10.md"),
     }),
   );
-  return kushiServerVault("日記本", server);
+  return kushiServerVault("日記本", server, { copyMark });
 };
 
 const openActivity = async (path = "/activity") =>
@@ -104,7 +105,7 @@ const screenText = () =>
 test("a change to the tasks says 任務, which opens the task page", async () => {
   const server = createMemoryServerVault({ files: {} }, { now: () => TODAY.getTime() });
   await server.create(notePath(".kushi/tasks.json"), encodeUtf8('{"version":1,"tasks":[]}'));
-  const vault = kushiServerVault("日記本", server);
+  const vault = kushiServerVault("日記本", server, { copyMark });
   const { router } = await renderApp(
     "/activity",
     fakeVaultSource({ start: { _tag: "Ready", vault } }),
@@ -169,7 +170,9 @@ describe("the activity log", () => {
     const server = createMemoryServerVault({ files: { "a.md": "" } });
     await renderApp(
       "/activity",
-      fakeVaultSource({ start: { _tag: "Ready", vault: kushiServerVault("日記本", server) } }),
+      fakeVaultSource({
+        start: { _tag: "Ready", vault: kushiServerVault("日記本", server, { copyMark }) },
+      }),
     );
 
     await expect.element(page.getByText("還沒有任何紀錄。")).toBeVisible();
@@ -247,7 +250,7 @@ describe("the activity log", () => {
       { id: "r2", at: at(10, 9, 2), event: { type: "resolved", path, how: "synced" } },
     ]);
     expect(reported._tag).toBe("Ok");
-    const vault = kushiServerVault("日記本", server);
+    const vault = kushiServerVault("日記本", server, { copyMark });
     await renderApp("/activity", fakeVaultSource({ start: { _tag: "Ready", vault } }), {
       clock: createManualClock(TODAY),
     });
@@ -299,7 +302,7 @@ describe("the activity log", () => {
       },
     ]);
     expect(reported._tag).toBe("Ok");
-    const vault = kushiServerVault("日記本", server);
+    const vault = kushiServerVault("日記本", server, { copyMark });
     await renderApp("/activity", fakeVaultSource({ start: { _tag: "Ready", vault } }), {
       clock: createManualClock(TODAY),
     });
@@ -347,7 +350,7 @@ describe("the activity log", () => {
       write: async (...args) => (reachable ? memory.write(...args) : offline()),
     };
     const events = new EventTarget();
-    const { vault } = kushiServerAdapter("日記本", server, { events, now: () => TODAY });
+    const { vault } = kushiServerAdapter("日記本", server, { copyMark, events, now: () => TODAY });
     await vault.listTree();
     const read = await vault.readNote(notePath("a.md"));
     if (read._tag === "Err") return panic("a.md is not readable");
@@ -472,7 +475,9 @@ describe("the vault menu's 活動紀錄", () => {
 describe("上次同步 on the activity log", () => {
   const openSynced = async (lastSynced: Date | undefined, server?: ServerVault) => {
     const vault =
-      server === undefined ? await vaultWithActivity() : kushiServerVault("日記本", server);
+      server === undefined
+        ? await vaultWithActivity()
+        : kushiServerVault("日記本", server, { copyMark });
     const remote = { ...vault.remote, lastSynced: () => lastSynced };
     const clock = createManualClock(TODAY);
     const shown = { ...vault, remote };

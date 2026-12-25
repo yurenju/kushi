@@ -21,6 +21,7 @@ import {
 import { solidPng } from "../editor/view/solid-png.ts";
 import { colourOf, thumbnailsShown } from "./thumbnail-testing.ts";
 import { comeBack, previewsShown, renderApp, unmountApps } from "./testing.tsx";
+import { copyMark } from "./vault/file-names.ts";
 
 /** The IndexedDB databases the tests made, deleted after each test. */
 const databases: string[] = [];
@@ -331,7 +332,7 @@ describe("on a Kushi server", () => {
     const device = newDevice();
     const visit = async () => {
       unmountApps();
-      const adapter = kushiServerAdapter("筆記庫", server, { cache, retryEvery: 20 });
+      const adapter = kushiServerAdapter("筆記庫", server, { copyMark, cache, retryEvery: 20 });
       await renderApp("/", fakeVaultSource({ start: { _tag: "Ready", ...adapter } }), {
         thumbnailCache: device(),
       });

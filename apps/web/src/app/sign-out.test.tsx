@@ -15,7 +15,9 @@ import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { createSampleVault } from "@kushi/core/core/vault/sample-vault.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
+import { showIn } from "../lib/i18n/testing.ts";
 import { renderApp, syncState, unmountApps } from "./testing.tsx";
+import { copyMark } from "./vault/file-names.ts";
 
 const APP_ORIGIN = "https://app.kushi.test";
 const SCRATCH = "sign-out-tests";
@@ -79,6 +81,7 @@ type VisitOptions = {
 const visit = (server: FakeKushiServer, device: Device, options: VisitOptions = {}) => {
   const { folder } = options;
   return withKushiServer(options.local ?? fakeVaultSource({}), {
+    copyMark,
     appOrigin: APP_ORIGIN,
     fetch: server.fetch,
     openVault: server.openVault,
@@ -277,6 +280,7 @@ describe("signing out", () => {
     });
     const asked: string[] = [];
     const other = withKushiServer(fakeVaultSource({}), {
+      copyMark,
       appOrigin: APP_ORIGIN,
       fetch: async (url, init) => {
         const response = await server.fetch(url, init);
@@ -434,3 +438,33 @@ test("a folder on this computer keeps its files, and syncs again once picked aft
   await expect.element(offlineAccess).toHaveAccessibleName("離線存取 只存看過的筆記 更改…");
   await pick();
 });
+
+test.each([
+  [
+    "en",
+    "Sign out…",
+    "Sign out of kushi.test?",
+    "1 change hasn’t reached the server yet and will be lost if you sign out.",
+    "Discard changes and sign out",
+  ],
+  [
+    "ja",
+    "サインアウト…",
+    "kushi.test からサインアウトしますか？",
+    "サーバーに未送信の変更が 1 件あります。サインアウトすると失われます。",
+    "変更を破棄してサインアウト",
+  ],
+] as const)(
+  "in %s it asks and warns in that language",
+  async (language, ask, title, warning, button) => {
+    await showIn(language);
+    const server = fakeKushiServer({ vaults: diary });
+    const app = await signIn(server, newDevice(), "/n/a.md");
+    await typeOffline(server, app);
+    await app.router.navigate({ to: "/settings" });
+    await userEvent.click(page.getByRole("button", { name: ask }));
+    const asked = page.getByRole("dialog", { name: title });
+    await expect.element(asked.getByText(warning)).toBeVisible();
+    await expect.element(asked.getByRole("button", { name: button })).toBeEnabled();
+  },
+);

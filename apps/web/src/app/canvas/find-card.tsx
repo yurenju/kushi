@@ -6,21 +6,35 @@ import { platform } from "../../editor/view/index.ts";
 import { SearchIcon } from "../icons.tsx";
 import { Marked, MarkedFileName } from "../shell/marked.tsx";
 import { SearchPanel } from "./search-panel.tsx";
+import { t } from "../../lib/i18n/index.ts";
+import { canvasMessages } from "./canvas.messages.ts";
 
 /** The top bar's magnifier, there while the canvas open has something to find. */
 export const FindCardButton = (props: { readonly onFind: () => void }) => (
   <button
     type="button"
     className="top-bar-button"
-    aria-label="找卡片"
-    title={`找卡片（${shortcutLabel("findCard", platform())}）`}
+    aria-label={t(canvasMessages.find)}
+    title={t(canvasMessages.withShortcut, {
+      label: t(canvasMessages.find),
+      shortcut: shortcutLabel("findCard", platform()),
+    })}
     onClick={props.onFind}
   >
     <SearchIcon />
   </button>
 );
 
-const NOT_FOUND = "沒有相符的卡片。只比對筆記、檔案和群組的名稱，不搜尋內容。";
+/** Where what was found is, to tell it from others of its name; "" when there is nothing to say. */
+export const whereOf = ({ kind, folder, group, nth }: Findable): string =>
+  [
+    kind === "group" ? t(canvasMessages.group) : undefined,
+    folder,
+    group,
+    nth && t(kind === "group" ? canvasMessages.nthGroup : canvasMessages.nthCard, { number: nth }),
+  ]
+    .filter((each) => each !== undefined)
+    .join(" · ");
 
 /** The open panel: the box, and under it what on `canvas` has the name typed, nothing until something is. */
 export const FindCard = (props: {
@@ -41,23 +55,23 @@ export const FindCard = (props: {
     query.trim() === ""
       ? ""
       : total === 0
-        ? NOT_FOUND
+        ? t(canvasMessages.noCardFound)
         : more > 0
-          ? `還有 ${more} 個相符，多打幾個字縮小範圍。`
+          ? t(canvasMessages.moreFound, { count: more })
           : "";
   return (
     <SearchPanel
       kind="find"
-      label="找卡片"
-      placeholder="輸入筆記、檔案或群組的名稱"
-      listLabel="找到的卡片和群組"
+      label={t(canvasMessages.find)}
+      placeholder={t(canvasMessages.findHint)}
+      listLabel={t(canvasMessages.findList)}
       box={props.box}
       options={found.map(({ item, matches }) => ({
         id: item.id,
         shows: (
           <>
             <Name item={item} matches={matches} />
-            {item.where !== "" && <span className="canvas-find-where">{item.where}</span>}
+            <Where item={item} />
           </>
         ),
       }))}
@@ -68,6 +82,11 @@ export const FindCard = (props: {
       giveFocusBack={props.giveFocusBack}
     />
   );
+};
+
+const Where = ({ item }: { readonly item: Findable }) => {
+  const where = whereOf(item);
+  return where !== "" && <span className="canvas-find-where">{where}</span>;
 };
 
 const Name = (props: {

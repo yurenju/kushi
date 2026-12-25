@@ -9,7 +9,7 @@ import {
   VaultAccessFailed,
   type WrittenVersion,
 } from "../vault/vault.ts";
-import { conflictCopyName } from "./conflict-copy.ts";
+import { conflictCopyName, type CopyNaming } from "./conflict-copy.ts";
 
 const BOM = "﻿";
 
@@ -129,11 +129,11 @@ const createConflictCopy = async (
   vault: Vault,
   path: NotePath,
   text: string,
-  at: Date,
+  naming: CopyNaming,
 ): AsyncResult<{ readonly path: NotePath; readonly version: FileVersion }, SaveError> => {
   const taken = new Set<string>();
   for (;;) {
-    const copy = besides(path, conflictCopyName(nameOf(path), at, taken));
+    const copy = besides(path, conflictCopyName(nameOf(path), naming, taken));
     const created = await vault.createNote(copy, text, { conflictOf: path });
     if (created._tag === "Ok") return ok({ path: copy, version: created.value });
     if (created.error._tag !== "AlreadyExists") return err(created.error);
@@ -158,10 +158,21 @@ const reread = async (vault: Vault, path: NotePath): AsyncResult<SavedNote, Save
  * the outside version and a new conflict copy with the editor's `text`.
  * `read` is the outside version where it was read already.
  */
-const keepBoth = (vault: Vault, saved: SavedNote, text: string, at: Date, read?: SavedNote) =>
+const keepBoth = (
+  vault: Vault,
+  saved: SavedNote,
+  text: string,
+  naming: CopyNaming,
+  read?: SavedNote,
+) =>
   gen(async function* () {
     const outside = read ?? (yield* await reread(vault, saved.path));
-    const copy = yield* await createConflictCopy(vault, saved.path, asFileText(saved, text), at);
+    const copy = yield* await createConflictCopy(
+      vault,
+      saved.path,
+      asFileText(saved, text),
+      naming,
+    );
     return { _tag: "KeptBoth" as const, saved: outside, copy: { ...saved, ...copy, text } };
   });
 
@@ -173,7 +184,7 @@ const mergeOrKeepBoth = (
   vault: Vault,
   saved: SavedNote,
   text: string,
-  at: Date,
+  naming: CopyNaming,
   merge: NoteMerger | undefined,
 ) =>
   gen(async function* () {
@@ -181,11 +192,11 @@ const mergeOrKeepBoth = (
     // Another device made the same change.
     if (outside.text === text) return { _tag: "Saved" as const, saved: outside };
     const merged = await merge?.({ outside: outside.text, text, base: saved.text });
-    if (merged === undefined) return yield* await keepBoth(vault, saved, text, at, outside);
+    if (merged === undefined) return yield* await keepBoth(vault, saved, text, naming, outside);
     if (merged === outside.text) return { _tag: "Merged" as const, saved: outside };
     const written = await vault.writeNote(saved.path, asFileText(outside, merged), outside.version);
     // Changed once more meanwhile.
-    if (written._tag === "Err") return yield* await keepBoth(vault, saved, text, at);
+    if (written._tag === "Err") return yield* await keepBoth(vault, saved, text, naming);
     return { ...savedAs(outside, merged, written.value), _tag: "Merged" as const };
   });
 
@@ -194,13 +205,13 @@ const mergeOrKeepBoth = (
  * the version last seen. A file changed outside Kushi is never written
  * over: unless it holds that text already, or `merge` can tell what the two
  * come to, both versions are kept, the editor's in a conflict copy named
- * after `at`, the local time of the save.
+ * after `naming`, its time that of the save.
  */
 export const saveNote = async (
   vault: Vault,
   saved: SavedNote,
   text: string,
-  at: Date,
+  naming: CopyNaming,
   merge?: NoteMerger,
 ): AsyncResult<SaveOutcome, SaveError> => {
   const decision = decideSave(saved, text);
@@ -210,7 +221,7 @@ export const saveNote = async (
     Ok: async ({ value }): AsyncResult<SaveOutcome, SaveError> => ok(savedAs(saved, text, value)),
     Err: async ({ error }): AsyncResult<SaveOutcome, SaveError> =>
       match(error, {
-        ChangedOutside: () => mergeOrKeepBoth(vault, saved, text, at, merge),
+        ChangedOutside: () => mergeOrKeepBoth(vault, saved, text, naming, merge),
         FileNotFound: async (missing) => err(missing),
         NoteTooLarge: async (tooLarge) => err(tooLarge),
         VaultAccessFailed: async (failed) => err(failed),
@@ -228,14 +239,14 @@ export const restoreNote = async (
   vault: Vault,
   saved: SavedNote,
   text: string,
-  at: Date,
+  naming: CopyNaming,
 ): AsyncResult<SaveOutcome, SaveError> => {
   const fileText = asFileText(saved, text);
   return match(await vault.createNote(saved.path, fileText), {
     Ok: async ({ value }): AsyncResult<SaveOutcome, SaveError> => ok(savedAs(saved, text, value)),
     Err: async ({ error }): AsyncResult<SaveOutcome, SaveError> =>
       match(error, {
-        AlreadyExists: () => keepBoth(vault, saved, text, at),
+        AlreadyExists: () => keepBoth(vault, saved, text, naming),
         FileNotFound: async (inTheWay) => err(inTheWay),
         NoteTooLarge: async (large) => err(large),
         VaultAccessFailed: async (failed) => err(failed),
@@ -253,7 +264,7 @@ export const makeNote = async (
   vault: Vault,
   unmade: SavedNote,
   text: string,
-  at: Date,
+  naming: CopyNaming,
 ): AsyncResult<SaveOutcome, SaveError> => {
   return match(await vault.createNote(unmade.path, text), {
     Ok: async ({ value }): AsyncResult<SaveOutcome, SaveError> => ok(savedAs(unmade, text, value)),
@@ -263,7 +274,7 @@ export const makeNote = async (
           const there = await reread(vault, unmade.path);
           return there._tag === "Ok" && there.value.text === text
             ? ok({ _tag: "Saved", saved: there.value })
-            : keepBoth(vault, unmade, text, at);
+            : keepBoth(vault, unmade, text, naming);
         },
         FileNotFound: async (inTheWay) => err(inTheWay),
         NoteTooLarge: async (large) => err(large),

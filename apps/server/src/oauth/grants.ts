@@ -8,6 +8,7 @@ import type { GrantSummary, OAuthHelpers } from "@cloudflare/workers-oauth-provi
 import type { Env } from "../env.ts";
 import { type AsyncResult, err, fromPromise, ok } from "@kushi/core/lib/result/index.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
+import { browserOnSystem, deviceNameOf } from "@kushi/core/sync/device-name.ts";
 import { accounts } from "../auth/session.ts";
 import { OAUTH_ROUTES, oauthHelpers } from "./provider.ts";
 import { sha256Hex } from "../sha256.ts";
@@ -168,7 +169,7 @@ export type GrantView = {
   readonly id: string;
   /** The client's name, as its metadata said when the user approved it. */
   readonly clientName: string;
-  /** Where the user approved it: the browser and system, roughly. */
+  /** Where the user approved it: the browser and system, roughly, as stored (sync/device-name.ts). */
   readonly device: string | undefined;
   readonly scope: readonly string[];
   readonly createdAt: number;
@@ -225,10 +226,10 @@ export const grantsOf = async (origin: string, env: Env, accountId: string): Pro
 /**
  * A grant as a device (裝置) is named wherever a change is told apart by
  * who made it (the activity log): the client and where it was approved,
- * such as "Kushi · macOS 上的 Chrome".
+ * in the form of sync/device-name.ts.
  */
 export const deviceName = (grant: GrantView): string =>
-  grant.device === undefined ? grant.clientName : `${grant.clientName} · ${grant.device}`;
+  deviceNameOf(grant.clientName, grant.device);
 
 /** The account has no grant with this ID. */
 export class GrantNotFound {
@@ -264,12 +265,12 @@ const BROWSERS: readonly (readonly [RegExp, string])[] = [
   [/Safari\//, "Safari"],
 ];
 
-/** A short description of the browser that sent `userAgent`, such as "macOS 上的 Chrome". */
+/** A short description of the browser that sent `userAgent`, in the form of sync/device-name.ts. */
 export const deviceOf = (userAgent: string | null): string | undefined => {
   if (userAgent === null) return undefined;
   const system = SYSTEMS.find(([pattern]) => pattern.test(userAgent))?.[1];
   const browser = BROWSERS.find(([pattern]) => pattern.test(userAgent))?.[1];
   if (system === undefined && browser === undefined) return undefined;
   if (system === undefined) return browser;
-  return browser === undefined ? system : `${system} 上的 ${browser}`;
+  return browser === undefined ? system : browserOnSystem({ browser, system });
 };

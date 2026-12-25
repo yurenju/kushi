@@ -1,0 +1,14 @@
+{
+  "offer": {
+    "from": "+ Make a task",
+    "text": "＋ タスクにする"
+  },
+  "offerLabel": {
+    "from": "Make “{title}” a task",
+    "text": "「{title}」をタスクにする"
+  },
+  "dateLabel": {
+    "from": "{day}, date of “{title}”",
+    "text": "{day}、「{title}」の日付"
+  }
+}

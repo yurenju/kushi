@@ -16,6 +16,8 @@ import {
 import { flushSync } from "react-dom";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { readSetting, writeSetting } from "../storage/local-settings.ts";
+import { sidebarMessages } from "./sidebar.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 const WIDTH_STORAGE_KEY = "kushi-sidebar-width";
 
@@ -131,7 +133,7 @@ export const SidebarEdge = () => {
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="側欄寬度"
+      aria-label={t(sidebarMessages.width)}
       aria-valuenow={width}
       aria-valuemin={MIN_WIDTH}
       aria-valuemax={max}

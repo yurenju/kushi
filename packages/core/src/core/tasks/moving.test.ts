@@ -28,7 +28,7 @@ const balcony = fileOf(
 );
 /** What is listed for `query`, each as it is written there: those above it, its title. */
 const listed = (file: TasksFile, id: string, query = "") =>
-  parentSearch(file, id)
+  parentSearch(file, id, "不放在任何任務底下")
     .search(query)
     .found.map(({ item }) =>
       item.parent === null ? "—" : `${item.above === "" ? "" : `${item.above} › `}${item.title}`,
@@ -76,7 +76,7 @@ test("what is typed is found in the title, or in those above it, which come afte
 
 test("where it is now is said, under none too", () => {
   const current = (file: TasksFile, id: string) =>
-    parentSearch(file, id)
+    parentSearch(file, id, "不放在任何任務底下")
       .search("")
       .found.flatMap(({ item }) => (item.current ? [item.parent] : []));
   expect(current(balcony, "量長寬")).toEqual(["把東西買齊"]);

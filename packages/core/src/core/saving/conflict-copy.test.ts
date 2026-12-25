@@ -1,19 +1,22 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { conflictCopyName, isConflictCopyName } from "./conflict-copy.ts";
+import { copyMark } from "./copy-mark-testing.ts";
 
 /** 10 December, 09:05, in local time. */
 const at = new Date(2026, 11, 10, 9, 5);
 
 describe("a conflict copy's file name", () => {
   test("puts the local month, day and time after the note's name, before .md", () => {
-    expect(conflictCopyName("散步.md", at, new Set())).toBe("散步（Kushi 衝突 12-10 09.05）.md");
+    expect(conflictCopyName("散步.md", { at, copyMark }, new Set())).toBe(
+      "散步（Kushi 衝突 12-10 09.05）.md",
+    );
   });
 
   test("uses the time of day as the computer shows it, on a 24-hour clock", () => {
-    expect(conflictCopyName("a.md", new Date(2026, 0, 2, 23, 59), new Set())).toBe(
-      "a（Kushi 衝突 01-02 23.59）.md",
-    );
+    expect(
+      conflictCopyName("a.md", { at: new Date(2026, 0, 2, 23, 59), copyMark }, new Set()),
+    ).toBe("a（Kushi 衝突 01-02 23.59）.md");
   });
 
   test("adds a number when that name is taken, counting up from 2", () => {
@@ -21,13 +24,15 @@ describe("a conflict copy's file name", () => {
       "散步（Kushi 衝突 12-10 09.05）.md",
       "散步（Kushi 衝突 12-10 09.05 2）.md",
     ]);
-    expect(conflictCopyName("散步.md", at, taken)).toBe("散步（Kushi 衝突 12-10 09.05 3）.md");
+    expect(conflictCopyName("散步.md", { at, copyMark }, taken)).toBe(
+      "散步（Kushi 衝突 12-10 09.05 3）.md",
+    );
   });
 
   test("a canvas's copy is a canvas, numbered as a note's", () => {
     const first = "點子（Kushi 衝突 12-10 09.05）.canvas";
-    expect(conflictCopyName("點子.canvas", at, new Set())).toBe(first);
-    expect(conflictCopyName("點子.canvas", at, new Set([first]))).toBe(
+    expect(conflictCopyName("點子.canvas", { at, copyMark }, new Set())).toBe(first);
+    expect(conflictCopyName("點子.canvas", { at, copyMark }, new Set([first]))).toBe(
       "點子（Kushi 衝突 12-10 09.05 2）.canvas",
     );
   });
@@ -44,10 +49,10 @@ describe("a conflict copy's file name", () => {
         // Taken: every name this function could give first, plus ones like them.
         const taken = new Set<string>();
         for (let count = 0; count < extra; count += 1) {
-          taken.add(conflictCopyName(note, when, taken));
+          taken.add(conflictCopyName(note, { at: when, copyMark }, taken));
         }
         taken.add(note);
-        const copy = conflictCopyName(note, when, taken);
+        const copy = conflictCopyName(note, { at: when, copyMark }, taken);
         expect(taken.has(copy)).toBe(false);
         expect(copy.endsWith(".md")).toBe(true);
       }),

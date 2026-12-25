@@ -1,0 +1,226 @@
+{
+  "title": {
+    "from": "Settings",
+    "text": "設定"
+  },
+  "goesWithVault": {
+    "from": "Kept with the vault, so every device has the same.",
+    "text": "保管庫と一緒に保存され、どの端末でも同じです。"
+  },
+  "choose": {
+    "from": "Choose…",
+    "text": "選択…"
+  },
+  "notChosen": {
+    "from": "Not chosen yet",
+    "text": "未選択"
+  },
+  "current": {
+    "from": "Current",
+    "text": "現在の設定"
+  },
+  "folderGone": {
+    "from": "Can’t find “{folder}”. It may have been moved or deleted. Choose another folder, or put it back.",
+    "text": "「{folder}」が見つかりません。移動または削除された可能性があります。別のフォルダを選ぶか、元に戻してください。"
+  },
+  "vaultTop": {
+    "from": "Top of the vault",
+    "text": "保管庫の最上位"
+  },
+  "vaultTopCurrent": {
+    "from": "Top of the vault, current",
+    "text": "保管庫の最上位、現在の設定"
+  },
+  "dailyNotes": {
+    "from": "Daily notes",
+    "text": "デイリーノート"
+  },
+  "dailyFolder": {
+    "from": "Folder",
+    "text": "フォルダ"
+  },
+  "dailyFolderAbout": {
+    "from": "New daily notes go here. Older notes named by date ({example}) are found in it too, however deep.",
+    "text": "新しいデイリーノートはここに作られます。中のどの階層でも、ファイル名が日付（{example}）の既存のノートはデイリーノートとして扱われます。"
+  },
+  "dailyFolderQuestion": {
+    "from": "Which folder are your daily notes in?",
+    "text": "デイリーノートをどのフォルダに置きますか？"
+  },
+  "noDailyNotes": {
+    "from": "Don’t use daily notes",
+    "text": "デイリーノートを使わない"
+  },
+  "subfolders": {
+    "from": "Subfolders",
+    "text": "サブフォルダ"
+  },
+  "subfoldersAbout": {
+    "from": "Only for notes made from now on. Notes you already have stay where they are.",
+    "text": "これから作るノートだけに適用されます。既存のノートは移動しません。"
+  },
+  "subfoldersNone": {
+    "from": "None",
+    "text": "分けない"
+  },
+  "subfoldersYear": {
+    "from": "By year",
+    "text": "年ごと"
+  },
+  "subfoldersMonth": {
+    "from": "By year and month",
+    "text": "年月ごと"
+  },
+  "template": {
+    "from": "Template",
+    "text": "テンプレート"
+  },
+  "templateAbout": {
+    "from": "New notes start as a copy of this note, with {placeholder} replaced by the day’s date.",
+    "text": "作成時にこのノートの内容をコピーし、{placeholder} をその日の日付に置き換えます。"
+  },
+  "templateQuestion": {
+    "from": "Which note do new daily notes start from?",
+    "text": "新しいデイリーノートをどのノートから作りますか？"
+  },
+  "noTemplateSet": {
+    "from": "No template, start blank",
+    "text": "テンプレートなし、空白から開始"
+  },
+  "noTemplate": {
+    "from": "Don’t use a template",
+    "text": "テンプレートを使わない"
+  },
+  "templateGone": {
+    "from": "Can’t find “{note}”. It may have been moved or deleted. New notes will start blank. Choose another note, or put it back.",
+    "text": "「{note}」が見つかりません。移動または削除された可能性があります。新しいノートは空白から始まります。別のノートを選ぶか、元に戻してください。"
+  },
+  "todayIsAt": {
+    "from": "Today’s note is at {path}",
+    "text": "今日のノートの場所：{path}"
+  },
+  "todayWillBeAt": {
+    "from": "Today’s note will be at {path}",
+    "text": "今日のノートの作成先：{path}"
+  },
+  "taskFolders": {
+    "from": "Task folders",
+    "text": "タスクのフォルダ"
+  },
+  "taskFolder": {
+    "from": "Location",
+    "text": "保存場所"
+  },
+  "taskFolderAbout": {
+    "from": "Folders made for a task go here. Folders already linked stay where they are.",
+    "text": "タスク用に新しく作るフォルダはここに置かれます。リンク済みのフォルダは移動しません。"
+  },
+  "taskFolderQuestion": {
+    "from": "Where do task folders go?",
+    "text": "タスクのフォルダをどこに置きますか？"
+  },
+  "noTaskFolder": {
+    "from": "Don’t set a location",
+    "text": "場所を指定しない"
+  },
+  "mainNoteTemplate": {
+    "from": "Main note template",
+    "text": "メインノートのテンプレート"
+  },
+  "mainNoteTemplateAbout": {
+    "from": "New main notes start as a copy of this note, with {placeholder} replaced by the date they are made.",
+    "text": "新しいメインノートの作成時にこのノートの内容をコピーし、{placeholder} を当日の日付に置き換えます。"
+  },
+  "mainNoteTemplateQuestion": {
+    "from": "Which note do new main notes start from?",
+    "text": "新しいメインノートをどのノートから作りますか？"
+  },
+  "thisDevice": {
+    "from": "This device",
+    "text": "この端末"
+  },
+  "thisDeviceAbout": {
+    "from": "Only for this device. Not synced.",
+    "text": "この端末だけに適用され、同期されません。"
+  },
+  "theme": {
+    "from": "Appearance",
+    "text": "外観"
+  },
+  "themeSystem": {
+    "from": "System",
+    "text": "システム"
+  },
+  "themeLight": {
+    "from": "Light",
+    "text": "ライト"
+  },
+  "themeDark": {
+    "from": "Dark",
+    "text": "ダーク"
+  },
+  "pointing": {
+    "from": "Input",
+    "text": "操作方法"
+  },
+  "pointingAbout": {
+    "from": "Buttons and text are larger for touch. “Automatic” goes by what the browser says, which may be touch even with a mouse connected to a touchscreen.",
+    "text": "タッチではボタンと文字が大きくなります。「自動」はブラウザの判定に従うため、タッチスクリーンにマウスをつないでもタッチと判定されることがあります。"
+  },
+  "pointingAuto": {
+    "from": "Automatic",
+    "text": "自動"
+  },
+  "pointingTouch": {
+    "from": "Touch",
+    "text": "タッチ"
+  },
+  "pointingMouse": {
+    "from": "Mouse",
+    "text": "マウス"
+  },
+  "offlineAccess": {
+    "from": "Offline access",
+    "text": "オフラインアクセス"
+  },
+  "offlineAccessAbout": {
+    "from": "How much of “{vault}” this device keeps.",
+    "text": "「{vault}」の内容をこの端末にどれだけ保存するか。"
+  },
+  "server": {
+    "from": "Kushi server",
+    "text": "Kushi サーバー"
+  },
+  "account": {
+    "from": "Account",
+    "text": "アカウント"
+  },
+  "accountAbout": {
+    "from": "Your name, passkeys, authorized apps and integration keys are managed on the server’s own page.",
+    "text": "名前、パスキー、許可したアプリ、連携キーは、サーバーのページで管理します。"
+  },
+  "openAccount": {
+    "from": "Open the account page",
+    "text": "アカウントページを開く"
+  },
+  "about": {
+    "from": "About",
+    "text": "Kushi について"
+  },
+  "version": {
+    "from": "Version",
+    "text": "バージョン"
+  },
+  "notSaved": {
+    "from": "The setting wasn’t saved.",
+    "text": "設定を保存できませんでした。"
+  },
+  "readFailed": {
+    "from": "Can’t read the settings.",
+    "text": "設定を読み込めません。"
+  },
+  "newer": {
+    "from": "A newer version of Kushi saved these settings. This version can’t use them and won’t change them. Update Kushi to use them.",
+    "text": "この設定は新しいバージョンの Kushi で保存されたため、このバージョンでは使えず、変更もしません。Kushi を更新すると使えます。"
+  }
+}

@@ -38,6 +38,16 @@ describe("the file tree as shown", () => {
   test("keeps folders that hold no notes", () => {
     expect(names(visibleTree([folder("空的", [])]))).toEqual(["空的"]);
   });
+
+  test("orders names as asked for instead, at every level, folders still first", () => {
+    const backwards = (a: string, b: string) => (a < b ? 1 : -1);
+    const tree = visibleTree(
+      [file("a.md"), file("b.md"), folder("m", [file("m/a.md"), file("m/b.md")])],
+      backwards,
+    );
+    expect(names(tree)).toEqual(["m", "b.md", "a.md"]);
+    expect(names(entriesIn(tree, childPath(undefined, "m")))).toEqual(["b.md", "a.md"]);
+  });
 });
 
 const nameArb = fc.oneof(

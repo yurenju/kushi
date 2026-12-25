@@ -34,6 +34,8 @@ import {
   LINE_CLASS,
   lineElementsOf,
 } from "./dom-position.ts";
+import { editorMessages } from "./editor.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 export { CALLOUT_MARK_CLASS, LINE_CLASS } from "./dom-position.ts";
 
@@ -756,7 +758,7 @@ const createCodeBlock = (): HTMLElement => {
   copy.type = "button";
   copy.className = CODE_COPY_CLASS;
   copy.contentEditable = "false";
-  copy.append("複製");
+  copy.append(t(editorMessages.copyCode));
   block.append(scroller, copy);
   return block;
 };

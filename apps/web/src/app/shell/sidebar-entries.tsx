@@ -5,6 +5,8 @@ import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { platform } from "../../editor/view/index.ts";
 import { BackIcon, CalendarIcon, PlusIcon, SearchIcon, TasksIcon } from "../icons.tsx";
 import { TodayLink } from "./today.tsx";
+import { sidebarMessages } from "./sidebar.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /**
  * 搜尋 in the sidebar, under the vault menu (AppShell in
@@ -14,7 +16,7 @@ import { TodayLink } from "./today.tsx";
 export const SearchEntry = (props: { readonly onOpen: () => void }) => (
   <button type="button" className="sidebar-entry" aria-haspopup="dialog" onClick={props.onOpen}>
     <SearchIcon />
-    搜尋
+    {t(sidebarMessages.search)}
     <span className="sidebar-entry-shortcut">{shortcutLabel("quickSwitcher", platform())}</span>
   </button>
 );
@@ -23,7 +25,7 @@ export const SearchEntry = (props: { readonly onOpen: () => void }) => (
 export const TodayEntry = (props: { readonly clock: Clock }) => (
   <TodayLink clock={props.clock} className="sidebar-entry">
     <CalendarIcon />
-    今天
+    {t(sidebarMessages.today)}
     <span className="sidebar-entry-shortcut">{shortcutLabel("today", platform())}</span>
   </TodayLink>
 );
@@ -32,7 +34,7 @@ export const TodayEntry = (props: { readonly clock: Clock }) => (
 export const TasksEntry = () => (
   <Link to="/tasks" className="sidebar-entry">
     <TasksIcon />
-    任務
+    {t(sidebarMessages.tasks)}
   </Link>
 );
 
@@ -54,7 +56,7 @@ const onceEvenDoubleClicked = (run: () => void) => ({
 export const NewNoteEntry = (props: { readonly onNewNote: () => void }) => (
   <button type="button" className="sidebar-entry" {...onceEvenDoubleClicked(props.onNewNote)}>
     <PlusIcon />
-    新增筆記
+    {t(sidebarMessages.newNote)}
   </button>
 );
 
@@ -63,7 +65,7 @@ export const NewNoteButton = (props: { readonly onNewNote: () => void }) => (
   <button
     type="button"
     className="add-button new-note-button"
-    aria-label="新增筆記"
+    aria-label={t(sidebarMessages.newNote)}
     {...onceEvenDoubleClicked(props.onNewNote)}
   >
     <PlusIcon />
@@ -76,7 +78,7 @@ export const BrowseFoldersEntry = (props: {
   readonly onBrowse: () => void;
 }) => (
   <button ref={props.ref} type="button" className="sidebar-entry" onClick={props.onBrowse}>
-    瀏覽目錄…
+    {t(sidebarMessages.browseTree)}
   </button>
 );
 
@@ -87,6 +89,6 @@ export const RecentlyModifiedEntry = (props: {
 }) => (
   <button ref={props.ref} type="button" className="sidebar-entry" onClick={props.onBack}>
     <BackIcon />
-    最近修改
+    {t(sidebarMessages.recent)}
   </button>
 );

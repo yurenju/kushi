@@ -6,7 +6,15 @@ export {
   type NameProblem,
   NameWithSlash,
 } from "./entry-name.ts";
-export { compareNames, entriesIn, filesIn, folderAt, foldersIn, visibleTree } from "./file-tree.ts";
+export {
+  type CompareNames,
+  compareNames,
+  entriesIn,
+  filesIn,
+  folderAt,
+  foldersIn,
+  visibleTree,
+} from "./file-tree.ts";
 export { type MoveDestination, moveDestinations } from "./move-destinations.ts";
 export { matchKey } from "./match-key.ts";
 export { type NewFileKind, newNotePath, untitledNotePath } from "./new-note.ts";

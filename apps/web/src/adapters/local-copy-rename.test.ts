@@ -17,6 +17,7 @@ import { edited, readTasks, TASKS } from "@kushi/core/sync/tasks-file-testing.ts
 import { type LocalCopyOptions, localCopyAdapter } from "./local-copy.ts";
 import { synced, until } from "./local-copy-testing.ts";
 import type { RemoteVault } from "./remote-vault.ts";
+import { copyMark } from "@kushi/core/core/saving/copy-mark-testing.ts";
 
 const SCRATCH = "local-copy-rename-tests";
 
@@ -41,6 +42,7 @@ const open = (
   options: Partial<LocalCopyOptions> = {},
 ) => {
   const { vault, capabilities } = localCopyAdapter({
+    copyMark,
     name: "日記本",
     vaultId: "vault-1",
     folder,

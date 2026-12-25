@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 import type { NotePath, Vault } from "@kushi/core/core/vault/index.ts";
+import { LANGUAGE_PARAMETER, type Message } from "@kushi/core/lib/i18n/index.ts";
 import type { UnsyncedFile } from "@kushi/core/sync/index.ts";
 import {
   type OfflineAccess,
@@ -8,7 +9,9 @@ import {
   type RemoteStatus,
 } from "../../adapters/remote-vault.ts";
 import type { Notices } from "../notice/notices.ts";
+import { t } from "../../lib/i18n/index.ts";
 import { useVault } from "./vault-context.ts";
+import { entryMenuMessages } from "./entry-menu.messages.ts";
 
 /**
  * What the screen shows of a remote vault: the connection, how its sync
@@ -114,47 +117,61 @@ export const useRemoteStatus = (vault: Vault): RemoteView | undefined => {
   };
 };
 
-/** Why renaming and moving are off offline, as the menu and the notice say it. */
-export const OFFLINE_RENAME = "離線時無法改名";
+/**
+ * Why renaming and moving are off: offline, until the first sync with the
+ * folder on this computer is done, for an unsynced file (沒同步的檔案), or
+ * for a folder with one in it.
+ */
+export type RenamingOff = "offline" | "firstSync" | "unsynced" | "unsyncedInside";
 
-/** Why they are off until the first sync with the folder on this computer is done. */
-const FIRST_SYNC_RENAME = "同步完成前無法改名";
-
-/** Why they are off for an unsynced file (沒同步的檔案), and for a folder with one in it. */
-const UNSYNCED_RENAME = "這個檔案沒同步，無法改名";
-const UNSYNCED_INSIDE_RENAME = "裡面有檔案沒同步，無法改名";
+/** Each reason at the end of a menu, and as a sentence of its own. */
+const RENAMING_OFF = {
+  offline: { inMenu: entryMenuMessages.offline, said: entryMenuMessages.offlineSaid },
+  firstSync: { inMenu: entryMenuMessages.firstSync, said: entryMenuMessages.firstSyncSaid },
+  unsynced: { inMenu: entryMenuMessages.unsynced, said: entryMenuMessages.unsyncedSaid },
+  unsyncedInside: {
+    inMenu: entryMenuMessages.unsyncedInside,
+    said: entryMenuMessages.unsyncedInsideSaid,
+  },
+} as const satisfies Record<RenamingOff, { inMenu: Message; said: Message }>;
 
 /**
- * Why the file or folder at `path` cannot be renamed or moved now, as menus
- * say it; undefined when it can. The server of a remote vault (`remote`,
+ * Why the file or folder at `path` cannot be renamed or moved now; undefined
+ * when it can. The server of a remote vault (`remote`,
  * undefined for a folder on this computer) renames, so it must be reached
  * (ADR 0011), and hold what is renamed: a Local Copy's first sync is done,
  * and nothing there is unsynced. Without `path`, what holds for every file.
  */
+export const whyRenamingOff = (
+  remote: RemoteView | undefined,
+  path?: NotePath,
+): RenamingOff | undefined => {
+  if (remote === undefined) return undefined;
+  if (!remote.online) return "offline";
+  if (remote.firstSyncPending === true) return "firstSync";
+  const at = path?.normalize("NFC");
+  const unsynced = (remote.unsynced ?? []).map((file) => file.path);
+  if (at === undefined) return undefined;
+  if (unsynced.includes(at)) return "unsynced";
+  return unsynced.some((file) => file.startsWith(`${at}/`)) ? "unsyncedInside" : undefined;
+};
+
+/** Why it cannot (`whyRenamingOff`), as menus say it. */
 export const renamingOff = (
   remote: RemoteView | undefined,
   path?: NotePath,
 ): string | undefined => {
-  if (remote === undefined) return undefined;
-  if (!remote.online) return OFFLINE_RENAME;
-  if (remote.firstSyncPending === true) return FIRST_SYNC_RENAME;
-  const at = path?.normalize("NFC");
-  const unsynced = (remote.unsynced ?? []).map((file) => file.path);
-  if (at === undefined) return undefined;
-  if (unsynced.includes(at)) return UNSYNCED_RENAME;
-  return unsynced.some((file) => file.startsWith(`${at}/`)) ? UNSYNCED_INSIDE_RENAME : undefined;
+  const why = whyRenamingOff(remote, path);
+  return why && t(RENAMING_OFF[why].inMenu);
 };
 
-/** Why the note at `path` in the open vault cannot be renamed or moved now (`renamingOff`). */
-export const useRenamingOff = (path: NotePath): string | undefined =>
-  renamingOff(useRemoteStatus(useVault()), path);
+/** Why the note at `path` in the open vault cannot be renamed or moved now (`whyRenamingOff`). */
+export const useRenamingOff = (path: NotePath): RenamingOff | undefined =>
+  whyRenamingOff(useRemoteStatus(useVault()), path);
 
-/** Says why renaming and moving are off (`renamingOff`), in a notice that goes by itself. */
-export const showRenamingOff = (notices: Notices, why: string): void =>
-  notices.show({ key: "renaming-off", tone: "info", text: `${why}。` });
-
-/** Why creating an integration key is off, as the menu says it. */
-export const OFFLINE_NEW_KEY = "離線時無法建立整合金鑰";
+/** Says why renaming and moving are off (`whyRenamingOff`), in a notice that goes by itself. */
+export const showRenamingOff = (notices: Notices, why: RenamingOff): void =>
+  notices.show({ key: "renaming-off", tone: "info", text: t(RENAMING_OFF[why].said) });
 
 /**
  * Where a vault on a Kushi server makes integration keys: the account
@@ -166,8 +183,15 @@ export type NewKeyPage = {
   readonly offline: boolean;
 };
 
-/** The account page (帳號頁) on `server`, where the account, passkeys, grants and keys are managed. */
-export const accountPageAddress = (server: string): string => new URL("/account", server).href;
+/**
+ * The account page (帳號頁) on `server`, where the account, passkeys, grants
+ * and keys are managed, in the interface's language.
+ */
+export const accountPageAddress = (server: string): string => {
+  const address = new URL("/account", server);
+  address.searchParams.set(LANGUAGE_PARAMETER, t.language());
+  return address.href;
+};
 
 /**
  * The account page on `server`, its form for a new integration key filled
@@ -180,11 +204,9 @@ export const newKeyAddress = (
   folder: boolean,
 ): string => {
   const address = new URL(accountPageAddress(server));
-  address.search = new URLSearchParams({
-    vault: vaultId,
-    reach: folder ? "folder" : "file",
-    path,
-  }).toString();
+  address.searchParams.set("vault", vaultId);
+  address.searchParams.set("reach", folder ? "folder" : "file");
+  address.searchParams.set("path", path);
   return address.href;
 };
 

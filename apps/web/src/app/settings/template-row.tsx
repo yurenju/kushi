@@ -6,12 +6,17 @@ import {
   type NotePath,
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
+import { t } from "../../lib/i18n/index.ts";
 import { NoteIcon } from "../icons.tsx";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { PathSetting } from "./path-setting.tsx";
 import { NoteSettingDialog } from "./setting-dialogs.tsx";
 import { Row } from "./setting-rows.tsx";
+import { settingsMessages } from "./settings.messages.ts";
 import { useSettingsShown, useVaultSettings } from "./vault-settings.ts";
+
+/** What a template has where the date is to go, as it is typed. */
+const DATE = "{{date}}";
 
 /** The note `path`, by its name, and the folder it is in below. */
 const Shown = (props: { readonly path: NotePath }) => {
@@ -45,15 +50,17 @@ const NoteRow = (props: {
       <PathSetting
         nameId={nameId}
         icon={<NoteIcon />}
-        value={template === undefined ? "不用範本，從空白開始" : <Shown path={template} />}
+        value={
+          template === undefined ? t(settingsMessages.noTemplateSet) : <Shown path={template} />
+        }
         isSet={template !== undefined}
         missing={
           missing
-            ? `找不到「${withoutNoteExtension(template)}」，可能被搬走或刪掉了，新的筆記會從空白開始。重新選一篇，或把它放回來。`
+            ? t(settingsMessages.templateGone, { note: withoutNoteExtension(template) })
             : undefined
         }
         dialog={props.dialog}
-        letGo="不用範本"
+        letGo={t(settingsMessages.noTemplate)}
         onLetGo={props.onLetGo}
       />
     </Row>
@@ -65,7 +72,7 @@ const DailyTemplateDialog = (props: { readonly onEnd: () => void }) => {
   const { template } = useSettingsShown();
   return (
     <NoteSettingDialog
-      title="新的每日筆記從哪篇筆記開始？"
+      title={t(settingsMessages.templateQuestion)}
       current={template}
       onChoose={(path) => void settings.setTemplate(path)}
       onEnd={props.onEnd}
@@ -79,8 +86,8 @@ export const TemplateRow = () => {
   const { template } = useSettingsShown();
   return (
     <NoteRow
-      name="範本"
-      description="建立時複製這篇筆記的內容，{{date}} 會換成那天的日期。"
+      name={t(settingsMessages.template)}
+      description={t(settingsMessages.templateAbout, { placeholder: DATE })}
       template={template}
       dialog={DailyTemplateDialog}
       onLetGo={() => void settings.setTemplate(undefined)}
@@ -93,7 +100,7 @@ const MainNoteTemplateDialog = (props: { readonly onEnd: () => void }) => {
   const { taskTemplate } = useSettingsShown();
   return (
     <NoteSettingDialog
-      title="新的主筆記從哪篇筆記開始？"
+      title={t(settingsMessages.mainNoteTemplateQuestion)}
       current={taskTemplate}
       onChoose={(path) => void settings.setTaskTemplate(path)}
       onEnd={props.onEnd}
@@ -107,8 +114,8 @@ export const MainNoteTemplateRow = () => {
   const { taskTemplate } = useSettingsShown();
   return (
     <NoteRow
-      name="主筆記的範本"
-      description="建立新的主筆記時複製這篇筆記的內容，{{date}} 會換成當天的日期。"
+      name={t(settingsMessages.mainNoteTemplate)}
+      description={t(settingsMessages.mainNoteTemplateAbout, { placeholder: DATE })}
       template={taskTemplate}
       dialog={MainNoteTemplateDialog}
       onLetGo={() => void settings.setTaskTemplate(undefined)}

@@ -1,0 +1,34 @@
+{
+  "imageMissing": {
+    "from": "Can’t find {file}",
+    "text": "{file} が見つかりません"
+  },
+  "imageOffline": {
+    "from": "Can’t show {file} offline",
+    "text": "{file} はオフラインでは表示できません"
+  },
+  "imageUnloadable": {
+    "from": "Can’t load {file}",
+    "text": "{file} を読み込めません"
+  },
+  "suggestions": {
+    "from": "Link suggestions",
+    "text": "リンクの候補"
+  },
+  "listing": {
+    "from": "Listing files…",
+    "text": "ファイルを読み込んでいます…"
+  },
+  "noFiles": {
+    "from": "No matching files",
+    "text": "一致するファイルはありません"
+  },
+  "editLink": {
+    "from": "Edit",
+    "text": "編集"
+  },
+  "copyCode": {
+    "from": "Copy",
+    "text": "コピー"
+  }
+}

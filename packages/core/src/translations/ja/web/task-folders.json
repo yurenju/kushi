@@ -1,0 +1,251 @@
+{
+  "link": {
+    "from": "Link a folder…",
+    "text": "フォルダをリンク…"
+  },
+  "unlink": {
+    "from": "Unlink folder",
+    "text": "フォルダのリンクを解除"
+  },
+  "openMainNote": {
+    "from": "Open main note",
+    "text": "メインノートを開く"
+  },
+  "opensMainNote": {
+    "from": "{title}, {status}, open main note",
+    "text": "{title}、{status}、メインノートを開く"
+  },
+  "opensOnTaskPage": {
+    "from": "{title}, {status}, open on the task page",
+    "text": "{title}、{status}、タスクページで開く"
+  },
+  "inMainNote": {
+    "from": "The description is in the main note.",
+    "text": "説明はメインノートにあります。"
+  },
+  "takenBy": {
+    "from": "“{folder}” is already the folder of “{title}”. A folder can be linked to only one task.",
+    "text": "「{folder}」はすでに「{title}」のフォルダです。1 つのフォルダにリンクできるタスクは 1 つだけです。"
+  },
+  "notListedYet": {
+    "from": "This task is linked to “{folder}”. The main note can’t be opened until the whole vault is listed.",
+    "text": "リンク先のフォルダは「{folder}」です。保管庫の一覧がまだ揃っていないため、メインノートを開けません。"
+  },
+  "folderNotFound": {
+    "from": "Can’t find “{folder}”",
+    "text": "「{folder}」が見つかりません"
+  },
+  "noMainNote": {
+    "from": "Can’t find {file} in “{folder}”",
+    "text": "「{folder}」に {file} が見つかりません"
+  },
+  "makeOrChoose": {
+    "from": "Create or choose one…",
+    "text": "作成または選択…"
+  },
+  "chooseAgain": {
+    "from": "Choose another folder…",
+    "text": "選び直す…"
+  },
+  "newTitle": {
+    "from": "Create a folder for “{title}”",
+    "text": "「{title}」のフォルダを作成"
+  },
+  "name": {
+    "from": "Folder name",
+    "text": "フォルダ名"
+  },
+  "where": {
+    "from": "Where to put it",
+    "text": "保存場所"
+  },
+  "notChosen": {
+    "from": "Not chosen yet",
+    "text": "未選択"
+  },
+  "chooseWhere": {
+    "from": "Choose…",
+    "text": "選択…"
+  },
+  "changeWhere": {
+    "from": "Change…",
+    "text": "変更…"
+  },
+  "remembered": {
+    "from": "Kushi remembers your choice. You can change it later in Settings.",
+    "text": "選んだ場所は記憶されます。あとで設定から変更できます。"
+  },
+  "whereGone": {
+    "from": "Can’t find “{folder}”. It may have been moved or deleted. Choose another one, or put it back.",
+    "text": "「{folder}」が見つかりません。移動または削除された可能性があります。別のフォルダを選ぶか、元に戻してください。"
+  },
+  "whatHappens": {
+    "from": "Creates the main note {file} in the folder, moves the task’s description into it, and opens it.",
+    "text": "フォルダにメインノート {file} を作成し、タスクの説明を移して開きます。"
+  },
+  "make": {
+    "from": "Create and link",
+    "text": "作成してリンク"
+  },
+  "existing": {
+    "from": "Choose an existing folder…",
+    "text": "既存のフォルダを選択…"
+  },
+  "whichFolder": {
+    "from": "Link “{title}” to which folder?",
+    "text": "「{title}」をどのフォルダにリンクしますか？"
+  },
+  "current": {
+    "from": "Current",
+    "text": "現在のフォルダ"
+  },
+  "alreadyLinked": {
+    "from": "Already linked",
+    "text": "リンク済み"
+  },
+  "linkedTo": {
+    "from": "“{title}” is already linked to this folder.",
+    "text": "このフォルダにはすでに「{title}」がリンクされています。"
+  },
+  "choose": {
+    "from": "Choose",
+    "text": "選択"
+  },
+  "noMainNoteYet": {
+    "from": "“{folder}” has no {file} yet",
+    "text": "「{folder}」にはまだ {file} がありません"
+  },
+  "noteFilter": {
+    "from": "Filter by note name",
+    "text": "ノート名で絞り込む"
+  },
+  "newMainNote": {
+    "from": "Create a new {file}",
+    "text": "新しい {file} を作成"
+  },
+  "renamedTo": {
+    "from": "Rename to {file}",
+    "text": "{file} に名前を変更"
+  },
+  "readingSettings": {
+    "from": "Loading settings…",
+    "text": "設定を読み込み中…"
+  },
+  "chooseNote": {
+    "from": "Use",
+    "text": "使用"
+  },
+  "linking": {
+    "from": "Linking “{title}” to its folder. You can edit it once that’s done.",
+    "text": "「{title}」をフォルダにリンクしています。終わると編集できます。"
+  },
+  "linked": {
+    "from": "“{title}” is now linked to “{folder}”.",
+    "text": "「{title}」を「{folder}」にリンクしました。"
+  },
+  "notLinked": {
+    "from": "“{title}” wasn’t linked to a folder. Its description is still in the task. {why}",
+    "text": "「{title}」をフォルダにリンクできませんでした。説明はタスクに残っています。{why}"
+  },
+  "unlinked": {
+    "from": "“{title}” is no longer linked to “{folder}”. The files are all still there.",
+    "text": "「{title}」と「{folder}」のリンクを解除しました。ファイルはすべて残っています。"
+  },
+  "notLinkedAgain": {
+    "from": "“{title}” wasn’t linked to “{folder}” again. {why}",
+    "text": "「{title}」を「{folder}」に再びリンクできませんでした。{why}"
+  },
+  "folderLinkedTo": {
+    "from": "It’s already linked to “{title}”.",
+    "text": "すでに「{title}」にリンクされています。"
+  },
+  "taskLinkedTo": {
+    "from": "The task is already linked to “{folder}”.",
+    "text": "タスクはすでに「{folder}」にリンクされています。"
+  },
+  "folderGone": {
+    "from": "Can’t find the folder. It may have been moved or deleted.",
+    "text": "フォルダが見つかりません。移動または削除された可能性があります。"
+  },
+  "strayLabel": {
+    "from": "Description in the task",
+    "text": "タスクにある説明"
+  },
+  "strayWhy": {
+    "from": "The task has a description again that isn’t in the main note yet:",
+    "text": "タスクに、まだメインノートにない説明があります："
+  },
+  "moveIn": {
+    "from": "Move into main note",
+    "text": "メインノートに移す"
+  },
+  "notMovedIn": {
+    "from": "The description of “{title}” wasn’t moved into the main note. {why}",
+    "text": "「{title}」の説明をメインノートに移せませんでした。{why}"
+  },
+  "otherFiles": {
+    "from": "Files in this folder",
+    "text": "このフォルダのファイル"
+  },
+  "moreFiles": {
+    "from": {
+      "one": "{count} more",
+      "other": "{count} more"
+    },
+    "text": {
+      "other": "ほかに {count} 件"
+    }
+  },
+  "noteNotFound": {
+    "from": "Can’t find “{path}”.",
+    "text": "「{path}」が見つかりません。"
+  },
+  "noteNotText": {
+    "from": "“{path}” isn’t text that Kushi can read.",
+    "text": "「{path}」の内容を読み取れません。"
+  },
+  "noteNotRead": {
+    "from": "Can’t read “{path}”.",
+    "text": "「{path}」を読み込めません。"
+  },
+  "noteKeepsChanging": {
+    "from": "“{path}” keeps being changed elsewhere.",
+    "text": "「{path}」がほかの場所で変更され続けています。"
+  },
+  "noteTooLarge": {
+    "from": "“{path}” would be too large with the description.",
+    "text": "説明を加えると「{path}」が大きくなりすぎます。"
+  },
+  "noteNotWritten": {
+    "from": "Can’t write to “{path}”.",
+    "text": "「{path}」に書き込めません。"
+  },
+  "noteUnsaved": {
+    "from": "“{path}” has changes that aren’t saved yet.",
+    "text": "「{path}」にまだ保存されていない変更があります。"
+  },
+  "templateNotRead": {
+    "from": "Can’t read the template “{template}”.",
+    "text": "テンプレート「{template}」を読み込めません。"
+  },
+  "nameInTheWay": {
+    "from": "Can’t create “{path}”. A file with the name of one of its folders is in the way.",
+    "text": "「{path}」を作成できません。途中に同じ名前のファイルがあります。"
+  },
+  "tasksNotReadYet": {
+    "from": "The tasks haven’t been loaded yet.",
+    "text": "タスクの読み込みがまだ終わっていません。"
+  },
+  "taskDeleted": {
+    "from": "This task has been deleted.",
+    "text": "このタスクは削除されました。"
+  },
+  "needsFolder": {
+    "from": "A main note has to be in a folder.",
+    "text": "メインノートはフォルダの中に必要です。"
+  },
+  "tasksReadOnly": {
+    "from": "Tasks can’t be changed right now.",
+    "text": "今はタスクを変更できません。"
+  }
+}

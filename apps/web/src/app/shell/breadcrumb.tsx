@@ -15,7 +15,9 @@ import {
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
+import { t } from "../../lib/i18n/index.ts";
 import { ChevronDownIcon } from "../icons.tsx";
+import { settingsMessages } from "../settings/settings.messages.ts";
 import { useMainNoteOf } from "../tasks/main-note.ts";
 import { useDailyNotePlace } from "../vault/daily-note-place.ts";
 import { spacedPath } from "../vault/spaced-path.ts";
@@ -26,6 +28,7 @@ import { BottomSheet } from "./bottom-sheet.tsx";
 import { FolderMenu } from "./folder-menu.tsx";
 import { useMenuButton } from "./use-menu-button.ts";
 import { useSheetButton } from "./use-sheet-button.ts";
+import { breadcrumbMessages } from "./breadcrumb.messages.ts";
 
 /**
  * A folder in the breadcrumb: a button and the menu it opens, with what is
@@ -74,7 +77,7 @@ const BreadcrumbFolder = (props: {
         ref={button}
         type="button"
         className="breadcrumb-folder"
-        aria-label={`打開${name}的選單`}
+        aria-label={t(breadcrumbMessages.openMenu, { folder: name })}
         {...(inSheet ? sheetButtonProps : buttonProps)}
       >
         {props.children ?? name}
@@ -83,7 +86,7 @@ const BreadcrumbFolder = (props: {
       {inSheet ? (
         <span title="">
           {sheetOpen && !gone && (
-            <BottomSheet {...sheetProps} label={`${name}的選單`}>
+            <BottomSheet {...sheetProps} label={t(breadcrumbMessages.menu, { folder: name })}>
               {menu}
             </BottomSheet>
           )}
@@ -215,7 +218,7 @@ export const NotePlace = (props: { readonly onBrowse: (folder: NotePath) => void
   if (onTasks || onSettings) {
     return (
       <p className="folder-page-title" aria-hidden="true">
-        {onTasks ? "任務" : "設定"}
+        {t(onTasks ? breadcrumbMessages.tasks : settingsMessages.title)}
       </p>
     );
   }
@@ -270,13 +273,13 @@ export const Breadcrumb = (props: {
   const onActivity = useMatch({ from: "/activity", shouldThrow: false }) !== undefined;
   const onTasks = useMatch({ from: "/tasks", shouldThrow: false }) !== undefined;
   const onSettings = useMatch({ from: "/settings", shouldThrow: false }) !== undefined;
-  if (onActivity) return <p className="breadcrumb">活動紀錄</p>;
-  if (onTasks) return <p className="breadcrumb">任務</p>;
-  if (onSettings) return <p className="breadcrumb">設定</p>;
+  if (onActivity) return <p className="breadcrumb">{t(breadcrumbMessages.activity)}</p>;
+  if (onTasks) return <p className="breadcrumb">{t(breadcrumbMessages.tasks)}</p>;
+  if (onSettings) return <p className="breadcrumb">{t(settingsMessages.title)}</p>;
   if (day !== undefined) return <PathToDay day={day} nameGone={props.nameGone} />;
   if (path === undefined) return <p className="breadcrumb">{vault.name}</p>;
   return (
-    <nav className="breadcrumb" aria-label="麵包屑">
+    <nav className="breadcrumb" aria-label={t(breadcrumbMessages.label)}>
       <PathToNote
         path={path}
         nameGone={props.nameGone}

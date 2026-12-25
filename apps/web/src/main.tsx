@@ -7,14 +7,17 @@ import { indexedDbHandleMemory } from "./adapters/handle-memory.ts";
 import { OAUTH_CALLBACK_PATH, withKushiServer } from "./adapters/kushi-server-source.ts";
 import { localVaultSource } from "./adapters/local-vault-source.ts";
 import { indexedDbThumbnailCache } from "./adapters/thumbnail-cache.ts";
+import { startLanguage } from "./app/language/start-language.ts";
 import { reactErrors } from "./app/react-errors.ts";
 import { createAppRouter } from "./app/router.tsx";
 import { readSetting, writeSetting } from "./app/storage/local-settings.ts";
 import { fetchDeployedCommit } from "./app/update/deployed-version.ts";
 import { pwaServiceWorker } from "./app/update/pwa-service-worker.ts";
+import { copyMark } from "./app/vault/file-names.ts";
 import { UpdaterContext } from "./app/update/update-context.ts";
 import { createUpdater } from "./app/update/updater.ts";
 import { watchForUpdates } from "./app/update/watch.ts";
+import { setInterface } from "./lib/i18n/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 
 const root = document.querySelector("#root") ?? panic("index.html has no #root element");
@@ -27,6 +30,10 @@ const diagnostics = createDiagnostics({
   settings: { read: readSetting, write: writeSetting },
 });
 diagnostics.start();
+
+// Before anything that has text: it waits for the translations, which
+// index.html asked for before this code was there.
+setInterface(await startLanguage());
 
 // `pnpm dev` has no service worker, so nothing to update.
 const updater = import.meta.env.PROD
@@ -63,6 +70,7 @@ const vaultSource = async (): Promise<VaultSource> => {
       appOrigin: location.origin,
       fetch: (url, init) => fetch(url, init),
       settings: { read: readSetting, write: writeSetting },
+      copyMark,
       redirect: (url) => location.assign(url),
       callback: signInCallback(),
       picker,

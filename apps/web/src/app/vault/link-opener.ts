@@ -7,6 +7,8 @@ import {
 } from "@kushi/core/core/vault/index.ts";
 import type { LinkFiles } from "../../editor/view/index.ts";
 import { type Notices, showClosableWarning } from "../notice/notices.ts";
+import { pageMessages } from "../routes/routes.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** One notice for all the links of a note: the last one tried is the one it is about. */
 const NOTICE_KEY = "link-not-opened";
@@ -43,9 +45,10 @@ export const createLinkOpener = (note: {
     const listed = files.current();
     const path = listed === undefined ? undefined : resolveLink(listed, writer(), target);
     if (listed === undefined || (path === undefined && note.provisional())) {
-      say("還沒列完筆記庫的檔案，等一下再點一次。");
-    } else if (path === undefined) say(`找不到筆記「${withoutNoteExtension(target)}」。`);
-    else if (!canOpen(path)) say(`「${nameOf(path)}」不是筆記，不能在這裡打開。`);
+      say(t(pageMessages.linkTooEarly));
+    } else if (path === undefined)
+      say(t(pageMessages.linkNotFound, { note: withoutNoteExtension(target) }));
+    else if (!canOpen(path)) say(t(pageMessages.linkNotANote, { file: nameOf(path) }));
     else if (path !== writer()) note.open(path);
   };
 

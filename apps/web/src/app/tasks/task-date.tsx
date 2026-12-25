@@ -1,9 +1,12 @@
 import { flushSync } from "react-dom";
-import { type Day, dayLabel, type Task } from "@kushi/core/core/tasks/index.ts";
+import type { Day, Task } from "@kushi/core/core/tasks/index.ts";
 import { focusAndShow } from "../shell/page-focus.ts";
 import { DayButton } from "./day-choice.tsx";
 import { boxesBeside, focusOnTasks } from "./task-focus.ts";
 import { useTasks, useTaskStore } from "./task-store.ts";
+import { dayLabel } from "../days/day-text.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 const buttonIdOf = (rowId: string): string => `task-date-${rowId}`;
 
@@ -38,7 +41,6 @@ export const TaskDate = (props: {
   const { day, status } = task;
   const store = useTaskStore();
   const { off } = useTasks();
-  const label = day === null ? "排日期" : dayLabel(day, today, status);
   const time = day !== null && <TaskDay task={task} today={today} />;
   if (status !== "open" || off !== undefined) {
     return time && day !== props.listDay && <span className="task-date">{time}</span>;
@@ -47,7 +49,11 @@ export const TaskDate = (props: {
     <DayButton
       id={buttonIdOf(rowId)}
       className={day === props.listDay ? "task-date task-date-known" : "task-date"}
-      label={`${label}，「${task.title}」的日期`}
+      label={
+        day === null
+          ? t(tasksMessages.setDateOf, { title: task.title })
+          : t(tasksMessages.dateOf, { day: dayLabel(day, today, status), title: task.title })
+      }
       today={today}
       day={day}
       onChoose={(chosen) => {
@@ -61,7 +67,7 @@ export const TaskDate = (props: {
         else focusAndShow(date);
       }}
     >
-      {time || label}
+      {time || t(tasksMessages.setDate)}
     </DayButton>
   );
 };

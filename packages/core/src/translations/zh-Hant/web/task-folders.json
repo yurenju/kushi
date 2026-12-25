@@ -1,0 +1,251 @@
+{
+  "link": {
+    "from": "Link a folder…",
+    "text": "連結目錄…"
+  },
+  "unlink": {
+    "from": "Unlink folder",
+    "text": "取消連結目錄"
+  },
+  "openMainNote": {
+    "from": "Open main note",
+    "text": "打開主筆記"
+  },
+  "opensMainNote": {
+    "from": "{title}, {status}, open main note",
+    "text": "{title}，{status}，打開主筆記"
+  },
+  "opensOnTaskPage": {
+    "from": "{title}, {status}, open on the task page",
+    "text": "{title}，{status}，在任務頁打開"
+  },
+  "inMainNote": {
+    "from": "The description is in the main note.",
+    "text": "說明在主筆記裡。"
+  },
+  "takenBy": {
+    "from": "“{folder}” is already the folder of “{title}”. A folder can be linked to only one task.",
+    "text": "「{folder}」已經是「{title}」的目錄，一個目錄只能連結一個任務。"
+  },
+  "notListedYet": {
+    "from": "This task is linked to “{folder}”. The main note can’t be opened until the whole vault is listed.",
+    "text": "連結的目錄是「{folder}」，筆記庫還沒列完，現在打不開主筆記。"
+  },
+  "folderNotFound": {
+    "from": "Can’t find “{folder}”",
+    "text": "找不到「{folder}」"
+  },
+  "noMainNote": {
+    "from": "Can’t find {file} in “{folder}”",
+    "text": "「{folder}」裡找不到 {file}"
+  },
+  "makeOrChoose": {
+    "from": "Create or choose one…",
+    "text": "建立或挑一篇…"
+  },
+  "chooseAgain": {
+    "from": "Choose another folder…",
+    "text": "重新選擇…"
+  },
+  "newTitle": {
+    "from": "Create a folder for “{title}”",
+    "text": "為「{title}」建立目錄"
+  },
+  "name": {
+    "from": "Folder name",
+    "text": "目錄的名稱"
+  },
+  "where": {
+    "from": "Where to put it",
+    "text": "放在哪裡"
+  },
+  "notChosen": {
+    "from": "Not chosen yet",
+    "text": "還沒選"
+  },
+  "chooseWhere": {
+    "from": "Choose…",
+    "text": "選擇…"
+  },
+  "changeWhere": {
+    "from": "Change…",
+    "text": "更改…"
+  },
+  "remembered": {
+    "from": "Kushi remembers your choice. You can change it later in Settings.",
+    "text": "選好之後會記住，之後在設定頁可以更改。"
+  },
+  "whereGone": {
+    "from": "Can’t find “{folder}”. It may have been moved or deleted. Choose another one, or put it back.",
+    "text": "找不到「{folder}」，可能被搬走或刪掉了。重新選一個，或把它放回來。"
+  },
+  "whatHappens": {
+    "from": "Creates the main note {file} in the folder, moves the task’s description into it, and opens it.",
+    "text": "會在裡面建立主筆記 {file}，任務的說明搬進去，接著就打開它。"
+  },
+  "make": {
+    "from": "Create and link",
+    "text": "建立並連結"
+  },
+  "existing": {
+    "from": "Choose an existing folder…",
+    "text": "選已有的目錄…"
+  },
+  "whichFolder": {
+    "from": "Link “{title}” to which folder?",
+    "text": "「{title}」要連結哪個目錄？"
+  },
+  "current": {
+    "from": "Current",
+    "text": "目前的"
+  },
+  "alreadyLinked": {
+    "from": "Already linked",
+    "text": "已經連結"
+  },
+  "linkedTo": {
+    "from": "“{title}” is already linked to this folder.",
+    "text": "「{title}」已經連結這個目錄。"
+  },
+  "choose": {
+    "from": "Choose",
+    "text": "選擇"
+  },
+  "noMainNoteYet": {
+    "from": "“{folder}” has no {file} yet",
+    "text": "「{folder}」裡還沒有 {file}"
+  },
+  "noteFilter": {
+    "from": "Filter by note name",
+    "text": "輸入筆記名稱篩選"
+  },
+  "newMainNote": {
+    "from": "Create a new {file}",
+    "text": "建立新的 {file}"
+  },
+  "renamedTo": {
+    "from": "Rename to {file}",
+    "text": "改名成 {file}"
+  },
+  "readingSettings": {
+    "from": "Loading settings…",
+    "text": "正在讀取設定…"
+  },
+  "chooseNote": {
+    "from": "Use",
+    "text": "使用"
+  },
+  "linking": {
+    "from": "Linking “{title}” to its folder. You can edit it once that’s done.",
+    "text": "正在連結「{title}」的目錄，連結好才能修改。"
+  },
+  "linked": {
+    "from": "“{title}” is now linked to “{folder}”.",
+    "text": "「{title}」連結了「{folder}」。"
+  },
+  "notLinked": {
+    "from": "“{title}” wasn’t linked to a folder. Its description is still in the task. {why}",
+    "text": "「{title}」沒有連結目錄，說明還在任務裡。{why}"
+  },
+  "unlinked": {
+    "from": "“{title}” is no longer linked to “{folder}”. The files are all still there.",
+    "text": "「{title}」不再連結「{folder}」，檔案都還在。"
+  },
+  "notLinkedAgain": {
+    "from": "“{title}” wasn’t linked to “{folder}” again. {why}",
+    "text": "「{title}」沒有重新連結「{folder}」：{why}"
+  },
+  "folderLinkedTo": {
+    "from": "It’s already linked to “{title}”.",
+    "text": "它已經連結「{title}」。"
+  },
+  "taskLinkedTo": {
+    "from": "The task is already linked to “{folder}”.",
+    "text": "任務已經連結「{folder}」。"
+  },
+  "folderGone": {
+    "from": "Can’t find the folder. It may have been moved or deleted.",
+    "text": "找不到這個目錄，可能被搬走或刪掉了。"
+  },
+  "strayLabel": {
+    "from": "Description in the task",
+    "text": "任務裡的說明"
+  },
+  "strayWhy": {
+    "from": "The task has a description again that isn’t in the main note yet:",
+    "text": "任務裡又有了說明，還不在主筆記裡："
+  },
+  "moveIn": {
+    "from": "Move into main note",
+    "text": "搬進主筆記"
+  },
+  "notMovedIn": {
+    "from": "The description of “{title}” wasn’t moved into the main note. {why}",
+    "text": "「{title}」的說明沒有搬進主筆記。{why}"
+  },
+  "otherFiles": {
+    "from": "Files in this folder",
+    "text": "目錄裡的檔案"
+  },
+  "moreFiles": {
+    "from": {
+      "one": "{count} more",
+      "other": "{count} more"
+    },
+    "text": {
+      "other": "還有 {count} 個"
+    }
+  },
+  "noteNotFound": {
+    "from": "Can’t find “{path}”.",
+    "text": "找不到「{path}」。"
+  },
+  "noteNotText": {
+    "from": "“{path}” isn’t text that Kushi can read.",
+    "text": "讀不懂「{path}」的內容。"
+  },
+  "noteNotRead": {
+    "from": "Can’t read “{path}”.",
+    "text": "讀不到「{path}」。"
+  },
+  "noteKeepsChanging": {
+    "from": "“{path}” keeps being changed elsewhere.",
+    "text": "「{path}」一直在別的地方被修改。"
+  },
+  "noteTooLarge": {
+    "from": "“{path}” would be too large with the description.",
+    "text": "「{path}」加上說明就太大了。"
+  },
+  "noteNotWritten": {
+    "from": "Can’t write to “{path}”.",
+    "text": "「{path}」寫不進去。"
+  },
+  "noteUnsaved": {
+    "from": "“{path}” has changes that aren’t saved yet.",
+    "text": "「{path}」還有沒存進去的修改。"
+  },
+  "templateNotRead": {
+    "from": "Can’t read the template “{template}”.",
+    "text": "讀不到範本「{template}」。"
+  },
+  "nameInTheWay": {
+    "from": "Can’t create “{path}”. A file with the name of one of its folders is in the way.",
+    "text": "「{path}」建立不了：路徑上有同名的檔案。"
+  },
+  "tasksNotReadYet": {
+    "from": "The tasks haven’t been loaded yet.",
+    "text": "任務還沒讀完。"
+  },
+  "taskDeleted": {
+    "from": "This task has been deleted.",
+    "text": "這個任務已經刪除了。"
+  },
+  "needsFolder": {
+    "from": "A main note has to be in a folder.",
+    "text": "主筆記要在一個目錄裡。"
+  },
+  "tasksReadOnly": {
+    "from": "Tasks can’t be changed right now.",
+    "text": "任務現在不能修改。"
+  }
+}

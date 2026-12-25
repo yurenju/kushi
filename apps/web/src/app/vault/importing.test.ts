@@ -14,6 +14,7 @@ import {
 import type { DroppedEntry } from "../../adapters/dropped-entries.ts";
 import { droppedFile, droppedFolder } from "../drop-testing.ts";
 import { type ImportDone, importInto, importNotice, readDrop } from "./importing.ts";
+import { copyMark } from "./file-names.ts";
 
 const planned = (to: string, size = 10): PlannedFile => ({ from: to, to: notePath(to), size });
 
@@ -45,6 +46,7 @@ const shown = (notice: Notice) => ({
 });
 
 const MB = 1_000_000;
+const AT = new Date(2026, 11, 18, 9, 5);
 
 describe("the notice that says how an import went", () => {
   test("lists the files too large to import, with their sizes, under the limit they are over", () => {
@@ -57,7 +59,7 @@ describe("the notice that says how an import went", () => {
         ],
       ),
       "專案 / 研討會資料",
-      "12-18 09.05",
+      AT,
       () => {},
     );
     expect(shown(notice)).toEqual({
@@ -73,7 +75,7 @@ describe("the notice that says how an import went", () => {
       file: planned(`影片 ${index + 1}.mov`, 101 * MB + index * 10 * MB),
       limit: 100 * MB,
     }));
-    const notice = importNotice(done([planned("a.md")], large), "工作", "12-18 09.05", () => {});
+    const notice = importNotice(done([planned("a.md")], large), "工作", AT, () => {});
     expect(notice.text).toBe(
       "已把 1 篇筆記匯入「工作」。這 7 個檔案超過 100 MB 的上限，沒有匯入：",
     );
@@ -95,7 +97,7 @@ describe("the notice that says how an import went", () => {
         [planned("b.png"), planned("c.png")],
       ),
       "工作",
-      "12-18 09.05",
+      AT,
       () => {},
     );
     expect(notice.text).toBe(
@@ -114,7 +116,7 @@ describe("the notice that says how an import went", () => {
         ],
       ),
       "工作",
-      "12-18 09.05",
+      AT,
       () => {},
     );
     expect(notice.text).toBe(
@@ -127,7 +129,7 @@ describe("the notice that says how an import went", () => {
     const notice = importNotice(
       done([planned("a.md")], [], [planned("b.png")]),
       "工作",
-      "x",
+      AT,
       () => {},
     );
     expect(shown(notice)).toEqual({
@@ -164,7 +166,7 @@ const pathsOn = async (server: MemoryServerVault): Promise<string[]> => {
 describe("importing into a vault on a Kushi server", () => {
   test("sends no file over the limits, and names each with its limit", async () => {
     const { server, created } = recordingServer(LIMITS);
-    const vault = kushiServerVault("工作", server);
+    const vault = kushiServerVault("工作", server, { copyMark });
     const pending = await readDrop(
       vault,
       [
@@ -195,7 +197,7 @@ describe("importing into a vault on a Kushi server", () => {
 
   test("names a file the server refuses as too large, though it was within the limits checked", async () => {
     const { server } = recordingServer({ ...LIMITS, attachment: 2 });
-    const vault = kushiServerVault("工作", server);
+    const vault = kushiServerVault("工作", server, { copyMark });
     const pending = await readDrop(vault, [droppedFile("小.png", "PNG")], undefined);
     if (pending._tag === "Err") return panic("the drop reads", pending.error);
 
@@ -225,7 +227,7 @@ const unreadableFile = (name: string): DroppedEntry => ({
 describe("the result of an import, in the activity log", () => {
   test("is read from the server once the import is done: how many came in, and each file left out and why", async () => {
     const server = createMemoryServerVault({ files: { "專案/a.md": "A" } }, { limits: LIMITS });
-    const vault = kushiServerVault("工作", server);
+    const vault = kushiServerVault("工作", server, { copyMark });
     const pending = await readDrop(
       vault,
       [
@@ -265,7 +267,7 @@ describe("the result of an import, in the activity log", () => {
 
   test("an import where every file came in is logged, but not as a problem", async () => {
     const server = createMemoryServerVault({ files: {} }, { limits: LIMITS });
-    const vault = kushiServerVault("工作", server);
+    const vault = kushiServerVault("工作", server, { copyMark });
     const pending = await readDrop(vault, [droppedFile("短.md", "短")], undefined);
     if (pending._tag === "Err") return panic("the drop reads", pending.error);
 
@@ -298,7 +300,7 @@ describe("the result of an import, in the activity log", () => {
       report: async (reports) => (reachable ? memory.report(reports) : offline()),
     };
     const events = new EventTarget();
-    const { vault } = kushiServerAdapter("工作", server, { limits: LIMITS, events });
+    const { vault } = kushiServerAdapter("工作", server, { copyMark, limits: LIMITS, events });
     await vault.listTree();
     const pending = await readDrop(
       vault,

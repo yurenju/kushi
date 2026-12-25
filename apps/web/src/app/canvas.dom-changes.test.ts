@@ -250,14 +250,14 @@ describe("dragging on the big canvas", () => {
   test("choosing a note to add changes nothing until it is chosen", async () => {
     await openBigCanvas({ ...AMONG_CARDS, zoom: 0.5 });
     const changes = await changesIn(async () => {
-      await runInPalette("白板：加入筆記…");
+      await runInPalette("Canvas：加入筆記…");
       await expect.poll(() => canvasSnapshot().addNote.open).toBe(true);
       await userEvent.keyboard("散步");
       await expect.poll(() => canvasSnapshot().addNote.found.length).toBeGreaterThan(0);
     });
     expect(changes).toEqual([]);
     const { addNote } = canvasSnapshot();
-    expect(addNote.found.every(({ where }) => where === "已在白板上")).toBe(true);
+    expect(addNote.found.every(({ where }) => where === "已在 Canvas 上")).toBe(true);
   });
 
   test("a group's worth of cards changes only those of them that are drawn", async () => {

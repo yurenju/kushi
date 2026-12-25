@@ -1,0 +1,38 @@
+{
+  "settings": {
+    "from": "Settings…",
+    "text": "設定…"
+  },
+  "addNote": {
+    "from": "Add a note…",
+    "text": "加入筆記…"
+  },
+  "addTextCard": {
+    "from": "New text card",
+    "text": "新增文字卡片"
+  },
+  "addGroup": {
+    "from": "New group",
+    "text": "新增群組"
+  },
+  "connectSelected": {
+    "from": "Connect",
+    "text": "連起來"
+  },
+  "groupSelected": {
+    "from": "Group",
+    "text": "變成群組"
+  },
+  "zoomIn": {
+    "from": "Zoom in",
+    "text": "放大"
+  },
+  "zoomOut": {
+    "from": "Zoom out",
+    "text": "縮小"
+  },
+  "zoomToFit": {
+    "from": "Show all",
+    "text": "看全部"
+  }
+}

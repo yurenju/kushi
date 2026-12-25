@@ -1,0 +1,368 @@
+{
+  "title": {
+    "from": "Tasks",
+    "text": "タスク"
+  },
+  "laterGroup": {
+    "from": "Later",
+    "text": "これから"
+  },
+  "undatedGroup": {
+    "from": "No date",
+    "text": "日付なし"
+  },
+  "finishedGroup": {
+    "from": "Finished",
+    "text": "完了済み"
+  },
+  "groupLabel": {
+    "from": {
+      "one": "{name}, {count} not done",
+      "other": "{name}, {count} not done"
+    },
+    "text": {
+      "other": "{name}、未完了 {count} 件"
+    }
+  },
+  "separator": {
+    "from": ", ",
+    "text": "、"
+  },
+  "openStatus": {
+    "from": "Not done",
+    "text": "未完了"
+  },
+  "doneStatus": {
+    "from": "Done",
+    "text": "完了"
+  },
+  "cancelledStatus": {
+    "from": "Cancelled",
+    "text": "キャンセル済み"
+  },
+  "cancelledTask": {
+    "from": "{title}, cancelled",
+    "text": "{title}、キャンセル済み"
+  },
+  "doneOn": {
+    "from": "Done {date}",
+    "text": "{date} 完了"
+  },
+  "cancelledOn": {
+    "from": "Cancelled {date}",
+    "text": "{date} キャンセル"
+  },
+  "doneToday": {
+    "from": "Done today",
+    "text": "今日完了"
+  },
+  "cancelledToday": {
+    "from": "Cancelled today",
+    "text": "今日キャンセル"
+  },
+  "addTask": {
+    "from": "Add task",
+    "text": "タスクを追加"
+  },
+  "add": {
+    "from": "Add",
+    "text": "追加"
+  },
+  "enterAdds": {
+    "from": "Enter to add",
+    "text": "Enter で追加"
+  },
+  "addSubtask": {
+    "from": "Add subtask",
+    "text": "サブタスクを追加"
+  },
+  "setDate": {
+    "from": "Set a date",
+    "text": "日付を設定"
+  },
+  "setDateOf": {
+    "from": "Set a date for “{title}”",
+    "text": "「{title}」の日付を設定"
+  },
+  "dateOf": {
+    "from": "{day}, date of “{title}”",
+    "text": "{day}、「{title}」の日付"
+  },
+  "draftDate": {
+    "from": "Date: {day}",
+    "text": "日付：{day}"
+  },
+  "chooseDate": {
+    "from": "Choose a date…",
+    "text": "日付を選択…"
+  },
+  "chooseDateDialog": {
+    "from": "Choose a date",
+    "text": "日付を選択"
+  },
+  "noDate": {
+    "from": "No date",
+    "text": "日付なし"
+  },
+  "dateField": {
+    "from": "Date",
+    "text": "日付"
+  },
+  "setThisDay": {
+    "from": "Set date",
+    "text": "この日に設定"
+  },
+  "menuOf": {
+    "from": "Menu for this task",
+    "text": "このタスクのメニュー"
+  },
+  "actionsOf": {
+    "from": "Actions for this task",
+    "text": "このタスクの操作"
+  },
+  "reopen": {
+    "from": "Mark as not done",
+    "text": "未完了に戻す"
+  },
+  "markCancelled": {
+    "from": "Mark as cancelled",
+    "text": "キャンセル済みにする"
+  },
+  "moveUnder": {
+    "from": "Move under…",
+    "text": "別のタスクの下に移動…"
+  },
+  "delete": {
+    "from": "Delete",
+    "text": "削除"
+  },
+  "editTask": {
+    "from": "Edit task",
+    "text": "タスクを編集"
+  },
+  "backTo": {
+    "from": "Back to “{title}”",
+    "text": "「{title}」に戻る"
+  },
+  "titleBox": {
+    "from": "Task title",
+    "text": "タスクのタイトル"
+  },
+  "description": {
+    "from": "Description",
+    "text": "説明"
+  },
+  "addDescription": {
+    "from": "Add a description",
+    "text": "説明を追加"
+  },
+  "noDescription": {
+    "from": "No description",
+    "text": "説明なし"
+  },
+  "hasDescription": {
+    "from": "has a description",
+    "text": "説明あり"
+  },
+  "hasFolder": {
+    "from": "has a linked folder",
+    "text": "リンクしたフォルダあり"
+  },
+  "opensMainNote": {
+    "from": "open main note",
+    "text": "メインノートを開く"
+  },
+  "editTitle": {
+    "from": "Edit title",
+    "text": "タイトルを編集"
+  },
+  "editsTitle": {
+    "from": "edit title",
+    "text": "タイトルを編集"
+  },
+  "readsDescription": {
+    "from": "read description",
+    "text": "説明を見る"
+  },
+  "subtasks": {
+    "from": "Subtasks",
+    "text": "サブタスク"
+  },
+  "openSubtasks": {
+    "from": {
+      "one": "{count} not done",
+      "other": "{count} not done"
+    },
+    "text": {
+      "other": "未完了 {count} 件"
+    }
+  },
+  "subtasksOf": {
+    "from": "Subtasks of “{title}”",
+    "text": "「{title}」のサブタスク"
+  },
+  "finishedSubtasks": {
+    "from": {
+      "one": "Finished {count}",
+      "other": "Finished {count}"
+    },
+    "text": {
+      "other": "完了済み {count}"
+    }
+  },
+  "finishedSubtasksOf": {
+    "from": "Finished subtasks of “{title}”",
+    "text": "「{title}」の完了済みサブタスク"
+  },
+  "progress": {
+    "from": "{done}/{all}",
+    "text": "{done}/{all}"
+  },
+  "progressLabel": {
+    "from": {
+      "one": "{count} subtask, {done} done",
+      "other": "{count} subtasks, {done} done"
+    },
+    "text": {
+      "other": "サブタスク {count} 件、完了 {done} 件"
+    }
+  },
+  "belongsTo": {
+    "from": "Under “{path}”, open",
+    "text": "「{path}」のサブタスク、親タスクを開く"
+  },
+  "finishQuestion": {
+    "from": "Finish “{title}”?",
+    "text": "「{title}」を完了しますか？"
+  },
+  "cancelQuestion": {
+    "from": "Mark “{title}” as cancelled?",
+    "text": "「{title}」をキャンセル済みにしますか？"
+  },
+  "openBelow": {
+    "from": {
+      "one": "It has {count} unfinished subtask.",
+      "other": "It has {count} unfinished subtasks."
+    },
+    "text": {
+      "other": "未完了のサブタスクが {count} 件あります。"
+    }
+  },
+  "finishOnlyThis": {
+    "from": "Finish only this one",
+    "text": "これだけ完了"
+  },
+  "finishCancelsBelow": {
+    "from": "Finish and cancel subtasks",
+    "text": "完了してサブタスクはキャンセル"
+  },
+  "finishAll": {
+    "from": "Finish them all",
+    "text": "すべて完了"
+  },
+  "cancelOnlyThis": {
+    "from": "Cancel only this one",
+    "text": "これだけキャンセル"
+  },
+  "cancelAll": {
+    "from": "Cancel them all",
+    "text": "すべてキャンセル"
+  },
+  "moveTitle": {
+    "from": "Move “{title}” under…",
+    "text": "「{title}」の移動先"
+  },
+  "moveFilter": {
+    "from": "Filter by task title",
+    "text": "タスク名で絞り込む"
+  },
+  "underNone": {
+    "from": "Not under any task",
+    "text": "どのタスクの下にも置かない"
+  },
+  "currentPlace": {
+    "from": "Current",
+    "text": "現在の場所"
+  },
+  "move": {
+    "from": "Move",
+    "text": "移動"
+  },
+  "movedOut": {
+    "from": "Moved “{title}” out. It’s no longer under any task",
+    "text": "「{title}」をほかのタスクの下から出しました"
+  },
+  "movedUnder": {
+    "from": "Moved “{title}” under “{parent}”",
+    "text": "「{title}」を「{parent}」の下に移動しました"
+  },
+  "undo": {
+    "from": "Undo",
+    "text": "元に戻す"
+  },
+  "notUndone": {
+    "from": "“{title}” wasn’t restored. Tasks can’t be changed right now.",
+    "text": "「{title}」を元に戻せませんでした。今はタスクを変更できません。"
+  },
+  "deleted": {
+    "from": "Deleted “{title}”",
+    "text": "「{title}」を削除しました"
+  },
+  "deletedWithBelow": {
+    "from": {
+      "one": "Deleted “{title}” and {count} subtask",
+      "other": "Deleted “{title}” and {count} subtasks"
+    },
+    "text": {
+      "other": "「{title}」とサブタスク {count} 件を削除しました"
+    }
+  },
+  "backWithoutFolder": {
+    "from": "“{title}” is back, but without its folder: “{folder}” is linked to “{other}” now.",
+    "text": "「{title}」を元に戻しましたが、「{folder}」は「{other}」にリンクされているため、フォルダへのリンクは戻りませんでした。"
+  },
+  "undatedTag": {
+    "from": "No date",
+    "text": "日付なし"
+  },
+  "makeTask": {
+    "from": "Make “{title}” a task",
+    "text": "「{title}」をタスクにする"
+  },
+  "dateMenuOf": {
+    "from": "Date of “{title}”",
+    "text": "「{title}」の日付"
+  },
+  "backToCheckbox": {
+    "from": "Turn back into a checkbox",
+    "text": "チェックボックスに戻す"
+  },
+  "reading": {
+    "from": "Loading tasks…",
+    "text": "タスクを読み込み中…"
+  },
+  "notRead": {
+    "from": "Can’t load the tasks.",
+    "text": "タスクを読み込めません。"
+  },
+  "newerUnreadable": {
+    "from": "The tasks here were saved by a newer version of Kushi, which this version can’t read. Update Kushi to use them.",
+    "text": "ここのタスクは新しいバージョンの Kushi で保存されたもので、このバージョンでは読めません。Kushi を更新すると使えます。"
+  },
+  "newerReadOnly": {
+    "from": "The tasks here were saved by a newer version of Kushi and can only be viewed for now. Update Kushi to change them.",
+    "text": "ここのタスクは新しいバージョンの Kushi で保存されたもので、今は表示だけできます。Kushi を更新すると変更できます。"
+  },
+  "notSaved": {
+    "from": "The changes to your tasks weren’t saved.",
+    "text": "タスクの変更を保存できませんでした。"
+  },
+  "discard": {
+    "from": "Discard changes",
+    "text": "変更を破棄"
+  },
+  "keptInCopy": {
+    "from": "The tasks file was changed elsewhere, and tasks can’t be changed now. The tasks from here were saved as “{copy}”.",
+    "text": "タスクのファイルがほかの場所で変更されたため、今は変更できません。ここのタスクは「{copy}」として保存しました。"
+  }
+}

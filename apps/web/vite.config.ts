@@ -6,6 +6,7 @@ import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { cspHeaders } from "../../scripts/app-csp.ts";
 import { colorToken, readTokensCss } from "../../scripts/color-tokens.ts";
+import { translations } from "./translations-plugin.ts";
 import { serverRoutePatterns, serverRoutes } from "../../scripts/server-routes.ts";
 
 // The commit the build shows, to tell which version is deployed. CI passes
@@ -23,6 +24,8 @@ const commitSha =
 const tokens = readTokensCss();
 const lightPaper = colorToken(tokens, "light", "paper");
 const darkPaper = colorToken(tokens, "dark", "paper");
+
+const { plugins: translationPlugins, worker: translationsWorker } = translations();
 
 /** Browser chrome colour per colour scheme, matching the page background. */
 const themeColor = (): Plugin => ({
@@ -95,6 +98,7 @@ export default defineConfig({
     // Reads tsr.config.json; must come before react() so route files are split first.
     tanstackRouter(),
     react(),
+    translationPlugins,
     themeColor(),
     versionJson(),
     contentSecurityPolicy(),
@@ -110,7 +114,7 @@ export default defineConfig({
       manifest: {
         name: "Kushi",
         short_name: "Kushi",
-        lang: "zh-Hant",
+        lang: "en",
         start_url: "/",
         display: "standalone",
         background_color: lightPaper,
@@ -123,6 +127,10 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png}"],
+        // Each device keeps the translations of the languages it uses, and no
+        // others: this script sees to it as a new version installs.
+        importScripts: [translationsWorker],
+        globIgnores: ["translations/**"],
         // Navigations to the server's own pages (sign-in, consent, setup,
         // account) go to the Worker, not to the cached app shell.
         navigateFallbackDenylist: serverRoutePatterns(

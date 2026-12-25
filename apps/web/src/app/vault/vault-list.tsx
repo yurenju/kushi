@@ -6,13 +6,17 @@ import type {
   ServerVaults,
   VaultList,
 } from "../../adapters/vault-source.ts";
-import { unreachable } from "@kushi/core/lib/result/index.ts";
+import { match, unreachable } from "@kushi/core/lib/result/index.ts";
 import type { LocalCopyRecord } from "../../adapters/local-copy-memory.ts";
 import { ItemsMenuButton } from "../shell/menu-button.tsx";
 import { MoreIcon } from "../icons.tsx";
-import { agoLabel } from "../shell/sync-state.ts";
+import { timeSince } from "../shell/sync-state.ts";
 import { OfflineAccessDialog } from "../shell/offline-access-dialog.tsx";
 import { CreateServerVault, hostOf, ServerConnect, troubleText } from "./server-sign-in.tsx";
+import { type Message } from "@kushi/core/lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
+import { vaultListMessages } from "./vault-list.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /**
  * How this device keeps a vault, as its row says it: a folder on this
@@ -27,24 +31,34 @@ export type RowAccess =
       readonly localCopy?: LocalCopyRecord;
     };
 
-const OFFLINE_ACCESS_TEXT: Readonly<Record<OfflineAccess, string>> = {
-  opened: "只存看過的筆記",
-  browser: "瀏覽器裡存全部筆記",
-  folder: "同步到電腦上的目錄",
+const OFFLINE_ACCESS: Readonly<Record<OfflineAccess, Message>> = {
+  opened: vaultListMessages.keepsOpened,
+  browser: vaultListMessages.keepsAll,
+  folder: vaultListMessages.syncsToFolder,
 };
+
+/** The folder on this computer a vault syncs to, and how long ago it last did, where that is known. */
+const syncsToText = ({ folder, syncedAt }: LocalCopyRecord, now: Date): string =>
+  syncedAt === undefined
+    ? t(vaultListMessages.syncsTo, { folder })
+    : match(timeSince(syncedAt, now), {
+        JustNow: () => t(vaultListMessages.syncsToNow, { folder }),
+        Minutes: ({ count }) => t(vaultListMessages.syncsToMinutes, { folder, count }),
+        Hours: ({ count }) => t(vaultListMessages.syncsToHours, { folder, count }),
+        Days: ({ count }) => t(vaultListMessages.syncsToDays, { folder, count }),
+      });
 
 /** What a row says on its right, at `now`. */
 export const accessText = (access: RowAccess, now = new Date()): string => {
   switch (access._tag) {
     case "Local":
-      return "本機模式";
+      return t(vaultListMessages.local);
     case "Remote": {
       const copy = access.localCopy;
       if (access.offlineAccess !== "folder" || copy === undefined) {
-        return OFFLINE_ACCESS_TEXT[access.offlineAccess];
+        return t(OFFLINE_ACCESS[access.offlineAccess]);
       }
-      const synced = copy.syncedAt === undefined ? "" : ` · ${agoLabel(copy.syncedAt, now)}同步`;
-      return `同步到電腦上的「${copy.folder}」目錄${synced}`;
+      return syncsToText(copy, now);
     }
     default:
       return unreachable(access);
@@ -78,11 +92,9 @@ type Form = "connect" | "create" | undefined;
  * What to do with no vault listed yet. A browser that cannot open folders
  * hears of the server; of folders only where there is no server either.
  */
-const firstStepText = (canOpenFolders: boolean, hasServer: boolean): string => {
-  if (canOpenFolders) return "選一個裝 Markdown 檔案的目錄當作筆記庫。";
-  return hasServer
-    ? "登入你的 Kushi 伺服器，打開那裡的筆記庫。"
-    : "這個瀏覽器不能開啟電腦上的目錄。請改用 Chrome 或 Edge。";
+const firstStep = (canOpenFolders: boolean, hasServer: boolean): Message => {
+  if (canOpenFolders) return vaultListMessages.pickAFolder;
+  return hasServer ? vaultListMessages.signInFirst : vaultListMessages.cannotOpenFolders;
 };
 
 /**
@@ -98,9 +110,9 @@ export const VaultListScreen = (props: VaultListProps) => {
   const nothingYet = list.folders.length === 0 && list.server === undefined;
   return (
     <div className="vault-list">
-      {nothingYet && <p>{firstStepText(list.canOpenFolders, server !== undefined)}</p>}
+      {nothingYet && <p>{t(firstStep(list.canOpenFolders, server !== undefined))}</p>}
       {list.folders.length > 0 && (
-        <Group heading="這台電腦上的目錄">
+        <Group heading={t(vaultListMessages.folders)}>
           <ul className="vault-list-rows">
             {list.folders.map((folder) => (
               <Row
@@ -126,17 +138,17 @@ export const VaultListScreen = (props: VaultListProps) => {
       <div className="vault-list-actions">
         {list.canOpenFolders && (
           <button type="button" className="button" onClick={props.onPickFolder}>
-            開啟電腦上的目錄
+            {t(vaultListMessages.openFolder)}
           </button>
         )}
         {server !== undefined && list.server?._tag === "SignedIn" && (
           <button type="button" className="button" onClick={() => setForm("create")}>
-            在伺服器建立筆記庫…
+            {t(vaultListMessages.createOnServer)}
           </button>
         )}
         {server !== undefined && list.server === undefined && (
           <button type="button" className="button" onClick={() => setForm("connect")}>
-            連到 Kushi 伺服器
+            {t(vaultListMessages.connect)}
           </button>
         )}
       </div>
@@ -195,8 +207,10 @@ const ServerGroup = (props: {
   switch (vaults._tag) {
     case "SignedIn":
       return (
-        <Group heading={host} aside="已登入">
-          {vaults.vaults.length === 0 && <p className="vault-list-note">{host} 上還沒有筆記庫。</p>}
+        <Group heading={host} aside={t(vaultListMessages.signedIn)}>
+          {vaults.vaults.length === 0 && (
+            <p className="vault-list-note">{t(vaultListMessages.noVaults, { server: host })}</p>
+          )}
           <ul className="vault-list-rows">
             {vaults.vaults.map((vault) => (
               <Row
@@ -226,11 +240,11 @@ const ServerGroup = (props: {
                 className="button"
                 onClick={() => void props.signIn.signIn(vaults.server)}
               >
-                登入
+                {t(vaultListMessages.signIn)}
               </button>
             ) : (
               <button type="button" className="button" onClick={props.onRetry}>
-                再試一次
+                {t(commonMessages.tryAgain)}
               </button>
             )}
           </div>
@@ -275,13 +289,13 @@ const Row = (props: {
       {onOfflineAccess !== undefined && (
         <ItemsMenuButton
           className="vault-list-more"
-          label="更多"
-          sheetLabel="更多"
+          label={t(vaultListMessages.more)}
+          sheetLabel={t(vaultListMessages.more)}
           sheetTitle={props.name}
           groups={[
             [
-              { label: "打開", run: props.onOpen },
-              { label: "離線存取…", run: onOfflineAccess },
+              { label: t(vaultListMessages.open), run: props.onOpen },
+              { label: t(vaultListMessages.offlineAccess), run: onOfflineAccess },
             ],
           ]}
         >

@@ -1,0 +1,38 @@
+{
+  "settings": {
+    "from": "Settings…",
+    "text": "設定…"
+  },
+  "addNote": {
+    "from": "Add a note…",
+    "text": "ノートを追加…"
+  },
+  "addTextCard": {
+    "from": "New text card",
+    "text": "新規テキストカード"
+  },
+  "addGroup": {
+    "from": "New group",
+    "text": "新規グループ"
+  },
+  "connectSelected": {
+    "from": "Connect",
+    "text": "つなぐ"
+  },
+  "groupSelected": {
+    "from": "Group",
+    "text": "グループ化"
+  },
+  "zoomIn": {
+    "from": "Zoom in",
+    "text": "拡大"
+  },
+  "zoomOut": {
+    "from": "Zoom out",
+    "text": "縮小"
+  },
+  "zoomToFit": {
+    "from": "Show all",
+    "text": "全体を表示"
+  }
+}

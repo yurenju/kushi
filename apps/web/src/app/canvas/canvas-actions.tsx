@@ -29,6 +29,9 @@ import {
 import { type CommandName, shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
 import { platform } from "../../editor/view/index.ts";
 import { colorStyle } from "./canvas-card.tsx";
+import type { Message } from "@kushi/core/lib/i18n/index.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { canvasMessages } from "./canvas.messages.ts";
 
 export type CanvasAction = {
   /** What it does, which the pane carries out. */
@@ -67,32 +70,39 @@ export const actionsFor = (
     return [];
   }
   const first: CanvasAction[] =
-    main === undefined ? [] : [{ does: main, label: main === "open" ? "打開" : "編輯" }];
+    main === undefined
+      ? []
+      : [{ does: main, label: t(main === "open" ? canvasMessages.open : canvasMessages.write) }];
   const second: CanvasAction[] = [];
   if (isChangeable(state)) {
     const [id = "", ...others] = selected;
     const isOne = others.length === 0;
     if (isOne && nodeById(canvas, id)?.kind === "group") {
-      first.push({ does: "label", label: "改名" });
+      first.push({ does: "label", label: t(canvasMessages.rename) });
     } else if (isOne && nodeById(canvas, id) === undefined) {
-      first.push({ does: "label", label: "編輯文字" });
+      first.push({ does: "label", label: t(canvasMessages.editText) });
     }
     if (connection(canvas, selected, "") !== undefined) {
-      second.push({ does: "connect", label: "連起來" });
+      second.push({ does: "connect", label: t(canvasMessages.connect) });
     }
     if (groupAround(canvas, selected, "") !== undefined) {
-      second.push({ does: "group", label: "變成群組" });
+      second.push({ does: "group", label: t(canvasMessages.makeGroup) });
     }
     if (reconnection(canvas, selected, "from") !== undefined) {
-      second.push({ does: "moveStart", label: "起點接到這裡" });
-      second.push({ does: "moveEnd", label: "終點接到這裡" });
+      second.push({ does: "moveStart", label: t(canvasMessages.startHere) });
+      second.push({ does: "moveEnd", label: t(canvasMessages.endHere) });
     }
   }
   const [only = "", ...more] = selected;
   if (more.length === 0 && edgesAt(canvas, only).length > 0) {
-    second.push({ does: "selectEdge", label: "選取連線", inMenuOnly: true });
+    second.push({
+      does: "selectEdge",
+      label: t(canvasMessages.selectConnection),
+      inMenuOnly: true,
+    });
   }
-  return [first, second, [{ does: "remove", label: "從白板移除", command: "removeFromCanvas" }]];
+  const remove = t(canvasMessages.remove);
+  return [first, second, [{ does: "remove", label: remove, command: "removeFromCanvas" }]];
 };
 
 type ColorChoice = {
@@ -109,20 +119,20 @@ type ArrowsChoice = {
 };
 
 /** The colours of the canvas file format, by the names the styles have them look like (tokens.css). */
-const COLORS: readonly { readonly color: CanvasColor | undefined; readonly label: string }[] = [
-  { color: undefined, label: "沒有顏色" },
-  { color: "1", label: "紅色" },
-  { color: "2", label: "橙色" },
-  { color: "3", label: "黃色" },
-  { color: "4", label: "綠色" },
-  { color: "5", label: "青色" },
-  { color: "6", label: "紫色" },
+const COLORS: readonly { readonly color: CanvasColor | undefined; readonly label: Message }[] = [
+  { color: undefined, label: canvasMessages.noColor },
+  { color: "1", label: canvasMessages.red },
+  { color: "2", label: canvasMessages.orange },
+  { color: "3", label: canvasMessages.yellow },
+  { color: "4", label: canvasMessages.green },
+  { color: "5", label: canvasMessages.cyan },
+  { color: "6", label: canvasMessages.purple },
 ];
 
-const ARROWS: readonly { readonly arrows: Arrows; readonly label: string }[] = [
-  { arrows: "none", label: "沒有箭頭" },
-  { arrows: "one", label: "單向箭頭" },
-  { arrows: "both", label: "雙向箭頭" },
+const ARROWS: readonly { readonly arrows: Arrows; readonly label: Message }[] = [
+  { arrows: "none", label: canvasMessages.noArrows },
+  { arrows: "one", label: canvasMessages.oneArrow },
+  { arrows: "both", label: canvasMessages.bothArrows },
 ];
 
 export type CanvasChoices = {
@@ -137,14 +147,23 @@ export const choicesFor = (state: CanvasState): CanvasChoices => {
   const [now, ...others] = colorsOf(canvas, selected);
   const isAll = others.length === 0;
   // One of the file's own is there too, or nothing would say what it has.
-  const own = isAll && now?.startsWith("#") === true ? [{ color: now, label: "自訂的顏色" }] : [];
+  const own =
+    isAll && now?.startsWith("#") === true ? [{ color: now, label: canvasMessages.ownColor }] : [];
   const arrows = arrowsIn(canvas, selected);
   return {
-    colors: [...COLORS, ...own].map((each) => ({ ...each, chosen: isAll && each.color === now })),
+    colors: [...COLORS, ...own].map(({ color, label }) => ({
+      color,
+      label: t(label),
+      chosen: isAll && color === now,
+    })),
     arrows:
       arrows === undefined
         ? []
-        : ARROWS.map((each) => ({ ...each, chosen: each.arrows === arrows })),
+        : ARROWS.map((each) => ({
+            arrows: each.arrows,
+            label: t(each.label),
+            chosen: each.arrows === arrows,
+          })),
   };
 };
 
@@ -265,7 +284,12 @@ export const CanvasToolbar = (props: {
         type="button"
         className="canvas-toolbar-button"
         title={
-          command === undefined ? undefined : `${label}（${shortcutLabel(command, platform())}）`
+          command === undefined
+            ? undefined
+            : t(canvasMessages.withShortcut, {
+                label,
+                shortcut: shortcutLabel(command, platform()),
+              })
         }
         onClick={() => props.onChoose(action)}
       >
@@ -274,10 +298,15 @@ export const CanvasToolbar = (props: {
     );
   };
   return (
-    <div ref={bar} className="canvas-toolbar" role="toolbar" aria-label="選取的東西">
+    <div ref={bar} className="canvas-toolbar" role="toolbar" aria-label={t(canvasMessages.toolbar)}>
       {actions.filter(({ does }) => does !== "remove").map(button)}
       {choices.colors.length > 0 && (
-        <div className="canvas-toolbar-choices" role="group" aria-label="顏色">
+        <div
+          className="canvas-toolbar-choices"
+          role="group"
+          aria-label={t(canvasMessages.color)}
+          data-chooses="color"
+        >
           {choices.colors.map(({ label, color, chosen }) => (
             <ChoiceButton
               key={label}
@@ -298,7 +327,12 @@ export const CanvasToolbar = (props: {
         </div>
       )}
       {choices.arrows.length > 0 && (
-        <div className="canvas-toolbar-choices" role="group" aria-label="箭頭">
+        <div
+          className="canvas-toolbar-choices"
+          role="group"
+          aria-label={t(canvasMessages.arrows)}
+          data-chooses="arrows"
+        >
           {choices.arrows.map(({ label, arrows, chosen }) => (
             <ChoiceButton
               key={label}

@@ -1,10 +1,13 @@
 import type { Task, TaskStatus } from "@kushi/core/core/tasks/index.ts";
+import type { Message } from "@kushi/core/lib/i18n/index.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 /** What each status is called. */
-export const STATUS_NAMES: Readonly<Record<TaskStatus, string>> = {
-  open: "未完成",
-  done: "已完成",
-  cancelled: "已取消",
+export const STATUS_NAMES: Readonly<Record<TaskStatus, Message>> = {
+  open: tasksMessages.openStatus,
+  done: tasksMessages.doneStatus,
+  cancelled: tasksMessages.cancelledStatus,
 };
 
 /** The ID of the box in the row `rowId` (`rowIdOf`) in the document, for who puts the focus on it. */
@@ -23,7 +26,7 @@ export const TaskCheck = (props: {
   const { task, onSetStatus } = props;
   const { title, status } = task;
   if (onSetStatus === undefined) {
-    return <span className="task-check" role="img" aria-label={STATUS_NAMES[status]} />;
+    return <span className="task-check" role="img" aria-label={t(STATUS_NAMES[status])} />;
   }
   return (
     <button
@@ -33,7 +36,7 @@ export const TaskCheck = (props: {
       role="checkbox"
       aria-checked={status !== "open"}
       // Checked is taken for done; a cancelled one has to say so.
-      aria-label={status === "cancelled" ? `${title}，${STATUS_NAMES.cancelled}` : title}
+      aria-label={status === "cancelled" ? t(tasksMessages.cancelledTask, { title }) : title}
       onClick={() => onSetStatus(status === "open" ? "done" : "open")}
     />
   );

@@ -84,15 +84,15 @@ const newNoteAtTop = async () => {
 };
 
 describe("making a note from the file tree (新增筆記)", () => {
-  test("新增筆記 comes first in a folder's menu and the blank space's, before 新增白板 and 新增目錄", async () => {
+  test("新增筆記 comes first in a folder's menu and the blank space's, before 新增 Canvas and 新增目錄", async () => {
     await renderApp("/", ready(notes()));
     await userEvent.click(row("日記"), { button: "right" });
     await expect
       .poll(() => menuLayout().slice(0, 4))
-      .toEqual(["新增筆記", "新增白板", "新增目錄", "|"]);
+      .toEqual(["新增筆記", "新增 Canvas", "新增目錄", "|"]);
     await userEvent.keyboard("{Escape}");
     await openBlankMenu();
-    await expect.poll(menuLayout).toEqual(["新增筆記", "新增白板", "新增目錄"]);
+    await expect.poll(menuLayout).toEqual(["新增筆記", "新增 Canvas", "新增目錄"]);
   });
 
   test("a folder's 新增筆記 makes 未命名.md there and opens it, 未命名 selected in its note name", async () => {

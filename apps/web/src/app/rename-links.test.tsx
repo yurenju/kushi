@@ -261,7 +261,7 @@ describe("renaming a file is followed by the canvases (白板) that show it", ()
     const vault = boards({ "寫作.md": "[[想法]]" });
     await renderApp("/", ready(vault));
     await rename("想法", "靈感");
-    await expect.poll(noticeText).toBe("更新了 1 篇筆記和 1 個白板的連結。");
+    await expect.poll(noticeText).toBe("更新了 1 篇筆記和 1 個 Canvas 的連結。");
     expect(vault.textOf("板.canvas")).toBe(board("靈感.md", "圖/一.png"));
     expect(vault.textOf("寫作.md")).toBe("[[靈感]]");
     expect(vault.textOf("別的.canvas")).toBe('{"nodes":[]}');
@@ -272,7 +272,7 @@ describe("renaming a file is followed by the canvases (白板) that show it", ()
     await renderApp("/", ready(vault));
     await userEvent.click(row("圖"));
     await rename("一.png", "壹");
-    await expect.poll(noticeText).toBe("更新了 2 個白板的連結。");
+    await expect.poll(noticeText).toBe("更新了 2 個 Canvas 的連結。");
     expect(vault.textOf("板.canvas")).toBe(board("想法.md", "圖/壹.png"));
 
     await rename("圖", "附件");
@@ -298,7 +298,7 @@ describe("renaming a file is followed by the canvases (白板) that show it", ()
     });
     await renderApp("/", ready(withFailingWrites(vault, ["板.canvas"])));
     await rename("想法", "靈感");
-    await expect.poll(noticeText).toContain("這 3 個白板的連結沒有更新：");
+    await expect.poll(noticeText).toContain("這 3 個 Canvas 的連結沒有更新：");
     for (const name of ["板.canvas", "壞.canvas", "位元組.canvas"]) {
       await expect.element(noticeNote(name)).toBeVisible();
     }

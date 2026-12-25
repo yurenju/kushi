@@ -1,0 +1,77 @@
+{
+  "name": {
+    "from": "Sign out",
+    "text": "登出"
+  },
+  "description": {
+    "from": "Removes the sign-in from this device, and the notes and attachments kept from the server.",
+    "text": "清掉這台裝置上的登入，和從伺服器存下的筆記和附件。"
+  },
+  "importing": {
+    "from": "You can sign out once the import is done.",
+    "text": "匯入完成後才能登出。"
+  },
+  "ask": {
+    "from": "Sign out…",
+    "text": "登出…"
+  },
+  "title": {
+    "from": "Sign out of {server}?",
+    "text": "登出 {server}？"
+  },
+  "unsentHere": {
+    "from": {
+      "one": "{count} change hasn’t reached the server yet and will be lost if you sign out.",
+      "other": "{count} changes haven’t reached the server yet and will be lost if you sign out."
+    },
+    "text": {
+      "other": "有 {count} 個修改還沒送到伺服器，登出就會消失。"
+    }
+  },
+  "unsentElsewhere": {
+    "from": {
+      "one": "{count} change in other vaults hasn’t reached the server yet and will be lost if you sign out. Open that vault, and it is sent once connected.",
+      "other": "{count} changes in other vaults haven’t reached the server yet and will be lost if you sign out. Open that vault, and they are sent once connected."
+    },
+    "text": {
+      "other": "其他筆記庫有 {count} 個修改還沒送到伺服器，登出就會消失。打開那個筆記庫，連上之後會自動送出。"
+    }
+  },
+  "whatGoes": {
+    "from": "This device removes the sign-in, and the notes and attachments kept from the server. Notes on the server are not affected, and you can sign in again later.",
+    "text": "這台裝置會清掉登入和從伺服器存下的筆記和附件。伺服器上的筆記不受影響，之後可以再登入。"
+  },
+  "folderStays": {
+    "from": "The files in the folder “{folder}” on this computer stay, but no longer sync with the server.",
+    "text": "電腦上的「{folder}」目錄裡的檔案會留著，不再跟伺服器同步。"
+  },
+  "folderStaysUnsent": {
+    "from": {
+      "one": "The files in the folder “{folder}” on this computer stay, but no longer sync with the server. {count} change there hasn’t reached the server yet. Sign in again and choose the same folder to send it.",
+      "other": "The files in the folder “{folder}” on this computer stay, but no longer sync with the server. {count} changes there haven’t reached the server yet. Sign in again and choose the same folder to send them."
+    },
+    "text": {
+      "other": "電腦上的「{folder}」目錄裡的檔案會留著，不再跟伺服器同步。那裡有 {count} 個修改還沒送到伺服器，重新登入後再選這個目錄，就會接著送出。"
+    }
+  },
+  "offline": {
+    "from": "The server can’t be reached now, so its account page will still list this device. You can revoke it there.",
+    "text": "現在連不到伺服器，登出後帳號頁上還會列著這台裝置，可以在那裡撤銷。"
+  },
+  "confirm": {
+    "from": "Sign out",
+    "text": "登出"
+  },
+  "confirmLosing": {
+    "from": "Discard changes and sign out",
+    "text": "放棄修改並登出"
+  },
+  "leaving": {
+    "from": "Signing out…",
+    "text": "正在登出…"
+  },
+  "failed": {
+    "from": "The browser won’t let Kushi remove the notes on this device. You are still signed in.",
+    "text": "瀏覽器不讓 Kushi 清掉這台裝置上的筆記，還沒有登出。"
+  }
+}

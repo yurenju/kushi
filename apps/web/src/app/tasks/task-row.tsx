@@ -22,8 +22,10 @@ import {
   TitleBox,
   type TitleBoxHandle,
 } from "./task-title.tsx";
-import { LINK_FOLDER } from "./use-link-folder.tsx";
 import type { TaskEditing } from "./use-task-editing.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
+import { taskFoldersMessages } from "./task-folders.messages.ts";
 
 /** Gives a task another status, `within` as in `TaskListProps`. */
 export type SetStatus = (task: Task, status: TaskStatus, within?: string) => void;
@@ -164,8 +166,12 @@ const TaskProgress = ({ task, subtasks }: TaskRowProps) => {
   if (progress === undefined) return null;
   const { done, all } = progress;
   return (
-    <span className="task-progress" role="img" aria-label={`${all} 個子任務，完成 ${done} 個`}>
-      {done}／{all}
+    <span
+      className="task-progress"
+      role="img"
+      aria-label={t(tasksMessages.progressLabel, { count: all, done })}
+    >
+      {t(tasksMessages.progress, { done, all })}
     </span>
   );
 };
@@ -206,7 +212,7 @@ const Fold = ({ task, below, folded }: TaskRowProps) =>
       type="button"
       className="task-fold"
       aria-expanded={!folded.has(task.id)}
-      aria-label={`「${task.title}」的子任務`}
+      aria-label={t(tasksMessages.subtasksOf, { title: task.title })}
       onClick={() => folded.toggle(task.id)}
     >
       <ChevronRightIcon />
@@ -351,7 +357,7 @@ const WideRow = (props: TaskRowProps) => {
           onClick={() => folders.onLink(task, within)}
         >
           <FolderIcon />
-          {LINK_FOLDER}
+          {t(taskFoldersMessages.link)}
         </button>
       )}
     </li>
@@ -387,7 +393,7 @@ const DescriptionShown = (props: {
     <TaskDescription
       startsWith={() => props.task.description}
       readOnly
-      hint={props.editable ? "加上說明" : "沒有說明"}
+      hint={t(props.editable ? tasksMessages.addDescription : tasksMessages.noDescription)}
       onType={() => {}}
       onFocus={props.onEdit}
       onEscape={() => {}}

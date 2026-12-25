@@ -6,6 +6,8 @@ import { FinishedDay } from "./finished-tasks.tsx";
 import { type TaskListProps, TaskRow } from "./task-row.tsx";
 import { useTaskStore } from "./task-store.ts";
 import "../styles/tasks.css";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 const newSubtaskBoxId = (id: string): string => `new-subtask-${id}`;
 
@@ -58,7 +60,7 @@ export const SubtaskList = (
       {shown.onSetStatus !== undefined && (
         <AddRow
           key={task.id}
-          label="新增子任務"
+          label={t(tasksMessages.addSubtask)}
           startsWith={newSubtasks.get(task.id)}
           onType={(title) => newSubtasks.set(task.id, title)}
           onAdd={add}
@@ -97,7 +99,7 @@ const Subtasks = (props: SubtasksOf) => {
   const rows = rowsUnder(task, shown);
   if (rows.length === 0) return null;
   return (
-    <ul aria-label={`「${task.title}」的子任務`}>
+    <ul aria-label={t(tasksMessages.subtasksOf, { title: task.title })}>
       {rows.map((one) => (
         <SubtaskRow key={one.id} {...shown} task={one} />
       ))}
@@ -145,10 +147,10 @@ const FinishedSubtasks = (props: SubtasksOf) => {
         onClick={() => setOpened(!open)}
       >
         <ChevronRightIcon />
-        已完成 {rows.length}
+        {t(tasksMessages.finishedSubtasks, { count: rows.length })}
       </button>
       {open && (
-        <ul id={listId} aria-label={`「${task.title}」已完成的子任務`}>
+        <ul id={listId} aria-label={t(tasksMessages.finishedSubtasksOf, { title: task.title })}>
           {rows.map((one) => (
             <SubtaskRow
               key={one.id}

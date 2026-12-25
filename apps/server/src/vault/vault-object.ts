@@ -14,7 +14,7 @@ import {
   taskStorePath,
   writeTasksFile,
 } from "@kushi/core/core/tasks/index.ts";
-import { ok, panic, type Result, tryCatch } from "@kushi/core/lib/result/index.ts";
+import { fromPromise, ok, panic, type Result, tryCatch } from "@kushi/core/lib/result/index.ts";
 import { sha256Hex as sha256HexNow } from "@kushi/core/lib/sha256/index.ts";
 import {
   foldersAbove,
@@ -30,7 +30,16 @@ import {
   rewriteLinks,
 } from "@kushi/core/editor/core/index.ts";
 import { withTasksNow } from "@kushi/core/sync/merge-notes.ts";
-import { namesAMoveChanges, notesMovedBy, planServerMove } from "@kushi/core/sync/server-move.ts";
+import {
+  byPath,
+  canvasContent,
+  type CanvasToCheck,
+  namesAMoveChanges,
+  notesMovedBy,
+  planServerMove,
+  rewriteCanvases,
+  roomForCanvases,
+} from "@kushi/core/sync/server-move.ts";
 import {
   type AppendResult,
   type ErrorBody,
@@ -39,6 +48,7 @@ import {
 } from "@kushi/core/sync/http-server-vault.ts";
 import {
   changesKeptSince,
+  forgetsOldText,
   HISTORY_STEP_MS,
   keptSince,
   startsNewVersion,
@@ -100,13 +110,26 @@ export type Outcome<T> =
   | { readonly _tag: "Err"; readonly error: ErrorBody };
 
 /**
- * Where a file's content is: the text of a note or of the task store, kept
+ * Where a file's content is: the text of a note, of the task store or of a canvas, kept
  * here (`isKeptAsText`), or, when `text` is null, an attachment in R2 under
  * `hash`. The Worker reads attachments from R2 itself, so they never cross the RPC boundary (ADR 0015).
  */
 export type StoredContent = {
   readonly hash: ContentHash;
   readonly text: string | null;
+};
+
+/** What a move gives, and which of the two it moved. */
+type MovedEntry = Moved & { readonly kind: "file" | "folder" };
+
+/** What R2 has to do before a move: give the canvases under the hashes `unread`, and take `unstored`. */
+type NeedsR2 = {
+  readonly _tag: "R2";
+  readonly unread: readonly ContentHash[];
+  readonly unstored: readonly {
+    readonly hash: ContentHash;
+    readonly content: Uint8Array<ArrayBuffer>;
+  }[];
 };
 
 /** What storing a file gives: its new version, hash and modification time. */
@@ -139,6 +162,8 @@ type HistoryRow = {
   device: string;
   hash: string;
   text: string | null;
+  /** 1 when it was saved as a file whose old text goes (`forgetsOldText`), else 0. */
+  passing: number;
 };
 
 type TrashRow = {
@@ -165,10 +190,20 @@ const A_PROBLEM = "json_extract(event, '$.conflictOf') IS NOT NULL";
 
 /**
  * The SQL condition on a row's `path` for a note's, as `isNote` tells it. Not
- * every file with text here is one: the task store has text too, and so does
+ * every file with text here is one: the task store and the canvases have text too, and so does
  * a file that was either before it was renamed.
  */
 const A_NOTE = "substr(path, -3) = '.md'";
+
+/** The SQL condition on a row's `path` for a canvas's (白板), as `isCanvas` tells it. */
+const A_CANVAS = "substr(path, -7) = '.canvas'";
+
+/**
+ * The SQL condition on a version whose content is kept only 30 days: an
+ * attachment's, or one saved as a file whose old text goes, and at the path
+ * of such a file still (`forgetsOldText`); binds the task store's path.
+ */
+const PASSES = `(text IS NULL OR (passing = 1 AND (path = ? OR ${A_CANVAS})))`;
 
 /** What a `delete` in the change log took away, as it is kept beside the event. */
 const deletedKindOf = (stored: unknown): "file" | "folder" =>
@@ -263,7 +298,7 @@ const randomTicket = (): string =>
 
 /**
  * One vault: its file list, the notes' text, and the change log, in the
- * object's SQLite. Notes (`.md` in UTF-8) and the task store keep their text
+ * object's SQLite. Notes (`.md` in UTF-8), canvases (白板) and the task store keep their text
  * here, of which only the notes' is indexed for search and links; every other
  * file is an attachment in R2 under its SHA-256, so the same content is
  * stored once. The API's Worker reads and writes attachments in R2 itself
@@ -499,6 +534,7 @@ export class VaultObject extends DurableObject {
     fresh: boolean,
   ): void {
     const now = Date.now();
+    const passing = forgetsOldText(path) ? 1 : 0;
     const newest = this.sql
       .exec<HistoryRow>("SELECT * FROM history WHERE path = ? ORDER BY seq DESC LIMIT 1", path)
       .toArray()[0];
@@ -507,33 +543,46 @@ export class VaultObject extends DurableObject {
       newest === undefined ||
       startsNewVersion(
         path,
-        { startedAt: newest.started_at, device: newest.device, hash: newest.hash },
+        {
+          startedAt: newest.started_at,
+          device: newest.device,
+          hash: newest.hash,
+          passing: newest.passing === 1,
+        },
         over,
         device,
         now,
       )
     ) {
       this.sql.exec(
-        "INSERT INTO history (path, started_at, saved_at, device, hash, text) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO history (path, started_at, saved_at, device, hash, text, passing) VALUES (?, ?, ?, ?, ?, ?, ?)",
         path,
         now,
         now,
         device,
         hash,
         text,
+        passing,
       );
-      // `purge` runs when someone looks at the past. The task store gets a
-      // version a day whether or not anyone does, so it forgets here too.
-      if (path === taskStorePath) {
-        this.sql.exec("DELETE FROM history WHERE path = ? AND saved_at < ?", path, keptSince(now));
+      // `purge` runs when someone looks at the past. The task store and the
+      // canvases go on getting versions whether or not anyone does, so they
+      // forget here too.
+      if (forgetsOldText(path)) {
+        this.sql.exec(
+          `DELETE FROM history WHERE path = ? AND saved_at < ? AND ${PASSES}`,
+          path,
+          keptSince(now),
+          taskStorePath,
+        );
       }
     } else {
       this.sql.exec(
-        "UPDATE history SET saved_at = ?, device = ?, hash = ?, text = ? WHERE seq = ?",
+        "UPDATE history SET saved_at = ?, device = ?, hash = ?, text = ?, passing = ? WHERE seq = ?",
         now,
         device,
         hash,
         text,
+        passing,
         newest.seq,
       );
     }
@@ -541,7 +590,7 @@ export class VaultObject extends DurableObject {
 
   /**
    * Forgets what is kept no longer: files in the trash for 30 days, the
-   * versions of an attachment or of the task store saved 30 days ago, except
+   * versions of an attachment, a canvas or the task store saved 30 days ago, except
    * the newest, and the changes and reports logged 90 days ago. A note's
    * versions stay for good, also once it is renamed to something else.
    * Attachments themselves stay in R2, which every vault shares by content.
@@ -551,7 +600,7 @@ export class VaultObject extends DurableObject {
     const since = keptSince(Date.now());
     this.sql.exec("DELETE FROM trash WHERE deleted_at < ?", since);
     this.sql.exec(
-      `DELETE FROM history WHERE (text IS NULL OR path = ?) AND saved_at < ?
+      `DELETE FROM history WHERE ${PASSES} AND saved_at < ?
        AND seq NOT IN (SELECT MAX(seq) FROM history GROUP BY path)`,
       taskStorePath,
       since,
@@ -597,6 +646,80 @@ export class VaultObject extends DurableObject {
       const text = this.row(path)?.text;
       return text === null || text === undefined ? [] : [{ path: storedPath(path), text }];
     });
+  }
+
+  /**
+   * The canvases kept in R2 `large` does not know yet, each content once, in
+   * the order of `byPath`: one stored before canvases kept their text here,
+   * not UTF-8, or over a note's limit.
+   */
+  private canvasesInR2(large: ReadonlyMap<ContentHash, CanvasToCheck["content"]>): ContentHash[] {
+    const rows = this.sql
+      .exec<{ path: string; hash: string }>(
+        `SELECT path, hash FROM files WHERE kind = 'file' AND text IS NULL AND ${A_CANVAS}`,
+      )
+      .toArray();
+    const hashes = new Set(rows.toSorted(byPath).map(({ hash }) => hash));
+    return [...hashes].filter((hash) => !large.has(hash));
+  }
+
+  /**
+   * Reads the canvases R2 holds under `hashes`, for a move to rewrite. One
+   * whose text the vault keeps now is put here, as its next write would, at
+   * the version it has: a vault may hold many from before, too much for the
+   * object's memory together. The others go into `large`, as long as there is
+   * room for them (`roomForCanvases`); one there is none for, or that R2 does
+   * not give, has no content there, and is told of as not rewritten.
+   */
+  private async readCanvases(
+    hashes: readonly ContentHash[],
+    large: Map<ContentHash, CanvasToCheck["content"]>,
+    hasRoom: (size: number) => boolean,
+  ): Promise<void> {
+    const limits = this.env.TEST_SIZE_LIMITS ?? SIZE_LIMITS;
+    for (const hash of hashes) {
+      large.set(hash, undefined);
+      const got = await fromPromise(
+        async () => {
+          const object = await this.env.ATTACHMENTS.get(hash);
+          if (object === null) return undefined;
+          if (object.size <= limits.note || hasRoom(object.size)) {
+            return new Uint8Array(await object.arrayBuffer());
+          }
+          await object.body.cancel();
+          return undefined;
+        },
+        () => undefined,
+      );
+      if (got._tag === "Err" || got.value === undefined) continue;
+      const content = canvasContent(got.value);
+      if (typeof content === "string" && got.value.byteLength <= limits.note) {
+        this.sql.exec(
+          `UPDATE files SET text = ? WHERE hash = ? AND text IS NULL AND ${A_CANVAS}`,
+          content,
+          hash,
+        );
+      } else if (got.value.byteLength > limits.note || hasRoom(got.value.byteLength)) {
+        // Room for one over a note's limit was made before it was read.
+        large.set(hash, content);
+      }
+    }
+  }
+
+  /**
+   * Every canvas, for `rewriteCanvases`: one row at a time, so that they are
+   * not in memory together. `large` holds those kept in R2, by hash.
+   */
+  private *canvases(
+    large: ReadonlyMap<ContentHash, CanvasToCheck["content"]>,
+  ): Generator<CanvasToCheck> {
+    const paths = this.sql
+      .exec<{ path: string }>(`SELECT path FROM files WHERE kind = 'file' AND ${A_CANVAS}`)
+      .toArray();
+    for (const { path } of paths) {
+      const row = this.row(path);
+      yield { path: storedPath(path), content: row?.text ?? large.get(row?.hash ?? "") };
+    }
   }
 
   /** Renames everything at or inside `from` to sit at or inside `to`: one range, no LIKE. */
@@ -1127,15 +1250,50 @@ export class VaultObject extends DurableObject {
 
   /**
    * Moves the file or folder at `from` to `to`, and with `links: "rewrite"`
-   * rewrites the links the move changes, all in one transaction. Also says
-   * which of the two it moved.
+   * rewrites the links the move changes and the files canvases show, all in
+   * one transaction. Also says which of the two it moved. What R2 has to do
+   * for it, giving canvases to read and taking those over a note's limit, is
+   * done between two tries, each looking at the vault as it is by then.
    */
-  move(
+  async move(
     from: NotePath,
     to: NotePath,
     options: MoveOptions,
     device = "",
-  ): Outcome<Moved & { readonly kind: "file" | "folder" }> {
+  ): Promise<Outcome<MovedEntry>> {
+    const large = new Map<ContentHash, CanvasToCheck["content"]>();
+    const stored = new Set<ContentHash>();
+    const refusedByR2 = new Set<ContentHash>();
+    const hasRoom = roomForCanvases(this.env.TEST_SIZE_LIMITS ?? SIZE_LIMITS);
+    for (;;) {
+      const tried = this.tryMove(from, to, options, device, { large, stored, refusedByR2 });
+      if (tried._tag !== "R2") return tried;
+      await this.readCanvases(tried.unread, large, hasRoom);
+      for (const { hash, content } of tried.unstored) {
+        const put = await fromPromise(
+          () => this.env.ATTACHMENTS.put(hash, content, { sha256: hash }),
+          () => undefined,
+        );
+        (put._tag === "Ok" ? stored : refusedByR2).add(hash);
+      }
+    }
+  }
+
+  /** `move`, unless R2 has something to do before: then nothing is changed. */
+  private tryMove(
+    from: NotePath,
+    to: NotePath,
+    options: MoveOptions,
+    device: string,
+    inR2: {
+      /** The canvases read from R2, by hash (`readCanvases`). */
+      readonly large: ReadonlyMap<ContentHash, CanvasToCheck["content"]>;
+      /** The rewritten canvases over a note's limit R2 has by now. */
+      readonly stored: ReadonlySet<ContentHash>;
+      /** Those R2 did not take: the canvas stays as it is, and is told of as not rewritten. */
+      readonly refusedByR2: ReadonlySet<ContentHash>;
+    },
+  ): Outcome<MovedEntry> | NeedsR2 {
     return this.ctx.storage.transactionSync(() => {
       const row = this.row(from);
       if (row === undefined) return refused("not_found", { path: from });
@@ -1147,9 +1305,27 @@ export class VaultObject extends DurableObject {
       }
       const place = this.placeFor(to);
       if (place._tag === "Err") return refused(place.error.error, { path: to });
+      const isRewriting = options.links === "rewrite";
+      const unread = isRewriting ? this.canvasesInR2(inR2.large) : [];
+      if (unread.length > 0) return { _tag: "R2", unread, unstored: [] };
       const plan = planServerMove(this.filePaths(), from, to);
-      const rewrites =
-        options.links === "rewrite" ? rewriteLinks(plan, this.notesToCheck(plan)) : [];
+      const notes = isRewriting ? rewriteLinks(plan, this.notesToCheck(plan)) : [];
+      const canvases = rewriteCanvases(plan, isRewriting ? this.canvases(inR2.large) : []);
+      const limit = (this.env.TEST_SIZE_LIMITS ?? SIZE_LIMITS).note;
+      const made = [...notes, ...canvases.rewrites].map((rewrite) => {
+        const content = encodeUtf8(rewrite.text);
+        const inVault = isNote(rewrite.path) || content.byteLength <= limit;
+        const path = plan.moves.get(rewrite.path) ?? rewrite.path;
+        const text = inVault ? rewrite.text : null;
+        return { path, hash: sha256HexNow(content), text, content: inVault ? undefined : content };
+      });
+      const isRefused = ({ hash, content }: (typeof made)[number]) =>
+        content !== undefined && inR2.refusedByR2.has(hash);
+      const rewrites = made.filter((rewrite) => !isRefused(rewrite));
+      const unstored = rewrites.flatMap(({ hash, content }) =>
+        content === undefined || inR2.stored.has(hash) ? [] : [{ hash, content }],
+      );
+      if (unstored.length > 0) return { _tag: "R2", unread: [], unstored };
       this.addFolders(place.value, device);
       this.moveRows(from, to);
       // Renamed to a note, or from one: only a note's links are in the index.
@@ -1157,15 +1333,21 @@ export class VaultObject extends DurableObject {
         indexLinks(this.sql, to, isNote(to) ? (row.text ?? "") : "");
       }
       this.log({ type: row.kind === "file" ? "moveFile" : "moveFolder", from, to }, device);
-      const rewritten = rewrites.map((rewrite): RewrittenNote => {
-        const path = plan.moves.get(rewrite.path) ?? rewrite.path;
-        const hash = sha256HexNow(encodeUtf8(rewrite.text));
+      const rewritten = rewrites.map(({ path, hash, text }): RewrittenNote => {
         const kept = this.row(path)?.modified_at ?? undefined;
-        const written = this.storeFile(path, hash, rewrite.text, device, false, kept);
+        const written = this.storeFile(path, hash, text, device, false, kept);
         this.log({ type: "write", path, ...written, reason: "renameLinks" }, device);
         return { path, version: written.version, hash };
       });
-      return done({ rewritten, kind: row.kind === "file" ? "file" : "folder" });
+      const notRewritten = [
+        ...canvases.notRewritten,
+        ...made.filter(isRefused).map(({ path }) => path),
+      ];
+      return done({
+        rewritten,
+        ...(notRewritten.length === 0 ? {} : { notRewritten }),
+        kind: row.kind === "file" ? "file" : "folder",
+      });
     });
   }
 

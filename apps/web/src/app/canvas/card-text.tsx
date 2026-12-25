@@ -22,16 +22,18 @@ export const CardText = (props: {
   readonly all: boolean;
   /** Whether to read the images it embeds. */
   readonly images: boolean;
+  /** Where the text was scrolled to in the editor it takes the place of, if it just does: then it is all drawn at once. */
+  readonly leftAt?: () => number | undefined;
   /** It is drawn, or no longer is. */
   readonly onDrawn: (drawn: boolean) => void;
 }) => {
-  const { text, path, section, bodyOnly = false, height, images, onDrawn } = props;
+  const { text, path, section, bodyOnly = false, height, images, leftAt, onDrawn } = props;
   const vault = useVault();
   const reads = useCanvasReads();
   const root = useRef<HTMLDivElement>(null);
   const [note, setNote] = useState<ReadOnlyNote>();
   // Once it was all drawn it stays so, scrolled to where it is.
-  const [all, setAll] = useState(props.all);
+  const [all, setAll] = useState(() => props.all || leftAt?.() !== undefined);
   if (props.all && !all) setAll(true);
   const lines = all ? undefined : Math.ceil(height / LOWEST_LINE);
 
@@ -47,14 +49,18 @@ export const CardText = (props: {
 
   useLayoutEffect(() => {
     if (note === undefined) return undefined;
-    return reads.drawing.add(() => {
+    const left = leftAt?.();
+    const draw = () => {
       const scroller = root.current?.parentElement;
-      const at = scroller?.scrollTop ?? 0;
+      const at = left ?? scroller?.scrollTop ?? 0;
       note.show(text, { section, bodyOnly, lines });
       if (at > 0) scroller?.scrollTo({ top: at, behavior: "instant" });
       onDrawn(true);
-    });
-  }, [reads, note, text, section, bodyOnly, lines, onDrawn]);
+    };
+    if (left === undefined) return reads.drawing.add(draw);
+    draw();
+    return undefined;
+  }, [reads, note, text, section, bodyOnly, lines, leftAt, onDrawn]);
 
   useEffect(() => {
     if (note === undefined || !images) return undefined;

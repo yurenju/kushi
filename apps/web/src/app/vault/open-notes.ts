@@ -1,32 +1,59 @@
+import type { MovedTo } from "@kushi/core/core/canvas/index.ts";
 import type { SavedNote } from "@kushi/core/core/saving/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import type { Replacement } from "@kushi/core/editor/core/index.ts";
 
-/** An editor on a note, as edits from outside it need it. */
-export type OpenNote = {
-  /** The editor's text, changes not yet written included. */
-  readonly text: () => string;
-  /** Makes the link rewrites of a move, given for the editor's text, there (`EditorView.replace`): saving them alone is no modification (修改). */
-  readonly rewriteLinks: (replacementsFor: (text: string) => readonly Replacement[]) => void;
+/** A note or a canvas (白板) open on screen, as moving and deleting its file need it. */
+export type OpenFile = {
   /**
-   * Stops writing the note, for its file to move: resolves once the write
+   * Stops writing the file, for it to move: resolves once the write
    * in progress, if any, has ended, to a function that starts writing
    * again, changes made meanwhile included. Until then they wait.
    */
   readonly hold: () => Promise<() => void>;
-  /** The note's file moved to `path`: its changes are written there from now on. */
+  /** The file moved to `path`: its changes are written there from now on. */
   readonly movedTo: (path: NotePath) => void;
   /** Whether it has changes not yet written, or being written. */
   readonly pending: () => boolean;
   /**
-   * The note's file went to the trash, every change with it: nothing more
+   * The file went to the trash, every change with it: nothing more
    * is typed or written, and no notice about it stays.
    */
   readonly deleted: () => void;
+};
+
+/** An editor on a note, as edits from outside it need it. */
+export type OpenNote = OpenFile & {
+  /** The editor's text, changes not yet written included. */
+  readonly text: () => string;
+  /** Makes the link rewrites of a move, given for the editor's text, there (`EditorView.replace`): saving them alone is no modification (修改). */
+  readonly rewriteLinks: (replacementsFor: (text: string) => readonly Replacement[]) => void;
   /** Opens the choice of what becomes of the caret's line as a task; undefined while it is no checkbox. */
   readonly chooseTask: () => (() => void) | undefined;
   /** Focuses the editor, the caret at the note's start. */
   readonly focusAtStart: () => void;
+};
+
+/**
+ * What an open canvas made of files that moved: `Written`, it names them
+ * where they are, and is saved so; `TooLarge`, it does, but its changes are
+ * over the size limit, so its file stays as it was until they are smaller;
+ * `Unchanged`, it names none of them; `NotHeld`, it can save nothing now (its
+ * file is over the limit, or no canvas), so its file is anyone's to write,
+ * as a closed one's.
+ */
+export type FilesMoved = "Written" | "TooLarge" | "Unchanged" | "NotHeld";
+
+/** A canvas open on screen, as a move that changes the files it names needs it. */
+export type OpenCanvas = OpenFile & {
+  /**
+   * Has it name the files that moved where they are now, in what it holds,
+   * changes not yet written included: saving that alone is no modification
+   * (修改).
+   */
+  readonly filesMoved: (movedTo: MovedTo) => FilesMoved;
+  /** Its file was written, and not by it: what that holds now is shown. */
+  readonly readAgain: () => void;
 };
 
 /**
@@ -45,7 +72,7 @@ export type Unwritten = {
 };
 
 /**
- * The notes open in an editor, by path, so an edit Kushi makes to a note
+ * The notes open in an editor and the canvas on screen, by path, so an edit Kushi makes to a note
  * from outside its editor (links a move rewrote) goes through the editor:
  * writing the file under it would have the next save keep both versions.
  */
@@ -54,6 +81,12 @@ export type OpenNotes = {
   readonly add: (path: NotePath, note: OpenNote) => () => void;
   /** The editor on the note at `path`, if one is open. */
   readonly get: (path: NotePath) => OpenNote | undefined;
+  /** Adds the canvas open at `path`. Returns a function that removes it. */
+  readonly addCanvas: (path: NotePath, canvas: OpenCanvas) => () => void;
+  /** The canvas open at `path`, if one is. */
+  readonly canvasAt: (path: NotePath) => OpenCanvas | undefined;
+  /** The note or the canvas open at `path`, if one is. */
+  readonly fileAt: (path: NotePath) => OpenFile | undefined;
   /**
    * Focuses the editor on the note at `path`, the caret at its start, once
    * it is added: a note just created, about to open. Only the last asked
@@ -89,6 +122,7 @@ export type OpenNotes = {
 
 export const createOpenNotes = (): OpenNotes => {
   const notes = new Map<NotePath, OpenNote>();
+  const canvases = new Map<NotePath, OpenCanvas>();
   const unwritten = new Map<NotePath, Unwritten>();
   let toFocus: NotePath | undefined;
   const names = new Map<NotePath, () => void>();
@@ -110,6 +144,14 @@ export const createOpenNotes = (): OpenNotes => {
       };
     },
     get: (path) => notes.get(path),
+    addCanvas: (path, canvas) => {
+      canvases.set(path, canvas);
+      return () => {
+        if (canvases.get(path) === canvas) canvases.delete(path);
+      };
+    },
+    canvasAt: (path) => canvases.get(path),
+    fileAt: (path) => notes.get(path) ?? canvases.get(path),
     focusOnceOpen: (path) => {
       toFocus = path;
       focused = false;

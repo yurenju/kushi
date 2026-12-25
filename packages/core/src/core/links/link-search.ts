@@ -207,8 +207,8 @@ type Searched = {
 /** Whether the file at an index of the listing's targets is one the search lists. */
 type Listed = (target: number) => boolean;
 
-/** What a search lists: every file, or only what Kushi can open (the quick switcher's). */
-export type LinkSearchOptions = { readonly openableOnly?: boolean };
+/** What a search lists: every file, or only what Kushi can open (the quick switcher's), or only the others. */
+export type LinkSearchOptions = { readonly only?: "openable" | "others" };
 
 /** Up to how many earlier matches a longer query checks one by one rather than scanning. */
 const NARROW_LIMIT = 2_000;
@@ -224,9 +224,12 @@ export const createLinkSearch = (
   options: LinkSearchOptions = {},
 ): LinkSearch => {
   const { targets } = files;
-  const openableOnly = options.openableOnly === true;
-  const openable = openableOnly ? targets.map((target) => canOpen(target.path)) : [];
-  const listed: Listed = openableOnly ? (target) => openable[target] === true : () => true;
+  const { only } = options;
+  const kept =
+    only === undefined
+      ? undefined
+      : targets.map((target) => canOpen(target.path) === (only === "openable"));
+  const listed: Listed = kept === undefined ? () => true : (target) => kept[target] === true;
   /** The searches for the queries typed so far, each extending the one before. */
   const typed: Searched[] = [];
 

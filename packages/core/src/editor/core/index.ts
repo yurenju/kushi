@@ -11,6 +11,7 @@ export {
   selectAll,
   selectedText,
   setSelection,
+  withTaskToggled,
 } from "./edit-intents.ts";
 export {
   type NoteText,

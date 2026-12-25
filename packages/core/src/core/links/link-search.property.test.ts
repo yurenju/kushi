@@ -122,10 +122,10 @@ describe("link suggestions, for any vault and any typing", () => {
     fc.assert(
       fc.property(tree, typing, (entries, queries) => {
         const files = vaultFilesOf(entries);
-        const typed = createLinkSearch(files, { openableOnly: true });
+        const typed = createLinkSearch(files, { only: "openable" });
         for (const query of queries) {
           const found = typed.search(query);
-          expect(found).toEqual(createLinkSearch(files, { openableOnly: true }).search(query));
+          expect(found).toEqual(createLinkSearch(files, { only: "openable" }).search(query));
           const terms = termsOf(query);
           const matching = filesOf(entries).filter(
             (path) =>

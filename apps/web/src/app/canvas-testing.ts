@@ -7,6 +7,7 @@ import {
   BIG_CANVAS_PATH,
   bigCanvas,
   type Canvas,
+  type CanvasNode,
   nodesIn,
   parseCanvas,
   type Point,
@@ -120,3 +121,23 @@ export const openBigCanvas = async (view: View, around?: Rect): Promise<void> =>
 /** The element what lies on the canvas is in. */
 export const canvasLayer = (): Element =>
   document.querySelector(".canvas-layer") ?? panic("no canvas is on screen");
+
+/** The ids of the cards in the group `name` of the big canvas. */
+export const bigCards = (name: string): readonly string[] =>
+  parsed(bigCanvas().text).nodes.flatMap((node) =>
+    node.kind === "file" && node.file.includes(`/${name}/`) ? [node.id] : [],
+  );
+
+/** The group `name` of the big canvas. */
+const bigGroup = (name: string): CanvasNode =>
+  parsed(bigCanvas().text).nodes.find((node) => node.kind === "group" && node.label === name) ??
+  panic(`the big canvas has no group ${name}`);
+
+/** Opens the big canvas at `zoom` with the start of its group `name` in sight; gives its id, and where its name is in the window. */
+export const openAtBigGroup = async (name: string, zoom: number) => {
+  const { id, rect } = bigGroup(name);
+  await openBigCanvas({ x: rect.x - 100 / zoom, y: rect.y - 100 / zoom, zoom });
+  const label =
+    document.querySelector(`[data-name-of="${CSS.escape(id)}"]`) ?? panic("its name is not shown");
+  return { id, at: middleOfRect(label.getBoundingClientRect()) };
+};

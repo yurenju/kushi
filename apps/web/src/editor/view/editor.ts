@@ -55,7 +55,7 @@ import {
   unfoldFor,
   withLineReplaced,
 } from "@kushi/core/editor/core/index.ts";
-import { createCaret, type TypingArea } from "./caret.ts";
+import { createCaret, type Plane, type TypingArea } from "./caret.ts";
 import {
   type Composition,
   endComposition,
@@ -67,6 +67,7 @@ import {
   lineElementsOf,
   onSameRow,
   outsideHiddenSource,
+  positionFromDom,
   afterHiddenCalloutSource,
   readDomSelection,
   touchesHiddenSource,
@@ -147,6 +148,10 @@ export type EditorView = {
    */
   readonly setReadOnly: (readOnly: boolean) => void;
   readonly focus: () => void;
+  /** Puts the caret where a click at `point` of the window would, or with none or no text there at the end of the text, shown. */
+  readonly placeCaretAt: (point: { readonly x: number; readonly y: number } | undefined) => void;
+  /** Says that the editor was moved on the screen other than by scrolling: what floats beside its text goes with it. */
+  readonly moved: () => void;
   /** Which callouts are folded, to hand to an editor that takes this one's place (`EditorOptions.folds`). */
   readonly folds: () => NoteFolds;
   /**
@@ -154,6 +159,11 @@ export type EditorView = {
    * lines it is on, and the model catches up when it ends.
    */
   readonly composing: () => boolean;
+  /**
+   * Ends a composition in progress, what is composed so far staying as typed
+   * text: the editor is about to go. The focus leaves it.
+   */
+  readonly endComposition: () => void;
   /**
    * Whether the editor draws its selection's source: the lines that show
    * their source and the links and inline marks that are expanded. Not until
@@ -249,6 +259,8 @@ export type EditorOptions = {
    * it, the page stays where it is.
    */
   readonly typingArea?: TypingArea;
+  /** The plane the editor is on, when its text is drawn larger or smaller than it is, as on a canvas (白板). */
+  readonly plane?: Plane;
   /** The tasks lines can be linked to; without them every task line is a checkbox, with nothing after it. */
   readonly tasks?: NoteTasks;
 };
@@ -330,7 +342,8 @@ export const mountEditor = (
     }
   };
   refreshTaskTags();
-  const caret = createCaret(container, element, options.typingArea);
+  const caret = createCaret(container, element, options);
+  const scale = () => options.plane?.scale() ?? 1;
   const images =
     options.images === undefined
       ? { sync: () => {}, destroy: () => {} }
@@ -457,7 +470,7 @@ export const mountEditor = (
   /** The browser moved the DOM selection; the model already has it. */
   const selectionMoved = () => {
     showSource();
-    revealFocusInCodeBlock(element);
+    revealFocusInCodeBlock(element, scale());
     caret.update();
     suggestions.update();
   };
@@ -510,7 +523,7 @@ export const mountEditor = (
   const showSelection = (typed = false) => {
     showSource();
     writeDomSelection(element, state.selection);
-    revealFocusInCodeBlock(element);
+    revealFocusInCodeBlock(element, scale());
     caret.update();
     if (typed) suggestions.typed();
     else suggestions.update();
@@ -871,8 +884,9 @@ export const mountEditor = (
   // Attached before the input layer, so while the list is open its keys reach it first.
   const suggestions =
     options.linkFiles === undefined
-      ? { typed: () => {}, update: () => {}, destroy: () => {} }
+      ? { typed: () => {}, update: () => {}, moved: () => {}, destroy: () => {} }
       : attachLinkSuggestions(element, container, {
+          scale,
           files: options.linkFiles,
           state: () => state,
           composing: () => composition !== undefined,
@@ -880,6 +894,39 @@ export const mountEditor = (
           complete: (linkText) =>
             applyAndRender({ _tag: "CompleteLink", text: linkText }, undefined),
         });
+
+  /** The composition is over: what it left on screen goes into the model. */
+  const compositionEnded = () => {
+    if (composition === undefined) return;
+    const { edit, redraw } = endComposition(element, state, composition);
+    composition = undefined;
+    const before = state;
+    const make = (drawn: LineChange) => {
+      // Composed text is typing, one step with the typing around it.
+      history = recordEdit(history, before, edit, "typing", performance.now());
+      state = edit.state;
+      // A cancelled composition typed nothing.
+      const changed = changesText(before, edit);
+      drawChange(edit.change, () => showSelection(changed), drawn);
+      followIfTyped(followsCompositionEnd);
+      if (changed) textChanged();
+    };
+    if (waitsToBeAsked(before, edit, () => make(edit.change))) {
+      // The browser has made it already: the lines are as they were until then.
+      const lines = redraw.inserted - edit.change.inserted + edit.change.removed;
+      const { from, removed } = redraw;
+      drawChange({ from, removed: lines, inserted: lines }, showSelection, {
+        from,
+        removed,
+        inserted: lines,
+      });
+    } else make(redraw);
+    // Left as they were while it lasted.
+    refreshTaskTags();
+    for (const run of waiting.splice(0)) run();
+    tellLineLeft();
+    handled();
+  };
 
   const detachInput = attachInput(element, {
     onEditIntent: applyAndRender,
@@ -962,37 +1009,7 @@ export const mountEditor = (
       showComposedText(element, composition);
       caret.update();
     },
-    onCompositionEnd: () => {
-      if (composition === undefined) return;
-      const { edit, redraw } = endComposition(element, state, composition);
-      composition = undefined;
-      const before = state;
-      const make = (drawn: LineChange) => {
-        // Composed text is typing, one step with the typing around it.
-        history = recordEdit(history, before, edit, "typing", performance.now());
-        state = edit.state;
-        // A cancelled composition typed nothing.
-        const changed = changesText(before, edit);
-        drawChange(edit.change, () => showSelection(changed), drawn);
-        followIfTyped(followsCompositionEnd);
-        if (changed) textChanged();
-      };
-      if (waitsToBeAsked(before, edit, () => make(edit.change))) {
-        // The browser has made it already: the lines are as they were until then.
-        const lines = redraw.inserted - edit.change.inserted + edit.change.removed;
-        const { from, removed } = redraw;
-        drawChange({ from, removed: lines, inserted: lines }, showSelection, {
-          from,
-          removed,
-          inserted: lines,
-        });
-      } else make(redraw);
-      // Left as they were while it lasted.
-      refreshTaskTags();
-      for (const run of waiting.splice(0)) run();
-      tellLineLeft();
-      handled();
-    },
+    onCompositionEnd: compositionEnded,
   });
   const detachLinkOpening = attachLinkOpening(element, options.onOpenLink);
   const { onOpenLink } = options;
@@ -1132,8 +1149,26 @@ export const mountEditor = (
       element.focus();
       select(state.selection);
     },
+    placeCaretAt: (point) => {
+      // Safari got it late.
+      const at =
+        point !== undefined && "caretPositionFromPoint" in document
+          ? document.caretPositionFromPoint(point.x, point.y)
+          : null;
+      const position = at === null ? undefined : positionFromDom(element, at.offsetNode, at.offset);
+      const { line, column } = position ?? selectAll(state).selection.focus;
+      select(caretAt(line, column));
+      if (position === undefined) caret.follow();
+    },
+    moved: () => suggestions.moved(),
     folds: () => folds,
     composing: () => composition !== undefined,
+    endComposition: () => {
+      if (composition === undefined) return;
+      // The input method lets go of it, and most browsers say so at once.
+      element.blur();
+      compositionEnded();
+    },
     showsSelectionSource: () => selectionSourceShown,
     pressing: () => pressing,
     quietTitle,

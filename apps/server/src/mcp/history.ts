@@ -30,8 +30,10 @@ export const registerHistoryTools = (server: McpServer, grant: McpGrant): void =
     {
       description:
         "Renames or moves a note, an attachment or a folder with everything in it. " +
-        "The server rewrites every link the move changes, in every note, in the " +
-        "same step, so no link breaks. Gives the notes whose links it rewrote.",
+        "The server rewrites every link the move changes, in every note, and the " +
+        "files every canvas (.canvas) shows, in the same step, so no link breaks. " +
+        "Gives the files it rewrote, and as notRewritten the canvases it could " +
+        "not read, which may still name the old path.",
       inputSchema: z.object({
         vault: VAULT_ID,
         from: z.string().describe("The path now."),
@@ -55,7 +57,11 @@ export const registerHistoryTools = (server: McpServer, grant: McpGrant): void =
       if (isTaskStorePlace(to.value)) return useTaskTools(rawTo);
       const moved = await opened.vault.move(from.value, to.value, { links: "rewrite" }, actor);
       if (moved._tag === "Err") return refusal(moved.error, moved.error.path ?? rawFrom);
-      return success({ rewritten: moved.value.rewritten.map((note) => note.path) });
+      const { rewritten, notRewritten } = moved.value;
+      return success({
+        rewritten: rewritten.map((note) => note.path),
+        ...(notRewritten === undefined ? {} : { notRewritten }),
+      });
     },
   );
 
@@ -65,7 +71,7 @@ export const registerHistoryTools = (server: McpServer, grant: McpGrant): void =
       description:
         "Lists the saved versions of a note (or an attachment), newest first; the " +
         "newest is its current content. Writes from one client within ten minutes " +
-        "share a version. Read one with read_note_version.",
+        "(to a canvas: an hour) share a version. Read one with read_note_version.",
       inputSchema: z.object({ vault: VAULT_ID, path: PATH }),
       annotations: { readOnlyHint: true },
     },

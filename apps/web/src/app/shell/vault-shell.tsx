@@ -27,6 +27,7 @@ import { VersionView } from "../update/version-view.tsx";
 import { DropImport } from "../vault/drop-import.tsx";
 import { useExpandedFolders } from "../vault/expanded-folders.ts";
 import { FileTree, type FileTreeHandle } from "../vault/file-tree.tsx";
+import { AddButton } from "../canvas/add-button.tsx";
 import { FindCardButton } from "../canvas/find-card.tsx";
 import { FolderGone, FolderPage, type FolderPageHandle } from "../vault/folder-page.tsx";
 import { useFilterFolder } from "../vault/filter-folder.ts";
@@ -37,7 +38,7 @@ import {
 } from "../vault/import-progress.ts";
 import { createLeftListPlace } from "../vault/list-place.ts";
 import { MoveEntryDialog } from "../vault/move-dialog.tsx";
-import { useNewNote } from "../vault/new-note.ts";
+import { useNewCanvas, useNewNote } from "../vault/new-note.ts";
 import { NoteList } from "../vault/note-list.tsx";
 import { renamingOff, useRemoteStatus } from "../vault/remote-status.ts";
 import { useSaving } from "../vault/saving-context.ts";
@@ -59,6 +60,7 @@ import { MarkProblemDialog, MarkProblemInFileDialog } from "./mark-problem-dialo
 import { NoteMenu } from "./note-menu.tsx";
 import { useListFocus, useTopBarLetsGo } from "./page-focus.ts";
 import { usePhoneLayout } from "./phone-layout.ts";
+import { useCanvasesOnlyShown } from "./touch-screen.ts";
 import { type PhonePage, PhoneTopBarEnd, PhoneTopBarStart } from "./phone-top-bar.tsx";
 import {
   BrowseFoldersEntry,
@@ -148,6 +150,7 @@ export const VaultShell = (props: {
   /** What the page in the main area offers of its own: 找卡片 on a canvas. */
   const [pageActions, setPageActions] = useState<CommandActions>({});
   const phone = usePhoneLayout();
+  const canvasesOnlyShown = useCanvasesOnlyShown();
   const atRoot = useMatch({ from: "/", shouldThrow: false }) !== undefined;
   /** The phone layout's list page shows now. */
   const onListPage = phone && atRoot;
@@ -303,6 +306,7 @@ export const VaultShell = (props: {
   /** 變成任務或改期…, while the caret is on a checkbox of the note open. */
   const lineTask = note === undefined ? undefined : openNotes.get(note)?.chooseTask();
   const makeNote = useNewNote(props.vault);
+  const makeCanvas = useNewCanvas(props.vault);
   const openToday = useOpenToday(clock);
   /**
    * 新增筆記, whichever note is open: on the folder page, in its folder;
@@ -311,13 +315,15 @@ export const VaultShell = (props: {
    * root while it is on the file tree, where the filter folder cannot be seen.
    */
   const showsList = phone || sidebarView === "notes";
-  const newNote = () => void makeNote(onFolderPage ? folder : showsList ? filterFolder : undefined);
+  const newIn = onFolderPage ? folder : showsList ? filterFolder : undefined;
+  const newNote = () => void makeNote(newIn);
   /** What each command does here; one left out cannot run now (commands.ts). */
   const actions: CommandActions = {
     // The phone layout has no sidebar.
     ...(phone ? {} : { toggleSidebar }),
     quickSwitcher: openSwitcher,
     newNote,
+    ...(canvasesOnlyShown ? {} : { newCanvas: () => void makeCanvas(newIn) }),
     // While tasks cannot be changed too: it says why.
     newTask: () => setAddingTask(true),
     today: () => leavePage(openToday),
@@ -398,6 +404,7 @@ export const VaultShell = (props: {
                 folderMenu={folderMenu}
               />
             )}
+            <AddButton actions={actions} />
             {findCard !== undefined && <FindCardButton onFind={findCard} />}
             {note !== undefined && <NoteMenu note={note} actions={actions} />}
           </header>

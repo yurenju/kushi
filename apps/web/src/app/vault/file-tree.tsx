@@ -26,6 +26,8 @@ import { match } from "@kushi/core/lib/result/index.ts";
 import type { UnsyncedReason } from "@kushi/core/sync/index.ts";
 import { ChevronRightIcon } from "../icons.tsx";
 import { reasonLabel } from "../shell/sync-state.ts";
+import { useMenuOnRelease } from "../shell/point-menu.tsx";
+import { useCanvasesOnlyShown } from "../shell/touch-screen.ts";
 import { EntryMenu, type MenuAt, type MenuTarget } from "./entry-menu.tsx";
 import { menuGroups } from "./menu-items.ts";
 import { DeleteDialog } from "./delete-dialog.tsx";
@@ -38,7 +40,7 @@ import { MoveEntryDialog } from "./move-dialog.tsx";
 import { useMoveEntry } from "./moving.ts";
 import { useNotices } from "../notice/notices.ts";
 import { NEW_FOLDER_NAME, useNewFolder } from "./new-folder.ts";
-import { useNewNote } from "./new-note.ts";
+import { useNewCanvas, useNewNote } from "./new-note.ts";
 import { renamingOff, showRenamingOff, useNewKeyPage, useRemoteStatus } from "./remote-status.ts";
 import { RenameBox } from "./rename-box.tsx";
 import { useVault } from "./vault-context.ts";
@@ -303,15 +305,16 @@ export const FileTree = (props: {
   const idPrefix = useId();
   const moveEntry = useMoveEntry();
   const newNote = useNewNote(vault);
+  const newCanvas = useNewCanvas(vault);
+  const canvasesOnlyShown = useCanvasesOnlyShown();
   const makeFolder = useNewFolder();
   const notices = useNotices();
   const newKey = useNewKeyPage();
   const [renaming, setRenaming] = useState<NotePath | undefined>(undefined);
   const [newFolder, setNewFolder] = useState<NewFolder | undefined>(undefined);
   const [menu, setMenu] = useState<MenuAt | undefined>(undefined);
-  /** Waiting for the button's release to open the menu; aborted once the tree goes. */
-  const pendingMenu = useRef<AbortController | undefined>(undefined);
-  useEffect(() => () => pendingMenu.current?.abort(), []);
+  /** Opens a menu, once the button is released where the browser asks for it on the press. */
+  const onRelease = useMenuOnRelease();
   /** The row to focus once it is on screen: after renaming from the keyboard. */
   const focusNext = useRef<NotePath | undefined>(undefined);
   const navRef = useRef<HTMLElement>(null);
@@ -411,6 +414,12 @@ export const FileTree = (props: {
   const startNewNote = (folder: NotePath | undefined) => {
     setMenu(undefined);
     void newNote(folder, (path) => expand(foldersAbove(path)));
+  };
+
+  /** 新增白板 there, as `startNewNote`. */
+  const startNewCanvas = (folder: NotePath | undefined) => {
+    setMenu(undefined);
+    void newCanvas(folder, (path) => expand(foldersAbove(path)));
   };
 
   /**
@@ -520,6 +529,7 @@ export const FileTree = (props: {
   const menuGroupsFor = (target: MenuTarget) =>
     menuGroups(target, {
       newNote: startNewNote,
+      newCanvas: canvasesOnlyShown ? undefined : startNewCanvas,
       newFolder: startNewFolder,
       rename: startRenaming,
       move: startMoving,
@@ -528,24 +538,7 @@ export const FileTree = (props: {
       newKey,
     });
 
-  /**
-   * Opens the menu `at`. Where the menu comes on pressing (Firefox on
-   * Linux), releasing the button would close it at once: it opens on
-   * release instead, while `buttons` still holds the right button.
-   */
-  const openMenuAt = (at: MenuAt, buttons: number) => {
-    pendingMenu.current?.abort();
-    if ((buttons & 2) === 0) {
-      setMenu(at);
-      return;
-    }
-    const waiting = new AbortController();
-    pendingMenu.current = waiting;
-    addEventListener("pointerup", () => setMenu(at), {
-      once: true,
-      signal: waiting.signal,
-    });
-  };
+  const openMenuAt = (at: MenuAt, buttons: number) => onRelease(buttons, () => setMenu(at));
 
   /**
    * The menu of the blank space, which acts on the root. With no item in

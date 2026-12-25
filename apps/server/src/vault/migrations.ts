@@ -4,6 +4,7 @@
 // which declare the Durable Object classes.)
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { PATH_KEY_BYTES } from "@kushi/core/sync/diagnostics/index.ts";
+import { taskStorePath } from "@kushi/core/core/tasks/task-store-path.ts";
 import { linkNamesIn } from "@kushi/core/editor/core/index.ts";
 
 /** Puts the names the links of the note at `path`, whose text is `text`, point to in the link index. */
@@ -226,6 +227,13 @@ export const VAULT_MIGRATIONS: readonly Migration[] = [
     `);
     sql.exec("DELETE FROM note_search WHERE substr(path, -3) <> '.md'");
     sql.exec("DELETE FROM links WHERE substr(source, -3) <> '.md'");
+  },
+  // Whether a version was saved as a file whose old text goes after 30 days
+  // (`forgetsOldText`). Until now that was only the task store: a version with
+  // text at a canvas's path was a note's, renamed since, and a note's stay.
+  (sql) => {
+    sql.exec("ALTER TABLE history ADD COLUMN passing INTEGER NOT NULL DEFAULT 0");
+    sql.exec("UPDATE history SET passing = 1 WHERE path = ?", taskStorePath);
   },
 ];
 

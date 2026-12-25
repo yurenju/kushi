@@ -337,6 +337,9 @@ export const drawnFonts = async (query: string): Promise<string[]> => {
 /** A modifier key held while a mouse button changes, as Playwright names it. */
 export type MouseModifier = "Alt" | "Control" | "Meta" | "Shift";
 
+/** A point of the window. */
+type ScreenPoint = { readonly x: number; readonly y: number };
+
 /** One mouse action; scripts/browser-commands.ts carries it out and declares the same type. */
 type MouseAction = {
   readonly type: "down" | "move" | "up" | "click" | "wheel";
@@ -345,7 +348,9 @@ type MouseAction = {
   readonly steps?: number;
   readonly dx?: number;
   readonly dy?: number;
+  readonly button?: "right";
   readonly modifiers?: readonly MouseModifier[];
+  readonly keepsModifiers?: boolean;
 };
 
 declare module "vitest/browser" {
@@ -367,6 +372,7 @@ declare module "vitest/browser" {
  * await mouse.move(to.x, to.y);
  * await mouse.up(to.x, to.y);
  * await mouse.click(x, y, ["Shift"]);
+ * await mouse.drag(middleOf("甲"), middleOf("乙"), { before: () => expect(…) });
  * await mouse.wheel(x, y, 0, 120);
  * ```
  */
@@ -379,9 +385,45 @@ export const mouse = {
   /** Moves to the point and releases the left button, holding `modifiers`. */
   up: (x: number, y: number, modifiers: readonly MouseModifier[] = []) =>
     commands.mouse({ type: "up", x, y, modifiers }),
+  /** Moves to the point and presses the right button, whether the left one is down or not. */
+  downRight: (x: number, y: number) => commands.mouse({ type: "down", button: "right", x, y }),
+  /** Moves to the point and releases the right button. */
+  upRight: (x: number, y: number) => commands.mouse({ type: "up", button: "right", x, y }),
   /** Presses and releases the left button at the point, holding `modifiers`. */
   click: (x: number, y: number, modifiers: readonly MouseModifier[] = []) =>
     commands.mouse({ type: "click", x, y, modifiers }),
+  /**
+   * Presses the left button at `from`, moves over `via` to `to`, `steps`
+   * moves for each leg, and releases it there, holding `modifiers` from
+   * before the press until after the release, as a person does. `before` runs
+   * just before the release, the modifiers still held, to look at a drag in
+   * progress or to call it off.
+   * Take the points from what is on screen, never write pixels.
+   */
+  drag: async (
+    from: ScreenPoint,
+    to: ScreenPoint,
+    {
+      via = [],
+      steps = 4,
+      before,
+      modifiers = [],
+    }: {
+      readonly via?: readonly ScreenPoint[];
+      readonly steps?: number;
+      readonly before?: () => unknown;
+      readonly modifiers?: readonly MouseModifier[];
+    } = {},
+  ): Promise<void> => {
+    await commands.mouse({ type: "down", x: from.x, y: from.y, modifiers, keepsModifiers: true });
+    try {
+      for (const { x, y } of [...via, to]) await mouse.move(x, y, steps);
+      await before?.();
+    } finally {
+      // Whatever `before` found, no button and no key stays down for the next test.
+      await mouse.up(to.x, to.y, modifiers);
+    }
+  },
   /** Moves to the point and turns the wheel by `dx`, `dy` pixels, holding `modifiers`. */
   wheel: (x: number, y: number, dx: number, dy: number, modifiers: readonly MouseModifier[] = []) =>
     commands.mouse({ type: "wheel", x, y, dx, dy, modifiers }),

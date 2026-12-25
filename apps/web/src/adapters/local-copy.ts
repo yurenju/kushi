@@ -24,6 +24,7 @@ import {
   FileNotFound,
   isInDotEntry,
   isInTrash,
+  isCanvas,
   isNote,
   isWithin,
   movedAlong,
@@ -51,10 +52,11 @@ import {
 } from "@kushi/core/lib/result/index.ts";
 import { sha256Hex } from "@kushi/core/lib/sha256/index.ts";
 import { decodeUtf8, encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
-import { linkNamesIn, type MovePlan } from "@kushi/core/editor/core/index.ts";
+import { linkNamesIn, type MovePlan, rewriteLinks } from "@kushi/core/editor/core/index.ts";
 import {
   type Changes,
   type Cursor,
+  exceededEditLimit,
   filesBehind,
   followChanges,
   forgetReceived,
@@ -75,6 +77,7 @@ import {
   type RequestError,
   type RewrittenNote,
   type SentOptions,
+  SIZE_LIMITS,
   type ServerFile,
   type ServerMoveError,
   type ServerVault,
@@ -1239,6 +1242,18 @@ export const localCopyAdapter = (
     | undefined;
 
   /**
+   * NoteTooLarge for a canvas (白板) over a note's limit, which Kushi only
+   * reads: synced, each save of it would stay on the server for good
+   * (`exceededEditLimit`). A note that large is written and listed as left
+   * unsynced, and what another program writes syncs whatever its size.
+   */
+  const canvasWithinLimit = (path: NotePath, text: string): Result<void, NoteTooLarge> => {
+    if (!isCanvas(path)) return ok(undefined);
+    const limit = exceededEditLimit(path, encodeUtf8(text), SIZE_LIMITS);
+    return limit === undefined ? ok(undefined) : err(new NoteTooLarge(path, limit));
+  };
+
+  /**
    * Writes a note in the folder. One based on the note as it was before a
    * rename moved it or rewrote its links gets the same rewrites, and is no
    * conflict; with nothing but them, the file has it already.
@@ -1251,16 +1266,23 @@ export const localCopyAdapter = (
       file?._tag !== "Ok" ||
       sha256Hex(encodeUtf8(file.value.text)) !== since.hash
     ) {
-      return changed(path, await files.writeNote(path, text, expected));
+      const within = canvasWithinLimit(path, text);
+      return within._tag === "Err"
+        ? within
+        : changed(path, await files.writeNote(path, text, expected));
     }
     const { version } = file.value;
     const redone = redoRelinks(since.relinks, text);
-    return redone === file.value.text
-      ? ok({ token: version.token, ...withModifiedAt(lastSync.modifiedAt[nfc(path)]) })
+    if (redone === file.value.text) {
+      return ok({ token: version.token, ...withModifiedAt(lastSync.modifiedAt[nfc(path)]) });
+    }
+    const within = canvasWithinLimit(path, redone);
+    return within._tag === "Err"
+      ? within
       : changed(path, await files.writeNote(path, redone, version));
   };
 
-  /** The files at or inside `from`, or notes whose links `plan` changes, with changes not on the server. */
+  /** The files at or inside `from`, or notes and canvases whose links `plan` changes, with changes not on the server. */
   const unsentFor = async (
     opened: LocalFolder,
     plan: MovePlan,
@@ -1278,12 +1300,14 @@ export const localCopyAdapter = (
       if (path._tag === "Err") continue;
       const here = nfc(path.value);
       if (isWithin(here, from)) return here;
-      if (!isNote(here)) continue;
+      if (!isNote(here) && !isCanvas(here)) continue;
       const read = await opened.read(here);
       const text = read._tag === "Ok" ? decodeUtf8(read.value) : read;
-      if (text._tag === "Ok" && [...linkNamesIn(text.value)].some((name) => names.has(name))) {
-        return here;
-      }
+      if (text._tag === "Err") continue;
+      const isChanged = isCanvas(here)
+        ? rewriteLinks(plan, [{ path: here, text: text.value }]).length > 0
+        : [...linkNamesIn(text.value)].some((name) => names.has(name));
+      if (isChanged) return here;
     }
     return undefined;
   };
@@ -1368,7 +1392,7 @@ export const localCopyAdapter = (
         if (moved.error._tag === "ServerUnreachable") lostServer();
         return yield* fail(moveFailed(from, moved.error));
       }
-      const { rewritten } = moved.value;
+      const { rewritten, notRewritten = [] } = moved.value;
       if (source !== undefined) {
         const hash = source.kind === "file" ? source.hash : undefined;
         await followMove(opened, move, hash, plan, rewritten);
@@ -1376,7 +1400,7 @@ export const localCopyAdapter = (
       // Renamed already, whether this sync gets through or not.
       asking.add("move");
       syncEnded(await syncOnce(log.start()));
-      return { rewritten: rewritten.map((note) => note.path) };
+      return { rewritten: rewritten.map((note) => note.path), notRewritten };
     });
 
   /**
@@ -1482,6 +1506,8 @@ export const localCopyAdapter = (
         return changeHere(() => writeHere(path, text, expected));
       }
       // A note read from the server before it came down: written there.
+      const within = canvasWithinLimit(path, text);
+      if (within._tag === "Err") return within;
       const written = mapError(await server.write(path, encodeUtf8(text), version), (error) =>
         writeFailed(path, error),
       );

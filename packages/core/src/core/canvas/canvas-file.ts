@@ -55,7 +55,8 @@ export type Group = NodeBase & {
 
 export type CanvasNode = Card | Group;
 
-const SIDES = ["top", "right", "bottom", "left"] as const;
+/** The sides of a card or a group an edge can be at. */
+export const SIDES = ["top", "right", "bottom", "left"] as const;
 
 export type Side = (typeof SIDES)[number];
 
@@ -130,8 +131,8 @@ const rectOf = (fields: Fields): Rect | undefined => {
   return { x, y, width, height };
 };
 
-/** The node `value` is, or undefined when it is of no known kind, lacks what its kind needs, or lies too far away. */
-const nodeOf = (value: unknown): CanvasNode | undefined => {
+/** The node `value`, as JSON gave it, is, or undefined when it is of no known kind, lacks what its kind needs, or lies too far away. */
+export const nodeOf = (value: unknown): CanvasNode | undefined => {
   if (!isRecord(value)) return undefined;
   const id = textAt(value, "id");
   const rect = rectOf(value);
@@ -168,7 +169,8 @@ const endOf = (fields: Fields, name: "from" | "to"): EdgeEnd | undefined => {
   return { node, side: oneOf(SIDES, fields[`${name}Side`]), arrow: end === "arrow" };
 };
 
-const edgeOf = (value: unknown): Edge | undefined => {
+/** The edge `value`, as JSON gave it, is, or undefined when it lacks an id or an end. */
+export const edgeOf = (value: unknown): Edge | undefined => {
   if (!isRecord(value)) return undefined;
   const id = textAt(value, "id");
   const from = endOf(value, "from");
@@ -177,17 +179,27 @@ const edgeOf = (value: unknown): Edge | undefined => {
   return { id, from, to, color: colorAt(value), label: textAt(value, "label") ?? "" };
 };
 
-/** What `values` hold, without those unreadable, and the first only of those sharing an id. */
-const listOf = <Item extends { readonly id: string }>(
-  values: readonly unknown[],
-  itemOf: (value: unknown) => Item | undefined,
+/** The first only of those of `items` sharing an id. */
+const firstOfEach = <Item extends { readonly id: string }>(
+  items: readonly Item[],
 ): readonly Item[] => {
-  const items = new Map<string, Item>();
-  for (const value of values) {
-    const item = itemOf(value);
-    if (item !== undefined && !items.has(item.id)) items.set(item.id, item);
-  }
-  return [...items.values()];
+  const byId = new Map<string, Item>();
+  for (const item of items) if (!byId.has(item.id)) byId.set(item.id, item);
+  return [...byId.values()];
+};
+
+/**
+ * The canvas of the `nodes` and the `edges` a file has that can be read, in
+ * its order: the first only of those sharing an id, and no edge to a node
+ * that is not there.
+ */
+export const canvasOf = (nodes: readonly CanvasNode[], edges: readonly Edge[]): Canvas => {
+  const shown = firstOfEach(nodes);
+  const ids = new Set(shown.map(({ id }) => id));
+  return {
+    nodes: shown,
+    edges: firstOfEach(edges).filter(({ from, to }) => ids.has(from.node) && ids.has(to.node)),
+  };
 };
 
 /**
@@ -203,12 +215,12 @@ export const parseCanvas = (text: string): Result<Canvas, NotACanvas> => {
   if (parsed._tag === "Err" || !isRecord(parsed.value)) return err(new NotACanvas());
   const { nodes: rawNodes = [], edges: rawEdges = [] } = parsed.value;
   if (!Array.isArray(rawNodes) || !Array.isArray(rawEdges)) return err(new NotACanvas());
-  const nodes = listOf(rawNodes, nodeOf);
-  const ids = new Set(nodes.map(({ id }) => id));
-  const edges = listOf(rawEdges, edgeOf).filter(
-    ({ from, to }) => ids.has(from.node) && ids.has(to.node),
+  return ok(
+    canvasOf(
+      rawNodes.flatMap((value) => nodeOf(value) ?? []),
+      rawEdges.flatMap((value) => edgeOf(value) ?? []),
+    ),
   );
-  return ok({ nodes, edges });
 };
 
 export const isCard = (node: CanvasNode): node is Card => node.kind !== "group";

@@ -5,14 +5,22 @@ import {
   resolveMarkdownDestination,
   type VaultFiles,
 } from "../../core/links/index.ts";
-import { folderOf, isNote, type NotePath, withoutNoteExtension } from "../../core/vault/index.ts";
+import { canvasAfterMove } from "../../core/canvas/index.ts";
+import {
+  folderOf,
+  isCanvas,
+  isNote,
+  type NotePath,
+  withoutNoteExtension,
+} from "../../core/vault/index.ts";
 import { unreachable } from "../../lib/result/index.ts";
 import type { TextRange } from "./inline.ts";
 import { BOM, linksIn, type NoteToCheck, withoutBom, type WrittenLink } from "./link-sources.ts";
 import { type NoteText, parseNoteText, serializeNoteText } from "./note-text.ts";
 
 /**
- * Rewriting the links of a vault's notes for a move (ADR 0009): every link
+ * Rewriting the links of a vault's notes, and the files its canvases (白板)
+ * name, for a move (ADR 0009): every link
  * whose file changes when it is resolved before and after the move is
  * written again to point to the file it pointed to, in the style it was
  * written in. Pure: the caller reads the notes and writes the rewrites.
@@ -37,11 +45,11 @@ export type MovePlan = {
  */
 export type Replacement = TextRange & { readonly line: number; readonly text: string };
 
-/** A note whose links change: its path before the move, its new text and what changed. */
+/** A note or canvas whose links change: its path before the move, its new text and what changed. */
 export type NoteRewrite = {
   readonly path: NotePath;
   readonly text: string;
-  /** In the order they come in the note; none overlap. */
+  /** In the order they come in the note; none overlap. None are told of a canvas, which has no lines. */
   readonly replacements: readonly Replacement[];
 };
 
@@ -263,11 +271,18 @@ export const linkNamesIn = (text: string): Set<string> =>
 /**
  * The notes of `notes` whose links a move changes, rewritten so every link
  * that pointed to a file still points to it (ADR 0009); every other byte
- * stays as it was. A note none of whose links change is left out.
+ * stays as it was. A note none of whose links change is left out. A canvas
+ * among them is rewritten its own way: the files its cards show and its
+ * groups' backgrounds follow, by their whole paths (`canvasAfterMove`).
  */
 export const rewriteLinks = (plan: MovePlan, notes: Iterable<NoteToCheck>): NoteRewrite[] => {
   const rewrites: NoteRewrite[] = [];
   for (const { path, text } of notes) {
+    if (isCanvas(path)) {
+      const moved = canvasAfterMove(text, plan);
+      if (moved !== text) rewrites.push({ path, text: moved, replacements: [] });
+      continue;
+    }
     const replacements = linkReplacements(plan, path, text);
     if (replacements.length === 0) continue;
     rewrites.push({

@@ -1,17 +1,17 @@
 /**
  * A made-up canvas (白板) as large as the largest Kushi is to stay smooth
- * on, with a note for each card: for tests, the performance gate and
+ * on (a file of over 226 KB), with a note for each card: for tests, the performance gate and
  * `?fake-vault=ready`. All of it comes from a fixed seed, so it is the same
  * everywhere.
  */
 
-/** Where its notes are, in a folder for each group. */
+/** Where its notes are, in a folder for each group some way down. */
 export const BIG_CANVAS_FOLDER = "大白板";
 
 /** Where to put the canvas itself, so that it is found beside them. */
 export const BIG_CANVAS_PATH = `${BIG_CANVAS_FOLDER}/大白板.canvas`;
 
-export type BigCanvas = {
+type BigCanvas = {
   /** The text of the `.canvas` file. */
   readonly text: string;
   readonly notes: readonly { readonly path: string; readonly text: string }[];
@@ -19,8 +19,8 @@ export type BigCanvas = {
 
 /** Each group: its name, how many cards it has, its colour, and what its notes are about. */
 const GROUPS: readonly (readonly [name: string, cards: number, color: string, words: string])[] = [
-  ["散步與城市", 165, "4", "巷弄 騎樓 河堤 天橋 轉角 市場 公園 路口 門牌 招牌"],
-  ["咖啡", 160, "2", "淺焙 手沖 濾杯 水溫 磨豆 酸味 豆單 吧台 杯子 香氣"],
+  ["散步與城市", 175, "4", "巷弄 騎樓 河堤 天橋 轉角 市場 公園 路口 門牌 招牌"],
+  ["咖啡", 168, "2", "淺焙 手沖 濾杯 水溫 磨豆 酸味 豆單 吧台 杯子 香氣"],
   ["寫作", 140, "5", "開頭 標題 草稿 改稿 段落 比喻 讀者 結尾 節奏 刪字"],
   ["記憶", 99, "6", "氣味 照片 地圖 童年 遺忘 日記 名字 旋律 季節 重複"],
   ["工具", 89, "3", "鉛筆 清單 索引 卡片 書桌 抽屜 剪刀 尺規 筆記本 夾子"],
@@ -71,7 +71,7 @@ const SENTENCES = [
   "別人的做法不一定適合，但可以借用其中一小步。",
 ];
 
-const EDGES = 200;
+const EDGES = 210;
 
 const CARD = 400;
 /** From one card to the next, before each is moved a little. */
@@ -80,6 +80,9 @@ const PADDING = 80;
 const BETWEEN_GROUPS = 6000;
 const BETWEEN_ROWS = 7000;
 const [LEFT, TOP, RIGHT] = [-22_000, -19_000, 27_000];
+
+/** As long as the ids Obsidian gives, which are much of what such a file is. */
+const cardId = (number: number): string => `card-${String(number).padStart(11, "0")}`;
 
 type Placed = { readonly id: string; readonly column: number; readonly row: number };
 
@@ -136,9 +139,9 @@ export const bigCanvas = (): BigCanvas => {
       const written = oneOf(TITLES).replace("{a}", a).replace("{b}", b);
       const title = titles.has(written) ? `${written}（${placed.length}）` : written;
       titles.add(title);
-      const path = `${BIG_CANVAS_FOLDER}/${name}/${title}.md`;
+      const path = `${BIG_CANVAS_FOLDER}/依主題分類/${name}/${title}.md`;
       const [column, row] = [cell % columns, Math.floor(cell / columns)];
-      const card = { id: `card-${notes.length + 1}`, column, row };
+      const card = { id: cardId(notes.length + 1), column, row };
       const near = (at: number) => at * CELL + PADDING + Math.round((random() - 0.5) * 50);
       notes.push({ path, text: `${body(words)}\n` });
       placed.push(card);
@@ -170,5 +173,9 @@ export const bigCanvas = (): BigCanvas => {
   // As many as there are to be, from all over it.
   const every = neighbours.length / EDGES;
   const edges = Array.from({ length: EDGES }, (_, index) => neighbours[Math.floor(index * every)]);
-  return { text: JSON.stringify({ nodes: [...groups, ...cards], edges }), notes };
+  const listed = (items: readonly unknown[]) =>
+    items.map((item) => `\n\t\t${JSON.stringify(item)}`).join(",");
+  // A line for each, as Obsidian writes it.
+  const text = `{\n\t"nodes":[${listed([...groups, ...cards])}\n\t],\n\t"edges":[${listed(edges)}\n\t]\n}`;
+  return { text, notes };
 };

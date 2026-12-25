@@ -9,6 +9,7 @@ import { vaultFilesOf } from "@kushi/core/core/links/index.ts";
 import {
   folderAt,
   folderOf,
+  isCanvas,
   isWithin,
   type CreateFolderError,
   type MoveError,
@@ -38,6 +39,7 @@ import {
 } from "./link-rewriting.ts";
 import { useVaultSettings } from "../settings/vault-settings.ts";
 import { useMatchedRecords } from "../tasks/matched-records.ts";
+import { useComingBack } from "./coming-back.ts";
 import { useMoves } from "./moves.ts";
 import { moveCanvasPlaces } from "../canvas/canvas-places.ts";
 import { useRecentNotes } from "./recent-notes.ts";
@@ -107,6 +109,13 @@ const LINKS_NOTICE = "moving-links";
 
 const count = new Intl.NumberFormat("zh-TW");
 
+/** `rewritten` files, `canvases` of them canvases: `2 篇筆記和 1 個白板`. */
+const linkingFiles = (rewritten: number, canvases: number): string =>
+  [
+    ...(rewritten > canvases ? [`${count.format(rewritten - canvases)} 篇筆記`] : []),
+    ...(canvases > 0 ? [`${count.format(canvases)} 個白板`] : []),
+  ].join("和 ");
+
 /** How far rewriting links is: how many notes are checked, then how many rewrites are written. */
 const showProgress = (notices: Notices, { stage, done, total }: LinkProgress) =>
   notices.show({
@@ -116,22 +125,24 @@ const showProgress = (notices: Notices, { stage, done, total }: LinkProgress) =>
   });
 
 /**
- * How rewriting the links went: how many notes changed, or that none
+ * How rewriting the links went: how many notes and canvases changed, or that none
  * needed to, so the person knows nothing was left out. Notes whose links could not be written are listed by path
  * (two may share a name), each opening its note, and the notice stays
  * until closed.
  */
 const showRewritten = (
   notices: Notices,
-  { rewritten, notRewritten }: Rewritten,
+  { rewritten, rewrittenCanvases, notRewritten }: Rewritten,
   open: (path: NotePath) => void,
 ) => {
+  const updated = `更新了 ${linkingFiles(rewritten, rewrittenCanvases)}的連結`;
   if (notRewritten.length > 0) {
-    const done = rewritten === 0 ? "" : `更新了 ${count.format(rewritten)} 篇筆記的連結，`;
+    const done = rewritten === 0 ? "" : `${updated}，`;
+    const left = linkingFiles(notRewritten.length, notRewritten.filter(isCanvas).length);
     notices.show({
       key: LINKS_NOTICE,
       tone: "warn",
-      text: `${done}這 ${count.format(notRewritten.length)} 篇筆記的連結沒有更新：`,
+      text: `${done}這 ${left}的連結沒有更新：`,
       notes: notRewritten.map((path) => ({
         label: withoutNoteExtension(path),
         run: () => open(path),
@@ -143,8 +154,7 @@ const showRewritten = (
   notices.show({
     key: LINKS_NOTICE,
     tone: "info",
-    text:
-      rewritten === 0 ? "沒有需要更新的連結。" : `更新了 ${count.format(rewritten)} 篇筆記的連結。`,
+    text: rewritten === 0 ? "沒有需要更新的連結。" : `${updated}。`,
   });
 };
 
@@ -204,6 +214,7 @@ export const useMoveEntry = (): ((
   const listing = useVaultListing();
   const recentNotes = useRecentNotes();
   const moves = useMoves();
+  const comingBack = useComingBack();
   const matchedRecords = useMatchedRecords();
   const settings = useVaultSettings();
   const notices = useNotices();
@@ -233,7 +244,7 @@ export const useMoveEntry = (): ((
             files,
             moves: paths,
             move: () => move(adapter.vault),
-            editorAt: openNotes.get,
+            open: openNotes,
             onProgress: (progress) => {
               // Reads come fast and many; rewrites, fewer and slower, each show.
               const often = progress.stage === "writing" || progress.done % PROGRESS_EVERY === 0;
@@ -246,7 +257,7 @@ export const useMoveEntry = (): ((
             files,
             moves: paths,
             renameWithLinks: (beforeMove) => renameWithLinks(from, to, beforeMove),
-            editorAt: openNotes.get,
+            open: openNotes,
           });
     const pathOf = folder === undefined ? fileAt : folderPath;
     const about = {
@@ -285,6 +296,8 @@ export const useMoveEntry = (): ((
         else onMoved?.();
         const places = stopped === undefined ? new Map([[from, to]]) : movedWhole(paths, moved);
         await Promise.all([settings.moved(places), listing.list()]);
+        // On screen as it was read, it would still show its files where they were.
+        if (current !== undefined && isCanvas(current)) await comingBack.run();
         return stopped === undefined;
       }
       case "Err":

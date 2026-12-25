@@ -62,8 +62,61 @@
   -webkit-touch-callout: none;
   cursor: grab;
 
-  &:is([data-gesture="panning"], [data-gesture="pinching"]) {
+  &:is([data-gesture="panning"], [data-gesture="pinching"], [data-gesture="moving"]) {
     cursor: grabbing;
+  }
+
+  &[data-gesture="selecting"] {
+    cursor: crosshair;
+  }
+
+  /* Dragged from a card it is the card that moves. */
+  &[data-allowed="all"][data-gesture="idle"]:not([data-detail="blocks"])
+    .canvas-card:not([data-written="true"]) {
+    cursor: default;
+  }
+
+  /* A line, or the name or the border of a group, is taken hold of too. */
+  &:is([data-pointed="edge"], [data-pointed="group"])[data-gesture="idle"] {
+    cursor: default;
+  }
+
+  /* An edge is drawn from here. */
+  &:is([data-gesture="connecting"], [data-gesture="reconnecting"]),
+  &:is([data-pointed="dot"], [data-gesture="connecting"], [data-gesture="reconnecting"])
+    .canvas-card:not([data-written="true"]),
+  &[data-pointed="dot"] {
+    cursor: crosshair;
+  }
+
+  /* By which border it would be resized, whatever is under the pointer. */
+  &:is([data-grip="n"], [data-grip="s"]),
+  &:is([data-grip="n"], [data-grip="s"]) .canvas-card {
+    cursor: ns-resize;
+  }
+
+  &:is([data-grip="e"], [data-grip="w"]),
+  &:is([data-grip="e"], [data-grip="w"]) .canvas-card {
+    cursor: ew-resize;
+  }
+
+  &:is([data-grip="ne"], [data-grip="sw"]),
+  &:is([data-grip="ne"], [data-grip="sw"]) .canvas-card {
+    cursor: nesw-resize;
+  }
+
+  &:is([data-grip="nw"], [data-grip="se"]),
+  &:is([data-grip="nw"], [data-grip="se"]) .canvas-card {
+    cursor: nwse-resize;
+  }
+
+  /* Let go here, outside the canvas, it would go back. An edge on its way over empty canvas is only not there yet. */
+  &[data-accepted="false"]:not([data-gesture="connecting"], [data-gesture="reconnecting"]) {
+    cursor: not-allowed;
+
+    & [data-dragged="true"] {
+      opacity: 0.5;
+    }
   }
 
   &:focus-visible {
@@ -92,10 +145,16 @@
   position: absolute;
   box-sizing: border-box;
 
-  &:focus-visible {
+  &:focus-visible,
+  &[data-selected="true"] {
     outline: calc(2 * var(--screen-pixel)) solid var(--focus-ring);
     outline-offset: var(--screen-pixel);
   }
+}
+
+/* Over what it is dragged past. */
+.canvas-card[data-dragged="true"] {
+  z-index: 1;
 }
 
 .canvas-card {
@@ -107,17 +166,15 @@
   background: var(--paper-raised);
   color: var(--ink);
   font: var(--note-body);
+  /* As the editor's, which takes the place of a text without moving any of it. */
+  text-autospace: normal;
+  text-spacing-trim: normal;
   overflow: clip;
 
   /* A coloured card has a thicker line of its colour, and a little of it inside. */
   &[data-colored="true"] {
     border-width: max(2px, calc(2 * var(--screen-pixel)));
     background: color-mix(in srgb, var(--canvas-color) 8%, var(--paper-raised));
-  }
-
-  &[data-selected="true"] {
-    outline: calc(2 * var(--screen-pixel)) solid var(--focus-ring);
-    outline-offset: var(--screen-pixel);
   }
 }
 
@@ -131,8 +188,8 @@
   padding: var(--space-4) var(--space-5);
   overflow: hidden;
 
-  /* Selected, its content scrolls, and the canvas does not go on when it ends. */
-  [data-selected="true"] > & {
+  /* The only one selected, its content scrolls, and the canvas does not go on when it ends. */
+  [data-scrolls="true"] > & {
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -142,8 +199,43 @@
   }
 }
 
+/* Being written in: the editor fills the card, so that a press anywhere in it is one in the text. */
+.canvas-card[data-written="true"] {
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+
+  & > .canvas-card-body {
+    padding: 0;
+  }
+
+  & .canvas-card-editor,
+  & .kushi-editor {
+    box-sizing: border-box;
+    min-block-size: 100%;
+    display: grid;
+  }
+
+  & .kushi-editor {
+    max-inline-size: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  & .kushi-editor-text {
+    box-sizing: border-box;
+    min-inline-size: 0;
+    padding: var(--space-4) var(--space-5);
+  }
+}
+
+/* A box in a text card is ticked without writing in it, where the canvas is edited. */
+.canvas-pane[data-allowed="all"] .canvas-card[data-kind="text"] .kushi-task-mark {
+  pointer-events: auto;
+}
+
 /* Read only: the text is not edited here, so nothing in it asks to be pressed. */
-.canvas-card .kushi-editor-text {
+.canvas-card:not([data-written="true"]) .kushi-editor-text {
   caret-color: auto;
 
   & * {
@@ -191,7 +283,7 @@
 }
 
 /* The block that a chosen card is, or one with the focus, shows through its frame. */
-.canvas-pane[data-detail="blocks"] .canvas-card {
+.canvas-pane[data-detail="blocks"] .canvas-card:not([data-written="true"]) {
   border-color: transparent;
   background: none;
 }
@@ -236,6 +328,22 @@
     color-mix(in srgb, var(--canvas-color) 60%, transparent);
   border-radius: var(--radius-sheet);
   background: color-mix(in srgb, var(--canvas-color) 10%, transparent);
+
+  /* A colour of its own is to be told from the paper; none is only a quiet frame. */
+  &[data-colored="true"] {
+    border-color: var(--canvas-color);
+  }
+}
+
+/* While it is written in its place, the box shows it. */
+:is(.canvas-group-label, .canvas-group-name, .canvas-edge-label)[data-covered="true"] {
+  visibility: hidden;
+}
+
+/* A text takes hold of its edge or its group, but only where they can be. */
+.canvas-pane:not([data-allowed="none"])
+  :is(.canvas-group-label, .canvas-group-name, .canvas-edge-label) {
+  pointer-events: auto;
 }
 
 .canvas-group-background {
@@ -274,7 +382,7 @@
   font-size: max(14px, calc(14 * var(--screen-pixel)));
   line-height: 1.4;
   font-weight: 600;
-  color: color-mix(in srgb, var(--canvas-color) 80%, var(--ink));
+  color: color-mix(in srgb, var(--canvas-color) 70%, var(--ink));
 }
 
 /* Over the blocks of the group's cards, in their middle, the same size on the screen at every zoom. */
@@ -287,7 +395,7 @@
   border-radius: calc(5 * var(--screen-pixel));
   background: var(--paper);
   font: 600 calc(14 * var(--screen-pixel)) / 1.4 var(--font-sans);
-  color: color-mix(in srgb, var(--canvas-color) 80%, var(--ink));
+  color: color-mix(in srgb, var(--canvas-color) 70%, var(--ink));
   white-space: nowrap;
   pointer-events: none;
 }
@@ -320,6 +428,128 @@
 
 .canvas-edge {
   --canvas-color: var(--ink-muted);
+  outline: none;
+
+  /* An end of it is on its way elsewhere: that line is drawn instead. */
+  &[data-dragged="true"] {
+    opacity: 0.25;
+  }
+}
+
+/* A frame has no place around a line: what is selected, or has the focus, has a wide one under it. */
+.canvas-edge-halo {
+  fill: none;
+  stroke: var(--focus-ring);
+  stroke-width: calc(max(2px, var(--screen-pixel)) + 6 * var(--screen-pixel));
+  stroke-linecap: round;
+  opacity: 0;
+
+  .canvas-edge[data-selected="true"] > & {
+    opacity: 0.45;
+  }
+
+  .canvas-edge:focus-visible > & {
+    opacity: 0.8;
+  }
+}
+
+/* The edge being drawn, over the cards. */
+.canvas-edge-drawing {
+  z-index: 1;
+
+  & > .canvas-edge {
+    --canvas-color: var(--focus-ring);
+  }
+}
+
+/* What an edge is drawn from, and its ends to take elsewhere: the same size at every zoom. */
+.canvas-dot {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  inline-size: 10px;
+  block-size: 10px;
+  translate: -50% -50%;
+  border: 2px solid var(--focus-ring);
+  border-radius: 50%;
+  background: var(--paper-raised);
+  pointer-events: none;
+}
+
+/* The card or the group the edge being drawn would join. */
+.canvas-target {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-lg);
+  pointer-events: none;
+}
+
+/* The box the text of an edge, or the name of a group, is written in. */
+.canvas-label-box {
+  --canvas-color: var(--canvas-none);
+  position: absolute;
+  z-index: 1;
+  translate: 0 -100%;
+  inline-size: max-content;
+
+  &[data-centered="true"] {
+    translate: -50% -50%;
+  }
+}
+
+/* As wide and as high as what is in the box: the same text, not seen, behind it. */
+.canvas-label-size {
+  display: grid;
+  min-inline-size: 7em;
+  max-inline-size: 240px;
+  box-sizing: border-box;
+  /* No smaller on the screen than it is read at. */
+  font: var(--ui-touch-small);
+  font-size: max(14px, calc(14 * var(--screen-pixel)));
+  line-height: 1.4;
+
+  &::after {
+    content: attr(data-text) " ";
+    visibility: hidden;
+  }
+
+  &::after,
+  & > .canvas-label-text {
+    grid-area: 1 / 1;
+    min-inline-size: 0;
+    inline-size: 100%;
+    box-sizing: border-box;
+    margin: 0;
+    padding: calc(2 * var(--screen-pixel)) var(--space-2);
+    border: var(--screen-pixel) solid transparent;
+    font: inherit;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  & > .canvas-label-text {
+    border-color: var(--focus-ring);
+    border-radius: var(--radius-item);
+    outline: var(--screen-pixel) solid var(--focus-ring);
+    background: var(--paper-raised);
+    color: var(--ink);
+    resize: none;
+    overflow: hidden;
+    user-select: text;
+    -webkit-user-select: text;
+    cursor: text;
+
+    &::placeholder {
+      color: var(--ink-muted);
+    }
+  }
+
+  & > textarea {
+    text-align: center;
+  }
 }
 
 .canvas-edge-line {
@@ -379,7 +609,8 @@
   color: var(--ink-muted);
 }
 
-.canvas-zoom-button {
+.canvas-zoom-button,
+.canvas-toolbar-button {
   display: grid;
   place-items: center;
   min-inline-size: var(--control-height);
@@ -540,4 +771,165 @@
     font: var(--ui-body);
     text-align: start;
   }
+}
+
+/* 加入筆記…: beside the place the card goes to, which canvas-pane.tsx knows. */
+.canvas-find[data-panel="add"] {
+  /* allow-px: add-note.tsx places it by this size. */
+  inline-size: min(340px, 100% - 2 * var(--space-3));
+  /* allow-px: add-note.tsx places it by this size. */
+  max-block-size: min(360px, var(--visible-height) - var(--bar-height) - 2 * var(--space-3));
+  inset-inline-end: auto;
+  margin-inline: 0;
+}
+
+.canvas-find-folder {
+  display: block;
+  color: var(--ink-muted);
+}
+
+/* The place a card being chosen goes to. */
+.canvas-place {
+  position: absolute;
+  box-sizing: border-box;
+  border: calc(2 * var(--screen-pixel)) dashed var(--focus-ring);
+  border-radius: var(--radius-md);
+  background: var(--highlight);
+  pointer-events: none;
+}
+
+/* A file on its way from the sidebar: over all of the window, moved by carried-card.tsx. */
+.canvas-carried {
+  position: fixed;
+  z-index: 3;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  transform-origin: 0 0;
+  --screen-pixel: calc(1px / var(--zoom));
+  pointer-events: none;
+
+  & > .canvas-card {
+    box-shadow: var(--shadow-popover);
+  }
+
+  /* Let go here, nothing is added. */
+  &[data-accepted="false"] {
+    opacity: 0.5;
+  }
+}
+
+:root[data-carrying],
+:root[data-carrying] * {
+  cursor: grabbing;
+}
+
+/* The area being selected. */
+.canvas-marquee {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  border: 1px solid var(--focus-ring);
+  background: var(--highlight);
+  pointer-events: none;
+}
+
+/* Above what is selected; canvas-actions.tsx says where. */
+.canvas-toolbar {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  display: flex;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-popover);
+  font: var(--ui-body);
+  color: var(--ink-muted);
+  white-space: nowrap;
+  flex-wrap: wrap;
+  /* allow-px: canvas-actions.tsx keeps this much from the pane's edges. */
+  max-inline-size: calc(100% - 20px);
+  inline-size: max-content;
+  box-sizing: border-box;
+}
+
+.canvas-toolbar-choices {
+  display: flex;
+
+  &:not(:first-child) {
+    border-inline-start: 1px solid var(--line);
+  }
+
+  &:not(:last-child) {
+    border-inline-end: 1px solid var(--line);
+  }
+
+  & + & {
+    border-inline-start: none;
+  }
+}
+
+.canvas-toolbar-choice {
+  min-inline-size: 26px;
+  padding: 0 var(--space-1);
+
+  &[aria-pressed="true"] {
+    background: var(--label-raised);
+    color: var(--ink);
+  }
+}
+
+.canvas-swatch {
+  --canvas-color: transparent;
+  position: relative;
+  box-sizing: border-box;
+  inline-size: 16px;
+  block-size: 16px;
+  border-radius: 50%;
+  background: var(--canvas-color);
+  overflow: clip;
+
+  /* None: an empty ring with a stroke through it. */
+  &[data-color="none"] {
+    border: 1px solid var(--ink-muted);
+    background: linear-gradient(
+      to bottom right,
+      transparent calc(50% - 1px),
+      var(--ink-muted) calc(50% - 1px) calc(50% + 1px),
+      transparent calc(50% + 1px)
+    );
+  }
+
+  [aria-pressed="true"] > & {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+}
+
+/* Why a canvas over the size limit cannot be edited. */
+.canvas-read-only {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: var(--space-4);
+  inset-inline-end: var(--space-4);
+  max-inline-size: calc(100% - 2 * var(--space-4));
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  font: var(--ui-body);
+  color: var(--ink-quote);
+}
+
+/* 「＋ 加入」, with its word beside the icon. */
+.top-bar-button.canvas-add-button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
+  font: var(--ui-body);
+  color: var(--ink);
 }

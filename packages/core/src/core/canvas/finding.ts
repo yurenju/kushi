@@ -18,7 +18,7 @@ export type Findable = {
 };
 
 /** The most listed at once. */
-export const FOUND_LIMIT = 30;
+const FOUND_LIMIT = 30;
 
 const folderAsShown = (file: string): string => {
   const slash = file.lastIndexOf("/");
@@ -99,7 +99,7 @@ export const findablesIn = (canvas: Canvas): readonly Findable[] => {
   });
 };
 
-export type CanvasSearch = {
+type CanvasSearch = {
   /** The best of what has the name `query`, and how much has in all; nothing for nothing typed. */
   readonly search: (query: string) => {
     readonly found: readonly NamedFound<Findable>[];

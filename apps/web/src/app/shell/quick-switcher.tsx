@@ -1,12 +1,9 @@
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { useId, useMemo, useState, useSyncExternalStore } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import {
-  createLinkSearch,
   hasNoteNamed,
   type LinkSuggestion,
-  type LinkTarget,
   type MatchRange,
-  SUGGESTION_LIMIT,
   type VaultFiles,
 } from "@kushi/core/core/links/index.ts";
 import {
@@ -16,10 +13,8 @@ import {
   shortcutLabel,
   commandTitle,
 } from "@kushi/core/core/keyboard/index.ts";
-import { recentToShow } from "@kushi/core/core/recent-notes/index.ts";
 import {
   canOpen,
-  folderOf,
   isNote,
   type NameProblem,
   nameOf,
@@ -33,7 +28,6 @@ import { isShortcut, platform } from "../../editor/view/index.ts";
 import { match, type Result } from "@kushi/core/lib/result/index.ts";
 import { useNotices } from "../notice/notices.ts";
 import { showNotCreated } from "../vault/not-created.ts";
-import { useRecentNotes } from "../vault/recent-notes.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { spacedPath } from "../vault/spaced-path.ts";
 import { useVault } from "../vault/vault-context.ts";
@@ -43,10 +37,8 @@ import { availableCommands, type CommandActions, runnable } from "./commands.ts"
 import { useComposition } from "./composition.ts";
 import { Marked, MarkedFileName } from "./marked.tsx";
 import { usePhoneLayout } from "./phone-layout.ts";
+import { shownFolder, unmarked, useNoteFinder } from "./note-finder.ts";
 import { useTokenSearch } from "./token-search.ts";
-
-/** How the quick switcher shows a note's folder: its path from the root, the root itself as `/`. */
-const shownFolder = (path: NotePath): string => folderOf(path) ?? "/";
 
 /**
  * The row offering to create a note named what was typed, listed when no
@@ -99,43 +91,6 @@ const Folder = (props: {
 type Shown =
   | { readonly _tag: "Listing" }
   | { readonly _tag: "Found"; readonly notes: readonly LinkSuggestion[] };
-
-/** The search over what Kushi can open of `files`, made once per listing. */
-const useNoteSearch = (files: VaultFiles | undefined) =>
-  useMemo(
-    () => (files === undefined ? undefined : createLinkSearch(files, { openableOnly: true })),
-    [files],
-  );
-
-/** Every file of a listing by its path, made once per listing. */
-const useTargetsByPath = (files: VaultFiles | undefined) =>
-  useMemo(
-    () => new Map<NotePath, LinkTarget>(files?.targets.map((target) => [target.path, target])),
-    [files],
-  );
-
-/** The notes at `paths` as the search lists notes, those not in the listing left out, nothing marked. */
-const unmarked = (
-  paths: readonly NotePath[],
-  targets: ReadonlyMap<NotePath, LinkTarget>,
-): LinkSuggestion[] =>
-  paths.flatMap((path) => {
-    const target = targets.get(path);
-    const name = target?.names[0];
-    return target === undefined || name === undefined
-      ? []
-      : [{ target, name, nameMatches: [], folderMatches: [] }];
-  });
-
-/** The first `SUGGESTION_LIMIT` notes of `files` by name, not `open`, the note open now. */
-const notesByName = (files: VaultFiles | undefined, open: NotePath | undefined): NotePath[] => {
-  const paths: NotePath[] = [];
-  for (const { path } of files?.targets ?? []) {
-    if (paths.length === SUGGESTION_LIMIT) break;
-    if (isNote(path) && path !== open) paths.push(path);
-  }
-  return paths;
-};
 
 /** What the box matches: notes' names (快速切換), or commands' titles (命令面板), after a `>`. */
 export type QuickSwitcherMode = "notes" | "commands";
@@ -206,17 +161,14 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
   const phone = usePhoneLayout();
   const ids = useId();
   const listing = useVaultListing();
-  const files = useSyncExternalStore(listing.subscribe, listing.files);
   const tree = useSyncExternalStore(listing.subscribe, listing.tree);
   const vault = useVault();
   const { openNotes } = useSaving();
   const notices = useNotices();
-  const search = useNoteSearch(files);
-  const targets = useTargetsByPath(files);
-  const recentNotes = useRecentNotes();
   const navigate = useNavigate();
   const { _splat: current } = useParams({ strict: false });
   const openNote = current === undefined ? undefined : notePathOf(current);
+  const { files, targets, find } = useNoteFinder(openNote);
   /** What the box shows, a composition in progress included. */
   const [typed, setTyped] = useState("");
   /** What the list is filtered by: what was typed, as of the last composition's end. */
@@ -253,14 +205,10 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
 
   const found = (): readonly LinkSuggestion[] => {
     if (mode === "commands") return [];
-    if (query.trim() !== "") {
-      return [...unmarked(ofToken.filter(canOpen), targets), ...(search?.search(query) ?? [])];
-    }
-    const recent = unmarked(recentToShow(recentNotes.list(), openNote), targets);
-    return recent.length > 0 ? recent : unmarked(notesByName(files, openNote), targets);
+    return [...unmarked(ofToken.filter(canOpen), targets), ...find(query)];
   };
   const shown: Shown =
-    search === undefined ? { _tag: "Listing" } : { _tag: "Found", notes: found() };
+    files === undefined ? { _tag: "Listing" } : { _tag: "Found", notes: found() };
   const notes = shown._tag === "Found" ? shown.notes : [];
   const foundCommands: readonly FoundCommand[] =
     mode === "commands"

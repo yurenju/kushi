@@ -109,7 +109,7 @@
     background: var(--label-raised);
   }
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     min-inline-size: var(--touch-target);
     min-block-size: var(--touch-target);
   }
@@ -178,7 +178,7 @@
     outline-offset: 2px;
   }
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     min-inline-size: var(--touch-target);
     min-block-size: var(--touch-target);
     padding-inline: var(--space-3);
@@ -272,7 +272,7 @@
     background: var(--paper-sunk);
   }
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     /* Typed in: anything smaller, and an iPhone zooms the page in. */
     --task-description-size: 16px;
     /* allow-px: what a line of 24px leaves of touch-target. */
@@ -308,7 +308,7 @@
     outline-offset: -2px;
   }
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     inline-size: var(--touch-target);
   }
 
@@ -385,7 +385,7 @@
   caret-color: var(--caret);
   resize: none;
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     /* Anything smaller, and an iPhone zooms the page in. */
     font-size: 16px;
   }
@@ -437,7 +437,7 @@
   padding: 0 var(--space-3) var(--space-3) calc(28px + var(--space-1));
   cursor: text;
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     padding-inline-start: calc(var(--touch-target) + var(--space-1));
   }
 
@@ -512,7 +512,7 @@
     color: var(--ink);
   }
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     --date-reach: var(--task-row-padding);
 
     &:is(button) {
@@ -531,7 +531,7 @@
     opacity: 1;
   }
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     opacity: 1;
   }
 }
@@ -589,7 +589,7 @@
     outline-offset: -2px;
   }
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     --task-more-size: var(--touch-target);
     opacity: 1;
   }
@@ -626,7 +626,7 @@
     outline: 2px solid var(--focus-ring);
   }
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     min-block-size: var(--touch-target);
     padding-inline-end: var(--space-3);
   }
@@ -734,7 +734,7 @@
   min-inline-size: 0;
   padding-inline-start: var(--before-title);
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     --before-title: var(--touch-target);
   }
 
@@ -780,7 +780,7 @@
     outline: 2px solid var(--focus-ring);
   }
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     /* What can be pressed is as tall as touch-target, over the edges of what is beside it. */
     &::after {
       position: absolute;
@@ -810,7 +810,7 @@
   /* allow-px: as wide as a row's box; what folds a task is in it. */
   --subtask-step: 28px;
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     --subtask-step: var(--touch-target);
   }
 }
@@ -868,7 +868,7 @@
   margin: 0 0 0 var(--beside-arrow);
   gap: calc(var(--beside-arrow) + var(--space-1));
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     /* allow-px: in the middle of the 44px a row's box has there. */
     --beside-arrow: 15px;
   }
@@ -935,7 +935,7 @@
     }
   }
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     min-block-size: var(--touch-target);
 
     & > input {
@@ -1140,7 +1140,7 @@
     margin-block: 0;
     font: inherit;
 
-    @media (pointer: coarse) {
+    :where(:root[data-touch]) & {
       /* As large as touch-target for a finger, over the page's edge. */
       inline-size: var(--touch-target);
       block-size: var(--touch-target);
@@ -1186,7 +1186,7 @@
   & .main-note-title:is(button) {
     cursor: text;
 
-    @media (pointer: coarse) {
+    :where(:root[data-touch]) & {
       /* As tall as touch-target for a finger, over the edges of what is beside it. */
       --more: calc(max(0px, var(--touch-target) - var(--title-line)) / 2);
 
@@ -1264,7 +1264,7 @@
   & > .task-date:is(button) {
     position: relative;
 
-    @media (pointer: coarse) {
+    :where(:root[data-touch]) & {
       /* What can be pressed is as tall as touch-target, over what is under it: the title is right above. */
       &::after {
         position: absolute;
@@ -1348,7 +1348,7 @@
     }
   }
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     min-block-size: var(--touch-target);
     font: var(--ui-touch);
   }
@@ -1396,7 +1396,7 @@
     margin: 0 0 var(--space-2);
   }
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     padding-inline-start: calc(var(--touch-target) + var(--space-1));
   }
 
@@ -1440,7 +1440,7 @@
     outline: 2px solid var(--focus-ring);
   }
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     min-block-size: var(--touch-target);
 
     & svg {
@@ -1529,7 +1529,7 @@
     cursor: default;
   }
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     min-block-size: var(--touch-target);
     font: var(--ui-touch);
   }

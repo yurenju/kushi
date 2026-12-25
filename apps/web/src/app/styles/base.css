@@ -42,7 +42,7 @@ body {
 .build-commit {
   padding: var(--space-1);
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     min-block-size: var(--touch-target);
     padding-inline: var(--space-2);
   }
@@ -90,7 +90,7 @@ body {
     outline-offset: 1px;
   }
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     min-block-size: var(--touch-target);
     padding-inline: var(--space-4);
     font: var(--ui-touch);
@@ -145,7 +145,7 @@ body {
   font: var(--ui-body);
   color: var(--ink-quote);
 
-  @media (pointer: coarse) {
+  :where(:root[data-touch]) & {
     font: var(--ui-touch);
   }
 }

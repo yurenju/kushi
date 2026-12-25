@@ -736,7 +736,7 @@ p.breadcrumb,
       &[aria-selected="true"] {
         background: var(--label);
 
-        @media (pointer: coarse) {
+        :where(:root[data-touch]) & {
           background: none;
         }
       }

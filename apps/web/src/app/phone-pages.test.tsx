@@ -448,7 +448,6 @@ test.runIf(inChromium)("no style of the phone layout is for paper, however narro
     Array.from(rules).flatMap((rule) => [
       ...(rule instanceof CSSMediaRule &&
       rule.conditionText.includes("720px") &&
-      !rule.conditionText.includes("pointer") &&
       matchMedia(rule.conditionText).matches
         ? [rule.conditionText]
         : []),

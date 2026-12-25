@@ -1,19 +1,70 @@
-import { useSyncExternalStore } from "react";
-import { usePhoneLayout } from "./phone-layout.ts";
+import { useLayoutEffect, useSyncExternalStore } from "react";
+import { readSetting, writeSetting } from "../storage/local-settings.ts";
 
 const query = matchMedia("(pointer: coarse)");
 
-/** Whether what points is a finger, at this moment, however wide the window: a phone or a tablet. */
+/**
+ * Whether the browser says the main pointer is a finger, at this moment,
+ * however wide the window. For what depends on the device itself, such as a
+ * keyboard on the screen or its way to choose a date; what is sized for a finger follows `data-touch`.
+ */
 export const onTouchScreen = (): boolean => query.matches;
 
-const subscribe = (listener: () => void): (() => void) => {
-  query.addEventListener("change", listener);
-  return () => query.removeEventListener("change", listener);
+const POINTING_STORAGE_KEY = "kushi-pointing";
+
+/** What the person says they point with on this device (操作方式): a finger, a mouse, or what the browser says. */
+export type Pointing = "auto" | "touch" | "mouse";
+
+const storedPointing = (): Pointing => {
+  const stored = readSetting(POINTING_STORAGE_KEY);
+  return stored === "touch" || stored === "mouse" ? stored : "auto";
 };
 
-/** `onTouchScreen`, followed as it changes: a mouse connected to a tablet. */
-export const useTouchScreen = (): boolean => useSyncExternalStore(subscribe, onTouchScreen);
+// Kept here too: without storage a choice still applies, until the app is closed.
+let chosen = storedPointing();
 
-/** Whether canvases (白板) are only looked at here, and none is made: on a phone, and wherever what points is a finger. */
-export const useCanvasesOnlyShown = (): boolean =>
-  [usePhoneLayout(), useTouchScreen()].includes(true);
+const listeners = new Set<() => void>();
+const tell = () => {
+  for (const listener of listeners) listener();
+};
+query.addEventListener("change", tell);
+// Chosen in another tab, it applies in this one too.
+addEventListener("storage", ({ key }) => {
+  if (key !== POINTING_STORAGE_KEY && key !== null) return;
+  chosen = storedPointing();
+  tell();
+});
+
+const subscribe = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+
+const pointing = (): Pointing => chosen;
+
+/** What is chosen now, followed as it changes. */
+export const usePointing = (): Pointing => useSyncExternalStore(subscribe, pointing);
+
+/** Applies `choice` now and remembers it on this device. */
+export const choosePointing = (choice: Pointing): void => {
+  chosen = choice;
+  writeSetting(POINTING_STORAGE_KEY, choice === "auto" ? undefined : choice);
+  tell();
+};
+
+/**
+ * Whether the app is laid out for a finger now. The browser alone cannot be
+ * relied on: a Surface without its keyboard says there is nothing but a
+ * finger, whatever mouse is connected, so the person can say otherwise.
+ */
+const forTouch = (): boolean => (chosen === "auto" ? onTouchScreen() : chosen === "touch");
+
+/** Has `data-touch` on the root while the app is laid out for a finger, for the touch sizes in CSS. */
+export const useTouchSizes = (): void => {
+  const touch = useSyncExternalStore(subscribe, forTouch);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.toggleAttribute("data-touch", touch);
+    return () => root.removeAttribute("data-touch");
+  }, [touch]);
+};

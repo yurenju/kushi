@@ -331,7 +331,7 @@
 }
 
 /* As touch.css, which is loaded before this. */
-@media (pointer: coarse) {
+:where(:root[data-touch]) {
   .settings-box,
   .settings-choice,
   .settings-option {

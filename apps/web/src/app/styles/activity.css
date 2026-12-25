@@ -182,7 +182,7 @@
       outline-offset: -2px;
     }
 
-    @media (pointer: coarse) {
+    :where(:root[data-touch]) & {
       min-block-size: var(--touch-target);
       padding-inline: var(--space-4);
       font: var(--ui-touch);

@@ -13,7 +13,14 @@ export {
 } from "./days.ts";
 export { findTasks, type TaskQuery } from "./finding.ts";
 export { groupTasks, openCount, statusSince, type TaskGroups, tasksOn } from "./grouping.ts";
-export { openBelow, type Progress, type Subtasks, subtasksIn } from "./subtasks.ts";
+export { type ParentChoice, parentSearch } from "./moving.ts";
+export {
+  ABOVE_SEPARATOR,
+  openBelow,
+  type Progress,
+  type Subtasks,
+  subtasksIn,
+} from "./subtasks.ts";
 export {
   addTask,
   changeTask,

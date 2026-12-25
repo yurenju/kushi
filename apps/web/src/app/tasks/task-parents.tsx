@@ -1,6 +1,4 @@
-import type { Task } from "@kushi/core/core/tasks/index.ts";
-
-const SEPARATOR = " › ";
+import { ABOVE_SEPARATOR, type Task } from "@kushi/core/core/tasks/index.ts";
 
 /**
  * Under the title of a subtask (子任務) that is listed apart from its parent:
@@ -12,8 +10,8 @@ export const TaskParents = (props: {
   readonly onGoTo: () => void;
 }) => {
   const names = props.above.map(({ title }) => title);
-  const path = names.join(SEPARATOR);
-  const parts = [names[0], names.slice(1, -1).join(SEPARATOR), names.slice(1).at(-1)];
+  const path = names.join(ABOVE_SEPARATOR);
+  const parts = [names[0], names.slice(1, -1).join(ABOVE_SEPARATOR), names.slice(1).at(-1)];
   return (
     <div className="task-parents-line">
       <button
@@ -28,7 +26,7 @@ export const TaskParents = (props: {
             part !== undefined &&
             part !== "" && (
               <span key={index} className={index === 1 ? "task-parents-middle" : undefined}>
-                {index > 0 && SEPARATOR}
+                {index > 0 && ABOVE_SEPARATOR}
                 {part}
               </span>
             ),

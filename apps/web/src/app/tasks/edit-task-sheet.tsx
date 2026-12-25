@@ -18,6 +18,7 @@ type EditTaskProps = {
   readonly today: Day;
   readonly editing: TaskEditing;
   readonly onSetStatus: SetStatus;
+  readonly onMove: (task: Task) => void;
   readonly onDelete: (task: Task) => void;
 };
 
@@ -147,6 +148,7 @@ const EditTask = (
               label="這個任務的動作"
               groups={taskActions(task, {
                 onSetStatus: (status) => choose((now) => props.onSetStatus(now, status)),
+                onMove: () => choose(props.onMove),
                 onDelete: () => choose(props.onDelete),
               })}
               onChoose={(item) => item.run?.()}

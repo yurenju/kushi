@@ -25,6 +25,7 @@ import type { AlignTaskLines, EditorView, NoteTasks, TaskTag } from "../../edito
 import type { Notices } from "../notice/notices.ts";
 import { dismissDeleted, removeTask, type Removal, sayDeleted } from "./delete-task.ts";
 import type { MatchedRecords } from "./matched-records.ts";
+import type { MovingTask } from "./move-task.tsx";
 import { askingBelow, type StatusQuestion } from "./status-question.tsx";
 import type { EditOf, TaskStore } from "./task-store.ts";
 import { watchToday } from "./use-today.ts";
@@ -42,6 +43,8 @@ export type LineTaskChoice = {
   readonly onChoose: (day: Day | null) => void;
   /** 變回勾選框: the task is deleted, and those below it, the line's text stays. */
   readonly onUnlink: () => void;
+  /** 移到…底下: asks what the task is to go under. */
+  readonly onMove: () => void;
 };
 
 /** The tasks of one note, for the editor on it. */
@@ -80,9 +83,11 @@ export const createTasksOfNote = (options: {
   readonly openChoice: (choice: LineTaskChoice | undefined) => void;
   /** Asks what becomes of the tasks below one that is finished (`useStatusQuestion`). */
   readonly ask: (question: StatusQuestion) => void;
+  /** Asks what a task is to go under (`useMoveTask`). */
+  readonly move: (task: MovingTask) => void;
   readonly notices: Notices;
 }): TasksOfNote => {
-  const { store, records, clock, openChoice, ask, notices } = options;
+  const { store, records, clock, openChoice, ask, move, notices } = options;
   let view: EditorView | undefined;
   /** The tag the choice was last opened from. */
   let chosenFrom: HTMLElement | undefined;
@@ -189,6 +194,9 @@ export const createTasksOfNote = (options: {
             if (now === undefined) return;
             if (task === undefined) makeTask(on, now, day);
             else store.change(task.id, { day });
+          },
+          onMove: () => {
+            if (task !== undefined) move(task);
           },
           onUnlink: () => {
             const now = on.lineOfTaskTag(tag);

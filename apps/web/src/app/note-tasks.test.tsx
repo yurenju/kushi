@@ -127,7 +127,7 @@ describe("a task line", () => {
     const { vault, clock } = await openNote(LINE, [task()]);
     await expect.poll(tags).toEqual(["明天"]);
     await clickTag(0);
-    expect(menuItems().slice(-2)).toEqual(["不排日期", "變回勾選框"]);
+    expect(menuItems().slice(-3)).toEqual(["不排日期", "移到…底下", "變回勾選框"]);
     await item(/今天/).click();
     expect(tags()).toEqual(["今天"]);
     await saved(clock);
@@ -172,13 +172,13 @@ describe("a task line", () => {
     expect(noteText(vault)).toBe("- [ ] 買票 ^t-a1\n正文");
   });
 
-  test("finished, is only turned back into a checkbox", async () => {
+  test("finished, is put on no other day", async () => {
     await openNote("- [x] 買票 ^t-a1", [
       { ...storedTask("買票", { status: "done", day: "2026-12-21" }), id: "t-a1" },
     ]);
     await expect.poll(tags).toEqual(["12/21"]);
     await clickTag(0);
-    expect(menuItems()).toEqual(["變回勾選框"]);
+    expect(menuItems()).toEqual(["移到…底下", "變回勾選框"]);
   });
 
   test("of a deleted task is a checkbox, until it is back; made a task again it is the same one", async () => {

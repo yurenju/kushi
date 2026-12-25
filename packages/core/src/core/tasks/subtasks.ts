@@ -19,6 +19,9 @@ export type Subtasks = {
   readonly progressOf: (task: Task) => Progress | undefined;
 };
 
+/** Between the titles of the tasks above one, as they are shown in one line. */
+export const ABOVE_SEPARATOR = " › ";
+
 /** When a task was made: its first change. */
 export const madeAt = (task: Task): number => Date.parse(task.changes[0]?.at ?? "");
 

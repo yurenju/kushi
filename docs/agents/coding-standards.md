@@ -21,8 +21,8 @@
 
 repo 是 pnpm workspace（`pnpm-workspace.yaml`）：部署的東西放在 `apps/`，共用的程式碼放在 `packages/`。
 
-- `packages/core`（`@kushi/core`）：`lib/`、`core/`、`editor/core/`、`sync/`，都不碰 DOM。
-- `apps/web`（`@kushi/web`）：Kushi app，也就是 `editor/view/`、`adapters/`、`app/`、`src/main.tsx`、靜態檔（`public/`、`index.html`）與 Vite 設定。
+- `packages/core`（`@kushi/core`）：`lib/`、`core/`、`editor/core/`、`sync/`，都不碰 DOM；介面文字的翻譯也放這裡（`src/translations/`）。
+- `apps/web`（`@kushi/web`）：Kushi app，也就是 `lib/`、`editor/view/`、`adapters/`、`app/`、`src/main.tsx`、靜態檔（`public/`、`index.html`）與 Vite 設定。
 - `apps/server`（`@kushi/server`）：伺服器（Worker 與 Durable Object）。
 
 套件之間的依賴方向由各自的 `package.json` 決定。`@kushi/server` 的依賴裡沒有 React，也沒有 `editor/view`（在 `@kushi/web` 裡）。各套件的 `src/` 只能 import 自己 `package.json` 列出的套件（加上根目錄 `package.json` 給所有套件測試用的工具，例如 Vitest、fast-check），也不能用相對路徑伸進別的套件，這兩件事由 lint（`kushi/package-imports`）擋下。要用別的套件的程式碼，先把它加進 `dependencies`（內部套件寫 `"workspace:*"`），再用套件名稱 import，例如 `@kushi/core/lib/result/index.ts`。內部套件的 `exports` 直接指向 TypeScript 原始碼，不需要 build。
@@ -33,7 +33,7 @@ repo 是 pnpm workspace（`pnpm-workspace.yaml`）：部署的東西放在 `apps
 
 每個套件的 `src/` 依下面的順序分層，每一層只 import 自己和上面幾層：
 
-1. `lib/`：通用工具，例如 Result library（`@kushi/core`）
+1. `lib/`：通用工具，例如 Result library（`@kushi/core`）；`@kushi/web` 也有一個，放要用 React 或 DOM 的，例如寫介面文字的 `t`
 2. `core/`：筆記庫、索引等領域邏輯，不碰 DOM（`@kushi/core`）
 3. `editor/core/`：編輯器的純核心，不碰 DOM（`@kushi/core`）
 4. `sync/`：同步協定與同步核心，不碰 DOM（`@kushi/core`）
@@ -45,6 +45,70 @@ repo 是 pnpm workspace（`pnpm-workspace.yaml`）：部署的東西放在 `apps
 
 轉接器（Adapter）是一個方法都回傳 `AsyncResult` 的 interface，透過參數或建構子傳入。測試時傳入記憶體版本，不使用 DI 框架。
 
+## 介面文字
+
+介面上看得到、聽得到的字（包括 `aria-label`、`title`、`placeholder`、通知和錯誤說明）以英文為原文，再翻成每一種**介面語言**。決定的理由見 [ADR 0024](../adr/0024-interface-text-is-written-in-english-and-translated-in-a-file-per-language.md)，語氣見[設計系統的「文字與語氣」](../design-system.md#文字與語氣)。
+
+### 加一句話
+
+1. 寫在用到它的程式旁邊的 `<區域>.messages.ts`。一個檔案只有一個 `defineMessages`，第一個參數是區域名稱，和檔名相同；同一個 app 裡區域名稱不重複。這種檔案只 import `defineMessages`。
+
+   ```ts
+   import { defineMessages } from "@kushi/core/lib/i18n/index.ts";
+
+   export const trashMessages = defineMessages("trash", {
+     empty: { about: "Button above the list: asks, then deletes for good", en: "Empty trash…" },
+     deleted: {
+       about: "Notice once it is done. {count} is how many notes",
+       en: { one: "Deleted {count} note.", other: "Deleted {count} notes." },
+     },
+     help: {
+       about: "Under the list. <link> opens the help page; {vault} is the vault’s name",
+       en: "Notes from “{vault}” stay for 30 days. <link>Read more</link>",
+     },
+   });
+   ```
+
+2. 在顯示的地方用 `apps/web/src/lib/i18n/index.ts` 的 `t` 寫出來。少給、多給變數，型別檢查都不會過。
+
+   ```tsx
+   t(trashMessages.empty);
+   t(trashMessages.deleted, { count });
+   rich(trashMessages.help, { vault: name, link: (text) => <a href="/help">{text}</a> });
+   ```
+
+3. 每一種語言都在 `packages/core/src/translations/<語言>/web/<區域>.json`（伺服器的在 `server/`）加上翻譯。先讀那個語言的 `guide.md`，再看 `about` 和它用在哪裡。`from` 是譯自的英文，照抄；`text` 是翻譯。
+
+   ```json
+   {
+     "deleted": {
+       "from": { "one": "Deleted {count} note.", "other": "Deleted {count} notes." },
+       "text": { "other": "已刪除 {count} 篇筆記。" }
+     }
+   }
+   ```
+
+4. 跑 `pnpm check:static`。沒有翻譯、英文改了、變數或標籤對不上、少了單複數的形式、`about` 是空的，都會說是哪一句、怎麼修。英文改了的時候要重看每個翻譯是不是還對，不是只把 `from` 換掉。
+
+### 規則
+
+- **`about` 給翻譯的人看**，用英文寫：它在畫面的哪裡、是什麼（按鈕、標題、通知）、什麼時候出現；按鈕說按了會怎樣；每個 `{變數}` 和 `<標籤>` 是什麼。光看英文會有兩種意思的地方要說清楚（open 是動詞還是狀態）。正式版裡沒有 `about`。
+- **一句話就是一則訊息，不要拼。** 不用 `+`、樣板字串或 `join` 把片段接成句子，也不把翻好的詞塞進另一句（檔名、筆記庫名稱、數字這類資料可以）：語序和詞形每種語言都不同。差一個詞的兩句（「刪除筆記」「刪除目錄」）寫成兩則訊息。句子中間有連結或粗體時用標籤和 `rich`，不要拆成三段。
+- **跟著數量變的句子**用 `{ one, other }`，數量的變數叫 `count`，每種語言各自有幾種形式由 `Intl.PluralRules` 決定。0 有特別的說法時，另外寫一則，由程式選。
+- **數字、日期、列舉、排序**用 `t.number`、`t.date`、`t.list`、`t.collator`，不自己組，也不用沒給語言的 `toLocaleString`。當變數傳進去的數字會照語言寫（`1,234`）；編號、年份這類不要分隔的，先轉成字串。
+- **模組載入時不要呼叫 `t`**，那時還不知道是什麼語言，會 panic。常數和 prop 放訊息本身（型別是 `Message`），顯示時才 `t(message)`。
+- **下層不決定字。** `@kushi/core` 和 `adapters/` 回傳是什麼情況（預期錯誤的 `_tag`、狀態），由 `app/` 選哪一則訊息。
+- 好幾個地方意思完全一樣的（取消、關閉、再試一次）用 `common.messages.ts`；只是剛好同一個英文字的，各自寫。
+- 使用者寫的東西、檔名、路徑、程式碼不翻譯。
+
+### 加一種語言
+
+1. `packages/core/src/lib/i18n/language.ts` 的 `LANGUAGES` 加一列：語言代碼，和它自己的名稱。
+2. 在 `packages/core/src/translations/<語言>/` 寫 `guide.md`，`pnpm check:static` 會列出還缺哪些翻譯。
+3. 漢字的寫法和台灣不同時（例如簡體中文、韓文），在 `apps/web/src/app/styles/tokens.css` 加 `:root:lang(<語言>)` 的字型順序。
+
+設定頁、`index.html`、service worker 都照這個清單，不用改。選語言只比對主要的語言，不看地區（`zh-CN` 得到 `zh-Hant`）；同一個語言要有兩種寫法時，`matchLanguage` 要先改。
+
 ## 瀏覽器支援
 
 - 預設可以使用 Baseline Newly available（新近可用）的功能，不寫 polyfill，也不寫 fallback。
@@ -54,7 +118,7 @@ repo 是 pnpm workspace（`pnpm-workspace.yaml`）：部署的東西放在 `apps
 
 ## 語言
 
-- 識別字、程式碼註解、commit message 都用英文。
+- 識別字、程式碼註解、commit message 都用英文，介面文字的原文也是（見「介面文字」）。
 - PR 的標題和說明用繁體中文，識別字、指令、檔名照原樣保留。
 - `GLOSSARY.md`、ADR、`docs/` 底下的文件用繁體中文。
 - 領域概念的命名照 `GLOSSARY.md`。每個詞條都附有英文名稱，程式碼就用那個英文名稱。

@@ -93,8 +93,12 @@ export const translations = (): { readonly plugins: Plugin[]; readonly worker: s
           ].join("\n")
         : undefined,
     transformIndexHtml(html) {
+      if (!html.includes(PLACE)) {
+        // Vitest's own pages come through here as well.
+        if (isBuild) this.error(`index.html has no ${PLACE}.`);
+        return undefined;
+      }
       const script = languageScript(isBuild ? build.files : DEV_FILES);
-      if (!html.includes(PLACE)) this.error(`index.html has no ${PLACE}.`);
       // A function, as `$` in the script would mean something in a string.
       return html.replace(PLACE, () => `<script>${script}</script>`);
     },

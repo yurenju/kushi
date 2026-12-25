@@ -58,7 +58,7 @@ const files = ${JSON.stringify(files)};
 const matchLanguage = ${matchLanguage.toString()};
 const pathOf = (request) => new URL(request.url).pathname;
 
-const keepTranslations = async () => {
+const keepTranslations = async (signal) => {
   const cache = await caches.open("${TRANSLATIONS_CACHE}");
   // /translations/<language>/<hash>.json
   const kept = (await cache.keys()).map((request) => pathOf(request).split("/")[2]);
@@ -66,7 +66,7 @@ const keepTranslations = async () => {
   for (const language of new Set([...kept, browsers])) {
     const file = files[language];
     if (typeof file !== "string" || (await cache.match(file)) !== undefined) continue;
-    const response = await fetch(file, { cache: "no-cache" });
+    const response = await fetch(file, { cache: "no-cache", signal });
     // A file that is not there comes as the app's page.
     const isJson = (response.headers.get("content-type") ?? "").includes("json");
     if (!response.ok || !isJson) throw new Error(file + " is not there");
@@ -74,7 +74,10 @@ const keepTranslations = async () => {
   }
 };
 
-const dropOldTranslations = async () => {
+// A language chosen while this version waited is not kept for it yet. The app
+// waits for this, so not for long.
+const takeOver = async () => {
+  await keepTranslations(AbortSignal.timeout(3000)).catch(() => {});
   const cache = await caches.open("${TRANSLATIONS_CACHE}");
   const current = Object.values(files);
   for (const request of await cache.keys()) {
@@ -83,5 +86,5 @@ const dropOldTranslations = async () => {
 };
 
 self.addEventListener("install", (event) => event.waitUntil(keepTranslations()));
-self.addEventListener("activate", (event) => event.waitUntil(dropOldTranslations()));
+self.addEventListener("activate", (event) => event.waitUntil(takeOver()));
 `;

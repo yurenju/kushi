@@ -1,4 +1,6 @@
+import type { Language } from "@kushi/core/lib/i18n/index.ts";
 import { expect, test } from "vitest";
+import { showIn } from "../../lib/i18n/testing.ts";
 import "./tokens.css";
 import "./fonts.css";
 
@@ -61,23 +63,30 @@ test("the tokens name no kai family", () => {
   expect(familiesOf("--font-kai")).toEqual([]);
 });
 
-test("Chinese falls back from traditional to simplified to Japanese in every token", () => {
+const TRADITIONAL_FIRST = ["TC", "SC", "JP"];
+
+test.each<[Language, readonly string[]]>([
+  ["zh-Hant", TRADITIONAL_FIRST],
+  ["en", TRADITIONAL_FIRST],
+  ["ja", ["JP", "TC", "SC"]],
+])("in %s, a character is looked for in %j, in every token", async (language, regions) => {
+  await showIn(language);
   const cjk = (token: string) => familiesOf(token).filter((family) => family.startsWith("Noto"));
-  expect(cjk("--font-sans")).toEqual([
-    "Noto Sans TC Variable",
-    "Noto Sans SC Variable",
-    "Noto Sans JP Variable",
-  ]);
-  expect(cjk("--font-serif")).toEqual([
-    "Noto Serif TC Variable",
-    "Noto Serif SC Variable",
-    "Noto Serif JP Variable",
-  ]);
-  expect(cjk("--font-mono")).toEqual([
-    "Noto Sans TC Variable",
-    "Noto Sans SC Variable",
-    "Noto Sans JP Variable",
-  ]);
+  const sans = regions.map((region) => `Noto Sans ${region} Variable`);
+  expect(cjk("--font-sans")).toEqual(sans);
+  expect(cjk("--font-ui")).toEqual(sans);
+  expect(cjk("--font-mono")).toEqual(sans);
+  expect(cjk("--font-serif")).toEqual(regions.map((region) => `Noto Serif ${region} Variable`));
+});
+
+test("only an interface in English has English punctuation", async () => {
+  expect(familiesOf("--font-ui")[0]).toBe("Kushi CJK Punct Sans");
+  await showIn("ja");
+  expect(familiesOf("--font-ui")[0]).toBe("Kushi CJK Punct Sans");
+  await showIn("en");
+  expect(familiesOf("--font-ui")[0]).toBe("Inter Variable");
+  // A note is in any language.
+  expect(familiesOf("--font-sans")[0]).toBe("Kushi CJK Punct Sans");
 });
 
 // — ‘ ’ “ ” …, shared by Chinese and English, drawn with the Chinese face.

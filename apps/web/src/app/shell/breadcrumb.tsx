@@ -15,7 +15,9 @@ import {
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
+import { t } from "../../lib/i18n/index.ts";
 import { ChevronDownIcon } from "../icons.tsx";
+import { settingsMessages } from "../settings/settings.messages.ts";
 import { useMainNoteOf } from "../tasks/main-note.ts";
 import { useDailyNotePlace } from "../vault/daily-note-place.ts";
 import { spacedPath } from "../vault/spaced-path.ts";
@@ -215,7 +217,7 @@ export const NotePlace = (props: { readonly onBrowse: (folder: NotePath) => void
   if (onTasks || onSettings) {
     return (
       <p className="folder-page-title" aria-hidden="true">
-        {onTasks ? "任務" : "設定"}
+        {onTasks ? "任務" : t(settingsMessages.title)}
       </p>
     );
   }
@@ -272,7 +274,7 @@ export const Breadcrumb = (props: {
   const onSettings = useMatch({ from: "/settings", shouldThrow: false }) !== undefined;
   if (onActivity) return <p className="breadcrumb">活動紀錄</p>;
   if (onTasks) return <p className="breadcrumb">任務</p>;
-  if (onSettings) return <p className="breadcrumb">設定</p>;
+  if (onSettings) return <p className="breadcrumb">{t(settingsMessages.title)}</p>;
   if (day !== undefined) return <PathToDay day={day} nameGone={props.nameGone} />;
   if (path === undefined) return <p className="breadcrumb">{vault.name}</p>;
   return (

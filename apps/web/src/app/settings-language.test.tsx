@@ -216,6 +216,7 @@ describe("the settings page", () => {
     await expect
       .element(page.getByRole("main").getByRole("heading", { level: 1 }))
       .toHaveTextContent(title);
+    expect(document.querySelector(".breadcrumb")?.textContent).toBe(title);
     expect(settingsPage().querySelectorAll("h3").length).toBeGreaterThan(9);
     expect(textsIn(settingsPage())).not.toMatch(foreign);
     for (const name of DIALOGS[language]) {

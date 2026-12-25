@@ -118,6 +118,7 @@ const workerWith = (
   const listeners = new Map<string, (event: Lifecycle) => void>();
   runInNewContext(serviceWorkerScript(FILES), {
     URL,
+    AbortSignal,
     navigator: { languages: preferred },
     self: {
       addEventListener: (type: string, listener: (event: Lifecycle) => void) =>
@@ -138,7 +139,9 @@ const workerWith = (
     listeners.get(type)?.({ waitUntil: (each) => work.push(each) });
     await Promise.all(work);
   };
-  return { on, kept: () => [...cache.keys()].toSorted() };
+  /** What the version before does while this one waits. */
+  const keep = (path: string) => cache.set(path, json(path));
+  return { on, keep, kept: () => [...cache.keys()].toSorted() };
 };
 
 const OLD_JA = "/translations/ja/old.json";
@@ -159,6 +162,20 @@ describe("the service worker of a new version", () => {
     const worker = workerWith([], { preferred: ["zh-CN"] });
     await worker.on("install");
     expect(worker.kept()).toEqual([NEW_ZH]);
+  });
+
+  test("has the language chosen while it waited too, but takes over without it", async () => {
+    const worker = workerWith([]);
+    await worker.on("install");
+    worker.keep(OLD_JA);
+    await worker.on("activate");
+    expect(worker.kept()).toEqual([NEW_JA]);
+
+    const offline = workerWith([], { answer: () => Promise.reject(new TypeError("offline")) });
+    await offline.on("install");
+    offline.keep(OLD_JA);
+    await offline.on("activate");
+    expect(offline.kept()).toEqual([]);
   });
 
   test("keeps nothing where the interface is in English", async () => {

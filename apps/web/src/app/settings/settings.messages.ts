@@ -2,7 +2,10 @@ import { defineMessages } from "@kushi/core/lib/i18n/index.ts";
 
 /** The settings page (設定頁); signing out has its own (sign-out.messages.ts). */
 export const settingsMessages = defineMessages("settings", {
-  title: { about: "Heading of the settings page", en: "Settings" },
+  title: {
+    about: "Heading of the settings page, and its name in the bar at the top",
+    en: "Settings",
+  },
   goesWithVault: {
     about: "Under the heading of a section: its settings are kept in the vault, not on the device",
     en: "Kept with the vault, so every device has the same.",

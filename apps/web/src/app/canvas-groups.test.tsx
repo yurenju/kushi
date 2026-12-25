@@ -288,8 +288,11 @@ describe("colours", () => {
     await userEvent.click(button("青色"));
     await press("{ArrowRight}");
     await isAt(40);
-    button("紅色").element().focus();
-    await press("{Enter}");
+    // Tab comes to it after the last card.
+    document.querySelector<HTMLElement>('[data-card="丙"]')?.focus();
+    await press("{Tab}");
+    expect(document.activeElement).toBe(button("編輯").element());
+    await press("{Tab}{Tab}{Enter}");
     expect(chosen(canvasSnapshot().toolbar?.colors)).toEqual(["紅色"]);
     expect(document.activeElement).toBe(button("紅色").element());
   });

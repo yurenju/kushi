@@ -51,7 +51,7 @@ import {
   newFileCard,
   newGroup,
   newTextCard,
-  nextNode,
+  nextOnTab,
   nodeById,
   placedAside,
   type Point,
@@ -517,29 +517,14 @@ export const CanvasPane = (props: {
 
   /** The card or the group whose edges Tab goes over (選取連線), before it goes on from there. */
   const edgesOf = useRef<string>(undefined);
-  /** What Tab goes to from the edge `id`: the next one at the same card, or else what comes after that card. */
-  const nextFromEdge = ({ canvas }: CanvasState, id: string, step: 1 | -1) => {
-    const edge = edgeById(canvas, id);
-    if (edge === undefined) return undefined;
-    const { from, to } = edge;
-    const node = edgesOf.current === to.node ? to.node : from.node;
-    const edges = edgesAt(canvas, node);
-    const next = edges[edges.indexOf(edge) + step];
-    // Back from the first it is the card itself.
-    return next ?? (step === -1 ? nodeById(canvas, node) : undefined) ?? { after: node };
-  };
-
   /** Tab goes over all that lies on the canvas, though only what is near is drawn; false at either end, where it leaves. */
   const focusNext = (from: string | undefined, step: 1 | -1): boolean => {
     const now = store.state();
-    const beside = from === undefined ? undefined : nextFromEdge(now, from, step);
-    const next =
-      beside !== undefined && "id" in beside
-        ? beside
-        : nextNode(now.canvas, shownArea(now.view, now.size), beside?.after ?? from, step);
+    const inSight = shownArea(now.view, now.size);
+    const next = nextOnTab(now.canvas, inSight, from, edgesOf.current, step);
     if (next === undefined) return false;
-    focusOn(next.id);
-    store.send({ type: "focus", node: next.id });
+    focusOn(next);
+    store.send({ type: "focus", node: next });
     return true;
   };
 

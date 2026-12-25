@@ -52,6 +52,7 @@ export {
 export { type EdgePath, edgePath, labelArea, pointsAlong } from "./edge-path.ts";
 export { createCanvasSearch, type Findable, findablesIn } from "./finding.ts";
 export { type Box, type DragKind, type DragPreview, type Grip, SMALLEST } from "./drags.ts";
+export { nextOnTab } from "./focus-order.ts";
 export {
   boundsOf,
   centerOf,
@@ -101,7 +102,6 @@ export {
   edgeById,
   edgesAt,
   isOnCanvas,
-  nextNode,
   nodeById,
   nodesIn,
   nodesShown,

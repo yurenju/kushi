@@ -42,26 +42,6 @@ export const nodesShown = (
 ): readonly CanvasNode[] =>
   canvas.nodes.filter(({ id, rect }) => touches(rect, area) || keep.includes(id));
 
-/**
- * Where the keyboard goes from `from`, a step on or back in the order of
- * the nodes, those out of sight too; from none, to the first one in `area`,
- * or the first of all when it is empty. Undefined at either end: out of the
- * canvas.
- */
-export const nextNode = (
-  canvas: Canvas,
-  area: Rect,
-  from: string | undefined,
-  step: 1 | -1,
-): CanvasNode | undefined => {
-  if (from === undefined) {
-    if (step === -1) return undefined;
-    return canvas.nodes.find(({ rect }) => touches(rect, area)) ?? canvas.nodes[0];
-  }
-  const at = canvas.nodes.findIndex(({ id }) => id === from);
-  return at === -1 ? undefined : canvas.nodes[at + step];
-};
-
 /** The nodes of each canvas by their ids, for one of thousands is looked for at every step. */
 const byId = new WeakMap<Canvas, ReadonlyMap<string, CanvasNode>>();
 

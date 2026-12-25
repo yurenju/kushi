@@ -8,9 +8,14 @@ import type { TaskStore } from "./task-store.ts";
 /**
  * Deletes a task, asking nothing: a notice says so and offers 復原. Each
  * deletion has a notice of its own, which needs the task page no more: 復原
- * works from any page, and after other deletions.
+ * works from any page, and after other deletions. `rowId` is the row it is deleted from (`rowIdOf`).
  */
-export const deleteTask = (store: TaskStore, notices: Notices, { id, title }: Task): void => {
+export const deleteTask = (
+  store: TaskStore,
+  notices: Notices,
+  { id, title }: Task,
+  rowId: string,
+): void => {
   const key = `task-deleted-${id}`;
 
   const undo = () => {
@@ -20,7 +25,7 @@ export const deleteTask = (store: TaskStore, notices: Notices, { id, title }: Ta
       return true;
     });
     if (restored) {
-      focusOnTasks(document.getElementById(taskCheckId(id)));
+      focusOnTasks(document.getElementById(taskCheckId(rowId)));
       return;
     }
     notices.show({
@@ -35,7 +40,7 @@ export const deleteTask = (store: TaskStore, notices: Notices, { id, title }: Ta
   };
 
   // The row goes, and the focus in it.
-  const next = boxBeside(id);
+  const next = boxBeside(rowId);
   if (!flushSync(() => store.change(id, { deleted: true }))) return;
   focusOnTasks(next);
   notices.show({

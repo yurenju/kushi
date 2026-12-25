@@ -1,10 +1,18 @@
 import { focusAndShow, hasFocusOnScreen } from "../shell/page-focus.ts";
 import { taskCheckId } from "./task-check.tsx";
 
-/** The box of the task after the task `id` on the page, or of the one before: what takes the focus once its row is gone. */
-export const boxBeside = (id: string): Element | undefined => {
+/**
+ * What tells the row of the task `id` from others on the page: a subtask on
+ * a day has one in its day's group, and one under its parent, `within` the
+ * row of the task that was opened.
+ */
+export const rowIdOf = (id: string, within: string | undefined): string =>
+  within === undefined ? id : `${within}--${id}`;
+
+/** The box of the row after the row `rowId` on the page, or of the one before: what takes the focus once it is gone. */
+export const boxBeside = (rowId: string): Element | undefined => {
   const boxes = Array.from(document.querySelectorAll(".task-check"));
-  const at = boxes.findIndex((box) => box.id === taskCheckId(id));
+  const at = boxes.findIndex((box) => box.id === taskCheckId(rowId));
   return boxes[at + 1] ?? boxes[at - 1];
 };
 

@@ -12,6 +12,7 @@ export type StoredTask = {
   readonly title: string;
   readonly status: string;
   readonly day: string | null;
+  readonly parent?: string;
   readonly changes: readonly {
     readonly id: string;
     readonly at: string;
@@ -45,6 +46,8 @@ export const storedTask = (
     readonly description?: string;
     readonly status?: string;
     readonly day?: string;
+    /** The ID of the task it is under. */
+    readonly parent?: string;
     readonly deleted?: boolean;
   } = {},
   at = "2026-12-20T01:00:00.000Z",

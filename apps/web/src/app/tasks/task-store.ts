@@ -38,8 +38,8 @@ export type TasksShown = {
   readonly file: TasksFile;
   /** Undefined while they can be changed. */
   readonly off: TasksOff | undefined;
-  /** The tasks added on this device since the vault was opened, each as it was added. */
-  readonly added: readonly Task[];
+  /** The tasks added or changed on this device since the vault was opened, by ID, each as it was after that. */
+  readonly changedHere: ReadonlyMap<string, Task>;
 };
 
 /**
@@ -54,12 +54,16 @@ export type TaskStore = {
   /** Reads the file, or reads it again if something else changed it. Resolves once `getSnapshot` tells. */
   readonly read: () => Promise<void>;
   /**
-   * Adds a task, open unless told otherwise, and returns its ID. Undefined
+   * Adds a task, open and under no other unless told otherwise, and returns its ID. Undefined
    * when it was not added: the title is blank, or the tasks cannot be
    * changed. One added before the file was read waits for it.
    */
-  readonly add: (title: string, day: Day | null, status?: TaskStatus) => string | undefined;
-  /** Edits a task (`changeTask`): title, description, status, day, deleted. False when the tasks cannot be changed. */
+  readonly add: (
+    title: string,
+    day: Day | null,
+    more?: { readonly status?: TaskStatus; readonly parent?: string },
+  ) => string | undefined;
+  /** Edits a task (`changeTask`): title, description, status, day, parent, deleted. False when the tasks cannot be changed. */
   readonly change: (id: string, edit: TaskEdit) => boolean;
   /** Whether the file has the task `id` as it is here, no change of it waiting to be written. */
   readonly isSaved: (id: string) => boolean;
@@ -107,7 +111,11 @@ export const createTaskStore = (options: {
   readonly notices: Notices;
 }): TaskStore => {
   const { vault, clock, notices } = options;
-  let shown: TasksShown = { file: emptyTasksFile, off: { _tag: "NotRead" }, added: [] };
+  let shown: TasksShown = {
+    file: emptyTasksFile,
+    off: { _tag: "NotRead" },
+    changedHere: new Map(),
+  };
   /** The version of the file `shown` goes on from; undefined while there is none. */
   let base: FileVersion | undefined;
   /** The tasks with changes not written yet, as this device has them. */
@@ -298,7 +306,7 @@ export const createTaskStore = (options: {
     const task = file.tasks.find((one) => one.id === id);
     if (task === undefined || file === shown.file) return;
     unsaved.set(id, task);
-    show({ file });
+    show({ file, changedHere: new Map(shown.changedHere).set(id, task) });
     autosave.changed();
   };
 
@@ -309,14 +317,11 @@ export const createTaskStore = (options: {
       return () => listeners.delete(listener);
     },
     read,
-    add: (raw, day, status = "open") => {
+    add: (raw, day, more = {}) => {
       const title = cleanTitle(raw);
       if (title === undefined || !changeable()) return undefined;
       const id = `t-${crypto.randomUUID()}`;
-      const file = addTask(shown.file, { id, title, day, status }, stamp());
-      const added = file.tasks.filter((task) => task.id === id);
-      shown = { ...shown, added: [...shown.added, ...added] };
-      changed(id, file);
+      changed(id, addTask(shown.file, { id, title, day, ...more }, stamp()));
       return id;
     },
     change: (id, edit) => {

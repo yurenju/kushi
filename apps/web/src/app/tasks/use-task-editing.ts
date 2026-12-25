@@ -4,12 +4,13 @@ import {
   cleanDescription,
   cleanTitle,
   type Day,
+  reapplyTasks,
   type Task,
   type TasksFile,
 } from "@kushi/core/core/tasks/index.ts";
 import { focusOnPage } from "../shell/page-focus.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
-import { boxBeside, focusOnTasks } from "./task-focus.ts";
+import { boxBeside, focusOnTasks, rowIdOf } from "./task-focus.ts";
 import { taskTitleId } from "./task-title.tsx";
 import type { TasksShown, TaskStore } from "./task-store.ts";
 
@@ -20,8 +21,18 @@ export type TaskText = Pick<Task, "title" | "description">;
 export type TaskEditing = {
   /** The ID of the task being edited, if any; one at a time. */
   readonly taskId: string | undefined;
-  /** Begins with `task`, unless what is typed in another cannot be kept. */
-  readonly start: (task: Task) => void;
+  /**
+   * The ID of the task whose row in a list is open, if any: the one edited,
+   * or the one the edited subtask is in the row of. It stays open once a
+   * subtask is no longer edited, with none edited.
+   */
+  readonly openId: string | undefined;
+  /**
+   * Begins with `task`, unless what is typed in another cannot be kept. For
+   * a subtask in the row of the task `within`, that one stays open. `field`
+   * has the focus first, the title when left out.
+   */
+  readonly start: (task: Task, within?: string, field?: keyof TaskText) => void;
   /** What is typed so far, for the boxes that show it; undefined while none is edited. */
   readonly typed: () => TaskText | undefined;
   /** Whether anything typed is other than it was. */
@@ -44,13 +55,21 @@ export type TaskEditing = {
   /**
    * Editing is over. What could not be kept, the tasks being off, is typed
    * again when the task is next opened on this page. `refocus` when it was by a key, so the focus goes back to the title.
+   * The open row closes too, but for the one of the task `within`.
    */
-  readonly end: (task: Task, refocus: boolean) => void;
+  readonly end: (task: Task, refocus: boolean, within?: string) => void;
   /**
    * Keeps what is typed and ends the editing, the page drawn anew at once:
-   * before anything else is done. False when it could not be kept.
+   * before anything else is done. False when it could not be kept. The open
+   * row closes too, but for the one of the task `within`.
    */
-  readonly finish: () => boolean;
+  readonly finish: (within?: string) => boolean;
+  /**
+   * `finish`, before something is done to `task`. Done to a subtask in the
+   * row of the task `within` while another there is edited, that goes on, with
+   * what is typed kept.
+   */
+  readonly finishFor: (task: Task, within: string | undefined) => boolean;
 };
 
 /** What tasks are listed from. */
@@ -68,12 +87,21 @@ type Draft = {
   readonly focused?: keyof TaskText;
 };
 
-/** `file` with the tasks added on this device since, and not taken away again. */
-const withAddedHere = (file: TasksFile, now: TasksShown): TasksFile => {
-  const listed = new Set(file.tasks.map(({ id }) => id));
+/**
+ * `file` with what was added and changed on this device since `then`, and
+ * not taken away again, but the task `edited`: its row stays as it was.
+ */
+const withChangedHere = (
+  file: TasksFile,
+  then: TasksShown["changedHere"],
+  now: TasksShown,
+  edited: Task,
+): TasksFile => {
   const there = new Set(now.file.tasks.map(({ id }) => id));
-  const added = now.added.filter(({ id }) => !listed.has(id) && there.has(id));
-  return added.length === 0 ? file : { ...file, tasks: [...file.tasks, ...added] };
+  const changed = [...now.changedHere.values()].filter(
+    (task) => task.id !== edited.id && then.get(task.id) !== task && there.has(task.id),
+  );
+  return changed.length === 0 ? file : reapplyTasks(file, changed);
 };
 
 /** What `typed` makes of `task`: a blank title leaves it the one it had. */
@@ -89,9 +117,9 @@ const cleaned = (typed: TaskText, task: Task): TaskText => ({
  * it did when that began (`listed`): a change from another device, or
  * midnight, could move the row to another group or take it away, and what is
  * typed, an input method's composition even, would go with it. It shows once
- * the editing ends, which anything else done on the page does first. Only a
- * task added here meanwhile, with Quick Add, shows at once: it is a row more,
- * and moves none. What is typed is kept here, so that it goes on in the other
+ * the editing ends, which anything else done on the page does first. Only what
+ * is done here meanwhile shows at once: a task added with Quick Add, a subtask
+ * added to the task or finished under it. What is typed is kept here, so that it goes on in the other
  * layout's boxes as the window crosses 720px.
  */
 export const useTaskEditing = (
@@ -104,9 +132,17 @@ export const useTaskEditing = (
   /** The task being edited, as it was when that began. */
   readonly task: Task | undefined;
 } => {
-  const [edited, setEdited] = useState<{ readonly task: Task; readonly listed: Listed }>();
-  /** The task whose title takes the focus back, and the box that does if its row is gone. */
-  const refocus = useRef<{ readonly id: string; readonly beside: Element | undefined }>(undefined);
+  const [edited, setEdited] = useState<{
+    readonly task: Task;
+    readonly listed: Listed;
+    /** What had been changed on this device by then. */
+    readonly changedHere: TasksShown["changedHere"];
+  }>();
+  const [openId, setOpenId] = useState<string>();
+  /** The row whose title takes the focus back, and the box that does if it is gone. */
+  const refocus = useRef<{ readonly rowId: string; readonly beside: Element | undefined }>(
+    undefined,
+  );
   /** What is typed so far. Not state: the page need not be drawn again for each letter. */
   const draft = useRef<Draft>(undefined);
 
@@ -116,9 +152,9 @@ export const useTaskEditing = (
   // Once the title is back in the row, wherever that is by now.
   useLayoutEffect(() => {
     if (refocus.current === undefined || edited !== undefined) return;
-    const { id, beside } = refocus.current;
+    const { rowId, beside } = refocus.current;
     refocus.current = undefined;
-    const title = document.getElementById(taskTitleId(id));
+    const title = document.getElementById(taskTitleId(rowId));
     // Gone: another device deleted it, say, or finished it.
     if (title === null) focusOnTasks(beside);
     else focusOnPage(title);
@@ -193,36 +229,53 @@ export const useTaskEditing = (
     keepNow.current();
     draft.current = undefined;
     setEdited(undefined);
+    setOpenId(undefined);
   });
   useLayoutEffect(() => {
     if (!phone) closeUntyped();
   }, [phone]);
 
-  const end = ({ id }: Task, focusBack: boolean) => {
+  const end = ({ id }: Task, focusBack: boolean, within?: string) => {
     if (draft.current !== undefined && !keepTyped()) {
       unkept.current.set(id, unsavedOf(draft.current.typed, draft.current));
     }
     draft.current = undefined;
-    if (focusBack) refocus.current = { id, beside: boxBeside(id) };
+    const rowId = rowIdOf(id, within);
+    if (focusBack) refocus.current = { rowId, beside: boxBeside(rowId) };
     setEdited(undefined);
+    setOpenId(within);
+  };
+  const finish = (within?: string) => {
+    if (!keepTyped()) return false;
+    const task = draft.current?.task;
+    if (task !== undefined) flushSync(() => end(task, false, within));
+    else if (openId !== within) flushSync(() => setOpenId(within));
+    return true;
   };
 
   return {
     listed:
       edited === undefined
         ? { file: now.file, today }
-        : { ...edited.listed, file: withAddedHere(edited.listed.file, now) },
+        : {
+            ...edited.listed,
+            file: withChangedHere(edited.listed.file, edited.changedHere, now, edited.task),
+          },
     task: edited?.task,
     editing: {
       taskId: edited?.task.id,
-      start: (task) => {
+      openId,
+      start: (task, within, field) => {
         if (!keepTyped()) return;
         const { title, description } = task;
         const text = { title, description };
         const typed = { ...text, ...unkept.current.get(task.id) };
         unkept.current.delete(task.id);
         draft.current = { task, typed, composed: typed, saved: text };
-        setEdited({ task, listed: { file: store.getSnapshot().file, today } });
+        if (field !== undefined) draft.current = { ...draft.current, focused: field };
+        const { file, changedHere } = store.getSnapshot();
+        setEdited({ task, listed: { file, today }, changedHere });
+        setOpenId(within ?? task.id);
       },
       typed: () => draft.current?.typed,
       isTyped,
@@ -252,13 +305,9 @@ export const useTaskEditing = (
         keep(text);
       },
       end,
-      finish: () => {
-        if (draft.current === undefined) return true;
-        const { task } = draft.current;
-        if (!keepTyped()) return false;
-        flushSync(() => end(task, false));
-        return true;
-      },
+      finish,
+      finishFor: (task, within) =>
+        within !== undefined && draft.current?.task.id !== task.id ? keepTyped() : finish(within),
     },
   };
 };

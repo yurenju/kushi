@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId } from "react";
 import {
   type Day,
   dayLabel,
@@ -10,9 +10,14 @@ import { ChevronRightIcon } from "../icons.tsx";
 import { type TaskListProps, TaskRow } from "./task-row.tsx";
 
 /** 已完成, at the end of the task page: the done and cancelled tasks, closed until it is opened. */
-export const FinishedTasks = (props: TaskListProps & { readonly tasks: readonly Task[] }) => {
-  const { tasks, ...shown } = props;
-  const [open, setOpen] = useState(false);
+export const FinishedTasks = (
+  props: TaskListProps & {
+    readonly tasks: readonly Task[];
+    readonly open: boolean;
+    readonly onOpen: (open: boolean) => void;
+  },
+) => {
+  const { tasks, open, onOpen, ...shown } = props;
   const listId = useId();
   if (tasks.length === 0) return null;
   return (
@@ -23,7 +28,7 @@ export const FinishedTasks = (props: TaskListProps & { readonly tasks: readonly 
           className="finished-tasks-toggle"
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
-          onClick={() => setOpen(!open)}
+          onClick={() => onOpen(!open)}
         >
           <ChevronRightIcon />
           已完成
@@ -46,7 +51,7 @@ export const FinishedTasks = (props: TaskListProps & { readonly tasks: readonly 
 };
 
 /** The day a task was done or cancelled, and which of the two. */
-const FinishedDay = (props: { readonly task: Task; readonly today: Day }) => {
+export const FinishedDay = (props: { readonly task: Task; readonly today: Day }) => {
   const { task, today } = props;
   const day = localDay(statusSince(task));
   const label = dayLabel(day, today, task.status);

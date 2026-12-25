@@ -424,18 +424,160 @@ describe("moving a group", () => {
     ]);
   });
 
-  test("by its border; inside of it is empty canvas, once it is selected too", () => {
+  test("by its border", () => {
     const border = { x: 300, y: 548 };
     expect(run(start, down(border), up(border)).selected).toEqual(["g"]);
     expect(placeOf(run(start, down(border), up({ x: 310, y: 548 })), "in")).toEqual([110, 350]);
+  });
+
+  describe("from inside of it, where no card is", () => {
     const inside = { x: 300, y: 450 };
+    const beside = { x: 310, y: 450 };
+    const click = (time = 0, more: Parameters<typeof down>[1] = {}) => [
+      down(inside, more),
+      up(inside, time),
+    ];
     const group = run(start, select("g"));
-    expect(run(group, down(inside), up(inside)).selected).toEqual([]);
-    for (const state of [start, group]) {
-      const dragged = run(state, down(inside), up({ x: 310, y: 450 }));
+
+    test("a click selects it, and then a drag moves it with what is in it, as one step", () => {
+      const clicked = run(start, ...click());
+      expect(clicked.selected).toEqual(["g"]);
+      const done = run(clicked, down(inside, { time: 900 }), up(beside, 900));
+      expect(["g", "in", "half"].map((id) => placeOf(done, id)?.[0])).toEqual([60, 110, 400]);
+      expect(done).toMatchObject({ selected: ["g"], view: { x: 0, y: 0 } });
+      expect(steps(done)).toBe(1);
+      expect(textOf(run(done, key("undo")))).toBe(text);
+    });
+
+    test("clicked, the arrow keys move it, and it is removed without its cards", () => {
+      const clicked = run(start, ...click());
+      expect(placeOf(run(clicked, key("right")), "in")).toEqual([120, 350]);
+      const left = run(clicked, key("remove")).canvas.nodes;
+      expect(left.map(({ id }) => id)).toEqual(["a", "b", "c", "in", "half"]);
+    });
+
+    test("selected, it moves by a drag from an edge in it as well", () => {
+      const around = fromOk(
+        openDocument(
+          `{"nodes":[{"id":"g","type":"group","x":50,"y":50,"width":500,"height":300},${node("a", 100, 100)},${node("b", 400, 100)}],"edges":[${AB}]}`,
+        ),
+      );
+      const on = { x: 300, y: 150 };
+      const moved = run(openAt(1, around), select("g"), down(on), up({ x: 310, y: 150 }));
+      expect(["g", "a", "b"].map((id) => placeOf(moved, id)?.[0])).toEqual([60, 110, 410]);
+      expect(run(openAt(1, around), select("g"), down(on), up(on)).selected).toEqual(["ab"]);
+    });
+
+    test("a drag moves the view while it is not selected", () => {
+      for (const state of [start, run(start, select("a"))]) {
+        const dragged = run(state, down(inside), up(beside));
+        expect(dragged.view.x).toBe(-10);
+        expect(dragged.canvas).toBe(state.canvas);
+        expect(dragged.selected).toEqual(state.selected);
+      }
+    });
+
+    test("a click in it while it is selected leaves it so; one outside does not", () => {
+      expect(run(group, ...click()).selected).toEqual(["g"]);
+      expect(run(group, down(empty), up(empty)).selected).toEqual([]);
+    });
+
+    test("a double click adds a text card there, selected or not", () => {
+      for (const state of [start, group]) {
+        const twice = run(state, ...click(0), ...click(200));
+        expect(twice.asks).toEqual({ addText: inside });
+      }
+    });
+
+    test("Shift and a click adds it or takes it out; Shift and a drag selects an area", () => {
+      const both = run(start, select("a"), ...click(0, { held: shift }));
+      expect(both.selected).toEqual(["a", "g"]);
+      expect(run(both, ...click(0, { held: shift })).selected).toEqual(["a"]);
+      expect(run(group, down(inside, { held: shift }), move(beside)).gesture.kind).toBe(
+        "selecting",
+      );
+    });
+
+    test("with others selected, all of them move", () => {
+      const done = run(start, select("g", "a"), down(inside), up(beside));
+      expect(["g", "in", "a"].map((id) => placeOf(done, id)?.[0])).toEqual([60, 110, 110]);
+      expect(done.selected).toEqual(["g", "a"]);
+    });
+
+    test("a card in it that shows more than its block still moves alone", () => {
+      const at = { x: 150, y: 400 };
+      const done = run(group, down(at), up({ x: 160, y: 400 }));
+      expect(["g", "in"].map((id) => placeOf(done, id)?.[0])).toEqual([50, 110]);
+    });
+
+    test("a finger's tap selects it, and its drag moves the view", () => {
+      expect(run(start, ...click(0, { touch: true })).selected).toEqual(["g"]);
+      const dragged = run(group, down(inside, { touch: true }), up(beside));
       expect(dragged.view.x).toBe(-10);
-      expect(dragged.canvas).toBe(state.canvas);
-    }
+      expect(dragged.canvas).toBe(start.canvas);
+    });
+
+    test("Escape takes it back where it was", () => {
+      const off = run(group, down(inside), move(beside), key("escape"));
+      expect(off).toMatchObject({ selected: ["g"], gesture: { kind: "idle" } });
+      expect(off.canvas).toBe(start.canvas);
+    });
+
+    test("a click that ends what is written selects nothing else", () => {
+      const written = run(start, { type: "write", card: "a", time: 0 });
+      const ended = run(written, ...click());
+      expect(ended).toMatchObject({ writing: undefined, selected: ["a"] });
+      expect(run(ended, ...click(900)).selected).toEqual(["g"]);
+      // The group being named is selected as it is, and can be dragged at once.
+      const named = run(start, { type: "label", id: "g", time: 0 });
+      expect(run(named, ...click())).toMatchObject({ labelling: undefined, selected: ["g"] });
+      expect(placeOf(run(named, down(inside), up(beside)), "g")).toEqual([60, 300]);
+      expect(run(written, down(empty), up(empty)).selected).toEqual([]);
+    });
+
+    test("a mouse is told that it holds the group only once that is selected", () => {
+      expect(run(start, hover(inside)).pointed).toBeUndefined();
+      expect(run(group, hover(inside)).pointed?.on).toBe("inside");
+    });
+
+    test("where nothing is edited it is empty canvas, and over the size limit it does not move", () => {
+      const looked = run(start, { type: "allow", allowed: "none" });
+      expect(run(looked, ...click()).selected).toEqual([]);
+      const less = run(start, { type: "allow", allowed: "less" }, ...click());
+      expect(less.selected).toEqual(["g"]);
+      expect(run(less, down(inside), up(beside)).canvas).toBe(start.canvas);
+      expect(run(less, hover(inside)).pointed).toBeUndefined();
+    });
+
+    test("of groups in one another the innermost is selected, whichever comes first in the file", () => {
+      const outer = '{"id":"out","type":"group","x":0,"y":100,"width":500,"height":500}';
+      const inner = '{"id":"inner","type":"group","x":50,"y":150,"width":300,"height":300}';
+      for (const nodes of [`${outer},${inner}`, `${inner},${outer}`]) {
+        const nested = openAt(1, fromOk(openDocument(`{"nodes":[${nodes}],"edges":[]}`)));
+        const at = { x: 200, y: 300 };
+        expect(run(nested, down(at), up(at)).selected).toEqual(["inner"]);
+        // In the one selected, all of it is held.
+        const done = run(nested, select("out"), down(at), up({ x: 210, y: 300 }));
+        expect(["out", "inner"].map((id) => placeOf(done, id)?.[0])).toEqual([10, 60]);
+        expect(done.selected).toEqual(["out"]);
+      }
+    });
+
+    test("with cards as blocks, a drag from a card in it moves it too, and a click selects the card", () => {
+      const far = openAt(0.1);
+      expect(far.detail).toBe("blocks");
+      const onCard = { x: 15, y: 40 };
+      const to = { x: 25, y: 40 };
+      const selected = run(far, select("g"));
+      const done = run(selected, down(onCard), up(to));
+      expect(["g", "in"].map((id) => placeOf(done, id)?.[0])).toEqual([150, 200]);
+      expect(done.selected).toEqual(["g"]);
+      expect(run(selected, hover(onCard)).pointed?.on).toBe("inside");
+      expect(run(selected, down(onCard), up(onCard)).selected).toEqual(["in"]);
+      expect(run(far, down(onCard), up(to)).canvas).toBe(start.canvas);
+      // A card outside of it still moves the view.
+      expect(run(selected, down({ x: 15, y: 15 }), up({ x: 25, y: 15 })).canvas).toBe(start.canvas);
+    });
   });
 
   test("along with a selected card that is dragged, with what is in it", () => {

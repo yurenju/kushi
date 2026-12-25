@@ -76,8 +76,12 @@
     cursor: default;
   }
 
-  /* A line, or the name or the border of a group, is taken hold of too. */
-  &:is([data-pointed="edge"], [data-pointed="group"])[data-gesture="idle"] {
+  /* A line, or the name or the border of a group, is taken hold of too, and a selected group from inside of it. */
+  &:is(
+      [data-pointed="edge"],
+      [data-pointed="group"],
+      [data-pointed="inside"]
+    )[data-gesture="idle"] {
     cursor: default;
   }
 

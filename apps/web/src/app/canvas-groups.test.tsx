@@ -8,7 +8,7 @@ import { panic } from "@kushi/core/lib/result/index.ts";
 import { inChromium, mouse } from "../editor/view/testing.ts";
 import { BOARD_PATH, card, middleOf, openCanvas, pane, vaultWith } from "./canvas-testing.ts";
 import { canvasSnapshot, rectInClient, settled, toClient } from "./canvas/snapshot.ts";
-import { runInPalette, unmountApps } from "./testing.tsx";
+import { emulateTouchScreen, runInPalette, touchTap, unmountApps } from "./testing.tsx";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -105,7 +105,7 @@ describe("moving a group", () => {
     expect(card("甲").rect).toEqual({ ...before, x: before.x + 20, y: before.y + 20 });
   });
 
-  test("a click in it is still on the canvas, and a border resizes it with nothing in it moved", async () => {
+  test("a border resizes it with nothing in it moved", async () => {
     await open();
     const { x, y } = nameOf("區");
     await mouse.click(x, y);
@@ -117,9 +117,49 @@ describe("moving a group", () => {
     await settled();
     expect(group("區").rect.width).toBe(rect.width + 30);
     expect(card("甲").rect).toEqual(before);
-    const inside = toClient({ x: 160, y: 10 });
-    await mouse.click(inside.x, inside.y);
-    expect(canvasSnapshot().selected).toEqual([]);
+  });
+
+  test("a click in it selects it, and then a drag from there moves it: the cursor says so", async () => {
+    await open();
+    const at = toClient({ x: 160, y: 10 });
+    const cursor = () => getComputedStyle(pane().element()).cursor;
+    const [a, g] = [rectInClient("甲"), rectInClient("區")];
+    await mouse.move(at.x, at.y);
+    expect(cursor()).toBe("grab");
+    await mouse.click(at.x, at.y);
+    expect(canvasSnapshot().selected).toEqual(["區"]);
+    await mouse.move(at.x + 5, at.y);
+    await expect.poll(cursor).toBe("default");
+    await mouse.drag(at, { x: at.x + 20, y: at.y + 40 });
+    await settled();
+    expect([rectInClient("甲"), rectInClient("區")]).toEqual([
+      { ...a, x: a.x + 20, y: a.y + 40 },
+      { ...g, x: g.x + 20, y: g.y + 40 },
+    ]);
+  });
+
+  test("in it a double click still adds a text card, and the menu is that of the canvas", async () => {
+    await open();
+    const at = toClient({ x: 160, y: 10 });
+    await mouse.click(at.x, at.y);
+    const box = pane().element().getBoundingClientRect();
+    await userEvent.click(pane(), {
+      button: "right",
+      position: { x: at.x - box.x, y: at.y - box.y },
+    });
+    await expect.poll(() => canvasSnapshot().menu).toContain("新增文字卡片");
+    await press("{Escape}");
+    await mouse.click(at.x, at.y);
+    await mouse.click(at.x, at.y);
+    await expect.poll(() => canvasSnapshot().writing).toBeDefined();
+    expect(canvasSnapshot().labelling).toBeUndefined();
+  });
+
+  test.runIf(inChromium)("a finger's tap in it selects it", async () => {
+    await emulateTouchScreen();
+    await open();
+    await touchTap(toClient({ x: 160, y: 10 }));
+    await expect.poll(() => canvasSnapshot().selected).toEqual(["區"]);
   });
 });
 
@@ -163,6 +203,23 @@ describe("a new group", () => {
     expect(group(id).name).toBe("沒有名稱的群組");
     const { x, y } = toClient({ x: -100, y: 60 });
     expect(group(id).rect).toMatchObject({ x, y, width: 600, height: 400 });
+  });
+
+  test.each(["", "第二區"])("named 「%s」, is dragged at once from inside of it", async (name) => {
+    await open();
+    await userEvent.click(page.getByRole("button", { name: "加入", exact: true }));
+    await userEvent.click(page.getByRole("menuitem", { name: "新增群組" }));
+    await expect.poll(() => canvasSnapshot().labelling).toBeDefined();
+    await press(`${name}{Enter}`);
+    await settled();
+    const [id = ""] = canvasSnapshot().selected;
+    const { rect } = group(id);
+    const { view } = canvasSnapshot();
+    const at = { x: rect.x + rect.width - 40, y: rect.y + rect.height - 40 };
+    await mouse.drag(at, { x: at.x - 30, y: at.y - 20 });
+    await settled();
+    expect(group(id).rect).toEqual({ ...rect, x: rect.x - 30, y: rect.y - 20 });
+    expect(canvasSnapshot().view).toEqual(view);
   });
 
   test("from 「＋ 加入」 and from the command palette", async () => {

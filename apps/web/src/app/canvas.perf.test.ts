@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from "vitest";
-import type { DetailLevel } from "@kushi/core/core/canvas/index.ts";
+import { contains, type DetailLevel } from "@kushi/core/core/canvas/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { p95, SAMPLES, settle, traced, WARM_UP } from "../editor/view/performance-testing.ts";
-import { inChromium } from "../editor/view/testing.ts";
-import { AMONG_CARDS, openBigCanvas } from "./canvas-testing.ts";
+import { inChromium, mouse } from "../editor/view/testing.ts";
+import { AMONG_CARDS, bigCards, middleOf, openBigCanvas } from "./canvas-testing.ts";
 import { paneOnScreen } from "./canvas/canvas-on-screen.ts";
 import { canvasSnapshot, settled } from "./canvas/snapshot.ts";
-import { unmountApps } from "./testing.tsx";
+import { showOnComputer, unmountApps } from "./testing.tsx";
 
 // The timing gate of the big canvas (白板), over a thousand cards: at every
 // level of detail, and from one to the next, a step's p95 stays under 50ms.
@@ -34,6 +34,26 @@ const workOf = async (turn: Turn): Promise<number> => {
   const started = performance.now();
   element.dispatchEvent(event);
   // React draws it in a microtask.
+  await Promise.resolve();
+  await Promise.resolve();
+  document.body.getBoundingClientRect();
+  return performance.now() - started;
+};
+
+/** How long the main thread is busy with a move of the pointer that is down on the canvas. */
+const dragWork = async (type: string, x: number, y: number): Promise<number> => {
+  const { element } = paneOnScreen() ?? panic("no canvas is on screen");
+  const started = performance.now();
+  element.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 1,
+      buttons: type === "pointerup" ? 0 : 1,
+      clientX: x,
+      clientY: y,
+    }),
+  );
   await Promise.resolve();
   await Promise.resolve();
   document.body.getBoundingClientRect();
@@ -85,3 +105,53 @@ describe.runIf(inChromium)("on the big canvas, a step's p95 is under 50ms", () =
     expect(work).toBeLessThan(LIMIT_MS);
   });
 });
+
+describe.runIf(inChromium)(
+  "on the big canvas, a move of a drag has its p95 under the limit",
+  () => {
+    // The release writes the change into the document, once.
+    const RELEASE_LIMIT_MS = 200;
+
+    // With 175 cards most of a move is React's development build drawing all of them, a median of about 15ms.
+    const MANY_LIMIT_MS = 2 * LIMIT_MS;
+
+    test.each<[string, number, number, number]>([
+      ["one card", 0.5, 1, LIMIT_MS],
+      ["a group of 175 cards", 0.5, 175, MANY_LIMIT_MS],
+      ["a group of 175 cards, as names", 0.2, 175, MANY_LIMIT_MS],
+      ["a group of 175 cards, as blocks", 0.05, 175, MANY_LIMIT_MS],
+    ])("%s", async (_, zoom, count, limit) => {
+      // Nothing is dragged in the phone layout.
+      await showOnComputer();
+      await openBigCanvas({ ...AMONG_CARDS, zoom });
+      const { store, element } = paneOnScreen() ?? panic("no canvas is on screen");
+      const pane = element.getBoundingClientRect();
+      const chosen = bigCards("散步與城市").slice(0, count);
+      const [seen] =
+        canvasSnapshot().detail === "blocks" ? canvasSnapshot().blocks : canvasSnapshot().cards;
+      const first = seen?.id ?? panic("no card in sight");
+      const ids = count === 1 ? [first] : chosen;
+      store.send({ type: "select", ids });
+      await settled();
+      const from = middleOf(ids.find((id) => contains(pane, middleOf(id))) ?? first);
+      // The real mouse presses; only what comes of its moves is timed, on events with its pointer's id.
+      await mouse.down(from.x, from.y);
+      const run = async (moves: number) => {
+        const samples: number[] = [];
+        for (let index = 0; index < moves; index += 1) {
+          samples.push(await dragWork("pointermove", from.x + 20 + (index % 40), from.y + 10));
+          await settle();
+        }
+        return samples;
+      };
+      await run(WARM_UP);
+      expect(canvasSnapshot().drag?.ids).toHaveLength(count);
+      const samples = await traced(() => run(SAMPLES));
+      const release = await dragWork("pointerup", from.x + 30, from.y + 10);
+      await mouse.up(from.x + 30, from.y + 10);
+      expect(store.state().editing?.undos).toHaveLength(1);
+      expect(p95(samples)).toBeLessThan(limit);
+      expect(release).toBeLessThan(RELEASE_LIMIT_MS);
+    });
+  },
+);

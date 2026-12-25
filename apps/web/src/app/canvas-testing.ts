@@ -120,3 +120,9 @@ export const openBigCanvas = async (view: View, around?: Rect): Promise<void> =>
 /** The element what lies on the canvas is in. */
 export const canvasLayer = (): Element =>
   document.querySelector(".canvas-layer") ?? panic("no canvas is on screen");
+
+/** The ids of the cards in the group `name` of the big canvas. */
+export const bigCards = (name: string): readonly string[] =>
+  parsed(bigCanvas().text).nodes.flatMap((node) =>
+    node.kind === "file" && node.file.includes(`/${name}/`) ? [node.id] : [],
+  );

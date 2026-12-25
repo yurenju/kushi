@@ -4,10 +4,20 @@
 // that place. A count is the same on any machine, so there is no limit to
 // tune, only equality (as in editor.dom-changes.test.ts). How long it takes
 // is for canvas.perf.test.ts.
-import { afterEach, expect, test } from "vitest";
-import type { Rect } from "@kushi/core/core/canvas/index.ts";
+import { afterEach, describe, expect, test } from "vitest";
+import { userEvent } from "vitest/browser";
+import { distance, type Rect } from "@kushi/core/core/canvas/index.ts";
+import { panic } from "@kushi/core/lib/result/index.ts";
 import { mouse } from "../editor/view/testing.ts";
-import { AMONG_CARDS, canvasLayer, openBigCanvas } from "./canvas-testing.ts";
+import {
+  AMONG_CARDS,
+  bigCards,
+  canvasLayer,
+  middleOf,
+  middleOfRect,
+  openBigCanvas,
+} from "./canvas-testing.ts";
+import { paneOnScreen } from "./canvas/canvas-on-screen.ts";
 import { canvasSnapshot, settled } from "./canvas/snapshot.ts";
 import { unmountApps } from "./testing.tsx";
 
@@ -23,9 +33,8 @@ const nameOf = (node: Node): string | undefined => {
   return undefined;
 };
 
-/** The cards, groups and edges a turn of the wheel added, removed or changed, and at which level it ended. */
-const changesOf = async (dx: number, dy: number, keys: ["Control"] | []) => {
-  const { view, pane } = canvasSnapshot();
+/** The cards, groups and edges that `act` added, removed or changed. */
+const changesIn = async (act: () => Promise<void>) => {
   const changes: string[] = [];
   const take = (records: readonly MutationRecord[]) => {
     for (const { type, target, addedNodes, removedNodes, attributeName } of records) {
@@ -39,12 +48,21 @@ const changesOf = async (dx: number, dy: number, keys: ["Control"] | []) => {
   };
   const observer = new MutationObserver(take);
   observer.observe(canvasLayer(), { subtree: true, childList: true, attributes: true });
-  await mouse.wheel(pane.x + pane.width / 2, pane.y + pane.height / 2, dx, dy, keys);
-  await expect.poll(() => canvasSnapshot().view).not.toEqual(view);
+  await act();
   await settled();
   take(observer.takeRecords());
   observer.disconnect();
-  return { changes: changes.toSorted(), detail: canvasSnapshot().detail };
+  return changes.toSorted();
+};
+
+/** What a turn of the wheel changed, and at which level it ended. */
+const changesOf = async (dx: number, dy: number, keys: ["Control"] | []) => {
+  const { view, pane } = canvasSnapshot();
+  const changes = await changesIn(async () => {
+    await mouse.wheel(pane.x + pane.width / 2, pane.y + pane.height / 2, dx, dy, keys);
+    await expect.poll(() => canvasSnapshot().view).not.toEqual(view);
+  });
+  return { changes, detail: canvasSnapshot().detail };
 };
 
 const inBoth = async (zoom: number, step: [number, number, ["Control"] | []]) => {
@@ -96,4 +114,71 @@ test("moving over blocks adds and removes nothing", async () => {
   expect(canvasSnapshot().blocks.length).toBeGreaterThan(100);
   const { changes } = await changesOf(100, 0, []);
   expect(changes.filter((change) => change.includes("ed card "))).toEqual([]);
+});
+
+describe("dragging on the big canvas", () => {
+  /** A card all in sight, near the middle. */
+  const inSight = (): string => {
+    const { cards, pane } = canvasSnapshot();
+    const middle = { x: pane.x + pane.width / 2, y: pane.y + pane.height / 2 };
+    const [nearest] = cards.toSorted(
+      (a, b) => distance(middleOfRect(a.rect), middle) - distance(middleOfRect(b.rect), middle),
+    );
+    return nearest?.id ?? panic("no card in sight");
+  };
+  /** The cards, and the edges at them, `changes` tell of. */
+  const cardsIn = (changes: readonly string[]) =>
+    new Set(changes.filter((change) => change.includes(" card ")));
+
+  /** The lines drawn, and whether each goes to the card `id`. */
+  const linesAt = (id: string) =>
+    Array.from(canvasLayer().querySelectorAll<SVGElement>("[data-edge]"), (edge) => ({
+      edge: edge.dataset["edge"] ?? "",
+      atIt: edge.dataset["from"] === id || edge.dataset["to"] === id,
+      line: edge.querySelector("path")?.getAttribute("d"),
+    }));
+
+  test("one card changes nothing of any other, on the way and once let go", async () => {
+    await openBigCanvas({ ...AMONG_CARDS, zoom: 0.5 });
+    const id = inSight();
+    const before = new Map(linesAt(id).map(({ edge, line }) => [edge, line]));
+    const { x, y } = middleOf(id);
+    const onWay = await changesIn(async () => {
+      await mouse.down(x, y);
+      await mouse.move(x + 40, y + 30, 10);
+      await expect.poll(() => canvasSnapshot().gesture).toBe("moving");
+    });
+    expect([...cardsIn(onWay)]).toEqual([`changed card ${id}`]);
+    // Only the lines to it follow it.
+    for (const { edge, atIt, line } of linesAt(id)) {
+      expect(line !== before.get(edge)).toBe(atIt);
+    }
+    const letGo = await changesIn(async () => {
+      await mouse.up(x + 40, y + 30);
+      await expect.poll(() => canvasSnapshot().canUndo).toBe(true);
+    });
+    expect([...cardsIn(letGo)]).toEqual([`changed card ${id}`]);
+    const undone = await changesIn(async () => {
+      await userEvent.keyboard("{Control>}z{/Control}");
+      await expect.poll(() => canvasSnapshot().canUndo).toBe(false);
+    });
+    expect([...cardsIn(undone)]).toEqual([`changed card ${id}`]);
+  });
+
+  test("a group's worth of cards changes only those of them that are drawn", async () => {
+    await openBigCanvas({ ...AMONG_CARDS, zoom: 0.5 });
+    const chosen = bigCards("散步與城市");
+    paneOnScreen()?.store.send({ type: "select", ids: chosen });
+    await settled();
+    const drawn = document.querySelectorAll("[data-card]").length;
+    const { x, y } = middleOf(inSight());
+    const changes = await changesIn(async () => {
+      await mouse.down(x, y);
+      await mouse.move(x + 20, y + 10, 5);
+      await expect.poll(() => canvasSnapshot().gesture).toBe("moving");
+    });
+    await mouse.up(x + 20, y + 10);
+    expect(cardsIn(changes).size).toBeGreaterThan(5);
+    expect(cardsIn(changes).size).toBeLessThanOrEqual(drawn + 5);
+  });
 });

@@ -7,6 +7,8 @@ import { MenuList } from "../shell/menu-list.tsx";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
 import type { EditOf, TaskStore } from "./task-store.ts";
 import "../styles/tasks.css";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 type Finished = Exclude<TaskStatus, "open">;
 
@@ -90,9 +92,9 @@ type QuestionProps = {
 };
 
 const titleOf = ({ title, status }: StatusQuestion) =>
-  `${status === "done" ? "完成" : "取消"}「${title}」？`;
+  t(status === "done" ? tasksMessages.finishQuestion : tasksMessages.cancelQuestion, { title });
 
-const textOf = ({ open }: StatusQuestion) => `底下還有 ${open} 個未完成的任務。`;
+const textOf = ({ open }: StatusQuestion) => t(tasksMessages.openBelow, { count: open });
 
 /** The answers, the one that changes the least first. */
 const answersTo = ({
@@ -103,13 +105,13 @@ const answersTo = ({
 }[] =>
   status === "done"
     ? [
-        { label: "只完成這一個", below: undefined },
-        { label: "一起取消", below: "cancelled" },
-        { label: "一起完成", below: "done" },
+        { label: t(tasksMessages.finishOnlyThis), below: undefined },
+        { label: t(tasksMessages.finishCancelsBelow), below: "cancelled" },
+        { label: t(tasksMessages.finishAll), below: "done" },
       ]
     : [
-        { label: "只取消這一個", below: undefined },
-        { label: "一起取消", below: "cancelled" },
+        { label: t(tasksMessages.cancelOnlyThis), below: undefined },
+        { label: t(tasksMessages.cancelAll), below: "cancelled" },
       ];
 
 /** The question as a Dialog (docs/design-system.md). Esc or a click outside changes nothing. */

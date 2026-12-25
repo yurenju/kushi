@@ -2,21 +2,23 @@ import type { ReactNode } from "react";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { unreachable } from "@kushi/core/lib/result/index.ts";
 import type { FolderState } from "./linked-folders.ts";
-import { UNLINK_FOLDER } from "./use-link-folder.tsx";
 import "../styles/tasks.css";
+import { mainNoteName } from "@kushi/core/core/tasks/index.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { taskFoldersMessages } from "./task-folders.messages.ts";
 
 const textOf = (state: FolderState): string => {
   switch (state._tag) {
     case "Opens":
-      return "說明在主筆記裡。";
+      return t(taskFoldersMessages.inMainNote);
     case "Taken":
-      return `「${state.folder}」已經是「${state.first.title}」的目錄，一個目錄只能連結一個任務。`;
+      return t(taskFoldersMessages.takenBy, { folder: state.folder, title: state.first.title });
     case "NotKnown":
-      return `連結的目錄是「${state.folder}」，筆記庫還沒列完，現在打不開主筆記。`;
+      return t(taskFoldersMessages.notListedYet, { folder: state.folder });
     case "NoFolder":
-      return `找不到「${state.folder}」`;
+      return t(taskFoldersMessages.folderNotFound, { folder: state.folder });
     case "NoMainNote":
-      return `「${state.folder}」裡找不到 README.md`;
+      return t(taskFoldersMessages.noMainNote, { folder: state.folder, file: mainNoteName });
     default:
       return unreachable(state);
   }
@@ -41,22 +43,22 @@ export const FolderNotice = (props: {
       <div className="folder-notice-actions">
         {state._tag === "Opens" && (
           <button type="button" className="button" onClick={() => props.onOpen(state.mainNote)}>
-            打開主筆記
+            {t(taskFoldersMessages.openMainNote)}
           </button>
         )}
         {state._tag === "NoMainNote" && onLink !== undefined && (
           <button type="button" className="button" onClick={() => onLink(state.folder)}>
-            建立或挑一篇…
+            {t(taskFoldersMessages.makeOrChoose)}
           </button>
         )}
         {state._tag !== "Opens" && state._tag !== "NotKnown" && onLink !== undefined && (
           <button type="button" className="button" onClick={() => onLink()}>
-            重新選擇…
+            {t(taskFoldersMessages.chooseAgain)}
           </button>
         )}
         {onLink !== undefined && (
           <button type="button" className="button" onClick={props.onUnlink}>
-            {UNLINK_FOLDER}
+            {t(taskFoldersMessages.unlink)}
           </button>
         )}
       </div>

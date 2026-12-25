@@ -23,6 +23,8 @@ import type { NoteNameHandle } from "./note-name.tsx";
 import { useRecentNotes } from "./recent-notes.ts";
 import { useSaving } from "./saving-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { dailyNotesMessages } from "./daily-notes.messages.ts";
 
 /** Resolves with `work`, or as soon as the page is put away. */
 const untilHidden = async (work: Promise<unknown>): Promise<void> => {
@@ -164,8 +166,8 @@ export const DayPage = (props: {
         _tag: "Nowhere",
         why:
           missing === undefined
-            ? "還沒選放每日筆記的目錄。"
-            : `找不到放每日筆記的目錄「${missing}」。`,
+            ? t(dailyNotesMessages.noFolderChosen)
+            : t(dailyNotesMessages.folderNotFound, { folder: missing }),
       }),
       SettingsOff: ({ off }) => ({ _tag: "Nowhere", why: offReason(off) }),
       NotKnown: () => ({ _tag: "Nowhere", why: undefined }),

@@ -1,6 +1,6 @@
 import { type MouseEvent, type ToggleEvent, useId, useLayoutEffect, useRef } from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
-import { type Day, dayAway, fullDay } from "@kushi/core/core/tasks/index.ts";
+import { type Day, dayAway } from "@kushi/core/core/tasks/index.ts";
 import { BackIcon, CalendarIcon, ChevronRightIcon } from "../icons.tsx";
 import { BottomSheet } from "../shell/bottom-sheet.tsx";
 import { usePopover } from "../shell/use-popover.ts";
@@ -8,6 +8,10 @@ import { useSheetButton } from "../shell/use-sheet-button.ts";
 import { useToday } from "../tasks/use-today.ts";
 import { Calendar, dayToFocus } from "./calendar.tsx";
 import { DayLink, useOpenDay } from "./day-link.tsx";
+import { t } from "../../lib/i18n/index.ts";
+import { dateInFull } from "../days/day-text.ts";
+import { daysMessages } from "../days/days.messages.ts";
+import { dailyNotesMessages } from "./daily-notes.messages.ts";
 
 type Control = "before" | "today" | "after" | "calendar";
 
@@ -57,8 +61,10 @@ export const DayNav = (props: { readonly day: Day; readonly clock: Clock }) => {
       <DayLink
         day={to}
         className="day-nav-button"
-        aria-label={on === "before" ? "前一天" : "後一天"}
-        title={fullDay(to)}
+        aria-label={t(
+          on === "before" ? dailyNotesMessages.previousDay : dailyNotesMessages.nextDay,
+        )}
+        title={dateInFull(to)}
         data-control={on}
         onClick={(event) => goingTo(to, on, opensByKey(event))}
       >
@@ -71,7 +77,7 @@ export const DayNav = (props: { readonly day: Day; readonly clock: Clock }) => {
     <nav
       ref={nav}
       className="day-nav"
-      aria-label="換日期"
+      aria-label={t(dailyNotesMessages.changeDay)}
       onPointerDown={() => {
         isPressed.current = true;
       }}
@@ -86,7 +92,7 @@ export const DayNav = (props: { readonly day: Day; readonly clock: Clock }) => {
         data-control="today"
         onClick={(event) => goingTo(today, "today", opensByKey(event))}
       >
-        今天
+        {t(daysMessages.today)}
       </DayLink>
       {neighbour("after")}
       <CalendarButton
@@ -141,7 +147,7 @@ const CalendarButton = (props: {
         ref={button}
         type="button"
         className="day-nav-button"
-        aria-label="選日期"
+        aria-label={t(dailyNotesMessages.chooseDate)}
         data-control="calendar"
         {...(inSheet ? sheetButtonProps : popoverButtonProps)}
       >
@@ -151,7 +157,7 @@ const CalendarButton = (props: {
         sheetOpen && (
           <BottomSheet
             {...sheetProps}
-            label="選日期"
+            label={t(dailyNotesMessages.chooseDate)}
             focusOn={() => dayToFocus(document.querySelector("dialog[open] .calendar"))}
           >
             {calendar}
@@ -163,7 +169,7 @@ const CalendarButton = (props: {
           ref={popoverRef}
           popover="auto"
           role="dialog"
-          aria-label="選日期"
+          aria-label={t(dailyNotesMessages.chooseDate)}
           className="menu calendar-popover"
           onBeforeToggle={(event: ToggleEvent) => {
             if (event.newState !== "open") return;

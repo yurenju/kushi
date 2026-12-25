@@ -18,6 +18,9 @@ import { taskTitleId, TitleBox, type TitleBoxHandle } from "./task-title.tsx";
 import { TasksOffNotice } from "./tasks-off-notice.tsx";
 import { useTaskList } from "./use-task-list.tsx";
 import "../styles/tasks.css";
+import { t } from "../../lib/i18n/index.ts";
+import { taskFoldersMessages } from "./task-folders.messages.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 type MainNoteTopProps = {
   /** The ID of the task whose main note it is. */
@@ -50,11 +53,14 @@ export const MainNoteTop = (props: MainNoteTopProps) => {
   return (
     <div className="daily-tasks main-note-top">
       <Head {...props} task={task} list={list} />
-      <section className="task-group" aria-label="子任務">
+      <section className="task-group" aria-label={t(tasksMessages.subtasks)}>
         {below.length > 0 && (
           <header className="task-group-head">
-            <h2 className="task-group-name">子任務</h2>
-            <span className="task-group-count" aria-label={`${openCount(below)} 個未完成`}>
+            <h2 className="task-group-name">{t(tasksMessages.subtasks)}</h2>
+            <span
+              className="task-group-count"
+              aria-label={t(tasksMessages.openSubtasks, { count: openCount(below) })}
+            >
               {openCount(below)}
             </span>
           </header>
@@ -63,12 +69,12 @@ export const MainNoteTop = (props: MainNoteTopProps) => {
       </section>
       {off !== undefined && <TasksOffNotice off={off} onRetry={() => void store.read()} />}
       {task.description !== "" && (
-        <section className="stray-description" aria-label="任務裡的說明">
-          <p className="stray-description-why">任務裡又有了說明，還不在主筆記裡：</p>
+        <section className="stray-description" aria-label={t(taskFoldersMessages.strayLabel)}>
+          <p className="stray-description-why">{t(taskFoldersMessages.strayWhy)}</p>
           <p className="stray-description-text">{task.description}</p>
           {editable && (
             <button type="button" className="button" onClick={() => void moveIn(task, props.path)}>
-              搬進主筆記
+              {t(taskFoldersMessages.moveIn)}
             </button>
           )}
         </section>
@@ -137,7 +143,7 @@ const Head = (props: MainNoteTopProps & { readonly task: Task; readonly list: Ta
               type="button"
               id={taskTitleId(task.id)}
               className="main-note-title"
-              title="修改標題"
+              title={t(tasksMessages.editTitle)}
               onClick={edit}
             >
               {task.title}

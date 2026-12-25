@@ -1,4 +1,6 @@
 import { checkboxOf, type NoteText, taskIdOfLine } from "@kushi/core/editor/core/index.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { taskTagsMessages } from "./task-tags.messages.ts";
 
 /**
  * What the editor draws after a checkbox's text (ListBlock in
@@ -61,13 +63,14 @@ export const showTaskTags = (
     const said = id === undefined ? undefined : tagOf(id);
     const tag = drawn ?? createTag();
     setAttribute(tag, "data-text", said?.text);
+    setAttribute(tag, "data-offer", said === undefined ? t(taskTagsMessages.offer) : undefined);
     setAttribute(tag, "data-tone", said?.tone);
     setAttribute(
       tag,
       "aria-label",
       said === undefined
-        ? `把「${checkbox.title}」變成任務`
-        : `${said.text}，「${checkbox.title}」的日期`,
+        ? t(taskTagsMessages.offerLabel, { title: checkbox.title })
+        : t(taskTagsMessages.dateLabel, { day: said.text, title: checkbox.title }),
     );
     if (drawn === undefined) element.append(tag);
   }

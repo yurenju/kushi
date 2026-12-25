@@ -1,8 +1,11 @@
 import { type ReactNode, useId, useRef, useState } from "react";
-import { type Day, monthAndDay, quickDays } from "@kushi/core/core/tasks/index.ts";
+import { type Day, quickDays } from "@kushi/core/core/tasks/index.ts";
 import { MenuList, type MenuListItem } from "../shell/menu-list.tsx";
 import { useMenuButton } from "../shell/use-menu-button.ts";
 import { DayField } from "./day-field.tsx";
+import { monthAndDay, quickDayName } from "../days/day-text.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 /** What a choice of day needs to know, wherever it is shown. */
 type DayChoiceProps = {
@@ -48,14 +51,18 @@ export const DayChoice = (
   const groups: readonly (readonly DayMenuItem[])[] = [
     [
       ...quickDays(today).map((quick) => ({
-        label: quick.name,
+        label: quickDayName(quick.name),
         value: monthAndDay(quick.day),
         off,
         run: () => onChoose(quick.day),
       })),
-      { label: "選日期…", off, run: () => setPicking({ withCalendar: byPointer.current }) },
+      {
+        label: t(tasksMessages.chooseDate),
+        off,
+        run: () => setPicking({ withCalendar: byPointer.current }),
+      },
     ],
-    [{ label: "不排日期", off, run: () => onChoose(null) }],
+    [{ label: t(tasksMessages.noDate), off, run: () => onChoose(null) }],
     more,
   ];
   return (

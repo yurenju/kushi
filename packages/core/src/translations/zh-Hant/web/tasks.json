@@ -1,0 +1,368 @@
+{
+  "title": {
+    "from": "Tasks",
+    "text": "任務"
+  },
+  "laterGroup": {
+    "from": "Later",
+    "text": "之後"
+  },
+  "undatedGroup": {
+    "from": "No date",
+    "text": "沒排日期"
+  },
+  "finishedGroup": {
+    "from": "Finished",
+    "text": "已完成"
+  },
+  "groupLabel": {
+    "from": {
+      "one": "{name}, {count} not done",
+      "other": "{name}, {count} not done"
+    },
+    "text": {
+      "other": "{name}，{count} 個未完成"
+    }
+  },
+  "separator": {
+    "from": ", ",
+    "text": "，"
+  },
+  "openStatus": {
+    "from": "Not done",
+    "text": "未完成"
+  },
+  "doneStatus": {
+    "from": "Done",
+    "text": "已完成"
+  },
+  "cancelledStatus": {
+    "from": "Cancelled",
+    "text": "已取消"
+  },
+  "cancelledTask": {
+    "from": "{title}, cancelled",
+    "text": "{title}，已取消"
+  },
+  "doneOn": {
+    "from": "Done {date}",
+    "text": "{date} 完成"
+  },
+  "cancelledOn": {
+    "from": "Cancelled {date}",
+    "text": "{date} 取消"
+  },
+  "doneToday": {
+    "from": "Done today",
+    "text": "今天完成"
+  },
+  "cancelledToday": {
+    "from": "Cancelled today",
+    "text": "今天取消"
+  },
+  "addTask": {
+    "from": "Add task",
+    "text": "新增任務"
+  },
+  "add": {
+    "from": "Add",
+    "text": "新增"
+  },
+  "enterAdds": {
+    "from": "Enter to add",
+    "text": "Enter 新增"
+  },
+  "addSubtask": {
+    "from": "Add subtask",
+    "text": "新增子任務"
+  },
+  "setDate": {
+    "from": "Set a date",
+    "text": "排日期"
+  },
+  "setDateOf": {
+    "from": "Set a date for “{title}”",
+    "text": "排日期，「{title}」的日期"
+  },
+  "dateOf": {
+    "from": "{day}, date of “{title}”",
+    "text": "{day}，「{title}」的日期"
+  },
+  "draftDate": {
+    "from": "Date: {day}",
+    "text": "日期：{day}"
+  },
+  "chooseDate": {
+    "from": "Choose a date…",
+    "text": "選日期…"
+  },
+  "chooseDateDialog": {
+    "from": "Choose a date",
+    "text": "選日期"
+  },
+  "noDate": {
+    "from": "No date",
+    "text": "不排日期"
+  },
+  "dateField": {
+    "from": "Date",
+    "text": "日期"
+  },
+  "setThisDay": {
+    "from": "Set date",
+    "text": "排到這天"
+  },
+  "menuOf": {
+    "from": "Menu for this task",
+    "text": "這個任務的選單"
+  },
+  "actionsOf": {
+    "from": "Actions for this task",
+    "text": "這個任務的動作"
+  },
+  "reopen": {
+    "from": "Mark as not done",
+    "text": "改回未完成"
+  },
+  "markCancelled": {
+    "from": "Mark as cancelled",
+    "text": "標成已取消"
+  },
+  "moveUnder": {
+    "from": "Move under…",
+    "text": "移到…底下"
+  },
+  "delete": {
+    "from": "Delete",
+    "text": "刪除"
+  },
+  "editTask": {
+    "from": "Edit task",
+    "text": "編輯任務"
+  },
+  "backTo": {
+    "from": "Back to “{title}”",
+    "text": "退回「{title}」"
+  },
+  "titleBox": {
+    "from": "Task title",
+    "text": "任務的標題"
+  },
+  "description": {
+    "from": "Description",
+    "text": "說明"
+  },
+  "addDescription": {
+    "from": "Add a description",
+    "text": "加上說明"
+  },
+  "noDescription": {
+    "from": "No description",
+    "text": "沒有說明"
+  },
+  "hasDescription": {
+    "from": "has a description",
+    "text": "有說明"
+  },
+  "hasFolder": {
+    "from": "has a linked folder",
+    "text": "有連結目錄"
+  },
+  "opensMainNote": {
+    "from": "open main note",
+    "text": "打開主筆記"
+  },
+  "editTitle": {
+    "from": "Edit title",
+    "text": "修改標題"
+  },
+  "editsTitle": {
+    "from": "edit title",
+    "text": "修改標題"
+  },
+  "readsDescription": {
+    "from": "read description",
+    "text": "看說明"
+  },
+  "subtasks": {
+    "from": "Subtasks",
+    "text": "子任務"
+  },
+  "openSubtasks": {
+    "from": {
+      "one": "{count} not done",
+      "other": "{count} not done"
+    },
+    "text": {
+      "other": "{count} 個未完成"
+    }
+  },
+  "subtasksOf": {
+    "from": "Subtasks of “{title}”",
+    "text": "「{title}」的子任務"
+  },
+  "finishedSubtasks": {
+    "from": {
+      "one": "Finished {count}",
+      "other": "Finished {count}"
+    },
+    "text": {
+      "other": "已完成 {count}"
+    }
+  },
+  "finishedSubtasksOf": {
+    "from": "Finished subtasks of “{title}”",
+    "text": "「{title}」已完成的子任務"
+  },
+  "progress": {
+    "from": "{done}/{all}",
+    "text": "{done}／{all}"
+  },
+  "progressLabel": {
+    "from": {
+      "one": "{count} subtask, {done} done",
+      "other": "{count} subtasks, {done} done"
+    },
+    "text": {
+      "other": "{count} 個子任務，完成 {done} 個"
+    }
+  },
+  "belongsTo": {
+    "from": "Under “{path}”, open",
+    "text": "屬於「{path}」，打開"
+  },
+  "finishQuestion": {
+    "from": "Finish “{title}”?",
+    "text": "完成「{title}」？"
+  },
+  "cancelQuestion": {
+    "from": "Cancel “{title}”?",
+    "text": "取消「{title}」？"
+  },
+  "openBelow": {
+    "from": {
+      "one": "It has {count} unfinished subtask.",
+      "other": "It has {count} unfinished subtasks."
+    },
+    "text": {
+      "other": "底下還有 {count} 個未完成的任務。"
+    }
+  },
+  "finishOnlyThis": {
+    "from": "Finish only this one",
+    "text": "只完成這一個"
+  },
+  "finishCancelsBelow": {
+    "from": "Cancel its subtasks",
+    "text": "一起取消"
+  },
+  "finishAll": {
+    "from": "Finish them all",
+    "text": "一起完成"
+  },
+  "cancelOnlyThis": {
+    "from": "Cancel only this one",
+    "text": "只取消這一個"
+  },
+  "cancelAll": {
+    "from": "Cancel them all",
+    "text": "一起取消"
+  },
+  "moveTitle": {
+    "from": "Move “{title}” under…",
+    "text": "把「{title}」移到…底下"
+  },
+  "moveFilter": {
+    "from": "Filter by task title",
+    "text": "輸入任務標題篩選"
+  },
+  "underNone": {
+    "from": "Not under any task",
+    "text": "不放在任何任務底下"
+  },
+  "currentPlace": {
+    "from": "Current",
+    "text": "目前的"
+  },
+  "move": {
+    "from": "Move",
+    "text": "移動"
+  },
+  "movedOut": {
+    "from": "Moved “{title}” out. It’s no longer under any task",
+    "text": "已把「{title}」拿出來，不放在任何任務底下"
+  },
+  "movedUnder": {
+    "from": "Moved “{title}” under “{parent}”",
+    "text": "已把「{title}」移到「{parent}」底下"
+  },
+  "undo": {
+    "from": "Undo",
+    "text": "復原"
+  },
+  "notUndone": {
+    "from": "“{title}” wasn’t restored. Tasks can’t be changed right now.",
+    "text": "「{title}」沒有復原，任務現在不能修改。"
+  },
+  "deleted": {
+    "from": "Deleted “{title}”",
+    "text": "已刪除「{title}」"
+  },
+  "deletedWithBelow": {
+    "from": {
+      "one": "Deleted “{title}” and {count} subtask",
+      "other": "Deleted “{title}” and {count} subtasks"
+    },
+    "text": {
+      "other": "已刪除「{title}」和底下 {count} 個任務"
+    }
+  },
+  "backWithoutFolder": {
+    "from": "“{title}” is back, but without its folder: “{folder}” is linked to “{other}” now.",
+    "text": "「{title}」復原了，但「{folder}」已經連結「{other}」，所以沒有連結目錄。"
+  },
+  "undatedTag": {
+    "from": "No date",
+    "text": "沒排日期"
+  },
+  "makeTask": {
+    "from": "Make “{title}” a task",
+    "text": "把「{title}」變成任務"
+  },
+  "dateMenuOf": {
+    "from": "Date of “{title}”",
+    "text": "「{title}」的日期"
+  },
+  "backToCheckbox": {
+    "from": "Turn back into a checkbox",
+    "text": "變回勾選框"
+  },
+  "reading": {
+    "from": "Loading tasks…",
+    "text": "正在讀取任務…"
+  },
+  "notRead": {
+    "from": "Can’t load the tasks.",
+    "text": "沒辦法讀取任務。"
+  },
+  "newerUnreadable": {
+    "from": "The tasks here were saved by a newer version of Kushi, which this version can’t read. Update Kushi to use them.",
+    "text": "這裡的任務是較新版本的 Kushi 存的，這個版本讀不懂。更新 Kushi 之後就能用。"
+  },
+  "newerReadOnly": {
+    "from": "The tasks here were saved by a newer version of Kushi and can only be viewed for now. Update Kushi to change them.",
+    "text": "這裡的任務是較新版本的 Kushi 存的，現在只能看。更新 Kushi 之後就能修改。"
+  },
+  "notSaved": {
+    "from": "The changes to your tasks weren’t saved.",
+    "text": "任務的修改沒有存進去。"
+  },
+  "discard": {
+    "from": "Discard changes",
+    "text": "放棄修改"
+  },
+  "keptInCopy": {
+    "from": "The tasks file was changed elsewhere, and tasks can’t be changed now. The tasks from here were saved as “{copy}”.",
+    "text": "任務檔案在別的地方被改過，現在不能修改。這裡的任務另存成「{copy}」。"
+  }
+}

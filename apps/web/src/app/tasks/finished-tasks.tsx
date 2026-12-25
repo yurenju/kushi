@@ -1,13 +1,10 @@
 import { useId } from "react";
-import {
-  type Day,
-  dayLabel,
-  localDay,
-  statusSince,
-  type Task,
-} from "@kushi/core/core/tasks/index.ts";
+import { type Day, localDay, statusSince, type Task } from "@kushi/core/core/tasks/index.ts";
 import { ChevronRightIcon } from "../icons.tsx";
 import { type TaskListProps, TaskRow } from "./task-row.tsx";
+import { dateLabel } from "../days/day-text.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 /** 已完成, at the end of the task page: the done and cancelled tasks, closed until it is opened. */
 export const FinishedTasks = (
@@ -21,7 +18,7 @@ export const FinishedTasks = (
   const listId = useId();
   if (tasks.length === 0) return null;
   return (
-    <section className="task-group finished-tasks" aria-label="已完成">
+    <section className="task-group finished-tasks" aria-label={t(tasksMessages.finishedGroup)}>
       <h2 className="task-group-name">
         <button
           type="button"
@@ -31,7 +28,7 @@ export const FinishedTasks = (
           onClick={() => onOpen(!open)}
         >
           <ChevronRightIcon />
-          已完成
+          {t(tasksMessages.finishedGroup)}
         </button>
       </h2>
       {open && (
@@ -54,13 +51,14 @@ export const FinishedTasks = (
 export const FinishedDay = (props: { readonly task: Task; readonly today: Day }) => {
   const { task, today } = props;
   const day = localDay(statusSince(task));
-  const label = dayLabel(day, today, task.status);
+  const isCancelled = task.status === "cancelled";
   return (
     <time className="task-finished-day" dateTime={day}>
-      {label}
-      {/* A space between a number and a word, none between two words: 12/22 取消, 今天取消. */}
-      {/\d$/.test(label) && " "}
-      {task.status === "cancelled" ? "取消" : "完成"}
+      {day === today
+        ? t(isCancelled ? tasksMessages.cancelledToday : tasksMessages.doneToday)
+        : t(isCancelled ? tasksMessages.cancelledOn : tasksMessages.doneOn, {
+            date: dateLabel(day, today),
+          })}
     </time>
   );
 };

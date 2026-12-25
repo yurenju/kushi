@@ -6,6 +6,9 @@ import { useNotices } from "../notice/notices.ts";
 import { useSettingsShown } from "../settings/vault-settings.ts";
 import { useVault } from "./vault-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
+import { dailyNotesMessages } from "./daily-notes.messages.ts";
 
 /** What came of reading the note at `path` as the template. */
 type TemplateRead = {
@@ -76,10 +79,12 @@ export const useDailyNoteTemplate = (
     notices.show({
       key: NOT_READ,
       tone: "warn",
-      text: `${missing ? "找不到" : "讀不到"}範本「${withoutNoteExtension(problem.path)}」，這篇從空白開始。`,
+      text: t(missing ? dailyNotesMessages.templateNotFound : dailyNotesMessages.templateNotRead, {
+        template: withoutNoteExtension(problem.path),
+      }),
       actions: [
-        ...(missing ? [] : [{ label: "再試一次", run: again }]),
-        { label: "關閉", run: () => notices.dismiss(NOT_READ) },
+        ...(missing ? [] : [{ label: t(commonMessages.tryAgain), run: again }]),
+        { label: t(commonMessages.close), run: () => notices.dismiss(NOT_READ) },
       ],
     });
     return () => notices.dismiss(NOT_READ);

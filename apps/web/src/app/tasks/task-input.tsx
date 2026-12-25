@@ -1,9 +1,12 @@
 import { type KeyboardEvent, useLayoutEffect, useRef } from "react";
-import { type Day, dayLabel } from "@kushi/core/core/tasks/index.ts";
+import type { Day } from "@kushi/core/core/tasks/index.ts";
 import { CalendarIcon, PlusIcon } from "../icons.tsx";
 import { useComposition } from "../shell/composition.ts";
 import { DayButton } from "./day-choice.tsx";
 import type { TaskDraft } from "./new-task.tsx";
+import { dayLabel } from "../days/day-text.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 /**
  * The box a new task is typed into: Enter adds it and empties the box, which
@@ -31,15 +34,15 @@ export const TaskInput = (props: {
   useLayoutEffect(() => {
     if (takesFocus) input.current?.focus();
   }, [takesFocus]);
-  const dayText = day === null ? "排日期" : dayLabel(day, props.today, "open");
+  const dayText = day === null ? t(tasksMessages.setDate) : dayLabel(day, props.today, "open");
   return (
     <div className="task-input">
       <PlusIcon />
       <input
         ref={input}
         type="text"
-        aria-label="新增任務"
-        placeholder="新增任務"
+        aria-label={t(tasksMessages.addTask)}
+        placeholder={t(tasksMessages.addTask)}
         autoComplete="off"
         enterKeyHint="done"
         value={title}
@@ -49,7 +52,7 @@ export const TaskInput = (props: {
       />
       <DayButton
         className="task-input-date"
-        label={day === null ? dayText : `日期：${dayText}`}
+        label={day === null ? dayText : t(tasksMessages.draftDate, { day: dayText })}
         today={props.today}
         day={day}
         onChoose={(chosen) => {

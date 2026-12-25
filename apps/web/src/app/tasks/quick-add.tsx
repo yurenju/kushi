@@ -11,6 +11,8 @@ import { useTaskStore } from "./task-store.ts";
 import { useToday } from "./use-today.ts";
 import "../styles/tasks.css";
 import "../styles/quick-add.css";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 /**
  * 快速新增 (Quick Add in docs/design-system.md): a box over whatever is on
@@ -34,7 +36,12 @@ export const QuickAdd = (props: {
   useEffect(() => void store.read(), [store]);
 
   return (
-    <dialog className="dialog quick-add" aria-label="新增任務" {...COMES_BACK} {...dialogProps}>
+    <dialog
+      className="dialog quick-add"
+      aria-label={t(tasksMessages.addTask)}
+      {...COMES_BACK}
+      {...dialogProps}
+    >
       <NewTaskForm
         {...{ box, draft, close }}
         onDraft={setDraft}
@@ -51,7 +58,7 @@ export const QuickAdd = (props: {
             >
               <OtherDay today={today} day={day} onChoose={choose} />
             </DayChips>
-            <span className="quick-add-hint">Enter 新增</span>
+            <span className="quick-add-hint">{t(tasksMessages.enterAdds)}</span>
           </div>
         )}
       </NewTaskForm>
@@ -89,7 +96,7 @@ const OtherDay = (props: {
         ref={popoverRef}
         popover="auto"
         role="dialog"
-        aria-label="選日期"
+        aria-label={t(tasksMessages.chooseDateDialog)}
         className="menu quick-add-other-day"
         // Once it is on screen: the field takes the focus as it appears.
         onToggle={(event: ToggleEvent<HTMLDivElement>) => setOpen(event.newState === "open")}

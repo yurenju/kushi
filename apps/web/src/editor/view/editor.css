@@ -594,7 +594,7 @@
   white-space: nowrap;
   cursor: pointer;
   visibility: hidden;
-  content: "＋ 變成任務";
+  content: attr(data-offer);
   position-anchor: --kushi-task-tag;
   position-area: center inline-end;
   position-try-fallbacks: --kushi-below-text;

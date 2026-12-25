@@ -4,6 +4,8 @@ import { BottomSheet } from "../shell/bottom-sheet.tsx";
 import { SheetDays } from "./day-chips.tsx";
 import { NewTaskForm } from "./new-task-form.tsx";
 import type { TaskDraft } from "./new-task.tsx";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 /**
  * 新增任務 in the phone layout (TaskPage in docs/design-system.md): the box,
@@ -23,7 +25,7 @@ export const AddTaskSheet = (props: {
   const box = useRef<HTMLInputElement>(null);
   return (
     <BottomSheet
-      label="新增任務"
+      label={t(tasksMessages.addTask)}
       opener={props.opener}
       onClose={props.onClose}
       focusOn={() => box.current}
@@ -39,7 +41,7 @@ export const AddTaskSheet = (props: {
                   className="button button-primary add-task-button"
                   onClick={add}
                 >
-                  新增
+                  {t(tasksMessages.add)}
                 </button>
               </>
             )}

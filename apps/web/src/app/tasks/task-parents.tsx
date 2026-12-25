@@ -1,4 +1,6 @@
 import { ABOVE_SEPARATOR, type Task } from "@kushi/core/core/tasks/index.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 /**
  * Under the title of a subtask (子任務) that is listed apart from its parent:
@@ -18,7 +20,7 @@ export const TaskParents = (props: {
         type="button"
         className="task-parents"
         title={path}
-        aria-label={`屬於「${path}」，打開`}
+        aria-label={t(tasksMessages.belongsTo, { path })}
         onClick={props.onGoTo}
       >
         {parts.map(

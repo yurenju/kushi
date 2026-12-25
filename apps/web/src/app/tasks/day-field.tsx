@@ -2,6 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import { tryCatch } from "@kushi/core/lib/result/index.ts";
 import { onTouchScreen } from "../shell/touch-screen.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 /**
  * Any day from today on, in the browser's own date field, focused as it
@@ -56,7 +58,7 @@ export const DayField = (props: {
         choose();
       }}
     >
-      <label htmlFor={id}>日期</label>
+      <label htmlFor={id}>{t(tasksMessages.dateField)}</label>
       <input
         ref={input}
         id={id}
@@ -72,7 +74,7 @@ export const DayField = (props: {
         }}
       />
       <button type="submit" className="button">
-        排到這天
+        {t(tasksMessages.setThisDay)}
       </button>
     </form>
   );

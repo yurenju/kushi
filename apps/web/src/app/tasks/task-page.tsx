@@ -9,6 +9,9 @@ import { TaskGroup } from "./task-group.tsx";
 import { useTasks } from "./task-store.ts";
 import { useTaskList } from "./use-task-list.tsx";
 import "../styles/tasks.css";
+import { t } from "../../lib/i18n/index.ts";
+import { daysMessages } from "../days/days.messages.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 /**
  * The task page (任務頁, TaskPage in docs/design-system.md): what
@@ -55,11 +58,17 @@ export const TaskPage = (props: {
   }, [wanted, isRead, navigate]);
   return (
     <div className="task-page">
-      <h1 ref={heading}>任務</h1>
+      <h1 ref={heading}>{t(tasksMessages.title)}</h1>
       <NewTask today={today} />
-      {groups.today.length > 0 && <TaskGroup name="今天" tasks={groups.today} {...list} />}
-      {groups.later.length > 0 && <TaskGroup name="之後" tasks={groups.later} {...list} />}
-      {groups.undated.length > 0 && <TaskGroup name="沒排日期" tasks={groups.undated} {...list} />}
+      {groups.today.length > 0 && (
+        <TaskGroup name={t(daysMessages.today)} tasks={groups.today} {...list} />
+      )}
+      {groups.later.length > 0 && (
+        <TaskGroup name={t(tasksMessages.laterGroup)} tasks={groups.later} {...list} />
+      )}
+      {groups.undated.length > 0 && (
+        <TaskGroup name={t(tasksMessages.undatedGroup)} tasks={groups.undated} {...list} />
+      )}
       <FinishedTasks
         tasks={groups.finished}
         open={finishedOpen}

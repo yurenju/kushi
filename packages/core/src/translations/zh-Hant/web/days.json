@@ -1,0 +1,18 @@
+{
+  "today": {
+    "from": "Today",
+    "text": "今天"
+  },
+  "tomorrow": {
+    "from": "Tomorrow",
+    "text": "明天"
+  },
+  "nextMonday": {
+    "from": "Next Monday",
+    "text": "下週一"
+  },
+  "overdue": {
+    "from": "{date}, overdue",
+    "text": "{date} 過期"
+  }
+}

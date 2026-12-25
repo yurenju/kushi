@@ -4,6 +4,8 @@ import { useComposition } from "../shell/composition.ts";
 import type { TaskDraft } from "./new-task.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
 import { TasksOffNotice, tasksOffReason } from "./tasks-off-notice.tsx";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 /** What is under the box, given how to add the draft, and how to put it on a day. */
 type ChoicesOf = (add: () => void, choose: (day: Day | null) => void) => ReactNode;
@@ -65,9 +67,9 @@ export const NewTaskForm = (props: {
           ref={box}
           type="text"
           className="new-task-box"
-          aria-label="新增任務"
+          aria-label={t(tasksMessages.addTask)}
           aria-describedby={cannot === undefined ? undefined : reasonId}
-          placeholder="新增任務"
+          placeholder={t(tasksMessages.addTask)}
           autoComplete="off"
           enterKeyHint="done"
           readOnly={cannot !== undefined}

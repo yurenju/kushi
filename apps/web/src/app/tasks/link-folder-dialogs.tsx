@@ -37,6 +37,9 @@ import { useVaultListing } from "../vault/vault-listing.ts";
 import type { LinkTarget } from "./link-folder.ts";
 import { useTasks } from "./task-store.ts";
 import "../styles/tasks.css";
+import { t } from "../../lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
+import { taskFoldersMessages } from "./task-folders.messages.ts";
 
 /** What was chosen: the main note (主筆記), and the note to be renamed to be it first, if one was picked. */
 export type LinkChoice = LinkTarget & { readonly rename?: NotePath };
@@ -151,12 +154,12 @@ const NewFolderDialog = (props: {
   const canMake = where !== undefined && !isGone && off === undefined && problem === undefined;
   const make = (
     <button type="submit" className="button button-primary" disabled={!canMake}>
-      建立並連結
+      {t(taskFoldersMessages.make)}
     </button>
   );
   const existing = (end: (then: () => void) => void) => (
     <button type="button" className="button" onClick={() => end(props.onExisting)}>
-      選已有的目錄…
+      {t(taskFoldersMessages.existing)}
     </button>
   );
   const focusName = () => {
@@ -166,7 +169,7 @@ const NewFolderDialog = (props: {
   };
   return (
     <DialogOrSheet
-      title={`為「${title}」建立目錄`}
+      title={t(taskFoldersMessages.newTitle, { title })}
       className="link-folder-dialog"
       // A phone's keyboard comes with the box: only once it is typed in.
       focusOn={() => (phone && !typing.current ? content.current : { focus: focusName })}
@@ -184,7 +187,7 @@ const NewFolderDialog = (props: {
           }}
         >
           <label className="link-folder-label" htmlFor={`${ids}-name`}>
-            目錄的名稱
+            {t(taskFoldersMessages.name)}
           </label>
           <input
             ref={box}
@@ -210,7 +213,7 @@ const NewFolderDialog = (props: {
             </p>
           )}
           <p id={`${ids}-where`} className="link-folder-label">
-            放在哪裡
+            {t(taskFoldersMessages.where)}
           </p>
           <button
             type="button"
@@ -221,17 +224,21 @@ const NewFolderDialog = (props: {
             onClick={() => end(props.onWhere)}
           >
             <FolderIcon />
-            <span id={`${ids}-folder`}>{placeName ?? "還沒選"}</span>
+            <span id={`${ids}-folder`}>{placeName ?? t(taskFoldersMessages.notChosen)}</span>
             <span id={`${ids}-change`} className="link-folder-change">
-              {where === undefined ? "選擇…" : "更改…"}
+              {t(
+                where === undefined
+                  ? taskFoldersMessages.chooseWhere
+                  : taskFoldersMessages.changeWhere,
+              )}
             </span>
           </button>
           {where === undefined && off === undefined && (
-            <p className="link-folder-hint">選好之後會記住，之後在設定頁可以更改。</p>
+            <p className="link-folder-hint">{t(taskFoldersMessages.remembered)}</p>
           )}
           {isGone && (
             <p className="link-folder-problem">
-              找不到「{where}」，可能被搬走或刪掉了。重新選一個，或把它放回來。
+              {t(taskFoldersMessages.whereGone, { folder: where ?? "" })}
             </p>
           )}
           {reason !== undefined && (
@@ -239,13 +246,13 @@ const NewFolderDialog = (props: {
               <p>{reason}</p>
               {off?._tag !== "NewerSettingsFile" && (
                 <button type="button" className="button" onClick={() => void settings.read()}>
-                  再試一次
+                  {t(commonMessages.tryAgain)}
                 </button>
               )}
             </div>
           )}
           <p className="dialog-text">
-            會在裡面建立主筆記 {mainNoteName}，任務的說明搬進去，接著就打開它。
+            {t(taskFoldersMessages.whatHappens, { file: mainNoteName })}
           </p>
           {phone ? (
             <>
@@ -256,7 +263,7 @@ const NewFolderDialog = (props: {
             <div className="dialog-actions link-folder-actions">
               {existing(end)}
               <button type="button" className="button" onClick={() => end(props.onEnd)}>
-                取消
+                {t(commonMessages.cancel)}
               </button>
               {make}
             </div>
@@ -281,7 +288,7 @@ const FolderDialog = (props: {
     <PathDialog
       open
       kind="folder"
-      title={`「${task.title}」要連結哪個目錄？`}
+      title={t(taskFoldersMessages.whichFolder, { title: task.title })}
       choices={(folders ?? []).map((path) => {
         // Two devices may have linked it to two tasks: it is the first one's (ADR 0023).
         const [first] = linked.linkedTo(path);
@@ -289,13 +296,16 @@ const FolderDialog = (props: {
         const isCurrent = task.folder !== null && nfc(path) === nfc(task.folder);
         return {
           path,
-          ...(isCurrent ? { note: "目前的" } : {}),
+          ...(isCurrent ? { note: t(taskFoldersMessages.current) } : {}),
           ...(other === undefined
             ? {}
-            : { note: "已經連結", problem: `「${other.title}」已經連結這個目錄。` }),
+            : {
+                note: t(taskFoldersMessages.alreadyLinked),
+                problem: t(taskFoldersMessages.linkedTo, { title: other.title }),
+              }),
         };
       })}
-      action="選擇"
+      action={t(taskFoldersMessages.choose)}
       onEnd={(chosen) => props.onEnd(chosen?.path)}
     />
   );
@@ -304,8 +314,6 @@ const FolderDialog = (props: {
 type MainNoteChoice =
   | { readonly _tag: "New" }
   | { readonly _tag: "Rename"; readonly path: NotePath };
-
-const NEW_MAIN_NOTE = `建立新的 ${mainNoteName}`;
 
 /** For a folder with no main note: a new one, or a note right in it to be renamed (改名) to be it. */
 const MainNoteDialog = (props: {
@@ -318,22 +326,24 @@ const MainNoteDialog = (props: {
   const files = useSyncExternalStore(listing.subscribeNoteListFiles, listing.noteListFiles);
   // They say what a new one starts from.
   const { off } = useSettingsShown();
-  const notMade = off === undefined ? undefined : (offReason(off) ?? "正在讀取設定…");
+  const notMade =
+    off === undefined ? undefined : (offReason(off) ?? t(taskFoldersMessages.readingSettings));
   const notes = (files ?? []).flatMap(({ path }) =>
     isNote(path) && nfc(folderOf(path) ?? "") === nfc(folder) ? [path] : [],
   );
+  const newMainNote = t(taskFoldersMessages.newMainNote, { file: mainNoteName });
   return (
     <ChoiceDialog<MainNoteChoice>
       open
       kind="note"
-      title={`「${nameOf(folder)}」裡還沒有 ${mainNoteName}`}
-      placeholder="輸入筆記名稱篩選"
+      title={t(taskFoldersMessages.noMainNoteYet, { folder: nameOf(folder), file: mainNoteName })}
+      placeholder={t(taskFoldersMessages.noteFilter)}
       find={(query) => {
         const lower = query.trim().toLowerCase();
         const matching = notes.filter((path) =>
           withoutNoteExtension(nameOf(path)).toLowerCase().includes(lower),
         );
-        const makesNew = NEW_MAIN_NOTE.toLowerCase().includes(lower);
+        const makesNew = newMainNote.toLowerCase().includes(lower);
         return {
           found: [
             ...(makesNew
@@ -341,7 +351,7 @@ const MainNoteDialog = (props: {
                   {
                     id: "",
                     value: { _tag: "New" as const },
-                    shows: NEW_MAIN_NOTE,
+                    shows: newMainNote,
                     problem: notMade,
                   },
                 ]
@@ -352,14 +362,14 @@ const MainNoteDialog = (props: {
               shows: (
                 <span className="choice-dialog-path">{withoutNoteExtension(nameOf(path))}</span>
               ),
-              note: `改名成 ${mainNoteName}`,
+              note: t(taskFoldersMessages.renamedTo, { file: mainNoteName }),
               problem: renamingOff(remote, path),
             })),
           ],
           total: matching.length + (makesNew ? 1 : 0),
         };
       }}
-      action="使用"
+      action={t(taskFoldersMessages.chooseNote)}
       onEnd={(chosen) => props.onEnd(chosen?.value)}
     />
   );

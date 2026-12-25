@@ -13,6 +13,8 @@ import { isCompositionEvent } from "../../editor/view/index.ts";
 import { DescriptionIcon, FolderIcon } from "../icons.tsx";
 import { type BoxLeft, useInPlaceBox } from "../shell/in-place-box.ts";
 import type { TaskEditing } from "./use-task-editing.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 /** The ID of the title in the row `rowId` (`rowIdOf`) in the document, for who puts the focus on it. */
 export const taskTitleId = (rowId: string): string => `task-title-${rowId}`;
@@ -20,7 +22,7 @@ export const taskTitleId = (rowId: string): string => `task-title-${rowId}`;
 /** After the title of a task that has a description (說明): that it has. */
 export const DescriptionMark = (props: { readonly task: Task }) =>
   props.task.description === "" ? null : (
-    <span role="img" aria-label="有說明" className="task-description-mark">
+    <span role="img" aria-label={t(tasksMessages.hasDescription)} className="task-description-mark">
       <DescriptionIcon />
     </span>
   );
@@ -28,7 +30,7 @@ export const DescriptionMark = (props: { readonly task: Task }) =>
 /** After the title of a task linked to a folder (連結目錄): that it is. */
 export const FolderMark = (props: { readonly task: Task }) =>
   props.task.folder === null ? null : (
-    <span role="img" aria-label="有連結目錄" className="task-description-mark">
+    <span role="img" aria-label={t(tasksMessages.hasFolder)} className="task-description-mark">
       <FolderIcon />
     </span>
   );
@@ -50,9 +52,15 @@ export const TaskTitle = (props: {
   // The name is said in place of what is in the button, the mark too.
   const parts = [
     task.title,
-    ...(task.description === "" ? [] : ["有說明"]),
-    ...(task.folder === null ? [] : ["有連結目錄"]),
-    props.toMainNote ? "打開主筆記" : props.editable ? "修改標題" : "看說明",
+    ...(task.description === "" ? [] : [t(tasksMessages.hasDescription)]),
+    ...(task.folder === null ? [] : [t(tasksMessages.hasFolder)]),
+    t(
+      props.toMainNote
+        ? tasksMessages.opensMainNote
+        : props.editable
+          ? tasksMessages.editsTitle
+          : tasksMessages.readsDescription,
+    ),
   ];
   return (
     <button
@@ -60,7 +68,7 @@ export const TaskTitle = (props: {
       id={taskTitleId(props.rowId)}
       className="task-title"
       data-to-main-note={props.toMainNote ? "" : undefined}
-      aria-label={parts.join("，")}
+      aria-label={parts.join(t(tasksMessages.separator))}
       onClick={props.onOpen}
     >
       {task.title}
@@ -159,7 +167,7 @@ export const TitleBox = (props: {
     <textarea
       ref={box}
       className="task-title-box"
-      aria-label="任務的標題"
+      aria-label={t(tasksMessages.titleBox)}
       rows={1}
       defaultValue={task.title}
       autoComplete="off"

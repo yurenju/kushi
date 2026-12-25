@@ -3,15 +3,16 @@ import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { MenuList } from "../shell/menu-list.tsx";
 import { itemsIn } from "../shell/menu.ts";
 import { DayChoice, type DayMenuItem } from "./day-choice.tsx";
-import { MOVE_UNDER } from "./move-task.tsx";
 import type { LineTaskChoice } from "./note-tasks.ts";
 import { type TasksOff, useTasks } from "./task-store.ts";
 import { tasksOffReason } from "./tasks-off-notice.tsx";
 import { useToday } from "./use-today.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 /** Why nothing can become of a line as a task now; undefined while it can. */
 const offReason = (off: TasksOff | undefined): string | undefined =>
-  off === undefined ? undefined : (tasksOffReason(off) ?? "正在讀取任務…");
+  off === undefined ? undefined : (tasksOffReason(off) ?? t(tasksMessages.reading));
 
 /** Shows `menu` from `tag`, which says it is open until the function returned hides it. */
 const showFrom = (tag: HTMLElement, menu: HTMLElement): (() => void) => {
@@ -62,10 +63,12 @@ export const LineTaskMenu = (props: {
     task === undefined
       ? []
       : [
-          { label: MOVE_UNDER, off, run: andClose(choice.onMove) },
-          { label: "變回勾選框", off, run: andClose(choice.onUnlink) },
+          { label: t(tasksMessages.moveUnder), off, run: andClose(choice.onMove) },
+          { label: t(tasksMessages.backToCheckbox), off, run: andClose(choice.onUnlink) },
         ];
-  const label = task === undefined ? `把「${title}」變成任務` : `「${title}」的日期`;
+  const label = t(task === undefined ? tasksMessages.makeTask : tasksMessages.dateMenuOf, {
+    title,
+  });
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // From here on the items move the focus themselves.
     if (event.target !== menu.current || event.key !== "ArrowDown") return;

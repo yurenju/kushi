@@ -1,6 +1,9 @@
 import { type ComponentProps, type ReactNode, useState } from "react";
-import { type Day, dayLabel, quickDays } from "@kushi/core/core/tasks/index.ts";
+import { type Day, quickDays } from "@kushi/core/core/tasks/index.ts";
 import { DayField } from "./day-field.tsx";
+import { dayLabel, quickDayName } from "../days/day-text.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 /** Whether `day` is one that `DayChips` has no chip for. */
 export const isOtherDay = (day: Day | null | undefined, today: Day): day is Day =>
@@ -13,7 +16,7 @@ export const DayChips = (props: {
   readonly onChoose: (day: Day) => void;
   readonly children: ReactNode;
 }) => (
-  <div role="group" aria-label="排日期" className="day-chips">
+  <div role="group" aria-label={t(tasksMessages.setDate)} className="day-chips">
     {quickDays(props.today).map((quick) => (
       <button
         key={quick.name}
@@ -22,7 +25,7 @@ export const DayChips = (props: {
         aria-pressed={props.day === quick.day}
         onClick={() => props.onChoose(quick.day)}
       >
-        {quick.name}
+        {quickDayName(quick.name)}
       </button>
     ))}
     {props.children}
@@ -62,7 +65,7 @@ export const OtherDayChip = (
         onLetGo();
       }}
     >
-      {other ? dayLabel(day, today, "open") : "選日期…"}
+      {other ? dayLabel(day, today, "open") : t(tasksMessages.chooseDate)}
     </button>
   );
 };
@@ -108,7 +111,7 @@ export const SheetDays = (props: {
             aria-pressed={day === null}
             onClick={() => choose(null)}
           >
-            不排日期
+            {t(tasksMessages.noDate)}
           </button>
         )}
       </DayChips>

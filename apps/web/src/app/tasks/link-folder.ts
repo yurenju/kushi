@@ -8,6 +8,7 @@ import {
   localDay,
   type Task,
   withDescription,
+  withoutDescription,
 } from "@kushi/core/core/tasks/index.ts";
 import {
   childPath,
@@ -60,6 +61,8 @@ export type LinkTarget = {
     /** Whether it was tried before, and may have been made: then the one there is it. */
     readonly wasTried?: boolean;
   };
+  /** The descriptions tries before may have put at the end of the main note: one still there makes way for what it is by now. */
+  readonly tried?: readonly string[];
 };
 
 /** Why a task's description is not in its main note, or the task not linked, in words. */
@@ -106,15 +109,19 @@ const whyNotWritten = (path: NotePath, error: ReadNoteError | WriteNoteError): N
   }
 };
 
+/** The descriptions a link has put, or tried to put, in its main note, those of the tries before first. */
+type Tried = Set<string>;
+
 /**
  * Puts `description` at the end of the note at `path`, unless it is there
- * already. Through its file, an editor on it having written all of its own
+ * already, in place of one of `tried` that is. Through its file, an editor on it having written all of its own
  * first, and reading it again after: undo there does not take it out.
  */
 const addToNote = async (
   services: LinkServices,
   path: NotePath,
   description: string,
+  tried: Tried = new Set(),
 ): AsyncResult<void, NotLinked> => {
   const { vault, listing, openNotes, clock } = services;
   if (openNotes.get(path)?.pending() === true || openNotes.hasUnwritten(path)) {
@@ -123,8 +130,12 @@ const addToNote = async (
   const added = await retryingChangedOutside(WRITE_TRIES, () =>
     gen(async function* () {
       const { text, version } = yield* await vault.readNote(path);
-      const wanted = withDescription(text, description);
+      const before = [...tried]
+        .filter((one) => one !== description)
+        .reduce(withoutDescription, text);
+      const wanted = withDescription(before, description);
       if (wanted === text) return;
+      tried.add(description);
       const written = yield* await vault.writeNote(path, wanted, version);
       listing.written(path, clock.now().getTime(), { token: written.token });
     }),
@@ -160,19 +171,26 @@ const makeMainNote = async (
   path: NotePath,
   { template }: MainNoteMade,
   description: string,
+  tried: Tried,
 ): AsyncResult<void, NotLinked> => {
   const start = await startOf(services, template);
   if (start._tag === "Err") return start;
   return match(await services.vault.createNote(path, withDescription(start.value, description)), {
-    Ok: async () => ok(undefined),
+    Ok: async () => {
+      tried.add(description);
+      return ok(undefined);
+    },
     Err: async ({ error }) => {
       switch (error._tag) {
         case "AlreadyExists":
-          return addToNote(services, path, description);
+          return addToNote(services, path, description, tried);
         case "FileNotFound":
           return err(new NotLinked(`「${path}」建立不了：路徑上有同名的檔案。`));
         case "NoteTooLarge":
+          return err(whyNotWritten(path, error));
         case "VaultAccessFailed":
+          // It may have been made all the same.
+          tried.add(description);
           return err(whyNotWritten(path, error));
         default:
           return unreachable(error);
@@ -241,7 +259,8 @@ export const whyNotLinkable = async (
  * Links the task `id` to the folder of `target`'s main note, its description
  * (說明) moved there. The note is written first; only then, in one change,
  * is the task linked and its description blank. So whatever fails leaves the
- * task as it was, and trying again adds nothing twice. Gives the main note,
+ * task as it was, and trying again adds nothing twice, nor the description it
+ * had then beside the one it has by now. Gives the main note,
  * which is in another folder than asked for when a new one got a number.
  */
 export const linkFolder = async (
@@ -265,11 +284,16 @@ export const linkFolder = async (
       ? await placeOfNew(services, target.mainNote, moved(target.mainNote))
       : target.mainNote;
   const folder = folderOf(mainNote) ?? wanted;
-  const again = make === undefined ? target : { mainNote, make: { ...make, wasTried: true } };
+  const tried: Tried = new Set(target.tried);
   const written =
     make === undefined
-      ? await addToNote(services, mainNote, moved(mainNote))
-      : await makeMainNote(services, mainNote, make, moved(mainNote));
+      ? await addToNote(services, mainNote, moved(mainNote), tried)
+      : await makeMainNote(services, mainNote, make, moved(mainNote), tried);
+  const again: LinkTarget = {
+    mainNote,
+    ...(make === undefined ? {} : { make: { ...make, wasTried: true } }),
+    tried: [...tried],
+  };
   // Listed first: linked, the task would for a moment be one whose folder is missing.
   await listing.list();
   if (written._tag === "Err") return err(new NotLinked(written.error.why, again));

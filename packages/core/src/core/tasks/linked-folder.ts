@@ -111,6 +111,12 @@ export const withDescription = (note: string, description: string): string => {
   return `${note}${gap}${text}`;
 };
 
+/** `note` without `description` at its end, when `withDescription` left it there: what was before it, and as it is otherwise. */
+export const withoutDescription = (note: string, description: string): string => {
+  if (description.trim() === "" || !descriptionWithin(note, description)) return note;
+  return note.trimEnd().slice(0, -inLineEndsOf(note, description).trimEnd().length);
+};
+
 /** What Windows, macOS or a Kushi server may refuse in a name, and what a link to a note in the folder could not have (`#`, `^`, `[`, `]`). */
 // oxlint-disable-next-line no-control-regex -- these are what it takes out.
 const NOT_IN_NAMES = /[/\\:*?"<>|#^[\]\u0000-\u0008\u000b-\u001f\u007f]/g;

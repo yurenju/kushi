@@ -11,6 +11,7 @@ import {
   otherFilesIn,
   taskOfMainNote,
   withDescription,
+  withoutDescription,
 } from "./linked-folder.ts";
 import { mergeTasks } from "./merge.ts";
 import {
@@ -290,6 +291,23 @@ describe("the description in the main note", () => {
   test("is not taken to be there when the note only ends as it does", () => {
     expect(descriptionWithin("記得先量長寬\n", "先量長寬")).toBe(false);
     expect(withDescription("記得先量長寬\n", "先量長寬")).toBe("記得先量長寬\n\n先量長寬\n");
+  });
+});
+
+describe("a description taken off the end of a main note again", () => {
+  test.each([
+    ["內文\n\n先量長寬\n", "內文\n\n"],
+    ["先量長寬\n", ""],
+    ["內文\r\n\r\n先量長寬\r\n\r\n", "內文\r\n\r\n"],
+    ["內文，先量長寬\n", "內文，先量長寬\n"],
+    ["先量長寬\n\n後來寫的\n", "先量長寬\n\n後來寫的\n"],
+  ])("%j is %j", (note, left) => {
+    expect(withoutDescription(note, "先量長寬")).toBe(left);
+  });
+
+  test("of more than one line, in the note's line ends; a blank one takes nothing", () => {
+    expect(withoutDescription("內文\r\n\r\n一\r\n二\r\n", "一\n二\n")).toBe("內文\r\n\r\n");
+    expect(withoutDescription("內文\n", " ")).toBe("內文\n");
   });
 });
 

@@ -97,7 +97,7 @@
   },
   "findHint": {
     "from": "Name of a note, file, or group",
-    "text": "ノート、ファイル、グループの名前"
+    "text": "ノート、ファイル、グループ"
   },
   "findList": {
     "from": "Cards and groups found",

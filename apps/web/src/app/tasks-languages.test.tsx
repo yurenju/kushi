@@ -5,6 +5,7 @@ import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
 import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import type { Language } from "@kushi/core/lib/i18n/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
+import { mouse } from "../editor/view/testing.ts";
 import { showIn } from "../lib/i18n/testing.ts";
 import { otherLanguageIn } from "./other-language-testing.ts";
 import {
@@ -191,7 +192,12 @@ test.each([
   const [, stamps] = tags();
   expect(getComputedStyle(stamps ?? panic("no tag"), "::before").content).toBe(`"${offer}"`);
   expect(stamps?.ariaLabel).toBe(makes);
-  await userEvent.click(stamps ?? panic("no tag"), { force: true });
+  // From the keyboard: the offer is drawn outside its element, where Firefox clicks nothing.
+  const { left, top } = (
+    stamps?.closest(".kushi-line") ?? panic("no line")
+  ).getBoundingClientRect();
+  await mouse.click(left + 30, top + 10);
+  await userEvent.keyboard("{Control>}{Enter}{/Control}");
   await expect.poll(() => itemsShown().length).toBeGreaterThan(3);
   expect(otherLanguageIn(".kushi-task-tag, .line-task-menu")).toEqual([]);
 });

@@ -1,4 +1,4 @@
-// A canvas (白板) in English and in Japanese: what it says, and that nothing is left in Chinese.
+// A canvas in English and in Japanese: what it says, and that nothing is left in Chinese.
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
@@ -66,8 +66,6 @@ test.each([
     zoom: ["Zoom out", "Zoom in", "Show all"],
     toolbar: ["Edit", "Remove from canvas"],
     colors: ["No color", "Red", "Orange", "Yellow", "Green", "Cyan", "Purple"],
-    edge: ["Edit text", "Remove from canvas"],
-    arrows: ["No arrows", "One-way arrow", "Two-way arrow"],
     find: "Find a card",
     where: ["Card 1", "Card 2"],
   },
@@ -83,8 +81,6 @@ test.each([
     zoom: ["縮小", "拡大", "全体を表示"],
     toolbar: ["編集", "キャンバスから外す"],
     colors: ["色なし", "赤", "オレンジ", "黄", "緑", "シアン", "紫"],
-    edge: ["テキストを編集", "キャンバスから外す"],
-    arrows: ["矢印なし", "片方向の矢印", "双方向の矢印"],
     find: "カードを検索",
     where: ["1 枚目", "2 枚目"],
   },
@@ -106,17 +102,25 @@ test.each([
   expect(canvasSnapshot().toolbar?.colors.map(({ name }) => name)).toEqual(said.colors);
   expect(otherLanguageIn(".canvas-page")).toEqual([]);
 
-  const [x] = middleOf("text");
-  const [to, y] = middleOf("note");
-  await mouse.click((x + to) / 2, y);
-  await expect.poll(() => canvasSnapshot().toolbar?.buttons).toEqual(said.edge);
-  expect(canvasSnapshot().toolbar?.arrows.map(({ name }) => name)).toEqual(said.arrows);
-  expect(otherLanguageIn(".canvas-page")).toEqual([]);
-
   await userEvent.click(page.getByRole("button", { name: said.find }));
   await userEvent.keyboard("tea");
   await expect.poll(() => textsOf(".canvas-find-where")).toEqual(said.where);
   expect(otherLanguageIn(".canvas-find")).toEqual([]);
+});
+
+test.each([
+  ["en", ["Edit text", "Remove from canvas"], ["No arrows", "One-way arrow", "Two-way arrow"]],
+  ["ja", ["テキストを編集", "キャンバスから外す"], ["矢印なし", "片方向の矢印", "双方向の矢印"]],
+] as const)("the toolbar of a connection in %s", async (language, buttons, arrows) => {
+  await openIn(language);
+  await expect.poll(() => document.querySelector("[data-edge=edge]")).not.toBeNull();
+  await settled();
+  const [x] = middleOf("text");
+  const [to, y] = middleOf("note");
+  await mouse.click((x + to) / 2, y);
+  await expect.poll(() => canvasSnapshot().toolbar?.buttons).toEqual(buttons);
+  expect(canvasSnapshot().toolbar?.arrows.map(({ name }) => name)).toEqual(arrows);
+  expect(otherLanguageIn(".canvas-page")).toEqual([]);
 });
 
 test.each([

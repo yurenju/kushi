@@ -1,16 +1,20 @@
 import { useId, useState } from "react";
+import type { Message } from "@kushi/core/lib/i18n/index.ts";
 import type { OfflineAccess } from "../../adapters/remote-vault.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
 import { useModalDialog } from "./dialog.tsx";
+import { offlineAccessMessages } from "./offline-access.messages.ts";
 
 /** One choice of 離線存取: what it keeps, in the person's words, and the button that applies it. */
 type Choice = {
   readonly access: OfflineAccess;
-  readonly label: string;
-  readonly description: string;
+  readonly label: Message;
+  readonly description: Message;
   /** A line under the description, on where it works. */
-  readonly note?: string;
+  readonly note?: Message;
   /** The button that applies it, in place of 套用 (選擇目錄… for a folder on this computer). */
-  readonly action: string;
+  readonly action: Message;
 };
 
 /**
@@ -20,30 +24,32 @@ type Choice = {
 const CHOICES: readonly Choice[] = [
   {
     access: "opened",
-    label: "只存看過的筆記",
-    description: "最省空間。離線時只能打開看過的筆記和圖片。",
-    action: "套用",
+    label: offlineAccessMessages.opened,
+    description: offlineAccessMessages.openedAbout,
+    action: offlineAccessMessages.apply,
   },
   {
     access: "browser",
-    label: "在這個瀏覽器存下全部筆記",
-    description: "離線時每篇筆記都能打開，圖片要看過才有。手機也能用。",
-    action: "套用",
+    label: offlineAccessMessages.browser,
+    description: offlineAccessMessages.browserAbout,
+    action: offlineAccessMessages.apply,
   },
 ];
 
 /** 同步到電腦上的目錄, offered only where the browser can pick a folder. */
 const SYNC_TO_FOLDER: Choice = {
   access: "folder",
-  label: "同步到電腦上的目錄",
-  description: "筆記和附件都存成電腦上的檔案，Obsidian、git 也能打開。Kushi 開著時同步。",
-  note: "只有電腦上的 Chrome、Edge 能用。",
-  action: "選擇目錄…",
+  label: offlineAccessMessages.folder,
+  description: offlineAccessMessages.folderAbout,
+  note: offlineAccessMessages.folderNote,
+  action: offlineAccessMessages.chooseFolder,
 };
 
 /** The name of `access`, as the dialog lists it. */
-export const offlineAccessLabel = (access: OfflineAccess): string =>
-  [...CHOICES, SYNC_TO_FOLDER].find((each) => each.access === access)?.label ?? access;
+export const offlineAccessLabel = (access: OfflineAccess): string => {
+  const label = [...CHOICES, SYNC_TO_FOLDER].find((each) => each.access === access)?.label;
+  return label === undefined ? access : t(label);
+};
 
 type OfflineAccessDialogProps = {
   /** The vault's name, as the title says it. */
@@ -77,12 +83,13 @@ export const OfflineAccessDialog = (props: OfflineAccessDialogProps) => {
     props.canSyncToFolder === true || current === "folder" ? [...CHOICES, SYNC_TO_FOLDER] : CHOICES;
   // The current choice takes nothing more: its button only closes, as 套用.
   const action =
-    chosen === current ? "套用" : choices.find((each) => each.access === chosen)?.action;
+    choices.find((each) => each.access === chosen && chosen !== current)?.action ??
+    offlineAccessMessages.apply;
 
   return (
     <dialog
       ref={dialog}
-      className="dialog offline-access-dialog"
+      className="dialog options-dialog"
       aria-labelledby={`${ids}-title`}
       closedby="any"
       onClose={props.onClose}
@@ -94,11 +101,11 @@ export const OfflineAccessDialog = (props: OfflineAccessDialogProps) => {
         }}
       >
         <h1 id={`${ids}-title`} className="dialog-title">
-          在這台裝置上，「{props.vaultName}」要存多少？
+          {t(offlineAccessMessages.question, { vault: props.vaultName })}
         </h1>
-        <fieldset className="offline-access-choices">
+        <fieldset className="dialog-options">
           {choices.map((each) => (
-            <label key={each.access} className="offline-access-choice">
+            <label key={each.access} className="dialog-option">
               <input
                 type="radio"
                 name={`${ids}-access`}
@@ -107,13 +114,13 @@ export const OfflineAccessDialog = (props: OfflineAccessDialogProps) => {
                 aria-describedby={`${ids}-${each.access}`}
                 onChange={() => setChosen(each.access)}
               />
-              <span className="offline-access-text">
-                <span className="offline-access-label">{each.label}</span>
-                <span id={`${ids}-${each.access}`} className="offline-access-description">
-                  {each.description}
+              <span className="dialog-option-text">
+                <span className="dialog-option-label">{t(each.label)}</span>
+                <span id={`${ids}-${each.access}`} className="dialog-option-description">
+                  {t(each.description)}
                 </span>
                 {each.note !== undefined && (
-                  <span className="offline-access-note">{each.note}</span>
+                  <span className="dialog-option-note">{t(each.note)}</span>
                 )}
               </span>
             </label>
@@ -121,10 +128,10 @@ export const OfflineAccessDialog = (props: OfflineAccessDialogProps) => {
         </fieldset>
         <div className="dialog-actions">
           <button type="button" className="button" onClick={() => dialog.current?.close()}>
-            取消
+            {t(commonMessages.cancel)}
           </button>
           <button type="submit" className="button">
-            {action}
+            {t(action)}
           </button>
         </div>
       </form>

@@ -1,0 +1,42 @@
+{
+  "question": {
+    "from": "How much of “{vault}” should this device keep?",
+    "text": "在這台裝置上，「{vault}」要存多少？"
+  },
+  "opened": {
+    "from": "Only notes you’ve opened",
+    "text": "只存看過的筆記"
+  },
+  "openedAbout": {
+    "from": "Takes the least space. Offline, only notes and images you’ve opened are there.",
+    "text": "最省空間。離線時只能打開看過的筆記和圖片。"
+  },
+  "browser": {
+    "from": "Keep all notes in this browser",
+    "text": "在這個瀏覽器存下全部筆記"
+  },
+  "browserAbout": {
+    "from": "Every note opens offline, images only once you’ve seen them. Works on phones too.",
+    "text": "離線時每篇筆記都能打開，圖片要看過才有。手機也能用。"
+  },
+  "folder": {
+    "from": "Sync to a folder on this computer",
+    "text": "同步到電腦上的目錄"
+  },
+  "folderAbout": {
+    "from": "Notes and attachments are files on this computer, for Obsidian and git to open too. Syncs while Kushi is open.",
+    "text": "筆記和附件都存成電腦上的檔案，Obsidian、git 也能打開。Kushi 開著時同步。"
+  },
+  "folderNote": {
+    "from": "Only in Chrome and Edge on a computer.",
+    "text": "只有電腦上的 Chrome、Edge 能用。"
+  },
+  "apply": {
+    "from": "Apply",
+    "text": "套用"
+  },
+  "chooseFolder": {
+    "from": "Choose a folder…",
+    "text": "選擇目錄…"
+  }
+}

@@ -65,6 +65,17 @@ PowerShell 寫成 `$env:KUSHI_TEST_BROWSER = "firefox"; pnpm exec vitest run --p
 - **真剪貼簿要用 `withClipboard`**：瀏覽器只有一個剪貼簿，好幾個測試檔同時在跑，一個測試複製之後、貼上之前，可能被別的檔案的複製蓋掉。所以碰真剪貼簿的測試（`userEvent.copy()`、`cut()`、`paste()`，或其他寫入真剪貼簿再讀回的做法）要把整段從第一次複製到最後一次貼上包在 `testing.ts` 的 `withClipboard(async () => …)` 裡。它向 Node 端取一把鎖（`scripts/browser-commands.ts`，各測試檔共用同一個 Node 程序，鎖才能跨檔案），執行完不論成敗都釋放；測試逾時、裡面的程式一直沒結束時，測試結束時也會釋放。持有鎖的只有那一段，其他測試檔照樣平行跑。只 mock `navigator.clipboard`，或只用事件本身的 `clipboardData`（自己發的 `ClipboardEvent`）的測試不需要。
 - **計算後的樣式**：不要比對 Chromium 序列化出來的字串。`font-family` 用 `testing.ts` 的 `fontFamilies` 比對字型名稱（Firefox 不加引號）；長度用 `toBeCloseTo`（Firefox 把字級捨入到 1/60 px）；Firefox 不支援的屬性（例如 `text-spacing-trim`）用 `CSS.supports` 決定預期值。
 
+### 介面語言
+
+測試一律從繁體中文開始，不看機器的語言：`apps/web/src/test-language.ts` 在每個測試之前設好。要看別的語言，在 render 之前呼叫 `apps/web/src/lib/i18n/testing.ts` 的 `showIn`，只影響這個測試：
+
+```ts
+await showIn("ja");
+await renderApp("/settings");
+```
+
+照介面文字找元素時直接寫出那句中文，不要 import 訊息來比對：那樣翻譯寫錯了也會過。每句都有翻譯、變數對得上，由 `pnpm check:static` 檢查，不用另外寫測試；`showIn` 用來驗證版面放得下、字型，和依語言而不同的行為。
+
 ### 手機尺寸的測試
 
 `browser` project 的測試一律從電腦的視窗（1280×800）開始，設定在 `scripts/test-projects.ts`。手機版面看的是寬度，觸控尺寸看的是指標，兩者分開模擬，都用 `apps/web/src/app/testing.tsx` 的函式：

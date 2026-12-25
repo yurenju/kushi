@@ -39,9 +39,10 @@ const STYLE = `
   --font-mono:
     "JetBrains Mono Variable", "Noto Sans TC Variable", "Noto Sans SC Variable",
     "Noto Sans JP Variable", monospace;
-  --ui-body: 400 13px/20px var(--font-sans);
-  --ui-section: 400 12px/16px var(--font-sans);
-  --ui-touch: 400 16px/24px var(--font-sans);
+  --font-ui: var(--font-sans);
+  --ui-body: 400 13px/20px var(--font-ui);
+  --ui-section: 400 12px/16px var(--font-ui);
+  --ui-touch: 400 16px/24px var(--font-ui);
   --note-body: 350 16px/round(1.7em, 1px) var(--font-sans);
   --note-h1: 700 25.6px/round(1.3em, 1px) var(--font-sans);
   --note-h2: 700 20.8px/round(1.3em, 1px) var(--font-sans);

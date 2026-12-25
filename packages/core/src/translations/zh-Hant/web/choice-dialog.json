@@ -1,0 +1,55 @@
+{
+  "folders": {
+    "from": "Folders",
+    "text": "目錄"
+  },
+  "notes": {
+    "from": "Notes",
+    "text": "筆記"
+  },
+  "tasks": {
+    "from": "Tasks",
+    "text": "任務"
+  },
+  "filterFolders": {
+    "from": "Filter folders",
+    "text": "篩選目錄"
+  },
+  "filterNotes": {
+    "from": "Filter notes",
+    "text": "篩選筆記"
+  },
+  "filterTasks": {
+    "from": "Filter tasks",
+    "text": "篩選任務"
+  },
+  "typeFolder": {
+    "from": "Type a folder’s name to filter",
+    "text": "輸入目錄名稱篩選"
+  },
+  "typeNote": {
+    "from": "Type a note’s name to filter",
+    "text": "輸入筆記名稱篩選"
+  },
+  "noFolders": {
+    "from": "No matching folders",
+    "text": "沒有相符的目錄"
+  },
+  "noNotes": {
+    "from": "No matching notes",
+    "text": "沒有相符的筆記"
+  },
+  "noTasks": {
+    "from": "No matching tasks",
+    "text": "沒有相符的任務"
+  },
+  "more": {
+    "from": {
+      "one": "{count} more. Type a name to narrow it down.",
+      "other": "{count} more. Type a name to narrow them down."
+    },
+    "text": {
+      "other": "還有 {count} 個，打名稱縮小範圍。"
+    }
+  }
+}

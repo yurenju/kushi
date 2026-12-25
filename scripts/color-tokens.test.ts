@@ -117,6 +117,7 @@ describe("copies of the design tokens", () => {
       const pattern = new RegExp(`--${name}:\\s*([^;]+);`);
       const value = (pattern.exec(light) ?? pattern.exec(tokens))?.[1]?.trim() ?? "";
       const simplified = value
+        .replaceAll("var(--font-ui)", "sans-serif")
         .replaceAll("var(--font-sans)", "sans-serif")
         .replaceAll("var(--font-mono)", "monospace");
       return [

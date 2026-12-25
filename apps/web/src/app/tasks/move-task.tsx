@@ -91,7 +91,7 @@ const MoveTaskDialog = (props: {
   return (
     <ChoiceDialog
       open
-      kind="任務"
+      kind="task"
       title={`把「${title}」移到…底下`}
       placeholder="輸入任務標題篩選"
       find={(query) => {

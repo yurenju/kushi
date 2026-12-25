@@ -1,0 +1,77 @@
+{
+  "name": {
+    "from": "Sign out",
+    "text": "サインアウト"
+  },
+  "description": {
+    "from": "Removes the sign-in from this device, and the notes and attachments kept from the server.",
+    "text": "この端末のサインイン情報と、サーバーから保存したノートと添付ファイルを消します。"
+  },
+  "importing": {
+    "from": "You can sign out once the import is done.",
+    "text": "インポートが終わるとサインアウトできます。"
+  },
+  "ask": {
+    "from": "Sign out…",
+    "text": "サインアウト…"
+  },
+  "title": {
+    "from": "Sign out of {server}?",
+    "text": "{server} からサインアウトしますか？"
+  },
+  "unsentHere": {
+    "from": {
+      "one": "{count} change hasn’t reached the server yet and will be lost if you sign out.",
+      "other": "{count} changes haven’t reached the server yet and will be lost if you sign out."
+    },
+    "text": {
+      "other": "サーバーに未送信の変更が {count} 件あります。サインアウトすると失われます。"
+    }
+  },
+  "unsentElsewhere": {
+    "from": {
+      "one": "{count} change in other vaults hasn’t reached the server yet and will be lost if you sign out. Open that vault, and it is sent once connected.",
+      "other": "{count} changes in other vaults haven’t reached the server yet and will be lost if you sign out. Open that vault, and they are sent once connected."
+    },
+    "text": {
+      "other": "ほかの保管庫に未送信の変更が {count} 件あります。サインアウトすると失われます。その保管庫を開くと、接続後に自動で送信されます。"
+    }
+  },
+  "whatGoes": {
+    "from": "This device removes the sign-in, and the notes and attachments kept from the server. Notes on the server are not affected, and you can sign in again later.",
+    "text": "この端末のサインイン情報と、サーバーから保存したノートと添付ファイルを消します。サーバー上のノートはそのまま残り、あとで再びサインインできます。"
+  },
+  "folderStays": {
+    "from": "The files in the folder “{folder}” on this computer stay, but no longer sync with the server.",
+    "text": "このパソコンのフォルダ「{folder}」のファイルは残りますが、サーバーとは同期されなくなります。"
+  },
+  "folderStaysUnsent": {
+    "from": {
+      "one": "The files in the folder “{folder}” on this computer stay, but no longer sync with the server. {count} change there hasn’t reached the server yet. Sign in again and choose the same folder to send it.",
+      "other": "The files in the folder “{folder}” on this computer stay, but no longer sync with the server. {count} changes there haven’t reached the server yet. Sign in again and choose the same folder to send them."
+    },
+    "text": {
+      "other": "このパソコンのフォルダ「{folder}」のファイルは残りますが、サーバーとは同期されなくなります。サーバーに未送信の変更が {count} 件あります。サインインし直して同じフォルダを選ぶと、続けて送信されます。"
+    }
+  },
+  "offline": {
+    "from": "The server can’t be reached now, so its account page will still list this device. You can revoke it there.",
+    "text": "今はサーバーに接続できないため、サインアウト後もアカウントページにこの端末が表示されます。そこで取り消せます。"
+  },
+  "confirm": {
+    "from": "Sign out",
+    "text": "サインアウト"
+  },
+  "confirmLosing": {
+    "from": "Discard changes and sign out",
+    "text": "変更を破棄してサインアウト"
+  },
+  "leaving": {
+    "from": "Signing out…",
+    "text": "サインアウト中…"
+  },
+  "failed": {
+    "from": "The browser won’t let Kushi remove the notes on this device. You are still signed in.",
+    "text": "ブラウザの制限により、この端末のノートを消せませんでした。まだサインアウトしていません。"
+  }
+}

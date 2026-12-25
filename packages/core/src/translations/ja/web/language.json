@@ -1,0 +1,42 @@
+{
+  "name": {
+    "from": "Language",
+    "text": "言語"
+  },
+  "followBrowser": {
+    "from": "Follow the browser",
+    "text": "ブラウザに合わせる"
+  },
+  "followBrowserAbout": {
+    "from": "Now {language}.",
+    "text": "現在は{language}です。"
+  },
+  "question": {
+    "from": "Which language should Kushi use?",
+    "text": "Kushi をどの言語で表示しますか？"
+  },
+  "apply": {
+    "from": "Apply",
+    "text": "適用"
+  },
+  "downloading": {
+    "from": "Downloading…",
+    "text": "ダウンロード中…"
+  },
+  "importing": {
+    "from": "You can change the language once the import is done.",
+    "text": "インポートが終わると言語を変更できます。"
+  },
+  "unreachable": {
+    "from": "Couldn’t download {language}. This device is offline or can’t reach the server. The language hasn’t changed. Try again once connected.",
+    "text": "{language}をダウンロードできませんでした。オフラインか、サーバーに接続できません。言語は変わっていません。接続してからもう一度お試しください。"
+  },
+  "gone": {
+    "from": "This version of Kushi can no longer download {language}. The language hasn’t changed. Reload the page to update Kushi, then try again.",
+    "text": "このバージョンの Kushi では{language}をダウンロードできなくなりました。言語は変わっていません。ページを再読み込みして Kushi を更新してから、もう一度お試しください。"
+  },
+  "notSaved": {
+    "from": "Some changes haven’t been saved, so the language hasn’t changed. Try again once they are saved.",
+    "text": "保存されていない変更があるため、言語は変わっていません。保存してからもう一度お試しください。"
+  }
+}

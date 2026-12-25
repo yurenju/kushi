@@ -54,7 +54,8 @@ for (const type of ["pointerdown", "mousedown", "mouseup", "click"]) {
  * `clock` (`createManualClock`) to control when autosave writes, and a
  * `thumbnailCache` to keep the thumbnails (縮圖) from one render to the next.
  * With `diagnostics` the app records to it, as `main.tsx` has it do, and
- * with `updater` it looks for new versions with it.
+ * with `updater` it looks for new versions with it. `reload` stands in for
+ * loading the page again, which would end the test.
  */
 export const renderApp = async (
   path: string,
@@ -64,6 +65,7 @@ export const renderApp = async (
     readonly thumbnailCache?: ThumbnailCache;
     readonly diagnostics?: Diagnostics;
     readonly updater?: Updater;
+    readonly reload?: () => void;
   } = {},
 ) => {
   const { updater, ...context } = options;

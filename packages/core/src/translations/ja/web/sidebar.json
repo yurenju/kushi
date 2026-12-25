@@ -25,11 +25,11 @@
   },
   "browseTree": {
     "from": "Browse folders…",
-    "text": "フォルダから探す…"
+    "text": "フォルダ一覧…"
   },
   "browse": {
     "from": "Browse folders",
-    "text": "フォルダから探す"
+    "text": "フォルダ一覧"
   },
   "recent": {
     "from": "Recently modified",

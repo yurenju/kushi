@@ -72,17 +72,17 @@
     "text": "同步到電腦上的目錄"
   },
   "syncsTo": {
-    "from": "Syncs to the folder “{folder}” on this computer",
+    "from": "Syncs to the folder “{folder}”",
     "text": "同步到電腦上的「{folder}」目錄"
   },
   "syncsToNow": {
-    "from": "Syncs to the folder “{folder}” on this computer · synced just now",
+    "from": "Syncs to the folder “{folder}” · synced just now",
     "text": "同步到電腦上的「{folder}」目錄 · 剛剛同步"
   },
   "syncsToMinutes": {
     "from": {
-      "one": "Syncs to the folder “{folder}” on this computer · synced {count} minute ago",
-      "other": "Syncs to the folder “{folder}” on this computer · synced {count} minutes ago"
+      "one": "Syncs to the folder “{folder}” · synced {count} minute ago",
+      "other": "Syncs to the folder “{folder}” · synced {count} minutes ago"
     },
     "text": {
       "other": "同步到電腦上的「{folder}」目錄 · {count} 分鐘前同步"
@@ -90,8 +90,8 @@
   },
   "syncsToHours": {
     "from": {
-      "one": "Syncs to the folder “{folder}” on this computer · synced {count} hour ago",
-      "other": "Syncs to the folder “{folder}” on this computer · synced {count} hours ago"
+      "one": "Syncs to the folder “{folder}” · synced {count} hour ago",
+      "other": "Syncs to the folder “{folder}” · synced {count} hours ago"
     },
     "text": {
       "other": "同步到電腦上的「{folder}」目錄 · {count} 小時前同步"
@@ -99,8 +99,8 @@
   },
   "syncsToDays": {
     "from": {
-      "one": "Syncs to the folder “{folder}” on this computer · synced {count} day ago",
-      "other": "Syncs to the folder “{folder}” on this computer · synced {count} days ago"
+      "one": "Syncs to the folder “{folder}” · synced {count} day ago",
+      "other": "Syncs to the folder “{folder}” · synced {count} days ago"
     },
     "text": {
       "other": "同步到電腦上的「{folder}」目錄 · {count} 天前同步"

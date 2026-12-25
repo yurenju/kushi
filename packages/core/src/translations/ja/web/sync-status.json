@@ -209,7 +209,7 @@
   },
   "activity": {
     "from": "Activity log",
-    "text": "アクティビティ"
+    "text": "アクティビティログ"
   },
   "uploadPauses": {
     "from": "Pauses when you close Kushi, and goes on the next time you open it.",

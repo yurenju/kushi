@@ -24,8 +24,8 @@
     "text": "コマンド"
   },
   "placeholder": {
-    "from": "Type a note’s name, or {prefix} for commands",
-    "text": "ノート名を入力、{prefix} でコマンドを検索"
+    "from": "Note name, or {prefix} for commands",
+    "text": "ノート名、{prefix} でコマンド"
   },
   "create": {
     "from": "Create “{name}”",

@@ -69,35 +69,35 @@ export const vaultListMessages = defineMessages("vault-list", {
   syncsTo: {
     about:
       "At the right of a vault’s row: this device syncs it to a folder on this computer. {folder} is the folder",
-    en: "Syncs to the folder “{folder}” on this computer",
+    en: "Syncs to the folder “{folder}”",
   },
   syncsToNow: {
     about:
       "At the right of a vault’s row: this device syncs it to a folder on this computer. {folder} is the folder, last synced within a minute",
-    en: "Syncs to the folder “{folder}” on this computer · synced just now",
+    en: "Syncs to the folder “{folder}” · synced just now",
   },
   syncsToMinutes: {
     about:
       "At the right of a vault’s row: this device syncs it to a folder on this computer. {folder} is the folder, last synced {count} minutes ago",
     en: {
-      one: "Syncs to the folder “{folder}” on this computer · synced {count} minute ago",
-      other: "Syncs to the folder “{folder}” on this computer · synced {count} minutes ago",
+      one: "Syncs to the folder “{folder}” · synced {count} minute ago",
+      other: "Syncs to the folder “{folder}” · synced {count} minutes ago",
     },
   },
   syncsToHours: {
     about:
       "At the right of a vault’s row: this device syncs it to a folder on this computer. {folder} is the folder, last synced {count} hours ago",
     en: {
-      one: "Syncs to the folder “{folder}” on this computer · synced {count} hour ago",
-      other: "Syncs to the folder “{folder}” on this computer · synced {count} hours ago",
+      one: "Syncs to the folder “{folder}” · synced {count} hour ago",
+      other: "Syncs to the folder “{folder}” · synced {count} hours ago",
     },
   },
   syncsToDays: {
     about:
       "At the right of a vault’s row: this device syncs it to a folder on this computer. {folder} is the folder, last synced {count} days ago",
     en: {
-      one: "Syncs to the folder “{folder}” on this computer · synced {count} day ago",
-      other: "Syncs to the folder “{folder}” on this computer · synced {count} days ago",
+      one: "Syncs to the folder “{folder}” · synced {count} day ago",
+      other: "Syncs to the folder “{folder}” · synced {count} days ago",
     },
   },
   address: { about: "Name of the box for the server’s address", en: "Server address" },

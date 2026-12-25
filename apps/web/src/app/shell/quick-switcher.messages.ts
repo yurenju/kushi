@@ -13,7 +13,7 @@ export const quickSwitcherMessages = defineMessages("quick-switcher", {
   commandsList: { about: "aria-label of the list of commands found", en: "Commands" },
   placeholder: {
     about: "Placeholder of the box. {prefix} is what to type first to find commands: >",
-    en: "Type a note’s name, or {prefix} for commands",
+    en: "Note name, or {prefix} for commands",
   },
   create: {
     about:

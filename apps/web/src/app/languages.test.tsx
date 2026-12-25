@@ -91,7 +91,7 @@ describe("the note list", () => {
       list: "ノート一覧",
       chips: ["すべて"],
       down: "最上位のフォルダ",
-      buttons: ["検索", "新規ノート", "フォルダから探す…"],
+      buttons: ["検索", "新規ノート", "フォルダ一覧…"],
       links: ["今日", "タスク"],
     },
   ] as const)("in $language", async ({ language, ...said }) => {
@@ -237,7 +237,7 @@ describe("the quick switcher and the command palette", () => {
     {
       language: "en",
       switcher: "Quick switcher",
-      placeholder: "Type a note’s name, or > for commands",
+      placeholder: "Note name, or > for commands",
       create: "Create “Fresh”",
       palette: "Command palette",
       query: "sidebar",
@@ -247,7 +247,7 @@ describe("the quick switcher and the command palette", () => {
     {
       language: "ja",
       switcher: "クイックスイッチャー",
-      placeholder: "ノート名を入力、> でコマンドを検索",
+      placeholder: "ノート名、> でコマンド",
       create: "「Fresh」を作成",
       palette: "コマンドパレット",
       query: "サイドバー",
@@ -337,7 +337,7 @@ describe("a phone", () => {
     },
     {
       language: "ja",
-      icons: ["フォルダから探す", "検索", "新規ノート"],
+      icons: ["フォルダ一覧", "検索", "新規ノート"],
       back: "上のフォルダに戻る",
       menu: "このフォルダのメニュー",
       contents: "フォルダの内容",

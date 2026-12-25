@@ -72,17 +72,17 @@
     "text": "パソコンのフォルダと同期"
   },
   "syncsTo": {
-    "from": "Syncs to the folder “{folder}” on this computer",
+    "from": "Syncs to the folder “{folder}”",
     "text": "パソコンのフォルダ「{folder}」と同期"
   },
   "syncsToNow": {
-    "from": "Syncs to the folder “{folder}” on this computer · synced just now",
+    "from": "Syncs to the folder “{folder}” · synced just now",
     "text": "パソコンのフォルダ「{folder}」と同期 · たった今同期"
   },
   "syncsToMinutes": {
     "from": {
-      "one": "Syncs to the folder “{folder}” on this computer · synced {count} minute ago",
-      "other": "Syncs to the folder “{folder}” on this computer · synced {count} minutes ago"
+      "one": "Syncs to the folder “{folder}” · synced {count} minute ago",
+      "other": "Syncs to the folder “{folder}” · synced {count} minutes ago"
     },
     "text": {
       "other": "パソコンのフォルダ「{folder}」と同期 · {count} 分前に同期"
@@ -90,8 +90,8 @@
   },
   "syncsToHours": {
     "from": {
-      "one": "Syncs to the folder “{folder}” on this computer · synced {count} hour ago",
-      "other": "Syncs to the folder “{folder}” on this computer · synced {count} hours ago"
+      "one": "Syncs to the folder “{folder}” · synced {count} hour ago",
+      "other": "Syncs to the folder “{folder}” · synced {count} hours ago"
     },
     "text": {
       "other": "パソコンのフォルダ「{folder}」と同期 · {count} 時間前に同期"
@@ -99,8 +99,8 @@
   },
   "syncsToDays": {
     "from": {
-      "one": "Syncs to the folder “{folder}” on this computer · synced {count} day ago",
-      "other": "Syncs to the folder “{folder}” on this computer · synced {count} days ago"
+      "one": "Syncs to the folder “{folder}” · synced {count} day ago",
+      "other": "Syncs to the folder “{folder}” · synced {count} days ago"
     },
     "text": {
       "other": "パソコンのフォルダ「{folder}」と同期 · {count} 日前に同期"

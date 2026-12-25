@@ -24,7 +24,7 @@
     "text": "命令"
   },
   "placeholder": {
-    "from": "Type a note’s name, or {prefix} for commands",
+    "from": "Note name, or {prefix} for commands",
     "text": "輸入筆記名稱，或打 {prefix} 找命令"
   },
   "create": {

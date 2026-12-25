@@ -3,8 +3,9 @@
  * editor's; here is only which card it is and what has come of it, for the
  * whole of it to be one step to undo and to be saved while it goes on.
  */
+import { placedAside } from "./adding.ts";
 import type { Canvas, TextCard } from "./canvas-file.ts";
-import type { Point } from "./geometry.ts";
+import { type Point, rectAround } from "./geometry.ts";
 import { nodeById } from "./on-canvas.ts";
 
 export type Writing = {
@@ -19,20 +20,14 @@ export type Writing = {
 /** How large a new text card is, in canvas pixels. */
 const NEW_CARD = { width: 280, height: 100 };
 
-/** How far a new card is put from one in the very same place, in canvas pixels. */
-const ASIDE = 20;
-
 /** An empty text card with its middle at `middle`, to be added to `canvas` and written in; a little aside where it would hide one it lies right over. */
-export const newTextCard = (id: string, middle: Point, { nodes }: Canvas): TextCard => {
-  const taken = new Set(nodes.map(({ rect: { x, y } }) => `${x} ${y}`));
-  let x = Math.round(middle.x - NEW_CARD.width / 2);
-  let y = Math.round(middle.y - NEW_CARD.height / 2);
-  while (taken.has(`${x} ${y}`)) {
-    x += ASIDE;
-    y += ASIDE;
-  }
-  return { id, kind: "text", text: "", color: undefined, rect: { x, y, ...NEW_CARD } };
-};
+export const newTextCard = (id: string, middle: Point, { nodes }: Canvas): TextCard => ({
+  id,
+  kind: "text",
+  text: "",
+  color: undefined,
+  rect: placedAside(rectAround(middle, NEW_CARD), nodes),
+});
 
 /** What the changes made by writing in `card` are known by, to be one step. */
 export const writingStep = ({ id }: TextCard): string => `text ${id}`;

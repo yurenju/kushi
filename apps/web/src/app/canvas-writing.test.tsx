@@ -229,6 +229,8 @@ describe("writing in a card", () => {
       await expect.poll(() => canvasSnapshot().unsaved).toBe(false);
       expect(writing()?.card).toBe("甲");
     }
+    // It is no page to write on: what is done on it stays in the top bar.
+    expect(document.querySelector("[data-immersed='true']")).toBeNull();
     // What was typed is undone by the editor while it is there, the canvas's step only after.
     await press("{Escape}");
     await settled();
@@ -348,6 +350,33 @@ describe("writing in a card", () => {
         line.getBoundingClientRect(),
       ),
     );
+  });
+
+  test("of all kinds of text, none moves as it starts and as it ends", async () => {
+    const all = [
+      "# 標題，它後面還有一些字",
+      "一段 **粗體**、`code` 和 [[茶|連結]]，中文 and English 混在一起。",
+      "> 引言\n> 第二行",
+      "> [!note]- 收起來的\n> 看不到的一行",
+      "> [!tip] 打開的\n> - [ ] 一件事",
+      "```js\nconst long = 'a line that is much longer than the card is wide, and scrolls';\n```",
+      "| 一 | 二 |\n| --- | --- |\n| 三 | 四 |",
+      "1. 一\n   - [x] 二\n---\n最後",
+    ].join("\n\n");
+    await open(boardOf(node("甲", all, 0, 0, 1200)), { x: -50, y: -40, zoom: 0.5 });
+    const rects = () =>
+      Array.from(document.querySelectorAll('[data-card="甲"] .kushi-line'), (line) => {
+        const { x, y, width, height } = line.getBoundingClientRect();
+        return [x, y, width, height].map((each) => Math.round(each * 10) / 10);
+      });
+    const before = rects();
+    // On the last line, which has no source to show.
+    const { bottom } = document.querySelector('[data-card="甲"]')?.getBoundingClientRect() ?? {};
+    await twice(middleOf("甲").x, (bottom ?? 0) - 12);
+    await editor().settled();
+    expect(rects()).toEqual(before);
+    await press("{Escape}");
+    expect(rects()).toEqual(before);
   });
 
   test("the toolbar and the card's menu offer it", async () => {

@@ -352,6 +352,15 @@ const labellingShown = ({ element }: PaneOnScreen): CanvasSnapshot["labelling"] 
     : { id: box.dataset["labels"] ?? "", text: box.value, rect: rectOf(box) };
 };
 
+/** `text` as the box of the label holds it: a line break is written another way, or left out. */
+const asInBox = ({ element }: PaneOnScreen, text: string): string => {
+  const box = document.createElement(
+    element.querySelector("textarea[data-labels]") === null ? "input" : "textarea",
+  );
+  box.value = text;
+  return box.value;
+};
+
 const toolbarShown = ({ element }: PaneOnScreen): ToolbarShown | undefined => {
   const bar = element.parentElement?.querySelector(".canvas-toolbar") ?? undefined;
   if (bar === undefined || getComputedStyle(bar).visibility !== "visible") return undefined;
@@ -716,7 +725,7 @@ export const checkCanvas = (): readonly CanvasMismatch[] => {
   compare("the label being written", labelling?.id, labelBox?.id);
   // What is being composed is told to the model when it ends.
   if (labelling !== undefined && !shown.composing()) {
-    compare("the text of the label being written", labelling.text, labelBox?.text);
+    compare("the text of the label being written", asInBox(shown, labelling.text), labelBox?.text);
   }
   compare(
     "the cards being written in",

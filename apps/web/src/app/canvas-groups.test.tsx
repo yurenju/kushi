@@ -245,6 +245,25 @@ describe("the name of a group", () => {
   });
 });
 
+test("a name with a line break in it, which the box has no room for, stays unless typed in", async () => {
+  const text = BOARD.replace('"label":"第一區"', '"label":"第一\\n區"');
+  const app = await open(text);
+  const { x, y } = nameOf("區");
+  for (const leave of ["{Enter}", "{Escape}", "{Tab}"]) {
+    await mouse.click(x, y);
+    await mouse.click(x, y);
+    expect(canvasSnapshot().labelling?.text).toBe("第一區");
+    await press(leave);
+    expect(canvasSnapshot().labelling).toBeUndefined();
+  }
+  expect(canvasSnapshot()).toMatchObject({ unsaved: false, canUndo: false });
+  await inFile(app, text);
+  await mouse.click(x, y);
+  await mouse.click(x, y);
+  await press("{End}二{Enter}");
+  await inFile(app, text.replace("\\n區", "區二"));
+});
+
 test("removing a group leaves its cards", async () => {
   await open();
   const { x, y } = nameOf("區");

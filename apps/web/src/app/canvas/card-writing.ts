@@ -244,13 +244,17 @@ export const createCardWriting = (store: CanvasStore): CardWriting => {
       const { labelling } = store.state();
       return labelling?.id === id ? labelling.text : undefined;
     };
+    /** The text the state machine has, as last seen or told. */
     let known = written() ?? "";
+    /** The same as the box has it, which writes a line break another way or leaves it out: only another is typed. */
+    let untouched = element.value;
     let composition: PromiseWithResolvers<void> | undefined;
     // The styles make it as wide as this.
     const fit = () => (around.dataset["text"] = element.value);
     const tell = () => {
-      if (written() === undefined || element.value === known) return;
+      if (written() === undefined || element.value === untouched) return;
       known = element.value;
+      untouched = known;
       store.send({ type: "labelled", text: known });
     };
     const onInput = () => {
@@ -282,6 +286,7 @@ export const createCardWriting = (store: CanvasStore): CardWriting => {
       // Changed elsewhere, or undone.
       known = text;
       element.value = text;
+      untouched = element.value;
       fit();
     });
     const mounted: LabelBox = { tell, composition: () => composition?.promise };

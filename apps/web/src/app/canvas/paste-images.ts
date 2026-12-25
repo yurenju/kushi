@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import {
   canAdd,
   imageCardSize,
+  isWriting,
   newFileCard,
   placedAside,
   type Point,
@@ -93,8 +94,8 @@ const showNotPlaced = (notices: Notices, paths: readonly NotePath[]) => {
 const atRest = (store: CanvasStore, left: AbortSignal): Promise<void> =>
   new Promise((resolve) => {
     const check = () => {
-      const { gesture, writing } = store.state();
-      if (!left.aborted && (gesture.kind !== "idle" || writing !== undefined)) return;
+      const state = store.state();
+      if (!left.aborted && (state.gesture.kind !== "idle" || isWriting(state))) return;
       stop();
       resolve();
     };

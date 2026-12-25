@@ -10,14 +10,13 @@ import {
 } from "react";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { caret } from "@kushi/core/editor/core/index.ts";
+import { caret, DESCRIPTION_AT } from "@kushi/core/editor/core/index.ts";
 import { type EditorView, isCompositionEvent, mountEditor } from "../../editor/view/index.ts";
 import { useNotices } from "../notice/notices.ts";
 import { typingAreaAt } from "../shell/typing-area.ts";
 import { createLinkOpener } from "../vault/link-opener.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
-import { DESCRIPTION_AT } from "./link-folder.ts";
 import { useMainNoteTitles } from "./main-note-titles.ts";
 import "../styles/tasks.css";
 

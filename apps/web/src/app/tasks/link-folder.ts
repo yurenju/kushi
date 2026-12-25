@@ -23,7 +23,7 @@ import {
   type WriteNoteError,
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
-import { rewriteLinks } from "@kushi/core/editor/core/index.ts";
+import { descriptionAt } from "@kushi/core/editor/core/index.ts";
 import {
   type AsyncResult,
   err,
@@ -75,16 +75,10 @@ export class NotLinked {
 /** How many times a note is written when it keeps changing outside in between. */
 const WRITE_TRIES = 3;
 
-/** Where a description's links are written from, as far as resolving them goes: a file at the vault's root. */
-export const DESCRIPTION_AT = childPath(undefined, "說明");
-
-/** `description` as it is to be in the note at `path`: its links, written from the vault's root, point to the same files. */
-const descriptionAt = (listing: VaultListing, path: NotePath, description: string): string => {
+/** `description` as it is to be in the note at `path` (`descriptionAt`), as far as the vault is listed. */
+const describedAt = (listing: VaultListing, path: NotePath, description: string): string => {
   const files = listing.files();
-  if (files === undefined) return description;
-  const plan = { before: files, after: files, moves: new Map([[DESCRIPTION_AT, path]]) };
-  const [rewritten] = rewriteLinks(plan, [{ path: DESCRIPTION_AT, text: description }]);
-  return rewritten?.text ?? description;
+  return files === undefined ? description : descriptionAt(files, path, description);
 };
 
 const whyNotRead = (path: NotePath, error: ReadNoteError): NotLinked =>
@@ -265,7 +259,7 @@ export const linkFolder = async (
   if (!("task" in before)) return err(before);
   const { description } = before.task;
   await services.autosaves.flush();
-  const moved = (to: NotePath) => descriptionAt(listing, to, description);
+  const moved = (to: NotePath) => describedAt(listing, to, description);
   const mainNote =
     make?.isNewFolder === true && make.wasTried !== true
       ? await placeOfNew(services, target.mainNote, moved(target.mainNote))
@@ -296,7 +290,7 @@ export const moveDescription = async (
   mainNote: NotePath,
 ): AsyncResult<void, NotLinked> => {
   const { store } = services;
-  const moved = descriptionAt(services.listing, mainNote, task.description);
+  const moved = describedAt(services.listing, mainNote, task.description);
   await services.autosaves.flush();
   const added = await addToNote(services, mainNote, moved);
   if (added._tag === "Err") return added;

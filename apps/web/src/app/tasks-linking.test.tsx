@@ -129,6 +129,22 @@ describe("a new folder", () => {
     expect(vault.textOf(SETTINGS)).toContain('"folder": "專案"');
   });
 
+  test("goes to the vault's top level when that is chosen, in a vault with no folder too", async () => {
+    const vault = vaultOf({
+      [taskStorePath]: tasksFileText([garden({ description: "想吃自己種的菜" })]),
+    });
+    await openAppOn(vault);
+    await chooseLink();
+    await userEvent.click(dialog().getByRole("button", { name: /^放在哪裡 還沒選/ }));
+    await userEvent.click(dialog().getByRole("option", { name: "/ 筆記庫最上層" }));
+    await expect
+      .element(dialog().getByRole("button", { name: /^放在哪裡 筆記庫最上層/ }))
+      .toBeVisible();
+    await make();
+    await expect.poll(() => vault.textOf("陽台種菜/README.md")).toBe("想吃自己種的菜\n");
+    await expect.poll(() => taskNow(vault)?.folder).toBe("陽台種菜");
+  });
+
   test("not made, nothing is linked and the description stays; tried again, it is there once", async () => {
     const vault = vaultWith();
     const works = failing(vault, "createNote");

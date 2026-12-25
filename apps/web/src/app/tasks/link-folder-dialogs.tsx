@@ -6,6 +6,7 @@ import {
   mainNotesIn,
   type Task,
 } from "@kushi/core/core/tasks/index.ts";
+import { folderAtPlace } from "@kushi/core/core/settings/index.ts";
 import {
   checkEntryName,
   childPath,
@@ -20,7 +21,11 @@ import {
 import { unreachable } from "@kushi/core/lib/result/index.ts";
 import { FolderIcon } from "../icons.tsx";
 import { offReason } from "../settings/off-reason.ts";
-import { TaskFolderDialog, useTaskFolderGone } from "../settings/task-folders-section.tsx";
+import {
+  TaskFolderDialog,
+  useTaskFolderGone,
+  useTaskFolderName,
+} from "../settings/task-folders-section.tsx";
 import { useReadSettings, useSettingsShown, useVaultSettings } from "../settings/vault-settings.ts";
 import { ChoiceDialog, MOST_LISTED } from "../shell/choice-dialog.tsx";
 import { useModalDialog } from "../shell/dialog.tsx";
@@ -126,17 +131,20 @@ const NewFolderDialog = (props: {
   const ids = useId();
   const settings = useVaultSettings();
   const { taskFolder: where, off } = useSettingsShown();
+  const placeName = useTaskFolderName();
   const isGone = useTaskFolderGone();
   const listing = useVaultListing();
   const tree = useSyncExternalStore(listing.subscribe, listing.tree);
-  const taken = where === undefined ? [] : entriesIn(tree ?? [], where).map(({ name }) => name);
+  const taken =
+    where === undefined ? [] : entriesIn(tree ?? [], folderAtPlace(where)).map(({ name }) => name);
   const name = props.typed ?? folderNameFor(title, taken);
   const checked = checkEntryName(name, taken);
   const problem = checked._tag === "Err" ? problemText(checked.error) : undefined;
   const reason = off === undefined ? undefined : offReason(off);
   const canMake = where !== undefined && !isGone && off === undefined && problem === undefined;
   const make = () => {
-    if (where !== undefined && canMake) end(() => props.onMake(childPath(where, name)));
+    if (where !== undefined && canMake)
+      end(() => props.onMake(childPath(folderAtPlace(where), name)));
   };
   return (
     <dialog
@@ -185,7 +193,7 @@ const NewFolderDialog = (props: {
           onClick={() => end(props.onWhere)}
         >
           <FolderIcon />
-          <span id={`${ids}-folder`}>{where ?? "還沒選"}</span>
+          <span id={`${ids}-folder`}>{placeName ?? "還沒選"}</span>
           <span id={`${ids}-change`} className="link-folder-change">
             {where === undefined ? "選擇…" : "更改…"}
           </span>

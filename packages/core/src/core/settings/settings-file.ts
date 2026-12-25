@@ -4,7 +4,7 @@ import { isRecord } from "../../lib/record/index.ts";
 import { err, fail, gen, mapError, ok, type Result } from "../../lib/result/index.ts";
 import { DAILY_NOTES_SUBFOLDERS, type DailyNotesSubfolders } from "../daily-notes/index.ts";
 import { childPath, type NotePath, parseNotePath } from "../vault/index.ts";
-import type { SettingsFile } from "./settings.ts";
+import { type SettingsFile, VAULT_TOP } from "./settings.ts";
 
 /**
  * Where a vault keeps its settings. As with the tasks file, no listing has
@@ -84,7 +84,8 @@ export const parseSettingsFile = (text: string): Result<SettingsFile, ParseSetti
     const template = yield* parsePath(rawTemplate, "dailyNotes.template");
     if (!isRecord(taskFolders)) return yield* fail(malformed("taskFolders"));
     const { folder: rawInto, template: rawStart, ...unknownTasks } = taskFolders;
-    const into = yield* parsePath(rawInto, "taskFolders.folder");
+    const into =
+      rawInto === VAULT_TOP ? VAULT_TOP : yield* parsePath(rawInto, "taskFolders.folder");
     const start = yield* parsePath(rawStart, "taskFolders.template");
     return {
       changedAt,

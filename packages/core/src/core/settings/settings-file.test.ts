@@ -8,6 +8,7 @@ import {
   changeTaskFoldersTemplate,
   emptySettingsFile,
   followMoves,
+  VAULT_TOP,
 } from "./settings.ts";
 import { parseSettingsFile, writeSettingsFile } from "./settings-file.ts";
 import { parseNotePath } from "../vault/index.ts";
@@ -117,6 +118,14 @@ describe("the settings file", () => {
       at("11:01"),
     );
     expect(JSON.parse(writeSettingsFile(none))).not.toHaveProperty("taskFolders");
+  });
+
+  test("has the folders of tasks go to the vault's top level, which no move changes", () => {
+    const file = changeTaskFoldersFolder(read(EXAMPLE), VAULT_TOP, at("10:00"));
+    const text = writeSettingsFile(file);
+    expect(JSON.parse(text)).toMatchObject({ taskFolders: { folder: "/" } });
+    expect(read(text)).toEqual(file);
+    expect(followMoves(file, new Map([[pathOf("專案"), pathOf("計畫")]]), at("11:00"))).toBe(file);
   });
 
   describe("follows what is moved", () => {
@@ -238,7 +247,7 @@ describe("the settings file", () => {
     ],
     [
       "a folder of the tasks' that is no path",
-      '{"version":1,"changedAt":"2026-12-23T09:00:00Z","taskFolders":{"folder":"/"}}',
+      '{"version":1,"changedAt":"2026-12-23T09:00:00Z","taskFolders":{"folder":"../專案"}}',
       { _tag: "Malformed", where: "taskFolders.folder" },
     ],
     [

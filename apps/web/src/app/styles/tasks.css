@@ -804,6 +804,28 @@
   resize: none;
 }
 
+/* A field as the title's, with room for a few lines. */
+.task-sheet > .task-description {
+  --task-description-size: 16px;
+
+  flex: none;
+  /* allow-px: four lines of 24px, and what is over and under them. */
+  min-block-size: 114px;
+  /* allow-px: as the title's. */
+  padding: 8px var(--space-3);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-item);
+
+  &:focus-within {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 0;
+  }
+
+  & > .kushi-editor {
+    color: inherit;
+  }
+}
+
 /* The items go from edge to edge, as in the other sheets. */
 .edit-task-actions {
   margin-inline: calc(-1 * var(--space-4));

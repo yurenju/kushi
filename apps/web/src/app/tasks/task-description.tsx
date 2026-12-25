@@ -13,7 +13,7 @@ import { panic } from "@kushi/core/lib/result/index.ts";
 import { caret } from "@kushi/core/editor/core/index.ts";
 import { type EditorView, isCompositionEvent, mountEditor } from "../../editor/view/index.ts";
 import { useNotices } from "../notice/notices.ts";
-import { typingArea } from "../shell/typing-area.ts";
+import { typingAreaAt } from "../shell/typing-area.ts";
 import { createLinkOpener } from "../vault/link-opener.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
@@ -94,7 +94,7 @@ export const TaskDescription = (props: {
       images: { files: linkFiles, notePath: AT_ROOT, read: vault.readBytes },
       onUpFromTop: () => onUp(),
       onOpenLink: links.open,
-      typingArea,
+      typingArea: typingAreaAt(element),
     });
     mounted.element.ariaLabel = "說明";
     view.current = mounted;

@@ -38,7 +38,8 @@ export const useDragDown = <Sheet extends HTMLElement>(options: {
   const start = (target: EventTarget | null, x: number, y: number, at: number) => {
     dragged.current = false;
     // In what is typed in, a drag moves the caret or selects.
-    if (target instanceof Element && target.matches("input, textarea")) return;
+    if (target instanceof Element && target.closest("input, textarea, [contenteditable]") !== null)
+      return;
     press.current = { x, y, last: { y, at }, speed: 0 };
   };
 

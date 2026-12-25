@@ -49,3 +49,27 @@ export const typingArea: TypingArea = {
     };
   },
 };
+
+/**
+ * The same for text at `element`: in a Bottom Sheet, which is over the page
+ * and the notices, that is the part of the sheet that shows, and the sheet
+ * scrolls.
+ */
+export const typingAreaAt = (element: HTMLElement): TypingArea => {
+  const scroller = element.closest<HTMLElement>(".bottom-sheet-body");
+  if (scroller === null) return typingArea;
+  return {
+    scroller,
+    now: () => {
+      const { top, bottom } = scroller.getBoundingClientRect();
+      return { top, bottom };
+    },
+    followsPress: onPhoneKeyboard,
+    onChange: (listener) => {
+      // The keyboard under the sheet leaves it less room.
+      const resized = new ResizeObserver(listener);
+      resized.observe(scroller);
+      return () => resized.disconnect();
+    },
+  };
+};

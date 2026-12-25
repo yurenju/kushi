@@ -8,6 +8,7 @@ import { SheetDays } from "./day-chips.tsx";
 import { taskActions } from "./task-menu.tsx";
 import type { SetStatus } from "./task-row.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
+import { TaskDescription, type TaskDescriptionHandle } from "./task-description.tsx";
 import { continueTyping, taskTitleId, typingProps } from "./task-title.tsx";
 import { TasksOffNotice } from "./tasks-off-notice.tsx";
 import type { TaskEditing } from "./use-task-editing.ts";
@@ -22,15 +23,22 @@ type EditTaskProps = {
 
 /**
  * What a task's title opens in the phone layout (TaskPage in
- * docs/design-system.md): a Bottom Sheet with the title to edit, the days,
- * and what ⋯ has on a computer. Closing it keeps the title as typed, as
- * leaving the title does there; only Esc in the title lets go of it.
+ * docs/design-system.md): a Bottom Sheet with the title and the
+ * description to edit, the days, and what ⋯ has on a computer. Closing it keeps both as typed, as
+ * closing the row does there; only Esc in the title lets go of the title.
  */
 export const EditTaskSheet = (props: EditTaskProps) => {
   const { task, editing } = props;
   const opener = useRef<HTMLElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const description = useRef<TaskDescriptionHandle>(null);
   const content = useRef<HTMLDivElement>(null);
+  // Only what is being typed in: the keyboard comes with it.
+  const focusOn = () => {
+    if (!editing.isTyped()) return content.current;
+    if (editing.lastFocused() !== "description") return box.current;
+    return { focus: () => description.current?.focusAtEnd() };
+  };
   useLayoutEffect(() => {
     opener.current = document.getElementById(taskTitleId(task.id));
   }, [task.id]);
@@ -42,10 +50,11 @@ export const EditTaskSheet = (props: EditTaskProps) => {
         editing.keepTyped();
         editing.end(task, true);
       }}
-      // The title only while it is being typed: the keyboard comes with it.
-      focusOn={() => (!editing.isTyped() ? content.current : box.current)}
+      focusOn={focusOn}
     >
-      {(close) => <EditTask {...props} box={box} content={content} close={close} />}
+      {(close) => (
+        <EditTask {...props} box={box} description={description} content={content} close={close} />
+      )}
     </BottomSheet>
   );
 };
@@ -53,6 +62,7 @@ export const EditTaskSheet = (props: EditTaskProps) => {
 const EditTask = (
   props: EditTaskProps & {
     readonly box: RefObject<HTMLTextAreaElement | null>;
+    readonly description: RefObject<TaskDescriptionHandle | null>;
     readonly content: RefObject<HTMLDivElement | null>;
     readonly close: () => void;
   },
@@ -108,6 +118,17 @@ const EditTask = (
         readOnly={off !== undefined}
         {...typingProps(editing)}
         onKeyDown={onKeyDown}
+      />
+      <TaskDescription
+        ref={props.description}
+        startsWith={() => editing.typed()?.description ?? task.description}
+        readOnly={off !== undefined}
+        onType={(typed) => editing.onType({ description: typed })}
+        onFocus={() => editing.onFocus("description")}
+        onEscape={() => {
+          if (editing.keepTyped()) closeThen(() => {});
+        }}
+        onOpenLink={editing.keepTyped}
       />
       {off === undefined ? (
         <>

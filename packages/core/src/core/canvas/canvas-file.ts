@@ -55,7 +55,8 @@ export type Group = NodeBase & {
 
 export type CanvasNode = Card | Group;
 
-const SIDES = ["top", "right", "bottom", "left"] as const;
+/** The sides of a card or a group an edge can be at. */
+export const SIDES = ["top", "right", "bottom", "left"] as const;
 
 export type Side = (typeof SIDES)[number];
 

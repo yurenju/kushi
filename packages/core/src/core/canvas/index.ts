@@ -14,6 +14,7 @@ export {
   NotACanvas,
   openableUrl,
   parseCanvas,
+  type Side,
   type TextCard,
 } from "./canvas-file.ts";
 export { imageCardSize, FILE_CARD, newFileCard, placedAside } from "./adding.ts";
@@ -36,7 +37,19 @@ export {
   undoAfterMove,
   undoEdit,
 } from "./canvas-document.ts";
-export { type EdgePath, edgePath, labelArea } from "./edge-path.ts";
+export {
+  arrowing,
+  type Arrows,
+  arrowsIn,
+  coloring,
+  colorsOf,
+  connection,
+  groupAround,
+  newGroup,
+  partsOf,
+  reconnection,
+} from "./arranging.ts";
+export { type EdgePath, edgePath, labelArea, pointsAlong } from "./edge-path.ts";
 export { createCanvasSearch, type Findable, findablesIn } from "./finding.ts";
 export { type Box, type DragKind, type DragPreview, type Grip, SMALLEST } from "./drags.ts";
 export {
@@ -61,6 +74,8 @@ export {
   isDragging,
   canAdd,
   canWrite,
+  dotsShown,
+  handlesShown,
   isOnlySelected,
   isWrittenIn,
   NUDGE,
@@ -69,6 +84,7 @@ export {
   resizedByKeys,
   type ResizingKey,
   stepCanvas,
+  thingAt,
 } from "./gestures.ts";
 export {
   canvasAfterMove,
@@ -77,6 +93,18 @@ export {
   namesUnreadably,
   vaultFileAt,
 } from "./moved-files.ts";
-export { cardById, nextNode, nodeById, nodesIn, nodesShown } from "./on-canvas.ts";
+export { labelOf, type Labelling, labellingStep } from "./labelling.ts";
+export {
+  cardById,
+  edgeById,
+  edgesAt,
+  isOnCanvas,
+  nextNode,
+  nodeById,
+  nodesIn,
+  nodesShown,
+  placedEdges,
+} from "./on-canvas.ts";
+export { type Dot, type EdgeHandle, namePlace } from "./pointing.ts";
 export { newTextCard, type Writing } from "./writing.ts";
 export { rectToScreen, toCanvas, shownArea, toScreen, type View } from "./viewport.ts";

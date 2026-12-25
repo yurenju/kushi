@@ -1,23 +1,31 @@
 /**
  * What a drag does to a canvas (白板): moving what is selected, resizing it,
- * selecting an area, or adding a file from the sidebar. Each is settled at the press, and shown as a preview
+ * selecting an area, adding a file from the sidebar, or drawing an edge
+ * (連線) to a card. Each is settled at the press, and shown as a preview
  * of where things would come to; what a drag comes to follows from its press
  * and where the pointer is now, and from nothing in between.
  */
 import { unreachable } from "../../lib/result/index.ts";
 import type { CanvasEdit } from "./canvas-document.ts";
-import { type Canvas, type FileCard, isCard } from "./canvas-file.ts";
+import { type Canvas, type Edge, type FileCard, isCard, type Side } from "./canvas-file.ts";
+import type { DetailLevel } from "./detail.ts";
+import { type EdgePath, edgePath, nearestSide } from "./edge-path.ts";
 import { holds, type Point, type Rect, rectAround, type Size, touches } from "./geometry.ts";
-import { cardAt, nodeById } from "./on-canvas.ts";
-import { rectToScreen, toCanvas, type View } from "./viewport.ts";
+import { cardAt, edgeById, nodeById } from "./on-canvas.ts";
+import { dropAt, HELD_LEAST } from "./pointing.ts";
+import { rectToScreen, toCanvas, toScreen, type View } from "./viewport.ts";
 
 /** The side or the corner something is resized by, as the compass and CSS name it. */
 export type Grip = "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw";
 
 /** What a drag from a press does, once it is one. */
 export type Drag =
-  /** Moves these, whichever they are: no more join on the way. */
-  | { readonly kind: "moving"; readonly ids: readonly string[] }
+  /** Moves these, whichever they are: no more join on the way. They are `chosen`, which are selected, and what lies in the groups of them. */
+  | {
+      readonly kind: "moving";
+      readonly ids: readonly string[];
+      readonly chosen: readonly string[];
+    }
   | { readonly kind: "resizing"; readonly id: string; readonly grip: Grip }
   /** Selects what is in the area dragged over, besides what was. */
   | { readonly kind: "selecting" }
@@ -31,7 +39,15 @@ export type Drag =
       readonly ids: readonly string[];
       readonly card: FileCard;
       readonly from: Point;
-    };
+    }
+  /** Draws an edge with the id `id` from a side of a card or a group to the one it is let go on. */
+  | {
+      readonly kind: "connecting";
+      readonly id: string;
+      readonly from: { readonly node: string; readonly side: Side };
+    }
+  /** Takes the end `end` of the edge `id` to the one it is let go on. */
+  | { readonly kind: "reconnecting"; readonly id: string; readonly end: "from" | "to" };
 
 /** The kinds of gesture that may change the canvas, or what is selected. */
 export type DragKind = Drag["kind"];
@@ -46,7 +62,7 @@ export type DragPress = {
   readonly start: Point;
   /** What was selected before, to go back to. */
   readonly before: readonly string[];
-  /** The card a click there selects. */
+  /** What a click there selects: a card, a group or an edge. */
   readonly card: string | undefined;
   /** Whether Shift was held: a click adds to what is selected. */
   readonly adding: boolean;
@@ -56,7 +72,7 @@ export type DragPress = {
 
 /** What letting go now would come to. */
 export type DragPreview = {
-  /** The cards and groups dragged, or the one to be added. */
+  /** The cards and groups dragged, or the one to be added; or the edge drawn. */
   readonly ids: readonly string[];
   /** Where each of them would be, on the canvas. */
   readonly rects: readonly { readonly id: string; readonly rect: Rect }[];
@@ -66,6 +82,14 @@ export type DragPreview = {
   readonly area: Rect | undefined;
   /** The card or the group it would be let go on, for a drag that goes to one; undefined for the canvas itself. */
   readonly target: string | undefined;
+  /** Where the edge being drawn, or taken elsewhere, runs. */
+  readonly line?: {
+    readonly path: EdgePath;
+    /** The side of `target` it would join; undefined while it goes to the pointer. */
+    readonly side: Side | undefined;
+    /** What letting go does to the canvas. */
+    readonly edit: CanvasEdit | undefined;
+  };
   /** Whether it would do anything: let go outside the canvas, it is called off. */
   readonly accepted: boolean;
 };
@@ -78,8 +102,6 @@ const GRIP_OUT = 8;
 const GRIP_IN = 5;
 /** How far along a border from a corner it is the corner that is held. */
 const GRIP_CORNER = 14;
-/** What is smaller on the screen has no borders to hold, or there would be no middle left to move it by. */
-const GRIP_LEAST = 32;
 
 /** The side of `length` that `at`, counted from its start, holds: -1 the start, 1 the end. */
 const heldEnd = (at: number, length: number, reach: number): -1 | 0 | 1 =>
@@ -102,7 +124,8 @@ export const gripAt = (
   const node = id === undefined || others.length > 0 ? undefined : nodeById(canvas, id);
   if (node === undefined) return undefined;
   const { x, y, width, height } = rectToScreen(view, node.rect);
-  if (Math.min(width, height) < GRIP_LEAST) return undefined;
+  // There would be no middle left to move it by.
+  if (Math.min(width, height) < HELD_LEAST) return undefined;
   const [dx, dy] = [at.x - x, at.y - y];
   const inReach = (d: number, length: number) => d >= -GRIP_OUT && d <= length + GRIP_OUT;
   if (!inReach(dx, width) || !inReach(dy, height)) return undefined;
@@ -170,9 +193,11 @@ export const selectedBy = (
 ): readonly string[] => {
   switch (drag.kind) {
     case "moving":
-      return drag.ids;
+      return drag.chosen;
     case "resizing":
     case "adding":
+    case "connecting":
+    case "reconnecting":
       return before;
     case "selecting": {
       const area = areaBetween(start, now);
@@ -188,13 +213,50 @@ export const selectedBy = (
   }
 };
 
+/** The edge being drawn, or `edge` with its end `end` taken elsewhere, with the pointer at the canvas point `now`. */
+const drawnTo = (
+  { canvas, view, detail }: Seen,
+  edge: Edge,
+  end: "from" | "to",
+  now: Point,
+  editing: (to: Edge) => CanvasEdit,
+): Pick<DragPreview, "target" | "line" | "accepted"> => {
+  const other = end === "from" ? "to" : "from";
+  const fixed = nodeById(canvas, edge[other].node);
+  // Gone, by a change made elsewhere.
+  if (fixed === undefined) return { target: undefined, accepted: false };
+  const over = dropAt(canvas, view, detail, toScreen(view, now));
+  // To itself it would be no line between two things.
+  const target = over?.id === fixed.id ? undefined : over;
+  const side = target && nearestSide(target.rect, now);
+  const ends: Edge = {
+    ...edge,
+    [end]: { ...edge[end], node: target?.id ?? "", side },
+  };
+  const place = target?.rect ?? { ...now, width: 0, height: 0 };
+  const [from, to] = end === "from" ? [place, fixed.rect] : [fixed.rect, place];
+  return {
+    target: target?.id,
+    line: {
+      path: edgePath(ends, from, to),
+      side,
+      edit: target === undefined ? undefined : editing(ends),
+    },
+    accepted: target !== undefined,
+  };
+};
+
+/** The canvas as it is seen: what lies under the pointer is counted on the screen. */
+type Seen = { readonly canvas: Canvas; readonly view: View; readonly detail: DetailLevel };
+
 /** What a drag from `press` comes to with the pointer at the canvas point `now`, where it would be `accepted` or not. */
 export const previewOf = (
-  canvas: Canvas,
+  seen: Seen,
   { drag, start }: DragPress,
   now: Point,
   accepted: boolean,
 ): DragPreview => {
+  const { canvas } = seen;
   const by = { x: now.x - start.x, y: now.y - start.y };
   const none = { target: undefined, accepted };
   switch (drag.kind) {
@@ -218,6 +280,42 @@ export const previewOf = (
       const rects = [{ id: adds.id, rect: adds.rect }];
       return { ...none, ids: drag.ids, rects, adds, area: undefined };
     }
+    case "connecting": {
+      const edge: Edge = {
+        id: drag.id,
+        from: { ...drag.from, arrow: false },
+        to: { node: "", side: undefined, arrow: true },
+        color: undefined,
+        label: "",
+      };
+      const drawn = drawnTo(seen, edge, "to", now, (made) => ({ type: "addEdge", edge: made }));
+      return {
+        ...drawn,
+        accepted: accepted && drawn.accepted,
+        ids: [drag.id],
+        rects: [],
+        area: undefined,
+      };
+    }
+    case "reconnecting": {
+      const { id, end } = drag;
+      const edge = edgeById(canvas, id);
+      const drawn =
+        edge === undefined
+          ? { target: undefined, accepted: false }
+          : drawnTo(seen, edge, end, now, (made) => ({
+              type: "changeEdge",
+              id,
+              to: { [end]: made[end] },
+            }));
+      return {
+        ...drawn,
+        accepted: accepted && drawn.accepted,
+        ids: [id],
+        rects: [],
+        area: undefined,
+      };
+    }
     default:
       return unreachable(drag);
   }
@@ -237,7 +335,9 @@ export const canvasWith = (canvas: Canvas, { rects, adds }: DragPreview): Canvas
 };
 
 /** The edits that make a preview so. */
-export const editsOf = ({ rects, adds }: DragPreview): readonly CanvasEdit[] =>
-  adds === undefined
+export const editsOf = ({ rects, adds, line }: DragPreview): readonly CanvasEdit[] => {
+  if (line !== undefined) return line.edit === undefined ? [] : [line.edit];
+  return adds === undefined
     ? rects.map(({ id, rect }) => ({ type: "changeNode", id, to: { rect } }))
     : [{ type: "addNode", node: adds }];
+};

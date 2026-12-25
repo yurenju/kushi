@@ -9,6 +9,7 @@
  */
 import { unreachable } from "../../lib/result/index.ts";
 import { addingStep } from "./adding.ts";
+import { removing } from "./arranging.ts";
 import type { CanvasDocument, CanvasEdit, MovedTo } from "./canvas-document.ts";
 import {
   type Canvas,
@@ -40,6 +41,7 @@ import {
   filesMovedIn,
   forgetting,
   type Repeated,
+  SAME_STEP_MS,
   startEditing,
   stepEnded,
   stepped,
@@ -55,7 +57,28 @@ import {
   rectAround,
   type Size,
 } from "./geometry.ts";
-import { cardAt, cardById, nodeById } from "./on-canvas.ts";
+import { type Labelling, labelEdit, labelIn, labellingStep, labelOf } from "./labelling.ts";
+import {
+  cardAt,
+  cardById,
+  edgeById,
+  isOnCanvas,
+  nodeById,
+  placedEdges,
+  withContents,
+} from "./on-canvas.ts";
+import {
+  type Dot,
+  dotsAround,
+  edgeAt,
+  type EdgeHandle,
+  endsOf,
+  groupAt,
+  handleAt,
+  isAroundDots,
+  isInGroup,
+  namePlace,
+} from "./pointing.ts";
 import {
   centeredOn,
   fittingZoom,
@@ -91,9 +114,9 @@ export type CanvasKey =
   | "pageDown"
   | "start"
   | "end"
-  /** Opens the card with the focus. */
+  /** Opens the card with the focus; writes the text of an edge or the name of a group with it, or of the only one selected. */
   | "open"
-  /** Selects the card or the group with the focus. */
+  /** Selects the card, the group or the edge with the focus. */
   | "select"
   /** Selects it besides what is selected, or takes it out again. */
   | "toggle"
@@ -128,6 +151,10 @@ export type CanvasEvent =
       readonly scrollable: Scrollable | undefined;
       /** The box under it that a click ticks. */
       readonly box?: Box | undefined;
+      /** The group whose name, or the edge whose text, is under it: only the screen knows how far a text goes. */
+      readonly named?: string | undefined;
+      /** What an edge drawn from here is to have as its id; without one none is. */
+      readonly newEdge?: string;
     })
   /** A mouse pressed what stands for a file in a list beside the canvas, at the screen point `at`: dragged, it adds `card`. */
   | {
@@ -150,7 +177,12 @@ export type CanvasEvent =
   | { readonly type: "zoomTo"; readonly at: Point; readonly scale: number }
   | { readonly type: "zoomEnd" }
   /** A mouse, not a finger, is over this point; `undefined`, over the canvas no more. */
-  | { readonly type: "hover"; readonly at: Point | undefined }
+  | {
+      readonly type: "hover";
+      readonly at: Point | undefined;
+      /** As with a press. */
+      readonly named?: string | undefined;
+    }
   /**
    * The one way a gesture ends without being done: the browser took the
    * pointer (`pointercancel`), its capture was lost, or, with no `pointer`,
@@ -166,9 +198,9 @@ export type CanvasEvent =
       /** The card under the pointer whose content is taller than it and scrolls, if one is. */
       readonly scrollable: string | undefined;
     })
-  /** A key pressed on the canvas, or its button; `card` has the focus, or for the keys that select, that or a group. */
+  /** A key pressed on the canvas, or its button; `card` has the focus, or for the keys that select and open, that or a group or an edge. */
   | (Told & { readonly type: "key"; readonly key: CanvasKey; readonly card: string | undefined })
-  /** The keyboard brought the focus to a card or a group. */
+  /** The keyboard brought the focus to a card, a group or an edge. */
   | { readonly type: "focus"; readonly node: string }
   /** Something is typed at `rect`, on the canvas: it is brought into sight. */
   | { readonly type: "reveal"; readonly rect: Rect }
@@ -195,6 +227,10 @@ export type CanvasEvent =
   | { readonly type: "addText"; readonly card: TextCard; readonly time: number }
   /** The card being written in has this text now. */
   | { readonly type: "typed"; readonly text: string }
+  /** The text of the edge, or the name of the group, `id` is to be written: at `time`. */
+  | { readonly type: "label"; readonly id: string; readonly time: number }
+  /** It is this now. */
+  | { readonly type: "labelled"; readonly text: string }
   /** No more is written in it. Any press on the canvas says so too: one in the card itself is its editor's. */
   | { readonly type: "finish" }
   /** Files of the vault moved: the canvas names them where they are now. */
@@ -226,6 +262,7 @@ export type Gesture =
   /** Down, and not yet far enough to be a drag: let go here, it is a click. */
   | (Finger & {
       readonly kind: "pressed";
+      /** What a click here selects: a card, a group or an edge. */
       readonly card: string | undefined;
       /** The content a drag from here scrolls; it moves the canvas when there is none. */
       readonly scrolls: Scrollable | undefined;
@@ -249,6 +286,8 @@ export type Gesture =
 export type Asks =
   /** To open what the card shows. */
   | { readonly open: string }
+  /** To write the text of this edge, or the name of this group (`label`). */
+  | { readonly label: string }
   /** To add a text card here, a canvas point, and write in it (`addText`). */
   | { readonly addText: Point }
   /** To let the browser make its click of what was pressed in a list beside the canvas: it was no drag. */
@@ -264,6 +303,14 @@ export type Asks =
   /** To say that nothing done before can be undone: it was changed elsewhere. */
   | { readonly say: "cannotUndo" };
 
+/** What a mouse rests on besides the content of a card. */
+export type Pointed = {
+  /** What a press there takes hold of. */
+  readonly on: "dot" | "edge" | "group" | undefined;
+  /** The card that shows its dots, as the mouse is on it or on its way to one of them. */
+  readonly dotsOf: string | undefined;
+};
+
 export type CanvasState = {
   readonly canvas: Canvas;
   /**
@@ -276,22 +323,26 @@ export type CanvasState = {
   readonly allowed: Allowed;
   /** The text card being written in; it stays drawn, and shows its content at any zoom. */
   readonly writing: Writing | undefined;
+  /** The edge or the group whose text is being written. */
+  readonly labelling: Labelling | undefined;
   /** What letting go now would come to, during a drag that does something to the canvas. */
   readonly preview: DragPreview | undefined;
   /** The border a mouse rests on that resizes what is selected. */
   readonly grip: Grip | undefined;
+  /** What a mouse rests on, where the canvas is edited. */
+  readonly pointed: Pointed | undefined;
   readonly size: Size;
   readonly view: View;
   /** How much the cards show at this zoom. */
   readonly detail: DetailLevel;
   /** The card whose block a mouse rests on, and where, to say its name there. */
   readonly hovered: { readonly card: string; readonly at: Point } | undefined;
-  /** The ids of the selected cards and groups. */
+  /** The ids of the selected cards, groups and edges. */
   readonly selected: readonly string[];
   readonly gesture: Gesture;
   /** The way the view is on, by a button or a key: each tick takes it further. */
   readonly flight: { readonly from: View; readonly to: View; readonly started: number } | undefined;
-  /** The last click, on a card or on empty canvas at the screen point `at`, which another one soon after makes a double click. */
+  /** The last click, on a card, a group or an edge or on empty canvas at the screen point `at`, which another one soon after makes a double click. */
   readonly click:
     | { readonly card: string | undefined; readonly at: Point; readonly time: number }
     | undefined;
@@ -356,8 +407,10 @@ export const openCanvas = (
     editing: document === undefined ? undefined : startEditing(document),
     allowed: "none",
     writing: undefined,
+    labelling: undefined,
     preview: undefined,
     grip: undefined,
+    pointed: undefined,
     size,
     view,
     detail: detailAt(view.zoom),
@@ -382,7 +435,9 @@ export const isDragging = (gesture: Gesture): gesture is Dragging =>
   gesture.kind === "moving" ||
   gesture.kind === "resizing" ||
   gesture.kind === "selecting" ||
-  gesture.kind === "adding";
+  gesture.kind === "adding" ||
+  gesture.kind === "connecting" ||
+  gesture.kind === "reconnecting";
 
 /** How far the pointer is on the screen from what was pressed, wherever the view has gone since: a list beside it stays. */
 const draggedBy = ({ view }: CanvasState, { start, drag }: DragPress, at: Point): number =>
@@ -416,6 +471,8 @@ const withView = (state: CanvasState, view: View): CanvasState => {
     case "resizing":
     case "selecting":
     case "adding":
+    case "connecting":
+    case "reconnecting":
       return dragTo(moved, gesture, gesture.press, gesture.at);
     case "pressed":
       // A drag holds the point it began at; the view moving far enough under the pointer makes it one.
@@ -462,25 +519,110 @@ const scrolledIn = (state: CanvasState, card: string | undefined): string | unde
     ? card
     : undefined;
 
-/** What a drag from a press at `at` does to the canvas; undefined when it moves the view, or scrolls a card. */
+type Down = Extract<CanvasEvent, { type: "down" }>;
+
+/** Whether edges and groups are there to be taken hold of, which only an edited canvas has them for. */
+const canSelect = ({ allowed, editing }: CanvasState): boolean =>
+  allowed !== "none" && editing !== undefined;
+
+/** The dots an edge can be drawn from now: those of the only card or group selected, and of the card the mouse is on. */
+export const dotsShown = (state: CanvasState): readonly Dot[] => {
+  if (!takesHandles(state)) return [];
+  const { canvas, view, selected, pointed } = state;
+  const owners = new Set([selected.length === 1 ? selected[0] : undefined, pointed?.dotsOf]);
+  return [...owners].flatMap((id) => {
+    const node = id === undefined ? undefined : nodeById(canvas, id);
+    return node === undefined ? [] : dotsAround(canvas, view, node);
+  });
+};
+
+/** The ends of the only edge selected, to be taken elsewhere. */
+export const handlesShown = (state: CanvasState): readonly EdgeHandle[] => {
+  const [id, ...others] = state.selected;
+  return id === undefined || others.length > 0 || !takesHandles(state)
+    ? []
+    : endsOf(state.canvas, state.view, id);
+};
+
+const takesHandles = (state: CanvasState): boolean =>
+  canAdd(state) &&
+  state.writing === undefined &&
+  state.labelling === undefined &&
+  state.flight === undefined &&
+  (state.gesture.kind === "idle" || state.gesture.kind === "pressed");
+
+/**
+ * What a press or a mouse at the screen point `at` is on, from what lies on
+ * top: a text the screen says is there, a card, the line of an edge, or the
+ * border of a group. What is inside a group is empty canvas.
+ */
+export const thingAt = (
+  state: CanvasState,
+  at: Point,
+  named: string | undefined,
+): string | undefined => {
+  const { canvas, view } = state;
+  if (!canSelect(state)) return cardAt(canvas, toCanvas(view, at))?.id;
+  if (named !== undefined && isOnCanvas(canvas, named)) return named;
+  return (
+    cardAt(canvas, toCanvas(view, at))?.id ?? edgeAt(canvas, view, at) ?? groupAt(canvas, view, at)
+  );
+};
+
+/** What a drag from a press at `at`, on `thing`, does to the canvas; undefined when it moves the view, or scrolls a card. */
 const dragFrom = (
   state: CanvasState,
-  { at, touch, held }: Extract<CanvasEvent, { type: "down" }>,
-  card: string | undefined,
+  { at, touch, held, named, newEdge }: Down,
+  thing: string | undefined,
 ): Drag | undefined => {
-  const { canvas, view, selected, allowed, editing } = state;
+  const { canvas, view, selected, detail } = state;
   // A finger only looks around.
-  if (touch || allowed === "none" || editing === undefined) return undefined;
-  if (allowed === "all") {
-    const grip = gripAt(canvas, view, selected, at);
+  if (touch || !canSelect(state)) return undefined;
+  if (canAdd(state)) {
+    const end = handleAt(handlesShown(state), at);
+    if (end !== undefined) return { kind: "reconnecting", id: end.edge, end: end.end };
+    const dot = newEdge === undefined ? undefined : handleAt(dotsShown(state), at);
+    if (dot !== undefined && newEdge !== undefined) {
+      return { kind: "connecting", id: newEdge, from: { node: dot.node, side: dot.side } };
+    }
+    // A name lies over the border of its group.
+    const grip = named === undefined ? gripAt(canvas, view, selected, at) : undefined;
     if (grip !== undefined) return { kind: "resizing", ...grip };
-    if (card !== undefined && selected.includes(card)) return { kind: "moving", ids: selected };
+    const moving = (chosen: readonly string[]): Drag => ({
+      kind: "moving",
+      ids: withContents(canvas, chosen),
+      chosen,
+    });
+    const node = thing === undefined ? undefined : nodeById(canvas, thing);
+    if (node !== undefined && selected.includes(node.id)) return moving(selected);
     // As blocks, cards fill the canvas: dragging moves the view there but from those selected.
-    if (card !== undefined && state.detail !== "blocks") {
-      return { kind: "moving", ids: held.shift ? [...selected, card] : [card] };
+    const isGround = node === undefined || (isCard(node) && detail === "blocks");
+    if (!isGround) return moving(held.shift ? [...selected, node.id] : [node.id]);
+    // A selected group is held anywhere in it.
+    const isFree = thing === undefined || node !== undefined;
+    if (!held.shift && isFree && isInGroup(canvas, selected, toCanvas(view, at))) {
+      return moving(selected);
     }
   }
   return held.shift ? { kind: "selecting" } : undefined;
+};
+
+/** What a click selects where a drag from there does `drag`: what it holds, though it lies over something else. */
+const heldBy = (drag: Drag | undefined, thing: string | undefined): string | undefined => {
+  switch (drag?.kind) {
+    case "resizing":
+    case "reconnecting":
+      return drag.id;
+    case "connecting":
+      return drag.from.node;
+    case "moving":
+    case "selecting":
+    case "adding":
+    case undefined:
+      return thing;
+    default:
+      return unreachable(drag);
+  }
 };
 
 const down = (before: CanvasState, event: Extract<CanvasEvent, { type: "down" }>): CanvasState => {
@@ -493,8 +635,11 @@ const down = (before: CanvasState, event: Extract<CanvasEvent, { type: "down" }>
   };
   // On a touch screen Safari tells of a pinch both ways: the fingers are what counts.
   if (gesture.kind === "idle" || gesture.kind === "zooming") {
-    const card = cardAt(state.canvas, finger.held)?.id;
-    const drag = dragFrom(state, event, card);
+    const under = event.touch
+      ? cardAt(state.canvas, finger.held)?.id
+      : thingAt(state, event.at, event.named);
+    const drag = dragFrom(state, event, under);
+    const card = heldBy(drag, under);
     const scrolls = event.touch ? scrolledIn(state, event.scrollable?.card) : undefined;
     return {
       ...state,
@@ -508,7 +653,7 @@ const down = (before: CanvasState, event: Extract<CanvasEvent, { type: "down" }>
           drag,
           start: finger.held,
           before: state.selected,
-          card: card ?? (drag.kind === "resizing" ? drag.id : undefined),
+          card,
           adding: event.held.shift,
           box: state.allowed === "all" && !event.held.shift ? event.box : undefined,
         },
@@ -594,6 +739,8 @@ const moved = (
     case "resizing":
     case "selecting":
     case "adding":
+    case "connecting":
+    case "reconnecting":
       return gesture.pointer === pointer ? dragTo(state, gesture, gesture.press, at) : state;
     case "pressed":
       if (gesture.pointer === pointer && gesture.press !== undefined) {
@@ -660,6 +807,12 @@ const toggled = (state: CanvasState, card: string | undefined): CanvasState => {
   return { ...state, selected, click: undefined };
 };
 
+/** What opening `id` asks for: a card is opened, the text of an edge or a group written. */
+const opening = (state: CanvasState, id: string): Asks | undefined => {
+  if (cardById(state.canvas, id) !== undefined) return { open: id };
+  return canAdd(state) && labelOf(state.canvas, id) !== undefined ? { label: id } : undefined;
+};
+
 const clicked = (
   state: CanvasState,
   card: string | undefined,
@@ -684,7 +837,7 @@ const clicked = (
     ...state,
     selected: [card],
     click: twice ? undefined : { card, at, time },
-    asks: twice ? { open: card } : undefined,
+    asks: twice ? opening(state, card) : undefined,
   };
 };
 
@@ -713,7 +866,7 @@ const withEditing = (state: CanvasState, editing: CanvasEditing): CanvasState =>
 
 /** What of the selected is on `canvas`, or is the card being written in, which may not be on it yet. */
 const stillSelected = (state: CanvasState, canvas: Canvas): readonly string[] =>
-  state.selected.filter((id) => nodeById(canvas, id) !== undefined || isWrittenIn(state, id));
+  state.selected.filter((id) => isOnCanvas(canvas, id) || isWrittenIn(state, id));
 
 /** Whether something may be added to the canvas. */
 export const canAdd = ({ allowed, editing }: CanvasState): boolean =>
@@ -755,9 +908,9 @@ const addsText = (state: CanvasState, card: TextCard, time: number): CanvasState
     : writing;
 };
 
-/** What was written in the card is taken back, as it is now what it was before: nothing is left to undo. */
-const unwritten = (state: CanvasState, { card }: Writing): CanvasState => {
-  const back = state.editing && takenBack(state.editing, writingStep(card));
+/** What was written, known as `step`, is taken back, as it is now what it was before: nothing is left to undo. */
+const unwritten = (state: CanvasState, step: string): CanvasState => {
+  const back = state.editing && takenBack(state.editing, step);
   return back === undefined ? state : withEditing(state, back);
 };
 
@@ -770,7 +923,7 @@ const typed = (before: CanvasState, text: string): CanvasState => {
   const state = { ...before, writing: { ...writing, text } };
   const { card, isNew } = writing;
   const isThere = nodeById(state.canvas, card.id) !== undefined;
-  if (isNew && isBlank(text)) return isThere ? unwritten(state, writing) : state;
+  if (isNew && isBlank(text)) return isThere ? unwritten(state, writingStep(card)) : state;
   const edit: CanvasEdit = isThere
     ? { type: "changeNode", id: card.id, to: { text } }
     : { type: "addNode", node: { ...card, text } };
@@ -778,13 +931,57 @@ const typed = (before: CanvasState, text: string): CanvasState => {
   return withEdits(state, [edit], { of: writingStep(card), time: 0 });
 };
 
-/** Nothing more is written: what was is one step, or none where it came to nothing. */
+/** The text of the edge or the group `id` is written from here on, selected, in sight and large enough to be read. */
+const labels = (before: CanvasState, id: string, time: number): CanvasState => {
+  if (before.labelling?.id === id || !canAdd(before)) return before;
+  const done = cancelled(finished(before));
+  const text = labelOf(done.canvas, id);
+  if (text === undefined) return before;
+  // One just added is named in the step that added it.
+  const isNew = before.editing?.going?.of === labellingStep(id);
+  const state: CanvasState = {
+    ...done,
+    selected: [id],
+    labelling: { id, isNew, before: text, text },
+    editing: isNew ? before.editing : done.editing && stepEnded(done.editing),
+  };
+  const { canvas, view, size, detail } = state;
+  const node = nodeById(canvas, id);
+  if (node?.kind === "group") return revealed(state, namePlace(node, detail, view.zoom));
+  const middle = middleOfEdge(canvas, id);
+  if (middle === undefined) return state;
+  return detail === "content"
+    ? revealed(state, middle)
+    : onWay(state, () => centeredOn(middle, size, READING_ZOOM), time);
+};
+
+/** The point in the middle of the edge `id`, where its text goes, as an area. */
+const middleOfEdge = (canvas: Canvas, id: string): Rect | undefined => {
+  const middle = placedEdges(canvas).get(id)?.path.middle;
+  return middle && { ...middle, width: 0, height: 0 };
+};
+
+/** The edge or the group whose text is written has `text`. */
+const labelled = (state: CanvasState, text: string): CanvasState => {
+  const { labelling, canvas } = state;
+  if (labelling === undefined || labelling.text === text) return state;
+  const next = { ...state, labelling: { ...labelling, text } };
+  const { id } = labelling;
+  return withEdits(next, [labelEdit(canvas, id, text)], { of: labellingStep(id), time: 0 });
+};
+
+/** Nothing more is written, in a card or as a label: what was is one step, or none where it came to nothing. */
 const finished = (state: CanvasState): CanvasState => {
-  const { writing } = state;
-  if (writing === undefined) return state;
-  const isAsBefore = !writing.isNew && writing.text === writing.card.text;
-  const kept = isAsBefore ? unwritten(state, writing) : state;
-  const done = { ...kept, writing: undefined };
+  const { writing, labelling } = state;
+  if (writing === undefined && labelling === undefined) return state;
+  const isAsBefore =
+    writing === undefined
+      ? labelling?.isNew === false && labelIn(labelling.text) === labelling.before
+      : !writing.isNew && writing.text === writing.card.text;
+  const step =
+    writing === undefined ? labellingStep(labelling?.id ?? "") : writingStep(writing.card);
+  const kept = isAsBefore ? unwritten(state, step) : state;
+  const done = { ...kept, writing: undefined, labelling: undefined };
   return {
     ...done,
     editing: done.editing && stepEnded(done.editing),
@@ -807,12 +1004,24 @@ const writingAfter = (
     : { writing: { card: now, isNew: false, text: now.text }, goesOn: false };
 };
 
+/** The edge or the group whose text is written once the canvas is `canvas`, by a change made elsewhere; `goesOn`, when nothing of the text changed. */
+const labellingAfter = (
+  { labelling }: CanvasState,
+  canvas: Canvas,
+): { readonly labelling: Labelling | undefined; readonly goesOn: boolean } => {
+  const now = labelling && labelOf(canvas, labelling.id);
+  if (labelling === undefined || now === undefined) return { labelling: undefined, goesOn: false };
+  return now === labelIn(labelling.text)
+    ? { labelling, goesOn: true }
+    : { labelling: { ...labelling, isNew: false, before: now, text: now }, goesOn: false };
+};
+
 /** What a drag comes to where the pointer is now. */
 const previewIn = (state: CanvasState, { press, at }: Dragging): DragPreview => {
   const { canvas, view, size } = state;
   const inside = contains({ x: 0, y: 0, ...size }, at);
   const accepted = inside && (press.drag.kind !== "adding" || canAdd(state));
-  return previewOf(canvas, press, toCanvas(view, at), accepted);
+  return previewOf({ canvas, view, detail: state.detail }, press, toCanvas(view, at), accepted);
 };
 
 /** What was pressed beside the canvas was let go right there: the click is the browser's to make. */
@@ -843,7 +1052,9 @@ const letGo = (state: CanvasState, gesture: Dragging, time: number): CanvasState
   if (made === done && preview.rects.some(({ id, rect }) => !isAt(state.canvas, id, rect))) {
     return cancelled(state);
   }
-  return adds === undefined ? made : { ...made, selected: preview.ids };
+  return adds === undefined && preview.line === undefined
+    ? made
+    : { ...made, selected: stillSelected({ ...made, selected: preview.ids }, made.canvas) };
 };
 
 const isAt = (canvas: Canvas, id: string, { x, y, width, height }: Rect): boolean => {
@@ -863,6 +1074,8 @@ const up = (state: CanvasState, event: Extract<CanvasEvent, { type: "up" }>): Ca
     case "resizing":
     case "selecting":
     case "adding":
+    case "connecting":
+    case "reconnecting":
       return gesture.pointer === event.pointer ? letGo(last, gesture, event.time) : last;
     case "pressed": {
       if (gesture.pointer !== event.pointer) return last;
@@ -898,7 +1111,7 @@ const cancelled = (state: CanvasState): CanvasState => {
     gesture: IDLE,
     click: undefined,
     selected: isDragging(gesture)
-      ? gesture.press.before.filter((id) => nodeById(canvas, id) !== undefined)
+      ? gesture.press.before.filter((id) => isOnCanvas(canvas, id))
       : state.selected,
   };
 };
@@ -912,6 +1125,8 @@ const isPartOf = (gesture: Gesture, pointer: number): boolean => {
     case "resizing":
     case "selecting":
     case "adding":
+    case "connecting":
+    case "reconnecting":
     case "pressed":
     case "panning":
     case "scrolling":
@@ -986,16 +1201,20 @@ const arrow = (
   { x, y }: Point,
   { time, held }: Extract<CanvasEvent, { type: "key" }>,
 ): CanvasState => {
-  const { canvas, selected, allowed, view } = state;
-  if (selected.length === 0 || allowed !== "all" || state.editing === undefined) {
+  const { canvas, selected, allowed, view, editing } = state;
+  const nodes = selected.filter((id) => nodeById(canvas, id) !== undefined);
+  if (nodes.length === 0 || allowed !== "all" || editing === undefined) {
     return withView(state, panBy(view, x * ARROW_STEP, y * ARROW_STEP));
   }
   const far = held.shift ? NUDGE_FAR : NUDGE;
   const by = { x: x * far, y: y * far };
-  const moving = selected.flatMap((id) => nodeById(canvas, id) ?? []);
-  // Key after key it is one move, and so one step.
-  const repeated = { of: `arrows ${selected.join(" ")}`, time };
-  return placedByKey(state, moving, (rect) => movedBy(rect, by), repeated);
+  const of = `arrows ${nodes.join(" ")}`;
+  // Key after key it is one move, and so one step, of what lay in the groups at the first.
+  const { going } = editing;
+  const goesOn = going?.of === of && time - going.time <= SAME_STEP_MS;
+  const ids = (goesOn ? going.ids : undefined) ?? withContents(canvas, nodes);
+  const moving = ids.flatMap((id) => nodeById(canvas, id) ?? []);
+  return placedByKey(state, moving, (rect) => movedBy(rect, by), { of, time, ids });
 };
 
 /** `nodes` each where `placed` has it, by a key: followed there when they were all in sight. */
@@ -1062,10 +1281,7 @@ const editingKey = (state: CanvasState, key: EditingKey): CanvasState => {
     case "selectAll":
       return { ...state, selected: state.canvas.nodes.map(({ id }) => id) };
     case "remove":
-      return withEdits(
-        state,
-        state.selected.map((id) => ({ type: "removeNode", id })),
-      );
+      return withEdits(state, removing(state.canvas, state.selected));
     default:
       return unreachable(key);
   }
@@ -1074,6 +1290,14 @@ const editingKey = (state: CanvasState, key: EditingKey): CanvasState => {
 /** The keys that only change what is seen of the canvas. */
 const MOVES_VIEW: ReadonlySet<CanvasKey> = new Set(["zoomIn", "zoomOut", "fit"]);
 
+/** The only thing selected, when that is an edge or a group: nothing of it has the focus after a press. */
+const onlyLabelled = ({ canvas, selected }: CanvasState): string | undefined => {
+  const [id, ...others] = selected;
+  return id !== undefined && others.length === 0 && cardById(canvas, id) === undefined
+    ? id
+    : undefined;
+};
+
 const pressedKey = (
   state: CanvasState,
   event: Extract<CanvasEvent, { type: "key" }>,
@@ -1081,8 +1305,8 @@ const pressedKey = (
   const { key, card, time } = event;
   // In the middle of a drag there is only calling it off.
   if (isDragging(state.gesture) && key !== "escape") return state;
-  // The card written in has its own keys: these come from a button or the command palette.
-  if (state.writing !== undefined && !MOVES_VIEW.has(key)) {
+  // What is written in has its own keys: these come from a button or the command palette.
+  if ((state.writing ?? state.labelling) !== undefined && !MOVES_VIEW.has(key)) {
     const done = finished(state);
     return key === "escape" ? done : pressedKey(done, event);
   }
@@ -1107,7 +1331,7 @@ const pressedKey = (
     case "end":
       return paged(state, card, Infinity);
     case "open":
-      return card === undefined ? state : { ...state, asks: { open: card } };
+      return { ...state, asks: opening(state, card ?? onlyLabelled(state) ?? "") };
     case "select":
       return card === undefined ? state : { ...state, selected: [card] };
     case "toggle":
@@ -1163,12 +1387,18 @@ const readAgain = (
 ): CanvasState => {
   const { editing } = state;
   // With no document there is no file to write to.
-  const { writing, goesOn } =
+  const { writing, goesOn: isCardSame } =
     document === undefined ? { writing: undefined, goesOn: false } : writingAfter(state, canvas);
+  const { labelling, goesOn: isLabelSame } =
+    document === undefined
+      ? { labelling: undefined, goesOn: false }
+      : labellingAfter(state, canvas);
+  const goesOn = isCardSame || isLabelSame;
   const next = {
     ...state,
     canvas,
     writing,
+    labelling,
     editing:
       document === undefined
         ? undefined
@@ -1192,9 +1422,41 @@ const gripUnder = (state: CanvasState, at: Point | undefined): Grip | undefined 
   at === undefined ||
   state.gesture.kind !== "idle" ||
   state.allowed !== "all" ||
-  state.writing !== undefined
+  state.writing !== undefined ||
+  state.labelling !== undefined
     ? undefined
     : gripAt(state.canvas, state.view, state.selected, at)?.grip;
+
+/** What a mouse at `at` rests on, with the text `named` there; the same object as before where it is the same. */
+const pointedAt = (
+  state: CanvasState,
+  at: Point | undefined,
+  named: string | undefined,
+): Pointed | undefined => {
+  const { gesture, canvas, view, detail, pointed: before } = state;
+  // A press has not taken it anywhere yet.
+  if (gesture.kind === "pressed" && at !== undefined) return before;
+  if (at === undefined || gesture.kind !== "idle" || state.flight !== undefined) return undefined;
+  if (!canSelect(state) || (state.writing ?? state.labelling) !== undefined) return undefined;
+  const card = cardAt(canvas, toCanvas(view, at));
+  const last = before?.dotsOf === undefined ? undefined : nodeById(canvas, before.dotsOf);
+  const near = last !== undefined && isAroundDots(view, last, at) ? last.id : undefined;
+  const dotsOf =
+    !canAdd(state) || detail === "blocks" ? undefined : card === undefined ? near : card.id;
+  const seen = { ...state, pointed: { on: undefined, dotsOf } };
+  const handle = handleAt([...handlesShown(seen), ...dotsShown(seen)], at);
+  const thing = handle === undefined ? thingAt(state, at, named) : undefined;
+  const on =
+    handle !== undefined
+      ? "dot"
+      : thing === undefined || cardById(canvas, thing) !== undefined
+        ? undefined
+        : edgeById(canvas, thing) === undefined
+          ? "group"
+          : "edge";
+  if (on === undefined && dotsOf === undefined) return undefined;
+  return before?.on === on && before?.dotsOf === dotsOf ? before : { on, dotsOf };
+};
 
 /** `state` with what follows from the rest of it, the same objects as in `before` where that is the same. */
 const derived = (before: CanvasState, state: CanvasState): CanvasState => {
@@ -1235,16 +1497,27 @@ export const stepCanvas = (before: CanvasState, event: CanvasEvent): CanvasState
     : resting && next.selected === before.selected
       ? before.grip
       : undefined;
+  const pointed = hovering
+    ? pointedAt({ ...next, detail }, event.at, event.named)
+    : still && !isDragging(next.gesture)
+      ? before.pointed
+      : undefined;
   const same =
     next === before ||
     (next.canvas === before.canvas &&
       next.view === before.view &&
       next.gesture === before.gesture &&
       next.writing === before.writing);
-  if (same && detail === next.detail && hovered === next.hovered && grip === next.grip) {
+  if (
+    same &&
+    detail === next.detail &&
+    hovered === next.hovered &&
+    grip === next.grip &&
+    pointed === next.pointed
+  ) {
     return next;
   }
-  return derived(before, { ...next, detail, hovered, grip });
+  return derived(before, { ...next, detail, hovered, grip, pointed });
 };
 
 const handled = (before: CanvasState, event: CanvasEvent): CanvasState => {
@@ -1290,7 +1563,10 @@ const handled = (before: CanvasState, event: CanvasEvent): CanvasState => {
     case "key":
       return pressedKey(state, event);
     case "focus":
-      return revealed(state, nodeById(state.canvas, event.node)?.rect);
+      return revealed(
+        state,
+        nodeById(state.canvas, event.node)?.rect ?? middleOfEdge(state.canvas, event.node),
+      );
     case "reveal":
       return revealed(state, event.rect);
     case "goTo":
@@ -1313,6 +1589,10 @@ const handled = (before: CanvasState, event: CanvasEvent): CanvasState => {
       return addsText(state, event.card, event.time);
     case "typed":
       return typed(state, event.text);
+    case "label":
+      return labels(state, event.id, event.time);
+    case "labelled":
+      return labelled(state, event.text);
     case "finish":
       return finished(state);
     case "filesMoved":
@@ -1320,7 +1600,11 @@ const handled = (before: CanvasState, event: CanvasEvent): CanvasState => {
         ? state
         : withEditing(
             state,
-            filesMovedIn(state.editing, event.movedTo, state.writing !== undefined),
+            filesMovedIn(
+              state.editing,
+              event.movedTo,
+              (state.writing ?? state.labelling) !== undefined,
+            ),
           );
     case "forgetSteps":
       return state.editing === undefined ? state : { ...state, editing: forgetting(state.editing) };

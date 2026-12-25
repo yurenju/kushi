@@ -137,25 +137,30 @@ export const useTaskEditing = (
   const keepTyped = () => draft.current === undefined || keep(draft.current.typed);
 
   // What is typed stays in its box; a word half composed is not in the title until it is whole.
-  const keepSoFar = () => {
-    if (draft.current === undefined) return;
-    keep(draft.current.composed);
+  // Returns whether there was anything to save.
+  const keepSoFar = (): boolean => {
+    if (draft.current === undefined) return false;
+    const { composed, saved } = draft.current;
+    const kept = keep(composed);
     void store.flush();
+    return !kept || draft.current.saved !== saved;
   };
   // In the background the app may be killed with no more said.
   const onVisibilityChange = useEffectEvent(() => {
     if (document.visibilityState === "hidden") keepSoFar();
   });
-  // Another window came before this one, which may not be hidden for that.
-  const onWindowBlur = useEffectEvent(keepSoFar);
+  // Reloaded or closed: the browser asks first, as for a change on its way to the file (`useSaveOnLeaving`).
+  const onBeforeUnload = useEffectEvent((event: BeforeUnloadEvent) => {
+    if (keepSoFar()) event.preventDefault();
+  });
   useEffect(() => {
     const onChange = () => onVisibilityChange();
-    const onBlur = () => onWindowBlur();
+    const onUnload = (event: BeforeUnloadEvent) => onBeforeUnload(event);
     document.addEventListener("visibilitychange", onChange);
-    window.addEventListener("blur", onBlur);
+    window.addEventListener("beforeunload", onUnload);
     return () => {
       document.removeEventListener("visibilitychange", onChange);
-      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("beforeunload", onUnload);
     };
   }, []);
 

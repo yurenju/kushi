@@ -3,7 +3,7 @@ import { cdp, page, userEvent } from "vitest/browser";
 import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { inChromium, mouse, withClipboard } from "../editor/view/testing.ts";
-import { comeBack, unmountApps } from "./testing.tsx";
+import { asksToConfirmLeaving, comeBack, unmountApps } from "./testing.tsx";
 import {
   changesOf,
   openAppOn,
@@ -213,7 +213,7 @@ describe("keeping what is typed", () => {
     await expect.poll(() => changesOf(vault, "繳電話費")).toEqual([{ description: "月底前" }]);
   });
 
-  test("so does the app going to the background, or another window coming before it: it stays open", async () => {
+  test("so does the app going to the background, or a reload, which is asked about first: it stays open", async () => {
     const { vault } = await openTasks(plan());
     await write("繳電話費", "月底前");
     const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
@@ -222,7 +222,7 @@ describe("keeping what is typed", () => {
     hidden.mockRestore();
     await expect.element(description()).toHaveFocus();
     await userEvent.keyboard("，去超商");
-    window.dispatchEvent(new Event("blur"));
+    expect(asksToConfirmLeaving()).toBe(true);
     await expect
       .poll(() => changesOf(vault, "繳電話費"))
       .toEqual([{ description: "月底前" }, { description: "月底前，去超商" }]);
@@ -482,5 +482,17 @@ describe("while tasks cannot be changed", () => {
     await userEvent.click(titleBox());
     await userEvent.keyboard("{Escape}");
     await closed();
+  });
+
+  test("nor does a link in it open another page, which would lose what is typed", async () => {
+    const { vault, router } = await openTasks([storedTask("甲", { description: "[[想法]]" })]);
+    await write("甲", "{Enter}好");
+    vault.writeOutside(TASKS, newer());
+    comeBack();
+    await expect.element(description()).toHaveAttribute("aria-readonly", "true");
+    await userEvent.click(description().getByText("想法"), { modifiers: ["ControlOrMeta"] });
+    await frame();
+    expect(router.state.location.pathname).toBe("/tasks");
+    expect(lines()[1]).toBe("好");
   });
 });

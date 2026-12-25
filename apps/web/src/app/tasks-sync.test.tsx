@@ -135,7 +135,13 @@ describe.each(["online", "offline"] as const)("%s, two devices changing one task
     if (how === "offline") app.comeBack();
     else await store.flush();
     await expect.poll(async () => (await app.tasksOnServer())[0]?.changes).toHaveLength(3);
-    await store.read();
+    // Merged on the server, it comes back here a little later.
+    await expect
+      .poll(async () => {
+        await store.read();
+        return taskIn(store.getSnapshot().file).changes;
+      })
+      .toHaveLength(3);
     expect(await app.filesOnServer()).toEqual(sorted("想法.md", TASKS));
     return { app, task: taskIn(store.getSnapshot().file), store };
   };

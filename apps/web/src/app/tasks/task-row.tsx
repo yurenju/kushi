@@ -138,7 +138,7 @@ const WideRow = (props: TaskRowProps) => {
           onEscape={() => {
             if (editing.keepTyped()) editing.end(task, true);
           }}
-          onOpenLink={() => void editing.keepTyped()}
+          onOpenLink={editing.keepTyped}
         />
       )}
     </li>

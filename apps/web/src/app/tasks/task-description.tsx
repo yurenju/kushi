@@ -49,8 +49,11 @@ export const TaskDescription = (props: {
   readonly onUp?: () => boolean;
   /** Esc, when it is neither an input method's nor the link suggestions'. */
   readonly onEscape: () => void;
-  /** A link in it is about to open another page: what is typed is to be kept. */
-  readonly onOpenLink: () => void;
+  /**
+   * A link in it is about to open another page: what is typed is to be kept.
+   * Returns whether it was: if not, this page stays, with the text to copy.
+   */
+  readonly onOpenLink: () => boolean;
 }) => {
   const { readOnly } = props;
   const host = useRef<HTMLDivElement>(null);
@@ -76,8 +79,7 @@ export const TaskDescription = (props: {
         mounted.element.blur();
         await mounted.settled();
       }
-      if (closed) return;
-      onOpenLink();
+      if (closed || !onOpenLink()) return;
       await router.navigate({ to: "/n/$", params: { _splat: to } });
     };
     const links = createLinkOpener({
@@ -142,6 +144,8 @@ export const TaskDescription = (props: {
       onMouseDown={(event: MouseEvent) => {
         // Beside or under the text is the text's too.
         if (event.target !== event.currentTarget) return;
+        // A word half composed ends first, as with a press anywhere else.
+        if (view.current?.composing() === true) return;
         event.preventDefault();
         focusAt("last");
       }}

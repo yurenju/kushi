@@ -20,13 +20,19 @@ const at = fc
   .date({ min: new Date(2026, 0, 1), max: new Date(2027, 0, 1), noInvalidDate: true })
   .map((date) => date.toISOString());
 
-const setFields = ["title", "status", "day", "deleted"] as const;
+const setFields = ["title", "description", "status", "day", "deleted"] as const;
 const change = fc
   .tuple(
     unknownFields("id", "at", "set", "by"),
     unknownFields(...setFields),
     fc.record(
-      { title: fc.string(), status, day, deleted: fc.boolean() },
+      {
+        title: fc.string(),
+        description: fc.constantFrom("", "兩個晚上\n- 先問朋友", " \r\n"),
+        status,
+        day,
+        deleted: fc.boolean(),
+      },
       { requiredKeys: ["title"] },
     ),
     at,
@@ -73,7 +79,15 @@ export const comparable = (text: string): unknown => {
   return {
     ...file,
     tasks: asList(tasks).map((one) => {
-      const { title: _t, status: _s, day: _d, deleted: _x, changes, ...rest } = asRecord(one);
+      const {
+        title: _t,
+        description: _n,
+        status: _s,
+        day: _d,
+        deleted: _x,
+        changes,
+        ...rest
+      } = asRecord(one);
       return {
         ...rest,
         changes: new Map(asList(changes).map((made) => [asRecord(made)["id"], made])),

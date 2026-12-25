@@ -59,7 +59,7 @@ export type TaskStore = {
    * changed. One added before the file was read waits for it.
    */
   readonly add: (title: string, day: Day | null, status?: TaskStatus) => string | undefined;
-  /** Edits a task (`changeTask`): title, status, day, deleted. False when the tasks cannot be changed. */
+  /** Edits a task (`changeTask`): title, description, status, day, deleted. False when the tasks cannot be changed. */
   readonly change: (id: string, edit: TaskEdit) => boolean;
   /** Whether the file has the task `id` as it is here, no change of it waiting to be written. */
   readonly isSaved: (id: string) => boolean;

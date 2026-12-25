@@ -138,6 +138,12 @@ export type EditorView = {
   readonly canChooseTask: () => boolean;
   /** Does what pressing the tag of the caret's line does. Returns whether there is one. */
   readonly chooseTask: () => boolean;
+  /**
+   * Has the text only be read, or be edited again. Read-only, it can be
+   * selected, copied and its links opened, and no key or press changes it.
+   * Made at once, or during a composition once it ends.
+   */
+  readonly setReadOnly: (readOnly: boolean) => void;
   readonly focus: () => void;
   /** Puts the caret where a click at `point` of the window would, or with none or no text there at the end of the text, shown. */
   readonly placeCaretAt: (point: { readonly x: number; readonly y: number } | undefined) => void;
@@ -564,7 +570,11 @@ export const mountEditor = (
     return hiddenBetween(folds, start, end);
   };
 
+  /** See `EditorView.setReadOnly`. */
+  let readOnly = false;
+
   const applyAndRender = (intent: EditIntent, range: Selection | undefined) => {
+    if (readOnly) return;
     const target = range === undefined ? syncedState() : setSelection(state, range);
     if (deletesUnseen(intent, target.selection, range !== undefined)) {
       setFolds(unfoldAllIn(folds, deletedRange(target)));
@@ -616,6 +626,20 @@ export const mountEditor = (
     textChanged();
   };
 
+  const setReadOnly = (now: boolean) => {
+    if (composition !== undefined) {
+      waiting.push(() => setReadOnly(now));
+      return;
+    }
+    if (now === readOnly) return;
+    readOnly = now;
+    // First, so that it keeps the focus as it stops being editable.
+    if (now) element.tabIndex = 0;
+    element.contentEditable = String(!now);
+    if (!now) element.removeAttribute("tabindex");
+    element.ariaReadOnly = now ? "true" : null;
+  };
+
   /** The line being typed on: the caret's, while the editor has the focus. */
   const typingLine = ({ selection } = state): number | undefined =>
     element.contains(document.activeElement) ? selection.focus.line : undefined;
@@ -664,7 +688,7 @@ export const mountEditor = (
 
   /** Undo or redo: back to the state before or after a step, scrolled to its caret. */
   const moveInHistory = (move: HistoryMove) => {
-    if (composition !== undefined) return;
+    if (composition !== undefined || readOnly) return;
     const moved = move === "undo" ? undo(history) : redo(history);
     if (moved === undefined) return;
     history = moved.history;
@@ -1079,6 +1103,7 @@ export const mountEditor = (
     lineOfTaskTag,
     canChooseTask: () => composition === undefined && tagAtCaret() !== undefined,
     chooseTask,
+    setReadOnly,
     onTextChange: (listener) => {
       textListeners.add(listener);
       return () => textListeners.delete(listener);

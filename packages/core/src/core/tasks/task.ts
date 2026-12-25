@@ -7,6 +7,8 @@ export type TaskStatus = "open" | "done" | "cancelled";
 /** What a task is now: what its changes, one after another, come to. */
 export type TaskValues = {
   readonly title: string;
+  /** What is written of it besides its title (說明), in Markdown, as it was typed; "" when nothing is. */
+  readonly description: string;
   readonly status: TaskStatus;
   /** The day it is on; null while it is on none. */
   readonly day: Day | null;
@@ -61,6 +63,10 @@ export type ChangeStamp = { readonly at: Date; readonly changeId: string; readon
 export const compareChanges = (a: TaskChange, b: TaskChange): number =>
   Date.parse(a.at) - Date.parse(b.at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
+/** `description` as a task has it: one of nothing but space is none. */
+export const cleanDescription = (description: string): string =>
+  description.trim() === "" ? "" : description;
+
 /**
  * The task `changes` make, in any order; undefined when none of them gave it
  * a title, as only the changes of a task that was never added would.
@@ -73,9 +79,18 @@ export const taskOf = (
   const inOrder = changes.toSorted(compareChanges);
   const none: TaskEdit = {};
   const edits = inOrder.reduce((last, { set }) => ({ ...last, ...set }), none);
-  const { title, status = "open", day = null, deleted = false } = edits;
+  const { title, description = "", status = "open", day = null, deleted = false } = edits;
   if (title === undefined) return undefined;
-  return { id, title, status, day, deleted, changes: inOrder, unknown };
+  return {
+    id,
+    title,
+    description: cleanDescription(description),
+    status,
+    day,
+    deleted,
+    changes: inOrder,
+    unknown,
+  };
 };
 
 /** `task` with `changes` too; one it has already is not added again. */
@@ -107,17 +122,20 @@ export const addTask = (
   {
     id,
     title,
+    description = "",
     day,
     status = "open",
   }: {
     readonly id: string;
     readonly title: string;
+    readonly description?: string;
     readonly day: Day | null;
     readonly status?: TaskStatus;
   },
   stamp: ChangeStamp,
 ): TasksFile => {
-  const set: TaskEdit = { title, status, day };
+  const text = cleanDescription(description);
+  const set: TaskEdit = { title, ...(text === "" ? {} : { description: text }), status, day };
   const created = {
     id: stamp.changeId,
     at: stamp.at.toISOString(),
@@ -131,12 +149,19 @@ export const addTask = (
 };
 
 /** What of `edit` is different from what `task` is now. */
-const differenceFrom = (task: Task, { title, status, day, deleted }: TaskEdit): TaskEdit => ({
-  ...(title === undefined || title === task.title ? {} : { title }),
-  ...(status === undefined || status === task.status ? {} : { status }),
-  ...(day === undefined || day === task.day ? {} : { day }),
-  ...(deleted === undefined || deleted === task.deleted ? {} : { deleted }),
-});
+const differenceFrom = (
+  task: Task,
+  { title, description: typed, status, day, deleted }: TaskEdit,
+): TaskEdit => {
+  const description = typed === undefined ? undefined : cleanDescription(typed);
+  return {
+    ...(title === undefined || title === task.title ? {} : { title }),
+    ...(description === undefined || description === task.description ? {} : { description }),
+    ...(status === undefined || status === task.status ? {} : { status }),
+    ...(day === undefined || day === task.day ? {} : { day }),
+    ...(deleted === undefined || deleted === task.deleted ? {} : { deleted }),
+  };
+};
 
 /**
  * The time and ID that make a change the last one, after `last` (see
@@ -156,7 +181,7 @@ const stampAfter = (last: TaskChange, { at, changeId }: ChangeStamp) => {
 
 /**
  * `file` with the task `id` edited: the one way to change a title, a
- * status or a day, to delete a task and to bring it back. It adds one
+ * description, a status or a day, to delete a task and to bring it back. It adds one
  * change with the values that are different, later than any the task has
  * even when the clock is behind; with none different, `file` itself.
  */

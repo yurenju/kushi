@@ -8,6 +8,8 @@ export type TypingArea = {
    * leave the page where it is.
    */
   readonly now: () => { readonly top: number; readonly bottom: number } | undefined;
+  /** What scrolls to bring the caret into it, when that is not the page: a panel the editor is in. */
+  readonly scroller?: HTMLElement;
   /**
    * Whether a press that puts the caret outside it scrolls there too, at this
    * moment: a finger's does, as its keyboard may cover the line. Under a
@@ -37,8 +39,8 @@ export type Caret = {
   /** Scrolls the caret into view. False when no caret is drawn, as for a selected range. */
   readonly reveal: () => boolean;
   /**
-   * Scrolls the page so the caret is in the typing area, or on a plane
-   * shows it there; not at all when it is in sight, or none is drawn. Only the page moves, not the selection, so
+   * Scrolls the page, or the typing area's own scroller, so the caret is in the area, or on
+   * a plane shows it there; not at all when it is in sight, or none is drawn. Only the page moves, not the selection, so
    * an IME goes on composing.
    */
   readonly follow: () => void;
@@ -76,6 +78,20 @@ export const createCaret = (
     for (const animation of element.getAnimations()) animation.currentTime = 0;
   };
 
+  // Both from the top of what scrolls, which a keyboard may move, the caret in it.
+  const scroller = typingArea?.scroller;
+  const origin = () => scroller?.getBoundingClientRect().top ?? 0;
+  const areaNow = () => {
+    const now = typingArea?.now();
+    const from = origin();
+    return now && { top: now.top - from, bottom: now.bottom - from };
+  };
+  const placeOfCaret = () => {
+    const { top, bottom } = element.getBoundingClientRect();
+    const from = origin();
+    return { top: top - from, bottom: bottom - from };
+  };
+
   const reveal = () => {
     if (element.hidden) return false;
     element.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -87,25 +103,25 @@ export const createCaret = (
       if (!element.hidden) plane.reveal(element.getBoundingClientRect());
       return;
     }
-    area = typingArea?.now();
+    area = areaNow();
     if (area === undefined || element.hidden) return;
-    const { top, bottom } = element.getBoundingClientRect();
+    const { top, bottom } = placeOfCaret();
     const below = bottom + AIR - area.bottom;
     const above = top - AIR - area.top;
     // Too low an area for both: the top is what counts.
     const by = above < 0 ? above : Math.min(Math.max(below, 0), above);
-    if (by !== 0) scrollBy({ top: by, behavior: "instant" });
+    if (by !== 0) (scroller ?? window).scrollBy({ top: by, behavior: "instant" });
   };
 
   /** The typing area as last heard of. */
-  let area = typingArea?.now();
+  let area = areaNow();
   // A keyboard coming up over the caret, or a notice. Someone who scrolled
   // away from the caret to read stays there.
   const stopWatching = typingArea?.onChange(() => {
     const before = area;
-    area = typingArea.now();
+    area = areaNow();
     if (before === undefined || element.hidden) return;
-    const { top, bottom } = element.getBoundingClientRect();
+    const { top, bottom } = placeOfCaret();
     if (bottom > before.top && top < before.bottom) follow();
   });
 

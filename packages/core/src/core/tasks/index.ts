@@ -17,6 +17,7 @@ export {
   addTask,
   changeTask,
   type ChangeStamp,
+  cleanDescription,
   cleanTitle,
   compareChanges,
   emptyTasksFile,

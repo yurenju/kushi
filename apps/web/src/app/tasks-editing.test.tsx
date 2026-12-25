@@ -142,10 +142,12 @@ describe("editing a title", () => {
     await expect.element(titleOf("寄定稿")).toHaveFocus();
   });
 
-  test("a long title is edited over all its lines, its row as tall as before; pasted lines become one", async () => {
+  test("a long title is edited over all its lines, what is beside it where it was; pasted lines become one", async () => {
     const long = "把每一張舊照片都看過一次再決定要留哪幾張".repeat(5);
     await openTasks(storedTask(long));
-    const height = () => document.querySelector(".task-row")?.getBoundingClientRect().height;
+    const height = () =>
+      document.querySelector(".task-row :is(.task-title, .task-title-box)")?.getBoundingClientRect()
+        .height;
     const before = height();
     await userEvent.click(titleOf(long));
     await expect.element(box()).toHaveFocus();

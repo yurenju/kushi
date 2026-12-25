@@ -143,6 +143,17 @@ test("a clock behind does not put a move before those of other tasks it goes by"
   );
 });
 
+test("nor does it put a new subtask before its siblings, or before those moves", () => {
+  const file = edit(add(three, "D", "15:00", "A"), "B", { parent: "A" }, "15:10");
+  const added = add(file, "E", "08:00", "D");
+  expect(added.tasks.at(-1)?.changes[0]?.at).toBe("2026-12-23T15:10:00.001Z");
+  // With a clock that is right, or under no other, it is made when it is made.
+  expect(add(file, "E", "16:00", "D").tasks.at(-1)?.changes[0]?.at).toBe(
+    "2026-12-23T16:00:00.000Z",
+  );
+  expect(add(file, "E", "08:00").tasks.at(-1)?.changes[0]?.at).toBe("2026-12-23T08:00:00.000Z");
+});
+
 test("changes put into a file changed meanwhile come to one answer with all of its own", () => {
   const there = edit(three, "A", { parent: "B" }, "10:00");
   const here = edit(three, "B", { parent: "A" }, "11:00");

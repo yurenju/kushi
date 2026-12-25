@@ -43,7 +43,9 @@ import { sizeLabel } from "@kushi/core/sync/index.ts";
 import type { Recorder } from "@kushi/core/sync/diagnostics/index.ts";
 import type { ComingBackCheck } from "./coming-back.ts";
 import type { TasksOfNote } from "../tasks/note-tasks.ts";
+import { asImageRead } from "./image-source.ts";
 import { createLinkOpener } from "./link-opener.ts";
+import { onReachedAgain } from "./note-reads.ts";
 import type { OpenNote, OpenNotes, Unwritten } from "./open-notes.ts";
 import { recordingSave } from "./recording.ts";
 
@@ -326,7 +328,12 @@ export const editAndSave = (
   // The editor reads the images the note embeds from the vault, by path.
   const editorOptions = () => ({
     linkFiles,
-    images: { files: linkFiles, notePath: path, read: vault.readBytes },
+    images: {
+      files: linkFiles,
+      notePath: path,
+      read: (image: NotePath) => asImageRead(vault, vault.readBytes(image)),
+      onRetry: (retry: () => void) => onReachedAgain(vault, retry),
+    },
     onUpFromTop: focusNoteName,
     onOpenLink: links.open,
     typingArea,

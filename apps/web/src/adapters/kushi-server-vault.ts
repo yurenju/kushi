@@ -4,6 +4,8 @@
 // note's text is downloaded when it is opened or its preview shown, or every note's at once when
 // the device's Offline Access (離線存取) keeps them all in the browser, and an
 // attachment's bytes when they are used.
+// Attachments read are kept too (attachment-cache.ts), and given from there
+// while the server cannot be reached.
 // Offline, notes are still written and created, files deleted, and folders
 // made or removed:
 // the changes wait in the pending list (待送清單) and go once the server can
@@ -104,6 +106,7 @@ import {
   modifiedAtAfter,
   withModifiedAt,
 } from "@kushi/core/sync/index.ts";
+import type { AttachmentCache } from "./attachment-cache.ts";
 import {
   type CachedListing,
   type CachedNote,
@@ -288,6 +291,8 @@ export type KushiServerAdapterOptions = {
   readonly reconnectWait?: (attempt: number) => Promise<void>;
   /** Where the file list, the notes and the pending list are kept; in memory by default. */
   readonly cache?: LocalCache;
+  /** Where the attachments read are kept, to be read offline; nowhere by default. */
+  readonly attachments?: AttachmentCache;
   /** Offline Access (離線存取) on this device; the notes seen, and not remembered, by default. */
   readonly offlineAccess?: DeviceSetting<OfflineAccess>;
   /** The time now, which names conflict copies. */
@@ -388,7 +393,8 @@ const isRequestError = (error: { readonly _tag: string }): error is RequestError
 
 /**
  * What a request is about: the vault as a whole (its list, a move, a
- * folder, a note's text) or one file on its own (created by an import, an image's thumbnail).
+ * folder, a note's text) or one file on its own (created by an import, an
+ * attachment's bytes, an image's thumbnail).
  */
 type Scope = "vault" | "file";
 
@@ -1563,10 +1569,20 @@ export const kushiServerAdapter = (
 
   // The vault -------------------------------------------------------------
 
-  const readFile = async (asked: ServerVault, path: NotePath) => {
-    const read = reached(await asked.read(path));
-    if (read._tag === "Ok") return read;
-    return err(read.error._tag === "FileNotFound" ? read.error : accessFailed(read.error));
+  /** The bytes of the file at `path` as this device keeps them, for when the server did not give them (`why`). */
+  const keptBytes = async (
+    path: NotePath,
+    why: RequestError,
+  ): AsyncResult<Uint8Array<ArrayBuffer>, FileNotFound | VaultAccessFailed> => {
+    await upToDate();
+    const entry = localEntries().get(path);
+    if (listed !== undefined && entry?.kind !== "file") return err(new FileNotFound(path));
+    const content =
+      entry?.kind === "file" ? await options.attachments?.read(entry.hash) : undefined;
+    if (content !== undefined) return ok(content);
+    return err(
+      unreachableServer(why, "file") ? new VaultAccessFailed(new Offline()) : accessFailed(why),
+    );
   };
 
   /** Where each note given by `readNote` was read from. */
@@ -1756,8 +1772,17 @@ export const kushiServerAdapter = (
         });
       },
       readBytes: async (path) => {
-        const read = await readFile(asked, path);
-        return read._tag === "Err" ? read : ok(read.value.content);
+        // One attachment the server fails on, read again and again, must not take the vault offline.
+        const read = reached(await asked.read(path), "file");
+        if (read._tag === "Err") {
+          const { error } = read;
+          if (error._tag === "FileNotFound") return err(error);
+          return unreachableServer(error) ? keptBytes(path, error) : err(accessFailed(error));
+        }
+        const { content, hash } = read.value;
+        // Kept before it is shown, as a note's text is: what was seen is there offline.
+        if (!isNote(path)) await options.attachments?.write(hash, content);
+        return ok(content);
       },
       writeNote: async (path, text, expected) => {
         // Over the limit, the server would refuse it, now or once sent: it never waits.

@@ -206,6 +206,9 @@ const isRemote = (vault: Vault): vault is RemoteVault => "remote" in vault;
 export const remoteOf = (vault: Vault): RemoteStatus | undefined =>
   isRemote(vault) ? vault.remote : undefined;
 
+/** Whether `vault` is on a server that cannot be reached now. */
+export const isOffline = (vault: Vault): boolean => remoteOf(vault)?.online() === false;
+
 /**
  * `adapter` for the operation with this ID in the Diagnostic Log
  * (`RemoteStatus.inOperation`); itself when nothing is recorded, or when it

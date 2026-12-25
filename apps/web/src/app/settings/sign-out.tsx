@@ -34,7 +34,7 @@ export const SignOutRow = (props: { readonly remote: RemoteView; readonly server
     <Row
       name="登出"
       description={
-        importing ? "匯入完成後才能登出。" : "清掉這台裝置上的登入，和從伺服器存下的筆記。"
+        importing ? "匯入完成後才能登出。" : "清掉這台裝置上的登入，和從伺服器存下的筆記和附件。"
       }
     >
       <button type="button" className="button" disabled={importing} onClick={() => void ask()}>
@@ -166,7 +166,7 @@ const SignOutDialog = (props: {
         )}
       </div>
       <p className="dialog-text">
-        這台裝置會清掉登入和從伺服器存下的筆記。伺服器上的筆記不受影響，之後可以再登入。
+        這台裝置會清掉登入和從伺服器存下的筆記和附件。伺服器上的筆記不受影響，之後可以再登入。
       </p>
       {effects?.folders.map((folder) => (
         <p key={folder} className="dialog-text">

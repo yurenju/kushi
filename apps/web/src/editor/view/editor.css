@@ -594,8 +594,7 @@
   white-space: nowrap;
   cursor: pointer;
   visibility: hidden;
-  /* The words are the interface language's: editor.ts sets them. */
-  content: var(--kushi-make-task);
+  content: attr(data-offer);
   position-anchor: --kushi-task-tag;
   position-area: center inline-end;
   position-try-fallbacks: --kushi-below-text;

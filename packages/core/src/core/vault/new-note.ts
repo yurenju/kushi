@@ -51,7 +51,7 @@ export const newNotePath = (
 /** The name a note made with 新增筆記 has until it is named. */
 const UNTITLED = "未命名";
 
-/** What 新增筆記 and 新增白板 make, by its extension. */
+/** What 新增筆記 and 新增 Canvas make, by its extension. */
 export type NewFileKind = "md" | "canvas";
 
 /**

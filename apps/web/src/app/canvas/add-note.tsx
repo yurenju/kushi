@@ -14,6 +14,8 @@ import { isNote, type NotePath, parseNotePath } from "@kushi/core/core/vault/ind
 import { Marked, MarkedFileName } from "../shell/marked.tsx";
 import { shownFolder, useNoteFinder } from "../shell/note-finder.ts";
 import { SearchPanel } from "./search-panel.tsx";
+import { t } from "../../lib/i18n/index.ts";
+import { canvasMessages } from "./canvas.messages.ts";
 
 /** Its size and how far it keeps from what is around it, in pixels, as the styles have them. */
 const PANEL: Size = { width: 340, height: 360 };
@@ -77,9 +79,9 @@ export const AddNote = (props: {
   return (
     <SearchPanel
       kind="add"
-      label="加入筆記"
-      placeholder="加入哪一篇筆記，或圖片？"
-      listLabel="筆記和檔案"
+      label={t(canvasMessages.addNote)}
+      placeholder={t(canvasMessages.addNoteHint)}
+      listLabel={t(canvasMessages.addNoteList)}
       box={props.box}
       at={besideOf(card, size)}
       options={found.map(({ target: { path }, name, nameMatches, folderMatches }) => ({
@@ -94,12 +96,18 @@ export const AddNote = (props: {
                 <Marked text={shownFolder(path)} ranges={folderMatches} />
               </span>
             </span>
-            {on.has(path) && <span className="canvas-find-where">已在白板上</span>}
+            {on.has(path) && (
+              <span className="canvas-find-where">{t(canvasMessages.alreadyOn)}</span>
+            )}
           </>
         ),
       }))}
       says={
-        files === undefined ? "正在列出檔案…" : found.length === 0 ? "沒有相符的筆記或檔案" : ""
+        files === undefined
+          ? t(canvasMessages.listing)
+          : found.length === 0
+            ? t(canvasMessages.noNoteFound)
+            : ""
       }
       onQuery={setQuery}
       onChoose={(id) => {

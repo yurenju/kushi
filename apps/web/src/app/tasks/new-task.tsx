@@ -6,6 +6,8 @@ import { AddTaskSheet } from "./add-task-sheet.tsx";
 import { TaskInput } from "./task-input.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
 import { TasksOffNotice } from "./tasks-off-notice.tsx";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 /** A task being typed, not added yet. */
 export type TaskDraft = { readonly title: string; readonly day: Day | null };
@@ -53,7 +55,7 @@ export const NewTask = (props: { readonly today: Day }) => {
         ref={plus}
         type="button"
         className="add-button"
-        aria-label="新增任務"
+        aria-label={t(tasksMessages.addTask)}
         aria-haspopup="dialog"
         onClick={() => setSheetOpen(true)}
       >

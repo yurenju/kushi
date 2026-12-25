@@ -30,9 +30,5 @@
   "copyCode": {
     "from": "Copy",
     "text": "コピー"
-  },
-  "makeTask": {
-    "from": "+ Make a task",
-    "text": "＋ タスクにする"
   }
 }

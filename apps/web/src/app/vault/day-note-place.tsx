@@ -6,6 +6,9 @@ import { type SettingsOff, useVaultSettings } from "../settings/vault-settings.t
 import { useToday } from "../tasks/use-today.ts";
 import type { DailyNotePlace } from "./daily-note-place.ts";
 import { useSaving } from "./saving-context.ts";
+import { rich, t } from "../../lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
+import { dailyNotesMessages } from "./daily-notes.messages.ts";
 
 /** What there is to say of where a day's note would go; nothing for one that is there. */
 export type PlaceToSay = Extract<DailyNotePlace, { _tag: "NotMade" | "NoFolder" | "SettingsOff" }>;
@@ -18,16 +21,22 @@ const NoFolder = (props: { readonly day: Day; readonly missing: string | undefin
   return (
     <>
       {props.missing !== undefined && (
-        <p>找不到「{props.missing}」，可能被搬走或刪掉了。把它放回來，或重新選一個。</p>
+        <p>{t(dailyNotesMessages.folderGone, { folder: props.missing })}</p>
       )}
-      <p>選一個目錄放每日筆記，就能在這裡寫{props.day === today ? "今天" : "這一天"}的筆記。</p>
+      <p>
+        {t(
+          props.day === today
+            ? dailyNotesMessages.chooseFolderToday
+            : dailyNotesMessages.chooseFolderThatDay,
+        )}
+      </p>
       <button
         type="button"
         className="button"
         aria-haspopup="dialog"
         onClick={() => setChoosing(true)}
       >
-        選擇目錄…
+        {t(dailyNotesMessages.chooseFolder)}
       </button>
       {choosing && <DailyNotesFolderDialog onEnd={() => setChoosing(false)} />}
     </>
@@ -41,7 +50,7 @@ const CannotTell = (props: { readonly off: SettingsOff }) => {
       <p>{offReason(props.off)}</p>
       {props.off._tag !== "NewerSettingsFile" && (
         <button type="button" className="button" onClick={() => void settings.read()}>
-          再試一次
+          {t(commonMessages.tryAgain)}
         </button>
       )}
     </div>
@@ -60,9 +69,7 @@ export const DayNotePlace = (props: {
     <div className="day-note-place" data-made={props.made === true}>
       <div className="day-note-place-box" data-place={place._tag}>
         {place._tag === "NotMade" && (
-          <p>
-            還沒有這一天的筆記。開始寫，就會建立 <strong>{place.path}</strong>
-          </p>
+          <p>{rich(dailyNotesMessages.notMadeYet, { path: <strong>{place.path}</strong> })}</p>
         )}
         {place._tag === "NoFolder" && <NoFolder day={props.day} missing={place.missing} />}
         {place._tag === "SettingsOff" && <CannotTell off={place.off} />}

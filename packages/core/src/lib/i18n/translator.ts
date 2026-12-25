@@ -13,6 +13,17 @@ export const isTexts = (value: unknown): value is Texts =>
   isRecord(value) &&
   Object.values(value).every((area) => isRecord(area) && Object.values(area).every(isText));
 
+/**
+ * The texts in a translation file, by name, without the English each is from.
+ * What is wrong with a file is for the check to say; here that text is left out.
+ */
+export const textsIn = (file: unknown): { readonly [name: string]: Text } =>
+  Object.fromEntries(
+    Object.entries(isRecord(file) ? file : {}).flatMap(([name, message]) =>
+      isRecord(message) && isText(message["text"]) ? [[name, message["text"]] as const] : [],
+    ),
+  );
+
 /** The language something is written in, with its translations; English needs none. */
 export type Loaded = { readonly language: Language; readonly texts: Texts };
 

@@ -204,7 +204,7 @@ describe("the name of a group", () => {
       button: "right",
       position: { x: x - box.x, y: y - box.y },
     });
-    await expect.poll(() => canvasSnapshot().menu).toEqual(["改名", "從白板移除"]);
+    await expect.poll(() => canvasSnapshot().menu).toEqual(["改名", "從 Canvas 移除"]);
     await userEvent.click(page.getByRole("menuitem", { name: "改名" }));
     await press("一{Escape}");
     expect(group("區").name).toBe("一");
@@ -268,7 +268,7 @@ test("removing a group leaves its cards", async () => {
   await open();
   const { x, y } = nameOf("區");
   await mouse.click(x, y);
-  await userEvent.click(button("從白板移除"));
+  await userEvent.click(button("從 Canvas 移除"));
   expect(canvasSnapshot().groups).toEqual([]);
   expect(canvasSnapshot().cards.map(({ id }) => id)).toEqual(["甲", "乙", "丙"]);
 });

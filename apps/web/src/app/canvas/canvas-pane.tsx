@@ -27,7 +27,6 @@ import {
   canWrite,
   cardById,
   type Card,
-  cardName,
   type DetailLevel,
   type EditingKey,
   FILE_CARD,
@@ -49,7 +48,7 @@ import {
   toCanvas,
   type View,
 } from "@kushi/core/core/canvas/index.ts";
-import { type CommandName, shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
+import { shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
 import { withTaskToggled } from "@kushi/core/editor/core/index.ts";
 import { imageMimeTypeOf, type NotePath, parseNotePath } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
@@ -107,7 +106,9 @@ import { LabelBox } from "./label-box.tsx";
 import { newId } from "./new-id.ts";
 import { usePasteImages } from "./paste-images.ts";
 import { pixelsOf } from "./picture.ts";
-import { commandMenuTitle } from "../shell/command-title.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { canvasMessages } from "./canvas.messages.ts";
+import { cardLabel } from "./card-label.ts";
 
 /**
  * What is drawn of the canvas, where it lies on it. Moving and zooming only
@@ -225,7 +226,7 @@ const NameTip = ({ state, focused }: { state: CanvasState; focused: string | und
       }}
       aria-hidden="true"
     >
-      {cardName(card)}
+      {cardLabel(card)}
     </p>
   );
 };
@@ -477,7 +478,7 @@ export const CanvasPane = (props: {
         notices.show({
           key: "canvas-cannot-undo",
           tone: "info",
-          text: "這個白板在別的地方改過，之前的修改沒辦法復原了。",
+          text: t(canvasMessages.notUndone),
         });
       }
       if (document.activeElement === document.body || key === "remove") focusPane();
@@ -672,7 +673,7 @@ export const CanvasPane = (props: {
         ref={pane}
         className="canvas-pane"
         role="region"
-        aria-label={`白板「${props.name}」`}
+        aria-label={t(canvasMessages.label, { name: props.name })}
         tabIndex={0}
         data-gesture={gesture.kind}
         data-detail={state.detail}
@@ -802,7 +803,7 @@ export const CanvasPane = (props: {
         onPressed={takeKeys}
       />
       {menu.menu}
-      {state.shown.nodes.length === 0 && <p className="canvas-empty">這個白板還是空的。</p>}
+      {state.shown.nodes.length === 0 && <p className="canvas-empty">{t(canvasMessages.empty)}</p>}
       {finding && (
         <FindCard
           canvas={state.canvas}
@@ -828,7 +829,7 @@ export const CanvasPane = (props: {
       <div
         className="canvas-zoom"
         role="toolbar"
-        aria-label="縮放"
+        aria-label={t(canvasMessages.zoomBar)}
         onMouseDown={keepFocus}
         // With the keys the focus stays on the button; `detail` counts the clicks of a pointer.
         onClick={({ detail }) => {
@@ -843,7 +844,7 @@ export const CanvasPane = (props: {
           <PlusIcon />
         </ZoomButton>
         <ZoomButton command="zoomToFit" onPress={(event) => act("fit", undefined, event)}>
-          看全部
+          {t(canvasMessages.zoomToFit)}
         </ZoomButton>
       </div>
     </div>
@@ -870,26 +871,29 @@ const ZoomLevel = ({ zoom }: { readonly zoom: number }) => {
       <span className="canvas-zoom-level" aria-hidden="true">
         {level}
       </span>
-      <output className="visually-hidden" aria-label="比例">
+      <output className="visually-hidden" aria-label={t(canvasMessages.zoomLevel)}>
         {said}
       </output>
     </>
   );
 };
 
-/** A button of the zoom bar, named as a menu names its command. */
+/** A button of the zoom bar. */
 const ZoomButton = (props: {
-  readonly command: CommandName;
+  readonly command: "zoomIn" | "zoomOut" | "zoomToFit";
   readonly onPress: (event: Modified) => void;
   readonly children: ReactNode;
 }) => {
-  const name = commandMenuTitle(props.command);
+  const name = t(canvasMessages[props.command]);
   return (
     <button
       type="button"
       className="canvas-zoom-button"
       aria-label={name}
-      title={`${name}（${shortcutLabel(props.command, platform())}）`}
+      title={t(canvasMessages.withShortcut, {
+        label: name,
+        shortcut: shortcutLabel(props.command, platform()),
+      })}
       onClick={props.onPress}
     >
       {props.children}

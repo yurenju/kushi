@@ -89,7 +89,7 @@ describe("dragging with the mouse", () => {
       unsaved: true,
     });
     expect(after.drag).toBeUndefined();
-    expect(after.toolbar?.buttons).toEqual(["編輯", "從白板移除"]);
+    expect(after.toolbar?.buttons).toEqual(["編輯", "從 Canvas 移除"]);
     expect(fileOf(vault)).toBe(BOARD);
     clock.advance(3000);
     await expect
@@ -378,12 +378,12 @@ describe("with buttons and menus", () => {
     await click("茶");
     await settled();
     const { toolbar } = canvasSnapshot();
-    expect(toolbar?.buttons).toEqual(["打開", "從白板移除"]);
+    expect(toolbar?.buttons).toEqual(["打開", "從 Canvas 移除"]);
     expect((toolbar?.rect.y ?? 0) + (toolbar?.rect.height ?? 0)).toBeLessThan(card("茶").rect.y);
     await click("乙", ["Shift"]);
     await settled();
-    expect(canvasSnapshot().toolbar?.buttons).toEqual(["連起來", "變成群組", "從白板移除"]);
-    await userEvent.click(page.getByRole("button", { name: "從白板移除" }));
+    expect(canvasSnapshot().toolbar?.buttons).toEqual(["連起來", "變成群組", "從 Canvas 移除"]);
+    await userEvent.click(page.getByRole("button", { name: "從 Canvas 移除" }));
     expect(canvasSnapshot().cards.map(({ id }) => id)).toEqual(["甲"]);
     expect(document.activeElement).toBe(pane().element());
     expect(addressOf(router)).toContain("canvas");
@@ -394,7 +394,7 @@ describe("with buttons and menus", () => {
     await click("甲");
     const chosen = document.querySelector('[data-card="茶"]') ?? panic("no card");
     await userEvent.click(chosen, { button: "right" });
-    await expect.poll(() => canvasSnapshot().menu).toEqual(["打開", "選取連線", "從白板移除"]);
+    await expect.poll(() => canvasSnapshot().menu).toEqual(["打開", "選取連線", "從 Canvas 移除"]);
     expect(canvasSnapshot().selected).toEqual(["茶"]);
     await press("{Escape}");
     await expect.poll(() => canvasSnapshot().menu).toBeUndefined();
@@ -424,7 +424,7 @@ describe("a new canvas", () => {
     await userEvent.click(page.getByRole("treeitem", { name: "札記" }), { button: "right" });
     await userEvent.click(page.getByRole("menuitem", { name: "新增 Canvas" }));
     await expect.poll(() => addressOf(router)).toBe("/n/札記/未命名.canvas");
-    await expect.element(page.getByText("這個白板還是空的。")).toBeVisible();
+    await expect.element(page.getByText("這個 Canvas 還是空的。")).toBeVisible();
     expect(vault.textOf("札記/未命名.canvas")).toBe("");
     expect(canvasSnapshot().allowed).toBe("all");
   });
@@ -475,7 +475,7 @@ describe("only looked at", () => {
     const filler = `{"id":"長","type":"text","text":"${"字".repeat(500_001)}","x":0,"y":900,"width":200,"height":120},`;
     const { vault, clock } = await open(BOARD.replace('"nodes":[', `"nodes":[${filler}`));
     await expect
-      .element(page.getByText("這個白板超過 1.5 MB 的上限，只能看，不能編輯。"))
+      .element(page.getByText("這個 Canvas 超過 1.5 MB 的上限，只能看，不能編輯。"))
       .toBeVisible();
     const before = fileOf(vault);
     await mouse.drag(middleOf("甲"), by("甲", 40, 40));

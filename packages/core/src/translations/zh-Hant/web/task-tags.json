@@ -1,0 +1,14 @@
+{
+  "offer": {
+    "from": "+ Make a task",
+    "text": "＋ 變成任務"
+  },
+  "offerLabel": {
+    "from": "Make “{title}” a task",
+    "text": "把「{title}」變成任務"
+  },
+  "dateLabel": {
+    "from": "{day}, date of “{title}”",
+    "text": "{day}，「{title}」的日期"
+  }
+}

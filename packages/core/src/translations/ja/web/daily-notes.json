@@ -1,0 +1,74 @@
+{
+  "changeDay": {
+    "from": "Change day",
+    "text": "日付を変更"
+  },
+  "previousDay": {
+    "from": "Previous day",
+    "text": "前の日"
+  },
+  "nextDay": {
+    "from": "Next day",
+    "text": "次の日"
+  },
+  "chooseDate": {
+    "from": "Choose a date",
+    "text": "日付を選択"
+  },
+  "previousMonth": {
+    "from": "Previous month",
+    "text": "前の月"
+  },
+  "nextMonth": {
+    "from": "Next month",
+    "text": "次の月"
+  },
+  "dayWithNote": {
+    "from": "{date}, has a note",
+    "text": "{date}、ノートあり"
+  },
+  "dayWithoutNote": {
+    "from": "{date}, no note",
+    "text": "{date}、ノートなし"
+  },
+  "legend": {
+    "from": "Days with a note",
+    "text": "ノートのある日"
+  },
+  "notMadeYet": {
+    "from": "No note for this day yet. Start writing to create {path}",
+    "text": "この日のノートはまだありません。書き始めると {path} を作成します"
+  },
+  "chooseFolderToday": {
+    "from": "Choose a folder for daily notes to write today’s note here.",
+    "text": "デイリーノートのフォルダを選ぶと、ここで今日のノートを書けます。"
+  },
+  "chooseFolderThatDay": {
+    "from": "Choose a folder for daily notes to write this day’s note here.",
+    "text": "デイリーノートのフォルダを選ぶと、ここでこの日のノートを書けます。"
+  },
+  "chooseFolder": {
+    "from": "Choose a folder…",
+    "text": "フォルダを選択…"
+  },
+  "folderGone": {
+    "from": "Can’t find “{folder}”. It may have been moved or deleted. Put it back, or choose another one.",
+    "text": "「{folder}」が見つかりません。移動または削除された可能性があります。元に戻すか、別のフォルダを選んでください。"
+  },
+  "noFolderChosen": {
+    "from": "No folder for daily notes has been chosen.",
+    "text": "デイリーノートのフォルダが選ばれていません。"
+  },
+  "folderNotFound": {
+    "from": "Can’t find the folder for daily notes, “{folder}”.",
+    "text": "デイリーノートのフォルダ「{folder}」が見つかりません。"
+  },
+  "templateNotFound": {
+    "from": "Can’t find the template “{template}”. This note starts blank.",
+    "text": "テンプレート「{template}」が見つかりません。このノートは空白から始まります。"
+  },
+  "templateNotRead": {
+    "from": "Can’t read the template “{template}”. This note starts blank.",
+    "text": "テンプレート「{template}」を読み込めません。このノートは空白から始まります。"
+  }
+}

@@ -1,10 +1,11 @@
 import type { RefObject } from "react";
-import { type Day, weekdayOf } from "@kushi/core/core/tasks/index.ts";
+import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
 import { DayNav } from "./day-nav.tsx";
 import { NoteName, type NoteNameHandle } from "./note-name.tsx";
 import { useSaving } from "./saving-context.ts";
+import { weekdayName } from "../days/day-text.ts";
 
 /** The name a daily note will have, while there is no file to rename. */
 const DayName = (props: { readonly day: Day }) => {
@@ -15,7 +16,7 @@ const DayName = (props: { readonly day: Day }) => {
         <h1 ref={heading} className="note-name">
           {props.day}
         </h1>
-        <span className="note-name-weekday">{weekdayOf(props.day)}</span>
+        <span className="note-name-weekday">{weekdayName(props.day)}</span>
       </div>
     </header>
   );
@@ -43,7 +44,7 @@ export const NoteHead = (props: {
           key={path}
           ref={nameRef}
           path={path}
-          weekday={day === undefined ? undefined : weekdayOf(day)}
+          weekday={day === undefined ? undefined : weekdayName(day)}
         />
       ) : (
         day !== undefined && <DayName key={day} day={day} />

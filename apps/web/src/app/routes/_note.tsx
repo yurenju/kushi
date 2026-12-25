@@ -30,7 +30,7 @@ import { useVault } from "../vault/vault-context.ts";
 import { failureOf, fileAt, type Operation } from "@kushi/core/sync/diagnostics/index.ts";
 import { remoteOf } from "../../adapters/remote-vault.ts";
 import { sizeFor, useRecorder } from "../vault/recording.ts";
-import { pageMessages } from "./pages.messages.ts";
+import { pageMessages } from "./routes.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 
 class NotANote {

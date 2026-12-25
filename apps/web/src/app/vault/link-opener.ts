@@ -7,7 +7,7 @@ import {
 } from "@kushi/core/core/vault/index.ts";
 import type { LinkFiles } from "../../editor/view/index.ts";
 import { type Notices, showClosableWarning } from "../notice/notices.ts";
-import { pageMessages } from "../routes/pages.messages.ts";
+import { pageMessages } from "../routes/routes.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 
 /** One notice for all the links of a note: the last one tried is the one it is about. */

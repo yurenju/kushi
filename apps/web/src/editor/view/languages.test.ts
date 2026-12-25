@@ -31,7 +31,6 @@ describe("the editor's own words", () => {
       copy: "Copy",
       suggestions: "Link suggestions",
       none: "No matching files",
-      task: '"+ Make a task"',
     },
     {
       language: "ja",
@@ -39,17 +38,12 @@ describe("the editor's own words", () => {
       copy: "コピー",
       suggestions: "リンクの候補",
       none: "一致するファイルはありません",
-      task: '"＋ タスクにする"',
     },
   ] as const)("in $language", async ({ language, ...said }) => {
     await showIn(language);
     const view = mount();
     await expect.poll(() => document.body.textContent).toContain(said.image);
     expect(document.body.textContent).toContain(said.copy);
-    const editor = document.querySelector(".kushi-editor");
-    expect(editor && getComputedStyle(editor).getPropertyValue("--kushi-make-task")).toBe(
-      said.task,
-    );
     view.focus();
     await userEvent.keyboard("[[[[zzz");
     await expect

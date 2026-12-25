@@ -4,7 +4,7 @@ import { NoticeArea } from "../notice/notice-area.tsx";
 import { createNotices } from "../notice/notices.ts";
 import { useCommandShortcuts } from "./commands.ts";
 import { type Message } from "@kushi/core/lib/i18n/index.ts";
-import { pageMessages } from "../routes/pages.messages.ts";
+import { pageMessages } from "../routes/routes.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 
 /** Where no vault is open yet: the shortcuts of 新增任務 and 今天 say that one is needed. */

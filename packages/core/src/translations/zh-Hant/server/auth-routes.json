@@ -1,0 +1,94 @@
+{
+  "otherOrigin": {
+    "from": "Only requests from this server’s own pages are accepted.",
+    "text": "只接受這台伺服器自己頁面送來的要求。"
+  },
+  "invalidCode": {
+    "from": "This setup address has already been used, or isn’t correct.",
+    "text": "這個設定網址已經用過，或不正確。"
+  },
+  "notRegistration": {
+    "from": "This isn’t a response that registers a passkey.",
+    "text": "這不是 passkey 的註冊回應。"
+  },
+  "notSignIn": {
+    "from": "This isn’t a response that signs in with a passkey.",
+    "text": "這不是 passkey 的登入回應。"
+  },
+  "passkeyFailed": {
+    "from": "The passkey could not be verified: {reason}",
+    "text": "passkey 驗證失敗：{reason}"
+  },
+  "unknownPasskey": {
+    "from": "This passkey isn’t registered on this server.",
+    "text": "這把 passkey 沒有註冊在這台伺服器上。"
+  },
+  "signInFirst": {
+    "from": "Sign in first.",
+    "text": "請先登入。"
+  },
+  "nameTaken": {
+    "from": "Another account on this server already has this name.",
+    "text": "這台伺服器上已經有帳號叫這個名稱。"
+  },
+  "accountNameLength": {
+    "from": "An account name has 1 to {max} characters.",
+    "text": "帳號名稱要 1 到 {max} 個字。"
+  },
+  "noPasskey": {
+    "from": "This account doesn’t have this passkey.",
+    "text": "這個帳號沒有這把 passkey。"
+  },
+  "lastPasskey": {
+    "from": "You can’t revoke your last passkey.",
+    "text": "最後一把 passkey 不能撤銷。"
+  },
+  "noGrant": {
+    "from": "This account hasn’t authorized this app.",
+    "text": "這個帳號沒有授權給這個 app。"
+  },
+  "noRoute": {
+    "from": "There is nothing at this path.",
+    "text": "沒有這個路徑。"
+  },
+  "keyNameLength": {
+    "from": "An integration key’s name has 1 to {max} characters.",
+    "text": "整合金鑰的名稱要 1 到 {max} 個字。"
+  },
+  "noVault": {
+    "from": "This account doesn’t have this vault.",
+    "text": "這個帳號沒有這個筆記庫。"
+  },
+  "alreadyExpired": {
+    "from": "The expiration date has to be today or later.",
+    "text": "到期日要在今天或之後。"
+  },
+  "onlyRename": {
+    "from": "Once created, an integration key can only be renamed.",
+    "text": "整合金鑰建立之後只能改名稱。"
+  },
+  "noKey": {
+    "from": "This account doesn’t have this integration key.",
+    "text": "這個帳號沒有這把整合金鑰。"
+  },
+  "keyIncomplete": {
+    "from": "An integration key needs a name, at least one vault and at least one thing it can do.",
+    "text": "整合金鑰要有名稱、至少一個筆記庫和一種能力。"
+  },
+  "keyExpiry": {
+    "from": "The expiration has to be the end of a day, or not set.",
+    "text": "到期日要是一天的結束時間，或不設。"
+  },
+  "keyReach": {
+    "from": "The reach is a whole vault, a folder or a single file.",
+    "text": "範圍是整個筆記庫、一個目錄或單一檔案。"
+  },
+  "keyOneVault": {
+    "from": "To limit the key to a folder or a single file, select a single vault.",
+    "text": "要縮小到目錄或單一檔案，只勾一個筆記庫。"
+  },
+  "keyPath": {
+    "from": "The path has to be one in the vault, such as 00-inbox/pebble.md.",
+    "text": "路徑要是筆記庫裡的路徑，例如 00-inbox/pebble.md。"
+  }
+}

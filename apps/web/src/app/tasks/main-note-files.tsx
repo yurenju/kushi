@@ -15,6 +15,8 @@ import { spacedPath } from "../vault/spaced-path.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import "../styles/tasks.css";
 import { timeText } from "../vault/note-time.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { taskFoldersMessages } from "./task-folders.messages.ts";
 
 /** How many are listed before the rest is asked for. */
 const LISTED_FIRST = 10;
@@ -42,7 +44,7 @@ export const MainNoteFiles = (props: {
     <section className="main-note-files" aria-labelledby={name}>
       <header className="task-group-head">
         <h2 id={name} className="task-group-name">
-          目錄裡的檔案
+          {t(taskFoldersMessages.otherFiles)}
         </h2>
         <span className="task-group-count" aria-hidden="true">
           {others.length}
@@ -57,7 +59,7 @@ export const MainNoteFiles = (props: {
       </ul>
       {listed.length < others.length && (
         <button type="button" className="main-note-more" onClick={() => setShowsAll(true)}>
-          還有 {others.length - listed.length} 個
+          {t(taskFoldersMessages.moreFiles, { count: others.length - listed.length })}
         </button>
       )}
     </section>

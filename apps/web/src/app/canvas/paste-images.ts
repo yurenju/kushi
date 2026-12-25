@@ -33,6 +33,9 @@ import type { CanvasStore } from "./canvas-store.ts";
 import { newId } from "./new-id.ts";
 import { pixelsOf } from "./picture.ts";
 import { sizeLabel } from "../size-text.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
+import { canvasMessages } from "./canvas.messages.ts";
 
 /** What an image is called that came with no name for its kind. */
 const EXTENSIONS: ReadonlyMap<string, string> = new Map(
@@ -69,12 +72,11 @@ const withOwnNames = (files: readonly File[]): readonly File[] => {
 const failureText = (done: ImportDone, offline: boolean): string | undefined => {
   const { plan, outcome, tooLarge } = done;
   const [first] = tooLarge;
-  if (first !== undefined) return `圖片超過 ${sizeLabel(first.limit)} 的上限，沒有貼上。`;
-  if (plan.excluded.length > 0) return "這個筆記庫排除了這個位置的圖片，沒有貼上。";
+  if (first !== undefined)
+    return t(canvasMessages.pasteTooLarge, { limit: sizeLabel(first.limit) });
+  if (plan.excluded.length > 0) return t(canvasMessages.pasteExcluded);
   if (outcome.failed.length === 0 && plan.unnamable.length === 0) return undefined;
-  return offline
-    ? "現在離線，圖片存不進筆記庫，沒有貼上。連上之後再貼一次。"
-    : "圖片存不進筆記庫，沒有貼上。";
+  return t(offline ? canvasMessages.pasteOffline : canvasMessages.pasteFailed);
 };
 
 /** Over the size limit there is no room for one more card: nothing is stored that could not be put there. */
@@ -82,7 +84,7 @@ const showNoRoom = (notices: Notices) =>
   showClosableWarning(
     notices,
     "canvas-paste-failed",
-    `這個白板超過 ${sizeLabel(SIZE_LIMITS.note)} 的上限，沒有貼上。移除一些卡片，或復原剛才的修改之後再貼一次。`,
+    t(canvasMessages.pasteNoRoom, { limit: sizeLabel(SIZE_LIMITS.note) }),
   );
 
 /** The images were stored, but there is no canvas to put them on any more: says where they are. */
@@ -91,9 +93,9 @@ const showNotPlaced = (notices: Notices, paths: readonly NotePath[]) => {
   notices.show({
     key,
     tone: "warn",
-    text: "貼上的圖片存進筆記庫了，但沒有放到白板上：",
+    text: t(canvasMessages.pasteNotPlaced),
     lines: paths,
-    actions: [{ label: "關閉", run: () => notices.dismiss(key) }],
+    actions: [{ label: t(commonMessages.close), run: () => notices.dismiss(key) }],
   });
 };
 

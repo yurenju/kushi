@@ -2,7 +2,6 @@
 import { type Clock, type NoteMerger } from "@kushi/core/core/saving/index.ts";
 import {
   type Day,
-  dayLabel,
   localDay,
   openBelow,
   type Task,
@@ -30,6 +29,9 @@ import type { MovingTask } from "./move-task.tsx";
 import { askingBelow, type StatusQuestion } from "./status-question.tsx";
 import type { EditOf, TaskStore } from "./task-store.ts";
 import { watchToday } from "./use-today.ts";
+import { dayLabel } from "../days/day-text.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 /** A line of the note open for the choice of what becomes of it as a task (`LineTaskMenu`). */
 export type LineTaskChoice = {
@@ -70,7 +72,7 @@ export type Following = {
 };
 
 const tagFor = ({ day, status }: Task, today: Day): TaskTag => {
-  if (day === null) return { text: "沒排日期" };
+  if (day === null) return { text: t(tasksMessages.undatedTag) };
   const text = dayLabel(day, today, status);
   if (status !== "open" || day > today) return { text };
   return { text, tone: day === today ? "today" : "overdue" };

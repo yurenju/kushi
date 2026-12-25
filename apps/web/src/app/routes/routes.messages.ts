@@ -1,7 +1,7 @@
 import { defineMessages } from "@kushi/core/lib/i18n/index.ts";
 
 /** What a page says when there is nothing to show, and what needs an open vault or note. */
-export const pageMessages = defineMessages("pages", {
+export const pageMessages = defineMessages("routes", {
   notFound: {
     about: "Heading of a page with an address Kushi does not have",
     en: "Page not found",

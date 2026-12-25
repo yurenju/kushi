@@ -439,7 +439,7 @@ export const FileTree = (props: {
     void newNote(folder, (path) => expand(foldersAbove(path)));
   };
 
-  /** 新增白板 there, as `startNewNote`. */
+  /** 新增 Canvas there, as `startNewNote`. */
   const startNewCanvas = (folder: NotePath | undefined) => {
     setMenu(undefined);
     void newCanvas(folder, (path) => expand(foldersAbove(path)));

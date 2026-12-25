@@ -175,7 +175,7 @@ describe("a canvas on a Kushi server", () => {
     },
   };
   const contents = () => canvasSnapshot().cards.map(({ id, content }) => [id, content]);
-  const pane = page.getByRole("region", { name: /^白板/ });
+  const pane = page.getByRole("region", { name: /^Canvas/ });
 
   test("reads only the notes in sight; offline the others show their name, and their text once it is back", async () => {
     const note = { type: "file", y: 0, width: 200, height: 150 };
@@ -310,8 +310,8 @@ describe("a canvas on a Kushi server", () => {
     await expect.element(row("a")).toBeVisible();
     goOffline(server);
     await comeBack(server, device, "/n/沒開過.canvas");
-    await expect.element(page.getByRole("heading", { name: "打不開這個白板。" })).toBeVisible();
-    await expect.element(page.getByText("離線時只能打開在這台裝置看過的白板。")).toBeVisible();
+    await expect.element(page.getByRole("heading", { name: "打不開這個 Canvas。" })).toBeVisible();
+    await expect.element(page.getByText("離線時只能打開在這台裝置看過的 Canvas。")).toBeVisible();
     goOnline(server);
     await expect.element(pane).toBeVisible();
   });

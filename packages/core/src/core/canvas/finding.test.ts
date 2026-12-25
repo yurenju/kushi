@@ -21,7 +21,11 @@ const canvasOf = (...nodes: readonly object[]): Canvas => {
 const rows = (canvas: Canvas, query: string) =>
   createCanvasSearch(canvas)
     .search(query)
-    .found.map(({ item }) => [item.id, item.name + item.section, item.where]);
+    .found.map(({ item }) => [
+      item.id,
+      item.name + item.section,
+      [item.folder, item.group, item.nth].filter((each) => each !== undefined).join(" · "),
+    ]);
 const ids = (canvas: Canvas, query: string) => rows(canvas, query).map(([id]) => id);
 
 describe("finding something on a canvas", () => {
@@ -57,11 +61,11 @@ describe("finding something on a canvas", () => {
     expect(createCanvasSearch(board).search("  ")).toEqual({ found: [], total: 0 });
   });
 
-  test("says which group a card lies in, and that a group is one", () => {
+  test("says which group a card lies in", () => {
     expect(rows(board, "旅行")).toEqual([
       ["note", "旅行的早餐", "旅行 2026"],
       ["picture", "旅行.PNG", "旅行 2026"],
-      ["trip", "旅行 2026", "群組"],
+      ["trip", "旅行 2026", ""],
     ]);
   });
 });
@@ -109,11 +113,11 @@ describe("cards of the same name", () => {
       group("h", 7000, "甲"),
     );
     expect(rows(canvas, "甲").map(([id, , detail]) => [id, detail])).toEqual([
-      ["left", "第 1 張"],
-      ["right", "第 2 張"],
-      ["low", "第 3 張"],
-      ["g", "群組 · 第 1 個"],
-      ["h", "群組 · 第 2 個"],
+      ["left", "1"],
+      ["right", "2"],
+      ["low", "3"],
+      ["g", "1"],
+      ["h", "2"],
     ]);
   });
 });

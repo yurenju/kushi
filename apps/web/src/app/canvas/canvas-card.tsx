@@ -17,7 +17,6 @@ import {
   type CanvasColor,
   type CanvasNode,
   type Card,
-  cardName,
   type DetailLevel,
   type FileCard,
   type Group,
@@ -34,6 +33,10 @@ import { useNoteOutcome, useRestedOn, useRestsOn } from "./canvas-reads.ts";
 import { CardText } from "./card-text.tsx";
 import type { CardEditorServices, CardWriting } from "./card-writing.ts";
 import { usePicture } from "./picture.ts";
+import type { Message } from "@kushi/core/lib/i18n/index.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { canvasMessages } from "./canvas.messages.ts";
+import { cardLabel } from "./card-label.ts";
 
 /** The path of the canvas on screen. */
 export const CanvasPathContext = createContext<NotePath | undefined>(undefined);
@@ -129,7 +132,7 @@ const Name = ({ card }: { readonly card: Card }) =>
   card.kind === "file" && card.subpath === undefined ? (
     <FileName name={nameOf(card.file)} />
   ) : (
-    cardName(card)
+    cardLabel(card)
   );
 
 const Title = ({ card }: { readonly card: FileCard }) => (
@@ -142,12 +145,10 @@ const Hint = ({ children }: { readonly children: string }) => (
   <p className="canvas-card-hint">{children}</p>
 );
 
-const MISSING = "找不到這個檔案";
-
-const IMAGE_HINTS: Readonly<Partial<Record<CardContent, string>>> = {
-  offline: "離線時無法顯示這張圖片。",
-  missing: MISSING,
-  failed: "無法顯示這張圖片。",
+const IMAGE_HINTS: Readonly<Partial<Record<CardContent, Message>>> = {
+  offline: canvasMessages.imageOffline,
+  missing: canvasMessages.fileMissing,
+  failed: canvasMessages.imageFailed,
 };
 
 const ImageContent = ({ card, onContent }: ContentProps<FileCard>) => {
@@ -158,7 +159,7 @@ const ImageContent = ({ card, onContent }: ContentProps<FileCard>) => {
   return (
     <>
       <Title card={card} />
-      {hint !== undefined && <Hint>{hint}</Hint>}
+      {hint !== undefined && <Hint>{t(hint)}</Hint>}
     </>
   );
 };
@@ -202,7 +203,7 @@ const NoteContent = (props: ContentProps<FileCard> & { readonly path: NotePath }
           onDrawn={setDrawn}
         />
       )}
-      {content === "failed" && <Hint>無法顯示這篇筆記。</Hint>}
+      {content === "failed" && <Hint>{t(canvasMessages.noteFailed)}</Hint>}
     </>
   );
 };
@@ -215,7 +216,7 @@ const NamedFileContent = (props: ContentProps<FileCard> & { readonly path: Found
   return (
     <>
       <Title card={card} />
-      {missing && <Hint>{MISSING}</Hint>}
+      {missing && <Hint>{t(canvasMessages.fileMissing)}</Hint>}
     </>
   );
 };
@@ -296,8 +297,8 @@ export const CardView = memo(
         }}
         // The canvas is one stop: its own keys go over what lies on it (canvas-pane.tsx).
         tabIndex={-1}
-        aria-label={cardName(card)}
-        aria-description={selected ? "已選取" : undefined}
+        aria-label={cardLabel(card)}
+        aria-description={selected ? t(canvasMessages.selected) : undefined}
         data-card={card.id}
         data-kind={card.kind}
         data-selected={selected}
@@ -404,8 +405,8 @@ export const GroupView = memo(
       style={{ ...placeStyle(group.rect), ...colorStyle(group.color) }}
       role="group"
       tabIndex={-1}
-      aria-label={group.label === "" ? "沒有名稱的群組" : group.label}
-      aria-description={selected ? "已選取" : undefined}
+      aria-label={group.label === "" ? t(canvasMessages.unnamedGroup) : group.label}
+      aria-description={selected ? t(canvasMessages.selected) : undefined}
       data-group={group.id}
       data-colored={group.color !== undefined}
       data-selected={selected}

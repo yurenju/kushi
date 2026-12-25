@@ -1,0 +1,182 @@
+{
+  "separator": {
+    "from": ", ",
+    "text": "、"
+  },
+  "deletedVault": {
+    "from": "Deleted vault",
+    "text": "削除された保管庫"
+  },
+  "allVaults": {
+    "from": "All vaults",
+    "text": "すべての保管庫"
+  },
+  "wholeVaults": {
+    "from": "{vaults} · Whole vault",
+    "text": "{vaults} · 保管庫全体"
+  },
+  "appendOnly": {
+    "from": "Append only",
+    "text": "追記のみ"
+  },
+  "read": {
+    "from": "Read",
+    "text": "読み取り"
+  },
+  "append": {
+    "from": "Append",
+    "text": "追記"
+  },
+  "write": {
+    "from": "Write",
+    "text": "書き込み"
+  },
+  "never": {
+    "from": "Never expires",
+    "text": "無期限"
+  },
+  "expires": {
+    "from": "Expires {day}",
+    "text": "有効期限：{day}"
+  },
+  "expired": {
+    "from": "Expired {day}. This key no longer works.",
+    "text": "{day} に期限が切れたため、このキーは使えません。"
+  },
+  "folderGone": {
+    "from": "This folder is gone, so the key can’t reach any files.",
+    "text": "このフォルダはなくなったため、キーはどのファイルにもアクセスできません。"
+  },
+  "fileNotYet": {
+    "from": "This file doesn’t exist yet. It is created the first time something is appended or written.",
+    "text": "このファイルはまだありません。最初の追記または書き込みのときに作られます。"
+  },
+  "fileGone": {
+    "from": "This file is gone, so the key can’t reach any files.",
+    "text": "このファイルはなくなったため、キーはどのファイルにもアクセスできません。"
+  },
+  "used": {
+    "from": "Created {created} · Last used {used}",
+    "text": "作成：{created} · 最終使用：{used}"
+  },
+  "notUsed": {
+    "from": "Created {created} · Not used yet",
+    "text": "作成：{created} · 未使用"
+  },
+  "newName": {
+    "from": "New name",
+    "text": "新しい名前"
+  },
+  "save": {
+    "from": "Save",
+    "text": "保存"
+  },
+  "cancel": {
+    "from": "Cancel",
+    "text": "キャンセル"
+  },
+  "rename": {
+    "from": "Rename",
+    "text": "名前を変更"
+  },
+  "revoke": {
+    "from": "Revoke",
+    "text": "取り消す"
+  },
+  "title": {
+    "from": "Integration keys",
+    "text": "連携キー"
+  },
+  "about": {
+    "from": "For webhooks, automations and other services that can’t sign in. Each key reaches only what you choose, does only what you select, and can be revoked at any time. After you create one, you can only change its name. To change what it reaches, what it can do or when it expires, revoke it and create another.",
+    "text": "Webhook や自動化など、サインインできないサービスのためのものです。各キーは、指定した範囲で、選んだことだけができ、いつでも取り消せます。作成後に変えられるのは名前だけです。範囲、できること、期限を変えるには、取り消して作り直します。"
+  },
+  "createTitle": {
+    "from": "Create an integration key",
+    "text": "連携キーを作成"
+  },
+  "name": {
+    "from": "Name",
+    "text": "名前"
+  },
+  "nameExample": {
+    "from": "For example, Pebble relay",
+    "text": "例：Pebble relay"
+  },
+  "vaults": {
+    "from": "Vaults",
+    "text": "保管庫"
+  },
+  "everyVault": {
+    "from": "All vaults, including ones added later",
+    "text": "すべての保管庫（今後追加するものを含む）"
+  },
+  "reach": {
+    "from": "Reach",
+    "text": "範囲"
+  },
+  "reachVault": {
+    "from": "The whole vault",
+    "text": "保管庫全体"
+  },
+  "reachFolder": {
+    "from": "A folder and the files in it",
+    "text": "1 つのフォルダとその中のファイル"
+  },
+  "reachFile": {
+    "from": "A single file",
+    "text": "1 つのファイル"
+  },
+  "abilities": {
+    "from": "What it can do",
+    "text": "できること"
+  },
+  "abilityRead": {
+    "from": "Read",
+    "text": "読み取り"
+  },
+  "abilityAppend": {
+    "from": "Append under a heading",
+    "text": "見出しの下に追記"
+  },
+  "abilityWrite": {
+    "from": "Write (overwrite, create, delete)",
+    "text": "書き込み（上書き、作成、削除）"
+  },
+  "expiry": {
+    "from": "Expiration",
+    "text": "期限"
+  },
+  "expiryNever": {
+    "from": "Never expires, works until revoked",
+    "text": "無期限（取り消すまで有効）"
+  },
+  "expiryDay": {
+    "from": "Until a date",
+    "text": "指定した日まで"
+  },
+  "lastDay": {
+    "from": "Last day",
+    "text": "最後の日"
+  },
+  "create": {
+    "from": "Create the key",
+    "text": "キーを作成"
+  },
+  "shownOnce": {
+    "from": "This is the only time you can see the whole key. Once you leave this page, not even Kushi can get it back. If you lose it, revoke it and create another.",
+    "text": "キー全体が表示されるのは今回だけです。このページを離れると、Kushi でも取り出せません。なくした場合は、取り消して新しく作成してください。"
+  },
+  "copy": {
+    "from": "Copy",
+    "text": "コピー"
+  },
+  "usage": {
+    "from": "Send it in the header of each request: {header}",
+    "text": "リクエストのヘッダーに付けて送ります：{header}"
+  },
+  "saved": {
+    "from": "I’ve saved it",
+    "text": "保存しました"
+  }
+}

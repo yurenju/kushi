@@ -2,7 +2,6 @@
 import { memo } from "react";
 import {
   type Canvas,
-  cardName,
   type Edge,
   type EdgePath,
   edgePath,
@@ -13,6 +12,9 @@ import {
   type Rect,
 } from "@kushi/core/core/canvas/index.ts";
 import { colorStyle } from "./canvas-card.tsx";
+import { t } from "../../lib/i18n/index.ts";
+import { canvasMessages } from "./canvas.messages.ts";
+import { cardLabel } from "./card-label.ts";
 
 const at = ({ x, y }: Point): string => `${x} ${y}`;
 
@@ -40,7 +42,7 @@ export const drawnEdges = (
   const nameOf = (id: string) => {
     const node = nodeById(canvas, id);
     if (node === undefined) return "";
-    return isCard(node) ? cardName(node) : node.label;
+    return isCard(node) ? cardLabel(node) : node.label;
   };
   return canvas.edges.flatMap((edge) => {
     const from = nodeById(canvas, edge.from.node);
@@ -96,8 +98,12 @@ const EdgeView = memo(({ drawn, selected, dragged }: EdgeViewProps) => {
       style={colorStyle(edge.color)}
       role="img"
       tabIndex={-1}
-      aria-label={`從「${from}」到「${to}」的連線${edge.label === "" ? "" : `：${edge.label}`}`}
-      aria-description={selected ? "已選取" : undefined}
+      aria-label={
+        edge.label === ""
+          ? t(canvasMessages.connects, { from, to })
+          : t(canvasMessages.connectsWithText, { from, to, text: edge.label })
+      }
+      aria-description={selected ? t(canvasMessages.selected) : undefined}
       data-selected={selected}
       data-dragged={dragged}
       data-edge={edge.id}

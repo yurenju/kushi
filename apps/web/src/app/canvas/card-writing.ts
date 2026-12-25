@@ -18,6 +18,8 @@ import {
 import { caretNear } from "../vault/caret-near.ts";
 import { devEditorOptions, showInDev } from "../vault/shown-in-dev.ts";
 import type { CanvasStore } from "./canvas-store.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { canvasMessages } from "./canvas.messages.ts";
 
 /** A point of the window. */
 type ClientPoint = { readonly x: number; readonly y: number };
@@ -151,7 +153,7 @@ export const createCardWriting = (store: CanvasStore): CardWriting => {
         text,
         folds === undefined ? options() : { ...options(), folds },
       );
-      view.element.setAttribute("aria-label", "卡片的文字");
+      view.element.setAttribute("aria-label", t(canvasMessages.cardText));
       view.element.setAttribute("role", "textbox");
       view.element.ariaMultiLine = "true";
       const stopTelling = view.onTextChange(() => {

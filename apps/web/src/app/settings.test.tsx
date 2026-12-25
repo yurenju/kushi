@@ -7,6 +7,7 @@ import { ok, panic } from "@kushi/core/lib/result/index.ts";
 import { createMemoryServerVault } from "@kushi/core/sync/index.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { kushiServerAdapter } from "../adapters/kushi-server-vault.ts";
+import { showIn } from "../lib/i18n/testing.ts";
 import { inChromium } from "../editor/view/testing.ts";
 import {
   addressOf,
@@ -190,8 +191,17 @@ describe("離線存取", () => {
 test("the account page's link leads to the server the open vault is on", async () => {
   await renderApp("/settings", onServer());
   const link = page.getByRole("link", { name: "打開帳號頁" });
-  await expect.element(link).toHaveAttribute("href", "https://notes.example/account");
+  await expect
+    .element(link)
+    .toHaveAttribute("href", "https://notes.example/account?ui_locales=zh-Hant");
   await expect.element(link).toHaveAttribute("target", "_blank");
+});
+
+test("the server is told the interface's language, for its page to be in it too", async () => {
+  await showIn("ja");
+  await renderApp("/settings", onServer());
+  const link = page.getByRole("link", { name: "アカウントページを開く" });
+  await expect.element(link).toHaveAttribute("href", "https://notes.example/account?ui_locales=ja");
 });
 
 describe("關於", () => {

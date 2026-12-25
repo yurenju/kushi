@@ -14,12 +14,24 @@ import {
   monthOf,
   monthWeeks,
 } from "@kushi/core/core/daily-notes/index.ts";
-import { type Day, dayAway, fullDay } from "@kushi/core/core/tasks/index.ts";
+import { type Day, dayAway } from "@kushi/core/core/tasks/index.ts";
 import { BackIcon, ChevronRightIcon } from "../icons.tsx";
 import { useSettingsShown } from "../settings/vault-settings.ts";
 import { useVaultListing } from "./vault-listing.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { dateInFull, monthName, weekdayInitial, weekdayName } from "../days/day-text.ts";
+import { dailyNotesMessages } from "./daily-notes.messages.ts";
 
-const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
+/** Any week, from its Monday: the heads of the columns are written from it. */
+const A_WEEK: readonly Day[] = [
+  "2026-12-21",
+  "2026-12-22",
+  "2026-12-23",
+  "2026-12-24",
+  "2026-12-25",
+  "2026-12-26",
+  "2026-12-27",
+];
 
 /** The days that have a daily note, from the vault as listed, and whether that is all of them. */
 const useDaysWithNotes = (): { readonly days: ReadonlySet<Day>; readonly known: boolean } => {
@@ -54,6 +66,13 @@ const dayByKey = (
   PageUp: () => monthAway(day, -1),
   PageDown: () => monthAway(day, 1),
 });
+
+/** What a day is called, and, where it is `known`, whether it has a note. */
+const dayName = (day: Day, hasNote: boolean, known: boolean): string => {
+  const date = dateInFull(day);
+  if (hasNote) return t(dailyNotesMessages.dayWithNote, { date });
+  return known ? t(dailyNotesMessages.dayWithoutNote, { date }) : date;
+};
 
 /** The day in the calendar inside `container` that the focus goes to: the one it opened at, or was last moved to. */
 export const dayToFocus = (container: Element | null): HTMLElement | null =>
@@ -117,18 +136,18 @@ export const Calendar = (props: {
     <div className="calendar">
       <div className="calendar-head">
         <h2 id={titleId} className="calendar-month" aria-live="polite">
-          {Number(month.slice(0, 4))} 年 {Number(month.slice(5))} 月
+          {monthName(month)}
         </h2>
-        {turn("上個月", -1, <BackIcon />)}
-        {turn("下個月", 1, <ChevronRightIcon />)}
+        {turn(t(dailyNotesMessages.previousMonth), -1, <BackIcon />)}
+        {turn(t(dailyNotesMessages.nextMonth), 1, <ChevronRightIcon />)}
       </div>
       <div className="calendar-weeks">
         <table ref={grid} role="grid" aria-labelledby={titleId} onKeyDown={onKeyDown}>
           <thead>
             <tr>
-              {WEEKDAYS.map((name) => (
-                <th key={name} scope="col" abbr={`週${name}`}>
-                  {name}
+              {A_WEEK.map((day) => (
+                <th key={day} scope="col" abbr={weekdayName(day)}>
+                  {weekdayInitial(day)}
                 </th>
               ))}
             </tr>
@@ -138,9 +157,9 @@ export const Calendar = (props: {
               <tr key={week.find((day) => day !== undefined)}>
                 {week.map((day, weekday) =>
                   day === undefined ? (
-                    <td key={WEEKDAYS[weekday]} />
+                    <td key={A_WEEK[weekday]} />
                   ) : (
-                    <td key={WEEKDAYS[weekday]} role="gridcell" aria-selected={day === shown}>
+                    <td key={A_WEEK[weekday]} role="gridcell" aria-selected={day === shown}>
                       <button
                         type="button"
                         className="calendar-day"
@@ -149,7 +168,7 @@ export const Calendar = (props: {
                         data-outside={monthOf(day) === month ? undefined : ""}
                         data-shown={day === shown ? "" : undefined}
                         aria-current={day === today ? "date" : undefined}
-                        aria-label={`${fullDay(day)}${days.has(day) ? "，有筆記" : known ? "，沒有筆記" : ""}`}
+                        aria-label={dayName(day, days.has(day), known)}
                         tabIndex={day === at ? 0 : -1}
                         // A click made by a key counts no presses.
                         onClick={(event) => onChoose(day, event.detail === 0)}
@@ -164,7 +183,7 @@ export const Calendar = (props: {
           </tbody>
         </table>
       </div>
-      <p className="calendar-legend">有筆記的日子</p>
+      <p className="calendar-legend">{t(dailyNotesMessages.legend)}</p>
     </div>
   );
 };

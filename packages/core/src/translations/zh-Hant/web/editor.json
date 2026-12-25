@@ -30,9 +30,5 @@
   "copyCode": {
     "from": "Copy",
     "text": "複製"
-  },
-  "makeTask": {
-    "from": "+ Make a task",
-    "text": "＋ 變成任務"
   }
 }

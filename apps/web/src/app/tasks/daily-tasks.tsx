@@ -7,6 +7,8 @@ import { useTasks, useTaskStore } from "./task-store.ts";
 import { TasksOffNotice } from "./tasks-off-notice.tsx";
 import { useTaskList } from "./use-task-list.tsx";
 import "../styles/tasks.css";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 /**
  * The tasks of `day` (DailyTasks in docs/design-system.md), between the
@@ -20,7 +22,7 @@ export const DailyTasks = (props: { readonly day: Day; readonly clock: Clock }) 
   return (
     <div className="daily-tasks">
       <TaskGroup
-        name="任務"
+        name={t(tasksMessages.title)}
         tasks={tasksOn(listed.file, day, listed.today)}
         {...rows}
         listDay={day}
@@ -42,5 +44,10 @@ const AddToDay = (props: { readonly day: Day }) => {
   if (off !== undefined && off._tag !== "NotRead") {
     return <TasksOffNotice off={off} onRetry={() => void store.read()} />;
   }
-  return <AddRow label="新增任務" onAdd={(title) => store.add(title, props.day) !== undefined} />;
+  return (
+    <AddRow
+      label={t(tasksMessages.addTask)}
+      onAdd={(title) => store.add(title, props.day) !== undefined}
+    />
+  );
 };

@@ -10,6 +10,9 @@ import { taskCheckId } from "./task-check.tsx";
 import { sayWithUndo } from "./say-with-undo.ts";
 import { boxesBeside, focusOnTasks } from "./task-focus.ts";
 import type { TaskStore } from "./task-store.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 /** A task deleted together with those below it. */
 export type Removal = {
@@ -93,8 +96,12 @@ export const removeTask = (store: TaskStore, notices: Notices, id: string): Remo
         notices.show({
           key,
           tone: "warn",
-          text: `「${one.title}」復原了，但「${one.folder}」已經連結「${other.title}」，所以沒有連結目錄。`,
-          actions: [{ label: "關閉", run: () => notices.dismiss(key) }],
+          text: t(tasksMessages.backWithoutFolder, {
+            title: one.title,
+            folder: one.folder ?? "",
+            other: other.title,
+          }),
+          actions: [{ label: t(commonMessages.close), run: () => notices.dismiss(key) }],
         });
       }
       return true;
@@ -116,7 +123,10 @@ export const sayDeleted = (
 ): void => {
   sayWithUndo(notices, {
     key: noticeKey(id),
-    text: below === 0 ? `已刪除「${title}」` : `已刪除「${title}」和底下 ${below} 個任務`,
+    text:
+      below === 0
+        ? t(tasksMessages.deleted, { title })
+        : t(tasksMessages.deletedWithBelow, { title, count: below }),
     title,
     bringBack,
     onUndone,

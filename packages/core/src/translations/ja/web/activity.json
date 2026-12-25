@@ -1,0 +1,420 @@
+{
+  "title": {
+    "from": "Activity log",
+    "text": "アクティビティログ"
+  },
+  "intro": {
+    "from": "What happened in “{vault}” in the last 90 days, the same on every device.",
+    "text": "「{vault}」で過去 90 日間にあったことです。どの端末でも同じ内容です。"
+  },
+  "lastSynced": {
+    "from": "Last synced: {ago}",
+    "text": "前回の同期：{ago}"
+  },
+  "filter": {
+    "from": "Show",
+    "text": "表示"
+  },
+  "all": {
+    "from": "All",
+    "text": "すべて"
+  },
+  "problemsOnly": {
+    "from": "Problems only",
+    "text": "問題のみ"
+  },
+  "problemsCounted": {
+    "from": {
+      "one": "Problems only · {count}",
+      "other": "Problems only · {count}"
+    },
+    "text": {
+      "other": "問題のみ · {count}"
+    }
+  },
+  "noProblems": {
+    "from": "No problems.",
+    "text": "問題はありません。"
+  },
+  "empty": {
+    "from": "Nothing here yet.",
+    "text": "まだ記録はありません。"
+  },
+  "loading": {
+    "from": "Loading the activity log…",
+    "text": "アクティビティログを読み込み中…"
+  },
+  "offline": {
+    "from": "The activity log isn’t available offline.",
+    "text": "オフラインではアクティビティログを表示できません。"
+  },
+  "failed": {
+    "from": "Can’t load the activity log.",
+    "text": "アクティビティログを読み込めません。"
+  },
+  "olderFailed": {
+    "from": "Can’t load older entries.",
+    "text": "以前の記録を読み込めません。"
+  },
+  "showOlder": {
+    "from": "Show older entries",
+    "text": "以前の記録を表示"
+  },
+  "noOlder": {
+    "from": "Entries older than 90 days have been removed.",
+    "text": "90 日より前の記録は削除されています。"
+  },
+  "problem": {
+    "from": "Problem",
+    "text": "問題"
+  },
+  "today": {
+    "from": "Today · {date}",
+    "text": "今日 · {date}"
+  },
+  "yesterday": {
+    "from": "Yesterday · {date}",
+    "text": "昨日 · {date}"
+  },
+  "tasks": {
+    "from": "Tasks",
+    "text": "タスク"
+  },
+  "device": {
+    "from": "{browser} on {system}",
+    "text": "{system} の {browser}"
+  },
+  "deviceInApp": {
+    "from": "{app} · {browser} on {system}",
+    "text": "{app} · {system} の {browser}"
+  },
+  "deviceGone": {
+    "from": "A device no longer authorized",
+    "text": "許可を取り消した端末"
+  },
+  "key": {
+    "from": "Integration key “{name}”",
+    "text": "連携キー「{name}」"
+  },
+  "keyGone": {
+    "from": "A revoked integration key",
+    "text": "取り消した連携キー"
+  },
+  "created": {
+    "from": "Created {path}",
+    "text": "{path} を作成しました"
+  },
+  "createdFolder": {
+    "from": "Created folder {path}",
+    "text": "フォルダ {path} を作成しました"
+  },
+  "changed": {
+    "from": "Changed {path}",
+    "text": "{path} を変更しました"
+  },
+  "changedByRename": {
+    "from": "The links in it were updated after a rename",
+    "text": "名前の変更に合わせてリンクを更新しました"
+  },
+  "deleted": {
+    "from": "Deleted {path}",
+    "text": "{path} を削除しました"
+  },
+  "deletedFolder": {
+    "from": "Deleted folder {path}",
+    "text": "フォルダ {path} を削除しました"
+  },
+  "inTrash": {
+    "from": "In the trash. It can be restored within 30 days.",
+    "text": "ゴミ箱にあります。30 日以内なら復元できます。"
+  },
+  "renamedFile": {
+    "from": "Renamed {from} to {to}",
+    "text": "{from} の名前を {to} に変更しました"
+  },
+  "renamedFileLinks": {
+    "from": {
+      "one": "Renamed {from} to {to} and updated the links in {count} note",
+      "other": "Renamed {from} to {to} and updated the links in {count} notes"
+    },
+    "text": {
+      "other": "{from} の名前を {to} に変更し、{count} 件のノートのリンクを更新しました"
+    }
+  },
+  "movedFile": {
+    "from": "Moved {from} to {to}",
+    "text": "{from} を {to} に移動しました"
+  },
+  "movedFileLinks": {
+    "from": {
+      "one": "Moved {from} to {to} and updated the links in {count} note",
+      "other": "Moved {from} to {to} and updated the links in {count} notes"
+    },
+    "text": {
+      "other": "{from} を {to} に移動し、{count} 件のノートのリンクを更新しました"
+    }
+  },
+  "renamedFolder": {
+    "from": "Renamed folder {from} to {to}",
+    "text": "フォルダ {from} の名前を {to} に変更しました"
+  },
+  "renamedFolderLinks": {
+    "from": {
+      "one": "Renamed folder {from} to {to} and updated the links in {count} note",
+      "other": "Renamed folder {from} to {to} and updated the links in {count} notes"
+    },
+    "text": {
+      "other": "フォルダ {from} の名前を {to} に変更し、{count} 件のノートのリンクを更新しました"
+    }
+  },
+  "movedFolder": {
+    "from": "Moved folder {from} to {to}",
+    "text": "フォルダ {from} を {to} に移動しました"
+  },
+  "movedFolderLinks": {
+    "from": {
+      "one": "Moved folder {from} to {to} and updated the links in {count} note",
+      "other": "Moved folder {from} to {to} and updated the links in {count} notes"
+    },
+    "text": {
+      "other": "フォルダ {from} を {to} に移動し、{count} 件のノートのリンクを更新しました"
+    }
+  },
+  "relinked": {
+    "from": "Notes with updated links",
+    "text": "リンクを更新したノート"
+  },
+  "conflictCopy": {
+    "from": "{path} was changed on both sides. This device’s version was saved as {copy}",
+    "text": "{path} は両方で変更されたため、この端末のバージョンを {copy} として保存しました"
+  },
+  "imported": {
+    "from": {
+      "one": "Imported into “{folder}”: {count} file",
+      "other": "Imported into “{folder}”: {count} files"
+    },
+    "text": {
+      "other": "「{folder}」にインポート：ファイル {count} 件"
+    }
+  },
+  "importedPart": {
+    "from": {
+      "one": "Imported into “{folder}”: {count} file, {left} left out",
+      "other": "Imported into “{folder}”: {count} files, {left} left out"
+    },
+    "text": {
+      "other": "「{folder}」にインポート：ファイル {count} 件、未インポート {left} 件"
+    }
+  },
+  "notImported": {
+    "from": "Files left out",
+    "text": "インポートされなかったファイル"
+  },
+  "notImportedWhy": {
+    "from": "{path}: {why}",
+    "text": "{path}：{why}"
+  },
+  "moreNotImported": {
+    "from": {
+      "one": "{count} more",
+      "other": "{count} more"
+    },
+    "text": {
+      "other": "ほかに {count} 件"
+    }
+  },
+  "tooLarge": {
+    "from": "{size}, over the {limit} limit",
+    "text": "{size}、上限の {limit} を超えています"
+  },
+  "notReadable": {
+    "from": "Can’t read this file",
+    "text": "このファイルを読み込めません"
+  },
+  "alreadyThere": {
+    "from": "There’s already a file there",
+    "text": "同じ場所にすでにファイルがあります"
+  },
+  "notWritten": {
+    "from": "Can’t write to the vault",
+    "text": "保管庫に書き込めません"
+  },
+  "syncFailed": {
+    "from": "{path} failed to sync",
+    "text": "{path} の同期に失敗しました"
+  },
+  "serverError": {
+    "from": "The server had an error ({status}). Kushi will try again automatically.",
+    "text": "サーバーでエラーが発生しました（{status}）。あとで自動的に再試行します。"
+  },
+  "notDeleted": {
+    "from": "{path} wasn’t deleted",
+    "text": "{path} は削除されませんでした"
+  },
+  "notDeletedWhy": {
+    "from": "It was deleted while offline, but another device changed it after that, so it was kept.",
+    "text": "オフライン中に削除されましたが、そのあとほかの端末で変更されたため、残しました。"
+  },
+  "notSynced": {
+    "from": "{path} didn’t sync",
+    "text": "{path} は同期されませんでした"
+  },
+  "tooLargeToSync": {
+    "from": "{size}, over the {limit} limit.",
+    "text": "{size} で、上限の {limit} を超えています。"
+  },
+  "tooLargeKept": {
+    "from": "{size}, over the {limit} limit. It stays in the folder “{folder}” on the computer.",
+    "text": "{size} で、上限の {limit} を超えています。パソコンの「{folder}」フォルダに残っています。"
+  },
+  "synced": {
+    "from": "{path} is synced now",
+    "text": "{path} は同期されました"
+  },
+  "noLongerSynced": {
+    "from": "{path} won’t be synced anymore",
+    "text": "{path} は今後同期されません"
+  },
+  "excluded": {
+    "from": "The exclusion rules (.kushi/ignore) leave it out.",
+    "text": "除外ルール（.kushi/ignore）の対象です。"
+  },
+  "deletedUnsynced": {
+    "from": "{path} was deleted and doesn’t need to sync anymore",
+    "text": "{path} は削除されたため、同期の必要がなくなりました"
+  },
+  "reasonChanged": {
+    "from": "{path} still doesn’t sync, for a different reason",
+    "text": "{path} が同期されない理由が変わりました"
+  },
+  "newReason": {
+    "from": "The new reason is in the more recent entry.",
+    "text": "新しい理由は、より新しい記録にあります。"
+  },
+  "latest": {
+    "from": "Latest: {time} · {what}",
+    "text": "最新：{time} {what}"
+  },
+  "latestYesterday": {
+    "from": "Latest: yesterday, {time} · {what}",
+    "text": "最新：昨日 {time} {what}"
+  },
+  "latestOn": {
+    "from": "Latest: {date}, {time} · {what}",
+    "text": "最新：{date} {time} {what}"
+  },
+  "sumCreatedNote": {
+    "from": "Created 1 note",
+    "text": "ノート 1 件を作成"
+  },
+  "sumCreatedFile": {
+    "from": "Created 1 file",
+    "text": "ファイル 1 件を作成"
+  },
+  "sumCreatedFolder": {
+    "from": "Created 1 folder",
+    "text": "フォルダ 1 件を作成"
+  },
+  "sumChangedNote": {
+    "from": "Changed 1 note",
+    "text": "ノート 1 件を変更"
+  },
+  "sumChangedFile": {
+    "from": "Changed 1 file",
+    "text": "ファイル 1 件を変更"
+  },
+  "sumDeletedNote": {
+    "from": "Deleted 1 note",
+    "text": "ノート 1 件を削除"
+  },
+  "sumDeletedFile": {
+    "from": "Deleted 1 file",
+    "text": "ファイル 1 件を削除"
+  },
+  "sumDeletedFolder": {
+    "from": "Deleted 1 folder",
+    "text": "フォルダ 1 件を削除"
+  },
+  "sumMovedNote": {
+    "from": "Moved 1 note",
+    "text": "ノート 1 件を移動"
+  },
+  "sumMovedFile": {
+    "from": "Moved 1 file",
+    "text": "ファイル 1 件を移動"
+  },
+  "sumMovedFolder": {
+    "from": "Moved 1 folder",
+    "text": "フォルダ 1 件を移動"
+  },
+  "sumNotSyncedNote": {
+    "from": "1 note didn’t sync",
+    "text": "ノート 1 件は同期されませんでした"
+  },
+  "sumNotSyncedFile": {
+    "from": "1 file didn’t sync",
+    "text": "ファイル 1 件は同期されませんでした"
+  },
+  "sumSyncFailedNote": {
+    "from": "1 note failed to sync",
+    "text": "ノート 1 件の同期に失敗しました"
+  },
+  "sumSyncFailedFile": {
+    "from": "1 file failed to sync",
+    "text": "ファイル 1 件の同期に失敗しました"
+  },
+  "sumNotDeletedNote": {
+    "from": "1 note wasn’t deleted",
+    "text": "ノート 1 件は削除されませんでした"
+  },
+  "sumNotDeletedFile": {
+    "from": "1 file wasn’t deleted",
+    "text": "ファイル 1 件は削除されませんでした"
+  },
+  "sumSyncedNote": {
+    "from": "1 note is synced now",
+    "text": "ノート 1 件は同期されました"
+  },
+  "sumSyncedFile": {
+    "from": "1 file is synced now",
+    "text": "ファイル 1 件は同期されました"
+  },
+  "sumNoLongerNote": {
+    "from": "1 note won’t be synced anymore",
+    "text": "ノート 1 件は今後同期されません"
+  },
+  "sumNoLongerFile": {
+    "from": "1 file won’t be synced anymore",
+    "text": "ファイル 1 件は今後同期されません"
+  },
+  "sumReasonNote": {
+    "from": "1 note still doesn’t sync, for a different reason",
+    "text": "ノート 1 件が同期されない理由が変わりました"
+  },
+  "sumReasonFile": {
+    "from": "1 file still doesn’t sync, for a different reason",
+    "text": "ファイル 1 件が同期されない理由が変わりました"
+  },
+  "sumConflict": {
+    "from": "Saved 1 conflict copy",
+    "text": "競合コピー 1 件を保存"
+  },
+  "sumImported": {
+    "from": {
+      "one": "Imported {count} file",
+      "other": "Imported {count} files"
+    },
+    "text": {
+      "other": "ファイル {count} 件をインポート"
+    }
+  },
+  "sumImportedPart": {
+    "from": {
+      "one": "Imported {count} file, {left} left out",
+      "other": "Imported {count} files, {left} left out"
+    },
+    "text": {
+      "other": "ファイル {count} 件をインポート、未インポート {left} 件"
+    }
+  }
+}

@@ -29,8 +29,4 @@ export const editorMessages = defineMessages("editor", {
     en: "Edit",
   },
   copyCode: { about: "Button at the top right of a block of code", en: "Copy" },
-  makeTask: {
-    about: "Button after a checkbox’s text that makes a task of it; short",
-    en: "+ Make a task",
-  },
 });

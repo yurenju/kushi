@@ -19,6 +19,8 @@ import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { useMainNoteTitles } from "./main-note-titles.ts";
 import "../styles/tasks.css";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 /** What the place a description is in can ask of it. */
 export type TaskDescriptionHandle = {
@@ -98,7 +100,7 @@ export const TaskDescription = (props: {
       onOpenLink: links.open,
       typingArea: typingAreaAt(element),
     });
-    mounted.element.ariaLabel = "說明";
+    mounted.element.ariaLabel = t(tasksMessages.description);
     view.current = mounted;
     // The hint shows only while there is nothing, not even a word being composed.
     const showHint = () =>
@@ -145,7 +147,9 @@ export const TaskDescription = (props: {
     <div
       ref={host}
       className="task-description"
-      data-hint={props.hint ?? (readOnly ? "沒有說明" : "加上說明")}
+      data-hint={
+        props.hint ?? t(readOnly ? tasksMessages.noDescription : tasksMessages.addDescription)
+      }
       onFocus={props.onFocus}
       onMouseDown={(event: MouseEvent) => {
         // Beside or under the text is the text's too.

@@ -74,7 +74,7 @@ import {
   VaultListingContext,
 } from "../vault/vault-listing.ts";
 import { vaultListMessages } from "../vault/vault-list.messages.ts";
-import { pageMessages } from "./pages.messages.ts";
+import { pageMessages } from "./routes.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 
 const NotFound = () => (

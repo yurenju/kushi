@@ -1,15 +1,14 @@
 export {
   type Day,
   dayAway,
-  dayLabel,
-  fullDay,
+  dayToSay,
   isDay,
+  isYearAway,
   localDay,
-  monthAndDay,
+  momentOfDay,
   nextMidnight,
   type QuickDay,
   quickDays,
-  weekdayOf,
 } from "./days.ts";
 export { findTasks, type TaskQuery } from "./finding.ts";
 export { groupTasks, openCount, statusSince, type TaskGroups, tasksOn } from "./grouping.ts";

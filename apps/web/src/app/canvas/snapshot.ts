@@ -11,7 +11,6 @@ import {
   type CanvasColor,
   type Card,
   cardById,
-  cardName,
   type DetailLevel,
   type DragKind,
   dotsShown,
@@ -40,6 +39,8 @@ import type { CardContent } from "./canvas-files.ts";
 import { type PaneOnScreen, paneOnScreen } from "./canvas-on-screen.ts";
 import { curve, drawnEdges } from "./canvas-edges.tsx";
 import { edgesNear, nodesDrawn } from "./drawn-part.ts";
+import { cardLabel } from "./card-label.ts";
+import { whereOf } from "./find-card.tsx";
 
 /** A card (卡片) in sight, as it is on screen; one drawn only as a block of colour is in `blocks`. */
 export type CardShown = {
@@ -368,8 +369,8 @@ const toolbarShown = ({ element }: PaneOnScreen): ToolbarShown | undefined => {
     buttons: found(bar, "button:not([aria-pressed])").map(
       ({ ariaLabel, textContent }) => ariaLabel ?? textContent.trim(),
     ),
-    colors: choicesIn(bar, '[aria-label="顏色"] > button', "aria-pressed"),
-    arrows: choicesIn(bar, '[aria-label="箭頭"] > button', "aria-pressed"),
+    colors: choicesIn(bar, "[data-chooses=color] > button", "aria-pressed"),
+    arrows: choicesIn(bar, "[data-chooses=arrows] > button", "aria-pressed"),
     rect: rectOf(bar),
   };
 };
@@ -446,7 +447,7 @@ const blockShown = ({ element, store }: PaneOnScreen, { id, rect, color }: Block
   return {
     id,
     kind: card?.kind,
-    name: frame?.ariaLabel ?? (card === undefined ? "" : cardName(card)),
+    name: frame?.ariaLabel ?? (card === undefined ? "" : cardLabel(card)),
     selected: frame?.dataset["selected"] === "true",
     rect,
     color,
@@ -709,7 +710,7 @@ export const checkCanvas = (): readonly CanvasMismatch[] => {
     "what the find panel lists",
     listed.map(({ id }) => {
       const item = findable.get(id);
-      return `${id}: ${(item?.name ?? "") + (item?.section ?? "")}, ${item?.where ?? ""}`;
+      return `${id}: ${(item?.name ?? "") + (item?.section ?? "")}, ${item === undefined ? "" : whereOf(item)}`;
     }),
     listed.map(({ id, name, where }) => `${id}: ${name}, ${where}`),
   );

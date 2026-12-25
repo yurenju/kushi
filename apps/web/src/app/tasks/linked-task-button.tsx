@@ -4,6 +4,8 @@ import { TaskBoxIcon } from "../icons.tsx";
 import type { LinkedTask } from "./linked-tasks.ts";
 import { STATUS_NAMES } from "./task-check.tsx";
 import { useTaskStore } from "./task-store.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { taskFoldersMessages } from "./task-folders.messages.ts";
 
 /**
  * After the name of a linked folder: its task's box, by its status. It opens
@@ -18,7 +20,12 @@ export const LinkedTaskButton = (props: {
   const { id, title, status, mainNote } = props.linked;
   const navigate = useNavigate();
   const store = useTaskStore();
-  const label = `${title}，${STATUS_NAMES[status]}，${mainNote === undefined ? "在任務頁打開" : "打開主筆記"}`;
+  const label = t(
+    mainNote === undefined
+      ? taskFoldersMessages.opensOnTaskPage
+      : taskFoldersMessages.opensMainNote,
+    { title, status: t(STATUS_NAMES[status]) },
+  );
   const open = () => {
     if (mainNote !== undefined) {
       void navigate({ to: "/n/$", params: { _splat: mainNote } });

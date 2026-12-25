@@ -3,11 +3,12 @@ import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { BottomSheet } from "../shell/bottom-sheet.tsx";
 import { MenuList } from "../shell/menu-list.tsx";
 import { SheetDays } from "./day-chips.tsx";
-import { MOVE_UNDER } from "./move-task.tsx";
 import type { LineTaskChoice } from "./note-tasks.ts";
 import { useTasks, useTaskStore } from "./task-store.ts";
 import { TasksOffNotice } from "./tasks-off-notice.tsx";
 import { useToday } from "./use-today.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { tasksMessages } from "./tasks.messages.ts";
 
 /** The note's text `tag` is in, if it has the focus. */
 const textWith = (tag: HTMLElement): HTMLElement | null => {
@@ -43,7 +44,7 @@ export const LineTaskSheet = (props: {
 
   return (
     <BottomSheet
-      label={task === undefined ? `把「${title}」變成任務` : `「${title}」的日期`}
+      label={t(task === undefined ? tasksMessages.makeTask : tasksMessages.dateMenuOf, { title })}
       title={title}
       opener={opener}
       onClose={props.onClose}
@@ -68,11 +69,11 @@ export const LineTaskSheet = (props: {
               {task !== undefined && (
                 <div className="edit-task-actions">
                   <MenuList
-                    label="這個任務的動作"
+                    label={t(tasksMessages.actionsOf)}
                     groups={[
                       [
-                        { label: MOVE_UNDER, run: choice.onMove },
-                        { label: "變回勾選框", run: choice.onUnlink },
+                        { label: t(tasksMessages.moveUnder), run: choice.onMove },
+                        { label: t(tasksMessages.backToCheckbox), run: choice.onUnlink },
                       ],
                     ]}
                     onChoose={({ run }) => {

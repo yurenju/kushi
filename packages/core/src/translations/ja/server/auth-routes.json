@@ -1,0 +1,94 @@
+{
+  "otherOrigin": {
+    "from": "Only requests from this server’s own pages are accepted.",
+    "text": "このサーバー自身のページからのリクエストだけを受け付けます。"
+  },
+  "invalidCode": {
+    "from": "This setup address has already been used, or isn’t correct.",
+    "text": "このセットアップ用 URL は使用済みか、正しくありません。"
+  },
+  "notRegistration": {
+    "from": "This isn’t a response that registers a passkey.",
+    "text": "パスキーの登録の応答ではありません。"
+  },
+  "notSignIn": {
+    "from": "This isn’t a response that signs in with a passkey.",
+    "text": "パスキーのサインインの応答ではありません。"
+  },
+  "passkeyFailed": {
+    "from": "The passkey could not be verified: {reason}",
+    "text": "パスキーを確認できませんでした：{reason}"
+  },
+  "unknownPasskey": {
+    "from": "This passkey isn’t registered on this server.",
+    "text": "このパスキーはこのサーバーに登録されていません。"
+  },
+  "signInFirst": {
+    "from": "Sign in first.",
+    "text": "先にサインインしてください。"
+  },
+  "nameTaken": {
+    "from": "Another account on this server already has this name.",
+    "text": "このサーバーには、同じ名前のアカウントがすでにあります。"
+  },
+  "accountNameLength": {
+    "from": "An account name has 1 to {max} characters.",
+    "text": "アカウント名は 1〜{max} 文字にしてください。"
+  },
+  "noPasskey": {
+    "from": "This account doesn’t have this passkey.",
+    "text": "このアカウントにこのパスキーはありません。"
+  },
+  "lastPasskey": {
+    "from": "You can’t revoke your last passkey.",
+    "text": "最後のパスキーは取り消せません。"
+  },
+  "noGrant": {
+    "from": "This account hasn’t authorized this app.",
+    "text": "このアカウントはこのアプリを許可していません。"
+  },
+  "noRoute": {
+    "from": "There is nothing at this path.",
+    "text": "このパスは存在しません。"
+  },
+  "keyNameLength": {
+    "from": "An integration key’s name has 1 to {max} characters.",
+    "text": "連携キーの名前は 1〜{max} 文字にしてください。"
+  },
+  "noVault": {
+    "from": "This account doesn’t have this vault.",
+    "text": "このアカウントにこの保管庫はありません。"
+  },
+  "alreadyExpired": {
+    "from": "The expiration date has to be today or later.",
+    "text": "期限は今日以降の日付にしてください。"
+  },
+  "onlyRename": {
+    "from": "Once created, an integration key can only be renamed.",
+    "text": "連携キーは、作成後は名前だけ変更できます。"
+  },
+  "noKey": {
+    "from": "This account doesn’t have this integration key.",
+    "text": "このアカウントにこの連携キーはありません。"
+  },
+  "keyIncomplete": {
+    "from": "An integration key needs a name, at least one vault and at least one thing it can do.",
+    "text": "連携キーには、名前と、1 つ以上の保管庫、1 つ以上のできることが必要です。"
+  },
+  "keyExpiry": {
+    "from": "The expiration has to be the end of a day, or not set.",
+    "text": "期限は、ある日の終わりにするか、設定しないでください。"
+  },
+  "keyReach": {
+    "from": "The reach is a whole vault, a folder or a single file.",
+    "text": "範囲は、保管庫全体、1 つのフォルダ、1 つのファイルのいずれかです。"
+  },
+  "keyOneVault": {
+    "from": "To limit the key to a folder or a single file, select a single vault.",
+    "text": "フォルダや 1 つのファイルに絞るには、保管庫を 1 つだけ選んでください。"
+  },
+  "keyPath": {
+    "from": "The path has to be one in the vault, such as 00-inbox/pebble.md.",
+    "text": "00-inbox/pebble.md のような、保管庫内のパスにしてください。"
+  }
+}

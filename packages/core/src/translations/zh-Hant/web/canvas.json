@@ -1,0 +1,311 @@
+{
+  "notFound": {
+    "from": "Can’t find the canvas",
+    "text": "找不到 Canvas"
+  },
+  "notOpened": {
+    "from": "Can’t open this canvas.",
+    "text": "打不開這個 Canvas。"
+  },
+  "notOpenedOffline": {
+    "from": "Offline, only canvases you’ve viewed on this device can be opened.",
+    "text": "離線時只能打開在這台裝置看過的 Canvas。"
+  },
+  "notUnderstood": {
+    "from": "Can’t read this canvas.",
+    "text": "讀不懂這個 Canvas。"
+  },
+  "notUnderstoodWhy": {
+    "from": "The file may be damaged, or saved in a format Kushi doesn’t know yet. Kushi hasn’t changed the file.",
+    "text": "檔案可能壞了，或是用 Kushi 還不認得的格式存的。Kushi 沒有改動這個檔案。"
+  },
+  "tooLargeToEdit": {
+    "from": "This canvas is over the {limit} limit, so it can be viewed but not edited.",
+    "text": "這個 Canvas 超過 {limit} 的上限，只能看，不能編輯。"
+  },
+  "label": {
+    "from": "Canvas “{name}”",
+    "text": "Canvas「{name}」"
+  },
+  "empty": {
+    "from": "Nothing on this canvas yet.",
+    "text": "這個 Canvas 還是空的。"
+  },
+  "notUndone": {
+    "from": "This canvas was changed elsewhere, so your earlier changes can’t be undone anymore.",
+    "text": "這個 Canvas 在別的地方改過，之前的修改沒辦法復原了。"
+  },
+  "zoomBar": {
+    "from": "Zoom",
+    "text": "縮放"
+  },
+  "zoomLevel": {
+    "from": "Zoom level",
+    "text": "比例"
+  },
+  "zoomIn": {
+    "from": "Zoom in",
+    "text": "放大"
+  },
+  "zoomOut": {
+    "from": "Zoom out",
+    "text": "縮小"
+  },
+  "zoomToFit": {
+    "from": "Show all",
+    "text": "看全部"
+  },
+  "withShortcut": {
+    "from": "{label} ({shortcut})",
+    "text": "{label}（{shortcut}）"
+  },
+  "addTo": {
+    "from": "Add to canvas",
+    "text": "加入到 Canvas"
+  },
+  "add": {
+    "from": "Add",
+    "text": "加入"
+  },
+  "addNote": {
+    "from": "Add a note",
+    "text": "加入筆記"
+  },
+  "addNoteHint": {
+    "from": "Which note or image?",
+    "text": "加入哪一篇筆記，或圖片？"
+  },
+  "addNoteList": {
+    "from": "Notes and files",
+    "text": "筆記和檔案"
+  },
+  "alreadyOn": {
+    "from": "On this canvas",
+    "text": "已在 Canvas 上"
+  },
+  "listing": {
+    "from": "Listing files…",
+    "text": "正在列出檔案…"
+  },
+  "noNoteFound": {
+    "from": "No matching notes or files",
+    "text": "沒有相符的筆記或檔案"
+  },
+  "find": {
+    "from": "Find a card",
+    "text": "找卡片"
+  },
+  "findHint": {
+    "from": "Name of a note, file, or group",
+    "text": "輸入筆記、檔案或群組的名稱"
+  },
+  "findList": {
+    "from": "Cards and groups found",
+    "text": "找到的卡片和群組"
+  },
+  "noCardFound": {
+    "from": "No matching cards. Only the names of notes, files, and groups are searched, not what’s in them.",
+    "text": "沒有相符的卡片。只比對筆記、檔案和群組的名稱，不搜尋內容。"
+  },
+  "moreFound": {
+    "from": {
+      "one": "{count} more match. Type more to narrow it down.",
+      "other": "{count} more match. Type more to narrow it down."
+    },
+    "text": {
+      "other": "還有 {count} 個相符，多打幾個字縮小範圍。"
+    }
+  },
+  "nthCard": {
+    "from": "Card {number}",
+    "text": "第 {number} 張"
+  },
+  "nthGroup": {
+    "from": "No. {number}",
+    "text": "第 {number} 個"
+  },
+  "card": {
+    "from": "Card",
+    "text": "卡片"
+  },
+  "group": {
+    "from": "Group",
+    "text": "群組"
+  },
+  "connection": {
+    "from": "Connection",
+    "text": "連線"
+  },
+  "canvas": {
+    "from": "Canvas",
+    "text": "Canvas"
+  },
+  "blankCard": {
+    "from": "Blank card",
+    "text": "空白的卡片"
+  },
+  "unnamedGroup": {
+    "from": "Unnamed group",
+    "text": "沒有名稱的群組"
+  },
+  "connects": {
+    "from": "Connection from “{from}” to “{to}”",
+    "text": "從「{from}」到「{to}」的連線"
+  },
+  "connectsWithText": {
+    "from": "Connection from “{from}” to “{to}”: {text}",
+    "text": "從「{from}」到「{to}」的連線：{text}"
+  },
+  "selected": {
+    "from": "Selected",
+    "text": "已選取"
+  },
+  "cardText": {
+    "from": "Card text",
+    "text": "卡片的文字"
+  },
+  "groupName": {
+    "from": "Group name",
+    "text": "群組名稱"
+  },
+  "connectionText": {
+    "from": "Connection text",
+    "text": "連線的文字"
+  },
+  "fileMissing": {
+    "from": "Can’t find this file",
+    "text": "找不到這個檔案"
+  },
+  "imageOffline": {
+    "from": "This image can’t be shown offline.",
+    "text": "離線時無法顯示這張圖片。"
+  },
+  "imageFailed": {
+    "from": "Can’t show this image.",
+    "text": "無法顯示這張圖片。"
+  },
+  "noteFailed": {
+    "from": "Can’t show this note.",
+    "text": "無法顯示這篇筆記。"
+  },
+  "toolbar": {
+    "from": "Selection",
+    "text": "選取的東西"
+  },
+  "open": {
+    "from": "Open",
+    "text": "打開"
+  },
+  "write": {
+    "from": "Edit",
+    "text": "編輯"
+  },
+  "rename": {
+    "from": "Rename",
+    "text": "改名"
+  },
+  "editText": {
+    "from": "Edit text",
+    "text": "編輯文字"
+  },
+  "connect": {
+    "from": "Connect",
+    "text": "連起來"
+  },
+  "makeGroup": {
+    "from": "Make a group",
+    "text": "變成群組"
+  },
+  "startHere": {
+    "from": "Start here",
+    "text": "起點接到這裡"
+  },
+  "endHere": {
+    "from": "End here",
+    "text": "終點接到這裡"
+  },
+  "selectConnection": {
+    "from": "Select a connection",
+    "text": "選取連線"
+  },
+  "remove": {
+    "from": "Remove from canvas",
+    "text": "從 Canvas 移除"
+  },
+  "color": {
+    "from": "Color",
+    "text": "顏色"
+  },
+  "noColor": {
+    "from": "No color",
+    "text": "沒有顏色"
+  },
+  "red": {
+    "from": "Red",
+    "text": "紅色"
+  },
+  "orange": {
+    "from": "Orange",
+    "text": "橙色"
+  },
+  "yellow": {
+    "from": "Yellow",
+    "text": "黃色"
+  },
+  "green": {
+    "from": "Green",
+    "text": "綠色"
+  },
+  "cyan": {
+    "from": "Cyan",
+    "text": "青色"
+  },
+  "purple": {
+    "from": "Purple",
+    "text": "紫色"
+  },
+  "ownColor": {
+    "from": "Custom color",
+    "text": "自訂的顏色"
+  },
+  "arrows": {
+    "from": "Arrows",
+    "text": "箭頭"
+  },
+  "noArrows": {
+    "from": "No arrows",
+    "text": "沒有箭頭"
+  },
+  "oneArrow": {
+    "from": "One-way arrow",
+    "text": "單向箭頭"
+  },
+  "bothArrows": {
+    "from": "Two-way arrow",
+    "text": "雙向箭頭"
+  },
+  "pasteTooLarge": {
+    "from": "The image is over the {limit} limit and wasn’t pasted.",
+    "text": "圖片超過 {limit} 的上限，沒有貼上。"
+  },
+  "pasteExcluded": {
+    "from": "This vault excludes images in this location, so nothing was pasted.",
+    "text": "這個筆記庫排除了這個位置的圖片，沒有貼上。"
+  },
+  "pasteOffline": {
+    "from": "You’re offline, so the image couldn’t be saved to the vault and wasn’t pasted. Paste it again once you’re connected.",
+    "text": "現在離線，圖片存不進筆記庫，沒有貼上。連上之後再貼一次。"
+  },
+  "pasteFailed": {
+    "from": "The image couldn’t be saved to the vault and wasn’t pasted.",
+    "text": "圖片存不進筆記庫，沒有貼上。"
+  },
+  "pasteNoRoom": {
+    "from": "This canvas is over the {limit} limit, so nothing was pasted. Remove some cards or undo your last changes, then paste again.",
+    "text": "這個 Canvas 超過 {limit} 的上限，沒有貼上。移除一些卡片，或復原剛才的修改之後再貼一次。"
+  },
+  "pasteNotPlaced": {
+    "from": "The pasted images were saved to the vault but not put on the canvas:",
+    "text": "貼上的圖片存進筆記庫了，但沒有放到 Canvas 上："
+  }
+}

@@ -42,6 +42,7 @@ export {
   cleanDescription,
   cleanTitle,
   compareChanges,
+  descriptionChangeOf,
   emptyTasksFile,
   reapplyTasks,
   type Task,

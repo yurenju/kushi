@@ -23,7 +23,7 @@ const at = fc
 const setFields = ["title", "description", "status", "day", "parent", "folder", "deleted"] as const;
 const change = fc
   .tuple(
-    unknownFields("id", "at", "set", "by"),
+    unknownFields("id", "at", "set", "by", "movedDescription"),
     unknownFields(...setFields),
     fc.record(
       {
@@ -39,12 +39,14 @@ const change = fc
     ),
     at,
     fc.option(fc.constantFrom("Claude", "另一個 agent", ""), { nil: undefined }),
+    fc.option(fc.constantFrom("c-0", "c-1", "c-2", "c-gone"), { nil: undefined, freq: 2 }),
   )
-  .map(([more, moreSet, set, time, by]) => ({
+  .map(([more, moreSet, set, time, by, movedDescription]) => ({
     ...more,
     at: time,
     set: { ...moreSet, ...set },
     ...(by === undefined ? {} : { by }),
+    ...(movedDescription === undefined ? {} : { movedDescription }),
   }));
 
 const task = fc

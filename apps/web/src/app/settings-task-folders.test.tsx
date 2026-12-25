@@ -43,6 +43,16 @@ test("where the folders go and their template are chosen, kept in the vault, and
   await expect.poll(() => stored(vault)).not.toHaveProperty("taskFolders");
 });
 
+test("the vault's top level can be chosen, the only place in a vault with no folder", async () => {
+  const vault = vaultOf();
+  await openAppOn(vault, "/settings");
+  await userEvent.click(folderBox());
+  await choose("/ 筆記庫最上層");
+  await expect.element(folderBox()).toHaveAccessibleName("放在哪裡 筆記庫最上層 更改…");
+  await expect.element(folderBox()).not.toHaveAccessibleDescription(/找不到/);
+  expect(stored(vault)).toMatchObject({ taskFolders: { folder: "/" } });
+});
+
 test("gone from the vault, both are said so and stay as they were set", async () => {
   const text = settings({ folder: "計畫", template: "範本/計畫.md" });
   const vault = vaultOf({ ...FILES, [SETTINGS]: text });

@@ -1,7 +1,8 @@
 import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
 import { unreadableText } from "../vault/unreadable-text.ts";
-import type { TasksOff } from "./task-store.ts";
+import { type TasksOff, useTaskStore } from "./task-store.ts";
+import "../styles/tasks.css";
 
 /** Why the tasks cannot be read or changed, in words; undefined while they are still being read. */
 export const tasksOffReason = (off: TasksOff): string | undefined =>
@@ -27,6 +28,16 @@ export const TasksOffNotice = (props: { readonly off: TasksOff; readonly onRetry
           再試一次
         </button>
       )}
+    </div>
+  );
+};
+
+/** Above the text of a README in a folder, a task's main note (主筆記) perhaps, while the tasks file cannot be read: why its task is not there. */
+export const MainNoteOffNotice = (props: { readonly off: TasksOff }) => {
+  const store = useTaskStore();
+  return (
+    <div className="daily-tasks">
+      <TasksOffNotice off={props.off} onRetry={() => void store.read()} />
     </div>
   );
 };

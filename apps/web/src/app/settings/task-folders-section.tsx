@@ -1,9 +1,10 @@
 import { useId, useSyncExternalStore } from "react";
+import { VAULT_TOP } from "@kushi/core/core/settings/index.ts";
 import { nfc } from "@kushi/core/core/vault/index.ts";
 import { FolderIcon } from "../icons.tsx";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { PathSetting } from "./path-setting.tsx";
-import { FolderSettingDialog } from "./setting-dialogs.tsx";
+import { PlaceSettingDialog, VAULT_TOP_NAME } from "./setting-dialogs.tsx";
 import { Row, Section } from "./setting-rows.tsx";
 import { MainNoteTemplateRow } from "./template-row.tsx";
 import { useSettingsShown, useVaultSettings } from "./vault-settings.ts";
@@ -13,7 +14,7 @@ export const TaskFolderDialog = (props: { readonly onEnd: () => void }) => {
   const settings = useVaultSettings();
   const { taskFolder } = useSettingsShown();
   return (
-    <FolderSettingDialog
+    <PlaceSettingDialog
       title="任務的目錄放在哪裡？"
       current={taskFolder}
       onChoose={(folder) => void settings.setTaskFolder(folder)}
@@ -29,9 +30,16 @@ export const useTaskFolderGone = (): boolean => {
   const folders = useSyncExternalStore(listing.subscribe, listing.folders);
   return (
     taskFolder !== undefined &&
+    taskFolder !== VAULT_TOP &&
     !listing.provisional() &&
     folders?.some((each) => nfc(each) === nfc(taskFolder)) === false
   );
+};
+
+/** Where the folders of tasks are set to go, in words; undefined while that is nowhere. */
+export const useTaskFolderName = (): string | undefined => {
+  const { taskFolder } = useSettingsShown();
+  return taskFolder === VAULT_TOP ? VAULT_TOP_NAME : taskFolder;
 };
 
 /**
@@ -41,6 +49,7 @@ export const useTaskFolderGone = (): boolean => {
 export const TaskFoldersSection = () => {
   const settings = useVaultSettings();
   const { taskFolder } = useSettingsShown();
+  const placeName = useTaskFolderName();
   const isGone = useTaskFolderGone();
   const nameId = useId();
   return (
@@ -53,7 +62,7 @@ export const TaskFoldersSection = () => {
         <PathSetting
           nameId={nameId}
           icon={<FolderIcon />}
-          value={taskFolder ?? "還沒選"}
+          value={placeName ?? "還沒選"}
           isSet={taskFolder !== undefined}
           missing={
             isGone

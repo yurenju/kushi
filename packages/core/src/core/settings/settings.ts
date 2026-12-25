@@ -5,6 +5,16 @@ import { childPath, nfc, type NotePath } from "../vault/index.ts";
 /** Fields of the file this version does not know: kept as they are, and written back. */
 type UnknownFields = Readonly<Record<string, unknown>>;
 
+/** The vault's top level, where a folder is chosen to put others in: `/`, which is no path. */
+export const VAULT_TOP = "/";
+
+/** A folder to put others in, or the vault's top level. */
+export type FolderPlace = NotePath | typeof VAULT_TOP;
+
+/** The folder at `place`; undefined for the vault's top level, as `childPath` and others take it. */
+export const folderAtPlace = (place: FolderPlace): NotePath | undefined =>
+  place === VAULT_TOP ? undefined : place;
+
 /** What the settings file (`.kushi/settings.json`) holds: the settings that go with the vault, not the device. */
 export type SettingsFile = {
   /** When any of it was last changed, in ISO 8601: of two files, the later is the one that counts. */
@@ -19,8 +29,8 @@ export type SettingsFile = {
     readonly unknown: UnknownFields;
   };
   readonly taskFolders: {
-    /** The folder the ones made for tasks (任務的目錄) go into; undefined while none was chosen. */
-    readonly folder: NotePath | undefined;
+    /** Where the folders made for tasks (任務的目錄) go; undefined while nowhere was chosen. */
+    readonly folder: FolderPlace | undefined;
     /** The note a new main note (主筆記) starts from (範本); undefined while they start blank. */
     readonly template: NotePath | undefined;
     readonly unknown: UnknownFields;
@@ -81,7 +91,7 @@ export const changeDailyNotesTemplate = (
 /** `file` with the folders made for tasks going into `folder` (undefined: none is chosen), as changed at `at`. */
 export const changeTaskFoldersFolder = (
   file: SettingsFile,
-  folder: NotePath | undefined,
+  folder: FolderPlace | undefined,
   at: Date,
 ): SettingsFile => changed(file, { taskFolders: { folder } }, at);
 
@@ -110,14 +120,21 @@ const pathAfter = (path: NotePath, moved: Moved): NotePath => {
  * among it.
  */
 export const followMoves = (file: SettingsFile, moved: Moved, at: Date): SettingsFile => {
-  type Paths = Pick<SettingsFile["taskFolders"], "folder" | "template">;
-  const after = ({ folder, template }: Paths): Paths => ({
-    folder: folder === undefined ? undefined : pathAfter(folder, moved),
-    template: template === undefined ? undefined : pathAfter(template, moved),
-  });
-  const isSame = (a: Paths, b: Paths) => a.folder === b.folder && a.template === b.template;
-  const now = { dailyNotes: after(file.dailyNotes), taskFolders: after(file.taskFolders) };
-  return isSame(now.dailyNotes, file.dailyNotes) && isSame(now.taskFolders, file.taskFolders)
-    ? file
-    : changed(file, now, at);
+  const after = (path: NotePath | undefined) =>
+    path === undefined ? undefined : pathAfter(path, moved);
+  const { dailyNotes, taskFolders } = file;
+  const { folder } = taskFolders;
+  const now = {
+    dailyNotes: { folder: after(dailyNotes.folder), template: after(dailyNotes.template) },
+    taskFolders: {
+      folder: folder === VAULT_TOP ? folder : after(folder),
+      template: after(taskFolders.template),
+    },
+  };
+  const isSame =
+    now.dailyNotes.folder === dailyNotes.folder &&
+    now.dailyNotes.template === dailyNotes.template &&
+    now.taskFolders.folder === folder &&
+    now.taskFolders.template === taskFolders.template;
+  return isSame ? file : changed(file, now, at);
 };

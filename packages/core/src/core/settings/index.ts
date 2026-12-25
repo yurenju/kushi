@@ -6,9 +6,12 @@ export {
   changeTaskFoldersFolder,
   changeTaskFoldersTemplate,
   emptySettingsFile,
+  folderAtPlace,
+  type FolderPlace,
   followMoves,
   type Moved,
   type SettingsFile,
+  VAULT_TOP,
 } from "./settings.ts";
 export {
   NewerSettingsFile,

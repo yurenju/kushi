@@ -14,6 +14,7 @@ import type { AutosaveGroup } from "@kushi/core/core/saving/index.ts";
 import { err, gen, match, ok, type Result, unreachable } from "@kushi/core/lib/result/index.ts";
 import { afterPaint } from "../vault/after-paint.ts";
 import { CanvasPage } from "../canvas/canvas-page.tsx";
+import { MainNoteOffNotice } from "../tasks/tasks-off-notice.tsx";
 import { useMainNoteOf, useTabTitle } from "../tasks/main-note.ts";
 import { DayPage } from "../vault/day-page.tsx";
 import { type Moves, useMoves } from "../vault/moves.ts";
@@ -248,7 +249,9 @@ const NoteOrDay = (): ReactNode => {
   const opened = read !== undefined && read.raw === raw ? read.opened : undefined;
   // The name of a daily note does not wait for its text, for what is beside it is to stay (`NoteHead`).
   // A main note has its task's title in its place (`MainNoteTop`).
-  const showsName = (opened ?? dailyOf !== undefined) && mainNoteOf._tag === "None";
+  const showsName =
+    (opened ?? dailyOf !== undefined) &&
+    (mainNoteOf._tag === "None" || mainNoteOf._tag === "Unreadable");
   return (
     <>
       {day !== undefined ? (
@@ -260,6 +263,7 @@ const NoteOrDay = (): ReactNode => {
           nameRef={name}
         />
       )}
+      {showsName && mainNoteOf._tag === "Unreadable" && <MainNoteOffNotice off={mainNoteOf.off} />}
       {day !== undefined ? (
         <DayPage
           key={`${day} ${pagesLeft}`}

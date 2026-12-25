@@ -1,5 +1,10 @@
 import { flushSync } from "react-dom";
-import { subtasksIn, type Task } from "@kushi/core/core/tasks/index.ts";
+import {
+  linkedTasksIn,
+  subtasksIn,
+  type Task,
+  type TasksFile,
+} from "@kushi/core/core/tasks/index.ts";
 import type { Notices } from "../notice/notices.ts";
 import { taskCheckId } from "./task-check.tsx";
 import { boxesBeside, focusOnTasks } from "./task-focus.ts";
@@ -12,7 +17,8 @@ export type Removal = {
   readonly below: number;
   /**
    * Brings back the ones this deleted, but one brought back or deleted by
-   * something else since. False when the tasks cannot be changed.
+   * something else since. One whose folder was linked to another task since comes back without it,
+   * which is said. False when the tasks cannot be changed.
    */
   readonly undo: () => boolean;
   /** The change that deleted each task this did, by the task's ID. */
@@ -24,11 +30,24 @@ export type Removal = {
   readonly takeOver: (later: Removal) => void;
 };
 
+/** The task the folder of `task` was linked to after `then`, when it is linked to one. */
+const linkedSince = ({ id, folder }: Task, then: TasksFile, now: TasksFile): Task | undefined => {
+  if (folder === null) return undefined;
+  const before = new Set(
+    linkedTasksIn(then)
+      .linkedTo(folder)
+      .map((one) => one.id),
+  );
+  return linkedTasksIn(now)
+    .linkedTo(folder)
+    .find((one) => one.id !== id && !before.has(one.id));
+};
+
 /**
  * Deletes the task `id` and every one below it, together: the one way a task
  * is deleted. Undefined when it is not there, or the tasks cannot be changed.
  */
-export const removeTask = (store: TaskStore, id: string): Removal | undefined => {
+export const removeTask = (store: TaskStore, notices: Notices, id: string): Removal | undefined => {
   const { file } = store.getSnapshot();
   const task = file.tasks.find((one) => one.id === id && !one.deleted);
   if (task === undefined) return undefined;
@@ -56,11 +75,28 @@ export const removeTask = (store: TaskStore, id: string): Removal | undefined =>
     },
     undo: () => {
       const now = lastDeletions();
-      return store.changeAll(
-        ids
-          .filter((one) => now.get(one) === made.get(one))
-          .map((one) => ({ id: one, edit: { deleted: false } })),
+      const { file: current } = store.getSnapshot();
+      const back = current.tasks
+        .filter((one) => made.has(one.id) && now.get(one.id) === made.get(one.id))
+        .map((one) => ({ one, other: linkedSince(one, file, current) }));
+      const isBack = store.changeAll(
+        back.map(({ one, other }) => ({
+          id: one.id,
+          edit: { deleted: false, ...(other === undefined ? {} : { folder: null }) },
+        })),
       );
+      if (!isBack) return false;
+      for (const { one, other } of back) {
+        if (other === undefined) continue;
+        const key = `task-back-unlinked-${one.id}`;
+        notices.show({
+          key,
+          tone: "warn",
+          text: `「${one.title}」復原了，但「${one.folder}」已經連結「${other.title}」，所以沒有連結目錄。`,
+          actions: [{ label: "關閉", run: () => notices.dismiss(key) }],
+        });
+      }
+      return true;
     },
   };
 };
@@ -143,7 +179,7 @@ export const deleteTask = (
 ): void => {
   // The row goes, and the focus in it.
   const next = boxesBeside(rowId);
-  const removal = flushSync(() => removeTask(store, id));
+  const removal = flushSync(() => removeTask(store, notices, id));
   if (removal === undefined) return;
   focusOnTasks(next);
   sayDeleted(notices, removal, () => {

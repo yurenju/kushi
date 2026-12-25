@@ -30,6 +30,7 @@ const anySettings = fc
     fc.option(
       fc.constantFrom(
         { folder: "專案" },
+        { folder: "/" },
         { template: "範本/專案.md" },
         { folder: "專案", template: "範本/專案.md", later: 1 },
       ),

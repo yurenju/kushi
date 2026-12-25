@@ -6,6 +6,7 @@ import {
   mainNotesIn,
   type Task,
 } from "@kushi/core/core/tasks/index.ts";
+import { folderAtPlace } from "@kushi/core/core/settings/index.ts";
 import {
   checkEntryName,
   childPath,
@@ -20,7 +21,11 @@ import {
 import { unreachable } from "@kushi/core/lib/result/index.ts";
 import { FolderIcon } from "../icons.tsx";
 import { offReason } from "../settings/off-reason.ts";
-import { TaskFolderDialog, useTaskFolderGone } from "../settings/task-folders-section.tsx";
+import {
+  TaskFolderDialog,
+  useTaskFolderGone,
+  useTaskFolderName,
+} from "../settings/task-folders-section.tsx";
 import { useReadSettings, useSettingsShown, useVaultSettings } from "../settings/vault-settings.ts";
 import { ChoiceDialog, MOST_LISTED } from "../shell/choice-dialog.tsx";
 import { useModalDialog } from "../shell/dialog.tsx";
@@ -65,7 +70,10 @@ export const LinkFolderDialogs = (props: {
   const [typed, setTyped] = useState<string>();
   const newFolder = () => setStep({ _tag: "NewFolder" });
   const make = (folder: NotePath) =>
-    onEnd({ mainNote: childPath(folder, mainNoteName), make: { template } });
+    onEnd({
+      mainNote: childPath(folder, mainNoteName),
+      make: { template, isNewFolder: step._tag === "NewFolder" },
+    });
   switch (step._tag) {
     case "NewFolder":
       return (
@@ -126,17 +134,20 @@ const NewFolderDialog = (props: {
   const ids = useId();
   const settings = useVaultSettings();
   const { taskFolder: where, off } = useSettingsShown();
+  const placeName = useTaskFolderName();
   const isGone = useTaskFolderGone();
   const listing = useVaultListing();
   const tree = useSyncExternalStore(listing.subscribe, listing.tree);
-  const taken = where === undefined ? [] : entriesIn(tree ?? [], where).map(({ name }) => name);
+  const taken =
+    where === undefined ? [] : entriesIn(tree ?? [], folderAtPlace(where)).map(({ name }) => name);
   const name = props.typed ?? folderNameFor(title, taken);
   const checked = checkEntryName(name, taken);
   const problem = checked._tag === "Err" ? problemText(checked.error) : undefined;
   const reason = off === undefined ? undefined : offReason(off);
   const canMake = where !== undefined && !isGone && off === undefined && problem === undefined;
   const make = () => {
-    if (where !== undefined && canMake) end(() => props.onMake(childPath(where, name)));
+    if (where !== undefined && canMake)
+      end(() => props.onMake(childPath(folderAtPlace(where), name)));
   };
   return (
     <dialog
@@ -185,7 +196,7 @@ const NewFolderDialog = (props: {
           onClick={() => end(props.onWhere)}
         >
           <FolderIcon />
-          <span id={`${ids}-folder`}>{where ?? "還沒選"}</span>
+          <span id={`${ids}-folder`}>{placeName ?? "還沒選"}</span>
           <span id={`${ids}-change`} className="link-folder-change">
             {where === undefined ? "選擇…" : "更改…"}
           </span>
@@ -243,7 +254,9 @@ const FolderDialog = (props: {
       kind="目錄"
       title={`「${task.title}」要連結哪個目錄？`}
       choices={(folders ?? []).map((path) => {
-        const other = linked.linkedTo(path).find(({ id }) => id !== task.id);
+        // Two devices may have linked it to two tasks: it is the first one's (ADR 0023).
+        const [first] = linked.linkedTo(path);
+        const other = first?.id === task.id ? undefined : first;
         const isCurrent = task.folder !== null && nfc(path) === nfc(task.folder);
         return {
           path,
@@ -274,6 +287,9 @@ const MainNoteDialog = (props: {
   const remote = useRemoteStatus(useVault());
   const listing = useVaultListing();
   const files = useSyncExternalStore(listing.subscribeNoteListFiles, listing.noteListFiles);
+  // They say what a new one starts from.
+  const { off } = useSettingsShown();
+  const notMade = off === undefined ? undefined : (offReason(off) ?? "正在讀取設定…");
   const notes = (files ?? []).flatMap(({ path }) =>
     isNote(path) && nfc(folderOf(path) ?? "") === nfc(folder) ? [path] : [],
   );
@@ -292,7 +308,14 @@ const MainNoteDialog = (props: {
         return {
           found: [
             ...(makesNew
-              ? [{ id: "", value: { _tag: "New" as const }, shows: NEW_MAIN_NOTE }]
+              ? [
+                  {
+                    id: "",
+                    value: { _tag: "New" as const },
+                    shows: NEW_MAIN_NOTE,
+                    problem: notMade,
+                  },
+                ]
               : []),
             ...matching.slice(0, MOST_LISTED).map((path) => ({
               id: path,

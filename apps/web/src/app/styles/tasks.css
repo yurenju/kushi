@@ -1050,6 +1050,11 @@
     margin-block-start: var(--space-3);
   }
 
+  /* With its heading, as above a first heading; the row that adds the first one alone needs less. */
+  & .task-group:has(> .task-group-head) {
+    margin-block-start: var(--h1-gap-above);
+  }
+
   /* It ends where the text does. */
   & .subtasks {
     padding-inline-end: 0;

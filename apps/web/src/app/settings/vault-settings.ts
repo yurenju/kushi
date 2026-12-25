@@ -7,6 +7,7 @@ import {
   changeTaskFoldersFolder,
   changeTaskFoldersTemplate,
   emptySettingsFile,
+  type FolderPlace,
   followMoves,
   type Moved,
   NewerSettingsFile,
@@ -37,8 +38,8 @@ export type SettingsShown = {
   readonly subfolders: DailyNotesSubfolders;
   /** The note new daily notes start from (範本); undefined while there is none, or it is not known. */
   readonly template: NotePath | undefined;
-  /** The folder those made for tasks (任務的目錄) go into; undefined while there is none, or it is not known. */
-  readonly taskFolder: NotePath | undefined;
+  /** Where the folders made for tasks (任務的目錄) go; undefined while nowhere is chosen, or it is not known. */
+  readonly taskFolder: FolderPlace | undefined;
   /** The note new main notes (主筆記) start from; undefined while there is none, or it is not known. */
   readonly taskTemplate: NotePath | undefined;
   /** Undefined while they can be changed. */
@@ -66,7 +67,7 @@ export type VaultSettings = {
   /** Has new daily notes start from the note at `template`, or blank, as `setDailyNotesFolder` does. */
   readonly setTemplate: (template: NotePath | undefined) => Promise<void>;
   /** Has the folders made for tasks go into `folder`, or has none chosen, as `setDailyNotesFolder` does. */
-  readonly setTaskFolder: (folder: NotePath | undefined) => Promise<void>;
+  readonly setTaskFolder: (folder: FolderPlace | undefined) => Promise<void>;
   /** Has new main notes start from the note at `template`, or blank, as `setDailyNotesFolder` does. */
   readonly setTaskTemplate: (template: NotePath | undefined) => Promise<void>;
   /**

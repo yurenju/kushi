@@ -1,17 +1,24 @@
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { flushSync } from "react-dom";
 import { linkedTasksIn, type Task } from "@kushi/core/core/tasks/index.ts";
-import type { NotePath } from "@kushi/core/core/vault/index.ts";
+import { folderOf, type NotePath } from "@kushi/core/core/vault/index.ts";
 import { type Notices, useNotices } from "../notice/notices.ts";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
+import { isTyping } from "../shell/visible-area.ts";
 import { useComingBack } from "../vault/coming-back.ts";
 import { useMoveEntry } from "../vault/moving.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { sayWithUndo } from "./delete-task.ts";
-import { linkFolder, type LinkServices, type LinkTarget, moveDescription } from "./link-folder.ts";
+import {
+  linkFolder,
+  type LinkServices,
+  moveDescription,
+  type NotLinked,
+  whyNotLinkable,
+} from "./link-folder.ts";
 import { type LinkChoice, LinkFolderDialogs } from "./link-folder-dialogs.tsx";
 import { focusOnTasks } from "./task-focus.ts";
 import { type TaskStore, useTaskStore } from "./task-store.ts";
@@ -22,6 +29,8 @@ export const LINK_FOLDER = "連結目錄…";
 export const UNLINK_FOLDER = "取消連結目錄";
 
 const NOT_LINKED = "folder-not-linked";
+const LINKED = "folder-linked";
+const BEING_LINKED = "folder-being-linked";
 const NOT_MOVED_IN = "description-not-moved";
 /** Of all unlinkings: only the last one can be undone. */
 const UNLINKED = "folder-unlinked";
@@ -57,19 +66,23 @@ type Linking = {
 /**
  * Linking tasks to folders (連結目錄): `link` asks for the folder and links
  * it, then opens its main note; `unlink` unlinks it; `moveIn` moves what a
- * linked task still has as its description to its main note. `dialogs` are
- * to be put on the page.
+ * linked task still has as its description to its main note. Who went
+ * elsewhere meanwhile, or is typing something, is only told that it is
+ * linked. `dialogs` are to be put on the page.
  */
 export const useLinkFolder = (): {
   readonly link: (task: Task, rowId: string, folder?: NotePath) => void;
   readonly unlink: (task: Task) => void;
   readonly moveIn: (task: Task, mainNote: NotePath) => Promise<void>;
   readonly openMainNote: (mainNote: NotePath) => void;
+  /** Whether `task` is being linked now, and is not to be edited until it is; then it says so. */
+  readonly sayBeingLinked: (task: Task) => boolean;
   readonly dialogs: ReactNode;
 } => {
   const [linking, setLinking] = useState<Linking>();
   const notices = useNotices();
   const navigate = useNavigate();
+  const router = useRouter();
   const moveEntry = useMoveEntry();
   const store = useTaskStore();
   const { autosaves, clock, openNotes } = useSaving();
@@ -86,34 +99,89 @@ export const useLinkFolder = (): {
   const openMainNote = (mainNote: NotePath) =>
     void navigate({ to: "/n/$", params: { _splat: mainNote } });
 
-  const linkTo = async (task: Task, target: LinkTarget): Promise<void> => {
-    notices.dismiss(NOT_LINKED);
-    const linked = await linkFolder(services, task.id, target);
-    if (linked._tag === "Err") {
+  const sayNotLinked = ({ title }: Task, why: string, again: () => void) =>
+    notices.show({
+      key: NOT_LINKED,
+      tone: "danger",
+      text: `「${title}」沒有連結目錄，說明還在任務裡。${why}`,
+      actions: [
+        { label: "再試一次", run: again },
+        { label: "關閉", run: () => notices.dismiss(NOT_LINKED) },
+      ],
+    });
+
+  /** Opens the main note the task was linked to, unless the person is at something else since. */
+  const goOn = ({ title }: Task, mainNote: NotePath, startedAt: string) => {
+    const open = openNotes.get(mainNote);
+    const isElsewhere = open === undefined && router.history.location.pathname !== startedAt;
+    if (isElsewhere || isTyping()) {
+      if (open !== undefined) return;
       notices.show({
-        key: NOT_LINKED,
-        tone: "danger",
-        text: `「${task.title}」沒有連結目錄，說明還在任務裡。${linked.error.why}`,
+        key: LINKED,
+        tone: "info",
+        text: `「${title}」連結了「${folderOf(mainNote) ?? ""}」。`,
         actions: [
-          { label: "再試一次", run: () => void linkTo(task, target) },
-          { label: "關閉", run: () => notices.dismiss(NOT_LINKED) },
+          {
+            label: "打開主筆記",
+            run: () => {
+              notices.dismiss(LINKED);
+              openMainNote(mainNote);
+            },
+          },
         ],
       });
       return;
     }
     // Ready to be written in; on a phone the keyboard would cover the rest.
     if (!inPhoneLayout()) {
-      const open = openNotes.get(linked.value);
-      if (open === undefined) openNotes.focusOnceOpen(linked.value);
+      if (open === undefined) openNotes.focusOnceOpen(mainNote);
       else open.focusAtStart();
     }
-    openMainNote(linked.value);
+    openMainNote(mainNote);
   };
 
-  const onChosen = async (task: Task, { rename, ...target }: LinkChoice) => {
-    // It says itself why it could not be renamed.
-    if (rename !== undefined && !(await moveEntry(rename, target.mainNote))) return;
-    await linkTo(task, target);
+  /** Links the task as chosen. Gives why not, and what is left to do when it is tried again; undefined when that was said. */
+  const linkAs = async (
+    task: Task,
+    { rename, ...target }: LinkChoice,
+    startedAt: string,
+  ): Promise<{ readonly error: NotLinked; readonly again: LinkChoice } | undefined> => {
+    if (rename !== undefined) {
+      const error = await whyNotLinkable(services, task.id, target.mainNote);
+      if (error !== undefined) return { error, again: { ...target, rename } };
+      // It says itself why it could not be renamed.
+      if (!(await moveEntry(rename, target.mainNote))) return undefined;
+    }
+    const linked = await linkFolder(services, task.id, target);
+    if (linked._tag === "Ok") {
+      goOn(task, linked.value, startedAt);
+      return undefined;
+    }
+    return { error: linked.error, again: linked.error.again ?? target };
+  };
+
+  const onChosen = async (task: Task, choice: LinkChoice): Promise<void> => {
+    notices.dismiss(NOT_LINKED);
+    const { beingLinked } = store;
+    if (beingLinked.has(task.id)) return;
+    beingLinked.add(task.id);
+    const startedAt = router.history.location.pathname;
+    const failed = await linkAs(task, choice, startedAt).finally(() => {
+      beingLinked.delete(task.id);
+      notices.dismiss(BEING_LINKED);
+    });
+    if (failed === undefined) return;
+    sayNotLinked(task, failed.error.why, () => void onChosen(task, failed.again));
+  };
+
+  const sayBeingLinked = ({ id, title }: Task): boolean => {
+    if (!store.beingLinked.has(id)) return false;
+    notices.show({
+      key: BEING_LINKED,
+      tone: "info",
+      text: `正在連結「${title}」的目錄，連結好才能修改。`,
+    });
+    return true;
   };
 
   const moveIn = async (task: Task, mainNote: NotePath): Promise<void> => {
@@ -133,6 +201,7 @@ export const useLinkFolder = (): {
     unlink: (task) => unlinkFolder(store, notices, task),
     moveIn,
     openMainNote,
+    sayBeingLinked,
     dialogs: linking !== undefined && (
       <LinkFolderDialogs
         task={linking.task}

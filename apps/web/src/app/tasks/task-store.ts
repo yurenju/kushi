@@ -24,7 +24,11 @@ import { conflictCopyPath } from "@kushi/core/sync/index.ts";
 import type { Notices } from "../notice/notices.ts";
 
 /** An edit of the task `id`. */
-export type EditOf = { readonly id: string; readonly edit: TaskEdit };
+export type EditOf = {
+  readonly id: string;
+  readonly edit: TaskEdit;
+  readonly movedDescription?: string | undefined;
+};
 
 /** Why the tasks cannot be changed now. */
 export type TasksOff =
@@ -70,12 +74,17 @@ export type TaskStore = {
     day: Day | null,
     more?: { readonly status?: TaskStatus; readonly parent?: string },
   ) => string | undefined;
-  /** Edits a task (`changeTask`): title, description, status, day, parent, deleted. False when the tasks cannot be changed. */
-  readonly change: (id: string, edit: TaskEdit) => boolean;
+  /**
+   * Edits a task (`changeTask`): title, description, status, day, parent, deleted; `movedDescription`
+   * as there. False when the tasks cannot be changed.
+   */
+  readonly change: (id: string, edit: TaskEdit, movedDescription?: string) => boolean;
   /** `change` for each, together: what one action does to several tasks is shown, and written, at once. */
   readonly changeAll: (edits: readonly EditOf[]) => boolean;
   /** What is half typed as the title of a new subtask, by the task it would be under: kept only while the vault is open. */
   readonly newSubtasks: Map<string, string>;
+  /** The IDs of the tasks being linked to a folder (`useLinkFolder`): not to be edited, as their descriptions are on the move. */
+  readonly beingLinked: Set<string>;
   /** Whether the file has the task `id` as it is here, no change of it waiting to be written. */
   readonly isSaved: (id: string) => boolean;
   /** Writes at once what is not written yet, for the moments that cannot wait. */
@@ -334,7 +343,11 @@ export const createTaskStore = (options: {
     const now = clock.now();
     changed(
       edits.map(({ id }) => id),
-      edits.reduce((file, { id, edit }) => changeTask(file, id, edit, stamp(now)), shown.file),
+      edits.reduce(
+        (file, { id, edit, movedDescription }) =>
+          changeTask(file, id, edit, stamp(now), movedDescription),
+        shown.file,
+      ),
     );
     return true;
   };
@@ -353,9 +366,10 @@ export const createTaskStore = (options: {
       changed([id], addTask(shown.file, { id, title, day, ...more }, stamp()));
       return id;
     },
-    change: (id, edit) => changeAll([{ id, edit }]),
+    change: (id, edit, movedDescription) => changeAll([{ id, edit, movedDescription }]),
     changeAll,
     newSubtasks: new Map(),
+    beingLinked: new Set(),
     isSaved: (id) => !unsaved.has(id),
     flush: tracked.flush,
   };

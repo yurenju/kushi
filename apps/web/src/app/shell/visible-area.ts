@@ -8,7 +8,7 @@ const listeners = new Set<() => void>();
 let keyboardUp = false;
 
 /** Whether what has the focus is typed in, so that a phone shows its keyboard for it. */
-const isTyping = (): boolean => {
+export const isTyping = (): boolean => {
   const focused = document.activeElement;
   return (
     (focused instanceof HTMLElement && focused.isContentEditable) ||

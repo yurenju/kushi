@@ -38,16 +38,16 @@
 
 ### Chromium 與 Firefox
 
-`pnpm check` 只在 Chromium 上跑瀏覽器測試。CI 另有一個 `firefox` job，在 Firefox 上再跑一次（測試檔分成 3 片，同時在 3 台 runner 上跑），因為除了本機模式，編輯器和 PWA 外殼在 Firefox 上也要能用。兩個瀏覽器一起跑會讓 `pnpm check` 慢上好幾倍，所以本機預設不跑 Firefox。瀏覽器由環境變數 `KUSHI_TEST_BROWSER` 決定（`chromium` 或 `firefox`，預設 `chromium`），設定在 `vitest.config.ts`。
+`pnpm check` 只在 Chromium 上跑瀏覽器測試。CI 另有一個 `firefox` job，在 Firefox 上再跑一次（測試檔分成 3 片，同時在 3 台 runner 上跑），因為除了本機模式，編輯器和 PWA 外殼在 Firefox 上也要能用。兩個瀏覽器一起跑會讓 `pnpm check` 慢上好幾倍，所以本機的 `pnpm check` 不跑 Firefox，只在 push 之前把自己新增或改過的瀏覽器測試檔拿到 Firefox 上跑一次。瀏覽器由環境變數 `KUSHI_TEST_BROWSER` 決定（`chromium` 或 `firefox`，預設 `chromium`），設定在 `vitest.config.ts`。
 
-本機要在 Firefox 上跑，先裝一次 Firefox，再設環境變數跑 browser project：
+先裝一次 Firefox，再設環境變數，指定要跑的測試檔（不指定就是整套，本機要好幾分鐘）：
 
 ```bash
 pnpm exec playwright install firefox
-KUSHI_TEST_BROWSER=firefox pnpm exec vitest run --project browser
+KUSHI_TEST_BROWSER=firefox pnpm exec vitest run --project browser apps/web/src/editor/view/editor.line-end.test.ts
 ```
 
-PowerShell 寫成 `$env:KUSHI_TEST_BROWSER = "firefox"; pnpm exec vitest run --project browser`。在 Firefox 上測試檔一次跑一個：同時跑好幾個檔時，Firefox 偶爾會漏掉滑鼠拖曳。
+PowerShell 寫成 `$env:KUSHI_TEST_BROWSER = "firefox"; pnpm exec vitest run --project browser <測試檔>`，跑完用 `Remove-Item Env:KUSHI_TEST_BROWSER` 清掉。雲端環境的裝法見 `CLAUDE.md` 的 First-time setup。在 Firefox 上測試檔一次跑一個：同時跑好幾個檔時，Firefox 偶爾會漏掉滑鼠拖曳。
 
 寫測試時要讓兩個瀏覽器都成立：
 

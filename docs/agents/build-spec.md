@@ -16,7 +16,7 @@
 ## 分支與 PR
 
 - 一份 spec 一個 PR，從整合分支（integration branch）到 `main`。主 agent 自己寫的 ticket 直接 commit 在整合分支上，commit 訊息寫上 ticket 編號。ticket 不各自開 PR。
-- 第一個 ticket 做完、檢查通過後，就 push 整合分支並開 draft PR。CI 只在 PR 上跑，而它的 `firefox` job 是第一次完整的 Firefox 測試；最後的 review 之前先看它的結果。
+- 第一個 ticket 做完、檢查通過後，就 push 整合分支並開 draft PR。CI 只在 PR 上跑，而它的 `firefox` job 是第一次在 Firefox 上跑整套測試；最後的 review 之前先看它的結果。
 
 ## 檢查
 
@@ -25,7 +25,7 @@
 - 完整的 `pnpm check` 整份 spec 只在本機跑一次：第一個 ticket 做完、第一次 push 之前，由主 agent 在整合分支上跑。紅了就修，只重跑失敗的測試。
 - 之後每個 ticket 做完（或合併後）、修完 review、合併 `main`，都只跑 `pnpm check:fast` 和受影響的瀏覽器測試檔，然後 push，由 CI 跑完整的檢查。等 CI 的時候接著做下一件事；CI 紅了，先修好再 push 別的。新的 push 會取消還在跑的 CI，所以盡量等上一次有結果再 push。
 - PR 跟 `main` 有衝突時 CI 不會跑，要先解掉。最新的 commit 在 CI 全部通過，整份 spec 才算做完。
-- 只有在 ticket 牽涉 Firefox 特有的行為時，才在本機跑 Firefox。
+- 每次 push 之前，自己新增或改過的瀏覽器測試檔也要在 Firefox 上跑一次（指令見 [testing.md](testing.md) 的「Chromium 與 Firefox」），整套 Firefox 測試留給 CI。游標和按鍵的行為在兩個瀏覽器上常常不同，等 CI 才發現要多花半小時以上。
 - 直接跑 `pnpm check`，不要接 `| tail`。它本來就只印失敗的部分，接了 pipe 會蓋掉 exit code，曾經因此把沒通過的分支推上去。
 - 會寫檔案的測試失敗時，先跑 `df -h /` 再判斷是不是不穩（flaky）：磁碟滿了看起來一樣。
 
@@ -51,6 +51,6 @@
 - 一次做一個 ticket。彼此沒有相依、也不會改到同一批檔案時，可以同時做，最多兩個。
 - 每個 subagent 用自己的 worktree 和分支，分支合進整合分支，不直接合進 `main`。合併由主 agent 做（`git merge --no-ff`），有衝突也由它解。
 - brief 裡寫明 ticket 已經由主 agent 認領，並附上前面 ticket 做過、會影響它的決定。UI ticket 要把設計稿一起交給它。
-- subagent 不跑完整的 `pnpm check`，只跑 `pnpm check:fast` 和受影響的瀏覽器測試檔。同時跑好幾份完整的瀏覽器測試會讓機器過載，對負載敏感的測試就會紅。
+- subagent 不跑完整的 `pnpm check`，只跑 `pnpm check:fast`、受影響的瀏覽器測試檔，以及自己新增或改過的測試檔的 Firefox 版。同時跑好幾份完整的瀏覽器測試會讓機器過載，對負載敏感的測試就會紅。
 - ticket 的分支合併後，就移除它的 worktree，不要留到最後，免得佔滿磁碟。
 - 最後的 review 找到的問題，由主 agent 確認後，交給一個新的 subagent 一次修完。

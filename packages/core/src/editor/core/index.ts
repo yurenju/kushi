@@ -64,6 +64,7 @@ export { taskBoxOf } from "./list-editing.ts";
 export {
   type Checkbox,
   checkboxOf,
+  linesFinished,
   linkTask,
   parseNote,
   setTaskLines,

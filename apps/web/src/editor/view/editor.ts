@@ -7,6 +7,7 @@ import {
   changesText,
   comparePositions,
   codeBlockContent,
+  type Edit,
   type EditIntent,
   createState,
   editKindOf,
@@ -25,6 +26,7 @@ import {
   isCollapsed,
   lineCount,
   lineText,
+  linesFinished,
   linkTask,
   type NoteFolds,
   type NoteText,
@@ -45,6 +47,7 @@ import {
   setTaskLines,
   stepInHangingText,
   taskBoxOf,
+  type TaskLine,
   type TaskLineChange,
   toggleFold,
   undo,
@@ -195,6 +198,13 @@ export type NoteTasks = {
   readonly tagOf: (id: string) => TaskTag | undefined;
   /** The tag after `line` was pressed, or the shortcut there: choose what becomes of its task. */
   readonly choose: (line: number, tag: HTMLElement, byPointer: boolean) => void;
+  /**
+   * An edit made here is about to have `lines` say that their tasks are done
+   * or cancelled. Returns whether it is to wait, for something to be asked
+   * first: it is then made by `make`, or never. `make` returns whether it
+   * was: not in a note that has changed since.
+   */
+  readonly finishing: (lines: readonly TaskLine[], make: () => boolean) => boolean;
   /** An undo or a redo linked a line to the task `id` again, or not `linked`, took the link away. */
   readonly linkMoved: (id: string, linked: boolean) => void;
 };
@@ -560,6 +570,18 @@ export const mountEditor = (
   /** See `EditorView.setReadOnly`. */
   let readOnly = false;
 
+  /** Whether `edit`, of `before`, waits for what is asked first (`NoteTasks.finishing`); `make` is to make it. */
+  const waitsToBeAsked = (before: EditorState, edit: Edit, make: () => void): boolean => {
+    const finished = tasks === undefined ? [] : linesFinished(before.note, edit);
+    if (tasks === undefined || finished.length === 0) return false;
+    return tasks.finishing(finished, () => {
+      const changed = destroyed || readOnly || state.note !== before.note;
+      if (changed || composition !== undefined) return false;
+      make();
+      return true;
+    });
+  };
+
   const applyAndRender = (intent: EditIntent, range: Selection | undefined) => {
     if (readOnly) return;
     const target = range === undefined ? syncedState() : setSelection(state, range);
@@ -570,13 +592,16 @@ export const mountEditor = (
       return;
     }
     const edit = applyEditIntent(target, intent);
-    history = recordEdit(history, target, edit, editKindOf(intent), performance.now());
-    state = edit.state;
-    const changed = changesText(target, edit);
-    drawChange(edit.change, () => showSelection(changed && typesText(intent)));
-    // A task's box is pressed wherever the caret is.
-    if (intent._tag !== "ToggleTask") caret.follow();
-    if (changed) textChanged();
+    const make = () => {
+      history = recordEdit(history, target, edit, editKindOf(intent), performance.now());
+      state = edit.state;
+      const changed = changesText(target, edit);
+      drawChange(edit.change, () => showSelection(changed && typesText(intent)));
+      // A task's box is pressed wherever the caret is.
+      if (intent._tag !== "ToggleTask") caret.follow();
+      if (changed) textChanged();
+    };
+    if (!waitsToBeAsked(target, edit, make)) make();
   };
 
   /** Shows the selection after an edit from outside: writing the DOM selection would take the focus from wherever it is. */
@@ -939,17 +964,29 @@ export const mountEditor = (
     },
     onCompositionEnd: () => {
       if (composition === undefined) return;
-      const ended = endComposition(element, state, composition);
+      const { edit, redraw } = endComposition(element, state, composition);
       composition = undefined;
-      // Composed text is typing, one step with the typing around it.
-      history = recordEdit(history, state, ended.edit, "typing", performance.now());
       const before = state;
-      state = ended.edit.state;
-      // A cancelled composition typed nothing.
-      const changed = changesText(before, ended.edit);
-      drawChange(ended.edit.change, () => showSelection(changed), ended.redraw);
-      followIfTyped(followsCompositionEnd);
-      if (changed) textChanged();
+      const make = (drawn: LineChange) => {
+        // Composed text is typing, one step with the typing around it.
+        history = recordEdit(history, before, edit, "typing", performance.now());
+        state = edit.state;
+        // A cancelled composition typed nothing.
+        const changed = changesText(before, edit);
+        drawChange(edit.change, () => showSelection(changed), drawn);
+        followIfTyped(followsCompositionEnd);
+        if (changed) textChanged();
+      };
+      if (waitsToBeAsked(before, edit, () => make(edit.change))) {
+        // The browser has made it already: the lines are as they were until then.
+        const lines = redraw.inserted - edit.change.inserted + edit.change.removed;
+        const { from, removed } = redraw;
+        drawChange({ from, removed: lines, inserted: lines }, showSelection, {
+          from,
+          removed,
+          inserted: lines,
+        });
+      } else make(redraw);
       // Left as they were while it lasted.
       refreshTaskTags();
       for (const run of waiting.splice(0)) run();

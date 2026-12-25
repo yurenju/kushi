@@ -7,7 +7,7 @@
   font: var(--ui-body);
   color: var(--ink);
 
-  & h1 {
+  & > h1 {
     margin: 0 0 var(--space-5);
     font: var(--note-name);
   }
@@ -1035,7 +1035,7 @@
 /* What is asked before a task with others below it to do is finished, in a Bottom Sheet. */
 .status-question-text {
   margin: 0;
-  padding-block-end: var(--space-2);
+  padding: 0 var(--space-5) var(--space-2);
   font: var(--ui-touch);
   color: var(--ink-quote);
 }

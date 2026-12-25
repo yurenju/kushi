@@ -1,6 +1,7 @@
 import { type ReactNode, useId, useState } from "react";
 import { openBelow, type TaskStatus } from "@kushi/core/core/tasks/index.ts";
 import { BottomSheet } from "../shell/bottom-sheet.tsx";
+import { useClickOutside } from "../shell/click-outside.ts";
 import { useModalDialog } from "../shell/dialog.tsx";
 import { MenuList } from "../shell/menu-list.tsx";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
@@ -108,6 +109,8 @@ const answersTo = ({
 /** The question as a Dialog (docs/design-system.md). Esc or a click outside changes nothing. */
 const QuestionDialog = ({ question, onClose }: QuestionProps) => {
   const { dialog, end } = useModalDialog();
+  // Not `closedby="any"`: a box in a note is checked as the button goes down, and letting go would close it.
+  const outside = useClickOutside(dialog, () => end(onClose));
   const ids = useId();
   const answers = answersTo(question);
   return (
@@ -116,7 +119,7 @@ const QuestionDialog = ({ question, onClose }: QuestionProps) => {
       className="dialog"
       aria-labelledby={`${ids}-title`}
       aria-describedby={`${ids}-text`}
-      closedby="any"
+      {...outside}
       onClose={() => end(onClose)}
     >
       <h1 id={`${ids}-title`} className="dialog-title">

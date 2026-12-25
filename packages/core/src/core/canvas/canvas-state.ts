@@ -21,6 +21,7 @@ import {
   type DragPress,
   type DragPreview,
   type Grip,
+  type Inside,
   selectedBy,
 } from "./drags.ts";
 import { type CanvasEditing, edited, type Repeated, startEditing } from "./editing.ts";
@@ -209,6 +210,8 @@ export type Gesture =
       readonly kind: "pressed";
       /** What a click here selects: a card, a group or an edge. */
       readonly card: string | undefined;
+      /** Where it is on nothing, the group it is inside of. */
+      readonly inside: Inside | undefined;
       /** The content a drag from here scrolls; it moves the canvas when there is none. */
       readonly scrolls: Scrollable | undefined;
       /** What a drag from here does to the canvas; undefined when it moves the view. */
@@ -250,8 +253,8 @@ export type Asks =
 
 /** What a mouse rests on besides the content of a card. */
 export type Pointed = {
-  /** What a press there takes hold of. */
-  readonly on: "dot" | "edge" | "group" | undefined;
+  /** What a press there takes hold of; `inside`, a drag moves the selected group (群組) it is in. */
+  readonly on: "dot" | "edge" | "group" | "inside" | undefined;
   /** The card that shows its dots, as the mouse is on it or on its way to one of them. */
   readonly dotsOf: string | undefined;
 };

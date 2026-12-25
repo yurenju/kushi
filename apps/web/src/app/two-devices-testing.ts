@@ -33,17 +33,17 @@ export const openWithPhone = async (
     ...memory,
     list: guarded(memory.list),
     changesSince: guarded(memory.changesSince),
-    read: guarded((path) => {
-      reads.push(path);
-      return memory.read(path);
+    read: guarded((file) => {
+      reads.push(file);
+      return memory.read(file);
     }),
     readMany: guarded((paths) => {
       reads.push(...paths);
       return memory.readMany(paths);
     }),
-    write: guarded((path, ...more) => {
-      writes.push(path);
-      return memory.write(path, ...more);
+    write: guarded((file, ...more) => {
+      writes.push(file);
+      return memory.write(file, ...more);
     }),
     create: guarded(memory.create),
     report: guarded(memory.report),

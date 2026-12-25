@@ -10,7 +10,6 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
-  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -38,7 +37,7 @@ import {
   type View,
 } from "@kushi/core/core/canvas/index.ts";
 import { type CommandName, commandTitle, shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
-import { panic } from "@kushi/core/lib/result/index.ts";
+import { panic, unreachable } from "@kushi/core/lib/result/index.ts";
 import { platform } from "../../editor/view/index.ts";
 import { MinusIcon, PlusIcon } from "../icons.tsx";
 import { useNotices } from "../notice/notices.ts";
@@ -54,7 +53,7 @@ import { useComingBack } from "../vault/coming-back.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { useCapabilities, useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
-import { actionsFor, CanvasToolbar, onlyCard } from "./canvas-actions.tsx";
+import { actionsFor, type CanvasAction, CanvasToolbar, onlyCard } from "./canvas-actions.tsx";
 import { CardBlocks, CardView, GroupNames, GroupView } from "./canvas-card.tsx";
 import { EdgesView } from "./canvas-edges.tsx";
 import {
@@ -146,9 +145,6 @@ const gripShown = ({ gesture, grip }: CanvasState): Grip | undefined => {
   const drag = "press" in gesture ? gesture.press?.drag : undefined;
   return drag?.kind === "resizing" ? drag.grip : grip;
 };
-
-/** The keys held for an action that is no key pressed. */
-const NOTHING_HELD: Modified = { metaKey: false, ctrlKey: false, shiftKey: false, altKey: false };
 
 /** The most a name takes across, as the styles have it, to keep it in the pane. */
 const TIP_WIDTH = 280;
@@ -281,12 +277,6 @@ export const CanvasPane = (props: {
     if ("open" in asks) {
       const card = cardById(store.state().canvas, asks.open);
       if (card !== undefined) props.opens(card)?.();
-    } else if ("say" in asks) {
-      notices.show({
-        key: "canvas-cannot-undo",
-        tone: "info",
-        text: "這個白板在別的地方改過，之前的修改沒辦法復原了。",
-      });
     } else if ("scrollTo" in asks) {
       bodyOf(asks.scrollTo)?.scrollTo({ top: asks.top, behavior: "instant" });
     } else if ("scrollBy" in asks) {
@@ -344,26 +334,37 @@ export const CanvasPane = (props: {
   const closeFind = useCallback(() => setFinding(false), []);
   const focusPane = useCallback(() => pane.current?.focus({ preventScroll: true }), []);
 
-  /** Undoes, removes and so on, with the focus back on the canvas when what had it is gone. */
-  const edit = useEffectEvent((key: EditingKey): boolean => {
-    if (store.state().allowed === "none") return false;
-    act(key, undefined, NOTHING_HELD);
-    if (document.activeElement === document.body || key === "remove") focusPane();
-    return true;
-  });
+  /** Undoes, removes and so on, with the focus back on the canvas when what had it is gone; false where nothing is edited. */
+  const edit = useCallback(
+    (key: EditingKey): boolean => {
+      if (store.state().allowed === "none") return false;
+      const { asks } = store.send({
+        type: "key",
+        key,
+        card: undefined,
+        time: performance.now(),
+        held: { command: false, shift: false, alt: false },
+      });
+      if (asks !== undefined && "say" in asks) {
+        notices.show({
+          key: "canvas-cannot-undo",
+          tone: "info",
+          text: "這個白板在別的地方改過，之前的修改沒辦法復原了。",
+        });
+      }
+      if (document.activeElement === document.body || key === "remove") focusPane();
+      return true;
+    },
+    [store, notices, focusPane],
+  );
   useEditingKeys(element?.closest(".canvas-page") ?? null, edit);
   const canUndo = state.allowed !== "none" && (state.editing?.undos.length ?? 0) > 0;
   const canRedo = state.allowed !== "none" && (state.editing?.redos.length ?? 0) > 0;
   const canSelect = state.allowed !== "none" && hasNodes;
   const canRemove = state.allowed !== "none" && state.selected.length > 0;
-  // An Effect Event is not to be passed on: the store is what the commands go to.
-  const runs = useRef<(key: EditingKey) => void>(() => undefined);
-  useEffect(() => {
-    runs.current = (key) => void edit(key);
-  }, []);
   useOfferCommands(
     useMemo(() => {
-      const does = (key: EditingKey) => () => runs.current(key);
+      const does = (key: EditingKey) => () => void edit(key);
       return {
         ...(hasNodes ? { findCard: openFind } : {}),
         ...(canUndo ? { undo: does("undo") } : {}),
@@ -371,27 +372,34 @@ export const CanvasPane = (props: {
         ...(canSelect ? { selectAll: does("selectAll") } : {}),
         ...(canRemove ? { removeFromCanvas: does("remove") } : {}),
       };
-    }, [hasNodes, openFind, canUndo, canRedo, canSelect, canRemove]),
+    }, [hasNodes, openFind, edit, canUndo, canRedo, canSelect, canRemove]),
   );
   const selectedCard = onlyCard(state);
-  const actions = actionsFor(state, {
-    open: selectedCard && props.opens(selectedCard),
-    remove: () => {
-      act("remove", undefined, NOTHING_HELD);
-      focusPane();
-    },
-  });
+  const actions = actionsFor(
+    state,
+    selectedCard !== undefined && props.opens(selectedCard) !== undefined,
+  );
+  const choose = ({ does }: CanvasAction): void => {
+    switch (does) {
+      case "open":
+        if (selectedCard !== undefined) props.opens(selectedCard)?.();
+        return;
+      case "remove":
+        edit("remove");
+        return;
+      default:
+        unreachable(does);
+    }
+  };
   const [menuAt, setMenuAt] = useState<MenuPoint>();
   const onRelease = useMenuOnRelease();
-  const menuGroups = [...Map.groupBy(actions, ({ group }) => group).values()].map((group) =>
-    group.map(({ label, command, run }): MenuItem => ({
-      label,
-      shortcut: command && shortcutLabel(command, platform()),
-      choose: run,
+  const menuGroups = actions.map((group) =>
+    group.map((action): MenuItem => ({
+      label: action.label,
+      shortcut: action.command && shortcutLabel(action.command, platform()),
+      choose: () => choose(action),
     })),
   );
-  // Emptied elsewhere, there is nothing left to find.
-  if (finding && !hasNodes) setFinding(false);
 
   /** Goes to what was found, a card selected, with the focus on it: Enter then opens it. */
   const goTo = (id: string) => {
@@ -499,7 +507,7 @@ export const CanvasPane = (props: {
       </div>
       <Marquee state={state} />
       <NameTip state={state} focused={focused} />
-      <CanvasToolbar state={state} actions={actions} />
+      <CanvasToolbar state={state} actions={actions.flat()} onChoose={choose} />
       <PointMenu at={menuAt} label="卡片" groups={menuGroups} onClose={focusPane} />
       {state.canvas.nodes.length === 0 && <p className="canvas-empty">這個白板還是空的。</p>}
       {finding && (

@@ -15,30 +15,26 @@ import { type CommandName, shortcutLabel } from "@kushi/core/core/keyboard/index
 import { platform } from "../../editor/view/index.ts";
 
 export type CanvasAction = {
+  /** What it does, which the pane carries out. */
+  readonly does: "open" | "remove";
   readonly label: string;
   /** The command that does the same, for its shortcut to be shown. */
   readonly command?: CommandName;
-  /** Its groups are set apart in the menu. */
-  readonly group: "open" | "remove";
-  readonly run: () => void;
 };
 
-/** What the actions on what is selected do. */
-export type CanvasActing = {
-  /** Opens the only card selected; undefined when Kushi cannot. */
-  readonly open: (() => void) | undefined;
-  readonly remove: () => void;
-};
-
-/** What can be done with what is selected in `state`: nothing where the canvas is only looked at. */
+/**
+ * What can be done with what is selected in `state`, the groups of the menu
+ * in order: nothing where the canvas is only looked at. `opens`: whether the
+ * only card selected shows something Kushi can open.
+ */
 export const actionsFor = (
   { selected, allowed }: CanvasState,
-  { open, remove }: CanvasActing,
-): readonly CanvasAction[] => {
+  opens: boolean,
+): readonly (readonly CanvasAction[])[] => {
   if (selected.length === 0 || allowed === "none") return [];
   return [
-    ...(open === undefined ? [] : [{ label: "打開", group: "open" as const, run: open }]),
-    { label: "從白板移除", command: "removeFromCanvas", group: "remove", run: remove },
+    opens ? [{ does: "open", label: "打開" }] : [],
+    [{ does: "remove", label: "從白板移除", command: "removeFromCanvas" }],
   ];
 };
 
@@ -67,6 +63,7 @@ const placeFor = (state: CanvasState, width: number, height: number) => {
 export const CanvasToolbar = (props: {
   readonly state: CanvasState;
   readonly actions: readonly CanvasAction[];
+  readonly onChoose: (action: CanvasAction) => void;
 }) => {
   const { state, actions } = props;
   const bar = useRef<HTMLDivElement>(null);
@@ -82,19 +79,24 @@ export const CanvasToolbar = (props: {
   if (actions.length === 0 || away) return null;
   return (
     <div ref={bar} className="canvas-toolbar" role="toolbar" aria-label="選取的東西">
-      {actions.map(({ label, command, run }) => (
-        <button
-          key={label}
-          type="button"
-          className="canvas-toolbar-button"
-          title={
-            command === undefined ? undefined : `${label}（${shortcutLabel(command, platform())}）`
-          }
-          onClick={run}
-        >
-          {label}
-        </button>
-      ))}
+      {actions.map((action) => {
+        const { label, command } = action;
+        return (
+          <button
+            key={label}
+            type="button"
+            className="canvas-toolbar-button"
+            title={
+              command === undefined
+                ? undefined
+                : `${label}（${shortcutLabel(command, platform())}）`
+            }
+            onClick={() => props.onChoose(action)}
+          >
+            {label}
+          </button>
+        );
+      })}
     </div>
   );
 };

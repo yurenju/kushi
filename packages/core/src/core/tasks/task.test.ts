@@ -116,6 +116,53 @@ describe("changing a task", () => {
   });
 });
 
+describe("the description (說明)", () => {
+  const stamp = (time: string, changeId: string) => ({ at: at(time), changeId });
+  const described = (description: string) =>
+    changeTask(hotel(), "t-1", { description }, stamp("10:00", "c-2"));
+
+  test("a new task has none, or the one it is given, in its first change", () => {
+    expect(hotel().tasks[0]?.description).toBe("");
+    expect(hotel().tasks[0]?.changes[0]?.set).not.toHaveProperty("description");
+    const [task] = addTask(
+      emptyTasksFile,
+      { id: "t-2", title: "買票", day: null, description: "靠窗" },
+      stamp("09:00", "c-9"),
+    ).tasks;
+    expect(task).toMatchObject({
+      description: "靠窗",
+      changes: [{ set: { description: "靠窗" } }],
+    });
+  });
+
+  test("is kept as it is written, with the title in one change", () => {
+    const text = "  兩個晚上\r\n- 先問朋友\n\n";
+    const changed = changeTask(
+      hotel(),
+      "t-1",
+      { title: "訂民宿", description: text },
+      stamp("10:00", "c-2"),
+    );
+    expect(changed.tasks[0]).toMatchObject({ title: "訂民宿", description: text });
+    expect(changed.tasks[0]?.changes.slice(1).map(({ set }) => set)).toEqual([
+      { title: "訂民宿", description: text },
+    ]);
+  });
+
+  test("a blank one is none: nothing to record on a task without, empty on one with", () => {
+    const file = hotel();
+    expect(changeTask(file, "t-1", { description: " \n\t" }, stamp("10:00", "c-2"))).toBe(file);
+    const cleared = changeTask(
+      described("靠窗"),
+      "t-1",
+      { description: "\n" },
+      stamp("11:00", "c-3"),
+    );
+    expect(cleared.tasks[0]?.description).toBe("");
+    expect(cleared.tasks[0]?.changes.at(-1)?.set).toEqual({ description: "" });
+  });
+});
+
 describe("putting this device's tasks into the file as it is now", () => {
   const here = changeTask(
     hotel(),

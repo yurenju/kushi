@@ -660,7 +660,11 @@ describe("the size of things", () => {
       expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
     };
     const all = (selector: string) => {
-      const found = Array.from(document.querySelectorAll(selector));
+      const found = Array.from(document.querySelectorAll(selector)).filter((one) => {
+        // What an editor shows only at times.
+        if (one.closest(".kushi-editor") === null) return true;
+        return one.checkVisibility();
+      });
       expect(found.length).toBeGreaterThan(0);
       return found;
     };

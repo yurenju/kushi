@@ -135,7 +135,13 @@ describe.each(["online", "offline"] as const)("%s, two devices changing one task
     if (how === "offline") app.comeBack();
     else await store.flush();
     await expect.poll(async () => (await app.tasksOnServer())[0]?.changes).toHaveLength(3);
-    await store.read();
+    // Merged on the server, it comes back here a little later.
+    await expect
+      .poll(async () => {
+        await store.read();
+        return taskIn(store.getSnapshot().file).changes;
+      })
+      .toHaveLength(3);
     expect(await app.filesOnServer()).toEqual(sorted("想法.md", TASKS));
     return { app, task: taskIn(store.getSnapshot().file), store };
   };
@@ -149,6 +155,21 @@ describe.each(["online", "offline"] as const)("%s, two devices changing one task
     const { task } = await both(10, { title: "訂民宿" }, { title: "訂青年旅館" }, 11);
     expect(task.title).toBe("訂青年旅館");
     expect(task.changes.map(({ set }) => set.title)).toEqual(["訂旅館", "訂民宿", "訂青年旅館"]);
+  });
+
+  test("its description here and its day there: both stay", async () => {
+    const { task } = await both(10, { description: "- 先問朋友" }, { day: "2026-12-28" }, 11);
+    expect(task).toMatchObject({ description: "- 先問朋友", day: "2026-12-28" });
+  });
+
+  test("its description on both: the later one, the earlier among its changes", async () => {
+    const { task } = await both(12, { description: "這裡寫的" }, { description: "那裡寫的" }, 11);
+    expect(task.description).toBe("這裡寫的");
+    expect(task.changes.map(({ set }) => set.description)).toEqual([
+      undefined,
+      "那裡寫的",
+      "這裡寫的",
+    ]);
   });
 
   test("deleted there: it does not come back, here or on the server", async () => {

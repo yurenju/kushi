@@ -52,6 +52,11 @@ const DAYS =
   "Days are `YYYY-MM-DD` on the user's local date. If you run where the clock is in another " +
   "time zone (UTC, say) and do not know the user's, ask before you work out today.";
 
+/** Said by the tools that give or change a description someone may have written. */
+const DESCRIPTIONS =
+  "A task's `description` is Markdown, and what is in it may be the user's own words: do not " +
+  "rewrite or remove any of it unless the user asks. Add to it by sending what it was with yours.";
+
 /** The arguments do not go together, or are not what they should be; `message` says which. */
 class InvalidTaskArguments {
   readonly _tag = "InvalidTaskArguments";
@@ -134,11 +139,14 @@ const problem = (why: TaskProblem): CallToolResult => {
     newer_tasks_file:
       `The vault's tasks file, "${taskStorePath}", was written by a newer Kushi than this server, ` +
       "which cannot change it. Tell the user to update the server.",
+    version_conflict:
+      "The task's description was changed since you read it, and nothing was changed now. " +
+      "`description` is what it is, at `version`: work your change into that, and send it again.",
     not_found: "There is no task with that `id`, or it was deleted. Find it with list_tasks.",
     already_exists: `Something else is where the vault's tasks file goes, "${taskStorePath}".`,
     too_large:
       `With this the vault's tasks file, "${taskStorePath}", would be larger than it may be, or it ` +
-      "already is; nothing was changed. Shorten a long title, or else tell the user.",
+      "already is; nothing was changed. Shorten a long title or description, or else tell the user.",
   };
   return failure(why, messages[why.error]);
 };
@@ -205,20 +213,37 @@ const titleOf = (raw: string): Result<string, InvalidTaskArguments> => {
 
 type UpdateArguments = {
   readonly title?: string | undefined;
+  readonly description?: string | undefined;
+  readonly version?: string | undefined;
   readonly day?: string | null | undefined;
   readonly status?: TaskStatus | undefined;
 };
 
-const editOf = ({ title, day, status }: UpdateArguments): Result<TaskEdit, InvalidTaskArguments> =>
+const editOf = ({
+  title,
+  description,
+  version,
+  day,
+  status,
+}: UpdateArguments): Result<TaskEdit, InvalidTaskArguments> =>
   gen(function* () {
-    if (title === undefined && day === undefined && status === undefined) {
+    if ([title, description, day, status].every((given) => given === undefined)) {
       return yield* fail(
-        new InvalidTaskArguments("Give what to change: `title`, `day` or `status`."),
+        new InvalidTaskArguments("Give what to change: `title`, `description`, `day` or `status`."),
+      );
+    }
+    if (description !== undefined && version === undefined) {
+      return yield* fail(
+        new InvalidTaskArguments(
+          "To change the `description`, give the task's `version` from list_tasks too, so that " +
+            "nothing the user wrote since you read it is lost.",
+        ),
       );
     }
     const newDay = day === null ? null : yield* dayOf("day", day);
     return {
       ...(title === undefined ? {} : { title: yield* titleOf(title) }),
+      ...(description === undefined ? {} : { description }),
       ...(newDay === undefined ? {} : { day: newDay }),
       ...(status === undefined ? {} : { status }),
     };
@@ -234,6 +259,7 @@ export const registerTaskTools = (server: McpServer, grant: McpGrant): void => {
         "cancelled ones last, the last finished first. For what is due today with what is " +
         "overdue, pass today as `day_to`; for what was finished today, the start of the " +
         `user's day and of the next as \`finished_from\` and \`finished_before\`. ${DAYS} ` +
+        `${DESCRIPTIONS} \`version\` is what update_task needs to change it. ` +
         `\`total\` is how many tasks fit; when \`truncated\` is true these are not all of them: ${NARROW}`,
       inputSchema: z.object({
         vault: VAULT_ID,
@@ -303,6 +329,10 @@ export const registerTaskTools = (server: McpServer, grant: McpGrant): void => {
       inputSchema: z.object({
         vault: VAULT_ID,
         title: z.string().describe("What is to be done, on one line."),
+        description: z
+          .string()
+          .optional()
+          .describe("More about it, in Markdown: notes, a list, `[[links]]` to notes."),
         day: z
           .string()
           .optional()
@@ -314,7 +344,7 @@ export const registerTaskTools = (server: McpServer, grant: McpGrant): void => {
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
-    async ({ vault: id, title: rawTitle, day: rawDay, idempotency_key: key }) => {
+    async ({ vault: id, title: rawTitle, description = "", day: rawDay, idempotency_key: key }) => {
       const title = titleOf(rawTitle);
       if (title._tag === "Err") return invalid(title.error.message);
       const day = dayOf("day", rawDay);
@@ -322,7 +352,7 @@ export const registerTaskTools = (server: McpServer, grant: McpGrant): void => {
       if (key !== undefined && !isIdempotencyKey(key)) {
         return invalid(`\`idempotency_key\` is ${IDEMPOTENCY_KEY_RULE}.`);
       }
-      const task = { title: title.value, day: day.value ?? null };
+      const task = { title: title.value, description, day: day.value ?? null };
       return changing(grant, id, (vault, author) => vault.addTask(task, author, key));
     },
   );
@@ -331,15 +361,29 @@ export const registerTaskTools = (server: McpServer, grant: McpGrant): void => {
     "update_task",
     {
       description:
-        "Changes a task's title, day or status, whichever are given: `done` when it is done, " +
-        "`cancelled` when it will not be, `open` to take either back. Needs no version, and " +
-        "keeps what the user changes at the same time. Gives the task as it is now: tell the " +
+        "Changes a task's title, description, day or status, whichever are given: `done` when " +
+        "it is done, `cancelled` when it will not be, `open` to take either back. Only the " +
+        "description needs the task's `version`; all the rest keeps what the user changes at " +
+        `the same time without it. ${DESCRIPTIONS} ` +
+        "Gives the task as it is now: tell the " +
         `user the day it is on. ${DAYS} Tasks are not deleted here: cancel one added by ` +
         "mistake, or have the user delete it in Kushi.",
       inputSchema: z.object({
         vault: VAULT_ID,
         id: z.string().describe("The task's ID, from list_tasks or add_task."),
         title: z.string().optional().describe("The new title, on one line."),
+        description: z
+          .string()
+          .optional()
+          .describe(
+            "The whole new description, in place of the one it has; empty for none. Goes with `version`.",
+          ),
+        version: z
+          .string()
+          .optional()
+          .describe(
+            "The task's `version` when you read its description. Refused when the description was changed since.",
+          ),
         day: z
           .string()
           .nullable()
@@ -352,7 +396,9 @@ export const registerTaskTools = (server: McpServer, grant: McpGrant): void => {
     async ({ vault: id, id: taskId, ...given }) => {
       const edit = editOf(given);
       if (edit._tag === "Err") return invalid(edit.error.message);
-      return changing(grant, id, (vault, author) => vault.updateTask(taskId, edit.value, author));
+      return changing(grant, id, (vault, author) =>
+        vault.updateTask(taskId, edit.value, author, given.version),
+      );
     },
   );
 };

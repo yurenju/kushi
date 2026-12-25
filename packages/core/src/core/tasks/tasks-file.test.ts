@@ -69,6 +69,39 @@ test("a task's title, status and day come from its changes, whatever is beside t
   });
 });
 
+describe("the description (說明)", () => {
+  const written = (text: string) => writeTasksFile(read(text));
+
+  test("is read from the changes, and written beside them for other programs", () => {
+    const text = `{
+  "version": 1,
+  "tasks": [
+    {"id":"t-1","title":"訂旅館","description":"兩個晚上\\n- 靠車站","status":"open","day":null,"changes":[${JSON.stringify(created)},{"id":"c-2","at":"2026-12-24T09:00:00.000Z","set":{"description":"兩個晚上\\n- 靠車站"}}]}
+  ]
+}
+`;
+    expect(read(text).tasks[0]?.description).toBe("兩個晚上\n- 靠車站");
+    expect(written(text)).toBe(text);
+    expect(written(text.replace('"description":"兩個', '"description":"三個'))).toBe(text);
+  });
+
+  test("of a task without one, nothing is written: a file from before it stays as it was", () => {
+    const text = tasksFileExamples[1] ?? panic("no example");
+    expect(read(text).tasks.map(({ description }) => description)).toEqual(["", "", ""]);
+    expect(written(text)).toBe(text);
+  });
+
+  test("that is no text is said to be malformed, with where", () => {
+    const text = fileOf({
+      id: "t-1",
+      changes: [{ ...created, set: { ...created.set, description: 1 } }],
+    });
+    expect(errorOf(text)).toMatchObject({
+      problem: { _tag: "Malformed", where: "tasks[0].changes[0].set.description" },
+    });
+  });
+});
+
 test("a BOM another app put in front is no reason not to read it", () => {
   expect(read(`\uFEFF${tasksFileExamples[1]}`).tasks).toHaveLength(3);
 });

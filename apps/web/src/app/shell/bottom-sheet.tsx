@@ -24,7 +24,7 @@ export const BottomSheet = (props: {
   /** The button that opened it. */
   readonly opener: RefObject<HTMLElement | null>;
   /** What in it has the focus as it opens; the first thing that can, when left out. */
-  readonly focusOn?: () => HTMLElement | null;
+  readonly focusOn?: () => Pick<HTMLElement, "focus"> | null;
   /** It is closed: render it no more. */
   readonly onClose: () => void;
   /**

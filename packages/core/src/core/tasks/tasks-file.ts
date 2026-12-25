@@ -45,10 +45,9 @@ const malformed = (where: string) => new UnreadableTasksFile({ _tag: "Malformed"
 
 const isStatus = (value: unknown): value is TaskStatus =>
   value === "open" || value === "done" || value === "cancelled";
-const isTitle = (value: unknown): value is string => typeof value === "string";
+const isText = (value: unknown): value is string => typeof value === "string";
 const isDayOrNone = (value: unknown): value is Day | null =>
   value === null || (typeof value === "string" && isDay(value));
-const isName = (value: unknown): value is string => typeof value === "string";
 const isDeleted = (value: unknown): value is boolean => typeof value === "boolean";
 
 /** `value` when it is there and as it should be; undefined when it is not there. */
@@ -93,17 +92,20 @@ const parseSet = (value: unknown, where: string) =>
     const raw = yield* record(value, where);
     const {
       title: rawTitle,
+      description: rawDescription,
       status: rawStatus,
       day: rawDay,
       deleted: rawDeleted,
       ...unknown
     } = raw;
-    const title = yield* optional(rawTitle, isTitle, `${where}.title`);
+    const title = yield* optional(rawTitle, isText, `${where}.title`);
+    const description = yield* optional(rawDescription, isText, `${where}.description`);
     const status = yield* optional(rawStatus, isStatus, `${where}.status`);
     const day = yield* optional(rawDay, isDayOrNone, `${where}.day`);
     const deleted = yield* optional(rawDeleted, isDeleted, `${where}.deleted`);
     const set: TaskEdit = {
       ...(title === undefined ? {} : { title }),
+      ...(description === undefined ? {} : { description }),
       ...(status === undefined ? {} : { status }),
       ...(day === undefined ? {} : { day }),
       ...(deleted === undefined ? {} : { deleted }),
@@ -117,7 +119,7 @@ const parseChange = (value: unknown, where: string, taken: Set<string>) =>
     const id = yield* newId(rawId, taken, `${where}.id`);
     if (typeof at !== "string" || !isMoment(at)) return yield* fail(malformed(`${where}.at`));
     const { set, unknown: unknownInSet } = yield* parseSet(rawSet, `${where}.set`);
-    const by = yield* optional(rawBy, isName, `${where}.by`);
+    const by = yield* optional(rawBy, isText, `${where}.by`);
     const made = by === undefined ? {} : { by };
     return { id, at, set, ...made, unknown, unknownInSet } satisfies TaskChange;
   });
@@ -130,6 +132,7 @@ const parseTask = (value: unknown, where: string, taken: Set<string>) =>
       id: rawId,
       changes: rawChanges,
       title: _title,
+      description: _description,
       status: _status,
       day: _day,
       deleted: _deleted,
@@ -180,9 +183,10 @@ const changeToWrite = ({ id, at, set, by, unknown, unknownInSet }: TaskChange) =
   ...unknown,
 });
 
-const taskToWrite = ({ id, title, status, day, deleted, changes, unknown }: Task) => ({
+const taskToWrite = ({ id, title, description, status, day, deleted, changes, unknown }: Task) => ({
   id,
   title,
+  ...(description === "" ? {} : { description }),
   status,
   day,
   // For other programs: they would show a deleted task otherwise.

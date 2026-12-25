@@ -66,6 +66,27 @@ describe("two devices", () => {
     expect(task?.changes.map(({ set }) => set.title)).toEqual(["訂旅館", "訂青年旅館", "訂民宿"]);
   });
 
+  test("one of which wrote the description (說明), the other the day, have both", () => {
+    const [task] = merge(
+      edit(hotel, "t-1", { description: "兩個晚上" }, "10:00"),
+      edit(hotel, "t-1", { day: "2026-12-28" }, "11:00"),
+    ).tasks;
+    expect(task).toMatchObject({ description: "兩個晚上", day: "2026-12-28" });
+  });
+
+  test("that both wrote the description have the later one whole, the earlier among the changes", () => {
+    const [task] = merge(
+      edit(hotel, "t-1", { description: "兩個晚上\n靠車站" }, "11:00"),
+      edit(hotel, "t-1", { description: "三個晚上" }, "10:00"),
+    ).tasks;
+    expect(task?.description).toBe("兩個晚上\n靠車站");
+    expect(task?.changes.map(({ set }) => set.description)).toEqual([
+      undefined,
+      "三個晚上",
+      "兩個晚上\n靠車站",
+    ]);
+  });
+
   test("that changed it at the same moment have the change with the greater ID", () => {
     const [task] = merge(
       edit(hotel, "t-1", { title: "甲" }, "10:00", "c-2"),

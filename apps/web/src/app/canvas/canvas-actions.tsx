@@ -125,7 +125,7 @@ const ARROWS: readonly { readonly arrows: Arrows; readonly label: string }[] = [
   { arrows: "both", label: "雙向箭頭" },
 ];
 
-type CanvasChoices = {
+export type CanvasChoices = {
   readonly colors: readonly ColorChoice[];
   readonly arrows: readonly ArrowsChoice[];
 };

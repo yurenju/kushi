@@ -2,10 +2,11 @@
 // answers tools give. Every tool goes through `openVault`, which checks the
 // credential the same way the API does (../access/access.ts).
 import type { CallToolResult } from "@modelcontextprotocol/server";
-import { match } from "@kushi/core/lib/result/index.ts";
+import { fromPromise, match } from "@kushi/core/lib/result/index.ts";
 import type { ErrorBody } from "@kushi/core/sync/http-server-vault.ts";
 import type { Env } from "../env.ts";
 import { type Ability, access, type Credential } from "../access/access.ts";
+import { grantsOf } from "../oauth/grants.ts";
 import type { TaskProblem } from "../vault/tasks.ts";
 import type { VaultObject } from "../vault/vault-object.ts";
 
@@ -16,6 +17,20 @@ export type McpGrant = {
   readonly origin: string;
   /** An OAuth grant: /mcp takes no integration key. */
   readonly credential: Extract<Credential, { readonly _tag: "Grant" }>;
+};
+
+/** The name the user granted the client under. */
+export const grantedName = async ({ env, origin, credential }: McpGrant): Promise<string> => {
+  if (credential.clientName !== undefined) return credential.clientName;
+  // A grant from before it kept the name: the list of grants has it.
+  const grants = await fromPromise(
+    () => grantsOf(origin, env, credential.accountId),
+    () => undefined,
+  );
+  const listed = grants._tag === "Ok" ? grants.value : [];
+  const grant = listed.find(({ id }) => id === credential.grantId);
+  // Not to know the name is no reason to refuse; the change is still told from the app's.
+  return grant?.clientName ?? credential.auth.clientId ?? "MCP";
 };
 
 /** A tool's answer: `value` as structured content, and as JSON text for clients that read only text. */

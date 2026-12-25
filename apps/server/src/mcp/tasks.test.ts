@@ -1384,6 +1384,11 @@ describe("linking a task to a folder", () => {
       mainNote: "菜/README.md",
     });
     expect(JSON.stringify(refused.content)).toContain("菜/README.md");
+    // At once, not only when it is sent again with a version.
+    const { version: _, ...without } = edit;
+    expect((await call(mcp, "update_task", without)).structuredContent).toEqual(
+      refused.structuredContent,
+    );
     expect((await tasksFile(vault)).version).toBe(before.version);
 
     // Its folder gone, there is no main note to name.

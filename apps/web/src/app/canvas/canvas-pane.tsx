@@ -19,7 +19,11 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import {
+  arrowing,
+  type Arrows,
   type Canvas,
+  type CanvasColor,
+  type CanvasEdit,
   type CanvasKey,
   type CanvasNode,
   type CanvasState,
@@ -28,24 +32,35 @@ import {
   cardById,
   type Card,
   cardName,
+  coloring,
+  connection,
   type DetailLevel,
+  edgeById,
+  edgesAt,
   type EditingKey,
   FILE_CARD,
   type FileCard,
   type Grip,
+  groupAround,
+  type Group,
   imageCardSize,
   isCard,
+  labellingStep,
   nameSize,
   newFileCard,
+  newGroup,
   newTextCard,
   nextNode,
+  nodeById,
   placedAside,
   type Point,
   type Rect,
   rectAround,
+  reconnection,
   rectToScreen,
   resizedByKeys,
   shownArea,
+  thingAt,
   toCanvas,
   type View,
 } from "@kushi/core/core/canvas/index.ts";
@@ -76,7 +91,13 @@ import { createLinkOpener } from "../vault/link-opener.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { ADDING_COMMANDS } from "./add-button.tsx";
 import { AddNote, CardPlace } from "./add-note.tsx";
-import { actionsFor, type CanvasAction, CanvasToolbar, onlyCard } from "./canvas-actions.tsx";
+import {
+  actionsFor,
+  type CanvasAction,
+  CanvasToolbar,
+  choicesFor,
+  onlyCard,
+} from "./canvas-actions.tsx";
 import { CardBlocks, CardView, CardWritingContext, GroupNames, GroupView } from "./canvas-card.tsx";
 import { EdgesView } from "./canvas-edges.tsx";
 import {
@@ -91,6 +112,8 @@ import {
   keyOf,
   type Modified,
   isInEditor,
+  isInLabelBox,
+  namedAt,
   onScrollbar,
   useEditingKeys,
   nodeOf,
@@ -105,7 +128,9 @@ import type { CanvasSession } from "./canvas-session.ts";
 import { CarriedCard } from "./carried-card.tsx";
 import { useDragIn } from "./drag-in.ts";
 import { createDrawnPart, type DrawnPart } from "./drawn-part.ts";
+import { EdgeHandles, EdgeOnItsWay, EdgeTarget } from "./edge-drawing.tsx";
 import { FindCard } from "./find-card.tsx";
+import { LabelBox } from "./label-box.tsx";
 import { newId } from "./new-id.ts";
 import { usePasteImages } from "./paste-images.ts";
 import { pixelsOf } from "./picture.ts";
@@ -123,10 +148,17 @@ const CanvasContents = memo(
     readonly dragged: readonly string[] | undefined;
     /** The card being written in. */
     readonly written: string | undefined;
+    /** The edge whose text, or the group whose name, is being written. */
+    readonly labelled: string | undefined;
     readonly detail: DetailLevel;
   }) => {
-    const { canvas, part, detail, written } = props;
+    const { canvas, part, detail, written, labelled } = props;
     const selected = useMemo(() => new Set(props.selected), [props.selected]);
+    // One with the id of a card is not selected with it (`placedEdges`).
+    const selectedEdges = useMemo(
+      () => new Set(props.selected.filter((id) => nodeById(canvas, id) === undefined)),
+      [canvas, props.selected],
+    );
     const dragged = useMemo(() => new Set(props.dragged), [props.dragged]);
     // Lines lie on the groups at the bottom and under the cards.
     const under = useMemo(() => {
@@ -152,16 +184,23 @@ const CanvasContents = memo(
             selected={selected.has(node.id)}
             dragged={dragged.has(node.id)}
             label={detail !== "blocks"}
+            written={node.id === labelled}
           />
         ),
       );
     return (
       <>
         {draw(part.nodes.filter((node) => under.has(node)))}
-        <EdgesView edges={part.edges} labels={detail === "content"} />
+        <EdgesView
+          edges={part.edges}
+          labels={detail === "content"}
+          selected={selectedEdges}
+          dragged={dragged}
+          labelled={labelled}
+        />
         {detail === "blocks" && <CardBlocks canvas={canvas} />}
         {draw(part.nodes.filter((node) => !under.has(node)))}
-        {detail === "blocks" && <GroupNames nodes={part.nodes} />}
+        {detail === "blocks" && <GroupNames nodes={part.nodes} written={labelled} />}
       </>
     );
   },
@@ -192,6 +231,8 @@ const TIP_WIDTH = 280;
 const NameTip = ({ state, focused }: { state: CanvasState; focused: string | undefined }) => {
   const { canvas, hovered, detail, view, size, flight, gesture } = state;
   if (detail !== "blocks" || flight !== undefined || gesture.kind !== "idle") return null;
+  // What a press there takes is the group, not the card under its name.
+  if (state.pointed?.on !== undefined) return null;
   const id = hovered?.card ?? focused;
   const card = id === undefined ? undefined : cardById(canvas, id);
   if (card === undefined) return null;
@@ -215,11 +256,19 @@ const NameTip = ({ state, focused }: { state: CanvasState; focused: string | und
   );
 };
 
-/** The card or the group `node` in `pane`, or without it there `pane` itself. */
-const elementIn = (pane: HTMLElement | null, node: string): HTMLElement | null =>
-  Array.from(pane?.querySelectorAll<HTMLElement>("[data-card], [data-group]") ?? []).find(
-    (element) => nodeOf(element) === node,
-  ) ?? pane;
+/** The card, the group or the edge `id` in `pane`, or without it there `pane` itself. */
+const elementIn = (pane: HTMLElement | null, id: string): HTMLElement | SVGElement | null => {
+  for (const kind of ["[data-card], [data-group]", "[data-edge]"]) {
+    const all = pane?.querySelectorAll<HTMLElement | SVGElement>(kind) ?? [];
+    const element = Array.from(all).find((each) => nodeOf(each) === id);
+    if (element !== undefined) return element;
+  }
+  return pane;
+};
+
+/** Whether `target` is in the card written in, `written`, or in the box a label is: what is done there is the editor's. */
+const isWritten = (target: EventTarget | null, written: string | undefined): boolean =>
+  isIn(target, written) || isInLabelBox(target);
 
 /** How much of a card stays in sight when its content goes on by a page. */
 const PAGE = 0.9;
@@ -310,6 +359,7 @@ export const CanvasPane = (props: {
       drawing: reads.drawing,
       unsaved: session.unsaved,
       editor: writing.editor,
+      composing: writing.composing,
     });
     return () => {
       stopReading();
@@ -368,15 +418,34 @@ export const CanvasPane = (props: {
   // What floats beside its text goes with it.
   useLayoutEffect(() => writing.moved());
 
-  // Its editor took the focus with it, where nothing else has it: the keys go on from the card.
-  const lastWritten = useRef(written);
+  // Its editor took the focus with it, where nothing else has it: the keys go on from the card, the edge or the group.
+  const labelled = state.labelling?.id;
+  const writtenIn = written ?? labelled;
+  const lastWritten = useRef(writtenIn);
   useLayoutEffect(() => {
     const { current } = lastWritten;
-    lastWritten.current = written;
-    if (current === undefined || written !== undefined) return;
+    lastWritten.current = writtenIn;
+    if (current === undefined || writtenIn !== undefined) return;
     if (document.activeElement !== document.body) return;
     elementIn(pane.current, current)?.focus({ preventScroll: true });
-  }, [written]);
+  }, [writtenIn]);
+
+  /** Has the text of an edge or the name of a group written, with its box there and the focus in it within the press that asks for it. */
+  const writeLabel = useCallback((id: string) => flushSync(() => writing.label(id)), [writing]);
+  /** Adds the group `group`, to be named at once: as one step, whether it is or not. */
+  const addGroupNamed = useCallback(
+    (group: Group) => {
+      writing.finish();
+      store.send({
+        type: "edit",
+        edits: [{ type: "addNode", node: group }],
+        select: [group.id],
+        repeated: { of: labellingStep(group.id), time: 0 },
+      });
+      writeLabel(group.id);
+    },
+    [store, writing, writeLabel],
+  );
 
   const bodyOf = (card: string): HTMLElement | null | undefined =>
     pane.current?.querySelector(`[data-card="${CSS.escape(card)}"] > .canvas-card-body`);
@@ -395,6 +464,8 @@ export const CanvasPane = (props: {
     if ("open" in asks) {
       const card = cardById(store.state().canvas, asks.open);
       if (card !== undefined) openCard(card, at);
+    } else if ("label" in asks) {
+      writeLabel(asks.label);
     } else if ("addText" in asks) {
       addText(asks.addText);
     } else if ("tick" in asks) {
@@ -425,17 +496,35 @@ export const CanvasPane = (props: {
   /** Escape was pressed: Tab leaves the canvas from where the focus is, rather than go on over what lies on it. */
   const leaving = useRef(false);
 
-  /** Puts the focus on `id`, a card or a group. */
-  const focusOn = (id: string) => {
+  /** Puts the focus on `id`, a card, a group or an edge. */
+  const focusOn = useCallback((id: string) => {
     // Drawn first, wherever it is.
     flushSync(() => setFocused(id));
     elementIn(pane.current, id)?.focus({ preventScroll: true });
+  }, []);
+
+  /** The card or the group whose edges Tab goes over (選取連線), before it goes on from there. */
+  const edgesOf = useRef<string>(undefined);
+  /** What Tab goes to from the edge `id`: the next one at the same card, or else what comes after that card. */
+  const nextFromEdge = ({ canvas }: CanvasState, id: string, step: 1 | -1) => {
+    const edge = edgeById(canvas, id);
+    if (edge === undefined) return undefined;
+    const { from, to } = edge;
+    const node = edgesOf.current === to.node ? to.node : from.node;
+    const edges = edgesAt(canvas, node);
+    const next = edges[edges.indexOf(edge) + step];
+    // Back from the first it is the card itself.
+    return next ?? (step === -1 ? nodeById(canvas, node) : undefined) ?? { after: node };
   };
 
   /** Tab goes over all that lies on the canvas, though only what is near is drawn; false at either end, where it leaves. */
   const focusNext = (from: string | undefined, step: 1 | -1): boolean => {
     const now = store.state();
-    const next = nextNode(now.canvas, shownArea(now.view, now.size), from, step);
+    const beside = from === undefined ? undefined : nextFromEdge(now, from, step);
+    const next =
+      beside !== undefined && "id" in beside
+        ? beside
+        : nextNode(now.canvas, shownArea(now.view, now.size), beside?.after ?? from, step);
     if (next === undefined) return false;
     focusOn(next.id);
     store.send({ type: "focus", node: next.id });
@@ -564,6 +653,55 @@ export const CanvasPane = (props: {
     setNoteAt(undefined);
   };
 
+  /** What has the focus again after a button of the toolbar or a command: the canvas, where the button itself went. */
+  const keepKeys = () => {
+    if (document.activeElement === document.body) focusPane();
+  };
+  /** Makes an edge between the two cards selected, which is then what is selected. */
+  const connectSelected = useCallback(() => {
+    writing.finish();
+    const { canvas, selected } = store.state();
+    const edge = connection(canvas, selected, newId());
+    if (edge === undefined) return;
+    store.send({ type: "edit", edits: [{ type: "addEdge", edge }], select: [edge.id] });
+    focusOn(edge.id);
+  }, [store, writing, focusOn]);
+  const groupSelected = useCallback(() => {
+    writing.finish();
+    const { canvas, selected } = store.state();
+    const group = groupAround(canvas, selected, newId());
+    if (group !== undefined) addGroupNamed(group);
+  }, [store, writing, addGroupNamed]);
+  const addGroupAt = useCallback(
+    (at: Point) => {
+      writing.finish();
+      addGroupNamed(newGroup(newId(), at, store.state().canvas));
+    },
+    [store, writing, addGroupNamed],
+  );
+  /** Edits made of what is selected, by the toolbar or the menu. */
+  const change = (edits: readonly CanvasEdit[] | undefined) => {
+    if (edits !== undefined && edits.length > 0) store.send({ type: "edit", edits });
+    keepKeys();
+  };
+  const reconnect = (end: "from" | "to") => {
+    const { canvas, selected } = store.state();
+    const elsewhere = reconnection(canvas, selected, end);
+    const edge = selected.find((id) => edgeById(canvas, id) !== undefined);
+    if (elsewhere === undefined || edge === undefined) return;
+    store.send({ type: "edit", edits: [elsewhere], select: [edge] });
+    focusOn(edge);
+  };
+  /** Selects the first edge of `node`, with the focus on it: Tab goes over the others. */
+  const selectEdgeOf = (node: string) => {
+    const [edge] = edgesAt(store.state().canvas, node);
+    if (edge === undefined) return;
+    edgesOf.current = node;
+    store.send({ type: "select", ids: [edge.id] });
+    store.send({ type: "focus", node: edge.id });
+    focusOn(edge.id);
+  };
+
   const canUndo = state.allowed !== "none" && (state.editing?.undos.length ?? 0) > 0;
   const canRedo = state.allowed !== "none" && (state.editing?.redos.length ?? 0) > 0;
   const canSelect = state.allowed !== "none" && hasNodes;
@@ -581,16 +719,46 @@ export const CanvasPane = (props: {
     () => leavePage(() => chooseNote(middle())),
     [chooseNote, middle],
   );
+  const addGroupHere = useCallback(
+    () => leavePage(() => addGroupAt(middle())),
+    [addGroupAt, middle],
+  );
+  const canConnect = mayAdd && connection(state.canvas, state.selected, "") !== undefined;
+  const canGroup = mayAdd && groupAround(state.canvas, state.selected, "") !== undefined;
+  /** Where a menu is open, and for what: what is selected, or the canvas point under it. */
+  const [menuAt, setMenuAt] = useState<MenuPoint & { readonly adds?: Point }>();
+  /** The menu of what is selected, for the keyboard: beside its toolbar, or in the middle of the canvas. */
+  const openSelectionMenu = useCallback(
+    () =>
+      leavePage(() => {
+        writing.finish();
+        const frame = pane.current?.parentElement;
+        const bar = frame?.querySelector(".canvas-toolbar")?.getBoundingClientRect();
+        const box = (frame ?? panic("the canvas is not on screen")).getBoundingClientRect();
+        setMenuAt(
+          bar === undefined || bar.width === 0
+            ? { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+            : { x: bar.x, y: bar.bottom },
+        );
+      }),
+    [writing],
+  );
   useOfferCommands(
     useMemo(() => {
       const does = (key: EditingKey) => () => void edit(key);
       return {
         ...(hasNodes ? { findCard: openFind } : {}),
-        ...(mayAdd ? { addNote: addNoteHere, addTextCard: addTextHere } : {}),
+        ...(mayAdd
+          ? { addNote: addNoteHere, addTextCard: addTextHere, addGroup: addGroupHere }
+          : {}),
+        ...(canConnect ? { connectSelected: () => leavePage(connectSelected) } : {}),
+        ...(canGroup ? { groupSelected: () => leavePage(groupSelected) } : {}),
         ...(canUndo ? { undo: does("undo") } : {}),
         ...(canRedo ? { redo: does("redo") } : {}),
         ...(canSelect ? { selectAll: does("selectAll") } : {}),
-        ...(canRemove ? { removeFromCanvas: does("remove") } : {}),
+        ...(canRemove
+          ? { removeFromCanvas: does("remove"), selectionMenu: openSelectionMenu }
+          : {}),
       };
     }, [
       hasNodes,
@@ -598,6 +766,12 @@ export const CanvasPane = (props: {
       mayAdd,
       addNoteHere,
       addTextHere,
+      addGroupHere,
+      canConnect,
+      connectSelected,
+      canGroup,
+      groupSelected,
+      openSelectionMenu,
       edit,
       canUndo,
       canRedo,
@@ -614,8 +788,31 @@ export const CanvasPane = (props: {
         ? "open"
         : undefined,
   );
+  const choices = choicesFor(state);
+  const color = (to: CanvasColor | undefined) =>
+    change(coloring(store.state().canvas, store.state().selected, to));
+  const arrows = (to: Arrows) => change(arrowing(store.state().canvas, store.state().selected, to));
   const choose = ({ does }: CanvasAction): void => {
+    const [only = ""] = store.state().selected;
     switch (does) {
+      case "label":
+        writeLabel(only);
+        return;
+      case "connect":
+        connectSelected();
+        return;
+      case "group":
+        groupSelected();
+        return;
+      case "moveStart":
+        reconnect("from");
+        return;
+      case "moveEnd":
+        reconnect("to");
+        return;
+      case "selectEdge":
+        selectEdgeOf(only);
+        return;
       case "open":
       case "write":
         if (selectedCard !== undefined) openCard(selectedCard);
@@ -627,15 +824,21 @@ export const CanvasPane = (props: {
         unreachable(does);
     }
   };
-  /** Where a menu is open, and for what: what is selected, or the canvas point under it. */
-  const [menuAt, setMenuAt] = useState<MenuPoint & { readonly adds?: Point }>();
   const onRelease = useMenuOnRelease();
+  /** Whether a key was the last thing pressed here, and no button: browsers do not say it alike of the menu asked for. */
+  const lastByKey = useRef(false);
   const adds = menuAt?.adds;
   /** What each command that adds something does at a canvas point. */
   const putAt: Readonly<Record<(typeof ADDING_COMMANDS)[number], (at: Point) => void>> = {
     addNote: chooseNote,
     addTextCard: addText,
+    addGroup: addGroupAt,
   };
+  const menuItem = (action: CanvasAction): MenuItem => ({
+    label: action.label,
+    shortcut: action.command && shortcutLabel(action.command, platform()),
+    choose: () => choose(action),
+  });
   const menuGroups =
     adds !== undefined
       ? [
@@ -646,17 +849,33 @@ export const CanvasPane = (props: {
             })),
           ],
         ]
-      : actions.map((group) =>
-          group.map((action): MenuItem => ({
-            label: action.label,
-            shortcut: action.command && shortcutLabel(action.command, platform()),
-            choose: () => choose(action),
+      : [
+          ...actions.slice(0, -1).map((group) => group.map(menuItem)),
+          choices.colors.map(({ label, color: to, chosen }): MenuItem => ({
+            label,
+            checked: chosen,
+            refocus: true,
+            choose: () => color(to),
           })),
-        );
+          choices.arrows.map(({ label, arrows: to, chosen }): MenuItem => ({
+            label,
+            checked: chosen,
+            refocus: true,
+            choose: () => arrows(to),
+          })),
+          // Taking it away comes last.
+          ...actions.slice(-1).map((group) => group.map(menuItem)),
+        ];
+  /** What the menu of what is selected calls it. */
+  const selectedKind = state.selected.every((id) => edgeById(state.canvas, id) !== undefined)
+    ? "連線"
+    : state.selected.every((id) => nodeById(state.canvas, id)?.kind === "group")
+      ? "群組"
+      : "卡片";
 
-  /** The zoom bar does not take the focus from a card being written in. */
+  /** The zoom bar does not take the focus from what is being written. */
   const keepFocus = (event: MouseEvent) => {
-    if (written !== undefined) event.preventDefault();
+    if (writtenIn !== undefined) event.preventDefault();
   };
 
   // Emptied elsewhere, there is nothing left to find.
@@ -681,10 +900,12 @@ export const CanvasPane = (props: {
         data-detail={state.detail}
         data-allowed={state.allowed}
         data-grip={gripShown(state)}
+        data-pointed={state.pointed?.on}
         data-accepted={state.preview?.accepted}
         onPointerDown={(event) => {
-          // In the card being written in it is the editor's.
-          if (isIn(event.target, written)) return;
+          lastByKey.current = false;
+          // In what is being written it is the editor's.
+          if (isWritten(event.target, written)) return;
           writing.settle();
           if (!startsGesture(event) || onScrollbar(event)) return;
           // From here on its events come here, wherever it goes, until it is let go or taken away.
@@ -694,6 +915,8 @@ export const CanvasPane = (props: {
             touch: event.pointerType === "touch",
             scrollable: scrollableAt(event.target),
             box: boxAt(event.target),
+            named: namedAt(event.target),
+            newEdge: newId(),
             ...pointer(event),
           });
         }}
@@ -701,8 +924,8 @@ export const CanvasPane = (props: {
           doAsked(store.send({ type: "move", pressed: isPressed(event), ...pointer(event) }).asks);
           if (event.pointerType === "touch") return;
           mouseAt.current = { clientX: event.clientX, clientY: event.clientY };
-          const at = isIn(event.target, written) ? undefined : pointAt(event);
-          store.send({ type: "hover", at });
+          const at = isWritten(event.target, written) ? undefined : pointAt(event);
+          store.send({ type: "hover", at, named: namedAt(event.target) });
         }}
         onPointerLeave={() => {
           mouseAt.current = undefined;
@@ -717,9 +940,12 @@ export const CanvasPane = (props: {
           void store.send({ type: "cancel", pointer: event.pointerId })
         }
         onContextMenu={(event) => {
-          const id = cardOf(event.target);
           // Where nothing is edited, and in what is being written, it is the browser's.
-          if (state.allowed === "none" || isIn(event.target, written)) return;
+          if (state.allowed === "none" || isWritten(event.target, written)) return;
+          // The key for it says no point: it is for what has the focus, or else what is selected.
+          const id = lastByKey.current
+            ? (nodeOf(event.target) ?? store.state().selected[0])
+            : thingAt(store.state(), pointAt(event), namedAt(event.target));
           if (id === undefined && !mayAdd) return;
           event.preventDefault();
           const { clientX: x, clientY: y } = event;
@@ -739,11 +965,17 @@ export const CanvasPane = (props: {
         // The browser's own drag would take the pointer away.
         onDragStart={(event) => event.preventDefault()}
         onKeyDown={(event) => {
+          lastByKey.current = true;
           const inEditor = isInEditor(event.target);
           if (inEditor) {
             // All are the editor's, and the input method's; what they leave of Escape, however it is pressed, ends it, and Tab goes on from the card.
             if (event.defaultPrevented || isCompositionEvent(event.nativeEvent)) return;
             if (event.key === "Escape") {
+              event.preventDefault();
+              writing.finish();
+              return;
+            }
+            if (isInLabelBox(event.target) && event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
               writing.finish();
               return;
@@ -797,20 +1029,32 @@ export const CanvasPane = (props: {
                 selected={state.selected}
                 dragged={state.preview?.ids}
                 written={written}
+                labelled={labelled}
                 detail={state.detail}
               />
             </CardWritingContext>
           </CanvasReadsContext>
+          <LabelBox state={state} writing={writing} />
+          <EdgeOnItsWay state={state} />
           {noteAt !== undefined && <CardPlace rect={noteAt} />}
         </div>
       </div>
       <CarriedCard state={state} pane={element} />
+      <EdgeTarget state={state} />
+      <EdgeHandles state={state} />
       <Marquee state={state} />
       <NameTip state={state} focused={focused} />
-      <CanvasToolbar state={state} actions={actions.flat()} onChoose={choose} />
+      <CanvasToolbar
+        state={state}
+        actions={actions.flat()}
+        choices={choices}
+        onChoose={choose}
+        onColor={color}
+        onArrows={arrows}
+      />
       <PointMenu
         at={menuAt}
-        label={adds === undefined ? "卡片" : "白板"}
+        label={adds === undefined ? selectedKind : "白板"}
         groups={menuGroups}
         onClose={focusPane}
       />

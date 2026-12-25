@@ -24,7 +24,12 @@ const MOST_STEPS = 200;
 export const SAME_STEP_MS = 1000;
 
 /** A change that goes on: changes with the same `of`, each soon after the last, are undone together. */
-export type Repeated = { readonly of: string; readonly time: number };
+export type Repeated = {
+  readonly of: string;
+  readonly time: number;
+  /** What the first of them was about, for those after it to be about the same. */
+  readonly ids?: readonly string[];
+};
 
 export type CanvasEditing = {
   readonly document: CanvasDocument;

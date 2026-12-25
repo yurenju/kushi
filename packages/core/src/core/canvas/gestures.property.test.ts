@@ -59,7 +59,10 @@ const text = JSON.stringify({
     { id: "b", type: "text", x: 400, y: 200, width: 120, height: 100, text: "乙" },
     { id: "g", type: "group", x: 80, y: 80, width: 600, height: 400 },
   ],
-  edges: [{ id: "ab", fromNode: "a", toNode: "b" }],
+  edges: [
+    { id: "ab", fromNode: "a", toNode: "b" },
+    { id: "ga", fromNode: "g", fromSide: "bottom", toNode: "a", toSide: "bottom" },
+  ],
 });
 const document = fromOk(openDocument(text));
 
@@ -71,6 +74,7 @@ const editing = (selected: readonly string[]) =>
   );
 
 const pressAt = (at: Point, shift: boolean): CanvasEvent => ({
+  newEdge: "new",
   type: "down",
   pointer: 1,
   touch: false,
@@ -99,7 +103,11 @@ const wheelAt = (at: Point, dy: number, command: boolean): CanvasEvent => ({
   scrollable: undefined,
 });
 
-/** Where each kind of drag that does something begins: on a card, one of two, a border, empty canvas with Shift. */
+/**
+ * Where each kind of drag that does something begins: on a card, one of two,
+ * a border, empty canvas with Shift, a dot of a card and of a group, either
+ * end of an edge, the border of a group, and in one that is selected.
+ */
 const press = fc.constantFrom(
   { selected: [], at: { x: 200, y: 180 }, shift: false },
   { selected: ["a", "b"], at: { x: 450, y: 250 }, shift: false },
@@ -107,7 +115,31 @@ const press = fc.constantFrom(
   { selected: ["a"], at: { x: 300, y: 250 }, shift: false },
   { selected: ["a"], at: { x: 100, y: 170 }, shift: false },
   { selected: ["b"], at: { x: 350, y: 350 }, shift: true },
+  { selected: ["a"], at: { x: 315, y: 175 }, shift: false },
+  { selected: ["g"], at: { x: 65, y: 280 }, shift: false },
+  { selected: ["ab"], at: { x: 300, y: 175 }, shift: false },
+  { selected: ["ab"], at: { x: 400, y: 250 }, shift: false },
+  { selected: ["a"], at: { x: 500, y: 80 }, shift: false },
+  { selected: ["g", "b"], at: { x: 600, y: 420 }, shift: false },
 );
+
+test("each of those presses comes to the drag it is there for", () => {
+  const kinds = [
+    [["a"], { x: 315, y: 175 }, "connecting"],
+    [["g"], { x: 65, y: 280 }, "connecting"],
+    [["ab"], { x: 300, y: 175 }, "reconnecting"],
+    [["ab"], { x: 400, y: 250 }, "reconnecting"],
+    [["a"], { x: 500, y: 80 }, "moving"],
+    [["g", "b"], { x: 600, y: 420 }, "moving"],
+  ] as const;
+  for (const [selected, at, kind] of kinds) {
+    const dragged = [pressAt(at, false), moveTo({ x: 700, y: 30 })].reduce(
+      stepCanvas,
+      editing(selected),
+    );
+    expect(dragged.gesture.kind).toBe(kind);
+  }
+});
 const between = fc.oneof(
   { weight: 3, arbitrary: point.map(moveTo) },
   fc.tuple(point, fc.integer({ min: -90, max: 90 }), fc.boolean()).map((args) => wheelAt(...args)),

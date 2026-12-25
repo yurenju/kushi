@@ -1,11 +1,14 @@
 /**
- * The text card (文字卡片) of an open canvas (白板) being written in, and
- * Kushi's editor in it. The state machine holds the text (`Writing`), so it
- * is saved, undone and drawn like all else on the canvas; the editor holds
- * what only it can: the caret, the composition in progress, what is folded.
+ * What is being written on an open canvas (白板): a text card (文字卡片) with
+ * Kushi's editor in it, or the text of an edge (連線) or the name of a group
+ * (群組) in a box of its own (`label`); one of them at a time. The state
+ * machine holds the text (`Writing`, `Labelling`), so it is saved, undone and
+ * drawn like all else on the canvas; the editor holds what only it can: the
+ * caret, the composition in progress, what is folded.
  */
 import { type CanvasState, cardById, isWrittenIn } from "@kushi/core/core/canvas/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
+import { panic } from "@kushi/core/lib/result/index.ts";
 import {
   type EditorOptions,
   type EditorView,
@@ -39,9 +42,13 @@ export type CardWriting = {
    * typed is told to the state machine.
    */
   readonly mount: (host: HTMLElement, card: string, services: CardEditorServices) => () => void;
+  /** Has the text of the edge, or the name of the group, `id` written from now on. */
+  readonly label: (id: string) => void;
+  /** Takes the box in `around` as what the label of `id` is written in, with the focus. Returns a function that ends it, as with `mount`. */
+  readonly mountLabel: (around: HTMLElement, id: string) => () => void;
   /** Where the content of `card` was scrolled to when its editor went, for what is shown in its place; undefined but just after that. */
   readonly leftAt: (card: string) => number | undefined;
-  /** What is being composed becomes text of the card, before something else is done. */
+  /** What is being composed becomes text of the card or the label, before something else is done. */
   readonly settle: () => void;
   /** No more is written; what is being composed is kept too. */
   readonly finish: () => void;
@@ -51,6 +58,14 @@ export type CardWriting = {
   readonly composing: () => boolean;
   /** Resolves once nothing is being composed. */
   readonly composed: () => Promise<void>;
+};
+
+/** The box a label is written in. */
+type LabelBox = {
+  /** Tells the state machine all that is in it, what is being composed too. */
+  readonly tell: () => void;
+  /** Resolves once nothing is being composed in it; undefined while nothing is. */
+  readonly composition: () => Promise<void> | undefined;
 };
 
 type WriteEvent = Extract<Parameters<CanvasStore["send"]>[0], { type: "write" | "addText" }>;
@@ -79,7 +94,12 @@ export const createCardWriting = (store: CanvasStore): CardWriting => {
   /** Where the content of the card was whose editor just went. */
   let left: { readonly card: string; readonly top: number } | undefined;
 
-  const settle = () => editor?.endComposition();
+  let labelBox: LabelBox | undefined;
+
+  const settle = () => {
+    editor?.endComposition();
+    labelBox?.tell();
+  };
   const finish = () => {
     settle();
     store.send({ type: "finish" });
@@ -216,8 +236,74 @@ export const createCardWriting = (store: CanvasStore): CardWriting => {
     };
   };
 
+  const mountLabel: CardWriting["mountLabel"] = (around, id) => {
+    const element =
+      around.querySelector<HTMLInputElement | HTMLTextAreaElement>("input, textarea") ??
+      panic("no box to write a label in");
+    const written = () => {
+      const { labelling } = store.state();
+      return labelling?.id === id ? labelling.text : undefined;
+    };
+    let known = written() ?? "";
+    let composition: PromiseWithResolvers<void> | undefined;
+    // The styles make it as wide as this.
+    const fit = () => (around.dataset["text"] = element.value);
+    const tell = () => {
+      if (written() === undefined || element.value === known) return;
+      known = element.value;
+      store.send({ type: "labelled", text: known });
+    };
+    const onInput = () => {
+      fit();
+      // An undo of it goes by words, not by each letter of one on its way.
+      if (composition === undefined) tell();
+    };
+    const onStart = () => (composition ??= Promise.withResolvers());
+    const onEnd = () => {
+      composition?.resolve();
+      composition = undefined;
+      onInput();
+    };
+    const onBlur = () => {
+      // The browser says so before it has the focus elsewhere; a window that loses it keeps it here.
+      setTimeout(() => {
+        if (labelBox === mounted && document.activeElement !== element) finish();
+      });
+    };
+    const listening = new AbortController();
+    const { signal } = listening;
+    element.addEventListener("input", onInput, { signal });
+    element.addEventListener("compositionstart", onStart, { signal });
+    element.addEventListener("compositionend", onEnd, { signal });
+    element.addEventListener("blur", onBlur, { signal });
+    const stopWatching = store.subscribe(() => {
+      const text = written();
+      if (text === undefined || text === known) return;
+      // Changed elsewhere, or undone.
+      known = text;
+      element.value = text;
+      fit();
+    });
+    const mounted: LabelBox = { tell, composition: () => composition?.promise };
+    labelBox = mounted;
+    fit();
+    element.focus({ preventScroll: true });
+    element.select();
+    return () => {
+      tell();
+      listening.abort();
+      stopWatching();
+      composition?.resolve();
+      if (labelBox === mounted) labelBox = undefined;
+    };
+  };
+
   const composed = async (): Promise<void> => {
-    while (editor?.composing() === true) await editor.settled();
+    for (;;) {
+      if (editor?.composing() === true) await editor.settled();
+      else if (labelBox?.composition() === undefined) return;
+      else await labelBox.composition();
+    }
   };
 
   return {
@@ -233,11 +319,16 @@ export const createCardWriting = (store: CanvasStore): CardWriting => {
       store.send(event);
     },
     mount,
+    label: (id) => {
+      settle();
+      store.send({ type: "label", id, time: performance.now() });
+    },
+    mountLabel,
     leftAt: (card) => (left?.card === card ? left.top : undefined),
     settle,
     finish,
     moved: () => editor?.moved(),
-    composing: () => editor?.composing() === true,
+    composing: () => editor?.composing() === true || labelBox?.composition() !== undefined,
     composed,
   };
 };

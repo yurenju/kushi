@@ -15,6 +15,7 @@ import {
   canvasLayer,
   middleOf,
   middleOfRect,
+  openAtBigGroup,
   openBigCanvas,
 } from "./canvas-testing.ts";
 import { paneOnScreen } from "./canvas/canvas-on-screen.ts";
@@ -179,6 +180,49 @@ describe("dragging on the big canvas", () => {
       await expect.poll(() => canvasSnapshot().canUndo).toBe(false);
     });
     expect([...cardsIn(undone)]).toEqual([`changed card ${id}`]);
+  });
+
+  test("drawing an edge changes nothing of any card, group or edge on the way, and adds itself", async () => {
+    await openBigCanvas({ ...AMONG_CARDS, zoom: 0.5 });
+    const id = inSight();
+    const { x, y } = middleOf(id);
+    const other =
+      canvasSnapshot().cards.find((each) => each.id !== id && each.rect.x > x) ??
+      panic("no other card in sight");
+    await mouse.move(x, y);
+    await settled();
+    const dot =
+      canvasSnapshot().dots.find((each) => each.which === "right") ?? panic("no dot to drag");
+    const to = middleOfRect(other.rect);
+    const onWay = await changesIn(async () => {
+      await mouse.down(dot.at.x, dot.at.y);
+      await mouse.move(to.x, to.y, 10);
+      await expect.poll(() => canvasSnapshot().drag?.target).toBeDefined();
+    });
+    expect(onWay).toEqual([]);
+    const letGo = await changesIn(async () => {
+      await mouse.up(to.x, to.y);
+      await expect.poll(() => canvasSnapshot().canUndo).toBe(true);
+    });
+    const [made = ""] = canvasSnapshot().selected;
+    expect(letGo).toEqual([`added edge ${made}`]);
+  });
+
+  test("a group by its name changes only itself, the cards of it that are drawn and their lines", async () => {
+    const { id: group, at } = await openAtBigGroup("散步與城市", 0.5);
+    const { x, y } = at;
+    const others = canvasSnapshot().groups.filter(({ id }) => id !== group);
+    const onWay = await changesIn(async () => {
+      await mouse.down(x, y);
+      await mouse.move(x + 20, y + 10, 5);
+      await expect.poll(() => canvasSnapshot().gesture).toBe("moving");
+    });
+    const dragged = new Set(canvasSnapshot().drag?.ids);
+    await mouse.up(x + 20, y + 10);
+    expect(dragged.size).toBeGreaterThan(100);
+    expect(cardsIn(onWay).size).toBeGreaterThan(0);
+    for (const change of cardsIn(onWay)) expect(dragged).toContain(change.split(" ").at(-1));
+    for (const { id } of others) expect(onWay).not.toContain(`changed group ${id}`);
   });
 
   test("a note from the sidebar changes nothing on the way, and only adds its card", async () => {

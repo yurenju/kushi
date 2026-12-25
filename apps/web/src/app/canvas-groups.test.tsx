@@ -274,6 +274,26 @@ test("removing a group leaves its cards", async () => {
 });
 
 describe("colours", () => {
+  test("chosen with the mouse, the keys stay the canvas's; with the keys, the button's", async () => {
+    await open();
+    await click("丙");
+    const before = card("丙").rect;
+    const isAt = (x: number) =>
+      expect.poll(() => card("丙").rect).toEqual({ ...before, x: before.x + x });
+    await userEvent.click(button("綠色"));
+    await press("{ArrowRight}");
+    await isAt(20);
+    // The sidebar had the focus: from the canvas's toolbar it goes there.
+    page.getByRole("button", { name: "最近修改" }).element().focus();
+    await userEvent.click(button("青色"));
+    await press("{ArrowRight}");
+    await isAt(40);
+    button("紅色").element().focus();
+    await press("{Enter}");
+    expect(chosen(canvasSnapshot().toolbar?.colors)).toEqual(["紅色"]);
+    expect(document.activeElement).toBe(button("紅色").element());
+  });
+
   test("of several at once, one step; a colour of the file's own stays as it is until another is chosen", async () => {
     const app = await open();
     await click("丙");

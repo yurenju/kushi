@@ -1070,6 +1070,9 @@ export const CanvasPane = (props: {
         onChoose={choose}
         onColor={color}
         onArrows={arrows}
+        onPressed={() => {
+          if (pane.current?.contains(document.activeElement) !== true) focusPane();
+        }}
       />
       <PointMenu
         at={menuAt}

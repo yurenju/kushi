@@ -2,7 +2,7 @@
  * What can be done with what is selected on a canvas (白板), listed once for
  * both places that offer it: the toolbar above it, and its context menu.
  */
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { type MouseEvent, type ReactNode, useLayoutEffect, useRef } from "react";
 import {
   type Arrows,
   arrowsIn,
@@ -203,11 +203,14 @@ const ArrowsIcon = ({ arrows }: { readonly arrows: Arrows }) => (
   </svg>
 );
 
+/** A press leaves the focus, and with it the keys, where it was on the canvas. */
+const keepFocus = (event: MouseEvent) => event.preventDefault();
+
 /** One of a few buttons of which one at most is chosen, said by its icon. */
 const ChoiceButton = (props: {
   readonly label: string;
   readonly chosen: boolean;
-  readonly onChoose: () => void;
+  readonly onChoose: (event: MouseEvent) => void;
   readonly children: ReactNode;
 }) => (
   <button
@@ -216,6 +219,7 @@ const ChoiceButton = (props: {
     aria-label={props.label}
     aria-pressed={props.chosen}
     title={props.label}
+    onMouseDown={keepFocus}
     onClick={props.onChoose}
   >
     {props.children}
@@ -233,8 +237,14 @@ export const CanvasToolbar = (props: {
   readonly onChoose: (action: CanvasAction) => void;
   readonly onColor: (color: CanvasColor | undefined) => void;
   readonly onArrows: (arrows: Arrows) => void;
+  /** The focus belongs on the canvas, where it is not there already: a button was pressed that is no way elsewhere. */
+  readonly onPressed: () => void;
 }) => {
   const { state, choices } = props;
+  /** With the keys the focus stays on the button, for the next one; `detail` counts the clicks of a pointer. */
+  const pressed = ({ detail }: MouseEvent) => {
+    if (detail > 0) props.onPressed();
+  };
   const actions = props.actions.filter(({ inMenuOnly }) => inMenuOnly !== true);
   const bar = useRef<HTMLDivElement>(null);
   const away = isDragging(state.gesture) || state.flight !== undefined;
@@ -273,7 +283,10 @@ export const CanvasToolbar = (props: {
               key={label}
               label={label}
               chosen={chosen}
-              onChoose={() => props.onColor(color)}
+              onChoose={(event) => {
+                props.onColor(color);
+                pressed(event);
+              }}
             >
               <span
                 className="canvas-swatch"
@@ -291,7 +304,10 @@ export const CanvasToolbar = (props: {
               key={label}
               label={label}
               chosen={chosen}
-              onChoose={() => props.onArrows(arrows)}
+              onChoose={(event) => {
+                props.onArrows(arrows);
+                pressed(event);
+              }}
             >
               <ArrowsIcon arrows={arrows} />
             </ChoiceButton>

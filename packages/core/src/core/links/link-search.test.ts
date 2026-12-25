@@ -183,7 +183,7 @@ describe("link suggestions", () => {
 
 describe("a search of what Kushi can open (the quick switcher)", () => {
   const searchNotes = (paths: readonly string[], query: string): string[] =>
-    createLinkSearch(vaultFilesOf(treeOf(paths)), { openableOnly: true })
+    createLinkSearch(vaultFilesOf(treeOf(paths)), { only: "openable" })
       .search(query)
       .map((suggestion) => suggestion.target.path);
 
@@ -199,7 +199,7 @@ describe("a search of what Kushi can open (the quick switcher)", () => {
     const openable = createLinkSearch(
       vaultFilesOf(treeOf(["散步.md", "散步.canvas", "散步.png"])),
       {
-        openableOnly: true,
+        only: "openable",
       },
     );
     expect(openable.search("散步").map(({ name }) => name.text)).toEqual(["散步", "散步.canvas"]);
@@ -228,12 +228,20 @@ describe("a search of what Kushi can open (the quick switcher)", () => {
   test("a longer query narrows what the shorter one found, still notes only", () => {
     const notes = createLinkSearch(
       vaultFilesOf(treeOf(["會議.png", "會議記錄.md", "會議記錄.png"])),
-      { openableOnly: true },
+      { only: "openable" },
     );
     const paths = (query: string) => notes.search(query).map((found) => found.target.path);
     expect(paths("會")).toEqual(["會議記錄.md"]);
     expect(paths("會議記")).toEqual(["會議記錄.md"]);
   });
+});
+
+test("a search of what Kushi cannot open lists only that", () => {
+  const paths = ["散步.md", "散步.canvas", "散步.png", "附件/散步.pdf", "河.png"];
+  const others = createLinkSearch(vaultFilesOf(treeOf(paths)), { only: "others" });
+  expect(others.search("散步").map(({ name }) => name.text)).toEqual(["散步.pdf", "散步.png"]);
+  expect(others.search("散步.p").map(({ name }) => name.text)).toEqual(["散步.pdf", "散步.png"]);
+  expect(others.search("canvas")).toEqual([]);
 });
 
 /** `text` with each of `ranges` in brackets, to read which characters matched. */

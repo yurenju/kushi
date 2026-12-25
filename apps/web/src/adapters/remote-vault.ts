@@ -2,7 +2,7 @@
 // minimum: whether its server can be reached now, how its sync stands, and
 // how much of it this device keeps (離線存取). The app asks for it by its
 // presence, never by the kind of adapter.
-import type { NoteFile, NotePath, Vault } from "@kushi/core/core/vault/index.ts";
+import type { FileVersion, NoteFile, NotePath, Vault } from "@kushi/core/core/vault/index.ts";
 import type { AsyncResult } from "@kushi/core/lib/result/index.ts";
 import type { VaultAdapter } from "@kushi/core/sync/capabilities.ts";
 import type { DiagnosticId, NOTE_SOURCES, VaultPlace } from "@kushi/core/sync/diagnostics/index.ts";
@@ -187,6 +187,25 @@ export interface RemoteStatus {
    * this vault did not give.
    */
   readonly noteFrom?: (file: NoteFile) => (typeof NOTE_SOURCES)[number] | undefined;
+  /**
+   * Whether links were rewritten, for a rename made elsewhere, in what was
+   * written here as `version` of the file at `path` (衝突時重做改寫連結): the
+   * file has them, and its writer does not until it reads the file again.
+   * They are made again on whatever it writes over that version meanwhile.
+   */
+  readonly rewroteLinks?: (path: NotePath, version: FileVersion) => boolean;
+  /**
+   * The writer of `version` has read the file since, those links included:
+   * they are not made again on what it writes. Gives the version it is to
+   * write over from now on.
+   */
+  readonly tookRewrites?: (path: NotePath, version: FileVersion) => FileVersion;
+  /**
+   * Calls `listener` with each move of a file or a folder made elsewhere, as
+   * the server tells of it (while the vault is watched), before the vault's
+   * watchers are told of what changed.
+   */
+  readonly watchMoves?: (listener: (from: NotePath, to: NotePath) => void) => Unsubscribe;
   /**
    * The same vault, with its capabilities, whose requests to the server are
    * told as part of the operation with this ID in the Diagnostic Log: what it

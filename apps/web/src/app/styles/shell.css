@@ -426,6 +426,17 @@ p.breadcrumb,
   color: var(--ink-meta);
 }
 
+/* The one of a few items that is chosen has a check before it, and all of them the room for one. */
+.menu-item[aria-checked]::before {
+  content: "";
+  display: inline-block;
+  inline-size: 2ch;
+}
+
+.menu-item[aria-checked="true"]::before {
+  content: "✓" / "";
+}
+
 /* Sets a group of items apart from the ones above. */
 .menu-separator {
   margin: var(--space-1) 0;

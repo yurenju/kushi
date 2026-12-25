@@ -1,15 +1,18 @@
 import { useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  type Canvas,
-  type Card,
-  openableUrl,
-  parseCanvas,
-  type View,
-} from "@kushi/core/core/canvas/index.ts";
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { type Card, openableUrl, type View } from "@kushi/core/core/canvas/index.ts";
 import {
   canOpen,
   nameOf,
+  type NoteFile,
   type NotePath,
   parseNotePath,
   type ReadNoteError,
@@ -17,7 +20,10 @@ import {
 } from "@kushi/core/core/vault/index.ts";
 import { match, unreachable } from "@kushi/core/lib/result/index.ts";
 import { failureOf, fileAt } from "@kushi/core/sync/diagnostics/index.ts";
-import { remoteOf } from "../../adapters/remote-vault.ts";
+import { sizeLabel } from "@kushi/core/sync/index.ts";
+import { isOffline, remoteOf } from "../../adapters/remote-vault.ts";
+import { useNotices } from "../notice/notices.ts";
+import { useCanvasesOnlyShown } from "../shell/touch-screen.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
 import type { Startup } from "../startup.ts";
 import { afterPaint } from "../vault/after-paint.ts";
@@ -28,25 +34,20 @@ import { openFile } from "../vault/open-file.ts";
 import { sizeFor, useRecorder } from "../vault/recording.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { useVault } from "../vault/vault-context.ts";
+import { useVaultListing } from "../vault/vault-listing.ts";
 import { CanvasPathContext } from "./canvas-card.tsx";
-import { isOffline } from "../../adapters/remote-vault.ts";
 import { FindFileContext, onReadAgain, useCanvasFiles } from "./canvas-files.ts";
 import { CanvasPane } from "./canvas-pane.tsx";
+import { type CanvasServices, type CanvasSession, openCanvasFile } from "./canvas-session.ts";
 import { canvasPlace, keepCanvasPlace } from "./canvas-places.ts";
 import "../styles/canvas.css";
 
 type Loaded =
   | { readonly _tag: "Loading" }
-  | { readonly _tag: "Opened"; readonly text: string; readonly canvas: Canvas }
+  | { readonly _tag: "Opened"; readonly session: CanvasSession }
   | { readonly _tag: "NotFound" }
   | { readonly _tag: "Unreadable"; readonly offline: boolean }
   | { readonly _tag: "NotACanvas" };
-
-const loadedFrom = (text: string): Loaded =>
-  match(parseCanvas(text), {
-    Ok: ({ value }): Loaded => ({ _tag: "Opened", text, canvas: value }),
-    Err: ({ error }) => match(error, { NotACanvas: (): Loaded => ({ _tag: "NotACanvas" }) }),
-  });
 
 /** What to show in place of a canvas whose file could not be read. */
 const loadedWithout = (error: ReadNoteError, offline: boolean): Loaded =>
@@ -56,33 +57,98 @@ const loadedWithout = (error: ReadNoteError, offline: boolean): Loaded =>
     VaultAccessFailed: () => ({ _tag: "Unreadable", offline }),
   });
 
+/** What opening a canvas needs of the open vault. */
+const useCanvasServices = (): CanvasServices => {
+  const vault = useVault();
+  const { autosaves, clock, openNotes } = useSaving();
+  const notices = useNotices();
+  const listing = useVaultListing();
+  const comingBack = useComingBack();
+  const recorder = useRecorder();
+  const router = useRouter();
+  return useMemo(
+    () => ({
+      vault,
+      autosaves,
+      clock,
+      notices,
+      comingBack,
+      recorder,
+      openNotes,
+      listing,
+      written: (at, version, modifiedAt = clock.now().getTime()) =>
+        listing.written(at, modifiedAt, version),
+      leave: () => void router.navigate({ to: "/" }),
+      open: (at) => void router.navigate({ to: "/n/$", params: { _splat: at } }),
+    }),
+    [vault, autosaves, clock, notices, comingBack, recorder, openNotes, listing, router],
+  );
+};
+
 /**
  * The canvas (白板) at `/n/<path>`, `raw` as the address writes it: read
- * once the notes being left are written, and again when the file may have
- * changed. It is only read, never written.
+ * once the files being left are written, then kept by its session
+ * (canvas-session.ts), which goes on when Kushi moves the file: only the
+ * address is another then.
  */
 export const CanvasPage = (props: { readonly raw: string; readonly startup: Startup }) => {
   const { raw, startup } = props;
   const named = useMemo(() => parseNotePath(raw), [raw]);
-  const vault = useVault();
-  const { autosaves } = useSaving();
+  const services = useCanvasServices();
+  const { vault, autosaves, recorder, comingBack } = services;
   const moves = useMoves();
   const router = useRouter();
-  const comingBack = useComingBack();
-  const recorder = useRecorder();
-  const [loaded, setLoaded] = useState<Loaded>({ _tag: "Loading" });
+  const [{ of, loaded }, setLoaded] = useState<{
+    readonly of: string;
+    readonly loaded: Loaded;
+  }>({ of: raw, loaded: { _tag: "Loading" } });
+  /** The session on screen, and whether it is to close once nothing takes it up again. */
+  const open = useRef<{ readonly session: CanvasSession; left: boolean } | undefined>(undefined);
 
   useEffect(() => {
+    /** Leaves the session, for the page's next address to take up within the same step, if it is where the file went. */
+    const leave = () => {
+      const { current } = open;
+      if (current === undefined) return;
+      current.left = true;
+      queueMicrotask(() => {
+        if (!current.left) return;
+        current.session.close();
+        if (open.current === current) open.current = undefined;
+      });
+    };
     startup.noteOpening(raw);
     if (named._tag === "Err") {
       startup.noteShown(false);
       return undefined;
     }
     const path = named.value;
+    const { current } = open;
+    if (current !== undefined && current.session.path() === path) {
+      current.left = false;
+      startup.noteShown(true);
+      return leave;
+    }
     let live = true;
     const operation = recorder.start("NoteOpened");
     let painted: (() => void) | undefined;
-    const open = async () => {
+    const show = (next: Loaded) => {
+      if (next._tag === "Opened") open.current = { session: next.session, left: false };
+      setLoaded({ of: raw, loaded: next });
+    };
+    /** Opens what was read; whether it is a canvas. */
+    const opened = (file: NoteFile): boolean =>
+      match(openCanvasFile(path, file, canvasPlace(vault.name, path), services), {
+        Ok: ({ value: session }) => {
+          show({ _tag: "Opened", session });
+          return true;
+        },
+        Err: () => {
+          show({ _tag: "NotACanvas" });
+          return false;
+        },
+      });
+    const begin = async () => {
       const read = await openFile(vault, autosaves, moves, path, operation);
       if (!live) return;
       if (read._tag === "Ok" && read.value.moved) {
@@ -94,13 +160,13 @@ export const CanvasPage = (props: { readonly raw: string; readonly startup: Star
       if (read._tag === "Err") {
         operation.end({ outcome: "failed", path: fileAt(path), ...failureOf(read.error) });
         startup.noteShown(false);
-        setLoaded(loadedWithout(read.error, isOffline(vault)));
+        show(loadedWithout(read.error, isOffline(vault)));
         return;
       }
       const { file } = read.value;
       const status = remoteOf(vault);
       operation.step("render");
-      setLoaded(loadedFrom(file.text));
+      opened(file);
       startup.noteShown(true);
       painted = afterPaint(() =>
         operation.end({
@@ -110,26 +176,21 @@ export const CanvasPage = (props: { readonly raw: string; readonly startup: Star
         }),
       );
     };
-    const opening = open();
-    /** How many times it was read again, and which of them is on screen: an answer older than that comes too late. */
+    const beginning = begin();
+    // Until it opened, it may yet: once it did, its session looks after its file.
     let asked = 0;
     let shown = 0;
     const forget = onReadAgain(vault, comingBack, async () => {
-      await opening;
+      await beginning;
+      if (!live || open.current !== undefined) return;
       asked += 1;
       const turn = asked;
       const read = await vault.readNote(path);
-      if (!live || turn < shown) return;
-      // What is on screen stays while it cannot be read, as offline.
+      if (!live || open.current !== undefined || turn < shown) return;
       if (read._tag === "Err" && read.error._tag === "VaultAccessFailed") return;
       shown = turn;
-      setLoaded((last) =>
-        match(read, {
-          Ok: ({ value: { text } }) =>
-            last._tag === "Opened" && last.text === text ? last : loadedFrom(text),
-          Err: ({ error }) => loadedWithout(error, isOffline(vault)),
-        }),
-      );
+      if (read._tag === "Ok") opened(read.value);
+      else show(loadedWithout(read.error, isOffline(vault)));
     });
     return () => {
       live = false;
@@ -137,15 +198,19 @@ export const CanvasPage = (props: { readonly raw: string; readonly startup: Star
       painted?.();
       // Only when it was not there yet: an operation ends once.
       operation.end({ outcome: "left", path: fileAt(path) });
+      leave();
     };
-  }, [vault, autosaves, moves, router, comingBack, recorder, startup, raw, named]);
+  }, [vault, autosaves, moves, router, comingBack, recorder, startup, services, raw, named]);
 
   if (named._tag === "Err") return <NotThere path={raw}>找不到白板</NotThere>;
+  // The one of the address before, unless the file moved to this one.
+  const isThis = of === raw || (loaded._tag === "Opened" && loaded.session.path() === named.value);
+  if (!isThis) return null;
   switch (loaded._tag) {
     case "Loading":
       return null;
     case "Opened":
-      return <OpenCanvas path={named.value} canvas={loaded.canvas} />;
+      return <OpenedCanvas path={named.value} raw={raw} session={loaded.session} />;
     case "NotFound":
       return <NotThere path={raw}>找不到白板</NotThere>;
     case "Unreadable":
@@ -155,47 +220,80 @@ export const CanvasPage = (props: { readonly raw: string; readonly startup: Star
         </NoNote>
       );
     case "NotACanvas":
-      return (
-        <NoNote more="檔案可能壞了，或是用 Kushi 還不認得的格式存的。Kushi 沒有改動這個檔案。">
-          讀不懂這個白板。
-        </NoNote>
-      );
+      return <NotACanvas />;
     default:
       return unreachable(loaded);
   }
 };
 
-const OpenCanvas = (props: { readonly path: NotePath; readonly canvas: Canvas }) => {
-  const { path } = props;
+const NotACanvas = () => (
+  <NoNote more="檔案可能壞了，或是用 Kushi 還不認得的格式存的。Kushi 沒有改動這個檔案。">
+    讀不懂這個白板。
+  </NoNote>
+);
+
+const OpenedCanvas = (props: {
+  readonly path: NotePath;
+  readonly raw: string;
+  readonly session: CanvasSession;
+}) => {
+  const { path, raw, session } = props;
+  const { shows, over } = useSyncExternalStore(session.subscribe, session.status);
+  const onlyLooks = useCanvasesOnlyShown();
+  // Before the first press.
+  useLayoutEffect(() => session.editable(!onlyLooks), [session, onlyLooks]);
+  switch (shows) {
+    case "canvas":
+      return <CanvasOnPage path={path} session={session} over={onlyLooks ? undefined : over} />;
+    case "gone":
+      return <NotThere path={raw}>找不到白板</NotThere>;
+    case "unreadable":
+      return <NotACanvas />;
+    default:
+      return unreachable(shows);
+  }
+};
+
+const CanvasOnPage = (props: {
+  readonly path: NotePath;
+  readonly session: CanvasSession;
+  /** The size limit its file is over, to say why it cannot be edited. */
+  readonly over: number | undefined;
+}) => {
+  const { path, session, over } = props;
   const vault = useVault();
   const router = useRouter();
   const heading = useHeadingFocus<HTMLHeadingElement>();
   const find = useCanvasFiles();
   const [name] = splitExtension(nameOf(path));
-  const place = useMemo(() => canvasPlace(vault.name, path), [vault, path]);
   const onView = useCallback(
     (view: View) => keepCanvasPlace(vault.name, path, view),
     [vault, path],
   );
 
-  const open = (card: Card) => {
+  const goToFile = useCallback(
+    (to: NotePath) => void router.navigate({ to: "/n/$", params: { _splat: to } }),
+    [router],
+  );
+  /** How to open what a card shows; undefined where Kushi cannot. */
+  const opens = (card: Card): (() => void) | undefined => {
     switch (card.kind) {
       case "text":
-        return;
+        return undefined;
       case "link": {
         // The file may come from anyone: nothing but a web page is opened, and it learns nothing of Kushi.
         const url = openableUrl(card.url);
-        if (url !== undefined) window.open(url, "_blank", "noopener,noreferrer");
-        return;
+        return url === undefined
+          ? undefined
+          : () => void window.open(url, "_blank", "noopener,noreferrer");
       }
       case "file": {
         const file = find(card.file);
-        if (file === "missing" || file === "unknown" || !canOpen(file)) return;
-        void router.navigate({ to: "/n/$", params: { _splat: file } });
-        return;
+        if (file === "missing" || file === "unknown" || !canOpen(file)) return undefined;
+        return () => goToFile(file);
       }
       default:
-        unreachable(card);
+        return unreachable(card);
     }
   };
 
@@ -208,13 +306,18 @@ const OpenCanvas = (props: { readonly path: NotePath; readonly canvas: Canvas })
         <CanvasPathContext value={path}>
           <CanvasPane
             name={name}
-            canvas={props.canvas}
-            place={place}
+            session={session}
             onView={onView}
-            onOpen={open}
+            opens={opens}
+            openFile={goToFile}
           />
         </CanvasPathContext>
       </FindFileContext>
+      {over !== undefined && (
+        <p className="canvas-read-only" role="note">
+          {`這個白板超過 ${sizeLabel(over)} 的上限，只能看，不能編輯。`}
+        </p>
+      )}
     </div>
   );
 };

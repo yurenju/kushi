@@ -15,6 +15,14 @@ Kushi 的編輯器是自己寫的（[ADR 0002](../adr/0002-write-our-own-editor.
 - 組字中的文字不觸發 Markdown 的即時轉換，例如清單符號、標題。轉換等組字結束、文字確定後再判斷。
 - 空行比有字的行矮。在空行上組字時，緩衝區一有字，那一行就用有字的高度，不等送出（`showComposedText`）。只在行的元素上加屬性，不動裡面的文字，不然會打斷組字。
 
+## 白板裡的編輯器
+
+文字卡片的編輯器在白板的平面裡，和卡片一起用 `transform` 縮放（`app/canvas/card-writing.ts`）。文字的排版、點擊、選取、上下鍵和瀏覽器自己的游標（輸入法的候選視窗跟著它）都照 `transform` 走，50%、100%、150% 實測沒有位移。改用 CSS `zoom` 蓋在上面的話，字距會跟著比例變，開始編輯時文字會跳 1px 左右，所以不用。
+
+- **座標有兩種**：`getBoundingClientRect` 是視窗的像素，`getComputedStyle`、`scrollTop`、樣式裡的長度是編輯器自己的。混用時要乘除 `EditorOptions.plane` 的 `scale()`。改到自己畫的東西（游標、連結建議、程式碼區塊的捲動）時，`editor.scaled.test.ts` 要過。
+- 白板移動時沒有 `scroll` 事件：浮在文字旁邊的東西由 `EditorView.moved()` 重新放。
+- 編輯器要拿掉之前先呼叫 `endComposition()`，組到一半的字才會留著；拿掉或換掉正在組字的編輯器會打斷輸入法，所以外面的改動等組字結束才套用（`CardWriting.composed`）。
+
 ## 錄製與重播
 
 CDP 的 `Input.imeSetComposition` 只能模擬一般的組字，模擬不出各平台輸入法真實的事件順序。所以用兩種方法測試：

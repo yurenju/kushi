@@ -3,9 +3,12 @@
 // in-memory server and the Worker both plan with these, and a client that
 // redoes a rewrite on a note it has not sent yet plans the same way from the
 // change log, so all three rewrite alike.
+import { namesUnreadably } from "../core/canvas/index.ts";
 import { filesAfterMoves, vaultFilesOfPaths } from "../core/links/index.ts";
 import { isNote, isWithin, movedAlong, type NotePath } from "../core/vault/index.ts";
-import { linkNameOf, type MovePlan } from "../editor/core/index.ts";
+import { linkNameOf, type MovePlan, type NoteRewrite, rewriteLinks } from "../editor/core/index.ts";
+import { decodeUtf8 } from "../lib/utf8/index.ts";
+import type { SizeLimits } from "./limits.ts";
 
 /**
  * The plan for moving the file or folder at `from` to `to` in a vault
@@ -34,3 +37,67 @@ export const namesAMoveChanges = (plan: MovePlan): Set<string> =>
 
 /** The notes that move in `plan`, by their path before the move. */
 export const notesMovedBy = (plan: MovePlan): NotePath[] => [...plan.moves.keys()].filter(isNote);
+
+/**
+ * How many bytes of canvases (白板) not kept as text (`isKeptAsText`) one
+ * move reads to rewrite them, 3 MB in all: the vault's object holds them in
+ * its memory, and what they become. Drawn by hand none is near that large.
+ */
+const largeCanvasLimit = (limits: SizeLimits): number => limits.note * 2;
+
+/**
+ * Tells which of the canvases not kept as text a move reads, asked for each
+ * in the order of `byPath`, once for the same content: whether one of `size`
+ * bytes still fits beside those before it (`largeCanvasLimit`). A move
+ * cannot rewrite one that does not.
+ */
+export const roomForCanvases = (limits: SizeLimits): ((size: number) => boolean) => {
+  let left = largeCanvasLimit(limits);
+  return (size) => {
+    if (size > left) return false;
+    left -= size;
+    return true;
+  };
+};
+
+/** Orders files by path, the same on every server. */
+export const byPath = (one: { readonly path: string }, other: { readonly path: string }): number =>
+  one.path < other.path ? -1 : Number(one.path > other.path);
+
+/**
+ * A canvas as a move finds it: its text; its bytes, when they are not UTF-8;
+ * or neither, when they cannot be had or are too large.
+ */
+export type CanvasToCheck = {
+  readonly path: NotePath;
+  readonly content: string | Uint8Array | undefined;
+};
+
+/** `content`, a canvas's bytes, for `rewriteCanvases`. */
+export const canvasContent = (content: Uint8Array<ArrayBuffer>): string | Uint8Array => {
+  const text = decodeUtf8(content);
+  return text._tag === "Ok" ? text.value : content;
+};
+
+/**
+ * The canvases of `canvases` that show a file `plan` moves, rewritten to show
+ * it where it goes; and those that may show one but cannot be rewritten, at
+ * their paths after the move. Each is looked at as it is asked for, so they
+ * need not be in memory together.
+ */
+export const rewriteCanvases = (
+  plan: MovePlan,
+  canvases: Iterable<CanvasToCheck>,
+): { readonly rewrites: NoteRewrite[]; readonly notRewritten: NotePath[] } => {
+  const rewrites: NoteRewrite[] = [];
+  const notRewritten: NotePath[] = [];
+  for (const { path, content } of canvases) {
+    const rewritten =
+      typeof content === "string" ? rewriteLinks(plan, [{ path, text: content }]) : [];
+    rewrites.push(...rewritten);
+    if (rewritten.length > 0) continue;
+    if (content === undefined || namesUnreadably(content, plan))
+      notRewritten.push(plan.moves.get(path) ?? path);
+  }
+  return { rewrites, notRewritten };
+};

@@ -1,8 +1,15 @@
 /** What the browser says of the pointer, the wheel and the keys over a canvas (白板), as the state machine is told of it. */
-import { type KeyboardEvent, useEffect, useEffectEvent } from "react";
-import type { CanvasKey, HeldKeys, Point } from "@kushi/core/core/canvas/index.ts";
+import { type KeyboardEvent, type PointerEvent, useEffect, useEffectEvent } from "react";
+import type {
+  Box,
+  CanvasKey,
+  EditingKey,
+  HeldKeys,
+  Point,
+  ResizingKey,
+} from "@kushi/core/core/canvas/index.ts";
 import { type CommandName, holdsCommandKey } from "@kushi/core/core/keyboard/index.ts";
-import { isShortcut, platform } from "../../editor/view/index.ts";
+import { boxLineAt, isShortcut, platform } from "../../editor/view/index.ts";
 import type { CanvasStore } from "./canvas-store.ts";
 
 /** The keys that move, choose and scroll, by `KeyboardEvent.key`; the zooming ones are registered shortcuts. */
@@ -18,6 +25,16 @@ const KEYS: Readonly<Partial<Record<string, CanvasKey>>> = {
   Escape: "escape",
   Enter: "open",
   " ": "select",
+};
+
+const ARROWS: ReadonlySet<CanvasKey> = new Set(["up", "down", "left", "right"]);
+
+/** What the arrows do with the command key and Shift held: they move the right side, or the bottom. */
+const RESIZING: Readonly<Partial<Record<string, ResizingKey>>> = {
+  ArrowRight: "wider",
+  ArrowLeft: "narrower",
+  ArrowDown: "taller",
+  ArrowUp: "shorter",
 };
 
 const ZOOM_COMMANDS = [
@@ -39,12 +56,27 @@ export const heldIn = (event: Modified): HeldKeys => ({
   alt: event.altKey,
 });
 
-export const keyOf = (event: KeyboardEvent): CanvasKey | undefined => {
+/** The command key and Shift, and nothing else. */
+const holdsCommandShift = (event: Modified): boolean =>
+  holdsCommandKey(event, platform()) &&
+  event.metaKey !== event.ctrlKey &&
+  event.shiftKey &&
+  !event.altKey;
+
+/** The key `event` is on the canvas; `gesturing`, while a gesture goes on. */
+export const keyOf = (event: KeyboardEvent, gesturing: boolean): CanvasKey | undefined => {
+  // It calls off a gesture whatever is held: Shift is, all through selecting an area.
+  if (gesturing && event.key === "Escape") return "escape";
   for (const [command, key] of ZOOM_COMMANDS) {
     if (isShortcut(command, event.nativeEvent)) return key;
   }
-  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return undefined;
-  return KEYS[event.key];
+  if (holdsCommandShift(event)) return RESIZING[event.key];
+  if (event.metaKey || event.ctrlKey || event.altKey) return undefined;
+  const key = KEYS[event.key];
+  // Shift adds to what is selected, as with a click.
+  if (event.shiftKey && key === "open") return "toggle";
+  // With Shift an arrow moves what is selected further.
+  return event.shiftKey && (key === undefined || !ARROWS.has(key)) ? undefined : key;
 };
 
 /**
@@ -57,17 +89,107 @@ export const startsGesture = (event: Modified & { readonly button: number }): bo
 /** Whether the main button, or the finger, is down in `buttons` (`PointerEvent.buttons`). */
 export const isPressed = ({ buttons }: { readonly buttons: number }): boolean => buttons % 2 === 1;
 
-/** The id of the card or the group `target` is in, if it is in one. */
+/** Whether a move of the pointer says the main button was let go: so it does while another one stays down. */
+export const isLetGo = (event: { readonly button: number; readonly buttons: number }): boolean =>
+  event.button === 0 && event.buttons !== 0 && !isPressed(event);
+
+/** Whether a press is on the scrollbar of a card's content, which is the browser's to follow. */
+export const onScrollbar = ({ target, nativeEvent }: PointerEvent): boolean =>
+  target instanceof HTMLElement &&
+  target.matches(".canvas-card-body") &&
+  nativeEvent.offsetX >= target.clientWidth;
+
+const EDITING_COMMANDS = [
+  ["undo", "undo"],
+  ["redo", "redo"],
+  ["selectAll", "selectAll"],
+  ["removeFromCanvas", "remove"],
+] as const satisfies readonly (readonly [CommandName, EditingKey])[];
+
+/** What has keys of its own: what is typed in, menus and dialogs. */
+const KEEPS_KEYS =
+  'input, textarea, select, dialog, [role="menu"], [contenteditable]:not([contenteditable="false"])';
+
+/** Whether what is done at `target` is for the canvas on `page`: on it, or while nothing on the whole page has the focus. */
+export const isForCanvas = (target: EventTarget | null, page: Element | null): boolean =>
+  target instanceof Element &&
+  (target === document.body || page?.contains(target) === true) &&
+  target.closest(KEEPS_KEYS) === null;
+
+/**
+ * Calls `onKey` for the shortcuts that edit the canvas on `page`, whatever
+ * of it has the focus or while nothing on the whole page has: what is
+ * typed in keeps its own. `onKey` returns whether it did anything with it.
+ */
+export const useEditingKeys = (
+  page: Element | null,
+  onKey: (key: EditingKey, event: KeyboardEvent["nativeEvent"]) => boolean,
+): void => {
+  const onKeyDown = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    if (event.defaultPrevented || !isForCanvas(event.target, page)) return;
+    const found = EDITING_COMMANDS.find(([command]) => isShortcut(command, event));
+    if (found !== undefined && onKey(found[1], event)) event.preventDefault();
+  });
+  useEffect(() => {
+    if (page === null) return undefined;
+    const listener = (event: globalThis.KeyboardEvent) => onKeyDown(event);
+    document.addEventListener("keydown", listener);
+    return () => document.removeEventListener("keydown", listener);
+  }, [page]);
+};
+
+/** The keys that go to the card, the group or the edge with the focus; all others go to a card only. */
+export const isForNode = (key: CanvasKey): boolean =>
+  key === "select" || key === "toggle" || key === "open";
+
+export const isResizing = (key: CanvasKey): key is ResizingKey =>
+  Object.values(RESIZING).some((each) => each === key);
+
+/** The id of the card, the group or the edge `target` is in, or the text of which is written in it. */
 export const nodeOf = (target: EventTarget | null): string | undefined => {
   const node =
-    target instanceof Element ? target.closest<HTMLElement>("[data-card], [data-group]") : null;
-  return node?.dataset["card"] ?? node?.dataset["group"];
+    target instanceof Element
+      ? target.closest<HTMLElement | SVGElement>(
+          "[data-card], [data-group], [data-edge], [data-labels]",
+        )
+      : null;
+  const { card, group, edge, labels } = node?.dataset ?? {};
+  return card ?? group ?? edge ?? labels;
+};
+
+/** The edge whose text, or the group whose name, `target` is. */
+export const namedAt = (target: EventTarget | null): string | undefined => {
+  const label =
+    target instanceof Element
+      ? target.closest<HTMLElement>("[data-label-of], [data-name-of]")
+      : null;
+  return label?.dataset["labelOf"] ?? label?.dataset["nameOf"];
 };
 
 /** The id of the card `target` is in, if it is in one. */
 export const cardOf = (target: EventTarget | null): string | undefined => {
   const card = target instanceof Element ? target.closest<HTMLElement>("[data-card]") : null;
   return card?.dataset["card"];
+};
+
+/** Whether `target` is in the card `id`. */
+export const isIn = (target: EventTarget | null, id: string | undefined): boolean =>
+  id !== undefined && cardOf(target) === id;
+
+/** Whether `target` is what the text of an edge or the name of a group is written in with. */
+export const isInLabelBox = (target: EventTarget | null): boolean =>
+  target instanceof Element && target.closest("[data-labels]") !== null;
+
+/** Whether `target` is what is written in with. */
+export const isInEditor = (target: EventTarget | null): boolean =>
+  isInLabelBox(target) ||
+  (target instanceof Element && target.closest(".canvas-card-editor") !== null);
+
+/** The box `target` is in a text card, which the styles let be pressed. */
+export const boxAt = (target: EventTarget | null): Box | undefined => {
+  const line = boxLineAt(target);
+  const card = cardOf(target);
+  return line === undefined || card === undefined ? undefined : { card, line };
 };
 
 /** The card `target` is in when its content is larger than it, and how far that is scrolled. */

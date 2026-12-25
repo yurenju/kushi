@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { cardAt } from "./on-canvas.ts";
-import { nextNode, nodesIn, nodesShown, parseCanvas } from "./index.ts";
+import { nodesIn, nodesShown, parseCanvas } from "./index.ts";
 
 const parsed = parseCanvas(
   JSON.stringify({
@@ -35,20 +35,4 @@ test("what is shown is what is in the area, and what is kept wherever it is, in 
   const ids = (keep: readonly string[]) => nodesShown(canvas, area, keep).map(({ id }) => id);
   expect(ids([])).toEqual([]);
   expect(ids(["far", "below", "not there"])).toEqual(["below", "far"]);
-});
-
-test("the keyboard starts at the first in sight, or the first of all, and goes in the file's order", () => {
-  const near = { x: 140, y: 140, width: 5, height: 5 };
-  const nowhere = { x: 1000, y: 1000, width: 10, height: 10 };
-  const next = (from: string | undefined, step: 1 | -1, area = near) =>
-    nextNode(canvas, area, from, step)?.id;
-  expect(next(undefined, 1)).toBe("group");
-  expect(next(undefined, 1, { ...near, x: -899, y: -899 })).toBe("far");
-  expect(next(undefined, 1, nowhere)).toBe("group");
-  expect(next("group", 1, nowhere)).toBe("below");
-  expect(next("below", -1)).toBe("group");
-  // Out of the canvas again.
-  expect(next("far", 1)).toBeUndefined();
-  expect(next("group", -1)).toBeUndefined();
-  expect(next(undefined, -1)).toBeUndefined();
 });

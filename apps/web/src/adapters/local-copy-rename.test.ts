@@ -156,7 +156,9 @@ describe("renaming in a Local Copy", () => {
     const { vault, rename } = await openSynced(folder, server);
     time = 2000;
 
-    expect(await rename("日記/散步.md", "日記/走路.md")).toEqual(ok({ rewritten: ["a.md"] }));
+    expect(await rename("日記/散步.md", "日記/走路.md")).toEqual(
+      ok({ rewritten: ["a.md"], notRewritten: [] }),
+    );
 
     const after = { "a.md": "見 [[走路]]\n", "日記/走路.md": "# 散步\n" };
     expect(await textsIn(folder)).toEqual(after);
@@ -257,6 +259,40 @@ describe("renaming in a Local Copy", () => {
     return undefined;
   });
 
+  test("the canvases that show what moved follow, here and on the server alike, and one not sent yet goes first", async () => {
+    const board = (file: string, more = "") =>
+      `{"nodes":[ {"id":"n","type":"file","file":"${file}"${more}} ]}\r\n`;
+    const broken = '{"nodes":[{"file":"x/圖.png"';
+    const server = createMemoryServerVault({
+      files: {
+        "x/圖.png": "圖",
+        "x/一.canvas": board("x/圖.png"),
+        "二.canvas": board("x/圖.png"),
+        "壞.canvas": broken,
+      },
+    });
+    const folder = await newFolder();
+    const { vault, rename } = await openSynced(folder, server);
+    const { version } = await readNote(vault, "二.canvas");
+    const typed = board("x/圖.png", ',"x":2.0');
+    expect((await vault.writeNote(notePath("二.canvas"), typed, version))._tag).toBe("Ok");
+
+    const moved = await rename("x", "y");
+
+    if (moved._tag === "Err") return panic("not renamed", moved.error);
+    expect([...moved.value.rewritten].toSorted()).toEqual(["y/一.canvas", "二.canvas"]);
+    expect(moved.value.notRewritten).toEqual(["壞.canvas"]);
+    const after = {
+      "y/圖.png": "圖",
+      "y/一.canvas": board("y/圖.png"),
+      "二.canvas": board("y/圖.png", ',"x":2.0'),
+      "壞.canvas": broken,
+    };
+    expect(await textsOn(server)).toEqual(after);
+    expect(await textsIn(folder)).toEqual(after);
+    return undefined;
+  });
+
   test("a name changed only in case is renamed too", async () => {
     const server = createMemoryServerVault({ files: { "note.md": "甲", "dir/b.md": "乙" } });
     const folder = await newFolder();
@@ -305,6 +341,23 @@ describe("a note open while it is renamed, or what it links to is", () => {
 
     expect(written._tag).toBe("Ok");
     expect((await textsIn(folder))["y/a.md"]).toBe("再見 [[./c]]\n");
+  });
+
+  test("a canvas read before what it shows was renamed is saved with the new path, and nothing is kept twice", async () => {
+    const board = (file: string, x: number) =>
+      `{"nodes":[{"id":"n","type":"file","file":"${file}","x":${x}}]}`;
+    const server = createMemoryServerVault({
+      files: { "b.md": "乙", "板.canvas": board("b.md", 1) },
+    });
+    const folder = await newFolder();
+    const { vault, rename } = await openSynced(folder, server);
+    const { version } = await readNote(vault, "板.canvas");
+
+    expect((await rename("b.md", "c.md"))._tag).toBe("Ok");
+    const written = await vault.writeNote(notePath("板.canvas"), board("b.md", 2), version);
+
+    expect(written._tag).toBe("Ok");
+    expect(await textsIn(folder)).toEqual({ "c.md": "乙", "板.canvas": board("c.md", 2) });
   });
 
   test("changed by another program since, both are kept as usual", async () => {

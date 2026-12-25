@@ -27,13 +27,24 @@ export const openWithPhone = async (
     <A extends unknown[], T>(call: (...args: A) => Promise<T>) =>
     async (...args: A) =>
       reachable ? call(...args) : err(new ServerUnreachable("offline"));
+  /** What the app asked the server to read and to write, by path. */
+  const [reads, writes]: [NotePath[], NotePath[]] = [[], []];
   const server: ServerVault = {
     ...memory,
     list: guarded(memory.list),
     changesSince: guarded(memory.changesSince),
-    read: guarded(memory.read),
-    readMany: guarded(memory.readMany),
-    write: guarded(memory.write),
+    read: guarded((file) => {
+      reads.push(file);
+      return memory.read(file);
+    }),
+    readMany: guarded((paths) => {
+      reads.push(...paths);
+      return memory.readMany(paths);
+    }),
+    write: guarded((file, ...more) => {
+      writes.push(file);
+      return memory.write(file, ...more);
+    }),
     create: guarded(memory.create),
     report: guarded(memory.report),
   };
@@ -73,6 +84,11 @@ export const openWithPhone = async (
       : phone.write(file, bytes, there.version));
     if (written._tag === "Err") panic("the other device did not write", written.error);
   };
+  /** The other device renames the file or the folder at `from`, the server rewriting what names it. */
+  const renameThere = async (from: NotePath, to: NotePath) => {
+    const moved = await phone.move(from, to, { links: "rewrite" });
+    if (moved._tag === "Err") panic("the other device did not rename", moved.error);
+  };
   const filesOnServer = async () => {
     const listing = await phone.list();
     return listing._tag === "Ok"
@@ -88,7 +104,10 @@ export const openWithPhone = async (
     router,
     onServer,
     changeThere,
+    renameThere,
     filesOnServer,
+    reads,
+    writes,
     goOffline: () => setReachable(false),
     comeBack: () => setReachable(true),
   };

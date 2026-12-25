@@ -4,8 +4,10 @@ import {
   createContext,
   memo,
   type ReactNode,
+  useCallback,
   useContext,
   useLayoutEffect,
+  useRef,
   useState,
 } from "react";
 import {
@@ -30,10 +32,19 @@ import type { NoteOutcome } from "../vault/note-reads.ts";
 import { type CardContent, type FoundFile, useFindFile } from "./canvas-files.ts";
 import { useNoteOutcome, useRestedOn, useRestsOn } from "./canvas-reads.ts";
 import { CardText } from "./card-text.tsx";
+import type { CardEditorServices, CardWriting } from "./card-writing.ts";
 import { usePicture } from "./picture.ts";
 
 /** The path of the canvas on screen. */
 export const CanvasPathContext = createContext<NotePath | undefined>(undefined);
+
+/** Writing in the text cards of the canvas on screen, and what their editor uses. */
+export const CardWritingContext = createContext<
+  { readonly writing: CardWriting; readonly services: CardEditorServices } | undefined
+>(undefined);
+
+const useCardWriting = () =>
+  useContext(CardWritingContext) ?? panic("a text card outside a canvas pane");
 
 /** What has no colour of its own takes the one the styles give it. */
 export const colorStyle = (color: CanvasColor | undefined): CSSProperties =>
@@ -63,6 +74,7 @@ type OnContent = (content: CardContent) => void;
 
 type ContentProps<Shown extends Card> = {
   readonly card: Shown;
+  /** Whether all of it is to be drawn, for it to be scrolled. */
   readonly selected: boolean;
   readonly onContent: OnContent;
 };
@@ -75,9 +87,13 @@ const useTold = (content: CardContent, onContent: OnContent) => {
 /** A text as a note shows it, not to be edited; what it embeds is found from the canvas. */
 const TextContent = ({ card, selected, onContent }: ContentProps<TextCard>) => {
   const [drawn, setDrawn] = useState(false);
+  const { writing } = useCardWriting();
+  const { id } = card;
+  const leftAt = useCallback(() => writing.leftAt(id), [writing, id]);
   useTold(drawn ? "shown" : "loading", onContent);
   return (
     <CardText
+      leftAt={leftAt}
       text={card.text}
       path={useContext(CanvasPathContext) ?? panic("a card outside a canvas")}
       height={card.rect.height}
@@ -87,6 +103,20 @@ const TextContent = ({ card, selected, onContent }: ContentProps<TextCard>) => {
     />
   );
 };
+
+/** Kushi's editor in the card `card`; what is typed goes to the state machine, not through here. */
+const CardEditor = memo(
+  ({ card, onContent }: { readonly card: string; readonly onContent: OnContent }) => {
+    const { writing, services } = useCardWriting();
+    const host = useRef<HTMLDivElement>(null);
+    useTold("shown", onContent);
+    useLayoutEffect(
+      () => (host.current === null ? undefined : writing.mount(host.current, card, services)),
+      [writing, services, card],
+    );
+    return <div ref={host} className="canvas-card-editor" />;
+  },
+);
 
 /** An address, only written: nothing is asked of the site it names. */
 const LinkContent = ({ card, onContent }: ContentProps<LinkCard>) => {
@@ -200,22 +230,41 @@ const FileContent = (props: ContentProps<FileCard>) => {
   );
 };
 
-const Content = ({ card, ...more }: ContentProps<Card>): ReactNode => {
-  switch (card.kind) {
+/** Whether two cards show the same in the same height, wherever they lie: what is moved is not drawn anew. */
+const showSame = (a: Card, b: Card): boolean => {
+  if (a === b) return true;
+  if (a.id !== b.id || a.rect.height !== b.rect.height) return false;
+  switch (a.kind) {
     case "text":
-      return <TextContent card={card} {...more} />;
+      return b.kind === "text" && a.text === b.text;
     case "link":
-      return <LinkContent card={card} {...more} />;
+      return b.kind === "link" && a.url === b.url;
     case "file":
-      return isImagePath(card.file) ? (
-        <ImageContent card={card} {...more} />
-      ) : (
-        <FileContent card={card} {...more} />
-      );
+      return b.kind === "file" && a.file === b.file && a.subpath === b.subpath;
     default:
-      return unreachable(card);
+      return unreachable(a);
   }
 };
+
+const Content = memo(
+  ({ card, ...more }: ContentProps<Card>): ReactNode => {
+    switch (card.kind) {
+      case "text":
+        return <TextContent card={card} {...more} />;
+      case "link":
+        return <LinkContent card={card} {...more} />;
+      case "file":
+        return isImagePath(card.file) ? (
+          <ImageContent card={card} {...more} />
+        ) : (
+          <FileContent card={card} {...more} />
+        );
+      default:
+        return unreachable(card);
+    }
+  },
+  (a, b) => a.selected === b.selected && a.onContent === b.onContent && showSame(a.card, b.card),
+);
 
 /**
  * A card: its frame, which says what it is and is called to a screen reader,
@@ -227,9 +276,15 @@ export const CardView = memo(
   (props: {
     readonly card: Card;
     readonly selected: boolean;
+    /** Whether its content scrolls: it alone is selected. */
+    readonly scrolls: boolean;
+    readonly dragged: boolean;
+    /** Whether it is being written in: then its content is an editor, at every level of detail. */
+    readonly written: boolean;
     readonly detail: DetailLevel;
   }): ReactNode => {
-    const { card, selected, detail } = props;
+    const { card, selected, scrolls, dragged, written } = props;
+    const detail = written ? "content" : props.detail;
     const [content, setContent] = useState<CardContent>("unread");
     return (
       <article
@@ -246,12 +301,19 @@ export const CardView = memo(
         data-card={card.id}
         data-kind={card.kind}
         data-selected={selected}
+        data-scrolls={scrolls}
+        data-dragged={dragged}
+        data-written={written}
         data-content={detail === "content" ? content : "named"}
         data-colored={card.color !== undefined}
       >
         {detail === "content" && (
           <div className="canvas-card-body">
-            <Content card={card} selected={selected} onContent={setContent} />
+            {written ? (
+              <CardEditor card={card.id} onContent={setContent} />
+            ) : (
+              <Content card={card} selected={scrolls} onContent={setContent} />
+            )}
           </div>
         )}
         {detail === "names" && (
@@ -323,42 +385,72 @@ const Background = (props: {
 
 /** `label`: whether it says its name itself, rather than `GroupNames` over the blocks. */
 export const GroupView = memo(
-  ({ group, label }: { readonly group: Group; readonly label: boolean }) => (
+  ({
+    group,
+    selected,
+    dragged,
+    label,
+    written,
+  }: {
+    readonly group: Group;
+    readonly selected: boolean;
+    readonly dragged: boolean;
+    readonly label: boolean;
+    /** Whether its name is being written. */
+    readonly written: boolean;
+  }) => (
     <section
       className="canvas-group"
       style={{ ...placeStyle(group.rect), ...colorStyle(group.color) }}
       role="group"
       tabIndex={-1}
       aria-label={group.label === "" ? "沒有名稱的群組" : group.label}
+      aria-description={selected ? "已選取" : undefined}
       data-group={group.id}
+      data-colored={group.color !== undefined}
+      data-selected={selected}
+      data-dragged={dragged}
     >
       {group.background !== undefined && (
         <Background group={group.id} file={group.background.file} style={group.background.style} />
       )}
-      {label && group.label !== "" && <p className="canvas-group-label">{group.label}</p>}
+      {label && group.label !== "" && (
+        <p className="canvas-group-label" data-name-of={group.id} data-covered={written}>
+          {group.label}
+        </p>
+      )}
     </section>
   ),
 );
 
 /** The names of the groups among `nodes` over the blocks of their cards, in the middle of each; the groups themselves say them. */
-export const GroupNames = memo(({ nodes }: { readonly nodes: readonly CanvasNode[] }) =>
-  nodes.map(
-    (node) =>
-      node.kind === "group" &&
-      node.label !== "" && (
-        <p
-          key={node.id}
-          className="canvas-group-name"
-          style={{
-            left: node.rect.x + node.rect.width / 2,
-            top: node.rect.y + node.rect.height / 2,
-            ...colorStyle(node.color),
-          }}
-          aria-hidden="true"
-          data-name-of={node.id}
-        >
-          {node.label}
-        </p>
-      ),
-  ),
+export const GroupNames = memo(
+  ({
+    nodes,
+    written,
+  }: {
+    readonly nodes: readonly CanvasNode[];
+    /** The group whose name is being written. */
+    readonly written: string | undefined;
+  }) =>
+    nodes.map(
+      (node) =>
+        node.kind === "group" &&
+        node.label !== "" && (
+          <p
+            key={node.id}
+            className="canvas-group-name"
+            style={{
+              left: node.rect.x + node.rect.width / 2,
+              top: node.rect.y + node.rect.height / 2,
+              ...colorStyle(node.color),
+            }}
+            aria-hidden="true"
+            data-name-of={node.id}
+            data-covered={node.id === written}
+          >
+            {node.label}
+          </p>
+        ),
+    ),
 );

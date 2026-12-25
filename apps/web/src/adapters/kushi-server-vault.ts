@@ -97,6 +97,7 @@ import {
   serverCapabilities,
   type ServerVault,
   type ServerVersion,
+  exceededEditLimit,
   exceededLimit,
   SIZE_LIMITS,
   type SizeLimits,
@@ -1408,6 +1409,10 @@ export const kushiServerAdapter = (
         // The note is the other device's now, and there is a file more.
         if (mergerFor(change.path) === undefined) changedHere.push(change.path);
       }
+      // Whoever wrote it lacks the links rewritten as it was sent.
+      if (outcome.written?.relinked === true && outcome.merged !== true) {
+        changedHere.push(change.path);
+      }
       await settle(change, outcome);
       notify();
       if ("text" in change) reportResolved(change.path, "synced");
@@ -1627,6 +1632,7 @@ export const kushiServerAdapter = (
   const listedByPath = (): Map<NotePath, ListEntry> =>
     new Map((listed?.entries ?? []).map((entry) => [entry.path, entry]));
 
+  const moveListeners = new Set<(from: NotePath, to: NotePath) => void>();
   const watch = (onChange: (path: NotePath) => void): Unsubscribe => {
     let stopped = false;
     watchers.add(onChange);
@@ -1670,6 +1676,9 @@ export const kushiServerAdapter = (
                 ownUnversioned.delete(key);
                 for (const folder of mine) ownUnversioned.delete(folder);
                 continue;
+              }
+              if (event.type === "moveFile" || event.type === "moveFolder") {
+                for (const tell of moveListeners) tell(event.from, event.to);
               }
               for (const path of pathsOf(event)) onChange(path);
             }
@@ -1786,7 +1795,7 @@ export const kushiServerAdapter = (
       },
       writeNote: async (path, text, expected) => {
         // Over the limit, the server would refuse it, now or once sent: it never waits.
-        const limit = exceededLimit(path, encodeUtf8(text), limits);
+        const limit = exceededEditLimit(path, encodeUtf8(text), limits);
         if (limit !== undefined) return err(new NoteTooLarge(path, limit));
         await upToDate();
         /** Sent now with no answer: the server may have it. */
@@ -2081,6 +2090,16 @@ export const kushiServerAdapter = (
     activity: (query) => server.activity(query),
     report: (event) => void reportsKept.report(event),
     noteFrom: (file) => noteFrom.get(file),
+    rewroteLinks: (path, { token }) => relinks.carried(serverVersion(path, token)).length > 0,
+    tookRewrites: (path, { token }) => {
+      const version = serverVersion(path, token);
+      relinks.carry(version, version, []);
+      return versionOf(shownVersion(path, version));
+    },
+    watchMoves: (listener) => {
+      moveListeners.add(listener);
+      return () => moveListeners.delete(listener);
+    },
     ...(serverFor === undefined
       ? {}
       : { inOperation: (operation) => adapterAsking(serverFor(operation)) }),
@@ -2121,7 +2140,10 @@ export const kushiServerAdapter = (
           const moved = await move(asked, from, to, { links: "rewrite" });
           return moved._tag === "Err"
             ? moved
-            : ok({ rewritten: moved.value.rewritten.map((note) => note.path) });
+            : ok({
+                rewritten: moved.value.rewritten.map((note) => note.path),
+                notRewritten: moved.value.notRewritten ?? [],
+              });
         },
       },
     };

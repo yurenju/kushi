@@ -236,7 +236,7 @@ const NoteOrDay = (): ReactNode => {
   if (day !== undefined && !isDay(day)) return <NoNote key={day}>找不到筆記</NoNote>;
   if (day === undefined && raw === undefined) return null;
   if (day === undefined && raw !== undefined && isCanvas(raw)) {
-    return <CanvasPage key={raw} raw={raw} startup={startup} />;
+    return <CanvasPage raw={raw} startup={startup} />;
   }
   const madeAt = made?.day === day ? made?.path : undefined;
   const opened = read !== undefined && read.raw === raw ? read.opened : undefined;

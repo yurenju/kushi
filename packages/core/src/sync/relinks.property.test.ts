@@ -2,7 +2,7 @@ import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { panic } from "../lib/result/index.ts";
 import { decodeUtf8 } from "../lib/utf8/index.ts";
-import { isWithin, movedAlong, type NotePath } from "../core/vault/index.ts";
+import { canOpen, isCanvas, isWithin, movedAlong, type NotePath } from "../core/vault/index.ts";
 import { notePath } from "../core/vault/vault-contract.ts";
 import { rewriteLinks } from "../editor/core/index.ts";
 import { createMemoryServerVault } from "./memory-server.ts";
@@ -19,7 +19,7 @@ const name = fc
   .map((pieces) => pieces.join("").trim() || "x");
 
 const filePath = fc
-  .tuple(fc.array(name, { maxLength: 2 }), name, fc.constantFrom(".md", ".md", ".png"))
+  .tuple(fc.array(name, { maxLength: 2 }), name, fc.constantFrom(".md", ".md", ".canvas", ".png"))
   .map(([folders, base, extension]) => [...folders, base + extension].join("/"));
 
 /** Paths no two of which differ only in case, nor is one a folder of another file's. */
@@ -53,6 +53,16 @@ const piece = (paths: readonly string[], writer: string): fc.Arbitrary<string> =
     fc.constantFrom(...destinations(paths, writer)).map((written) => `[說明](<${written}>)`),
   );
 
+/** The text of a canvas that shows some of `paths`, and paths no file is at. */
+const canvasText = (paths: readonly string[]): fc.Arbitrary<string> =>
+  fc
+    .array(fc.constantFrom(...paths, ...paths.map((raw) => raw.toUpperCase()), "不存在.md"), {
+      maxLength: 4,
+    })
+    .map((files) =>
+      JSON.stringify({ nodes: files.map((file, at) => ({ id: `${at}`, type: "file", file })) }),
+    );
+
 /** A move of a file or a folder of `paths` to another path. */
 const moveIn = (paths: readonly string[]): fc.Arbitrary<{ from: string; to: string }> => {
   const folders = [
@@ -65,16 +75,18 @@ const moveIn = (paths: readonly string[]): fc.Arbitrary<{ from: string; to: stri
 };
 
 const scenario = vaultPaths
-  .filter((paths) => paths.some((raw) => raw.endsWith(".md")))
+  .filter((paths) => paths.some(canOpen))
   .chain((paths) => {
-    const notes = paths.filter((raw) => raw.endsWith(".md"));
+    const notes = paths.filter(canOpen);
     return fc.record({
       paths: fc.constant(paths),
       writer: fc.constantFrom(...notes),
       moves: fc.array(moveIn(paths), { minLength: 1, maxLength: 2 }),
       texts: fc.tuple(
         ...notes.map((writer) =>
-          fc.array(piece(paths, writer), { maxLength: 8 }).map((pieces) => pieces.join("")),
+          isCanvas(writer)
+            ? canvasText(paths)
+            : fc.array(piece(paths, writer), { maxLength: 8 }).map((pieces) => pieces.join("")),
         ),
       ),
     });
@@ -92,9 +104,9 @@ describe("redoing a rename's rewrites on a note not yet sent (衝突時重做改
   test("gives, for any text, what the server's own rewrite gave, after any moves", async () => {
     await fc.assert(
       fc.asyncProperty(scenario, async ({ paths, writer, moves, texts }) => {
-        const notes = paths.filter((raw) => raw.endsWith(".md"));
+        const notes = paths.filter(canOpen);
         const files = Object.fromEntries(
-          paths.map((raw) => [raw, raw.endsWith(".md") ? (texts[notes.indexOf(raw)] ?? "") : ""]),
+          paths.map((raw) => [raw, canOpen(raw) ? (texts[notes.indexOf(raw)] ?? "") : ""]),
         );
         const server = createMemoryServerVault({ files });
         const listed = unwrap(await server.list());
@@ -114,12 +126,10 @@ describe("redoing a rename's rewrites on a note not yet sent (衝突時重做改
           if (new Set(after).size !== all.length) continue;
           const plan = planServerMove(all, from, to);
           const before = await Promise.all(
-            all
-              .filter((path) => path.endsWith(".md"))
-              .map(async (path) => ({
-                path,
-                text: await textAt(server, path),
-              })),
+            all.filter(canOpen).map(async (path) => ({
+              path,
+              text: await textAt(server, path),
+            })),
           );
           const result = await server.move(from, to, { links: "rewrite" });
           if (result._tag === "Err") continue;

@@ -45,6 +45,36 @@ export class InvalidUtf8 {
   constructor(readonly at: number) {}
 }
 
+/** The code point written at `at` in `bytes`, and how many bytes it takes; undefined when none is. */
+const pointAt = (
+  bytes: Uint8Array,
+  at: number,
+): { readonly point: number; readonly size: number } | undefined => {
+  const lead = bytes[at] ?? 0;
+  const sequence = sequenceOf(lead);
+  // A byte that cannot lead, or a sequence cut short by the end.
+  if (sequence === undefined || at + sequence.length >= bytes.length) return undefined;
+  let point = sequence.length === 0 ? lead : lead & (0x3f >> sequence.length);
+  for (let i = 1; i <= sequence.length; i += 1) {
+    const next = bytes[at + i] ?? 0;
+    if ((next & 0xc0) !== 0x80) return undefined;
+    point = (point << 6) | (next & 0x3f);
+  }
+  // Overlong, a surrogate, or past the last code point.
+  if (point < sequence.min || (point >= 0xd800 && point <= 0xdfff) || point > 0x10ffff) {
+    return undefined;
+  }
+  return { point, size: sequence.length + 1 };
+};
+
+const textOf = (points: readonly number[]): string => {
+  let text = "";
+  // In chunks, so a large file does not pass too many arguments at once.
+  for (let i = 0; i < points.length; i += 0x2000)
+    text += String.fromCodePoint(...points.slice(i, i + 0x2000));
+  return text;
+};
+
 /**
  * The text `bytes` hold, or InvalidUtf8 when they are not well-formed UTF-8
  * (TextDecoder's `fatal`). A BOM stays as U+FEFF, so the text maps back to
@@ -54,26 +84,25 @@ export const decodeUtf8 = (bytes: Uint8Array): Result<string, InvalidUtf8> => {
   const points: number[] = [];
   let at = 0;
   while (at < bytes.length) {
-    const lead = bytes[at] ?? 0;
-    const sequence = sequenceOf(lead);
-    // A byte that cannot lead, or a sequence cut short by the end.
-    if (sequence === undefined || at + sequence.length >= bytes.length)
-      return err(new InvalidUtf8(at));
-    let point = sequence.length === 0 ? lead : lead & (0x3f >> sequence.length);
-    for (let i = 1; i <= sequence.length; i += 1) {
-      const next = bytes[at + i] ?? 0;
-      if ((next & 0xc0) !== 0x80) return err(new InvalidUtf8(at));
-      point = (point << 6) | (next & 0x3f);
-    }
-    // Overlong, a surrogate, or past the last code point.
-    if (point < sequence.min || (point >= 0xd800 && point <= 0xdfff) || point > 0x10ffff)
-      return err(new InvalidUtf8(at));
-    points.push(point);
-    at += sequence.length + 1;
+    const read = pointAt(bytes, at);
+    if (read === undefined) return err(new InvalidUtf8(at));
+    points.push(read.point);
+    at += read.size;
   }
-  let text = "";
-  // In chunks, so a large file does not pass too many arguments at once.
-  for (let i = 0; i < points.length; i += 0x2000)
-    text += String.fromCodePoint(...points.slice(i, i + 0x2000));
-  return ok(text);
+  return ok(textOf(points));
+};
+
+/**
+ * What can be read of `bytes`, which need not be UTF-8: each byte that is
+ * not part of it becomes U+FFFD. To look for something in, never to write back.
+ */
+export const decodeUtf8Loosely = (bytes: Uint8Array): string => {
+  const points: number[] = [];
+  let at = 0;
+  while (at < bytes.length) {
+    const { point, size } = pointAt(bytes, at) ?? { point: 0xfffd, size: 1 };
+    points.push(point);
+    at += size;
+  }
+  return textOf(points);
 };

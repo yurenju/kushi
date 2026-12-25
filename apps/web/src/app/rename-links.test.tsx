@@ -232,6 +232,98 @@ describe("renaming a file rewrites the links to it", () => {
   });
 });
 
+describe("renaming a file is followed by the canvases (白板) that show it", () => {
+  /** Formatted as no app would, with a field Kushi does not know. */
+  const board = (file: string, image: string) => `{ "nodes":[
+  {"id":"g","type":"group","x":-9,"y":-9,"width":900,"height":500,"background":"${image}"},\r
+  {"id":"n", "type":"file", "file":"${file}", "x":0,"y":0,"width":400,"height":400, "later":[1.0]},
+  {"id":"t","type":"text","text":"[[想法]] 想法.md","x":450,"y":0,"width":200,"height":80}
+] }\n`;
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+  const boards = (more: Readonly<Record<string, string | Uint8Array<ArrayBuffer>>> = {}) =>
+    createMemoryVault({
+      name: "筆記庫",
+      files: {
+        "想法.md": "# 想法\n",
+        "圖/一.png": PNG,
+        "板.canvas": board("想法.md", "圖/一.png"),
+        "別的.canvas": '{"nodes":[]}',
+        ...more,
+      },
+    });
+  const rename = async (name: string, to: string) => {
+    await userEvent.click(row(name), { button: "right", force: true });
+    await userEvent.click(page.getByRole("menuitem", { name: /改名/ }));
+    await userEvent.keyboard(`${to}{Enter}`);
+  };
+
+  test("a note renamed: its path alone changes, and the notice counts canvases apart from notes", async () => {
+    const vault = boards({ "寫作.md": "[[想法]]" });
+    await renderApp("/", ready(vault));
+    await rename("想法", "靈感");
+    await expect.poll(noticeText).toBe("更新了 1 篇筆記和 1 個白板的連結。");
+    expect(vault.textOf("板.canvas")).toBe(board("靈感.md", "圖/一.png"));
+    expect(vault.textOf("寫作.md")).toBe("[[靈感]]");
+    expect(vault.textOf("別的.canvas")).toBe('{"nodes":[]}');
+  });
+
+  test("an image, and a folder with a canvas in it", async () => {
+    const vault = boards({ "圖/二.canvas": board("沒有.md", "圖/一.png") });
+    await renderApp("/", ready(vault));
+    await userEvent.click(row("圖"));
+    await rename("一.png", "壹");
+    await expect.poll(noticeText).toBe("更新了 2 個白板的連結。");
+    expect(vault.textOf("板.canvas")).toBe(board("想法.md", "圖/壹.png"));
+
+    await rename("圖", "附件");
+    await expect.poll(() => vault.textOf("附件/二.canvas")).toBe(board("沒有.md", "附件/壹.png"));
+    await expect.poll(() => vault.textOf("板.canvas")).toBe(board("想法.md", "附件/壹.png"));
+  });
+
+  test("the canvas on screen shows the file where it is now", async () => {
+    const vault = boards();
+    await renderApp("/n/板.canvas", ready(vault));
+    await expect
+      .poll(() => document.querySelector(".app-main, main")?.textContent)
+      .toContain("想法");
+    await rename("想法", "靈感");
+    await expect.poll(() => document.querySelector("main")?.textContent).toContain("靈感");
+  });
+
+  test("one that cannot be written, or not be read and names the file, is listed", async () => {
+    const vault = boards({
+      "壞.canvas": '{"nodes":[{"file":"想法.md"}',
+      "無關.canvas": '{"nodes":[',
+      "位元組.canvas": new Uint8Array([...new TextEncoder().encode("想法.md"), 0xff]),
+    });
+    await renderApp("/", ready(withFailingWrites(vault, ["板.canvas"])));
+    await rename("想法", "靈感");
+    await expect.poll(noticeText).toContain("這 3 個白板的連結沒有更新：");
+    for (const name of ["板.canvas", "壞.canvas", "位元組.canvas"]) {
+      await expect.element(noticeNote(name)).toBeVisible();
+    }
+    expect(vault.textOf("壞.canvas")).toBe('{"nodes":[{"file":"想法.md"}');
+  });
+
+  test("one changed outside meanwhile is rewritten as it is now", async () => {
+    const vault = boards();
+    let changed = false;
+    const racing: MemoryVault = {
+      ...vault,
+      writeNote: async (path, text, expected) => {
+        if (path === "板.canvas" && !changed) {
+          changed = true;
+          vault.writeOutside(path, board("想法.md", "別處/換的.png"));
+        }
+        return vault.writeNote(path, text, expected);
+      },
+    };
+    await renderApp("/", ready(racing));
+    await rename("想法", "靈感");
+    await expect.poll(() => vault.textOf("板.canvas")).toBe(board("靈感.md", "別處/換的.png"));
+  });
+});
+
 describe("renaming a file rewrites the links in the open note through the editor", () => {
   const editorText = () =>
     Array.from(document.querySelectorAll(".kushi-line"), (line) => line.textContent).join("\n");

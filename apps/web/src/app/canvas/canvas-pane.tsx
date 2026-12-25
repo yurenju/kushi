@@ -4,7 +4,7 @@
  * and draws the state it comes to (ADR 0022).
  */
 import {
-  type FocusEvent,
+  type MouseEvent,
   memo,
   type PointerEvent,
   type ReactNode,
@@ -18,41 +18,76 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import {
+  addingStep,
   type Canvas,
   type CanvasKey,
   type CanvasNode,
   type CanvasState,
+  canAdd,
+  canWrite,
   cardById,
   type Card,
   cardName,
   type DetailLevel,
+  type EditingKey,
+  FILE_CARD,
+  type FileCard,
+  type Grip,
+  imageCardSize,
   isCard,
   nameSize,
-  nextNode,
+  newFileCard,
+  newGroup,
+  newTextCard,
+  nodeById,
+  placedAside,
   type Point,
+  type Rect,
+  rectAround,
   rectToScreen,
-  shownArea,
+  resizedByKeys,
+  toCanvas,
   type View,
 } from "@kushi/core/core/canvas/index.ts";
 import { type CommandName, commandTitle, shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
+import { withTaskToggled } from "@kushi/core/editor/core/index.ts";
+import { imageMimeTypeOf, type NotePath, parseNotePath } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { platform } from "../../editor/view/index.ts";
+import { isCompositionEvent, platform } from "../../editor/view/index.ts";
 import { MinusIcon, PlusIcon } from "../icons.tsx";
+import { useNotices } from "../notice/notices.ts";
 import { useOfferCommands } from "../shell/commands.ts";
 import { leavePage } from "../shell/leave-page.ts";
+import { asImageRead } from "../vault/image-source.ts";
 import { useComingBack } from "../vault/coming-back.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { useCapabilities, useVault } from "../vault/vault-context.ts";
+import { createLinkOpener } from "../vault/link-opener.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
-import { CardBlocks, CardView, GroupNames, GroupView } from "./canvas-card.tsx";
+import { AddNote, CardPlace } from "./add-note.tsx";
+import { CanvasToolbar } from "./canvas-actions.tsx";
+import { useCanvasFocus } from "./canvas-focus.ts";
+import { useCanvasMenu } from "./canvas-menu.tsx";
+import { useSelectionActions } from "./selection-actions.ts";
+import { CardBlocks, CardView, CardWritingContext, GroupNames, GroupView } from "./canvas-card.tsx";
 import { EdgesView } from "./canvas-edges.tsx";
 import {
   cardOf,
   type ClientPoint,
   heldIn,
+  isForNode,
+  boxAt,
+  isIn,
+  isLetGo,
   isPressed,
+  isResizing,
   keyOf,
   type Modified,
+  isInEditor,
+  isInLabelBox,
+  namedAt,
+  onScrollbar,
+  useEditingKeys,
   nodeOf,
   scrollableAt,
   startsGesture,
@@ -61,9 +96,16 @@ import {
 } from "./canvas-input.ts";
 import { showPane } from "./canvas-on-screen.ts";
 import { CanvasReadsContext, createCanvasReads } from "./canvas-reads.ts";
-import { createCanvasStore } from "./canvas-store.ts";
-import { FindCard } from "./find-card.tsx";
+import type { CanvasSession } from "./canvas-session.ts";
+import { CarriedCard } from "./carried-card.tsx";
+import { useDragIn } from "./drag-in.ts";
 import { createDrawnPart, type DrawnPart } from "./drawn-part.ts";
+import { EdgeHandles, EdgeOnItsWay, EdgeTarget } from "./edge-drawing.tsx";
+import { FindCard } from "./find-card.tsx";
+import { LabelBox } from "./label-box.tsx";
+import { newId } from "./new-id.ts";
+import { usePasteImages } from "./paste-images.ts";
+import { pixelsOf } from "./picture.ts";
 
 /**
  * What is drawn of the canvas, where it lies on it. Moving and zooming only
@@ -74,9 +116,22 @@ const CanvasContents = memo(
     readonly canvas: Canvas;
     readonly part: DrawnPart;
     readonly selected: readonly string[];
+    /** The cards and groups being dragged. */
+    readonly dragged: readonly string[] | undefined;
+    /** The card being written in. */
+    readonly written: string | undefined;
+    /** The edge whose text, or the group whose name, is being written. */
+    readonly labelled: string | undefined;
     readonly detail: DetailLevel;
   }) => {
-    const { canvas, part, selected, detail } = props;
+    const { canvas, part, detail, written, labelled } = props;
+    const selected = useMemo(() => new Set(props.selected), [props.selected]);
+    // One with the id of a card is not selected with it (`placedEdges`).
+    const selectedEdges = useMemo(
+      () => new Set(props.selected.filter((id) => nodeById(canvas, id) === undefined)),
+      [canvas, props.selected],
+    );
+    const dragged = useMemo(() => new Set(props.dragged), [props.dragged]);
     // Lines lie on the groups at the bottom and under the cards.
     const under = useMemo(() => {
       const firstCard = canvas.nodes.findIndex(isCard);
@@ -88,24 +143,55 @@ const CanvasContents = memo(
           <CardView
             key={node.id}
             card={node}
-            selected={selected.includes(node.id)}
+            selected={selected.has(node.id)}
+            scrolls={selected.size === 1 && selected.has(node.id)}
+            dragged={dragged.has(node.id)}
+            written={node.id === written}
             detail={detail}
           />
         ) : (
-          <GroupView key={node.id} group={node} label={detail !== "blocks"} />
+          <GroupView
+            key={node.id}
+            group={node}
+            selected={selected.has(node.id)}
+            dragged={dragged.has(node.id)}
+            label={detail !== "blocks"}
+            written={node.id === labelled}
+          />
         ),
       );
     return (
       <>
         {draw(part.nodes.filter((node) => under.has(node)))}
-        <EdgesView edges={part.edges} labels={detail === "content"} />
+        <EdgesView
+          edges={part.edges}
+          labels={detail === "content"}
+          selected={selectedEdges}
+          dragged={dragged}
+          labelled={labelled}
+        />
         {detail === "blocks" && <CardBlocks canvas={canvas} />}
         {draw(part.nodes.filter((node) => !under.has(node)))}
-        {detail === "blocks" && <GroupNames nodes={part.nodes} />}
+        {detail === "blocks" && <GroupNames nodes={part.nodes} written={labelled} />}
       </>
     );
   },
 );
+
+/** The area being selected. */
+const Marquee = ({ state: { preview, view } }: { readonly state: CanvasState }) => {
+  if (preview?.area === undefined) return null;
+  const { x, y, width, height } = rectToScreen(view, preview.area);
+  return (
+    <div className="canvas-marquee" style={{ left: x, top: y, width, height }} aria-hidden="true" />
+  );
+};
+
+/** The border held, or one the mouse rests on that can be: the pointer says so. */
+const gripShown = ({ gesture, grip }: CanvasState): Grip | undefined => {
+  const drag = "press" in gesture ? gesture.press?.drag : undefined;
+  return drag?.kind === "resizing" ? drag.grip : grip;
+};
 
 /** The most a name takes across, as the styles have it, to keep it in the pane. */
 const TIP_WIDTH = 280;
@@ -117,6 +203,8 @@ const TIP_WIDTH = 280;
 const NameTip = ({ state, focused }: { state: CanvasState; focused: string | undefined }) => {
   const { canvas, hovered, detail, view, size, flight, gesture } = state;
   if (detail !== "blocks" || flight !== undefined || gesture.kind !== "idle") return null;
+  // What a press there takes is the group, not the card under its name.
+  if (state.pointed?.on !== undefined) return null;
   const id = hovered?.card ?? focused;
   const card = id === undefined ? undefined : cardById(canvas, id);
   if (card === undefined) return null;
@@ -140,45 +228,78 @@ const NameTip = ({ state, focused }: { state: CanvasState; focused: string | und
   );
 };
 
+/** Whether `target` is in the card written in, `written`, or in the box a label is: what is done there is the editor's. */
+const isWritten = (target: EventTarget | null, written: string | undefined): boolean =>
+  isIn(target, written) || isInLabelBox(target);
+
 /** How much of a card stays in sight when its content goes on by a page. */
 const PAGE = 0.9;
 
 export const CanvasPane = (props: {
   /** What a screen reader calls it. */
   readonly name: string;
-  readonly canvas: Canvas;
-  /** Where the person last was on it. */
-  readonly place: View | undefined;
+  readonly session: CanvasSession;
   /** The view changed. */
   readonly onView: (view: View) => void;
-  /** Opens what a card shows, where Kushi can. */
-  readonly onOpen: (card: Card) => void;
+  /** How to open what a card shows; undefined where Kushi cannot. */
+  readonly opens: (card: Card) => (() => void) | undefined;
+  /** Opens the note, or the canvas, at `path`. */
+  readonly openFile: (path: NotePath) => void;
 }) => {
-  const { canvas, onView } = props;
+  const { session, onView } = props;
+  const { store, writing } = session;
+  const notices = useNotices();
   const vault = useVault();
   const capabilities = useCapabilities();
   const listing = useVaultListing();
   const comingBack = useComingBack();
   const { clock, openNotes } = useSaving();
-  const [{ store, reads, partOf }] = useState(() => {
-    const opened = createCanvasStore(canvas, props.place);
-    return {
-      store: opened,
-      reads: createCanvasReads({
-        vault,
-        capabilities,
-        listing,
-        openNotes,
-        comingBack,
-        clock,
-        store: opened,
-      }),
-      partOf: createDrawnPart(),
-    };
-  });
+  const [{ reads, partOf }] = useState(() => ({
+    reads: createCanvasReads({
+      vault,
+      capabilities,
+      listing,
+      openNotes,
+      comingBack,
+      clock,
+      store,
+    }),
+    partOf: createDrawnPart(),
+  }));
   const state = useSyncExternalStore(store.subscribe, store.state);
-  /** The card or the group with the keyboard focus. */
-  const [focused, setFocused] = useState<string>();
+  const written = state.writing?.card.id;
+  const { openFile } = props;
+  const links = useMemo(
+    () =>
+      createLinkOpener({
+        files: reads.files,
+        provisional: listing.provisional,
+        writer: session.path,
+        open: openFile,
+        notices,
+      }),
+    [reads, listing, session, openFile, notices],
+  );
+  useEffect(() => links.close, [links]);
+  const cardWriting = useMemo(
+    () => ({
+      writing,
+      services: {
+        linkFiles: reads.files,
+        images: {
+          read: (image: NotePath) =>
+            asImageRead(
+              vault,
+              reads.images.read(image, reads.versionOf(image), () => true),
+            ),
+          onRetry: reads.onRetry,
+        },
+        path: session.path,
+        openLink: links.open,
+      },
+    }),
+    [vault, writing, reads, session, links],
+  );
   const { view, gesture } = state;
   const pane = useRef<HTMLDivElement>(null);
   const [element, setElement] = useState<HTMLElement | null>(null);
@@ -198,18 +319,21 @@ export const CanvasPane = (props: {
     const resized = new ResizeObserver(measure);
     resized.observe(shown);
     const stopReading = reads.start();
-    const forget = showPane({ element: shown, store, drawing: reads.drawing });
+    const forget = showPane({
+      element: shown,
+      store,
+      drawing: reads.drawing,
+      unsaved: session.unsaved,
+      editor: writing.editor,
+      composing: writing.composing,
+    });
     return () => {
       stopReading();
       resized.disconnect();
       forget();
       store.stop();
     };
-  }, [store, reads]);
-
-  useEffect(() => {
-    if (store.state().canvas !== canvas) store.send({ type: "canvas", canvas });
-  }, [store, canvas]);
+  }, [store, reads, session, writing]);
 
   // On its way the view is nowhere the person stopped.
   const { flight, size } = state;
@@ -222,7 +346,11 @@ export const CanvasPane = (props: {
   useEffect(() => {
     const cancel = () => void store.send({ type: "cancel" });
     window.addEventListener("blur", cancel);
-    return () => window.removeEventListener("blur", cancel);
+    return () => {
+      window.removeEventListener("blur", cancel);
+      // The canvas is left.
+      cancel();
+    };
   }, [store]);
 
   useWheel(element, store, pointAt);
@@ -233,14 +361,67 @@ export const CanvasPane = (props: {
       store.send({ type: "key", key, card, time: performance.now(), held: heldIn(event) }).asks,
     );
 
+  /** Has a text card written in, with its editor there and the focus in it within the press that asks for it. */
+  const write = useCallback(
+    (event: Parameters<typeof writing.start>[0], at?: ClientPoint) => {
+      const { flight: onWay, detail } = store.state();
+      const there = at !== undefined && onWay === undefined && detail === "content";
+      flushSync(() => writing.start(event, there ? { x: at.clientX, y: at.clientY } : undefined));
+    },
+    [store, writing],
+  );
+  /** Adds a text card with its middle at the canvas point `at`, and has it written in. */
+  const addText = useCallback(
+    (at: Point) =>
+      write({
+        type: "addText",
+        card: newTextCard(newId(), at, store.state().canvas),
+        time: performance.now(),
+      }),
+    [store, write],
+  );
+
+  // What floats beside its text goes with it.
+  useLayoutEffect(() => writing.moved());
+
+  const labelled = state.labelling?.id;
+  const writtenIn = written ?? labelled;
+  const focus = useCanvasFocus(store, pane, writtenIn);
+  const { focused, focusOn, focusPane } = focus;
+  /** A button outside the pane was pressed with a pointer: the keys are the canvas's again. */
+  const takeKeys = () => {
+    if (pane.current?.contains(document.activeElement) !== true) focusPane();
+  };
+
+  /** Has the text of an edge or the name of a group written, with its box there and the focus in it within the press that asks for it. */
+  const writeLabel = useCallback((id: string) => flushSync(() => writing.label(id)), [writing]);
   const bodyOf = (card: string): HTMLElement | null | undefined =>
     pane.current?.querySelector(`[data-card="${CSS.escape(card)}"] > .canvas-card-body`);
 
-  const doAsked = (asks: CanvasState["asks"]) => {
+  /** Does what the card shows is for: writes in a text, `at` the point double-clicked, and opens anything else. */
+  const openCard = (card: Card, at?: ClientPoint) => {
+    if (card.kind !== "text") props.opens(card)?.();
+    else if (canWrite(store.state())) {
+      write({ type: "write", card: card.id, time: performance.now() }, at);
+    }
+  };
+
+  /** `at`: where the press was that asked for it, if one did. */
+  const doAsked = (asks: CanvasState["asks"], at?: ClientPoint) => {
     if (asks === undefined) return;
     if ("open" in asks) {
       const card = cardById(store.state().canvas, asks.open);
-      if (card !== undefined) props.onOpen(card);
+      if (card !== undefined) openCard(card, at);
+    } else if ("label" in asks) {
+      writeLabel(asks.label);
+    } else if ("addText" in asks) {
+      addText(asks.addText);
+    } else if ("tick" in asks) {
+      const { card: id, line } = asks.tick;
+      const card = cardById(store.state().canvas, id);
+      const text = card?.kind === "text" ? withTaskToggled(card.text, line) : undefined;
+      if (text === undefined) return;
+      store.send({ type: "edit", edits: [{ type: "changeNode", id, to: { text } }] });
     } else if ("scrollTo" in asks) {
       bodyOf(asks.scrollTo)?.scrollTo({ top: asks.top, behavior: "instant" });
     } else if ("scrollBy" in asks) {
@@ -260,27 +441,8 @@ export const CanvasPane = (props: {
     held: heldIn(event),
   });
 
-  /** Escape was pressed: Tab leaves the canvas from where the focus is, rather than go on over what lies on it. */
-  const leaving = useRef(false);
-
-  /** Puts the focus on `id`, a card or a group. */
-  const focusOn = (id: string) => {
-    // Drawn first, wherever it is.
-    flushSync(() => setFocused(id));
-    Array.from(pane.current?.querySelectorAll<HTMLElement>("[data-card], [data-group]") ?? [])
-      .find((node) => nodeOf(node) === id)
-      ?.focus({ preventScroll: true });
-  };
-
-  /** Tab goes over all that lies on the canvas, though only what is near is drawn; false at either end, where it leaves. */
-  const focusNext = (from: string | undefined, step: 1 | -1): boolean => {
-    const now = store.state();
-    const next = nextNode(now.canvas, shownArea(now.view, now.size), from, step);
-    if (next === undefined) return false;
-    focusOn(next.id);
-    store.send({ type: "focus", node: next.id });
-    return true;
-  };
+  const letGo = (event: PointerEvent) =>
+    doAsked(store.send({ type: "up", ...pointer(event) }).asks, event);
 
   /** Whether 找卡片 is open. */
   const [finding, setFinding] = useState(false);
@@ -296,10 +458,201 @@ export const CanvasPane = (props: {
     [],
   );
   const closeFind = useCallback(() => setFinding(false), []);
-  const focusPane = useCallback(() => pane.current?.focus({ preventScroll: true }), []);
-  useOfferCommands(
-    useMemo(() => (hasNodes ? { findCard: openFind } : undefined), [hasNodes, openFind]),
+  /** Undoes, removes and so on, with the focus back on the canvas when what had it is gone; false where nothing is edited. */
+  const edit = useCallback(
+    (key: EditingKey): boolean => {
+      if (store.state().allowed === "none") return false;
+      writing.settle();
+      const { asks } = store.send({
+        type: "key",
+        key,
+        card: undefined,
+        time: performance.now(),
+        held: { command: false, shift: false, alt: false },
+      });
+      if (asks !== undefined && "say" in asks) {
+        notices.show({
+          key: "canvas-cannot-undo",
+          tone: "info",
+          text: "這個白板在別的地方改過，之前的修改沒辦法復原了。",
+        });
+      }
+      if (document.activeElement === document.body || key === "remove") focusPane();
+      return true;
+    },
+    [store, notices, focusPane, writing],
   );
+  const page = element?.closest(".canvas-page") ?? null;
+  useEditingKeys(page, edit);
+
+  useDragIn({
+    store,
+    enabled: canAdd(state),
+    pointAt,
+    cardFor: (path) => {
+      const file = listing.files()?.targets.find((each) => each.path === path)?.path;
+      // Not a folder, nor the canvas on itself.
+      return file === undefined || file === session.path()
+        ? undefined
+        : newFileCard(newId(), file, { x: 0, y: 0 });
+    },
+    onPress: () => writing.settle(),
+    onDrag: (card) => void sizeOf(card),
+    onAdded: focusOn,
+  });
+  /** Has the card of an image be as large as it asks for, once that is read. */
+  const sizeOf = async ({ id, file }: FileCard) => {
+    const path = parseNotePath(file);
+    const type = imageMimeTypeOf(file);
+    if (path._tag === "Err" || type === undefined) return;
+    const bytes = await reads.images.read(path.value, reads.versionOf(path.value), () => true);
+    const pixels = bytes._tag === "Ok" ? await pixelsOf(bytes.value, type) : undefined;
+    if (pixels !== undefined) store.send({ type: "sized", card: id, size: imageCardSize(pixels) });
+  };
+
+  /** Where the mouse is over the canvas; undefined while it is not. */
+  const mouseAt = useRef<ClientPoint>(undefined);
+  /** The canvas point in the middle of what is in sight. */
+  const middle = useCallback((): Point => {
+    const { view: from, size: room } = store.state();
+    return toCanvas(from, { x: room.width / 2, y: room.height / 2 });
+  }, [store]);
+  usePasteImages({
+    store,
+    path: session.path,
+    page,
+    placeAt: () =>
+      mouseAt.current === undefined
+        ? middle()
+        : toCanvas(store.state().view, pointAt(mouseAt.current)),
+    onAdded: focus.focusAdded,
+  });
+
+  const mayAdd = canAdd(state);
+  /** Where a note is to be put, while one is being chosen (加入筆記…). */
+  const [noteAt, setNoteAt] = useState<Rect>();
+  const noteBox = useRef<HTMLInputElement>(null);
+  const chooseNote = useCallback(
+    (at: Point) => {
+      writing.finish();
+      const { nodes } = store.state().canvas;
+      // The focus goes there within the press, as with 找卡片.
+      flushSync(() => setNoteAt(placedAside(rectAround(at, FILE_CARD), nodes)));
+      noteBox.current?.focus();
+    },
+    [store, writing],
+  );
+  const closeNote = useCallback(() => setNoteAt(undefined), []);
+  if (noteAt !== undefined && !mayAdd) setNoteAt(undefined);
+  /** Puts the note, or another file, at `path` where it was to be, selected and with the focus on it. */
+  const addNote = (path: NotePath) => {
+    if (noteAt === undefined) return;
+    const node: FileCard = { ...newFileCard(newId(), path, { x: 0, y: 0 }), rect: noteAt };
+    store.send({
+      type: "edit",
+      edits: [{ type: "addNode", node }],
+      select: [node.id],
+      repeated: { of: addingStep(node.id), time: 0 },
+    });
+    void sizeOf(node);
+    // A block of colour says nothing of what was added: it is gone to, as a new text card is.
+    if (store.state().detail === "blocks") {
+      store.send({ type: "goTo", node: node.id, time: performance.now() });
+    }
+    focusOn(node.id);
+    setNoteAt(undefined);
+  };
+
+  const selection = useSelectionActions({
+    state,
+    store,
+    writing,
+    focus,
+    opens: props.opens,
+    openCard,
+    writeLabel,
+    remove: () => void edit("remove"),
+  });
+  const { connectSelected, groupSelected, addGroupNamed } = selection;
+  const addGroupAt = useCallback(
+    (at: Point) => {
+      writing.finish();
+      addGroupNamed(newGroup(newId(), at, store.state().canvas));
+    },
+    [store, writing, addGroupNamed],
+  );
+
+  const canUndo = state.allowed !== "none" && (state.editing?.undos.length ?? 0) > 0;
+  const canRedo = state.allowed !== "none" && (state.editing?.redos.length ?? 0) > 0;
+  const canSelect = state.allowed !== "none" && hasNodes;
+  const canRemove = state.allowed !== "none" && state.selected.length > 0;
+  /** Adds a text card in the middle of what is in sight. */
+  const addTextHere = useCallback(
+    () =>
+      leavePage(() => {
+        writing.finish();
+        addText(middle());
+      }),
+    [writing, addText, middle],
+  );
+  const addNoteHere = useCallback(
+    () => leavePage(() => chooseNote(middle())),
+    [chooseNote, middle],
+  );
+  const addGroupHere = useCallback(
+    () => leavePage(() => addGroupAt(middle())),
+    [addGroupAt, middle],
+  );
+  const { openForSelection, ...menu } = useCanvasMenu({
+    state,
+    store,
+    writing,
+    pane,
+    pointAt,
+    selection,
+    isWritten: (target) => isWritten(target, written),
+    putAt: { addNote: chooseNote, addTextCard: addText, addGroup: addGroupAt },
+    onClose: focusPane,
+  });
+  useOfferCommands(
+    useMemo(() => {
+      const does = (key: EditingKey) => () => void edit(key);
+      return {
+        ...(hasNodes ? { findCard: openFind } : {}),
+        ...(mayAdd
+          ? { addNote: addNoteHere, addTextCard: addTextHere, addGroup: addGroupHere }
+          : {}),
+        ...(connectSelected === undefined
+          ? {}
+          : { connectSelected: () => leavePage(connectSelected) }),
+        ...(groupSelected === undefined ? {} : { groupSelected: () => leavePage(groupSelected) }),
+        ...(canUndo ? { undo: does("undo") } : {}),
+        ...(canRedo ? { redo: does("redo") } : {}),
+        ...(canSelect ? { selectAll: does("selectAll") } : {}),
+        ...(canRemove ? { removeFromCanvas: does("remove"), selectionMenu: openForSelection } : {}),
+      };
+    }, [
+      hasNodes,
+      openFind,
+      mayAdd,
+      addNoteHere,
+      addTextHere,
+      addGroupHere,
+      connectSelected,
+      groupSelected,
+      openForSelection,
+      edit,
+      canUndo,
+      canRedo,
+      canSelect,
+      canRemove,
+    ]),
+  );
+  /** The zoom bar does not take the focus from what is being written. */
+  const keepFocus = (event: MouseEvent) => {
+    if (writtenIn !== undefined) event.preventDefault();
+  };
+
   // Emptied elsewhere, there is nothing left to find.
   if (finding && !hasNodes) setFinding(false);
 
@@ -320,59 +673,90 @@ export const CanvasPane = (props: {
         tabIndex={0}
         data-gesture={gesture.kind}
         data-detail={state.detail}
+        data-allowed={state.allowed}
+        data-grip={gripShown(state)}
+        data-pointed={state.pointed?.on}
+        data-accepted={state.preview?.accepted}
         onPointerDown={(event) => {
-          if (!startsGesture(event)) return;
+          menu.pressed("pointer");
+          // In what is being written it is the editor's.
+          if (isWritten(event.target, written)) return;
+          writing.settle();
+          if (!startsGesture(event) || onScrollbar(event)) return;
           // From here on its events come here, wherever it goes, until it is let go or taken away.
           event.currentTarget.setPointerCapture(event.pointerId);
           store.send({
             type: "down",
             touch: event.pointerType === "touch",
             scrollable: scrollableAt(event.target),
+            box: boxAt(event.target),
+            named: namedAt(event.target),
+            newEdge: newId(),
             ...pointer(event),
           });
         }}
         onPointerMove={(event) => {
+          if (isLetGo(event)) {
+            letGo(event);
+            return;
+          }
           doAsked(store.send({ type: "move", pressed: isPressed(event), ...pointer(event) }).asks);
-          if (event.pointerType !== "touch") store.send({ type: "hover", at: pointAt(event) });
+          if (event.pointerType === "touch") return;
+          mouseAt.current = { clientX: event.clientX, clientY: event.clientY };
+          const at = isWritten(event.target, written) ? undefined : pointAt(event);
+          store.send({ type: "hover", at, named: namedAt(event.target) });
         }}
-        onPointerLeave={() => void store.send({ type: "hover", at: undefined })}
+        onPointerLeave={() => {
+          mouseAt.current = undefined;
+          store.send({ type: "hover", at: undefined });
+        }}
         onPointerUp={(event) => {
-          if (event.button === 0) doAsked(store.send({ type: "up", ...pointer(event) }).asks);
+          if (event.button === 0) letGo(event);
         }}
         onPointerCancel={(event) => void store.send({ type: "cancel", pointer: event.pointerId })}
         onLostPointerCapture={(event) =>
           void store.send({ type: "cancel", pointer: event.pointerId })
         }
+        onContextMenu={menu.onContextMenu}
         // The browser's own drag would take the pointer away.
         onDragStart={(event) => event.preventDefault()}
         onKeyDown={(event) => {
+          menu.pressed("key");
+          const inEditor = isInEditor(event.target);
+          if (inEditor) {
+            // All are the editor's, and the input method's; what they leave of Escape, however it is pressed, ends it, and Tab goes on from the card.
+            if (event.defaultPrevented || isCompositionEvent(event.nativeEvent)) return;
+            if (event.key === "Escape") {
+              event.preventDefault();
+              writing.finish();
+              return;
+            }
+            if (isInLabelBox(event.target) && event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              writing.finish();
+              return;
+            }
+            if (event.key !== "Tab") return;
+          }
           if (event.key === "Tab" && !event.metaKey && !event.ctrlKey && !event.altKey) {
             const step = event.shiftKey ? -1 : 1;
-            if (!leaving.current && focusNext(nodeOf(event.target), step)) event.preventDefault();
+            if (focus.focusNext(nodeOf(event.target), step)) event.preventDefault();
             return;
           }
-          const key = keyOf(event);
+          const isIdle = store.state().gesture.kind === "idle";
+          const key = keyOf(event, !isIdle);
           if (key === undefined) return;
+          // With nothing to resize, it is the browser's.
+          if (isResizing(key) && resizedByKeys(store.state()) === undefined) return;
           event.preventDefault();
           // In the middle of a gesture it only ends that.
-          if (key === "escape" && gesture.kind === "idle") {
-            pane.current?.focus({ preventScroll: true });
-            leaving.current = true;
-          }
-          act(key, cardOf(event.target), event);
+          if (key === "escape" && isIdle) focus.leave();
+          act(key, (isForNode(key) ? nodeOf : cardOf)(event.target), event);
         }}
         // Where the canvas is does not change: only `focusNext` brings what it goes to into sight,
         // not the window or a dialog that gives the focus back, nor a press.
-        onFocus={(event: FocusEvent<HTMLElement>) => {
-          setFocused(nodeOf(event.target));
-          if (event.target !== pane.current) leaving.current = false;
-        }}
-        onBlur={(event) => {
-          // It keeps the focus while the window has none.
-          if (document.activeElement === event.target) return;
-          setFocused(undefined);
-          leaving.current = false;
-        }}
+        onFocus={focus.onFocus}
+        onBlur={focus.onBlur}
       >
         <div
           className="canvas-layer"
@@ -383,17 +767,39 @@ export const CanvasPane = (props: {
           }}
         >
           <CanvasReadsContext value={reads}>
-            <CanvasContents
-              canvas={state.canvas}
-              part={partOf(state, focused)}
-              selected={state.selected}
-              detail={state.detail}
-            />
+            <CardWritingContext value={cardWriting}>
+              <CanvasContents
+                canvas={state.shown}
+                part={partOf(state, focused)}
+                selected={state.selected}
+                dragged={state.preview?.ids}
+                written={written}
+                labelled={labelled}
+                detail={state.detail}
+              />
+            </CardWritingContext>
           </CanvasReadsContext>
+          <LabelBox state={state} writing={writing} />
+          <EdgeOnItsWay state={state} />
+          {noteAt !== undefined && <CardPlace rect={noteAt} />}
         </div>
       </div>
+      <CarriedCard state={state} pane={element} />
+      <EdgeTarget state={state} />
+      <EdgeHandles state={state} />
+      <Marquee state={state} />
       <NameTip state={state} focused={focused} />
-      {state.canvas.nodes.length === 0 && <p className="canvas-empty">這個白板還是空的。</p>}
+      <CanvasToolbar
+        state={state}
+        actions={selection.actions.flat()}
+        choices={selection.choices}
+        onChoose={selection.choose}
+        onColor={selection.color}
+        onArrows={selection.arrows}
+        onPressed={takeKeys}
+      />
+      {menu.menu}
+      {state.shown.nodes.length === 0 && <p className="canvas-empty">這個白板還是空的。</p>}
       {finding && (
         <FindCard
           canvas={state.canvas}
@@ -403,7 +809,29 @@ export const CanvasPane = (props: {
           giveFocusBack={focusPane}
         />
       )}
-      <div className="canvas-zoom" role="toolbar" aria-label="縮放">
+      {noteAt !== undefined && (
+        <AddNote
+          canvas={state.canvas}
+          self={session.path()}
+          place={noteAt}
+          view={view}
+          size={size}
+          box={noteBox}
+          onChoose={addNote}
+          onClose={closeNote}
+          giveFocusBack={focusPane}
+        />
+      )}
+      <div
+        className="canvas-zoom"
+        role="toolbar"
+        aria-label="縮放"
+        onMouseDown={keepFocus}
+        // With the keys the focus stays on the button; `detail` counts the clicks of a pointer.
+        onClick={({ detail }) => {
+          if (detail > 0) takeKeys();
+        }}
+      >
         <ZoomButton command="zoomOut" onPress={(event) => act("zoomOut", undefined, event)}>
           <MinusIcon />
         </ZoomButton>

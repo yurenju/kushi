@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { ok } from "../result/index.ts";
-import { decodeUtf8, encodeUtf8 } from "./index.ts";
+import { decodeUtf8, decodeUtf8Loosely, encodeUtf8 } from "./index.ts";
 
 const bytes = (...values: number[]) => new Uint8Array(values);
 
@@ -40,6 +40,11 @@ describe("decodeUtf8", () => {
   ])("fails with InvalidUtf8 for %s", (_, input) => {
     const decoded = decodeUtf8(input);
     expect(decoded._tag === "Err" ? decoded.error._tag : decoded).toBe("InvalidUtf8");
+  });
+
+  test("what is not UTF-8 can be read past, each bad byte as U+FFFD", () => {
+    const text = decodeUtf8Loosely(bytes(0x61, 0xe9, 0xe4, 0xb8, 0xad, 0xff, 0x62, 0xe4, 0xb8));
+    expect(text).toBe("a\ufffd中\ufffdb\ufffd\ufffd");
   });
 
   test("decodes whatever was encoded back to the same text", () => {

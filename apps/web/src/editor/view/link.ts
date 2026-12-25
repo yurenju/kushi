@@ -189,6 +189,8 @@ export const attachLinkPreview = (
   root.addEventListener("keydown", hide);
   root.addEventListener("pointerdown", hide);
   document.addEventListener("scroll", hide, { capture: true, passive: true });
+  // It moves or zooms a canvas (白板) with no scroll.
+  document.addEventListener("wheel", hide, { capture: true, passive: true });
   preview.addEventListener("pointerenter", keepShowing);
   preview.addEventListener("pointerleave", scheduleHide);
   edit.addEventListener("mousedown", onEditPress);
@@ -200,6 +202,7 @@ export const attachLinkPreview = (
     root.removeEventListener("keydown", hide);
     root.removeEventListener("pointerdown", hide);
     document.removeEventListener("scroll", hide, { capture: true });
+    document.removeEventListener("wheel", hide, { capture: true });
     preview.remove();
   };
 };

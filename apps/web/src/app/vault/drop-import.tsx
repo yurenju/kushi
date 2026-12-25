@@ -10,7 +10,6 @@ import { stampOf } from "@kushi/core/core/saving/conflict-copy.ts";
 import { nameOf, type NotePath, type VaultEntry } from "@kushi/core/core/vault/index.ts";
 import { match, panic } from "@kushi/core/lib/result/index.ts";
 import { failureOf, folderAt } from "@kushi/core/sync/diagnostics/index.ts";
-import { SIZE_LIMITS } from "@kushi/core/sync/index.ts";
 import { type DroppedEntry, isDroppedEntry } from "../../adapters/dropped-entries.ts";
 import { remoteOf } from "../../adapters/remote-vault.ts";
 import { useNotices } from "../notice/notices.ts";
@@ -19,6 +18,7 @@ import { useImportRun } from "./import-progress.ts";
 import {
   importInto,
   importNotice,
+  limitsFor,
   type PendingImport,
   readDrop,
   shownFolder,
@@ -118,16 +118,12 @@ export const DropImport = (props: { readonly children: ReactNode }) => {
         listingNow = false;
       });
     };
-    const remote = remoteOf(vault);
     void importInto(vault, confirmed.pending, target, at, {
       // On a server each file is a request: a few at a time.
-      concurrency: remote === undefined ? 1 : SERVER_IMPORT_CONCURRENCY,
+      concurrency: remoteOf(vault) === undefined ? 1 : SERVER_IMPORT_CONCURRENCY,
       onProgress,
       recorder,
-      // Straight to a server, a file too large is held back before it is sent;
-      // synced to a folder on this computer, it goes into the folder, and the
-      // sync tells it apart.
-      ...(remote !== undefined && remote.localFolder === undefined ? { limits: SIZE_LIMITS } : {}),
+      ...limitsFor(vault),
     }).then(async (done) => {
       await listing.list();
       importRun.set(undefined);

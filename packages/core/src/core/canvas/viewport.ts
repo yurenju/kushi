@@ -14,8 +14,8 @@ export type View = {
 };
 
 /** How far out and in the person can zoom. Fitting a very large canvas on a phone goes further out. */
-export const MIN_ZOOM = 0.01;
-export const MAX_ZOOM = 2;
+const MIN_ZOOM = 0.01;
+const MAX_ZOOM = 2;
 
 export const toScreen = (view: View, point: Point): Point => ({
   x: (point.x - view.x) * view.zoom,

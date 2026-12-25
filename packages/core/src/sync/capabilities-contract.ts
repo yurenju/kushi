@@ -51,6 +51,7 @@ export const describeCapabilitiesContract = (open: (seed: VaultSeed) => Promise<
         const { vault } = adapter;
         expect(unwrap(await rename(adapter, "想法.md", "靈感.md"))).toEqual({
           rewritten: ["日記/a.md"],
+          notRewritten: [],
         });
         expect(unwrap(await vault.readNote(notePath("日記/a.md"))).text).toBe("見 [[靈感]]");
         expect(unwrap(await vault.readNote(notePath("b.md"))).text).toBe("沒有連結");

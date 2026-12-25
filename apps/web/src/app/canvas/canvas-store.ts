@@ -4,7 +4,7 @@
  * what needs a browser: the frames an animation goes by.
  */
 import {
-  type Canvas,
+  type CanvasDocument,
   type CanvasEvent,
   type CanvasState,
   openCanvas,
@@ -31,9 +31,12 @@ export type CanvasStore = {
 const animates = (): boolean =>
   !matchMedia("(prefers-reduced-motion: reduce)").matches && document.visibilityState === "visible";
 
-/** `canvas` open at `place`, where the person last was on it, or showing all of it. */
-export const createCanvasStore = (canvas: Canvas, place: View | undefined): CanvasStore => {
-  let state = openCanvas(canvas, { width: 0, height: 0 }, place);
+/** The canvas of `document` open at `place`, where the person last was on it, or showing all of it. */
+export const createCanvasStore = (
+  document: CanvasDocument,
+  place: View | undefined,
+): CanvasStore => {
+  let state = openCanvas(document.canvas, { width: 0, height: 0 }, place, document);
   let placed = place !== undefined;
   let frame: number | undefined;
   const listeners = new Set<() => void>();
@@ -74,11 +77,14 @@ export const createCanvasStore = (canvas: Canvas, place: View | undefined): Canv
 
   const send = (event: CanvasEvent): CanvasState => {
     const next = stepCanvas(state, event);
-    // Shown whole once there is something on it, and a pane to show it in.
     if (!placed && next.canvas.nodes.length > 0 && next.size.width > 0 && next.size.height > 0) {
       placed = true;
-      set(openCanvas(next.canvas, next.size));
-      return state;
+      // Shown whole once there is something on it, and a pane to show it in; what is put there by hand is where it was put.
+      if (event.type === "resize" || event.type === "canvas") {
+        const { view, detail } = openCanvas(next.canvas, next.size);
+        set({ ...next, view, detail });
+        return state;
+      }
     }
     if (next !== state) set(next);
     goOn();

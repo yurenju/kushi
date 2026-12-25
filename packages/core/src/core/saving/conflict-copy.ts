@@ -32,10 +32,14 @@ export const conflictCopyName = (
   return named(count);
 };
 
-/** What `conflictCopyName` puts after the note's name. */
-const COPY_MARK = /^（Kushi 衝突 \d\d-\d\d \d\d\.\d\d(?: \d+)?）$/u;
+/**
+ * What a conflict copy has after the note's name. Known by its form, not by
+ * the word after `Kushi`, as another device may name copies in another
+ * language: `（Kushi 衝突 12-10 09.05）`, ` (Kushi conflict 12-10 09.05 2)`.
+ */
+const COPY_MARK = /^ ?[（(]Kushi [^()（）]+ \d\d-\d\d \d\d\.\d\d(?: \d+)?[)）]$/u;
 
-/** Whether `name` is one `conflictCopyName` gives a conflict copy of the note named `noteName`, whenever made. */
+/** Whether `name` is that of a conflict copy of the note named `noteName`, whenever made and in any language. */
 export const isConflictCopyName = (name: string, noteName: string): boolean => {
   const [base, extension] = partsOf(noteName);
   return (

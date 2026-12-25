@@ -13,6 +13,9 @@ import { agoLabel } from "../shell/sync-state.ts";
 import { useNow } from "../shell/use-now.ts";
 import { daysOf, type SentencePart } from "./activity-view.ts";
 import "../styles/activity.css";
+import { t } from "../../lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
+import { activityMessages } from "./activity.messages.ts";
 
 /** What the screen has of the log: reading it, the entries read so far, or why it could not. */
 type Loaded =
@@ -64,20 +67,22 @@ export const ActivityLog = (props: {
   return (
     <div className="activity-log">
       <header className="activity-header">
-        <h1 ref={heading}>活動紀錄</h1>
-        <p>「{props.vaultName}」最近 90 天發生的事，每台裝置看到的都一樣。</p>
+        <h1 ref={heading}>{t(activityMessages.title)}</h1>
+        <p>{t(activityMessages.intro, { vault: props.vaultName })}</p>
         {props.lastSynced !== undefined && <LastSynced at={props.lastSynced} clock={props.clock} />}
       </header>
-      <div className="activity-filter" role="group" aria-label="顯示">
+      <div className="activity-filter" role="group" aria-label={t(activityMessages.filter)}>
         <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>
-          全部
+          {t(activityMessages.all)}
         </button>
         <button
           type="button"
           aria-pressed={filter === "problems"}
           onClick={() => setFilter("problems")}
         >
-          {problems === undefined ? "只看問題" : `只看問題 · ${problems}`}
+          {problems === undefined
+            ? t(activityMessages.problemsOnly)
+            : t(activityMessages.problemsCounted, { count: problems })}
         </button>
       </div>
       <Entries
@@ -85,7 +90,7 @@ export const ActivityLog = (props: {
         vaultName={props.vaultName}
         read={readFiltered}
         now={props.clock.now}
-        empty={filter === "problems" ? "沒有問題。" : "還沒有任何紀錄。"}
+        empty={t(filter === "problems" ? activityMessages.noProblems : activityMessages.empty)}
         onRead={setProblems}
         onRetry={() => setAttempt((count) => count + 1)}
       />
@@ -95,7 +100,11 @@ export const ActivityLog = (props: {
 
 /** 上次同步, which tells whether what another device did has come here. */
 const LastSynced = (props: { readonly at: Date; readonly clock: Clock }) => (
-  <p>上次同步：{agoLabel(props.at, useNow(props.clock, props.at.getTime()))}</p>
+  <p>
+    {t(activityMessages.lastSynced, {
+      ago: agoLabel(props.at, useNow(props.clock, props.at.getTime())),
+    })}
+  </p>
 );
 
 /** The log's entries, read when shown, and a page more each time asked. */
@@ -146,14 +155,14 @@ const Entries = (props: {
 
   return (
     <>
-      {loaded._tag === "Loading" && <p className="activity-note">正在讀取活動紀錄…</p>}
+      {loaded._tag === "Loading" && <p className="activity-note">{t(activityMessages.loading)}</p>}
       {loaded._tag === "Failed" && (
         <div className="activity-failed" role="alert">
           <p className="activity-note">
-            {loaded.offline ? "離線時看不到活動紀錄。" : "沒辦法讀取活動紀錄。"}
+            {t(loaded.offline ? activityMessages.offline : activityMessages.failed)}
           </p>
           <button type="button" className="button" onClick={props.onRetry}>
-            再試一次
+            {t(commonMessages.tryAgain)}
           </button>
         </div>
       )}
@@ -162,7 +171,7 @@ const Entries = (props: {
       )}
       {loaded._tag === "Loaded" &&
         daysOf(loaded.entries, props.now(), props.vaultName).map((day) => (
-          <section key={day.label} className="activity-day" aria-label={day.label}>
+          <section key={day.day} className="activity-day" aria-label={day.label}>
             <h2>{day.label}</h2>
             <ol>
               {day.entries.map((entry) => (
@@ -202,7 +211,9 @@ const Entries = (props: {
         ))}
       {loaded._tag === "Loaded" && loaded.next !== undefined && (
         <div className="activity-more">
-          {loaded.more === "failed" && <p className="activity-note">沒辦法讀取更早的紀錄。</p>}
+          {loaded.more === "failed" && (
+            <p className="activity-note">{t(activityMessages.olderFailed)}</p>
+          )}
           <button
             type="button"
             className="button"
@@ -211,12 +222,12 @@ const Entries = (props: {
               if (loaded.next !== undefined) void readMore(loaded.next);
             }}
           >
-            顯示更早的紀錄
+            {t(activityMessages.showOlder)}
           </button>
         </div>
       )}
       {loaded._tag === "Loaded" && loaded.next === undefined && loaded.entries.length > 0 && (
-        <p className="activity-note">更早的紀錄超過 90 天，已經清掉。</p>
+        <p className="activity-note">{t(activityMessages.noOlder)}</p>
       )}
     </>
   );
@@ -224,7 +235,7 @@ const Entries = (props: {
 
 /** A problem's mark in place of the dot: a warn triangle with a mark, named 問題. */
 const ProblemMark = () => (
-  <span role="img" aria-label="問題" className="activity-problem">
+  <span role="img" aria-label={t(activityMessages.problem)} className="activity-problem">
     <svg
       viewBox="0 0 16 16"
       aria-hidden="true"
@@ -251,7 +262,7 @@ const SentencePiece = (props: { readonly part: SentencePart }) =>
     ),
     Tasks: (): ReactNode => (
       <Link to="/tasks" className="activity-path">
-        任務
+        {t(activityMessages.tasks)}
       </Link>
     ),
   });

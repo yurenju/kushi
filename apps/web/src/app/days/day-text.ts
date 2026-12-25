@@ -45,6 +45,16 @@ export const dateInFull = (day: Day): string =>
     ? `${spaced(written(day, { dateStyle: "long" }))} ${weekdayName(day)}`
     : written(day, { dateStyle: "full" });
 
+/** A date alone, as a heading has it, the year only when it is another than that of `today`: 「12 月 2 日」. */
+export const longDate = (day: Day, today: Day): string =>
+  spaced(
+    written(day, {
+      month: "long",
+      day: "numeric",
+      ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
+    }),
+  );
+
 /** The month `month` (`YYYY-MM`), as a calendar is headed: 「2026 年 12 月」. */
 export const monthName = (month: string): string =>
   spaced(written(`${month}-01`, { year: "numeric", month: "long" }));

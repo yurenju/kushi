@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import type { ActivityEvent, ResolvedHow } from "@kushi/core/sync/protocol.ts";
 import { daysOf, latestSummary, type SentencePart } from "./activity-view.ts";
+import { showIn } from "../../lib/i18n/testing.ts";
 
 const NOW = new Date(2026, 11, 10, 9, 30);
 
@@ -186,4 +187,115 @@ describe("a report (回報) of a file that did not sync", () => {
       "最近：09:12 1 個檔案沒同步的原因變了",
     );
   });
+});
+
+describe("in other languages", () => {
+  const MACBOOK = "Kushi · macOS \u4E0A\u7684 Chrome";
+  const EVENTS: readonly ActivityEvent[] = [
+    { type: "write", path: notePath(".kushi/tasks.json"), reason: "edit" },
+    { type: "create", kind: "folder", path: notePath("Trip") },
+    {
+      type: "moveFile",
+      from: notePath("a.md"),
+      to: notePath("b.md"),
+      rewritten: [notePath("c.md")],
+    },
+    {
+      type: "imported",
+      imported: 2,
+      notImported: 1,
+      failed: [{ path: notePath("Old/x.md"), reason: { _tag: "Exists" } }],
+    },
+    {
+      type: "unsynced",
+      path: notePath("talk.mp4"),
+      reason: { _tag: "TooLarge", size: 300_000_000, limit: 100_000_000 },
+      keptIn: "Notes",
+    },
+  ];
+  const TODAY = new Date(2026, 11, 10, 9, 12);
+  const said = (parts: readonly SentencePart[]) =>
+    parts
+      .map((part) =>
+        part._tag === "File" ? `<${part.path}>` : part._tag === "Text" ? part.text : "<tasks>",
+      )
+      .join("");
+  const day = (at = TODAY) => {
+    const actor = { kind: "device", name: MACBOOK } as const;
+    const entries = EVENTS.map((event, index) => ({
+      id: `${index}`,
+      at: at.getTime(),
+      actor,
+      event,
+    }));
+    return daysOf(entries, NOW, "Notes")[0];
+  };
+  const listed = () =>
+    day()?.entries.flatMap(({ list }) =>
+      list === undefined ? [] : [list.label, ...list.items.map(said)],
+    );
+
+  test("English", async () => {
+    await showIn("en");
+    expect(day()?.entries.map(({ sentence }) => said(sentence))).toEqual([
+      "Changed <tasks>",
+      "Created folder Trip",
+      "Renamed a.md to <b.md> and updated the links in 1 note",
+      "Imported into “Notes”: 2 files, 1 left out",
+      "<talk.mp4> didn’t sync",
+    ]);
+    expect(day()?.entries.at(-1)?.detail).toBe(
+      "300 MB, over the 100 MB limit. It stays in the folder “Notes” on the computer.",
+    );
+    expect(listed()).toEqual([
+      "Notes with updated links",
+      "<c.md>",
+      "Files left out",
+      "Old/x.md: There’s already a file there",
+    ]);
+    expect(day()?.entries[0]?.actor).toBe("Kushi · Chrome on macOS");
+    expect(day()?.label).toBe("Today · December 10");
+    expect(day(new Date(2026, 11, 9, 23, 10))?.label).toBe("Yesterday · December 9");
+    expect(day(new Date(2025, 11, 2, 8, 5))?.label).toBe("December 2, 2025");
+    const write: ActivityEvent = { type: "write", path: notePath("a.md"), reason: "edit" };
+    expect(summary(write)).toBe("Latest: 09:12 · Changed 1 note");
+    expect(summary(write, new Date(2026, 11, 2, 8, 5))).toBe(
+      "Latest: December 2, 08:05 · Changed 1 note",
+    );
+  });
+
+  test("Japanese", async () => {
+    await showIn("ja");
+    expect(day()?.entries.map(({ sentence }) => said(sentence))).toEqual([
+      "<tasks>を変更しました",
+      "フォルダ Trip を作成しました",
+      "a.md の名前を <b.md> に変更し、1 件のノートのリンクを更新しました",
+      "「Notes」にインポート：ファイル 2 件、未インポート 1 件",
+      "<talk.mp4> は同期されませんでした",
+    ]);
+    expect(day()?.entries[0]?.actor).toBe("Kushi · macOS の Chrome");
+    expect(day(new Date(2025, 11, 2, 8, 5))?.label).toBe("2025年12月2日");
+    expect(
+      summary({
+        type: "unsynced",
+        path: notePath("a.mp4"),
+        reason: { _tag: "ServerFailed", status: 503 },
+      }),
+    ).toBe("最新：09:12 ファイル 1 件の同期に失敗しました");
+  });
+});
+
+test("a day has one heading, whatever it is called", () => {
+  const actor = { kind: "device", name: "手機" } as const;
+  const event: ActivityEvent = { type: "write", path: notePath("a.md"), reason: "edit" };
+  const at = (date: Date) => ({ id: `${date.getTime()}`, at: date.getTime(), actor, event });
+  const days = daysOf(
+    [at(new Date(2026, 11, 9, 23)), at(new Date(2026, 11, 9, 1)), at(new Date(2026, 11, 8, 23))],
+    NOW,
+    "筆記",
+  );
+  expect(days.map(({ day, entries }) => [day, entries.length])).toEqual([
+    ["2026-12-09", 2],
+    ["2026-12-08", 1],
+  ]);
 });

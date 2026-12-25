@@ -1,0 +1,420 @@
+{
+  "title": {
+    "from": "Activity log",
+    "text": "活動紀錄"
+  },
+  "intro": {
+    "from": "What happened in “{vault}” in the last 90 days, the same on every device.",
+    "text": "「{vault}」最近 90 天發生的事，每台裝置看到的都一樣。"
+  },
+  "lastSynced": {
+    "from": "Last synced: {ago}",
+    "text": "上次同步：{ago}"
+  },
+  "filter": {
+    "from": "Show",
+    "text": "顯示"
+  },
+  "all": {
+    "from": "All",
+    "text": "全部"
+  },
+  "problemsOnly": {
+    "from": "Problems only",
+    "text": "只看問題"
+  },
+  "problemsCounted": {
+    "from": {
+      "one": "Problems only · {count}",
+      "other": "Problems only · {count}"
+    },
+    "text": {
+      "other": "只看問題 · {count}"
+    }
+  },
+  "noProblems": {
+    "from": "No problems.",
+    "text": "沒有問題。"
+  },
+  "empty": {
+    "from": "Nothing here yet.",
+    "text": "還沒有任何紀錄。"
+  },
+  "loading": {
+    "from": "Loading the activity log…",
+    "text": "正在讀取活動紀錄…"
+  },
+  "offline": {
+    "from": "The activity log isn’t available offline.",
+    "text": "離線時看不到活動紀錄。"
+  },
+  "failed": {
+    "from": "Can’t load the activity log.",
+    "text": "沒辦法讀取活動紀錄。"
+  },
+  "olderFailed": {
+    "from": "Can’t load older entries.",
+    "text": "沒辦法讀取更早的紀錄。"
+  },
+  "showOlder": {
+    "from": "Show older entries",
+    "text": "顯示更早的紀錄"
+  },
+  "noOlder": {
+    "from": "Entries older than 90 days have been removed.",
+    "text": "更早的紀錄超過 90 天，已經清掉。"
+  },
+  "problem": {
+    "from": "Problem",
+    "text": "問題"
+  },
+  "today": {
+    "from": "Today · {date}",
+    "text": "今天 · {date}"
+  },
+  "yesterday": {
+    "from": "Yesterday · {date}",
+    "text": "昨天 · {date}"
+  },
+  "tasks": {
+    "from": "Tasks",
+    "text": "任務"
+  },
+  "device": {
+    "from": "{browser} on {system}",
+    "text": "{system} 上的 {browser}"
+  },
+  "deviceInApp": {
+    "from": "{app} · {browser} on {system}",
+    "text": "{app} · {system} 上的 {browser}"
+  },
+  "deviceGone": {
+    "from": "A device no longer authorized",
+    "text": "已撤銷授權的裝置"
+  },
+  "key": {
+    "from": "Integration key “{name}”",
+    "text": "整合金鑰「{name}」"
+  },
+  "keyGone": {
+    "from": "A revoked integration key",
+    "text": "已撤銷的整合金鑰"
+  },
+  "created": {
+    "from": "Created {path}",
+    "text": "建立 {path}"
+  },
+  "createdFolder": {
+    "from": "Created folder {path}",
+    "text": "建立目錄 {path}"
+  },
+  "changed": {
+    "from": "Changed {path}",
+    "text": "改了 {path}"
+  },
+  "changedByRename": {
+    "from": "The links in it were updated after a rename",
+    "text": "改名時更新了裡面的連結"
+  },
+  "deleted": {
+    "from": "Deleted {path}",
+    "text": "刪除 {path}"
+  },
+  "deletedFolder": {
+    "from": "Deleted folder {path}",
+    "text": "刪除目錄 {path}"
+  },
+  "inTrash": {
+    "from": "In the trash. It can be restored within 30 days.",
+    "text": "在垃圾桶裡，30 天內可以還原。"
+  },
+  "renamedFile": {
+    "from": "Renamed {from} to {to}",
+    "text": "把 {from} 改名成 {to}"
+  },
+  "renamedFileLinks": {
+    "from": {
+      "one": "Renamed {from} to {to} and updated the links in {count} note",
+      "other": "Renamed {from} to {to} and updated the links in {count} notes"
+    },
+    "text": {
+      "other": "把 {from} 改名成 {to}，並更新了 {count} 篇筆記裡的連結"
+    }
+  },
+  "movedFile": {
+    "from": "Moved {from} to {to}",
+    "text": "把 {from} 搬到 {to}"
+  },
+  "movedFileLinks": {
+    "from": {
+      "one": "Moved {from} to {to} and updated the links in {count} note",
+      "other": "Moved {from} to {to} and updated the links in {count} notes"
+    },
+    "text": {
+      "other": "把 {from} 搬到 {to}，並更新了 {count} 篇筆記裡的連結"
+    }
+  },
+  "renamedFolder": {
+    "from": "Renamed folder {from} to {to}",
+    "text": "把目錄 {from} 改名成 {to}"
+  },
+  "renamedFolderLinks": {
+    "from": {
+      "one": "Renamed folder {from} to {to} and updated the links in {count} note",
+      "other": "Renamed folder {from} to {to} and updated the links in {count} notes"
+    },
+    "text": {
+      "other": "把目錄 {from} 改名成 {to}，並更新了 {count} 篇筆記裡的連結"
+    }
+  },
+  "movedFolder": {
+    "from": "Moved folder {from} to {to}",
+    "text": "把目錄 {from} 搬到 {to}"
+  },
+  "movedFolderLinks": {
+    "from": {
+      "one": "Moved folder {from} to {to} and updated the links in {count} note",
+      "other": "Moved folder {from} to {to} and updated the links in {count} notes"
+    },
+    "text": {
+      "other": "把目錄 {from} 搬到 {to}，並更新了 {count} 篇筆記裡的連結"
+    }
+  },
+  "relinked": {
+    "from": "Notes with updated links",
+    "text": "更新了連結的筆記"
+  },
+  "conflictCopy": {
+    "from": "{path} was changed on both sides. This device’s version was saved as {copy}",
+    "text": "{path} 兩邊都改過，這台裝置的版本另存成 {copy}"
+  },
+  "imported": {
+    "from": {
+      "one": "Imported into “{folder}”: {count} file",
+      "other": "Imported into “{folder}”: {count} files"
+    },
+    "text": {
+      "other": "匯入「{folder}」：{count} 個檔案"
+    }
+  },
+  "importedPart": {
+    "from": {
+      "one": "Imported into “{folder}”: {count} file, {left} left out",
+      "other": "Imported into “{folder}”: {count} files, {left} left out"
+    },
+    "text": {
+      "other": "匯入「{folder}」：{count} 個檔案，{left} 個沒匯入"
+    }
+  },
+  "notImported": {
+    "from": "Files left out",
+    "text": "沒匯入的檔案"
+  },
+  "notImportedWhy": {
+    "from": "{path}: {why}",
+    "text": "{path}：{why}"
+  },
+  "moreNotImported": {
+    "from": {
+      "one": "{count} more",
+      "other": "{count} more"
+    },
+    "text": {
+      "other": "還有 {count} 個"
+    }
+  },
+  "tooLarge": {
+    "from": "{size}, over the {limit} limit",
+    "text": "{size}，超過 {limit} 的上限"
+  },
+  "notReadable": {
+    "from": "Can’t read this file",
+    "text": "讀不到這個檔案"
+  },
+  "alreadyThere": {
+    "from": "There’s already a file there",
+    "text": "同一個位置已經有檔案"
+  },
+  "notWritten": {
+    "from": "Can’t write to the vault",
+    "text": "沒辦法寫進筆記庫"
+  },
+  "syncFailed": {
+    "from": "{path} failed to sync",
+    "text": "{path} 同步失敗"
+  },
+  "serverError": {
+    "from": "The server had an error ({status}). Kushi will try again automatically.",
+    "text": "伺服器出錯（{status}），之後會自動再試。"
+  },
+  "notDeleted": {
+    "from": "{path} wasn’t deleted",
+    "text": "{path} 沒有刪除"
+  },
+  "notDeletedWhy": {
+    "from": "It was deleted while offline, but another device changed it after that, so it was kept.",
+    "text": "離線時刪除了它，但別的裝置在那之後改過，所以留著。"
+  },
+  "notSynced": {
+    "from": "{path} didn’t sync",
+    "text": "{path} 沒同步"
+  },
+  "tooLargeToSync": {
+    "from": "{size}, over the {limit} limit.",
+    "text": "{size}，超過 {limit} 的上限。"
+  },
+  "tooLargeKept": {
+    "from": "{size}, over the {limit} limit. It stays in the folder “{folder}” on the computer.",
+    "text": "{size}，超過 {limit} 的上限。留在電腦上的「{folder}」目錄裡。"
+  },
+  "synced": {
+    "from": "{path} is synced now",
+    "text": "{path} 已同步"
+  },
+  "noLongerSynced": {
+    "from": "{path} won’t be synced anymore",
+    "text": "{path} 不再同步"
+  },
+  "excluded": {
+    "from": "The exclusion rules (.kushi/ignore) leave it out.",
+    "text": "排除規則（.kushi/ignore）排除了它。"
+  },
+  "deletedUnsynced": {
+    "from": "{path} was deleted and doesn’t need to sync anymore",
+    "text": "{path} 刪掉了，不必再同步"
+  },
+  "reasonChanged": {
+    "from": "{path} still doesn’t sync, for a different reason",
+    "text": "{path} 沒同步的原因變了"
+  },
+  "newReason": {
+    "from": "The new reason is in the more recent entry.",
+    "text": "新的原因在較新的那一筆。"
+  },
+  "latest": {
+    "from": "Latest: {time} · {what}",
+    "text": "最近：{time} {what}"
+  },
+  "latestYesterday": {
+    "from": "Latest: yesterday, {time} · {what}",
+    "text": "最近：昨天 {time} {what}"
+  },
+  "latestOn": {
+    "from": "Latest: {date}, {time} · {what}",
+    "text": "最近：{date} {time} {what}"
+  },
+  "sumCreatedNote": {
+    "from": "Created 1 note",
+    "text": "建立 1 篇筆記"
+  },
+  "sumCreatedFile": {
+    "from": "Created 1 file",
+    "text": "建立 1 個檔案"
+  },
+  "sumCreatedFolder": {
+    "from": "Created 1 folder",
+    "text": "建立 1 個目錄"
+  },
+  "sumChangedNote": {
+    "from": "Changed 1 note",
+    "text": "改了 1 篇筆記"
+  },
+  "sumChangedFile": {
+    "from": "Changed 1 file",
+    "text": "改了 1 個檔案"
+  },
+  "sumDeletedNote": {
+    "from": "Deleted 1 note",
+    "text": "刪除 1 篇筆記"
+  },
+  "sumDeletedFile": {
+    "from": "Deleted 1 file",
+    "text": "刪除 1 個檔案"
+  },
+  "sumDeletedFolder": {
+    "from": "Deleted 1 folder",
+    "text": "刪除 1 個目錄"
+  },
+  "sumMovedNote": {
+    "from": "Moved 1 note",
+    "text": "搬了 1 篇筆記"
+  },
+  "sumMovedFile": {
+    "from": "Moved 1 file",
+    "text": "搬了 1 個檔案"
+  },
+  "sumMovedFolder": {
+    "from": "Moved 1 folder",
+    "text": "搬了 1 個目錄"
+  },
+  "sumNotSyncedNote": {
+    "from": "1 note didn’t sync",
+    "text": "1 篇筆記沒同步"
+  },
+  "sumNotSyncedFile": {
+    "from": "1 file didn’t sync",
+    "text": "1 個檔案沒同步"
+  },
+  "sumSyncFailedNote": {
+    "from": "1 note failed to sync",
+    "text": "1 篇筆記同步失敗"
+  },
+  "sumSyncFailedFile": {
+    "from": "1 file failed to sync",
+    "text": "1 個檔案同步失敗"
+  },
+  "sumNotDeletedNote": {
+    "from": "1 note wasn’t deleted",
+    "text": "1 篇筆記沒有刪除"
+  },
+  "sumNotDeletedFile": {
+    "from": "1 file wasn’t deleted",
+    "text": "1 個檔案沒有刪除"
+  },
+  "sumSyncedNote": {
+    "from": "1 note is synced now",
+    "text": "1 篇筆記已同步"
+  },
+  "sumSyncedFile": {
+    "from": "1 file is synced now",
+    "text": "1 個檔案已同步"
+  },
+  "sumNoLongerNote": {
+    "from": "1 note won’t be synced anymore",
+    "text": "1 篇筆記不再同步"
+  },
+  "sumNoLongerFile": {
+    "from": "1 file won’t be synced anymore",
+    "text": "1 個檔案不再同步"
+  },
+  "sumReasonNote": {
+    "from": "1 note still doesn’t sync, for a different reason",
+    "text": "1 篇筆記沒同步的原因變了"
+  },
+  "sumReasonFile": {
+    "from": "1 file still doesn’t sync, for a different reason",
+    "text": "1 個檔案沒同步的原因變了"
+  },
+  "sumConflict": {
+    "from": "Saved 1 conflict copy",
+    "text": "另存 1 份衝突副本"
+  },
+  "sumImported": {
+    "from": {
+      "one": "Imported {count} file",
+      "other": "Imported {count} files"
+    },
+    "text": {
+      "other": "匯入 {count} 個檔案"
+    }
+  },
+  "sumImportedPart": {
+    "from": {
+      "one": "Imported {count} file, {left} left out",
+      "other": "Imported {count} files, {left} left out"
+    },
+    "text": {
+      "other": "匯入 {count} 個檔案，{left} 個沒匯入"
+    }
+  }
+}

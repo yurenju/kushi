@@ -111,8 +111,11 @@ export const taskOf = (
 /** The parent of each task, by its ID; null, or no entry, for none. */
 type Parents = ReadonlyMap<string, string | null>;
 
+export const parentsOf = (file: TasksFile): Parents =>
+  new Map(file.tasks.map(({ id, parent }) => [id, parent]));
+
 /** Whether the task `id` put under `parent` would be under itself, `parents` being what they are now. */
-const closesCycle = (parents: Parents, id: string, parent: string | null): boolean => {
+export const closesCycle = (parents: Parents, id: string, parent: string | null): boolean => {
   for (let above = parent; above !== null; above = parents.get(above) ?? null) {
     if (above === id) return true;
   }
@@ -252,14 +255,15 @@ const differenceFrom = (
   task: Task,
   { title, description: typed, status, day, parent, deleted }: TaskEdit,
 ): TaskEdit => {
-  const parentsNow = () => new Map(file.tasks.map((one) => [one.id, one.parent]));
   const description = typed === undefined ? undefined : cleanDescription(typed);
   return {
     ...(title === undefined || title === task.title ? {} : { title }),
     ...(description === undefined || description === task.description ? {} : { description }),
     ...(status === undefined || status === task.status ? {} : { status }),
     ...(day === undefined || day === task.day ? {} : { day }),
-    ...(parent === undefined || parent === task.parent || closesCycle(parentsNow(), task.id, parent)
+    ...(parent === undefined ||
+    parent === task.parent ||
+    closesCycle(parentsOf(file), task.id, parent)
       ? {}
       : { parent }),
     ...(deleted === undefined || deleted === task.deleted ? {} : { deleted }),

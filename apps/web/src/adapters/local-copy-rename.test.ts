@@ -13,6 +13,7 @@ import {
   type ServerVault,
   TooLarge,
 } from "@kushi/core/sync/index.ts";
+import { edited, readTasks, TASKS } from "@kushi/core/sync/tasks-file-testing.ts";
 import { type LocalCopyOptions, localCopyAdapter } from "./local-copy.ts";
 import { synced, until } from "./local-copy-testing.ts";
 import type { RemoteVault } from "./remote-vault.ts";
@@ -239,6 +240,31 @@ describe("renaming in a Local Copy", () => {
     const after = { "a.md": "新的一行，見 [[c]]\n", "c.md": "乙，改過" };
     expect(await textsOn(server)).toEqual(after);
     expect(await textsIn(folder)).toEqual(after);
+  });
+
+  test("the task linked to a folder follows by the server's one change, with one not sent yet from here", async () => {
+    const linked = { task: "種菜", changeId: "link", set: { folder: notePath("專案") }, minute: 1 };
+    const tasks = edited(
+      edited(undefined, { ...linked, changeId: "made", set: {}, minute: 0 }),
+      linked,
+    );
+    const server = createMemoryServerVault({ files: { "專案/README.md": "", [TASKS]: tasks } });
+    const folder = await newFolder();
+    const { vault, rename } = await openSynced(folder, server);
+    const { version } = await readNote(vault, TASKS);
+    const done = edited(tasks, { ...linked, changeId: "done", set: { status: "done" }, minute: 2 });
+    expect((await vault.writeNote(TASKS, done, version))._tag).toBe("Ok");
+
+    expect((await rename("專案", "封存/專案"))._tag).toBe("Ok");
+
+    const after = await textsIn(folder);
+    expect(after).toEqual(await textsOn(server));
+    expect(Object.keys(after).toSorted()).toEqual([TASKS, "封存/專案/README.md"].toSorted());
+    const [task] = readTasks(after[TASKS] ?? "").tasks;
+    expect(task?.changes.map(({ set }) => set).slice(2)).toEqual([
+      { status: "done" },
+      { folder: "封存/專案" },
+    ]);
   });
 
   test("a change another device made meanwhile is kept, its links rewritten", async () => {

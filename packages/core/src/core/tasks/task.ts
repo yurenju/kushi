@@ -1,5 +1,6 @@
 import { LAST_MOMENT } from "../../lib/moment/index.ts";
 import { panic } from "../../lib/result/index.ts";
+import type { NotePath } from "../vault/note-path.ts";
 import type { Day } from "./days.ts";
 
 export type TaskStatus = "open" | "done" | "cancelled";
@@ -12,6 +13,18 @@ export type TaskValues = {
   readonly status: TaskStatus;
   /** The day it is on; null while it is on none. */
   readonly day: Day | null;
+  /**
+   * The ID of the task it is under (父任務), null for none. It may be a
+   * deleted task's, or no task's in the file: it is kept, for when that is
+   * back. In a file, never one that would close a cycle (`settleParents`).
+   */
+  readonly parent: string | null;
+  /**
+   * The folder it is linked to (連結目錄), whose main note is its
+   * description; null for none. It may be of no folder in the vault, and
+   * two devices may have linked one folder to two tasks (`linkedTasksIn`).
+   */
+  readonly folder: NotePath | null;
   /** A deleted task stays in the file, and is shown nowhere. */
   readonly deleted: boolean;
 };
@@ -31,6 +44,12 @@ export type TaskChange = {
   readonly set: TaskEdit;
   /** The client that made it, by name, when an agent did, over MCP; not there for one made in the app. */
   readonly by?: string;
+  /**
+   * The ID of the change of this task whose description it moved to the main
+   * note (主筆記): its own is blank, and says nothing of any other's, which
+   * may have been made before it and not be known where it was (ADR 0023).
+   */
+  readonly movedDescription?: string;
   readonly unknown: UnknownFields;
   readonly unknownInSet: UnknownFields;
 };
@@ -67,9 +86,22 @@ export const compareChanges = (a: TaskChange, b: TaskChange): number =>
 export const cleanDescription = (description: string): string =>
   description.trim() === "" ? "" : description;
 
+/** The last of `changes`, in order, that wrote a description, or cleared it; undefined when that very one was moved to the main note. */
+const lastDescribing = (changes: readonly TaskChange[]): TaskChange | undefined => {
+  const last = changes.findLast(
+    ({ set, movedDescription }) => set.description !== undefined && movedDescription === undefined,
+  );
+  return changes.some(({ movedDescription }) => movedDescription === last?.id) ? undefined : last;
+};
+
+/** The change that wrote the description `task` has now; undefined while it has none. */
+export const descriptionChangeOf = ({ description, changes }: Task): TaskChange | undefined =>
+  description === "" ? undefined : lastDescribing(changes);
+
 /**
  * The task `changes` make, in any order; undefined when none of them gave it
- * a title, as only the changes of a task that was never added would.
+ * a title, as only the changes of a task that was never added would. Its
+ * parent is the last one set: the file it is put in settles it (`settleParents`).
  */
 export const taskOf = (
   id: string,
@@ -79,18 +111,73 @@ export const taskOf = (
   const inOrder = changes.toSorted(compareChanges);
   const none: TaskEdit = {};
   const edits = inOrder.reduce((last, { set }) => ({ ...last, ...set }), none);
-  const { title, description = "", status = "open", day = null, deleted = false } = edits;
+  const {
+    title,
+    status = "open",
+    day = null,
+    parent = null,
+    folder = null,
+    deleted = false,
+  } = edits;
   if (title === undefined) return undefined;
   return {
     id,
     title,
-    description: cleanDescription(description),
+    description: cleanDescription(lastDescribing(inOrder)?.set.description ?? ""),
     status,
     day,
+    parent,
+    folder,
     deleted,
     changes: inOrder,
     unknown,
   };
+};
+
+/** The parent of each task, by its ID; null, or no entry, for none. */
+type Parents = ReadonlyMap<string, string | null>;
+
+export const parentsOf = (file: TasksFile): Parents =>
+  new Map(file.tasks.map(({ id, parent }) => [id, parent]));
+
+/** Whether the task `id` put under `parent` would be under itself, `parents` being what they are now. */
+export const closesCycle = (parents: Parents, id: string, parent: string | null): boolean => {
+  for (let above = parent; above !== null; above = parents.get(above) ?? null) {
+    if (above === id) return true;
+  }
+  return false;
+};
+
+/**
+ * `tasks`, each under the parent it has once every change of a parent, of
+ * all of them, is made in one order (`compareChanges`), but one that would
+ * close a cycle: that task stays under the parent it had then, and the change
+ * stays in its history (ADR 0020). Each task may be moved without a cycle on
+ * two devices, and the two moves together make one; with the same changes,
+ * every device gives the same answer.
+ */
+export const settleParents = (tasks: readonly Task[]): readonly Task[] => {
+  const moves = tasks.flatMap(({ id, changes }) =>
+    changes.flatMap((change) => {
+      const { parent } = change.set;
+      return parent === undefined ? [] : [{ id, parent, change, at: Date.parse(change.at) }];
+    }),
+  );
+  if (moves.length === 0) return tasks;
+  // By the time first, read once for each: there may be thousands. By the task last, as two may share a change's ID.
+  moves.sort((a, b) => a.at - b.at || compareChanges(a.change, b.change) || (a.id < b.id ? -1 : 1));
+  const parents = new Map<string, string | null>();
+  /** Those another was ever put under: only one of them can be above anything. */
+  const above = new Set<string>();
+  for (const { id, parent } of moves) {
+    if ((parent === id || above.has(id)) && closesCycle(parents, id, parent)) continue;
+    parents.set(id, parent);
+    if (parent !== null) above.add(parent);
+  }
+  return tasks.map((task) => {
+    const parent = parents.get(task.id) ?? null;
+    return parent === task.parent ? task : { ...task, parent };
+  });
 };
 
 /** `task` with `changes` too; one it has already is not added again. */
@@ -116,53 +203,6 @@ export const cleanTitle = (title: string): string | undefined =>
 const madeBy = ({ by }: Pick<ChangeStamp, "by">): Pick<TaskChange, "by"> =>
   by === undefined ? {} : { by };
 
-/** `file` with a new task at its end, open unless told otherwise. */
-export const addTask = (
-  file: TasksFile,
-  {
-    id,
-    title,
-    description = "",
-    day,
-    status = "open",
-  }: {
-    readonly id: string;
-    readonly title: string;
-    readonly description?: string;
-    readonly day: Day | null;
-    readonly status?: TaskStatus;
-  },
-  stamp: ChangeStamp,
-): TasksFile => {
-  const text = cleanDescription(description);
-  const set: TaskEdit = { title, ...(text === "" ? {} : { description: text }), status, day };
-  const created = {
-    id: stamp.changeId,
-    at: stamp.at.toISOString(),
-    set,
-    ...madeBy(stamp),
-    unknown: {},
-    unknownInSet: {},
-  };
-  const task = taskOf(id, [created], {}) ?? panic("a new task has no title");
-  return { ...file, tasks: [...file.tasks, task] };
-};
-
-/** What of `edit` is different from what `task` is now. */
-const differenceFrom = (
-  task: Task,
-  { title, description: typed, status, day, deleted }: TaskEdit,
-): TaskEdit => {
-  const description = typed === undefined ? undefined : cleanDescription(typed);
-  return {
-    ...(title === undefined || title === task.title ? {} : { title }),
-    ...(description === undefined || description === task.description ? {} : { description }),
-    ...(status === undefined || status === task.status ? {} : { status }),
-    ...(day === undefined || day === task.day ? {} : { day }),
-    ...(deleted === undefined || deleted === task.deleted ? {} : { deleted }),
-  };
-};
-
 /**
  * The time and ID that make a change the last one, after `last` (see
  * `compareChanges`): made at `at`, or just after `last` when the clock is
@@ -179,32 +219,134 @@ const stampAfter = (last: TaskChange, { at, changeId }: ChangeStamp) => {
       };
 };
 
+/** The last change that gave any task of `file` a parent. Before that, the parents would not be the ones a move is made among. */
+const lastMove = (file: TasksFile): TaskChange | undefined => {
+  const moves = file.tasks.flatMap(({ changes }) =>
+    changes.filter((change) => change.set.parent !== undefined),
+  );
+  return moves.length === 0
+    ? undefined
+    : moves.reduce((latest, change) => (compareChanges(change, latest) > 0 ? change : latest));
+};
+
+/**
+ * `file` with a new task at its end, open unless told otherwise. Under a
+ * parent it is made later than any move known (`lastMove`), and so than its
+ * siblings, even when the clock is behind.
+ */
+export const addTask = (
+  file: TasksFile,
+  {
+    id,
+    title,
+    description = "",
+    day,
+    status = "open",
+    parent = null,
+  }: {
+    readonly id: string;
+    readonly title: string;
+    readonly description?: string;
+    readonly day: Day | null;
+    readonly status?: TaskStatus;
+    readonly parent?: string | null;
+  },
+  stamp: ChangeStamp,
+): TasksFile => {
+  const text = cleanDescription(description);
+  const set: TaskEdit = {
+    title,
+    ...(text === "" ? {} : { description: text }),
+    status,
+    day,
+    ...(parent === null ? {} : { parent }),
+  };
+  const last = parent === null ? undefined : lastMove(file);
+  const created = {
+    ...(last === undefined
+      ? { id: stamp.changeId, at: stamp.at.toISOString() }
+      : stampAfter(last, stamp)),
+    set,
+    ...madeBy(stamp),
+    unknown: {},
+    unknownInSet: {},
+  };
+  const task = taskOf(id, [created], {}) ?? panic("a new task has no title");
+  return { ...file, tasks: settleParents([...file.tasks, task]) };
+};
+
+/** What of `edit` is different from what `task` of `file` is now; a parent it cannot be under is not. */
+const differenceFrom = (
+  file: TasksFile,
+  task: Task,
+  { title, description: typed, status, day, parent, folder, deleted }: TaskEdit,
+): TaskEdit => {
+  const description = typed === undefined ? undefined : cleanDescription(typed);
+  return {
+    ...(title === undefined || title === task.title ? {} : { title }),
+    ...(description === undefined || description === task.description ? {} : { description }),
+    ...(status === undefined || status === task.status ? {} : { status }),
+    ...(day === undefined || day === task.day ? {} : { day }),
+    ...(parent === undefined ||
+    parent === task.parent ||
+    closesCycle(parentsOf(file), task.id, parent)
+      ? {}
+      : { parent }),
+    ...(folder === undefined || folder === task.folder ? {} : { folder }),
+    ...(deleted === undefined || deleted === task.deleted ? {} : { deleted }),
+  };
+};
+
+/** The change one of `task` that sets `set` comes after: its last, or a later move (`lastMove`), when it sets a parent. */
+const lastBefore = (file: TasksFile, task: Task, set: TaskEdit): TaskChange => {
+  const last = task.changes.at(-1) ?? panic("a task has no changes");
+  const move = set.parent === undefined ? undefined : lastMove(file);
+  return move !== undefined && compareChanges(move, last) > 0 ? move : last;
+};
+
 /**
  * `file` with the task `id` edited: the one way to change a title, a
- * description, a status or a day, to delete a task and to bring it back. It adds one
- * change with the values that are different, later than any the task has
- * even when the clock is behind; with none different, `file` itself.
+ * description, a status, a day, a parent or a linked folder, to delete a task
+ * and to bring it back. It adds one change with the values that are different, later than any
+ * the task has, and with a parent than any other task's (`lastBefore`), even
+ * when the clock is behind; with none different, `file` itself. A parent that
+ * is the task itself or one below it is left out.
+ *
+ * `movedDescription` is the ID of the change (`descriptionChangeOf`) whose
+ * description was put in the main note: when the task still has that one,
+ * the change takes it away too.
  */
 export const changeTask = (
   file: TasksFile,
   id: string,
   edit: TaskEdit,
   stamp: ChangeStamp,
+  movedDescription?: string,
 ): TasksFile => {
   const task = file.tasks.find((one) => one.id === id);
   if (task === undefined) return file;
-  const set = differenceFrom(task, edit);
+  const isMoved =
+    movedDescription !== undefined && descriptionChangeOf(task)?.id === movedDescription;
+  const set = differenceFrom(file, task, isMoved ? { ...edit, description: "" } : edit);
   if (Object.keys(set).length === 0) return file;
-  const last = task.changes.at(-1) ?? panic("a task has no changes");
   const change = {
-    ...stampAfter(last, stamp),
+    ...stampAfter(lastBefore(file, task, set), stamp),
     set,
     ...madeBy(stamp),
+    ...(isMoved ? { movedDescription } : {}),
     unknown: {},
     unknownInSet: {},
   };
   const changed = withChanges(task, [change]);
-  return { ...file, tasks: file.tasks.map((one) => (one === task ? changed : one)) };
+  const replaced = (by: Task) => file.tasks.map((one) => (one === task ? by : one));
+  return {
+    ...file,
+    // Settling goes through every change of every task: only for a move. Any other leaves the parents settled as they are.
+    tasks:
+      set.parent === undefined
+        ? replaced({ ...changed, parent: task.parent })
+        : settleParents(replaced(changed)),
+  };
 };
 
 /**
@@ -217,9 +359,9 @@ export const reapplyTasks = (file: TasksFile, tasks: readonly Task[]): TasksFile
   const there = new Set(file.tasks.map(({ id }) => id));
   return {
     ...file,
-    tasks: [
+    tasks: settleParents([
       ...file.tasks.map((task) => withChanges(task, here.get(task.id)?.changes ?? [])),
       ...tasks.filter(({ id }) => !there.has(id)),
-    ],
+    ]),
   };
 };

@@ -6,6 +6,7 @@ import {
   cleanTitle,
   type Day,
   emptyTasksFile,
+  followFolders,
   NewerTasksFile,
   parseTasksFile,
   reapplyTasks,
@@ -18,10 +19,22 @@ import {
   writeTasksFile,
 } from "@kushi/core/core/tasks/index.ts";
 import { type AutosaveGroup, type Clock, createAutosave } from "@kushi/core/core/saving/index.ts";
-import { type FileVersion, sameVersion, type Vault } from "@kushi/core/core/vault/index.ts";
+import {
+  type FileVersion,
+  type Moved,
+  sameVersion,
+  type Vault,
+} from "@kushi/core/core/vault/index.ts";
 import { match, panic } from "@kushi/core/lib/result/index.ts";
 import { conflictCopyPath } from "@kushi/core/sync/index.ts";
 import type { Notices } from "../notice/notices.ts";
+
+/** An edit of the task `id`. */
+export type EditOf = {
+  readonly id: string;
+  readonly edit: TaskEdit;
+  readonly movedDescription?: string | undefined;
+};
 
 /** Why the tasks cannot be changed now. */
 export type TasksOff =
@@ -38,8 +51,8 @@ export type TasksShown = {
   readonly file: TasksFile;
   /** Undefined while they can be changed. */
   readonly off: TasksOff | undefined;
-  /** The tasks added on this device since the vault was opened, each as it was added. */
-  readonly added: readonly Task[];
+  /** The tasks added or changed on this device since the vault was opened, by ID, each as it was after that. */
+  readonly changedHere: ReadonlyMap<string, Task>;
 };
 
 /**
@@ -51,16 +64,40 @@ export type TasksShown = {
 export type TaskStore = {
   readonly getSnapshot: () => TasksShown;
   readonly subscribe: (listener: () => void) => () => void;
-  /** Reads the file, or reads it again if something else changed it. Resolves once `getSnapshot` tells. */
-  readonly read: () => Promise<void>;
   /**
-   * Adds a task, open unless told otherwise, and returns its ID. Undefined
+   * Reads the file, or reads it again if something else changed it. Resolves once `getSnapshot` tells.
+   * With `quiet`, for no one who asked for the tasks: one that cannot be had for now stays not read,
+   * so what is typed as a new task meanwhile still waits for it.
+   */
+  readonly read: (how?: { readonly quiet: boolean }) => Promise<void>;
+  /**
+   * Adds a task, open and under no other unless told otherwise, and returns its ID. Undefined
    * when it was not added: the title is blank, or the tasks cannot be
    * changed. One added before the file was read waits for it.
    */
-  readonly add: (title: string, day: Day | null, status?: TaskStatus) => string | undefined;
-  /** Edits a task (`changeTask`): title, description, status, day, deleted. False when the tasks cannot be changed. */
-  readonly change: (id: string, edit: TaskEdit) => boolean;
+  readonly add: (
+    title: string,
+    day: Day | null,
+    more?: { readonly status?: TaskStatus; readonly parent?: string },
+  ) => string | undefined;
+  /**
+   * Edits a task (`changeTask`): title, description, status, day, parent, deleted; `movedDescription`
+   * as there. False when the tasks cannot be changed.
+   */
+  readonly change: (id: string, edit: TaskEdit, movedDescription?: string) => boolean;
+  /** `change` for each, together: what one action does to several tasks is shown, and written, at once. */
+  readonly changeAll: (edits: readonly EditOf[]) => boolean;
+  /**
+   * Kushi itself moved or renamed these folders: the tasks linked to one, or
+   * to one inside, are linked to where it is now. Only for a move this app made
+   * file by file: a Kushi server changes the tasks as it moves. Resolves once
+   * that is written; a tasks file that cannot be changed stays as it is.
+   */
+  readonly moved: (folders: Moved) => Promise<void>;
+  /** What is half typed as the title of a new subtask, by the task it would be under: kept only while the vault is open. */
+  readonly newSubtasks: Map<string, string>;
+  /** The IDs of the tasks being linked to a folder (`useLinkFolder`): not to be edited, as their descriptions are on the move. */
+  readonly beingLinked: Set<string>;
   /** Whether the file has the task `id` as it is here, no change of it waiting to be written. */
   readonly isSaved: (id: string) => boolean;
   /** Writes at once what is not written yet, for the moments that cannot wait. */
@@ -107,7 +144,11 @@ export const createTaskStore = (options: {
   readonly notices: Notices;
 }): TaskStore => {
   const { vault, clock, notices } = options;
-  let shown: TasksShown = { file: emptyTasksFile, off: { _tag: "NotRead" }, added: [] };
+  let shown: TasksShown = {
+    file: emptyTasksFile,
+    off: { _tag: "NotRead" },
+    changedHere: new Map(),
+  };
   /** The version of the file `shown` goes on from; undefined while there is none. */
   let base: FileVersion | undefined;
   /** The tasks with changes not written yet, as this device has them. */
@@ -155,7 +196,7 @@ export const createTaskStore = (options: {
     }
   };
 
-  const read = async () => {
+  const read = async (how?: { readonly quiet: boolean }) => {
     // Read again when a save went on meanwhile: what was read may be from before it.
     for (;;) {
       await saving;
@@ -163,6 +204,8 @@ export const createTaskStore = (options: {
       const now = await readFile(vault);
       if (saving !== undefined || before !== base) continue;
       const seen = shown.off === undefined && now._tag === "Read" ? now.version : undefined;
+      const isFailed = now._tag === "Off" && now.off._tag === "ReadFailed";
+      if (how?.quiet === true && isFailed && shown.off?._tag === "NotRead") return;
       if (seen !== undefined && base !== undefined && sameVersion(seen, base)) return;
       take(now);
       // The file can be written again: what waited for that is, soon.
@@ -260,7 +303,7 @@ export const createTaskStore = (options: {
   const letGo = () => {
     notices.dismiss(NOT_SAVED);
     unsaved.clear();
-    void tracked.flush().then(read);
+    void tracked.flush().then(() => read());
   };
 
   const sayNotSaved = () =>
@@ -291,15 +334,35 @@ export const createTaskStore = (options: {
   });
   const tracked = options.autosaves.track(autosave);
 
-  const stamp = (): ChangeStamp => ({ at: clock.now(), changeId: crypto.randomUUID() });
+  const stamp = (at = clock.now()): ChangeStamp => ({ at, changeId: crypto.randomUUID() });
 
-  /** Shows `file`, in which the task `id` changed, and has it written. */
-  const changed = (id: string, file: TasksFile) => {
-    const task = file.tasks.find((one) => one.id === id);
-    if (task === undefined || file === shown.file) return;
-    unsaved.set(id, task);
-    show({ file });
+  /** Shows `file`, in which the tasks `ids` may have changed, and has it written if so. */
+  const changed = (ids: readonly string[], file: TasksFile) => {
+    if (file === shown.file) return;
+    const before = new Set(shown.file.tasks);
+    const wanted = new Set(ids);
+    const changedHere = new Map(shown.changedHere);
+    for (const task of file.tasks) {
+      if (!wanted.has(task.id) || before.has(task)) continue;
+      unsaved.set(task.id, task);
+      changedHere.set(task.id, task);
+    }
+    show({ file, changedHere });
     autosave.changed();
+  };
+
+  const changeAll = (edits: readonly EditOf[]) => {
+    if (!changeable()) return false;
+    const now = clock.now();
+    changed(
+      edits.map(({ id }) => id),
+      edits.reduce(
+        (file, { id, edit, movedDescription }) =>
+          changeTask(file, id, edit, stamp(now), movedDescription),
+        shown.file,
+      ),
+    );
+    return true;
   };
 
   return {
@@ -309,21 +372,38 @@ export const createTaskStore = (options: {
       return () => listeners.delete(listener);
     },
     read,
-    add: (raw, day, status = "open") => {
+    add: (raw, day, more = {}) => {
       const title = cleanTitle(raw);
       if (title === undefined || !changeable()) return undefined;
       const id = `t-${crypto.randomUUID()}`;
-      const file = addTask(shown.file, { id, title, day, status }, stamp());
-      const added = file.tasks.filter((task) => task.id === id);
-      shown = { ...shown, added: [...shown.added, ...added] };
-      changed(id, file);
+      changed([id], addTask(shown.file, { id, title, day, ...more }, stamp()));
       return id;
     },
-    change: (id, edit) => {
-      if (!changeable()) return false;
-      changed(id, changeTask(shown.file, id, edit, stamp()));
-      return true;
+    change: (id, edit, movedDescription) => changeAll([{ id, edit, movedDescription }]),
+    changeAll,
+    moved: async (folders) => {
+      if (folders.size === 0) return;
+      /** The IDs of the tasks that followed already. */
+      const followed = new Set<string>();
+      const follow = () => {
+        if (shown.off !== undefined) return;
+        const before = new Set(shown.file.tasks);
+        const made = { at: clock.now(), newId: () => crypto.randomUUID() };
+        const file = followFolders(shown.file, folders, made, followed);
+        for (const task of file.tasks) if (!before.has(task)) followed.add(task.id);
+        changed(
+          file.tasks.map(({ id }) => id),
+          file,
+        );
+      };
+      // At once, so what is on screen goes on; then those that another program or tab linked since.
+      follow();
+      await read({ quiet: true });
+      follow();
+      await tracked.flush();
     },
+    newSubtasks: new Map(),
+    beingLinked: new Set(),
     isSaved: (id) => !unsaved.has(id),
     flush: tracked.flush,
   };

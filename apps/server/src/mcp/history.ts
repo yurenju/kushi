@@ -5,7 +5,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { isWithin, parseNotePath } from "@kushi/core/core/vault/index.ts";
 import { actorOf, namedVersions } from "../access/access.ts";
-import { failure, type McpGrant, openVault, success } from "./grant.ts";
+import { failure, grantedName, type McpGrant, openVault, success } from "./grant.ts";
 import {
   atNote,
   isTaskStorePlace,
@@ -32,6 +32,7 @@ export const registerHistoryTools = (server: McpServer, grant: McpGrant): void =
         "Renames or moves a note, an attachment or a folder with everything in it. " +
         "The server rewrites every link the move changes, in every note, and the " +
         "files every canvas (.canvas) shows, in the same step, so no link breaks. " +
+        "Tasks linked to a folder it moves, and the vault's settings, follow too. " +
         "Gives the files it rewrote, and as notRewritten the canvases it could " +
         "not read, which may still name the old path.",
       inputSchema: z.object({
@@ -55,7 +56,13 @@ export const registerHistoryTools = (server: McpServer, grant: McpGrant): void =
       if ("refusal" in opened) return opened.refusal;
       if (isTaskStorePlace(from.value)) return useTaskTools(rawFrom);
       if (isTaskStorePlace(to.value)) return useTaskTools(rawTo);
-      const moved = await opened.vault.move(from.value, to.value, { links: "rewrite" }, actor);
+      const moved = await opened.vault.move(
+        from.value,
+        to.value,
+        { links: "rewrite" },
+        actor,
+        await grantedName(grant),
+      );
       if (moved._tag === "Err") return refusal(moved.error, moved.error.path ?? rawFrom);
       const { rewritten, notRewritten } = moved.value;
       return success({

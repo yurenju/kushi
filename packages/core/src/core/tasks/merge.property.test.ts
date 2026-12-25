@@ -1,7 +1,8 @@
 import * as fc from "fast-check";
 import { expect, test } from "vitest";
 import { mergeTasks } from "./merge.ts";
-import type { TasksFile } from "./task.ts";
+import { panic } from "../../lib/result/index.ts";
+import { changeTask, descriptionChangeOf, type TasksFile } from "./task.ts";
 import { writeTasksFile } from "./tasks-file.ts";
 import { anyTasksFile, asList, asRecord, comparable, read } from "./tasks-file-testing.ts";
 
@@ -39,8 +40,10 @@ const fieldsOf = (file: TasksFile): readonly string[] => {
     ...asList(tasks).flatMap((task) => {
       const { id, changes } = asRecord(task);
       return [
-        // Said only of a deleted task, or one with a description, which another change may undo.
-        ...at(String(id), task).filter((field) => !/ "(deleted|description)"$/.test(field)),
+        // Said only of a deleted task, or one with a description, a parent or a folder, which another change may undo.
+        ...at(String(id), task).filter(
+          (field) => !/ "(deleted|description|parent|folder)"$/.test(field),
+        ),
         ...asList(changes).flatMap((change) => {
           const { id: changeId, set } = asRecord(change);
           const where = `${String(id)} ${String(changeId)}`;
@@ -53,7 +56,7 @@ const fieldsOf = (file: TasksFile): readonly string[] => {
 
 test("every task, change and field the format does not know, of either file, is in the result", () => {
   // The same change is the same on every device, so its known fields are, too.
-  const known = / set "(title|description|status|day|deleted)"$/;
+  const known = / set "(title|description|status|day|parent|folder|deleted)"$/;
   fc.assert(
     fc.property(files, ([a, b]) => {
       const merged = new Set(fieldsOf(mergeTasks(a, b)));
@@ -100,12 +103,70 @@ test("devices that each have some of the changes have them all, as they were mad
       // And the values beside the changes are what the changes come to.
       const values = (tasks: TasksFile["tasks"]) =>
         new Map(
-          tasks.map(({ id, title, description, status, day, deleted }) => [
+          tasks.map(({ id, title, description, status, day, parent, folder, deleted }) => [
             id,
-            { title, description, status, day, deleted },
+            { title, description, status, day, parent, folder, deleted },
           ]),
         );
       expect(values(read(merged).tasks)).toEqual(values(read(whole).tasks));
+    }),
+  );
+});
+
+/** What a device does at some time: writes a description, moves the one it knows to the main note, or hears from another. */
+const deeds = fc.array(
+  fc.record({
+    device: fc.nat({ max: 2 }),
+    does: fc.constantFrom("write", "write", "clear", "move", "hear"),
+    from: fc.nat({ max: 2 }),
+    minute: fc.nat({ max: 59 }),
+  }),
+  { maxLength: 14 },
+);
+
+test("whatever devices know and their clocks say, a description is there unless that very one was moved, on all of them", () => {
+  const start = readAny({
+    version: 1,
+    tasks: [{ id: "t", changes: [{ id: "c", at: "2026-12-23T08:00:00Z", set: { title: "甲" } }] }],
+  });
+  const taskIn = (file: TasksFile) => file.tasks[0] ?? panic("no task");
+  fc.assert(
+    fc.property(deeds, (done) => {
+      const devices = [start, start, start];
+      const at = (device: number) => devices[device] ?? panic("no device");
+      /** The IDs of the changes whose descriptions were moved. */
+      const moved = new Set<string>();
+      /** Each description written, or cleared, with the change it became. */
+      const written: { readonly at: string; readonly id: string; readonly description: string }[] =
+        [];
+      for (const [index, { device, does, from, minute }] of done.entries()) {
+        const stamp = { at: new Date(2026, 11, 23, 9, minute), changeId: `c-${index}` };
+        const file = at(device);
+        const known = descriptionChangeOf(taskIn(file))?.id;
+        if (does === "hear") devices[device] = mergeTasks(file, at(from));
+        else if (does === "move") {
+          if (known === undefined) continue;
+          devices[device] = changeTask(file, "t", {}, stamp, known);
+          moved.add(known);
+        } else {
+          const description = does === "clear" ? "" : `第 ${index} 段`;
+          const changed = changeTask(file, "t", { description }, stamp);
+          devices[device] = changed;
+          // Clearing what is blank already is no change.
+          if (changed === file) continue;
+          const { at: when } = taskIn(changed).changes.at(-1) ?? panic("no change");
+          written.push({ at: when, id: stamp.changeId, description });
+        }
+      }
+      const [a, b, c] = [at(0), at(1), at(2)];
+      const all = taskIn(mergeTasks(a, mergeTasks(b, c)));
+      expect(taskIn(mergeTasks(mergeTasks(c, a), b))).toEqual(all);
+      const last = written
+        .toSorted((one, other) => (`${one.at} ${one.id}` < `${other.at} ${other.id}` ? -1 : 1))
+        .at(-1);
+      expect(all.description).toBe(
+        last === undefined || moved.has(last.id) ? "" : last.description,
+      );
     }),
   );
 });

@@ -26,6 +26,8 @@ import { match } from "@kushi/core/lib/result/index.ts";
 import type { UnsyncedReason } from "@kushi/core/sync/index.ts";
 import { ChevronRightIcon } from "../icons.tsx";
 import { reasonLabel } from "../shell/sync-state.ts";
+import { LinkedTaskButton } from "../tasks/linked-task-button.tsx";
+import { type LinkedTaskOf, useLinkedTaskOf } from "../tasks/linked-tasks.ts";
 import { useMenuOnRelease } from "../shell/point-menu.tsx";
 import { useCanvasesOnlyShown } from "../shell/touch-screen.ts";
 import { EntryMenu, type MenuAt, type MenuTarget } from "./entry-menu.tsx";
@@ -138,6 +140,8 @@ type LevelProps = {
   readonly openMenu: (entry: VaultEntry, event: MouseEvent<HTMLElement>) => void;
   /** The folder files dragged in from the computer would be imported into, lit with what is in it. */
   readonly dropFolder: NotePath | undefined;
+  /** The task a folder is linked to (連結目錄), whose box is after its name. */
+  readonly linkedTaskOf: LinkedTaskOf;
   /** Why each file the last sync to a folder on this computer left unsynced did not sync, by path. */
   readonly unsynced: ReadonlyMap<string, UnsyncedReason>;
 };
@@ -188,6 +192,8 @@ const EntryRows = (props: LevelProps) =>
     }
     if (entry.kind === "folder") {
       const open = props.expanded.has(entry.path);
+      const linked = props.linkedTaskOf(entry.path);
+      const boxId = linked && `${props.groupId(entry.path)}-task`;
       return (
         <li
           key={entry.path}
@@ -199,6 +205,9 @@ const EntryRows = (props: LevelProps) =>
             role="treeitem"
             className="file-tree-row file-tree-folder"
             tabIndex={tabIndex}
+            // The box in it has a name of its own, told as what describes the row.
+            aria-label={linked && entry.name}
+            aria-describedby={boxId}
             aria-expanded={open}
             aria-owns={open ? props.groupId(entry.path) : undefined}
             onClick={() => props.toggle(entry.path)}
@@ -206,6 +215,10 @@ const EntryRows = (props: LevelProps) =>
           >
             <ChevronRightIcon />
             <span className="file-tree-name">{entry.name}</span>
+            {linked !== undefined && boxId !== undefined && (
+              // A Tab stop only with its row: the tree is one, and this the next.
+              <LinkedTaskButton linked={linked} id={boxId} tabIndex={tabIndex} />
+            )}
           </span>
           {open && (
             <ul role="group" id={props.groupId(entry.path)} className="file-tree-level">
@@ -275,7 +288,8 @@ const NOTHING_LISTED: readonly VaultEntry[] = [];
  * (⌘⌫ on Apple platforms), once confirmed, a folder with everything in it.
  * A folder is made from the menu of a folder or of the blank space
  * (新增目錄), named in place first. It shows the vault as last listed
- * (`VaultListing`), with the `folders` open that the shell keeps while the
+ * (`VaultListing`), with a box after each folder a task is linked to
+ * (`LinkedTaskButton`), and with the `folders` open that the shell keeps while the
  * note list shows instead (`useExpandedFolders`).
  */
 export const FileTree = (props: {
@@ -298,6 +312,7 @@ export const FileTree = (props: {
   const entries = listed ?? NOTHING_LISTED;
   const [active, setActive] = useState<string | undefined>(undefined);
   const remoteView = useRemoteStatus(vault);
+  const linkedTaskOf = useLinkedTaskOf();
   const unsynced = new Map(
     (remoteView?.unsynced ?? []).map((file): [string, UnsyncedReason] => [file.path, file.reason]),
   );
@@ -556,8 +571,9 @@ export const FileTree = (props: {
   const onKeyDown = (event: KeyboardEvent) => {
     const { target } = event;
     if (!(target instanceof HTMLElement)) return;
-    const focused = target.dataset["entryPath"];
-    const index = rows.findIndex((row) => row.entry.path === focused);
+    const row = target.closest<HTMLElement>("[data-entry-path]");
+    const focused = row?.dataset["entryPath"];
+    const index = rows.findIndex((each) => each.entry.path === focused);
     const here = rows[index];
     if (here === undefined) return;
     const { entry } = here;
@@ -584,7 +600,15 @@ export const FileTree = (props: {
       : isShortcut("deleteEntry", event.nativeEvent)
         ? () => startDeleting(entry.path)
         : undefined;
-    const action = shortcut ?? keys[event.key];
+    // On the box in a row, ← goes back to the row, and only what goes to other rows is the tree's.
+    const onBox: Record<string, (() => void) | undefined> = {
+      ArrowDown: keys["ArrowDown"],
+      ArrowUp: keys["ArrowUp"],
+      Home: keys["Home"],
+      End: keys["End"],
+      ArrowLeft: () => focusRow(entry.path),
+    };
+    const action = row === target ? (shortcut ?? keys[event.key]) : onBox[event.key];
     if (action === undefined) return;
     event.preventDefault();
     action();
@@ -609,7 +633,7 @@ export const FileTree = (props: {
         onFocus={(event) => {
           // The Tab stop stays on the last folder or note focused.
           if (!(event.target instanceof HTMLElement)) return;
-          const path = event.target.dataset["entryPath"];
+          const path = event.target.closest<HTMLElement>("[data-entry-path]")?.dataset["entryPath"];
           if (onScreen(path) !== undefined) setActive(path);
         }}
       >
@@ -628,6 +652,7 @@ export const FileTree = (props: {
           endNewFolder={endNewFolder}
           dropFolder={dropAt?.folder}
           unsynced={unsynced}
+          linkedTaskOf={linkedTaskOf}
           openMenu={(entry, event) => {
             event.preventDefault();
             const from = event.currentTarget.getBoundingClientRect();

@@ -4,6 +4,7 @@ import {
   type Day,
   dayLabel,
   localDay,
+  openBelow,
   type Task,
   type TaskStatus,
 } from "@kushi/core/core/tasks/index.ts";
@@ -15,13 +16,19 @@ import {
   matchedIn,
   mergeByTasks,
   taskIdOfLine,
+  type TaskLine,
+  type TaskLineChange,
   taskLinesOf,
 } from "@kushi/core/editor/core/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { mayHaveTaskLines } from "@kushi/core/sync/index.ts";
 import type { AlignTaskLines, EditorView, NoteTasks, TaskTag } from "../../editor/view/index.ts";
+import type { Notices } from "../notice/notices.ts";
+import { dismissDeleted, removeTask, type Removal, sayDeleted } from "./delete-task.ts";
 import type { MatchedRecords } from "./matched-records.ts";
-import type { TaskStore } from "./task-store.ts";
+import type { MovingTask } from "./move-task.tsx";
+import { askingBelow, type StatusQuestion } from "./status-question.tsx";
+import type { EditOf, TaskStore } from "./task-store.ts";
 import { watchToday } from "./use-today.ts";
 
 /** A line of the note open for the choice of what becomes of it as a task (`LineTaskMenu`). */
@@ -35,8 +42,10 @@ export type LineTaskChoice = {
   readonly task: Task | undefined;
   /** Puts the task on `day`, or on none; a checkbox becomes a task first. */
   readonly onChoose: (day: Day | null) => void;
-  /** 變回勾選框: the task is deleted, the line's text stays. */
+  /** 變回勾選框: the task is deleted, and those below it, the line's text stays. */
   readonly onUnlink: () => void;
+  /** 移到…底下: asks what the task is to go under. */
+  readonly onMove: () => void;
 };
 
 /** The tasks of one note, for the editor on it. */
@@ -73,8 +82,13 @@ export const createTasksOfNote = (options: {
   readonly clock: Clock;
   /** Opens the choice for a line, or closes it: its line is gone. */
   readonly openChoice: (choice: LineTaskChoice | undefined) => void;
+  /** Asks what becomes of the tasks below one that is finished (`useStatusQuestion`). */
+  readonly ask: (question: StatusQuestion) => void;
+  /** Asks what a task is to go under (`useMoveTask`). */
+  readonly move: (task: MovingTask) => void;
+  readonly notices: Notices;
 }): TasksOfNote => {
-  const { store, records, clock, openChoice } = options;
+  const { store, records, clock, openChoice, ask, move, notices } = options;
   let view: EditorView | undefined;
   /** The tag the choice was last opened from. */
   let chosenFrom: HTMLElement | undefined;
@@ -82,8 +96,13 @@ export const createTasksOfNote = (options: {
   let matched: Matched = new Map();
   /** Whether the tasks are as the vault has them now: until then a line may be ahead of them. */
   let ready = false;
+  /** The tasks whose lines were finished here before that: asked about then. */
+  let finishedEarly = new Set<string>();
   /** What the note's file was last known to hold, not told to `records` until `ready`. */
   let inFile: { readonly path: NotePath; readonly text: string } | undefined;
+
+  /** What was deleted as a line was linked to its task no more, by the task's ID, for undo to bring back. */
+  const removals = new Map<string, Removal>();
 
   /** The task `id`, unless it is deleted or not there. */
   const taskOf = (id: string | undefined): Task | undefined =>
@@ -103,8 +122,94 @@ export const createTasksOfNote = (options: {
       if (store.change(id, { deleted: false, title, status, day })) on.linkTask(line, id);
       return;
     }
-    const made = store.add(title, day, status);
+    const made = store.add(title, day, { status });
     if (made !== undefined) on.linkTask(line, made);
+  };
+
+  /** Deletes the task `id` and those below it, its line being linked to it no more. */
+  const remove = (id: string): Removal | undefined => {
+    const removal = removeTask(store, notices, id);
+    // Nothing deleted, nothing for undo to bring back.
+    if (removal === undefined) removals.delete(id);
+    else removals.set(id, removal);
+    return removal;
+  };
+
+  /** Says so, `line` having been the task's; 復原 links it again. */
+  const sayRemoved = (removal: Removal, line: number) => {
+    const { note } = view?.state() ?? {};
+    const title = note === undefined ? undefined : checkboxOf(note, line)?.title;
+    sayDeleted(notices, removal, () => linkAgain(line, title, removal.task.id));
+  };
+
+  /** Links the line of the task `id` to it again, `line` when it was unlinked, unless something else was made of it. */
+  const linkAgain = (line: number, title: string | undefined, id: string) => {
+    // The editor on the note now, which may be another than when it was unlinked.
+    const on = view;
+    if (on === undefined || title === undefined) return;
+    const { note } = on.state();
+    // Made a task again and undone, it kept the ID.
+    if (note.lines.some((_, at) => taskIdOfLine(note, at) === id)) return;
+    const same = [...note.lines.keys()].filter(
+      (at) => taskIdOfLine(note, at) === undefined && checkboxOf(note, at)?.title === title,
+    );
+    const its = same.includes(line) ? line : same.length === 1 ? same[0] : undefined;
+    if (its !== undefined) on.linkTask(its, id);
+  };
+
+  /**
+   * An edit has `lines` say that their tasks are finished. Those with others
+   * below them to do that the edit does not finish too are asked about, one
+   * after the other, and go on saying what their tasks do: they are finished
+   * together once each has its answer. One closed without, none is.
+   */
+  const finishing = (lines: readonly TaskLine[]): readonly TaskLineChange[] => {
+    if (!ready) {
+      for (const { id } of lines) finishedEarly.add(id);
+      return [];
+    }
+    const { file, off } = store.getSnapshot();
+    if (off !== undefined) return [];
+    /** By task, as the first of its lines says. */
+    const finished = new Map<string, { readonly task: Task; readonly status: TaskStatus }>();
+    for (const { id, status } of lines) {
+      const task = taskOf(id);
+      // A line that never matched its task follows it (`alignTaskLines`).
+      if (task === undefined || task.status === status || !matched.has(id)) continue;
+      if (!finished.has(id)) finished.set(id, { task, status });
+    }
+    const asked = new Map(
+      [...finished].filter(([id]) => openBelow(file, id).some((one) => !finished.has(one.id))),
+    );
+    if (asked.size === 0) return [];
+    /** Goes on with the first of `left`, `below` being the edits the answers so far come to. */
+    const askNext = (
+      [next, ...left]: readonly { readonly task: Task; readonly status: TaskStatus }[],
+      below: readonly EditOf[],
+    ) => {
+      if (next === undefined) {
+        const statuses = new Map([...asked].map(([id, { status }]) => [id, status]));
+        // Their lines first, as a step to undo; the tasks are left as the lines made them.
+        view?.setTaskStatuses(statuses);
+        store.changeAll([
+          ...[...statuses].map(([id, status]) => ({ id, edit: { status } })),
+          ...below,
+        ]);
+        return;
+      }
+      askingBelow(
+        { store, ask },
+        next.task,
+        next.status,
+        (more) => askNext(left, [...below, ...more]),
+        new Set([...finished.keys(), ...below.map(({ id }) => id)]),
+      );
+    };
+    askNext([...asked.values()], []);
+    return lines.flatMap(({ id, line }) => {
+      const held = asked.get(id);
+      return held === undefined ? [] : [{ line, status: held.task.status }];
+    });
   };
 
   return {
@@ -132,19 +237,38 @@ export const createTasksOfNote = (options: {
             if (task === undefined) makeTask(on, now, day);
             else store.change(task.id, { day });
           },
+          onMove: () => {
+            if (task !== undefined) move(task);
+          },
           onUnlink: () => {
             const now = on.lineOfTaskTag(tag);
             if (now === undefined || task === undefined) return;
-            if (store.change(task.id, { deleted: true })) on.linkTask(now, undefined);
+            const removal = remove(task.id);
+            if (removal === undefined) return;
+            on.linkTask(now, undefined);
+            sayRemoved(removal, now);
           },
         });
       },
-      linkMoved: (id, linked) => void store.change(id, { deleted: !linked }),
+      finishing,
+      linkMoved: (id, linked, line) => {
+        if (linked) {
+          if (removals.get(id)?.undo() === true) dismissDeleted(notices, id);
+          return;
+        }
+        const earlier = [...removals.values()];
+        const removal = remove(id);
+        if (removal === undefined) return;
+        for (const one of earlier) one.takeOver(removal);
+        // Alone, it goes and comes with the line, which is seen.
+        if (removal.below > 0) sayRemoved(removal, line);
+      },
     },
     follow: (followed) => {
       view = followed;
       matched = new Map();
       ready = false;
+      finishedEarly = new Set();
       let aligning = false;
       let stopped = false;
 
@@ -171,6 +295,17 @@ export const createTasksOfNote = (options: {
       };
       const getReady = () => {
         ready = true;
+        if (finishedEarly.size > 0) {
+          followed.alignTaskLines((note) =>
+            stopped
+              ? []
+              : finishing(
+                  taskLinesOf(note).filter(
+                    ({ id, status }) => finishedEarly.has(id) && status !== "open",
+                  ),
+                ),
+          );
+        }
         align();
         if (inFile !== undefined) records.noteSaved(inFile.path, inFile.text);
       };

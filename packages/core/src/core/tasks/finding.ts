@@ -1,10 +1,12 @@
 import type { Day } from "./days.ts";
-import { groupTasks, statusSince } from "./grouping.ts";
+import { inGroups, statusSince } from "./grouping.ts";
 import type { Task, TasksFile, TaskStatus } from "./task.ts";
 
 /** Which tasks to find: those that are as every part given says. */
 export type TaskQuery = {
   readonly status: readonly TaskStatus[];
+  /** Right under the task with this ID (子任務). */
+  readonly parent?: string | undefined;
   /** On this day or a later one. */
   readonly dayFrom?: Day | undefined;
   /** On this day or an earlier one. */
@@ -36,12 +38,18 @@ const isFinishedIn = (task: Task, { finishedFrom, finishedBefore }: TaskQuery): 
 /** 今天 and 之後 are both by day, so one after the other they are, whichever day parts them. */
 const ANY_DAY: Day = "2000-01-01";
 
-/** The tasks of `file` that `query` asks for, in the order of the task page (任務頁); no deleted ones. */
+/**
+ * The tasks of `file` that `query` asks for, in the order of the task page
+ * (任務頁); no deleted ones, but every subtask, also one the page does not list.
+ */
 export const findTasks = (file: TasksFile, query: TaskQuery): readonly Task[] => {
   const matching = file.tasks.filter(
     (task) =>
-      query.status.includes(task.status) && isOnDayOf(task, query) && isFinishedIn(task, query),
+      query.status.includes(task.status) &&
+      (query.parent === undefined || task.parent === query.parent) &&
+      isOnDayOf(task, query) &&
+      isFinishedIn(task, query),
   );
-  const { today, later, undated, finished } = groupTasks({ ...file, tasks: matching }, ANY_DAY);
+  const { today, later, undated, finished } = inGroups(matching, ANY_DAY);
   return [...today, ...later, ...undated, ...finished];
 };

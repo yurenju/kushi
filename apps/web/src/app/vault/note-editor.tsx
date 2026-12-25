@@ -9,8 +9,13 @@ import { LineTaskMenu } from "../tasks/line-task-menu.tsx";
 import { LineTaskSheet } from "../tasks/line-task-sheet.tsx";
 import { useMatchedRecords } from "../tasks/matched-records.ts";
 import { createTasksOfNote, type LineTaskChoice } from "../tasks/note-tasks.ts";
+import { useMoveTask } from "../tasks/move-task.tsx";
+import { useStatusQuestion } from "../tasks/status-question.tsx";
 import { useTaskStore } from "../tasks/task-store.ts";
 import { DailyTasks } from "../tasks/daily-tasks.tsx";
+import { MainNoteFiles } from "../tasks/main-note-files.tsx";
+import { useMainNoteTitles } from "../tasks/main-note-titles.ts";
+import { MainNoteTop } from "../tasks/main-note-top.tsx";
 import { useComingBack } from "./coming-back.ts";
 import { DayNotePlace, type PlaceToSay } from "./day-note-place.tsx";
 import { editAndSave, type NewNote } from "./note-editing.ts";
@@ -58,6 +63,8 @@ export const NoteEditor = (
     readonly name: RefObject<NoteNameHandle | null>;
     /** Called once the note can be typed in. */
     readonly onShown?: () => void;
+    /** The ID of the task whose main note (主筆記) it is: its title is above, not the note's name. */
+    readonly mainNoteOf?: string | undefined;
   } & (
     | { readonly path: NotePath; readonly file: NoteFile; readonly ofDay?: undefined }
     | {
@@ -72,13 +79,16 @@ export const NoteEditor = (
   const { autosaves, clock, openNotes } = useSaving();
   const notices = useNotices();
   const listing = useVaultListing();
+  const mainNoteTitles = useMainNoteTitles();
   const comingBack = useComingBack();
   const router = useRouter();
   const recorder = useRecorder();
   const taskStore = useTaskStore();
   const matchedRecords = useMatchedRecords();
   const [lineTask, setLineTask] = useState<LineTaskChoice>();
-  const { path, file, onShown, ofDay, name } = props;
+  const { ask, question } = useStatusQuestion();
+  const { move, choice } = useMoveTask();
+  const { path, file, onShown, ofDay, name, mainNoteOf } = props;
   const newNote = ofDay?.newNote;
   const dailyOf = useDailyNoteDay(path);
   const day = ofDay?.day ?? dailyOf;
@@ -92,7 +102,7 @@ export const NoteEditor = (
       relistVault: () => void listing.list(),
       noteWritten: (at: NotePath, version: FileVersion, modifiedAt = clock.now().getTime()) =>
         listing.written(at, modifiedAt, version),
-      linkFiles: { current: listing.files, onChange: listing.subscribe },
+      linkFiles: { current: mainNoteTitles.files, onChange: mainNoteTitles.subscribe },
       filesProvisional: listing.provisional,
       checkOnComingBack: comingBack.checkNote,
       leave: () => void router.navigate({ to: "/" }),
@@ -104,6 +114,9 @@ export const NoteEditor = (
         records: matchedRecords,
         clock,
         openChoice: setLineTask,
+        ask,
+        move,
+        notices,
       }),
       focusNoteName: () => name.current?.focusAtEnd() ?? false,
       recorder,
@@ -128,11 +141,14 @@ export const NoteEditor = (
     openNotes,
     notices,
     listing,
+    mainNoteTitles,
     comingBack,
     router,
     recorder,
     taskStore,
     matchedRecords,
+    ask,
+    move,
     onShown,
     focusBefore,
     name,
@@ -140,11 +156,23 @@ export const NoteEditor = (
   const LineTask = usePhoneLayout() ? LineTaskSheet : LineTaskMenu;
   return (
     <>
+      {mainNoteOf !== undefined && path !== undefined && (
+        <MainNoteTop
+          key={mainNoteOf}
+          taskId={mainNoteOf}
+          path={path}
+          clock={clock}
+          nameRef={name}
+        />
+      )}
       {day !== undefined && <DailyTasks day={day} clock={clock} />}
       {ofDay?.said !== undefined && (
         <DayNotePlace day={ofDay.day} place={ofDay.said} made={ofDay.madeAt !== undefined} />
       )}
       {path !== undefined && <div ref={host} className="note-text-host" />}
+      {mainNoteOf !== undefined && path !== undefined && (
+        <MainNoteFiles path={path} clock={clock} />
+      )}
       {lineTask !== undefined && (
         <LineTask
           choice={lineTask}
@@ -152,6 +180,8 @@ export const NoteEditor = (
           onClose={() => setLineTask((now) => (now === lineTask ? undefined : now))}
         />
       )}
+      {question}
+      {choice}
     </>
   );
 };

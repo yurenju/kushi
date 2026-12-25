@@ -14,6 +14,8 @@ import type { AutosaveGroup } from "@kushi/core/core/saving/index.ts";
 import { err, gen, match, ok, type Result, unreachable } from "@kushi/core/lib/result/index.ts";
 import { afterPaint } from "../vault/after-paint.ts";
 import { CanvasPage } from "../canvas/canvas-page.tsx";
+import { MainNoteOffNotice } from "../tasks/tasks-off-notice.tsx";
+import { useMainNoteOf, useTabTitle } from "../tasks/main-note.ts";
 import { DayPage } from "../vault/day-page.tsx";
 import { type Moves, useMoves } from "../vault/moves.ts";
 import { NoNote, NotThere } from "../vault/no-note.tsx";
@@ -74,6 +76,8 @@ const NotePage = (props: {
   /** Told as the page shows what was read, and with undefined as it is left. */
   readonly onRead: (read: ReadAt | undefined) => void;
   readonly name: RefObject<NoteNameHandle | null>;
+  /** The ID of the task whose main note (主筆記) it is, if it is one. */
+  readonly mainNoteOf: string | undefined;
 }) => {
   const vault = useVault();
   const { autosaves } = useSaving();
@@ -167,6 +171,7 @@ const NotePage = (props: {
           path={state.path}
           file={state.file}
           onShown={state.onShown}
+          mainNoteOf={props.mainNoteOf}
         />
       );
     case "NotFound":
@@ -232,6 +237,8 @@ const NoteOrDay = (): ReactNode => {
   const named = day === undefined && raw !== undefined ? noteToOpen(raw) : undefined;
   const path = named?._tag === "Ok" ? named.value : undefined;
   const dailyOf = useDailyNoteDay(path);
+  const mainNoteOf = useMainNoteOf(path);
+  useTabTitle(path, mainNoteOf);
 
   if (day !== undefined && !isDay(day)) return <NoNote key={day}>找不到筆記</NoNote>;
   if (day === undefined && raw === undefined) return null;
@@ -241,7 +248,10 @@ const NoteOrDay = (): ReactNode => {
   const madeAt = made?.day === day ? made?.path : undefined;
   const opened = read !== undefined && read.raw === raw ? read.opened : undefined;
   // The name of a daily note does not wait for its text, for what is beside it is to stay (`NoteHead`).
-  const showsName = opened ?? dailyOf !== undefined;
+  // A main note has its task's title in its place (`MainNoteTop`).
+  const showsName =
+    (opened ?? dailyOf !== undefined) &&
+    (mainNoteOf._tag === "None" || mainNoteOf._tag === "Unreadable");
   return (
     <>
       {day !== undefined ? (
@@ -253,6 +263,7 @@ const NoteOrDay = (): ReactNode => {
           nameRef={name}
         />
       )}
+      {showsName && mainNoteOf._tag === "Unreadable" && <MainNoteOffNotice off={mainNoteOf.off} />}
       {day !== undefined ? (
         <DayPage
           key={`${day} ${pagesLeft}`}
@@ -263,7 +274,16 @@ const NoteOrDay = (): ReactNode => {
           name={name}
         />
       ) : (
-        raw !== undefined && <NotePage raw={raw} onRead={setRead} name={name} />
+        // Not for a moment as an ordinary note: what is above its text would move it down.
+        raw !== undefined &&
+        mainNoteOf._tag !== "NotKnown" && (
+          <NotePage
+            raw={raw}
+            onRead={setRead}
+            name={name}
+            mainNoteOf={mainNoteOf._tag === "Of" ? mainNoteOf.task.id : undefined}
+          />
+        )
       )}
     </>
   );

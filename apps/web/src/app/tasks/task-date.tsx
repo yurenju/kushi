@@ -2,10 +2,10 @@ import { flushSync } from "react-dom";
 import { type Day, dayLabel, type Task } from "@kushi/core/core/tasks/index.ts";
 import { focusAndShow } from "../shell/page-focus.ts";
 import { DayButton } from "./day-choice.tsx";
-import { boxBeside, focusOnTasks } from "./task-focus.ts";
+import { boxesBeside, focusOnTasks } from "./task-focus.ts";
 import { useTasks, useTaskStore } from "./task-store.ts";
 
-const buttonIdOf = (task: Task): string => `task-date-${task.id}`;
+const buttonIdOf = (rowId: string): string => `task-date-${rowId}`;
 
 /** The day a task is on, as `dayLabel` says it; nothing for a task on no day. */
 export const TaskDay = (props: { readonly task: Task; readonly today: Day }) => {
@@ -28,12 +28,13 @@ export const TaskDay = (props: { readonly task: Task; readonly today: Day }) => 
  */
 export const TaskDate = (props: {
   readonly task: Task;
+  readonly rowId: string;
   readonly today: Day;
   readonly listDay?: Day | undefined;
   /** What is to be done first as another day is chosen; the day stays when it gives false. */
   readonly beforeChange: () => boolean;
 }) => {
-  const { task, today } = props;
+  const { task, rowId, today } = props;
   const { day, status } = task;
   const store = useTaskStore();
   const { off } = useTasks();
@@ -44,17 +45,17 @@ export const TaskDate = (props: {
   }
   return (
     <DayButton
-      id={buttonIdOf(task)}
+      id={buttonIdOf(rowId)}
       className={day === props.listDay ? "task-date task-date-known" : "task-date"}
       label={`${label}，「${task.title}」的日期`}
       today={today}
       day={day}
       onChoose={(chosen) => {
         if (!props.beforeChange()) return;
-        const beside = boxBeside(task.id);
+        const beside = boxesBeside(rowId);
         // Drawn at once: in another group it is another button that takes the focus.
         flushSync(() => store.change(task.id, { day: chosen }));
-        const date = document.getElementById(buttonIdOf(task));
+        const date = document.getElementById(buttonIdOf(rowId));
         // On another day now than the list's, its row is gone.
         if (date === null) focusOnTasks(beside);
         else focusAndShow(date);

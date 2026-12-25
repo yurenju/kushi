@@ -15,10 +15,11 @@ import { buildMatchIndex, type MatchIndex } from "./match-index.ts";
 import { searchKey } from "./search-key.ts";
 
 /**
- * Where a name a file can be linked by comes from. Only its file name for
- * now; a note's frontmatter `title` or `aliases` will add sources of their own.
+ * Where a name a file can be found by comes from: its file name, or the title
+ * of the task whose main note (主筆記) it is. A note's frontmatter `title` or
+ * `aliases` will add sources of their own.
  */
-export type LinkNameSource = "fileName";
+export type LinkNameSource = "fileName" | "taskTitle";
 
 /** A name a file can be found and linked by, as shown in the link suggestions. */
 export type LinkName = {
@@ -56,14 +57,16 @@ export type VaultFiles = {
   readonly linkIndex: LinkIndex;
 };
 
-const linkNameOfFile = (fileName: string): LinkName => {
-  const text = withoutNoteExtension(fileName);
-  return { text, source: "fileName", key: matchKey(text), searchKey: searchKey(text) };
-};
+const linkNameOf = (text: string, source: LinkNameSource): LinkName => ({
+  text,
+  source,
+  key: matchKey(text),
+  searchKey: searchKey(text),
+});
 
 const targetAt = (path: NotePath): LinkTarget => ({
   path,
-  names: [linkNameOfFile(nameOf(path))],
+  names: [linkNameOf(withoutNoteExtension(nameOf(path)), "fileName")],
   pathKey: matchKey(withoutNoteExtension(path)),
   pathSearchKey: searchKey(withoutNoteExtension(path)),
 });
@@ -77,10 +80,11 @@ const filesIn = (entries: readonly VaultEntry[]): LinkTarget[] =>
 
 const firstName = (target: LinkTarget): string => target.names[0]?.text ?? "";
 
+const byName = (a: LinkTarget, b: LinkTarget): number =>
+  compareNames(firstName(a), firstName(b)) || compareNames(a.path, b.path);
+
 const filesOfTargets = (targets: readonly LinkTarget[]): VaultFiles => {
-  const sorted = targets.toSorted(
-    (a, b) => compareNames(firstName(a), firstName(b)) || compareNames(a.path, b.path),
-  );
+  const sorted = targets.toSorted(byName);
   return {
     targets: sorted,
     matchIndex: buildMatchIndex(sorted),
@@ -102,6 +106,28 @@ export const vaultFilesOfPaths = (paths: readonly NotePath[]): VaultFiles =>
   filesOfTargets(paths.filter((path) => !isInDotEntry(path)).map((path) => targetAt(path)));
 
 /**
+ * `files` as they are searched and listed, each main note (主筆記) by the
+ * title of its task, which `titles` has by its path, and by its file name
+ * after that. Links resolve and are written as before: a title is no name of
+ * a file.
+ */
+export const withTaskTitles = (
+  files: VaultFiles,
+  titles: ReadonlyMap<NotePath, string>,
+): VaultFiles => {
+  if (!files.targets.some(({ path }) => titles.has(path))) return files;
+  const targets = files.targets
+    .map((target) => {
+      const title = titles.get(target.path);
+      return title === undefined
+        ? target
+        : { ...target, names: [linkNameOf(title, "taskTitle"), ...target.names] };
+    })
+    .toSorted(byName);
+  return { ...files, targets, matchIndex: buildMatchIndex(targets) };
+};
+
+/**
  * The files of a vault once each file `moves` names (old path → new path)
  * has moved, every other file where it was: what a link will resolve
  * against after a move, worked out before the move is made.
@@ -121,7 +147,7 @@ export const filesAfterMoves = (
  * Whether a note in `files` is named exactly what was `typed`, as matched
  * (`matchKey`): a name alone against each note's name, a name with `/`
  * against its path from the top. Spaces around it and `.md` after it do
- * not count. The quick switcher offers to create a note only when none is.
+ * not count, nor does the title of the task whose main note one is. The quick switcher offers to create a note only when none is.
  */
 export const hasNoteNamed = (files: VaultFiles, typed: string): boolean => {
   const key = matchKey(withoutNoteExtension(typed.trim()));
@@ -130,6 +156,8 @@ export const hasNoteNamed = (files: VaultFiles, typed: string): boolean => {
   return files.targets.some(
     (target) =>
       isNote(target.path) &&
-      (byPath ? target.pathKey === key : target.names.some((name) => name.key === key)),
+      (byPath
+        ? target.pathKey === key
+        : target.names.some((name) => name.source === "fileName" && name.key === key)),
   );
 };

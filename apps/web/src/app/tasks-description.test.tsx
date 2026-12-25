@@ -300,6 +300,11 @@ describe("the keyboard", () => {
   test("Tab on from the description closes it, the focus on what comes next", async () => {
     await openTasks(plan());
     await write("繳電話費", "月底前{Tab}");
+    // Still in the row: what adds a subtask.
+    await expect.element(page.getByRole("textbox", { name: "新增子任務" })).toHaveFocus();
+    await userEvent.keyboard("{Tab}");
+    await expect.element(page.getByRole("button", { name: "連結目錄…" })).toHaveFocus();
+    await userEvent.keyboard("{Tab}");
     await closed();
     await expect.element(page.getByRole("checkbox", { name: "還書" })).toHaveFocus();
   });

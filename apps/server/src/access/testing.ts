@@ -35,7 +35,7 @@ export const call = (
   token: string,
   method: string,
   path: string,
-  body?: string,
+  body?: string | Uint8Array<ArrayBuffer>,
   headers: Record<string, string> = {},
 ): Promise<Response> =>
   worker.default.fetch(`${ORIGIN}${path}`, {

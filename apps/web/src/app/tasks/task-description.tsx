@@ -8,19 +8,17 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import { childPath, type NotePath } from "@kushi/core/core/vault/index.ts";
+import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { caret } from "@kushi/core/editor/core/index.ts";
+import { caret, DESCRIPTION_AT } from "@kushi/core/editor/core/index.ts";
 import { type EditorView, isCompositionEvent, mountEditor } from "../../editor/view/index.ts";
 import { useNotices } from "../notice/notices.ts";
 import { typingAreaAt } from "../shell/typing-area.ts";
 import { createLinkOpener } from "../vault/link-opener.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
+import { useMainNoteTitles } from "./main-note-titles.ts";
 import "../styles/tasks.css";
-
-/** Where a description's links are written, as far as resolving them goes: a file at the vault's root. */
-const AT_ROOT = childPath(undefined, "說明");
 
 /** What the place a description is in can ask of it. */
 export type TaskDescriptionHandle = {
@@ -40,6 +38,8 @@ export const TaskDescription = (props: {
   readonly startsWith: () => string;
   /** While tasks cannot be changed: it can be read, selected and copied. */
   readonly readOnly: boolean;
+  /** What it says while it is empty; when left out, as `readOnly` has it. */
+  readonly hint?: string;
   readonly onType: (text: string) => void;
   /** The focus came to it. */
   readonly onFocus?: () => void;
@@ -58,6 +58,7 @@ export const TaskDescription = (props: {
   const view = useRef<EditorView>(undefined);
   const vault = useVault();
   const listing = useVaultListing();
+  const mainNoteTitles = useMainNoteTitles();
   const notices = useNotices();
   const router = useRouter();
 
@@ -72,7 +73,7 @@ export const TaskDescription = (props: {
   // Before the panel or row it is in gives the focus to it.
   useLayoutEffect(() => {
     const element = host.current ?? panic("a description with nowhere to be");
-    const linkFiles = { current: listing.files, onChange: listing.subscribe };
+    const linkFiles = { current: mainNoteTitles.files, onChange: mainNoteTitles.subscribe };
     let closed = false;
     /** Opens the file at `to`, a word half composed in the text first. */
     const open = async (to: NotePath) => {
@@ -86,13 +87,13 @@ export const TaskDescription = (props: {
     const links = createLinkOpener({
       files: linkFiles,
       provisional: listing.provisional,
-      writer: () => AT_ROOT,
+      writer: () => DESCRIPTION_AT,
       open: (to) => void open(to),
       notices,
     });
     const mounted = mountEditor(element, startsWith(), {
       linkFiles,
-      images: { files: linkFiles, notePath: AT_ROOT, read: vault.readBytes },
+      images: { files: linkFiles, notePath: DESCRIPTION_AT, read: vault.readBytes },
       onUpFromTop: () => onUp(),
       onOpenLink: links.open,
       typingArea: typingAreaAt(element),
@@ -123,7 +124,7 @@ export const TaskDescription = (props: {
       mounted.destroy();
       view.current = undefined;
     };
-  }, [vault, listing, notices, router]);
+  }, [vault, listing, mainNoteTitles, notices, router]);
 
   useEffect(() => view.current?.setReadOnly(readOnly), [readOnly]);
 
@@ -144,7 +145,7 @@ export const TaskDescription = (props: {
     <div
       ref={host}
       className="task-description"
-      data-hint={readOnly ? "沒有說明" : "加上說明"}
+      data-hint={props.hint ?? (readOnly ? "沒有說明" : "加上說明")}
       onFocus={props.onFocus}
       onMouseDown={(event: MouseEvent) => {
         // Beside or under the text is the text's too.

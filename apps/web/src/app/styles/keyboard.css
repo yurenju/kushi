@@ -10,6 +10,11 @@
     padding-block-end: calc(var(--keyboard-height) + 0.4 * var(--visible-height));
   }
 
+  /* The box a task is added in stays above the keyboard as those added push it down; in a sheet it is anyway. */
+  & .app-main .task-add-row > input:not(dialog *) {
+    scroll-margin-block-end: calc(var(--keyboard-height) + var(--space-3));
+  }
+
   /* The editor keeps the caret above them (shell/typing-area.ts), so there
      has to be room left for it. */
   & .notice-area {

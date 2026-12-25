@@ -9,20 +9,20 @@ import {
 } from "@kushi/core/core/links/index.ts";
 import { recentToShow } from "@kushi/core/core/recent-notes/index.ts";
 import { folderOf, isNote, type NotePath } from "@kushi/core/core/vault/index.ts";
+import { useMainNoteTitles } from "../tasks/main-note-titles.ts";
 import { useRecentNotes } from "../vault/recent-notes.ts";
-import { useVaultListing } from "../vault/vault-listing.ts";
 
 /** How a note's folder is shown: its path from the root, the root itself as `/`. */
 export const shownFolder = (path: NotePath): string => folderOf(path) ?? "/";
 
-/** The search over what Kushi can open of `files`, made once per listing. */
+/** The search over what Kushi can open of `files`, made once for them. */
 const useNoteSearch = (files: VaultFiles | undefined) =>
   useMemo(
     () => (files === undefined ? undefined : createLinkSearch(files, { only: "openable" })),
     [files],
   );
 
-/** Every file of a listing by its path, made once per listing. */
+/** Every file of `files` by its path, made once for them. */
 const useTargetsByPath = (files: VaultFiles | undefined) =>
   useMemo(
     () => new Map<NotePath, LinkTarget>(files?.targets.map((target) => [target.path, target])),
@@ -53,7 +53,7 @@ const notesByName = (files: VaultFiles | undefined, open: NotePath | undefined):
 };
 
 export type NoteFinder = {
-  /** The vault as last listed; undefined until it first is, with nothing to find. */
+  /** The vault as last listed, main notes (主筆記) by their titles; undefined until it first is, with nothing to find. */
   readonly files: VaultFiles | undefined;
   readonly targets: ReadonlyMap<NotePath, LinkTarget>;
   /**
@@ -66,8 +66,8 @@ export type NoteFinder = {
 
 /** Finds notes in the vault; `open` is the file on screen now. */
 export const useNoteFinder = (open: NotePath | undefined): NoteFinder => {
-  const listing = useVaultListing();
-  const files = useSyncExternalStore(listing.subscribe, listing.files);
+  const titles = useMainNoteTitles();
+  const files = useSyncExternalStore(titles.subscribe, titles.files);
   const search = useNoteSearch(files);
   const targets = useTargetsByPath(files);
   const recentNotes = useRecentNotes();

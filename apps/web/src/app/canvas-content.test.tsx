@@ -3,6 +3,7 @@
 // blocks of colour. Told by the snapshot, as in canvas.test.tsx.
 import { afterEach, describe, expect, type MockInstance, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
 import { BIG_CANVAS_PATH, bigCanvas, type View } from "@kushi/core/core/canvas/index.ts";
 import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { NoteTooLarge } from "@kushi/core/core/vault/index.ts";
@@ -80,10 +81,13 @@ const wheel = async (dx: number, dy: number, keys: ["Control"] | [] = []) => {
   await expect.poll(() => canvasSnapshot().view).not.toEqual(view);
   await settled();
 };
-/** The notes `vault` was asked for the text of, except the canvas itself. */
+/** The notes `vault` was asked for the text of, except the canvas itself; the tasks are no note. */
 const readsOf = (vault: MemoryVault) => {
   const read = vi.spyOn(vault, "readNote");
-  return () => read.mock.calls.map(([path]) => String(path)).filter((path) => path !== BOARD_PATH);
+  return () =>
+    read.mock.calls
+      .map(([path]) => String(path))
+      .filter((path) => path !== BOARD_PATH && path !== taskStorePath);
 };
 
 describe("a note on a card", () => {

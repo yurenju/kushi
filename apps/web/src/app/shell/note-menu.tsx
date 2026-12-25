@@ -1,6 +1,7 @@
 import { nameOf, type NotePath, withoutNoteExtension } from "@kushi/core/core/vault/index.ts";
 import { MenuButton } from "./menu-button.tsx";
 import { MoreIcon } from "../icons.tsx";
+import { useTitlesNow } from "../tasks/main-note-titles.ts";
 import type { CommandActions } from "./commands.ts";
 
 /**
@@ -9,15 +10,19 @@ import type { CommandActions } from "./commands.ts";
  * app's actions are in the vault menu (VaultMenu). The shell shows it only
  * while a note is open.
  */
-export const NoteMenu = (props: { readonly note: NotePath; readonly actions: CommandActions }) => (
-  <MenuButton
-    commands={[["renameNote", "moveNote"], ["print"]]}
-    actions={props.actions}
-    className="top-bar-button"
-    label="這篇筆記的選單"
-    sheetLabel="這篇筆記的選單"
-    sheetTitle={withoutNoteExtension(nameOf(props.note))}
-  >
-    <MoreIcon />
-  </MenuButton>
-);
+export const NoteMenu = (props: { readonly note: NotePath; readonly actions: CommandActions }) => {
+  // A main note (主筆記) is called as its task.
+  const title = useTitlesNow().get(props.note) ?? withoutNoteExtension(nameOf(props.note));
+  return (
+    <MenuButton
+      commands={[["renameNote", "moveNote"], ["print"]]}
+      actions={props.actions}
+      className="top-bar-button"
+      label="這篇筆記的選單"
+      sheetLabel="這篇筆記的選單"
+      sheetTitle={title}
+    >
+      <MoreIcon />
+    </MenuButton>
+  );
+};

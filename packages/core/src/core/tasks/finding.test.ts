@@ -84,3 +84,22 @@ test("a time range takes in its start, not its end, by when a task last became d
   expect(found(file, { status, finishedFrom: at(6) })).toEqual(["七點完成", "六點取消"]);
   expect(found(file, { status, finishedBefore: at(7) })).toEqual(["六點取消", "四點完成"]);
 });
+
+test("subtasks on no day are found too, though the task page has them only under their parent", () => {
+  const file = fileOf([
+    ["陽台種菜", null],
+    ["把東西買齊", null, [{ parent: "陽台種菜" }]],
+  ]);
+  expect(found(file, { status: ["open"] })).toEqual(["把東西買齊", "陽台種菜"]);
+  expect(found(file, { status: ["open"], undated: true })).toHaveLength(2);
+});
+
+test("those right under one task, whatever their day", () => {
+  const file = fileOf([
+    ["種菜", null],
+    ["買土", null, [{ parent: "種菜" }]],
+    ["買盆", "2026-12-24", [{ parent: "種菜" }]],
+    ["挑盆", null, [{ parent: "買盆" }]],
+  ]);
+  expect(found(file, { status: ["open"], parent: "種菜" })).toEqual(["買盆", "買土"]);
+});

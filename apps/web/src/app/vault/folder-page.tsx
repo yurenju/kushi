@@ -26,6 +26,8 @@ import { NewNoteButton } from "../shell/sidebar-entries.tsx";
 import { DeleteDialog } from "./delete-dialog.tsx";
 import { aboutFolder, type DeleteQuestion } from "./delete-question.ts";
 import { useDeleteEntry, useTrash } from "./deleting.ts";
+import { LinkedTaskButton } from "../tasks/linked-task-button.tsx";
+import { type LinkedTask, useLinkedTaskOf } from "../tasks/linked-tasks.ts";
 import { FileName } from "./file-name.tsx";
 import { menuGroups } from "./menu-items.ts";
 import { MoveEntryDialog } from "./move-dialog.tsx";
@@ -109,9 +111,31 @@ export const FolderPageMenu = (props: {
   );
 };
 
-/** One thing in the folder: a folder goes down to its page, a note opens, another file is only listed. */
-const Row = (props: { readonly entry: VaultEntry }) => {
+/**
+ * One thing in the folder: a folder goes down to its page, a note opens,
+ * another file is only listed. A folder a task is linked to has the task's box
+ * after its name, beside the link, which takes the rest of the row.
+ */
+const Row = (props: { readonly entry: VaultEntry; readonly linked: LinkedTask | undefined }) => {
   const { path, name, kind } = props.entry;
+  if (props.linked !== undefined) {
+    return (
+      <div className="folder-page-row">
+        <FolderIcon />
+        <Link
+          to="/f/$"
+          params={{ _splat: path }}
+          className="folder-page-name folder-page-linked"
+          data-entry-path={path}
+          aria-label={`${name}，目錄`}
+        >
+          {name}
+        </Link>
+        <LinkedTaskButton linked={props.linked} />
+        <ChevronRightIcon />
+      </div>
+    );
+  }
   if (kind === "folder") {
     return (
       <Link
@@ -187,6 +211,7 @@ export const FolderPage = (props: {
   const makeFolder = useNewFolder();
   const deleteEntry = useDeleteEntry();
   const trash = useTrash();
+  const linkedTaskOf = useLinkedTaskOf();
   /** What is being named, in a box on the page. */
   const [naming, setNaming] = useState<"folder" | "newFolder" | undefined>(undefined);
   const [moving, setMoving] = useState<NotePath | undefined>(undefined);
@@ -310,7 +335,10 @@ export const FolderPage = (props: {
             )}
             {entries.map((entry) => (
               <li key={entry.path}>
-                <Row entry={entry} />
+                <Row
+                  entry={entry}
+                  linked={entry.kind === "folder" ? linkedTaskOf(entry.path) : undefined}
+                />
               </li>
             ))}
           </ul>

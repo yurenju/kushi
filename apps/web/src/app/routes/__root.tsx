@@ -34,6 +34,11 @@ import {
   type MatchedRecords,
   MatchedRecordsContext,
 } from "../tasks/matched-records.ts";
+import {
+  createMainNoteTitles,
+  type MainNoteTitles,
+  MainNoteTitlesContext,
+} from "../tasks/main-note-titles.ts";
 import { createTaskStore, type TaskStore, TaskStoreContext } from "../tasks/task-store.ts";
 import { followOtherTabs } from "../theme/theme.ts";
 import { ThemeToggle } from "../theme/theme-toggle.tsx";
@@ -92,6 +97,7 @@ type OpenVault = {
   readonly recentNotes: RecentNotesStore;
   readonly moves: Moves;
   readonly tasks: TaskStore;
+  readonly mainNoteTitles: MainNoteTitles;
   readonly matchedRecords: MatchedRecords;
   readonly settings: VaultSettings;
   /** 離線存取 chosen in the vault list, applied once the vault is open. */
@@ -138,6 +144,7 @@ const openVault = (
     recentNotes: createRecentNotes(vault.name),
     moves: createMoves(),
     tasks,
+    mainNoteTitles: createMainNoteTitles({ store: tasks, listing }),
     matchedRecords: createMatchedRecords({ vaultName: vault.name, store: tasks, listing }),
     settings: createVaultSettings({ vault, clock, notices }),
   };
@@ -254,6 +261,22 @@ const useRecentListed = (
   }, [listing, recentNotes]);
 };
 
+/**
+ * Reads the tasks of the open vault as it opens: wherever its files are
+ * listed, main notes (主筆記) have their tasks' titles. Out of reach then,
+ * they are read as the person comes back; `useReadOnComingBack` goes on
+ * once they are.
+ */
+const useTasksRead = (tasks: TaskStore | undefined, comingBack: ComingBack | undefined) => {
+  useEffect(() => {
+    if (tasks === undefined || comingBack === undefined) return undefined;
+    void tasks.read({ quiet: true });
+    return comingBack.checkNote(async () => {
+      if (tasks.getSnapshot().off?._tag === "NotRead") await tasks.read({ quiet: true });
+    });
+  }, [tasks, comingBack]);
+};
+
 /** The bottom-right corner until a vault is open; from then on the settings page has both. */
 const PageCorner = () => {
   const updater = useContext(UpdaterContext);
@@ -295,6 +318,7 @@ const Workspace = () => {
   useCheckOnComingBack(ready?.comingBack);
   useRecentListed(ready?.listing, ready?.recentNotes);
   useListing(ready?.listing, ready?.comingBack, startup);
+  useTasksRead(ready?.tasks, ready?.comingBack);
   useReadOnComingBack(ready?.tasks, ready?.comingBack);
   useReadOnComingBack(ready?.settings, ready?.comingBack);
   useLiveChanges(ready?.capabilities.watch, ready?.comingBack);
@@ -457,23 +481,25 @@ const Workspace = () => {
                   <RecentNotesContext value={state.recentNotes}>
                     <MovesContext value={state.moves}>
                       <TaskStoreContext value={state.tasks}>
-                        <MatchedRecordsContext value={state.matchedRecords}>
-                          <VaultSettingsContext value={state.settings}>
-                            <CapabilitiesContext value={state.capabilities}>
-                              <VaultShell
-                                key={generation}
-                                vault={state.vault}
-                                onSwitch={(adapter) =>
-                                  void switchTo(adapter.vault, adapter.capabilities)
-                                }
-                                onSwitchVault={() => void switchVault()}
-                                {...(state.applying === undefined
-                                  ? {}
-                                  : { applying: state.applying })}
-                              />
-                            </CapabilitiesContext>
-                          </VaultSettingsContext>
-                        </MatchedRecordsContext>
+                        <MainNoteTitlesContext value={state.mainNoteTitles}>
+                          <MatchedRecordsContext value={state.matchedRecords}>
+                            <VaultSettingsContext value={state.settings}>
+                              <CapabilitiesContext value={state.capabilities}>
+                                <VaultShell
+                                  key={generation}
+                                  vault={state.vault}
+                                  onSwitch={(adapter) =>
+                                    void switchTo(adapter.vault, adapter.capabilities)
+                                  }
+                                  onSwitchVault={() => void switchVault()}
+                                  {...(state.applying === undefined
+                                    ? {}
+                                    : { applying: state.applying })}
+                                />
+                              </CapabilitiesContext>
+                            </VaultSettingsContext>
+                          </MatchedRecordsContext>
+                        </MainNoteTitlesContext>
                       </TaskStoreContext>
                     </MovesContext>
                   </RecentNotesContext>

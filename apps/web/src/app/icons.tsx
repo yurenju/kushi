@@ -24,13 +24,24 @@ export const SearchIcon = () => (
   </svg>
 );
 
+/** What is in a task's box, by its status; an open one's is empty. */
+const IN_TASK_BOX = { open: undefined, done: "m5.5 8 2 2L11 6", cancelled: "M5.5 8h5" } as const;
+
+/** A task's box: empty, with a check once it is done, a dash once it is cancelled, 14px (Icons in docs/design-system.md). */
+export const TaskBoxIcon = (props: { readonly status: keyof typeof IN_TASK_BOX }) => {
+  const mark = IN_TASK_BOX[props.status];
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">
+      <rect x="2.5" y="2.5" width="11" height="11" rx="2" strokeWidth="1.5" />
+      {mark !== undefined && (
+        <path d={mark} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      )}
+    </svg>
+  );
+};
+
 /** A box with a check in it: tasks (任務), 14px in the sidebar (Icons in docs/design-system.md). */
-export const TasksIcon = () => (
-  <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">
-    <rect x="2.5" y="2.5" width="11" height="11" rx="2" strokeWidth="1.5" />
-    <path d="m5.5 8 2 2L11 6" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-);
+export const TasksIcon = () => <TaskBoxIcon status="done" />;
 
 /** A calendar: the day of a new task, 14px (Icons in docs/design-system.md). */
 export const CalendarIcon = () => (

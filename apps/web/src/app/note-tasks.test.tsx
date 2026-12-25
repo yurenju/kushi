@@ -8,6 +8,7 @@ import { panic } from "@kushi/core/lib/result/index.ts";
 import { mouse } from "../editor/view/testing.ts";
 import {
   changesOf,
+  clickLineBox,
   openAppOn,
   storedFile,
   storedTask,
@@ -127,7 +128,7 @@ describe("a task line", () => {
     const { vault, clock } = await openNote(LINE, [task()]);
     await expect.poll(tags).toEqual(["明天"]);
     await clickTag(0);
-    expect(menuItems().slice(-2)).toEqual(["不排日期", "變回勾選框"]);
+    expect(menuItems().slice(-3)).toEqual(["不排日期", "移到…底下", "變回勾選框"]);
     await item(/今天/).click();
     expect(tags()).toEqual(["今天"]);
     await saved(clock);
@@ -172,13 +173,13 @@ describe("a task line", () => {
     expect(noteText(vault)).toBe("- [ ] 買票 ^t-a1\n正文");
   });
 
-  test("finished, is only turned back into a checkbox", async () => {
+  test("finished, is put on no other day", async () => {
     await openNote("- [x] 買票 ^t-a1", [
       { ...storedTask("買票", { status: "done", day: "2026-12-21" }), id: "t-a1" },
     ]);
     await expect.poll(tags).toEqual(["12/21"]);
     await clickTag(0);
-    expect(menuItems()).toEqual(["變回勾選框"]);
+    expect(menuItems()).toEqual(["移到…底下", "變回勾選框"]);
   });
 
   test("of a deleted task is a checkbox, until it is back; made a task again it is the same one", async () => {
@@ -305,13 +306,7 @@ describe("a task line and its task, while the note is open", () => {
     return { ...app, text: () => vault.textOf(DAILY) };
   };
   const shown = (index: number) => line(index).textContent;
-  /** Clicks the box drawn over the start of the line. */
-  const clickBox = async (index: number) => {
-    const mark = line(index).querySelector(".kushi-task-mark") ?? panic(`line ${index} has no box`);
-    const { width, right: gap } = getComputedStyle(mark, "::before");
-    const { right, top, bottom } = mark.getBoundingClientRect();
-    await mouse.click(right - parseFloat(gap) - parseFloat(width) / 2, (top + bottom) / 2);
-  };
+  const clickBox = (index: number) => clickLineBox(line(index));
   const listed = () => page.getByRole("checkbox", { name: "買票" });
   /** Gives the task listed above the note another title there. */
   const renameAbove = async (title: string) => {

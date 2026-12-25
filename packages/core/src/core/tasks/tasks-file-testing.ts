@@ -20,10 +20,10 @@ const at = fc
   .date({ min: new Date(2026, 0, 1), max: new Date(2027, 0, 1), noInvalidDate: true })
   .map((date) => date.toISOString());
 
-const setFields = ["title", "description", "status", "day", "deleted"] as const;
+const setFields = ["title", "description", "status", "day", "parent", "folder", "deleted"] as const;
 const change = fc
   .tuple(
-    unknownFields("id", "at", "set", "by"),
+    unknownFields("id", "at", "set", "by", "movedDescription"),
     unknownFields(...setFields),
     fc.record(
       {
@@ -31,18 +31,22 @@ const change = fc
         description: fc.constantFrom("", "兩個晚上\n- 先問朋友", " \r\n"),
         status,
         day,
+        parent: fc.option(fc.constantFrom("t-0", "t-1", "t-2", "t-3", "t-gone"), { nil: null }),
+        folder: fc.option(fc.constantFrom("專案", "專案/陽台種菜"), { nil: null }),
         deleted: fc.boolean(),
       },
       { requiredKeys: ["title"] },
     ),
     at,
     fc.option(fc.constantFrom("Claude", "另一個 agent", ""), { nil: undefined }),
+    fc.option(fc.constantFrom("c-0", "c-1", "c-2", "c-gone"), { nil: undefined, freq: 2 }),
   )
-  .map(([more, moreSet, set, time, by]) => ({
+  .map(([more, moreSet, set, time, by, movedDescription]) => ({
     ...more,
     at: time,
     set: { ...moreSet, ...set },
     ...(by === undefined ? {} : { by }),
+    ...(movedDescription === undefined ? {} : { movedDescription }),
   }));
 
 const task = fc
@@ -84,6 +88,8 @@ export const comparable = (text: string): unknown => {
         description: _n,
         status: _s,
         day: _d,
+        parent: _p,
+        folder: _f,
         deleted: _x,
         changes,
         ...rest

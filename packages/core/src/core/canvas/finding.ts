@@ -109,7 +109,7 @@ type CanvasSearch = {
 
 /** A search over what is on `canvas`, made once for it. It ranks as the quick switcher does. */
 export const createCanvasSearch = (canvas: Canvas): CanvasSearch => {
-  const names = createNameSearch(findablesIn(canvas), ({ name }) => name, FOUND_LIMIT);
+  const names = createNameSearch(findablesIn(canvas), ({ name }) => name, { limit: FOUND_LIMIT });
   return {
     search: (query) => (query.trim() === "" ? { found: [], total: 0 } : names.search(query)),
   };

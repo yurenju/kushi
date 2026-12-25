@@ -3,6 +3,7 @@ import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { MenuList } from "../shell/menu-list.tsx";
 import { itemsIn } from "../shell/menu.ts";
 import { DayChoice, type DayMenuItem } from "./day-choice.tsx";
+import { MOVE_UNDER } from "./move-task.tsx";
 import type { LineTaskChoice } from "./note-tasks.ts";
 import { type TasksOff, useTasks } from "./task-store.ts";
 import { tasksOffReason } from "./tasks-off-notice.tsx";
@@ -25,7 +26,7 @@ const showFrom = (tag: HTMLElement, menu: HTMLElement): (() => void) => {
 /**
  * What becomes of a checkbox or a task line (ListBlock in
  * docs/design-system.md), in a popover from what is drawn after it: a day,
- * or none, and for a task line 變回勾選框. A finished task's day is not
+ * or none, and for a task line 移到…底下 and 變回勾選框. A finished task's day is not
  * changed. It is open for as long as it is rendered. The focus is in it, on
  * its first item unless a pointer opened it, and goes back to the note's
  * text as it closes.
@@ -58,7 +59,12 @@ export const LineTaskMenu = (props: {
     run();
   };
   const more: DayMenuItem[] =
-    task === undefined ? [] : [{ label: "變回勾選框", off, run: andClose(choice.onUnlink) }];
+    task === undefined
+      ? []
+      : [
+          { label: MOVE_UNDER, off, run: andClose(choice.onMove) },
+          { label: "變回勾選框", off, run: andClose(choice.onUnlink) },
+        ];
   const label = task === undefined ? `把「${title}」變成任務` : `「${title}」的日期`;
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // From here on the items move the focus themselves.

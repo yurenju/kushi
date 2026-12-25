@@ -114,13 +114,13 @@ describe("on a phone with a notch and a home bar", () => {
     expect(boxOf(page.getByRole("menuitem").last()).bottom).toBeLessThanOrEqual(HOME_BAR);
   });
 
-  test("the search and a dialog at the top do", async () => {
+  test("the search and a sheet as tall as one can be do", async () => {
     await openVaultOf(FILES, "/n/筆記0.md");
     await userEvent.click(button("這篇筆記的選單"));
     await userEvent.click(page.getByRole("menuitem", { name: "搬移到…" }));
     await expect.element(page.getByRole("combobox")).toHaveFocus();
-    expect(boxOf(page.getByRole("dialog")).top).toBe(TOP + 16);
-    await userEvent.click(button("取消"));
+    expect(boxOf(page.getByRole("dialog")).top).toBe(TOP + 48);
+    await userEvent.keyboard("{Escape}");
     await userEvent.click(button("回到清單"));
     await userEvent.click(button("搜尋"));
     await expect.element(page.getByRole("combobox")).toHaveFocus();

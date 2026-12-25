@@ -4,7 +4,7 @@ import { isRecord } from "../../lib/record/index.ts";
 import { err, fail, gen, mapError, ok, type Result } from "../../lib/result/index.ts";
 import { DAILY_NOTES_SUBFOLDERS, type DailyNotesSubfolders } from "../daily-notes/index.ts";
 import { childPath, type NotePath, parseNotePath } from "../vault/index.ts";
-import type { SettingsFile } from "./settings.ts";
+import { type SettingsFile, VAULT_TOP } from "./settings.ts";
 
 /**
  * Where a vault keeps its settings. As with the tasks file, no listing has
@@ -64,7 +64,7 @@ export const parseSettingsFile = (text: string): Result<SettingsFile, ParseSetti
       () => new UnreadableSettingsFile({ _tag: "NotJson" }),
     );
     if (!isRecord(json)) return yield* fail(malformed(""));
-    const { version, changedAt, dailyNotes = {}, ...unknown } = json;
+    const { version, changedAt, dailyNotes = {}, taskFolders = {}, ...unknown } = json;
     if (typeof version !== "number" || !Number.isInteger(version) || version < 1) {
       return yield* fail(malformed("version"));
     }
@@ -82,16 +82,32 @@ export const parseSettingsFile = (text: string): Result<SettingsFile, ParseSetti
     const folder = yield* parsePath(rawFolder, "dailyNotes.folder");
     const subfolders = yield* parseSubfolders(rawSubfolders);
     const template = yield* parsePath(rawTemplate, "dailyNotes.template");
+    if (!isRecord(taskFolders)) return yield* fail(malformed("taskFolders"));
+    const { folder: rawInto, template: rawStart, ...unknownTasks } = taskFolders;
+    const into =
+      rawInto === VAULT_TOP ? VAULT_TOP : yield* parsePath(rawInto, "taskFolders.folder");
+    const start = yield* parsePath(rawStart, "taskFolders.template");
     return {
       changedAt,
       dailyNotes: { folder, subfolders, template, unknown: unknownDaily },
+      taskFolders: { folder: into, template: start, unknown: unknownTasks },
       unknown,
     };
   });
 
 /** The text of a settings file holding `file`, laid out to be read by a person. */
-export const writeSettingsFile = ({ changedAt, dailyNotes, unknown }: SettingsFile): string => {
+export const writeSettingsFile = ({
+  changedAt,
+  dailyNotes,
+  taskFolders,
+  unknown,
+}: SettingsFile): string => {
   const { folder, subfolders, template } = dailyNotes;
+  const ofTasks = {
+    ...(taskFolders.folder === undefined ? {} : { folder: taskFolders.folder }),
+    ...(taskFolders.template === undefined ? {} : { template: taskFolders.template }),
+    ...taskFolders.unknown,
+  };
   const file = {
     version: CURRENT_VERSION,
     changedAt,
@@ -101,6 +117,8 @@ export const writeSettingsFile = ({ changedAt, dailyNotes, unknown }: SettingsFi
       ...(template === undefined ? {} : { template }),
       ...dailyNotes.unknown,
     },
+    // Not in a vault that says nothing of them, as before there were any.
+    ...(Object.keys(ofTasks).length === 0 ? {} : { taskFolders: ofTasks }),
     ...unknown,
   };
   return `${JSON.stringify(file, undefined, 2)}\n`;

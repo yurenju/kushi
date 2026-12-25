@@ -7,6 +7,7 @@ import {
   changesText,
   comparePositions,
   codeBlockContent,
+  type Edit,
   type EditIntent,
   createState,
   editKindOf,
@@ -25,6 +26,7 @@ import {
   isCollapsed,
   lineCount,
   lineText,
+  linesFinished,
   linkTask,
   type NoteFolds,
   type NoteText,
@@ -45,13 +47,17 @@ import {
   setTaskLines,
   stepInHangingText,
   taskBoxOf,
+  type TaskLine,
   type TaskLineChange,
+  taskLinesOf,
   toggleFold,
   undo,
   unfoldAllIn,
   unfoldFor,
   withLineReplaced,
+  withTaskLinesSet,
 } from "@kushi/core/editor/core/index.ts";
+import type { TaskStatus } from "@kushi/core/core/tasks/index.ts";
 import { createCaret, type Plane, type TypingArea } from "./caret.ts";
 import {
   type Composition,
@@ -117,6 +123,12 @@ export type EditorView = {
    * none: an undo step of its own (see `NoteTasks.linkMoved`).
    */
   readonly linkTask: (line: number, id: string | undefined) => void;
+  /**
+   * Has every line of the tasks of `statuses`, by ID, say the status given:
+   * an undo step of its own. Made at once, or during a composition once it
+   * ends; not in a note only to be read.
+   */
+  readonly setTaskStatuses: (statuses: ReadonlyMap<string, TaskStatus>) => void;
   /**
    * Has the note's task lines say what `align` gives for them, as their
    * tasks do: no undo step, the caret and the page staying where they are.
@@ -205,8 +217,15 @@ export type NoteTasks = {
   readonly tagOf: (id: string) => TaskTag | undefined;
   /** The tag after `line` was pressed, or the shortcut there: choose what becomes of its task. */
   readonly choose: (line: number, tag: HTMLElement, byPointer: boolean) => void;
-  /** An undo or a redo linked a line to the task `id` again, or not `linked`, took the link away. */
-  readonly linkMoved: (id: string, linked: boolean) => void;
+  /**
+   * An edit made here is about to have `lines` say that their tasks are done
+   * or cancelled. Returns what those of them that something is asked about
+   * first are to say instead: the rest of the edit is made at once, and the
+   * answer comes through `EditorView.setTaskStatuses`, or never.
+   */
+  readonly finishing: (lines: readonly TaskLine[]) => readonly TaskLineChange[];
+  /** An undo or a redo linked `line` to the task `id` again, or not `linked`, took the link away. */
+  readonly linkMoved: (id: string, linked: boolean, line: number) => void;
 };
 
 /** What an editor may be given besides its text. */
@@ -573,6 +592,13 @@ export const mountEditor = (
   /** See `EditorView.setReadOnly`. */
   let readOnly = false;
 
+  /** `edit`, of `before`, but for what it says of tasks that something is asked about first (`NoteTasks.finishing`). */
+  const askedFirst = (before: EditorState, edit: Edit): Edit => {
+    const finished = tasks === undefined ? [] : linesFinished(before.note, edit);
+    const held = finished.length === 0 ? [] : (tasks?.finishing(finished) ?? []);
+    return held.length === 0 ? edit : withTaskLinesSet(before, edit, held);
+  };
+
   const applyAndRender = (intent: EditIntent, range: Selection | undefined) => {
     if (readOnly) return;
     const target = range === undefined ? syncedState() : setSelection(state, range);
@@ -582,7 +608,7 @@ export const mountEditor = (
       checkAfterInput([]);
       return;
     }
-    const edit = applyEditIntent(target, intent);
+    const edit = askedFirst(target, applyEditIntent(target, intent));
     history = recordEdit(history, target, edit, editKindOf(intent), performance.now());
     state = edit.state;
     const changed = changesText(target, edit);
@@ -598,6 +624,14 @@ export const mountEditor = (
     else showSource();
   };
 
+  /** Makes `edit`, of `before`, from outside the editor: an undo step of its own. */
+  const makeOutside = (before: EditorState, edit: Edit) => {
+    history = recordEdit(history, before, edit, "alone", performance.now());
+    state = edit.state;
+    drawChange(edit.change, showWhereverFocused);
+    textChanged();
+  };
+
   /** Edits from outside waiting for a composition to end. */
   const waiting: (() => void)[] = [];
 
@@ -609,21 +643,27 @@ export const mountEditor = (
     const replacements = replacementsFor(serializeNoteText(state.note));
     if (replacements.length === 0) return;
     const before = syncedState();
-    const edit = replaceRanges(before, replacements);
-    history = recordEdit(history, before, edit, "alone", performance.now());
-    state = edit.state;
-    drawChange(edit.change, showWhereverFocused);
-    textChanged();
+    makeOutside(before, replaceRanges(before, replacements));
   };
 
   const linkLine = (line: number, id: string | undefined) => {
     const before = syncedState();
     const edit = linkTask(before, line, id);
-    if (!changesText(before, edit)) return;
-    history = recordEdit(history, before, edit, "alone", performance.now());
-    state = edit.state;
-    drawChange(edit.change, showWhereverFocused);
-    textChanged();
+    if (changesText(before, edit)) makeOutside(before, edit);
+  };
+
+  const setTaskStatuses = (statuses: ReadonlyMap<string, TaskStatus>) => {
+    if (composition !== undefined) {
+      waiting.push(() => setTaskStatuses(statuses));
+      return;
+    }
+    if (readOnly) return;
+    const before = syncedState();
+    const changes = taskLinesOf(before.note).flatMap(({ id, line, status: was }) => {
+      const status = statuses.get(id);
+      return status === undefined || status === was ? [] : [{ line, status }];
+    });
+    if (changes.length > 0) makeOutside(before, setTaskLines(before, changes));
   };
 
   const setReadOnly = (now: boolean) => {
@@ -703,7 +743,8 @@ export const mountEditor = (
     // Only steps that changed the text are kept, so moving through one always does.
     textChanged();
     const { taskLink } = moved.edit;
-    if (taskLink !== undefined) tasks?.linkMoved(taskLink.id, taskLink.linked);
+    if (taskLink !== undefined)
+      tasks?.linkMoved(taskLink.id, taskLink.linked, moved.edit.change.from);
   };
 
   /** Who waits for the editor to handle its next selectionchange or composition end. */
@@ -873,15 +914,16 @@ export const mountEditor = (
   /** The composition is over: what it left on screen goes into the model. */
   const compositionEnded = () => {
     if (composition === undefined) return;
-    const ended = endComposition(element, state, composition);
+    const { edit: composed, redraw } = endComposition(element, state, composition);
     composition = undefined;
-    // Composed text is typing, one step with the typing around it.
-    history = recordEdit(history, state, ended.edit, "typing", performance.now());
     const before = state;
-    state = ended.edit.state;
+    const edit = askedFirst(before, composed);
+    // Composed text is typing, one step with the typing around it.
+    history = recordEdit(history, before, edit, "typing", performance.now());
+    state = edit.state;
     // A cancelled composition typed nothing.
-    const changed = changesText(before, ended.edit);
-    drawChange(ended.edit.change, () => showSelection(changed), ended.redraw);
+    const changed = changesText(before, edit);
+    drawChange(edit.change, () => showSelection(changed), redraw);
     followIfTyped(followsCompositionEnd);
     if (changed) textChanged();
     // Left as they were while it lasted.
@@ -1094,6 +1136,7 @@ export const mountEditor = (
     select,
     replace,
     linkTask: linkLine,
+    setTaskStatuses,
     alignTaskLines,
     onLineLeft: (listener) => {
       lineLeftListeners.add(listener);

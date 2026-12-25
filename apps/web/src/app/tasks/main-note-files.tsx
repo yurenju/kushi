@@ -1,0 +1,98 @@
+import { Link } from "@tanstack/react-router";
+import { useId, useState, useSyncExternalStore } from "react";
+import { timeText } from "@kushi/core/core/note-list/index.ts";
+import type { Clock } from "@kushi/core/core/saving/index.ts";
+import { otherFilesIn } from "@kushi/core/core/tasks/index.ts";
+import {
+  canOpen,
+  folderOf,
+  nameOf,
+  type NotePath,
+  parseNotePath,
+  type VaultFile,
+} from "@kushi/core/core/vault/index.ts";
+import { FileName } from "../vault/file-name.tsx";
+import { spacedPath } from "../vault/spaced-path.ts";
+import { useVaultListing } from "../vault/vault-listing.ts";
+import "../styles/tasks.css";
+
+/** How many are listed before the rest is asked for. */
+const LISTED_FIRST = 10;
+
+/**
+ * 目錄裡的檔案, under a main note's text (專案畫面 in docs/design-system.md):
+ * the other files in its folder, at every depth, the last modified first.
+ * Nothing while there are none.
+ */
+export const MainNoteFiles = (props: {
+  /** Where the main note is. */
+  readonly path: NotePath;
+  readonly clock: Clock;
+}) => {
+  const { path } = props;
+  const listing = useVaultListing();
+  const files = useSyncExternalStore(listing.subscribeNoteListFiles, listing.noteListFiles);
+  const [showsAll, setShowsAll] = useState(false);
+  const name = useId();
+  const others = otherFilesIn(path, files ?? []);
+  if (others.length === 0) return null;
+  const listed = showsAll ? others : others.slice(0, LISTED_FIRST);
+  const now = props.clock.now();
+  return (
+    <section className="main-note-files" aria-labelledby={name}>
+      <header className="task-group-head">
+        <h2 id={name} className="task-group-name">
+          目錄裡的檔案
+        </h2>
+        <span className="task-group-count" aria-hidden="true">
+          {others.length}
+        </span>
+      </header>
+      <ul>
+        {listed.map((file) => (
+          <li key={file.path}>
+            <Row file={file} mainNote={path} time={timeText(file.modifiedAt, now)} />
+          </li>
+        ))}
+      </ul>
+      {listed.length < others.length && (
+        <button type="button" className="main-note-more" onClick={() => setShowsAll(true)}>
+          還有 {others.length - listed.length} 個
+        </button>
+      )}
+    </section>
+  );
+};
+
+/** The folders between the main note's and the file at `path`, if it is in one. */
+const subfolderOf = (path: NotePath, mainNote: NotePath): string | undefined => {
+  const [folder, top] = [folderOf(path), folderOf(mainNote)];
+  if (folder === undefined || top === undefined || folder.length === top.length) return undefined;
+  const below = parseNotePath(folder.slice(top.length + 1));
+  return below._tag === "Ok" ? spacedPath(below.value) : undefined;
+};
+
+const Row = (props: {
+  readonly file: VaultFile;
+  readonly mainNote: NotePath;
+  readonly time: string | undefined;
+}) => {
+  const { path } = props.file;
+  const subfolder = subfolderOf(path, props.mainNote);
+  const parts = (
+    <>
+      <span className="main-note-file-name">
+        <FileName name={nameOf(path)} />
+        {subfolder !== undefined && <span className="main-note-file-folder">{subfolder}</span>}
+      </span>
+      {props.time !== undefined && <span className="main-note-file-time">{props.time}</span>}
+    </>
+  );
+  return canOpen(path) ? (
+    <Link to="/n/$" params={{ _splat: path }} className="main-note-file">
+      {parts}
+    </Link>
+  ) : (
+    <span className="main-note-file main-note-file-other">{parts}</span>
+  );
+};

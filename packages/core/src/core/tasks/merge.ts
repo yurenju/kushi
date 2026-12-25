@@ -1,6 +1,7 @@
 import { gen, panic, type Result } from "../../lib/result/index.ts";
 import {
   compareChanges,
+  settleParents,
   type Task,
   type TaskChange,
   taskOf,
@@ -41,14 +42,20 @@ const mergeById = <T extends { readonly id: string }>(
   ];
 };
 
+/** `eitherOf` of a field that may be on one of them only. */
+const eitherText = (a: string | undefined, b: string | undefined): string | undefined =>
+  a === undefined || b === undefined ? (a ?? b) : eitherOf(a, b);
+
 const mergeChange = (a: TaskChange, b: TaskChange): TaskChange => {
   const { at, set } = eitherOf({ at: a.at, set: a.set }, { at: b.at, set: b.set });
-  const by = a.by === undefined || b.by === undefined ? (a.by ?? b.by) : eitherOf(a.by, b.by);
+  const by = eitherText(a.by, b.by);
+  const movedDescription = eitherText(a.movedDescription, b.movedDescription);
   return {
     id: a.id,
     at,
     set,
     ...(by === undefined ? {} : { by }),
+    ...(movedDescription === undefined ? {} : { movedDescription }),
     unknown: mergeUnknown(a.unknown, b.unknown),
     unknownInSet: mergeUnknown(a.unknownInSet, b.unknownInSet),
   };
@@ -72,7 +79,7 @@ const compareMade = (a: Task, b: Task): number => {
  * merged in any order, any number of times.
  */
 export const mergeTasks = (a: TasksFile, b: TasksFile): TasksFile => ({
-  tasks: mergeById(a.tasks, b.tasks, mergeTask).toSorted(compareMade),
+  tasks: settleParents(mergeById(a.tasks, b.tasks, mergeTask).toSorted(compareMade)),
   unknown: mergeUnknown(a.unknown, b.unknown),
 });
 

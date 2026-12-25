@@ -1,4 +1,5 @@
-import { nameOf, type NotePath, withoutNoteExtension } from "../vault/index.ts";
+import { isMainNoteName } from "../tasks/linked-folder.ts";
+import { folderOf, nameOf, type NotePath, withoutNoteExtension } from "../vault/index.ts";
 import type { LinkTarget, VaultFiles } from "./vault-files.ts";
 
 /** Obsidian tells file names apart without regard to case. */
@@ -22,8 +23,13 @@ export const sharesName = (files: VaultFiles, path: NotePath): boolean =>
  * What goes between `[[` and `]]` to link to the file at `path`, as
  * Obsidian writes it by default ("shortest path when possible"): the name
  * alone when no other file of `files` has it, otherwise the whole path from
- * the vault's root. A note is written without `.md`, other files with their
- * extension.
+ * the vault's root. A README in a folder always has the whole path: every
+ * folder may have one, a main note (主筆記), so its name alone would point to
+ * another before long (ADR 0023). A note is written without `.md`, other
+ * files with their extension.
  */
-export const linkTextOf = (files: VaultFiles, path: NotePath): string =>
-  withoutNoteExtension(sharesName(files, path) ? path : nameOf(path));
+export const linkTextOf = (files: VaultFiles, path: NotePath): string => {
+  const name = nameOf(path);
+  const isReadme = folderOf(path) !== undefined && isMainNoteName(name);
+  return withoutNoteExtension(isReadme || sharesName(files, path) ? path : name);
+};

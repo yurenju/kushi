@@ -65,6 +65,7 @@ export { taskBoxOf } from "./list-editing.ts";
 export {
   type Checkbox,
   checkboxOf,
+  linesFinished,
   linkTask,
   parseNote,
   setTaskLines,
@@ -73,6 +74,7 @@ export {
   taskIdOfLine,
   taskLinesOf,
   withLineReplaced,
+  withTaskLinesSet,
 } from "./task-lines.ts";
 export {
   calloutOpeningAt,
@@ -143,3 +145,4 @@ export {
   pastTexts,
   sayingAs,
 } from "./align-tasks.ts";
+export { DESCRIPTION_AT, descriptionAt } from "./task-description.ts";

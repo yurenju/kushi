@@ -1,13 +1,14 @@
 import type { Task, TaskStatus } from "@kushi/core/core/tasks/index.ts";
 
-const STATUS_NAMES: Readonly<Record<TaskStatus, string>> = {
+/** What each status is called. */
+export const STATUS_NAMES: Readonly<Record<TaskStatus, string>> = {
   open: "未完成",
   done: "已完成",
   cancelled: "已取消",
 };
 
-/** The ID of a task's box in the document, for who puts the focus on it. */
-export const taskCheckId = (taskId: string): string => `task-check-${taskId}`;
+/** The ID of the box in the row `rowId` (`rowIdOf`) in the document, for who puts the focus on it. */
+export const taskCheckId = (rowId: string): string => `task-check-${rowId}`;
 
 /**
  * A task's box, with a check once it is done and a dash once it is cancelled,
@@ -15,18 +16,19 @@ export const taskCheckId = (taskId: string): string => `task-check-${taskId}`;
  */
 export const TaskCheck = (props: {
   readonly task: Task;
+  readonly rowId: string;
   /** Absent while tasks cannot be changed: the box is then only looked at. */
   readonly onSetStatus: ((status: TaskStatus) => void) | undefined;
 }) => {
   const { task, onSetStatus } = props;
-  const { id, title, status } = task;
+  const { title, status } = task;
   if (onSetStatus === undefined) {
     return <span className="task-check" role="img" aria-label={STATUS_NAMES[status]} />;
   }
   return (
     <button
       type="button"
-      id={taskCheckId(id)}
+      id={taskCheckId(props.rowId)}
       className="task-check"
       role="checkbox"
       aria-checked={status !== "open"}

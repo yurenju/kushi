@@ -362,6 +362,8 @@ test("the first write failed on a real folder leaves no file behind, and goes th
       dailyNotesFolder: undefined,
       subfolders: "none",
       template: undefined,
+      taskFolder: undefined,
+      taskTemplate: undefined,
       off: undefined,
     });
     await settings.setDailyNotesFolder(notePath("日記"));
@@ -444,12 +446,12 @@ test.runIf(inChromium)(
     expect(stored(vault)).toMatchObject({ dailyNotes: { subfolders: "month" } });
     await userEvent.click(folderBox());
     await expect.element(option("專案")).toBeVisible();
-    // The page's own heading is hidden on a phone; the dialog's is not, and stands clear of the box.
-    const [title, filter] = ["h1", "input"].map((part) =>
+    // The sheet says what is chosen, clear of the box.
+    const [title, filter] = [".bottom-sheet-title", "input"].map((part) =>
       document.querySelector(`dialog[open] ${part}`)?.getBoundingClientRect(),
     );
     expect(title?.width).toBeGreaterThan(100);
-    expect(filter?.top).toBeGreaterThan((title?.bottom ?? Infinity) + 8);
+    expect(filter?.top).toBeGreaterThanOrEqual((title?.bottom ?? Infinity) + 8);
     large("dialog[open] :is([role=option], button, input)");
     await userEvent.click(option("專案"));
     await expect.element(folderBox()).toHaveAccessibleName("目錄 專案 更改…");

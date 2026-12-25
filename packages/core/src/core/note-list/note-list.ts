@@ -104,11 +104,11 @@ const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 
 /**
- * How a note's row says when it was modified. The past 7 days always have
+ * How the row of a note, or of any file, says when it was modified. The past 7 days always have
  * the month and day, early in a year too, when some are last year's. A time ahead of `now` (another
  * device's clock, or a server's, runs fast) reads as just now.
  */
-const timeText = (modifiedAt: number | undefined, now: Date): string | undefined => {
+export const timeText = (modifiedAt: number | undefined, now: Date): string | undefined => {
   if (modifiedAt === undefined) return undefined;
   const elapsed = now.getTime() - modifiedAt;
   if (elapsed < MINUTE_MS) return "剛剛";

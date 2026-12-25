@@ -94,7 +94,15 @@ describe("a task line on a phone", () => {
   test("is put on another day", async () => {
     const { save, vault } = await openNote();
     await tapTag(0);
-    expect(buttons()).toEqual(["今天", "明天", "下週一", "選日期…", "不排日期", "變回勾選框"]);
+    expect(buttons()).toEqual([
+      "今天",
+      "明天",
+      "下週一",
+      "選日期…",
+      "不排日期",
+      "移到…底下",
+      "變回勾選框",
+    ]);
     expect(textsOf(".bottom-sheet [aria-pressed=true]")).toEqual(["明天"]);
     await press("不排日期");
     await expect.poll(() => says(0)).toBe("沒排日期");
@@ -104,10 +112,10 @@ describe("a task line on a phone", () => {
     expect(changesOf(vault, "買票")).toEqual([{ day: null }]);
   });
 
-  test("is a checkbox again; a finished one can only be that", async () => {
+  test("is a checkbox again; a finished one is put on no other day", async () => {
     const { save, vault } = await openNote();
     await tapTag(2);
-    expect(buttons()).toEqual(["變回勾選框"]);
+    expect(buttons()).toEqual(["移到…底下", "變回勾選框"]);
     await press("變回勾選框");
     await expect.poll(sheet).toBeNull();
     await save();

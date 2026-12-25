@@ -6,11 +6,13 @@ import { emptyHistory, recordEdit, redo, undo } from "./history.ts";
 import { lineText, serializeNoteText } from "./note-text.ts";
 import { caret, type Selection } from "./selection.ts";
 import {
+  linesFinished,
   linkTask,
   setTaskLines,
   taskLinesOf,
   taskIdOfLine,
   withLineReplaced,
+  withTaskLinesSet,
 } from "./task-lines.ts";
 import { previewOf } from "./preview.ts";
 
@@ -151,6 +153,39 @@ describe("editing", () => {
   });
 });
 
+describe("the task lines an edit finishes", () => {
+  const raw = "- [ ] 買票 ^t-a1";
+  const finished = (
+    text: string,
+    selection: Selection,
+    intent: Parameters<typeof applyEditIntent>[1],
+  ) => {
+    const state = at(text, selection);
+    return linesFinished(state.note, applyEditIntent(state, intent)).map(({ id, status }) => [
+      id,
+      status,
+    ]);
+  };
+  const toggle = { _tag: "ToggleTask", line: 0 } as const;
+  const type = (text: string) => ({ _tag: "InsertText", text }) as const;
+
+  test("by its box pressed, or typed in, or a line pasted", () => {
+    expect(finished(raw, caret(0, 0), toggle)).toEqual([["t-a1", "done"]]);
+    expect(finished("- [] 買票 ^t-a1", caret(0, 3), type("-"))).toEqual([["t-a1", "cancelled"]]);
+    expect(finished(raw, range(0, 3, 4), type("x"))).toEqual([["t-a1", "done"]]);
+    expect(finished("", caret(0, 0), { _tag: "Paste", text: "- [x] 買票 ^t-a1" })).toEqual([
+      ["t-a1", "done"],
+    ]);
+  });
+
+  test("none by opening it again, by typing in a finished one, or by checking what is no task", () => {
+    expect(finished("- [x] 買票 ^t-a1", caret(0, 0), toggle)).toEqual([]);
+    expect(finished("- [x] 買票 ^t-a1", caret(0, 8), type("了"))).toEqual([]);
+    expect(finished("- [ ] 買票", caret(0, 0), toggle)).toEqual([]);
+    expect(finished(`甲\n- [x] 換錢 ^t-a2\n${raw}`, caret(0, 1), type("乙"))).toEqual([]);
+  });
+});
+
 describe("linking a line to a task", () => {
   test("adds the ID, takes it away, and both can be undone", () => {
     const before = at("甲\n- [x] 買票\n", caret(1, 7));
@@ -187,6 +222,17 @@ describe("the task lines of a note", () => {
     ]);
     expect(textOf(set)).toBe("- [x] 買 ^t-a1\n- [ ] 訂房 ^t-b2");
     expect(set.selection).toEqual(caret(0, 7));
+  });
+
+  test("in what an edit makes, the rest of it staying; nothing left of it, the note is the same one", () => {
+    const start = at("甲\n- [ ] 買票 ^t-a1", caret(0, 1));
+    const pasted = applyEditIntent(start, { _tag: "Paste", text: "\n- [x] 買票 ^t-a1\n乙" });
+    expect(textOf(withTaskLinesSet(start, pasted, [{ line: 1, status: "open" }]).state)).toBe(
+      "甲\n- [ ] 買票 ^t-a1\n乙\n- [ ] 買票 ^t-a1",
+    );
+    const checked = applyEditIntent(start, { _tag: "ToggleTask", line: 1 });
+    const { state } = withTaskLinesSet(start, checked, [{ line: 1, status: "open" }]);
+    expect(state.note).toBe(start.note);
   });
 
   test("undo of another edit does not bring back what was set from outside", () => {

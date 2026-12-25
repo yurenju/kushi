@@ -4,9 +4,11 @@ import {
   changeDailyNotesFolder,
   changeDailyNotesSubfolders,
   changeDailyNotesTemplate,
+  changeTaskFoldersFolder,
+  changeTaskFoldersTemplate,
   emptySettingsFile,
+  type FolderPlace,
   followMoves,
-  type Moved,
   NewerSettingsFile,
   parseSettingsFile,
   type SettingsFile,
@@ -15,7 +17,7 @@ import {
   writeSettingsFile,
 } from "@kushi/core/core/settings/index.ts";
 import type { DailyNotesSubfolders } from "@kushi/core/core/daily-notes/index.ts";
-import type { FileVersion, NotePath, Vault } from "@kushi/core/core/vault/index.ts";
+import type { FileVersion, Moved, NotePath, Vault } from "@kushi/core/core/vault/index.ts";
 import { match, panic } from "@kushi/core/lib/result/index.ts";
 import type { Notices } from "../notice/notices.ts";
 
@@ -35,6 +37,10 @@ export type SettingsShown = {
   readonly subfolders: DailyNotesSubfolders;
   /** The note new daily notes start from (範本); undefined while there is none, or it is not known. */
   readonly template: NotePath | undefined;
+  /** Where the folders made for tasks (任務的目錄) go; undefined while nowhere is chosen, or it is not known. */
+  readonly taskFolder: FolderPlace | undefined;
+  /** The note new main notes (主筆記) start from; undefined while there is none, or it is not known. */
+  readonly taskTemplate: NotePath | undefined;
   /** Undefined while they can be changed. */
   readonly off: SettingsOff | undefined;
 };
@@ -59,9 +65,13 @@ export type VaultSettings = {
   readonly setSubfolders: (subfolders: DailyNotesSubfolders) => Promise<void>;
   /** Has new daily notes start from the note at `template`, or blank, as `setDailyNotesFolder` does. */
   readonly setTemplate: (template: NotePath | undefined) => Promise<void>;
+  /** Has the folders made for tasks go into `folder`, or has none chosen, as `setDailyNotesFolder` does. */
+  readonly setTaskFolder: (folder: FolderPlace | undefined) => Promise<void>;
+  /** Has new main notes start from the note at `template`, or blank, as `setDailyNotesFolder` does. */
+  readonly setTaskTemplate: (template: NotePath | undefined) => Promise<void>;
   /**
-   * Kushi moved or renamed these: the folder and the template among them, or
-   * inside one of them, follow, both in one change; with those moved before
+   * Kushi moved or renamed these: the folders and the templates among them, or
+   * inside one of them, follow, all in one change; with those moved before
    * that could not be written. Nothing is written, nor said, when neither
    * is, or the file is one this Kushi must not write.
    */
@@ -157,6 +167,8 @@ export const createVaultSettings = (options: {
     dailyNotesFolder: undefined,
     subfolders: "none",
     template: undefined,
+    taskFolder: undefined,
+    taskTemplate: undefined,
     off: { _tag: "NotRead" },
   };
   const listeners = new Set<() => void>();
@@ -165,23 +177,28 @@ export const createVaultSettings = (options: {
     // Not readable for now: what was read before is still the best there is to go by.
     if (read._tag === "Off" && read.off._tag === "ReadFailed" && last._tag === "Read") return;
     last = read;
-    const {
-      folder,
-      subfolders = "none",
-      template,
-    } = (read._tag === "Read" ? read.file : emptySettingsFile).dailyNotes;
-    const off = read._tag === "Read" ? undefined : read.off;
+    const { dailyNotes, taskFolders } = read._tag === "Read" ? read.file : emptySettingsFile;
+    const next: SettingsShown = {
+      dailyNotesFolder: dailyNotes.folder,
+      subfolders: dailyNotes.subfolders ?? "none",
+      template: dailyNotes.template,
+      taskFolder: taskFolders.folder,
+      taskTemplate: taskFolders.template,
+      off: read._tag === "Read" ? undefined : read.off,
+    };
     // Read again and the same: nothing on screen is to be drawn again.
     if (
-      off === undefined &&
+      next.off === undefined &&
       shown.off === undefined &&
-      folder === shown.dailyNotesFolder &&
-      subfolders === shown.subfolders &&
-      template === shown.template
+      next.dailyNotesFolder === shown.dailyNotesFolder &&
+      next.subfolders === shown.subfolders &&
+      next.template === shown.template &&
+      next.taskFolder === shown.taskFolder &&
+      next.taskTemplate === shown.taskTemplate
     ) {
       return;
     }
-    shown = { dailyNotesFolder: folder, subfolders, template, off };
+    shown = next;
     for (const listener of listeners) listener();
   };
 
@@ -263,6 +280,16 @@ export const createVaultSettings = (options: {
       set({
         isIn: ({ dailyNotes }) => dailyNotes.template === template,
         change: (file, at) => changeDailyNotesTemplate(file, template, at),
+      }),
+    setTaskFolder: (folder) =>
+      set({
+        isIn: ({ taskFolders }) => taskFolders.folder === folder,
+        change: (file, at) => changeTaskFoldersFolder(file, folder, at),
+      }),
+    setTaskTemplate: (template) =>
+      set({
+        isIn: ({ taskFolders }) => taskFolders.template === template,
+        change: (file, at) => changeTaskFoldersTemplate(file, template, at),
       }),
     moved: async (moves) => {
       let concerned = true;

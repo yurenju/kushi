@@ -2,8 +2,10 @@ import { parseJson } from "../../lib/json/index.ts";
 import { isMoment } from "../../lib/moment/index.ts";
 import { isRecord } from "../../lib/record/index.ts";
 import { err, fail, gen, mapError, ok, type Result } from "../../lib/result/index.ts";
+import { type NotePath, parseNotePath } from "../vault/note-path.ts";
 import { type Day, isDay } from "./days.ts";
 import {
+  settleParents,
   type Task,
   type TaskChange,
   type TaskEdit,
@@ -48,7 +50,15 @@ const isStatus = (value: unknown): value is TaskStatus =>
 const isText = (value: unknown): value is string => typeof value === "string";
 const isDayOrNone = (value: unknown): value is Day | null =>
   value === null || (typeof value === "string" && isDay(value));
+const isParentOrNone = (value: unknown): value is string | null => value === null || isText(value);
 const isDeleted = (value: unknown): value is boolean => typeof value === "boolean";
+
+/** What `value` says of a linked folder: undefined when it is not there, none when it is no path. */
+const folderIn = (value: unknown): NotePath | null | undefined => {
+  if (value === undefined) return undefined;
+  const path = typeof value === "string" ? parseNotePath(value) : undefined;
+  return path?._tag === "Ok" ? path.value : null;
+};
 
 /** `value` when it is there and as it should be; undefined when it is not there. */
 const optional = <T>(
@@ -95,6 +105,8 @@ const parseSet = (value: unknown, where: string) =>
       description: rawDescription,
       status: rawStatus,
       day: rawDay,
+      parent: rawParent,
+      folder: rawFolder,
       deleted: rawDeleted,
       ...unknown
     } = raw;
@@ -102,26 +114,47 @@ const parseSet = (value: unknown, where: string) =>
     const description = yield* optional(rawDescription, isText, `${where}.description`);
     const status = yield* optional(rawStatus, isStatus, `${where}.status`);
     const day = yield* optional(rawDay, isDayOrNone, `${where}.day`);
+    const parent = yield* optional(rawParent, isParentOrNone, `${where}.parent`);
+    const folder = folderIn(rawFolder);
     const deleted = yield* optional(rawDeleted, isDeleted, `${where}.deleted`);
     const set: TaskEdit = {
       ...(title === undefined ? {} : { title }),
       ...(description === undefined ? {} : { description }),
       ...(status === undefined ? {} : { status }),
       ...(day === undefined ? {} : { day }),
+      ...(parent === undefined ? {} : { parent }),
+      ...(folder === undefined ? {} : { folder }),
       ...(deleted === undefined ? {} : { deleted }),
     };
-    return { set, unknown };
+    // One that is no path is written back as it is: not worth losing every task for.
+    const isKept = rawFolder !== null && folder === null;
+    return { set, unknown: isKept ? { ...unknown, folder: rawFolder } : unknown };
   });
 
 const parseChange = (value: unknown, where: string, taken: Set<string>) =>
   gen(function* () {
-    const { id: rawId, at, set: rawSet, by: rawBy, ...unknown } = yield* record(value, where);
+    const {
+      id: rawId,
+      at,
+      set: rawSet,
+      by: rawBy,
+      movedDescription: rawMoved,
+      ...unknown
+    } = yield* record(value, where);
     const id = yield* newId(rawId, taken, `${where}.id`);
     if (typeof at !== "string" || !isMoment(at)) return yield* fail(malformed(`${where}.at`));
     const { set, unknown: unknownInSet } = yield* parseSet(rawSet, `${where}.set`);
     const by = yield* optional(rawBy, isText, `${where}.by`);
-    const made = by === undefined ? {} : { by };
-    return { id, at, set, ...made, unknown, unknownInSet } satisfies TaskChange;
+    const movedDescription = yield* optional(rawMoved, isText, `${where}.movedDescription`);
+    return {
+      id,
+      at,
+      set,
+      ...(by === undefined ? {} : { by }),
+      ...(movedDescription === undefined ? {} : { movedDescription }),
+      unknown,
+      unknownInSet,
+    } satisfies TaskChange;
   });
 
 const parseTask = (value: unknown, where: string, taken: Set<string>) =>
@@ -135,6 +168,8 @@ const parseTask = (value: unknown, where: string, taken: Set<string>) =>
       description: _description,
       status: _status,
       day: _day,
+      parent: _parent,
+      folder: _folder,
       deleted: _deleted,
       ...unknown
     } = raw;
@@ -152,7 +187,7 @@ const parseCurrent = (raw: RawTasksFile): Result<TasksFile, UnreadableTasksFile>
     const { version: _version, tasks: rawTasks, ...unknown } = raw;
     const taskIds = new Set<string>();
     const tasks = yield* each(rawTasks, "tasks", (task, at) => parseTask(task, at, taskIds));
-    return { tasks, unknown };
+    return { tasks: settleParents(tasks), unknown };
   });
 
 /** What `text`, a tasks file's, holds, brought to the current version. */
@@ -175,20 +210,42 @@ export const parseTasksFile = (text: string): Result<TasksFile, ParseTasksError>
     return yield* parseCurrent(upgrade(raw, version));
   });
 
-const changeToWrite = ({ id, at, set, by, unknown, unknownInSet }: TaskChange) => ({
+const changeToWrite = ({
+  id,
+  at,
+  set,
+  by,
+  movedDescription,
+  unknown,
+  unknownInSet,
+}: TaskChange) => ({
   id,
   at,
   set: { ...set, ...unknownInSet },
   ...(by === undefined ? {} : { by }),
+  ...(movedDescription === undefined ? {} : { movedDescription }),
   ...unknown,
 });
 
-const taskToWrite = ({ id, title, description, status, day, deleted, changes, unknown }: Task) => ({
+const taskToWrite = ({
+  id,
+  title,
+  description,
+  status,
+  day,
+  parent,
+  folder,
+  deleted,
+  changes,
+  unknown,
+}: Task) => ({
   id,
   title,
   ...(description === "" ? {} : { description }),
   status,
   day,
+  ...(parent === null ? {} : { parent }),
+  ...(folder === null ? {} : { folder }),
   // For other programs: they would show a deleted task otherwise.
   ...(deleted ? { deleted } : {}),
   changes: changes.map(changeToWrite),

@@ -1,6 +1,13 @@
 import { describe, expect, test } from "vitest";
 import { childPath, type NotePath } from "../vault/index.ts";
-import { filesAfterMoves, hasNoteNamed, resolveLink, vaultFilesOf } from "./index.ts";
+import {
+  createLinkSearch,
+  filesAfterMoves,
+  hasNoteNamed,
+  resolveLink,
+  vaultFilesOf,
+  withTaskTitles,
+} from "./index.ts";
 import { treeOf } from "./testing.ts";
 
 const path = (raw: string): NotePath => childPath(undefined, raw);
@@ -63,5 +70,55 @@ describe("whether a note has the name typed", () => {
   test("spaces around it and `.md` typed after it do not count", () => {
     expect(hasNoteNamed(files, " Today ")).toBe(true);
     expect(hasNoteNamed(files, "Today.md")).toBe(true);
+  });
+});
+
+describe("the files with the titles of the tasks whose main notes some are", () => {
+  const main = path("專案/陽台種菜/README.md");
+  const listed = vaultFilesOf(
+    treeOf(["a.md", "專案/陽台種菜/README.md", "別處/README.md", "z.md"]),
+  );
+  const files = withTaskTitles(listed, new Map([[main, "把陽台變成菜園"]]));
+  const found = (query: string) =>
+    createLinkSearch(files)
+      .search(query)
+      .map(({ target, name, nameMatches }) => [target.path, name.text, nameMatches]);
+
+  test("find a main note by its task's title", () => {
+    expect(found("菜園")).toEqual([[main, "把陽台變成菜園", [{ from: 5, to: 7 }]]]);
+  });
+
+  test("find it by README too, shown by the title all the same, nothing in it marked", () => {
+    expect(found("readme")).toEqual([
+      [main, "把陽台變成菜園", []],
+      ["別處/README.md", "README", [{ from: 0, to: 6 }]],
+    ]);
+  });
+
+  test("find it by its folder, and by its title and folder together", () => {
+    expect(found("專案")).toEqual([[main, "把陽台變成菜園", []]]);
+    expect(found("專案 菜園")).toEqual([[main, "把陽台變成菜園", [{ from: 5, to: 7 }]]]);
+  });
+
+  test("list it where its title comes among the names", () => {
+    const names = withTaskTitles(listed, new Map([[main, "b"]])).targets.map(
+      ({ names: [first] }) => first?.text,
+    );
+    expect(names).toEqual(["a", "b", "README", "z"]);
+  });
+
+  test("resolve links as before: a title is no name of a file", () => {
+    expect(resolveLink(files, path("a.md"), "把陽台變成菜園")).toBeUndefined();
+    expect(resolveLink(files, path("a.md"), "專案/陽台種菜/README")).toBe(main);
+  });
+
+  test("a note can be made with a title's name: no file has it", () => {
+    expect(hasNoteNamed(files, "把陽台變成菜園")).toBe(false);
+    expect(hasNoteNamed(files, "README")).toBe(true);
+  });
+
+  test("are the very same files when no main note is among them", () => {
+    expect(withTaskTitles(listed, new Map())).toBe(listed);
+    expect(withTaskTitles(listed, new Map([[path("不在.md"), "不在"]]))).toBe(listed);
   });
 });

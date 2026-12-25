@@ -1,0 +1,180 @@
+{
+  "title": {
+    "from": "Move “{name}” to…",
+    "text": "把「{name}」搬移到…"
+  },
+  "move": {
+    "from": "Move",
+    "text": "搬移"
+  },
+  "here": {
+    "from": "Current location",
+    "text": "目前所在"
+  },
+  "has": {
+    "from": "Already has “{name}”",
+    "text": "已經有「{name}」"
+  },
+  "topHas": {
+    "from": "The top of the vault already has “{name}”.",
+    "text": "最上層已經有「{name}」。"
+  },
+  "folderHas": {
+    "from": "“{folder}” already has “{name}”.",
+    "text": "「{folder}」裡已經有「{name}」。"
+  },
+  "notRenamedExists": {
+    "from": "“{name}” wasn’t renamed. “{taken}” is already there.",
+    "text": "已經有「{taken}」，「{name}」沒有改名。"
+  },
+  "notRenamedGone": {
+    "from": "“{name}” wasn’t renamed. It is no longer where it was.",
+    "text": "它已經不在原來的位置，「{name}」沒有改名。"
+  },
+  "notRenamedChanging": {
+    "from": "“{name}” wasn’t renamed. It keeps being changed elsewhere.",
+    "text": "它一直在別的地方被改，「{name}」沒有改名。"
+  },
+  "notRenamedFailed": {
+    "from": "“{name}” wasn’t renamed.",
+    "text": "「{name}」沒有改名。"
+  },
+  "notRenamedBadName": {
+    "from": "“{name}” wasn’t renamed. This computer can’t use that name.",
+    "text": "這台電腦不能用這個名稱，「{name}」沒有改名。"
+  },
+  "notRenamedUnsynced": {
+    "from": "“{name}” wasn’t renamed. “{file}” isn’t synced to the server.",
+    "text": "「{file}」沒有同步到伺服器，「{name}」沒有改名。"
+  },
+  "notRenamedLinksUnsynced": {
+    "from": "“{name}” wasn’t renamed. “{file}” has links to update, but isn’t synced to the server yet.",
+    "text": "「{file}」裡有要更新的連結，但還沒同步到伺服器，「{name}」沒有改名。"
+  },
+  "notMovedExists": {
+    "from": "“{name}” wasn’t moved. “{taken}” is already there.",
+    "text": "已經有「{taken}」，「{name}」沒有搬移。"
+  },
+  "notMovedGone": {
+    "from": "“{name}” wasn’t moved. It is no longer where it was.",
+    "text": "它已經不在原來的位置，「{name}」沒有搬移。"
+  },
+  "notMovedChanging": {
+    "from": "“{name}” wasn’t moved. It keeps being changed elsewhere.",
+    "text": "它一直在別的地方被改，「{name}」沒有搬移。"
+  },
+  "notMovedFailed": {
+    "from": "“{name}” wasn’t moved.",
+    "text": "「{name}」沒有搬移。"
+  },
+  "notMovedBadName": {
+    "from": "“{name}” wasn’t moved. This computer can’t use that name.",
+    "text": "這台電腦不能用這個名稱，「{name}」沒有搬移。"
+  },
+  "notMovedUnsynced": {
+    "from": "“{name}” wasn’t moved. “{file}” isn’t synced to the server.",
+    "text": "「{file}」沒有同步到伺服器，「{name}」沒有搬移。"
+  },
+  "notMovedLinksUnsynced": {
+    "from": "“{name}” wasn’t moved. “{file}” has links to update, but isn’t synced to the server yet.",
+    "text": "「{file}」裡有要更新的連結，但還沒同步到伺服器，「{name}」沒有搬移。"
+  },
+  "partlyExists": {
+    "from": "“{folder}” was only partly moved. “{name}” wasn’t moved: “{taken}” is already there.",
+    "text": "「{folder}」只搬了一部分，「{name}」沒有搬過去：那裡已經有「{taken}」。"
+  },
+  "partlyGone": {
+    "from": "“{folder}” was only partly moved. “{name}” is no longer where it was.",
+    "text": "「{folder}」只搬了一部分，「{name}」已經不在原來的位置。"
+  },
+  "partlyChanging": {
+    "from": "“{folder}” was only partly moved. “{name}” wasn’t moved: it keeps being changed elsewhere.",
+    "text": "「{folder}」只搬了一部分，「{name}」一直在別的地方被改，沒有搬過去。"
+  },
+  "partlyFailed": {
+    "from": "“{folder}” was only partly moved. “{name}” wasn’t moved.",
+    "text": "「{folder}」只搬了一部分，「{name}」沒有搬過去。"
+  },
+  "checkingLinks": {
+    "from": "Checking links {done}/{total}",
+    "text": "正在檢查連結 {done}/{total}"
+  },
+  "updatingLinks": {
+    "from": "Updating links {done}/{total}",
+    "text": "正在更新連結 {done}/{total}"
+  },
+  "noLinks": {
+    "from": "No links needed updating.",
+    "text": "沒有需要更新的連結。"
+  },
+  "notesUpdated": {
+    "from": {
+      "one": "Updated the links in {count} note.",
+      "other": "Updated the links in {count} notes."
+    },
+    "text": {
+      "other": "更新了 {count} 篇筆記的連結。"
+    }
+  },
+  "canvasesUpdated": {
+    "from": {
+      "one": "Updated the links in {count} canvas.",
+      "other": "Updated the links in {count} canvases."
+    },
+    "text": {
+      "other": "更新了 {count} 個 Canvas 的連結。"
+    }
+  },
+  "bothUpdated": {
+    "from": "Updated the links. Notes: {notes}, canvases: {canvases}.",
+    "text": "更新了 {notes} 篇筆記和 {canvases} 個 Canvas 的連結。"
+  },
+  "someNotesUpdated": {
+    "from": {
+      "one": "Updated the links in {count} note.",
+      "other": "Updated the links in {count} notes."
+    },
+    "text": {
+      "other": "更新了 {count} 篇筆記的連結"
+    }
+  },
+  "someCanvasesUpdated": {
+    "from": {
+      "one": "Updated the links in {count} canvas.",
+      "other": "Updated the links in {count} canvases."
+    },
+    "text": {
+      "other": "更新了 {count} 個 Canvas 的連結"
+    }
+  },
+  "someBothUpdated": {
+    "from": "Updated the links. Notes: {notes}, canvases: {canvases}.",
+    "text": "更新了 {notes} 篇筆記和 {canvases} 個 Canvas 的連結"
+  },
+  "notesLeft": {
+    "from": {
+      "one": "The links in {count} note weren’t updated:",
+      "other": "The links in {count} notes weren’t updated:"
+    },
+    "text": {
+      "other": "這 {count} 篇筆記的連結沒有更新："
+    }
+  },
+  "canvasesLeft": {
+    "from": {
+      "one": "The links in {count} canvas weren’t updated:",
+      "other": "The links in {count} canvases weren’t updated:"
+    },
+    "text": {
+      "other": "這 {count} 個 Canvas 的連結沒有更新："
+    }
+  },
+  "bothLeft": {
+    "from": "These links weren’t updated. Notes: {notes}, canvases: {canvases}:",
+    "text": "這 {notes} 篇筆記和 {canvases} 個 Canvas 的連結沒有更新："
+  },
+  "someLeft": {
+    "from": "{updated} {left}",
+    "text": "{updated}，{left}"
+  }
+}

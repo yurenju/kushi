@@ -428,7 +428,7 @@ describe("加入筆記…", () => {
       vaultWith(BOARD, { ...files, "杯子的歷史.md": "杯\n", "附件/杯.pdf": "x" }),
       { place: VIEW },
     );
-    await runInPalette("白板：加入筆記…");
+    await runInPalette("Canvas：加入筆記…");
     await expect.element(pickerBox()).toHaveFocus();
     await userEvent.keyboard("杯");
     expect(picker().found.map(({ id }) => id)).toEqual(["杯子的歷史.md", "附件/杯.pdf", "杯.png"]);
@@ -473,7 +473,7 @@ describe("加入筆記…", () => {
 
   test("from the command palette; Esc closes it with nothing added, the focus on the canvas", async () => {
     await open();
-    await runInPalette("白板：加入筆記…");
+    await runInPalette("Canvas：加入筆記…");
     await expect.element(pickerBox()).toHaveFocus();
     // The recent notes, or notes by name, before anything is typed.
     expect(picker().found.length).toBeGreaterThan(5);
@@ -486,7 +486,7 @@ describe("加入筆記…", () => {
 
   test("from far out it is gone to, to be read", async () => {
     await open({ x: -8000, y: -5000, zoom: 0.05 });
-    await runInPalette("白板：加入筆記…");
+    await runInPalette("Canvas：加入筆記…");
     await expect.element(pickerBox()).toHaveFocus();
     await userEvent.keyboard("筆記 21{Enter}");
     await settled();
@@ -496,7 +496,7 @@ describe("加入筆記…", () => {
 
   test("a press elsewhere closes it", async () => {
     await open();
-    await runInPalette("白板：加入筆記…");
+    await runInPalette("Canvas：加入筆記…");
     await expect.poll(() => picker().open).toBe(true);
     const { x, y } = toClient({ x: 650, y: 300 });
     await mouse.click(x, y);
@@ -644,7 +644,7 @@ describe("pasting an image", () => {
     await openCanvas(vault, { place: VIEW });
     pane().element().focus();
     paste(screenshot());
-    await runInPalette("白板：新增文字卡片");
+    await runInPalette("Canvas：新增文字卡片");
     await expect.poll(() => canvasSnapshot().writing?.isNew).toBe(true);
     held.resolve();
     await expect
@@ -663,7 +663,7 @@ describe("pasting an image", () => {
     await openCanvas(vault, { place: VIEW });
     pane().element().focus();
     paste(screenshot());
-    await runInPalette("白板：新增群組");
+    await runInPalette("Canvas：新增群組");
     await userEvent.keyboard("一");
     held.resolve();
     await inFileTree("圖/image.png");
@@ -701,7 +701,7 @@ describe("pasting an image", () => {
     await openCanvas(vault, { place: VIEW });
     pane().element().focus();
     paste(screenshot());
-    await runInPalette("白板：新增群組");
+    await runInPalette("Canvas：新增群組");
     await cdp().send("Input.imeSetComposition", {
       text: "ㄓㄨˋ",
       selectionStart: 3,
@@ -721,10 +721,10 @@ describe("pasting an image", () => {
     await open();
     pane().element().focus();
     expect(paste(new File(["x"], "a.txt", { type: "text/plain" })).defaultPrevented).toBe(false);
-    await runInPalette("白板：找卡片");
+    await runInPalette("Canvas：找卡片");
     paste(screenshot());
     await userEvent.keyboard("{Escape}");
-    await runInPalette("白板：新增文字卡片");
+    await runInPalette("Canvas：新增文字卡片");
     await expect.poll(() => canvasSnapshot().writing).toBeDefined();
     paste(screenshot());
     await userEvent.keyboard("字{Escape}");

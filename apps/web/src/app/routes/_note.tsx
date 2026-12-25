@@ -30,6 +30,8 @@ import { useVault } from "../vault/vault-context.ts";
 import { failureOf, fileAt, type Operation } from "@kushi/core/sync/diagnostics/index.ts";
 import { remoteOf } from "../../adapters/remote-vault.ts";
 import { sizeFor, useRecorder } from "../vault/recording.ts";
+import { pageMessages } from "./pages.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 class NotANote {
   readonly _tag = "NotANote";
@@ -177,11 +179,11 @@ const NotePage = (props: {
     case "NotFound":
       return (
         <NotThere key={raw} path={raw}>
-          找不到筆記
+          {t(pageMessages.noteNotFound)}
         </NotThere>
       );
     case "Unreadable":
-      return <NoNote key={raw}>打不開這篇筆記。</NoNote>;
+      return <NoNote key={raw}>{t(pageMessages.noteUnreadable)}</NoNote>;
     default:
       return unreachable(state);
   }
@@ -240,7 +242,8 @@ const NoteOrDay = (): ReactNode => {
   const mainNoteOf = useMainNoteOf(path);
   useTabTitle(path, mainNoteOf);
 
-  if (day !== undefined && !isDay(day)) return <NoNote key={day}>找不到筆記</NoNote>;
+  if (day !== undefined && !isDay(day))
+    return <NoNote key={day}>{t(pageMessages.noteNotFound)}</NoNote>;
   if (day === undefined && raw === undefined) return null;
   if (day === undefined && raw !== undefined && isCanvas(raw)) {
     return <CanvasPage raw={raw} startup={startup} />;

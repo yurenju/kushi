@@ -14,6 +14,7 @@ import { caret } from "@kushi/core/editor/core/index.ts";
 import { vaultFilesAt } from "@kushi/core/editor/core/performance-testing.ts";
 import { type EditorView, fixedLinkFiles, mountEditor } from "../../editor/view/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
+import { setInterface } from "../../lib/i18n/index.ts";
 
 export type MeasurementPage = {
   /**
@@ -31,6 +32,9 @@ declare global {
     kushiMeasurement: MeasurementPage;
   }
 }
+
+// In English, which needs no translations: this page is built without them.
+setInterface({ language: "en", texts: {} });
 
 let view: EditorView | undefined;
 

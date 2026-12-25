@@ -82,6 +82,11 @@ import { StopSyncDialog } from "./stop-sync-dialog.tsx";
 import { syncStateOf } from "./sync-state.ts";
 import { SyncStatus } from "./sync-status.tsx";
 import { useFolderPage } from "./use-folder-page.ts";
+import { sidebarMessages } from "./sidebar.messages.ts";
+import { localCopyMessages } from "./local-copy.messages.ts";
+import { markProblemMessages } from "./mark-problem.messages.ts";
+import { noteListMessages } from "../vault/note-list.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /**
  * The writing screen with a vault open (AppShell in docs/design-system.md):
@@ -218,7 +223,7 @@ export const VaultShell = (props: {
     notices.show({
       key: "local-copy-failed",
       tone: "danger",
-      text: "沒辦法使用這個電腦上的目錄。",
+      text: t(localCopyMessages.cannotUse),
     });
   /** Asks for a folder on this computer, then reads and writes the vault there, or says why not. */
   const pickFolder = (syncToFolder: NonNullable<NonNullable<typeof remote>["syncToFolder"]>) =>
@@ -258,7 +263,7 @@ export const VaultShell = (props: {
           notices.show({
             key: "stop-sync-failed",
             tone: "danger",
-            text: `沒辦法刪掉電腦上的「${remote.localFolder ?? ""}」目錄裡的 .kushi/local/，還在同步。`,
+            text: t(localCopyMessages.stopFailed, { folder: remote.localFolder ?? "" }),
           }),
       }),
     );
@@ -277,7 +282,7 @@ export const VaultShell = (props: {
     notices.show({
       key: "diagnostic-file",
       tone: "info",
-      text: `已下載診斷檔「${saved.name}」。`,
+      text: t(markProblemMessages.downloaded, { file: saved.name }),
     });
   };
   const ready = remote !== undefined;
@@ -361,7 +366,7 @@ export const VaultShell = (props: {
             <button
               type="button"
               className="top-bar-button sidebar-toggle"
-              aria-label="側欄"
+              aria-label={t(sidebarMessages.label)}
               aria-expanded={sidebarOpen}
               data-immersed={immersed && !sidebarOpen}
               onClick={toggleSidebar}
@@ -416,7 +421,7 @@ export const VaultShell = (props: {
               className={phone ? "phone-page list-page" : "sidebar"}
               hidden={!phone && !sidebarOpen}
             >
-              {phone && <h1 className="visually-hidden">筆記清單</h1>}
+              {phone && <h1 className="visually-hidden">{t(noteListMessages.label)}</h1>}
               {!phone && (
                 <div className="sidebar-head">
                   <div className="sidebar-title">

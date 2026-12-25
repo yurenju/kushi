@@ -1,0 +1,58 @@
+{
+  "title": {
+    "from": "Mark a problem",
+    "text": "標記問題"
+  },
+  "marked": {
+    "from": "Problem marked",
+    "text": "已標記"
+  },
+  "question": {
+    "from": "What just happened? (optional)",
+    "text": "剛才發生了什麼？（可以不寫）"
+  },
+  "sentAsIs": {
+    "from": "What you write is sent as it is. The content and names of notes are not.",
+    "text": "這句話會原樣送出。筆記內容和檔名不會。"
+  },
+  "mark": {
+    "from": "Mark",
+    "text": "標記"
+  },
+  "inFile": {
+    "from": "This vault is only on this computer, so nothing is sent. You get a diagnostic file to download instead. It has what you write, but no content or names of notes.",
+    "text": "這個筆記庫只在這台電腦上，所以不會送出，改成下載一個診斷檔。裡面有這句話，沒有筆記內容和檔名。"
+  },
+  "download": {
+    "from": "Download the diagnostic file",
+    "text": "下載診斷檔"
+  },
+  "downloaded": {
+    "from": "Downloaded the diagnostic file “{file}”.",
+    "text": "已下載診斷檔「{file}」。"
+  },
+  "code": {
+    "from": "Code",
+    "text": "編號"
+  },
+  "copy": {
+    "from": "Copy",
+    "text": "複製"
+  },
+  "copied": {
+    "from": "Copied",
+    "text": "已複製"
+  },
+  "whatNext": {
+    "from": "Give the code to your agent, and it can look up what happened around then. Valid for 7 days.",
+    "text": "把編號貼給 agent，就能查前後發生的事。7 天內有效。"
+  },
+  "waitsOffline": {
+    "from": "Offline now. It is sent by itself once connected, and your agent can look it up after that.",
+    "text": "現在離線，連上之後會自動送出，送到之後 agent 才查得到。"
+  },
+  "waits": {
+    "from": "Not sent yet. Kushi will try again, and your agent can look it up once it is sent.",
+    "text": "還沒送出，之後會自動再試，送到之後 agent 才查得到。"
+  }
+}

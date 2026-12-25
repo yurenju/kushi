@@ -16,7 +16,7 @@ import {
   thingAt,
   toCanvas,
 } from "@kushi/core/core/canvas/index.ts";
-import { commandMenuTitle, shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
+import { shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { platform } from "../../editor/view/index.ts";
 import { leavePage } from "../shell/leave-page.ts";
@@ -32,6 +32,7 @@ import { type ClientPoint, namedAt, nodeOf } from "./canvas-input.ts";
 import type { CanvasStore } from "./canvas-store.ts";
 import type { CardWriting } from "./card-writing.ts";
 import type { SelectionActions } from "./selection-actions.ts";
+import { commandMenuTitle } from "../shell/command-title.ts";
 
 /** What a screen reader calls the menu of what is selected. */
 const selectedKind = ({ canvas, selected }: CanvasState): string =>

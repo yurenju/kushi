@@ -1,0 +1,78 @@
+{
+  "folder": {
+    "from": "Folder",
+    "text": "目錄"
+  },
+  "file": {
+    "from": "File",
+    "text": "檔案"
+  },
+  "newNote": {
+    "from": "New note",
+    "text": "新增筆記"
+  },
+  "newCanvas": {
+    "from": "New canvas",
+    "text": "新增 Canvas"
+  },
+  "newFolder": {
+    "from": "New folder",
+    "text": "新增目錄"
+  },
+  "rename": {
+    "from": "Rename",
+    "text": "改名"
+  },
+  "move": {
+    "from": "Move to…",
+    "text": "搬移到…"
+  },
+  "delete": {
+    "from": "Delete",
+    "text": "刪除"
+  },
+  "keyForFolder": {
+    "from": "Create an integration key for this folder…",
+    "text": "為這個目錄建立整合金鑰…"
+  },
+  "keyForFile": {
+    "from": "Create an integration key for this file…",
+    "text": "為這個檔案建立整合金鑰…"
+  },
+  "offline": {
+    "from": "Can’t rename while offline",
+    "text": "離線時無法改名"
+  },
+  "firstSync": {
+    "from": "Can’t rename until the sync is done",
+    "text": "同步完成前無法改名"
+  },
+  "unsynced": {
+    "from": "Can’t rename: this file isn’t synced",
+    "text": "這個檔案沒同步，無法改名"
+  },
+  "unsyncedInside": {
+    "from": "Can’t rename: some files in it aren’t synced",
+    "text": "裡面有檔案沒同步，無法改名"
+  },
+  "offlineSaid": {
+    "from": "Can’t rename while offline.",
+    "text": "離線時無法改名。"
+  },
+  "firstSyncSaid": {
+    "from": "Can’t rename until the sync is done.",
+    "text": "同步完成前無法改名。"
+  },
+  "unsyncedSaid": {
+    "from": "Can’t rename: this file isn’t synced.",
+    "text": "這個檔案沒同步，無法改名。"
+  },
+  "unsyncedInsideSaid": {
+    "from": "Can’t rename: some files in it aren’t synced.",
+    "text": "裡面有檔案沒同步，無法改名。"
+  },
+  "newKeyOffline": {
+    "from": "Can’t create an integration key while offline",
+    "text": "離線時無法建立整合金鑰"
+  }
+}

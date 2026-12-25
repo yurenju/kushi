@@ -1,0 +1,50 @@
+{
+  "notesDialog": {
+    "from": "Quick switcher",
+    "text": "快速切換"
+  },
+  "notesBox": {
+    "from": "Note name",
+    "text": "筆記名稱"
+  },
+  "notesList": {
+    "from": "Notes",
+    "text": "筆記"
+  },
+  "commandsDialog": {
+    "from": "Command palette",
+    "text": "命令面板"
+  },
+  "commandsBox": {
+    "from": "Command name",
+    "text": "命令名稱"
+  },
+  "commandsList": {
+    "from": "Commands",
+    "text": "命令"
+  },
+  "placeholder": {
+    "from": "Note name, or {prefix} for commands",
+    "text": "輸入筆記名稱，或打 {prefix} 找命令"
+  },
+  "create": {
+    "from": "Create “{name}”",
+    "text": "建立〈{name}〉"
+  },
+  "noCommands": {
+    "from": "No matching commands",
+    "text": "沒有相符的命令"
+  },
+  "listing": {
+    "from": "Listing files…",
+    "text": "正在列出檔案…"
+  },
+  "finding": {
+    "from": "Looking for the file…",
+    "text": "正在找檔案…"
+  },
+  "noNotes": {
+    "from": "No matching notes",
+    "text": "沒有相符的筆記"
+  }
+}

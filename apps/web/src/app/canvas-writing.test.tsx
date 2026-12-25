@@ -179,9 +179,9 @@ describe("a new card", () => {
     const { file, clock } = await open("{}");
     await expect.element(page.getByText("這個白板還是空的。")).toBeVisible();
     await openCommandPalette();
-    expect(paletteRows().join(" ")).toContain("白板：新增文字卡片");
+    expect(paletteRows().join(" ")).toContain("Canvas：新增文字卡片");
     await press("{Escape}");
-    await runInPalette("白板：新增文字卡片");
+    await runInPalette("Canvas：新增文字卡片");
     await expect.poll(() => writing()?.isNew).toBe(true);
     expect(document.querySelector(".canvas-empty")).toBeNull();
     await type("第一句");
@@ -199,7 +199,7 @@ describe("a new card", () => {
 
   test("from far out it is gone to, to be read", async () => {
     await open(board(), { x: -2000, y: -1500, zoom: 0.1 });
-    await runInPalette("白板：新增文字卡片");
+    await runInPalette("Canvas：新增文字卡片");
     await settled();
     expect(canvasSnapshot().detail).toBe("content");
     await type("讀得到");

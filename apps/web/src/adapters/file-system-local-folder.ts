@@ -205,10 +205,10 @@ export const openFileSystemLocalFolder = async (
         continue;
       }
       if (create && isMissing(next.error)) {
-        return err(new CannotHoldName(path, "上層有同名的檔案"));
+        return err(new CannotHoldName(path, "a file has the name of a folder above it"));
       }
       if (create && isBadName(next.error)) {
-        return err(new CannotHoldName(path, `這個系統建立不了這個名稱（${segment}）`));
+        return err(new CannotHoldName(path, `this system cannot make the name ${segment}`));
       }
       if (isMissing(next.error)) return ok(undefined);
       return err(new LocalFolderFailed(path, next.error));
@@ -477,7 +477,7 @@ export const openFileSystemLocalFolder = async (
           () => undefined,
         );
         if (isBadName(moved.error)) {
-          return err(new CannotHoldName(path, `這個系統建立不了這個名稱（${name}）`));
+          return err(new CannotHoldName(path, `this system cannot make the name ${name}`));
         }
         return err(new LocalFolderFailed(path, moved.error));
       }
@@ -557,7 +557,7 @@ export const openFileSystemLocalFolder = async (
     if (moved._tag === "Err") {
       if (isMissing(moved.error)) return err(new LocalChanged(from));
       if (isBadName(moved.error)) {
-        return err(new CannotHoldName(to, `這個系統建立不了這個名稱（${name}）`));
+        return err(new CannotHoldName(to, `this system cannot make the name ${name}`));
       }
       return err(new LocalFolderFailed(to, moved.error));
     }

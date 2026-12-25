@@ -9,6 +9,8 @@ import { NotePlace } from "./breadcrumb.tsx";
 import type { CommandActions } from "./commands.ts";
 import { TodayLink } from "./today.tsx";
 import { VaultMenu } from "./vault-menu.tsx";
+import { sidebarMessages } from "./sidebar.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** The page the phone layout shows (MobileShell in docs/design-system.md), as `data-page` says it. */
 export type PhonePage =
@@ -46,7 +48,9 @@ export const PhoneTopBarStart = (props: {
         key={page.kind === "folder" ? `folder:${page.folder ?? ""}` : "note"}
         type="button"
         className="top-bar-button"
-        aria-label={goUp === undefined ? "回到清單" : "回到上一層"}
+        aria-label={t(
+          goUp === undefined ? sidebarMessages.backToList : sidebarMessages.upOneFolder,
+        )}
         onClick={goUp ?? listEntry.goToList}
       >
         <BackIcon />
@@ -78,24 +82,24 @@ export const PhoneTopBarEnd = (props: {
   if (page.kind === "list") {
     return (
       <>
-        <TodayLink clock={clock} className="top-bar-button" aria-label="今天">
+        <TodayLink clock={clock} className="top-bar-button" aria-label={t(sidebarMessages.today)}>
           <CalendarIcon />
         </TodayLink>
-        <Link to="/tasks" className="top-bar-button" aria-label="任務">
+        <Link to="/tasks" className="top-bar-button" aria-label={t(sidebarMessages.tasks)}>
           <TasksIcon />
         </Link>
         <Link
           to="/f/$"
           params={{ _splat: props.filterFolder ?? "" }}
           className="top-bar-button"
-          aria-label="瀏覽目錄"
+          aria-label={t(sidebarMessages.browse)}
         >
           <FolderIcon />
         </Link>
         <button
           type="button"
           className="top-bar-button"
-          aria-label="搜尋"
+          aria-label={t(sidebarMessages.search)}
           aria-haspopup="dialog"
           onClick={props.onSearch}
         >

@@ -1,9 +1,18 @@
 import { describe, expect, test } from "vitest";
 import { markedPieces } from "../links/index.ts";
-import { commandTitle, findCommands } from "./index.ts";
+import { type CommandName, findCommands } from "./index.ts";
 
-const titlesFound = (...args: Parameters<typeof findCommands>) =>
-  findCommands(...args).map(({ command }) => commandTitle(command));
+const TITLES: Partial<Record<CommandName, string>> = {
+  toggleSidebar: "開合側欄",
+  quickSwitcher: "快速切換…",
+  print: "列印…",
+};
+
+/** What the app calls each command here. */
+const titleOf = (command: CommandName): string => TITLES[command] ?? command;
+
+const titlesFound = (available: readonly CommandName[], query: string) =>
+  findCommands(available, query, titleOf).map(({ command }) => titleOf(command));
 
 describe("findCommands", () => {
   test("with nothing typed, lists the commands given, in the order of the registry", () => {
@@ -33,8 +42,8 @@ describe("findCommands", () => {
   });
 
   test("marks the characters of the title that matched", () => {
-    const [found] = findCommands(["toggleSidebar"], "側欄");
-    expect(markedPieces(commandTitle("toggleSidebar"), found?.titleMatches ?? [])).toEqual([
+    const [found] = findCommands(["toggleSidebar"], "側欄", titleOf);
+    expect(markedPieces(titleOf("toggleSidebar"), found?.titleMatches ?? [])).toEqual([
       { text: "開合", matched: false },
       { text: "側欄", matched: true },
     ]);

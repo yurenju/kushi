@@ -1,6 +1,8 @@
 import { ChevronDownIcon } from "../icons.tsx";
 import type { CommandActions } from "./commands.ts";
 import { MenuButton } from "./menu-button.tsx";
+import { sidebarMessages } from "./sidebar.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /**
  * The vault menu (筆記庫選單, AppShell in docs/design-system.md): the open
@@ -20,7 +22,7 @@ export const VaultMenu = (props: {
       className="vault-menu-button"
       menuClassName="vault-menu"
       title={props.vaultName}
-      sheetLabel="筆記庫選單"
+      sheetLabel={t(sidebarMessages.vaultMenu)}
     >
       <span className="vault-menu-name">{props.vaultName}</span>
       <ChevronDownIcon />

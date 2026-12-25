@@ -18,7 +18,7 @@ import {
   isImagePath,
   type NotePath,
 } from "@kushi/core/core/vault/index.ts";
-import { SIZE_LIMITS, sizeLabel } from "@kushi/core/sync/index.ts";
+import { SIZE_LIMITS } from "@kushi/core/sync/index.ts";
 import { isOffline } from "../../adapters/remote-vault.ts";
 import { type Notices, showClosableWarning, useNotices } from "../notice/notices.ts";
 import { useImportRun } from "../vault/import-progress.ts";
@@ -32,6 +32,7 @@ import { isForCanvas } from "./canvas-input.ts";
 import type { CanvasStore } from "./canvas-store.ts";
 import { newId } from "./new-id.ts";
 import { pixelsOf } from "./picture.ts";
+import { sizeLabel } from "../size-text.ts";
 
 /** What an image is called that came with no name for its kind. */
 const EXTENSIONS: ReadonlyMap<string, string> = new Map(
@@ -139,7 +140,7 @@ export const usePasteImages = (options: {
   const paste = useEffectEvent(async (images: readonly File[], at: Point, left: AbortSignal) => {
     const files = withOwnNames(images);
     const [first] = files;
-    const mine = { source: `「${first?.name ?? ""}」`, total: files.length };
+    const mine = { source: { name: first?.name ?? "", count: 1 }, total: files.length };
     let running: ReturnType<typeof importRun.current>;
     const done = await importInto(
       vault,

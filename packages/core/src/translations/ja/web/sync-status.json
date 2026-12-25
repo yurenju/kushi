@@ -1,0 +1,259 @@
+{
+  "label": {
+    "from": "Sync status",
+    "text": "同期の状態"
+  },
+  "synced": {
+    "from": "Synced",
+    "text": "同期済み"
+  },
+  "syncing": {
+    "from": "Syncing",
+    "text": "同期中"
+  },
+  "syncingSoFar": {
+    "from": "Syncing {percent}",
+    "text": "同期中 {percent}"
+  },
+  "uploading": {
+    "from": "Uploading {percent}",
+    "text": "アップロード中 {percent}"
+  },
+  "downloading": {
+    "from": "Downloading {percent}",
+    "text": "ダウンロード中 {percent}"
+  },
+  "importing": {
+    "from": "Importing {percent}",
+    "text": "インポート中 {percent}"
+  },
+  "offline": {
+    "from": "Offline",
+    "text": "オフライン"
+  },
+  "offlinePending": {
+    "from": {
+      "one": "Offline · {count} to send",
+      "other": "Offline · {count} to send"
+    },
+    "text": {
+      "other": "オフライン · 未送信 {count} 件"
+    }
+  },
+  "needsPermission": {
+    "from": "Sync paused: permission needed",
+    "text": "同期を一時停止：許可が必要"
+  },
+  "unsynced": {
+    "from": {
+      "one": "Synced · {count} file not synced",
+      "other": "Synced · {count} files not synced"
+    },
+    "text": {
+      "other": "同期済み · 未同期 {count} 件"
+    }
+  },
+  "failed": {
+    "from": {
+      "one": "{count} file failed to sync",
+      "other": "{count} files failed to sync"
+    },
+    "text": {
+      "other": "{count} 件のファイルの同期に失敗"
+    }
+  },
+  "justNow": {
+    "from": "Just now",
+    "text": "たった今"
+  },
+  "minutesAgo": {
+    "from": {
+      "one": "{count} minute ago",
+      "other": "{count} minutes ago"
+    },
+    "text": {
+      "other": "{count} 分前"
+    }
+  },
+  "hoursAgo": {
+    "from": {
+      "one": "{count} hour ago",
+      "other": "{count} hours ago"
+    },
+    "text": {
+      "other": "{count} 時間前"
+    }
+  },
+  "daysAgo": {
+    "from": {
+      "one": "{count} day ago",
+      "other": "{count} days ago"
+    },
+    "text": {
+      "other": "{count} 日前"
+    }
+  },
+  "tooLarge": {
+    "from": "{size}, over the {limit} limit",
+    "text": "{size}、上限の {limit} を超過"
+  },
+  "serverFailed": {
+    "from": "Server error, will try again later",
+    "text": "サーバーエラー、後で自動的に再試行します"
+  },
+  "serverFailedSeconds": {
+    "from": {
+      "one": "Server error, will try again in {count} second",
+      "other": "Server error, will try again in {count} seconds"
+    },
+    "text": {
+      "other": "サーバーエラー、{count} 秒後に自動的に再試行します"
+    }
+  },
+  "serverFailedMinutes": {
+    "from": {
+      "one": "Server error, will try again in {count} minute",
+      "other": "Server error, will try again in {count} minutes"
+    },
+    "text": {
+      "other": "サーバーエラー、{count} 分後に自動的に再試行します"
+    }
+  },
+  "changedElsewhere": {
+    "from": "Changed on another device, so not deleted",
+    "text": "別の端末で変更されたため、削除していません"
+  },
+  "vaultSynced": {
+    "from": "“{vault}” is synced",
+    "text": "「{vault}」は同期済みです"
+  },
+  "vaultSyncing": {
+    "from": "Syncing “{vault}”",
+    "text": "「{vault}」を同期中"
+  },
+  "folderUploading": {
+    "from": "Uploading the folder “{folder}” on this computer to “{vault}”",
+    "text": "パソコンのフォルダ「{folder}」を「{vault}」にアップロード中"
+  },
+  "vaultDownloading": {
+    "from": "Downloading “{vault}” to the folder “{folder}” on this computer",
+    "text": "「{vault}」をパソコンのフォルダ「{folder}」にダウンロード中"
+  },
+  "isOffline": {
+    "from": "Offline",
+    "text": "オフラインです"
+  },
+  "vaultUnsynced": {
+    "from": {
+      "one": "“{vault}” is synced, except for {count} file",
+      "other": "“{vault}” is synced, except for {count} files"
+    },
+    "text": {
+      "other": "「{vault}」は {count} 件のファイルを除いて同期済みです"
+    }
+  },
+  "lastSynced": {
+    "from": "Last synced",
+    "text": "前回の同期"
+  },
+  "localFolder": {
+    "from": "Folder on this computer",
+    "text": "パソコンのフォルダ"
+  },
+  "folderName": {
+    "from": "“{folder}”",
+    "text": "「{folder}」"
+  },
+  "server": {
+    "from": "Server",
+    "text": "サーバー"
+  },
+  "filesDone": {
+    "from": {
+      "one": "{done} of {count} file",
+      "other": "{done} of {count} files"
+    },
+    "text": {
+      "other": "{done} / {count} 件のファイル"
+    }
+  },
+  "filesSent": {
+    "from": {
+      "one": "{done} of {count} file transferred",
+      "other": "{done} of {count} files transferred"
+    },
+    "text": {
+      "other": "{done} / {count} 件のファイルを転送済み"
+    }
+  },
+  "more": {
+    "from": {
+      "one": "{count} more",
+      "other": "{count} more"
+    },
+    "text": {
+      "other": "ほかに {count} 件"
+    }
+  },
+  "retryNow": {
+    "from": "Try now",
+    "text": "今すぐ再試行"
+  },
+  "allowFolder": {
+    "from": "Keep using “{folder}”",
+    "text": "「{folder}」を引き続き使う"
+  },
+  "onlyWhileOpen": {
+    "from": "Kushi doesn’t sync while closed. It catches up the next time you open it.",
+    "text": "Kushi を閉じている間は同期されず、次に開いたときに同期されます。"
+  },
+  "activity": {
+    "from": "Activity log",
+    "text": "アクティビティログ"
+  },
+  "uploadPauses": {
+    "from": "Pauses when you close Kushi, and goes on the next time you open it.",
+    "text": "Kushi を閉じると一時停止し、次に開いたときに続きをアップロードします。"
+  },
+  "downloadPauses": {
+    "from": "Until it is done, notes not downloaded yet still open from the server. Pauses when you close Kushi, and goes on the next time you open it.",
+    "text": "完了するまで、まだダウンロードしていないノートはサーバーから開きます。Kushi を閉じると一時停止し、次に開いたときに続きをダウンロードします。"
+  },
+  "importPauses": {
+    "from": "Imported notes show in the file tree right away. Pauses when you close Kushi. To go on, open it again and drop the same folder once more.",
+    "text": "インポートしたノートはすぐにファイルツリーに表示されます。Kushi を閉じると一時停止します。次に開いて同じフォルダをもう一度ドロップすると、続きをインポートします。"
+  },
+  "willSync": {
+    "from": "Syncs by itself once back online.",
+    "text": "オンラインに戻ると自動的に同期します。"
+  },
+  "willSend": {
+    "from": {
+      "one": "{count} change hasn’t been sent. It will be once back online.",
+      "other": "{count} changes haven’t been sent. They will be once back online."
+    },
+    "text": {
+      "other": "{count} 件の変更が未送信です。オンラインに戻ると自動的に送信します。"
+    }
+  },
+  "allowToGoOn": {
+    "from": "To go on syncing “{folder}”, the browser needs your permission. Until then, changes are kept in Kushi.",
+    "text": "「{folder}」の同期を続けるには、ブラウザの許可が必要です。許可するまで、変更は Kushi の中に保存されます。"
+  },
+  "stayHere": {
+    "from": "Files over the limit stay in the folder “{folder}” on this computer. They aren’t sent to the server, and other devices don’t see them.",
+    "text": "これらのファイルはパソコンのフォルダ「{folder}」に残ります。サーバーには送信されず、ほかの端末では見られません。"
+  },
+  "othersGoOn": {
+    "from": "Other files sync as usual.",
+    "text": "ほかのファイルは通常どおり同期します。"
+  },
+  "fileTooLarge": {
+    "from": "{size}, over the {limit} limit, so it isn’t synced to the server.",
+    "text": "{size}、上限の {limit} を超えるため、サーバーに同期されていません。"
+  },
+  "onlyOnThisComputer": {
+    "from": "It is only in the folder “{folder}” on this computer. Other devices don’t see it.",
+    "text": "このパソコンのフォルダ「{folder}」にだけあり、ほかの端末では見られません。"
+  }
+}

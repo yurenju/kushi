@@ -409,11 +409,11 @@ describe("with buttons and menus", () => {
     await click("甲");
     await openCommandPalette();
     const rows = paletteRows().join(" ");
-    expect(rows).toContain("白板：從白板移除");
+    expect(rows).toContain("Canvas：從 Canvas 移除");
     expect(rows).toContain("全選");
     expect(rows).not.toContain("重做");
     await press("{Escape}");
-    await runInPalette("白板：從白板移除");
+    await runInPalette("Canvas：從 Canvas 移除");
     await expect.poll(() => canvasSnapshot().cards).toHaveLength(2);
   });
 });
@@ -422,7 +422,7 @@ describe("a new canvas", () => {
   test("is made in a folder from the file tree, empty, and opens", async () => {
     const { vault, router } = await open();
     await userEvent.click(page.getByRole("treeitem", { name: "札記" }), { button: "right" });
-    await userEvent.click(page.getByRole("menuitem", { name: "新增白板" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "新增 Canvas" }));
     await expect.poll(() => addressOf(router)).toBe("/n/札記/未命名.canvas");
     await expect.element(page.getByText("這個白板還是空的。")).toBeVisible();
     expect(vault.textOf("札記/未命名.canvas")).toBe("");
@@ -432,7 +432,7 @@ describe("a new canvas", () => {
   test("is made from the command palette, under the next free name", async () => {
     const { vault, router } = await open();
     vault.writeOutside("未命名.canvas", "");
-    await runInPalette("新增白板");
+    await runInPalette("新增 Canvas");
     await expect.poll(() => addressOf(router)).toBe("/n/未命名 2.canvas");
   });
 
@@ -445,12 +445,12 @@ describe("a new canvas", () => {
       await userEvent.click(page.getByRole("treeitem", { name: "札記" }), { button: "right" });
       await expect.element(page.getByRole("menuitem", { name: "新增筆記" })).toBeVisible();
       await expect
-        .element(page.getByRole("menuitem", { name: "新增白板" }))
+        .element(page.getByRole("menuitem", { name: "新增 Canvas" }))
         .not.toBeInTheDocument();
       await press("{Escape}");
       await openCommandPalette();
       await expect.poll(paletteRows).toContain("新增筆記");
-      expect(paletteRows()).not.toContain("新增白板");
+      expect(paletteRows()).not.toContain("新增 Canvas");
     },
   );
 });

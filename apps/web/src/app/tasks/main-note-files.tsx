@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
 import { useId, useState, useSyncExternalStore } from "react";
-import { timeText } from "@kushi/core/core/note-list/index.ts";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { otherFilesIn } from "@kushi/core/core/tasks/index.ts";
 import {
@@ -15,6 +14,7 @@ import { FileName } from "../vault/file-name.tsx";
 import { spacedPath } from "../vault/spaced-path.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import "../styles/tasks.css";
+import { timeText } from "../vault/note-time.ts";
 
 /** How many are listed before the rest is asked for. */
 const LISTED_FIRST = 10;

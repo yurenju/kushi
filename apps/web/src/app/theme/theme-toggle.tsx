@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { subscribeToTheme, themeInEffect, toggleTheme } from "./theme.ts";
+import { themeMessages } from "./theme.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /**
  * A quiet icon button that switches between the light and dark theme.
@@ -11,7 +13,7 @@ export const ThemeToggle = () => {
     <button
       type="button"
       className="theme-toggle"
-      aria-label="深色"
+      aria-label={t(themeMessages.dark)}
       aria-pressed={theme === "dark"}
       onClick={toggleTheme}
     >

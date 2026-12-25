@@ -1,11 +1,12 @@
 /** Finding the notes that link to files about to be deleted, while a dialog asks about it. */
 import { useEffect, useState } from "react";
 import { type VaultFiles, vaultFilesOf } from "@kushi/core/core/links/index.ts";
-import { compareNames, isNote, type NotePath, type Vault } from "@kushi/core/core/vault/index.ts";
+import { isNote, type NotePath, type Vault } from "@kushi/core/core/vault/index.ts";
 import { notesLinkingTo } from "@kushi/core/editor/core/index.ts";
 import { readNotes } from "./reading-notes.ts";
 import { useVault } from "./vault-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
+import { nameOrder } from "./name-order.ts";
 
 /** What the check found. */
 type Found = {
@@ -39,7 +40,7 @@ const findLinking = async (
 ): Promise<Found> => {
   const { notes, unread } = await readNotes(vault, paths, { signal });
   return {
-    notes: signal.aborted ? [] : notesLinkingTo(files, notes, targets).toSorted(compareNames),
+    notes: signal.aborted ? [] : notesLinkingTo(files, notes, targets).toSorted(nameOrder()),
     unread: unread.length,
   };
 };

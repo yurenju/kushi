@@ -28,6 +28,8 @@ import { showRenamingOff, useRenamingOff } from "./remote-status.ts";
 import { problemText } from "./rename-box.tsx";
 import { useSaving } from "./saving-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
+import { namingMessages } from "./naming.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** What the note's editor and the app can ask of the note name. */
 export type NoteNameHandle = {
@@ -192,7 +194,7 @@ export const NoteName = (props: {
             ref={field}
             className="note-name-field"
             role="textbox"
-            aria-label="筆記名稱"
+            aria-label={t(namingMessages.noteName)}
             aria-invalid={problem !== undefined}
             aria-describedby={problem === undefined ? undefined : messageId}
             contentEditable={off === undefined ? "plaintext-only" : false}

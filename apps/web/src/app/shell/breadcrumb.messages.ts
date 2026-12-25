@@ -1,0 +1,19 @@
+import { defineMessages } from "@kushi/core/lib/i18n/index.ts";
+
+/** Where the open page is, in the bar at the top: the folders above a note, or the page’s name. */
+export const breadcrumbMessages = defineMessages("breadcrumb", {
+  label: { about: "aria-label of the folders above the open note", en: "Breadcrumb" },
+  openMenu: {
+    about: "aria-label of the button of a folder above the open note. {folder} is its name",
+    en: "Open the menu of “{folder}”",
+  },
+  menu: {
+    about: "aria-label of the menu that button opens, on a phone. {folder} is the folder’s name",
+    en: "Menu of “{folder}”",
+  },
+  activity: {
+    about: "Name of the page that lists what was changed in the vault, and by whom",
+    en: "Activity log",
+  },
+  tasks: { about: "Name of the page with all tasks", en: "Tasks" },
+});

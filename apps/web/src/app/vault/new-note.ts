@@ -8,9 +8,11 @@ import {
 import { match } from "@kushi/core/lib/result/index.ts";
 import { showClosableWarning, useNotices } from "../notice/notices.ts";
 import { showNotCreated } from "./not-created.ts";
-import { renamingOff, showRenamingOff, useRemoteStatus } from "./remote-status.ts";
+import { whyRenamingOff, showRenamingOff, useRemoteStatus } from "./remote-status.ts";
 import { useSaving } from "./saving-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
+import { namingMessages } from "./naming.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** How many 未命名 names 新增筆記 tries, each taken outside Kushi meanwhile, before it gives up. */
 const NEW_NOTE_ATTEMPTS = 5;
@@ -50,18 +52,19 @@ const useMakeUntitled = (vault: Vault): MakeUntitled => {
       tried.push(path);
       await listing.list();
     }
-    const what = kind === "canvas" ? "白板" : "筆記";
     showClosableWarning(
       notices,
       "new-note-failed",
-      `「未命名」的名稱都被佔用了，${what}沒有建立。`,
+      t(kind === "canvas" ? namingMessages.noFreeCanvasName : namingMessages.noFreeNoteName, {
+        name: "未命名",
+      }),
     );
     return undefined;
   };
 };
 
 /**
- * 新增白板 in `vault`, as `useNewNote` makes a note: an empty canvas in
+ * 新增 Canvas in `vault`, as `useNewNote` makes a note: an empty canvas in
  * `folder`, which is opened. It is named in the file tree, as any file.
  */
 export const useNewCanvas = (
@@ -85,7 +88,7 @@ export const useNewCanvas = (
  * same way. Makes a note in `folder` (the root when undefined) under the
  * first free 未命名 name (`useMakeUntitled`), calls `onMade` and opens
  * the note, its note name to be typed. While
- * renaming is off (`renamingOff`), as offline on a remote vault, the note is
+ * renaming is off (`whyRenamingOff`), as offline on a remote vault, the note is
  * made all the same (ADR 0011), but cannot be named: the caret goes to its
  * text, and a notice says why.
  */
@@ -96,7 +99,7 @@ export const useNewNote = (
   const notices = useNotices();
   const { openNotes } = useSaving();
   const navigate = useNavigate();
-  const namingOff = renamingOff(useRemoteStatus(vault));
+  const namingOff = whyRenamingOff(useRemoteStatus(vault));
 
   const make = useMakeUntitled(vault);
 

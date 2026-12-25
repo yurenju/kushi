@@ -3,6 +3,9 @@ import { BottomSheet } from "../shell/bottom-sheet.tsx";
 import { useModalDialog } from "../shell/dialog.tsx";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { RunningVersion } from "./running-version.tsx";
+import { commonMessages } from "../common.messages.ts";
+import { versionMessages } from "./version.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /**
  * 版本, from the command palette: what the version panel
@@ -19,7 +22,12 @@ export const VersionView = (props: { readonly onClose: () => void }) => {
   const details = <RunningVersion />;
   if (!phone) return <VersionDialog onClose={props.onClose}>{details}</VersionDialog>;
   return (
-    <BottomSheet label="版本" title="版本" opener={opener} onClose={props.onClose}>
+    <BottomSheet
+      label={t(versionMessages.title)}
+      title={t(versionMessages.title)}
+      opener={opener}
+      onClose={props.onClose}
+    >
       {() => <div className="version-sheet">{details}</div>}
     </BottomSheet>
   );
@@ -40,7 +48,7 @@ const VersionDialog = (props: { readonly onClose: () => void; readonly children:
       onClose={props.onClose}
     >
       <h1 id={title} className="dialog-title">
-        版本
+        {t(versionMessages.title)}
       </h1>
       {props.children}
       <div className="dialog-actions">
@@ -50,7 +58,7 @@ const VersionDialog = (props: { readonly onClose: () => void; readonly children:
           className="button"
           onClick={() => dialog.current?.close()}
         >
-          關閉
+          {t(commonMessages.close)}
         </button>
       </div>
     </dialog>

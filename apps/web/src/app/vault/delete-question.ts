@@ -1,5 +1,7 @@
 import { filesIn, type NotePath, type VaultFolder } from "@kushi/core/core/vault/index.ts";
 import { shownName } from "./moving.ts";
+import { deletingMessages } from "./deleting.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** What the delete dialog asks about: the files that would go, and how it words that. */
 export type DeleteQuestion = {
@@ -15,19 +17,22 @@ export type DeleteQuestion = {
 /** Asks about deleting the one file at `path`. */
 export const aboutFile = (path: NotePath): DeleteQuestion => ({
   targets: [path],
-  title: `刪除「${shownName(path)}」？`,
-  linkedFrom: (count) => `有 ${count} 篇筆記連到它，刪除後這些連結會找不到筆記：`,
-  notLinked: "沒有筆記連到它。",
+  title: t(deletingMessages.file, { name: shownName(path) }),
+  linkedFrom: (count) => t(deletingMessages.linkedToFile, { count }),
+  notLinked: t(deletingMessages.fileNotLinked),
 });
 
 /** Asks about deleting `folder`, as listed now, with every file in it. */
 export const aboutFolder = (folder: VaultFolder): DeleteQuestion => {
   const targets = filesIn(folder.children).map((file) => file.path);
-  const files = targets.length === 0 ? "" : `和裡面的 ${targets.length} 個檔案`;
+  const { name } = folder;
   return {
     targets,
-    title: `刪除目錄「${folder.name}」${files}？`,
-    linkedFrom: (count) => `目錄外有 ${count} 篇筆記連到裡面的檔案：`,
-    notLinked: "目錄外沒有筆記連到裡面的檔案。",
+    title:
+      targets.length === 0
+        ? t(deletingMessages.emptyFolder, { name })
+        : t(deletingMessages.folder, { name, count: targets.length }),
+    linkedFrom: (count) => t(deletingMessages.linkedIntoFolder, { count }),
+    notLinked: t(deletingMessages.folderNotLinked),
   };
 };

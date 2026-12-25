@@ -1,5 +1,8 @@
 import { useId } from "react";
 import { DialogWarning, useModalDialog } from "./dialog.tsx";
+import { commonMessages } from "../common.messages.ts";
+import { localCopyMessages } from "./local-copy.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 type StopSyncDialogProps = {
   /** The folder on this computer the vault syncs to, by name. */
@@ -37,22 +40,20 @@ export const StopSyncDialog = (props: StopSyncDialogProps) => {
     >
       <form method="dialog" onSubmit={props.onStop}>
         <h1 id={`${ids}-title`} className="dialog-title">
-          停止同步電腦上的「{props.folder}」目錄？
+          {t(localCopyMessages.stopTitle, { folder: props.folder })}
         </h1>
         {props.unsent > 0 && (
-          <DialogWarning>
-            {`離線中，有 ${props.unsent} 篇筆記的修改還沒送到伺服器。現在停止，這些修改只留在電腦上的目錄裡。`}
-          </DialogWarning>
+          <DialogWarning>{t(localCopyMessages.stopUnsent, { count: props.unsent })}</DialogWarning>
         )}
         <p className="dialog-text">
-          {`目錄裡的檔案留在這台電腦上，不再跟伺服器連動。伺服器上的「${props.vaultName}」不受影響，這台裝置之後改成「${props.next}」。`}
+          {t(localCopyMessages.stopText, { vault: props.vaultName, access: props.next })}
         </p>
         <div className="dialog-actions">
           <button type="button" className="button" onClick={() => dialog.current?.close()}>
-            取消
+            {t(commonMessages.cancel)}
           </button>
           <button type="submit" className="button button-primary">
-            {props.unsent > 0 ? "仍然停止同步" : "停止同步"}
+            {t(props.unsent > 0 ? localCopyMessages.stopAnyway : localCopyMessages.stop)}
           </button>
         </div>
       </form>

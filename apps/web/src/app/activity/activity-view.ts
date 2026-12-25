@@ -6,7 +6,6 @@ import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
 import { folderOf, type NotePath } from "@kushi/core/core/vault/index.ts";
 import { unreachable } from "@kushi/core/lib/result/index.ts";
 import { isProblem } from "@kushi/core/sync/activity.ts";
-import { tooLargeLabel } from "@kushi/core/sync/limits.ts";
 import type {
   ActivityActor,
   ActivityEntry,
@@ -15,6 +14,7 @@ import type {
   ResolvedHow,
   UnsyncedReason,
 } from "@kushi/core/sync/protocol.ts";
+import { tooLargeLabel } from "../size-text.ts";
 
 /** A piece of an entry's sentence: text, a path that opens its file, or 任務, which opens the task page. */
 export type SentencePart =

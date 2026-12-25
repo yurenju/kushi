@@ -3,6 +3,8 @@ import { MenuButton } from "./menu-button.tsx";
 import { MoreIcon } from "../icons.tsx";
 import { useTitlesNow } from "../tasks/main-note-titles.ts";
 import type { CommandActions } from "./commands.ts";
+import { sidebarMessages } from "./sidebar.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /**
  * The top bar's ⋯, the menu of the note open (這篇筆記的選單; AppShell and
@@ -18,8 +20,8 @@ export const NoteMenu = (props: { readonly note: NotePath; readonly actions: Com
       commands={[["renameNote", "moveNote"], ["print"]]}
       actions={props.actions}
       className="top-bar-button"
-      label="這篇筆記的選單"
-      sheetLabel="這篇筆記的選單"
+      label={t(sidebarMessages.noteMenu)}
+      sheetLabel={t(sidebarMessages.noteMenu)}
       sheetTitle={title}
     >
       <MoreIcon />

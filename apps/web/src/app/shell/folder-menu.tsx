@@ -13,6 +13,9 @@ import { useVaultListing } from "../vault/vault-listing.ts";
 import { isCompositionEvent } from "../../editor/view/index.ts";
 import { itemsIn, moveFocus } from "./menu.ts";
 import { BackIcon, ChevronRightIcon, FolderIcon } from "../icons.tsx";
+import { nameOrder } from "../vault/name-order.ts";
+import { folderMessages } from "../vault/folder.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** The most notes and other files the menu lists; folders do not count. */
 const MOST_FILES = 30;
@@ -74,7 +77,7 @@ export const FolderMenu = (props: {
   const contents =
     files === undefined || folders === undefined
       ? undefined
-      : folderContents({ files, folders, folder, limit: MOST_FILES });
+      : folderContents({ files, folders, folder, limit: MOST_FILES, compare: nameOrder() });
   const left = contents === undefined ? undefined : leftOutLabel(contents.leftOut);
   const empty =
     contents !== undefined &&
@@ -143,7 +146,7 @@ export const FolderMenu = (props: {
     <>
       {parent === undefined && (
         <p id={captionId} className="folder-menu-caption">
-          {nameOf(folder)}裡
+          {t(folderMessages.caption, { folder: nameOf(folder) })}
         </p>
       )}
       <div
@@ -174,7 +177,10 @@ export const FolderMenu = (props: {
             className="menu-item folder-menu-caption"
             role="menuitem"
             aria-describedby={empty ? emptyId : undefined}
-            aria-label={`${nameOf(folder)}裡，退回${nameOf(parent)}`}
+            aria-label={t(folderMessages.captionBack, {
+              folder: nameOf(folder),
+              parent: nameOf(parent),
+            })}
             onClick={goUp}
           >
             {props.inSheet ? (
@@ -184,7 +190,7 @@ export const FolderMenu = (props: {
                 ‹
               </span>
             )}
-            <span id={captionId}>{nameOf(folder)}裡</span>
+            <span id={captionId}>{t(folderMessages.caption, { folder: nameOf(folder) })}</span>
           </button>
         )}
         {contents?.subfolders.map((subfolder) => (
@@ -230,7 +236,7 @@ export const FolderMenu = (props: {
       </div>
       {empty && (
         <p id={emptyId} className="folder-menu-empty">
-          這裡是空的。
+          {t(folderMessages.empty)}
         </p>
       )}
     </>
@@ -239,6 +245,6 @@ export const FolderMenu = (props: {
 
 /** What the last row says of the files the menu does not list; undefined when it lists them all. */
 const leftOutLabel = ({ notes, otherFiles }: FolderContents["leftOut"]): string | undefined => {
-  if (otherFiles > 0) return `還有 ${notes + otherFiles} 個檔案`;
-  return notes > 0 ? `還有 ${notes} 篇` : undefined;
+  if (otherFiles > 0) return t(folderMessages.moreFiles, { count: notes + otherFiles });
+  return notes > 0 ? t(folderMessages.moreNotes, { count: notes }) : undefined;
 };

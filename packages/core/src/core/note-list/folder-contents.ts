@@ -1,4 +1,11 @@
-import { compareNames, folderOf, isInDotEntry, isNote, type NotePath } from "../vault/index.ts";
+import {
+  type CompareNames,
+  compareNames,
+  folderOf,
+  isInDotEntry,
+  isNote,
+  type NotePath,
+} from "../vault/index.ts";
 import { byLastModified, type NoteListFile, type Subfolder, subfoldersOf } from "./note-list.ts";
 
 export type FolderContentsOptions = {
@@ -10,6 +17,8 @@ export type FolderContentsOptions = {
   readonly folder: NotePath;
   /** How many files to have at most, notes before the others; every file when undefined. */
   readonly limit?: number | undefined;
+  /** The file tree's order of names; `compareNames` when undefined. */
+  readonly compare?: CompareNames | undefined;
 };
 
 /** What is right in a folder, nothing further down. */
@@ -34,6 +43,7 @@ export const folderContents = ({
   folders,
   folder,
   limit = Number.POSITIVE_INFINITY,
+  compare = compareNames,
 }: FolderContentsOptions): FolderContents | undefined => {
   if (!folders.includes(folder)) return undefined;
   const here = files.filter(({ path }) => folderOf(path) === folder && !isInDotEntry(path));
@@ -44,11 +54,11 @@ export const folderContents = ({
   const otherFiles = here
     .map(({ path }) => path)
     .filter((path) => !isNote(path))
-    .toSorted(compareNames);
+    .toSorted(compare);
   const listedNotes = notes.slice(0, limit);
   const listedOthers = otherFiles.slice(0, limit - listedNotes.length);
   return {
-    subfolders: subfoldersOf(folders, folder),
+    subfolders: subfoldersOf(folders, folder, compare),
     notes: listedNotes,
     otherFiles: listedOthers,
     leftOut: {

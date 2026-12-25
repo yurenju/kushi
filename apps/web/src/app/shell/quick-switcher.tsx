@@ -11,7 +11,6 @@ import {
   findCommands,
   type FoundCommand,
   shortcutLabel,
-  commandTitle,
 } from "@kushi/core/core/keyboard/index.ts";
 import {
   canOpen,
@@ -39,6 +38,12 @@ import { Marked, MarkedFileName } from "./marked.tsx";
 import { usePhoneLayout } from "./phone-layout.ts";
 import { shownFolder, unmarked, useNoteFinder } from "./note-finder.ts";
 import { useTokenSearch } from "./token-search.ts";
+import { commandTitle } from "./command-title.ts";
+import { type Message } from "@kushi/core/lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
+import { quickSwitcherMessages } from "./quick-switcher.messages.ts";
+import { namingMessages } from "../vault/naming.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /**
  * The row offering to create a note named what was typed, listed when no
@@ -63,10 +68,10 @@ const creatingFor = (
 /** Why the create row cannot be chosen (TextField in docs/design-system.md). */
 const problemText = (problem: NameProblem): string =>
   match(problem, {
-    BlankName: (): string => "名稱不能是空白。",
-    NameWithSlash: () => "名稱不能有「\\」。",
-    DotName: () => "名稱不能以「.」開頭。",
-    NameTaken: ({ taken }) => `已經有「${withoutNoteExtension(taken)}」。`,
+    BlankName: (): string => t(namingMessages.blank),
+    NameWithSlash: () => t(namingMessages.backslash),
+    DotName: () => t(namingMessages.dot),
+    NameTaken: ({ taken }) => t(namingMessages.taken, { name: withoutNoteExtension(taken) }),
   });
 
 /** A row's folder; on its own line in the phone layout, `專案 / 搬家` as the note list has it. */
@@ -103,11 +108,21 @@ export type QuickSwitcherOpening = { readonly mode: QuickSwitcherMode };
 
 /** What each mode starts the box with, and what it calls the dialog, the box and the list. */
 const MODES = {
-  notes: { start: "", dialog: "快速切換", box: "筆記名稱", list: "筆記" },
-  commands: { start: COMMAND_PREFIX, dialog: "命令面板", box: "命令名稱", list: "命令" },
+  notes: {
+    start: "",
+    dialog: quickSwitcherMessages.notesDialog,
+    box: quickSwitcherMessages.notesBox,
+    list: quickSwitcherMessages.notesList,
+  },
+  commands: {
+    start: COMMAND_PREFIX,
+    dialog: quickSwitcherMessages.commandsDialog,
+    box: quickSwitcherMessages.commandsBox,
+    list: quickSwitcherMessages.commandsList,
+  },
 } as const satisfies Record<
   QuickSwitcherMode,
-  { start: string; dialog: string; box: string; list: string }
+  { start: string; dialog: Message; box: Message; list: Message }
 >;
 
 /** What the box matches when it holds `query`. */
@@ -212,7 +227,7 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
   const notes = shown._tag === "Found" ? shown.notes : [];
   const foundCommands: readonly FoundCommand[] =
     mode === "commands"
-      ? findCommands(listedCommands(commands), query.slice(COMMAND_PREFIX.length))
+      ? findCommands(listedCommands(commands), query.slice(COMMAND_PREFIX.length), commandTitle)
       : [];
   // Not while a token is looked for: Enter right after pasting it would create a note.
   const creating =
@@ -273,7 +288,7 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
   return (
     <dialog
       className="dialog quick-switcher"
-      aria-label={MODES[mode].dialog}
+      aria-label={t(MODES[mode].dialog)}
       {...dialogProps}
       onKeyDown={(event) => {
         // The shell keeps the shortcut from leaving the page under a dialog (`leavePage`):
@@ -289,13 +304,13 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
           ref={box}
           className="text-field quick-switcher-box"
           role="combobox"
-          aria-label={MODES[mode].box}
+          aria-label={t(MODES[mode].box)}
           aria-expanded
           aria-controls={`${ids}-list`}
           aria-autocomplete="list"
           aria-activedescendant={chosen === undefined ? undefined : optionId(chosen)}
           aria-describedby={problem === undefined ? undefined : problemId}
-          placeholder="輸入筆記名稱，或打 > 找命令"
+          placeholder={t(quickSwitcherMessages.placeholder, { prefix: COMMAND_PREFIX })}
           value={typed}
           spellCheck={false}
           autoComplete="off"
@@ -322,14 +337,14 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
         />
         {phone && (
           <button type="button" className="quick-switcher-cancel" onClick={close}>
-            取消
+            {t(commonMessages.cancel)}
           </button>
         )}
       </div>
       <ul
         id={`${ids}-list`}
         role="listbox"
-        aria-label={MODES[mode].list}
+        aria-label={t(MODES[mode].list)}
         className="quick-switcher-list"
       >
         {foundCommands.map(({ command, titleMatches }, index) => {
@@ -395,16 +410,18 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => choose(notes.length)}
           >
-            <span className="quick-switcher-name">建立〈{creating.name}〉</span>
+            <span className="quick-switcher-name">
+              {t(quickSwitcherMessages.create, { name: creating.name })}
+            </span>
             {creatable !== undefined && <Folder path={creatable} spaced={phone} />}
           </li>
         )}
       </ul>
       {mode === "commands" && foundCommands.length === 0 && (
-        <p className="quick-switcher-status">沒有相符的命令</p>
+        <p className="quick-switcher-status">{t(quickSwitcherMessages.noCommands)}</p>
       )}
       {mode === "notes" && shown._tag === "Listing" && (
-        <p className="quick-switcher-status">正在列出檔案…</p>
+        <p className="quick-switcher-status">{t(quickSwitcherMessages.listing)}</p>
       )}
       {mode === "notes" &&
         shown._tag === "Found" &&
@@ -412,7 +429,11 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
         otherFiles.length === 0 &&
         creating === undefined && (
           <p className="quick-switcher-status">
-            {byToken._tag === "Searching" ? "正在找檔案…" : "沒有相符的筆記"}
+            {t(
+              byToken._tag === "Searching"
+                ? quickSwitcherMessages.finding
+                : quickSwitcherMessages.noNotes,
+            )}
           </p>
         )}
       {problem !== undefined && (

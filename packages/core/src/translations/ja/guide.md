@@ -36,6 +36,18 @@
 | 版本                       | version           | バージョン               |
 | 外觀                       | appearance        | 外観                     |
 | 筆記庫最上層               | top of the vault  | 保管庫の最上位           |
+| 側欄                       | sidebar           | サイドバー               |
+| 筆記清單                   | note list         | ノート一覧               |
+| 目錄樹                     | file tree         | ファイルツリー           |
+| 快速切換器                 | quick switcher    | クイックスイッチャー     |
+| 命令面板                   | command palette   | コマンドパレット         |
+| 新增〜                     | new …             | 新規〜                   |
+| 改名                       | rename            | 名前を変更               |
+| 活動紀錄                   | activity log      | アクティビティログ       |
+| 垃圾桶                     | trash             | ゴミ箱                   |
+| 本機模式                   | local mode        | ローカルモード           |
+| 標記問題                   | mark a problem    | 問題を記録               |
+| 診斷檔                     | diagnostics file  | 診断ファイル             |
 
 ## 語氣
 

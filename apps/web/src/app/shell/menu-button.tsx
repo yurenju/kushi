@@ -1,15 +1,12 @@
 import { type ReactNode, type RefObject, useId } from "react";
-import {
-  commandMenuTitle,
-  type CommandName,
-  shortcutLabel,
-} from "@kushi/core/core/keyboard/index.ts";
+import { type CommandName, shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
 import { platform } from "../../editor/view/index.ts";
 import { BottomSheet } from "./bottom-sheet.tsx";
 import type { CommandActions } from "./commands.ts";
 import { MenuList, type MenuListItem } from "./menu-list.tsx";
 import { useMenuButton } from "./use-menu-button.ts";
 import { useSheetButton } from "./use-sheet-button.ts";
+import { commandMenuTitle } from "./command-title.ts";
 
 /** A menu item and what it does: a command, or another action. */
 export type ActionItem = MenuListItem & { readonly run?: () => void };

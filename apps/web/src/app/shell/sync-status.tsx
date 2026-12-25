@@ -6,7 +6,7 @@ import type { UnsyncedFile } from "@kushi/core/sync/index.ts";
 import type { ReadActivity } from "@kushi/core/sync/protocol.ts";
 import { latestSummary } from "../activity/activity-view.ts";
 import { useImportProgress } from "../vault/import-progress.ts";
-import { OFFLINE_RENAME, type RemoteView } from "../vault/remote-status.ts";
+import type { RemoteView } from "../vault/remote-status.ts";
 import { BottomSheet } from "./bottom-sheet.tsx";
 import {
   agoLabel,
@@ -19,6 +19,11 @@ import {
 import { useShownSyncState } from "./use-shown-sync-state.ts";
 import { usePopover } from "./use-popover.ts";
 import { useSheetButton } from "./use-sheet-button.ts";
+import { sentences } from "../joining.ts";
+import { syncStatusMessages } from "./sync-status.messages.ts";
+import { importingMessages } from "../vault/importing.messages.ts";
+import { entryMenuMessages } from "../vault/entry-menu.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /**
  * The top bar's sync status (SyncStatus in docs/design-system.md): a dot
@@ -106,7 +111,7 @@ export const SyncStatus = (props: {
       </button>
       {inSheet ? (
         sheetOpen && (
-          <BottomSheet {...sheetProps} label="同步狀態">
+          <BottomSheet {...sheetProps} label={t(syncStatusMessages.label)}>
             {(close) => (
               <div className="sync-details-sheet">
                 <DetailsOf {...shown} onClose={close} />
@@ -121,7 +126,7 @@ export const SyncStatus = (props: {
           className="sync-details"
           popover="auto"
           role="dialog"
-          aria-label="同步狀態"
+          aria-label={t(syncStatusMessages.label)}
           onToggle={onToggle}
         >
           {open && <DetailsOf {...shown} onClose={closeDetails} />}
@@ -185,10 +190,16 @@ const SyncDetails = (props: {
   const { state, remote } = props;
   const facts: (readonly [string, string])[] = [];
   if (remote.lastSynced !== undefined) {
-    facts.push(["上次同步", agoLabel(remote.lastSynced, props.now)]);
+    facts.push([t(syncStatusMessages.lastSynced), agoLabel(remote.lastSynced, props.now)]);
   }
-  if (remote.localFolder !== undefined) facts.push(["電腦上的目錄", `「${remote.localFolder}」`]);
-  if (remote.server !== undefined) facts.push(["伺服器", serverLabel(remote.server)]);
+  if (remote.localFolder !== undefined) {
+    facts.push([
+      t(syncStatusMessages.localFolder),
+      t(syncStatusMessages.folderName, { folder: remote.localFolder }),
+    ]);
+  }
+  if (remote.server !== undefined)
+    facts.push([t(syncStatusMessages.server), serverLabel(remote.server)]);
   return (
     <>
       <p className="sync-details-heading">
@@ -196,7 +207,7 @@ const SyncDetails = (props: {
       </p>
       {state._tag === "Downloading" && <ProgressOf progress={state} />}
       {(state._tag === "Syncing" || state._tag === "Unsynced" || state._tag === "SyncFailed") &&
-        state.transfer !== undefined && <ProgressOf progress={state.transfer} done="已傳 " />}
+        state.transfer !== undefined && <ProgressOf progress={state.transfer} sent />}
       {(state._tag === "Unsynced" || state._tag === "SyncFailed") && (
         <UnsyncedFiles
           files={state.files}
@@ -209,14 +220,14 @@ const SyncDetails = (props: {
       {state._tag === "SyncFailed" && remote.retryNow !== undefined && (
         <p>
           <button type="button" className="button" onClick={remote.retryNow}>
-            現在再試
+            {t(syncStatusMessages.retryNow)}
           </button>
         </p>
       )}
       {state._tag === "NeedsPermission" && (
         <p>
           <button type="button" className="button" onClick={props.onAllowFolder}>
-            繼續使用「{remote.localFolder ?? props.vaultName}」
+            {t(syncStatusMessages.allowFolder, { folder: remote.localFolder ?? props.vaultName })}
           </button>
         </p>
       )}
@@ -233,7 +244,7 @@ const SyncDetails = (props: {
       {remote.localFolder !== undefined &&
         state._tag !== "Downloading" &&
         state._tag !== "NeedsPermission" && (
-          <p className="sync-details-aside">Kushi 關著時不同步，下次打開時會補上。</p>
+          <p className="sync-details-aside">{t(syncStatusMessages.onlyWhileOpen)}</p>
         )}
       {props.activity !== undefined && (
         <ActivityLink activity={props.activity} onOpen={props.onClose} />
@@ -263,7 +274,7 @@ const ActivityLink = (props: { readonly activity: ActivityOf; readonly onOpen: (
   return (
     <p className="sync-details-activity">
       <Link to="/activity" className="sync-details-link" onClick={props.onOpen}>
-        活動紀錄
+        {t(syncStatusMessages.activity)}
       </Link>
       {summary !== undefined && <span className="sync-details-summary">{summary}</span>}
     </p>
@@ -299,7 +310,9 @@ const UnsyncedFiles = (props: {
           </li>
         ))}
       </ul>
-      {rest > 0 && <p className="sync-details-note">還有 {rest} 個</p>}
+      {rest > 0 && (
+        <p className="sync-details-note">{t(syncStatusMessages.more, { count: rest })}</p>
+      )}
     </>
   );
 };
@@ -340,12 +353,10 @@ const ImportIcon = () => (
   </svg>
 );
 
-const counted = (count: number): string => count.toLocaleString("zh-TW");
-
-/** A progress bar, and below it how many of the files are done, after `done`. */
+/** A progress bar, and below it how many of the files are done; `sent` or received, where it says so. */
 const ProgressOf = (props: {
   readonly progress: { readonly done: number; readonly total: number };
-  readonly done?: string;
+  readonly sent?: boolean;
 }) => (
   <>
     <progress
@@ -354,8 +365,10 @@ const ProgressOf = (props: {
       max={props.progress.total}
     />
     <p className="sync-details-count">
-      {props.done}
-      {counted(props.progress.done)} / {counted(props.progress.total)} 個檔案
+      {t(props.sent === true ? syncStatusMessages.filesSent : syncStatusMessages.filesDone, {
+        done: props.progress.done,
+        count: props.progress.total,
+      })}
     </p>
   </>
 );
@@ -375,23 +388,34 @@ const ImportDetails = (props: { readonly state: Extract<SyncState, { _tag: "Impo
 const headingOf = (state: SyncState, vaultName: string, folder?: string): string => {
   switch (state._tag) {
     case "Synced":
-      return `「${vaultName}」已同步`;
+      return t(syncStatusMessages.vaultSynced, { vault: vaultName });
     case "Syncing":
-      return `「${vaultName}」同步中`;
+      return t(syncStatusMessages.vaultSyncing, { vault: vaultName });
     case "Downloading":
       return state.up === true
-        ? `正在把電腦上的「${folder ?? vaultName}」目錄上傳到「${vaultName}」`
-        : `正在把「${vaultName}」下載到電腦上的「${folder ?? vaultName}」目錄`;
+        ? t(syncStatusMessages.folderUploading, {
+            folder: folder ?? vaultName,
+            vault: vaultName,
+          })
+        : t(syncStatusMessages.vaultDownloading, {
+            folder: folder ?? vaultName,
+            vault: vaultName,
+          });
     case "Importing":
-      return `正在匯入${state.source}`;
+      return state.source.count === 1
+        ? t(importingMessages.running, { name: state.source.name })
+        : t(importingMessages.runningSeveral, state.source);
     case "Offline":
-      return "離線中";
+      return t(syncStatusMessages.isOffline);
     case "NeedsPermission":
-      return "同步暫停：需要許可";
+      return t(syncStatusMessages.needsPermission);
     case "Unsynced":
-      return `「${vaultName}」已同步，${state.files.length} 個檔案沒同步`;
+      return t(syncStatusMessages.vaultUnsynced, {
+        vault: vaultName,
+        count: state.files.length,
+      });
     case "SyncFailed":
-      return `${state.failed} 個檔案同步失敗`;
+      return t(syncStatusMessages.failed, { count: state.failed });
     default:
       return unreachable(state);
   }
@@ -405,32 +429,27 @@ const noteOf = (state: SyncState, localFolder?: string): ReactNode => {
       return null;
     case "Downloading":
       return state.up === true ? (
-        <p className="sync-details-aside">關掉 Kushi 時暫停，下次打開接著上傳。</p>
+        <p className="sync-details-aside">{t(syncStatusMessages.uploadPauses)}</p>
       ) : (
-        <p className="sync-details-aside">
-          下載完之前，還沒下載的筆記照樣從伺服器打開。關掉 Kushi 時暫停，下次打開接著下載。
-        </p>
+        <p className="sync-details-aside">{t(syncStatusMessages.downloadPauses)}</p>
       );
     case "Importing":
-      return (
-        <p className="sync-details-note">
-          已經匯入的筆記馬上出現在目錄樹裡。關掉 Kushi
-          時暫停，下次打開，再拖一次同一個目錄就接著匯入。
-        </p>
-      );
+      return <p className="sync-details-note">{t(syncStatusMessages.importPauses)}</p>;
     case "Offline":
       return (
         <p className="sync-details-note">
-          {state.pending === 0
-            ? "恢復連線後自動同步。"
-            : `${state.pending} 筆修改還沒送出，恢復連線後自動送出。`}
-          {`${OFFLINE_RENAME}。`}
+          {sentences(
+            state.pending === 0
+              ? t(syncStatusMessages.willSync)
+              : t(syncStatusMessages.willSend, { count: state.pending }),
+            t(entryMenuMessages.offlineSaid),
+          )}
         </p>
       );
     case "NeedsPermission":
       return (
         <p className="sync-details-note">
-          要繼續同步「{localFolder}」，需要瀏覽器的許可。在許可之前，修改會先存在 Kushi 裡。
+          {t(syncStatusMessages.allowToGoOn, { folder: localFolder ?? "" })}
         </p>
       );
     case "Unsynced":
@@ -439,10 +458,12 @@ const noteOf = (state: SyncState, localFolder?: string): ReactNode => {
         <>
           {state.files.some((file) => file.reason._tag === "TooLarge") && (
             <p className="sync-details-note">
-              這些檔案留在電腦上的「{localFolder}」目錄裡，不會送到伺服器，別的裝置看不到。
+              {t(syncStatusMessages.stayHere, { folder: localFolder ?? "" })}
             </p>
           )}
-          {state._tag === "SyncFailed" && <p className="sync-details-note">其他檔案照常同步。</p>}
+          {state._tag === "SyncFailed" && (
+            <p className="sync-details-note">{t(syncStatusMessages.othersGoOn)}</p>
+          )}
         </>
       );
     default:

@@ -1,6 +1,10 @@
 import { useId } from "react";
 import type { FolderToUpload } from "../../adapters/remote-vault.ts";
 import { DialogWarning, useModalDialog } from "./dialog.tsx";
+import { namesInRow } from "../joining.ts";
+import { commonMessages } from "../common.messages.ts";
+import { localCopyMessages } from "./local-copy.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** A folder picked for 同步到電腦上的目錄 that is not empty: what the dialog asks or says. */
 export type NonEmptyFolder =
@@ -21,26 +25,28 @@ type LocalCopyFolderDialogProps = {
   readonly onClose: () => void;
 };
 
-const counted = (count: number): string => count.toLocaleString("zh-TW");
-
 /** What the upload does: the vault is empty, the folder's files go up, and both stay in sync. */
 const uploadText = (survey: FolderToUpload, vaultName: string): string =>
-  `「${vaultName}」現在是空的。目錄裡的 ${counted(survey.notes)} 篇筆記和 ` +
-  `${counted(survey.others)} 個其他檔案會上傳到「${vaultName}」，之後這個目錄和「${vaultName}」保持同步。`;
-
-/** Why a folder cannot sync with the vault, and what to do instead. */
-const refusalText = (folder: string, vaultName: string): string =>
-  `「${folder}」和「${vaultName}」都已經有檔案。請選一個空目錄；` +
-  `要把「${folder}」裡的檔案放進「${vaultName}」，請把它拖到側欄上匯入。`;
+  t(localCopyMessages.uploadText, {
+    vault: vaultName,
+    notes: survey.notes,
+    others: survey.others,
+  });
 
 /** What is not uploaded, and where the rules are, under the confirmation. */
 const leftOutText = (survey: FolderToUpload): string => {
-  const where = `目錄裡的 .kushi/ignore`;
-  const rules = survey.hasRules ? `規則在${where}` : `規則寫進${where}`;
-  if (survey.leftOut === 0) return `${rules}，符合規則的檔案不上傳。`;
-  const more =
-    survey.leftOut > survey.leftOutNames.length ? ` 等 ${counted(survey.leftOut)} 項` : "";
-  return `不上傳：${survey.leftOutNames.join("、")}${more}，${rules}。`;
+  const { hasRules, leftOut: count } = survey;
+  if (count === 0) return t(hasRules ? localCopyMessages.rulesThere : localCopyMessages.rulesMade);
+  const names = namesInRow(survey.leftOutNames);
+  if (count > survey.leftOutNames.length) {
+    const many = hasRules
+      ? localCopyMessages.manyLeftOutRulesThere
+      : localCopyMessages.manyLeftOutRulesMade;
+    return t(many, { names, count });
+  }
+  return t(hasRules ? localCopyMessages.leftOutRulesThere : localCopyMessages.leftOutRulesMade, {
+    names,
+  });
 };
 
 /**
@@ -66,36 +72,38 @@ export const LocalCopyFolderDialog = (props: LocalCopyFolderDialogProps) => {
       {picked._tag === "UploadExisting" ? (
         <>
           <h1 id={`${ids}-title`} className="dialog-title">
-            把「{picked.survey.folder}」目錄和「{vaultName}」同步？
+            {t(localCopyMessages.uploadTitle, { folder: picked.survey.folder, vault: vaultName })}
           </h1>
           <p className="dialog-text">{uploadText(picked.survey, vaultName)}</p>
           <p className="dialog-text">{leftOutText(picked.survey)}</p>
           <div className="dialog-actions">
             <button type="button" className="button" onClick={() => end(props.onClose)}>
-              取消
+              {t(commonMessages.cancel)}
             </button>
             <button
               type="button"
               className="button button-primary"
               onClick={() => end(props.onUpload)}
             >
-              上傳並同步
+              {t(localCopyMessages.upload)}
             </button>
           </div>
         </>
       ) : (
         <>
           <h1 id={`${ids}-title`} className="dialog-title">
-            不能把「{picked.folder}」和「{vaultName}」同步
+            {t(localCopyMessages.refusedTitle, { folder: picked.folder, vault: vaultName })}
           </h1>
-          <DialogWarning>{refusalText(picked.folder, vaultName)}</DialogWarning>
+          <DialogWarning>
+            {t(localCopyMessages.refusedText, { folder: picked.folder, vault: vaultName })}
+          </DialogWarning>
           <div className="dialog-actions">
             <button
               type="button"
               className="button button-primary"
               onClick={() => end(props.onPickOther)}
             >
-              選其他目錄…
+              {t(localCopyMessages.pickOther)}
             </button>
           </div>
         </>

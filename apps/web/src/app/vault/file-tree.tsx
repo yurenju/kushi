@@ -43,10 +43,18 @@ import { useMoveEntry } from "./moving.ts";
 import { useNotices } from "../notice/notices.ts";
 import { NEW_FOLDER_NAME, useNewFolder } from "./new-folder.ts";
 import { useNewCanvas, useNewNote } from "./new-note.ts";
-import { renamingOff, showRenamingOff, useNewKeyPage, useRemoteStatus } from "./remote-status.ts";
+import {
+  renamingOff,
+  whyRenamingOff,
+  showRenamingOff,
+  useNewKeyPage,
+  useRemoteStatus,
+} from "./remote-status.ts";
 import { RenameBox } from "./rename-box.tsx";
 import { useVault } from "./vault-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
+import { folderMessages } from "./folder.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /** A row on screen: an entry whose folders above are all open. */
 type Row = {
@@ -81,8 +89,8 @@ const canTabTo = (entry: VaultEntry): boolean => entry.kind === "folder" || canO
 const UnsyncedMark = (props: { readonly reason: UnsyncedReason }) => (
   <span
     role="img"
-    aria-label="沒同步"
-    title={`沒同步：${reasonLabel(props.reason)}`}
+    aria-label={t(folderMessages.unsynced)}
+    title={t(folderMessages.unsyncedWhy, { reason: reasonLabel(props.reason) })}
     className="file-tree-unsynced"
   >
     <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -383,7 +391,7 @@ export const FileTree = (props: {
 
   const startRenaming = (path: NotePath) => {
     setMenu(undefined);
-    const off = renamingOff(remoteView, path);
+    const off = whyRenamingOff(remoteView, path);
     if (off !== undefined) {
       showRenamingOff(notices, off);
       return;
@@ -477,7 +485,7 @@ export const FileTree = (props: {
 
   const startMoving = (path: NotePath) => {
     setMenu(undefined);
-    const off = renamingOff(remoteView, path);
+    const off = whyRenamingOff(remoteView, path);
     if (off !== undefined) {
       showRenamingOff(notices, off);
       return;
@@ -618,7 +626,7 @@ export const FileTree = (props: {
     <nav
       ref={navRef}
       className="file-tree"
-      aria-label="目錄樹"
+      aria-label={t(folderMessages.tree)}
       data-drop-target={dropAt !== undefined && dropAt.folder === undefined ? "" : undefined}
       {...handlers}
       onContextMenu={onBlankContextMenu}
@@ -627,7 +635,7 @@ export const FileTree = (props: {
       <ul
         ref={treeRef}
         role="tree"
-        aria-label="目錄樹"
+        aria-label={t(folderMessages.tree)}
         className="file-tree-level"
         onKeyDown={onKeyDown}
         onFocus={(event) => {

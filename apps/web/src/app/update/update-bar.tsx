@@ -1,5 +1,7 @@
 import { useUpdaterState } from "./use-updater-state.ts";
 import type { Updater } from "./updater.ts";
+import { versionMessages } from "./version.messages.ts";
+import { t } from "../../lib/i18n/index.ts";
 
 /**
  * Shown when a new version was found while the app is in use. It has no
@@ -12,9 +14,13 @@ export const UpdateBar = ({ updater }: { readonly updater: Updater }) => {
     <div role="status" className="update-bar">
       {updateReady && (
         <>
-          <span>有新版本{latest._tag === "Known" && ` ${latest.commit}`}</span>
+          <span>
+            {latest._tag === "Known"
+              ? t(versionMessages.newVersionNamed, { commit: latest.commit })
+              : t(versionMessages.newVersion)}
+          </span>
           <button type="button" className="button" onClick={updater.apply}>
-            更新
+            {t(versionMessages.update)}
           </button>
         </>
       )}

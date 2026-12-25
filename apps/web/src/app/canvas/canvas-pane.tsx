@@ -19,6 +19,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import {
+  addingStep,
   arrowing,
   type Arrows,
   type Canvas,
@@ -651,11 +652,17 @@ export const CanvasPane = (props: {
   );
   const closeNote = useCallback(() => setNoteAt(undefined), []);
   if (noteAt !== undefined && !mayAdd) setNoteAt(undefined);
-  /** Puts the note at `path` where it was to be, selected and with the focus on it. */
+  /** Puts the note, or another file, at `path` where it was to be, selected and with the focus on it. */
   const addNote = (path: NotePath) => {
     if (noteAt === undefined) return;
     const node: FileCard = { ...newFileCard(newId(), path, { x: 0, y: 0 }), rect: noteAt };
-    store.send({ type: "edit", edits: [{ type: "addNode", node }], select: [node.id] });
+    store.send({
+      type: "edit",
+      edits: [{ type: "addNode", node }],
+      select: [node.id],
+      repeated: { of: addingStep(node.id), time: 0 },
+    });
+    void sizeOf(node);
     // A block of colour says nothing of what was added: it is gone to, as a new text card is.
     if (store.state().detail === "blocks") {
       store.send({ type: "goTo", node: node.id, time: performance.now() });

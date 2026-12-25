@@ -17,7 +17,7 @@ export {
   type Side,
   type TextCard,
 } from "./canvas-file.ts";
-export { imageCardSize, FILE_CARD, newFileCard, placedAside } from "./adding.ts";
+export { addingStep, imageCardSize, FILE_CARD, newFileCard, placedAside } from "./adding.ts";
 export { BIG_CANVAS_PATH, bigCanvas } from "./big-canvas.ts";
 export { type Block, blocksOf } from "./blocks.ts";
 export { type DetailLevel, nameSize } from "./detail.ts";

@@ -1,4 +1,4 @@
-/** 加入筆記… (Canvas in docs/design-system.md): choosing a note to put on a canvas (白板), and the place it goes to. */
+/** 加入筆記… (Canvas in docs/design-system.md): choosing a note, or another file, to put on a canvas (白板), and the place it goes to. */
 import { type RefObject, useMemo, useState } from "react";
 import {
   type Canvas,
@@ -9,7 +9,7 @@ import {
   vaultFileAt,
   type View,
 } from "@kushi/core/core/canvas/index.ts";
-import type { VaultFiles } from "@kushi/core/core/links/index.ts";
+import { createLinkSearch, type VaultFiles } from "@kushi/core/core/links/index.ts";
 import { isNote, type NotePath, parseNotePath } from "@kushi/core/core/vault/index.ts";
 import { Marked, MarkedFileName } from "../shell/marked.tsx";
 import { shownFolder, useNoteFinder } from "../shell/note-finder.ts";
@@ -41,7 +41,11 @@ const filesOn = (canvas: Canvas, files: VaultFiles | undefined): ReadonlySet<Not
     }),
   );
 
-/** The open panel: notes and canvases by name, as 快速切換 finds them, those on the canvas already said to be. */
+/**
+ * The open panel: notes and canvases by name, as 快速切換 finds them, and
+ * under them images and the other files, which can be put on the canvas as
+ * well; those on the canvas already said to be.
+ */
 export const AddNote = (props: {
   readonly canvas: Canvas;
   /** The canvas's own file, which it does not offer. */
@@ -58,10 +62,15 @@ export const AddNote = (props: {
   const { canvas, self, size } = props;
   const { files, find } = useNoteFinder(self);
   const [query, setQuery] = useState("");
-  const found = useMemo(
-    () => find(query).filter(({ target }) => target.path !== self),
-    [find, query, self],
+  const others = useMemo(
+    () => (files === undefined ? undefined : createLinkSearch(files, { only: "others" })),
+    [files],
   );
+  const found = useMemo(() => {
+    const notes = find(query).filter(({ target }) => target.path !== self);
+    // Apart, so that many notes of a name leave room for the images of it.
+    return query.trim() === "" ? notes : [...notes, ...(others?.search(query) ?? [])];
+  }, [find, others, query, self]);
   const on = useMemo(() => filesOn(canvas, files), [canvas, files]);
   // It stays put while the canvas is moved under it.
   const [card] = useState(() => rectToScreen(props.view, props.place));
@@ -69,8 +78,8 @@ export const AddNote = (props: {
     <SearchPanel
       kind="add"
       label="加入筆記"
-      placeholder="加入哪一篇筆記？"
-      listLabel="筆記"
+      placeholder="加入哪一篇筆記，或圖片？"
+      listLabel="筆記和檔案"
       box={props.box}
       at={besideOf(card, size)}
       options={found.map(({ target: { path }, name, nameMatches, folderMatches }) => ({
@@ -89,7 +98,9 @@ export const AddNote = (props: {
           </>
         ),
       }))}
-      says={files === undefined ? "正在列出檔案…" : found.length === 0 ? "沒有相符的筆記" : ""}
+      says={
+        files === undefined ? "正在列出檔案…" : found.length === 0 ? "沒有相符的筆記或檔案" : ""
+      }
       onQuery={setQuery}
       onChoose={(id) => {
         const path = parseNotePath(id);

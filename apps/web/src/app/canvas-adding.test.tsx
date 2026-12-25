@@ -420,7 +420,31 @@ describe("加入筆記…", () => {
     await menuAt({ x: 700, y: 300 });
     await userEvent.click(menuItem("加入筆記…"));
     await userEvent.keyboard("板");
-    expect(picker()).toMatchObject({ found: [], says: "沒有相符的筆記" });
+    expect(picker()).toMatchObject({ found: [], says: "沒有相符的筆記或檔案" });
+  });
+
+  test("an image, under the notes, by keys alone: as large as it asks for, one step", async () => {
+    const { vault, clock } = await openCanvas(
+      vaultWith(BOARD, { ...files, "杯子的歷史.md": "杯\n", "附件/杯.pdf": "x" }),
+      { place: VIEW },
+    );
+    await runInPalette("白板：加入筆記…");
+    await expect.element(pickerBox()).toHaveFocus();
+    await userEvent.keyboard("杯");
+    expect(picker().found.map(({ id }) => id)).toEqual(["杯子的歷史.md", "附件/杯.pdf", "杯.png"]);
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    await expect.poll(() => added().rect).toMatchObject({ width: 400, height: 200 });
+    const { pane: at, selected } = canvasSnapshot();
+    near(middleOfRect(added().rect), middleOfRect(at));
+    expect(selected).toEqual([added().id]);
+    expect(document.activeElement?.getAttribute("data-card")).toBe(added().id);
+    clock.advance(3000);
+    await expect
+      .poll(() => nodesOf(vault).at(-1))
+      .toMatchObject({ file: "杯.png", width: 400, height: 200 });
+    await userEvent.keyboard(command("z"));
+    expect(canvasSnapshot()).toMatchObject({ canUndo: false });
+    expect(canvasSnapshot().cards).toHaveLength(1);
   });
 
   test("by keys alone from 「＋ 加入」, in the middle, the next one beside it", async () => {

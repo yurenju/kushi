@@ -87,30 +87,19 @@ export const withDescription = (note: string, description: string): string => {
 /** What Windows, macOS or a Kushi server may refuse in a name. */
 // oxlint-disable-next-line no-control-regex -- these are what it takes out.
 const NOT_IN_NAMES = /[/\\:*?"<>|\u0000-\u0008\u000b-\u001f\u007f]/g;
-/** In bytes of UTF-8: what most file systems take is 255, and a number may come after it. */
-const LONGEST_NAME = 240;
-
-const cutTo = (name: string, bytes: number): string => {
-  const encoder = new TextEncoder();
-  let cut = "";
-  let length = 0;
-  for (const letter of name) {
-    length += encoder.encode(letter).length;
-    if (length > bytes) break;
-    cut += letter;
-  }
-  return cut;
-};
+/** In characters: four bytes each at most, that and a number are within the 255 most file systems take. */
+const LONGEST_NAME = 60;
 
 /** What a new folder for the task `title` is called: that, but for what no name can have, and a number when it is `taken`. */
 export const folderNameFor = (title: string, taken: readonly string[]): string => {
-  const cleaned = cutTo(
-    title
-      .replaceAll(/\s/g, " ")
-      .replaceAll(NOT_IN_NAMES, "")
-      .replace(/^[. ]+/, ""),
-    LONGEST_NAME,
-  ).replace(/[. ]+$/, "");
+  const usable = title
+    .replaceAll(/\s/g, " ")
+    .replaceAll(NOT_IN_NAMES, "")
+    .replace(/^[. ]+/, "");
+  const cleaned = Array.from(usable)
+    .slice(0, LONGEST_NAME)
+    .join("")
+    .replace(/[. ]+$/, "");
   const name = cleaned === "" ? "未命名" : cleaned;
   const keys = new Set(taken.map(matchKey));
   for (let number = 1; ; number += 1) {

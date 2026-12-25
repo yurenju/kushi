@@ -20,7 +20,7 @@ import {
   taskOf,
   type TasksFile,
 } from "./task.ts";
-import { parseTasksFile, writeTasksFile } from "./tasks-file.ts";
+import { writeTasksFile } from "./tasks-file.ts";
 import { asList, asRecord, read } from "./tasks-file-testing.ts";
 
 const pathOf = (raw: string): NotePath => {
@@ -77,14 +77,13 @@ describe("a task's linked folder (連結目錄)", () => {
           },
         ],
       });
-      const file = parseTasksFile(text);
-      if (file._tag !== "Ok") throw new Error("not read");
-      expect(taskIn(file.value, "t-1")).toMatchObject({
+      const file = read(text);
+      expect(taskIn(file, "t-1")).toMatchObject({
         title: "甲",
         status: "done",
         folder: null,
       });
-      const [task] = asList(asRecord(JSON.parse(writeTasksFile(file.value)))["tasks"]);
+      const [task] = asList(asRecord(JSON.parse(writeTasksFile(file)))["tasks"]);
       expect(asList(asRecord(task)["changes"])[0]).toMatchObject({ set: { folder } });
       expect(asRecord(task)).not.toHaveProperty("folder");
     },
@@ -230,9 +229,7 @@ describe("the name of a new folder", () => {
   });
 
   test("a very long one is cut where every file system takes it, with its number", () => {
-    const name = folderNameFor("🌱".repeat(200), []);
-    expect(new TextEncoder().encode(name).length).toBeLessThanOrEqual(240);
-    expect(name.isWellFormed()).toBe(true);
+    expect(folderNameFor("🌱".repeat(200), ["🌱".repeat(60)])).toBe(`${"🌱".repeat(60)} 2`);
   });
 });
 

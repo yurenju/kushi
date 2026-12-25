@@ -10,6 +10,7 @@ import {
   selectAll,
   selectedText,
   serializeNoteText,
+  withTaskToggled,
 } from "./index.ts";
 
 /**
@@ -524,5 +525,19 @@ describe("pasting", () => {
   test("a URL whose parentheses do not balance is written in angle brackets", () => {
     expect(run("[a]", paste("https://x.org/a_(b)"))).toBe("[a](https://x.org/a_(b))|");
     expect(run("[a]", paste("https://x.org/a)"))).toBe("[a](<https://x.org/a)>)|");
+  });
+});
+
+describe("a box ticked in a text that is not being edited", () => {
+  test("is ticked, and unticked, with the rest as it was written", () => {
+    const text = "\uFEFF一\r\n- [ ] 買票 ^t-a1\r\n  - [x] 訂位\n";
+    expect(withTaskToggled(text, 1)).toBe("\uFEFF一\r\n- [x] 買票 ^t-a1\r\n  - [x] 訂位\n");
+    expect(withTaskToggled(text, 2)).toBe("\uFEFF一\r\n- [ ] 買票 ^t-a1\r\n  - [ ] 訂位\n");
+  });
+
+  test("is no box where the line has none", () => {
+    expect(withTaskToggled("- 項目\n```\n- [ ] 程式\n```", 0)).toBeUndefined();
+    expect(withTaskToggled("- 項目\n```\n- [ ] 程式\n```", 2)).toBeUndefined();
+    expect(withTaskToggled("- [ ] 一", 5)).toBeUndefined();
   });
 });

@@ -426,6 +426,13 @@ describe("cards", () => {
     expect(run(start, { type: "focus", node: "a" }).view).toEqual(start.view);
   });
 
+  test("a place typed at off the screen is brought onto it, no further than it takes", () => {
+    const rect = { x: 900, y: 100, width: 2, height: 20 };
+    const shown = run(start, wheel(1000, 0), { type: "reveal", rect });
+    expect(shown.view).toMatchObject({ x: 876, zoom: 1 });
+    expect(run(shown, { type: "reveal", rect })).toBe(shown);
+  });
+
   test("the canvas read again keeps the view and what is still selected", () => {
     const selected = run(start, down(onA), up(onA), wheel(0, 30));
     const without = { ...canvas, nodes: canvas.nodes.filter(({ id }) => id !== "a") };

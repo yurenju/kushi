@@ -810,9 +810,10 @@ export const showLineMarks = (root: HTMLElement, note: NoteText, selection: Sele
 /**
  * Scrolls the code block the selection's focus is in sideways, just enough
  * to show it. The browser does this for the caret it moves itself, but not
- * for a selection the editor sets after an edit.
+ * for a selection the editor sets after an edit. A pixel of the block takes
+ * `scale` pixels of the window.
  */
-export const revealFocusInCodeBlock = (root: HTMLElement): void => {
+export const revealFocusInCodeBlock = (root: HTMLElement, scale = 1): void => {
   const selection = document.getSelection();
   const focus = selection?.focusNode;
   if (selection == null || focus == null || !root.contains(focus)) return;
@@ -824,9 +825,11 @@ export const revealFocusInCodeBlock = (root: HTMLElement): void => {
   point.setStart(focus, selection.focusOffset);
   const rect = point.getBoundingClientRect();
   const view = scroller.getBoundingClientRect();
-  const padding = parseFloat(getComputedStyle(scroller).paddingInlineEnd) || 0;
-  if (rect.right > view.right - padding) scroller.scrollLeft += rect.right - view.right + padding;
-  else if (rect.left < view.left + padding) scroller.scrollLeft -= view.left + padding - rect.left;
+  const padding = (parseFloat(getComputedStyle(scroller).paddingInlineEnd) || 0) * scale;
+  const past = rect.right - view.right + padding;
+  const before = view.left + padding - rect.left;
+  if (past > 0) scroller.scrollLeft += past / scale;
+  else if (before > 0) scroller.scrollLeft -= before / scale;
 };
 
 /**

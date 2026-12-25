@@ -145,6 +145,8 @@ export type CanvasEvent =
   | (Told & { readonly type: "key"; readonly key: CanvasKey; readonly card: string | undefined })
   /** The keyboard brought the focus to a card or a group. */
   | { readonly type: "focus"; readonly node: string }
+  /** Something is typed at `rect`, on the canvas: it is brought into sight. */
+  | { readonly type: "reveal"; readonly rect: Rect }
   /** A card or a group was chosen from those found (找卡片): it is gone to, and a card selected. */
   | { readonly type: "goTo"; readonly node: string; readonly time: number }
   /** Time goes on while the view is on its way (`flight`). */
@@ -1046,12 +1048,12 @@ const ticked = (state: CanvasState, time: number): CanvasState => {
   return { ...state, view, flight: progress === 1 ? undefined : flight };
 };
 
-const focused = (state: CanvasState, id: string): CanvasState => {
-  const node = nodeById(state.canvas, id);
-  if (node === undefined) return state;
-  // It comes into sight by itself.
-  if (state.flight !== undefined && showsAll(state.flight.to, state.size, node.rect)) return state;
-  return withView(state, revealing(state.view, state.size, node.rect, REVEAL_MARGIN));
+const revealed = (state: CanvasState, rect: Rect | undefined): CanvasState => {
+  // It is in sight, or comes there by itself.
+  if (rect === undefined || showsAll(state.flight?.to ?? state.view, state.size, rect)) {
+    return state;
+  }
+  return withView(state, revealing(state.view, state.size, rect, REVEAL_MARGIN));
 };
 
 /** The file is another now, by a change made elsewhere; a drag goes on with what is still there. */
@@ -1184,7 +1186,9 @@ const handled = (before: CanvasState, event: CanvasEvent): CanvasState => {
     case "key":
       return pressedKey(state, event);
     case "focus":
-      return focused(state, event.node);
+      return revealed(state, nodeById(state.canvas, event.node)?.rect);
+    case "reveal":
+      return revealed(state, event.rect);
     case "goTo":
       return wentTo(finished(state), event.node, event.time);
     case "tick":

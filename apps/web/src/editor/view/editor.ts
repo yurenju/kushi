@@ -52,7 +52,7 @@ import {
   unfoldFor,
   withLineReplaced,
 } from "@kushi/core/editor/core/index.ts";
-import { createCaret, type TypingArea } from "./caret.ts";
+import { createCaret, type Plane, type TypingArea } from "./caret.ts";
 import {
   type Composition,
   endComposition,
@@ -138,6 +138,8 @@ export type EditorView = {
   /** Does what pressing the tag of the caret's line does. Returns whether there is one. */
   readonly chooseTask: () => boolean;
   readonly focus: () => void;
+  /** Says that the editor was moved on the screen other than by scrolling: what floats beside its text goes with it. */
+  readonly moved: () => void;
   /** Which callouts are folded, to hand to an editor that takes this one's place (`EditorOptions.folds`). */
   readonly folds: () => NoteFolds;
   /**
@@ -233,6 +235,8 @@ export type EditorOptions = {
    * it, the page stays where it is.
    */
   readonly typingArea?: TypingArea;
+  /** The plane the editor is on, when its text is drawn larger or smaller than it is, as on a canvas (白板). */
+  readonly plane?: Plane;
   /** The tasks lines can be linked to; without them every task line is a checkbox, with nothing after it. */
   readonly tasks?: NoteTasks;
 };
@@ -314,7 +318,8 @@ export const mountEditor = (
     }
   };
   refreshTaskTags();
-  const caret = createCaret(container, element, options.typingArea);
+  const caret = createCaret(container, element, options);
+  const scale = () => options.plane?.scale() ?? 1;
   const images =
     options.images === undefined
       ? { sync: () => {}, destroy: () => {} }
@@ -441,7 +446,7 @@ export const mountEditor = (
   /** The browser moved the DOM selection; the model already has it. */
   const selectionMoved = () => {
     showSource();
-    revealFocusInCodeBlock(element);
+    revealFocusInCodeBlock(element, scale());
     caret.update();
     suggestions.update();
   };
@@ -494,7 +499,7 @@ export const mountEditor = (
   const showSelection = (typed = false) => {
     showSource();
     writeDomSelection(element, state.selection);
-    revealFocusInCodeBlock(element);
+    revealFocusInCodeBlock(element, scale());
     caret.update();
     if (typed) suggestions.typed();
     else suggestions.update();
@@ -822,8 +827,9 @@ export const mountEditor = (
   // Attached before the input layer, so while the list is open its keys reach it first.
   const suggestions =
     options.linkFiles === undefined
-      ? { typed: () => {}, update: () => {}, destroy: () => {} }
+      ? { typed: () => {}, update: () => {}, moved: () => {}, destroy: () => {} }
       : attachLinkSuggestions(element, container, {
+          scale,
           files: options.linkFiles,
           state: () => state,
           composing: () => composition !== undefined,
@@ -1070,6 +1076,7 @@ export const mountEditor = (
       element.focus();
       select(state.selection);
     },
+    moved: () => suggestions.moved(),
     folds: () => folds,
     composing: () => composition !== undefined,
     showsSelectionSource: () => selectionSourceShown,

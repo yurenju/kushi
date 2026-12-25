@@ -12,7 +12,14 @@ import {
   FIGURE_FAILED_CLASS,
   type ImageSource,
 } from "./embed-images.ts";
-import { CALLOUT_TOGGLE_CLASS, CODE_COPY_CLASS, renderNote, showFolds } from "./render.ts";
+import { lineElementsOf } from "./dom-position.ts";
+import {
+  CALLOUT_TOGGLE_CLASS,
+  CODE_COPY_CLASS,
+  renderNote,
+  showFolds,
+  TASK_MARK_CLASS,
+} from "./render.ts";
 
 /** What to draw of a note's text; without either, all of it. */
 export type ShownPart = {
@@ -22,6 +29,19 @@ export type ShownPart = {
   readonly bodyOnly?: boolean;
   /** Only the first lines, about as many as this, where there is room for no more. */
   readonly lines?: number | undefined;
+};
+
+/**
+ * The number of the line whose box `target` is, in a text drawn from its
+ * start (`ReadOnlyNote`); undefined when it is no box. It says nothing of
+ * the text itself: `taskBoxOf` does.
+ */
+export const boxLineAt = (target: EventTarget | null): number | undefined => {
+  const box = target instanceof Element ? target.closest(`.${TASK_MARK_CLASS}`) : null;
+  const root = box?.closest<HTMLElement>(".kushi-editor-text") ?? undefined;
+  if (box === null || root === undefined) return undefined;
+  const line = lineElementsOf(root).findIndex((element) => element.contains(box));
+  return line === -1 ? undefined : line;
 };
 
 export type ReadOnlyNote = {

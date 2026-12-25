@@ -55,6 +55,8 @@ export type LinkSuggestionsHost = {
   readonly files: LinkFiles;
   /** The editor's state as the model has it. */
   readonly state: () => EditorState;
+  /** How many pixels of the window one of the text's takes. */
+  readonly scale: () => number;
   /** Whether an IME composition is in progress: the list then stays as it was. */
   readonly composing: () => boolean;
   /** Writes `linkText` in place of the link name being typed (the `CompleteLink` intent). */
@@ -124,6 +126,8 @@ export type LinkSuggestions = {
    * selectionchange that follows each input comes here too.
    */
   readonly update: () => void;
+  /** The text is elsewhere on the screen: the list goes with it. */
+  readonly moved: () => void;
   readonly destroy: () => void;
 };
 
@@ -293,7 +297,9 @@ export const attachLinkSuggestions = (
       lineElement === undefined
         ? Number.NaN
         : Number.parseFloat(getComputedStyle(lineElement).lineHeight);
-    const leading = Number.isNaN(lineHeight) ? 0 : Math.max(0, (lineHeight - anchor.height) / 2);
+    const leading = Number.isNaN(lineHeight)
+      ? 0
+      : Math.max(0, (lineHeight * host.scale() - anchor.height) / 2);
     const room = document.documentElement.clientWidth - list.offsetWidth;
     const below = anchor.bottom + leading;
     const fitsBelow =
@@ -409,6 +415,7 @@ export const attachLinkSuggestions = (
   return {
     typed,
     update,
+    moved: place,
     destroy: () => {
       close();
       stopListening();

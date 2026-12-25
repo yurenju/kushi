@@ -30,12 +30,19 @@ import {
   cardName,
   type DetailLevel,
   type EditingKey,
+  FILE_CARD,
+  type FileCard,
   type Grip,
+  imageCardSize,
   isCard,
   nameSize,
+  newFileCard,
   newTextCard,
   nextNode,
+  placedAside,
   type Point,
+  type Rect,
+  rectAround,
   rectToScreen,
   resizedByKeys,
   shownArea,
@@ -49,7 +56,7 @@ import {
   shortcutLabel,
 } from "@kushi/core/core/keyboard/index.ts";
 import { withTaskToggled } from "@kushi/core/editor/core/index.ts";
-import type { NotePath } from "@kushi/core/core/vault/index.ts";
+import { imageMimeTypeOf, type NotePath, parseNotePath } from "@kushi/core/core/vault/index.ts";
 import { panic, unreachable } from "@kushi/core/lib/result/index.ts";
 import { isCompositionEvent, platform } from "../../editor/view/index.ts";
 import { MinusIcon, PlusIcon } from "../icons.tsx";
@@ -68,6 +75,7 @@ import { useCapabilities, useVault } from "../vault/vault-context.ts";
 import { createLinkOpener } from "../vault/link-opener.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { ADDING_COMMANDS } from "./add-button.tsx";
+import { AddNote, CardPlace } from "./add-note.tsx";
 import { actionsFor, type CanvasAction, CanvasToolbar, onlyCard } from "./canvas-actions.tsx";
 import { CardBlocks, CardView, CardWritingContext, GroupNames, GroupView } from "./canvas-card.tsx";
 import { EdgesView } from "./canvas-edges.tsx";
@@ -94,8 +102,13 @@ import {
 import { showPane } from "./canvas-on-screen.ts";
 import { CanvasReadsContext, createCanvasReads } from "./canvas-reads.ts";
 import type { CanvasSession } from "./canvas-session.ts";
-import { FindCard } from "./find-card.tsx";
+import { CarriedCard } from "./carried-card.tsx";
+import { useDragIn } from "./drag-in.ts";
 import { createDrawnPart, type DrawnPart } from "./drawn-part.ts";
+import { FindCard } from "./find-card.tsx";
+import { newId } from "./new-id.ts";
+import { usePasteImages } from "./paste-images.ts";
+import { pixelsOf } from "./picture.ts";
 
 /**
  * What is drawn of the canvas, where it lies on it. Moving and zooming only
@@ -201,12 +214,6 @@ const NameTip = ({ state, focused }: { state: CanvasState; focused: string | und
     </p>
   );
 };
-
-/** An id for something new on a canvas, as Obsidian makes them. */
-const newId = (): string =>
-  Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
 
 /** The card or the group `node` in `pane`, or without it there `pane` itself. */
 const elementIn = (pane: HTMLElement | null, node: string): HTMLElement | null =>
@@ -323,7 +330,11 @@ export const CanvasPane = (props: {
   useEffect(() => {
     const cancel = () => void store.send({ type: "cancel" });
     window.addEventListener("blur", cancel);
-    return () => window.removeEventListener("blur", cancel);
+    return () => {
+      window.removeEventListener("blur", cancel);
+      // The canvas is left.
+      cancel();
+    };
   }, [store]);
 
   useWheel(element, store, pointAt);
@@ -471,34 +482,128 @@ export const CanvasPane = (props: {
     },
     [store, notices, focusPane, writing],
   );
-  useEditingKeys(element?.closest(".canvas-page") ?? null, edit);
+  const page = element?.closest(".canvas-page") ?? null;
+  useEditingKeys(page, edit);
+
+  /** Puts what was added at the keys' disposal, but not while they are used elsewhere. */
+  const focusAdded = (id: string) => {
+    const { activeElement } = document;
+    if (activeElement === document.body || pane.current?.contains(activeElement) === true) {
+      focusOn(id);
+    }
+  };
+  useDragIn({
+    store,
+    enabled: canAdd(state),
+    pointAt,
+    cardFor: (path) => {
+      const file = listing.files()?.targets.find((each) => each.path === path)?.path;
+      // Not a folder, nor the canvas on itself.
+      return file === undefined || file === session.path()
+        ? undefined
+        : newFileCard(newId(), file, { x: 0, y: 0 });
+    },
+    onPress: () => writing.settle(),
+    onDrag: (card) => void sizeOf(card),
+    onAdded: focusOn,
+  });
+  /** Has the card of an image be as large as it asks for, once that is read. */
+  const sizeOf = async ({ id, file }: FileCard) => {
+    const path = parseNotePath(file);
+    const type = imageMimeTypeOf(file);
+    if (path._tag === "Err" || type === undefined) return;
+    const bytes = await reads.images.read(path.value, reads.versionOf(path.value), () => true);
+    const pixels = bytes._tag === "Ok" ? await pixelsOf(bytes.value, type) : undefined;
+    if (pixels !== undefined) store.send({ type: "sized", card: id, size: imageCardSize(pixels) });
+  };
+
+  /** Where the mouse is over the canvas; undefined while it is not. */
+  const mouseAt = useRef<ClientPoint>(undefined);
+  /** The canvas point in the middle of what is in sight. */
+  const middle = useCallback((): Point => {
+    const { view: from, size: room } = store.state();
+    return toCanvas(from, { x: room.width / 2, y: room.height / 2 });
+  }, [store]);
+  usePasteImages({
+    store,
+    path: session.path,
+    page,
+    placeAt: () =>
+      mouseAt.current === undefined
+        ? middle()
+        : toCanvas(store.state().view, pointAt(mouseAt.current)),
+    onAdded: focusAdded,
+  });
+
+  const mayAdd = canAdd(state);
+  /** Where a note is to be put, while one is being chosen (加入筆記…). */
+  const [noteAt, setNoteAt] = useState<Rect>();
+  const noteBox = useRef<HTMLInputElement>(null);
+  const chooseNote = useCallback(
+    (at: Point) => {
+      writing.finish();
+      const { nodes } = store.state().canvas;
+      // The focus goes there within the press, as with 找卡片.
+      flushSync(() => setNoteAt(placedAside(rectAround(at, FILE_CARD), nodes)));
+      noteBox.current?.focus();
+    },
+    [store, writing],
+  );
+  const closeNote = useCallback(() => setNoteAt(undefined), []);
+  if (noteAt !== undefined && !mayAdd) setNoteAt(undefined);
+  /** Puts the note at `path` where it was to be, selected and with the focus on it. */
+  const addNote = (path: NotePath) => {
+    if (noteAt === undefined) return;
+    const node: FileCard = { ...newFileCard(newId(), path, { x: 0, y: 0 }), rect: noteAt };
+    store.send({ type: "edit", edits: [{ type: "addNode", node }], select: [node.id] });
+    // A block of colour says nothing of what was added: it is gone to, as a new text card is.
+    if (store.state().detail === "blocks") {
+      store.send({ type: "goTo", node: node.id, time: performance.now() });
+    }
+    focusOn(node.id);
+    setNoteAt(undefined);
+  };
+
   const canUndo = state.allowed !== "none" && (state.editing?.undos.length ?? 0) > 0;
   const canRedo = state.allowed !== "none" && (state.editing?.redos.length ?? 0) > 0;
   const canSelect = state.allowed !== "none" && hasNodes;
   const canRemove = state.allowed !== "none" && state.selected.length > 0;
-  const mayAdd = canAdd(state);
   /** Adds a text card in the middle of what is in sight. */
   const addTextHere = useCallback(
     () =>
       leavePage(() => {
-        const { view: from, size: room } = store.state();
         writing.finish();
-        addText(toCanvas(from, { x: room.width / 2, y: room.height / 2 }));
+        addText(middle());
       }),
-    [store, writing, addText],
+    [writing, addText, middle],
+  );
+  const addNoteHere = useCallback(
+    () => leavePage(() => chooseNote(middle())),
+    [chooseNote, middle],
   );
   useOfferCommands(
     useMemo(() => {
       const does = (key: EditingKey) => () => void edit(key);
       return {
         ...(hasNodes ? { findCard: openFind } : {}),
-        ...(mayAdd ? { addTextCard: addTextHere } : {}),
+        ...(mayAdd ? { addNote: addNoteHere, addTextCard: addTextHere } : {}),
         ...(canUndo ? { undo: does("undo") } : {}),
         ...(canRedo ? { redo: does("redo") } : {}),
         ...(canSelect ? { selectAll: does("selectAll") } : {}),
         ...(canRemove ? { removeFromCanvas: does("remove") } : {}),
       };
-    }, [hasNodes, openFind, mayAdd, addTextHere, edit, canUndo, canRedo, canSelect, canRemove]),
+    }, [
+      hasNodes,
+      openFind,
+      mayAdd,
+      addNoteHere,
+      addTextHere,
+      edit,
+      canUndo,
+      canRedo,
+      canSelect,
+      canRemove,
+    ]),
   );
   const selectedCard = onlyCard(state);
   const actions = actionsFor(
@@ -528,6 +633,7 @@ export const CanvasPane = (props: {
   const adds = menuAt?.adds;
   /** What each command that adds something does at a canvas point. */
   const putAt: Readonly<Record<(typeof ADDING_COMMANDS)[number], (at: Point) => void>> = {
+    addNote: chooseNote,
     addTextCard: addText,
   };
   const menuGroups =
@@ -594,10 +700,14 @@ export const CanvasPane = (props: {
         onPointerMove={(event) => {
           doAsked(store.send({ type: "move", pressed: isPressed(event), ...pointer(event) }).asks);
           if (event.pointerType === "touch") return;
+          mouseAt.current = { clientX: event.clientX, clientY: event.clientY };
           const at = isIn(event.target, written) ? undefined : pointAt(event);
           store.send({ type: "hover", at });
         }}
-        onPointerLeave={() => void store.send({ type: "hover", at: undefined })}
+        onPointerLeave={() => {
+          mouseAt.current = undefined;
+          store.send({ type: "hover", at: undefined });
+        }}
         onPointerUp={(event) => {
           if (event.button !== 0) return;
           doAsked(store.send({ type: "up", ...pointer(event) }).asks, event);
@@ -691,8 +801,10 @@ export const CanvasPane = (props: {
               />
             </CardWritingContext>
           </CanvasReadsContext>
+          {noteAt !== undefined && <CardPlace rect={noteAt} />}
         </div>
       </div>
+      <CarriedCard state={state} pane={element} />
       <Marquee state={state} />
       <NameTip state={state} focused={focused} />
       <CanvasToolbar state={state} actions={actions.flat()} onChoose={choose} />
@@ -709,6 +821,19 @@ export const CanvasPane = (props: {
           box={findBox}
           onChoose={goTo}
           onClose={closeFind}
+          giveFocusBack={focusPane}
+        />
+      )}
+      {noteAt !== undefined && (
+        <AddNote
+          canvas={state.canvas}
+          self={session.path()}
+          place={noteAt}
+          view={view}
+          size={size}
+          box={noteBox}
+          onChoose={addNote}
+          onClose={closeNote}
           giveFocusBack={focusPane}
         />
       )}

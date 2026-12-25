@@ -5,7 +5,7 @@
 // tune, only equality (as in editor.dom-changes.test.ts). How long it takes
 // is for canvas.perf.test.ts.
 import { afterEach, describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { distance, newTextCard, type Rect } from "@kushi/core/core/canvas/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { mouse } from "../editor/view/testing.ts";
@@ -19,7 +19,7 @@ import {
 } from "./canvas-testing.ts";
 import { paneOnScreen } from "./canvas/canvas-on-screen.ts";
 import { canvasSnapshot, settled } from "./canvas/snapshot.ts";
-import { unmountApps } from "./testing.tsx";
+import { runInPalette, unmountApps } from "./testing.tsx";
 
 afterEach(unmountApps);
 
@@ -179,6 +179,41 @@ describe("dragging on the big canvas", () => {
       await expect.poll(() => canvasSnapshot().canUndo).toBe(false);
     });
     expect([...cardsIn(undone)]).toEqual([`changed card ${id}`]);
+  });
+
+  test("a note from the sidebar changes nothing on the way, and only adds its card", async () => {
+    await openBigCanvas({ ...AMONG_CARDS, zoom: 0.5 });
+    await userEvent.click(page.getByRole("button", { name: "最近修改" }));
+    const row = document.querySelector("[data-note-path]") ?? panic("no note in the sidebar");
+    const { x, y } = middleOfRect(row.getBoundingClientRect());
+    const { pane } = canvasSnapshot();
+    const to = { x: pane.x + pane.width / 2, y: pane.y + pane.height / 2 };
+    const onWay = await changesIn(async () => {
+      await mouse.down(x, y);
+      await mouse.move(to.x, to.y, 10);
+      await expect.poll(() => canvasSnapshot().drag?.accepted).toBe(true);
+    });
+    expect(onWay).toEqual([]);
+    const letGo = await changesIn(async () => {
+      await mouse.up(to.x, to.y);
+      await expect.poll(() => canvasSnapshot().canUndo).toBe(true);
+    });
+    const [id = ""] = canvasSnapshot().selected;
+    expect(letGo).toContain(`added card ${id}`);
+    expect(letGo.filter((change) => !change.endsWith(` card ${id}`))).toEqual([]);
+  });
+
+  test("choosing a note to add changes nothing until it is chosen", async () => {
+    await openBigCanvas({ ...AMONG_CARDS, zoom: 0.5 });
+    const changes = await changesIn(async () => {
+      await runInPalette("白板：加入筆記…");
+      await expect.poll(() => canvasSnapshot().addNote.open).toBe(true);
+      await userEvent.keyboard("散步");
+      await expect.poll(() => canvasSnapshot().addNote.found.length).toBeGreaterThan(0);
+    });
+    expect(changes).toEqual([]);
+    const { addNote } = canvasSnapshot();
+    expect(addNote.found.every(({ where }) => where === "已在白板上")).toBe(true);
   });
 
   test("a group's worth of cards changes only those of them that are drawn", async () => {

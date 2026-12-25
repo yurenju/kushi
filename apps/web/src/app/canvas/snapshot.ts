@@ -641,7 +641,7 @@ const roughly = ({ x, y, width, height }: Rect) =>
 const blockText = ({ id, rect, color }: Block): string =>
   `${id} at ${roughly(rect)}${color === undefined ? "" : ` in ${color}`}`;
 
-const dotText = (of: string, which: string, { x, y }: Point): string =>
+const dotText = ({ of, which, at: { x, y } }: DotShown): string =>
   `${which} of ${of} at ${Math.round(x)} ${Math.round(y)}`;
 
 const sameRect = (a: Rect, b: Rect): boolean =>
@@ -754,15 +754,20 @@ export const checkCanvas = (): readonly CanvasMismatch[] => {
     },
     drawnLine,
   );
+  const dots: readonly DotShown[] = [
+    ...dotsShown(state).map(({ node, side, at }) => ({ of: node, which: side, at })),
+    ...handlesShown(state).map(({ edge, end, at }) => ({ of: edge, which: end, at })),
+  ];
   compare(
     "the dots edges are drawn from",
-    [
-      ...dotsShown(state).map(({ node, side, at }) => dotText(node, side, at)),
-      ...handlesShown(state).map(({ edge, end, at }) => dotText(edge, end, at)),
-    ],
-    dotsDrawn(shown).map(({ of, which, at }) => {
+    dots.map(dotText),
+    dotsDrawn(shown).map(({ of, which, at }, index) => {
       const { x, y } = rectOf(element);
-      return dotText(of, which, { x: at.x - x, y: at.y - y });
+      const drawn = { of, which, at: { x: at.x - x, y: at.y - y } };
+      // Half way between two pixels, the least difference would round them apart.
+      const expected = dots[index]?.at;
+      const isThere = expected && near(expected.x, drawn.at.x) && near(expected.y, drawn.at.y);
+      return dotText(isThere === true ? { ...drawn, at: expected } : drawn);
     }),
   );
   const area = areaDrawn(shown);

@@ -179,7 +179,7 @@ const readTasks = async (
 };
 
 /** The name the user granted the client under. */
-const grantedName = async ({ env, origin, credential }: McpGrant): Promise<string> => {
+export const grantedName = async ({ env, origin, credential }: McpGrant): Promise<string> => {
   if (credential.clientName !== undefined) return credential.clientName;
   // A grant from before it kept the name: the list of grants has it.
   const grants = await fromPromise(

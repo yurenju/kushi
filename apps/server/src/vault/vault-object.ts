@@ -34,6 +34,9 @@ import {
   byPath,
   canvasContent,
   type CanvasToCheck,
+  filesFollowing,
+  type FollowingFile,
+  type MoveStamp,
   namesAMoveChanges,
   notesMovedBy,
   planServerMove,
@@ -122,10 +125,14 @@ export type StoredContent = {
 /** What a move gives, and which of the two it moved. */
 type MovedEntry = Moved & { readonly kind: "file" | "folder" };
 
-/** What R2 has to do before a move: give the canvases under the hashes `unread`, and take `unstored`. */
+/**
+ * What R2 has to do before a move: give the canvases under the hashes
+ * `unread` and the files that follow it under `texts`, and take `unstored`.
+ */
 type NeedsR2 = {
   readonly _tag: "R2";
   readonly unread: readonly ContentHash[];
+  readonly texts: readonly ContentHash[];
   readonly unstored: readonly {
     readonly hash: ContentHash;
     readonly content: Uint8Array<ArrayBuffer>;
@@ -1250,24 +1257,37 @@ export class VaultObject extends DurableObject {
 
   /**
    * Moves the file or folder at `from` to `to`, and with `links: "rewrite"`
-   * rewrites the links the move changes and the files canvases show, all in
+   * rewrites the links the move changes and the files canvases show, and has
+   * the tasks and the settings follow (`filesFollowing`), all in
    * one transaction. Also says which of the two it moved. What R2 has to do
-   * for it, giving canvases to read and taking those over a note's limit, is
+   * for it, giving files to read and taking those not kept here, is
    * done between two tries, each looking at the vault as it is by then.
+   * `by` is the client's name, for the tasks' changes, when an agent moves it.
    */
   async move(
     from: NotePath,
     to: NotePath,
     options: MoveOptions,
     device = "",
+    by?: string,
   ): Promise<Outcome<MovedEntry>> {
+    // The same for every try: R2 is asked to take what the one before made.
+    const stamp: MoveStamp = {
+      at: new Date(),
+      newId: () => crypto.randomUUID(),
+      ...(by === undefined ? {} : { by }),
+    };
+    const texts = new Map<ContentHash, string | undefined>();
+    const limits = this.env.TEST_SIZE_LIMITS ?? SIZE_LIMITS;
     const large = new Map<ContentHash, CanvasToCheck["content"]>();
     const stored = new Set<ContentHash>();
     const refusedByR2 = new Set<ContentHash>();
-    const hasRoom = roomForCanvases(this.env.TEST_SIZE_LIMITS ?? SIZE_LIMITS);
+    const hasRoom = roomForCanvases(limits);
     for (;;) {
-      const tried = this.tryMove(from, to, options, device, { large, stored, refusedByR2 });
+      const inR2 = { large, texts, stored, refusedByR2 };
+      const tried = this.tryMove(from, to, options, device, stamp, inR2);
       if (tried._tag !== "R2") return tried;
+      for (const hash of tried.texts) texts.set(hash, await this.smallTextInR2(hash));
       await this.readCanvases(tried.unread, large, hasRoom);
       for (const { hash, content } of tried.unstored) {
         const put = await fromPromise(
@@ -1279,18 +1299,76 @@ export class VaultObject extends DurableObject {
     }
   }
 
+  /**
+   * The text R2 holds under `hash`; undefined when R2 does not give it, it is
+   * not UTF-8, or it is over a note's size.
+   */
+  private async smallTextInR2(hash: ContentHash): Promise<string | undefined> {
+    const got = await fromPromise(
+      async () => {
+        const object = await this.env.ATTACHMENTS.get(hash);
+        if (object === null) return undefined;
+        if (object.size <= (this.env.TEST_SIZE_LIMITS ?? SIZE_LIMITS).note) {
+          return new Uint8Array(await object.arrayBuffer());
+        }
+        await object.body.cancel();
+        return undefined;
+      },
+      () => undefined,
+    );
+    if (got._tag === "Err" || got.value === undefined) return undefined;
+    const text = decodeUtf8(got.value);
+    return text._tag === "Ok" ? text.value : undefined;
+  }
+
+  /**
+   * What becomes of each file of `following` that a move changes, its
+   * content given when R2 is to hold it; or, first, the hashes of those R2
+   * is still to give (`texts` has the ones it gave).
+   */
+  private follow(
+    following: readonly FollowingFile[],
+    texts: ReadonlyMap<ContentHash, string | undefined>,
+  ) {
+    const unread: ContentHash[] = [];
+    const made = following.flatMap(({ path, after }) => {
+      const row = this.row(path);
+      if (row === undefined || row.hash === null) return [];
+      if (row.text === null && !texts.has(row.hash)) {
+        unread.push(row.hash);
+        return [];
+      }
+      const text = after(row.text ?? texts.get(row.hash) ?? "");
+      if (text === undefined) return [];
+      const content = encodeUtf8(text);
+      const inVault = isKeptAsText(path, content, this.env.TEST_SIZE_LIMITS ?? SIZE_LIMITS);
+      return [
+        {
+          path,
+          hash: sha256HexNow(content),
+          text: inVault ? text : null,
+          content: inVault ? undefined : content,
+        },
+      ];
+    });
+    return { unread, made };
+  }
+
   /** `move`, unless R2 has something to do before: then nothing is changed. */
   private tryMove(
     from: NotePath,
     to: NotePath,
     options: MoveOptions,
     device: string,
+    stamp: MoveStamp,
     inR2: {
       /** The canvases read from R2, by hash (`readCanvases`). */
       readonly large: ReadonlyMap<ContentHash, CanvasToCheck["content"]>;
-      /** The rewritten canvases over a note's limit R2 has by now. */
+      /** The files that follow the move read from R2, by hash; undefined for one it did not give. */
+      readonly texts: ReadonlyMap<ContentHash, string | undefined>;
+      /** What the move makes that is not kept here and R2 has by now. */
       readonly stored: ReadonlySet<ContentHash>;
-      /** Those R2 did not take: the canvas stays as it is, and is told of as not rewritten. */
+      /** What R2 did not take: the file stays as it is, and a canvas is told of as not rewritten. */
       readonly refusedByR2: ReadonlySet<ContentHash>;
     },
   ): Outcome<MovedEntry> | NeedsR2 {
@@ -1306,12 +1384,20 @@ export class VaultObject extends DurableObject {
       const place = this.placeFor(to);
       if (place._tag === "Err") return refused(place.error.error, { path: to });
       const isRewriting = options.links === "rewrite";
+      const limits = this.env.TEST_SIZE_LIMITS ?? SIZE_LIMITS;
+      const isFolder = row.kind !== "file";
+      const following = this.follow(
+        isRewriting ? filesFollowing({ from, to, isFolder }, stamp, limits) : [],
+        inR2.texts,
+      );
       const unread = isRewriting ? this.canvasesInR2(inR2.large) : [];
-      if (unread.length > 0) return { _tag: "R2", unread, unstored: [] };
+      if (unread.length > 0 || following.unread.length > 0) {
+        return { _tag: "R2", unread, texts: following.unread, unstored: [] };
+      }
       const plan = planServerMove(this.filePaths(), from, to);
       const notes = isRewriting ? rewriteLinks(plan, this.notesToCheck(plan)) : [];
       const canvases = rewriteCanvases(plan, isRewriting ? this.canvases(inR2.large) : []);
-      const limit = (this.env.TEST_SIZE_LIMITS ?? SIZE_LIMITS).note;
+      const limit = limits.note;
       const made = [...notes, ...canvases.rewrites].map((rewrite) => {
         const content = encodeUtf8(rewrite.text);
         const inVault = isNote(rewrite.path) || content.byteLength <= limit;
@@ -1319,13 +1405,14 @@ export class VaultObject extends DurableObject {
         const text = inVault ? rewrite.text : null;
         return { path, hash: sha256HexNow(content), text, content: inVault ? undefined : content };
       });
-      const isRefused = ({ hash, content }: (typeof made)[number]) =>
+      const isRefused = ({ hash, content }: Pick<(typeof made)[number], "hash" | "content">) =>
         content !== undefined && inR2.refusedByR2.has(hash);
       const rewrites = made.filter((rewrite) => !isRefused(rewrite));
-      const unstored = rewrites.flatMap(({ hash, content }) =>
+      const followed = following.made.filter((file) => !isRefused(file));
+      const unstored = [...rewrites, ...followed].flatMap(({ hash, content }) =>
         content === undefined || inR2.stored.has(hash) ? [] : [{ hash, content }],
       );
-      if (unstored.length > 0) return { _tag: "R2", unread: [], unstored };
+      if (unstored.length > 0) return { _tag: "R2", unread: [], texts: [], unstored };
       this.addFolders(place.value, device);
       this.moveRows(from, to);
       // Renamed to a note, or from one: only a note's links are in the index.
@@ -1339,6 +1426,11 @@ export class VaultObject extends DurableObject {
         this.log({ type: "write", path, ...written, reason: "renameLinks" }, device);
         return { path, version: written.version, hash };
       });
+      // After the rewrites, which a client takes to come right after the move (`createRelinkLog`).
+      for (const { path, hash, text } of followed) {
+        const written = this.storeFile(path, hash, text, device);
+        this.log({ type: "write", path, ...written, reason: "edit" }, device);
+      }
       const notRewritten = [
         ...canvases.notRewritten,
         ...made.filter(isRefused).map(({ path }) => path),

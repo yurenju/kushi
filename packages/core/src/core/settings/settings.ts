@@ -1,6 +1,6 @@
 import { LAST_MOMENT } from "../../lib/moment/index.ts";
 import type { DailyNotesSubfolders } from "../daily-notes/index.ts";
-import { childPath, nfc, type NotePath } from "../vault/index.ts";
+import { type Moved, type NotePath, pathAfter } from "../vault/index.ts";
 
 /** Fields of the file this version does not know: kept as they are, and written back. */
 type UnknownFields = Readonly<Record<string, unknown>>;
@@ -101,18 +101,6 @@ export const changeTaskFoldersTemplate = (
   template: NotePath | undefined,
   at: Date,
 ): SettingsFile => changed(file, { taskFolders: { template } }, at);
-
-/** Files and folders moved at once, each from the path it was at. */
-export type Moved = ReadonlyMap<NotePath, NotePath>;
-
-/** Where what was at `path` is after `moved`, whichever way its characters are composed there. */
-const pathAfter = (path: NotePath, moved: Moved): NotePath => {
-  for (const [from, to] of moved) {
-    if (nfc(path) !== nfc(from) && !nfc(path).startsWith(`${nfc(from)}/`)) continue;
-    return path.split("/").slice(from.split("/").length).reduce(childPath, to);
-  }
-  return path;
-};
 
 /**
  * `file` with its paths, the folders and the templates, following what was

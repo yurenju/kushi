@@ -64,12 +64,14 @@ export {
 } from "./vault.ts";
 export {
   type FolderMove,
+  type Moved,
   moveFolder,
   movedWhole,
   type MoveError,
   type MoveFolderError,
   moveOneFile,
   PartlyMoved,
+  pathAfter,
   planFolderMove,
 } from "./moving.ts";
 export { retryingChangedOutside } from "./retrying.ts";

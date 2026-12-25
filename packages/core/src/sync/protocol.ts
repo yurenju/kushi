@@ -259,8 +259,12 @@ export type MoveOptions = {
    * `rewrite`: every note whose links the move changes, and every canvas
    * (白板) that shows a file it moves, is rewritten, in the
    * same step, to point where it pointed (ADR 0009), each logged with the
-   * reason `renameLinks`. `keep`: no note is touched, for a client that has
-   * rewritten them itself (Obsidian, through a Local Copy).
+   * reason `renameLinks`. The settings that name what moves, and the tasks
+   * linked to a folder it moves (ADR 0023), follow in that step too: each
+   * file is a write with the reason `edit` after those, not among
+   * `rewritten`; one the server cannot read or change stays as it is.
+   * `keep`: no file is touched, for a move made outside Kushi (in Obsidian or
+   * Finder, through a Local Copy), which has rewritten the links itself or left them.
    */
   readonly links: "rewrite" | "keep";
   /** Moves the file at `from` only if it is still this version; with it, a folder there is FileNotFound. */

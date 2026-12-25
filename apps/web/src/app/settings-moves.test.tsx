@@ -229,4 +229,7 @@ test("on a Kushi server, the other devices have it too", async () => {
     .poll(async () => dailyIn((await app.onServer(settingsPath))?.text))
     .toMatchObject({ folder: "人生/日記", template: "人生/範本/每日.md" });
   expect(await app.onServer(notePath("人生/範本/每日.md"))).toBeDefined();
+  // The server changed them as it moved: nothing was left for the app to write.
+  await expect.element(main().getByRole("button", { name: /^目錄 人生\/日記 / })).toBeVisible();
+  expect(app.writes).toEqual([]);
 });

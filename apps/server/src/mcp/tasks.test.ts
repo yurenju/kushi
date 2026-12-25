@@ -1,6 +1,7 @@
 // The MCP tools for tasks (任務) over the Worker's /mcp, with the MCP SDK's
 // client, as in mcp.test.ts; what they did is read from the tasks file.
 import type { Client } from "@modelcontextprotocol/client";
+import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { mergerFor } from "@kushi/core/core/merging/index.ts";
 import {
@@ -12,7 +13,9 @@ import {
   type TasksFile,
   writeTasksFile,
 } from "@kushi/core/core/tasks/index.ts";
+import { parseNotePath } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
+import { sha256Hex } from "@kushi/core/lib/sha256/index.ts";
 import { apiPaths } from "@kushi/core/sync/http-server-vault.ts";
 import { call as send } from "../access/testing.ts";
 import { grantOf } from "../oauth/grants.ts";
@@ -864,5 +867,83 @@ describe("the tasks file itself", () => {
 
     expect(written.ok).toBe(true);
     expect((await tasksFile(vault)).text).toBe(text);
+  });
+});
+
+describe("moving a folder tasks are linked to", () => {
+  const linked = (...folders: readonly string[]): string =>
+    folders.reduce(
+      (text, folder, index) => {
+        const path = parseNotePath(folder);
+        const edit = { folder: path._tag === "Ok" ? path.value : panic("not a path") };
+        const stamp = { at: new Date(Date.UTC(2026, 11, 2, 0, index)), changeId: "link" };
+        return writeTasksFile(changeTask(read(text), folder, edit, stamp));
+      },
+      tasksText(folders.map((folder) => [folder, null])),
+    );
+  /** An agent on a vault with a note in each folder. */
+  const withFolders = async (text = linked("專案/菜", "專案2")) => {
+    const agent = await agentWith(text);
+    for (const path of ["專案/菜/README.md", "專案2/README.md"]) {
+      await call(agent.mcp, "create_note", { vault: agent.vault, path, content: "" });
+    }
+    return agent;
+  };
+  /** What was done to each task since it was linked. */
+  const sinceLinked = async (vault: string) =>
+    (await tasksFile(vault)).tasks.map(({ changes }) =>
+      changes.slice(2).map(({ set, by }) => ({ set, by })),
+    );
+
+  test("has them follow in the same step, as one change by the agent's client", async () => {
+    const { vault, mcp } = await withFolders();
+
+    const moved = await call(mcp, "move", { vault, from: "專案", to: "封存/專案" });
+
+    expect(moved.structuredContent).toEqual({ rewritten: [] });
+    expect(await sinceLinked(vault)).toEqual([
+      [{ set: { folder: "封存/專案/菜" }, by: "Claude" }],
+      [],
+    ]);
+  });
+
+  test("from the app is a change by nobody, and a move refused is none", async () => {
+    const { vault, mcp } = await withFolders();
+    const move = (from: string, to: string) =>
+      send(
+        ownerToken,
+        "POST",
+        apiPaths.move(vault),
+        JSON.stringify({ from, to, links: "rewrite" }),
+      );
+
+    expect((await move("專案", "專案2")).status).toBe(409);
+    expect((await call(mcp, "move", { vault, from: "沒有", to: "b" })).isError).toBe(true);
+    expect(await sinceLinked(vault)).toEqual([[], []]);
+
+    expect((await move("專案", "舊")).status).toBe(200);
+    expect(await sinceLinked(vault)).toEqual([[{ set: { folder: "舊/菜" }, by: undefined }], []]);
+  });
+
+  test("goes on from a small file kept in R2, and moves all the same when R2 does not have it", async () => {
+    const { vault, mcp } = await agentWith();
+    const text = linked("菜");
+    const fresh = { "If-None-Match": "*" };
+    await send(ownerToken, "PUT", apiPaths.file(vault, "old.json"), text, fresh);
+    await send(ownerToken, "PUT", apiPaths.file(vault, "菜/README.md"), "", fresh);
+    const aside = JSON.stringify({ from: "old.json", to: TASKS_FILE, links: "keep" });
+    await send(ownerToken, "POST", apiPaths.move(vault), aside);
+    const hash = sha256Hex(new TextEncoder().encode(text));
+
+    const object = await env.ATTACHMENTS.get(hash);
+    const bytes = await object?.arrayBuffer();
+    await env.ATTACHMENTS.delete(hash);
+    expect((await call(mcp, "move", { vault, from: "菜", to: "甲" })).isError).toBeFalsy();
+    await env.ATTACHMENTS.put(hash, bytes ?? panic("not in R2"));
+    expect(await sinceLinked(vault)).toEqual([[]]);
+
+    await call(mcp, "move", { vault, from: "甲", to: "菜" });
+    await call(mcp, "move", { vault, from: "菜", to: "乙" });
+    expect(await sinceLinked(vault)).toEqual([[{ set: { folder: "乙" }, by: "Claude" }]]);
   });
 });

@@ -39,6 +39,7 @@ import {
 } from "./link-rewriting.ts";
 import { useVaultSettings } from "../settings/vault-settings.ts";
 import { useMatchedRecords } from "../tasks/matched-records.ts";
+import { useTaskStore } from "../tasks/task-store.ts";
 import { useComingBack } from "./coming-back.ts";
 import { useMoves } from "./moves.ts";
 import { moveCanvasPlaces } from "../canvas/canvas-places.ts";
@@ -194,7 +195,8 @@ export type NotMovedSaid = "said" | "showNotice";
  * breadcrumb and saving), and pages further back in the history find what
  * moved (`Moves`); `onMoved` is called; and the vault is listed
  * again, so the tree, link suggestions and embeds have the new names. The
- * vault's settings with the path of what moved have the new one too. A
+ * vault's settings with the path of what moved, and the tasks linked to a
+ * folder that did, have the new one too; a Kushi server changes them as it moves. A
  * move that fails says why in a notice and rewrites no link; a folder's
  * move that stops partway says which file stayed, and rewrites the links
  * the files that moved change. Either way the vault is listed again.
@@ -217,6 +219,7 @@ export const useMoveEntry = (): ((
   const comingBack = useComingBack();
   const matchedRecords = useMatchedRecords();
   const settings = useVaultSettings();
+  const tasks = useTaskStore();
   const notices = useNotices();
   const router = useRouter();
   const recorder = useRecorder();
@@ -287,6 +290,11 @@ export const useMoveEntry = (): ((
         showRewritten(notices, result.value, (path) => {
           void router.navigate({ to: "/n/$", params: { _splat: path } });
         });
+        const places = stopped === undefined ? new Map([[from, to]]) : movedWhole(paths, moved);
+        const folders = new Map([...places].filter(([place]) => !paths.has(place)));
+        const isByServer = renameWithLinks !== undefined;
+        // Under way before the page of a main note is at its new address.
+        const following = isByServer ? tasks.read({ quiet: true }) : tasks.moved(folders);
         const movedCurrent = current === undefined ? undefined : moved.get(current);
         // Gone to another page meanwhile, the person stays there.
         if (movedCurrent !== undefined && router.history.location.pathname === startedAt) {
@@ -294,8 +302,12 @@ export const useMoveEntry = (): ((
         }
         if (stopped !== undefined) showPartlyMoved(notices, from, stopped);
         else onMoved?.();
-        const places = stopped === undefined ? new Map([[from, to]]) : movedWhole(paths, moved);
-        await Promise.all([settings.moved(places), listing.list()]);
+        // Read first, they are found to have followed; only a server from before that leaves them to this.
+        const settingsFollow = async () => {
+          if (isByServer) await settings.read();
+          await settings.moved(places);
+        };
+        await Promise.all([following, settingsFollow(), listing.list()]);
         // On screen as it was read, it would still show its files where they were.
         if (current !== undefined && isCanvas(current)) await comingBack.run();
         return stopped === undefined;

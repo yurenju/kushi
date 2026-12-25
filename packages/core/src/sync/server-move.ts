@@ -1,13 +1,26 @@
-// What a move on a Kushi server does to links (ADR 0009, ADR 0011): the plan
+// What a move on a Kushi server does to links (ADR 0009, ADR 0011), and to
+// the tasks and settings that name folders (ADR 0023): the plan
 // the server rewrites links with, and which notes it needs to look at. The
 // in-memory server and the Worker both plan with these, and a client that
 // redoes a rewrite on a note it has not sent yet plans the same way from the
 // change log, so all three rewrite alike.
 import { namesUnreadably } from "../core/canvas/index.ts";
 import { filesAfterMoves, vaultFilesOfPaths } from "../core/links/index.ts";
+import {
+  followMoves,
+  parseSettingsFile,
+  settingsPath,
+  writeSettingsFile,
+} from "../core/settings/index.ts";
+import {
+  followFolders,
+  parseTasksFile,
+  taskStorePath,
+  writeTasksFile,
+} from "../core/tasks/index.ts";
 import { isNote, isWithin, movedAlong, type NotePath } from "../core/vault/index.ts";
 import { linkNameOf, type MovePlan, type NoteRewrite, rewriteLinks } from "../editor/core/index.ts";
-import { decodeUtf8 } from "../lib/utf8/index.ts";
+import { decodeUtf8, encodeUtf8 } from "../lib/utf8/index.ts";
 import type { SizeLimits } from "./limits.ts";
 
 /**
@@ -100,4 +113,50 @@ export const rewriteCanvases = (
       notRewritten.push(plan.moves.get(path) ?? path);
   }
   return { rewrites, notRewritten };
+};
+
+/** When a move is made, by which client when an agent makes it, and where the IDs of its changes come from. */
+export type MoveStamp = Parameters<typeof followFolders>[2];
+
+/** A file that says where folders are, and what its text becomes; undefined when it stays as it is. */
+export type FollowingFile = {
+  readonly path: NotePath;
+  readonly after: (text: string) => string | undefined;
+};
+
+/**
+ * The files that follow the move of `from` to `to`, but one that moves
+ * itself: the settings, and the tasks when a folder moves. One that cannot
+ * be read, is from a newer Kushi, or would be over a note's size stays as it is.
+ */
+export const filesFollowing = (
+  {
+    from,
+    to,
+    isFolder,
+  }: { readonly from: NotePath; readonly to: NotePath; readonly isFolder: boolean },
+  stamp: MoveStamp,
+  limits: SizeLimits,
+): readonly FollowingFile[] => {
+  const moved = new Map([[from, to]]);
+  const within = (text: string) => (encodeUtf8(text).byteLength <= limits.note ? text : undefined);
+  const settings: FollowingFile = {
+    path: settingsPath,
+    after: (text) => {
+      const read = parseSettingsFile(text);
+      if (read._tag === "Err") return undefined;
+      const file = followMoves(read.value, moved, stamp.at);
+      return file === read.value ? undefined : within(writeSettingsFile(file));
+    },
+  };
+  const tasks: FollowingFile = {
+    path: taskStorePath,
+    after: (text) => {
+      const read = parseTasksFile(text);
+      if (read._tag === "Err") return undefined;
+      const file = followFolders(read.value, moved, stamp);
+      return file === read.value ? undefined : within(writeTasksFile(file));
+    },
+  };
+  return [settings, ...(isFolder ? [tasks] : [])].filter(({ path }) => !isWithin(path, from));
 };

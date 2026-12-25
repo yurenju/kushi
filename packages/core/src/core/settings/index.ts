@@ -9,7 +9,6 @@ export {
   folderAtPlace,
   type FolderPlace,
   followMoves,
-  type Moved,
   type SettingsFile,
   VAULT_TOP,
 } from "./settings.ts";

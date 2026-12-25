@@ -57,6 +57,7 @@ import {
   byPath,
   canvasContent,
   type CanvasToCheck,
+  filesFollowing,
   namesAMoveChanges,
   notesMovedBy,
   planServerMove,
@@ -245,6 +246,8 @@ export const createMemoryServerVault = (
     lastId += 1;
     return `h${lastId}`;
   };
+  /** How many changes this server made to tasks, whose IDs count up too. */
+  let followed = 0;
   /** Which one a version was, of all the IDs given. */
   const madeAs = ({ id }: StoredVersion): number => Number(id.slice(1));
   /** Counts up each time the cursors given so far are forgotten. */
@@ -594,6 +597,14 @@ export const createMemoryServerVault = (
         const isRewriting = options.links === "rewrite";
         const notes = isRewriting ? rewriteLinks(plan, notesToCheck(plan)) : [];
         const { rewrites, notRewritten } = rewriteCanvases(plan, isRewriting ? canvases() : []);
+        const stamp = { at: new Date(clock()), newId: () => `followed-${(followed += 1)}` };
+        const following = isRewriting
+          ? filesFollowing({ from, to, isFolder: folder }, stamp, limits).flatMap((each) => {
+              const text = decodeUtf8(files.get(each.path)?.content ?? new Uint8Array());
+              const after = text._tag === "Ok" ? each.after(text.value) : undefined;
+              return after === undefined ? [] : [{ path: each.path, content: encodeUtf8(after) }];
+            })
+          : [];
         addFolders(place.value, actor);
         moveEntries(from, to, folder, actor);
         const rewritten = [...notes, ...rewrites].map((rewrite): RewrittenNote => {
@@ -604,6 +615,10 @@ export const createMemoryServerVault = (
           logged({ type: "write", path, version, hash, modifiedAt, reason: "renameLinks" }, actor);
           return { path, version, hash };
         });
+        for (const { path, content } of following) {
+          const { version, hash, modifiedAt } = store(path, content, device);
+          logged({ type: "write", path, version, hash, modifiedAt, reason: "edit" }, actor);
+        }
         return ok(notRewritten.length === 0 ? { rewritten } : { rewritten, notRewritten });
       },
       deleteFolder: async (path) => {

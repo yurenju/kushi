@@ -341,7 +341,7 @@ export const CanvasPane = (props: {
     }),
     [vault, writing, reads, session, links],
   );
-  /** The card or the group with the keyboard focus. */
+  /** The card, the group or the edge with the keyboard focus. */
   const [focused, setFocused] = useState<string>();
   const { view, gesture } = state;
   const pane = useRef<HTMLDivElement>(null);

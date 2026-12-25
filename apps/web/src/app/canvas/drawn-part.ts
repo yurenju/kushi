@@ -11,7 +11,7 @@ import {
 import { type DrawnEdge, drawnEdges } from "./canvas-edges.tsx";
 
 /** How far around what is in sight, in pixels on the screen: a step of a move finds what it brings there already. */
-export const DRAWN_MARGIN = 150;
+const DRAWN_MARGIN = 150;
 
 /**
  * The cards and groups drawn in `state`, from the bottom up: those near what

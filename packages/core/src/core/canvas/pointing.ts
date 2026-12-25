@@ -23,7 +23,7 @@ const DOT_OUT = 15;
 const DOT_REACH = 10;
 
 /** How near an edge is near enough, in pixels on the screen. */
-export const EDGE_REACH = 8;
+const EDGE_REACH = 8;
 
 /** An edge with its ends nearer than this is too small to be meant, as cards drawn as blocks would leave nothing around them. */
 const EDGE_LEAST = 16;

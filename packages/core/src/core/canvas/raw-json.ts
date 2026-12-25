@@ -5,7 +5,7 @@
  */
 
 /** Where something is written: from `from` up to `to`. */
-export type Span = { readonly from: number; readonly to: number };
+type Span = { readonly from: number; readonly to: number };
 
 /** A member of an object: its key, and where the key and the value are written. */
 export type Member = { readonly key: string; readonly name: Span; readonly value: Span };
@@ -138,12 +138,6 @@ export const writtenObject = (
   { open, between, colon, close }: ObjectStyle = COMPACT,
 ): string =>
   `{${open}${members.map(([key, value]) => JSON.stringify(key) + colon + value).join(between)}${close}}`;
-
-/** The value the object `raw` has at `key`, as it is written: the last one where the key comes twice, which is the one read. */
-export const memberOf = (raw: string, key: string): string | undefined => {
-  const member = membersOf(raw).findLast((each) => each.key === key);
-  return member === undefined ? undefined : raw.slice(member.value.from, member.value.to);
-};
 
 /** `raw`, an object, without the member at `key`, however often it is there. */
 const withoutMember = (raw: string, key: string): string => {

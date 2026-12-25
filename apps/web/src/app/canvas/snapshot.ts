@@ -25,6 +25,7 @@ import {
   type Rect,
   rectToScreen,
   type Side,
+  SIDES,
   toScreen,
   touches,
 } from "@kushi/core/core/canvas/index.ts";
@@ -53,7 +54,7 @@ export type CardShown = {
 };
 
 /** A group (群組) in sight. */
-export type GroupShown = {
+type GroupShown = {
   readonly id: string;
   readonly name: string;
   readonly rect: Rect;
@@ -61,7 +62,7 @@ export type GroupShown = {
 };
 
 /** A drag that does something to the canvas, in progress (`CanvasState.preview`). */
-export type DragShown = {
+type DragShown = {
   readonly kind: DragKind;
   /** The cards and groups dragged. */
   readonly ids: readonly string[];
@@ -85,10 +86,10 @@ export type DragShown = {
 };
 
 /** One of a few of which one at most is chosen, by its name. */
-export type ChoiceShown = { readonly name: string; readonly chosen: boolean };
+type ChoiceShown = { readonly name: string; readonly chosen: boolean };
 
 /** A dot an edge can be drawn from, or an end of the edge selected. */
-export type DotShown = {
+type DotShown = {
   /** The card, the group or the edge it is of. */
   readonly of: string;
   readonly which: Side | "from" | "to";
@@ -97,7 +98,7 @@ export type DotShown = {
 };
 
 /** The toolbar above what is selected. */
-export type ToolbarShown = {
+type ToolbarShown = {
   /** What its buttons say, from the start, but those of `colors` and `arrows`. */
   readonly buttons: readonly string[];
   /** The colours to choose from, and the arrows; [] while it has none. */
@@ -108,7 +109,7 @@ export type ToolbarShown = {
 };
 
 /** An edge (連線) in sight, the ids of what it is between, and which ends have an arrow drawn. */
-export type EdgeShown = {
+type EdgeShown = {
   readonly id: string;
   readonly from: string;
   readonly to: string;
@@ -124,7 +125,7 @@ export type EdgeShown = {
  * is and its colour, and so which card it is; what a block does not show,
  * its kind and name, is that card's.
  */
-export type BlockShown = {
+type BlockShown = {
   readonly id: string;
   readonly kind: Card["kind"] | undefined;
   readonly name: string;
@@ -136,7 +137,7 @@ export type BlockShown = {
 };
 
 /** 找卡片, or 加入筆記…, as its panel shows it. */
-export type FindShown = {
+type FindShown = {
   readonly open: boolean;
   /** What is in its box, a composition in progress included. */
   readonly query: string;
@@ -255,7 +256,6 @@ const GESTURES: readonly Gesture["kind"][] = [
   "connecting",
   "reconnecting",
 ];
-const SIDES: readonly Side[] = ["top", "right", "bottom", "left"];
 
 const DETAILS: readonly DetailLevel[] = ["content", "names", "blocks"];
 

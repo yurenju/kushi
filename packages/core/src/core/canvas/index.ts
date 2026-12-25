@@ -6,7 +6,6 @@ export {
   type Card,
   cardName,
   type Edge,
-  type EdgeEnd,
   type FileCard,
   type Group,
   isCard,
@@ -15,16 +14,16 @@ export {
   openableUrl,
   parseCanvas,
   type Side,
+  SIDES,
   type TextCard,
 } from "./canvas-file.ts";
-export { addingStep, imageCardSize, FILE_CARD, newFileCard, placedAside } from "./adding.ts";
+export { addingStep, ASIDE, imageCardSize, FILE_CARD, newFileCard, placedAside } from "./adding.ts";
 export { BIG_CANVAS_PATH, bigCanvas } from "./big-canvas.ts";
 export { type Block, blocksOf } from "./blocks.ts";
 export { type DetailLevel, nameSize } from "./detail.ts";
 export {
   type CanvasDocument,
   type CanvasEdit,
-  type CanvasUndo,
   documentAfterMove,
   documentText,
   type EdgeChange,
@@ -32,7 +31,6 @@ export {
   type Edited,
   EditDoesNotFit,
   type MovedTo,
-  type NodeChange,
   openDocument,
   undoAfterMove,
   undoEdit,
@@ -49,9 +47,9 @@ export {
   partsOf,
   reconnection,
 } from "./arranging.ts";
-export { type EdgePath, edgePath, labelArea, pointsAlong } from "./edge-path.ts";
+export { type EdgePath, edgePath, labelArea, pointsAlong, sideMiddle } from "./edge-path.ts";
 export { createCanvasSearch, type Findable, findablesIn } from "./finding.ts";
-export { type Box, type DragKind, type DragPreview, type Grip, SMALLEST } from "./drags.ts";
+export { type Box, type DragKind, type Grip } from "./drags.ts";
 export { nextOnTab } from "./focus-order.ts";
 export {
   boundsOf,
@@ -77,11 +75,8 @@ export {
   canWrite,
   dotsShown,
   handlesShown,
-  isOnlySelected,
   isWriting,
   isWrittenIn,
-  NUDGE,
-  NUDGE_FAR,
   openCanvas,
   resizedByKeys,
   type ResizingKey,
@@ -90,7 +85,6 @@ export {
 } from "./gestures.ts";
 export {
   canvasAfterMove,
-  type FilesMoving,
   movedToBy,
   movedToElsewhere,
   namesUnreadably,
@@ -101,12 +95,11 @@ export {
   cardById,
   edgeById,
   edgesAt,
-  isOnCanvas,
   nodeById,
   nodesIn,
   nodesShown,
   placedEdges,
 } from "./on-canvas.ts";
-export { type Dot, type EdgeHandle, namePlace } from "./pointing.ts";
+export { type Dot, type EdgeHandle } from "./pointing.ts";
 export { newTextCard, type Writing } from "./writing.ts";
 export { rectToScreen, toCanvas, shownArea, toScreen, type View } from "./viewport.ts";

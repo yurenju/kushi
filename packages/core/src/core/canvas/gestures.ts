@@ -285,7 +285,7 @@ export type Gesture =
     };
 
 /** What an event asks of the app, beyond drawing the state. */
-export type Asks =
+type Asks =
   /** To open what the card shows. */
   | { readonly open: string }
   /** To write the text of this edge, or the name of this group (`label`). */
@@ -306,7 +306,7 @@ export type Asks =
   | { readonly say: "cannotUndo" };
 
 /** What a mouse rests on besides the content of a card. */
-export type Pointed = {
+type Pointed = {
   /** What a press there takes hold of. */
   readonly on: "dot" | "edge" | "group" | undefined;
   /** The card that shows its dots, as the mouse is on it or on its way to one of them. */
@@ -353,7 +353,7 @@ export type CanvasState = {
 };
 
 /** How far a pointer goes, in pixels, before a press is a drag. */
-export const DRAG_DISTANCE = 4;
+const DRAG_DISTANCE = 4;
 
 /** How soon after a click another makes a double click, in milliseconds. */
 const DOUBLE_CLICK_MS = 500;
@@ -371,8 +371,8 @@ const READING_ZOOM = 0.6;
 const ARROW_STEP = 80;
 
 /** How far an arrow key moves what is selected, in canvas pixels, and with Shift. */
-export const NUDGE = 20;
-export const NUDGE_FAR = 100;
+const NUDGE = 20;
+const NUDGE_FAR = 100;
 
 /** How much a button or a key zooms. */
 const ZOOM_STEP = 1.25;
@@ -506,7 +506,7 @@ const pinchedView = (view: View, [a, b]: readonly [Finger, Finger]): View => {
   return viewHolding(between(a.held, b.held), between(a.at, b.at), zoom);
 };
 
-export const isOnlySelected = ({ selected }: CanvasState, id: string): boolean =>
+const isOnlySelected = ({ selected }: CanvasState, id: string): boolean =>
   selected.length === 1 && selected[0] === id;
 
 /** Whether the text card `id` is being written in. */

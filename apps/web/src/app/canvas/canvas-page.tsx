@@ -21,7 +21,7 @@ import {
 import { match, unreachable } from "@kushi/core/lib/result/index.ts";
 import { failureOf, fileAt } from "@kushi/core/sync/diagnostics/index.ts";
 import { sizeLabel } from "@kushi/core/sync/index.ts";
-import { remoteOf } from "../../adapters/remote-vault.ts";
+import { isOffline, remoteOf } from "../../adapters/remote-vault.ts";
 import { useNotices } from "../notice/notices.ts";
 import { useCanvasesOnlyShown } from "../shell/touch-screen.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
@@ -36,7 +36,6 @@ import { useSaving } from "../vault/saving-context.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { CanvasPathContext } from "./canvas-card.tsx";
-import { isOffline } from "../../adapters/remote-vault.ts";
 import { FindFileContext, onReadAgain, useCanvasFiles } from "./canvas-files.ts";
 import { CanvasPane } from "./canvas-pane.tsx";
 import { type CanvasServices, type CanvasSession, openCanvasFile } from "./canvas-session.ts";

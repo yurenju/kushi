@@ -33,7 +33,7 @@ import { createDrawQueue, type DrawQueue } from "./draw-queue.ts";
 import { createImageReads, type ImageReads } from "./image-reads.ts";
 import { onRest } from "./resting.ts";
 
-export type CanvasReads = {
+type CanvasReads = {
   /** Reads what the view rests on, from now on. Returns a function that stops it. */
   readonly start: () => () => void;
   /** What came of reading the note at `path`, with changes not written yet; undefined until it was read. */

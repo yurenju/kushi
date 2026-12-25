@@ -42,7 +42,7 @@ import {
 // What is asked for -----------------------------------------------------------
 
 /** What of a node is to change; what is left out stays as it is. */
-export type NodeChange = {
+type NodeChange = {
   readonly rect?: Rect;
   /** Null for no colour. */
   readonly color?: CanvasColor | null;

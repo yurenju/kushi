@@ -35,8 +35,8 @@ export const imageCardSize = ({ width, height }: Size): Size => {
   };
 };
 
-/** How far a new card is put from one in the very same place, in canvas pixels. */
-const ASIDE = 20;
+/** How far a new card is put from one in the very same place, or from the one before of several, in canvas pixels. */
+export const ASIDE = 20;
 
 /** `rect`, or a little aside of it where a card there would hide one of `nodes` it lies right over. */
 export const placedAside = (rect: Rect, nodes: readonly CanvasNode[]): Rect => {

@@ -84,7 +84,7 @@ export type CanvasServices = {
 };
 
 /** What there is to show of the canvas; the same object until it changes. */
-export type CanvasStatus = {
+type CanvasStatus = {
   /**
    * `gone`: no file is at its path, and nothing is left to put back there;
    * `unreadable`: what the file holds now is no canvas. Either way the

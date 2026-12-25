@@ -31,9 +31,9 @@ export const nodesIn = (canvas: Canvas, area: Rect): readonly CanvasNode[] =>
   canvas.nodes.filter(({ rect }) => touches(rect, area));
 
 /**
- * What to draw: the nodes in `area`, and those with an id in `keep`
- * wherever they are, in their order. A card with the focus is kept, and so is a selected one, which
- * may be scrolled: gone from the screen, both would be lost.
+ * The nodes in `area`, and those with an id in `keep` wherever they are, in
+ * their order: what to draw, `keep` those that would lose something by being
+ * gone from the screen.
  */
 export const nodesShown = (
   canvas: Canvas,
@@ -61,7 +61,7 @@ export const cardById = (canvas: Canvas, id: string): Card | undefined => {
 const pathsOf = new WeakMap<Canvas, ReadonlyMap<string, PlacedEdge>>();
 
 /** An edge (連線) and the line it runs along. */
-export type PlacedEdge = { readonly edge: Edge; readonly path: EdgePath };
+type PlacedEdge = { readonly edge: Edge; readonly path: EdgePath };
 
 /**
  * The edges of `canvas` with where they run, by their ids. One that has the

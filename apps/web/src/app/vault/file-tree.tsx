@@ -313,7 +313,7 @@ export const FileTree = (props: {
   const [renaming, setRenaming] = useState<NotePath | undefined>(undefined);
   const [newFolder, setNewFolder] = useState<NewFolder | undefined>(undefined);
   const [menu, setMenu] = useState<MenuAt | undefined>(undefined);
-  /** Waiting for the button's release to open the menu; aborted once the tree goes. */
+  /** Opens a menu, once the button is released where the browser asks for it on the press. */
   const onRelease = useMenuOnRelease();
   /** The row to focus once it is on screen: after renaming from the keyboard. */
   const focusNext = useRef<NotePath | undefined>(undefined);

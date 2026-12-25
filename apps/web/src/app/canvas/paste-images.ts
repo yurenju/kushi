@@ -4,6 +4,7 @@
  */
 import { useEffect, useEffectEvent, useRef } from "react";
 import {
+  ASIDE,
   canAdd,
   imageCardSize,
   isWriting,
@@ -31,9 +32,6 @@ import { isForCanvas } from "./canvas-input.ts";
 import type { CanvasStore } from "./canvas-store.ts";
 import { newId } from "./new-id.ts";
 import { pixelsOf } from "./picture.ts";
-
-/** How far each image of several is put from the one before, in canvas pixels. */
-const ASIDE = 20;
 
 /** What an image is called that came with no name for its kind. */
 const EXTENSIONS: ReadonlyMap<string, string> = new Map(

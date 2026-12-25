@@ -95,14 +95,14 @@ export const actionsFor = (
   return [first, second, [{ does: "remove", label: "從白板移除", command: "removeFromCanvas" }]];
 };
 
-export type ColorChoice = {
+type ColorChoice = {
   readonly label: string;
   /** Undefined for none. */
   readonly color: CanvasColor | undefined;
   readonly chosen: boolean;
 };
 
-export type ArrowsChoice = {
+type ArrowsChoice = {
   readonly label: string;
   readonly arrows: Arrows;
   readonly chosen: boolean;
@@ -125,7 +125,7 @@ const ARROWS: readonly { readonly arrows: Arrows; readonly label: string }[] = [
   { arrows: "both", label: "雙向箭頭" },
 ];
 
-export type CanvasChoices = {
+type CanvasChoices = {
   readonly colors: readonly ColorChoice[];
   readonly arrows: readonly ArrowsChoice[];
 };

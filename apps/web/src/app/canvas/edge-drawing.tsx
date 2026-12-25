@@ -6,10 +6,8 @@ import {
   type EdgeHandle,
   handlesShown,
   nodeById,
-  type Point,
-  type Rect,
   rectToScreen,
-  type Side,
+  sideMiddle,
   toScreen,
 } from "@kushi/core/core/canvas/index.ts";
 import { EdgeLine } from "./canvas-edges.tsx";
@@ -36,11 +34,6 @@ export const EdgeHandles = ({ state }: { readonly state: CanvasState }) => (
   </div>
 );
 
-const middleOf = ({ x, y, width, height }: Rect, side: Side): Point => ({
-  x: side === "left" ? x : side === "right" ? x + width : x + width / 2,
-  y: side === "top" ? y : side === "bottom" ? y + height : y + height / 2,
-});
-
 /** The edge being drawn, or taken elsewhere, on the canvas's layer. */
 export const EdgeOnItsWay = ({ state }: { readonly state: CanvasState }) => {
   const { preview } = state;
@@ -64,7 +57,7 @@ export const EdgeTarget = ({
   const side = preview?.line?.side;
   if (node === undefined || side === undefined) return null;
   const { x, y, width, height } = rectToScreen(view, node.rect);
-  const joined = toScreen(view, middleOf(node.rect, side));
+  const joined = toScreen(view, sideMiddle(node.rect, side));
   return (
     <div aria-hidden="true">
       <div

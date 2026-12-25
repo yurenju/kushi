@@ -9,7 +9,7 @@ import { type CardContent, type FoundFile } from "./canvas-files.ts";
 import { useCanvasReads, useVersionOf } from "./canvas-reads.ts";
 
 /** An image to draw from `url`, an object URL of its bytes. */
-export type Picture = { readonly url: string | undefined; readonly content: CardContent };
+type Picture = { readonly url: string | undefined; readonly content: CardContent };
 
 /** The browser could not decode the bytes as an image. */
 class ImageDecodeFailed {

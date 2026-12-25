@@ -11,7 +11,7 @@ export const vaultFileAt = (files: VaultFiles, file: string): NotePath | undefin
   files.linkIndex.byPath.get(nfc(file).toLowerCase());
 
 /** Files moving: the vault's files before, and each that moves, old path to new: one file, or all of a folder's. */
-export type FilesMoving = {
+type FilesMoving = {
   readonly before: VaultFiles;
   readonly moves: ReadonlyMap<NotePath, NotePath>;
 };

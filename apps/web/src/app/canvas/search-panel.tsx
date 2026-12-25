@@ -15,7 +15,7 @@ import { useComposition } from "../shell/composition.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
 
 /** One of what was found, and how its row shows it. */
-export type PanelOption = { readonly id: string; readonly shows: ReactNode };
+type PanelOption = { readonly id: string; readonly shows: ReactNode };
 
 /**
  * It lies over the canvas and is no modal dialog, so that the canvas stays

@@ -175,6 +175,34 @@ tester.run("package-imports", rule("package-imports"), {
   ],
 });
 
+tester.run("no-untranslated-text", rule("no-untranslated-text"), {
+  valid: [
+    { code: "const label = 'Delete';" },
+    { code: "const label = t(trashMessages.empty);" },
+    // 註解照舊用中文也可以
+    { code: "/** 新增筆記 */ const label = 'New note'; // 按鈕" },
+    { code: "const typed = /^[上中下]午$/u;" },
+    { code: "const text = `“${name}” …`;" },
+  ],
+  invalid: [
+    { code: "const label = '刪除';", errors: [{ messageId: "untranslated" }] },
+    { code: "const label = 'ゴミ箱';", errors: [{ messageId: "untranslated" }] },
+    { code: "const label = 'サーバー';", errors: [{ messageId: "untranslated" }] },
+    { code: "const text = `「${name}」`;", errors: [{ messageId: "untranslated" }] },
+    {
+      code: "const text = `已刪除 ${count} 篇`;",
+      errors: [{ messageId: "untranslated" }],
+    },
+    { code: "const pair = `${name}：${value}`;", errors: [{ messageId: "untranslated" }] },
+    {
+      code: "const row = <p title='說明'>關閉</p>;",
+      filename: `${SRC}/app/row.tsx`,
+      errors: [{ messageId: "untranslated" }, { messageId: "untranslated" }],
+    },
+    { code: "const names = { '未命名': 1 };", errors: [{ messageId: "untranslated" }] },
+  ],
+});
+
 describe("rule messages", () => {
   test.each(Object.entries(plugin.rules))(
     "%s says how to fix it and links its doc",

@@ -8,7 +8,9 @@
  */
 export const LANGUAGES = {
   en: "English",
+  // oxlint-disable-next-line kushi/no-untranslated-text -- its own name, the same in every language.
   "zh-Hant": "繁體中文",
+  // oxlint-disable-next-line kushi/no-untranslated-text -- its own name, the same in every language.
   ja: "日本語",
 } as const;
 

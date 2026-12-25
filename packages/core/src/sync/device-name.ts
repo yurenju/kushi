@@ -4,7 +4,8 @@
 // grants stored long ago have them: who shows a device reads it with
 // `browserIn` and writes it in the language of the interface.
 
-const ON = " \u4E0A\u7684 ";
+// oxlint-disable-next-line kushi/no-untranslated-text -- part of the form it is kept in, never shown.
+const ON = " 上的 ";
 const BETWEEN = " · ";
 
 /** A browser, such as Chrome, and the system it runs on, such as macOS. */

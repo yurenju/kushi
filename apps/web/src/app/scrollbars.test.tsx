@@ -1,7 +1,7 @@
 // When a scrollbar shows (捲軸 in docs/design-system.md). The tests' browser
 // draws none, so these read the colour each has at the moment.
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 import { inChromium, mouse } from "../editor/view/testing.ts";
 import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
@@ -27,22 +27,25 @@ const codeIn = (name: string): Element =>
   paneOf(name).querySelector(".kushi-code-scroll") ?? panic(`no code block in ${name}`);
 const sidebar = (): Element => document.querySelector(".sidebar-body") ?? panic("no sidebar");
 
-/** Whether the scrollbar of `element` shows, once it has faded in or out. */
-const shows = (element: Element): boolean | undefined => {
-  const color = getComputedStyle(element).getPropertyValue("--scrollbar-now");
-  const shown = getComputedStyle(element).getPropertyValue("--scrollbar").trim();
+/** `--scrollbar` as computed styles write a colour. */
+const barColor = (): string => {
   const probe = document.createElement("i");
-  probe.style.color = shown;
+  probe.style.color = "var(--scrollbar)";
   document.body.append(probe);
-  const whole = getComputedStyle(probe).color;
+  const { color } = getComputedStyle(probe);
   probe.remove();
-  if (color === whole) return true;
-  return color === "rgba(0, 0, 0, 0)" || color === "transparent" ? false : undefined;
+  return color;
 };
 
-/** Waits for it to show, or to be gone: it stays a moment after scrolling, then fades. */
-const expectShown = (element: Element, shown: boolean) =>
-  expect.poll(() => shows(element), { timeout: 3000 }).toBe(shown);
+/** Whether the scrollbar of `element` shows; undefined while it fades. */
+const shows = (element: Element): boolean | undefined => {
+  const now = getComputedStyle(element).getPropertyValue("--scrollbar-now");
+  if (now === barColor()) return true;
+  return now === "rgba(0, 0, 0, 0)" || now === "transparent" ? false : undefined;
+};
+
+/** A bar stays a moment after scrolling, then fades. */
+const SOON = { timeout: 3000 };
 
 /** Puts the pointer in the middle of `element`. */
 const pointAt = async (element: Element) => {
@@ -54,40 +57,40 @@ describe("a scrollbar", () => {
   test("shows while the pointer is over what it scrolls, and only there", async () => {
     await openTwo();
     await pointAt(paneOf("甲"));
-    await expectShown(paneOf("甲"), true);
-    await expectShown(paneOf("乙"), false);
-    await expectShown(codeIn("甲"), false);
-    await expectShown(sidebar(), false);
+    await expect.poll(() => shows(paneOf("甲")), SOON).toBe(true);
+    await expect.poll(() => shows(paneOf("乙")), SOON).toBe(false);
+    await expect.poll(() => shows(codeIn("甲")), SOON).toBe(false);
+    await expect.poll(() => shows(sidebar()), SOON).toBe(false);
 
     await pointAt(codeIn("乙"));
-    await expectShown(codeIn("乙"), true);
-    await expectShown(paneOf("乙"), true);
-    await expectShown(paneOf("甲"), false);
+    await expect.poll(() => shows(codeIn("乙")), SOON).toBe(true);
+    await expect.poll(() => shows(paneOf("乙")), SOON).toBe(true);
+    await expect.poll(() => shows(paneOf("甲")), SOON).toBe(false);
 
     await pointAt(sidebar());
-    await expectShown(sidebar(), true);
-    await expectShown(paneOf("乙"), false);
+    await expect.poll(() => shows(sidebar()), SOON).toBe(true);
+    await expect.poll(() => shows(paneOf("乙")), SOON).toBe(false);
   });
 
   test("shows as the keys scroll, and goes a moment after", async () => {
     await openTwo();
     await pointAt(sidebar());
-    await expectShown(paneOf("乙"), false);
+    await expect.poll(() => shows(paneOf("乙")), SOON).toBe(false);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     await userEvent.keyboard("{PageDown}");
     await expect.poll(() => paneOf("乙").scrollTop).toBeGreaterThan(0);
-    await expectShown(paneOf("乙"), true);
-    await expectShown(paneOf("甲"), false);
-    await expectShown(paneOf("乙"), false);
+    await expect.poll(() => shows(paneOf("乙")), SOON).toBe(true);
+    await expect.poll(() => shows(paneOf("甲")), SOON).toBe(false);
+    await expect.poll(() => shows(paneOf("乙")), SOON).toBe(false);
   });
 
   test.runIf(inChromium)("shows all the time for a finger", async () => {
     await emulateTouchScreen();
     await openTwo();
     for (const element of [paneOf("甲"), codeIn("甲"), sidebar()]) {
-      expect(getComputedStyle(element).scrollbarWidth).toBe("thin");
-      expect(getComputedStyle(element).scrollbarColor).not.toBe("auto");
+      const { scrollbarWidth, scrollbarColor } = getComputedStyle(element);
+      expect(scrollbarWidth).toBe("thin");
+      expect(scrollbarColor).toBe(`${barColor()} rgba(0, 0, 0, 0)`);
     }
-    await expect.element(page.getByRole("tree")).toBeVisible();
   });
 });

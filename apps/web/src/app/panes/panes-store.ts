@@ -10,6 +10,7 @@ import {
   type CanvasLeft,
   close,
   type Entry,
+  evenOut,
   fits,
   hiddenPanes,
   inUse,
@@ -94,6 +95,8 @@ export type Panes = {
   readonly close: (id: NodeId) => void;
   /** Moves the line `line`: what is before it gets `share` of what the two beside it have. */
   readonly moveLine: (line: Line, share: number) => void;
+  /** Makes all panes as wide as each other, those hidden too. */
+  readonly evenOut: () => void;
 };
 
 export type PanesStore = Panes & {
@@ -284,6 +287,7 @@ export const createPanes = (
     close: (id) => change((layout) => close(layout, id)),
     moveLine: (line, share) =>
       change((layout) => resize(layout, line.at, share, room(), snapshot.hidden)),
+    evenOut: () => change(evenOut),
     getSnapshot: () => snapshot,
     subscribe: (onChange) => {
       listeners.add(onChange);

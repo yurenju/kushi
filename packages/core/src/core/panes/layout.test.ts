@@ -11,6 +11,7 @@ import {
   type PaneLayout,
   panesOf,
   pathsChanged,
+  resize,
   show,
   shownIn,
   split,
@@ -53,8 +54,18 @@ const idOf = (layout: PaneLayout, name: string) =>
 const three = () => {
   const one = onePane(note("甲"));
   const two = split(one, idOf(one, "甲"), note("乙"), "row");
-  return evenOut(split(two, idOf(two, "乙"), note("丙"), "row"));
+  return split(two, idOf(two, "乙"), note("丙"), "row");
 };
+
+/** The same with a line moved: 甲 takes a half, 乙 a sixth, 丙 a third. */
+const adjusted = () => {
+  const layout = three();
+  const [before, after] = [idOf(layout, "甲"), idOf(layout, "乙")];
+  const line = { split: layout.root.id, before, after };
+  return resize(layout, line, 0.75, { width: 9000, height: 900 });
+};
+const third = (...names: readonly string[]) => ({ row: names.map((name) => [name, 0.333]) });
+const half = (...names: readonly string[]) => ({ row: names.map((name) => [name, 0.5]) });
 
 describe("a layout of one pane", () => {
   test("shows its one thing, and is in use", () => {
@@ -90,23 +101,37 @@ describe("a layout of one pane", () => {
 });
 
 describe("splitting", () => {
-  test("takes half of the pane split, to its right, and the new one is in use", () => {
+  test("shares all of the room evenly again, wherever it is, and the new one is in use", () => {
     const two = split(onePane(note("甲")), 1, note("乙"), "row");
-    expect(drawn(two.root)).toEqual({
-      row: [
-        ["甲", 0.5],
-        ["乙", 0.5],
-      ],
-    });
+    expect(drawn(two.root)).toEqual(half("甲", "乙"));
     expect(shown(two)).toBe("乙");
-    // From the first again: the second keeps its half.
-    const again = split(two, idOf(two, "甲"), note("丙"), "row");
-    expect(drawn(again.root)).toEqual({
+    const last = split(two, idOf(two, "乙"), note("丙"), "row");
+    expect(drawn(last.root)).toEqual(third("甲", "乙", "丙"));
+    const first = split(two, idOf(two, "甲"), note("丙"), "row");
+    expect(drawn(first.root)).toEqual(third("甲", "丙", "乙"));
+    expect(shown(first)).toBe("丙");
+  });
+
+  test("once a line was moved, takes half of the pane split, and leaves the others", () => {
+    const layout = adjusted();
+    expect(drawn(split(layout, idOf(layout, "甲"), note("丁"), "row").root)).toEqual({
       row: [
         ["甲", 0.25],
-        ["丙", 0.25],
-        ["乙", 0.5],
+        ["丁", 0.25],
+        ["乙", 0.167],
+        ["丙", 0.333],
       ],
+    });
+  });
+
+  test("with a line moved back, to the pixel, is even again", () => {
+    const layout = three();
+    const line = { split: layout.root.id, before: idOf(layout, "甲"), after: idOf(layout, "乙") };
+    // 1040 in three is 346.67 for each, which the line can only be put at 347 for.
+    const back = resize(adjusted(), line, 347 / (1040 * (2 / 3)), { width: 1040, height: 800 });
+    const four = split(back, idOf(back, "甲"), note("丁"), "row");
+    expect(drawn(four.root)).toEqual({
+      row: ["甲", "丁", "乙", "丙"].map((name) => [name, 0.25]),
     });
   });
 
@@ -144,8 +169,23 @@ describe("the pane in use", () => {
 });
 
 describe("closing", () => {
-  test("gives its room to the one on its left, which is then in use", () => {
-    const layout = use(three(), idOf(three(), "乙"));
+  test.each([
+    ["甲", "乙", ["乙", "丙"]],
+    ["乙", "甲", ["甲", "丙"]],
+    ["丙", "乙", ["甲", "乙"]],
+  ])("%s of three as wide leaves two as wide, %s in use", (name, next, left) => {
+    const layout = use(three(), idOf(three(), name));
+    const closed = close(layout, idOf(layout, name));
+    expect(drawn(closed.root)).toEqual(half(...left));
+    expect(shown(closed)).toBe(next);
+    const again = split(closed, inUse(closed).id, note("丁"), "row");
+    expect(panesOf(again).map(({ id }) => shareOf(again, id)?.toFixed(3))).toEqual(
+      Array.from({ length: 3 }, () => "0.333"),
+    );
+  });
+
+  test("once a line was moved, gives its room to the one on its left, which is then in use", () => {
+    const layout = use(adjusted(), idOf(adjusted(), "乙"));
     const closed = close(layout, idOf(layout, "乙"));
     expect(drawn(closed.root)).toEqual({
       row: [
@@ -156,8 +196,8 @@ describe("closing", () => {
     expect(shown(closed)).toBe("甲");
   });
 
-  test("the first gives its room to the one on its right", () => {
-    const layout = use(three(), idOf(three(), "甲"));
+  test("once a line was moved, the first gives its room to the one on its right", () => {
+    const layout = use(adjusted(), idOf(adjusted(), "甲"));
     const closed = close(layout, idOf(layout, "甲"));
     expect(drawn(closed.root)).toEqual({
       row: [
@@ -205,9 +245,9 @@ describe("closing", () => {
     const inner = split(column, idOf(column, "丙"), note("丁"), "row");
     expect(drawn(close(inner, idOf(inner, "乙")).root)).toEqual({
       row: [
-        ["甲", 0.5],
-        ["丙", 0.25],
-        ["丁", 0.25],
+        ["甲", 0.333],
+        ["丙", 0.333],
+        ["丁", 0.333],
       ],
     });
   });
@@ -216,7 +256,10 @@ describe("closing", () => {
 test("evening out makes panes side by side as wide, those above each other counted once", () => {
   const two = split(onePane(note("甲")), 1, note("乙"), "row");
   const four = split(split(two, idOf(two, "甲"), note("丙"), "row"), 1, note("丁"), "column");
-  expect(drawn(evenOut(four).root)).toEqual({
+  const line = { split: four.root.id, before: idOf(four, "丙"), after: idOf(four, "乙") };
+  const moved = resize(four, line, 0.7, { width: 9000, height: 900 });
+  expect(drawn(moved.root)).not.toEqual(drawn(four.root));
+  expect(drawn(evenOut(moved).root)).toEqual({
     row: [
       [
         {

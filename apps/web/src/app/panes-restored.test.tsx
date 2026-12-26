@@ -96,6 +96,19 @@ const openTwo = async (vault = newVault()) => {
 };
 
 describe("at /", () => {
+  test("panes as wide as each other still are, and one more has them so again", async () => {
+    const vault = newVault();
+    await open(vault, "/n/甲.md");
+    await clickBeside(treeRow("乙"));
+    await expect.poll(widths).toEqual([520, 520]);
+    otherWindow();
+    await open(vault);
+    await expect.poll(shown).toEqual(["甲", "「乙」"]);
+    expect(widths()).toEqual([520, 520]);
+    await clickBeside(treeRow("丙"));
+    await expect.poll(widths).toEqual([347, 347, 347]);
+  });
+
   test("Kushi begins with the panes there were: what each shows, their widths, the one in use", async () => {
     const vault = newVault();
     await openTwo(vault);

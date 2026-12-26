@@ -9,9 +9,10 @@ import {
 import { addedTaskOf, descriptionVersion } from "./tasks.ts";
 
 test("an added task kept before tasks had descriptions still answers, at no version", () => {
-  const kept = { id: "a", title: "訂旅館", status: "open", day: null };
+  const kept = { id: "a", title: "訂旅館 #旅行", status: "open", day: null };
   expect(addedTaskOf(JSON.stringify(kept))).toEqual({
     ...kept,
+    tags: ["旅行"],
     description: "",
     version: "",
     parent: null,

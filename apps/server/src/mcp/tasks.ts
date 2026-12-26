@@ -13,6 +13,7 @@ import {
   type TaskQuery,
   type TasksFile,
   taskStorePath,
+  tagOf,
   type TaskStatus,
 } from "@kushi/core/core/tasks/index.ts";
 import { isInDotEntry, type NotePath, parseNotePath } from "@kushi/core/core/vault/index.ts";
@@ -76,6 +77,12 @@ const MAIN_NOTES =
   "with `parent`. A `description` it has all the same was written on another device since: " +
   "update_task with its `folder` again moves that to the main note too.";
 
+/** Said by every tool: where a task's tags are. */
+const TAGS =
+  "A task's tags are written in its `title`, each a `#` and a word after a space, as " +
+  "`#2026-12` in `Fix the bike #2026-12`; only digits, as `#593`, are no tag. There is nothing " +
+  "else to set: to add, change or remove one, change the `title`, and keep the rest of it.";
+
 /** The arguments do not go together, or are not what they should be; `message` says which. */
 class InvalidTaskArguments {
   readonly _tag = "InvalidTaskArguments";
@@ -110,6 +117,7 @@ const momentOf = (
 };
 
 type ListArguments = {
+  readonly tag?: string | undefined;
   readonly status?: readonly TaskStatus[] | undefined;
   readonly parent?: string | undefined;
   readonly day_from?: string | undefined;
@@ -125,6 +133,14 @@ const queryOf = (given: ListArguments): Result<TaskQuery, InvalidTaskArguments> 
     const dayTo = yield* dayOf("day_to", given.day_to);
     const finishedFrom = yield* momentOf("finished_from", given.finished_from);
     const finishedBefore = yield* momentOf("finished_before", given.finished_before);
+    const tag = given.tag === undefined ? undefined : tagOf(given.tag);
+    if (given.tag !== undefined && tag === undefined) {
+      return yield* fail(
+        new InvalidTaskArguments(
+          "`tag` is one tag, as `2026-12` or `#2026-12`: letters, digits, emoji, `-`, `_` and `/`, not only digits.",
+        ),
+      );
+    }
     const { undated } = given;
     if (undated === true && (dayFrom !== undefined || dayTo !== undefined)) {
       return yield* fail(
@@ -146,6 +162,7 @@ const queryOf = (given: ListArguments): Result<TaskQuery, InvalidTaskArguments> 
     return {
       status: given.status ?? usual,
       parent: given.parent,
+      tag,
       dayFrom,
       dayTo,
       undated,
@@ -402,6 +419,7 @@ export const registerTaskTools = (server: McpServer, grant: McpGrant): void => {
         "cancelled ones last, the last finished first. For what is due today with what is " +
         "overdue, pass today as `day_to`; for what was finished today, the start of the " +
         `user's day and of the next as \`finished_from\` and \`finished_before\`. ${DAYS} ` +
+        `${TAGS} \`tags\` are those of each, without the \`#\`; pass one as \`tag\` for the tasks that have it. ` +
         `${DESCRIPTIONS} ${MAIN_NOTES} \`mainNote\` is null when the folder has none, or is gone. \`version\` is what update_task needs to change it. ` +
         `\`total\` is how many tasks fit; when \`truncated\` is true these are not all of them: ${NARROW}`,
       inputSchema: z.object({
@@ -417,6 +435,12 @@ export const registerTaskTools = (server: McpServer, grant: McpGrant): void => {
           .string()
           .optional()
           .describe("Only the subtasks right under the task with this ID, on a day or on none."),
+        tag: z
+          .string()
+          .optional()
+          .describe(
+            "Only tasks with this tag in their title, with its `#` or without, whatever the case: `2026-12`. One tag.",
+          ),
         day_from: z
           .string()
           .optional()
@@ -475,11 +499,11 @@ export const registerTaskTools = (server: McpServer, grant: McpGrant): void => {
       description:
         "Adds one open task to the user's tasks, on a day or on none, or a subtask of the task " +
         "whose ID is `parent`; a subtask has a day of its own, and any number of levels is fine. Gives the task as it is " +
-        `now: tell the user the day it is on. ${DAYS} With \`idempotency_key\`, sending the ` +
+        `now: tell the user the day it is on. ${DAYS} ${TAGS} With \`idempotency_key\`, sending the ` +
         "same again answers as the first time without adding another.",
       inputSchema: z.object({
         vault: VAULT_ID,
-        title: z.string().describe("What is to be done, on one line."),
+        title: z.string().describe("What is to be done, on one line, its tags in it."),
         description: z
           .string()
           .optional()
@@ -529,14 +553,17 @@ export const registerTaskTools = (server: McpServer, grant: McpGrant): void => {
         "folder, the user's place for them is `taskFolders.folder` in `.kushi/settings.json`, if " +
         "it is set (read_file), `/` for the vault's top level; name it after the task. Only the " +
         "description needs the task's `version`; all the rest keeps what the user changes at " +
-        `the same time without it. ${DESCRIPTIONS} ${MAIN_NOTES} ` +
+        `the same time without it. ${TAGS} ${DESCRIPTIONS} ${MAIN_NOTES} ` +
         "Gives the task as it is now: tell the " +
         `user the day it is on. ${DAYS} Tasks are not deleted here: cancel one added by ` +
         "mistake, or have the user delete it in Kushi.",
       inputSchema: z.object({
         vault: VAULT_ID,
         id: z.string().describe("The task's ID, from list_tasks or add_task."),
-        title: z.string().optional().describe("The new title, on one line."),
+        title: z
+          .string()
+          .optional()
+          .describe("The new title, on one line, with the tags it is to have."),
         description: z
           .string()
           .optional()

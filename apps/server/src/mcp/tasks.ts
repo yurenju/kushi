@@ -455,7 +455,8 @@ export const registerTaskTools = (server: McpServer, grant: McpGrant): void => {
         "overdue, pass today as `day_to`; for what was finished today, the start of the " +
         "user's day and of the next as `finished_from` and `finished_before`. A finished task " +
         "has `finishedAt`, when its status changed, and `finishedOn`, the day it was finished on, " +
-        `only when that was given: then it is the one that counts. ${DAYS} ` +
+        `only when that was given: then it is the one that counts. Without either of ` +
+        `those two times, the order of finished tasks goes by their day in UTC. ${DAYS} ` +
         `${TAGS} \`tags\` are those of each, without the \`#\`; pass one as \`tag\` for the tasks that have it. ` +
         `${DESCRIPTIONS} ${MAIN_NOTES} \`mainNote\` is null when the folder has none, or is gone. \`version\` is what update_task needs to change it. ` +
         `\`total\` is how many tasks fit; when \`truncated\` is true these are not all of them: ${NARROW}`,

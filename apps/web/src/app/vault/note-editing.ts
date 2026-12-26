@@ -43,7 +43,7 @@ import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { ComingBackCheck } from "./coming-back.ts";
 import type { TaskQuestions, TasksOfNote } from "../tasks/note-tasks.ts";
 import { asImageRead } from "./image-source.ts";
-import { holdPlace, onPersonActs } from "./hold-place.ts";
+import { holdPlace, onceOnScreen, onPersonActs } from "./hold-place.ts";
 import type { LeftNotes } from "./left-notes.ts";
 import { createLinkOpener } from "./link-opener.ts";
 import { onReachedAgain } from "./note-reads.ts";
@@ -195,25 +195,29 @@ type InPane = {
   readonly inSight: () => InSight;
 };
 
-/** Shows what was `inSight` of the note in `host`, and knows what is from then on, for as long as the page is on screen and after. */
+/** Shows what was `inSight` of the note in `host`, and knows what is from then on, for as long as the page is on screen and after. In a pane (窗格) there is no room for yet, it shows it once there is. */
 const watchSight = (host: HTMLElement, view: EditorView, inSight: InSight | undefined) => {
   const scroller = () => typingAreaAt(host).scroller?.() ?? document.scrollingElement;
   let last: InSight = inSight ?? { place: undefined, scrolled: 0 };
+  const { place, scrolled } = last;
+  /** Not on screen yet since it is to be at a place: until then what is in sight says nothing of the note. */
+  let waits = place !== undefined || scrolled !== 0;
   /** The browser is on its way to another entry, and scrolls the page to where it was at that one. */
   let going = false;
   const look = () => {
-    if (!going && host.checkVisibility()) {
+    if (!going && !waits && host.checkVisibility()) {
       last = { place: view.place(), scrolled: scroller()?.scrollTop ?? 0 };
     }
   };
-  const { place, scrolled } = last;
-  const letGo =
-    place === undefined && scrolled === 0
-      ? undefined
-      : holdPlace(host, () => {
+  const letGo = !waits
+    ? undefined
+    : onceOnScreen(host, () => {
+        waits = false;
+        return holdPlace(host, () => {
           if (place !== undefined) view.showPlace(place);
           else scroller()?.scrollTo({ top: scrolled, behavior: "instant" });
         });
+      });
   const onPopState = () => {
     look();
     going = true;

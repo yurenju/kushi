@@ -4,14 +4,22 @@ import type { NodeId } from "@kushi/core/core/panes/index.ts";
 
 /** The pane the address of an entry is of. */
 const PANE = "kushiPane";
+/** The panes that is one of, as a window keeps them (window-layouts.ts). */
+const LAYOUT = "kushiLayout";
 /** An entry's address was only made to follow the pane in use. */
 const FOLLOWS = "kushiFollows";
 
-export const entryState = (pane: NodeId, follows = false): HistoryState =>
+export const entryState = (pane: NodeId, layout: string, follows = false): HistoryState =>
   Object.assign<HistoryState, object>(
     {},
-    { [PANE]: pane, ...(follows ? { [FOLLOWS]: true } : {}) },
+    { [PANE]: pane, [LAYOUT]: layout, ...(follows ? { [FOLLOWS]: true } : {}) },
   );
+
+/** Which panes the entry is of, as a window named them. */
+export const layoutOf = (state: object): string | undefined => {
+  const layout: unknown = Reflect.get(state, LAYOUT);
+  return typeof layout === "string" ? layout : undefined;
+};
 
 export const paneOf = (state: object): NodeId | undefined => {
   const pane: unknown = Reflect.get(state, PANE);

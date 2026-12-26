@@ -7,8 +7,8 @@ import { useOpening, usePanes } from "./panes.tsx";
 
 /**
  * A link to `item`, on its own address: opens it in the pane (窗格) the link
- * is in, the one in use from outside them; where it is open already; or
- * beside, by a click with Ctrl+Shift (⌘⇧).
+ * is in, the one in use from outside them, whether or not another shows it
+ * too; or beside, by a click with Ctrl+Shift (⌘⇧).
  */
 export const PaneLink = (
   props: Omit<ComponentProps<"a">, "href" | "target"> & { readonly item: PaneItem },

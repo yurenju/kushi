@@ -2,7 +2,7 @@
 // editors stay, with the word being composed, the caret, what is scrolled to
 // and the undo history, and the focus stays with whoever writes.
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { cdp, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { inChromium } from "../editor/view/testing.ts";
@@ -21,18 +21,12 @@ import {
 import { openAppOn } from "./tasks/testing.ts";
 import { runInPalette, showFileTreeIn, unmountApps } from "./testing.tsx";
 import { diary, SETTINGS, settings } from "./today-testing.ts";
+import { commit, compose } from "./typing-testing.ts";
 
 beforeEach(() => showFileTreeIn("筆記庫", "日記本"));
 afterEach(unmountApps);
 
 const undo = "{ControlOrMeta>}z{/ControlOrMeta}";
-const compose = (text: string) =>
-  cdp().send("Input.imeSetComposition", {
-    text,
-    selectionStart: text.length,
-    selectionEnd: text.length,
-  });
-const commit = (text: string) => cdp().send("Input.insertText", { text });
 
 const open = async (files: Readonly<Record<string, string>>, path: string) => {
   const vault = createMemoryVault({ name: "筆記庫", files });

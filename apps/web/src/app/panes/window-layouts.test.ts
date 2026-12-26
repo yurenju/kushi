@@ -1,6 +1,6 @@
 // What two windows on one vault keep of their panes (窗格), both open at once.
 // They share this page's sessionStorage, so only what the device keeps is looked at.
-import { expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   onePane,
   open,
@@ -12,6 +12,8 @@ import {
 } from "@kushi/core/core/panes/index.ts";
 import { createWindowLayouts } from "./window-layouts.ts";
 
+afterEach(() => vi.restoreAllMocks());
+
 const file = (path: string): PaneItem => ({ kind: "file", path });
 const START: PaneItem = { kind: "start" };
 const names = (layout: PaneLayout) =>
@@ -20,10 +22,11 @@ const names = (layout: PaneLayout) =>
     return item.kind === "file" ? item.path : item.kind;
   });
 
-/** A window opened at `address`, the vault's `/` unless told. */
-const openWindow = (address: PaneItem = START) => {
+/** A window opened at `address`, the vault's `/` unless told, at an entry that says it is of the panes `of`. */
+const openWindow = (address: PaneItem = START, of?: string) => {
   const layouts = createWindowLayouts("筆記庫");
-  const { layout } = layouts.start({ address, pane: undefined, entry: undefined });
+  const pane = of === undefined ? undefined : 1;
+  const { layout } = layouts.start({ address, pane, of, entry: undefined });
   return { layouts, layout };
 };
 /** What Kushi begins with, in a window that has kept nothing yet. */
@@ -74,4 +77,61 @@ test("left for another vault's, the panes stay as they were", () => {
   layouts.changed(onePane(START), "k", "person");
   layouts.leaving();
   expect(nextStart()).toEqual(["甲.md", "乙.md"]);
+});
+
+describe("an entry of the history", () => {
+  test("is of the panes this window kept, and has them again, only when it says so", () => {
+    const { layouts } = openWindow();
+    layouts.changed(TWO, "k", "person");
+    const mine = layouts.id();
+    expect(names(openWindow(file("甲.md"), mine).layout)).toEqual(["甲.md", "乙.md"]);
+    // Opened by itself since, and only followed: that is of panes never kept.
+    const alone = openWindow(file("丙.md"));
+    alone.layouts.changed(onePane(file("丙二.md")), "k2", "app");
+    expect(names(openWindow(file("丙二.md"), alone.layouts.id()).layout)).toEqual(["丙二.md"]);
+    // And those kept before are still there to go back to.
+    expect(names(openWindow(file("甲.md"), mine).layout)).toEqual(["甲.md", "乙.md"]);
+    // Changed by the person, they are the window's own from then on.
+    alone.layouts.changed(split(onePane(file("丙二.md")), 1, file("丁.md"), "row"), "k2", "person");
+    expect(names(openWindow(file("丙二.md"), alone.layouts.id()).layout)).toEqual([
+      "丙二.md",
+      "丁.md",
+    ]);
+  });
+});
+
+test("while an address is shown alone, files moved and deleted are so in the window's own panes too", () => {
+  const { layouts } = openWindow();
+  layouts.changed(split(TWO, 1, file("戊.md"), "row"), "k", "person");
+  const mine = layouts.id();
+  const alone = openWindow(file("丙.md"));
+  alone.layouts.moved((path) => (path === "乙.md" ? "乙二.md" : path));
+  alone.layouts.deleted("戊.md");
+  localStorage.clear();
+  expect(names(openWindow(file("甲.md"), mine).layout)).toEqual(["甲.md", "start", "乙二.md"]);
+});
+
+test("paused, they are kept as they were until then: where each pane is on a canvas too", () => {
+  const board = split(onePane(file("板.canvas")), 1, file("板.canvas"), "row");
+  const { layouts } = openWindow();
+  layouts.changed(board, "k", "person");
+  layouts.leftCanvas({ pane: 1, path: "板.canvas", view: { x: 5, y: 6, zoom: 1 } });
+  layouts.pause();
+  const next = openWindow();
+  expect(next.layouts.canvasIn(1, "板.canvas")).toEqual({ x: 5, y: 6, zoom: 1 });
+});
+
+test("with storage full, the last panes there were are those to begin with here, and are kept once it is not", () => {
+  const { layouts } = openWindow();
+  layouts.changed(TWO, "k", "person");
+  const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    // oxlint-disable-next-line kushi/no-throw -- simulates a full quota
+    throw new DOMException("full", "QuotaExceededError");
+  });
+  layouts.changed(open(TWO, 1, file("丙.md")), "k", "person");
+  const again = layouts.start({ address: START, pane: undefined, of: undefined, entry: undefined });
+  expect(names(again.layout)).toEqual(["丙.md", "乙.md"]);
+  full.mockRestore();
+  layouts.changed(open(TWO, 1, file("丙二.md")), "k", "app");
+  expect(nextStart()).toEqual(["丙二.md", "乙.md"]);
 });

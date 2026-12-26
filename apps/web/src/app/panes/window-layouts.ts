@@ -28,11 +28,15 @@ type LoadedAt = {
   readonly address: PaneItem;
   /** The pane it is of, if it is one Kushi made. */
   readonly pane: NodeId | undefined;
+  /** The panes that is one of (`WindowLayouts.id`). */
+  readonly of: string | undefined;
   /** Names it among all entries. */
   readonly entry: string | undefined;
 };
 
 export type WindowLayouts = {
+  /** Names the panes begun with, for the entries made of them: loaded again there, this window has them again, once they were kept. */
+  readonly id: () => string;
   /** The panes to begin with at an entry; what comes of them is kept from then on. */
   readonly start: (at: LoadedAt) => { readonly layout: PaneLayout; readonly isKept: boolean };
   /** The panes became `layout`, at the entry `entry`: by what the person did, or else only the same things under other names. */
@@ -46,7 +50,7 @@ export type WindowLayouts = {
   readonly leftCanvas: (left: CanvasLeft) => void;
   /** The page may be about to go for good. */
   readonly leaving: () => void;
-  /** Keeps nothing until the next `start`: the panes are to be left for another vault's, not by the person's choice. */
+  /** Keeps them as they are, and nothing after until the next `start`: they are to be left for another vault's, or for the same one read from elsewhere, not by the person's choice. */
   readonly pause: () => void;
 };
 
@@ -67,6 +71,7 @@ export const createWindowLayouts = (vaultName: string): WindowLayouts => {
   /** The panes now; undefined before they are there, and while there is nothing to keep of them. */
   let now: PaneLayout | undefined;
   let entry: string | undefined;
+  let id: string = me;
   /** Whether what they are is only what an address opened by itself names. */
   let isAlone = true;
   /** Whose the panes are: this window's once the person changed them here, and until then who left them so. */
@@ -78,7 +83,7 @@ export const createWindowLayouts = (vaultName: string): WindowLayouts => {
   const keep = (isLast = false) => {
     if (now === undefined || isAlone) return;
     const at = Date.now();
-    const text = writeKeptLayout({ layout: now, canvases, by, at, entry });
+    const text = writeKeptLayout({ id, layout: now, canvases, by, at, entry });
     window.write(text);
     // The phone layout begins with its list, and its one pane is nothing for a computer's window to begin with.
     if (inPhoneLayout()) return;
@@ -87,25 +92,30 @@ export const createWindowLayouts = (vaultName: string): WindowLayouts => {
     device.write(text);
     deviceAt = at;
   };
-  /** Changes what the device keeps, whoever's it is. */
-  const inDevice = (change: (kept: KeptLayout) => KeptLayout) => {
-    const kept = read(device);
-    if (kept !== undefined) device.write(writeKeptLayout(change(kept)));
+  /** Changes all that is kept: the device's, whoever's it is, and this window's, which may not be the panes on screen. */
+  const inKept = (change: (kept: KeptLayout) => KeptLayout) => {
+    for (const where of [device, window]) {
+      const kept = read(where);
+      if (kept !== undefined) where.write(writeKeptLayout(change(kept)));
+    }
   };
 
   return {
-    start: ({ address, pane, entry: at }) => {
+    id: () => id,
+    start: ({ address, pane, of, entry: at }) => {
       const own = read(window);
       const { layout, from } = panesToStart({
         address,
         pane,
-        isOwn: pane !== undefined || (at !== undefined && at === own?.entry),
+        isOwn: own !== undefined && (of === own.id || (at !== undefined && at === own.entry)),
         phone: inPhoneLayout(),
         window: own,
         device: read(device),
       });
       now = layout;
       entry = at;
+      // Those of another window are this one's own from here on.
+      id = from !== undefined && from === own ? own.id : me;
       isAlone = from === undefined;
       by = from?.by ?? me;
       deviceAt = from?.at;
@@ -124,11 +134,11 @@ export const createWindowLayouts = (vaultName: string): WindowLayouts => {
     },
     moved: (movedTo) => {
       canvases = canvases.map((left) => ({ ...left, path: movedTo(left.path) }));
-      inDevice((kept) => keptMoved(kept, movedTo));
+      inKept((kept) => keptMoved(kept, movedTo));
     },
     deleted: (path) => {
       canvases = canvases.filter((left) => left.path !== path);
-      inDevice((kept) => keptWithout(kept, path));
+      inKept((kept) => keptWithout(kept, path));
     },
     canvasIn: (pane, path) =>
       canvases.find((left) => left.pane === pane && left.path === path)?.view,
@@ -137,6 +147,7 @@ export const createWindowLayouts = (vaultName: string): WindowLayouts => {
     },
     leaving: () => keep(),
     pause: () => {
+      keep();
       now = undefined;
     },
   };

@@ -27,6 +27,7 @@ const OTHER = split(onePane(file("丙.md")), 1, { kind: "tasks" }, "row");
 const RIGHT = inUse(TWO).id;
 
 const kept = (layout: PaneLayout, more: Partial<KeptLayout> = {}): KeptLayout => ({
+  id: "i1",
   layout,
   canvases: [],
   by: "w1",

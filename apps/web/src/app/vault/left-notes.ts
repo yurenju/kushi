@@ -15,7 +15,7 @@ import {
 } from "@kushi/core/core/note-places/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { createKeptHistories, type KeptHistories } from "@kushi/core/editor/core/index.ts";
-import { keepingFor, readJsonSetting } from "../storage/local-settings.ts";
+import { keepingFor } from "../storage/local-settings.ts";
 
 export type LeftNotes = {
   readonly histories: Pick<KeptHistories, "keep" | "take">;
@@ -34,20 +34,12 @@ const storageKey = (vaultName: string) => `kushi-note-places:${vaultName}`;
 
 export const createLeftNotes = (vaultName: string): LeftNotes => {
   const histories = createKeptHistories();
-  const { write } = keepingFor(vaultName, storageKey(vaultName), "device");
-  /** As last written here, for when nothing can be stored. */
-  let last: NotePlaces = [];
-  /** Read each time: another window may have left notes since. */
-  const places = (): NotePlaces => {
-    const stored = readJsonSetting(storageKey(vaultName));
-    return stored === undefined ? last : parseNotePlaces(stored);
-  };
+  const kept = keepingFor(vaultName, storageKey(vaultName), "device");
+  const places = (): NotePlaces => parseNotePlaces(kept.readJson());
   const update = (next: (places: NotePlaces) => NotePlaces) => {
     const before = places();
     const after = next(before);
-    if (after === before) return;
-    last = after;
-    write(JSON.stringify(after));
+    if (after !== before) kept.write(JSON.stringify(after));
   };
   return {
     histories,

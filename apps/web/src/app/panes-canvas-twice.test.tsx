@@ -1,7 +1,7 @@
 // One canvas (白板) in two panes (窗格): its contents, the steps to undo and
 // its saving are one; the place, the zoom and what is selected each pane's own.
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { cdp, page, userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import { SIZE_LIMITS } from "@kushi/core/sync/index.ts";
@@ -16,7 +16,7 @@ import {
 } from "./canvas-testing.ts";
 import { panesOnScreen } from "./canvas/canvas-on-screen.ts";
 import { canvasSnapshot, inPane, settled, toClient } from "./canvas/snapshot.ts";
-import { clickBeside, panes, shown, treeRow } from "./panes-testing.ts";
+import { forAWhile, clickBeside, panes, shown, treeRow } from "./panes-testing.ts";
 import {
   addressOf,
   comeBack,
@@ -25,7 +25,7 @@ import {
   textsOf,
   unmountApps,
 } from "./testing.tsx";
-import { compose } from "./typing-testing.ts";
+import { commit, compose } from "./typing-testing.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -326,7 +326,6 @@ describe.runIf(inChromium)("with a word being composed in a card of one", () => 
     await expect.poll(() => seenIn(1).writing?.editor.composing).toBe(true);
     return app;
   };
-  const commit = (text: string) => cdp().send("Input.insertText", { text });
   const textOf = (index: number) =>
     at(index).querySelector('[data-card="甲"] .kushi-line')?.textContent;
 
@@ -490,7 +489,7 @@ describe("one canvas in two panes that cannot be saved", () => {
     await expect.poll(notices).toEqual([]);
     clock.advance(60_000);
     // What would be written has had the time to be.
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await forAWhile();
     expect(vault.textOf(BOARD_PATH)).toBeUndefined();
   });
 

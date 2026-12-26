@@ -42,8 +42,10 @@ class NotJson {
  * The setting stored under `key`, parsed as JSON; undefined when there is
  * none, storage is unavailable, or it is not JSON.
  */
-export const readJsonSetting = (key: string, where: Where = "device"): unknown => {
-  const stored = readSetting(key, where);
+export const readJsonSetting = (key: string, where: Where = "device"): unknown =>
+  jsonOf(readSetting(key, where));
+
+const jsonOf = (stored: string | undefined): unknown => {
   if (stored === undefined) return undefined;
   return match(
     tryCatch(
@@ -84,7 +86,7 @@ export const forgottenSince = (vaultName: string, at: number): boolean => {
  * Removes what is kept for each vault, by its name (its recent notes, open
  * folders, where its notes were left…), but for the vaults named in `kept`.
  * Settings of the whole device stay. A window that still has such a vault
- * open keeps nothing more of it (`keepingFor`).
+ * open keeps nothing more of it (`writeOfVault`).
  */
 export const forgetVaults = (kept: readonly string[]): void => {
   writeSetting(FORGOTTEN, JSON.stringify({ at: Date.now(), kept }));
@@ -100,13 +102,9 @@ export const forgetVaults = (kept: readonly string[]): void => {
   }
 };
 
-/** Stores `value` under `key`, or removes the setting when it is undefined. */
-export const writeSetting = (
-  key: string,
-  value: string | undefined,
-  where: Where = "device",
-): void => {
-  tryCatch(
+/** Stores `value` under `key`, or removes the setting when it is undefined. Returns whether it could. */
+const stores = (key: string, value: string | undefined, where: Where): boolean => {
+  const stored = tryCatch(
     () => {
       const storage = storageOf(where);
       if (value === undefined) storage.removeItem(key);
@@ -114,7 +112,15 @@ export const writeSetting = (
     },
     (cause) => new StorageUnavailable(cause),
   );
+  return stored._tag === "Ok";
 };
+
+/** Stores `value` under `key`, or removes the setting when it is undefined. */
+export const writeSetting = (
+  key: string,
+  value: string | undefined,
+  where: Where = "device",
+): void => void stores(key, value, where);
 
 /**
  * Removes from this window what it kept of vaults forgotten since in another
@@ -134,17 +140,40 @@ export const forgetInWindow = (): void => {
   }
 };
 
+/** When each vault was opened here last, by its name, in milliseconds. */
+const openedAt = new Map<string, number>();
+
+/** The vault `vaultName` opens here: what is kept of it from now on is not what was forgotten before. */
+export const vaultOpened = (vaultName: string): void => void openedAt.set(vaultName, Date.now());
+
+/** Whether the vault `vaultName` was forgotten since it was opened here. */
+const isForgotten = (vaultName: string): boolean =>
+  forgottenSince(vaultName, openedAt.get(vaultName) ?? 0);
+
 /**
- * What is kept under `key` of the vault `vaultName`, open from now on, for
- * what is written as the window goes: with the person signed out by then,
- * here or in another window, it would come back.
+ * `writeSetting` for all that is kept of one vault, by its name. A vault
+ * forgotten since it was opened here (`forgetVaults`), the person signed out
+ * in this window or in another, is still on screen for a while: nothing of
+ * it is written then, or it would be back.
+ */
+export const writeOfVault = (vaultName: string, key: string, value: string | undefined): void => {
+  if (value === undefined || !isForgotten(vaultName)) writeSetting(key, value);
+};
+
+/**
+ * What is kept under `key` of the vault `vaultName`, read again each time, as
+ * another window may have written it. As long as what was written last could
+ * not be stored, the quota full say, that is what is read, not the older one
+ * still there.
  */
 export const keepingFor = (vaultName: string, key: string, where: Where) => {
-  const since = Date.now();
+  let notStored: string | undefined;
+  const read = () => notStored ?? readSetting(key, where);
   return {
-    read: () => readSetting(key, where),
+    read,
+    readJson: (): unknown => jsonOf(read()),
     write: (value: string): void => {
-      if (!forgottenSince(vaultName, since)) writeSetting(key, value, where);
+      notStored = !isForgotten(vaultName) && stores(key, value, where) ? undefined : value;
     },
   };
 };

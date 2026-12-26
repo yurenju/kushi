@@ -4,6 +4,7 @@ import { createBrowserHistory } from "@tanstack/react-router";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
+import { parseNotePlaces } from "@kushi/core/core/note-places/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { deleteEntry } from "./delete-testing.ts";
@@ -11,6 +12,8 @@ import {
   clickAtEnd,
   clickBeside,
   editorAt,
+  editorIn,
+  forAWhile,
   lineIn,
   linesIn,
   panes,
@@ -28,6 +31,7 @@ import {
   showOnPhone,
   unmountApps,
 } from "./testing.tsx";
+import { frame, scrollTo } from "./typing-testing.ts";
 
 beforeEach(() => showFileTreeIn("筆記庫"));
 afterEach(unmountApps);
@@ -39,7 +43,6 @@ const vaultOf = (files: Readonly<Record<string, string>> = FILES) =>
   createMemoryVault({ name: "筆記庫", files });
 
 const undo = () => userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
-const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
 
 /** The first line wholly in sight in the pane at `index`, by what it says, and how far below the top bar. */
 const topLine = (index = 0) => {
@@ -64,8 +67,7 @@ const typeAtCaret = async (text: string, index = 0) => {
 /** Puts the caret at the end of line `line` of the note in use, and scrolls on so that it is out of sight. */
 const leaveAt = async (line: number, scrollTop: number) => {
   await clickAtEnd(0, line);
-  pageScroller().scrollTop = scrollTop;
-  await settle();
+  await scrollTo(pageScroller(), scrollTop);
 };
 
 const openRow = async (name: string) => {
@@ -85,7 +87,7 @@ describe("back at a note", () => {
     expect(pageScroller().scrollTop).toBe(0);
     await openRow("甲");
     await expect.poll(() => isAt(then)).toBe(true);
-    await settle();
+    await forAWhile();
     expect(isAt(then)).toBe(true);
     expect(editorAt(0).contains(document.activeElement)).toBe(false);
     await typeAtCaret("X");
@@ -119,7 +121,7 @@ describe("back at a note", () => {
     await expect.element(row("甲")).toBeVisible();
     await userEvent.click(row("甲"));
     await expect.poll(() => isAt(then)).toBe(true);
-    await settle();
+    await forAWhile();
     expect(isAt(then)).toBe(true);
     await typeAtCaret("X");
     expect(linesIn(0)[4]).toBe("第 5 行X");
@@ -155,12 +157,12 @@ describe("back at a note", () => {
     for (let visit = 0; visit < 3; visit += 1) {
       window.history.back();
       await expect.element(row).toBeVisible();
-      await settle();
+      await forAWhile();
       // Kept as it was seen, not as the page moved while it was leaving.
       expect(Object.values(localStorage).join("\n")).toContain(`"scrolled":${scrolled},`);
       await userEvent.click(row);
       await expect.poll(() => isAt(then)).toBe(true);
-      await settle();
+      await forAWhile();
       expect(topLine().says).toBe(then.says);
       expect(topLine().below).toBeCloseTo(then.below, 0);
     }
@@ -201,7 +203,7 @@ describe("back at a note", () => {
     editorAt(0).focus();
     await undo();
     clock.advance(2000);
-    await settle();
+    await forAWhile();
     expect(linesIn(0)).toEqual(["一這裡", "二", "別處"]);
     expect(vault.textOf("甲.md")).toBe("一這裡\n二\n別處");
   });
@@ -248,6 +250,71 @@ describe("Kushi opened again", () => {
     expect(linesIn(0)).toEqual(["短", "的X"]);
   });
 
+  test("with no room for its pane at first, a note is where it was once that shows, whatever was done before", async () => {
+    const vault = vaultOf();
+    const app = await openAppOn(vault, "/n/甲.md");
+    await clickBeside(treeRow("乙"));
+    await expect.poll(shown).toEqual(["甲", "「乙」"]);
+    await leaveAt(4, 1800);
+    const then = topLine();
+    await userEvent.click(editorIn("乙"));
+    await expect.poll(shown).toEqual(["甲", "「乙」"]);
+    /** What is kept of 甲, whichever note was left last. */
+    const kept = () =>
+      parseNotePlaces(JSON.parse(localStorage.getItem("kushi-note-places:筆記庫") ?? "[]")).find(
+        ([path]) => path === "甲.md",
+      )?.[1];
+    const loadAgain = async () => {
+      window.dispatchEvent(new Event("pagehide"));
+      unmountApps();
+      expect(kept()).toMatchObject({ scrolled: 1800, caret: { line: 4 } });
+      const source = fakeVaultSource({ start: { _tag: "Ready", vault } });
+      await renderApp("/", source, { history: app.router.history });
+      await expect.poll(shown).toEqual(["「乙」"]);
+      // 甲's is on the page all the same, behind.
+      await expect.poll(() => document.querySelectorAll(".kushi-line").length).toBe(151);
+      await userEvent.click(editorIn("乙"));
+      await userEvent.keyboard("{ArrowDown}");
+    };
+    await page.viewport(720, 800);
+    await loadAgain();
+    // Left before it was ever seen, it is where it was still.
+    await loadAgain();
+    await userEvent.click(page.getByRole("button", { name: "另外 1 格" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "甲" }));
+    await expect.poll(shown).toEqual(["「甲」"]);
+    await expect.poll(() => isAt(then)).toBe(true);
+    await forAWhile();
+    expect(isAt(then)).toBe(true);
+    await typeAtCaret("X");
+    expect(linesIn(0)[4]).toBe("第 5 行X");
+  });
+
+  test("with storage full since, a note is where it was left last, not where it was kept", async () => {
+    const vault = vaultOf();
+    await openAppOn(vault, "/n/甲.md");
+    await leaveAt(4, 900);
+    await openRow("乙");
+    const stored = localStorage.getItem("kushi-note-places:筆記庫");
+    expect(stored).toContain('"scrolled":900,');
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      // oxlint-disable-next-line kushi/no-throw -- simulates a full quota
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    onTestFinished(() => full.mockRestore());
+    await openRow("甲");
+    await leaveAt(4, 1800);
+    const then = topLine();
+    await openRow("乙");
+    await openRow("甲");
+    await expect.poll(() => isAt(then)).toBe(true);
+    expect(localStorage.getItem("kushi-note-places:筆記庫")).toBe(stored);
+    // Room again: what is kept next is the latest.
+    full.mockRestore();
+    await openRow("乙");
+    expect(localStorage.getItem("kushi-note-places:筆記庫")).toContain('"scrolled":1800,');
+  });
+
   test("with storage refused, notes open as they always did", async () => {
     const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       // oxlint-disable-next-line kushi/no-throw -- simulates blocked site data
@@ -275,8 +342,7 @@ describe("a note renamed or deleted since", () => {
     await openAppOn(vault, "/n/甲.md");
     await clickAtEnd(0, 4);
     await userEvent.keyboard("一");
-    pageScroller().scrollTop = 1800;
-    await settle();
+    await scrollTo(pageScroller(), 1800);
     const then = topLine();
     await openRow("乙");
     await renameRow("甲", "甲二.md");
@@ -292,8 +358,7 @@ describe("a note renamed or deleted since", () => {
     await openAppOn(vault, "/n/甲.md");
     await clickAtEnd(0, 4);
     await userEvent.keyboard("一");
-    pageScroller().scrollTop = 1800;
-    await settle();
+    await scrollTo(pageScroller(), 1800);
     const text = linesIn(0).join("\n");
     await openRow("乙");
     await deleteEntry("甲");
@@ -315,10 +380,10 @@ describe("a note in two panes", () => {
     await splitRight();
     const [left, right] = panes();
     if (left === undefined || right === undefined) return panic("no two panes");
-    left.scrollTop = 900;
-    right.scrollTop = 1800;
+    await scrollTo(left, 900);
+    await scrollTo(right, 1800);
     await clickAtEnd(1, 75);
-    await settle();
+    await frame();
     const then = topLine(1);
     window.dispatchEvent(new Event("pagehide"));
     unmountApps();
@@ -334,10 +399,10 @@ describe("a note in two panes", () => {
     await splitRight();
     const [left, right] = panes();
     if (left === undefined || right === undefined) return panic("no two panes");
-    left.scrollTop = 900;
-    right.scrollTop = 1800;
+    await scrollTo(left, 900);
+    await scrollTo(right, 1800);
     await clickAtEnd(1, 75);
-    await settle();
+    await frame();
     const then = topLine(1);
     await userEvent.click(page.getByRole("button", { name: "關閉這一格" }).first());
     await expect.poll(shown).toEqual(["「甲」"]);

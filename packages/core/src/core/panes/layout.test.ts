@@ -4,13 +4,13 @@ import {
   evenOut,
   inUse,
   type LayoutNode,
+  type NodeId,
   onePane,
   open,
   type PaneItem,
   type PaneLayout,
   panesOf,
   pathsChanged,
-  shareOf,
   show,
   shownIn,
   split,
@@ -31,6 +31,20 @@ const drawn = (node: LayoutNode): unknown =>
       };
 const named = (item: PaneItem) => (item.kind === "file" ? item.path.replace(".md", "") : item.kind);
 const shown = (layout: PaneLayout) => named(shownIn(inUse(layout)));
+
+/** How much of the whole the pane or the split `id` takes, in both directions together. */
+const shareOf = ({ root }: PaneLayout, id: NodeId): number | undefined => {
+  const within = (node: LayoutNode): number | undefined => {
+    if (node.id === id) return 1;
+    if (node.kind === "pane") return undefined;
+    for (const part of node.parts) {
+      const share = within(part.node);
+      if (share !== undefined) return share * part.share;
+    }
+    return undefined;
+  };
+  return within(root);
+};
 
 const idOf = (layout: PaneLayout, name: string) =>
   panesOf(layout).find((pane) => named(shownIn(pane)) === name)?.id ?? -1;

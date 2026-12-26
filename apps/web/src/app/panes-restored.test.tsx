@@ -9,6 +9,7 @@ import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { deleteEntry } from "./delete-testing.ts";
 import {
   clickBeside,
+  editorAt,
   editorIn,
   linesIn,
   panes,
@@ -29,6 +30,8 @@ import {
   showOnPhone,
   unmountApps,
 } from "./testing.tsx";
+import { SETTINGS, settings } from "./today-testing.ts";
+import { frame } from "./typing-testing.ts";
 
 beforeEach(() => showFileTreeIn("筆記庫", "另一個"));
 afterEach(() => {
@@ -42,7 +45,11 @@ const newVault = (name = "筆記庫") => createMemoryVault({ name, files: FILES 
 const open = async (vault: MemoryVault, path = "/", history?: RouterHistory) => {
   const source = fakeVaultSource({ start: { _tag: "Ready", vault } });
   const clock = createManualClock(new Date(2026, 11, 23, 9, 0));
-  return renderApp(path, source, { clock, ...(history === undefined ? {} : { history }) });
+  const app = await renderApp(path, source, {
+    clock,
+    ...(history === undefined ? {} : { history }),
+  });
+  return { ...app, clock };
 };
 
 /** The window is closed, or loaded again: only what it kept is left of it. */
@@ -191,6 +198,21 @@ describe("a window loaded again", () => {
     await expect.poll(shown).toEqual(["「丙」", "乙"]);
   });
 
+  test("in which another pane was used after one opened something, back and forward go over that", async () => {
+    const vault = newVault();
+    const app = await openTwo(vault);
+    await click("丙");
+    await expect.poll(shown).toEqual(["「丙」", "乙"]);
+    await userEvent.click(editorIn("乙"));
+    await expect.poll(() => addressOf(app.router)).toBe("/n/乙.md");
+    const { router } = await reload(vault, app);
+    await expect.poll(shown).toEqual(["丙", "「乙」"]);
+    router.history.back();
+    await expect.poll(shown).toEqual(["「甲」", "乙"]);
+    router.history.forward();
+    await expect.poll(shown).toEqual(["「丙」", "乙"]);
+  });
+
   test("at an address other than what was kept, that is in the pane it is of", async () => {
     const vault = newVault();
     const app = await openTwo(vault);
@@ -242,16 +264,49 @@ describe("an address opened by itself", () => {
     await expect.poll(shown).toEqual(["丙", "「丁」"]);
   });
 
-  test("in a window that had its own panes, back leads to those", async () => {
+  test("renamed, it is still alone as the window is loaded again", async () => {
+    const vault = newVault();
+    await openTwo(vault);
+    leave();
+    const direct = await open(vault, "/n/丙.md");
+    await renameRow("丙", "丙二.md");
+    await expect.poll(shown).toEqual(["「丙二」"]);
+    await expect.poll(() => addressOf(direct.router)).toBe("/n/丙二.md");
+    await reload(vault, direct);
+    await expect.poll(() => linesIn(0)).toEqual(["丙文"]);
+    expect(shown()).toEqual(["「丙二」"]);
+  });
+
+  test("a day, its note by now, is still alone as the window is loaded again", async () => {
+    const vault = newVault();
+    vault.writeOutside(SETTINGS, settings());
+    vault.writeOutside("日記/2026-12-22.md", "昨天的");
+    await openTwo(vault);
+    leave();
+    const direct = await open(vault, "/day/2026-12-23");
+    await expect.poll(() => linesIn(0)).toEqual([""]);
+    await userEvent.click(editorAt(0));
+    await userEvent.keyboard("寫");
+    direct.clock.advance(1000);
+    await expect.poll(() => addressOf(direct.router)).toMatch(/^\/n\/.*2026-12-23\.md$/u);
+    await reload(vault, direct);
+    await expect.poll(() => linesIn(0)).toEqual(["寫"]);
+    expect(shown()).toEqual(["「2026-12-23」"]);
+  });
+
+  test("in a window that had its own panes, back leads to those, files renamed meanwhile where they are now", async () => {
     const vault = newVault();
     const app = await openTwo(vault);
     const { history } = app.router;
     leave();
     await open(vault, "/n/丙.md");
     await expect.poll(shown).toEqual(["「丙」"]);
+    await renameRow("乙", "乙二.md");
+    await expect.element(treeRow("乙二")).toBeVisible();
     leave();
     await open(vault, "/", history);
-    await expect.poll(shown).toEqual(["「甲」", "乙"]);
+    await expect.poll(shown).toEqual(["「甲」", "乙二"]);
+    await expect.poll(() => linesIn(1)).toEqual(["乙文"]);
   });
 });
 
@@ -362,7 +417,7 @@ describe("starting", () => {
     gates.hold("readNote");
     const opened = open(counted);
     await expect.poll(() => gates.held("readNote")).toBeGreaterThan(0);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await frame();
     expect(new Set(read.filter((path) => path in FILES))).toEqual(new Set(["甲.md"]));
     gates.release("readNote");
     await opened;
@@ -378,7 +433,12 @@ describe("starting", () => {
       ...vault,
       readNote: (path) => (path === "甲.md" ? new Promise(() => undefined) : vault.readNote(path)),
     };
-    await open(slow);
-    await expect.poll(() => linesIn(1), { timeout: 3000 }).toEqual(["乙文"]);
+    const { clock } = await open(slow);
+    await expect.poll(shown).toEqual(["「甲」", "乙"]);
+    clock.advance(999);
+    await frame();
+    expect(linesIn(1)).toEqual([]);
+    clock.advance(1);
+    await expect.poll(() => linesIn(1)).toEqual(["乙文"]);
   });
 });

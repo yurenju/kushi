@@ -59,6 +59,6 @@ export const sameItem = (a: PaneItem, b: PaneItem): boolean =>
   a === b ||
   (a.kind === b.kind && nameOfItem(a) === nameOfItem(b) && sameParams(a.params, b.params));
 
-/** Whether 向右分割 can have `item` in a second pane: not what is on the way to something, a folder's address say. */
-export const mayBeTwice = ({ kind }: PaneItem): boolean =>
+/** Whether 向右分割 is offered on it: not what is on the way to something, a folder's address say. */
+export const canSplitRight = ({ kind }: PaneItem): boolean =>
   kind !== "folder" && kind !== "start" && kind !== "notFound";

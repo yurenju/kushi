@@ -95,12 +95,17 @@ export const renameRow = async (from: string, to: string) => {
   await userEvent.keyboard("{Enter}");
 };
 
+/** Waits for what must not come, where nothing tells that it would have by now. */
+export const forAWhile = () => new Promise((resolve) => setTimeout(resolve, 60));
+
 /** `vault`, its reads, writes and moves of notes held, from `hold` on, until `release`. */
 export const withGates = (vault: MemoryVault) => {
   type Gated = "readNote" | "writeNote" | "moveFile";
   const gates = new Map<Gated, PromiseWithResolvers<void>>();
   const waiting: Gated[] = [];
+  const all: Gated[] = [];
   const pass = async (what: Gated) => {
+    all.push(what);
     const gate = gates.get(what);
     if (gate === undefined) return;
     waiting.push(what);
@@ -126,6 +131,8 @@ export const withGates = (vault: MemoryVault) => {
     hold: (what: Gated) => void gates.set(what, Promise.withResolvers()),
     /** How many of them were held so far. */
     held: (what: Gated) => waiting.filter((each) => each === what).length,
+    /** How many there were so far, held or not. */
+    asked: (what: Gated) => all.filter((each) => each === what).length,
     release: (what: Gated) => {
       gates.get(what)?.resolve();
       gates.delete(what);

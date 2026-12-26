@@ -25,7 +25,6 @@ export {
   panesOf,
   type Part,
   pathsChanged,
-  shareOf,
   show,
   shownIn,
   split,
@@ -33,7 +32,7 @@ export {
   use,
 } from "./layout.ts";
 export { parseLayout, UnreadableLayout, writeLayout } from "./layout-file.ts";
-export { type ItemParams, mayBeTwice, type PaneItem, sameItem } from "./pane-item.ts";
+export { type ItemParams, canSplitRight, type PaneItem, sameItem } from "./pane-item.ts";
 export {
   type Boundary,
   fits,

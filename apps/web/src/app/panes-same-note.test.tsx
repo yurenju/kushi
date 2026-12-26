@@ -2,7 +2,7 @@
 // saving, a caret, folds and scrolling of each pane's own (NoteText in
 // docs/design-system.md).
 import { afterEach, describe, expect, test } from "vitest";
-import { cdp, page, userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { inChromium } from "../editor/view/testing.ts";
@@ -18,6 +18,7 @@ import {
   shown,
   splitRight,
   treeRow,
+  withGates,
 } from "./panes-testing.ts";
 import { moveTheMouse } from "./today-testing.ts";
 import { clickLineBox, openAppOn } from "./tasks/testing.ts";
@@ -33,6 +34,7 @@ import {
   textsOf,
   unmountApps,
 } from "./testing.tsx";
+import { commit, compose, frame } from "./typing-testing.ts";
 
 afterEach(() => {
   unmountApps();
@@ -46,23 +48,16 @@ const closeButton = (index: number) =>
   panes()[index]?.querySelector('[aria-label="關閉這一格"]') ?? panic(`no ✕ in pane ${index}`);
 const undo = "{ControlOrMeta>}z{/ControlOrMeta}";
 const redo = "{ControlOrMeta>}{Shift>}z{/Shift}{/ControlOrMeta}";
-const compose = (text: string) =>
-  cdp().send("Input.imeSetComposition", {
-    text,
-    selectionStart: text.length,
-    selectionEnd: text.length,
-  });
-const commit = (text: string) => cdp().send("Input.insertText", { text });
-/** Waits for what must not come: a write, a notice. */
-const forAWhile = () => new Promise((resolve) => setTimeout(resolve, 60));
 
 /** Opens a note of `text` in two panes, the right one in use; `甲.md` unless told otherwise. */
 const openTwice = async (text: string, files: Readonly<Record<string, string>> = {}) => {
   showFileTreeIn("筆記庫");
-  const app = await openAppOn(vaultWith({ "甲.md": text, ...files }), "/n/甲.md");
+  const vault = vaultWith({ "甲.md": text, ...files });
+  const gates = withGates(vault);
+  const app = await openAppOn(gates.gated, "/n/甲.md");
   await expect.poll(() => linesIn(0).length > 0).toBe(true);
   await splitRight();
-  return app;
+  return { ...app, ...gates, vault };
 };
 
 const LONG = Array.from({ length: 80 }, (_, line) => `第 ${line} 段，寫了一些字。`).join("\n");
@@ -129,16 +124,17 @@ describe("typing in one", () => {
   test("and in the other by turns, saving meanwhile, is one note: no copy of it is made", async () => {
     const { vault, clock } = await openTwice("左\n右");
     const written = ["左", "右"];
+    const saved = () => expect.poll(() => vault.textOf("甲.md")).toBe(written.join("\n"));
     for (const [index, typed] of ["一", "二", "三", "四", "五", "六"].entries()) {
       const pane = index % 2;
       await clickAtEnd(pane, pane);
       await userEvent.keyboard(typed);
       written[pane] += typed;
       clock.advance(1000);
-      if (index % 3 === 0) await forAWhile();
+      if (index % 3 === 0) await saved();
     }
     clock.advance(2000);
-    await expect.poll(() => vault.textOf("甲.md")).toBe(written.join("\n"));
+    await saved();
     expect(linesIn(0)).toEqual(written);
     expect(linesIn(1)).toEqual(written);
     const listed = await vault.listTree();
@@ -202,12 +198,16 @@ describe.runIf(inChromium)("composing in one", () => {
   });
 
   test("is not broken off by a version made outside, which waits until it ends", async () => {
-    const { vault, clock } = await openTwice("我想\n下一行");
+    const { vault, clock, hold, held, release, asked } = await openTwice("我想\n下一行");
     await clickAtEnd(1, 0);
     await compose("ㄓㄨˋ");
     vault.writeOutside("甲.md", "我想\n別處改的");
+    hold("readNote");
     window.dispatchEvent(new Event("focus"));
-    await forAWhile();
+    await expect.poll(() => held("readNote")).toBeGreaterThan(0);
+    release("readNote");
+    // Read by now, and nothing made of it.
+    await frame();
     expect(linesIn(1)).toEqual(["我想ㄓㄨˋ", "下一行"]);
     expect(linesIn(0)).toEqual(["我想", "下一行"]);
     // Given up, nothing was typed: both have the version made outside.
@@ -215,7 +215,8 @@ describe.runIf(inChromium)("composing in one", () => {
     await expect.poll(() => linesIn(1)).toEqual(["我想", "別處改的"]);
     expect(linesIn(0)).toEqual(["我想", "別處改的"]);
     clock.advance(2000);
-    await forAWhile();
+    await frame();
+    expect(asked("writeNote")).toBe(0);
     expect(vault.textOf("甲.md")).toBe("我想\n別處改的");
     expect(notices()).toEqual([]);
   });
@@ -283,7 +284,7 @@ describe("what comes from outside is the same in both, said once", () => {
   });
 
   test("a file gone: 存回原處 has both go on, 關閉 empties both", async () => {
-    const { vault, clock } = await openTwice("字");
+    const { vault, clock, asked } = await openTwice("字");
     const goneMeanwhile = async (typed: string) => {
       vault.deleteOutside("甲.md");
       await clickAtEnd(0, 0);
@@ -306,21 +307,24 @@ describe("what comes from outside is the same in both, said once", () => {
     await userEvent.click(page.getByRole("button", { name: "關閉", exact: true }));
     await expect.poll(() => document.querySelectorAll(".kushi-editor-text").length).toBe(0);
     expect(panes()).toHaveLength(3);
+    const written = asked("writeNote");
     clock.advance(5000);
-    await forAWhile();
+    await frame();
+    expect(asked("writeNote")).toBe(written);
     expect(vault.textOf("甲.md")).toBeUndefined();
   });
 });
 
 test("closing one leaves the other as it was; the note is left, and written, with the last", async () => {
-  const { vault, clock } = await openTwice("字", { "乙.md": "乙的字" });
+  const { vault, clock, asked } = await openTwice("字", { "乙.md": "乙的字" });
   await clickAtEnd(1, 0);
   await userEvent.keyboard("右");
   await moveTheMouse();
   await userEvent.click(closeButton(1));
   await expect.poll(shown).toEqual(["「甲」"]);
-  await forAWhile();
+  await frame();
   // Not left yet: it is saved as any note typed in.
+  expect(asked("writeNote")).toBe(0);
   expect(vault.textOf("甲.md")).toBe("字");
   await clickAtEnd(0, 0);
   await userEvent.keyboard("左");
@@ -369,15 +373,17 @@ test("renamed from one, both go on at the new name, and links to it elsewhere fo
 });
 
 test("deleted, it is gone from both", async () => {
-  const { vault, clock } = await openTwice("字");
+  const { vault, clock, asked } = await openTwice("字");
   await clickAtEnd(0, 0);
   await userEvent.keyboard("左");
   await runInPalette("刪除");
   await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "刪除" }));
   await expect.poll(() => document.querySelectorAll(".kushi-editor-text").length).toBe(0);
   expect(panes()).toHaveLength(2);
+  const written = asked("writeNote");
   clock.advance(5000);
-  await forAWhile();
+  await frame();
+  expect(asked("writeNote")).toBe(written);
   expect(vault.textOf("甲.md")).toBeUndefined();
 });
 

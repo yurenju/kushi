@@ -29,6 +29,8 @@ export type CanvasLeft = { readonly pane: NodeId; readonly path: string; readonl
 export const CANVASES_LIMIT = 100;
 
 export type KeptLayout = {
+  /** Names the panes as one window has them, from its first change on: what its entries of the history are of. */
+  readonly id: string;
   readonly layout: PaneLayout;
   /** The one moved in last first; none of a pane no longer there. */
   readonly canvases: readonly CanvasLeft[];
@@ -48,9 +50,10 @@ const canvasesIn = (layout: PaneLayout, canvases: readonly CanvasLeft[]): readon
   return kept.length === canvases.length ? canvases : kept;
 };
 
-export const writeKeptLayout = ({ layout, canvases, by, at, entry }: KeptLayout): string =>
+export const writeKeptLayout = ({ id, layout, canvases, by, at, entry }: KeptLayout): string =>
   JSON.stringify({
     version: VERSION,
+    id,
     layout: writeLayout(layout),
     canvases: canvasesIn(layout, canvases),
     by,
@@ -78,10 +81,12 @@ export const parseKeptLayout = (text: string): KeptLayout | undefined => {
   if (value._tag === "Err" || !isRecord(value.value) || value.value["version"] !== VERSION) {
     return undefined;
   }
-  const { layout: written, canvases, by, at, entry } = value.value;
+  const { id, layout: written, canvases, by, at, entry } = value.value;
   const layout = typeof written === "string" ? parseLayout(written) : undefined;
   if (layout?._tag !== "Ok" || typeof by !== "string" || typeof at !== "number") return undefined;
+  if (typeof id !== "string") return undefined;
   return {
+    id,
     layout: layout.value,
     canvases: canvasesIn(
       layout.value,

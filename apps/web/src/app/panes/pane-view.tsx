@@ -161,9 +161,10 @@ export const PaneView = (props: {
             {findCard !== undefined && <FindCardButton onFind={findCard} />}
             {file !== undefined && isNote(file) && <NoteMenu note={file} actions={actions} />}
             {file !== undefined && isCanvas(file) && <CanvasMenu canvas={file} actions={actions} />}
-            {(item.kind === "tasks" || item.kind === "settings" || item.kind === "activity") && (
-              <PageMenu actions={actions} />
-            )}
+            {(item.kind === "day" ||
+              item.kind === "tasks" ||
+              item.kind === "settings" ||
+              item.kind === "activity") && <PageMenu actions={actions} />}
             {props.onClose !== undefined && (
               <button
                 type="button"

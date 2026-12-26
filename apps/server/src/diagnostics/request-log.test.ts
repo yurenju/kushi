@@ -411,6 +411,7 @@ describe("privacy", () => {
     await send("GET", apiPaths.list(id));
     await send("GET", apiPaths.changes(id, QUERY));
     await (await send("POST", apiPaths.notes(id), json({ paths: [path] }))).text();
+    await send("POST", apiPaths.links(id), json({ paths: [path] }));
     await send(
       "POST",
       apiPaths.reports(id),

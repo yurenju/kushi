@@ -17,6 +17,7 @@ import type {
   NotePath,
   Vault,
   VaultAccessFailed,
+  VaultFile,
 } from "../core/vault/index.ts";
 
 /** Why a move done by the server failed. */
@@ -94,6 +95,19 @@ export type ExtendedCapabilities = {
    * held at an older version is given as it is.
    */
   readonly readMany: (paths: readonly NotePath[]) => AsyncResult<BatchRead, VaultAccessFailed>;
+  /**
+   * Which of `notes`, as the vault last listed them, may link to any of the
+   * files at `targets`, from the server's link index (連結索引), no note
+   * read: those with a link of the name of one of them, and those changed
+   * here that the server does not have yet. The text of each tells whether
+   * it does link there. VaultAccessFailed: the server cannot tell now, is
+   * too old to, or tells of a note not listed here yet, which may be one of
+   * `notes` renamed on another device.
+   */
+  readonly mayLinkTo: (
+    targets: readonly NotePath[],
+    notes: readonly VaultFile[],
+  ) => AsyncResult<readonly NotePath[], VaultAccessFailed>;
   /**
    * The thumbnail (縮圖) of the image at `path`, made by the server (see
    * `ServerVault.thumbnail`). NoThumbnail: that content never has one, or,

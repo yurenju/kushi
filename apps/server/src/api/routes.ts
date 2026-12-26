@@ -61,12 +61,13 @@ const speaksOurVersion = (request: Request): boolean => {
 };
 
 const VAULT_ROUTE =
-  /^\/api\/vaults\/([^/]+)\/(list|changes|search|files|thumbnail|folders|live|move|notes|history|version|trash|append|activity|reports|path-key|diagnostics)$/;
+  /^\/api\/vaults\/([^/]+)\/(list|changes|search|files|thumbnail|folders|live|move|notes|links|history|version|trash|append|activity|reports|path-key|diagnostics)$/;
 
 /**
  * What a request needs: reading, appending, or changing something. A ticket
  * for a live connection only lets the client follow the changes, and a batch
- * read is POSTed but only reads: both are reading. Reports (回報) tell what
+ * read, or asking what links to files, is POSTed but only reads: all are
+ * reading. Reports (回報) tell what
  * happened on a device that syncs, which a device that only reads does too;
  * so do the events of the Diagnostic Log (診斷紀錄).
  */
@@ -75,6 +76,7 @@ const abilityFor = (method: string, resource: string): Ability =>
   method === "HEAD" ||
   resource === "live" ||
   resource === "notes" ||
+  resource === "links" ||
   resource === "reports" ||
   resource === "diagnostics"
     ? "read"
@@ -232,6 +234,23 @@ class Api {
     return parsed._tag === "Ok" && inReach(this.credential.reach, vaultId, parsed.value);
   }
 
+  /** The `paths` in the body of `request`, or why they are not taken; `what` is what needs them. */
+  private async pathsIn(request: Request, what: string): Promise<NotePath[] | Response> {
+    const body = await fromPromise(
+      () => request.json<unknown>(),
+      () => undefined,
+    );
+    const raw = body._tag === "Ok" && isRecord(body.value) ? body.value["paths"] : undefined;
+    if (!Array.isArray(raw)) return badRequest(`${what} needs \`paths\`, an array.`);
+    const paths: NotePath[] = [];
+    for (const each of raw) {
+      const parsed = parseNotePath(typeof each === "string" ? each : "");
+      if (parsed._tag === "Err") return badRequest("Every one of `paths` is a path in a vault.");
+      paths.push(parsed.value);
+    }
+    return paths;
+  }
+
   /**
    * A batch read (批次讀取): the notes among the paths in the body, one JSON
    * line each, streamed while the vault reads them page by page.
@@ -240,18 +259,8 @@ class Api {
     request: Request,
     vault: DurableObjectStub<VaultObject>,
   ): Promise<Response> {
-    const body = await fromPromise(
-      () => request.json<unknown>(),
-      () => undefined,
-    );
-    const raw = body._tag === "Ok" && isRecord(body.value) ? body.value["paths"] : undefined;
-    if (!Array.isArray(raw)) return badRequest("A batch read needs `paths`, an array.");
-    const paths: NotePath[] = [];
-    for (const each of raw) {
-      const parsed = parseNotePath(typeof each === "string" ? each : "");
-      if (parsed._tag === "Err") return badRequest("Every one of `paths` is a path in a vault.");
-      paths.push(parsed.value);
-    }
+    const paths = await this.pathsIn(request, "A batch read");
+    if (paths instanceof Response) return paths;
     const encoder = new TextEncoder();
     let next = 0;
     const stream = new ReadableStream<Uint8Array>({
@@ -377,6 +386,12 @@ class Api {
     }
 
     if (route === "POST notes") return this.readNotes(request, vault);
+    if (route === "POST links") {
+      const paths = await this.pathsIn(request, "Asking what links to files");
+      if (paths instanceof Response) return paths;
+      const notes = await vault.mayLinkTo(paths);
+      return reply(200, { notes: notes.filter((path) => this.reaches(vaultId, path)) });
+    }
     if (route === "POST move") return this.move(request, vault);
     if (route === "POST reports") return this.report(request, vaultId, vault);
     if (route === "GET trash") return reply(200, { files: await vault.trash() });

@@ -36,6 +36,7 @@ import {
 import {
   appendToSection,
   type Heading,
+  linkNameOf,
   type MovePlan,
   type NoteToCheck,
   rewriteLinks,
@@ -653,8 +654,19 @@ export class VaultObject extends DurableObject {
    * file that moves. Notes not in UTF-8 have no text here and are left out.
    */
   private notesToCheck(plan: MovePlan): NoteToCheck[] {
-    const names = [...namesAMoveChanges(plan)];
-    const paths = new Set<string>(notesMovedBy(plan));
+    const paths = new Set<string>([
+      ...notesMovedBy(plan),
+      ...this.notesNaming([...namesAMoveChanges(plan)]),
+    ]);
+    return [...paths].flatMap((path) => {
+      const text = this.row(path)?.text;
+      return text === null || text === undefined ? [] : [{ path: storedPath(path), text }];
+    });
+  }
+
+  /** The notes the link index has a link of with one of `names` (`linkNameOf`). */
+  private notesNaming(names: readonly string[]): Set<string> {
+    const paths = new Set<string>();
     // A query binds at most 100 values.
     for (let start = 0; start < names.length; start += 90) {
       const some = names.slice(start, start + 90);
@@ -666,10 +678,12 @@ export class VaultObject extends DurableObject {
         .toArray();
       for (const row of rows) paths.add(row.source);
     }
-    return [...paths].flatMap((path) => {
-      const text = this.row(path)?.text;
-      return text === null || text === undefined ? [] : [{ path: storedPath(path), text }];
-    });
+    return paths;
+  }
+
+  /** The notes that may link to any of the files at `paths` (`ServerVault.mayLinkTo`). */
+  mayLinkTo(paths: readonly NotePath[]): NotePath[] {
+    return [...this.notesNaming([...new Set(paths.map(linkNameOf))])].map(storedPath);
   }
 
   /**

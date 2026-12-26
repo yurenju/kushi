@@ -52,6 +52,7 @@ import {
 } from "@kushi/core/lib/result/index.ts";
 import { sha256Hex } from "@kushi/core/lib/sha256/index.ts";
 import { decodeUtf8, encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
+import type { ExtendedCapabilities } from "@kushi/core/sync/capabilities.ts";
 import { linkNamesIn, type MovePlan, rewriteLinks } from "@kushi/core/editor/core/index.ts";
 import {
   type Changes,
@@ -103,7 +104,13 @@ import {
   openFileSystemLocalFolder,
 } from "./file-system-local-folder.ts";
 import { fileSystemVault, unchangedSince, versionAt } from "./file-system-vault.ts";
-import { type DeviceSetting, type EntryInTree, Offline, treeOf } from "./kushi-server-vault.ts";
+import {
+  BehindServer,
+  type DeviceSetting,
+  type EntryInTree,
+  Offline,
+  treeOf,
+} from "./kushi-server-vault.ts";
 import { reportQueue } from "./report-queue.ts";
 import { readHashCache, readSyncState, writeSyncState } from "./local-copy-folder.ts";
 import {
@@ -1300,6 +1307,46 @@ export const localCopyAdapter = (
       : changed(path, await files.writeNote(path, redone, version));
   };
 
+  /**
+   * A note is as the server has it when it is listed at the version the last
+   * sync left, by the hash cache, and Kushi did not change it since. Any
+   * other may have links the server's index does not.
+   */
+  const mayLinkTo: ExtendedCapabilities["mayLinkTo"] = async (targets, notes) => {
+    await recalled;
+    if (!online || downloading || stopped) return err(new VaultAccessFailed(new Offline()));
+    // As they are before the server is asked: what is sent meanwhile may miss its answer.
+    const { base, hashes } = lastSync;
+    const unsent = new Set([...dirty.keys()].map(nfc));
+    const asSynced = ({ path, version }: VaultFile): boolean => {
+      const here = nfc(path);
+      const hashed = hashes.get(here);
+      return (
+        !unsent.has(here) &&
+        hashed !== undefined &&
+        hashed.hash === base.files[here] &&
+        versionAt(hashed.modified, hashed.size).token === version?.token
+      );
+    };
+    const unlikeServer = new Set(notes.filter((note) => !asSynced(note)).map(({ path }) => path));
+    const named = await server.mayLinkTo(targets);
+    if (named._tag === "Err") return err(new VaultAccessFailed(named.error));
+    const linking = new Set(named.value.map(nfc));
+    // Those a sync knows of and could not take in are not to come: they do not count.
+    const knownHere = new Set([
+      ...Object.keys(base.files),
+      ...unsent,
+      ...unsynced.map((file) => file.path),
+    ]);
+    const isUnknown = (path: NotePath) => !knownHere.has(nfc(path)) && !isInDotEntry(path);
+    if (named.value.some(isUnknown)) return err(new VaultAccessFailed(new BehindServer()));
+    return ok(
+      notes
+        .map(({ path }) => path)
+        .filter((path) => unlikeServer.has(path) || linking.has(nfc(path))),
+    );
+  };
+
   /** The files at or inside `from`, or notes and canvases whose links `plan` changes, with changes not on the server. */
   const unsentFor = async (
     opened: LocalFolder,
@@ -1658,6 +1705,7 @@ export const localCopyAdapter = (
     vault: remoteVault,
     capabilities: {
       renameWithLinks,
+      mayLinkTo,
       watch: (onChange) => {
         watchers.add(onChange);
         if (detached === undefined) looks.start();

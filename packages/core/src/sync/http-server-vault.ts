@@ -164,6 +164,11 @@ export const apiPaths = {
    * one JSON `ReadNote` per line (NDJSON), streamed as the server reads them.
    */
   notes: (vault: string) => `${vaultPath(vault)}/notes`,
+  /**
+   * The notes that may link to files: POSTed with the body
+   * `{ "paths": [...] }`, answered with `{ "notes": [...] }`, their paths.
+   */
+  links: (vault: string) => `${vaultPath(vault)}/links`,
   move: (vault: string) => `${vaultPath(vault)}/move`,
   /**
    * POST: appends to a note (追加), the body an `AppendBody`, answering an
@@ -674,6 +679,17 @@ const parseReadNotes = (body: string): ReadNote[] | undefined => {
   return notes;
 };
 
+/** The answer of `apiPaths.links`: `{ notes }`; undefined when it is not one. */
+const parseLinking = (value: unknown): NotePath[] | undefined => {
+  if (!isRecord(value) || !Array.isArray(value["notes"])) return undefined;
+  const notes = value["notes"].map((each: unknown) =>
+    parseNotePath(typeof each === "string" ? each : ""),
+  );
+  return notes.every((path) => path._tag === "Ok")
+    ? notes.map(({ value: path }) => path)
+    : undefined;
+};
+
 const parseMatch = (value: unknown): SearchMatch | undefined => {
   if (!isRecord(value)) return undefined;
   const line = value["line"];
@@ -1058,6 +1074,16 @@ export const createHttpServerVault = (options: HttpServerVaultOptions): ServerVa
         ? err(new ServerUnreachable("A batch read came back as something else."))
         : ok(notes);
     },
+    mayLinkTo: async (paths) =>
+      parsed(
+        plain(
+          await request("POST", apiPaths.links(vault), {
+            headers: { "Content-Type": "application/json" },
+            body: encodeUtf8(JSON.stringify({ paths })),
+          }),
+        ),
+        parseLinking,
+      ),
     write: async (path, content, expected) =>
       parsed(
         await send("PUT", apiPaths.file(vault, path), path, uploadError(writeError), {

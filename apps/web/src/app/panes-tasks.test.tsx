@@ -1,13 +1,15 @@
 // The task page (任務頁) in panes (窗格) side by side, with itself, a daily
 // note and a note: one list of tasks, and what each pane keeps to itself.
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
 import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { mouse } from "../editor/view/testing.ts";
+import { inChromium, mouse } from "../editor/view/testing.ts";
+import { canvasSnapshot, inPane as readInPane } from "./canvas/snapshot.ts";
 import { clickBeside, editorIn, paneOf, panes, shown, treeRow } from "./panes-testing.ts";
 import {
   addressOf,
+  comeBack,
   runInPalette,
   showFileTreeIn,
   showOnComputer,
@@ -23,6 +25,7 @@ import {
   tasksFileText,
   vaultOf,
 } from "./tasks/testing.ts";
+import { compose } from "./typing-testing.ts";
 
 beforeEach(async () => {
   showFileTreeIn("筆記庫");
@@ -194,6 +197,91 @@ describe("a task open in one pane", () => {
       .toContain("買票去花蓮");
   });
 
+  describe("with a word being composed in its title", () => {
+    /** A task open on the task page, 「買票」 and `composed` in its box, with a note and an empty canvas beside. */
+    const openComposing = async (composed: string) => {
+      const files = { "甲.md": "甲的\n", "板.canvas": "{}" };
+      const app = await openAppOn(vaultOf({ ...inTasks(inOrder("買票", "訂房")), ...files }));
+      await clickBeside(treeRow("甲"));
+      await clickBeside(treeRow("板.canvas"));
+      await expect.poll(shown).toEqual(["任務", "甲", "「板.canvas」"]);
+      await expect.poll(() => canvasIn().allowed).toBe("all");
+      await userEvent.click(titleIn(at(0), "買票"));
+      await expect.element(page.getByRole("textbox", { name: "任務的標題" })).toHaveFocus();
+      if (inChromium) await compose(composed);
+      else await userEvent.keyboard(composed);
+      await expect
+        .element(page.getByRole("textbox", { name: "任務的標題" }))
+        .toHaveValue(`買票${composed}`);
+      return app;
+    };
+    const canvasIn = () => readInPane(at(2), canvasSnapshot);
+    const titlesStored = (vault: MemoryVault) => storedFile(vault).tasks.map(({ title }) => title);
+
+    test("is kept with it and closed by a click in a note, which has the caret and the rest typed", async () => {
+      const { vault, clock } = await openComposing("去花蓮");
+      await userEvent.click(editorIn("甲"));
+      await expect.poll(shown).toEqual(["任務", "「甲」", "板.canvas"]);
+      await expect.poll(() => titlesIn(at(0))).toEqual(["買票去花蓮", "訂房"]);
+      expect(panes().map(expandedIn)).toEqual([0, 0, 0]);
+      if (inChromium) await cdp().send("Input.insertText", { text: "寫" });
+      else await userEvent.keyboard("寫");
+      await expect.poll(() => editorIn("甲").textContent).toContain("寫");
+      clock.advance(1000);
+      await expect.poll(() => titlesStored(vault)).toEqual(["買票去花蓮", "訂房"]);
+    });
+
+    test("a click on another task in another pane opens that one, and keeps it", async () => {
+      await openTwice(inOrder("買票", "訂房"));
+      await userEvent.click(titleIn(at(1), "買票"));
+      if (inChromium) await compose("去花蓮");
+      else await userEvent.keyboard("去花蓮");
+      await userEvent.click(titleIn(at(0), "訂房"));
+      await expect.poll(() => panes().map(expandedIn)).toEqual([1, 0]);
+      await expect.element(page.getByRole("textbox", { name: "任務的標題" })).toHaveValue("訂房");
+      await expect.element(page.getByRole("textbox", { name: "任務的標題" })).toHaveFocus();
+      expect(titlesIn(at(1))).toEqual(["買票去花蓮", "訂房"]);
+    });
+
+    test("dragging a note's name onto a canvas keeps it, and closes the row", async () => {
+      const { vault, clock } = await openComposing("去花蓮");
+      const middle = (element: Element | null) => {
+        const { x, y, width, height } = (element ?? panic("not there")).getBoundingClientRect();
+        return { x: x + width / 2, y: y + height / 2 };
+      };
+      const { x, y } =
+        at(1).querySelector(".note-name-field")?.getBoundingClientRect() ?? panic("no name");
+      const to = middle(at(2).querySelector(".canvas-pane"));
+      await mouse.drag({ x: x + 8, y: y + 20 }, to, {
+        before: () => expect.poll(() => canvasIn().gesture).toBe("adding"),
+      });
+      await expect.poll(() => canvasIn().cards).toHaveLength(1);
+      await expect.poll(shown).toEqual(["任務", "甲", "「板.canvas」"]);
+      await expect.poll(() => panes().map(expandedIn)).toEqual([0, 0, 0]);
+      expect(titlesIn(at(0))).toEqual(["買票去花蓮", "訂房"]);
+      expect(at(1).querySelector(".note-name-field")?.textContent).toBe("甲");
+      clock.advance(3000);
+      await expect.poll(() => titlesStored(vault)).toEqual(["買票去花蓮", "訂房"]);
+      await expect.poll(() => vault.textOf("板.canvas")).toContain('"file":"甲.md"');
+    });
+
+    test("a drag of the name called off leaves the row as it is, to be typed in", async () => {
+      await openComposing("去花蓮");
+      const { x, y } =
+        at(1).querySelector(".note-name-field")?.getBoundingClientRect() ?? panic("no name");
+      await mouse.drag({ x: x + 8, y: y + 20 }, { x: x + 8, y: y + 200 });
+      await expect.poll(() => canvasIn().gesture).toBe("idle");
+      const box = page.getByRole("textbox", { name: "任務的標題" });
+      await expect.element(box).toHaveValue("買票去花蓮");
+      await expect.element(box).toHaveFocus();
+      if (inChromium) await cdp().send("Input.insertText", { text: "去花蓮玩" });
+      else await userEvent.keyboard("玩");
+      await expect.element(box).toHaveValue("買票去花蓮玩");
+      await userEvent.keyboard("{Enter}");
+      await expect.poll(() => titlesIn(at(0))).toEqual(["買票去花蓮玩", "訂房"]);
+    });
+  });
+
   test("is kept and closed by a command that goes to another", async () => {
     await openTwice([storedTask("買票")]);
     await userEvent.click(titleIn(at(1), "買票"));
@@ -280,6 +368,115 @@ describe("a main note (主筆記) from its task", () => {
     await expect.poll(shown).toEqual(["任務", "「去旅行」"]);
     await expect.poll(() => addressOf(router)).toBe(`/n/${MAIN_NOTE}`);
   });
+
+  test("so does the button in its row, open since before there was one", async () => {
+    const { vault } = await openTwice([linked()], { "專案/旅行/日程.md": "" });
+    await userEvent.click(titleIn(at(1), "去旅行"));
+    await expect.poll(() => panes().map(expandedIn)).toEqual([0, 1]);
+    vault.writeOutside(MAIN_NOTE, "行程\n");
+    comeBack();
+    await clickBeside(inPane(at(1)).getByRole("button", { name: "打開主筆記" }));
+    await expect.poll(shown).toEqual(["任務", "任務", "「去旅行」"]);
+  });
+});
+
+describe("in a pane 320px wide", () => {
+  /** The pane on the right, the line before it moved as far as it goes. */
+  const narrow = async () => {
+    const line = page.getByRole("separator", { name: "窗格寬度" }).element();
+    if (line instanceof HTMLElement) line.focus();
+    await userEvent.keyboard("{End}");
+    const pane = panes().at(-1) ?? panic("no pane");
+    await expect.poll(() => Math.round(pane.getBoundingClientRect().width)).toBe(320);
+    return pane;
+  };
+  const expectNoScrolling = (pane: HTMLElement) => {
+    expect(pane.scrollWidth).toBe(pane.clientWidth);
+    const { left } = pane.getBoundingClientRect();
+    const right = left + pane.clientWidth;
+    const out = Array.from(pane.querySelectorAll("button, input, textarea, .task-row"))
+      .filter((element) => element.checkVisibility())
+      .map((element) => ({ name: element.className, box: element.getBoundingClientRect() }))
+      .filter(({ box }) => box.width > 0 && (box.left < left - 1 || box.right > right + 1));
+    expect(out.map(({ name }) => name)).toEqual([]);
+  };
+  const long = "把去年夏天在花蓮拍的照片整理好寄給每一個一起去的人";
+
+  test("a daily note's tasks with one open", async () => {
+    const task = storedTask(long, {
+      day: "2026-12-23",
+      description: "https://例.tw/".padEnd(90, "a"),
+    });
+    const below = storedTask(`${long}之一`, { parent: task.id, day: "2027-01-05" });
+    const vault = vaultOf({
+      ...inTasks([task, below, storedTask("在下面", { parent: below.id })]),
+      [DAY]: "早上\n",
+      ".kushi/settings.json": JSON.stringify({
+        version: 1,
+        changedAt: "2026-12-20T09:00:00.000Z",
+        dailyNotes: { folder: "日記" },
+      }),
+    });
+    await openAppOn(vault, "/n/想法.md");
+    await clickBeside(page.getByRole("link", { name: /^今天/u }));
+    await expect.poll(shown).toEqual(["想法", "「2026-12-23」"]);
+    const pane = await narrow();
+    await userEvent.click(titleIn(pane, long));
+    await expect.poll(() => expandedIn(pane)).toBe(1);
+    await expect.element(inPane(pane).getByRole("button", { name: "連結目錄…" })).toBeVisible();
+    expectNoScrolling(pane);
+  });
+
+  test("a main note's top with a subtask open", async () => {
+    const top = storedTask(long, { folder: "專案/旅行", day: "2026-12-23" });
+    const below = storedTask(`${long}之一`, { parent: top.id, day: "2027-01-05" });
+    const vault = vaultOf({
+      ...inTasks([top, below, storedTask("在下面", { parent: below.id })]),
+      [MAIN_NOTE]: "行程\n",
+    });
+    await openAppOn(vault, "/n/想法.md");
+    await clickBeside(page.getByRole("link", { name: /^任務/u }));
+    await userEvent.click(titleIn(at(1), long));
+    await expect.poll(shown).toEqual(["想法", `「${long}」`]);
+    const pane = await narrow();
+    expectNoScrolling(pane);
+    await userEvent.click(titleIn(pane, `${long}之一`));
+    await expect.poll(() => expandedIn(pane)).toBe(1);
+    expectNoScrolling(pane);
+    await userEvent.click(inPane(pane).getByRole("button", { name: long, exact: true }));
+    await expect.element(inPane(pane).getByRole("textbox", { name: "任務的標題" })).toHaveFocus();
+    expectNoScrolling(pane);
+  });
+});
+
+test("the subtasks folded in one and in another are both remembered; what is on screen stays each one's own", async () => {
+  const trees = ["旅行", "搬家"].map((name) => {
+    const top = storedTask(name, { folder: `專案/${name}` });
+    const middle = storedTask(`${name}準備`, { parent: top.id });
+    return [top, middle, storedTask(`${name}清單`, { parent: middle.id })];
+  });
+  const [trip, move] = ["專案/旅行/README.md", "專案/搬家/README.md"];
+  const vault = vaultOf({ ...inTasks(trees.flat()), [trip]: "旅行的\n", [move]: "搬家的\n" });
+  const { router } = await openAppOn(vault, `/n/${trip}`);
+  await runInPalette("向右分割");
+  await expect.poll(shown).toEqual(["旅行", "「旅行」"]);
+  await router.navigate({ to: "/n/$", params: { _splat: move } });
+  await expect.poll(shown).toEqual(["旅行", "「搬家」"]);
+  const fold = (pane: HTMLElement, name: string) =>
+    inPane(pane).getByRole("button", { name: `「${name}準備」的子任務` });
+  await userEvent.click(fold(at(0), "旅行"));
+  await userEvent.click(fold(at(1), "搬家"));
+  await expect.element(fold(at(0), "旅行")).toHaveAttribute("aria-expanded", "false");
+  // Read again by a page opened since: each of the two is as it was left.
+  await router.navigate({ to: "/n/$", params: { _splat: trip } });
+  await expect.poll(shown).toEqual(["旅行", "「旅行」"]);
+  await expect.element(fold(at(1), "旅行")).toHaveAttribute("aria-expanded", "false");
+  // Shown again in one, it stays folded in the other.
+  await userEvent.click(fold(at(1), "旅行"));
+  await expect.element(fold(at(1), "旅行")).toHaveAttribute("aria-expanded", "true");
+  expect(fold(at(0), "旅行").element().getAttribute("aria-expanded")).toBe("false");
+  await router.navigate({ to: "/n/$", params: { _splat: move } });
+  await expect.element(fold(at(1), "搬家")).toHaveAttribute("aria-expanded", "false");
 });
 
 test("on a phone, 任務 opened over a note is a page of its own though a pane behind has it: back is the note", async () => {

@@ -1,7 +1,7 @@
 import { useRouteContext } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { groupTasks, type Task } from "@kushi/core/core/tasks/index.ts";
-import { useOpening, usePaneItem } from "../panes/panes.tsx";
+import { useMayTakeFocus, useOpening, usePaneItem } from "../panes/panes.tsx";
 import { useHeadingFocus } from "../shell/page-focus.ts";
 import { FinishedTasks } from "./finished-tasks.tsx";
 import { NewTask } from "./new-task.tsx";
@@ -43,6 +43,7 @@ export const TaskPage = () => {
   };
   const { file, off } = useTasks();
   const opening = useOpening();
+  const mayTakeFocus = useMayTakeFocus();
   const isRead = off?._tag !== "NotRead";
   const openWanted = useEffectEvent((id: string) => {
     const task = file.tasks.find((one) => one.id === id && !one.deleted);
@@ -50,10 +51,12 @@ export const TaskPage = () => {
   });
   useEffect(() => {
     if (wanted === undefined || !isRead) return;
+    // Open, it has the focus: not for who went on in another pane before this one was there.
+    const opens = mayTakeFocus();
     // Only once: not again for who comes back to the page, nor in a pane split off it.
     opening.turnInto({ kind: "tasks" });
-    queueMicrotask(() => openWanted(wanted));
-  }, [wanted, isRead, opening]);
+    if (opens) queueMicrotask(() => openWanted(wanted));
+  }, [wanted, isRead, opening, mayTakeFocus]);
   return (
     <div className="task-page">
       <h1 ref={heading}>{t(tasksMessages.title)}</h1>

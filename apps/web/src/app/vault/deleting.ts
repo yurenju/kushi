@@ -305,10 +305,11 @@ const showNotDeleted = (
  * asked for. First every change typed is written, so what goes is the latest;
  * a pane (窗格) the note deleted is open in goes back to 「從左邊選一篇筆記。」,
  * or, for the daily note of a day, to that day, with no note yet.
- * The vault is listed again either way, which takes what went off the tree,
- * the note list, the link suggestions and the recent notes, and a notice
- * says how it went. `onGone` is called before the listing once nothing is
- * at the target's path: deleted, or found gone outside Kushi.
+ * What went is off the tree, the note list, the link suggestions and the
+ * recent notes at once, and a notice says how it went. The vault is then
+ * listed again either way: a deletion that stopped halfway shows there.
+ * `onGone` is called just before the target goes off the tree: deleted, or
+ * found gone outside Kushi.
  */
 export const useDeleteEntry = (): ((
   trash: Trash,
@@ -348,7 +349,7 @@ export const useDeleteEntry = (): ((
     const day = kind === "file" ? dayOf(path) : undefined;
     /** The day to show in place of its note, once that is gone with no text typed meanwhile left in an editor. */
     let dayToShow: Day | undefined;
-    /** The day's page would open its note again before the vault is listed without it, so it waits for that. */
+    /** The day's page would open its note again before that is off the listing, so it waits for that. */
     const closePage = (file: NotePath) => {
       leftNotes.forget(file);
       forgetCanvasPlace(vault.name, file);
@@ -386,7 +387,6 @@ export const useDeleteEntry = (): ((
       files,
       ...(deleted._tag === "Ok" ? { outcome: "deleted" } : recordedAs(deleted.error)),
     });
-    if (deleted._tag === "Ok" || deleted.error._tag === "FileNotFound") onGone?.();
     if (deleted._tag === "Ok") {
       // Notes of the folder gone outside before their turn: their pages close too, unless changes are left in them.
       for (const open of filesOpenIn(panes.now())) {
@@ -397,7 +397,10 @@ export const useDeleteEntry = (): ((
         closePage(open);
       }
     }
-    await listing.list();
+    if (deleted._tag === "Ok" || deleted.error._tag === "FileNotFound") {
+      onGone?.();
+      listing.removed(path);
+    }
     if (dayToShow !== undefined) showInstead(path, { kind: "day", day: dayToShow });
     match(deleted, {
       Ok: () => {
@@ -410,5 +413,6 @@ export const useDeleteEntry = (): ((
       },
       Err: ({ error }) => showNotDeleted(notices, target, error),
     });
+    await listing.list(deleted._tag === "Ok" ? "own" : undefined);
   };
 };

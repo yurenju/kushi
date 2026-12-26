@@ -602,6 +602,57 @@ export const describeProtocolContract = (open: OpenServerVault, hooks: ProtocolH
       );
     });
 
+    describe("the notes that may link to files (連結索引)", () => {
+      const mayLinkTo = async (server: ServerVault, ...paths: string[]) =>
+        unwrap(await server.mayLinkTo(paths.map(notePath))).toSorted();
+
+      test("are those with a link of a file's name, however it is written", async () => {
+        const server = await open({
+          files: {
+            "想法.md": "",
+            "圖/a b.png": "",
+            "wiki.md": "[[想法]]",
+            "heading.md": "[[日記/想法#早上|點子]]",
+            "embed.md": "![[想法.md]]",
+            "markdown.md": "[那篇](../%E6%83%B3%E6%B3%95.md)",
+            "image.md": "![](<圖/a b.png>)",
+            "other.md": "[[別的]] 想法",
+            "code.md": "`[[想法]]`\n\n```\n[[想法]]\n```",
+          },
+        });
+        expect(await mayLinkTo(server, "想法.md")).toEqual(
+          ["embed.md", "heading.md", "markdown.md", "wiki.md"].toSorted(),
+        );
+        expect(await mayLinkTo(server, "圖/a b.png")).toEqual(["image.md"]);
+        expect(await mayLinkTo(server, "想法.md", "圖/a b.png")).toEqual(
+          ["embed.md", "heading.md", "image.md", "markdown.md", "wiki.md"].toSorted(),
+        );
+        expect(await mayLinkTo(server)).toEqual([]);
+      });
+
+      test("follow what is written, moved and deleted, and need no file there", async () => {
+        const server = await open({ files: { "a.md": "[[想法]]", "b.md": "" } });
+        expect(await mayLinkTo(server, "想法.md")).toEqual(["a.md"]);
+        unwrap(
+          await server.write(notePath("b.md"), bytes("[[想法]]"), await versionAt(server, "b.md")),
+        );
+        unwrap(await server.write(notePath("a.md"), bytes(""), await versionAt(server, "a.md")));
+        expect(await mayLinkTo(server, "想法.md")).toEqual(["b.md"]);
+        unwrap(await server.move(notePath("b.md"), notePath("日記/b.md"), { links: "keep" }));
+        expect(await mayLinkTo(server, "想法.md")).toEqual(["日記/b.md"]);
+        unwrap(
+          await server.deleteFile(notePath("日記/b.md"), await versionAt(server, "日記/b.md")),
+        );
+        expect(await mayLinkTo(server, "想法.md")).toEqual([]);
+      });
+
+      test("are found for hundreds of files at once", async () => {
+        const server = await open({ files: { "a.md": "[[筆記 249]]", "b.md": "[[筆記 250]]" } });
+        const paths = Array.from({ length: 250 }, (_, index) => `筆記 ${index}.md`);
+        expect(await mayLinkTo(server, ...paths)).toEqual(["a.md"]);
+      });
+    });
+
     describe("thumbnails (縮圖)", () => {
       test("an image's thumbnail is a WebP 160 pixels square, with the hash of the image", async () => {
         const server = await open({ files: { "附件/a.png": RED_PNG } });

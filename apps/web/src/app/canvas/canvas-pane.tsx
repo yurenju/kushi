@@ -368,14 +368,22 @@ export const CanvasPane = (props: {
       store.send({ type: "key", key, card, time: performance.now(), held: heldIn(event) }).asks,
     );
 
+  /** What scrolls in the card `card` here: another pane may have the same one. */
+  const bodyOf = useCallback(
+    (card: string): HTMLElement | null | undefined =>
+      pane.current?.querySelector(`[data-card="${CSS.escape(card)}"] > .canvas-card-body`),
+    [],
+  );
   /** Has a text card written in, with its editor there and the focus in it within the press that asks for it. */
   const write = useCallback(
     (event: Parameters<typeof writing.start>[0], at?: ClientPoint) => {
       const { flight: onWay, detail } = store.state();
       const there = at !== undefined && onWay === undefined && detail === "content";
-      flushSync(() => writing.start(event, there ? { x: at.clientX, y: at.clientY } : undefined));
+      const caret = there ? { x: at.clientX, y: at.clientY } : undefined;
+      const body = event.type === "write" ? bodyOf(event.card) : undefined;
+      flushSync(() => writing.start(event, caret, body ?? undefined));
     },
-    [store, writing],
+    [store, writing, bodyOf],
   );
   /** Adds a text card with its middle at the canvas point `at`, and has it written in. */
   const addText = useCallback(
@@ -402,9 +410,6 @@ export const CanvasPane = (props: {
 
   /** Has the text of an edge or the name of a group written, with its box there and the focus in it within the press that asks for it. */
   const writeLabel = useCallback((id: string) => flushSync(() => writing.label(id)), [writing]);
-  const bodyOf = (card: string): HTMLElement | null | undefined =>
-    pane.current?.querySelector(`[data-card="${CSS.escape(card)}"] > .canvas-card-body`);
-
   /** Does what the card shows is for: writes in a text, `at` the point double-clicked, and opens anything else. */
   const openCard = (card: Card, at?: ClientPoint) => {
     if (card.kind !== "text") props.opens(card)?.();
@@ -526,8 +531,7 @@ export const CanvasPane = (props: {
     return toCanvas(from, { x: room.width / 2, y: room.height / 2 });
   }, [store]);
   usePasteImages({
-    store,
-    path: session.path,
+    session,
     page,
     placeAt: () =>
       mouseAt.current === undefined

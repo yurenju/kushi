@@ -211,6 +211,59 @@ describe("a canvas beside a note", () => {
     expect(textIn("茶")).toBe(text);
   });
 
+  test("with the focus on a button of its top bar, undoes, removes and takes what is pasted", async () => {
+    await open();
+    const { x, y } = middleOf("甲");
+    await mouse.click(x, y);
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => canvasSnapshot().canUndo).toBe(true);
+    const menu = page.getByRole("button", { name: "這個 Canvas 的選單" });
+    const toMenu = async () => {
+      await userEvent.click(menu);
+      await userEvent.keyboard("{Escape}");
+      await expect.element(menu).toHaveFocus();
+    };
+    await toMenu();
+    await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+    await expect.poll(() => canvasSnapshot()).toMatchObject({ canUndo: false, canRedo: true });
+    expect(canvasSnapshot().selected).toEqual(["甲"]);
+    await toMenu();
+    await userEvent.keyboard("{Delete}");
+    await expect.poll(() => canvasSnapshot().cards.map(({ id }) => id)).toEqual(["乙"]);
+    // What is left has the keys: they go on there.
+    expect(document.activeElement?.closest(".canvas-page")).not.toBeNull();
+    await toMenu();
+    expect(paste(screenshot()).defaultPrevented).toBe(true);
+    await expect.poll(() => canvasSnapshot().cards).toHaveLength(2);
+    expect(textIn("茶")).toBe("茶的內容\n");
+    // Open, the menu has its own keys.
+    await userEvent.click(menu);
+    await userEvent.keyboard("{Delete}");
+    await settled();
+    expect(canvasSnapshot().cards).toHaveLength(2);
+    await userEvent.keyboard("{Escape}");
+  });
+
+  test("does nothing with the keys on the buttons of a note's top bar, nor on its own ✕ with the note in use", async () => {
+    await open();
+    await userEvent.click(editorIn("茶"));
+    const buttons = [
+      paneOf("茶").querySelector<HTMLElement>('[aria-label="這篇筆記的選單"]'),
+      paneOf("板.canvas").querySelector<HTMLElement>('[aria-label="關閉這一格"]'),
+    ];
+    for (const button of buttons) {
+      button?.focus();
+      expect(document.activeElement).toBe(button);
+      await userEvent.keyboard("{Delete}{Backspace}{ControlOrMeta>}z{/ControlOrMeta}");
+      expect(paste(screenshot()).defaultPrevented).toBe(false);
+      await settled();
+      expect(shown()).toEqual(["板.canvas", "「茶」"]);
+    }
+    expect(canvasSnapshot()).toMatchObject({ selected: ["甲"], canUndo: false });
+    expect(canvasSnapshot().cards.map(({ id }) => id)).toEqual(["甲", "乙"]);
+    expect(textIn("茶")).toBe("茶的內容\n");
+  });
+
   test("hidden for want of room, is at the same place when it is back", async () => {
     await open();
     const before = canvasSnapshot().view;

@@ -73,6 +73,7 @@ export {
   type HeldKeys,
   isDragging,
   canAdd,
+  carriedCard,
   canWrite,
   isWriting,
   isWrittenIn,

@@ -13,7 +13,7 @@
  * so that nothing is drawn in the others.
  */
 import { useEffect, useEffectEvent } from "react";
-import { contains, type FileCard, type Point } from "@kushi/core/core/canvas/index.ts";
+import { carriedCard, contains, type FileCard, type Point } from "@kushi/core/core/canvas/index.ts";
 import { type ClientPoint, heldIn, isLetGo, isPressed, startsGesture } from "./canvas-input.ts";
 import type { CanvasStore } from "./canvas-store.ts";
 
@@ -65,7 +65,7 @@ type Target = {
   readonly onAdded: (id: string) => void;
 };
 
-/** One of them, and the card it would have. */
+/** One of them, and the card it would have as the drag came to it: its state machine has that from then on. */
 type Aim = { readonly target: Target; readonly card: FileCard };
 
 /** Every one there is, in no order. */
@@ -74,7 +74,7 @@ let listening: AbortController | undefined;
 /** The drag going on, or the press one may come of: which canvas has it, and how to end it. */
 let going: { readonly aim: () => Aim; readonly stop: () => void } | undefined;
 
-/** A canvas with no size is hidden, as there is no room for its pane. */
+/** A canvas with no size is hidden, as there is no room for its pane; what is told of the pointer says nothing of it then. */
 const isShown = ({ element }: Target): boolean => element.clientWidth > 0;
 
 const isInUse = ({ element }: Target): boolean =>
@@ -88,7 +88,10 @@ const aimAt = (target: Target, path: string): Aim | undefined => {
   return card && { target, card };
 };
 
-const follow = (press: PointerEvent, path: string, first: Aim) => {
+/** Whether a dialog lies over the canvases: nothing is let go under it. */
+const isUnderDialog = (): boolean => document.querySelector("dialog:modal") !== null;
+
+const follow = (press: PointerEvent, first: Aim) => {
   const { pointerId: pointer } = press;
   const over = new AbortController();
   const options = { capture: true, signal: over.signal };
@@ -99,8 +102,10 @@ const follow = (press: PointerEvent, path: string, first: Aim) => {
     if (!dragged) withoutClick();
     dragged = true;
   };
+  let unwatch: (() => void) | undefined;
   const stop = () => {
     going = undefined;
+    unwatch?.();
     over.abort();
     delete document.documentElement.dataset["carrying"];
     aim.target.store.send({ type: "cancel", pointer });
@@ -108,7 +113,12 @@ const follow = (press: PointerEvent, path: string, first: Aim) => {
   const take = () => {
     const { store, pointAt, onPress } = aim.target;
     onPress();
+    unwatch?.();
     store.send({ type: "take", pointer, at: pointAt(press), card: aim.card });
+    // Called off by something else, as its file being gone, it ends with no event of the pointer.
+    unwatch = store.subscribe(() => {
+      if (store.state().gesture.kind === "idle") stop();
+    });
   };
   going = { aim: () => aim, stop };
   /** What an event of the pointer came to; the canvas under it is not told of it once more. */
@@ -132,10 +142,15 @@ const follow = (press: PointerEvent, path: string, first: Aim) => {
   });
   /** Over another canvas, the drag goes on there, as if it had been that one's from the start. */
   const aimed = (event: PointerEvent) => {
-    if (!dragged || isOver(aim.target, event)) return;
-    const under = [...targets].find((target) => target !== aim.target && isOver(target, event));
-    const next = under && aimAt(under, path);
+    if (!dragged || (isShown(aim.target) && isOver(aim.target, event))) return;
+    const under = [...targets].find(
+      (target) => target !== aim.target && isShown(target) && isOver(target, event),
+    );
+    // Moved on the way, the file is where the card has it by now.
+    const path = carriedCard(aim.target.store.state())?.file;
+    const next = under && path !== undefined ? aimAt(under, path) : undefined;
     if (next === undefined || aim.target.store.state().gesture.kind === "idle") return;
+    unwatch?.();
     aim.target.store.send({ type: "cancel", pointer });
     aim = next;
     take();
@@ -143,11 +158,15 @@ const follow = (press: PointerEvent, path: string, first: Aim) => {
   };
   const letGo = (event: PointerEvent) => {
     if (aim.target.store.state().gesture.kind === "idle") {
-      // Called off by something else, as the window losing the focus.
+      // It could not be taken: something else goes on there.
       stop();
       return;
     }
     aimed(event);
+    if (!isShown(aim.target) || isUnderDialog()) {
+      stop();
+      return;
+    }
     const done = aim.target.store.send({ type: "up", ...told(event) });
     const { asks } = done;
     // Let go far away with no move told of before, it was a drag all the same.
@@ -203,6 +222,14 @@ const follow = (press: PointerEvent, path: string, first: Aim) => {
       options,
     );
   }
+  // A dialog may open by a key in the middle of the drag; the event does not bubble.
+  window.addEventListener(
+    "toggle",
+    () => {
+      if (isUnderDialog()) stop();
+    },
+    options,
+  );
   window.addEventListener(
     "keydown",
     (event) => {
@@ -234,7 +261,7 @@ const listen = (signal: AbortSignal) => {
       if (first === undefined) return;
       going?.stop();
       keepsFocus = event.target instanceof Element && pathOfRow(event.target) === undefined;
-      follow(event, path, first);
+      follow(event, first);
     },
     { signal },
   );

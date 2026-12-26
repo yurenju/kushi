@@ -189,7 +189,13 @@ export type CanvasEvent =
   | { readonly type: "finish" }
   /** Files of the vault moved: the canvas names them where they are now. */
   | { readonly type: "filesMoved"; readonly movedTo: MovedTo }
-  /** Files are gone from where they were, nobody knows where to: no step puts one back on the canvas. */
+  /**
+   * Files of the vault moved: a card on its way here from beside the canvas
+   * is the one of its file where that is now. Apart from `filesMoved`, as the
+   * views of a canvas have its contents together, but each its own drag.
+   */
+  | { readonly type: "carriedMoved"; readonly movedTo: MovedTo }
+  /** Files are gone from where they were, nobody knows where to: no step puts one back on the canvas, nor does a drag add one. */
   | { readonly type: "filesGone"; readonly isGone: (file: string) => boolean }
   /** What was done can no longer be undone. */
   | { readonly type: "forgetSteps" }
@@ -425,6 +431,21 @@ export const withView = (state: CanvasState, view: View): CanvasState => {
     default:
       return unreachable(gesture);
   }
+};
+
+/** The card a press or a drag from beside the canvas would add; undefined while there is none. */
+export const carriedCard = ({ gesture }: CanvasState): FileCard | undefined => {
+  const drag = "press" in gesture ? gesture.press?.drag : undefined;
+  return drag?.kind === "adding" ? drag.card : undefined;
+};
+
+/** That card is `card` from now on. */
+export const withCarried = (state: CanvasState, card: FileCard): CanvasState => {
+  const { gesture } = state;
+  if (gesture.kind !== "pressed" && !isDragging(gesture)) return state;
+  if (gesture.press?.drag.kind !== "adding") return state;
+  const press = { ...gesture.press, drag: { ...gesture.press.drag, card } };
+  return { ...state, gesture: { ...gesture, press } };
 };
 
 /** Whether the text card `id` is being written in. */

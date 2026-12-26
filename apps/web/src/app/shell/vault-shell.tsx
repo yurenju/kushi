@@ -1,4 +1,4 @@
-import { useNavigate, useRouteContext } from "@tanstack/react-router";
+import { useRouteContext } from "@tanstack/react-router";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
@@ -8,7 +8,16 @@ import {
   type NotePath,
   type Vault,
 } from "@kushi/core/core/vault/index.ts";
-import { inUse, type NodeId, type Pane, panesOf, shownIn } from "@kushi/core/core/panes/index.ts";
+import {
+  inUse,
+  mayBeTwice,
+  type NodeId,
+  type Pane,
+  panesOf,
+  placesIn,
+  shownIn,
+  use as putInUse,
+} from "@kushi/core/core/panes/index.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
 import type { VaultAdapter } from "@kushi/core/sync/capabilities.ts";
 import { downloadFile } from "../../adapters/download-file.ts";
@@ -28,8 +37,10 @@ import { VersionView } from "../update/version-view.tsx";
 import { DropImport } from "../vault/drop-import.tsx";
 import { useExpandedFolders } from "../vault/expanded-folders.ts";
 import { FileTree, type FileTreeHandle } from "../vault/file-tree.tsx";
-import { fileOf, usePanes } from "../panes/panes.tsx";
-import { PaneView } from "../panes/pane-view.tsx";
+import { fileOf, useOpening, usePaneLayout, usePanes } from "../panes/panes.tsx";
+import { HiddenPanes, PaneView } from "../panes/pane-view.tsx";
+import { PanesArea } from "../panes/panes-area.tsx";
+import { panesMessages } from "../panes/panes.messages.ts";
 import { FolderPage, type FolderPageHandle, FolderPageMenu } from "../vault/folder-page.tsx";
 import { useFilterFolder } from "../vault/filter-folder.ts";
 import {
@@ -133,7 +144,7 @@ export const VaultShell = (props: {
   const openSwitcher = useCallback(() => setSwitching({ mode: "notes" }), []);
   const mainArea = useRef<HTMLDivElement>(null);
   const [typing, reveal] = useImmersion(mainArea);
-  const navigate = useNavigate();
+  const opening = useOpening();
   const { clock, diagnostics } = useRouteContext({ from: "__root__" });
   const readActivity = remoteOf(props.vault)?.activity;
   const remote = useRemoteStatus(props.vault);
@@ -142,7 +153,8 @@ export const VaultShell = (props: {
   const [versionOpen, setVersionOpen] = useState(false);
   const [addingTask, setAddingTask] = useState(false);
   const { openNotes } = useSaving();
-  const { layout } = usePanes();
+  const panes = usePanes();
+  const { layout, hidden, full } = usePaneLayout();
   const used = inUse(layout);
   const item = shownIn(used);
   const file = fileOf(item);
@@ -312,19 +324,51 @@ export const VaultShell = (props: {
     // While tasks cannot be changed too: it says why.
     newTask: () => setAddingTask(true),
     today: () => leavePage(openToday),
-    tasks: () => void navigate({ to: "/tasks" }),
+    tasks: () => opening.open({ kind: "tasks" }),
     commandPalette: () => setSwitching({ mode: "commands" }),
     print: () => window.print(),
     ...(remote === undefined ? {} : { offlineAccess: () => setSettingOfflineAccess(true) }),
     ...(readActivity === undefined
       ? {}
-      : { activityLog: () => void navigate({ to: "/activity" }) }),
+      : { activityLog: () => opening.open({ kind: "activity" }) }),
     switchVault: props.onSwitchVault,
     markProblem: () => setMarkingProblem(true),
-    settings: () => void navigate({ to: "/settings" }),
+    settings: () => opening.open({ kind: "settings" }),
     toggleTheme,
     version: () => setVersionOpen(true),
   };
+  /** Every pane, from the left, those hidden too; and those on screen. */
+  const allPanes = panesOf(layout);
+  const { panes: places } = placesIn(layout, hidden);
+  const onScreen = allPanes.filter((pane) => places.has(pane.id));
+  /** The top bar at the right end of the window. */
+  const lastTopBar = onScreen.findLast((pane) => places.get(pane.id)?.y === 0);
+  const hiddenNow = phone ? [] : allPanes.filter((pane) => hidden.includes(pane.id));
+  const several = !phone && allPanes.length > 1;
+  const goToPane = (id: NodeId) => panes.change((last) => putInUse(last, id));
+  /** Goes `by` panes on from the one in use, round the end; one hidden is back by that. */
+  const goBy = (by: number) => () => {
+    const all = panesOf(panes.now());
+    const next = all.at((all.indexOf(inUse(panes.now())) + by) % all.length);
+    if (next !== undefined) goToPane(next.id);
+  };
+  /** What the commands for panes do for `pane`; none in the phone layout, which shows one. */
+  const paneActions = (pane: Pane): CommandActions => ({
+    ...(phone || !mayBeTwice(shownIn(pane))
+      ? {}
+      : {
+          splitRight: full
+            ? { off: t(panesMessages.noRoomForOne) }
+            : () => void panes.openBeside(shownIn(pane), pane.id),
+        }),
+    ...(several
+      ? {
+          nextPane: goBy(1),
+          previousPane: goBy(-1),
+          closePane: () => panes.close(pane.id),
+        }
+      : {}),
+  });
   /** What each command does for what `pane` shows. */
   const actionsIn = (pane: Pane): CommandActions => {
     const shown = fileOf(shownIn(pane));
@@ -333,6 +377,7 @@ export const VaultShell = (props: {
     const lineTask = open === undefined ? undefined : openNotes.get(open)?.chooseTask();
     return {
       ...actionsAnywhere,
+      ...paneActions(pane),
       ...(open === undefined ? {} : renaming(open)),
       ...(lineTask === undefined ? {} : { lineTask }),
       ...offered.get(pane.id),
@@ -340,17 +385,86 @@ export const VaultShell = (props: {
   };
   const actions = actionsIn(used);
   useCommandShortcuts(actions);
-  const panes = panesOf(layout);
   const syncStatus = (quiet: "dot" | "hidden" | undefined) => (
     <SyncStatus
       vaultName={props.vault.name}
       remote={remote}
       clock={clock}
       onAllowFolder={allowFolder}
-      onOpenFile={(path) => void navigate({ to: "/n/$", params: { _splat: path } })}
+      onOpenFile={(path) => opening.open({ kind: "file", path })}
       {...(readActivity === undefined ? {} : { activity: { read: readActivity, now: clock.now } })}
       {...(quiet === undefined ? {} : { quiet })}
     />
+  );
+  const views = new Map(
+    allPanes.map((pane, index) => [
+      pane.id,
+      <PaneView
+        key={pane.id}
+        pane={pane}
+        used={pane === used}
+        shown={places.has(pane.id) && !onListPage}
+        number={index + 1}
+        total={allPanes.length}
+        first={pane === onScreen[0]}
+        actions={actionsIn(pane)}
+        onOffer={offer}
+        immersed={immersed}
+        onReveal={reveal}
+        where={
+          !phone ? (
+            <Breadcrumb onBrowse={browse} />
+          ) : (
+            !onListPage && <PhoneTopBarStart page={phonePage} />
+          )
+        }
+        // Once, for the vault: in the last top bar.
+        apart={
+          !onListPage &&
+          pane === lastTopBar && (
+            <>
+              {hiddenNow.length > 0 && (
+                <HiddenPanes
+                  panes={hiddenNow.map((one) => ({ id: one.id, item: shownIn(one) }))}
+                  onShow={goToPane}
+                />
+              )}
+              {syncStatus(phone ? "hidden" : undefined)}
+            </>
+          )
+        }
+        menu={
+          pane === used &&
+          onFolderPage &&
+          atFolder._tag === "There" && (
+            <FolderPageMenu
+              folder={folder}
+              page={folderPage}
+              buttonRef={folderMenu}
+              onNewNote={newNote}
+            />
+          )
+        }
+        folderPage={
+          pane === used && (
+            <FolderPage
+              key={folder ?? ""}
+              ref={folderPage}
+              folder={folder}
+              trail={trail}
+              menuButton={folderMenu}
+              onNewNote={newNote}
+              onMoved={(from, to) => {
+                expandedFolders.moved(from, to);
+                followMove(from, to);
+              }}
+              onDeleted={leaveDeleted}
+            />
+          )
+        }
+        onClose={several ? () => panes.close(pane.id) : undefined}
+      />,
+    ]),
   );
   return (
     <VaultContext value={props.vault}>
@@ -386,57 +500,8 @@ export const VaultShell = (props: {
                 <SidebarIcon />
               </button>
             )}
-            <div ref={mainArea} className="panes" hidden={onListPage}>
-              {/* ⋯ and the sync status keep their places in both layouts, and so their open menus' focus. */}
-              {panes.map((pane) => (
-                <PaneView
-                  key={pane.id}
-                  pane={pane}
-                  used={pane.id === used.id}
-                  actions={actionsIn(pane)}
-                  onOffer={offer}
-                  immersed={immersed}
-                  onReveal={reveal}
-                  where={
-                    !phone ? (
-                      <Breadcrumb onBrowse={browse} />
-                    ) : (
-                      !onListPage && <PhoneTopBarStart page={phonePage} />
-                    )
-                  }
-                  // Once, for the vault: in the last top bar.
-                  status={
-                    !onListPage && pane === panes.at(-1) && syncStatus(phone ? "hidden" : undefined)
-                  }
-                  menu={
-                    onFolderPage &&
-                    atFolder._tag === "There" && (
-                      <FolderPageMenu
-                        folder={folder}
-                        page={folderPage}
-                        buttonRef={folderMenu}
-                        onNewNote={newNote}
-                      />
-                    )
-                  }
-                  folderPage={
-                    <FolderPage
-                      key={folder ?? ""}
-                      ref={folderPage}
-                      folder={folder}
-                      trail={trail}
-                      menuButton={folderMenu}
-                      onNewNote={newNote}
-                      onMoved={(from, to) => {
-                        expandedFolders.moved(from, to);
-                        followMove(from, to);
-                      }}
-                      onDeleted={leaveDeleted}
-                    />
-                  }
-                />
-              ))}
-            </div>
+            {/* ⋯ and the sync status keep their places in both layouts, and so their open menus' focus. */}
+            <PanesArea area={mainArea} covered={onListPage} views={views} />
             {/* Right after the panes, for Tab to go from what a notice is about to the notice. */}
             <NoticeArea notices={notices} immersed={immersed} />
             <DropImport>

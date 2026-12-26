@@ -51,7 +51,7 @@ export const TaskPage = () => {
   useEffect(() => {
     if (wanted === undefined || !isRead) return;
     // Out of the address first, for coming back to the page not to open it again.
-    void navigate({ to: "/tasks", replace: true }).then(() => openWanted(wanted));
+    void navigate({ to: "/tasks", replace: true, state: true }).then(() => openWanted(wanted));
   }, [wanted, isRead, navigate]);
   return (
     <div className="task-page">

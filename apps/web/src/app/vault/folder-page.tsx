@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import {
   type Ref,
   type RefObject,
@@ -19,6 +18,7 @@ import {
   type NotePath,
   type VaultEntry,
 } from "@kushi/core/core/vault/index.ts";
+import { PaneLink } from "../panes/pane-link.tsx";
 import { ChevronRightIcon, FolderIcon, MoreIcon } from "../icons.tsx";
 import { ItemsMenuButton } from "../shell/menu-button.tsx";
 import { focusOnPage, rowTo, useHeadingFocus } from "../shell/page-focus.ts";
@@ -126,15 +126,14 @@ const Row = (props: { readonly entry: VaultEntry; readonly linked: LinkedTask | 
     return (
       <div className="folder-page-row">
         <FolderIcon />
-        <Link
-          to="/f/$"
-          params={{ _splat: path }}
+        <PaneLink
+          item={{ kind: "folder", path }}
           className="folder-page-name folder-page-linked"
           data-entry-path={path}
           aria-label={t(folderMessages.folderNamed, { name })}
         >
           {name}
-        </Link>
+        </PaneLink>
         <LinkedTaskButton linked={props.linked} />
         <ChevronRightIcon />
       </div>
@@ -142,9 +141,8 @@ const Row = (props: { readonly entry: VaultEntry; readonly linked: LinkedTask | 
   }
   if (kind === "folder") {
     return (
-      <Link
-        to="/f/$"
-        params={{ _splat: path }}
+      <PaneLink
+        item={{ kind: "folder", path }}
         className="folder-page-row"
         data-entry-path={path}
         aria-label={t(folderMessages.folderNamed, { name })}
@@ -152,16 +150,16 @@ const Row = (props: { readonly entry: VaultEntry; readonly linked: LinkedTask | 
         <FolderIcon />
         <span className="folder-page-name">{name}</span>
         <ChevronRightIcon />
-      </Link>
+      </PaneLink>
     );
   }
   if (canOpen(path)) {
     return (
-      <Link to="/n/$" params={{ _splat: path }} className="folder-page-row" data-entry-path={path}>
+      <PaneLink item={{ kind: "file", path }} className="folder-page-row" data-entry-path={path}>
         <span className="folder-page-name">
           <FileName name={name} />
         </span>
-      </Link>
+      </PaneLink>
     );
   }
   return (

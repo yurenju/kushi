@@ -9,6 +9,7 @@ import {
   panesOf,
   type Part,
   split,
+  wholeOf,
 } from "./layout.ts";
 import type { PaneItem } from "./pane-item.ts";
 
@@ -173,4 +174,77 @@ export const resize = (
   };
   const root = moved(layout.root);
   return root === layout.root ? layout : { ...layout, root };
+};
+
+/** Where a pane is, as parts of the whole: 0 at the left and the top, 1 at the other end. */
+export type Place = {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+};
+
+/** The line between two parts of a split, which `resize` moves: where it starts, and how long it is, as parts of the whole. */
+export type Line = {
+  readonly at: Boundary;
+  /** That of the split: `row` for a line from the top down. */
+  readonly direction: Direction;
+  readonly x: number;
+  readonly y: number;
+  readonly length: number;
+  /** How much of the whole what is before it takes, and that with what is after it. */
+  readonly before: number;
+  readonly both: number;
+  /** The least the two can be, in CSS pixels. */
+  readonly leastBefore: number;
+  readonly leastAfter: number;
+};
+
+/** Where each pane is and each line between them, those `hidden` left out. */
+export const placesIn = (
+  layout: PaneLayout,
+  hidden: readonly NodeId[] = [],
+): { readonly panes: ReadonlyMap<NodeId, Place>; readonly lines: readonly Line[] } => {
+  const panes = new Map<NodeId, Place>();
+  const lines: Line[] = [];
+  const put = (node: LayoutNode, place: Place): void => {
+    if (node.kind === "pane") {
+      panes.set(node.id, place);
+      return;
+    }
+    const { direction } = node;
+    const isRow = direction === "row";
+    let start = isRow ? place.x : place.y;
+    let last: { readonly id: NodeId; readonly size: number; readonly least: number } | undefined;
+    // By their own IDs, which `resize` knows them by, however little of them is left.
+    const seen = wholeOf(
+      node.parts.filter((part) => withoutPanes(part.node, hidden) !== undefined),
+    );
+    for (const part of seen) {
+      const { id } = part.node;
+      const size = part.share * (isRow ? place.width : place.height);
+      const least = along(leastOf(withoutPanes(part.node, hidden) ?? part.node), direction);
+      if (last !== undefined) {
+        lines.push({
+          at: { split: node.id, before: last.id, after: id },
+          direction,
+          x: isRow ? start : place.x,
+          y: isRow ? place.y : start,
+          length: isRow ? place.height : place.width,
+          before: last.size,
+          both: last.size + size,
+          leastBefore: last.least,
+          leastAfter: least,
+        });
+      }
+      put(
+        part.node,
+        isRow ? { ...place, x: start, width: size } : { ...place, y: start, height: size },
+      );
+      last = { id, size, least };
+      start += size;
+    }
+  };
+  put(layout.root, { x: 0, y: 0, width: 1, height: 1 });
+  return { panes, lines };
 };

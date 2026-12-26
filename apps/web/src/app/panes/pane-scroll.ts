@@ -61,12 +61,14 @@ const measure = (pane: HTMLElement, page: HTMLElement, topBar: HTMLElement): Pan
  * How far the page (`page`) in `pane` has scrolled under `topBar`: as it
  * scrolls, and as another page, a rename or the pane's size changes what is
  * where. It stays where it was scrolled to as what scrolls becomes another,
- * the width crossing 720px.
+ * the width crossing 720px, or another pane is the one a phone shows.
  */
 export const useScrollOf = (
   pane: RefObject<HTMLElement | null>,
   page: RefObject<HTMLElement | null>,
   topBar: RefObject<HTMLElement | null>,
+  /** Whether the pane is on screen; hidden, it is scrolled nowhere, and is back where it was once it shows again. */
+  shown: boolean,
 ): PaneScroll => {
   const [state, setState] = useState(AT_TOP);
   const phone = usePhoneLayout();
@@ -76,7 +78,7 @@ export const useScrollOf = (
     const element = pane.current;
     const main = page.current;
     const bar = topBar.current;
-    if (element === null || main === null || bar === null) return undefined;
+    if (!shown || element === null || main === null || bar === null) return undefined;
     if (topOf(element) !== top.current) {
       (scrollerOf(element) ?? window).scrollTo({ top: top.current, behavior: "instant" });
     }
@@ -89,7 +91,7 @@ export const useScrollOf = (
     };
     const onScroll = () => {
       // Told as the layout changes, it is not of the person's scrolling.
-      if (inPhoneLayout() === phone) top.current = topOf(element);
+      if (inPhoneLayout() === phone && element.checkVisibility()) top.current = topOf(element);
       update();
     };
     update();
@@ -107,7 +109,7 @@ export const useScrollOf = (
       element.removeEventListener("scroll", onScroll);
       window.removeEventListener("scroll", onScroll);
     };
-  }, [pane, page, topBar, phone]);
+  }, [pane, page, topBar, shown, phone]);
   return state;
 };
 

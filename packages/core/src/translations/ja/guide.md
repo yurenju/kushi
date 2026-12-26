@@ -56,6 +56,7 @@
 | 外觀                       | appearance                | 外観                     |
 | 筆記庫最上層               | top of the vault          | 保管庫の最上位           |
 | 側欄                       | sidebar                   | サイドバー               |
+| 窗格                       | pane                      | ペイン                   |
 | 筆記清單                   | note list                 | ノート一覧               |
 | 目錄樹                     | file tree                 | ファイルツリー           |
 | 快速切換器                 | quick switcher            | クイックスイッチャー     |

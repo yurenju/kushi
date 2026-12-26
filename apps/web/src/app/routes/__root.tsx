@@ -6,6 +6,7 @@ import "../styles/base.css";
 import "../styles/vault.css";
 import "../styles/notice.css";
 import "../styles/shell.css";
+import "../styles/panes.css";
 import "../styles/bottom-sheet.css";
 import "../styles/phone.css";
 import "../styles/keyboard.css";

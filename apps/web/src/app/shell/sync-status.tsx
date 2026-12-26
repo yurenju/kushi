@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import {
   createContext,
   type ReactNode,
@@ -13,6 +12,7 @@ import { unreachable } from "@kushi/core/lib/result/index.ts";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import type { UnsyncedFile } from "@kushi/core/sync/index.ts";
 import type { ReadActivity } from "@kushi/core/sync/protocol.ts";
+import { PaneLink } from "../panes/pane-link.tsx";
 import { latestSummary } from "../activity/activity-view.ts";
 import { useImportProgress } from "../vault/import-progress.ts";
 import type { RemoteView } from "../vault/remote-status.ts";
@@ -312,9 +312,9 @@ const ActivityLink = (props: { readonly activity: ActivityOf; readonly onOpen: (
   }, [read, now]);
   return (
     <p className="sync-details-activity">
-      <Link to="/activity" className="sync-details-link" onClick={props.onOpen}>
+      <PaneLink item={{ kind: "activity" }} className="sync-details-link" onClick={props.onOpen}>
         {t(syncStatusMessages.activity)}
-      </Link>
+      </PaneLink>
       {summary !== undefined && <span className="sync-details-summary">{summary}</span>}
     </p>
   );

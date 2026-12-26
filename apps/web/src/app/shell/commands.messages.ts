@@ -46,6 +46,22 @@ export const commandMessages = defineMessages("commands", {
       "Command: makes a task of the checkbox the caret is on, or changes the day of the task there",
     en: "Make a task or reschedule…",
   },
+  splitRight: {
+    about: "Command: opens what this pane shows a second time, in a new pane on its right",
+    en: "Split right",
+  },
+  nextPane: {
+    about: "Command: goes to the pane on the right; from the last one to the first",
+    en: "Go to the next pane",
+  },
+  previousPane: {
+    about: "Command: goes to the pane on the left; from the first one to the last",
+    en: "Go to the previous pane",
+  },
+  closePane: {
+    about: "Command: closes the pane in use; the note in it stays in the vault",
+    en: "Close this pane",
+  },
   findCard: {
     about: "Command, only on a canvas: opens a box to find a card by its name",
     en: "Canvas: find a card…",

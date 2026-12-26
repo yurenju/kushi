@@ -1,8 +1,8 @@
-import { useNavigate } from "@tanstack/react-router";
 import { type RefObject, useEffect, useImperativeHandle, useRef } from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { openCount, type Task } from "@kushi/core/core/tasks/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
+import { taskPageAt, useOpening } from "../panes/panes.tsx";
 import { useLeaving } from "../shell/leaving.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
 import type { NoteNameHandle } from "../vault/note-name.tsx";
@@ -41,12 +41,12 @@ export const MainNoteTop = (props: MainNoteTopProps) => {
   const store = useTaskStore();
   const { off } = useTasks();
   const { listed, rows, moveIn, over } = useTaskList(props.clock, taskId);
-  const navigate = useNavigate();
+  const opening = useOpening();
   const task = listed.file.tasks.find(({ id }) => id === taskId);
   if (task === undefined) return null;
   const list: TaskListProps = {
     ...rows,
-    onGoTo: ([top]) => void navigate({ to: "/tasks", search: { open: top?.id } }),
+    onGoTo: ([top]) => opening.open(taskPageAt(top?.id)),
   };
   const editable = rows.onSetStatus !== undefined;
   const below = rows.subtasks.below(task);

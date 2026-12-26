@@ -10,6 +10,7 @@ import {
   type LayoutNode,
   onePane,
   open,
+  openIn,
   type PaneItem,
   type PaneLayout,
   panesOf,
@@ -17,8 +18,10 @@ import {
   pathsChanged,
   resize,
   show,
+  shownIn,
   split,
   splitIn,
+  turnInto,
   use,
   withoutPanes,
   writeLayout,
@@ -173,5 +176,25 @@ test("a pane is split in a window only when all of them fit then", () => {
         expect(panesOf(layout).length === 1 || hiddenPanes(layout, within).length === 0).toBe(true);
       },
     ),
+  );
+});
+
+test("whatever is opened where, a file, a day and a page are each in one pane at most", () => {
+  const opening = fc.tuple(item, fc.nat(), fc.constantFrom("open", "beside", "turn"));
+  fc.assert(
+    fc.property(item, fc.array(opening, { maxLength: 30 }), (first, openings) => {
+      const layout = openings.reduce((last, [it, which, how]) => {
+        const panes = panesOf(last);
+        const on = panes[which % panes.length]?.id ?? panic("no pane");
+        if (how === "turn") return turnInto(last, on, it);
+        const at = how === "beside" ? split(last, on, { kind: "start" }, "row") : last;
+        return openIn(at, how === "beside" ? inUse(at).id : on, it);
+      }, onePane(first));
+      const names = panesOf(layout)
+        .map(shownIn)
+        .filter((shown) => shown.kind !== "start")
+        .map((shown) => ("path" in shown ? shown.path : shown.kind));
+      expect(new Set(names).size).toBe(names.length);
+    }),
   );
 });

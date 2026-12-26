@@ -1,4 +1,4 @@
-import { useRouteContext, useRouter } from "@tanstack/react-router";
+import { useRouteContext } from "@tanstack/react-router";
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { type Day, isDay } from "@kushi/core/core/tasks/index.ts";
 import {
@@ -14,7 +14,7 @@ import type { AutosaveGroup } from "@kushi/core/core/saving/index.ts";
 import { err, gen, match, ok, type Result, unreachable } from "@kushi/core/lib/result/index.ts";
 import { afterPaint } from "./after-paint.ts";
 import { CanvasPage } from "../canvas/canvas-page.tsx";
-import { usePaneItem } from "../panes/panes.tsx";
+import { useOpening, usePaneInUse, usePaneItem } from "../panes/panes.tsx";
 import { MainNoteOffNotice } from "../tasks/tasks-off-notice.tsx";
 import { useMainNoteOf, useTabTitle } from "../tasks/main-note.ts";
 import { DayPage } from "./day-page.tsx";
@@ -85,8 +85,9 @@ const NotePage = (props: {
   const vault = useVault();
   const { autosaves } = useSaving();
   const recentNotes = useRecentNotes();
+  const used = usePaneInUse();
   const moves = useMoves();
-  const router = useRouter();
+  const opening = useOpening();
   const recorder = useRecorder();
   const { startup } = useRouteContext({ from: "__root__" });
   const { raw, onRead, name } = props;
@@ -114,11 +115,7 @@ const NotePage = (props: {
       if (read._tag === "Ok" && read.value.moved) {
         operation.end({ outcome: "moved", ...at });
         // Its own address opens it.
-        void router.navigate({
-          to: "/n/$",
-          params: { _splat: read.value.path },
-          replace: true,
-        });
+        opening.turnInto({ kind: "file", path: read.value.path });
         return;
       }
       operation.step("render");
@@ -147,8 +144,6 @@ const NotePage = (props: {
             VaultAccessFailed: () => ({ _tag: "Unreadable" }),
           }),
       });
-      // However it was opened (the tree, a link, the quick switcher, the app loaded again).
-      if (state._tag === "Opened") recentNotes.opened(state.path);
       setLoaded({ raw, state });
       onRead({ raw, opened: state._tag === "Opened" });
     });
@@ -159,10 +154,15 @@ const NotePage = (props: {
       // Only when it was not there yet: an operation ends once.
       operation.end({ outcome: "left", ...at });
     };
-  }, [vault, autosaves, moves, router, recentNotes, raw, recorder, startup, onRead]);
+  }, [vault, autosaves, moves, opening, raw, recorder, startup, onRead]);
 
   // Until this path is read, show nothing rather than the previous note.
   const state = loaded.raw === raw ? loaded.state : { _tag: "Loading" as const };
+  // However it was opened (the tree, a link, the quick switcher, the app loaded again), or its pane went to.
+  const openedAt = state._tag === "Opened" ? state.path : undefined;
+  useEffect(() => {
+    if (used && openedAt !== undefined) recentNotes.opened(openedAt);
+  }, [used, openedAt, recentNotes]);
   switch (state._tag) {
     case "Loading":
       return null;
@@ -234,7 +234,7 @@ export const NoteOrDay = (): ReactNode => {
   const path = named?._tag === "Ok" ? named.value : undefined;
   const dailyOf = useDailyNoteDay(path);
   const mainNoteOf = useMainNoteOf(path);
-  useTabTitle(path, mainNoteOf);
+  useTabTitle(usePaneInUse() ? path : undefined, mainNoteOf);
 
   if (day !== undefined && !isDay(day))
     return <NoNote key={day}>{t(pageMessages.noteNotFound)}</NoNote>;

@@ -1,0 +1,38 @@
+import { type PaneItem } from "@kushi/core/core/panes/index.ts";
+import { nameOf, withoutNoteExtension } from "@kushi/core/core/vault/index.ts";
+import { unreachable } from "@kushi/core/lib/result/index.ts";
+import { t } from "../../lib/i18n/index.ts";
+import { settingsMessages } from "../settings/settings.messages.ts";
+import { breadcrumbMessages } from "../shell/breadcrumb.messages.ts";
+import { useTitlesNow } from "../tasks/main-note-titles.ts";
+import { useVault } from "../vault/vault-context.ts";
+import { fileOf } from "./panes.tsx";
+
+/** What a pane that shows a thing is called: by a note's name, a main note's (主筆記) task, or as its top bar says it. */
+export const usePaneNames = (): ((item: PaneItem) => string) => {
+  const titles = useTitlesNow();
+  const vault = useVault();
+  return (item) => {
+    switch (item.kind) {
+      case "file": {
+        const path = fileOf(item);
+        if (path === undefined) return vault.name;
+        return titles.get(path) ?? withoutNoteExtension(nameOf(path));
+      }
+      case "day":
+        return item.day;
+      case "tasks":
+        return t(breadcrumbMessages.tasks);
+      case "settings":
+        return t(settingsMessages.title);
+      case "activity":
+        return t(breadcrumbMessages.activity);
+      case "folder":
+      case "start":
+      case "notFound":
+        return vault.name;
+      default:
+        return unreachable(item);
+    }
+  };
+};

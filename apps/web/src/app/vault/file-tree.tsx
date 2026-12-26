@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import {
   type KeyboardEvent,
   type MouseEvent,
@@ -21,8 +20,9 @@ import {
   type VaultEntry,
 } from "@kushi/core/core/vault/index.ts";
 import { isShortcut } from "../../editor/view/index.ts";
-import { useCurrentEntry } from "../panes/panes.tsx";
+import { useCurrentEntry, useOpenBeside } from "../panes/panes.tsx";
 import type { UnsyncedReason } from "@kushi/core/sync/index.ts";
+import { PaneLink } from "../panes/pane-link.tsx";
 import { ChevronRightIcon } from "../icons.tsx";
 import { reasonLabel } from "../shell/sync-state.ts";
 import { LinkedTaskButton } from "../tasks/linked-task-button.tsx";
@@ -128,6 +128,8 @@ type LevelProps = {
   readonly entries: readonly VaultEntry[];
   readonly depth: number;
   readonly current: NotePath | undefined;
+  /** The files the panes not in use have open. */
+  readonly openBeside: ReadonlySet<NotePath>;
   readonly expanded: ReadonlySet<string>;
   /** The one row in the Tab order (roving tabindex). */
   readonly tabStop: NotePath | undefined;
@@ -246,18 +248,18 @@ const EntryRows = (props: LevelProps) =>
     return (
       <li key={entry.path} role="none">
         {canOpen(entry.path) ? (
-          <Link
+          <PaneLink
             {...shared}
-            to="/n/$"
-            params={{ _splat: entry.path }}
+            item={{ kind: "file", path: entry.path }}
             role="treeitem"
             className={["file-tree-row", marked].filter(Boolean).join(" ")}
             tabIndex={tabIndex}
             aria-current={entry.path === props.current ? "page" : undefined}
+            data-open-beside={props.openBeside.has(entry.path) ? "" : undefined}
             onContextMenu={(event) => props.openMenu(entry, event)}
           >
             <FileRowName name={entry.name} unsynced={unsynced} />
-          </Link>
+          </PaneLink>
         ) : (
           // Listed so the tree shows the whole vault, but it cannot be opened
           // yet: the arrow keys stop on it, Tab never does.
@@ -312,6 +314,7 @@ export const FileTree = (props: {
   const vault = useVault();
   const listing = useVaultListing();
   const current = useCurrentEntry();
+  const openBeside = useOpenBeside();
   const listed = useSyncExternalStore(listing.subscribe, listing.tree);
   const entries = listed ?? NOTHING_LISTED;
   const [active, setActive] = useState<string | undefined>(undefined);
@@ -645,6 +648,7 @@ export const FileTree = (props: {
           entries={entries}
           depth={0}
           current={current}
+          openBeside={openBeside}
           expanded={expanded}
           tabStop={tabStop}
           toggle={toggle}

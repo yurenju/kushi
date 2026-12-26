@@ -1,0 +1,31 @@
+{
+  "region": {
+    "from": "Pane {number} of {total}: {name}",
+    "text": "第 {number} 格，共 {total} 格：{name}"
+  },
+  "close": {
+    "from": "Close this pane",
+    "text": "關閉這一格"
+  },
+  "width": {
+    "from": "Pane width",
+    "text": "窗格寬度"
+  },
+  "hidden": {
+    "from": {
+      "one": "{count} more pane",
+      "other": "{count} more panes"
+    },
+    "text": {
+      "other": "另外 {count} 格"
+    }
+  },
+  "noRoomForOne": {
+    "from": "The window is not wide enough for one more pane.",
+    "text": "視窗不夠寬，放不下再多一格。"
+  },
+  "noRoom": {
+    "from": "The window is not wide enough for one more pane. Close one, or make the window wider.",
+    "text": "視窗不夠寬，放不下再多一格。關掉一格，或把視窗拉寬。"
+  }
+}

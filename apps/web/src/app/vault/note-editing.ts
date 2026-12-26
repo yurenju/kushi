@@ -68,8 +68,8 @@ type VaultServices = {
   readonly checkOnComingBack: (check: ComingBackCheck) => () => void;
   /** Leaves the open note for the main area's 「從左邊選一篇筆記。」. */
   readonly leave: () => void;
-  /** Opens the note at `path`. */
-  readonly open: (path: NotePath) => void;
+  /** Opens the note at `path`; `beside`, in a pane (窗格) of its own on the right. */
+  readonly open: (path: NotePath, beside?: boolean) => void;
   /** The notes open in an editor, and the changes kept for notes closed before they were written. */
   readonly openNotes: Pick<OpenNotes, "keepUnwritten" | "forgetUnwritten" | "takeUnwritten">;
   /** Adds the note's editor at `path` for edits from outside it; returns a function that removes it. */
@@ -189,7 +189,7 @@ export const editAndSave = (
     files: linkFiles,
     provisional: filesProvisional,
     writer: () => path,
-    open: (to) => void openAfterComposing(to),
+    open: (to, beside) => void openAfterComposing(to, beside),
     notices,
   });
   // The editor reads the images the note embeds from the vault, by path.
@@ -245,12 +245,12 @@ export const editAndSave = (
    * a composition may still be in progress; its text is only in the editor's
    * once it ends, which losing the focus makes it do.
    */
-  const openAfterComposing = async (to: NotePath) => {
+  const openAfterComposing = async (to: NotePath, beside: boolean) => {
     if (view.composing()) {
       view.element.blur();
       await view.settled();
     }
-    if (closedWith === undefined) open(to);
+    if (closedWith === undefined) open(to, beside);
   };
 
   /** Shows `text` in a new editor in place of the old one, keeping focus there, the caret's line and what is folded. */

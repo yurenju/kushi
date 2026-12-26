@@ -1,8 +1,8 @@
-import { useRouter } from "@tanstack/react-router";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { FileVersion, NoteFile, NotePath } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
+import { useOpening } from "../panes/panes.tsx";
 import { useNotices } from "../notice/notices.ts";
 import { inPhoneLayout, usePhoneLayout } from "../shell/phone-layout.ts";
 import { LineTaskMenu } from "../tasks/line-task-menu.tsx";
@@ -44,7 +44,8 @@ export type NoteOfDay = {
  */
 const focusIsTaken = (before: Element | null): boolean => {
   const { activeElement: on } = document;
-  if (on === null || on === document.body) return false;
+  // On the pane as a whole it only says which one is in use.
+  if (on === null || on === document.body || on.matches(".pane")) return false;
   return (
     on !== before || on.closest("input, textarea, [contenteditable], dialog, .day-nav") !== null
   );
@@ -81,7 +82,7 @@ export const NoteEditor = (
   const listing = useVaultListing();
   const mainNoteTitles = useMainNoteTitles();
   const comingBack = useComingBack();
-  const router = useRouter();
+  const opening = useOpening();
   const recorder = useRecorder();
   const taskStore = useTaskStore();
   const matchedRecords = useMatchedRecords();
@@ -105,8 +106,9 @@ export const NoteEditor = (
       linkFiles: { current: mainNoteTitles.files, onChange: mainNoteTitles.subscribe },
       filesProvisional: listing.provisional,
       checkOnComingBack: comingBack.checkNote,
-      leave: () => void router.navigate({ to: "/" }),
-      open: (at: NotePath) => void router.navigate({ to: "/n/$", params: { _splat: at } }),
+      leave: opening.leave,
+      open: (at: NotePath, beside = false) =>
+        (beside ? opening.openBeside : opening.open)({ kind: "file", path: at }),
       openNotes,
       addOpenNote: openNotes.add,
       tasks: createTasksOfNote({
@@ -143,7 +145,7 @@ export const NoteEditor = (
     listing,
     mainNoteTitles,
     comingBack,
-    router,
+    opening,
     recorder,
     taskStore,
     matchedRecords,

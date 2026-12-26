@@ -103,6 +103,12 @@ export const commands = {
       },
     },
   },
+  // The pane (窗格) in use: in a browser no keys are left for these.
+  splitRight: {},
+  // While there are several panes, those hidden too.
+  nextPane: {},
+  previousPane: {},
+  closePane: {},
   // The canvas's (白板) open, once it has something on it: a box to find a card by name.
   findCard: {
     shortcut: {

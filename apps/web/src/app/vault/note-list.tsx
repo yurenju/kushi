@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import {
   type KeyboardEvent,
   memo,
@@ -27,7 +26,7 @@ import {
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
 import { useTitlesNow } from "../tasks/main-note-titles.ts";
-import { useCurrentFile } from "../panes/panes.tsx";
+import { useCurrentFile, useOpenBeside } from "../panes/panes.tsx";
 import { useNow } from "../shell/use-now.ts";
 import { DropLabel, useDropTarget } from "./drop-import.tsx";
 import { FilterChips } from "./filter-chips.tsx";
@@ -37,6 +36,7 @@ import { NoteWhere } from "./note-where.tsx";
 import { useSaving } from "./saving-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
 import { type Message } from "@kushi/core/lib/i18n/index.ts";
+import { PaneLink } from "../panes/pane-link.tsx";
 import { modifiedLabel } from "./note-time.ts";
 import { nameOrder } from "./name-order.ts";
 import { noteListMessages } from "./note-list.messages.ts";
@@ -151,6 +151,8 @@ const NoteRow = memo(function NoteRow(props: {
   readonly time: string | undefined;
   readonly filterFolder: NotePath | undefined;
   readonly current: boolean;
+  /** Whether a pane not in use has it open. */
+  readonly openBeside: boolean;
   readonly tabStop: boolean;
   readonly follow: FollowRow;
 }) {
@@ -158,15 +160,15 @@ const NoteRow = memo(function NoteRow(props: {
   const row = useRef<HTMLAnchorElement>(null);
   useEffect(() => (row.current === null ? undefined : follow(row.current, path)), [follow, path]);
   return (
-    <Link
+    <PaneLink
       ref={row}
-      to="/n/$"
-      params={{ _splat: path }}
+      item={{ kind: "file", path }}
       className="note-list-row"
       data-note-path={path}
       title={placeIn(path, props.filterFolder)}
       tabIndex={props.tabStop ? 0 : -1}
       aria-current={props.current ? "page" : undefined}
+      data-open-beside={props.openBeside ? "" : undefined}
     >
       <span className="note-list-name">
         {props.taskTitle ?? withoutNoteExtension(nameOf(path))}
@@ -174,7 +176,7 @@ const NoteRow = memo(function NoteRow(props: {
       <PreviewLine path={path} />
       <Thumbnail path={path} />
       <NoteWhere folder={folderFrom(path, props.filterFolder)} time={time} />
-    </Link>
+    </PaneLink>
   );
 });
 
@@ -212,6 +214,7 @@ const Notes = (props: {
   const follow = useNearRows(scroller);
   const titles = useTitlesNow();
   const current = useCurrentFile();
+  const openBeside = useOpenBeside();
   const paths = groups.flatMap((group) => group.notes.map((note) => note.path));
   const [count, setCount] = useState(() => leftPlace?.leftIn(filterFolder)?.count ?? BATCH);
   /** The row last focused: the Tab stop while it is listed. */
@@ -319,6 +322,7 @@ const Notes = (props: {
                   time={note.time && modifiedLabel(note.time)}
                   filterFolder={props.filterFolder}
                   current={note.path === current}
+                  openBeside={openBeside.has(note.path)}
                   tabStop={note.path === (tabStop ?? listed[0])}
                   follow={follow}
                 />

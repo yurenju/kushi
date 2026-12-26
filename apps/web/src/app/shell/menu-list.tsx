@@ -84,8 +84,9 @@ export const MenuList = <Item extends MenuListItem>(
           // Groups have no identity of their own; their place is fixed.
           <Fragment key={index}>
             {index > 0 && <hr className="menu-separator" aria-hidden="true" />}
-            {group.map((item) => (
-              <Fragment key={item.label}>{menuItem(item)}</Fragment>
+            {group.map((item, at) => (
+              // Two may be called the same: notes in two folders.
+              <Fragment key={`${item.label} ${at}`}>{menuItem(item)}</Fragment>
             ))}
           </Fragment>
         ))}

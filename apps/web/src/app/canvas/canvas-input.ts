@@ -9,7 +9,7 @@ import type {
   ResizingKey,
 } from "@kushi/core/core/canvas/index.ts";
 import { type CommandName, holdsCommandKey } from "@kushi/core/core/keyboard/index.ts";
-import { boxLineAt, isShortcut, platform } from "../../editor/view/index.ts";
+import { boxLineAt, isCommandShiftOnly, isShortcut, platform } from "../../editor/view/index.ts";
 import type { CanvasStore } from "./canvas-store.ts";
 
 /** The keys that move, choose and scroll, by `KeyboardEvent.key`; the zooming ones are registered shortcuts. */
@@ -56,13 +56,6 @@ export const heldIn = (event: Modified): HeldKeys => ({
   alt: event.altKey,
 });
 
-/** The command key and Shift, and nothing else. */
-const holdsCommandShift = (event: Modified): boolean =>
-  holdsCommandKey(event, platform()) &&
-  event.metaKey !== event.ctrlKey &&
-  event.shiftKey &&
-  !event.altKey;
-
 /** The key `event` is on the canvas; `gesturing`, while a gesture goes on. */
 export const keyOf = (event: KeyboardEvent, gesturing: boolean): CanvasKey | undefined => {
   // It calls off a gesture whatever is held: Shift is, all through selecting an area.
@@ -70,7 +63,7 @@ export const keyOf = (event: KeyboardEvent, gesturing: boolean): CanvasKey | und
   for (const [command, key] of ZOOM_COMMANDS) {
     if (isShortcut(command, event.nativeEvent)) return key;
   }
-  if (holdsCommandShift(event)) return RESIZING[event.key];
+  if (isCommandShiftOnly(event)) return RESIZING[event.key];
   if (event.metaKey || event.ctrlKey || event.altKey) return undefined;
   const key = KEYS[event.key];
   // Shift adds to what is selected, as with a click.
@@ -110,11 +103,18 @@ const EDITING_COMMANDS = [
 const KEEPS_KEYS =
   'input, textarea, select, dialog, [role="menu"], [contenteditable]:not([contenteditable="false"])';
 
-/** Whether what is done at `target` is for the canvas on `page`: on it, or while nothing on the whole page has the focus. */
-export const isForCanvas = (target: EventTarget | null, page: Element | null): boolean =>
-  target instanceof Element &&
-  (target === document.body || page?.contains(target) === true) &&
-  target.closest(KEEPS_KEYS) === null;
+/**
+ * Whether what is done at `target` is for the canvas on `page`: on it, or,
+ * in the pane in use (正在用的窗格), while nothing but that pane itself has the focus.
+ */
+export const isForCanvas = (target: EventTarget | null, page: Element | null): boolean => {
+  if (!(target instanceof Element) || page === null) return false;
+  if (page.contains(target)) return target.closest(KEEPS_KEYS) === null;
+  const pane = page.closest(".pane");
+  return (
+    (target === document.body || target === pane) && pane?.getAttribute("data-used") !== "false"
+  );
+};
 
 /**
  * Calls `onKey` for the shortcuts that edit the canvas on `page`, whatever

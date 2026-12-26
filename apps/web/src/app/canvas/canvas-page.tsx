@@ -1,4 +1,3 @@
-import { useRouter } from "@tanstack/react-router";
 import {
   useCallback,
   useEffect,
@@ -20,6 +19,7 @@ import {
 } from "@kushi/core/core/vault/index.ts";
 import { match, unreachable } from "@kushi/core/lib/result/index.ts";
 import { failureOf, fileAt } from "@kushi/core/sync/diagnostics/index.ts";
+import { useOpening } from "../panes/panes.tsx";
 import { isOffline, remoteOf } from "../../adapters/remote-vault.ts";
 import { useNotices } from "../notice/notices.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
@@ -67,7 +67,7 @@ const useCanvasServices = (): CanvasServices => {
   const listing = useVaultListing();
   const comingBack = useComingBack();
   const recorder = useRecorder();
-  const router = useRouter();
+  const opening = useOpening();
   return useMemo(
     () => ({
       vault,
@@ -80,10 +80,10 @@ const useCanvasServices = (): CanvasServices => {
       listing,
       written: (at, version, modifiedAt = clock.now().getTime()) =>
         listing.written(at, modifiedAt, version),
-      leave: () => void router.navigate({ to: "/" }),
-      open: (at) => void router.navigate({ to: "/n/$", params: { _splat: at } }),
+      leave: opening.leave,
+      open: (path) => opening.open({ kind: "file", path }),
     }),
-    [vault, autosaves, clock, notices, comingBack, recorder, openNotes, listing, router],
+    [vault, autosaves, clock, notices, comingBack, recorder, openNotes, listing, opening],
   );
 };
 
@@ -99,7 +99,7 @@ export const CanvasPage = (props: { readonly raw: string; readonly startup: Star
   const services = useCanvasServices();
   const { vault, autosaves, recorder, comingBack } = services;
   const moves = useMoves();
-  const router = useRouter();
+  const opening = useOpening();
   const [{ of, loaded }, setLoaded] = useState<{
     readonly of: string;
     readonly loaded: Loaded;
@@ -156,7 +156,7 @@ export const CanvasPage = (props: { readonly raw: string; readonly startup: Star
       if (read._tag === "Ok" && read.value.moved) {
         operation.end({ outcome: "moved", path: fileAt(path) });
         // Its own address opens it.
-        void router.navigate({ to: "/n/$", params: { _splat: read.value.path }, replace: true });
+        opening.turnInto({ kind: "file", path: read.value.path });
         return;
       }
       if (read._tag === "Err") {
@@ -202,7 +202,7 @@ export const CanvasPage = (props: { readonly raw: string; readonly startup: Star
       operation.end({ outcome: "left", path: fileAt(path) });
       leave();
     };
-  }, [vault, autosaves, moves, router, comingBack, recorder, startup, services, raw, named]);
+  }, [vault, autosaves, moves, opening, comingBack, recorder, startup, services, raw, named]);
 
   if (named._tag === "Err") return <NotThere path={raw}>{t(canvasMessages.notFound)}</NotThere>;
   // The one of the address before, unless the file moved to this one.
@@ -262,7 +262,7 @@ const CanvasOnPage = (props: {
 }) => {
   const { path, session, over } = props;
   const vault = useVault();
-  const router = useRouter();
+  const opening = useOpening();
   const heading = useHeadingFocus<HTMLHeadingElement>();
   const find = useCanvasFiles();
   const [name] = splitExtension(nameOf(path));
@@ -272,8 +272,9 @@ const CanvasOnPage = (props: {
   );
 
   const goToFile = useCallback(
-    (to: NotePath) => void router.navigate({ to: "/n/$", params: { _splat: to } }),
-    [router],
+    (to: NotePath, beside = false) =>
+      (beside ? opening.openBeside : opening.open)({ kind: "file", path: to }),
+    [opening],
   );
   /** How to open what a card shows; undefined where Kushi cannot. */
   const opens = (card: Card): (() => void) | undefined => {

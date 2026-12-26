@@ -6,7 +6,6 @@
  * `readNote`, the move and `writeNote` are used, no transaction across
  * files, so the same steps work against a remote vault.
  */
-import { movedToBy } from "@kushi/core/core/canvas/index.ts";
 import { filesAfterMoves, type VaultFiles } from "@kushi/core/core/links/index.ts";
 import {
   canOpen,
@@ -29,6 +28,7 @@ import {
 } from "@kushi/core/editor/core/index.ts";
 import { type AsyncResult, err, gen, ok, type Result } from "@kushi/core/lib/result/index.ts";
 import {
+  type DescriptionsMoved,
   type ExtendedCapabilities,
   rewriteCanvases,
   type ServerMoveError,
@@ -91,6 +91,10 @@ const writeRewrite = (
 export type Rewritten = {
   /** The files that moved, old path to new: all of the move's, or those before it stopped. */
   readonly moved: Moves;
+  /** The vault's files before that and after. */
+  readonly plan: MovePlan;
+  /** What the server did to the links in tasks' descriptions; undefined when nothing, or when it did not move them. */
+  readonly descriptions: DescriptionsMoved | undefined;
   /** Why the move stopped partway; undefined when every file moved. */
   readonly stopped: PartlyMoved | undefined;
   /** How many notes and canvases had their links rewritten. */
@@ -122,8 +126,8 @@ const bytesOf = async (vault: Vault, paths: readonly NotePath[]) =>
 
 /**
  * Rewrites the links of the note at `path` open in an editor there, in the
- * editor's text, and the files the canvas open there names, in what it
- * holds. `NotHeld` when none is open there, or a canvas that can save nothing.
+ * editor's text, or the files the canvas open there names and links to, in
+ * what it holds. `NotHeld` when none is open there, or a canvas that can save nothing.
  */
 const rewriteOpen = (
   plan: MovePlan,
@@ -131,7 +135,7 @@ const rewriteOpen = (
   open: Pick<OpenNotes, "get" | "canvasAt">,
 ): FilesMoved => {
   const canvas = open.canvasAt(path);
-  if (canvas !== undefined) return canvas.filesMoved(movedToBy(plan));
+  if (canvas !== undefined) return canvas.filesMoved(plan);
   const editor = open.get(path);
   if (editor === undefined) return "NotHeld";
   const replacementsFor = (text: string) => linkReplacements(plan, path, text);
@@ -233,7 +237,15 @@ export const moveRewritingLinks = async (
     }
   }
   writing(withRewrites.length);
-  return ok({ moved, stopped, rewritten, rewrittenCanvases, notRewritten });
+  return ok({
+    moved,
+    plan,
+    descriptions: undefined,
+    stopped,
+    rewritten,
+    rewrittenCanvases,
+    notRewritten,
+  });
 };
 
 /** What moving files with the server rewriting their links needs. */
@@ -259,11 +271,18 @@ export type ServerLinkedMove = {
  * not at all when the rewrites are all it has: a rename is no modification.
  * A canvas that can save nothing is only read again.
  * One that moves stops writing during the move and goes on at its new path.
+ * So does an open canvas that stays, which is not read again meanwhile
+ * either: with the server's rewrites in it already, its links would be taken
+ * for ones from before the move.
  */
 export const moveOnServerRewritingLinks = async (
   linked: ServerLinkedMove,
 ): AsyncResult<Rewritten, ServerMoveError> => {
   const { files, moves, open } = linked;
+  const canvases = files.targets.flatMap(({ path }) => {
+    const canvas = moves.has(path) ? undefined : open.canvasAt(path);
+    return canvas === undefined ? [] : [canvas];
+  });
   let movingEditors: readonly { readonly to: NotePath; readonly editor: OpenFile }[] = [];
   let resumes: readonly (() => void)[] = [];
   const renamed = await linked.renameWithLinks(async () => {
@@ -271,10 +290,11 @@ export const moveOnServerRewritingLinks = async (
       const editor = open.fileAt(from);
       return editor === undefined ? [] : [{ to, editor }];
     });
-    resumes = await Promise.all(movingEditors.map(({ editor }) => editor.hold()));
+    const held = [...movingEditors.map(({ editor }) => editor), ...canvases];
+    resumes = await Promise.all(held.map((each) => each.hold()));
   });
+  const plan = { before: files, after: filesAfterMoves(files, moves), moves };
   if (renamed._tag === "Ok") {
-    const plan = { before: files, after: filesAfterMoves(files, moves), moves };
     for (const { path } of files.targets) rewriteOpen(plan, path, open);
     for (const { to, editor } of movingEditors) editor.movedTo(to);
   }
@@ -286,6 +306,8 @@ export const moveOnServerRewritingLinks = async (
   if (renamed._tag === "Err") return renamed;
   return ok({
     moved: moves,
+    plan,
+    descriptions: renamed.value.descriptions,
     stopped: undefined,
     rewritten: renamed.value.rewritten.length,
     rewrittenCanvases: renamed.value.rewritten.filter(isCanvas).length,

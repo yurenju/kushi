@@ -17,12 +17,12 @@
 import {
   type CanvasDocument,
   type CanvasEvent,
+  type CanvasMove,
   type CanvasState,
   documentAfterMove,
   documentText,
   isDragging,
   isWriting,
-  type MovedTo,
   movedToElsewhere,
   openDocument,
   startEditing,
@@ -46,10 +46,16 @@ import {
   sameVersion,
   type Vault,
 } from "@kushi/core/core/vault/index.ts";
+import {
+  canvasMoveOf,
+  linkReplacements,
+  type MovePlan,
+  type Replacement,
+} from "@kushi/core/editor/core/index.ts";
 import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import { match, ok, panic, type Result, unreachable } from "@kushi/core/lib/result/index.ts";
 import type { Recorder } from "@kushi/core/sync/diagnostics/index.ts";
-import { exceededEditLimit, SIZE_LIMITS } from "@kushi/core/sync/index.ts";
+import { exceededEditLimit, planMoveElsewhere, SIZE_LIMITS } from "@kushi/core/sync/index.ts";
 import { remoteOf } from "../../adapters/remote-vault.ts";
 import type { Notices } from "../notice/notices.ts";
 import type { ComingBack } from "../vault/coming-back.ts";
@@ -204,9 +210,9 @@ const canvasFileOf = (
     canvas: opened.canvas,
     editing: startEditing(opened),
   };
-  /** Tells the view something is written in, or else any: the others have it of that one. */
-  const send = (event: CanvasEvent) =>
-    (views.find(({ store }) => isWriting(store.state())) ?? views[0])?.store.send(event);
+  /** The view something is written in, or else any: told of an event, the others have it of that one. */
+  const viewTold = () => views.find(({ store }) => isWriting(store.state())) ?? views[0];
+  const send = (event: CanvasEvent) => viewTold()?.store.send(event);
   /** Tells every view, of what is about a drag there too; what of it is about the contents comes to the same more than once. */
   const sendAll = (event: CanvasEvent) => {
     for (const { store } of views) store.send(event);
@@ -287,27 +293,38 @@ const canvasFileOf = (
     known = read.value;
     text = { of: known, is: now.text };
     send({ type: "canvas", canvas: known.canvas, document: known });
-    for (const movedTo of movesToCome.splice(0)) stepsFollow(movedTo);
+    for (const move of movesToCome.splice(0)) stepsFollowRead(move);
     setStatus({ shows: "canvas", over: limitOf(now.text) });
   };
 
-  /** Moves made elsewhere of files the canvas names, until it is read again with where they went. */
-  const movesToCome: MovedTo[] = [];
+  /** Moves made elsewhere of files the canvas names or links to, until it is read again with where they went. */
+  const movesToCome: CanvasMove[] = [];
   /**
    * What is undone puts nothing back by a path from before a move: at once
    * where the canvas itself names nothing that moved. Where it does, it is
    * read again for that, and until then what it was is what fits it; saved
    * meanwhile, the server makes the move in it (`rewroteLinks`).
    */
-  const stepsFollow = (movedTo: MovedTo) => {
+  const stepsFollow = (move: CanvasMove) => {
     if (known === undefined) return;
-    if (documentAfterMove(known, movedTo) === known) send({ type: "filesMoved", movedTo });
-    else movesToCome.push(movedTo);
+    if (documentAfterMove(known, move) === known) send({ type: "filesMoved", move });
+    else movesToCome.push(move);
+  };
+  /**
+   * The same once the canvas is read again. By then its links are as the move
+   * left them, and are not looked at: one may well name another file that moved.
+   */
+  const stepsFollowRead = (move: CanvasMove) => {
+    if (known === undefined) return;
+    if (documentAfterMove(known, { ...move, linksIn: () => [] }) !== known) movesToCome.push(move);
+    else send({ type: "filesMoved", move, stepsOnly: true });
   };
   const stopFollowing = remote?.watchMoves?.((from, to) => {
-    const movedTo = movedToElsewhere(from, to, listing.files());
-    sendAll({ type: "carriedMoved", movedTo });
-    stepsFollow(movedTo);
+    const files = listing.files();
+    const plan = planMoveElsewhere(files?.targets.map(({ path }) => path) ?? [], from, to);
+    const fileTo = movedToElsewhere(from, to, files);
+    sendAll({ type: "carriedMoved", movedTo: fileTo });
+    stepsFollow({ fileTo, linksIn: canvasMoveOf(plan, saved.path).linksIn });
   });
 
   /**
@@ -325,7 +342,7 @@ const canvasFileOf = (
       isGone: (file) =>
         vaultFileAt(files, file) === undefined &&
         vaultFileAt(before, file) !== undefined &&
-        movesToCome.every((movedTo) => movedTo(file) === undefined),
+        movesToCome.every(({ fileTo }) => fileTo(file) === undefined),
     });
   });
 
@@ -578,26 +595,35 @@ const canvasFileOf = (
   };
 
   const openedCanvas: OpenCanvas = {
-    filesMoved: (movedTo: MovedTo) => {
-      sendAll({ type: "carriedMoved", movedTo });
+    filesMoved: (plan: MovePlan) => {
+      const { path } = saved;
+      const move = canvasMoveOf(plan, path);
+      sendAll({ type: "carriedMoved", movedTo: move.fileTo });
       if (known === undefined || whereabouts === "dropped" || status.over !== undefined) {
         return "NotHeld";
       }
-      const after = documentAfterMove(known, movedTo);
+      const linksIn = (written: string): readonly Replacement[] =>
+        linkReplacements(plan, path, written);
+      // An editor in a card is in the view that is told: the others have it of that one.
+      const follows = () => {
+        const view = viewTold();
+        view?.writing.filesMoved(linksIn, () => view.store.send({ type: "filesMoved", move }));
+      };
+      const after = documentAfterMove(known, move);
       if (after === known) {
-        // It names none of them, but what is undone may.
-        stepsFollow(movedTo);
+        // It names none of them, but what is undone may, and what is being composed.
+        follows();
         return "Unchanged";
       }
       const isSaved = !autosave.pending();
       const isOver = limitOf(documentText(after)) !== undefined;
       // Longer names alone take it over the limit: nobody here changed anything to make smaller.
       if (isSaved && isOver) {
-        movesToCome.push(movedTo);
+        movesToCome.push(move);
         return "NotHeld";
       }
       const onlyRelinks = isSaved || textNow() === relinked;
-      send({ type: "filesMoved", movedTo });
+      follows();
       if (onlyRelinks) relinked = textNow();
       return isOver ? "TooLarge" : "Written";
     },

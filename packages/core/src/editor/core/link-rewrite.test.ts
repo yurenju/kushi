@@ -270,6 +270,61 @@ describe("the replacements of a note's links", () => {
   });
 });
 
+describe("the links in a canvas's text cards", () => {
+  const canvas = (text: string) =>
+    JSON.stringify({ nodes: [{ id: "t", type: "text", text, x: 0, y: 0, width: 1, height: 1 }] });
+  /** What the text card of the canvas at `at` says once `moves` are made; undefined when it is not written. */
+  const cardAfter = (
+    at: string,
+    text: string,
+    moves: Readonly<Record<string, string>>,
+    files: readonly string[] = ["想法.md", "附件/圖 1.png"],
+  ) => {
+    const others = Object.fromEntries(files.map((file) => [file, null]));
+    const after = rewritten({ ...others, [at]: canvas(text) }, moves)[at];
+    if (after === undefined) return undefined;
+    const said = /"text":("(?:[^"\\]|\\.)*")/.exec(after)?.[1] ?? '""';
+    // Nothing but the text is written otherwise.
+    expect(after).toBe(canvas(text).replace(JSON.stringify(text), said));
+    return String(JSON.parse(said));
+  };
+
+  test("follow by a note's rules, on any of its lines, with alias, heading and size as they were", () => {
+    expect(
+      cardAfter(
+        "圖.canvas",
+        '"[[想法#起頭|那篇]]"\r\n- ![[圖 1.png|300]] [附](附件/圖%201.png)\n`[[想法]]`\n```\n[[想法]]\n```\n![x](./想法.md)',
+        { "想法.md": "舊/靈感.md", "附件/圖 1.png": "附件/圖 2.png" },
+      ),
+    ).toBe(
+      '"[[靈感#起頭|那篇]]"\r\n- ![[圖 2.png|300]] [附](附件/圖%202.png)\n`[[想法]]`\n```\n[[想法]]\n```\n![x](./舊/靈感.md)',
+    );
+  });
+
+  test("start from where the canvas is, and from where it goes when it moves itself", () => {
+    expect(
+      cardAfter(
+        "日記/圖.canvas",
+        "[[./a]] [[../想法]] [b](b.md)",
+        { "日記/圖.canvas": "圖.canvas" },
+        ["日記/a.md", "日記/b.md", "想法.md"],
+      ),
+    ).toBe("[[./日記/a]] [[./想法]] [b](日記/b.md)");
+  });
+
+  test("taken over by a file of the same name, are written to point back to their own", () => {
+    const files = ["工作/深/想法.md", "日記/想法.md"];
+    expect(cardAfter("圖.canvas", "[[想法]]", { "工作/深/想法.md": "想法.md" }, files)).toBe(
+      "[[日記/想法]]",
+    );
+  });
+
+  test("a canvas none of whose links change is left out", () => {
+    const moves = { "附件/圖 1.png": "圖.png" };
+    expect(cardAfter("圖.canvas", "[[想法]] [[沒有]]", moves)).toBeUndefined();
+  });
+});
+
 describe("the files a canvas shows", () => {
   test("are followed by their whole paths, with the notes that link to them", () => {
     const canvas = (file: string) =>

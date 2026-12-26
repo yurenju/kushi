@@ -8,6 +8,7 @@ import {
   type Task,
   type TasksFile,
 } from "@kushi/core/core/tasks/index.ts";
+import { descriptionAfterMove, type MovePlan } from "@kushi/core/editor/core/index.ts";
 import { usePaneInUse } from "../panes/panes.tsx";
 import { focusOnPage } from "../shell/page-focus.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
@@ -185,6 +186,28 @@ export const useTaskEditing = (
     return true;
   };
   const keepTyped = () => draft.current === undefined || keep(draft.current.typed);
+
+  // A file moved: what is typed links to it where it is now, and is no change for that alone.
+  useLayoutEffect(
+    () =>
+      store.onMoved((plan: MovePlan) => {
+        const relinked = <T extends Partial<TaskText>>(text: T): T =>
+          text.description === undefined
+            ? text
+            : { ...text, description: descriptionAfterMove(plan, text.description) };
+        for (const [id, text] of unkept.current) unkept.current.set(id, relinked(text));
+        if (draft.current === undefined) return;
+        const { task, typed, composed, saved } = draft.current;
+        draft.current = {
+          ...draft.current,
+          task: relinked(task),
+          typed: relinked(typed),
+          composed: relinked(composed),
+          saved: relinked(saved),
+        };
+      }),
+    [store],
+  );
 
   // What is typed stays in its box; a word half composed is not in the title until it is whole.
   // Returns whether there was anything to save.

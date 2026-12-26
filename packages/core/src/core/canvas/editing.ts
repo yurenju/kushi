@@ -7,12 +7,12 @@ import { err, ok, type Result } from "../../lib/result/index.ts";
 import {
   type CanvasDocument,
   type CanvasEdit,
+  type CanvasMove,
   type CanvasUndo,
   documentAfterMove,
   editDocument,
   filesPutBack,
   type EditDoesNotFit,
-  type MovedTo,
   joinedUndo,
   undoAfterMove,
   undoEdit,
@@ -124,15 +124,19 @@ export const changedElsewhere = (
   going: goesOn ? editing.going : undefined,
 });
 
-/** The files the canvas names moved: it names them where they are, and so does what is undone. `goesOn` as in `changedElsewhere`. */
+/**
+ * The files the canvas names, or links to, moved: it names them where they
+ * are, and so does what is undone. With `stepsOnly`, only what is undone, as
+ * the canvas was read with them there. `goesOn` as in `changedElsewhere`.
+ */
 export const filesMovedIn = (
   editing: CanvasEditing,
-  movedTo: MovedTo,
-  goesOn = false,
+  move: CanvasMove,
+  { goesOn = false, stepsOnly = false } = {},
 ): CanvasEditing => {
-  const document = documentAfterMove(editing.document, movedTo);
-  const undos = editing.undos.map((undo) => undoAfterMove(undo, movedTo));
-  const redos = editing.redos.map((undo) => undoAfterMove(undo, movedTo));
+  const document = stepsOnly ? editing.document : documentAfterMove(editing.document, move);
+  const undos = editing.undos.map((undo) => undoAfterMove(undo, move));
+  const redos = editing.redos.map((undo) => undoAfterMove(undo, move));
   const isSame =
     document === editing.document &&
     undos.every((undo, index) => undo === editing.undos[index]) &&

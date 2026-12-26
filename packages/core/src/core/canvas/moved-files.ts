@@ -1,9 +1,10 @@
 /** The files of the vault a canvas (白板) names, and where they go when files move. */
 import type { VaultFiles } from "../links/index.ts";
+import { unescapedJson } from "../../lib/json/index.ts";
 import { decodeUtf8Loosely } from "../../lib/utf8/index.ts";
 import { folderOf, isWithin, nfc, type NotePath } from "../vault/index.ts";
 import { parseCanvas } from "./canvas-file.ts";
-import { canvasTextAfterMove, type MovedTo } from "./canvas-document.ts";
+import type { MovedTo } from "./canvas-document.ts";
 
 /** The file a canvas writes as `file`, a path from the vault's root, found as a link finds it: case aside. */
 export const vaultFileAt = (files: VaultFiles, file: string): NotePath | undefined =>
@@ -50,12 +51,6 @@ export const movedToElsewhere =
     return to + found.slice(from.length);
   };
 
-/** What JSON's escapes of one letter stand for, those of a line and the like as a space: no path has one. */
-const unescaped = (_: string, hex: string | undefined, letter: string): string => {
-  if (hex !== undefined) return String.fromCharCode(Number.parseInt(hex, 16));
-  return "bfnrt".includes(letter) ? " " : letter;
-};
-
 /** `text` with paths in it written one way only, as far as `vaultFileAt` takes them for the same. */
 const comparable = (text: string): string => nfc(text).toLowerCase();
 
@@ -84,12 +79,6 @@ const placesOf = (moves: FilesMoving["moves"]): readonly string[] => {
 export const namesUnreadably = (content: string | Uint8Array, { moves }: FilesMoving): boolean => {
   if (typeof content === "string" && parseCanvas(content)._tag === "Ok") return false;
   const text = typeof content === "string" ? content : decodeUtf8Loosely(content);
-  const written = comparable(
-    text.includes("\\") ? text.replaceAll(/\\(?:u([\da-f]{4})|(.))/giu, unescaped) : text,
-  );
+  const written = comparable(unescapedJson(text));
   return placesOf(moves).some((place) => written.includes(comparable(place)));
 };
-
-/** `text`, a `.canvas` file's, naming the files that move where they go (`canvasTextAfterMove`). */
-export const canvasAfterMove = (text: string, moving: FilesMoving): string =>
-  canvasTextAfterMove(text, movedToBy(moving));

@@ -7,7 +7,7 @@
 // implements one may refine its signature; what stays is that each is
 // optional and looked up by name.
 import type { AsyncResult } from "../lib/result/index.ts";
-import type { NoThumbnail, Thumbnail } from "./protocol.ts";
+import type { DescriptionsMoved, NoThumbnail, Thumbnail } from "./protocol.ts";
 import type { SearchHit } from "./search.ts";
 import type {
   AlreadyExists,
@@ -29,6 +29,8 @@ export type Relinked = {
   readonly rewritten: readonly NotePath[];
   /** The canvases that may still name a file by its old path, as they could not be rewritten. */
   readonly notRewritten: readonly NotePath[];
+  /** What became of the links in tasks' descriptions; not there when none had to change. */
+  readonly descriptions?: DescriptionsMoved;
 };
 
 /** A note as read in a batch. */
@@ -62,7 +64,8 @@ export type ExtendedCapabilities = {
   readonly moveFolder: (from: NotePath, to: NotePath) => AsyncResult<void, ServerMoveError>;
   /**
    * Renames or moves a note, an attachment or a folder and rewrites the
-   * links the move changes in every note, and the files canvases show
+   * links the move changes in every note, the files canvases show, and those
+   * tasks' descriptions link to
    * (ADR 0009), all on the server in
    * one transaction (伺服器端改名並改寫連結). `beforeMove` is called at most
    * once, as late as it can be with what it writes still sent before the

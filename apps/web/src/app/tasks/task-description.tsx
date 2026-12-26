@@ -9,7 +9,7 @@ import {
 } from "react";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { caret, DESCRIPTION_AT } from "@kushi/core/editor/core/index.ts";
+import { caret, DESCRIPTION_AT, linkReplacements } from "@kushi/core/editor/core/index.ts";
 import { useOpening } from "../panes/panes.tsx";
 import { type EditorView, isCompositionEvent, mountEditor } from "../../editor/view/index.ts";
 import { useNotices } from "../notice/notices.ts";
@@ -18,6 +18,7 @@ import { createLinkOpener } from "../vault/link-opener.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { useMainNoteTitles } from "./main-note-titles.ts";
+import { useTaskStore } from "./task-store.ts";
 import "../styles/tasks.css";
 import { t } from "../../lib/i18n/index.ts";
 import { tasksMessages } from "./tasks.messages.ts";
@@ -61,6 +62,7 @@ export const TaskDescription = (props: {
   const vault = useVault();
   const listing = useVaultListing();
   const mainNoteTitles = useMainNoteTitles();
+  const store = useTaskStore();
   const notices = useNotices();
   const opening = useOpening();
 
@@ -110,6 +112,13 @@ export const TaskDescription = (props: {
       showHint();
       onType(mounted.text());
     });
+    const stopFollowing = store.onMoved((plan) => {
+      // Once whoever keeps what is typed has done the same to that: told of it here first, it would do so twice.
+      queueMicrotask(() => {
+        if (!closed)
+          mounted.content.replace((text) => linkReplacements(plan, DESCRIPTION_AT, text));
+      });
+    });
     element.addEventListener("compositionstart", showHint);
     element.addEventListener("compositionend", showHint);
     return () => {
@@ -122,11 +131,12 @@ export const TaskDescription = (props: {
       element.removeEventListener("compositionstart", showHint);
       element.removeEventListener("compositionend", showHint);
       unsubscribe();
+      stopFollowing();
       links.close();
       mounted.destroy();
       view.current = undefined;
     };
-  }, [vault, listing, mainNoteTitles, notices, opening]);
+  }, [vault, listing, mainNoteTitles, store, notices, opening]);
 
   useEffect(() => view.current?.setReadOnly(readOnly), [readOnly]);
 

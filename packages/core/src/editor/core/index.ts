@@ -123,6 +123,7 @@ export {
   undo,
 } from "./history.ts";
 export {
+  canvasMoveOf,
   linkNameOf,
   linkNamesIn,
   linkReplacements,
@@ -155,4 +156,4 @@ export {
   pastTexts,
   sayingAs,
 } from "./align-tasks.ts";
-export { DESCRIPTION_AT, descriptionAt } from "./task-description.ts";
+export { DESCRIPTION_AT, descriptionAfterMove, descriptionAt } from "./task-description.ts";

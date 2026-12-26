@@ -912,6 +912,23 @@ describe("moving a folder tasks are linked to", () => {
     ]);
   });
 
+  test("a note moved is linked to from descriptions where it is, by the agent's client, and it says so", async () => {
+    const { vault, mcp } = await withFolders();
+    const description = "[[專案2/README|土]]";
+    const { id } = await task(mcp, "add_task", { vault, title: "買土", description });
+
+    const from = "專案2/README.md";
+    const moved = await call(mcp, "move", { vault, from, to: "專案2/土.md" });
+
+    expect(moved.structuredContent).toEqual({
+      rewritten: [],
+      descriptions: { rewritten: 1, left: false },
+    });
+    const after = (await tasksFile(vault)).tasks.find((one) => one.id === id);
+    expect(after?.description).toBe("[[專案2/土|土]]");
+    expect(after?.changes.at(-1)).toMatchObject({ by: "Claude" });
+  });
+
   test("from the app is a change by nobody, and a move refused is none", async () => {
     const { vault, mcp } = await withFolders();
     const move = (from: string, to: string) =>
@@ -943,8 +960,9 @@ describe("moving a folder tasks are linked to", () => {
     const object = await env.ATTACHMENTS.get(hash);
     const bytes = await object?.arrayBuffer();
     await env.ATTACHMENTS.delete(hash);
-    expect((await call(mcp, "move", { vault, from: "菜", to: "甲" })).isError).toBeFalsy();
+    const unread = await call(mcp, "move", { vault, from: "菜", to: "甲" });
     await env.ATTACHMENTS.put(hash, bytes ?? panic("not in R2"));
+    expect(unread.structuredContent).toMatchObject({ descriptions: { rewritten: 0, left: true } });
     expect(await sinceLinked(vault)).toEqual([[]]);
 
     await call(mcp, "move", { vault, from: "甲", to: "菜" });

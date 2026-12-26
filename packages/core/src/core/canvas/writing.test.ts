@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { panic, type Result } from "../../lib/result/index.ts";
 import {
   type CanvasEvent,
+  type CanvasMove,
   type CanvasState,
   documentText,
   newTextCard,
@@ -274,9 +275,47 @@ describe("what goes on meanwhile", () => {
     expect(again.canvas.nodes.at(-1)).toMatchObject({ id: "n", text: "二", rect: { x: 500 } });
   });
 
+  const move: CanvasMove = {
+    fileTo: (file) => (file === "茶.md" ? "新/茶.md" : undefined),
+    linksIn: (text) =>
+      Array.from(text.matchAll(/(?<=\[\[)茶(?=\]\])/g), ({ index }) => ({
+        from: index,
+        to: index + 1,
+        text: "新/茶",
+      })),
+  };
+
+  test("a file it links to moved, the text goes on with the link to where it is, as one step", () => {
+    const linked = run(writing, typed("喝 [[茶]]"), { type: "filesMoved", move });
+    expect(linked.writing?.text).toBe("喝 [[新/茶]]");
+    expect(textOf(linked, "a")).toBe("喝 [[新/茶]]");
+    const done = run(linked, typed("喝 [[新/茶]] 吧"), finish);
+    expect(steps(done)).toBe(1);
+    expect(textOf(run(done, key("undo")), "a")).not.toContain("茶");
+  });
+
+  test("written back to what it was, the links in that moved too, it is no step", () => {
+    const text = FILE.replace("\\u7532", "[[茶]]");
+    const linked = opened(text);
+    const open = stepCanvas(
+      openCanvas(linked.canvas, size, { x: 0, y: 0, zoom: 1 }, linked),
+      allow("all"),
+    );
+    const changed = run(open, write("a"), typed("[[茶]]!"), { type: "filesMoved", move });
+    const done = run(changed, typed("[[新/茶]]"), finish);
+    expect(steps(done)).toBe(0);
+    expect(fileOf(done)).toBe(text.replace("[[茶]]", "[[新/茶]]").replace("茶.md", "新/茶.md"));
+  });
+
+  test("with the canvas read again since, only what is undone follows", () => {
+    const gone = run(start, { type: "edit", edits: [{ type: "removeNode", id: "f" }] });
+    const after = run(gone, { type: "filesMoved", move, stepsOnly: true });
+    expect(after.canvas).toBe(gone.canvas);
+    expect(fileOf(run(after, key("undo")))).toBe(FILE.replace("茶.md", "新/茶.md"));
+  });
+
   test("a file moved leaves it one step", () => {
-    const movedTo = (file: string) => (file === "茶.md" ? "新/茶.md" : undefined);
-    const done = run(writing, { type: "filesMoved", movedTo }, typed("一二"), finish);
+    const done = run(writing, { type: "filesMoved", move }, typed("一二"), finish);
     expect(steps(done)).toBe(1);
     const back = run(done, key("undo"));
     expect(fileOf(back)).toBe(FILE.replace("茶.md", "新/茶.md"));

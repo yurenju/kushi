@@ -120,6 +120,7 @@ import {
   typed,
   writes,
   writingAfter,
+  writingAfterMove,
 } from "./writing-steps.ts";
 
 /** How soon after a click another makes a double click, in milliseconds. */
@@ -1081,7 +1082,13 @@ const handled = (before: CanvasState, event: CanvasEvent): CanvasState => {
     case "filesMoved":
       return state.editing === undefined
         ? state
-        : withEditing(state, filesMovedIn(state.editing, event.movedTo, isWriting(state)));
+        : withEditing(
+            event.stepsOnly === true ? state : writingAfterMove(state, event.move),
+            filesMovedIn(state.editing, event.move, {
+              goesOn: isWriting(state),
+              stepsOnly: event.stepsOnly === true,
+            }),
+          );
     case "carriedMoved": {
       const card = carriedCard(state);
       const file = card && event.movedTo(card.file);

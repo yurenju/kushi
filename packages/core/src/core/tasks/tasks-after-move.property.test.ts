@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { notePath } from "../vault/vault-contract.ts";
-import { followFolders } from "./folder-moves.ts";
+import { redescribed, tasksAfterMove } from "./tasks-after-move.ts";
 import { linkedTasksIn } from "./linked-folder.ts";
 import { mergeTasks } from "./merge.ts";
 import { addTask, changeTask, emptyTasksFile, type TasksFile } from "./task.ts";
@@ -42,17 +42,17 @@ describe("a folder moved", () => {
     ["one inside", ["專案/菜/苗", "苗"], ["專案/菜", "苗", "專案2/菜", "專案"]],
   ] as const)("%s", (_, move, now) => {
     const file = linkedTo("專案/菜", "專案/菜/苗", "專案2/菜", "專案");
-    expect(foldersOf(followFolders(file, moves(move), stamp()))).toEqual(now);
+    expect(foldersOf(tasksAfterMove(file, moves(move), stamp()))).toEqual(now);
   });
 
   test("renamed in case alone, or written in another Unicode form", () => {
     const file = linkedTo("Garden/a", "Cafe\u0301");
-    const moved = followFolders(file, moves(["Garden", "garden"], ["Caf\u00e9", "店"]), stamp());
+    const moved = tasksAfterMove(file, moves(["Garden", "garden"], ["Caf\u00e9", "店"]), stamp());
     expect(foldersOf(moved)).toEqual(["garden/a", "店"]);
   });
 
   test("is one change, by who moved it, that sets nothing else", () => {
-    const moved = followFolders(linkedTo("專案"), moves(["專案", "舊"]), {
+    const moved = tasksAfterMove(linkedTo("專案"), moves(["專案", "舊"]), {
       at: NOW,
       newId: () => "move",
       by: "Claude",
@@ -71,7 +71,7 @@ describe("a folder moved", () => {
 
   test("a deleted task follows, still deleted", () => {
     const file = changeTask(linkedTo("專案"), "t-0", { deleted: true }, { at: NOW, changeId: "x" });
-    expect(followFolders(file, moves(["專案", "舊"]), stamp()).tasks[0]).toMatchObject({
+    expect(tasksAfterMove(file, moves(["專案", "舊"]), stamp()).tasks[0]).toMatchObject({
       folder: "舊",
       deleted: true,
     });
@@ -81,7 +81,7 @@ describe("a folder moved", () => {
     const later = { at: new Date("2027-06-01T00:00:00.000Z"), changeId: "ahead" };
     const file = changeTask(linkedTo("專案", "專案"), "t-0", { title: "先連的" }, later);
     let made = 9;
-    const moved = followFolders(file, moves(["專案", "舊"]), {
+    const moved = tasksAfterMove(file, moves(["專案", "舊"]), {
       at: NOW,
       newId: () => `move-${(made -= 1)}`,
     });
@@ -93,7 +93,7 @@ describe("a folder moved", () => {
 describe("a folder moved to where another task's folder was, gone from there in another program", () => {
   test("is not that one's: it is linked to none, in one change, and the one that follows has it", () => {
     const file = linkedTo("菜", "菜 2", "菜/苗");
-    const moved = followFolders(file, moves(["菜 2", "菜"]), stamp());
+    const moved = tasksAfterMove(file, moves(["菜 2", "菜"]), stamp());
     expect(foldersOf(moved)).toEqual([null, "菜", "菜/苗"]);
     expect(moved.tasks[0]?.changes.slice(2)).toMatchObject([{ set: { folder: null } }]);
     expect(
@@ -110,13 +110,13 @@ describe("a folder moved to where another task's folder was, gone from there in 
       { deleted: true },
       { at: NOW, changeId: "x" },
     );
-    expect(foldersOf(followFolders(file, moves(["菜 2", "菜"]), stamp()))).toEqual([null, "菜"]);
+    expect(foldersOf(tasksAfterMove(file, moves(["菜 2", "菜"]), stamp()))).toEqual([null, "菜"]);
   });
 
   test("it stays linked when no link moves there, and when its own moves on in the same move", () => {
     const alone = linkedTo("菜", "別的");
-    expect(followFolders(alone, moves(["菜 2", "菜"]), stamp())).toBe(alone);
-    const both = followFolders(
+    expect(tasksAfterMove(alone, moves(["菜 2", "菜"]), stamp())).toBe(alone);
+    const both = tasksAfterMove(
       linkedTo("菜", "菜 2"),
       moves(["菜", "舊"], ["菜 2", "菜"]),
       stamp(),
@@ -127,8 +127,67 @@ describe("a folder moved to where another task's folder was, gone from there in 
   test("one that followed the same move a moment before stays", () => {
     const file = linkedTo("菜", "菜 2");
     expect(
-      foldersOf(followFolders(file, moves(["菜 2", "菜"]), stamp(), new Set(["t-0"]))),
+      foldersOf(
+        tasksAfterMove(file, moves(["菜 2", "菜"]), stamp(), { followed: new Set(["t-0"]) }),
+      ),
     ).toEqual(["菜", "菜"]);
+  });
+});
+
+describe("descriptions a move changes", () => {
+  const relinked = (description: string) => description.replaceAll("[[想法]]", "[[靈感]]");
+  const at = new Date(Date.UTC(2026, 11, 2));
+  /** Tasks with these descriptions, the first linked to 專案. */
+  const described = (...descriptions: readonly string[]) =>
+    descriptions.reduce(
+      (file, description, index) =>
+        addTask(
+          file,
+          { id: `d-${index}`, title: "買菜", day: null, description },
+          { at, changeId: `d-${index}` },
+        ),
+      linkedTo("專案"),
+    );
+
+  test("are one change of each, one done or deleted too, and no other task is written", () => {
+    let file = described("看 [[想法]]", "看 [[別的]]", "", "[[想法]]", "[[想法]]!");
+    file = changeTask(file, "d-3", { status: "done" }, { at, changeId: "done" });
+    file = changeTask(file, "d-4", { deleted: true }, { at, changeId: "gone" });
+    const after = tasksAfterMove(file, moves(), stamp(), { relinked });
+    expect(after.tasks.map(({ description }) => description)).toEqual([
+      "",
+      "看 [[靈感]]",
+      "看 [[別的]]",
+      "",
+      "[[靈感]]",
+      "[[靈感]]!",
+    ]);
+    expect(after.tasks[4]?.status).toBe("done");
+    expect(after.tasks[5]?.deleted).toBe(true);
+    expect(after.tasks[1]?.changes.at(-1)?.set).toEqual({ description: "看 [[靈感]]" });
+    const changesMade = after.tasks.map(
+      ({ changes }, index) => changes.length - (file.tasks[index]?.changes.length ?? 0),
+    );
+    expect(changesMade).toEqual([0, 1, 0, 0, 1, 1]);
+    const kept = after.tasks.filter((task, index) => task === file.tasks[index]);
+    expect(kept.map(({ id }) => id)).toEqual([0, 2, 3].map((index) => file.tasks[index]?.id));
+    expect(redescribed(file, after)).toEqual(["d-0", "d-3", "d-4"]);
+  });
+
+  test("are in the same change as the folder of the task, when that moves too", () => {
+    const edit = { description: "[[想法]]" };
+    const file = changeTask(linkedTo("專案"), "t-0", edit, { at, changeId: "typed" });
+    const after = tasksAfterMove(file, moves(["專案", "舊"]), stamp(), { relinked });
+    expect(after.tasks[0]?.changes.slice(3)).toMatchObject([
+      { set: { folder: "舊", description: "[[靈感]]" } },
+    ]);
+  });
+
+  test("with none, it is the same file; a task that followed a moment before is left alone", () => {
+    const file = described("看 [[別的]]", "[[想法]]");
+    expect(tasksAfterMove(described(), moves(), stamp(), { relinked }).tasks).toHaveLength(1);
+    const followed = new Set(["d-1"]);
+    expect(tasksAfterMove(file, moves(), stamp(), { relinked, followed })).toBe(file);
   });
 });
 
@@ -144,7 +203,7 @@ test("every link inside follows once, and nothing else of any task changes", () 
   fc.assert(
     fc.property(anyFile, anyMove, (file, moved) => {
       const [[from, to] = []] = moved;
-      const after = followFolders(file, moved, stamp());
+      const after = tasksAfterMove(file, moved, stamp());
       const inside = (folder: string | null) =>
         folder !== null && (folder === from || folder.startsWith(`${from}/`));
       expect(after.tasks).toHaveLength(file.tasks.length);
@@ -171,7 +230,7 @@ test("a folder has the same tasks in the same order as before it moved", () => {
         linkedTasksIn(of)
           .linkedTo(notePath(folder))
           .map(({ id }) => id);
-      const after = followFolders(file, moves(["專案", "新"]), stamp());
+      const after = tasksAfterMove(file, moves(["專案", "新"]), stamp());
       expect(ids(after, "新")).toEqual(ids(file, "專案"));
       expect(ids(after, "新/陽台種菜")).toEqual(ids(file, "專案/陽台種菜"));
     }),
@@ -181,7 +240,7 @@ test("a folder has the same tasks in the same order as before it moved", () => {
 test("merged with what another device changed meanwhile, both are there, in either order", () => {
   fc.assert(
     fc.property(anyFile, fc.string({ minLength: 1 }), (file, title) => {
-      const moved = followFolders(file, moves(["專案", "新"]), stamp());
+      const moved = tasksAfterMove(file, moves(["專案", "新"]), stamp());
       const edited = file.tasks.reduce(
         (last, { id }) =>
           changeTask(last, id, { title: `${title}!` }, { at: NOW, changeId: `edit-${id}` }),

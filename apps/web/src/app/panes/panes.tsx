@@ -132,11 +132,29 @@ export const usePaneInUse = (): boolean => {
   return inUse(usePaneLayout().layout).id === id;
 };
 
+export type PaneSelf = {
+  readonly id: NodeId;
+  readonly inUse: () => boolean;
+  /** Whether it was in use later than the pane `other`; so is any there is than one that is gone. */
+  readonly usedAfter: (other: NodeId) => boolean;
+};
+
 /** The pane this is in, for what asks later: always the same, and renders nothing again. */
-export const usePaneSelf = (): { readonly id: NodeId; readonly inUse: () => boolean } => {
+export const usePaneSelf = (): PaneSelf => {
   const panes = usePanesStore();
   const { id } = useContext(PaneContext) ?? panic("not in a pane");
-  return useMemo(() => ({ id, inUse: () => inUse(panes.now()).id === id }), [panes, id]);
+  return useMemo(
+    () => ({
+      id,
+      inUse: () => inUse(panes.now()).id === id,
+      usedAfter: (other) => {
+        const { used } = panes.now();
+        const [at, itsPlace] = [used.indexOf(id), used.indexOf(other)];
+        return at !== -1 && (itsPlace === -1 || at < itsPlace);
+      },
+    }),
+    [panes, id],
+  );
 };
 
 /** Whether what the pane this is in shows may take the focus as it comes on screen (`Panes.mayTakeFocus`), when asked. */

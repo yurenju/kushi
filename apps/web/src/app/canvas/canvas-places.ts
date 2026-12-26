@@ -70,6 +70,10 @@ export const keepCanvasPlace = (
   });
 };
 
+/** The file at `path` was deleted: another canvas there begins anew. */
+export const forgetCanvasPlace = (vaultName: string, path: NotePath): void =>
+  writeSetting(storageKey(vaultName, path), undefined);
+
 /** Kushi moved or renamed files, each from a path to another: a canvas keeps its place. */
 export const moveCanvasPlaces = (
   vaultName: string,

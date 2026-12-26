@@ -263,7 +263,7 @@ export const useMoveEntry = (): ((
 ) => Promise<boolean>) => {
   const vault = useVault();
   const capabilities = useCapabilities();
-  const { autosaves, openNotes } = useSaving();
+  const { autosaves, openNotes, leftNotes } = useSaving();
   const listing = useVaultListing();
   const recentNotes = useRecentNotes();
   const moves = useMoves();
@@ -332,6 +332,7 @@ export const useMoveEntry = (): ((
             : { ...failureOf(stopped.error), stoppedAt: fileAt(stopped.failed) }),
         });
         recentNotes.moved(moved);
+        leftNotes.moved(moved);
         moveCanvasPlaces(vault.name, moved);
         const made = stopped === undefined ? new Map([[from, to]]) : moved;
         moves.add(made);

@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { FileVersion, NoteFile, NotePath } from "@kushi/core/core/vault/index.ts";
 import { use as putInUse } from "@kushi/core/core/panes/index.ts";
@@ -19,7 +19,7 @@ import { useMainNoteTitles } from "../tasks/main-note-titles.ts";
 import { MainNoteTop } from "../tasks/main-note-top.tsx";
 import { useComingBack } from "./coming-back.ts";
 import { DayNotePlace, type PlaceToSay } from "./day-note-place.tsx";
-import { type NewNote, openForPanes } from "./note-editing.ts";
+import { type NewNote, openForPanes, type ShownNote } from "./note-editing.ts";
 import type { NoteNameHandle } from "./note-name.tsx";
 import { useRecorder } from "./recording.ts";
 import { useSaving } from "./saving-context.ts";
@@ -89,8 +89,10 @@ export const NoteEditor = (
   ),
 ) => {
   const host = useRef<HTMLDivElement>(null);
+  /** The note as it is shown here. */
+  const here = useRef<ShownNote | undefined>(undefined);
   const vault = useVault();
-  const { autosaves, clock, openNotes } = useSaving();
+  const { autosaves, clock, openNotes, leftNotes } = useSaving();
   const notices = useNotices();
   const listing = useVaultListing();
   const mainNoteTitles = useMainNoteTitles();
@@ -123,6 +125,7 @@ export const NoteEditor = (
       filesProvisional: listing.provisional,
       checkOnComingBack: comingBack.checkNote,
       openNotes,
+      leftNotes,
       tasks: createTasksOfNote({
         store: taskStore,
         records: matchedRecords,
@@ -150,11 +153,12 @@ export const NoteEditor = (
       questions: { openChoice: setLineTask, ask, move },
       newNote,
     });
+    here.current = shown;
     if (file !== undefined) openAlready?.wasRead(file);
     onShown?.();
     // Ready to be written in; on a phone the keyboard would cover the tasks.
     if (newNote !== undefined && !inPhoneLayout() && mayTakeFocus() && !focusIsTaken(focusBefore)) {
-      shown.focusAtStart();
+      shown.focus();
     }
     return shown.close;
   }, [
@@ -165,6 +169,7 @@ export const NoteEditor = (
     autosaves,
     clock,
     openNotes,
+    leftNotes,
     notices,
     listing,
     mainNoteTitles,
@@ -182,6 +187,8 @@ export const NoteEditor = (
     pane,
     panes,
   ]);
+  // Not in the effect above, which ends with the page gone already.
+  useLayoutEffect(() => () => here.current?.leaving(), []);
   const LineTask = usePhoneLayout() ? LineTaskSheet : LineTaskMenu;
   return (
     <>

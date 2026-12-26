@@ -39,6 +39,7 @@ import {
   fileAt,
   folderAt as folderPath,
 } from "@kushi/core/sync/diagnostics/index.ts";
+import { forgetCanvasPlace } from "../canvas/canvas-places.ts";
 import { adapterIn, vaultIn } from "../../adapters/remote-vault.ts";
 import { useVaultSettings } from "../settings/vault-settings.ts";
 import { type Notices, showClosableWarning, useNotices } from "../notice/notices.ts";
@@ -315,7 +316,7 @@ export const useDeleteEntry = (): ((
   onGone?: () => void,
 ) => Promise<void>) => {
   const vault = useVault();
-  const { autosaves, openNotes } = useSaving();
+  const { autosaves, openNotes, leftNotes } = useSaving();
   const listing = useVaultListing();
   const notices = useNotices();
   const panes = usePanes();
@@ -349,6 +350,8 @@ export const useDeleteEntry = (): ((
     let dayToShow: Day | undefined;
     /** The day's page would open its note again before the vault is listed without it, so it waits for that. */
     const closePage = (file: NotePath) => {
+      leftNotes.forget(file);
+      forgetCanvasPlace(vault.name, file);
       if (day === undefined) showInstead(file, { kind: "start" });
       else dayToShow = day;
     };

@@ -77,7 +77,8 @@ export const createSight = (root: HTMLElement, typingArea: TypingArea | undefine
       // A long line the top goes through: its first row below that.
       const length = lineTextOf(element).length;
       const column = firstOf(length, (at) => (rowTop({ line, column: at }) ?? -Infinity) >= top);
-      const row = column === length ? undefined : rowTop({ line, column });
+      // The line's first row starts a little lower than the line does, which `show` goes by.
+      const row = column === 0 || column === length ? undefined : rowTop({ line, column });
       return row === undefined
         ? { position: { line, column: 0 }, below: start - top }
         : { position: { line, column }, below: row - top };
@@ -85,7 +86,12 @@ export const createSight = (root: HTMLElement, typingArea: TypingArea | undefine
     show: ({ position, below }) => {
       const top = typingArea?.now()?.top;
       if (top === undefined) return;
-      const now = (position.column === 0 ? undefined : rowTop(position)) ?? lineTop(position.line);
+      // Inside a callout folded by now, it is the title that is in sight.
+      const lines = lineElementsOf(root);
+      let { line } = position;
+      while (line > 0 && lines[line]?.checkVisibility() === false) line -= 1;
+      const isSeen = line === position.line && position.column > 0;
+      const now = (isSeen ? rowTop(position) : undefined) ?? lineTop(line);
       if (now === undefined) return;
       const by = now - top - below;
       if (Math.abs(by) >= 1) scroller()?.scrollBy({ top: by, behavior: "instant" });

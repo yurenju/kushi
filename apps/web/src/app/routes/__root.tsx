@@ -62,6 +62,7 @@ import {
   type NotePreviews,
   NotePreviewsContext,
 } from "../vault/note-previews.ts";
+import { createLeftNotes, type LeftNotes } from "../vault/left-notes.ts";
 import { createMoves, type Moves, MovesContext } from "../vault/moves.ts";
 import { createOpenNotes, type OpenNotes } from "../vault/open-notes.ts";
 import {
@@ -90,6 +91,7 @@ type OpenVault = {
   readonly previews: NotePreviews;
   readonly comingBack: ComingBack;
   readonly openNotes: OpenNotes;
+  readonly leftNotes: LeftNotes;
   readonly recentNotes: RecentNotesStore;
   readonly moves: Moves;
   readonly tasks: TaskStore;
@@ -137,6 +139,7 @@ const openVault = (
     previews: createNotePreviews(vault, listing, capabilities, { clock, thumbnailCache }),
     comingBack: createComingBack(),
     openNotes: createOpenNotes(),
+    leftNotes: createLeftNotes(vault.name),
     recentNotes: createRecentNotes(vault.name),
     moves: createMoves(),
     tasks,
@@ -473,7 +476,14 @@ const Workspace = () => {
       );
     case "Ready":
       return (
-        <SavingContext value={{ autosaves: state.autosaves, clock, openNotes: state.openNotes }}>
+        <SavingContext
+          value={{
+            autosaves: state.autosaves,
+            clock,
+            openNotes: state.openNotes,
+            leftNotes: state.leftNotes,
+          }}
+        >
           <NoticesContext value={state.notices}>
             <VaultListingContext value={state.listing}>
               <NotePreviewsContext value={state.previews}>

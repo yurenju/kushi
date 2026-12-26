@@ -1,11 +1,10 @@
-import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { flushSync } from "react-dom";
 import { inUse, type PaneItem, sameItem, shownIn } from "@kushi/core/core/panes/index.ts";
 import { linkedTasksIn, type Task } from "@kushi/core/core/tasks/index.ts";
 import { folderOf, nfc, type NotePath } from "@kushi/core/core/vault/index.ts";
 import { type Notices, useNotices } from "../notice/notices.ts";
-import { usePanes } from "../panes/panes.tsx";
+import { usePanes, useOpening } from "../panes/panes.tsx";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
 import { isTyping } from "../shell/visible-area.ts";
 import { useComingBack } from "../vault/coming-back.ts";
@@ -112,7 +111,7 @@ export const useLinkFolder = (): {
 } => {
   const [linking, setLinking] = useState<Linking>();
   const notices = useNotices();
-  const navigate = useNavigate();
+  const opening = useOpening();
   const panes = usePanes();
   const moveEntry = useMoveEntry();
   const store = useTaskStore();
@@ -127,8 +126,7 @@ export const useLinkFolder = (): {
     clock,
   };
 
-  const openMainNote = (mainNote: NotePath) =>
-    void navigate({ to: "/n/$", params: { _splat: mainNote } });
+  const openMainNote = (mainNote: NotePath) => opening.open({ kind: "file", path: mainNote });
 
   const sayNotLinked = ({ title }: Task, why: string, again: () => void) =>
     notices.show({

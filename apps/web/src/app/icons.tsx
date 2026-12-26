@@ -9,6 +9,13 @@ export const MoreIcon = () => (
   </svg>
 );
 
+/** ✕: two lines crossed, 16px (Icons in docs/design-system.md). */
+export const CloseIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">
+    <path d="m4 4 8 8M12 4l-8 8" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
 /** Three lines of text, the last a short one, 14px: a task has a description (Icons in docs/design-system.md). */
 export const DescriptionIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">

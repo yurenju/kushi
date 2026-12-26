@@ -4,7 +4,7 @@
  * files go there one by one. No link to them is rewritten: they work again
  * once the files are put back.
  */
-import { useRouter } from "@tanstack/react-router";
+import { panesOf, shownIn, turnInto } from "@kushi/core/core/panes/index.ts";
 import {
   FileNotFound,
   filesIn,
@@ -38,7 +38,7 @@ import {
 } from "@kushi/core/sync/diagnostics/index.ts";
 import { adapterIn, vaultIn } from "../../adapters/remote-vault.ts";
 import { type Notices, showClosableWarning, useNotices } from "../notice/notices.ts";
-import { currentFile, usePanes } from "../panes/panes.tsx";
+import { fileOf, filesIn as filesOpenIn, usePanes } from "../panes/panes.tsx";
 import { shownName } from "./moving.ts";
 import type { OpenFile } from "./open-notes.ts";
 import { useRecorder } from "./recording.ts";
@@ -294,7 +294,7 @@ const showNotDeleted = (
 /**
  * Deletes a file or a folder of the open vault into `trash`, for the file
  * tree. First every change typed is written, so what goes is the latest;
- * the note open deleted, the main area goes back to 「從左邊選一篇筆記。」.
+ * a pane (窗格) the note deleted is open in goes back to 「從左邊選一篇筆記。」.
  * The vault is listed again either way, which takes what went off the tree,
  * the note list, the link suggestions and the recent notes, and a notice
  * says how it went. `onGone` is called before the listing once nothing is
@@ -309,12 +309,17 @@ export const useDeleteEntry = (): ((
   const { autosaves, openNotes } = useSaving();
   const listing = useVaultListing();
   const notices = useNotices();
-  const router = useRouter();
   const panes = usePanes();
   const recorder = useRecorder();
-  /** The path of the note open now: the person may have opened another meanwhile. */
-  const current = (): NotePath | undefined => currentFile(panes.now());
-  const showNoNote = () => void router.navigate({ to: "/", replace: true });
+  /** Has nothing chosen in the pane that shows `file`, if one does by now. */
+  const showNoNote = (file: NotePath) =>
+    panes.change((layout) =>
+      panesOf(layout).reduce(
+        (last, pane) =>
+          fileOf(shownIn(pane)) === file ? turnInto(last, pane.id, { kind: "start" }) : last,
+        layout,
+      ),
+    );
   return async (trash, target, onGone) => {
     const { kind, path } = target;
     const operation = recorder.start("EntryDeleted");
@@ -338,9 +343,7 @@ export const useDeleteEntry = (): ((
       editorAt: openNotes.fileAt,
       closedUnwritten: openNotes.hasUnwritten,
       // At once, not when a whole folder is done: nothing typed there is written any more.
-      onDeleted: (file) => {
-        if (current() === file) showNoNote();
-      },
+      onDeleted: showNoNote,
     };
     const deleted = await (kind === "folder" ? deleteFolder : deleteOneFile)(deleting, path);
     operation.end({
@@ -350,12 +353,12 @@ export const useDeleteEntry = (): ((
     });
     if (deleted._tag === "Ok" || deleted.error._tag === "FileNotFound") onGone?.();
     if (deleted._tag === "Ok") {
-      // A note of the folder gone outside before its turn: its page closes too, unless changes are left in it.
-      const open = current();
-      const editor = open === undefined ? undefined : openNotes.fileAt(open);
-      if (open !== undefined && isWithin(open, path) && editor?.pending() !== true) {
+      // Notes of the folder gone outside before their turn: their pages close too, unless changes are left in them.
+      for (const open of filesOpenIn(panes.now())) {
+        const editor = openNotes.fileAt(open);
+        if (!isWithin(open, path) || editor?.pending() === true) continue;
         editor?.deleted();
-        showNoNote();
+        showNoNote(open);
       }
     }
     await listing.list();

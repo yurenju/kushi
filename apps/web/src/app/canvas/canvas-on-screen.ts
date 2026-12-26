@@ -27,7 +27,7 @@ export type PaneOnScreen = {
  */
 const devCanvas = import.meta.env.DEV ? import("../dev-canvas.ts") : undefined;
 
-/** Every canvas on screen, the last to come at the end. */
+/** Every canvas open, the last to come at the end. */
 const shown: PaneOnScreen[] = [];
 
 /** `pane` is on screen from now on. Returns a function that says it is gone. */
@@ -42,4 +42,6 @@ export const showPane = (pane: PaneOnScreen): (() => void) => {
   };
 };
 
-export const paneOnScreen = (): PaneOnScreen | undefined => shown.at(-1);
+/** The one in the pane in use (正在用的窗格), or else the last to come. */
+export const paneOnScreen = (): PaneOnScreen | undefined =>
+  shown.find(({ element }) => element.closest('.pane[data-used="true"]') !== null) ?? shown.at(-1);

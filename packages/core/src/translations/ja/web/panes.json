@@ -1,0 +1,31 @@
+{
+  "region": {
+    "from": "Pane {number} of {total}: {name}",
+    "text": "ペイン {number}/{total}：{name}"
+  },
+  "close": {
+    "from": "Close this pane",
+    "text": "このペインを閉じる"
+  },
+  "width": {
+    "from": "Pane width",
+    "text": "ペインの幅"
+  },
+  "hidden": {
+    "from": {
+      "one": "{count} more pane",
+      "other": "{count} more panes"
+    },
+    "text": {
+      "other": "ほか {count} ペイン"
+    }
+  },
+  "noRoomForOne": {
+    "from": "The window is not wide enough for one more pane.",
+    "text": "ウィンドウの幅が足りないため、ペインを追加できません。"
+  },
+  "noRoom": {
+    "from": "The window is not wide enough for one more pane. Close one, or make the window wider.",
+    "text": "ウィンドウの幅が足りないため、ペインを追加できません。ペインを閉じるか、ウィンドウを広げてください。"
+  }
+}

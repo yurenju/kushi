@@ -142,5 +142,21 @@
   "zoomToFit": {
     "from": "Canvas: show all",
     "text": "Canvas：看全部"
+  },
+  "splitRight": {
+    "from": "Split right",
+    "text": "向右分割"
+  },
+  "nextPane": {
+    "from": "Go to the next pane",
+    "text": "切換到下一格"
+  },
+  "previousPane": {
+    "from": "Go to the previous pane",
+    "text": "切換到上一格"
+  },
+  "closePane": {
+    "from": "Close this pane",
+    "text": "關閉這一格"
   }
 }

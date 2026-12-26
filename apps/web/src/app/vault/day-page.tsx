@@ -1,4 +1,3 @@
-import { useRouter } from "@tanstack/react-router";
 import {
   type RefObject,
   useCallback,
@@ -12,6 +11,7 @@ import { dayNamed, fromTemplate } from "@kushi/core/core/daily-notes/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
+import { useOpening } from "../panes/panes.tsx";
 import { offReason } from "../settings/off-reason.ts";
 import { useReadSettings, useVaultSettings } from "../settings/vault-settings.ts";
 import { type DailyNotePlace, dailyNotePlace, useDailyNotePlace } from "./daily-note-place.ts";
@@ -59,7 +59,7 @@ export const DayPage = (props: {
   readonly name: RefObject<NoteNameHandle | null>;
 }) => {
   const { day, atDay, madeAt, onMade, name } = props;
-  const router = useRouter();
+  const opening = useOpening();
   const listing = useVaultListing();
   const settings = useVaultSettings();
   const recentNotes = useRecentNotes();
@@ -138,15 +138,8 @@ export const DayPage = (props: {
   const there = madeAt ?? (shown._tag === "There" ? shown.path : undefined);
   useEffect(() => {
     if (!atDay || there === undefined) return;
-    // On the way to another page already, only not on screen yet: that is where the person wants to be.
-    if (router.latestLocation.pathname !== `/day/${day}`) return;
-    void router.navigate({
-      to: "/n/$",
-      params: { _splat: there },
-      replace: true,
-      resetScroll: false,
-    });
-  }, [router, atDay, day, there]);
+    opening.turnInto({ kind: "file", path: there });
+  }, [opening, atDay, there]);
 
   const place = useCallback<NewNote["place"]>(async () => {
     // Another program may have made it since the vault was listed, anywhere in
@@ -184,10 +177,7 @@ export const DayPage = (props: {
   const opened = useCallback((blank: BlankNote | undefined) => {
     editor.current = blank;
   }, []);
-  const openAgain = useCallback(
-    () => void router.navigate({ to: "/day/$day", params: { day } }),
-    [router, day],
-  );
+  const openAgain = useCallback(() => opening.open({ kind: "day", day }), [opening, day]);
   const newNote = useMemo(
     (): NewNote => ({ start: start.text, place, made, opened, blankAgain, openAgain }),
     [start, place, made, opened, blankAgain, openAgain],

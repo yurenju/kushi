@@ -247,7 +247,7 @@ export const CanvasPane = (props: {
   /** How to open what a card shows; undefined where Kushi cannot. */
   readonly opens: (card: Card) => (() => void) | undefined;
   /** Opens the note, or the canvas, at `path`. */
-  readonly openFile: (path: NotePath) => void;
+  readonly openFile: (path: NotePath, beside?: boolean) => void;
 }) => {
   const { session, onView } = props;
   const { store, writing } = session;
@@ -318,7 +318,11 @@ export const CanvasPane = (props: {
     const shown = pane.current;
     if (shown === null) return undefined;
     setElement(shown);
-    const measure = () => store.measured({ width: shown.clientWidth, height: shown.clientHeight });
+    const measure = () => {
+      const { clientWidth: width, clientHeight: height } = shown;
+      // In a pane there is no room for now, it is as it was: the view stays for when that is back.
+      if (width > 0) store.measured({ width, height });
+    };
     measure();
     const resized = new ResizeObserver(measure);
     resized.observe(shown);

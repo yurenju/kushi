@@ -4,7 +4,6 @@
  * all go the same way. Moves found outside Kushi are never taken for
  * renames here; they show as a file gone and one added.
  */
-import { useRouter } from "@tanstack/react-router";
 import { vaultFilesOf } from "@kushi/core/core/links/index.ts";
 import {
   folderAt,
@@ -30,7 +29,7 @@ import { CannotTakeName } from "../../adapters/local-copy-rename.ts";
 import { NotOnServer } from "../../adapters/local-copy.ts";
 import { adapterIn } from "../../adapters/remote-vault.ts";
 import { pathsChanged } from "@kushi/core/core/panes/index.ts";
-import { currentFile, usePanes } from "../panes/panes.tsx";
+import { filesIn, useOpening, usePanes } from "../panes/panes.tsx";
 import { type Notices, useNotices } from "../notice/notices.ts";
 import {
   type LinkProgress,
@@ -273,7 +272,7 @@ export const useMoveEntry = (): ((
   const settings = useVaultSettings();
   const tasks = useTaskStore();
   const notices = useNotices();
-  const router = useRouter();
+  const opening = useOpening();
   const recorder = useRecorder();
   const panes = usePanes();
   return async (from, to, onMoved, onNotMoved) => {
@@ -337,9 +336,7 @@ export const useMoveEntry = (): ((
         const made = stopped === undefined ? new Map([[from, to]]) : moved;
         moves.add(made);
         matchedRecords.moved(made);
-        showRewritten(notices, result.value, (path) => {
-          void router.navigate({ to: "/n/$", params: { _splat: path } });
-        });
+        showRewritten(notices, result.value, (path) => opening.open({ kind: "file", path }));
         const places = stopped === undefined ? new Map([[from, to]]) : movedWhole(paths, moved);
         const folders = new Map([...places].filter(([place]) => !paths.has(place)));
         const isByServer = renameWithLinks !== undefined;
@@ -357,8 +354,7 @@ export const useMoveEntry = (): ((
         };
         await Promise.all([following, settingsFollow(), listing.list()]);
         // On screen as it was read, it would still show its files where they were.
-        const current = currentFile(panes.now());
-        if (current !== undefined && isCanvas(current)) await comingBack.run();
+        if (filesIn(panes.now()).some(isCanvas)) await comingBack.run();
         return stopped === undefined;
       }
       case "Err":

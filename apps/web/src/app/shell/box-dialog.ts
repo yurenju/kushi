@@ -1,33 +1,7 @@
 import { type FocusEvent, useEffect, useRef } from "react";
 import { useBackCloses } from "./back-closes.ts";
 import { useClickOutside } from "./click-outside.ts";
-
-/** Puts the caret, or what was selected, back in what had the focus. */
-type SelectAgain = () => void;
-
-/** How to put back the selection there is now in `element`, which has the focus. */
-const selectionIn = (element: HTMLElement): SelectAgain | undefined => {
-  if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
-    const { selectionStart, selectionEnd, selectionDirection } = element;
-    // Not a field with a caret: a checkbox, a date.
-    if (selectionStart === null) return undefined;
-    // Chromium, closing the dialog, gives a field the focus but no caret until it is set.
-    return () =>
-      element.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? undefined);
-  }
-  const selection = getSelection();
-  if (!element.isContentEditable || selection === null || selection.rangeCount === 0) {
-    return undefined;
-  }
-  const range = selection.getRangeAt(0).cloneRange();
-  const text = element.textContent;
-  return () => {
-    // Changed meanwhile, from another device say: the range may be anywhere.
-    if (element.textContent !== text) return;
-    selection.removeAllRanges();
-    selection.addRange(range);
-  };
-};
+import { type SelectAgain, selectionIn } from "./selection-in.ts";
 
 /**
  * A modal dialog that is one box to type into, called up over whatever the

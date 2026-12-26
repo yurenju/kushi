@@ -6,6 +6,7 @@ import {
   type LayoutNode,
   onePane,
   panesOf,
+  placesIn,
   resize,
   sizesIn,
   split,
@@ -130,5 +131,48 @@ describe("moving the line between two panes", () => {
   test("does nothing where there is no such line, or no room to move it", () => {
     expect(resize(two, { ...line, after: 99 }, 0.4, WIDE)).toBe(two);
     expect(resize(two, line, 0.4, at(600))).toBe(two);
+  });
+});
+
+describe("placesIn", () => {
+  const file = (path: string) => ({ kind: "file", path }) as const;
+  const three = () =>
+    resize(
+      split(split(onePane(file("a.md")), 1, file("b.md"), "row"), 2, file("c.md"), "row"),
+      { split: 3, before: 1, after: 2 },
+      0.5,
+      { width: 1600, height: 800 },
+    );
+
+  test("panes side by side start where the one before ends, with a line between two", () => {
+    const { panes, lines } = placesIn(three());
+    expect(panes.get(1)).toEqual({ x: 0, y: 0, width: 0.375, height: 1 });
+    expect(panes.get(2)).toEqual({ x: 0.375, y: 0, width: 0.375, height: 1 });
+    expect(panes.get(4)).toEqual({ x: 0.75, y: 0, width: 0.25, height: 1 });
+    expect(lines.map((line) => line.at)).toEqual([
+      { split: 3, before: 1, after: 2 },
+      { split: 3, before: 2, after: 4 },
+    ]);
+    expect(lines[0]).toMatchObject({
+      direction: "row",
+      x: 0.375,
+      y: 0,
+      length: 1,
+      before: 0.375,
+      both: 0.75,
+    });
+  });
+
+  test("a hidden pane has no place, and the line is between those beside it", () => {
+    const { panes, lines } = placesIn(three(), [2]);
+    expect(panes.get(2)).toBeUndefined();
+    expect(panes.get(1)?.width).toBeCloseTo(0.6);
+    expect(lines.map((line) => line.at)).toEqual([{ split: 3, before: 1, after: 4 }]);
+  });
+
+  test("one below another, a line across", () => {
+    const { panes, lines } = placesIn(split(onePane(file("a.md")), 1, file("b.md"), "column"));
+    expect(panes.get(2)).toEqual({ x: 0, y: 0.5, width: 1, height: 0.5 });
+    expect(lines[0]).toMatchObject({ direction: "column", x: 0, y: 0.5, length: 1 });
   });
 });

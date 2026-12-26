@@ -1,6 +1,8 @@
-import { Link, useNavigate, useRouteContext } from "@tanstack/react-router";
+import { useRouteContext } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { nameOf, type NotePath } from "@kushi/core/core/vault/index.ts";
+import { useOpening } from "../panes/panes.tsx";
+import { PaneLink } from "../panes/pane-link.tsx";
 import { BackIcon, CalendarIcon, FolderIcon, SearchIcon, TasksIcon } from "../icons.tsx";
 import { FolderPageTitle } from "../vault/folder-page.tsx";
 import { useSaving } from "../vault/saving-context.ts";
@@ -46,17 +48,20 @@ export const ListTopBar = (props: {
       <TodayLink clock={clock} className="top-bar-button" aria-label={t(sidebarMessages.today)}>
         <CalendarIcon />
       </TodayLink>
-      <Link to="/tasks" className="top-bar-button" aria-label={t(sidebarMessages.tasks)}>
+      <PaneLink
+        item={{ kind: "tasks" }}
+        className="top-bar-button"
+        aria-label={t(sidebarMessages.tasks)}
+      >
         <TasksIcon />
-      </Link>
-      <Link
-        to="/f/$"
-        params={{ _splat: props.filterFolder ?? "" }}
+      </PaneLink>
+      <PaneLink
+        item={{ kind: "folder", path: props.filterFolder ?? "" }}
         className="top-bar-button"
         aria-label={t(sidebarMessages.browse)}
       >
         <FolderIcon />
-      </Link>
+      </PaneLink>
       <button
         type="button"
         className="top-bar-button"
@@ -77,7 +82,7 @@ export const ListTopBar = (props: {
 export const PhoneTopBarStart = (props: { readonly page: PhonePageInPane }) => {
   const { page } = props;
   const vault = useVault();
-  const navigate = useNavigate();
+  const opening = useOpening();
   const { listEntry } = useRouteContext({ from: "__root__" });
   const goUp = page.kind === "folder" ? page.goUp : undefined;
   return (
@@ -95,7 +100,7 @@ export const PhoneTopBarStart = (props: { readonly page: PhonePageInPane }) => {
         <BackIcon />
       </button>
       {page.kind === "note" && (
-        <NotePlace onBrowse={(to) => void navigate({ to: "/f/$", params: { _splat: to } })} />
+        <NotePlace onBrowse={(to) => opening.open({ kind: "folder", path: to })} />
       )}
       {page.kind === "folder" && !page.gone && (
         <FolderPageTitle

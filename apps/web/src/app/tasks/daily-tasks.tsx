@@ -1,6 +1,6 @@
-import { useNavigate } from "@tanstack/react-router";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { type Day, tasksOn } from "@kushi/core/core/tasks/index.ts";
+import { taskPageAt, useOpening } from "../panes/panes.tsx";
 import { AddRow } from "./add-row.tsx";
 import { TaskGroup } from "./task-group.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
@@ -18,7 +18,7 @@ import { tasksMessages } from "./tasks.messages.ts";
 export const DailyTasks = (props: { readonly day: Day; readonly clock: Clock }) => {
   const { day } = props;
   const { listed, rows, over } = useTaskList(props.clock);
-  const navigate = useNavigate();
+  const opening = useOpening();
   return (
     <div className="daily-tasks">
       <TaskGroup
@@ -27,7 +27,7 @@ export const DailyTasks = (props: { readonly day: Day; readonly clock: Clock }) 
         {...rows}
         listDay={day}
         // To the topmost, open on the task page.
-        onGoTo={([top]) => void navigate({ to: "/tasks", search: { open: top?.id } })}
+        onGoTo={([top]) => opening.open(taskPageAt(top?.id))}
       >
         <AddToDay day={day} />
       </TaskGroup>

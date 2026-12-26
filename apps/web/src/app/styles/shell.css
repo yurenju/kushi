@@ -31,8 +31,8 @@
     position: static;
   }
 
-  /* With the sidebar closed ☰ is over its start. */
-  .app-shell[data-sidebar="closed"]:not([data-page]) & {
+  /* With the sidebar closed ☰ is over the start of the first one. */
+  .app-shell[data-sidebar="closed"]:not([data-page]) .pane[data-first="true"] & {
     padding-inline-start: calc(2 * var(--space-2) + var(--control-height));
   }
 }

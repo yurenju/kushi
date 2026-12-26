@@ -106,7 +106,7 @@ export const openVaultOf = async (files: readonly string[], path = "/") => {
   }
   const source = fakeVaultSource({ start: { _tag: "Ready", vault } });
   const { router } = await renderApp(path, source, { clock });
-  return { vault, router };
+  return { vault, router, clock };
 };
 
 /**

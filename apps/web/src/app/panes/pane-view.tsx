@@ -1,19 +1,49 @@
-import { type ReactNode, useCallback, useRef } from "react";
+import { type ReactNode, Suspense, useCallback, useRef } from "react";
 import { isNote } from "@kushi/core/core/vault/index.ts";
-import { type NodeId, type Pane, shownIn } from "@kushi/core/core/panes/index.ts";
+import { type NodeId, type Pane, type PaneItem, shownIn } from "@kushi/core/core/panes/index.ts";
+import { t } from "../../lib/i18n/index.ts";
 import { AddButton } from "../canvas/add-button.tsx";
 import { FindCardButton } from "../canvas/find-card.tsx";
+import { CloseIcon } from "../icons.tsx";
 import {
   type CommandActions,
   CommandActionsContext,
   OfferCommandsContext,
   runnable,
 } from "../shell/commands.ts";
+import { ItemsMenuButton } from "../shell/menu-button.tsx";
 import { NoteMenu } from "../shell/note-menu.tsx";
 import { useTopBarLetsGo } from "../shell/page-focus.ts";
 import { PaneContent } from "./pane-content.tsx";
+import { usePaneNames } from "./pane-name.ts";
 import { PaneScrollProvider, useScrollKeys, useScrollOf } from "./pane-scroll.ts";
+import { panesMessages } from "./panes.messages.ts";
 import { fileOf, PaneProvider } from "./panes.tsx";
+
+/** 另外 n 格: the panes there is no room for, one of which it brings back. */
+export const HiddenPanes = (props: {
+  /** Hidden now, from the left. */
+  readonly panes: readonly { readonly id: NodeId; readonly item: PaneItem }[];
+  readonly onShow: (id: NodeId) => void;
+}) => {
+  const nameOf = usePaneNames();
+  const label = t(panesMessages.hidden, { count: props.panes.length });
+  return (
+    <ItemsMenuButton
+      className="top-bar-button hidden-panes"
+      menuClassName="hidden-panes-menu"
+      sheetLabel={label}
+      groups={[
+        props.panes.map(({ id, item }) => ({
+          label: nameOf(item),
+          run: () => props.onShow(id),
+        })),
+      ]}
+    >
+      {label}
+    </ItemsMenuButton>
+  );
+};
 
 /**
  * A pane (窗格, AppShell in docs/design-system.md): its top bar, and under it
@@ -24,6 +54,13 @@ export const PaneView = (props: {
   readonly pane: Pane;
   /** Whether it is the pane in use (正在用的窗格). */
   readonly used: boolean;
+  /** Whether there is room for it. */
+  readonly shown: boolean;
+  /** Which pane it is from the left, and of how many. */
+  readonly number: number;
+  readonly total: number;
+  /** ☰ is over the start of its top bar, once the sidebar is closed. */
+  readonly first: boolean;
   /** What the commands do for what this pane shows. */
   readonly actions: CommandActions;
   /** Takes the commands the page in it offers of its own: 找卡片 on a canvas (白板). */
@@ -34,48 +71,79 @@ export const PaneView = (props: {
   readonly onReveal: () => void;
   /** Where what it shows is, at the start of its top bar. */
   readonly where: ReactNode;
-  /** The sync status, in the one top bar that has it. */
-  readonly status: ReactNode;
+  /** What is of no pane, in the one top bar that has it: the sync status, the panes hidden. */
+  readonly apart: ReactNode;
   /** The folder page's ⋯. */
   readonly menu: ReactNode;
   /** The folder page (目錄頁), for a pane that shows a folder in the phone layout. */
   readonly folderPage: ReactNode;
+  /** ✕; left out for the only pane. */
+  readonly onClose?: (() => void) | undefined;
 }) => {
-  const { pane, used, actions, onOffer } = props;
+  const { pane, used, shown, total, actions, onOffer } = props;
   const element = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLElement>(null);
   const topBar = useRef<HTMLElement>(null);
-  const scroll = useScrollOf(element, page, topBar);
+  const scroll = useScrollOf(element, page, topBar, shown);
   useScrollKeys(element, used);
   useTopBarLetsGo(topBar);
-  const file = fileOf(shownIn(pane));
+  const item = shownIn(pane);
+  const nameOf = usePaneNames();
+  const name = nameOf(item);
+  const file = fileOf(item);
   const findCard = runnable(actions, "findCard");
   const offer = useCallback(
     (offered: CommandActions) => onOffer(pane.id, offered),
     [onOffer, pane.id],
   );
+  // A page has one main landmark and one banner, those of the pane in use; the others are in their region.
+  const landmark = (role: "banner" | "main") => ({ role: used ? role : "presentation" });
   return (
     <PaneProvider value={pane}>
       <PaneScrollProvider value={scroll}>
-        <div ref={element} className="pane" data-used={used}>
+        <div
+          ref={element}
+          className="pane"
+          role="region"
+          aria-label={
+            total === 1 ? name : t(panesMessages.region, { number: props.number, total, name })
+          }
+          data-used={used}
+          data-first={props.first}
+        >
           <header
             ref={topBar}
+            {...landmark("banner")}
             className="top-bar"
             data-immersed={props.immersed}
             data-scrolled={scroll.scrolled}
             onFocus={props.onReveal}
           >
             {props.where}
-            {props.status}
+            <PaneProvider value={undefined}>{props.apart}</PaneProvider>
             {props.menu}
             <AddButton actions={actions} />
             {findCard !== undefined && <FindCardButton onFind={findCard} />}
             {file !== undefined && isNote(file) && <NoteMenu note={file} actions={actions} />}
+            {props.onClose !== undefined && (
+              <button
+                type="button"
+                className="top-bar-button"
+                data-apart=""
+                aria-label={t(panesMessages.close)}
+                onClick={props.onClose}
+              >
+                <CloseIcon />
+              </button>
+            )}
           </header>
-          <main ref={page} className="app-main">
+          <main ref={page} {...landmark("main")} className="app-main">
             <CommandActionsContext value={actions}>
               <OfferCommandsContext value={offer}>
-                <PaneContent folderPage={props.folderPage} />
+                {/* Opened beside, a page may still be loading: only its own pane waits for it. */}
+                <Suspense fallback={null}>
+                  <PaneContent folderPage={props.folderPage} />
+                </Suspense>
               </OfferCommandsContext>
             </CommandActionsContext>
           </main>

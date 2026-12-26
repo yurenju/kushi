@@ -30,7 +30,7 @@ export type CardEditorServices = {
   readonly images: Pick<NonNullable<EditorOptions["images"]>, "read" | "onRetry">;
   /** Where the canvas is now: what links and embeds start from. */
   readonly path: () => NotePath;
-  readonly openLink: (target: string) => void;
+  readonly openLink: (target: string, beside: boolean) => void;
 };
 
 export type CardWriting = {

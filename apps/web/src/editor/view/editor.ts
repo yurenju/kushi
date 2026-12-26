@@ -55,6 +55,7 @@ import {
   startComposition,
 } from "./composition.ts";
 import {
+  isHanging,
   LINE_CLASS,
   lineElementsOf,
   onSameRow,
@@ -66,7 +67,7 @@ import {
   writeDomSelection,
 } from "./dom-position.ts";
 import { attachEmbedImages, type ImageSource } from "./embed-images.ts";
-import { attachInput, type HistoryMove, type Motion } from "./input.ts";
+import { attachInput, type HistoryMove, type Motion, type RowMove } from "./input.ts";
 import { platform } from "./keyboard.ts";
 import { attachLinkOpening, attachLinkPreview, linkTap, type OpenInternalLink } from "./link.ts";
 import { createSight, type PlaceInNote } from "./sight.ts";
@@ -270,6 +271,14 @@ class ClipboardWriteFailed {
   readonly _tag = "ClipboardWriteFailed";
   constructor(readonly cause: unknown) {}
 }
+
+/**
+ * Whether ↑ and ↓ stop at hanging text as if it were rows of its own: in
+ * Chromium and in Safari's engine. Firefox moves right, and its `modify`
+ * would lose the column to come back to. Nothing but the name tells them
+ * apart before a move is made.
+ */
+const stopsAtHangingText = (): boolean => !navigator.userAgent.includes("Firefox/");
 
 /**
  * Mounts an editor for `noteOrText` inside `host`. The model is the only source
@@ -765,7 +774,7 @@ export const mountEditor = (
    * short of it. Undefined leaves the move to the browser.
    */
   const motionTarget = (
-    motion: Exclude<Motion, "lineEnd" | "up">,
+    motion: Exclude<Motion, "lineEnd" | RowMove>,
     selection: Selection,
   ): Position | undefined => {
     const { focus } = selection;
@@ -811,15 +820,66 @@ export const mountEditor = (
     select({ anchor, focus: { ...focus, column: textStart } });
   };
 
+  /** The selection with its focus where the text of the focus's line starts, or a caret there. */
+  const atTextStart = ({ anchor, focus }: Selection, extend: boolean): Selection => {
+    const start = { ...focus, column: hangingTextEnd(state.note, focus.line) };
+    return { anchor: extend ? anchor : start, focus: start };
+  };
+
+  /**
+   * Makes ↑ or ↓ where hanging text is in the way: on the line the move
+   * starts from, or the one it may reach. Each step is the browser's own, so
+   * it keeps the column to come back to, but some browsers take each piece
+   * of hanging text for a row of its own (see `stopsAtHangingText`): the
+   * focus goes on until it is out of them. Returns whether it made the move; elsewhere the browser's is right.
+   */
+  const moveByRow = (move: RowMove, extend: boolean): boolean => {
+    const dom = document.getSelection();
+    if (!stopsAtHangingText() || dom === null || dom.focusNode === null) return false;
+    const { anchor, focus } = syncedState().selection;
+    // Without Shift, a selection is left from its focus, or on Apple
+    // platforms from its end that the move goes towards.
+    const anchorLeads = comparePositions(anchor, focus) < 0 === (move === "up");
+    const from = !extend && platform() === "apple" && anchorLeads ? anchor : focus;
+    const next = from.line + (move === "up" ? -1 : 1);
+    const textStart = hangingTextEnd(state.note, from.line);
+    const reachesHanging =
+      next >= 0 && next < lineCount(state.note) && hangingTextEnd(state.note, next) > 0;
+    if (textStart === 0 && !reachesHanging) return false;
+    // From the hanging text, the move is the one from where the text starts.
+    if (from.column < textStart || (from === focus && isHanging(dom.focusNode))) {
+      select(atTextStart({ anchor, focus: from }, extend));
+    }
+    let before: Node | null;
+    let offset: number;
+    do {
+      ({ focusNode: before, focusOffset: offset } = dom);
+      dom.modify(extend ? "extend" : "move", move === "up" ? "backward" : "forward", "line");
+    } while (
+      dom.focusNode !== null &&
+      isHanging(dom.focusNode) &&
+      (dom.focusNode !== before || dom.focusOffset !== offset)
+    );
+    // No row further on, above the note's first: its text is as far as it goes.
+    if (dom.focusNode !== null && isHanging(dom.focusNode)) {
+      select(atTextStart(syncedState().selection, extend));
+    }
+    // A key's own move scrolls; `modify` does not.
+    caret.revealFocus();
+    return true;
+  };
+
   const onMotion = (motion: Motion, extend: boolean): boolean => {
     const { selection } = syncedState();
     if (motion === "lineEnd") {
       leaveHangingText(selection);
       return false;
     }
-    if (motion === "up") {
-      if (extend || options.onUpFromTop === undefined || !leavesUp(selection)) return false;
-      return options.onUpFromTop();
+    if (motion === "up" || motion === "down") {
+      if (motion === "up" && !extend && leavesUp(selection) && options.onUpFromTop?.() === true) {
+        return true;
+      }
+      return moveByRow(motion, extend);
     }
     // Without Shift, the browser collapses a selection to one of its ends.
     if (motion !== "lineStart" && !extend && !isCollapsed(selection)) return false;
@@ -938,10 +998,17 @@ export const mountEditor = (
         // selection, or the focus coming back to someone reading elsewhere.
         const moved = selectionPending();
         state = syncedState();
+        // Page Up and Page Down, which only the browser can make, may end in
+        // hanging text; so may ↑ and ↓ in Firefox, at an item with no text.
+        const focusNode = document.getSelection()?.focusNode ?? null;
+        if (moved && vertical !== undefined && focusNode !== null && isHanging(focusNode)) {
+          select(atTextStart(state.selection, !isCollapsed(state.selection)));
+        }
         // Setting the selection would lose the column ↑ and ↓ come back to,
         // which matters little in the source a callout hides: it is short, at
         // the line's start, and ↓ from inside it would stop twice on the line.
-        if (pressing || (vertical && caretInHiddenCalloutSource() === undefined)) selectionMoved();
+        if (pressing || (vertical !== undefined && caretInHiddenCalloutSource() === undefined))
+          selectionMoved();
         else settleSelection();
         if (moved && !pressing) followIfTyped(!pressedLast);
         checkAfterInput([]);

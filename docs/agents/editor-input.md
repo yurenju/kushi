@@ -9,6 +9,10 @@ Kushi 的編輯器是自己寫的（[ADR 0002](../adr/0002-write-our-own-editor.
 - **組字期間**（`compositionstart` 到 `compositionend`），瀏覽器自己改 DOM，編輯器不重新渲染正在組字的那一段。等 `compositionend` 時，再從 DOM 讀回組好的文字，套用到模型上。Chrome 在組字期間的 `beforeinput` 無法取消，硬攔會讓候選字壞掉。
 - 輸入層獨立成一層，把瀏覽器事件轉成編輯指令。之後在 Chromium 上可以換成 EditContext API，其他層不受影響。
 
+### 上下鍵與懸掛的文字
+
+行首的符號（`- [ ]`、`1.`、`>`）和它後面的空格懸掛在文字左邊，各是一個 `position: absolute` 的區塊。Chromium 和 Safari 的引擎（WebKit）按 ↑、↓ 時把每一塊當成獨立的一行，每塊停一次。所以起點或隔壁行有懸掛的文字時，由編輯器移動（`editor.ts` 的 `moveByRow`）：用 `Selection.modify` 一步一步走，直到離開懸掛的文字。不要改成自己算位置再設定選取，設定選取會讓瀏覽器忘記要回到哪個左右位置。Firefox 自己走就對，用 `modify` 反而會忘記，所以不接手。Page Up、Page Down 沒有 `modify` 可用，停在懸掛的文字裡時，移到那一行的文字開頭。
+
 ### 一份內容，好幾個畫面
 
 同一篇筆記可以開在好幾個窗格，所以文字不屬於編輯器：

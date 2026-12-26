@@ -10,11 +10,14 @@ import { isShortcut, platform } from "./keyboard.ts";
 import { TASK_TAG_CLASS } from "./task-tags.ts";
 
 /**
- * A caret move the editor may make itself: one character left or right, up,
- * to the start of the line (Home, or Cmd+Left on Apple platforms) or to its
+ * A caret move the editor may make itself: one character left or right, one
+ * row up or down, to the start of the line (Home, or Cmd+Left on Apple platforms) or to its
  * end (End, or Cmd+Right on Apple platforms).
  */
-export type Motion = "left" | "right" | "lineStart" | "lineEnd" | "up";
+export type Motion = "left" | "right" | "lineStart" | "lineEnd" | RowMove;
+
+/** Which way a key moves the caret by rows. */
+export type RowMove = "up" | "down";
 
 /** Undo or redo: which way to move through the undo steps. */
 export type HistoryMove = "undo" | "redo";
@@ -34,10 +37,10 @@ export type InputHandlers = {
   /**
    * The browser moved the selection on its own (arrow keys, Home/End, mouse),
    * or, during a composition, as the composed text changed. `vertical` is
-   * true when a key that moves by rows did it: the browser then remembers
-   * the column to come back to, until the selection is set for it.
+   * which way, when a key that moves by rows did it: the browser then
+   * remembers the column to come back to, until the selection is set for it.
    */
-  readonly onSelectionChange: (vertical: boolean) => void;
+  readonly onSelectionChange: (vertical: RowMove | undefined) => void;
   /**
    * The left button went down on the note's text, before the browser moves
    * the selection there: what the pointer is on must not move until
@@ -177,13 +180,20 @@ const motionOf = (event: KeyboardEvent): { motion: Motion; extend: boolean } | u
       return platform() === "apple" ? undefined : { motion: "lineEnd", extend };
     case "ArrowUp":
       return { motion: "up", extend };
+    case "ArrowDown":
+      return { motion: "down", extend };
     default:
       return undefined;
   }
 };
 
-/** The keys that move the caret by rows. */
-const VERTICAL_KEYS: ReadonlySet<string> = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown"]);
+/** The keys that move the caret by rows, and which way. */
+const VERTICAL_KEYS: ReadonlyMap<string, RowMove> = new Map([
+  ["ArrowUp", "up"],
+  ["ArrowDown", "down"],
+  ["PageUp", "up"],
+  ["PageDown", "down"],
+]);
 
 /**
  * Hidden hanging text is never hit by the pointer itself: a press on it is a
@@ -232,8 +242,8 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
   let composing = false;
   /** Where the pointer is while the left button drags a selection that began in the editor. */
   let drag: { x: number; y: number } | undefined;
-  /** Whether the last key or press was a key that moves by rows. */
-  let vertical = false;
+  /** Which way the last key or press moves by rows, if it does. */
+  let vertical: RowMove | undefined;
 
   const endDrag = () => {
     if (drag === undefined) return;
@@ -299,7 +309,7 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    vertical = VERTICAL_KEYS.has(event.key);
+    vertical = VERTICAL_KEYS.get(event.key);
     if (isComposing(event, composing)) return;
     if (isShortcut("selectAll", event)) {
       event.preventDefault();
@@ -328,7 +338,7 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
   };
 
   const onMouseDown = (event: MouseEvent) => {
-    vertical = false;
+    vertical = undefined;
     if (composing || event.button !== 0) return;
     // A press on what follows a task line is not one on the text: the caret and the focus stay.
     if (event.target instanceof Element && event.target.closest(`.${TASK_TAG_CLASS}`) !== null) {

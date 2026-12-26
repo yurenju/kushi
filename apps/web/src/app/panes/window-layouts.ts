@@ -71,16 +71,21 @@ export const createWindowLayouts = (vaultName: string): WindowLayouts => {
   let isAlone = true;
   /** Whose the panes are: this window's once the person changed them here, and until then who left them so. */
   let by: string = me;
+  /** When the panes here were kept last: at another time, the device's were by another window since. */
+  let deviceAt: number | undefined;
   let canvases: readonly CanvasLeft[] = [];
 
   const keep = (isLast = false) => {
     if (now === undefined || isAlone) return;
-    const text = writeKeptLayout({ layout: now, canvases, by, at: Date.now(), entry });
+    const at = Date.now();
+    const text = writeKeptLayout({ layout: now, canvases, by, at, entry });
     window.write(text);
     // The phone layout begins with its list, and its one pane is nothing for a computer's window to begin with.
     if (inPhoneLayout()) return;
-    // Another window may have changed its panes since: those are the last ones then.
-    if (isLast || read(device)?.by === by) device.write(text);
+    const last = read(device);
+    if (!isLast && (last?.by !== by || last.at !== deviceAt)) return;
+    device.write(text);
+    deviceAt = at;
   };
   /** Changes what the device keeps, whoever's it is. */
   const inDevice = (change: (kept: KeptLayout) => KeptLayout) => {
@@ -103,6 +108,7 @@ export const createWindowLayouts = (vaultName: string): WindowLayouts => {
       entry = at;
       isAlone = from === undefined;
       by = from?.by ?? me;
+      deviceAt = from?.at;
       canvases = from?.canvases ?? [];
       return { layout, isKept: from !== undefined };
     },

@@ -12,6 +12,8 @@ Kushi 主要由 AI agent 開發，希望打錯路由路徑或參數時直接編�
 
 （2026-12-25 補充）主區分成窗格之後（[ADR 0025](0025-the-main-area-is-a-tree-of-panes-the-address-names-the-one-in-use.md)），所有路由都只負責網址：網址說的是正在用的窗格放什麼，畫面由窗格決定。每種畫面仍然各自打包成一個 chunk，但拆在 `panes/pages.ts`，不再用 `autoCodeSplitting`；路由的 `component` 只是讓 router 在換網址之前先載入那個 chunk，沒有 `Outlet` 會畫它。
 
+（2026-12-26 補充）電腦上打開 `/` 時還原上次的版面，再用 replace 把網址換成正在用的窗格的，歷史裡不多一筆；沒有存下的版面時才停在 `/`。其他網址打開時只照網址，不還原。手機版面的 `/` 一直是清單頁。
+
 找不到筆記（路徑不存在）屬於預期錯誤，畫面上要顯示「找不到筆記」，不能當成缺陷。
 
 ## Considered Options

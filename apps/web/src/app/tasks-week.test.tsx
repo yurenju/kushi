@@ -63,7 +63,8 @@ const choice = (name: string) =>
 const range = () => document.querySelector(".week-range")?.textContent;
 const PLANNED = weekWith({
   週一: ["還書 過期"],
-  週三: ["買票", "打包"],
+  // Done on the day it was made.
+  週三: ["買票 12/20 完成", "打包"],
   週六: ["剪頭髮"],
 });
 

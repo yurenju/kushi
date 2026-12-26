@@ -3,6 +3,7 @@ import {
   dayAway,
   daysOfWeek,
   dayToSay,
+  finishDays,
   isDay,
   isYearAway,
   localDay,
@@ -71,6 +72,21 @@ describe("the days offered at once", () => {
       { name: "nextMonday", day: days[2] },
     ]);
   });
+});
+
+test("the days a task was finished on most: today, yesterday, and the one it was planned for when before both", () => {
+  const today = "2027-01-01";
+  const usual = [
+    { name: "today", day: today },
+    { name: "yesterday", day: "2026-12-31" },
+  ];
+  for (const planned of [null, "2027-01-05", today, "2026-12-31"]) {
+    expect(finishDays(today, planned)).toEqual(usual);
+  }
+  expect(finishDays(today, "2026-12-30")).toEqual([
+    ...usual,
+    { name: "planned", day: "2026-12-30" },
+  ]);
 });
 
 test("the date of a day is the calendar's, wherever the device is, when read in UTC", () => {

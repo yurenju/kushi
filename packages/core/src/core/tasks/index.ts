@@ -3,6 +3,8 @@ export {
   dayAway,
   daysOfWeek,
   dayToSay,
+  type FinishDay,
+  finishDays,
   isDay,
   isYearAway,
   localDay,
@@ -13,8 +15,9 @@ export {
   sinceSunday,
   weekStart,
 } from "./days.ts";
-export { findTasks, type TaskQuery } from "./finding.ts";
+export { findTasks, type LocalMoment, type TaskQuery } from "./finding.ts";
 export {
+  finishedDay,
   groupTagged,
   groupTasks,
   openCount,

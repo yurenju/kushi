@@ -73,6 +73,21 @@ export const quickDays = (today: Day): readonly QuickDay[] => {
   ];
 };
 
+/** A day offered by its name, wherever the day a task was finished on (完成日期) is chosen. */
+export type FinishDay = { readonly name: "today" | "yesterday" | "planned"; readonly day: Day };
+
+/** 今天, 昨天 and 排定那天, `planned`, the day the task is on, when that is before both. */
+export const finishDays = (today: Day, planned: Day | null): readonly FinishDay[] => {
+  const yesterday = daysAfter(today, -1);
+  return [
+    { name: "today", day: today },
+    { name: "yesterday", day: yesterday },
+    ...(planned !== null && planned < yesterday
+      ? [{ name: "planned" as const, day: planned }]
+      : []),
+  ];
+};
+
 /** How many days after `from` the day `to` is; negative when it is before it. */
 const daysBetween = (from: Day, to: Day): number =>
   Math.round((momentOfDay(to).getTime() - momentOfDay(from).getTime()) / MS_A_DAY);

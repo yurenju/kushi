@@ -8,7 +8,6 @@ import { useLeaving } from "../shell/leaving.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
 import type { NoteNameHandle } from "../vault/note-name.tsx";
 import { useSaving } from "../vault/saving-context.ts";
-import { FinishedDay } from "./finished-tasks.tsx";
 import { SubtaskList } from "./subtask-list.tsx";
 import { TaskCheck } from "./task-check.tsx";
 import { TaskDate } from "./task-date.tsx";
@@ -175,16 +174,12 @@ const Head = (props: MainNoteTopProps & { readonly task: Task; readonly list: Ta
       </div>
       <div className="main-note-about">
         {above.length > 0 && <ParentsOf {...list} above={above} />}
-        {task.status === "open" ? (
-          <TaskDate
-            task={task}
-            rowId={rowId}
-            today={list.today}
-            beforeChange={() => editing.finishFor(task, undefined)}
-          />
-        ) : (
-          <FinishedDay task={task} today={list.today} />
-        )}
+        <TaskDate
+          task={task}
+          rowId={rowId}
+          today={list.today}
+          beforeChange={() => editing.finishFor(task, undefined)}
+        />
       </div>
     </header>
   );

@@ -1,7 +1,7 @@
 import { type Day, localDay } from "./days.ts";
 import { madeAt, type Subtasks, subtasksIn } from "./subtasks.ts";
 import { hasTag, type Tag } from "./tags.ts";
-import type { Task, TasksFile } from "./task.ts";
+import { finishedOnSince, type Task, type TasksFile } from "./task.ts";
 
 /** The groups of the task page (任務頁), each in the order it is shown in. */
 export type TaskGroups = {
@@ -21,6 +21,13 @@ export const statusSince = (task: Task): Date =>
     (task.changes.findLast(({ set }) => set.status === task.status) ?? task.changes[0])?.at ?? "",
   );
 
+/**
+ * The day a task was done or cancelled on (完成日期): the one given for it, or
+ * the day its status changed, as `dayAt` has it, where this device is when left out.
+ */
+export const finishedDay = (task: Task, dayAt: (moment: Date) => Day = localDay): Day =>
+  task.finishedOn ?? dayAt(statusSince(task));
+
 /** The group an open task is in, by its day alone. */
 const dayGroupOf = ({ day }: Pick<Task, "day">, today: Day): "today" | "later" | "undated" =>
   day === null ? "undated" : day <= today ? "today" : "later";
@@ -33,14 +40,26 @@ const compareByDay = (a: Task, b: Task): number => {
 
 const compareNewestFirst = (a: Task, b: Task): number => madeAt(b) - madeAt(a);
 
-const compareLastFinished = (a: Task, b: Task): number =>
-  statusSince(b).getTime() - statusSince(a).getTime();
+/** By the day they were finished on, the last one first, and those of one day by when their status changed. */
+const lastFinishedFirst = (
+  tasks: readonly Task[],
+  dayAt?: (moment: Date) => Day,
+): readonly Task[] =>
+  tasks
+    .map((task) => ({
+      task,
+      day: finishedDay(task, dayAt),
+      since: statusSince(task).getTime(),
+    }))
+    .toSorted((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : b.since - a.since))
+    .map(({ task }) => task);
 
-/** `tasks` in their groups, every one that is not deleted (`groupTasks`). */
+/** `tasks` in their groups, every one that is not deleted (`groupTasks`); `dayAt` as in `finishedDay`. */
 export const inGroups = (
   tasks: readonly Task[],
   today: Day,
   inPlace: ReadonlySet<string> = new Set(),
+  dayAt?: (moment: Date) => Day,
 ): TaskGroups => {
   const kept = tasks.filter(({ deleted }) => !deleted);
   const isFinished = ({ id, status }: Task) => status !== "open" && !inPlace.has(id);
@@ -53,7 +72,7 @@ export const inGroups = (
     later: (byDay.later ?? []).toSorted(compareByDay),
     // Turned round first: of two made at one moment, the later one in the file is the newer.
     undated: (byDay.undated ?? []).toReversed().toSorted(compareNewestFirst),
-    finished: kept.filter(isFinished).toSorted(compareLastFinished),
+    finished: lastFinishedFirst(kept.filter(isFinished), dayAt),
   };
 };
 
@@ -86,10 +105,12 @@ export const openCount = (tasks: readonly Task[]): number =>
 
 /** Whether a cancelled task had been done, on `day`, until then. */
 const wasDoneOn = (task: Task, day: Day): boolean => {
-  const before = task.changes.findLast(
+  const index = task.changes.findLastIndex(
     ({ set }) => set.status !== undefined && set.status !== "cancelled",
   );
-  return before?.set.status === "done" && localDay(new Date(before.at)) === day;
+  const before = task.changes[index];
+  if (before?.set.status !== "done") return false;
+  return (finishedOnSince(task.changes, index) ?? localDay(new Date(before.at))) === day;
 };
 
 /**
@@ -119,23 +140,25 @@ export const tasksInWeek = (file: TasksFile, day: Day): readonly Task[] =>
       (task) =>
         !task.deleted &&
         (task.day === day ||
-          (task.day === null && task.status === "done" && localDay(statusSince(task)) === day)),
+          (task.day === null && task.status === "done" && finishedDay(task) === day)),
     )
     .toSorted((a, b) => madeAt(a) - madeAt(b));
 
 /**
  * The tasks of `day` for its daily note (每日筆記), whatever their status:
  * those planned for it, and those done on it wherever they were planned, one
- * cancelled since staying where it was. On
- * `today`, the open ones of the days before too, and one of those cancelled
+ * cancelled since staying where it was unless it was given the day it was
+ * cancelled on. On `today`, the open ones of the days before too, and one of those cancelled
  * today, which stays where it was. By day, as in 今天, so the overdue ones
  * come first; one planned for no day is among those of `day`.
  */
 export const tasksOn = (file: TasksFile, day: Day, today: Day): readonly Task[] => {
-  const endedThen = (task: Task) => localDay(statusSince(task)) === day;
+  const endedThen = (task: Task) => finishedDay(task) === day;
   const isOn = (task: Task): boolean => {
     if (task.day === day || (task.status === "done" && endedThen(task))) return true;
-    if (task.status === "cancelled" && wasDoneOn(task, day)) return true;
+    if (task.status === "cancelled" && task.finishedOn === null && wasDoneOn(task, day)) {
+      return true;
+    }
     const overdue = day === today && task.day !== null && task.day < day;
     return overdue && (task.status === "open" || (task.status === "cancelled" && endedThen(task)));
   };

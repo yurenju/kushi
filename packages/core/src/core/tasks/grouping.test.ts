@@ -1,5 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { groupTagged, groupTasks, openCount, tasksInWeek, tasksOn } from "./grouping.ts";
+import {
+  finishedDay,
+  groupTagged,
+  groupTasks,
+  openCount,
+  tasksInWeek,
+  tasksOn,
+} from "./grouping.ts";
 import { addTask, changeTask, emptyTasksFile, type TaskEdit, type TasksFile } from "./task.ts";
 
 /** A file made of these tasks, a minute apart, each changed later as asked. */
@@ -279,4 +286,70 @@ test("those with a tag are in the same groups, a subtask on no day too", () => {
     ["買土 #春天"],
     ["做完 #春天"],
   ]);
+});
+
+describe("the day a task was finished on (完成日期)", () => {
+  /** `fileOf` with each task last changed at noon on a day of December, where this device is. */
+  const endedFile = (
+    tasks: readonly (readonly [title: string, day: string | null, on: number, edit: TaskEdit])[],
+  ): TasksFile =>
+    tasks.reduce(
+      (file, [title, , on, edit], index) =>
+        changeTask(file, title, edit, {
+          at: new Date(2026, 11, on, 12, index),
+          changeId: `end-${on}-${index}`,
+        }),
+      fileOf([...new Map(tasks.map(([title, day]) => [title, day]))]),
+    );
+  const on = (file: TasksFile, day: string, today = "2026-12-23") =>
+    tasksOn(file, day, today).map(({ title }) => title);
+
+  test("is the one given, or where this device is the day of the change of status", () => {
+    const file = endedFile([
+      ["沒指定", null, 23, { status: "done" }],
+      ["指定", null, 23, { status: "done", finishedOn: "2026-12-20" }],
+    ]);
+    expect(file.tasks.map((task) => finishedDay(task))).toEqual(["2026-12-23", "2026-12-20"]);
+  });
+
+  test("orders the finished ones, those of one day by when their status changed", () => {
+    const file = endedFile([
+      ["昨天甲", null, 22, { status: "done" }],
+      ["今天才說是昨天", null, 23, { status: "cancelled", finishedOn: "2026-12-22" }],
+      ["今天", null, 23, { status: "done" }],
+      ["很久以前", null, 23, { status: "done", finishedOn: "2026-11-02" }],
+    ]);
+    expect(titles(file).finished).toEqual(["今天", "今天才說是昨天", "昨天甲", "很久以前"]);
+  });
+
+  test("is where a done task is in the daily notes and in the week", () => {
+    const file = endedFile([
+      ["排在前天", "2026-12-21", 23, { status: "done", finishedOn: "2026-12-22" }],
+      ["沒排", null, 23, { status: "done", finishedOn: "2026-12-22" }],
+    ]);
+    expect(on(file, "2026-12-23")).toEqual([]);
+    expect(on(file, "2026-12-22")).toEqual(["排在前天", "沒排"]);
+    expect(on(file, "2026-12-21")).toEqual(["排在前天"]);
+    const week = (day: string) => tasksInWeek(file, day).map(({ title }) => title);
+    expect(week("2026-12-23")).toEqual([]);
+    expect(week("2026-12-22")).toEqual(["沒排"]);
+  });
+
+  test("keeps a task cancelled since on the day it was done, unless its own is given", () => {
+    const cancelled = (edit: TaskEdit) =>
+      endedFile([
+        ["做過", null, 21, { status: "done", finishedOn: "2026-12-20" }],
+        ["做過", null, 23, { status: "cancelled", ...edit }],
+      ]);
+    expect(on(cancelled({}), "2026-12-20")).toEqual(["做過"]);
+    expect(on(cancelled({}), "2026-12-21")).toEqual([]);
+    expect(on(cancelled({ finishedOn: "2026-12-22" }), "2026-12-20")).toEqual([]);
+  });
+
+  test("takes an overdue task cancelled today off today's when it is another", () => {
+    const cancelled = (edit: TaskEdit) =>
+      endedFile([["過期", "2026-12-20", 23, { status: "cancelled", ...edit }]]);
+    expect(on(cancelled({}), "2026-12-23")).toEqual(["過期"]);
+    expect(on(cancelled({ finishedOn: "2026-12-22" }), "2026-12-23")).toEqual([]);
+  });
 });

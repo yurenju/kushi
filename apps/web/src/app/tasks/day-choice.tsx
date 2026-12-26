@@ -19,6 +19,39 @@ type DayChoiceProps = {
 /** An item of the choice of a day, and what it does. */
 export type DayMenuItem = MenuListItem & { readonly run: () => void };
 
+/** What names a menu: the id of the button that opens it, or a name of its own. */
+type MenuName = { readonly labelledBy: string } | { readonly label: string };
+
+/** A menu of days, in a popover, one item of which puts a date field in the menu's place. */
+export const DayMenu = (props: {
+  readonly name: MenuName;
+  /** The items; one that runs nothing, 選日期…, opens the date field. */
+  readonly groups: readonly (readonly (MenuListItem & Partial<DayMenuItem>)[])[];
+  /** The date field, with the browser's calendar opened too when a click asked for it. */
+  readonly renderField: (withCalendar: boolean) => ReactNode;
+}) => {
+  const [picking, setPicking] = useState<{ readonly withCalendar: boolean }>();
+  const byPointer = useRef(false);
+  if (picking !== undefined) return props.renderField(picking.withCalendar);
+  return (
+    <div
+      onClickCapture={(event) => {
+        // A click made by a key counts no presses.
+        byPointer.current = event.detail > 0;
+      }}
+    >
+      <MenuList
+        groups={props.groups}
+        {...props.name}
+        onChoose={({ run }) => {
+          if (run === undefined) setPicking({ withCalendar: byPointer.current });
+          else run();
+        }}
+      />
+    </div>
+  );
+};
+
 /**
  * The choice of a day (改期的選單, TaskPage in docs/design-system.md), in a
  * popover: 今天, 明天, 下週一, 選日期… and 不排日期.
@@ -30,25 +63,10 @@ export const DayChoice = (
     readonly off?: string | undefined;
     /** Items after the days, a separator before them. */
     readonly more?: readonly DayMenuItem[];
-  } & (
-      | {
-          /** The id of what names the menu: the button that opens it. */
-          readonly labelledBy: string;
-        }
-      | {
-          /** The menu's accessible name. */
-          readonly label: string;
-        }
-    ),
+  } & MenuName,
 ) => {
   const { today, day, onChoose, off, more = [] } = props;
-  const [picking, setPicking] = useState<{ readonly withCalendar: boolean }>();
-  const byPointer = useRef(false);
-
-  if (picking !== undefined) {
-    return <DayField {...{ today, day, onChoose }} withCalendar={picking.withCalendar} />;
-  }
-  const groups: readonly (readonly DayMenuItem[])[] = [
+  const groups = [
     [
       ...quickDays(today).map((quick) => ({
         label: quickDayName(quick.name),
@@ -59,38 +77,59 @@ export const DayChoice = (
       {
         label: t(tasksMessages.chooseDate),
         off,
-        run: () => setPicking({ withCalendar: byPointer.current }),
       },
     ],
     [{ label: t(tasksMessages.noDate), off, run: () => onChoose(null) }],
     more,
   ];
   return (
-    <div
-      onClickCapture={(event) => {
-        // A click made by a key counts no presses.
-        byPointer.current = event.detail > 0;
-      }}
-    >
-      <MenuList
-        groups={groups}
-        {...("label" in props ? { label: props.label } : { labelledBy: props.labelledBy })}
-        onChoose={({ run }) => run()}
-      />
-    </div>
+    <DayMenu
+      name={"label" in props ? { label: props.label } : { labelledBy: props.labelledBy }}
+      groups={groups}
+      renderField={(withCalendar) => <DayField {...{ today, day, onChoose, withCalendar }} />}
+    />
   );
 };
 
+/** A button with a day on it that opens a choice of another. */
+type DayButtonProps = {
+  /** The button's id, for who has to find it again. */
+  readonly id?: string | undefined;
+  readonly className: string;
+  /** The button's accessible name. */
+  readonly label: string;
+  /** What the button shows. */
+  readonly children: ReactNode;
+};
+
 /** A button that opens the choice of a day, in a popover. The phone layout has the days in a task's Bottom Sheet instead (`SheetDays`). */
-export const DayButton = (
-  props: DayChoiceProps & {
-    /** The button's id, for who has to find it again. */
-    readonly id?: string | undefined;
-    readonly className: string;
-    /** The button's accessible name. */
-    readonly label: string;
-    /** What the button shows. */
-    readonly children: ReactNode;
+export const DayButton = (props: DayChoiceProps & DayButtonProps) => {
+  const { today, day, onChoose, ...button } = props;
+  return (
+    <DayMenuButton
+      {...button}
+      renderMenu={({ labelledBy, close }) => (
+        <DayChoice
+          today={today}
+          day={day}
+          labelledBy={labelledBy}
+          onChoose={(chosen) => {
+            onChoose(chosen);
+            close();
+          }}
+        />
+      )}
+    />
+  );
+};
+
+/** A button that opens a menu of days in a popover. */
+export const DayMenuButton = (
+  props: DayButtonProps & {
+    readonly renderMenu: (menu: {
+      readonly labelledBy: string;
+      readonly close: () => void;
+    }) => ReactNode;
   },
 ) => {
   const ownId = useId();
@@ -108,17 +147,7 @@ export const DayButton = (
         {props.children}
       </button>
       <div {...menuProps} className="menu day-menu">
-        {open && (
-          <DayChoice
-            today={props.today}
-            day={props.day}
-            labelledBy={id}
-            onChoose={(chosen) => {
-              props.onChoose(chosen);
-              close();
-            }}
-          />
-        )}
+        {open && props.renderMenu({ labelledBy: id, close })}
       </div>
     </>
   );

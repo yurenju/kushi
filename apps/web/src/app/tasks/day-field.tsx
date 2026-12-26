@@ -2,25 +2,60 @@ import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import { tryCatch } from "@kushi/core/lib/result/index.ts";
 import { onTouchScreen } from "../shell/touch-screen.ts";
+import type { Message } from "@kushi/core/lib/i18n/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { tasksMessages } from "./tasks.messages.ts";
 
+/** What a date field needs, whatever its day is for. */
+type DateFieldProps = {
+  /** Whether to open the browser's calendar too, as a click asks for. */
+  readonly withCalendar: boolean;
+  readonly onChoose: (day: Day) => void;
+};
+
+/** Any day from today on, for a task to be on. */
+export const DayField = (
+  props: DateFieldProps & {
+    readonly today: Day;
+    /** The day to start from; one gone by, or none, starts from today. */
+    readonly day: Day | null;
+  },
+) => {
+  const { today, day, ...rest } = props;
+  return (
+    <DateField
+      {...rest}
+      label={tasksMessages.dateField}
+      action={tasksMessages.setThisDay}
+      from={today}
+      // Without it the year takes six digits.
+      to="9999-12-31"
+      startsAt={day !== null && day > today ? day : today}
+    />
+  );
+};
+
 /**
- * Any day from today on, in the browser's own date field, focused as it
+ * Any day in a range, in the browser's own date field, focused as it
  * appears. A day picked in its calendar is chosen at once. One typed is not,
  * as half a date can be a date already (「1/3」 on the way to 「1/30」): it
  * waits for Enter or the button, as does one on a touch screen, where the
  * system's wheels change the day at every turn.
  */
-export const DayField = (props: {
-  readonly today: Day;
-  /** The day to start from; one gone by, or none, starts from today. */
-  readonly day: Day | null;
-  /** Whether to open the browser's calendar too, as a click asks for. */
-  readonly withCalendar: boolean;
-  readonly onChoose: (day: Day) => void;
-}) => {
-  const { today, day, withCalendar, onChoose } = props;
+export const DateField = (
+  props: DateFieldProps & {
+    /** What the field is called. */
+    readonly label: Message;
+    /** What the button beside it says. */
+    readonly action: Message;
+    /** The first day that can be chosen; any when left out. */
+    readonly from?: Day;
+    /** The last one. */
+    readonly to: Day;
+    readonly startsAt: Day;
+  },
+) => {
+  const { withCalendar, onChoose } = props;
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const typed = useRef(false);
@@ -58,23 +93,22 @@ export const DayField = (props: {
         choose();
       }}
     >
-      <label htmlFor={id}>{t(tasksMessages.dateField)}</label>
+      <label htmlFor={id}>{t(props.label)}</label>
       <input
         ref={input}
         id={id}
         className="text-field"
         type="date"
         required
-        min={today}
-        // Without it the year takes six digits.
-        max="9999-12-31"
-        defaultValue={day !== null && day > today ? day : today}
+        min={props.from}
+        max={props.to}
+        defaultValue={props.startsAt}
         onKeyDown={() => {
           typed.current = true;
         }}
       />
       <button type="submit" className="button">
-        {t(tasksMessages.setThisDay)}
+        {t(props.action)}
       </button>
     </form>
   );

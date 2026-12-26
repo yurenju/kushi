@@ -2,7 +2,6 @@ import { useId, useState } from "react";
 import { type Task, taskName } from "@kushi/core/core/tasks/index.ts";
 import { ChevronRightIcon } from "../icons.tsx";
 import { AddRow } from "./add-row.tsx";
-import { FinishedDay } from "./finished-tasks.tsx";
 import { type TaskListProps, TaskRow } from "./task-row.tsx";
 import type { TaskPlace } from "./task-focus.ts";
 import { useTaskStore } from "./task-store.ts";
@@ -112,12 +111,11 @@ const Subtasks = (props: SubtasksOf) => {
 /** One subtask, its own under it unless it is folded. */
 const SubtaskRow = (props: SubtasksOf & { readonly saysParents?: boolean }) => {
   const { saysParents = false, ...shown } = props;
-  const { task, today } = shown;
+  const { task } = shown;
   return (
     <TaskRow
       {...shown}
       saysParents={saysParents}
-      insteadOfDate={isPutAway(task, shown) ? <FinishedDay task={task} today={today} /> : undefined}
       below={rowsUnder(task, shown).length > 0 ? <Subtasks {...shown} /> : undefined}
     />
   );

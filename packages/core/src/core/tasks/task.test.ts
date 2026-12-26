@@ -6,6 +6,7 @@ import {
   cleanTitle,
   emptyTasksFile,
   reapplyTasks,
+  type TaskEdit,
   type TasksFile,
 } from "./task.ts";
 import { parseTasksFile, writeTasksFile } from "./tasks-file.ts";
@@ -225,4 +226,50 @@ test("a title is kept without the space around it, and a blank one is none", () 
 test("a title is one line", () => {
   expect(cleanTitle("訂旅館\n  京都 \r\n\n兩晚\n")).toBe("訂旅館 京都 兩晚");
   expect(cleanTitle("訂旅館\r京都\u2028兩晚")).toBe("訂旅館 京都 兩晚");
+});
+
+describe("the day a task was finished on (完成日期)", () => {
+  const done = (edit: TaskEdit = {}) =>
+    changeTask(hotel(), "t-1", { status: "done", ...edit }, { at: at("10:00"), changeId: "c-2" });
+  const then = (file: TasksFile, edit: TaskEdit) =>
+    changeTask(file, "t-1", edit, { at: at("11:00"), changeId: "c-3" });
+  const givenIn = (file: TasksFile) => file.tasks[0]?.finishedOn;
+  const setsIn = (file: TasksFile) => file.tasks[0]?.changes.slice(1).map(({ set }) => set);
+
+  test("is given with the status or later, before the task was made too, at the time it is said", () => {
+    const together = done({ finishedOn: "2026-11-02" });
+    expect(together.tasks[0]).toMatchObject({ status: "done", finishedOn: "2026-11-02" });
+    expect(setsIn(together)).toEqual([{ status: "done", finishedOn: "2026-11-02" }]);
+    const later = then(done(), { finishedOn: "2026-12-22" });
+    expect(givenIn(later)).toBe("2026-12-22");
+    expect(setsIn(later)).toEqual([{ status: "done" }, { finishedOn: "2026-12-22" }]);
+    expect(later.tasks[0]?.changes.at(-1)?.at).toBe("2026-12-23T11:00:00.000Z");
+  });
+
+  test("is not written by finishing a task alone", () => {
+    expect(givenIn(done())).toBeNull();
+    expect(setsIn(done())).toEqual([{ status: "done" }]);
+  });
+
+  test("is what was given since the status last changed, and none for an open task", () => {
+    const given = done({ finishedOn: "2026-12-22" });
+    expect(givenIn(then(given, { status: "cancelled" }))).toBeNull();
+    expect(givenIn(then(given, { status: "cancelled", finishedOn: "2026-12-21" }))).toBe(
+      "2026-12-21",
+    );
+    const reopened = then(given, { status: "open" });
+    expect(givenIn(reopened)).toBeNull();
+    expect(givenIn(then(reopened, { status: "done" }))).toBeNull();
+  });
+
+  test("is not given to an open task, nor again when it is the same", () => {
+    const open = hotel();
+    expect(then(open, { finishedOn: "2026-12-22" })).toBe(open);
+    expect(setsIn(then(done(), { status: "open", finishedOn: "2026-12-22" }))).toEqual([
+      { status: "done" },
+      { status: "open" },
+    ]);
+    const given = done({ finishedOn: "2026-12-22" });
+    expect(then(given, { status: "done", finishedOn: "2026-12-22" })).toBe(given);
+  });
 });

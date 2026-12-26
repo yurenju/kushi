@@ -88,6 +88,38 @@
     "from": "Cancelled today",
     "text": "今天取消"
   },
+  "doneDate": {
+    "from": "Done on",
+    "text": "完成日期"
+  },
+  "cancelledDate": {
+    "from": "Cancelled on",
+    "text": "取消日期"
+  },
+  "doneDateOf": {
+    "from": "{day}, change the day “{title}” was done",
+    "text": "{day}，改「{title}」的完成日期"
+  },
+  "cancelledDateOf": {
+    "from": "{day}, change the day “{title}” was cancelled",
+    "text": "{day}，改「{title}」的取消日期"
+  },
+  "yesterday": {
+    "from": "Yesterday",
+    "text": "昨天"
+  },
+  "plannedDay": {
+    "from": "The planned day",
+    "text": "排定那天"
+  },
+  "plannedDayOn": {
+    "from": "The planned day, {date}",
+    "text": "排定那天 {date}"
+  },
+  "setFinishDay": {
+    "from": "Use this date",
+    "text": "改成這天"
+  },
   "addTask": {
     "from": "Add task",
     "text": "新增任務"

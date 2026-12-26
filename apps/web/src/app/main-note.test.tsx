@@ -154,7 +154,12 @@ describe("the task on it", () => {
     await save(clock);
     await expect.poll(() => storedFile(vault).tasks[0]?.status).toBe("done");
     await expect.element(heading()).toBeVisible();
-    await expect.element(main().getByText("今天完成")).toBeVisible();
+    const date = main().getByRole("button", { name: "今天完成，改「陽台種菜」的完成日期" });
+    await userEvent.click(date);
+    await userEvent.click(page.getByRole("menuitem", { name: /^昨天/ }));
+    await expect
+      .element(main().getByRole("button", { name: /完成，改「陽台種菜」的完成日期$/ }))
+      .not.toHaveTextContent("今天");
   });
 
   test("its ⋯ unlinks it: the note is as any other then, its text as it was", async () => {

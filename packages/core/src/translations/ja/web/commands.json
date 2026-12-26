@@ -146,5 +146,21 @@
   "zoomToFit": {
     "from": "Canvas: show all",
     "text": "キャンバス：全体を表示"
+  },
+  "splitRight": {
+    "from": "Split right",
+    "text": "右に分割"
+  },
+  "nextPane": {
+    "from": "Go to the next pane",
+    "text": "次のペインへ移動"
+  },
+  "previousPane": {
+    "from": "Go to the previous pane",
+    "text": "前のペインへ移動"
+  },
+  "closePane": {
+    "from": "Close this pane",
+    "text": "このペインを閉じる"
   }
 }

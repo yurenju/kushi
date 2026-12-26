@@ -4,12 +4,18 @@
 
 .app-shell[data-page] {
   grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "main";
+}
+
+/* The list page is in no pane, and has a top bar of its own. */
+.app-shell[data-page="list"] {
+  grid-template-rows: var(--bar-height) minmax(0, 1fr);
   grid-template-areas:
     "bar"
     "main";
 }
 
-.app-shell[data-page] > .top-bar {
+.app-shell[data-page] .top-bar {
   /* Where an iPhone moved what is seen down to, with the keyboard up. */
   inset-block-start: var(--visible-top);
   /* With an icon button's own space around its icon, in line with the text below. */
@@ -30,7 +36,7 @@
 
 /* The list page's top bar: the vault's name, which gives way, then the
    sync status and 搜尋 at the end. */
-.app-shell[data-page="list"] > .top-bar {
+.app-shell[data-page="list"] .top-bar {
   gap: 0;
   padding-inline: var(--space-2) var(--space-1);
   border-block-end-color: transparent;
@@ -283,13 +289,13 @@
 }
 
 /* The path carries on from the title: the line is under both. */
-.app-shell[data-page="folder"]:not(:has(.main-hint)) > .top-bar {
+.app-shell[data-page="folder"]:not(:has(.main-hint)) .top-bar {
   border-block-end-color: transparent;
 }
 
 /* The page fills the window by itself, its rows down to the bottom edge, and
    over a keyboard too: the main area adds nothing under it. */
-.app-shell[data-page="folder"] > .app-main:has(> .folder-page) {
+.app-shell[data-page="folder"] .app-main:has(> .folder-page) {
   padding-block-end: 0;
 }
 

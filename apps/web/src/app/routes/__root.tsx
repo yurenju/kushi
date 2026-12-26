@@ -1,4 +1,4 @@
-import { createRootRouteWithContext, Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { createRootRouteWithContext, useNavigate, useRouter } from "@tanstack/react-router";
 import { useContext, useEffect, useState } from "react";
 import "../styles/fonts.css";
 import "../styles/tokens.css";
@@ -6,6 +6,7 @@ import "../styles/base.css";
 import "../styles/vault.css";
 import "../styles/notice.css";
 import "../styles/shell.css";
+import "../styles/panes.css";
 import "../styles/bottom-sheet.css";
 import "../styles/phone.css";
 import "../styles/keyboard.css";
@@ -13,14 +14,19 @@ import "../styles/touch.css";
 import { type OfflineAccess, placeOf, remoteOf } from "../../adapters/remote-vault.ts";
 import type { VaultList, VaultStart } from "../../adapters/vault-source.ts";
 import { type AutosaveGroup, createAutosaveGroup } from "@kushi/core/core/saving/index.ts";
+import { inUse, shownIn } from "@kushi/core/core/panes/index.ts";
 import type { Vault } from "@kushi/core/core/vault/index.ts";
 import { match, unreachable } from "@kushi/core/lib/result/index.ts";
 import type { Capabilities } from "@kushi/core/sync/capabilities.ts";
 import { planMoveElsewhere } from "@kushi/core/sync/index.ts";
 import type { AppRouterContext } from "../router.tsx";
-import { noteAddressNow } from "../shell/addresses.ts";
+import { NoteOrDay } from "../panes/pages.ts";
+import { panesAtStart } from "../panes/panes-store.ts";
+import { PanesProvider } from "../panes/panes.tsx";
+import { createWindowLayouts, type WindowLayouts } from "../panes/window-layouts.ts";
 import { useBackCloses } from "../shell/back-closes.ts";
-import { usePhoneLayout } from "../shell/phone-layout.ts";
+import { inPhoneLayout, usePhoneLayout } from "../shell/phone-layout.ts";
+import { forgetInWindow, vaultOpened } from "../storage/local-settings.ts";
 import { useTouchSizes } from "../shell/touch-screen.ts";
 import { useVisibleArea } from "../shell/visible-area.ts";
 import { VaultShell } from "../shell/vault-shell.tsx";
@@ -61,6 +67,7 @@ import {
   type NotePreviews,
   NotePreviewsContext,
 } from "../vault/note-previews.ts";
+import { createLeftNotes, type LeftNotes } from "../vault/left-notes.ts";
 import { createMoves, type Moves, MovesContext } from "../vault/moves.ts";
 import { createOpenNotes, type OpenNotes } from "../vault/open-notes.ts";
 import {
@@ -76,17 +83,7 @@ import {
   VaultListingContext,
 } from "../vault/vault-listing.ts";
 import { vaultListMessages } from "../vault/vault-list.messages.ts";
-import { pageMessages } from "./routes.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
-
-const NotFound = () => (
-  <>
-    <h1>{t(pageMessages.notFound)}</h1>
-    <p>
-      <Link to="/">{t(pageMessages.home)}</Link>
-    </p>
-  </>
-);
 
 /** An open vault, with the autosaves of its open notes and the notices about them. */
 type OpenVault = {
@@ -99,7 +96,9 @@ type OpenVault = {
   readonly previews: NotePreviews;
   readonly comingBack: ComingBack;
   readonly openNotes: OpenNotes;
+  readonly leftNotes: LeftNotes;
   readonly recentNotes: RecentNotesStore;
+  readonly layouts: WindowLayouts;
   readonly moves: Moves;
   readonly tasks: TaskStore;
   readonly mainNoteTitles: MainNoteTitles;
@@ -131,6 +130,7 @@ const openVault = (
   applying?: OfflineAccess,
 ): OpenVault => {
   diagnostics.openVault(placeOf(vault));
+  vaultOpened(vault.name);
   const listing = createVaultListing(vault);
   const autosaves = createAutosaveGroup();
   const notices = createNotices(clock);
@@ -146,7 +146,9 @@ const openVault = (
     previews: createNotePreviews(vault, listing, capabilities, { clock, thumbnailCache }),
     comingBack: createComingBack(),
     openNotes: createOpenNotes(),
+    leftNotes: createLeftNotes(vault.name),
     recentNotes: createRecentNotes(vault.name),
+    layouts: createWindowLayouts(vault.name),
     moves: createMoves(),
     tasks,
     mainNoteTitles: createMainNoteTitles({ store: tasks, listing }),
@@ -348,11 +350,17 @@ const Workspace = () => {
 
   useEffect(() => {
     let live = true;
+    forgetInWindow();
+    // The panes there were are not in the address: a note's page is most likely wanted, and its code would come late.
+    if (!inPhoneLayout()) void NoteOrDay.preload?.();
     void vaultSource.start().then((start) => {
       if (!live) return;
-      if (start._tag === "List") startup.listShown();
-      else startup.vaultOpened(noteAddressNow(router));
-      setState(shown(start, { clock, thumbnailCache, diagnostics }));
+      const next = shown(start, { clock, thumbnailCache, diagnostics });
+      if (next._tag === "Ready") {
+        const item = shownIn(inUse(panesAtStart(router, next.layouts).layout));
+        startup.vaultOpened(item.kind === "file" ? item.path : undefined);
+      } else startup.listShown();
+      setState(next);
     });
     return () => {
       live = false;
@@ -398,6 +406,8 @@ const Workspace = () => {
     await autosaves?.flush();
     if (autosaves?.pending() === true) return;
     await beforeSwitch?.();
+    // The same vault read from elsewhere begins with them, before the ones there go.
+    ready?.layouts.pause();
     setState(openVault(vault, { clock, thumbnailCache, diagnostics }, capabilities, applying));
     setGeneration((count) => count + 1);
   };
@@ -421,6 +431,8 @@ const Workspace = () => {
   const switchVault = async () => {
     await autosaves?.flush();
     if (autosaves?.pending() === true) return;
+    // What is chosen in no pane then is not the person's choice.
+    ready?.layouts.pause();
     await navigate({ to: "/" });
     await showList();
   };
@@ -496,7 +508,14 @@ const Workspace = () => {
       );
     case "Ready":
       return (
-        <SavingContext value={{ autosaves: state.autosaves, clock, openNotes: state.openNotes }}>
+        <SavingContext
+          value={{
+            autosaves: state.autosaves,
+            clock,
+            openNotes: state.openNotes,
+            leftNotes: state.leftNotes,
+          }}
+        >
           <NoticesContext value={state.notices}>
             <VaultListingContext value={state.listing}>
               <NotePreviewsContext value={state.previews}>
@@ -508,17 +527,22 @@ const Workspace = () => {
                           <MatchedRecordsContext value={state.matchedRecords}>
                             <VaultSettingsContext value={state.settings}>
                               <CapabilitiesContext value={state.capabilities}>
-                                <VaultShell
+                                <PanesProvider
                                   key={generation}
-                                  vault={state.vault}
-                                  onSwitch={(adapter) =>
-                                    void switchTo(adapter.vault, adapter.capabilities)
-                                  }
-                                  onSwitchVault={() => void switchVault()}
-                                  {...(state.applying === undefined
-                                    ? {}
-                                    : { applying: state.applying })}
-                                />
+                                  layouts={state.layouts}
+                                  clock={clock}
+                                >
+                                  <VaultShell
+                                    vault={state.vault}
+                                    onSwitch={(adapter) =>
+                                      void switchTo(adapter.vault, adapter.capabilities)
+                                    }
+                                    onSwitchVault={() => void switchVault()}
+                                    {...(state.applying === undefined
+                                      ? {}
+                                      : { applying: state.applying })}
+                                  />
+                                </PanesProvider>
                               </CapabilitiesContext>
                             </VaultSettingsContext>
                           </MatchedRecordsContext>
@@ -550,5 +574,4 @@ const AppShell = () => {
 
 export const Route = createRootRouteWithContext<AppRouterContext>()({
   component: AppShell,
-  notFoundComponent: NotFound,
 });

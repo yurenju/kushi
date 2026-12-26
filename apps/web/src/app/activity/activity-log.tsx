@@ -1,5 +1,4 @@
 import { useHeadingFocus } from "../shell/page-focus.ts";
-import { Link } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
@@ -9,6 +8,7 @@ import type {
   ReadActivity,
   RequestError,
 } from "@kushi/core/sync/protocol.ts";
+import { PaneLink } from "../panes/pane-link.tsx";
 import { agoLabel } from "../shell/sync-state.ts";
 import { useNow } from "../shell/use-now.ts";
 import { daysOf, type SentencePart } from "./activity-view.ts";
@@ -256,13 +256,13 @@ const SentencePiece = (props: { readonly part: SentencePart }) =>
   match(props.part, {
     Text: ({ text }): ReactNode => text,
     File: ({ path }): ReactNode => (
-      <Link to="/n/$" params={{ _splat: path }} className="activity-path">
+      <PaneLink item={{ kind: "file", path }} className="activity-path">
         {path}
-      </Link>
+      </PaneLink>
     ),
     Tasks: (): ReactNode => (
-      <Link to="/tasks" className="activity-path">
+      <PaneLink item={{ kind: "tasks" }} className="activity-path">
         {t(activityMessages.tasks)}
-      </Link>
+      </PaneLink>
     ),
   });

@@ -98,7 +98,7 @@ expect(await otherLanguageIn()).toEqual([]);
 
 用到路由的畫面，測試時用 `apps/web/src/app/testing.tsx` 的 `renderApp(路徑, 筆記庫來源)` render 整個 app：它用 `createMemoryHistory` 建一個新的 router，不碰真的 `window.location`，每個測試也不共用同一個 router。筆記庫來源用 `apps/web/src/adapters/fake-vault-source.ts` 的 `fakeVaultSource`：給 `start` 就直接打開那個筆記庫（上次開的、權限還在），不給就從筆記庫清單開始，清單上有哪些電腦上的目錄（`folders`）、瀏覽器能不能開本機目錄（`canOpenFolders`）都由測試決定。「開啟電腦上的目錄」打開的是記憶體筆記庫（`packages/core/src/core/vault/` 的 `createMemoryVault`，或內含範例筆記的 `createSampleVault`），不碰真的目錄選擇器，打開之後它也會出現在清單上；在清單上點一個目錄得到什麼（許可、拒絕、目錄已經不在）也由測試決定。要用真的本機模式（`localVaultSource`），目錄用 OPFS 的 handle，目錄選擇器傳入假的函式，記憶用 `inMemoryHandleMemory()`，寫法見 `apps/web/src/app/vault-list.test.tsx`。要模擬在 Kushi 外面（Obsidian、git）新增、修改或刪除檔案，用記憶體筆記庫的 `writeOutside(路徑, 內容, 修改時間)`（修改時間選填，不給就是現在）、`deleteOutside(路徑)`；要讓 app 重讀目錄樹和打開的筆記（回到 Kushi），再發一個視窗的 `focus` 事件。寫法見 `apps/web/src/app/vault.test.tsx`、`apps/web/src/app/coming-back.test.tsx`。
 
-同一個瀏覽器裡先後跑的測試檔共用 localStorage，所以 `browser` project 的共用設定 `apps/web/src/test-setup.ts` 在每個測試開始前清空它，測試檔不用自己清。它比測試檔自己的 `beforeEach` 先跑，在那裡存的設定會留著；要測「下次打開還記得」，存和讀寫在同一個測試裡。別的檔案留下的狀態造成的失敗，兩個檔案平行跑時看不到，加 `--no-file-parallelism` 讓它們依序跑才會重現。
+同一個瀏覽器裡先後跑的測試檔共用 localStorage 和 sessionStorage，所以 `browser` project 的共用設定 `apps/web/src/test-setup.ts` 在每個測試開始前清空它，測試檔不用自己清。它比測試檔自己的 `beforeEach` 先跑，在那裡存的設定會留著；要測「下次打開還記得」，存和讀寫在同一個測試裡。別的檔案留下的狀態造成的失敗，兩個檔案平行跑時看不到，加 `--no-file-parallelism` 讓它們依序跑才會重現。
 
 側欄預設是筆記清單。在目錄樹裡操作的測試，先在 `beforeEach` 呼叫 `testing.tsx` 的 `showFileTreeIn(筆記庫名稱…)`，讓這台裝置記得這些筆記庫用目錄樹。筆記清單的測試要讓筆記有不同的修改時間，用 `writeOutside` 的第三個參數一篇一篇放進去；之後的寫入要跟著 `createManualClock` 走，把它的時間傳給 `createMemoryVault`，寫法見 `apps/web/src/app/note-list.test.tsx` 的 `vaultWith`。
 
@@ -318,7 +318,7 @@ wait
 
 ### 用 `kushiDevEditor` 驗證編輯器
 
-`pnpm dev` 下，目前打開那則筆記的編輯器是 `globalThis.kushiDevEditor`，不用從 DOM 找編輯器。換一則筆記時它換成新的編輯器，離開筆記畫面（回到「從左邊選一篇筆記。」）時移除。Canvas 上正在編輯文字卡片時，它是那張卡片的編輯器，每次輸入後的檢查也一樣會跑；`kushiDevCanvas.check()` 也會檢查它。有沒有 `?fake-vault` 都有，正式版沒有。它在 app 載入後另外載入（`import.meta.env.DEV` 下的動態 import），所以頁面剛打開時要先等它出現（下面例子裡的 `waitForFunction`）；在它載入前的輸入也不會跑增量檢查。它就是那個 `EditorView`（`text()`、`state()`、`composing()`、`settled()` 等），再加上兩個函式：
+`pnpm dev` 下，目前打開那則筆記的編輯器是 `globalThis.kushiDevEditor`，不用從 DOM 找編輯器。並排好幾格時，是正在用的窗格裡的那個，換到另一格就跟著換；同一篇筆記開在兩格時也是各有一個。換一則筆記時它換成新的編輯器，離開筆記畫面（回到「從左邊選一篇筆記。」）時移除。Canvas 上正在編輯文字卡片時，它是那張卡片的編輯器，每次輸入後的檢查也一樣會跑；`kushiDevCanvas.check()` 也會檢查它。有沒有 `?fake-vault` 都有，正式版沒有。它在 app 載入後另外載入（`import.meta.env.DEV` 下的動態 import），所以頁面剛打開時要先等它出現（下面例子裡的 `waitForFunction`）；在它載入前的輸入也不會跑增量檢查。它就是那個 `EditorView`（`text()`、`state()`、`composing()`、`settled()` 等），再加上兩個函式：
 
 - `snapshot()`：`snapshotOf` 讀出的 snapshot，可以直接從 `page.evaluate` 傳回來。
 - `check()`：整篇的一致性檢查（`checkConsistency`），一致時是 `[]`。
@@ -366,7 +366,7 @@ const mismatches = await page.evaluate(() => globalThis.kushiDevEditor.check());
 
 ### 用 `kushiDevCanvas` 驗證 Canvas
 
-`pnpm dev` 下，畫面上的 Canvas 是 `globalThis.kushiDevCanvas`，載入和移除的時機同 `kushiDevEditor`，正式版沒有。它只能讀，沒有會改變 Canvas 的函式；操作一律用真的滑鼠、手指和鍵盤（ADR 0022）。
+`pnpm dev` 下，正在用的窗格裡的 Canvas 是 `globalThis.kushiDevCanvas`，載入和移除的時機同 `kushiDevEditor`，正式版沒有。好幾個 Canvas 並排時，按到另一個就換成那個；瀏覽器測試要看不是正在用的那個，用 `canvas/snapshot.ts` 的 `inPane(窗格的元素, canvasSnapshot)`。它只能讀，沒有會改變 Canvas 的函式；操作一律用真的滑鼠、手指和鍵盤（ADR 0022）。
 
 - `snapshot()`：畫面上有什麼，從 DOM 讀：位置與比例、是否穩定、進行中的手勢，目前是哪一層（`detail`：`content`、`names` 或 `blocks`），看得到的卡片（`rect` 是視窗座標，還有是否選取、內容的狀態 `content`：`unread` 還沒要讀、`loading` 正在讀或畫、`shown`、`offline`、`missing`、`failed`，只顯示名稱時是 `named`）、群組、連線、群組名稱。縮到只剩色塊時，卡片在 `blocks`（位置和顏色從畫出來的形狀讀回來，不是抄模型，由它們認出是哪一張；種類和名稱是那張卡片的，`selected` 看外框），`cards` 只剩選取的和有焦點的；`nameTip` 是色塊旁邊顯示的名稱。編輯的狀態：`selected`（選取的 id，不在畫面上的也算）、`drag`（進行中的拖曳：`kind` 是 `moving`、`resizing`、`selecting`、`adding`、`connecting` 或 `reconnecting`，拖的 `ids`，預覽的 `rects` 和框選的 `area` 是 Canvas 座標，`target` 會放在哪個東西上，`accepted` 現在放開算不算數；拉連線或改接時 `line` 是畫出來的那條線，`path` 是它的路徑，`joins` 是會接上的 `node` 和 `side`）、`dots`（看得到的圓點和連線兩端：`of` 是哪個東西的，`which` 是 `top`、`right`、`bottom`、`left` 或 `from`、`to`，`at` 是視窗座標，從那裡拖）、`toolbar`（按鈕、位置，和 `colors`、`arrows` 的選項與選了哪個）、`menu`（右鍵選單的項目）、`menuChoices`（選單裡的顏色和箭頭）、`labelling`（正在寫的連線文字或群組名稱：`id`、框裡的 `text`，組字中的也算）、`allowed`（`all`、超過上限時的 `less`、只能看的 `none`）、`canUndo`、`canRedo`、`unsaved`（還有修改沒寫進檔案），以及 `writing`（正在編輯的文字卡片：`card` 是 id，`isNew` 是新增的、沒寫東西就不留下，`editor` 是它的編輯器的 snapshot，同 `kushiDevEditor.snapshot()`）。`find` 是找卡片：`open`、框裡的字 `query`、清單 `found`（由上到下，每項有卡片或群組的 `id`、`name`、寫在哪裡的 `where`）、Enter 會前往的 `current`（id，清單空的時候沒有），和清單下面那句話 `says`。可以直接從 `page.evaluate` 傳回來。
 - `check()`：畫面和模型的一致性檢查，一致時是 `[]`。連線比對畫面附近該有哪些、怎麼走、箭頭、文字、顏色和是否選取；圓點、拉到一半的線和正在寫的框也比對。找卡片開著時也檢查清單每一項的名稱和位置，以及選到的是哪一項。

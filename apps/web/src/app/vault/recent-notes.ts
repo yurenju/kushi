@@ -14,7 +14,7 @@ import {
 } from "@kushi/core/core/recent-notes/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { readJsonSetting, writeSetting } from "../storage/local-settings.ts";
+import { readJsonSetting, writeOfVault } from "../storage/local-settings.ts";
 
 /**
  * Keyed by the vault's folder name, as the expanded folders are: Kushi
@@ -41,7 +41,7 @@ export const createRecentNotes = (vaultName: string): RecentNotesStore => {
   let recent = load(vaultName);
   const update = (next: RecentNotes) => {
     recent = next;
-    writeSetting(storageKey(vaultName), JSON.stringify(recent));
+    writeOfVault(vaultName, storageKey(vaultName), JSON.stringify(recent));
   };
   return {
     list: () => recent,

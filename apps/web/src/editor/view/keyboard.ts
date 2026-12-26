@@ -1,5 +1,6 @@
 import {
   type CommandName,
+  holdsCommandKey,
   isCommandKeyOnly as isCommandKeyOnlyOn,
   matches,
   type Platform,
@@ -16,3 +17,12 @@ export const isShortcut = (command: CommandName, event: KeyboardEvent): boolean 
 /** Whether only the command key is held: ⌘ on Apple platforms, Ctrl elsewhere. */
 export const isCommandKeyOnly = (event: KeyboardEvent | MouseEvent): boolean =>
   isCommandKeyOnlyOn(event, platform());
+
+/** Whether the command key and Shift are held, and nothing else: a click with them opens beside (在旁邊打開). */
+export const isCommandShiftOnly = (
+  event: Pick<KeyboardEvent | MouseEvent, "metaKey" | "ctrlKey" | "shiftKey" | "altKey">,
+): boolean =>
+  holdsCommandKey(event, platform()) &&
+  event.metaKey !== event.ctrlKey &&
+  event.shiftKey &&
+  !event.altKey;

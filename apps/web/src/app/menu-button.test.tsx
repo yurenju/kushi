@@ -49,7 +49,7 @@ describe.each([
     place: "the ⋯ of the note open",
     open: () => openVaultOf(["想法.md"], "/n/想法.md"),
     button: () => page.getByRole("button", { name: "這篇筆記的選單" }),
-    first: "改名",
+    first: "向右分割",
   },
   {
     place: "the vault menu's button",

@@ -3,7 +3,6 @@
  * per vault so the tree looks the same the next time the vault is opened.
  * Without storage the tree still opens and closes; it is only not remembered.
  */
-import { useParams } from "@tanstack/react-router";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   foldersAbove,
@@ -14,7 +13,8 @@ import {
   type VaultEntry,
 } from "@kushi/core/core/vault/index.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
-import { readJsonSetting, writeSetting } from "../storage/local-settings.ts";
+import { readJsonSetting, writeOfVault } from "../storage/local-settings.ts";
+import { useCurrentEntry } from "../panes/panes.tsx";
 import { useVaultListing } from "./vault-listing.ts";
 
 const storageKey = (vaultName: string) => `kushi-expanded-folders:${vaultName}`;
@@ -29,7 +29,7 @@ const loadExpandedFolders = (vaultName: string): ReadonlySet<string> => {
 };
 
 const storeExpandedFolders = (vaultName: string, folders: ReadonlySet<string>): void =>
-  writeSetting(storageKey(vaultName), JSON.stringify([...folders]));
+  writeOfVault(vaultName, storageKey(vaultName), JSON.stringify([...folders]));
 
 /** Whether `path` is listed anywhere in `entries`. */
 const isListed = (entries: readonly VaultEntry[], path: NotePath): boolean =>
@@ -110,11 +110,7 @@ export type ExpandedFolders = {
 export const useExpandedFolders = (vault: Vault, treeShown: boolean): ExpandedFolders => {
   const listing = useVaultListing();
   const listed = useSyncExternalStore(listing.subscribe, listing.tree);
-  const { _splat: raw } = useParams({ strict: false });
-  const current = match(parseNotePath(raw ?? ""), {
-    Ok: ({ value }): NotePath | undefined => value,
-    Err: () => undefined,
-  });
+  const current = useCurrentEntry();
   const [opened, setOpened] = useState<Opened>(() => ({
     vault,
     folders: loadExpandedFolders(vault.name),

@@ -80,7 +80,7 @@ export const createCanvasStore = (
     if (!placed && next.canvas.nodes.length > 0 && next.size.width > 0 && next.size.height > 0) {
       placed = true;
       // Shown whole once there is something on it, and a pane to show it in; what is put there by hand is where it was put.
-      if (event.type === "resize" || event.type === "canvas") {
+      if (event.type === "resize" || event.type === "canvas" || event.type === "shared") {
         const { view, detail } = openCanvas(next.canvas, next.size);
         set({ ...next, view, detail });
         return state;

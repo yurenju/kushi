@@ -1,8 +1,10 @@
-import { Link, useNavigate, useRouteContext } from "@tanstack/react-router";
-import type { RefObject } from "react";
+import { useRouteContext } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { nameOf, type NotePath } from "@kushi/core/core/vault/index.ts";
+import { useOpening } from "../panes/panes.tsx";
+import { PaneLink } from "../panes/pane-link.tsx";
 import { BackIcon, CalendarIcon, FolderIcon, SearchIcon, TasksIcon } from "../icons.tsx";
-import { type FolderPageHandle, FolderPageMenu, FolderPageTitle } from "../vault/folder-page.tsx";
+import { FolderPageTitle } from "../vault/folder-page.tsx";
 import { useSaving } from "../vault/saving-context.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { NotePlace } from "./breadcrumb.tsx";
@@ -13,8 +15,10 @@ import { sidebarMessages } from "./sidebar.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 
 /** The page the phone layout shows (MobileShell in docs/design-system.md), as `data-page` says it. */
-export type PhonePage =
-  | { readonly kind: "list" }
+export type PhonePage = { readonly kind: "list" } | PhonePageInPane;
+
+/** One that is in a pane (窗格), as all but the list page are. */
+export type PhonePageInPane =
   | {
       readonly kind: "folder";
       /** Undefined for the root. */
@@ -27,19 +31,59 @@ export type PhonePage =
   /** A note's, or any other laid out as one. */
   | { readonly kind: "note" };
 
-/**
- * The start of the phone layout's top bar, up to the sync status: the vault
- * menu on the list page; elsewhere ‹ and, in the middle, where the page is.
- */
-export const PhoneTopBarStart = (props: {
-  readonly page: PhonePage;
+/** The list page's top bar: the vault menu, the sync status, and the ways to the other pages. */
+export const ListTopBar = (props: {
   readonly actions: CommandActions;
+  readonly filterFolder: NotePath | undefined;
+  readonly onSearch: () => void;
+  readonly syncStatus: ReactNode;
 }) => {
+  const vault = useVault();
+  const { clock } = useSaving();
+  return (
+    // Nothing is written on this page, so it never fades out.
+    <header className="top-bar" data-immersed={false}>
+      <VaultMenu vaultName={vault.name} actions={props.actions} />
+      {props.syncStatus}
+      <TodayLink clock={clock} className="top-bar-button" aria-label={t(sidebarMessages.today)}>
+        <CalendarIcon />
+      </TodayLink>
+      <PaneLink
+        item={{ kind: "tasks" }}
+        className="top-bar-button"
+        aria-label={t(sidebarMessages.tasks)}
+      >
+        <TasksIcon />
+      </PaneLink>
+      <PaneLink
+        item={{ kind: "folder", path: props.filterFolder ?? "" }}
+        className="top-bar-button"
+        aria-label={t(sidebarMessages.browse)}
+      >
+        <FolderIcon />
+      </PaneLink>
+      <button
+        type="button"
+        className="top-bar-button"
+        aria-label={t(sidebarMessages.search)}
+        aria-haspopup="dialog"
+        onClick={props.onSearch}
+      >
+        <SearchIcon />
+      </button>
+    </header>
+  );
+};
+
+/**
+ * The start of a pane's top bar in the phone layout, up to the sync status: ‹
+ * and, in the middle, where the page is.
+ */
+export const PhoneTopBarStart = (props: { readonly page: PhonePageInPane }) => {
   const { page } = props;
   const vault = useVault();
-  const navigate = useNavigate();
+  const opening = useOpening();
   const { listEntry } = useRouteContext({ from: "__root__" });
-  if (page.kind === "list") return <VaultMenu vaultName={vault.name} actions={props.actions} />;
   const goUp = page.kind === "folder" ? page.goUp : undefined;
   return (
     <>
@@ -56,7 +100,7 @@ export const PhoneTopBarStart = (props: {
         <BackIcon />
       </button>
       {page.kind === "note" && (
-        <NotePlace onBrowse={(to) => void navigate({ to: "/f/$", params: { _splat: to } })} />
+        <NotePlace onBrowse={(to) => opening.open({ kind: "folder", path: to })} />
       )}
       {page.kind === "folder" && !page.gone && (
         <FolderPageTitle
@@ -65,56 +109,5 @@ export const PhoneTopBarStart = (props: {
         />
       )}
     </>
-  );
-};
-
-/** The end of the phone layout's top bar, after the sync status; a note's ⋯ is the shell's, as on a computer. */
-export const PhoneTopBarEnd = (props: {
-  readonly page: PhonePage;
-  readonly filterFolder: NotePath | undefined;
-  readonly onSearch: () => void;
-  readonly onNewNote: () => void;
-  readonly folderPage: RefObject<FolderPageHandle | null>;
-  readonly folderMenu: RefObject<HTMLButtonElement | null>;
-}) => {
-  const { page } = props;
-  const { clock } = useSaving();
-  if (page.kind === "list") {
-    return (
-      <>
-        <TodayLink clock={clock} className="top-bar-button" aria-label={t(sidebarMessages.today)}>
-          <CalendarIcon />
-        </TodayLink>
-        <Link to="/tasks" className="top-bar-button" aria-label={t(sidebarMessages.tasks)}>
-          <TasksIcon />
-        </Link>
-        <Link
-          to="/f/$"
-          params={{ _splat: props.filterFolder ?? "" }}
-          className="top-bar-button"
-          aria-label={t(sidebarMessages.browse)}
-        >
-          <FolderIcon />
-        </Link>
-        <button
-          type="button"
-          className="top-bar-button"
-          aria-label={t(sidebarMessages.search)}
-          aria-haspopup="dialog"
-          onClick={props.onSearch}
-        >
-          <SearchIcon />
-        </button>
-      </>
-    );
-  }
-  if (page.kind === "note" || page.gone) return null;
-  return (
-    <FolderPageMenu
-      folder={page.folder}
-      page={props.folderPage}
-      buttonRef={props.folderMenu}
-      onNewNote={props.onNewNote}
-    />
   );
 };

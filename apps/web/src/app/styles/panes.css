@@ -1,0 +1,134 @@
+/* The main area and its panes (窗格, AppShell in docs/design-system.md). */
+
+.panes {
+  grid-area: main;
+  position: relative;
+}
+
+/* A pane: its top bar, and the page under it. */
+.pane {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--bar-height) 1fr;
+  grid-template-areas:
+    "bar"
+    "main";
+  box-sizing: border-box;
+  min-block-size: 100dvh;
+
+  /* It has the focus only as someone comes to it from another pane, and then for a moment. */
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+}
+
+/* There is no room for it (panes-area.tsx), or the phone layout shows another. */
+.pane-place[hidden] {
+  display: none;
+}
+
+/* On paper, the pane in use alone, whole. */
+@media print {
+  .pane-place:not([data-used="true"]),
+  .pane-edge {
+    display: none;
+  }
+}
+
+/* On a computer the panes are as high as the window, and each scrolls by
+   itself (panes/pane-scroll.ts). In the phone layout the window scrolls, for
+   the browser to put its bars away; printed, all of the note is on paper. */
+@media screen and (width >= 720px) {
+  .panes {
+    block-size: 100dvh;
+    /* What is half a pixel off is not to scroll to. */
+    overflow: clip;
+  }
+
+  .pane-place {
+    position: absolute;
+    inset-block-start: var(--y);
+    inset-inline-start: var(--x);
+    inline-size: var(--width);
+    block-size: var(--height);
+  }
+
+  .pane {
+    position: relative;
+    block-size: 100%;
+    min-block-size: 0;
+    overflow: auto;
+    /* A scrollbar has its room whether there is one or not: what is centred
+       stays where it is from a long note to a short one. */
+    scrollbar-gutter: stable;
+    container: pane / inline-size;
+  }
+}
+
+/* A narrow pane, however wide the window: its text has the margins a phone's has (phone.css). */
+@container pane (width < 480px) {
+  /* Named with the pane, to go before what each page's own style says, whichever is loaded last. */
+  .pane
+    :is(
+      .note-name-column,
+      .main-hint,
+      .task-page,
+      .settings-page,
+      .activity-log,
+      .daily-tasks,
+      .main-note-files,
+      .day-note-place,
+      .note-text-host > .kushi-editor
+    ) {
+    padding-inline: var(--space-5);
+  }
+
+  /* Under the name, its first icon at the name's left edge. */
+  .pane .day-nav {
+    flex-basis: 100%;
+    /* allow-px: the icon's 14px, centred in its button. */
+    margin-inline-start: calc((14px - var(--control-height)) / 2);
+  }
+}
+
+/* The line between two panes, over the start of the one after it. */
+.pane-edge {
+  position: absolute;
+  inset-block-start: var(--y);
+  inset-inline-start: var(--x);
+  block-size: var(--height);
+  margin-inline-start: calc(var(--edge-reach) / -2);
+
+  &:not([data-dragging="true"], :hover)::after {
+    background: var(--line);
+  }
+}
+
+/* 正在用的窗格: with several, the top bar of the one in use is in ink, those
+   of the others fainter. Only the top bars differ, not what is read. */
+.panes:has(> .pane-place ~ .pane-place) .top-bar {
+  --top-bar-ink: var(--ink-faint);
+
+  .pane[data-used="true"] > & {
+    --top-bar-ink: var(--ink);
+  }
+
+  &
+    :is(
+      .breadcrumb,
+      .breadcrumb-path,
+      .breadcrumb-folder,
+      .breadcrumb-dot-folder,
+      .top-bar-button:not(.hidden-panes)
+    ) {
+    color: var(--top-bar-ink);
+  }
+}
+
+/* 另外 n 格: words, in a row with the icons. */
+.hidden-panes {
+  padding-inline: var(--space-2);
+  font: inherit;
+  white-space: nowrap;
+}

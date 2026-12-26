@@ -1,15 +1,15 @@
-import { Link, linkOptions, useNavigate } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
+import type { PaneItem } from "@kushi/core/core/panes/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
+import { PaneLink } from "../panes/pane-link.tsx";
+import { useOpening } from "../panes/panes.tsx";
 import { useVaultSettings } from "../settings/vault-settings.ts";
 import { type DailyNotePlace, dailyNotePlace, useDailyNotePlace } from "./daily-note-place.ts";
 import { useVaultListing } from "./vault-listing.ts";
 
 /** Where `day` opens: its daily note when that is known to be there, the day otherwise. */
-const dayAt = (day: Day, place: DailyNotePlace) =>
-  place._tag === "There"
-    ? linkOptions({ to: "/n/$", params: { _splat: place.path } })
-    : linkOptions({ to: "/day/$day", params: { day } });
+const dayAt = (day: Day, place: DailyNotePlace): PaneItem =>
+  place._tag === "There" ? { kind: "file", path: place.path } : { kind: "day", day };
 
 /**
  * A link to `day`: on its daily note's own address when there is one, so
@@ -23,17 +23,17 @@ export const DayLink = (props: {
   readonly "aria-label"?: string;
   /** What of `DayNav` it is. */
   readonly "data-control"?: string;
-  readonly onClick?: (event: MouseEvent) => void;
+  readonly onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
   readonly children: ReactNode;
 }) => {
   const { day, ...rest } = props;
   const place = useDailyNotePlace(day);
-  return <Link {...dayAt(day, place)} {...rest} />;
+  return <PaneLink item={dayAt(day, place)} {...rest} />;
 };
 
 /** Opens a day as `DayLink` does, by where its note is as it runs. */
 export const useOpenDay = (): ((day: Day) => void) => {
-  const navigate = useNavigate();
+  const opening = useOpening();
   const listing = useVaultListing();
   const settings = useVaultSettings();
   return (day) => {
@@ -44,6 +44,6 @@ export const useOpenDay = (): ((day: Day) => void) => {
       listing.folders(),
       listing.provisional(),
     );
-    void navigate(dayAt(day, place));
+    opening.open(dayAt(day, place));
   };
 };

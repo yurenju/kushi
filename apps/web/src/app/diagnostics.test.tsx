@@ -661,7 +661,7 @@ describe("the diagnostic file (診斷檔) of local mode", () => {
     const before = notePath(`${FOLDER}/${NAME}.md`);
     const after = notePath(`${FOLDER}/${NAME}二.md`);
     // Local mode's own operations: each kind they record is in the file.
-    const line = page.getByText(CONTENT, { exact: true }).last();
+    const line = page.getByRole("main").getByText(CONTENT, { exact: true }).last();
     await userEvent.click(line);
     await userEvent.keyboard(`{End}${CONTENT}`);
     clock.advance(60_000);

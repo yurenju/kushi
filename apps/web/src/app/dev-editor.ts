@@ -34,18 +34,25 @@ declare global {
   var kushiDevEditor: DevEditor | undefined;
 }
 
-/**
- * Makes `view` `globalThis.kushiDevEditor`; returns a function that removes
- * it, unless another editor took its place meanwhile.
- */
+/** Every editor open, the last to come at the end. */
+const open: DevEditor[] = [];
+
+/** The one in the pane in use (正在用的窗格), or else the last to come. */
+const current = (): DevEditor | undefined =>
+  open.findLast(({ element }) => element.closest('.pane[data-used="true"]') !== null) ??
+  open.at(-1);
+
+/** Has `view` among those `globalThis.kushiDevEditor` is one of; returns a function that takes it back. */
 export const showToAgents = (view: EditorView): (() => void) => {
   const shown: DevEditor = {
     ...view,
     snapshot: () => snapshotOf(view),
     check: () => checkConsistency(view),
   };
-  globalThis.kushiDevEditor = shown;
+  open.push(shown);
+  Object.defineProperty(globalThis, "kushiDevEditor", { configurable: true, get: current });
   return () => {
-    if (globalThis.kushiDevEditor === shown) Reflect.deleteProperty(globalThis, "kushiDevEditor");
+    open.splice(open.indexOf(shown), 1);
+    if (open.length === 0) Reflect.deleteProperty(globalThis, "kushiDevEditor");
   };
 };

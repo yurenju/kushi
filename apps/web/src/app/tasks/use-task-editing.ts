@@ -9,9 +9,10 @@ import {
   type TasksFile,
 } from "@kushi/core/core/tasks/index.ts";
 import { descriptionAfterMove, type MovePlan } from "@kushi/core/editor/core/index.ts";
+import { usePaneInUse } from "../panes/panes.tsx";
 import { focusOnPage } from "../shell/page-focus.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
-import { boxesBeside, focusOnTasks, rowIdOf } from "./task-focus.ts";
+import { besideRow, focusOnTasks, rowIdOf, type TaskPlace } from "./task-focus.ts";
 import { taskTitleId } from "./task-title.tsx";
 import type { TasksShown, TaskStore } from "./task-store.ts";
 
@@ -130,6 +131,7 @@ export const useTaskEditing = (
   store: TaskStore,
   now: TasksShown,
   today: Day,
+  place: TaskPlace,
 ): {
   readonly editing: TaskEditing;
   readonly listed: Listed;
@@ -270,11 +272,22 @@ export const useTaskEditing = (
       unkept.current.set(draft.current.task.id, unsavedOf(draft.current.typed, draft.current));
     }
     draft.current = undefined;
-    const rowId = rowIdOf(id, within);
-    if (focusBack) refocus.current = { rowId, beside: boxesBeside(rowId) };
+    const rowId = rowIdOf(place, id, within);
+    if (focusBack) refocus.current = { rowId, beside: besideRow(rowId) };
     setEdited(undefined);
     setOpenId(within);
   };
+  // A task is open in one pane (窗格) at a time: a command goes to another with
+  // nothing pressed there, which would have it leave (`useLeaving`).
+  const inUse = usePaneInUse();
+  const leavePane = useEffectEvent(() => {
+    const task = draft.current?.task;
+    if (task === undefined) setOpenId(undefined);
+    else end(task, false);
+  });
+  useLayoutEffect(() => {
+    if (!inUse) leavePane();
+  }, [inUse]);
   const finish = (within?: string) => {
     if (!keepTyped()) return false;
     const task = draft.current?.task;

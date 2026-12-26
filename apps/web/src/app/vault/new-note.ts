@@ -1,4 +1,3 @@
-import { useNavigate } from "@tanstack/react-router";
 import {
   type NewFileKind,
   type NotePath,
@@ -6,6 +5,7 @@ import {
   type Vault,
 } from "@kushi/core/core/vault/index.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
+import { useOpening } from "../panes/panes.tsx";
 import { showClosableWarning, useNotices } from "../notice/notices.ts";
 import { showNotCreated } from "./not-created.ts";
 import { whyRenamingOff, showRenamingOff, useRemoteStatus } from "./remote-status.ts";
@@ -74,13 +74,13 @@ export const useNewCanvas = (
 ): ((folder: NotePath | undefined, onMade?: (path: NotePath) => void) => Promise<void>) => {
   const make = useMakeUntitled(vault);
   const listing = useVaultListing();
-  const navigate = useNavigate();
+  const opening = useOpening();
   return async (folder, onMade) => {
     const path = await make(folder, "canvas");
     if (path === undefined) return;
     onMade?.(path);
     void listing.list();
-    void navigate({ to: "/n/$", params: { _splat: path } });
+    opening.open({ kind: "file", path });
   };
 };
 
@@ -100,7 +100,7 @@ export const useNewNote = (
   const listing = useVaultListing();
   const notices = useNotices();
   const { openNotes } = useSaving();
-  const navigate = useNavigate();
+  const opening = useOpening();
   const namingOff = whyRenamingOff(useRemoteStatus(vault));
 
   const make = useMakeUntitled(vault);
@@ -116,6 +116,6 @@ export const useNewNote = (
     } else {
       openNotes.editName(path);
     }
-    void navigate({ to: "/n/$", params: { _splat: path } });
+    opening.open({ kind: "file", path });
   };
 };

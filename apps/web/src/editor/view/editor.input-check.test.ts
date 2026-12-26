@@ -16,7 +16,7 @@ const NOTE = "第一行\n第二行\n第三行";
  * editor has redrawn it, the way a bug in drawing would.
  */
 const breakAfterEachChange = (view: EditorView, line: number) => {
-  view.onTextChange(() => {
+  view.content.onTextChange(() => {
     lineAt(view, line).dataset["kind"] = "quote";
   });
 };

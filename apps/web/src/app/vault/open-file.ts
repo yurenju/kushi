@@ -3,7 +3,6 @@ import type { NoteFile, NotePath, ReadNoteError, Vault } from "@kushi/core/core/
 import { type AsyncResult, ok } from "@kushi/core/lib/result/index.ts";
 import type { Operation } from "@kushi/core/sync/diagnostics/index.ts";
 import { vaultIn } from "../../adapters/remote-vault.ts";
-import { inPhoneLayout } from "../shell/phone-layout.ts";
 import type { Moves } from "./moves.ts";
 
 /** A file as an address opens it. */
@@ -16,10 +15,9 @@ export type OpenedFile = {
 
 /**
  * Reads the note or the canvas at `path`, which an address names, once the
- * notes being left are written, so it reads what was just typed in them. In
- * the phone layout, where folders are moved from pages of their own and back
- * leads to the notes before them, a file no longer there that Kushi moved is
- * read where it is now (`moved`); a computer says it is not there.
+ * notes being left are written, so it reads what was just typed in them. A
+ * file no longer there that Kushi moved is read where it is now (`moved`):
+ * going back leads to pages from before it was, in any pane (窗格).
  */
 export const openFile = async (
   vault: Vault,
@@ -33,7 +31,7 @@ export const openFile = async (
   operation.step("read");
   const reading = vaultIn(vault, operation.id);
   const read = await reading.readNote(path);
-  if (read._tag === "Err" && read.error._tag === "FileNotFound" && inPhoneLayout()) {
+  if (read._tag === "Err" && read.error._tag === "FileNotFound") {
     for (const place of moves.placesOf(path)) {
       const there = await reading.readNote(place);
       if (there._tag === "Ok") return ok({ path: place, file: there.value, moved: true });

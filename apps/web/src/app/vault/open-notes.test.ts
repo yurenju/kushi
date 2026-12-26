@@ -1,12 +1,21 @@
 import { describe, expect, test } from "vitest";
 import { childPath, type NotePath } from "@kushi/core/core/vault/index.ts";
-import { createOpenNotes, type OpenNote } from "./open-notes.ts";
+import { panic } from "@kushi/core/lib/result/index.ts";
+import { createOpenNotes, type NoteInPane, type OpenNote } from "./open-notes.ts";
 
 const path = (raw: string): NotePath => childPath(undefined, raw);
 
 /** An editor that counts how often it was focused. */
-const editorCounting = () => {
+const editorCounting = (inUse = () => true) => {
   let focused = 0;
+  const inPane: NoteInPane = {
+    pane: 1,
+    inUse,
+    chooseTask: () => undefined,
+    focusAtStart: () => {
+      focused += 1;
+    },
+  };
   const note: OpenNote = {
     text: () => "",
     rewriteLinks: () => undefined,
@@ -14,10 +23,14 @@ const editorCounting = () => {
     movedTo: () => undefined,
     pending: () => false,
     deleted: () => undefined,
-    chooseTask: () => undefined,
-    focusAtStart: () => {
-      focused += 1;
-    },
+    isMade: () => true,
+    toBeMadeFor: () => undefined,
+    composed: () => Promise.resolve(),
+    wasRead: () => undefined,
+    keepOpen: () => () => undefined,
+    showIn: () => panic("not shown in this test"),
+    inPane: () => (inUse() ? inPane : undefined),
+    nextBeginsAs: () => () => undefined,
   };
   return { note, focused: () => focused };
 };
@@ -55,31 +68,44 @@ describe("focusing a note once it opens", () => {
   });
 });
 
+test("a note about to open is not focused in a pane that is not in use, nor forgotten as one there opens", () => {
+  const notes = createOpenNotes();
+  const beside = editorCounting(() => false);
+  const created = editorCounting();
+  notes.focusOnceOpen(path("新.md"));
+  notes.add(path("新.md"), beside.note);
+  expect(beside.focused()).toBe(0);
+  notes.add(path("新.md"), created.note);
+  notes.add(path("別的.md"), beside.note);
+  notes.shown(path("新.md"));
+  expect(created.focused()).toBe(2);
+});
+
 describe("editing a note's name", () => {
   /** A note name that counts how often it was put in editing. */
-  const counted = () => {
+  const counted = (inUse = () => true) => {
     let edited = 0;
-    return { edit: () => (edited += 1), edited: () => edited };
+    return { name: { inUse, edit: () => (edited += 1) }, edited: () => edited };
   };
 
   test("asked for before the note opens, is done once it opens, for that note only, once", () => {
     const notes = createOpenNotes();
     notes.editName(path("未命名.md"));
     const old = counted();
-    notes.addNameEditor(path("舊.md"), old.edit);
+    notes.addNameEditor(path("舊.md"), old.name);
     expect(old.edited()).toBe(0);
     const untitled = counted();
-    const remove = notes.addNameEditor(path("未命名.md"), untitled.edit);
+    const remove = notes.addNameEditor(path("未命名.md"), untitled.name);
     expect(untitled.edited()).toBe(1);
     remove();
-    notes.addNameEditor(path("未命名.md"), untitled.edit);
+    notes.addNameEditor(path("未命名.md"), untitled.name);
     expect(untitled.edited()).toBe(1);
   });
 
   test("asked for while the note is open, is done at once", () => {
     const notes = createOpenNotes();
     const name = counted();
-    notes.addNameEditor(path("想法.md"), name.edit);
+    notes.addNameEditor(path("想法.md"), name.name);
     notes.editName(path("想法.md"));
     expect(name.edited()).toBe(1);
   });
@@ -87,8 +113,22 @@ describe("editing a note's name", () => {
   test("is not done for a note name removed", () => {
     const notes = createOpenNotes();
     const name = counted();
-    notes.addNameEditor(path("想法.md"), name.edit)();
+    notes.addNameEditor(path("想法.md"), name.name)();
     notes.editName(path("想法.md"));
     expect(name.edited()).toBe(0);
+  });
+
+  test("with the note in two panes, the name is edited in the one in use", () => {
+    const notes = createOpenNotes();
+    const left = counted(() => false);
+    const right = counted();
+    const waits = counted(() => false);
+    notes.addNameEditor(path("想法.md"), left.name);
+    notes.addNameEditor(path("想法.md"), right.name);
+    notes.editName(path("想法.md"));
+    expect([left.edited(), right.edited()]).toEqual([0, 1]);
+    notes.editName(path("別的.md"));
+    notes.addNameEditor(path("別的.md"), waits.name);
+    expect(waits.edited()).toBe(0);
   });
 });

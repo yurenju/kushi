@@ -1,4 +1,3 @@
-import { useRouter } from "@tanstack/react-router";
 import {
   type MouseEvent,
   type Ref,
@@ -11,6 +10,7 @@ import {
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { caret, DESCRIPTION_AT, linkReplacements } from "@kushi/core/editor/core/index.ts";
+import { useOpening } from "../panes/panes.tsx";
 import { type EditorView, isCompositionEvent, mountEditor } from "../../editor/view/index.ts";
 import { useNotices } from "../notice/notices.ts";
 import { typingAreaAt } from "../shell/typing-area.ts";
@@ -64,7 +64,7 @@ export const TaskDescription = (props: {
   const mainNoteTitles = useMainNoteTitles();
   const store = useTaskStore();
   const notices = useNotices();
-  const router = useRouter();
+  const opening = useOpening();
 
   const startsWith = useEffectEvent(() => props.startsWith());
   const onType = useEffectEvent((text: string) => props.onType(text));
@@ -80,19 +80,19 @@ export const TaskDescription = (props: {
     const linkFiles = { current: mainNoteTitles.files, onChange: mainNoteTitles.subscribe };
     let closed = false;
     /** Opens the file at `to`, a word half composed in the text first. */
-    const open = async (to: NotePath) => {
+    const open = async (to: NotePath, beside: boolean) => {
       if (mounted.composing()) {
         mounted.element.blur();
         await mounted.settled();
       }
       if (closed || !onOpenLink()) return;
-      await router.navigate({ to: "/n/$", params: { _splat: to } });
+      (beside ? opening.openBeside : opening.open)({ kind: "file", path: to });
     };
     const links = createLinkOpener({
       files: linkFiles,
       provisional: listing.provisional,
       writer: () => DESCRIPTION_AT,
-      open: (to) => void open(to),
+      open: (to, beside) => void open(to, beside),
       notices,
     });
     const mounted = mountEditor(element, startsWith(), {
@@ -108,14 +108,15 @@ export const TaskDescription = (props: {
     const showHint = () =>
       element.toggleAttribute("data-empty", mounted.text() === "" && !mounted.composing());
     showHint();
-    const unsubscribe = mounted.onTextChange(() => {
+    const unsubscribe = mounted.content.onTextChange(() => {
       showHint();
       onType(mounted.text());
     });
     const stopFollowing = store.onMoved((plan) => {
       // Once whoever keeps what is typed has done the same to that: told of it here first, it would do so twice.
       queueMicrotask(() => {
-        if (!closed) mounted.replace((text) => linkReplacements(plan, DESCRIPTION_AT, text));
+        if (!closed)
+          mounted.content.replace((text) => linkReplacements(plan, DESCRIPTION_AT, text));
       });
     });
     element.addEventListener("compositionstart", showHint);
@@ -135,7 +136,7 @@ export const TaskDescription = (props: {
       mounted.destroy();
       view.current = undefined;
     };
-  }, [vault, listing, mainNoteTitles, store, notices, router]);
+  }, [vault, listing, mainNoteTitles, store, notices, opening]);
 
   useEffect(() => view.current?.setReadOnly(readOnly), [readOnly]);
 

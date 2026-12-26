@@ -26,8 +26,13 @@
     border-block-end-color: var(--line);
   }
 
-  /* With the sidebar closed ☰ is over its start. */
-  .app-shell[data-sidebar="closed"]:not([data-page]) > & {
+  /* On paper it would be over the text, as far down as the page is scrolled. */
+  @media print {
+    position: static;
+  }
+
+  /* With the sidebar closed ☰ is over the start of the first one. */
+  .app-shell[data-sidebar="closed"]:not([data-page]) .pane[data-first="true"] & {
     padding-inline-start: calc(2 * var(--space-2) + var(--control-height));
   }
 }

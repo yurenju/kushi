@@ -20,6 +20,16 @@ const giveFocus = (target: HTMLElement): void => {
   target.focus({ preventScroll: true });
 };
 
+/** Puts the focus on `target`, a pane (窗格) say, which cannot have it by itself but for this once. */
+export const focusOnce = (target: HTMLElement): void => {
+  if (target.tabIndex < 0) {
+    target.tabIndex = -1;
+    // Left there, a press on anything in it that takes no focus would focus it.
+    target.addEventListener("blur", () => target.removeAttribute("tabindex"), { once: true });
+  }
+  target.focus({ preventScroll: true });
+};
+
 /**
  * Puts the focus on `target`, its page's heading, say, unless the focus is
  * on something still on screen (`hasFocusOnScreen`). Without

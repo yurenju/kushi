@@ -1,4 +1,4 @@
-import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
+import { createMemoryHistory, type RouterHistory, RouterProvider } from "@tanstack/react-router";
 import { expect, onTestFinished } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { act, StrictMode } from "react";
@@ -12,7 +12,8 @@ import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import type { Fetch } from "@kushi/core/sync/http-server-vault.ts";
-import { canvasMismatchText, checkCanvas } from "./canvas/snapshot.ts";
+import { panesOnScreen } from "./canvas/canvas-on-screen.ts";
+import { canvasMismatchText, checkCanvas, inPane } from "./canvas/snapshot.ts";
 import { reactErrors } from "./react-errors.ts";
 import { createAppRouter } from "./router.tsx";
 import { UpdaterContext } from "./update/update-context.ts";
@@ -55,7 +56,8 @@ for (const type of ["pointerdown", "mousedown", "mouseup", "click"]) {
  * `thumbnailCache` to keep the thumbnails (縮圖) from one render to the next.
  * With `diagnostics` the app records to it, as `main.tsx` has it do, and
  * with `updater` it looks for new versions with it. `reload` stands in for
- * loading the page again, which would end the test.
+ * loading the page again, which would end the test; `history`, that of an app
+ * unmounted since, is what a page loaded again finds, wherever `path` is.
  */
 export const renderApp = async (
   path: string,
@@ -66,11 +68,12 @@ export const renderApp = async (
     readonly diagnostics?: Diagnostics;
     readonly updater?: Updater;
     readonly reload?: () => void;
+    readonly history?: RouterHistory;
   } = {},
 ) => {
-  const { updater, ...context } = options;
+  const { updater, history, ...context } = options;
   const router = createAppRouter({
-    history: createMemoryHistory({ initialEntries: [path] }),
+    history: history ?? createMemoryHistory({ initialEntries: [path] }),
     vaultSource,
     ...context,
   });
@@ -106,7 +109,7 @@ export const openVaultOf = async (files: readonly string[], path = "/") => {
   }
   const source = fakeVaultSource({ start: { _tag: "Ready", vault } });
   const { router } = await renderApp(path, source, { clock });
-  return { vault, router };
+  return { vault, router, clock };
 };
 
 /**
@@ -291,6 +294,13 @@ export const showFileTreeIn = (...vaultNames: readonly string[]): void => {
   for (const name of vaultNames) storeSidebarView(name, "folders");
 };
 
+/** What the page in the pane in use (窗格) scrolls in: the pane, or in the phone layout the window. */
+export const pageScroller = (): Element => {
+  const pane = document.querySelector('.pane[data-used="true"]') ?? panic("no pane on screen");
+  const window = document.scrollingElement ?? panic("the window does not scroll");
+  return matchMedia("(width < 720px)").matches ? window : pane;
+};
+
 /** The address the app is at, decoded, as the address bar shows it. */
 export const addressOf = (router: ReturnType<typeof createAppRouter>): string =>
   decodeURIComponent(router.state.location.pathname);
@@ -330,11 +340,13 @@ export const untilShown = (holds: () => boolean): Promise<void> =>
 /**
  * Unmounts every app `renderApp` rendered and empties the page, so no
  * listener an app left on `window` or `document` reaches the next test.
- * A canvas (白板) on screen is checked against its model first: every test
+ * Each canvas (白板) on screen is checked against its model first: every test
  * that opens one fails when they disagree.
  */
 export const unmountApps = (): void => {
-  const mismatches = checkCanvas();
+  const mismatches = panesOnScreen()
+    .filter(({ element }) => element.checkVisibility())
+    .flatMap(({ element }) => inPane(element, checkCanvas));
   act(() => {
     for (const root of rendered.splice(0)) root.unmount();
   });

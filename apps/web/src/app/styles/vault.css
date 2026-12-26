@@ -219,17 +219,14 @@
 
 /* AppShell: the sidebar as high as the window, --sidebar-width wide
    (sidebar-width.tsx sets it), a fixed column rather than a
-   layer over the text; beside it the top bar and the main area. ☰ is over
+   layer over the text; beside it the main area, with its panes (panes.css). ☰ is over
    the start of the first row, whichever is there. With the sidebar
    closed the main area takes the whole width, so the text column, centred
    in it, moves once. */
 .app-shell {
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
-  grid-template-rows: var(--bar-height) minmax(0, 1fr);
-  grid-template-areas:
-    "side bar"
-    "side main";
+  grid-template-areas: "side main";
   box-sizing: border-box;
   min-block-size: 100dvh;
   /* A phone on its side has the notch beside the page. */
@@ -237,9 +234,7 @@
 
   &[data-sidebar="closed"] {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "bar"
-      "main";
+    grid-template-areas: "main";
   }
 }
 
@@ -273,19 +268,23 @@
   }
 }
 
-/* Over the sidebar's line, wider than it so it can be caught: dragged, it
-   changes the sidebar's width. Only the line shows, darker once it is
-   pointed at. Over the top bar too, whose z-index is the same. */
+/* At the sidebar's line. Over the top bars too, whose z-index is the same. */
 .sidebar-edge {
-  --edge-reach: var(--space-2);
   grid-area: side;
   justify-self: end;
   position: sticky;
   inset-block-start: 0;
-  z-index: 1;
-  inline-size: var(--edge-reach);
   block-size: 100dvh;
   margin-inline-end: calc(var(--edge-reach) / -2);
+}
+
+/* Over a line, wider than it so it can be caught: dragged, it changes the
+   width of what is before it. Only the line shows, darker once it is pointed
+   at. */
+.width-edge {
+  --edge-reach: var(--space-2);
+  z-index: 1;
+  inline-size: var(--edge-reach);
   cursor: col-resize;
   touch-action: none;
   user-select: none;
@@ -294,7 +293,7 @@
     content: "";
     position: absolute;
     inset-block: 0;
-    /* allow-px: the sidebar's own 1px line, just inside its edge */
+    /* allow-px: the 1px line itself, just inside the edge */
     inset-inline-start: calc(var(--edge-reach) / 2 - 1px);
     inline-size: 1px;
   }
@@ -380,6 +379,11 @@
   &[aria-current="page"] {
     background: var(--label);
     color: var(--ink);
+  }
+
+  /* Open in a pane that is not in use: a line at its start. */
+  &[data-open-beside] {
+    box-shadow: inset 2px 0 0 var(--line-strong);
   }
 
   &:focus-visible {
@@ -516,6 +520,30 @@
    text moving below the sentence. */
 .note-name:has(.note-name-field[aria-invalid="true"]) {
   margin-block-end: 0;
+}
+
+/* 改名 of a canvas (vault/rename-dialog.tsx): one box, and under it what is wrong with the name. */
+.rename-form {
+  .rename-problem {
+    margin: var(--space-1) 0 0;
+    font: var(--ui-section);
+    color: var(--danger);
+  }
+
+  .bottom-sheet & {
+    /* The box has the focus from the start, and its ring is around it. */
+    padding: var(--space-1) var(--space-4) 0;
+
+    & > :is(.button, .text-field) {
+      inline-size: 100%;
+      min-block-size: var(--touch-target);
+      font: var(--ui-touch);
+    }
+
+    & > .button {
+      margin-block-start: var(--space-3);
+    }
+  }
 }
 
 .note-name-problem {

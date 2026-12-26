@@ -196,6 +196,10 @@
     "from": "Open",
     "text": "開く"
   },
+  "openBeside": {
+    "from": "Open beside",
+    "text": "横に開く"
+  },
   "write": {
     "from": "Edit",
     "text": "編集"

@@ -38,6 +38,9 @@ declare global {
   var kushiDevCanvas: DevCanvas | undefined;
 }
 
+/** How many canvases are open: the one it is about is `paneOnScreen`. */
+let open = 0;
+
 /** Gives agents the canvas on screen as `globalThis.kushiDevCanvas`; returns a function that takes it back. */
 export const showToAgents = (): (() => void) => {
   const shown: DevCanvas = {
@@ -48,8 +51,10 @@ export const showToAgents = (): (() => void) => {
     toClient,
     rectOf: rectInClient,
   };
+  open += 1;
   globalThis.kushiDevCanvas = shown;
   return () => {
-    if (globalThis.kushiDevCanvas === shown) Reflect.deleteProperty(globalThis, "kushiDevCanvas");
+    open -= 1;
+    if (open === 0) Reflect.deleteProperty(globalThis, "kushiDevCanvas");
   };
 };

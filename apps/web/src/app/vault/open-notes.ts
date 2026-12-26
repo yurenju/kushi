@@ -1,6 +1,9 @@
 import type { SavedNote } from "@kushi/core/core/saving/index.ts";
-import type { NotePath } from "@kushi/core/core/vault/index.ts";
+import type { NodeId } from "@kushi/core/core/panes/index.ts";
+import type { Day } from "@kushi/core/core/tasks/index.ts";
+import type { NoteFile, NotePath } from "@kushi/core/core/vault/index.ts";
 import type { MovePlan, Replacement } from "@kushi/core/editor/core/index.ts";
+import type { PaneOfNote, ShownNote } from "./note-editing.ts";
 
 /** A note or a canvas (白板) open on screen, as moving and deleting its file need it. */
 export type OpenFile = {
@@ -21,16 +24,43 @@ export type OpenFile = {
   readonly deleted: () => void;
 };
 
-/** An editor on a note, as edits from outside it need it. */
-export type OpenNote = OpenFile & {
-  /** The editor's text, changes not yet written included. */
-  readonly text: () => string;
-  /** Makes the link rewrites of a move, given for the editor's text, there (`EditorView.replace`): saving them alone is no modification (修改). */
-  readonly rewriteLinks: (replacementsFor: (text: string) => readonly Replacement[]) => void;
-  /** Opens the choice of what becomes of the caret's line as a task; undefined while it is no checkbox. */
+/** A note as one pane (窗格) shows it: what is its own there, not of the text. */
+export type NoteInPane = {
+  readonly pane: NodeId;
+  /** Whether that is the pane in use (正在用的窗格). */
+  readonly inUse: () => boolean;
+  /** Opens the choice of what becomes of its caret's line as a task; undefined while it is no checkbox. */
   readonly chooseTask: () => (() => void) | undefined;
-  /** Focuses the editor, the caret at the note's start. */
+  /** Focuses the editor there, the caret at the note's start. */
   readonly focusAtStart: () => void;
+};
+
+/**
+ * A note open in one pane or in several: its text, its undo history and its
+ * saving are here once, whichever pane it is typed in (`openForPanes`); each
+ * pane adds what is its own (`showIn`). It is open until the last one goes.
+ */
+export type OpenNote = OpenFile & {
+  /** The note's text, changes not yet written included. */
+  readonly text: () => string;
+  /** Makes the link rewrites of a move, given for that text, there (`NoteContent.replace`): saving them alone is no modification (修改). */
+  readonly rewriteLinks: (replacementsFor: (text: string) => readonly Replacement[]) => void;
+  /** Whether it is a file by now, not a day whose note is still to be made. */
+  readonly isMade: () => boolean;
+  /** The day it is to be made for, until it is. */
+  readonly toBeMadeFor: () => Day | undefined;
+  /** Resolves once an input method composes no word in it (`NoteContent.composed`). */
+  readonly composed: () => Promise<void>;
+  /** `file` was read where it is: shown, when it is not what is known here. */
+  readonly wasRead: (file: NoteFile) => void;
+  /** Keeps it open for a pane about to show it. Returns a function that lets go. */
+  readonly keepOpen: () => () => void;
+  /** Shows it in a pane. */
+  readonly showIn: (pane: PaneOfNote) => ShownNote;
+  /** It in the pane `pane`, or with none given in the one in use; undefined when it is not shown there. */
+  readonly inPane: (pane?: NodeId) => NoteInPane | undefined;
+  /** Has the next pane that shows it begin as `pane` is now: scrolled and folded so, its caret there. Returns a function that calls that off. */
+  readonly nextBeginsAs: (pane: NodeId) => () => void;
 };
 
 /**
@@ -43,7 +73,7 @@ export type OpenNote = OpenFile & {
  */
 export type FilesMoved = "Written" | "TooLarge" | "Unchanged" | "NotHeld";
 
-/** A canvas open on screen, as a move that changes the files it names needs it. */
+/** A canvas open in one pane or in several, as a move that changes the files it names needs it. */
 export type OpenCanvas = OpenFile & {
   /**
    * Has it name the files `plan` moved where they are now, and the links in
@@ -71,16 +101,26 @@ export type Unwritten = {
   readonly release: () => void;
 };
 
+/** The note name in a pane, for `OpenNotes.editName`. */
+export type NameEditor = { readonly inUse: () => boolean; readonly edit: () => void };
+
 /**
- * The notes open in an editor and the canvas on screen, by path, so an edit Kushi makes to a note
- * from outside its editor (links a move rewrote) goes through the editor:
- * writing the file under it would have the next save keep both versions.
+ * The notes and the canvases (白板) open in the panes (窗格), by path, each
+ * once however many show it, so an edit Kushi makes to one from outside
+ * (links a move rewrote) goes through what is open: writing the file under it
+ * would have the next save keep both versions.
  */
 export type OpenNotes = {
-  /** Adds the editor on the note at `path`. Returns a function that removes it. */
+  /** Adds the note open at `path`. Returns a function that removes it. */
   readonly add: (path: NotePath, note: OpenNote) => () => void;
-  /** The editor on the note at `path`, if one is open. */
+  /** One more pane shows the note at `path` now, for `focusOnceOpen`. */
+  readonly shown: (path: NotePath) => void;
+  /** The note open at `path`, if it is. */
   readonly get: (path: NotePath) => OpenNote | undefined;
+  /** The daily note of `day`, open and not made yet, wherever it is to go: the settings may have changed that since. */
+  readonly toBeMadeFor: (day: Day) => OpenNote | undefined;
+  /** The note open in the pane `pane`, if it shows one. */
+  readonly shownIn: (pane: NodeId) => OpenNote | undefined;
   /** Adds the canvas open at `path`. Returns a function that removes it. */
   readonly addCanvas: (path: NotePath, canvas: OpenCanvas) => () => void;
   /** The canvas open at `path`, if one is. */
@@ -89,23 +129,23 @@ export type OpenNotes = {
   readonly fileAt: (path: NotePath) => OpenFile | undefined;
   /**
    * Focuses the editor on the note at `path`, the caret at its start, once
-   * it is added: a note just created, about to open. Only the last asked
-   * for, and only until an editor on another note is added after it.
+   * the pane in use shows it: a note just created, about to open. Only the
+   * last asked for, and only until that pane shows another note after it.
    */
   readonly focusOnceOpen: (path: NotePath) => void;
   /**
    * Edits the note name of the note at `path`, all of it selected: at once
-   * while it is on screen (改名 from ⋯ or the command palette), or else once
-   * it is added (a note just created, to be named). Only the last asked for
-   * waits.
+   * while the pane in use shows it (改名 from ⋯ or the command palette), or
+   * else once that does (a note just created, to be named). Only the last
+   * asked for waits.
    */
   readonly editName: (path: NotePath) => void;
   /**
-   * Adds the note name on screen for the note at `path`: `edit` puts it in
-   * editing, for `editName`; called now if that was asked for before.
-   * Returns a function that removes it.
+   * Adds the note name a pane shows for the note at `path`: `edit` puts it in
+   * editing, for `editName`; called now if that was asked for before, and
+   * the pane is `inUse`. Returns a function that removes it.
    */
-  readonly addNameEditor: (path: NotePath, edit: () => void) => () => void;
+  readonly addNameEditor: (path: NotePath, name: NameEditor) => () => void;
   /** Keeps the changes of the note at `path`, closed before they could be written. */
   readonly keepUnwritten: (path: NotePath, changes: Unwritten) => void;
   /** Forgets `changes`, written after all, unless others were kept for `path` since. */
@@ -125,25 +165,33 @@ export const createOpenNotes = (): OpenNotes => {
   const canvases = new Map<NotePath, OpenCanvas>();
   const unwritten = new Map<NotePath, Unwritten>();
   let toFocus: NotePath | undefined;
-  const names = new Map<NotePath, () => void>();
+  const names = new Map<NotePath, readonly NameEditor[]>();
   let nameToEdit: NotePath | undefined;
   /** Whether the editor on `toFocus` was focused yet. */
   let focused = false;
+  const focusIfAsked = (path: NotePath) => {
+    const shown = notes.get(path)?.inPane();
+    if (shown === undefined) return;
+    // Kept until another note opens after it: React's strict mode adds the same editor twice.
+    if (path === toFocus) {
+      focused = true;
+      shown.focusAtStart();
+    } else if (focused) {
+      toFocus = undefined;
+    }
+  };
   return {
     add: (path, note) => {
       notes.set(path, note);
-      // Kept until another note opens after it: React's strict mode adds the same editor twice.
-      if (path === toFocus) {
-        focused = true;
-        note.focusAtStart();
-      } else if (focused) {
-        toFocus = undefined;
-      }
+      focusIfAsked(path);
       return () => {
         if (notes.get(path) === note) notes.delete(path);
       };
     },
+    shown: focusIfAsked,
     get: (path) => notes.get(path),
+    toBeMadeFor: (day) => [...notes.values()].find((note) => note.toBeMadeFor() === day),
+    shownIn: (pane) => [...notes.values()].find((note) => note.inPane(pane) !== undefined),
     addCanvas: (path, canvas) => {
       canvases.set(path, canvas);
       return () => {
@@ -157,18 +205,20 @@ export const createOpenNotes = (): OpenNotes => {
       focused = false;
     },
     editName: (path) => {
-      const edit = names.get(path);
-      nameToEdit = edit === undefined ? path : undefined;
-      edit?.();
+      const name = names.get(path)?.find(({ inUse }) => inUse());
+      nameToEdit = name === undefined ? path : undefined;
+      name?.edit();
     },
-    addNameEditor: (path, edit) => {
-      names.set(path, edit);
-      if (nameToEdit === path) {
+    addNameEditor: (path, name) => {
+      names.set(path, [...(names.get(path) ?? []), name]);
+      if (nameToEdit === path && name.inUse()) {
         nameToEdit = undefined;
-        edit();
+        name.edit();
       }
       return () => {
-        if (names.get(path) === edit) names.delete(path);
+        const left = names.get(path)?.filter((one) => one !== name) ?? [];
+        if (left.length > 0) names.set(path, left);
+        else names.delete(path);
       };
     },
     keepUnwritten: (path, changes) => {

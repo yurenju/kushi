@@ -31,14 +31,14 @@ export type CardEditorServices = {
   readonly images: Pick<NonNullable<EditorOptions["images"]>, "read" | "onRetry">;
   /** Where the canvas is now: what links and embeds start from. */
   readonly path: () => NotePath;
-  readonly openLink: (target: string) => void;
+  readonly openLink: (target: string, beside: boolean) => void;
 };
 
 export type CardWriting = {
   /** The editor on screen; undefined while no card is written in. */
   readonly editor: () => EditorView | undefined;
-  /** Has a text card written in from now on, one there is or a new one: the caret at `at`, or at the end of its text. */
-  readonly start: (event: WriteEvent, at: ClientPoint | undefined) => void;
+  /** Has a text card written in from now on, one there is, which scrolls in `body`, or a new one: the caret at `at`, or at the end of its text. */
+  readonly start: (event: WriteEvent, at: ClientPoint | undefined, body?: Element) => void;
   /**
    * Mounts the editor of the card `card`, which is written in, in `host`,
    * with the focus. Returns a function that takes it away; until then what is
@@ -169,7 +169,7 @@ export const createCardWriting = (store: CanvasStore): CardWriting => {
       view.element.setAttribute("aria-label", t(canvasMessages.cardText));
       view.element.setAttribute("role", "textbox");
       view.element.ariaMultiLine = "true";
-      const stopTelling = view.onTextChange(() => {
+      const stopTelling = view.content.onTextChange(() => {
         known = view.text();
         store.send({ type: "typed", text: known });
       });
@@ -330,13 +330,10 @@ export const createCardWriting = (store: CanvasStore): CardWriting => {
 
   return {
     editor: () => editor,
-    start: (event, at) => {
+    start: (event, at, body) => {
       const card = event.type === "write" ? event.card : event.card.id;
       settle();
       last = undefined;
-      const body = Array.from(document.querySelectorAll<HTMLElement>("[data-card]"))
-        .find(({ dataset }) => dataset["card"] === card)
-        ?.querySelector(".canvas-card-body");
       begin = { card, at, top: body?.scrollTop ?? 0 };
       store.send(event);
     },
@@ -353,7 +350,7 @@ export const createCardWriting = (store: CanvasStore): CardWriting => {
       following = true;
       tell();
       following = false;
-      editor?.replace(linksIn);
+      editor?.content.replace(linksIn);
     },
     moved: () => editor?.moved(),
     composing: () => editor?.composing() === true || labelBox?.composition() !== undefined,

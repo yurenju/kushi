@@ -497,7 +497,9 @@ describe("the notes opened last, with nothing typed", () => {
     unmountApps();
     await renderApp("/", ready(notes()));
     await openSwitcher();
-    await expect.poll(listedNames).toEqual(["想法", "寫作"]);
+    // 想法 is open again, as the panes were (ADR 0025): the one before it is listed.
+    await expect.poll(editorText).toBe("# 想法\n");
+    await expect.poll(listedNames).toEqual(["寫作"]);
     unmountApps();
     // Another vault with the same notes and one more: nothing opened there yet, so every note by name.
     const files = { "寫作.md": "", "想法.md": "", "a.md": "" };

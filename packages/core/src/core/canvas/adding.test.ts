@@ -105,6 +105,30 @@ describe("a file dragged in from the sidebar", () => {
     }
   });
 
+  test("moved on the way, its file is where it is now; one of another file stays", () => {
+    const movedTo = (file: string) => (file === "札記/茶.md" ? "紅茶.md" : undefined);
+    const moves = { type: "carriedMoved", movedTo } satisfies CanvasEvent;
+    for (const events of [
+      [moves, move({ x: 300, y: 250 })],
+      [move({ x: 300, y: 250 }), moves],
+    ]) {
+      const dragging = run(start, take(), ...events);
+      expect(dragging.preview?.adds).toMatchObject({ file: "紅茶.md" });
+      expect(added(run(dragging, up({ x: 400, y: 300 })))).toMatchObject({ file: "紅茶.md" });
+    }
+    const dragging = run(start, take(), move({ x: 300, y: 250 }));
+    expect(run(dragging, { type: "carriedMoved", movedTo: () => undefined })).toBe(dragging);
+    expect(run(start, moves)).toBe(start);
+  });
+
+  test("its file gone on the way, it is called off; another's going does nothing to it", () => {
+    const dragging = run(start, take(), move({ x: 300, y: 250 }));
+    const gone = (path: string) =>
+      run(dragging, { type: "filesGone", isGone: (file) => file === path });
+    expect(gone("札記/茶.md")).toMatchObject({ gesture: { kind: "idle" }, preview: undefined });
+    expect(gone("別的.md")).toBe(dragging);
+  });
+
   test.for<[string, CanvasEvent]>([
     ["Escape", key("escape")],
     ["the browser taking the pointer", { type: "cancel", pointer: 1 }],

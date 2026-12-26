@@ -1,6 +1,7 @@
 import { type ReactNode, useEffectEvent, useLayoutEffect, useRef } from "react";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import type { Day, Subtasks, Task, TaskStatus } from "@kushi/core/core/tasks/index.ts";
+import { isCommandShiftOnly } from "../../editor/view/index.ts";
 import { ChevronRightIcon, FolderIcon } from "../icons.tsx";
 import { useLeaving } from "../shell/leaving.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
@@ -11,7 +12,7 @@ import { focusNewSubtask, SubtaskList } from "./subtask-list.tsx";
 import { TaskCheck } from "./task-check.tsx";
 import { TaskDate, TaskDay } from "./task-date.tsx";
 import { TaskDescription, type TaskDescriptionHandle } from "./task-description.tsx";
-import { rowIdOf } from "./task-focus.ts";
+import { rowIdOf, type TaskPlace } from "./task-focus.ts";
 import { TaskMenu } from "./task-menu.tsx";
 import { TaskParents } from "./task-parents.tsx";
 import {
@@ -33,8 +34,8 @@ export type SetStatus = (task: Task, status: TaskStatus, within?: string) => voi
 /** The folders tasks are linked to (連結目錄), and what is done about them, `within` as in `TaskListProps`. */
 export type TaskFolders = {
   readonly stateOf: (task: Task) => FolderState | undefined;
-  /** Goes to a main note (主筆記). */
-  readonly onOpen: (mainNote: NotePath) => void;
+  /** Goes to a main note (主筆記), or opens it `beside`. */
+  readonly onOpen: (mainNote: NotePath, beside?: boolean) => void;
   /** Asks what folder the task is to be linked to, or for a main note in `folder`, which has none. */
   readonly onLink: (task: Task, within?: string, folder?: NotePath) => void;
   readonly onUnlink: (task: Task, within?: string) => void;
@@ -42,6 +43,7 @@ export type TaskFolders = {
 
 /** What every task is shown with, whichever list it is in. */
 export type TaskListProps = {
+  readonly place: TaskPlace;
   readonly today: Day;
   /** The one day the list is of, when it is: a task on it need not say so. */
   readonly listDay?: Day;
@@ -87,7 +89,7 @@ type TaskRowProps = TaskListProps & {
 export const TaskRow = (props: TaskRowProps) => {
   const { task, today, within, folders } = props;
   const onSetStatus = statusSetter(props);
-  const rowId = rowIdOf(task.id, within);
+  const rowId = rowIdOf(props.place, task.id, within);
   const mainNote = mainNoteOf(props, task);
   const phone = usePhoneLayout();
   if (phone) {
@@ -102,7 +104,7 @@ export const TaskRow = (props: TaskRowProps) => {
       ));
     return (
       <>
-        <li className="task-row" data-task-state={task.status}>
+        <li id={rowId} className="task-row" data-task-state={task.status}>
           <Fold {...props} />
           <TaskCheck task={task} rowId={rowId} onSetStatus={onSetStatus} />
           <button
@@ -110,9 +112,9 @@ export const TaskRow = (props: TaskRowProps) => {
             id={taskTitleId(rowId)}
             className="task-open"
             aria-haspopup={mainNote === undefined ? "dialog" : undefined}
-            onClick={() => {
+            onClick={(event) => {
               if (mainNote === undefined) props.editing.start(task, within);
-              else folders.onOpen(mainNote);
+              else folders.onOpen(mainNote, isCommandShiftOnly(event));
             }}
           >
             <span className="task-title">
@@ -195,11 +197,11 @@ export const ParentsOf = (props: TaskListProps & { readonly above: readonly Task
   return (
     <TaskParents
       above={above}
-      onGoTo={() => {
+      onGoTo={(event) => {
         // Not kept, what is typed would go with the page.
         if (!props.editing.keepTyped()) return;
         if (mainNote === undefined) onGoTo(here);
-        else folders.onOpen(mainNote);
+        else folders.onOpen(mainNote, isCommandShiftOnly(event));
       }}
     />
   );
@@ -230,7 +232,7 @@ const WideRow = (props: TaskRowProps) => {
   const mainNote = mainNoteOf(props, task);
   const editable = props.onSetStatus !== undefined;
   const onSetStatus = statusSetter(props);
-  const rowId = rowIdOf(task.id, within);
+  const rowId = rowIdOf(props.place, task.id, within);
   const edited = editing.taskId === task.id && editing.openId === (within ?? task.id);
   const open = isOpen(props);
   const nested = within !== undefined;
@@ -247,7 +249,7 @@ const WideRow = (props: TaskRowProps) => {
   const focusFirst = () => {
     const field = editing.lastFocused();
     if (field === "description") description.current?.focusAtEnd();
-    else if (field === "newSubtask") focusNewSubtask(task.id);
+    else if (field === "newSubtask") focusNewSubtask(props.place, task.id);
     else title.current?.focusAtEnd();
   };
 
@@ -256,6 +258,7 @@ const WideRow = (props: TaskRowProps) => {
   return (
     <li
       ref={row}
+      id={rowId}
       className="task-row"
       data-task-state={task.status}
       data-expanded={open ? "" : undefined}
@@ -281,9 +284,9 @@ const WideRow = (props: TaskRowProps) => {
           rowId={rowId}
           editable={editable}
           toMainNote={mainNote !== undefined}
-          onOpen={() => {
+          onOpen={(event) => {
             if (mainNote === undefined) editing.start(task, within);
-            else folders.onOpen(mainNote);
+            else folders.onOpen(mainNote, isCommandShiftOnly(event));
           }}
         />
       )}

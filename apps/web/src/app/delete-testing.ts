@@ -1,6 +1,7 @@
 /** Driving a delete from the file tree in tests: the menu, the key and the dialog. */
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { platform } from "../editor/view/index.ts";
 
 /** The open dialog: the one asking before a delete. */
@@ -42,4 +43,19 @@ export const pressDelete = () =>
 export const focusedRow = (): string | undefined => {
   const element = document.activeElement;
   return element instanceof HTMLElement ? element.dataset["entryPath"] : undefined;
+};
+
+/** `vault`, its next file moved only once `release` is called, `moving` telling it is asked for. */
+export const holdingMoves = (vault: MemoryVault) => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  let asked = false;
+  const held: MemoryVault = {
+    ...vault,
+    moveFile: async (...args) => {
+      asked = true;
+      await promise;
+      return vault.moveFile(...args);
+    },
+  };
+  return { held, moving: () => asked, release: resolve };
 };

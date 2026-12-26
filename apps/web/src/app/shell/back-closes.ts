@@ -30,7 +30,7 @@ const depthOf = (state: object): number => {
 };
 
 /** The index of the page `location` is at: of its own entry, whatever is open over it. */
-export const pageIndexOf = ({ state }: HistoryLocation): number =>
+export const pageIndexOf = ({ state }: Pick<HistoryLocation, "state">): number =>
   // oxlint-disable-next-line eslint/no-underscore-dangle -- the name is the router's.
   state.__TSR_index - depthOf(state);
 

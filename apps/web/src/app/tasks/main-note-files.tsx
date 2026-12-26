@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import { useId, useState, useSyncExternalStore } from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { otherFilesIn } from "@kushi/core/core/tasks/index.ts";
@@ -10,6 +9,7 @@ import {
   parseNotePath,
   type VaultFile,
 } from "@kushi/core/core/vault/index.ts";
+import { PaneLink } from "../panes/pane-link.tsx";
 import { FileName } from "../vault/file-name.tsx";
 import { spacedPath } from "../vault/spaced-path.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
@@ -91,9 +91,9 @@ const Row = (props: {
     </>
   );
   return canOpen(path) ? (
-    <Link to="/n/$" params={{ _splat: path }} className="main-note-file">
+    <PaneLink item={{ kind: "file", path }} className="main-note-file">
       {parts}
-    </Link>
+    </PaneLink>
   ) : (
     <span className="main-note-file main-note-file-other">{parts}</span>
   );

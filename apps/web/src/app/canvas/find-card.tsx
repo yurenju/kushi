@@ -1,10 +1,9 @@
 /** 找卡片 (Canvas in docs/design-system.md): a box over a canvas (白板) to find a card or a group in by name. */
 import { type RefObject, useMemo, useState } from "react";
 import { type Canvas, createCanvasSearch, type Findable } from "@kushi/core/core/canvas/index.ts";
-import { shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
-import { platform } from "../../editor/view/index.ts";
 import { SearchIcon } from "../icons.tsx";
 import { Marked, MarkedFileName } from "../shell/marked.tsx";
+import { withShortcut } from "../shell/with-shortcut.ts";
 import { SearchPanel } from "./search-panel.tsx";
 import { t } from "../../lib/i18n/index.ts";
 import { canvasMessages } from "./canvas.messages.ts";
@@ -15,10 +14,7 @@ export const FindCardButton = (props: { readonly onFind: () => void }) => (
     type="button"
     className="top-bar-button"
     aria-label={t(canvasMessages.find)}
-    title={t(canvasMessages.withShortcut, {
-      label: t(canvasMessages.find),
-      shortcut: shortcutLabel("findCard", platform()),
-    })}
+    title={withShortcut(t(canvasMessages.find), "findCard")}
     onClick={props.onFind}
   >
     <SearchIcon />

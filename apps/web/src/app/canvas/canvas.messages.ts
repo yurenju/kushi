@@ -51,11 +51,6 @@ export const canvasMessages = defineMessages("canvas", {
       "Button of a canvas, its aria-label and its tooltip: zooms so that all that is on it is in sight",
     en: "Show all",
   },
-  withShortcut: {
-    about:
-      "Tooltip of a button with a keyboard shortcut. {label}: what the button does; {shortcut}: the keys, as “⌘F”",
-    en: "{label} ({shortcut})",
-  },
 
   addTo: {
     about:

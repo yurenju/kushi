@@ -13,4 +13,9 @@ export const commonMessages = defineMessages("common", {
     about: "At the right of a setting that is set, inside its button: opens a dialog",
     en: "Change…",
   },
+  withShortcut: {
+    about:
+      "Tooltip of a button with a keyboard shortcut. {label}: what the button does; {shortcut}: the keys, as “⌘F”",
+    en: "{label} ({shortcut})",
+  },
 });

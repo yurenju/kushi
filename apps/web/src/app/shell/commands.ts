@@ -70,14 +70,15 @@ export const availableCommands = (actions: CommandActions): readonly CommandName
  * Runs a global command's action on its shortcut, wherever the focus is:
  * the sidebar's ⌘⇧\ or Ctrl+Shift+\, the quick switcher's ⌘O or Ctrl+O,
  * the command palette's ⌘P or Ctrl+P. A command with no action now lets its
- * keys through.
+ * keys through. Held down, the keys run it once: 關閉這一格 would close pane
+ * after pane.
  */
 export const useCommandShortcuts = (actions: CommandActions): void => {
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     for (const command of availableCommands(actions)) {
       if (shortcutOf(command)?.scope !== "global" || !isShortcut(command, event)) continue;
       event.preventDefault();
-      runnable(actions, command)?.();
+      if (!event.repeat) runnable(actions, command)?.();
       return;
     }
   });

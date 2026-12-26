@@ -17,6 +17,7 @@ import {
   runnable,
 } from "../shell/commands.ts";
 import { ItemsMenuButton, MenuButton } from "../shell/menu-button.tsx";
+import { withShortcut } from "../shell/with-shortcut.ts";
 import { NoteMenu } from "../shell/note-menu.tsx";
 import { useTopBarLetsGo } from "../shell/page-focus.ts";
 import { PaneContent } from "./pane-content.tsx";
@@ -171,6 +172,7 @@ export const PaneView = (props: {
                 className="top-bar-button"
                 data-apart=""
                 aria-label={t(panesMessages.close)}
+                title={withShortcut(t(panesMessages.close), "closePane")}
                 onClick={props.onClose}
               >
                 <CloseIcon />

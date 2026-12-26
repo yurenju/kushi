@@ -83,7 +83,8 @@ Canvas 打開時攔下命令鍵+F，改成找卡片：Canvas 只畫出畫面附�
 - **字母看 `event.key`**，不分大小寫，這樣 Dvorak 這類配置的使用者按的就是鍵帽上的字母。
 - **標點和符號看 `event.code`**：它們的 `key` 會隨鍵盤配置和 Shift 改變，例如 Shift+\ 的 `key` 是 `|`。
 - **組字中不觸發**：`event.isComposing` 或 `keyCode === 229` 時直接跳過，見 [editor-input.md](agents/editor-input.md)。
-- **只在真的處理了才呼叫 `preventDefault()`**，沒有對應動作的組合一律放行。例外是「今天」和 Canvas 的「找卡片」：其他對話框開著時不執行，但照樣攔下來，才不會跳出瀏覽器的書籤視窗或尋找列。這類快速鍵用 `app/shell/leave-page.ts` 的 `leavePage`。
+- **只在真的處理了才呼叫 `preventDefault()`**，沒有對應動作的組合一律放行。例外是「今天」、Canvas 的「找卡片」、「切換到下一格」和「關閉這一格」：其他對話框開著時不執行，但照樣攔下來，才不會跳出瀏覽器的書籤視窗或尋找列。這類快速鍵用 `app/shell/leave-page.ts` 的 `leavePage`；切換窗格時焦點要跟過去，不能先離開輸入框，用同一個檔案的 `underNoDialog`。
+- **按住不放只執行一次**：全域快速鍵重複送出的 `keydown`（`event.repeat`）照樣攔下來，但不再執行。
 
 ## 作用範圍與單鍵
 
@@ -102,7 +103,7 @@ Canvas 打開時攔下命令鍵+F，改成找卡片：Canvas 只畫出畫面附�
 
 ## 顯示
 
-- 選單項目和按鈕的 tooltip 都要標出快速鍵。
+- 選單項目和按鈕的 tooltip 都要標出快速鍵。按鈕用 `app/shell/with-shortcut.ts` 的 `withShortcut` 寫成「關閉這一格（Ctrl+Shift+X）」；快速鍵已經寫在按鈕裡的（側欄的「搜尋」「今天」）不用。只有圖示、沒有快速鍵的選單按鈕，tooltip 是它的名稱。
 - macOS 用符號，依 ⌃⌥⇧⌘ 的順序寫，例如 ⌘⇧\。
 - 其他系統用文字加「+」，例如 Ctrl+Shift+\。
 - 快速鍵清單用命令鍵+/ 打開（/ 和 ? 是同一顆鍵）。清單畫面還沒做。
@@ -123,41 +124,41 @@ Canvas 打開時攔下命令鍵+F，改成找卡片：Canvas 只畫出畫面附�
 
 登記在 `packages/core/src/core/keyboard/commands.ts` 的命令中，有快速鍵的，以及挑過鍵但決定不設的。
 
-| 命令                           | 命令名稱           | macOS       | 其他系統             | 範圍   | Obsidian | 備註                                                                                                                               |
-| ------------------------------ | ------------------ | ----------- | -------------------- | ------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| 開合側欄                       | `toggleSidebar`    | ⌘⇧\         | Ctrl+Shift+\         | 全域   | 無預設鍵 | 命令鍵+\ 是 1Password 的填入鍵；手機版面沒有側欄，這個命令不在                                                                     |
-| 快速切換                       | `quickSwitcher`    | ⌘O          | Ctrl+O               | 全域   | 同       | 取代瀏覽器的「開啟檔案」                                                                                                           |
-| 命令面板                       | `commandPalette`   | ⌘P          | Ctrl+P               | 全域   | 同       | 取代瀏覽器的列印；列印改從 ⋯ 或命令面板的「列印…」                                                                                 |
-| 新增筆記                       | `newNote`          | 無          | 無                   |        | 命令鍵+N | 瀏覽器保留了命令鍵+N；從側欄底部的「＋ 新增筆記」、手機版面右下角的「＋」或命令面板執行                                            |
-| 新增 Canvas                    | `newCanvas`        | 無          | 無                   |        | 無預設鍵 | 從目錄樹的選單或命令面板執行；手機版面沒有                                                                                         |
-| 新增任務                       | `newTask`          | ⌘⇧K         | Ctrl+Shift+K         | 全域   | 無預設鍵 | 叫出快速新增。Edge 用它複製分頁，Firefox 用它開網頁主控台，見最下面                                                                |
-| 今天                           | `today`            | ⌘⇧D         | Ctrl+Shift+D         | 全域   | 無預設鍵 | 打開今天的每日筆記，還沒有就打開那一天；對話框開著時不執行。取代瀏覽器的「將所有分頁加入書籤」，見最下面                           |
-| 切換到下一格                   | `nextPane`         | 無          | 無                   |        | 無預設鍵 | 兩格以上時才有，藏起來的也算，最後一格的下一格是第一格；從命令面板執行。瀏覽器保留了 Ctrl+Tab，先不設                              |
-| 切換到上一格                   | `previousPane`     | 無          | 無                   |        | 無預設鍵 | 同上                                                                                                                               |
-| 關閉這一格                     | `closePane`        | 無          | 無                   |        | 命令鍵+W | 兩格以上時才有；瀏覽器保留了命令鍵+W，從頂列的 ✕ 或命令面板執行                                                                    |
-| 向右分割                       | `splitRight`       | 無          | 無                   |        | 無預設鍵 | ⋯ 裡也有；手機版面沒有。放不下時停用                                                                                               |
-| 任務                           | `tasks`            | 無          | 無                   |        | 無預設鍵 | 打開任務頁；從側欄的「任務」或命令面板執行                                                                                         |
-| 設定                           | `settings`         | 無          | 無                   |        | 命令鍵+, | 打開設定頁；從筆記庫選單的「設定…」或命令面板執行                                                                                  |
-| 深色                           | `toggleTheme`      | 無          | 無                   |        | 無預設鍵 | 切換深淺色；從命令面板執行，設定頁的「外觀」也能選                                                                                 |
-| 版本                           | `version`          | 無          | 無                   |        | 無預設鍵 | 看目前版本與更新；從命令面板執行，設定頁的「關於」也有                                                                             |
-| 快速鍵清單                     | `showShortcuts`    | ⌘/          | Ctrl+/               | 全域   | 無預設鍵 | 保留，還沒做                                                                                                                       |
-| 復原                           | `undo`             | ⌘Z          | Ctrl+Z               | 編輯器 | 同       | 焦點在 Canvas 上時復原 Canvas 的修改                                                                                               |
-| 重做                           | `redo`             | ⌘⇧Z         | Ctrl+Shift+Z、Ctrl+Y | 編輯器 | 同       | 焦點在 Canvas 上時重做 Canvas 的修改                                                                                               |
-| 全選                           | `selectAll`        | ⌘A          | Ctrl+A               | 編輯器 | 同       | 焦點在 Canvas 上時選取所有卡片和群組                                                                                               |
-| 變成任務或改期                 | `lineTask`         | ⌘Enter      | Ctrl+Enter           | 編輯器 | 無預設鍵 | 游標在勾選框或任務行時打開選日期的選單；在別的地方放行                                                                             |
-| Canvas：找卡片                 | `findCard`         | ⌘F          | Ctrl+F               | 全域   | 同       | 只在有東西的 Canvas 打開時，焦點在側欄也可以；其他頁面放行給瀏覽器的尋找。對話框開著時不執行。上方的放大鏡也能打開，見「少用的鍵」 |
-| Canvas：加入筆記…              | `addNote`          | 無          | 無                   |        | 無預設鍵 | 在能編輯的 Canvas 上，加在畫面中間；從頂列的「＋ 加入」、空白處的右鍵選單或命令面板執行                                            |
-| Canvas：新增文字卡片           | `addTextCard`      | 無          | 無                   |        | 無預設鍵 | 在能編輯的 Canvas 上，加在畫面中間；從頂列的「＋ 加入」、空白處的右鍵選單、雙擊空白處或命令面板執行                                |
-| Canvas：新增群組               | `addGroup`         | 無          | 無                   |        | 無預設鍵 | 在能編輯的 Canvas 上，加在畫面中間，接著寫名稱；從頂列的「＋ 加入」、空白處的右鍵選單或命令面板執行                                |
-| Canvas：把選取的兩張卡片連起來 | `connectSelected`  | 無          | 無                   |        | 無預設鍵 | 剛好選了兩張卡片或群組時才有；從工具列、右鍵選單的「連起來」或命令面板執行                                                         |
-| Canvas：把選取的東西變成群組   | `groupSelected`    | 無          | 無                   |        | 無預設鍵 | 選了兩個以上的卡片或群組時才有；從工具列、右鍵選單的「變成群組」或命令面板執行                                                     |
-| Canvas：打開選取的東西的選單   | `selectionMenu`    | 無          | 無                   |        | 無預設鍵 | 顏色、箭頭、改接連線都在裡面；其他系統也可以按選單鍵或 Shift+F10，Mac 沒有這個鍵，從命令面板執行                                   |
-| 側欄：改名                     | `renameEntry`      | F2          | F2                   | 側欄   |          | 目錄樹和筆記清單的列；主筆記在清單裡改任務的標題。不能改名時（例如離線）不改名，通知原因，例如「離線時無法改名。」                 |
-| 側欄：刪除                     | `deleteEntry`      | ⌘⌫          | Delete               | 側欄   |          | 目錄樹和筆記清單的列；檔案和目錄都可以，先跳確認對話框                                                                             |
-| Canvas：從 Canvas 移除         | `removeFromCanvas` | Delete 或 ⌫ | Delete 或 Backspace  | Canvas | 同       | 有選取的東西時才有；連線一起拿掉，筆記還在                                                                                         |
-| Canvas：放大                   | `zoomIn`           | + 或 =      | 同左                 | Canvas | 無預設鍵 | 主鍵盤和數字鍵盤都可以；單鍵，因為命令鍵的 + 和 - 是瀏覽器的縮放                                                                   |
-| Canvas：縮小                   | `zoomOut`          | -           | 同左                 | Canvas | 無預設鍵 |                                                                                                                                    |
-| Canvas：看全部                 | `zoomToFit`        | ⇧1          | Shift+1              | Canvas | 同       |                                                                                                                                    |
+| 命令                           | 命令名稱           | macOS       | 其他系統             | 範圍   | Obsidian | 備註                                                                                                                                                |
+| ------------------------------ | ------------------ | ----------- | -------------------- | ------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 開合側欄                       | `toggleSidebar`    | ⌘⇧\         | Ctrl+Shift+\         | 全域   | 無預設鍵 | 命令鍵+\ 是 1Password 的填入鍵；手機版面沒有側欄，這個命令不在                                                                                      |
+| 快速切換                       | `quickSwitcher`    | ⌘O          | Ctrl+O               | 全域   | 同       | 取代瀏覽器的「開啟檔案」                                                                                                                            |
+| 命令面板                       | `commandPalette`   | ⌘P          | Ctrl+P               | 全域   | 同       | 取代瀏覽器的列印；列印改從 ⋯ 或命令面板的「列印…」                                                                                                  |
+| 新增筆記                       | `newNote`          | 無          | 無                   |        | 命令鍵+N | 瀏覽器保留了命令鍵+N；從側欄底部的「＋ 新增筆記」、手機版面右下角的「＋」或命令面板執行                                                             |
+| 新增 Canvas                    | `newCanvas`        | 無          | 無                   |        | 無預設鍵 | 從目錄樹的選單或命令面板執行；手機版面沒有                                                                                                          |
+| 新增任務                       | `newTask`          | ⌘⇧K         | Ctrl+Shift+K         | 全域   | 無預設鍵 | 叫出快速新增。Edge 用它複製分頁，Firefox 用它開網頁主控台，見最下面                                                                                 |
+| 今天                           | `today`            | ⌘⇧D         | Ctrl+Shift+D         | 全域   | 無預設鍵 | 打開今天的每日筆記，還沒有就打開那一天；對話框開著時不執行。取代瀏覽器的「將所有分頁加入書籤」，見最下面                                            |
+| 切換到下一格                   | `nextPane`         | ⌘⇧E         | Ctrl+Shift+E         | 全域   | 無預設鍵 | 兩格以上時才有，藏起來的也算，最後一格的下一格是第一格；只有一格時放行。對話框開著時不執行。瀏覽器保留了 Ctrl+Tab。Edge、Firefox 另有用途，見最下面 |
+| 切換到上一格                   | `previousPane`     | 無          | 無                   |        | 無預設鍵 | 兩格以上時才有；從命令面板執行。「下一格」會繞回來，所以不另設鍵                                                                                    |
+| 關閉這一格                     | `closePane`        | ⌘⇧X         | Ctrl+Shift+X         | 全域   | 命令鍵+W | 兩格以上時才有；只有一格時放行。對話框開著時不執行，按住不放只關一格。瀏覽器保留了命令鍵+W。Edge 另有用途，見最下面                                 |
+| 向右分割                       | `splitRight`       | 無          | 無                   |        | 無預設鍵 | ⋯ 裡也有；手機版面沒有。放不下時停用                                                                                                                |
+| 任務                           | `tasks`            | 無          | 無                   |        | 無預設鍵 | 打開任務頁；從側欄的「任務」或命令面板執行                                                                                                          |
+| 設定                           | `settings`         | 無          | 無                   |        | 命令鍵+, | 打開設定頁；從筆記庫選單的「設定…」或命令面板執行                                                                                                   |
+| 深色                           | `toggleTheme`      | 無          | 無                   |        | 無預設鍵 | 切換深淺色；從命令面板執行，設定頁的「外觀」也能選                                                                                                  |
+| 版本                           | `version`          | 無          | 無                   |        | 無預設鍵 | 看目前版本與更新；從命令面板執行，設定頁的「關於」也有                                                                                              |
+| 快速鍵清單                     | `showShortcuts`    | ⌘/          | Ctrl+/               | 全域   | 無預設鍵 | 保留，還沒做                                                                                                                                        |
+| 復原                           | `undo`             | ⌘Z          | Ctrl+Z               | 編輯器 | 同       | 焦點在 Canvas 上時復原 Canvas 的修改                                                                                                                |
+| 重做                           | `redo`             | ⌘⇧Z         | Ctrl+Shift+Z、Ctrl+Y | 編輯器 | 同       | 焦點在 Canvas 上時重做 Canvas 的修改                                                                                                                |
+| 全選                           | `selectAll`        | ⌘A          | Ctrl+A               | 編輯器 | 同       | 焦點在 Canvas 上時選取所有卡片和群組                                                                                                                |
+| 變成任務或改期                 | `lineTask`         | ⌘Enter      | Ctrl+Enter           | 編輯器 | 無預設鍵 | 游標在勾選框或任務行時打開選日期的選單；在別的地方放行                                                                                              |
+| Canvas：找卡片                 | `findCard`         | ⌘F          | Ctrl+F               | 全域   | 同       | 只在有東西的 Canvas 打開時，焦點在側欄也可以；其他頁面放行給瀏覽器的尋找。對話框開著時不執行。上方的放大鏡也能打開，見「少用的鍵」                  |
+| Canvas：加入筆記…              | `addNote`          | 無          | 無                   |        | 無預設鍵 | 在能編輯的 Canvas 上，加在畫面中間；從頂列的「＋ 加入」、空白處的右鍵選單或命令面板執行                                                             |
+| Canvas：新增文字卡片           | `addTextCard`      | 無          | 無                   |        | 無預設鍵 | 在能編輯的 Canvas 上，加在畫面中間；從頂列的「＋ 加入」、空白處的右鍵選單、雙擊空白處或命令面板執行                                                 |
+| Canvas：新增群組               | `addGroup`         | 無          | 無                   |        | 無預設鍵 | 在能編輯的 Canvas 上，加在畫面中間，接著寫名稱；從頂列的「＋ 加入」、空白處的右鍵選單或命令面板執行                                                 |
+| Canvas：把選取的兩張卡片連起來 | `connectSelected`  | 無          | 無                   |        | 無預設鍵 | 剛好選了兩張卡片或群組時才有；從工具列、右鍵選單的「連起來」或命令面板執行                                                                          |
+| Canvas：把選取的東西變成群組   | `groupSelected`    | 無          | 無                   |        | 無預設鍵 | 選了兩個以上的卡片或群組時才有；從工具列、右鍵選單的「變成群組」或命令面板執行                                                                      |
+| Canvas：打開選取的東西的選單   | `selectionMenu`    | 無          | 無                   |        | 無預設鍵 | 顏色、箭頭、改接連線都在裡面；其他系統也可以按選單鍵或 Shift+F10，Mac 沒有這個鍵，從命令面板執行                                                    |
+| 側欄：改名                     | `renameEntry`      | F2          | F2                   | 側欄   |          | 目錄樹和筆記清單的列；主筆記在清單裡改任務的標題。不能改名時（例如離線）不改名，通知原因，例如「離線時無法改名。」                                  |
+| 側欄：刪除                     | `deleteEntry`      | ⌘⌫          | Delete               | 側欄   |          | 目錄樹和筆記清單的列；檔案和目錄都可以，先跳確認對話框                                                                                              |
+| Canvas：從 Canvas 移除         | `removeFromCanvas` | Delete 或 ⌫ | Delete 或 Backspace  | Canvas | 同       | 有選取的東西時才有；連線一起拿掉，筆記還在                                                                                                          |
+| Canvas：放大                   | `zoomIn`           | + 或 =      | 同左                 | Canvas | 無預設鍵 | 主鍵盤和數字鍵盤都可以；單鍵，因為命令鍵的 + 和 - 是瀏覽器的縮放                                                                                    |
+| Canvas：縮小                   | `zoomOut`          | -           | 同左                 | Canvas | 無預設鍵 |                                                                                                                                                     |
+| Canvas：看全部                 | `zoomToFit`        | ⇧1          | Shift+1              | Canvas | 同       |                                                                                                                                                     |
 
 ### 導覽與編輯鍵
 
@@ -206,6 +207,7 @@ Canvas 打開時攔下命令鍵+F，改成找卡片：Canvas 只畫出畫面附�
 
 ## 其他瀏覽器的已知衝突
 
+- **Firefox** 的 Ctrl+Shift+E（macOS 是 ⌘⌥E）是開發者工具的[網路監測器](https://firefox-source-docs.mozilla.org/devtools-user/keyboard_shortcuts/)，會撞到「切換到下一格」。沒有實測網頁攔不攔得到；攔不到就從命令面板執行。
 - **Firefox**（Windows、Linux）：Ctrl+Shift+K 是[網頁主控台](https://firefox-source-docs.mozilla.org/devtools-user/web_console/)，會撞到新增任務。macOS 上主控台是 ⌘⌥K，沒有衝突。改從命令面板的「新增任務」打開。
 - **Safari**：⌘⇧\ 是「顯示所有分頁」，會撞到開合側欄。
 - **「今天」的 ⌘⇧D／Ctrl+Shift+D**：Firefox 用它[將所有分頁加入書籤](https://support.mozilla.org/en-US/kb/keyboard-shortcuts-perform-firefox-tasks-quickly)，Safari 用 ⌘⇧D [加入閱讀列表](https://support.apple.com/en-tm/guide/safari/cpsh003)。兩個都沒有實測網頁攔不攔得到；攔不到就從側欄的「今天」或命令面板打開。
@@ -222,3 +224,9 @@ Edge 用 Ctrl+Shift+K [複製分頁](https://learn.microsoft.com/en-us/deployedg
 - GitHub 的命令面板用過同一個鍵，Edge 的使用者[回報](https://github.com/orgs/community/discussions/7904)在 GitHub 的頁面上按下去就不再複製分頁。
 
 代價是 Kushi 開著時，在 Edge 不能用這個鍵複製分頁。
+
+### Edge 的 Ctrl+Shift+E 和 Ctrl+Shift+X
+
+Edge 用 Ctrl+Shift+E 在側邊欄搜尋選取的文字，用 Ctrl+Shift+X 做[網頁選取](https://learn.microsoft.com/en-us/deployedge/edge-learnmore-configurable-edge-commands)。兩個都不是 Chromium 保留的命令，推論網頁攔得到，沒有實測。Chrome 的[快速鍵說明](https://support.google.com/chrome/answer/157179?hl=en)沒有這兩個鍵。代價是兩格以上時，在 Edge 不能用它們做原本的事。
+
+切換窗格沒選的鍵：⌘⌥←→ 是 Chrome 在 macOS 的換分頁；命令鍵+1～9 是切換分頁。

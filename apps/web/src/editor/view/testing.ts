@@ -13,7 +13,7 @@ import {
   VaultAccessFailed,
 } from "@kushi/core/core/vault/index.ts";
 import { type AsyncResult, err, ok, panic } from "@kushi/core/lib/result/index.ts";
-import { caret } from "@kushi/core/editor/core/index.ts";
+import { caret, type NoteContent } from "@kushi/core/editor/core/index.ts";
 import { lineElementsOf } from "./dom-position.ts";
 import { type EditorOptions, type EditorView, mountEditor } from "./editor.ts";
 import type { LinkFiles } from "./link-suggestions.ts";
@@ -127,12 +127,15 @@ export type FakeVault = ReturnType<typeof fakeVault>;
 
 const mounted: EditorView[] = [];
 
-/** Mounts a focused editor for `text` in a host that carries the design tokens. */
-export const mountForTest = (text: string, options: EditorOptions = {}): EditorView => {
+/** Mounts a focused editor for `note`, a text or one with other views, in a host that carries the design tokens. */
+export const mountForTest = (
+  note: string | NoteContent,
+  options: EditorOptions = {},
+): EditorView => {
   const host = document.createElement("div");
   for (const [name, value] of Object.entries(TOKENS)) host.style.setProperty(name, value);
   document.body.append(host);
-  const view = mountEditor(host, text, options);
+  const view = mountEditor(host, note, options);
   mounted.push(view);
   view.focus();
   return view;

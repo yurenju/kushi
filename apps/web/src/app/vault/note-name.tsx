@@ -26,6 +26,7 @@ import { useComingBack } from "./coming-back.ts";
 import { type NotMovedSaid, useMoveEntry } from "./moving.ts";
 import { showRenamingOff, useRenamingOff } from "./remote-status.ts";
 import { problemText } from "./rename-box.tsx";
+import { usePaneSelf } from "../panes/panes.tsx";
 import { useSaving } from "./saving-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
 import { namingMessages } from "./naming.messages.ts";
@@ -84,6 +85,7 @@ export const NoteName = (props: {
   const notices = useNotices();
   const comingBack = useComingBack();
   const { openNotes } = useSaving();
+  const pane = usePaneSelf();
   const [typed, setTyped] = useState(name);
   /** A rename is under way: what ends it decides what the name shows. */
   const renaming = useRef(false);
@@ -125,12 +127,15 @@ export const NoteName = (props: {
   // 改名, and a note just created to be named, edit the name, all of it selected (`OpenNotes.editName`).
   useEffect(
     () =>
-      openNotes.addNameEditor(path, () => {
-        if (field.current === null) return;
-        field.current.focus();
-        selectIn(field.current, true);
+      openNotes.addNameEditor(path, {
+        inUse: pane.inUse,
+        edit: () => {
+          if (field.current === null) return;
+          field.current.focus();
+          selectIn(field.current, true);
+        },
       }),
-    [openNotes, path],
+    [openNotes, path, pane],
   );
 
   /** Back to the name as it is. */
@@ -139,7 +144,7 @@ export const NoteName = (props: {
     setTyped(name);
   };
 
-  const toText = () => openNotes.get(path)?.focusAtStart();
+  const toText = () => openNotes.get(path)?.inPane(pane.id)?.focusAtStart();
 
   /** Ends editing the name: by Enter (or ↓), or by leaving it. */
   const end = (by: "enter" | "leaving") => {

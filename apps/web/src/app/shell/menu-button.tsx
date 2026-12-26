@@ -81,9 +81,10 @@ export const ItemsMenuButton = (
           className={props.menuClassName === undefined ? "menu" : `menu ${props.menuClassName}`}
         >
           {items((item) => {
-            // The action runs inside the click: opening a folder needs the user's gesture.
-            item.run?.();
+            // First: closing gives the focus back to the button, and what the action opens may take it, as 向右分割 does.
             close();
+            // Still inside the click: opening a folder needs the user's gesture.
+            item.run?.();
           })}
         </div>
       )}

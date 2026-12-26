@@ -64,7 +64,8 @@ type Loaded =
   | {
       readonly _tag: "Opened";
       readonly path: NotePath;
-      readonly file: NoteFile;
+      /** What was read; undefined when it is open in another pane (窗格), which is the note as it is. */
+      readonly file: NoteFile | undefined;
       readonly onShown: () => void;
     }
   | { readonly _tag: "NotFound" }
@@ -83,7 +84,7 @@ const NotePage = (props: {
   readonly mainNoteOf: string | undefined;
 }) => {
   const vault = useVault();
-  const { autosaves } = useSaving();
+  const { autosaves, openNotes } = useSaving();
   const recentNotes = useRecentNotes();
   const used = usePaneInUse();
   const moves = useMoves();
@@ -106,55 +107,63 @@ const NotePage = (props: {
     const named = noteToOpen(raw);
     /** Where the note is, for what is recorded; nothing when the address names none. */
     const at = named._tag === "Ok" ? { path: fileAt(named.value) } : {};
-    void openNote(vault, autosaves, moves, raw, operation).then((read) => {
-      if (!live) return;
-      if (read._tag === "Err") {
-        operation.end({ outcome: "failed", ...at, ...failureOf(read.error) });
-        startup.noteShown(false);
-      }
-      if (read._tag === "Ok" && read.value.moved) {
-        operation.end({ outcome: "moved", ...at });
-        // Its own address opens it.
-        opening.turnInto({ kind: "file", path: read.value.path });
-        return;
-      }
+    const show = (path: NotePath, file: NoteFile | undefined) => {
       operation.step("render");
-      const state = match(read, {
-        Ok: ({ value: { path, file } }): Loaded => ({
-          _tag: "Opened",
-          path,
-          file,
-          onShown: () => {
-            painted ??= afterPaint(() =>
-              operation.end({
-                outcome: "opened",
-                path: fileAt(path, sizeFor(operation, file.text)),
-                from: status === undefined ? "folder" : status.noteFrom?.(file),
-              }),
-            );
-            startup.noteShown(true);
-          },
-        }),
-        Err: ({ error }): Loaded =>
-          match(error, {
-            InvalidNotePath: () => ({ _tag: "NotFound" }),
-            NotANote: () => ({ _tag: "NotFound" }),
-            FileNotFound: () => ({ _tag: "NotFound" }),
-            NotUtf8: () => ({ _tag: "Unreadable" }),
-            VaultAccessFailed: () => ({ _tag: "Unreadable" }),
+      const onShown = () => {
+        painted ??= afterPaint(() =>
+          operation.end({
+            outcome: "opened",
+            path: fileAt(path, file && sizeFor(operation, file.text)),
+            from: status === undefined ? "folder" : file && status.noteFrom?.(file),
           }),
+        );
+        startup.noteShown(true);
+      };
+      setLoaded({ raw, state: { _tag: "Opened", path, file, onShown } });
+      onRead({ raw, opened: true });
+    };
+    const inAnother = named._tag === "Ok" ? openNotes.get(named.value) : undefined;
+    // Open in another pane it is not read: what is typed there, not saved yet, is the note.
+    const letGo = inAnother?.isMade() === true ? inAnother.keepOpen() : undefined;
+    if (letGo !== undefined && named._tag === "Ok") show(named.value, undefined);
+    else
+      void openNote(vault, autosaves, moves, raw, operation).then((read) => {
+        if (!live) return;
+        if (read._tag === "Err") {
+          operation.end({ outcome: "failed", ...at, ...failureOf(read.error) });
+          startup.noteShown(false);
+        }
+        if (read._tag === "Ok" && read.value.moved) {
+          operation.end({ outcome: "moved", ...at });
+          // Its own address opens it.
+          opening.turnInto({ kind: "file", path: read.value.path });
+          return;
+        }
+        match(read, {
+          Ok: ({ value: { path, file } }) => show(path, file),
+          Err: ({ error }) => {
+            operation.step("render");
+            const state = match(error, {
+              InvalidNotePath: (): Loaded => ({ _tag: "NotFound" }),
+              NotANote: (): Loaded => ({ _tag: "NotFound" }),
+              FileNotFound: (): Loaded => ({ _tag: "NotFound" }),
+              NotUtf8: (): Loaded => ({ _tag: "Unreadable" }),
+              VaultAccessFailed: (): Loaded => ({ _tag: "Unreadable" }),
+            });
+            setLoaded({ raw, state });
+            onRead({ raw, opened: false });
+          },
+        });
       });
-      setLoaded({ raw, state });
-      onRead({ raw, opened: state._tag === "Opened" });
-    });
     return () => {
       live = false;
+      letGo?.();
       onRead(undefined);
       painted?.();
       // Only when it was not there yet: an operation ends once.
       operation.end({ outcome: "left", ...at });
     };
-  }, [vault, autosaves, moves, opening, raw, recorder, startup, onRead]);
+  }, [vault, autosaves, openNotes, moves, opening, raw, recorder, startup, onRead]);
 
   // Until this path is read, show nothing rather than the previous note.
   const state = loaded.raw === raw ? loaded.state : { _tag: "Loading" as const };

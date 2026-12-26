@@ -141,7 +141,7 @@ export const useLinkFolder = (): {
 
   /** Opens the main note the task was linked to, unless the person is at something else since. */
   const goOn = ({ title }: Task, mainNote: NotePath, startedAt: PaneItem) => {
-    const open = openNotes.get(mainNote);
+    const open = openNotes.get(mainNote)?.inPane();
     const isElsewhere = open === undefined && !sameItem(shownIn(inUse(panes.now())), startedAt);
     if (isElsewhere || isTyping()) {
       if (open !== undefined) return;

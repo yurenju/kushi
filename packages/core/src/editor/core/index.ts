@@ -14,6 +14,14 @@ export {
   withTaskToggled,
 } from "./edit-intents.ts";
 export {
+  type AlignTaskLines,
+  type ContentChange,
+  type ContentInView,
+  type ContentView,
+  createNoteContent,
+  type NoteContent,
+} from "./note-content.ts";
+export {
   type NoteText,
   type Line,
   type LineEnding,
@@ -43,6 +51,7 @@ export {
   unfoldFor,
 } from "./callout-folds.ts";
 export type { Callout } from "./callouts.ts";
+export { followSelection } from "./follow-change.ts";
 export { type LineRange, noteBody, sectionLines, topLines, wholeNote } from "./excerpt.ts";
 export {
   type CalloutType,

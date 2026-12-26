@@ -1,10 +1,5 @@
-export {
-  type AlignTaskLines,
-  type EditorOptions,
-  type EditorView,
-  mountEditor,
-  type NoteTasks,
-} from "./editor.ts";
+export { type EditorOptions, type EditorView, mountEditor, type NoteTasks } from "./editor.ts";
+export type { PlaceInNote } from "./sight.ts";
 export type { TaskTag } from "./task-tags.ts";
 export type { Plane, TypingArea } from "./caret.ts";
 export { fixedLinkFiles, type LinkFiles, MATCH_CLASS } from "./link-suggestions.ts";

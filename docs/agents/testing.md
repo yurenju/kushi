@@ -318,7 +318,7 @@ wait
 
 ### 用 `kushiDevEditor` 驗證編輯器
 
-`pnpm dev` 下，目前打開那則筆記的編輯器是 `globalThis.kushiDevEditor`，不用從 DOM 找編輯器。並排好幾格時，是正在用的窗格裡的那個，換到另一格就跟著換。換一則筆記時它換成新的編輯器，離開筆記畫面（回到「從左邊選一篇筆記。」）時移除。Canvas 上正在編輯文字卡片時，它是那張卡片的編輯器，每次輸入後的檢查也一樣會跑；`kushiDevCanvas.check()` 也會檢查它。有沒有 `?fake-vault` 都有，正式版沒有。它在 app 載入後另外載入（`import.meta.env.DEV` 下的動態 import），所以頁面剛打開時要先等它出現（下面例子裡的 `waitForFunction`）；在它載入前的輸入也不會跑增量檢查。它就是那個 `EditorView`（`text()`、`state()`、`composing()`、`settled()` 等），再加上兩個函式：
+`pnpm dev` 下，目前打開那則筆記的編輯器是 `globalThis.kushiDevEditor`，不用從 DOM 找編輯器。並排好幾格時，是正在用的窗格裡的那個，換到另一格就跟著換；同一篇筆記開在兩格時也是各有一個。換一則筆記時它換成新的編輯器，離開筆記畫面（回到「從左邊選一篇筆記。」）時移除。Canvas 上正在編輯文字卡片時，它是那張卡片的編輯器，每次輸入後的檢查也一樣會跑；`kushiDevCanvas.check()` 也會檢查它。有沒有 `?fake-vault` 都有，正式版沒有。它在 app 載入後另外載入（`import.meta.env.DEV` 下的動態 import），所以頁面剛打開時要先等它出現（下面例子裡的 `waitForFunction`）；在它載入前的輸入也不會跑增量檢查。它就是那個 `EditorView`（`text()`、`state()`、`composing()`、`settled()` 等），再加上兩個函式：
 
 - `snapshot()`：`snapshotOf` 讀出的 snapshot，可以直接從 `page.evaluate` 傳回來。
 - `check()`：整篇的一致性檢查（`checkConsistency`），一致時是 `[]`。

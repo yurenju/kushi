@@ -103,14 +103,14 @@ export const taskPageAt = (id: string | undefined): PaneItem => ({
   ...(id === undefined ? {} : { params: { open: id } }),
 });
 
-/** The files open in the panes not in use, hidden ones too. */
+/** The files open in the panes not in use, hidden ones too, but for the one the pane in use has as well. */
 export const useOpenBeside = (): ReadonlySet<NotePath> => {
   const { layout } = usePaneLayout();
   return useMemo(() => {
-    const used = inUse(layout);
-    return new Set(
-      panesOf(layout).flatMap((pane) => (pane === used ? [] : (fileOf(shownIn(pane)) ?? []))),
-    );
+    const beside = new Set(filesIn(layout));
+    const current = currentFile(layout);
+    if (current !== undefined) beside.delete(current);
+    return beside;
   }, [layout]);
 };
 
@@ -127,6 +127,13 @@ export const usePaneItem = (): PaneItem =>
 export const usePaneInUse = (): boolean => {
   const id = useContext(PaneContext)?.id;
   return inUse(usePaneLayout().layout).id === id;
+};
+
+/** The pane this is in, for what asks later: always the same, and renders nothing again. */
+export const usePaneSelf = (): { readonly id: NodeId; readonly inUse: () => boolean } => {
+  const panes = usePanesStore();
+  const { id } = useContext(PaneContext) ?? panic("not in a pane");
+  return useMemo(() => ({ id, inUse: () => inUse(panes.now()).id === id }), [panes, id]);
 };
 
 /** Whether what the pane this is in shows may take the focus as it comes on screen (`Panes.mayTakeFocus`), when asked. */

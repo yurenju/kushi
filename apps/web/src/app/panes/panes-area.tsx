@@ -12,6 +12,7 @@ import {
   inUse,
   type Line,
   type NodeId,
+  type PaneLayout,
   panesOf,
   placesIn,
   resize,
@@ -47,9 +48,16 @@ const regionIn = (place: HTMLElement | undefined): HTMLElement | undefined =>
  * and the focus go along when a command or a link has another in use:
  * back to where it was in there, or on the pane, for what is typed to be
  * where the commands go. From outside the panes the focus stays, but the
- * selection is never left in a pane that is not in use.
+ * selection is never left in a pane that is not in use. Closing a pane, which
+ * takes the focus with it, always leaves it in the one in use: with it on
+ * nothing, an input method would write on the page where the selection is, and
+ * the editor there would not know.
  */
-const useFocusInPanes = (places: RefObject<ReadonlyMap<NodeId, HTMLElement>>, used: NodeId) => {
+const useFocusInPanes = (
+  places: RefObject<ReadonlyMap<NodeId, HTMLElement>>,
+  layout: PaneLayout,
+) => {
+  const used = inUse(layout).id;
   const panes = usePanes();
   /** Where the focus was last in each pane. */
   const left = useRef(
@@ -57,13 +65,15 @@ const useFocusInPanes = (places: RefObject<ReadonlyMap<NodeId, HTMLElement>>, us
   );
   /** The pane in use as the mouse went down: a press may have opened another one since. */
   const pressed = useRef(used);
+  /** The panes there were as this last looked. */
+  const there = useRef<readonly NodeId[]>([]);
 
   useEffect(() => {
     const around = (target: EventTarget | null) => paneAround(places.current, target);
     const goTo = (target: EventTarget | null) => {
       const id = around(target);
       if (id === undefined || target === null || isApart(target)) return;
-      panes.change((layout) => putInUse(layout, id));
+      panes.change((last) => putInUse(last, id));
     };
     const onPointerDown = () => {
       pressed.current = inUse(panes.now()).id;
@@ -98,9 +108,13 @@ const useFocusInPanes = (places: RefObject<ReadonlyMap<NodeId, HTMLElement>>, us
     const selection = getSelection();
     const selected = paneAround(places.current, selection?.anchorNode ?? null);
     if (selected !== undefined && selected !== used) selection?.removeAllRanges();
+    const now = panesOf(layout).map((pane) => pane.id);
+    const closed = there.current.filter((id) => !now.includes(id));
+    there.current = now;
+    for (const id of closed) left.current.delete(id);
     const at = paneAround(places.current, document.activeElement);
     const pane = places.current.get(used);
-    if (at === undefined || at === used || pane === undefined) return;
+    if ((at === undefined && closed.length === 0) || at === used || pane === undefined) return;
     const last = left.current.get(used);
     if (last !== undefined && pane.contains(last.element)) {
       last.element.focus({ preventScroll: true });
@@ -109,7 +123,7 @@ const useFocusInPanes = (places: RefObject<ReadonlyMap<NodeId, HTMLElement>>, us
     }
     const region = regionIn(pane);
     if (region !== undefined) focusOnce(region);
-  }, [places, used]);
+  }, [places, used, layout]);
 };
 
 /** Where a pane or a line is, for panes.css. */
@@ -139,7 +153,7 @@ export const PanesArea = (props: {
   const [dragged, setDragged] = useState<{ readonly line: Line; readonly share: number }>();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const elements = useRef(new Map<NodeId, HTMLElement>());
-  useFocusInPanes(elements, used);
+  useFocusInPanes(elements, layout);
 
   // Before the first paint, which has then only the panes there is room for.
   useLayoutEffect(() => {

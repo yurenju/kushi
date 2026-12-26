@@ -297,6 +297,12 @@ describe("the ⋯ menu", () => {
     await renderApp("/n/a.md", onServer());
     await userEvent.click(page.getByRole("button", { name: "這篇筆記的選單" }));
     await expect.element(item("改名")).toBeVisible();
-    expect(itemsOf(item("改名").element())).toEqual(["改名", "搬移到…", "列印…", "刪除"]);
+    expect(itemsOf(item("改名").element())).toEqual([
+      "向右分割",
+      "改名",
+      "搬移到…",
+      "列印…",
+      "刪除",
+    ]);
   });
 });

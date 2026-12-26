@@ -365,14 +365,17 @@ export const VaultShell = (props: {
     const next = all.at((all.indexOf(inUse(panes.now())) + by) % all.length);
     if (next !== undefined) goToPane(next.id);
   };
+  /** 向右分割: a second pane on what `pane` shows, a note's text from where it is scrolled to there. */
+  const splitRight = (pane: Pane) => {
+    const callOff = openNotes.shownIn(pane.id)?.nextBeginsAs(pane.id);
+    if (!panes.openBeside(shownIn(pane), pane.id)) callOff?.();
+  };
   /** What the commands for panes do for `pane`; none in the phone layout, which shows one. */
   const paneActions = (pane: Pane): CommandActions => ({
     ...(phone || !mayBeTwice(shownIn(pane))
       ? {}
       : {
-          splitRight: full
-            ? { off: t(panesMessages.noRoomForOne) }
-            : () => void panes.openBeside(shownIn(pane), pane.id),
+          splitRight: full ? { off: t(panesMessages.noRoomForOne) } : () => splitRight(pane),
         }),
     ...(several
       ? {
@@ -387,7 +390,8 @@ export const VaultShell = (props: {
     const shown = fileOf(shownIn(pane));
     const open = shown !== undefined && isNote(shown) ? shown : undefined;
     // 變成任務或改期…, while the caret is on a checkbox of the note open.
-    const lineTask = open === undefined ? undefined : openNotes.get(open)?.chooseTask();
+    const lineTask =
+      open === undefined ? undefined : openNotes.get(open)?.inPane(pane.id)?.chooseTask();
     return {
       ...actionsAnywhere,
       ...paneActions(pane),

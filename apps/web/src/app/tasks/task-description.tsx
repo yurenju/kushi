@@ -106,7 +106,7 @@ export const TaskDescription = (props: {
     const showHint = () =>
       element.toggleAttribute("data-empty", mounted.text() === "" && !mounted.composing());
     showHint();
-    const unsubscribe = mounted.onTextChange(() => {
+    const unsubscribe = mounted.content.onTextChange(() => {
       showHint();
       onType(mounted.text());
     });

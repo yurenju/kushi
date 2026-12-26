@@ -95,14 +95,14 @@ describe("opening beside", () => {
     expect(vault.textOf("沒地方.md")).toBeUndefined();
   });
 
-  test("a note open in a pane already is gone to there, however it is chosen", async () => {
+  test("a note open in a pane already opens in the one in use as any other, and beside it", async () => {
     const { router } = await openSideBySide(["甲.md", "乙.md"]);
     await expect.poll(shown).toEqual(["甲", "「乙」"]);
     await userEvent.click(treeRow("甲"));
-    await expect.poll(shown).toEqual(["「甲」", "乙"]);
+    await expect.poll(shown).toEqual(["甲", "「甲」"]);
     await expect.poll(() => addressOf(router)).toBe("/n/甲.md");
-    await clickBeside(treeRow("乙"));
-    await expect.poll(shown).toEqual(["甲", "「乙」"]);
+    await clickBeside(treeRow("甲"));
+    await expect.poll(shown).toEqual(["甲", "甲", "「甲」"]);
   });
 });
 
@@ -167,11 +167,9 @@ describe("the pane in use", () => {
     await expect.poll(shown).toEqual(["甲", "「乙」"]);
     await runInPalette("關閉這一格");
     await expect.poll(shown).toEqual(["「甲」"]);
-    // With one there is none to go to; and no second pane may have the same note yet.
+    // With one there is none to go to.
     await openCommandPalette();
     await userEvent.keyboard("格");
-    await expect.poll(paletteRows).toEqual([]);
-    await userEvent.fill(page.getByRole("combobox"), ">向右");
     await expect.poll(paletteRows).toEqual([]);
   });
 });

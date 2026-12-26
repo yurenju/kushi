@@ -114,14 +114,14 @@ describe("a window too narrow for all of them", () => {
     await expect.poll(() => textIn("甲")).toBe("原本的\n");
   });
 
-  test("a hidden one chosen in the sidebar comes back, and one closed gives its room to it", async () => {
+  test("what a hidden one has opens in the one in use when chosen, and one closed gives its room to it", async () => {
     await openSideBySide(["甲.md", "乙.md", "丙.md"]);
     await page.viewport(920, 800);
     await expect.poll(shown).toEqual(["乙", "「丙」"]);
     await userEvent.click(treeRow("甲"));
-    await expect.poll(shown).toEqual(["「甲」", "丙"]);
+    await expect.poll(shown).toEqual(["乙", "「甲」"]);
     await userEvent.click(page.getByRole("button", { name: "關閉這一格" }).last());
-    await expect.poll(shown).toEqual(["「甲」", "乙"]);
+    await expect.poll(shown).toEqual(["甲", "「乙」"]);
   });
 });
 

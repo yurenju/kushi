@@ -96,24 +96,33 @@ describe("with another device on the same vault", () => {
     expect(await app.filesOnServer()).toEqual([NOTE]);
   });
 
-  test("changed there while typed in offline here: one copy, both show the same, one notice", async () => {
+  test.each([
+    ["one pane", 1],
+    ["two panes", 2],
+  ])("changed there while typed in offline here, in %s: the same comes of it", async (_, count) => {
     const app = await openTwice("原本的");
+    if (count === 1) {
+      await userEvent.click(page.getByRole("button", { name: "關閉這一格" }).last());
+    }
+    await expect.poll(() => panes().length).toBe(count);
     app.goOffline();
     await clickAtEnd(0, 0);
     await userEvent.keyboard("左");
-    await clickAtEnd(1, 0);
+    await clickAtEnd(count - 1, 0);
     await userEvent.keyboard("右");
     await app.save();
     await app.writeThere("那台的");
     app.comeBack();
     await expect.poll(app.filesOnServer).toHaveLength(2);
     await moveTheMouse();
-    await expect.poll(() => linesIn(0)).toEqual(linesIn(1));
+    await expect.poll(() => linesIn(count - 1)).toEqual(linesIn(0));
     const [copy] = (await app.filesOnServer()).filter((path) => path !== NOTE);
     const texts = [await app.noteThere(), (await app.onServer(copy ?? NOTE))?.text];
     expect(new Set(texts)).toEqual(new Set(["原本的左右", "那台的"]));
     await expect.poll(() => linesIn(0)).toEqual([await app.noteThere()]);
-    await expect.poll(() => document.querySelectorAll(".notice").length).toBeLessThan(2);
+    // The sync kept both, and the sync status tells of it: no notice, however many panes.
+    await forAWhile();
+    expect(notices()).toEqual([]);
   });
 
   test.runIf(inChromium)(

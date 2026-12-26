@@ -220,9 +220,8 @@ describe.runIf(inChromium)("composing in one", () => {
     expect(notices()).toEqual([]);
   });
 
-  test("goes on when links in the note are rewritten, which are once it ends", async () => {
+  test("and a link rewritten after it are both in both", async () => {
     const { vault, clock } = await openTwice("我想\n[[乙]]", { "乙.md": "乙\n" });
-    // Started before the composition: its rename takes a while.
     await clickAtEnd(1, 0);
     await compose("ㄓㄨˋ");
     await commit("注");
@@ -414,6 +413,7 @@ describe("in the phone layout, a note a hidden pane has too", () => {
     window.dispatchEvent(new Event("focus"));
     await expect.poll(() => linesIn(1)).toEqual(["見[[甲]]"]);
     await showOnPhone();
+    await expect.poll(shown).toEqual(["「乙」"]);
     await userEvent.click(panes()[0]?.querySelector(".kushi-link") ?? panic("no link"), {
       modifiers: ["ControlOrMeta"],
     });

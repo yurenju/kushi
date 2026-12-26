@@ -126,8 +126,7 @@ export type Boundary = {
 
 /**
  * Moves the line `at`: of what the two beside it have together, the one
- * before it gets `share`, 0.5 for as much as each other, as far as each
- * keeps its least in `room`. Nothing else changes.
+ * before it gets `share`, as far as each keeps its least in `room`. Nothing else changes.
  */
 export const resize = (
   layout: PaneLayout,

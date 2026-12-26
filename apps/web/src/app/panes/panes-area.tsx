@@ -207,7 +207,7 @@ export const PanesArea = (props: {
           if (dragged !== undefined) panes.moveLine(dragged.line, dragged.share);
           setDragged(undefined);
         }}
-        onReset={() => panes.moveLine(line, 0.5)}
+        onReset={panes.evenOut}
       />
     );
   };

@@ -27,6 +27,8 @@ const drag = async (from: number, to: number) => {
   await mouse.up(to, 400);
 };
 
+const closeFirst = () => userEvent.click(page.getByRole("button", { name: "關閉這一格" }).first());
+
 describe("the line between two panes", () => {
   test("follows the mouse, and neither side gets narrower than 320px", async () => {
     const { router } = await openSideBySide(["甲.md", "乙.md"]);
@@ -62,15 +64,19 @@ describe("the line between two panes", () => {
     expect(edges().element()).toHaveAttribute("aria-valuenow", "720");
   });
 
-  test("pressed twice has both sides as wide, and the others as they were", async () => {
+  test("pressed twice has all of them as wide, and they stay so as one closes and opens", async () => {
     await openSideBySide(["甲.md", "乙.md", "丙.md"]);
-    await expect.poll(() => widths().length).toBe(3);
     // 1040 for three is 346.7 for each.
     await expect.poll(widths).toEqual([347, 347, 347]);
     await drag(lineAt(), lineAt() - 20);
     await expect.poll(() => widths()[0]).toBe(327);
     expect(widths()[2]).toBe(347);
-    await userEvent.dblClick(edges().first());
+    // Another line than the one moved: any of them does it for all.
+    await userEvent.dblClick(edges().last());
+    await expect.poll(widths).toEqual([347, 347, 347]);
+    await closeFirst();
+    await expect.poll(widths).toEqual([520, 520]);
+    await clickBeside(treeRow("甲"));
     await expect.poll(widths).toEqual([347, 347, 347]);
   });
 
@@ -80,6 +86,57 @@ describe("the line between two panes", () => {
     await touchDrag({ x: lineAt(), y: 400 }, { x: lineAt() + 80, y: 400 });
     await expect.poll(widths).toEqual([600, 440]);
   });
+});
+
+describe("in a main area 1600px wide", () => {
+  /** With the sidebar, 240px wide. */
+  const showWide = () => page.viewport(1840, 800);
+
+  test("panes opened and closed with no line moved are always as wide as each other", async () => {
+    await showWide();
+    await openSideBySide(["甲.md", "乙.md"], ["甲.md", "乙.md", "丙.md"]);
+    await expect.poll(widths).toEqual([800, 800]);
+    await userEvent.click(editorIn("甲"));
+    await clickBeside(treeRow("丙"));
+    await expect.poll(shown).toEqual(["甲", "「丙」", "乙"]);
+    expect(widths()).toEqual([533, 533, 533]);
+    await closeFirst();
+    await expect.poll(widths).toEqual([800, 800]);
+  });
+
+  test("once a line is moved, with the keyboard too, one opened takes half of the one it is from, and one closed gives its room to that beside it", async () => {
+    await showWide();
+    await openSideBySide(["甲.md", "乙.md"], ["甲.md", "乙.md", "丙.md"]);
+    await expect.poll(widths).toEqual([800, 800]);
+    const edge = edges().element();
+    if (edge instanceof HTMLElement) edge.focus();
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}");
+    await expect.poll(widths).toEqual([832, 768]);
+    await userEvent.click(editorIn("甲"));
+    await clickBeside(treeRow("丙"));
+    await expect.poll(widths).toEqual([416, 416, 768]);
+    await closeFirst();
+    await expect.poll(widths).toEqual([832, 768]);
+  });
+});
+
+test("those hidden are made as wide too, by a line pressed twice and by one closed", async () => {
+  await page.viewport(1840, 800);
+  await openSideBySide(["甲.md", "乙.md", "丙.md", "丁.md"]);
+  await expect.poll(widths).toEqual([400, 400, 400, 400]);
+  await drag(lineAt(), lineAt() + 60);
+  await expect.poll(widths).toEqual([460, 340, 400, 400]);
+  // Room for three, then for two.
+  await page.viewport(1240, 800);
+  await expect.poll(() => widths().length).toBe(3);
+  await userEvent.dblClick(edges().first());
+  await page.viewport(1840, 800);
+  await expect.poll(widths).toEqual([400, 400, 400, 400]);
+  await page.viewport(920, 800);
+  await expect.poll(() => widths().length).toBe(2);
+  await closeFirst();
+  await page.viewport(1840, 800);
+  await expect.poll(widths).toEqual([533, 533, 533]);
 });
 
 describe("a window too narrow for all of them", () => {

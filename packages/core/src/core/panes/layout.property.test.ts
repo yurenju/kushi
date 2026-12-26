@@ -17,6 +17,7 @@ import {
   pathsChanged,
   resize,
   show,
+  sizesIn,
   split,
   splitIn,
   use,
@@ -173,5 +174,27 @@ test("a pane is split in a window only when all of them fit then", () => {
         expect(panesOf(layout).length === 1 || hiddenPanes(layout, within).length === 0).toBe(true);
       },
     ),
+  );
+});
+
+test("panes opened and closed with no line moved are always as wide as each other", () => {
+  const opened = fc.record({ item, which: fc.nat(), within: fc.option(room) });
+  const closed = fc.record({ which: fc.nat() });
+  fc.assert(
+    fc.property(item, fc.array(fc.oneof(opened, closed)), (first, steps) => {
+      let layout = onePane(first);
+      for (const next of steps) {
+        const panes = panesOf(layout);
+        const on = panes[next.which % panes.length]?.id ?? panic("no pane");
+        if (!("item" in next)) layout = close(layout, on);
+        else if (next.within === null) layout = split(layout, on, next.item, "row");
+        else layout = splitIn(layout, on, next.item, "row", next.within) ?? layout;
+        const sizes = sizesIn(layout, { width: 1, height: 1 });
+        const { length } = panesOf(layout);
+        for (const { id } of panesOf(layout)) {
+          expect(sizes.get(id)?.width).toBeCloseTo(1 / length, 9);
+        }
+      }
+    }),
   );
 });

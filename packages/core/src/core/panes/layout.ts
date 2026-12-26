@@ -128,66 +128,6 @@ export const show = (layout: PaneLayout, id: NodeId, item: PaneItem): PaneLayout
 export const open = (layout: PaneLayout, id: NodeId, item: PaneItem): PaneLayout =>
   use(show(layout, id, item), id);
 
-/**
- * Opens `item` in a pane of its own after the pane `id`, on its right or
- * below it, with half of what that took; the new pane is in use. For a
- * window there may be no room in, `splitIn`.
- */
-export const split = (
-  layout: PaneLayout,
-  id: NodeId,
-  item: PaneItem,
-  direction: Direction,
-): PaneLayout => {
-  if (paneAt(layout, id) === undefined) return layout;
-  const added: Pane = { kind: "pane", id: layout.next, items: [item], shown: 0 };
-  const divided = (node: LayoutNode): LayoutNode => {
-    if (node.id === id) {
-      const halves = [node, added].map((half) => ({ node: half, share: 0.5 }));
-      return { kind: "split", id: layout.next + 1, direction, parts: halves };
-    }
-    if (node.kind === "pane") return node;
-    const parts = node.parts.map((part) => ({ ...part, node: divided(part.node) }));
-    return joined(node.id, node.direction, parts) ?? node;
-  };
-  return {
-    root: divided(layout.root),
-    used: [added.id, ...layout.used],
-    next: layout.next + 2,
-  };
-};
-
-/**
- * Closes the pane `id`: what is before it takes its room, or what is after
- * it when it is the first, and is in use when it was. The only pane stays.
- */
-export const close = (layout: PaneLayout, id: NodeId): PaneLayout => {
-  if (layout.root.id === id || paneAt(layout, id) === undefined) return layout;
-  /** The panes in what took the room. */
-  let taking: readonly NodeId[] = [];
-  const without = (node: LayoutNode): LayoutNode => {
-    if (node.kind === "pane") return node;
-    const at = node.parts.findIndex((part) => part.node.id === id);
-    const gone = node.parts[at];
-    if (gone === undefined) {
-      const parts = node.parts.map((part) => ({ ...part, node: without(part.node) }));
-      return joined(node.id, node.direction, parts) ?? node;
-    }
-    const taker = node.parts[at === 0 ? 1 : at - 1];
-    if (taker === undefined) return panic("a split of one part");
-    taking = panesIn(taker.node).map((pane) => pane.id);
-    const parts = node.parts
-      .filter((part) => part !== gone)
-      .map((part) => (part === taker ? { ...part, share: part.share + gone.share } : part));
-    return joined(node.id, node.direction, parts) ?? node;
-  };
-  const root = without(layout.root);
-  const used = layout.used.filter((each) => each !== id);
-  const closed = { ...layout, root, used };
-  if (layout.used[0] !== id) return closed;
-  return use(closed, used.find((each) => taking.includes(each)) ?? inUse(closed).id);
-};
-
 /** How many panes are next to each other in `node` at most, along `direction`. */
 const acrossOf = (node: LayoutNode, direction: Direction): number => {
   if (node.kind === "pane") return 1;
@@ -212,6 +152,91 @@ export const evenOut = (layout: PaneLayout): PaneLayout => {
           ),
         };
   return withRoot(layout, even(layout.root));
+};
+
+/**
+ * How far off a share is that nobody sees. A line is put at whole pixels, so
+ * one moved back is up to half of one off: this much of the narrowest two
+ * panes there can be.
+ */
+const UNSEEN_SHARE = 0.5 / 640;
+
+/** Whether all panes are as large as each other, as `evenOut` makes them: nobody has them another way. */
+const isEven = (layout: PaneLayout): boolean => {
+  const even = (node: LayoutNode): boolean => {
+    if (node.kind === "pane") return true;
+    const across = acrossOf(node, node.direction);
+    return node.parts.every(
+      (part) =>
+        Math.abs(part.share - acrossOf(part.node, node.direction) / across) <= UNSEEN_SHARE &&
+        even(part.node),
+    );
+  };
+  return even(layout.root);
+};
+
+/**
+ * Opens `item` in a pane of its own after the pane `id`, on its right or
+ * below it; the new pane is in use. Panes all as large as each other stay so;
+ * else the new one takes half of what the pane `id` took, and no other
+ * changes. For a window there may be no room in, `splitIn`.
+ */
+export const split = (
+  layout: PaneLayout,
+  id: NodeId,
+  item: PaneItem,
+  direction: Direction,
+): PaneLayout => {
+  if (paneAt(layout, id) === undefined) return layout;
+  const added: Pane = { kind: "pane", id: layout.next, items: [item], shown: 0 };
+  const divided = (node: LayoutNode): LayoutNode => {
+    if (node.id === id) {
+      const halves = [node, added].map((half) => ({ node: half, share: 0.5 }));
+      return { kind: "split", id: layout.next + 1, direction, parts: halves };
+    }
+    if (node.kind === "pane") return node;
+    const parts = node.parts.map((part) => ({ ...part, node: divided(part.node) }));
+    return joined(node.id, node.direction, parts) ?? node;
+  };
+  const next = {
+    root: divided(layout.root),
+    used: [added.id, ...layout.used],
+    next: layout.next + 2,
+  };
+  return isEven(layout) ? evenOut(next) : next;
+};
+
+/**
+ * Closes the pane `id`: what is before it takes its room, or what is after
+ * it when it is the first, and is in use when it was. Panes all as large as
+ * each other share the room and stay so. The only pane stays.
+ */
+export const close = (layout: PaneLayout, id: NodeId): PaneLayout => {
+  if (layout.root.id === id || paneAt(layout, id) === undefined) return layout;
+  /** The panes in what took the room. */
+  let taking: readonly NodeId[] = [];
+  const without = (node: LayoutNode): LayoutNode => {
+    if (node.kind === "pane") return node;
+    const at = node.parts.findIndex((part) => part.node.id === id);
+    const gone = node.parts[at];
+    if (gone === undefined) {
+      const parts = node.parts.map((part) => ({ ...part, node: without(part.node) }));
+      return joined(node.id, node.direction, parts) ?? node;
+    }
+    const taker = node.parts[at === 0 ? 1 : at - 1];
+    if (taker === undefined) return panic("a split of one part");
+    taking = panesIn(taker.node).map((pane) => pane.id);
+    const parts = node.parts
+      .filter((part) => part !== gone)
+      .map((part) => (part === taker ? { ...part, share: part.share + gone.share } : part));
+    return joined(node.id, node.direction, parts) ?? node;
+  };
+  const root = without(layout.root);
+  const used = layout.used.filter((each) => each !== id);
+  const left = { ...layout, root, used };
+  const closed = isEven(layout) ? evenOut(left) : left;
+  if (layout.used[0] !== id) return closed;
+  return use(closed, used.find((each) => taking.includes(each)) ?? inUse(closed).id);
 };
 
 /** Files and folders moved: each pane has them at the path `now` gives for theirs. */

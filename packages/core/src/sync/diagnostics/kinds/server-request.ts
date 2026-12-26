@@ -13,6 +13,7 @@ export const API_ROUTES = [
   "live",
   "move",
   "notes",
+  "links",
   "history",
   "version",
   "trash",

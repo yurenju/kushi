@@ -12,6 +12,8 @@ export const FAILURE_CAUSES = [
   "NotUtf8",
   /** The vault knows it is offline, and what was asked needs the server. */
   "Offline",
+  /** The server has files this device does not list yet, so what it tells of them cannot be used. */
+  "BehindServer",
   /** A Local Copy's: not synced to the server yet; a name this computer cannot use. */
   "NotOnServer",
   "CannotTakeName",

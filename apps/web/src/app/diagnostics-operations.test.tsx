@@ -303,6 +303,28 @@ describe("renaming, moving, deleting and importing", () => {
     ]);
   });
 
+  test("the check before a deletion tells how it was done and how much it read", async () => {
+    const { of } = await openLocal(notes());
+    await deleteEntry("想法");
+    await expect.poll(noticeText).toContain("已把「想法」");
+    const checked = of("LinksChecked").filter(
+      (event) => !("outcome" in event && event.outcome === "left"),
+    );
+    expect(checked).toMatchObject([
+      {
+        outcome: "checked",
+        how: "reading",
+        files: 1,
+        notes: 3,
+        toRead: 3,
+        unread: 0,
+        linking: 1,
+        durationMs: A_NUMBER,
+        steps: { list: A_NUMBER, index: A_NUMBER, read: A_NUMBER },
+      },
+    ]);
+  });
+
   test("an import tells what came in, what did not and why", async () => {
     const vault = notes();
     const { of } = await openLocal(vault);
@@ -498,7 +520,7 @@ describe("the requests of an operation on a server", () => {
   });
 
   test("renaming, deleting a folder and importing", async () => {
-    const { vault, requestsOf } = await openOverHttp(
+    const { vault, recorder, requestsOf } = await openOverHttp(
       { "想法.md": "# 想法\n", "索引.md": "[[想法]]\n", "專案/計畫.md": "# 計畫\n" },
       "/",
     );
@@ -508,6 +530,10 @@ describe("the requests of an operation on a server", () => {
 
     await deleteEntry("專案");
     await expect.poll(noticeText).toContain("已把「專案」");
+    expect(await requestsOf("LinksChecked")).toContain("POST links");
+    expect(
+      eventsOf(recorder, "LinksChecked").filter((event) => "how" in event && event.how === "index"),
+    ).toMatchObject([{ outcome: "checked", notes: 2, toRead: 0, linking: 0 }]);
     const deleting = await requestsOf("EntryDeleted");
     expect(deleting.filter((what) => !what.startsWith("GET"))).toEqual([
       "DELETE files",

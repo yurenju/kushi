@@ -126,6 +126,13 @@ export const overHttp =
           (notes) => answer(200, encodeUtf8(notes.map((note) => JSON.stringify(note)).join("\n"))),
         );
       }
+      case "POST links": {
+        const { paths } = jsonOf(body);
+        return answered(
+          await vault.mayLinkTo(Array.isArray(paths) ? paths.map(pathOf) : []),
+          (notes) => answer(200, { notes }),
+        );
+      }
       case "POST reports":
         return answer(204, {});
       case "GET activity":

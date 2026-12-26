@@ -296,3 +296,45 @@ describe("a delete that fails", () => {
     expect(focusedRow()).toBe("想法.md");
   });
 });
+
+describe("the lists after a file is deleted", () => {
+  /** `vault`, whose listings wait once `hold` is called; the listing done before stays. */
+  const withHeldListings = (vault: MemoryVault) => {
+    let holding = false;
+    const heldVault: MemoryVault = {
+      ...vault,
+      listTree: () => (holding ? new Promise<never>(() => undefined) : vault.listTree()),
+    };
+    return {
+      vault: heldVault,
+      hold: () => {
+        holding = true;
+      },
+    };
+  };
+
+  test("it is off the tree, and said so, without waiting for the vault to be listed again", async () => {
+    const { vault, hold } = withHeldListings(notes());
+    await renderApp("/", ready(vault));
+    await askToDelete("想法");
+    await expect.element(dialogButton("刪除")).toBeEnabled();
+    hold();
+    await userEvent.click(dialogButton("刪除"));
+    await expect.poll(noticeText).toContain("已把「想法」");
+    await expect.element(row("讀書")).toBeVisible();
+    expect(row("想法").query()).toBeNull();
+  });
+
+  test("one that could not be deleted stays", async () => {
+    const memory = notes();
+    const { vault, hold } = withHeldListings(memory);
+    await renderApp("/", ready(vault));
+    await askToDelete("想法");
+    await expect.element(dialogButton("刪除")).toBeEnabled();
+    hold();
+    memory.failWrites(true);
+    await userEvent.click(dialogButton("刪除"));
+    await expect.poll(noticeText).toContain("沒有刪除");
+    await expect.element(row("想法")).toBeVisible();
+  });
+});

@@ -3,8 +3,11 @@ import {
   type FileVersion,
   FileTooLarge,
   NoteTooLarge,
+  filesIn,
+  isNote,
   type Vault,
   type VaultEntry,
+  type VaultFile,
 } from "@kushi/core/core/vault/index.ts";
 import {
   describeVaultContract,
@@ -1387,6 +1390,94 @@ describe("the modification times (修改時間) in the file list", () => {
     await vault.listTree();
 
     expect(state.lists).toBe(1);
+  });
+});
+
+describe("the notes of a vault on a Kushi server that may link to a file (連結索引)", () => {
+  /** A device on a server holding notes, listed; `state` has the server fail on what it says. */
+  const openListed = async () => {
+    const memory = createMemoryServerVault({
+      files: { "想法.md": "", "連.md": "[[想法]]", "甲.md": "甲" },
+    });
+    const state = { reachable: true, answersWrites: true, tooOld: false };
+    const refused = () => err(new ServerUnreachable("offline"));
+    const never = new Promise<never>(() => undefined);
+    const server: ServerVault = {
+      ...memory,
+      changesSince: async (cursor) => (state.reachable ? memory.changesSince(cursor) : refused()),
+      write: async (...args) => {
+        if (!state.reachable) return refused();
+        return state.answersWrites ? memory.write(...args) : never;
+      },
+      mayLinkTo: async (paths) =>
+        state.reachable && !state.tooOld ? memory.mayLinkTo(paths) : refused(),
+    };
+    const { vault, capabilities } = kushiServerAdapter("筆記", server, { copyMark });
+    const list = async () => {
+      const tree = await vault.listTree();
+      if (tree._tag === "Err") return panic("list failed", tree.error);
+      return filesIn(tree.value).filter(({ path }) => isNote(path));
+    };
+    await list();
+    const mayLink = async (notes?: readonly VaultFile[]) => {
+      const ask = capabilities.mayLinkTo ?? panic("no mayLinkTo");
+      const found = await ask([notePath("想法.md")], notes ?? (await list()));
+      return found._tag === "Ok" ? found.value.toSorted() : found.error._tag;
+    };
+    const write = async (path: string, text: string) => {
+      const read = await vault.readNote(notePath(path));
+      if (read._tag === "Err") return panic(`${path} is not readable`, read.error);
+      return vault.writeNote(notePath(path), text, read.value.version);
+    };
+    return { memory, vault, state, list, mayLink, write };
+  };
+
+  test("are those its index has, still listed here", async () => {
+    const { memory, vault, mayLink } = await openListed();
+    expect(await mayLink()).toEqual(["連.md"]);
+    await memory.create(notePath(".藏/連.md"), encodeUtf8("[[想法]]"));
+    expect(await mayLink()).toEqual(["連.md"]);
+    const { version } = await vault
+      .readVersion(notePath("連.md"))
+      .then((read) => (read._tag === "Ok" ? { version: read.value } : panic("no version")));
+    await vault.moveFile(notePath("連.md"), notePath("搬/連.md"), version);
+    expect(await mayLink()).toEqual(["搬/連.md"]);
+  });
+
+  test("cannot be told while another device's rename of one is not listed here yet", async () => {
+    const { memory, list, mayLink } = await openListed();
+    const before = await list();
+    await memory.move(notePath("連.md"), notePath("新連.md"), { links: "keep" });
+    expect(await mayLink(before)).toBe("VaultAccessFailed");
+    expect(await mayLink()).toEqual(["新連.md"]);
+  });
+
+  test("leave out one deleted here", async () => {
+    const { vault, mayLink } = await openListed();
+    const read = await vault.readVersion(notePath("連.md"));
+    const version = read._tag === "Ok" ? read.value : panic("連.md has no version");
+    await vault.moveFile(notePath("連.md"), notePath(".trash/連.md"), version);
+    expect(await mayLink()).toEqual([]);
+  });
+
+  test("cannot be told offline; back online they count one still waiting to be sent", async () => {
+    const { vault, state, list, mayLink, write } = await openListed();
+    expect(await vault.readNote(notePath("甲.md"))).toMatchObject({ _tag: "Ok" });
+    state.reachable = false;
+    await write("甲.md", "[[想法]]");
+    expect(await mayLink()).toBe("VaultAccessFailed");
+    state.reachable = true;
+    state.answersWrites = false;
+    const notes = await list();
+    expect(vault.remote.online()).toBe(true);
+    expect(await mayLink(notes)).toEqual(["甲.md", "連.md"].toSorted());
+  });
+
+  test("cannot be told by a server too old to, which is not taken for one out of reach", async () => {
+    const { vault, state, mayLink } = await openListed();
+    state.tooOld = true;
+    expect(await mayLink()).toBe("VaultAccessFailed");
+    expect(vault.remote.online()).toBe(true);
   });
 });
 

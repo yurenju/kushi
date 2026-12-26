@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { childPath, type Vault, VaultAccessFailed } from "@kushi/core/core/vault/index.ts";
 import { err } from "@kushi/core/lib/result/index.ts";
+import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { createVaultListing } from "./vault-listing.ts";
 
@@ -157,4 +158,76 @@ test("a first listing that failed gives way to the vault as last known", async (
   known();
   await expect.poll(names).toEqual(["舊.md"]);
   expect([listing.failed(), listing.provisional()]).toEqual([true, true]);
+});
+
+/** A listing of a vault with a folder and two notes; `hold` keeps the next listing from ending. */
+const listingOfFolder = async () => {
+  const vault = createMemoryVault({ name: "v", files: { "a.md": "", "日記/b.md": "" } });
+  let gate = Promise.resolve();
+  const listing = createVaultListing({
+    ...vault,
+    listTree: async () => {
+      const listed = await vault.listTree();
+      await gate;
+      return listed;
+    },
+  });
+  await listing.list();
+  const hold = () => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    gate = promise;
+    return resolve;
+  };
+  const paths = () => listing.noteListFiles()?.map((file) => file.path);
+  return { vault, listing, hold, paths };
+};
+
+test("a file deleted is off every list at once, its folder left", async () => {
+  const { listing, paths } = await listingOfFolder();
+  let told = 0;
+  listing.subscribe(() => (told += 1));
+  listing.removed(notePath("日記/b.md"));
+  expect(told).toBe(1);
+  expect(paths()).toEqual(["a.md"]);
+  expect(listing.files()?.targets.map(({ path }) => path)).toEqual(["a.md"]);
+  expect(listing.tree()).toMatchObject([
+    { kind: "folder", path: "日記", children: [] },
+    { path: "a.md" },
+  ]);
+});
+
+test("a folder deleted takes all in it off", async () => {
+  const { listing, paths } = await listingOfFolder();
+  listing.removed(notePath("日記"));
+  expect(paths()).toEqual(["a.md"]);
+  expect(listing.folders()).toEqual([]);
+});
+
+test("a listing under way when a file is deleted does not bring it back; one started later may", async () => {
+  const { listing, hold, paths } = await listingOfFolder();
+  const release = hold();
+  const under = listing.list();
+  listing.removed(notePath("a.md"));
+  release();
+  await under;
+  expect(paths()).toEqual(["日記/b.md"]);
+  // Still in the vault here, as one put back since would be.
+  await listing.list();
+  expect(paths()?.toSorted()).toEqual(["a.md", "日記/b.md"]);
+});
+
+test("a listing for what Kushi itself deleted is not waited for to know what others changed", async () => {
+  const { listing, hold } = await listingOfFolder();
+  let seen = false;
+  const release = hold();
+  const own = listing.list("own");
+  await listing.outsideSeen();
+  const outside = listing.list();
+  void listing.outsideSeen().then(() => (seen = true));
+  await Promise.resolve();
+  expect(seen).toBe(false);
+  release();
+  await Promise.all([own, outside]);
+  await listing.outsideSeen();
+  expect(seen).toBe(true);
 });

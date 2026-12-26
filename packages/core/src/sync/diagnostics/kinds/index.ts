@@ -8,6 +8,7 @@ import { connectionChanged } from "./connection-changed.ts";
 import { entryDeleted } from "./entry-deleted.ts";
 import { entryMoved } from "./entry-moved.ts";
 import { filesImported } from "./files-imported.ts";
+import { linksChecked } from "./links-checked.ts";
 import { noteOpened } from "./note-opened.ts";
 import { noteSaved } from "./note-saved.ts";
 import { pendingSent } from "./pending-sent.ts";
@@ -42,6 +43,7 @@ export const KINDS = {
   ConflictCopyMade: conflictCopyMade,
   EntryMoved: entryMoved,
   EntryDeleted: entryDeleted,
+  LinksChecked: linksChecked,
   FilesImported: filesImported,
   ConnectionChanged: connectionChanged,
   PendingSent: pendingSent,

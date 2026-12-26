@@ -238,6 +238,7 @@ export const fakeKushiServer = (options: {
         batchReads.push(paths);
         return inner.readMany(paths);
       }),
+      mayLinkTo: guarded(inner.mayLinkTo),
       write: guarded(inner.write),
       create: guarded(async (...args: Parameters<typeof inner.create>) => {
         if (createsLeft === 0) await new Promise<void>((resolve) => held.push(resolve));

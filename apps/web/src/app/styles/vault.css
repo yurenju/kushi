@@ -531,7 +531,8 @@
   }
 
   .bottom-sheet & {
-    padding: 0 var(--space-4);
+    /* The box has the focus from the start, and its ring is around it. */
+    padding: var(--space-1) var(--space-4) 0;
 
     & > :is(.button, .text-field) {
       inline-size: 100%;

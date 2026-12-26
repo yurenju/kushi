@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import { cleanTitle } from "@kushi/core/core/tasks/index.ts";
+import { cleanTitle, taskOfMainNote } from "@kushi/core/core/tasks/index.ts";
 import { entriesIn, folderOf, nameOf, type NotePath } from "@kushi/core/core/vault/index.ts";
 import { useInPlaceBox } from "../shell/in-place-box.ts";
+import { useTasks } from "../tasks/task-store.ts";
 import { tasksMessages } from "../tasks/tasks.messages.ts";
 import { RenameBox } from "./rename-box.tsx";
 import { useVaultListing } from "./vault-listing.ts";
@@ -41,17 +42,20 @@ const TaskTitleBox = (props: { readonly title: string; readonly onEnd: OnEnd }) 
 /**
  * In place of the name of the note at `path` while it is renamed in the note
  * list: its file's name as in the file tree, or, for a main note, the title
- * of its task, as the row says it.
+ * of its task, with the tags its row does not show.
  */
 export const NoteRowRename = (props: {
   readonly path: NotePath;
-  readonly taskTitle: string | undefined;
+  readonly isMainNote: boolean;
   readonly onEnd: OnEnd;
 }) => {
-  const { path, taskTitle, onEnd } = props;
+  const { path, isMainNote, onEnd } = props;
   const listing = useVaultListing();
   const tree = useSyncExternalStore(listing.subscribe, listing.tree) ?? [];
-  if (taskTitle !== undefined) return <TaskTitleBox title={taskTitle} onEnd={onEnd} />;
+  const mainNotes = useSyncExternalStore(listing.subscribe, listing.mainNotes);
+  const { file } = useTasks();
+  const task = isMainNote ? taskOfMainNote(file, path, mainNotes) : undefined;
+  if (task !== undefined) return <TaskTitleBox title={task.title} onEnd={onEnd} />;
   return (
     <RenameBox
       name={nameOf(path)}

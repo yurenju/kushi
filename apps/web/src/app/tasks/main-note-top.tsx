@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useImperativeHandle, useRef } from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
-import { openCount, type Task } from "@kushi/core/core/tasks/index.ts";
+import { openCount, type Task, taskName } from "@kushi/core/core/tasks/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { dragsFile } from "../canvas/drags-file.ts";
 import { taskPageAt, useOpening, usePaneSelf } from "../panes/panes.tsx";
@@ -154,11 +154,11 @@ const Head = (props: MainNoteTopProps & { readonly task: Task; readonly list: Ta
               title={t(tasksMessages.editTitle)}
               onClick={edit}
             >
-              {task.title}
+              {taskName(task)}
             </button>
           ) : (
             <span className="main-note-title" {...dragsFile(path)}>
-              {task.title}
+              {taskName(task)}
             </span>
           )}
         </h1>

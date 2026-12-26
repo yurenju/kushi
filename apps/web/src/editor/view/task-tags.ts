@@ -1,3 +1,4 @@
+import { taskName } from "@kushi/core/core/tasks/index.ts";
 import { checkboxOf, type NoteText, taskIdOfLine } from "@kushi/core/editor/core/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { taskTagsMessages } from "./task-tags.messages.ts";
@@ -69,8 +70,8 @@ export const showTaskTags = (
       tag,
       "aria-label",
       said === undefined
-        ? t(taskTagsMessages.offerLabel, { title: checkbox.title })
-        : t(taskTagsMessages.dateLabel, { day: said.text, title: checkbox.title }),
+        ? t(taskTagsMessages.offerLabel, { title: taskName(checkbox) })
+        : t(taskTagsMessages.dateLabel, { day: said.text, title: taskName(checkbox) }),
     );
     if (drawn === undefined) element.append(tag);
   }

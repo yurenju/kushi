@@ -165,6 +165,7 @@ const parseTask = (value: unknown, where: string, taken: Set<string>) =>
       id: rawId,
       changes: rawChanges,
       title: _title,
+      tags: _tags,
       description: _description,
       status: _status,
       day: _day,
@@ -230,6 +231,7 @@ const changeToWrite = ({
 const taskToWrite = ({
   id,
   title,
+  tags,
   description,
   status,
   day,
@@ -241,6 +243,7 @@ const taskToWrite = ({
 }: Task) => ({
   id,
   title,
+  ...(tags.length === 0 ? {} : { tags }),
   ...(description === "" ? {} : { description }),
   status,
   day,

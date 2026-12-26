@@ -1,0 +1,122 @@
+/* The tags (標籤) of a task after its title, and the lists they are chosen from
+   (TaskPage in docs/design-system.md). The date after a task line in a note is another thing (task-tags.ts). */
+.task-tags {
+  color: var(--ink-muted);
+  font: var(--ui-section);
+}
+
+.task-tag {
+  display: inline-block;
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  overflow: hidden;
+  /* allow-px: a line of ui-section, 18px, its border in it. */
+  padding: 0 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-full);
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The title takes what it needs, and the tags are on its line while there is room. */
+.task-row > .task-titled {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-inline-size: 0;
+
+  & > .task-title {
+    flex: 0 1 auto;
+    max-inline-size: calc(100% + 2 * var(--space-1));
+
+    /* All that is beside it opens the task, too. */
+    &::after {
+      position: absolute;
+      inset: calc(-1 * var(--task-row-padding)) calc(-1 * var(--space-1));
+      content: "";
+    }
+  }
+
+  & > .task-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+}
+
+/* A phone's row is one button: they go on after the last word. */
+.task-open > .task-titled > .task-tags > .task-tag {
+  margin-inline-start: var(--space-2);
+  /* allow-px: its bottom edge is its baseline: in the middle of the title's line. */
+  vertical-align: -4px;
+}
+
+.tag-suggestions {
+  /* allow-px: between the list and what is typed. */
+  --gap: 4px;
+
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  inline-size: max-content;
+  min-inline-size: 12em;
+  max-inline-size: min(24em, calc(100vw - 2 * var(--gap)));
+  margin: 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-popover);
+  color: var(--ink);
+  font: var(--ui-body);
+  user-select: none;
+}
+
+.tag-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-item);
+  cursor: default;
+
+  &[aria-selected="true"] {
+    background: var(--label-raised);
+  }
+
+  :where(:root[data-touch]) & {
+    box-sizing: border-box;
+    min-block-size: var(--touch-target);
+  }
+}
+
+.tag-option-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-option-count {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--ink-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.tag-list-more {
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  color: var(--ink-muted);
+}

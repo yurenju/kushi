@@ -27,6 +27,22 @@ export {
   withDescription,
   withoutDescription,
 } from "./linked-folder.ts";
+export {
+  completionsOf,
+  findTags,
+  hasTag,
+  type Tag,
+  tagKey,
+  tagsBeside,
+  tagsIn,
+  taskName,
+  type TypedTag,
+  typedTagAt,
+  type UsedTag,
+  usedTags,
+  withTag,
+  writtenTag,
+} from "./tags.ts";
 export { redescribed, tasksAfterMove } from "./tasks-after-move.ts";
 export { type ParentChoice, parentSearch } from "./moving.ts";
 export {

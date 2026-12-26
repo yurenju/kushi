@@ -1,5 +1,6 @@
 import { matchKey } from "../vault/match-key.ts";
 import { folderOf, isNote, isWithin, nameOf, nfc, type NotePath } from "../vault/note-path.ts";
+import { taskName } from "./tags.ts";
 import { compareChanges, type Task, type TasksFile } from "./task.ts";
 
 /** The tasks linked to folders (連結目錄), by the folder. */
@@ -63,7 +64,7 @@ export const mainNotesIn = (paths: readonly NotePath[]): MainNotes => {
   return { of: (folder) => notes.get(nfc(folder)) };
 };
 
-/** The title each main note is listed by, its task's, by the note's path. */
+/** What each main note is listed by, its task's name (`taskName`), by the note's path. */
 export const mainNoteTitlesIn = (
   tasks: LinkedTasks,
   notes: MainNotes,
@@ -72,7 +73,7 @@ export const mainNoteTitlesIn = (
     tasks.folders.flatMap((folder) => {
       const note = notes.of(folder);
       const task = tasks.linkedTo(folder)[0];
-      return note === undefined || task === undefined ? [] : [[note, task.title] as const];
+      return note === undefined || task === undefined ? [] : [[note, taskName(task)] as const];
     }),
   );
 

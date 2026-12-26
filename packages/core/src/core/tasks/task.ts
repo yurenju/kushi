@@ -2,6 +2,7 @@ import { LAST_MOMENT } from "../../lib/moment/index.ts";
 import { panic } from "../../lib/result/index.ts";
 import type { NotePath } from "../vault/note-path.ts";
 import type { Day } from "./days.ts";
+import { type Tag, tagsIn } from "./tags.ts";
 
 export type TaskStatus = "open" | "done" | "cancelled";
 
@@ -61,6 +62,8 @@ export type TaskChange = {
 export type Task = TaskValues & {
   /** Random, one of its kind in the whole vault. */
   readonly id: string;
+  /** Its tags (標籤), read from its title (`tagsIn`); no change sets them. */
+  readonly tags: readonly Tag[];
   /** In order (`compareChanges`); the first one made the task. */
   readonly changes: readonly TaskChange[];
   readonly unknown: UnknownFields;
@@ -123,6 +126,7 @@ export const taskOf = (
   return {
     id,
     title,
+    tags: tagsIn(title),
     description: cleanDescription(lastDescribing(inOrder)?.set.description ?? ""),
     status,
     day,

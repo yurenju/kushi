@@ -18,6 +18,7 @@
 | 卡片                       | card                      | カード                   |
 | 群組                       | group                     | グループ                 |
 | 連線                       | connection                | 接続線                   |
+| 標籤（任務的）             | tag                       | タグ                     |
 | 子任務                     | subtask                   | サブタスク               |
 | 任務過期                   | overdue                   | 期限切れ                 |
 | 任務已取消（狀態）         | Cancelled                 | キャンセル済み           |

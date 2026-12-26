@@ -2,6 +2,7 @@ import { type KeyboardEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { PlusIcon } from "../icons.tsx";
 import { useComposition } from "../shell/composition.ts";
+import { useTagSuggestions } from "./tag-suggestions.tsx";
 import "../styles/tasks.css";
 
 /** The row at the end of a list of tasks that adds one: a title and Enter, again and again. */
@@ -28,7 +29,9 @@ export const AddRow = (props: {
   };
   const { isInputMethodKey, compositionProps } = useComposition();
   const box = useRef<HTMLInputElement>(null);
+  const tags = useTagSuggestions(box);
   const onKeyDown = (event: KeyboardEvent) => {
+    if (tags.onKey(event)) return;
     if (isInputMethodKey(event)) return;
     if (event.key === "Enter") {
       event.preventDefault();
@@ -43,22 +46,26 @@ export const AddRow = (props: {
     }
   };
   return (
-    <label className="task-add-row">
-      <PlusIcon />
-      <input
-        ref={box}
-        id={props.boxId}
-        type="text"
-        aria-label={label}
-        placeholder={label}
-        autoComplete="off"
-        enterKeyHint="done"
-        value={title}
-        onChange={(event) => type(event.target.value)}
-        onFocus={props.onFocus}
-        {...compositionProps}
-        onKeyDown={onKeyDown}
-      />
-    </label>
+    <>
+      <label className="task-add-row">
+        <PlusIcon />
+        <input
+          ref={box}
+          id={props.boxId}
+          type="text"
+          aria-label={label}
+          placeholder={label}
+          autoComplete="off"
+          enterKeyHint="done"
+          value={title}
+          onChange={(event) => type(event.target.value)}
+          onFocus={props.onFocus}
+          {...tags.boxProps}
+          {...compositionProps}
+          onKeyDown={onKeyDown}
+        />
+      </label>
+      {tags.list}
+    </>
   );
 };

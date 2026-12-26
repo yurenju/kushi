@@ -74,6 +74,12 @@ test("what is typed is found in the title, or in those above it, which come afte
   expect(listed(file, "繳電話費", "電話")).toEqual([]);
 });
 
+test("one with tags is found by them, and shown by its name only", () => {
+  const file = fileOf(["陽台種菜 #居家"], ["買土 #採購", "陽台種菜 #居家"], ["繳電話費"]);
+  expect(listed(file, "繳電話費", "#居家")).toEqual(["陽台種菜"]);
+  expect(listed(file, "繳電話費", "採購")).toEqual(["陽台種菜 › 買土"]);
+});
+
 test("where it is now is said, under none too", () => {
   const current = (file: TasksFile, id: string) =>
     parentSearch(file, id, "不放在任何任務底下")

@@ -1,3 +1,4 @@
+import { taskName } from "@kushi/core/core/tasks/index.ts";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { BottomSheet } from "../shell/bottom-sheet.tsx";
@@ -28,7 +29,8 @@ export const LineTaskSheet = (props: {
   readonly onClose: () => void;
 }) => {
   const { choice } = props;
-  const { tag, task, title } = choice;
+  const { tag, task } = choice;
+  const title = taskName(choice);
   // As it is rendered first, before the sheet takes the focus.
   const [textFocused] = useState(() => textWith(tag));
   const opener = useRef(textFocused);

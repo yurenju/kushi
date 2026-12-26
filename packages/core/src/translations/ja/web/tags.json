@@ -1,0 +1,24 @@
+{
+  "tags": {
+    "from": "Tags",
+    "text": "タグ"
+  },
+  "tagOption": {
+    "from": {
+      "one": "{tag}, {count} not done",
+      "other": "{tag}, {count} not done"
+    },
+    "text": {
+      "other": "{tag}、未完了 {count} 件"
+    }
+  },
+  "more": {
+    "from": {
+      "one": "{count} more. Type to narrow it down.",
+      "other": "{count} more. Type to narrow them down."
+    },
+    "text": {
+      "other": "ほかに {count} 件あります。続けて入力すると絞り込めます。"
+    }
+  }
+}

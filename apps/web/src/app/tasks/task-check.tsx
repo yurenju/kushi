@@ -1,4 +1,4 @@
-import type { Task, TaskStatus } from "@kushi/core/core/tasks/index.ts";
+import { type Task, type TaskStatus, taskName } from "@kushi/core/core/tasks/index.ts";
 import type { Message } from "@kushi/core/lib/i18n/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { taskCheckId } from "./task-focus.ts";
@@ -22,7 +22,8 @@ export const TaskCheck = (props: {
   readonly onSetStatus: ((status: TaskStatus) => void) | undefined;
 }) => {
   const { task, onSetStatus } = props;
-  const { title, status } = task;
+  const { status } = task;
+  const title = taskName(task);
   if (onSetStatus === undefined) {
     return <span className="task-check" role="img" aria-label={t(STATUS_NAMES[status])} />;
   }

@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useId, useState } from "react";
-import { openBelow, type TaskStatus } from "@kushi/core/core/tasks/index.ts";
+import { openBelow, type TaskStatus, taskName } from "@kushi/core/core/tasks/index.ts";
 import { BottomSheet, useOpenedFrom } from "../shell/bottom-sheet.tsx";
 import { useClickOutside } from "../shell/click-outside.ts";
 import { useModalDialog } from "../shell/dialog.tsx";
@@ -45,7 +45,7 @@ export const askingBelow = (
     return;
   }
   ask({
-    title,
+    title: taskName({ title }),
     status,
     open: asked.length,
     onAnswer: (below) =>

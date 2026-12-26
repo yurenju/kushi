@@ -4,7 +4,7 @@ import { unreachable } from "@kushi/core/lib/result/index.ts";
 import { isCommandShiftOnly } from "../../editor/view/index.ts";
 import type { FolderState } from "./linked-folders.ts";
 import "../styles/tasks.css";
-import { mainNoteName } from "@kushi/core/core/tasks/index.ts";
+import { mainNoteName, taskName } from "@kushi/core/core/tasks/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { taskFoldersMessages } from "./task-folders.messages.ts";
 
@@ -13,7 +13,7 @@ const textOf = (state: FolderState): string => {
     case "Opens":
       return t(taskFoldersMessages.inMainNote);
     case "Taken":
-      return t(taskFoldersMessages.takenBy, { folder: state.folder, title: state.first.title });
+      return t(taskFoldersMessages.takenBy, { folder: state.folder, title: taskName(state.first) });
     case "NotKnown":
       return t(taskFoldersMessages.notListedYet, { folder: state.folder });
     case "NoFolder":

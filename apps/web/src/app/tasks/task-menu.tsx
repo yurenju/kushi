@@ -1,4 +1,4 @@
-import type { Task, TaskStatus } from "@kushi/core/core/tasks/index.ts";
+import { type Task, type TaskStatus, taskName } from "@kushi/core/core/tasks/index.ts";
 import { MoreIcon } from "../icons.tsx";
 import { type ActionItem, ItemsMenuButton } from "../shell/menu-button.tsx";
 import { t } from "../../lib/i18n/index.ts";
@@ -41,7 +41,7 @@ export const TaskMenu = (props: {
     className="task-more"
     label={t(tasksMessages.menuOf)}
     sheetLabel={t(tasksMessages.menuOf)}
-    sheetTitle={props.task.title}
+    sheetTitle={taskName(props.task)}
     groups={taskActions(props.task, props)}
   >
     <MoreIcon />

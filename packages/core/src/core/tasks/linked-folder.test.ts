@@ -374,6 +374,9 @@ describe("the titles main notes are listed by", () => {
     expect(titles(edit(linked, "A", { title: "種菜" }, "10:01"))).toEqual([
       ["專案/陽台種菜/README.md", "種菜"],
     ]);
+    expect(titles(edit(linked, "A", { title: "種菜 #居家" }, "10:01"))).toEqual([
+      ["專案/陽台種菜/README.md", "種菜"],
+    ]);
   });
 
   test("are the first task's where two are linked, and none's where there is no README", () => {

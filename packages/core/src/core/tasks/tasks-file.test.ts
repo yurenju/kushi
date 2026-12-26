@@ -69,6 +69,33 @@ test("a task's title, status and day come from its changes, whatever is beside t
   });
 });
 
+describe("the tags (標籤)", () => {
+  const change = { ...created, set: { ...created.set, title: "訂旅館 #旅行 #2026-12" } };
+  const written = (text: string) => writeTasksFile(read(text));
+  const text = `{
+  "version": 1,
+  "tasks": [
+    {"id":"t-1","title":"訂旅館 #旅行 #2026-12","tags":["旅行","2026-12"],"status":"open","day":null,"changes":[${JSON.stringify(change)}]}
+  ]
+}
+`;
+
+  test("are written beside the title for other programs, which is what they are read from", () => {
+    expect(read(text).tasks[0]?.tags).toEqual(["旅行", "2026-12"]);
+    expect(written(text)).toBe(text);
+    // Changed by another program, or by one that does not know them.
+    for (const other of ['"tags":["別的"],', '"tags":"旅行",', ""]) {
+      expect(written(text.replace('"tags":["旅行","2026-12"],', other))).toBe(text);
+    }
+  });
+
+  test("of a task without any, nothing is written: a file from before them stays as it was", () => {
+    const before = tasksFileExamples[1] ?? panic("no example");
+    expect(read(before).tasks.map(({ tags }) => tags)).toEqual([[], [], []]);
+    expect(written(before)).toBe(before);
+  });
+});
+
 describe("the description (說明)", () => {
   const written = (text: string) => writeTasksFile(read(text));
 

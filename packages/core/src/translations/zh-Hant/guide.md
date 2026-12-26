@@ -14,6 +14,7 @@
 | subfolder                 | 子目錄                       |                    |
 | daily note                | 每日筆記                     | 日記               |
 | task                      | 任務                         | 待辦、工作         |
+| tag（任務的）             | 標籤                         | 分類、Hashtag      |
 | main note                 | 主筆記                       |                    |
 | canvas                    | Canvas                       | 白板、畫布         |
 | pane                      | 窗格，在按鈕和選單裡說「格」 | 分頁、面板         |

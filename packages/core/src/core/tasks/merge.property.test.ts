@@ -40,9 +40,9 @@ const fieldsOf = (file: TasksFile): readonly string[] => {
     ...asList(tasks).flatMap((task) => {
       const { id, changes } = asRecord(task);
       return [
-        // Said only of a deleted task, or one with a description, a parent or a folder, which another change may undo.
+        // Said only of a deleted task, or one with tags, a description, a parent or a folder, which another change may undo.
         ...at(String(id), task).filter(
-          (field) => !/ "(deleted|description|parent|folder)"$/.test(field),
+          (field) => !/ "(deleted|tags|description|parent|folder)"$/.test(field),
         ),
         ...asList(changes).flatMap((change) => {
           const { id: changeId, set } = asRecord(change);

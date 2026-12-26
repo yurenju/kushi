@@ -9,6 +9,7 @@ import {
   type Task,
   withDescription,
   withoutDescription,
+  taskName,
 } from "@kushi/core/core/tasks/index.ts";
 import {
   childPath,
@@ -250,7 +251,7 @@ const linkable = (
   const [first] = linkedTasksIn(file).linkedTo(folder);
   return first === undefined || first.id === id
     ? { task }
-    : new NotLinked(t(taskFoldersMessages.linkedTo, { title: first.title }));
+    : new NotLinked(t(taskFoldersMessages.linkedTo, { title: taskName(first) }));
 };
 
 /** Why the task `id` cannot be linked to the folder of the note at `mainNote`, as the tasks file is now; undefined when it can. */

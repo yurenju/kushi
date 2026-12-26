@@ -1,6 +1,13 @@
 import { type ReactNode, useEffectEvent, useLayoutEffect, useRef } from "react";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
-import type { Day, Subtasks, Task, TaskStatus } from "@kushi/core/core/tasks/index.ts";
+import {
+  type Day,
+  type Subtasks,
+  type Task,
+  type TaskStatus,
+  tagsBeside,
+  taskName,
+} from "@kushi/core/core/tasks/index.ts";
 import { isCommandShiftOnly } from "../../editor/view/index.ts";
 import { ChevronRightIcon, FolderIcon } from "../icons.tsx";
 import { useLeaving } from "../shell/leaving.ts";
@@ -15,9 +22,11 @@ import { TaskDescription, type TaskDescriptionHandle } from "./task-description.
 import { rowIdOf, type TaskPlace } from "./task-focus.ts";
 import { TaskMenu } from "./task-menu.tsx";
 import { TaskParents } from "./task-parents.tsx";
+import { WithTags } from "./task-tags.tsx";
 import {
   DescriptionMark,
   FolderMark,
+  taskTagsId,
   TaskTitle,
   taskTitleId,
   TitleBox,
@@ -112,16 +121,19 @@ export const TaskRow = (props: TaskRowProps) => {
             id={taskTitleId(rowId)}
             className="task-open"
             aria-haspopup={mainNote === undefined ? "dialog" : undefined}
+            aria-describedby={tagsBeside(task).length === 0 ? undefined : taskTagsId(rowId)}
             onClick={(event) => {
               if (mainNote === undefined) props.editing.start(task, within);
               else folders.onOpen(mainNote, isCommandShiftOnly(event));
             }}
           >
-            <span className="task-title">
-              {task.title}
-              <DescriptionMark task={task} />
-              <FolderMark task={task} />
-            </span>
+            <WithTags task={task} tagsId={taskTagsId(rowId)} described>
+              <span className="task-title">
+                {taskName(task)}
+                <DescriptionMark task={task} />
+                <FolderMark task={task} />
+              </span>
+            </WithTags>
             <TaskProgress {...props} />
             {day && <> {day}</>}
           </button>
@@ -214,7 +226,7 @@ const Fold = ({ task, below, folded }: TaskRowProps) =>
       type="button"
       className="task-fold"
       aria-expanded={!folded.has(task.id)}
-      aria-label={t(tasksMessages.subtasksOf, { title: task.title })}
+      aria-label={t(tasksMessages.subtasksOf, { title: taskName(task) })}
       onClick={() => folded.toggle(task.id)}
     >
       <ChevronRightIcon />

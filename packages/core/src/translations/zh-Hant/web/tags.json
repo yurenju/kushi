@@ -1,0 +1,24 @@
+{
+  "tags": {
+    "from": "Tags",
+    "text": "標籤"
+  },
+  "tagOption": {
+    "from": {
+      "one": "{tag}, {count} not done",
+      "other": "{tag}, {count} not done"
+    },
+    "text": {
+      "other": "{tag}，{count} 個未完成"
+    }
+  },
+  "more": {
+    "from": {
+      "one": "{count} more. Type to narrow it down.",
+      "other": "{count} more. Type to narrow them down."
+    },
+    "text": {
+      "other": "還有 {count} 個，再打幾個字"
+    }
+  }
+}

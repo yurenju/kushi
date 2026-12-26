@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { flushSync } from "react-dom";
 import { inUse, type Pane, sameItem, shownIn } from "@kushi/core/core/panes/index.ts";
-import { linkedTasksIn, type Task } from "@kushi/core/core/tasks/index.ts";
+import { linkedTasksIn, type Task, taskName } from "@kushi/core/core/tasks/index.ts";
 import { folderOf, nfc, type NotePath } from "@kushi/core/core/vault/index.ts";
 import { type Notices, useNotices } from "../notice/notices.ts";
 import { usePanes, useOpening } from "../panes/panes.tsx";
@@ -46,7 +46,7 @@ const whyNotAgain = (
   const { file } = store.getSnapshot();
   const [other] = linkedTasksIn(file).linkedTo(folder);
   if (other !== undefined && other.id !== id)
-    return t(taskFoldersMessages.folderLinkedTo, { title: other.title });
+    return t(taskFoldersMessages.folderLinkedTo, { title: taskName(other) });
   const now = file.tasks.find((one) => one.id === id)?.folder;
   if (now !== undefined && now !== null)
     return t(taskFoldersMessages.taskLinkedTo, { folder: now });
@@ -61,8 +61,10 @@ const unlinkFolder = (
   store: TaskStore,
   listing: VaultListing,
   notices: Notices,
-  { id, title, folder }: Task,
+  task: Task,
 ): void => {
+  const { id, folder } = task;
+  const title = taskName(task);
   if (folder === null || !store.change(id, { folder: null })) return;
   void store.flush();
   sayWithUndo(notices, {
@@ -130,11 +132,11 @@ export const useLinkFolder = (): {
   const openMainNote = (mainNote: NotePath, beside = false) =>
     (beside ? opening.openBeside : opening.open)({ kind: "file", path: mainNote });
 
-  const sayNotLinked = ({ title }: Task, why: string, again: () => void) =>
+  const sayNotLinked = (task: Task, why: string, again: () => void) =>
     notices.show({
       key: NOT_LINKED,
       tone: "danger",
-      text: t(taskFoldersMessages.notLinked, { title, why }),
+      text: t(taskFoldersMessages.notLinked, { title: taskName(task), why }),
       actions: [
         { label: t(commonMessages.tryAgain), run: again },
         { label: t(commonMessages.close), run: () => notices.dismiss(NOT_LINKED) },
@@ -148,7 +150,7 @@ export const useLinkFolder = (): {
   };
 
   /** Opens the main note the task was linked to, unless the person is at something else since. */
-  const goOn = ({ title }: Task, mainNote: NotePath, startedAt: Pane) => {
+  const goOn = (task: Task, mainNote: NotePath, startedAt: Pane) => {
     const open = openNotes.get(mainNote)?.inPane();
     const isElsewhere = open === undefined && !isAt(startedAt);
     if (isElsewhere || isTyping()) {
@@ -156,7 +158,10 @@ export const useLinkFolder = (): {
       notices.show({
         key: LINKED,
         tone: "info",
-        text: t(taskFoldersMessages.linked, { title, folder: folderOf(mainNote) ?? "" }),
+        text: t(taskFoldersMessages.linked, {
+          title: taskName(task),
+          folder: folderOf(mainNote) ?? "",
+        }),
         actions: [
           {
             label: t(taskFoldersMessages.openMainNote),
@@ -211,12 +216,12 @@ export const useLinkFolder = (): {
     sayNotLinked(task, failed.error.why, () => void onChosen(task, failed.again));
   };
 
-  const sayBeingLinked = ({ id, title }: Task): boolean => {
-    if (!store.beingLinked.has(id)) return false;
+  const sayBeingLinked = (task: Task): boolean => {
+    if (!store.beingLinked.has(task.id)) return false;
     notices.show({
       key: BEING_LINKED,
       tone: "info",
-      text: t(taskFoldersMessages.linking, { title }),
+      text: t(taskFoldersMessages.linking, { title: taskName(task) }),
     });
     return true;
   };
@@ -228,7 +233,7 @@ export const useLinkFolder = (): {
     notices.show({
       key: NOT_MOVED_IN,
       tone: "danger",
-      text: t(taskFoldersMessages.notMovedIn, { title: task.title, why: moved.error.why }),
+      text: t(taskFoldersMessages.notMovedIn, { title: taskName(task), why: moved.error.why }),
       actions: [{ label: t(commonMessages.close), run: () => notices.dismiss(NOT_MOVED_IN) }],
     });
   };

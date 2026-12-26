@@ -1,5 +1,5 @@
 import { flushSync } from "react-dom";
-import type { Day, Task } from "@kushi/core/core/tasks/index.ts";
+import { type Day, type Task, taskName } from "@kushi/core/core/tasks/index.ts";
 import { focusAndShow } from "../shell/page-focus.ts";
 import { DayButton } from "./day-choice.tsx";
 import { besideRow, focusOnTasks } from "./task-focus.ts";
@@ -51,8 +51,8 @@ export const TaskDate = (props: {
       className={day === props.listDay ? "task-date task-date-known" : "task-date"}
       label={
         day === null
-          ? t(tasksMessages.setDateOf, { title: task.title })
-          : t(tasksMessages.dateOf, { day: dayLabel(day, today, status), title: task.title })
+          ? t(tasksMessages.setDateOf, { title: taskName(task) })
+          : t(tasksMessages.dateOf, { day: dayLabel(day, today, status), title: taskName(task) })
       }
       today={today}
       day={day}

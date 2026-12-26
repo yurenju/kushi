@@ -1,3 +1,4 @@
+import { taskName } from "@kushi/core/core/tasks/index.ts";
 import { type KeyboardEvent, useEffectEvent, useLayoutEffect, useRef } from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { MenuList } from "../shell/menu-list.tsx";
@@ -38,7 +39,8 @@ export const LineTaskMenu = (props: {
   readonly onClose: () => void;
 }) => {
   const { choice } = props;
-  const { tag, task, title, byPointer } = choice;
+  const { tag, task, byPointer } = choice;
+  const title = taskName(choice);
   const menu = useRef<HTMLDivElement>(null);
   const today = useToday(props.clock);
   const off = offReason(useTasks().off);

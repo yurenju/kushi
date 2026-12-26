@@ -57,6 +57,16 @@ describe("with several panes", () => {
     await expect.poll(() => vault.textOf("乙.md")).toContain("寫");
   });
 
+  test("a note's name half typed is its name as the pane closes, and the focus is in the other", async () => {
+    const { vault } = await inTheSecond();
+    await userEvent.click(paneOf("乙").querySelector('[aria-label="筆記名稱"]') ?? document.body);
+    await userEvent.keyboard("{End}二");
+    await press("x");
+    await expect.poll(shown).toEqual(["「甲」"]);
+    await expect.poll(() => vault.textOf("乙二.md")).toBe("原本的\n");
+    await expect.poll(() => document.activeElement).toBe(editorIn("甲"));
+  });
+
   test("held down, it closes one alone", async () => {
     await openSideBySide(["甲.md", "乙.md", "丙.md"]);
     await ready("丙");

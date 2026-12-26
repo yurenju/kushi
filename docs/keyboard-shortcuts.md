@@ -83,7 +83,7 @@ Canvas 打開時攔下命令鍵+F，改成找卡片：Canvas 只畫出畫面附�
 - **字母看 `event.key`**，不分大小寫，這樣 Dvorak 這類配置的使用者按的就是鍵帽上的字母。
 - **標點和符號看 `event.code`**：它們的 `key` 會隨鍵盤配置和 Shift 改變，例如 Shift+\ 的 `key` 是 `|`。
 - **組字中不觸發**：`event.isComposing` 或 `keyCode === 229` 時直接跳過，見 [editor-input.md](agents/editor-input.md)。
-- **只在真的處理了才呼叫 `preventDefault()`**，沒有對應動作的組合一律放行。例外是「今天」、Canvas 的「找卡片」、「切換到下一格」和「關閉這一格」：其他對話框開著時不執行，但照樣攔下來，才不會跳出瀏覽器的書籤視窗或尋找列。這類快速鍵用 `app/shell/leave-page.ts` 的 `leavePage`；要留住焦點的（切換、關閉窗格）用同一個檔案的 `underNoDialog`。
+- **只在真的處理了才呼叫 `preventDefault()`**，沒有對應動作的組合一律放行。例外是「今天」、Canvas 的「找卡片」、「切換到下一格」和「關閉這一格」：其他對話框開著時不執行，但照樣攔下來，才不會跳出瀏覽器的書籤視窗或尋找列。這類快速鍵用 `app/shell/leave-page.ts` 的 `leavePage`；切換窗格時焦點要跟過去，不能先離開輸入框，用同一個檔案的 `underNoDialog`。
 - **按住不放只執行一次**：全域快速鍵重複送出的 `keydown`（`event.repeat`）照樣攔下來，但不再執行。
 
 ## 作用範圍與單鍵

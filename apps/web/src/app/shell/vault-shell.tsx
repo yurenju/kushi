@@ -390,7 +390,7 @@ export const VaultShell = (props: {
       ? {
           nextPane: () => underNoDialog(goBy(1)),
           previousPane: () => underNoDialog(goBy(-1)),
-          closePane: () => underNoDialog(() => panes.close(pane.id)),
+          closePane: () => leavePage(() => panes.close(pane.id)),
         }
       : {}),
   });

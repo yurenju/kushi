@@ -16,6 +16,8 @@ export const selectionIn = (element: HTMLElement): SelectAgain | undefined => {
     return undefined;
   }
   const range = selection.getRangeAt(0).cloneRange();
+  // Firefox has moved it to where the mouse went down by the time `element` loses the focus.
+  if (!element.contains(range.commonAncestorContainer)) return undefined;
   const text = element.textContent;
   return () => {
     // Changed meanwhile, from another device say: the range may be anywhere.

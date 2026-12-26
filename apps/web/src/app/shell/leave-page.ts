@@ -13,9 +13,10 @@ export const underNoDialog = (go: () => void): void => {
 
 /**
  * Has a shortcut that leads to another page do `go`, as a click on its link
- * would, `underNoDialog`. A field being typed in is left first, so that a name half typed is renamed: taken
- * off the page with the focus in it, it would tell of nothing. The editor
- * keeps the focus, for when `go` leads to where it is already.
+ * would, or closes one, `underNoDialog`. A field being typed in is left
+ * first, so that a name half typed is renamed: taken off the page with the
+ * focus in it, it would tell of nothing. The editor keeps the focus, for
+ * when `go` leads to where it is already.
  */
 export const leavePage = (go: () => void): void =>
   underNoDialog(() => {

@@ -68,7 +68,7 @@ import { AddNote, CardPlace } from "./add-note.tsx";
 import { CanvasToolbar } from "./canvas-actions.tsx";
 import { useCanvasFocus } from "./canvas-focus.ts";
 import { useCanvasMenu } from "./canvas-menu.tsx";
-import { useSelectionActions } from "./selection-actions.ts";
+import { type OpensCard, useSelectionActions } from "./selection-actions.ts";
 import { CardBlocks, CardView, CardWritingContext, GroupNames, GroupView } from "./canvas-card.tsx";
 import { EdgesView } from "./canvas-edges.tsx";
 import {
@@ -244,8 +244,7 @@ export const CanvasPane = (props: {
   readonly session: CanvasSession;
   /** The view changed. */
   readonly onView: (view: View) => void;
-  /** How to open what a card shows; undefined where Kushi cannot. */
-  readonly opens: (card: Card) => (() => void) | undefined;
+  readonly opens: OpensCard;
   /** Opens the note, or the canvas, at `path`. */
   readonly openFile: (path: NotePath, beside?: boolean) => void;
 }) => {
@@ -495,6 +494,7 @@ export const CanvasPane = (props: {
 
   useDragIn({
     store,
+    element,
     enabled: canAdd(state),
     pointAt,
     cardFor: (path) => {

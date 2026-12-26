@@ -30,6 +30,9 @@ import type { CanvasStore } from "./canvas-store.ts";
 import type { CardWriting } from "./card-writing.ts";
 import { newId } from "./new-id.ts";
 
+/** How to open what a card shows, or with `beside` how to in a pane (窗格) on the right; undefined where Kushi cannot. */
+export type OpensCard = (card: Card, beside?: boolean) => (() => void) | undefined;
+
 export type SelectionActions = {
   /** What can be done now, the groups of the menu in order. */
   readonly actions: readonly (readonly CanvasAction[])[];
@@ -50,8 +53,7 @@ export const useSelectionActions = (options: {
   readonly store: CanvasStore;
   readonly writing: CardWriting;
   readonly focus: Pick<CanvasFocus, "focusOn" | "focusPane" | "goOverEdgesOf">;
-  /** How to open what a card shows; undefined where Kushi cannot. */
-  readonly opens: (card: Card) => (() => void) | undefined;
+  readonly opens: OpensCard;
   /** Opens what `card` shows, or has it written in. */
   readonly openCard: (card: Card) => void;
   /** Has the text of an edge or the name of a group written. */
@@ -123,7 +125,7 @@ export const useSelectionActions = (options: {
         ? "open"
         : undefined;
   return {
-    actions: actionsFor(state, main),
+    actions: actionsFor(state, main, card !== undefined && opens(card, true) !== undefined),
     choices: choicesFor(state),
     choose: ({ does }) => {
       const [only = ""] = store.state().selected;
@@ -149,6 +151,9 @@ export const useSelectionActions = (options: {
         case "open":
         case "write":
           if (card !== undefined) openCard(card);
+          return;
+        case "openBeside":
+          if (card !== undefined) opens(card, true)?.();
           return;
         case "remove":
           remove();

@@ -1,13 +1,19 @@
 /* Canvas (白板, Canvas in docs/design-system.md). */
 
-/* All of the main area under the top bar: the page itself does not scroll. */
+/* All of its pane under the top bar: the page itself does not scroll. */
 .canvas-page {
   position: relative;
-  block-size: calc(100dvh - var(--bar-height));
+  block-size: 100%;
+
+  /* There the window scrolls, and the pane is only at least as high as it. */
+  @media screen and (width < 720px) {
+    block-size: calc(100dvh - var(--bar-height));
+  }
 }
 
-/* The page is as high as the window: room below it, for a keyboard or the home bar, would scroll it. */
+/* The page is as high as the pane: room below it, for a keyboard or the home bar, would scroll it. */
 :root .app-main:has(> .canvas-page) {
+  min-block-size: 0;
   padding-block-end: 0;
 }
 

@@ -2,6 +2,7 @@ import {
   type ChangeEvent,
   type CompositionEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type Ref,
   useEffectEvent,
   useImperativeHandle,
@@ -17,7 +18,7 @@ import { t } from "../../lib/i18n/index.ts";
 import { tasksMessages } from "./tasks.messages.ts";
 
 /** The ID of the title in the row `rowId` (`rowIdOf`) in the document, for who puts the focus on it. */
-export const taskTitleId = (rowId: string): string => `task-title-${rowId}`;
+export const taskTitleId = (rowId: string): string => `${rowId}-title`;
 
 /** After the title of a task that has a description (說明): that it has. */
 export const DescriptionMark = (props: { readonly task: Task }) =>
@@ -46,7 +47,7 @@ export const TaskTitle = (props: {
   readonly editable: boolean;
   /** Whether a click goes to the task's main note. */
   readonly toMainNote: boolean;
-  readonly onOpen: () => void;
+  readonly onOpen: (event: MouseEvent) => void;
 }) => {
   const { task } = props;
   // The name is said in place of what is in the button, the mark too.

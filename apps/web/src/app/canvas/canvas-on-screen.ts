@@ -1,5 +1,5 @@
 /**
- * The canvas (白板) on screen now, for what reads it from outside: the
+ * The canvases (白板) on screen now, for what reads it from outside: the
  * snapshot, in tests and for agents under `pnpm dev`. The app itself never
  * reads it.
  */
@@ -41,6 +41,9 @@ export const showPane = (pane: PaneOnScreen): (() => void) => {
     void toAgents?.then((takeBack) => takeBack?.());
   };
 };
+
+/** Every canvas open, those hidden for want of room too. */
+export const panesOnScreen = (): readonly PaneOnScreen[] => shown;
 
 /** The one in the pane in use (正在用的窗格), or else the last to come. */
 export const paneOnScreen = (): PaneOnScreen | undefined =>

@@ -7,6 +7,14 @@
     "from": "Close this pane",
     "text": "關閉這一格"
   },
+  "pageMenu": {
+    "from": "Page menu",
+    "text": "這一頁的選單"
+  },
+  "canvasMenu": {
+    "from": "Canvas menu",
+    "text": "這個 Canvas 的選單"
+  },
   "width": {
     "from": "Pane width",
     "text": "窗格寬度"

@@ -18,6 +18,7 @@ import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
+import { solidPng } from "../editor/view/solid-png.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { keepCanvasPlace } from "./canvas/canvas-places.ts";
@@ -78,6 +79,20 @@ export const middleOfRect = ({ x, y, width, height }: Rect): Point => ({
 
 /** Where the middle of the card or the group `id` is in the window. */
 export const middleOf = (id: string): Point => middleOfRect(rectInClient(id));
+
+/** Pastes `images` where the focus is, as the browser tells of them. */
+export const paste = (...images: readonly File[]): ClipboardEvent => {
+  const clipboardData = new DataTransfer();
+  for (const image of images) clipboardData.items.add(image);
+  const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+  // Firefox takes no files from the constructor's.
+  Object.defineProperty(event, "clipboardData", { value: clipboardData });
+  (document.activeElement ?? document.body).dispatchEvent(event);
+  return event;
+};
+/** An image as the browser names one on the clipboard. */
+export const screenshot = (width = 800, height = 400) =>
+  new File([solidPng(width, height, [200, 120, 80])], "image.png", { type: "image/png" });
 
 /** Where cards are close together, in the first group of the big canvas. */
 export const AMONG_CARDS = { x: -20_500, y: -17_500 };

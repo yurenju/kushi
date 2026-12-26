@@ -21,8 +21,7 @@ export {
   use,
 } from "./layout.ts";
 export { parseLayout, UnreadableLayout, writeLayout } from "./layout-file.ts";
-export { heldBy, mayBeTwice, openIn, turnInto } from "./opening.ts";
-export { type ItemParams, type PaneItem, sameItem } from "./pane-item.ts";
+export { type ItemParams, mayBeTwice, type PaneItem, sameItem } from "./pane-item.ts";
 export {
   type Boundary,
   fits,

@@ -5,8 +5,7 @@ import { type Notices, useNotices } from "../notice/notices.ts";
 import { ChoiceDialog, MOST_LISTED } from "../shell/choice-dialog.tsx";
 import { Marked } from "../shell/marked.tsx";
 import { sayWithUndo } from "./say-with-undo.ts";
-import { taskCheckId } from "./task-check.tsx";
-import { boxesBeside, focusOnTasks } from "./task-focus.ts";
+import { besideRow, focusOnTasks, taskCheckId } from "./task-focus.ts";
 import { type TaskStore, useTasks, useTaskStore } from "./task-store.ts";
 import "../styles/tasks.css";
 import { t } from "../../lib/i18n/index.ts";
@@ -33,7 +32,7 @@ const moveTask = (
   const parentNow = () => store.getSnapshot().file.tasks.find((one) => one.id === id)?.parent;
   const before = parentNow();
   if (before === undefined || before === parent) return;
-  const beside = rowId === undefined ? [] : boxesBeside(rowId);
+  const beside = rowId === undefined ? [] : besideRow(rowId);
   /** Its box, if its row is still there, or else the nearest one. */
   const focusAfter = () => {
     if (rowId === undefined) return;

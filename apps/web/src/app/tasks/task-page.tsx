@@ -1,7 +1,7 @@
-import { useNavigate, useRouteContext } from "@tanstack/react-router";
+import { useRouteContext } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { groupTasks, type Task } from "@kushi/core/core/tasks/index.ts";
-import { usePaneItem } from "../panes/panes.tsx";
+import { useOpening, usePaneItem } from "../panes/panes.tsx";
 import { useHeadingFocus } from "../shell/page-focus.ts";
 import { FinishedTasks } from "./finished-tasks.tsx";
 import { NewTask } from "./new-task.tsx";
@@ -42,7 +42,7 @@ export const TaskPage = () => {
     },
   };
   const { file, off } = useTasks();
-  const navigate = useNavigate();
+  const opening = useOpening();
   const isRead = off?._tag !== "NotRead";
   const openWanted = useEffectEvent((id: string) => {
     const task = file.tasks.find((one) => one.id === id && !one.deleted);
@@ -50,9 +50,10 @@ export const TaskPage = () => {
   });
   useEffect(() => {
     if (wanted === undefined || !isRead) return;
-    // Out of the address first, for coming back to the page not to open it again.
-    void navigate({ to: "/tasks", replace: true, state: true }).then(() => openWanted(wanted));
-  }, [wanted, isRead, navigate]);
+    // Only once: not again for who comes back to the page, nor in a pane split off it.
+    opening.turnInto({ kind: "tasks" });
+    queueMicrotask(() => openWanted(wanted));
+  }, [wanted, isRead, opening]);
   return (
     <div className="task-page">
       <h1 ref={heading}>{t(tasksMessages.title)}</h1>

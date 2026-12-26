@@ -4,7 +4,7 @@
  * files go there one by one. No link to them is rewritten: they work again
  * once the files are put back.
  */
-import { panesOf, shownIn, turnInto, type PaneItem } from "@kushi/core/core/panes/index.ts";
+import { panesOf, show, shownIn, type PaneItem } from "@kushi/core/core/panes/index.ts";
 import { dayOfDailyNote } from "@kushi/core/core/daily-notes/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import { focusIsOnRow } from "./focus-stays.ts";
@@ -322,7 +322,7 @@ export const useDeleteEntry = (): ((
     panes.change(
       (layout) =>
         panesOf(layout).reduce(
-          (last, pane) => (fileOf(shownIn(pane)) === file ? turnInto(last, pane.id, item) : last),
+          (last, pane) => (fileOf(shownIn(pane)) === file ? show(last, pane.id, item) : last),
           layout,
         ),
       { focusStays: focusIsOnRow() },

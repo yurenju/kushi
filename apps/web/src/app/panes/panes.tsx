@@ -23,8 +23,8 @@ import {
   type PaneItem,
   type PaneLayout,
   panesOf,
+  show,
   shownIn,
-  turnInto,
 } from "@kushi/core/core/panes/index.ts";
 import { type Day, isDay } from "@kushi/core/core/tasks/index.ts";
 import { type NotePath, parseNotePath } from "@kushi/core/core/vault/index.ts";
@@ -123,6 +123,9 @@ export const PaneProvider = PaneContext.Provider;
 export const usePaneItem = (): PaneItem =>
   shownIn(useContext(PaneContext) ?? panic("not in a pane"));
 
+/** Which pane this is in. */
+export const usePaneId = (): NodeId => (useContext(PaneContext) ?? panic("not in a pane")).id;
+
 /** Whether the pane this is in is the one in use (正在用的窗格); renders again as that changes. */
 export const usePaneInUse = (): boolean => {
   const id = useContext(PaneContext)?.id;
@@ -145,7 +148,7 @@ export const useMayTakeFocus = (): (() => boolean) => {
 
 /** Opens things, for who is in a pane there, and elsewhere in the one in use. */
 export type Opening = {
-  /** In place of what the pane shows; or where it is open already. */
+  /** In place of what the pane shows, whether or not another pane shows it too. */
   readonly open: (item: PaneItem) => void;
   /** In a pane of its own on the right; without room for one a notice says so. */
   readonly openBeside: (item: PaneItem) => void;
@@ -178,11 +181,11 @@ export const useOpening = (): Opening => {
         if (!hasRoom) sayNoRoom();
         return hasRoom;
       },
-      turnInto: (item) => panes.change((layout) => turnInto(layout, here(layout), item)),
+      turnInto: (item) => panes.change((layout) => show(layout, here(layout), item)),
       leave: () => {
         const layout = panes.now();
         if (here(layout) === inUse(layout).id) panes.open({ kind: "start" }, id);
-        else panes.change((last) => turnInto(last, here(last), { kind: "start" }));
+        else panes.change((last) => show(last, here(last), { kind: "start" }));
       },
     };
   }, [panes, notices, id]);

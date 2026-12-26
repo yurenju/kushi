@@ -18,6 +18,7 @@ import {
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
 import { isCompositionEvent } from "../../editor/view/index.ts";
+import { dragsFile } from "../canvas/drags-file.ts";
 import { onlyAway } from "../shell/box-dialog.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
@@ -50,6 +51,15 @@ const selectIn = (element: HTMLElement, all: boolean) => {
   const selection = getSelection();
   selection?.removeAllRanges();
   selection?.addRange(range);
+};
+
+/** Puts the caret in `element` where a click at `x`, `y` in the window would, or at the end of its text. */
+const placeCaretIn = (element: HTMLElement, x: number, y: number) => {
+  const at =
+    "caretPositionFromPoint" in document ? document.caretPositionFromPoint(x, y) : undefined;
+  if (at !== null && at !== undefined && element.contains(at.offsetNode)) {
+    getSelection()?.collapse(at.offsetNode, at.offset);
+  } else selectIn(element, false);
 };
 
 /**
@@ -206,8 +216,14 @@ export const NoteName = (props: {
             suppressContentEditableWarning
             spellCheck={false}
             translate="no"
-            onClick={() => {
+            {...dragsFile(path)}
+            onClick={({ clientX, clientY }) => {
               if (off !== undefined) showRenamingOff(notices, off);
+              else if (field.current !== null && field.current !== document.activeElement) {
+                // The press did not focus it, as a drag onto a canvas could have come of it (drag-in.ts).
+                field.current.focus();
+                placeCaretIn(field.current, clientX, clientY);
+              }
             }}
             onInput={(event) => setTyped(event.currentTarget.textContent)}
             onKeyDown={(event) => {

@@ -13,7 +13,7 @@ import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { deleteTask } from "./delete-task.ts";
 import { EditTaskSheet } from "./edit-task-sheet.tsx";
 import { useFoldedTasks } from "./folded-tasks.ts";
-import { rowIdOf } from "./task-focus.ts";
+import { rowIdOf, useTaskPlace } from "./task-focus.ts";
 import { useMoveTask } from "./move-task.tsx";
 import { useFolderStates } from "./linked-folders.ts";
 import { useStatusQuestion } from "./status-question.tsx";
@@ -46,6 +46,7 @@ export const useTaskList = (
   /** What is open over the page: the question (`useStatusQuestion`), the choice of what a task goes under (`useMoveTask`) or is linked to (`useLinkFolder`), or in the phone layout the sheet of the task being edited; to be put after the rows. */
   readonly over: ReactNode;
 } => {
+  const place = useTaskPlace();
   const store = useTaskStore();
   const tasks = useTasks();
   const notices = useNotices();
@@ -60,8 +61,8 @@ export const useTaskList = (
   const { move, choice } = useMoveTask();
   const { link, unlink, moveIn, openMainNote, sayBeingLinked, dialogs } = useLinkFolder();
   const stateOf = useFolderStates();
-  const { inPlace, setStatus } = useTaskStatus(store, tasks, ask);
-  const { editing, listed, task: edited } = useTaskEditing(store, tasks, today);
+  const { inPlace, setStatus } = useTaskStatus(store, tasks, ask, place);
+  const { editing, listed, task: edited } = useTaskEditing(store, tasks, today, place);
   const subtasks = useMemo(() => subtasksIn(listed.file), [listed.file]);
   const folded = useFoldedTasks();
   /** `editing.start`, those above a subtask in the row of another shown: folded, they would hide it. */
@@ -81,27 +82,28 @@ export const useTaskList = (
   };
   const onDelete = (task: Task, within?: string) => {
     const now = finished(task, within);
-    if (now !== undefined) deleteTask(store, notices, now, rowIdOf(task.id, within));
+    if (now !== undefined) deleteTask(store, notices, now, rowIdOf(place, task.id, within));
   };
   const onMove = (task: Task, within?: string) => {
     const now = finished(task, within);
-    if (now !== undefined) move({ ...now, rowId: rowIdOf(task.id, within) });
+    if (now !== undefined) move({ ...now, rowId: rowIdOf(place, task.id, within) });
   };
   const onLink: TaskListProps["folders"]["onLink"] = (task, within, folder) => {
     if (sayBeingLinked(task)) return;
     const now = finished(task, within);
-    if (now !== undefined) link(now, rowIdOf(task.id, within), folder);
+    if (now !== undefined) link(now, rowIdOf(place, task.id, within), folder);
   };
   const onUnlink = (task: Task, within?: string) => {
     const now = finished(task, within);
     if (now !== undefined) unlink(now);
   };
-  const onOpen = (mainNote: NotePath) => {
+  const onOpen = (mainNote: NotePath, beside?: boolean) => {
     // Not kept, what is typed in an open row would go with the page.
-    if (editing.keepTyped()) openMainNote(mainNote);
+    if (editing.keepTyped()) openMainNote(mainNote, beside);
   };
   const folders = { stateOf, onOpen, onLink, onUnlink };
   const rows: Omit<TaskListProps, "onGoTo"> = {
+    place,
     today: listed.today,
     editing: { ...editing, start },
     onDelete,

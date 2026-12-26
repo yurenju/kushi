@@ -29,6 +29,7 @@ import {
   type SyncToFolderFailed,
 } from "../../adapters/remote-vault.ts";
 import type { AsyncResult } from "@kushi/core/lib/result/index.ts";
+import { createOpenCanvases, OpenCanvasesContext } from "../canvas/open-canvases.ts";
 import { NoticeArea } from "../notice/notice-area.tsx";
 import { useNotices } from "../notice/notices.ts";
 import { QuickAdd } from "../tasks/quick-add.tsx";
@@ -53,6 +54,7 @@ import { DeleteFileDialog } from "../vault/delete-file-dialog.tsx";
 import { useMayBeThere } from "../vault/may-be-there.ts";
 import { MoveEntryDialog } from "../vault/move-dialog.tsx";
 import { useNewCanvas, useNewNote } from "../vault/new-note.ts";
+import { RenameDialog } from "../vault/rename-dialog.tsx";
 import { NoteList } from "../vault/note-list.tsx";
 import { renamingOff, useRemoteStatus } from "../vault/remote-status.ts";
 import { useSaving } from "../vault/saving-context.ts";
@@ -208,9 +210,11 @@ export const VaultShell = (props: {
     if (onListPage) reveal();
     return notWriting ? reveal : undefined;
   }, [onListPage, notWriting, reveal]);
-  /** The note 搬移到… is open for, from ⋯ or the command palette. */
+  /** The canvas 改名 is open for: it has no name on its page to edit. */
+  const [renaming, setRenaming] = useState<NotePath | undefined>(undefined);
+  /** The note, or the canvas, 搬移到… is open for, from ⋯ or the command palette. */
   const [movingNote, setMovingNote] = useState<NotePath | undefined>(undefined);
-  /** The note 刪除 asks about, from ⋯ or the command palette. */
+  /** The note, or the canvas, 刪除 asks about, from ⋯ or the command palette. */
   const [deletingNote, setDeletingNote] = useState<NotePath | undefined>(undefined);
   const mayBeThere = useMayBeThere();
   /** The choice 停止同步 waits to be confirmed for; undefined while it is not asked. */
@@ -300,6 +304,7 @@ export const VaultShell = (props: {
   }, [props.applying, ready]);
   // The shell is made again for each vault, so an import belongs to the vault it runs in.
   const [importRun] = useState(createImportRun);
+  const [openCanvases] = useState(createOpenCanvases);
   useConfirmLeavingWhileImporting(importRun);
   /** 改名, 搬移到… and 刪除 for `open`, the first two off with why while renaming is. */
   const noteActions = (open: NotePath): CommandActions => {
@@ -310,7 +315,9 @@ export const VaultShell = (props: {
       return { renameNote: { off: why }, moveNote: { off: why }, ...deleting };
     }
     return {
-      renameNote: () => openNotes.editName(open),
+      renameNote: isCanvas(open)
+        ? () => leavePage(() => setRenaming(open))
+        : () => openNotes.editName(open),
       moveNote: () => setMovingNote(open),
       ...deleting,
     };
@@ -388,7 +395,7 @@ export const VaultShell = (props: {
   /** What each command does for what `pane` shows. */
   const actionsIn = (pane: Pane): CommandActions => {
     const shown = fileOf(shownIn(pane));
-    const open = shown !== undefined && isNote(shown) ? shown : undefined;
+    const open = shown !== undefined && (isNote(shown) || isCanvas(shown)) ? shown : undefined;
     // 變成任務或改期…, while the caret is on a checkbox of the note open.
     const lineTask =
       open === undefined ? undefined : openNotes.get(open)?.inPane(pane.id)?.chooseTask();
@@ -485,166 +492,171 @@ export const VaultShell = (props: {
   );
   return (
     <VaultContext value={props.vault}>
-      <ImportRunContext value={importRun}>
-        <ShownSyncProvider remote={remote} clock={clock}>
-          <SidebarWidthShell
-            className="app-shell"
-            data-sidebar={sidebarOpen ? "open" : "closed"}
-            data-page={phone ? (onListPage ? "list" : phonePage.kind) : undefined}
-            // How the sync stands at once, which the top bar waits to show: for tests, and for looking at the page.
-            data-sync={remote === undefined ? undefined : syncStateOf(remote)._tag}
-          >
-            {onListPage && (
-              <ListTopBar
-                actions={actions}
-                filterFolder={filterFolder}
-                onSearch={openSwitcher}
-                syncStatus={syncStatus("dot")}
-              />
-            )}
-            {/* ☰ belongs to the sidebar while that is open, and to the top bar otherwise. It is one
+      <OpenCanvasesContext value={openCanvases}>
+        <ImportRunContext value={importRun}>
+          <ShownSyncProvider remote={remote} clock={clock}>
+            <SidebarWidthShell
+              className="app-shell"
+              data-sidebar={sidebarOpen ? "open" : "closed"}
+              data-page={phone ? (onListPage ? "list" : phonePage.kind) : undefined}
+              // How the sync stands at once, which the top bar waits to show: for tests, and for looking at the page.
+              data-sync={remote === undefined ? undefined : syncStateOf(remote)._tag}
+            >
+              {onListPage && (
+                <ListTopBar
+                  actions={actions}
+                  filterFolder={filterFolder}
+                  onSearch={openSwitcher}
+                  syncStatus={syncStatus("dot")}
+                />
+              )}
+              {/* ☰ belongs to the sidebar while that is open, and to the top bar otherwise. It is one
               button outside both, so it keeps its place and the focus, and is the first Tab stop. */}
-            {!phone && (
-              <button
-                type="button"
-                className="top-bar-button sidebar-toggle"
-                aria-label={t(sidebarMessages.label)}
-                aria-expanded={sidebarOpen}
-                data-immersed={immersed && !sidebarOpen}
-                onClick={toggleSidebar}
-                onFocus={reveal}
-              >
-                <SidebarIcon />
-              </button>
-            )}
-            {/* ⋯ and the sync status keep their places in both layouts, and so their open menus' focus. */}
-            <PanesArea area={mainArea} covered={onListPage} views={views} />
-            {/* Right after the panes, for Tab to go from what a notice is about to the notice. */}
-            <NoticeArea notices={notices} immersed={immersed} />
-            <DropImport>
-              {/* Not an <aside>: in the phone layout it is the page itself. */}
-              <div
-                ref={listPage}
-                role={phone ? "main" : "complementary"}
-                className={phone ? "phone-page list-page" : "sidebar"}
-                hidden={!phone && !sidebarOpen}
-              >
-                {phone && <h1 className="visually-hidden">{t(noteListMessages.label)}</h1>}
-                {!phone && (
-                  <div className="sidebar-head">
-                    <div className="sidebar-title">
-                      <VaultMenu vaultName={props.vault.name} actions={actions} />
+              {!phone && (
+                <button
+                  type="button"
+                  className="top-bar-button sidebar-toggle"
+                  aria-label={t(sidebarMessages.label)}
+                  aria-expanded={sidebarOpen}
+                  data-immersed={immersed && !sidebarOpen}
+                  onClick={toggleSidebar}
+                  onFocus={reveal}
+                >
+                  <SidebarIcon />
+                </button>
+              )}
+              {/* ⋯ and the sync status keep their places in both layouts, and so their open menus' focus. */}
+              <PanesArea area={mainArea} covered={onListPage} views={views} />
+              {/* Right after the panes, for Tab to go from what a notice is about to the notice. */}
+              <NoticeArea notices={notices} immersed={immersed} />
+              <DropImport>
+                {/* Not an <aside>: in the phone layout it is the page itself. */}
+                <div
+                  ref={listPage}
+                  role={phone ? "main" : "complementary"}
+                  className={phone ? "phone-page list-page" : "sidebar"}
+                  hidden={!phone && !sidebarOpen}
+                >
+                  {phone && <h1 className="visually-hidden">{t(noteListMessages.label)}</h1>}
+                  {!phone && (
+                    <div className="sidebar-head">
+                      <div className="sidebar-title">
+                        <VaultMenu vaultName={props.vault.name} actions={actions} />
+                      </div>
+                      <SearchEntry onOpen={openSwitcher} />
+                      <TodayEntry clock={clock} />
+                      <TasksEntry />
+                      {sidebarView === "folders" && (
+                        <RecentlyModifiedEntry
+                          ref={switchView}
+                          onBack={() => showInSidebar("notes")}
+                        />
+                      )}
                     </div>
-                    <SearchEntry onOpen={openSwitcher} />
-                    <TodayEntry clock={clock} />
-                    <TasksEntry />
-                    {sidebarView === "folders" && (
-                      <RecentlyModifiedEntry
-                        ref={switchView}
-                        onBack={() => showInSidebar("notes")}
+                  )}
+                  {!showsList ? (
+                    <div className="sidebar-body">
+                      <FileTree
+                        ref={fileTree}
+                        folders={expandedFolders}
+                        reveal={folder}
+                        onMoved={followMove}
                       />
-                    )}
-                  </div>
-                )}
-                {!showsList ? (
-                  <div className="sidebar-body">
-                    <FileTree
-                      ref={fileTree}
-                      folders={expandedFolders}
-                      reveal={folder}
-                      onMoved={followMove}
+                    </div>
+                  ) : (
+                    <NoteList
+                      filterFolder={filterFolder}
+                      onFilter={choose}
+                      leftPlace={phone ? leftPlace : undefined}
                     />
-                  </div>
-                ) : (
-                  <NoteList
-                    filterFolder={filterFolder}
-                    onFilter={choose}
-                    leftPlace={phone ? leftPlace : undefined}
-                  />
-                )}
-                {phone ? (
-                  <NewNoteButton onNewNote={newNote} />
-                ) : (
-                  <div className="sidebar-foot">
-                    <NewNoteEntry onNewNote={newNote} />
-                    {sidebarView === "notes" && (
-                      <BrowseFoldersEntry
-                        ref={switchView}
-                        onBrowse={() => showInSidebar("folders")}
-                      />
-                    )}
-                  </div>
-                )}
-              </div>
-            </DropImport>
-            {!phone && sidebarOpen && <SidebarEdge />}
-          </SidebarWidthShell>
-        </ShownSyncProvider>
-        <QuickSwitcher
-          opening={switching}
-          commands={actions}
-          onClose={() => setSwitching(undefined)}
-        />
-        {addingTask && <QuickAdd clock={clock} onClose={() => setAddingTask(false)} />}
-        {/* The dialog gives the focus back to where 搬移到… started: ⋯, or the editor. */}
-        <MoveEntryDialog moving={movingNote} onEnd={() => setMovingNote(undefined)} />
-        {deletingNote !== undefined && (
-          <DeleteFileDialog path={deletingNote} onEnd={() => setDeletingNote(undefined)} />
-        )}
-        {remote !== undefined && settingOfflineAccess && (
-          <OfflineAccessDialog
-            vaultName={props.vault.name}
-            current={remote.offlineAccess}
-            canSyncToFolder={remote.syncToFolder !== undefined}
-            onApply={applyOfflineAccess}
-            onClose={() => setSettingOfflineAccess(false)}
+                  )}
+                  {phone ? (
+                    <NewNoteButton onNewNote={newNote} />
+                  ) : (
+                    <div className="sidebar-foot">
+                      <NewNoteEntry onNewNote={newNote} />
+                      {sidebarView === "notes" && (
+                        <BrowseFoldersEntry
+                          ref={switchView}
+                          onBrowse={() => showInSidebar("folders")}
+                        />
+                      )}
+                    </div>
+                  )}
+                </div>
+              </DropImport>
+              {!phone && sidebarOpen && <SidebarEdge />}
+            </SidebarWidthShell>
+          </ShownSyncProvider>
+          <QuickSwitcher
+            opening={switching}
+            commands={actions}
+            onClose={() => setSwitching(undefined)}
           />
-        )}
-        {markingProblem &&
-          (remote === undefined ? (
-            <MarkProblemInFileDialog
-              onDownload={(words) => void downloadDiagnostics(words)}
-              onClose={() => setMarkingProblem(false)}
+          {addingTask && <QuickAdd clock={clock} onClose={() => setAddingTask(false)} />}
+          {/* The dialog gives the focus back to where 搬移到… started: ⋯, or the editor. */}
+          <MoveEntryDialog moving={movingNote} onEnd={() => setMovingNote(undefined)} />
+          {renaming !== undefined && (
+            <RenameDialog path={renaming} onEnd={() => setRenaming(undefined)} />
+          )}
+          {deletingNote !== undefined && (
+            <DeleteFileDialog path={deletingNote} onEnd={() => setDeletingNote(undefined)} />
+          )}
+          {remote !== undefined && settingOfflineAccess && (
+            <OfflineAccessDialog
+              vaultName={props.vault.name}
+              current={remote.offlineAccess}
+              canSyncToFolder={remote.syncToFolder !== undefined}
+              onApply={applyOfflineAccess}
+              onClose={() => setSettingOfflineAccess(false)}
             />
-          ) : (
-            <MarkProblemDialog
-              offline={!remote.online}
-              onMark={diagnostics.mark}
-              onClose={() => setMarkingProblem(false)}
+          )}
+          {markingProblem &&
+            (remote === undefined ? (
+              <MarkProblemInFileDialog
+                onDownload={(words) => void downloadDiagnostics(words)}
+                onClose={() => setMarkingProblem(false)}
+              />
+            ) : (
+              <MarkProblemDialog
+                offline={!remote.online}
+                onMark={diagnostics.mark}
+                onClose={() => setMarkingProblem(false)}
+              />
+            ))}
+          {versionOpen && <VersionView onClose={() => setVersionOpen(false)} />}
+          {remote !== undefined && stopping !== undefined && (
+            <StopSyncDialog
+              folder={remote.localFolder ?? props.vault.name}
+              vaultName={props.vault.name}
+              next={offlineAccessLabel(stopping)}
+              unsent={remote.online ? 0 : remote.pending}
+              onStop={() => stopSync(stopping)}
+              onClose={() => setStopping(undefined)}
             />
-          ))}
-        {versionOpen && <VersionView onClose={() => setVersionOpen(false)} />}
-        {remote !== undefined && stopping !== undefined && (
-          <StopSyncDialog
-            folder={remote.localFolder ?? props.vault.name}
-            vaultName={props.vault.name}
-            next={offlineAccessLabel(stopping)}
-            unsent={remote.online ? 0 : remote.pending}
-            onStop={() => stopSync(stopping)}
-            onClose={() => setStopping(undefined)}
-          />
-        )}
-        {nonEmpty !== undefined && (
-          <LocalCopyFolderDialog
-            picked={nonEmpty.picked}
-            vaultName={props.vault.name}
-            onUpload={() => {
-              setNonEmpty(undefined);
-              void nonEmpty.upload?.().then((uploaded) =>
-                match(uploaded, {
-                  Ok: ({ value }) => onSwitch?.(value),
-                  Err: folderFailed,
-                }),
-              );
-            }}
-            onPickOther={() => {
-              setNonEmpty(undefined);
-              if (remote?.syncToFolder !== undefined) pickFolder(remote.syncToFolder);
-            }}
-            onClose={() => setNonEmpty(undefined)}
-          />
-        )}
-      </ImportRunContext>
+          )}
+          {nonEmpty !== undefined && (
+            <LocalCopyFolderDialog
+              picked={nonEmpty.picked}
+              vaultName={props.vault.name}
+              onUpload={() => {
+                setNonEmpty(undefined);
+                void nonEmpty.upload?.().then((uploaded) =>
+                  match(uploaded, {
+                    Ok: ({ value }) => onSwitch?.(value),
+                    Err: folderFailed,
+                  }),
+                );
+              }}
+              onPickOther={() => {
+                setNonEmpty(undefined);
+                if (remote?.syncToFolder !== undefined) pickFolder(remote.syncToFolder);
+              }}
+              onClose={() => setNonEmpty(undefined)}
+            />
+          )}
+        </ImportRunContext>
+      </OpenCanvasesContext>
     </VaultContext>
   );
 };

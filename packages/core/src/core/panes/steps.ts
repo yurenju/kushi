@@ -5,8 +5,7 @@
  * from the steps kept here; entries from before the page was loaded again
  * have none, and open what their address names.
  */
-import { type NodeId, inUse, paneAt, type PaneLayout, shownIn } from "./layout.ts";
-import { openIn } from "./opening.ts";
+import { type NodeId, inUse, open, paneAt, type PaneLayout, shownIn } from "./layout.ts";
 import type { PaneItem } from "./pane-item.ts";
 
 /** What an entry opened: `after` in place of `before`. */
@@ -50,7 +49,7 @@ export const pushed = (steps: Steps, index: number): Steps => ({
 /** Opens `item` in the pane `id`, or in the one in use when that is gone. */
 const openAt = (layout: PaneLayout, id: NodeId | undefined, item: PaneItem): PaneLayout => {
   const pane = id === undefined ? undefined : paneAt(layout, id);
-  return openIn(layout, (pane ?? inUse(layout)).id, item);
+  return open(layout, (pane ?? inUse(layout)).id, item);
 };
 
 /** Goes the steps between, the panes in them as they were before each, or after. */
@@ -64,7 +63,7 @@ const goTo = (from: Steps, entry: Entry): PaneLayout => {
   const last = known.pop();
   const layout = known.reduce((so, step) => {
     if (step === undefined || paneAt(so, step.pane) === undefined) return so;
-    return openIn(so, step.pane, back ? step.before : step.after);
+    return open(so, step.pane, back ? step.before : step.after);
   }, from.layout);
   if (last === undefined) return openAt(layout, entry.pane, entry.item);
   // The address is of that pane: what is there now, renamed since say, is what it names.

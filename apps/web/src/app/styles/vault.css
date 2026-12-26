@@ -522,6 +522,30 @@
   margin-block-end: 0;
 }
 
+/* 改名 of a canvas (vault/rename-dialog.tsx): one box, and under it what is wrong with the name. */
+.rename-form {
+  .rename-problem {
+    margin: var(--space-1) 0 0;
+    font: var(--ui-section);
+    color: var(--danger);
+  }
+
+  .bottom-sheet & {
+    /* The box has the focus from the start, and its ring is around it. */
+    padding: var(--space-1) var(--space-4) 0;
+
+    & > :is(.button, .text-field) {
+      inline-size: 100%;
+      min-block-size: var(--touch-target);
+      font: var(--ui-touch);
+    }
+
+    & > .button {
+      margin-block-start: var(--space-3);
+    }
+  }
+}
+
 .note-name-problem {
   margin: var(--space-1) 0 var(--paragraph-gap);
   font: var(--ui-section);

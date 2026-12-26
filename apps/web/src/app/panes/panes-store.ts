@@ -9,7 +9,6 @@ import {
   close,
   type Entry,
   fits,
-  heldBy,
   hiddenPanes,
   inUse,
   type Line,
@@ -27,7 +26,6 @@ import {
   splitIn,
   startAt,
   type Steps,
-  use,
 } from "@kushi/core/core/panes/index.ts";
 import { pageIndexOf } from "../shell/back-closes.ts";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
@@ -76,14 +74,12 @@ export type Panes = {
   readonly mayTakeFocus: (id: NodeId) => boolean;
   /**
    * Opens `item` in the pane `from`, the one in use when left out or gone,
-   * as an entry of the history. Shown by another pane already, that one is
-   * in use, and the history is as it was.
+   * as an entry of the history, whether or not another pane shows it too.
    */
   readonly open: (item: PaneItem, from?: NodeId) => void;
   /**
    * Opens `item` in a pane of its own on the right of `from`, which is no
-   * entry of the history; or as `open` does, where it is open already.
-   * False when there is no room, and nothing was opened.
+   * entry of the history. False when there is no room, and nothing was opened.
    */
   readonly openBeside: (item: PaneItem, from?: NodeId) => boolean;
   /** Whether there is room on the right of the pane `from` for one more. */
@@ -196,14 +192,9 @@ export const createPanes = (router: RegisteredRouter): PanesStore => {
     (from === undefined ? undefined : paneAt(steps.layout, from)?.id) ?? inUse(steps.layout).id;
 
   const open: Panes["open"] = (item, from) => {
-    const held = heldBy(steps.layout, item);
-    if (held !== undefined && held !== inUse(steps.layout) && sameItem(shownIn(held), item)) {
-      change((layout) => use(layout, held.id));
-      return;
-    }
     void router.navigate({
       ...addressOf(item),
-      state: entryState(held?.id ?? startOf(from)),
+      state: entryState(startOf(from)),
     });
   };
 
@@ -216,10 +207,6 @@ export const createPanes = (router: RegisteredRouter): PanesStore => {
     mayTakeFocus: (id) => inUse(steps.layout).id === id && steps.layout !== focusStaysIn,
     open,
     openBeside: (item, from) => {
-      if (heldBy(steps.layout, item) !== undefined) {
-        open(item, from);
-        return true;
-      }
       const next = besides(item, from);
       if (next === undefined) return false;
       change(() => next);

@@ -1,6 +1,7 @@
 import type { Task, TaskStatus } from "@kushi/core/core/tasks/index.ts";
 import type { Message } from "@kushi/core/lib/i18n/index.ts";
 import { t } from "../../lib/i18n/index.ts";
+import { taskCheckId } from "./task-focus.ts";
 import { tasksMessages } from "./tasks.messages.ts";
 
 /** What each status is called. */
@@ -9,9 +10,6 @@ export const STATUS_NAMES: Readonly<Record<TaskStatus, Message>> = {
   done: tasksMessages.doneStatus,
   cancelled: tasksMessages.cancelledStatus,
 };
-
-/** The ID of the box in the row `rowId` (`rowIdOf`) in the document, for who puts the focus on it. */
-export const taskCheckId = (rowId: string): string => `task-check-${rowId}`;
 
 /**
  * A task's box, with a check once it is done and a dash once it is cancelled,

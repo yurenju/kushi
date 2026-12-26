@@ -159,6 +159,16 @@ export type CanvasEvent =
       readonly canvas: Canvas;
       readonly document?: CanvasDocument | undefined;
     }
+  /**
+   * What another view of the same canvas came to, in another pane (窗格): its
+   * contents and the steps to undo are one with it. The view, what is
+   * selected and what goes on here stay this one's own.
+   */
+  | {
+      readonly type: "shared";
+      readonly canvas: Canvas;
+      readonly editing: CanvasEditing | undefined;
+    }
   /** Edits as one step, asked for by a button or a menu, or by what is typed; then `select` is selected, if given. */
   | {
       readonly type: "edit";

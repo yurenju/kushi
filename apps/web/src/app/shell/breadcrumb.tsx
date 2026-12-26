@@ -15,6 +15,7 @@ import {
 } from "@kushi/core/core/vault/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import { t } from "../../lib/i18n/index.ts";
+import { dragsFile } from "../canvas/drags-file.ts";
 import { ChevronDownIcon } from "../icons.tsx";
 import { settingsMessages } from "../settings/settings.messages.ts";
 import { usePaneScroll } from "../panes/pane-scroll.ts";
@@ -179,7 +180,9 @@ const PathToNote = (props: {
       ))}
       {!foldersOnly && (
         <li aria-current="page">
-          <span className="breadcrumb-name">{withoutNoteExtension(nameOf(path))}</span>
+          <span className="breadcrumb-name" {...dragsFile(path)}>
+            {withoutNoteExtension(nameOf(path))}
+          </span>
         </li>
       )}
     </ol>

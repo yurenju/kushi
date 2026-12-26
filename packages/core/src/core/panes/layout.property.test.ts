@@ -179,7 +179,7 @@ test("a pane is split in a window only when all of them fit then", () => {
   );
 });
 
-test("whatever is opened where, a file, a day and a page are each in one pane at most", () => {
+test("whatever is opened where, a note and a day are each in one pane at most", () => {
   const opening = fc.tuple(item, fc.nat(), fc.constantFrom("open", "beside", "turn"));
   fc.assert(
     fc.property(item, fc.array(opening, { maxLength: 30 }), (first, openings) => {
@@ -192,7 +192,7 @@ test("whatever is opened where, a file, a day and a page are each in one pane at
       }, onePane(first));
       const names = panesOf(layout)
         .map(shownIn)
-        .filter((shown) => shown.kind !== "start")
+        .filter(({ kind }) => kind === "file" || kind === "day")
         .map((shown) => ("path" in shown ? shown.path : shown.kind));
       expect(new Set(names).size).toBe(names.length);
     }),

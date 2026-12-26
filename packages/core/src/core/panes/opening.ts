@@ -35,7 +35,6 @@ const aloneAs = (item: PaneItem): string | undefined => {
     case "tasks":
     case "settings":
     case "activity":
-      return item.kind;
     case "folder":
     case "start":
     case "notFound":

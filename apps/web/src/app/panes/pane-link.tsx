@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { ComponentProps, MouseEvent } from "react";
-import { heldBy, inUse, type PaneItem, sameItem, shownIn } from "@kushi/core/core/panes/index.ts";
+import { inUse, type PaneItem, sameItem, shownIn } from "@kushi/core/core/panes/index.ts";
 import { isCommandShiftOnly } from "../../editor/view/index.ts";
 import { addressOf } from "./pane-address.ts";
 import { useOpening, usePanes } from "./panes.tsx";
@@ -26,9 +26,7 @@ export const PaneLink = (
     }
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     // Pressed where it is already, the router has it as any link to the page it is on.
-    const layout = panes.now();
-    const used = inUse(layout);
-    if (heldBy(layout, item) === used && sameItem(shownIn(used), item)) return;
+    if (sameItem(shownIn(inUse(panes.now())), item)) return;
     event.preventDefault();
     opening.open(item);
   };

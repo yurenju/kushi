@@ -4,14 +4,14 @@ import { type NodeId, type Pane, type PaneItem, shownIn } from "@kushi/core/core
 import { t } from "../../lib/i18n/index.ts";
 import { AddButton } from "../canvas/add-button.tsx";
 import { FindCardButton } from "../canvas/find-card.tsx";
-import { CloseIcon } from "../icons.tsx";
+import { CloseIcon, MoreIcon } from "../icons.tsx";
 import {
   type CommandActions,
   CommandActionsContext,
   OfferCommandsContext,
   runnable,
 } from "../shell/commands.ts";
-import { ItemsMenuButton } from "../shell/menu-button.tsx";
+import { ItemsMenuButton, MenuButton } from "../shell/menu-button.tsx";
 import { NoteMenu } from "../shell/note-menu.tsx";
 import { useTopBarLetsGo } from "../shell/page-focus.ts";
 import { PaneContent } from "./pane-content.tsx";
@@ -44,6 +44,20 @@ export const HiddenPanes = (props: {
     </ItemsMenuButton>
   );
 };
+
+/** ⋯ of a page that is no file: 向右分割; none where that is not there, in the phone layout. */
+const PageMenu = (props: { readonly actions: CommandActions }) =>
+  props.actions.splitRight !== undefined && (
+    <MenuButton
+      commands={[["splitRight"]]}
+      actions={props.actions}
+      className="top-bar-button"
+      label={t(panesMessages.pageMenu)}
+      sheetLabel={t(panesMessages.pageMenu)}
+    >
+      <MoreIcon />
+    </MenuButton>
+  );
 
 /**
  * A pane (窗格, AppShell in docs/design-system.md): its top bar, and under it
@@ -125,6 +139,9 @@ export const PaneView = (props: {
             <AddButton actions={actions} />
             {findCard !== undefined && <FindCardButton onFind={findCard} />}
             {file !== undefined && isNote(file) && <NoteMenu note={file} actions={actions} />}
+            {(item.kind === "tasks" || item.kind === "settings" || item.kind === "activity") && (
+              <PageMenu actions={actions} />
+            )}
             {props.onClose !== undefined && (
               <button
                 type="button"

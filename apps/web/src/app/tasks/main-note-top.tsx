@@ -11,6 +11,7 @@ import { FinishedDay } from "./finished-tasks.tsx";
 import { SubtaskList } from "./subtask-list.tsx";
 import { TaskCheck } from "./task-check.tsx";
 import { TaskDate } from "./task-date.tsx";
+import { rowIdOf } from "./task-focus.ts";
 import { TaskMenu } from "./task-menu.tsx";
 import { Opened, ParentsOf, type TaskListProps } from "./task-row.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
@@ -88,6 +89,7 @@ export const MainNoteTop = (props: MainNoteTopProps) => {
 const Head = (props: MainNoteTopProps & { readonly task: Task; readonly list: TaskListProps }) => {
   const { task, path, nameRef, list } = props;
   const { editing, folders } = list;
+  const rowId = rowIdOf(list.place, task.id, undefined);
   const { openNotes } = useSaving();
   const heading = useHeadingFocus<HTMLHeadingElement>();
   const head = useRef<HTMLElement>(null);
@@ -116,11 +118,11 @@ const Head = (props: MainNoteTopProps & { readonly task: Task; readonly list: Ta
 
   const above = list.subtasks.above(task);
   return (
-    <header ref={head} className="main-note-head" data-task-state={task.status}>
+    <header ref={head} id={rowId} className="main-note-head" data-task-state={task.status}>
       <div className="main-note-line">
         <TaskCheck
           task={task}
-          rowId={task.id}
+          rowId={rowId}
           onSetStatus={onSetStatus && ((status) => onSetStatus(task, status))}
         />
         <h1 ref={heading} className="note-name">
@@ -141,7 +143,7 @@ const Head = (props: MainNoteTopProps & { readonly task: Task; readonly list: Ta
           ) : editable ? (
             <button
               type="button"
-              id={taskTitleId(task.id)}
+              id={taskTitleId(rowId)}
               className="main-note-title"
               title={t(tasksMessages.editTitle)}
               onClick={edit}
@@ -168,7 +170,7 @@ const Head = (props: MainNoteTopProps & { readonly task: Task; readonly list: Ta
         {task.status === "open" ? (
           <TaskDate
             task={task}
-            rowId={task.id}
+            rowId={rowId}
             today={list.today}
             beforeChange={() => editing.finishFor(task, undefined)}
           />

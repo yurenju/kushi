@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   close,
   inUse,
+  mayBeTwice,
   onePane,
   open,
   openIn,
@@ -47,11 +48,17 @@ describe("openIn", () => {
     expect(inUse(layout).id).toBe(1);
   });
 
-  test("the task page open already is shown where it is, at the task asked for", () => {
+  test("the task page open already may be in one more pane, each with what it is shown with", () => {
     const at: PaneItem = { kind: "tasks", params: { open: "t1" } };
     const layout = openIn(sideBySide(tasks, file("b.md")), 2, at);
-    expect(shown(layout)).toEqual([at, file("b.md")]);
-    expect(inUse(layout).id).toBe(1);
+    expect(shown(layout)).toEqual([tasks, at]);
+    expect(inUse(layout).id).toBe(2);
+  });
+
+  test.each(["settings", "activity"] as const)("so may the %s page", (kind) => {
+    const layout = openIn(sideBySide({ kind }, file("b.md")), 2, { kind });
+    expect(shown(layout)).toEqual([{ kind }, { kind }]);
+    expect(mayBeTwice({ kind })).toBe(true);
   });
 
   test("several panes may have nothing chosen", () => {

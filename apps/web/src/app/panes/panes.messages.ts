@@ -11,6 +11,11 @@ export const panesMessages = defineMessages("panes", {
     about: "Button at the end of a pane’s top bar, an ✕: closes this pane, the note stays",
     en: "Close this pane",
   },
+  pageMenu: {
+    about:
+      "aria-label of the button ⋯ and its menu in the top bar over the tasks, the settings and the activity log",
+    en: "Page menu",
+  },
   width: {
     about: "What a screen reader calls the line between two panes, which is dragged to resize them",
     en: "Pane width",

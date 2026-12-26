@@ -7,6 +7,10 @@
     "from": "Close this pane",
     "text": "このペインを閉じる"
   },
+  "pageMenu": {
+    "from": "Page menu",
+    "text": "このページのメニュー"
+  },
   "width": {
     "from": "Pane width",
     "text": "ペインの幅"

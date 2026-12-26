@@ -1,4 +1,5 @@
 import { subtasksIn } from "@kushi/core/core/tasks/index.ts";
+import { isCommandShiftOnly } from "../../editor/view/index.ts";
 import { taskPageAt, useOpening } from "../panes/panes.tsx";
 import { TaskBoxIcon } from "../icons.tsx";
 import type { LinkedTask } from "./linked-tasks.ts";
@@ -26,16 +27,17 @@ export const LinkedTaskButton = (props: {
       : taskFoldersMessages.opensMainNote,
     { title, status: t(STATUS_NAMES[status]) },
   );
-  const open = () => {
+  const open = (beside: boolean) => {
+    const go = beside ? opening.openBeside : opening.open;
     if (mainNote !== undefined) {
-      opening.open({ kind: "file", path: mainNote });
+      go({ kind: "file", path: mainNote });
       return;
     }
     // A subtask is in the row of the topmost task above it.
     const { file } = store.getSnapshot();
     const task = file.tasks.find((one) => one.id === id);
     const top = task && subtasksIn(file).above(task)[0];
-    opening.open(taskPageAt(top?.id ?? id));
+    go(taskPageAt(top?.id ?? id));
   };
   return (
     <button
@@ -49,7 +51,7 @@ export const LinkedTaskButton = (props: {
       onClick={(event) => {
         // Not a click on the folder's row, which it is in.
         event.stopPropagation();
-        open();
+        open(isCommandShiftOnly(event));
       }}
     >
       <TaskBoxIcon status={status} />

@@ -45,7 +45,7 @@ export const EditTaskSheet = (
   },
 ) => {
   const { task, within, today, rows } = props;
-  const { editing, subtasks } = rows;
+  const { editing, subtasks, place } = rows;
   const store = useTaskStore();
   // The task it was opened from; the one edited may be any below that.
   const [topId] = useState(() =>
@@ -71,12 +71,12 @@ export const EditTaskSheet = (
   const focusOn = () => {
     if (typedIn === undefined) return content.current;
     if (typedIn === "title") return box.current;
-    if (typedIn === "newSubtask") return { focus: () => focusNewSubtask(task.id) };
+    if (typedIn === "newSubtask") return { focus: () => focusNewSubtask(place, task.id) };
     return { focus: () => description.current?.focusAtEnd() };
   };
   useLayoutEffect(() => {
-    opener.current = document.getElementById(taskTitleId(rowIdOf(topId, topWithin)));
-  }, [topId, topWithin]);
+    opener.current = document.getElementById(taskTitleId(rowIdOf(place, topId, topWithin)));
+  }, [place, topId, topWithin]);
 
   /** Ends it, where the sheet was opened from. */
   const end = () => editing.end(path[0] ?? task, true, topWithin);
@@ -94,7 +94,7 @@ export const EditTaskSheet = (
   const shown = useRef(task.id);
   const focusOnStep = useEffectEvent((last: string) => {
     // Up again: on the one it comes from, if that is still there.
-    const row = document.getElementById(taskTitleId(rowIdOf(last, task.id)));
+    const row = document.getElementById(taskTitleId(rowIdOf(place, last, task.id)));
     if (row === null) content.current?.scrollIntoView({ block: "start" });
     else row.scrollIntoView({ block: "nearest" });
     (row ?? content.current)?.focus({ preventScroll: true });

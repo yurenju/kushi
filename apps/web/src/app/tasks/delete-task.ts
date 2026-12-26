@@ -6,9 +6,8 @@ import {
   type TasksFile,
 } from "@kushi/core/core/tasks/index.ts";
 import type { Notices } from "../notice/notices.ts";
-import { taskCheckId } from "./task-check.tsx";
 import { sayWithUndo } from "./say-with-undo.ts";
-import { boxesBeside, focusOnTasks } from "./task-focus.ts";
+import { besideRow, focusOnTasks, taskCheckId } from "./task-focus.ts";
 import type { TaskStore } from "./task-store.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { commonMessages } from "../common.messages.ts";
@@ -145,7 +144,7 @@ export const deleteTask = (
   rowId: string,
 ): void => {
   // The row goes, and the focus in it.
-  const next = boxesBeside(rowId);
+  const next = besideRow(rowId);
   const removal = flushSync(() => removeTask(store, notices, id));
   if (removal === undefined) return;
   focusOnTasks(next);

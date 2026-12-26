@@ -13,7 +13,7 @@ import {
   type VaultEntry,
 } from "@kushi/core/core/vault/index.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
-import { readJsonSetting, writeSetting } from "../storage/local-settings.ts";
+import { readJsonSetting, writeOfVault } from "../storage/local-settings.ts";
 import { useCurrentEntry } from "../panes/panes.tsx";
 import { useVaultListing } from "./vault-listing.ts";
 
@@ -29,7 +29,7 @@ const loadExpandedFolders = (vaultName: string): ReadonlySet<string> => {
 };
 
 const storeExpandedFolders = (vaultName: string, folders: ReadonlySet<string>): void =>
-  writeSetting(storageKey(vaultName), JSON.stringify([...folders]));
+  writeOfVault(vaultName, storageKey(vaultName), JSON.stringify([...folders]));
 
 /** Whether `path` is listed anywhere in `entries`. */
 const isListed = (entries: readonly VaultEntry[], path: NotePath): boolean =>

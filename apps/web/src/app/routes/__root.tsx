@@ -25,7 +25,7 @@ import { PanesProvider } from "../panes/panes.tsx";
 import { createWindowLayouts, type WindowLayouts } from "../panes/window-layouts.ts";
 import { useBackCloses } from "../shell/back-closes.ts";
 import { inPhoneLayout, usePhoneLayout } from "../shell/phone-layout.ts";
-import { forgetInWindow } from "../storage/local-settings.ts";
+import { forgetInWindow, vaultOpened } from "../storage/local-settings.ts";
 import { useTouchSizes } from "../shell/touch-screen.ts";
 import { useVisibleArea } from "../shell/visible-area.ts";
 import { VaultShell } from "../shell/vault-shell.tsx";
@@ -129,6 +129,7 @@ const openVault = (
   applying?: OfflineAccess,
 ): OpenVault => {
   diagnostics.openVault(placeOf(vault));
+  vaultOpened(vault.name);
   const listing = createVaultListing(vault);
   const autosaves = createAutosaveGroup();
   const notices = createNotices(clock);
@@ -387,6 +388,8 @@ const Workspace = () => {
     await autosaves?.flush();
     if (autosaves?.pending() === true) return;
     await beforeSwitch?.();
+    // The same vault read from elsewhere begins with them, before the ones there go.
+    ready?.layouts.pause();
     setState(openVault(vault, { clock, thumbnailCache, diagnostics }, capabilities, applying));
     setGeneration((count) => count + 1);
   };
@@ -506,7 +509,11 @@ const Workspace = () => {
                           <MatchedRecordsContext value={state.matchedRecords}>
                             <VaultSettingsContext value={state.settings}>
                               <CapabilitiesContext value={state.capabilities}>
-                                <PanesProvider key={generation} layouts={state.layouts}>
+                                <PanesProvider
+                                  key={generation}
+                                  layouts={state.layouts}
+                                  clock={clock}
+                                >
                                   <VaultShell
                                     vault={state.vault}
                                     onSwitch={(adapter) =>

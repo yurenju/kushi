@@ -16,6 +16,18 @@ import { copyMark } from "./vault/file-names.ts";
 
 afterEach(unmountApps);
 
+test("a day with no note yet has ⋯ with 向右分割 too, and none on a phone", async () => {
+  await openAt("/day/2026-12-11");
+  const menu = () => page.getByRole("button", { name: "這一頁的選單" });
+  await expect.poll(shown).toEqual(["「2026-12-11」"]);
+  await userEvent.click(menu());
+  await userEvent.click(page.getByRole("menuitem", { name: "向右分割" }));
+  await expect.poll(shown).toEqual(["2026-12-11", "「2026-12-11」"]);
+  await showOnPhone();
+  await expect.poll(shown).toEqual(["「2026-12-11」"]);
+  expect(menu().elements()).toHaveLength(0);
+});
+
 const LONG = "a-very-long-folder-name-with-no-break/another-one-that-is-long/記錄.md";
 
 /** The app at `path`, on a vault on a server where a few things happened. */

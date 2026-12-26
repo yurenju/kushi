@@ -13,7 +13,7 @@ export const panesMessages = defineMessages("panes", {
   },
   pageMenu: {
     about:
-      "aria-label of the button ⋯ and its menu in the top bar over the tasks, the settings and the activity log",
+      "aria-label of the button ⋯ and its menu in the top bar over the tasks, the settings, the activity log, and a day with no note yet",
     en: "Page menu",
   },
   canvasMenu: {

@@ -8,7 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { unreachable } from "@kushi/core/lib/result/index.ts";
+import { panic, unreachable } from "@kushi/core/lib/result/index.ts";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import type { UnsyncedFile } from "@kushi/core/sync/index.ts";
 import type { ReadActivity } from "@kushi/core/sync/protocol.ts";
@@ -34,21 +34,6 @@ import { importingMessages } from "../vault/importing.messages.ts";
 import { entryMenuMessages } from "../vault/entry-menu.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 
-/**
- * The top bar's sync status (SyncStatus in docs/design-system.md): a dot
- * and a word left of ⋯, for a vault on a server, while there is something
- * worth knowing: nothing is shown while synced (`useShownSyncState`). A vault
- * on this computer (no `remote`) shows it only while an import runs. Quiet
- * states fade with the top bar; `warn` ones stay while immersed. Clicked, it opens the details,
- * in the phone layout as a Bottom Sheet.
- */
-export const SyncStatus = (props: SyncStatusProps) => {
-  const kept = useContext(ShownSyncContext);
-  const importing = useImportProgress();
-  const own = useShownSyncState(props.remote, importing, props.clock);
-  return <SyncStatusOf {...props} state={kept === undefined ? own : kept.state} />;
-};
-
 type SyncStatusProps = {
   readonly vaultName: string;
   /** The server the vault syncs with; undefined for a vault on this computer. */
@@ -59,8 +44,6 @@ type SyncStatusProps = {
   readonly onOpenFile?: (path: string) => void;
   /** The vault's activity log, which the details link to; absent where there is none. */
   readonly activity?: ActivityOf;
-  /** Tells how long a sync has gone on. */
-  readonly clock: Clock;
   /**
    * How a state with nothing wrong shows in the phone layout: only its dot,
    * the words for a screen reader (`dot`), or not at all (`hidden`), but for
@@ -70,7 +53,7 @@ type SyncStatusProps = {
   readonly quiet?: "dot" | "hidden";
 };
 
-/** The state shown, kept by `ShownSyncProvider`. */
+/** The state shown, kept by `ShownSyncProvider`; it has none when there is nothing to say of the vault at all. */
 const ShownSyncContext = createContext<{ readonly state: SyncState | undefined } | undefined>(
   undefined,
 );
@@ -80,19 +63,27 @@ const ShownSyncContext = createContext<{ readonly state: SyncState | undefined }
  * goes to another top bar, or comes back, says the same as before.
  */
 export const ShownSyncProvider = (
-  props: Pick<SyncStatusProps, "remote" | "clock"> & { readonly children: ReactNode },
+  props: Pick<SyncStatusProps, "remote"> & {
+    /** Tells how long a sync has gone on. */
+    readonly clock: Clock;
+    readonly children: ReactNode;
+  },
 ) => {
   const state = useShownSyncState(props.remote, useImportProgress(), props.clock);
   const shown = useMemo(() => ({ state }), [state]);
   return <ShownSyncContext value={shown}>{props.children}</ShownSyncContext>;
 };
 
-const SyncStatusOf = (
-  props: SyncStatusProps & {
-    /** Undefined when there is nothing to say of the vault at all. */
-    readonly state: SyncState | undefined;
-  },
-) => {
+/**
+ * The top bar's sync status (SyncStatus in docs/design-system.md): a dot
+ * and a word left of ⋯, for a vault on a server, while there is something
+ * worth knowing: nothing is shown while synced (`ShownSyncProvider`, which
+ * has to be around it). A vault
+ * on this computer (no `remote`) shows it only while an import runs. Quiet
+ * states fade with the top bar; `warn` ones stay while immersed. Clicked, it opens the details,
+ * in the phone layout as a Bottom Sheet.
+ */
+export const SyncStatus = (props: SyncStatusProps) => {
   const detailsId = useId();
   const { open, setOpen, close: closeDetails, popoverRef } = usePopover();
   const { inSheet, sheetOpen, button, sheetButtonProps, sheetProps } = useSheetButton();
@@ -105,7 +96,7 @@ const SyncStatusOf = (
     setOpen(opened);
   };
 
-  const { state } = props;
+  const { state } = useContext(ShownSyncContext) ?? panic("no ShownSyncProvider around this");
   if (state === undefined) return null;
   const tone = syncTone(state);
   const quiet =

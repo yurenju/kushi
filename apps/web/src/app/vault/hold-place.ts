@@ -42,3 +42,24 @@ export const holdPlace = (host: HTMLElement, show: () => void): (() => void) => 
   const timer = setTimeout(letGo, SETTLES_MS);
   return letGo;
 };
+
+/**
+ * Calls `then` once `host` is on screen, at once when it is, and before it is
+ * drawn when it comes later. Returns a function that calls it off, or stops
+ * what it began.
+ */
+export const onceOnScreen = (host: HTMLElement, then: () => () => void): (() => void) => {
+  if (host.checkVisibility()) return then();
+  let stop: (() => void) | undefined;
+  // It has no size while a pane around it is hidden.
+  const resized = new ResizeObserver(() => {
+    if (stop !== undefined || !host.checkVisibility()) return;
+    resized.disconnect();
+    stop = then();
+  });
+  resized.observe(host);
+  return () => {
+    resized.disconnect();
+    stop?.();
+  };
+};

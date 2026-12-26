@@ -70,20 +70,6 @@ export const inUse = (layout: PaneLayout): Pane => {
 export const shownIn = (pane: Pane): PaneItem =>
   pane.items[pane.shown] ?? panic("a pane shows what is not in it");
 
-/** How much of the whole `id` takes, in both directions together. */
-export const shareOf = (layout: PaneLayout, id: NodeId): number | undefined => {
-  const within = (node: LayoutNode): number | undefined => {
-    if (node.id === id) return 1;
-    if (node.kind === "pane") return undefined;
-    for (const part of node.parts) {
-      const share = within(part.node);
-      if (share !== undefined) return share * part.share;
-    }
-    return undefined;
-  };
-  return within(layout.root);
-};
-
 /** `parts` with shares that add up to 1. */
 export const wholeOf = (parts: readonly Part[]): readonly Part[] => {
   const total = parts.reduce((sum, part) => sum + part.share, 0);

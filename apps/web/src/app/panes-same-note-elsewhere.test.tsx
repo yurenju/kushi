@@ -3,7 +3,7 @@
 // (主筆記) of.
 import { act } from "react";
 import { afterEach, describe, expect, test } from "vitest";
-import { cdp, page, userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
 import { childPath } from "@kushi/core/core/vault/index.ts";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
@@ -19,6 +19,7 @@ import {
   panes,
   shown,
   splitRight,
+  forAWhile,
 } from "./panes-testing.ts";
 import {
   clickLineBox,
@@ -32,6 +33,7 @@ import { addressOf, renderApp, runInPalette, textsOf, unmountApps } from "./test
 import { DAY, diary, filesOf, hint, moveTheMouse, NOTE as DAILY, typeOn } from "./today-testing.ts";
 import { openWithPhone } from "./two-devices-testing.ts";
 import { copyMark } from "./vault/file-names.ts";
+import { commit, compose } from "./typing-testing.ts";
 
 afterEach(() => {
   unmountApps();
@@ -39,7 +41,6 @@ afterEach(() => {
 });
 
 const notices = () => textsOf(".notice");
-const forAWhile = () => new Promise((resolve) => setTimeout(resolve, 60));
 const undo = "{ControlOrMeta>}z{/ControlOrMeta}";
 /** What is drawn after the line `line` for its task in each pane. */
 const tagsOf = (line: number) =>
@@ -130,19 +131,13 @@ describe("with another device on the same vault", () => {
     async () => {
       const app = await openTwice("我想\n二");
       await clickAtEnd(1, 0);
-      const compose = (text: string) =>
-        cdp().send("Input.imeSetComposition", {
-          text,
-          selectionStart: text.length,
-          selectionEnd: text.length,
-        });
       await compose("ㄓㄨˋ");
       await app.writeThere("我想\n二\n三");
       await forAWhile();
       await compose("注音");
       expect(linesIn(1)).toEqual(["我想注音", "二"]);
       expect(linesIn(0)).toEqual(["我想", "二"]);
-      await cdp().send("Input.insertText", { text: "注音" });
+      await commit("注音");
       await app.save();
       // As with one pane: both changed it, so both are kept, and the word is in one of them, once.
       await expect.poll(app.filesOnServer).toHaveLength(2);

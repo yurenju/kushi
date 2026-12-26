@@ -12,7 +12,7 @@ import {
   parseNotePath,
 } from "@kushi/core/core/vault/index.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
-import { readSetting, writeSetting } from "../storage/local-settings.ts";
+import { readSetting, writeOfVault } from "../storage/local-settings.ts";
 import { useVaultListing } from "./vault-listing.ts";
 
 const storageKey = (vaultName: string) => `kushi-filter-folder:${vaultName}`;
@@ -75,7 +75,7 @@ export const useFilterFolder = (vaultName: string): FilterFolder => {
       checked: folders,
     });
   }
-  useEffect(() => writeSetting(storageKey(vaultName), chosen), [vaultName, chosen]);
+  useEffect(() => writeOfVault(vaultName, storageKey(vaultName), chosen), [vaultName, chosen]);
 
   return {
     filterFolder,

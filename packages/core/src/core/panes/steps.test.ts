@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import {
   arrive,
   close,
@@ -147,4 +147,34 @@ test("entries from before the page was loaded again open in the pane they name, 
   expect(inUse(back.layout).id).toBe(1);
   const gone = arrive(steps, { index: 2, item: file("a0"), pane: 9, follows: true });
   expect(panesOf(gone.layout).map(shownIn)).toEqual([file("a1"), file("a0")]);
+});
+
+describe("over a step from before the page was loaded again", () => {
+  // The first pane opened c, the second was used after it, and the page was loaded again.
+  const loaded = startAt(split(onePane(file("c")), 1, file("b"), "row"), 1);
+  const seen = ({ layout }: Steps) =>
+    panesOf(layout).map((pane) => (pane === inUse(layout) ? [shownIn(pane)] : shownIn(pane)));
+
+  test("back, then forward brings back what it opened, though the address there is of another pane", () => {
+    const back = arrive(loaded, { index: 0, item: file("a"), pane: 1, follows: true });
+    expect(seen(back)).toEqual([[file("a")], file("b")]);
+    const forward = arrive(back, { index: 1, item: file("b"), pane: 2, follows: true });
+    expect(seen(forward)).toEqual([[file("c")], file("b")]);
+  });
+
+  test("back over several at once, what was there is back with the last of them", () => {
+    const later = { ...loaded, index: 2 };
+    const back = arrive(later, { index: 0, item: file("a"), pane: 1, follows: true });
+    const between = arrive(back, { index: 1, item: file("a1"), pane: 1, follows: false });
+    expect(seen(between)).toEqual([[file("a1")], file("b")]);
+    const forward = arrive(between, { index: 2, item: file("b"), pane: 2, follows: true });
+    expect(seen(forward)).toEqual([[file("c")], file("b")]);
+  });
+
+  test("back to what the pane shows already, forward is by the address, as nothing else is known", () => {
+    const back = arrive(loaded, { index: 0, item: file("b"), pane: 2, follows: true });
+    expect(seen(back)).toEqual([file("c"), [file("b")]]);
+    const forward = arrive(back, { index: 1, item: file("c"), pane: 1, follows: false });
+    expect(seen(forward)).toEqual([[file("c")], file("b")]);
+  });
 });

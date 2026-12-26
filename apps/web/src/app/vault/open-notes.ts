@@ -74,7 +74,7 @@ export type OpenNote = OpenFile & {
  */
 export type FilesMoved = "Written" | "TooLarge" | "Unchanged" | "NotHeld";
 
-/** A canvas open on screen, as a move that changes the files it names needs it. */
+/** A canvas open in one pane or in several, as a move that changes the files it names needs it. */
 export type OpenCanvas = OpenFile & {
   /**
    * Has it name the files that moved where they are now, in what it holds,
@@ -105,9 +105,10 @@ export type Unwritten = {
 export type NameEditor = { readonly inUse: () => boolean; readonly edit: () => void };
 
 /**
- * The notes open in the panes, each once however many show it, and the canvas on screen, by path, so an edit Kushi makes to a note
- * from outside its editor (links a move rewrote) goes through the editor:
- * writing the file under it would have the next save keep both versions.
+ * The notes and the canvases (白板) open in the panes (窗格), by path, each
+ * once however many show it, so an edit Kushi makes to one from outside
+ * (links a move rewrote) goes through what is open: writing the file under it
+ * would have the next save keep both versions.
  */
 export type OpenNotes = {
   /** Adds the note open at `path`. Returns a function that removes it. */

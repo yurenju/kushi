@@ -2,7 +2,7 @@
 // deleted or its day's place changed while another pane writes: nothing typed
 // is lost, and a note is open once.
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { cdp, page, userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { createMemoryServerVault } from "@kushi/core/sync/index.ts";
 import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
@@ -21,6 +21,7 @@ import {
   splitRight,
   treeRow,
   withGates,
+  forAWhile,
 } from "./panes-testing.ts";
 import { deleteEntry } from "./delete-testing.ts";
 import { openAppOn } from "./tasks/testing.ts";
@@ -32,6 +33,7 @@ import {
   touchTap,
   unmountApps,
 } from "./testing.tsx";
+import { commit, compose, frame } from "./typing-testing.ts";
 
 beforeEach(() => showFileTreeIn("筆記庫"));
 afterEach(unmountApps);
@@ -44,8 +46,6 @@ const open = async (files: Readonly<Record<string, string>>, path = "/n/甲.md")
 };
 const copiesIn = async (vault: Awaited<ReturnType<typeof open>>["vault"]) =>
   JSON.stringify(await vault.listTree()).match(/衝突/gu)?.length ?? 0;
-/** Waits for what must not come. */
-const forAWhile = () => new Promise((resolve) => setTimeout(resolve, 60));
 
 describe("back to a note before the one between was read", () => {
   const FILES = { "甲.md": "一", "乙.md": "乙" };
@@ -154,12 +154,6 @@ describe("a link, in a pane not in use, to the note the pane in use shows", () =
 });
 
 describe.runIf(inChromium)("a word composed in another pane while its note is deleted", () => {
-  const compose = (text: string) =>
-    cdp().send("Input.imeSetComposition", {
-      text,
-      selectionStart: text.length,
-      selectionEnd: text.length,
-    });
   /** 甲 in both panes, its delete on the way, and a word composed in the right one. */
   const deletingWhileComposing = async () => {
     const app = await open({ "甲.md": "一" });
@@ -178,7 +172,7 @@ describe.runIf(inChromium)("a word composed in another pane while its note is de
 
   test("stays, to be put back", async () => {
     const { vault, clock } = await deletingWhileComposing();
-    await cdp().send("Input.insertText", { text: "字" });
+    await commit("字");
     await expect.poll(() => linesIn(0)).toEqual(["一字"]);
     clock.advance(2000);
     await userEvent.click(page.getByRole("button", { name: "存回原處" }));
@@ -186,11 +180,13 @@ describe.runIf(inChromium)("a word composed in another pane while its note is de
   });
 
   test("given up, the note goes from both panes", async () => {
-    const { vault, clock } = await deletingWhileComposing();
+    const { vault, clock, asked } = await deletingWhileComposing();
     await compose("");
     await expect.poll(() => document.querySelectorAll(".kushi-editor-text").length).toBe(0);
+    const written = asked("writeNote");
     clock.advance(2000);
-    await forAWhile();
+    await frame();
+    expect(asked("writeNote")).toBe(written);
     expect(vault.textOf("甲.md")).toBeUndefined();
     expect(panes()).toHaveLength(2);
   });

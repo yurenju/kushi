@@ -3,14 +3,15 @@
 // left last, though it may have the ID of one long gone.
 import type { RouterHistory } from "@tanstack/react-router";
 import { afterEach, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
-import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
+import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { BOARD_PATH, openCanvas, vaultWith } from "./canvas-testing.ts";
 import { canvasSnapshot, inPane, settled } from "./canvas/snapshot.ts";
 import { clickBeside, panes, shown, treeRow } from "./panes-testing.ts";
-import { renderApp, unmountApps } from "./testing.tsx";
+import { chooseInVaultMenu, renderApp, showFileTreeIn, unmountApps } from "./testing.tsx";
 
 afterEach(unmountApps);
 
@@ -43,6 +44,10 @@ const moveBy = async (index: number, by: number) => {
 /** The canvas in two panes, each at a place of its own. */
 const openTwo = async (vault: MemoryVault) => {
   const { router } = await openCanvas(vault, { place: { x: -40, y: -200, zoom: 1 } });
+  await divide();
+  return router.history;
+};
+const divide = async () => {
   await clickBeside(treeRow("板.canvas"));
   await expect.poll(shown).toEqual(["板.canvas", "「板.canvas」"]);
   await expect.poll(() => panes()[1]?.querySelector(".canvas-pane")).not.toBeNull();
@@ -50,7 +55,6 @@ const openTwo = async (vault: MemoryVault) => {
   await moveBy(0, -50);
   await moveBy(1, 70);
   expect(viewIn(0)).not.toEqual(viewIn(1));
-  return router.history;
 };
 
 const openAgain = async (vault: MemoryVault, path: string, history?: RouterHistory) => {
@@ -93,4 +97,36 @@ test("opened by its address, it is where it was left last, in a new pane too", a
   await expect.poll(() => panes()[1]?.querySelector(".canvas-pane")).not.toBeNull();
   await settled();
   expect(viewIn(1)).toEqual(now);
+});
+
+test("left for another vault and back, each pane has it where it had", async () => {
+  const one = vaultWith(BOARD);
+  const two = createMemoryVault({ name: "另一個", files: { "丁.md": "丁" } });
+  const folderOf = (vault: MemoryVault) => ({
+    name: vault.name,
+    open: () => ({ _tag: "Resumed" as const, vault }),
+  });
+  const source = fakeVaultSource({
+    start: { _tag: "Ready", vault: one },
+    folders: [folderOf(one), folderOf(two)],
+  });
+  showFileTreeIn(one.name, two.name);
+  await renderApp(`/n/${BOARD_PATH}`, source, { clock: createManualClock() });
+  await expect.poll(() => panes()[0]?.querySelector(".canvas-pane")).not.toBeNull();
+  await settled();
+  await divide();
+  const before = [viewIn(0), viewIn(1)];
+  const goTo = async (name: string) => {
+    await chooseInVaultMenu("切換筆記庫…");
+    await userEvent.click(page.getByRole("button", { name: new RegExp(`^${name}`, "u") }));
+  };
+  await goTo("另一個");
+  await expect.element(treeRow("丁")).toBeVisible();
+  await goTo("筆記庫");
+  await expect.poll(shown).toEqual(["板.canvas", "「板.canvas」"]);
+  await expect
+    .poll(() => panes().every((pane) => pane.querySelector(".canvas-pane") !== null))
+    .toBe(true);
+  await settled();
+  expect([viewIn(0), viewIn(1)]).toEqual(before);
 });

@@ -26,6 +26,7 @@ import {
   show,
   shownIn,
 } from "@kushi/core/core/panes/index.ts";
+import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { type Day, isDay } from "@kushi/core/core/tasks/index.ts";
 import { type NotePath, parseNotePath } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
@@ -42,10 +43,11 @@ const PanesContext = createContext<PanesStore | undefined>(undefined);
 export const PanesProvider = (props: {
   /** The panes of the vault as they are kept. */
   readonly layouts: WindowLayouts;
+  readonly clock: Clock;
   readonly children: ReactNode;
 }) => {
   const router = useRouter();
-  const [store] = useState(() => createPanes(router, props.layouts));
+  const [store] = useState(() => createPanes(router, props.layouts, props.clock));
   // No layout effect: those stop while a page's code is loading, and the router goes on.
   useEffect(() => store.connect(), [store]);
   return <PanesContext value={store}>{props.children}</PanesContext>;

@@ -10,7 +10,7 @@ import {
 } from "@kushi/core/core/vault/index.ts";
 import {
   inUse,
-  mayBeTwice,
+  canSplitRight,
   type NodeId,
   type Pane,
   panesOf,
@@ -379,7 +379,7 @@ export const VaultShell = (props: {
   };
   /** What the commands for panes do for `pane`; none in the phone layout, which shows one. */
   const paneActions = (pane: Pane): CommandActions => ({
-    ...(phone || !mayBeTwice(shownIn(pane))
+    ...(phone || !canSplitRight(shownIn(pane))
       ? {}
       : {
           splitRight: full ? { off: t(panesMessages.noRoomForOne) } : () => splitRight(pane),
@@ -413,7 +413,6 @@ export const VaultShell = (props: {
     <SyncStatus
       vaultName={props.vault.name}
       remote={remote}
-      clock={clock}
       onAllowFolder={allowFolder}
       onOpenFile={(path) => opening.open({ kind: "file", path })}
       {...(readActivity === undefined ? {} : { activity: { read: readActivity, now: clock.now } })}

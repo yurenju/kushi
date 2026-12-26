@@ -6,7 +6,7 @@ import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import type { UnsyncedFile } from "@kushi/core/sync/index.ts";
 import { createImportRun, ImportRunContext } from "../vault/import-progress.ts";
 import type { RemoteView } from "../vault/remote-status.ts";
-import { SyncStatus } from "./sync-status.tsx";
+import { ShownSyncProvider, SyncStatus } from "./sync-status.tsx";
 
 const unmounts: (() => void)[] = [];
 
@@ -39,7 +39,9 @@ const renderStatus = (view: RemoteView, onOpenFile: (path: string) => void = () 
     act(() =>
       root.render(
         <ImportRunContext value={importRun}>
-          <SyncStatus vaultName="日常" remote={next} clock={clock} onOpenFile={onOpenFile} />
+          <ShownSyncProvider remote={next} clock={clock}>
+            <SyncStatus vaultName="日常" remote={next} onOpenFile={onOpenFile} />
+          </ShownSyncProvider>
         </ImportRunContext>,
       ),
     );

@@ -19,7 +19,7 @@ import { showIn } from "../lib/i18n/testing.ts";
 import { otherLanguageIn } from "./language-testing.ts";
 import { LocalCopyFolderDialog } from "./shell/local-copy-folder-dialog.tsx";
 import { StopSyncDialog } from "./shell/stop-sync-dialog.tsx";
-import { SyncStatus } from "./shell/sync-status.tsx";
+import { ShownSyncProvider, SyncStatus } from "./shell/sync-status.tsx";
 import { textsOf } from "./testing.tsx";
 import { createImportRun, ImportRunContext } from "./vault/import-progress.ts";
 import type { RemoteView } from "./vault/remote-status.ts";
@@ -210,7 +210,9 @@ describe("the sync status and its details", () => {
     const clock = createManualClock();
     await render(
       <ImportRunContext value={createImportRun()}>
-        <SyncStatus vaultName="Work" remote={remote} clock={clock} onOpenFile={nothing} />
+        <ShownSyncProvider remote={remote} clock={clock}>
+          <SyncStatus vaultName="Work" remote={remote} onOpenFile={nothing} />
+        </ShownSyncProvider>
       </ImportRunContext>,
     );
     act(() => clock.advance(10_000));

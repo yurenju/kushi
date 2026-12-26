@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { readJsonSetting, writeSetting } from "../storage/local-settings.ts";
+import { readJsonSetting, writeOfVault } from "../storage/local-settings.ts";
 import { useVault } from "../vault/vault-context.ts";
 
 /** The tasks whose subtasks (子任務) are not shown under them, and what shows and hides them. */
@@ -24,7 +24,11 @@ const load = (vaultName: string): ReadonlySet<string> => {
 const remember = (vaultName: string, change: (folded: Set<string>) => void) => {
   const folded = new Set(load(vaultName));
   change(folded);
-  writeSetting(storageKey(vaultName), folded.size === 0 ? undefined : JSON.stringify([...folded]));
+  writeOfVault(
+    vaultName,
+    storageKey(vaultName),
+    folded.size === 0 ? undefined : JSON.stringify([...folded]),
+  );
 };
 
 /**

@@ -6,7 +6,7 @@
 import type { View } from "@kushi/core/core/canvas/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
-import { readJsonSetting, writeSetting } from "../storage/local-settings.ts";
+import { readJsonSetting, writeOfVault } from "../storage/local-settings.ts";
 
 /** By the vault's name, as all this device keeps of a vault is, then the canvas's path. */
 const storageKey = (vaultName: string, path: NotePath): string =>
@@ -28,11 +28,11 @@ export const canvasPlace = (vaultName: string, path: NotePath): View | undefined
 
 /** Keeps where the person is on the canvas at `path`. */
 export const keepCanvasPlace = (vaultName: string, path: NotePath, { x, y, zoom }: View): void =>
-  writeSetting(storageKey(vaultName, path), JSON.stringify({ x, y, zoom }));
+  writeOfVault(vaultName, storageKey(vaultName, path), JSON.stringify({ x, y, zoom }));
 
 /** The file at `path` was deleted: another canvas there begins anew. */
 export const forgetCanvasPlace = (vaultName: string, path: NotePath): void =>
-  writeSetting(storageKey(vaultName, path), undefined);
+  writeOfVault(vaultName, storageKey(vaultName, path), undefined);
 
 /** Kushi moved or renamed files, each from a path to another: a canvas keeps its place. */
 export const moveCanvasPlaces = (
@@ -42,7 +42,7 @@ export const moveCanvasPlaces = (
   // All read before any is written, for two that trade names.
   const places = [...moves].map(([from, to]) => ({ from, to, kept: canvasPlace(vaultName, from) }));
   for (const { from, kept } of places) {
-    if (kept !== undefined) writeSetting(storageKey(vaultName, from), undefined);
+    if (kept !== undefined) writeOfVault(vaultName, storageKey(vaultName, from), undefined);
   }
   for (const { to, kept } of places) {
     if (kept !== undefined) keepCanvasPlace(vaultName, to, kept);

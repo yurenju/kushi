@@ -3,6 +3,11 @@
  * the shell has anyway. A route names its page as `component` too: nothing
  * draws that one, but the router loads it before the address is the current
  * one, so that a pane has its page at once.
+ *
+ * A page not loaded yet has React warn in development that a component
+ * "called use() to suspend": expected, that is how `lazyRouteComponent` waits.
+ * `React.lazy` would not, but it shows the fallback for a moment even for a
+ * page loaded before.
  */
 import { lazyRouteComponent } from "@tanstack/react-router";
 

@@ -11,7 +11,7 @@ import { matchedIn, type Matched, type MatchedTask } from "@kushi/core/editor/co
 import { isRecord } from "@kushi/core/lib/record/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { isConflictCopyPath } from "@kushi/core/sync/index.ts";
-import { readJsonSetting, writeSetting } from "../storage/local-settings.ts";
+import { readJsonSetting, writeOfVault } from "../storage/local-settings.ts";
 import type { VaultListing } from "../vault/vault-listing.ts";
 import type { TaskStore } from "./task-store.ts";
 
@@ -96,7 +96,7 @@ export const createMatchedRecords = (options: {
     const last = [...records]
       .slice(-NOTES_KEPT)
       .map(([path, { matched, copies }]) => [path, { tasks: Object.fromEntries(matched), copies }]);
-    writeSetting(key, JSON.stringify(Object.fromEntries(last)));
+    writeOfVault(options.vaultName, key, JSON.stringify(Object.fromEntries(last)));
   };
   const listed = () => (listing.provisional() ? undefined : listing.files());
   const copiesOf = (path: NotePath): readonly string[] =>

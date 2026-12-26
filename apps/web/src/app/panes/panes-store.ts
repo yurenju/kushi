@@ -31,9 +31,10 @@ import {
   type Steps,
   use as putInUse,
 } from "@kushi/core/core/panes/index.ts";
+import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { pageIndexOf } from "../shell/back-closes.ts";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
-import { entryState, followsPane, paneOf } from "./entry-state.ts";
+import { entryState, followsPane, layoutOf, paneOf } from "./entry-state.ts";
 import { addressOf, itemAt } from "./pane-address.ts";
 import type { WindowLayouts } from "./window-layouts.ts";
 
@@ -116,12 +117,17 @@ export const panesAtStart = (router: RegisteredRouter, layouts: WindowLayouts) =
   return layouts.start({
     address: itemAt(router.state.matches),
     pane: paneOf(state),
+    of: layoutOf(state),
     entry: keyOf(state),
   });
 };
 
 /** The panes at the address the router is at, or as `layouts` kept them. */
-export const createPanes = (router: RegisteredRouter, layouts: WindowLayouts): PanesStore => {
+export const createPanes = (
+  router: RegisteredRouter,
+  layouts: WindowLayouts,
+  clock: Clock,
+): PanesStore => {
   const entryAt = (location: Location): Entry => ({
     index: pageIndexOf(location),
     item: itemAt(router.state.matches),
@@ -197,7 +203,7 @@ export const createPanes = (router: RegisteredRouter, layouts: WindowLayouts): P
       ...to,
       replace: true,
       resetScroll: false,
-      state: entryState(pane.id, true),
+      state: entryState(pane.id, layouts.id(), true),
     });
   };
 
@@ -244,7 +250,7 @@ export const createPanes = (router: RegisteredRouter, layouts: WindowLayouts): P
     }
     void router.navigate({
       ...addressOf(item),
-      state: entryState(id),
+      state: entryState(id, layouts.id()),
     });
   };
 
@@ -301,10 +307,10 @@ export const createPanes = (router: RegisteredRouter, layouts: WindowLayouts): P
         // As the panes were kept, the address may say nothing of them yet.
         follow();
       }
-      const timer = setTimeout(() => {
+      const stopWaiting = clock.after(FIRST_MS, () => {
         waiting = false;
         tell();
-      }, FIRST_MS);
+      });
       const onHidden = () => {
         if (document.visibilityState === "hidden") layouts.leaving();
       };
@@ -312,7 +318,7 @@ export const createPanes = (router: RegisteredRouter, layouts: WindowLayouts): P
       document.addEventListener("visibilitychange", onHidden);
       return () => {
         for (const stop of stops) stop();
-        clearTimeout(timer);
+        stopWaiting();
         window.removeEventListener("pagehide", layouts.leaving);
         document.removeEventListener("visibilitychange", onHidden);
       };

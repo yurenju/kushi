@@ -6,7 +6,7 @@
  * have none, and open what their address names.
  */
 import { type NodeId, inUse, open, paneAt, type PaneLayout, shownIn } from "./layout.ts";
-import type { PaneItem } from "./pane-item.ts";
+import { type PaneItem, sameItem } from "./pane-item.ts";
 
 /** What an entry opened: `after` in place of `before`. */
 export type Step = {
@@ -52,8 +52,12 @@ const openAt = (layout: PaneLayout, id: NodeId | undefined, item: PaneItem): Pan
   return open(layout, (pane ?? inUse(layout)).id, item);
 };
 
-/** Goes the steps between, the panes in them as they were before each, or after. */
-const goTo = (from: Steps, entry: Entry): PaneLayout => {
+/**
+ * Goes the steps between, the panes in them as they were before each, or
+ * after. Back over ones not known, what the pane showed until now is what
+ * they opened there, for going forward again.
+ */
+const goTo = (from: Steps, entry: Entry): Pick<Steps, "layout" | "steps"> => {
   const back = entry.index < from.index;
   /** The steps to take, the one that ends at the entry last. */
   const taken = back
@@ -65,10 +69,26 @@ const goTo = (from: Steps, entry: Entry): PaneLayout => {
     if (step === undefined || paneAt(so, step.pane) === undefined) return so;
     return open(so, step.pane, back ? step.before : step.after);
   }, from.layout);
-  if (last === undefined) return openAt(layout, entry.pane, entry.item);
+  const { steps } = from;
+  if (last === undefined) {
+    const opened = openAt(layout, entry.pane, entry.item);
+    const { id } = inUse(opened);
+    const pane = paneAt(layout, id);
+    const after = pane && shownIn(pane);
+    // Nothing changed there, so it was in another pane: which one is not known.
+    if (!back || after === undefined || sameItem(after, entry.item))
+      return { layout: opened, steps };
+    // As it was at the last entry of those not known.
+    const lastKnown = taken.findLast((index) => steps.has(index));
+    const at = lastKnown === undefined ? from.index : lastKnown - 1;
+    return {
+      layout: opened,
+      steps: new Map(steps).set(at, { pane: id, before: entry.item, after }),
+    };
+  }
   // The address is of that pane: what is there now, renamed since say, is what it names.
-  if (entry.pane === last.pane) return openAt(layout, last.pane, entry.item);
-  return openAt(layout, last.pane, back ? last.before : last.after);
+  const item = entry.pane === last.pane ? entry.item : back ? last.before : last.after;
+  return { layout: openAt(layout, last.pane, item), steps };
 };
 
 /**
@@ -82,7 +102,7 @@ export const arrive = (from: Steps, entry: Entry): Steps => {
     return entry.follows ? from : { ...from, layout: openAt(layout, entry.pane, entry.item) };
   }
   if (entry.index < from.index || steps.has(entry.index)) {
-    return { ...from, layout: goTo(from, entry), index: entry.index };
+    return { ...goTo(from, entry), index: entry.index };
   }
   const opened = openAt(layout, entry.pane, entry.item);
   const { id } = inUse(opened);

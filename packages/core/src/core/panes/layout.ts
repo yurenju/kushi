@@ -156,8 +156,8 @@ export const evenOut = (layout: PaneLayout): PaneLayout => {
 
 /**
  * How far off a share is that nobody sees. A line is put at whole pixels, so
- * one moved back is up to half of one off: this much of the narrowest two
- * panes there can be.
+ * one moved back may be half of one off: this much of the narrowest two
+ * panes there can be. Several moved back can add up to more, and are not even.
  */
 const UNSEEN_SHARE = 0.5 / 640;
 

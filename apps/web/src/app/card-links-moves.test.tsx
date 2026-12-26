@@ -12,10 +12,10 @@ import { BOARD_PATH, middleOf, openCanvas, pane, vaultWith } from "./canvas-test
 import { paneOnScreen } from "./canvas/canvas-on-screen.ts";
 import { keepCanvasPlace } from "./canvas/canvas-places.ts";
 import { canvasSnapshot, settled } from "./canvas/snapshot.ts";
-import { showFileTreeIn, unmountApps } from "./testing.tsx";
+import { comeBack, showFileTreeIn, unmountApps } from "./testing.tsx";
 import { notices } from "./today-testing.ts";
 import { openWithPhone } from "./two-devices-testing.ts";
-import { compose } from "./typing-testing.ts";
+import { compose, frame } from "./typing-testing.ts";
 
 afterEach(() => {
   unmountApps();
@@ -148,11 +148,11 @@ describe("in local mode", () => {
 
 describe("on a Kushi server", () => {
   const CANVAS = notePath(BOARD_PATH);
-  const open = async () => {
+  const open = async (files: Readonly<Record<string, string>> = {}) => {
     showFileTreeIn("日記本");
     keepCanvasPlace("日記本", CANVAS, place);
     const app = await openWithPhone(
-      { [CANVAS]: board(), [TEA]: "茶的內容\n" },
+      { [CANVAS]: board(), [TEA]: "茶的內容\n", ...files },
       `/n/${CANVAS}`,
       new Date(2026, 11, 10, 9, 5),
     );
@@ -175,6 +175,25 @@ describe("on a Kushi server", () => {
     await save(app);
     await expect.poll(app.stored).toBe(board("看 [[紅茶|那篇]]", undefined, 40));
     expect(await app.filesOnServer()).toEqual([CANVAS, RED].toSorted());
+  });
+
+  test("come back to once the server moved the note, before the app is told: the links are changed once", async () => {
+    // Changed once more, the new link would be taken for one to the other 葉.
+    const app = await open({ [CANVAS]: board("[[根]]"), "根.md": "", "札記/葉.md": "" });
+    const told = Promise.withResolvers<void>();
+    app.beforeMoveIsTold(() => told.promise);
+    await rename("根", "葉.md");
+    await expect.poll(app.stored).toBe(board("[[葉]]"));
+    comeBack();
+    await settled();
+    await frame();
+    told.resolve();
+    await expect.poll(notices).toContain("連結");
+    await save(app);
+    await expect
+      .poll(() => document.querySelector('[data-card="甲"]')?.textContent)
+      .toContain("[[葉]]");
+    expect(await app.stored()).toBe(board("[[葉]]"));
   });
 
   test.for(["online", "offline"] as const)(

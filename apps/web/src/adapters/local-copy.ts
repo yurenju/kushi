@@ -411,6 +411,19 @@ export const localCopyAdapter = (
     }
   };
 
+  const moveListeners = new Set<(from: NotePath, to: NotePath) => void>();
+  /** The moves this tab had the server make that it has not pushed yet. */
+  const ownMoves = new Set<string>();
+  const moveKey = (from: string, to: string) => `${from.normalize("NFC")}\n${to.normalize("NFC")}`;
+  /** Tells of the moves among `changes`, pushed by the server, that were made elsewhere. */
+  const tellOfMoves = ({ changes }: Changes) => {
+    for (const change of changes) {
+      if (change.type !== "moveFile" && change.type !== "moveFolder") continue;
+      if (ownMoves.delete(moveKey(change.from, change.to))) continue;
+      for (const listener of moveListeners) listener(change.from, change.to);
+    }
+  };
+
   // The sync -----------------------------------------------------------------
 
   let local: Promise<Result<FileSystemLocalFolder, LocalFolderFailed>> | undefined;
@@ -882,6 +895,7 @@ export const localCopyAdapter = (
       cursor,
       (changes) => {
         followedTo = changes.cursor;
+        tellOfMoves(changes);
         void received(changes);
       },
       {
@@ -1391,8 +1405,12 @@ export const localCopyAdapter = (
         await canHoldName(folder, nameOf(to)),
         (error) => new VaultAccessFailed(error),
       );
+      const ownMove = moveKey(spell(from), spell(to));
+      // Nothing is pushed while the server is not followed.
+      if (following !== undefined) ownMoves.add(ownMove);
       const moved = await server.move(spell(from), spell(to), { links: "rewrite" });
       if (moved._tag === "Err") {
+        ownMoves.delete(ownMove);
         if (moved.error._tag === "ServerUnreachable") lostServer();
         return yield* fail(moveFailed(from, moved.error));
       }
@@ -1616,6 +1634,10 @@ export const localCopyAdapter = (
       retryNow: () => void sync("manual"),
       activity: (query) => server.activity(query),
       report: (event) => void reportsKept.report(event),
+      watchMoves: (listener) => {
+        moveListeners.add(listener);
+        return () => moveListeners.delete(listener);
+      },
       offlineAccess: () => "folder",
       setOfflineAccess: (access) => {
         options.offlineAccess.write(access);

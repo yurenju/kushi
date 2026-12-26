@@ -4,7 +4,7 @@
 // in-memory server and the Worker both plan with these, and a client that
 // redoes a rewrite on a note it has not sent yet plans the same way from the
 // change log, so all three rewrite alike.
-import { namesUnreadably } from "../core/canvas/index.ts";
+import { namesUnreadably, parseCanvas } from "../core/canvas/index.ts";
 import {
   filesAfterMoves,
   markdownDestinationPath,
@@ -33,7 +33,7 @@ import {
   rewriteLinks,
 } from "../editor/core/index.ts";
 import { unescapedJson } from "../lib/json/index.ts";
-import { decodeUtf8, encodeUtf8 } from "../lib/utf8/index.ts";
+import { decodeUtf8, decodeUtf8Loosely, encodeUtf8 } from "../lib/utf8/index.ts";
 import type { SizeLimits } from "./limits.ts";
 import type { DescriptionsMoved } from "./protocol.ts";
 
@@ -123,6 +123,28 @@ export const canvasContent = (content: Uint8Array<ArrayBuffer>): string | Uint8A
   return text._tag === "Ok" ? text.value : content;
 };
 
+/** A link as a text that cannot be read may hold one: what it names its file by. */
+const LINK_IN_BROKEN = /\[\[([^\]|#\\]+)|\]\((?:<([^>#"]+)|((?:[^()\s#"]|\([^()\s#"]*\))+))/g;
+
+/**
+ * Whether `text`, a canvas's or a tasks file's that cannot be read, may hold a link that
+ * `plan` changes: one named as a file that moves. Undefined for a text that
+ * cannot be had, which may.
+ */
+const mayLinkToMoved = (text: string | undefined, plan: MovePlan): boolean => {
+  if (text === undefined) return true;
+  const names = new Set([...namesAMoveChanges(plan)].map(nfc));
+  return [...unescapedJson(text).matchAll(LINK_IN_BROKEN)].some(([, wiki, wrapped, plain = ""]) =>
+    names.has(nfc(linkNameOf(wiki ?? markdownDestinationPath(wrapped ?? plain)))),
+  );
+};
+
+/** Whether `content`, a canvas's, cannot be read as one and may hold a link that `plan` changes. */
+const linksUnreadably = (content: string | Uint8Array, plan: MovePlan): boolean =>
+  typeof content === "string"
+    ? parseCanvas(content)._tag === "Err" && mayLinkToMoved(content, plan)
+    : mayLinkToMoved(decodeUtf8Loosely(content), plan);
+
 /**
  * The canvases of `canvases` that show or link to a file `plan` moves, rewritten to do so
  * where it goes; and those that may show one but cannot be rewritten, at
@@ -140,7 +162,7 @@ export const rewriteCanvases = (
       typeof content === "string" ? rewriteLinks(plan, [{ path, text: content }]) : [];
     rewrites.push(...rewritten);
     if (rewritten.length > 0) continue;
-    if (content === undefined || namesUnreadably(content, plan))
+    if (content === undefined || namesUnreadably(content, plan) || linksUnreadably(content, plan))
       notRewritten.push(plan.moves.get(path) ?? path);
   }
   return { rewrites, notRewritten };
@@ -148,22 +170,6 @@ export const rewriteCanvases = (
 
 /** When a move is made, by which client when an agent makes it, and where the IDs of its changes come from. */
 export type MoveStamp = Parameters<typeof tasksAfterMove>[2];
-
-/** A link as a text that cannot be read may hold one: what it names its file by. */
-const LINK_IN_BROKEN = /\[\[([^\]|#\\]+)|\]\(<?([^)>#"]+)/g;
-
-/**
- * Whether `text`, a tasks file's that cannot be read, may hold a link that
- * `plan` changes: one named as a file that moves. Undefined for a text that
- * cannot be had, which may.
- */
-const mayLinkToMoved = (text: string | undefined, plan: MovePlan): boolean => {
-  if (text === undefined) return true;
-  const names = new Set([...namesAMoveChanges(plan)].map(nfc));
-  return [...unescapedJson(text).matchAll(LINK_IN_BROKEN)].some(([, wiki, markdown = ""]) =>
-    names.has(nfc(linkNameOf(wiki ?? markdownDestinationPath(markdown.trim())))),
-  );
-};
 
 /**
  * Whether a tasks file that cannot be changed, not to be read or of a newer

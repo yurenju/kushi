@@ -319,7 +319,7 @@ export const useMoveEntry = (): ((
     const folder = folderAt(listing.tree() ?? [], from);
     const { moves: paths, move } =
       folder === undefined ? fileMoveOf(from, to) : folderMoveOf(folder, to);
-    const tasksFollow = tasks.beforeServerMove();
+    const tasksFollow = renameWithLinks === undefined ? undefined : tasks.beforeServerMove();
     // Listed before a file can be picked to move; with no listing, no link is rewritten.
     const files = listing.files() ?? vaultFilesOf([]);
     const result =
@@ -378,8 +378,8 @@ export const useMoveEntry = (): ((
             void router.navigate({ to: "/n/$", params: { _splat: path } });
           });
         if (isByServer) sayRewritten(result.value.descriptions);
-        const following = isByServer
-          ? tasksFollow(plan)
+        const following = tasksFollow
+          ? tasksFollow.made(plan)
           : tasks.moved(plan, folders).then(sayRewritten);
         const movedCurrent = current === undefined ? undefined : moved.get(current);
         // Gone to another page meanwhile, the person stays there.
@@ -408,6 +408,7 @@ export const useMoveEntry = (): ((
           ...failureOf(result.error),
         });
         notices.dismiss(LINKS_NOTICE);
+        await tasksFollow?.failed();
         // Some of it may have changed all the same (a folder created before a move failed).
         await listing.list();
         if (onNotMoved?.(result.error) !== "said") showNotMoved(notices, from, to, result.error);

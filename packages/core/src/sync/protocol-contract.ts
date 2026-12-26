@@ -1966,6 +1966,28 @@ export const describeProtocolContract = (open: OpenServerVault, hooks: ProtocolH
       ]);
     });
 
+    test("a file with parentheses in its name is found in a tasks file that cannot be read", async () => {
+      for (const link of ["[x](<想法 (1).md>)", "[x](想法%20(1).md)", "[[想法 (1)]]"]) {
+        const server = await open({
+          files: { "想法 (1).md": "", [taskStorePath]: `{ 壞了 "${link}"` },
+        });
+        const moved = await server.move(notePath("想法 (1).md"), notePath("b.md"), rewrite);
+        expect(unwrap(moved).descriptions).toEqual({ rewritten: 0, left: true });
+      }
+    });
+
+    test("a canvas that cannot be read is told of when a text card may link to what moved", async () => {
+      const server = await open({
+        files: {
+          "想法.md": "",
+          "壞.canvas": '{"nodes":[{"text":"看 ![[想法]]"},]}',
+          "無關.canvas": '{"nodes":[{"text":"看 [[別的]]"},]}',
+        },
+      });
+      const moved = await server.move(notePath("想法.md"), notePath("b.md"), rewrite);
+      expect(unwrap(moved)).toEqual({ rewritten: [], notRewritten: ["壞.canvas"] });
+    });
+
     test("with no link in a description to change, the tasks are not written, nor told of", async () => {
       const tasks = describedAs("[[別的]] 想法");
       const server = await open({
@@ -1981,6 +2003,7 @@ export const describeProtocolContract = (open: OpenServerVault, hooks: ProtocolH
     test.each([
       ["not JSON", '{"description":"[[\\u60f3法|那篇]]",', true],
       ["not JSON, with a link escaped", '{"description":"[x](%E6%83%B3%E6%B3%95.md)",', true],
+      ["not JSON, with a link in brackets", '{"description":"[x](<想法.md>)",', true],
       ["not JSON, with no such link", '{"description":"想法 [[別的]]",', false],
       ["not UTF-8", new Uint8Array([0x7b, 0xff]), true],
       ["of a newer Kushi", newer(describedAs("[[想法]]")), true],

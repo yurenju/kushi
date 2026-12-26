@@ -271,11 +271,18 @@ export type ServerLinkedMove = {
  * not at all when the rewrites are all it has: a rename is no modification.
  * A canvas that can save nothing is only read again.
  * One that moves stops writing during the move and goes on at its new path.
+ * So does an open canvas that stays, which is not read again meanwhile
+ * either: with the server's rewrites in it already, its links would be taken
+ * for ones from before the move.
  */
 export const moveOnServerRewritingLinks = async (
   linked: ServerLinkedMove,
 ): AsyncResult<Rewritten, ServerMoveError> => {
   const { files, moves, open } = linked;
+  const canvases = files.targets.flatMap(({ path }) => {
+    const canvas = moves.has(path) ? undefined : open.canvasAt(path);
+    return canvas === undefined ? [] : [canvas];
+  });
   let movingEditors: readonly { readonly to: NotePath; readonly editor: OpenFile }[] = [];
   let resumes: readonly (() => void)[] = [];
   const renamed = await linked.renameWithLinks(async () => {
@@ -283,7 +290,8 @@ export const moveOnServerRewritingLinks = async (
       const editor = open.fileAt(from);
       return editor === undefined ? [] : [{ to, editor }];
     });
-    resumes = await Promise.all(movingEditors.map(({ editor }) => editor.hold()));
+    const held = [...movingEditors.map(({ editor }) => editor), ...canvases];
+    resumes = await Promise.all(held.map((each) => each.hold()));
   });
   const plan = { before: files, after: filesAfterMoves(files, moves), moves };
   if (renamed._tag === "Ok") {

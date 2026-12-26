@@ -108,11 +108,13 @@ export type TaskStore = {
   readonly moved: (plan: MovePlan, folders: Moved) => Promise<DescriptionsMoved | undefined>;
   /**
    * A Kushi server is about to make a move, and changes the tasks as it does.
-   * Returns a function to call once it has, with the move: it reads them
-   * again, and makes the same changes to the links of descriptions written
-   * here meanwhile.
+   * Until it is told how that went, tasks read already are not read again.
    */
-  readonly beforeServerMove: () => (plan: MovePlan) => Promise<void>;
+  readonly beforeServerMove: () => {
+    /** It made the move: reads the tasks again, and makes the same changes to the links of descriptions written here meanwhile. */
+    readonly made: (plan: MovePlan) => Promise<void>;
+    readonly failed: () => Promise<void>;
+  };
   /** The move `plan` was made elsewhere, the tasks with it: the links of descriptions written here and not saved yet follow. */
   readonly movedElsewhere: (plan: MovePlan) => void;
   /**
@@ -260,7 +262,15 @@ export const createTaskStore = (options: {
     }
   };
 
+  /**
+   * How many moves the server is making now. What it made of the tasks, read
+   * before what is typed here follows too (`followWritten`), would have links
+   * in it taken for ones from before the move.
+   */
+  let serverMoves = 0;
+
   const read = async (how?: { readonly quiet: boolean }) => {
+    if (serverMoves > 0 && shown.off === undefined) return;
     // Read again when a save went on meanwhile: what was read may be from before it.
     for (;;) {
       await saving;
@@ -519,15 +529,23 @@ export const createTaskStore = (options: {
       await tracked.flush();
       if (shown.off !== undefined) return leftByMove(plan);
       if (relinkedTasks.size === 0) return undefined;
-      const written = [...relinkedTasks].filter((id) => !unsaved.has(id)).length;
-      return { rewritten: written, left: written < relinkedTasks.size };
+      // One that could not be written is told of by itself (`sayNotSaved`), and tried again.
+      return { rewritten: relinkedTasks.size, left: false };
     },
     beforeServerMove: () => {
       // All that is saved, the server has.
       for (const id of writtenHere.keys()) if (!unsaved.has(id)) writtenHere.delete(id);
-      return async (plan) => {
-        await read({ quiet: true });
-        followWritten(plan, () => true);
+      serverMoves += 1;
+      const over = () => {
+        serverMoves -= 1;
+        return read({ quiet: true });
+      };
+      return {
+        made: async (plan) => {
+          await over();
+          followWritten(plan, () => true);
+        },
+        failed: over,
       };
     },
     movedElsewhere: (plan) => followWritten(plan, (id) => unsaved.has(id)),

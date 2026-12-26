@@ -17,10 +17,10 @@ import {
   taskTitles,
   vaultOf,
 } from "./tasks/testing.ts";
-import { showFileTreeIn, unmountApps } from "./testing.tsx";
+import { comeBack, showFileTreeIn, unmountApps } from "./testing.tsx";
 import { notices } from "./today-testing.ts";
 import { openWithPhone } from "./two-devices-testing.ts";
-import { compose } from "./typing-testing.ts";
+import { compose, frame } from "./typing-testing.ts";
 import { inChromium } from "../editor/view/testing.ts";
 
 beforeEach(() => {
@@ -178,18 +178,18 @@ describe("in local mode", () => {
 });
 
 describe("on a Kushi server", () => {
-  const open = async () => {
+  const open = async (stored = tasks(), files: Readonly<Record<string, string>> = {}) => {
     const app = await openWithPhone(
-      { ...FILES, [taskStorePath]: tasksFileText(tasks()) },
+      { ...FILES, ...files, [taskStorePath]: tasksFileText(stored) },
       "/tasks",
       new Date(2026, 11, 23, 9),
     );
     await expect.poll(taskTitles).not.toEqual([]);
-    const stored = async () => storedIn((await app.onServer(taskStorePath))?.text).tasks;
+    const onServer = async () => storedIn((await app.onServer(taskStorePath))?.text).tasks;
     return {
       ...app,
-      descriptions: async () => (await stored()).map((task) => task.description),
-      changeCounts: async () => (await stored()).map(({ changes }) => changes.length),
+      descriptions: async () => (await onServer()).map((task) => task.description),
+      changeCounts: async () => (await onServer()).map(({ changes }) => changes.length),
     };
   };
 
@@ -241,6 +241,27 @@ describe("on a Kushi server", () => {
     await leave();
     await move();
     await expect.poll(saved).toBe(`${REWRITTEN[0]}二`);
+  });
+
+  test("a description opened once the server moved the note, before the app is told: the links are changed once", async () => {
+    // Changed once more, the new link would be taken for one to the other 葉.
+    const app = await open([storedTask("掃地", { description: "[[根]]" })], {
+      "根.md": "",
+      "札記/葉.md": "",
+    });
+    const told = Promise.withResolvers<void>();
+    app.beforeMoveIsTold(() => told.promise);
+    await rename("根", "葉.md");
+    await expect.poll(async () => (await app.descriptions())[0]).toBe("[[葉]]");
+    comeBack();
+    await frame();
+    await write("掃地", "二");
+    told.resolve();
+    await expect.poll(notices).toContain("連結");
+    await expect.poll(() => description().element().textContent).toBe("[[葉]]二");
+    await leave();
+    app.clock.advance(5_000);
+    await expect.poll(async () => (await app.descriptions())[0]).toBe("[[葉]]二");
   });
 
   test("the note renamed on another device while a description is written here: the words stay, the links follow", async () => {

@@ -32,6 +32,7 @@ export const openWithPhone = async (
   const [reads, writes]: [NotePath[], NotePath[]] = [[], []];
   /** What the app's own moves wait for (`beforeMove`), and how many it asked for. */
   let holdMove = async (): Promise<void> => undefined;
+  let holdAnswer = async (): Promise<void> => undefined;
   let movesAsked = 0;
   const server: ServerVault = {
     ...memory,
@@ -53,7 +54,9 @@ export const openWithPhone = async (
     move: guarded(async (...args) => {
       movesAsked += 1;
       await holdMove();
-      return memory.move(...args);
+      const moved = await memory.move(...args);
+      await holdAnswer();
+      return moved;
     }),
     report: guarded(memory.report),
   };
@@ -123,6 +126,10 @@ export const openWithPhone = async (
     /** Has the server make each of the app's own moves only once `wait` resolves. */
     beforeMove: (wait: () => Promise<void>) => {
       holdMove = wait;
+    },
+    /** Has the app told of each of its own moves only once `wait` resolves, the server having made it. */
+    beforeMoveIsTold: (wait: () => Promise<void>) => {
+      holdAnswer = wait;
     },
     movesAsked: () => movesAsked,
     goOffline: () => setReachable(false),

@@ -16,7 +16,7 @@ import {
 import { edited, readTasks, TASKS } from "@kushi/core/sync/tasks-file-testing.ts";
 import { type LocalCopyOptions, localCopyAdapter } from "./local-copy.ts";
 import { synced, until } from "./local-copy-testing.ts";
-import type { RemoteVault } from "./remote-vault.ts";
+import { remoteOf, type RemoteVault } from "./remote-vault.ts";
 import { copyMark } from "@kushi/core/core/saving/copy-mark-testing.ts";
 
 const SCRATCH = "local-copy-rename-tests";
@@ -285,6 +285,22 @@ describe("renaming in a Local Copy", () => {
     expect(await textsOn(server)).toEqual(after);
     expect(await textsIn(folder)).toEqual(after);
     return undefined;
+  });
+
+  test("tells of a move made on another device, and not of its own", async () => {
+    const server = createMemoryServerVault({ files: { "a.md": "", "b.md": "" } });
+    const { vault, watch, rename } = await openSynced(await newFolder(), server);
+    const moves: string[] = [];
+    remoteOf(vault)?.watchMoves?.((from, to) => moves.push(`${from} → ${to}`));
+    const stop = watch(() => undefined);
+    await expect.poll(() => server.subscribers()).toBe(1);
+
+    expect((await rename("a.md", "c.md"))._tag).toBe("Ok");
+    const phone = server.asDevice("phone");
+    await phone.move(notePath("b.md"), notePath("d.md"), { links: "rewrite" });
+
+    await expect.poll(() => moves).toEqual(["b.md → d.md"]);
+    stop();
   });
 
   test("the links in text cards and tasks' descriptions follow, by the server, here and there alike", async () => {

@@ -57,10 +57,12 @@ const taskLine = ({ title, status }: Task): string => {
   }
 };
 
-/** The tasks, a list for each thing they lose; `LISTED` in all, those that lose the most. */
+/** The tasks, a list for each thing they lose; `LISTED` in all: one of each list, then those that lose the most. */
 const usesByTasks = (question: DeleteQuestion, using: readonly TaskUsing[]): readonly Uses[] => {
-  const listed = new Set(using.slice(0, LISTED));
-  return [...Map.groupBy(using, ({ loses }) => loses)].map(([loses, tasks]) => {
+  const byLoss = [...Map.groupBy(using, ({ loses }) => loses)];
+  const first = byLoss.flatMap(([, tasks]) => tasks.slice(0, 1));
+  const listed = new Set([...new Set([...first, ...using])].slice(0, LISTED));
+  return byLoss.map(([loses, tasks]) => {
     const here = tasks.filter((each) => listed.has(each));
     return {
       key: loses,

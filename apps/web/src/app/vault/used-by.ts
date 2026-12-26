@@ -1,6 +1,7 @@
 /** Finding the canvases (白板) and the tasks that use files about to be deleted, for the dialog that asks (link-check.ts). */
 import { type Canvas, parseCanvas } from "@kushi/core/core/canvas/index.ts";
 import type { VaultFiles } from "@kushi/core/core/links/index.ts";
+import type { TasksFile } from "@kushi/core/core/tasks/index.ts";
 import type { NotePath, Vault } from "@kushi/core/core/vault/index.ts";
 import {
   type CanvasAt,
@@ -45,8 +46,12 @@ export const findCanvasesUsing = async (
     readonly signal: AbortSignal;
   },
 ): Promise<CanvasesFound> => {
-  const here = (path: NotePath): Canvas | undefined =>
-    openNotes.canvasAt(path)?.canvas() ?? canvasIn(openNotes.unwrittenText(path) ?? "{");
+  const here = (path: NotePath): Canvas | undefined => {
+    const onScreen = openNotes.canvasAt(path)?.canvas();
+    if (onScreen !== undefined) return onScreen;
+    const unwritten = openNotes.unwrittenText(path);
+    return unwritten === undefined ? undefined : canvasIn(unwritten);
+  };
   const held = paths.flatMap((path) => {
     const canvas = here(path);
     return canvas === undefined ? [] : [{ path, canvas }];
@@ -67,9 +72,19 @@ export const findCanvasesUsing = async (
   };
 };
 
+/** The tasks, as far as they are known; undefined while they are not. */
+const knownTasks = (store: TaskStore): TasksFile | undefined => {
+  const { file, off } = store.getSnapshot();
+  // Of a file from a newer Kushi, what this one makes of it is what it shows.
+  const isKnown = off === undefined || (off._tag === "NewerTasksFile" && off.file !== undefined);
+  return isKnown ? file : undefined;
+};
+
 /**
  * The tasks that use what is about to be deleted, with what is typed in them
- * so far; undefined when the tasks cannot be read, so it is not known.
+ * so far; undefined when the tasks cannot be read, so it is not known. Those
+ * the app has are kept up with the file, so they are read only when it has
+ * none: a server that does not answer must not hold up the deletion.
  */
 export const findTasksUsing = async (
   store: TaskStore,
@@ -79,9 +94,7 @@ export const findTasksUsing = async (
 ): Promise<readonly TaskUsing[] | undefined> => {
   const mainNotes = listing.mainNotes();
   for (const keep of store.typing) keep();
-  await store.read({ quiet: true });
-  const { file, off } = store.getSnapshot();
-  // Of a file from a newer Kushi, what this one makes of it is what it shows.
-  const isKnown = off === undefined || (off._tag === "NewerTasksFile" && off.file !== undefined);
-  return isKnown ? tasksUsing(file, { files, mainNotes }, deleting) : undefined;
+  if (knownTasks(store) === undefined) await store.read({ quiet: true });
+  const file = knownTasks(store);
+  return file === undefined ? undefined : tasksUsing(file, { files, mainNotes }, deleting);
 };

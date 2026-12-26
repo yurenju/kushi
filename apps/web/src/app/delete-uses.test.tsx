@@ -236,6 +236,24 @@ describe("tasks, notes and canvases together", () => {
     ]);
   });
 
+  test("5 tasks in all, but one at least of each that loses something else", async () => {
+    const each = [1, 2, 3, 4, 5, 6];
+    const vault = vaultOf({ "廚房/估價.md": "" }, [
+      ...each.map((n) => storedTask(`任務 ${n}`, { folder: "廚房" })),
+      storedTask("找師傅", { description: "[[估價]]" }),
+      storedTask("買磁磚", { description: "[[估價]]" }),
+    ]);
+    await openAsking(vault, "廚房");
+    expect(await found()).toEqual([
+      [
+        "有 6 個任務連結這個目錄，刪除後任務會找不到目錄和說明：",
+        ...[1, 2, 3, 4].map((n) => `任務 ${n}`),
+        "還有 2 個",
+      ],
+      ["有 2 個任務的說明連到裡面的檔案，刪除後這些連結會找不到檔案：", "找師傅", "還有 1 個"],
+    ]);
+  });
+
   test("deleting changes neither the canvas nor the tasks", async () => {
     const vault = usedBy(1);
     const texts = () => [vault.textOf(taskStorePath), vault.textOf("規劃/1.canvas")];

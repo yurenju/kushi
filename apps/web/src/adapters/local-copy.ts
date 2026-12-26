@@ -104,7 +104,13 @@ import {
   openFileSystemLocalFolder,
 } from "./file-system-local-folder.ts";
 import { fileSystemVault, unchangedSince, versionAt } from "./file-system-vault.ts";
-import { type DeviceSetting, type EntryInTree, Offline, treeOf } from "./kushi-server-vault.ts";
+import {
+  BehindServer,
+  type DeviceSetting,
+  type EntryInTree,
+  Offline,
+  treeOf,
+} from "./kushi-server-vault.ts";
 import { reportQueue } from "./report-queue.ts";
 import { readHashCache, readSyncState, writeSyncState } from "./local-copy-folder.ts";
 import {
@@ -1312,6 +1318,14 @@ export const localCopyAdapter = (
     const named = await server.mayLinkTo(targets);
     if (named._tag === "Err") return err(new VaultAccessFailed(named.error));
     const linking = new Set(named.value.map(nfc));
+    // Those a sync knows of and could not take in are not to come: they do not count.
+    const knownHere = new Set([
+      ...Object.keys(base.files),
+      ...unsent,
+      ...unsynced.map((file) => file.path),
+    ]);
+    const isUnknown = (path: NotePath) => !knownHere.has(nfc(path)) && !isInDotEntry(path);
+    if (named.value.some(isUnknown)) return err(new VaultAccessFailed(new BehindServer()));
     return ok(
       notes
         .map(({ path }) => path)

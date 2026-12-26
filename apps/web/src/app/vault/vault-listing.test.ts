@@ -215,3 +215,19 @@ test("a listing under way when a file is deleted does not bring it back; one sta
   await listing.list();
   expect(paths()?.toSorted()).toEqual(["a.md", "日記/b.md"]);
 });
+
+test("a listing for what Kushi itself deleted is not waited for to know what others changed", async () => {
+  const { listing, hold } = await listingOfFolder();
+  let seen = false;
+  const release = hold();
+  const own = listing.list("own");
+  await listing.outsideSeen();
+  const outside = listing.list();
+  void listing.outsideSeen().then(() => (seen = true));
+  await Promise.resolve();
+  expect(seen).toBe(false);
+  release();
+  await Promise.all([own, outside]);
+  await listing.outsideSeen();
+  expect(seen).toBe(true);
+});

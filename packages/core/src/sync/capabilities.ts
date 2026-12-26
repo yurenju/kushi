@@ -97,8 +97,9 @@ export type ExtendedCapabilities = {
    * files at `targets`, from the server's link index (連結索引), no note
    * read: those with a link of the name of one of them, and those changed
    * here that the server does not have yet. The text of each tells whether
-   * it does link there. VaultAccessFailed: the server cannot tell now, or
-   * is too old to.
+   * it does link there. VaultAccessFailed: the server cannot tell now, is
+   * too old to, or tells of a note not listed here yet, which may be one of
+   * `notes` renamed on another device.
    */
   readonly mayLinkTo: (
     targets: readonly NotePath[],

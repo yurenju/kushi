@@ -1444,6 +1444,22 @@ describe("the notes of a vault on a Kushi server that may link to a file (連結
     expect(await mayLink()).toEqual(["搬/連.md"]);
   });
 
+  test("cannot be told while another device's rename of one is not listed here yet", async () => {
+    const { memory, list, mayLink } = await openListed();
+    const before = await list();
+    await memory.move(notePath("連.md"), notePath("新連.md"), { links: "keep" });
+    expect(await mayLink(before)).toBe("VaultAccessFailed");
+    expect(await mayLink()).toEqual(["新連.md"]);
+  });
+
+  test("leave out one deleted here", async () => {
+    const { vault, mayLink } = await openListed();
+    const read = await vault.readVersion(notePath("連.md"));
+    const version = read._tag === "Ok" ? read.value : panic("連.md has no version");
+    await vault.moveFile(notePath("連.md"), notePath(".trash/連.md"), version);
+    expect(await mayLink()).toEqual([]);
+  });
+
   test("cannot be told offline; back online they count one still waiting to be sent", async () => {
     const { vault, state, list, mayLink, write } = await openListed();
     expect(await vault.readNote(notePath("甲.md"))).toMatchObject({ _tag: "Ok" });

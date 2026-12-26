@@ -407,6 +407,6 @@ export const useDeleteEntry = (): ((
       },
       Err: ({ error }) => showNotDeleted(notices, target, error),
     });
-    await listing.list();
+    await listing.list(deleted._tag === "Ok" ? "own" : undefined);
   };
 };

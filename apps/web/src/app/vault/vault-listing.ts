@@ -76,9 +76,16 @@ export type VaultListing = {
    * Lists the vault again: when it opens, when the person comes back, and
    * when Kushi itself added or put back a file. A listing that fails keeps
    * the last one; one that ends after a later listing has is dropped.
-   * Never rejects.
+   * Never rejects. `own` says it is only for a change Kushi made and the
+   * lists show already (`removed`): nothing waits for it to know what others
+   * changed (`outsideSeen`).
    */
-  readonly list: () => Promise<void>;
+  readonly list: (why?: "own") => Promise<void>;
+  /**
+   * Resolves once the last listing that may find what was changed outside
+   * Kushi has ended, as the one on coming back: what must not miss that waits for it.
+   */
+  readonly outsideSeen: () => Promise<void>;
   /** Resolves once the last listing started has ended, for what is there to be known. */
   readonly settled: () => Promise<void>;
 };
@@ -157,8 +164,10 @@ export const createVaultListing = (vault: Vault): VaultListing => {
     endFirst();
   };
   let last = Promise.resolve();
-  const list = () => {
+  let lastOutside = last;
+  const list = (why?: "own") => {
     last = listOnce();
+    if (why !== "own") lastOutside = last;
     return last;
   };
   const addTo = (set: Set<() => void>) => (listener: () => void) => {
@@ -188,6 +197,7 @@ export const createVaultListing = (vault: Vault): VaultListing => {
     },
     list,
     settled: () => last,
+    outsideSeen: () => lastOutside,
   };
 };
 

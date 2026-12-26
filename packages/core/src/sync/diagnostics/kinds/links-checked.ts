@@ -23,6 +23,6 @@ export const linksChecked = {
   /** How many link there. */
   linking: field.number,
   durationMs: field.number,
-  /** Waiting for the first listing, asking the index, then reading notes and looking at their links. */
+  /** Waiting for a listing going on, asking the index, then reading notes and looking at their links. */
   steps: field.optional(field.steps(["list", "index", "read"])),
 };

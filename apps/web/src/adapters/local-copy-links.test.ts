@@ -2,7 +2,7 @@
 // server's link index (連結索引), over a folder in the origin private file
 // system and a memory server.
 import { afterEach, describe, expect, test } from "vitest";
-import { filesIn, isNote, type VaultFile } from "@kushi/core/core/vault/index.ts";
+import { filesIn, isNote, moveToTrash, type VaultFile } from "@kushi/core/core/vault/index.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { copyMark } from "@kushi/core/core/saving/copy-mark-testing.ts";
 import { err, panic } from "@kushi/core/lib/result/index.ts";
@@ -96,10 +96,17 @@ describe("the notes of a Local Copy that may link to a file (連結索引)", () 
     expect(await mayLink()).toEqual(["新.md", "甲.md", "連.md"].toSorted());
   });
 
-  test("leave out those the server has and the folder does not list", async () => {
-    const { list, mayLink } = await openSynced(createMemoryServerVault({ files }));
-    const listed = await list();
-    expect(await mayLink(listed.filter(({ path }) => path !== "連.md"))).toEqual([]);
+  test("leave out one deleted here, not synced yet", async () => {
+    const { vault, mayLink } = await openSynced(createMemoryServerVault({ files }));
+    await moveToTrash(vault, notePath("連.md"));
+    expect(await mayLink()).toEqual([]);
+  });
+
+  test("cannot be told while another device's rename of one is not in the folder yet", async () => {
+    const server = createMemoryServerVault({ files });
+    const { mayLink } = await openSynced(server);
+    await server.move(notePath("連.md"), notePath("新連.md"), { links: "keep" });
+    expect(await mayLink()).toBe("VaultAccessFailed");
   });
 
   test("cannot be told before the first sync is done", async () => {

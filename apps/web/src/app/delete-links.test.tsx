@@ -173,6 +173,43 @@ describe("checking the links to a file before deleting it", () => {
       });
     });
 
+    test("asked only once the listing on coming back has ended, which tells what another program changed", async () => {
+      const memory = vaultOf(files);
+      let gate = Promise.resolve();
+      const vault: MemoryVault = {
+        ...memory,
+        listTree: async () => {
+          const tree = await memory.listTree();
+          await gate;
+          return tree;
+        },
+      };
+      /** The version of 日記/週三.md each time the index was asked. */
+      const versions: (string | undefined)[] = [];
+      const mayLinkTo: ExtendedCapabilities["mayLinkTo"] = async (_, notes) => {
+        versions.push(notes.find(({ path }) => path === "日記/週三.md")?.version?.token);
+        return ok([]);
+      };
+      await renderApp(
+        "/",
+        fakeVaultSource({ start: { _tag: "Ready", vault, capabilities: { mayLinkTo } } }),
+      );
+      await expect.element(page.getByRole("treeitem", { name: "想法", exact: true })).toBeVisible();
+      memory.writeOutside("日記/週三.md", "[[想法]]");
+      const written = await memory.readVersion(notePath("日記/週三.md"));
+      const { promise, resolve: endListing } = Promise.withResolvers<void>();
+      gate = promise;
+      window.dispatchEvent(new Event("focus"));
+      await askToDelete("想法");
+      await expect.poll(statusText).toContain("正在檢查連結…");
+      expect(versions).toEqual([]);
+      endListing();
+      await expect.element(dialogButton("刪除")).toBeEnabled();
+      expect(new Set(versions)).toEqual(
+        new Set([written._tag === "Ok" ? written.value.token : undefined]),
+      );
+    });
+
     test("one that cannot tell has every note read, as without it", async () => {
       const reads = await openAskingIndex(async () => err(new VaultAccessFailed("offline")));
       await expect.poll(statusText).toContain("有 1 篇筆記連到它");

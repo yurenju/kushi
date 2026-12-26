@@ -86,8 +86,8 @@ const textsOf = async (
 /**
  * The notes that link to any of the files at `targets`, those at `targets`
  * left out. Checked once, as the component mounts, against the vault as
- * listed then, or once it is while it is only as last known; unmounting it
- * stops the reading. Only the notes that may link there are read where the
+ * listed then, or as the listing going on finds it, the first or one on
+ * coming back; unmounting it stops the reading. Only the notes that may link there are read where the
  * server's link index tells which, else every note. Notes that cannot be
  * read are counted, so the check always ends and never passes them for
  * notes without links.
@@ -120,7 +120,8 @@ export const useLinkCheck = (targets: readonly NotePath[]): LinkCheck => {
       });
     const run = async () => {
       operation.step("list");
-      if (listing.provisional()) await listing.firstEnded;
+      // What another program just wrote may link there: the listing on coming back tells it changed.
+      await listing.outsideSeen();
       // An empty folder: nothing can link into it.
       if (asked.size === 0) return;
       // Listed before anything in the tree can be deleted.

@@ -1,4 +1,4 @@
-import type { NotePath } from "./note-path.ts";
+import { isWithin, type NotePath } from "./note-path.ts";
 import type { VaultEntry, VaultFile, VaultFolder } from "./vault.ts";
 
 // `numeric` orders the numbers inside names by value: "2" before "10".
@@ -36,6 +36,16 @@ export const visibleTree = (
         : entry,
     )
     .toSorted(byKindThenName(compare));
+
+/** `tree` without the file or folder at `path`; the folder it was in stays, even empty. */
+export const withoutEntry = (tree: readonly VaultEntry[], path: NotePath): readonly VaultEntry[] =>
+  tree
+    .filter((entry) => entry.path !== path)
+    .map((entry) =>
+      entry.kind === "folder" && isWithin(path, entry.path)
+        ? { ...entry, children: withoutEntry(entry.children, path) }
+        : entry,
+    );
 
 /** The folder at `path` in `tree`; undefined when no folder is there. */
 export const folderAt = (tree: readonly VaultEntry[], path: NotePath): VaultFolder | undefined => {

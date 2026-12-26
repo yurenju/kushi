@@ -10,6 +10,7 @@ import {
   type VaultEntry,
   type VaultFile,
   visibleTree,
+  withoutEntry,
 } from "@kushi/core/core/vault/index.ts";
 import { match, panic } from "@kushi/core/lib/result/index.ts";
 import { nameOrder } from "./name-order.ts";
@@ -66,6 +67,12 @@ export type VaultListing = {
    */
   readonly written: (path: NotePath, at: number, version: FileVersion) => void;
   /**
+   * Kushi deleted what was at `path`, a file or a folder with all in it: it
+   * is off every list at once, and a listing started before does not bring
+   * it back.
+   */
+  readonly removed: (path: NotePath) => void;
+  /**
    * Lists the vault again: when it opens, when the person comes back, and
    * when Kushi itself added or put back a file. A listing that fails keeps
    * the last one; one that ends after a later listing has is dropped.
@@ -99,6 +106,8 @@ export const createVaultListing = (vault: Vault): VaultListing => {
     NotePath,
     { readonly at: number; readonly version: FileVersion; readonly during: number }
   >();
+  /** What Kushi deleted, by its path, each with the last listing started before it. */
+  const removals = new Map<NotePath, number>();
   /** `files` with the times and versions of the writes not listed yet. */
   const withWrites = (files: readonly VaultFile[]): readonly VaultFile[] =>
     files.map((file) => {
@@ -120,7 +129,9 @@ export const createVaultListing = (vault: Vault): VaultListing => {
   /** Shows the vault as it was last known, unless it has been listed by then. */
   const showLast = async () => {
     const last = await vault.lastTree?.();
-    if (last !== undefined && listed === undefined) show(last);
+    if (last !== undefined && listed === undefined) {
+      show([...removals.keys()].reduce(withoutEntry, last));
+    }
   };
   const listOnce = async () => {
     started += 1;
@@ -133,7 +144,8 @@ export const createVaultListing = (vault: Vault): VaultListing => {
         shown = listing;
         failed = false;
         for (const [path, { during }] of writes) if (during < listing) writes.delete(path);
-        show(value);
+        for (const [path, during] of removals) if (during < listing) removals.delete(path);
+        show([...removals.keys()].reduce(withoutEntry, value));
       },
       // Nothing to list now; the last listing stays, if there is one.
       Err: () => {
@@ -169,6 +181,10 @@ export const createVaultListing = (vault: Vault): VaultListing => {
       if (listed === undefined) return;
       listed = { ...listed, noteListFiles: withWrites(listed.noteListFiles) };
       for (const listener of noteListListeners) listener();
+    },
+    removed: (path) => {
+      removals.set(path, started);
+      if (listed !== undefined) show(withoutEntry(listed.tree, path));
     },
     list,
     settled: () => last,

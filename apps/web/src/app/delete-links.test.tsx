@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
-import { VaultAccessFailed } from "@kushi/core/core/vault/index.ts";
+import { isNote, VaultAccessFailed } from "@kushi/core/core/vault/index.ts";
 import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
-import { err } from "@kushi/core/lib/result/index.ts";
+import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
+import { err, ok } from "@kushi/core/lib/result/index.ts";
+import type { ExtendedCapabilities } from "@kushi/core/sync/capabilities.ts";
 import { askToDelete, dialog, dialogButton, pressDelete } from "./delete-testing.ts";
 import { renderApp, showFileTreeIn, unmountApps, withHeldReads } from "./testing.tsx";
 
@@ -121,6 +123,70 @@ describe("checking the links to a file before deleting it", () => {
     await pressDelete();
     await expect.poll(statusText).toContain("有 1 篇筆記連到它");
     expect(listed()).toEqual(["日記/7"]);
+  });
+
+  describe("in a vault whose server has a link index (連結索引)", () => {
+    const files = {
+      "想法.md": "[[想法]]",
+      "日記/週一.md": "[[想法]]",
+      "日記/週二.md": "[[別處/想法]]",
+      "日記/週三.md": "",
+    };
+
+    /** Opens the dialog in a vault whose index answers with `mayLinkTo`; gives the paths read while it checks. */
+    const openAskingIndex = async (mayLinkTo: ExtendedCapabilities["mayLinkTo"]) => {
+      const vault = vaultOf(files);
+      const reads: string[] = [];
+      const counted: MemoryVault = {
+        ...vault,
+        readNote: (path) => {
+          // Not the task store, which the app reads by itself.
+          if (isNote(path)) reads.push(path);
+          return vault.readNote(path);
+        },
+      };
+      await renderApp(
+        "/",
+        fakeVaultSource({
+          start: { _tag: "Ready", vault: counted, capabilities: { mayLinkTo } },
+        }),
+      );
+      await expect.element(page.getByRole("treeitem", { name: "想法", exact: true })).toBeVisible();
+      reads.length = 0;
+      await askToDelete("想法");
+      return reads;
+    };
+
+    test("only the notes it tells of are read, and those that do link there listed", async () => {
+      const asked: { readonly targets: readonly string[]; readonly notes: readonly string[] }[] =
+        [];
+      const reads = await openAskingIndex(async (targets, notes) => {
+        asked.push({ targets, notes: notes.map(({ path }) => path).toSorted() });
+        return ok(["日記/週一.md", "日記/週二.md"].map(notePath));
+      });
+      await expect.poll(statusText).toContain("有 1 篇筆記連到它");
+      expect(listed()).toEqual(["日記/週一"]);
+      expect(new Set(reads)).toEqual(new Set(["日記/週一.md", "日記/週二.md"]));
+      expect(asked[0]).toEqual({
+        targets: ["想法.md"],
+        notes: ["日記/週一.md", "日記/週二.md", "日記/週三.md"].toSorted(),
+      });
+    });
+
+    test("one that cannot tell has every note read, as without it", async () => {
+      const reads = await openAskingIndex(async () => err(new VaultAccessFailed("offline")));
+      await expect.poll(statusText).toContain("有 1 篇筆記連到它");
+      expect(listed()).toEqual(["日記/週一"]);
+      expect(new Set(reads)).toEqual(new Set(["日記/週一.md", "日記/週二.md", "日記/週三.md"]));
+    });
+
+    test("one that does not answer is given up, and every note read", async () => {
+      await openAskingIndex(() => new Promise(() => undefined));
+      await expect.poll(statusText).toContain("正在檢查連結…");
+      await expect.element(dialogButton("刪除")).toBeDisabled();
+      await expect.poll(statusText, { timeout: 10_000 }).toContain("有 1 篇筆記連到它");
+      expect(listed()).toEqual(["日記/週一"]);
+    });
   });
 
   describe("notes that cannot be read", () => {

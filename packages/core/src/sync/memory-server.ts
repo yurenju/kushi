@@ -14,6 +14,7 @@ import {
   parseNotePath,
 } from "../core/vault/index.ts";
 import {
+  linkNameOf,
   linkNamesIn,
   type MovePlan,
   type NoteToCheck,
@@ -427,20 +428,24 @@ export const createMemoryServerVault = (
     return text._tag === "Ok" ? text.value : undefined;
   };
 
+  /** The notes with a link of one of `names`, and those among `others`. */
+  const notesNaming = (
+    names: ReadonlySet<string>,
+    others: ReadonlySet<NotePath> = new Set(),
+  ): NoteToCheck[] =>
+    [...files.keys()].flatMap((path) => {
+      const text = noteText(path);
+      if (text === undefined) return [];
+      const named = [...linkNamesIn(text)].some((name) => names.has(name));
+      return named || others.has(path) ? [{ path, text }] : [];
+    });
+
   /**
    * The notes whose links `plan` may change, at their paths before it:
    * those that move, and those with a link named as a file that moves.
    */
-  const notesToCheck = (plan: MovePlan): NoteToCheck[] => {
-    const names = namesAMoveChanges(plan);
-    const moving = new Set(notesMovedBy(plan));
-    return [...files.keys()].flatMap((path) => {
-      const text = noteText(path);
-      if (text === undefined) return [];
-      const named = [...linkNamesIn(text)].some((name) => names.has(name));
-      return named || moving.has(path) ? [{ path, text }] : [];
-    });
-  };
+  const notesToCheck = (plan: MovePlan): NoteToCheck[] =>
+    notesNaming(namesAMoveChanges(plan), new Set(notesMovedBy(plan)));
 
   /** Every canvas, for `rewriteCanvases`: those the real server would read. */
   const canvases = (): CanvasToCheck[] => {
@@ -532,6 +537,11 @@ export const createMemoryServerVault = (
             return [{ path, text: text.value, version: file.version, hash: file.hash }];
           }),
         ),
+      mayLinkTo: async (paths) => {
+        if (actor.kind === "integrationKey") return err(new Forbidden());
+        const names = new Set(paths.map(linkNameOf));
+        return ok(notesNaming(names).map(({ path }) => path));
+      },
       // The size is checked first, as the real server checks it before it looks at the vault.
       write: async (path, content, expected) => {
         const within = withinLimit(path, content);

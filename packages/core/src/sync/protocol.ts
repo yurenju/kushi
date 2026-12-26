@@ -578,6 +578,16 @@ export interface ServerVault {
    */
   readonly readMany: (paths: readonly NotePath[]) => AsyncResult<readonly ReadNote[], RequestError>;
   /**
+   * The notes that may link to any of the files at `paths`, from the link
+   * index (連結索引), in any order: every note with a link of the name of one
+   * of them, wherever that link points. Whether it does is told by the note's
+   * text and the files there are, which a client may have otherwise than the
+   * server. Nothing needs to be at `paths`. An integration key is Forbidden.
+   */
+  readonly mayLinkTo: (
+    paths: readonly NotePath[],
+  ) => AsyncResult<readonly NotePath[], RequestError>;
+  /**
    * Replaces the content of the existing file at `path`, only if it is
    * still at `expected`. FileNotFound: no file is there; TooLarge: the
    * content is over its limit (see `SIZE_LIMITS`).

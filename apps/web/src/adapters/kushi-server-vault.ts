@@ -2047,6 +2047,24 @@ export const kushiServerAdapter = (
     );
   };
 
+  /**
+   * The changes waiting to be sent are not in the server's index yet. A
+   * server that fails to answer is not taken for one out of reach: one too
+   * old to be asked this looks the same.
+   */
+  const mayLinkTo = async (
+    asked: ServerVault,
+    ...[targets, notes]: Parameters<ExtendedCapabilities["mayLinkTo"]>
+  ): ReturnType<ExtendedCapabilities["mayLinkTo"]> => {
+    if (!online) return err(new VaultAccessFailed(new Offline()));
+    await upToDate();
+    const may = new Set(pending().flatMap((change) => ("text" in change ? [change.path] : [])));
+    const named = await asked.mayLinkTo(targets);
+    if (named._tag === "Err") return err(accessFailed(named.error));
+    for (const path of named.value) may.add(path);
+    return ok(notes.map(({ path }) => path).filter((path) => may.has(path)));
+  };
+
   const trashFile = async (
     asked: ServerVault,
     path: NotePath,
@@ -2138,6 +2156,7 @@ export const kushiServerAdapter = (
         watch,
         readMany,
         thumbnail,
+        mayLinkTo: (targets, notes) => mayLinkTo(asked, targets, notes),
         trashFile: (path, expected) => trashFile(asked, path, expected),
         moveFolder: async (from, to) => {
           if (!online) return offlineMove();

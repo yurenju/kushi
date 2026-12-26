@@ -694,6 +694,29 @@ describe("deleting a file of a vault on a Kushi server", () => {
     expect(row("a").query()).toBeNull();
   });
 
+  test("the notes linking there are found with only those the server tells of read; offline, with all on this device", async () => {
+    const server = fakeKushiServer({
+      vaults: { 日記本: { files: { "a.md": "", "連.md": "[[a]]", "甲.md": "", "乙.md": "" } } },
+    });
+    await signIn(server, newDevice());
+    await expect.element(row("a")).toBeVisible();
+    const read = () => [...server.reads(), ...server.batchReads().flat()];
+    const before = read().length;
+    await askToDelete("a");
+    await expect.poll(() => dialog().query()?.textContent).toContain("有 1 篇筆記連到它");
+    expect(new Set(read().slice(before))).toEqual(new Set(["連.md"]));
+    await userEvent.click(dialogButton("取消"));
+
+    goOffline(server);
+    await askToDelete("a");
+    await expect.element(dialogButton("刪除")).toBeEnabled();
+    await expect.poll(() => dialog().query()?.textContent).toContain("有 1 篇筆記連到它");
+    // Never seen on this device.
+    await expect
+      .poll(() => dialog().query()?.textContent)
+      .toContain("有 2 篇筆記讀不到，沒有檢查。");
+  });
+
   test("changed on another device just before the server takes the deletion, it is read and deleted again", async () => {
     const server = fakeKushiServer({ vaults: diary });
     await signIn(server, newDevice());

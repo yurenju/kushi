@@ -56,7 +56,7 @@
 一個資源要動好幾處，漏掉其中一個常常不會報錯，只會回 404，或要求錯的能力（Ability）：
 
 - `VAULT_ROUTE`：把資源名稱加進正規表示式，不然是 404 `no_such_route`。
-- `abilityFor`：決定需要讀取、追加還是寫入。預設是非 GET 就要寫入；`report` 是 POST 但只要讀取能力（只能讀的裝置（Device）也會回報同步狀態），所以特別列出來。
+- `abilityFor`：決定需要讀取、追加還是寫入。預設是非 GET 就要寫入；`report`、批次讀取的 `notes` 和查連結的 `links` 是 POST 但只要讀取能力（例如只能讀的裝置（Device）也會回報同步狀態），所以特別列出來。
 - `KEY_ROUTES`：整合金鑰能呼叫的路由。不在清單裡的都回 403，所以新路由預設不開放給整合金鑰；要開放就要想清楚，並寫進 ADR 0014 的範圍。`activity` 和 `report` 都沒開放。
 - `PATH_RESOURCES`：資源用 `?path=` 指定單一檔案或目錄時才加，憑證的範圍會照那個路徑檢查。內容裡帶路徑的請求（例如回報）不會經過這個檢查，要在處理函式裡用 `this.reaches(vaultId, path)` 自己過濾（`report` 用 `reportedPaths`）。
 - 每個改變筆記庫的呼叫都要把 `this.actor()` 傳給 Durable Object，活動紀錄才知道是誰做的；漏傳不會報錯，只會記成沒有人做。
@@ -71,6 +71,7 @@ MCP 的工具（`apps/server/src/mcp/`）不走 HTTP，直接呼叫 Durable Obje
 每個筆記庫一個 `VaultObject`，它的方法是 RPC，不實作 `ServerVault`，參數多了 `actor`。
 
 - `files.text` 有文字的不一定是筆記：任務檔案和 Canvas（`.canvas`）的文字也存在這裡（`sync/kept-text.ts` 的 `isKeptAsText`），改了檔名的檔案也會帶著它。只給筆記的功能（搜尋、連結、批次讀取）要用路徑判斷（`isNote`、SQL 的 `A_NOTE`），不能只看有沒有文字。反過來，`text` 是 `null` 的 Canvas 也存在：改版前寫入的、超過筆記上限的、不是 UTF-8 的，內容在 R2。
+- 連結索引（`links` 表）只記每篇筆記的連結寫了哪些**名稱**（`linkNameOf`），不記指到哪個檔案。所以 `mayLinkTo` 回答的是候選，可能比真的連到的多：由 client 讀候選的文字、照自己的檔案清單判斷（`notesLinkingTo`），它那邊還沒同步的新增、改名、刪除才會算對。
 - 任務檔案和 Canvas 雖然是文字，舊版本只留 30 天（`sync/history.ts` 的 `forgetsOldText`，SQL 的 `PASSES`）。看的是版本存下時的路徑，記在 `history.passing`，加上現在的路徑：筆記改名成 Canvas，之前的版本照樣永遠留著；Canvas 改名成筆記，之後也不再過期。
 - `move` 改寫連結時可能要等 R2（讀 Canvas、存超過上限的改寫結果），所以它試一次、缺什麼就去拿、再從頭試一次：每一次都在同一個 transaction 裡重新檢查版本並完成所有修改，等待的時候沒有任何東西改到一半。
 - 寫入變更紀錄都經過 `log()`。只有伺服器自己要用的欄位（例如 `delete` 的 `kind`）可以放進存下來的 JSON，`changesSince` 和即時推送用 `parseChangeEvent` 讀回存下來的 JSON，只留協定的欄位，所以這種欄位不能和協定的欄位同名。

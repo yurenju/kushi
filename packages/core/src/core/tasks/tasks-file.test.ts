@@ -237,3 +237,36 @@ test("who made a change is written right after what it set, and read back", () =
     problem: { where: "tasks[0].changes[0].by" },
   });
 });
+
+describe("the day a task was finished on", () => {
+  const finished = (finishedOn: unknown) => ({
+    id: "t-1",
+    changes: [
+      created,
+      { id: "c-2", at: "2026-12-23T10:00:00.000Z", set: { status: "done", finishedOn } },
+    ],
+  });
+
+  test("is read from the changes, and written beside them for other programs, not read there", () => {
+    const text = writeTasksFile(
+      read(fileOf({ ...finished("2026-12-22"), finishedOn: "2020-01-01" })),
+    );
+    expect(read(text).tasks[0]?.finishedOn).toBe("2026-12-22");
+    expect(JSON.parse(text)).toMatchObject({
+      version: 1,
+      tasks: [{ finishedOn: "2026-12-22", changes: [{}, { set: { finishedOn: "2026-12-22" } }] }],
+    });
+  });
+
+  test("is not written for a task that was given none", () => {
+    expect(writeTasksFile(read(fileOf({ id: "t-1", changes: [created] })))).not.toContain(
+      "finishedOn",
+    );
+  });
+
+  test.each(["2026-02-30", "昨天", null, 3])("%j is none", (finishedOn) => {
+    expect(errorOf(fileOf(finished(finishedOn)))).toMatchObject({
+      problem: { _tag: "Malformed", where: "tasks[0].changes[1].set.finishedOn" },
+    });
+  });
+});

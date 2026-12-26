@@ -15,6 +15,12 @@ export type TaskValues = {
   /** The day it is on; null while it is on none. */
   readonly day: Day | null;
   /**
+   * The day it was done or cancelled on (完成日期), when one was given since
+   * it last became so; null when none was, which leaves it the day of that
+   * change (`finishedDay`), and for an open task.
+   */
+  readonly finishedOn: Day | null;
+  /**
    * The ID of the task it is under (父任務), null for none. It may be a
    * deleted task's, or no task's in the file: it is kept, for when that is
    * back. In a file, never one that would close a cycle (`settleParents`).
@@ -30,8 +36,8 @@ export type TaskValues = {
   readonly deleted: boolean;
 };
 
-/** The values an edit gives a task. */
-export type TaskEdit = Partial<TaskValues>;
+/** The values an edit gives a task. A day it was finished on is given, never taken away: another status does that. */
+export type TaskEdit = Partial<Omit<TaskValues, "finishedOn">> & { readonly finishedOn?: Day };
 
 /** Fields of the file this version does not know: kept as they are, and written back. */
 export type UnknownFields = Readonly<Record<string, unknown>>;
@@ -101,6 +107,16 @@ const lastDescribing = (changes: readonly TaskChange[]): TaskChange | undefined 
 export const descriptionChangeOf = ({ description, changes }: Task): TaskChange | undefined =>
   description === "" ? undefined : lastDescribing(changes);
 
+/** The day given for the status that the change at `index` of `changes`, in order, set: with it, or later while it was the status. */
+export const finishedOnSince = (changes: readonly TaskChange[], index: number): Day | null => {
+  const since = changes.slice(Math.max(index, 0));
+  const next = since.findIndex(({ set }, at) => at > 0 && set.status !== undefined);
+  const given = since
+    .slice(0, next === -1 ? undefined : next)
+    .findLast(({ set }) => set.finishedOn !== undefined);
+  return given?.set.finishedOn ?? null;
+};
+
 /**
  * The task `changes` make, in any order; undefined when none of them gave it
  * a title, as only the changes of a task that was never added would. Its
@@ -130,6 +146,13 @@ export const taskOf = (
     description: cleanDescription(lastDescribing(inOrder)?.set.description ?? ""),
     status,
     day,
+    finishedOn:
+      status === "open"
+        ? null
+        : finishedOnSince(
+            inOrder,
+            inOrder.findLastIndex(({ set }) => set.status !== undefined),
+          ),
     parent,
     folder,
     deleted,
@@ -283,14 +306,20 @@ export const addTask = (
 const differenceFrom = (
   file: TasksFile,
   task: Task,
-  { title, description: typed, status, day, parent, folder, deleted }: TaskEdit,
+  { title, description: typed, status, day, finishedOn, parent, folder, deleted }: TaskEdit,
 ): TaskEdit => {
   const description = typed === undefined ? undefined : cleanDescription(typed);
+  const newStatus = status === undefined || status === task.status ? undefined : status;
+  // With another status the day before is no more: the same one is given again.
+  const known = newStatus === undefined ? task.finishedOn : null;
   return {
     ...(title === undefined || title === task.title ? {} : { title }),
     ...(description === undefined || description === task.description ? {} : { description }),
-    ...(status === undefined || status === task.status ? {} : { status }),
+    ...(newStatus === undefined ? {} : { status: newStatus }),
     ...(day === undefined || day === task.day ? {} : { day }),
+    ...(finishedOn === undefined || finishedOn === known || (newStatus ?? task.status) === "open"
+      ? {}
+      : { finishedOn }),
     ...(parent === undefined ||
     parent === task.parent ||
     closesCycle(parentsOf(file), task.id, parent)
@@ -310,11 +339,12 @@ const lastBefore = (file: TasksFile, task: Task, set: TaskEdit): TaskChange => {
 
 /**
  * `file` with the task `id` edited: the one way to change a title, a
- * description, a status, a day, a parent or a linked folder, to delete a task
+ * description, a status, a day, the day it was finished on, a parent or a linked folder, to delete a task
  * and to bring it back. It adds one change with the values that are different, later than any
  * the task has, and with a parent than any other task's (`lastBefore`), even
  * when the clock is behind; with none different, `file` itself. A parent that
- * is the task itself or one below it is left out.
+ * is the task itself or one below it is left out, and so is a day an open
+ * task was finished on.
  *
  * `movedDescription` is the ID of the change (`descriptionChangeOf`) whose
  * description was put in the main note: when the task still has that one,

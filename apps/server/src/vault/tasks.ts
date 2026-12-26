@@ -43,6 +43,8 @@ export type TaskSummary = Pick<
   readonly version: string;
   /** When it was done or cancelled, in ISO 8601; only then. */
   readonly finishedAt?: string;
+  /** The day it was done or cancelled on (完成日期), when one was given; `finishedAt` is when it was said. */
+  readonly finishedOn?: Day;
   /** The task it is under, as it is shown: null too when that is deleted. */
   readonly parent: string | null;
   /** The main note (主筆記) of its folder; null when there is none, or it is another task's. */
@@ -84,6 +86,7 @@ export const summariesIn = (
       day: task.day,
       version: descriptionVersion(task),
       ...(task.status === "open" ? {} : { finishedAt: statusSince(task).toISOString() }),
+      ...(task.finishedOn === null ? {} : { finishedOn: task.finishedOn }),
       parent: parent !== null && shown.has(parent) ? parent : null,
       folder,
       mainNote: (isIts ? notes.of(folder) : undefined) ?? null,
@@ -188,7 +191,10 @@ export const updateTaskIn = (
   gen(function* () {
     const task = file.tasks.find((one) => one.id === id && !one.deleted);
     if (task === undefined) return yield* fail({ error: "not_found" as const });
-    const { status, parent, folder: wanted } = edit;
+    const { status, finishedOn, parent, folder: wanted } = edit;
+    if (finishedOn !== undefined && (status ?? task.status) === "open") {
+      return yield* fail({ error: "not_finished" as const });
+    }
     if (edit.description !== undefined && task.folder !== null) {
       const paths = vault().entries.map(({ path }) => path);
       const { mainNote } = summariesIn(file, paths)(task);
@@ -225,7 +231,13 @@ export const updateTaskIn = (
       becoming === undefined || becoming === "leave_open"
         ? changed
         : below.reduce(
-            (last, one) => changeTask(last, one.id, { status: become }, newStamp()),
+            (last, one) =>
+              changeTask(
+                last,
+                one.id,
+                { status: become, ...(finishedOn === undefined ? {} : { finishedOn }) },
+                newStamp(),
+              ),
             changed,
           );
     return { file: all, note: plan?.note };
@@ -250,6 +262,8 @@ export type TaskProblem =
       readonly error: "open_tasks_below";
       readonly tasks: readonly { readonly id: string; readonly title: string }[];
     }
+  /** The task is open: there is no day it was finished on. */
+  | { readonly error: "not_finished" }
   /** There is no such task, or it was deleted. */
   | { readonly error: "not_found" }
   /** Something that is no file, or no folder, is where the tasks file goes. */

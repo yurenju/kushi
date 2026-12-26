@@ -211,6 +211,26 @@
   }
 }
 
+/* The days a task was finished on, in its sheet (SheetFinishDays): the name of the row over it, and the day when no button is it. */
+.finish-days {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.finish-days-name {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  font: var(--ui-section);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+
+  & > time {
+    color: var(--ink);
+  }
+}
+
 /* As wide as in the design: the dates stand apart from the names. */
 .day-menu {
   box-sizing: border-box;
@@ -566,16 +586,9 @@
   }
 }
 
-.task-row:not([data-task-state="open"]) > :is(.task-date, .task-open > .task-date) {
-  color: var(--ink-meta);
-}
-
-/* In 已完成, in the day's place: when the task was finished. */
+/* Of a finished task: the day it was done or cancelled on. */
 .task-finished-day {
-  flex: none;
-  padding-inline: var(--space-2);
   color: var(--ink-meta);
-  font-variant-numeric: tabular-nums;
 }
 
 /* ⋯: its place is always kept; shown while the row is hovered, has the
@@ -741,7 +754,7 @@
   font-variant-numeric: tabular-nums;
 
   /* With no day after it, it ends where the day would. */
-  &:not(:has(+ :is(.task-date, .task-finished-day))) {
+  &:not(:has(+ .task-date)) {
     padding-inline-end: var(--space-2);
   }
 
@@ -1286,7 +1299,7 @@
     padding-inline: 0;
   }
 
-  & > :is(.task-date, .task-finished-day) {
+  & > .task-date {
     display: inline-block;
     margin-inline: calc(-1 * var(--space-2));
   }

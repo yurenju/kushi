@@ -9,6 +9,7 @@ import { type BoxLeft, useInPlaceBox } from "../shell/in-place-box.ts";
 import { MenuList } from "../shell/menu-list.tsx";
 import { hasFocusOnScreen } from "../shell/page-focus.ts";
 import { SheetDays } from "./day-chips.tsx";
+import { SheetFinishDays } from "./finish-day.tsx";
 import { FolderNotice } from "./folder-notice.tsx";
 import { focusNewSubtask, SubtaskList } from "./subtask-list.tsx";
 import { TaskDescription, type TaskDescriptionHandle } from "./task-description.tsx";
@@ -295,6 +296,13 @@ const EditTask = (
           day={task.day}
           withNone
           onChoose={(day) => chooseAndGoUp(({ id }) => store.change(id, { day }))}
+        />
+      )}
+      {off === undefined && task.status !== "open" && (
+        <SheetFinishDays
+          task={task}
+          today={props.today}
+          onChoose={(finishedOn) => chooseAndGoUp(({ id }) => store.change(id, { finishedOn }))}
         />
       )}
       <SubtaskList

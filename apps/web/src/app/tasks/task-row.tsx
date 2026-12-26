@@ -2,6 +2,7 @@ import { type ReactNode, useEffectEvent, useLayoutEffect, useRef } from "react";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import {
   type Day,
+  finishedDay,
   type Subtasks,
   type Tag,
   type Task,
@@ -13,6 +14,7 @@ import { isCommandShiftOnly } from "../../editor/view/index.ts";
 import { ChevronRightIcon, FolderIcon } from "../icons.tsx";
 import { useLeaving } from "../shell/leaving.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
+import { FinishedDay } from "./finish-day.tsx";
 import type { FoldedTasks } from "./folded-tasks.ts";
 import { FolderNotice } from "./folder-notice.tsx";
 import type { FolderState } from "./linked-folders.ts";
@@ -83,8 +85,6 @@ export type TaskListProps = {
 
 type TaskRowProps = TaskListProps & {
   readonly task: Task;
-  /** What the row says in place of the task's day. */
-  readonly insteadOfDate?: ReactNode;
   /** What is under a subtask's row while it is not open, its own subtasks: drawn unless it is folded. */
   readonly below?: ReactNode;
   /** Whether the row says where its subtask belongs though it is one of a `SubtaskList`. */
@@ -103,22 +103,12 @@ type TaskRowProps = TaskListProps & {
  * has the rest.
  */
 export const TaskRow = (props: TaskRowProps) => {
-  const { task, today, within, folders } = props;
+  const { task, within, folders } = props;
   const onSetStatus = statusSetter(props);
   const rowId = rowIdOf(props.place, task.id, within);
   const mainNote = mainNoteOf(props, task);
   const phone = usePhoneLayout();
   if (phone) {
-    // Not 今天 again, under the group's name, nor a daily note's own day. Subtasks under theirs say it.
-    const known = props.listDay ?? (within === undefined ? today : undefined);
-    const overdueHere = props.saysOverdue === true && isOverdueOn(task, props.listDay, today);
-    const day =
-      props.insteadOfDate ??
-      (task.day !== null && (task.day !== known || overdueHere) && (
-        <span className="task-date">
-          <TaskDay task={task} today={today} overdueHere={overdueHere} />
-        </span>
-      ));
     return (
       <>
         <li id={rowId} className="task-row" data-task-state={task.status}>
@@ -145,7 +135,7 @@ export const TaskRow = (props: TaskRowProps) => {
               </span>
             </WithTags>
             <TaskProgress {...props} />
-            {day && <> {day}</>}
+            <PhoneDay {...props} />
           </button>
           <Belongs {...props} />
         </li>
@@ -157,6 +147,40 @@ export const TaskRow = (props: TaskRowProps) => {
     <>
       <WideRow {...props} />
       <Below {...props} />
+    </>
+  );
+};
+
+/**
+ * The day under the title in the phone layout, or the one a finished task was
+ * done or cancelled on; to be changed in the sheet. Not 今天 again, under
+ * the group's name, nor a daily note's own day. Subtasks under theirs say it,
+ * and so do those in 已完成, which are of any day.
+ */
+const PhoneDay = (props: TaskRowProps) => {
+  const { task, today, listDay, within, inPlace } = props;
+  const isFinished = task.status !== "open";
+  const isUnderToday = within === undefined && (!isFinished || inPlace.has(task.id));
+  const known = listDay ?? (isUnderToday ? today : undefined);
+  if (isFinished) {
+    if (finishedDay(task) === known) return null;
+    return (
+      <>
+        {" "}
+        <span className="task-date task-finished-day">
+          <FinishedDay task={task} today={today} />
+        </span>
+      </>
+    );
+  }
+  const overdueHere = props.saysOverdue === true && isOverdueOn(task, listDay, today);
+  if (task.day === null || (task.day === known && !overdueHere)) return null;
+  return (
+    <>
+      {" "}
+      <span className="task-date">
+        <TaskDay task={task} today={today} overdueHere={overdueHere} />
+      </span>
     </>
   );
 };
@@ -276,7 +300,7 @@ const WideRow = (props: TaskRowProps) => {
   };
 
   // What is said of this row alone is not of those in it.
-  const { insteadOfDate, below: _below, saysParents: _parents, ...shown } = props;
+  const { below: _below, saysParents: _parents, ...shown } = props;
   return (
     <li
       ref={row}
@@ -315,16 +339,14 @@ const WideRow = (props: TaskRowProps) => {
         />
       )}
       {!open && <TaskProgress {...props} />}
-      {insteadOfDate ?? (
-        <TaskDate
-          task={task}
-          rowId={rowId}
-          today={today}
-          listDay={props.listDay}
-          saysOverdue={props.saysOverdue}
-          beforeChange={() => editing.finishFor(task, within)}
-        />
-      )}
+      <TaskDate
+        task={task}
+        rowId={rowId}
+        today={today}
+        listDay={props.listDay}
+        saysOverdue={props.saysOverdue}
+        beforeChange={() => editing.finishFor(task, within)}
+      />
       {onSetStatus !== undefined && (
         <TaskMenu
           task={task}

@@ -24,6 +24,8 @@
 | 任務過期                   | overdue                   | 期限切れ                 |
 | 任務已取消（狀態）         | Cancelled                 | キャンセル済み           |
 | 完成、未完成               | done、not done            | 完了、未完了             |
+| 完成日期                   | done on                   | 完了日                   |
+| 取消日期                   | cancelled on              | キャンセル日             |
 | 連結目錄、取消連結目錄     | link、unlink folder       | リンク、リンクを解除     |
 | 活動紀錄                   | activity log              | アクティビティログ       |
 | 垃圾桶                     | trash                     | ゴミ箱                   |

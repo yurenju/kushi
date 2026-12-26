@@ -8,6 +8,7 @@ import {
   emptyTasksFile,
   findTasks,
   isDay,
+  type LocalMoment,
   parseTasksFile,
   type TaskEdit,
   type TaskQuery,
@@ -100,15 +101,21 @@ const dayOf = (
     ? ok(raw)
     : err(new InvalidTaskArguments(`\`${name}\` is a date in the calendar, as \`2026-12-24\`.`));
 
-/** The moment `raw` is, when the argument `name` was given. */
+/** How far the clock of the time zone that ends `raw`, a moment, is ahead of UTC. */
+const offsetOf = (raw: string): number => {
+  const [, sign, hours, minutes] = /([+-])(\d{2}):(\d{2})$/.exec(raw) ?? [];
+  return (sign === "-" ? -1 : 1) * (Number(hours ?? 0) * 60 + Number(minutes ?? 0)) * 60_000;
+};
+
+/** The moment `raw` is, and where, when the argument `name` was given. */
 const momentOf = (
   name: string,
   raw: string | undefined,
-): Result<Date | undefined, InvalidTaskArguments> => {
+): Result<LocalMoment | undefined, InvalidTaskArguments> => {
   if (raw === undefined) return ok(undefined);
   // Date.parse takes 02-30 for 03-02.
   return isMoment(raw) && isDay(raw.slice(0, 10))
-    ? ok(new Date(raw))
+    ? ok({ at: new Date(raw), offset: offsetOf(raw) })
     : err(
         new InvalidTaskArguments(
           `\`${name}\` is a time with its time zone, as \`2026-12-24T00:00:00+08:00\`.`,
@@ -193,6 +200,11 @@ const messageOf = (why: TaskProblem): string => {
       return (
         "The task's description was changed since you read it, and nothing was changed now. " +
         "`description` is what it is, at `version`: work your change into that, and send it again."
+      );
+    case "not_finished":
+      return (
+        "The task is open, so there is no day it was finished on. Nothing was changed. Give " +
+        "`finished_on` with a `status` of `done` or `cancelled`, if it is finished."
       );
     case "not_found":
       return "There is no task with that `id`, or it was deleted. Find it with list_tasks.";
@@ -327,6 +339,7 @@ type UpdateArguments = {
   readonly version?: string | undefined;
   readonly day?: string | null | undefined;
   readonly status?: TaskStatus | undefined;
+  readonly finished_on?: string | undefined;
   readonly parent?: string | null | undefined;
   readonly folder?: string | null | undefined;
   readonly open_tasks_below?: (typeof OPEN_BELOW)[number] | undefined;
@@ -350,23 +363,36 @@ const folderOf = (raw: string): Result<NotePath, InvalidTaskArguments> => {
       );
 };
 
+/** How far ahead of UTC the clock is where it is latest: no one's today is later than there. */
+const LATEST_OFFSET = 14 * 3_600_000;
+
+/** The day `raw` is for a task to have been finished on; none that is still to come everywhere. */
+const finishedOnOf = (raw: string | undefined): Result<Day | undefined, InvalidTaskArguments> => {
+  const day = dayOf("finished_on", raw);
+  const latest = new Date(Date.now() + LATEST_OFFSET).toISOString().slice(0, 10);
+  return day._tag === "Ok" && day.value !== undefined && day.value > latest
+    ? err(new InvalidTaskArguments("`finished_on` is today or a day before, not one to come."))
+    : day;
+};
+
 const updateOf = ({
   title,
   description,
   version,
   day,
   status,
+  finished_on: rawFinishedOn,
   parent,
   folder,
   open_tasks_below: below,
   today,
 }: UpdateArguments): Result<TaskUpdate, InvalidTaskArguments> =>
   gen(function* () {
-    const edits = [title, description, day, status, parent, folder];
+    const edits = [title, description, day, status, rawFinishedOn, parent, folder];
     if (edits.every((given) => given === undefined)) {
       return yield* fail(
         new InvalidTaskArguments(
-          "Give what to change: `title`, `description`, `day`, `status`, `parent` or `folder`.",
+          "Give what to change: `title`, `description`, `day`, `status`, `finished_on`, `parent` or `folder`.",
         ),
       );
     }
@@ -392,6 +418,14 @@ const updateOf = ({
         ),
       );
     }
+    if (rawFinishedOn !== undefined && status === "open") {
+      return yield* fail(
+        new InvalidTaskArguments(
+          "An open task was not finished: `finished_on` goes with a `status` of `done` or `cancelled`, or alone for a task that is one of them already.",
+        ),
+      );
+    }
+    const finishedOn = yield* finishedOnOf(rawFinishedOn);
     const newDay = day === null ? null : yield* dayOf("day", day);
     const newFolder = typeof folder === "string" ? yield* folderOf(folder) : folder;
     const edit: TaskEdit = {
@@ -399,6 +433,7 @@ const updateOf = ({
       ...(description === undefined ? {} : { description }),
       ...(newDay === undefined ? {} : { day: newDay }),
       ...(status === undefined ? {} : { status }),
+      ...(finishedOn === undefined ? {} : { finishedOn }),
       ...(parent === undefined ? {} : { parent }),
       ...(newFolder === undefined ? {} : { folder: newFolder }),
     };
@@ -418,7 +453,10 @@ export const registerTaskTools = (server: McpServer, grant: McpGrant): void => {
         "Open tasks come by day, those on no day after them, the newest first; done and " +
         "cancelled ones last, the last finished first. For what is due today with what is " +
         "overdue, pass today as `day_to`; for what was finished today, the start of the " +
-        `user's day and of the next as \`finished_from\` and \`finished_before\`. ${DAYS} ` +
+        "user's day and of the next as `finished_from` and `finished_before`. A finished task " +
+        "has `finishedAt`, when its status changed, and `finishedOn`, the day it was finished on, " +
+        `only when that was given: then it is the one that counts. Without either of ` +
+        `those two times, the order of finished tasks goes by their day in UTC. ${DAYS} ` +
         `${TAGS} \`tags\` are those of each, without the \`#\`; pass one as \`tag\` for the tasks that have it. ` +
         `${DESCRIPTIONS} ${MAIN_NOTES} \`mainNote\` is null when the folder has none, or is gone. \`version\` is what update_task needs to change it. ` +
         `\`total\` is how many tasks fit; when \`truncated\` is true these are not all of them: ${NARROW}`,
@@ -457,7 +495,7 @@ export const registerTaskTools = (server: McpServer, grant: McpGrant): void => {
           .string()
           .optional()
           .describe(
-            "Only tasks done or cancelled at this time or later, in ISO 8601 with its time zone, e.g. `2026-12-24T00:00:00+08:00`.",
+            "Only tasks done or cancelled at this time or later, in ISO 8601 with the user's time zone, e.g. `2026-12-24T00:00:00+08:00`. One with a `finishedOn` counts as finished all that day, in this time zone.",
           ),
         finished_before: z
           .string()
@@ -500,7 +538,8 @@ export const registerTaskTools = (server: McpServer, grant: McpGrant): void => {
         "Adds one open task to the user's tasks, on a day or on none, or a subtask of the task " +
         "whose ID is `parent`; a subtask has a day of its own, and any number of levels is fine. Gives the task as it is " +
         `now: tell the user the day it is on. ${DAYS} ${TAGS} With \`idempotency_key\`, sending the ` +
-        "same again answers as the first time without adding another.",
+        "same again answers as the first time without adding another. For a task done before, add " +
+        "it, then give the day it was done as `finished_on` to update_task.",
       inputSchema: z.object({
         vault: VAULT_ID,
         title: z.string().describe("What is to be done, on one line, its tags in it."),
@@ -542,11 +581,13 @@ export const registerTaskTools = (server: McpServer, grant: McpGrant): void => {
     "update_task",
     {
       description:
-        "Changes a task's title, description, day, status, `parent` or `folder`, whichever are " +
+        "Changes a task's title, description, day, status, `finished_on`, `parent` or `folder`, whichever are " +
         "given, all or none of them: `done` when " +
         "it is done, `cancelled` when it will not be, `open` to take either back. Done or " +
         "cancelled while tasks below it, on any level, are open, it needs `open_tasks_below`: " +
-        "ask the user what becomes of them, unless they said. With `parent` it moves, all below " +
+        "ask the user what becomes of them, unless they said. It is finished today unless " +
+        "`finished_on` says otherwise: always give that when you bring in tasks that were done " +
+        "before, or the user says what day it was done. With `parent` it moves, all below " +
         "it too, under another task that is open. With `folder` it is linked to a folder of its " +
         "own, for a task with notes and files to keep: its description moves to the end of the " +
         "main note there, or into a new one when there is none (`mainNoteCreated`). For a new " +
@@ -582,6 +623,12 @@ export const registerTaskTools = (server: McpServer, grant: McpGrant): void => {
           .optional()
           .describe("The new day, `YYYY-MM-DD`; `null` for no day."),
         status: STATUS.optional().describe("The new status."),
+        finished_on: z
+          .string()
+          .optional()
+          .describe(
+            "The day it was done or cancelled, `YYYY-MM-DD` on the user's local date, today or before; also for the tasks below finished with it. With a `status` of `done` or `cancelled`, or alone for a task that is one of them. Another status later takes it away.",
+          ),
         open_tasks_below: z
           .enum(OPEN_BELOW)
           .optional()

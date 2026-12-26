@@ -188,11 +188,11 @@ describe("which tasks", () => {
     await openNote(tasks);
     await expect.poll(rows).toEqual([
       ["過期的", "12/21 過期"],
-      ["遲做完", "12/21"],
+      ["遲做完", ""],
       ["今天的", ""],
-      ["今天取消", ""],
+      ["今天取消", "12/22 取消"],
       ["沒排就做完", ""],
-      ["早做完", ""],
+      ["早做完", "12/21 完成"],
     ]);
     await expect.element(list()).toHaveAccessibleName("任務，2 個未完成");
     expect(textsOf(".daily-tasks .task-group-count")).toEqual(["2"]);
@@ -202,8 +202,8 @@ describe("which tasks", () => {
     await openNote(tasks, MONDAY);
     await expect.poll(rows).toEqual([
       ["過期的", ""],
-      ["遲做完", ""],
-      ["早做完", "今天"],
+      ["遲做完", "今天完成"],
+      ["早做完", ""],
     ]);
   });
 

@@ -368,7 +368,7 @@ describe("a task", () => {
     expect(rows()).toEqual([["之後", [["寄草稿", "12/30 週三"]]]]);
   });
 
-  test("標成已取消 leaves it in its place; 已完成 has it later, with 改回未完成 and no days", async () => {
+  test("標成已取消 leaves it in its place; 已完成 has it later, with 改回未完成 and the day it was cancelled on", async () => {
     const { router } = await openApp(plan());
     await openEdit("列打包清單");
     await userEvent.click(menuItem("標成已取消"));
@@ -381,7 +381,8 @@ describe("a task", () => {
     await userEvent.click(page.getByRole("button", { name: "已完成" }));
     expect(finishedTasks()).toEqual([["列打包清單", "今天取消"]]);
     await openEdit("列打包清單");
-    await expect.element(inSheet("今天")).not.toBeInTheDocument();
+    await expect.element(inSheet("明天")).not.toBeInTheDocument();
+    await expect.element(editSheet().getByRole("group", { name: "取消日期" })).toBeVisible();
     await userEvent.click(menuItem("改回未完成"));
     await expect.poll(finishedTasks).toEqual([]);
     expect(taskTitles()).toHaveLength(3);

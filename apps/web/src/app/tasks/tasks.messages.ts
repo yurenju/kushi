@@ -52,6 +52,39 @@ export const tasksMessages = defineMessages("tasks", {
   },
   doneToday: { about: "In the row of a task done today", en: "Done today" },
   cancelledToday: { about: "In the row of a task cancelled today", en: "Cancelled today" },
+  doneDate: {
+    about:
+      "Name of the day a task was done on: the label of its date field, and the heading of the days to choose from in the task's sheet on a phone",
+    en: "Done on",
+  },
+  cancelledDate: { about: "The same for a cancelled task", en: "Cancelled on" },
+  doneDateOf: {
+    about:
+      "aria-label of the button in a done task's row that opens a choice of the day it was done on. {day}: what the button shows, as “Done today” or “Done Dec 22”; {title}: the task's title",
+    en: "{day}, change the day “{title}” was done",
+  },
+  cancelledDateOf: {
+    about:
+      "The same in a cancelled task's row. {day}: what the button shows, as “Cancelled today” or “Cancelled Dec 22”; {title}: the task's title",
+    en: "{day}, change the day “{title}” was cancelled",
+  },
+  yesterday: {
+    about: "Button and menu item: the task was done, or cancelled, the day before today",
+    en: "Yesterday",
+  },
+  plannedDay: {
+    about:
+      "Menu item: the task was done, or cancelled, on the day it had been planned for, whose date is beside it",
+    en: "The planned day",
+  },
+  plannedDayOn: {
+    about: "The same as a button on a phone. {date}: that day, short, as “Dec 22”",
+    en: "The planned day, {date}",
+  },
+  setFinishDay: {
+    about: "Button beside the date field: the task was done, or cancelled, on the day in it",
+    en: "Use this date",
+  },
 
   addTask: {
     about:
@@ -85,7 +118,7 @@ export const tasksMessages = defineMessages("tasks", {
   },
   chooseDate: {
     about:
-      "Button and menu item that open a date field, after the choices Today, Tomorrow and Next Monday",
+      "Button and menu item that open a date field, after choices such as Today and Tomorrow, or Today and Yesterday",
     en: "Choose a date…",
   },
   chooseDateDialog: { about: "aria-label of the popover with a date field", en: "Choose a date" },

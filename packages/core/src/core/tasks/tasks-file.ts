@@ -48,8 +48,8 @@ const malformed = (where: string) => new UnreadableTasksFile({ _tag: "Malformed"
 const isStatus = (value: unknown): value is TaskStatus =>
   value === "open" || value === "done" || value === "cancelled";
 const isText = (value: unknown): value is string => typeof value === "string";
-const isDayOrNone = (value: unknown): value is Day | null =>
-  value === null || (typeof value === "string" && isDay(value));
+const isDayText = (value: unknown): value is Day => typeof value === "string" && isDay(value);
+const isDayOrNone = (value: unknown): value is Day | null => value === null || isDayText(value);
 const isParentOrNone = (value: unknown): value is string | null => value === null || isText(value);
 const isDeleted = (value: unknown): value is boolean => typeof value === "boolean";
 
@@ -105,6 +105,7 @@ const parseSet = (value: unknown, where: string) =>
       description: rawDescription,
       status: rawStatus,
       day: rawDay,
+      finishedOn: rawFinishedOn,
       parent: rawParent,
       folder: rawFolder,
       deleted: rawDeleted,
@@ -114,6 +115,7 @@ const parseSet = (value: unknown, where: string) =>
     const description = yield* optional(rawDescription, isText, `${where}.description`);
     const status = yield* optional(rawStatus, isStatus, `${where}.status`);
     const day = yield* optional(rawDay, isDayOrNone, `${where}.day`);
+    const finishedOn = yield* optional(rawFinishedOn, isDayText, `${where}.finishedOn`);
     const parent = yield* optional(rawParent, isParentOrNone, `${where}.parent`);
     const folder = folderIn(rawFolder);
     const deleted = yield* optional(rawDeleted, isDeleted, `${where}.deleted`);
@@ -122,6 +124,7 @@ const parseSet = (value: unknown, where: string) =>
       ...(description === undefined ? {} : { description }),
       ...(status === undefined ? {} : { status }),
       ...(day === undefined ? {} : { day }),
+      ...(finishedOn === undefined ? {} : { finishedOn }),
       ...(parent === undefined ? {} : { parent }),
       ...(folder === undefined ? {} : { folder }),
       ...(deleted === undefined ? {} : { deleted }),
@@ -169,6 +172,7 @@ const parseTask = (value: unknown, where: string, taken: Set<string>) =>
       description: _description,
       status: _status,
       day: _day,
+      finishedOn: _finishedOn,
       parent: _parent,
       folder: _folder,
       deleted: _deleted,
@@ -235,6 +239,7 @@ const taskToWrite = ({
   description,
   status,
   day,
+  finishedOn,
   parent,
   folder,
   deleted,
@@ -247,6 +252,7 @@ const taskToWrite = ({
   ...(description === "" ? {} : { description }),
   status,
   day,
+  ...(finishedOn === null ? {} : { finishedOn }),
   ...(parent === null ? {} : { parent }),
   ...(folder === null ? {} : { folder }),
   // For other programs: they would show a deleted task otherwise.

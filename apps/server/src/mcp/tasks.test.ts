@@ -209,6 +209,42 @@ describe("listing tasks", () => {
     expect(await titles(mcp, vault, { ...today, status: ["done"] })).toEqual(["一早完成"]);
   });
 
+  test("finds what was given the day it was finished on by that whole day, where the query is", async () => {
+    // Both on the 24th, said to be done before.
+    const at = "2026-12-24T04:00:00Z";
+    const { vault, mcp } = await agentWith(
+      tasksText([
+        ["前天做的", null, [[at, { status: "done", finishedOn: "2026-12-22" }]]],
+        ["昨天做的", null, [[at, { status: "done", finishedOn: "2026-12-23" }]]],
+        ["今天做的", null, [["2026-12-24T01:00:00Z", { status: "done" }]]],
+      ]),
+    );
+    const between = (from: string, before: string) =>
+      titles(mcp, vault, { finished_from: from, finished_before: before });
+
+    expect(await between("2026-12-24T00:00:00+08:00", "2026-12-25T00:00:00+08:00")).toEqual([
+      "今天做的",
+    ]);
+    expect(await between("2026-12-23T00:00:00+08:00", "2026-12-24T00:00:00+08:00")).toEqual([
+      "昨天做的",
+    ]);
+    expect(await between("2026-12-23T00:00:00-05:00", "2026-12-24T00:00:00-05:00")).toEqual([
+      // 20:00 on the 23rd there, before the other was said to be done.
+      "昨天做的",
+      "今天做的",
+    ]);
+    // Any part of the day will do.
+    expect(await between("2026-12-22T18:00:00+08:00", "2026-12-23T06:00:00+08:00")).toEqual([
+      "昨天做的",
+      "前天做的",
+    ]);
+    expect(await titles(mcp, vault, { status: ["done"] })).toEqual([
+      "今天做的",
+      "昨天做的",
+      "前天做的",
+    ]);
+  });
+
   test("finds those with a tag in their title, and tells the tags of each", async () => {
     const { vault, mcp } = await agentWith(
       tasksText([
@@ -548,6 +584,117 @@ describe("updating a task", () => {
       await refusalOf(none.mcp, "update_task", { vault: none.vault, id: "x", status: "done" }),
     ).toEqual({ error: "not_found" });
     expect((await tasksFile(vault)).version).toBe(before.version);
+  });
+});
+
+describe("the day a task was finished on", () => {
+  /** The day `hours` from now in UTC. */
+  const dayIn = (hours: number) =>
+    new Date(Date.now() + hours * 3_600_000).toISOString().slice(0, 10);
+
+  test("is given as it is done, before it was made too, and it is not among today's", async () => {
+    const { vault, mcp } = await agentWith(tasksText([["訂旅館", "2026-10-30"]]));
+
+    const done = await task(mcp, "update_task", {
+      vault,
+      id: "訂旅館",
+      status: "done",
+      finished_on: "2026-11-02",
+    });
+
+    expect(done).toMatchObject({ status: "done", finishedOn: "2026-11-02" });
+    const { tasks } = await tasksFile(vault);
+    const change = tasks[0]?.changes.at(-1);
+    expect(change?.set).toEqual({ status: "done", finishedOn: "2026-11-02" });
+    // The change is still of when it was made.
+    expect(done.finishedAt).toBe(change?.at);
+    expect(done.finishedAt?.slice(0, 7)).not.toBe("2026-11");
+    const today = `${done.finishedAt?.slice(0, 10)}T00:00:00Z`;
+    expect(await titles(mcp, vault, { finished_from: today })).toEqual([]);
+  });
+
+  test("is changed alone once it is done or cancelled, and gone when it is open again", async () => {
+    const { vault, mcp } = await agentWith(tasksText([["訂旅館", null]]));
+    const update = (edit: Record<string, unknown>) =>
+      task(mcp, "update_task", { vault, id: "訂旅館", ...edit });
+
+    expect(await update({ status: "cancelled" })).not.toHaveProperty("finishedOn");
+    expect(await update({ finished_on: "2026-12-01" })).toMatchObject({
+      status: "cancelled",
+      finishedOn: "2026-12-01",
+    });
+    expect(await update({ status: "open" })).not.toHaveProperty("finishedOn");
+  });
+
+  test("is refused for an open task, and one made open, with nothing changed", async () => {
+    const { vault, mcp } = await agentWith(
+      tasksText([
+        ["還沒", null],
+        ["完成的", null, [["2026-12-24T01:00:00Z", { status: "done" }]]],
+      ]),
+    );
+    const before = await tasksFile(vault);
+    const finished_on = "2026-12-01";
+
+    const open = { vault, id: "還沒", title: "改了", finished_on };
+    expect(await refusalOf(mcp, "update_task", open)).toEqual({ error: "not_finished" });
+    const reopened = { vault, id: "完成的", status: "open", finished_on };
+    expect(await refusalOf(mcp, "update_task", reopened)).toEqual({ error: "invalid_request" });
+    expect((await tasksFile(vault)).version).toBe(before.version);
+  });
+
+  test("may be today wherever it is latest, no later, and is a day in the calendar", async () => {
+    const { vault, mcp } = await agentWith(tasksText([["訂旅館", null]]));
+    const done = { vault, id: "訂旅館", status: "done" };
+
+    for (const finished_on of [dayIn(14 + 24), "2026-02-30"]) {
+      expect(await refusalOf(mcp, "update_task", { ...done, finished_on })).toEqual({
+        error: "invalid_request",
+      });
+    }
+    const finished_on = dayIn(14);
+    expect(await task(mcp, "update_task", { ...done, finished_on })).toMatchObject({
+      finishedOn: finished_on,
+    });
+  });
+
+  test.each([
+    ["mark_done", "done"],
+    ["cancel", "cancelled"],
+  ])("is that of those below it that are finished with it: %s", async (below, status) => {
+    const { vault, mcp } = await agentWith(
+      tasksText([
+        ["種菜", null],
+        ["買土", null, [["2026-12-02T01:00:00Z", { parent: "種菜" }]]],
+        [
+          "澆水",
+          null,
+          [["2026-12-02T01:00:00Z", { parent: "種菜", status: "done", finishedOn: "2026-12-02" }]],
+        ],
+      ]),
+    );
+
+    await task(mcp, "update_task", {
+      vault,
+      id: "種菜",
+      status: "done",
+      open_tasks_below: below,
+      finished_on: "2026-12-05",
+    });
+
+    const { tasks } = await tasksFile(vault);
+    expect(tasks.map(({ id, status: now, finishedOn }) => [id, now, finishedOn])).toEqual([
+      ["種菜", "done", "2026-12-05"],
+      ["買土", status, "2026-12-05"],
+      ["澆水", "done", "2026-12-02"],
+    ]);
+  });
+
+  test("is asked for of agents that bring in tasks done before", async () => {
+    const { mcp } = await agentWith();
+    const { tools } = await mcp.listTools();
+    const says = (tool: string) => tools.find(({ name }) => name === tool)?.description ?? "";
+    for (const tool of ["add_task", "update_task"]) expect(says(tool)).toContain("`finished_on`");
   });
 });
 

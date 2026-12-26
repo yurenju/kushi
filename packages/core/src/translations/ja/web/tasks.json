@@ -88,6 +88,38 @@
     "from": "Cancelled today",
     "text": "今日キャンセル"
   },
+  "doneDate": {
+    "from": "Done on",
+    "text": "完了日"
+  },
+  "cancelledDate": {
+    "from": "Cancelled on",
+    "text": "キャンセル日"
+  },
+  "doneDateOf": {
+    "from": "{day}, change the day “{title}” was done",
+    "text": "{day}、「{title}」の完了日を変更"
+  },
+  "cancelledDateOf": {
+    "from": "{day}, change the day “{title}” was cancelled",
+    "text": "{day}、「{title}」のキャンセル日を変更"
+  },
+  "yesterday": {
+    "from": "Yesterday",
+    "text": "昨日"
+  },
+  "plannedDay": {
+    "from": "The planned day",
+    "text": "予定日"
+  },
+  "plannedDayOn": {
+    "from": "The planned day, {date}",
+    "text": "予定日 {date}"
+  },
+  "setFinishDay": {
+    "from": "Use this date",
+    "text": "この日にする"
+  },
   "addTask": {
     "from": "Add task",
     "text": "タスクを追加"

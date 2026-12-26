@@ -57,6 +57,15 @@ describe("two devices", () => {
     expect(task).toMatchObject({ day: "2026-12-28", status: "done", title: "訂旅館" });
   });
 
+  test("keep the day one finished a task on and the title the other gave it", () => {
+    const done = edit(hotel, "t-1", { status: "done" }, "10:00");
+    const [task] = merge(
+      edit(done, "t-1", { finishedOn: "2026-12-22" }, "11:00"),
+      edit(done, "t-1", { title: "訂兩晚旅館" }, "12:00"),
+    ).tasks;
+    expect(task).toMatchObject({ title: "訂兩晚旅館", status: "done", finishedOn: "2026-12-22" });
+  });
+
   test("that changed the same field have the later one, the earlier kept among the changes", () => {
     const [task] = merge(
       edit(hotel, "t-1", { title: "訂民宿" }, "11:00"),

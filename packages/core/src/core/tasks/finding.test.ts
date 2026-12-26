@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { findTasks, type TaskQuery } from "./finding.ts";
 import { addTask, changeTask, emptyTasksFile, type TaskEdit, type TasksFile } from "./task.ts";
 
@@ -78,7 +78,7 @@ test("a time range takes in its start, not its end, by when a task last became d
     ["六點取消", null, [{ status: "cancelled" }]],
     ["七點完成", null, [{ status: "done" }]],
   ]);
-  const at = (hour: number) => new Date(Date.UTC(2026, 11, 1, hour));
+  const at = (hour: number) => ({ at: new Date(Date.UTC(2026, 11, 1, hour)), offset: 0 });
   const status = ["done", "cancelled"] as const;
   expect(found(file, { status, finishedFrom: at(4), finishedBefore: at(6) })).toEqual(["四點完成"]);
   expect(found(file, { status, finishedFrom: at(6) })).toEqual(["七點完成", "六點取消"]);
@@ -117,4 +117,77 @@ test("those with a tag are found whatever its case, with all the rest of the que
   ]);
   expect(found(file, { status: ["open"], tag: "BOOK", undated: true })).toEqual(["讀完 #Book"]);
   expect(found(file, { status: ["done"], tag: "book" })).toEqual(["寫心得 #book"]);
+});
+
+describe("tasks given the day they were finished on (完成日期)", () => {
+  // Done on 2026-12-01 from 04:00 UTC on, an hour apart.
+  const file = fileOf([
+    ["十一月", null, [{ status: "done", finishedOn: "2026-11-20" }]],
+    ["前一天", null, [{ status: "cancelled", finishedOn: "2026-11-30" }]],
+    ["當天", null, [{ status: "done" }]],
+  ]);
+  const status = ["done", "cancelled"] as const;
+  const HOUR = 3_600_000;
+  const moment = (iso: string, hours = 8) => ({ at: new Date(iso), offset: hours * HOUR });
+
+  test("are found by that whole day where the query is, when any of it is in the range", () => {
+    const day = {
+      finishedFrom: moment("2026-11-30T00:00:00+08:00"),
+      finishedBefore: moment("2026-12-01T00:00:00+08:00"),
+    };
+    expect(found(file, { status, ...day })).toEqual(["前一天"]);
+    // Its last minute, and its first, are enough.
+    expect(found(file, { status, finishedFrom: moment("2026-11-30T23:59:00+08:00") })).toEqual([
+      "當天",
+      "前一天",
+    ]);
+    expect(found(file, { status, finishedFrom: moment("2026-12-01T00:00:00+08:00") })).toEqual([
+      "當天",
+    ]);
+    expect(found(file, { status, finishedBefore: moment("2026-11-30T00:01:00+08:00") })).toEqual([
+      "前一天",
+      "十一月",
+    ]);
+    expect(found(file, { status, finishedBefore: moment("2026-11-30T00:00:00+08:00") })).toEqual([
+      "十一月",
+    ]);
+  });
+
+  test("the same moment is of another day in another time zone", () => {
+    // 16:00 on the 30th in UTC, 00:00 on the 1st at +08:00.
+    const at = "2026-11-30T16:00:00Z";
+    expect(found(file, { status, finishedFrom: moment(at, 0) })).toContain("前一天");
+    expect(found(file, { status, finishedFrom: moment(at, 8) })).not.toContain("前一天");
+  });
+
+  test("none are in a range with nothing in it", () => {
+    const none = moment("2026-11-30T12:00:00+08:00");
+    expect(found(file, { status, finishedFrom: none, finishedBefore: none })).toEqual([]);
+  });
+
+  test("are in order with the others by the days where the query is", () => {
+    // Done at 20:00 UTC on the 1st: on the 2nd at +08:00.
+    const late = changeTask(
+      addTask(
+        changeTask(
+          addTask(
+            emptyTasksFile,
+            { id: "指定二日", title: "指定二日", day: null },
+            { at: new Date("2026-12-01T01:00:00Z"), changeId: "a" },
+          ),
+          "指定二日",
+          { status: "done", finishedOn: "2026-12-02" },
+          { at: new Date("2026-12-01T19:00:00Z"), changeId: "b" },
+        ),
+        { id: "晚上", title: "晚上", day: null },
+        { at: new Date("2026-12-01T02:00:00Z"), changeId: "c" },
+      ),
+      "晚上",
+      { status: "done" },
+      { at: new Date("2026-12-01T20:00:00Z"), changeId: "d" },
+    );
+    const from = "2026-12-01T00:00:00Z";
+    expect(found(late, { status, finishedFrom: moment(from, 8) })).toEqual(["晚上", "指定二日"]);
+    expect(found(late, { status, finishedFrom: moment(from, 0) })).toEqual(["指定二日", "晚上"]);
+  });
 });

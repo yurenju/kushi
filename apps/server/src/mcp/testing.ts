@@ -125,6 +125,7 @@ export const TASK = z.strictObject({
   status: z.enum(["open", "done", "cancelled"]),
   day: z.string().nullable(),
   finishedAt: z.string().optional(),
+  finishedOn: z.string().optional(),
   parent: z.string().nullable(),
   folder: z.string().nullable(),
   mainNote: z.string().nullable(),

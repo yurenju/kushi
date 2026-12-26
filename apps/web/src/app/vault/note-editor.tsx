@@ -2,7 +2,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { FileVersion, NoteFile, NotePath } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { useMayTakeFocus, useOpening } from "../panes/panes.tsx";
+import { useMayTakeFocus, useOpening, usePaneSelf } from "../panes/panes.tsx";
 import { useNotices } from "../notice/notices.ts";
 import { inPhoneLayout, usePhoneLayout } from "../shell/phone-layout.ts";
 import { LineTaskMenu } from "../tasks/line-task-menu.tsx";
@@ -18,7 +18,7 @@ import { useMainNoteTitles } from "../tasks/main-note-titles.ts";
 import { MainNoteTop } from "../tasks/main-note-top.tsx";
 import { useComingBack } from "./coming-back.ts";
 import { DayNotePlace, type PlaceToSay } from "./day-note-place.tsx";
-import { editAndSave, type NewNote } from "./note-editing.ts";
+import { type NewNote, openForPanes } from "./note-editing.ts";
 import type { NoteNameHandle } from "./note-name.tsx";
 import { useRecorder } from "./recording.ts";
 import { useSaving } from "./saving-context.ts";
@@ -52,8 +52,10 @@ const focusIsTaken = (before: Element | null): boolean => {
 };
 
 /**
- * The editor on a note, under its name (`NoteHead`), saving as it is edited;
- * another note needs a new key. With `ofDay` in place of `file` the note is made once it is written
+ * The editor on a note in a pane (窗格), under its name (`NoteHead`), saving
+ * as it is edited; another note needs a new key. Several panes on one note
+ * share its text and its saving (`openForPanes`): with no `file` it is open
+ * in another one, and kept so. With `ofDay` in place of `file` the note is made once it is written
  * in: it stays the same editor then. While the day has nowhere to make it
  * (no `path`) there is no editor, only the tasks, which stay as they are
  * once there is.
@@ -67,7 +69,7 @@ export const NoteEditor = (
     /** The ID of the task whose main note (主筆記) it is: its title is above, not the note's name. */
     readonly mainNoteOf?: string | undefined;
   } & (
-    | { readonly path: NotePath; readonly file: NoteFile; readonly ofDay?: undefined }
+    | { readonly path: NotePath; readonly file: NoteFile | undefined; readonly ofDay?: undefined }
     | {
         readonly path: NotePath | undefined;
         readonly file?: undefined;
@@ -94,6 +96,7 @@ export const NoteEditor = (
   const dailyOf = useDailyNoteDay(path);
   const day = ofDay?.day ?? dailyOf;
   const mayTakeFocus = useMayTakeFocus();
+  const pane = usePaneSelf();
   const [focusBefore] = useState(() => document.activeElement);
   useEffect(() => {
     if (host.current === null || path === undefined) return undefined;
@@ -107,34 +110,39 @@ export const NoteEditor = (
       linkFiles: { current: mainNoteTitles.files, onChange: mainNoteTitles.subscribe },
       filesProvisional: listing.provisional,
       checkOnComingBack: comingBack.checkNote,
-      leave: opening.leave,
-      open: (at: NotePath, beside = false) =>
-        (beside ? opening.openBeside : opening.open)({ kind: "file", path: at }),
       openNotes,
-      addOpenNote: openNotes.add,
       tasks: createTasksOfNote({
         store: taskStore,
         records: matchedRecords,
         clock,
-        openChoice: setLineTask,
-        ask,
-        move,
         notices,
       }),
-      focusNoteName: () => name.current?.focusAtEnd() ?? false,
       recorder,
     };
-    if (file !== undefined) {
-      const close = editAndSave(host.current, { vault, path, file }, services);
-      onShown?.();
-      return close;
-    }
-    if (newNote === undefined) return panic("an editor on neither a note nor a day");
-    const close = editAndSave(host.current, { vault, path, newNote }, services);
+    const openHere = () => {
+      if (file !== undefined) return openForPanes({ vault, path, file }, services);
+      if (newNote !== undefined) return openForPanes({ vault, path, newNote }, services);
+      return panic("an editor on neither a note nor a day");
+    };
+    // In another pane too, it is one note open once.
+    const openAlready = openNotes.get(path);
+    const shown = (openAlready ?? openHere()).showIn({
+      ...pane,
+      host: host.current,
+      leave: opening.leave,
+      open: (at: NotePath, beside = false) =>
+        (beside ? opening.openBeside : opening.open)({ kind: "file", path: at }),
+      focusNoteName: () => name.current?.focusAtEnd() ?? false,
+      questions: { openChoice: setLineTask, ask, move },
+      newNote,
+    });
+    if (file !== undefined) openAlready?.wasRead(file);
+    onShown?.();
     // Ready to be written in; on a phone the keyboard would cover the tasks.
-    if (!inPhoneLayout() && mayTakeFocus() && !focusIsTaken(focusBefore))
-      openNotes.get(path)?.focusAtStart();
-    return close;
+    if (newNote !== undefined && !inPhoneLayout() && mayTakeFocus() && !focusIsTaken(focusBefore)) {
+      shown.focusAtStart();
+    }
+    return shown.close;
   }, [
     vault,
     path,
@@ -157,6 +165,7 @@ export const NoteEditor = (
     focusBefore,
     mayTakeFocus,
     name,
+    pane,
   ]);
   const LineTask = usePhoneLayout() ? LineTaskSheet : LineTaskMenu;
   return (

@@ -156,7 +156,7 @@ export const createCardWriting = (store: CanvasStore): CardWriting => {
       view.element.setAttribute("aria-label", t(canvasMessages.cardText));
       view.element.setAttribute("role", "textbox");
       view.element.ariaMultiLine = "true";
-      const stopTelling = view.onTextChange(() => {
+      const stopTelling = view.content.onTextChange(() => {
         known = view.text();
         store.send({ type: "typed", text: known });
       });

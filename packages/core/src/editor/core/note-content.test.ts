@@ -1,6 +1,7 @@
 // One note's text and undo history, shared by the views of it (窗格 side by side).
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
+import { panic } from "../../lib/result/index.ts";
 import {
   applyEditIntent,
   caret,
@@ -31,7 +32,7 @@ const viewOn = (content: NoteContent) => {
     typingLine: () => (focused ? selection.focus.line : undefined),
     finishComposing: () => finish(),
     follow: (change) => {
-      if (composed !== undefined) throw new Error("changed under a composition");
+      if (composed !== undefined) panic("changed under a composition");
       ({ note, selection } = change);
       redrawn += 1;
     },
@@ -233,9 +234,10 @@ test("wherever one types, a caret in the other keeps the text on both sides that
       );
       const [had, rest] = around(note, position);
       const [has, remains] = around(after, moved);
-      if (start === undefined || end === undefined) return;
-      if (had.length <= around(note, start)[0].length) expect(has).toBe(had);
-      else if (rest.length < around(note, end)[1].length) expect(remains).toBe(rest);
+      const isBefore = start !== undefined && had.length <= around(note, start)[0].length;
+      const isAfter = end !== undefined && rest.length < around(note, end)[1].length;
+      expect(!isBefore || has === had).toBe(true);
+      expect(isBefore || !isAfter || remains === rest).toBe(true);
     }),
     { numRuns: 500 },
   );
@@ -316,7 +318,8 @@ test("whatever is done in two views, in any order, both have the one text, and u
         expect(content.text()).toBe(start);
         for (const view of all) view.redo();
         // A redo not made when something was typed after an undo is gone, as ever.
-        if (!steps.some(([, one]) => one.kind === "undo")) expect(content.text()).toBe(end);
+        const undone = steps.some(([, one]) => one.kind === "undo");
+        expect(undone || content.text() === end).toBe(true);
         agree();
       },
     ),

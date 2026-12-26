@@ -30,15 +30,15 @@ describe("openIn", () => {
     expect(inUse(layout).id).toBe(1);
   });
 
-  test("a note open in another pane is shown there, and what the pane showed stays", () => {
+  test("a note open in another pane opens in this one too", () => {
     const layout = openIn(sideBySide(file("a.md"), file("b.md")), 2, file("a.md"));
-    expect(shown(layout)).toEqual([file("a.md"), file("b.md")]);
-    expect(inUse(layout).id).toBe(1);
+    expect(shown(layout)).toEqual([file("a.md"), file("a.md")]);
+    expect(inUse(layout).id).toBe(2);
   });
 
-  test("a day with no note yet is shown in one pane too", () => {
+  test("so does a day with no note yet", () => {
     const day: PaneItem = { kind: "day", day: "2026-12-10" };
-    expect(inUse(openIn(sideBySide(day, file("b.md")), 2, day)).id).toBe(1);
+    expect(inUse(openIn(sideBySide(day, file("b.md")), 2, day)).id).toBe(2);
   });
 
   test("another canvas goes where there is a canvas, as only one is open at a time", () => {
@@ -69,15 +69,22 @@ describe("turnInto", () => {
   });
 
   test("what another pane has open stays there alone", () => {
-    const layout = turnInto(sideBySide(file("a.md"), file("b.md")), 1, file("b.md"));
-    expect(shown(layout)).toEqual([{ kind: "start" }, file("b.md")]);
+    const layout = turnInto(sideBySide(file("a.md"), file("b.canvas")), 1, file("b.canvas"));
+    expect(shown(layout)).toEqual([{ kind: "start" }, file("b.canvas")]);
     expect(inUse(layout).id).toBe(2);
   });
 
   test("what another pane has open is gone to there, from the pane in use", () => {
-    const layout = turnInto(sideBySide(file("a.md"), file("b.md")), 2, file("a.md"));
-    expect(shown(layout)).toEqual([file("a.md"), { kind: "start" }]);
+    const layout = turnInto(sideBySide(file("a.canvas"), file("b.md")), 2, file("a.canvas"));
+    expect(shown(layout)).toEqual([file("a.canvas"), { kind: "start" }]);
     expect(inUse(layout).id).toBe(1);
+  });
+
+  test("a day turns into its note in each pane that has it", () => {
+    const day: PaneItem = { kind: "day", day: "2026-12-10" };
+    const layout = turnInto(turnInto(sideBySide(day, day), 1, file("a.md")), 2, file("a.md"));
+    expect(shown(layout)).toEqual([file("a.md"), file("a.md")]);
+    expect(inUse(layout).id).toBe(2);
   });
 
   test("a pane that is gone changes nothing", () => {

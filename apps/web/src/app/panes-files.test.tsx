@@ -89,7 +89,7 @@ describe("here", () => {
     // The pane takes another.
     await userEvent.click(page.getByText(NO_NOTE));
     await userEvent.click(treeRow("乙"));
-    await expect.poll(() => shown().at(-1)).toBe("「乙」");
+    await expect.poll(shown).toEqual(["「乙」", "乙"]);
   });
 
   test("a folder deleted empties every pane that shows a note in it, one hidden too; none comes back", async () => {

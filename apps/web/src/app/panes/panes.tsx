@@ -129,6 +129,13 @@ export const usePaneInUse = (): boolean => {
   return inUse(usePaneLayout().layout).id === id;
 };
 
+/** The pane this is in, for what asks later: always the same, and renders nothing again. */
+export const usePaneSelf = (): { readonly id: NodeId; readonly inUse: () => boolean } => {
+  const panes = usePanesStore();
+  const { id } = useContext(PaneContext) ?? panic("not in a pane");
+  return useMemo(() => ({ id, inUse: () => inUse(panes.now()).id === id }), [panes, id]);
+};
+
 /** Whether what the pane this is in shows may take the focus as it comes on screen (`Panes.mayTakeFocus`), when asked. */
 export const useMayTakeFocus = (): (() => boolean) => {
   const panes = usePanesStore();

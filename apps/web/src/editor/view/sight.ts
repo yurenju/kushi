@@ -1,0 +1,106 @@
+/**
+ * What of the note is in sight at the top of the typing area: kept there as
+ * lines above it change elsewhere (in another pane, 窗格, on the same note),
+ * and where a pane split from this one begins.
+ */
+import type { Position } from "@kushi/core/editor/core/index.ts";
+import type { TypingArea } from "./caret.ts";
+import { domFromPosition, lineElementsOf, lineTextOf } from "./dom-position.ts";
+
+/** A place in the text, and how far below the top of the typing area the row it is on starts, in pixels (above it when negative). */
+export type PlaceInNote = { readonly position: Position; readonly below: number };
+
+export type Sight = {
+  /**
+   * The start of the first row wholly in sight; undefined while the note's
+   * start is, which is where a page not scrolled stays, and with no typing area.
+   */
+  readonly place: () => PlaceInNote | undefined;
+  /** Scrolls so that `place` is as far below the top as it says. */
+  readonly show: (place: PlaceInNote) => void;
+  /**
+   * `place`, for a change made elsewhere to leave where it is: the one last
+   * kept, as long as nothing scrolled since. Taken anew each time, a word
+   * would slip down a row with each row typed before it in its line.
+   */
+  readonly kept: () => PlaceInNote | undefined;
+  /** Shows `place`, that one after a change, and keeps it. */
+  readonly keep: (place: PlaceInNote) => void;
+  /** What was kept may be gone: something was changed here. */
+  readonly forget: () => void;
+};
+
+/** The first of `count` for which `is` is true, which it is for all after it too; `count` when it is for none. */
+const firstOf = (count: number, is: (index: number) => boolean): number => {
+  let low = 0;
+  let high = count;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (is(middle)) high = middle;
+    else low = middle + 1;
+  }
+  return low;
+};
+
+export const createSight = (root: HTMLElement, typingArea: TypingArea | undefined): Sight => {
+  const scroller = () => typingArea?.scroller?.() ?? document.scrollingElement;
+
+  /** Where in the window the row `position` is on starts; undefined where nothing is drawn. */
+  const rowTop = (position: Position): number | undefined => {
+    const range = document.createRange();
+    const { node, offset } = domFromPosition(root, position);
+    range.setStart(node, offset);
+    return range.getClientRects()[0]?.top;
+  };
+  const lineTop = (line: number) => lineElementsOf(root)[line]?.getBoundingClientRect().top;
+
+  /** The place last kept, and where the page was scrolled to then. */
+  let last:
+    | { readonly place: PlaceInNote; readonly at: number; readonly width: number }
+    | undefined;
+
+  const sight: Sight = {
+    place: () => {
+      const top = typingArea?.now()?.top;
+      if (top === undefined) return undefined;
+      const lines = lineElementsOf(root);
+      const line = firstOf(
+        lines.length,
+        (index) => (lines[index]?.getBoundingClientRect().bottom ?? 0) > top,
+      );
+      const element = lines[line];
+      if (element === undefined) return undefined;
+      const start = element.getBoundingClientRect().top;
+      if (start >= top) {
+        return line === 0 ? undefined : { position: { line, column: 0 }, below: start - top };
+      }
+      // A long line the top goes through: its first row below that.
+      const length = lineTextOf(element).length;
+      const column = firstOf(length, (at) => (rowTop({ line, column: at }) ?? -Infinity) >= top);
+      const row = column === length ? undefined : rowTop({ line, column });
+      return row === undefined
+        ? { position: { line, column: 0 }, below: start - top }
+        : { position: { line, column }, below: row - top };
+    },
+    show: ({ position, below }) => {
+      const top = typingArea?.now()?.top;
+      if (top === undefined) return;
+      const now = (position.column === 0 ? undefined : rowTop(position)) ?? lineTop(position.line);
+      if (now === undefined) return;
+      const by = now - top - below;
+      if (Math.abs(by) >= 1) scroller()?.scrollBy({ top: by, behavior: "instant" });
+    },
+    kept: () => {
+      const same = last?.at === scroller()?.scrollTop && last?.width === root.clientWidth;
+      return same && last !== undefined ? last.place : sight.place();
+    },
+    keep: (place) => {
+      sight.show(place);
+      last = { place, at: scroller()?.scrollTop ?? 0, width: root.clientWidth };
+    },
+    forget: () => {
+      last = undefined;
+    },
+  };
+  return sight;
+};

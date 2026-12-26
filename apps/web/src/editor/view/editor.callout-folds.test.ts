@@ -386,7 +386,7 @@ describe("editing around folded content", () => {
   test("links rewritten from outside in folded content leave it folded", async () => {
     const view = mount("前\n> [!info]- 標題\n> [[舊]]\n後");
     await placeCaret(view, 3, 1);
-    view.replace(() => [{ line: 2, from: 4, to: 5, text: "新名字" }]);
+    view.content.replace(() => [{ line: 2, from: 4, to: 5, text: "新名字" }]);
     await view.settled();
     expect(view.text()).toContain("[[新名字]]");
     expect(foldsOf(view)).toEqual(["folded"]);

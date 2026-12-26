@@ -4,20 +4,19 @@ import {
   applyEditIntent,
   calloutOpeningAt,
   caret as caretAt,
-  changesText,
+  changeBetween,
   comparePositions,
+  type ContentChange,
+  createNoteContent,
   codeBlockContent,
   type Edit,
   type EditIntent,
-  createState,
   editKindOf,
   type EditorState,
-  emptyHistory,
   foldedCalloutAround,
   foldsAfter,
   foldsOnOpening,
   hiddenBetween,
-  type History,
   type LineChange,
   openingMarkEnd,
   hangingTextEnd,
@@ -27,37 +26,27 @@ import {
   lineCount,
   lineText,
   linesFinished,
-  linkTask,
+  followSelection,
+  type NoteContent,
   type NoteFolds,
-  type NoteText,
   orderedRange,
   type Position,
   positionAfter,
   positionBefore,
   reachesInto,
-  recordEdit,
-  redo,
-  type Replacement,
-  replaceRanges,
   type Selection,
   selectAll,
   selectedText,
-  serializeNoteText,
   setSelection,
-  setTaskLines,
   stepInHangingText,
   taskBoxOf,
   type TaskLine,
   type TaskLineChange,
-  taskLinesOf,
   toggleFold,
-  undo,
   unfoldAllIn,
   unfoldFor,
-  withLineReplaced,
   withTaskLinesSet,
 } from "@kushi/core/editor/core/index.ts";
-import type { TaskStatus } from "@kushi/core/core/tasks/index.ts";
 import { createCaret, type Plane, type TypingArea } from "./caret.ts";
 import {
   type Composition,
@@ -80,6 +69,7 @@ import { attachEmbedImages, type ImageSource } from "./embed-images.ts";
 import { attachInput, type HistoryMove, type Motion } from "./input.ts";
 import { platform } from "./keyboard.ts";
 import { attachLinkOpening, attachLinkPreview, linkTap, type OpenInternalLink } from "./link.ts";
+import { createSight, type PlaceInNote } from "./sight.ts";
 import { attachTapping } from "./tapping.ts";
 import { attachLinkSuggestions, type LinkFiles } from "./link-suggestions.ts";
 import {
@@ -101,41 +91,12 @@ export type EditorView = {
   /** The contenteditable element; it draws the note's lines (see `lineElementsOf`). */
   readonly element: HTMLElement;
   readonly state: () => EditorState;
+  /** The text and its undo history, which this view may share with others (`mountEditor`): what changes it from outside a view goes there. */
+  readonly content: NoteContent;
   /** The note's raw text. */
   readonly text: () => string;
   /** Moves the selection, in the model and on screen. */
   readonly select: (selection: Selection) => void;
-  /**
-   * Calls `listener` each time the text changes: typing, deleting, pasting,
-   * cutting, undo, redo. Not when only the selection moves, and not during a
-   * composition, only once it ends. Returns a function that unsubscribes.
-   */
-  readonly onTextChange: (listener: () => void) => () => void;
-  /**
-   * Makes the replacements `replacementsFor` gives for the note's text, an
-   * edit from outside the editor (links a move rewrote): one undo step of
-   * its own, the selection moving with the text around it. Made at once,
-   * or during a composition once it ends, on the text as it is then.
-   */
-  readonly replace: (replacementsFor: (text: string) => readonly Replacement[]) => void;
-  /**
-   * Links the checkbox on `line` to the task `id` in the task store, or to
-   * none: an undo step of its own (see `NoteTasks.linkMoved`).
-   */
-  readonly linkTask: (line: number, id: string | undefined) => void;
-  /**
-   * Has every line of the tasks of `statuses`, by ID, say the status given:
-   * an undo step of its own. Made at once, or during a composition once it
-   * ends; not in a note only to be read.
-   */
-  readonly setTaskStatuses: (statuses: ReadonlyMap<string, TaskStatus>) => void;
-  /**
-   * Has the note's task lines say what `align` gives for them, as their
-   * tasks do: no undo step, the caret and the page staying where they are.
-   * `align` is given the lines whose title is still being typed. Made at
-   * once, or during a composition once it ends.
-   */
-  readonly alignTaskLines: (align: AlignTaskLines) => void;
   /**
    * Calls `listener` once no more is typed on a line for now: the caret goes
    * to another line, or the focus leaves the editor. Returns a function that
@@ -161,8 +122,12 @@ export type EditorView = {
   readonly placeCaretAt: (point: { readonly x: number; readonly y: number } | undefined) => void;
   /** Says that the editor was moved on the screen other than by scrolling: what floats beside its text goes with it. */
   readonly moved: () => void;
-  /** Which callouts are folded, to hand to an editor that takes this one's place (`EditorOptions.folds`). */
+  /** Which callouts are folded, to hand to a view opened from this one (`EditorOptions.folds`). */
   readonly folds: () => NoteFolds;
+  /** What is at the top of the typing area, for another view to begin there; undefined while the note's start is in sight. */
+  readonly place: () => PlaceInNote | undefined;
+  /** Scrolls so that `place`, of another view of the same text, is as far from the top as it was there. */
+  readonly showPlace: (place: PlaceInNote) => void;
   /**
    * Whether an IME composition is in progress: the browser is editing the
    * lines it is on, and the model catches up when it ends.
@@ -205,12 +170,6 @@ export type EditorView = {
   readonly destroy: () => void;
 };
 
-/** What task lines of `note` are to say, those in `typing` still being typed (see `EditorView.alignTaskLines`). */
-export type AlignTaskLines = (
-  note: NoteText,
-  typing: ReadonlySet<number>,
-) => readonly TaskLineChange[];
-
 /** What the editor needs to know of the tasks its task lines are linked to. */
 export type NoteTasks = {
   /** What to say after a line linked to the task `id`; undefined when there is no such task: the line is a checkbox. */
@@ -221,7 +180,7 @@ export type NoteTasks = {
    * An edit made here is about to have `lines` say that their tasks are done
    * or cancelled. Returns what those of them that something is asked about
    * first are to say instead: the rest of the edit is made at once, and the
-   * answer comes through `EditorView.setTaskStatuses`, or never.
+   * answer comes through `NoteContent.setTaskStatuses`, or never.
    */
   readonly finishing: (lines: readonly TaskLine[]) => readonly TaskLineChange[];
   /** An undo or a redo linked `line` to the task `id` again, or not `linked`, took the link away. */
@@ -233,11 +192,13 @@ export type EditorOptions = {
   /** The vault's files, for the link suggestions; without them `[[` suggests nothing. */
   readonly linkFiles?: LinkFiles;
   /**
-   * The folds of the editor this one takes the place of, on the same note
-   * with a text changed outside: its callouts stay folded or not as they
-   * were. Without it, each starts as its `-` or `+` says.
+   * The folds of the view this one is opened from, on the same text: its
+   * callouts start folded or not as they are there. Without it, each starts
+   * as its `-` or `+` says.
    */
   readonly folds?: NoteFolds;
+  /** The selection it starts with, in the text as it is now; without it, the note's start. */
+  readonly selection?: Selection;
   /** Where the images the note embeds come from; without it, embeds show no images. */
   readonly images?: ImageSource;
   /**
@@ -311,16 +272,22 @@ class ClipboardWriteFailed {
 }
 
 /**
- * Mounts an editor for `text` inside `host`. The model is the only source
+ * Mounts an editor for `noteOrText` inside `host`. The model is the only source
  * of truth: input becomes edit intents, edit intents change the model, and only the
  * lines an intent touched are redrawn.
+ *
+ * Given a `NoteContent`, it is one of the views of it, sharing its text and
+ * undo history with the others; its selection, folds and scrolling are its
+ * own. Given a text, it has a content of its own.
  */
 export const mountEditor = (
   host: HTMLElement,
-  text: string,
+  noteOrText: string | NoteContent,
   options: EditorOptions = {},
 ): EditorView => {
-  let state = createState(text);
+  const content = typeof noteOrText === "string" ? createNoteContent(noteOrText) : noteOrText;
+  /** The text as this view has it, and its own selection. */
+  let state: EditorState = { note: content.note(), selection: options.selection ?? caretAt(0, 0) };
   // While composing, the browser edits the DOM and nothing is redrawn, so
   // the IME's candidate window stays put; the model catches up at the end.
   let composition: Composition | undefined;
@@ -357,6 +324,8 @@ export const mountEditor = (
     options.images === undefined
       ? { sync: () => {}, destroy: () => {} }
       : attachEmbedImages(element, options.images);
+
+  const sight = createSight(element, options.typingArea);
 
   /** Runs the dev check on the lines an input drew, once the editor has handled it. */
   const checkAfterInput = (lines: readonly number[]) => options.checkAfterInput?.(view, lines);
@@ -538,14 +507,6 @@ export const mountEditor = (
     else suggestions.update();
   };
 
-  // The undo steps of this editor, kept in memory for as long as it is mounted.
-  let history: History = emptyHistory;
-
-  const textListeners = new Set<() => void>();
-  const textChanged = () => {
-    for (const listener of textListeners) listener();
-  };
-
   /**
    * Draws the lines `change` touched and the images they embed, shows the
    * selection with `show`, then runs the dev check on the lines drawn.
@@ -560,6 +521,7 @@ export const mountEditor = (
   ) => {
     pressing = false;
     foldedOnto = undefined;
+    sight.forget();
     const drawn = renderChange(element, state.note, redraw);
     refreshTaskTags(drawn);
     folds = foldsAfter(folds, state.note, change);
@@ -599,8 +561,9 @@ export const mountEditor = (
     return held.length === 0 ? edit : withTaskLinesSet(before, edit, held);
   };
 
-  const applyAndRender = (intent: EditIntent, range: Selection | undefined) => {
-    if (readOnly) return;
+  /** Draws what was just recorded, then lets the other views and who listens know. */
+  const applyNow = (intent: EditIntent, range: Selection | undefined) => {
+    if (readOnly || destroyed) return;
     const target = range === undefined ? syncedState() : setSelection(state, range);
     if (deletesUnseen(intent, target.selection, range !== undefined)) {
       setFolds(unfoldAllIn(folds, deletedRange(target)));
@@ -609,66 +572,55 @@ export const mountEditor = (
       return;
     }
     const edit = askedFirst(target, applyEditIntent(target, intent));
-    history = recordEdit(history, target, edit, editKindOf(intent), performance.now());
+    const changed = shared.record(target, edit, editKindOf(intent), performance.now());
     state = edit.state;
-    const changed = changesText(target, edit);
     drawChange(edit.change, () => showSelection(changed && typesText(intent)));
     // A task's box is pressed wherever the caret is.
     if (intent._tag !== "ToggleTask") caret.follow();
-    if (changed) textChanged();
+    shared.tell();
   };
 
-  /** Shows the selection after an edit from outside: writing the DOM selection would take the focus from wherever it is. */
-  const showWhereverFocused = () => {
-    if (element.contains(document.activeElement)) showSelection();
-    else showSource();
-  };
-
-  /** Makes `edit`, of `before`, from outside the editor: an undo step of its own. */
-  const makeOutside = (before: EditorState, edit: Edit) => {
-    history = recordEdit(history, before, edit, "alone", performance.now());
-    state = edit.state;
-    drawChange(edit.change, showWhereverFocused);
-    textChanged();
-  };
-
-  /** Edits from outside waiting for a composition to end. */
-  const waiting: (() => void)[] = [];
-
-  const replace = (replacementsFor: (text: string) => readonly Replacement[]) => {
-    if (composition !== undefined) {
-      waiting.push(() => replace(replacementsFor));
-      return;
-    }
-    const replacements = replacementsFor(serializeNoteText(state.note));
-    if (replacements.length === 0) return;
-    const before = syncedState();
-    makeOutside(before, replaceRanges(before, replacements));
-  };
-
-  const linkLine = (line: number, id: string | undefined) => {
-    const before = syncedState();
-    const edit = linkTask(before, line, id);
-    if (changesText(before, edit)) makeOutside(before, edit);
-  };
-
-  const setTaskStatuses = (statuses: ReadonlyMap<string, TaskStatus>) => {
-    if (composition !== undefined) {
-      waiting.push(() => setTaskStatuses(statuses));
-      return;
-    }
-    if (readOnly) return;
-    const before = syncedState();
-    const changes = taskLinesOf(before.note).flatMap(({ id, line, status: was }) => {
-      const status = statuses.get(id);
-      return status === undefined || status === was ? [] : [{ line, status }];
+  const applyAndRender = (intent: EditIntent, range: Selection | undefined) => {
+    const asked = state.note;
+    shared.whenFree(() => {
+      if (state.note === asked) {
+        applyNow(intent, range);
+        return;
+      }
+      // It waited for a composition in another view: where it was meant to be is by now somewhere else.
+      const change = changeBetween(asked, state.note);
+      const now = (selection: Selection) => followSelection(asked, state.note, change, selection);
+      applyNow(
+        intent._tag === "ToggleTask"
+          ? { ...intent, line: now(caretAt(intent.line, 0)).focus.line }
+          : intent,
+        range && now(range),
+      );
     });
-    if (changes.length > 0) makeOutside(before, setTaskLines(before, changes));
+  };
+
+  /** Draws a change made elsewhere: in another view of the text, or outside them all. */
+  const follow = ({ note, change, changed, selection, another }: ContentChange) => {
+    const before = state.note;
+    state = { note, selection };
+    if (!changed) return;
+    const moved = (position: Position): Position =>
+      followSelection(before, note, change, { anchor: position, focus: position }).focus;
+    const top = sight.kept();
+    const onto = foldedOnto && moved(foldedOnto);
+    drawChange(change, () => {
+      foldedOnto = onto;
+      // Writing the DOM selection would take the focus from wherever it is.
+      if (element.contains(document.activeElement)) showSelection();
+      else if (selectionSourceShown) showSource();
+    });
+    if (another) refreshTaskTags();
+    if (top !== undefined) sight.keep({ ...top, position: moved(top.position) });
   };
 
   const setReadOnly = (now: boolean) => {
     if (composition !== undefined) {
-      waiting.push(() => setReadOnly(now));
+      void content.composed().then(() => setReadOnly(now));
       return;
     }
     if (now === readOnly) return;
@@ -683,22 +635,6 @@ export const mountEditor = (
   /** The line being typed on: the caret's, while the editor has the focus. */
   const typingLine = ({ selection } = state): number | undefined =>
     element.contains(document.activeElement) ? selection.focus.line : undefined;
-
-  const alignTaskLines = (align: AlignTaskLines) => {
-    if (composition !== undefined) {
-      waiting.push(() => alignTaskLines(align));
-      return;
-    }
-    const before = syncedState();
-    const typing = typingLine(before);
-    const changes = align(before.note, new Set(typing === undefined ? [] : [typing]));
-    if (changes.length === 0) return;
-    const edit = setTaskLines(before, changes);
-    history = withLineReplaced(history, edit.replaced);
-    state = edit.state;
-    drawChange(edit.change, showWhereverFocused);
-    textChanged();
-  };
 
   const lineLeftListeners = new Set<() => void>();
   let lastTypingLine: number | undefined;
@@ -727,24 +663,23 @@ export const mountEditor = (
   };
 
   /** Undo or redo: back to the state before or after a step, scrolled to its caret. */
-  const moveInHistory = (move: HistoryMove) => {
-    if (composition !== undefined || readOnly) return;
-    const moved = move === "undo" ? undo(history) : redo(history);
-    if (moved === undefined) return;
-    history = moved.history;
-    state = moved.edit.state;
-    drawChange(moved.edit.change, () => {
+  const moveInHistory = (move: HistoryMove) => shared.whenFree(() => moveInHistoryNow(move));
+
+  const moveInHistoryNow = (move: HistoryMove) => {
+    if (composition !== undefined || readOnly || destroyed) return;
+    const edit = move === "undo" ? shared.undo() : shared.redo();
+    if (edit === undefined) return;
+    state = edit.state;
+    drawChange(edit.change, () => {
       showSelection();
       if (!caret.reveal()) {
         lineElementsOf(element)[state.selection.focus.line]?.scrollIntoView({ block: "nearest" });
       }
       caret.follow();
     });
-    // Only steps that changed the text are kept, so moving through one always does.
-    textChanged();
-    const { taskLink } = moved.edit;
-    if (taskLink !== undefined)
-      tasks?.linkMoved(taskLink.id, taskLink.linked, moved.edit.change.from);
+    shared.tell();
+    const { taskLink } = edit;
+    if (taskLink !== undefined) tasks?.linkMoved(taskLink.id, taskLink.linked, edit.change.from);
   };
 
   /** Who waits for the editor to handle its next selectionchange or composition end. */
@@ -918,20 +853,35 @@ export const mountEditor = (
     composition = undefined;
     const before = state;
     const edit = askedFirst(before, composed);
-    // Composed text is typing, one step with the typing around it.
-    history = recordEdit(history, before, edit, "typing", performance.now());
+    shared.composing(false);
+    // Composed text is typing, one step with the typing around it. A cancelled composition typed nothing.
+    const changed = shared.record(before, edit, "typing", performance.now());
     state = edit.state;
-    // A cancelled composition typed nothing.
-    const changed = changesText(before, edit);
     drawChange(edit.change, () => showSelection(changed), redraw);
     followIfTyped(followsCompositionEnd);
-    if (changed) textChanged();
+    shared.tell();
     // Left as they were while it lasted.
     refreshTaskTags();
-    for (const run of waiting.splice(0)) run();
+    shared.runWaiting();
     tellLineLeft();
     handled();
   };
+
+  const finishComposing = () => {
+    if (composition === undefined) return;
+    // The input method lets go of it, and most browsers say so at once.
+    element.blur();
+    compositionEnded();
+  };
+
+  /** The content as this view has it: every edit made here is recorded there. */
+  const shared = content.show({
+    // While composing, what is on screen is ahead of the text.
+    selection: () => (composition === undefined ? syncedState() : state).selection,
+    typingLine: () => typingLine(composition === undefined ? syncedState() : state),
+    finishComposing,
+    follow,
+  });
 
   const detachInput = attachInput(element, {
     onEditIntent: applyAndRender,
@@ -979,7 +929,11 @@ export const mountEditor = (
     },
     onHistory: moveInHistory,
     onSelectionChange: (vertical) => {
-      if (composition === undefined) {
+      if (composition === undefined && readDomSelection(element) === undefined) {
+        // One elsewhere on the page, as in another pane: nothing here moved.
+        caret.update();
+        suggestions.update();
+      } else if (composition === undefined) {
         // Not when the caret is where it was: the editor's own writing of the
         // selection, or the focus coming back to someone reading elsewhere.
         const moved = selectionPending();
@@ -1000,6 +954,7 @@ export const mountEditor = (
       handled();
     },
     onCompositionStart: () => {
+      shared.composing(true);
       pressing = false;
       pressedLast = false;
       followsCompositionEnd = true;
@@ -1113,9 +1068,9 @@ export const mountEditor = (
     const opening = button?.parentElement?.querySelector(`.${LINE_CLASS}`);
     if (opening == null) return;
     const line = lineElementsOf(element).findIndex((candidate) => candidate === opening);
-    const content = codeBlockContent(state.note, line);
+    const code = codeBlockContent(state.note, line);
     void fromPromise(
-      () => navigator.clipboard.writeText(content),
+      () => navigator.clipboard.writeText(code),
       (cause) => new ClipboardWriteFailed(cause),
     ).then((result) =>
       match(result, {
@@ -1131,13 +1086,10 @@ export const mountEditor = (
 
   const view: EditorView = {
     element,
+    content,
     state: () => state,
-    text: () => serializeNoteText(state.note),
+    text: content.text,
     select,
-    replace,
-    linkTask: linkLine,
-    setTaskStatuses,
-    alignTaskLines,
     onLineLeft: (listener) => {
       lineLeftListeners.add(listener);
       return () => lineLeftListeners.delete(listener);
@@ -1147,10 +1099,6 @@ export const mountEditor = (
     canChooseTask: () => composition === undefined && tagAtCaret() !== undefined,
     chooseTask,
     setReadOnly,
-    onTextChange: (listener) => {
-      textListeners.add(listener);
-      return () => textListeners.delete(listener);
-    },
     focus: () => {
       element.focus();
       select(state.selection);
@@ -1168,19 +1116,17 @@ export const mountEditor = (
     },
     moved: () => suggestions.moved(),
     folds: () => folds,
+    place: sight.place,
+    showPlace: sight.show,
     composing: () => composition !== undefined,
-    endComposition: () => {
-      if (composition === undefined) return;
-      // The input method lets go of it, and most browsers say so at once.
-      element.blur();
-      compositionEnded();
-    },
+    endComposition: finishComposing,
     showsSelectionSource: () => selectionSourceShown,
     pressing: () => pressing,
     quietTitle,
     settled,
     destroy: () => {
       destroyed = true;
+      shared.leave();
       handled();
       detachInput();
       suggestions.destroy();
@@ -1198,7 +1144,6 @@ export const mountEditor = (
       element.removeEventListener("mousedown", onMouseDown);
       element.removeEventListener("click", onClick);
       caret.destroy();
-      textListeners.clear();
       lineLeftListeners.clear();
       container.remove();
     },

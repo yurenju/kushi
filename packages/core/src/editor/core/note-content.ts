@@ -256,9 +256,9 @@ export const createNoteContent = (text: string): NoteContent => {
           },
         );
       }),
-    replaceAll: (text) => {
+    replaceAll: (another) => {
       composer?.finishComposing();
-      const now = parseNote(text);
+      const now = parseNote(another);
       const change = changeBetween(note, now);
       const told = [...views].map((view) => ({
         view,

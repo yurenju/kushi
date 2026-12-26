@@ -2,7 +2,7 @@ import { type RefObject, useEffect, useImperativeHandle, useRef } from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { openCount, type Task } from "@kushi/core/core/tasks/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
-import { taskPageAt, useOpening } from "../panes/panes.tsx";
+import { taskPageAt, useOpening, usePaneSelf } from "../panes/panes.tsx";
 import { useLeaving } from "../shell/leaving.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
 import type { NoteNameHandle } from "../vault/note-name.tsx";
@@ -89,6 +89,7 @@ const Head = (props: MainNoteTopProps & { readonly task: Task; readonly list: Ta
   const { task, path, nameRef, list } = props;
   const { editing, folders } = list;
   const { openNotes } = useSaving();
+  const pane = usePaneSelf();
   const heading = useHeadingFocus<HTMLHeadingElement>();
   const head = useRef<HTMLElement>(null);
   const title = useRef<TitleBoxHandle>(null);
@@ -104,7 +105,7 @@ const Head = (props: MainNoteTopProps & { readonly task: Task; readonly list: Ta
   };
   const toText = () => {
     editing.end(task, false);
-    openNotes.get(path)?.focusAtStart();
+    openNotes.get(path)?.inPane(pane.id)?.focusAtStart();
   };
   const latest = useRef(edit);
   useEffect(() => {
@@ -112,7 +113,10 @@ const Head = (props: MainNoteTopProps & { readonly task: Task; readonly list: Ta
   });
   // ↑ from the note's first row, and 改名: a main note is called as its task.
   useImperativeHandle(nameRef, () => ({ focusAtEnd: () => latest.current() }), []);
-  useEffect(() => openNotes.addNameEditor(path, () => void latest.current()), [openNotes, path]);
+  useEffect(
+    () => openNotes.addNameEditor(path, { inUse: pane.inUse, edit: () => void latest.current() }),
+    [openNotes, path, pane],
+  );
 
   const above = list.subtasks.above(task);
   return (

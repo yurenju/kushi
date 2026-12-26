@@ -71,19 +71,24 @@ const openNote = async (vault: MemoryVault, path: string, shownText: string) => 
 };
 
 describe("the ⋯ menu of the note open", () => {
-  test("lists 改名、搬移到…, then 列印…, and 刪除 last, in the danger colour", async () => {
+  test("lists 向右分割, 改名、搬移到…, then 列印…, and 刪除 last, in the danger colour", async () => {
     await openNote(walk(), "日記/散步.md", "# 河堤\n");
     await userEvent.click(noteMenuButton());
     await expect.element(item("改名")).toBeVisible();
-    expect(groupsOf(item("改名").element())).toEqual([["改名", "搬移到…"], ["列印…"], ["刪除"]]);
+    expect(groupsOf(item("改名").element())).toEqual([
+      ["向右分割"],
+      ["改名", "搬移到…"],
+      ["列印…"],
+      ["刪除"],
+    ]);
     await expect.element(item("刪除")).toHaveAttribute("data-tone", "danger");
   });
 
-  test("opens from the keyboard onto 改名, and Esc closes it, back on ⋯", async () => {
+  test("opens from the keyboard onto its first, and Esc closes it, back on ⋯", async () => {
     await openNote(walk(), "想法.md", "# 想法\n");
     noteMenuButton().element().focus();
     await userEvent.keyboard("{Enter}");
-    await expect.element(item("改名")).toHaveFocus();
+    await expect.element(item("向右分割")).toHaveFocus();
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => item("改名").query()).toBeNull();
     await expect.element(noteMenuButton()).toHaveFocus();

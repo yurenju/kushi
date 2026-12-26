@@ -20,6 +20,13 @@ export const tagKey = (tag: Tag): string => matchKey(tag);
 /** `tag` as it is written in a title. */
 export const writtenTag = (tag: Tag): string => `#${tag}`;
 
+/** The tag `text` is, written with its `#` or without; undefined when it is none. */
+export const tagOf = (text: string): Tag | undefined => {
+  const written = writtenTag(text.trim().replace(/^#/u, ""));
+  const [tag] = tagsIn(written);
+  return tag !== undefined && writtenTag(tag) === written ? tag : undefined;
+};
+
 /** The tags in `title`, in the order they were typed, each once, as it was typed first. */
 export const tagsIn = (title: string): readonly Tag[] => {
   const tags = new Map<string, Tag>();
@@ -76,8 +83,14 @@ export const taskName = ({ title }: Pick<Task, "title">): string =>
     .join("");
 
 /** The tags shown after the name of `task` (`taskName`): none when they are the name. */
-export const tagsBeside = ({ title, tags }: Pick<Task, "title" | "tags">): readonly Tag[] =>
-  tags.length > 0 && taskName({ title }) === title ? [] : tags;
+export const tagsBeside = (
+  { title, tags }: Pick<Task, "title" | "tags">,
+  /** The one that all of the list have, which is not said of each. */
+  known?: Tag,
+): readonly Tag[] =>
+  tags.length > 0 && taskName({ title }) === title
+    ? []
+    : tags.filter((tag) => known === undefined || tagKey(tag) !== tagKey(known));
 
 /** Where in the name of a task (`taskName`) what is at `ranges` of its `title` is; what is in its tags is nowhere. */
 export const rangesInName = (

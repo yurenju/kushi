@@ -9,12 +9,12 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import { type Task, taskName } from "@kushi/core/core/tasks/index.ts";
+import { type Task, taskName, type Tag } from "@kushi/core/core/tasks/index.ts";
 import { isCompositionEvent } from "../../editor/view/index.ts";
 import { DescriptionIcon, FolderIcon } from "../icons.tsx";
 import { type BoxLeft, useInPlaceBox } from "../shell/in-place-box.ts";
 import { useTagSuggestions } from "./tag-suggestions.tsx";
-import { WithTags } from "./task-tags.tsx";
+import { type OnTag, WithTags } from "./task-tags.tsx";
 import type { TaskEditing } from "./use-task-editing.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { tasksMessages } from "./tasks.messages.ts";
@@ -53,6 +53,9 @@ export const TaskTitle = (props: {
   /** Whether a click goes to the task's main note. */
   readonly toMainNote: boolean;
   readonly onOpen: (event: MouseEvent) => void;
+  /** As in `TaskListProps`. */
+  readonly tag?: Tag | undefined;
+  readonly onTag: OnTag;
 }) => {
   const { task } = props;
   // The name is said in place of what is in the button, the mark too.
@@ -69,7 +72,7 @@ export const TaskTitle = (props: {
     ),
   ];
   return (
-    <WithTags task={task} tagsId={taskTagsId(props.rowId)}>
+    <WithTags task={task} tagsId={taskTagsId(props.rowId)} known={props.tag} onTag={props.onTag}>
       <button
         type="button"
         id={taskTitleId(props.rowId)}

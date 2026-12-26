@@ -56,6 +56,146 @@
   vertical-align: -4px;
 }
 
+/* Over what of the row opens the task. */
+button.task-tag {
+  position: relative;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--label);
+    color: var(--ink);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 0;
+  }
+}
+
+/* 篩選標籤, at the end of the task page's name; the chosen tag in its place. */
+.tag-filter {
+  display: flex;
+  min-inline-size: 0;
+  margin-inline-start: auto;
+  border-radius: var(--radius-md);
+  color: var(--ink-muted);
+
+  & > button {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-2);
+    box-sizing: border-box;
+    min-block-size: var(--control-height);
+    padding: 0 var(--space-3);
+    border: none;
+    border-radius: inherit;
+    background: none;
+    font: var(--ui-body);
+    color: inherit;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    & svg {
+      flex: none;
+      inline-size: 14px;
+      block-size: 14px;
+    }
+
+    :where(:root[data-touch]) & {
+      min-block-size: var(--touch-target);
+      font: var(--ui-touch-small);
+    }
+  }
+
+  &:not([data-on]) > button:is(:hover, [aria-expanded="true"]) {
+    background: var(--label);
+    color: var(--ink);
+  }
+
+  &[data-on] {
+    border-radius: var(--radius-full);
+    background: var(--ink);
+    color: var(--paper);
+
+    & > .tag-filter-button {
+      flex: 0 1 auto;
+      min-inline-size: 0;
+      padding-inline-end: 0;
+    }
+
+    & > .tag-filter-clear {
+      padding-inline: var(--space-2);
+
+      & svg {
+        inline-size: 12px;
+        block-size: 12px;
+      }
+
+      :where(:root[data-touch]) & {
+        justify-content: center;
+        min-inline-size: var(--touch-target);
+      }
+    }
+  }
+
+  @media screen and (width < 720px) {
+    margin-inline-start: 0;
+  }
+}
+
+.tag-filter-name {
+  max-inline-size: 16em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu.tag-search-popover {
+  box-sizing: border-box;
+  inline-size: 216px;
+  color: var(--ink);
+}
+
+.tag-search-box {
+  box-sizing: border-box;
+  inline-size: 100%;
+  margin-block-end: var(--space-1);
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  border: none;
+  border-block-end: 1px solid var(--line);
+  outline: none;
+  background: none;
+  font: var(--ui-touch-small);
+  color: var(--ink);
+  caret-color: var(--caret);
+
+  &::placeholder {
+    color: var(--ink-meta);
+    opacity: 1;
+  }
+
+  /* compact-width: in the sheet, as its other boxes, which Safari does not zoom in on. */
+  @media screen and (width < 720px) {
+    min-block-size: var(--touch-target);
+    font: var(--ui-touch);
+  }
+}
+
+@media screen and (width < 720px) {
+  .tag-search {
+    padding: 0 var(--space-1) var(--space-2);
+    font: var(--ui-touch);
+  }
+}
+
 .tag-suggestions {
   /* allow-px: between the list and what is typed. */
   --gap: 4px;

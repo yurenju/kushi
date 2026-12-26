@@ -15,6 +15,7 @@ export {
 } from "./days.ts";
 export { findTasks, type TaskQuery } from "./finding.ts";
 export {
+  groupTagged,
   groupTasks,
   openCount,
   statusSince,
@@ -43,6 +44,7 @@ export {
   hasTag,
   type Tag,
   tagKey,
+  tagOf,
   tagsBeside,
   tagsIn,
   taskName,

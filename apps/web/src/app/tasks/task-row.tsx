@@ -3,6 +3,7 @@ import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import {
   type Day,
   type Subtasks,
+  type Tag,
   type Task,
   type TaskStatus,
   tagsBeside,
@@ -22,7 +23,7 @@ import { TaskDescription, type TaskDescriptionHandle } from "./task-description.
 import { rowIdOf, type TaskPlace } from "./task-focus.ts";
 import { TaskMenu } from "./task-menu.tsx";
 import { TaskParents } from "./task-parents.tsx";
-import { WithTags } from "./task-tags.tsx";
+import { type OnTag, WithTags } from "./task-tags.tsx";
 import {
   DescriptionMark,
   FolderMark,
@@ -58,6 +59,10 @@ export type TaskListProps = {
   readonly listDay?: Day;
   /** Whether a task on that day says that it is overdue. */
   readonly saysOverdue?: boolean;
+  /** The one tag (標籤) the list is of, when it is: a task need not say it has it. */
+  readonly tag?: Tag | undefined;
+  /** Shows the tasks with a tag, one beside a task's name pressed. */
+  readonly onTag: OnTag;
   /** Absent while tasks cannot be changed. */
   readonly onSetStatus: SetStatus | undefined;
   readonly onDelete: (task: Task, within?: string) => void;
@@ -124,13 +129,15 @@ export const TaskRow = (props: TaskRowProps) => {
             id={taskTitleId(rowId)}
             className="task-open"
             aria-haspopup={mainNote === undefined ? "dialog" : undefined}
-            aria-describedby={tagsBeside(task).length === 0 ? undefined : taskTagsId(rowId)}
+            aria-describedby={
+              tagsBeside(task, props.tag).length === 0 ? undefined : taskTagsId(rowId)
+            }
             onClick={(event) => {
               if (mainNote === undefined) props.editing.start(task, within);
               else folders.onOpen(mainNote, isCommandShiftOnly(event));
             }}
           >
-            <WithTags task={task} tagsId={taskTagsId(rowId)} described>
+            <WithTags task={task} tagsId={taskTagsId(rowId)} known={props.tag} described>
               <span className="task-title">
                 {taskName(task)}
                 <DescriptionMark task={task} />
@@ -299,6 +306,8 @@ const WideRow = (props: TaskRowProps) => {
           rowId={rowId}
           editable={editable}
           toMainNote={mainNote !== undefined}
+          tag={props.tag}
+          onTag={props.onTag}
           onOpen={(event) => {
             if (mainNote === undefined) editing.start(task, within);
             else folders.onOpen(mainNote, isCommandShiftOnly(event));

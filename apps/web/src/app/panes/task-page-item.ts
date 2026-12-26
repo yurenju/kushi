@@ -1,19 +1,24 @@
 /** What the task page (任務頁) is shown with, in its address and in the pane it is in. */
 import type { PaneItem } from "@kushi/core/core/panes/index.ts";
+import { type Tag, tagOf } from "@kushi/core/core/tasks/index.ts";
 
 export type TaskSearch = {
   /** The ID of a task to open with the page. */
   readonly open?: string | undefined;
   /** How it shows the tasks (`TaskView`); absent, as it did last on this device. */
   readonly view?: string | undefined;
+  /** The one tag (標籤) whose tasks its list shows, without its `#`; absent, all of them. */
+  readonly tag?: Tag | undefined;
 };
 
 /** What of `raw`, the search of an address or the params of a pane, is the task page's. */
 export const taskSearchOf = (raw: Readonly<Record<string, unknown>>): TaskSearch => {
-  const { open, view } = raw;
+  const { open, view, tag } = raw;
+  const shown = typeof tag === "string" ? tagOf(tag) : undefined;
   return {
     ...(typeof open === "string" ? { open } : {}),
     ...(typeof view === "string" ? { view } : {}),
+    ...(shown === undefined ? {} : { tag: shown }),
   };
 };
 
@@ -24,3 +29,6 @@ export const taskPageWith = (search: TaskSearch): PaneItem => {
   );
   return Object.keys(params).length === 0 ? { kind: "tasks" } : { kind: "tasks", params };
 };
+
+/** The list of the task page, of the tasks with `tag` alone. */
+export const taggedTasksAt = (tag: Tag): PaneItem => taskPageWith({ view: "list", tag });

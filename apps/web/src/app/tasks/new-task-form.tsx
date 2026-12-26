@@ -26,6 +26,8 @@ const Choices = (props: {
  */
 export const NewTaskForm = (props: {
   readonly box: RefObject<HTMLInputElement | null>;
+  /** What the box says while it is empty, when it is more than its name. */
+  readonly hint?: string;
   readonly draft: TaskDraft;
   readonly onDraft: (draft: TaskDraft) => void;
   /** Adds the draft; false when it was not added. */
@@ -71,7 +73,7 @@ export const NewTaskForm = (props: {
           className="new-task-box"
           aria-label={t(tasksMessages.addTask)}
           aria-describedby={cannot === undefined ? undefined : reasonId}
-          placeholder={t(tasksMessages.addTask)}
+          placeholder={props.hint ?? t(tasksMessages.addTask)}
           autoComplete="off"
           enterKeyHint="done"
           readOnly={cannot !== undefined}

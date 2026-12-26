@@ -16,6 +16,8 @@ import { tasksMessages } from "./tasks.messages.ts";
  */
 export const TaskInput = (props: {
   readonly today: Day;
+  /** What it says while it is empty. */
+  readonly hint: string;
   readonly draft: TaskDraft;
   readonly onDraft: (draft: TaskDraft) => void;
   /** Adds the draft and empties it; when it cannot be added, what is typed stays. */
@@ -45,7 +47,7 @@ export const TaskInput = (props: {
         ref={input}
         type="text"
         aria-label={t(tasksMessages.addTask)}
-        placeholder={t(tasksMessages.addTask)}
+        placeholder={props.hint}
         autoComplete="off"
         enterKeyHint="done"
         value={title}

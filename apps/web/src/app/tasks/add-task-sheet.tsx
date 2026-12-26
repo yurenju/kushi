@@ -14,6 +14,8 @@ import { tasksMessages } from "./tasks.messages.ts";
  */
 export const AddTaskSheet = (props: {
   readonly today: Day;
+  /** What the box says while it is empty. */
+  readonly hint: string;
   readonly draft: TaskDraft;
   readonly onDraft: (draft: TaskDraft) => void;
   /** Adds the draft; false when it was not added. */
@@ -32,7 +34,10 @@ export const AddTaskSheet = (props: {
     >
       {(close) => (
         <div className="task-sheet">
-          <NewTaskForm {...{ box, draft, onDraft, onAdd, close }} headClass="add-task-head">
+          <NewTaskForm
+            {...{ box, hint: props.hint, draft, onDraft, onAdd, close }}
+            headClass="add-task-head"
+          >
             {(add, choose) => (
               <>
                 <SheetDays today={props.today} day={draft.day} withNone={false} onChoose={choose} />

@@ -4,6 +4,7 @@ import {
   findTags,
   rangesInName,
   tagsBeside,
+  tagOf,
   tagsIn,
   taskName,
   typedTagAt,
@@ -133,4 +134,23 @@ test.each([
 
 test("the tag being typed in the middle ends at the caret", () => {
   expect(typedTagAt("買菜 #2026 明天", 6)).toEqual({ from: 3, typed: "20", rest: "26" });
+});
+
+test.each([
+  ["#2026-12", "2026-12"],
+  ["2026-12", "2026-12"],
+  [" 重要 ", "重要"],
+  ["", undefined],
+  ["#", undefined],
+  ["593", undefined],
+  ["重要 的", undefined],
+  ["##重要", undefined],
+])("「%s」 as a tag", (text, tag) => {
+  expect(tagOf(text)).toBe(tag);
+});
+
+test("the tag a list is of is not among those beside a name", () => {
+  const task = { title: "讀 #Book #重要", tags: ["Book", "重要"] };
+  expect(tagsBeside(task)).toEqual(["Book", "重要"]);
+  expect(tagsBeside(task, "book")).toEqual(["重要"]);
 });

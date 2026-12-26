@@ -1,9 +1,10 @@
 import { useRef, useState } from "react";
-import type { Day } from "@kushi/core/core/tasks/index.ts";
+import { type Day, type Tag, withTag, writtenTag } from "@kushi/core/core/tasks/index.ts";
 import { PlusIcon } from "../icons.tsx";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { AddTaskSheet } from "./add-task-sheet.tsx";
 import { TaskInput } from "./task-input.tsx";
+import { tagsMessages } from "./tags.messages.ts";
 import { useTasks, useTaskStore } from "./task-store.ts";
 import { TasksOffNotice } from "./tasks-off-notice.tsx";
 import { t } from "../../lib/i18n/index.ts";
@@ -20,7 +21,12 @@ const NOTHING: TaskDraft = { title: "", day: null };
  * both, so it stays as the window crosses 720px, and when the sheet is
  * closed; only leaving the page, or adding it, lets go of it.
  */
-export const NewTask = (props: { readonly today: Day }) => {
+export const NewTask = (props: {
+  readonly today: Day;
+  /** The one tag (標籤) whose tasks are shown: a new task gets it too, to be among them. */
+  readonly tag: Tag | undefined;
+}) => {
+  const { tag } = props;
   const store = useTaskStore();
   const { off } = useTasks();
   const phone = usePhoneLayout();
@@ -39,13 +45,18 @@ export const NewTask = (props: { readonly today: Day }) => {
   }
 
   const add = (): boolean => {
-    if (store.add(draft.title, draft.day) === undefined) return false;
+    const title = tag === undefined ? draft.title : withTag(draft.title, tag);
+    if (store.add(title, draft.day) === undefined) return false;
     setDraft(NOTHING);
     return true;
   };
   const retry = () => void store.read();
   const notice = off !== undefined && <TasksOffNotice off={off} onRetry={retry} />;
-  const typed = { today: props.today, draft, onDraft: setDraft, onAdd: add };
+  const hint =
+    tag === undefined
+      ? t(tasksMessages.addTask)
+      : t(tagsMessages.addTagged, { tag: writtenTag(tag) });
+  const typed = { today: props.today, hint, draft, onDraft: setDraft, onAdd: add };
 
   if (!phone) return notice || <TaskInput {...typed} takesFocus={takesOver} />;
   return (

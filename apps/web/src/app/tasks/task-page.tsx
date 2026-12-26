@@ -1,13 +1,23 @@
 import { useRouteContext } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
-import { groupTasks, type Task } from "@kushi/core/core/tasks/index.ts";
+import {
+  groupTagged,
+  groupTasks,
+  hasTag,
+  type Tag,
+  type Task,
+  writtenTag,
+} from "@kushi/core/core/tasks/index.ts";
 import { taskPageAt, useMayTakeFocus, useOpening, usePaneItem } from "../panes/panes.tsx";
-import { taskPageWith } from "../panes/task-page-item.ts";
+import { taskPageWith, taskSearchOf } from "../panes/task-page-item.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
 import { FinishedTasks } from "./finished-tasks.tsx";
 import { NewTask } from "./new-task.tsx";
+import { TagFilter } from "./tag-filter.tsx";
+import { tagsMessages } from "./tags.messages.ts";
 import { TaskGroup } from "./task-group.tsx";
+import type { TaskListProps } from "./task-row.tsx";
 import { useTasks } from "./task-store.ts";
 import { lastTaskView, rememberTaskView, type TaskView, taskViewOf } from "./task-view.ts";
 import { TaskViewChoice } from "./task-view-choice.tsx";
@@ -42,29 +52,48 @@ export const TaskPage = () => {
     rememberTaskView(next);
     opening.turnInto(taskPageWith({ ...params, view: next }));
   };
+  // Kept while 一週 is shown, which has all tasks, for the way back.
+  const { tag } = taskSearchOf(params ?? {});
+  const filter = (chosen: Tag | undefined) =>
+    opening.turnInto(taskPageWith({ view: "list", tag: chosen }));
   return (
     <div className="task-page" data-view={view}>
       <div className="task-page-head">
         <h1 ref={heading}>{t(tasksMessages.title)}</h1>
         <TaskViewChoice view={view} onChoose={choose} />
+        {view === "list" && <TagFilter tag={tag} onChoose={filter} />}
       </div>
-      {view === "week" ? <WeekView clock={clock} /> : <TaskGroups clock={clock} />}
+      {view === "week" ? (
+        <WeekView clock={clock} />
+      ) : (
+        <TaskGroups clock={clock} tag={tag} onFilter={filter} />
+      )}
     </div>
   );
 };
 
 /**
  * 清單: what adds tasks (`NewTask`), then 今天, 之後, 沒排日期 and 已完成,
- * each only while it has any.
+ * each only while it has any; of one tag alone when it is filtered.
  */
-const TaskGroups = (props: { readonly clock: Clock }) => {
+const TaskGroups = (props: {
+  readonly clock: Clock;
+  /** The one tag (標籤) whose tasks are listed; undefined for all of them. */
+  readonly tag: Tag | undefined;
+  readonly onFilter: (tag: Tag) => void;
+}) => {
+  const { tag, onFilter } = props;
   /** The ID of a task to open as the page does, for who comes from one of its subtasks. */
   const wanted = usePaneItem().params?.["open"];
+  const opening = useOpening();
   const { today, listed, inPlace, rows, over } = useTaskList(props.clock);
   const { subtasks } = rows;
   const groups = useMemo(
-    () => groupTasks(listed.file, listed.today, inPlace, subtasks),
-    [listed, inPlace, subtasks],
+    () =>
+      tag === undefined
+        ? groupTasks(listed.file, listed.today, inPlace, subtasks)
+        : groupTagged(listed.file, tag, listed.today, inPlace),
+    [listed, inPlace, subtasks, tag],
   );
   const [finishedOpen, setFinishedOpen] = useState(false);
 
@@ -73,14 +102,21 @@ const TaskGroups = (props: { readonly clock: Clock }) => {
     if (groups.finished.some(({ id }) => id === task.id)) setFinishedOpen(true);
     rows.editing.start(task);
   };
-  const list = {
+  const list: TaskListProps = {
     ...rows,
-    onGoTo: ([top]: readonly Task[]) => {
-      if (top !== undefined) openTask(top);
+    tag,
+    onTag: (chosen, beside) => {
+      if (beside) rows.onTag(chosen, beside);
+      else if (rows.editing.keepTyped()) onFilter(chosen);
+    },
+    onGoTo: ([top]) => {
+      if (top === undefined) return;
+      // Not of this tag, it is in the list of all.
+      if (tag === undefined || hasTag(top, tag)) openTask(top);
+      else opening.turnInto(taskPageAt(top.id));
     },
   };
   const { file, off } = useTasks();
-  const opening = useOpening();
   const mayTakeFocus = useMayTakeFocus();
   const isRead = off?._tag !== "NotRead";
   const openWanted = useEffectEvent((id: string) => {
@@ -97,7 +133,12 @@ const TaskGroups = (props: { readonly clock: Clock }) => {
   }, [wanted, isRead, opening, mayTakeFocus]);
   return (
     <>
-      <NewTask today={today} />
+      <NewTask today={today} tag={tag} />
+      {tag !== undefined &&
+        off === undefined &&
+        !Object.values(groups).some((tasks) => tasks.length > 0) && (
+          <p className="tasks-none">{t(tagsMessages.noneTagged, { tag: writtenTag(tag) })}</p>
+        )}
       {groups.today.length > 0 && (
         <TaskGroup name={t(daysMessages.today)} tasks={groups.today} {...list} />
       )}

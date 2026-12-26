@@ -48,6 +48,16 @@
   }
 }
 
+/* No task has the tag chosen. */
+.tasks-none {
+  margin: var(--space-5) 0 0;
+  color: var(--ink-muted);
+
+  @media screen and (width < 720px) {
+    padding-inline: var(--space-4);
+  }
+}
+
 /* The box a new task is typed into. */
 .task-input {
   display: flex;

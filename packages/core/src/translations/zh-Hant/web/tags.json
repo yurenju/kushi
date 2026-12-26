@@ -12,6 +12,38 @@
       "other": "{tag}，{count} 個未完成"
     }
   },
+  "showTagged": {
+    "from": "Show only {tag}",
+    "text": "只看 {tag}"
+  },
+  "filter": {
+    "from": "Filter by tag",
+    "text": "篩選標籤"
+  },
+  "changeFilter": {
+    "from": "{tag}, change tag",
+    "text": "{tag}，換一個標籤"
+  },
+  "clearFilter": {
+    "from": "Show all tasks",
+    "text": "顯示全部任務"
+  },
+  "search": {
+    "from": "Search tags",
+    "text": "搜尋標籤"
+  },
+  "noTag": {
+    "from": "No such tag",
+    "text": "沒有這個標籤"
+  },
+  "addTagged": {
+    "from": "Add task, tagged {tag}",
+    "text": "新增任務，會加上 {tag}"
+  },
+  "noneTagged": {
+    "from": "No tasks tagged {tag}",
+    "text": "沒有標了 {tag} 的任務"
+  },
   "more": {
     "from": {
       "one": "{count} more. Type to narrow it down.",

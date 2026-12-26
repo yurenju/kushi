@@ -121,9 +121,9 @@ describe("the tags in use", () => {
 });
 
 test.each([
-  ["買菜 #", { from: 3, typed: "" }],
-  ["買菜 #20", { from: 3, typed: "20" }],
-  ["#重", { from: 0, typed: "重" }],
+  ["買菜 #", { from: 3, typed: "", rest: "" }],
+  ["買菜 #20", { from: 3, typed: "20", rest: "" }],
+  ["#重", { from: 0, typed: "重", rest: "" }],
   ["買菜 #20 ", undefined],
   ["買菜#20", undefined],
   ["買菜 #重，", undefined],
@@ -132,5 +132,5 @@ test.each([
 });
 
 test("the tag being typed in the middle ends at the caret", () => {
-  expect(typedTagAt("買菜 #2026 明天", 6)).toEqual({ from: 3, typed: "20" });
+  expect(typedTagAt("買菜 #2026 明天", 6)).toEqual({ from: 3, typed: "20", rest: "26" });
 });

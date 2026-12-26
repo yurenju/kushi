@@ -75,6 +75,22 @@ describe("a task's tags", () => {
     expect(storedFile(vault).tasks[1]).toMatchObject({ title: "訂 旅館 #旅行", tags: ["旅行"] });
   });
 
+  test("are beside one that is done, too, struck through as one with none", async () => {
+    await openApp([
+      storedTask("買票", { day: "2026-12-23" }),
+      storedTask("打包 #旅行", { day: "2026-12-23" }),
+    ]);
+    const struck = () =>
+      Array.from(
+        document.querySelectorAll(".task-title"),
+        (title) => getComputedStyle(title).textDecorationLine,
+      );
+    expect(struck()).toEqual(["none", "none"]);
+    await userEvent.click(page.getByRole("checkbox", { name: "買票" }));
+    await userEvent.click(page.getByRole("checkbox", { name: "打包" }));
+    await expect.poll(struck).toEqual(["line-through", "line-through"]);
+  });
+
   test("are its name when there is nothing else in the title", async () => {
     await openApp([storedTask("#2026-12 #重要")]);
     expect(taskTitles()).toEqual(["#2026-12 #重要"]);
@@ -142,6 +158,9 @@ describe("a task's tags", () => {
     row().focus();
     await userEvent.keyboard("{F2}");
     await expect.element(titleBox()).toHaveValue("去旅行 #2026-12");
+    // It completes tags as the other boxes of a title do.
+    await userEvent.keyboard("{End} #2026{Enter}");
+    await expect.element(titleBox()).toHaveValue("去旅行 #2026-12 #2026-12 ");
     await userEvent.fill(titleBox(), "去遠足 #2026-12");
     await userEvent.keyboard("{Enter}");
     clock.advance(1000);
@@ -201,6 +220,16 @@ describe("a tag typed in a title", () => {
     await expect.element(input()).toHaveFocus();
     await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
     await expect.element(input()).toHaveValue("#買燈泡");
+  });
+
+  test("a change inside a tag that is there lists nothing: what is after the caret is its own", async () => {
+    await openApp([storedTask("甲 #2027-01"), storedTask("乙 #2027-12")]);
+    await typeIn("修車 #2026-12");
+    await userEvent.keyboard("{ArrowLeft}{ArrowLeft}{ArrowLeft}{Backspace}7");
+    await expect.element(input()).toHaveValue("修車 #2027-12");
+    expect(list().query()).toBeNull();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(taskTags).toHaveLength(3);
   });
 
   test("Esc closes the list alone: the next one is the box's", async () => {
@@ -271,6 +300,19 @@ describe("a tag typed in a title", () => {
     await expect.element(list()).toBeVisible();
     expect(listed().tags).toHaveLength(8);
     await expect.element(page.getByText("還有 2 個，再打幾個字")).toBeVisible();
+  });
+
+  test.runIf(inChromium)("closed by Esc, it stays so when an input method goes on", async () => {
+    await openApp(plan());
+    await typeIn("買燈泡 #");
+    await expect.element(list()).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await compose("ㄓㄨㄥˋ");
+    await commit("重");
+    await expect.element(input()).toHaveValue("買燈泡 #重");
+    expect(list().query()).toBeNull();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(taskTags).toContainEqual(["#重"]);
   });
 
   test.runIf(inChromium)(

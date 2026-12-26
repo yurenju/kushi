@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { cleanTitle, taskOfMainNote } from "@kushi/core/core/tasks/index.ts";
 import { entriesIn, folderOf, nameOf, type NotePath } from "@kushi/core/core/vault/index.ts";
 import { useInPlaceBox } from "../shell/in-place-box.ts";
+import { useTagSuggestions } from "../tasks/tag-suggestions.tsx";
 import { useTasks } from "../tasks/task-store.ts";
 import { tasksMessages } from "../tasks/tasks.messages.ts";
 import { RenameBox } from "./rename-box.tsx";
@@ -25,6 +26,7 @@ const TaskTitleBox = (props: { readonly title: string; readonly onEnd: OnEnd }) 
       onEnd(how === "escape" || typed === title ? undefined : typed, how !== "blur");
     },
   });
+  const tags = useTagSuggestions(box);
   return (
     <div className="file-tree-rename">
       <input
@@ -33,8 +35,13 @@ const TaskTitleBox = (props: { readonly title: string; readonly onEnd: OnEnd }) 
         aria-label={t(tasksMessages.titleBox)}
         defaultValue={title}
         autoComplete="off"
+        {...tags.boxProps}
         {...boxProps}
+        onKeyDown={(event) => {
+          if (!tags.onKey(event)) boxProps.onKeyDown(event);
+        }}
       />
+      {tags.list}
     </div>
   );
 };

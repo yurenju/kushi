@@ -64,6 +64,27 @@ test("新增任務 lists the tags over the keyboard, and a tap puts one in", asy
     .toContain("買燈泡 #2026-12");
 });
 
+test("one that is done is struck through, whether it has tags or not", async () => {
+  await openAppOn(
+    vaultOf({
+      ".kushi/tasks.json": tasksFileText([
+        storedTask("買票", { day: "2026-12-23" }),
+        storedTask("打包 #旅行", { day: "2026-12-23" }),
+      ]),
+    }),
+  );
+  await userEvent.click(page.getByRole("checkbox", { name: "買票" }));
+  await userEvent.click(page.getByRole("checkbox", { name: "打包" }));
+  await expect
+    .poll(() =>
+      Array.from(
+        document.querySelectorAll(".task-title"),
+        (title) => getComputedStyle(title).textDecorationLine,
+      ),
+    )
+    .toEqual(["line-through", "line-through"]);
+});
+
 test("編輯任務 has the whole title, called by its name, and lists the tags there too", async () => {
   await openTasks();
   await userEvent.click(page.getByRole("button", { name: "訂旅館", exact: true }));

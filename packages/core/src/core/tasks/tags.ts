@@ -123,15 +123,22 @@ export const findTags = (tags: readonly UsedTag[], typed: string): readonly Used
   return tags.filter(({ tag }) => tagKey(tag).includes(key));
 };
 
-/** A tag being typed: where its `#` is, and what follows that. */
-export type TypedTag = { readonly from: number; readonly typed: string };
+/** A tag being typed: where its `#` is, what follows that up to the caret, and what of a tag goes on after it. */
+export type TypedTag = { readonly from: number; readonly typed: string; readonly rest: string };
 
 const TYPED = new RegExp(String.raw`(?<=^|\s)#(${PART}*)$`, "u");
+const REST = new RegExp(`^${PART}*`, "u");
 
 /** The tag that ends at `caret` of `title`, one of nothing but its `#` too; undefined when none does. */
 export const typedTagAt = (title: string, caret: number): TypedTag | undefined => {
   const typed = TYPED.exec(title.slice(0, caret))?.[1];
-  return typed === undefined ? undefined : { from: caret - typed.length - 1, typed };
+  return typed === undefined
+    ? undefined
+    : {
+        from: caret - typed.length - 1,
+        typed,
+        rest: REST.exec(title.slice(caret))?.[0] ?? "",
+      };
 };
 
 /** What there is to complete `typed` with, of `tags` (`usedTags`): nothing once it is one of them. */

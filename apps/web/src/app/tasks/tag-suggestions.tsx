@@ -25,8 +25,8 @@ import "../styles/task-tags.css";
 
 type TitleBoxElement = HTMLInputElement | HTMLTextAreaElement;
 
-/** The tag being typed in the box; `closed` once Esc closed its list, until the caret leaves it. */
-type Typed = TypedTag & { readonly closed: boolean };
+/** The tag being typed in the box; `closed` once Esc closed its list, until the caret leaves it; `composing` while an input method is. */
+type Typed = TypedTag & { readonly closed: boolean; readonly composing: boolean };
 
 /** The tag that ends at the caret of `box`. */
 const typedIn = (box: TitleBoxElement): TypedTag | undefined => {
@@ -37,30 +37,45 @@ const typedIn = (box: TitleBoxElement): TypedTag | undefined => {
 };
 
 /**
- * The tag being typed in the box, once something was typed in it: a caret
- * that only passes through one opens nothing. None during an input method's
- * composition, whose own list is there then.
+ * The tag being typed in the box, after `before`. Only typing (`mayOpen`)
+ * begins one: a caret that passes through a tag does not, nor a change in
+ * the middle of one, what is after it being its own. A `#` typed before
+ * other text does, and that text stays as it is.
  */
+const following = (
+  before: Typed | undefined,
+  now: TypedTag | undefined,
+  mayOpen: boolean,
+): Typed | undefined => {
+  if (now === undefined) return undefined;
+  if (before?.from === now.from && (before.closed || before.rest === now.rest)) {
+    return before.typed === now.typed && before.rest === now.rest && !before.composing
+      ? before
+      : { ...now, closed: before.closed, composing: false };
+  }
+  return mayOpen && (now.typed === "" || now.rest === "")
+    ? { ...now, closed: false, composing: false }
+    : undefined;
+};
+
+/** That tag, as the box is typed in and its caret moves. */
 const useTypedTag = (box: RefObject<TitleBoxElement | null>) => {
   const [typed, setTyped] = useState<Typed>();
   useEffect(() => {
     const element = box.current;
     if (element === null) return undefined;
     let composing = false;
-    /** Only typing opens it. */
     const follow = (mayOpen: boolean) => {
-      const now = composing ? undefined : typedIn(element);
-      setTyped((before) => {
-        if (now === undefined || (before === undefined && !mayOpen)) return undefined;
-        if (before?.from !== now.from) return mayOpen ? { ...now, closed: false } : undefined;
-        return before.typed === now.typed ? before : { ...before, ...now };
-      });
+      if (composing) return;
+      const now = typedIn(element);
+      setTyped((before) => following(before, now, mayOpen));
     };
     const listeners: Readonly<Record<string, () => void>> = {
       input: () => follow(true),
       compositionstart: () => {
         composing = true;
-        follow(false);
+        // The input method has a list of its own then.
+        setTyped((before) => before && { ...before, composing: true });
       },
       compositionend: () => {
         composing = false;
@@ -213,7 +228,7 @@ export const useTagSuggestions = (
   const { file } = useTasks();
   const { typed, close } = useTypedTag(box);
   const id = useId();
-  const open = typed !== undefined && !typed.closed;
+  const open = typed !== undefined && !typed.closed && !typed.composing;
   const used = useMemo(() => (open ? usedTags(file) : []), [open, file]);
   const tags = open ? completionsOf(used, typed.typed) : [];
   /** The one chosen of those listed for `of`: for anything else typed, the first. */

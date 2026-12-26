@@ -195,6 +195,10 @@ const VERTICAL_KEYS: ReadonlyMap<string, RowMove> = new Map([
   ["PageDown", "down"],
 ]);
 
+/** Which way a key press moves the caret by rows; with Ctrl, Alt or Meta it goes by paragraphs, or further. */
+const rowMoveOf = (event: KeyboardEvent): RowMove | undefined =>
+  event.ctrlKey || event.altKey || event.metaKey ? undefined : VERTICAL_KEYS.get(event.key);
+
 /**
  * Hidden hanging text is never hit by the pointer itself: a press on it is a
  * press on the marker drawn in its place (generated content of the element).
@@ -309,7 +313,7 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    vertical = VERTICAL_KEYS.get(event.key);
+    vertical = rowMoveOf(event);
     if (isComposing(event, composing)) return;
     if (isShortcut("selectAll", event)) {
       event.preventDefault();

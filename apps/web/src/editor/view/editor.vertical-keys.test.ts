@@ -1,11 +1,13 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { caret, type Position } from "@kushi/core/editor/core/index.ts";
 import type { EditorView } from "./index.ts";
 import { platform } from "./keyboard.ts";
 import {
   charBox,
+  inChromium,
   mountForTest as mount,
+  mouse,
   ONE_CALL_AT_A_TIME_TIMEOUT_MS,
   placeCaret,
   unmountAll,
@@ -13,6 +15,7 @@ import {
 } from "./testing.ts";
 
 afterEach(unmountAll);
+afterEach(() => vi.restoreAllMocks());
 
 const at = (line: number, column: number): Position => ({ line, column });
 
@@ -50,7 +53,7 @@ describe.for(NOTES)("↑ and ↓ in $name", ({ text, starts }) => {
   /** Where each line has the character `offset` into its text. */
   const stops = (offset: number) => starts.map((start, line) => at(line, start + offset));
 
-  // Each place in a view of its own: Firefox keeps the column to come back to
+  // Four presses, one call each. Each place in a view of its own: Firefox keeps the column to come back to
   // when a script sets the selection, as it does not for a click.
   test.for([0, 1, 3].flatMap((offset) => [false, true].map((extend) => ({ offset, extend }))))(
     "move one row a press from $offset characters into the text (with Shift: $extend)",
@@ -70,6 +73,7 @@ describe.for(NOTES)("↑ and ↓ in $name", ({ text, starts }) => {
     },
   );
 
+  // Two presses for each column of the marks, at most 16.
   test(
     "from the marks, move to the start of the next row's text",
     { timeout: ONE_CALL_AT_A_TIME_TIMEOUT_MS },
@@ -143,6 +147,48 @@ describe("↑ and ↓ around lines that start with marks", () => {
     expect(view.state().selection).toEqual(made.end);
   });
 
+  test("Shift+↑ from the marks of the first line selects nothing", async ({ signal }) => {
+    const view = mount("- 中文字\n- 中文字");
+    await placeCaret(view, 0, 0);
+    await focusAfterEach(view, signal, "{Shift>}{ArrowUp}{/Shift}", 1);
+    // Firefox goes to the start of the text.
+    expect(view.state().selection.focus).toEqual(at(0, inChromium ? 0 : 2));
+  });
+
+  test("↑ on the first row that nothing above takes stays in the text", async ({ signal }) => {
+    const view = mount("- 中文字\n- 中文字", { onUpFromTop: () => false });
+    await placeCaret(view, 0, 4);
+    expect(await focusAfterEach(view, signal, "{ArrowUp}", 1)).toEqual([at(0, 2)]);
+  });
+
+  test("Ctrl+↑ goes on to the items above", async ({ signal }) => {
+    const view = mount("- 中文字\n- 中文字\n- 中文字");
+    await placeCaret(view, 2, 4);
+    const moves = await focusAfterEach(view, signal, "{Control>}{ArrowUp}{/Control}", 6);
+    expect(moves.at(-1)?.line).toBe(0);
+  });
+
+  test("a click right before the text, then ↓, goes down a row, on Apple platforms too", async ({
+    signal,
+  }) => {
+    // The name of a Mac's Chromium would have Firefox taken for it.
+    if (inChromium) vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Macintosh");
+    const view = mount("- 中文字\n- 中文字\n- 中文字");
+    const { left, top, height } = charBox(view, 1, 2);
+    await mouse.click(left - 1, top + height / 2);
+    await view.settled();
+    expect(await focusAfterEach(view, signal, "{ArrowDown}", 1)).toEqual([at(2, 2)]);
+  });
+
+  test("↓ scrolls a list that is only read", async ({ signal }) => {
+    const view = mount(Array.from({ length: 200 }, () => "- 中文字").join("\n"));
+    await placeCaret(view, 0, 3);
+    scrollTo(0, 0);
+    view.setReadOnly(true);
+    await focusAfterEach(view, signal, "{ArrowDown}", 3);
+    await expect.poll(() => scrollY).toBeGreaterThan(0);
+  });
+
   test(
     "scroll to a row out of sight",
     { timeout: ONE_CALL_AT_A_TIME_TIMEOUT_MS },
@@ -155,9 +201,9 @@ describe("↑ and ↓ around lines that start with marks", () => {
       for (const key of ["{ArrowDown}", "{Shift>}{ArrowDown}{/Shift}"]) {
         view.select(caret(0, 3));
         scrollTo(0, 0);
-        await focusAfterEach(view, signal, key.replace("ArrowDown", "ArrowDown>40"), 1);
-        await focusAfterEach(view, signal, key, 1);
-        expect(view.state().selection.focus).toEqual(at(41, 3));
+        // Forty presses, ten in each call.
+        await focusAfterEach(view, signal, key.replace("ArrowDown", "ArrowDown>10/"), 4);
+        expect(view.state().selection.focus).toEqual(at(40, 3));
         // Firefox scrolls a little after the key.
         await expect.poll(rowInSight).toBe(true);
       }

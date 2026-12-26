@@ -827,6 +827,16 @@ export const mountEditor = (
   };
 
   /**
+   * The end of a selection that ↑ or ↓ without Shift leaves it from: its
+   * focus, or on Apple platforms the end the key goes towards.
+   */
+  const leftFrom = (move: RowMove, { anchor, focus }: Selection): Position => {
+    if (platform() !== "apple") return focus;
+    const order = comparePositions(anchor, focus);
+    return (move === "up" ? order < 0 : order > 0) ? anchor : focus;
+  };
+
+  /**
    * Makes ↑ or ↓ where hanging text is in the way: on the line the move
    * starts from, or the one it may reach. Each step is the browser's own, so
    * it keeps the column to come back to, but some browsers take each piece
@@ -835,19 +845,22 @@ export const mountEditor = (
    */
   const moveByRow = (move: RowMove, extend: boolean): boolean => {
     const dom = document.getSelection();
-    if (!stopsAtHangingText() || dom === null || dom.focusNode === null) return false;
-    const { anchor, focus } = syncedState().selection;
-    // Without Shift, a selection is left from its focus, or on Apple
-    // platforms from its end that the move goes towards.
-    const anchorLeads = comparePositions(anchor, focus) < 0 === (move === "up");
-    const from = !extend && platform() === "apple" && anchorLeads ? anchor : focus;
+    const selection = readDomSelection(element);
+    if (dom === null || selection === undefined || !stopsAtHangingText()) return false;
+    // With no caret to move, the keys scroll.
+    if (readOnly) return false;
+    const { anchor, focus } = selection;
+    const from = extend ? focus : leftFrom(move, selection);
     const next = from.line + (move === "up" ? -1 : 1);
     const textStart = hangingTextEnd(state.note, from.line);
     const reachesHanging =
       next >= 0 && next < lineCount(state.note) && hangingTextEnd(state.note, next) > 0;
     if (textStart === 0 && !reachesHanging) return false;
     // From the hanging text, the move is the one from where the text starts.
-    if (from.column < textStart || (from === focus && isHanging(dom.focusNode))) {
+    if (
+      from.column < textStart ||
+      (from === focus && dom.focusNode !== null && isHanging(dom.focusNode))
+    ) {
       select(atTextStart({ anchor, focus: from }, extend));
     }
     let before: Node | null;
@@ -862,7 +875,9 @@ export const mountEditor = (
     );
     // No row further on, above the note's first: its text is as far as it goes.
     if (dom.focusNode !== null && isHanging(dom.focusNode)) {
-      select(atTextStart(syncedState().selection, extend));
+      // Extended from the marks themselves, the selection stays as it was.
+      const stays = extend && focus.column < textStart;
+      select(stays ? selection : atTextStart(syncedState().selection, extend));
     }
     // A key's own move scrolls; `modify` does not.
     caret.revealFocus();

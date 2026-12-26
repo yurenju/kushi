@@ -79,8 +79,6 @@
   min-block-size: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar) transparent;
 
   /* Items go from edge to edge, in the size a finger needs. */
   & .menu-item {

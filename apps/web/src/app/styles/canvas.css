@@ -709,8 +709,6 @@
   list-style: none;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar) transparent;
 
   &:not(:empty) {
     padding: var(--space-1);

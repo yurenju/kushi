@@ -337,8 +337,6 @@
   min-block-size: 0;
   overflow-y: auto;
   padding: 0 var(--space-2) var(--space-3);
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar) transparent;
 }
 
 /* What is done from the bottom of the sidebar: ＋ 新增筆記
@@ -889,8 +887,6 @@
      bottom; a chip moved to from the keyboard is never left in the cut row. */
   scroll-snap-type: y mandatory;
   scroll-padding-block-end: var(--peek);
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar) transparent;
   /* All of it but a band at each end; the bands leave the scrollbar alone. */
   mask:
     linear-gradient(black, black) subtract,
@@ -1376,8 +1372,6 @@
   margin: var(--space-2) 0 0;
   padding: 0;
   list-style: none;
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar) transparent;
 }
 
 /* The same in a Bottom Sheet. It is as tall as one can be: the box stays put

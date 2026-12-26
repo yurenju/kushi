@@ -1,9 +1,11 @@
 // Back at a note (記得位置): the caret and what was in sight are where they
 // were, and its edits can still be undone, unless its file is another by then.
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { createBrowserHistory } from "@tanstack/react-router";
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
+import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { deleteEntry } from "./delete-testing.ts";
 import {
   clickAtEnd,
@@ -18,7 +20,14 @@ import {
   treeRow,
 } from "./panes-testing.ts";
 import { openAppOn } from "./tasks/testing.ts";
-import { comeBack, pageScroller, showFileTreeIn, showOnPhone, unmountApps } from "./testing.tsx";
+import {
+  comeBack,
+  pageScroller,
+  renderApp,
+  showFileTreeIn,
+  showOnPhone,
+  unmountApps,
+} from "./testing.tsx";
 
 beforeEach(() => showFileTreeIn("筆記庫"));
 afterEach(unmountApps);
@@ -116,6 +125,45 @@ describe("back at a note", () => {
     expect(linesIn(0)[4]).toBe("第 5 行X");
     await undo();
     expect(linesIn(0)[4]).toBe("第 5 行");
+  });
+
+  test("on a phone, going back and in again any number of times leaves it exactly where it was", async () => {
+    await showOnPhone();
+    // The browser's own history: it scrolls the page itself as it goes back, which one in memory never does.
+    const address = location.href;
+    window.history.pushState(null, "", "/");
+    const history = createBrowserHistory();
+    onTestFinished(() => {
+      unmountApps();
+      history.destroy();
+      window.history.replaceState(null, "", address);
+    });
+    // A long list: come back above the note before that has gone, it moves the page.
+    const others = Array.from({ length: 60 }, (_, index) => [`別的 ${index}.md`, "文"] as const);
+    const vault = createMemoryVault({
+      name: "很多筆記",
+      files: { ...Object.fromEntries(others), "甲.md": LONG.join("\n") },
+    });
+    await renderApp("/", fakeVaultSource({ start: { _tag: "Ready", vault } }), { history });
+    const row = page.getByRole("link", { name: /^甲 /u });
+    await userEvent.click(row);
+    await expect.poll(() => linesIn(0).length).toBe(LONG.length);
+    // With a line half under the top bar.
+    await leaveAt(4, 2520);
+    const then = topLine();
+    const scrolled = pageScroller().scrollTop;
+    for (let visit = 0; visit < 3; visit += 1) {
+      window.history.back();
+      await expect.element(row).toBeVisible();
+      await settle();
+      // Kept as it was seen, not as the page moved while it was leaving.
+      expect(Object.values(localStorage).join("\n")).toContain(`"scrolled":${scrolled},`);
+      await userEvent.click(row);
+      await expect.poll(() => isAt(then)).toBe(true);
+      await settle();
+      expect(topLine().says).toBe(then.says);
+      expect(topLine().below).toBeCloseTo(then.below, 0);
+    }
   });
 
   test("what was typed there can be undone, and then done again", async () => {

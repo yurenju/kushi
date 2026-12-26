@@ -223,9 +223,13 @@ const watchSight = (host: HTMLElement, view: EditorView, inSight: InSight | unde
   });
   const options = { capture: true, passive: true };
   document.addEventListener("scroll", look, options);
-  window.addEventListener("popstate", onPopState);
+  // Before the router has the page change.
+  window.addEventListener("popstate", onPopState, options);
   return {
-    look,
+    /** The page is changing already: scrolled as nobody saw it scroll, it says nothing of the note any more. */
+    leaving: () => {
+      if ((scroller()?.scrollTop ?? 0) === last.scrolled) look();
+    },
     now: () => {
       look();
       return last;
@@ -234,7 +238,7 @@ const watchSight = (host: HTMLElement, view: EditorView, inSight: InSight | unde
       letGo?.();
       stopListening();
       document.removeEventListener("scroll", look, options);
-      window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("popstate", onPopState, options);
     },
   };
 };
@@ -895,7 +899,7 @@ export const openForPanes = (
     openNotes.shown(path);
     return {
       focus: view.focus,
-      leaving: sight.look,
+      leaving: sight.leaving,
       close: () => {
         host.removeEventListener("compositionend", onCompositionEnd);
         day?.opened(undefined);

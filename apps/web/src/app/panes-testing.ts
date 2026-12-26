@@ -47,3 +47,11 @@ export const openSideBySide = async (
   for (const file of others) await clickBeside(treeRow(file.replace(/\.md$/u, "")));
   return opened;
 };
+
+/** Renames the file or the folder of the tree's row `from`; its name is typed whole. */
+export const renameRow = async (from: string, to: string) => {
+  await userEvent.click(treeRow(from), { button: "right" });
+  await userEvent.click(page.getByRole("menuitem", { name: /改名/u }));
+  await userEvent.fill(page.getByRole("textbox", { name: "新的名稱" }), to);
+  await userEvent.keyboard("{Enter}");
+};

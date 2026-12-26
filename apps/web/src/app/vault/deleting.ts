@@ -6,6 +6,7 @@
  */
 import { panesOf, shownIn, turnInto, type PaneItem } from "@kushi/core/core/panes/index.ts";
 import { dayOfDailyNote } from "@kushi/core/core/daily-notes/index.ts";
+import type { Day } from "@kushi/core/core/tasks/index.ts";
 import { focusIsOnRow } from "./focus-stays.ts";
 import {
   FileNotFound,
@@ -340,9 +341,12 @@ export const useDeleteEntry = (): ((
   return async (trash, target, onGone) => {
     const { kind, path } = target;
     const day = kind === "file" ? dayOf(path) : undefined;
+    /** The day to show in place of its note, once that is gone with no text typed meanwhile left in an editor. */
+    let dayToShow: Day | undefined;
     /** The day's page would open its note again before the vault is listed without it, so it waits for that. */
     const closePage = (file: NotePath) => {
       if (day === undefined) showInstead(file, { kind: "start" });
+      else dayToShow = day;
     };
     const operation = recorder.start("EntryDeleted");
     operation.step("save");
@@ -384,7 +388,7 @@ export const useDeleteEntry = (): ((
       }
     }
     await listing.list();
-    if (deleted._tag === "Ok" && day !== undefined) showInstead(path, { kind: "day", day });
+    if (dayToShow !== undefined) showInstead(path, { kind: "day", day: dayToShow });
     match(deleted, {
       Ok: () => {
         notices.dismiss(`not-deleted:${path}`);

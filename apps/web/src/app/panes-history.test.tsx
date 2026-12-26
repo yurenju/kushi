@@ -2,8 +2,17 @@
 // each goes to the pane that changed.
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { clickBeside, editorIn, openSideBySide, paneOf, shown, treeRow } from "./panes-testing.ts";
-import { addressOf, unmountApps } from "./testing.tsx";
+import {
+  clickBeside,
+  editorIn,
+  openSideBySide,
+  paneOf,
+  renameRow,
+  shown,
+  textIn,
+  treeRow,
+} from "./panes-testing.ts";
+import { addressOf, openVaultOf, showFileTreeIn, unmountApps } from "./testing.tsx";
 
 afterEach(unmountApps);
 
@@ -73,4 +82,27 @@ test("the task page and a day are gone back to in their pane too", async () => {
   await expect.poll(shown).toEqual(["甲", "「任務」", "丙"]);
   router.history.back();
   await expect.poll(shown).toEqual(["甲", "「乙」", "丙"]);
+});
+
+test("back and forward find a note renamed since, and one in a folder renamed, where they are now", async () => {
+  showFileTreeIn("筆記庫");
+  const { router } = await openVaultOf(["甲.md", "專案/乙.md", "丙.md", "丁.md"], "/n/甲.md");
+  await userEvent.click(treeRow("專案"));
+  await userEvent.click(treeRow("乙"));
+  await clickBeside(treeRow("丙"));
+  await userEvent.click(editorIn("乙"));
+  await userEvent.click(treeRow("丁"));
+  await expect.poll(shown).toEqual(["「丁」", "丙"]);
+  await renameRow("甲", "甲二.md");
+  await renameRow("專案", "封存");
+  await userEvent.click(editorIn("丙"));
+  router.history.back();
+  await expect.poll(shown).toEqual(["「乙」", "丙"]);
+  await expect.poll(() => textIn("乙")).toBe("原本的\n");
+  await expect.poll(() => addressOf(router)).toBe("/n/封存/乙.md");
+  router.history.back();
+  await expect.poll(shown).toEqual(["「甲二」", "丙"]);
+  await expect.poll(() => textIn("甲二")).toBe("原本的\n");
+  router.history.forward();
+  await expect.poll(() => textIn("乙")).toBe("原本的\n");
 });

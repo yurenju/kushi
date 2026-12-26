@@ -87,6 +87,8 @@ export const PaneView = (props: {
   readonly pane: Pane;
   /** Whether it is the pane in use (正在用的窗格). */
   readonly used: boolean;
+  /** Whether what it shows is to wait for the pane in use, as Kushi starts. */
+  readonly waits: boolean;
   /** Whether there is room for it. */
   readonly shown: boolean;
   /** Which pane it is from the left, and of how many. */
@@ -179,7 +181,7 @@ export const PaneView = (props: {
               <OfferCommandsContext value={offer}>
                 {/* Opened beside, a page may still be loading: only its own pane waits for it. */}
                 <Suspense fallback={null}>
-                  <PaneContent folderPage={props.folderPage} />
+                  {!props.waits && <PaneContent folderPage={props.folderPage} />}
                 </Suspense>
               </OfferCommandsContext>
             </CommandActionsContext>

@@ -19,7 +19,6 @@ import {
 } from "@kushi/core/core/vault/index.ts";
 import { match, unreachable } from "@kushi/core/lib/result/index.ts";
 import { failureOf, fileAt } from "@kushi/core/sync/diagnostics/index.ts";
-import { panesOf } from "@kushi/core/core/panes/index.ts";
 import { useOpening, usePaneId, usePanes } from "../panes/panes.tsx";
 import { isOffline, remoteOf } from "../../adapters/remote-vault.ts";
 import { useNotices } from "../notice/notices.ts";
@@ -109,6 +108,7 @@ export const CanvasPage = (props: { readonly raw: string; readonly startup: Star
   const moves = useMoves();
   const opening = useOpening();
   const pane = usePaneId();
+  const panes = usePanes();
   const [{ of, loaded }, setLoaded] = useState<{
     readonly of: string;
     readonly loaded: Loaded;
@@ -149,7 +149,7 @@ export const CanvasPage = (props: { readonly raw: string; readonly startup: Star
       show({
         _tag: "Opened",
         session: canvas.view({
-          view: canvasPlace(vault.name, path, pane),
+          view: panes.canvasPlace(pane, path) ?? canvasPlace(vault.name, path),
           leave: opening.leave,
           open: (to) => opening.open({ kind: "file", path: to }),
         }),
@@ -238,6 +238,7 @@ export const CanvasPage = (props: { readonly raw: string; readonly startup: Star
     services,
     openCanvases,
     pane,
+    panes,
     raw,
     named,
   ]);
@@ -308,8 +309,8 @@ const CanvasOnPage = (props: {
   const [name] = splitExtension(nameOf(path));
   const onView = useCallback(
     (view: View) => {
-      const isAlone = panesOf(panes.now()).length === 1;
-      keepCanvasPlace(vault.name, path, view, isAlone ? undefined : pane);
+      keepCanvasPlace(vault.name, path, view);
+      panes.leftCanvas({ pane, path, view });
     },
     [vault, path, panes, pane],
   );

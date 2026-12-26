@@ -15,7 +15,7 @@ Kushi 的編輯器是自己寫的（[ADR 0002](../adr/0002-write-our-own-editor.
 
 - **`NoteContent`**（`packages/core/src/editor/core/note-content.ts`）有文字和復原紀錄，各一份。不屬於某個畫面的修改都從這裡進來：`replace`（改寫連結）、`linkTask`、`setTaskStatuses`、`alignTaskLines`、`replaceAll`（換成外面的版本）。`onTextChange` 也在這裡，哪一格改的都會通知一次。
 - **`EditorView`**（`mountEditor`）是它的一個畫面，只有自己的游標與選取、摺疊、捲動位置和組字。給 `mountEditor` 一段文字時，它自己建一份內容（Canvas 的文字卡片、任務說明）；給一個 `NoteContent` 時，和其他畫面共用。修改先記進內容（`record`），自己畫完再 `tell`，其他畫面從 `follow` 收到改了哪幾行、自己的選取該在哪裡。只有一個畫面時沒有其他人要通知，每個按鍵的工作和以前一樣。
-- **存檔**在 `apps/web/src/app/vault/note-editing.ts`（`openForPanes`），一篇打開的筆記一份：第一格打開它，之後的窗格用 `OpenNote.showIn` 加入，最後一格離開時才關。不要做成兩個各自存檔的編輯器再互相同步：每次存檔都會被另一個當成外面的修改。
+- **存檔**在 `apps/web/src/app/vault/note-editing.ts`（`openForPanes`），一篇打開的筆記一份：第一格打開它，之後的窗格用 `OpenNote.showIn` 加入，最後一格離開時才關，復原紀錄交給 `LeftNotes`（`left-notes.ts`），再打開時內容相同才拿回來。不要做成兩個各自存檔的編輯器再互相同步：每次存檔都會被另一個當成外面的修改。
 - `openNotes`（`open-notes.ts`）以路徑記著打開的筆記（`OpenNote`，共用的），`inPane()` 才是某一格自己的部分（`NoteInPane`）。
 
 ## 組字中的規則

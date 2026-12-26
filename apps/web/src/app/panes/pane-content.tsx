@@ -1,14 +1,15 @@
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { unreachable } from "@kushi/core/lib/result/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { pageMessages } from "../routes/routes.messages.ts";
 import { useFolderAddress } from "../shell/folder-address.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
+import { afterPaint } from "../vault/after-paint.ts";
 import { FolderGone } from "../vault/folder-page.tsx";
 import { PickANote } from "../vault/pick-a-note.tsx";
 import { ActivityPage, NoteOrDay, SettingsPage, TaskPage } from "./pages.ts";
-import { usePaneItem } from "./panes.tsx";
+import { usePaneItem, usePanes } from "./panes.tsx";
 
 const NotFound = () => (
   <>
@@ -18,6 +19,13 @@ const NotFound = () => (
     </p>
   </>
 );
+
+/** Says that the page beside it, which has nothing to read first, is on screen (`Panes.firstShown`). */
+const Shown = () => {
+  const panes = usePanes();
+  useEffect(() => afterPaint(panes.firstShown), [panes]);
+  return null;
+};
 
 /** What a pane shows of `item`: the one place that says which page a thing has. */
 export const PaneContent = (props: {
@@ -34,11 +42,26 @@ export const PaneContent = (props: {
     case "day":
       return <NoteOrDay />;
     case "tasks":
-      return <TaskPage />;
+      return (
+        <>
+          <TaskPage />
+          <Shown />
+        </>
+      );
     case "settings":
-      return <SettingsPage />;
+      return (
+        <>
+          <SettingsPage />
+          <Shown />
+        </>
+      );
     case "activity":
-      return <ActivityPage />;
+      return (
+        <>
+          <ActivityPage />
+          <Shown />
+        </>
+      );
     case "folder":
       if (folder?._tag === "Gone") return <FolderGone />;
       return phone ? props.folderPage : <PickANote />;

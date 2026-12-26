@@ -1,16 +1,18 @@
 import { createContext, useContext } from "react";
 import type { AutosaveGroup, Clock } from "@kushi/core/core/saving/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
+import type { LeftNotes } from "./left-notes.ts";
 import type { OpenNotes } from "./open-notes.ts";
 
 /**
  * How notes in the open vault are saved: the vault's autosaves, the clock
- * they wait on, and the notes open in an editor.
+ * they wait on, the notes open in an editor, and what is kept of those left.
  */
 export type Saving = {
   readonly autosaves: AutosaveGroup;
   readonly clock: Clock;
   readonly openNotes: OpenNotes;
+  readonly leftNotes: LeftNotes;
 };
 
 /** The root route provides it along with the open vault. */

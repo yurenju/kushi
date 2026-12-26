@@ -1,6 +1,7 @@
 // Several panes (窗格) side by side, for the tests of them: what each shows, and how one is opened beside.
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { mouse } from "../editor/view/testing.ts";
 import { openVaultOf, runInPalette, showFileTreeIn } from "./testing.tsx";
@@ -92,4 +93,42 @@ export const renameRow = async (from: string, to: string) => {
   await userEvent.click(page.getByRole("menuitem", { name: /改名/u }));
   await userEvent.fill(page.getByRole("textbox", { name: "新的名稱" }), to);
   await userEvent.keyboard("{Enter}");
+};
+
+/** `vault`, its reads, writes and moves of notes held, from `hold` on, until `release`. */
+export const withGates = (vault: MemoryVault) => {
+  type Gated = "readNote" | "writeNote" | "moveFile";
+  const gates = new Map<Gated, PromiseWithResolvers<void>>();
+  const waiting: Gated[] = [];
+  const pass = async (what: Gated) => {
+    const gate = gates.get(what);
+    if (gate === undefined) return;
+    waiting.push(what);
+    await gate.promise;
+  };
+  const gated: MemoryVault = {
+    ...vault,
+    readNote: async (...args) => {
+      await pass("readNote");
+      return vault.readNote(...args);
+    },
+    writeNote: async (...args) => {
+      await pass("writeNote");
+      return vault.writeNote(...args);
+    },
+    moveFile: async (...args) => {
+      await pass("moveFile");
+      return vault.moveFile(...args);
+    },
+  };
+  return {
+    gated,
+    hold: (what: Gated) => void gates.set(what, Promise.withResolvers()),
+    /** How many of them were held so far. */
+    held: (what: Gated) => waiting.filter((each) => each === what).length,
+    release: (what: Gated) => {
+      gates.get(what)?.resolve();
+      gates.delete(what);
+    },
+  };
 };

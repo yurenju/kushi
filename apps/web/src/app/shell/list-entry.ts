@@ -1,4 +1,5 @@
 import type { RouterHistory } from "@tanstack/react-router";
+import { opensInPane } from "../panes/entry-state.ts";
 import { pageIndexOf } from "./back-closes.ts";
 
 /** The ways back up the phone layout's pages, to the list page (清單頁, MobileShell in docs/design-system.md). */
@@ -55,8 +56,9 @@ export const listEntryOn = (history: RouterHistory): ListEntry => {
 
   history.push = (path, state, options) => {
     // As the browser does for a link to the page it is on. The router would
-    // too, but for the state it did not make.
-    if (path === history.location.href) {
+    // too, but for the state it did not make. In another pane (窗格) it is
+    // something opened, though the address is that of the pane in use already.
+    if (path === history.location.href && !opensInPane(state)) {
       history.replace(path, state, options);
       return;
     }

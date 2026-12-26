@@ -96,6 +96,8 @@ export type NoteContent = {
   readonly note: () => NoteText;
   /** The note's raw text. */
   readonly text: () => string;
+  /** What there is to undo, and to redo, now. */
+  readonly history: () => History;
   /**
    * Calls `listener` each time the text changes: typing, deleting, pasting,
    * cutting, undo, redo, in any view. Not when only a selection moves, and not during a
@@ -141,9 +143,10 @@ export type NoteContent = {
   readonly show: (view: ContentView) => ContentInView;
 };
 
-export const createNoteContent = (text: string): NoteContent => {
+/** `kept`, the undo history the note was left with, is of `text` (`KeptHistories`). */
+export const createNoteContent = (text: string, kept: History = emptyHistory): NoteContent => {
   let note = parseNote(text);
-  let history: History = emptyHistory;
+  let history = kept;
   const views = new Set<ContentView>();
   const listeners = new Set<() => void>();
   /** The view a composition is in progress in. */
@@ -215,6 +218,7 @@ export const createNoteContent = (text: string): NoteContent => {
   return {
     note: () => note,
     text: () => serializeNoteText(note),
+    history: () => history,
     onTextChange: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

@@ -3,9 +3,11 @@
  * in use (ADR 0025): a store outside React, told of each page the router
  * comes to, so that a change is there at once for whoever asks next.
  */
-import type { HistoryState, RegisteredRouter } from "@tanstack/react-router";
+import type { RegisteredRouter } from "@tanstack/react-router";
+import type { View } from "@kushi/core/core/canvas/index.ts";
 import {
   arrive,
+  type CanvasLeft,
   close,
   type Entry,
   fits,
@@ -13,10 +15,11 @@ import {
   inUse,
   type Line,
   type NodeId,
-  onePane,
   paneAt,
   type PaneItem,
   type PaneLayout,
+  panesOf,
+  pathsChanged,
   pushed,
   resize,
   sameItem,
@@ -26,29 +29,20 @@ import {
   splitIn,
   startAt,
   type Steps,
+  use as putInUse,
 } from "@kushi/core/core/panes/index.ts";
 import { pageIndexOf } from "../shell/back-closes.ts";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
+import { entryState, followsPane, paneOf } from "./entry-state.ts";
 import { addressOf, itemAt } from "./pane-address.ts";
-
-/** The pane the address of a history entry is of; in the entry's state, so it outlives a reload. */
-const PANE = "kushiPane";
-/** An entry's address was only made to follow the pane in use. */
-const FOLLOWS = "kushiFollows";
-
-/** What an entry of the history says of the panes. */
-export const entryState = (pane: NodeId, follows = false): HistoryState =>
-  Object.assign<HistoryState, object>(
-    {},
-    { [PANE]: pane, ...(follows ? { [FOLLOWS]: true } : {}) },
-  );
-
-const paneOf = (state: object): NodeId | undefined => {
-  const pane: unknown = Reflect.get(state, PANE);
-  return typeof pane === "number" ? pane : undefined;
-};
+import type { WindowLayouts } from "./window-layouts.ts";
 
 type Location = RegisteredRouter["latestLocation"];
+
+/** What tells an entry from any other, one put in its place too. */
+const keyOf = (state: Location["state"] | undefined): string | undefined =>
+  // oxlint-disable-next-line eslint/no-underscore-dangle -- the name is the router's.
+  state?.__TSR_key;
 
 export type PanesSnapshot = {
   readonly layout: PaneLayout;
@@ -56,6 +50,8 @@ export type PanesSnapshot = {
   readonly hidden: readonly NodeId[];
   /** There is no room for one more. */
   readonly full: boolean;
+  /** What the pane in use has comes first, as Kushi starts with several: the others have nothing yet. */
+  readonly waiting: boolean;
 };
 
 /** The panes, for what changes them; what they are now is `now`. */
@@ -64,12 +60,22 @@ export type Panes = {
   /**
    * Changes the layout, by a function that makes the next of the one there
    * then. The address follows the pane in use. With `focusStays`, what comes
-   * on screen by it is not to take the focus.
+   * on screen by it is not to take the focus; with `byApp`, the panes have
+   * what the person had them have, only named or addressed another way.
    */
   readonly change: (
     next: (layout: PaneLayout) => PaneLayout,
-    how?: { readonly focusStays: boolean },
+    how?: { readonly focusStays?: boolean; readonly byApp?: boolean },
   ) => void;
+  /** Kushi moved files: `now` gives where what was at a path is. Wherever one is shown, it goes on. */
+  readonly moved: (now: (path: string) => string) => void;
+  /** The file at `path` was deleted: what is kept of the panes forgets it. Those there are changed by `change`. */
+  readonly deleted: (path: string) => void;
+  /** Where the canvas (白板) at `path` was left in the pane `pane`; undefined where there is but one pane, which has it as it was left last in any. */
+  readonly canvasPlace: (pane: NodeId, path: string) => View | undefined;
+  readonly leftCanvas: (left: CanvasLeft) => void;
+  /** What the pane in use has is on screen: the others may follow. */
+  readonly firstShown: () => void;
   /** Whether what the pane `id` shows now may take the focus: not in a pane not in use, nor come by a change with `focusStays`. */
   readonly mayTakeFocus: (id: NodeId) => boolean;
   /**
@@ -101,18 +107,33 @@ export type PanesStore = Panes & {
 /** An address that opens nothing new, for the room there is to be asked for. */
 const NOTHING: PaneItem = { kind: "start" };
 
-/** The panes at the address the router is at. */
-export const createPanes = (router: RegisteredRouter): PanesStore => {
+/** How long the other panes wait for the one in use as Kushi starts, at most, in milliseconds. */
+const FIRST_MS = 1000;
+
+/** The panes Kushi starts with, at the entry the router is at. */
+export const panesAtStart = (router: RegisteredRouter, layouts: WindowLayouts) => {
+  const { state } = router.state.resolvedLocation ?? router.latestLocation;
+  return layouts.start({
+    address: itemAt(router.state.matches),
+    pane: paneOf(state),
+    entry: keyOf(state),
+  });
+};
+
+/** The panes at the address the router is at, or as `layouts` kept them. */
+export const createPanes = (router: RegisteredRouter, layouts: WindowLayouts): PanesStore => {
   const entryAt = (location: Location): Entry => ({
     index: pageIndexOf(location),
     item: itemAt(router.state.matches),
     pane: paneOf(location.state),
-    follows: Reflect.get(location.state, FOLLOWS) === true,
+    follows: followsPane(location.state),
   });
   const first = entryAt(router.state.resolvedLocation ?? router.latestLocation);
   /** What the address named last: only another one opens anything. */
   let addressed = first.item;
-  let steps: Steps = startAt(onePane(first.item), first.index);
+  const { layout: begun, isKept } = panesAtStart(router, layouts);
+  let steps: Steps = startAt(begun, first.index);
+  let waiting = isKept && panesOf(begun).length > 1;
   let area: HTMLElement | undefined;
   /** The layout last changed to with `focusStays`. */
   let focusStaysIn: PaneLayout | undefined;
@@ -137,9 +158,10 @@ export const createPanes = (router: RegisteredRouter): PanesStore => {
     const same =
       last?.layout === layout &&
       last.full === full &&
+      last.waiting === waiting &&
       last.hidden.length === hidden.length &&
       last.hidden.every((id, index) => id === hidden[index]);
-    return same ? last : { layout, hidden, full };
+    return same ? last : { layout, hidden, full, waiting };
   };
   let snapshot = lookAgain();
   const tell = () => {
@@ -149,15 +171,25 @@ export const createPanes = (router: RegisteredRouter): PanesStore => {
     for (const listener of listeners) listener();
   };
 
+  /**
+   * Whether the router is on the way to another entry. Its address may be the
+   * one there is: a note the pane in use shows, on its way to another pane.
+   */
+  const onTheWay = (): boolean => {
+    const { status, resolvedLocation } = router.state;
+    return (
+      status === "pending" || keyOf(router.latestLocation.state) !== keyOf(resolvedLocation?.state)
+    );
+  };
+
   /** Puts the address right where the pane in use is or shows another thing, with no entry on the history. */
   const follow = () => {
     const pane = inUse(steps.layout);
     const shown = shownIn(pane);
     if (sameItem(shown, addressed)) return;
-    // On the way to another page already: that is where the person wants to be. Told again once there.
-    const { status, resolvedLocation } = router.state;
+    // That is where the person wants to be. Told again once there.
+    if (onTheWay()) return;
     const { href } = router.latestLocation;
-    if (status === "pending" || href !== resolvedLocation?.href) return;
     const to = addressOf(shown);
     // What has no address of its own, or is not written as one is.
     if (router.buildLocation(to).href === href) return;
@@ -169,22 +201,33 @@ export const createPanes = (router: RegisteredRouter): PanesStore => {
     });
   };
 
+  /** Names the entry the router is at. */
+  const hereNow = () => keyOf(router.latestLocation.state);
+
   const change: Panes["change"] = (next, how) => {
     const layout = next(steps.layout);
     if (layout === steps.layout) return;
     if (how?.focusStays === true) focusStaysIn = layout;
+    if (inUse(layout).id !== inUse(steps.layout).id) waiting = false;
     steps = { ...steps, layout };
+    layouts.changed(layout, hereNow(), how?.byApp === true ? "app" : "person");
     tell();
     follow();
   };
 
   const come = (location: Location) => {
     const entry = entryAt(location);
+    const { layout: before } = steps;
     // Loaded again where it is, nothing is opened: another pane may be in use by now.
     if (entry.index !== steps.index || !sameItem(entry.item, addressed)) {
       steps = arrive(steps, entry);
     }
     addressed = entry.item;
+    layouts.changed(
+      steps.layout,
+      keyOf(location.state),
+      steps.layout === before || entry.follows ? "app" : "person",
+    );
     tell();
   };
 
@@ -192,9 +235,16 @@ export const createPanes = (router: RegisteredRouter): PanesStore => {
     (from === undefined ? undefined : paneAt(steps.layout, from)?.id) ?? inUse(steps.layout).id;
 
   const open: Panes["open"] = (item, from) => {
+    const id = startOf(from);
+    const pane = paneAt(steps.layout, id);
+    // There already, there is nothing to open, nor to go back to.
+    if (pane !== undefined && sameItem(shownIn(pane), item) && !onTheWay()) {
+      change((layout) => putInUse(layout, id));
+      return;
+    }
     void router.navigate({
       ...addressOf(item),
-      state: entryState(startOf(from)),
+      state: entryState(id),
     });
   };
 
@@ -204,6 +254,18 @@ export const createPanes = (router: RegisteredRouter): PanesStore => {
   return {
     now: () => steps.layout,
     change,
+    moved: (now) => {
+      layouts.moved(now);
+      change((layout) => pathsChanged(layout, now), { byApp: true });
+    },
+    deleted: layouts.deleted,
+    canvasPlace: (pane, path) =>
+      panesOf(steps.layout).length === 1 ? undefined : layouts.canvasIn(pane, path),
+    leftCanvas: layouts.leftCanvas,
+    firstShown: () => {
+      waiting = false;
+      tell();
+    },
     mayTakeFocus: (id) => inUse(steps.layout).id === id && steps.layout !== focusStaysIn,
     open,
     openBeside: (item, from) => {
@@ -234,9 +296,25 @@ export const createPanes = (router: RegisteredRouter): PanesStore => {
         }),
       ];
       const { status, resolvedLocation } = router.state;
-      if (status === "idle" && resolvedLocation !== undefined) come(resolvedLocation);
+      if (status === "idle" && resolvedLocation !== undefined) {
+        come(resolvedLocation);
+        // As the panes were kept, the address may say nothing of them yet.
+        follow();
+      }
+      const timer = setTimeout(() => {
+        waiting = false;
+        tell();
+      }, FIRST_MS);
+      const onHidden = () => {
+        if (document.visibilityState === "hidden") layouts.leaving();
+      };
+      window.addEventListener("pagehide", layouts.leaving);
+      document.addEventListener("visibilitychange", onHidden);
       return () => {
         for (const stop of stops) stop();
+        clearTimeout(timer);
+        window.removeEventListener("pagehide", layouts.leaving);
+        document.removeEventListener("visibilitychange", onHidden);
       };
     },
     laidOutIn: (element) => {

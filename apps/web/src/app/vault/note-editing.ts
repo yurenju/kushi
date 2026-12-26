@@ -38,10 +38,13 @@ import {
   type NoteFolds,
   type Selection,
 } from "@kushi/core/editor/core/index.ts";
-import type { NodeId } from "@kushi/core/core/panes/index.ts";
+import type { NodeId, PaneItem } from "@kushi/core/core/panes/index.ts";
+import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { ComingBackCheck } from "./coming-back.ts";
 import type { TaskQuestions, TasksOfNote } from "../tasks/note-tasks.ts";
 import { asImageRead } from "./image-source.ts";
+import { holdPlace, onPersonActs } from "./hold-place.ts";
+import type { LeftNotes } from "./left-notes.ts";
 import { createLinkOpener } from "./link-opener.ts";
 import { onReachedAgain } from "./note-reads.ts";
 import type { NoteInPane, OpenNote, OpenNotes, Unwritten } from "./open-notes.ts";
@@ -82,10 +85,14 @@ type VaultServices = {
     OpenNotes,
     "add" | "shown" | "keepUnwritten" | "forgetUnwritten" | "takeUnwritten"
   >;
+  /** What there is to come back to of a note left. */
+  readonly leftNotes: Pick<LeftNotes, "histories" | "placeIn" | "left" | "moved">;
   /** The tasks the note's task lines are linked to. */
   readonly tasks: TasksOfNote;
   /** Where each save is recorded (診斷紀錄). */
   readonly recorder: Recorder;
+  /** Opens something in the pane in use (正在用的窗格). */
+  readonly openInUse: (item: PaneItem) => void;
 };
 
 /** A pane (窗格) that shows a note, and what the note's text asks of it there. */
@@ -93,10 +100,14 @@ export type PaneOfNote = {
   readonly id: NodeId;
   /** Whether it is the pane in use (正在用的窗格). */
   readonly inUse: () => boolean;
+  /** Whether it was in use later than the pane `other`. */
+  readonly usedAfter: (other: NodeId) => boolean;
   /** Where the editor goes. */
   readonly host: HTMLElement;
   /** Leaves the note for the main area's 「從左邊選一篇筆記。」. */
   readonly leave: () => void;
+  /** Has it be the pane in use. */
+  readonly use: () => void;
   /** Opens the note at `path`; `beside`, in a pane of its own on the right. */
   readonly open: (path: NotePath, beside?: boolean) => void;
   /** Focuses the note name above the editor: ↑ on the note's first row. Returns whether it did. */
@@ -109,8 +120,10 @@ export type PaneOfNote = {
 
 /** The editor on a note in one pane. */
 export type ShownNote = {
-  /** Focuses it, the caret at the note's start. */
-  readonly focusAtStart: () => void;
+  /** Focuses it, the caret where the note was left, or else at its start. */
+  readonly focus: () => void;
+  /** It is about to be taken from the page: what is in sight can still be told. */
+  readonly leaving: () => void;
   /** Takes it from the pane. The last pane to do so closes the note. */
   readonly close: () => void;
 };
@@ -120,6 +133,7 @@ export type ShownNote = {
  * first save that has something to write.
  */
 export type NewNote = {
+  readonly day: Day;
   /** What it starts with: its template's text (範本), or nothing. As long as that is all there is, it is not made. */
   readonly start: string;
   /**
@@ -136,8 +150,6 @@ export type NewNote = {
   readonly opened: (blank: BlankNote | undefined) => void;
   /** The editor has only what it started with again, and nothing being composed: what was written is taken back. */
   readonly blankAgain: () => void;
-  /** Opens the note not made yet again, to change what was written. */
-  readonly openAgain: () => void;
 };
 
 /** A note not made yet, as long as it is blank: nothing in it but what it started with. */
@@ -161,14 +173,74 @@ export type BlankNote = {
  */
 type Whereabouts = "notMade" | "there" | "gone" | "puttingBack" | "dropped";
 
-/** How a pane that is split from another begins (`OpenNote.nextBeginsAs`). */
-type Beginning = {
-  readonly as: NodeId;
+/** What is in sight of a note in a pane. */
+type InSight = {
   readonly place: PlaceInNote | undefined;
   /** How far its page is scrolled, for when that is not into the text. */
   readonly scrolled: number;
+};
+
+/** How a pane that is split from another begins (`OpenNote.nextBeginsAs`). */
+type Beginning = InSight & {
+  readonly as: NodeId;
   readonly folds: NoteFolds;
   readonly selection: Selection;
+};
+
+/** The note in a pane. */
+type InPane = {
+  readonly pane: PaneOfNote;
+  readonly view: EditorView;
+  /** What is in sight there, or was as the pane was last on screen. */
+  readonly inSight: () => InSight;
+};
+
+/** Shows what was `inSight` of the note in `host`, and knows what is from then on, for as long as the page is on screen and after. */
+const watchSight = (host: HTMLElement, view: EditorView, inSight: InSight | undefined) => {
+  const scroller = () => typingAreaAt(host).scroller?.() ?? document.scrollingElement;
+  let last: InSight = inSight ?? { place: undefined, scrolled: 0 };
+  /** The browser is on its way to another entry, and scrolls the page to where it was at that one. */
+  let going = false;
+  const look = () => {
+    if (!going && host.checkVisibility()) {
+      last = { place: view.place(), scrolled: scroller()?.scrollTop ?? 0 };
+    }
+  };
+  const { place, scrolled } = last;
+  const letGo =
+    place === undefined && scrolled === 0
+      ? undefined
+      : holdPlace(host, () => {
+          if (place !== undefined) view.showPlace(place);
+          else scroller()?.scrollTo({ top: scrolled, behavior: "instant" });
+        });
+  const onPopState = () => {
+    look();
+    going = true;
+  };
+  const stopListening = onPersonActs(() => {
+    going = false;
+  });
+  const options = { capture: true, passive: true };
+  document.addEventListener("scroll", look, options);
+  // Before the router has the page change.
+  window.addEventListener("popstate", onPopState, options);
+  return {
+    /** The page is changing already: scrolled as nobody saw it scroll, it says nothing of the note any more. */
+    leaving: () => {
+      if ((scroller()?.scrollTop ?? 0) === last.scrolled) look();
+    },
+    now: () => {
+      look();
+      return last;
+    },
+    stop: () => {
+      letGo?.();
+      stopListening();
+      document.removeEventListener("scroll", look, options);
+      window.removeEventListener("popstate", onPopState, options);
+    },
+  };
 };
 
 /**
@@ -216,8 +288,10 @@ export const openForPanes = (
     filesProvisional,
     checkOnComingBack,
     openNotes,
+    leftNotes,
     tasks,
     recorder,
+    openInUse,
   }: VaultServices,
 ): OpenNote => {
   /** Where the note's file is: where it was opened, until Kushi moves it (`OpenNote.movedTo`). */
@@ -233,11 +307,12 @@ export const openForPanes = (
   const handed = taken?.text === opened.text ? undefined : taken;
   /** What a note not made yet started with, as its changes began: as long as it has only that, it is not made. */
   let start = handed?.start ?? opened.text;
-  const content = createNoteContent(handed?.text ?? opened.text);
+  const openedText = handed?.text ?? opened.text;
+  const content = createNoteContent(openedText, leftNotes.histories.take(path, openedText));
   /** What shows it, the last one added last. */
-  const shown: { readonly pane: PaneOfNote; readonly view: EditorView }[] = [];
-  /** The pane that showed it last, for what is asked once none does. */
-  let lastPane: PaneOfNote | undefined;
+  const shown: InPane[] = [];
+  /** How it was to be made in the pane that showed it last, for what is asked once none does. */
+  let lastNewNote = newNote;
   /** Panes about to show it. */
   let expected = 0;
   /** How the next one begins (`OpenNote.nextBeginsAs`). */
@@ -265,6 +340,34 @@ export const openForPanes = (
   /** The text when the last pane went; until then it is the content's. */
   let closedWith: string | undefined;
   const textNow = () => closedWith ?? content.text();
+  /** The pane that said last where the note was left, for as long as others leave it in the same step. */
+  let leftBy: PaneOfNote | undefined;
+
+  const linesNow = () => content.note().lines.map((line) => line.text);
+
+  /** Keeps where the note is in `it` as where it is left, unless a pane used after that one has it, or had it a moment ago. */
+  const keepPlace = (it: InPane) => {
+    // Deleted, or let go of, or a day nothing was written on: there is nothing to come back to.
+    if (whereabouts === "dropped") return;
+    if (whereabouts === "notMade" && content.text() === start) return;
+    const others = [...shown.map(({ pane }) => pane), ...(leftBy === undefined ? [] : [leftBy])];
+    if (others.some((other) => other.usedAfter(it.pane.id))) return;
+    leftBy = it.pane;
+    queueMicrotask(() => {
+      leftBy = undefined;
+    });
+    const { place, scrolled } = it.inSight();
+    const top = place && { position: place.position, below: place.below };
+    const { focus } = it.view.state().selection;
+    leftNotes.left(path, { caret: focus, scrolled, ...(top && { top }) }, linesNow());
+  };
+  /** The page may be about to go for good. */
+  const keepPlaceNow = () => {
+    for (const it of shown) keepPlace(it);
+  };
+  const onHidden = () => {
+    if (document.visibilityState === "hidden") keepPlaceNow();
+  };
 
   /** Has every pane show `text`, a version not typed here, each caret staying with its text, and what is folded. */
   const showInstead = (text: string) => {
@@ -312,10 +415,17 @@ export const openForPanes = (
     overLimit = true;
     // Closed before a write was tried, the last one says so.
     keepForNextTime();
-    showTooLarge(notices, path, limit, () =>
-      whereabouts === "notMade" ? lastPane?.newNote?.openAgain() : lastPane?.open(path),
-    );
+    showTooLarge(notices, path, limit, goThere);
     return false;
+  };
+
+  /** Goes to a pane that shows it, the one in use rather than another; with none, the one in use opens it. */
+  const goThere = () => {
+    const pane = (shown.find((it) => it.pane.inUse()) ?? shown.at(-1))?.pane;
+    if (pane !== undefined) pane.use();
+    else if (whereabouts === "notMade" && lastNewNote !== undefined) {
+      openInUse({ kind: "day", day: lastNewNote.day });
+    } else openInUse({ kind: "file", path });
   };
 
   /** Whether the notice that the file is gone offers 存回原處. */
@@ -493,7 +603,7 @@ export const openForPanes = (
       if (!content.composing()) tellDays(({ blankAgain }) => blankAgain());
       return true;
     }
-    const day = lastPane?.newNote ?? newNote ?? panic("a note not made that cannot be");
+    const day = lastNewNote ?? panic("a note not made that cannot be");
     const where = await day.place();
     if (nothing()) return true;
     if (where._tag === "Nowhere") return failed(where.why);
@@ -560,6 +670,8 @@ export const openForPanes = (
     void tracked.flush();
   }
   const stopChecking = checkOnComingBack(checkFile);
+  window.addEventListener("pagehide", keepPlaceNow);
+  document.addEventListener("visibilitychange", onHidden);
   // Through the content, an edit from outside is saved like typing, with what is not yet written.
   const thisNote: OpenNote = {
     text: content.text,
@@ -593,6 +705,8 @@ export const openForPanes = (
       notices.dismiss(saveFailedKey(path));
     },
     isMade: () => whereabouts !== "notMade",
+    toBeMadeFor: () => (whereabouts === "notMade" ? lastNewNote?.day : undefined),
+    composed: content.composed,
     wasRead: ({ version }) => {
       if (!sameVersion(version, saved.version)) void checkFile();
     },
@@ -614,13 +728,11 @@ export const openForPanes = (
     nextBeginsAs: (id) => {
       const from = shown.find(({ pane }) => pane.id === id);
       if (from === undefined) return () => undefined;
-      const { pane, view } = from;
       const begins: Beginning = {
         as: id,
-        place: view.place(),
-        scrolled: typingAreaAt(pane.host).scroller?.()?.scrollTop ?? 0,
-        folds: view.folds(),
-        selection: view.state().selection,
+        ...from.inSight(),
+        folds: from.view.folds(),
+        selection: from.view.state().selection,
       };
       beginning = begins;
       return () => {
@@ -631,6 +743,8 @@ export const openForPanes = (
   let removeOpenNote = openNotes.add(path, thisNote);
   const moveTo = (to: NotePath) => {
     removeOpenNote();
+    // Left already, what is kept of it is under the path it had.
+    if (closedWith !== undefined) leftNotes.moved(new Map([[path, to]]));
     path = to;
     // A move keeps the file's content and version: the next save writes there as usual.
     saved = { ...saved, path: to };
@@ -666,11 +780,14 @@ export const openForPanes = (
     if (shown.length > 0 || expected > 0 || closedWith !== undefined) return;
     removeOpenNote();
     stopChecking();
+    window.removeEventListener("pagehide", keepPlaceNow);
+    document.removeEventListener("visibilitychange", onHidden);
     // A title being typed is its task's now; it may also bring the line another.
     followingTasks.settle();
     unsubscribe();
     followingTasks.stop();
     closedWith = content.text();
+    if (whereabouts !== "dropped") leftNotes.histories.keep(path, closedWith, content.history());
     keepForNextTime();
     void tracked.close();
   };
@@ -684,6 +801,24 @@ export const openForPanes = (
       view.select(caret(0, 0));
     },
   });
+
+  /** Where the note begins in `pane`, not split from another: where it is in the pane used last that has it, or else where it was left. */
+  const beginningHere = (pane: PaneOfNote): (InSight & { selection: Selection }) | undefined => {
+    const [another] = shown
+      .filter((it) => it.pane.id !== pane.id)
+      .toSorted((a, b) => (a.pane.usedAfter(b.pane.id) ? -1 : 1));
+    if (another !== undefined) {
+      const { selection } = another.view.state();
+      return {
+        ...another.inSight(),
+        selection: { anchor: selection.focus, focus: selection.focus },
+      };
+    }
+    const left = leftNotes.placeIn(path, linesNow());
+    if (left === undefined) return undefined;
+    const { line, column } = left.caret;
+    return { place: left.top, scrolled: left.scrolled, selection: caret(line, column) };
+  };
 
   const showIn = (pane: PaneOfNote): ShownNote => {
     const { host, newNote: day } = pane;
@@ -699,6 +834,7 @@ export const openForPanes = (
         if (beginning === begins) beginning = undefined;
       }, 0);
     }
+    const comesTo = begins ?? beginningHere(pane);
     const links = createLinkOpener({
       files: linkFiles,
       provisional: filesProvisional,
@@ -712,7 +848,10 @@ export const openForPanes = (
       // The editor reads the images the note embeds from the vault, by path.
       images: {
         files: linkFiles,
-        notePath: path,
+        // A move changes it.
+        get notePath() {
+          return path;
+        },
         read: (image: NotePath) => asImageRead(vault, vault.readBytes(image)),
         onRetry: (retry: () => void) => onReachedAgain(vault, retry),
       },
@@ -720,18 +859,16 @@ export const openForPanes = (
       onOpenLink: links.open,
       typingArea: typingAreaAt(host),
       tasks: taskLines.forEditor,
-      ...(begins === undefined ? {} : { folds: begins.folds, selection: begins.selection }),
+      ...(begins === undefined ? {} : { folds: begins.folds }),
+      ...(comesTo === undefined ? {} : { selection: comesTo.selection }),
       ...devEditorOptions,
     });
-    const it = { pane, view };
+    const sight = watchSight(host, view, comesTo);
+    const it: InPane = { pane, view, inSight: sight.now };
     shown.push(it);
-    lastPane = pane;
+    lastNewNote = pane.newNote ?? lastNewNote;
     const hideInDev = showInDev(view);
     const stopFollowing = taskLines.follow(view);
-    if (begins?.place !== undefined) view.showPlace(begins.place);
-    else if (begins !== undefined && begins.scrolled > 0) {
-      typingAreaAt(host).scroller?.()?.scrollTo({ top: begins.scrolled, behavior: "instant" });
-    }
 
     /**
      * Opens the note at `to`. Opening a link leaves the focus in the editor, so
@@ -761,7 +898,8 @@ export const openForPanes = (
     }
     openNotes.shown(path);
     return {
-      focusAtStart: inPane(pane, view).focusAtStart,
+      focus: view.focus,
+      leaving: sight.leaving,
       close: () => {
         host.removeEventListener("compositionend", onCompositionEnd);
         day?.opened(undefined);
@@ -770,6 +908,8 @@ export const openForPanes = (
         // What is composed is typed: it goes nowhere but in the note.
         view.endComposition();
         shown.splice(shown.indexOf(it), 1);
+        keepPlace(it);
+        sight.stop();
         // Before the editor goes, which had the line being typed on.
         closeIfLeft();
         view.destroy();

@@ -1,4 +1,16 @@
 export {
+  CANVASES_LIMIT,
+  type CanvasLeft,
+  type KeptLayout,
+  keptMoved,
+  keptWithout,
+  type Loaded,
+  panesToStart,
+  parseKeptLayout,
+  withCanvasLeft,
+  writeKeptLayout,
+} from "./kept-layout.ts";
+export {
   close,
   type Direction,
   evenOut,

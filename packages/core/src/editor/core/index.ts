@@ -21,6 +21,7 @@ export {
   createNoteContent,
   type NoteContent,
 } from "./note-content.ts";
+export { createKeptHistories, type KeptHistories } from "./kept-histories.ts";
 export {
   type NoteText,
   type Line,

@@ -1,4 +1,4 @@
-import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
+import { createMemoryHistory, type RouterHistory, RouterProvider } from "@tanstack/react-router";
 import { expect, onTestFinished } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { act, StrictMode } from "react";
@@ -56,7 +56,8 @@ for (const type of ["pointerdown", "mousedown", "mouseup", "click"]) {
  * `thumbnailCache` to keep the thumbnails (縮圖) from one render to the next.
  * With `diagnostics` the app records to it, as `main.tsx` has it do, and
  * with `updater` it looks for new versions with it. `reload` stands in for
- * loading the page again, which would end the test.
+ * loading the page again, which would end the test; `history`, that of an app
+ * unmounted since, is what a page loaded again finds, wherever `path` is.
  */
 export const renderApp = async (
   path: string,
@@ -67,11 +68,12 @@ export const renderApp = async (
     readonly diagnostics?: Diagnostics;
     readonly updater?: Updater;
     readonly reload?: () => void;
+    readonly history?: RouterHistory;
   } = {},
 ) => {
-  const { updater, ...context } = options;
+  const { updater, history, ...context } = options;
   const router = createAppRouter({
-    history: createMemoryHistory({ initialEntries: [path] }),
+    history: history ?? createMemoryHistory({ initialEntries: [path] }),
     vaultSource,
     ...context,
   });

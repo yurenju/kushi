@@ -18,5 +18,9 @@
   "change": {
     "from": "Change…",
     "text": "更改…"
+  },
+  "withShortcut": {
+    "from": "{label} ({shortcut})",
+    "text": "{label}（{shortcut}）"
   }
 }

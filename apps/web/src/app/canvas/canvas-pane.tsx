@@ -48,15 +48,15 @@ import {
   toCanvas,
   type View,
 } from "@kushi/core/core/canvas/index.ts";
-import { shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
 import { withTaskToggled } from "@kushi/core/editor/core/index.ts";
 import { imageMimeTypeOf, type NotePath, parseNotePath } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { isCompositionEvent, platform } from "../../editor/view/index.ts";
+import { isCompositionEvent } from "../../editor/view/index.ts";
 import { MinusIcon, PlusIcon } from "../icons.tsx";
 import { useNotices } from "../notice/notices.ts";
 import { useOfferCommands } from "../shell/commands.ts";
 import { leavePage } from "../shell/leave-page.ts";
+import { withShortcut } from "../shell/with-shortcut.ts";
 import { useMainNoteTitles } from "../tasks/main-note-titles.ts";
 import { asImageRead } from "../vault/image-source.ts";
 import { useComingBack } from "../vault/coming-back.ts";
@@ -898,10 +898,7 @@ const ZoomButton = (props: {
       type="button"
       className="canvas-zoom-button"
       aria-label={name}
-      title={t(canvasMessages.withShortcut, {
-        label: name,
-        shortcut: shortcutLabel(props.command, platform()),
-      })}
+      title={withShortcut(name, props.command)}
       onClick={props.onPress}
     >
       {props.children}

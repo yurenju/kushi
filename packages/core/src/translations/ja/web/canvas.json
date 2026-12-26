@@ -55,10 +55,6 @@
     "from": "Show all",
     "text": "全体を表示"
   },
-  "withShortcut": {
-    "from": "{label} ({shortcut})",
-    "text": "{label}（{shortcut}）"
-  },
   "addTo": {
     "from": "Add to canvas",
     "text": "キャンバスに追加"

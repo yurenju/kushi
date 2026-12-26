@@ -26,8 +26,8 @@ import {
   toScreen,
   touches,
 } from "@kushi/core/core/canvas/index.ts";
-import { type CommandName, shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
-import { platform } from "../../editor/view/index.ts";
+import type { CommandName } from "@kushi/core/core/keyboard/index.ts";
+import { withShortcut } from "../shell/with-shortcut.ts";
 import { colorStyle } from "./canvas-card.tsx";
 import type { Message } from "@kushi/core/lib/i18n/index.ts";
 import { t } from "../../lib/i18n/index.ts";
@@ -289,14 +289,7 @@ export const CanvasToolbar = (props: {
         key={label}
         type="button"
         className="canvas-toolbar-button"
-        title={
-          command === undefined
-            ? undefined
-            : t(canvasMessages.withShortcut, {
-                label,
-                shortcut: shortcutLabel(command, platform()),
-              })
-        }
+        title={command === undefined ? undefined : withShortcut(label, command)}
         onClick={() => props.onChoose(action)}
       >
         {label}

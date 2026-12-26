@@ -104,12 +104,28 @@ export const commands = {
       },
     },
   },
-  // The pane (窗格) in use: in a browser no keys are left for these.
+  // The pane (窗格) in use.
   splitRight: {},
   // While there are several panes, those hidden too.
-  nextPane: {},
+  nextPane: {
+    shortcut: {
+      scope: "global",
+      keys: {
+        apple: [{ command: true, shift: true, key: "e" }],
+        other: [{ command: true, shift: true, key: "e" }],
+      },
+    },
+  },
   previousPane: {},
-  closePane: {},
+  closePane: {
+    shortcut: {
+      scope: "global",
+      keys: {
+        apple: [{ command: true, shift: true, key: "x" }],
+        other: [{ command: true, shift: true, key: "x" }],
+      },
+    },
+  },
   // The canvas's (白板) open, once it has something on it: a box to find a card by name.
   findCard: {
     shortcut: {

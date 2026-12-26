@@ -80,7 +80,9 @@ import {
 import { useOpenToday } from "./today.tsx";
 import { VaultMenu } from "./vault-menu.tsx";
 import { OfflineAccessDialog, offlineAccessLabel } from "./offline-access-dialog.tsx";
-import { leavePage } from "./leave-page.ts";
+import { leavePage, underNoDialog } from "./leave-page.ts";
+import { commandTitle } from "./command-title.ts";
+import { withShortcut } from "./with-shortcut.ts";
 import { QuickSwitcher, type QuickSwitcherOpening } from "./quick-switcher.tsx";
 import { useSidebarOpen } from "./sidebar-open.ts";
 import { SidebarEdge, SidebarWidthShell } from "./sidebar-width.tsx";
@@ -386,9 +388,9 @@ export const VaultShell = (props: {
         }),
     ...(several
       ? {
-          nextPane: goBy(1),
-          previousPane: goBy(-1),
-          closePane: () => panes.close(pane.id),
+          nextPane: () => underNoDialog(goBy(1)),
+          previousPane: () => underNoDialog(goBy(-1)),
+          closePane: () => underNoDialog(() => panes.close(pane.id)),
         }
       : {}),
   });
@@ -517,6 +519,7 @@ export const VaultShell = (props: {
                   type="button"
                   className="top-bar-button sidebar-toggle"
                   aria-label={t(sidebarMessages.label)}
+                  title={withShortcut(commandTitle("toggleSidebar"), "toggleSidebar")}
                   aria-expanded={sidebarOpen}
                   data-immersed={immersed && !sidebarOpen}
                   onClick={toggleSidebar}

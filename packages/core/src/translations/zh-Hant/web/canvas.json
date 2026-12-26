@@ -55,10 +55,6 @@
     "from": "Show all",
     "text": "看全部"
   },
-  "withShortcut": {
-    "from": "{label} ({shortcut})",
-    "text": "{label}（{shortcut}）"
-  },
   "addTo": {
     "from": "Add to canvas",
     "text": "加入到 Canvas"

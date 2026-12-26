@@ -24,7 +24,7 @@ type MenuButtonLook = {
   readonly menuClassName?: string | undefined;
   /** The button's accessible name, for a button with only an icon. */
   readonly label?: string | undefined;
-  /** The button's tooltip. */
+  /** The button's tooltip, when it is not `label`. */
   readonly title?: string | undefined;
   /** The Bottom Sheet's accessible name. */
   readonly sheetLabel: string;
@@ -59,7 +59,7 @@ export const ItemsMenuButton = (
         id={triggerId}
         className={props.className}
         aria-label={props.label}
-        title={props.title}
+        title={props.title ?? props.label}
         {...(inSheet ? sheetButtonProps : buttonProps)}
       >
         {props.children}

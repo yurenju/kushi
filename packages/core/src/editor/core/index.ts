@@ -134,6 +134,8 @@ export {
 } from "./link-rewrite.ts";
 export type { NoteToCheck } from "./link-sources.ts";
 export { notesLinkingTo } from "./linking-notes.ts";
+export { type CanvasAt, canvasesUsing } from "./canvases-using.ts";
+export { type Deleting, type TaskLoss, type TaskUsing, tasksUsing } from "./tasks-using.ts";
 export { type Preview, previewOf } from "./preview.ts";
 export { replaceRanges } from "./replacing.ts";
 export {

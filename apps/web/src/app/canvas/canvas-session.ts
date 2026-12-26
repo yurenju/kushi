@@ -601,6 +601,7 @@ const canvasFileOf = (
       if (onlyRelinks) relinked = textNow();
       return isOver ? "TooLarge" : "Written";
     },
+    canvas: () => known?.canvas,
     readAgain: () => void check(),
     hold: async () => {
       holding = true;

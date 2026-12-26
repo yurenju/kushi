@@ -1,13 +1,14 @@
-/** Finding the notes that link to files about to be deleted, while a dialog asks about it. */
+/** Finding what uses files about to be deleted, notes, canvases (白板) and tasks, while a dialog asks about it. */
 import { useEffect, useState } from "react";
 import { vaultFilesOf } from "@kushi/core/core/links/index.ts";
 import {
+  isCanvas,
   isNote,
   type NotePath,
   type VaultAccessFailed,
   type VaultFile,
 } from "@kushi/core/core/vault/index.ts";
-import { notesLinkingTo, type NoteToCheck } from "@kushi/core/editor/core/index.ts";
+import { notesLinkingTo, type NoteToCheck, type TaskUsing } from "@kushi/core/editor/core/index.ts";
 import type { AsyncResult } from "@kushi/core/lib/result/index.ts";
 import type { VaultAdapter } from "@kushi/core/sync/capabilities.ts";
 import { type Failure, failureOf } from "@kushi/core/sync/diagnostics/index.ts";
@@ -15,18 +16,30 @@ import { adapterIn } from "../../adapters/remote-vault.ts";
 import { nameOrder } from "./name-order.ts";
 import { readNotes } from "./reading-notes.ts";
 import { useRecorder } from "./recording.ts";
+import { useSaving } from "./saving-context.ts";
+import { type CanvasesFound, findCanvasesUsing, findTasksUsing } from "./used-by.ts";
+import { useTaskStore } from "../tasks/task-store.ts";
 import { useCapabilities, useVault } from "./vault-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
 
-/** What the check found. */
-type Found = {
+/** What the check found among the notes. */
+type NotesFound = {
   /** The notes that link there, in name order. */
-  readonly notes: readonly NotePath[];
+  readonly linking: readonly NotePath[];
   /** How many notes could not be read: whether they link there is not known. */
   readonly unread: number;
 };
 
-/** Where the check is: reading the notes, or done. */
+/** What the check found. */
+export type Found = {
+  /** Undefined when the tasks could not be read: whether any uses it is not known. */
+  readonly tasks: readonly TaskUsing[] | undefined;
+  readonly notes: NotesFound;
+  /** Those that use it in name order. */
+  readonly canvases: CanvasesFound;
+};
+
+/** Where the check is: reading, or done. */
 export type LinkCheck = { readonly _tag: "Checking" } | ({ readonly _tag: "Checked" } & Found);
 
 const CHECKING: LinkCheck = { _tag: "Checking" };
@@ -84,28 +97,44 @@ const textsOf = async (
 };
 
 /**
- * The notes that link to any of the files at `targets`, those at `targets`
- * left out. Checked once, as the component mounts, against the vault as
+ * What uses any of the files at `targets`, or `folder`, the folder that goes
+ * with them: the tasks, and the notes and canvases but those at `targets`. Checked once, as the component mounts, against the vault as
  * listed then, or as the listing going on finds it, the first or one on
  * coming back; unmounting it stops the reading. Only the notes that may link there are read where the
- * server's link index tells which, else every note. Notes that cannot be
- * read are counted, so the check always ends and never passes them for
- * notes without links.
+ * server's link index tells which, else every note; every canvas is. What cannot be
+ * read is counted, so the check always ends and never passes it for
+ * one that does not use them.
  */
-export const useLinkCheck = (targets: readonly NotePath[]): LinkCheck => {
+export const useLinkCheck = ({
+  targets,
+  folder,
+}: {
+  readonly targets: readonly NotePath[];
+  readonly folder: NotePath | undefined;
+}): LinkCheck => {
   const vault = useVault();
   const capabilities = useCapabilities();
   const listing = useVaultListing();
   const recorder = useRecorder();
-  const [asked] = useState(() => new Set(targets));
+  const { openNotes } = useSaving();
+  const tasks = useTaskStore();
+  const [{ asked, askedFolder }] = useState(() => ({
+    asked: new Set(targets),
+    askedFolder: folder,
+  }));
   const [check, setCheck] = useState<LinkCheck>(CHECKING);
   useEffect(() => {
     const unmounted = new AbortController();
     const { signal } = unmounted;
     const operation = recorder.start("LinksChecked");
     const adapter = adapterIn({ vault, capabilities }, operation.id);
-    let found: Found = { notes: [], unread: 0 };
+    let found: Found = {
+      tasks: undefined,
+      notes: { linking: [], unread: 0 },
+      canvases: { using: [], unread: 0 },
+    };
     let notes: readonly VaultFile[] = [];
+    let canvases: readonly NotePath[] = [];
     let toRead: ToRead = { how: "reading", paths: [] };
     const end = (outcome: "checked" | "left" | "failed") =>
       operation.end({
@@ -115,21 +144,42 @@ export const useLinkCheck = (targets: readonly NotePath[]): LinkCheck => {
         files: asked.size,
         notes: notes.length,
         toRead: toRead.paths.length,
-        unread: found.unread,
-        linking: found.notes.length,
+        unread: found.notes.unread,
+        linking: found.notes.linking.length,
+        canvases: canvases.length,
+        unreadCanvases: found.canvases.unread,
+        usingCanvases: found.canvases.using.length,
+        ...(found.tasks === undefined ? {} : { usingTasks: found.tasks.length }),
       });
     const run = async () => {
       operation.step("list");
       // What another program just wrote may link there: the listing on coming back tells it changed.
       await listing.outsideSeen();
-      // An empty folder: nothing can link into it.
-      if (asked.size === 0) return;
       // Listed before anything in the tree can be deleted.
       const files = listing.files() ?? vaultFilesOf([]);
-      notes = (listing.noteListFiles() ?? []).filter(
-        ({ path }) => isNote(path) && !asked.has(path),
-      );
-      found = { notes: [], unread: notes.length };
+      const findingTasks = findTasksUsing(tasks, listing, files, {
+        targets: asked,
+        folder: askedFolder,
+      });
+      // An empty folder: nothing can link into it.
+      if (asked.size === 0) {
+        found = { ...found, tasks: await findingTasks };
+        return;
+      }
+      const others = (listing.noteListFiles() ?? []).filter(({ path }) => !asked.has(path));
+      notes = others.filter(({ path }) => isNote(path));
+      canvases = others.flatMap(({ path }) => (isCanvas(path) ? [path] : []));
+      found = {
+        ...found,
+        notes: { linking: [], unread: notes.length },
+        canvases: { using: [], unread: canvases.length },
+      };
+      const findingOthers = Promise.all([
+        findingTasks,
+        findCanvasesUsing(adapter.vault, canvases, asked, { files, openNotes, signal }),
+      ]);
+      // Awaited last: until then a defect in it is not to be taken for one nobody handles.
+      findingOthers.catch(() => undefined);
       operation.step("index");
       toRead = await notesToRead(adapter, notes, asked);
       if (signal.aborted) return;
@@ -137,8 +187,22 @@ export const useLinkCheck = (targets: readonly NotePath[]): LinkCheck => {
       const read = await textsOf(adapter, toRead, signal);
       if (signal.aborted) return;
       found = {
-        notes: notesLinkingTo(files, read.notes, asked).toSorted(nameOrder()),
-        unread: read.unread,
+        ...found,
+        notes: {
+          linking: notesLinkingTo(files, read.notes, asked).toSorted(nameOrder()),
+          unread: read.unread,
+        },
+      };
+      operation.step("others");
+      const [tasksFound, canvasesFound] = await findingOthers;
+      if (signal.aborted) return;
+      found = {
+        ...found,
+        tasks: tasksFound,
+        canvases: {
+          using: canvasesFound.using.toSorted(nameOrder()),
+          unread: canvasesFound.unread,
+        },
       };
     };
     // Even a defect ends the check, with nothing checked: it must not leave the files impossible to delete.
@@ -155,6 +219,6 @@ export const useLinkCheck = (targets: readonly NotePath[]): LinkCheck => {
       unmounted.abort();
       end("left");
     };
-  }, [vault, capabilities, listing, recorder, asked]);
+  }, [vault, capabilities, listing, recorder, openNotes, tasks, asked, askedFolder]);
   return check;
 };

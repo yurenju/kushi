@@ -1,14 +1,22 @@
 import { useId } from "react";
-import { type NotePath, withoutNoteExtension } from "@kushi/core/core/vault/index.ts";
+import type { Task } from "@kushi/core/core/tasks/index.ts";
+import {
+  type NotePath,
+  splitExtension,
+  withoutNoteExtension,
+} from "@kushi/core/core/vault/index.ts";
+import type { TaskUsing } from "@kushi/core/editor/core/index.ts";
+import type { Message } from "@kushi/core/lib/i18n/index.ts";
+import { unreachable } from "@kushi/core/lib/result/index.ts";
 import { DialogWarning, useModalDialog } from "../shell/dialog.tsx";
 import type { DeleteQuestion } from "./delete-question.ts";
-import { useLinkCheck } from "./link-check.ts";
+import { type Found, useLinkCheck } from "./link-check.ts";
 import { commonMessages } from "../common.messages.ts";
 import { deletingMessages } from "./deleting.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 
-/** How many of the notes linking there are listed; the rest are counted. */
-const LISTED_NOTES = 5;
+/** How many of each kind, tasks, notes and canvases, are listed; the rest are counted. */
+const LISTED = 5;
 
 type DeleteDialogProps = {
   /** What to delete. It is read as the dialog mounts. */
@@ -21,39 +29,125 @@ type DeleteDialogProps = {
   readonly onCancel: () => void;
 };
 
-/**
- * The notes that link to what would be deleted, in a warning: each with its
- * folder, without `.md`.
- */
-const LinkedFrom = (props: { readonly says: string; readonly notes: readonly NotePath[] }) => (
-  <DialogWarning>
-    {props.says}
-    <ul className="delete-dialog-notes">
-      {props.notes.slice(0, LISTED_NOTES).map((path) => (
-        <li key={path}>{withoutNoteExtension(path)}</li>
-      ))}
-      {props.notes.length > LISTED_NOTES && (
-        <li>{t(deletingMessages.moreNotes, { count: props.notes.length - LISTED_NOTES })}</li>
-      )}
-    </ul>
-  </DialogWarning>
-);
+/** A list in the warning: what uses what would be deleted, in one way. */
+type Uses = {
+  readonly key: string;
+  /** What is said over the list. */
+  readonly says: string;
+  /** A line for each listed, by what tells it from the others. */
+  readonly listed: readonly (readonly [id: string, line: string])[];
+  /** How the rest are counted; undefined when all are listed. */
+  readonly more: string | undefined;
+};
 
-/** What the link check found: a warning, how many notes it could not read, or, with neither, that no note links there. */
-const CheckResult = (props: {
-  readonly question: DeleteQuestion;
-  readonly notes: readonly NotePath[];
-  readonly unread: number;
-}) => {
-  const { question, notes, unread } = props;
+/** What the last line says of the `count` not listed; undefined for none. */
+const moreOf = (message: Message<"count">, count: number): string | undefined =>
+  count > 0 ? t(message, { count }) : undefined;
+
+const taskLine = ({ title, status }: Task): string => {
+  switch (status) {
+    case "open":
+      return title;
+    case "done":
+      return t(deletingMessages.doneTask, { title });
+    case "cancelled":
+      return t(deletingMessages.cancelledTask, { title });
+    default:
+      return unreachable(status);
+  }
+};
+
+/** The tasks, a list for each thing they lose; `LISTED` in all, those that lose the most. */
+const usesByTasks = (question: DeleteQuestion, using: readonly TaskUsing[]): readonly Uses[] => {
+  const listed = new Set(using.slice(0, LISTED));
+  return [...Map.groupBy(using, ({ loses }) => loses)].map(([loses, tasks]) => {
+    const here = tasks.filter((each) => listed.has(each));
+    return {
+      key: loses,
+      says: question.usedByTasks(loses, tasks.length),
+      listed: here.map(({ task }) => [task.id, taskLine(task)]),
+      more: moreOf(deletingMessages.moreUses, tasks.length - here.length),
+    };
+  });
+};
+
+/** The files at `paths`, each said as `line` has it: with its folder, without the ending. */
+const usesByFiles = (
+  key: string,
+  says: string,
+  paths: readonly NotePath[],
+  line: (path: NotePath) => string,
+  more: Message<"count">,
+): readonly Uses[] =>
+  paths.length === 0
+    ? []
+    : [
+        {
+          key,
+          says,
+          listed: paths.slice(0, LISTED).map((path) => [path, line(path)]),
+          more: moreOf(more, paths.length - LISTED),
+        },
+      ];
+
+const usesIn = (question: DeleteQuestion, found: Found): readonly Uses[] => {
+  const notes = found.notes.linking;
+  const canvases = found.canvases.using;
+  return [
+    ...usesByTasks(question, found.tasks ?? []),
+    ...usesByFiles(
+      "notes",
+      question.linkedFrom(notes.length),
+      notes,
+      withoutNoteExtension,
+      deletingMessages.moreNotes,
+    ),
+    ...usesByFiles(
+      "canvases",
+      question.usedOnCanvases(canvases.length),
+      canvases,
+      (path) => splitExtension(path)[0],
+      deletingMessages.moreUses,
+    ),
+  ];
+};
+
+/** What is said of all that could not be read: whether it uses the files is not known. */
+const unreadIn = ({ tasks, notes, canvases }: Found): readonly string[] =>
+  [
+    tasks === undefined ? t(deletingMessages.unreadTasks) : undefined,
+    moreOf(deletingMessages.unread, notes.unread),
+    moreOf(deletingMessages.unreadCanvases, canvases.unread),
+  ].filter((says) => says !== undefined);
+
+/** What the check found: a warning, what it could not read, or, with neither, that nothing uses it. */
+const CheckResult = (props: { readonly question: DeleteQuestion; readonly found: Found }) => {
+  const uses = usesIn(props.question, props.found);
+  const unread = unreadIn(props.found);
   return (
     <>
-      {notes.length > 0 && <LinkedFrom says={question.linkedFrom(notes.length)} notes={notes} />}
-      {unread > 0 && (
-        <p className="delete-dialog-unread">{t(deletingMessages.unread, { count: unread })}</p>
+      {uses.length > 0 && (
+        <DialogWarning>
+          {uses.map(({ key, says, listed, more }) => (
+            <div key={key} className="delete-dialog-uses">
+              <p>{says}</p>
+              <ul>
+                {listed.map(([id, line]) => (
+                  <li key={id}>{line}</li>
+                ))}
+                {more !== undefined && <li>{more}</li>}
+              </ul>
+            </div>
+          ))}
+        </DialogWarning>
       )}
-      {notes.length === 0 && unread === 0 && (
-        <span className="visually-hidden">{question.notLinked}</span>
+      {unread.map((says) => (
+        <p key={says} className="delete-dialog-unread">
+          {says}
+        </p>
+      ))}
+      {uses.length === 0 && unread.length === 0 && (
+        <span className="visually-hidden">{props.question.notUsed}</span>
       )}
     </>
   );
@@ -62,18 +156,18 @@ const CheckResult = (props: {
 /**
  * 刪除「〈名稱〉」？: the confirmation (Dialog in docs/design-system.md)
  * before anything is deleted. It opens as it mounts, focus on 取消, and
- * checks which notes link to it; 刪除 waits for that. Unmount it once it
- * closes, by either way it ends.
+ * checks which tasks, notes and canvases use it; 刪除 waits for that. Unmount
+ * it once it closes, by either way it ends.
  */
 export const DeleteDialog = (props: DeleteDialogProps) => {
   const { dialog, end } = useModalDialog();
   const ids = useId();
-  const check = useLinkCheck(props.question.targets);
+  const check = useLinkCheck(props.question);
   const checking = check._tag === "Checking";
   return (
     <dialog
       ref={dialog}
-      className="dialog"
+      className="dialog delete-dialog"
       aria-labelledby={`${ids}-title`}
       // A live region tells only what changes: the check under way is read with the dialog.
       aria-describedby={checking ? `${ids}-text ${ids}-links` : `${ids}-text`}
@@ -90,7 +184,7 @@ export const DeleteDialog = (props: DeleteDialogProps) => {
         {checking ? (
           <p className="delete-dialog-checking">{t(deletingMessages.checking)}</p>
         ) : (
-          <CheckResult question={props.question} notes={check.notes} unread={check.unread} />
+          <CheckResult question={props.question} found={check} />
         )}
       </div>
       <div className="dialog-actions">

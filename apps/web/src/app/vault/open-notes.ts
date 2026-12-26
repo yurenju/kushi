@@ -1,4 +1,4 @@
-import type { MovedTo } from "@kushi/core/core/canvas/index.ts";
+import type { Canvas, MovedTo } from "@kushi/core/core/canvas/index.ts";
 import type { SavedNote } from "@kushi/core/core/saving/index.ts";
 import type { NodeId } from "@kushi/core/core/panes/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
@@ -82,6 +82,8 @@ export type OpenCanvas = OpenFile & {
    * (修改).
    */
   readonly filesMoved: (movedTo: MovedTo) => FilesMoved;
+  /** The canvas, changes not yet written included; undefined while it holds none, its file gone or no canvas. */
+  readonly canvas: () => Canvas | undefined;
   /** Its file was written, and not by it: what that holds now is shown. */
   readonly readAgain: () => void;
 };

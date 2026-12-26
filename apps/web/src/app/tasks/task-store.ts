@@ -102,6 +102,8 @@ export type TaskStore = {
   readonly newSubtasks: Map<string, string>;
   /** The IDs of the tasks being linked to a folder (`useLinkFolder`): not to be edited, as their descriptions are on the move. */
   readonly beingLinked: Set<string>;
+  /** Where tasks are being edited, what puts the text typed there so far into the tasks: for what must know of it before that ends. */
+  readonly typing: Set<() => void>;
   /** Whether the file has the task `id` as it is here, no change of it waiting to be written. */
   readonly isSaved: (id: string) => boolean;
   /** Writes at once what is not written yet, for the moments that cannot wait. */
@@ -408,6 +410,7 @@ export const createTaskStore = (options: {
     },
     newSubtasks: new Map(),
     beingLinked: new Set(),
+    typing: new Set(),
     isSaved: (id) => !unsaved.has(id),
     flush: tracked.flush,
   };

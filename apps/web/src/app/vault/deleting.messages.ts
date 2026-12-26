@@ -23,7 +23,7 @@ export const deletingMessages = defineMessages("deleting", {
     en: "Goes to the trash, where it can be restored for 30 days.",
   },
   checking: {
-    about: "In the dialog while the notes that link to it are looked for",
+    about: "In the dialog while the notes, tasks and canvases that use it are looked for",
     en: "Checking links…",
   },
   linkedToFile: {
@@ -44,10 +44,78 @@ export const deletingMessages = defineMessages("deleting", {
     about: "Last line of that list, which shows only some of them",
     en: { one: "{count} more", other: "{count} more" },
   },
-  fileNotLinked: { about: "Only for a screen reader, in the dialog", en: "No notes link to it." },
-  folderNotLinked: {
+  tasksOfFolder: {
+    about:
+      "Warning in the dialog for a folder, over a list of the {count} tasks linked to it. Its main note is their description",
+    en: {
+      one: "{count} task is linked to this folder. Once it is deleted, the task loses its folder and description:",
+      other:
+        "{count} tasks are linked to this folder. Once it is deleted, they lose their folder and description:",
+    },
+  },
+  tasksOfFolderInside: {
+    about:
+      "Warning in the dialog for a folder, over a list of the {count} tasks linked to folders inside it, which go too",
+    en: {
+      one: "{count} task is linked to a folder in it. Once it is deleted, the task loses its folder and description:",
+      other:
+        "{count} tasks are linked to folders in it. Once it is deleted, they lose their folders and descriptions:",
+    },
+  },
+  taskOfMainNote: {
+    about: "Warning in the dialog for a note, over the title of the one task whose main note it is",
+    en: "It is the main note of this task. Once it is deleted, the task has no main note:",
+  },
+  tasksLinkToFile: {
+    about: "Warning in the dialog for a file, over a list of the {count} tasks",
+    en: {
+      one: "The description of {count} task links to it. Once it is deleted, the link won’t work:",
+      other:
+        "The descriptions of {count} tasks link to it. Once it is deleted, the links won’t work:",
+    },
+  },
+  tasksLinkIntoFolder: {
+    about: "Warning in the dialog for a folder, over a list of the {count} tasks",
+    en: {
+      one: "The description of {count} task links to files in it. Once they are deleted, the links won’t work:",
+      other:
+        "The descriptions of {count} tasks link to files in it. Once they are deleted, the links won’t work:",
+    },
+  },
+  doneTask: {
+    about: "In those lists of tasks: one that is done. {title} is the task’s title",
+    en: "{title} (done)",
+  },
+  cancelledTask: {
+    about: "In those lists of tasks: one that was given up. {title} is the task’s title",
+    en: "{title} (cancelled)",
+  },
+  canvasesUseFile: {
+    about:
+      "Warning in the dialog for a file, over a list of the {count} canvases with it on a card, as a group’s image or in a text",
+    en: {
+      one: "{count} canvas uses it. Once it is deleted, the canvas won’t find it:",
+      other: "{count} canvases use it. Once it is deleted, they won’t find it:",
+    },
+  },
+  canvasesUseFolder: {
+    about: "Warning in the dialog for a folder, over a list of the {count} canvases",
+    en: {
+      one: "{count} canvas outside the folder uses files in it:",
+      other: "{count} canvases outside the folder use files in it:",
+    },
+  },
+  moreUses: {
+    about: "Last line of a list of tasks or of canvases, which shows only some of them",
+    en: { one: "{count} more", other: "{count} more" },
+  },
+  fileNotUsed: {
     about: "Only for a screen reader, in the dialog",
-    en: "No notes outside the folder link to files in it.",
+    en: "No tasks, notes or canvases use it.",
+  },
+  folderNotUsed: {
+    about: "Only for a screen reader, in the dialog",
+    en: "No tasks use the folder, and no notes or canvases outside it use files in it.",
   },
   unread: {
     about:
@@ -56,6 +124,18 @@ export const deletingMessages = defineMessages("deleting", {
       one: "{count} note couldn’t be read, so it wasn’t checked.",
       other: "{count} notes couldn’t be read, so they weren’t checked.",
     },
+  },
+  unreadCanvases: {
+    about:
+      "In the dialog: how many canvases could not be read, or are damaged, so whether they use it is not known",
+    en: {
+      one: "{count} canvas couldn’t be read, so it wasn’t checked.",
+      other: "{count} canvases couldn’t be read, so they weren’t checked.",
+    },
+  },
+  unreadTasks: {
+    about: "In the dialog: the tasks could not be read, so whether one uses it is not known",
+    en: "The tasks couldn’t be read, so they weren’t checked.",
   },
   delete: { about: "Red button of the dialog", en: "Delete" },
   inVaultTrash: {

@@ -220,6 +220,11 @@ export const useTaskEditing = (
     keepNow.current = keepTyped;
   });
   useLayoutEffect(() => () => void keepNow.current(), []);
+  useEffect(() => {
+    const keepIt = () => void keepNow.current();
+    store.typing.add(keepIt);
+    return () => void store.typing.delete(keepIt);
+  }, [store]);
 
   const isTyped = () => {
     if (draft.current === undefined) return false;

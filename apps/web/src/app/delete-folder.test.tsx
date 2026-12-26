@@ -116,7 +116,7 @@ describe("asking before a folder is deleted", () => {
     await renderApp("/", ready(notes()));
     await askToDelete("專案二");
     await expect.element(dialogButton("刪除")).toBeEnabled();
-    expect(linksText()).toBe("目錄外沒有筆記連到裡面的檔案。");
+    expect(linksText()).toBe("沒有任務用到這個目錄，目錄外也沒有筆記或 Canvas 用到裡面的檔案。");
     expect(document.querySelector(".dialog-warning")).toBeNull();
   });
 

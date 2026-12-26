@@ -134,6 +134,12 @@ export type CanvasSession = {
   readonly editable: (now: boolean) => void;
   /** Whether it has changes not yet written, or being written. */
   readonly unsaved: () => boolean;
+  /**
+   * Resolves once nothing is being dragged or written, which a change to the
+   * canvas by itself would end: to the state machine of this view, or once
+   * its pane left it, of another there still is. Undefined when there is none.
+   */
+  readonly atRest: () => Promise<CanvasStore | undefined>;
   /** The pane leaves it: with no other on it, what is not written yet is, now. */
   readonly close: () => void;
 };
@@ -167,6 +173,18 @@ type CanvasView = {
   readonly store: CanvasStore;
   readonly writing: CardWriting;
   readonly place: CanvasPlace;
+  /** Resolves once the pane left it. */
+  readonly left: PromiseWithResolvers<void>;
+};
+
+const isAtRest = (state: CanvasState): boolean =>
+  state.gesture.kind === "idle" && !isWriting(state);
+
+/** Resolves with the next event the view is told of, or once its pane left it. */
+const nextIn = ({ store, left }: CanvasView): Promise<void> => {
+  const told = Promise.withResolvers<void>();
+  const stop = store.subscribe(told.resolve);
+  return Promise.race([told.promise, left.promise]).finally(stop);
 };
 
 const canvasFileOf = (
@@ -189,6 +207,10 @@ const canvasFileOf = (
   /** Tells the view something is written in, or else any: the others have it of that one. */
   const send = (event: CanvasEvent) =>
     (views.find(({ store }) => isWriting(store.state())) ?? views[0])?.store.send(event);
+  /** Tells every view, of what is about a drag there too; what of it is about the contents comes to the same more than once. */
+  const sendAll = (event: CanvasEvent) => {
+    for (const { store } of views) store.send(event);
+  };
   const isComposing = () => views.some(({ writing }) => writing.composing());
   const composed = async () => {
     for (const { writing } of views) await writing.composed();
@@ -282,9 +304,11 @@ const canvasFileOf = (
     if (documentAfterMove(known, movedTo) === known) send({ type: "filesMoved", movedTo });
     else movesToCome.push(movedTo);
   };
-  const stopFollowing = remote?.watchMoves?.((from, to) =>
-    stepsFollow(movedToElsewhere(from, to, listing.files())),
-  );
+  const stopFollowing = remote?.watchMoves?.((from, to) => {
+    const movedTo = movedToElsewhere(from, to, listing.files());
+    sendAll({ type: "carriedMoved", movedTo });
+    stepsFollow(movedTo);
+  });
 
   /**
    * A file gone from the vault may have been moved by another program, which
@@ -296,7 +320,7 @@ const canvasFileOf = (
     if (listing.provisional() || files === undefined) return;
     filesBefore = files;
     if (before === undefined || known === undefined) return;
-    send({
+    sendAll({
       type: "filesGone",
       isGone: (file) =>
         vaultFileAt(files, file) === undefined &&
@@ -555,6 +579,7 @@ const canvasFileOf = (
 
   const openedCanvas: OpenCanvas = {
     filesMoved: (movedTo: MovedTo) => {
+      sendAll({ type: "carriedMoved", movedTo });
       if (known === undefined || whereabouts === "dropped" || status.over !== undefined) {
         return "NotHeld";
       }
@@ -617,7 +642,7 @@ const canvasFileOf = (
     view: (place) => {
       const store = createCanvasStore(opened, place.view);
       const writing = createCardWriting(store);
-      const mine: CanvasView = { store, writing, place };
+      const mine: CanvasView = { store, writing, place, left: Promise.withResolvers() };
       store.send({ type: "shared", ...shared });
       const stopWatching = store.subscribe(() => follow(mine));
       views = [...views, mine];
@@ -636,6 +661,14 @@ const canvasFileOf = (
           allow();
         },
         unsaved: autosave.pending,
+        atRest: async () => {
+          for (;;) {
+            const view = left ? views.at(-1) : mine;
+            if (closed || view === undefined) return undefined;
+            if (isAtRest(view.store.state())) return view.store;
+            await nextIn(view);
+          }
+        },
         close: () => {
           if (left) return;
           left = true;
@@ -643,6 +676,7 @@ const canvasFileOf = (
           stopWatching();
           if (views.length === 1) close();
           else views = views.filter((view) => view !== mine);
+          mine.left.resolve();
         },
       };
     },

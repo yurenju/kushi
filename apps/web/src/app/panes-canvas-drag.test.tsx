@@ -4,14 +4,30 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { View } from "@kushi/core/core/canvas/index.ts";
+import type { Vault } from "@kushi/core/core/vault/index.ts";
+import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { mouse } from "../editor/view/testing.ts";
 import { BOARD_PATH, middleOfRect, openCanvas, vaultWith } from "./canvas-testing.ts";
 import { canvasSnapshot, inPane, settled, toClient } from "./canvas/snapshot.ts";
-import { clickBeside, editorIn, paneOf, shown, textIn, treeRow } from "./panes-testing.ts";
+import {
+  clickBeside,
+  editorIn,
+  paneOf,
+  renameRow,
+  shown,
+  textIn,
+  treeRow,
+} from "./panes-testing.ts";
 import { storedTask, tasksFileText } from "./tasks/testing.ts";
-import { showOnPhone, unmountApps } from "./testing.tsx";
+import {
+  comeBack,
+  openCommandPalette,
+  showOnComputer,
+  showOnPhone,
+  unmountApps,
+} from "./testing.tsx";
 
 afterEach(unmountApps);
 
@@ -52,6 +68,21 @@ const nameField = () =>
 const near = (a: { x: number; y: number }, b: { x: number; y: number }) => {
   expect(Math.abs(a.x - b.x)).toBeLessThanOrEqual(2);
   expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(2);
+};
+/** Has the note 茶 begin to be renamed to 紅茶, its file not moved until `finish`. */
+const renameSlowly = async (vault: MemoryVault) => {
+  const [asked, held] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const { moveFile } = vault;
+  Object.assign(vault, {
+    moveFile: async (...args: Parameters<Vault["moveFile"]>) => {
+      asked.resolve();
+      await held.promise;
+      return moveFile(...args);
+    },
+  });
+  await renameRow("茶", "紅茶.md");
+  await asked.promise;
+  return { finish: () => held.resolve() };
 };
 const only = () => {
   const { cards, blocks } = board();
@@ -187,6 +218,50 @@ describe("a note's name dragged onto a canvas beside", () => {
     await calledOff();
   });
 
+  test("renamed on the way, it is the card of the file where it is now", async () => {
+    const { vault, clock } = await open();
+    const { finish } = await renameSlowly(vault);
+    await mouse.drag(onName(), inBoard(-50, 100), {
+      before: async () => {
+        finish();
+        await expect.poll(() => board().drag?.adds?.file).toBe("圖/紅茶.md");
+      },
+    });
+    await settled();
+    expect(only().name).toContain("紅茶");
+    clock.advance(3000);
+    await expect.poll(() => vault.textOf(BOARD_PATH)).toContain('"file":"圖/紅茶.md"');
+  });
+
+  test("deleted on the way, it is called off", async () => {
+    const { vault } = await open();
+    await mouse.drag(onName(), inBoard(-50, 100), {
+      before: async () => {
+        await expect.poll(() => board().gesture).toBe("adding");
+        vault.deleteOutside("圖/茶.md");
+        comeBack();
+        await expect.poll(() => board().gesture).toBe("idle");
+        await expect.poll(() => document.documentElement.dataset["carrying"]).toBeUndefined();
+      },
+    });
+    await settled();
+    expect(board()).toMatchObject({ cards: [], canUndo: false });
+  });
+
+  test("a dialog opened on the way calls it off: nothing is added under it", async () => {
+    await open();
+    await mouse.drag(onName(), inBoard(-50, 100), {
+      before: async () => {
+        await openCommandPalette();
+        await expect.poll(() => board().gesture).toBe("idle");
+      },
+    });
+    await settled();
+    expect(board()).toMatchObject({ cards: [], canUndo: false });
+    await expect.element(page.getByRole("dialog", { name: "命令面板" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+  });
+
   test("not dragged far, it is a click, which edits the name there", async () => {
     await open();
     const from = onName();
@@ -307,6 +382,92 @@ describe("with two canvases side by side", () => {
     await settled();
     expect([board().cards, other().cards]).toEqual([[], []]);
     expect(shown()).toEqual(["板.canvas", "「另一張.canvas」"]);
+  });
+
+  test("a row renamed on the way is the file where it is now, on the other one too", async () => {
+    const { vault, clock } = await openBoth(false);
+    const row = () => middleOfRect(treeRow("茶").element().getBoundingClientRect());
+    const { finish } = await renameSlowly(vault);
+    await mouse.drag(row(), inOther(300, 600), {
+      before: async () => {
+        finish();
+        await expect.poll(() => other().drag?.adds?.file).toBe("圖/紅茶.md");
+        await expect.element(treeRow("紅茶")).toBeVisible();
+        const { x, y } = inBoard(400, 800);
+        await mouse.move(x, y, 4);
+        await expect.poll(() => board().drag?.adds?.file).toBe("圖/紅茶.md");
+        await mouse.up(x, y);
+      },
+    });
+    await expect.poll(() => board().cards).toHaveLength(1);
+    expect(other().cards).toEqual([]);
+    clock.advance(3000);
+    await expect.poll(() => vault.textOf(BOARD_PATH)).toContain('"file":"圖/紅茶.md"');
+  });
+
+  test("a row deleted on the way is not added, nor one let go under a dialog", async () => {
+    const { vault } = await openBoth(false);
+    const row = middleOfRect(treeRow("茶").element().getBoundingClientRect());
+    await mouse.drag(row, inOther(300, 600), {
+      before: async () => {
+        await openCommandPalette();
+        await expect.poll(() => other().gesture).toBe("idle");
+      },
+    });
+    await userEvent.keyboard("{Escape}");
+    await mouse.drag(row, inOther(300, 600), {
+      before: async () => {
+        await expect.poll(() => other().gesture).toBe("adding");
+        vault.deleteOutside("圖/茶.md");
+        comeBack();
+        await expect.poll(() => other().gesture).toBe("idle");
+      },
+    });
+    await settled();
+    expect([board().cards, other().cards]).toEqual([[], []]);
+  });
+
+  test("one there is no room for takes nothing, wherever the pointer goes", async () => {
+    const { vault, clock } = await openBoth(false);
+    const [before, otherBefore] = [vault.textOf(BOARD_PATH), vault.textOf("圖/另一張.canvas")];
+    await page.viewport(720, 800);
+    await expect.poll(shown).toEqual(["「另一張.canvas」"]);
+    const row = middleOfRect(treeRow("茶").element().getBoundingClientRect());
+    await mouse.drag(row, { x: 0, y: 0 });
+    await mouse.drag(row, { x: row.x, y: row.y + 200 }, { via: [{ x: 0, y: 0 }] });
+    clock.advance(3000);
+    await settled();
+    expect(vault.textOf(BOARD_PATH)).toBe(before);
+    expect(vault.textOf("圖/另一張.canvas")).toBe(otherBefore);
+    await mouse.drag(row, inOther(100, 600), { via: [{ x: 0, y: 0 }] });
+    await expect.poll(() => other().cards).toHaveLength(1);
+    await showOnComputer();
+    await expect.poll(shown).toEqual(["板.canvas", "「另一張.canvas」"]);
+    expect(board().cards).toEqual([]);
+  });
+
+  test("one hidden on the way takes nothing", async () => {
+    await openBoth(false);
+    const row = middleOfRect(treeRow("茶").element().getBoundingClientRect());
+    const over = inBoard(400, 800);
+    await mouse.drag(
+      row,
+      { x: row.x, y: row.y + 1 },
+      {
+        via: [over],
+        before: async () => {
+          await mouse.move(over.x, over.y);
+          await expect.poll(() => board().gesture).toBe("adding");
+          await page.viewport(720, 800);
+          await expect.poll(shown).toEqual(["「另一張.canvas」"]);
+          // Where the hidden one would count it as in the middle of it.
+          await mouse.up(200, 300);
+        },
+      },
+    );
+    await showOnComputer();
+    await expect.poll(shown).toEqual(["板.canvas", "「另一張.canvas」"]);
+    expect([board().cards, other().cards]).toEqual([[], []]);
   });
 
   test("a canvas's own name is dragged onto the other, and not onto itself", async () => {

@@ -99,21 +99,24 @@ const EDITING_COMMANDS = [
   ["removeFromCanvas", "remove"],
 ] as const satisfies readonly (readonly [CommandName, EditingKey])[];
 
-/** What has keys of its own: what is typed in, menus and dialogs. */
+/** What has keys of its own: what is typed in, menus, popovers and dialogs. */
 const KEEPS_KEYS =
-  'input, textarea, select, dialog, [role="menu"], [contenteditable]:not([contenteditable="false"])';
+  'input, textarea, select, dialog, [popover], [role="menu"], [contenteditable]:not([contenteditable="false"])';
 
 /**
  * Whether what is done at `target` is for the canvas on `page`: on it, or,
- * in the pane in use (正在用的窗格), while nothing but that pane itself has the focus.
+ * in the pane in use (正在用的窗格), on the rest of that pane, as a button of
+ * its top bar with its menu closed, or while nothing has the focus.
  */
 export const isForCanvas = (target: EventTarget | null, page: Element | null): boolean => {
   if (!(target instanceof Element) || page === null) return false;
-  if (page.contains(target)) return target.closest(KEEPS_KEYS) === null;
+  if (target.closest(KEEPS_KEYS) !== null) return false;
+  if (page.contains(target)) return true;
   const pane = page.closest(".pane");
-  return (
-    (target === document.body || target === pane) && pane?.getAttribute("data-used") !== "false"
-  );
+  if (pane?.getAttribute("data-used") === "false") return false;
+  if (target === document.body || target === pane) return true;
+  // With a menu open, the button that opened it may still have the focus.
+  return pane?.contains(target) === true && pane.querySelector(":popover-open") === null;
 };
 
 /**

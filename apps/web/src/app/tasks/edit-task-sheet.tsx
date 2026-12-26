@@ -232,9 +232,9 @@ const EditTask = (
   // Not its blur: a tap on a day leaves the title for the sheet, not the sheet.
   const { onKeyDown } = useInPlaceBox({ onEnd }).boxProps;
 
-  const openMainNote = (mainNote: NotePath) => {
+  const openMainNote = (mainNote: NotePath, beside?: boolean) => {
     // Not kept, what is typed stays here: it would go with the page.
-    if (editing.keepTyped()) choose(() => folders.onOpen(mainNote));
+    if (editing.keepTyped()) choose(() => folders.onOpen(mainNote, beside));
   };
 
   // Only as it opens: from then on the box itself has what is typed.

@@ -34,13 +34,18 @@ import { useNotices } from "../notice/notices.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { panesMessages } from "./panes.messages.ts";
 import { createPanes, type Panes, type PanesSnapshot, type PanesStore } from "./panes-store.ts";
+import type { WindowLayouts } from "./window-layouts.ts";
 
 const PanesContext = createContext<PanesStore | undefined>(undefined);
 
 /** Keeps the panes of the vault open; another vault needs a new key. */
-export const PanesProvider = (props: { readonly children: ReactNode }) => {
+export const PanesProvider = (props: {
+  /** The panes of the vault as they are kept. */
+  readonly layouts: WindowLayouts;
+  readonly children: ReactNode;
+}) => {
   const router = useRouter();
-  const [store] = useState(() => createPanes(router));
+  const [store] = useState(() => createPanes(router, props.layouts));
   // No layout effect: those stop while a page's code is loading, and the router goes on.
   useEffect(() => store.connect(), [store]);
   return <PanesContext value={store}>{props.children}</PanesContext>;
@@ -199,7 +204,8 @@ export const useOpening = (): Opening => {
         if (!hasRoom) sayNoRoom();
         return hasRoom;
       },
-      turnInto: (item) => panes.change((layout) => show(layout, here(layout), item)),
+      turnInto: (item) =>
+        panes.change((layout) => show(layout, here(layout), item), { byApp: true }),
       leave: () => {
         const layout = panes.now();
         if (here(layout) === inUse(layout).id) panes.open({ kind: "start" }, id);

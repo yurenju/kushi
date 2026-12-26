@@ -42,8 +42,8 @@ class NotJson {
  * The setting stored under `key`, parsed as JSON; undefined when there is
  * none, storage is unavailable, or it is not JSON.
  */
-export const readJsonSetting = (key: string): unknown => {
-  const stored = readSetting(key);
+export const readJsonSetting = (key: string, where: Where = "device"): unknown => {
+  const stored = readSetting(key, where);
   if (stored === undefined) return undefined;
   return match(
     tryCatch(
@@ -117,16 +117,34 @@ export const writeSetting = (
 };
 
 /**
+ * Removes from this window what it kept of vaults forgotten since in another
+ * one (`forgetVaults`), which cannot reach it: each says when it was kept, `at`.
+ */
+export const forgetInWindow = (): void => {
+  const keys = tryCatch(
+    () => Object.keys(sessionStorage),
+    (cause) => new StorageUnavailable(cause),
+  );
+  if (keys._tag === "Err") return;
+  for (const key of keys.value) {
+    const [, , vault] = OF_A_VAULT.exec(key) ?? [];
+    const value = vault === undefined ? undefined : readJsonSetting(key, "window");
+    const at = isRecord(value) && typeof value["at"] === "number" ? value["at"] : 0;
+    if (vault !== undefined && forgottenSince(vault, at)) writeSetting(key, undefined, "window");
+  }
+};
+
+/**
  * What is kept under `key` of the vault `vaultName`, open from now on, for
  * what is written as the window goes: with the person signed out by then,
  * here or in another window, it would come back.
  */
-export const keepingFor = (vaultName: string, key: string) => {
+export const keepingFor = (vaultName: string, key: string, where: Where) => {
   const since = Date.now();
   return {
-    read: (): unknown => readJsonSetting(key),
+    read: () => readSetting(key, where),
     write: (value: string): void => {
-      if (!forgottenSince(vaultName, since)) writeSetting(key, value);
+      if (!forgottenSince(vaultName, since)) writeSetting(key, value, where);
     },
   };
 };

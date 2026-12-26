@@ -330,7 +330,7 @@ export const useDeleteEntry = (): ((
           (last, pane) => (fileOf(shownIn(pane)) === file ? show(last, pane.id, item) : last),
           layout,
         ),
-      { focusStays: focusIsOnRow() },
+      { focusStays: focusIsOnRow(), byApp: true },
     );
   /** The day whose daily note the note at `path` is, if it is one. */
   const dayOf = (path: NotePath) => {
@@ -352,6 +352,7 @@ export const useDeleteEntry = (): ((
     const closePage = (file: NotePath) => {
       leftNotes.forget(file);
       forgetCanvasPlace(vault.name, file);
+      panes.deleted(file);
       if (day === undefined) showInstead(file, { kind: "start" });
       else dayToShow = day;
     };

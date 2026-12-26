@@ -17,6 +17,7 @@ import { DailyTasks } from "../tasks/daily-tasks.tsx";
 import { MainNoteFiles } from "../tasks/main-note-files.tsx";
 import { useMainNoteTitles } from "../tasks/main-note-titles.ts";
 import { MainNoteTop } from "../tasks/main-note-top.tsx";
+import { afterPaint } from "./after-paint.ts";
 import { useComingBack } from "./coming-back.ts";
 import { DayNotePlace, type PlaceToSay } from "./day-note-place.tsx";
 import { type NewNote, openForPanes, type ShownNote } from "./note-editing.ts";
@@ -156,6 +157,8 @@ export const NoteEditor = (
     here.current = shown;
     if (file !== undefined) openAlready?.wasRead(file);
     onShown?.();
+    // A day's has no reading before it to say so.
+    if (newNote !== undefined && pane.inUse()) afterPaint(panes.firstShown);
     // Ready to be written in; on a phone the keyboard would cover the tasks.
     if (newNote !== undefined && !inPhoneLayout() && mayTakeFocus() && !focusIsTaken(focusBefore)) {
       shown.focus();

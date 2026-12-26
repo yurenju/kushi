@@ -28,7 +28,6 @@ import { failureOf, fileAt, folderAt as folderPath } from "@kushi/core/sync/diag
 import { CannotTakeName } from "../../adapters/local-copy-rename.ts";
 import { NotOnServer } from "../../adapters/local-copy.ts";
 import { adapterIn } from "../../adapters/remote-vault.ts";
-import { pathsChanged } from "@kushi/core/core/panes/index.ts";
 import { filesIn, useOpening, usePanes } from "../panes/panes.tsx";
 import { type Notices, useNotices } from "../notice/notices.ts";
 import {
@@ -345,7 +344,7 @@ export const useMoveEntry = (): ((
         const following = isByServer ? tasks.read({ quiet: true }) : tasks.moved(folders);
         // Wherever a moved file is shown, it goes on; the address follows the pane in use.
         const movedTo = new Map<string, NotePath>(moved);
-        panes.change((layout) => pathsChanged(layout, (path) => movedTo.get(path) ?? path));
+        panes.moved((path) => movedTo.get(path) ?? path);
         if (stopped !== undefined) showPartlyMoved(notices, from, stopped);
         else onMoved?.();
         // Read first, they are found to have followed; only a server from before that leaves them to this.

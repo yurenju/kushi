@@ -1,5 +1,13 @@
 import { useRouteContext } from "@tanstack/react-router";
-import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { isDay } from "@kushi/core/core/tasks/index.ts";
 import {
   type InvalidNotePath,
@@ -14,7 +22,15 @@ import type { AutosaveGroup } from "@kushi/core/core/saving/index.ts";
 import { err, gen, match, ok, type Result, unreachable } from "@kushi/core/lib/result/index.ts";
 import { afterPaint } from "./after-paint.ts";
 import { CanvasPage } from "../canvas/canvas-page.tsx";
-import { useOpening, usePaneId, usePaneInUse, usePaneItem } from "../panes/panes.tsx";
+import {
+  useOpening,
+  usePaneId,
+  usePaneInUse,
+  usePaneItem,
+  usePanes,
+  usePaneSelf,
+} from "../panes/panes.tsx";
+import type { Startup } from "../startup.ts";
 import { MainNoteOffNotice } from "../tasks/tasks-off-notice.tsx";
 import { useMainNoteOf, useTabTitle } from "../tasks/main-note.ts";
 import { DayPage } from "./day-page.tsx";
@@ -45,6 +61,27 @@ const noteToOpen = (raw: string): Result<NotePath, InvalidNotePath | NotANote> =
       isNote(path) ? ok(path) : err(new NotANote()),
     Err: ({ error }) => err(error),
   });
+
+/** How starting goes, told of the pane in use only: the others begin once what that one has is there. */
+const useStartupHere = (): Startup => {
+  const { startup } = useRouteContext({ from: "__root__" });
+  const panes = usePanes();
+  const pane = usePaneSelf();
+  return useMemo(
+    () => ({
+      ...startup,
+      noteOpening: (note) => {
+        if (pane.inUse()) startup.noteOpening(note);
+      },
+      noteShown: (done) => {
+        if (!pane.inUse()) return;
+        startup.noteShown(done);
+        afterPaint(panes.firstShown);
+      },
+    }),
+    [startup, panes, pane],
+  );
+};
 
 /** Reads the note the address names (`openFile`). */
 const openNote = (
@@ -97,7 +134,7 @@ const NotePage = (props: {
   const moves = useMoves();
   const opening = useOpening();
   const recorder = useRecorder();
-  const { startup } = useRouteContext({ from: "__root__" });
+  const startup = useStartupHere();
   const { onRead, name } = props;
   /** The address as the visit began. */
   const [raw] = useState(props.raw);
@@ -243,7 +280,7 @@ const visitOf = (
  * stays as it is while the address becomes the note's.
  */
 export const NoteOrDay = (): ReactNode => {
-  const { startup } = useRouteContext({ from: "__root__" });
+  const startup = useStartupHere();
   const { openNotes } = useSaving();
   const item = usePaneItem();
   const pane = usePaneId();

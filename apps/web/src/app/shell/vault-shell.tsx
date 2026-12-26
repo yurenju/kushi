@@ -158,7 +158,7 @@ export const VaultShell = (props: {
   const [addingTask, setAddingTask] = useState(false);
   const { openNotes } = useSaving();
   const panes = usePanes();
-  const { layout, hidden, full } = usePaneLayout();
+  const { layout, hidden, full, waiting } = usePaneLayout();
   const used = inUse(layout);
   const item = shownIn(used);
   const file = fileOf(item);
@@ -427,6 +427,7 @@ export const VaultShell = (props: {
         key={pane.id}
         pane={pane}
         used={pane === used}
+        waits={waiting && pane !== used}
         shown={places.has(pane.id) && !onListPage}
         number={index + 1}
         total={allPanes.length}

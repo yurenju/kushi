@@ -14,14 +14,18 @@ import "../styles/touch.css";
 import { type OfflineAccess, placeOf, remoteOf } from "../../adapters/remote-vault.ts";
 import type { VaultList, VaultStart } from "../../adapters/vault-source.ts";
 import { type AutosaveGroup, createAutosaveGroup } from "@kushi/core/core/saving/index.ts";
+import { inUse, shownIn } from "@kushi/core/core/panes/index.ts";
 import type { Vault } from "@kushi/core/core/vault/index.ts";
 import { match, unreachable } from "@kushi/core/lib/result/index.ts";
 import type { Capabilities } from "@kushi/core/sync/capabilities.ts";
 import type { AppRouterContext } from "../router.tsx";
-import { itemAt } from "../panes/pane-address.ts";
+import { NoteOrDay } from "../panes/pages.ts";
+import { panesAtStart } from "../panes/panes-store.ts";
 import { PanesProvider } from "../panes/panes.tsx";
+import { createWindowLayouts, type WindowLayouts } from "../panes/window-layouts.ts";
 import { useBackCloses } from "../shell/back-closes.ts";
-import { usePhoneLayout } from "../shell/phone-layout.ts";
+import { inPhoneLayout, usePhoneLayout } from "../shell/phone-layout.ts";
+import { forgetInWindow } from "../storage/local-settings.ts";
 import { useTouchSizes } from "../shell/touch-screen.ts";
 import { useVisibleArea } from "../shell/visible-area.ts";
 import { VaultShell } from "../shell/vault-shell.tsx";
@@ -93,6 +97,7 @@ type OpenVault = {
   readonly openNotes: OpenNotes;
   readonly leftNotes: LeftNotes;
   readonly recentNotes: RecentNotesStore;
+  readonly layouts: WindowLayouts;
   readonly moves: Moves;
   readonly tasks: TaskStore;
   readonly mainNoteTitles: MainNoteTitles;
@@ -141,6 +146,7 @@ const openVault = (
     openNotes: createOpenNotes(),
     leftNotes: createLeftNotes(vault.name),
     recentNotes: createRecentNotes(vault.name),
+    layouts: createWindowLayouts(vault.name),
     moves: createMoves(),
     tasks,
     mainNoteTitles: createMainNoteTitles({ store: tasks, listing }),
@@ -325,14 +331,17 @@ const Workspace = () => {
 
   useEffect(() => {
     let live = true;
+    forgetInWindow();
+    // The panes there were are not in the address: a note's page is most likely wanted, and its code would come late.
+    if (!inPhoneLayout()) void NoteOrDay.preload?.();
     void vaultSource.start().then((start) => {
       if (!live) return;
-      if (start._tag === "List") startup.listShown();
-      else {
-        const item = itemAt(router.state.matches);
+      const next = shown(start, { clock, thumbnailCache, diagnostics });
+      if (next._tag === "Ready") {
+        const item = shownIn(inUse(panesAtStart(router, next.layouts).layout));
         startup.vaultOpened(item.kind === "file" ? item.path : undefined);
-      }
-      setState(shown(start, { clock, thumbnailCache, diagnostics }));
+      } else startup.listShown();
+      setState(next);
     });
     return () => {
       live = false;
@@ -401,6 +410,8 @@ const Workspace = () => {
   const switchVault = async () => {
     await autosaves?.flush();
     if (autosaves?.pending() === true) return;
+    // What is chosen in no pane then is not the person's choice.
+    ready?.layouts.pause();
     await navigate({ to: "/" });
     await showList();
   };
@@ -495,7 +506,7 @@ const Workspace = () => {
                           <MatchedRecordsContext value={state.matchedRecords}>
                             <VaultSettingsContext value={state.settings}>
                               <CapabilitiesContext value={state.capabilities}>
-                                <PanesProvider key={generation}>
+                                <PanesProvider key={generation} layouts={state.layouts}>
                                   <VaultShell
                                     vault={state.vault}
                                     onSwitch={(adapter) =>

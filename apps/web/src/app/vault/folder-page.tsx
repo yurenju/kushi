@@ -33,7 +33,7 @@ import { menuGroups } from "./menu-items.ts";
 import { MoveEntryDialog } from "./move-dialog.tsx";
 import { useMoveEntry } from "./moving.ts";
 import { useNewFolder } from "./new-folder.ts";
-import { renamingOff, useNewKeyPage, useRemoteStatus } from "./remote-status.ts";
+import { renamingOff, useRemoteStatus } from "./remote-status.ts";
 import { RenameBox } from "./rename-box.tsx";
 import { spacedPath } from "./spaced-path.ts";
 import { useVault } from "./vault-context.ts";
@@ -87,7 +87,6 @@ export const FolderPageMenu = (props: {
   const { folder, page } = props;
   const vault = useVault();
   const off = renamingOff(useRemoteStatus(vault), folder);
-  const newKey = useNewKeyPage();
   const groups = menuGroups(
     folder === undefined ? { kind: "root" } : { kind: "folder", path: folder },
     {
@@ -98,7 +97,6 @@ export const FolderPageMenu = (props: {
       move: () => page.current?.move(),
       deleteEntry: () => page.current?.deleteFolder(),
       renamingOff: off,
-      newKey,
     },
   );
   return (

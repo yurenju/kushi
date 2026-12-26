@@ -21,7 +21,7 @@ type RenameBoxProps = {
   readonly wholeName?: boolean;
   /** The names of everything else in the same folder. */
   readonly others: readonly string[];
-  readonly style: CSSProperties;
+  readonly style?: CSSProperties;
   /**
    * What it names: an entry already there (the default), or something new
    * (a folder about to be made), whose name it starts with is checked and
@@ -39,7 +39,7 @@ type RenameBoxProps = {
 };
 
 /**
- * A file tree row while it is renamed, in place: a box holding the name,
+ * A row of the file tree or the note list while it is renamed, in place: a box holding the name,
  * the part before the extension selected (a folder's whole name). Enter renames, Esc leaves it as
  * it was, and leaving the box renames too. A name it cannot take is said
  * under the box as it is typed; Enter then does nothing, and leaving the

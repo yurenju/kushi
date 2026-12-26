@@ -87,6 +87,8 @@ export const shareOf = (layout: PaneLayout, id: NodeId): number | undefined => {
 /** `parts` with shares that add up to 1. */
 export const wholeOf = (parts: readonly Part[]): readonly Part[] => {
   const total = parts.reduce((sum, part) => sum + part.share, 0);
+  // They do already, but for rounding: left alone, a layout read back is the one written.
+  if (Math.abs(total - 1) < 1e-9) return parts;
   return parts.map((part) => ({ ...part, share: part.share / total }));
 };
 

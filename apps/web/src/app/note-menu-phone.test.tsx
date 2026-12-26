@@ -35,7 +35,7 @@ const sheetIsOpen = () => sheet().query() !== null;
 describe("the ⋯ menu in the phone layout", () => {
   test("opens a sheet at the bottom of the window, under the note's name, with the computer's items", async () => {
     await openMenu();
-    expect(textsOf("dialog[open] [role=menuitem]")).toEqual(["改名", "搬移到…", "列印…"]);
+    expect(textsOf("dialog[open] [role=menuitem]")).toEqual(["改名", "搬移到…", "列印…", "刪除"]);
     await expect.element(sheet().getByText("搬家", { exact: true })).toBeVisible();
     const { left, right, bottom, top } = boxOf(sheet());
     expect({ left, right, bottom }).toEqual({ left: 0, right: 390, bottom: 844 });
@@ -59,6 +59,17 @@ describe("the ⋯ menu in the phone layout", () => {
     expect(sheet().query()).toBeNull();
     await userEvent.keyboard("{Escape}");
     await expect.element(noteMenuButton()).toHaveFocus();
+  });
+
+  test("刪除 asks, then leads back to the list, without the note", async () => {
+    const { router, vault } = await openMenu();
+    await userEvent.click(item("刪除"));
+    const asked = page.getByRole("dialog", { name: "刪除「搬家」？" });
+    await expect.element(asked).toBeVisible();
+    await userEvent.click(asked.getByRole("button", { name: "刪除", exact: true }));
+    await expect.poll(() => addressOf(router)).toBe("/");
+    await expect.poll(() => textsOf(".note-list-name")).toEqual(["想法"]);
+    expect(vault.textOf("專案/搬家.md")).toBeUndefined();
   });
 
   test("closes on a click outside, not on one on the sheet itself", async () => {

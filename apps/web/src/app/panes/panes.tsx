@@ -8,6 +8,7 @@ import { useRouter } from "@tanstack/react-router";
 import {
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -126,6 +127,13 @@ export const usePaneItem = (): PaneItem =>
 export const usePaneInUse = (): boolean => {
   const id = useContext(PaneContext)?.id;
   return inUse(usePaneLayout().layout).id === id;
+};
+
+/** Whether what the pane this is in shows may take the focus as it comes on screen (`Panes.mayTakeFocus`), when asked. */
+export const useMayTakeFocus = (): (() => boolean) => {
+  const panes = usePanesStore();
+  const id = (useContext(PaneContext) ?? panic("not in a pane")).id;
+  return useCallback(() => panes.mayTakeFocus(id), [panes, id]);
 };
 
 /** Opens things, for who is in a pane there, and elsewhere in the one in use. */

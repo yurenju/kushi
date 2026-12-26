@@ -110,11 +110,10 @@ describe("from the app", () => {
   });
 
   test("the account page is in the app's language, and so is the sign-in it sends to", async () => {
-    const signedOut = await browser("en").get("/account?vault=v&ui_locales=ja");
+    const signedOut = await browser("en").get("/account?ui_locales=ja");
     const login = new URL(signedOut.headers.get("Location") ?? "");
     expect(login.pathname).toBe("/login");
     expect(login.searchParams.get("ui_locales")).toBe("ja");
-    expect(login.searchParams.get("next")).toBe("/account?vault=v&ui_locales=ja");
 
     const account = await pageOf(owner, "/account?ui_locales=ja");
     expect(languageOf(account)).toBe("ja");

@@ -63,8 +63,17 @@ export type PanesSnapshot = {
 /** The panes, for what changes them; what they are now is `now`. */
 export type Panes = {
   readonly now: () => PaneLayout;
-  /** Changes the layout, by a function that makes the next of the one there then. The address follows the pane in use. */
-  readonly change: (next: (layout: PaneLayout) => PaneLayout) => void;
+  /**
+   * Changes the layout, by a function that makes the next of the one there
+   * then. The address follows the pane in use. With `focusStays`, what comes
+   * on screen by it is not to take the focus.
+   */
+  readonly change: (
+    next: (layout: PaneLayout) => PaneLayout,
+    how?: { readonly focusStays: boolean },
+  ) => void;
+  /** Whether what the pane `id` shows now may take the focus: not in a pane not in use, nor come by a change with `focusStays`. */
+  readonly mayTakeFocus: (id: NodeId) => boolean;
   /**
    * Opens `item` in the pane `from`, the one in use when left out or gone,
    * as an entry of the history. Shown by another pane already, that one is
@@ -109,6 +118,8 @@ export const createPanes = (router: RegisteredRouter): PanesStore => {
   let addressed = first.item;
   let steps: Steps = startAt(onePane(first.item), first.index);
   let area: HTMLElement | undefined;
+  /** The layout last changed to with `focusStays`. */
+  let focusStaysIn: PaneLayout | undefined;
   const listeners = new Set<() => void>();
 
   const room = (): Size =>
@@ -162,9 +173,10 @@ export const createPanes = (router: RegisteredRouter): PanesStore => {
     });
   };
 
-  const change: Panes["change"] = (next) => {
+  const change: Panes["change"] = (next, how) => {
     const layout = next(steps.layout);
     if (layout === steps.layout) return;
+    if (how?.focusStays === true) focusStaysIn = layout;
     steps = { ...steps, layout };
     tell();
     follow();
@@ -201,6 +213,7 @@ export const createPanes = (router: RegisteredRouter): PanesStore => {
   return {
     now: () => steps.layout,
     change,
+    mayTakeFocus: (id) => inUse(steps.layout).id === id && steps.layout !== focusStaysIn,
     open,
     openBeside: (item, from) => {
       if (heldBy(steps.layout, item) !== undefined) {

@@ -2,7 +2,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { FileVersion, NoteFile, NotePath } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { useOpening } from "../panes/panes.tsx";
+import { useMayTakeFocus, useOpening } from "../panes/panes.tsx";
 import { useNotices } from "../notice/notices.ts";
 import { inPhoneLayout, usePhoneLayout } from "../shell/phone-layout.ts";
 import { LineTaskMenu } from "../tasks/line-task-menu.tsx";
@@ -93,6 +93,7 @@ export const NoteEditor = (
   const newNote = ofDay?.newNote;
   const dailyOf = useDailyNoteDay(path);
   const day = ofDay?.day ?? dailyOf;
+  const mayTakeFocus = useMayTakeFocus();
   const [focusBefore] = useState(() => document.activeElement);
   useEffect(() => {
     if (host.current === null || path === undefined) return undefined;
@@ -131,7 +132,8 @@ export const NoteEditor = (
     if (newNote === undefined) return panic("an editor on neither a note nor a day");
     const close = editAndSave(host.current, { vault, path, newNote }, services);
     // Ready to be written in; on a phone the keyboard would cover the tasks.
-    if (!inPhoneLayout() && !focusIsTaken(focusBefore)) openNotes.get(path)?.focusAtStart();
+    if (!inPhoneLayout() && mayTakeFocus() && !focusIsTaken(focusBefore))
+      openNotes.get(path)?.focusAtStart();
     return close;
   }, [
     vault,
@@ -153,6 +155,7 @@ export const NoteEditor = (
     move,
     onShown,
     focusBefore,
+    mayTakeFocus,
     name,
   ]);
   const LineTask = usePhoneLayout() ? LineTaskSheet : LineTaskMenu;

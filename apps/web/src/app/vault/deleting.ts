@@ -4,7 +4,9 @@
  * files go there one by one. No link to them is rewritten: they work again
  * once the files are put back.
  */
-import { panesOf, shownIn, turnInto } from "@kushi/core/core/panes/index.ts";
+import { panesOf, shownIn, turnInto, type PaneItem } from "@kushi/core/core/panes/index.ts";
+import { dayOfDailyNote } from "@kushi/core/core/daily-notes/index.ts";
+import { focusIsOnRow } from "./focus-stays.ts";
 import {
   FileNotFound,
   filesIn,
@@ -37,6 +39,7 @@ import {
   folderAt as folderPath,
 } from "@kushi/core/sync/diagnostics/index.ts";
 import { adapterIn, vaultIn } from "../../adapters/remote-vault.ts";
+import { useVaultSettings } from "../settings/vault-settings.ts";
 import { type Notices, showClosableWarning, useNotices } from "../notice/notices.ts";
 import { fileOf, filesIn as filesOpenIn, usePanes } from "../panes/panes.tsx";
 import { shownName } from "./moving.ts";
@@ -253,7 +256,7 @@ const recordedAs = (error: DeleteFileError | DeleteFolderError) => {
   }
 };
 
-/** What the file tree deletes: the file or the folder at `path`. */
+/** What is deleted: the file or the folder at `path`. */
 export type DeleteTarget = { readonly kind: "file" | "folder"; readonly path: NotePath };
 
 /** Why the folder called `name` was not deleted, or not all of it. */
@@ -292,9 +295,10 @@ const showNotDeleted = (
 };
 
 /**
- * Deletes a file or a folder of the open vault into `trash`, for the file
- * tree. First every change typed is written, so what goes is the latest;
- * a pane (窗格) the note deleted is open in goes back to 「從左邊選一篇筆記。」.
+ * Deletes a file or a folder of the open vault into `trash`, wherever it is
+ * asked for. First every change typed is written, so what goes is the latest;
+ * a pane (窗格) the note deleted is open in goes back to 「從左邊選一篇筆記。」,
+ * or, for the daily note of a day, to that day, with no note yet.
  * The vault is listed again either way, which takes what went off the tree,
  * the note list, the link suggestions and the recent notes, and a notice
  * says how it went. `onGone` is called before the listing once nothing is
@@ -311,17 +315,35 @@ export const useDeleteEntry = (): ((
   const notices = useNotices();
   const panes = usePanes();
   const recorder = useRecorder();
-  /** Has nothing chosen in the pane that shows `file`, if one does by now. */
-  const showNoNote = (file: NotePath) =>
-    panes.change((layout) =>
-      panesOf(layout).reduce(
-        (last, pane) =>
-          fileOf(shownIn(pane)) === file ? turnInto(last, pane.id, { kind: "start" }) : last,
-        layout,
-      ),
+  const settings = useVaultSettings();
+  /** Has each pane that shows `file` by now show `item` in its place. */
+  const showInstead = (file: NotePath, item: PaneItem) =>
+    panes.change(
+      (layout) =>
+        panesOf(layout).reduce(
+          (last, pane) => (fileOf(shownIn(pane)) === file ? turnInto(last, pane.id, item) : last),
+          layout,
+        ),
+      { focusStays: focusIsOnRow() },
     );
+  /** The day whose daily note the note at `path` is, if it is one. */
+  const dayOf = (path: NotePath) => {
+    const { dailyNotesFolder, subfolders } = settings.getSnapshot();
+    const files = listing.files()?.targets ?? [];
+    return dayOfDailyNote(
+      path,
+      dailyNotesFolder,
+      subfolders,
+      files.map((file) => file.path),
+    );
+  };
   return async (trash, target, onGone) => {
     const { kind, path } = target;
+    const day = kind === "file" ? dayOf(path) : undefined;
+    /** The day's page would open its note again before the vault is listed without it, so it waits for that. */
+    const closePage = (file: NotePath) => {
+      if (day === undefined) showInstead(file, { kind: "start" });
+    };
     const operation = recorder.start("EntryDeleted");
     operation.step("save");
     await autosaves.flush();
@@ -343,7 +365,7 @@ export const useDeleteEntry = (): ((
       editorAt: openNotes.fileAt,
       closedUnwritten: openNotes.hasUnwritten,
       // At once, not when a whole folder is done: nothing typed there is written any more.
-      onDeleted: showNoNote,
+      onDeleted: closePage,
     };
     const deleted = await (kind === "folder" ? deleteFolder : deleteOneFile)(deleting, path);
     operation.end({
@@ -358,10 +380,11 @@ export const useDeleteEntry = (): ((
         const editor = openNotes.fileAt(open);
         if (!isWithin(open, path) || editor?.pending() === true) continue;
         editor?.deleted();
-        showNoNote(open);
+        closePage(open);
       }
     }
     await listing.list();
+    if (deleted._tag === "Ok" && day !== undefined) showInstead(path, { kind: "day", day });
     match(deleted, {
       Ok: () => {
         notices.dismiss(`not-deleted:${path}`);

@@ -11,12 +11,7 @@ import type { KeyView } from "../access/integration-keys.ts";
 import type { Message } from "@kushi/core/lib/i18n/index.ts";
 import { browserIn } from "@kushi/core/sync/device-name.ts";
 import { element, escape, type Html } from "./html.ts";
-import {
-  KEYS_SCRIPT,
-  keysMissingTargets,
-  keysSection,
-  prefillKeyForm,
-} from "./integration-keys-page.ts";
+import { KEYS_SCRIPT, keysMissingTargets, keysSection } from "./integration-keys-page.ts";
 import { inLanguage, type Interface, interfaceOf } from "./language.ts";
 import { scriptTexts, written } from "./page-script.ts";
 import { pagesMessages } from "./pages.messages.ts";
@@ -602,15 +597,12 @@ export const authPage = async (
       const ui = await interfaceOf(request);
       const account = await currentAccount(request, env);
       if (account === undefined) {
-        // Signed in, the form is still filled in from the address.
-        const next =
-          url.search === "" ? "" : `?next=${encodeURIComponent(`/account${url.search}`)}`;
-        return Response.redirect(`${url.origin}${inLanguage(`/login${next}`, ui.asked)}`, 303);
+        return Response.redirect(`${url.origin}${inLanguage("/login", ui.asked)}`, 303);
       }
       const store = accounts(env);
       const vaults = await store.vaults(account.id);
       const keys = await store.integrationKeys(account.id);
-      const shown = accountPage(
+      return accountPage(
         ui,
         await store.account(account.id),
         await accountGrants(env, oauth, account.id),
@@ -620,7 +612,6 @@ export const authPage = async (
         url.hostname,
         url.origin,
       );
-      return prefillKeyForm(shown, url, vaults);
     }
     default:
       return undefined;

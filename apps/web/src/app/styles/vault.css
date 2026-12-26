@@ -1045,6 +1045,26 @@
   color: var(--ink);
 }
 
+/* Renamed in place: the box where the name was, the row as high as before. */
+.note-list-renamed {
+  cursor: default;
+
+  &:hover {
+    background: none;
+  }
+
+  & .file-tree-rename {
+    grid-column: 1;
+    /* allow-px: makes up for the text box's 1px border. */
+    margin-block: -1px;
+    padding: 0;
+  }
+
+  & .file-tree-rename-box {
+    font-weight: 500;
+  }
+}
+
 .note-list-preview {
   min-block-size: 1lh;
   font: var(--ui-section);

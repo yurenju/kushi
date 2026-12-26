@@ -67,6 +67,10 @@
     "from": "Move to…",
     "text": "移動…"
   },
+  "deleteNote": {
+    "from": "Delete",
+    "text": "削除"
+  },
   "lineTask": {
     "from": "Make a task or reschedule…",
     "text": "タスクにする、日付を変更…"
@@ -120,12 +124,12 @@
     "text": "すべて選択"
   },
   "renameEntry": {
-    "from": "File tree: rename",
-    "text": "ファイルツリー：名前を変更"
+    "from": "Sidebar: rename",
+    "text": "サイドバー：名前を変更"
   },
   "deleteEntry": {
-    "from": "File tree: delete",
-    "text": "ファイルツリー：削除"
+    "from": "Sidebar: delete",
+    "text": "サイドバー：削除"
   },
   "removeFromCanvas": {
     "from": "Canvas: remove from the canvas",

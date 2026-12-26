@@ -3,6 +3,7 @@ import { useContext, useEffect, useState } from "react";
 import "../styles/fonts.css";
 import "../styles/tokens.css";
 import "../styles/base.css";
+import "../styles/scrollbars.css";
 import "../styles/vault.css";
 import "../styles/notice.css";
 import "../styles/shell.css";
@@ -27,6 +28,7 @@ import { createWindowLayouts, type WindowLayouts } from "../panes/window-layouts
 import { useBackCloses } from "../shell/back-closes.ts";
 import { inPhoneLayout, usePhoneLayout } from "../shell/phone-layout.ts";
 import { forgetInWindow, vaultOpened } from "../storage/local-settings.ts";
+import { useScrollingMarks } from "../shell/scrolling.ts";
 import { useTouchSizes } from "../shell/touch-screen.ts";
 import { useVisibleArea } from "../shell/visible-area.ts";
 import { VaultShell } from "../shell/vault-shell.tsx";
@@ -338,6 +340,7 @@ const Workspace = () => {
   const autosaves = ready?.autosaves;
   useVisibleArea();
   useTouchSizes();
+  useScrollingMarks();
   useSaveOnLeaving(autosaves);
   useCheckOnComingBack(ready?.comingBack);
   useRecentListed(ready?.listing, ready?.recentNotes);

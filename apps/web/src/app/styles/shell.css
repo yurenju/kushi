@@ -721,8 +721,6 @@ p.breadcrumb,
       padding: 0 0 var(--safe-bottom);
       overflow-y: auto;
       overscroll-behavior: contain;
-      scrollbar-width: thin;
-      scrollbar-color: var(--scrollbar) transparent;
     }
 
     & .quick-switcher-option {

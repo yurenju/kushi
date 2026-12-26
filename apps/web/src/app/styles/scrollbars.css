@@ -1,0 +1,96 @@
+/* Scrollbars (捲軸, docs/design-system.md): one look for all that scrolls, so
+   nothing sets its own `scrollbar-width` or `scrollbar-color`; either would
+   have Chromium ignore the rules for `::-webkit-scrollbar` below. A bar shows
+   while the pointer is over what it scrolls, or as that scrolls
+   (`data-scrolling`, shell/scrolling.ts); its room is there all the time. */
+
+/* The colour of an element's bar now. Not inherited: a code block's bar does
+   not show with its pane's, and a fade computes no style of what is inside. */
+@property --scrollbar-now {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+:where(:hover, [data-scrolling]) {
+  --scrollbar-now: var(--scrollbar);
+}
+
+/* What is most looked at fades; any other bar is there or not. */
+.pane,
+.sidebar-body,
+.kushi-code-scroll {
+  transition: --scrollbar-now var(--duration-bar-out);
+
+  &:hover,
+  &[data-scrolling] {
+    transition-duration: var(--duration-reveal);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* With high contrast colours the system's own are the ones to see. */
+@media (forced-colors: none) {
+  /* No pointer to be over anything: the browser's thin bar, all the time. */
+  :where(:root[data-touch], :root[data-touch] *) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar) transparent;
+  }
+
+  /* Drawn here, as the browser's thin one has arrows on Windows. */
+  :where(:root:not([data-touch]), :root:not([data-touch]) *) {
+    &::-webkit-scrollbar {
+      inline-size: 12px;
+      block-size: 10px;
+    }
+
+    &::-webkit-scrollbar-track,
+    &::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+
+    /* 6px to see, in the middle of more to press. */
+    &::-webkit-scrollbar-thumb {
+      --scrollbar-now: inherit;
+      min-block-size: 32px;
+      min-inline-size: 32px;
+      border: 2px solid transparent;
+      /* As far from the end as what is pressed for a pane's or the sidebar's width reaches. */
+      border-inline-end-width: 4px;
+      /* The borders and 3px, which leaves the bar round ends. */
+      border-radius: 5px 7px 7px 5px / 5px;
+      background: var(--scrollbar-now) padding-box;
+    }
+
+    &::-webkit-scrollbar-thumb:horizontal {
+      border-inline-end-width: 2px;
+      border-radius: 5px;
+    }
+
+    &::-webkit-scrollbar-thumb:hover,
+    &::-webkit-scrollbar-thumb:active {
+      background-color: var(--ink-dim);
+    }
+  }
+
+  /* Under the top bar, which does not scroll. */
+  .pane::-webkit-scrollbar-track {
+    margin-block: calc(var(--bar-height) + 2px) 2px; /* allow-px: as the thumb's border */
+  }
+
+  /* Clear of the box's round corners. */
+  .kushi-code-scroll::-webkit-scrollbar-track {
+    margin-inline: var(--radius-md);
+  }
+
+  /* Firefox, whose thin one has no arrows. */
+  @supports not selector(::-webkit-scrollbar) {
+    :where(:root:not([data-touch]), :root:not([data-touch]) *) {
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-now) transparent;
+    }
+  }
+}

@@ -17,7 +17,7 @@ import { FolderNotice } from "./folder-notice.tsx";
 import type { FolderState } from "./linked-folders.ts";
 import { focusNewSubtask, SubtaskList } from "./subtask-list.tsx";
 import { TaskCheck } from "./task-check.tsx";
-import { TaskDate, TaskDay } from "./task-date.tsx";
+import { isOverdueOn, TaskDate, TaskDay } from "./task-date.tsx";
 import { TaskDescription, type TaskDescriptionHandle } from "./task-description.tsx";
 import { rowIdOf, type TaskPlace } from "./task-focus.ts";
 import { TaskMenu } from "./task-menu.tsx";
@@ -56,6 +56,8 @@ export type TaskListProps = {
   readonly today: Day;
   /** The one day the list is of, when it is: a task on it need not say so. */
   readonly listDay?: Day;
+  /** Whether a task on that day says that it is overdue. */
+  readonly saysOverdue?: boolean;
   /** Absent while tasks cannot be changed. */
   readonly onSetStatus: SetStatus | undefined;
   readonly onDelete: (task: Task, within?: string) => void;
@@ -104,11 +106,12 @@ export const TaskRow = (props: TaskRowProps) => {
   if (phone) {
     // Not 今天 again, under the group's name, nor a daily note's own day. Subtasks under theirs say it.
     const known = props.listDay ?? (within === undefined ? today : undefined);
+    const overdueHere = props.saysOverdue === true && isOverdueOn(task, props.listDay, today);
     const day =
       props.insteadOfDate ??
-      (task.day !== null && task.day !== known && (
+      (task.day !== null && (task.day !== known || overdueHere) && (
         <span className="task-date">
-          <TaskDay task={task} today={today} />
+          <TaskDay task={task} today={today} overdueHere={overdueHere} />
         </span>
       ));
     return (
@@ -309,6 +312,7 @@ const WideRow = (props: TaskRowProps) => {
           rowId={rowId}
           today={today}
           listDay={props.listDay}
+          saysOverdue={props.saysOverdue}
           beforeChange={() => editing.finishFor(task, within)}
         />
       )}

@@ -568,7 +568,7 @@
   }
 }
 
-:is(.day-nav-button, .day-nav-today) {
+:is(.day-nav-button, .day-nav-today, .week-now) {
   display: grid;
   place-items: center;
   box-sizing: border-box;
@@ -606,7 +606,7 @@
   }
 }
 
-.day-nav-today {
+:is(.day-nav-today, .week-now) {
   padding-inline: var(--space-2);
 }
 

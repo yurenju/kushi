@@ -81,6 +81,8 @@ export const commands = {
   },
   // The sidebar's 任務: opens the task page.
   tasks: {},
+  // The same page, as 一週.
+  week: {},
   // Of the open vault, or the app. The vault menu (筆記庫選單) has 活動紀錄 to 設定,
   // in this order; the rest are on the settings page too.
   offlineAccess: {},

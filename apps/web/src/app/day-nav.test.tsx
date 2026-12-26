@@ -234,24 +234,24 @@ describe("the day before, the day after and today", () => {
 });
 
 describe("the calendar", () => {
-  test("opens at the month being looked at, weeks from Monday, and says what each day is", async () => {
+  test("opens at the month being looked at, weeks from Sunday, and says what each day is", async () => {
     await openAppOn(
       diary({ "日記/2026/2026-11/2026-11-30.md": "", "日記本/2026-12-21.md": "" }),
       "/n/日記/2026-12-22.md",
     );
     await openCalendar();
     expect(month()).toBe("2026 年 12 月");
-    expect(textsOf(".calendar th")).toEqual(["一", "二", "三", "四", "五", "六", "日"]);
+    expect(textsOf(".calendar th")).toEqual(["日", "一", "二", "三", "四", "五", "六"]);
     const days = daysThat("");
-    expect([days[0], days.at(-1), days.length]).toEqual(["2026-11-30", "2027-01-03", 35]);
+    expect([days[0], days.at(-1), days.length]).toEqual(["2026-11-29", "2027-01-02", 35]);
     expect(daysThat("[data-has-note]")).toEqual(["2026-11-30", "2026-12-22"]);
     expect(daysThat("[aria-current=date]")).toEqual(["2026-12-23"]);
     expect(daysThat("[data-shown]")).toEqual(["2026-12-22"]);
     expect(daysThat("[data-outside]")).toEqual([
+      "2026-11-29",
       "2026-11-30",
       "2027-01-01",
       "2027-01-02",
-      "2027-01-03",
     ]);
     await expect
       .element(dayIn("2026 年 12 月 22 日"))
@@ -342,10 +342,10 @@ describe("the calendar", () => {
       ["ArrowRight", "2027-01-01"],
       ["ArrowUp", "2026-12-25"],
       ["ArrowLeft", "2026-12-24"],
-      ["Home", "2026-12-21"],
-      ["End", "2026-12-27"],
-      ["PageUp", "2026-11-27"],
-      ["PageDown", "2026-12-27"],
+      ["Home", "2026-12-20"],
+      ["End", "2026-12-26"],
+      ["PageUp", "2026-11-26"],
+      ["PageDown", "2026-12-26"],
     ]) {
       await userEvent.keyboard(`{${key}}`);
       expect(dayWithFocus()).toBe(day);
@@ -353,7 +353,7 @@ describe("the calendar", () => {
     }
     expect(month()).toBe("2026 年 12 月");
     await userEvent.keyboard("{Enter}");
-    await expect.poll(() => addressOf(router)).toBe("/day/2026-12-27");
+    await expect.poll(() => addressOf(router)).toBe("/day/2026-12-26");
     await expect.element(calendar()).not.toBeInTheDocument();
     await expect.element(calendarButton()).toHaveFocus();
   });

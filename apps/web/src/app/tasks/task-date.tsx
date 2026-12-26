@@ -5,19 +5,29 @@ import { DayButton } from "./day-choice.tsx";
 import { besideRow, focusOnTasks } from "./task-focus.ts";
 import { useTasks, useTaskStore } from "./task-store.ts";
 import { dayLabel } from "../days/day-text.ts";
+import { daysMessages } from "../days/days.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { tasksMessages } from "./tasks.messages.ts";
 
 const buttonIdOf = (rowId: string): string => `${rowId}-date`;
 
+/** Whether `task` is planned for `day`, gone by, and still to do. */
+export const isOverdueOn = (task: Task, day: Day | undefined, today: Day): boolean =>
+  task.day !== null && task.day === day && task.status === "open" && day < today;
+
 /** The day a task is on, as `dayLabel` says it; nothing for a task on no day. */
-export const TaskDay = (props: { readonly task: Task; readonly today: Day }) => {
+export const TaskDay = (props: {
+  readonly task: Task;
+  readonly today: Day;
+  /** Whether its day is over the list, which has only to say that it is overdue. */
+  readonly overdueHere?: boolean;
+}) => {
   const { today } = props;
   const { day, status } = props.task;
   if (day === null) return null;
   return (
     <time dateTime={day} data-overdue={status === "open" && day < today}>
-      {dayLabel(day, today, status)}
+      {props.overdueHere === true ? t(daysMessages.overdueThere) : dayLabel(day, today, status)}
     </time>
   );
 };
@@ -34,6 +44,8 @@ export const TaskDate = (props: {
   readonly rowId: string;
   readonly today: Day;
   readonly listDay?: Day | undefined;
+  /** As in `TaskListProps`. */
+  readonly saysOverdue?: boolean | undefined;
   /** What is to be done first as another day is chosen; the day stays when it gives false. */
   readonly beforeChange: () => boolean;
 }) => {
@@ -41,14 +53,16 @@ export const TaskDate = (props: {
   const { day, status } = task;
   const store = useTaskStore();
   const { off } = useTasks();
-  const time = day !== null && <TaskDay task={task} today={today} />;
+  const overdueHere = props.saysOverdue === true && isOverdueOn(task, props.listDay, today);
+  const isKnown = day === props.listDay && !overdueHere;
+  const time = day !== null && <TaskDay task={task} today={today} overdueHere={overdueHere} />;
   if (status !== "open" || off !== undefined) {
-    return time && day !== props.listDay && <span className="task-date">{time}</span>;
+    return time && !isKnown && <span className="task-date">{time}</span>;
   }
   return (
     <DayButton
       id={buttonIdOf(rowId)}
-      className={day === props.listDay ? "task-date task-date-known" : "task-date"}
+      className={isKnown ? "task-date task-date-known" : "task-date"}
       label={
         day === null
           ? t(tasksMessages.setDateOf, { title: taskName(task) })

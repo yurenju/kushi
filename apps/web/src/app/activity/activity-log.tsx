@@ -71,7 +71,11 @@ export const ActivityLog = (props: {
         <p>{t(activityMessages.intro, { vault: props.vaultName })}</p>
         {props.lastSynced !== undefined && <LastSynced at={props.lastSynced} clock={props.clock} />}
       </header>
-      <div className="activity-filter" role="group" aria-label={t(activityMessages.filter)}>
+      <div
+        className="joined-buttons activity-filter"
+        role="group"
+        aria-label={t(activityMessages.filter)}
+      >
         <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>
           {t(activityMessages.all)}
         </button>

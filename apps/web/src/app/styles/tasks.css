@@ -7,8 +7,8 @@
   font: var(--ui-body);
   color: var(--ink);
 
-  & > h1 {
-    margin: 0 0 var(--space-5);
+  & h1 {
+    margin: 0;
     font: var(--note-name);
   }
 
@@ -17,7 +17,7 @@
     padding: 0 0 calc(var(--new-note-size) + 2 * var(--space-5) + var(--safe-bottom));
 
     /* The top bar has it; the page still opens with the focus on it. */
-    & > h1 {
+    & h1 {
       position: absolute;
       /* allow-px: the smallest box that is still read out. */
       inline-size: 1px;
@@ -30,6 +30,21 @@
     & > .tasks-off {
       padding: var(--space-4) var(--space-4) 0;
     }
+  }
+}
+
+/* The name of the page, and how it shows the tasks. */
+.task-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-block-end: var(--space-5);
+
+  @media screen and (width < 720px) {
+    justify-content: center;
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
   }
 }
 
@@ -416,7 +431,8 @@
   box-shadow: inset 0 0 0 1px var(--line-strong);
 
   /* The description is there itself. */
-  & > :is(.task-title, .task-titled > .task-title) > .task-description-mark {
+  & > .task-title > .task-description-mark,
+  & > .task-titled > .task-title > .task-description-mark {
     display: none;
   }
 
@@ -483,24 +499,16 @@
 }
 
 /* Its own title alone: an open row has those of its subtasks in it. */
-.task-row[data-task-state="done"]
-  > :is(
-    .task-title,
-    .task-titled > .task-title,
-    .task-open > .task-title,
-    .task-open > .task-titled > .task-title
-  ) {
+.task-row[data-task-state="done"] > .task-title,
+.task-row[data-task-state="done"] > :is(.task-titled, .task-open) > .task-title,
+.task-row[data-task-state="done"] > .task-open > .task-titled > .task-title {
   color: var(--ink-meta);
   text-decoration: line-through currentColor;
 }
 
-.task-row[data-task-state="cancelled"]
-  > :is(
-    .task-title,
-    .task-titled > .task-title,
-    .task-open > .task-title,
-    .task-open > .task-titled > .task-title
-  ) {
+.task-row[data-task-state="cancelled"] > .task-title,
+.task-row[data-task-state="cancelled"] > :is(.task-titled, .task-open) > .task-title,
+.task-row[data-task-state="cancelled"] > .task-open > .task-titled > .task-title {
   color: var(--ink-faint);
   text-decoration: line-through currentColor;
 }

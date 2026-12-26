@@ -6,6 +6,7 @@ import {
   monthAndDay,
   monthName,
   quickDayName,
+  weekdayAndDate,
   weekdayName,
 } from "./day-text.ts";
 
@@ -53,15 +54,27 @@ test("a day in full, its month, its day of the week, and the short form in a men
     dateInFull(TODAY),
     monthName("2026-12"),
     weekdayName(TODAY),
+    weekdayAndDate(TODAY, TODAY),
+    weekdayAndDate("2028-01-02", TODAY),
     monthAndDay("2027-01-04"),
     quickDayName("nextMonday"),
   ];
-  expect(written()).toEqual(["2026 年 12 月 23 日 週三", "2026 年 12 月", "週三", "1/4", "下週一"]);
+  expect(written()).toEqual([
+    "2026 年 12 月 23 日 週三",
+    "2026 年 12 月",
+    "週三",
+    "週三 12/23",
+    "週日 2028/1/2",
+    "1/4",
+    "下週一",
+  ]);
   await showIn("en");
   expect(written()).toEqual([
     "Wednesday, December 23, 2026",
     "December 2026",
     "Wednesday",
+    "Wed, Dec 23",
+    "Sun, Jan 2, 2028",
     "Jan 4",
     "Next Monday",
   ]);
@@ -70,6 +83,8 @@ test("a day in full, its month, its day of the week, and the short form in a men
     "2026年12月23日水曜日",
     "2026年12月",
     "水曜日",
+    "12月23日(水)",
+    "2028年1月2日(日)",
     "1月4日",
     "次の月曜日",
   ]);

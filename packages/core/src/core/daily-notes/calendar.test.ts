@@ -3,12 +3,12 @@ import { notePath } from "../vault/vault-contract.ts";
 import { monthAway, monthOf, monthWeeks } from "./calendar.ts";
 import { daysWithNotes } from "./daily-notes.ts";
 
-describe("the weeks of a month, each from Monday to Sunday", () => {
+describe("the weeks of a month, each from Sunday to Saturday", () => {
   test.each([
-    ["one that begins on a Monday", "2027-02", 4, "2027-02-01", "2027-02-28"],
-    ["one that begins on a Sunday", "2026-11", 6, "2026-10-26", "2026-12-06"],
-    ["February of a leap year", "2028-02", 5, "2028-01-31", "2028-03-05"],
-    ["the last of a year", "2026-12", 5, "2026-11-30", "2027-01-03"],
+    ["one that begins on a Sunday", "2026-02", 4, "2026-02-01", "2026-02-28"],
+    ["one that begins on a Saturday", "2026-08", 6, "2026-07-26", "2026-09-05"],
+    ["February of a leap year", "2028-02", 5, "2028-01-30", "2028-03-04"],
+    ["the last of a year", "2026-12", 5, "2026-11-29", "2027-01-02"],
   ])("%s, %s: %i weeks, %s to %s", (_, month, count, first, last) => {
     const weeks = monthWeeks(month);
     expect(weeks.map((week) => week.length)).toEqual(Array.from({ length: count }, () => 7));
@@ -25,7 +25,8 @@ describe("the weeks of a month, each from Monday to Sunday", () => {
   });
 
   test("before the first year and after the last there is no day", () => {
-    expect(monthWeeks("0000-01")[0]?.slice(0, 6)).toEqual([
+    expect(monthWeeks("0000-01")[0]?.slice(0, 7)).toEqual([
+      undefined,
       undefined,
       undefined,
       undefined,
@@ -33,7 +34,7 @@ describe("the weeks of a month, each from Monday to Sunday", () => {
       undefined,
       "0000-01-01",
     ]);
-    expect(monthWeeks("9999-12").at(-1)?.slice(4)).toEqual(["9999-12-31", undefined, undefined]);
+    expect(monthWeeks("9999-12").at(-1)?.slice(5)).toEqual(["9999-12-31", undefined]);
   });
 });
 

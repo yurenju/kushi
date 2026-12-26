@@ -1,6 +1,7 @@
 export {
   type Day,
   dayAway,
+  daysOfWeek,
   dayToSay,
   isDay,
   isYearAway,
@@ -9,9 +10,18 @@ export {
   nextMidnight,
   type QuickDay,
   quickDays,
+  sinceSunday,
+  weekStart,
 } from "./days.ts";
 export { findTasks, type TaskQuery } from "./finding.ts";
-export { groupTasks, openCount, statusSince, type TaskGroups, tasksOn } from "./grouping.ts";
+export {
+  groupTasks,
+  openCount,
+  statusSince,
+  type TaskGroups,
+  tasksInWeek,
+  tasksOn,
+} from "./grouping.ts";
 export {
   descriptionWithin,
   folderNameFor,

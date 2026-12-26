@@ -92,6 +92,21 @@ const wasDoneOn = (task: Task, day: Day): boolean => {
 };
 
 /**
+ * The tasks of `day` in 一週, whatever their status, in the order they were
+ * made: those planned for it, the overdue ones too, and those planned for no
+ * day that were done on it. So each is on one day at most.
+ */
+export const tasksInWeek = (file: TasksFile, day: Day): readonly Task[] =>
+  file.tasks
+    .filter(
+      (task) =>
+        !task.deleted &&
+        (task.day === day ||
+          (task.day === null && task.status === "done" && localDay(statusSince(task)) === day)),
+    )
+    .toSorted((a, b) => madeAt(a) - madeAt(b));
+
+/**
  * The tasks of `day` for its daily note (每日筆記), whatever their status:
  * those planned for it, and those done on it wherever they were planned, one
  * cancelled since staying where it was. On

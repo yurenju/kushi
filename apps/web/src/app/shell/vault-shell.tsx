@@ -38,7 +38,9 @@ import { VersionView } from "../update/version-view.tsx";
 import { DropImport } from "../vault/drop-import.tsx";
 import { useExpandedFolders } from "../vault/expanded-folders.ts";
 import { FileTree, type FileTreeHandle } from "../vault/file-tree.tsx";
-import { fileOf, useOpening, usePaneLayout, usePanes } from "../panes/panes.tsx";
+import { taskPageWith } from "../panes/task-page-item.ts";
+import { rememberTaskView } from "../tasks/task-view.ts";
+import { fileOf, isOnTaskPage, useOpening, usePaneLayout, usePanes } from "../panes/panes.tsx";
 import { HiddenPanes, PaneView } from "../panes/pane-view.tsx";
 import { PanesArea } from "../panes/panes-area.tsx";
 import { panesMessages } from "../panes/panes.messages.ts";
@@ -346,7 +348,13 @@ export const VaultShell = (props: {
     // While tasks cannot be changed too: it says why.
     newTask: () => setAddingTask(true),
     today: () => leavePage(openToday),
-    tasks: () => opening.open({ kind: "tasks" }),
+    tasks: () => {
+      if (!isOnTaskPage(panes.now())) opening.open({ kind: "tasks" });
+    },
+    week: () => {
+      rememberTaskView("week");
+      opening.open(taskPageWith({ view: "week" }));
+    },
     commandPalette: () => setSwitching({ mode: "commands" }),
     print: () => window.print(),
     ...(remote === undefined ? {} : { offlineAccess: () => setSettingOfflineAccess(true) }),

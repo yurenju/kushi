@@ -1255,12 +1255,15 @@ export const describeProtocolContract = (open: OpenServerVault, hooks: ProtocolH
       ).toEqual(["a.md"]);
     });
 
-    test("what looks like a link in it is left alone when the file it names moves", async () => {
+    test("that cannot be read is left alone, and said to be, when a file it seems to link to moves", async () => {
       const server = await open({ files: { [taskStorePath]: "看 [[行李]]", "行李.md": "" } });
       const moved = await server.move(notePath("行李.md"), notePath("清單.md"), {
         links: "rewrite",
       });
-      expect(unwrap(moved)).toEqual({ rewritten: [] });
+      expect(unwrap(moved)).toEqual({
+        rewritten: [],
+        descriptions: { rewritten: 0, left: true },
+      });
       expect(await textAt(server, taskStorePath)).toBe("看 [[行李]]");
     });
 
@@ -1871,6 +1874,155 @@ export const describeProtocolContract = (open: OpenServerVault, hooks: ProtocolH
         }
       },
     );
+
+    /** A tasks file with a task of each description, whose ID and title are its place. */
+    const describedAs = (...descriptions: readonly string[]) =>
+      JSON.stringify({
+        version: 1,
+        tasks: descriptions.map((description, index) => ({
+          id: `d-${index}`,
+          changes: [change("made", { title: `d-${index}`, description })],
+        })),
+      });
+    const descriptionsOf = async (server: ServerVault) => {
+      const file = unwrap(parseTasksFile(await textAt(server, taskStorePath)));
+      return file.tasks.map(({ description }) => description);
+    };
+
+    test("the links in tasks' descriptions follow a file moved, from the vault's top level, one change each", async () => {
+      const server = await open({
+        files: {
+          "想法.md": "",
+          "日記/想法.md": "",
+          "a.md": "[[想法]]",
+          [taskStorePath]: describedAs(
+            "[[想法#起頭|那篇]] [x](./想法.md)",
+            "[[日記/想法]] `[[想法]]`",
+            "",
+          ),
+        },
+      });
+      const { cursor } = unwrap(await server.list());
+
+      const moved = unwrap(await server.move(notePath("想法.md"), notePath("舊/靈感.md"), rewrite));
+
+      expect(moved.rewritten.map(({ path }) => path)).toEqual(["a.md"]);
+      expect(moved.descriptions).toEqual({ rewritten: 1, left: false });
+      expect(await descriptionsOf(server)).toEqual([
+        "[[靈感#起頭|那篇]] [x](./舊/靈感.md)",
+        "[[日記/想法]] `[[想法]]`",
+        "",
+      ]);
+      const file = unwrap(parseTasksFile(await textAt(server, taskStorePath)));
+      expect(file.tasks.map(({ changes }) => changes.length)).toEqual([2, 1, 1]);
+      const { changes } = unwrap(await server.changesSince(cursor));
+      expect(
+        changes.map((each) => ("reason" in each ? [each.path, each.reason] : each.type)),
+      ).toEqual(["create", "moveFile", ["a.md", "renameLinks"], [taskStorePath, "edit"]]);
+    });
+
+    test("the links in the text cards of a canvas follow, from where the canvas is, the rest as it was", async () => {
+      const board = (...cards: readonly string[]) =>
+        `{"nodes":[${cards.map((text) => `{"type":"text","text":"${text}","x":1.0}`).join(", ")}]}\n`;
+      const other = board("[[別的]]", "`[[想法]]`");
+      const server = await open({
+        files: {
+          "想法.md": "",
+          "別的.md": "",
+          "圖/一.canvas": board("看 [[想法|那篇]]", "![[想法]] [x](../想法.md#標題)"),
+          "圖/二.canvas": other,
+        },
+      });
+      const moved = unwrap(await server.move(notePath("想法.md"), notePath("深/靈感.md"), rewrite));
+      expect(moved.rewritten.map(({ path }) => path)).toEqual(["圖/一.canvas"]);
+      expect(await textAt(server, "圖/一.canvas")).toBe(
+        board("看 [[靈感|那篇]]", "![[靈感]] [x](../深/靈感.md#標題)"),
+      );
+      expect(await textAt(server, "圖/二.canvas")).toBe(other);
+
+      const itself = await server.move(notePath("圖/一.canvas"), notePath("一.canvas"), rewrite);
+      expect(unwrap(itself).rewritten.map(({ path }) => path)).toEqual(["一.canvas"]);
+      expect(await textAt(server, "一.canvas")).toBe(
+        board("看 [[靈感|那篇]]", "![[靈感]] [x](./深/靈感.md#標題)"),
+      );
+    });
+
+    test("a folder moved takes along a task's link to it and the links in its description, as one change", async () => {
+      const both = JSON.stringify({
+        version: 1,
+        tasks: [
+          {
+            id: "t",
+            changes: [change("made", { title: "菜", folder: "菜", description: "[[菜/苗]]" })],
+          },
+        ],
+      });
+      const server = await open({ files: { "菜/苗.md": "", "苗.md": "", [taskStorePath]: both } });
+      const moved = unwrap(await server.move(notePath("菜"), notePath("舊/菜"), rewrite));
+      expect(moved.descriptions).toEqual({ rewritten: 1, left: false });
+      const file = unwrap(parseTasksFile(await textAt(server, taskStorePath)));
+      expect(file.tasks[0]?.changes.slice(1)).toMatchObject([
+        { set: { folder: "舊/菜", description: "[[舊/菜/苗]]" } },
+      ]);
+    });
+
+    test("with no link in a description to change, the tasks are not written, nor told of", async () => {
+      const tasks = describedAs("[[別的]] 想法");
+      const server = await open({
+        files: { "想法.md": "", "別的.md": "", [taskStorePath]: tasks },
+      });
+      expect(unwrap(await server.move(notePath("想法.md"), notePath("b.md"), rewrite))).toEqual({
+        rewritten: [],
+      });
+      expect(await textAt(server, taskStorePath)).toBe(tasks);
+    });
+
+    const newer = (text: string) => text.replace('"version":1', '"version":99');
+    test.each([
+      ["not JSON", '{"description":"[[\\u60f3法|那篇]]",', true],
+      ["not JSON, with a link escaped", '{"description":"[x](%E6%83%B3%E6%B3%95.md)",', true],
+      ["not JSON, with no such link", '{"description":"想法 [[別的]]",', false],
+      ["not UTF-8", new Uint8Array([0x7b, 0xff]), true],
+      ["of a newer Kushi", newer(describedAs("[[想法]]")), true],
+      ["of a newer Kushi, with no such link", newer(describedAs("[[別的]]")), false],
+      [
+        "over the limit once followed",
+        describedAs(`[[想法]]${"a".repeat(limits.note - 300)}`),
+        true,
+      ],
+    ])("a tasks file %s stays as it is, and the move says so", async (name, tasks, left) => {
+      const server = await open({
+        files: { "想法.md": "", "別的.md": "", [taskStorePath]: tasks },
+      });
+      const long = name.startsWith("over") ? "長".repeat(100) : "靈感";
+      const moved = unwrap(await server.move(notePath("想法.md"), notePath(`${long}.md`), rewrite));
+      expect(moved.descriptions).toEqual(left ? { rewritten: 0, left: true } : undefined);
+      expect(unwrap(await server.read(taskStorePath)).content).toEqual(
+        typeof tasks === "string" ? bytes(tasks) : tasks,
+      );
+    });
+
+    test("a link to a folder follows also where the descriptions would be over the limit", async () => {
+      const tasks = JSON.stringify({
+        version: 1,
+        tasks: [
+          { id: "f", changes: [change("made", { title: "f", folder: "菜" })] },
+          {
+            id: "d",
+            changes: [
+              change("made", {
+                title: "d",
+                description: `[[菜/苗]]${"a".repeat(limits.note * 0.4)}`,
+              }),
+            ],
+          },
+        ],
+      });
+      const server = await open({ files: { "菜/苗.md": "", "苗.md": "", [taskStorePath]: tasks } });
+      const moved = unwrap(await server.move(notePath("菜"), notePath("舊"), rewrite));
+      expect(moved.descriptions).toEqual({ rewritten: 0, left: true });
+      expect(await linksOf(server)).toMatchObject([followed("舊"), { made: [] }]);
+    });
 
     test("a move refused changes neither", async () => {
       const server = await open({

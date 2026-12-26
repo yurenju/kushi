@@ -173,6 +173,23 @@
     "from": "These links weren’t updated. Notes: {notes}, canvases: {canvases}:",
     "text": "次のノート {notes} 件とキャンバス {canvases} 件のリンクは更新できませんでした："
   },
+  "tasksUpdated": {
+    "from": {
+      "one": "Updated the links in the description of {count} task.",
+      "other": "Updated the links in the descriptions of {count} tasks."
+    },
+    "text": {
+      "other": "{count} 件のタスクの説明にあるリンクを更新しました。"
+    }
+  },
+  "tasksLeft": {
+    "from": "The tasks file can’t be changed, so links in task descriptions weren’t updated.",
+    "text": "タスクのファイルを変更できないため、タスクの説明にあるリンクは更新していません。"
+  },
+  "andTasks": {
+    "from": "{first} {second}",
+    "text": "{first}{second}"
+  },
   "someLeft": {
     "from": "{updated} {left}",
     "text": "{updated}{left}"

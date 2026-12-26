@@ -166,6 +166,24 @@ export const movingMessages = defineMessages("moving", {
       "Notice, over a list of the {notes} notes and {canvases} canvases whose links to it could not be rewritten",
     en: "These links weren’t updated. Notes: {notes}, canvases: {canvases}:",
   },
+  tasksUpdated: {
+    about:
+      "Notice once it is moved, alone or after notesUpdated: how many tasks had links to it rewritten in their descriptions",
+    en: {
+      one: "Updated the links in the description of {count} task.",
+      other: "Updated the links in the descriptions of {count} tasks.",
+    },
+  },
+  tasksLeft: {
+    about:
+      "Notice once it is moved, alone or after notesUpdated: the file the tasks are in is unreadable or from a newer Kushi",
+    en: "The tasks file can’t be changed, so links in task descriptions weren’t updated.",
+  },
+  andTasks: {
+    about:
+      "Two sentences in one notice, {first} then {second}: one says what was updated in tasks (tasksUpdated), or was not, the other the same of notes and canvases (notesUpdated, someLeft)",
+    en: "{first} {second}",
+  },
   someLeft: {
     about:
       "Two sentences in one notice: {updated} says what was updated (someNotesUpdated), {left} what was not (notesLeft)",

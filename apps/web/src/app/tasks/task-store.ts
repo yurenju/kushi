@@ -6,12 +6,13 @@ import {
   cleanTitle,
   type Day,
   emptyTasksFile,
-  followFolders,
   NewerTasksFile,
   parseTasksFile,
   reapplyTasks,
+  redescribed,
   type Task,
   type TaskEdit,
+  tasksAfterMove,
   taskStorePath,
   type TaskStatus,
   type TasksFile,
@@ -25,8 +26,13 @@ import {
   sameVersion,
   type Vault,
 } from "@kushi/core/core/vault/index.ts";
+import { descriptionAfterMove, type MovePlan } from "@kushi/core/editor/core/index.ts";
 import { match, panic } from "@kushi/core/lib/result/index.ts";
-import { conflictCopyPath } from "@kushi/core/sync/index.ts";
+import {
+  conflictCopyPath,
+  type DescriptionsMoved,
+  leavesDescriptions,
+} from "@kushi/core/sync/index.ts";
 import type { Notices } from "../notice/notices.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { commonMessages } from "../common.messages.ts";
@@ -92,12 +98,29 @@ export type TaskStore = {
   /** `change` for each, together: what one action does to several tasks is shown, and written, at once. */
   readonly changeAll: (edits: readonly EditOf[]) => boolean;
   /**
-   * Kushi itself moved or renamed these folders: the tasks linked to one, or
-   * to one inside, are linked to where it is now. Only for a move this app made
-   * file by file: a Kushi server changes the tasks as it moves. Resolves once
-   * that is written; a tasks file that cannot be changed stays as it is.
+   * This app made the move `plan`, file by file, of `folders` among others:
+   * the tasks linked to one, or to one inside, are linked to where it is
+   * now, and the links in descriptions (說明) point to the files they pointed
+   * to. Resolves once that is written, to what became of the descriptions,
+   * undefined when none had a link to change; a tasks file that cannot be
+   * changed stays as it is.
    */
-  readonly moved: (folders: Moved) => Promise<void>;
+  readonly moved: (plan: MovePlan, folders: Moved) => Promise<DescriptionsMoved | undefined>;
+  /**
+   * A Kushi server is about to make a move, and changes the tasks as it does.
+   * Returns a function to call once it has, with the move: it reads them
+   * again, and makes the same changes to the links of descriptions written
+   * here meanwhile.
+   */
+  readonly beforeServerMove: () => (plan: MovePlan) => Promise<void>;
+  /** The move `plan` was made elsewhere, the tasks with it: the links of descriptions written here and not saved yet follow. */
+  readonly movedElsewhere: (plan: MovePlan) => void;
+  /**
+   * Calls `listener` with each move, at the moment the descriptions here
+   * follow it, for what is half typed to do the same. Returns a function that
+   * unsubscribes.
+   */
+  readonly onMoved: (listener: (plan: MovePlan) => void) => () => void;
   /** What is half typed as the title of a new subtask, by the task it would be under: kept only while the vault is open. */
   readonly newSubtasks: Map<string, string>;
   /** The IDs of the tasks being linked to a folder (`useLinkFolder`): not to be edited, as their descriptions are on the move. */
@@ -141,6 +164,10 @@ const readFile = async (vault: Vault): Promise<FileRead> =>
       }),
   });
 
+/** The descriptions of the tasks in `file`, by ID. */
+const descriptionsOf = (file: TasksFile): ReadonlyMap<string, string> =>
+  new Map(file.tasks.map(({ id, description }) => [id, description]));
+
 export const createTaskStore = (options: {
   readonly vault: Vault;
   readonly clock: Clock;
@@ -158,9 +185,20 @@ export const createTaskStore = (options: {
   /** The tasks with changes not written yet, as this device has them. */
   const unsaved = new Map<string, Task>();
   let saving: Promise<boolean> | undefined;
+  /** The descriptions of the tasks as the file last had them, read or written, by ID. */
+  let inFile: ReadonlyMap<string, string> = new Map();
+  /**
+   * The description last given to each task here, by ID, and the one the file
+   * had before; `replacedBy`, what a server's move made of that one meanwhile.
+   */
+  const writtenHere = new Map<
+    string,
+    { readonly before: string; readonly description: string; readonly replacedBy?: string }
+  >();
   /** The tasks as last shown while they could be changed, those changes in them. */
   let mine: TasksFile = emptyTasksFile;
   const listeners = new Set<() => void>();
+  const moveListeners = new Set<(plan: MovePlan) => void>();
 
   const show = (next: Partial<TasksShown> & Pick<TasksShown, "file">) => {
     shown = { ...shown, ...next };
@@ -170,15 +208,37 @@ export const createTaskStore = (options: {
   /** Whether changes may be made: they may wait for the first read, for nothing else. */
   const changeable = () => shown.off === undefined || shown.off._tag === "NotRead";
 
+  /**
+   * What was written here counts over what the server's move made of the
+   * description before it, whichever clock is ahead: the move changes no words.
+   */
+  const putBackReplaced = () => {
+    const replaced = [...writtenHere].filter(([, { replacedBy }]) => replacedBy !== undefined);
+    if (replaced.length === 0) return;
+    // Read again, the file has that move: from here on another change like it is someone's own.
+    for (const [id, { before, description }] of replaced) {
+      writtenHere.set(id, { before, description });
+    }
+    const now = descriptionsOf(shown.file);
+    changeAll(
+      replaced.flatMap(([id, { description, replacedBy }]) =>
+        now.get(id) === replacedBy ? [{ id, edit: { description } }] : [],
+      ),
+    );
+  };
+
   /** Goes on from what was read, with the changes not written yet put into it. */
   const take = (read: FileRead) => {
     switch (read._tag) {
       case "Read":
         base = read.version;
+        inFile = descriptionsOf(read.file);
         show({ file: reapplyTasks(read.file, [...unsaved.values()]), off: undefined });
+        putBackReplaced();
         return;
       case "NoFile":
         base = undefined;
+        inFile = new Map();
         // Gone while changes wait: all that is known here goes into the new file, not only those.
         show({
           file: reapplyTasks(unsaved.size > 0 && changeable() ? shown.file : emptyTasksFile, [
@@ -289,9 +349,11 @@ export const createTaskStore = (options: {
     for (let attempt = 0; attempt < SAVE_ATTEMPTS && shown.off === undefined; attempt += 1) {
       if (unsaved.size === 0) return true;
       const written = new Map(unsaved);
-      const outcome = await writeFile(writeTasksFile(shown.file));
+      const { file } = shown;
+      const outcome = await writeFile(writeTasksFile(file));
       if (outcome === "failed") return false;
       if (outcome === "written") {
+        inFile = descriptionsOf(file);
         // A task changed again during the write still has something to write.
         for (const [id, task] of written) if (unsaved.get(id) === task) unsaved.delete(id);
         return true;
@@ -346,10 +408,22 @@ export const createTaskStore = (options: {
     const before = new Set(shown.file.tasks);
     const wanted = new Set(ids);
     const changedHere = new Map(shown.changedHere);
+    const were = descriptionsOf(shown.file);
     for (const task of file.tasks) {
       if (!wanted.has(task.id) || before.has(task)) continue;
       unsaved.set(task.id, task);
       changedHere.set(task.id, task);
+      const { id, description } = task;
+      if (description !== were.get(id)) {
+        const { replacedBy } = writtenHere.get(id) ?? {};
+        const stored = inFile.get(id) ?? "";
+        writtenHere.set(id, {
+          before: stored,
+          description,
+          // Until the file is read again with it.
+          ...(replacedBy === undefined || stored === replacedBy ? {} : { replacedBy }),
+        });
+      }
     }
     show({ file, changedHere });
     autosave.changed();
@@ -369,6 +443,42 @@ export const createTaskStore = (options: {
     return true;
   };
 
+  const tellOfMove = (plan: MovePlan) => {
+    for (const listener of moveListeners) listener(plan);
+  };
+
+  /**
+   * Has the descriptions written here follow `plan`, a move the server made,
+   * as long as `isOurs` tells that it had not seen them; also one that the
+   * server's own change of what was there before has taken the place of.
+   */
+  const followWritten = (plan: MovePlan, isOurs: (id: string) => boolean) => {
+    tellOfMove(plan);
+    const now = descriptionsOf(shown.file);
+    const edits = [...writtenHere].flatMap(([id, { before, description }]) => {
+      const current = now.get(id);
+      const beforeNow = descriptionAfterMove(plan, before);
+      const isReplaced = current === beforeNow && beforeNow !== before;
+      if (!isReplaced && !(current === description && isOurs(id))) return [];
+      const after = descriptionAfterMove(plan, description);
+      writtenHere.set(id, {
+        before,
+        description: after,
+        ...(beforeNow === before || beforeNow === after ? {} : { replacedBy: beforeNow }),
+      });
+      return after === current ? [] : [{ id, edit: { description: after } }];
+    });
+    changeAll(edits);
+  };
+
+  /** What became of the descriptions with links `plan` changes, when the tasks cannot be changed. */
+  const leftByMove = async (plan: MovePlan): Promise<DescriptionsMoved | undefined> => {
+    const file = await vault.readNote(taskStorePath);
+    if (file._tag === "Err" && file.error._tag === "FileNotFound") return undefined;
+    const isLeft = leavesDescriptions(file._tag === "Ok" ? file.value.text : undefined, plan);
+    return isLeft ? { rewritten: 0, left: true } : undefined;
+  };
+
   return {
     getSnapshot: () => shown,
     subscribe: (listener) => {
@@ -385,16 +495,18 @@ export const createTaskStore = (options: {
     },
     change: (id, edit, movedDescription) => changeAll([{ id, edit, movedDescription }]),
     changeAll,
-    moved: async (folders) => {
-      if (folders.size === 0) return;
-      /** The IDs of the tasks that followed already. */
-      const followed = new Set<string>();
+    moved: async (plan, folders) => {
+      tellOfMove(plan);
+      /** The IDs of the tasks that followed already, and of those whose descriptions did. */
+      const [followed, relinkedTasks] = [new Set<string>(), new Set<string>()];
+      const relinked = (description: string) => descriptionAfterMove(plan, description);
       const follow = () => {
         if (shown.off !== undefined) return;
         const before = new Set(shown.file.tasks);
         const made = { at: clock.now(), newId: () => crypto.randomUUID() };
-        const file = followFolders(shown.file, folders, made, followed);
+        const file = tasksAfterMove(shown.file, folders, made, { relinked, followed });
         for (const task of file.tasks) if (!before.has(task)) followed.add(task.id);
+        for (const id of redescribed(shown.file, file)) relinkedTasks.add(id);
         changed(
           file.tasks.map(({ id }) => id),
           file,
@@ -405,6 +517,23 @@ export const createTaskStore = (options: {
       await read({ quiet: true });
       follow();
       await tracked.flush();
+      if (shown.off !== undefined) return leftByMove(plan);
+      if (relinkedTasks.size === 0) return undefined;
+      const written = [...relinkedTasks].filter((id) => !unsaved.has(id)).length;
+      return { rewritten: written, left: written < relinkedTasks.size };
+    },
+    beforeServerMove: () => {
+      // All that is saved, the server has.
+      for (const id of writtenHere.keys()) if (!unsaved.has(id)) writtenHere.delete(id);
+      return async (plan) => {
+        await read({ quiet: true });
+        followWritten(plan, () => true);
+      };
+    },
+    movedElsewhere: (plan) => followWritten(plan, (id) => unsaved.has(id)),
+    onMoved: (listener) => {
+      moveListeners.add(listener);
+      return () => moveListeners.delete(listener);
     },
     newSubtasks: new Map(),
     beingLinked: new Set(),

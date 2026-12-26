@@ -26,6 +26,7 @@ import {
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
 import { match, unreachable } from "@kushi/core/lib/result/index.ts";
+import type { DescriptionsMoved } from "@kushi/core/sync/index.ts";
 import { failureOf, fileAt, folderAt as folderPath } from "@kushi/core/sync/diagnostics/index.ts";
 import { CannotTakeName } from "../../adapters/local-copy-rename.ts";
 import { NotOnServer } from "../../adapters/local-copy.ts";
@@ -177,7 +178,22 @@ const showProgress = (notices: Notices, { stage, done, total }: LinkProgress) =>
   });
 
 /**
- * How rewriting the links went: how many notes and canvases changed, or that none
+ * What to say of the links in tasks' descriptions: nothing when none had to
+ * change, so a move with none is told as before there were any.
+ */
+const ofTasks = (descriptions: DescriptionsMoved | undefined): readonly string[] => [
+  ...(descriptions === undefined || descriptions.rewritten === 0
+    ? []
+    : [t(movingMessages.tasksUpdated, { count: descriptions.rewritten })]),
+  ...(descriptions?.left === true ? [t(movingMessages.tasksLeft)] : []),
+];
+
+/** `sentences`, one after the other. */
+const together = (sentences: readonly string[]): string =>
+  sentences.reduce((first, second) => t(movingMessages.andTasks, { first, second }));
+
+/**
+ * How rewriting the links went: how many notes, canvases and tasks changed, or that none
  * needed to, so the person knows nothing was left out. Notes whose links could not be written are listed by path
  * (two may share a name), each opening its note, and the notice stays
  * until closed.
@@ -185,36 +201,42 @@ const showProgress = (notices: Notices, { stage, done, total }: LinkProgress) =>
 const showRewritten = (
   notices: Notices,
   { rewritten, rewrittenCanvases, notRewritten }: Rewritten,
+  descriptions: DescriptionsMoved | undefined,
   open: (path: NotePath) => void,
 ) => {
+  const tasks = ofTasks(descriptions);
+  const close = { label: t(commonMessages.close), run: () => notices.dismiss(LINKS_NOTICE) };
   if (notRewritten.length > 0) {
     const left = ofLinkingFiles(LEFT, notRewritten.length, notRewritten.filter(isCanvas).length);
     notices.show({
       key: LINKS_NOTICE,
       tone: "warn",
-      text:
+      // The list of what was left comes right after the text.
+      text: together([
+        ...tasks,
         rewritten === 0
           ? left
           : t(movingMessages.someLeft, {
               updated: ofLinkingFiles(SOME_UPDATED, rewritten, rewrittenCanvases),
               left,
             }),
+      ]),
       notes: notRewritten.map((path) => ({
         label: withoutNoteExtension(path),
         run: () => open(path),
       })),
-      actions: [{ label: t(commonMessages.close), run: () => notices.dismiss(LINKS_NOTICE) }],
+      actions: [close],
     });
     return;
   }
-  notices.show({
-    key: LINKS_NOTICE,
-    tone: "info",
-    text:
-      rewritten === 0
-        ? t(movingMessages.noLinks)
-        : ofLinkingFiles(UPDATED, rewritten, rewrittenCanvases),
-  });
+  const files = rewritten === 0 ? [] : [ofLinkingFiles(UPDATED, rewritten, rewrittenCanvases)];
+  const said = [...files, ...tasks];
+  const text = said.length === 0 ? t(movingMessages.noLinks) : together(said);
+  notices.show(
+    descriptions?.left === true
+      ? { key: LINKS_NOTICE, tone: "warn", text, actions: [close] }
+      : { key: LINKS_NOTICE, tone: "info", text },
+  );
 };
 
 /** How often, in notes read, the progress is shown again. */
@@ -254,7 +276,8 @@ export type NotMovedSaid = "said" | "showNotice";
  * moved (`Moves`); `onMoved` is called; and the vault is listed
  * again, so the tree, link suggestions and embeds have the new names. The
  * vault's settings with the path of what moved, and the tasks linked to a
- * folder that did, have the new one too; a Kushi server changes them as it moves. A
+ * folder that did, have the new one too, and so do the links in tasks'
+ * descriptions; a Kushi server changes them as it moves. A
  * move that fails says why in a notice and rewrites no link; a folder's
  * move that stops partway says which file stayed, and rewrites the links
  * the files that moved change. Either way the vault is listed again.
@@ -296,6 +319,7 @@ export const useMoveEntry = (): ((
     const folder = folderAt(listing.tree() ?? [], from);
     const { moves: paths, move } =
       folder === undefined ? fileMoveOf(from, to) : folderMoveOf(folder, to);
+    const tasksFollow = tasks.beforeServerMove();
     // Listed before a file can be picked to move; with no listing, no link is rewritten.
     const files = listing.files() ?? vaultFilesOf([]);
     const result =
@@ -329,7 +353,7 @@ export const useMoveEntry = (): ((
     } as const;
     switch (result._tag) {
       case "Ok": {
-        const { moved, stopped, rewritten, notRewritten } = result.value;
+        const { moved, plan, stopped, rewritten, notRewritten } = result.value;
         operation.end({
           ...about,
           outcome: stopped === undefined ? "moved" : "partly",
@@ -345,14 +369,18 @@ export const useMoveEntry = (): ((
         const made = stopped === undefined ? new Map([[from, to]]) : moved;
         moves.add(made);
         matchedRecords.moved(made);
-        showRewritten(notices, result.value, (path) => {
-          void router.navigate({ to: "/n/$", params: { _splat: path } });
-        });
         const places = stopped === undefined ? new Map([[from, to]]) : movedWhole(paths, moved);
         const folders = new Map([...places].filter(([place]) => !paths.has(place)));
         const isByServer = renameWithLinks !== undefined;
         // Under way before the page of a main note is at its new address.
-        const following = isByServer ? tasks.read({ quiet: true }) : tasks.moved(folders);
+        const sayRewritten = (descriptions: DescriptionsMoved | undefined) =>
+          showRewritten(notices, result.value, descriptions, (path) => {
+            void router.navigate({ to: "/n/$", params: { _splat: path } });
+          });
+        if (isByServer) sayRewritten(result.value.descriptions);
+        const following = isByServer
+          ? tasksFollow(plan)
+          : tasks.moved(plan, folders).then(sayRewritten);
         const movedCurrent = current === undefined ? undefined : moved.get(current);
         // Gone to another page meanwhile, the person stays there.
         if (movedCurrent !== undefined && router.history.location.pathname === startedAt) {

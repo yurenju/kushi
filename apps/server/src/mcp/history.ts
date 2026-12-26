@@ -30,11 +30,14 @@ export const registerHistoryTools = (server: McpServer, grant: McpGrant): void =
     {
       description:
         "Renames or moves a note, an attachment or a folder with everything in it. " +
-        "The server rewrites every link the move changes, in every note, and the " +
-        "files every canvas (.canvas) shows, in the same step, so no link breaks. " +
+        "The server rewrites every link the move changes, in every note, every " +
+        "canvas (.canvas) and every task's description, and the files canvases " +
+        "show, in the same step, so no link breaks. " +
         "Tasks linked to a folder it moves, and the vault's settings, follow too. " +
         "Gives the files it rewrote, and as notRewritten the canvases it could " +
-        "not read, which may still name the old path.",
+        "not read, which may still name the old path. When tasks' descriptions " +
+        "link to what moved, descriptions says how many it rewrote, and with left " +
+        "that the tasks could not be changed, so they may still have the old links.",
       inputSchema: z.object({
         vault: VAULT_ID,
         from: z.string().describe("The path now."),
@@ -64,10 +67,11 @@ export const registerHistoryTools = (server: McpServer, grant: McpGrant): void =
         await grantedName(grant),
       );
       if (moved._tag === "Err") return refusal(moved.error, moved.error.path ?? rawFrom);
-      const { rewritten, notRewritten } = moved.value;
+      const { rewritten, notRewritten, descriptions } = moved.value;
       return success({
         rewritten: rewritten.map((note) => note.path),
         ...(notRewritten === undefined ? {} : { notRewritten }),
+        ...(descriptions === undefined ? {} : { descriptions }),
       });
     },
   );

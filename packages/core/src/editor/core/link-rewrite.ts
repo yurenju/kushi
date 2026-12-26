@@ -5,7 +5,7 @@ import {
   resolveMarkdownDestination,
   type VaultFiles,
 } from "../../core/links/index.ts";
-import { canvasAfterMove } from "../../core/canvas/index.ts";
+import { type CanvasMove, canvasTextAfterMove, movedToBy } from "../../core/canvas/index.ts";
 import {
   folderOf,
   isCanvas,
@@ -13,7 +13,7 @@ import {
   type NotePath,
   withoutNoteExtension,
 } from "../../core/vault/index.ts";
-import { unreachable } from "../../lib/result/index.ts";
+import { panic, unreachable } from "../../lib/result/index.ts";
 import type { TextRange } from "./inline.ts";
 import { BOM, linksIn, type NoteToCheck, withoutBom, type WrittenLink } from "./link-sources.ts";
 import { type NoteText, parseNoteText, serializeNoteText } from "./note-text.ts";
@@ -229,6 +229,8 @@ export const withReplacements = (
  * the frontmatter. A link that pointed to no file stays as it is.
  */
 export const linkReplacements = (plan: MovePlan, path: NotePath, text: string): Replacement[] => {
+  // Every link has one, and most of what is looked at has none.
+  if (!text.includes("[")) return [];
   const bom = text.startsWith(BOM) ? BOM.length : 0;
   const writer = { before: path, after: plan.moves.get(path) ?? path };
   return replacementsIn(plan, writer, parseNoteText(withoutBom(text))).map((replacement) =>
@@ -237,6 +239,29 @@ export const linkReplacements = (plan: MovePlan, path: NotePath, text: string): 
       : replacement,
   );
 };
+
+/**
+ * What `plan` makes of the canvas at `path` (before the move): the files
+ * its cards show and its groups' backgrounds follow by their whole paths,
+ * and the links in its text cards as a note's at `path` would.
+ */
+export const canvasMoveOf = (plan: MovePlan, path: NotePath): CanvasMove => ({
+  fileTo: movedToBy(plan),
+  linksIn: (text) => {
+    const replacements = linkReplacements(plan, path, text);
+    if (replacements.length === 0) return [];
+    let start = 0;
+    const starts = parseNoteText(text).lines.map((line) => {
+      const from = start;
+      start += line.text.length + line.ending.length;
+      return from;
+    });
+    return replacements.map(({ line, from, to, text: instead }) => {
+      const at = starts[line] ?? panic("a link is on a line the text does not have");
+      return { from: at + from, to: at + to, text: instead };
+    });
+  },
+});
 
 /**
  * The name a link and the files it may point to share: the last segment of
@@ -272,14 +297,13 @@ export const linkNamesIn = (text: string): Set<string> =>
  * The notes of `notes` whose links a move changes, rewritten so every link
  * that pointed to a file still points to it (ADR 0009); every other byte
  * stays as it was. A note none of whose links change is left out. A canvas
- * among them is rewritten its own way: the files its cards show and its
- * groups' backgrounds follow, by their whole paths (`canvasAfterMove`).
+ * among them is rewritten its own way (`canvasMoveOf`).
  */
 export const rewriteLinks = (plan: MovePlan, notes: Iterable<NoteToCheck>): NoteRewrite[] => {
   const rewrites: NoteRewrite[] = [];
   for (const { path, text } of notes) {
     if (isCanvas(path)) {
-      const moved = canvasAfterMove(text, plan);
+      const moved = canvasTextAfterMove(text, canvasMoveOf(plan, path));
       if (moved !== text) rewrites.push({ path, text: moved, replacements: [] });
       continue;
     }

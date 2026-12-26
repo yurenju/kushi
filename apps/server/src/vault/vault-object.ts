@@ -45,6 +45,7 @@ import {
   byPath,
   canvasContent,
   type CanvasToCheck,
+  descriptionsNotWritten,
   filesFollowing,
   type FollowingFile,
   type MoveStamp,
@@ -81,6 +82,7 @@ import type {
   ChangeEvent,
   Changes,
   ContentHash,
+  DescriptionsMoved,
   HistoryVersion,
   ListEntry,
   Listing,
@@ -1321,7 +1323,8 @@ export class VaultObject extends DurableObject {
 
   /**
    * Moves the file or folder at `from` to `to`, and with `links: "rewrite"`
-   * rewrites the links the move changes and the files canvases show, and has
+   * rewrites the links the move changes, in notes, canvases and the
+   * descriptions of tasks, and the files canvases show, and has
    * the tasks and the settings follow (`filesFollowing`), all in
    * one transaction. Also says which of the two it moved. What R2 has to do
    * for it, giving files to read and taking those not kept here, is
@@ -1387,7 +1390,8 @@ export class VaultObject extends DurableObject {
 
   /**
    * What becomes of each file of `following` that a move changes, its
-   * content given when R2 is to hold it; or, first, the hashes of those R2
+   * content given when R2 is to hold it, and of the links in tasks'
+   * descriptions (`Followed`); or, first, the hashes of those R2
    * is still to give (`texts` has the ones it gave).
    */
   private follow(
@@ -1395,6 +1399,7 @@ export class VaultObject extends DurableObject {
     texts: ReadonlyMap<ContentHash, string | undefined>,
   ) {
     const unread: ContentHash[] = [];
+    let descriptions: DescriptionsMoved | undefined;
     const made = following.flatMap(({ path, after }) => {
       const row = this.row(path);
       if (row === undefined || row.hash === null) return [];
@@ -1402,7 +1407,8 @@ export class VaultObject extends DurableObject {
         unread.push(row.hash);
         return [];
       }
-      const text = after(row.text ?? texts.get(row.hash) ?? "");
+      const { text, descriptions: moved } = after(row.text ?? texts.get(row.hash));
+      descriptions ??= moved;
       if (text === undefined) return [];
       const content = encodeUtf8(text);
       const inVault = isKeptAsText(path, content, this.env.TEST_SIZE_LIMITS ?? SIZE_LIMITS);
@@ -1415,7 +1421,7 @@ export class VaultObject extends DurableObject {
         },
       ];
     });
-    return { unread, made };
+    return { unread, made, descriptions };
   }
 
   /** `move`, unless R2 has something to do before: then nothing is changed. */
@@ -1450,15 +1456,15 @@ export class VaultObject extends DurableObject {
       const isRewriting = options.links === "rewrite";
       const limits = this.env.TEST_SIZE_LIMITS ?? SIZE_LIMITS;
       const isFolder = row.kind !== "file";
+      const plan = planServerMove(this.filePaths(), from, to);
       const following = this.follow(
-        isRewriting ? filesFollowing({ from, to, isFolder }, stamp, limits) : [],
+        isRewriting ? filesFollowing({ from, to, isFolder, plan }, stamp, limits) : [],
         inR2.texts,
       );
       const unread = isRewriting ? this.canvasesInR2(inR2.large) : [];
       if (unread.length > 0 || following.unread.length > 0) {
         return { _tag: "R2", unread, texts: following.unread, unstored: [] };
       }
-      const plan = planServerMove(this.filePaths(), from, to);
       const notes = isRewriting ? rewriteLinks(plan, this.notesToCheck(plan)) : [];
       const canvases = rewriteCanvases(plan, isRewriting ? this.canvases(inR2.large) : []);
       const limit = limits.note;
@@ -1499,9 +1505,16 @@ export class VaultObject extends DurableObject {
         ...canvases.notRewritten,
         ...made.filter(isRefused).map(({ path }) => path),
       ];
+      const isTasksRefused = following.made.some(
+        (file) => file.path === taskStorePath && isRefused(file),
+      );
+      const descriptions = isTasksRefused
+        ? descriptionsNotWritten(following.descriptions)
+        : following.descriptions;
       return done({
         rewritten,
         ...(notRewritten.length === 0 ? {} : { notRewritten }),
+        ...(descriptions === undefined ? {} : { descriptions }),
         kind: row.kind === "file" ? "file" : "folder",
       });
     });

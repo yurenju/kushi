@@ -287,6 +287,47 @@ describe("renaming in a Local Copy", () => {
     return undefined;
   });
 
+  test("the links in text cards and tasks' descriptions follow, by the server, here and there alike", async () => {
+    const board = (link: string) => `{"nodes":[{"id":"n","type":"text","text":"看 ${link}"}]}\n`;
+    const task = (description: string) =>
+      JSON.stringify({
+        version: 1,
+        tasks: [
+          {
+            id: "t",
+            changes: [
+              { id: "c", at: "2026-12-01T00:00:00.000Z", set: { title: "散步", description } },
+            ],
+          },
+        ],
+      });
+    const server = createMemoryServerVault({
+      files: {
+        "日記/散步.md": "# 散步\n",
+        "圖/板.canvas": board("[[散步]]"),
+        ".kushi/tasks.json": task("照 [[散步|這篇]]"),
+      },
+    });
+    const folder = await newFolder();
+    const { rename } = await openSynced(folder, server);
+
+    expect(await rename("日記/散步.md", "日記/走路.md")).toEqual(
+      ok({
+        rewritten: ["圖/板.canvas"],
+        notRewritten: [],
+        descriptions: { rewritten: 1, left: false },
+      }),
+    );
+
+    const here = await textsIn(folder);
+    expect(here["圖/板.canvas"]).toBe(board("[[走路]]"));
+    const stored: unknown = JSON.parse(here[".kushi/tasks.json"] ?? "");
+    expect(stored).toMatchObject({
+      tasks: [{ description: "照 [[走路|這篇]]", changes: [{}, {}] }],
+    });
+    expect(await textsOn(server)).toEqual(here);
+  });
+
   test("the canvases that show what moved follow, here and on the server alike, and one not sent yet goes first", async () => {
     const board = (file: string, more = "") =>
       `{"nodes":[ {"id":"n","type":"file","file":"${file}"${more}} ]}\r\n`;

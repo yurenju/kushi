@@ -16,6 +16,7 @@ import { type AutosaveGroup, createAutosaveGroup } from "@kushi/core/core/saving
 import type { Vault } from "@kushi/core/core/vault/index.ts";
 import { match, unreachable } from "@kushi/core/lib/result/index.ts";
 import type { Capabilities } from "@kushi/core/sync/capabilities.ts";
+import { planMoveElsewhere } from "@kushi/core/sync/index.ts";
 import type { AppRouterContext } from "../router.tsx";
 import { noteAddressNow } from "../shell/addresses.ts";
 import { useBackCloses } from "../shell/back-closes.ts";
@@ -281,6 +282,22 @@ const useTasksRead = (tasks: TaskStore | undefined, comingBack: ComingBack | und
   }, [tasks, comingBack]);
 };
 
+/** Has what is written of tasks here, and not saved yet, follow a file or a folder moved elsewhere. */
+const useTasksFollow = (
+  open:
+    | { readonly vault: Vault; readonly tasks: TaskStore; readonly listing: VaultListing }
+    | undefined,
+) => {
+  const { vault, tasks, listing } = open ?? {};
+  useEffect(() => {
+    if (vault === undefined || tasks === undefined || listing === undefined) return undefined;
+    return remoteOf(vault)?.watchMoves?.((from, to) => {
+      const files = listing.files()?.targets.map(({ path }) => path);
+      if (files !== undefined) tasks.movedElsewhere(planMoveElsewhere(files, from, to));
+    });
+  }, [vault, tasks, listing]);
+};
+
 /** The bottom-right corner until a vault is open; from then on the settings page has both. */
 const PageCorner = () => {
   const updater = useContext(UpdaterContext);
@@ -324,6 +341,7 @@ const Workspace = () => {
   useRecentListed(ready?.listing, ready?.recentNotes);
   useListing(ready?.listing, ready?.comingBack, startup);
   useTasksRead(ready?.tasks, ready?.comingBack);
+  useTasksFollow(ready);
   useReadOnComingBack(ready?.tasks, ready?.comingBack);
   useReadOnComingBack(ready?.settings, ready?.comingBack);
   useLiveChanges(ready?.capabilities.watch, ready?.comingBack);

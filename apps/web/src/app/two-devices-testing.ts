@@ -30,6 +30,9 @@ export const openWithPhone = async (
       reachable ? call(...args) : err(new ServerUnreachable("offline"));
   /** What the app asked the server to read and to write, by path. */
   const [reads, writes]: [NotePath[], NotePath[]] = [[], []];
+  /** What the app's own moves wait for (`beforeMove`), and how many it asked for. */
+  let holdMove = async (): Promise<void> => undefined;
+  let movesAsked = 0;
   const server: ServerVault = {
     ...memory,
     list: guarded(memory.list),
@@ -47,6 +50,11 @@ export const openWithPhone = async (
       return memory.write(file, ...more);
     }),
     create: guarded(memory.create),
+    move: guarded(async (...args) => {
+      movesAsked += 1;
+      await holdMove();
+      return memory.move(...args);
+    }),
     report: guarded(memory.report),
   };
   const events = new EventTarget();
@@ -112,6 +120,11 @@ export const openWithPhone = async (
     filesOnServer,
     reads,
     writes,
+    /** Has the server make each of the app's own moves only once `wait` resolves. */
+    beforeMove: (wait: () => Promise<void>) => {
+      holdMove = wait;
+    },
+    movesAsked: () => movesAsked,
     goOffline: () => setReachable(false),
     comeBack: () => setReachable(true),
   };

@@ -2148,12 +2148,13 @@ export const kushiServerAdapter = (
           if (!online) return offlineMove();
           await beforeMove?.();
           const moved = await move(asked, from, to, { links: "rewrite" });
-          return moved._tag === "Err"
-            ? moved
-            : ok({
-                rewritten: moved.value.rewritten.map((note) => note.path),
-                notRewritten: moved.value.notRewritten ?? [],
-              });
+          if (moved._tag === "Err") return moved;
+          const { rewritten, notRewritten = [], descriptions } = moved.value;
+          return ok({
+            rewritten: rewritten.map((note) => note.path),
+            notRewritten,
+            ...(descriptions === undefined ? {} : { descriptions }),
+          });
         },
       },
     };

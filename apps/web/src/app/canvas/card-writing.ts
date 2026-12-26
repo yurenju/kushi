@@ -8,6 +8,7 @@
  */
 import { type CanvasState, cardById, isWrittenIn } from "@kushi/core/core/canvas/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
+import type { Replacement } from "@kushi/core/editor/core/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import {
   type EditorOptions,
@@ -54,6 +55,15 @@ export type CardWriting = {
   readonly settle: () => void;
   /** No more is written; what is being composed is kept too. */
   readonly finish: () => void;
+  /**
+   * Files moved, of which `tell` tells the state machine: the editor makes
+   * the changes to links `linksIn` gives for its text itself, so it stays,
+   * with its caret, and a composition goes on.
+   */
+  readonly filesMoved: (
+    linksIn: (text: string) => readonly Replacement[],
+    tell: () => void,
+  ) => void;
   /** The canvas was moved or zoomed on the screen, and drawn there. */
   readonly moved: () => void;
   /** Whether something is being composed. */
@@ -97,6 +107,9 @@ export const createCardWriting = (store: CanvasStore): CardWriting => {
   let left: { readonly card: string; readonly top: number } | undefined;
 
   let labelBox: LabelBox | undefined;
+
+  /** What the state machine makes of the text now, the editor is about to make of it too (`filesMoved`). */
+  let following = false;
 
   const settle = () => {
     editor?.endComposition();
@@ -217,7 +230,9 @@ export const createCardWriting = (store: CanvasStore): CardWriting => {
     };
     const stopWatching = store.subscribe(() => {
       const text = written(store.state())?.text;
-      if (text !== undefined && text !== known) showInstead(text);
+      if (text === undefined || text === known) return;
+      if (following) known = text;
+      else showInstead(text);
     });
 
     return () => {
@@ -334,6 +349,12 @@ export const createCardWriting = (store: CanvasStore): CardWriting => {
     leftAt: (card) => (left?.card === card ? left.top : undefined),
     settle,
     finish,
+    filesMoved: (linksIn, tell) => {
+      following = true;
+      tell();
+      following = false;
+      editor?.replace(linksIn);
+    },
     moved: () => editor?.moved(),
     composing: () => editor?.composing() === true || labelBox?.composition() !== undefined,
     composed,

@@ -177,6 +177,45 @@ export const withMember = (
   return raw.slice(0, end) + between + JSON.stringify(key) + colon + value + raw.slice(end);
 };
 
+/** A part of a text to write over: from `from` up to `to`. */
+export type TextEdit = Span & { readonly text: string };
+
+/** `text` with `edits` made: in the order they come in it, none overlapping. */
+export const withTextEdited = (text: string, edits: readonly TextEdit[]): string => {
+  let past = 0;
+  const parts = edits.map(({ from, to, text: instead }) => {
+    const part = text.slice(past, from) + instead;
+    past = to;
+    return part;
+  });
+  return parts.join("") + text.slice(past);
+};
+
+/**
+ * The string `raw` with `edits`, counted in what it says, made: in the order
+ * they come in it, none overlapping. What is between them stays escaped as
+ * it was.
+ */
+export const withStringEdited = (raw: string, edits: readonly TextEdit[]): string => {
+  let at = 1;
+  let index = 0;
+  /** Where the character `wanted` of what it says is written. */
+  const placeOf = (wanted: number): number => {
+    for (; index < wanted; index += 1) {
+      if (raw.charCodeAt(at) !== BACKSLASH) at += 1;
+      else at += raw.charAt(at + 1) === "u" ? 6 : 2;
+    }
+    return at;
+  };
+  let edited = "";
+  let past = 0;
+  for (const { from, to, text } of edits) {
+    edited += raw.slice(past, placeOf(from)) + JSON.stringify(text).slice(1, -1);
+    past = placeOf(to);
+  }
+  return edited + raw.slice(past);
+};
+
 /** Whether two values JSON gave are the same, whatever the order of their members. */
 export const isSameJson = (one: unknown, other: unknown): boolean => {
   if (one === other) return true;

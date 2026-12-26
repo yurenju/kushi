@@ -332,10 +332,11 @@ class Api {
         : extensionOf(from) !== undefined || expected !== undefined;
     const at = isFile ? fileAt : folderAt;
     logMove(request, at(from), at(to));
-    return answer(outcome, ({ rewritten, notRewritten }) =>
+    return answer(outcome, ({ rewritten, notRewritten, descriptions }) =>
       reply(200, {
         rewritten,
         ...(notRewritten === undefined ? {} : { notRewritten }),
+        ...(descriptions === undefined ? {} : { descriptions }),
       } satisfies Moved),
     );
   }

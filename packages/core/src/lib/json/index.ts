@@ -11,3 +11,13 @@ export const parseJson = (text: string): Result<unknown, NotJson> =>
     (): unknown => JSON.parse(text.replace(/^\uFEFF/, "")),
     () => new NotJson(),
   );
+
+/** What JSON's escapes of one letter stand for, those of a line and the like as a space. */
+const unescaped = (_: string, hex: string | undefined, letter: string): string => {
+  if (hex !== undefined) return String.fromCharCode(Number.parseInt(hex, 16));
+  return "bfnrt".includes(letter) ? " " : letter;
+};
+
+/** `text`, which may be broken JSON, with its escapes taken for what they stand for: to look for a path in, which has no line break. */
+export const unescapedJson = (text: string): string =>
+  text.includes("\\") ? text.replaceAll(/\\(?:u([\da-f]{4})|(.))/giu, unescaped) : text;

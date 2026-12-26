@@ -1396,7 +1396,7 @@ export const localCopyAdapter = (
         if (moved.error._tag === "ServerUnreachable") lostServer();
         return yield* fail(moveFailed(from, moved.error));
       }
-      const { rewritten, notRewritten = [] } = moved.value;
+      const { rewritten, notRewritten = [], descriptions } = moved.value;
       if (source !== undefined) {
         const hash = source.kind === "file" ? source.hash : undefined;
         await followMove(opened, move, hash, plan, rewritten);
@@ -1404,7 +1404,11 @@ export const localCopyAdapter = (
       // Renamed already, whether this sync gets through or not.
       asking.add("move");
       syncEnded(await syncOnce(log.start()));
-      return { rewritten: rewritten.map((note) => note.path), notRewritten };
+      return {
+        rewritten: rewritten.map((note) => note.path),
+        notRewritten,
+        ...(descriptions === undefined ? {} : { descriptions }),
+      };
     });
 
   /**

@@ -59,6 +59,8 @@
 /* Over what of the row opens the task. */
 button.task-tag {
   position: relative;
+  /* Not cut off here but in its name: its hit area may be more than what is seen of it. */
+  overflow: visible;
   background: none;
   font: inherit;
   color: inherit;
@@ -73,6 +75,19 @@ button.task-tag {
     outline: 2px solid var(--focus-ring);
     outline-offset: 0;
   }
+
+  :where(:root[data-touch]) &::after {
+    position: absolute;
+    /* allow-px: from the tag's 18px, less its border, to what a finger needs. */
+    inset: calc((18px - 2px - var(--touch-target)) / 2) calc(var(--space-1) / -2);
+    content: "";
+  }
+}
+
+.task-tag-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 篩選標籤, at the end of the task page's name; the chosen tag in its place. */

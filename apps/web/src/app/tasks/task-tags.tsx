@@ -44,7 +44,7 @@ export const WithTags = (props: {
               aria-label={t(tagsMessages.showTagged, { tag: writtenTag(tag) })}
               onClick={(event) => onTag(tag, isCommandShiftOnly(event))}
             >
-              {writtenTag(tag)}
+              <span className="task-tag-name">{writtenTag(tag)}</span>
             </button>
           ),
         )}

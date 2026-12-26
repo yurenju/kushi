@@ -38,7 +38,7 @@ import { VersionView } from "../update/version-view.tsx";
 import { DropImport } from "../vault/drop-import.tsx";
 import { useExpandedFolders } from "../vault/expanded-folders.ts";
 import { FileTree, type FileTreeHandle } from "../vault/file-tree.tsx";
-import { taskPageWith } from "../panes/task-page-item.ts";
+import { taskPageWith, taskSearchOf } from "../panes/task-page-item.ts";
 import { rememberTaskView } from "../tasks/task-view.ts";
 import { fileOf, isOnTaskPage, useOpening, usePaneLayout, usePanes } from "../panes/panes.tsx";
 import { HiddenPanes, PaneView } from "../panes/pane-view.tsx";
@@ -353,7 +353,11 @@ export const VaultShell = (props: {
     },
     week: () => {
       rememberTaskView("week");
-      opening.open(taskPageWith({ view: "week" }));
+      const shown = shownIn(inUse(panes.now()));
+      // Already there, it is as if chosen on the page, whose tag stays.
+      if (shown.kind === "tasks")
+        opening.turnInto(taskPageWith({ ...taskSearchOf(shown.params ?? {}), view: "week" }));
+      else opening.open(taskPageWith({ view: "week" }));
     },
     commandPalette: () => setSwitching({ mode: "commands" }),
     print: () => window.print(),

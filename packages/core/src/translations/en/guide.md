@@ -14,6 +14,8 @@
 | 子目錄               | subfolder                 |
 | 每日筆記             | daily note                |
 | 任務                 | task                      |
+| 標籤                 | tag                       |
+| 一週                 | week                      |
 | 主筆記               | main note                 |
 | Canvas               | canvas                    |
 | 連線                 | connection                |

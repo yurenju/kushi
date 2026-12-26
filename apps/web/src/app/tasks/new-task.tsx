@@ -13,24 +13,27 @@ import { tasksMessages } from "./tasks.messages.ts";
 /** A task being typed, not added yet. */
 export type TaskDraft = { readonly title: string; readonly day: Day | null };
 
-const NOTHING: TaskDraft = { title: "", day: null };
+/** With nothing typed. */
+export const NO_DRAFT: TaskDraft = { title: "", day: null };
 
 /**
  * Adding tasks on the task page: a box at its top or, in the phone layout, ＋
- * at the bottom right and its Bottom Sheet. What is typed is kept here, above
- * both, so it stays as the window crosses 720px, and when the sheet is
- * closed; only leaving the page, or adding it, lets go of it.
+ * at the bottom right and its Bottom Sheet. What is typed is kept above both,
+ * by the page, so it stays as the window crosses 720px, when the sheet is
+ * closed and while 一週 is shown; only leaving the page, or adding it, lets
+ * go of it.
  */
 export const NewTask = (props: {
   readonly today: Day;
   /** The one tag (標籤) whose tasks are shown: a new task gets it too, to be among them. */
   readonly tag: Tag | undefined;
+  readonly draft: TaskDraft;
+  readonly onDraft: (draft: TaskDraft) => void;
 }) => {
-  const { tag } = props;
+  const { tag, draft, onDraft } = props;
   const store = useTaskStore();
   const { off } = useTasks();
   const phone = usePhoneLayout();
-  const [draft, setDraft] = useState(NOTHING);
   const [sheetOpen, setSheetOpen] = useState(false);
   /** Whether the box takes over from a sheet that was open, and the focus with it. */
   const [takesOver, setTakesOver] = useState(false);
@@ -47,7 +50,7 @@ export const NewTask = (props: {
   const add = (): boolean => {
     const title = tag === undefined ? draft.title : withTag(draft.title, tag);
     if (store.add(title, draft.day) === undefined) return false;
-    setDraft(NOTHING);
+    onDraft(NO_DRAFT);
     return true;
   };
   const retry = () => void store.read();
@@ -56,7 +59,7 @@ export const NewTask = (props: {
     tag === undefined
       ? t(tasksMessages.addTask)
       : t(tagsMessages.addTagged, { tag: writtenTag(tag) });
-  const typed = { today: props.today, hint, draft, onDraft: setDraft, onAdd: add };
+  const typed = { today: props.today, hint, draft, onDraft, onAdd: add };
 
   if (!phone) return notice || <TaskInput {...typed} takesFocus={takesOver} />;
   return (

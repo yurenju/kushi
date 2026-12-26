@@ -29,16 +29,23 @@ import "../styles/task-week.css";
  * adds one to it. It opens at the week it is, and stays at the one it shows
  * when midnight goes by.
  */
-export const WeekView = (props: { readonly clock: Clock }) => {
+export const WeekView = (props: {
+  readonly clock: Clock;
+  /** The Sunday of the week gone to, if any: the page keeps it while 清單 is shown. */
+  readonly turnedTo: Day | undefined;
+  readonly onTurn: (first: Day) => void;
+  /** What is half typed in the last row of each day, whichever week is shown. */
+  readonly drafts: Map<Day, string>;
+}) => {
+  const { onTurn, drafts } = props;
   const store = useTaskStore();
   const { off } = useTasks();
   const opening = useOpening();
   // Where the daily notes of the days are.
   useReadSettings();
   const { today, listed, rows, over } = useTaskList(props.clock);
-  const [first, setFirst] = useState(() => weekStart(today));
-  /** What is half typed in the last row of each day, whichever week is shown. */
-  const [drafts] = useState(() => new Map<Day, string>());
+  const [opensAt] = useState(() => weekStart(today));
+  const first = props.turnedTo ?? opensAt;
   // While the file is still being read, a task can be added: it waits for it.
   const cannot = off !== undefined && off._tag !== "NotRead" ? off : undefined;
   const list: TaskListProps = {
@@ -48,7 +55,7 @@ export const WeekView = (props: { readonly clock: Clock }) => {
   };
   return (
     <>
-      <WeekHead first={first} today={today} onTurn={setFirst} />
+      <WeekHead first={first} today={today} onTurn={onTurn} />
       {cannot !== undefined && <TasksOffNotice off={cannot} onRetry={() => void store.read()} />}
       {daysOfWeek(first).map((day) => (
         <WeekDay key={day} day={day} list={list} tasks={tasksInWeek(listed.file, day)}>

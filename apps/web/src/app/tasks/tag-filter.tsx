@@ -18,13 +18,15 @@ import "../styles/task-tags.css";
  * all tasks again.
  */
 export const TagFilter = (props: {
+  /** Put on the button, for who gives it the focus. */
+  readonly button: RefObject<HTMLButtonElement | null>;
   readonly tag: Tag | undefined;
   readonly onChoose: (tag: Tag | undefined) => void;
 }) => {
   const { tag, onChoose } = props;
   const popoverId = useId();
   const { open, setOpen, close, popoverRef } = usePopover();
-  const { inSheet, sheetOpen, button, sheetButtonProps, sheetProps } = useSheetButton();
+  const { inSheet, sheetOpen, button, sheetButtonProps, sheetProps } = useSheetButton(props.button);
   const box = useRef<HTMLInputElement>(null);
   const search = (closeIt: () => void) => (
     <TagSearch

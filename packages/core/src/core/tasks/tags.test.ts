@@ -24,6 +24,8 @@ test.each([
   ["#593a #5-3 #2026", ["593a", "5-3"]],
   ["看 https://example.com/a#top 和 C# 和 a#b", []],
   ["# 標題 ## #", []],
+  // The emoji of the key, a `#` and two marks.
+  ["#\uFE0F\u20E3 撥分機", []],
   ["澆花 #🌱 #👩‍🌾陽台 #👍🏽 #🇹🇼 #Café", ["🌱", "👩‍🌾陽台", "👍🏽", "🇹🇼", "Café"]],
   // The same one, whatever its case: as it was typed first.
   ["讀 #Book #book #BOOK", ["Book"]],
@@ -118,6 +120,9 @@ describe("the tags in use", () => {
     expect(completed("2026-1")).toBe(2);
     expect(completed("2026-12")).toBe(0);
     expect(completed("BOOK")).toBe(0);
+    // `#12` may be a number: not taken for a month.
+    expect(completed("2026")).toBe(2);
+    expect(completed("12")).toBe(0);
   });
 });
 

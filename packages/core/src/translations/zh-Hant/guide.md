@@ -6,29 +6,30 @@
 
 詞彙照 `GLOSSARY.md`，不用它列在 _Avoid_ 的說法。常用的：
 
-| 英文                      | 中文                         | 不用               |
-| ------------------------- | ---------------------------- | ------------------ |
-| note                      | 筆記                         | 頁面、文件         |
-| vault                     | 筆記庫                       | 資料庫、Workspace  |
-| folder                    | 目錄                         | 資料夾、集合、分類 |
-| subfolder                 | 子目錄                       |                    |
-| daily note                | 每日筆記                     | 日記               |
-| task                      | 任務                         | 待辦、工作         |
-| tag（任務的）             | 標籤                         | 分類、Hashtag      |
-| main note                 | 主筆記                       |                    |
-| canvas                    | Canvas                       | 白板、畫布         |
-| pane                      | 窗格，在按鈕和選單裡說「格」 | 分頁、面板         |
-| template                  | 範本                         | 模板               |
-| attachment                | 附件                         |                    |
-| local copy                | 本機副本                     |                    |
-| conflict copy             | 衝突副本                     |                    |
-| Untitled、Untitled folder | 未命名、未命名目錄           |                    |
-| integration key           | 整合金鑰                     |                    |
-| offline access            | 離線存取                     |                    |
-| device                    | 裝置                         | 設備               |
-| import                    | 匯入                         | 導入               |
-| sign in、sign out         | 登入、登出                   |                    |
-| rename、move、delete      | 改名、搬移、刪除             |                    |
+| 英文                      | 中文                         | 不用                 |
+| ------------------------- | ---------------------------- | -------------------- |
+| note                      | 筆記                         | 頁面、文件           |
+| vault                     | 筆記庫                       | 資料庫、Workspace    |
+| folder                    | 目錄                         | 資料夾、集合、分類   |
+| subfolder                 | 子目錄                       |                      |
+| daily note                | 每日筆記                     | 日記                 |
+| task                      | 任務                         | 待辦、工作           |
+| tag（任務的）             | 標籤                         | 分類、Label、Hashtag |
+| week（任務頁的顯示方式）  | 一週                         | 週曆                 |
+| main note                 | 主筆記                       |                      |
+| canvas                    | Canvas                       | 白板、畫布           |
+| pane                      | 窗格，在按鈕和選單裡說「格」 | 分頁、面板           |
+| template                  | 範本                         | 模板                 |
+| attachment                | 附件                         |                      |
+| local copy                | 本機副本                     |                      |
+| conflict copy             | 衝突副本                     |                      |
+| Untitled、Untitled folder | 未命名、未命名目錄           |                      |
+| integration key           | 整合金鑰                     |                      |
+| offline access            | 離線存取                     |                      |
+| device                    | 裝置                         | 設備                 |
+| import                    | 匯入                         | 導入                 |
+| sign in、sign out         | 登入、登出                   |                      |
+| rename、move、delete      | 改名、搬移、刪除             |                      |
 
 passkey、app、Obsidian、git 這類名稱照原樣。
 

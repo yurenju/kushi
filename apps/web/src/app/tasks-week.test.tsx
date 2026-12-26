@@ -202,10 +202,30 @@ describe("清單 and 一週", () => {
     await expect.element(page.getByRole("region", { name: /^之後/u })).toBeVisible();
   });
 
-  test("the command palette opens 一週", async () => {
+  test("each has what was typed in it, and the week gone to, on coming back from the other", async () => {
+    await openApp(plan(), "/tasks?view=list");
+    const newTask = () => page.getByRole("textbox", { name: "新增任務", exact: true });
+    await userEvent.click(newTask());
+    await userEvent.keyboard("買燈泡");
+    await userEvent.click(choice("一週"));
+    await userEvent.click(page.getByRole("button", { name: "下一週" }));
+    await userEvent.click(newTask().first());
+    await userEvent.keyboard("掃地");
+    await userEvent.click(choice("清單"));
+    await expect.element(newTask()).toHaveValue("買燈泡");
+    await userEvent.click(choice("一週"));
+    expect(range()).toBe("12/27 – 1/2");
+    await expect.element(newTask().first()).toHaveValue("掃地");
+  });
+
+  test("the command palette opens 一週, and the page opens in it from then on", async () => {
     await openApp(plan(), "/");
     await openCommandPalette();
     await userEvent.keyboard("一週{Enter}");
+    await expect.poll(() => week()).toEqual(PLANNED);
+    await userEvent.click(document.querySelector(".note-list-row") ?? panic("no note"));
+    await expect.poll(() => document.querySelector(".week-day")).toBeNull();
+    await userEvent.click(page.getByRole("link", { name: "任務", exact: true }));
     await expect.poll(() => week()).toEqual(PLANNED);
   });
 

@@ -42,7 +42,8 @@ export const SubtaskList = (
     readonly onEscape?: () => void;
   },
 ) => {
-  const { onEscape, listDay: _day, ...rest } = props;
+  // Whatever day or tag the list around it is of, these are of any.
+  const { onEscape, listDay: _day, tag: _tag, ...rest } = props;
   const { task, editing, within } = props;
   const shown: SubtasksOf = {
     ...rest,

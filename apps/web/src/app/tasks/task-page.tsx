@@ -1,7 +1,8 @@
 import { useRouteContext } from "@tanstack/react-router";
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useRef, useEffect, useEffectEvent, useMemo, useState } from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import {
+  type Day,
   groupTagged,
   groupTasks,
   hasTag,
@@ -13,7 +14,7 @@ import { taskPageAt, useMayTakeFocus, useOpening, usePaneItem } from "../panes/p
 import { taskPageWith, taskSearchOf } from "../panes/task-page-item.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
 import { FinishedTasks } from "./finished-tasks.tsx";
-import { NewTask } from "./new-task.tsx";
+import { NewTask, NO_DRAFT, type TaskDraft } from "./new-task.tsx";
 import { TagFilter } from "./tag-filter.tsx";
 import { tagsMessages } from "./tags.messages.ts";
 import { TaskGroup } from "./task-group.tsx";
@@ -52,6 +53,12 @@ export const TaskPage = () => {
     rememberTaskView(next);
     opening.turnInto(taskPageWith({ ...params, view: next }));
   };
+  // What is typed or gone to in one of the two is still there on coming back from the other.
+  const [draft, setDraft] = useState(NO_DRAFT);
+  const [week, setWeek] = useState<Day>();
+  const [dayDrafts] = useState(() => new Map<Day, string>());
+  /** 篩選標籤: has the focus when a tag beside a task was pressed, which is not there any more. */
+  const filterButton = useRef<HTMLButtonElement>(null);
   // Kept while 一週 is shown, which has all tasks, for the way back.
   const { tag } = taskSearchOf(params ?? {});
   const filter = (chosen: Tag | undefined) =>
@@ -61,12 +68,21 @@ export const TaskPage = () => {
       <div className="task-page-head">
         <h1 ref={heading}>{t(tasksMessages.title)}</h1>
         <TaskViewChoice view={view} onChoose={choose} />
-        {view === "list" && <TagFilter tag={tag} onChoose={filter} />}
+        {view === "list" && <TagFilter button={filterButton} tag={tag} onChoose={filter} />}
       </div>
       {view === "week" ? (
-        <WeekView clock={clock} />
+        <WeekView clock={clock} turnedTo={week} onTurn={setWeek} drafts={dayDrafts} />
       ) : (
-        <TaskGroups clock={clock} tag={tag} onFilter={filter} />
+        <TaskGroups
+          clock={clock}
+          tag={tag}
+          draft={draft}
+          onDraft={setDraft}
+          onFilter={(chosen) => {
+            filterButton.current?.focus();
+            filter(chosen);
+          }}
+        />
       )}
     </div>
   );
@@ -81,6 +97,8 @@ const TaskGroups = (props: {
   /** The one tag (標籤) whose tasks are listed; undefined for all of them. */
   readonly tag: Tag | undefined;
   readonly onFilter: (tag: Tag) => void;
+  readonly draft: TaskDraft;
+  readonly onDraft: (draft: TaskDraft) => void;
 }) => {
   const { tag, onFilter } = props;
   /** The ID of a task to open as the page does, for who comes from one of its subtasks. */
@@ -107,7 +125,8 @@ const TaskGroups = (props: {
     tag,
     onTag: (chosen, beside) => {
       if (beside) rows.onTag(chosen, beside);
-      else if (rows.editing.keepTyped()) onFilter(chosen);
+      // Closed first: open, a task may not be in the list any more.
+      else if (rows.editing.finish()) onFilter(chosen);
     },
     onGoTo: ([top]) => {
       if (top === undefined) return;
@@ -133,7 +152,7 @@ const TaskGroups = (props: {
   }, [wanted, isRead, opening, mayTakeFocus]);
   return (
     <>
-      <NewTask today={today} tag={tag} />
+      <NewTask today={today} tag={tag} draft={props.draft} onDraft={props.onDraft} />
       {tag !== undefined &&
         off === undefined &&
         !Object.values(groups).some((tasks) => tasks.length > 0) && (

@@ -376,7 +376,7 @@ describe("adding a task", () => {
     const { tasks, text } = await tasksFile(vault);
     const [version, other] = tasks.map(({ changes }) => changes[0]?.id);
     const none = { parent: null, folder: null, mainNote: null };
-    const open = { description: "", status: "open", ...none };
+    const open = { tags: [], description: "", status: "open", ...none };
     expect(dated).toEqual({ ...open, id: dated.id, title: "訂旅館", day: "2026-12-28", version });
     expect(undated).toEqual({ ...open, id: undated.id, title: "買票", day: null, version: other });
     expect(tasks.map(({ id }) => id)).toEqual([dated.id, undated.id]);

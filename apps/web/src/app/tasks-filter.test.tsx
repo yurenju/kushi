@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { clickBeside, panes } from "./panes-testing.ts";
-import { textsOf, unmountApps } from "./testing.tsx";
+import { comeBack, openCommandPalette, textsOf, unmountApps } from "./testing.tsx";
 import {
   openAppOn,
   storedFile,
@@ -166,6 +166,12 @@ describe("篩選標籤", () => {
     await expect.element(filterOf("#旅行")).not.toBeInTheDocument();
     await userEvent.click(main().getByRole("button", { name: "清單" }));
     await expect.poll(taskTitles).toEqual(["訂旅館"]);
+    // The command does as the button.
+    await openCommandPalette();
+    await userEvent.keyboard("一週{Enter}");
+    await expect.poll(taskTitles).toEqual(["寫卡片", "修腳踏車煞車"]);
+    await userEvent.click(main().getByRole("button", { name: "清單" }));
+    await expect.poll(taskTitles).toEqual(["訂旅館"]);
   });
 });
 
@@ -175,8 +181,30 @@ describe("a tag beside a task", () => {
     await userEvent.click(chip("#旅行"));
     await expect.poll(taskTitles).toEqual(["訂旅館"]);
     await expect.element(page.getByRole("textbox", { name: "任務的標題" })).not.toBeInTheDocument();
+    await expect.element(filterOf("#旅行")).toHaveFocus();
     await userEvent.click(chip("#2026-12"));
     await expect.poll(groups).toEqual(MONTH);
+  });
+
+  test("on a subtask in an open task closes that; there it is said of each", async () => {
+    const { vault } = await openApp(plan(), "/tasks?view=list&tag=家裡");
+    const open = () => userEvent.click(page.getByRole("button", { name: "陽台種菜，修改標題" }));
+    await open();
+    await expect.element(chip("#2026-12")).toBeVisible();
+    await userEvent.click(chip("#2026-12"));
+    await expect.poll(groups).toEqual(MONTH);
+    // What changes elsewhere shows: nothing is being edited.
+    vault.writeOutside(TASKS, tasksFileText([storedTask("新的 #2026-12"), storedTask("別的")]));
+    comeBack();
+    await expect.poll(taskTitles).toEqual(["新的"]);
+  });
+
+  test("with Ctrl+Shift in 一週 opens the list beside, the week as it was", async () => {
+    await openApp(plan(), "/tasks?view=week");
+    await clickBeside(chip("#2026-12").last());
+    await expect.poll(() => panes().length).toBe(2);
+    await expect.poll(() => document.querySelectorAll(".week-day").length).toBe(7);
+    await expect.element(filterOf("#2026-12")).toBeVisible();
   });
 
   test.each([

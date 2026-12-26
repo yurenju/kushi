@@ -137,11 +137,14 @@ const characterIn = (
   range.setStart(text, Math.min(index, text.length));
   range.setEnd(text, Math.min(index + 1, text.length));
   const character = range.getBoundingClientRect();
+  // From where it was put, which is not over the box in a pane that places what is fixed in it.
+  const put = mirror.getBoundingClientRect();
   mirror.remove();
-  const x = character.left - box.scrollLeft;
+  const x = left + character.left - put.left - box.scrollLeft;
+  const down = top - put.top - box.scrollTop;
   return isOneLine
     ? { x, top, bottom }
-    : { x, top: character.top - box.scrollTop, bottom: character.bottom - box.scrollTop };
+    : { x, top: character.top + down, bottom: character.bottom + down };
 };
 
 /** Puts `list` under the character at `index` of `box`, or over it where there is more room, within what the keyboard leaves. */

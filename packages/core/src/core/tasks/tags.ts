@@ -11,8 +11,11 @@ export type Tag = string;
 /** What a tag is made of: letters with their marks, digits, emoji, `-`, `_` and `/`. Anything else ends it. */
 const PART = String.raw`[\p{L}\p{M}\p{N}\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u{200D}\u{E0020}-\u{E007F}\-_/]`;
 
+/** What joins or marks the character before it, and so begins no tag: the `#` of the emoji `#️⃣` has them. */
+const JOINS = String.raw`[\p{M}\u{200D}]`;
+
 /** A `#` at the start or after a space, and what follows it; `#593`, all digits, is the number of something. */
-const TAGS = new RegExp(String.raw`(?<=^|\s)#(?!\p{N}+(?!${PART}))${PART}+`, "gu");
+const TAGS = new RegExp(String.raw`(?<=^|\s)#(?!${JOINS})(?!\p{N}+(?!${PART}))${PART}+`, "gu");
 
 /** What `tag` is told from others by: its case does not matter. */
 export const tagKey = (tag: Tag): string => matchKey(tag);
@@ -139,7 +142,7 @@ export const findTags = (tags: readonly UsedTag[], typed: string): readonly Used
 /** A tag being typed: where its `#` is, what follows that up to the caret, and what of a tag goes on after it. */
 export type TypedTag = { readonly from: number; readonly typed: string; readonly rest: string };
 
-const TYPED = new RegExp(String.raw`(?<=^|\s)#(${PART}*)$`, "u");
+const TYPED = new RegExp(String.raw`(?<=^|\s)#(?!${JOINS})(${PART}*)$`, "u");
 const REST = new RegExp(`^${PART}*`, "u");
 
 /** The tag that ends at `caret` of `title`, one of nothing but its `#` too; undefined when none does. */
@@ -154,6 +157,15 @@ export const typedTagAt = (title: string, caret: number): TypedTag | undefined =
       };
 };
 
-/** What there is to complete `typed` with, of `tags` (`usedTags`): nothing once it is one of them. */
-export const completionsOf = (tags: readonly UsedTag[], typed: string): readonly UsedTag[] =>
-  tags.some(({ tag }) => tagKey(tag) === tagKey(typed)) ? [] : findTags(tags, typed);
+/**
+ * What there is to complete `typed` with, of `tags` (`usedTags`): nothing
+ * once it is one of them. Only digits may be the number of something
+ * (`#12`): they are completed to a tag that begins with them, no other.
+ */
+export const completionsOf = (tags: readonly UsedTag[], typed: string): readonly UsedTag[] => {
+  if (tags.some(({ tag }) => tagKey(tag) === tagKey(typed))) return [];
+  const found = findTags(tags, typed);
+  return /^\p{N}+$/u.test(typed)
+    ? found.filter(({ tag }) => tagKey(tag).startsWith(tagKey(typed)))
+    : found;
+};

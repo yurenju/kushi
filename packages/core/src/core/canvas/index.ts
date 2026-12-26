@@ -24,6 +24,8 @@ export { type DetailLevel, nameSize } from "./detail.ts";
 export {
   type CanvasDocument,
   type CanvasEdit,
+  type CanvasMove,
+  canvasTextAfterMove,
   documentAfterMove,
   documentText,
   type EdgeChange,
@@ -81,13 +83,7 @@ export {
   type ResizingKey,
 } from "./canvas-state.ts";
 export { dotsShown, handlesShown, resizedByKeys, stepCanvas, thingAt } from "./gestures.ts";
-export {
-  canvasAfterMove,
-  movedToBy,
-  movedToElsewhere,
-  namesUnreadably,
-  vaultFileAt,
-} from "./moved-files.ts";
+export { movedToBy, movedToElsewhere, namesUnreadably, vaultFileAt } from "./moved-files.ts";
 export { labelOf, type Labelling, labellingStep } from "./labelling.ts";
 export {
   cardById,

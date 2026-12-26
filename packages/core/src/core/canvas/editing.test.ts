@@ -10,7 +10,7 @@ import {
   startEditing,
   stepped,
 } from "./editing.ts";
-import type { CanvasEdit } from "./index.ts";
+import type { CanvasEdit, CanvasMove } from "./index.ts";
 
 const FILE = `{
 \t"nodes":[
@@ -115,17 +115,20 @@ describe("a change made elsewhere", () => {
   });
 });
 
+const moving = (from: string, to: string): CanvasMove => ({
+  fileTo: (file) => (file === from ? to : undefined),
+  linksIn: () => [],
+});
+
 test("files that move are named where they are, by what is undone too", () => {
   const removed = value(edited(start, [{ type: "removeNode", id: "a" }]));
-  const moved = filesMovedIn(removed, (file) => (file === "想法.md" ? "舊/想法.md" : undefined));
+  const moved = filesMovedIn(removed, moving("想法.md", "舊/想法.md"));
   expect(text(value(stepped(moved, "undo")))).toContain('"file":"舊/想法.md"');
 });
 
 test("files that move and are named nowhere change nothing", () => {
   const removed = value(edited(start, [{ type: "removeNode", id: "a" }]));
-  expect(filesMovedIn(removed, (file) => (file === "別的.md" ? "舊/別的.md" : undefined))).toBe(
-    removed,
-  );
+  expect(filesMovedIn(removed, moving("別的.md", "舊/別的.md"))).toBe(removed);
 });
 
 describe("a file gone, nobody knows where to", () => {

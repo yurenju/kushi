@@ -52,6 +52,18 @@ describe("writing a note the server rewrote links in meanwhile", () => {
     expect(await textOn(server, "a.md")).toBe("見 [[靈感]]，新寫的");
   });
 
+  test("a text that has the rewrite already does not get it twice, though the new name is another note's too", async () => {
+    const { server, write, versionOf } = await clientOf({
+      files: { "根.md": "", "札記/葉.md": "", "a.md": "見 [[根]]" },
+    });
+    const base = versionOf("a.md");
+    await rename(server, "根.md", "葉.md");
+
+    unwrap(await write("a.md", "見 [[葉]]", base));
+
+    expect(await textOn(server, "a.md")).toBe("見 [[葉]]");
+  });
+
   test("a change typed elsewhere in between is still a conflict", async () => {
     const { server, write, versionOf } = await clientOf({
       files: { "想法.md": "", "a.md": "見 [[想法]]" },

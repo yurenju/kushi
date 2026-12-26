@@ -2,23 +2,36 @@ import { describe, expect, test } from "vitest";
 import { encodeUtf8 } from "../../lib/utf8/index.ts";
 import { vaultFilesOfPaths } from "../links/index.ts";
 import { notePath } from "../vault/vault-contract.ts";
-import { canvasAfterMove, movedToElsewhere, namesUnreadably } from "./index.ts";
+import { canvasTextAfterMove, movedToBy, movedToElsewhere, namesUnreadably } from "./index.ts";
 
 const moving = (files: readonly string[], moves: Readonly<Record<string, string>>) => ({
   before: vaultFilesOfPaths(files.map(notePath)),
   moves: new Map(Object.entries(moves).map(([from, to]) => [notePath(from), notePath(to)])),
 });
 
+/** What a move makes of a canvas's text, `[[日記/一]]` on a text card being the only link there is. */
+const canvasAfterMove = (text: string, move: ReturnType<typeof moving>) =>
+  canvasTextAfterMove(text, {
+    fileTo: movedToBy(move),
+    linksIn: (written) =>
+      Array.from(written.matchAll(/(?<=\[\[)日記\/一(?=\]\])/g), ({ index }) => ({
+        from: index,
+        to: index + 4,
+        text: '舊/"一"',
+      })),
+  });
+
 const place = '"x":0,"y":0,"width":1,"height":1';
 
 describe("the files a canvas names, when they move", () => {
-  test("a card's file and a group's image follow, and every other byte stays", () => {
+  test("a card's file, a group's image and a text card's links follow, and every other byte stays", () => {
     const text = `\uFEFF{ "nodes" : [
       {"type":"file", "file":"日記\\/一.md", "subpath":"#日記/一.md", ${place}, "id":"a", "file2":"日記/一.md"},\r
       {"id":"g","type":"group","label":"日記/一.md","background":"附件/a.png",${place}},
       {"id":"far","type":"file","file":"日記/一.md"},
       {"id":"a","type":"file","file":"日記/一.md",${place}},
-      {"id":"t","type":"text","text":"[[日記/一]] 日記/一.md",${place}}, null
+      {"id":"t","type":"text","text":"\\u65e5\\n\\"[[日記\\/一]] [[\\u65E5\u8a18/一]]\\/日記/一.md",${place}},
+      {"id":"u","type":"text","text":"日記/一.md","file":"日記/一.md",${place}}, null
     ],"edges":[{"file":"日記/一.md"}]}  \n`;
     const files = ["日記/一.md", "附件/a.png", "日記/二.md"];
     const moves = { "日記/一.md": "舊/一.md", "附件/a.png": "圖/b.png" };
@@ -26,6 +39,7 @@ describe("the files a canvas names, when they move", () => {
       text
         .replace('"日記\\/一.md"', '"舊/一.md"')
         .replace('"附件/a.png"', '"圖/b.png"')
+        .replace("[[日記\\/一]] [[\\u65E5\u8a18/一]]", '[[舊/\\"一\\"]] [[舊/\\"一\\"]]')
         .replace('"far","type":"file","file":"日記/一.md"', '"far","type":"file","file":"舊/一.md"')
         .replace('"a","type":"file","file":"日記/一.md"', '"a","type":"file","file":"舊/一.md"'),
     );

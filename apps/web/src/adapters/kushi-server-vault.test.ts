@@ -711,6 +711,18 @@ describe("a note whose links the server rewrote", () => {
   });
 });
 
+test("a rename says what the server did to the links in tasks' descriptions", async () => {
+  const server = createMemoryServerVault({
+    files: { "想法.md": "", ".kushi/tasks.json": '{ 壞了 "看 [[想法]]"' },
+  });
+  const { vault, capabilities } = kushiServerAdapter("筆記", server, { copyMark });
+  await vault.listTree();
+  const rename = capabilities.renameWithLinks ?? panic("no rename");
+  expect(await rename(notePath("想法.md"), notePath("靈感.md"))).toEqual(
+    ok({ rewritten: [], notRewritten: [], descriptions: { rewritten: 0, left: true } }),
+  );
+});
+
 describe("a canvas (白板) whose files the server renamed", () => {
   const board = (file: string, x: number) =>
     `{"nodes":[{"id":"n","type":"file","file":"${file}","x":${x}}]}`;

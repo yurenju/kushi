@@ -32,6 +32,7 @@ import {
   type Changes,
   type ContentHash,
   CursorExpired,
+  type DescriptionsMoved,
   type ErrorCode,
   Forbidden,
   Unauthenticated,
@@ -332,6 +333,14 @@ const parseWritten = (value: unknown): Written | undefined => {
     : { version, hash, ...modifiedIn(value) };
 };
 
+const parseDescriptionsMoved = (value: unknown): DescriptionsMoved | undefined => {
+  if (!isRecord(value)) return undefined;
+  const { rewritten, left } = value;
+  return typeof rewritten === "number" && typeof left === "boolean"
+    ? { rewritten, left }
+    : undefined;
+};
+
 const parseMoved = (value: unknown): Moved | undefined => {
   if (!isRecord(value) || !Array.isArray(value["rewritten"])) return undefined;
   const rewritten = value["rewritten"].map((note: unknown) => {
@@ -348,7 +357,12 @@ const parseMoved = (value: unknown): Moved | undefined => {
         return path._tag === "Ok" ? [path.value] : [];
       })
     : [];
-  return notRewritten.length === 0 ? { rewritten } : { rewritten, notRewritten };
+  const descriptions = parseDescriptionsMoved(value["descriptions"]);
+  return {
+    rewritten,
+    ...(notRewritten.length === 0 ? {} : { notRewritten }),
+    ...(descriptions === undefined ? {} : { descriptions }),
+  };
 };
 
 const parseVersions = (value: unknown): HistoryVersion[] | undefined => {

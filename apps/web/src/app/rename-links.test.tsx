@@ -234,10 +234,10 @@ describe("renaming a file rewrites the links to it", () => {
 
 describe("renaming a file is followed by the canvases (白板) that show it", () => {
   /** Formatted as no app would, with a field Kushi does not know. */
-  const board = (file: string, image: string) => `{ "nodes":[
+  const board = (file: string, image: string, link = "想法") => `{ "nodes":[
   {"id":"g","type":"group","x":-9,"y":-9,"width":900,"height":500,"background":"${image}"},\r
   {"id":"n", "type":"file", "file":"${file}", "x":0,"y":0,"width":400,"height":400, "later":[1.0]},
-  {"id":"t","type":"text","text":"[[想法]] 想法.md","x":450,"y":0,"width":200,"height":80}
+  {"id":"t","type":"text","text":"[[${link}]] 想法.md","x":450,"y":0,"width":200,"height":80}
 ] }\n`;
   const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
   const boards = (more: Readonly<Record<string, string | Uint8Array<ArrayBuffer>>> = {}) =>
@@ -257,12 +257,12 @@ describe("renaming a file is followed by the canvases (白板) that show it", ()
     await userEvent.keyboard(`${to}{Enter}`);
   };
 
-  test("a note renamed: its path alone changes, and the notice counts canvases apart from notes", async () => {
+  test("a note renamed: its path and the links to it alone change, and the notice counts canvases apart from notes", async () => {
     const vault = boards({ "寫作.md": "[[想法]]" });
     await renderApp("/", ready(vault));
     await rename("想法", "靈感");
     await expect.poll(noticeText).toBe("更新了 1 篇筆記和 1 個 Canvas 的連結。");
-    expect(vault.textOf("板.canvas")).toBe(board("靈感.md", "圖/一.png"));
+    expect(vault.textOf("板.canvas")).toBe(board("靈感.md", "圖/一.png", "靈感"));
     expect(vault.textOf("寫作.md")).toBe("[[靈感]]");
     expect(vault.textOf("別的.canvas")).toBe('{"nodes":[]}');
   });
@@ -320,7 +320,9 @@ describe("renaming a file is followed by the canvases (白板) that show it", ()
     };
     await renderApp("/", ready(racing));
     await rename("想法", "靈感");
-    await expect.poll(() => vault.textOf("板.canvas")).toBe(board("靈感.md", "別處/換的.png"));
+    await expect
+      .poll(() => vault.textOf("板.canvas"))
+      .toBe(board("靈感.md", "別處/換的.png", "靈感"));
   });
 });
 

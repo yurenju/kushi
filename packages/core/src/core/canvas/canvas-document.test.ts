@@ -3,6 +3,7 @@ import { panic, type Result } from "../../lib/result/index.ts";
 import {
   type CanvasEdit,
   type CanvasNode,
+  type CanvasMove,
   documentAfterMove,
   documentText,
   type EdgeChange,
@@ -288,16 +289,38 @@ describe("undoing once the file changed elsewhere", () => {
 });
 
 describe("a file moved while a canvas is open", () => {
-  const movedTo = (file: string) => (file === "想法.md" ? "舊/靈感.md" : undefined);
+  const move: CanvasMove = {
+    fileTo: (file) => (file === "想法.md" ? "舊/靈感.md" : undefined),
+    linksIn: (text) =>
+      Array.from(text.matchAll(/(?<=\[\[)想法(?=\]\])/g), ({ index }) => ({
+        from: index,
+        to: index + 2,
+        text: "靈感",
+      })),
+  };
 
   test("the canvas names it where it is, and undoing brings back no path from before", () => {
     const { document, undo } = unwrap(
       editDocument(opened(OBSIDIAN), [{ type: "removeNode", id: "a" }]),
     );
-    const removed = documentAfterMove(document, movedTo);
+    const removed = documentAfterMove(document, move);
     expect(removed).toBe(document);
-    const back = unwrap(undoEdit(removed, undoAfterMove(undo, movedTo))).document;
+    const back = unwrap(undoEdit(removed, undoAfterMove(undo, move))).document;
     expect(documentText(back)).toBe(OBSIDIAN.replace("想法.md", "舊/靈感.md"));
-    expect(documentText(documentAfterMove(opened(OBSIDIAN), movedTo))).toBe(documentText(back));
+    expect(documentText(documentAfterMove(opened(OBSIDIAN), move))).toBe(documentText(back));
+  });
+
+  test("a text card links to it where it is, and so does what is undone and done again", () => {
+    const linked = opened(OBSIDIAN.replace("訂旅館", "訂旅館 [[想法]]"));
+    const id = linked.canvas.nodes.find(({ kind }) => kind === "text")?.id ?? panic("no text card");
+    const edit = { type: "changeNode", id, to: { text: "[[想法]] 訂好了" } } as const;
+    const { document, undo } = unwrap(editDocument(linked, [edit]));
+    const moved = documentAfterMove(document, move);
+    expect(documentText(moved)).toContain('"[[靈感]] 訂好了"');
+    const back = unwrap(undoEdit(moved, undoAfterMove(undo, move)));
+    expect(documentText(back.document)).toContain('"訂旅館 [[靈感]]"');
+    expect(documentText(unwrap(undoEdit(back.document, back.undo)).document)).toBe(
+      documentText(moved),
+    );
   });
 });

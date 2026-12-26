@@ -1,9 +1,9 @@
-import type { Canvas, MovedTo } from "@kushi/core/core/canvas/index.ts";
+import type { Canvas } from "@kushi/core/core/canvas/index.ts";
 import type { SavedNote } from "@kushi/core/core/saving/index.ts";
 import type { NodeId } from "@kushi/core/core/panes/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { NoteFile, NotePath } from "@kushi/core/core/vault/index.ts";
-import type { Replacement } from "@kushi/core/editor/core/index.ts";
+import type { MovePlan, Replacement } from "@kushi/core/editor/core/index.ts";
 import type { PaneOfNote, ShownNote } from "./note-editing.ts";
 
 /** A note or a canvas (白板) open on screen, as moving and deleting its file need it. */
@@ -65,8 +65,8 @@ export type OpenNote = OpenFile & {
 };
 
 /**
- * What an open canvas made of files that moved: `Written`, it names them
- * where they are, and is saved so; `TooLarge`, it does, but its changes are
+ * What an open canvas made of files that moved: `Written`, it names them, or
+ * links to them, where they are, and is saved so; `TooLarge`, it does, but its changes are
  * over the size limit, so its file stays as it was until they are smaller;
  * `Unchanged`, it names none of them; `NotHeld`, it can save nothing now (its
  * file is over the limit, or no canvas), so its file is anyone's to write,
@@ -77,11 +77,12 @@ export type FilesMoved = "Written" | "TooLarge" | "Unchanged" | "NotHeld";
 /** A canvas open in one pane or in several, as a move that changes the files it names needs it. */
 export type OpenCanvas = OpenFile & {
   /**
-   * Has it name the files that moved where they are now, in what it holds,
-   * changes not yet written included: saving that alone is no modification
-   * (修改).
+   * Has it name the files `plan` moved where they are now, and the links in
+   * its text cards point there, in what it holds, changes not yet written
+   * included: saving that alone is no modification (修改). It is told while
+   * it is still at its path from before the move.
    */
-  readonly filesMoved: (movedTo: MovedTo) => FilesMoved;
+  readonly filesMoved: (plan: MovePlan) => FilesMoved;
   /** The canvas, changes not yet written included; undefined while it holds none, its file gone or no canvas. */
   readonly canvas: () => Canvas | undefined;
   /** Its file was written, and not by it: what that holds now is shown. */

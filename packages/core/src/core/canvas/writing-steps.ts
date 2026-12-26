@@ -3,13 +3,14 @@
  * name of a group (群組) does to the state of a canvas (白板): one of them
  * at a time, all of it one step to undo, or none where it comes to nothing.
  */
-import type { CanvasEdit } from "./canvas-document.ts";
+import type { CanvasEdit, CanvasMove } from "./canvas-document.ts";
 import type { Canvas, TextCard } from "./canvas-file.ts";
 import { stepEnded, takenBack } from "./editing.ts";
 import type { Rect } from "./geometry.ts";
 import { type Labelling, labelEdit, labelIn, labellingStep, labelOf } from "./labelling.ts";
 import { cardById, nodeById, placedEdges } from "./on-canvas.ts";
 import { namePlace } from "./pointing.ts";
+import { withTextEdited } from "./raw-json.ts";
 import { centeredOn, revealing } from "./viewport.ts";
 import { type Writing, writingStep } from "./writing.ts";
 import {
@@ -164,6 +165,18 @@ export const writingAfter = (
   // Where it is now, should it be emptied and written in again.
   const { text } = writing.card;
   return { writing: { ...writing, card: { ...now, text } }, goesOn: true };
+};
+
+/** The links of the card being written in point to the files that moved where they are now. */
+export const writingAfterMove = (state: CanvasState, { linksIn }: CanvasMove): CanvasState => {
+  const { writing } = state;
+  if (writing === undefined) return state;
+  const moved = (text: string) => withTextEdited(text, linksIn(text));
+  const { card, text } = writing;
+  return {
+    ...state,
+    writing: { ...writing, card: { ...card, text: moved(card.text) }, text: moved(text) },
+  };
 };
 
 /** The edge or the group whose text is written once the canvas is `canvas`, by a change made elsewhere; `goesOn`, when nothing of the text changed. */

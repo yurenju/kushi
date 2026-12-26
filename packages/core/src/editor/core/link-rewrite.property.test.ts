@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { filesAfterMoves, vaultFilesOf } from "../../core/links/index.ts";
 import { treeOf } from "../../core/links/testing.ts";
 import { childPath, type NotePath } from "../../core/vault/index.ts";
-import { rewriteLinks } from "./index.ts";
+import { descriptionAfterMove, rewriteLinks } from "./index.ts";
 import {
   destinationsIn,
   filePath,
@@ -84,6 +84,28 @@ const withoutDestinations = (text: string): string =>
   );
 
 describe("rewriting links for any move", () => {
+  test("a text card says what a note where its canvas is would, a description what one at the top level would", () => {
+    const canvas = (text: string) => JSON.stringify({ nodes: [{ id: "n", type: "text", text }] });
+    fc.assert(
+      fc.property(scenario, ({ paths, moves: rawMoves, notes }) => {
+        fc.pre(canMove(paths, rawMoves));
+        const moves = new Map([...rawMoves].map(([from, to]) => [path(from), path(to)]));
+        const before = vaultFilesOf(treeOf(paths));
+        const plan = { before, after: filesAfterMoves(before, moves), moves };
+        const after = (at: NotePath, text: string) =>
+          rewriteLinks(plan, [{ path: at, text }])[0]?.text ?? text;
+        paths.forEach((raw, index) => {
+          const text = (notes[index] ?? []).map((part) => part.text).join("");
+          const folder = raw.slice(0, raw.lastIndexOf("/") + 1);
+          expect(after(path(`${folder}板.canvas`), canvas(text))).toBe(
+            canvas(after(path(`${folder}板.md`), text)),
+          );
+          expect(descriptionAfterMove(plan, text)).toBe(after(path("說明.md"), text));
+        });
+      }),
+    );
+  });
+
   test("every link that pointed to a file points to it where it moved; others stay as written; nothing else changes", () => {
     fc.assert(
       fc.property(scenario, ({ paths, moves: rawMoves, notes }) => {

@@ -24,7 +24,14 @@ export {
   redoRelinks,
   writeRedoingRelinks,
 } from "./relinks.ts";
-export { namesAMoveChanges, notesMovedBy, planServerMove, rewriteCanvases } from "./server-move.ts";
+export {
+  leavesDescriptions,
+  namesAMoveChanges,
+  notesMovedBy,
+  planMoveElsewhere,
+  planServerMove,
+  rewriteCanvases,
+} from "./server-move.ts";
 export {
   DEFAULT_IGNORE_TEXT,
   type EntryKind,
@@ -119,6 +126,7 @@ export {
   checkApiVersion,
   type ContentHash,
   type Cursor,
+  type DescriptionsMoved,
   CursorExpired,
   type ErrorCode,
   Forbidden,

@@ -6,7 +6,7 @@
  * Points are screen points, counted from the canvas pane's top left corner.
  */
 import { unreachable } from "../../lib/result/index.ts";
-import type { CanvasDocument, CanvasEdit, MovedTo } from "./canvas-document.ts";
+import type { CanvasDocument, CanvasEdit, CanvasMove, MovedTo } from "./canvas-document.ts";
 import {
   type Canvas,
   type CanvasNode,
@@ -187,8 +187,8 @@ export type CanvasEvent =
   | { readonly type: "labelled"; readonly text: string }
   /** No more is written in it. Any press on the canvas says so too: one in the card itself is its editor's. */
   | { readonly type: "finish" }
-  /** Files of the vault moved: the canvas names them where they are now. */
-  | { readonly type: "filesMoved"; readonly movedTo: MovedTo }
+  /** Files of the vault moved: the canvas names them where they are now; with `stepsOnly`, it does already, and only what is undone is to. */
+  | { readonly type: "filesMoved"; readonly move: CanvasMove; readonly stepsOnly?: boolean }
   /**
    * Files of the vault moved: a card on its way here from beside the canvas
    * is the one of its file where that is now. Apart from `filesMoved`, as the

@@ -173,6 +173,23 @@
     "from": "These links weren’t updated. Notes: {notes}, canvases: {canvases}:",
     "text": "這 {notes} 篇筆記和 {canvases} 個 Canvas 的連結沒有更新："
   },
+  "tasksUpdated": {
+    "from": {
+      "one": "Updated the links in the description of {count} task.",
+      "other": "Updated the links in the descriptions of {count} tasks."
+    },
+    "text": {
+      "other": "更新了 {count} 個任務說明裡的連結。"
+    }
+  },
+  "tasksLeft": {
+    "from": "The tasks file can’t be changed, so links in task descriptions weren’t updated.",
+    "text": "任務檔案不能修改，任務說明裡的連結沒有更新。"
+  },
+  "andTasks": {
+    "from": "{first} {second}",
+    "text": "{first}{second}"
+  },
   "someLeft": {
     "from": "{updated} {left}",
     "text": "{updated}，{left}"

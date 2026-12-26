@@ -178,9 +178,14 @@ export const writeRedoingRelinks = async (
   await catchUp();
   const relinks = log.between(write.expected, conflict.current);
   if (relinks === undefined) return err(conflict);
+  const rewritten = log.rewrittenAs(conflict.current);
+  // Its writer made the rewrites itself: made twice, a new link could be taken for one to another file.
+  if (rewritten !== undefined && rewritten.hash === sha256Hex(encodeUtf8(sent))) {
+    log.carry(rewritten.version, write.expected, carried);
+    return ok(rewritten);
+  }
   const redone = redoRelinks(relinks, sent);
   const content = encodeUtf8(redone);
-  const rewritten = log.rewrittenAs(conflict.current);
   const again =
     rewritten !== undefined && rewritten.hash === sha256Hex(content)
       ? ok(rewritten)

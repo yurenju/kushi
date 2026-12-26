@@ -260,7 +260,8 @@ export type MoveOptions = {
    * (白板) that shows a file it moves, is rewritten, in the
    * same step, to point where it pointed (ADR 0009), each logged with the
    * reason `renameLinks`. The settings that name what moves, and the tasks
-   * linked to a folder it moves (ADR 0023), follow in that step too: each
+   * linked to a folder it moves (ADR 0023) or with a link in their
+   * description it changes, follow in that step too: each
    * file is a write with the reason `edit` after those, not among
    * `rewritten`; one the server cannot read or change stays as it is.
    * `keep`: no file is touched, for a move made outside Kushi (in Obsidian or
@@ -278,6 +279,14 @@ export type RewrittenNote = {
   readonly hash: ContentHash;
 };
 
+/** What a move did to the links in the descriptions of tasks (任務的說明). */
+export type DescriptionsMoved = {
+  /** How many tasks have a description it rewrote. */
+  readonly rewritten: number;
+  /** Whether some may still link to a file that moved by its old name, as the tasks file could not be read or changed. */
+  readonly left: boolean;
+};
+
 /** What a move gives: the notes and canvases it rewrote, and those it could not. */
 export type Moved = {
   readonly rewritten: readonly RewrittenNote[];
@@ -287,6 +296,8 @@ export type Moved = {
    * rewrite, or not stored rewritten. Left out when there is none; a server from before this knows of none.
    */
   readonly notRewritten?: readonly NotePath[];
+  /** Left out when no description had such a link; a server from before this rewrites none, and does not say so. */
+  readonly descriptions?: DescriptionsMoved;
 };
 
 /**

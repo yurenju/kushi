@@ -16,7 +16,7 @@ import {
 } from "./canvas-testing.ts";
 import { panesOnScreen } from "./canvas/canvas-on-screen.ts";
 import { canvasSnapshot, inPane, settled, toClient } from "./canvas/snapshot.ts";
-import { forAWhile, clickBeside, panes, shown, treeRow } from "./panes-testing.ts";
+import { forAWhile, clickBeside, panes, renameRow, shown, treeRow } from "./panes-testing.ts";
 import {
   addressOf,
   comeBack,
@@ -311,6 +311,41 @@ describe("one canvas in two panes", () => {
     await pressIn(1, "乙");
     await expect.poll(() => globalThis.kushiDevCanvas?.snapshot().selected).toEqual(["乙"]);
   });
+});
+
+test("a note renamed while a card is written in: the editor goes on, and both link to the new name", async () => {
+  const linking = { ...node("甲", 0), text: "[[茶]]" };
+  const { vault, clock } = await openTwice([linking, node("乙", 200)]);
+  const { moveFile } = vault;
+  const held = Promise.withResolvers<void>();
+  const asked = vi.fn<() => void>();
+  Object.assign(vault, {
+    moveFile: async (...given: Parameters<typeof moveFile>) => {
+      asked();
+      await held.promise;
+      return moveFile(...given);
+    },
+  });
+  await renameRow("茶", "紅茶.md");
+  await expect.poll(() => asked.mock.calls).toHaveLength(1);
+  const { x, y } = inPane(at(1), () => middleOf("甲"));
+  await mouse.click(x, y);
+  await mouse.click(x, y);
+  await expect.poll(() => seenIn(1).writing?.card).toBe("甲");
+  await userEvent.keyboard("{ControlOrMeta>}{End}{/ControlOrMeta}新");
+  const editor = document.activeElement;
+  held.resolve();
+  const linkIn = () => at(0).querySelector('[data-card="甲"]')?.textContent;
+  await expect.poll(linkIn).toBe("[[紅茶]]新");
+  await userEvent.keyboard("字");
+  await expect.poll(linkIn).toBe("[[紅茶]]新字");
+  expect(document.activeElement).toBe(editor);
+  await userEvent.keyboard("{Escape}");
+  clock.advance(3000);
+  await expect.poll(() => vault.textOf(BOARD_PATH)).toContain('"text":"[[紅茶]]新字"');
+  await pressIn(0, "乙");
+  await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+  await expect.poll(linkIn).toBe("[[紅茶]]");
 });
 
 describe.runIf(inChromium)("with a word being composed in a card of one", () => {

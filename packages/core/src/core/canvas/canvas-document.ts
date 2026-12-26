@@ -34,8 +34,10 @@ import {
   membersOf,
   type ObjectStyle,
   styleOf,
+  type TextEdit,
   valueOf,
   withMember,
+  withStringEdited,
   writtenObject,
 } from "./raw-json.ts";
 
@@ -967,41 +969,70 @@ export const joinedUndo = (first: CanvasUndo, next: CanvasUndo): CanvasUndo => (
 /** Where the file a canvas names as `file` is once a move is made; undefined when the move leaves it. */
 export type MovedTo = (file: string) => string | undefined;
 
+/** What a move of files makes of a canvas. */
+export type CanvasMove = {
+  /** Where the files its nodes name go. */
+  readonly fileTo: MovedTo;
+  /** What to write over in the text of a text card, for its links to point where they did: in order, none overlapping. */
+  readonly linksIn: (text: string) => readonly TextEdit[];
+};
+
 /** The field a node names a file of the vault by, and what it holds. */
-const fileNamedIn = (value: unknown) => {
+const fileNamedIn = (
+  value: unknown,
+): { readonly key: "file" | "background"; readonly file: string } | undefined => {
   if (!isRecord(value)) return undefined;
   const key = value["type"] === "file" ? "file" : "background";
   const file = value["type"] === "file" || value["type"] === "group" ? value[key] : undefined;
   return typeof file === "string" ? { key, file } : undefined;
 };
 
-/** Whether the file a node names moves. */
-const namesMoved = (value: unknown, movedTo: MovedTo): boolean => {
-  const file = fileNamedIn(value)?.file;
-  return file !== undefined && (movedTo(file) ?? file) !== file;
+/** What the text card `value` says; undefined for any other node. */
+const cardTextIn = (value: unknown): string | undefined => {
+  const text = isRecord(value) && value["type"] === "text" ? value["text"] : undefined;
+  return typeof text === "string" ? text : undefined;
 };
 
-/** The node `raw` with the file it names where it moved. */
-const nodeMoved = (raw: string, movedTo: MovedTo): string => {
-  const named = fileNamedIn(valueOf(raw));
-  const moved = named === undefined ? undefined : movedTo(named.file);
-  return named === undefined || moved === undefined
-    ? raw
-    : withMember(raw, named.key, jsonOf(moved));
+/** `raw`, the JSON of what a node has at `key`, once `move` is made: `raw` itself when that leaves it. */
+const fieldMoved = (key: string, raw: string, { fileTo, linksIn }: CanvasMove): string => {
+  if (key !== "file" && key !== "background" && key !== "text") return raw;
+  const value = valueOf(raw);
+  if (typeof value !== "string") return raw;
+  if (key === "text") return withStringEdited(raw, linksIn(value));
+  const moved = fileTo(value);
+  return moved === undefined || moved === value ? raw : jsonOf(moved);
+};
+
+/** Whether `move` changes the node `value`. */
+const isMoved = (value: unknown, { fileTo, linksIn }: CanvasMove): boolean => {
+  const text = cardTextIn(value);
+  if (text !== undefined) return linksIn(text).length > 0;
+  const file = fileNamedIn(value)?.file;
+  return file !== undefined && (fileTo(file) ?? file) !== file;
+};
+
+/** The node `raw` once `move` is made: `raw` itself when that leaves it. */
+const nodeMoved = (raw: string, move: CanvasMove): string => {
+  const value = valueOf(raw);
+  const key = cardTextIn(value) === undefined ? fileNamedIn(value)?.key : "text";
+  const members = membersOf(raw);
+  const field = members.findLast((member) => member.key === key)?.value;
+  if (key === undefined || field === undefined) return raw;
+  return withMember(raw, key, fieldMoved(key, raw.slice(field.from, field.to), move), members);
 };
 
 /**
- * `document` with the files its nodes name where they moved: `document`
- * itself when none did. Not an edit, so there is nothing to undo; what was
+ * `document` with the files its nodes name, and those its text cards link
+ * to, where they moved: `document` itself when none did. Not an edit, so there is nothing to undo; what was
  * done before it is to be undone with `undoAfterMove`.
  */
-export const documentAfterMove = (document: CanvasDocument, movedTo: MovedTo): CanvasDocument => {
+export const documentAfterMove = (document: CanvasDocument, move: CanvasMove): CanvasDocument => {
   const { nodes } = document.pieces.lists;
   if (nodes === undefined) return document;
-  if (!nodes.entries.some(({ value }) => namesMoved(value, movedTo))) return document;
+  if (!nodes.entries.some(({ value }) => isMoved(value, move))) return document;
   const entries = nodes.entries.map((entry) => {
-    if (!namesMoved(entry.value, movedTo)) return entry;
-    const raw = nodeMoved(entry.raw, movedTo);
+    if (!isMoved(entry.value, move)) return entry;
+    const raw = nodeMoved(entry.raw, move);
     return entryOf("nodes", entry.lead, raw, valueOf(raw));
   });
   const { frame, lists } = document.pieces;
@@ -1020,22 +1051,19 @@ export const filesPutBack = ({ steps }: CanvasUndo): readonly string[] =>
     });
   });
 
-/** `undo` for the document `documentAfterMove` gave: it brings back no path from before the move. The same when it has none of the files that moved. */
-export const undoAfterMove = (undo: CanvasUndo, movedTo: MovedTo): CanvasUndo => {
-  const valueAfter = (raw: string | undefined): string | undefined => {
-    const file = raw === undefined ? undefined : valueOf(raw);
-    const moved = typeof file === "string" ? movedTo(file) : undefined;
-    return moved === undefined || moved === file ? raw : jsonOf(moved);
-  };
+/** `undo` for the document `documentAfterMove` gave: it brings back no path or link from before the move. The same when it has none of the files that moved. */
+export const undoAfterMove = (undo: CanvasUndo, move: CanvasMove): CanvasUndo => {
+  const valueAfter = (key: string, raw: string | undefined): string | undefined =>
+    raw === undefined ? undefined : fieldMoved(key, raw, move);
   const stepAfter = (step: Step): Step => {
     if (step.list === "edges") return step;
     if (step.type !== "set") {
-      const raw = nodeMoved(step.raw, movedTo);
+      const raw = nodeMoved(step.raw, move);
       return raw === step.raw ? step : { ...step, raw };
     }
     const fields = step.fields.map((field) => {
-      if (field.key !== "file" && field.key !== "background") return field;
-      const [was, now] = [valueAfter(field.was), valueAfter(field.now)];
+      const { key } = field;
+      const [was, now] = [valueAfter(key, field.was), valueAfter(key, field.now)];
       return was === field.was && now === field.now ? field : { ...field, was, now };
     });
     return fields.every((field, index) => field === step.fields[index])
@@ -1051,16 +1079,16 @@ export const undoAfterMove = (undo: CanvasUndo, movedTo: MovedTo): CanvasUndo =>
 };
 
 /**
- * `text`, a `.canvas` file's, with the files its nodes name where they
- * moved, every other byte as it was: `text` itself when none did, or when it
+ * `text`, a `.canvas` file's, with the files its nodes name, and those its
+ * text cards link to, where they moved, every other byte as it was: `text` itself when none did, or when it
  * is no canvas.
  */
-export const canvasTextAfterMove = (text: string, movedTo: MovedTo): string => {
+export const canvasTextAfterMove = (text: string, move: CanvasMove): string => {
   const parsed = parseJson(text);
   if (parsed._tag === "Err" || !isRecord(parsed.value)) return text;
   const { nodes } = parsed.value;
   // Most name nothing that moved: then the text need not be taken apart.
-  if (!Array.isArray(nodes) || !nodes.some((node) => namesMoved(node, movedTo))) return text;
+  if (!Array.isArray(nodes) || !nodes.some((node) => isMoved(node, move))) return text;
   const opened = openDocument(text);
-  return opened._tag === "Ok" ? documentText(documentAfterMove(opened.value, movedTo)) : text;
+  return opened._tag === "Ok" ? documentText(documentAfterMove(opened.value, move)) : text;
 };

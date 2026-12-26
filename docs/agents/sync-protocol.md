@@ -15,7 +15,8 @@
 
 - **新欄位一律選填，舊 client 要能忽略它。** client 的 parser 只取它認得的欄位，多出來的欄位不會出錯，例如 `create` 事件的 `conflictOf`。檔案的修改時間（modification time，`modifiedAt`）也是這樣加的：舊伺服器的清單和升級前記下的變更事件沒有它，client 要當成「不知道」，不能假設一定有；`applyChange` 遇到沒有它的 `write` 會留著上次知道的時間。
 - **`move` 的 `notRewritten` 也是選填**：伺服器說哪些 Canvas 可能還寫著舊路徑，沒有時不帶這個欄位。舊伺服器不改寫 Canvas，也不會說；舊 client 忽略它，收到 Canvas 的 `renameLinks` 寫入就照一般的變更下載。
-- **`move` 帶 `links: "rewrite"` 時，任務檔案和設定檔也在同一步跟著改**（`sync/server-move.ts` 的 `filesFollowing`），記成 `reason: "edit"` 的 `write`，放在所有 `renameLinks` 的寫入之後：`createRelinkLog` 把搬移後面連續的 `renameLinks` 當成能重做的改寫，標錯的話 client 會用自己的版本蓋掉它。它們不列在 `rewritten`。伺服器沒有回報自己會不會做：新的 client 不改任務檔案，所以連到舊伺服器時搬了目錄，任務的連結會斷，要重新選；設定檔則由 client 重讀之後補上。
+- **`move` 的 `descriptions` 也是選填**：伺服器改了幾個任務的說明裡的連結（`rewritten`），還有沒有改不了的（`left`，任務檔案讀不懂、版本較新，或改了會超過上限）。沒有要改的就不帶。舊伺服器不改說明，也不會說；新的 client 不補改，說明的連結就留著舊名稱。
+- **`move` 帶 `links: "rewrite"` 時，任務檔案和設定檔也在同一步跟著改**，搬單一檔案時也會改到任務（說明裡的連結）（`sync/server-move.ts` 的 `filesFollowing`），記成 `reason: "edit"` 的 `write`，放在所有 `renameLinks` 的寫入之後：`createRelinkLog` 把搬移後面連續的 `renameLinks` 當成能重做的改寫，標錯的話 client 會用自己的版本蓋掉它。它們不列在 `rewritten`。伺服器沒有回報自己會不會做：新的 client 不改任務檔案，所以連到舊伺服器時搬了目錄，任務的連結會斷，要重新選；設定檔則由 client 重讀之後補上。
 - **不要在 `ChangeEvent` 加新的 `type`。** `parseChanges` 只要有一個事件不認得，整批變更就當成「不是協定」丟掉，舊 client 會一直接不下去。活動紀錄（`parseActivityPage`）不一樣，它會略過不認得的那一筆，所以新種類的活動或回報可以加。
 - **伺服器不認得的東西要略過，不是拒絕。** 新 client 送給舊伺服器的回報，如果種類不認得就略過（`report` 的說明寫了這條，`protocol.test.ts` 也有測）；舊伺服器回傳時沒有新欄位，client 要給預設值（例如 `ActivityPage.problems` 沒有時當 0）。
 - **舊伺服器沒有新的操作時，它回 404 `no_such_route`。** client 要決定這代表什麼：縮圖（Thumbnail，`thumbnail`）當成 `NoThumbnail`，而且不帶 `hash`，client 才不會把「伺服器太舊」記成「這個內容沒有縮圖」。沒有特別處理的操作會得到 `ServerUnreachable`。

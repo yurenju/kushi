@@ -609,10 +609,13 @@ export const createMemoryServerVault = (
         const { rewrites, notRewritten } = rewriteCanvases(plan, isRewriting ? canvases() : []);
         const stamp = { at: new Date(clock()), newId: () => `followed-${(followed += 1)}` };
         const following = isRewriting
-          ? filesFollowing({ from, to, isFolder: folder }, stamp, limits).flatMap((each) => {
-              const text = decodeUtf8(files.get(each.path)?.content ?? new Uint8Array());
-              const after = text._tag === "Ok" ? each.after(text.value) : undefined;
-              return after === undefined ? [] : [{ path: each.path, content: encodeUtf8(after) }];
+          ? filesFollowing({ from, to, isFolder: folder, plan }, stamp, limits).flatMap((each) => {
+              const there = files.get(each.path);
+              if (there === undefined) return [];
+              const text = decodeUtf8(there.content);
+              return [
+                { path: each.path, ...each.after(text._tag === "Ok" ? text.value : undefined) },
+              ];
             })
           : [];
         addFolders(place.value, actor);
@@ -625,11 +628,17 @@ export const createMemoryServerVault = (
           logged({ type: "write", path, version, hash, modifiedAt, reason: "renameLinks" }, actor);
           return { path, version, hash };
         });
-        for (const { path, content } of following) {
-          const { version, hash, modifiedAt } = store(path, content, device);
+        for (const { path, text } of following) {
+          if (text === undefined) continue;
+          const { version, hash, modifiedAt } = store(path, encodeUtf8(text), device);
           logged({ type: "write", path, version, hash, modifiedAt, reason: "edit" }, actor);
         }
-        return ok(notRewritten.length === 0 ? { rewritten } : { rewritten, notRewritten });
+        const descriptions = following.find((each) => each.descriptions)?.descriptions;
+        return ok({
+          rewritten,
+          ...(notRewritten.length === 0 ? {} : { notRewritten }),
+          ...(descriptions === undefined ? {} : { descriptions }),
+        });
       },
       deleteFolder: async (path) => {
         if (!folders.has(path)) return err(new FileNotFound(path));

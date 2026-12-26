@@ -395,7 +395,9 @@ describe("with buttons and menus", () => {
     await click("甲");
     const chosen = document.querySelector('[data-card="茶"]') ?? panic("no card");
     await userEvent.click(chosen, { button: "right" });
-    await expect.poll(() => canvasSnapshot().menu).toEqual(["打開", "選取連線", "從 Canvas 移除"]);
+    await expect
+      .poll(() => canvasSnapshot().menu)
+      .toEqual(["打開", "在旁邊打開", "選取連線", "從 Canvas 移除"]);
     expect(canvasSnapshot().selected).toEqual(["茶"]);
     await press("{Escape}");
     await expect.poll(() => canvasSnapshot().menu).toBeUndefined();

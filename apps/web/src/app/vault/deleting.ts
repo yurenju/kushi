@@ -4,9 +4,10 @@
  * files go there one by one. No link to them is rewritten: they work again
  * once the files are put back.
  */
-import { focusStaysOnRow } from "./focus-stays.ts";
+import { panesOf, show, shownIn, type PaneItem } from "@kushi/core/core/panes/index.ts";
 import { dayOfDailyNote } from "@kushi/core/core/daily-notes/index.ts";
-import { useRouter } from "@tanstack/react-router";
+import type { Day } from "@kushi/core/core/tasks/index.ts";
+import { focusIsOnRow } from "./focus-stays.ts";
 import {
   FileNotFound,
   filesIn,
@@ -16,7 +17,6 @@ import {
   moveToTrash,
   nameOf,
   type NotePath,
-  parseNotePath,
   retryingChangedOutside,
   type TrashFileError,
   type Vault,
@@ -39,10 +39,11 @@ import {
   fileAt,
   folderAt as folderPath,
 } from "@kushi/core/sync/diagnostics/index.ts";
+import { forgetCanvasPlace } from "../canvas/canvas-places.ts";
 import { adapterIn, vaultIn } from "../../adapters/remote-vault.ts";
 import { useVaultSettings } from "../settings/vault-settings.ts";
 import { type Notices, showClosableWarning, useNotices } from "../notice/notices.ts";
-import { noteAddressNow } from "../shell/addresses.ts";
+import { fileOf, filesIn as filesOpenIn, usePanes } from "../panes/panes.tsx";
 import { shownName } from "./moving.ts";
 import type { OpenFile } from "./open-notes.ts";
 import { useRecorder } from "./recording.ts";
@@ -122,6 +123,8 @@ type Deleting = {
   readonly trash: Trash;
   /** The note or the canvas open at a path, if one is. */
   readonly editorAt: (path: NotePath) => OpenFile | undefined;
+  /** Resolves once no word is composed in the note open at a path. */
+  readonly composedAt: (path: NotePath) => Promise<void>;
   /** Whether the note at a path was closed with changes that could not be written. */
   readonly closedUnwritten: (path: NotePath) => boolean;
   /** Called as each file goes to the trash, no text of it left in an editor. */
@@ -137,7 +140,7 @@ type Deleting = {
  * asks whether to put it back (存回原處), as for one deleted outside Kushi.
  */
 const deleteOneFile = async (
-  { vault, trash, editorAt, closedUnwritten, onDeleted }: Deleting,
+  { vault, trash, editorAt, composedAt, closedUnwritten, onDeleted }: Deleting,
   path: NotePath,
 ): AsyncResult<void, DeleteFileError> => {
   const editor = editorAt(path);
@@ -149,6 +152,8 @@ const deleteOneFile = async (
   }
   const resume = await editor?.hold();
   const put = await trash.putFile(path);
+  // A word being composed is typed meanwhile, or given up: known once it ends.
+  if (put._tag === "Ok") await composedAt(path);
   const typedMeanwhile = editor?.pending() === true;
   if (put._tag === "Ok" && !typedMeanwhile) {
     editor?.deleted();
@@ -298,7 +303,7 @@ const showNotDeleted = (
 /**
  * Deletes a file or a folder of the open vault into `trash`, wherever it is
  * asked for. First every change typed is written, so what goes is the latest;
- * the note open deleted, the main area goes back to 「從左邊選一篇筆記。」,
+ * a pane (窗格) the note deleted is open in goes back to 「從左邊選一篇筆記。」,
  * or, for the daily note of a day, to that day, with no note yet.
  * What went is off the tree, the note list, the link suggestions and the
  * recent notes at once, and a notice says how it went. The vault is then
@@ -312,18 +317,22 @@ export const useDeleteEntry = (): ((
   onGone?: () => void,
 ) => Promise<void>) => {
   const vault = useVault();
-  const { autosaves, openNotes } = useSaving();
+  const { autosaves, openNotes, leftNotes } = useSaving();
   const listing = useVaultListing();
   const notices = useNotices();
-  const router = useRouter();
+  const panes = usePanes();
   const recorder = useRecorder();
   const settings = useVaultSettings();
-  /** The path of the note open now: the person may have opened another meanwhile. */
-  const current = (): NotePath | undefined => {
-    const path = parseNotePath(noteAddressNow(router) ?? "");
-    return path._tag === "Ok" ? path.value : undefined;
-  };
-  const showNoNote = () => void router.navigate({ to: "/", replace: true });
+  /** Has each pane that shows `file` by now show `item` in its place. */
+  const showInstead = (file: NotePath, item: PaneItem) =>
+    panes.change(
+      (layout) =>
+        panesOf(layout).reduce(
+          (last, pane) => (fileOf(shownIn(pane)) === file ? show(last, pane.id, item) : last),
+          layout,
+        ),
+      { focusStays: focusIsOnRow(), byApp: true },
+    );
   /** The day whose daily note the note at `path` is, if it is one. */
   const dayOf = (path: NotePath) => {
     const { dailyNotesFolder, subfolders } = settings.getSnapshot();
@@ -338,11 +347,15 @@ export const useDeleteEntry = (): ((
   return async (trash, target, onGone) => {
     const { kind, path } = target;
     const day = kind === "file" ? dayOf(path) : undefined;
-    /** Whether the day is shown once its note is off the listing, as its page would open the note again before that. */
-    let thenDay = false;
-    const closePage = () => {
-      if (day === undefined) showNoNote();
-      else thenDay = true;
+    /** The day to show in place of its note, once that is gone with no text typed meanwhile left in an editor. */
+    let dayToShow: Day | undefined;
+    /** The day's page would open its note again before that is off the listing, so it waits for that. */
+    const closePage = (file: NotePath) => {
+      leftNotes.forget(file);
+      forgetCanvasPlace(vault.name, file);
+      panes.deleted(file);
+      if (day === undefined) showInstead(file, { kind: "start" });
+      else dayToShow = day;
     };
     const operation = recorder.start("EntryDeleted");
     operation.step("save");
@@ -363,11 +376,10 @@ export const useDeleteEntry = (): ((
         },
       },
       editorAt: openNotes.fileAt,
+      composedAt: async (file) => openNotes.get(file)?.composed(),
       closedUnwritten: openNotes.hasUnwritten,
       // At once, not when a whole folder is done: nothing typed there is written any more.
-      onDeleted: (file) => {
-        if (current() === file) closePage();
-      },
+      onDeleted: closePage,
     };
     const deleted = await (kind === "folder" ? deleteFolder : deleteOneFile)(deleting, path);
     operation.end({
@@ -376,26 +388,20 @@ export const useDeleteEntry = (): ((
       ...(deleted._tag === "Ok" ? { outcome: "deleted" } : recordedAs(deleted.error)),
     });
     if (deleted._tag === "Ok") {
-      // A note of the folder gone outside before its turn: its page closes too, unless changes are left in it.
-      const open = current();
-      const editor = open === undefined ? undefined : openNotes.fileAt(open);
-      if (open !== undefined && isWithin(open, path) && editor?.pending() !== true) {
+      // Notes of the folder gone outside before their turn: their pages close too, unless changes are left in them.
+      for (const open of filesOpenIn(panes.now())) {
+        if (isWithin(open, path)) await openNotes.get(open)?.composed();
+        const editor = openNotes.fileAt(open);
+        if (!isWithin(open, path) || editor?.pending() === true) continue;
         editor?.deleted();
-        closePage();
+        closePage(open);
       }
     }
     if (deleted._tag === "Ok" || deleted.error._tag === "FileNotFound") {
       onGone?.();
       listing.removed(path);
     }
-    if (thenDay && day !== undefined && current() === path) {
-      void router.navigate({
-        to: "/day/$day",
-        params: { day },
-        replace: true,
-        state: focusStaysOnRow(),
-      });
-    }
+    if (dayToShow !== undefined) showInstead(path, { kind: "day", day: dayToShow });
     match(deleted, {
       Ok: () => {
         notices.dismiss(`not-deleted:${path}`);

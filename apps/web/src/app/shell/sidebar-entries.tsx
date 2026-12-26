@@ -1,7 +1,7 @@
-import { Link } from "@tanstack/react-router";
 import type { MouseEvent, Ref } from "react";
 import { shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
+import { PaneLink } from "../panes/pane-link.tsx";
 import { platform } from "../../editor/view/index.ts";
 import { BackIcon, CalendarIcon, PlusIcon, SearchIcon, TasksIcon } from "../icons.tsx";
 import { TodayLink } from "./today.tsx";
@@ -32,10 +32,10 @@ export const TodayEntry = (props: { readonly clock: Clock }) => (
 
 /** 任務 in the sidebar, under 今天: opens the task page (任務頁), and is the current item there. */
 export const TasksEntry = () => (
-  <Link to="/tasks" className="sidebar-entry">
+  <PaneLink item={{ kind: "tasks" }} className="sidebar-entry">
     <TasksIcon />
     {t(sidebarMessages.tasks)}
-  </Link>
+  </PaneLink>
 );
 
 /**

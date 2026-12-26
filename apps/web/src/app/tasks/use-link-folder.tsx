@@ -1,9 +1,10 @@
-import { useNavigate, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { flushSync } from "react-dom";
+import { inUse, type Pane, sameItem, shownIn } from "@kushi/core/core/panes/index.ts";
 import { linkedTasksIn, type Task } from "@kushi/core/core/tasks/index.ts";
 import { folderOf, nfc, type NotePath } from "@kushi/core/core/vault/index.ts";
 import { type Notices, useNotices } from "../notice/notices.ts";
+import { usePanes, useOpening } from "../panes/panes.tsx";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
 import { isTyping } from "../shell/visible-area.ts";
 import { useComingBack } from "../vault/coming-back.ts";
@@ -103,15 +104,16 @@ export const useLinkFolder = (): {
   readonly link: (task: Task, rowId: string, folder?: NotePath) => void;
   readonly unlink: (task: Task) => void;
   readonly moveIn: (task: Task, mainNote: NotePath) => Promise<void>;
-  readonly openMainNote: (mainNote: NotePath) => void;
+  /** In place of what the pane shows, or `beside` it. */
+  readonly openMainNote: (mainNote: NotePath, beside?: boolean) => void;
   /** Whether `task` is being linked now, and is not to be edited until it is; then it says so. */
   readonly sayBeingLinked: (task: Task) => boolean;
   readonly dialogs: ReactNode;
 } => {
   const [linking, setLinking] = useState<Linking>();
   const notices = useNotices();
-  const navigate = useNavigate();
-  const router = useRouter();
+  const opening = useOpening();
+  const panes = usePanes();
   const moveEntry = useMoveEntry();
   const store = useTaskStore();
   const { autosaves, clock, openNotes } = useSaving();
@@ -125,8 +127,8 @@ export const useLinkFolder = (): {
     clock,
   };
 
-  const openMainNote = (mainNote: NotePath) =>
-    void navigate({ to: "/n/$", params: { _splat: mainNote } });
+  const openMainNote = (mainNote: NotePath, beside = false) =>
+    (beside ? opening.openBeside : opening.open)({ kind: "file", path: mainNote });
 
   const sayNotLinked = ({ title }: Task, why: string, again: () => void) =>
     notices.show({
@@ -139,10 +141,16 @@ export const useLinkFolder = (): {
       ],
     });
 
+  /** Whether the person is still at what the pane showed that was in use then. */
+  const isAt = (then: Pane): boolean => {
+    const now = inUse(panes.now());
+    return now.id === then.id && sameItem(shownIn(now), shownIn(then));
+  };
+
   /** Opens the main note the task was linked to, unless the person is at something else since. */
-  const goOn = ({ title }: Task, mainNote: NotePath, startedAt: string) => {
-    const open = openNotes.get(mainNote);
-    const isElsewhere = open === undefined && router.history.location.pathname !== startedAt;
+  const goOn = ({ title }: Task, mainNote: NotePath, startedAt: Pane) => {
+    const open = openNotes.get(mainNote)?.inPane();
+    const isElsewhere = open === undefined && !isAt(startedAt);
     if (isElsewhere || isTyping()) {
       if (open !== undefined) return;
       notices.show({
@@ -173,7 +181,7 @@ export const useLinkFolder = (): {
   const linkAs = async (
     task: Task,
     { rename, ...target }: LinkChoice,
-    startedAt: string,
+    startedAt: Pane,
   ): Promise<{ readonly error: NotLinked; readonly again: LinkChoice } | undefined> => {
     if (rename !== undefined) {
       const error = await whyNotLinkable(services, task.id, target.mainNote);
@@ -194,7 +202,7 @@ export const useLinkFolder = (): {
     const { beingLinked } = store;
     if (beingLinked.has(task.id)) return;
     beingLinked.add(task.id);
-    const startedAt = router.history.location.pathname;
+    const startedAt = inUse(panes.now());
     const failed = await linkAs(task, choice, startedAt).finally(() => {
       beingLinked.delete(task.id);
       notices.dismiss(BEING_LINKED);

@@ -1,9 +1,18 @@
-import { Link } from "@tanstack/react-router";
-import { type ReactNode, type ToggleEvent, useEffect, useId, useState } from "react";
-import { unreachable } from "@kushi/core/lib/result/index.ts";
+import {
+  createContext,
+  type ReactNode,
+  type ToggleEvent,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+} from "react";
+import { panic, unreachable } from "@kushi/core/lib/result/index.ts";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import type { UnsyncedFile } from "@kushi/core/sync/index.ts";
 import type { ReadActivity } from "@kushi/core/sync/protocol.ts";
+import { PaneLink } from "../panes/pane-link.tsx";
 import { latestSummary } from "../activity/activity-view.ts";
 import { useImportProgress } from "../vault/import-progress.ts";
 import type { RemoteView } from "../vault/remote-status.ts";
@@ -25,15 +34,7 @@ import { importingMessages } from "../vault/importing.messages.ts";
 import { entryMenuMessages } from "../vault/entry-menu.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 
-/**
- * The top bar's sync status (SyncStatus in docs/design-system.md): a dot
- * and a word left of ⋯, for a vault on a server, while there is something
- * worth knowing: nothing is shown while synced (`useShownSyncState`). A vault
- * on this computer (no `remote`) shows it only while an import runs. Quiet
- * states fade with the top bar; `warn` ones stay while immersed. Clicked, it opens the details,
- * in the phone layout as a Bottom Sheet.
- */
-export const SyncStatus = (props: {
+type SyncStatusProps = {
   readonly vaultName: string;
   /** The server the vault syncs with; undefined for a vault on this computer. */
   readonly remote: RemoteView | undefined;
@@ -43,8 +44,6 @@ export const SyncStatus = (props: {
   readonly onOpenFile?: (path: string) => void;
   /** The vault's activity log, which the details link to; absent where there is none. */
   readonly activity?: ActivityOf;
-  /** Tells how long a sync has gone on. */
-  readonly clock: Clock;
   /**
    * How a state with nothing wrong shows in the phone layout: only its dot,
    * the words for a screen reader (`dot`), or not at all (`hidden`), but for
@@ -52,8 +51,39 @@ export const SyncStatus = (props: {
    * left out, as anything wrong always is.
    */
   readonly quiet?: "dot" | "hidden";
-}) => {
-  const importing = useImportProgress();
+};
+
+/** The state shown, kept by `ShownSyncProvider`; it has none when there is nothing to say of the vault at all. */
+const ShownSyncContext = createContext<{ readonly state: SyncState | undefined } | undefined>(
+  undefined,
+);
+
+/**
+ * Tells how long a sync has gone on for every `SyncStatus` in it: one that
+ * goes to another top bar, or comes back, says the same as before.
+ */
+export const ShownSyncProvider = (
+  props: Pick<SyncStatusProps, "remote"> & {
+    /** Tells how long a sync has gone on. */
+    readonly clock: Clock;
+    readonly children: ReactNode;
+  },
+) => {
+  const state = useShownSyncState(props.remote, useImportProgress(), props.clock);
+  const shown = useMemo(() => ({ state }), [state]);
+  return <ShownSyncContext value={shown}>{props.children}</ShownSyncContext>;
+};
+
+/**
+ * The top bar's sync status (SyncStatus in docs/design-system.md): a dot
+ * and a word left of ⋯, for a vault on a server, while there is something
+ * worth knowing: nothing is shown while synced (`ShownSyncProvider`, which
+ * has to be around it). A vault
+ * on this computer (no `remote`) shows it only while an import runs. Quiet
+ * states fade with the top bar; `warn` ones stay while immersed. Clicked, it opens the details,
+ * in the phone layout as a Bottom Sheet.
+ */
+export const SyncStatus = (props: SyncStatusProps) => {
   const detailsId = useId();
   const { open, setOpen, close: closeDetails, popoverRef } = usePopover();
   const { inSheet, sheetOpen, button, sheetButtonProps, sheetProps } = useSheetButton();
@@ -66,7 +96,7 @@ export const SyncStatus = (props: {
     setOpen(opened);
   };
 
-  const state = useShownSyncState(props.remote, importing, props.clock);
+  const { state } = useContext(ShownSyncContext) ?? panic("no ShownSyncProvider around this");
   if (state === undefined) return null;
   const tone = syncTone(state);
   const quiet =
@@ -273,9 +303,9 @@ const ActivityLink = (props: { readonly activity: ActivityOf; readonly onOpen: (
   }, [read, now]);
   return (
     <p className="sync-details-activity">
-      <Link to="/activity" className="sync-details-link" onClick={props.onOpen}>
+      <PaneLink item={{ kind: "activity" }} className="sync-details-link" onClick={props.onOpen}>
         {t(syncStatusMessages.activity)}
-      </Link>
+      </PaneLink>
       {summary !== undefined && <span className="sync-details-summary">{summary}</span>}
     </p>
   );

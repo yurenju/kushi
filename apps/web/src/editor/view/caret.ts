@@ -8,8 +8,8 @@ export type TypingArea = {
    * leave the page where it is.
    */
   readonly now: () => { readonly top: number; readonly bottom: number } | undefined;
-  /** What scrolls to bring the caret into it, when that is not the page: a panel the editor is in. */
-  readonly scroller?: HTMLElement;
+  /** What scrolls to bring the caret into it now; undefined, as when left out, for the page. */
+  readonly scroller?: () => HTMLElement | undefined;
   /**
    * Whether a press that puts the caret outside it scrolls there too, at this
    * moment: a finger's does, as its keyboard may cover the line. Under a
@@ -79,8 +79,8 @@ export const createCaret = (
   };
 
   // Both from the top of what scrolls, which a keyboard may move, the caret in it.
-  const scroller = typingArea?.scroller;
-  const origin = () => scroller?.getBoundingClientRect().top ?? 0;
+  const scroller = () => typingArea?.scroller?.();
+  const origin = () => scroller()?.getBoundingClientRect().top ?? 0;
   const areaNow = () => {
     const now = typingArea?.now();
     const from = origin();
@@ -110,7 +110,7 @@ export const createCaret = (
     const above = top - AIR - area.top;
     // Too low an area for both: the top is what counts.
     const by = above < 0 ? above : Math.min(Math.max(below, 0), above);
-    if (by !== 0) (scroller ?? window).scrollBy({ top: by, behavior: "instant" });
+    if (by !== 0) (scroller() ?? window).scrollBy({ top: by, behavior: "instant" });
   };
 
   /** The typing area as last heard of. */

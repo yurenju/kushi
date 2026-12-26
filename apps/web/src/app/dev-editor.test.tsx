@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, test } from "vitest";
+import { userEvent } from "vitest/browser";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { createSampleVault } from "@kushi/core/core/vault/sample-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { renderApp, unmountApps } from "./testing.tsx";
+import { editorIn, openSideBySide, shown } from "./panes-testing.ts";
+import { renderApp, runInPalette, unmountApps } from "./testing.tsx";
 
 afterEach(() => {
   unmountApps();
@@ -64,5 +66,15 @@ describe("kushiDevEditor, the open note's editor for agents in dev", () => {
     window.dispatchEvent(new FocusEvent("focus"));
     await expect.poll(devEditorText).toBe("# 改過了\n");
     expect(globalThis.kushiDevEditor?.element).toBe(editorOnScreen());
+  });
+
+  test("with panes side by side is the one of the pane in use, and one closed leaves the other", async () => {
+    await openSideBySide(["甲.md", "乙.md"]);
+    await expect.poll(() => globalThis.kushiDevEditor?.element).toBe(editorIn("乙"));
+    await userEvent.click(editorIn("甲"));
+    await expect.poll(() => globalThis.kushiDevEditor?.element).toBe(editorIn("甲"));
+    await runInPalette("關閉這一格");
+    await expect.poll(shown).toEqual(["「乙」"]);
+    expect(globalThis.kushiDevEditor?.element).toBe(editorIn("乙"));
   });
 });

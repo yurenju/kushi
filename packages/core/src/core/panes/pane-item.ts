@@ -1,0 +1,64 @@
+import { unreachable } from "../../lib/result/index.ts";
+
+/**
+ * What a thing is shown with besides what it is, such as the task page's
+ * query: kept with the layout and written with it as it is, so that a new
+ * one needs no new format.
+ */
+export type ItemParams = Readonly<Record<string, string>>;
+
+/** One thing the main area can show, in a pane (窗格). */
+export type PaneItem = (
+  | {
+      /** A note, a canvas (白板), or whatever else an address names as a file; it may not be there, nor be a path at all. */
+      readonly kind: "file";
+      readonly path: string;
+    }
+  | {
+      /** A folder's own address, `path` empty for the root: the folder page (目錄頁) in the phone layout. */
+      readonly kind: "folder";
+      readonly path: string;
+    }
+  | {
+      /** A day with no daily note yet; `day` may be no day at all. */
+      readonly kind: "day";
+      readonly day: string;
+    }
+  | {
+      /** `start`: nothing is chosen yet. `notFound`: an address of nothing in Kushi. */
+      readonly kind: "tasks" | "settings" | "activity" | "start" | "notFound";
+    }
+) & { readonly params?: ItemParams };
+
+const sameParams = (a: ItemParams = {}, b: ItemParams = {}): boolean => {
+  const names = Object.keys(a);
+  return names.length === Object.keys(b).length && names.every((name) => a[name] === b[name]);
+};
+
+/** What it is a kind of, told apart from others of its kind: a path, or a day. */
+const nameOfItem = (item: PaneItem): string => {
+  switch (item.kind) {
+    case "file":
+    case "folder":
+      return item.path;
+    case "day":
+      return item.day;
+    case "tasks":
+    case "settings":
+    case "activity":
+    case "start":
+    case "notFound":
+      return "";
+    default:
+      return unreachable(item);
+  }
+};
+
+/** Whether `a` and `b` are the same thing, shown with the same. */
+export const sameItem = (a: PaneItem, b: PaneItem): boolean =>
+  a === b ||
+  (a.kind === b.kind && nameOfItem(a) === nameOfItem(b) && sameParams(a.params, b.params));
+
+/** Whether 向右分割 is offered on it: not what is on the way to something, a folder's address say. */
+export const canSplitRight = ({ kind }: PaneItem): boolean =>
+  kind !== "folder" && kind !== "start" && kind !== "notFound";

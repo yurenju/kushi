@@ -1,14 +1,9 @@
-export {
-  type AlignTaskLines,
-  type EditorOptions,
-  type EditorView,
-  mountEditor,
-  type NoteTasks,
-} from "./editor.ts";
+export { type EditorOptions, type EditorView, mountEditor, type NoteTasks } from "./editor.ts";
+export type { PlaceInNote } from "./sight.ts";
 export type { TaskTag } from "./task-tags.ts";
 export type { Plane, TypingArea } from "./caret.ts";
 export { fixedLinkFiles, type LinkFiles, MATCH_CLASS } from "./link-suggestions.ts";
 export { isCompositionEvent } from "./input.ts";
-export { isShortcut, platform } from "./keyboard.ts";
+export { isCommandKeyOnly, isCommandShiftOnly, isShortcut, platform } from "./keyboard.ts";
 export { ImageOffline, type ReadImageError } from "./embed-images.ts";
 export { boxLineAt, type ReadOnlyNote, readOnlyNote } from "./read-only.ts";

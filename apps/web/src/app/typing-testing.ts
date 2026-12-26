@@ -53,3 +53,21 @@ export const compose = async (text: string): Promise<void> => {
     selectionEnd: text.length,
   });
 };
+
+/** Ends the composition with `text`, as picking a candidate does. Chromium only. */
+export const commit = async (text: string): Promise<void> => {
+  await cdp().send("Input.insertText", { text });
+};
+
+/** Scrolls `scroller` to `top`, as someone does after what they pressed or typed is shown, and waits until the page has been told so. */
+export const scrollTo = async (scroller: Element, top: number): Promise<void> => {
+  // The caret moved just now is brought in sight by then, not after this.
+  await frame();
+  const told = new Promise((resolve) =>
+    document.addEventListener("scroll", resolve, { capture: true, once: true }),
+  );
+  const before = scroller.scrollTop;
+  scroller.scrollTop = top;
+  // Where it is already, there is nothing to tell.
+  if (scroller.scrollTop !== before) await told;
+};

@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type FolderContents, folderContents } from "@kushi/core/core/note-list/index.ts";
 import {
@@ -8,6 +7,7 @@ import {
   nameOf,
   type NotePath,
 } from "@kushi/core/core/vault/index.ts";
+import { PaneLink } from "../panes/pane-link.tsx";
 import { FileName } from "../vault/file-name.tsx";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { isCompositionEvent } from "../../editor/view/index.ts";
@@ -117,10 +117,9 @@ export const FolderMenu = (props: {
   });
   const fileItem = (file: NotePath) =>
     canOpen(file) ? (
-      <Link
+      <PaneLink
         key={file}
-        to="/n/$"
-        params={{ _splat: file }}
+        item={{ kind: "file", path: file }}
         className="menu-item"
         role="menuitem"
         title={nameOf(file)}
@@ -128,7 +127,7 @@ export const FolderMenu = (props: {
         onClick={props.onChoose}
       >
         <FileName name={nameOf(file)} />
-      </Link>
+      </PaneLink>
     ) : (
       // Listed so the menu shows the whole folder; still focusable, as every item that is off.
       <button

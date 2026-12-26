@@ -1,8 +1,9 @@
-import { useNavigate } from "@tanstack/react-router";
 import { type RefObject, useEffect, useImperativeHandle, useRef } from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { openCount, type Task } from "@kushi/core/core/tasks/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
+import { dragsFile } from "../canvas/drags-file.ts";
+import { taskPageAt, useOpening, usePaneSelf } from "../panes/panes.tsx";
 import { useLeaving } from "../shell/leaving.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
 import type { NoteNameHandle } from "../vault/note-name.tsx";
@@ -11,6 +12,7 @@ import { FinishedDay } from "./finished-tasks.tsx";
 import { SubtaskList } from "./subtask-list.tsx";
 import { TaskCheck } from "./task-check.tsx";
 import { TaskDate } from "./task-date.tsx";
+import { rowIdOf } from "./task-focus.ts";
 import { TaskMenu } from "./task-menu.tsx";
 import { Opened, ParentsOf, type TaskListProps } from "./task-row.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
@@ -41,12 +43,12 @@ export const MainNoteTop = (props: MainNoteTopProps) => {
   const store = useTaskStore();
   const { off } = useTasks();
   const { listed, rows, moveIn, over } = useTaskList(props.clock, taskId);
-  const navigate = useNavigate();
+  const opening = useOpening();
   const task = listed.file.tasks.find(({ id }) => id === taskId);
   if (task === undefined) return null;
   const list: TaskListProps = {
     ...rows,
-    onGoTo: ([top]) => void navigate({ to: "/tasks", search: { open: top?.id } }),
+    onGoTo: ([top]) => opening.open(taskPageAt(top?.id)),
   };
   const editable = rows.onSetStatus !== undefined;
   const below = rows.subtasks.below(task);
@@ -88,7 +90,9 @@ export const MainNoteTop = (props: MainNoteTopProps) => {
 const Head = (props: MainNoteTopProps & { readonly task: Task; readonly list: TaskListProps }) => {
   const { task, path, nameRef, list } = props;
   const { editing, folders } = list;
+  const rowId = rowIdOf(list.place, task.id, undefined);
   const { openNotes } = useSaving();
+  const pane = usePaneSelf();
   const heading = useHeadingFocus<HTMLHeadingElement>();
   const head = useRef<HTMLElement>(null);
   const title = useRef<TitleBoxHandle>(null);
@@ -104,7 +108,7 @@ const Head = (props: MainNoteTopProps & { readonly task: Task; readonly list: Ta
   };
   const toText = () => {
     editing.end(task, false);
-    openNotes.get(path)?.focusAtStart();
+    openNotes.get(path)?.inPane(pane.id)?.focusAtStart();
   };
   const latest = useRef(edit);
   useEffect(() => {
@@ -112,15 +116,18 @@ const Head = (props: MainNoteTopProps & { readonly task: Task; readonly list: Ta
   });
   // ↑ from the note's first row, and 改名: a main note is called as its task.
   useImperativeHandle(nameRef, () => ({ focusAtEnd: () => latest.current() }), []);
-  useEffect(() => openNotes.addNameEditor(path, () => void latest.current()), [openNotes, path]);
+  useEffect(
+    () => openNotes.addNameEditor(path, { inUse: pane.inUse, edit: () => void latest.current() }),
+    [openNotes, path, pane],
+  );
 
   const above = list.subtasks.above(task);
   return (
-    <header ref={head} className="main-note-head" data-task-state={task.status}>
+    <header ref={head} id={rowId} className="main-note-head" data-task-state={task.status}>
       <div className="main-note-line">
         <TaskCheck
           task={task}
-          rowId={task.id}
+          rowId={rowId}
           onSetStatus={onSetStatus && ((status) => onSetStatus(task, status))}
         />
         <h1 ref={heading} className="note-name">
@@ -141,15 +148,18 @@ const Head = (props: MainNoteTopProps & { readonly task: Task; readonly list: Ta
           ) : editable ? (
             <button
               type="button"
-              id={taskTitleId(task.id)}
+              id={taskTitleId(rowId)}
               className="main-note-title"
+              {...dragsFile(path)}
               title={t(tasksMessages.editTitle)}
               onClick={edit}
             >
               {task.title}
             </button>
           ) : (
-            <span className="main-note-title">{task.title}</span>
+            <span className="main-note-title" {...dragsFile(path)}>
+              {task.title}
+            </span>
           )}
         </h1>
         {onSetStatus !== undefined && (
@@ -168,7 +178,7 @@ const Head = (props: MainNoteTopProps & { readonly task: Task; readonly list: Ta
         {task.status === "open" ? (
           <TaskDate
             task={task}
-            rowId={task.id}
+            rowId={rowId}
             today={list.today}
             beforeChange={() => editing.finishFor(task, undefined)}
           />

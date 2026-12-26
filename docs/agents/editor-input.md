@@ -9,9 +9,20 @@ Kushi 的編輯器是自己寫的（[ADR 0002](../adr/0002-write-our-own-editor.
 - **組字期間**（`compositionstart` 到 `compositionend`），瀏覽器自己改 DOM，編輯器不重新渲染正在組字的那一段。等 `compositionend` 時，再從 DOM 讀回組好的文字，套用到模型上。Chrome 在組字期間的 `beforeinput` 無法取消，硬攔會讓候選字壞掉。
 - 輸入層獨立成一層，把瀏覽器事件轉成編輯指令。之後在 Chromium 上可以換成 EditContext API，其他層不受影響。
 
+### 一份內容，好幾個畫面
+
+同一篇筆記可以開在好幾個窗格，所以文字不屬於編輯器：
+
+- **`NoteContent`**（`packages/core/src/editor/core/note-content.ts`）有文字和復原紀錄，各一份。不屬於某個畫面的修改都從這裡進來：`replace`（改寫連結）、`linkTask`、`setTaskStatuses`、`alignTaskLines`、`replaceAll`（換成外面的版本）。`onTextChange` 也在這裡，哪一格改的都會通知一次。
+- **`EditorView`**（`mountEditor`）是它的一個畫面，只有自己的游標與選取、摺疊、捲動位置和組字。給 `mountEditor` 一段文字時，它自己建一份內容（Canvas 的文字卡片、任務說明）；給一個 `NoteContent` 時，和其他畫面共用。修改先記進內容（`record`），自己畫完再 `tell`，其他畫面從 `follow` 收到改了哪幾行、自己的選取該在哪裡。只有一個畫面時沒有其他人要通知，每個按鍵的工作和以前一樣。
+- **存檔**在 `apps/web/src/app/vault/note-editing.ts`（`openForPanes`），一篇打開的筆記一份：第一格打開它，之後的窗格用 `OpenNote.showIn` 加入，最後一格離開時才關，復原紀錄交給 `LeftNotes`（`left-notes.ts`），再打開時內容相同才拿回來。不要做成兩個各自存檔的編輯器再互相同步：每次存檔都會被另一個當成外面的修改。
+- `openNotes`（`open-notes.ts`）以路徑記著打開的筆記（`OpenNote`，共用的），`inPane()` 才是某一格自己的部分（`NoteInPane`）。
+
 ## 組字中的規則
 
 - 組字中按 Enter 只是選字，不換行，也不觸發任何自動功能。判斷「正在組字」要同時看 `event.isComposing` 和 `keyCode === 229`，因為 Safari 的 `compositionend` 會比對應的 `keydown` 先到。
+- **一個畫面在組字時，內容不會被任何人改。** 瀏覽器正在改那幾行的 DOM，模型裡的行數和位置要維持原樣，結束時才讀得回來。所以外面的修改和其他畫面的修改都先排隊（`whenFree`、`waiting`），組字結束、組好的字進了內容之後才照順序套用；排隊的修改會先換算到那時的位置。`replaceAll` 不排隊，呼叫的人要先等 `composed()`。
+- 組字中的字只在自己那一格，其他畫面等它進了內容才更新。重畫別的畫面不影響組字（Chromium 和 Firefox 都實測過）；焦點離開才會結束組字，所以焦點已經不在的組字，會在下一個修改之前先收尾。
 - 組字中的文字不觸發 Markdown 的即時轉換，例如清單符號、標題。轉換等組字結束、文字確定後再判斷。
 - 空行比有字的行矮。在空行上組字時，緩衝區一有字，那一行就用有字的高度，不等送出（`showComposedText`）。只在行的元素上加屬性，不動裡面的文字，不然會打斷組字。
 

@@ -82,6 +82,7 @@ import {
   canAdd,
   cancelled,
   type CanvasEvent,
+  carriedCard,
   type CanvasKey,
   type CanvasState,
   DRAG_DISTANCE,
@@ -104,6 +105,7 @@ import {
   revealed,
   stillSelected,
   viewOf,
+  withCarried,
   withEditing,
   withEdits,
   withView,
@@ -373,16 +375,10 @@ const sizedTo = (
   state: CanvasState,
   { card: id, size }: Extract<CanvasEvent, { type: "sized" }>,
 ): CanvasState => {
-  const { gesture, editing } = state;
-  if ((gesture.kind === "pressed" || isDragging(gesture)) && gesture.press !== undefined) {
-    const { press } = gesture;
-    if (press.drag.kind === "adding" && press.drag.card.id === id) {
-      const card = { ...press.drag.card, rect: { ...press.drag.card.rect, ...size } };
-      return {
-        ...state,
-        gesture: { ...gesture, press: { ...press, drag: { ...press.drag, card } } },
-      };
-    }
+  const { editing } = state;
+  const carried = carriedCard(state);
+  if (carried?.id === id) {
+    return withCarried(state, { ...carried, rect: { ...carried.rect, ...size } });
   }
   const node = nodeById(state.canvas, id);
   // Something was done since: it is as it is.
@@ -875,6 +871,22 @@ const readAgain = (
   return { ...next, selected: stillSelected(next, canvas) };
 };
 
+/** Another view of the canvas has it, and its steps, so now: what goes on here goes on with what is still there. */
+const sharedWith = (
+  state: CanvasState,
+  { canvas, editing }: Extract<CanvasEvent, { type: "shared" }>,
+): CanvasState => {
+  if (canvas === state.canvas && editing === state.editing) return state;
+  const next = {
+    ...state,
+    canvas,
+    editing,
+    writing: editing && writingAfter(state, canvas).writing,
+    labelling: editing && labellingAfter(state, canvas).labelling,
+  };
+  return { ...next, selected: stillSelected(next, canvas) };
+};
+
 /** The card whose name is said for a mouse at `at`: one drawn as a block, while nothing moves. */
 const hoveredAt = (state: CanvasState, at: Point | undefined): CanvasState["hovered"] => {
   if (at === undefined || state.detail !== "blocks") return undefined;
@@ -1046,6 +1058,8 @@ const handled = (before: CanvasState, event: CanvasEvent): CanvasState => {
       return { ...state, size: event.size };
     case "canvas":
       return readAgain(state, event);
+    case "shared":
+      return sharedWith(state, event);
     case "edit": {
       const next = withEdits(finished(state), event.edits, event.repeated);
       return event.select === undefined || next === state
@@ -1068,10 +1082,20 @@ const handled = (before: CanvasState, event: CanvasEvent): CanvasState => {
       return state.editing === undefined
         ? state
         : withEditing(state, filesMovedIn(state.editing, event.movedTo, isWriting(state)));
-    case "filesGone":
-      return state.editing === undefined
+    case "carriedMoved": {
+      const card = carriedCard(state);
+      const file = card && event.movedTo(card.file);
+      return card === undefined || file === undefined
         ? state
-        : withEditing(state, filesGoneFrom(state.editing, event.isGone));
+        : withCarried(state, { ...card, file });
+    }
+    case "filesGone": {
+      const card = carriedCard(state);
+      const rest = card !== undefined && event.isGone(card.file) ? cancelled(state) : state;
+      return rest.editing === undefined
+        ? rest
+        : withEditing(rest, filesGoneFrom(rest.editing, event.isGone));
+    }
     case "forgetSteps":
       return state.editing === undefined ? state : { ...state, editing: forgetting(state.editing) };
     case "allow":

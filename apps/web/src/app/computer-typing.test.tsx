@@ -10,7 +10,7 @@ import {
   ONE_CALL_AT_A_TIME_TIMEOUT_MS,
   whileRunning,
 } from "../editor/view/testing.ts";
-import { unmountApps } from "./testing.tsx";
+import { pageScroller, unmountApps } from "./testing.tsx";
 import {
   caretLine,
   compose,
@@ -26,7 +26,7 @@ afterEach(unmountApps);
 /** Scrolls so that the window's bottom edge cuts line `index` in half. Returns a point in the half that shows. */
 const cutAtTheBottom = async (index: number) => {
   const before = line(index).element().getBoundingClientRect();
-  scrollBy(0, (before.top + before.bottom) / 2 - innerHeight);
+  pageScroller().scrollBy(0, (before.top + before.bottom) / 2 - innerHeight);
   await frame();
   const { left, top, bottom } = line(index).element().getBoundingClientRect();
   expect(bottom).toBeGreaterThan(innerHeight);
@@ -60,17 +60,17 @@ test("the page stays where it was scrolled to, until typing goes on", async () =
   await openLongNote();
   await userEvent.click(line(40));
   // The caret's line is below the window, then above it.
-  for (const away of [0, document.documentElement.scrollHeight]) {
+  for (const away of [0, pageScroller().scrollHeight]) {
     await userEvent.keyboard("字");
     await expect.poll(caretLine).toEqual(IN_SIGHT);
     // Firefox scrolls to what was typed by itself too, up to a frame later.
     await frame();
     await frame();
-    scrollTo(0, away);
-    const there = scrollY;
+    pageScroller().scrollTo(0, away);
+    const there = pageScroller().scrollTop;
     await frame();
     await frame();
-    expect(scrollY).toBe(there);
+    expect(pageScroller().scrollTop).toBe(there);
     expect(caretLine()).not.toEqual(IN_SIGHT);
     await userEvent.keyboard("字");
     await expect.poll(caretLine).toEqual(IN_SIGHT);
@@ -81,7 +81,7 @@ test("a key that the editor moves the caret for itself brings the page back too"
   await openLongNote();
   await userEvent.click(line(40));
   await userEvent.keyboard("{Home}- ");
-  scrollTo(0, 0);
+  pageScroller().scrollTo(0, 0);
   await userEvent.keyboard("{ArrowLeft}");
   await expect.poll(caretLine).toEqual(IN_SIGHT);
 });
@@ -91,11 +91,11 @@ describe("the page does not move", () => {
     await openLongNote();
     await userEvent.click(line(5));
     const { x, y } = await cutAtTheBottom(40);
-    const there = scrollY;
+    const there = pageScroller().scrollTop;
     await mouse.click(x, y);
     await expect.poll(() => document.getSelection()?.focusNode?.textContent).toBe("第40列");
     await frame();
-    expect(scrollY).toBe(there);
+    expect(pageScroller().scrollTop).toBe(there);
   });
 
   test("clicking in selected text there, which the browser unselects once released", async () => {
@@ -108,11 +108,11 @@ describe("the page does not move", () => {
     await mouse.up(text.left + 60, text.top + 5);
     await expect.poll(() => document.getSelection()?.isCollapsed).toBe(false);
     const { x, y } = await cutAtTheBottom(40);
-    const there = scrollY;
+    const there = pageScroller().scrollTop;
     await mouse.click(x, y);
     await expect.poll(() => document.getSelection()?.isCollapsed).toBe(true);
     await frame();
-    expect(scrollY).toBe(there);
+    expect(pageScroller().scrollTop).toBe(there);
   });
 
   // Upwards: a browser scrolls by itself to where a drag goes over the edge.
@@ -120,20 +120,20 @@ describe("the page does not move", () => {
     await openLongNote();
     await userEvent.click(line(5));
     const { x, y } = await cutAtTheBottom(40);
-    const there = scrollY;
+    const there = pageScroller().scrollTop;
     const to = line(37).element().getBoundingClientRect();
     await mouse.down(x, y);
     await mouse.move(to.left + 5, to.top + 5);
     await mouse.up(to.left + 5, to.top + 5);
     await expect.poll(() => document.getSelection()?.toString()).toContain("第38列");
     await frame();
-    expect(scrollY).toBe(there);
+    expect(pageScroller().scrollTop).toBe(there);
   });
 
   test("looking around the page zoomed in", async () => {
     await openLongNote();
     await userEvent.click(line(3));
-    const there = scrollY;
+    const there = pageScroller().scrollTop;
     const viewport = window.visualViewport ?? panic("no visual viewport");
     const zoomed = { scale: 2, height: innerHeight / 2, offsetTop: innerHeight / 2 };
     for (const [name, value] of Object.entries(zoomed)) {
@@ -143,7 +143,7 @@ describe("the page does not move", () => {
     viewport.dispatchEvent(new Event("scroll"));
     expect(caretLine()).not.toEqual(IN_SIGHT);
     await frame();
-    expect(scrollY).toBe(there);
+    expect(pageScroller().scrollTop).toBe(there);
   });
 });
 
@@ -154,11 +154,11 @@ describe.runIf(inChromium)("composing with an IME", () => {
     await userEvent.keyboard("{Enter}");
     let ended = 0;
     editor().addEventListener("compositionend", () => (ended += 1));
-    scrollTo(0, 0);
+    pageScroller().scrollTo(0, 0);
     expect(caretLine()).not.toEqual(IN_SIGHT);
     await compose("ㄓ");
     await expect.poll(caretLine).toEqual(IN_SIGHT);
-    scrollTo(0, 0);
+    pageScroller().scrollTo(0, 0);
     await compose("ㄓㄨˋ");
     await expect.poll(caretLine).toEqual(IN_SIGHT);
     await compose("注音");
@@ -176,12 +176,12 @@ describe.runIf(inChromium)("composing with an IME", () => {
     await expect.poll(caretLine).toEqual(IN_SIGHT);
     let ended = 0;
     editor().addEventListener("compositionend", () => (ended += 1));
-    scrollTo(0, 0);
+    pageScroller().scrollTo(0, 0);
     await frame();
     await cdp().send("Input.insertText", { text: "注" });
     await expect.poll(() => ended).toBe(1);
     await frame();
-    expect(scrollY).toBe(0);
+    expect(pageScroller().scrollTop).toBe(0);
   });
 
   test("a click that ends it elsewhere does not bring the page back to it", async () => {
@@ -190,10 +190,10 @@ describe.runIf(inChromium)("composing with an IME", () => {
     await compose("ㄓ");
     await expect.poll(caretLine).toEqual(IN_SIGHT);
     const { x, y } = await cutAtTheBottom(60);
-    const there = scrollY;
+    const there = pageScroller().scrollTop;
     await mouse.click(x, y);
     await expect.poll(() => document.getSelection()?.focusNode?.textContent).toBe("第60列");
     await frame();
-    expect(scrollY).toBe(there);
+    expect(pageScroller().scrollTop).toBe(there);
   });
 });

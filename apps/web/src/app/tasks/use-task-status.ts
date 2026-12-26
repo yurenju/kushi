@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { focusAndShow, hasFocusOnScreen } from "../shell/page-focus.ts";
-import { taskCheckId } from "./task-check.tsx";
-import { boxesBeside, focusOnTasks, rowIdOf } from "./task-focus.ts";
+import { besideRow, focusOnTasks, rowIdOf, taskCheckId, type TaskPlace } from "./task-focus.ts";
 import type { SetStatus } from "./task-row.tsx";
 import { askingBelow, type StatusQuestion } from "./status-question.tsx";
 import type { TasksShown, TaskStore } from "./task-store.ts";
@@ -33,6 +32,7 @@ export const useTaskStatus = (
   store: TaskStore,
   tasks: TasksShown,
   ask: (question: StatusQuestion) => void,
+  place: TaskPlace,
 ): { readonly inPlace: ReadonlySet<string>; readonly setStatus: SetStatus } => {
   const [inPlace, setInPlace] = useState<ReadonlySet<string>>(new Set());
   const [seen, setSeen] = useState(tasks);
@@ -63,9 +63,9 @@ export const useTaskStatus = (
 
   const setStatus: SetStatus = (task, status, within) =>
     askingBelow({ store, ask }, task, status, (below) => {
-      const rowId = rowIdOf(task.id, within);
+      const rowId = rowIdOf(place, task.id, within);
       const byKey = document.activeElement?.matches(":focus-visible") ?? false;
-      const beside = boxesBeside(rowId);
+      const beside = besideRow(rowId);
       if (!store.changeAll([{ id: task.id, edit: { status } }, ...below])) return;
       changed.current = { rowId, byKey, beside };
     });

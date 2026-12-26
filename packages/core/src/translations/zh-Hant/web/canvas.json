@@ -196,6 +196,10 @@
     "from": "Open",
     "text": "打開"
   },
+  "openBeside": {
+    "from": "Open beside",
+    "text": "在旁邊打開"
+  },
   "write": {
     "from": "Edit",
     "text": "編輯"

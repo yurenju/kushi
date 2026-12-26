@@ -166,6 +166,11 @@ export const canvasMessages = defineMessages("canvas", {
     about: "Button and menu item: opens what the selected card shows, a note or a web page",
     en: "Open",
   },
+  openBeside: {
+    about:
+      "Item in the menu of a card, under Open: opens what the card shows in a pane on the right",
+    en: "Open beside",
+  },
   write: { about: "Button and menu item: writes in the selected card", en: "Edit" },
   rename: { about: "Button and menu item: writes the name of the selected group", en: "Rename" },
   editText: {

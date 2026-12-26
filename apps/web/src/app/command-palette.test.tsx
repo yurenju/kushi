@@ -142,6 +142,7 @@ describe("opening the command palette", () => {
         "改名",
         "搬移到…",
         "刪除",
+        "向右分割",
         "列印…",
       ]);
   });

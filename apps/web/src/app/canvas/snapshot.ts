@@ -36,7 +36,7 @@ import {
   snapshotOf,
 } from "../../editor/view/snapshot.ts";
 import type { CardContent } from "./canvas-files.ts";
-import { type PaneOnScreen, paneOnScreen } from "./canvas-on-screen.ts";
+import { type PaneOnScreen, paneOnScreen, panesOnScreen } from "./canvas-on-screen.ts";
 import { curve, drawnEdges } from "./canvas-edges.tsx";
 import { edgesNear, nodesDrawn } from "./drawn-part.ts";
 import { cardLabel } from "./card-label.ts";
@@ -215,7 +215,26 @@ export type CanvasSnapshot = {
   readonly addNote: FindShown & { readonly place?: Rect };
 };
 
-const pane = (): PaneOnScreen => paneOnScreen() ?? panic("no canvas is on screen");
+/** What `inPane` looks at. */
+let looksIn: Element | undefined;
+
+const canvasNow = (): PaneOnScreen | undefined =>
+  looksIn === undefined
+    ? paneOnScreen()
+    : panesOnScreen().find(({ element }) => looksIn?.contains(element) === true);
+
+const pane = (): PaneOnScreen => canvasNow() ?? panic("no canvas is on screen");
+
+/** What `look` asks here is of the canvas in `within`, a pane (窗格) say, and not of the one in use. */
+export const inPane = <T>(within: Element, look: () => T): T => {
+  const before = looksIn;
+  looksIn = within;
+  try {
+    return look();
+  } finally {
+    looksIn = before;
+  }
+};
 
 const rectOf = (element: Element): Rect => {
   const { x, y, width, height } = element.getBoundingClientRect();
@@ -654,7 +673,7 @@ const sameRect = (a: Rect, b: Rect): boolean =>
  * None when it all agrees, and when no canvas is on screen.
  */
 export const checkCanvas = (): readonly CanvasMismatch[] => {
-  const shown = paneOnScreen();
+  const shown = canvasNow();
   if (shown === undefined || !shown.element.isConnected) return [];
   const { element, store } = shown;
   const state = store.state();
@@ -717,9 +736,10 @@ export const checkCanvas = (): readonly CanvasMismatch[] => {
   compare(
     "what the find panel says is chosen",
     current === undefined ? [] : [current],
-    found(document.body, ".canvas-find[data-panel=find] [aria-selected=true]").map(
-      ({ dataset }) => dataset["finds"],
-    ),
+    found(
+      element.parentElement ?? element,
+      ".canvas-find[data-panel=find] [aria-selected=true]",
+    ).map(({ dataset }) => dataset["finds"]),
   );
   const { writing, labelling } = state;
   const labelBox = labellingShown(shown);

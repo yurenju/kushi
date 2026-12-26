@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { unreachable } from "@kushi/core/lib/result/index.ts";
+import { isCommandShiftOnly } from "../../editor/view/index.ts";
 import type { FolderState } from "./linked-folders.ts";
 import "../styles/tasks.css";
 import { mainNoteName } from "@kushi/core/core/tasks/index.ts";
@@ -31,7 +32,8 @@ const textOf = (state: FolderState): string => {
  */
 export const FolderNotice = (props: {
   readonly state: FolderState;
-  readonly onOpen: (mainNote: NotePath) => void;
+  /** Goes to the main note, or opens it `beside`. */
+  readonly onOpen: (mainNote: NotePath, beside: boolean) => void;
   /** Absent while tasks cannot be changed. */
   readonly onLink: ((folder?: NotePath) => void) | undefined;
   readonly onUnlink: () => void;
@@ -42,7 +44,11 @@ export const FolderNotice = (props: {
       <p>{textOf(state)}</p>
       <div className="folder-notice-actions">
         {state._tag === "Opens" && (
-          <button type="button" className="button" onClick={() => props.onOpen(state.mainNote)}>
+          <button
+            type="button"
+            className="button"
+            onClick={(event) => props.onOpen(state.mainNote, isCommandShiftOnly(event))}
+          >
             {t(taskFoldersMessages.openMainNote)}
           </button>
         )}

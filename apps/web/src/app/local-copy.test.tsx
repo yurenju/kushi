@@ -35,6 +35,8 @@ import {
 } from "@kushi/core/sync/index.ts";
 import { mouse } from "../editor/view/testing.ts";
 import { solidPng } from "../editor/view/solid-png.ts";
+import { canvasSnapshot, inPane, settled } from "./canvas/snapshot.ts";
+import { clickBeside, panes, treeRow } from "./panes-testing.ts";
 import {
   chooseInVaultMenu,
   previewsShown,
@@ -1044,6 +1046,40 @@ const offlineAccessFromList = async () => {
   await userEvent.click(page.getByRole("button", { name: "更多" }));
   await userEvent.click(page.getByRole("menuitem", { name: "離線存取…" }));
 };
+
+test("kept in a folder from now on, a canvas in two panes is in each where it had it", async () => {
+  const canvas = JSON.stringify({
+    nodes: [{ id: "茶", type: "text", text: "茶", x: 0, y: 0, width: 160, height: 100 }],
+  });
+  const server = newServer({ 日記本: { files: { "板.canvas": canvas } } });
+  const device = await newDevice();
+  await signIn(server, device);
+  await expect.poll(syncState).toBe("Synced");
+  await userEvent.click(treeRow("板.canvas"));
+  await expect.poll(canvasPanes).toBe(1);
+  await clickBeside(treeRow("板.canvas"));
+  await expect.poll(canvasPanes).toBe(2);
+  await settled();
+  const views = () =>
+    panes().map((pane) => {
+      const { x, y } = inPane(pane, canvasSnapshot).view;
+      return [Math.round(x), Math.round(y)];
+    });
+  const before = views();
+  const right = panes()[1]?.querySelector(".canvas-pane") ?? panic("no canvas there");
+  right.dispatchEvent(new WheelEvent("wheel", { deltaX: 70, bubbles: true, cancelable: true }));
+  await expect.poll(views).not.toEqual(before);
+  await settled();
+  const moved = views();
+  expect(moved[0]).toEqual(before[0]);
+  await syncToFolderAndSettle();
+  await expect.poll(canvasPanes).toBe(2);
+  await settled();
+  expect(views()).toEqual(moved);
+});
+
+/** How many canvases (白板) are on screen. */
+const canvasPanes = () => document.querySelectorAll(".pane .canvas-pane").length;
 
 describe("離線存取… from the vault list", () => {
   test("offers 同步到電腦上的目錄, and choosing it syncs the vault to the folder picked", async () => {

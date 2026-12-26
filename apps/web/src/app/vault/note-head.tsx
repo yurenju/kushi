@@ -29,19 +29,21 @@ const DayName = (props: { readonly day: Day }) => {
  * its place, and takes a press, while the next day's note is read.
  */
 export const NoteHead = (props: {
+  /** Another one is another note or day; the same note at another path is not. */
+  readonly visit: number;
   readonly path: NotePath | undefined;
   /** The day the note is of; undefined for any other note. */
   readonly day: Day | undefined;
   readonly nameRef: RefObject<NoteNameHandle | null>;
 }) => {
-  const { path, day, nameRef } = props;
+  const { visit, path, day, nameRef } = props;
   const { clock } = useSaving();
   if (path === undefined && day === undefined) return null;
   return (
     <div className="note-name-column">
       {path !== undefined ? (
         <NoteName
-          key={path}
+          key={visit}
           ref={nameRef}
           path={path}
           weekday={day === undefined ? undefined : weekdayName(day)}

@@ -1,4 +1,3 @@
-import { useNavigate, useParams } from "@tanstack/react-router";
 import { useId, useState, useSyncExternalStore } from "react";
 import {
   hasNoteNamed,
@@ -14,16 +13,15 @@ import {
 } from "@kushi/core/core/keyboard/index.ts";
 import {
   canOpen,
-  isNote,
   type NameProblem,
+  isNote,
   nameOf,
   newNotePath,
   type NotePath,
-  notePathOf,
   type VaultEntry,
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
-import { isShortcut, platform } from "../../editor/view/index.ts";
+import { isCommandKeyOnly, isShortcut, platform } from "../../editor/view/index.ts";
 import { match, type Result } from "@kushi/core/lib/result/index.ts";
 import { useNotices } from "../notice/notices.ts";
 import { showNotCreated } from "../vault/not-created.ts";
@@ -36,6 +34,7 @@ import { availableCommands, type CommandActions, runnable } from "./commands.ts"
 import { useComposition } from "./composition.ts";
 import { Marked, MarkedFileName } from "./marked.tsx";
 import { usePhoneLayout } from "./phone-layout.ts";
+import { useCurrentFile, useOpening } from "../panes/panes.tsx";
 import { shownFolder, unmarked, useNoteFinder } from "./note-finder.ts";
 import { useTokenSearch } from "./token-search.ts";
 import { commandTitle } from "./command-title.ts";
@@ -153,8 +152,8 @@ type QuickSwitcherProps = {
  * canvases (白板) only, a canvas with its extension, faint.
  * With nothing typed it lists the recent notes, not the one open now, so
  * Enter goes back to the note before; until there are any, notes by name.
- * ↑↓ choose a note, Enter or a click opens it; the note open now only
- * closes it. When no note has the name typed, a last row creates an empty
+ * ↑↓ choose a note, Enter or a click opens it, Ctrl+Enter (⌘↵) in a pane
+ * (窗格) of its own on the right; the note open now only closes it. When no note has the name typed, a last row creates an empty
  * note of that name and opens it, the caret at its start; a name the vault
  * cannot take is said under the list, and the row cannot be chosen. Esc or
  * a click outside close it, the focus back where it was.
@@ -180,9 +179,9 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
   const vault = useVault();
   const { openNotes } = useSaving();
   const notices = useNotices();
-  const navigate = useNavigate();
-  const { _splat: current } = useParams({ strict: false });
-  const openNote = current === undefined ? undefined : notePathOf(current);
+  const opened = useOpening();
+  const current = useCurrentFile();
+  const openNote = current !== undefined && isNote(current) ? current : undefined;
   const { files, targets, find } = useNoteFinder(openNote);
   /** What the box shows, a composition in progress included. */
   const [typed, setTyped] = useState("");
@@ -244,21 +243,23 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
   const problemId = `${ids}-problem`;
   const problem = creating?.path._tag === "Err" ? problemText(creating.path.error) : undefined;
 
-  /** Closes it, the focus given back, then opens `path` if it is not the note open now. */
-  const openAt = (path: NotePath) => {
+  /** Closes it, the focus given back, then opens `path` if it is not the note open now; or `beside` that. */
+  const openAt = (path: NotePath, beside = false) => {
     close();
-    if (path !== current) void navigate({ to: "/n/$", params: { _splat: path } });
+    if (beside) opened.openBeside({ kind: "file", path });
+    else if (path !== current) opened.open({ kind: "file", path });
   };
 
-  /** Creates an empty note at `path` and opens it, the caret at its start. */
-  const create = async (path: NotePath) => {
+  /** Creates an empty note at `path` and opens it, the caret at its start; or `beside`, none without room for it. */
+  const create = async (path: NotePath, beside: boolean) => {
     close();
+    if (beside && !opened.checkRoomBeside()) return;
     const created = await vault.createNote(path, "");
     match(created, {
       Ok: () => {
         void listing.list();
         openNotes.focusOnceOpen(path);
-        void navigate({ to: "/n/$", params: { _splat: path } });
+        (beside ? opened.openBeside : opened.open)({ kind: "file", path });
       },
       Err: ({ error }) => showNotCreated(notices, path, error),
     });
@@ -270,8 +271,8 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
     runnable(commands, command)?.();
   };
 
-  /** Runs the command at `index`, or opens the note there, or creates one from the row after them. */
-  const choose = (index: number | undefined) => {
+  /** Runs the command at `index`, or opens the note there, or creates one from the row after them; a note `beside` the pane in use. */
+  const choose = (index: number | undefined, beside = false) => {
     if (index === undefined) return;
     if (mode === "commands") {
       const command = foundCommands[index]?.command;
@@ -279,8 +280,8 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
       return;
     }
     const note = notes[index];
-    if (note !== undefined) openAt(note.target.path);
-    else if (creatable !== undefined) void create(creatable);
+    if (note !== undefined) openAt(note.target.path, beside);
+    else if (creatable !== undefined) void create(creatable, beside);
   };
 
   const step = (by: number) => setActive(Math.max(0, Math.min(choices - 1, activeIndex + by)));
@@ -327,7 +328,7 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
             const keys: Record<string, (() => void) | undefined> = {
               ArrowDown: () => step(1),
               ArrowUp: () => step(-1),
-              Enter: () => choose(chosen),
+              Enter: () => choose(chosen, isCommandKeyOnly(event.nativeEvent)),
             };
             const action = keys[event.key];
             if (action === undefined) return;

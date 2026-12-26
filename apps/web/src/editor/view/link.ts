@@ -1,7 +1,7 @@
 import { panic } from "@kushi/core/lib/result/index.ts";
 import type { Position } from "@kushi/core/editor/core/index.ts";
 import { positionFromDom } from "./dom-position.ts";
-import { isCommandKeyOnly } from "./keyboard.ts";
+import { isCommandKeyOnly, isCommandShiftOnly } from "./keyboard.ts";
 import { EXPANDED_ATTRIBUTE, LINK_CLASS } from "./render.ts";
 import { editorMessages } from "./editor.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
@@ -19,27 +19,32 @@ const linkAt = (root: HTMLElement, target: EventTarget | null): HTMLElement | un
   return link instanceof HTMLElement && root.contains(link) ? link : undefined;
 };
 
-/** Opens the file an internal link names: its `target`, as written, without a heading. */
-export type OpenInternalLink = (target: string) => void;
+/**
+ * Opens the file an internal link names: its `target`, as written, without a
+ * heading; `beside` what the editor is in (在旁邊打開), or in its place.
+ */
+export type OpenInternalLink = (target: string, beside: boolean) => void;
 
 /**
  * Opens a link on Cmd+click (Ctrl+click off Apple platforms): a URL in a new
  * tab, an internal link with `openInternal`. The press is taken over, so the
  * caret does not move and the link stays collapsed. A plain click only places
- * the caret. Returns a function that stops listening.
+ * the caret. With Shift held too an internal link opens beside, and a URL
+ * is as pressed without. Returns a function that stops listening.
  */
 export const attachLinkOpening = (
   root: HTMLElement,
   openInternal: OpenInternalLink | undefined,
 ): (() => void) => {
   const onMouseDown = (event: MouseEvent) => {
-    if (event.button !== 0 || !isCommandKeyOnly(event)) return;
+    const beside = isCommandShiftOnly(event);
+    if (event.button !== 0 || (!beside && !isCommandKeyOnly(event))) return;
     const link = linkAt(root, event.target);
-    if (link === undefined) return;
+    const target = link?.dataset["target"];
+    if (link === undefined || (beside && target === undefined)) return;
     event.preventDefault();
-    const target = link.dataset["target"];
     if (target !== undefined) {
-      openInternal?.(target);
+      openInternal?.(target, beside);
       return;
     }
     const url = URL.parse(link.dataset["url"] ?? "");
@@ -64,7 +69,7 @@ export const linkTap = (
   const link = linkAt(root, target);
   if (link === undefined || link.hasAttribute(EXPANDED_ATTRIBUTE)) return undefined;
   const file = link.dataset["target"];
-  return file === undefined ? undefined : () => openInternal(file);
+  return file === undefined ? undefined : () => openInternal(file, false);
 };
 
 /** The floating preview of a hovered link: its URL and 編輯 (see editor.css). */

@@ -4,16 +4,17 @@ import { ChevronRightIcon } from "../icons.tsx";
 import { AddRow } from "./add-row.tsx";
 import { FinishedDay } from "./finished-tasks.tsx";
 import { type TaskListProps, TaskRow } from "./task-row.tsx";
+import type { TaskPlace } from "./task-focus.ts";
 import { useTaskStore } from "./task-store.ts";
 import "../styles/tasks.css";
 import { t } from "../../lib/i18n/index.ts";
 import { tasksMessages } from "./tasks.messages.ts";
 
-const newSubtaskBoxId = (id: string): string => `new-subtask-${id}`;
+const newSubtaskBoxId = (place: TaskPlace, id: string): string => `${place}new-subtask-${id}`;
 
-/** Has the box a new subtask of the task `id` is typed into go on from what is in it. */
-export const focusNewSubtask = (id: string): void => {
-  const box = document.getElementById(newSubtaskBoxId(id));
+/** Has the box in `place` a new subtask of the task `id` is typed into go on from what is in it. */
+export const focusNewSubtask = (place: TaskPlace, id: string): void => {
+  const box = document.getElementById(newSubtaskBoxId(place, id));
   if (!(box instanceof HTMLInputElement)) return;
   box.focus();
   box.setSelectionRange(box.value.length, box.value.length);
@@ -64,7 +65,7 @@ export const SubtaskList = (
           startsWith={newSubtasks.get(task.id)}
           onType={(title) => newSubtasks.set(task.id, title)}
           onAdd={add}
-          boxId={newSubtaskBoxId(task.id)}
+          boxId={newSubtaskBoxId(props.place, task.id)}
           onFocus={() => {
             // Another may be the one edited, in a row under this.
             if (editing.taskId === task.id) editing.onFocus("newSubtask");

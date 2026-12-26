@@ -198,14 +198,14 @@ describe("editing a task line", () => {
 describe("linking a line", () => {
   test("is one undo step, which tells of the task as it goes and comes", async () => {
     const { view, moved } = mount("- [x] 買票");
-    view.linkTask(0, "t-1");
+    view.content.linkTask(0, "t-1");
     expect(view.text()).toBe("- [x] 買票 ^t-1");
     expect(shownAfter(view, 0)).toBe("明天");
     await userEvent.keyboard("{Control>}z{/Control}");
     expect(view.text()).toBe("- [x] 買票");
     await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
     expect(view.text()).toBe("- [x] 買票 ^t-1");
-    view.linkTask(0, undefined);
+    view.content.linkTask(0, undefined);
     await userEvent.keyboard("{Control>}z{/Control}");
     expect(view.text()).toBe("- [x] 買票 ^t-1");
     expect(moved).toEqual([
@@ -278,12 +278,12 @@ describe("Ctrl+Enter", () => {
 describe("task lines aligned with their tasks", () => {
   const TEXT = "- [ ] 買票 ^t-1\n正文";
   const rename = (view: EditorView, title: string) =>
-    view.alignTaskLines(() => [{ line: 0, title }]);
+    view.content.alignTaskLines(() => [{ line: 0, title }]);
 
   test("the caret stays where it is, and undo passes the change over", async () => {
     const { view } = mount(TEXT);
     let changes = 0;
-    view.onTextChange(() => (changes += 1));
+    view.content.onTextChange(() => (changes += 1));
     view.focus();
     view.select(caret(1, 1));
     await userEvent.keyboard("了");
@@ -312,7 +312,7 @@ describe("task lines aligned with their tasks", () => {
     view.onLineLeft(() => (left += 1));
     const typing = () => {
       let lines: readonly number[] = [];
-      view.alignTaskLines((_, on) => {
+      view.content.alignTaskLines((_, on) => {
         lines = [...on];
         return [];
       });

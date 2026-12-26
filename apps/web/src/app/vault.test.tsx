@@ -208,15 +208,12 @@ describe("the file tree from the keyboard", () => {
 
   /**
    * Tabs past the top bar's ☰, and, when a note in one folder is open, that
-   * folder in the breadcrumb and ⋯, and the sidebar's vault menu, 搜尋,
+   * folder in the breadcrumb, ⋯, its name and its text, and the sidebar's vault menu, 搜尋,
    * 今天, 任務 and ‹ 最近修改, into the tree.
    */
   const tabIntoTree = async (noteOpen = false) => {
     await userEvent.tab();
-    if (noteOpen) {
-      await userEvent.tab();
-      await userEvent.tab();
-    }
+    if (noteOpen) for (let stop = 0; stop < 4; stop += 1) await userEvent.tab();
     await userEvent.tab();
     await userEvent.tab();
     await userEvent.tab();
@@ -311,6 +308,7 @@ describe("the file tree from the keyboard", () => {
   test("the Tab stop is the open note when there is one", async () => {
     await renderApp("/n/日記/2026-12-11.md", sampleReady());
     await expect.element(row("2026-12-11")).toHaveAttribute("aria-current", "page");
+    await expect.poll(editorText).not.toBeUndefined();
     await tabIntoTree(true);
     expect(focused()).toBe("日記/2026-12-11.md");
   });

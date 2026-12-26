@@ -11,7 +11,7 @@ const redoKeys = "{ControlOrMeta>}{Shift>}z{/Shift}{/ControlOrMeta}";
 /** Counts the editor's "text changed" notices from now on. */
 const countChanges = (view: EditorView) => {
   let count = 0;
-  view.onTextChange(() => {
+  view.content.onTextChange(() => {
     count += 1;
   });
   return () => count;
@@ -81,7 +81,7 @@ describe("the text-changed notice", () => {
   test("stops once the listener unsubscribes", async () => {
     const view = mount("");
     let count = 0;
-    const unsubscribe = view.onTextChange(() => {
+    const unsubscribe = view.content.onTextChange(() => {
       count += 1;
     });
     await userEvent.keyboard("a");

@@ -18,6 +18,7 @@ import {
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
 import { isCompositionEvent } from "../../editor/view/index.ts";
+import { dragsFile } from "../canvas/drags-file.ts";
 import { onlyAway } from "../shell/box-dialog.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
@@ -26,6 +27,7 @@ import { useComingBack } from "./coming-back.ts";
 import { type NotMovedSaid, useMoveEntry } from "./moving.ts";
 import { showRenamingOff, useRenamingOff } from "./remote-status.ts";
 import { problemText } from "./rename-box.tsx";
+import { usePaneSelf } from "../panes/panes.tsx";
 import { useSaving } from "./saving-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
 import { namingMessages } from "./naming.messages.ts";
@@ -49,6 +51,15 @@ const selectIn = (element: HTMLElement, all: boolean) => {
   const selection = getSelection();
   selection?.removeAllRanges();
   selection?.addRange(range);
+};
+
+/** Puts the caret in `element` where a click at `x`, `y` in the window would, or at the end of its text. */
+const placeCaretIn = (element: HTMLElement, x: number, y: number) => {
+  const at =
+    "caretPositionFromPoint" in document ? document.caretPositionFromPoint(x, y) : undefined;
+  if (at !== null && at !== undefined && element.contains(at.offsetNode)) {
+    getSelection()?.collapse(at.offsetNode, at.offset);
+  } else selectIn(element, false);
 };
 
 /**
@@ -84,6 +95,7 @@ export const NoteName = (props: {
   const notices = useNotices();
   const comingBack = useComingBack();
   const { openNotes } = useSaving();
+  const pane = usePaneSelf();
   const [typed, setTyped] = useState(name);
   /** A rename is under way: what ends it decides what the name shows. */
   const renaming = useRef(false);
@@ -107,7 +119,16 @@ export const NoteName = (props: {
     if (field.current !== null && field.current.textContent !== name) {
       field.current.textContent = name;
     }
+    // Not before the new name is here: leaving the field for the text, as a
+    // rename ends, would rename it once more from the old one.
+    renaming.current = false;
   }, [name]);
+  // Renamed, here or elsewhere: what was typed before is of the name it had.
+  const [named, setNamed] = useState(name);
+  if (named !== name) {
+    setNamed(name);
+    setTyped(name);
+  }
 
   useImperativeHandle(
     props.ref,
@@ -125,12 +146,15 @@ export const NoteName = (props: {
   // 改名, and a note just created to be named, edit the name, all of it selected (`OpenNotes.editName`).
   useEffect(
     () =>
-      openNotes.addNameEditor(path, () => {
-        if (field.current === null) return;
-        field.current.focus();
-        selectIn(field.current, true);
+      openNotes.addNameEditor(path, {
+        inUse: pane.inUse,
+        edit: () => {
+          if (field.current === null) return;
+          field.current.focus();
+          selectIn(field.current, true);
+        },
       }),
-    [openNotes, path],
+    [openNotes, path, pane],
   );
 
   /** Back to the name as it is. */
@@ -139,7 +163,7 @@ export const NoteName = (props: {
     setTyped(name);
   };
 
-  const toText = () => openNotes.get(path)?.focusAtStart();
+  const toText = (at = path) => openNotes.get(at)?.inPane(pane.id)?.focusAtStart();
 
   /** Ends editing the name: by Enter (or ↓), or by leaving it. */
   const end = (by: "enter" | "leaving") => {
@@ -158,9 +182,11 @@ export const NoteName = (props: {
     }
     renaming.current = true;
     const to = childPath(folderOf(path), `${now}.md`);
-    // The note opens again at its new path; the caret goes to its start there.
-    if (by === "enter") openNotes.focusOnceOpen(to);
-    void moveEntry(path, to, undefined, (error): NotMovedSaid => {
+    const onMoved = () => {
+      // Unless the person went elsewhere meanwhile: something may be being written there.
+      if (by === "enter" && document.activeElement === field.current) toText(to);
+    };
+    void moveEntry(path, to, onMoved, (error): NotMovedSaid => {
       renaming.current = false;
       return match(error, {
         // Taken outside Kushi: the listing has it now, so the name says so.
@@ -201,8 +227,14 @@ export const NoteName = (props: {
             suppressContentEditableWarning
             spellCheck={false}
             translate="no"
-            onClick={() => {
+            {...dragsFile(path)}
+            onClick={({ clientX, clientY }) => {
               if (off !== undefined) showRenamingOff(notices, off);
+              else if (field.current !== null && field.current !== document.activeElement) {
+                // The press did not focus it, as a drag onto a canvas could have come of it (drag-in.ts).
+                field.current.focus();
+                placeCaretIn(field.current, clientX, clientY);
+              }
             }}
             onInput={(event) => setTyped(event.currentTarget.textContent)}
             onKeyDown={(event) => {

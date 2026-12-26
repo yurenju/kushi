@@ -16,6 +16,7 @@ import {
   focusedRow,
   openMenu,
   pressDelete,
+  holdingMoves,
 } from "./delete-testing.ts";
 import {
   addressOf,
@@ -190,21 +191,6 @@ describe("deleting the open note", () => {
     await userEvent.click(page.getByRole("button", { name: "再試一次" }));
     await expect.poll(() => vault.textOf("想法.md")).toBe("# 新想法\r\n沒有結尾換行");
   });
-
-  /** `vault`, its next file moved only once `release` is called, `moving` telling it is asked for. */
-  const holdingMoves = (vault: MemoryVault) => {
-    const { promise, resolve } = Promise.withResolvers<void>();
-    let asked = false;
-    const held: MemoryVault = {
-      ...vault,
-      moveFile: async (...args) => {
-        asked = true;
-        await promise;
-        return vault.moveFile(...args);
-      },
-    };
-    return { held, moving: () => asked, release: resolve };
-  };
 
   test("text typed while it moves is not lost: it stays open, and can be put back", async () => {
     const vault = notes();

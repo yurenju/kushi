@@ -7,7 +7,6 @@ import {
   ASIDE,
   canAdd,
   imageCardSize,
-  isWriting,
   newFileCard,
   placedAside,
   type Point,
@@ -29,7 +28,7 @@ import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 
 import { isForCanvas } from "./canvas-input.ts";
-import type { CanvasStore } from "./canvas-store.ts";
+import type { CanvasSession } from "./canvas-session.ts";
 import { newId } from "./new-id.ts";
 import { pixelsOf } from "./picture.ts";
 import { sizeLabel } from "../size-text.ts";
@@ -99,35 +98,23 @@ const showNotPlaced = (notices: Notices, paths: readonly NotePath[]) => {
   });
 };
 
-/** Resolves once nothing is being dragged or written, which a new card would end; or once `left`. */
-const atRest = (store: CanvasStore, left: AbortSignal): Promise<void> =>
-  new Promise((resolve) => {
-    const check = () => {
-      const state = store.state();
-      if (!left.aborted && (state.gesture.kind !== "idle" || isWriting(state))) return;
-      stop();
-      resolve();
-    };
-    const stop = store.subscribe(check);
-    left.addEventListener("abort", check, { once: true });
-    check();
-  });
-
 /**
  * Has images pasted on the canvas on `page`, or while nothing on the whole
  * page has the focus, put on it; what is typed in keeps its own pasting.
+ * With its pane gone on or closed by the time they are stored, they are put
+ * on it through another that still has it.
  */
 export const usePasteImages = (options: {
-  readonly store: CanvasStore;
-  /** Where the canvas's file is now: the images are stored beside it. */
-  readonly path: () => NotePath;
+  /** The images are stored beside its file. */
+  readonly session: CanvasSession;
   readonly page: Element | null;
   /** The canvas point they are put at. */
   readonly placeAt: () => Point;
   /** The card `id` was added. */
   readonly onAdded: (id: string) => void;
 }): void => {
-  const { store, page, path: canvasPath } = options;
+  const { session, page } = options;
+  const { store } = session;
   const vault = useVault();
   const listing = useVaultListing();
   const notices = useNotices();
@@ -139,7 +126,7 @@ export const usePasteImages = (options: {
   /** What was pasted before is stored first: the names it takes are known then. */
   const before = useRef<Promise<void>>(Promise.resolve());
 
-  const paste = useEffectEvent(async (images: readonly File[], at: Point, left: AbortSignal) => {
+  const paste = useEffectEvent(async (images: readonly File[], at: Point) => {
     const files = withOwnNames(images);
     const [first] = files;
     const mine = { source: { name: first?.name ?? "", count: 1 }, total: files.length };
@@ -147,7 +134,7 @@ export const usePasteImages = (options: {
     const done = await importInto(
       vault,
       await pendingFiles(vault, files),
-      folderOf(canvasPath()),
+      folderOf(session.path()),
       clock.now(),
       {
         recorder,
@@ -169,13 +156,12 @@ export const usePasteImages = (options: {
     if (stored.size === 0) return;
     await listing.list();
     const sizes = await Promise.all(files.map((file) => pixelsOf(file, file.type)));
-    await atRest(store, left);
-    const paths = [...stored.values()];
-    if (left.aborted || !canAdd(store.state())) {
-      showNotPlaced(notices, paths);
+    const there = await session.atRest();
+    if (there === undefined || !canAdd(there.state())) {
+      showNotPlaced(notices, [...stored.values()]);
       return;
     }
-    const { nodes } = store.state().canvas;
+    const { nodes } = there.state().canvas;
     const cards = files.flatMap((file, index) => {
       const path = stored.get(file.name);
       if (path === undefined) return [];
@@ -185,16 +171,18 @@ export const usePasteImages = (options: {
       return [{ ...card, rect: placedAside(card.rect, nodes) }];
     });
     const ids = cards.map(({ id }) => id);
-    store.send({
-      type: "edit",
-      edits: cards.map((node) => ({ type: "addNode", node })),
-      select: ids,
-    });
+    const edits = cards.map((node) => ({ type: "addNode", node }) as const);
+    if (there !== store) {
+      // The person is somewhere else by now: what is selected there stays.
+      there.send({ type: "edit", edits });
+      return;
+    }
+    store.send({ type: "edit", edits, select: ids });
     const last = ids.at(-1);
     if (last !== undefined) onAdded(last);
   });
 
-  const onPaste = useEffectEvent((event: ClipboardEvent, left: AbortSignal) => {
+  const onPaste = useEffectEvent((event: ClipboardEvent) => {
     if (event.defaultPrevented || !isForCanvas(event.target, page)) return;
     const images = Array.from(event.clipboardData?.files ?? []).flatMap(
       (file) => imageOf(file) ?? [],
@@ -204,15 +192,13 @@ export const usePasteImages = (options: {
     if (!canAdd(store.state())) return;
     event.preventDefault();
     const at = placeAt();
-    before.current = before.current.then(() => paste(images, at, left));
+    before.current = before.current.then(() => paste(images, at));
   });
 
   useEffect(() => {
     if (page === null) return undefined;
-    const left = new AbortController();
-    document.addEventListener("paste", (event) => onPaste(event, left.signal), {
-      signal: left.signal,
-    });
-    return () => left.abort();
+    const listener = (event: ClipboardEvent) => onPaste(event);
+    document.addEventListener("paste", listener);
+    return () => document.removeEventListener("paste", listener);
   }, [page]);
 };

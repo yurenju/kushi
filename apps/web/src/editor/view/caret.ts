@@ -44,6 +44,8 @@ export type Caret = {
    * an IME goes on composing.
    */
   readonly follow: () => void;
+  /** Scrolls the selection's focus into view, of a selected range too. */
+  readonly revealFocus: () => void;
   readonly destroy: () => void;
 };
 
@@ -63,9 +65,9 @@ export const createCaret = (
   element.hidden = true;
   container.append(element);
 
-  const update = () => {
+  /** Draws the caret at `rect`, or hides it. */
+  const place = (rect: { left: number; top: number; height: number } | undefined) => {
     const scale = plane?.scale() ?? 1;
-    const rect = caretRect(root, scale);
     if (rect === undefined) {
       element.hidden = true;
       return;
@@ -74,6 +76,11 @@ export const createCaret = (
     element.hidden = false;
     element.style.translate = `${(rect.left - origin.left) / scale}px ${(rect.top - origin.top) / scale}px`;
     element.style.blockSize = `${rect.height / scale}px`;
+  };
+
+  const update = () => {
+    place(caretRect(root, plane?.scale() ?? 1));
+    if (element.hidden) return;
     // Stay solid right after a move, then blink again from the start.
     for (const animation of element.getAnimations()) animation.currentTime = 0;
   };
@@ -96,6 +103,18 @@ export const createCaret = (
     if (element.hidden) return false;
     element.scrollIntoView({ block: "nearest", inline: "nearest" });
     return true;
+  };
+
+  const revealFocus = () => {
+    const selection = document.getSelection();
+    if (selection === null || selection.focusNode === null) return;
+    const focus = document.createRange();
+    focus.setStart(selection.focusNode, selection.focusOffset);
+    // Drawn there only while it scrolls: a range has no caret.
+    place(rangeRect(root, focus, plane?.scale() ?? 1));
+    if (plane === undefined) reveal();
+    else if (!element.hidden) plane.reveal(element.getBoundingClientRect());
+    update();
   };
 
   const follow = () => {
@@ -129,6 +148,7 @@ export const createCaret = (
     update,
     reveal,
     follow,
+    revealFocus,
     destroy: () => {
       stopWatching?.();
       element.remove();
@@ -152,14 +172,24 @@ const caretRect = (
   ) {
     return undefined;
   }
-  const rect = selection.getRangeAt(0).getClientRects()[0];
+  return rangeRect(root, selection.getRangeAt(0), scale);
+};
+
+/** Where a caret at `range`, a collapsed one in the editor, is drawn (see `caretRect`). */
+const rangeRect = (
+  root: HTMLElement,
+  range: Range,
+  scale: number,
+): { left: number; top: number; height: number } | undefined => {
+  if (!root.contains(range.startContainer)) return undefined;
+  const rect = range.getClientRects()[0];
   if (rect !== undefined && rect.height > 0) {
     return { left: rect.left, top: rect.top, height: rect.height };
   }
   // No text in the line's flow to measure: the line is empty, or all its
   // text hangs outside it (`- `). Its <br> (see render.ts) is where the text
   // will start; the line itself starts before its indent and padding.
-  const node = selection.focusNode;
+  const node = range.startContainer;
   const line = (node instanceof Element ? node : node.parentElement)?.closest(`.${LINE_CLASS}`);
   if (line == null) return undefined;
   if (line instanceof HTMLElement && line.dataset["kind"] === "blank") {

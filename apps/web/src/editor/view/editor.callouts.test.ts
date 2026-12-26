@@ -227,21 +227,19 @@ describe("the source of a callout", () => {
       await view.settled();
       at.push(view.state().selection.focus);
     }
-    // The column on the last line is the browser's: Firefox comes back to the
-    // one ↓ started from, Chromium goes on from the start of the text.
-    expect(at.slice(0, 2)).toEqual([
-      { line: 1, column: 9 },
-      { line: 2, column: 2 },
-    ]);
-    expect(at[2]?.line).toBe(3);
-    // As in any quote, ↑ may stop at the `>` of the line it leaves.
-    const lines = new Set<number>();
-    for (let press = 0; press < 5; press++) {
+    // After the title the column is the browser's: Firefox comes back to the
+    // one ↓ started from, Chromium goes on from where the caret is in the
+    // title, after the source that shows there.
+    expect(at[0]).toEqual({ line: 1, column: 9 });
+    expect(at.map(({ line }) => line)).toEqual([1, 2, 3]);
+    expect(at[1]?.column).toBeGreaterThanOrEqual(2);
+    const lines: number[] = [];
+    for (let press = 0; press < 2; press++) {
       await userEvent.keyboard("{ArrowUp}");
       await view.settled();
-      lines.add(view.state().selection.focus.line);
+      lines.push(view.state().selection.focus.line);
     }
-    expect([...lines].slice(0, 2)).toEqual([2, 1]);
+    expect(lines).toEqual([2, 1]);
   });
 
   test("a note just opened shows none", () => {

@@ -28,8 +28,9 @@ export const LINE_CLASS = "kushi-line";
 export const lineElementsOf = (root: HTMLElement): HTMLElement[] =>
   Array.from(root.querySelectorAll<HTMLElement>(`.${LINE_CLASS}`));
 
-const isHanging = (text: Text): boolean =>
-  text.parentElement?.closest(`[${HANGING_ATTRIBUTE}]`) != null;
+/** Whether `node` is in hanging text (see `HANGING_ATTRIBUTE`). */
+export const isHanging = (node: Node): boolean =>
+  (node instanceof Element ? node : node.parentElement)?.closest(`[${HANGING_ATTRIBUTE}]`) != null;
 
 /**
  * The text nodes of a line element, in order. They hold exactly the line's

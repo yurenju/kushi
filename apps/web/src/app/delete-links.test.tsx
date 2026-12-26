@@ -90,7 +90,7 @@ describe("checking the links to a file before deleting it", () => {
   test("with none, no warning is shown, only said to screen readers", async () => {
     await openAsking(vaultOf({ "想法.md": "[[想法]]", "清單.md": "" }), "想法");
     await expect.element(dialogButton("刪除")).toBeEnabled();
-    expect(statusText()).toBe("沒有筆記連到它。");
+    expect(statusText()).toBe("沒有任務、筆記或 Canvas 用到它。");
     expect(document.querySelector(".dialog-warning")).toBeNull();
   });
 

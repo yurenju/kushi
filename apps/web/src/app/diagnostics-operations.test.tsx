@@ -320,7 +320,11 @@ describe("renaming, moving, deleting and importing", () => {
         unread: 0,
         linking: 1,
         durationMs: A_NUMBER,
-        steps: { list: A_NUMBER, index: A_NUMBER, read: A_NUMBER },
+        canvases: 0,
+        unreadCanvases: 0,
+        usingCanvases: 0,
+        usingTasks: 0,
+        steps: { list: A_NUMBER, index: A_NUMBER, read: A_NUMBER, others: A_NUMBER },
       },
     ]);
   });

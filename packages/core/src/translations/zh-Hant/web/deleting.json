@@ -55,13 +55,88 @@
       "other": "還有 {count} 篇"
     }
   },
-  "fileNotLinked": {
-    "from": "No notes link to it.",
-    "text": "沒有筆記連到它。"
+  "tasksOfFolder": {
+    "from": {
+      "one": "{count} task is linked to this folder. Once it is deleted, the task loses its folder and description:",
+      "other": "{count} tasks are linked to this folder. Once it is deleted, they lose their folder and description:"
+    },
+    "text": {
+      "other": "有 {count} 個任務連結這個目錄，刪除後任務會找不到目錄和說明："
+    }
   },
-  "folderNotLinked": {
-    "from": "No notes outside the folder link to files in it.",
-    "text": "目錄外沒有筆記連到裡面的檔案。"
+  "tasksOfFolderInside": {
+    "from": {
+      "one": "{count} task is linked to a folder in it. Once it is deleted, the task loses its folder and description:",
+      "other": "{count} tasks are linked to folders in it. Once it is deleted, they lose their folders and descriptions:"
+    },
+    "text": {
+      "other": "有 {count} 個任務連結裡面的目錄，刪除後任務會找不到目錄和說明："
+    }
+  },
+  "taskOfMainNote": {
+    "from": "It is the main note of this task. Once it is deleted, the task has no main note:",
+    "text": "它是這個任務的主筆記，刪除後任務會找不到主筆記："
+  },
+  "tasksLinkToFile": {
+    "from": {
+      "one": "The description of {count} task links to it. Once it is deleted, the link won’t work:",
+      "other": "The descriptions of {count} tasks link to it. Once it is deleted, the links won’t work:"
+    },
+    "text": {
+      "other": "有 {count} 個任務的說明連到它，刪除後這些連結會找不到檔案："
+    }
+  },
+  "tasksLinkIntoFolder": {
+    "from": {
+      "one": "The description of {count} task links to files in it. Once they are deleted, the links won’t work:",
+      "other": "The descriptions of {count} tasks link to files in it. Once they are deleted, the links won’t work:"
+    },
+    "text": {
+      "other": "有 {count} 個任務的說明連到裡面的檔案，刪除後這些連結會找不到檔案："
+    }
+  },
+  "doneTask": {
+    "from": "{title} (done)",
+    "text": "{title}（已完成）"
+  },
+  "cancelledTask": {
+    "from": "{title} (cancelled)",
+    "text": "{title}（已取消）"
+  },
+  "canvasesUseFile": {
+    "from": {
+      "one": "{count} canvas uses it. Once it is deleted, the canvas won’t find it:",
+      "other": "{count} canvases use it. Once it is deleted, they won’t find it:"
+    },
+    "text": {
+      "other": "有 {count} 個 Canvas 用到它，刪除後會找不到這個檔案："
+    }
+  },
+  "canvasesUseFolder": {
+    "from": {
+      "one": "{count} canvas outside the folder uses files in it:",
+      "other": "{count} canvases outside the folder use files in it:"
+    },
+    "text": {
+      "other": "目錄外有 {count} 個 Canvas 用到裡面的檔案："
+    }
+  },
+  "moreUses": {
+    "from": {
+      "one": "{count} more",
+      "other": "{count} more"
+    },
+    "text": {
+      "other": "還有 {count} 個"
+    }
+  },
+  "fileNotUsed": {
+    "from": "No tasks, notes or canvases use it.",
+    "text": "沒有任務、筆記或 Canvas 用到它。"
+  },
+  "folderNotUsed": {
+    "from": "No tasks use the folder, and no notes or canvases outside it use files in it.",
+    "text": "沒有任務用到這個目錄，目錄外也沒有筆記或 Canvas 用到裡面的檔案。"
   },
   "unread": {
     "from": {
@@ -71,6 +146,19 @@
     "text": {
       "other": "有 {count} 篇筆記讀不到，沒有檢查。"
     }
+  },
+  "unreadCanvases": {
+    "from": {
+      "one": "{count} canvas couldn’t be read, so it wasn’t checked.",
+      "other": "{count} canvases couldn’t be read, so they weren’t checked."
+    },
+    "text": {
+      "other": "有 {count} 個 Canvas 讀不到或讀不懂，沒有檢查。"
+    }
+  },
+  "unreadTasks": {
+    "from": "The tasks couldn’t be read, so they weren’t checked.",
+    "text": "任務讀不到，沒有檢查。"
   },
   "delete": {
     "from": "Delete",

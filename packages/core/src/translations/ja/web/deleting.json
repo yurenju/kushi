@@ -55,13 +55,88 @@
       "other": "ほかに {count} 件"
     }
   },
-  "fileNotLinked": {
-    "from": "No notes link to it.",
-    "text": "リンクしているノートはありません。"
+  "tasksOfFolder": {
+    "from": {
+      "one": "{count} task is linked to this folder. Once it is deleted, the task loses its folder and description:",
+      "other": "{count} tasks are linked to this folder. Once it is deleted, they lose their folder and description:"
+    },
+    "text": {
+      "other": "{count} 件のタスクがこのフォルダにリンクしています。削除すると、タスクのフォルダと説明が見つからなくなります："
+    }
   },
-  "folderNotLinked": {
-    "from": "No notes outside the folder link to files in it.",
-    "text": "フォルダの外から中のファイルにリンクしているノートはありません。"
+  "tasksOfFolderInside": {
+    "from": {
+      "one": "{count} task is linked to a folder in it. Once it is deleted, the task loses its folder and description:",
+      "other": "{count} tasks are linked to folders in it. Once it is deleted, they lose their folders and descriptions:"
+    },
+    "text": {
+      "other": "{count} 件のタスクが中のフォルダにリンクしています。削除すると、タスクのフォルダと説明が見つからなくなります："
+    }
+  },
+  "taskOfMainNote": {
+    "from": "It is the main note of this task. Once it is deleted, the task has no main note:",
+    "text": "このタスクのメインノートです。削除すると、タスクのメインノートが見つからなくなります："
+  },
+  "tasksLinkToFile": {
+    "from": {
+      "one": "The description of {count} task links to it. Once it is deleted, the link won’t work:",
+      "other": "The descriptions of {count} tasks link to it. Once it is deleted, the links won’t work:"
+    },
+    "text": {
+      "other": "{count} 件のタスクの説明がリンクしています。削除すると、これらのリンクは開けなくなります："
+    }
+  },
+  "tasksLinkIntoFolder": {
+    "from": {
+      "one": "The description of {count} task links to files in it. Once they are deleted, the links won’t work:",
+      "other": "The descriptions of {count} tasks link to files in it. Once they are deleted, the links won’t work:"
+    },
+    "text": {
+      "other": "{count} 件のタスクの説明が、中のファイルにリンクしています。削除すると、これらのリンクは開けなくなります："
+    }
+  },
+  "doneTask": {
+    "from": "{title} (done)",
+    "text": "{title}（完了）"
+  },
+  "cancelledTask": {
+    "from": "{title} (cancelled)",
+    "text": "{title}（キャンセル済み）"
+  },
+  "canvasesUseFile": {
+    "from": {
+      "one": "{count} canvas uses it. Once it is deleted, the canvas won’t find it:",
+      "other": "{count} canvases use it. Once it is deleted, they won’t find it:"
+    },
+    "text": {
+      "other": "{count} 件のキャンバスで使われています。削除すると、キャンバスでこのファイルが見つからなくなります："
+    }
+  },
+  "canvasesUseFolder": {
+    "from": {
+      "one": "{count} canvas outside the folder uses files in it:",
+      "other": "{count} canvases outside the folder use files in it:"
+    },
+    "text": {
+      "other": "フォルダの外の {count} 件のキャンバスで、中のファイルが使われています："
+    }
+  },
+  "moreUses": {
+    "from": {
+      "one": "{count} more",
+      "other": "{count} more"
+    },
+    "text": {
+      "other": "ほかに {count} 件"
+    }
+  },
+  "fileNotUsed": {
+    "from": "No tasks, notes or canvases use it.",
+    "text": "使っているタスク、ノート、キャンバスはありません。"
+  },
+  "folderNotUsed": {
+    "from": "No tasks use the folder, and no notes or canvases outside it use files in it.",
+    "text": "このフォルダを使っているタスクも、フォルダの外から中のファイルを使っているノートやキャンバスもありません。"
   },
   "unread": {
     "from": {
@@ -71,6 +146,19 @@
     "text": {
       "other": "{count} 件のノートを読み込めず、確認できませんでした。"
     }
+  },
+  "unreadCanvases": {
+    "from": {
+      "one": "{count} canvas couldn’t be read, so it wasn’t checked.",
+      "other": "{count} canvases couldn’t be read, so they weren’t checked."
+    },
+    "text": {
+      "other": "{count} 件のキャンバスを読み込めず、確認できませんでした。"
+    }
+  },
+  "unreadTasks": {
+    "from": "The tasks couldn’t be read, so they weren’t checked.",
+    "text": "タスクを読み込めず、確認できませんでした。"
   },
   "delete": {
     "from": "Delete",

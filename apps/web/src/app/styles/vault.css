@@ -1604,7 +1604,29 @@
   }
 }
 
-/* The links to what a delete dialog would delete: being checked, then the notes they are in. */
+/* Its buttons stay in reach however much uses what it would delete: only the list of that scrolls. */
+.delete-dialog:modal {
+  display: flex;
+  flex-direction: column;
+
+  & > * {
+    flex: none;
+  }
+
+  /* Margins do not collapse here: the title's is enough. */
+  & > .dialog-text {
+    margin-block-start: 0;
+  }
+
+  & > .delete-dialog-links {
+    flex: 0 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+/* What uses what a delete dialog would delete: being checked, then each kind of it. */
 .delete-dialog-links:has(> :not(.visually-hidden)) {
   margin-block-start: var(--space-3);
 }
@@ -1619,13 +1641,23 @@
   color: var(--ink-quote);
 }
 
-.dialog-warning + .delete-dialog-unread {
+:is(.dialog-warning, .delete-dialog-unread) + .delete-dialog-unread {
   margin-block-start: var(--space-2);
 }
 
-.delete-dialog-notes {
-  margin: var(--space-1) 0 0;
-  padding: 0;
-  list-style: none;
-  color: var(--ink-quote);
+.delete-dialog-uses {
+  & + & {
+    margin-block-start: var(--space-3);
+  }
+
+  & p {
+    margin: 0;
+  }
+
+  & ul {
+    margin: var(--space-1) 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--ink-quote);
+  }
 }

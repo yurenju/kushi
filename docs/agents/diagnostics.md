@@ -74,7 +74,7 @@ pnpm --silent diagnostics --rows --from 10m |
 - 啟動慢看 `AppStarted`，打開筆記慢看 `NoteOpened`，存檔失敗看 `NoteSaved`，改名和搬移看 `EntryMoved`，刪除看 `EntryDeleted`，按「刪除」之前檢查連結看 `LinksChecked`，匯入看 `FilesImported`。
 - `outcome` 是結果，`error` 是錯誤的 `_tag`，`cause` 是包在裡面的原因，例如 `VaultAccessFailed` 底下的 `ServerFailed`。
 - `AppStarted` 的 `list` 和 `note` 同時進行，都從筆記庫打開時起算，不能相加。`list` 算到第一次有檔案清單為止；有本機副本時通常是上次的清單，那時目錄還沒走訪完，走訪多久看 `Sync` 的 `listFolder`。
-- `LinksChecked` 的 `how` 是 `index` 時由伺服器的連結索引找出要讀的筆記（`toRead` 篇），是 `reading` 時每一篇都讀：有 `error` 表示索引問不到，`steps.index` 約三秒又沒有 `error` 表示等太久而放棄，兩者都沒有就是筆記庫沒有索引可問（本機模式）。`outcome` 是 `left` 表示還沒檢查完就關掉對話框。
+- `LinksChecked` 的 `how` 是 `index` 時由伺服器的連結索引找出要讀的筆記（`toRead` 篇），是 `reading` 時每一篇都讀：有 `error` 表示索引問不到，`steps.index` 約三秒又沒有 `error` 表示等太久而放棄，兩者都沒有就是筆記庫沒有索引可問（本機模式）。`steps.others` 是筆記檢查完之後，還在等 Canvas（`canvases` 個）和任務的時間；沒有 `usingTasks` 表示任務庫讀不到。`outcome` 是 `left` 表示還沒檢查完就關掉對話框。
 - 遠端模式離線時，`NoteSaved` 的 `saved` 只表示存進待送清單。送出的結果看 `PendingSent`，斷線和恢復看 `ConnectionChanged`。
 - 衝突副本是 `ConflictCopyMade`，和產生它的 `NoteSaved` 或 `PendingSent` 有相同的操作 ID。
 - `status` 是伺服器失敗時的 HTTP 狀態碼（`ServerFailed`），用來分辨 500 和 503。

@@ -28,8 +28,7 @@ const isCanvasAt = (raw: string): boolean => {
 const aloneAs = (item: PaneItem): string | undefined => {
   switch (item.kind) {
     case "file":
-      // A drag onto a canvas (白板) knows only one of them.
-      return isCanvasAt(item.path) ? "canvas" : `file:${item.path}`;
+      return isCanvasAt(item.path) ? undefined : `file:${item.path}`;
     case "day":
       return `day:${item.day}`;
     case "tasks":

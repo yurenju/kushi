@@ -192,7 +192,8 @@ test("whatever is opened where, a note and a day are each in one pane at most", 
       }, onePane(first));
       const names = panesOf(layout)
         .map(shownIn)
-        .filter(({ kind }) => kind === "file" || kind === "day")
+        // A canvas (白板) may be in several.
+        .filter((one) => (one.kind === "file" ? one.path.endsWith(".md") : one.kind === "day"))
         .map((shown) => ("path" in shown ? shown.path : shown.kind));
       expect(new Set(names).size).toBe(names.length);
     }),

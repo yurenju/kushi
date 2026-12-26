@@ -37,6 +37,7 @@ export type CanvasAction = {
   /** What it does, which the pane carries out. */
   readonly does:
     | "open"
+    | "openBeside"
     | "write"
     | "label"
     | "connect"
@@ -64,6 +65,8 @@ const isChangeable = (state: CanvasState): boolean =>
 export const actionsFor = (
   state: CanvasState,
   main: "open" | "write" | undefined,
+  /** Whether what it opens can be opened in a pane (窗格) on the right too. */
+  opensBeside: boolean,
 ): readonly (readonly CanvasAction[])[] => {
   const { canvas, selected, allowed } = state;
   if (selected.length === 0 || allowed === "none" || isWriting(state)) {
@@ -73,6 +76,9 @@ export const actionsFor = (
     main === undefined
       ? []
       : [{ does: main, label: t(main === "open" ? canvasMessages.open : canvasMessages.write) }];
+  if (main === "open" && opensBeside) {
+    first.push({ does: "openBeside", label: t(canvasMessages.openBeside), inMenuOnly: true });
+  }
   const second: CanvasAction[] = [];
   if (isChangeable(state)) {
     const [id = "", ...others] = selected;

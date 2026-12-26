@@ -12,7 +12,8 @@ import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import type { Fetch } from "@kushi/core/sync/http-server-vault.ts";
-import { canvasMismatchText, checkCanvas } from "./canvas/snapshot.ts";
+import { panesOnScreen } from "./canvas/canvas-on-screen.ts";
+import { canvasMismatchText, checkCanvas, inPane } from "./canvas/snapshot.ts";
 import { reactErrors } from "./react-errors.ts";
 import { createAppRouter } from "./router.tsx";
 import { UpdaterContext } from "./update/update-context.ts";
@@ -337,11 +338,13 @@ export const untilShown = (holds: () => boolean): Promise<void> =>
 /**
  * Unmounts every app `renderApp` rendered and empties the page, so no
  * listener an app left on `window` or `document` reaches the next test.
- * A canvas (白板) on screen is checked against its model first: every test
+ * Each canvas (白板) on screen is checked against its model first: every test
  * that opens one fails when they disagree.
  */
 export const unmountApps = (): void => {
-  const mismatches = checkCanvas();
+  const mismatches = panesOnScreen()
+    .filter(({ element }) => element.checkVisibility())
+    .flatMap(({ element }) => inPane(element, checkCanvas));
   act(() => {
     for (const root of rendered.splice(0)) root.unmount();
   });

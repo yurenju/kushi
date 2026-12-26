@@ -42,10 +42,13 @@ describe("openIn", () => {
     expect(inUse(openIn(sideBySide(day, file("b.md")), 2, day)).id).toBe(1);
   });
 
-  test("another canvas goes where there is a canvas, as only one is open at a time", () => {
-    const layout = openIn(sideBySide(file("x.canvas"), file("b.md")), 2, file("y.canvas"));
-    expect(shown(layout)).toEqual([file("y.canvas"), file("b.md")]);
-    expect(inUse(layout).id).toBe(1);
+  test("a canvas may be in one more pane, and so may another", () => {
+    const board = file("x.canvas");
+    const twice = openIn(sideBySide(board, file("b.md")), 2, board);
+    expect(shown(twice)).toEqual([board, board]);
+    expect(inUse(twice).id).toBe(2);
+    expect(mayBeTwice(board)).toBe(true);
+    expect(shown(openIn(twice, 2, file("y.canvas")))).toEqual([board, file("y.canvas")]);
   });
 
   test("the task page open already may be in one more pane, each with what it is shown with", () => {

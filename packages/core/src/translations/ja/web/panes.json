@@ -11,6 +11,10 @@
     "from": "Page menu",
     "text": "このページのメニュー"
   },
+  "canvasMenu": {
+    "from": "Canvas menu",
+    "text": "このキャンバスのメニュー"
+  },
   "width": {
     "from": "Pane width",
     "text": "ペインの幅"

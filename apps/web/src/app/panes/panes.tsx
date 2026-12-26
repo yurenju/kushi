@@ -123,6 +123,9 @@ export const PaneProvider = PaneContext.Provider;
 export const usePaneItem = (): PaneItem =>
   shownIn(useContext(PaneContext) ?? panic("not in a pane"));
 
+/** Which pane this is in. */
+export const usePaneId = (): NodeId => (useContext(PaneContext) ?? panic("not in a pane")).id;
+
 /** Whether the pane this is in is the one in use (正在用的窗格); renders again as that changes. */
 export const usePaneInUse = (): boolean => {
   const id = useContext(PaneContext)?.id;

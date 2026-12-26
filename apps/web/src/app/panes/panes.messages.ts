@@ -16,6 +16,10 @@ export const panesMessages = defineMessages("panes", {
       "aria-label of the button ⋯ and its menu in the top bar over the tasks, the settings and the activity log",
     en: "Page menu",
   },
+  canvasMenu: {
+    about: "aria-label of the button ⋯ and its menu in the top bar over a canvas",
+    en: "Canvas menu",
+  },
   width: {
     about: "What a screen reader calls the line between two panes, which is dragged to resize them",
     en: "Pane width",

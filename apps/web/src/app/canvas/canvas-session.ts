@@ -4,6 +4,11 @@
  * goes by the same steps as a note does (note-editing.ts), over the state
  * machine's document in place of an editor's text.
  *
+ * Open in several panes (窗格), it is still opened once (`CanvasFile`): each
+ * pane has a view of it, with a state machine of its own for the place, the
+ * zoom, what is selected and what goes on there, and what one comes to with
+ * the canvas, the steps to undo too, the others are told (`shared`).
+ *
  * Every save sends the whole file, some hundred kilobytes for a large one,
  * so it is written seldom (`CANVAS_AUTOSAVE`), never during a drag nor twice
  * at once, and only then put into text; and Kushi's own save told of by the
@@ -11,6 +16,8 @@
  */
 import {
   type CanvasDocument,
+  type CanvasEvent,
+  type CanvasState,
   documentAfterMove,
   documentText,
   isDragging,
@@ -18,6 +25,7 @@ import {
   type MovedTo,
   movedToElsewhere,
   openDocument,
+  startEditing,
   vaultFileAt,
   type View,
 } from "@kushi/core/core/canvas/index.ts";
@@ -46,6 +54,7 @@ import { remoteOf } from "../../adapters/remote-vault.ts";
 import type { Notices } from "../notice/notices.ts";
 import type { ComingBack } from "../vault/coming-back.ts";
 import type { OpenCanvas, OpenNotes, Unwritten } from "../vault/open-notes.ts";
+import type { OpenCanvases } from "./open-canvases.ts";
 import { recordingSave } from "../vault/recording.ts";
 import {
   catchUpCopy,
@@ -76,8 +85,15 @@ export type CanvasServices = {
   >;
   /** The vault as last listed (`VaultListing`). */
   readonly listing: Pick<VaultListing, "files" | "provisional" | "subscribe" | "list">;
+  readonly openCanvases: OpenCanvases;
   /** The canvas at `path` was written as `version`, at `modifiedAt` when the vault said, or now. */
   readonly written: (path: NotePath, version: FileVersion, modifiedAt: number | undefined) => void;
+};
+
+/** What a view of a canvas has of the pane it is in. */
+type CanvasPlace = {
+  /** Where the person last was on it there; undefined to see all of it. */
+  readonly view: View | undefined;
   /** Leaves the canvas for the main area's 「從左邊選一篇筆記。」. */
   readonly leave: () => void;
   /** Opens the canvas at `path`. */
@@ -96,6 +112,15 @@ type CanvasStatus = {
   readonly over: number | undefined;
 };
 
+/** A canvas open, in one pane or in several. */
+export type CanvasFile = {
+  /** Where it is now, which a move changes. */
+  readonly path: () => NotePath;
+  /** A view of it in one more pane. It is closed as the last of them is. */
+  readonly view: (place: CanvasPlace) => CanvasSession;
+};
+
+/** A view of an open canvas: what one pane has of it. */
 export type CanvasSession = {
   readonly store: CanvasStore;
   /** Writing in its text cards. */
@@ -109,7 +134,7 @@ export type CanvasSession = {
   readonly editable: (now: boolean) => void;
   /** Whether it has changes not yet written, or being written. */
   readonly unsaved: () => boolean;
-  /** It is left: what is not written yet is, now. */
+  /** The pane leaves it: with no other on it, what is not written yet is, now. */
   readonly close: () => void;
 };
 
@@ -121,13 +146,12 @@ export type CanvasSession = {
  */
 type Whereabouts = "there" | "gone" | "puttingBack" | "dropped";
 
-/** Opens the canvas `file` read at `openedAt`, at the `place` the person last was on it; an error when it is no canvas. */
+/** Opens the canvas `file` read at `openedAt`; an error when it is no canvas. */
 export const openCanvasFile = (
   openedAt: NotePath,
   file: NoteFile,
-  place: View | undefined,
   services: CanvasServices,
-): Result<CanvasSession, { readonly _tag: "NotACanvas" }> => {
+): Result<CanvasFile, { readonly _tag: "NotACanvas" }> => {
   const opened = openForEditing(openedAt, file);
   // Changes it was closed with, too large to be written: they are cut down from here.
   const taken = services.openNotes.takeUnwritten(openedAt);
@@ -135,30 +159,40 @@ export const openCanvasFile = (
   const document = openDocument(taken?.text ?? opened.text);
   return document._tag === "Err"
     ? document
-    : ok(
-        sessionOf(
-          document.value,
-          taken?.saved ?? opened.saved,
-          taken !== undefined,
-          place,
-          services,
-        ),
-      );
+    : ok(canvasFileOf(document.value, taken?.saved ?? opened.saved, taken !== undefined, services));
 };
 
-const sessionOf = (
+/** One pane's: its own state machine, and its own editor in a card. */
+type CanvasView = {
+  readonly store: CanvasStore;
+  readonly writing: CardWriting;
+  readonly place: CanvasPlace;
+};
+
+const canvasFileOf = (
   opened: CanvasDocument,
   savedAtFirst: SavedNote,
   /** Whether it has changes over the limit already. */
   handed: boolean,
-  place: View | undefined,
   services: CanvasServices,
-): CanvasSession => {
+): CanvasFile => {
   const { vault, clock, notices, recorder, openNotes, listing } = services;
   const remote = remoteOf(vault);
   const relistVault = () => void listing.list();
-  const store = createCanvasStore(opened, place);
-  const writing = createCardWriting(store);
+  /** Those there are, the last to come at the end; the last to go stays, for what is still being written. */
+  let views: readonly CanvasView[] = [];
+  /** What all of them have: the canvas and its steps, as one of them came to it. */
+  let shared: Pick<CanvasState, "canvas" | "editing"> = {
+    canvas: opened.canvas,
+    editing: startEditing(opened),
+  };
+  /** Tells the view something is written in, or else any: the others have it of that one. */
+  const send = (event: CanvasEvent) =>
+    (views.find(({ store }) => isWriting(store.state())) ?? views[0])?.store.send(event);
+  const isComposing = () => views.some(({ writing }) => writing.composing());
+  const composed = async () => {
+    for (const { writing } of views) await writing.composed();
+  };
   /**
    * The document the state machine had last, which another in its place is a
    * change of; undefined while there is none (`holdNone`).
@@ -194,8 +228,9 @@ const sessionOf = (
     const only = !editableHere || status.over !== undefined || whereabouts === "dropped";
     const none = only || known === undefined;
     // What is being composed is not lost with the editor.
-    if (none) writing.settle();
-    store.send({ type: "allow", allowed: none ? "none" : overLimit ? "less" : "all" });
+    if (none) for (const { writing } of views) writing.settle();
+    const allowed = none ? "none" : overLimit ? "less" : "all";
+    for (const { store } of views) store.send({ type: "allow", allowed });
   };
 
   let text = { of: opened, is: documentText(opened) };
@@ -215,7 +250,7 @@ const sessionOf = (
   const holdNone = (shows: "gone" | "unreadable") => {
     known = undefined;
     relinked = undefined;
-    store.send({ type: "canvas", canvas: store.state().canvas });
+    send({ type: "canvas", canvas: shared.canvas });
     setStatus({ shows, over: undefined });
   };
 
@@ -229,7 +264,7 @@ const sessionOf = (
     }
     known = read.value;
     text = { of: known, is: now.text };
-    store.send({ type: "canvas", canvas: known.canvas, document: known });
+    send({ type: "canvas", canvas: known.canvas, document: known });
     for (const movedTo of movesToCome.splice(0)) stepsFollow(movedTo);
     setStatus({ shows: "canvas", over: limitOf(now.text) });
   };
@@ -244,7 +279,7 @@ const sessionOf = (
    */
   const stepsFollow = (movedTo: MovedTo) => {
     if (known === undefined) return;
-    if (documentAfterMove(known, movedTo) === known) store.send({ type: "filesMoved", movedTo });
+    if (documentAfterMove(known, movedTo) === known) send({ type: "filesMoved", movedTo });
     else movesToCome.push(movedTo);
   };
   const stopFollowing = remote?.watchMoves?.((from, to) =>
@@ -261,7 +296,7 @@ const sessionOf = (
     if (listing.provisional() || files === undefined) return;
     filesBefore = files;
     if (before === undefined || known === undefined) return;
-    store.send({
+    send({
       type: "filesGone",
       isGone: (file) =>
         vaultFileAt(files, file) === undefined &&
@@ -305,7 +340,7 @@ const sessionOf = (
     setOverLimit(true);
     keepForNext();
     const { path } = saved;
-    showTooLarge(notices, path, limit, () => services.open(path));
+    showTooLarge(notices, path, limit, () => views.at(-1)?.place.open(path));
     return false;
   };
 
@@ -323,7 +358,7 @@ const sessionOf = (
         whereabouts = "dropped";
         tracked.drop();
         allow();
-        if (!closed) services.leave();
+        if (!closed) for (const { place } of views) place.leave();
       },
     });
   };
@@ -331,14 +366,14 @@ const sessionOf = (
   const keptBoth = async (outside: SavedNote, copy: SavedNote): Promise<boolean> => {
     const caughtUp = await catchUpCopy(vault, copy, textNow, { clock, recorder });
     if (caughtUp._tag === "Err") return failed();
-    if (writing.composing()) {
+    if (isComposing()) {
       // A word being composed is let end first, and goes there too.
-      await writing.composed();
+      await composed();
       return keptBoth(outside, caughtUp.value);
     }
     showInstead(outside);
     // Undone here, what is in the copy now would come back into the canvas in pieces.
-    store.send({ type: "forgetSteps" });
+    send({ type: "forgetSteps" });
     setOverLimit(false);
     relistVault();
     showKeptBoth(notices, outside.path, caughtUp.value.path);
@@ -395,7 +430,7 @@ const sessionOf = (
   const autosave = createAutosave({
     clock,
     ...CANVAS_AUTOSAVE,
-    busy: () => isDragging(store.state().gesture),
+    busy: () => views.some(({ store }) => isDragging(store.state().gesture)),
     write: async (): Promise<boolean> => {
       // Still pending: written once the move is over, at the path it moved to.
       if (holding) return false;
@@ -439,9 +474,9 @@ const sessionOf = (
       if (closed || whereabouts !== "there" || turn < shown) return true;
       if (holding || autosave.pending()) checkLater = true;
       // Another text in the card would end the composition: it is looked at once that is over.
-      else if (writing.composing()) {
+      else if (isComposing()) {
         checkLater = true;
-        void writing.composed().then(checkIfTold);
+        void composed().then(checkIfTold);
       }
       // Written meanwhile: whether that is still what the file holds is asked anew.
       else if (saved !== since) void check();
@@ -496,18 +531,27 @@ const sessionOf = (
    * a large canvas, too slow for each key.
    */
   const measure = () => {
-    if (!overLimit || known === measured || isWriting(store.state())) return;
+    if (!overLimit || known === measured) return;
+    if (views.some(({ store }) => isWriting(store.state()))) return;
     measured = known;
     if (limitOf(textNow()) === undefined) setOverLimit(false);
   };
-  const stopWatching = store.subscribe(() => {
-    const now = store.state().editing?.document;
-    if (now !== undefined && now !== known) {
-      known = now;
-      autosave.changed();
+  /** `from` came to something: with another canvas, or other steps, all have those. */
+  const follow = (from: CanvasView) => {
+    const { canvas, editing } = from.store.state();
+    if (canvas !== shared.canvas || editing !== shared.editing) {
+      shared = { canvas, editing };
+      const now = editing?.document;
+      if (now !== undefined && now !== known) {
+        known = now;
+        autosave.changed();
+      }
+      for (const { store } of views) {
+        if (store !== from.store) store.send({ type: "shared", ...shared });
+      }
     }
     measure();
-  });
+  };
 
   const openedCanvas: OpenCanvas = {
     filesMoved: (movedTo: MovedTo) => {
@@ -528,7 +572,7 @@ const sessionOf = (
         return "NotHeld";
       }
       const onlyRelinks = isSaved || textNow() === relinked;
-      store.send({ type: "filesMoved", movedTo });
+      send({ type: "filesMoved", movedTo });
       if (onlyRelinks) relinked = textNow();
       return isOver ? "TooLarge" : "Written";
     },
@@ -556,36 +600,57 @@ const sessionOf = (
     },
   };
   let removeOpen = openNotes.addCanvas(saved.path, openedCanvas);
+
+  const close = () => {
+    closed = true;
+    removeOpen();
+    forgetOpen();
+    stopChecking();
+    stopFollowing?.();
+    stopListening();
+    keepForNext();
+    void tracked.close();
+  };
+
+  const canvasFile: CanvasFile = {
+    path: () => saved.path,
+    view: (place) => {
+      const store = createCanvasStore(opened, place.view);
+      const writing = createCardWriting(store);
+      const mine: CanvasView = { store, writing, place };
+      store.send({ type: "shared", ...shared });
+      const stopWatching = store.subscribe(() => follow(mine));
+      views = [...views, mine];
+      let left = false;
+      return {
+        store,
+        writing,
+        path: () => saved.path,
+        status: () => status,
+        subscribe: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        editable: (now) => {
+          editableHere = now;
+          allow();
+        },
+        unsaved: autosave.pending,
+        close: () => {
+          if (left) return;
+          left = true;
+          writing.finish();
+          stopWatching();
+          if (views.length === 1) close();
+          else views = views.filter((view) => view !== mine);
+        },
+      };
+    },
+  };
+  const forgetOpen = services.openCanvases.add(canvasFile);
   if (handed) {
     autosave.changed();
     void tracked.flush();
   }
-
-  return {
-    store,
-    writing,
-    path: () => saved.path,
-    status: () => status,
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    editable: (now) => {
-      editableHere = now;
-      allow();
-    },
-    unsaved: autosave.pending,
-    close: () => {
-      if (closed) return;
-      writing.finish();
-      closed = true;
-      removeOpen();
-      stopChecking();
-      stopWatching();
-      stopFollowing?.();
-      stopListening();
-      keepForNext();
-      void tracked.close();
-    },
-  };
+  return canvasFile;
 };

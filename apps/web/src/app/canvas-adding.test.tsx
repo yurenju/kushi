@@ -12,7 +12,15 @@ import { isRecord } from "@kushi/core/lib/record/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { inChromium, mouse } from "../editor/view/testing.ts";
 import { solidPng } from "../editor/view/solid-png.ts";
-import { BOARD_PATH, middleOfRect, openCanvas, pane, vaultWith } from "./canvas-testing.ts";
+import {
+  BOARD_PATH,
+  middleOfRect,
+  openCanvas,
+  pane,
+  paste,
+  screenshot,
+  vaultWith,
+} from "./canvas-testing.ts";
 import { canvasSnapshot, settled, toClient } from "./canvas/snapshot.ts";
 import {
   addressOf,
@@ -511,18 +519,6 @@ describe("加入筆記…", () => {
   });
 });
 
-/** Pastes `images` where the focus is, as the browser tells of them. */
-const paste = (...images: readonly File[]): ClipboardEvent => {
-  const clipboardData = new DataTransfer();
-  for (const image of images) clipboardData.items.add(image);
-  const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
-  // Firefox takes no files from the constructor's.
-  Object.defineProperty(event, "clipboardData", { value: clipboardData });
-  (document.activeElement ?? document.body).dispatchEvent(event);
-  return event;
-};
-const screenshot = (width = 800, height = 400) =>
-  new File([solidPng(width, height, [200, 120, 80])], "image.png", { type: "image/png" });
 const notices = () => textsOf(".notice");
 
 /** A vault that stores no file until `held` is resolved, as one on a slow server. */

@@ -119,7 +119,16 @@ export const NoteName = (props: {
     if (field.current !== null && field.current.textContent !== name) {
       field.current.textContent = name;
     }
+    // Not before the new name is here: leaving the field for the text, as a
+    // rename ends, would rename it once more from the old one.
+    renaming.current = false;
   }, [name]);
+  // Renamed, here or elsewhere: what was typed before is of the name it had.
+  const [named, setNamed] = useState(name);
+  if (named !== name) {
+    setNamed(name);
+    setTyped(name);
+  }
 
   useImperativeHandle(
     props.ref,
@@ -154,7 +163,7 @@ export const NoteName = (props: {
     setTyped(name);
   };
 
-  const toText = () => openNotes.get(path)?.inPane(pane.id)?.focusAtStart();
+  const toText = (at = path) => openNotes.get(at)?.inPane(pane.id)?.focusAtStart();
 
   /** Ends editing the name: by Enter (or ↓), or by leaving it. */
   const end = (by: "enter" | "leaving") => {
@@ -173,9 +182,11 @@ export const NoteName = (props: {
     }
     renaming.current = true;
     const to = childPath(folderOf(path), `${now}.md`);
-    // The note opens again at its new path; the caret goes to its start there.
-    if (by === "enter") openNotes.focusOnceOpen(to);
-    void moveEntry(path, to, undefined, (error): NotMovedSaid => {
+    const onMoved = () => {
+      // Unless the person went elsewhere meanwhile: something may be being written there.
+      if (by === "enter" && document.activeElement === field.current) toText(to);
+    };
+    void moveEntry(path, to, onMoved, (error): NotMovedSaid => {
       renaming.current = false;
       return match(error, {
         // Taken outside Kushi: the listing has it now, so the name says so.

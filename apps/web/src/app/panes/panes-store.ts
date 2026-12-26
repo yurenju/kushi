@@ -3,7 +3,7 @@
  * in use (ADR 0025): a store outside React, told of each page the router
  * comes to, so that a change is there at once for whoever asks next.
  */
-import type { HistoryState, RegisteredRouter } from "@tanstack/react-router";
+import type { RegisteredRouter } from "@tanstack/react-router";
 import {
   arrive,
   close,
@@ -26,29 +26,19 @@ import {
   splitIn,
   startAt,
   type Steps,
+  use as putInUse,
 } from "@kushi/core/core/panes/index.ts";
 import { pageIndexOf } from "../shell/back-closes.ts";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
+import { entryState, followsPane, paneOf } from "./entry-state.ts";
 import { addressOf, itemAt } from "./pane-address.ts";
 
-/** The pane the address of a history entry is of; in the entry's state, so it outlives a reload. */
-const PANE = "kushiPane";
-/** An entry's address was only made to follow the pane in use. */
-const FOLLOWS = "kushiFollows";
-
-/** What an entry of the history says of the panes. */
-export const entryState = (pane: NodeId, follows = false): HistoryState =>
-  Object.assign<HistoryState, object>(
-    {},
-    { [PANE]: pane, ...(follows ? { [FOLLOWS]: true } : {}) },
-  );
-
-const paneOf = (state: object): NodeId | undefined => {
-  const pane: unknown = Reflect.get(state, PANE);
-  return typeof pane === "number" ? pane : undefined;
-};
-
 type Location = RegisteredRouter["latestLocation"];
+
+/** What tells an entry from any other, one put in its place too. */
+const keyOf = (state: Location["state"] | undefined): string | undefined =>
+  // oxlint-disable-next-line eslint/no-underscore-dangle -- the name is the router's.
+  state?.__TSR_key;
 
 export type PanesSnapshot = {
   readonly layout: PaneLayout;
@@ -107,7 +97,7 @@ export const createPanes = (router: RegisteredRouter): PanesStore => {
     index: pageIndexOf(location),
     item: itemAt(router.state.matches),
     pane: paneOf(location.state),
-    follows: Reflect.get(location.state, FOLLOWS) === true,
+    follows: followsPane(location.state),
   });
   const first = entryAt(router.state.resolvedLocation ?? router.latestLocation);
   /** What the address named last: only another one opens anything. */
@@ -149,15 +139,25 @@ export const createPanes = (router: RegisteredRouter): PanesStore => {
     for (const listener of listeners) listener();
   };
 
+  /**
+   * Whether the router is on the way to another entry. Its address may be the
+   * one there is: a note the pane in use shows, on its way to another pane.
+   */
+  const onTheWay = (): boolean => {
+    const { status, resolvedLocation } = router.state;
+    return (
+      status === "pending" || keyOf(router.latestLocation.state) !== keyOf(resolvedLocation?.state)
+    );
+  };
+
   /** Puts the address right where the pane in use is or shows another thing, with no entry on the history. */
   const follow = () => {
     const pane = inUse(steps.layout);
     const shown = shownIn(pane);
     if (sameItem(shown, addressed)) return;
-    // On the way to another page already: that is where the person wants to be. Told again once there.
-    const { status, resolvedLocation } = router.state;
+    // That is where the person wants to be. Told again once there.
+    if (onTheWay()) return;
     const { href } = router.latestLocation;
-    if (status === "pending" || href !== resolvedLocation?.href) return;
     const to = addressOf(shown);
     // What has no address of its own, or is not written as one is.
     if (router.buildLocation(to).href === href) return;
@@ -192,9 +192,16 @@ export const createPanes = (router: RegisteredRouter): PanesStore => {
     (from === undefined ? undefined : paneAt(steps.layout, from)?.id) ?? inUse(steps.layout).id;
 
   const open: Panes["open"] = (item, from) => {
+    const id = startOf(from);
+    const pane = paneAt(steps.layout, id);
+    // There already, there is nothing to open, nor to go back to.
+    if (pane !== undefined && sameItem(shownIn(pane), item) && !onTheWay()) {
+      change((layout) => putInUse(layout, id));
+      return;
+    }
     void router.navigate({
       ...addressOf(item),
-      state: entryState(startOf(from)),
+      state: entryState(id),
     });
   };
 

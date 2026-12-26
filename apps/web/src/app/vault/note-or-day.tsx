@@ -1,6 +1,6 @@
 import { useRouteContext } from "@tanstack/react-router";
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
-import { type Day, isDay } from "@kushi/core/core/tasks/index.ts";
+import { isDay } from "@kushi/core/core/tasks/index.ts";
 import {
   type InvalidNotePath,
   isCanvas,
@@ -14,7 +14,7 @@ import type { AutosaveGroup } from "@kushi/core/core/saving/index.ts";
 import { err, gen, match, ok, type Result, unreachable } from "@kushi/core/lib/result/index.ts";
 import { afterPaint } from "./after-paint.ts";
 import { CanvasPage } from "../canvas/canvas-page.tsx";
-import { useOpening, usePaneInUse, usePaneItem } from "../panes/panes.tsx";
+import { useOpening, usePaneId, usePaneInUse, usePaneItem } from "../panes/panes.tsx";
 import { MainNoteOffNotice } from "../tasks/tasks-off-notice.tsx";
 import { useMainNoteOf, useTabTitle } from "../tasks/main-note.ts";
 import { DayPage } from "./day-page.tsx";
@@ -71,14 +71,21 @@ type Loaded =
   | { readonly _tag: "NotFound" }
   | { readonly _tag: "Unreadable" };
 
-/** How reading the note an address names went. */
-type ReadAt = { readonly raw: string; readonly opened: boolean };
+/** The note at `path`, or whatever else its address names. */
+const pathNamed = (raw: string | undefined): NotePath | undefined => {
+  const named = raw === undefined ? undefined : noteToOpen(raw);
+  return named?._tag === "Ok" ? named.value : undefined;
+};
 
-/** The note at `/n/<note path>` (ADR 0004), in the editor. */
+/**
+ * The note at `/n/<note path>` (ADR 0004), in the editor: one visit to it,
+ * read as that begins. It stays as it is while Kushi moves the note and
+ * `raw` becomes another; anything else opened needs a new key.
+ */
 const NotePage = (props: {
   readonly raw: string;
-  /** Told as the page shows what was read, and with undefined as it is left. */
-  readonly onRead: (read: ReadAt | undefined) => void;
+  /** Told whether there was a note to open as the page shows that, and undefined as it is left. */
+  readonly onRead: (opened: boolean | undefined) => void;
   readonly name: RefObject<NoteNameHandle | null>;
   /** The ID of the task whose main note (主筆記) it is, if it is one. */
   readonly mainNoteOf: string | undefined;
@@ -91,11 +98,10 @@ const NotePage = (props: {
   const opening = useOpening();
   const recorder = useRecorder();
   const { startup } = useRouteContext({ from: "__root__" });
-  const { raw, onRead, name } = props;
-  const [loaded, setLoaded] = useState<{ readonly raw: string; readonly state: Loaded }>({
-    raw,
-    state: { _tag: "Loading" },
-  });
+  const { onRead, name } = props;
+  /** The address as the visit began. */
+  const [raw] = useState(props.raw);
+  const [state, setState] = useState<Loaded>({ _tag: "Loading" });
 
   useEffect(() => {
     let live = true;
@@ -119,8 +125,8 @@ const NotePage = (props: {
         );
         startup.noteShown(true);
       };
-      setLoaded({ raw, state: { _tag: "Opened", path, file, onShown } });
-      onRead({ raw, opened: true });
+      setState({ _tag: "Opened", path, file, onShown });
+      onRead(true);
     };
     const inAnother = named._tag === "Ok" ? openNotes.get(named.value) : undefined;
     // Open in another pane it is not read: what is typed there, not saved yet, is the note.
@@ -143,15 +149,15 @@ const NotePage = (props: {
           Ok: ({ value: { path, file } }) => show(path, file),
           Err: ({ error }) => {
             operation.step("render");
-            const state = match(error, {
+            const failed = match(error, {
               InvalidNotePath: (): Loaded => ({ _tag: "NotFound" }),
               NotANote: (): Loaded => ({ _tag: "NotFound" }),
               FileNotFound: (): Loaded => ({ _tag: "NotFound" }),
               NotUtf8: (): Loaded => ({ _tag: "Unreadable" }),
               VaultAccessFailed: (): Loaded => ({ _tag: "Unreadable" }),
             });
-            setLoaded({ raw, state });
-            onRead({ raw, opened: false });
+            setState(failed);
+            onRead(false);
           },
         });
       });
@@ -165,38 +171,69 @@ const NotePage = (props: {
     };
   }, [vault, autosaves, openNotes, moves, opening, raw, recorder, startup, onRead]);
 
-  // Until this path is read, show nothing rather than the previous note.
-  const state = loaded.raw === raw ? loaded.state : { _tag: "Loading" as const };
+  /** Where the note open here is now. */
+  const path = state._tag === "Opened" ? (pathNamed(props.raw) ?? state.path) : undefined;
   // However it was opened (the tree, a link, the quick switcher, the app loaded again), or its pane went to.
-  const openedAt = state._tag === "Opened" ? state.path : undefined;
   useEffect(() => {
-    if (used && openedAt !== undefined) recentNotes.opened(openedAt);
-  }, [used, openedAt, recentNotes]);
+    if (used && path !== undefined) recentNotes.opened(path);
+  }, [used, path, recentNotes]);
   switch (state._tag) {
     case "Loading":
       return null;
     case "Opened":
       return (
         <NoteEditor
-          key={raw}
           name={name}
-          path={state.path}
+          path={path ?? state.path}
+          openAt={state.path}
           file={state.file}
           onShown={state.onShown}
           mainNoteOf={props.mainNoteOf}
         />
       );
     case "NotFound":
-      return (
-        <NotThere key={raw} path={raw}>
-          {t(pageMessages.noteNotFound)}
-        </NotThere>
-      );
+      return <NotThere path={raw}>{t(pageMessages.noteNotFound)}</NotThere>;
     case "Unreadable":
-      return <NoNote key={raw}>{t(pageMessages.noteUnreadable)}</NoNote>;
+      return <NoNote>{t(pageMessages.noteUnreadable)}</NoNote>;
     default:
       return unreachable(state);
   }
+};
+
+/**
+ * One visit of a pane (窗格) to a note or a day: from its opening until
+ * something else is opened there, whatever the note's path becomes meanwhile.
+ * Each has a page and an editor of its own, also when it is back at a note
+ * just left: what was read for the visit before is not what the file holds.
+ */
+type Visit = {
+  readonly id: number;
+  /** What the address names now, while it is a file, and the day while it is one. */
+  readonly raw: string | undefined;
+  readonly dayNamed: string | undefined;
+  /** The day it began at, with no daily note. */
+  readonly day: string | undefined;
+  /** Where that day's note was made or found, in the editor there; its address follows. */
+  readonly madeAt: NotePath | undefined;
+  /** Whether Kushi moved the day's note since: it is a note as any other. */
+  readonly moved: boolean;
+};
+
+/** The visit there is once the pane shows `raw` or `dayNamed`. */
+const visitOf = (
+  last: Visit,
+  raw: string | undefined,
+  dayNamed: string | undefined,
+  /** Whether the pane shows the note at a path already. */
+  showsHere: (path: NotePath) => boolean,
+): Visit => {
+  if (last.raw === raw && last.dayNamed === dayNamed) return last;
+  const path = pathNamed(raw);
+  if (path !== undefined && showsHere(path)) {
+    const moved = last.moved || last.raw !== undefined || path !== last.madeAt;
+    return { ...last, raw, dayNamed, madeAt: path, moved };
+  }
+  return { id: last.id + 1, raw, dayNamed, day: dayNamed, madeAt: undefined, moved: false };
 };
 
 /**
@@ -207,40 +244,39 @@ const NotePage = (props: {
  */
 export const NoteOrDay = (): ReactNode => {
   const { startup } = useRouteContext({ from: "__root__" });
+  const { openNotes } = useSaving();
   const item = usePaneItem();
+  const pane = usePaneId();
   const raw = item.kind === "file" ? item.path : undefined;
   const dayNamed = item.kind === "day" ? item.day : undefined;
-  /** The note made on a day's page, for as long as that page is on screen. */
-  const [made, setMade] = useState<
-    | {
-        readonly day: Day;
-        readonly path: NotePath;
-        /** Whether the address became the note's yet. */
-        readonly arrived: boolean;
-      }
-    | undefined
-  >(undefined);
-  /** Counts the days' pages left for another, the same day's too: each has an editor of its own. */
-  const [pagesLeft, setPagesLeft] = useState(0);
-  if (made !== undefined) {
-    if (raw === made.path) {
-      if (!made.arrived) setMade({ ...made, arrived: true });
-    } else if (made.arrived || dayNamed !== made.day) {
-      setMade(undefined);
-      setPagesLeft(pagesLeft + 1);
-    }
-  }
-  const day = dayNamed ?? (raw === made?.path ? made?.day : undefined);
+  const [last, setVisit] = useState<Visit>({
+    id: 0,
+    raw,
+    dayNamed,
+    day: dayNamed,
+    madeAt: undefined,
+    moved: false,
+  });
+  const visit = visitOf(
+    last,
+    raw,
+    dayNamed,
+    (path) => openNotes.get(path)?.inPane(pane) !== undefined,
+  );
+  if (visit !== last) setVisit(visit);
+  const { id, day, madeAt } = visit;
   const onMade = useCallback(
-    (path: NotePath) => {
-      if (day !== undefined) setMade({ day, path, arrived: false });
-    },
-    [day],
+    (path: NotePath) => setVisit((now) => (now.id === id ? { ...now, madeAt: path } : now)),
+    [id],
   );
   const name = useRef<NoteNameHandle>(null);
-  const [read, setRead] = useState<ReadAt | undefined>(undefined);
-  const named = day === undefined && raw !== undefined ? noteToOpen(raw) : undefined;
-  const path = named?._tag === "Ok" ? named.value : undefined;
+  const [read, setRead] = useState<
+    { readonly visit: number; readonly opened: boolean | undefined } | undefined
+  >(undefined);
+  const onRead = useCallback((opened: boolean | undefined) => setRead({ visit: id, opened }), [id]);
+  /** A day, or the note made on its page, as long as it is where it was made. */
+  const atDay = day !== undefined && !visit.moved;
+  const path = atDay ? undefined : pathNamed(raw);
   const dailyOf = useDailyNoteDay(path);
   const mainNoteOf = useMainNoteOf(path);
   useTabTitle(usePaneInUse() ? path : undefined, mainNoteOf);
@@ -251,44 +287,37 @@ export const NoteOrDay = (): ReactNode => {
   if (day === undefined && raw !== undefined && isCanvas(raw)) {
     return <CanvasPage raw={raw} startup={startup} />;
   }
-  const madeAt = made?.day === day ? made?.path : undefined;
-  const opened = read !== undefined && read.raw === raw ? read.opened : undefined;
+  const opened = visit.moved || (read?.visit === id ? read.opened : undefined);
   // The name of a daily note does not wait for its text, for what is beside it is to stay (`NoteHead`).
   // A main note has its task's title in its place (`MainNoteTop`).
   const showsName =
     (opened ?? dailyOf !== undefined) &&
     (mainNoteOf._tag === "None" || mainNoteOf._tag === "Unreadable");
+  const mainNote = mainNoteOf._tag === "Of" ? mainNoteOf.task.id : undefined;
   return (
     <>
-      {day !== undefined ? (
-        <NoteHead path={madeAt} day={day} nameRef={name} />
-      ) : (
-        <NoteHead
-          path={showsName ? path : undefined}
-          day={showsName ? dailyOf : undefined}
-          nameRef={name}
-        />
-      )}
+      <NoteHead
+        visit={id}
+        path={atDay ? madeAt : showsName ? path : undefined}
+        day={atDay ? day : showsName ? dailyOf : undefined}
+        nameRef={name}
+      />
       {showsName && mainNoteOf._tag === "Unreadable" && <MainNoteOffNotice off={mainNoteOf.off} />}
       {day !== undefined ? (
         <DayPage
-          key={`${day} ${pagesLeft}`}
+          key={id}
           day={day}
           atDay={dayNamed !== undefined}
           madeAt={madeAt}
+          moved={visit.moved ? { dailyOf, mainNoteOf: mainNote } : undefined}
           onMade={onMade}
           name={name}
         />
       ) : (
         // Not for a moment as an ordinary note: what is above its text would move it down.
         raw !== undefined &&
-        mainNoteOf._tag !== "NotKnown" && (
-          <NotePage
-            raw={raw}
-            onRead={setRead}
-            name={name}
-            mainNoteOf={mainNoteOf._tag === "Of" ? mainNoteOf.task.id : undefined}
-          />
+        (mainNoteOf._tag !== "NotKnown" || opened === true) && (
+          <NotePage key={id} raw={raw} onRead={onRead} name={name} mainNoteOf={mainNote} />
         )
       )}
     </>

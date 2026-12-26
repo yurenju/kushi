@@ -1,6 +1,7 @@
 import type { MovedTo } from "@kushi/core/core/canvas/index.ts";
 import type { SavedNote } from "@kushi/core/core/saving/index.ts";
 import type { NodeId } from "@kushi/core/core/panes/index.ts";
+import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { NoteFile, NotePath } from "@kushi/core/core/vault/index.ts";
 import type { Replacement } from "@kushi/core/editor/core/index.ts";
 import type { PaneOfNote, ShownNote } from "./note-editing.ts";
@@ -47,6 +48,10 @@ export type OpenNote = OpenFile & {
   readonly rewriteLinks: (replacementsFor: (text: string) => readonly Replacement[]) => void;
   /** Whether it is a file by now, not a day whose note is still to be made. */
   readonly isMade: () => boolean;
+  /** The day it is to be made for, until it is. */
+  readonly toBeMadeFor: () => Day | undefined;
+  /** Resolves once an input method composes no word in it (`NoteContent.composed`). */
+  readonly composed: () => Promise<void>;
   /** `file` was read where it is: shown, when it is not what is known here. */
   readonly wasRead: (file: NoteFile) => void;
   /** Keeps it open for a pane about to show it. Returns a function that lets go. */
@@ -111,6 +116,8 @@ export type OpenNotes = {
   readonly shown: (path: NotePath) => void;
   /** The note open at `path`, if it is. */
   readonly get: (path: NotePath) => OpenNote | undefined;
+  /** The daily note of `day`, open and not made yet, wherever it is to go: the settings may have changed that since. */
+  readonly toBeMadeFor: (day: Day) => OpenNote | undefined;
   /** The note open in the pane `pane`, if it shows one. */
   readonly shownIn: (pane: NodeId) => OpenNote | undefined;
   /** Adds the canvas open at `path`. Returns a function that removes it. */
@@ -182,6 +189,7 @@ export const createOpenNotes = (): OpenNotes => {
     },
     shown: focusIfAsked,
     get: (path) => notes.get(path),
+    toBeMadeFor: (day) => [...notes.values()].find((note) => note.toBeMadeFor() === day),
     shownIn: (pane) => [...notes.values()].find((note) => note.inPane(pane) !== undefined),
     addCanvas: (path, canvas) => {
       canvases.set(path, canvas);

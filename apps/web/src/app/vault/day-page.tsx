@@ -54,11 +54,15 @@ export const DayPage = (props: {
   readonly atDay: boolean;
   /** Where the note was made on this page; undefined until then. */
   readonly madeAt: NotePath | undefined;
+  /** What the note is, once Kushi moved it from there: it stays in the same editor. */
+  readonly moved:
+    | { readonly dailyOf: Day | undefined; readonly mainNoteOf: string | undefined }
+    | undefined;
   readonly onMade: (path: NotePath) => void;
   /** The name above, the note's once it is made. */
   readonly name: RefObject<NoteNameHandle | null>;
 }) => {
-  const { day, atDay, madeAt, onMade, name } = props;
+  const { day, atDay, madeAt, moved, onMade, name } = props;
   const opening = useOpening();
   const listing = useVaultListing();
   const settings = useVaultSettings();
@@ -177,10 +181,9 @@ export const DayPage = (props: {
   const opened = useCallback((blank: BlankNote | undefined) => {
     editor.current = blank;
   }, []);
-  const openAgain = useCallback(() => opening.open({ kind: "day", day }), [opening, day]);
   const newNote = useMemo(
-    (): NewNote => ({ start: start.text, place, made, opened, blankAgain, openAgain }),
-    [start, place, made, opened, blankAgain, openAgain],
+    (): NewNote => ({ day, start: start.text, place, made, opened, blankAgain }),
+    [day, start, place, made, opened, blankAgain],
   );
 
   const failed = useSyncExternalStore(listing.subscribeNoteListFiles, listing.failed);
@@ -193,8 +196,15 @@ export const DayPage = (props: {
   return (
     <NoteEditor
       name={name}
-      path={writingAt}
-      ofDay={{ day, madeAt, said: found ? undefined : said, newNote }}
+      path={writingAt === undefined ? undefined : (madeAt ?? writingAt)}
+      openAt={writingAt}
+      mainNoteOf={moved?.mainNoteOf}
+      ofDay={{
+        day: moved === undefined ? day : moved.dailyOf,
+        madeAt,
+        said: found || moved !== undefined ? undefined : said,
+        newNote,
+      }}
     />
   );
 };

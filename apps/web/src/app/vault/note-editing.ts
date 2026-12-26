@@ -38,7 +38,8 @@ import {
   type NoteFolds,
   type Selection,
 } from "@kushi/core/editor/core/index.ts";
-import type { NodeId } from "@kushi/core/core/panes/index.ts";
+import type { NodeId, PaneItem } from "@kushi/core/core/panes/index.ts";
+import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { ComingBackCheck } from "./coming-back.ts";
 import type { TaskQuestions, TasksOfNote } from "../tasks/note-tasks.ts";
 import { asImageRead } from "./image-source.ts";
@@ -86,6 +87,8 @@ type VaultServices = {
   readonly tasks: TasksOfNote;
   /** Where each save is recorded (診斷紀錄). */
   readonly recorder: Recorder;
+  /** Opens something in the pane in use (正在用的窗格). */
+  readonly openInUse: (item: PaneItem) => void;
 };
 
 /** A pane (窗格) that shows a note, and what the note's text asks of it there. */
@@ -97,6 +100,8 @@ export type PaneOfNote = {
   readonly host: HTMLElement;
   /** Leaves the note for the main area's 「從左邊選一篇筆記。」. */
   readonly leave: () => void;
+  /** Has it be the pane in use. */
+  readonly use: () => void;
   /** Opens the note at `path`; `beside`, in a pane of its own on the right. */
   readonly open: (path: NotePath, beside?: boolean) => void;
   /** Focuses the note name above the editor: ↑ on the note's first row. Returns whether it did. */
@@ -120,6 +125,7 @@ export type ShownNote = {
  * first save that has something to write.
  */
 export type NewNote = {
+  readonly day: Day;
   /** What it starts with: its template's text (範本), or nothing. As long as that is all there is, it is not made. */
   readonly start: string;
   /**
@@ -136,8 +142,6 @@ export type NewNote = {
   readonly opened: (blank: BlankNote | undefined) => void;
   /** The editor has only what it started with again, and nothing being composed: what was written is taken back. */
   readonly blankAgain: () => void;
-  /** Opens the note not made yet again, to change what was written. */
-  readonly openAgain: () => void;
 };
 
 /** A note not made yet, as long as it is blank: nothing in it but what it started with. */
@@ -218,6 +222,7 @@ export const openForPanes = (
     openNotes,
     tasks,
     recorder,
+    openInUse,
   }: VaultServices,
 ): OpenNote => {
   /** Where the note's file is: where it was opened, until Kushi moves it (`OpenNote.movedTo`). */
@@ -236,8 +241,8 @@ export const openForPanes = (
   const content = createNoteContent(handed?.text ?? opened.text);
   /** What shows it, the last one added last. */
   const shown: { readonly pane: PaneOfNote; readonly view: EditorView }[] = [];
-  /** The pane that showed it last, for what is asked once none does. */
-  let lastPane: PaneOfNote | undefined;
+  /** How it was to be made in the pane that showed it last, for what is asked once none does. */
+  let lastNewNote = newNote;
   /** Panes about to show it. */
   let expected = 0;
   /** How the next one begins (`OpenNote.nextBeginsAs`). */
@@ -312,10 +317,17 @@ export const openForPanes = (
     overLimit = true;
     // Closed before a write was tried, the last one says so.
     keepForNextTime();
-    showTooLarge(notices, path, limit, () =>
-      whereabouts === "notMade" ? lastPane?.newNote?.openAgain() : lastPane?.open(path),
-    );
+    showTooLarge(notices, path, limit, goThere);
     return false;
+  };
+
+  /** Goes to a pane that shows it, the one in use rather than another; with none, the one in use opens it. */
+  const goThere = () => {
+    const pane = (shown.find((it) => it.pane.inUse()) ?? shown.at(-1))?.pane;
+    if (pane !== undefined) pane.use();
+    else if (whereabouts === "notMade" && lastNewNote !== undefined) {
+      openInUse({ kind: "day", day: lastNewNote.day });
+    } else openInUse({ kind: "file", path });
   };
 
   /** Whether the notice that the file is gone offers 存回原處. */
@@ -493,7 +505,7 @@ export const openForPanes = (
       if (!content.composing()) tellDays(({ blankAgain }) => blankAgain());
       return true;
     }
-    const day = lastPane?.newNote ?? newNote ?? panic("a note not made that cannot be");
+    const day = lastNewNote ?? panic("a note not made that cannot be");
     const where = await day.place();
     if (nothing()) return true;
     if (where._tag === "Nowhere") return failed(where.why);
@@ -593,6 +605,8 @@ export const openForPanes = (
       notices.dismiss(saveFailedKey(path));
     },
     isMade: () => whereabouts !== "notMade",
+    toBeMadeFor: () => (whereabouts === "notMade" ? lastNewNote?.day : undefined),
+    composed: content.composed,
     wasRead: ({ version }) => {
       if (!sameVersion(version, saved.version)) void checkFile();
     },
@@ -712,7 +726,10 @@ export const openForPanes = (
       // The editor reads the images the note embeds from the vault, by path.
       images: {
         files: linkFiles,
-        notePath: path,
+        // A move changes it.
+        get notePath() {
+          return path;
+        },
         read: (image: NotePath) => asImageRead(vault, vault.readBytes(image)),
         onRetry: (retry: () => void) => onReachedAgain(vault, retry),
       },
@@ -725,7 +742,7 @@ export const openForPanes = (
     });
     const it = { pane, view };
     shown.push(it);
-    lastPane = pane;
+    lastNewNote = pane.newNote ?? lastNewNote;
     const hideInDev = showInDev(view);
     const stopFollowing = taskLines.follow(view);
     if (begins?.place !== undefined) view.showPlace(begins.place);

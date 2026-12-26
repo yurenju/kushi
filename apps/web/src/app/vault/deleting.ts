@@ -122,6 +122,8 @@ type Deleting = {
   readonly trash: Trash;
   /** The note or the canvas open at a path, if one is. */
   readonly editorAt: (path: NotePath) => OpenFile | undefined;
+  /** Resolves once no word is composed in the note open at a path. */
+  readonly composedAt: (path: NotePath) => Promise<void>;
   /** Whether the note at a path was closed with changes that could not be written. */
   readonly closedUnwritten: (path: NotePath) => boolean;
   /** Called as each file goes to the trash, no text of it left in an editor. */
@@ -137,7 +139,7 @@ type Deleting = {
  * asks whether to put it back (存回原處), as for one deleted outside Kushi.
  */
 const deleteOneFile = async (
-  { vault, trash, editorAt, closedUnwritten, onDeleted }: Deleting,
+  { vault, trash, editorAt, composedAt, closedUnwritten, onDeleted }: Deleting,
   path: NotePath,
 ): AsyncResult<void, DeleteFileError> => {
   const editor = editorAt(path);
@@ -149,6 +151,8 @@ const deleteOneFile = async (
   }
   const resume = await editor?.hold();
   const put = await trash.putFile(path);
+  // A word being composed is typed meanwhile, or given up: known once it ends.
+  if (put._tag === "Ok") await composedAt(path);
   const typedMeanwhile = editor?.pending() === true;
   if (put._tag === "Ok" && !typedMeanwhile) {
     editor?.deleted();
@@ -367,6 +371,7 @@ export const useDeleteEntry = (): ((
         },
       },
       editorAt: openNotes.fileAt,
+      composedAt: async (file) => openNotes.get(file)?.composed(),
       closedUnwritten: openNotes.hasUnwritten,
       // At once, not when a whole folder is done: nothing typed there is written any more.
       onDeleted: closePage,
@@ -381,6 +386,7 @@ export const useDeleteEntry = (): ((
     if (deleted._tag === "Ok") {
       // Notes of the folder gone outside before their turn: their pages close too, unless changes are left in them.
       for (const open of filesOpenIn(panes.now())) {
+        if (isWithin(open, path)) await openNotes.get(open)?.composed();
         const editor = openNotes.fileAt(open);
         if (!isWithin(open, path) || editor?.pending() === true) continue;
         editor?.deleted();

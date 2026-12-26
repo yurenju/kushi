@@ -103,3 +103,18 @@ test("those right under one task, whatever their day", () => {
   ]);
   expect(found(file, { status: ["open"], parent: "種菜" })).toEqual(["買盆", "買土"]);
 });
+
+test("those with a tag are found whatever its case, with all the rest of the query", () => {
+  const file = fileOf([
+    ["讀完 #Book", null],
+    ["還書 #重要 #book", "2026-12-24"],
+    ["買 #bookshelf", null],
+    ["寫心得 #book", null, [{ status: "done" }]],
+  ]);
+  expect(found(file, { status: ["open"], tag: "book" })).toEqual([
+    "還書 #重要 #book",
+    "讀完 #Book",
+  ]);
+  expect(found(file, { status: ["open"], tag: "BOOK", undated: true })).toEqual(["讀完 #Book"]);
+  expect(found(file, { status: ["done"], tag: "book" })).toEqual(["寫心得 #book"]);
+});

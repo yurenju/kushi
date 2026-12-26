@@ -119,6 +119,7 @@ export const APPENDED = z.object({
 export const TASK = z.strictObject({
   id: z.string(),
   title: z.string(),
+  tags: z.array(z.string()),
   description: z.string(),
   version: z.string(),
   status: z.enum(["open", "done", "cancelled"]),

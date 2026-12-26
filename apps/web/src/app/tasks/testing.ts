@@ -11,6 +11,7 @@ import { renderApp, textsOf } from "../testing.tsx";
 export type StoredTask = {
   readonly id: string;
   readonly title: string;
+  readonly tags?: readonly string[];
   readonly status: string;
   readonly day: string | null;
   readonly parent?: string;
@@ -101,6 +102,12 @@ export const clickLineBox = async (line: HTMLElement) => {
 
 /** The titles on the task page, in its order. */
 export const taskTitles = () => textsOf(".task-title");
+
+/** The tags (標籤) after each title on the page that has some, in its order. */
+export const taskTags = () =>
+  Array.from(document.querySelectorAll(".task-tags"), (tags) =>
+    Array.from(tags.children, (tag) => tag.textContent),
+  );
 
 /** Each group of tasks by day on the task page: its name, its number, and its rows' titles and dates. */
 export const taskGroups = () =>

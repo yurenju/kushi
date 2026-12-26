@@ -1,0 +1,56 @@
+{
+  "tags": {
+    "from": "Tags",
+    "text": "タグ"
+  },
+  "tagOption": {
+    "from": {
+      "one": "{tag}, {count} not done",
+      "other": "{tag}, {count} not done"
+    },
+    "text": {
+      "other": "{tag}、未完了 {count} 件"
+    }
+  },
+  "showTagged": {
+    "from": "Show only {tag}",
+    "text": "{tag} だけを表示"
+  },
+  "filter": {
+    "from": "Filter by tag",
+    "text": "タグで絞り込む"
+  },
+  "changeFilter": {
+    "from": "{tag}, change tag",
+    "text": "{tag}、タグを変更"
+  },
+  "clearFilter": {
+    "from": "Show all tasks",
+    "text": "すべてのタスクを表示"
+  },
+  "search": {
+    "from": "Search tags",
+    "text": "タグを検索"
+  },
+  "noTag": {
+    "from": "No such tag",
+    "text": "このタグはありません"
+  },
+  "addTagged": {
+    "from": "Add task, tagged {tag}",
+    "text": "タスクを追加（{tag} が付きます）"
+  },
+  "noneTagged": {
+    "from": "No tasks tagged {tag}",
+    "text": "{tag} の付いたタスクはありません"
+  },
+  "more": {
+    "from": {
+      "one": "{count} more. Type to narrow it down.",
+      "other": "{count} more. Type to narrow them down."
+    },
+    "text": {
+      "other": "ほかに {count} 件あります。続けて入力すると絞り込めます。"
+    }
+  }
+}

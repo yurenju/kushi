@@ -1,5 +1,10 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { isMainNoteName, type Task, taskOfMainNote } from "@kushi/core/core/tasks/index.ts";
+import {
+  isMainNoteName,
+  type Task,
+  taskOfMainNote,
+  taskName,
+} from "@kushi/core/core/tasks/index.ts";
 import { folderOf, nameOf, type NotePath } from "@kushi/core/core/vault/index.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { type TasksOff, useTasks, useTaskStore } from "./task-store.ts";
@@ -38,12 +43,12 @@ export const useMainNoteOf = (path: NotePath | undefined): MainNoteOf => {
   return task === undefined ? { _tag: "None" } : { _tag: "Of", task };
 };
 
-/** While the note at `path` is a main note, has the browser's tab say its task's title and the folder; any other has the app's name. */
+/** While the note at `path` is a main note, has the browser's tab say its task's name and the folder; any other has the app's name. */
 export const useTabTitle = (path: NotePath | undefined, mainNoteOf: MainNoteOf): void => {
   const folder = path === undefined ? undefined : folderOf(path);
   const title =
     mainNoteOf._tag === "Of" && folder !== undefined
-      ? `${mainNoteOf.task.title} · ${folder}`
+      ? `${taskName(mainNoteOf.task)} · ${folder}`
       : undefined;
   useEffect(() => {
     if (title === undefined) return undefined;

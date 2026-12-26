@@ -22,15 +22,15 @@ import { t } from "../../lib/i18n/index.ts";
 import { dateInFull, monthName, weekdayInitial, weekdayName } from "../days/day-text.ts";
 import { dailyNotesMessages } from "./daily-notes.messages.ts";
 
-/** Any week, from its Monday: the heads of the columns are written from it. */
+/** Any week, from its Sunday: the heads of the columns are written from it. */
 const A_WEEK: readonly Day[] = [
+  "2026-12-20",
   "2026-12-21",
   "2026-12-22",
   "2026-12-23",
   "2026-12-24",
   "2026-12-25",
   "2026-12-26",
-  "2026-12-27",
 ];
 
 /** The days that have a daily note, from the vault as listed, and whether that is all of them. */

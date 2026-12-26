@@ -3,7 +3,7 @@ import type { ComponentProps, MouseEvent } from "react";
 import { inUse, type PaneItem, sameItem, shownIn } from "@kushi/core/core/panes/index.ts";
 import { isCommandShiftOnly } from "../../editor/view/index.ts";
 import { addressOf } from "./pane-address.ts";
-import { useOpening, usePanes } from "./panes.tsx";
+import { isOnTaskPage, useOpening, usePanes } from "./panes.tsx";
 
 /**
  * A link to `item`, on its own address: opens it in the pane (窗格) the link
@@ -25,6 +25,11 @@ export const PaneLink = (
       return;
     }
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    // The task page, whatever it is shown with, stays as it is.
+    if (item.kind === "tasks" && item.params === undefined && isOnTaskPage(panes.now())) {
+      event.preventDefault();
+      return;
+    }
     // Pressed where it is already, the router has it as any link to the page it is on.
     if (sameItem(shownIn(inUse(panes.now())), item)) return;
     event.preventDefault();

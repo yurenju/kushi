@@ -39,6 +39,12 @@ const yearOf = (day: Day, today: Day): Intl.DateTimeFormatOptions =>
 /** A day as 「12/28」, for beside a name that says the rest. */
 export const monthAndDay = (day: Day): string => shortDate(day, {});
 
+/** A day of a week that is shown, as the heading of what is on it: 「週日 12/27」. */
+export const weekdayAndDate = (day: Day, today: Day): string =>
+  isChinese()
+    ? `${weekdayName(day)} ${dateLabel(day, today)}`
+    : shortDate(day, { ...yearOf(day, today), weekday: "short" });
+
 /** A day in full, as it is read out: 「2026 年 12 月 23 日 週三」. */
 export const dateInFull = (day: Day): string =>
   isChinese()

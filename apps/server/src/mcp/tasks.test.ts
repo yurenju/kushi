@@ -117,6 +117,7 @@ const titles = async (mcp: Client, vault: string, query: Record<string, unknown>
 const plain = (title: string) => ({
   id: title,
   title,
+  tags: [],
   description: "",
   version: `${title}-0`,
   status: "open",
@@ -208,6 +209,42 @@ describe("listing tasks", () => {
     expect(await titles(mcp, vault, { ...today, status: ["done"] })).toEqual(["一早完成"]);
   });
 
+  test("finds those with a tag in their title, and tells the tags of each", async () => {
+    const { vault, mcp } = await agentWith(
+      tasksText([
+        ["修腳踏車煞車 #2026-12", "2026-12-24"],
+        ["讀 #593 #Book #2026-12", null],
+        ["還書 #book", null],
+        ["買年曆 #2026-12", null, [["2026-12-24T01:00:00Z", { status: "done" }]]],
+      ]),
+      "read",
+    );
+
+    const month = await list(mcp, vault, { tag: "#2026-12", limit: 1 });
+    expect(month).toMatchObject({ total: 2, truncated: true });
+    expect(month.tasks).toEqual([
+      { ...plain("修腳踏車煞車 #2026-12"), tags: ["2026-12"], day: "2026-12-24" },
+    ]);
+    const { tasks } = await list(mcp, vault, { tag: "2026-12", undated: true });
+    expect(tasks.map(({ tags }) => tags)).toEqual([["Book", "2026-12"]]);
+    expect(await titles(mcp, vault, { tag: "BOOK" })).toEqual([
+      "還書 #book",
+      "讀 #593 #Book #2026-12",
+    ]);
+    expect(await titles(mcp, vault, { tag: "2026-12", status: ["done"] })).toEqual([
+      "買年曆 #2026-12",
+    ]);
+    expect(await titles(mcp, vault, { tag: "沒有" })).toEqual([]);
+  });
+
+  test("a tag is added by changing the title", async () => {
+    const { vault, mcp } = await agentWith(tasksText([["還書", null]]));
+    const given = { vault, id: "還書", title: "還書 #重要" };
+    const changed = await call(mcp, "update_task", given);
+    expect(changed.structuredContent).toMatchObject({ title: "還書 #重要", tags: ["重要"] });
+    expect(await titles(mcp, vault, { tag: "重要" })).toEqual(["還書 #重要"]);
+  });
+
   test("gives up to `limit`, and says how many there are and that these are not all", async () => {
     const { vault, mcp } = await agentWith(
       tasksText(Array.from({ length: 101 }, (_, index) => [`任務 ${index}`, "2026-12-24"])),
@@ -230,6 +267,9 @@ describe("listing tasks", () => {
 
   test.each([
     ["a day that is not in the calendar", { day_from: "2026-02-30" }],
+    ["a tag that is only digits", { tag: "#593" }],
+    ["a blank tag", { tag: " " }],
+    ["two tags", { tag: "#重要 #2026-12" }],
     ["a day said in words", { day_to: "today" }],
     ["no day together with a range of days", { undated: true, day_to: "2026-12-24" }],
     ["a time without its time zone", { finished_from: "2026-12-24T00:00:00" }],
@@ -336,7 +376,7 @@ describe("adding a task", () => {
     const { tasks, text } = await tasksFile(vault);
     const [version, other] = tasks.map(({ changes }) => changes[0]?.id);
     const none = { parent: null, folder: null, mainNote: null };
-    const open = { description: "", status: "open", ...none };
+    const open = { tags: [], description: "", status: "open", ...none };
     expect(dated).toEqual({ ...open, id: dated.id, title: "訂旅館", day: "2026-12-28", version });
     expect(undated).toEqual({ ...open, id: undated.id, title: "買票", day: null, version: other });
     expect(tasks.map(({ id }) => id)).toEqual([dated.id, undated.id]);

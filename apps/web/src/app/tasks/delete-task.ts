@@ -4,6 +4,7 @@ import {
   subtasksIn,
   type Task,
   type TasksFile,
+  taskName,
 } from "@kushi/core/core/tasks/index.ts";
 import type { Notices } from "../notice/notices.ts";
 import { sayWithUndo } from "./say-with-undo.ts";
@@ -96,9 +97,9 @@ export const removeTask = (store: TaskStore, notices: Notices, id: string): Remo
           key,
           tone: "warn",
           text: t(tasksMessages.backWithoutFolder, {
-            title: one.title,
+            title: taskName(one),
             folder: one.folder ?? "",
-            other: other.title,
+            other: taskName(other),
           }),
           actions: [{ label: t(commonMessages.close), run: () => notices.dismiss(key) }],
         });
@@ -117,11 +118,12 @@ const noticeKey = (id: string) => `task-deleted-${id}`;
  */
 export const sayDeleted = (
   notices: Notices,
-  { task: { id, title }, below, undo: bringBack }: Removal,
+  { task, below, undo: bringBack }: Removal,
   onUndone: () => void,
 ): void => {
+  const title = taskName(task);
   sayWithUndo(notices, {
-    key: noticeKey(id),
+    key: noticeKey(task.id),
     text:
       below === 0
         ? t(tasksMessages.deleted, { title })

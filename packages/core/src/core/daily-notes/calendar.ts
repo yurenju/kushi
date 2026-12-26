@@ -1,26 +1,23 @@
-import { type Day, dayAway, isDay } from "../tasks/index.ts";
+import { type Day, dayAway, isDay, sinceSunday } from "../tasks/index.ts";
 
 /** A month of the calendar, as `YYYY-MM`. */
 export type Month = string;
 
 export const monthOf = (day: Day): Month => day.slice(0, 7);
 
-/** How many days after the Monday of its week `day` is. */
-const sinceMonday = (day: Day): number => (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
-
 /** The last day of `month`. */
 const lastOf = (month: Month): Day =>
   ["31", "30", "29"].map((date) => `${month}-${date}`).find(isDay) ?? `${month}-28`;
 
 /**
- * The weeks `month` has days in, each from Monday to Sunday, with the days
+ * The weeks `month` has days in, each from Sunday to Saturday, with the days
  * of the months around it that fill the first and the last. Undefined where
  * the calendar has no day there is a way to write (`dayAway`).
  */
 export const monthWeeks = (month: Month): readonly (readonly (Day | undefined)[])[] => {
   const first = `${month}-01`;
   const last = lastOf(month);
-  const lead = sinceMonday(first);
+  const lead = sinceSunday(first);
   const count = Math.ceil((lead + Number(last.slice(8))) / 7);
   return Array.from({ length: count }, (_, week) =>
     Array.from({ length: 7 }, (_day, weekday) => dayAway(first, week * 7 + weekday - lead)),

@@ -372,6 +372,22 @@ describe("a task line and its task, while the note is open", () => {
     expect(shown(0)).toBe("- [ ] ");
   });
 
+  test("the tags in a title are in the line as typed, whichever of the two they were typed in", async () => {
+    const { clock, text } = await openDaily("- [ ] 買票 ^t-a1\n正文");
+    await caretOn(0);
+    await userEvent.keyboard(" #旅行{ArrowDown}");
+    const above = () => textsOf(".daily-tasks :is(.task-title, .task-tag)");
+    await expect.poll(above).toEqual(["買票", "#旅行"]);
+    // The last row above completes them.
+    await userEvent.click(page.getByRole("textbox", { name: "新增任務" }));
+    await userEvent.keyboard("訂房 #旅{Enter}{Enter}");
+    await expect.poll(above).toEqual(["買票", "#旅行", "訂房", "#旅行"]);
+    await renameAbove("買車票 #重要");
+    expect(shown(0)).toBe("- [ ] 買車票 #重要");
+    await saved(clock);
+    expect(text()).toBe("- [ ] 買車票 #重要 ^t-a1\n正文");
+  });
+
   test("a title given above goes to the line, and to every other line of the task", async () => {
     const { vault, clock, text } = await openDaily("- [ ] 買票 ^t-a1\n正文\n1. [ ] 買票 ^t-a1");
     await caretOn(1);

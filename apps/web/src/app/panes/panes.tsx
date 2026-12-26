@@ -4,6 +4,7 @@
  * note open now: the sidebar, the quick switcher, the commands and what
  * moves or deletes files ask here, not the address.
  */
+import { taskPageWith } from "./task-page-item.ts";
 import { useRouter } from "@tanstack/react-router";
 import {
   createContext,
@@ -104,11 +105,13 @@ export const useCurrentEntry = (): NotePath | undefined => {
 export const dayOf = (item: PaneItem): Day | undefined =>
   item.kind === "day" && isDay(item.day) ? item.day : undefined;
 
-/** The task page (任務頁), with the task `id` open in it. */
-export const taskPageAt = (id: string | undefined): PaneItem => ({
-  kind: "tasks",
-  ...(id === undefined ? {} : { params: { open: id } }),
-});
+/** Whether the pane in use shows the task page (任務頁), with whatever it is shown. */
+export const isOnTaskPage = (layout: PaneLayout): boolean =>
+  shownIn(inUse(layout)).kind === "tasks";
+
+/** The task page (任務頁), its list, with the task `id` open in it. */
+export const taskPageAt = (id: string | undefined): PaneItem =>
+  taskPageWith(id === undefined ? { view: "list" } : { open: id });
 
 /** The files open in the panes not in use, hidden ones too, but for the one the pane in use has as well. */
 export const useOpenBeside = (): ReadonlySet<NotePath> => {

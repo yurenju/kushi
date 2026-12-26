@@ -1,6 +1,6 @@
 import { type ReactNode, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
-import { type ParentChoice, parentSearch } from "@kushi/core/core/tasks/index.ts";
+import { type ParentChoice, parentSearch, taskName } from "@kushi/core/core/tasks/index.ts";
 import { type Notices, useNotices } from "../notice/notices.ts";
 import { ChoiceDialog, MOST_LISTED } from "../shell/choice-dialog.tsx";
 import { Marked } from "../shell/marked.tsx";
@@ -26,9 +26,11 @@ const MOVED = "task-moved";
 const moveTask = (
   store: TaskStore,
   notices: Notices,
-  { id, title, rowId }: MovingTask,
+  { rowId, ...task }: MovingTask,
   { parent, title: under }: ParentChoice,
 ): void => {
+  const { id } = task;
+  const title = taskName(task);
   const parentNow = () => store.getSnapshot().file.tasks.find((one) => one.id === id)?.parent;
   const before = parentNow();
   if (before === undefined || before === parent) return;
@@ -83,7 +85,7 @@ const MoveTaskDialog = (props: {
   readonly moving: MovingTask;
   readonly onEnd: (chosen: ParentChoice | undefined) => void;
 }) => {
-  const { id, title } = props.moving;
+  const { id } = props.moving;
   const { file } = useTasks();
   const search = useMemo(
     () => parentSearch(file, id, t(tasksMessages.underNone), MOST_LISTED),
@@ -93,7 +95,7 @@ const MoveTaskDialog = (props: {
     <ChoiceDialog
       open
       kind="task"
-      title={t(tasksMessages.moveTitle, { title })}
+      title={t(tasksMessages.moveTitle, { title: taskName(props.moving) })}
       placeholder={t(tasksMessages.moveFilter)}
       find={(query) => {
         const { found, total } = search.search(query);

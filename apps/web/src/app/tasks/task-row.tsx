@@ -1,6 +1,14 @@
 import { type ReactNode, useEffectEvent, useLayoutEffect, useRef } from "react";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
-import type { Day, Subtasks, Task, TaskStatus } from "@kushi/core/core/tasks/index.ts";
+import {
+  type Day,
+  type Subtasks,
+  type Tag,
+  type Task,
+  type TaskStatus,
+  tagsBeside,
+  taskName,
+} from "@kushi/core/core/tasks/index.ts";
 import { isCommandShiftOnly } from "../../editor/view/index.ts";
 import { ChevronRightIcon, FolderIcon } from "../icons.tsx";
 import { useLeaving } from "../shell/leaving.ts";
@@ -10,14 +18,16 @@ import { FolderNotice } from "./folder-notice.tsx";
 import type { FolderState } from "./linked-folders.ts";
 import { focusNewSubtask, SubtaskList } from "./subtask-list.tsx";
 import { TaskCheck } from "./task-check.tsx";
-import { TaskDate, TaskDay } from "./task-date.tsx";
+import { isOverdueOn, TaskDate, TaskDay } from "./task-date.tsx";
 import { TaskDescription, type TaskDescriptionHandle } from "./task-description.tsx";
 import { rowIdOf, type TaskPlace } from "./task-focus.ts";
 import { TaskMenu } from "./task-menu.tsx";
 import { TaskParents } from "./task-parents.tsx";
+import { type OnTag, WithTags } from "./task-tags.tsx";
 import {
   DescriptionMark,
   FolderMark,
+  taskTagsId,
   TaskTitle,
   taskTitleId,
   TitleBox,
@@ -47,6 +57,12 @@ export type TaskListProps = {
   readonly today: Day;
   /** The one day the list is of, when it is: a task on it need not say so. */
   readonly listDay?: Day;
+  /** Whether a task on that day says that it is overdue. */
+  readonly saysOverdue?: boolean;
+  /** The one tag (標籤) the list is of, when it is: a task need not say it has it. */
+  readonly tag?: Tag | undefined;
+  /** Shows the tasks with a tag, one beside a task's name pressed. */
+  readonly onTag: OnTag;
   /** Absent while tasks cannot be changed. */
   readonly onSetStatus: SetStatus | undefined;
   readonly onDelete: (task: Task, within?: string) => void;
@@ -95,11 +111,12 @@ export const TaskRow = (props: TaskRowProps) => {
   if (phone) {
     // Not 今天 again, under the group's name, nor a daily note's own day. Subtasks under theirs say it.
     const known = props.listDay ?? (within === undefined ? today : undefined);
+    const overdueHere = props.saysOverdue === true && isOverdueOn(task, props.listDay, today);
     const day =
       props.insteadOfDate ??
-      (task.day !== null && task.day !== known && (
+      (task.day !== null && (task.day !== known || overdueHere) && (
         <span className="task-date">
-          <TaskDay task={task} today={today} />
+          <TaskDay task={task} today={today} overdueHere={overdueHere} />
         </span>
       ));
     return (
@@ -112,16 +129,21 @@ export const TaskRow = (props: TaskRowProps) => {
             id={taskTitleId(rowId)}
             className="task-open"
             aria-haspopup={mainNote === undefined ? "dialog" : undefined}
+            aria-describedby={
+              tagsBeside(task, props.tag).length === 0 ? undefined : taskTagsId(rowId)
+            }
             onClick={(event) => {
               if (mainNote === undefined) props.editing.start(task, within);
               else folders.onOpen(mainNote, isCommandShiftOnly(event));
             }}
           >
-            <span className="task-title">
-              {task.title}
-              <DescriptionMark task={task} />
-              <FolderMark task={task} />
-            </span>
+            <WithTags task={task} tagsId={taskTagsId(rowId)} known={props.tag} described>
+              <span className="task-title">
+                {taskName(task)}
+                <DescriptionMark task={task} />
+                <FolderMark task={task} />
+              </span>
+            </WithTags>
             <TaskProgress {...props} />
             {day && <> {day}</>}
           </button>
@@ -214,7 +236,7 @@ const Fold = ({ task, below, folded }: TaskRowProps) =>
       type="button"
       className="task-fold"
       aria-expanded={!folded.has(task.id)}
-      aria-label={t(tasksMessages.subtasksOf, { title: task.title })}
+      aria-label={t(tasksMessages.subtasksOf, { title: taskName(task) })}
       onClick={() => folded.toggle(task.id)}
     >
       <ChevronRightIcon />
@@ -284,6 +306,8 @@ const WideRow = (props: TaskRowProps) => {
           rowId={rowId}
           editable={editable}
           toMainNote={mainNote !== undefined}
+          tag={props.tag}
+          onTag={props.onTag}
           onOpen={(event) => {
             if (mainNote === undefined) editing.start(task, within);
             else folders.onOpen(mainNote, isCommandShiftOnly(event));
@@ -297,6 +321,7 @@ const WideRow = (props: TaskRowProps) => {
           rowId={rowId}
           today={today}
           listDay={props.listDay}
+          saysOverdue={props.saysOverdue}
           beforeChange={() => editing.finishFor(task, within)}
         />
       )}

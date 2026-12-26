@@ -9,10 +9,12 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import type { Task } from "@kushi/core/core/tasks/index.ts";
+import { type Task, taskName, type Tag } from "@kushi/core/core/tasks/index.ts";
 import { isCompositionEvent } from "../../editor/view/index.ts";
 import { DescriptionIcon, FolderIcon } from "../icons.tsx";
 import { type BoxLeft, useInPlaceBox } from "../shell/in-place-box.ts";
+import { useTagSuggestions } from "./tag-suggestions.tsx";
+import { type OnTag, WithTags } from "./task-tags.tsx";
 import type { TaskEditing } from "./use-task-editing.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { tasksMessages } from "./tasks.messages.ts";
@@ -36,9 +38,12 @@ export const FolderMark = (props: { readonly task: Task }) =>
     </span>
   );
 
+/** The ID of the tags after that title. */
+export const taskTagsId = (rowId: string): string => `${rowId}-tags`;
+
 /**
- * A task's title, over as many lines as it takes. A click opens the task, to
- * edit it in its place, or goes to its main note (主筆記).
+ * A task's title, over as many lines as it takes, and its tags. A click opens
+ * the task, to edit it in its place, or goes to its main note (主筆記).
  */
 export const TaskTitle = (props: {
   readonly task: Task;
@@ -48,11 +53,14 @@ export const TaskTitle = (props: {
   /** Whether a click goes to the task's main note. */
   readonly toMainNote: boolean;
   readonly onOpen: (event: MouseEvent) => void;
+  /** As in `TaskListProps`. */
+  readonly tag?: Tag | undefined;
+  readonly onTag: OnTag;
 }) => {
   const { task } = props;
   // The name is said in place of what is in the button, the mark too.
   const parts = [
-    task.title,
+    taskName(task),
     ...(task.description === "" ? [] : [t(tasksMessages.hasDescription)]),
     ...(task.folder === null ? [] : [t(tasksMessages.hasFolder)]),
     t(
@@ -64,18 +72,20 @@ export const TaskTitle = (props: {
     ),
   ];
   return (
-    <button
-      type="button"
-      id={taskTitleId(props.rowId)}
-      className="task-title"
-      data-to-main-note={props.toMainNote ? "" : undefined}
-      aria-label={parts.join(t(tasksMessages.separator))}
-      onClick={props.onOpen}
-    >
-      {task.title}
-      <DescriptionMark task={task} />
-      <FolderMark task={task} />
-    </button>
+    <WithTags task={task} tagsId={taskTagsId(props.rowId)} known={props.tag} onTag={props.onTag}>
+      <button
+        type="button"
+        id={taskTitleId(props.rowId)}
+        className="task-title"
+        data-to-main-note={props.toMainNote ? "" : undefined}
+        aria-label={parts.join(t(tasksMessages.separator))}
+        onClick={props.onOpen}
+      >
+        {taskName(task)}
+        <DescriptionMark task={task} />
+        <FolderMark task={task} />
+      </button>
+    </WithTags>
   );
 };
 
@@ -152,6 +162,7 @@ export const TitleBox = (props: {
   };
   // Not its blur: the focus may go on in the row (`useLeaving`).
   const { onKeyDown } = useInPlaceBox({ onEnd }).boxProps;
+  const tags = useTagSuggestions(box);
 
   const focusAtEnd = () => {
     const element = box.current;
@@ -165,21 +176,26 @@ export const TitleBox = (props: {
   useLayoutEffect(() => goOn(), []);
 
   return (
-    <textarea
-      ref={box}
-      className="task-title-box"
-      aria-label={t(tasksMessages.titleBox)}
-      rows={1}
-      defaultValue={task.title}
-      autoComplete="off"
-      enterKeyHint="done"
-      readOnly={props.readOnly}
-      {...typingProps(editing)}
-      onKeyDown={(event) => {
-        if (!goesToDescription(event)) return onKeyDown(event);
-        event.preventDefault();
-        props.onDown();
-      }}
-    />
+    <>
+      <textarea
+        ref={box}
+        className="task-title-box"
+        aria-label={t(tasksMessages.titleBox)}
+        rows={1}
+        defaultValue={task.title}
+        autoComplete="off"
+        enterKeyHint="done"
+        readOnly={props.readOnly}
+        {...tags.boxProps}
+        {...typingProps(editing)}
+        onKeyDown={(event) => {
+          if (tags.onKey(event)) return;
+          if (!goesToDescription(event)) return onKeyDown(event);
+          event.preventDefault();
+          props.onDown();
+        }}
+      />
+      {tags.list}
+    </>
   );
 };

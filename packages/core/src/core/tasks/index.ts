@@ -1,6 +1,7 @@
 export {
   type Day,
   dayAway,
+  daysOfWeek,
   dayToSay,
   isDay,
   isYearAway,
@@ -9,9 +10,19 @@ export {
   nextMidnight,
   type QuickDay,
   quickDays,
+  sinceSunday,
+  weekStart,
 } from "./days.ts";
 export { findTasks, type TaskQuery } from "./finding.ts";
-export { groupTasks, openCount, statusSince, type TaskGroups, tasksOn } from "./grouping.ts";
+export {
+  groupTagged,
+  groupTasks,
+  openCount,
+  statusSince,
+  type TaskGroups,
+  tasksInWeek,
+  tasksOn,
+} from "./grouping.ts";
 export {
   descriptionWithin,
   folderNameFor,
@@ -27,6 +38,23 @@ export {
   withDescription,
   withoutDescription,
 } from "./linked-folder.ts";
+export {
+  completionsOf,
+  findTags,
+  hasTag,
+  type Tag,
+  tagKey,
+  tagOf,
+  tagsBeside,
+  tagsIn,
+  taskName,
+  type TypedTag,
+  typedTagAt,
+  type UsedTag,
+  usedTags,
+  withTag,
+  writtenTag,
+} from "./tags.ts";
 export { redescribed, tasksAfterMove } from "./tasks-after-move.ts";
 export { type ParentChoice, parentSearch } from "./moving.ts";
 export {

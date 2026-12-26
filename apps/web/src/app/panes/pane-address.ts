@@ -4,6 +4,7 @@
  */
 import { linkOptions, type RegisteredRouter } from "@tanstack/react-router";
 import type { PaneItem } from "@kushi/core/core/panes/index.ts";
+import { taskPageWith, taskSearchOf } from "./task-page-item.ts";
 import { unreachable } from "@kushi/core/lib/result/index.ts";
 
 /** What the address names, by the routes it matches: the pane in use shows it. */
@@ -23,8 +24,7 @@ export const itemAt = (matches: RegisteredRouter["state"]["matches"]): PaneItem 
     case "/day/$day":
       return { kind: "day", day: match.params.day };
     case "/tasks": {
-      const { open } = match.search;
-      return { kind: "tasks", ...(open === undefined ? {} : { params: { open } }) };
+      return taskPageWith(match.search);
     }
     case "/settings":
       return { kind: "settings" };
@@ -48,7 +48,7 @@ export const addressOf = (item: PaneItem) => {
     case "day":
       return linkOptions({ to: "/day/$day", params: { day: item.day } });
     case "tasks":
-      return linkOptions({ to: "/tasks", search: { open: item.params?.["open"] } });
+      return linkOptions({ to: "/tasks", search: taskSearchOf(item.params ?? {}) });
     case "settings":
       return linkOptions({ to: "/settings" });
     case "activity":

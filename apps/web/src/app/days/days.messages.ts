@@ -21,4 +21,9 @@ export const daysMessages = defineMessages("days", {
       "A task's day in its row, gone by with the task still to do. {date}: that day, short, as “Dec 21”",
     en: "{date}, overdue",
   },
+  overdueThere: {
+    about:
+      "In the row of a task still to do, in the list of a day gone by, whose date is over the list: that it is overdue",
+    en: "Overdue",
+  },
 });

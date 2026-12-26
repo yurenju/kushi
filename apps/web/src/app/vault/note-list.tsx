@@ -435,7 +435,7 @@ const Notes = (props: {
                     box={
                       <NoteRowRename
                         path={note.path}
-                        taskTitle={titles.get(note.path)}
+                        isMainNote={titles.has(note.path)}
                         onEnd={actions.endRenaming}
                       />
                     }

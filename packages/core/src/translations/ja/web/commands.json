@@ -31,6 +31,10 @@
     "from": "Tasks",
     "text": "タスク"
   },
+  "week": {
+    "from": "Week",
+    "text": "週"
+  },
   "offlineAccess": {
     "from": "Offline access…",
     "text": "オフラインアクセス…"

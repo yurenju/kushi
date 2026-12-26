@@ -1,5 +1,6 @@
 import { type Day, localDay } from "./days.ts";
 import { madeAt, type Subtasks, subtasksIn } from "./subtasks.ts";
+import { hasTag, type Tag } from "./tags.ts";
 import type { Task, TasksFile } from "./task.ts";
 
 /** The groups of the task page (任務頁), each in the order it is shown in. */
@@ -90,6 +91,37 @@ const wasDoneOn = (task: Task, day: Day): boolean => {
   );
   return before?.set.status === "done" && localDay(new Date(before.at)) === day;
 };
+
+/**
+ * The tasks of `file` with `tag` in their groups, as `groupTasks` has them;
+ * a subtask on no day too, which nothing else would tell of.
+ */
+export const groupTagged = (
+  file: TasksFile,
+  tag: Tag,
+  today: Day,
+  inPlace: ReadonlySet<string> = new Set(),
+): TaskGroups =>
+  inGroups(
+    file.tasks.filter((task) => hasTag(task, tag)),
+    today,
+    inPlace,
+  );
+
+/**
+ * The tasks of `day` in 一週, whatever their status, in the order they were
+ * made: those planned for it, the overdue ones too, and those planned for no
+ * day that were done on it. So each is on one day at most.
+ */
+export const tasksInWeek = (file: TasksFile, day: Day): readonly Task[] =>
+  file.tasks
+    .filter(
+      (task) =>
+        !task.deleted &&
+        (task.day === day ||
+          (task.day === null && task.status === "done" && localDay(statusSince(task)) === day)),
+    )
+    .toSorted((a, b) => madeAt(a) - madeAt(b));
 
 /**
  * The tasks of `day` for its daily note (每日筆記), whatever their status:

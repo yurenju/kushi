@@ -1,0 +1,98 @@
+/* 一週 in the task page (任務頁): seven days, each with its tasks. */
+
+/* Which week it is, and the ways to others. */
+.week-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-block-end: var(--space-2);
+
+  & > :last-child {
+    /* allow-px: the icon's 14px, centred in its button, at the edge. */
+    margin-inline-end: calc((14px - var(--control-height)) / 2);
+  }
+}
+
+.week-range {
+  flex: 1;
+  margin: 0;
+  font: var(--ui-touch);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.week-day {
+  /* allow-px: with the rows' own, as far from the line as a group of the list. */
+  padding-block: 10px var(--space-3);
+
+  & + & {
+    border-block-start: 1px solid var(--line-strong);
+  }
+
+  & > ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+}
+
+/* The lines are between the days. */
+.week-day .task-row {
+  border-block-end-color: transparent;
+}
+
+.week-day-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  font: var(--ui-body);
+  line-height: 24px;
+  font-weight: 600;
+
+  [data-when="past"] > & {
+    color: var(--ink-meta);
+  }
+}
+
+.week-day-link {
+  border-radius: var(--radius-item);
+  color: inherit;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  :where(:root[data-touch]) & {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--touch-target);
+  }
+}
+
+.week-day-today {
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--ink);
+  font: var(--ui-section);
+  color: var(--paper);
+}
+
+@media screen and (width < 720px) {
+  .week-head,
+  .week-day-name {
+    padding-inline: var(--space-4);
+  }
+
+  .week-day-name {
+    font: var(--ui-touch);
+    font-weight: 600;
+  }
+}

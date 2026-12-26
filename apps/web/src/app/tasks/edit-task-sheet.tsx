@@ -1,6 +1,6 @@
 import { type RefObject, useId, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { Day, Task } from "@kushi/core/core/tasks/index.ts";
+import { type Day, type Task, taskName } from "@kushi/core/core/tasks/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { BackIcon } from "../icons.tsx";
 import { useBackCloses } from "../shell/back-closes.ts";
@@ -13,6 +13,7 @@ import { FolderNotice } from "./folder-notice.tsx";
 import { focusNewSubtask, SubtaskList } from "./subtask-list.tsx";
 import { TaskDescription, type TaskDescriptionHandle } from "./task-description.tsx";
 import { rowIdOf } from "./task-focus.ts";
+import { useTagSuggestions } from "./tag-suggestions.tsx";
 import { taskActions } from "./task-menu.tsx";
 import type { TaskListProps } from "./task-row.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
@@ -114,11 +115,11 @@ export const EditTaskSheet = (
             <button
               type="button"
               className="task-sheet-up"
-              aria-label={t(tasksMessages.backTo, { title: parent.title })}
+              aria-label={t(tasksMessages.backTo, { title: taskName(parent) })}
               onClick={goUp}
             >
               <BackIcon />
-              <span>{parent.title}</span>
+              <span>{taskName(parent)}</span>
             </button>
           )
         }
@@ -231,6 +232,7 @@ const EditTask = (
   };
   // Not its blur: a tap on a day leaves the title for the sheet, not the sheet.
   const { onKeyDown } = useInPlaceBox({ onEnd }).boxProps;
+  const tags = useTagSuggestions(box);
 
   const openMainNote = (mainNote: NotePath, beside?: boolean) => {
     // Not kept, what is typed stays here: it would go with the page.
@@ -255,9 +257,13 @@ const EditTask = (
         autoComplete="off"
         enterKeyHint="done"
         readOnly={off !== undefined}
+        {...tags.boxProps}
         {...typingProps(editing)}
-        onKeyDown={onKeyDown}
+        onKeyDown={(event) => {
+          if (!tags.onKey(event)) onKeyDown(event);
+        }}
       />
+      {tags.list}
       {state !== undefined && (
         <FolderNotice
           state={state}

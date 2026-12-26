@@ -3,6 +3,34 @@
     "from": "Tasks",
     "text": "任務"
   },
+  "views": {
+    "from": "Show as",
+    "text": "顯示方式"
+  },
+  "listView": {
+    "from": "List",
+    "text": "清單"
+  },
+  "weekView": {
+    "from": "Week",
+    "text": "一週"
+  },
+  "weekRange": {
+    "from": "{from} – {to}",
+    "text": "{from} – {to}"
+  },
+  "previousWeek": {
+    "from": "Previous week",
+    "text": "上一週"
+  },
+  "thisWeek": {
+    "from": "This week",
+    "text": "這一週"
+  },
+  "nextWeek": {
+    "from": "Next week",
+    "text": "下一週"
+  },
   "laterGroup": {
     "from": "Later",
     "text": "之後"

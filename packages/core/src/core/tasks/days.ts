@@ -47,6 +47,16 @@ export const dayAway = (day: Day, count: number): Day | undefined => {
 const daysAfter = (day: Day, count: number): Day =>
   dayAway(day, count) ?? panic(`no day ${count} days after ${day}`);
 
+/** The day the week of `day` begins on: its Sunday, or the first day there is a way to write. */
+export const weekStart = (day: Day): Day => dayAway(day, -sinceSunday(day)) ?? "0000-01-01";
+
+/** How many days after the Sunday of its week `day` is. */
+export const sinceSunday = (day: Day): number => momentOfDay(day).getUTCDay();
+
+/** The seven days from `first` on, but those past the last there is a way to write. */
+export const daysOfWeek = (first: Day): readonly Day[] =>
+  Array.from({ length: 7 }, (_, count) => dayAway(first, count) ?? []).flat();
+
 /** The day as a moment to write it from, with `Intl`: its midnight in UTC, to be read in UTC. */
 export const momentOfDay = (day: Day): Date => momentOf(day) ?? panic(`not a day: ${day}`);
 

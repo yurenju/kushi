@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { groupTasks, openCount, tasksOn } from "./grouping.ts";
+import { groupTagged, groupTasks, openCount, tasksInWeek, tasksOn } from "./grouping.ts";
 import { addTask, changeTask, emptyTasksFile, type TaskEdit, type TasksFile } from "./task.ts";
 
 /** A file made of these tasks, a minute apart, each changed later as asked. */
@@ -212,4 +212,71 @@ describe("a subtask (子任務)", () => {
     ]);
     expect(titles(file)).toMatchObject({ undated: ["把東西買齊"] });
   });
+});
+
+test("a day of a week has those planned for it, whatever became of them, and those with no day done on it", () => {
+  const at = (day: number) => new Date(2026, 11, day, 9);
+  const file = fileOf([
+    ["沒排就完成", null],
+    ["完成", "2026-12-21"],
+    ["過期", "2026-12-21"],
+    ["取消", "2026-12-21"],
+    ["刪除", "2026-12-21"],
+    ["沒排取消", null],
+    ["沒日期", null],
+    ["隔天", "2026-12-22"],
+  ]);
+  const now = (
+    [
+      ["沒排就完成", { status: "done" }, 21],
+      ["完成", { status: "done" }, 22],
+      ["取消", { status: "cancelled" }, 21],
+      ["刪除", { deleted: true }, 21],
+      ["沒排取消", { status: "cancelled" }, 21],
+    ] as const
+  ).reduce<TasksFile>(
+    (changed, [id, edit, day]) =>
+      changeTask(changed, id, edit, { at: at(day), changeId: `c-${id}` }),
+    file,
+  );
+  const on = (day: string) => tasksInWeek(now, day).map(({ id }) => id);
+  expect(on("2026-12-21")).toEqual(["沒排就完成", "完成", "過期", "取消"]);
+  // Done on another day than it was planned for, it is not on that one too.
+  expect(on("2026-12-22")).toEqual(["隔天"]);
+  expect(on("2026-12-23")).toEqual([]);
+});
+
+test("those with a tag are in the same groups, a subtask on no day too", () => {
+  const file = [
+    ["今天 #春天", "2026-12-23"],
+    ["之後 #春天", "2026-12-30"],
+    ["別的", null],
+    ["種菜", null],
+    ["買土 #春天", null],
+    ["做完 #春天", null],
+    ["刪掉 #春天", null],
+  ].reduce<TasksFile>(
+    (tasks, [title, day], index) =>
+      addTask(
+        tasks,
+        {
+          id: title ?? "",
+          title: title ?? "",
+          day: day ?? null,
+          parent: title === "買土 #春天" ? "種菜" : null,
+        },
+        { at: new Date(2026, 11, 20, index), changeId: `add-${index}` },
+      ),
+    fileOf([]),
+  );
+  const at = new Date(2026, 11, 23, 9);
+  const done = changeTask(file, "做完 #春天", { status: "done" }, { at, changeId: "done" });
+  const now = changeTask(done, "刪掉 #春天", { deleted: true }, { at, changeId: "gone" });
+  const groups = groupTagged(now, "春天", "2026-12-23");
+  expect(Object.values(groups).map((tasks) => tasks.map(({ id }) => id))).toEqual([
+    ["今天 #春天"],
+    ["之後 #春天"],
+    ["買土 #春天"],
+    ["做完 #春天"],
+  ]);
 });

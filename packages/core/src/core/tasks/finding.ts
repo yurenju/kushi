@@ -1,5 +1,6 @@
 import type { Day } from "./days.ts";
 import { inGroups, statusSince } from "./grouping.ts";
+import { hasTag, type Tag } from "./tags.ts";
 import type { Task, TasksFile, TaskStatus } from "./task.ts";
 
 /** Which tasks to find: those that are as every part given says. */
@@ -7,6 +8,8 @@ export type TaskQuery = {
   readonly status: readonly TaskStatus[];
   /** Right under the task with this ID (子任務). */
   readonly parent?: string | undefined;
+  /** With this tag (標籤) in its title. */
+  readonly tag?: Tag | undefined;
   /** On this day or a later one. */
   readonly dayFrom?: Day | undefined;
   /** On this day or an earlier one. */
@@ -47,6 +50,7 @@ export const findTasks = (file: TasksFile, query: TaskQuery): readonly Task[] =>
     (task) =>
       query.status.includes(task.status) &&
       (query.parent === undefined || task.parent === query.parent) &&
+      (query.tag === undefined || hasTag(task, query.tag)) &&
       isOnDayOf(task, query) &&
       isFinishedIn(task, query),
   );

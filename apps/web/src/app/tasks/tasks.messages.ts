@@ -3,6 +3,19 @@ import { defineMessages } from "@kushi/core/lib/i18n/index.ts";
 /** The texts of tasks wherever they are listed: the task page, a daily note, a main note, quick add, and the tasks of a note's lines. */
 export const tasksMessages = defineMessages("tasks", {
   title: { about: "Heading of the task page, and of the tasks in a daily note", en: "Tasks" },
+  views: {
+    about: "aria-label of the two buttons beside that heading that choose how the tasks are shown",
+    en: "Show as",
+  },
+  listView: { about: "One of those buttons: the tasks in groups, by day", en: "List" },
+  weekView: { about: "One of those buttons: the days of a week, each with its tasks", en: "Week" },
+  weekRange: {
+    about: "Heading of the week shown. {from}, {to}: its first and last day, as “Dec 27”",
+    en: "{from} – {to}",
+  },
+  previousWeek: { about: "aria-label of the button ‹ beside that heading", en: "Previous week" },
+  thisWeek: { about: "Button that goes back to the week it is now", en: "This week" },
+  nextWeek: { about: "aria-label of the button › beside that heading", en: "Next week" },
   laterGroup: { about: "Heading on the task page of the tasks on a day after today", en: "Later" },
   undatedGroup: { about: "Heading on the task page of the tasks on no day", en: "No date" },
   finishedGroup: {

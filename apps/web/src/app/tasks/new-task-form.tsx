@@ -1,6 +1,7 @@
 import { type ReactNode, type RefObject, useId } from "react";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import { useComposition } from "../shell/composition.ts";
+import { useTagSuggestions } from "./tag-suggestions.tsx";
 import type { TaskDraft } from "./new-task.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
 import { TasksOffNotice, tasksOffReason } from "./tasks-off-notice.tsx";
@@ -25,6 +26,8 @@ const Choices = (props: {
  */
 export const NewTaskForm = (props: {
   readonly box: RefObject<HTMLInputElement | null>;
+  /** What the box says while it is empty, when it is more than its name. */
+  readonly hint?: string;
   readonly draft: TaskDraft;
   readonly onDraft: (draft: TaskDraft) => void;
   /** Adds the draft; false when it was not added. */
@@ -40,6 +43,7 @@ export const NewTaskForm = (props: {
   const store = useTaskStore();
   const { off } = useTasks();
   const { isInputMethodKey, compositionProps } = useComposition();
+  const tags = useTagSuggestions(box);
   const reasonId = useId();
   // Not said while the file is still being read: a task added then waits for it.
   const cannot = off !== undefined && tasksOffReason(off) !== undefined ? off : undefined;
@@ -69,19 +73,22 @@ export const NewTaskForm = (props: {
           className="new-task-box"
           aria-label={t(tasksMessages.addTask)}
           aria-describedby={cannot === undefined ? undefined : reasonId}
-          placeholder={t(tasksMessages.addTask)}
+          placeholder={props.hint ?? t(tasksMessages.addTask)}
           autoComplete="off"
           enterKeyHint="done"
           readOnly={cannot !== undefined}
           value={draft.title}
           onChange={(event) => onDraft({ ...draft, title: event.currentTarget.value })}
+          {...tags.boxProps}
           {...compositionProps}
           onKeyDown={(event) => {
+            if (tags.onKey(event)) return;
             if (event.key !== "Enter" || isInputMethodKey(event)) return;
             event.preventDefault();
             add();
           }}
         />
+        {tags.list}
       </div>
       {cannot === undefined ? (
         <Choices add={add} choose={choose}>

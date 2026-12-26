@@ -14,5 +14,9 @@
   "overdue": {
     "from": "{date}, overdue",
     "text": "{date} 過期"
+  },
+  "overdueThere": {
+    "from": "Overdue",
+    "text": "過期"
   }
 }

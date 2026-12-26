@@ -14,6 +14,7 @@ import {
   parentsOf,
   type ParseTasksError,
   statusSince,
+  tagsIn,
   type Task,
   type TaskEdit,
   type TasksFile,
@@ -36,7 +37,7 @@ import { type LinkingVault, type LinkPlan, type LinkProblem, planLink } from "./
 /** A task as it is now, without its changes. A plain object: it crosses the RPC boundary. */
 export type TaskSummary = Pick<
   Task,
-  "id" | "title" | "description" | "status" | "day" | "folder"
+  "id" | "title" | "tags" | "description" | "status" | "day" | "folder"
 > & {
   /** What its description is changed at (`descriptionVersion`). */
   readonly version: string;
@@ -77,6 +78,7 @@ export const summariesIn = (
     return {
       id: task.id,
       title: task.title,
+      tags: task.tags,
       description: task.description,
       status: task.status,
       day: task.day,
@@ -304,5 +306,8 @@ const ADDED = z.object({
 /** The task an `add_task` answered with, as kept for its idempotency key. */
 export const addedTaskOf = (stored: string): TaskSummary => {
   const added = ADDED.safeParse(JSON.parse(stored));
-  return added.success ? added.data : panic("A kept added task is broken.");
+  // Its tags are read from its title, as ever: those kept from before are without.
+  return added.success
+    ? { ...added.data, tags: tagsIn(added.data.title) }
+    : panic("A kept added task is broken.");
 };

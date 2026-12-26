@@ -1,0 +1,277 @@
+/* The tags (標籤) of a task after its title, and the lists they are chosen from
+   (TaskPage in docs/design-system.md). The date after a task line in a note is another thing (task-tags.ts). */
+.task-tags {
+  color: var(--ink-muted);
+  font: var(--ui-section);
+}
+
+.task-tag {
+  display: inline-block;
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  overflow: hidden;
+  /* allow-px: a line of ui-section, 18px, its border in it. */
+  padding: 0 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-full);
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The title takes what it needs, and the tags are on its line while there is room. */
+.task-row > .task-titled {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-inline-size: 0;
+
+  & > .task-title {
+    flex: 0 1 auto;
+    max-inline-size: calc(100% + 2 * var(--space-1));
+
+    /* All that is beside it opens the task, too. */
+    &::after {
+      position: absolute;
+      inset: calc(-1 * var(--task-row-padding)) calc(-1 * var(--space-1));
+      content: "";
+    }
+  }
+
+  & > .task-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+}
+
+/* A phone's row is one button: they go on after the last word. */
+.task-open > .task-titled > .task-tags > .task-tag {
+  margin-inline-start: var(--space-2);
+  /* allow-px: its bottom edge is its baseline: in the middle of the title's line. */
+  vertical-align: -4px;
+}
+
+/* Over what of the row opens the task. */
+button.task-tag {
+  position: relative;
+  /* Not cut off here but in its name: its hit area may be more than what is seen of it. */
+  overflow: visible;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--label);
+    color: var(--ink);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 0;
+  }
+
+  :where(:root[data-touch]) &::after {
+    position: absolute;
+    /* allow-px: from the tag's 18px, less its border, to what a finger needs. */
+    inset: calc((18px - 2px - var(--touch-target)) / 2) calc(var(--space-1) / -2);
+    content: "";
+  }
+}
+
+.task-tag-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 篩選標籤, at the end of the task page's name; the chosen tag in its place. */
+.tag-filter {
+  display: flex;
+  min-inline-size: 0;
+  margin-inline-start: auto;
+  border-radius: var(--radius-md);
+  color: var(--ink-muted);
+
+  & > button {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-2);
+    box-sizing: border-box;
+    min-block-size: var(--control-height);
+    padding: 0 var(--space-3);
+    border: none;
+    border-radius: inherit;
+    background: none;
+    font: var(--ui-body);
+    color: inherit;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    & svg {
+      flex: none;
+      inline-size: 14px;
+      block-size: 14px;
+    }
+
+    :where(:root[data-touch]) & {
+      min-block-size: var(--touch-target);
+      font: var(--ui-touch-small);
+    }
+  }
+
+  &:not([data-on]) > button:is(:hover, [aria-expanded="true"]) {
+    background: var(--label);
+    color: var(--ink);
+  }
+
+  &[data-on] {
+    border-radius: var(--radius-full);
+    background: var(--ink);
+    color: var(--paper);
+
+    & > .tag-filter-button {
+      flex: 0 1 auto;
+      min-inline-size: 0;
+      padding-inline-end: 0;
+    }
+
+    & > .tag-filter-clear {
+      padding-inline: var(--space-2);
+
+      & svg {
+        inline-size: 12px;
+        block-size: 12px;
+      }
+
+      :where(:root[data-touch]) & {
+        justify-content: center;
+        min-inline-size: var(--touch-target);
+      }
+    }
+  }
+
+  @media screen and (width < 720px) {
+    margin-inline-start: 0;
+  }
+}
+
+.tag-filter-name {
+  max-inline-size: 16em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu.tag-search-popover {
+  box-sizing: border-box;
+  inline-size: 216px;
+  color: var(--ink);
+}
+
+.tag-search-box {
+  box-sizing: border-box;
+  inline-size: 100%;
+  margin-block-end: var(--space-1);
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  border: none;
+  border-block-end: 1px solid var(--line);
+  outline: none;
+  background: none;
+  font: var(--ui-touch-small);
+  color: var(--ink);
+  caret-color: var(--caret);
+
+  &::placeholder {
+    color: var(--ink-meta);
+    opacity: 1;
+  }
+
+  /* compact-width: in the sheet, as its other boxes, which Safari does not zoom in on. */
+  @media screen and (width < 720px) {
+    min-block-size: var(--touch-target);
+    font: var(--ui-touch);
+  }
+}
+
+@media screen and (width < 720px) {
+  .tag-search {
+    padding: 0 var(--space-1) var(--space-2);
+    font: var(--ui-touch);
+  }
+}
+
+.tag-suggestions {
+  /* allow-px: between the list and what is typed. */
+  --gap: 4px;
+
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  inline-size: max-content;
+  min-inline-size: 12em;
+  max-inline-size: min(24em, calc(100vw - 2 * var(--gap)));
+  margin: 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-popover);
+  color: var(--ink);
+  font: var(--ui-body);
+  user-select: none;
+}
+
+.tag-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-item);
+  cursor: default;
+
+  &[aria-selected="true"] {
+    background: var(--label-raised);
+  }
+
+  :where(:root[data-touch]) & {
+    box-sizing: border-box;
+    min-block-size: var(--touch-target);
+  }
+}
+
+.tag-option-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-option-count {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--ink-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.tag-list-more {
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  color: var(--ink-muted);
+}

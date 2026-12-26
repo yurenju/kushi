@@ -4,12 +4,13 @@ import {
   type MainNotes,
   type Task,
   type TasksFile,
+  taskName,
 } from "@kushi/core/core/tasks/index.ts";
 import { nfc, type NotePath } from "@kushi/core/core/vault/index.ts";
 import { useVaultListing, type VaultListing } from "../vault/vault-listing.ts";
 import { type TaskStore, useTaskStore } from "./task-store.ts";
 
-/** What the tree shows of the task a folder is linked to (連結目錄), and its main note (主筆記), if there is one. */
+/** What the tree shows of the task a folder is linked to (連結目錄), called by its name, and its main note (主筆記), if there is one. */
 export type LinkedTask = Pick<Task, "id" | "title" | "status"> & {
   readonly mainNote: NotePath | undefined;
 };
@@ -61,9 +62,14 @@ export const createLinkedTasks = (options: {
           linked
             .linkedTo(folder)
             .slice(0, 1)
-            .map(({ id, title, status }) => [
+            .map((task) => [
               nfc(folder),
-              { id, title, status, mainNote: notes.of(folder) },
+              {
+                id: task.id,
+                title: taskName(task),
+                status: task.status,
+                mainNote: notes.of(folder),
+              },
             ]),
         ),
       );

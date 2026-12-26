@@ -27,7 +27,7 @@ const change = fc
     unknownFields(...setFields),
     fc.record(
       {
-        title: fc.string(),
+        title: fc.oneof(fc.string(), fc.constantFrom("訂旅館 #2026-12", "#旅行 #593")),
         description: fc.constantFrom("", "兩個晚上\n- 先問朋友", " \r\n"),
         status,
         day,
@@ -51,7 +51,7 @@ const change = fc
 
 const task = fc
   .tuple(
-    unknownFields("id", "changes", ...setFields),
+    unknownFields("id", "changes", "tags", ...setFields),
     fc.array(change, { minLength: 1, maxLength: 4 }),
   )
   .map(([more, changes]) => ({
@@ -85,6 +85,7 @@ export const comparable = (text: string): unknown => {
     tasks: asList(tasks).map((one) => {
       const {
         title: _t,
+        tags: _g,
         description: _n,
         status: _s,
         day: _d,

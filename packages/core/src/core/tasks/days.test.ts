@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   dayAway,
+  daysOfWeek,
   dayToSay,
   isDay,
   isYearAway,
@@ -8,6 +9,7 @@ import {
   momentOfDay,
   nextMidnight,
   quickDays,
+  weekStart,
 } from "./days.ts";
 
 test("a day is a date in the calendar", () => {
@@ -110,4 +112,26 @@ test.each([
   ["0000-01-01", -1, undefined],
 ])("from %s, %i days away is %s", (day, count, expected) => {
   expect(dayAway(day, count)).toBe(expected);
+});
+
+test.each([
+  ["2026-12-27", "2026-12-27"],
+  ["2026-12-26", "2026-12-20"],
+  ["2027-01-01", "2026-12-27"],
+  ["0000-01-01", "0000-01-01"],
+])("the week of %s begins on the Sunday %s", (day, sunday) => {
+  expect(weekStart(day)).toBe(sunday);
+});
+
+test("a week is seven days, over a month's end too, and the last one those there are", () => {
+  expect(daysOfWeek("2026-12-27")).toEqual([
+    "2026-12-27",
+    "2026-12-28",
+    "2026-12-29",
+    "2026-12-30",
+    "2026-12-31",
+    "2027-01-01",
+    "2027-01-02",
+  ]);
+  expect(daysOfWeek("9999-12-26").at(-1)).toBe("9999-12-31");
 });

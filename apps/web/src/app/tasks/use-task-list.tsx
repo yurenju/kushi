@@ -9,6 +9,8 @@ import {
 } from "@kushi/core/core/tasks/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { useNotices } from "../notice/notices.ts";
+import { useOpening } from "../panes/panes.tsx";
+import { taggedTasksAt } from "../panes/task-page-item.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { deleteTask } from "./delete-task.ts";
 import { EditTaskSheet } from "./edit-task-sheet.tsx";
@@ -50,6 +52,7 @@ export const useTaskList = (
   const store = useTaskStore();
   const tasks = useTasks();
   const notices = useNotices();
+  const opening = useOpening();
   // Leaving does not wait for the autosave.
   useEffect(() => {
     void store.read();
@@ -101,6 +104,10 @@ export const useTaskList = (
     // Not kept, what is typed in an open row would go with the page.
     if (editing.keepTyped()) openMainNote(mainNote, beside);
   };
+  const onTag: TaskListProps["onTag"] = (tag, beside) => {
+    if (beside) opening.openBeside(taggedTasksAt(tag));
+    else if (editing.keepTyped()) opening.open(taggedTasksAt(tag));
+  };
   const folders = { stateOf, onOpen, onLink, onUnlink };
   const rows: Omit<TaskListProps, "onGoTo"> = {
     place,
@@ -108,6 +115,7 @@ export const useTaskList = (
     editing: { ...editing, start },
     onDelete,
     onMove,
+    onTag,
     folders,
     subtasks,
     inPlace,

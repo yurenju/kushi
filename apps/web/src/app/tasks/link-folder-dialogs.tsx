@@ -4,6 +4,7 @@ import {
   linkedTasksIn,
   mainNoteName,
   type Task,
+  taskName,
 } from "@kushi/core/core/tasks/index.ts";
 import { folderAtPlace } from "@kushi/core/core/settings/index.ts";
 import {
@@ -133,7 +134,7 @@ const NewFolderDialog = (props: {
   readonly onMake: (folder: NotePath) => void;
   readonly onEnd: () => void;
 }) => {
-  const { title } = props.task;
+  const title = taskName(props.task);
   const phone = usePhoneLayout();
   const box = useRef<HTMLInputElement>(null);
   const content = useRef<HTMLFormElement>(null);
@@ -289,7 +290,7 @@ const FolderDialog = (props: {
     <PathDialog
       open
       kind="folder"
-      title={t(taskFoldersMessages.whichFolder, { title: task.title })}
+      title={t(taskFoldersMessages.whichFolder, { title: taskName(task) })}
       choices={(folders ?? []).map((path) => {
         // Two devices may have linked it to two tasks: it is the first one's (ADR 0023).
         const [first] = linked.linkedTo(path);
@@ -302,7 +303,7 @@ const FolderDialog = (props: {
             ? {}
             : {
                 note: t(taskFoldersMessages.alreadyLinked),
-                problem: t(taskFoldersMessages.linkedTo, { title: other.title }),
+                problem: t(taskFoldersMessages.linkedTo, { title: taskName(other) }),
               }),
         };
       })}

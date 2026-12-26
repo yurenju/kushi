@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { Task } from "@kushi/core/core/tasks/index.ts";
+import { type Task, taskName } from "@kushi/core/core/tasks/index.ts";
 import {
   type NotePath,
   splitExtension,
@@ -44,8 +44,9 @@ type Uses = {
 const moreOf = (message: Message<"count">, count: number): string | undefined =>
   count > 0 ? t(message, { count }) : undefined;
 
-const taskLine = ({ title, status }: Task): string => {
-  switch (status) {
+const taskLine = (task: Task): string => {
+  const title = taskName(task);
+  switch (task.status) {
     case "open":
       return title;
     case "done":
@@ -53,7 +54,7 @@ const taskLine = ({ title, status }: Task): string => {
     case "cancelled":
       return t(deletingMessages.cancelledTask, { title });
     default:
-      return unreachable(status);
+      return unreachable(task.status);
   }
 };
 

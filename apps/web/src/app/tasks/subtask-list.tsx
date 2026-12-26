@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import type { Task } from "@kushi/core/core/tasks/index.ts";
+import { type Task, taskName } from "@kushi/core/core/tasks/index.ts";
 import { ChevronRightIcon } from "../icons.tsx";
 import { AddRow } from "./add-row.tsx";
 import { FinishedDay } from "./finished-tasks.tsx";
@@ -42,7 +42,8 @@ export const SubtaskList = (
     readonly onEscape?: () => void;
   },
 ) => {
-  const { onEscape, listDay: _day, ...rest } = props;
+  // Whatever day or tag the list around it is of, these are of any.
+  const { onEscape, listDay: _day, tag: _tag, ...rest } = props;
   const { task, editing, within } = props;
   const shown: SubtasksOf = {
     ...rest,
@@ -100,7 +101,7 @@ const Subtasks = (props: SubtasksOf) => {
   const rows = rowsUnder(task, shown);
   if (rows.length === 0) return null;
   return (
-    <ul aria-label={t(tasksMessages.subtasksOf, { title: task.title })}>
+    <ul aria-label={t(tasksMessages.subtasksOf, { title: taskName(task) })}>
       {rows.map((one) => (
         <SubtaskRow key={one.id} {...shown} task={one} />
       ))}
@@ -151,7 +152,7 @@ const FinishedSubtasks = (props: SubtasksOf) => {
         {t(tasksMessages.finishedSubtasks, { count: rows.length })}
       </button>
       {open && (
-        <ul id={listId} aria-label={t(tasksMessages.finishedSubtasksOf, { title: task.title })}>
+        <ul id={listId} aria-label={t(tasksMessages.finishedSubtasksOf, { title: taskName(task) })}>
           {rows.map((one) => (
             <SubtaskRow
               key={one.id}

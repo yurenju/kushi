@@ -906,3 +906,47 @@ p.breadcrumb,
   font: var(--ui-section);
   color: var(--ink-meta);
 }
+
+/* Two buttons joined in one outline, the one shown pressed: 全部／只看問題, 清單／一週. */
+.joined-buttons {
+  display: flex;
+  flex: none;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+
+  & button {
+    min-block-size: var(--control-height);
+    padding-inline: var(--space-3);
+    border: none;
+    background: transparent;
+    font: var(--ui-body);
+    white-space: nowrap;
+    color: var(--ink-muted);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--ink);
+    }
+
+    &[aria-pressed="true"] {
+      background: var(--label);
+      color: var(--ink);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: -2px;
+    }
+
+    :where(:root[data-touch]) & {
+      min-block-size: var(--touch-target);
+      padding-inline: var(--space-4);
+      font: var(--ui-touch);
+    }
+  }
+
+  & button + button {
+    border-inline-start: 1px solid var(--line-strong);
+  }
+}

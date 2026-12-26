@@ -1,5 +1,5 @@
 import type { MouseEvent } from "react";
-import { ABOVE_SEPARATOR, type Task } from "@kushi/core/core/tasks/index.ts";
+import { ABOVE_SEPARATOR, type Task, taskName } from "@kushi/core/core/tasks/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { tasksMessages } from "./tasks.messages.ts";
 
@@ -12,7 +12,7 @@ export const TaskParents = (props: {
   readonly above: readonly Task[];
   readonly onGoTo: (event: MouseEvent) => void;
 }) => {
-  const names = props.above.map(({ title }) => title);
+  const names = props.above.map(taskName);
   const path = names.join(ABOVE_SEPARATOR);
   const parts = [names[0], names.slice(1, -1).join(ABOVE_SEPARATOR), names.slice(1).at(-1)];
   return (

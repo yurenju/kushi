@@ -3,6 +3,7 @@ import type { Day } from "@kushi/core/core/tasks/index.ts";
 import { CalendarIcon, PlusIcon } from "../icons.tsx";
 import { useComposition } from "../shell/composition.ts";
 import { DayButton } from "./day-choice.tsx";
+import { useTagSuggestions } from "./tag-suggestions.tsx";
 import type { TaskDraft } from "./new-task.tsx";
 import { dayLabel } from "../days/day-text.ts";
 import { t } from "../../lib/i18n/index.ts";
@@ -15,6 +16,8 @@ import { tasksMessages } from "./tasks.messages.ts";
  */
 export const TaskInput = (props: {
   readonly today: Day;
+  /** What it says while it is empty. */
+  readonly hint: string;
   readonly draft: TaskDraft;
   readonly onDraft: (draft: TaskDraft) => void;
   /** Adds the draft and empties it; when it cannot be added, what is typed stays. */
@@ -26,7 +29,9 @@ export const TaskInput = (props: {
   const { title, day } = draft;
   const input = useRef<HTMLInputElement>(null);
   const { isInputMethodKey, compositionProps } = useComposition();
+  const tags = useTagSuggestions(input);
   const onKeyDown = (event: KeyboardEvent) => {
+    if (tags.onKey(event)) return;
     if (event.key !== "Enter" || isInputMethodKey(event)) return;
     event.preventDefault();
     props.onAdd();
@@ -42,14 +47,16 @@ export const TaskInput = (props: {
         ref={input}
         type="text"
         aria-label={t(tasksMessages.addTask)}
-        placeholder={t(tasksMessages.addTask)}
+        placeholder={props.hint}
         autoComplete="off"
         enterKeyHint="done"
         value={title}
         onChange={(event) => onDraft({ ...draft, title: event.target.value })}
+        {...tags.boxProps}
         {...compositionProps}
         onKeyDown={onKeyDown}
       />
+      {tags.list}
       <DayButton
         className="task-input-date"
         label={day === null ? dayText : t(tasksMessages.draftDate, { day: dayText })}

@@ -103,14 +103,14 @@ export const taskPageAt = (id: string | undefined): PaneItem => ({
   ...(id === undefined ? {} : { params: { open: id } }),
 });
 
-/** The files open in the panes not in use, hidden ones too. */
+/** The files open in the panes not in use, hidden ones too, but for the one the pane in use has as well. */
 export const useOpenBeside = (): ReadonlySet<NotePath> => {
   const { layout } = usePaneLayout();
   return useMemo(() => {
-    const used = inUse(layout);
-    return new Set(
-      panesOf(layout).flatMap((pane) => (pane === used ? [] : (fileOf(shownIn(pane)) ?? []))),
-    );
+    const beside = new Set(filesIn(layout));
+    const current = currentFile(layout);
+    if (current !== undefined) beside.delete(current);
+    return beside;
   }, [layout]);
 };
 

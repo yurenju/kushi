@@ -345,6 +345,9 @@ test("the note opened in one more pane has what is typed and not written yet", a
   await userEvent.keyboard("沒存的");
   await clickBeside(treeRow("甲"));
   await expect.poll(shown).toEqual(["甲", "「甲」", "乙"]);
+  // The sidebar has it as the one open now, not as one beside it too.
+  expect(treeRow("甲").element()).toHaveAttribute("aria-current", "page");
+  expect(treeRow("甲").element()).not.toHaveAttribute("data-open-beside");
   await expect.poll(() => linesIn(1)).toEqual(["字沒存的"]);
 });
 

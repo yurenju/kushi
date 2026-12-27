@@ -222,8 +222,12 @@ test.runIf(inChromium)("a word half composed goes along as the window crosses 72
   await typeBoth("", "月底");
   await compose("前");
   await showOnComputer();
+  // Until the page is another, what is composed next would take the place of this in the old one.
+  await expect.element(page.getByRole("button", { name: /^訂旅館/ })).toBeVisible();
+  await expect.element(description()).toHaveFocus();
   await expect.poll(text).toBe("月底前");
   await compose("繳");
   await showOnPhone();
+  await expect.element(page.getByRole("button", { name: /^訂旅館/ })).not.toBeInTheDocument();
   await expect.poll(text).toBe("月底前繳");
 });

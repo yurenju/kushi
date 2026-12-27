@@ -45,6 +45,16 @@ describe("findProblems", () => {
     expect(findProblems(dist)).toEqual(["index.html does not link manifest.webmanifest"]);
   });
 
+  test("reports CSS in more than one file, whose order is not that of `pnpm dev`", () => {
+    const dist = installableDist();
+    dist.set("assets/styles-abc.css", ".text-field{}");
+    expect(findProblems(dist)).toEqual([]);
+    dist.set("assets/task-page-abc.css", ".edit-task-title{}");
+    expect(findProblems(dist)).toEqual([
+      "the CSS is in 2 files, not one (assets/styles-abc.css, assets/task-page-abc.css): their rules can come in another order than in `pnpm dev`",
+    ]);
+  });
+
   test("reports a missing version.json, which the app reads to tell whether it is out of date", () => {
     const dist = installableDist();
     dist.delete("version.json");

@@ -493,6 +493,8 @@
 .task-row[data-expanded] {
   flex-wrap: wrap;
   row-gap: 0;
+  /* Its shadow is over the ground of the next row, pointed at. */
+  position: relative;
   border-radius: var(--radius-lg);
   background: var(--paper-raised);
   /* Not a border, which would move what is in the row. */
@@ -751,6 +753,7 @@
 /* The phone layout: rows from edge to edge, the day under the title, and all
    of that opens the task's own page. */
 @media screen and (width < 720px) {
+  /* --row-start and --row-end are the space before and after a row, wherever rows are. */
   .task-page {
     /* allow-px: what the 48px of a row's box have beside the 18px that are drawn. */
     --row-start: calc(var(--page-margin) - 15px);

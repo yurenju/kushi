@@ -41,6 +41,11 @@
     flex-wrap: wrap;
     gap: var(--space-1) var(--space-2);
     min-inline-size: 0;
+
+    /* What a finger can press of a tag is over and under it, and not over that of the next line. */
+    :where(:root[data-touch]) & {
+      row-gap: calc(var(--touch-target) - 1lh);
+    }
   }
 }
 

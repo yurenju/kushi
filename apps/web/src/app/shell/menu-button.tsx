@@ -25,7 +25,7 @@ export type ActionItem = MenuListItem & { readonly run?: () => void };
 /** The commands in the danger colour, as deleting is in every menu. */
 const DANGEROUS: ReadonlySet<CommandName> = new Set<CommandName>(["deleteNote"]);
 
-/** The icons of the commands that are in a Bottom Sheet. */
+/** The icons of the commands in the menus a phone has; a canvas (白板) is not added to there. */
 const ICONS: Partial<Record<CommandName, ComponentType>> = {
   splitRight: SplitIcon,
   renameNote: RenameIcon,

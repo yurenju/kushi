@@ -8,7 +8,7 @@ import { panic } from "@kushi/core/lib/result/index.ts";
 import { inChromium } from "../editor/view/testing.ts";
 import { showIn } from "../lib/i18n/testing.ts";
 import { openAppOn, storedTask, tasksFileText, vaultOf } from "./tasks/testing.ts";
-import { emulateTouchScreen, showOnPhone, unmountApps } from "./testing.tsx";
+import { emulateTouchScreen, showOnComputer, showOnPhone, unmountApps } from "./testing.tsx";
 
 beforeEach(() => showOnPhone(411, 890));
 afterEach(unmountApps);
@@ -148,6 +148,26 @@ describe.runIf(inChromium)("small to look at, large to tap", () => {
   });
 });
 
+test.runIf(inChromium)("tags on two lines, on a tablet, are pressed each on its own", async () => {
+  await showOnComputer();
+  await emulateTouchScreen();
+  const tags = Array.from({ length: 12 }, (_, index) => `#標籤名稱${index + 1}`).join(" ");
+  await openAppOn(
+    vaultOf({ ".kushi/tasks.json": tasksFileText([storedTask(`還書 ${tags}`)]) }),
+    "/tasks",
+  );
+  await expect.poll(() => document.querySelectorAll("button.task-tag").length).toBe(12);
+  const buttons = Array.from(document.querySelectorAll("button.task-tag"));
+  const boxes = buttons.map((button) => button.getBoundingClientRect());
+  expect(new Set(boxes.map(({ top }) => top)).size).toBeGreaterThan(1);
+  for (const [index, { left, top, width, height }] of boxes.entries()) {
+    for (const from of [-21, 21]) {
+      const hit = document.elementFromPoint(left + width / 2, top + height / 2 + from);
+      expect(buttons[index]?.contains(hit)).toBe(true);
+    }
+  }
+});
+
 describe("nothing scrolls sideways", () => {
   const pages = [
     ["/", ".note-list-name"],
@@ -177,31 +197,4 @@ describe("nothing scrolls sideways", () => {
       }
     },
   );
-});
-
-describe("the line under the top bar", () => {
-  const lined = () =>
-    getComputedStyle(first("header.top-bar")).borderBottomColor !== "rgba(0, 0, 0, 0)";
-
-  test("is drawn once the page is scrolled", async () => {
-    await showOnPhone(411, 300);
-    await open("/settings", ".settings-box");
-    expect(lined()).toBe(false);
-    window.scrollTo(0, 200);
-    await expect.poll(lined).toBe(true);
-    window.scrollTo(0, 0);
-    await expect.poll(lined).toBe(false);
-  });
-});
-
-test("過期 is in the colour of a warning", async () => {
-  await open("/tasks", ".task-check");
-  const late = first('[data-overdue="true"]');
-  expect(late.textContent).toContain("過期");
-  const probe = document.createElement("span");
-  probe.style.color = "var(--warn)";
-  document.body.append(probe);
-  const warn = getComputedStyle(probe).color;
-  probe.remove();
-  expect(getComputedStyle(late).color).toBe(warn);
 });

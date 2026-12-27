@@ -3,7 +3,13 @@ import { cdp, page, userEvent } from "vitest/browser";
 import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { inChromium, mouse, withClipboard } from "../editor/view/testing.ts";
-import { asksToConfirmLeaving, comeBack, unmountApps } from "./testing.tsx";
+import {
+  asksToConfirmLeaving,
+  comeBack,
+  emulateTouchScreen,
+  touchTap,
+  unmountApps,
+} from "./testing.tsx";
 import {
   changesOf,
   openAppOn,
@@ -449,6 +455,19 @@ describe("with other devices", () => {
     await open("繳電話費");
     expect(text()).toBe("別處寫的");
   });
+});
+
+test.runIf(inChromium)("a finger reaches a box in it from all around the box", async () => {
+  await emulateTouchScreen();
+  await openTasks(plan());
+  await open("訂旅館");
+  const line = description().element().querySelectorAll(".kushi-line")[2] ?? panic("no line");
+  const { left, top } = line.getBoundingClientRect();
+  const textStart = left + parseFloat(getComputedStyle(line).paddingLeft);
+  await touchTap({ x: textStart - 2, y: top + 2 });
+  await expect.poll(() => lines()[2]).toBe("- [x] 要能免費取消");
+  await touchTap({ x: textStart - 40, y: top + 12 });
+  await expect.poll(() => lines()[2]).toBe("- [ ] 要能免費取消");
 });
 
 describe("while tasks cannot be changed", () => {

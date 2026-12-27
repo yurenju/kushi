@@ -15,10 +15,12 @@ import { canvasSnapshot, rectInClient, settled, toClient } from "./canvas/snapsh
 import {
   addressOf,
   comeBack,
+  emulateTouchScreen,
   openCommandPalette,
   paletteRows,
   runInPalette,
   showOnPhone,
+  touchTap,
   unmountApps,
 } from "./testing.tsx";
 
@@ -785,6 +787,16 @@ describe("a box in a text card", () => {
     expect(document.querySelector('[data-card="甲"] .kushi-task-tag')).toBeNull();
     await openCommandPalette();
     expect(paletteRows().join(" ")).not.toContain("任務行");
+  });
+
+  test.runIf(inChromium)("while writing a finger reaches it from all around the box", async () => {
+    await emulateTouchScreen();
+    await open(board(TODO));
+    await write("甲");
+    const { x, y } = boxOf(1);
+    await touchTap({ x: x - 25, y: y - 10 });
+    await expect.poll(() => editor().text()).toBe("要做的\n- [x] 買票\n- [x] 訂位");
+    expect(document.activeElement).toBe(editor().element);
   });
 
   test("in a note's card it does nothing", async () => {

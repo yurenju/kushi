@@ -748,6 +748,24 @@ export const calloutToggledAt = (
   return lineElementsOf(root).indexOf(title);
 };
 
+/**
+ * The task mark whose box a press on `target` is on: the mark's own box, or
+ * on a touch screen the room around it, which the space after the mark draws
+ * over it (see editor.css). Null when it is on no box.
+ */
+export const taskMarkAt = (target: EventTarget | null): Element | null => {
+  if (!(target instanceof Element)) return null;
+  const mark = target.closest(`.${TASK_MARK_CLASS}`);
+  if (mark !== null) return mark;
+  const before = target.classList.contains(HANGING_SPACE_CLASS)
+    ? target.previousElementSibling
+    : null;
+  return before?.classList.contains(TASK_MARK_CLASS) === true &&
+    getComputedStyle(target, "::before").content !== "none"
+    ? before
+    : null;
+};
+
 /** An empty code block element: a scroller for its lines and the copy button. */
 const createCodeBlock = (): HTMLElement => {
   const block = document.createElement("div");

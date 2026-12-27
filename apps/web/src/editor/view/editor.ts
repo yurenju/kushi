@@ -85,6 +85,7 @@ import {
   showFolds,
   showInlineSource,
   showLineMarks,
+  taskMarkAt,
 } from "./render.ts";
 import { showTaskTags, tagOfLine, type TaskTag, TASK_TAG_CLASS } from "./task-tags.ts";
 
@@ -413,35 +414,33 @@ export const mountEditor = (
     foldedOnto = { line: title, column: lineText(state.note, title).length };
     state = setSelection(state, { anchor: foldedOnto, focus: foldedOnto });
     if (document.activeElement === element) showSelection();
-    else {
-      // Writing the DOM selection would take the focus; coming back, the
-      // editor shows the model's.
-      document.getSelection()?.removeAllRanges();
-      if (selectionSourceShown) showSource();
-    }
+    else showSelectionUnfocused();
     setFolds(next);
     caret.update();
     checkAfterInput([]);
   };
 
   /**
-   * Folds or unfolds the callout with its title on line `title`, for a press
-   * that was taken over. During a composition the browser would have ended it
-   * with that press, so losing the focus for a moment does, first.
+   * Does what a press on line `index` is for, when that press was taken over:
+   * `act`, given where the line is by then. During a composition the browser
+   * would have ended it with that press, so losing the focus for a moment
+   * does, first.
    */
-  const pressCallout = async (title: number) => {
+  const pressLine = async (index: number, act: (line: number) => void) => {
     if (composition === undefined) {
-      toggleCallout(title);
+      act(index);
       return;
     }
-    const line = lineElementsOf(element)[title];
+    const line = lineElementsOf(element)[index];
     element.blur();
     await settled();
     if (destroyed || line === undefined) return;
     element.focus({ preventScroll: true });
     const now = lineElementsOf(element).indexOf(line);
-    if (now !== -1) toggleCallout(now);
+    if (now !== -1) act(now);
   };
+  /** Folds or unfolds the callout with its title on line `title`. */
+  const pressCallout = (title: number) => pressLine(title, toggleCallout);
 
   /** Redraws the source that shows depending on where the selection is. */
   const showSource = () => {
@@ -517,6 +516,17 @@ export const mountEditor = (
   };
 
   /**
+   * The selection without the focus, which writing the DOM selection would
+   * take, and a phone's keyboard would come with it. Coming back, the editor
+   * shows the model's.
+   */
+  const showSelectionUnfocused = () => {
+    if (readDomSelection(element) !== undefined) document.getSelection()?.removeAllRanges();
+    if (selectionSourceShown) showSource();
+    caret.update();
+  };
+
+  /**
    * Draws the lines `change` touched and the images they embed, shows the
    * selection with `show`, then runs the dev check on the lines drawn.
    * Every edit is drawn through here, so none goes unchecked. `redraw` are
@@ -570,8 +580,12 @@ export const mountEditor = (
     return held.length === 0 ? edit : withTaskLinesSet(before, edit, held);
   };
 
-  /** Draws what was just recorded, then lets the other views and who listens know. */
-  const applyNow = (intent: EditIntent, range: Selection | undefined) => {
+  /**
+   * Draws what was just recorded, then lets the other views and who listens
+   * know. The editor takes the focus, unless `byTap`: a finger's tap on a box
+   * leaves it where it is.
+   */
+  const applyNow = (intent: EditIntent, range: Selection | undefined, byTap: boolean) => {
     if (readOnly || destroyed) return;
     const target = range === undefined ? syncedState() : setSelection(state, range);
     if (deletesUnseen(intent, target.selection, range !== undefined)) {
@@ -583,17 +597,20 @@ export const mountEditor = (
     const edit = askedFirst(target, applyEditIntent(target, intent));
     const changed = shared.record(target, edit, editKindOf(intent), performance.now());
     state = edit.state;
-    drawChange(edit.change, () => showSelection(changed && typesText(intent)));
+    const unfocused = byTap && document.activeElement !== element;
+    drawChange(edit.change, () =>
+      unfocused ? showSelectionUnfocused() : showSelection(changed && typesText(intent)),
+    );
     // A task's box is pressed wherever the caret is.
     if (intent._tag !== "ToggleTask") caret.follow();
     shared.tell();
   };
 
-  const applyAndRender = (intent: EditIntent, range: Selection | undefined) => {
+  const applyAndRender = (intent: EditIntent, range: Selection | undefined, byTap = false) => {
     const asked = state.note;
     shared.whenFree(() => {
       if (state.note === asked) {
-        applyNow(intent, range);
+        applyNow(intent, range, byTap);
         return;
       }
       // It waited for a composition in another view: where it was meant to be is by now somewhere else.
@@ -604,8 +621,21 @@ export const mountEditor = (
           ? { ...intent, line: now(caretAt(intent.line, 0)).focus.line }
           : intent,
         range && now(range),
+        byTap,
       );
     });
+  };
+
+  /** Checks or unchecks the task on `line`; the caret stays where it is. */
+  const toggleTask = (line: number, byTap = false) =>
+    applyAndRender({ _tag: "ToggleTask", line }, state.selection, byTap);
+
+  /** The line of the task whose box `target` is on, unless its source shows instead. */
+  const tappedBoxAt = (target: EventTarget | null): number | undefined => {
+    const mark = taskMarkAt(target);
+    if (mark === null || getComputedStyle(mark).visibility !== "hidden") return undefined;
+    const line = lineElementsOf(element).findIndex((candidate) => candidate.contains(mark));
+    return line === -1 || taskBoxOf(state.note, line) === undefined ? undefined : line;
   };
 
   /** Draws a change made elsewhere: in another view of the text, or outside them all. */
@@ -992,10 +1022,10 @@ export const mountEditor = (
       checkAfterInput([]);
       tellLineLeft();
     },
-    onMarkerPress: (position, extend) => {
-      // A task's box only checks or unchecks it: the caret and the focus stay where they are.
+    onMarkerPress: (position, extend, byFinger) => {
+      // A task's box only checks or unchecks it: the caret stays where it is.
       if (taskBoxOf(state.note, position.line) !== undefined) {
-        applyAndRender({ _tag: "ToggleTask", line: position.line }, state.selection);
+        toggleTask(position.line, byFinger);
         return;
       }
       const { anchor } = syncedState().selection;
@@ -1058,6 +1088,8 @@ export const mountEditor = (
   const detachTapping = attachTapping(element, (target) => {
     const open = onOpenLink === undefined ? undefined : linkTap(element, target, onOpenLink);
     if (open !== undefined) return open;
+    const box = tappedBoxAt(target);
+    if (box !== undefined) return () => void pressLine(box, (line) => toggleTask(line, true));
     const title = calloutToggledAt(element, target);
     return title === undefined ? undefined : () => void pressCallout(title);
   });

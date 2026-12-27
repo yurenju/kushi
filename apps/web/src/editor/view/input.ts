@@ -7,6 +7,7 @@ import {
   withoutHiddenEnds,
 } from "./dom-position.ts";
 import { isShortcut, platform } from "./keyboard.ts";
+import { taskMarkAt } from "./render.ts";
 import { TASK_TAG_CLASS } from "./task-tags.ts";
 
 /**
@@ -77,10 +78,10 @@ export type InputHandlers = {
   /**
    * The pointer pressed the marker drawn for hidden hanging text, such as a
    * heading's level marker or a task's box; `position` is the end of that
-   * text. With
-   * `extend` (Shift held) the selection's focus moves there.
+   * text. With `extend` (Shift held) the selection's focus moves there.
+   * `byFinger` when it was a finger's tap, which should bring no keyboard.
    */
-  readonly onMarkerPress: (position: Position, extend: boolean) => void;
+  readonly onMarkerPress: (position: Position, extend: boolean, byFinger: boolean) => void;
   /**
    * While the mouse drags a selection, the pointer went past the outer edge
    * of hanging text on the row it hangs on. The browser only finds the start
@@ -204,7 +205,7 @@ const rowMoveOf = (event: KeyboardEvent): RowMove | undefined =>
  * press on the marker drawn in its place (generated content of the element).
  */
 const pressedMarker = (event: MouseEvent): Element | undefined => {
-  const target = event.target;
+  const target = taskMarkAt(event.target) ?? event.target;
   return target instanceof Element &&
     target.hasAttribute(HANGING_ATTRIBUTE) &&
     getComputedStyle(target).visibility === "hidden"
@@ -227,13 +228,16 @@ const hangingStartPast = (root: HTMLElement, x: number, y: number): Position | u
   const line = element?.closest(`.${LINE_CLASS}`) ?? null;
   if (line === null) return undefined;
   let nearest: { element: Element; box: DOMRect } | undefined;
+  // Where the row they all hang on ends: the space after a task's mark can be taller (see editor.css).
+  let rowEnd = Infinity;
   for (const hanging of line.querySelectorAll(`[${HANGING_ATTRIBUTE}]`)) {
     const box = hanging.getBoundingClientRect();
+    rowEnd = Math.min(rowEnd, box.bottom);
     if (x < box.left && (nearest === undefined || box.left < nearest.box.left)) {
       nearest = { element: hanging, box };
     }
   }
-  if (nearest === undefined || y >= nearest.box.bottom) return undefined;
+  if (nearest === undefined || y >= rowEnd) return undefined;
   return positionFromDom(root, nearest.element, 0);
 };
 
@@ -341,6 +345,12 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
     }
   };
 
+  /** Whether what was pressed last was so with a finger: the browser makes a mousedown of a tap. */
+  let byFinger = false;
+  const onPointerDown = (event: PointerEvent) => {
+    byFinger = event.pointerType === "touch";
+  };
+
   const onMouseDown = (event: MouseEvent) => {
     vertical = undefined;
     if (composing || event.button !== 0) return;
@@ -358,7 +368,7 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
     const position = positionFromDom(root, marker, marker.childNodes.length);
     if (position === undefined) return;
     event.preventDefault();
-    handlers.onMarkerPress(position, event.shiftKey);
+    handlers.onMarkerPress(position, event.shiftKey, byFinger);
   };
 
   // Copy and cut write the raw Markdown, symbols included, as plain text only.
@@ -383,6 +393,7 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
 
   root.addEventListener("beforeinput", onBeforeInput);
   root.addEventListener("keydown", onKeyDown);
+  root.addEventListener("pointerdown", onPointerDown);
   root.addEventListener("mousedown", onMouseDown);
   root.addEventListener("compositionstart", onCompositionStart);
   root.addEventListener("input", onInput);
@@ -398,6 +409,7 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
   return () => {
     root.removeEventListener("beforeinput", onBeforeInput);
     root.removeEventListener("keydown", onKeyDown);
+    root.removeEventListener("pointerdown", onPointerDown);
     root.removeEventListener("mousedown", onMouseDown);
     root.removeEventListener("compositionstart", onCompositionStart);
     root.removeEventListener("input", onInput);

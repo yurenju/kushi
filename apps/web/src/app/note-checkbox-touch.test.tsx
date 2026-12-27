@@ -75,6 +75,23 @@ describe.runIf(inChromium).each([
     expect(editorFocused()).toBe(false);
   });
 
+  test("a slower tap, which the browser makes a press of, leaves the focus too", async () => {
+    await openByTouch();
+    const { text, top } = placeOf(FIRST);
+    await touchTap({ x: text - 30, y: top + 10 }, 450);
+    await expect.poll(states).toEqual(statesWith({ 0: "done" }));
+    expect(editorFocused()).toBe(false);
+  });
+
+  test("a mouse there still selects by rows in an item of several", async () => {
+    await openByTouch();
+    const { text, bottom } = placeOf(WRAPPED);
+    await mouse.drag({ x: text + 60, y: bottom - 10 }, { x: text - 12, y: bottom - 10 });
+    const selected = document.getSelection()?.toString().length ?? 0;
+    expect(selected).toBeGreaterThan(0);
+    expect(selected).toBeLessThan(10);
+  });
+
   test("nested, in a quote and over several rows, too", async () => {
     await openByTouch();
     const nested = placeOf(NESTED);

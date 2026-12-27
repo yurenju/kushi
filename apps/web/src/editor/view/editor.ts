@@ -1022,10 +1022,10 @@ export const mountEditor = (
       checkAfterInput([]);
       tellLineLeft();
     },
-    onMarkerPress: (position, extend) => {
-      // A task's box only checks or unchecks it: the caret and the focus stay where they are.
+    onMarkerPress: (position, extend, byFinger) => {
+      // A task's box only checks or unchecks it: the caret stays where it is.
       if (taskBoxOf(state.note, position.line) !== undefined) {
-        toggleTask(position.line);
+        toggleTask(position.line, byFinger);
         return;
       }
       const { anchor } = syncedState().selection;

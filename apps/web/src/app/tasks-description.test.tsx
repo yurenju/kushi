@@ -463,10 +463,10 @@ test.runIf(inChromium)("a finger reaches a box in it from all around the box", a
   await open("訂旅館");
   const line = description().element().querySelectorAll(".kushi-line")[2] ?? panic("no line");
   const { left, top } = line.getBoundingClientRect();
-  const text = left + parseFloat(getComputedStyle(line).paddingLeft);
-  await touchTap({ x: text - 2, y: top + 2 });
+  const textStart = left + parseFloat(getComputedStyle(line).paddingLeft);
+  await touchTap({ x: textStart - 2, y: top + 2 });
   await expect.poll(() => lines()[2]).toBe("- [x] 要能免費取消");
-  await touchTap({ x: text - 40, y: top + 12 });
+  await touchTap({ x: textStart - 40, y: top + 12 });
   await expect.poll(() => lines()[2]).toBe("- [ ] 要能免費取消");
 });
 

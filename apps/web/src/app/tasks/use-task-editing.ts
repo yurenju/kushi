@@ -44,6 +44,8 @@ export type TaskEditing = {
   readonly handOver: () => void;
   /** What is typed so far, for the boxes that show it; undefined while none is edited. */
   readonly typed: () => TypedText | undefined;
+  /** The title of the task edited, as it was when that began: in the other layout, it may be, and saved from since. */
+  readonly titleBefore: () => string | undefined;
   /** Tells what is typed; `composing` while the end of it is an input method's, half composed. */
   readonly onType: (typed: Partial<TypedText>, composing?: boolean) => void;
   /** Which of them last had the focus, for the other layout to give it to; undefined for none. */
@@ -353,6 +355,7 @@ export const useTaskEditing = (
         setOpenId(undefined);
       },
       typed: () => draft.current?.typed,
+      titleBefore: () => draft.current?.task.title,
       onType: (typed, composing = false) => {
         if (draft.current === undefined) return;
         draft.current = {

@@ -30,8 +30,8 @@ type MainNoteTopProps = {
 
 /**
  * What a main note (主筆記) has above its text (專案畫面 in
- * docs/design-system.md), in place of the note's name: its task's title, day
- * and subtasks. None of it is in the note.
+ * docs/design-system.md), in place of the note's name: its task's title, day,
+ * tags and subtasks. None of it is in the note.
  */
 export const MainNoteTop = (props: MainNoteTopProps) => {
   const { taskId } = props;
@@ -67,7 +67,7 @@ export const MainNoteTop = (props: MainNoteTopProps) => {
   );
 };
 
-/** The task itself: its box, its title, edited where it is, its ⋯, the tasks above it and its day. */
+/** The task itself: its box, its title, edited where it is, its ⋯, the tasks above it, its day and its tags. */
 const Head = (props: MainNoteTopProps & { readonly task: Task; readonly list: TaskListProps }) => {
   const { task, path, nameRef, list } = props;
   const { editing } = list;

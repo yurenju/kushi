@@ -75,10 +75,17 @@ export const TagPicker = (props: {
   const added = tagOf(typed);
   const isNew = added !== undefined && !tags.some(({ tag }) => tagKey(tag) === tagKey(added));
   const rows: readonly Tag[] = [...(isNew ? [added] : []), ...found.map(({ tag }) => tag)];
-  // With something typed Enter takes the first there is, before it adds another
-  // that is only part of it; with nothing typed it takes none unasked.
-  const first = typed.trim() === "" ? -1 : isNew && found.length > 0 ? 1 : 0;
-  const chosen = at === undefined ? first : rows.indexOf(at);
+  const chosenUnasked = (): number => {
+    const key = tagKey(typed.trim().replace(/^[#＃]/u, ""));
+    // Nothing is, with nothing typed. Else the one typed whole, or the first
+    // that has it and can be put on: only then is it another, new one.
+    if (key === "") return -1;
+    const whole = rows.findIndex((tag, index) => !(isNew && index === 0) && tagKey(tag) === key);
+    if (whole !== -1) return whole;
+    const other = rows.findIndex((tag, index) => !(isNew && index === 0) && !hasTag(task, tag));
+    return Math.max(other, 0);
+  };
+  const chosen = at === undefined ? chosenUnasked() : rows.indexOf(at);
   const chosenId = rows[chosen] === undefined ? undefined : tagOptionId(id, chosen);
   useLayoutEffect(() => {
     if (chosenId !== undefined)
@@ -96,7 +103,8 @@ export const TagPicker = (props: {
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (isInputMethodKey(event)) return;
-    if (event.key === "Enter") {
+    const isInList = !(event.target instanceof HTMLInputElement);
+    if (event.key === "Enter" || (event.key === " " && isInList)) {
       event.preventDefault();
       const tag = rows[chosen];
       if (tag === undefined) return;

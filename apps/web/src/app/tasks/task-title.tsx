@@ -113,10 +113,10 @@ const typingProps = (editing: TaskEditing, typedAs: (text: string) => Partial<Ty
 /** What a title's box begins with, what is typed so far in the other layout's box, it may be, and its caret's place there. */
 type Begun = { readonly text: string; readonly caret: number; readonly beside: readonly Tag[] };
 
-const beginWith = (task: Task, { typed }: TaskEditing, nameOnly: boolean): Begun => {
-  const { title, name } = typed() ?? { title: task.title, name: undefined };
+const beginWith = (was: string, { typed }: TaskEditing, nameOnly: boolean): Begun => {
+  const { title, name } = typed() ?? { title: was, name: undefined };
   if (nameOnly) {
-    const { text, tags } = name ?? nameTypedIn(title, task.title);
+    const { text, tags } = name ?? nameTypedIn(title, was);
     return { text, caret: text.length, beside: tags };
   }
   const whole = name === undefined ? { title, caret: title.length } : wholeTitle(name);
@@ -185,11 +185,13 @@ export const TitleBox = (props: {
   const tags = useTagSuggestions(box);
 
   // Only as it opens: from then on the box itself has what is typed.
-  const [begun] = useState(() => beginWith(task, editing, nameOnly === true));
+  // Not as the task is by now: a tag half typed may have been saved from it.
+  const [was] = useState(() => editing.titleBefore() ?? task.title);
+  const [begun] = useState(() => beginWith(was, editing, nameOnly === true));
   const typedAs = (text: string): Partial<TypedText> => {
     if (nameOnly !== true) return { title: text, name: undefined };
     const name = { text, tags: begun.beside };
-    return { title: titleNamed(name, task.title), name };
+    return { title: titleNamed(name, was), name };
   };
 
   const focusAtEnd = () => {
@@ -207,7 +209,7 @@ export const TitleBox = (props: {
     if (typed === undefined) return;
     box.current?.setSelectionRange(begun.caret, begun.caret);
     // Half typed as a whole: from here on it is as this box has it.
-    if (nameOnly === true && typed.name === undefined && typed.title !== task.title) {
+    if (nameOnly === true && typed.name === undefined && typed.title !== was) {
       editing.onType(typedAs(begun.text));
     }
   });

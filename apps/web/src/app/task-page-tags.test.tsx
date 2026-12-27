@@ -90,6 +90,13 @@ describe("on a task's page on a phone", () => {
     expect(rows()).toEqual(["✓#2026-091", "✓#2026-123", "#重要1", "#舊的0"]);
   });
 
+  test("with a keyboard, ↓ and Space do too", async () => {
+    await openTicket();
+    await userEvent.click(line());
+    await userEvent.keyboard("{ArrowDown} ");
+    await expect.poll(lineTags).toEqual(["#2026-12"]);
+  });
+
   test("several are put on and taken off in one go, no row moving, and the list has them after", async () => {
     const { vault, clock } = await openTicket();
     await userEvent.click(line());
@@ -277,6 +284,30 @@ describe("the title half typed as the window crosses 720px", () => {
       .toEqual([{ title: "買票去和訂位 #2026-09 #2026-12 #家裡" }]);
   });
 
+  test("a tag half typed goes on after the app was in the background too", async () => {
+    await showOnPhone();
+    const { vault, clock } = await openTicket();
+    await editTitle("買票");
+    await userEvent.keyboard("去 #家");
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await expect.poll(() => titleIn(vault)).toBe("買票去 #2026-09 #2026-12 #家");
+    hidden.mockRestore();
+    await showOnComputer();
+    await expect.element(titleBox()).toHaveValue("買票去 #2026-09 #2026-12 #家");
+    await showOnPhone();
+    await expect.element(titleBox()).toHaveValue("買票去 #家");
+    await userEvent.keyboard("裡");
+    await showOnComputer();
+    await expect.element(titleBox()).toHaveValue("買票去 #2026-09 #2026-12 #家裡");
+    await userEvent.keyboard("人");
+    await showOnPhone();
+    await expect.element(titleBox()).toHaveValue("買票去 #家裡人");
+    await userEvent.keyboard("{Enter}");
+    clock.advance(1000);
+    await expect.poll(() => titleIn(vault)).toBe("買票去 #2026-09 #2026-12 #家裡人");
+  });
+
   test("a name cleared leaves the tags to go on with, and the name if nothing is typed", async () => {
     await showOnPhone();
     const { vault, clock } = await openTicket();
@@ -366,6 +397,19 @@ describe("on a project's page on a computer", () => {
     await expect.element(panel()).toBeVisible();
     await mouse.click(innerWidth - 20, innerHeight - 20);
     await expect.element(panel()).not.toBeInTheDocument();
+    await expect.element(line()).toHaveFocus();
+  });
+
+  test("Enter takes none off for part of its name: what is typed is added", async () => {
+    await openProject("去旅行 #書單");
+    await userEvent.click(line());
+    await userEvent.keyboard("書");
+    await expect.poll(rows).toEqual(["新增 #書", "✓#書單1"]);
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(lineTags).toEqual(["#書單", "#書"]);
+    // Typed whole, it is that one.
+    await userEvent.keyboard("書單{Enter}");
+    await expect.poll(lineTags).toEqual(["#書"]);
   });
 
   test("its title is edited by its name alone, and half typed it is kept as the tags are opened", async () => {

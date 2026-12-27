@@ -2,13 +2,18 @@ import { describe, expect, test } from "vitest";
 import {
   completionsOf,
   findTags,
+  type NameTyped,
+  nameTypedIn,
   rangesInName,
+  setTag,
   tagsBeside,
   tagOf,
   tagsIn,
   taskName,
+  titleNamed,
   typedTagAt,
   usedTags,
+  wholeTitle,
   withTag,
 } from "./tags.ts";
 import { addTask, changeTask, emptyTasksFile, type TasksFile } from "./task.ts";
@@ -67,6 +72,85 @@ test("a tag is added at the end, once, and to nothing blank", () => {
   expect(withTag("買菜 #家裡", "2026-12")).toBe("買菜 #家裡 #2026-12");
   expect(withTag("#Book 讀完", "book")).toBe("#Book 讀完");
   expect(withTag("  ", "2026-12")).toBe("  ");
+});
+
+describe("one tag put on a task or taken off it", () => {
+  test.each([
+    ["買票", "重要", true, "買票 #重要"],
+    ["買票 #2026-09", "重要", true, "買票 #2026-09 #重要"],
+    // All of them go after the name, those within it too.
+    ["#重要 訂 #2026-12 車票", "家裡", true, "訂 車票 #重要 #2026-12 #家裡"],
+    ["#重要 訂 #2026-12 車票", "重要", false, "訂 車票 #2026-12"],
+    ["買票 #重要", "重要", false, "買票"],
+    // Whatever its case, and each time it is there.
+    ["讀 #Book 完 #book #重要", "BOOK", false, "讀 完 #重要"],
+    // As it is already: the title stays as it was typed.
+    ["讀 #Book 完", "book", true, "讀 #Book 完"],
+    ["買 #重要 票", "家裡", false, "買 #重要 票"],
+    ["回報 #593", "重要", true, "回報 #593 #重要"],
+    // Nothing but tags: the last one stays, a title is not blank.
+    ["#重要 #家裡", "家裡", false, "#重要"],
+    ["#重要", "重要", false, "#重要"],
+    ["#重要", "家裡", true, "#重要 #家裡"],
+  ])("「%s」, %s: %s", (title, tag, on, after) => {
+    expect(setTag(title, tag, on)).toBe(after);
+  });
+});
+
+describe("a title edited by its name alone", () => {
+  test.each<readonly [string, string, NameTyped]>([
+    ["買票 #2026-09 #重要", "買票 #2026-09 #重要", { text: "買票", tags: ["2026-09", "重要"] }],
+    [
+      "#重要 訂 #2026-12 車票",
+      "#重要 訂 #2026-12 車票",
+      { text: "訂 車票", tags: ["重要", "2026-12"] },
+    ],
+    ["買票", "買票", { text: "買票", tags: [] }],
+    ["#重要", "#重要", { text: "#重要", tags: [] }],
+    // Half typed as a whole: a tag it did not have goes on being typed, one taken out is gone.
+    ["買票去 #2026-09 #新", "買票 #2026-09 #重要", { text: "買票去 #新", tags: ["2026-09"] }],
+    ["買票 #2026-09 ", "買票 #2026-09", { text: "買票 ", tags: ["2026-09"] }],
+    ["#2026-09", "買票 #2026-09", { text: "", tags: ["2026-09"] }],
+  ])("「%s」, which was 「%s」, in its box", (title, was, name) => {
+    expect(nameTypedIn(title, was)).toEqual(name);
+  });
+
+  test.each([
+    ["買車票", ["2026-09"], "買票 #2026-09", "買車票 #2026-09"],
+    ["訂車票", ["重要", "2026-12"], "#重要 訂 #2026-12 車票", "訂車票 #重要 #2026-12"],
+    // Not changed: nothing moves.
+    ["訂 車票 ", ["重要", "2026-12"], "#重要 訂 #2026-12 車票", "#重要 訂 #2026-12 車票"],
+    // Tags typed in it go after those there, each once.
+    ["買 #新 票", ["2026-09"], "買票 #2026-09", "買 票 #2026-09 #新"],
+    ["買票 #2026-09 #新 #新", ["2026-09"], "買票 #2026-09", "買票 #2026-09 #新"],
+    ["買票 #新", [], "買票", "買票 #新"],
+    // One taken out while it was edited whole.
+    ["買票", [], "買票 #2026-09", "買票"],
+    // Cleared: the name it had stays.
+    ["", ["2026-09"], "買票 #2026-09", "買票 #2026-09"],
+    ["  ", ["重要"], "#重要 買票", "#重要 買票"],
+    ["#新", ["2026-09"], "買票 #2026-09", "買票 #2026-09 #新"],
+    // Nothing but tags: they are what is edited.
+    ["#重要 #新", [], "#重要", "#重要 #新"],
+    ["買票 #重要", [], "#重要", "買票 #重要"],
+    ["", [], "#重要", "#重要"],
+  ])("「%s」 with %j, which was 「%s」, is 「%s」", (text, tags, was, title) => {
+    expect(titleNamed({ text, tags }, was)).toBe(title);
+  });
+
+  test.each([
+    ["買票去", ["2026-09"], "買票去| #2026-09"],
+    ["買票 ", ["2026-09"], "買票 | #2026-09"],
+    ["", ["2026-09"], "| #2026-09"],
+    ["買票", [], "買票|"],
+    // A tag half typed goes on at the end.
+    ["買票 #新", ["2026-09", "重要"], "買票 #2026-09 #重要 #新|"],
+    ["買票 #", ["2026-09"], "買票 #2026-09 #|"],
+    ["買票 #2026-09", ["2026-09", "重要"], "買票 #重要 #2026-09|"],
+  ])("「%s」 with %j goes on, whole, as 「%s」", (text, tags, expected) => {
+    const { title, caret } = wholeTitle({ text, tags });
+    expect(`${title.slice(0, caret)}|${title.slice(caret)}`).toBe(expected);
+  });
 });
 
 const fileOf = (...titles: readonly string[]): TasksFile =>

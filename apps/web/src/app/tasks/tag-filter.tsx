@@ -2,10 +2,8 @@ import { type KeyboardEvent, type RefObject, useId, useMemo, useRef, useState } 
 import { findTags, type Tag, usedTags, writtenTag } from "@kushi/core/core/tasks/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { CloseIcon, SearchIcon } from "../icons.tsx";
-import { BottomSheet } from "../shell/bottom-sheet.tsx";
 import { useComposition } from "../shell/composition.ts";
-import { usePopover } from "../shell/use-popover.ts";
-import { useSheetButton } from "../shell/use-sheet-button.ts";
+import { useTagDialog } from "./tag-dialog.tsx";
 import { MOST_TAGS, TagList, tagOptionId } from "./tag-list.tsx";
 import { tagsMessages } from "./tags.messages.ts";
 import { useTasks } from "./task-store.ts";
@@ -24,27 +22,25 @@ export const TagFilter = (props: {
   readonly onChoose: (tag: Tag | undefined) => void;
 }) => {
   const { tag, onChoose } = props;
-  const popoverId = useId();
-  const { open, setOpen, close, popoverRef } = usePopover();
-  const { inSheet, sheetOpen, button, sheetButtonProps, sheetProps } = useSheetButton(props.button);
   const box = useRef<HTMLInputElement>(null);
-  const search = (closeIt: () => void) => (
-    <TagSearch
-      box={box}
-      onChoose={(chosen) => {
-        // Closing gives the focus back to the button, so it comes first.
-        closeIt();
-        onChoose(chosen);
-      }}
-    />
-  );
-  const popoverButtonProps = {
-    "aria-haspopup": "dialog",
-    "aria-expanded": open,
-    commandfor: popoverId,
-    command: "toggle-popover",
-  } as const;
   const label = t(tagsMessages.filter);
+  const { button, buttonProps, dialog } = useTagDialog({
+    label,
+    className: "tag-search-popover",
+    box,
+    focusInSheet: box,
+    button: props.button,
+    children: (close) => (
+      <TagSearch
+        box={box}
+        onChoose={(chosen) => {
+          // Closing gives the focus back to the button, so it comes first.
+          close();
+          onChoose(chosen);
+        }}
+      />
+    ),
+  });
   return (
     <div className="tag-filter" data-on={tag === undefined ? undefined : ""}>
       <button
@@ -54,7 +50,7 @@ export const TagFilter = (props: {
         aria-label={
           tag === undefined ? undefined : t(tagsMessages.changeFilter, { tag: writtenTag(tag) })
         }
-        {...(inSheet ? sheetButtonProps : popoverButtonProps)}
+        {...buttonProps}
       >
         {tag === undefined ? (
           <>
@@ -80,36 +76,7 @@ export const TagFilter = (props: {
           <CloseIcon />
         </button>
       )}
-      {inSheet ? (
-        sheetOpen && (
-          <BottomSheet {...sheetProps} label={label} focusOn={() => box.current}>
-            {search}
-          </BottomSheet>
-        )
-      ) : (
-        <div
-          id={popoverId}
-          ref={popoverRef}
-          popover="auto"
-          role="dialog"
-          aria-label={label}
-          className="menu tag-search-popover"
-          onBeforeToggle={(event) => {
-            if (event.newState === "open") setOpen(true);
-          }}
-          onToggle={(event) => {
-            if (event.newState === "open") {
-              box.current?.focus();
-              return;
-            }
-            setOpen(false);
-            // Pressed outside on nothing that takes the focus, it would be nowhere.
-            if (document.activeElement === document.body) button.current?.focus();
-          }}
-        >
-          {open && search(close)}
-        </div>
-      )}
+      {dialog}
     </div>
   );
 };

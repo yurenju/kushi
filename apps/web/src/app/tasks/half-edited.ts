@@ -1,9 +1,16 @@
 /** What is typed in tasks and not in them yet, once the page it was typed on has it no more. */
-import type { Task } from "@kushi/core/core/tasks/index.ts";
+import type { NameTyped, Task } from "@kushi/core/core/tasks/index.ts";
 import { descriptionAfterMove, type MovePlan } from "@kushi/core/editor/core/index.ts";
 
 /** What of a task is typed. */
 export type TaskText = Pick<Task, "title" | "description">;
+
+/**
+ * What is typed of a task. Its title is whole, and settled, whichever box it
+ * is typed in: where that has only the name (`TitleBox`), `name` is what is
+ * in it, for the box it goes on in.
+ */
+export type TypedText = TaskText & { readonly name?: NameTyped | undefined };
 
 /** What of an open task is typed in: its title, its description, or a new subtask of it. */
 export type TaskField = keyof TaskText | "newSubtask";
@@ -12,9 +19,9 @@ export type TaskField = keyof TaskText | "newSubtask";
 export type HalfEditedTask = {
   /** The task, as it was when that began. */
   readonly task: Task;
-  readonly typed: TaskText;
+  readonly typed: TypedText;
   /** What is typed but what an input method is still composing. */
-  readonly composed: TaskText;
+  readonly composed: TypedText;
   /** What the task had when that began, or what has been saved from it since, as the app went to the background. */
   readonly saved: TaskText;
   readonly focused?: TaskField;

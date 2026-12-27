@@ -36,6 +36,26 @@
     "from": "No such tag",
     "text": "このタグはありません"
   },
+  "addTags": {
+    "from": "Add tags",
+    "text": "タグを追加"
+  },
+  "changeTagsOf": {
+    "from": "{tags}, change tags",
+    "text": "{tags}、タグを変更"
+  },
+  "changeTags": {
+    "from": "Change tags",
+    "text": "タグを変更"
+  },
+  "findOrAdd": {
+    "from": "Find or add a tag",
+    "text": "タグを検索または追加"
+  },
+  "addTag": {
+    "from": "Add {tag}",
+    "text": "{tag} を追加"
+  },
   "addTagged": {
     "from": "Add task, tagged {tag}",
     "text": "タスクを追加（{tag} が付きます）"

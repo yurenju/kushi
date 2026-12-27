@@ -34,6 +34,30 @@ export const tagsMessages = defineMessages("tags", {
     en: "Search tags",
   },
   noTag: { about: "In place of that list when no tag has what is typed", en: "No such tag" },
+  addTags: {
+    about:
+      "On a task’s own page, under its day, while it has no tags: a button that opens the list of tags to give it some",
+    en: "Add tags",
+  },
+  changeTagsOf: {
+    about:
+      "aria-label of that button once the task has tags, which it shows. {tags}: they, each with its #, with spaces between them",
+    en: "{tags}, change tags",
+  },
+  changeTags: {
+    about: "Name of the dialog that button opens: the tags to put on the task or take off it",
+    en: "Change tags",
+  },
+  findOrAdd: {
+    about:
+      "Name and placeholder of the box over the tags in that dialog: it narrows them, and what is typed can be added as a new tag",
+    en: "Find or add a tag",
+  },
+  addTag: {
+    about:
+      "First in that list while what is typed is no tag yet: gives the task it. {tag}: what is typed, with its #",
+    en: "Add {tag}",
+  },
   addTagged: {
     about:
       "Placeholder of the box a new task is typed in, while only the tasks with one tag are shown. {tag}: that tag, with its #, which the new task gets too",

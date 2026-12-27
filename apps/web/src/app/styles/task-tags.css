@@ -237,6 +237,123 @@ button.task-tag {
   }
 }
 
+/* On a page of its own (.main-note-about), under its day: all of them one button, in line with the title. */
+.task-tags-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  box-sizing: border-box;
+  inline-size: fit-content;
+  max-inline-size: calc(100% + 2 * var(--space-2));
+  margin: var(--space-1) calc(-1 * var(--space-2)) 0;
+  padding: var(--space-1) var(--space-2);
+  border: none;
+  border-radius: var(--radius-item);
+  background: none;
+  font: var(--ui-section);
+  color: var(--ink-meta);
+  text-align: start;
+
+  &:is(button) {
+    cursor: pointer;
+
+    /* 加上標籤: none is there yet. */
+    &:not(:has(.task-tag)) {
+      color: var(--ink-faint);
+    }
+
+    &:hover,
+    &[aria-expanded="true"] {
+      background: var(--label);
+      color: var(--ink);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: -2px;
+    }
+
+    :where(:root[data-touch]) & {
+      /* From where the day's own touch-target ends (.main-note-about), and into the space under it. */
+      align-content: flex-start;
+      inline-size: calc(100% + 2 * var(--space-2));
+      min-block-size: var(--touch-target);
+      margin-block: calc(var(--touch-target) - var(--space-1) - 1lh) calc(-1 * var(--space-3));
+      /* It would show how much more than the tags that is. */
+      background: none;
+    }
+  }
+}
+
+.menu.tag-picker-popover {
+  position-area: block-end span-inline-end;
+  box-sizing: border-box;
+  inline-size: 240px;
+  color: var(--ink);
+
+  /* The box stays, and the tags scroll under it. */
+  & .tag-list {
+    max-block-size: min(20lh, 50dvh);
+    overflow-y: auto;
+  }
+}
+
+.tag-picker {
+  & .tag-list {
+    outline: none;
+  }
+
+  & .tag-option {
+    position: relative;
+    /* Before each the room for a check. */
+    padding-inline-start: calc(var(--space-3) + 1em + var(--space-2));
+
+    &[aria-selected="true"] {
+      background: none;
+      font-weight: 600;
+
+      &::before {
+        position: absolute;
+        inset-inline-start: var(--space-3);
+        content: "✓" / "";
+      }
+    }
+
+    &[data-chosen] {
+      background: var(--label-raised);
+    }
+
+    & > svg {
+      position: absolute;
+      inset-inline-start: var(--space-3);
+      inline-size: 1em;
+      block-size: 1em;
+      color: var(--ink-muted);
+    }
+  }
+
+  & .tag-option-count {
+    font-weight: 400;
+  }
+
+  @media screen and (width < 720px) {
+    padding: 0 var(--space-2) var(--space-2);
+    font: var(--ui-touch);
+
+    /* The sheet scrolls, and the box stays at its top. */
+    & .tag-search-box {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 1;
+      background: var(--paper-raised);
+    }
+
+    & .tag-option {
+      scroll-margin-block-start: calc(var(--touch-target) + var(--space-1));
+    }
+  }
+}
+
 .tag-suggestions {
   /* allow-px: between the list and what is typed. */
   --gap: 4px;

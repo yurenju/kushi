@@ -3,6 +3,7 @@ import { openCount, type Task, taskName } from "@kushi/core/core/tasks/index.ts"
 import { SubtaskList } from "./subtask-list.tsx";
 import { TaskCheck } from "./task-check.tsx";
 import { TaskDate } from "./task-date.tsx";
+import { TaskTagsLine } from "./task-tags-line.tsx";
 import { rowIdOf } from "./task-focus.ts";
 import { Opened, ParentsOf, type TaskListProps } from "./task-row.tsx";
 import { taskTitleId, TitleBox, type TitleBoxHandle } from "./task-title.tsx";
@@ -13,7 +14,7 @@ import { tasksMessages } from "./tasks.messages.ts";
 /**
  * A task at the top of a page of its own, that of its main note (專案畫面 in
  * docs/design-system.md) or 任務內頁: its box, its title, edited where it is,
- * the tasks above it and its day.
+ * the tasks above it, its day and its tags. Its title is its name alone there.
  */
 export const TaskHead = (props: {
   readonly ref?: Ref<HTMLElement>;
@@ -51,6 +52,7 @@ export const TaskHead = (props: {
               <TitleBox
                 ref={props.title}
                 task={task}
+                nameOnly
                 readOnly={!editable}
                 editing={editing}
                 onEnd={props.onEnd}
@@ -85,6 +87,7 @@ export const TaskHead = (props: {
           today={list.today}
           beforeChange={() => editing.finishFor(task, undefined)}
         />
+        <TaskTagsLine task={task} beforeOpen={() => editing.finishFor(task, undefined)} />
       </div>
     </header>
   );

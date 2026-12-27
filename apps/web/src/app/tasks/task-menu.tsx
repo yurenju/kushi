@@ -1,5 +1,13 @@
 import { type Task, type TaskStatus, taskName } from "@kushi/core/core/tasks/index.ts";
 import { MoreIcon } from "../icons.tsx";
+import {
+  CancelTaskIcon,
+  DeleteIcon,
+  LinkFolderIcon,
+  MoveUnderIcon,
+  ReopenTaskIcon,
+  UnlinkFolderIcon,
+} from "../menu-icons.tsx";
 import { type ActionItem, ItemsMenuButton } from "../shell/menu-button.tsx";
 import { t } from "../../lib/i18n/index.ts";
 import type { TaskListProps } from "./task-row.tsx";
@@ -19,14 +27,18 @@ const taskActions = (
 ): readonly (readonly ActionItem[])[] => [
   [
     task.status === "cancelled"
-      ? { label: t(tasksMessages.reopen), run: () => run.onSetStatus("open") }
-      : { label: t(tasksMessages.markCancelled), run: () => run.onSetStatus("cancelled") },
-    { label: t(tasksMessages.moveUnder), run: run.onMove },
+      ? { label: t(tasksMessages.reopen), icon: ReopenTaskIcon, run: () => run.onSetStatus("open") }
+      : {
+          label: t(tasksMessages.markCancelled),
+          icon: CancelTaskIcon,
+          run: () => run.onSetStatus("cancelled"),
+        },
+    { label: t(tasksMessages.moveUnder), icon: MoveUnderIcon, run: run.onMove },
     task.folder === null
-      ? { label: t(taskFoldersMessages.link), run: run.onLink }
-      : { label: t(taskFoldersMessages.unlink), run: run.onUnlink },
+      ? { label: t(taskFoldersMessages.link), icon: LinkFolderIcon, run: run.onLink }
+      : { label: t(taskFoldersMessages.unlink), icon: UnlinkFolderIcon, run: run.onUnlink },
   ],
-  [{ label: t(tasksMessages.delete), danger: true, run: run.onDelete }],
+  [{ label: t(tasksMessages.delete), icon: DeleteIcon, danger: true, run: run.onDelete }],
 ];
 
 /** A task's ⋯ and its menu (`taskActions`). */

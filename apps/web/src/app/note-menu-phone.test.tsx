@@ -42,6 +42,24 @@ describe("the ⋯ menu in the phone layout", () => {
     expect(top).toBeGreaterThan(400);
   });
 
+  test("each item has an icon before it, which is not read out; a computer's have none", async () => {
+    await openMenu();
+    const icons = () =>
+      Array.from(document.querySelectorAll("[role=menuitem]")).map((each) =>
+        each.firstElementChild?.querySelector("svg")?.getAttribute("aria-hidden"),
+      );
+    expect(icons()).toEqual(["true", "true", "true", "true"]);
+    await expect.element(item("改名")).toBeVisible();
+    const drawn = item("改名").element().querySelector("svg")?.getBoundingClientRect();
+    expect([drawn?.left, drawn?.width]).toEqual([20, 20]);
+    unmountApps();
+    await showOnComputer();
+    await openVaultOf(["想法.md"], "/n/想法.md");
+    await userEvent.click(noteMenuButton());
+    await expect.element(item("改名")).toBeVisible();
+    expect(document.querySelector("[role=menuitem] svg")).toBeNull();
+  });
+
   test("an item does what it does on a computer: 改名 edits the note's name", async () => {
     const { router, vault } = await openMenu();
     await userEvent.click(item("改名"));

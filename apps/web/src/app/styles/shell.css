@@ -912,46 +912,80 @@ p.breadcrumb,
   color: var(--ink-meta);
 }
 
-/* Two buttons joined in one outline, the one shown pressed: 全部／只看問題, 清單／一週. */
+/* Two buttons on one track, the one pressed raised from it: 全部／只看問題, 清單／一週. */
 .joined-buttons {
+  /* What can be pressed over and under what is drawn. */
+  --reach: 0px;
+  position: relative;
+  /* What is drawn goes behind the names, and no further. */
+  isolation: isolate;
   display: flex;
   flex: none;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-md);
-  overflow: hidden;
+
+  :where(:root[data-touch]) & {
+    --reach: var(--small-control-reach);
+  }
+
+  /* The track. Its border is seen only where the system's colours leave out its ground. */
+  &::before {
+    position: absolute;
+    inset: var(--reach) 0;
+    z-index: -1;
+    box-sizing: border-box;
+    border: 1px solid transparent;
+    border-radius: var(--radius-lg);
+    background: var(--label);
+    content: "";
+  }
 
   & button {
-    min-block-size: var(--control-height);
-    padding-inline: var(--space-3);
+    position: relative;
+    box-sizing: border-box;
+    min-inline-size: var(--touch-target);
+    block-size: calc(var(--small-control) + 2 * var(--reach));
+    padding: 0 var(--space-4);
     border: none;
-    background: transparent;
+    background: none;
     font: var(--ui-body);
     white-space: nowrap;
     color: var(--ink-muted);
     cursor: pointer;
+
+    &::before {
+      position: absolute;
+      /* allow-px: what is seen of the track around it. */
+      inset: calc(var(--reach) + 2px) 2px;
+      z-index: -1;
+      box-sizing: border-box;
+      border: 1px solid transparent;
+      border-radius: calc(var(--radius-lg) - 2px);
+      content: "";
+    }
 
     &:hover {
       color: var(--ink);
     }
 
     &[aria-pressed="true"] {
-      background: var(--label);
+      font-weight: 600;
       color: var(--ink);
+
+      &::before {
+        background: var(--segment-raised);
+        box-shadow: var(--shadow-segment);
+      }
+    }
+
+    &:not([aria-pressed="true"])::before {
+      border: none;
     }
 
     &:focus-visible {
-      outline: 2px solid var(--focus-ring);
-      outline-offset: -2px;
-    }
+      outline: none;
 
-    :where(:root[data-touch]) & {
-      min-block-size: var(--touch-target);
-      padding-inline: var(--space-4);
-      font: var(--ui-touch);
+      &::before {
+        outline: 2px solid var(--focus-ring);
+      }
     }
-  }
-
-  & button + button {
-    border-inline-start: 1px solid var(--line-strong);
   }
 }

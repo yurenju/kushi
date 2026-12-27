@@ -8,6 +8,7 @@ import type {
 } from "../../adapters/vault-source.ts";
 import { match, unreachable } from "@kushi/core/lib/result/index.ts";
 import type { LocalCopyRecord } from "../../adapters/local-copy-memory.ts";
+import { OfflineIcon, OpenIcon } from "../menu-icons.tsx";
 import { ItemsMenuButton } from "../shell/menu-button.tsx";
 import { MoreIcon } from "../icons.tsx";
 import { timeSince } from "../shell/sync-state.ts";
@@ -294,8 +295,12 @@ const Row = (props: {
           sheetTitle={props.name}
           groups={[
             [
-              { label: t(vaultListMessages.open), run: props.onOpen },
-              { label: t(vaultListMessages.offlineAccess), run: onOfflineAccess },
+              { label: t(vaultListMessages.open), icon: OpenIcon, run: props.onOpen },
+              {
+                label: t(vaultListMessages.offlineAccess),
+                icon: OfflineIcon,
+                run: onOfflineAccess,
+              },
             ],
           ]}
         >

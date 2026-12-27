@@ -11,7 +11,7 @@ const CHOICES: readonly { readonly choice: ThemeChoice; readonly label: Message 
 ];
 
 /**
- * 外觀: 跟隨系統, 淺色 or 深色, joined in one outline, the one chosen in ink.
+ * 外觀: 跟隨系統, 淺色 or 深色, joined on one ground, the one chosen raised from it.
  * Radio buttons underneath, so the arrows choose; a choice applies at once.
  */
 export const ThemeChoices = (props: {

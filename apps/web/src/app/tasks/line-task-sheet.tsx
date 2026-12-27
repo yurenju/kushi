@@ -1,6 +1,7 @@
 import { taskName } from "@kushi/core/core/tasks/index.ts";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
+import { CheckboxIcon, MoveUnderIcon } from "../menu-icons.tsx";
 import { BottomSheet } from "../shell/bottom-sheet.tsx";
 import { MenuList } from "../shell/menu-list.tsx";
 import { SheetDays } from "./day-chips.tsx";
@@ -72,10 +73,19 @@ export const LineTaskSheet = (props: {
                 <div className="edit-task-actions">
                   <MenuList
                     label={t(tasksMessages.actionsOf)}
+                    withIcons
                     groups={[
                       [
-                        { label: t(tasksMessages.moveUnder), run: choice.onMove },
-                        { label: t(tasksMessages.backToCheckbox), run: choice.onUnlink },
+                        {
+                          label: t(tasksMessages.moveUnder),
+                          icon: MoveUnderIcon,
+                          run: choice.onMove,
+                        },
+                        {
+                          label: t(tasksMessages.backToCheckbox),
+                          icon: CheckboxIcon,
+                          run: choice.onUnlink,
+                        },
                       ],
                     ]}
                     onChoose={({ run }) => {

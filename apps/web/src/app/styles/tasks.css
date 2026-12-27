@@ -28,7 +28,7 @@
     }
 
     & > .tasks-off {
-      padding: var(--space-4) var(--space-4) 0;
+      padding: var(--space-4) var(--page-margin) 0;
     }
   }
 }
@@ -42,9 +42,9 @@
   margin-block-end: var(--space-5);
 
   @media screen and (width < 720px) {
-    justify-content: center;
+    justify-content: space-between;
     margin: 0;
-    padding: var(--space-3) var(--space-4);
+    padding: var(--space-2) var(--page-margin) 0;
   }
 }
 
@@ -54,7 +54,7 @@
   color: var(--ink-muted);
 
   @media screen and (width < 720px) {
-    padding-inline: var(--space-4);
+    padding-inline: var(--page-margin);
   }
 }
 
@@ -66,9 +66,10 @@
   box-sizing: border-box;
   min-block-size: var(--touch-target);
   padding-inline: var(--space-3);
-  border: 1px solid var(--line-control);
+  /* Seen only where the system's colours leave out its ground. */
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background: var(--paper-raised);
+  background: var(--label);
   color: var(--ink-muted);
 
   /* The input's own; the date beside it has one of its own. */
@@ -96,7 +97,7 @@
     caret-color: var(--caret);
 
     &::placeholder {
-      color: var(--ink-meta);
+      color: var(--ink-muted);
       opacity: 1;
     }
   }
@@ -130,8 +131,8 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 
-  &:is(button):hover {
-    background: var(--label-raised);
+  &:is(button):is(:hover, [aria-expanded="true"]) {
+    background: var(--line-strong);
   }
 
   :where(:root[data-touch]) & {
@@ -171,15 +172,27 @@
 
 /* The days to choose from, side by side (DayChips). */
 .day-chips {
+  /* What can be pressed over and under what is drawn. */
+  --reach: 0px;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--chip-gap);
+  gap: var(--space-2);
+
+  /* For a finger, and in a sheet with a mouse too: as far from what is beside them as they are drawn. */
+  :where(:root[data-touch]) &,
+  .task-sheet & {
+    --reach: var(--small-control-reach);
+    row-gap: 0;
+    margin-block: calc(-1 * var(--reach));
+  }
 }
 
 .day-chip {
+  position: relative;
+  /* What is drawn goes behind the name, and no further. */
+  isolation: isolate;
   padding: var(--chip-padding-block) var(--chip-padding-inline);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-full);
+  border: none;
   background: none;
   font: var(--ui-section);
   color: var(--ink);
@@ -187,26 +200,44 @@
   white-space: nowrap;
   cursor: pointer;
 
-  &:hover,
-  &[aria-expanded="true"] {
+  &::before {
+    position: absolute;
+    inset: var(--reach) 0;
+    z-index: -1;
+    box-sizing: border-box;
+    /* Seen only where the system's colours leave out its ground. */
+    border: 1px solid transparent;
+    border-radius: var(--radius-full);
     background: var(--label-raised);
+    content: "";
+  }
+
+  &:is(:hover, [aria-expanded="true"])::before {
+    background: var(--line-strong);
   }
 
   &[aria-pressed="true"] {
-    border-color: var(--ink);
-    background: var(--ink);
     color: var(--paper);
+
+    &::before {
+      background: var(--ink);
+    }
   }
 
   &:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
+    outline: none;
+
+    &::before {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
   }
 
-  :where(:root[data-touch]) & {
+  :where(:root[data-touch]) &,
+  .task-sheet & {
     min-inline-size: var(--touch-target);
     min-block-size: var(--touch-target);
-    padding-inline: var(--space-3);
+    padding: 0 var(--space-3);
     font: var(--ui-touch-small);
   }
 }
@@ -274,8 +305,11 @@
 }
 
 .task-group {
-  /* As a note's first heading has above it. */
-  margin-block-start: var(--h1-gap-above);
+  margin-block-start: calc(2 * var(--space-4));
+
+  @media screen and (width < 720px) {
+    margin-block-start: var(--space-5);
+  }
 
   & ul {
     margin: 0;
@@ -286,10 +320,16 @@
 
 .task-group-head {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
   margin-block-end: var(--space-1);
-  font: var(--ui-section);
-  color: var(--ink-muted);
+  font: var(--ui-group);
+  color: var(--ink);
+}
+
+.task-group-count {
+  font: var(--ui-body);
+  color: var(--ink-meta);
   font-variant-numeric: tabular-nums;
 }
 
@@ -308,7 +348,6 @@
   align-items: flex-start;
   gap: var(--space-1);
   padding-block: var(--task-row-padding);
-  border-block-end: 1px solid var(--line);
   line-height: 24px;
 
   &:hover,
@@ -454,11 +493,12 @@
 .task-row[data-expanded] {
   flex-wrap: wrap;
   row-gap: 0;
-  border-block-end-color: transparent;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--paper-raised);
   /* Not a border, which would move what is in the row. */
-  box-shadow: inset 0 0 0 1px var(--line-strong);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    var(--shadow-popover);
 
   /* The description is there itself. */
   & > .task-title > .task-description-mark,
@@ -591,7 +631,7 @@
   }
 
   &:has([data-overdue="true"]) {
-    color: var(--ink);
+    color: var(--warn);
   }
 
   :where(:root[data-touch]) & {
@@ -679,13 +719,14 @@
   border: none;
   border-radius: var(--radius-item);
   background: none;
-  font: var(--ui-section);
-  color: var(--ink-muted);
+  font: var(--ui-group);
+  color: var(--ink);
   cursor: pointer;
 
   & svg {
     inline-size: 14px;
     block-size: 14px;
+    color: var(--ink-muted);
   }
 
   /* › turned to point down. */
@@ -694,7 +735,7 @@
   }
 
   &:hover {
-    color: var(--ink);
+    text-decoration: underline;
   }
 
   &:focus-visible {
@@ -710,13 +751,26 @@
 /* The phone layout: rows from edge to edge, the day under the title, and all
    of that opens the task's own page. */
 @media screen and (width < 720px) {
-  .task-page .task-group-head,
-  .finished-tasks > .task-group-name {
-    padding-inline: var(--space-4);
+  .task-page {
+    /* allow-px: what the 48px of a row's box have beside the 18px that are drawn. */
+    --row-start: calc(var(--page-margin) - 15px);
+    --row-end: var(--page-margin);
+
+    & .task-group-head,
+    & .finished-tasks > .task-group-name {
+      padding-inline: var(--page-margin);
+    }
   }
 
-  .finished-tasks-toggle {
-    font: var(--ui-touch-small);
+  .daily-tasks {
+    --row-start: 0px;
+    /* allow-px: as far as the box's column goes over the text's edge. */
+    --row-end: 15px;
+
+    /* The boxes are in line with the text, what is around them over its edge. */
+    & .task-group > :is(ul, .task-add-row) {
+      margin-inline: calc(-1 * var(--row-end));
+    }
   }
 
   .task-row {
@@ -726,10 +780,9 @@
     --task-row-padding: 0px;
     align-items: center;
     gap: 0;
-    padding-inline-end: var(--space-4);
+    padding-inline: var(--row-start) var(--row-end);
 
     & > .task-check {
-      /* The box is in line with the group's name. */
       inline-size: 48px;
       block-size: 48px;
     }
@@ -1024,6 +1077,8 @@
   }
 
   @media screen and (width < 720px) {
+    padding-inline: var(--row-start) var(--row-end);
+
     & svg {
       /* allow-px: in the middle of the 48px a row's box has there. */
       margin-inline: 17px;
@@ -1036,19 +1091,16 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-2) var(--space-4) 0;
+  padding: var(--space-2) var(--page-margin) 0;
 
   /* It has the focus as the sheet opens, but is nothing to press. */
   &:focus {
     outline: none;
   }
 
-  /* As large as a sheet's other items, with a mouse too. */
-  & .day-chip {
-    min-inline-size: var(--touch-target);
-    min-block-size: var(--touch-target);
-    padding-inline: var(--space-3);
-    font: var(--ui-touch-small);
+  /* The one thing typed in the sheet. */
+  & .new-task-box {
+    font-size: 18px;
   }
 }
 
@@ -1060,24 +1112,27 @@
 
 .add-task-button {
   min-block-size: var(--touch-target);
+  border-radius: var(--radius-lg);
   font: var(--ui-touch);
   font-weight: 600;
 }
 
 /* The items go from edge to edge, as in the other sheets. */
 .edit-task-actions {
-  margin-inline: calc(-1 * var(--space-4));
-  border-block-start: 1px solid var(--line);
+  margin-inline: calc(-1 * var(--page-margin));
 
-  & .menu-item {
-    padding-inline: var(--space-4);
+  &::before {
+    display: block;
+    margin-inline: var(--page-margin);
+    border-block-start: 1px solid var(--line);
+    content: "";
   }
 }
 
 /* What is asked before a task with others below it to do is finished, in a Bottom Sheet. */
 .status-question-text {
   margin: 0;
-  padding: 0 var(--space-5) var(--space-2);
+  padding: 0 var(--page-margin) var(--space-2);
   font: var(--ui-touch);
   color: var(--ink-quote);
 }
@@ -1458,7 +1513,7 @@
 
 /* 連結目錄… (Dialog in docs/design-system.md): a new folder for a task. Here in a Bottom Sheet. */
 .link-folder-sheet {
-  padding: 0 var(--space-4);
+  padding: 0 var(--page-margin);
 
   /* It has the focus as the sheet opens, but is nothing to press. */
   &:focus {

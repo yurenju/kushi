@@ -1,9 +1,11 @@
-import { Fragment, useId } from "react";
+import { type ComponentType, Fragment, useId } from "react";
 import { moveFocus } from "./menu.ts";
 
 /** One item of a Menu (docs/design-system.md). Items are verbs. */
 export type MenuListItem = {
   readonly label: string;
+  /** What is drawn before a command where the menu has icons (`withIcons`), which is not read out. */
+  readonly icon?: ComponentType | undefined;
   /** A key that does the same, shown after the label. */
   readonly shortcut?: string | undefined;
   /** The date of a day, say, said after the label. */
@@ -28,6 +30,8 @@ export const MenuList = <Item extends MenuListItem>(
     readonly groups: readonly (readonly Item[])[];
     /** An item that is not off was chosen. */
     readonly onChoose: (item: Item) => void;
+    /** Draws the items' icons: in the phone layout's Bottom Sheet, never in a computer's menu. */
+    readonly withIcons?: boolean;
   } & (
     | {
         /** The menu's accessible name. */
@@ -58,6 +62,11 @@ export const MenuList = <Item extends MenuListItem>(
         if (item.off === undefined) props.onChoose(item);
       }}
     >
+      {props.withIcons === true && item.icon !== undefined && (
+        <span className="menu-icon">
+          <item.icon />
+        </span>
+      )}
       {item.label}
       {item.value !== undefined && (
         <>

@@ -8,6 +8,7 @@
   --paper-raised: #f4f3f1;
   --label: #dbd9d5;
   --label-raised: #dbd9d5;
+  --segment-raised: var(--paper-raised);
   --code-bg: #e4e2de;
   --image-bg: #dbd9d5;
   --ink: #363431;
@@ -40,6 +41,7 @@
   --canvas-6: #7a608f;
   --canvas-none: #8b8986;
   --scrim: rgba(43, 42, 39, 0.18);
+  --shadow-segment: 0 1px 2px rgba(43, 42, 39, 0.14);
   --shadow-popover: 0 6px 18px rgba(43, 42, 39, 0.14);
   --shadow-dialog: 0 16px 40px rgba(43, 42, 39, 0.18);
 }
@@ -51,6 +53,7 @@
   --paper-raised: #2c2c2c;
   --label: #303030;
   --label-raised: #3d3d3d;
+  --segment-raised: #454545;
   --code-bg: #2c2c2c;
   --image-bg: #303030;
   --ink: #d1d1d1;
@@ -83,6 +86,7 @@
   --canvas-6: #b099c4;
   --canvas-none: #8a8a8a;
   --scrim: rgba(0, 0, 0, 0.4);
+  --shadow-segment: 0 1px 2px rgba(0, 0, 0, 0.25);
   --shadow-popover: 0 6px 18px rgba(0, 0, 0, 0.25);
   --shadow-dialog: 0 16px 48px rgba(0, 0, 0, 0.5);
 }
@@ -95,6 +99,7 @@
     --paper-raised: #2c2c2c;
     --label: #303030;
     --label-raised: #3d3d3d;
+    --segment-raised: #454545;
     --code-bg: #2c2c2c;
     --image-bg: #303030;
     --ink: #d1d1d1;
@@ -127,6 +132,7 @@
     --canvas-6: #b099c4;
     --canvas-none: #8a8a8a;
     --scrim: rgba(0, 0, 0, 0.4);
+    --shadow-segment: 0 1px 2px rgba(0, 0, 0, 0.25);
     --shadow-popover: 0 6px 18px rgba(0, 0, 0, 0.25);
     --shadow-dialog: 0 16px 48px rgba(0, 0, 0, 0.5);
   }
@@ -140,6 +146,8 @@
   --space-5: 24px;
   --space-6: 48px;
   --space-7: 120px;
+  /* How far from the edges of a phone its lists, settings and sheets start. */
+  --page-margin: 20px;
   --paragraph-gap: 1em;
   --h1-gap-above: 28px;
   --h2-gap-above: 20px;
@@ -167,6 +175,9 @@
   --chip-gap: 6px;
   --figure-failed-height: 3em;
   --touch-target: 44px;
+  /* What is small to look at and, for a finger, reaches over what is drawn of it to touch-target. */
+  --small-control: 34px;
+  --small-control-reach: calc((var(--touch-target) - var(--small-control)) / 2);
   --compact-width: 720px;
   --new-note-size: 56px;
   /* What a phone's notch, rounded corners and home bar take of the window's
@@ -259,7 +270,16 @@
   --ui-meta: 400 11px/14px var(--font-ui);
   --ui-url: 400 12px/1.5 var(--font-mono);
   --ui-code: 500 20px/28px var(--font-mono);
+  /* The name of a group in a list. */
+  --ui-group: 600 13px/20px var(--font-ui);
   --ui-touch: 400 16px/24px var(--font-ui);
   --ui-touch-small: 400 14px/20px var(--font-ui);
   --ui-title: 600 20px/28px var(--font-ui);
+}
+
+/* compact-width */
+@media screen and (width < 720px) {
+  :root {
+    --ui-group: 600 15px/22px var(--font-ui);
+  }
 }

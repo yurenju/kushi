@@ -285,7 +285,10 @@ describe("⋯", () => {
     const items = () =>
       Array.from(
         document.querySelectorAll("dialog[open] [role=menuitem]"),
-        (item) => item.firstChild?.textContent,
+        // Without the shortcut after it, which a sheet does not show.
+        (item) =>
+          Array.from(item.childNodes).find(({ nodeType }) => nodeType === Node.TEXT_NODE)
+            ?.textContent,
       );
     expect(items()).toEqual(["新增筆記", "新增目錄", "改名", "搬移到…", "刪除"]);
     await userEvent.keyboard("{Escape}");

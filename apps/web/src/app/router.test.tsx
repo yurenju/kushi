@@ -76,37 +76,95 @@ describe("a note page", () => {
   });
 
   test.each([
-    ["a computer", 1280, 800],
-    ["a phone", 390, 844],
-  ])("on %s, sets headings and paragraph gaps in the note typography", async (_, width, height) => {
-    await page.viewport(width, height);
-    const editor = await editorIn(await renderAt(SAMPLE));
-    const lineWith = (text: string) =>
-      Array.from(editor.querySelectorAll<HTMLElement>(".kushi-line")).find(
-        (line) => line.textContent === text,
-      ) ?? panic(`no line ${text}`);
-    const h1 = getComputedStyle(lineWith("# 在咖啡店寫字的一年"));
-    expect(h1.fontSize).toBe("25.6px");
-    expect(Number.parseFloat(h1.lineHeight)).toBe(33);
-    const h2 = getComputedStyle(lineWith("## 工具"));
-    expect(h2.fontSize).toBe("20.8px");
-    expect(Number.parseFloat(h2.lineHeight)).toBe(27);
-    const h3 = getComputedStyle(lineWith("### 筆電與編輯器"));
-    expect(h3.fontSize).toBe("16px");
-    expect(h3.fontWeight).toBe("700");
-    // Above and below each level.
-    const room = ({ paddingTop, paddingBottom }: CSSStyleDeclaration) => [
-      paddingTop,
-      paddingBottom,
-    ];
-    expect([h1, h2, h3].map(room)).toEqual([
-      ["28px", "4px"],
-      ["20px", "4px"],
-      ["12px", "4px"],
-    ]);
-    // paragraph-gap: one character of the 16px body.
-    expect(lineWith("").getBoundingClientRect().height).toBeCloseTo(16, 0);
-  });
+    {
+      on: "a computer",
+      size: [1280, 800],
+      body: ["16px", 27],
+      h1: ["25.6px", 33],
+      h2: ["20.8px", 27],
+      paragraphGap: 16,
+    },
+    {
+      on: "the narrowest computer layout",
+      size: [720, 800],
+      body: ["16px", 27],
+      h1: ["25.6px", 33],
+      h2: ["20.8px", 27],
+      paragraphGap: 16,
+    },
+    {
+      on: "a phone",
+      size: [390, 844],
+      body: ["18px", 31],
+      h1: ["28.8px", 37],
+      h2: ["23.4px", 30],
+      paragraphGap: 18,
+    },
+  ] as const)(
+    "on $on, sets headings and paragraph gaps in the note typography",
+    async (expected) => {
+      await page.viewport(...expected.size);
+      const editor = await editorIn(await renderAt(SAMPLE));
+      const lineWith = (text: string) =>
+        Array.from(editor.querySelectorAll<HTMLElement>(".kushi-line")).find(
+          (line) => line.textContent === text,
+        ) ?? panic(`no line ${text}`);
+      const h1 = getComputedStyle(lineWith("# 在咖啡店寫字的一年"));
+      const h2 = getComputedStyle(lineWith("## 工具"));
+      const h3 = getComputedStyle(lineWith("### 筆電與編輯器"));
+      const text = ({ fontSize, lineHeight }: CSSStyleDeclaration) => [
+        fontSize,
+        Number.parseFloat(lineHeight),
+      ];
+      expect([getComputedStyle(editor), h1, h2, h3].map(text)).toEqual([
+        expected.body,
+        expected.h1,
+        expected.h2,
+        expected.body,
+      ]);
+      expect(h3.fontWeight).toBe("700");
+      // Above and below each level.
+      const room = ({ paddingTop, paddingBottom }: CSSStyleDeclaration) => [
+        paddingTop,
+        paddingBottom,
+      ];
+      expect([h1, h2, h3].map(room)).toEqual([
+        ["28px", "4px"],
+        ["20px", "4px"],
+        ["12px", "4px"],
+      ]);
+      // paragraph-gap: one character of the body.
+      expect(lineWith("").getBoundingClientRect().height).toBeCloseTo(expected.paragraphGap, 0);
+    },
+  );
+
+  test.each([
+    ["a computer", [1280, 800], [30.6, 41], [14, 24]],
+    ["a phone", [390, 844], [34.425, 46], [15.75, 27]],
+  ] as const)(
+    "on %s, sizes the note's name and code with its text",
+    async (_, size, name, code) => {
+      await page.viewport(...size);
+      const vault = createMemoryVault({
+        name: "標點",
+        files: { "程式.md": "```js\nconst tea = 1;\n```\n" },
+      });
+      const source = fakeVaultSource({ start: { _tag: "Ready", vault } });
+      const { container } = await renderApp("/n/程式.md", source);
+      await editorIn(container);
+      for (const [selector, [fontSize, lineHeight]] of [
+        [".note-name", name],
+        ['.kushi-line[data-kind="code-block"]', code],
+      ] as const) {
+        const style = getComputedStyle(
+          container.querySelector(selector) ?? panic(`no ${selector} on the page`),
+        );
+        // Firefox rounds a font size to 1/60 px.
+        expect(Number.parseFloat(style.fontSize), selector).toBeCloseTo(fontSize, 1);
+        expect(Number.parseFloat(style.lineHeight), selector).toBeCloseTo(lineHeight, 1);
+      }
+    },
+  );
 
   test.each([
     ["light", "rgb(54, 52, 49)", "rgb(237, 235, 231)"],

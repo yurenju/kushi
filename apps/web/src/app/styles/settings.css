@@ -34,7 +34,7 @@
 
   /* compact-width */
   @media screen and (width < 720px) {
-    padding: var(--space-5) var(--space-4);
+    padding: var(--space-5) var(--page-margin);
 
     /* The top bar has it; the page still opens with the focus on it. */
     & > h1 {
@@ -74,8 +74,7 @@
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
   gap: var(--space-2) var(--space-5);
-  padding-block: var(--space-5);
-  border-block-start: 1px solid var(--line);
+  padding-block: var(--space-3);
 
   & > div:first-child {
     display: flex;
@@ -98,9 +97,10 @@
   inline-size: 100%;
   min-block-size: var(--control-height);
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line-control);
+  /* Seen only where the system's colours leave out its ground. */
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background: var(--paper-raised);
+  background: var(--label);
   font: var(--ui-touch-small);
   color: var(--ink);
   text-align: start;
@@ -108,12 +108,11 @@
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    background: var(--label-raised);
+    background: var(--line-strong);
   }
 
   &:disabled {
-    border-color: var(--line);
-    background: none;
+    background: var(--paper-sunk);
     color: var(--ink-faint);
     cursor: default;
 
@@ -196,11 +195,16 @@
   }
 }
 
-/* A few choices joined in one outline, the one chosen in ink. */
+/* A few choices on one track, the one chosen raised from it, as `.joined-buttons` are. */
 .settings-choices {
   display: flex;
-  border: 1px solid var(--line-control);
-  border-radius: var(--radius-md);
+  box-sizing: border-box;
+  /* allow-px: what is seen of the track around the one chosen. */
+  padding: 1px;
+  /* Seen only where the system's colours leave out its ground. */
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+  background: var(--label);
 }
 
 .settings-choice {
@@ -211,27 +215,21 @@
   box-sizing: border-box;
   min-block-size: var(--control-height);
   padding: var(--space-2);
+  border-radius: calc(var(--radius-lg) - 2px);
   font: var(--ui-touch-small);
+  color: var(--ink-muted);
   white-space: nowrap;
   cursor: pointer;
 
-  &:first-child {
-    border-start-start-radius: var(--radius-item);
-    border-end-start-radius: var(--radius-item);
-  }
-
-  &:last-child {
-    border-start-end-radius: var(--radius-item);
-    border-end-end-radius: var(--radius-item);
-  }
-
   &:hover {
-    background: var(--label);
+    color: var(--ink);
   }
 
   &:has(:checked) {
-    background: var(--ink);
-    color: var(--paper);
+    background: var(--segment-raised);
+    box-shadow: var(--shadow-segment);
+    font-weight: 600;
+    color: var(--ink);
   }
 
   &:has(:focus-visible) {
@@ -271,7 +269,6 @@
   align-items: flex-start;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   font: var(--ui-touch-small);
   cursor: pointer;
@@ -281,7 +278,6 @@
   }
 
   &:has(:disabled) {
-    border-color: var(--line);
     color: var(--ink-faint);
     cursor: default;
   }
@@ -321,8 +317,7 @@
 
 /* What the settings above it come to. */
 .settings-outcome {
-  padding-block: var(--space-5);
-  border-block-start: 1px solid var(--line);
+  padding-block: var(--space-3);
   overflow-wrap: anywhere;
 }
 
@@ -336,5 +331,9 @@
   .settings-choice,
   .settings-option {
     font: var(--ui-touch);
+  }
+
+  .settings-choice:has(:checked) {
+    font-weight: 600;
   }
 }

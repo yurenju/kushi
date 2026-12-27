@@ -530,7 +530,7 @@
 
   .bottom-sheet & {
     /* The box has the focus from the start, and its ring is around it. */
-    padding: var(--space-1) var(--space-4) 0;
+    padding: var(--space-1) var(--page-margin) 0;
 
     & > :is(.button, .text-field) {
       inline-size: 100%;
@@ -1013,9 +1013,8 @@
 .note-list-heading {
   margin: 0;
   padding: var(--space-4) var(--space-2) var(--space-1);
-  font: var(--ui-section);
-  font-weight: 600;
-  color: var(--ink-muted);
+  font: var(--ui-group);
+  color: var(--ink);
 }
 
 .note-list-rows {
@@ -1400,7 +1399,7 @@
     flex: none;
     inline-size: auto;
     min-block-size: var(--touch-target);
-    margin: var(--space-2) var(--space-4);
+    margin: var(--space-2) var(--page-margin);
     font: var(--ui-touch);
     /* The list goes by under it: none of it shows over or beside it. */
     box-shadow: 0 0 0 var(--space-2) var(--paper-raised);
@@ -1414,19 +1413,19 @@
 
   /* From edge to edge, as large as a sheet's other items. */
   & .choice-dialog-option {
-    padding: var(--space-3) var(--space-5);
+    padding: var(--space-3) var(--page-margin);
     border-radius: 0;
   }
 
   & > .choice-dialog-status {
-    padding-inline: var(--space-5);
+    padding-inline: var(--page-margin);
   }
 
   & > .choice-dialog-problem {
     position: sticky;
     inset-block-end: 0;
     margin-block-start: auto;
-    padding: var(--space-3) var(--space-5) 0;
+    padding: var(--space-3) var(--page-margin) 0;
     background: var(--paper-raised);
     font: var(--ui-touch-small);
   }

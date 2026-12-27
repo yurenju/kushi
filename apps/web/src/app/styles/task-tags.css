@@ -1,7 +1,7 @@
 /* The tags (標籤) of a task after its title, and the lists they are chosen from
    (TaskPage in docs/design-system.md). The date after a task line in a note is another thing (task-tags.ts). */
 .task-tags {
-  color: var(--ink-muted);
+  color: var(--ink-meta);
   font: var(--ui-section);
 }
 
@@ -10,11 +10,6 @@
   box-sizing: border-box;
   max-inline-size: 100%;
   overflow: hidden;
-  /* allow-px: a line of ui-section, 18px, its border in it. */
-  padding: 0 7px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-full);
-  line-height: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -44,15 +39,20 @@
   & > .task-tags {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    gap: var(--space-1) var(--space-2);
     min-inline-size: 0;
+
+    /* What a finger can press of a tag is over and under it, and not over that of the next line. */
+    :where(:root[data-touch]) & {
+      row-gap: calc(var(--touch-target) - 1lh);
+    }
   }
 }
 
 /* A phone's row is one button: they go on after the last word. */
 .task-open > .task-titled > .task-tags > .task-tag {
   margin-inline-start: var(--space-2);
-  /* allow-px: its bottom edge is its baseline: in the middle of the title's line. */
+  /* allow-px: its bottom edge is its baseline: the text on the title's own. */
   vertical-align: -4px;
 }
 
@@ -61,26 +61,34 @@ button.task-tag {
   position: relative;
   /* Not cut off here but in its name: its hit area may be more than what is seen of it. */
   overflow: visible;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-item);
   background: none;
   font: inherit;
   color: inherit;
   cursor: pointer;
 
   &:hover {
-    background: var(--label);
     color: var(--ink);
+    text-decoration: underline;
   }
 
   &:focus-visible {
     outline: 2px solid var(--focus-ring);
-    outline-offset: 0;
+    outline-offset: 2px;
   }
 
-  :where(:root[data-touch]) &::after {
-    position: absolute;
-    /* allow-px: from the tag's 18px, less its border, to what a finger needs. */
-    inset: calc((18px - 2px - var(--touch-target)) / 2) calc(var(--space-1) / -2);
-    content: "";
+  :where(:root[data-touch]) & {
+    min-inline-size: calc(var(--touch-target) - var(--space-2));
+    text-align: start;
+
+    &::after {
+      position: absolute;
+      /* From the tag's line to what a finger needs, and half of what is between two. */
+      inset: calc((1lh - var(--touch-target)) / 2) calc(var(--space-2) / -2);
+      content: "";
+    }
   }
 }
 
@@ -136,9 +144,24 @@ button.task-tag {
   }
 
   &[data-on] {
+    --reach: 0px;
+    position: relative;
+    isolation: isolate;
     border-radius: var(--radius-full);
-    background: var(--ink);
     color: var(--paper);
+
+    :where(:root[data-touch]) & {
+      --reach: var(--small-control-reach);
+    }
+
+    &::before {
+      position: absolute;
+      inset: var(--reach) 0;
+      z-index: -1;
+      border-radius: inherit;
+      background: var(--ink);
+      content: "";
+    }
 
     & > .tag-filter-button {
       flex: 0 1 auto;
@@ -161,8 +184,11 @@ button.task-tag {
     }
   }
 
+  /* Its name ends where the page does, not the space around it. */
   @media screen and (width < 720px) {
-    margin-inline-start: 0;
+    &:not([data-on]) {
+      margin-inline-end: calc(-1 * var(--space-3));
+    }
   }
 }
 
@@ -206,7 +232,7 @@ button.task-tag {
 
 @media screen and (width < 720px) {
   .tag-search {
-    padding: 0 var(--space-1) var(--space-2);
+    padding: 0 var(--space-2) var(--space-2);
     font: var(--ui-touch);
   }
 }

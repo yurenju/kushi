@@ -577,7 +577,7 @@
 }
 
 .kushi-task-tag[data-tone="overdue"]::before {
-  color: var(--ink);
+  color: var(--warn);
 }
 
 .kushi-line:is([data-task-state="done"], [data-task-state="cancelled"])

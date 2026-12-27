@@ -1,6 +1,7 @@
 import { shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { platform } from "../../editor/view/index.ts";
+import { DeleteIcon, MoveIcon, NewFolderIcon, NewNoteIcon, RenameIcon } from "../menu-icons.tsx";
 import type { MenuGroup, MenuItem } from "../shell/point-menu.tsx";
 import type { MenuTarget } from "./entry-menu.tsx";
 import { entryMenuMessages } from "./entry-menu.messages.ts";
@@ -34,12 +35,14 @@ export const entryGroups = (path: NotePath, actions: EntryActions): MenuGroup[] 
   [
     {
       label: t(entryMenuMessages.rename),
+      icon: RenameIcon,
       shortcut: shortcutLabel("renameEntry", platform()),
       off: actions.renamingOff,
       choose: () => actions.rename(path),
     },
     {
       label: t(entryMenuMessages.move),
+      icon: MoveIcon,
       off: actions.renamingOff,
       choose: () => actions.move(path),
     },
@@ -47,6 +50,7 @@ export const entryGroups = (path: NotePath, actions: EntryActions): MenuGroup[] 
   [
     {
       label: t(entryMenuMessages.delete),
+      icon: DeleteIcon,
       shortcut: shortcutLabel("deleteEntry", platform()),
       danger: true,
       choose: () => actions.deleteEntry(path),
@@ -71,11 +75,19 @@ export const menuGroups = (target: MenuTarget, actions: MenuActions): MenuGroup[
   if (target.kind !== "file") {
     const folder = target.kind === "folder" ? target.path : undefined;
     creating.push(
-      { label: t(entryMenuMessages.newNote), choose: () => actions.newNote(folder) },
+      {
+        label: t(entryMenuMessages.newNote),
+        icon: NewNoteIcon,
+        choose: () => actions.newNote(folder),
+      },
       ...(newCanvas === undefined
         ? []
         : [{ label: t(entryMenuMessages.newCanvas), choose: () => newCanvas(folder) }]),
-      { label: t(entryMenuMessages.newFolder), choose: () => actions.newFolder(folder) },
+      {
+        label: t(entryMenuMessages.newFolder),
+        icon: NewFolderIcon,
+        choose: () => actions.newFolder(folder),
+      },
     );
   }
   if (target.kind === "root") return [creating];

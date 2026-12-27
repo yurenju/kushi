@@ -51,7 +51,7 @@
 
 .bottom-sheet-head {
   flex: none;
-  padding: var(--space-2) var(--space-5) 0;
+  padding: var(--space-2) var(--page-margin) 0;
   /* All of it is for dragging. */
   touch-action: none;
 }
@@ -66,10 +66,10 @@
 
 .bottom-sheet-title {
   margin: 0;
-  padding-block: var(--space-3) var(--space-1);
+  padding-block: var(--space-3) var(--space-2);
   overflow: hidden;
-  font: var(--ui-body);
-  color: var(--ink-meta);
+  font: var(--ui-group);
+  color: var(--ink);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -82,7 +82,7 @@
 
   /* Items go from edge to edge, in the size a finger needs. */
   & .menu-item {
-    padding: var(--space-3) var(--space-5);
+    padding: var(--space-3) var(--page-margin);
     border-radius: 0;
     color: var(--ink);
 
@@ -100,9 +100,37 @@
     display: none;
   }
 
+  /* From where the names start, not from edge to edge. */
+  & .menu-separator {
+    margin-inline: var(--page-margin);
+  }
+
   & .menu-note {
-    padding: var(--space-3) var(--space-5) 0;
+    margin-inline: var(--page-margin);
+    padding: var(--space-3) 0 0;
     font: var(--ui-body);
+  }
+
+  /* What a command does, drawn before its name. */
+  & .menu-item:has(> .menu-icon) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+  }
+
+  & .menu-icon {
+    flex: none;
+    display: grid;
+    color: var(--ink-muted);
+
+    & svg {
+      inline-size: 20px;
+      block-size: 20px;
+    }
+
+    :is([data-tone="danger"], [aria-disabled="true"]) > & {
+      color: inherit;
+    }
   }
 
   /* The folder shown, which stays at the top; ‹ before it goes up. */
@@ -110,7 +138,7 @@
     position: sticky;
     inset-block-start: 0;
     z-index: 1;
-    padding: var(--space-3) var(--space-5);
+    padding: var(--space-3) var(--page-margin);
     border-block-end: 1px solid var(--line);
     background: var(--paper-raised);
     font: var(--ui-touch);
@@ -123,7 +151,7 @@
   }
 
   & .folder-menu-empty {
-    padding: var(--space-3) var(--space-5);
+    padding: var(--space-3) var(--page-margin);
   }
 
   /* Seven days side by side, each as wide as a finger needs, on the narrowest phone. */

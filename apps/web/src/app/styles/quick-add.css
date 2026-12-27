@@ -25,6 +25,8 @@
 
   & > .day-chips {
     flex: 1;
+    /* The box over it is right above. */
+    margin-block-start: 0;
   }
 }
 

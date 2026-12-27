@@ -1,6 +1,17 @@
-import { type ReactNode, type RefObject, useId } from "react";
+import { type ComponentType, type ReactNode, type RefObject, useId } from "react";
 import { type CommandName, shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
 import { platform } from "../../editor/view/index.ts";
+import {
+  ActivityIcon,
+  DeleteIcon,
+  FlagIcon,
+  MoveIcon,
+  PrintIcon,
+  RenameIcon,
+  SettingsIcon,
+  SplitIcon,
+  SwitchIcon,
+} from "../menu-icons.tsx";
 import { BottomSheet } from "./bottom-sheet.tsx";
 import type { CommandActions } from "./commands.ts";
 import { MenuList, type MenuListItem } from "./menu-list.tsx";
@@ -13,6 +24,19 @@ export type ActionItem = MenuListItem & { readonly run?: () => void };
 
 /** The commands in the danger colour, as deleting is in every menu. */
 const DANGEROUS: ReadonlySet<CommandName> = new Set<CommandName>(["deleteNote"]);
+
+/** The icons of the commands in the menus a phone has; a canvas (白板) is not added to there. */
+const ICONS: Partial<Record<CommandName, ComponentType>> = {
+  splitRight: SplitIcon,
+  renameNote: RenameIcon,
+  moveNote: MoveIcon,
+  print: PrintIcon,
+  deleteNote: DeleteIcon,
+  activityLog: ActivityIcon,
+  switchVault: SwitchIcon,
+  markProblem: FlagIcon,
+  settings: SettingsIcon,
+};
 
 /** What every menu button is given, whatever its items are. */
 type MenuButtonLook = {
@@ -49,7 +73,12 @@ export const ItemsMenuButton = (
     props.buttonRef,
   );
   const items = (onChoose: (item: ActionItem) => void) => (
-    <MenuList groups={props.groups} labelledBy={triggerId} onChoose={onChoose} />
+    <MenuList
+      groups={props.groups}
+      labelledBy={triggerId}
+      onChoose={onChoose}
+      withIcons={inSheet}
+    />
   );
   return (
     <>
@@ -115,6 +144,7 @@ export const MenuButton = (
     return [
       {
         label: commandMenuTitle(command),
+        icon: ICONS[command],
         shortcut: shortcutLabel(command, platform()),
         danger: DANGEROUS.has(command),
         ...(typeof action === "function" ? { run: action } : { off: action.off }),

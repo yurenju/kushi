@@ -185,12 +185,12 @@ describe("the filter chips' layout", () => {
     }
   });
 
-  test("the first note is about 274px down a window 1280 by 820, with more than two rows of subfolders", async () => {
+  test("the first note is about 278px down a window 1280 by 820, with more than two rows of subfolders", async () => {
     await page.viewport(1280, 820);
     await openVaultOf(wide(3));
     await expect.element(subfolderChips()).toBeVisible();
     const top = document.querySelector(".note-list-row")?.getBoundingClientRect().top;
-    expect(Math.abs((top ?? 0) - 274)).toBeLessThanOrEqual(2);
+    expect(Math.abs((top ?? 0) - 278)).toBeLessThanOrEqual(2);
   });
 
   test("45 subfolders with long names take no more room than three, each to be reached", async () => {

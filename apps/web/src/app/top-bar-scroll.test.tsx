@@ -180,9 +180,13 @@ describe("the line under the top bar", () => {
     expect(drawn()).toBe("");
   });
 
-  test("is there in the phone layout as before, scrolled or not", async () => {
+  test("is there in the phone layout once scrolled, as on a computer", async () => {
     await showOnPhone();
     await openNote("設計.md", { "設計.md": LONG });
-    expect(lined()).toBe(true);
+    expect(lined()).toBe(false);
+    pageScroller().scrollTo(0, 100);
+    await expect.poll(lined).toBe(true);
+    pageScroller().scrollTo(0, 0);
+    await expect.poll(lined).toBe(false);
   });
 });

@@ -21,27 +21,35 @@ const finishedHere = (before: TasksShown, now: TasksShown): readonly string[] =>
 };
 
 /**
- * Finishing and reopening tasks where they are listed. A task finished here stays
- * where it is until the page is left, so that a wrong click is easily taken
- * back: `inPlace` has the IDs of those (see `groupTasks`). It is the page's
- * own, kept nowhere, so reading the file again changes nothing of it. It does
- * not matter how it was finished here: its line in the note's text does too.
- * `ask` asks what becomes of those below it that are still to do.
+ * The IDs of the tasks finished on this device since the page was opened
+ * (see `groupTasks`): one stays where it is until the page is left, so that a
+ * wrong click is easily taken back. It is the page's own, kept nowhere, so
+ * reading the file again changes nothing of it. It does not matter how it was
+ * finished here: its line in the note's text does too. `shown` is what the page
+ * shows: as that becomes another, they are put away.
+ */
+export const useFinishedHere = (tasks: TasksShown, shown?: string): ReadonlySet<string> => {
+  const [inPlace, setInPlace] = useState<ReadonlySet<string>>(new Set());
+  const [last, setLast] = useState({ tasks, shown });
+  if (last.tasks !== tasks || last.shown !== shown) {
+    // As it is drawn, for a row not to be put away and come back.
+    setLast({ tasks, shown });
+    const finished = finishedHere(last.tasks, tasks);
+    if (last.shown !== shown) setInPlace(new Set(finished));
+    else if (finished.length > 0) setInPlace((ids) => new Set([...ids, ...finished]));
+  }
+  return inPlace;
+};
+
+/**
+ * Finishing and reopening tasks where they are listed. `ask` asks what
+ * becomes of those below one that are still to do.
  */
 export const useTaskStatus = (
   store: TaskStore,
-  tasks: TasksShown,
   ask: (question: StatusQuestion) => void,
   place: TaskPlace,
-): { readonly inPlace: ReadonlySet<string>; readonly setStatus: SetStatus } => {
-  const [inPlace, setInPlace] = useState<ReadonlySet<string>>(new Set());
-  const [seen, setSeen] = useState(tasks);
-  if (seen !== tasks) {
-    // As it is drawn, for a row not to be put away and come back.
-    setSeen(tasks);
-    const finished = finishedHere(seen, tasks);
-    if (finished.length > 0) setInPlace((ids) => new Set([...ids, ...finished]));
-  }
+): SetStatus => {
   const changed = useRef<{
     readonly rowId: string;
     readonly byKey: boolean;
@@ -61,7 +69,7 @@ export const useTaskStatus = (
     focusAndShow(box, byKey);
   });
 
-  const setStatus: SetStatus = (task, status, within) =>
+  return (task, status, within) =>
     askingBelow({ store, ask }, task, status, (below) => {
       const rowId = rowIdOf(place, task.id, within);
       const byKey = document.activeElement?.matches(":focus-visible") ?? false;
@@ -69,6 +77,4 @@ export const useTaskStatus = (
       if (!store.changeAll([{ id: task.id, edit: { status } }, ...below])) return;
       changed.current = { rowId, byKey, beside };
     });
-
-  return { inPlace, setStatus };
 };

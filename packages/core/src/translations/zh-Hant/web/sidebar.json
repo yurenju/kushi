@@ -39,6 +39,10 @@
     "from": "Back to the list",
     "text": "回到清單"
   },
+  "back": {
+    "from": "Back",
+    "text": "返回"
+  },
   "upOneFolder": {
     "from": "Up one folder",
     "text": "回到上一層"

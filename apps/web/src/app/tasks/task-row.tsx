@@ -67,6 +67,8 @@ export type TaskListProps = {
   readonly onTag: OnTag;
   /** Absent while tasks cannot be changed. */
   readonly onSetStatus: SetStatus | undefined;
+  /** Opens the page a task has of its own in the phone layout (任務內頁), `within` that of the row pressed. */
+  readonly onOpenPage: (task: Task, within?: string) => void;
   readonly onDelete: (task: Task, within?: string) => void;
   /** Asks what the task is to go under (`useMoveTask`). */
   readonly onMove: (task: Task, within?: string) => void;
@@ -99,8 +101,8 @@ type TaskRowProps = TaskListProps & {
  * the title of a subtask listed apart from its parent, where it belongs. A
  * click on the title opens it in its place, its subtasks under it, or goes
  * to its main note (主筆記) when it has one. In the phone layout the title,
- * the day under it, opens the task's sheet (`EditTaskSheet`) instead, which
- * has the rest.
+ * the day under it, opens the page of its own the task has (`TaskDetail`)
+ * instead, which has the rest.
  */
 export const TaskRow = (props: TaskRowProps) => {
   const { task, within, folders } = props;
@@ -118,12 +120,11 @@ export const TaskRow = (props: TaskRowProps) => {
             type="button"
             id={taskTitleId(rowId)}
             className="task-open"
-            aria-haspopup={mainNote === undefined ? "dialog" : undefined}
             aria-describedby={
               tagsBeside(task, props.tag).length === 0 ? undefined : taskTagsId(rowId)
             }
             onClick={(event) => {
-              if (mainNote === undefined) props.editing.start(task, within);
+              if (mainNote === undefined) props.onOpenPage(task, within);
               else folders.onOpen(mainNote, isCommandShiftOnly(event));
             }}
           >
@@ -153,7 +154,7 @@ export const TaskRow = (props: TaskRowProps) => {
 
 /**
  * The day under the title in the phone layout, or the one a finished task was
- * done or cancelled on; to be changed in the sheet. Not 今天 again, under
+ * done or cancelled on; to be changed on its page. Not 今天 again, under
  * the group's name, nor a daily note's own day. Subtasks under theirs say it,
  * and so do those in 已完成, which are of any day.
  */
@@ -234,20 +235,26 @@ const Belongs = (props: TaskRowProps) => {
 /**
  * Those above a task: a click goes to the main note of the nearest that has one, or to the topmost.
  * In a `SubtaskList`, whose own task is open already, it goes to none but those in there.
+ * In the phone layout, where each task has a page of its own, it goes to the nearest.
  */
 export const ParentsOf = (props: TaskListProps & { readonly above: readonly Task[] }) => {
   const { above, within, folders, onGoTo } = props;
+  const phone = usePhoneLayout();
   // All of them when `within` is none of them, or not there.
   const here = above.slice(above.findIndex(({ id }) => id === within) + 1);
-  const mainNote = here.map((task) => mainNoteOf(props, task)).findLast((path) => path);
+  const parent = here.at(-1);
+  const mainNote = (phone ? here.slice(-1) : here)
+    .map((task) => mainNoteOf(props, task))
+    .findLast((path) => path);
   return (
     <TaskParents
       above={above}
       onGoTo={(event) => {
         // Not kept, what is typed would go with the page.
         if (!props.editing.keepTyped()) return;
-        if (mainNote === undefined) onGoTo(here);
-        else folders.onOpen(mainNote, isCommandShiftOnly(event));
+        if (mainNote !== undefined) folders.onOpen(mainNote, isCommandShiftOnly(event));
+        else if (phone && parent !== undefined) props.onOpenPage(parent, within);
+        else onGoTo(here);
       }}
     />
   );

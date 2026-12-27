@@ -1,9 +1,9 @@
-// A task's description (說明) in the phone layout's 「編輯任務」.
+// A task's description (說明) in the phone layout, on the task's own page (任務內頁).
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { inChromium, mouse } from "../editor/view/testing.ts";
+import { inChromium } from "../editor/view/testing.ts";
 import {
   changesOf,
   openAppOn,
@@ -18,11 +18,10 @@ import {
   showKeyboard,
   showOnComputer,
   showOnPhone,
-  touchDrag,
   touchTap,
   unmountApps,
 } from "./testing.tsx";
-import { compose, frame } from "./typing-testing.ts";
+import { compose } from "./typing-testing.ts";
 
 const TASKS = ".kushi/tasks.json";
 const LONG = Array.from({ length: 60 }, (_, index) => `第 ${index + 1} 行`).join("\n");
@@ -41,53 +40,39 @@ const openTasks = async (
   await expect.poll(taskTitles).toHaveLength(tasks.length);
   return app;
 };
-const sheet = () => page.getByRole("dialog", { name: "編輯任務" });
+const heading = () => page.getByRole("heading", { level: 1 });
 const titleBox = () => page.getByRole("textbox", { name: "任務的標題" });
 const description = () => page.getByRole("textbox", { name: "說明" });
 const text = () => description().element().textContent;
-const body = () => document.querySelector(".bottom-sheet-body") ?? panic("no sheet");
+/** Puts the keyboard away, as a tap on nothing does: the top bar, gone while typing, is back. */
+const stopTyping = () => {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+};
+const goBack = async () => {
+  stopTyping();
+  await userEvent.click(page.getByRole("button", { name: "返回", exact: true }));
+};
 const taskOf = (title: string) =>
   page.getByRole("listitem").filter({ hasText: title }).getByRole("button");
 const open = async (title: string) => {
   await userEvent.click(taskOf(title));
-  await expect.element(sheet()).toBeVisible();
+  await expect.element(heading().getByRole("button", { name: title })).toBeVisible();
 };
 /** Types at the end of the title, and then of the description. */
 const typeBoth = async (title: string, typed: string) => {
-  await userEvent.click(titleBox());
+  await userEvent.click(heading());
   await userEvent.keyboard(`{End}${title}`);
   await userEvent.click(description());
   await userEvent.keyboard(`{ControlOrMeta>}{End}{/ControlOrMeta}${typed}`);
 };
-const middleOf = (element: Element) => {
-  const { x, y, width, height } = element.getBoundingClientRect();
-  return { x: x + width / 2, y: y + height / 2 };
-};
-
-test("it is between the title and the days, and no keyboard comes up as the sheet opens", async () => {
-  await openTasks();
-  await open("訂旅館");
-  expect(text()).toBe("靠車站");
-  expect(document.activeElement?.className).toBe("task-sheet");
-  const [title, own, day] = [
-    titleBox(),
-    description(),
-    sheet().getByRole("button", { name: "明天" }),
-  ].map((part) => part.element().getBoundingClientRect());
-  expect(own?.top).toBeGreaterThanOrEqual(title?.bottom ?? Infinity);
-  expect(day?.top).toBeGreaterThanOrEqual(own?.bottom ?? Infinity);
-});
-
-test("its text is the size of the title's, code in it no larger, whatever a note's is", async () => {
+test("code in it is as large as in a note", async () => {
   await openTasks([
     storedTask("訂旅館", { day: "2026-12-23", description: "靠車站\n```\ntea\n```" }),
   ]);
   await open("訂旅館");
-  const sizeOf = (element: Element) => getComputedStyle(element).fontSize;
   const code = description().element().querySelector('[data-kind="code-block"]');
-  expect(sizeOf(titleBox().element())).toBe("16px");
-  expect(sizeOf(description().element())).toBe("16px");
-  expect(sizeOf(code ?? panic("no code"))).toBe("14px");
+  expect(getComputedStyle(description().element()).fontSize).toBe("18px");
+  expect(getComputedStyle(code ?? panic("no code")).fontSize).toBe("15.75px");
 });
 
 test("the list has the mark after the title of a task that has one", async () => {
@@ -101,8 +86,7 @@ test("the list has the mark after the title of a task that has one", async () =>
 describe("title and description are kept in one change before", () => {
   const BOTH = { title: "繳電話費和網路費", description: "月底前" };
   test.each([
-    ["a drag down", [BOTH]],
-    ["a tap outside", [BOTH]],
+    ["‹", [BOTH]],
     ["the system's back", [BOTH]],
     ["Esc in the description", [BOTH]],
     ["another day", [BOTH, { day: "2026-12-24" }]],
@@ -111,24 +95,19 @@ describe("title and description are kept in one change before", () => {
     const { vault, clock, router } = await openTasks();
     await open("繳電話費");
     await typeBoth("和網路費", "月底前");
-    const { top } = sheet().element().getBoundingClientRect();
-    if (how === "a drag down") {
-      const bottom = window.innerHeight - 4;
-      await mouse.move(200, top + 10);
-      await mouse.down(200, top + 10);
-      await mouse.move(200, top + 80);
-      await mouse.move(200, bottom);
-      await mouse.up(200, bottom);
-    }
-    if (how === "a tap outside") await mouse.click(200, top - 40);
+    if (how === "‹") await goBack();
     if (how === "the system's back") router.history.back();
     if (how === "Esc in the description") await userEvent.keyboard("{Escape}");
-    if (how === "another day") await userEvent.click(sheet().getByRole("button", { name: "明天" }));
-    if (how === "標成已取消") {
-      await userEvent.click(sheet().getByRole("menuitem", { name: "標成已取消" }));
+    if (how === "another day") {
+      await userEvent.click(page.getByRole("button", { name: /的日期$/ }));
+      await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "明天" }));
     }
-    // Once it is drawn no more: the dialog closes a little earlier.
-    await expect.poll(() => document.querySelector(".task-sheet")).toBe(null);
+    if (how === "標成已取消") {
+      stopTyping();
+      await userEvent.click(page.getByRole("button", { name: "這個任務的選單" }));
+      await userEvent.click(page.getByRole("menuitem", { name: "標成已取消" }));
+    }
+    await expect.element(titleBox()).not.toBeInTheDocument();
     clock.advance(1000);
     await expect.poll(() => changesOf(vault, "繳電話費")).toEqual(changes);
   });
@@ -140,55 +119,40 @@ test("Esc in the title gives up the title only", async () => {
   await typeBoth("和網路費", "月底前");
   await userEvent.click(titleBox());
   await userEvent.keyboard("{Escape}");
-  await expect.element(sheet()).not.toBeInTheDocument();
+  await expect.element(titleBox()).not.toBeInTheDocument();
+  await expect.element(heading()).toHaveTextContent("繳電話費");
   clock.advance(1000);
   await expect.poll(() => changesOf(vault, "繳電話費")).toEqual([{ description: "月底前" }]);
 });
 
-describe("a long one", () => {
+test("in a long one, the caret stays over the keyboard as it is typed in", async () => {
   const caret = () =>
-    document.querySelector(".bottom-sheet .kushi-caret")?.getBoundingClientRect() ??
-    panic("no caret");
-
-  test("scrolls in the sheet, the caret staying over the keyboard as it is typed in", async () => {
-    await openTasks([storedTask("甲", { description: LONG })]);
-    await open("甲");
-    expect(body().scrollHeight).toBeGreaterThan(body().clientHeight);
-    await userEvent.click(description().getByText("第 12 行"));
-    await showKeyboard(420);
-    await expect.poll(() => caret().bottom).toBeLessThanOrEqual(420);
-    expect(caret().top).toBeGreaterThanOrEqual(body().getBoundingClientRect().top);
-    await userEvent.keyboard("{ControlOrMeta>}{End}{/ControlOrMeta}{Enter}最後");
-    await expect.poll(() => caret().bottom).toBeLessThanOrEqual(420);
-    expect(caret().top).toBeGreaterThanOrEqual(body().getBoundingClientRect().top);
-    expect(window.scrollY).toBe(0);
-  });
-
-  // Touches over CDP: only Chromium.
-  test.runIf(inChromium)(
-    "a finger scrolls it; down from the top, it does not take the sheet along",
-    async () => {
-      await openTasks([storedTask("甲", { description: LONG })]);
-      await open("甲");
-      await frame();
-      const { x, y } = middleOf(body());
-      await touchDrag({ x, y }, { x, y: y - 200 });
-      await expect.poll(() => body().scrollTop).toBeGreaterThan(50);
-      body().scrollTop = 0;
-      await frame();
-      await touchDrag({ x, y }, { x, y: y + 300 });
-      await expect.element(sheet()).toBeVisible();
-      expect(text()).toContain("第 1 行");
-    },
-  );
+    document.querySelector(".task-text .kushi-caret")?.getBoundingClientRect() ?? panic("no caret");
+  await openTasks([storedTask("甲", { description: LONG })]);
+  await open("甲");
+  await userEvent.click(description().getByText("第 12 行"));
+  await showKeyboard(420);
+  await expect.poll(() => caret().bottom).toBeLessThanOrEqual(420);
+  expect(caret().top).toBeGreaterThanOrEqual(0);
+  await userEvent.keyboard("{ControlOrMeta>}{End}{/ControlOrMeta}{Enter}最後");
+  await expect.poll(() => caret().bottom).toBeLessThanOrEqual(420);
+  expect(caret().top).toBeGreaterThanOrEqual(0);
+  expect(window.scrollY).toBeGreaterThan(300);
 });
 
-test.runIf(inChromium)("a tap in it puts the caret there; the sheet stays", async () => {
-  await openTasks();
+// Touches over CDP: only Chromium.
+test.runIf(inChromium)("a tap in it puts the caret there", async () => {
+  await openTasks([storedTask("訂旅館", { description: "靠車站，兩張床" })]);
   await open("訂旅館");
-  await touchTap(middleOf(description().getByText("靠車站").element()));
+  const { left, top, height } = description()
+    .getByText("靠車站，兩張床")
+    .element()
+    .getBoundingClientRect();
+  await touchTap({ x: left + 55, y: top + height / 2 });
   await expect.element(description()).toHaveFocus();
-  await expect.element(sheet()).toBeVisible();
+  await expect.element(titleBox()).toBeVisible();
+  await userEvent.keyboard("旁");
+  expect(text()).toBe("靠車站旁，兩張床");
 });
 
 test("the window crossing 720px, both go on in the row, and back, the caret after what is typed", async () => {
@@ -196,13 +160,13 @@ test("the window crossing 720px, both go on in the row, and back, the caret afte
   await open("繳電話費");
   await typeBoth("和網路費", "月底");
   await showOnComputer();
-  await expect.element(sheet()).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: /^訂旅館/ })).toBeVisible();
   await expect.element(titleBox()).toHaveValue("繳電話費和網路費");
   await expect.element(description()).toHaveFocus();
   await userEvent.keyboard("前");
   expect(text()).toBe("月底前");
   await showOnPhone();
-  await expect.element(sheet()).toBeVisible();
+  await expect.element(heading()).toBeVisible();
   await expect.element(description()).toHaveFocus();
   await userEvent.keyboard("繳");
   expect(text()).toBe("月底前繳");
@@ -218,7 +182,8 @@ test("the window crossing 720px, both go on in the row, and back, the caret afte
 test("while tasks cannot be changed, it can only be read", async () => {
   const task = storedTask("甲", { description: "靠車站" });
   await openTasks([task], JSON.stringify({ version: 2, tasks: [task] }));
-  await open("甲");
+  await userEvent.click(taskOf("甲"));
+  await expect.element(heading()).toHaveTextContent("甲");
   await expect.element(description()).toHaveAttribute("aria-readonly", "true");
   await userEvent.click(description());
   await userEvent.keyboard("字");
@@ -234,16 +199,16 @@ test("become so while it is typed in, what is typed is there again when the task
   vault.writeOutside(TASKS, JSON.stringify({ version: 2, tasks: [] }));
   comeBack();
   await expect.element(description()).toHaveAttribute("aria-readonly", "true");
-  await mouse.click(200, sheet().element().getBoundingClientRect().top - 40);
-  await expect.poll(() => document.querySelector(".task-sheet")).toBe(null);
+  await goBack();
+  await expect.element(heading()).toHaveTextContent("任務");
 
   vault.writeOutside(TASKS, before);
   comeBack();
   await expect.poll(taskTitles).toEqual(["訂旅館", "繳電話費"]);
-  await open("繳電話費");
+  await userEvent.click(taskOf("繳電話費"));
   await expect.element(titleBox()).toHaveValue("繳電話費和網路費");
   expect(text()).toBe("月底前");
-  await userEvent.keyboard("{Escape}");
+  await goBack();
   clock.advance(1000);
   await expect
     .poll(() => changesOf(vault, "繳電話費"))
@@ -257,10 +222,8 @@ test.runIf(inChromium)("a word half composed goes along as the window crosses 72
   await typeBoth("", "月底");
   await compose("前");
   await showOnComputer();
-  await expect.element(sheet()).not.toBeInTheDocument();
-  expect(text()).toBe("月底前");
+  await expect.poll(text).toBe("月底前");
   await compose("繳");
   await showOnPhone();
-  await expect.element(sheet()).toBeVisible();
-  expect(text()).toBe("月底前繳");
+  await expect.poll(text).toBe("月底前繳");
 });

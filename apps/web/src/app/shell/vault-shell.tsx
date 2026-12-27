@@ -40,7 +40,14 @@ import { useExpandedFolders } from "../vault/expanded-folders.ts";
 import { FileTree, type FileTreeHandle } from "../vault/file-tree.tsx";
 import { taskPageWith, taskSearchOf } from "../panes/task-page-item.ts";
 import { rememberTaskView } from "../tasks/task-view.ts";
-import { fileOf, isOnTaskPage, useOpening, usePaneLayout, usePanes } from "../panes/panes.tsx";
+import {
+  fileOf,
+  isOnTaskPage,
+  taskShownIn,
+  useOpening,
+  usePaneLayout,
+  usePanes,
+} from "../panes/panes.tsx";
 import { HiddenPanes, PaneView } from "../panes/pane-view.tsx";
 import { PanesArea } from "../panes/panes-area.tsx";
 import { panesMessages } from "../panes/panes.messages.ts";
@@ -193,8 +200,9 @@ export const VaultShell = (props: {
       : { kind: "folder", folder, gone: atFolder._tag === "Gone", goUp };
   const onCanvas = file !== undefined && isCanvas(file);
   // Naming a folder on its page is not writing, nor is what is typed on the task page or the settings
-  // page, or to find a card.
-  const notWriting = onFolderPage || item.kind === "tasks" || item.kind === "settings" || onCanvas;
+  // page, or to find a card. A task's description, on the page the task has of its own, is.
+  const onTaskPage = item.kind === "tasks" && !(phone && taskShownIn(item) !== undefined);
+  const notWriting = onFolderPage || onTaskPage || item.kind === "settings" || onCanvas;
   const immersed = typing && !notWriting;
   // The computer's layout has the file tree for the folder the pane in use is at:
   // shown, and open down to it, as that or the layout comes to be so.
@@ -355,7 +363,7 @@ export const VaultShell = (props: {
       rememberTaskView("week");
       const shown = shownIn(inUse(panes.now()));
       // Already there, it is as if chosen on the page, whose tag stays.
-      if (shown.kind === "tasks")
+      if (isOnTaskPage(panes.now()))
         opening.turnInto(taskPageWith({ ...taskSearchOf(shown.params ?? {}), view: "week" }));
       else opening.open(taskPageWith({ view: "week" }));
     },

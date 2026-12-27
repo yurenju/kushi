@@ -102,7 +102,7 @@ type DayButtonProps = {
   readonly children: ReactNode;
 };
 
-/** A button that opens the choice of a day, in a popover. The phone layout has the days in a task's Bottom Sheet instead (`SheetDays`). */
+/** A button that opens the choice of a day, in a popover. The phone layout has the days in a Bottom Sheet instead (`SheetDays`). */
 export const DayButton = (props: DayChoiceProps & DayButtonProps) => {
   const { today, day, onChoose, ...button } = props;
   return (

@@ -18,6 +18,11 @@ export type ListEntry = {
    * Kushi is reached.
    */
   readonly goUpTo: (href: string) => void;
+  /**
+   * Goes back to the page the one open now was opened from, whichever that
+   * is. With none in Kushi, the page at `href` takes this one's place.
+   */
+  readonly goBackOr: (href: string) => void;
 };
 
 /** The index of the last list page before an entry; in the entry's state, so it outlives a reload. */
@@ -96,6 +101,11 @@ export const listEntryOn = (history: RouterHistory): ListEntry => {
       if (from !== undefined && sameAddress(href, from)) {
         goBackTo(pageIndexOf(history.location) - 1);
       } else history.replace(href);
+    },
+    goBackOr: (href) => {
+      if (going) return;
+      if (openedFrom() === undefined) history.replace(href);
+      else goBackTo(pageIndexOf(history.location) - 1);
     },
   };
 };

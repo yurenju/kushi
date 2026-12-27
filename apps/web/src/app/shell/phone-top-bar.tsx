@@ -1,9 +1,10 @@
 import { useRouteContext } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { nameOf, type NotePath } from "@kushi/core/core/vault/index.ts";
-import { useOpening } from "../panes/panes.tsx";
+import { taskShownIn, useOpening, usePaneItem } from "../panes/panes.tsx";
 import { PaneLink } from "../panes/pane-link.tsx";
 import { BackIcon, CalendarIcon, FolderIcon, SearchIcon, TasksIcon } from "../icons.tsx";
+import { useTaskBack } from "../tasks/task-back.ts";
 import { FolderPageTitle } from "../vault/folder-page.tsx";
 import { useSaving } from "../vault/saving-context.ts";
 import { useVault } from "../vault/vault-context.ts";
@@ -77,13 +78,16 @@ export const ListTopBar = (props: {
 
 /**
  * The start of a pane's top bar in the phone layout, up to the sync status: ‹
- * and, in the middle, where the page is.
+ * and, in the middle, where the page is. ‹ leads up to the list, or a folder,
+ * but from the page of a task (任務內頁) back to where that was opened.
  */
 export const PhoneTopBarStart = (props: { readonly page: PhonePageInPane }) => {
   const { page } = props;
   const vault = useVault();
   const opening = useOpening();
   const { listEntry } = useRouteContext({ from: "__root__" });
+  const task = taskShownIn(usePaneItem());
+  const goBack = useTaskBack();
   const goUp = page.kind === "folder" ? page.goUp : undefined;
   return (
     <>
@@ -93,9 +97,13 @@ export const PhoneTopBarStart = (props: { readonly page: PhonePageInPane }) => {
         type="button"
         className="top-bar-button"
         aria-label={t(
-          goUp === undefined ? sidebarMessages.backToList : sidebarMessages.upOneFolder,
+          task !== undefined
+            ? sidebarMessages.back
+            : goUp === undefined
+              ? sidebarMessages.backToList
+              : sidebarMessages.upOneFolder,
         )}
-        onClick={goUp ?? listEntry.goToList}
+        onClick={task === undefined ? (goUp ?? listEntry.goToList) : () => goBack(task)}
       >
         <BackIcon />
       </button>

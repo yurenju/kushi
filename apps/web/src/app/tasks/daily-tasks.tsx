@@ -47,6 +47,8 @@ const AddToDay = (props: { readonly day: Day }) => {
   return (
     <AddRow
       label={t(tasksMessages.addTask)}
+      startsWith={store.newTasks.get(props.day)}
+      onType={(title) => store.newTasks.set(props.day, title)}
       onAdd={(title) => store.add(title, props.day) !== undefined}
     />
   );

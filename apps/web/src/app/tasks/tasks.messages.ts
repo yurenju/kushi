@@ -148,14 +148,10 @@ export const tasksMessages = defineMessages("tasks", {
   },
   delete: { about: "Menu item: deletes the task", en: "Delete" },
 
-  editTask: {
-    about: "aria-label of a task's sheet on a phone, where it is edited",
-    en: "Edit task",
-  },
-  backTo: {
+  gone: {
     about:
-      "aria-label of the button on top of a subtask's sheet that goes to the task above it. {title}: that task's title",
-    en: "Back to “{title}”",
+      "Heading of a task's page on a phone when there is no such task, or it was deleted, maybe on another device",
+    en: "This task no longer exists",
   },
   titleBox: { about: "aria-label of the box a task's title is edited in", en: "Task title" },
   description: { about: "aria-label of the text of a task's description", en: "Description" },

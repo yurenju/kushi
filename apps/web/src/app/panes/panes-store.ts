@@ -35,16 +35,11 @@ import {
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { pageIndexOf } from "../shell/back-closes.ts";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
-import { entryState, followsPane, layoutOf, paneOf } from "./entry-state.ts";
+import { entryState, followsPane, keyOf, layoutOf, paneOf } from "./entry-state.ts";
 import { addressOf, itemAt } from "./pane-address.ts";
 import type { WindowLayouts } from "./window-layouts.ts";
 
 type Location = RegisteredRouter["latestLocation"];
-
-/** What tells an entry from any other, one put in its place too. */
-const keyOf = (state: Location["state"] | undefined): string | undefined =>
-  // oxlint-disable-next-line eslint/no-underscore-dangle -- the name is the router's.
-  state?.__TSR_key;
 
 export type PanesSnapshot = {
   readonly layout: PaneLayout;

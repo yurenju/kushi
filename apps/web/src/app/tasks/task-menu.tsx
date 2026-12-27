@@ -2,6 +2,7 @@ import { type Task, type TaskStatus, taskName } from "@kushi/core/core/tasks/ind
 import { MoreIcon } from "../icons.tsx";
 import { type ActionItem, ItemsMenuButton } from "../shell/menu-button.tsx";
 import { t } from "../../lib/i18n/index.ts";
+import type { TaskListProps } from "./task-row.tsx";
 import { taskFoldersMessages } from "./task-folders.messages.ts";
 import { tasksMessages } from "./tasks.messages.ts";
 
@@ -28,8 +29,10 @@ export const taskActions = (
   [{ label: t(tasksMessages.delete), danger: true, run: run.onDelete }],
 ];
 
-/** A task's ⋯ and its menu (`taskActions`). The phone layout has them in the task's sheet instead. */
+/** A task's ⋯ and its menu (`taskActions`). */
 export const TaskMenu = (props: {
+  /** The button's class, where it is not in a row. */
+  readonly className?: string | undefined;
   readonly task: Task;
   readonly onSetStatus: (status: TaskStatus) => void;
   readonly onMove: () => void;
@@ -38,7 +41,7 @@ export const TaskMenu = (props: {
   readonly onDelete: () => void;
 }) => (
   <ItemsMenuButton
-    className="task-more"
+    className={props.className ?? "task-more"}
     label={t(tasksMessages.menuOf)}
     sheetLabel={t(tasksMessages.menuOf)}
     sheetTitle={taskName(props.task)}
@@ -47,3 +50,23 @@ export const TaskMenu = (props: {
     <MoreIcon />
   </ItemsMenuButton>
 );
+
+/** The ⋯ of the task a page is of, doing what the rows there do. */
+export const MenuOfTask = (props: {
+  readonly className?: string;
+  readonly task: Task;
+  readonly list: Omit<TaskListProps, "onGoTo">;
+}) => {
+  const { task, list } = props;
+  return (
+    <TaskMenu
+      className={props.className}
+      task={task}
+      onSetStatus={(status) => list.onSetStatus?.(task, status)}
+      onMove={() => list.onMove(task)}
+      onLink={() => list.folders.onLink(task)}
+      onUnlink={() => list.folders.onUnlink(task)}
+      onDelete={() => list.onDelete(task)}
+    />
+  );
+};

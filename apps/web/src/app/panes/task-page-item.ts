@@ -3,7 +3,7 @@ import type { PaneItem } from "@kushi/core/core/panes/index.ts";
 import { type Tag, tagOf } from "@kushi/core/core/tasks/index.ts";
 
 export type TaskSearch = {
-  /** The ID of a task to open with the page. */
+  /** The ID of the task to show: on a page of its own in the phone layout (任務內頁), open in the list on a computer. */
   readonly open?: string | undefined;
   /** How it shows the tasks (`TaskView`); absent, as it did last on this device. */
   readonly view?: string | undefined;

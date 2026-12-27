@@ -196,10 +196,11 @@ test("in a daily note, it stays among the day's", async () => {
   expect(await saved(app, "繳電話費")).toEqual([{ parent: idOf(app, "整理書櫃") }]);
 });
 
-test("in the phone layout it is in the task's sheet", async () => {
+test("in the phone layout it is in ⋯ of the task's page", async () => {
   await showOnPhone();
   const app = await openTasks();
   await userEvent.click(page.getByRole("button", { name: /^買土/ }));
+  await userEvent.click(page.getByRole("button", { name: "這個任務的選單" }));
   await userEvent.click(page.getByRole("menuitem", { name: "移到…底下" }));
   await expect.element(filter()).toHaveFocus();
   await expect

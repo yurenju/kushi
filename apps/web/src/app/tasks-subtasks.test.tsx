@@ -287,14 +287,25 @@ describe("under the task they belong to", () => {
       await expect.element(titleBox()).toHaveValue("量長寬");
       await expect.element(titleBox()).toHaveFocus();
       await userEvent.keyboard("囉");
-      // In the other layout and back, too.
-      await showOnPhone();
-      await expect.element(page.getByRole("dialog", { name: "編輯任務" })).toBeVisible();
-      await showOnComputer();
-      await expect.element(titleBox()).toHaveValue("量長寬囉");
       await userEvent.click(putAway());
       await expect.element(finished()).not.toBeInTheDocument();
       expect(document.querySelector(".task-title-box")).toBeNull();
+    });
+
+    test("one half edited goes on in the other layout and back", async () => {
+      await openTasks(withFinished());
+      await openTop();
+      await userEvent.click(putAway());
+      await userEvent.click(finished().getByRole("button", { name: "量長寬，修改標題" }));
+      await expect.element(titleBox()).toHaveFocus();
+      await userEvent.keyboard("{End}囉");
+      await showOnPhone();
+      await expect.element(page.getByRole("heading", { name: "任務" })).not.toBeInTheDocument();
+      await expect.element(titleBox()).toHaveValue("量長寬囉");
+      await showOnComputer();
+      await expect.element(page.getByRole("heading", { name: "任務" })).toBeVisible();
+      await expect.element(titleBox()).toHaveValue("量長寬囉");
+      await expect.element(titleBox()).toHaveFocus();
     });
   });
 
@@ -486,35 +497,32 @@ describe("listed by its day", () => {
 });
 
 describe("in the phone layout", () => {
-  test("a row says how many are done and where it belongs, whose tap opens the topmost's sheet", async () => {
+  test("a row says how many are done and where it belongs, whose tap opens the page of the one above", async () => {
     await showOnPhone();
     await openTasks(balcony());
     await expect.element(page.getByRole("img", { name: "4 個子任務，完成 1 個" })).toBeVisible();
     await userEvent.click(page.getByRole("button", { name: /^屬於/ }).first());
-    const sheet = page.getByRole("dialog", { name: "編輯任務" });
-    await expect.element(sheet).toBeVisible();
-    await expect.element(titleBox()).toHaveValue("陽台種菜");
+    await expect.element(page.getByRole("heading", { name: "把東西買齊", level: 1 })).toBeVisible();
   });
 
-  test("so it does from a daily note, on the task page", async () => {
+  test("so it does from a daily note", async () => {
     await showOnPhone();
     const { router } = await openTasks(balcony(), `/n/${encodeURIComponent("日記")}/2026-12-23.md`);
     await userEvent.click(page.getByRole("button", { name: /^屬於/ }));
-    await expect.element(page.getByRole("dialog", { name: "編輯任務" })).toBeVisible();
-    await expect.element(titleBox()).toHaveValue("陽台種菜");
-    expect(router.state.location.pathname).toBe("/tasks");
+    await expect.element(page.getByRole("heading", { name: "把東西買齊", level: 1 })).toBeVisible();
+    expect(router.state.location.pathname).toMatch(/^\/tasks\/t-/);
   });
 
-  test("a subtask half edited in its row goes on in the sheet as the window gets narrow, and back", async () => {
+  test("a subtask half edited in its row goes on on its page as the window gets narrow, and back", async () => {
     await openTasks(balcony());
     await openTop();
     await userEvent.click(titleOf("把東西買齊"));
     await userEvent.keyboard("{End}囉");
     await showOnPhone();
-    await expect.element(page.getByRole("dialog", { name: "編輯任務" })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: /^陽台種菜/ })).not.toBeInTheDocument();
     await expect.element(titleBox()).toHaveValue("把東西買齊囉");
     await showOnComputer();
-    await expect.element(page.getByRole("dialog", { name: "編輯任務" })).not.toBeInTheDocument();
+    await expect.element(page.getByRole("button", { name: /^繳電話費/ })).toBeVisible();
     await expect.element(titleBox()).toHaveValue("把東西買齊囉");
     await expect.element(titleBox()).toHaveFocus();
     await userEvent.keyboard("{Enter}");

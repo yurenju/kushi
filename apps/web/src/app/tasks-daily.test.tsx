@@ -431,7 +431,7 @@ test("the folder changed elsewhere, the open note has them or not, the text as i
 });
 
 test.runIf(inChromium)(
-  "on a phone, all there is to tap is 44px, and the title opens the sheet",
+  "on a phone, all there is to tap is 44px, and the title opens its page",
   async () => {
     await emulateTouchScreen();
     await showOnPhone(320, 640);
@@ -452,8 +452,9 @@ test.runIf(inChromium)(
     expect(document.documentElement.scrollWidth).toBe(innerWidth);
 
     await userEvent.click(page.getByRole("button", { name: /^今天的/ }));
-    const sheet = page.getByRole("dialog", { name: "編輯任務" });
-    await userEvent.click(sheet.getByRole("button", { name: "明天" }));
+    await userEvent.click(page.getByRole("button", { name: "今天，「今天的」的日期" }));
+    await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "明天" }));
+    await userEvent.click(page.getByRole("button", { name: "返回", exact: true }));
     await expect.poll(taskTitles).toEqual(["過期的"]);
     await userEvent.click(input());
     await userEvent.keyboard("買票{Enter}");

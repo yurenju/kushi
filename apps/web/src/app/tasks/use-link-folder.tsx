@@ -4,7 +4,7 @@ import { inUse, type Pane, sameItem, shownIn } from "@kushi/core/core/panes/inde
 import { linkedTasksIn, type Task, taskName } from "@kushi/core/core/tasks/index.ts";
 import { folderOf, nfc, type NotePath } from "@kushi/core/core/vault/index.ts";
 import { type Notices, useNotices } from "../notice/notices.ts";
-import { usePanes, useOpening } from "../panes/panes.tsx";
+import { taskShownIn, useOpening, usePanes } from "../panes/panes.tsx";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
 import { isTyping } from "../shell/visible-area.ts";
 import { useComingBack } from "../vault/coming-back.ts";
@@ -151,6 +151,9 @@ export const useLinkFolder = (): {
 
   /** Opens the main note the task was linked to, unless the person is at something else since. */
   const goOn = (task: Task, mainNote: NotePath, startedAt: Pane) => {
+    const shown = shownIn(inUse(panes.now()));
+    // The task's own page (任務內頁) went on to it already.
+    if (inPhoneLayout() && shown.kind === "file" && shown.path === mainNote) return;
     const open = openNotes.get(mainNote)?.inPane();
     const isElsewhere = open === undefined && !isAt(startedAt);
     if (isElsewhere || isTyping()) {
@@ -179,7 +182,10 @@ export const useLinkFolder = (): {
       if (open === undefined) openNotes.focusOnceOpen(mainNote);
       else open.focusAtStart();
     }
-    openMainNote(mainNote);
+    // Linked, a task has no page of its own any more: its main note is in the place of that.
+    if (inPhoneLayout() && taskShownIn(shown) === task.id) {
+      opening.turnInto({ kind: "file", path: mainNote });
+    } else openMainNote(mainNote);
   };
 
   /** Links the task as chosen. Gives why not, and what is left to do when it is tried again; undefined when that was said. */

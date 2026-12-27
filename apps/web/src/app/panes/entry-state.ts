@@ -1,5 +1,5 @@
 /** What an entry of the history says of the panes (窗格, ADR 0025); in the entry's state, so it outlives a reload. */
-import type { HistoryState } from "@tanstack/react-router";
+import type { HistoryLocation, HistoryState } from "@tanstack/react-router";
 import type { NodeId } from "@kushi/core/core/panes/index.ts";
 
 /** The pane the address of an entry is of. */
@@ -32,3 +32,8 @@ export const followsPane = (state: object): boolean => Reflect.get(state, FOLLOW
 /** Whether the entry is of something opened in a pane. */
 export const opensInPane = (state: unknown): boolean =>
   typeof state === "object" && state !== null && paneOf(state) !== undefined && !followsPane(state);
+
+/** What tells an entry from any other, one put in its place too. */
+export const keyOf = (state: HistoryLocation["state"] | undefined): string | undefined =>
+  // oxlint-disable-next-line eslint/no-underscore-dangle -- the name is the router's.
+  state?.__TSR_key;

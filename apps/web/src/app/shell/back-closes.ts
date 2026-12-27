@@ -35,14 +35,14 @@ export const pageIndexOf = ({ state }: Pick<HistoryLocation, "state">): number =
   state.__TSR_index - depthOf(state);
 
 /**
- * Gives `history` a `BackCloses`. From then on, a `push` or `replace` while
- * something is open closes it first and waits for its entry to be gone, so a
+ * Gives `history` a `BackCloses`. From then on, a `push`, `replace` or `go`
+ * while something is open closes it first and waits for its entry to be gone, so a
  * page opened from a sheet comes right after the page the sheet was on. The
  * entries are kept from those subscribed to `history`: to the router they
  * would be pages opened, and it scrolls to the top for those.
  */
 export const backClosesOn = (history: RouterHistory): BackCloses => {
-  const { push, replace, subscribe } = history;
+  const { push, replace, go, subscribe } = history;
   /** The `close` of each thing open, the last opened last. */
   const open: { readonly close: () => void }[] = [];
   /** Navigations waiting for the entries to be gone. */
@@ -70,7 +70,7 @@ export const backClosesOn = (history: RouterHistory): BackCloses => {
       leaving = true;
       // The router writes its entries a moment later; back must find them there.
       history.flush();
-      history.go(open.length - depth);
+      go(open.length - depth);
       return;
     }
     const navigate = waiting.shift();
@@ -150,6 +150,11 @@ export const backClosesOn = (history: RouterHistory): BackCloses => {
   history.replace = (path, state, options) => {
     if (nothingOpen()) replace(path, state, options);
     else afterClosing(() => replace(path, state, options));
+  };
+  // Asked for by the app: to another page, so what is open closes first here too.
+  history.go = (index, options) => {
+    if (nothingOpen()) go(index, options);
+    else afterClosing(() => go(index, options));
   };
   // The page was loaded again with a sheet open.
   settle();

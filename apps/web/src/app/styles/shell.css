@@ -73,6 +73,11 @@
   }
 }
 
+/* What a page puts there is one of the bar's own buttons. */
+.page-menu-slot {
+  display: contents;
+}
+
 /* Buttons on the top bar have no outline (Button in docs/design-system.md). */
 .top-bar-button {
   display: grid;

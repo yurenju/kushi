@@ -196,13 +196,9 @@
     "from": "Delete",
     "text": "刪除"
   },
-  "editTask": {
-    "from": "Edit task",
-    "text": "編輯任務"
-  },
-  "backTo": {
-    "from": "Back to “{title}”",
-    "text": "退回「{title}」"
+  "gone": {
+    "from": "This task no longer exists",
+    "text": "這個任務已經不在了"
   },
   "titleBox": {
     "from": "Task title",

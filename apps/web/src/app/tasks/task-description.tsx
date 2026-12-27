@@ -37,6 +37,8 @@ export type TaskDescriptionHandle = {
  */
 export const TaskDescription = (props: {
   readonly ref?: Ref<TaskDescriptionHandle>;
+  /** Whether it is the text of a page, and looks as a note's does, not a small one in a row. */
+  readonly asPage?: boolean;
   /** The text it starts with, asked for as it opens. */
   readonly startsWith: () => string;
   /** While tasks cannot be changed: it can be read, selected and copied. */
@@ -156,7 +158,7 @@ export const TaskDescription = (props: {
   return (
     <div
       ref={host}
-      className="task-description"
+      className={props.asPage === true ? "task-text" : "task-description"}
       data-hint={
         props.hint ?? t(readOnly ? tasksMessages.noDescription : tasksMessages.addDescription)
       }

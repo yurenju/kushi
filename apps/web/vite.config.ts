@@ -85,7 +85,16 @@ export default defineConfig({
   // `pnpm diagnostics` reads the deployed maps to turn a stack back into places in
   // the source, which is public anyway. The service worker does not precache them:
   // no .map in its globPatterns below.
-  build: { sourcemap: true },
+  build: {
+    sourcemap: true,
+    // All the CSS in one file, in the order `pnpm dev` and the tests load it.
+    // Split by route, what two routes share comes before the entry's own, so
+    // base.css wins over a component's rule of the same specificity.
+    // scripts/verify-dist.ts checks that there is one.
+    rolldownOptions: {
+      output: { codeSplitting: { groups: [{ name: "styles", test: /\.css$/ }] } },
+    },
+  },
   define: {
     "import.meta.env.VITE_COMMIT_SHORT": JSON.stringify(commitSha.slice(0, 7)),
     // For the Diagnostic Log. CI says when it builds a PR preview; every other build is production.

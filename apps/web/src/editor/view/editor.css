@@ -470,6 +470,28 @@
   cursor: pointer;
 }
 
+/*
+ * For a finger, the box reaches touch-target left from the text's edge, all
+ * the item's height; more would take presses meant for the lines around it.
+ * The space after the mark draws it: ::before and ::after of the mark draw
+ * the box and its check. Not there while the source shows: that is text (see
+ * taskMarkAt in render.ts).
+ */
+:where(:root[data-touch]) .kushi-line:not([data-show-source]) {
+  & > .kushi-task-mark + .kushi-hanging-space {
+    inset-block-end: 0;
+  }
+
+  & > .kushi-task-mark + .kushi-hanging-space::before {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    inline-size: var(--touch-target);
+    cursor: pointer;
+    content: "";
+  }
+}
+
 .kushi-line[data-task-state="done"] {
   color: var(--ink-meta);
 }

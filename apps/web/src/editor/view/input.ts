@@ -7,6 +7,7 @@ import {
   withoutHiddenEnds,
 } from "./dom-position.ts";
 import { isShortcut, platform } from "./keyboard.ts";
+import { taskMarkAt } from "./render.ts";
 import { TASK_TAG_CLASS } from "./task-tags.ts";
 
 /**
@@ -204,7 +205,7 @@ const rowMoveOf = (event: KeyboardEvent): RowMove | undefined =>
  * press on the marker drawn in its place (generated content of the element).
  */
 const pressedMarker = (event: MouseEvent): Element | undefined => {
-  const target = event.target;
+  const target = taskMarkAt(event.target) ?? event.target;
   return target instanceof Element &&
     target.hasAttribute(HANGING_ATTRIBUTE) &&
     getComputedStyle(target).visibility === "hidden"

@@ -43,11 +43,14 @@ import { taskFoldersMessages } from "./task-folders.messages.ts";
 /** Gives a task another status, `within` as in `TaskListProps`. */
 export type SetStatus = (task: Task, status: TaskStatus, within?: string) => void;
 
+/** The row a page is left from: whose it is, and `within` as in `TaskListProps`. */
+export type FromRow = { readonly task: Task; readonly within: string | undefined };
+
 /** The folders tasks are linked to (連結目錄), and what is done about them, `within` as in `TaskListProps`. */
 export type TaskFolders = {
   readonly stateOf: (task: Task) => FolderState | undefined;
-  /** Goes to a main note (主筆記), or opens it `beside`. */
-  readonly onOpen: (mainNote: NotePath, beside?: boolean) => void;
+  /** Goes to a main note (主筆記), or opens it `beside`; `from` a row of the phone layout, to come back to. */
+  readonly onOpen: (mainNote: NotePath, beside?: boolean, from?: FromRow) => void;
   /** Asks what folder the task is to be linked to, or for a main note in `folder`, which has none. */
   readonly onLink: (task: Task, within?: string, folder?: NotePath) => void;
   readonly onUnlink: (task: Task, within?: string) => void;
@@ -67,6 +70,8 @@ export type TaskListProps = {
   readonly onTag: OnTag;
   /** Absent while tasks cannot be changed. */
   readonly onSetStatus: SetStatus | undefined;
+  /** Opens the page a task has of its own in the phone layout (任務內頁), left from the row `from`. */
+  readonly onOpenPage: (task: Task, from: FromRow) => void;
   readonly onDelete: (task: Task, within?: string) => void;
   /** Asks what the task is to go under (`useMoveTask`). */
   readonly onMove: (task: Task, within?: string) => void;
@@ -74,7 +79,7 @@ export type TaskListProps = {
   readonly editing: TaskEditing;
   /** Which tasks are under which. */
   readonly subtasks: Subtasks;
-  /** The tasks finished on this page, which stay where they were until it is left (`useTaskStatus`). */
+  /** The tasks finished on this page, which stay where they were until it is left (`useFinishedHere`). */
   readonly inPlace: ReadonlySet<string>;
   readonly folded: FoldedTasks;
   /** Goes to where a subtask belongs, `above` being the tasks above it, the topmost first. */
@@ -99,8 +104,8 @@ type TaskRowProps = TaskListProps & {
  * the title of a subtask listed apart from its parent, where it belongs. A
  * click on the title opens it in its place, its subtasks under it, or goes
  * to its main note (主筆記) when it has one. In the phone layout the title,
- * the day under it, opens the task's sheet (`EditTaskSheet`) instead, which
- * has the rest.
+ * the day under it, opens the page of its own the task has (`TaskDetail`)
+ * instead, which has the rest.
  */
 export const TaskRow = (props: TaskRowProps) => {
   const { task, within, folders } = props;
@@ -118,13 +123,12 @@ export const TaskRow = (props: TaskRowProps) => {
             type="button"
             id={taskTitleId(rowId)}
             className="task-open"
-            aria-haspopup={mainNote === undefined ? "dialog" : undefined}
             aria-describedby={
               tagsBeside(task, props.tag).length === 0 ? undefined : taskTagsId(rowId)
             }
             onClick={(event) => {
-              if (mainNote === undefined) props.editing.start(task, within);
-              else folders.onOpen(mainNote, isCommandShiftOnly(event));
+              if (mainNote === undefined) props.onOpenPage(task, { task, within });
+              else folders.onOpen(mainNote, isCommandShiftOnly(event), { task, within });
             }}
           >
             <WithTags task={task} tagsId={taskTagsId(rowId)} known={props.tag} described>
@@ -153,7 +157,7 @@ export const TaskRow = (props: TaskRowProps) => {
 
 /**
  * The day under the title in the phone layout, or the one a finished task was
- * done or cancelled on; to be changed in the sheet. Not 今天 again, under
+ * done or cancelled on; to be changed on its page. Not 今天 again, under
  * the group's name, nor a daily note's own day. Subtasks under theirs say it,
  * and so do those in 已完成, which are of any day.
  */
@@ -228,26 +232,35 @@ const TaskProgress = ({ task, subtasks }: TaskRowProps) => {
 const Belongs = (props: TaskRowProps) => {
   const { task, within, saysParents, subtasks } = props;
   const above = within === undefined || saysParents === true ? subtasks.above(task) : [];
-  return above.length > 0 && <ParentsOf {...props} above={above} />;
+  return above.length > 0 && <ParentsOf {...props} of={task} above={above} />;
 };
 
 /**
  * Those above a task: a click goes to the main note of the nearest that has one, or to the topmost.
  * In a `SubtaskList`, whose own task is open already, it goes to none but those in there.
+ * In the phone layout, where each task has a page of its own, it goes to the nearest.
  */
-export const ParentsOf = (props: TaskListProps & { readonly above: readonly Task[] }) => {
-  const { above, within, folders, onGoTo } = props;
+export const ParentsOf = (
+  props: TaskListProps & { readonly of: Task; readonly above: readonly Task[] },
+) => {
+  const { of: task, above, within, folders, onGoTo } = props;
+  const phone = usePhoneLayout();
   // All of them when `within` is none of them, or not there.
   const here = above.slice(above.findIndex(({ id }) => id === within) + 1);
-  const mainNote = here.map((task) => mainNoteOf(props, task)).findLast((path) => path);
+  const parent = here.at(-1);
+  const mainNote = (phone ? here.slice(-1) : here)
+    .map((one) => mainNoteOf(props, one))
+    .findLast((path) => path);
   return (
     <TaskParents
       above={above}
       onGoTo={(event) => {
         // Not kept, what is typed would go with the page.
         if (!props.editing.keepTyped()) return;
-        if (mainNote === undefined) onGoTo(here);
-        else folders.onOpen(mainNote, isCommandShiftOnly(event));
+        const from = phone ? { task, within } : undefined;
+        if (mainNote !== undefined) folders.onOpen(mainNote, isCommandShiftOnly(event), from);
+        else if (from !== undefined && parent !== undefined) props.onOpenPage(parent, from);
+        else onGoTo(here);
       }}
     />
   );

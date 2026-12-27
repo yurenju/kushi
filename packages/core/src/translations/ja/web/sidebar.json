@@ -39,6 +39,10 @@
     "from": "Back to the list",
     "text": "一覧に戻る"
   },
+  "back": {
+    "from": "Back",
+    "text": "戻る"
+  },
   "upOneFolder": {
     "from": "Up one folder",
     "text": "上のフォルダに戻る"

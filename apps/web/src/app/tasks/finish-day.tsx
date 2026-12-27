@@ -23,7 +23,7 @@ const NAMES: Readonly<Record<FinishDay["name"], Message>> = {
 };
 
 /** What the day of a finished task is called: 完成日期, or 取消日期. */
-const dateName = ({ status }: Task): Message =>
+export const dateName = ({ status }: Task): Message =>
   status === "cancelled" ? tasksMessages.cancelledDate : tasksMessages.doneDate;
 
 /** 「今天完成」, 「12/22 取消」. */
@@ -41,6 +41,13 @@ const finishedLabel = (task: Task, today: Day): string => {
 export const FinishedDay = (props: { readonly task: Task; readonly today: Day }) => (
   <time dateTime={finishedDay(props.task)}>{finishedLabel(props.task, props.today)}</time>
 );
+
+/** The accessible name of a button with that day on it. */
+export const finishDayLabel = (task: Task, today: Day): string =>
+  t(task.status === "cancelled" ? tasksMessages.cancelledDateOf : tasksMessages.doneDateOf, {
+    day: finishedLabel(task, today),
+    title: taskName(task),
+  });
 
 type FinishDayProps = {
   readonly task: Task;
@@ -74,10 +81,7 @@ export const FinishDayButton = (
     <DayMenuButton
       id={id}
       className={className}
-      label={t(
-        task.status === "cancelled" ? tasksMessages.cancelledDateOf : tasksMessages.doneDateOf,
-        { day: finishedLabel(task, today), title: taskName(task) },
-      )}
+      label={finishDayLabel(task, today)}
       renderMenu={({ labelledBy, close }) => {
         const choose = (day: Day) => {
           onChoose(day);

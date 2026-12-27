@@ -24,8 +24,11 @@ export const itemAt = (matches: RegisteredRouter["state"]["matches"]): PaneItem 
     case "/day/$day":
       return { kind: "day", day: match.params.day };
     case "/tasks": {
-      return taskPageWith(match.search);
+      const { open, ...search } = match.search;
+      return taskPageWith(open === undefined ? search : { open });
     }
+    case "/tasks_/$task":
+      return taskPageWith({ open: match.params.task });
     case "/settings":
       return { kind: "settings" };
     case "/activity":
@@ -47,8 +50,12 @@ export const addressOf = (item: PaneItem) => {
       return linkOptions({ to: "/f/$", params: { _splat: item.path } });
     case "day":
       return linkOptions({ to: "/day/$day", params: { day: item.day } });
-    case "tasks":
-      return linkOptions({ to: "/tasks", search: taskSearchOf(item.params ?? {}) });
+    case "tasks": {
+      const { open, ...search } = taskSearchOf(item.params ?? {});
+      return open === undefined
+        ? linkOptions({ to: "/tasks", search })
+        : linkOptions({ to: "/tasks/$task", params: { task: open } });
+    }
     case "settings":
       return linkOptions({ to: "/settings" });
     case "activity":

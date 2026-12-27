@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useMemo } from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import {
   type Day,
@@ -7,22 +7,21 @@ import {
   type TasksFile,
   type TaskStatus,
 } from "@kushi/core/core/tasks/index.ts";
-import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { useNotices } from "../notice/notices.ts";
-import { useOpening } from "../panes/panes.tsx";
+import { taskPageAt, useOpening } from "../panes/panes.tsx";
 import { taggedTasksAt } from "../panes/task-page-item.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { deleteTask } from "./delete-task.ts";
-import { EditTaskSheet } from "./edit-task-sheet.tsx";
 import { useFoldedTasks } from "./folded-tasks.ts";
 import { rowIdOf, useTaskPlace } from "./task-focus.ts";
 import { useMoveTask } from "./move-task.tsx";
+import { useRowLeft } from "./row-left.ts";
 import { useFolderStates } from "./linked-folders.ts";
 import { useStatusQuestion } from "./status-question.tsx";
 import type { TaskListProps } from "./task-row.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
 import { useLinkFolder } from "./use-link-folder.tsx";
-import { useTaskStatus } from "./use-task-status.ts";
+import { useFinishedHere, useTaskStatus } from "./use-task-status.ts";
 import { useTaskEditing } from "./use-task-editing.ts";
 import { useToday } from "./use-today.ts";
 
@@ -33,19 +32,27 @@ import { useToday } from "./use-today.ts";
  */
 export const useTaskList = (
   clock: Clock,
-  /** The ID of the task the page itself is of (專案畫面), if any: edited there, it needs no sheet. */
-  pageOf?: string,
+  options: {
+    /** The ID of the task the page itself is of (專案畫面, 任務內頁), if any: it is no row there. */
+    readonly pageOf?: string;
+    /** The tasks finished here (`useFinishedHere`), when who shows the list keeps them for longer than that. */
+    readonly inPlace?: ReadonlySet<string>;
+    /** The ID of the task the page came to be there for: its own page takes this one's place again as the window gets narrow. */
+    readonly cameFor?: string | undefined;
+    /** What links tasks to folders, when who shows the list keeps its dialog open for longer than that; it is not in `over` then. */
+    readonly linking?: ReturnType<typeof useLinkFolder>;
+  } = {},
 ): {
   readonly today: Day;
   /** What to list, and the day it was then: as it was while one is edited (`useTaskEditing`). */
   readonly listed: { readonly file: TasksFile; readonly today: Day };
-  /** The tasks finished here (`useTaskStatus`). */
+  /** The tasks finished here (`useFinishedHere`). */
   readonly inPlace: ReadonlySet<string>;
   /** What every row is shown with, but the way to where a subtask belongs. */
   readonly rows: Omit<TaskListProps, "onGoTo">;
   /** As `useLinkFolder` has it. */
   readonly moveIn: ReturnType<typeof useLinkFolder>["moveIn"];
-  /** What is open over the page: the question (`useStatusQuestion`), the choice of what a task goes under (`useMoveTask`) or is linked to (`useLinkFolder`), or in the phone layout the sheet of the task being edited; to be put after the rows. */
+  /** What is open over the page: the question (`useStatusQuestion`), the choice of what a task goes under (`useMoveTask`) or is linked to (`useLinkFolder`); to be put after the rows. */
   readonly over: ReactNode;
 } => {
   const place = useTaskPlace();
@@ -62,10 +69,14 @@ export const useTaskList = (
   const phone = usePhoneLayout();
   const { ask, question } = useStatusQuestion();
   const { move, choice } = useMoveTask();
-  const { link, unlink, moveIn, openMainNote, sayBeingLinked, dialogs } = useLinkFolder();
+  const linkingHere = useLinkFolder();
+  const { link, unlink, moveIn, openMainNote, sayBeingLinked } = options.linking ?? linkingHere;
   const stateOf = useFolderStates();
-  const { inPlace, setStatus } = useTaskStatus(store, tasks, ask, place);
-  const { editing, listed, task: edited } = useTaskEditing(store, tasks, today, place);
+  const finishedHere = useFinishedHere(tasks);
+  const inPlace = options.inPlace ?? finishedHere;
+  const setStatus = useTaskStatus(store, ask, place);
+  const leaveRow = useRowLeft(place);
+  const { editing, listed } = useTaskEditing(store, tasks, today, place);
   const subtasks = useMemo(() => subtasksIn(listed.file), [listed.file]);
   const folded = useFoldedTasks();
   /** `editing.start`, those above a subtask in the row of another shown: folded, they would hide it. */
@@ -100,19 +111,45 @@ export const useTaskList = (
     const now = finished(task, within);
     if (now !== undefined) unlink(now);
   };
-  const onOpen = (mainNote: NotePath, beside?: boolean) => {
+  const onOpen: TaskListProps["folders"]["onOpen"] = (mainNote, beside, from) => {
     // Not kept, what is typed in an open row would go with the page.
-    if (editing.keepTyped()) openMainNote(mainNote, beside);
+    if (!editing.keepTyped()) return;
+    if (from !== undefined && beside !== true) leaveRow(from.task.id, from.within);
+    openMainNote(mainNote, beside);
   };
   const onTag: TaskListProps["onTag"] = (tag, beside) => {
     if (beside) opening.openBeside(taggedTasksAt(tag));
     else if (editing.keepTyped()) opening.open(taggedTasksAt(tag));
   };
+  const onOpenPage: TaskListProps["onOpenPage"] = (task, from) => {
+    if (sayBeingLinked(task)) return;
+    // What could not be kept is there again on coming back (`HalfEdited`).
+    editing.keepTyped();
+    leaveRow(from.task.id, from.within);
+    opening.open(taskPageAt(task.id));
+  };
+  // The open row has no room as the window gets narrow: the task goes on on its page.
+  const goOnNarrow = useEffectEvent(() => {
+    const id = editing.taskId ?? editing.openId;
+    if (id === undefined || id === options.pageOf) return;
+    const { openId } = editing;
+    editing.handOver();
+    if (id === options.cameFor) opening.turnInto(taskPageAt(id));
+    else {
+      if (openId === undefined || openId === options.pageOf) leaveRow(id, openId);
+      else leaveRow(openId);
+      opening.open(taskPageAt(id));
+    }
+  });
+  useLayoutEffect(() => {
+    if (phone) goOnNarrow();
+  }, [phone]);
   const folders = { stateOf, onOpen, onLink, onUnlink };
   const rows: Omit<TaskListProps, "onGoTo"> = {
     place,
     today: listed.today,
     editing: { ...editing, start },
+    onOpenPage,
     onDelete,
     onMove,
     onTag,
@@ -130,18 +167,9 @@ export const useTaskList = (
     moveIn,
     over: (
       <>
-        {phone && edited !== undefined && edited.id !== pageOf && (
-          <EditTaskSheet
-            task={edited}
-            within={editing.openId === edited.id ? undefined : editing.openId}
-            today={today}
-            pageOf={pageOf}
-            rows={rows}
-          />
-        )}
         {question}
         {choice}
-        {dialogs}
+        {linkingHere.dialogs}
       </>
     ),
   };

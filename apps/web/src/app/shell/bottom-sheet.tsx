@@ -41,12 +41,6 @@ export const BottomSheet = (props: {
   readonly opener: RefObject<HTMLElement | null>;
   /** What in it has the focus as it opens; the first thing that can, when left out. */
   readonly focusOn?: () => Pick<HTMLElement, "focus"> | null;
-  /**
-   * For a sheet that shows something further in: goes back to what it showed
-   * before. Esc and Android's back do this in place of closing it; for the
-   * other phones' back, the history needs an entry too (`useBackCloses`).
-   */
-  readonly onStepBack?: (() => void) | undefined;
   /** It is closed: render it no more. */
   readonly onClose: () => void;
   /**
@@ -113,11 +107,6 @@ export const BottomSheet = (props: {
         handlers.onPointerDown(event);
       }}
       onClick={outside.onClick}
-      onCancel={(event) => {
-        if (props.onStepBack === undefined || event.target !== dialog.current) return;
-        event.preventDefault();
-        props.onStepBack();
-      }}
       onClose={() => {
         // Closed and shown again before the event came: strict mode's second mount.
         if (dialog.current?.open !== true) props.onClose();

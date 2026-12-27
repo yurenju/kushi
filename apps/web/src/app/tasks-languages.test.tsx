@@ -205,24 +205,21 @@ test.each([
 });
 
 test.each([
-  [
-    "en",
-    "Edit task",
-    "Actions for this task",
-    ["Today", "Tomorrow", "Next Monday", "Choose a date…", "No date"],
-  ],
-  [
-    "ja",
-    "タスクを編集",
-    "このタスクの操作",
-    ["今日", "明日", "次の月曜日", "日付を選択…", "日付なし"],
-  ],
-] as const)("a task's sheet on a phone in %s", async (language, sheet, actions, days) => {
+  ["en", "Menu for this task", ["Today", "Tomorrow", "Next Monday", "Choose a date…", "No date"]],
+  ["ja", "このタスクのメニュー", ["今日", "明日", "次の月曜日", "日付を選択…", "日付なし"]],
+] as const)("a task's page on a phone in %s", async (language, menu, days) => {
   await showOnPhone();
   await openIn(language);
   await userEvent.click(button(/^Bank/));
-  await expect.element(page.getByRole("dialog", { name: sheet })).toBeVisible();
-  await expect.element(page.getByRole("menu", { name: actions })).toBeInTheDocument();
+  await expect.element(page.getByRole("heading", { name: /^Bank/, level: 1 })).toBeVisible();
+  expect(await otherLanguageIn(".app-shell")).toEqual([]);
+  await userEvent.click(page.getByRole("button", { name: menu, exact: true }));
+  await expect.element(page.getByRole("dialog")).toBeVisible();
+  expect(await otherLanguageIn("dialog[open]")).toEqual([]);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await userEvent.click(document.querySelector(".main-note-about .task-date") ?? panic("no date"));
+  await expect.element(page.getByRole("dialog")).toBeVisible();
   expect(Array.from(document.querySelectorAll(".day-chip"), (chip) => chip.textContent)).toEqual(
     days,
   );

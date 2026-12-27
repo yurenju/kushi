@@ -171,7 +171,7 @@ describe("done, with some below it still to do", () => {
     );
   });
 
-  test("in the phone layout it asks in a sheet, from the row and from the task's sheet", async () => {
+  test("in the phone layout it asks in a sheet, from the row and from the task's page", async () => {
     await showOnPhone();
     const app = await openTasks();
     const writes = vi.spyOn(app.vault, "writeNote");
@@ -182,6 +182,7 @@ describe("done, with some below it still to do", () => {
     await expect.element(question()).not.toBeInTheDocument();
     await expectNothingChanged(app, writes);
     await userEvent.click(page.getByRole("button", { name: /^搬家/ }));
+    await userEvent.click(page.getByRole("button", { name: "這個任務的選單" }));
     await userEvent.click(page.getByRole("menuitem", { name: "標成已取消" }));
     await userEvent.click(
       page

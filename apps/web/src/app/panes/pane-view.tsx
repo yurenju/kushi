@@ -1,4 +1,4 @@
-import { type ReactNode, Suspense, useCallback, useRef } from "react";
+import { type ReactNode, Suspense, useCallback, useRef, useState } from "react";
 import {
   isCanvas,
   isNote,
@@ -21,6 +21,7 @@ import { withShortcut } from "../shell/with-shortcut.ts";
 import { NoteMenu } from "../shell/note-menu.tsx";
 import { useTopBarLetsGo } from "../shell/page-focus.ts";
 import { PaneContent } from "./pane-content.tsx";
+import { PageMenuSlotProvider } from "./page-menu-slot.ts";
 import { usePaneNames } from "./pane-name.ts";
 import { PaneScrollProvider, useScrollKeys, useScrollOf } from "./pane-scroll.ts";
 import { panesMessages } from "./panes.messages.ts";
@@ -120,6 +121,7 @@ export const PaneView = (props: {
   const element = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLElement>(null);
   const topBar = useRef<HTMLElement>(null);
+  const [menuSlot, setMenuSlot] = useState<HTMLElement | null>(null);
   const scroll = useScrollOf(element, page, topBar, shown);
   useScrollKeys(element, used);
   useTopBarLetsGo(topBar);
@@ -166,6 +168,7 @@ export const PaneView = (props: {
               item.kind === "tasks" ||
               item.kind === "settings" ||
               item.kind === "activity") && <PageMenu actions={actions} />}
+            <span ref={setMenuSlot} className="page-menu-slot" />
             {props.onClose !== undefined && (
               <button
                 type="button"
@@ -184,7 +187,9 @@ export const PaneView = (props: {
               <OfferCommandsContext value={offer}>
                 {/* Opened beside, a page may still be loading: only its own pane waits for it. */}
                 <Suspense fallback={null}>
-                  {!props.waits && <PaneContent folderPage={props.folderPage} />}
+                  <PageMenuSlotProvider value={menuSlot}>
+                    {!props.waits && <PaneContent folderPage={props.folderPage} />}
+                  </PageMenuSlotProvider>
                 </Suspense>
               </OfferCommandsContext>
             </CommandActionsContext>

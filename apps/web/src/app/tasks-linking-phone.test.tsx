@@ -59,9 +59,16 @@ const make = () => sheet().getByRole("button", { name: "建立並連結" });
 const existing = () => sheet().getByRole("button", { name: "選已有的目錄…" });
 const filter = () => sheet().getByRole("combobox");
 const taskRow = (title: string) => page.getByRole("button", { name: new RegExp(`^${title}`) });
+const heading = (name: string) => page.getByRole("heading", { name, level: 1 });
+/** Has ⋯ on the page of `title` do `action`. */
+const choose = async (title: string, action: string) => {
+  await userEvent.click(taskRow(title));
+  await expect.element(heading(title)).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: "這個任務的選單" }));
+  await userEvent.click(page.getByRole("menuitem", { name: action }));
+};
 const openLink = async () => {
-  await userEvent.click(taskRow("陽台種菜"));
-  await userEvent.click(page.getByRole("menuitem", { name: "連結目錄…" }));
+  await choose("陽台種菜", "連結目錄…");
   await expect.element(nameBox()).toBeVisible();
 };
 
@@ -98,8 +105,8 @@ describe("連結目錄…", () => {
     await expect.element(nameBox()).toHaveValue("菜園");
     router.history.back();
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-    expect(addressOf(router)).toBe("/tasks");
-    await expect.element(taskRow("陽台種菜")).toHaveFocus();
+    await expect.element(heading("陽台種菜")).toBeVisible();
+    expect(addressOf(router)).toMatch(/^\/tasks\/t-/);
   });
 
   test("a folder of another task says whose it is; one with no main note asks for it", async () => {
@@ -173,17 +180,20 @@ describe("連結目錄…", () => {
 });
 
 describe("移到…底下", () => {
-  test("from a subtask in the sheet: chosen in a sheet, then said on the page", async () => {
+  test("from a subtask on its page: chosen in a sheet, then said on the page", async () => {
     const { vault, clock } = await openTasks();
     await userEvent.click(taskRow("陽台種菜"));
-    await userEvent.click(sheet().getByRole("button", { name: /^量長寬/ }));
-    await userEvent.click(page.getByRole("menuitem", { name: "移到…底下" }));
+    await expect.element(heading("陽台種菜")).toBeVisible();
+    await choose("量長寬", "移到…底下");
     await expect.element(filter()).toHaveFocus();
     await expect.element(sheet()).toHaveClass("bottom-sheet");
     await userEvent.keyboard("修理");
     await userEvent.click(sheet().getByRole("option", { name: /^修理書桌/ }));
     await expect.element(page.getByText("已把「量長寬」移到「修理書桌」底下")).toBeVisible();
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "屬於「修理書桌」，打開" }))
+      .toBeVisible();
     clock.advance(1000);
     const of = (title: string) => storedFile(vault).tasks.find((task) => task.title === title);
     await expect.poll(() => of("量長寬")?.parent).toBe(of("修理書桌")?.id);
@@ -191,12 +201,11 @@ describe("移到…底下", () => {
 
   test("the system's back changes nothing, and is back on the page", async () => {
     const { router } = await openTasks();
-    await userEvent.click(taskRow("陽台種菜"));
-    await userEvent.click(page.getByRole("menuitem", { name: "移到…底下" }));
+    await choose("陽台種菜", "移到…底下");
     await expect.element(filter()).toHaveFocus();
     router.history.back();
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-    expect(addressOf(router)).toBe("/tasks");
-    await expect.element(taskRow("陽台種菜")).toHaveFocus();
+    await expect.element(heading("陽台種菜")).toBeVisible();
+    expect(addressOf(router)).toMatch(/^\/tasks\/t-/);
   });
 });

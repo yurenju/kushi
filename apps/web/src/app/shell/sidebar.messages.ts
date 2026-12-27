@@ -38,6 +38,11 @@ export const sidebarMessages = defineMessages("sidebar", {
     about: "aria-label of the arrow at the top left on a phone: leads to the list of notes",
     en: "Back to the list",
   },
+  back: {
+    about:
+      "aria-label of the arrow at the top left of a task's page on a phone: leads back to the page the task was opened from",
+    en: "Back",
+  },
   upOneFolder: {
     about: "aria-label of the arrow at the top left on a phone: leads to the folder this one is in",
     en: "Up one folder",

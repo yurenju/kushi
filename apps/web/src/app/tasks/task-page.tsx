@@ -10,18 +10,28 @@ import {
   type Task,
   writtenTag,
 } from "@kushi/core/core/tasks/index.ts";
-import { taskPageAt, useMayTakeFocus, useOpening, usePaneItem } from "../panes/panes.tsx";
+import {
+  taskPageAt,
+  taskShownIn,
+  useMayTakeFocus,
+  useOpening,
+  usePaneItem,
+} from "../panes/panes.tsx";
 import { taskPageWith, taskSearchOf } from "../panes/task-page-item.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
+import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { FinishedTasks } from "./finished-tasks.tsx";
 import { NewTask, NO_DRAFT, type TaskDraft } from "./new-task.tsx";
 import { TagFilter } from "./tag-filter.tsx";
 import { tagsMessages } from "./tags.messages.ts";
+import { TaskDetail } from "./task-detail.tsx";
 import { TaskGroup } from "./task-group.tsx";
 import type { TaskListProps } from "./task-row.tsx";
 import { useTasks } from "./task-store.ts";
 import { lastTaskView, rememberTaskView, type TaskView, taskViewOf } from "./task-view.ts";
 import { TaskViewChoice } from "./task-view-choice.tsx";
+import { useLinkFolder } from "./use-link-folder.tsx";
+import { useFinishedHere } from "./use-task-status.ts";
 import { useTaskList } from "./use-task-list.tsx";
 import { WeekView } from "./week-view.tsx";
 import "../styles/tasks.css";
@@ -29,13 +39,73 @@ import { t } from "../../lib/i18n/index.ts";
 import { daysMessages } from "../days/days.messages.ts";
 import { tasksMessages } from "./tasks.messages.ts";
 
+/** What of the task page is still there on coming back from the page of a task, or from the other of its two views. */
+type TaskPageKept = {
+  readonly draft: TaskDraft;
+  readonly onDraft: (draft: TaskDraft) => void;
+  readonly week: Day | undefined;
+  readonly onWeek: (first: Day) => void;
+  readonly dayDrafts: Map<Day, string>;
+  readonly finishedOpen: boolean;
+  readonly onFinishedOpen: (open: boolean) => void;
+  readonly inPlace: ReadonlySet<string>;
+  /** A folder half named goes on as the window crosses 720px, on the other of the pages. */
+  readonly linking: ReturnType<typeof useLinkFolder>;
+};
+
+/**
+ * What shows the tasks: the task page (`TaskLists`), or in the phone layout
+ * the page of the one the pane is at (`TaskDetail`).
+ */
+export const TaskPage = () => {
+  const { clock } = useRouteContext({ from: "__root__" });
+  const item = usePaneItem();
+  const phone = usePhoneLayout();
+  const id = taskShownIn(item);
+  const [draft, setDraft] = useState(NO_DRAFT);
+  const [week, setWeek] = useState<Day>();
+  const [dayDrafts] = useState(() => new Map<Day, string>());
+  const [finishedOpen, setFinishedOpen] = useState(false);
+  // The page of a task is on the way: what was finished in the list is where it was after that.
+  const view = id === undefined ? item.params?.["view"] : undefined;
+  const [lastView, setLastView] = useState(view);
+  if (view !== undefined && view !== lastView) setLastView(view);
+  const inPlace = useFinishedHere(useTasks(), view ?? lastView);
+  const linking = useLinkFolder();
+  const shown =
+    phone && id !== undefined ? (
+      <TaskDetail key={id} id={id} clock={clock} inPlace={inPlace} linking={linking} />
+    ) : (
+      <TaskLists
+        clock={clock}
+        kept={{
+          draft,
+          onDraft: setDraft,
+          week,
+          onWeek: setWeek,
+          dayDrafts,
+          finishedOpen,
+          onFinishedOpen: setFinishedOpen,
+          inPlace,
+          linking,
+        }}
+      />
+    );
+  return (
+    <>
+      {shown}
+      {linking.dialogs}
+    </>
+  );
+};
+
 /**
  * The task page (任務頁, TaskPage in docs/design-system.md), its tasks shown
  * as 清單 or 一週 (`TaskView`). Which one is of the pane, and stays with it;
  * where nothing says, it is the one last chosen on this device.
  */
-export const TaskPage = () => {
-  const { clock } = useRouteContext({ from: "__root__" });
+const TaskLists = (props: { readonly clock: Clock; readonly kept: TaskPageKept }) => {
+  const { clock, kept } = props;
   const { params } = usePaneItem();
   const heading = useHeadingFocus<HTMLHeadingElement>();
   const opening = useOpening();
@@ -53,10 +123,6 @@ export const TaskPage = () => {
     rememberTaskView(next);
     opening.turnInto(taskPageWith({ ...params, view: next }));
   };
-  // What is typed or gone to in one of the two is still there on coming back from the other.
-  const [draft, setDraft] = useState(NO_DRAFT);
-  const [week, setWeek] = useState<Day>();
-  const [dayDrafts] = useState(() => new Map<Day, string>());
   /** 篩選標籤: has the focus when a tag beside a task was pressed, which is not there any more. */
   const filterButton = useRef<HTMLButtonElement>(null);
   // Kept while 一週 is shown, which has all tasks, for the way back.
@@ -71,13 +137,12 @@ export const TaskPage = () => {
         {view === "list" && <TagFilter button={filterButton} tag={tag} onChoose={filter} />}
       </div>
       {view === "week" ? (
-        <WeekView clock={clock} turnedTo={week} onTurn={setWeek} drafts={dayDrafts} />
+        <WeekView clock={clock} turnedTo={kept.week} onTurn={kept.onWeek} drafts={kept.dayDrafts} />
       ) : (
         <TaskGroups
           clock={clock}
           tag={tag}
-          draft={draft}
-          onDraft={setDraft}
+          kept={kept}
           onFilter={(chosen) => {
             filterButton.current?.focus();
             filter(chosen);
@@ -97,14 +162,20 @@ const TaskGroups = (props: {
   /** The one tag (標籤) whose tasks are listed; undefined for all of them. */
   readonly tag: Tag | undefined;
   readonly onFilter: (tag: Tag) => void;
-  readonly draft: TaskDraft;
-  readonly onDraft: (draft: TaskDraft) => void;
+  readonly kept: TaskPageKept;
 }) => {
-  const { tag, onFilter } = props;
+  const { tag, onFilter, kept } = props;
   /** The ID of a task to open as the page does, for who comes from one of its subtasks. */
   const wanted = usePaneItem().params?.["open"];
   const opening = useOpening();
-  const { today, listed, inPlace, rows, over } = useTaskList(props.clock);
+  /** The last such, for the way back to its page as the window gets narrow. */
+  const [cameFor, setCameFor] = useState(wanted);
+  if (wanted !== undefined && wanted !== cameFor) setCameFor(wanted);
+  const { today, listed, inPlace, rows, over } = useTaskList(props.clock, {
+    inPlace: kept.inPlace,
+    linking: kept.linking,
+    cameFor,
+  });
   const { subtasks } = rows;
   const groups = useMemo(
     () =>
@@ -113,12 +184,15 @@ const TaskGroups = (props: {
         : groupTagged(listed.file, tag, listed.today, inPlace),
     [listed, inPlace, subtasks, tag],
   );
-  const [finishedOpen, setFinishedOpen] = useState(false);
 
   const openTask = (task: Task) => {
+    // One listed under the task at the top alone opens in the row of that.
+    const listedAs = [task, ...subtasks.above(task).toReversed()].find(({ id }) =>
+      Object.values(groups).some((group) => group.some((one) => one.id === id)),
+    );
     // Its row is to be there for the focus.
-    if (groups.finished.some(({ id }) => id === task.id)) setFinishedOpen(true);
-    rows.editing.start(task);
+    if (groups.finished.some(({ id }) => id === listedAs?.id)) kept.onFinishedOpen(true);
+    rows.editing.start(task, listedAs?.id === task.id ? undefined : listedAs?.id);
   };
   const list: TaskListProps = {
     ...rows,
@@ -152,7 +226,7 @@ const TaskGroups = (props: {
   }, [wanted, isRead, opening, mayTakeFocus]);
   return (
     <>
-      <NewTask today={today} tag={tag} draft={props.draft} onDraft={props.onDraft} />
+      <NewTask today={today} tag={tag} draft={kept.draft} onDraft={kept.onDraft} />
       {tag !== undefined &&
         off === undefined &&
         !Object.values(groups).some((tasks) => tasks.length > 0) && (
@@ -169,8 +243,8 @@ const TaskGroups = (props: {
       )}
       <FinishedTasks
         tasks={groups.finished}
-        open={finishedOpen}
-        onOpen={setFinishedOpen}
+        open={kept.finishedOpen}
+        onOpen={kept.onFinishedOpen}
         {...list}
       />
       {over}

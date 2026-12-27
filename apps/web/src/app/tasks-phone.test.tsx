@@ -65,16 +65,18 @@ const plus = () => page.getByRole("button", { name: "新增任務", exact: true 
 const addSheet = () => page.getByRole("dialog", { name: "新增任務" });
 const addBox = () => addSheet().getByRole("textbox", { name: "新增任務" });
 const addButton = () => addSheet().getByRole("button", { name: "新增", exact: true });
-const editSheet = () => page.getByRole("dialog", { name: "編輯任務" });
+const heading = () => page.getByRole("heading", { level: 1 });
+const goBack = () => userEvent.click(page.getByRole("button", { name: "返回", exact: true }));
 const titleBox = () => page.getByRole("textbox", { name: "任務的標題" });
-const inSheet = (name: string) => editSheet().getByRole("button", { name, exact: true });
-const menuItem = (name: string) => editSheet().getByRole("menuitem", { name });
 const rowOf = (title: string) => page.getByRole("listitem").filter({ hasText: title });
 /** What opens the task `title`: its title, with its day under it. */
 const taskOf = (title: string) => rowOf(title).getByRole("button");
 const checkOf = (title: string) => page.getByRole("checkbox", { name: title });
-/** Why tasks cannot be changed, as the open sheet says it. */
-const whySheet = () => document.querySelector("dialog[open] [role=alert]")?.textContent ?? "";
+/** Why tasks cannot be changed, as the open sheet, or the page with none, says it. */
+const why = () =>
+  document.querySelector(
+    `${document.querySelector("dialog[open]") ? "dialog[open]" : "main"} [role=alert]`,
+  )?.textContent ?? "";
 const undo = () => page.getByRole("button", { name: "復原" });
 const boxOf = (target: { element: () => Element }) => target.element().getBoundingClientRect();
 
@@ -88,15 +90,25 @@ const openAdd = async (text = "") => {
 };
 const openEdit = async (title: string) => {
   await userEvent.click(taskOf(title));
-  await expect.element(editSheet()).toBeVisible();
+  await expect.element(heading().getByRole("button", { name: title })).toBeVisible();
 };
-/** Puts the caret at the end of the title in the sheet, and types. */
+/** Puts the caret at the end of the title on the task's page, and types. */
 const typeTitle = async (text: string) => {
-  await userEvent.click(titleBox());
+  await userEvent.click(heading());
   await userEvent.keyboard(`{End}${text}`);
 };
 
 const noSidewaysScroll = () => expect(document.documentElement.scrollWidth).toBe(window.innerWidth);
+
+const daySheet = () => page.getByRole("dialog", { name: "排日期" });
+const chooseDay = async (name: string) => {
+  await userEvent.click(page.getByRole("button", { name: /的日期$/ }));
+  await userEvent.click(daySheet().getByRole("button", { name, exact: true }));
+};
+const chooseAction = async (name: string) => {
+  await userEvent.click(page.getByRole("button", { name: "這個任務的選單" }));
+  await userEvent.click(page.getByRole("menuitem", { name }));
+};
 
 /** Each way a sheet is closed without choosing anything in it. */
 const WAYS_OUT = ["a drag down", "a tap outside", "the system's back"] as const;
@@ -261,7 +273,7 @@ describe("adding a task", () => {
     const { vault, clock } = await openApp(NEWER);
     await expect.element(page.getByRole("alert")).toBeVisible();
     await userEvent.click(plus());
-    await expect.poll(whySheet).toMatch(/更新 Kushi/);
+    await expect.poll(why).toMatch(/更新 Kushi/);
     await expect.element(addBox()).toHaveAttribute("readonly");
     await expect.element(addButton()).not.toBeInTheDocument();
     clock.advance(5000);
@@ -296,60 +308,50 @@ describe("a task", () => {
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   });
 
-  test("its title opens a sheet, no keyboard yet; Enter in the title keeps it", async () => {
-    const { vault, clock } = await openApp(plan());
-    await openEdit("列打包清單");
-    await expect.element(titleBox()).toHaveValue("列打包清單");
-    await expect.element(titleBox()).not.toHaveFocus();
-    await expect.element(inSheet("今天")).toHaveAttribute("aria-pressed", "true");
-    await typeTitle("和行程{Enter}");
-    await expect.element(editSheet()).not.toBeInTheDocument();
-    await expect.element(taskOf("列打包清單和行程")).toHaveFocus();
-    clock.advance(1000);
-    await expect
-      .poll(() => changesOf(vault, "列打包清單"))
-      .toEqual([{ title: "列打包清單和行程" }]);
-  });
-
-  test.each(WAYS_OUT)("%s closes the sheet and keeps the title", async (how) => {
+  test.each(["‹", "the system's back"])("%s leaves its page and keeps the title", async (how) => {
     const { router } = await openApp(plan());
     await openEdit("列打包清單");
     await typeTitle("和行程");
-    await leave(how, router);
+    if (how === "‹") await goBack();
+    else router.history.back();
     await expect.poll(taskTitles).toContain("列打包清單和行程");
     expect(addressOf(router)).toBe("/tasks");
+    await expect.element(taskOf("列打包清單和行程")).toHaveFocus();
   });
 
   test("Esc in the title leaves it as it was", async () => {
     const { vault, clock } = await openApp(plan());
     await openEdit("列打包清單");
     await typeTitle("和行程{Escape}");
-    await expect.element(editSheet()).not.toBeInTheDocument();
-    expect(taskTitles()).toContain("列打包清單");
+    await expect.element(heading()).toHaveTextContent("列打包清單");
+    await expect.element(titleBox()).not.toBeInTheDocument();
     clock.advance(1000);
     expect(changesOf(vault, "列打包清單")).toEqual([]);
   });
 
-  test("a day in the sheet moves it there, the title typed kept with it", async () => {
+  test("another day moves it there in the list, the title typed kept with it", async () => {
     const { vault, clock } = await openApp(plan());
     await openEdit("列打包清單");
     await typeTitle("和行程");
-    await userEvent.click(inSheet("明天"));
-    await expect.element(editSheet()).not.toBeInTheDocument();
-    expect(rows()[1]).toEqual([
-      "之後",
-      [
-        ["列打包清單和行程", "明天"],
-        ["確認燈光", "12/28 週一"],
-      ],
-    ]);
+    await chooseDay("明天");
+    await goBack();
+    await expect
+      .poll(() => rows()[1])
+      .toEqual([
+        "之後",
+        [
+          ["列打包清單和行程", "明天"],
+          ["確認燈光", "12/28 週一"],
+        ],
+      ]);
     await expect.element(taskOf("列打包清單和行程")).toHaveFocus();
     clock.advance(1000);
     await expect
       .poll(() => changesOf(vault, "列打包清單"))
       .toEqual([{ title: "列打包清單和行程" }, { day: "2026-12-24" }]);
     await openEdit("列打包清單和行程");
-    await userEvent.click(inSheet("不排日期"));
+    await chooseDay("不排日期");
+    await goBack();
     await expect.poll(() => rows()[2]).toEqual(["沒排日期", [["列打包清單和行程", ""]]]);
   });
 
@@ -358,21 +360,22 @@ describe("a task", () => {
     await openApp([storedTask("寄草稿", { day: "2026-12-29" })]);
     await openEdit("寄草稿");
     // The day it is on is said there, and can still be changed.
-    await userEvent.click(inSheet("12/29 週二"));
+    await chooseDay("12/29 週二");
     const field = page.getByLabelText("日期", { exact: true });
     await expect.element(field).toHaveFocus();
     field.element().dispatchEvent(new KeyboardEvent("keydown", { key: "3", bubbles: true }));
     await userEvent.fill(field, "2026-12-30");
-    await userEvent.click(inSheet("排到這天"));
-    await expect.element(editSheet()).not.toBeInTheDocument();
-    expect(rows()).toEqual([["之後", [["寄草稿", "12/30 週三"]]]]);
+    await userEvent.click(daySheet().getByRole("button", { name: "排到這天" }));
+    await expect.element(daySheet()).not.toBeInTheDocument();
+    await goBack();
+    await expect.poll(rows).toEqual([["之後", [["寄草稿", "12/30 週三"]]]]);
   });
 
-  test("標成已取消 leaves it in its place; 已完成 has it later, with 改回未完成 and the day it was cancelled on", async () => {
+  test("標成已取消 leaves it in its place; 已完成 has it later, with 改回未完成", async () => {
     const { router } = await openApp(plan());
     await openEdit("列打包清單");
-    await userEvent.click(menuItem("標成已取消"));
-    await expect.element(editSheet()).not.toBeInTheDocument();
+    await chooseAction("標成已取消");
+    await goBack();
     await expect.element(checkOf("列打包清單，已取消")).toBeChecked();
     expect(taskTitles()).toHaveLength(3);
     router.history.back();
@@ -381,20 +384,26 @@ describe("a task", () => {
     await userEvent.click(page.getByRole("button", { name: "已完成" }));
     expect(finishedTasks()).toEqual([["列打包清單", "今天取消"]]);
     await openEdit("列打包清單");
-    await expect.element(inSheet("明天")).not.toBeInTheDocument();
-    await expect.element(editSheet().getByRole("group", { name: "取消日期" })).toBeVisible();
-    await userEvent.click(menuItem("改回未完成"));
+    await chooseAction("改回未完成");
+    await goBack();
     await expect.poll(finishedTasks).toEqual([]);
     expect(taskTitles()).toHaveLength(3);
+  });
+
+  test("已完成 is still open on coming back from one in there", async () => {
+    await openApp([storedTask("寄草稿", { status: "done" })]);
+    await userEvent.click(page.getByRole("button", { name: "已完成" }));
+    await openEdit("寄草稿");
+    await goBack();
+    await expect.element(taskOf("寄草稿")).toHaveFocus();
   });
 
   test("刪除 has a notice with 復原 clear of ＋, which puts it back", async () => {
     await openApp(plan());
     await openEdit("列打包清單");
-    await userEvent.click(menuItem("刪除"));
-    await expect.element(editSheet()).not.toBeInTheDocument();
+    await chooseAction("刪除");
+    await expect.poll(taskTitles).toEqual(["回覆確認信", "確認燈光"]);
     expect(textsOf(".notice-text")).toEqual(["已刪除「列打包清單」"]);
-    expect(taskTitles()).toEqual(["回覆確認信", "確認燈光"]);
     expect(canBeTapped(undo().element())).toBe(true);
     expect(canBeTapped(plus().element())).toBe(true);
     const notice = document.querySelector(".notice") ?? panic("no notice");
@@ -403,24 +412,26 @@ describe("a task", () => {
     expect(taskTitles()).toEqual(["回覆確認信", "列打包清單", "確認燈光"]);
   });
 
-  test("a file that can no longer be changed: the sheet says why, what is typed still there", async () => {
+  test("a file that can no longer be changed: its page says why, what is typed still there", async () => {
     const { vault } = await openApp(plan());
     await openEdit("列打包清單");
     await typeTitle("和行程");
     vault.writeOutside(TASKS, NEWER);
     comeBack();
-    await expect.poll(whySheet).toMatch(/更新 Kushi/);
+    await expect.poll(why).toMatch(/更新 Kushi/);
     await expect.element(titleBox()).toHaveValue("列打包清單和行程");
     await expect.element(titleBox()).toHaveAttribute("readonly");
-    await expect.element(menuItem("刪除")).not.toBeInTheDocument();
-    await userEvent.keyboard("{Escape}");
-    await expect.element(editSheet()).not.toBeInTheDocument();
-    await openEdit("訂旅館");
-    await expect.element(editSheet().getByRole("alert")).toBeVisible();
+    await expect
+      .element(page.getByRole("button", { name: "這個任務的選單" }))
+      .not.toBeInTheDocument();
+    await goBack();
+    await userEvent.click(taskOf("訂旅館"));
+    await expect.element(heading()).toHaveTextContent("訂旅館");
+    expect(why()).toMatch(/更新 Kushi/);
     expect(vault.textOf(TASKS)).toBe(NEWER);
   });
 
-  test("a task added with Quick Add over the sheet shows at once behind it", async () => {
+  test("a task added with Quick Add over its page leaves what is typed there", async () => {
     await openApp(plan());
     await openEdit("列打包清單");
     await typeTitle("和行程");
@@ -428,9 +439,11 @@ describe("a task", () => {
     await expect.element(addSheet()).toBeVisible();
     await userEvent.keyboard("訂旅館{Enter}");
     await expect.element(addSheet()).not.toBeInTheDocument();
-    expect(taskTitles()).toContain("訂旅館");
     await expect.element(titleBox()).toHaveValue("列打包清單和行程");
     await expect.element(titleBox()).toHaveFocus();
+    await goBack();
+    await expect.poll(taskTitles).toContain("訂旅館");
+    expect(taskTitles()).toContain("列打包清單和行程");
   });
 
   describe("the app going to the background", () => {
@@ -441,7 +454,7 @@ describe("a task", () => {
     const titles = (vault: MemoryVault) =>
       changesOf(vault, "列打包清單")?.map(({ title }) => title);
 
-    test("saves the title typed at once, the sheet staying as it is", async () => {
+    test("saves the title typed at once, the page staying as it is", async () => {
       const { vault, clock } = await openApp(plan());
       await openEdit("列打包清單");
       await typeTitle("和行");
@@ -468,8 +481,8 @@ describe("a task", () => {
       await expect.poll(() => titles(vault)).toEqual(["列打包清單和行"]);
       show("visible");
       await userEvent.keyboard(keys);
-      await expect.element(editSheet()).not.toBeInTheDocument();
-      expect(taskTitles()).toContain("列打包清單");
+      await expect.element(titleBox()).not.toBeInTheDocument();
+      await expect.element(heading().getByRole("button", { name: "列打包清單" })).toBeVisible();
       clock.advance(1000);
       await expect.poll(() => titles(vault)).toEqual(["列打包清單和行", "列打包清單"]);
     });
@@ -500,11 +513,8 @@ describe("a task", () => {
     );
   });
 
-  test.each([
-    ["the next task's box", plan, "確認燈光"],
-    ["the page's heading, none left", () => [storedTask("列打包清單")], undefined],
-  ])("deleted on another device meanwhile, the focus goes to %s", async (_, tasks, next) => {
-    const { vault, router } = await openApp(tasks());
+  test("deleted on another device meanwhile, its page says so, and ‹ leads to the list without it", async () => {
+    const { vault } = await openApp(plan());
     await openEdit("列打包清單");
     const gone = storedFile(vault).tasks.map((task) =>
       task.title === "列打包清單"
@@ -518,28 +528,11 @@ describe("a task", () => {
         : task,
     );
     vault.writeOutside(TASKS, tasksFileText(gone));
-    const reads = vi.spyOn(vault, "readNote");
     comeBack();
-    await expect
-      .poll(() => reads.mock.settledResults.map(({ type }) => type))
-      .toContain("fulfilled");
-    await frame();
-    await leave("a tap outside", router);
-    await expect.poll(taskTitles).not.toContain("列打包清單");
-    await expect
-      .element(next === undefined ? page.getByRole("heading", { name: "任務" }) : checkOf(next))
-      .toHaveFocus();
-  });
-
-  test("another device's change waits until the sheet is closed", async () => {
-    const { vault } = await openApp(plan());
-    await openEdit("列打包清單");
-    await typeTitle("和行程");
-    vault.writeOutside(TASKS, tasksFileText([...storedFile(vault).tasks, storedTask("別處加的")]));
-    comeBack();
-    await userEvent.keyboard("表{Enter}");
-    await expect.poll(taskTitles).toContain("別處加的");
-    expect(taskTitles()).toContain("列打包清單和行程表");
+    await expect.element(heading()).toHaveTextContent("這個任務已經不在了");
+    await goBack();
+    await expect.poll(taskTitles).toEqual(["回覆確認信", "確認燈光"]);
+    await expect.element(page.getByRole("heading", { name: "任務" })).toHaveFocus();
   });
 
   test.each([
@@ -555,15 +548,14 @@ describe("a task", () => {
         .dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...composing }));
     }
     await expect.element(titleBox()).toHaveValue("列打包清單和行程");
-    expect(taskTitles()).not.toContain("列打包清單和行程");
   });
 
-  test("leaving the page with the sheet open keeps the title", async () => {
+  test("leaving its page for another keeps the title", async () => {
     const { router } = await openApp(plan());
     await openEdit("列打包清單");
     await typeTitle("和行程");
     await router.navigate({ to: "/activity" });
-    await expect.element(plus()).not.toBeInTheDocument();
+    await expect.element(titleBox()).not.toBeInTheDocument();
     await router.navigate({ to: "/tasks" });
     await expect.poll(taskTitles).toContain("列打包清單和行程");
   });
@@ -589,32 +581,58 @@ describe("the window crossing 720px", () => {
     await expect.poll(() => rows()[1]?.[1]?.[0]).toEqual(["訂旅館", "明天"]);
   });
 
-  test("a title half typed goes from the sheet to its place in the row, and back", async () => {
+  test("a title half typed goes from its page to its place in the row, and back", async () => {
     const { vault, clock } = await openApp(plan());
     await openEdit("列打包清單");
     await typeTitle("和行");
     await showOnComputer();
-    await expect.element(editSheet()).not.toBeInTheDocument();
+    await expect.element(wideBox()).toBeVisible();
     await expect.element(titleBox()).toHaveValue("列打包清單和行");
     await expect.element(titleBox()).toHaveFocus();
     await userEvent.keyboard("程");
     await showOnPhone();
-    await expect.element(editSheet()).toBeVisible();
+    await expect.element(wideBox()).not.toBeInTheDocument();
     await expect.element(titleBox()).toHaveValue("列打包清單和行程");
     await expect.element(titleBox()).toHaveFocus();
     clock.advance(1000);
     expect(changesOf(vault, "列打包清單")).toEqual([]);
     await userEvent.keyboard("{Enter}");
-    expect(taskTitles()).toContain("列打包清單和行程");
+    await expect.element(heading()).toHaveTextContent("列打包清單和行程");
   });
 
-  test("a sheet with nothing typed only closes", async () => {
-    await openApp(plan());
+  test("deleted on another device while its title is typed, what is typed is kept with it", async () => {
+    const { vault, clock } = await openApp(plan());
     await openEdit("列打包清單");
+    await typeTitle("和行程");
+    vault.writeOutside(
+      TASKS,
+      tasksFileText(
+        storedFile(vault).tasks.map((task) => ({
+          ...task,
+          changes: [
+            ...task.changes,
+            { id: `gone-${task.id}`, at: "2026-12-23T00:00:00.000Z", set: { deleted: true } },
+          ],
+        })),
+      ),
+    );
+    const reads = vi.spyOn(vault, "readNote");
+    comeBack();
+    await expect
+      .poll(() => reads.mock.settledResults.map(({ type }) => type))
+      .toContain("fulfilled");
     await showOnComputer();
-    await expect.element(editSheet()).not.toBeInTheDocument();
-    await expect.element(titleBox()).not.toBeInTheDocument();
-    await showOnPhone();
+    await expect.element(wideBox()).toBeVisible();
+    clock.advance(1000);
+    await expect
+      .poll(() => changesOf(vault, "列打包清單")?.at(-1))
+      .toEqual({
+        title: "列打包清單和行程",
+      });
+  });
+
+  test("the sheet with nothing typed only closes", async () => {
+    await openApp(plan());
     await openAdd();
     await showOnComputer();
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
@@ -638,8 +656,6 @@ describe("the size of things", () => {
     await userEvent.keyboard("{Enter}");
     await openEdit("確認燈光");
     noSidewaysScroll();
-    const body = document.querySelector(".bottom-sheet-body") ?? panic("no sheet");
-    expect(body.scrollWidth).toBe(body.clientWidth);
   });
 
   test("the last task can be scrolled clear of ＋", async () => {
@@ -677,18 +693,20 @@ describe("the size of things", () => {
     expect(size(addBox().element())).toBeGreaterThanOrEqual(16);
     await userEvent.keyboard("{Enter}");
     await openEdit("訂旅館");
+    all(".top-bar button").forEach(big);
+    big(heading().getByRole("button").element());
+    await userEvent.click(page.getByRole("button", { name: /的日期$/ }));
     all("dialog[open] button").forEach(big);
-    big(titleBox().element());
-    expect(size(titleBox().element())).toBeGreaterThanOrEqual(16);
-    await userEvent.click(inSheet("選日期…"));
+    await userEvent.click(daySheet().getByRole("button", { name: "選日期…" }));
     const field = page.getByLabelText("日期", { exact: true });
     big(field.element());
     expect(size(field.element())).toBeGreaterThanOrEqual(16);
-    big(inSheet("排到這天").element());
+    big(daySheet().getByRole("button", { name: "排到這天" }).element());
     // An iPhone's wheels change the day at every turn: it waits for the button.
     await userEvent.fill(field, "2026-12-30");
-    await expect.element(editSheet()).toBeVisible();
-    await userEvent.click(menuItem("刪除"));
+    await expect.element(daySheet()).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await chooseAction("刪除");
     big(undo().element());
   });
 

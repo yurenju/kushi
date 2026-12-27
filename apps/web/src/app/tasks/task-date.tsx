@@ -7,8 +7,17 @@ import {
   taskName,
 } from "@kushi/core/core/tasks/index.ts";
 import { focusAndShow } from "../shell/page-focus.ts";
+import { BottomSheet } from "../shell/bottom-sheet.tsx";
+import { useSheetButton } from "../shell/use-sheet-button.ts";
+import { SheetDays } from "./day-chips.tsx";
 import { DayButton } from "./day-choice.tsx";
-import { FinishDayButton, FinishedDay } from "./finish-day.tsx";
+import {
+  dateName,
+  FinishDayButton,
+  FinishedDay,
+  finishDayLabel,
+  SheetFinishDays,
+} from "./finish-day.tsx";
 import { besideRow, focusOnTasks } from "./task-focus.ts";
 import { useTasks, useTaskStore } from "./task-store.ts";
 import { dayLabel } from "../days/day-text.ts";
@@ -42,7 +51,7 @@ export const TaskDay = (props: {
 /**
  * The day a task is on (`TaskDay`), or, for a finished one, the day it was
  * done or cancelled on (`FinishedDay`): a button that opens the choice of
- * another. While tasks cannot be changed it is only text, and nothing for a
+ * another, a Bottom Sheet in the phone layout. While tasks cannot be changed it is only text, and nothing for a
  * task on no day. In a list of one day (`listDay`), a task on it says its day
  * only to be changed: while the row is pointed at or has the keyboard's
  * focus, as ⋯ does.
@@ -62,6 +71,7 @@ export const TaskDate = (props: {
   const isFinished = task.status !== "open";
   const store = useTaskStore();
   const { off } = useTasks();
+  const { inSheet, sheetOpen, button, sheetButtonProps, sheetProps } = useSheetButton();
   const overdueHere = props.saysOverdue === true && isOverdueOn(task, props.listDay, today);
   const isKnown = (isFinished ? finishedDay(task) : day) === props.listDay && !overdueHere;
   const className = [
@@ -85,6 +95,58 @@ export const TaskDate = (props: {
     if (date === null) focusOnTasks(beside);
     else focusAndShow(date);
   };
+  const label =
+    day === null
+      ? t(tasksMessages.setDateOf, { title: taskName(task) })
+      : t(tasksMessages.dateOf, { day: dayLabel(day, today, "open"), title: taskName(task) });
+  if (inSheet) {
+    return (
+      <>
+        <button
+          ref={button}
+          type="button"
+          id={buttonIdOf(rowId)}
+          className={className}
+          aria-label={isFinished ? finishDayLabel(task, today) : label}
+          {...sheetButtonProps}
+        >
+          {time || t(tasksMessages.setDate)}
+        </button>
+        {sheetOpen && (
+          <BottomSheet
+            {...sheetProps}
+            label={t(isFinished ? dateName(task) : tasksMessages.setDate)}
+            title={taskName(task)}
+          >
+            {(close) => {
+              const choose = (edit: TaskEdit) => {
+                close();
+                change(edit);
+              };
+              return (
+                <div className="task-sheet">
+                  {isFinished ? (
+                    <SheetFinishDays
+                      task={task}
+                      today={today}
+                      onChoose={(finishedOn) => choose({ finishedOn })}
+                    />
+                  ) : (
+                    <SheetDays
+                      today={today}
+                      day={day}
+                      withNone
+                      onChoose={(chosen) => choose({ day: chosen })}
+                    />
+                  )}
+                </div>
+              );
+            }}
+          </BottomSheet>
+        )}
+      </>
+    );
+  }
   if (isFinished) {
     return (
       <FinishDayButton
@@ -100,11 +162,7 @@ export const TaskDate = (props: {
     <DayButton
       id={buttonIdOf(rowId)}
       className={className}
-      label={
-        day === null
-          ? t(tasksMessages.setDateOf, { title: taskName(task) })
-          : t(tasksMessages.dateOf, { day: dayLabel(day, today, "open"), title: taskName(task) })
-      }
+      label={label}
       today={today}
       day={day}
       onChoose={(chosen) => change({ day: chosen })}

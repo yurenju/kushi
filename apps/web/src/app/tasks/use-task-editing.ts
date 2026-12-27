@@ -8,19 +8,19 @@ import {
   type Task,
   type TasksFile,
 } from "@kushi/core/core/tasks/index.ts";
-import { descriptionAfterMove, type MovePlan } from "@kushi/core/editor/core/index.ts";
+import type { MovePlan } from "@kushi/core/editor/core/index.ts";
 import { usePaneInUse } from "../panes/panes.tsx";
 import { focusOnPage } from "../shell/page-focus.ts";
-import { usePhoneLayout } from "../shell/phone-layout.ts";
+import { inPhoneLayout, usePhoneLayout } from "../shell/phone-layout.ts";
+import {
+  draftAfterMove,
+  type HalfEditedTask,
+  type TaskField,
+  type TaskText,
+} from "./half-edited.ts";
 import { besideRow, focusOnTasks, rowIdOf, type TaskPlace } from "./task-focus.ts";
 import { taskTitleId } from "./task-title.tsx";
 import type { TasksShown, TaskStore } from "./task-store.ts";
-
-/** What of a task is typed. */
-export type TaskText = Pick<Task, "title" | "description">;
-
-/** What of an open task is typed in: its title, its description, or a new subtask of it. */
-export type TaskField = keyof TaskText | "newSubtask";
 
 /** Editing the tasks where they are listed: their titles and their descriptions (說明). */
 export type TaskEditing = {
@@ -38,10 +38,10 @@ export type TaskEditing = {
    * has the focus first, the title when left out.
    */
   readonly start: (task: Task, within?: string, field?: keyof TaskText) => void;
+  /** Lets the page the window crossing 720px goes on to have what is typed, and ends the editing here. */
+  readonly handOver: () => void;
   /** What is typed so far, for the boxes that show it; undefined while none is edited. */
   readonly typed: () => TaskText | undefined;
-  /** Whether anything typed is other than it was, or a new subtask of it is half typed. */
-  readonly isTyped: () => boolean;
   /** Tells what is typed; `composing` while the end of it is an input method's, half composed. */
   readonly onType: (typed: Partial<TaskText>, composing?: boolean) => void;
   /** Which of them last had the focus, for the other layout to give it to; undefined for none. */
@@ -58,8 +58,8 @@ export type TaskEditing = {
    */
   readonly letGo: () => void;
   /**
-   * Editing is over, at the row of `task`: the one edited, or in the phone layout the one whose sheet went on into it. What could not be kept, the tasks being off, is typed
-   * again when the task is next opened on this page. `refocus` when it was by a key, so the focus goes back to the title.
+   * Editing is over, at the row of `task`. What could not be kept, the tasks being off, is typed
+   * again when the task is next opened. `refocus` when it was by a key, so the focus goes back to the title.
    * The open row closes too, but for the one of the task `within`.
    */
   readonly end: (task: Task, refocus: boolean, within?: string) => void;
@@ -79,18 +79,6 @@ export type TaskEditing = {
 
 /** What tasks are listed from. */
 type Listed = { readonly file: TasksFile; readonly today: Day };
-
-/** A task half edited. */
-type Draft = {
-  /** The task, as it was when that began. */
-  readonly task: Task;
-  readonly typed: TaskText;
-  /** What is typed but what an input method is still composing. */
-  readonly composed: TaskText;
-  /** What the task had when that began, or what has been saved from it since, as the app went to the background. */
-  readonly saved: TaskText;
-  readonly focused?: TaskField;
-};
 
 /**
  * `file` with what was added and changed on this device since `then`, and
@@ -117,8 +105,8 @@ const cleaned = (typed: TaskText, task: Task): TaskText => ({
 });
 
 /**
- * Editing tasks where they are listed: in the row, or in the phone layout in the
- * task's Bottom Sheet. While one is edited the page lists what
+ * Editing tasks where they are listed, in the row, or on the page a task has
+ * of its own in the phone layout. While one is edited the page lists what
  * it did when that began (`listed`): a change from another device, or
  * midnight, could move the row to another group or take it away, and what is
  * typed, an input method's composition even, would go with it. It shows once
@@ -135,8 +123,6 @@ export const useTaskEditing = (
 ): {
   readonly editing: TaskEditing;
   readonly listed: Listed;
-  /** The task being edited, as it was when that began. */
-  readonly task: Task | undefined;
 } => {
   const [edited, setEdited] = useState<{
     readonly task: Task;
@@ -150,10 +136,7 @@ export const useTaskEditing = (
     undefined,
   );
   /** What is typed so far. Not state: the page need not be drawn again for each letter. */
-  const draft = useRef<Draft>(undefined);
-
-  /** What was typed in tasks closed while it could not be kept, by their IDs. */
-  const unkept = useRef(new Map<string, Partial<TaskText>>());
+  const draft = useRef<HalfEditedTask>(undefined);
 
   // Once the title is back in the row, wherever that is by now.
   useLayoutEffect(() => {
@@ -167,7 +150,7 @@ export const useTaskEditing = (
   });
 
   /** What of `typed` is not in the task yet. */
-  const unsavedOf = (typed: TaskText, { task, saved }: Draft): Partial<TaskText> => {
+  const unsavedOf = (typed: TaskText, { task, saved }: HalfEditedTask): Partial<TaskText> => {
     const text = cleaned(typed, task);
     // Against what it began with: another device may have changed the task since.
     return {
@@ -191,20 +174,7 @@ export const useTaskEditing = (
   useLayoutEffect(
     () =>
       store.onMoved((plan: MovePlan) => {
-        const relinked = <T extends Partial<TaskText>>(text: T): T =>
-          text.description === undefined
-            ? text
-            : { ...text, description: descriptionAfterMove(plan, text.description) };
-        for (const [id, text] of unkept.current) unkept.current.set(id, relinked(text));
-        if (draft.current === undefined) return;
-        const { task, typed, composed, saved } = draft.current;
-        draft.current = {
-          ...draft.current,
-          task: relinked(task),
-          typed: relinked(typed),
-          composed: relinked(composed),
-          saved: relinked(saved),
-        };
+        if (draft.current !== undefined) draft.current = draftAfterMove(plan, draft.current);
       }),
     [store],
   );
@@ -237,18 +207,47 @@ export const useTaskEditing = (
     };
   }, []);
 
-  // The page put away with a task half edited, by the system's back, say: that is leaving it.
+  /** Keeps what is typed; what could not be, the tasks being off, is typed again when the task is next edited. */
+  const keepOrLeave = () => {
+    if (draft.current === undefined || keepTyped()) return;
+    store.halfEdited.leave(draft.current.task.id, unsavedOf(draft.current.typed, draft.current));
+  };
+
+  /** On another device, meanwhile: no page goes on with it. */
+  const isDeleted = () =>
+    !store
+      .getSnapshot()
+      .file.tasks.some((one) => one.id === draft.current?.task.id && !one.deleted);
+
+  const phone = usePhoneLayout();
+  /** The page is put away. */
+  const left = useRef(false);
+  // With a task half edited, by the system's back, say: that is leaving it. As
+  // the window crosses 720px, the page in its place goes on with it.
+  const putAway = useRef(() => {});
   const keepNow = useRef(keepTyped);
   useLayoutEffect(() => {
     keepNow.current = keepTyped;
+    putAway.current = () => {
+      if (draft.current === undefined) return;
+      if (inPhoneLayout() === phone || isDeleted()) keepOrLeave();
+      else store.halfEdited.handOver(draft);
+    };
   });
-  useLayoutEffect(() => () => void keepNow.current(), []);
+  useLayoutEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+      putAway.current();
+    };
+  }, []);
   useEffect(() => {
     const keepIt = () => void keepNow.current();
     store.typing.add(keepIt);
     return () => void store.typing.delete(keepIt);
   }, [store]);
 
+  /** Whether anything typed is other than it was, or a new subtask of it is half typed. */
   const isTyped = () => {
     if (draft.current === undefined) return false;
     const { task, typed } = draft.current;
@@ -259,8 +258,7 @@ export const useTaskEditing = (
     );
   };
 
-  // A sheet nothing was typed in only closes as the window gets wide.
-  const phone = usePhoneLayout();
+  // A main note's title nothing was typed in is a title again as the window gets wide.
   const closeUntyped = useEffectEvent(() => {
     if (draft.current === undefined || isTyped()) return;
     keepNow.current();
@@ -273,9 +271,7 @@ export const useTaskEditing = (
   }, [phone]);
 
   const end = ({ id }: Task, focusBack: boolean, within?: string) => {
-    if (draft.current !== undefined && !keepTyped()) {
-      unkept.current.set(draft.current.task.id, unsavedOf(draft.current.typed, draft.current));
-    }
+    keepOrLeave();
     draft.current = undefined;
     const rowId = rowIdOf(place, id, within);
     if (focusBack) refocus.current = { rowId, beside: besideRow(rowId) };
@@ -315,11 +311,16 @@ export const useTaskEditing = (
 
   return {
     listed,
-    task: edited?.task,
     editing: {
       taskId: edited?.task.id,
       openId,
       start: ({ id }, within, field) => {
+        // Begun already: what is typed goes on, not kept yet.
+        if (draft.current?.task.id === id) {
+          if (field !== undefined) draft.current = { ...draft.current, focused: field };
+          setOpenId(within ?? id);
+          return;
+        }
         if (!keepTyped()) return;
         const { file, changedHere } = store.getSnapshot();
         // Not as it is listed: while one is edited, that is what it was when that began.
@@ -332,15 +333,22 @@ export const useTaskEditing = (
         }
         const { title, description } = task;
         const text = { title, description };
-        const typed = { ...text, ...unkept.current.get(id) };
-        unkept.current.delete(id);
-        draft.current = { task, typed, composed: typed, saved: text };
+        const { unsaved, draft: handed } = store.halfEdited.take(id);
+        const typed = { ...text, ...unsaved };
+        draft.current = handed ?? { task, typed, composed: typed, saved: text };
         if (field !== undefined) draft.current = { ...draft.current, focused: field };
         setEdited({ task, listed: { file, today }, changedHere });
         setOpenId(within ?? id);
       },
+      handOver: () => {
+        // Nothing typed, there is nothing to go on with: the task is only shown there.
+        if (isTyped() && !isDeleted()) store.halfEdited.handOver({ current: draft.current });
+        else keepOrLeave();
+        draft.current = undefined;
+        setEdited(undefined);
+        setOpenId(undefined);
+      },
       typed: () => draft.current?.typed,
-      isTyped,
       onType: (typed, composing = false) => {
         if (draft.current === undefined) return;
         draft.current = {
@@ -348,8 +356,9 @@ export const useTaskEditing = (
           typed: { ...draft.current.typed, ...typed },
           composed: composing ? draft.current.composed : { ...draft.current.composed, ...typed },
         };
-        // The composition may end only once the app is in the background.
+        // The composition may end only once the app is in the background, or the page is put away.
         if (!composing && document.visibilityState === "hidden") keepSoFar();
+        else if (left.current) putAway.current();
       },
       lastFocused: () => draft.current?.focused,
       onFocus: (focused) => {

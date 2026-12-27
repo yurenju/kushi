@@ -105,11 +105,17 @@ export const useCurrentEntry = (): NotePath | undefined => {
 export const dayOf = (item: PaneItem): Day | undefined =>
   item.kind === "day" && isDay(item.day) ? item.day : undefined;
 
-/** Whether the pane in use shows the task page (任務頁), with whatever it is shown. */
-export const isOnTaskPage = (layout: PaneLayout): boolean =>
-  shownIn(inUse(layout)).kind === "tasks";
+/** Whether the pane in use shows the task page (任務頁), with whatever it is shown, but not the page of one task. */
+export const isOnTaskPage = (layout: PaneLayout): boolean => {
+  const item = shownIn(inUse(layout));
+  return item.kind === "tasks" && taskShownIn(item) === undefined;
+};
 
-/** The task page (任務頁), its list, with the task `id` open in it. */
+/** The ID of the task `item` is of: its page in the phone layout (任務內頁), the task open in the list on a computer. */
+export const taskShownIn = (item: PaneItem): string | undefined =>
+  item.kind === "tasks" ? item.params?.["open"] : undefined;
+
+/** The task page (任務頁), its list, or of it the task `id` (`taskShownIn`). */
 export const taskPageAt = (id: string | undefined): PaneItem =>
   taskPageWith(id === undefined ? { view: "list" } : { open: id });
 

@@ -326,7 +326,7 @@ describe("目錄裡的檔案", () => {
 });
 
 describe("in the phone layout", () => {
-  test("a linked task's title opens the same page, subtasks and all; a subtask opens its sheet", async () => {
+  test("a linked task's title opens the same page, subtasks and all; a subtask opens its page", async () => {
     await showOnPhone();
     const { router } = await openAppOn(vaultWith(withSubtasks()));
     await userEvent.click(page.getByRole("button", { name: /^陽台種菜/ }));
@@ -335,9 +335,10 @@ describe("in the phone layout", () => {
     expect(textsOf(".main-note-top .task-title")).toEqual(["把東西買齊", "量長寬"]);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(innerWidth);
     await userEvent.click(main().getByRole("button", { name: /^量長寬/ }));
-    await expect.element(page.getByRole("dialog", { name: "編輯任務" })).toBeVisible();
-    await userEvent.keyboard("{Escape}");
-    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+    await expect.element(page.getByRole("heading", { name: "量長寬", level: 1 })).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "返回", exact: true }));
+    await expect.poll(() => addressOf(router)).toBe(`/n/${README}`);
+    await expect.element(main().getByRole("button", { name: /^量長寬/ })).toHaveFocus();
     await userEvent.click(main().getByRole("button", { name: "陽台種菜", exact: true }));
     await expect.element(main().getByRole("textbox", { name: "任務的標題" })).toHaveFocus();
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
@@ -368,13 +369,12 @@ describe("in the phone layout", () => {
     expect(gap()).toBeCloseTo(before);
   });
 
-  test("a task is linked from its sheet, and one whose folder is gone says so there", async () => {
+  test("one whose folder is gone says so on its page, where it is linked again", async () => {
     await showOnPhone();
     await openAppOn(vaultWith([garden({ folder: "不見了" })]));
     await userEvent.click(page.getByRole("button", { name: /^陽台種菜/ }));
-    const sheet = page.getByRole("dialog");
-    await expect.element(sheet.getByText("找不到「不見了」")).toBeVisible();
-    await userEvent.click(sheet.getByRole("button", { name: "重新選擇…" }));
+    await expect.element(main().getByText("找不到「不見了」")).toBeVisible();
+    await userEvent.click(main().getByRole("button", { name: "重新選擇…" }));
     await expect.element(page.getByText("為「陽台種菜」建立目錄")).toBeVisible();
   });
 });

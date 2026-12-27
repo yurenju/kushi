@@ -1,4 +1,4 @@
-// The day a task was done or cancelled on (完成日期) in the phone layout: said under its title, changed in its sheet.
+// The day a task was done or cancelled on (完成日期) in the phone layout: said under its title, changed on its page.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { showOnPhone, textsOf, unmountApps } from "./testing.tsx";
@@ -37,15 +37,18 @@ const open = (tasks: readonly StoredTask[], path = "/tasks") =>
     }),
     path,
   );
-const sheet = () => page.getByRole("dialog", { name: "編輯任務" });
+const sheet = () => page.getByRole("dialog");
 const days = (name: string) => sheet().getByRole("group", { name });
 const pressed = () => textsOf("dialog[open] .day-chip[aria-pressed=true]");
 const openTask = async (title: string) => {
   await userEvent.click(page.getByRole("button", { name: title, exact: false }).last());
+  await expect.element(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: /的(完成|取消)日期$/ }));
   await expect.element(sheet()).toBeVisible();
 };
+const goBack = () => userEvent.click(page.getByRole("button", { name: "返回", exact: true }));
 
-test("a daily note's list says it of a task finished on another day, and the sheet changes it", async () => {
+test("a daily note's list says it of a task finished on another day, and its page changes it", async () => {
   const { vault, clock } = await open(
     [ended("訂車票", "2026-12-20", 23), ended("整理箱子", "2026-12-23", 22)],
     `/n/${encodeURIComponent("日記")}/2026-12-23.md`,
@@ -60,6 +63,8 @@ test("a daily note's list says it of a task finished on another day, and the she
   expect(document.documentElement.scrollWidth).toBe(window.innerWidth);
   await userEvent.click(days("完成日期").getByRole("button", { name: "昨天" }));
   await expect.element(sheet()).not.toBeInTheDocument();
+  await expect.element(page.getByText("昨天完成").or(page.getByText("12/22 完成"))).toBeVisible();
+  await goBack();
   await expect.poll(taskTitles).toEqual(["整理箱子"]);
   clock.advance(1000);
   await expect.poll(() => changesOf(vault, "訂車票")?.at(-1)).toEqual({ finishedOn: "2026-12-22" });
@@ -80,5 +85,7 @@ test("a day that no button is of is beside the name, and any up to today can be 
   await userEvent.click(sheet().getByRole("button", { name: "改成這天" }));
   await expect.element(sheet()).toBeVisible();
   await userEvent.fill(field, "2026-12-01");
+  await expect.element(page.getByText("12/1 取消")).toBeVisible();
+  await goBack();
   await expect.poll(finishedTasks).toEqual([["買票", "12/1 取消"]]);
 });

@@ -4,6 +4,7 @@ import { ChevronRightIcon } from "../icons.tsx";
 import { AddRow } from "./add-row.tsx";
 import { type TaskListProps, TaskRow } from "./task-row.tsx";
 import type { TaskPlace } from "./task-focus.ts";
+import { useRowToComeBackTo } from "./row-left.ts";
 import { useTaskStore } from "./task-store.ts";
 import "../styles/tasks.css";
 import { t } from "../../lib/i18n/index.ts";
@@ -129,11 +130,13 @@ const FinishedSubtasks = (props: SubtasksOf) => {
   const { task, ...shown } = props;
   const { subtasks, editing } = shown;
   const rows = finishedBelow(task, shown);
-  const isEdited =
-    editing.taskId !== undefined &&
-    rows.some((row) => [row, ...subtasks.below(row)].some(({ id }) => id === editing.taskId));
-  // Edited already as it comes: back from the other layout.
-  const [opened, setOpened] = useState(isEdited);
+  const has = (taskId: string | undefined) =>
+    taskId !== undefined &&
+    rows.some((row) => [row, ...subtasks.below(row)].some(({ id }) => id === taskId));
+  const isEdited = has(editing.taskId);
+  // Edited already as it comes: back from the other layout. Or back from the page of one in there.
+  const comeBackTo = useRowToComeBackTo();
+  const [opened, setOpened] = useState(isEdited || has(comeBackTo));
   const open = opened || isEdited;
   const listId = useId();
   if (rows.length === 0) return null;

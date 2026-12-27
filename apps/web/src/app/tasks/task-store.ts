@@ -36,6 +36,8 @@ import {
 import type { Notices } from "../notice/notices.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { commonMessages } from "../common.messages.ts";
+import { createHalfEdited, type HalfEdited } from "./half-edited.ts";
+import type { RowLeft } from "./row-left.ts";
 import { tasksMessages } from "./tasks.messages.ts";
 import { copyMark } from "../vault/file-names.ts";
 
@@ -63,6 +65,8 @@ export type TasksShown = {
   readonly off: TasksOff | undefined;
   /** The tasks added or changed on this device since the vault was opened, by ID, each as it was after that. */
   readonly changedHere: ReadonlyMap<string, Task>;
+  /** The IDs of the tasks being linked to a folder (`useLinkFolder`): not to be edited, as their descriptions are on the move. */
+  readonly beingLinked: ReadonlySet<string>;
 };
 
 /**
@@ -125,8 +129,14 @@ export type TaskStore = {
   readonly onMoved: (listener: (plan: MovePlan) => void) => () => void;
   /** What is half typed as the title of a new subtask, by the task it would be under: kept only while the vault is open. */
   readonly newSubtasks: Map<string, string>;
-  /** The IDs of the tasks being linked to a folder (`useLinkFolder`): not to be edited, as their descriptions are on the move. */
-  readonly beingLinked: Set<string>;
+  /** What is half typed as a new task in the daily note of a day, kept as those are. */
+  readonly newTasks: Map<Day, string>;
+  /** What is typed in tasks and not in them yet, between the pages that edit them. */
+  readonly halfEdited: HalfEdited;
+  /** The rows pages were left from for the page of a task (`useRowLeft`), by the key of the page's entry on the history. */
+  readonly rowsLeft: Map<string, RowLeft>;
+  /** Says that the task `id` is being linked to a folder, or no longer is (`TasksShown`). */
+  readonly setBeingLinked: (id: string, is: boolean) => void;
   /** Where tasks are being edited, what puts the text typed there so far into the tasks: for what must know of it before that ends. */
   readonly typing: Set<() => void>;
   /** Whether the file has the task `id` as it is here, no change of it waiting to be written. */
@@ -183,6 +193,7 @@ export const createTaskStore = (options: {
     file: emptyTasksFile,
     off: { _tag: "NotRead" },
     changedHere: new Map(),
+    beingLinked: new Set(),
   };
   /** The version of the file `shown` goes on from; undefined while there is none. */
   let base: FileVersion | undefined;
@@ -201,6 +212,7 @@ export const createTaskStore = (options: {
   >();
   /** The tasks as last shown while they could be changed, those changes in them. */
   let mine: TasksFile = emptyTasksFile;
+  const halfEdited = createHalfEdited();
   const listeners = new Set<() => void>();
   const moveListeners = new Set<(plan: MovePlan) => void>();
 
@@ -456,6 +468,7 @@ export const createTaskStore = (options: {
   };
 
   const tellOfMove = (plan: MovePlan) => {
+    halfEdited.moved(plan);
     for (const listener of moveListeners) listener(plan);
   };
 
@@ -556,7 +569,13 @@ export const createTaskStore = (options: {
       return () => moveListeners.delete(listener);
     },
     newSubtasks: new Map(),
-    beingLinked: new Set(),
+    newTasks: new Map(),
+    halfEdited,
+    rowsLeft: new Map(),
+    setBeingLinked: (id, is) => {
+      const others = [...shown.beingLinked].filter((one) => one !== id);
+      show({ file: shown.file, beingLinked: new Set(is ? [...others, id] : others) });
+    },
     typing: new Set(),
     isSaved: (id) => !unsaved.has(id),
     flush: tracked.flush,

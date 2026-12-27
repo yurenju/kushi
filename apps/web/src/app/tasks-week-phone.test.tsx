@@ -9,7 +9,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("一週 is on the same page, its days one under the other; a row opens the task's sheet", async () => {
+test("一週 is on the same page, its days one under the other; a row opens the task's page", async () => {
   await openAppOn(
     vaultOf({
       ".kushi/tasks.json": tasksFileText([
@@ -27,8 +27,9 @@ test("一週 is on the same page, its days one under the other; a row opens the 
   expect(page.getByRole("button", { name: "新增任務", exact: true }).query()).toBeNull();
   expect(document.documentElement.scrollWidth).toBe(window.innerWidth);
   await userEvent.click(page.getByRole("button", { name: "打包", exact: true }));
-  const sheet = page.getByRole("dialog", { name: "編輯任務" });
-  await userEvent.click(sheet.getByRole("button", { name: "明天" }));
+  await userEvent.click(page.getByRole("button", { name: "今天，「打包」的日期" }));
+  await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "明天" }));
+  await userEvent.click(page.getByRole("button", { name: "返回", exact: true }));
   await expect
     .poll(() => page.getByRole("region", { name: "週四 12/24" }).element().textContent)
     .toContain("打包");

@@ -25,9 +25,10 @@ import { checkConsistency, formatMismatches } from "./snapshot.ts";
  * set them on the host. Values follow src/app/styles/tokens.css.
  */
 const TOKENS: Readonly<Record<string, string>> = {
-  "--note-body": "350 16px/round(1.7em, 1px) sans-serif",
-  "--note-h1": "700 25.6px/round(1.3em, 1px) sans-serif",
-  "--note-h2": "700 20.8px/round(1.3em, 1px) sans-serif",
+  "--note-size": "16px",
+  "--note-body": "350 var(--note-size) / round(1.7em, 1px) sans-serif",
+  "--note-h1": "700 calc(1.6 * var(--note-size)) / round(1.3em, 1px) sans-serif",
+  "--note-h2": "700 calc(1.3 * var(--note-size)) / round(1.3em, 1px) sans-serif",
   "--note-level": "400 11px/15px sans-serif",
   "--paragraph-gap": "1em",
   "--h1-gap-above": "28px",
@@ -72,7 +73,7 @@ const TOKENS: Readonly<Record<string, string>> = {
   "--label-raised": "#dbd9d5",
   "--code-bg": "#e4e2de",
   "--image-bg": "#dbd9d5",
-  "--note-code": "400 14px/round(1.7em, 1px) monospace",
+  "--note-code": "400 calc(0.875 * var(--note-size)) / round(1.7em, 1px) monospace",
   "--duration-reveal": "120ms",
   "--selection": "rgba(68, 99, 138, 0.22)",
   "--font-sans": "sans-serif",

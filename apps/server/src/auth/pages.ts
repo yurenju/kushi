@@ -43,9 +43,10 @@ const STYLE = `
   --ui-body: 400 13px/20px var(--font-ui);
   --ui-section: 400 12px/16px var(--font-ui);
   --ui-touch: 400 16px/24px var(--font-ui);
-  --note-body: 350 16px/round(1.7em, 1px) var(--font-sans);
-  --note-h1: 700 25.6px/round(1.3em, 1px) var(--font-sans);
-  --note-h2: 700 20.8px/round(1.3em, 1px) var(--font-sans);
+  --note-size: 16px;
+  --note-body: 350 var(--note-size) / round(1.7em, 1px) var(--font-sans);
+  --note-h1: 700 calc(1.6 * var(--note-size)) / round(1.3em, 1px) var(--font-sans);
+  --note-h2: 700 calc(1.3 * var(--note-size)) / round(1.3em, 1px) var(--font-sans);
 }
 :root:lang(ja) {
   --font-sans:

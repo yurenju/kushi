@@ -36,6 +36,20 @@ const openOnPhone = async (canvas: object = CANVAS) => {
   return router;
 };
 
+test("its cards, sized in the file, keep the text of a computer's", async () => {
+  await showOnPhone();
+  await openCanvas(vaultWith(CANVAS, { "甲.md": "# 茶\n\n甲的內容\n" }));
+  const lines = () => Array.from(document.querySelectorAll(".canvas-card .kushi-line"));
+  const styleOf = (text: string) => {
+    const line = lines().find(({ textContent }) => textContent.endsWith(text));
+    const { fontSize, lineHeight } = getComputedStyle(line ?? panic(`no line ${text}`));
+    return [fontSize, Number.parseFloat(lineHeight)];
+  };
+  await expect.poll(lines).not.toEqual([]);
+  expect(styleOf("甲的內容")).toEqual(["16px", 27]);
+  expect(styleOf("茶")).toEqual(["25.6px", 33]);
+});
+
 describe.runIf(inChromium)("on a phone", () => {
   test("one finger moves it, from a card too, and the page stays", async () => {
     await openOnPhone();

@@ -78,6 +78,18 @@ test("it is between the title and the days, and no keyboard comes up as the shee
   expect(day?.top).toBeGreaterThanOrEqual(own?.bottom ?? Infinity);
 });
 
+test("its text is the size of the title's, code in it no larger, whatever a note's is", async () => {
+  await openTasks([
+    storedTask("訂旅館", { day: "2026-12-23", description: "靠車站\n```\ntea\n```" }),
+  ]);
+  await open("訂旅館");
+  const sizeOf = (element: Element) => getComputedStyle(element).fontSize;
+  const code = description().element().querySelector('[data-kind="code-block"]');
+  expect(sizeOf(titleBox().element())).toBe("16px");
+  expect(sizeOf(description().element())).toBe("16px");
+  expect(sizeOf(code ?? panic("no code"))).toBe("14px");
+});
+
 test("the list has the mark after the title of a task that has one", async () => {
   await openTasks();
   await expect.element(taskOf("訂旅館").getByRole("img", { name: "有說明" })).toBeVisible();

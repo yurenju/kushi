@@ -225,15 +225,33 @@
     sans-serif;
 }
 
-/* Type styles. A row of a note is a whole number of pixels tall, so what is
-   drawn beside its text, such as bullets, looks the same on every row. */
+/* A note's type styles, in proportion to its body: 16px, and 18px on a phone.
+   A row of a note is a whole number of pixels tall, so what is drawn beside its
+   text, such as bullets, looks the same on every row. A canvas, whose cards are
+   sized in its file, and a task's description, as large as the task's title,
+   keep 16px on a phone too. The styles are worked out where they are declared,
+   so what is to have another --note-size has to be listed here. */
+:root,
+.canvas-pane,
+.task-description {
+  --note-size: 16px;
+  --note-name: 600 calc(1.9125 * var(--note-size)) / round(1.35em, 1px) var(--font-sans);
+  --note-h1: 700 calc(1.6 * var(--note-size)) / round(1.3em, 1px) var(--font-sans);
+  --note-h2: 700 calc(1.3 * var(--note-size)) / round(1.3em, 1px) var(--font-sans);
+  --note-body: 350 var(--note-size) / round(1.7em, 1px) var(--font-sans);
+  --note-table: 350 calc(0.9375 * var(--note-size)) / 1.6 var(--font-sans);
+  --note-code: 400 calc(0.875 * var(--note-size)) / round(1.7em, 1px) var(--font-mono);
+}
+
+/* compact-width */
+@media screen and (width < 720px) {
+  :root {
+    --note-size: 18px;
+  }
+}
+
+/* Type styles that are the same everywhere. */
 :root {
-  --note-name: 600 30.6px/round(1.35em, 1px) var(--font-sans);
-  --note-h1: 700 25.6px/round(1.3em, 1px) var(--font-sans);
-  --note-h2: 700 20.8px/round(1.3em, 1px) var(--font-sans);
-  --note-body: 350 16px/round(1.7em, 1px) var(--font-sans);
-  --note-table: 350 15px/1.6 var(--font-sans);
-  --note-code: 400 14px/round(1.7em, 1px) var(--font-mono);
   --note-caption: 400 13px/round(1.5em, 1px) var(--font-sans);
   --note-level: 400 11px/15px var(--font-sans);
   --ui-body: 400 13px/20px var(--font-ui);

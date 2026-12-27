@@ -255,6 +255,24 @@ describe("a tap on one", () => {
     await expect.poll(rowsShown).toContain("把東西買齊");
   });
 
+  test("one in 已完成 is there again on coming back", async () => {
+    await openTasks(balcony());
+    await open();
+    await userEvent.click(main().getByRole("button", { name: "已完成 2" }));
+    await open("問鄰居");
+    await goBack();
+    await expect.element(heading("陽台種菜")).toBeVisible();
+    await expect.element(rowOf("問鄰居")).toHaveFocus();
+  });
+
+  test("where it belongs, pressed in a list, leads back to the row it was pressed in", async () => {
+    await openTasks(balcony());
+    await userEvent.click(page.getByRole("button", { name: /^屬於/ }).first());
+    await expect.element(heading("把東西買齊")).toBeVisible();
+    await goBack();
+    await expect.element(rowOf("量長寬")).toHaveFocus();
+  });
+
   test("where it belongs leads to the page above, opened from the list too", async () => {
     const app = await openTasks(balcony());
     await open("量長寬");

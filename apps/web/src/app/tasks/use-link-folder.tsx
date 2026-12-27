@@ -210,12 +210,11 @@ export const useLinkFolder = (): {
 
   const onChosen = async (task: Task, choice: LinkChoice): Promise<void> => {
     notices.dismiss(NOT_LINKED);
-    const { beingLinked } = store;
-    if (beingLinked.has(task.id)) return;
-    beingLinked.add(task.id);
+    if (store.getSnapshot().beingLinked.has(task.id)) return;
+    store.setBeingLinked(task.id, true);
     const startedAt = inUse(panes.now());
     const failed = await linkAs(task, choice, startedAt).finally(() => {
-      beingLinked.delete(task.id);
+      store.setBeingLinked(task.id, false);
       notices.dismiss(BEING_LINKED);
     });
     if (failed === undefined) return;
@@ -223,7 +222,7 @@ export const useLinkFolder = (): {
   };
 
   const sayBeingLinked = (task: Task): boolean => {
-    if (!store.beingLinked.has(task.id)) return false;
+    if (!store.getSnapshot().beingLinked.has(task.id)) return false;
     notices.show({
       key: BEING_LINKED,
       tone: "info",

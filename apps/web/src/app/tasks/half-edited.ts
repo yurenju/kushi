@@ -9,7 +9,7 @@ export type TaskText = Pick<Task, "title" | "description">;
 export type TaskField = keyof TaskText | "newSubtask";
 
 /** A task half edited. */
-export type TaskDraft = {
+export type HalfEditedTask = {
   /** The task, as it was when that began. */
   readonly task: Task;
   readonly typed: TaskText;
@@ -29,8 +29,8 @@ const relinked = <T extends Partial<TaskText>>(plan: MovePlan, text: T): T =>
 /** `draft` after the move `plan`: what is typed links to where the files are now, and is no change for that alone. */
 export const draftAfterMove = (
   plan: MovePlan,
-  { task, typed, composed, saved, ...rest }: TaskDraft,
-): TaskDraft => ({
+  { task, typed, composed, saved, ...rest }: HalfEditedTask,
+): HalfEditedTask => ({
   ...rest,
   task: relinked(plan, task),
   typed: relinked(plan, typed),
@@ -46,7 +46,7 @@ export type HalfEdited = {
    * The window crosses 720px, and another page goes on with the draft. It is
    * asked for only then: an input method's word ends as this page goes.
    */
-  readonly handOver: (draft: { readonly current: TaskDraft | undefined }) => void;
+  readonly handOver: (draft: { readonly current: HalfEditedTask | undefined }) => void;
   /** Whether something of the task `id` was left or handed over. */
   readonly has: (id: string) => boolean;
   /** What is typed of the task `id`, for the boxes that show it before `take`. */
@@ -54,14 +54,14 @@ export type HalfEdited = {
   /** Goes on with the task `id`: what was left of it, or its draft, which are here no more. */
   readonly take: (id: string) => {
     readonly unsaved: Partial<TaskText> | undefined;
-    readonly draft: TaskDraft | undefined;
+    readonly draft: HalfEditedTask | undefined;
   };
   readonly moved: (plan: MovePlan) => void;
 };
 
 export const createHalfEdited = (): HalfEdited => {
   const unsaved = new Map<string, Partial<TaskText>>();
-  let handed: { readonly current: TaskDraft | undefined } | undefined;
+  let handed: { readonly current: HalfEditedTask | undefined } | undefined;
   const draftOf = (id: string) => (handed?.current?.task.id === id ? handed.current : undefined);
   return {
     leave: (id, text) => void unsaved.set(id, text),

@@ -43,11 +43,14 @@ import { taskFoldersMessages } from "./task-folders.messages.ts";
 /** Gives a task another status, `within` as in `TaskListProps`. */
 export type SetStatus = (task: Task, status: TaskStatus, within?: string) => void;
 
+/** The row a page is left from: whose it is, and `within` as in `TaskListProps`. */
+export type FromRow = { readonly task: Task; readonly within: string | undefined };
+
 /** The folders tasks are linked to (連結目錄), and what is done about them, `within` as in `TaskListProps`. */
 export type TaskFolders = {
   readonly stateOf: (task: Task) => FolderState | undefined;
-  /** Goes to a main note (主筆記), or opens it `beside`. */
-  readonly onOpen: (mainNote: NotePath, beside?: boolean) => void;
+  /** Goes to a main note (主筆記), or opens it `beside`; `from` a row of the phone layout, to come back to. */
+  readonly onOpen: (mainNote: NotePath, beside?: boolean, from?: FromRow) => void;
   /** Asks what folder the task is to be linked to, or for a main note in `folder`, which has none. */
   readonly onLink: (task: Task, within?: string, folder?: NotePath) => void;
   readonly onUnlink: (task: Task, within?: string) => void;
@@ -67,8 +70,8 @@ export type TaskListProps = {
   readonly onTag: OnTag;
   /** Absent while tasks cannot be changed. */
   readonly onSetStatus: SetStatus | undefined;
-  /** Opens the page a task has of its own in the phone layout (任務內頁), `within` that of the row pressed. */
-  readonly onOpenPage: (task: Task, within?: string) => void;
+  /** Opens the page a task has of its own in the phone layout (任務內頁), left from the row `from`. */
+  readonly onOpenPage: (task: Task, from: FromRow) => void;
   readonly onDelete: (task: Task, within?: string) => void;
   /** Asks what the task is to go under (`useMoveTask`). */
   readonly onMove: (task: Task, within?: string) => void;
@@ -76,7 +79,7 @@ export type TaskListProps = {
   readonly editing: TaskEditing;
   /** Which tasks are under which. */
   readonly subtasks: Subtasks;
-  /** The tasks finished on this page, which stay where they were until it is left (`useTaskStatus`). */
+  /** The tasks finished on this page, which stay where they were until it is left (`useFinishedHere`). */
   readonly inPlace: ReadonlySet<string>;
   readonly folded: FoldedTasks;
   /** Goes to where a subtask belongs, `above` being the tasks above it, the topmost first. */
@@ -124,8 +127,8 @@ export const TaskRow = (props: TaskRowProps) => {
               tagsBeside(task, props.tag).length === 0 ? undefined : taskTagsId(rowId)
             }
             onClick={(event) => {
-              if (mainNote === undefined) props.onOpenPage(task, within);
-              else folders.onOpen(mainNote, isCommandShiftOnly(event));
+              if (mainNote === undefined) props.onOpenPage(task, { task, within });
+              else folders.onOpen(mainNote, isCommandShiftOnly(event), { task, within });
             }}
           >
             <WithTags task={task} tagsId={taskTagsId(rowId)} known={props.tag} described>
@@ -229,7 +232,7 @@ const TaskProgress = ({ task, subtasks }: TaskRowProps) => {
 const Belongs = (props: TaskRowProps) => {
   const { task, within, saysParents, subtasks } = props;
   const above = within === undefined || saysParents === true ? subtasks.above(task) : [];
-  return above.length > 0 && <ParentsOf {...props} above={above} />;
+  return above.length > 0 && <ParentsOf {...props} of={task} above={above} />;
 };
 
 /**
@@ -237,14 +240,16 @@ const Belongs = (props: TaskRowProps) => {
  * In a `SubtaskList`, whose own task is open already, it goes to none but those in there.
  * In the phone layout, where each task has a page of its own, it goes to the nearest.
  */
-export const ParentsOf = (props: TaskListProps & { readonly above: readonly Task[] }) => {
-  const { above, within, folders, onGoTo } = props;
+export const ParentsOf = (
+  props: TaskListProps & { readonly of: Task; readonly above: readonly Task[] },
+) => {
+  const { of: task, above, within, folders, onGoTo } = props;
   const phone = usePhoneLayout();
   // All of them when `within` is none of them, or not there.
   const here = above.slice(above.findIndex(({ id }) => id === within) + 1);
   const parent = here.at(-1);
   const mainNote = (phone ? here.slice(-1) : here)
-    .map((task) => mainNoteOf(props, task))
+    .map((one) => mainNoteOf(props, one))
     .findLast((path) => path);
   return (
     <TaskParents
@@ -252,8 +257,9 @@ export const ParentsOf = (props: TaskListProps & { readonly above: readonly Task
       onGoTo={(event) => {
         // Not kept, what is typed would go with the page.
         if (!props.editing.keepTyped()) return;
-        if (mainNote !== undefined) folders.onOpen(mainNote, isCommandShiftOnly(event));
-        else if (phone && parent !== undefined) props.onOpenPage(parent, within);
+        const from = phone ? { task, within } : undefined;
+        if (mainNote !== undefined) folders.onOpen(mainNote, isCommandShiftOnly(event), from);
+        else if (from !== undefined && parent !== undefined) props.onOpenPage(parent, from);
         else onGoTo(here);
       }}
     />

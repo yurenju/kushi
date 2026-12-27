@@ -12,7 +12,12 @@ import type { MovePlan } from "@kushi/core/editor/core/index.ts";
 import { usePaneInUse } from "../panes/panes.tsx";
 import { focusOnPage } from "../shell/page-focus.ts";
 import { inPhoneLayout, usePhoneLayout } from "../shell/phone-layout.ts";
-import { draftAfterMove, type TaskDraft, type TaskField, type TaskText } from "./half-edited.ts";
+import {
+  draftAfterMove,
+  type HalfEditedTask,
+  type TaskField,
+  type TaskText,
+} from "./half-edited.ts";
 import { besideRow, focusOnTasks, rowIdOf, type TaskPlace } from "./task-focus.ts";
 import { taskTitleId } from "./task-title.tsx";
 import type { TasksShown, TaskStore } from "./task-store.ts";
@@ -37,8 +42,6 @@ export type TaskEditing = {
   readonly handOver: () => void;
   /** What is typed so far, for the boxes that show it; undefined while none is edited. */
   readonly typed: () => TaskText | undefined;
-  /** Whether anything typed is other than it was, or a new subtask of it is half typed. */
-  readonly isTyped: () => boolean;
   /** Tells what is typed; `composing` while the end of it is an input method's, half composed. */
   readonly onType: (typed: Partial<TaskText>, composing?: boolean) => void;
   /** Which of them last had the focus, for the other layout to give it to; undefined for none. */
@@ -120,8 +123,6 @@ export const useTaskEditing = (
 ): {
   readonly editing: TaskEditing;
   readonly listed: Listed;
-  /** The task being edited, as it was when that began. */
-  readonly task: Task | undefined;
 } => {
   const [edited, setEdited] = useState<{
     readonly task: Task;
@@ -135,7 +136,7 @@ export const useTaskEditing = (
     undefined,
   );
   /** What is typed so far. Not state: the page need not be drawn again for each letter. */
-  const draft = useRef<TaskDraft>(undefined);
+  const draft = useRef<HalfEditedTask>(undefined);
 
   // Once the title is back in the row, wherever that is by now.
   useLayoutEffect(() => {
@@ -149,7 +150,7 @@ export const useTaskEditing = (
   });
 
   /** What of `typed` is not in the task yet. */
-  const unsavedOf = (typed: TaskText, { task, saved }: TaskDraft): Partial<TaskText> => {
+  const unsavedOf = (typed: TaskText, { task, saved }: HalfEditedTask): Partial<TaskText> => {
     const text = cleaned(typed, task);
     // Against what it began with: another device may have changed the task since.
     return {
@@ -212,6 +213,12 @@ export const useTaskEditing = (
     store.halfEdited.leave(draft.current.task.id, unsavedOf(draft.current.typed, draft.current));
   };
 
+  /** On another device, meanwhile: no page goes on with it. */
+  const isDeleted = () =>
+    !store
+      .getSnapshot()
+      .file.tasks.some((one) => one.id === draft.current?.task.id && !one.deleted);
+
   const phone = usePhoneLayout();
   /** The page is put away. */
   const left = useRef(false);
@@ -223,7 +230,7 @@ export const useTaskEditing = (
     keepNow.current = keepTyped;
     putAway.current = () => {
       if (draft.current === undefined) return;
-      if (inPhoneLayout() === phone) keepOrLeave();
+      if (inPhoneLayout() === phone || isDeleted()) keepOrLeave();
       else store.halfEdited.handOver(draft);
     };
   });
@@ -240,6 +247,7 @@ export const useTaskEditing = (
     return () => void store.typing.delete(keepIt);
   }, [store]);
 
+  /** Whether anything typed is other than it was, or a new subtask of it is half typed. */
   const isTyped = () => {
     if (draft.current === undefined) return false;
     const { task, typed } = draft.current;
@@ -303,7 +311,6 @@ export const useTaskEditing = (
 
   return {
     listed,
-    task: edited?.task,
     editing: {
       taskId: edited?.task.id,
       openId,
@@ -335,14 +342,13 @@ export const useTaskEditing = (
       },
       handOver: () => {
         // Nothing typed, there is nothing to go on with: the task is only shown there.
-        if (isTyped()) store.halfEdited.handOver({ current: draft.current });
+        if (isTyped() && !isDeleted()) store.halfEdited.handOver({ current: draft.current });
         else keepOrLeave();
         draft.current = undefined;
         setEdited(undefined);
         setOpenId(undefined);
       },
       typed: () => draft.current?.typed,
-      isTyped,
       onType: (typed, composing = false) => {
         if (draft.current === undefined) return;
         draft.current = {

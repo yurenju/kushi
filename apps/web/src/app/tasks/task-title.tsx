@@ -90,7 +90,7 @@ export const TaskTitle = (props: {
 };
 
 /** Has a box tell what is typed in it as the title: spread it on the box. */
-export const typingProps = (editing: TaskEditing) => ({
+const typingProps = (editing: TaskEditing) => ({
   onChange: ({ currentTarget, nativeEvent }: ChangeEvent<HTMLTextAreaElement>) =>
     editing.onType(
       { title: currentTarget.value },
@@ -102,7 +102,7 @@ export const typingProps = (editing: TaskEditing) => ({
 });
 
 /** Has a box go on from what is typed so far, the caret at its end: in the other layout's box, it may be. */
-export const continueTyping = (box: HTMLTextAreaElement | null, editing: TaskEditing): void => {
+const continueTyping = (box: HTMLTextAreaElement | null, editing: TaskEditing): void => {
   if (box === null) return;
   box.value = editing.typed()?.title ?? box.value;
   box.setSelectionRange(box.value.length, box.value.length);

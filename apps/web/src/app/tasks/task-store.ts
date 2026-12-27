@@ -65,6 +65,8 @@ export type TasksShown = {
   readonly off: TasksOff | undefined;
   /** The tasks added or changed on this device since the vault was opened, by ID, each as it was after that. */
   readonly changedHere: ReadonlyMap<string, Task>;
+  /** The IDs of the tasks being linked to a folder (`useLinkFolder`): not to be edited, as their descriptions are on the move. */
+  readonly beingLinked: ReadonlySet<string>;
 };
 
 /**
@@ -133,8 +135,8 @@ export type TaskStore = {
   readonly halfEdited: HalfEdited;
   /** The rows pages were left from for the page of a task (`useRowLeft`), by the key of the page's entry on the history. */
   readonly rowsLeft: Map<string, RowLeft>;
-  /** The IDs of the tasks being linked to a folder (`useLinkFolder`): not to be edited, as their descriptions are on the move. */
-  readonly beingLinked: Set<string>;
+  /** Says that the task `id` is being linked to a folder, or no longer is (`TasksShown`). */
+  readonly setBeingLinked: (id: string, is: boolean) => void;
   /** Where tasks are being edited, what puts the text typed there so far into the tasks: for what must know of it before that ends. */
   readonly typing: Set<() => void>;
   /** Whether the file has the task `id` as it is here, no change of it waiting to be written. */
@@ -191,6 +193,7 @@ export const createTaskStore = (options: {
     file: emptyTasksFile,
     off: { _tag: "NotRead" },
     changedHere: new Map(),
+    beingLinked: new Set(),
   };
   /** The version of the file `shown` goes on from; undefined while there is none. */
   let base: FileVersion | undefined;
@@ -569,7 +572,10 @@ export const createTaskStore = (options: {
     newTasks: new Map(),
     halfEdited,
     rowsLeft: new Map(),
-    beingLinked: new Set(),
+    setBeingLinked: (id, is) => {
+      const others = [...shown.beingLinked].filter((one) => one !== id);
+      show({ file: shown.file, beingLinked: new Set(is ? [...others, id] : others) });
+    },
     typing: new Set(),
     isSaved: (id) => !unsaved.has(id),
     flush: tracked.flush,

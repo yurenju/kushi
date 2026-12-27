@@ -600,6 +600,37 @@ describe("the window crossing 720px", () => {
     await expect.element(heading()).toHaveTextContent("列打包清單和行程");
   });
 
+  test("deleted on another device while its title is typed, what is typed is kept with it", async () => {
+    const { vault, clock } = await openApp(plan());
+    await openEdit("列打包清單");
+    await typeTitle("和行程");
+    vault.writeOutside(
+      TASKS,
+      tasksFileText(
+        storedFile(vault).tasks.map((task) => ({
+          ...task,
+          changes: [
+            ...task.changes,
+            { id: `gone-${task.id}`, at: "2026-12-23T00:00:00.000Z", set: { deleted: true } },
+          ],
+        })),
+      ),
+    );
+    const reads = vi.spyOn(vault, "readNote");
+    comeBack();
+    await expect
+      .poll(() => reads.mock.settledResults.map(({ type }) => type))
+      .toContain("fulfilled");
+    await showOnComputer();
+    await expect.element(wideBox()).toBeVisible();
+    clock.advance(1000);
+    await expect
+      .poll(() => changesOf(vault, "列打包清單")?.at(-1))
+      .toEqual({
+        title: "列打包清單和行程",
+      });
+  });
+
   test("the sheet with nothing typed only closes", async () => {
     await openApp(plan());
     await openAdd();

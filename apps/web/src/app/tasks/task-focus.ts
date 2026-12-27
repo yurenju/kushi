@@ -38,7 +38,7 @@ const headingIn = (place: Element | null | undefined): Element[] => {
  * takes the focus once the row is gone, and maybe others with it.
  */
 export const besideRow = (rowId: string): readonly Element[] => {
-  // Of a subtask in a sheet there is no row on the page: any there will do.
+  // The task of the page itself may have no row there: any will do.
   const place = (document.getElementById(rowId) ?? paneInUse()?.querySelector(PLACE))?.closest(
     PLACE,
   );

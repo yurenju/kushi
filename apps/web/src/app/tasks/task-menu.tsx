@@ -7,7 +7,7 @@ import { taskFoldersMessages } from "./task-folders.messages.ts";
 import { tasksMessages } from "./tasks.messages.ts";
 
 /** What is done to a task less often than finishing it: 標成已取消 or 改回未完成, 移到…底下, 連結目錄… or 取消連結目錄, and 刪除. */
-export const taskActions = (
+const taskActions = (
   task: Task,
   run: {
     readonly onSetStatus: (status: TaskStatus) => void;

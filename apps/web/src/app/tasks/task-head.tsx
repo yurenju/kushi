@@ -78,7 +78,7 @@ export const TaskHead = (props: {
         {props.menu}
       </div>
       <div className="main-note-about">
-        {above.length > 0 && <ParentsOf {...list} above={above} />}
+        {above.length > 0 && <ParentsOf {...list} of={task} above={above} />}
         <TaskDate
           task={task}
           rowId={rowId}

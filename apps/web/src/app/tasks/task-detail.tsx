@@ -94,7 +94,7 @@ const TaskOnPage = (props: { readonly task: Task; readonly list: TaskListProps }
   const { task, list } = props;
   const { editing, folders } = list;
   const store = useTaskStore();
-  const { off } = useTasks();
+  const { off, beingLinked } = useTasks();
   const opening = useOpening();
   const menuSlot = usePageMenuSlot();
   const page = useRef<HTMLDivElement>(null);
@@ -200,7 +200,8 @@ const TaskOnPage = (props: { readonly task: Task; readonly list: TaskListProps }
               store.halfEdited.textOf(task.id)?.description ??
               task.description
             }
-            readOnly={!editable}
+            // Linked meanwhile, the page goes, and what is typed would go with it.
+            readOnly={!editable || beingLinked.has(task.id)}
             onType={(typed) => {
               if (!isBegun()) {
                 // Only following a file that moved, as the task itself did.

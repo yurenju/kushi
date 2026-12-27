@@ -7,7 +7,6 @@ import {
   type TasksFile,
   type TaskStatus,
 } from "@kushi/core/core/tasks/index.ts";
-import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { useNotices } from "../notice/notices.ts";
 import { taskPageAt, useOpening } from "../panes/panes.tsx";
 import { taggedTasksAt } from "../panes/task-page-item.ts";
@@ -112,19 +111,21 @@ export const useTaskList = (
     const now = finished(task, within);
     if (now !== undefined) unlink(now);
   };
-  const onOpen = (mainNote: NotePath, beside?: boolean) => {
+  const onOpen: TaskListProps["folders"]["onOpen"] = (mainNote, beside, from) => {
     // Not kept, what is typed in an open row would go with the page.
-    if (editing.keepTyped()) openMainNote(mainNote, beside);
+    if (!editing.keepTyped()) return;
+    if (from !== undefined && beside !== true) leaveRow(from.task.id, from.within);
+    openMainNote(mainNote, beside);
   };
   const onTag: TaskListProps["onTag"] = (tag, beside) => {
     if (beside) opening.openBeside(taggedTasksAt(tag));
     else if (editing.keepTyped()) opening.open(taggedTasksAt(tag));
   };
-  const onOpenPage = (task: Task, within?: string) => {
+  const onOpenPage: TaskListProps["onOpenPage"] = (task, from) => {
     if (sayBeingLinked(task)) return;
     // What could not be kept is there again on coming back (`HalfEdited`).
     editing.keepTyped();
-    leaveRow(task.id, within);
+    leaveRow(from.task.id, from.within);
     opening.open(taskPageAt(task.id));
   };
   // The open row has no room as the window gets narrow: the task goes on on its page.

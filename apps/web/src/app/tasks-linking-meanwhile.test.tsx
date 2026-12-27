@@ -13,7 +13,7 @@ import {
   tasksFileText,
   vaultOf,
 } from "./tasks/testing.ts";
-import { addressOf, unmountApps } from "./testing.tsx";
+import { addressOf, showOnPhone, unmountApps } from "./testing.tsx";
 import { editorText, moveTheMouse, notices, settings, SETTINGS } from "./today-testing.ts";
 
 afterEach(() => {
@@ -135,6 +135,26 @@ describe("what is typed in one task, the tasks no longer to be changed", () => {
     await userEvent.click(button("屬於「陽台種菜」，打開"));
     expect(await after(router)).toEqual([`/n/日記/${day}.md`, "靠車站"]);
   });
+});
+
+test("on its page on a phone, its description cannot be typed in while it is linked: that would go with the page", async () => {
+  await showOnPhone();
+  const vault = vaultWith([garden()]);
+  const { asked, letGo } = holding(vault, "createNote", README);
+  const { router } = await openAppOn(vault, "/tasks");
+  await userEvent.click(title("陽台種菜"));
+  const text = page.getByRole("textbox", { name: "說明" });
+  await expect.element(text).not.toHaveAttribute("aria-readonly", "true");
+  await userEvent.click(button("這個任務的選單"));
+  await userEvent.click(page.getByRole("menuitem", { name: "連結目錄…" }));
+  await make();
+  await asked;
+  await expect.element(text).toHaveAttribute("aria-readonly", "true");
+  await userEvent.click(text);
+  await expect.element(page.getByText(/正在連結「陽台種菜」的目錄/)).toBeVisible();
+  letGo();
+  await expect.poll(() => addressOf(router)).toBe(`/n/${README}`);
+  await expect.poll(() => vault.textOf(README)).toContain("想吃自己種的菜");
 });
 
 describe("a description written on another device", () => {

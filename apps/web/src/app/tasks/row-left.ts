@@ -1,6 +1,6 @@
 /** Where a page was left for the page of a task on it (任務內頁), for the way back. */
 import { useRouter } from "@tanstack/react-router";
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useState } from "react";
 import { keyOf } from "../panes/entry-state.ts";
 import { focusOnPage } from "../shell/page-focus.ts";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
@@ -16,6 +16,17 @@ export type RowLeft = {
   readonly top: number;
 };
 
+/** The ID of the task whose row is about to be come back to (`useRowLeft`), if any, for what has to be open for it to be there. */
+export const useRowToComeBackTo = (): string | undefined => {
+  const router = useRouter();
+  const { rowsLeft } = useTaskStore();
+  const [taskId] = useState(() => {
+    const key = keyOf(router.history.location.state);
+    return key === undefined ? undefined : rowsLeft.get(key)?.taskId;
+  });
+  return taskId;
+};
+
 /**
  * For a page that lists tasks in the phone layout: come back to from the page
  * of one, it is scrolled to where it was, and the focus is on that row.
@@ -27,9 +38,10 @@ export const useRowLeft = (place: TaskPlace): ((taskId: string, within?: string)
   useLayoutEffect(() => {
     const key = keyOf(router.history.location.state);
     const left = key === undefined ? undefined : rowsLeft.get(key);
-    if (key === undefined || left === undefined || !inPhoneLayout()) return undefined;
+    if (key === undefined || left === undefined) return undefined;
     // Only this once: not again as the page is drawn anew.
     queueMicrotask(() => rowsLeft.delete(key));
+    if (!inPhoneLayout()) return undefined;
     const row = document.getElementById(taskTitleId(rowIdOf(place, left.taskId, left.within)));
     const goBack = () => {
       scrollTo({ top: left.top, behavior: "instant" });

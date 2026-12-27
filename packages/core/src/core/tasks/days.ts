@@ -63,13 +63,17 @@ export const momentOfDay = (day: Day): Date => momentOf(day) ?? panic(`not a day
 /** A day offered by its name, wherever a task's day is chosen. */
 export type QuickDay = { readonly name: "today" | "tomorrow" | "nextMonday"; readonly day: Day };
 
-/** 今天, 明天 and 下週一, the first Monday after today: on a Monday, the one a week away. */
+/**
+ * 今天, 明天 and 下週一, the first Monday after today: on a Monday, the one a
+ * week away; on a Sunday it is 明天, and not offered again.
+ */
 export const quickDays = (today: Day): readonly QuickDay[] => {
-  const weekday = momentOfDay(today).getUTCDay();
+  const tomorrow = daysAfter(today, 1);
+  const nextMonday = daysAfter(today, (8 - sinceSunday(today)) % 7 || 7);
   return [
     { name: "today", day: today },
-    { name: "tomorrow", day: daysAfter(today, 1) },
-    { name: "nextMonday", day: daysAfter(today, (8 - weekday) % 7 || 7) },
+    { name: "tomorrow", day: tomorrow },
+    ...(nextMonday === tomorrow ? [] : [{ name: "nextMonday" as const, day: nextMonday }]),
   ];
 };
 

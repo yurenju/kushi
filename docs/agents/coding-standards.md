@@ -117,6 +117,7 @@ repo 是 pnpm workspace（`pnpm-workspace.yaml`）：部署的東西放在 `apps
 - 預設可以使用 Baseline Newly available（新近可用）的功能，不寫 polyfill，也不寫 fallback。
 - Chromium 限定的 API，例如 File System Access、EditContext，只能用在本機模式（local mode）。
 - 本機模式只支援電腦上的 Chromium。其他部分在 Firefox 上也要能用（CI 有 `firefox` job）。手機（包括 iOS Safari）只走遠端模式（remote mode），所以遠端模式的程式碼不能依賴 Chromium 限定的 API。
+- 正式的 build 把所有 CSS 放進同一個檔案（`apps/web/vite.config.ts` 的 `codeSplitting`），順序才會和 `pnpm dev`、測試相同：同樣權重（specificity）的規則由後面的贏，拆成好幾個檔案時順序會變。CI 用 `scripts/verify-dist.ts` 檢查。
 - 寫 HTML、CSS 或使用瀏覽器 API 之前，先查 `modern-web-guidance` skill，確認寫法是否現代、是否在 Baseline 範圍內。
 
 ## 語言

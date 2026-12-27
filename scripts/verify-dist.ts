@@ -6,7 +6,7 @@
 // the editor's snapshot module, see docs/agents/testing.md), and that its
 // source maps are there but not precached, and that `_headers` has the app's
 // Content-Security-Policy, allowing the inline scripts of index.html by their
-// hashes (scripts/app-csp.ts). CI runs it
+// hashes (scripts/app-csp.ts), and that its CSS is in one file. CI runs it
 // after `pnpm build`, before deploying. Installing and going offline are
 // checked by hand (see issue #7).
 import { readdir, readFile } from "node:fs/promises";
@@ -106,6 +106,20 @@ const sourceMapProblems = (files: DistFiles): readonly string[] => {
   ];
 };
 
+/**
+ * Two rules of the same specificity: the later one wins. In one file they are
+ * in the order `pnpm dev` and the tests load them (`build` in
+ * apps/web/vite.config.ts); in several, in the order the files are linked.
+ */
+const cssProblems = (files: DistFiles): readonly string[] => {
+  const css = [...files.keys()].filter((path) => path.endsWith(".css"));
+  return css.length > 1
+    ? [
+        `the CSS is in ${css.length} files, not one (${css.join(", ")}): their rules can come in another order than in \`pnpm dev\``,
+      ]
+    : [];
+};
+
 /** The sources `script-src` allows on every path; undefined without a policy that says. */
 const scriptSources = (headers: string): readonly string[] | undefined => {
   const policy = /^\/\*\n(?:[ \t]+.*\n)*?[ \t]+Content-Security-Policy:(.*)$/m.exec(headers)?.[1];
@@ -143,7 +157,7 @@ const cspProblems = (files: DistFiles): readonly string[] => {
 
 /**
  * What keeps the build from being an installable PWA, or puts dev-only code
- * in it, or gets its source maps or its Content-Security-Policy wrong; empty when nothing does.
+ * in it, or gets its source maps, its Content-Security-Policy or the order of its CSS wrong; empty when nothing does.
  */
 export const findProblems = (files: DistFiles): readonly string[] => {
   const problems: string[] = [];
@@ -159,6 +173,7 @@ export const findProblems = (files: DistFiles): readonly string[] => {
     ...devOnlyProblems(files),
     ...sourceMapProblems(files),
     ...cspProblems(files),
+    ...cssProblems(files),
   ];
 };
 

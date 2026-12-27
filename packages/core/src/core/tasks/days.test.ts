@@ -61,7 +61,6 @@ describe("the days offered at once", () => {
       "2026-12-21",
       ["2026-12-21", "2026-12-22", "2026-12-28"],
     ],
-    ["a Sunday: next Monday is tomorrow", "2026-12-27", ["2026-12-27", "2026-12-28", "2026-12-28"]],
     ["the last day of a month", "2026-09-30", ["2026-09-30", "2026-10-01", "2026-10-05"]],
     ["the last day of a year", "2026-12-31", ["2026-12-31", "2027-01-01", "2027-01-04"]],
     ["the day before a leap day", "2028-02-28", ["2028-02-28", "2028-02-29", "2028-03-06"]],
@@ -70,6 +69,13 @@ describe("the days offered at once", () => {
       { name: "today", day: days[0] },
       { name: "tomorrow", day: days[1] },
       { name: "nextMonday", day: days[2] },
+    ]);
+  });
+
+  test("on a Sunday, next Monday is tomorrow, offered once", () => {
+    expect(quickDays("2026-12-27")).toEqual([
+      { name: "today", day: "2026-12-27" },
+      { name: "tomorrow", day: "2026-12-28" },
     ]);
   });
 });

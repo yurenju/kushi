@@ -229,7 +229,8 @@
    A row of a note is a whole number of pixels tall, so what is drawn beside its
    text, such as bullets, looks the same on every row. A canvas, whose cards are
    sized in its file, and a task's description, as large as the task's title,
-   keep 16px on a phone too. */
+   keep 16px on a phone too. The styles are worked out where they are declared,
+   so what is to have another --note-size has to be listed here. */
 :root,
 .canvas-pane,
 .task-description {

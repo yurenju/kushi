@@ -54,7 +54,7 @@ Kushi 是一個人用的知識整理系統，一切從筆記出發。這份設�
 - **強調（emphasis）**：中文沒有斜體，硬推斜會讓筆畫變形，中英混排時一半斜、一半不斜也不一致。所以 `*強調*` 不論中文、英文、哪一組字型，都不斜體，改成一條點狀底線（見 NoteText）。字型只帶正體（upright），不帶 italic，也不另外帶楷體；`font-synthesis` 關閉，瀏覽器不會自己推斜。
 - **字級**：
   - 筆記：`note-name`（筆記名稱）30.6px（字重 600、行高 41px），`note-h1` 是 1.6 倍（行高 33px）、`note-h2` 是 1.3 倍（行高 27px），`note-body` 16px（行高 27px），`note-table` 15px，`note-code` 14px（行高 24px），`note-caption` 13px（行高 20px），`note-level` 11px。
-  - 手機版面的筆記放大成 1.125 倍（見 MobileShell 的「筆記的內容」）：`note-body` 18px（行高 31px）、`note-name` 34.4px、`note-h1` 28.8px、`note-h2` 23.4px、`note-table` 16.9px、`note-code` 15.75px。這些 token 都照 `note-size`（正文的大小）的比例算，只要改它一個。`note-caption` 和 `note-level` 不變。
+  - 手機版面的筆記放大成 1.125 倍（見 MobileShell 的「筆記的內容」）：`note-body` 18px（行高 31px）、`note-name` 34.4px、`note-h1` 28.8px、`note-h2` 23.4px、`note-table` 16.9px、`note-code` 15.75px。這些 token 都照 `note-size`（正文的大小）的比例算，改 `tokens.css` 裡的那一個就好；某個地方要用別的大小時，要把它的選擇器加進宣告這些 token 的那一段，只在那裡設 `--note-size` 沒有用。`note-caption` 和 `note-level` 不變。
   - 筆記的行高都取整數像素：token 寫成倍數再捨入，例如正文是 `round(1.7em, 1px)`，筆記名稱 1.35 倍、H1 與 H2 1.3 倍、程式碼 1.7 倍、圖說 1.5 倍。這樣每一行都從整數的位置開始，圓點這類畫在文字旁邊的東西每一行都一樣。
   - 介面：`ui-body` 13px，`ui-section` 12px，`ui-meta` 11px（筆記清單每列的第三行），`ui-url` 12px（等寬），`ui-code` 20px（等寬、字重 500、行高 28px，要抄或要唸的編號）。
   - 觸控裝置上打字的地方、按鈕、選單，以及底部面板用 `ui-touch` 16px（見 MobileShell）。手機版面的清單頁另有 `ui-title` 20px（字重 600，筆記庫名稱）和 `ui-touch-small` 14px（篩選鈕、內文、筆記頁上方的目錄）；設定頁在電腦上也用這兩個（見 Settings）。

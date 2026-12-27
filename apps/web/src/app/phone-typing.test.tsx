@@ -42,7 +42,8 @@ const KEYBOARDS = [
 describe.each(KEYBOARDS)("the line typed in, with a keyboard that %s", (_, keyboard) => {
   test("is in sight once the keyboard is up, tapped in the screen's lower half", async () => {
     await openLongNote();
-    await userEvent.click(line(24));
+    // In the window already, or the click would scroll it to the middle.
+    await userEvent.click(line(20));
     expect(caretBox().top).toBeGreaterThan(600);
     await keyboard(420);
     await expect.poll(caretLine).toEqual(IN_SIGHT);

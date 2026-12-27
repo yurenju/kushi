@@ -103,7 +103,7 @@ describe("a note page", () => {
   ] as const)(
     "on $on, sets headings and paragraph gaps in the note typography",
     async (expected) => {
-      await page.viewport(...expected.size);
+      await page.viewport(expected.size[0], expected.size[1]);
       const editor = await editorIn(await renderAt(SAMPLE));
       const lineWith = (text: string) =>
         Array.from(editor.querySelectorAll<HTMLElement>(".kushi-line")).find(
@@ -144,7 +144,7 @@ describe("a note page", () => {
   ] as const)(
     "on %s, sizes the note's name and code with its text",
     async (_, size, name, code) => {
-      await page.viewport(...size);
+      await page.viewport(size[0], size[1]);
       const vault = createMemoryVault({
         name: "標點",
         files: { "程式.md": "```js\nconst tea = 1;\n```\n" },
@@ -160,8 +160,14 @@ describe("a note page", () => {
           container.querySelector(selector) ?? panic(`no ${selector} on the page`),
         );
         // Firefox rounds a font size to 1/60 px.
-        expect(Number.parseFloat(style.fontSize), selector).toBeCloseTo(fontSize, 1);
-        expect(Number.parseFloat(style.lineHeight), selector).toBeCloseTo(lineHeight, 1);
+        expect(Number.parseFloat(style.fontSize), `the size of ${selector}`).toBeCloseTo(
+          fontSize,
+          1,
+        );
+        expect(Number.parseFloat(style.lineHeight), `the line height of ${selector}`).toBeCloseTo(
+          lineHeight,
+          1,
+        );
       }
     },
   );

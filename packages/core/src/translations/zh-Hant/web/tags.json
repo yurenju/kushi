@@ -36,6 +36,26 @@
     "from": "No such tag",
     "text": "沒有這個標籤"
   },
+  "addTags": {
+    "from": "Add tags",
+    "text": "加上標籤"
+  },
+  "changeTagsOf": {
+    "from": "{tags}, change tags",
+    "text": "{tags}，改標籤"
+  },
+  "changeTags": {
+    "from": "Change tags",
+    "text": "改標籤"
+  },
+  "findOrAdd": {
+    "from": "Find or add a tag",
+    "text": "找標籤或新增"
+  },
+  "addTag": {
+    "from": "Add {tag}",
+    "text": "新增 {tag}"
+  },
   "addTagged": {
     "from": "Add task, tagged {tag}",
     "text": "新增任務，會加上 {tag}"

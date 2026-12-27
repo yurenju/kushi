@@ -160,7 +160,7 @@ const TaskOnPage = (props: { readonly task: Task; readonly list: TaskListProps }
       onFocus={({ target }) => {
         // A new subtask half typed goes on in the row as the window gets wide, as the rest does.
         if (!editable || isBegun() || !(target instanceof HTMLInputElement)) return;
-        if (target.type !== "text") return;
+        if (target.closest(".task-add-row") === null) return;
         editing.start(task);
         editing.onFocus("newSubtask");
       }}

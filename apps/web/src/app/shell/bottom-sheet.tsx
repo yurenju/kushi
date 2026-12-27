@@ -71,6 +71,8 @@ export const BottomSheet = (props: {
     // Asked before it is shown: that gives the focus to something in it already,
     // a text box in Firefox, which is not one the person was typing in.
     const focused = first();
+    // Nor is a box given it for a moment, which would bring up the keyboard.
+    if (focused instanceof HTMLElement) focused.autofocus = true;
     element.showModal();
     focused?.focus();
     return () => element.close();

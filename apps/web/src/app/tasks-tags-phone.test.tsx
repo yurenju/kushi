@@ -85,12 +85,12 @@ test("one that is done is struck through, whether it has tags or not", async () 
     .toEqual(["line-through", "line-through"]);
 });
 
-test("a task's page has the whole title to type in, and lists the tags there too", async () => {
+test("the title on a task's page, where it is its name alone, lists the tags to type too", async () => {
   await openTasks();
   await userEvent.click(page.getByRole("button", { name: "訂旅館", exact: true }));
   const box = page.getByRole("textbox", { name: "任務的標題" });
   await userEvent.click(page.getByRole("heading", { level: 1 }).getByRole("button"));
-  await expect.element(box).toHaveValue("訂旅館 #重要 #2026-12");
+  await expect.element(box).toHaveValue("訂旅館");
   await userEvent.click(box);
   await userEvent.keyboard("{Control>}{End}{/Control} #");
   await expect.element(list()).toBeVisible();

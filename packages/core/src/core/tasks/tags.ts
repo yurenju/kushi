@@ -49,11 +49,21 @@ export const withTag = (title: string, tag: Tag): string =>
     ? title
     : `${title.trimEnd()} ${writtenTag(tag)}`;
 
-/** The parts of `title` that are not its tags, nor the spaces they leave behind; all of it when nothing else is said in it. */
-const partsOfName = (title: string): readonly MatchRange[] => {
+/** Whether something is said in `text`: more than punctuation. */
+const saysSomething = (text: string): boolean => /[^\p{P}\s]/u.test(text);
+
+const textIn = (title: string, parts: readonly MatchRange[]): string =>
+  parts.map(({ from, to }) => title.slice(from, to)).join("");
+
+/** The parts of `title` that are not its tags, or only not those `isLeftOut`, nor the spaces they leave behind. */
+const partsWithoutTags = (
+  title: string,
+  isLeftOut: (tag: Tag) => boolean = () => true,
+): readonly MatchRange[] => {
   const parts: MatchRange[] = [];
   let from = 0;
   for (const { 0: written, index } of title.matchAll(TAGS)) {
+    if (!isLeftOut(written.slice(1))) continue;
     const before = title.slice(from, index);
     // One of the spaces around it stays: the one after it.
     parts.push({ from, to: from + before.trimEnd().length });
@@ -64,10 +74,7 @@ const partsOfName = (title: string): readonly MatchRange[] => {
   // None at the ends.
   const said = parts.filter((part) => title.slice(part.from, part.to).trim() !== "");
   const [first, last] = [said[0], said.at(-1)];
-  const text = said.map((part) => title.slice(part.from, part.to)).join("");
-  if (first === undefined || last === undefined || !/[^\p{P}\s]/u.test(text)) {
-    return [{ from: 0, to: title.length }];
-  }
+  if (first === undefined || last === undefined) return [];
   const start = first.from + title.slice(first.from, first.to).search(/\S/u);
   const end = last.from + title.slice(last.from, last.to).trimEnd().length;
   return said.map((part) => ({
@@ -76,14 +83,18 @@ const partsOfName = (title: string): readonly MatchRange[] => {
   }));
 };
 
+/** The parts of `title` that are its name (`taskName`): all of it when nothing but its tags is said in it. */
+const partsOfName = (title: string): readonly MatchRange[] => {
+  const parts = partsWithoutTags(title);
+  return saysSomething(textIn(title, parts)) ? parts : [{ from: 0, to: title.length }];
+};
+
 /**
  * What a task is called wherever only its name is said, and in its row: its
  * title without its tags. One that is nothing but tags is called by them.
  */
 export const taskName = ({ title }: Pick<Task, "title">): string =>
-  partsOfName(title)
-    .map(({ from, to }) => title.slice(from, to))
-    .join("");
+  textIn(title, partsOfName(title));
 
 /** The tags shown after the name of `task` (`taskName`): none when they are the name. */
 export const tagsBeside = (
@@ -94,6 +105,82 @@ export const tagsBeside = (
   tags.length > 0 && taskName({ title }) === title
     ? []
     : tags.filter((tag) => known === undefined || tagKey(tag) !== tagKey(known));
+
+/** Whether `title` is nothing but tags, which are its name then. */
+const isOnlyTags = (title: string): boolean =>
+  tagsIn(title).length > 0 && taskName({ title }) === title;
+
+/** The title of a task called `name` with `tags` after it, each once. */
+const titleOf = (name: string, tags: readonly Tag[]): string =>
+  [...(name === "" ? [] : [name]), ...tagsIn(tags.map(writtenTag).join(" ")).map(writtenTag)].join(
+    " ",
+  );
+
+/**
+ * `title` with `tag` or, not `on`, without it: its name, and after it all its
+ * tags. Unchanged when it is so already, or when nothing would be left.
+ */
+export const setTag = (title: string, tag: Tag, on: boolean): string => {
+  const tags = tagsIn(title);
+  if (hasTag({ tags }, tag) === on) return title;
+  const name = isOnlyTags(title) ? "" : taskName({ title });
+  const after = on ? [...tags, tag] : tags.filter((one) => tagKey(one) !== tagKey(tag));
+  return titleOf(name, after) || title;
+};
+
+/** A title edited by its name alone: what is typed as the name, and the tags kept beside it. */
+export type NameTyped = { readonly text: string; readonly tags: readonly Tag[] };
+
+/**
+ * `title`, half typed as a whole, it may be, as it is edited by its name
+ * alone. Of its tags those that the title it `was` had are beside it: one
+ * typed since may not be whole yet.
+ */
+export const nameTypedIn = (title: string, was: string): NameTyped => {
+  const kept = tagsIn(title);
+  const tags = tagsBeside({ title: was, tags: tagsIn(was) }).filter((tag) =>
+    hasTag({ tags: kept }, tag),
+  );
+  if (tags.length === 0) return { text: title, tags };
+  const text = textIn(
+    title,
+    partsWithoutTags(title, (tag) => hasTag({ tags }, tag)),
+  );
+  // What is typed next is a word of its own.
+  return { text: text === "" ? text : text + title.slice(title.trimEnd().length), tags };
+};
+
+/**
+ * The title of a task that `was` called otherwise and is now as `name` has
+ * it: the tags typed in the name go after those beside it. A name not changed
+ * leaves the title as it was, and one cleared leaves it the name it had.
+ */
+export const titleNamed = ({ text, tags }: NameTyped, was: string): string => {
+  const before = nameTypedIn(was, was);
+  if (text.trim() === before.text.trim() && tags.length === before.tags.length) return was;
+  const typed = tagsIn(text);
+  const name = textIn(text, partsWithoutTags(text)).trim();
+  if (typed.length === 0) return name === "" ? was : titleOf(name, tags);
+  if (saysSomething(name)) return titleOf(name, [...tags, ...typed]);
+  return isOnlyTags(was) ? text : titleOf(taskName({ title: was }), [...tags, ...typed]);
+};
+
+/**
+ * What a box of the whole title goes on with from `name`, half typed, and
+ * where its caret is: after the name, or at the end after a tag being typed.
+ */
+export const wholeTitle = ({
+  text,
+  tags,
+}: NameTyped): { readonly title: string; readonly caret: number } => {
+  const typed = tagsIn(text);
+  const beside = tags.filter((tag) => !hasTag({ tags: typed }, tag)).map(writtenTag);
+  const tag = typedTagAt(text, text.length);
+  if (tag === undefined) return { title: [text, ...beside].join(" "), caret: text.length };
+  const name = text.slice(0, tag.from).trimEnd();
+  const title = [...(name === "" ? [] : [name]), ...beside, text.slice(tag.from)].join(" ");
+  return { title, caret: title.length };
+};
 
 /** Where in the name of a task (`taskName`) what is at `ranges` of its `title` is; what is in its tags is nowhere. */
 export const rangesInName = (

@@ -8,13 +8,22 @@ import {
   useImperativeHandle,
   useLayoutEffect,
   useRef,
+  useState,
 } from "react";
-import { type Task, taskName, type Tag } from "@kushi/core/core/tasks/index.ts";
+import {
+  nameTypedIn,
+  type Tag,
+  type Task,
+  taskName,
+  titleNamed,
+  wholeTitle,
+} from "@kushi/core/core/tasks/index.ts";
 import { isCompositionEvent } from "../../editor/view/index.ts";
 import { DescriptionIcon, FolderIcon } from "../icons.tsx";
 import { type BoxLeft, useInPlaceBox } from "../shell/in-place-box.ts";
 import { useTagSuggestions } from "./tag-suggestions.tsx";
 import { type OnTag, WithTags } from "./task-tags.tsx";
+import type { TypedText } from "./half-edited.ts";
 import type { TaskEditing } from "./use-task-editing.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { tasksMessages } from "./tasks.messages.ts";
@@ -89,23 +98,29 @@ export const TaskTitle = (props: {
   );
 };
 
-/** Has a box tell what is typed in it as the title: spread it on the box. */
-const typingProps = (editing: TaskEditing) => ({
+/** Has a box tell what is typed in it as the title, which `typedAs` makes of its text: spread it on the box. */
+const typingProps = (editing: TaskEditing, typedAs: (text: string) => Partial<TypedText>) => ({
   onChange: ({ currentTarget, nativeEvent }: ChangeEvent<HTMLTextAreaElement>) =>
     editing.onType(
-      { title: currentTarget.value },
+      typedAs(currentTarget.value),
       nativeEvent instanceof InputEvent && nativeEvent.isComposing,
     ),
   onCompositionEnd: ({ currentTarget }: CompositionEvent<HTMLTextAreaElement>) =>
-    editing.onType({ title: currentTarget.value }),
+    editing.onType(typedAs(currentTarget.value)),
   onFocus: () => editing.onFocus("title"),
 });
 
-/** Has a box go on from what is typed so far, the caret at its end: in the other layout's box, it may be. */
-const continueTyping = (box: HTMLTextAreaElement | null, editing: TaskEditing): void => {
-  if (box === null) return;
-  box.value = editing.typed()?.title ?? box.value;
-  box.setSelectionRange(box.value.length, box.value.length);
+/** What a title's box begins with, what is typed so far in the other layout's box, it may be, and its caret's place there. */
+type Begun = { readonly text: string; readonly caret: number; readonly beside: readonly Tag[] };
+
+const beginWith = (task: Task, { typed }: TaskEditing, nameOnly: boolean): Begun => {
+  const { title, name } = typed() ?? { title: task.title, name: undefined };
+  if (nameOnly) {
+    const { text, tags } = name ?? nameTypedIn(title, task.title);
+    return { text, caret: text.length, beside: tags };
+  }
+  const whole = name === undefined ? { title, caret: title.length } : wholeTitle(name);
+  return { text: whole.title, caret: whole.caret, beside: [] };
 };
 
 /** Whether ↓ in `box` has no row to go to. A textarea does not tell its rows: its text is laid out beside it. */
@@ -141,10 +156,15 @@ export const goesToDescription = (event: KeyboardEvent<HTMLTextAreaElement>): bo
 /** What the row of an open task can ask of its title. */
 export type TitleBoxHandle = { readonly focusAtEnd: () => void };
 
-/** The title of an open task. Enter keeps what is typed, Esc leaves it as it was; both close the task. */
+/**
+ * The title of an open task, whole, or its name alone (`nameOnly`), where its
+ * tags are beside it: one typed in the name goes to them once it is kept.
+ * Enter keeps what is typed, Esc leaves it as it was; both close the task.
+ */
 export const TitleBox = (props: {
   readonly ref: Ref<TitleBoxHandle>;
   readonly task: Task;
+  readonly nameOnly?: boolean;
   readonly readOnly: boolean;
   readonly editing: TaskEditing;
   /** It is over: Enter or Esc ended it. */
@@ -152,7 +172,7 @@ export const TitleBox = (props: {
   /** Tab, or ↓ on its last row. */
   readonly onDown: () => void;
 }) => {
-  const { task, editing } = props;
+  const { task, nameOnly, editing } = props;
   const box = useRef<HTMLTextAreaElement>(null);
   const onEnd = (how: BoxLeft): boolean => {
     if (how === "escape") editing.letGo();
@@ -164,15 +184,33 @@ export const TitleBox = (props: {
   const { onKeyDown } = useInPlaceBox({ onEnd }).boxProps;
   const tags = useTagSuggestions(box);
 
+  // Only as it opens: from then on the box itself has what is typed.
+  const [begun] = useState(() => beginWith(task, editing, nameOnly === true));
+  const typedAs = (text: string): Partial<TypedText> => {
+    if (nameOnly !== true) return { title: text, name: undefined };
+    const name = { text, tags: begun.beside };
+    return { title: titleNamed(name, task.title), name };
+  };
+
   const focusAtEnd = () => {
     const element = box.current;
-    element?.focus();
-    element?.setSelectionRange(element.value.length, element.value.length);
+    if (element === null) return;
+    element.focus();
+    // The end of what was typed: before the tags, when that was the name alone.
+    const caret = element.value === begun.text ? begun.caret : element.value.length;
+    element.setSelectionRange(caret, caret);
   };
   useImperativeHandle(props.ref, () => ({ focusAtEnd }));
 
-  // Only as it opens: from then on the box itself has what is typed.
-  const goOn = useEffectEvent(() => continueTyping(box.current, editing));
+  const goOn = useEffectEvent(() => {
+    const typed = editing.typed();
+    if (typed === undefined) return;
+    box.current?.setSelectionRange(begun.caret, begun.caret);
+    // Half typed as a whole: from here on it is as this box has it.
+    if (nameOnly === true && typed.name === undefined && typed.title !== task.title) {
+      editing.onType(typedAs(begun.text));
+    }
+  });
   useLayoutEffect(() => goOn(), []);
 
   return (
@@ -182,12 +220,12 @@ export const TitleBox = (props: {
         className="task-title-box"
         aria-label={t(tasksMessages.titleBox)}
         rows={1}
-        defaultValue={task.title}
+        defaultValue={begun.text}
         autoComplete="off"
         enterKeyHint="done"
         readOnly={props.readOnly}
         {...tags.boxProps}
-        {...typingProps(editing)}
+        {...typingProps(editing, typedAs)}
         onKeyDown={(event) => {
           if (tags.onKey(event)) return;
           if (!goesToDescription(event)) return onKeyDown(event);

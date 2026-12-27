@@ -4,6 +4,7 @@ import {
   cleanDescription,
   cleanTitle,
   type Day,
+  nameTypedIn,
   reapplyTasks,
   type Task,
   type TasksFile,
@@ -17,6 +18,7 @@ import {
   type HalfEditedTask,
   type TaskField,
   type TaskText,
+  type TypedText,
 } from "./half-edited.ts";
 import { besideRow, focusOnTasks, rowIdOf, type TaskPlace } from "./task-focus.ts";
 import { taskTitleId } from "./task-title.tsx";
@@ -41,9 +43,9 @@ export type TaskEditing = {
   /** Lets the page the window crossing 720px goes on to have what is typed, and ends the editing here. */
   readonly handOver: () => void;
   /** What is typed so far, for the boxes that show it; undefined while none is edited. */
-  readonly typed: () => TaskText | undefined;
+  readonly typed: () => TypedText | undefined;
   /** Tells what is typed; `composing` while the end of it is an input method's, half composed. */
-  readonly onType: (typed: Partial<TaskText>, composing?: boolean) => void;
+  readonly onType: (typed: Partial<TypedText>, composing?: boolean) => void;
   /** Which of them last had the focus, for the other layout to give it to; undefined for none. */
   readonly lastFocused: () => TaskField | undefined;
   readonly onFocus: (field: TaskField) => void;
@@ -253,6 +255,8 @@ export const useTaskEditing = (
     const { task, typed } = draft.current;
     return (
       typed.title !== task.title ||
+      // Its name cleared, say, which leaves the title as it was.
+      (typed.name !== undefined && typed.name.text !== nameTypedIn(task.title, task.title).text) ||
       typed.description !== task.description ||
       (store.newSubtasks.get(task.id) ?? "").trim() !== ""
     );

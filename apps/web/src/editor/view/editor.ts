@@ -61,10 +61,12 @@ import {
   unfoldFor,
   wholeNote,
   withTaskLinesSet,
+  wrappedRange,
 } from "@kushi/core/editor/core/index.ts";
 import { createCaret, type Plane, type TypingArea } from "./caret.ts";
 import {
   type Composition,
+  composed as composedSoFar,
   endComposition,
   showComposedText,
   startComposition,
@@ -84,6 +86,7 @@ import {
   writeDomSelection,
 } from "./dom-position.ts";
 import { attachEmbedImages, type ImageSource } from "./embed-images.ts";
+import { type HeldSelection, holdSelection } from "./held-selection.ts";
 import { attachInput, type HistoryMove, type Motion, type RowMove } from "./input.ts";
 import { platform } from "./keyboard.ts";
 import { attachLinkOpening, attachLinkPreview, linkTap, type OpenInternalLink } from "./link.ts";
@@ -325,6 +328,8 @@ export const mountEditor = (
   // While composing, the browser edits the DOM and nothing is redrawn, so
   // the IME's candidate window stays put; the model catches up at the end.
   let composition: Composition | undefined;
+  /** The selected text the caret was put before, as an IME may compose a symbol around it; the model still has the selection. */
+  let held: HeldSelection | undefined;
 
   const container = document.createElement("div");
   container.className = "kushi-editor";
@@ -655,6 +660,34 @@ export const mountEditor = (
     caret.update();
   };
 
+  /** Has the selected text drawn as it was before it was held. */
+  const dropHeld = () => {
+    held?.release();
+    held = undefined;
+  };
+
+  /** Selects the text that is held, unless an IME composes before it: nothing was typed after all. */
+  const selectHeld = () => {
+    if (held === undefined || composition !== undefined) return;
+    dropHeld();
+    if (document.activeElement === element) writeDomSelection(element, state.selection);
+    caret.update();
+  };
+
+  /** See `InputHandlers.onSymbolKey`. */
+  const holdSelected = () => {
+    if (readOnly || composition !== undefined || held !== undefined) return;
+    const now = syncedState();
+    const wrapped = wrappedRange(now);
+    if (wrapped === undefined) return;
+    state = now;
+    // The browser edits a line of it, and has to have it drawn.
+    setFolds(unfoldAllIn(folds, state.selection));
+    showSource();
+    held = holdSelection(element, wrapped.start, wrapped.end);
+    caret.update();
+  };
+
   /**
    * Draws the lines `change` touched and the images they embed, shows the
    * selection with `show`, then runs the dev check on the lines drawn.
@@ -669,6 +702,7 @@ export const mountEditor = (
   ) => {
     pressing = false;
     foldedOnto = undefined;
+    dropHeld();
     sight.forget();
     sources = tableSourcesAfter(sources, state.note, change);
     state = withSelection(state.selection);
@@ -709,8 +743,8 @@ export const mountEditor = (
   /** `edit`, of `before`, but for what it says of tasks that something is asked about first (`NoteTasks.finishing`). */
   const askedFirst = (before: EditorState, edit: Edit): Edit => {
     const finished = tasks === undefined ? [] : linesFinished(before.note, edit);
-    const held = finished.length === 0 ? [] : (tasks?.finishing(finished) ?? []);
-    return held.length === 0 ? edit : withTaskLinesSet(before, edit, held);
+    const asked = finished.length === 0 ? [] : (tasks?.finishing(finished) ?? []);
+    return asked.length === 0 ? edit : withTaskLinesSet(before, edit, asked);
   };
 
   /**
@@ -732,6 +766,7 @@ export const mountEditor = (
    */
   const applyNow = (asked: EditIntent, range: Selection | undefined, byTap: boolean) => {
     if (readOnly || destroyed) return;
+    selectHeld();
     const { shown } = tables;
     const synced = syncedState();
     // A word next to a cell's edge is another cell's, or another line's.
@@ -919,6 +954,7 @@ export const mountEditor = (
 
   /** The state with the selection the DOM has now, which the browser may have moved. */
   const syncedState = (): EditorState => {
+    if (held !== undefined) return state;
     const selection = readDomSelection(element);
     return selection === undefined ? state : setSelection(state, selection);
   };
@@ -1159,9 +1195,15 @@ export const mountEditor = (
   };
 
   /** The composition is over: what it left on screen goes into the model. */
-  const compositionEnded = () => {
+  const compositionEnded = (typed: string) => {
     if (composition === undefined) return;
-    const { edit: composed, redraw } = endComposition(element, state, composition, tables.shown);
+    const { edit: composed, redraw } = endComposition(
+      element,
+      state,
+      composition,
+      tables.shown,
+      typed,
+    );
     composition = undefined;
     const before = state;
     const edit = askedFirst(before, composed);
@@ -1182,8 +1224,9 @@ export const mountEditor = (
   const finishComposing = () => {
     if (composition === undefined) return;
     // The input method lets go of it, and most browsers say so at once.
+    const { typed } = composition;
     element.blur();
-    compositionEnded();
+    compositionEnded(typed);
   };
 
   /** The content as this view has it: every edit made here is recorded there. */
@@ -1242,7 +1285,10 @@ export const mountEditor = (
     },
     onHistory: moveInHistory,
     onSelectionChange: (vertical) => {
-      if (composition === undefined && readDomSelection(element) === undefined) {
+      if (held !== undefined && composition === undefined) {
+        // The caret put before the text that is held.
+        caret.update();
+      } else if (composition === undefined && readDomSelection(element) === undefined) {
         // One elsewhere on the page, as in another pane: nothing here moved.
         caret.update();
         suggestions.update();
@@ -1278,6 +1324,11 @@ export const mountEditor = (
       pressing = false;
       pressedLast = false;
       followsCompositionEnd = true;
+      if (held !== undefined) {
+        // The caret is where it composes, and what it goes around is drawn.
+        composition = startComposition(state, held);
+        return;
+      }
       state = syncedState();
       // The browser edits the lines the selection takes in, and has to have them drawn.
       if (!isCollapsed(state.selection)) setFolds(unfoldAllIn(folds, state.selection));
@@ -1285,8 +1336,10 @@ export const mountEditor = (
       selectionMoved();
       composition = startComposition(state);
     },
-    onComposed: () => {
+    onSymbolKey: holdSelected,
+    onComposed: (typed) => {
       if (composition === undefined) return;
+      composition = composedSoFar(composition, typed);
       showComposedText(element, composition);
       caret.update();
     },
@@ -1329,13 +1382,16 @@ export const mountEditor = (
   element.addEventListener("focus", onFocus);
   element.addEventListener("blur", onBlur);
   const onPress = () => {
+    selectHeld();
     pressedLast = true;
   };
   const onKey = () => {
+    selectHeld();
     pressedLast = false;
     followsCompositionEnd = true;
   };
   const onKeyUp = () => {
+    selectHeld();
     followsCompositionEnd = false;
   };
   // Before the input layer hears of the same press or key.
@@ -1464,6 +1520,7 @@ export const mountEditor = (
     settled,
     destroy: () => {
       destroyed = true;
+      dropHeld();
       shared.leave();
       handled();
       detachInput();

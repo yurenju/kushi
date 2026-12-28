@@ -92,6 +92,7 @@ export {
   tableOn,
 } from "./table-cells.ts";
 export { selectInTables, stepInTables, withinCell } from "./table-cells.ts";
+export { closingPreview, wrappedRange } from "./wrapping.ts";
 export { type LinkQuery, linkQueryAt } from "./link-completion.ts";
 export { taskBoxOf } from "./list-editing.ts";
 export {

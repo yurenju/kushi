@@ -50,12 +50,18 @@ export type InputHandlers = {
   readonly onPressStart: () => void;
   /** The button of `onPressStart` was released. */
   readonly onPressEnd: () => void;
+  /**
+   * An IME took a key that may be for a symbol that goes around selected
+   * text (`*`, `「`): a guess from the key alone, made while the selection is
+   * still there. What it types, if anything, comes after.
+   */
+  readonly onSymbolKey: () => void;
   /** An IME composition started; until it ends the browser edits the DOM itself. */
   readonly onCompositionStart: () => void;
-  /** The browser changed the composed text in the DOM. */
-  readonly onComposed: () => void;
-  /** The composition ended, committed or cancelled; the DOM holds its result. */
-  readonly onCompositionEnd: () => void;
+  /** The browser changed the composed text in the DOM; `typed` is all of it. */
+  readonly onComposed: (typed: string) => void;
+  /** The composition ended, committed as `typed` or cancelled; the DOM holds its result. */
+  readonly onCompositionEnd: (typed: string) => void;
   /** The raw text of the selection, for copy and cut. */
   readonly selectedText: () => string;
   /**
@@ -103,6 +109,9 @@ export const editIntentForInput = (
 ): EditIntent | undefined => {
   switch (inputType) {
     case "insertText":
+      return text === undefined || text === ""
+        ? undefined
+        : { _tag: "InsertText", text, typed: true };
     case "insertReplacementText":
     case "insertFromYank":
       return text === undefined || text === "" ? undefined : { _tag: "InsertText", text };
@@ -145,6 +154,23 @@ export const isCompositionEvent = (event: InputEvent | KeyboardEvent): boolean =
 /** Whether the event belongs to an IME composition, by its own say or the composition in progress. */
 const isComposing = (event: InputEvent | KeyboardEvent, composing: boolean): boolean =>
   composing || isCompositionEvent(event);
+
+/** Whether an IME took the key of `event`, which may type a symbol that goes around selected text. */
+const isSymbolKey = (event: KeyboardEvent): boolean => {
+  if (event.keyCode !== 229 || event.ctrlKey || event.metaKey || event.altKey) return false;
+  switch (event.code) {
+    case "BracketLeft":
+    case "Backquote":
+    case "NumpadMultiply":
+      return true;
+    case "Digit8":
+      return event.shiftKey;
+    case "Equal":
+      return !event.shiftKey;
+    default:
+      return false;
+  }
+};
 
 /** The undo or redo a key press asks for, by the shortcuts of the two commands. */
 const historyMoveOf = (event: KeyboardEvent): HistoryMove | undefined =>
@@ -277,12 +303,12 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
     composing = true;
     handlers.onCompositionStart();
   };
-  const onInput = () => {
-    if (composing) handlers.onComposed();
+  const onInput = (event: Event) => {
+    if (composing) handlers.onComposed(event instanceof InputEvent ? (event.data ?? "") : "");
   };
-  const onCompositionEnd = () => {
+  const onCompositionEnd = (event: CompositionEvent) => {
     composing = false;
-    handlers.onCompositionEnd();
+    handlers.onCompositionEnd(event.data);
   };
 
   /** Moves the focus to hanging text's start when a drag has gone past it. */
@@ -318,6 +344,8 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
 
   const onKeyDown = (event: KeyboardEvent) => {
     vertical = rowMoveOf(event);
+    // A browser may only tell of the key once it composes, which works too (see `endComposition`).
+    if (!composing && isSymbolKey(event)) handlers.onSymbolKey();
     if (isComposing(event, composing)) return;
     if (isShortcut("selectAll", event)) {
       event.preventDefault();

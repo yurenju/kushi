@@ -24,6 +24,7 @@ import { copiedRange, type TableEdit, tableEditOf } from "./table-editing.ts";
 import { cellAt, sameCell, tableOn } from "./table-cells.ts";
 import type { Table } from "./tables.ts";
 import { parseNote, withLinkApart } from "./task-lines.ts";
+import { wrapSelection } from "./wrapping.ts";
 
 /** Everything the editor knows about a note being edited: its text and where the selection is. */
 export type EditorState = { readonly note: NoteText; readonly selection: Selection };
@@ -32,9 +33,11 @@ export type EditorState = { readonly note: NoteText; readonly selection: Selecti
 export type EditIntent =
   /**
    * Typing or pasting: replaces the selection. Newlines in `text` (LF or CRLF)
-   * start new lines that take the note's own line ending.
+   * start new lines that take the note's own line ending. `typed`, as with a
+   * keyboard or an input method, a symbol such as `*` or `「` goes on both
+   * sides of the selected text instead (see wrapping.ts).
    */
-  | { readonly _tag: "InsertText"; readonly text: string }
+  | { readonly _tag: "InsertText"; readonly text: string; readonly typed?: true }
   /**
    * Pasting plain text. A single URL pasted over a selection within one line
    * links the selected text to it, `[text](url)`; anything else is inserted
@@ -141,6 +144,10 @@ export const applyEditIntent = (
 ): Edit => {
   const { note, selection } = state;
   const { start, end } = orderedRange(selection);
+  if (intent._tag === "InsertText" && intent.typed === true) {
+    const wrapped = wrapSelection(state, intent.text, tables);
+    if (wrapped !== undefined) return wrapped;
+  }
   const text = "text" in intent ? intent.text : "";
   const written = intent._tag === "Paste" ? pastedText(state, text, tables) : text;
   const inTables = tableEditOf(state, intent, tables, written);

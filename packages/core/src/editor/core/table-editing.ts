@@ -194,6 +194,29 @@ const editedRow = (
   return { text: kept, column: now.from + 1 + lead + before.length };
 };
 
+/**
+ * The row `text` with `open` and `close` around `range` of the cell at
+ * `place`, and where the text between them is then: a `|` in it may have
+ * been given a `\` for the row to keep its cells.
+ */
+export const wrappedInCell = (
+  text: string,
+  place: CellPlace,
+  range: TextRange,
+  open: string,
+  close: string,
+): TextRange & { readonly text: string } => {
+  const inside = text.slice(range.from, range.to);
+  const row = editedRow(text, place, range, open + inside + close);
+  const to = row.column - close.length;
+  let from = to;
+  for (const character of Array.from(inside).toReversed()) {
+    while (from > 0 && !row.text.slice(0, from).endsWith(character)) from -= 1;
+    from -= character.length;
+  }
+  return { text: row.text, from, to };
+};
+
 /** The rows from `start` to `end`, both in `table`, with the text between them taken away. */
 const clearedRows = (
   note: NoteText,

@@ -244,6 +244,13 @@ describe("in the worst cases, one key makes as many DOM changes in a long note a
     expect(await inBothNotes(typing(WORST_CASES.table))).toEqual(LENGTH_FREE);
   });
 
+  test("adding a row to a hundred-row table", async () => {
+    const lastRow = { inSection: 101, column: 2 };
+    const adding = typing(WORST_CASES.table, lastRow);
+    const act = () => userEvent.keyboard("{Enter}");
+    expect(await inBothNotes({ ...adding, act })).toEqual(LENGTH_FREE);
+  });
+
   test("in a paragraph with a link or bold every few characters", async () => {
     expect(await inBothNotes(typing(WORST_CASES.denseInline))).toEqual(LENGTH_FREE);
   });

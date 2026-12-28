@@ -12,6 +12,7 @@ import {
   recordEdit,
   redo,
   serializeNoteText,
+  tablesOf,
   undo,
 } from "./index.ts";
 
@@ -27,6 +28,21 @@ const step = (history: History, state: EditorState, intent: EditIntent, at: numb
 const type = (text: string): EditIntent => ({ _tag: "InsertText", text });
 
 describe("undo", () => {
+  test("a table's empty row taken away with Backspace is a step of its own", () => {
+    const row = createState("| a |\n|---|\n| x |", caret(2, 3));
+    const backspace: EditIntent = { _tag: "DeleteBackward" };
+    let history = emptyHistory;
+    let state = row;
+    for (const at of [0, 10]) {
+      const edit = applyEditIntent(state, backspace, tablesOf(state.note));
+      history = recordEdit(history, state, edit, editKindOf(backspace), at);
+      state = edit.state;
+    }
+    expect(serializeNoteText(state.note)).toBe("| a |\n|---|");
+    const back = undo(history) ?? panic("nothing to undo");
+    expect(serializeNoteText(back.edit.state.note)).toBe("| a |\n|---|\n|  |");
+  });
+
   test("puts back the text and selection from before the edit", () => {
     const start = createState("ab", caret(0, 1));
     const typed = step(emptyHistory, start, type("x"), 0);

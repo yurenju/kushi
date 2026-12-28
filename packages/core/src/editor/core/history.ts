@@ -76,10 +76,11 @@ export const recordEdit = (
   history: History,
   before: EditorState,
   edit: Edit,
-  kind: EditKind,
+  intended: EditKind,
   at: number,
 ): History => {
   if (!changesText(before, edit)) return history;
+  const kind = edit.alone === true ? "alone" : intended;
   const last = history.undo.at(-1);
   if (
     last !== undefined &&

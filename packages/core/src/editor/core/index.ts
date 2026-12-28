@@ -66,6 +66,7 @@ export {
   type InlineStyle,
   type Link,
   type LineDescription,
+  quoteDepthOf,
   type Span,
   type SpanRole,
   type TaskState,

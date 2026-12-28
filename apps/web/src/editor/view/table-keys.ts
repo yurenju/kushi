@@ -16,7 +16,7 @@ import {
   type Table,
   tableOn,
 } from "@kushi/core/editor/core/index.ts";
-import { caretBox, caretBoxes, graphemeStops } from "./dom-position.ts";
+import { afterHiddenCalloutSource, caretBox, caretBoxes, graphemeStops } from "./dom-position.ts";
 import type { RowMove } from "./input.ts";
 
 /** A place the caret can be at, and where it is drawn there. */
@@ -140,7 +140,9 @@ export const createTableKeys = (root: HTMLElement): TableKeys => {
     if (title !== undefined) return { line: title, column: lineText(note, title).length };
     const other = tableOn(tables, outside.line);
     if (other !== undefined) return intoRow(move, other, x) ?? outside;
-    return nearestTo(rowsOfLine(note, outside.line).at(up ? -1 : 0), x) ?? outside;
+    const to = nearestTo(rowsOfLine(note, outside.line).at(up ? -1 : 0), x) ?? outside;
+    // What is typed at the start of a callout's title belongs after its hidden `[!type]`.
+    return afterHiddenCalloutSource(root, to) ?? to;
   };
 
   /** The table beside line `line` that the move goes to, past what is folded. */

@@ -47,16 +47,21 @@ const row = fc.oneof(
   { arbitrary: fc.constantFrom("|  |  |  |", "|", "||   |"), weight: 1 },
 );
 
-/** A note with a table of three columns between two lines of text, its line endings mixed. */
+/** What each line of a quote starts with; nothing, for a table in none. */
+const quote = fc.oneof(fc.constant(""), fc.constantFrom("> ", ">", "> > ", ">> "));
+
+/** A note with a table of three columns between two lines of text, its line endings mixed, in a quote or not. */
 const noteText = fc
   .tuple(
     fc.tuple(cellText, cellText, cellText),
     fc.array(row, { minLength: 1, maxLength: 3 }),
     fc.array(ending, { minLength: 8, maxLength: 8 }),
+    quote,
+    quote,
   )
-  .map(([header, rows, endings]) =>
+  .map(([header, rows, endings, marks, marksBefore]) =>
     ["前文", `| ${header.join(" | ")} |`, "|:--|---|--:|", ...rows, "後文"]
-      .map((text, index) => text + (endings[index] ?? "\n"))
+      .map((text, index) => (index === 0 ? marksBefore : marks) + text + (endings[index] ?? "\n"))
       .join(""),
   );
 
@@ -160,7 +165,7 @@ describe("any edit in a table", () => {
         if (rows === 0) return;
         expect(ROW_KEYS).toContain(cmd._tag);
         const changed = apart(serializeNoteText(note), serializeNoteText(next.note));
-        expect(changed).toMatch(/^[ |]*(\r?\n)[ |]*$/);
+        expect(changed).toMatch(/^[> |]*(\r?\n)[> |]*$/);
         expect(tablesOf(next.note)).toEqual([{ ...table, to: (table?.to ?? 0) + rows }]);
       }),
       { numRuns: 300 },

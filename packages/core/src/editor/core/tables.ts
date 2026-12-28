@@ -8,6 +8,7 @@ import type { TextRange } from "./inline.ts";
 import {
   type FileEmbeds,
   inlineSpans,
+  quoteDepthOf,
   separatorBars,
   type Span,
   TABLE_ROW,
@@ -106,9 +107,14 @@ export const alignmentsOf = (text: string): TableAlignment[] | undefined => {
   return cells.length === 0 ? undefined : alignments;
 };
 
+/** Whether `text` is a row that goes with the row `other` when right beside it: in as many quotes. */
+export const isRowBeside = (text: string, other: string): boolean =>
+  TABLE_ROW.test(text) && quoteDepthOf(text) === quoteDepthOf(other);
+
 /**
  * The tables of `note`, in one pass over it. Every row starts with a `|`,
- * after up to three spaces. A delimiter row makes a table of the line above
+ * after up to three spaces, and in a quote after its `>`s: as many on every
+ * row of a table. A delimiter row makes a table of the line above
  * it, when that has as many cells, and of the rows right below; other text
  * right below is not taken in, as GFM would (ADR 0005). A line in a block
  * (`blocks`, from `scanBlocks`) is no row.
@@ -128,8 +134,11 @@ export const scanTables = (
     if (cellsOf(lineText(note, line), alignments.length).length !== alignments.length) {
       continue;
     }
+    const depth = quoteDepthOf(lineText(note, line));
+    const isInQuote = (row: number): boolean => quoteDepthOf(lineText(note, row)) === depth;
+    if (!isInQuote(line + 1)) continue;
     let to = line + 1;
-    while (isRow(to + 1)) to += 1;
+    while (isRow(to + 1) && isInQuote(to + 1)) to += 1;
     const table = { from: line, to, alignments };
     all.push(table);
     for (let row = line; row <= to; row++) at[row] = table;

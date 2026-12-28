@@ -239,12 +239,16 @@ const HEADING_CLOSING = /(?:^|[ \t])(#+)[ \t]*$/;
 
 /**
  * A table row, told from its own line alone: it starts with `|` after up to
- * three spaces of indent. Rows written without a leading `|` stay plain.
+ * three spaces of indent, in a quote counted from after its marks (see
+ * `quoteMarksOf`). Rows written without a leading `|` stay plain.
  */
-export const TABLE_ROW = /^ {0,3}\|/;
+export const TABLE_ROW = /^(?: {0,3}>(?:[ \t]?>)*[ \t]?)? {0,3}\|/;
 
 /** A table's delimiter row, such as `|---|:--:|`; it must hold at least one `|`. */
 const TABLE_DELIMITER_ROW = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+
+const isDelimiterRow = (text: string): boolean =>
+  text.includes("|") && TABLE_DELIMITER_ROW.test(text);
 
 const LEVELS = [1, 2, 3, 4, 5, 6] as const;
 
@@ -329,8 +333,7 @@ export const headingMarkEnd = (text: string): number | undefined =>
  * ordered item's number is drawn as written, so it has no opening mark.
  */
 const listMarkEnd = (text: string): number | undefined => {
-  const from = quoteMarksOf(text)?.spans.at(-1)?.to ?? 0;
-  const marks = listMarksOf(text, from);
+  const marks = listMarksOf(text, quoteMarksEnd(text));
   if (marks === undefined) return undefined;
   if (marks.task !== undefined) return marks.task.textFrom;
   return marks.ordered ? undefined : marks.contentFrom;
@@ -355,7 +358,7 @@ export const textOpeningMarkEnd = (text: string): number | undefined =>
  * read, as in `textOpeningMarkEnd`.
  */
 export const taskTextFrom = (text: string): number | undefined =>
-  listMarksOf(text, quoteMarksOf(text)?.spans.at(-1)?.to ?? 0)?.task?.textFrom;
+  listMarksOf(text, quoteMarksEnd(text))?.task?.textFrom;
 
 /** The marks a list item starts with, as `listMarksOf` reads them. */
 type ListMarks = {
@@ -561,7 +564,7 @@ const describeShape = (
   }
   if (BLANK.test(text)) return { kind: "blank", spans: wholeLine(text, "text") };
   if (DIVIDER.test(text)) return { kind: "divider", spans: wholeLine(text, "mark") };
-  if (text.includes("|") && TABLE_DELIMITER_ROW.test(text)) {
+  if (isDelimiterRow(text)) {
     return { kind: "body", spans: wholeLine(text, "mark") };
   }
   const markEnd = headingMarkEnd(text);
@@ -633,9 +636,17 @@ const quoteMarksOf = (text: string): QuoteMarks | undefined => {
   }
 };
 
+/** Where the quote marks `text` opens with end, the space after the last `>` included; 0 when it is not a quote. */
+export const quoteMarksEnd = (text: string): number => quoteMarksOf(text)?.spans.at(-1)?.to ?? 0;
+
+/** Whether a line has nothing on it, or nothing but quote marks. */
+export const isBlankInQuote = (text: string): boolean =>
+  BLANK.test(text.slice(quoteMarksEnd(text)));
+
 /**
- * How to draw a quote line: its marks, then a list line or the quote's
- * text. A heading or divider inside a quote is drawn as quote text.
+ * How to draw a quote line: its marks, then a list line, a table's delimiter
+ * row or the quote's text. A heading or divider inside a quote is drawn as
+ * quote text.
  */
 const describeQuote = (
   text: string,
@@ -644,6 +655,10 @@ const describeQuote = (
   found: FileEmbeds,
 ): LineDescription => {
   const contentFrom = quote.spans.at(-1)?.to ?? panic("a quote has no marks");
+  if (isDelimiterRow(text.slice(contentFrom))) {
+    const row: Span = { from: contentFrom, to: text.length, role: "mark", styles: [] };
+    return { kind: "quote", depth: quote.depth, spans: [...quote.spans, row] };
+  }
   const list = describeListLine(text, contentFrom, indentUnit, found);
   if (list !== undefined) {
     return { ...list, quoteDepth: quote.depth, spans: [...quote.spans, ...list.spans] };

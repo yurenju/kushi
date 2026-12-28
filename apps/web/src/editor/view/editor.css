@@ -229,6 +229,7 @@
  */
 .kushi-callout {
   --callout-bg: var(--code-bg);
+  --text-surface: var(--callout-bg);
 
   position: relative;
   isolation: isolate;
@@ -248,10 +249,13 @@
   /* Each level inside another takes the other of the two backgrounds. */
   & > .kushi-callout {
     --callout-bg: var(--label);
+    /* `line` can hardly be seen on it. */
+    --table-line: var(--line-strong);
   }
 
   & > .kushi-callout > .kushi-callout {
     --callout-bg: var(--code-bg);
+    --table-line: var(--line);
   }
 
   /* An image starts where the text does. */
@@ -784,6 +788,21 @@
   position: relative;
 }
 
+/* In a quote, where its text is, and as wide. Its source has the >s, so that keeps their room. */
+.kushi-table[data-quote-depth] {
+  color: var(--ink-quote);
+
+  &:not([data-source]) {
+    margin-inline-start: calc(var(--quote-depth) * var(--indent));
+  }
+
+  /* The tokens' ems as in the quote's other lines, whose font is larger, to line up with them. */
+  &[data-source] .kushi-line {
+    --indent: calc(1.5 * var(--note-size));
+    --marker-gap: calc(0.5 * var(--note-size));
+  }
+}
+
 .kushi-table-scroll {
   overflow-x: auto;
   /* As wide as there is room, whatever is in it: what a first column is a third of. */
@@ -810,7 +829,7 @@
 .kushi-cell {
   display: table-cell;
   padding: 6px var(--space-3);
-  border-block-end: 1px solid var(--line);
+  border-block-end: 1px solid var(--table-line, var(--line));
   vertical-align: top;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
@@ -868,7 +887,7 @@
   inset-inline-start: 0;
   z-index: 1;
   background: var(--text-surface, var(--paper));
-  box-shadow: 1px 0 0 var(--line);
+  box-shadow: 1px 0 0 var(--table-line, var(--line));
 }
 
 .kushi-line[data-part="header"] > .kushi-cell {

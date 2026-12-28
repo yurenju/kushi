@@ -58,6 +58,18 @@ describe("switching a table to its source", () => {
   });
 });
 
+test("a line left empty in the quote of a table shown as source is no part of it", () => {
+  const { note, selection } = createState("> | a |\n> |---|", caret(1, 7));
+  const table = tableAt(note, 0) ?? panic("no table");
+  const { state, change } = applyEditIntent({ note, selection }, { _tag: "InsertLineBreak" });
+  const sources = tableSourcesAfter(
+    toggleTableSource(noTableSources(note), table),
+    state.note,
+    change,
+  );
+  expect([state.note.lines[2]?.text, ...sources.lines]).toEqual(["> ", 0, 1]);
+});
+
 describe("a change over several tables", () => {
   const table = (name: string) => `| ${name} |\n|---|\n| 1 |`;
   /** The header of each table shown as source once `before`, with its second table switched, becomes `after`. */

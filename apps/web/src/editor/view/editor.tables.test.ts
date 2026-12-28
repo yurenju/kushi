@@ -924,6 +924,156 @@ describe("switching a table to its source", () => {
   });
 });
 
+describe("a table in a quote or a callout", () => {
+  const quoted = (text: string, marks = "> ") => text.replaceAll(/^/gm, marks);
+  const callout = lines("> [!info]- 標題", "> 前文", quoted(TABLE), "> 後文");
+  const boxOf = (element: Element) => element.getBoundingClientRect();
+  const tableOf = (view: EditorView, index = 0) =>
+    view.element.querySelectorAll<HTMLElement>(".kushi-table")[index] ?? panic(`no table ${index}`);
+  const unfold = async (view: EditorView) => {
+    await userEvent.click(
+      view.element.querySelector(".kushi-callout-toggle") ?? panic("no toggle"),
+    );
+    await view.settled();
+  };
+  const isShown = (element: Element) =>
+    element.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+
+  test("is drawn as one where the quote's text is, without its >s", async () => {
+    const view = mount(lines("‸首", callout, "", quoted(TABLE, "> > ")));
+    await unfold(view);
+    expect(kinds(view).slice(3, 7)).toEqual(Array(4).fill("table-row"));
+    expect(kinds(view).slice(9)).toEqual(Array(4).fill("table-row"));
+    expect(lineAt(view, 3).innerText.replaceAll(/\s+/g, " ").trim()).toBe("名稱 價格");
+    expect(tableOf(view).closest(".kushi-callout")).not.toBeNull();
+    const text = charBox(view, 2, 2);
+    expect(boxOf(tableOf(view)).left).toBeCloseTo(text.left, 0);
+    expect(boxOf(tableOf(view, 1)).left - boxOf(lineAt(view, 0)).left).toBeCloseTo(48, 0);
+    const color = getComputedStyle(lineAt(view, 2)).color;
+    expect(getComputedStyle(cellAt(view, 5, 0)).color).toBe(color);
+  });
+
+  test("folds with its callout, and stays a table while the title shows its source", async () => {
+    const view = mount(lines("‸首", callout));
+    expect(isShown(tableOf(view))).toBe(false);
+    await unfold(view);
+    expect(isShown(tableOf(view))).toBe(true);
+    await press(view, "{ArrowDown}");
+    expect(snapshotOf(view).lines[1]?.showsCalloutSource).toBe(true);
+    expect(kinds(view).slice(3, 7)).toEqual(Array(4).fill("table-row"));
+  });
+
+  test("a first column that stays in place has the callout's background", async () => {
+    const wide = lines(
+      `|${" 欄位 |".repeat(10)}`,
+      `|${"---|".repeat(10)}`,
+      `|${" 一二三四五六七八 |".repeat(10)}`,
+    );
+    const view = mount(
+      lines("‸首", "> [!info] 外", quoted(wide), "> > [!info] 內", quoted(wide, "> > ")),
+      500,
+    );
+    const first = (line: number) => cellAt(view, line, 0);
+    await expect.poll(() => getComputedStyle(first(4)).position).toBe("sticky");
+    await expect.poll(() => getComputedStyle(first(8)).position).toBe("sticky");
+    for (const line of [4, 8]) {
+      const around = first(line).closest(".kushi-callout") ?? panic("in no callout");
+      expect(getComputedStyle(first(line)).backgroundColor).toBe(
+        getComputedStyle(around, "::before").backgroundColor,
+      );
+      const scroller = first(line).closest(".kushi-table-scroll") ?? panic("no scroller");
+      expect(boxOf(scroller).right).toBeLessThanOrEqual(boxOf(around).right - 11);
+      scroller.scrollLeft = 200;
+      expect(boxOf(first(line)).left).toBeCloseTo(boxOf(scroller).left, 0);
+    }
+    // Each the other of the two backgrounds.
+    const colors = [4, 8].map((line) => getComputedStyle(first(line)).backgroundColor);
+    expect(new Set(colors).size).toBe(2);
+  });
+
+  test("ArrowDown and ArrowUp go through it from the title and back", async ({ signal }) => {
+    const view = mount(lines("> [!info] 標‸題", "> | a |", "> |---|", "> | 一 |", "> 後文"));
+    const down = await walk(view, signal, "{ArrowDown}", 3);
+    expect(down.slice(0, 2)).toEqual([
+      expect.stringMatching(/^> \| ‸?a‸? \|$/),
+      expect.stringMatching(/^> \| ‸?一‸? \|$/),
+    ]);
+    expect(down[2]).toMatch(/^> .*‸/);
+    const up = await walk(view, signal, "{ArrowUp}", 3);
+    expect(up.at(-1)).toMatch(/^> \[!info\] .*‸/);
+    await press(view, "x");
+    expect(kinds(view)[0]).toBe("callout-title");
+  });
+
+  test("ArrowRight and ArrowLeft never stop among the >s of a row", async ({ signal }) => {
+    const view = mount(lines("> 前‸", "> | a |", "> |---|", "> | 一 |", "> 後"));
+    const forward = ["> | ‸a |", "> | a‸ |", "> | ‸一 |", "> | 一‸ |", "‸> 後"];
+    expect(await walk(view, signal, "{ArrowRight}", 5)).toEqual(forward);
+    const backward = [...forward.slice(0, -1).toReversed(), "> 前‸"];
+    expect(await walk(view, signal, "{ArrowLeft}", 5)).toEqual(backward);
+  });
+
+  test("a header and Enter make one, filled and left in the quote", async () => {
+    const view = mount("> [!info] 標題\n> ‸");
+    await press(view, "| 名稱 | 價格 |{Enter}甲地{Tab}100{Enter}{Enter}後文");
+    expect(view.text()).toBe(
+      lines("> [!info] 標題", "> | 名稱 | 價格 |", "> | --- | --- |", "> | 甲地 | 100 |", "> 後文"),
+    );
+    expect(kinds(view)).toEqual(["callout-title", ...Array<string>(3).fill("table-row"), "quote"]);
+  });
+
+  test("its source is drawn as the quote's lines, the >s with the selection alone", async () => {
+    const view = mount(lines("‸首", "> [!info] 標題", "> 前文", quoted(TABLE)));
+    await mouse.move(1, 1);
+    toggleOf(view).click();
+    await view.settled();
+    expect(kinds(view).slice(3)).toEqual(Array(4).fill("quote"));
+    expect(charBox(view, 4, 2).left).toBeCloseTo(charBox(view, 2, 2).left, 0);
+    const markOf = (line: number) =>
+      lineAt(view, line).querySelector(".kushi-line-mark") ?? panic("no >");
+    expect(isShown(markOf(5))).toBe(false);
+    const place = { line: 5, column: 6 };
+    view.select({ anchor: place, focus: place });
+    await view.settled();
+    expect(isShown(markOf(5))).toBe(true);
+    expect(boxOf(markOf(5)).left).toBeGreaterThanOrEqual(boxOf(tableOf(view)).left);
+    // Lined up with those of the quote's other lines.
+    expect(boxOf(markOf(5)).right).toBeCloseTo(boxOf(markOf(2)).right, 0);
+    await press(view, "{End} 三 |");
+    expect(view.text()).toContain("> | 甲地 | 100 | 三 |");
+    toggleOf(view).click();
+    await view.settled();
+    expect(kinds(view).slice(3)).toEqual(Array(4).fill("table-row"));
+  });
+
+  test("a drag over its cells selects them, and copying gives the quote's Markdown", async () => {
+    const view = mount(lines(quoted(TABLE), "", "後"));
+    const [from, to] = [cellAt(view, 2, 0), cellAt(view, 3, 1)].map((cell) => boxOf(cell));
+    if (from === undefined || to === undefined) panic("no cells");
+    await mouse.drag(
+      { x: from.left + 1, y: from.top + from.height / 2 },
+      { x: to.right - 1, y: to.top + to.height / 2 },
+    );
+    await view.settled();
+    await withClipboard(async () => {
+      await userEvent.copy();
+      await press(view, "{Delete}");
+      const cleared = [
+        ...quoted(TABLE).split("\n").slice(0, 2),
+        "> |  |  |",
+        "> |  |  |",
+        "",
+        "後",
+      ];
+      expect(view.text()).toBe(lines(...cleared));
+      await press(view, "{ControlOrMeta>}{End}{/ControlOrMeta}{Enter}");
+      await userEvent.paste();
+      await view.settled();
+      expect(view.text()).toBe(lines(...cleared, "> | 甲地 | 100 |", "> | 乙地 | 2000 |"));
+    });
+  });
+});
+
 describe.runIf(inChromium)("composing in a table", () => {
   const compose = (text: string) =>
     cdp().send("Input.imeSetComposition", {
@@ -955,6 +1105,21 @@ describe.runIf(inChromium)("composing in a table", () => {
     await commit("注音");
     await view.settled();
     expect(shown(view.state())).toBe(row(after));
+  });
+
+  test("in a callout, it goes in the cell too, one with text and an empty one", async () => {
+    const quoted = (text: string) =>
+      lines("> [!info] 標題", "> | a | b |", "> |---|---|", `> ${text}`);
+    const view = mount(quoted("| 一‸ |  |"));
+    await compose("ㄓ");
+    await commit("注");
+    await view.settled();
+    expect(shown(view.state())).toBe(quoted("| 一注‸ |  |"));
+    await press(view, "{Tab}");
+    await compose("ㄧ");
+    await commit("音");
+    await view.settled();
+    expect(shown(view.state())).toBe(quoted("| 一注 | 音‸ |"));
   });
 
   test("cancelled, it leaves the cell as it was", async () => {

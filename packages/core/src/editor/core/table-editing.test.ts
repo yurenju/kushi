@@ -283,7 +283,6 @@ describe("Enter after a header row typed", () => {
     expect(broken("| a | b \\|‸")).toBe(lines("| a | b \\|", "‸"));
     expect(broken("| a |‸ b |")).toBe(lines("| a |", "‸ b |"));
     expect(broken("|---|---|‸")).toBe(lines("|---|---|", "‸"));
-    expect(broken("> | a |‸")).toBe(lines("> | a |", "> ‸"));
     expect(broken(lines("```", "| a |‸", "```"))).toBe(lines("```", "| a |", "‸", "```"));
   });
 
@@ -425,5 +424,138 @@ describe("ArrowLeft and ArrowRight", () => {
 
   test("elsewhere are the browser's", () => {
     expect(steps(lines("‸前文", "| a |", "|---|"), "forward", 1)).toEqual([undefined]);
+  });
+});
+
+describe("in a quote or a callout", () => {
+  const table = lines("> | a | b |", "> |---|---|", "> | 1 | 2 |");
+
+  test("typing changes the cell alone, the >s staying before the row", () => {
+    expect(after(lines("> | a |", "> |---|", "> | ‸ |"), type("x"))).toBe(
+      lines("> | a |", "> |---|", "> | x‸ |"),
+    );
+    expect(after(lines("> > | a | b |", ">>|---|---|", ">>|+2‸"), type("x"))).toBe(
+      lines("> > | a | b |", ">>|---|---|", ">>|  | x‸ |"),
+    );
+    // Written anew, so as not to pair up with the ` of the other cell.
+    expect(after(lines("> | a | b |", "> |---|---|", "> | `c`‸ | `x|y` |"), backspace)).toBe(
+      lines("> | a | b |", "> |---|---|", "> | `c‸ | `x\\|y` |"),
+    );
+  });
+
+  test("a row added has the >s and the spaces of the one before it", () => {
+    for (const quote of ["> ", ">", "> > ", ">>  "]) {
+      const rows = lines(`${quote}| a |`, `${quote}|---|`, `${quote}| 1`);
+      const added = lines(`${rows} |`, `${quote}| ‸ |`);
+      expect(after(`${rows}‸ |`, enter)).toBe(added);
+      expect(after(`${rows}‸ |`, tab)).toBe(added);
+    }
+  });
+
+  test("Enter on an empty last row leaves the table, not the quote", () => {
+    const left = (rest: string[]) => after(lines(table, "> |  | ‸ |", ...rest), enter);
+    expect(left(["> 後"])).toBe(lines(table, "> ‸後"));
+    expect(left([])).toBe(lines(table, "> ‸"));
+    expect(left(["", "後"])).toBe(lines(table, "> ‸", "", "後"));
+    // An empty line of a quote is left as any other.
+    expect(after(lines(table, "> |  | ‸ |", "", "後"), enter, enter)).toBe(
+      lines(table, "‸", "", "後"),
+    );
+  });
+
+  test("Enter on an empty last row above a quote or a callout does not go into that", () => {
+    expect(after(lines("| a |", "|---|", "| ‸ |", "> [!info] 標題"), enter)).toBe(
+      lines("| a |", "|---|", "‸", "> [!info] 標題"),
+    );
+    expect(after(lines("> | a |", "> |---|", "> | ‸ |", "> > 引用"), enter)).toBe(
+      lines("> | a |", "> |---|", "> ‸", "> > 引用"),
+    );
+  });
+
+  test("Enter over a selection that reaches it goes on with the quote", () => {
+    expect(after(lines("> 前«文", "> | a |", "> |---|", "> | 1‸2 |", "> 後"), enter)).toBe(
+      lines("> 前", "> ‸", "> |  |", "> |---|", "> | 2 |", "> 後"),
+    );
+    expect(after(lines("> | «a |", "> |---|", "> | 1 |", "> 後‸文"), enter)).toBe(
+      lines("> ", "> ‸文"),
+    );
+    expect(after(lines("> | a |", "> |---|", "> | 1«2 |", "> 後‸文"), enter)).toBe(
+      lines("> | a |", "> |---|", "> | 1‸ |", "> 文"),
+    );
+    // As in a list.
+    expect(after(lines("- 前«文", "| a |", "|---|", "| 1‸2 |"), enter)).toBe(
+      lines("- 前", "- ‸", "|  |", "|---|", "| 2 |"),
+    );
+  });
+
+  test("Backspace takes an empty row away", () => {
+    expect(after(lines(table, "> |  | ‸ |", "> 後"), backspace)).toBe(
+      lines("> | a | b |", "> |---|---|", "> | 1 | 2‸ |", "> 後"),
+    );
+  });
+
+  test("Enter after a header row makes a table, each row with the same >s", () => {
+    expect(after(lines("> [!info] 標題", "> | 名稱 | 價格 |‸"), enter)).toBe(
+      lines("> [!info] 標題", "> | 名稱 | 價格 |", "> | --- | --- |", "> | ‸ |  |"),
+    );
+    expect(after(">>| a |‸\r\n後", enter)).toBe(">>| a |\r\n>>| --- |\r\n>>| ‸ |\r\n後");
+    expect(after("> - | a |‸", enter)).toBe(lines("> - | a |", "> - ‸"));
+  });
+
+  test("a table is made whatever rows with other >s are beside it", () => {
+    expect(after(lines("| x |", "|---|", "> | a |‸", "|---|"), enter)).toBe(
+      lines("| x |", "|---|", "> | a |", "> | --- |", "> | ‸ |", "|---|"),
+    );
+  });
+
+  test("a table made is kept apart from one below by an empty line of the quote", () => {
+    const below = lines("> | b |", "> |---|");
+    expect(after(lines("> | a |‸", below), enter)).toBe(
+      lines("> | a |", "> | --- |", "> | ‸ |", ">", below),
+    );
+  });
+
+  test("Delete on an empty line before it takes that away", () => {
+    expect(after(lines("> 前", "> ‸", "> | a |", "> |---|"), del)).toBe(
+      lines("> 前", "> | ‸a |", "> |---|"),
+    );
+    const parted = lines(table, "> ‸", table);
+    expect(after(parted, del)).toBe(parted);
+  });
+
+  test("deleting from a cell to the text after leaves that its >s", () => {
+    expect(after(lines("> | a |", "> |---|", "> | 一«二 |", "> 前‸後"), cut)).toBe(
+      lines("> | a |", "> |---|", "> | 一‸ |", "> 後"),
+    );
+    expect(after(lines("> | a |", "> |---|", "> | 一«二 |", "> 前‸| 後 |"), cut)).toBe(
+      lines("> | a |", "> |---|", "> | 一‸ |", ">", "> | 後 |"),
+    );
+    // With other >s it is no row of the table.
+    expect(after(lines("> | a |", "> |---|", "> | 一«二 |", "前‸| 後 |"), cut)).toBe(
+      lines("> | a |", "> |---|", "> | 一‸ |", "| 後 |"),
+    );
+  });
+
+  test("deleting all of it with text after leaves one line of the quote", () => {
+    const whole = lines("> | «a |", "> |---|", "> | 一 |");
+    expect(after(lines("> 前", whole, "> 中‸後"), cut)).toBe(lines("> 前", "> ‸後"));
+    expect(after(lines("> 前", whole, "> 中‸後"), type("x"))).toBe(lines("> 前", "> x‸後"));
+    // Up to the line after, that stays as it is.
+    expect(after(lines("> 前", whole, "‸後"), cut)).toBe(lines("> 前", "‸後"));
+  });
+
+  test("a selection over two tables right below each other clears their cells", () => {
+    expect(after(lines("| a |", "|---|", "| 一«二 |", "> | b‸c |", "> |---|"), cut)).toBe(
+      lines("| a |", "|---|", "| 一‸ |", "> | c |", "> |---|"),
+    );
+  });
+
+  test("← and → go from one table to another right below it", () => {
+    const { note, selection } = stateShown(lines("| a |", "|---|", "> | ‸b |", "> |---|"));
+    const from = stepInTables(note, tablesOf(note), selection.focus, "backward");
+    expect(from).toEqual({ line: 0, column: 3 });
+    expect(stepInTables(note, tablesOf(note), from ?? selection.focus, "forward")).toEqual(
+      selection.focus,
+    );
   });
 });

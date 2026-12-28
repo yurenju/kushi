@@ -91,7 +91,7 @@ export const cellsOf = (text: string, columns: number): readonly Cell[] => {
 };
 
 /** The alignments the delimiter row `text` gives, or undefined when it is none. */
-const alignmentsOf = (text: string): TableAlignment[] | undefined => {
+export const alignmentsOf = (text: string): TableAlignment[] | undefined => {
   if (!text.includes("-") || !TABLE_ROW.test(text)) return undefined;
   const cells = cellsBetween(text, unescapedBars(text));
   const alignments: TableAlignment[] = [];

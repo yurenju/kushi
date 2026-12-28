@@ -163,27 +163,61 @@ describe("Enter and Tab in a table", () => {
     );
   });
 
-  test("Enter on the last row leaves the table, with a line to go to if there is none", () => {
-    expect(after(lines("| a |", "|---|", "| 一‸ |", "後"), enter)).toBe(
-      lines("| a |", "|---|", "| 一 |", "‸後"),
+  test("Enter on the last row adds one, the caret in the same column", () => {
+    expect(after(lines("| a | b |", "|---|---|", "| 1 | 2‸ |", "後"), enter)).toBe(
+      lines("| a | b |", "|---|---|", "| 1 | 2 |", "|  | ‸ |", "後"),
     );
-    expect(after(lines("| a |", "|---|", "| 一‸ |"), enter)).toBe(
-      lines("| a |", "|---|", "| 一 |", "‸"),
+    expect(after(lines("| a‸ | b |", "|---|---|"), enter)).toBe(
+      lines("| a | b |", "|---|---|", "| ‸ |  |"),
     );
-  });
-
-  test("Shift+Enter does as Enter does", () => {
-    expect(after(lines("| a‸ |", "|---|", "| 一 |"), { _tag: "InsertBreakInItem" })).toBe(
-      lines("| a |", "|---|", "| 一‸ |"),
+    // Not as many as a row with too many cells has.
+    expect(after(lines("| a |", "|---|", "| 1 | 2‸ |"), enter)).toBe(
+      lines("| a |", "|---|", "| 1 | 2 |", "| ‸ |"),
     );
   });
 
-  test("Tab goes to the next cell, one not written too, and stays in the last", () => {
+  test("Enter on a last row that is empty takes it away and leaves the table", () => {
+    const table = lines("| a | b |", "|---|---|", "| 1 | 2 |");
+    expect(after(lines(table, "|  | ‸ |", "後"), enter)).toBe(lines(table, "‸後"));
+    expect(after(lines(table, "| +1‸", "後"), enter)).toBe(lines(table, "‸後"));
+    // Nothing after the table: a line for the caret to go to.
+    expect(after(lines(table, "|  | ‸ |"), enter)).toBe(lines(table, "‸"));
+    expect(after(lines("| a |", "|---|", "| ‸ |"), enter)).toBe(lines("| a |", "|---|", "‸"));
+  });
+
+  test("Enter on an empty row that is not the last goes on, and an empty header is no row to take away", () => {
+    expect(after(lines("| a |", "|---|", "| ‸ |", "| 1 |"), enter)).toBe(
+      lines("| a |", "|---|", "|  |", "| 1‸ |"),
+    );
+    expect(after(lines("| ‸ |", "|---|"), enter)).toBe(lines("|  |", "|---|", "| ‸ |"));
+  });
+
+  test("Shift+Enter breaks the line in the cell, in place of what is selected", () => {
+    const shiftEnter: EditIntent = { _tag: "InsertBreakInItem" };
+    expect(after(withRow("| 一‸二 | 三 |"), shiftEnter)).toBe(withRow("| 一<br>‸二 | 三 |"));
+    expect(after(withRow("| 一«二‸ | 三 |"), shiftEnter)).toBe(withRow("| 一<br>‸ | 三 |"));
+    expect(after(withRow("| ‸ | 三 |"), shiftEnter)).toBe(withRow("| <br>‸ | 三 |"));
+    expect(after(withRow("| 一 |+1‸"), shiftEnter)).toBe(withRow("| 一 | <br>‸ |"));
+  });
+
+  test("Tab goes to the next cell, one not written too, and adds a row after the last", () => {
     const text = lines("| a‸ | b |", "|---|---|", "| 1 |");
     expect(after(text, tab)).toBe(lines("| a | b‸ |", "|---|---|", "| 1 |"));
     expect(after(text, tab, tab)).toBe(lines("| a | b |", "|---|---|", "| 1‸ |"));
     expect(after(text, tab, tab, tab)).toBe(lines("| a | b |", "|---|---|", "| 1 |+1‸"));
-    expect(after(text, tab, tab, tab, tab)).toBe(lines("| a | b |", "|---|---|", "| 1 |+1‸"));
+    expect(after(text, tab, tab, tab, tab)).toBe(
+      lines("| a | b |", "|---|---|", "| 1 |", "| ‸ |  |"),
+    );
+  });
+
+  test("a row added is indented as the one before it, and has the note's line ending", () => {
+    expect(after("  | a |\r\n  |---|\r\n  | 1‸ |", tab)).toBe(
+      "  | a |\r\n  |---|\r\n  | 1 |\r\n  | ‸ |",
+    );
+    // The row before keeps its own.
+    expect(after("| a |\r\n|---|\r\n| 1 |\r\n| ‸ |\n後\r\n", enter)).toBe(
+      "| a |\r\n|---|\r\n| 1 |\r\n‸後\r\n",
+    );
   });
 
   test("Shift+Tab goes to the cell before, and stays in the first", () => {
@@ -198,6 +232,79 @@ describe("Enter and Tab in a table", () => {
     const state = stateShown(lines("| a‸ |", "|---|"));
     expect(indentsItems(state, tablesOf(state.note))).toBe(true);
     expect(indentsItems(state)).toBe(false);
+  });
+});
+
+describe("Backspace in an empty row", () => {
+  test("takes the row away, to the same column of the row above", () => {
+    expect(after(lines("| a | b |", "|---|---|", "| 1 | 2 |", "|  | ‸ |", "後"), backspace)).toBe(
+      lines("| a | b |", "|---|---|", "| 1 | 2‸ |", "後"),
+    );
+    expect(after(lines("| a | b |", "|---|---|", "|  | ‸ |", "| 1 | 2 |"), backspace)).toBe(
+      lines("| a | b‸ |", "|---|---|", "| 1 | 2 |"),
+    );
+    expect(after(lines("| a | b |", "|---|---|", "|+1‸"), backspace)).toBe(
+      lines("| a‸ | b |", "|---|---|"),
+    );
+  });
+
+  test("takes a space typed in it first", () => {
+    expect(after(withRow("| ‸ |  |"), type(" "), backspace)).toBe(withRow("| ‸ |  |"));
+  });
+
+  test("does nothing in the header, or while another cell has text; nor does Delete", () => {
+    const header = lines("| ‸ |  |", "|---|---|", "| 1 | 2 |");
+    expect(after(header, backspace)).toBe(header);
+    const half = withRow("| ‸ | 二 |");
+    expect(after(half, backspace)).toBe(half);
+    const empty = withRow("| ‸ |  |");
+    expect(after(empty, del)).toBe(empty);
+  });
+});
+
+describe("Enter after a header row typed", () => {
+  test("makes a table of it, the caret in the first cell of an empty row", () => {
+    expect(after("| 名稱 | 價格 |‸", enter)).toBe(
+      lines("| 名稱 | 價格 |", "| --- | --- |", "| ‸ |  |"),
+    );
+    expect(after(lines("前", "|a|‸", "後"), enter)).toBe(
+      lines("前", "|a|", "| --- |", "| ‸ |", "後"),
+    );
+    expect(after("  | a \\| b | `c|d` |  ‸\r\n後", enter)).toBe(
+      "  | a \\| b | `c|d` |  \r\n  | --- | --- |\r\n  | ‸ |  |\r\n後",
+    );
+  });
+
+  test("does only what it does anywhere else when the line is no whole header, or the caret not at its end", () => {
+    const broken = (text: string) => after(text, enter);
+    expect(broken("| a | b‸")).toBe(lines("| a | b", "‸"));
+    expect(broken("|‸")).toBe(lines("|", "‸"));
+    expect(broken("a | b |‸")).toBe(lines("a | b |", "‸"));
+    expect(broken("| a | b \\|‸")).toBe(lines("| a | b \\|", "‸"));
+    expect(broken("| a |‸ b |")).toBe(lines("| a |", "‸ b |"));
+    expect(broken("|---|---|‸")).toBe(lines("|---|---|", "‸"));
+    expect(broken("> | a |‸")).toBe(lines("> | a |", "> ‸"));
+    expect(broken(lines("```", "| a |‸", "```"))).toBe(lines("```", "| a |", "‸", "```"));
+  });
+
+  test("adds no delimiter row where one is", () => {
+    expect(after(lines("| a | b |‸", "|---|"), enter)).toBe(lines("| a | b |", "‸", "|---|"));
+  });
+
+  test("takes in rows typed below it, but no table", () => {
+    expect(after(lines("| a |‸", "| 1 |"), enter)).toBe(
+      lines("| a |", "| --- |", "| ‸ |", "| 1 |"),
+    );
+    expect(after(lines("| a |‸", "| b |", "|---|"), enter)).toBe(
+      lines("| a |", "| --- |", "| ‸ |", "", "| b |", "|---|"),
+    );
+  });
+
+  test("in a table shown as source, a row is a line as any other", () => {
+    const state = stateShown(lines("| a |", "|---|", "| 1 |‸"));
+    expect(shown(applyEditIntent(state, enter, []).state)).toBe(
+      lines("| a |", "|---|", "| 1 |", "‸"),
+    );
   });
 });
 

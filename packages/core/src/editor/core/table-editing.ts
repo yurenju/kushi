@@ -2,13 +2,15 @@
  * What an edit does in the tables drawn as tables (see table-cells.ts). A row
  * is one line and stays one: nothing typed, pasted or deleted in a cell adds
  * a `|` or a line break to it, takes one away, or joins it to another line.
- * Only the lines of the cells edited change.
+ * Only the lines of the cells edited change. The keys that add a row, take
+ * an empty one away or make a table change no other line either.
  */
 import { unreachable } from "../../lib/result/index.ts";
 import type { EditIntent, EditorState } from "./edit-intents.ts";
 import type { TextRange } from "./inline.ts";
 import { separatorBars, TABLE_ROW } from "./line-description.ts";
 import { linkCompletion } from "./link-completion.ts";
+import { noteContextOf, tableAt } from "./note-context.ts";
 import { lineCount, lineText, type NoteText } from "./note-text.ts";
 import {
   comparePositions,
@@ -25,13 +27,12 @@ import {
   cellStart,
   nextCell,
   nextRow,
-  outsideTable,
   sameCell,
   stepInCell,
   tableEdge,
   tableOn,
 } from "./table-cells.ts";
-import { cellsOf, type RowCell, rowCells, type Table } from "./tables.ts";
+import { alignmentsOf, cellsOf, type RowCell, rowCells, rowPartOf, type Table } from "./tables.ts";
 
 /**
  * An edit in tables: first the text of some lines is replaced, each line
@@ -42,6 +43,8 @@ export type TableEdit = {
   readonly replace?: { readonly from: Position; readonly to: Position; readonly text: string };
   /** Where the caret goes, unless after what `replace` wrote. */
   readonly caret?: Position;
+  /** See `Edit.alone`. */
+  readonly alone?: true;
 };
 
 const moveTo = (caret: Position): TableEdit => ({ rows: new Map(), caret });
@@ -304,19 +307,94 @@ const replaceSelection = (
   };
 };
 
-/** Enter: to the same column of the next row, or out of the table from its last. */
+const lineEnd = (note: NoteText, line: number): Position => ({
+  line,
+  column: lineText(note, line).length,
+});
+
+/** The spaces line `line` starts with. */
+const indentOf = (note: NoteText, line: number): string =>
+  /^ */.exec(lineText(note, line))?.[0] ?? "";
+
+/** A row of `columns` empty cells, and the column the text of the one at `index` goes at. */
+const emptyRow = (indent: string, columns: number, index: number) => ({
+  text: `${indent}|${"  |".repeat(columns)}`,
+  column: indent.length + 2 + 3 * index,
+});
+
+/** Adds an empty row after the last of `table`, the caret in its cell at `index`. */
+const addRow = (note: NoteText, table: Table, index: number): TableEdit => {
+  const columns = table.alignments.length;
+  const row = emptyRow(indentOf(note, table.to), columns, Math.min(index, columns - 1));
+  const end = lineEnd(note, table.to);
+  return {
+    rows: new Map(),
+    replace: { from: end, to: end, text: `\n${row.text}` },
+    caret: { line: table.to + 1, column: row.column },
+  };
+};
+
+/** Whether line `line` is a body row of `table` with nothing in any cell. */
+const isEmptyRow = (note: NoteText, table: Table, line: number): boolean =>
+  rowPartOf(table, line) === "body" &&
+  rowCells(note, table, line).every(({ content }) => content.from === content.to);
+
+/**
+ * Takes line `line`, a body row, away. When it is the note's last line, a
+ * blank one stays in its place if `leavesLine`.
+ */
+const removeRow = (note: NoteText, line: number, leavesLine: boolean): TableEdit => {
+  const isLast = line + 1 === lineCount(note);
+  const from = isLast && !leavesLine ? lineEnd(note, line - 1) : { line, column: 0 };
+  const to = isLast ? lineEnd(note, line) : { line: line + 1, column: 0 };
+  return { rows: new Map(), replace: { from, to, text: "" } };
+};
+
+/**
+ * Enter: to the same column of the next row. On the last row it adds one, or
+ * takes that row away and leaves the table when it is empty.
+ */
 const moveDown = (note: NoteText, { table, line, index }: CellPlace): TableEdit => {
   const row = nextRow(table, line, "forward");
-  if (row !== undefined) {
-    const cells = rowCells(note, table, row);
-    const cell = cells[index] ?? cells.at(-1);
-    if (cell !== undefined) return moveTo(cellEnd(row, cell));
+  if (row === undefined) {
+    // The line after it takes its place, and with it the caret.
+    return isEmptyRow(note, table, line) ? removeRow(note, line, true) : addRow(note, table, index);
   }
-  const outside = outsideTable(note, table, "forward");
-  if (outside !== undefined) return moveTo(outside);
-  // Nothing is after the table: a line for the caret to go to.
-  const end = { line: table.to, column: lineText(note, table.to).length };
-  return { rows: new Map(), replace: { from: end, to: end, text: "\n" } };
+  const cells = rowCells(note, table, row);
+  const cell = cells[index] ?? cells.at(-1);
+  return moveTo(cell === undefined ? { line: row, column: 0 } : cellEnd(row, cell));
+};
+
+/**
+ * Enter at the end of a header row just typed, `| a | b |`: makes a table of
+ * it with a delimiter row and an empty row, the caret in that one's first
+ * cell. Undefined on any other line, and above a delimiter row.
+ */
+const makeTable = (note: NoteText, { line, column }: Position): TableEdit | undefined => {
+  const text = lineText(note, line);
+  if (column !== text.length || !TABLE_ROW.test(text)) return undefined;
+  const columns = cellsOf(text, 0).length;
+  const isClosed = separatorBars(text).at(-1)?.to === text.trimEnd().length;
+  if (columns === 0 || !isClosed || alignmentsOf(text) !== undefined) return undefined;
+  if (tableAt(note, line) !== undefined || noteContextOf(note).blocks[line] !== undefined) {
+    return undefined;
+  }
+  const hasNext = line + 1 < lineCount(note);
+  if (hasNext && alignmentsOf(lineText(note, line + 1)) !== undefined) return undefined;
+  const indent = indentOf(note, line);
+  const row = emptyRow(indent, columns, 0);
+  // A table right below would be taken in as more rows.
+  const apart = tableAt(note, line + 1) === undefined ? "" : "\n";
+  const end = { line, column };
+  return {
+    rows: new Map(),
+    replace: {
+      from: end,
+      to: end,
+      text: `\n${indent}|${" --- |".repeat(columns)}\n${row.text}${apart}`,
+    },
+    caret: { line: line + 2, column: row.column },
+  };
 };
 
 /** Backspace or Delete with a caret on a line beside a table: the line goes if it is blank; nothing is joined to a row. */
@@ -363,6 +441,16 @@ const deleteOne = (
   if (place === undefined) return deleteBeside(note, tables, position, direction);
   const { line, cell } = place;
   const to = stepInCell(lineText(note, line), cell, position.column, direction);
+  if (to === undefined && direction === "backward" && isEmptyRow(note, place.table, line)) {
+    const above = nextRow(place.table, line, "backward") ?? place.table.from;
+    const cells = rowCells(note, place.table, above);
+    const beside = cells[place.index] ?? cells.at(-1);
+    return {
+      ...removeRow(note, line, false),
+      caret: beside === undefined ? lineEnd(note, above) : cellEnd(above, beside),
+      alone: true,
+    };
+  }
   if (to === undefined || cell.beyond !== undefined) return moveTo(position);
   const range = { from: Math.min(to, position.column), to: Math.max(to, position.column) };
   const { text, column } = editedRow(lineText(note, line), place, range, "");
@@ -370,8 +458,8 @@ const deleteOne = (
 };
 
 /**
- * What `intent` does when it reaches a table drawn as one, or undefined when
- * it does what it does anywhere else. `text` is what it writes, for one that
+ * What `intent` does when it reaches a table drawn as one, or makes one, or
+ * undefined when it does what it does anywhere else. `text` is what it writes, for one that
  * writes text.
  */
 export const tableEditOf = (
@@ -380,8 +468,12 @@ export const tableEditOf = (
   tables: readonly Table[],
   text: string,
 ): TableEdit | undefined => {
-  if (tables.length === 0) return undefined;
   const { note, selection } = state;
+  if (intent._tag === "InsertLineBreak" && isCollapsed(selection)) {
+    const made = makeTable(note, selection.focus);
+    if (made !== undefined) return made;
+  }
+  if (tables.length === 0) return undefined;
   const range = orderedRange(selection);
   const place = cellAt(note, tables, selection.focus);
   const inOneTable =
@@ -393,14 +485,16 @@ export const tableEditOf = (
     case "DeleteSelection":
       return replaceSelection(note, tables, range, "");
     case "InsertLineBreak":
-    case "InsertBreakInItem":
       return inOneTable ? moveDown(note, place) : replaceSelection(note, tables, range, "\n");
+    case "InsertBreakInItem":
+      return replaceSelection(note, tables, range, inOneTable ? "<br>" : "\n");
     case "IndentItem":
     case "OutdentItem": {
       if (!inOneTable) return undefined;
       const forward = intent._tag === "IndentItem";
       const next = nextCell(note, place, forward ? "forward" : "backward");
-      return moveTo(next === undefined ? selection.focus : cellEnd(next.line, next.cell));
+      if (next !== undefined) return moveTo(cellEnd(next.line, next.cell));
+      return forward ? addRow(note, place.table, 0) : moveTo(selection.focus);
     }
     case "DeleteBackward":
     case "DeleteForward":

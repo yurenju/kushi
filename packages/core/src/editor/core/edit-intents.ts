@@ -44,18 +44,22 @@ export type EditIntent =
   /**
    * Enter: one newline, a line break within the paragraph. In a list item it
    * starts the next item; on an empty item it removes the marker instead.
+   * In a table it goes to the next row, and adds one after the last; after a
+   * header row just typed, it makes the table.
    */
   | { readonly _tag: "InsertLineBreak" }
   /**
    * Shift+Enter: one newline. In a list item (quoted or not) the new line
    * stays in the item, indented so its text lines up with the item's;
-   * anywhere else, a plain quote line included, it is just a newline.
+   * in a table's cell it is a `<br>`; anywhere else, a plain quote line
+   * included, it is just a newline.
    */
   | { readonly _tag: "InsertBreakInItem" }
   /**
    * Tab and Shift+Tab: one level more or less of indent for the list items
    * the selection touches, and the lines that continue them. Nothing changes
-   * when it touches no item; see `indentsItems`.
+   * when it touches no item; see `indentsItems`. In a table they go from cell
+   * to cell, and Tab in the last adds a row.
    */
   | { readonly _tag: "IndentItem" }
   | { readonly _tag: "OutdentItem" }
@@ -97,6 +101,8 @@ export type Edit = {
   readonly change: LineChange;
   /** For an edit that turns a checkbox into a task line or back: the task goes and comes with it. */
   readonly taskLink?: TaskLinkChange;
+  /** For an edit that is an undo step of its own, whatever its intent (see `EditKind`). */
+  readonly alone?: true;
 };
 
 /** A state for `text`, with the caret at the start unless a selection is given. */
@@ -172,7 +178,8 @@ export const applyEditIntent = (
 };
 
 /** Makes `edit`: the rows it rewrites, each keeping its line ending, then the range it replaces. */
-const applyTableEdit = (state: EditorState, { rows, replace, caret: at }: TableEdit): Edit => {
+const applyTableEdit = (state: EditorState, edit: TableEdit): Edit => {
+  const { rows, replace, caret: at, alone } = edit;
   const { note } = state;
   const touched = [...rows.keys()];
   const rewritten: NoteText =
@@ -204,6 +211,7 @@ const applyTableEdit = (state: EditorState, { rows, replace, caret: at }: TableE
   return {
     state: { note: now, selection: selection ?? state.selection },
     change: { from, removed, inserted: removed + now.lines.length - note.lines.length },
+    ...(alone === undefined ? {} : { alone }),
   };
 };
 

@@ -8,6 +8,7 @@ import {
   type Position,
   rowCells,
   selectInTables,
+  serializeNoteText,
   type Table,
   tableAt,
   tablesOf,
@@ -36,9 +37,15 @@ const cellText = fc
   )
   .map((pieces) => pieces.join(""));
 
-const row = fc
-  .tuple(fc.array(cellText, { minLength: 1, maxLength: 4 }), fc.boolean())
-  .map(([cells, closed]) => `| ${cells.join(" | ")} ${closed ? "|" : ""}`);
+const row = fc.oneof(
+  {
+    arbitrary: fc
+      .tuple(fc.array(cellText, { minLength: 1, maxLength: 4 }), fc.boolean())
+      .map(([cells, closed]) => `| ${cells.join(" | ")} ${closed ? "|" : ""}`),
+    weight: 4,
+  },
+  { arbitrary: fc.constantFrom("|  |  |  |", "|", "||   |"), weight: 1 },
+);
 
 /** A note with a table of three columns between two lines of text, its line endings mixed. */
 const noteText = fc
@@ -98,6 +105,19 @@ const cellsOn = (note: Parameters<typeof rowCells>[0], table: Table, line: numbe
     note.lines[line]?.text.slice(content.from, content.to).replaceAll("\\|", "|"),
   );
 
+/** What is in the longer of two texts and not in the shorter, which is otherwise the same; undefined when it is not. */
+const apart = (one: string, other: string): string | undefined => {
+  const [short, long] = one.length < other.length ? [one, other] : [other, one];
+  let from = 0;
+  while (from < short.length && short[from] === long[from]) from += 1;
+  return long.endsWith(short.slice(from))
+    ? long.slice(from, from + long.length - short.length)
+    : undefined;
+};
+
+/** The keys that can add a row, or take an empty one away. */
+const ROW_KEYS = new Set<EditIntent["_tag"]>(["InsertLineBreak", "IndentItem", "DeleteBackward"]);
+
 describe("any edit in a table", () => {
   test("with the selection in one cell changes that cell alone", () => {
     fc.assert(
@@ -112,6 +132,7 @@ describe("any edit in a table", () => {
             rowCells(note, table, focus.line).length === table.alignments.length,
         );
         const next = applyEditIntent(state, cmd, tablesOf(note)).state;
+        if (ROW_KEYS.has(cmd._tag) && next.note.lines.length !== note.lines.length) return;
         const now = tableAt(next.note, focus.line);
         expect(now).toEqual(table);
         const others = (lines: typeof note.lines) =>
@@ -128,6 +149,24 @@ describe("any edit in a table", () => {
     );
   });
 
+  test("changes no other line when it adds a row or takes one away, always an empty one", () => {
+    fc.assert(
+      fc.property(stateArbitrary, intent, (state, cmd) => {
+        const { note, selection } = state;
+        const table = tableAt(note, selection.focus.line);
+        fc.pre(table !== undefined && tableAt(note, selection.anchor.line) === table);
+        const next = applyEditIntent(state, cmd, tablesOf(note)).state;
+        const rows = next.note.lines.length - note.lines.length;
+        if (rows === 0) return;
+        expect(ROW_KEYS).toContain(cmd._tag);
+        const changed = apart(serializeNoteText(note), serializeNoteText(next.note));
+        expect(changed).toMatch(/^[ |]*(\r?\n)[ |]*$/);
+        expect(tablesOf(next.note)).toEqual([{ ...table, to: (table?.to ?? 0) + rows }]);
+      }),
+      { numRuns: 300 },
+    );
+  });
+
   test("across cells keeps every row and the delimiter row", () => {
     fc.assert(
       fc.property(stateArbitrary, intent, (state, cmd) => {
@@ -135,7 +174,9 @@ describe("any edit in a table", () => {
         const table = tableAt(note, selection.focus.line);
         fc.pre(table !== undefined && tableAt(note, selection.anchor.line) === table);
         const next = applyEditIntent(state, cmd, tablesOf(note)).state;
-        expect(tableAt(next.note, selection.focus.line)).toEqual(table);
+        const rows = next.note.lines.length - note.lines.length;
+        const to = (table?.to ?? 0) + (ROW_KEYS.has(cmd._tag) ? rows : 0);
+        expect(tableAt(next.note, table?.from ?? 0)).toEqual({ ...table, to });
       }),
     );
   });

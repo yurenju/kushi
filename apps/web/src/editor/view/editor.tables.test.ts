@@ -296,6 +296,23 @@ describe("the first column of a table that scrolls", () => {
     expect(isSeen(cellAt(view, 3, 0))).toBe(true);
   });
 
+  test("is kept in a row added, whose other cells are scrolled to", async () => {
+    const view = mount(lines("前", wide()), 500);
+    await painted();
+    const last = view.state().note.lines.length - 1;
+    const end = view.state().note.lines[last]?.text.length ?? 0;
+    view.select({ anchor: { line: last, column: end }, focus: { line: last, column: end } });
+    await press(view, "{Tab}");
+    await painted();
+    const [first, second] = [0, 1].map((index) => cellAt(view, last + 1, index));
+    expect(first && isSeen(first)).toBe(true);
+    await press(view, "{Tab}");
+    expect(second && isSeen(second)).toBe(true);
+    expect(boxOf(second ?? panic("no cell")).left).toBeGreaterThanOrEqual(
+      boxOf(first ?? panic("no cell")).right - 1,
+    );
+  });
+
   test("the caret is not drawn over it when its cell is scrolled under it", async () => {
     const view = mount(lines("前", wide().replace("一二三", "一‸二三")), 500);
     await painted();
@@ -536,10 +553,9 @@ describe("typing in a cell", () => {
   test("Enter, Tab, Backspace and Delete never split a row or join it", async () => {
     const view = mount(lines("前", "| ‸a | b |", "|---|---|", "| 1 | 2 |", "後"));
     const text = view.text();
-    await press(view, "{Backspace}{Enter}{Shift>}{Enter}{/Shift}{Backspace}");
-    expect(view.text()).toBe(text);
-    expect(shown(view.state()).split("\n")[3]).toBe("| 1 | 2‸ |");
-    await press(view, "{Delete}{Tab}{Tab}");
+    await press(view, "{Backspace}{Enter}{Backspace}{Shift>}{Tab}{/Shift}{Tab}");
+    expect(view.text()).toBe(lines("前", "| a | b |", "|---|---|", "|  | 2 |", "後"));
+    await press(view, "{ControlOrMeta>}z{/ControlOrMeta}{Delete}{Tab}{Delete}");
     expect(view.text()).toBe(text);
     expect(document.activeElement).toBe(view.element);
   });
@@ -555,6 +571,77 @@ describe("typing in a cell", () => {
     await press(view, "xy{ControlOrMeta>}z{/ControlOrMeta}");
     expect(view.text()).toBe(TABLE);
     expect(kinds(view)).toEqual(Array(4).fill("table-row"));
+  });
+});
+
+describe("rows and tables from the keyboard", () => {
+  test("a header and Enter make a table, filled with Tab and Enter, left with Enter", async () => {
+    const view = mount("‸");
+    await press(view, "| 名稱 | 價格 |{Enter}");
+    expect(kinds(view)).toEqual(Array(3).fill("table-row"));
+    await press(view, "甲地{Tab}100{Tab}乙地{Enter}丙地{Tab}300{Enter}{Enter}後文");
+    expect(view.text()).toBe(
+      lines(
+        "| 名稱 | 價格 |",
+        "| --- | --- |",
+        "| 甲地 | 100 |",
+        "| 乙地 |  |",
+        "| 丙地 | 300 |",
+        "後文",
+      ),
+    );
+    expect(kinds(view)).toEqual([...Array<string>(5).fill("table-row"), "body"]);
+  });
+
+  test("a row added is one of the same table, its columns under the others", async () => {
+    const view = mount(lines("前", "| a | b |", "|--:|---|", "| 1 | 2‸ |", "後"));
+    await press(view, "{Tab}x");
+    expect(view.element.querySelectorAll(".kushi-table")).toHaveLength(1);
+    const [above, added] = [3, 4].map((line) => cellAt(view, line, 0).getBoundingClientRect());
+    expect(added?.left).toBe(above?.left);
+    expect(added?.right).toBe(above?.right);
+    expect(added?.top).toBeCloseTo(above?.bottom ?? 0, 0);
+  });
+
+  test("Backspace in an empty row takes it away", async () => {
+    const view = mount(lines("| a | b |", "|---|---|", "| 1 | 2 |", "| ‸ |  |", "後"));
+    await press(view, "{Backspace}");
+    expect(shown(view.state())).toBe(lines("| a | b |", "|---|---|", "| 1‸ | 2 |", "後"));
+  });
+
+  test("Shift+Enter goes on in the cell on a line below", async () => {
+    const view = mount(lines("| a |", "|---|", "| 一‸ |"));
+    const before = view.element.querySelector(".kushi-table")?.getBoundingClientRect().height ?? 0;
+    await press(view, "{Shift>}{Enter}{/Shift}");
+    // Already taller, for the caret to be on the new line.
+    const after = view.element.querySelector(".kushi-table")?.getBoundingClientRect().height ?? 0;
+    expect(after).toBeGreaterThan(before + 15);
+    await press(view, "二");
+    expect(view.text()).toBe(lines("| a |", "|---|", "| 一<br>二 |"));
+    expect(charBox(view, 2, 7).top).toBeGreaterThanOrEqual(charBox(view, 2, 2).bottom - 1);
+  });
+
+  test("each key is one step to undo", async () => {
+    const view = mount("| a |‸");
+    const states = [shown(view.state())];
+    for (const keys of ["{Enter}", "{Tab}", "{Shift>}{Enter}{/Shift}", "{Enter}", "{Backspace}"]) {
+      await press(view, keys);
+      states.push(shown(view.state()));
+    }
+    expect(states.at(-2)).toBe(lines("| a |", "| --- |", "|  |", "| <br> |", "| ‸ |"));
+    for (const state of states.slice(0, -1).toReversed()) {
+      await press(view, "{ControlOrMeta>}z{/ControlOrMeta}");
+      expect(shown(view.state())).toBe(state);
+    }
+  });
+
+  test("in its source, Enter and Tab are as in other text", async () => {
+    const view = mount(TABLE.replace("2000 |", "2000 |‸"));
+    toggleOf(view).click();
+    await view.settled();
+    view.select(stateShown(TABLE.replace("2000 |", "2000 |‸")).selection);
+    await press(view, "{Enter}");
+    expect(view.text()).toBe(`${TABLE}\n`);
   });
 });
 
@@ -878,6 +965,27 @@ describe.runIf(inChromium)("composing in a table", () => {
     expect(shown(view.state())).toBe(row("| ‸ | 二 |"));
     await press(view, "x");
     expect(view.text()).toBe(row("| x | 二 |"));
+  });
+
+  test.each([
+    { where: "in the last cell", text: row("| 一 | 二‸ |") },
+    { where: "in an empty last row", text: row("| ‸ |  |") },
+    { where: "after a header row", text: "| a | b |‸" },
+  ])("Enter, Tab and Backspace are the IME's $where", async ({ text }) => {
+    const view = mount(text);
+    await compose("ㄓ");
+    for (const code of ["Enter", "Tab", "Backspace"]) {
+      await cdp().send("Input.dispatchKeyEvent", {
+        type: "rawKeyDown",
+        key: "Process",
+        code,
+        windowsVirtualKeyCode: 229,
+        nativeVirtualKeyCode: 229,
+      });
+    }
+    await commit("注");
+    await view.settled();
+    expect(shown(view.state())).toBe(text.replace("‸", "注‸"));
   });
 
   test("Enter, Tab and the arrow keys are the IME's", async () => {

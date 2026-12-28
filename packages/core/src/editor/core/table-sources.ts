@@ -33,12 +33,21 @@ export const toggleTableSource = (sources: TableSources, table: Table): TableSou
   return { ...sources, lines };
 };
 
-/** The sources of `note`, which `change` made of the note of `sources`: what replaces a marked line is marked. */
+const tablesIn = (note: NoteText, from: number, count: number): readonly Table[] =>
+  tablesOf(note).filter((table) => table.from < from + count && from <= table.to);
+
+/**
+ * The sources of `note`, which `change` made of the note of `sources`: what
+ * replaces a marked line is marked. A change over several tables, as one from
+ * outside can be, marks those that were: by their order, or by their header
+ * where there are more or fewer of them now.
+ */
 export const tableSourcesAfter = (
-  { lines }: TableSources,
+  sources: TableSources,
   note: NoteText,
   { from, removed, inserted }: LineChange,
 ): TableSources => {
+  const { lines } = sources;
   if (lines.size === 0) return { note, lines };
   const now = new Set<number>();
   let isReplaced = false;
@@ -47,7 +56,21 @@ export const tableSourcesAfter = (
     else if (line >= from + removed) now.add(line + inserted - removed);
     else isReplaced = true;
   }
-  if (isReplaced) {
+  const before = tablesIn(sources.note, from, removed);
+  const after = tablesIn(note, from, inserted);
+  if (isReplaced && (before.length > 1 || after.length > 1)) {
+    const headers = new Set(
+      before
+        .filter((table) => isSourceShown(sources, table))
+        .map((table) => lineText(sources.note, table.from)),
+    );
+    for (const [index, table] of after.entries()) {
+      const same = before.length === after.length ? before[index] : undefined;
+      const wasSource =
+        same === undefined ? headers.has(lineText(note, table.from)) : isSourceShown(sources, same);
+      if (wasSource) for (let line = table.from; line <= table.to; line++) now.add(line);
+    }
+  } else if (isReplaced) {
     for (let line = from; line < from + inserted; line++) {
       if (lineText(note, line).trim() !== "") now.add(line);
     }
@@ -57,13 +80,16 @@ export const tableSourcesAfter = (
 
 /**
  * The tables drawn as tables: all but those switched to their source, and
- * one with the caret on its delimiter row. That row is being typed by hand,
+ * one with the caret, or all of the selection, on its delimiter row. That row is being typed by hand,
  * and would vanish under the caret.
  */
-export const tablesShown = (sources: TableSources, { focus }: Selection): readonly Table[] => {
+export const tablesShown = (
+  sources: TableSources,
+  { anchor, focus }: Selection,
+): readonly Table[] => {
   const all = tablesOf(sources.note);
   const isShown = (table: Table): boolean =>
-    focus.line !== table.from + 1 && !isSourceShown(sources, table);
+    (focus.line !== table.from + 1 || anchor.line !== focus.line) && !isSourceShown(sources, table);
   // The same array while it is all of them, as nearly always.
   return all.every(isShown) ? all : all.filter(isShown);
 };

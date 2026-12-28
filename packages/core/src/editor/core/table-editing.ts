@@ -31,7 +31,7 @@ import {
   tableEdge,
   tableOn,
 } from "./table-cells.ts";
-import { type RowCell, rowCells, type Table } from "./tables.ts";
+import { cellsOf, type RowCell, rowCells, type Table } from "./tables.ts";
 
 /**
  * An edit in tables: first the text of some lines is replaced, each line
@@ -65,18 +65,65 @@ const escapeBars = (inner: string): { readonly text: string; readonly at: readon
   };
 };
 
+/** What a row's cell holds, with the spaces around its text: all from the `|` before it to the next. */
+const insideOf = (text: string, { from, to }: TextRange): string => text.slice(from + 1, to);
+
+/** Whether the row `text` of `table` is read as cells that hold `insides`. */
+const isReadAs = (text: string, insides: readonly string[], { alignments }: Table): boolean => {
+  const cells = cellsOf(text, alignments.length);
+  return (
+    cells.length === insides.length &&
+    cells.every((cell, index) => insideOf(text, cell).trim() === insides[index]?.trim())
+  );
+};
+
+const escapeEveryBar = (text: string): string => text.replaceAll(/(?<!\\)\|/g, "\\|");
+
+/** `inside` with a space on both sides at least. */
+const spaced = (inside: string): string =>
+  `${/^[ \t]/.test(inside) ? "" : " "}${inside}${/[ \t]$/.test(inside) ? "" : " "}`;
+
+/**
+ * The row `text` of `table`, whose cells are to hold `insides`, written so
+ * that it is read so. As it is it may not be: a `` ` `` or a `[` just typed,
+ * or one whose pair is gone, can pair up with one in another cell. Then
+ * every `|` in a cell is escaped and those between them get their spaces, by
+ * which `cellsOf` tells them.
+ */
+const keepingCells = (text: string, insides: readonly string[], table: Table): string => {
+  if (isReadAs(text, insides, table)) return text;
+  const head = text.slice(0, text.indexOf("|"));
+  const tail = /(?<!\\)\|[ \t]*$/.exec(text)?.[0] ?? "";
+  const written = insides.map((inside) => spaced(escapeEveryBar(inside)));
+  const result = `${head}|${written.join("|")}${tail}`;
+  // With more cells than the header has, no way of writing them says which are.
+  return isReadAs(result, written, table) ? result : text;
+};
+
 /** The row `text` with `range` of its cell `cell` replaced by `written`, and the column after that. */
 const withCellText = (
   text: string,
   cell: RowCell,
   { from, to }: TextRange,
   written: string,
-): { readonly text: string; readonly column: number } => {
+): {
+  readonly text: string;
+  readonly column: number;
+  /** What the cell holds then, and the column that starts at. */
+  readonly inside: string;
+  readonly start: number;
+} => {
   if (cell.beyond !== undefined) {
-    if (written === "") return { text, column: text.length };
+    if (written === "") return { text, column: text.length, inside: "", start: text.length };
     const isClosed = separatorBars(text).at(-1)?.to === text.trimEnd().length;
     const before = `${text}${isClosed ? "" : " |"}${"  |".repeat(cell.beyond - 1)} ${written}`;
-    return { text: `${before} |`, column: before.length };
+    const inside = ` ${written} `;
+    return {
+      text: `${before} |`,
+      column: before.length,
+      inside,
+      start: before.length + 1 - inside.length,
+    };
   }
   const start = cell.from + 1;
   let before = text.slice(start, from);
@@ -97,7 +144,30 @@ const withCellText = (
   }
   // A `\` right before the `|` would escape it.
   const gap = inner.endsWith("\\") && rest !== "" ? " " : "";
-  return { text: text.slice(0, start) + inner + gap + rest, column };
+  return { text: text.slice(0, start) + inner + gap + rest, column, inside: inner + gap, start };
+};
+
+/** `withCellText` for the cell at `place` in the row `text`, whose other cells stay as they are. */
+const editedRow = (
+  text: string,
+  { table, cells, index, cell }: Pick<CellPlace, "table" | "cells" | "index" | "cell">,
+  range: TextRange,
+  written: string,
+): { readonly text: string; readonly column: number } => {
+  const row = withCellText(text, cell, range, written);
+  const { inside, start, column } = row;
+  if (inside === "" && cell.beyond !== undefined) return row;
+  const insides = cells.flatMap((each, at) => {
+    if (at === index) return [inside];
+    if (each.beyond === undefined) return [insideOf(text, each)];
+    return at < index ? ["  "] : [];
+  });
+  const kept = keepingCells(row.text, insides, table);
+  if (kept === row.text) return row;
+  const now = cellsOf(kept, table.alignments.length)[index] ?? cell;
+  const lead = /^[ \t]/.test(inside) ? 0 : 1;
+  const before = escapeEveryBar(inside.slice(0, column - start));
+  return { text: kept, column: now.from + 1 + lead + before.length };
 };
 
 /** The rows from `start` to `end`, both in `table`, with the text between them taken away. */
@@ -113,6 +183,9 @@ const clearedRows = (
     const first = line === start.line ? cellIndexAt(cells, start) : 0;
     const last = line === end.line ? cellIndexAt(cells, end) : cells.length - 1;
     const was = lineText(note, line);
+    const insides = cells
+      .filter(({ beyond }) => beyond === undefined)
+      .map((cell) => insideOf(was, cell));
     let text = was;
     // From the last, so that those before stay where they are.
     for (let index = last; index >= first; index--) {
@@ -121,9 +194,12 @@ const clearedRows = (
       // An end can be in the spaces after a cell's text, as typed.
       const from = line === start.line && index === first ? start.column : cell.content.from;
       const to = line === end.line && index === last ? end.column : cell.content.to;
-      if (from < to) text = withCellText(text, cell, { from, to }, "").text;
+      if (from >= to) continue;
+      const cleared = withCellText(text, cell, { from, to }, "");
+      text = cleared.text;
+      insides[index] = cleared.inside;
     }
-    if (text !== was) rows.set(line, text);
+    if (text !== was) rows.set(line, keepingCells(text, insides, table));
   }
   return rows;
 };
@@ -131,29 +207,32 @@ const clearedRows = (
 /** `rows` with `written` put in the cell at `position`, and the caret after it. */
 const writeInCell = (
   note: NoteText,
-  { table, line, index, cell }: CellPlace,
+  place: CellPlace,
   position: Position,
   rows: Map<number, string>,
   written: string,
 ): TableEdit => {
+  const { table, line, index, cell } = place;
   if (cell.beyond !== undefined) {
     if (written === "") return { rows, caret: position };
-    const { text, column } = withCellText(
-      rows.get(line) ?? lineText(note, line),
-      cell,
-      cell,
-      written,
-    );
+    // Nothing of the row it starts in was cleared: it has no text from there on.
+    const { text, column } = editedRow(lineText(note, line), place, cell, written);
     return { rows: rows.set(line, text), caret: { line, column } };
   }
   const text = rows.get(line);
   if (text === undefined && written === "") return { rows, caret: position };
   const now = text === undefined ? note : withText(note, line, text);
   const caret = { line, column: position.column };
-  const at = rowCells(now, table, line, caret.column)[index] ?? cell;
+  const cells = rowCells(now, table, line, caret.column);
+  const at = cells[index] ?? cell;
   const { from, to } = at.content;
   const column = Math.min(Math.max(caret.column, from), to);
-  const result = withCellText(lineText(now, line), at, { from: column, to: column }, written);
+  const result = editedRow(
+    lineText(now, line),
+    { table, cells, index, cell: at },
+    { from: column, to: column },
+    written,
+  );
   return {
     rows: rows.set(line, result.text),
     caret: { line, column: result.column },
@@ -178,8 +257,8 @@ const replaceSelection = (
     const written = asCellText(text);
     if (sameCell(first, last) && first.cell.beyond === undefined) {
       const range = { from: start.column, to: end.column };
-      const { line, cell } = first;
-      const result = withCellText(lineText(note, line), cell, range, written);
+      const { line } = first;
+      const result = editedRow(lineText(note, line), first, range, written);
       return { rows: new Map([[line, result.text]]), caret: { line, column: result.column } };
     }
     return writeInCell(note, first, start, clearedRows(note, first.table, start, end), written);
@@ -217,12 +296,12 @@ const replaceSelection = (
         ? end
         : { line: last.table.to, column: lineText(note, last.table.to).length };
   if (cleared === undefined) return { rows, replace: { from, to, text } };
-  const written = writeInCell(note, cleared, start, rows, asCellText(text));
-  // Two tables one right after the other have nothing between them to delete.
-  if (comparePositions(from, to) > 0) return written;
   // What is left of the line after must not become a row.
   const left = clearedAfter === undefined ? lineText(note, to.line).slice(to.column) : "";
-  return { ...written, replace: { from, to, text: TABLE_ROW.test(left) ? "\n" : "" } };
+  return {
+    ...writeInCell(note, cleared, start, rows, asCellText(text)),
+    replace: { from, to, text: TABLE_ROW.test(left) ? "\n" : "" },
+  };
 };
 
 /** Enter: to the same column of the next row, or out of the table from its last. */
@@ -286,7 +365,7 @@ const deleteOne = (
   const to = stepInCell(lineText(note, line), cell, position.column, direction);
   if (to === undefined || cell.beyond !== undefined) return moveTo(position);
   const range = { from: Math.min(to, position.column), to: Math.max(to, position.column) };
-  const { text, column } = withCellText(lineText(note, line), cell, range, "");
+  const { text, column } = editedRow(lineText(note, line), place, range, "");
   return { rows: new Map([[line, text]]), caret: { line, column } };
 };
 

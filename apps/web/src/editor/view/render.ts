@@ -684,6 +684,7 @@ export const renderChange = (
     panic(`the editor draws ${old.length} lines; an edit replaced ${from}+${removed}`);
   }
   const drawn: number[] = [];
+  const replacedBy = new Map<Element, HTMLElement>();
   const lines = note.lines.map((_, index) => {
     const kept =
       index < from ? old[index] : index >= from + inserted ? old[index - shift] : undefined;
@@ -697,13 +698,10 @@ export const renderChange = (
     return line;
   });
   if (drawn.length > 0 || shift !== 0 || !sameSources(root, tables)) {
-    placeLines(root, lines, note, tables);
+    placeLines(root, lines, note, tables, wholeNote(note), replacedBy);
   }
   return drawn;
 };
-
-/** The line element each one was drawn in place of, whose table it stays in: with its scrolling, and its button's focus. */
-const replacedBy = new WeakMap<Element, HTMLElement>();
 
 /** Whether as many tables are drawn as source as `tables` has. */
 const sameSources = (root: HTMLElement, { sources }: TableView): boolean =>
@@ -714,7 +712,9 @@ const sameSources = (root: HTMLElement, { sources }: TableView): boolean =>
  * code block's lines, from its opening to its closing line, inside one block
  * element, each callout's inside one callout element, each table's inside
  * one table element, and every other line directly in `root`. Elements already in place are not moved, so the
- * browser lays out again only what changed.
+ * browser lays out again only what changed. `replacedBy` has the line element
+ * each new one was drawn in place of, whose table it stays in: with its
+ * scrolling, and its button's focus.
  */
 const placeLines = (
   root: HTMLElement,
@@ -722,6 +722,7 @@ const placeLines = (
   note: NoteText,
   tables: TableView,
   range = wholeNote(note),
+  replacedBy: ReadonlyMap<Element, HTMLElement> = new Map(),
 ): void => {
   const { blocks } = noteContextOf(note);
   const reused = new Set<Element>();
@@ -862,37 +863,50 @@ const createTable = (): HTMLElement => {
   return table;
 };
 
+/** What the button of each table's element says, by which it is known what `showTableAs` made of it. */
+const labelOf = new WeakMap<HTMLElement, string>();
+
 /** Has the element of a table draw it as one, or as its source, its button saying the other. */
 const showTableAs = (table: HTMLElement, isSource: boolean): void => {
+  const label = t(isSource ? editorMessages.showTable : editorMessages.showTableSource);
+  if (labelOf.get(table) === label) return;
+  labelOf.set(table, label);
   const grid = table.querySelector(`.${TABLE_GRID_CLASS}`);
   const role = isSource ? null : "table";
-  if (grid !== null && grid.role !== role) grid.role = role;
-  const label = t(isSource ? editorMessages.showTable : editorMessages.showTableSource);
+  if (grid !== null) grid.role = role;
   const toggle = table.querySelector(`.${TABLE_TOGGLE_CLASS}`);
-  if (toggle !== null && toggle.textContent !== label) toggle.textContent = label;
-  if (table.hasAttribute(TABLE_SOURCE_ATTRIBUTE) !== isSource) {
-    table.toggleAttribute(TABLE_SOURCE_ATTRIBUTE, isSource);
-  }
+  if (toggle !== null) toggle.textContent = label;
+  table.toggleAttribute(TABLE_SOURCE_ATTRIBUTE, isSource);
 };
 
 /** Marks the table the selection's focus is in, and the cell, if it is in one. */
-export const showCurrentCell = (root: HTMLElement, { focus }: Selection): void => {
-  const line = lineElementsOf(root)[focus.line];
-  const table = line?.closest(`.${TABLE_CLASS}`);
+export const showCurrentCell = (
+  root: HTMLElement,
+  { shown, sources }: TableView,
+  { focus }: Selection,
+): void => {
+  const isIn = ({ from, to }: Table): boolean => from <= focus.line && focus.line <= to;
   const current = new Set<Element>();
-  if (table != null) {
-    current.add(table);
+  // Most keys are typed outside tables, where there is nothing to look for in the note's elements.
+  if (shown.some(isIn) || sources.some(isIn)) {
     const { node } = domFromPosition(root, focus);
-    const cell = (node instanceof Element ? node : node.parentElement)?.closest(`.${CELL_CLASS}`);
-    if (cell != null) current.add(cell);
+    const element = node instanceof Element ? node : node.parentElement;
+    for (const className of [TABLE_CLASS, CELL_CLASS]) {
+      const around = element?.closest(`.${className}`);
+      if (around != null) current.add(around);
+    }
   }
-  for (const element of root.querySelectorAll(`[${CURRENT_ATTRIBUTE}]`)) {
+  for (const element of currentOf.get(root) ?? []) {
     if (!current.has(element)) element.removeAttribute(CURRENT_ATTRIBUTE);
   }
   for (const element of current) {
     if (!element.hasAttribute(CURRENT_ATTRIBUTE)) element.setAttribute(CURRENT_ATTRIBUTE, "");
   }
+  currentOf.set(root, current);
 };
+
+/** The table and the cell `showCurrentCell` last marked in each editor. */
+const currentOf = new WeakMap<HTMLElement, ReadonlySet<Element>>();
 
 /** The first line of the table whose button `target` is; undefined when it is none. */
 export const tableToggledAt = (

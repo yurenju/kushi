@@ -63,6 +63,18 @@ describe("typing in a cell", () => {
     expect(after(withRow("| `a|b`‸ | 二 |"), backspace)).toBe(withRow("| `a\\|b‸ | 二 |"));
   });
 
+  test("a ` or a [ that could pair up with one in another cell changes no other cell", () => {
+    expect(after(withRow("| `c`‸ | `x|y` |"), backspace)).toBe(withRow("| `c‸ | `x\\|y` |"));
+    expect(after(withRow("| `c`‸ | `x|y` |"), backspace, type("`"))).toBe(
+      withRow("| `c`‸ | `x\\|y` |"),
+    );
+    expect(after(withRow("| ‸ | `x|y` |"), type("`"), type("c"), type("`"))).toBe(
+      withRow("| `c`‸ | `x\\|y` |"),
+    );
+    expect(after(withRow("|`c`‸|`x`|"), backspace, type("`"))).toBe(withRow("| `c`‸ | `x` |"));
+    expect(after(withRow("| `x|y` |+1‸"), type("`"))).toBe(withRow("| `x|y` | `‸ |"));
+  });
+
   test("a space after the text is kept, and more can follow", () => {
     expect(after(withRow("| 一‸ | 二 |"), type(" "), type("x"))).toBe(withRow("| 一 x‸ | 二 |"));
   });
@@ -199,6 +211,11 @@ describe("deleting a selection", () => {
     expect(after(lines("| «a | b |", "|---|---|", "| 一 | 二‸ |"), backspace)).toBe(
       lines("| ‸ |  |", "|---|---|", "|  |  |"),
     );
+  });
+
+  test("clearing the ` of code leaves the other cells as they were", () => {
+    const three = (row: string) => lines("| a | b | c |", "|---|---|---|", row);
+    expect(after(three("| `一«` | 二‸ | `x|y` |"), cut)).toBe(three("| `一‸ |  | `x\\|y` |"));
   });
 
   test("typing over it writes in its first cell", () => {

@@ -10,6 +10,7 @@ import {
   compose,
   KEY,
   LONG_NOTE,
+  MOTION_KEY,
   mountPlain,
   mountWithImagesFor,
   PARAGRAPH,
@@ -221,6 +222,30 @@ describe.runIf(inChromium)("in the worst cases, one key's work stays under the l
   test("in a quote three levels deep", async () => {
     const { nesting } = WORST_CASES;
     expect(await workInLongNote(typing(nesting, nesting.quoteCaret))).toBeLessThan(LIMIT_MS);
+  });
+
+  test("going down from a long paragraph into a table, and through a long cell", async () => {
+    const long = "長文字".repeat(500);
+    const view = mountForTest(
+      `${"一段文字。\n".repeat(2000)}${long}\n| a |\n|---|\n| ${long} |\n| b |`,
+    );
+    const line = 2000;
+    for (const place of [
+      { line, column: long.length },
+      { line: line + 3, column: long.length + 2 },
+    ]) {
+      await placeCaret(view, place.line, place.column);
+      const work = await workPerInput(
+        view,
+        MOTION_KEY,
+        async () => {
+          await userEvent.keyboard("{ArrowDown}");
+          expect(view.state().selection.focus.line).toBeGreaterThan(place.line);
+        },
+        () => placeCaret(view, place.line, place.column),
+      );
+      expect(work).toBeLessThan(LIMIT_MS);
+    }
   });
 
   test("in a cell in the middle of a hundred-row table", async () => {

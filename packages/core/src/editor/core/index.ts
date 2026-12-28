@@ -83,11 +83,11 @@ export {
   cellAt,
   cellEnd,
   cellStart,
+  cellStops,
   nextRow,
   outsideTable,
   placeInTables,
   sameCell,
-  stepInCell,
   tableOn,
 } from "./table-cells.ts";
 export { selectInTables, stepInTables, withinCell } from "./table-cells.ts";

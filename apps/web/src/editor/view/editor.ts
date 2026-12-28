@@ -546,7 +546,7 @@ export const mountEditor = (
     // Whatever put the caret into folded content, it has to be seen there.
     setFolds(unfoldFor(folds, state.selection));
     showLineMarks(element, state.note, state.selection);
-    showCurrentCell(element, state.selection);
+    showCurrentCell(element, tables, state.selection);
     if (pressing) return;
     showCalloutSource(element, state.note, state.selection, quietTitle());
     showInlineSource(element, state.selection);
@@ -1073,10 +1073,17 @@ export const mountEditor = (
     const { selection } = syncedState();
     const from = extend ? selection.focus : leftFrom(move, selection);
     const hides = (line: number) => foldedCalloutAround(folds, line)?.from;
-    const to = tableKeys.move({ note: state.note, tables: tables.shown, from, move, hides });
+    const to = tableKeys.move({
+      note: state.note,
+      tables: tables.shown,
+      from,
+      selection,
+      move,
+      hides,
+    });
     if (to === undefined) return false;
     select({ anchor: extend ? selection.anchor : to, focus: to });
-    tableKeys.moved(state.selection.focus);
+    tableKeys.moved(state.selection);
     caret.revealFocus();
     return true;
   };

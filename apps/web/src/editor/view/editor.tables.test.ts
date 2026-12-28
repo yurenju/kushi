@@ -69,6 +69,8 @@ const toggleOf = (view: EditorView, index = 0): HTMLElement =>
 
 const middle = (box: DOMRect) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 
+const withBody = (row: string) => lines("| a | b |", "|---|---|", row);
+
 const TABLE = lines("| 名稱 | 價格 |", "|:--|--:|", "| 甲地 | 100 |", "| 乙地 | 2000 |");
 
 describe("a table in a note", () => {
@@ -93,7 +95,7 @@ describe("a table in a note", () => {
     expect(getComputedStyle(cellAt(view, 1, 0)).fontWeight).toBe("700");
     expect(getComputedStyle(cellAt(view, 3, 0)).fontWeight).not.toBe("700");
     expect(getComputedStyle(cellAt(view, 3, 1)).textAlign).toMatch(/end|right/);
-    expect(getComputedStyle(cellAt(view, 3, 1)).fontVariantNumeric).toBe("tabular-nums");
+    expect(getComputedStyle(cellAt(view, 3, 0)).fontVariantNumeric).toBe("tabular-nums");
   });
 
   test("shows every cell of a row that has too few or too many", () => {
@@ -198,6 +200,32 @@ describe("a wide table", () => {
     expect(caret.hidden).toBe(false);
     scroller.scrollLeft = 400;
     await expect.poll(() => caret.hidden).toBe(true);
+  });
+});
+
+describe.runIf(inChromium)("a table's elements", () => {
+  test("a wide one is all on the paper when printed", async () => {
+    const wide = (cell: string) => `|${` ${cell} |`.repeat(12)}`;
+    const view = mount(lines("‸前", wide("很寬的一格文字"), wide("---"), wide("很寬的一格")), 500);
+    const scroller = view.element.querySelector(".kushi-table-scroll") ?? panic("no scroller");
+    expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
+    await cdp().send("Emulation.setEmulatedMedia", { media: "print" });
+    onTestFinished(async () => {
+      await cdp().send("Emulation.setEmulatedMedia", { media: "" });
+    });
+    expect(scroller.scrollWidth).toBe(scroller.clientWidth);
+  });
+
+  test("the ones a line had before are let go of as it is typed in", async () => {
+    const nodes = async () => {
+      await cdp().send("HeapProfiler.collectGarbage");
+      return (await cdp().send("Memory.getDOMCounters")).nodes;
+    };
+    const view = mount(withBody("| 一‸ | 二 |"));
+    await press(view, "x");
+    const before = await nodes();
+    await press(view, "x".repeat(60));
+    expect((await nodes()) - before).toBeLessThan(200);
   });
 });
 
@@ -365,6 +393,12 @@ describe("the arrow keys in a table", () => {
     expect((await walk(view, signal, "{ArrowUp}", 2)).at(-1)).toContain("‸");
     expect(view.state().selection.focus.line).toBe(1);
     expect(view.state().selection.focus.column).toBeGreaterThan(5);
+  });
+
+  test("a column is kept to no longer once another key moved the caret", async () => {
+    const view = mount(lines("| a |", "|---|", "| 一二三四五六‸ |", "| 七 |", "| 八九十百千萬 |"));
+    await press(view, "{ArrowDown}{ArrowLeft}{ArrowRight}{ArrowDown}");
+    expect(shown(view.state()).split("\n")[4]).toBe("| 八‸九十百千萬 |");
   });
 
   test("from outside, the nearest column is entered", async () => {

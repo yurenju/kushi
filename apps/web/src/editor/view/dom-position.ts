@@ -507,14 +507,29 @@ export const onSameRow = (root: HTMLElement, a: Position, b: Position): boolean 
  * as `characterBox` has it. With `cell`, the box of the cell it is in.
  */
 export const caretBox = (root: HTMLElement, position: Position, of?: "cell"): DOMRect => {
-  const { node, offset } = domFromPosition(root, position);
-  const parent = node instanceof Element ? node : node.parentElement;
   if (of === "cell") {
+    const { node } = domFromPosition(root, position);
+    const parent = node instanceof Element ? node : node.parentElement;
     const cell = parent?.closest(`.${CELL_CLASS}`) ?? panic("no cell is at the position");
     return cell.getBoundingClientRect();
   }
+  return caretBoxAmong(drawnTextsAt(root, position), root, position);
+};
+
+/** `caretBox` for each of `positions`, all on one line and, in a table's row, in one cell. */
+export const caretBoxes = (root: HTMLElement, positions: readonly Position[]): DOMRect[] => {
+  const [first] = positions;
+  if (first === undefined) return [];
+  const texts = drawnTextsAt(root, first);
+  return positions.map((position) => caretBoxAmong(texts, root, position));
+};
+
+const caretBoxAmong = (
+  texts: readonly DrawnText[],
+  root: HTMLElement,
+  position: Position,
+): DOMRect => {
   const { column } = position;
-  const texts = drawnTextsAt(root, position);
   const after = texts.find((text) => text.to > column && (text.shown || text.whole === "break"));
   const before = texts.findLast(
     (text) => text.from < column && (text.shown || text.whole !== undefined),
@@ -535,6 +550,8 @@ export const caretBox = (root: HTMLElement, position: Position, of?: "cell"): DO
     return new DOMRect(right, top, 0, height);
   }
   // Nothing but a line break: its own box, or the line's.
+  const { node, offset } = domFromPosition(root, position);
+  const parent = node instanceof Element ? node : node.parentElement;
   const next = node instanceof Element ? node.childNodes[offset] : undefined;
   const lineBreak =
     next instanceof Element ? (next.matches("br") ? next : next.querySelector("br")) : null;

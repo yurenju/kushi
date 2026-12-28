@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { panic } from "../../lib/result/index.ts";
 import { describeTableRow, parseNoteText, tableAt, tablesOf } from "./index.ts";
 
 /** The lines each table of a note of `lines` covers. */
@@ -92,6 +93,21 @@ describe("the cells of a row", () => {
   test("an escaped |, one in code and one in a link's source are in a cell", () => {
     expect(cellsIn("| 一 \\| 二 | `a|b` |")).toEqual(["一 \\| 二", "`a|b`"]);
     expect(cellsIn("| [一](a|b.md) | 二 |")).toEqual(["[一](a|b.md)", "二"]);
+  });
+
+  test("a | in code or a link's source is in its cell in a row with fewer cells too", () => {
+    expect(cellsIn("| `a|b` |")).toEqual(["`a|b`", "+"]);
+    expect(cellsIn("| [[筆記|別名]] |")).toEqual(["[[筆記|別名]]", "+"]);
+    expect(tables("| `a|b` |", "|---|---|")).toEqual([]);
+  });
+
+  test("a bare URL's address is without the \\ of its \\|", () => {
+    const row = "| https://example.com/?q=a\\|b | 二 |";
+    const note = parseNoteText(["| a | b |", "|---|---|", row].join("\n"));
+    const table = tableAt(note, 2) ?? panic("no table");
+    const { link } =
+      describeTableRow(note, table, 2).spans.find((span) => span.link !== undefined) ?? {};
+    expect(link).toMatchObject({ url: "https://example.com/?q=a|b" });
   });
 
   test("a ` typed in one cell does not take in the next", () => {

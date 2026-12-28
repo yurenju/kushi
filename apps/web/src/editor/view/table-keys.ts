@@ -2,7 +2,7 @@ import {
   cellAt,
   cellEnd,
   cellStart,
-  comparePositions,
+  cellStops,
   hangingTextEnd,
   lineCount,
   lineText,
@@ -12,11 +12,11 @@ import {
   type Position,
   type RowCell,
   rowCells,
-  stepInCell,
+  type Selection,
   type Table,
   tableOn,
 } from "@kushi/core/editor/core/index.ts";
-import { caretBox, graphemeStops } from "./dom-position.ts";
+import { caretBox, caretBoxes, graphemeStops } from "./dom-position.ts";
 import type { RowMove } from "./input.ts";
 
 /** A place the caret can be at, and where it is drawn there. */
@@ -31,6 +31,8 @@ export type RowMoveFrom = {
   /** The tables drawn as tables. */
   readonly tables: readonly Table[];
   readonly from: Position;
+  /** The selection it is made with, the same object as long as nothing else has moved it. */
+  readonly selection: Selection;
   readonly move: RowMove;
   /** The title of the folded callout that hides line `line`, if one does. */
   readonly hides: (line: number) => number | undefined;
@@ -44,8 +46,8 @@ export type TableKeys = {
    * is the browser's.
    */
   readonly move: (from: RowMoveFrom) => Position | undefined;
-  /** Says that the caret went to `position` by the last `move`: another from there keeps its column. */
-  readonly moved: (position: Position) => void;
+  /** Says that the last `move` made `selection`: another with it keeps its column. */
+  readonly moved: (selection: Selection) => void;
 };
 
 /** `stops`, in order, by the visual row each is on. */
@@ -83,32 +85,34 @@ const nearestTo = (row: VisualRow | undefined, x: number): Position | undefined 
  * moves are made from where the text is drawn.
  */
 export const createTableKeys = (root: HTMLElement): TableKeys => {
-  /** The column a run of ↑ and ↓ keeps to, and where it has come. */
-  let run: { readonly x: number; readonly at: Position | undefined } | undefined;
+  /** The column a run of ↑ and ↓ keeps to, and the selection its last move made. */
+  let run: { readonly x: number; readonly made: Selection | undefined } | undefined;
 
-  const stopAt = (position: Position): Stop => {
-    const { left, top, height } = caretBox(root, position);
-    return { position, x: left, middle: top + height / 2 };
-  };
+  /** The stops at `positions`, all on one line and in one cell. */
+  const stopsAt = (positions: readonly Position[]): Stop[] =>
+    caretBoxes(root, positions).flatMap(({ left, top, height }, index) => {
+      const position = positions[index];
+      return position === undefined ? [] : [{ position, x: left, middle: top + height / 2 }];
+    });
 
-  const rowsOfCell = (note: NoteText, line: number, cell: RowCell): VisualRow[] => {
-    const stops = [stopAt(cellStart(line, cell))];
-    const text = lineText(note, line);
-    let column: number | undefined = cell.content.from;
-    while (column !== undefined) {
-      column = stepInCell(text, cell, column, "forward");
-      if (column !== undefined) stops.push(stopAt({ line, column }));
-    }
-    return visualRows(stops);
-  };
+  const rowsOfCell = (note: NoteText, line: number, cell: RowCell): VisualRow[] =>
+    visualRows(
+      stopsAt(
+        cell.beyond === undefined
+          ? cellStops(lineText(note, line), cell).map((column) => ({ line, column }))
+          : [cellStart(line, cell)],
+      ),
+    );
 
   /** The visual rows of a line that is no row of a table, of the text that does not hang. */
   const rowsOfLine = (note: NoteText, line: number): VisualRow[] => {
     const start = hangingTextEnd(note, line);
     return visualRows(
-      graphemeStops(root, line)
-        .filter((column) => column >= start)
-        .map((column) => stopAt({ line, column })),
+      stopsAt(
+        graphemeStops(root, line)
+          .filter((column) => column >= start)
+          .map((column) => ({ line, column })),
+      ),
     );
   };
 
@@ -151,12 +155,13 @@ export const createTableKeys = (root: HTMLElement): TableKeys => {
 
   return {
     move: (move) => {
-      const { note, tables, from } = move;
+      const { note, tables, from, selection } = move;
       const place = cellAt(note, tables, from);
       const beside = place === undefined ? tableBeside(move, from.line) : undefined;
       if (place === undefined && beside === undefined) return undefined;
-      const goesOn = run?.at !== undefined && comparePositions(run.at, from) === 0;
-      const here = stopAt(from);
+      const goesOn = run !== undefined && run.made === selection;
+      const [here] = stopsAt([from]);
+      if (here === undefined) return undefined;
       const x = goesOn && run !== undefined ? run.x : here.x;
       const step = move.move === "up" ? -1 : 1;
       const rows =
@@ -170,10 +175,10 @@ export const createTableKeys = (root: HTMLElement): TableKeys => {
       if (place === undefined) {
         // On another visual row of the line, the browser's own move stays on it.
         if (next !== undefined || beside === undefined) return undefined;
-        run = { x, at: undefined };
+        run = { x, made: undefined };
         return intoRow(move, beside, x);
       }
-      run = { x, at: undefined };
+      run = { x, made: undefined };
       if (next !== undefined) return nearestTo(next, x);
       const line = nextRow(place.table, place.line, step === 1 ? "forward" : "backward");
       if (line === undefined) return outOf(move, place.table, x);
@@ -182,8 +187,8 @@ export const createTableKeys = (root: HTMLElement): TableKeys => {
       if (cell === undefined) return undefined;
       return nearestTo(rowsOfCell(note, line, cell).at(step === 1 ? 0 : -1), x);
     },
-    moved: (position) => {
-      if (run !== undefined) run = { ...run, at: position };
+    moved: (selection) => {
+      if (run !== undefined) run = { ...run, made: selection };
     },
   };
 };

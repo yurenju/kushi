@@ -8,6 +8,7 @@ import {
   noTableSources,
   tableAt,
   tableSourcesAfter,
+  tablesOf,
   tablesShown,
   toggleTableSource,
 } from "./index.ts";
@@ -57,10 +58,42 @@ describe("switching a table to its source", () => {
   });
 });
 
+describe("a change over several tables", () => {
+  const table = (name: string) => `| ${name} |\n|---|\n| 1 |`;
+  /** The header of each table shown as source once `before`, with its second table switched, becomes `after`. */
+  const sourcesAfter = (before: string, after: string) => {
+    const { note } = createState(before);
+    const second = tablesOf(note)[1] ?? panic("no second table");
+    const next = createState(after).note;
+    const sources = tableSourcesAfter(toggleTableSource(noTableSources(note), second), next, {
+      from: 0,
+      removed: note.lines.length,
+      inserted: next.lines.length,
+    });
+    const shown = tablesShown(sources, caret(99, 0));
+    return tablesOf(next)
+      .filter((each) => !shown.includes(each))
+      .map((each) => next.lines[each.from]?.text);
+  };
+  const three = [table("a"), table("b"), table("c")].join("\n\n");
+
+  test("leaves the source of the same one shown", () => {
+    expect(sourcesAfter(`前\n${three}`, `後\n${three}`)).toEqual(["| b |"]);
+    expect(sourcesAfter(three, three.replace("| b |", "| 改 |"))).toEqual(["| 改 |"]);
+  });
+
+  test("goes by the header where there are more or fewer tables", () => {
+    expect(sourcesAfter(three, `${table("新")}\n\n${three}`)).toEqual(["| b |"]);
+    expect(sourcesAfter(three, [table("a"), table("c")].join("\n\n"))).toEqual([]);
+  });
+});
+
 describe("a delimiter row with the caret on it", () => {
   test("leaves its table as source", () => {
     const sources = noTableSources(createState(NOTE).note);
     expect(tablesShown(sources, caret(1, 3)).map(({ from }) => from)).toEqual([4]);
     expect(tablesShown(sources, caret(0, 0))).toHaveLength(2);
+    const all = { anchor: { line: 0, column: 0 }, focus: { line: 5, column: 5 } };
+    expect(tablesShown(sources, all)).toHaveLength(2);
   });
 });

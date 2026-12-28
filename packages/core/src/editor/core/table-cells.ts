@@ -86,21 +86,28 @@ const wholesIn = (text: string, content: TextRange): TextRange[] =>
             : [],
       );
 
+/** The columns the caret stops at in `cell`, from its start to its end. */
+export const cellStops = (text: string, { content: { from, to } }: RowCell): number[] => {
+  const wholes = wholesIn(text, { from, to });
+  const stops = boundaries(text.slice(from, to)).map((at) => at + from);
+  if (wholes.length === 0) return stops;
+  const edges = wholes.flatMap((whole) => [whole.from, whole.to]);
+  return [...new Set([...stops, ...edges])]
+    .filter((at) => !wholes.some((whole) => whole.from < at && at < whole.to))
+    .toSorted((a, b) => a - b);
+};
+
 /** The next place the caret stops at in `cell`, or undefined at its edge. */
 export const stepInCell = (
   text: string,
-  { content }: RowCell,
+  cell: RowCell,
   column: number,
   direction: "backward" | "forward",
 ): number | undefined => {
-  const forward = direction === "forward";
-  if (forward ? column >= content.to : column <= content.from) return undefined;
-  const whole = wholesIn(text, content).find(({ from, to }) =>
-    forward ? from <= column && column < to : from < column && column <= to,
-  );
-  if (whole !== undefined) return forward ? whole.to : whole.from;
-  const stops = boundaries(text.slice(content.from, content.to)).map((at) => at + content.from);
-  return forward ? stops.find((at) => at > column) : stops.findLast((at) => at < column);
+  const stops = cellStops(text, cell);
+  return direction === "forward"
+    ? stops.find((at) => at > column)
+    : stops.findLast((at) => at < column);
 };
 
 /** The place in the table nearest to `position`, `isCaret` as for `cellAt`; outside the tables, the same place. */

@@ -809,6 +809,7 @@
   border-block-end: 1px solid var(--line);
   vertical-align: top;
   overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 
   &:first-child {
     padding-inline-start: var(--space-1);
@@ -839,7 +840,6 @@
   }
 
   &[data-align="right"] {
-    font-variant-numeric: tabular-nums;
     text-align: end;
   }
 }
@@ -881,12 +881,13 @@
   inset-inline-end: 0;
   z-index: 2;
   padding: 0 var(--space-2);
-  border: none;
+  /* Seen with high contrast colours, which have no backgrounds. */
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
   background: var(--paper-raised);
   color: var(--ink-muted);
   font: var(--ui-section);
-  line-height: 20px;
+  line-height: 18px;
   cursor: pointer;
   user-select: none;
   opacity: 0;
@@ -916,6 +917,16 @@
 @media print {
   .kushi-table-toggle {
     display: none;
+  }
+
+  /* Paper does not scroll: the columns go as narrow as it takes to show them all. */
+  .kushi-cell::before {
+    display: none;
+  }
+
+  .kushi-table[data-source] .kushi-line {
+    inline-size: auto;
+    white-space: pre-wrap;
   }
 }
 

@@ -15,9 +15,25 @@ import {
 
 const ending = fc.constantFrom("\n", "\r\n");
 const cellText = fc
-  .array(fc.constantFrom("一", "a", " ", "**", "<br>", "\\|", "1.5", "[x](y.md)", "👩‍👩‍👧"), {
-    maxLength: 4,
-  })
+  .array(
+    fc.constantFrom(
+      "一",
+      "a",
+      " ",
+      "**",
+      "<br>",
+      "\\|",
+      "1.5",
+      "[x](y.md)",
+      "`",
+      "[[",
+      "`a|b`",
+      "👩‍👩‍👧",
+    ),
+    {
+      maxLength: 4,
+    },
+  )
   .map((pieces) => pieces.join(""));
 
 const row = fc
@@ -76,10 +92,10 @@ const intent: fc.Arbitrary<EditIntent> = fc.oneof(
   ),
 );
 
-/** What each cell of a row holds. */
+/** What each cell of a row holds, a `|` in it the same escaped or not. */
 const cellsOn = (note: Parameters<typeof rowCells>[0], table: Table, line: number) =>
   rowCells(note, table, line).map(({ content }) =>
-    note.lines[line]?.text.slice(content.from, content.to),
+    note.lines[line]?.text.slice(content.from, content.to).replaceAll("\\|", "|"),
   );
 
 describe("any edit in a table", () => {
@@ -90,6 +106,11 @@ describe("any edit in a table", () => {
         const { anchor, focus } = selection;
         const table = tableAt(note, focus.line);
         fc.pre(table !== undefined && anchor.line === focus.line);
+        // In a row with more cells than the header, a lone ` can still take in the next cell.
+        fc.pre(
+          table !== undefined &&
+            rowCells(note, table, focus.line).length === table.alignments.length,
+        );
         const next = applyEditIntent(state, cmd, tablesOf(note)).state;
         const now = tableAt(next.note, focus.line);
         expect(now).toEqual(table);
@@ -132,8 +153,8 @@ describe("any edit in a table", () => {
         expect(change.inserted - change.removed).toBe(now.length - old.length);
         const tables = tablesOf(next.note);
         const placed = selectInTables(next.note, tables, next.selection);
-        // Text typed or deleted before the rest of a `<br>` or a `\|` can leave the caret inside it.
-        const moves = !["InsertText", "Paste"].includes(cmd._tag) && !cmd._tag.startsWith("Delete");
+        // An edit can leave the caret inside a `<br>` or before a row's |; the editor then places it.
+        const moves = change.removed === 0 && change.inserted === 0;
         expect(moves ? next.selection : placed).toEqual(placed);
       }),
     );

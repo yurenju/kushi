@@ -64,19 +64,29 @@ const cellsBetween = (text: string, bars: readonly TextRange[]): Cell[] =>
     return [{ from: bar.from, to, content: { from, to: end } }];
   });
 
+/** Whether `bar` has a space on both sides, or an end of `text`, as those written between cells do. */
+const isSpaced = (text: string, { from, to }: TextRange): boolean =>
+  BLANK.test(text.charAt(from - 1)) && BLANK.test(text.charAt(to));
+
 /**
  * The cells the row `text` has, in a table of `columns` columns. A `|` in a
  * code span or a link's source does not end a cell, unless that leaves the
- * row short: a `` ` `` or a `[` typed in one cell can pair up with one in
- * another, which is no reason to join them.
+ * row short and the `|` has spaces around it: a `` ` `` or a `[` in one cell
+ * can pair up with one in another, which is no reason to join them. An edit
+ * writes a row so that this holds (see `keepingCells` in table-editing.ts).
  */
 export const cellsOf = (text: string, columns: number): readonly Cell[] => {
   const every = unescapedBars(text);
   // Only what `parseInline` finds can hold a `|`, and most rows have none.
   if (!/[`[]/.test(text)) return cellsBetween(text, every);
-  const cells = cellsBetween(text, separatorBars(text));
-  if (cells.length >= columns) return cells;
-  const split = cellsBetween(text, every);
+  const separators = separatorBars(text);
+  const cells = cellsBetween(text, separators);
+  if (cells.length >= columns || separators.length === every.length) return cells;
+  const between = new Set(separators.map(({ from }) => from));
+  const split = cellsBetween(
+    text,
+    every.filter((bar) => between.has(bar.from) || isSpaced(text, bar)),
+  );
   return split.length <= columns ? split : cells;
 };
 
@@ -176,11 +186,19 @@ const cutInCell = (text: string, span: Span): Span[] => {
   return spans;
 };
 
+/** `span` with the address of its link as it is outside a table: a bare URL is parsed with the `\` of each `\|`. */
+const withoutEscapes = (span: Span): Span =>
+  span.link?.kind === "external" && span.link.url.includes("\\|")
+    ? { ...span, link: { ...span.link, url: span.link.url.replaceAll("\\|", "|") } }
+    : span;
+
 /** The spans of a cell's text, `content` of the row `text`. */
 export const cellSpans = (text: string, { from, to }: TextRange): Span[] => {
   const found: FileEmbeds = [];
   if (from === to) return [];
-  return inlineSpans(text, from, to, found, true).flatMap((span) => cutInCell(text, span));
+  return inlineSpans(text, from, to, found, true).flatMap((span) =>
+    cutInCell(text, withoutEscapes(span)),
+  );
 };
 
 /**

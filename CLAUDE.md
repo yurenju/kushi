@@ -15,7 +15,7 @@ Start with `docs/overview.md` (goal, principles, roadmap, M1 scope), then `GLOSS
 
 `pnpm check` is the one check command: type check, format check, lint, all tests (Node and browser). Its error messages say how to fix each problem; follow them.
 
-Run the full `pnpm check` once per PR, before the first push; CI runs it on every push after that, plus Firefox, in about four minutes. If that one run fails, fix it and rerun only the tests that failed. For every later push (the next ticket, review fixes, a merge of `main`), run `pnpm check:fast` and the browser tests your change affects (`pnpm exec vitest run --project browser <files>`), push, and go on working while CI runs. The PR is done only when CI is green on its latest commit: read the result yourself, and fix a red run before you push anything else. A PR that conflicts with `main` gets no CI run, so resolve conflicts first.
+Run the full `pnpm check` once per PR, before the first push; CI runs it on every push after that, plus Firefox, in about four minutes. If that one run fails, fix it and rerun only the tests that failed. For every later push (the next ticket, review fixes, a merge of `main`), run `pnpm check:fast` and the browser tests your change affects (`pnpm exec vitest run --project browser <files>`), push, and go on working while CI runs. The PR is done only when CI is green on its latest commit: read the result yourself, and fix a red run before you push anything else. A PR that conflicts with `main` gets no CI run, so resolve conflicts first (in a stack, rebase it; never merge `main` into it).
 
 `pnpm check` runs Chromium only, so before every push, the first one included, also run the browser test files you added or changed in Firefox: `KUSHI_TEST_BROWSER=firefox pnpm exec vitest run --project browser <files>`. After merging `main`, that includes tests it brought in for code you changed. The whole suite in Firefox stays with CI.
 
@@ -34,8 +34,8 @@ First-time setup: `pnpm install`, then `pnpm exec playwright install chromium fi
 - The repo is a pnpm workspace: `packages/core` (`@kushi/core`: `lib`, `core`, `editor/core`, `sync`; no DOM), `apps/web` (the app: `lib`, `editor/view`, `adapters`, `app`, static files, Vite config), `apps/server`. A package imports only what its `package.json` lists; the server never depends on React or `editor/view`. See `docs/agents/coding-standards.md` (套件).
 - Each package's `src/` is layered and imports only point down: `lib` → `core` → `editor/core` → `sync` → `editor/view` → `adapters` → `app`.
 - Before you implement an issue or a spec (the `build-ticket` and `build-spec` skills, or a plain request), claim it: assign it to yourself before you explore or write anything, and stop if someone else already has it. Another agent picks up issues on its own. See `docs/agents/issue-tracker.md` (Claiming an issue before implementing it).
-- A standalone issue is one branch and one PR; a spec is one PR for the whole spec (next bullet). Keep PRs small; when one grows, say why in its description. The owner merges PRs.
-- A feature bigger than one small PR becomes a spec: one issue for the whole feature, its pieces as sub-issue tickets. The tickets land on one integration branch, and that branch is the spec's one PR. The owner settles the scope with the `clarify-scope` skill, then `write-issue` writes them; when a discussion ends in such a feature, propose a spec instead of a single issue.
+- A standalone issue is one branch and one PR; a spec is one PR, or a stack of them when it is large (next bullet). Keep PRs small; when one grows, say why in its description. The owner merges PRs.
+- A feature bigger than one small PR becomes a spec: one issue for the whole feature, its pieces as sub-issue tickets. Up to about 4,000 added lines (tests included), the tickets land on one integration branch, and that branch is the spec's one PR. Above that, each ticket is a PR of its own, stacked on the one below, and each must be worth merging alone. The spec says which (交付方式); see `docs/agents/build-spec.md`. The owner settles the scope with the `clarify-scope` skill, then `write-issue` writes them; when a discussion ends in such a feature, propose a spec instead of a single issue.
 
 ## Which doc to read when
 
@@ -62,7 +62,7 @@ The development workflow uses these skills, from the owner's claude.ai account:
 - `write-issue`: record a problem as `needs-triage` without asking questions, or write what was settled as one `ready-for-agent` issue, or a spec with tickets.
 - `find-cause`: find why something is broken, flaky, or slow, before fixing it; works without an issue. The fix goes through `build-ticket`.
 - `build-ticket`: implement one issue, as one PR.
-- `build-spec`: implement a whole spec, as one PR.
+- `build-spec`: implement a whole spec, as one PR, or as stacked PRs when it is large.
 
 ### Issue tracker
 

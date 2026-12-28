@@ -102,6 +102,32 @@ describe("a table in a text card", () => {
     clock.advance(3000);
     await expect.poll(() => textIn(file(), "甲")).toBe(TABLE.replace("90", "900"));
   });
+
+  test("the first column of a wide one is of the card's colour, written in or not", async () => {
+    const row = (cell: string) => `|${` ${cell} |`.repeat(8)}`;
+    const wide = [row("很寬的一欄"), row("---"), row("很寬的一格")].join("\n");
+    const cards = [node("甲", wide), node("乙", wide, 400).replace("}", ',"color":"1"}')];
+    await open(boardOf(...cards));
+    const firstCells = () => Array.from(document.querySelectorAll("[role=cell]:first-child"));
+    await expect.poll(() => firstCells().length).toBe(2);
+    const coloursOf = (cell: Element) => {
+      const around = cell.closest(".canvas-card") ?? panic("a cell in no card");
+      return [cell, around].map((element) => getComputedStyle(element).backgroundColor);
+    };
+    const ofCells = new Set<string | undefined>();
+    for (const cell of firstCells()) {
+      const [ofCell, ofCard] = coloursOf(cell);
+      expect(getComputedStyle(cell).position).toBe("sticky");
+      expect(ofCell).toBe(ofCard);
+      ofCells.add(ofCell);
+    }
+    expect(ofCells.size).toBe(2);
+    await write("甲");
+    const [ofCell, ofCard] = coloursOf(
+      editor().element.querySelector("[role=cell]") ?? panic("no cell is written in"),
+    );
+    expect(ofCell).toBe(ofCard);
+  });
 });
 
 describe("a new card", () => {

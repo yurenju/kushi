@@ -786,6 +786,8 @@
 
 .kushi-table-scroll {
   overflow-x: auto;
+  /* As wide as there is room, whatever is in it: what a first column is a third of. */
+  container-type: inline-size;
 }
 
 .kushi-table:not([data-source]) > .kushi-table-scroll > .kushi-table-grid {
@@ -849,6 +851,24 @@
   font-variant-numeric: normal;
 }
 
+/*
+ * The first column of a table that does not fit (see table-pins.ts): a third
+ * of what is seen of the table at most, its padding and rule included, and in
+ * place as the others scroll under it.
+ */
+.kushi-table[data-first-column] .kushi-cell:first-child::before {
+  box-sizing: border-box;
+  max-inline-size: min(8.25em, 100cqi / 3 - var(--space-1) - var(--space-3) - 1px);
+}
+
+.kushi-table[data-first-column="pinned"] .kushi-cell:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--text-surface, var(--paper));
+  box-shadow: 1px 0 0 var(--line);
+}
+
 .kushi-line[data-part="header"] > .kushi-cell {
   border-block-end-color: var(--line-strong);
   font-weight: 700;
@@ -856,6 +876,13 @@
 
 .kushi-editor-text:focus .kushi-cell[data-current] {
   background: var(--cell-current);
+}
+
+/* Its colour lets through what is behind, which here is other cells. */
+.kushi-editor-text:focus
+  .kushi-table[data-first-column="pinned"]
+  .kushi-cell[data-current]:first-child {
+  background: linear-gradient(var(--cell-current) 0 100%) var(--text-surface, var(--paper));
 }
 
 .kushi-cell-mark,
@@ -927,6 +954,11 @@
   /* Paper does not scroll: the columns go as narrow as it takes to show them all. */
   .kushi-cell::before {
     display: none;
+  }
+
+  .kushi-table[data-first-column="pinned"] .kushi-cell:first-child {
+    position: static;
+    box-shadow: none;
   }
 
   .kushi-table[data-source] .kushi-line {

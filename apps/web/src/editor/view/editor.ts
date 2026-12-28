@@ -108,6 +108,7 @@ import {
   taskMarkAt,
 } from "./render.ts";
 import { createTableKeys } from "./table-keys.ts";
+import { attachTablePins } from "./table-pins.ts";
 import { showTaskTags, tagOfLine, type TaskTag, TASK_TAG_CLASS } from "./task-tags.ts";
 
 export type EditorView = {
@@ -381,6 +382,18 @@ export const mountEditor = (
       ? { sync: () => {}, destroy: () => {} }
       : attachEmbedImages(element, options.images);
 
+  const pins = attachTablePins(element, () => {
+    // Whoever scrolled away from the caret to read stays there.
+    if (!pressing && caret.isDrawn()) revealFocusSideways(element, scale());
+    caret.update();
+  });
+  /** Has the tables of the lines `drawn`, or of every line, keep their first column in sight. */
+  const followTables = (drawn?: readonly number[]) => {
+    const lines = lineElementsOf(element);
+    pins.follow(drawn === undefined ? lines : drawn.flatMap((line) => lines[line] ?? []));
+  };
+  followTables();
+
   const sight = createSight(element, options.typingArea);
 
   /** Runs the dev check on the lines an input drew, once the editor has handled it. */
@@ -513,6 +526,7 @@ export const mountEditor = (
     const none = { from: 0, removed: 0, inserted: 0 };
     const drawn = renderChange(element, state.note, none, tables);
     refreshTaskTags(drawn);
+    followTables(drawn);
     images.sync();
     return true;
   };
@@ -663,6 +677,7 @@ export const mountEditor = (
     refreshTaskTags(drawn);
     folds = foldsAfter(folds, state.note, change);
     showFolds(element, folds);
+    followTables(drawn);
     images.sync();
     show();
     checkAfterInput(drawn);
@@ -1454,6 +1469,7 @@ export const mountEditor = (
       detachInput();
       suggestions.destroy();
       images.destroy();
+      pins.destroy();
       detachLinkOpening();
       detachTapping();
       detachLinkPreview();

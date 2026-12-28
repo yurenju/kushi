@@ -173,7 +173,8 @@
   --canvas-color: var(--line-strong);
   border: max(1px, var(--screen-pixel)) solid var(--canvas-color);
   border-radius: var(--radius-lg);
-  background: var(--paper-raised);
+  --text-surface: var(--paper-raised);
+  background: var(--text-surface);
   color: var(--ink);
   font: var(--note-body);
   /* As the editor's, which takes the place of a text without moving any of it. */
@@ -184,7 +185,7 @@
   /* A coloured card has a thicker line of its colour, and a little of it inside. */
   &[data-colored="true"] {
     border-width: max(2px, calc(2 * var(--screen-pixel)));
-    background: color-mix(in srgb, var(--canvas-color) 8%, var(--paper-raised));
+    --text-surface: color-mix(in srgb, var(--canvas-color) 8%, var(--paper-raised));
   }
 }
 

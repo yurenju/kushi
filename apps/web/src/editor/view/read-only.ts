@@ -21,6 +21,7 @@ import {
   TABLE_TOGGLE_CLASS,
   taskMarkAt,
 } from "./render.ts";
+import { attachTablePins } from "./table-pins.ts";
 
 /** What to draw of a note's text; without either, all of it. */
 export type ShownPart = {
@@ -52,7 +53,7 @@ export type ReadOnlyNote = {
   readonly showImages: (images: ImageSource) => void;
   /** Reads again the images that could not be shown, if there are any. */
   readonly retryImages: () => void;
-  /** Lets go of the images. */
+  /** Lets go of the images, and of the tables it draws. */
   readonly destroy: () => void;
 };
 
@@ -65,6 +66,7 @@ export const readOnlyNote = (root: HTMLElement): ReadOnlyNote => {
   root.classList.add("kushi-editor-text");
   let source: ImageSource | undefined;
   let images: EmbedImages | undefined;
+  const pins = attachTablePins(root);
   const showImages = (from: ImageSource) => {
     images?.destroy();
     source = from;
@@ -84,6 +86,7 @@ export const readOnlyNote = (root: HTMLElement): ReadOnlyNote => {
       for (const toggle of root.querySelectorAll<HTMLButtonElement>(`.${CALLOUT_TOGGLE_CLASS}`)) {
         toggle.disabled = true;
       }
+      pins.follow(lineElementsOf(root));
       images?.sync();
     },
     showImages,
@@ -93,6 +96,7 @@ export const readOnlyNote = (root: HTMLElement): ReadOnlyNote => {
       }
     },
     destroy: () => {
+      pins.destroy();
       images?.destroy();
       images = undefined;
     },

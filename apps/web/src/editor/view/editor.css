@@ -844,6 +844,11 @@
   }
 }
 
+/* As wide as in other text, not as a digit: they take room from the cell's text while they show. */
+.kushi-cell .kushi-inline-mark {
+  font-variant-numeric: normal;
+}
+
 .kushi-line[data-part="header"] > .kushi-cell {
   border-block-end-color: var(--line-strong);
   font-weight: 700;

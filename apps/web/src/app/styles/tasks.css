@@ -353,7 +353,8 @@
   &:hover,
   &:has(:focus-visible),
   &:has([aria-expanded="true"]:not(.task-fold)) {
-    background: var(--paper-sunk);
+    --text-surface: var(--paper-sunk);
+    background: var(--text-surface);
   }
 
   :where(:root[data-touch]) & {

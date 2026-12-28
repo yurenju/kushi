@@ -788,6 +788,8 @@
   overflow-x: auto;
   /* As wide as there is room, whatever is in it: what a first column is a third of. */
   container-type: inline-size;
+  /* A first column over the others is not over the caret too, nor a page's top bar. */
+  isolation: isolate;
 }
 
 .kushi-table:not([data-source]) > .kushi-table-scroll > .kushi-table-grid {

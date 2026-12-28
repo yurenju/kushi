@@ -215,6 +215,8 @@ describe("the first column of a table that scrolls", () => {
     );
   const scrollerOf = (view: EditorView) =>
     view.element.querySelector<HTMLElement>(".kushi-table-scroll") ?? panic("no scroller");
+  const hostOf = (view: EditorView): HTMLElement =>
+    view.element.parentElement?.parentElement ?? panic("the editor has no host");
   const boxOf = (element: Element) => element.getBoundingClientRect();
   const drawnCaret = () =>
     document.querySelector<HTMLElement>(".kushi-caret:not([hidden])") ?? panic("no caret is drawn");
@@ -361,26 +363,79 @@ describe("the first column of a table that scrolls", () => {
     await painted();
     const position = () => getComputedStyle(cellAt(view, 3, 0)).position;
     expect(position()).toBe("static");
-    const host = view.element.parentElement?.parentElement ?? panic("the editor has no host");
+    const host = hostOf(view);
     host.style.inlineSize = "300px";
     await expect.poll(position).toBe("sticky");
     host.style.inlineSize = "700px";
     await expect.poll(position).toBe("static");
   });
 
-  test("measuring it is no error of the browser's, and leaves the page where it is", async () => {
+  test("measuring it is no error of the browser's", async () => {
     const errors: string[] = [];
     const onError = ({ message }: ErrorEvent) => errors.push(message);
     window.addEventListener("error", onError);
     onTestFinished(() => window.removeEventListener("error", onError));
     const view = mount(lines("‸前", wide("一個名稱很長很長的地方")), 700);
     await painted();
-    const host = view.element.parentElement?.parentElement ?? panic("the editor has no host");
+    const host = hostOf(view);
     for (const width of [300, 500, 280, 900, 300]) {
       host.style.inlineSize = `${width}px`;
       await painted();
     }
     expect(errors).toEqual([]);
+  });
+
+  test("measuring it again leaves a page scrolled to its end there", async () => {
+    // Every row takes a line more in the narrow first column.
+    const text = lines(
+      row("名稱", "欄位欄位"),
+      row("--", "--"),
+      ...Array.from({ length: 12 }, () => row("一二三四五六七", "欄位欄位")),
+    );
+    const view = mount(lines("‸前", text), 300);
+    document.body.style.paddingBlockStart = "2000px";
+    await painted();
+    expect(getComputedStyle(cellAt(view, 3, 0)).position).toBe("sticky");
+    window.scrollTo(0, 1e6);
+    await painted();
+    const before = window.scrollY;
+    expect(before).toBeGreaterThan(0);
+    hostOf(view).style.inlineSize = "301px";
+    await painted();
+    expect(Math.abs(window.scrollY - before)).toBeLessThan(2);
+    window.scrollTo(0, 0);
+  });
+
+  test("the caret in it is drawn over it", async () => {
+    const view = mount(wide("甲‸地"), 500);
+    await painted();
+    expect(getComputedStyle(cellAt(view, 2, 0)).position).toBe("sticky");
+    const caret = drawnCaret();
+    // What is hit is what is drawn on top, once the caret can be.
+    caret.style.pointerEvents = "auto";
+    const { x, y } = middle(boxOf(caret));
+    expect(document.elementFromPoint(x, y)).toBe(caret);
+  });
+
+  test("one that fits only with a narrow first column has it, until it fits without", async () => {
+    // The second column keeps the table as large while the first one is typed in.
+    const text = lines(
+      "前",
+      row("名稱", "欄位", 1),
+      row("--", "--", 1),
+      row("一二三四五六七八‸", "一二三四五六七八".repeat(4), 1),
+    );
+    const view = mount(text, 270);
+    await painted();
+    const look = () =>
+      view.element.querySelector(".kushi-table")?.getAttribute("data-first-column") ?? "";
+    const scroller = scrollerOf(view);
+    expect(look()).toBe("narrow");
+    expect(scroller.scrollWidth).toBe(scroller.clientWidth);
+    expect(getComputedStyle(cellAt(view, 3, 0)).position).toBe("static");
+    await press(view, "{Backspace>3/}");
+    await painted();
+    expect(look()).toBe("");
   });
 
   test("is in a note only read too, with nothing left to follow after", async () => {

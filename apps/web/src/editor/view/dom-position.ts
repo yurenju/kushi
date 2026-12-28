@@ -30,6 +30,9 @@ export const TABLE_CLASS = "kushi-table";
 /** Inside a table: scrolls it sideways. */
 export const TABLE_SCROLL_CLASS = "kushi-table-scroll";
 
+/** Set on a table switched to its source: its lines are drawn as written. */
+export const TABLE_SOURCE_ATTRIBUTE = "data-source";
+
 /**
  * Draws one cell of a table's row. `data-from` and `data-to` are where its
  * text is in the line, or, with `data-beyond`, it is that one of the cells

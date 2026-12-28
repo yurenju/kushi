@@ -1,4 +1,10 @@
-import { CELL_CLASS, LINE_CLASS, TABLE_CLASS, TABLE_SCROLL_CLASS } from "./dom-position.ts";
+import {
+  CELL_CLASS,
+  LINE_CLASS,
+  TABLE_CLASS,
+  TABLE_SCROLL_CLASS,
+  TABLE_SOURCE_ATTRIBUTE,
+} from "./dom-position.ts";
 
 /**
  * Set on a table whose columns do not all fit, to how its first one is drawn:
@@ -19,23 +25,29 @@ const scrolls = (table: HTMLElement): boolean => {
   return scroller !== null && scroller.scrollWidth > scroller.clientWidth;
 };
 
+/** What a table's columns are pinned by: another size of it, or of its scroller, may need another look. */
+const sizeOf = (table: HTMLElement): string => {
+  const scroller = table.querySelector(`.${TABLE_SCROLL_CLASS}`);
+  return [table.offsetHeight, scroller?.clientWidth, scroller?.scrollWidth].join(" ");
+};
+
 /**
  * Pins the first column of those of `tables` that scroll sideways, and of no
  * other. Returns whether that changed any. All are read before any is changed,
- * so the page is laid out a few times, and not that for each.
+ * so the page is laid out a few times, and not that for each; one that fits,
+ * as it did before, is not touched.
  */
 const pin = (tables: readonly HTMLElement[]): boolean => {
-  const before = tables.map((table) => table.getAttribute(FIRST_COLUMN_ATTRIBUTE));
-  // A page scrolled to its end would move if a table in it were less tall for a moment.
-  const heights = tables.map((table) => table.offsetHeight);
-  for (const [index, table] of tables.entries()) table.style.blockSize = `${heights[index]}px`;
-  for (const table of tables) table.removeAttribute(FIRST_COLUMN_ATTRIBUTE);
-  const wide = tables.filter(scrolls);
+  const looked = tables.filter(
+    (table) => table.hasAttribute(FIRST_COLUMN_ATTRIBUTE) || scrolls(table),
+  );
+  const before = looked.map((table) => table.getAttribute(FIRST_COLUMN_ATTRIBUTE));
+  for (const table of looked) table.removeAttribute(FIRST_COLUMN_ATTRIBUTE);
+  const wide = looked.filter(scrolls);
   for (const table of wide) table.setAttribute(FIRST_COLUMN_ATTRIBUTE, "narrow");
   const pinned = wide.filter(scrolls);
   for (const table of pinned) table.setAttribute(FIRST_COLUMN_ATTRIBUTE, "pinned");
-  for (const table of tables) table.style.removeProperty("block-size");
-  return tables.some(
+  return looked.some(
     (table, index) => table.getAttribute(FIRST_COLUMN_ATTRIBUTE) !== before[index],
   );
 };
@@ -49,18 +61,29 @@ const pin = (tables: readonly HTMLElement[]): boolean => {
 export const attachTablePins = (root: HTMLElement, changed: () => void = () => {}): TablePins => {
   /** The tables looked after, by what tells of their sizes. */
   const tables = new Map<Element, HTMLElement>();
+  /** The size each was pinned at; none for one not pinned since it was drawn, or was its source. */
+  const sizes = new WeakMap<HTMLElement, string>();
   const due = new Set<HTMLElement>();
   let frame: number | undefined;
+
+  const pinNow = (each: Iterable<HTMLElement>): boolean => {
+    const now = Array.from(each).filter((table) => sizes.get(table) !== sizeOf(table));
+    const isChanged = pin(now);
+    for (const table of now) sizes.set(table, sizeOf(table));
+    return isChanged;
+  };
 
   const observer = new ResizeObserver((entries) => {
     for (const { target } of entries) {
       const table = tables.get(target);
       if (table === undefined) continue;
-      if (root.contains(table)) {
-        due.add(table);
-      } else {
+      if (!root.contains(table)) {
         observer.unobserve(target);
         tables.delete(target);
+      } else if (table.hasAttribute(TABLE_SOURCE_ATTRIBUTE)) {
+        sizes.delete(table);
+      } else {
+        due.add(table);
       }
     }
     // Not at once: pinning changes the sizes observed, which the browser reports as an error.
@@ -68,9 +91,14 @@ export const attachTablePins = (root: HTMLElement, changed: () => void = () => {
   });
   const pinDue = () => {
     frame = undefined;
-    const now = Array.from(due).filter((table) => root.contains(table) && table.offsetWidth > 0);
+    const now = Array.from(due).filter(
+      (table) =>
+        root.contains(table) &&
+        table.offsetWidth > 0 &&
+        !table.hasAttribute(TABLE_SOURCE_ATTRIBUTE),
+    );
     due.clear();
-    if (pin(now)) changed();
+    if (pinNow(now)) changed();
   };
 
   return {
@@ -79,15 +107,25 @@ export const attachTablePins = (root: HTMLElement, changed: () => void = () => {
       for (const line of lines) {
         const scroller = line.closest(`.${TABLE_SCROLL_CLASS}`);
         const table = scroller?.closest<HTMLElement>(`.${TABLE_CLASS}`);
-        if (scroller == null || table == null || tables.has(scroller)) continue;
-        added.add(table);
-        for (const element of [scroller, ...scroller.children]) {
-          tables.set(element, table);
-          observer.observe(element);
+        if (scroller == null || table == null) continue;
+        if (!tables.has(scroller)) {
+          for (const element of [scroller, ...scroller.children]) {
+            tables.set(element, table);
+            observer.observe(element);
+          }
+        }
+        if (table.hasAttribute(TABLE_SOURCE_ATTRIBUTE)) continue;
+        if (!sizes.has(table)) {
+          added.add(table);
+        } else if (table.getAttribute(FIRST_COLUMN_ATTRIBUTE) === "narrow") {
+          // It may fit without that now, its size being the same.
+          sizes.delete(table);
+          due.add(table);
+          frame ??= requestAnimationFrame(pinDue);
         }
       }
       // Pinned by the time they are first seen.
-      if (added.size > 0 && root.isConnected) pin(Array.from(added));
+      if (added.size > 0 && root.isConnected) pinNow(added);
     },
     destroy: () => {
       observer.disconnect();

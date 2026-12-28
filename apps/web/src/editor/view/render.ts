@@ -48,6 +48,7 @@ import {
   lineElementsOf,
   TABLE_CLASS,
   TABLE_SCROLL_CLASS,
+  TABLE_SOURCE_ATTRIBUTE,
 } from "./dom-position.ts";
 import { pinnedEndBeside } from "./table-pins.ts";
 import { editorMessages } from "./editor.messages.ts";
@@ -114,9 +115,6 @@ const TABLE_GRID_CLASS = "kushi-table-grid";
 
 /** Switches a table between a table and its source. */
 export const TABLE_TOGGLE_CLASS = "kushi-table-toggle";
-
-/** Set on a table switched to its source: its lines are drawn as written. */
-export const TABLE_SOURCE_ATTRIBUTE = "data-source";
 
 /** Set on the table and the cell the selection's focus is in. */
 export const CURRENT_ATTRIBUTE = "data-current";

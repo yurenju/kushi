@@ -21,6 +21,7 @@ export {
   createNoteContent,
   type NoteContent,
 } from "./note-content.ts";
+export { boundaries } from "./graphemes.ts";
 export { createKeptHistories, type KeptHistories } from "./kept-histories.ts";
 export {
   type NoteText,
@@ -70,6 +71,26 @@ export {
   type TaskState,
   type TextRange,
 } from "./line-description.ts";
+export {
+  isSourceShown,
+  noTableSources,
+  type TableSources,
+  tableSourcesAfter,
+  tablesShown,
+  toggleTableSource,
+} from "./table-sources.ts";
+export {
+  cellAt,
+  cellEnd,
+  cellStart,
+  cellStops,
+  nextRow,
+  outsideTable,
+  placeInTables,
+  sameCell,
+  tableOn,
+} from "./table-cells.ts";
+export { selectInTables, stepInTables, withinCell } from "./table-cells.ts";
 export { type LinkQuery, linkQueryAt } from "./link-completion.ts";
 export { taskBoxOf } from "./list-editing.ts";
 export {
@@ -92,7 +113,19 @@ export {
   calloutsOf,
   describeNoteLine,
   noteContextOf,
+  tableAt,
+  tablesOf,
 } from "./note-context.ts";
+export {
+  type CellDescription,
+  describeTableRow,
+  type RowCell,
+  rowCells,
+  type RowDescription,
+  type RowPart,
+  type Table,
+  type TableAlignment,
+} from "./tables.ts";
 export {
   hangingTextEnd,
   openingMarkLineStart,

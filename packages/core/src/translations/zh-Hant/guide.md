@@ -27,6 +27,8 @@
 | integration key           | 整合金鑰                     |                      |
 | offline access            | 離線存取                     |                      |
 | device                    | 裝置                         | 設備                 |
+| table                     | 表格                         | 試算表               |
+| source（表格的顯示方式）  | 原始碼                       | 源碼                 |
 | import                    | 匯入                         | 導入                 |
 | sign in、sign out         | 登入、登出                   |                      |
 | rename、move、delete      | 改名、搬移、刪除             |                      |

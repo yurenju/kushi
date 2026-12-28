@@ -41,6 +41,7 @@ export {
   KEY,
   lineRanges,
   LONG_NOTE,
+  MOTION_KEY,
   noteOf,
   p95,
   PASSAGE,

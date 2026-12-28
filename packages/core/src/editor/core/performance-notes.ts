@@ -15,11 +15,13 @@ export type Trigger = {
   /** The event that starts the work; its timeStamp is the start of the sample. */
   readonly startsOn: "keydown" | "compositionend" | "paste";
   /** The event the editor does the work in; the sample ends once it has bubbled. */
-  readonly handledOn: "beforeinput" | "compositionend" | "paste";
+  readonly handledOn: "beforeinput" | "keydown" | "compositionend" | "paste";
 };
 
 /** A key press: from keydown until the editor has handled its beforeinput. */
 export const KEY: Trigger = { startsOn: "keydown", handledOn: "beforeinput" };
+/** A key the editor handles in its keydown, as ↓ in a table. */
+export const MOTION_KEY: Trigger = { startsOn: "keydown", handledOn: "keydown" };
 /** The end of a composition, handled in the compositionend itself. */
 export const COMPOSITION_END: Trigger = { startsOn: "compositionend", handledOn: "compositionend" };
 /** A paste, handled in the paste event itself. */

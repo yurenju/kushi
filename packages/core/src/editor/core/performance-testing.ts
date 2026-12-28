@@ -19,6 +19,7 @@ export {
   heading,
   KEY,
   LONG_NOTE,
+  MOTION_KEY,
   type NoteLength,
   noteOf,
   PASSAGE,

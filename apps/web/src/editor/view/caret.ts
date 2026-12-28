@@ -1,5 +1,5 @@
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { LINE_CLASS } from "./render.ts";
+import { CELL_BREAK_CLASS, LINE_CLASS, TABLE_SCROLL_CLASS } from "./dom-position.ts";
 
 /** The part of the window what is typed can be seen in: not under a phone's keyboard, or bars. */
 export type TypingArea = {
@@ -172,7 +172,17 @@ const caretRect = (
   ) {
     return undefined;
   }
-  return rangeRect(root, selection.getRangeAt(0), scale);
+  const rect = rangeRect(root, selection.getRangeAt(0), scale);
+  // Scrolled out of its table, it is not over what is beside the table.
+  const { focusNode } = selection;
+  const scroller = (focusNode instanceof Element ? focusNode : focusNode.parentElement)
+    ?.closest(`.${TABLE_SCROLL_CLASS}`)
+    ?.getBoundingClientRect();
+  const isOut =
+    rect !== undefined &&
+    scroller !== undefined &&
+    (rect.left < scroller.left - 1 || rect.left > scroller.right + 1);
+  return isOut ? undefined : rect;
 };
 
 /** Where a caret at `range`, a collapsed one in the editor, is drawn (see `caretRect`). */
@@ -197,11 +207,19 @@ const rangeRect = (
     const { left, top, height } = line.getBoundingClientRect();
     return { left, top, height };
   }
-  const lineBreak = line.lastChild instanceof HTMLBRElement ? line.lastChild : line;
+  // In a table's cell the caret is right before a <br>: its own, or the one a <br> is drawn as.
+  const next = node instanceof Element ? node.childNodes[range.startOffset] : undefined;
+  const inCell =
+    next instanceof HTMLBRElement
+      ? next
+      : next instanceof Element && next.classList.contains(CELL_BREAK_CLASS)
+        ? next.lastElementChild
+        : null;
+  const lineBreak = inCell ?? (line.lastChild instanceof HTMLBRElement ? line.lastChild : line);
   const { left, top, height } = lineBreak.getBoundingClientRect();
   // Firefox's <br> is as tall as the line, Chromium's as the font. Text is
   // centred in its line, so centre a caret of the font's height.
-  const fontHeight = fontHeightOf(line) * scale;
+  const fontHeight = fontHeightOf(lineBreak.parentElement ?? line) * scale;
   return { left, top: top + (height - fontHeight) / 2, height: fontHeight };
 };
 

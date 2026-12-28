@@ -237,6 +237,11 @@
     min-inline-size: 0;
     padding: var(--space-4) var(--space-5);
   }
+
+  /* All of the button is in the card: over the room above the header's text, where the card begins with its table. */
+  & .kushi-editor-text > .kushi-table:first-child > .kushi-table-toggle {
+    inset-block-end: calc(100% - var(--space-1));
+  }
 }
 
 /* A box in a text card is ticked without writing in it, where the canvas is edited. */
@@ -254,7 +259,7 @@
   }
 
   /* Nor scrolls for itself. */
-  & .kushi-code-scroll {
+  & :is(.kushi-code-scroll, .kushi-table-scroll) {
     overflow: hidden;
   }
 }

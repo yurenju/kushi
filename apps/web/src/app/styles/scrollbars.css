@@ -19,7 +19,8 @@
 /* What is most looked at fades; any other bar is there or not. */
 .pane,
 .sidebar-body,
-.kushi-code-scroll {
+.kushi-code-scroll,
+.kushi-table-scroll {
   transition: --scrollbar-now var(--duration-bar-out);
 
   &:hover,

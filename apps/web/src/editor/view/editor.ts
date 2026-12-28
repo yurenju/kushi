@@ -17,6 +17,20 @@ import {
   foldsAfter,
   foldsOnOpening,
   hiddenBetween,
+  cellAt,
+  isSourceShown,
+  noTableSources,
+  sameCell,
+  placeInTables,
+  selectInTables,
+  stepInTables,
+  tableAt,
+  tableOn,
+  tableSourcesAfter,
+  tablesOf,
+  tablesShown,
+  toggleTableSource,
+  withinCell,
   type LineChange,
   openingMarkEnd,
   hangingTextEnd,
@@ -45,6 +59,7 @@ import {
   toggleFold,
   unfoldAllIn,
   unfoldFor,
+  wholeNote,
   withTaskLinesSet,
 } from "@kushi/core/editor/core/index.ts";
 import { createCaret, type Plane, type TypingArea } from "./caret.ts";
@@ -55,6 +70,8 @@ import {
   startComposition,
 } from "./composition.ts";
 import {
+  CELL_CLASS,
+  hasDomSelection,
   isHanging,
   LINE_CLASS,
   lineElementsOf,
@@ -80,13 +97,17 @@ import {
   FIGURES_CLASS,
   renderChange,
   renderNote,
-  revealFocusInCodeBlock,
+  revealFocusSideways,
+  showCurrentCell,
+  type TableView,
+  tableToggledAt,
   showCalloutSource,
   showFolds,
   showInlineSource,
   showLineMarks,
   taskMarkAt,
 } from "./render.ts";
+import { createTableKeys } from "./table-keys.ts";
 import { showTaskTags, tagOfLine, type TaskTag, TASK_TAG_CLASS } from "./task-tags.ts";
 
 export type EditorView = {
@@ -126,6 +147,8 @@ export type EditorView = {
   readonly moved: () => void;
   /** Which callouts are folded, to hand to a view opened from this one (`EditorOptions.folds`). */
   readonly folds: () => NoteFolds;
+  /** Which of the note's tables are drawn as tables, and which were switched to their source. */
+  readonly tables: () => TableView;
   /** What is at the top of the typing area, for another view to begin there; undefined while the note's start is in sight. */
   readonly place: () => PlaceInNote | undefined;
   /** Scrolls so that `place`, of another view of the same text, is as far from the top as it was there. */
@@ -317,7 +340,30 @@ export const mountEditor = (
     options.folds === undefined
       ? foldsOnOpening(state.note)
       : foldsAfter(options.folds, state.note);
-  renderNote(element, state.note);
+  /** Which tables were switched to their source, in this view alone. */
+  let sources = noTableSources(state.note);
+  /** The tables as they are to be drawn for the selection as it is. */
+  const tablesNow = (): TableView => {
+    const { note, selection } = state;
+    const shown = tablesShown(sources, selection);
+    const all = tablesOf(note);
+    const { focus } = selection;
+    const cell = isCollapsed(selection) ? cellAt(note, shown, focus) : undefined;
+    // Without a caret, a cell's content ends before the spaces after its text.
+    const isInSpaces =
+      cell !== undefined &&
+      cell.cell.beyond === undefined &&
+      comparePositions(placeInTables(note, shown, focus, false), focus) < 0;
+    return {
+      shown,
+      sources: all.filter((table) => isSourceShown(sources, table)),
+      ...(isInSpaces ? { caret: focus } : {}),
+    };
+  };
+  state = { ...state, selection: selectInTables(state.note, tablesNow().shown, state.selection) };
+  /** The tables as they are drawn. */
+  let tables = tablesNow();
+  renderNote(element, state.note, wholeNote(state.note), tables);
   showFolds(element, folds);
   const { tasks } = options;
   /** Draws the tags of the lines `drawn`, or of every line. */
@@ -365,8 +411,14 @@ export const mountEditor = (
     if (typed || options.typingArea?.followsPress() === true) caret.follow();
   };
 
+  /** `state` with `selection`, its ends at places the tables drawn for it have. */
+  const withSelection = (selection: Selection): EditorState => {
+    const shown = tablesShown(sources, selection);
+    return setSelection(state, selectInTables(state.note, shown, selection));
+  };
+
   const moveSelection = (selection: Selection) => {
-    state = setSelection(state, selection);
+    state = withSelection(selection);
     showSelection();
     checkAfterInput([]);
   };
@@ -442,21 +494,84 @@ export const mountEditor = (
   /** Folds or unfolds the callout with its title on line `title`. */
   const pressCallout = (title: number) => pressLine(title, toggleCallout);
 
+  /**
+   * Draws the tables again whose look the selection changed: the one of a
+   * delimiter row just left or reached, and the spaces drawn after a cell's
+   * text. Returns whether any was. The DOM selection may be gone with them.
+   */
+  const refreshTables = (): boolean => {
+    const next = tablesNow();
+    const isSame =
+      next.shown.length === tables.shown.length &&
+      next.shown.every((table, index) => table === tables.shown[index]) &&
+      next.sources.length === tables.sources.length &&
+      next.sources.every((table, index) => table === tables.sources[index]) &&
+      next.caret?.line === tables.caret?.line &&
+      next.caret?.column === tables.caret?.column;
+    if (isSame) return false;
+    tables = next;
+    const none = { from: 0, removed: 0, inserted: 0 };
+    const drawn = renderChange(element, state.note, none, tables);
+    refreshTaskTags(drawn);
+    images.sync();
+    return true;
+  };
+
+  /**
+   * Switches the table with its first line `line` between a table and its
+   * source, in this view. The focus and the selection stay, but for a caret
+   * on the delimiter row, which goes to the header when that hides.
+   */
+  const toggleTable = (line: number) => {
+    const table = tableAt(state.note, line);
+    if (table === undefined) return;
+    state = syncedState();
+    sources = toggleTableSource(sources, table);
+    if (!isSourceShown(sources, table)) {
+      state = setSelection(state, selectInTables(state.note, [table], state.selection));
+    }
+    state = withSelection(state.selection);
+    if (document.activeElement === element) showSelection();
+    else showSelectionUnfocused();
+    refreshTables();
+    caret.update();
+    checkAfterInput([]);
+  };
+
   /** Redraws the source that shows depending on where the selection is. */
   const showSource = () => {
     selectionSourceShown = true;
+    // A table must not move under the pointer.
+    if (!pressing) refreshTables();
     // Whatever put the caret into folded content, it has to be seen there.
     setFolds(unfoldFor(folds, state.selection));
     showLineMarks(element, state.note, state.selection);
+    showCurrentCell(element, tables, state.selection);
     if (pressing) return;
     showCalloutSource(element, state.note, state.selection, quietTitle());
     showInlineSource(element, state.selection);
   };
 
+  /**
+   * Has the browser's selection, where an end of it is in a table, exactly
+   * where the editor would put it: beside a cell's text, not among its hidden
+   * `|`s, or an IME would compose there.
+   */
+  const keepInCells = () => {
+    const { anchor, focus } = state.selection;
+    const reaches =
+      tableOn(tables.shown, anchor.line) !== undefined ||
+      tableOn(tables.shown, focus.line) !== undefined;
+    if (reaches && !hasDomSelection(element, state.selection)) {
+      writeDomSelection(element, state.selection);
+    }
+  };
+
   /** The browser moved the DOM selection; the model already has it. */
   const selectionMoved = () => {
     showSource();
-    revealFocusInCodeBlock(element, scale());
+    if (!pressing) keepInCells();
+    if (!pressing) revealFocusSideways(element, scale());
     caret.update();
     suggestions.update();
   };
@@ -495,7 +610,7 @@ export const mountEditor = (
       selectionMoved();
       return;
     }
-    state = setSelection(state, outside);
+    state = withSelection(outside);
     showSelection();
   };
 
@@ -509,7 +624,7 @@ export const mountEditor = (
   const showSelection = (typed = false) => {
     showSource();
     writeDomSelection(element, state.selection);
-    revealFocusInCodeBlock(element, scale());
+    revealFocusSideways(element, scale());
     caret.update();
     if (typed) suggestions.typed();
     else suggestions.update();
@@ -541,7 +656,10 @@ export const mountEditor = (
     pressing = false;
     foldedOnto = undefined;
     sight.forget();
-    const drawn = renderChange(element, state.note, redraw);
+    sources = tableSourcesAfter(sources, state.note, change);
+    state = withSelection(state.selection);
+    tables = tablesNow();
+    const drawn = renderChange(element, state.note, redraw, tables);
     refreshTaskTags(drawn);
     folds = foldsAfter(folds, state.note, change);
     showFolds(element, folds);
@@ -581,20 +699,46 @@ export const mountEditor = (
   };
 
   /**
+   * What deleting `range`, a word next to a caret at `focus` outside a
+   * table, does when the word is in one: what deleting a character does.
+   */
+  const enteredFrom = (focus: Position, range: Selection): EditIntent | undefined => {
+    const { shown } = tables;
+    if (tableOn(shown, focus.line) !== undefined) return undefined;
+    const { start, end } = orderedRange(range);
+    if (tableOn(shown, start.line) !== undefined) return { _tag: "DeleteBackward" };
+    return tableOn(shown, end.line) === undefined ? undefined : { _tag: "DeleteForward" };
+  };
+
+  /**
    * Draws what was just recorded, then lets the other views and who listens
    * know. The editor takes the focus, unless `byTap`: a finger's tap on a box
    * leaves it where it is.
    */
-  const applyNow = (intent: EditIntent, range: Selection | undefined, byTap: boolean) => {
+  const applyNow = (asked: EditIntent, range: Selection | undefined, byTap: boolean) => {
     if (readOnly || destroyed) return;
-    const target = range === undefined ? syncedState() : setSelection(state, range);
+    const { shown } = tables;
+    const synced = syncedState();
+    // A word next to a cell's edge is another cell's, or another line's.
+    const { focus } = synced.selection;
+    const isWord =
+      range !== undefined && asked._tag === "DeleteSelection" && isCollapsed(synced.selection);
+    const entered = isWord ? enteredFrom(focus, range) : undefined;
+    const intent = entered ?? asked;
+    const targeted =
+      entered !== undefined
+        ? undefined
+        : isWord
+          ? withinCell(state.note, shown, focus, range)
+          : range;
+    const target = targeted === undefined ? synced : setSelection(state, targeted);
     if (deletesUnseen(intent, target.selection, range !== undefined)) {
       setFolds(unfoldAllIn(folds, deletedRange(target)));
       caret.update();
       checkAfterInput([]);
       return;
     }
-    const edit = askedFirst(target, applyEditIntent(target, intent));
+    const edit = askedFirst(target, applyEditIntent(target, intent, shown));
     const changed = shared.record(target, edit, editKindOf(intent), performance.now());
     state = edit.state;
     const unfocused = byTap && document.activeElement !== element;
@@ -818,8 +962,15 @@ export const mountEditor = (
       return column === undefined ? undefined : { ...focus, column };
     }
     const backward = motion === "left";
-    const past = pastFolded(backward ? "backward" : "forward", focus);
+    const direction = backward ? "backward" : "forward";
+    const past = pastFolded(direction, focus);
     if (past !== undefined) return past;
+    const step = stepInTables(state.note, tables.shown, focus, direction);
+    if (step !== undefined) {
+      const from = cellAt(state.note, tables.shown, focus);
+      const isInCell = sameCell(from, cellAt(state.note, tables.shown, step));
+      return isInCell && !touchesHiddenSource(element, step) ? undefined : step;
+    }
     const inHanging = stepInHangingText(state.note, focus, backward ? "backward" : "forward");
     if (inHanging !== undefined) return inHanging;
     const next = backward ? positionBefore(state.note, focus) : positionAfter(state.note, focus);
@@ -914,6 +1065,29 @@ export const mountEditor = (
     return true;
   };
 
+  /** Makes ↑ or ↓ in a table or into one, where browsers go from cell to cell sideways, or past the table. */
+  const tableKeys = createTableKeys(element);
+  const moveInTables = (move: RowMove, extend: boolean): boolean => {
+    // With no caret to move, the keys scroll.
+    if (readOnly || tables.shown.length === 0) return false;
+    const { selection } = syncedState();
+    const from = extend ? selection.focus : leftFrom(move, selection);
+    const hides = (line: number) => foldedCalloutAround(folds, line)?.from;
+    const to = tableKeys.move({
+      note: state.note,
+      tables: tables.shown,
+      from,
+      selection,
+      move,
+      hides,
+    });
+    if (to === undefined) return false;
+    select({ anchor: extend ? selection.anchor : to, focus: to });
+    tableKeys.moved(state.selection);
+    caret.revealFocus();
+    return true;
+  };
+
   const onMotion = (motion: Motion, extend: boolean): boolean => {
     const { selection } = syncedState();
     if (motion === "lineEnd") {
@@ -924,15 +1098,13 @@ export const mountEditor = (
       if (motion === "up" && !extend && leavesUp(selection) && options.onUpFromTop?.() === true) {
         return true;
       }
-      return moveByRow(motion, extend);
+      return moveInTables(motion, extend) || moveByRow(motion, extend);
     }
     // Without Shift, the browser collapses a selection to one of its ends.
     if (motion !== "lineStart" && !extend && !isCollapsed(selection)) return false;
     const target = motionTarget(motion, selection);
     if (target === undefined) return false;
-    select(
-      extend ? { anchor: selection.anchor, focus: target } : caretAt(target.line, target.column),
-    );
+    select({ anchor: extend ? selection.anchor : target, focus: target });
     caret.follow();
     return true;
   };
@@ -951,10 +1123,30 @@ export const mountEditor = (
             applyAndRender({ _tag: "CompleteLink", text: linkText }, undefined),
         });
 
+  /**
+   * Deletes a selection an IME is about to replace that goes from one cell to
+   * another, or out of a table: the browser would take the cells away.
+   */
+  const clearAcrossCells = () => {
+    const { note, selection } = state;
+    const anchor = cellAt(note, tables.shown, selection.anchor);
+    const focus = cellAt(note, tables.shown, selection.focus);
+    if (isCollapsed(selection) || (anchor === undefined && focus === undefined)) return;
+    if (sameCell(anchor, focus) || readOnly) return;
+    const before = state;
+    const edit = askedFirst(
+      before,
+      applyEditIntent(before, { _tag: "DeleteSelection" }, tables.shown),
+    );
+    shared.record(before, edit, "typing", performance.now());
+    state = edit.state;
+    drawChange(edit.change);
+  };
+
   /** The composition is over: what it left on screen goes into the model. */
   const compositionEnded = () => {
     if (composition === undefined) return;
-    const { edit: composed, redraw } = endComposition(element, state, composition);
+    const { edit: composed, redraw } = endComposition(element, state, composition, tables.shown);
     composition = undefined;
     const before = state;
     const edit = askedFirst(before, composed);
@@ -990,9 +1182,10 @@ export const mountEditor = (
 
   const detachInput = attachInput(element, {
     onEditIntent: applyAndRender,
-    selectedText: () => selectedText(syncedState()),
+    selectedText: () => selectedText(syncedState(), tables.shown),
     onSelectAll: () => select(selectAll(state).selection),
-    indentsItems: () => indentsItems(syncedState()),
+    indentsItems: () =>
+      document.activeElement === element && indentsItems(syncedState(), tables.shown),
     onChooseTask: () => {
       state = syncedState();
       return chooseTask();
@@ -1073,6 +1266,7 @@ export const mountEditor = (
       state = syncedState();
       // The browser edits the lines the selection takes in, and has to have them drawn.
       if (!isCollapsed(state.selection)) setFolds(unfoldAllIn(folds, state.selection));
+      clearAcrossCells();
       selectionMoved();
       composition = startComposition(state);
     },
@@ -1090,6 +1284,8 @@ export const mountEditor = (
     if (open !== undefined) return open;
     const box = tappedBoxAt(target);
     if (box !== undefined) return () => void pressLine(box, (line) => toggleTask(line, true));
+    const table = tableToggledAt(element, target);
+    if (table !== undefined) return () => void pressLine(table, toggleTable);
     const title = calloutToggledAt(element, target);
     return title === undefined ? undefined : () => void pressCallout(title);
   });
@@ -1154,6 +1350,13 @@ export const mountEditor = (
       event.target instanceof Element ? event.target.closest(`.${FIGURES_CLASS}`) : null;
     if (figures === null || event.button !== 0) return;
     event.preventDefault();
+    const inCell = figures.closest(`.${CELL_CLASS}`);
+    const cellEnd = inCell === null ? undefined : positionFromDom(element, figures, 0);
+    if (cellEnd !== undefined) {
+      element.focus({ preventScroll: true });
+      select({ anchor: cellEnd, focus: cellEnd });
+      return;
+    }
     const line = lineElementsOf(element).findIndex(
       (candidate) => candidate === figures.previousElementSibling,
     );
@@ -1171,6 +1374,11 @@ export const mountEditor = (
     if (tag !== null && tagged !== undefined && composition === undefined) {
       // A click a screen reader makes counts no presses.
       tasks?.choose(tagged, tag, event.detail > 0);
+      return;
+    }
+    const table = tableToggledAt(element, event.target);
+    if (table !== undefined) {
+      void pressLine(table, toggleTable);
       return;
     }
     if (event.target instanceof Element && event.target.closest(`.${CALLOUT_TOGGLE_CLASS}`)) {
@@ -1224,12 +1432,13 @@ export const mountEditor = (
           ? document.caretPositionFromPoint(point.x, point.y)
           : null;
       const position = at === null ? undefined : positionFromDom(element, at.offsetNode, at.offset);
-      const { line, column } = position ?? selectAll(state).selection.focus;
-      select(caretAt(line, column));
+      const place = position ?? selectAll(state).selection.focus;
+      select({ anchor: place, focus: place });
       if (position === undefined) caret.follow();
     },
     moved: () => suggestions.moved(),
     folds: () => folds,
+    tables: () => tables,
     place: sight.place,
     showPlace: sight.show,
     composing: () => composition !== undefined,

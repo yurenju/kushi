@@ -68,6 +68,8 @@
 | 新增〜                     | new …                     | 新規〜                   |
 | 改名                       | rename                    | 名前を変更               |
 | 本機模式                   | local mode                | ローカルモード           |
+| 表格                       | table                     | 表                       |
+| 原始碼（表格的顯示方式）   | source                    | ソース                   |
 | 標記問題                   | mark a problem            | 問題を記録               |
 | 診斷檔                     | diagnostic file           | 診断ファイル             |
 

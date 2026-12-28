@@ -2,10 +2,10 @@ import { panic } from "../../lib/result/index.ts";
 import type { BlockKind, BlockLine, BlockPart } from "./blocks.ts";
 import {
   type Embed,
+  type Inline,
   type InlineStyle,
   type Link,
   parseInline,
-  type StyledRange,
   type TextRange,
 } from "./inline.ts";
 
@@ -46,6 +46,14 @@ export type { Embed, ImageSize, InlineStyle, Link, TextRange } from "./inline.ts
  * - `callout-mark`: the `[!type]`, its `-` or `+` and the spaces around them,
  *   on a callout's title line. Hidden until the selection reaches the line,
  *   then drawn faint; on an untitled one, the type's name is drawn over it.
+ *
+ * Only in the cells of a table drawn as one (see `describeTableRow`):
+ *
+ * - `cell-mark`: what is around a cell's text: its `|`s and the spaces beside
+ *   them, or the whole delimiter row. Never drawn.
+ * - `cell-escape`: the `\` of a `\|`, which is how a cell holds a `|`. Never
+ *   drawn.
+ * - `cell-break`: a `<br>`. Drawn as the line break it is.
  */
 export type SpanRole =
   | "text"
@@ -58,7 +66,10 @@ export type SpanRole =
   | "hanging-space"
   | "link-mark"
   | "link-separator"
-  | "callout-mark";
+  | "callout-mark"
+  | "cell-mark"
+  | "cell-escape"
+  | "cell-break";
 
 /**
  * A range of a line's text with its role and the inline styles it is inside,
@@ -114,8 +125,9 @@ export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
  *   such as the second paragraph of a list item. Its indent is a
  *   `hanging-space` and its text lines up with the text of the item at
  *   `level`.
- * - `body`: ordinary text. Tables are body text too, not drawn as tables:
- *   only their `|` and delimiter row are faint marks. Markdown that is not
+ * - `body`: ordinary text. A table's rows are body text too, as its source is
+ *   drawn: only their `|` and delimiter row are faint marks. Drawn as a table,
+ *   a row is described by `describeTableRow` instead. Markdown that is not
  *   rendered yet (an embed of anything but an image) is body text.
  *
  * - `quote`: up to three spaces of indent, then `>`s, each further one
@@ -229,7 +241,7 @@ const HEADING_CLOSING = /(?:^|[ \t])(#+)[ \t]*$/;
  * A table row, told from its own line alone: it starts with `|` after up to
  * three spaces of indent. Rows written without a leading `|` stay plain.
  */
-const TABLE_ROW = /^ {0,3}\|/;
+export const TABLE_ROW = /^ {0,3}\|/;
 
 /** A table's delimiter row, such as `|---|:--:|`; it must hold at least one `|`. */
 const TABLE_DELIMITER_ROW = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
@@ -383,44 +395,58 @@ const listMarksOf = (text: string, from: number): ListMarks | undefined => {
   };
 };
 
-/**
- * The `|`s of a table row that separate its cells: not escaped and not inside
- * a code span. None when `text` is not a table row.
- */
-const tableBars = (text: string, ranges: readonly StyledRange[]): TextRange[] => {
+/** Every `|` of `text` that is not escaped, if it is a table row. */
+export const unescapedBars = (text: string): TextRange[] => {
   if (!TABLE_ROW.test(text)) return [];
-  const inCode = (index: number) =>
-    ranges.some((range) => range.style === "code" && range.from < index && index < range.to);
   const bars: TextRange[] = [];
   for (let index = text.indexOf("|"); index !== -1; index = text.indexOf("|", index + 1)) {
-    if (text[index - 1] !== "\\" && !inCode(index)) bars.push({ from: index, to: index + 1 });
+    if (text[index - 1] !== "\\") bars.push({ from: index, to: index + 1 });
   }
   return bars;
 };
 
+/**
+ * The `|`s of a table row that separate its cells: not escaped, and not
+ * inside a code span, an embed or a link's source (its destination or
+ * title), as `inline` found them. None when `text` is not a table row.
+ */
+export const separatorBars = (
+  text: string,
+  { ranges, links, embeds }: Inline = parseInline(text, 0, text.length),
+): TextRange[] =>
+  unescapedBars(text).filter(
+    (bar) =>
+      !ranges.some(
+        (range) => range.style === "code" && range.from < bar.from && bar.from < range.to,
+      ) &&
+      !links.some(
+        (link) =>
+          link.from <= bar.from &&
+          bar.to <= link.to &&
+          !(link.text.from <= bar.from && bar.to <= link.text.to),
+      ) &&
+      !embeds.some((embed) => embed.from <= bar.from && bar.to <= embed.to),
+  );
+
 /** Where describing a line collects the file embeds `inlineSpans` finds (`LineDescription.fileEmbeds`). */
-type FileEmbeds = Embed[];
+export type FileEmbeds = Embed[];
 
 /**
  * The spans of `text[from, to)` with its inline styles, cut wherever a mark
- * or a styled range starts or ends. None when the range is empty.
+ * or a styled range starts or ends. None when the range is empty. A table
+ * row's `|`s are marks, unless the range is `inCell`: they are around it.
  */
-const inlineSpans = (text: string, from: number, to: number, found: FileEmbeds): Span[] => {
+export const inlineSpans = (
+  text: string,
+  from: number,
+  to: number,
+  found: FileEmbeds,
+  inCell = false,
+): Span[] => {
   const parsed = parseInline(text, from, to);
   found.push(...parsed.fileEmbeds);
   const { ranges, links, embeds } = parsed;
-  // A | in a link's source (its destination or title) is part of the link, not a table mark.
-  const inLinkSource = (bar: TextRange) =>
-    links.some(
-      (link) =>
-        link.from <= bar.from &&
-        bar.to <= link.to &&
-        !(link.text.from <= bar.from && bar.to <= link.text.to),
-    );
-  const inEmbed = (bar: TextRange) =>
-    embeds.some((embed) => embed.from <= bar.from && bar.to <= embed.to);
-  const bars = tableBars(text, ranges).filter((bar) => !inLinkSource(bar) && !inEmbed(bar));
-  const marks = [...bars, ...embeds];
+  const marks = [...(inCell ? [] : separatorBars(text, parsed)), ...embeds];
   const cuts = new Set([from, to]);
   for (const range of [...ranges, ...parsed.marks, ...marks]) cuts.add(range.from).add(range.to);
   const separators = links.flatMap((link) => (link.kind === "internal" ? link.separators : []));
@@ -506,9 +532,9 @@ export const describeLine = (
   return spansAreEmbedsOnly(text, description) ? { ...description, embedOnly: true } : description;
 };
 
-/** The embeds of a line, in the order they are written. */
-export const embedsOf = (description: LineDescription): Embed[] =>
-  description.spans.flatMap((span) => (span.embed === undefined ? [] : [span.embed]));
+/** The embeds among the spans of a line, or of a table's row, in the order they are written. */
+export const embedsOf = ({ spans }: { readonly spans: readonly Span[] }): Embed[] =>
+  spans.flatMap((span) => (span.embed === undefined ? [] : [span.embed]));
 
 /** Whether the spans `description` finds in `text` are at least one embed, and nothing but whitespace besides. */
 const spansAreEmbedsOnly = (text: string, description: LineDescription): boolean =>

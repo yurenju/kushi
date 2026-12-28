@@ -1,5 +1,6 @@
 import { panic, unreachable } from "../../lib/result/index.ts";
 import { scanBlocks } from "./blocks.ts";
+import { boundaries } from "./graphemes.ts";
 import { boxCharOf, taskTextFrom } from "./line-description.ts";
 import { linkCompletion } from "./link-completion.ts";
 import { itemMarksOf, reindentItems, taskBoxOf } from "./list-editing.ts";
@@ -19,6 +20,9 @@ import {
   type Selection,
 } from "./selection.ts";
 
+import { copiedRange, type TableEdit, tableEditOf } from "./table-editing.ts";
+import { cellAt, sameCell, tableOn } from "./table-cells.ts";
+import type { Table } from "./tables.ts";
 import { parseNote, withLinkApart } from "./task-lines.ts";
 
 /** Everything the editor knows about a note being edited: its text and where the selection is. */
@@ -119,14 +123,27 @@ export const selectAll = (state: EditorState): EditorState => {
   });
 };
 
-export const applyEditIntent = (state: EditorState, intent: EditIntent): Edit => {
+/**
+ * What `intent` makes of `state`. `tables` are those of the note's tables
+ * that are drawn as tables, where an edit is one of a cell's text (see
+ * table-editing.ts); in any other the rows are lines like all others.
+ */
+export const applyEditIntent = (
+  state: EditorState,
+  intent: EditIntent,
+  tables: readonly Table[] = [],
+): Edit => {
   const { note, selection } = state;
   const { start, end } = orderedRange(selection);
+  const text = "text" in intent ? intent.text : "";
+  const written = intent._tag === "Paste" ? pastedText(state, text, tables) : text;
+  const inTables = tableEditOf(state, intent, tables, written);
+  if (inTables !== undefined) return applyTableEdit(state, inTables);
   switch (intent._tag) {
     case "InsertText":
       return replaceRange(note, start, end, intent.text);
     case "Paste":
-      return replaceRange(note, start, end, pastedText(state, intent.text));
+      return replaceRange(note, start, end, written);
     case "InsertLineBreak":
       return continueItem(note, start, end);
     case "InsertBreakInItem":
@@ -154,6 +171,42 @@ export const applyEditIntent = (state: EditorState, intent: EditIntent): Edit =>
   }
 };
 
+/** Makes `edit`: the rows it rewrites, each keeping its line ending, then the range it replaces. */
+const applyTableEdit = (state: EditorState, { rows, replace, caret: at }: TableEdit): Edit => {
+  const { note } = state;
+  const touched = [...rows.keys()];
+  const rewritten: NoteText =
+    touched.length === 0
+      ? note
+      : {
+          lines: note.lines.map((line, index) => {
+            const text = rows.get(index);
+            return text === undefined ? line : { ...line, text };
+          }),
+        };
+  const replaced =
+    replace === undefined
+      ? undefined
+      : replaceRange(rewritten, replace.from, replace.to, replace.text);
+  const selection = at === undefined ? replaced?.state.selection : { anchor: at, focus: at };
+  const now = replaced?.state.note ?? rewritten;
+  if (replaced === undefined && touched.length === 0) {
+    return unchanged({ note, selection: selection ?? state.selection });
+  }
+  const change = replaced?.change;
+  const starts = [...touched, ...(change === undefined ? [] : [change.from])];
+  const ends = [
+    ...touched.map((line) => line + 1),
+    ...(change === undefined ? [] : [change.from + change.removed]),
+  ];
+  const from = Math.min(...starts);
+  const removed = Math.max(...ends) - from;
+  return {
+    state: { note: now, selection: selection ?? state.selection },
+    change: { from, removed, inserted: removed + now.lines.length - note.lines.length },
+  };
+};
+
 const completeLink = (state: EditorState, text: string): Edit => {
   const completion = linkCompletion(state, text);
   return completion === undefined
@@ -163,19 +216,23 @@ const completeLink = (state: EditorState, text: string): Edit => {
 
 /**
  * Whether Tab and Shift+Tab change the indent here: the selection touches a
- * list item. Elsewhere Tab is left to the browser, which moves the focus.
+ * list item. In one of `tables`, drawn as tables, they go from cell to cell.
+ * Elsewhere Tab is left to the browser, which moves the focus.
  */
-export const indentsItems = (state: EditorState): boolean => {
+export const indentsItems = (state: EditorState, tables: readonly Table[] = []): boolean => {
   const { start, end } = orderedRange(state.selection);
+  const table = tableOn(tables, start.line);
+  if (table !== undefined && table === tableOn(tables, end.line)) return true;
   return reindentItems(state.note, start.line, end.line, 1) !== undefined;
 };
 
 /**
  * The raw text the selection covers, line endings included; empty for a
- * caret. A task line covered whole, but for its indent, has its ID too.
+ * caret. A task line covered whole, but for its indent, has its ID too, and
+ * in `tables`, drawn as tables, whole rows have all their `|`s.
  */
-export const selectedText = (state: EditorState): string => {
-  const { start, end } = orderedRange(state.selection);
+export const selectedText = (state: EditorState, tables: readonly Table[] = []): string => {
+  const { start, end } = copiedRange(state.note, tables, state.selection);
   const lines = state.note.lines.slice(start.line, end.line + 1);
   return lines
     .map((line, i) => {
@@ -196,16 +253,18 @@ const PASTED_URL = /^https?:\/\/\S+$/;
 /**
  * What pasting `text` writes in place of the selection: a link around the
  * selected text when `text` is a single URL and the selection is a
- * non-empty part of one line outside a code block, otherwise `text` itself.
+ * non-empty part of one line, or of one cell of a table, outside a code block, otherwise `text` itself.
  * Only within one line, because links are found line by line: a link whose
  * text spans lines would never be drawn as one.
  */
-const pastedText = (state: EditorState, text: string): string => {
+const pastedText = (state: EditorState, text: string, tables: readonly Table[]): string => {
   const { start, end } = orderedRange(state.selection);
   const url = text.trim();
   if (isCollapsed(state.selection) || start.line !== end.line || !PASTED_URL.test(url)) {
     return text;
   }
+  const cell = cellAt(state.note, tables, start);
+  if (cell !== undefined && !sameCell(cell, cellAt(state.note, tables, end))) return text;
   // Only now scan the whole note, so ordinary pastes stay cheap.
   if (scanBlocks(state.note)[start.line] !== undefined) return text;
   return `[${selectedText(state)}](${linkDestination(url)})`;
@@ -410,14 +469,6 @@ const reindent = (state: EditorState, direction: 1 | -1): Edit => {
 /** The line ending new lines get: the first one the note uses, or LF for a one-line note. */
 const preferredEnding = (note: NoteText): LineEnding =>
   note.lines.find((line) => line.ending !== "")?.ending ?? "\n";
-
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
-/** Grapheme boundaries of `text`, including 0 and `text.length`. */
-const boundaries = (text: string): number[] => [
-  ...Array.from(graphemes.segment(text), (segment) => segment.index),
-  text.length,
-];
 
 /** One grapheme back, or the end of the previous line from a line's start. */
 export const positionBefore = (note: NoteText, position: Position): Position => {

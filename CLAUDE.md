@@ -33,9 +33,8 @@ First-time setup: `pnpm install`, then `pnpm exec playwright install chromium fi
 - Failures are either expected errors, carried in the return type, or defects, raised with `panic`.
 - The repo is a pnpm workspace: `packages/core` (`@kushi/core`: `lib`, `core`, `editor/core`, `sync`; no DOM), `apps/web` (the app: `lib`, `editor/view`, `adapters`, `app`, static files, Vite config), `apps/server`. A package imports only what its `package.json` lists; the server never depends on React or `editor/view`. See `docs/agents/coding-standards.md` (套件).
 - Each package's `src/` is layered and imports only point down: `lib` → `core` → `editor/core` → `sync` → `editor/view` → `adapters` → `app`.
-- Before you implement an issue or a spec (the `build-ticket` and `build-spec` skills, or a plain request), claim it: assign it to yourself before you explore or write anything, and stop if someone else already has it. Another agent picks up issues on its own. See `docs/agents/issue-tracker.md` (Claiming an issue before implementing it).
-- A standalone issue is one branch and one PR; a spec is one PR, or a stack of them when it is large (next bullet). Keep PRs small; when one grows, say why in its description. The owner merges PRs.
-- A feature bigger than one small PR becomes a spec: one issue for the whole feature, its pieces as sub-issue tickets. Up to about 4,000 added lines (tests included), the tickets land on one integration branch, and that branch is the spec's one PR. Above that, each ticket is a PR of its own, stacked on the one below, and each must be worth merging alone. The spec says which (交付方式); see `docs/agents/build-spec.md`. The owner settles the scope with the `clarify-scope` skill, then `write-issue` writes them; when a discussion ends in such a feature, propose a spec instead of a single issue.
+- The workflow (claiming an issue, branches and PRs, splitting and building a spec, review) is in the skills listed under "Agent skills". Follow them for a plain request too. The docs here add only what is specific to this repo.
+- Never push to `main`; the owner merges PRs. Merging deploys the app to production once the checks pass, so every PR must be safe to deploy on its own.
 
 ## Which doc to read when
 
@@ -51,7 +50,7 @@ First-time setup: `pnpm install`, then `pnpm exec playwright install chromium fi
 - Touching the editor's input handling, or fixing a Chinese IME bug → `docs/agents/editor-input.md`
 - Changing the sync protocol (ServerVault ops, events) → `docs/agents/sync-protocol.md`
 - The user reports a problem in the deployed app (failed or slow sync, a broken screen) or pastes a problem number, or you add a diagnostic event → `docs/agents/diagnostics.md` (`pnpm diagnostics` looks it up)
-- Implementing a whole spec (the `build-spec` skill) → `docs/agents/build-spec.md`
+- Implementing a whole spec (the `build-spec` skill) → `docs/agents/build-spec.md` (this repo's additions)
 - Before writing HTML, CSS, or using browser APIs → consult the `modern-web-guidance` skill
 
 ## Agent skills
@@ -66,7 +65,7 @@ The development workflow uses these skills, from the owner's claude.ai account:
 
 ### Issue tracker
 
-Issues are tracked in GitHub Issues (yurenju/kushi) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues are tracked in GitHub Issues (yurenju/kushi). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

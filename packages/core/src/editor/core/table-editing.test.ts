@@ -463,6 +463,31 @@ describe("in a quote or a callout", () => {
     );
   });
 
+  test("Enter on an empty last row above a quote or a callout does not go into that", () => {
+    expect(after(lines("| a |", "|---|", "| ‸ |", "> [!info] 標題"), enter)).toBe(
+      lines("| a |", "|---|", "‸", "> [!info] 標題"),
+    );
+    expect(after(lines("> | a |", "> |---|", "> | ‸ |", "> > 引用"), enter)).toBe(
+      lines("> | a |", "> |---|", "> ‸", "> > 引用"),
+    );
+  });
+
+  test("Enter over a selection that reaches it goes on with the quote", () => {
+    expect(after(lines("> 前«文", "> | a |", "> |---|", "> | 1‸2 |", "> 後"), enter)).toBe(
+      lines("> 前", "> ‸", "> |  |", "> |---|", "> | 2 |", "> 後"),
+    );
+    expect(after(lines("> | «a |", "> |---|", "> | 1 |", "> 後‸文"), enter)).toBe(
+      lines("> ", "> ‸文"),
+    );
+    expect(after(lines("> | a |", "> |---|", "> | 1«2 |", "> 後‸文"), enter)).toBe(
+      lines("> | a |", "> |---|", "> | 1‸ |", "> 文"),
+    );
+    // As in a list.
+    expect(after(lines("- 前«文", "| a |", "|---|", "| 1‸2 |"), enter)).toBe(
+      lines("- 前", "- ‸", "|  |", "|---|", "| 2 |"),
+    );
+  });
+
   test("Backspace takes an empty row away", () => {
     expect(after(lines(table, "> |  | ‸ |", "> 後"), backspace)).toBe(
       lines("> | a | b |", "> |---|---|", "> | 1 | 2‸ |", "> 後"),

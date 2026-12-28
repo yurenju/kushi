@@ -639,6 +639,10 @@ const quoteMarksOf = (text: string): QuoteMarks | undefined => {
 /** Where the quote marks `text` opens with end, the space after the last `>` included; 0 when it is not a quote. */
 export const quoteMarksEnd = (text: string): number => quoteMarksOf(text)?.spans.at(-1)?.to ?? 0;
 
+/** Whether a line has nothing on it, or nothing but quote marks. */
+export const isBlankInQuote = (text: string): boolean =>
+  BLANK.test(text.slice(quoteMarksEnd(text)));
+
 /**
  * How to draw a quote line: its marks, then a list line, a table's delimiter
  * row or the quote's text. A heading or divider inside a quote is drawn as

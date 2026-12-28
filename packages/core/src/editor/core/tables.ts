@@ -125,19 +125,20 @@ export const scanTables = (
 ): NoteTables => {
   const isRow = (line: number): boolean =>
     line < lineCount(note) && blocks[line] === undefined && TABLE_ROW.test(lineText(note, line));
-  const isRowAfter = (line: number): boolean =>
-    isRow(line) && isRowBeside(lineText(note, line), lineText(note, line - 1));
   const all: Table[] = [];
   const at: (Table | undefined)[] = [];
   for (let line = 0; line < note.lines.length; line++) {
-    if (!isRow(line) || !isRowAfter(line + 1)) continue;
+    if (!isRow(line) || !isRow(line + 1)) continue;
     const alignments = alignmentsOf(lineText(note, line + 1));
     if (alignments === undefined) continue;
     if (cellsOf(lineText(note, line), alignments.length).length !== alignments.length) {
       continue;
     }
+    const depth = quoteDepthOf(lineText(note, line));
+    const isInQuote = (row: number): boolean => quoteDepthOf(lineText(note, row)) === depth;
+    if (!isInQuote(line + 1)) continue;
     let to = line + 1;
-    while (isRowAfter(to + 1)) to += 1;
+    while (isRow(to + 1) && isInQuote(to + 1)) to += 1;
     const table = { from: line, to, alignments };
     all.push(table);
     for (let row = line; row <= to; row++) at[row] = table;

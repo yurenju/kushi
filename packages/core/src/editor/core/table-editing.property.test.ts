@@ -57,10 +57,11 @@ const noteText = fc
     fc.array(row, { minLength: 1, maxLength: 3 }),
     fc.array(ending, { minLength: 8, maxLength: 8 }),
     quote,
+    quote,
   )
-  .map(([header, rows, endings, marks]) =>
+  .map(([header, rows, endings, marks, marksBefore]) =>
     ["前文", `| ${header.join(" | ")} |`, "|:--|---|--:|", ...rows, "後文"]
-      .map((text, index) => marks + text + (endings[index] ?? "\n"))
+      .map((text, index) => (index === 0 ? marksBefore : marks) + text + (endings[index] ?? "\n"))
       .join(""),
   );
 

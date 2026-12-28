@@ -1,5 +1,5 @@
 import type { LineChange } from "./edit-intents.ts";
-import { quoteMarksEnd } from "./line-description.ts";
+import { isBlankInQuote } from "./line-description.ts";
 import { tablesOf } from "./note-context.ts";
 import { lineText, type NoteText } from "./note-text.ts";
 import type { Selection } from "./selection.ts";
@@ -73,8 +73,7 @@ export const tableSourcesAfter = (
     }
   } else if (isReplaced) {
     for (let line = from; line < from + inserted; line++) {
-      const text = lineText(note, line);
-      if (text.slice(quoteMarksEnd(text)).trim() !== "") now.add(line);
+      if (!isBlankInQuote(lineText(note, line))) now.add(line);
     }
   }
   return { note, lines: now };

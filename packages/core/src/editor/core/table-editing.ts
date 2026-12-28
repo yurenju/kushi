@@ -8,8 +8,15 @@
 import { unreachable } from "../../lib/result/index.ts";
 import type { EditIntent, EditorState } from "./edit-intents.ts";
 import type { TextRange } from "./inline.ts";
-import { quoteDepthOf, quoteMarksEnd, separatorBars, TABLE_ROW } from "./line-description.ts";
+import {
+  isBlankInQuote,
+  quoteDepthOf,
+  quoteMarksEnd,
+  separatorBars,
+  TABLE_ROW,
+} from "./line-description.ts";
 import { linkCompletion } from "./link-completion.ts";
+import { itemMarksOf } from "./list-editing.ts";
 import { noteContextOf } from "./note-context.ts";
 import { lineCount, lineText, type NoteText } from "./note-text.ts";
 import {
@@ -61,9 +68,6 @@ const BLANK = /^[ \t]*$/;
 
 /** The quote marks `text` starts with, none outside a quote. */
 const quoteMarksIn = (text: string): string => text.slice(0, quoteMarksEnd(text));
-
-/** Whether a line has nothing on it, or nothing but quote marks. */
-const isBlankLine = (text: string): boolean => BLANK.test(text.slice(quoteMarksEnd(text)));
 
 /** `text` as a cell can hold it: on one line, its `|`s escaped. */
 const asCellText = (text: string): string =>
@@ -374,13 +378,13 @@ const removeRow = (note: NoteText, line: number): TableEdit => {
 
 /**
  * Takes line `line`, the last row of its table, away, the caret going to the
- * line after it. Where the note ends there, or the quote the table is in, an
- * empty line of that quote takes the row's place instead.
+ * line after it. Where the note ends there, or that line is not in as many
+ * quotes, an empty line with the row's quote marks takes its place instead.
  */
 const leaveTable = (note: NoteText, line: number): TableEdit => {
   const text = lineText(note, line);
   const next = line + 1 < lineCount(note) ? lineText(note, line + 1) : undefined;
-  if (next === undefined || quoteDepthOf(next) < quoteDepthOf(text)) {
+  if (next === undefined || quoteDepthOf(next) !== quoteDepthOf(text)) {
     const [from, to] = [{ line, column: 0 }, lineEnd(note, line)];
     return { rows: new Map(), replace: { from, to, text: quoteMarksIn(text) } };
   }
@@ -399,6 +403,22 @@ const moveDown = (note: NoteText, { table, line, index }: CellPlace): TableEdit 
   const cells = rowCells(note, table, row);
   const cell = cells[index] ?? cells.at(-1);
   return moveTo(cell === undefined ? { line: row, column: 0 } : cellEnd(row, cell));
+};
+
+/**
+ * The line break Enter puts in place of a selection from `start` that a
+ * table is in part of: it goes on with the item or the quote `start` is in.
+ */
+const lineBreakAt = (note: NoteText, tables: readonly Table[], start: Position): string => {
+  const text = lineText(note, start.line);
+  const table = tableOn(tables, start.line);
+  if (table !== undefined) {
+    const isWhole = comparePositions(start, tableEdge(note, table, "start")) === 0;
+    return isWhole ? `\n${quoteMarksIn(text)}` : "\n";
+  }
+  const marks = itemMarksOf(note, start.line, text.slice(0, start.column));
+  const goesOn = marks !== undefined && start.column >= marks.contentFrom;
+  return `\n${goesOn ? (marks.nextItem ?? "") : ""}`;
 };
 
 /** Whether a delimiter row is among the rows right above the row on line `line` (backward) or right below it. */
@@ -465,7 +485,7 @@ const deleteBeside = (
     beyond >= 0 &&
     beyond < lineCount(note) &&
     isRowBeside(lineText(note, beyond), lineText(note, table.from));
-  if (!isBlankLine(text) || joinsRows) return backward ? moveTo(edge) : moveTo({ line, column });
+  if (!isBlankInQuote(text) || joinsRows) return backward ? moveTo(edge) : moveTo({ line, column });
   return backward
     ? {
         rows: new Map(),
@@ -537,7 +557,9 @@ export const tableEditOf = (
     case "DeleteSelection":
       return replaceSelection(note, tables, range, "");
     case "InsertLineBreak":
-      return inOneTable ? moveDown(note, place) : replaceSelection(note, tables, range, "\n");
+      return inOneTable
+        ? moveDown(note, place)
+        : replaceSelection(note, tables, range, lineBreakAt(note, tables, range.start));
     case "InsertBreakInItem":
       return replaceSelection(note, tables, range, inOneTable ? "<br>" : "\n");
     case "IndentItem":

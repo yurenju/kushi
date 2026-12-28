@@ -10,7 +10,7 @@ import type { EditIntent, EditorState } from "./edit-intents.ts";
 import type { TextRange } from "./inline.ts";
 import { separatorBars, TABLE_ROW } from "./line-description.ts";
 import { linkCompletion } from "./link-completion.ts";
-import { noteContextOf, tableAt } from "./note-context.ts";
+import { noteContextOf } from "./note-context.ts";
 import { lineCount, lineText, type NoteText } from "./note-text.ts";
 import {
   comparePositions,
@@ -103,6 +103,10 @@ const keepingCells = (text: string, insides: readonly string[], table: Table): s
   return isReadAs(result, written, table) ? result : text;
 };
 
+/** Whether the row `text` ends with a `|`. */
+const isClosed = (text: string): boolean =>
+  separatorBars(text).at(-1)?.to === text.trimEnd().length;
+
 /** The row `text` with `range` of its cell `cell` replaced by `written`, and the column after that. */
 const withCellText = (
   text: string,
@@ -118,8 +122,7 @@ const withCellText = (
 } => {
   if (cell.beyond !== undefined) {
     if (written === "") return { text, column: text.length, inside: "", start: text.length };
-    const isClosed = separatorBars(text).at(-1)?.to === text.trimEnd().length;
-    const before = `${text}${isClosed ? "" : " |"}${"  |".repeat(cell.beyond - 1)} ${written}`;
+    const before = `${text}${isClosed(text) ? "" : " |"}${"  |".repeat(cell.beyond - 1)} ${written}`;
     const inside = ` ${written} `;
     return {
       text: `${before} |`,
@@ -365,26 +368,40 @@ const moveDown = (note: NoteText, { table, line, index }: CellPlace): TableEdit 
   return moveTo(cell === undefined ? { line: row, column: 0 } : cellEnd(row, cell));
 };
 
+/** Whether a delimiter row is among the rows right above line `line` (backward) or right below it. */
+const isDelimiterBeside = (
+  note: NoteText,
+  line: number,
+  direction: "backward" | "forward",
+): boolean => {
+  const step = direction === "forward" ? 1 : -1;
+  for (let at = line + step; at >= 0 && at < lineCount(note); at += step) {
+    const text = lineText(note, at);
+    if (!TABLE_ROW.test(text)) return false;
+    if (alignmentsOf(text) !== undefined) return true;
+  }
+  return false;
+};
+
 /**
  * Enter at the end of a header row just typed, `| a | b |`: makes a table of
  * it with a delimiter row and an empty row, the caret in that one's first
- * cell. Undefined on any other line, and above a delimiter row.
+ * cell. Undefined on any other line, right above a delimiter row, and in the
+ * rows below one, even one that does not fit its header.
  */
 const makeTable = (note: NoteText, { line, column }: Position): TableEdit | undefined => {
   const text = lineText(note, line);
   if (column !== text.length || !TABLE_ROW.test(text)) return undefined;
   const columns = cellsOf(text, 0).length;
-  const isClosed = separatorBars(text).at(-1)?.to === text.trimEnd().length;
-  if (columns === 0 || !isClosed || alignmentsOf(text) !== undefined) return undefined;
-  if (tableAt(note, line) !== undefined || noteContextOf(note).blocks[line] !== undefined) {
-    return undefined;
-  }
+  if (columns === 0 || !isClosed(text) || alignmentsOf(text) !== undefined) return undefined;
+  if (isDelimiterBeside(note, line, "backward")) return undefined;
+  if (noteContextOf(note).blocks[line] !== undefined) return undefined;
   const hasNext = line + 1 < lineCount(note);
   if (hasNext && alignmentsOf(lineText(note, line + 1)) !== undefined) return undefined;
   const indent = indentOf(note, line);
   const row = emptyRow(indent, columns, 0);
-  // A table right below would be taken in as more rows.
-  const apart = tableAt(note, line + 1) === undefined ? "" : "\n";
+  // A table in the rows below would be taken in as more rows.
+  const apart = isDelimiterBeside(note, line, "forward") ? "\n" : "";
   const end = { line, column };
   return {
     rows: new Map(),

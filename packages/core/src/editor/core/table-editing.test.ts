@@ -300,6 +300,18 @@ describe("Enter after a header row typed", () => {
     );
   });
 
+  test("keeps apart from a table further down in the same run of rows", () => {
+    const table = lines("| b |", "|---|", "| 1 |");
+    expect(after(lines("| a |‸", "| x |", table), enter)).toBe(
+      lines("| a |", "| --- |", "| ‸ |", "", "| x |", table),
+    );
+  });
+
+  test("does nothing of the kind below a delimiter row that does not fit its header", () => {
+    const rows = lines("| a | b | c |", "|---|---|", "| 1 | 2 |");
+    expect(after(`${rows}‸`, enter)).toBe(lines(rows, "‸"));
+  });
+
   test("in a table shown as source, a row is a line as any other", () => {
     const state = stateShown(lines("| a |", "|---|", "| 1 |‸"));
     expect(shown(applyEditIntent(state, enter, []).state)).toBe(

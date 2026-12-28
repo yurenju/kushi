@@ -1,62 +1,6 @@
 # Issue tracker: GitHub
 
-Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
+Issues and specs for this repo live as GitHub issues in `yurenju/kushi`. How to open, read, claim and link them is in the `write-issue`, `build-ticket` and `build-spec` skills.
 
-## Conventions
-
-- **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
-- **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`. If `gh issue view`, `gh pr view` or `gh pr edit` fails with a "Projects (classic)" error, `gh` is too old (2.108.0 works): pass `--json` when reading, and change a PR's body with `gh api -X PATCH repos/<owner>/<repo>/pulls/<number> -F body=@<file>`.
-- **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
-- **Make an issue a sub-issue of a parent**: `gh issue create --parent <parent> ...`, or `gh issue edit <parent> --add-sub-issue <child>` afterwards (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>` (database id, as in **Blocking** below). Without sub-issues, put `Part of #<parent>` at the top of the child body.
-- **Comment on an issue**: `gh issue comment <number> --body "..."`
-- **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
-- **Close**: `gh issue close <number> --comment "..."`
-
-Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
-
-Claude Code's cloud environment refuses `gh issue` and `gh pr`. Use `gh api` with the REST endpoints there, for example `gh api repos/<owner>/<repo>/issues/<number>` to read an issue.
-
-## Claiming an issue before implementing it
-
-An automatic agent also picks up issues in this repo, under its own GitHub account. The assignee says who is working on an issue, so claim it before you explore, branch or write code:
-
-1. Read the assignees: `gh issue view <number> --json state,assignees --jq '{state, assignees: [.assignees[].login]}'`.
-2. If someone other than you (`gh api user --jq .login`) is assigned, do not start. Tell the user who has it and let them decide.
-3. If it is already assigned to you but not by this session, another session of the same account may be on it. Look for its branch or PR, and if there is one, ask the user whether to take over.
-4. Otherwise claim it: `gh issue edit <number> --add-assignee @me`, or `gh api repos/<owner>/<repo>/issues/<number>/assignees -f 'assignees[]=<login>'` (add `-X DELETE` to remove). If this fails, tell the user before going on.
-5. Read the assignees again. If someone else was added in the meantime, remove yourself (`--remove-assignee @me`) and do as in step 2.
-
-For a spec, do this for the spec issue and all its open sub-issues at the start, not one ticket at a time: the automatic agent could otherwise take a ticket that is still waiting. List them with `gh api --paginate repos/<owner>/<repo>/issues/<spec>/sub_issues --jq '.[] | select(.state == "open") | {number, assignees: [.assignees[].login]}'`. Check all of them before you claim any; if someone else has one, claim none and ask the user.
-
-Keep the assignment when the PR is open. If you give up the work without a PR, remove yourself from what you claimed, so that someone else can take it.
-
-## Pull requests as a triage surface
-
-**PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
-
-When set to `yes`, PRs run through the same labels and states as issues, using the `gh pr` equivalents:
-
-- **Read a PR**: `gh pr view <number> --comments` and `gh pr diff <number>` for the diff.
-- **List external PRs for triage**: `gh api --paginate 'repos/{owner}/{repo}/pulls?state=open' --jq '.[] | select(.author_association | IN("OWNER","MEMBER","COLLABORATOR") | not) | {number, title, author: .user.login, author_association, labels: [.labels[].name]}'`.
-- **Comment / label / close**: `gh pr comment`, `gh pr edit --add-label`/`--remove-label`, `gh pr close`.
-
-GitHub shares one number space across issues and PRs, so a bare `#42` may be either: resolve with `gh pr view 42` and fall back to `gh issue view 42`.
-
-## When a skill says "publish to the issue tracker"
-
-Create a GitHub issue.
-
-## When a skill says "fetch the relevant ticket"
-
-Read it as in **Read an issue** above.
-
-## Wayfinding operations
-
-Used by `/wayfinder`. The **map** is a single issue with **child** issues as tickets.
-
-- **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body. `gh issue create --label wayfinder:map`.
-- **Child ticket**: an issue linked to the map as a GitHub sub-issue (see **Make an issue a sub-issue of a parent**). Where sub-issues aren't enabled, add the child to a task list in the map body and put `Part of #<map>` at the top of the child body. Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.
-- **Blocking**: GitHub's **native issue dependencies**, the canonical, UI-visible representation. Add an edge with `gh api --method POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`, where `<blocker-db-id>` is the blocker's numeric **database id** (`gh api repos/<owner>/<repo>/issues/<n> --jq .id`, _not_ the `#number` or `node_id`). GitHub reports `issue_dependencies_summary.blocked_by` (open blockers only, the live gate). Where dependencies aren't available, fall back to a `Blocked by: #<n>, #<n>` line at the top of the child body. A ticket is unblocked when every blocker is closed.
-- **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues / task list), drop any with an open blocker (`issue_dependencies_summary.blocked_by > 0`, or an open issue in the `Blocked by` line) or an assignee; first in map order wins.
-- **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.
-- **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far.
+- **Labels**: see [triage-labels.md](triage-labels.md).
+- **Pull requests are not a request surface**: feature requests and bug reports come in as issues, so external PRs are not triaged with these labels.

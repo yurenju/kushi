@@ -22,7 +22,7 @@ CI 把每一次不穩（flaky test）記到標了 `flaky` 的 issue 上，討論
 
 ### 1. 準備
 
-- 先讀根目錄的 `CLAUDE.md`，照它的規則做事（語言、檢查、動手前先認領 issue）。再讀 `docs/agents/testing.md` 的「測試偶爾失敗」，那是這一輪要照的流程；這份 prompt 只補上怎麼挑 issue、怎麼收尾。
+- 先讀根目錄的 `CLAUDE.md`，照它的規則做事（語言、檢查）。再讀 `docs/agents/testing.md` 的「測試偶爾失敗」，那是這一輪要照的流程；這份 prompt 只補上怎麼挑 issue、怎麼收尾。
 - 照 `CLAUDE.md` 的 First-time setup 裝好環境：`pnpm install`、`pnpm exec playwright install chromium`。瀏覽器的裝法見下面的「瀏覽器」。
 - 讀寫 GitHub 一律用 `gh api`（REST），下面每一步都附了指令。雲端環境擋掉了 GraphQL，`gh issue list`、`gh issue view`、`gh issue comment`、`gh pr list`、`gh pr create` 都是走 GraphQL，會失敗。
 
@@ -71,6 +71,19 @@ gh api -X GET repos/yurenju/kushi/issues -f labels=flaky -f state=open -f per_pa
 ```
 
 下面的 `<N>` 是一開始挑的那個 issue；branch 用它命名。一起處理的 issue 也照第 3 步讀過。
+
+讀 issue 之前先認領，免得跟別人重工。`<N>` 和一起處理的 issue 都要：
+
+```bash
+gh api user --jq .login                                                              # 自己的帳號
+gh api repos/yurenju/kushi/issues/<N> --jq '[.assignees[].login]'                    # 誰在做
+gh api repos/yurenju/kushi/issues/<N>/assignees -f 'assignees[]=<login>'             # 認領
+gh api -X DELETE repos/yurenju/kushi/issues/<N>/assignees -f 'assignees[]=<login>'   # 退掉
+```
+
+- 已經有別人：`<N>` 就換下一個候選，一起處理的就不要一起處理。
+- 沒有人，或只有自己的帳號：認領，再讀一次。同時多了別人就退掉自己的，照上一點做。
+- 最後沒有開 PR 時，退掉認領。
 
 ### 3. 讀 issue
 

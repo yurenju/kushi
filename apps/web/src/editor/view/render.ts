@@ -23,6 +23,7 @@ import {
   type NoteFolds,
   orderedRange,
   type Position,
+  quoteDepthOf,
   type RowPart,
   sameBlockLine,
   type Selection,
@@ -754,10 +755,15 @@ const placeLines = (
     return codeBlock;
   };
 
-  /** The element of a table, of the lines `rows`, drawn as one or as its source. */
-  const placedTable = (rows: readonly HTMLElement[], isSource: boolean): HTMLElement => {
+  /** The element of a table, of the lines `rows`, in `depth` quotes, drawn as one or as its source. */
+  const placedTable = (
+    rows: readonly HTMLElement[],
+    depth: number,
+    isSource: boolean,
+  ): HTMLElement => {
     const table = existingAround(rows, TABLE_CLASS) ?? createTable();
     reused.add(table);
+    showTableIn(table, depth);
     showTableAs(table, isSource);
     placeChildren(
       table.querySelector<HTMLElement>(`.${TABLE_GRID_CLASS}`) ?? panic("a table has no grid"),
@@ -816,7 +822,8 @@ const placeLines = (
       const isSource = table !== undefined && tables.sources.includes(table);
       if (table !== undefined && (isSource || tables.shown.includes(table))) {
         const end = Math.min(table.to, to);
-        items.push(placedTable(lines.slice(index, end + 1), isSource));
+        const depth = quoteDepthOf(lineText(note, index));
+        items.push(placedTable(lines.slice(index, end + 1), depth, isSource));
         index = end;
         continue;
       }
@@ -860,6 +867,19 @@ const createTable = (): HTMLElement => {
   });
   table.append(scroller, toggle);
   return table;
+};
+
+/** Has the element of a table be where the text of its quote is, `depth` of them, or of the note (0). */
+const showTableIn = (table: HTMLElement, depth: number): void => {
+  const quoteDepth = depth === 0 ? undefined : String(depth);
+  if (table.dataset["quoteDepth"] === quoteDepth) return;
+  if (quoteDepth === undefined) {
+    delete table.dataset["quoteDepth"];
+    table.style.removeProperty("--quote-depth");
+  } else {
+    table.dataset["quoteDepth"] = quoteDepth;
+    table.style.setProperty("--quote-depth", quoteDepth);
+  }
 };
 
 /** What the button of each table's element says, by which it is known what `showTableAs` made of it. */

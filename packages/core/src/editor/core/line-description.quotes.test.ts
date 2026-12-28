@@ -47,6 +47,19 @@ describe("quotes in a line's description", () => {
     expect(describeLine("> >")).toMatchObject({ kind: "quote", depth: 2 });
   });
 
+  test("a table's row has its |s faint, and a delimiter row all but its >", () => {
+    expect(hangs("> | a |").slice(2)).toEqual([
+      { raw: "|", role: "mark" },
+      { raw: " a ", role: "text" },
+      { raw: "|", role: "mark" },
+    ]);
+    expect(hangs(">> |---|:-:|").slice(-2)).toEqual([
+      { raw: " ", role: "hanging-space", hangLevel: 2 },
+      { raw: "|---|:-:|", role: "mark" },
+    ]);
+    expect(hangs("> ---").at(-1)).toEqual({ raw: "---", role: "text" });
+  });
+
   test("four spaces before the > make it plain indented text, as in CommonMark", () => {
     expect(describeLine("    > 不是引用").kind).not.toBe("quote");
   });

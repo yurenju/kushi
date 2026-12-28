@@ -8,7 +8,7 @@
 import { unreachable } from "../../lib/result/index.ts";
 import type { EditIntent, EditorState } from "./edit-intents.ts";
 import type { TextRange } from "./inline.ts";
-import { separatorBars, TABLE_ROW } from "./line-description.ts";
+import { quoteDepthOf, quoteMarksEnd, separatorBars, TABLE_ROW } from "./line-description.ts";
 import { linkCompletion } from "./link-completion.ts";
 import { noteContextOf } from "./note-context.ts";
 import { lineCount, lineText, type NoteText } from "./note-text.ts";
@@ -32,7 +32,15 @@ import {
   tableEdge,
   tableOn,
 } from "./table-cells.ts";
-import { alignmentsOf, cellsOf, type RowCell, rowCells, rowPartOf, type Table } from "./tables.ts";
+import {
+  alignmentsOf,
+  cellsOf,
+  isRowBeside,
+  type RowCell,
+  rowCells,
+  rowPartOf,
+  type Table,
+} from "./tables.ts";
 
 /**
  * An edit in tables: first the text of some lines is replaced, each line
@@ -50,6 +58,12 @@ export type TableEdit = {
 const moveTo = (caret: Position): TableEdit => ({ rows: new Map(), caret });
 
 const BLANK = /^[ \t]*$/;
+
+/** The quote marks `text` starts with, none outside a quote. */
+const quoteMarksIn = (text: string): string => text.slice(0, quoteMarksEnd(text));
+
+/** Whether a line has nothing on it, or nothing but quote marks. */
+const isBlankLine = (text: string): boolean => BLANK.test(text.slice(quoteMarksEnd(text)));
 
 /** `text` as a cell can hold it: on one line, its `|`s escaped. */
 const asCellText = (text: string): string =>
@@ -286,12 +300,6 @@ const replaceSelection = (
       ? []
       : clearedRows(note, clearedAfter.table, tableEdge(note, clearedAfter.table, "start"), end)),
   ]);
-  const from =
-    cleared !== undefined
-      ? { line: cleared.table.to + 1, column: 0 }
-      : first === undefined
-        ? start
-        : { line: first.table.from, column: 0 };
   const to =
     clearedAfter !== undefined
       ? {
@@ -301,13 +309,28 @@ const replaceSelection = (
       : last === undefined
         ? end
         : { line: last.table.to, column: lineText(note, last.table.to).length };
-  if (cleared === undefined) return { rows, replace: { from, to, text } };
-  // What is left of the line after must not become a row.
-  const left = clearedAfter === undefined ? lineText(note, to.line).slice(to.column) : "";
-  return {
-    ...writeInCell(note, cleared, start, rows, asCellText(text)),
-    replace: { from, to, text: TABLE_ROW.test(left) ? "\n" : "" },
-  };
+  if (first === undefined) return { rows, replace: { from: start, to, text } };
+  const after = lineText(note, to.line);
+  const marksEnd = quoteMarksEnd(after);
+  if (cleared === undefined) {
+    const from = { line: first.table.from, column: 0 };
+    // A line it only reaches the start of stays as it is.
+    if (text === "" && to.column <= marksEnd) {
+      return { rows, replace: { from, to: { line: to.line, column: 0 }, text } };
+    }
+    const marks = quoteMarksIn(lineText(note, from.line));
+    const textFrom = { line: to.line, column: Math.max(to.column, marksEnd) };
+    return { rows, replace: { from, to: textFrom, text: marks + text } };
+  }
+  const written = writeInCell(note, cleared, start, rows, asCellText(text));
+  const from = { line: cleared.table.to + 1, column: 0 };
+  // Nothing is between two tables with other `>`s, the one right below the other.
+  if (from.line > to.line) return written;
+  // What is left of the line after keeps its quote marks, and must not become a row.
+  const marks = after.slice(0, Math.min(to.column, marksEnd));
+  const left = marks + after.slice(to.column);
+  const apart = isRowBeside(left, lineText(note, cleared.table.to)) ? `${marks.trimEnd()}\n` : "";
+  return { ...written, replace: { from, to, text: apart + marks } };
 };
 
 const lineEnd = (note: NoteText, line: number): Position => ({
@@ -315,9 +338,8 @@ const lineEnd = (note: NoteText, line: number): Position => ({
   column: lineText(note, line).length,
 });
 
-/** The spaces line `line` starts with. */
-const indentOf = (note: NoteText, line: number): string =>
-  /^ */.exec(lineText(note, line))?.[0] ?? "";
+/** What the row `text` has before its first `|`: its quote marks and spaces, as they are written. */
+const indentOf = (text: string): string => text.slice(0, text.indexOf("|"));
 
 /** A row of `columns` empty cells, and the column the text of the one at `index` goes at. */
 const emptyRow = (indent: string, columns: number, index: number) => ({
@@ -328,7 +350,7 @@ const emptyRow = (indent: string, columns: number, index: number) => ({
 /** Adds an empty row after the last of `table`, the caret in its cell at `index`. */
 const addRow = (note: NoteText, table: Table, index: number): TableEdit => {
   const columns = table.alignments.length;
-  const row = emptyRow(indentOf(note, table.to), columns, Math.min(index, columns - 1));
+  const row = emptyRow(indentOf(lineText(note, table.to)), columns, Math.min(index, columns - 1));
   const end = lineEnd(note, table.to);
   return {
     rows: new Map(),
@@ -342,15 +364,27 @@ const isEmptyRow = (note: NoteText, table: Table, line: number): boolean =>
   rowPartOf(table, line) === "body" &&
   rowCells(note, table, line).every(({ content }) => content.from === content.to);
 
-/**
- * Takes line `line`, a body row, away. When it is the note's last line, a
- * blank one stays in its place if `leavesLine`.
- */
-const removeRow = (note: NoteText, line: number, leavesLine: boolean): TableEdit => {
+/** Takes line `line`, a body row, away. */
+const removeRow = (note: NoteText, line: number): TableEdit => {
   const isLast = line + 1 === lineCount(note);
-  const from = isLast && !leavesLine ? lineEnd(note, line - 1) : { line, column: 0 };
+  const from = isLast ? lineEnd(note, line - 1) : { line, column: 0 };
   const to = isLast ? lineEnd(note, line) : { line: line + 1, column: 0 };
   return { rows: new Map(), replace: { from, to, text: "" } };
+};
+
+/**
+ * Takes line `line`, the last row of its table, away, the caret going to the
+ * line after it. Where the note ends there, or the quote the table is in, an
+ * empty line of that quote takes the row's place instead.
+ */
+const leaveTable = (note: NoteText, line: number): TableEdit => {
+  const text = lineText(note, line);
+  const next = line + 1 < lineCount(note) ? lineText(note, line + 1) : undefined;
+  if (next === undefined || quoteDepthOf(next) < quoteDepthOf(text)) {
+    const [from, to] = [{ line, column: 0 }, lineEnd(note, line)];
+    return { rows: new Map(), replace: { from, to, text: quoteMarksIn(text) } };
+  }
+  return { ...removeRow(note, line), caret: { line, column: quoteMarksEnd(next) } };
 };
 
 /**
@@ -360,15 +394,14 @@ const removeRow = (note: NoteText, line: number, leavesLine: boolean): TableEdit
 const moveDown = (note: NoteText, { table, line, index }: CellPlace): TableEdit => {
   const row = nextRow(table, line, "forward");
   if (row === undefined) {
-    // The line after it takes its place, and with it the caret.
-    return isEmptyRow(note, table, line) ? removeRow(note, line, true) : addRow(note, table, index);
+    return isEmptyRow(note, table, line) ? leaveTable(note, line) : addRow(note, table, index);
   }
   const cells = rowCells(note, table, row);
   const cell = cells[index] ?? cells.at(-1);
   return moveTo(cell === undefined ? { line: row, column: 0 } : cellEnd(row, cell));
 };
 
-/** Whether a delimiter row is among the rows right above line `line` (backward) or right below it. */
+/** Whether a delimiter row is among the rows right above the row on line `line` (backward) or right below it. */
 const isDelimiterBeside = (
   note: NoteText,
   line: number,
@@ -377,7 +410,7 @@ const isDelimiterBeside = (
   const step = direction === "forward" ? 1 : -1;
   for (let at = line + step; at >= 0 && at < lineCount(note); at += step) {
     const text = lineText(note, at);
-    if (!TABLE_ROW.test(text)) return false;
+    if (!isRowBeside(text, lineText(note, line))) return false;
     if (alignmentsOf(text) !== undefined) return true;
   }
   return false;
@@ -396,12 +429,12 @@ const makeTable = (note: NoteText, { line, column }: Position): TableEdit | unde
   if (columns === 0 || !isClosed(text) || alignmentsOf(text) !== undefined) return undefined;
   if (isDelimiterBeside(note, line, "backward")) return undefined;
   if (noteContextOf(note).blocks[line] !== undefined) return undefined;
-  const hasNext = line + 1 < lineCount(note);
-  if (hasNext && alignmentsOf(lineText(note, line + 1)) !== undefined) return undefined;
-  const indent = indentOf(note, line);
+  const next = line + 1 < lineCount(note) ? lineText(note, line + 1) : "";
+  if (isRowBeside(next, text) && alignmentsOf(next) !== undefined) return undefined;
+  const indent = indentOf(text);
   const row = emptyRow(indent, columns, 0);
   // A table in the rows below would be taken in as more rows.
-  const apart = isDelimiterBeside(note, line, "forward") ? "\n" : "";
+  const apart = isDelimiterBeside(note, line, "forward") ? `\n${indent.trimEnd()}` : "";
   const end = { line, column };
   return {
     rows: new Map(),
@@ -429,8 +462,10 @@ const deleteBeside = (
   const edge = tableEdge(note, table, backward ? "end" : "start");
   const beyond = backward ? line + 1 : line - 1;
   const joinsRows =
-    beyond >= 0 && beyond < lineCount(note) && TABLE_ROW.test(lineText(note, beyond));
-  if (!BLANK.test(text) || joinsRows) return backward ? moveTo(edge) : moveTo({ line, column });
+    beyond >= 0 &&
+    beyond < lineCount(note) &&
+    isRowBeside(lineText(note, beyond), lineText(note, table.from));
+  if (!isBlankLine(text) || joinsRows) return backward ? moveTo(edge) : moveTo({ line, column });
   return backward
     ? {
         rows: new Map(),
@@ -463,7 +498,7 @@ const deleteOne = (
     const cells = rowCells(note, place.table, above);
     const beside = cells[place.index] ?? cells.at(-1);
     return {
-      ...removeRow(note, line, false),
+      ...removeRow(note, line),
       caret: beside === undefined ? lineEnd(note, above) : cellEnd(above, beside),
       alone: true,
     };

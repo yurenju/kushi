@@ -59,10 +59,27 @@ describe("which lines are a table", () => {
     expect(tables("| a | b", "| --- | ---", "| 1 | 2")).toEqual([[0, 2]]);
   });
 
-  test("lines in a block, a quote or a list are no table", () => {
+  test("lines in a block or a list are no table", () => {
     expect(tables("```", "| a |", "|---|", "```")).toEqual([]);
-    expect(tables("> | a |", "> |---|")).toEqual([]);
     expect(tables("- | a |", "  |---|")).toEqual([]);
+  });
+
+  test("in a quote or a callout, a row starts after the >s", () => {
+    expect(tables("> [!info] 標題", "> | a |", "> |---|", "> | 1 |", "> 後")).toEqual([[1, 3]]);
+    expect(tables(">| a |", ">    | --- |", " >\t| 1 |")).toEqual([[0, 2]]);
+    expect(tables(">     | a |", "> |---|")).toEqual([]);
+    expect(tables("> - | a |", ">   |---|")).toEqual([]);
+  });
+
+  test("a table's rows all have as many >s, however those are written", () => {
+    expect(tables("> > | a |", ">> |---|", "> >| 1 |")).toEqual([[0, 2]]);
+    expect(tables("> | a |", "|---|")).toEqual([]);
+    expect(tables("> | a |", "> |---|", "| 1 |")).toEqual([[0, 1]]);
+    expect(tables("> | a |", "> |---|", "> > | b |", "> > |---|", "| c |", "|---|")).toEqual([
+      [0, 1],
+      [2, 3],
+      [4, 5],
+    ]);
   });
 
   test("the delimiter row aligns the columns", () => {
@@ -79,6 +96,18 @@ describe("the cells of a row", () => {
   test("draw their text without the spaces around it", () => {
     expect(cellsIn("|  一  |二|")).toEqual(["一", "二"]);
     expect(cellsIn("| 一 |  |")).toEqual(["一", ""]);
+  });
+
+  test("the >s of a quoted row are around its cells", () => {
+    const rows = ["> > | 一 | 二 |", ">>|"];
+    const note = parseNoteText(["> > | a | b |", "> > |---|---|", ...rows].join("\n"));
+    const table = tableAt(note, 2) ?? panic("no table");
+    const drawn = rows.map((row, index) =>
+      describeTableRow(note, table, index + 2)
+        .spans.filter(({ role }) => role !== "cell-mark")
+        .map(({ from, to }) => row.slice(from, to)),
+    );
+    expect(drawn).toEqual([["一", "二"], []]);
   });
 
   test("a row with fewer cells than the header is filled up", () => {
@@ -156,8 +185,9 @@ describe("the cells of a row", () => {
 
   test("the spans cover the whole line, in order", () => {
     const rows = ["  | 一 |  | **二** 三<br> | 四", "|", "| a |b", "|||", "| [[x\\|y]] |"];
-    for (const row of rows) {
-      const note = parseNoteText(["| a | b |", "|---|---|", row].join("\n"));
+    for (const row of [...rows, ...rows.map((each) => `> ${each}`)]) {
+      const quote = row.startsWith(">") ? "> " : "";
+      const note = parseNoteText([`${quote}| a | b |`, `${quote}|---|---|`, row].join("\n"));
       const table = tableAt(note, 2);
       const spans = table === undefined ? [] : describeTableRow(note, table, 2).spans;
       expect(spans.map(({ from, to }) => row.slice(from, to)).join("")).toBe(row);

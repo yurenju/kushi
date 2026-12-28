@@ -217,7 +217,11 @@ export const stepInTables = (
   const within = stepInCell(lineText(note, line), place.cell, column, direction);
   if (within !== undefined) return { line, column: within };
   const next = nextCell(note, place, direction);
-  if (next === undefined) return outsideTable(note, place.table, direction) ?? position;
+  if (next === undefined) {
+    const outside = outsideTable(note, place.table, direction);
+    // Another table can be right there, with other `>`s.
+    return outside === undefined ? position : placeInTables(note, tables, outside);
+  }
   return forward ? cellStart(next.line, next.cell) : cellEnd(next.line, next.cell);
 };
 

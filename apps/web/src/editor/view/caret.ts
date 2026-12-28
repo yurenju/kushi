@@ -1,5 +1,6 @@
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { CELL_BREAK_CLASS, LINE_CLASS, TABLE_SCROLL_CLASS } from "./dom-position.ts";
+import { CELL_BREAK_CLASS, CELL_CLASS, LINE_CLASS, TABLE_SCROLL_CLASS } from "./dom-position.ts";
+import { pinnedEndBeside } from "./table-pins.ts";
 
 /** The part of the window what is typed can be seen in: not under a phone's keyboard, or bars. */
 export type TypingArea = {
@@ -36,6 +37,8 @@ export type Plane = {
 export type Caret = {
   /** Moves the caret to the DOM selection and restarts the blink, or hides it. */
   readonly update: () => void;
+  /** Whether it was drawn when last updated. */
+  readonly isDrawn: () => boolean;
   /** Scrolls the caret into view. False when no caret is drawn, as for a selected range. */
   readonly reveal: () => boolean;
   /**
@@ -146,6 +149,7 @@ export const createCaret = (
 
   return {
     update,
+    isDrawn: () => !element.hidden,
     reveal,
     follow,
     revealFocus,
@@ -173,15 +177,16 @@ const caretRect = (
     return undefined;
   }
   const rect = rangeRect(root, selection.getRangeAt(0), scale);
-  // Scrolled out of its table, it is not over what is beside the table.
+  // Scrolled out of its table, it is not over what is beside the table, nor over the first column.
   const { focusNode } = selection;
-  const scroller = (focusNode instanceof Element ? focusNode : focusNode.parentElement)
-    ?.closest(`.${TABLE_SCROLL_CLASS}`)
-    ?.getBoundingClientRect();
+  const around = focusNode instanceof Element ? focusNode : focusNode.parentElement;
+  const scroller = around?.closest(`.${TABLE_SCROLL_CLASS}`)?.getBoundingClientRect();
+  const cell = around?.closest(`.${CELL_CLASS}`);
+  const pinnedEnd = cell == null ? undefined : pinnedEndBeside(cell);
   const isOut =
     rect !== undefined &&
     scroller !== undefined &&
-    (rect.left < scroller.left - 1 || rect.left > scroller.right + 1);
+    (rect.left < (pinnedEnd ?? scroller.left) - 1 || rect.left > scroller.right + 1);
   return isOut ? undefined : rect;
 };
 

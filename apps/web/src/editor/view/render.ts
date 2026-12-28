@@ -48,7 +48,9 @@ import {
   lineElementsOf,
   TABLE_CLASS,
   TABLE_SCROLL_CLASS,
+  TABLE_SOURCE_ATTRIBUTE,
 } from "./dom-position.ts";
+import { pinnedEndBeside } from "./table-pins.ts";
 import { editorMessages } from "./editor.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 
@@ -113,9 +115,6 @@ const TABLE_GRID_CLASS = "kushi-table-grid";
 
 /** Switches a table between a table and its source. */
 export const TABLE_TOGGLE_CLASS = "kushi-table-toggle";
-
-/** Set on a table switched to its source: its lines are drawn as written. */
-export const TABLE_SOURCE_ATTRIBUTE = "data-source";
 
 /** Set on the table and the cell the selection's focus is in. */
 export const CURRENT_ATTRIBUTE = "data-current";
@@ -1092,7 +1091,8 @@ export const showLineMarks = (root: HTMLElement, note: NoteText, selection: Sele
 
 /**
  * Scrolls the code block or the table the selection's focus is in sideways,
- * just enough to show it, and the whole of the cell it is in if there is room. The browser does this for the caret it moves itself, but not
+ * just enough to show it, and the whole of the cell it is in if there is room,
+ * beside a first column that stays in place. The browser does this for the caret it moves itself, but not
  * for a selection the editor sets after an edit. A pixel of the block takes
  * `scale` pixels of the window.
  */
@@ -1107,15 +1107,18 @@ export const revealFocusSideways = (root: HTMLElement, scale = 1): void => {
   const point = document.createRange();
   point.setStart(focus, selection.focusOffset);
   const view = scroller.getBoundingClientRect();
-  const cell = (focus instanceof Element ? focus : focus.parentElement)
-    ?.closest(`.${CELL_CLASS}`)
-    ?.getBoundingClientRect();
+  const cellElement = (focus instanceof Element ? focus : focus.parentElement)?.closest(
+    `.${CELL_CLASS}`,
+  );
+  const cell = cellElement?.getBoundingClientRect();
+  const left = (cellElement == null ? undefined : pinnedEndBeside(cellElement)) ?? view.left;
   const at = point.getBoundingClientRect();
   // An empty cell has no text to measure.
-  const rect = cell !== undefined && (cell.width <= view.width || at.height === 0) ? cell : at;
+  const rect =
+    cell !== undefined && (cell.width <= view.right - left || at.height === 0) ? cell : at;
   const padding = (parseFloat(getComputedStyle(scroller).paddingInlineEnd) || 0) * scale;
   const past = rect.right - view.right + padding;
-  const before = view.left + padding - rect.left;
+  const before = left + padding - rect.left;
   if (past > 0) scroller.scrollLeft += past / scale;
   else if (before > 0) scroller.scrollLeft -= before / scale;
 };

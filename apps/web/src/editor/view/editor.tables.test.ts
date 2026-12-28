@@ -190,7 +190,7 @@ describe("a wide table", () => {
   });
 
   test("scrolled away from, the caret is not drawn beside the table", async () => {
-    const view = mount(wide.replace("欄位", "欄‸位"), 500);
+    const view = mount(wide.replace("欄位 | 欄位", "欄位 | 欄‸位"), 500);
     const scroller = view.element.querySelector(".kushi-table-scroll") ?? panic("no scroller");
     const caret = document.querySelector<HTMLElement>(".kushi-caret") ?? panic("no caret");
     // The browser tells of the selection set above in a task of its own, which shows its cell.
@@ -200,6 +200,267 @@ describe("a wide table", () => {
     expect(caret.hidden).toBe(false);
     scroller.scrollLeft = 400;
     await expect.poll(() => caret.hidden).toBe(true);
+  });
+});
+
+describe("the first column of a table that scrolls", () => {
+  const row = (first: string, cell: string, count = 9) =>
+    `| ${first} |${` ${cell} |`.repeat(count)}`;
+  const wide = (first = "甲地") =>
+    lines(
+      row("名稱", "欄位"),
+      row("---", "---"),
+      row(first, "一二三四五六七八"),
+      row("乙地", "九"),
+    );
+  const scrollerOf = (view: EditorView) =>
+    view.element.querySelector<HTMLElement>(".kushi-table-scroll") ?? panic("no scroller");
+  const hostOf = (view: EditorView): HTMLElement =>
+    view.element.parentElement?.parentElement ?? panic("the editor has no host");
+  const boxOf = (element: Element) => element.getBoundingClientRect();
+  const drawnCaret = () =>
+    document.querySelector<HTMLElement>(".kushi-caret:not([hidden])") ?? panic("no caret is drawn");
+  /** Until the browser has laid the table out, and painted it as it stays. */
+  const painted = async () => {
+    for (const _ of [1, 2, 3]) await new Promise((resolve) => requestAnimationFrame(resolve));
+  };
+  /** Whether what is seen at the middle of `element` is it. */
+  const isSeen = (element: Element): boolean => {
+    const { x, y } = middle(boxOf(element));
+    return element.contains(document.elementFromPoint(x, y));
+  };
+
+  test("stays where it is, over the others", async () => {
+    const view = mount(lines("‸前", wide()), 500);
+    const scroller = scrollerOf(view);
+    scroller.scrollLeft = 170;
+    await painted();
+    for (const line of [1, 3, 4]) {
+      const first = cellAt(view, line, 0);
+      expect(boxOf(first).left).toBeCloseTo(boxOf(scroller).left, 0);
+      expect(isSeen(first)).toBe(true);
+      expect(getComputedStyle(first).backgroundColor).toBe("rgb(237, 235, 231)");
+    }
+    expect(boxOf(cellAt(view, 3, 1)).left).toBeLessThan(boxOf(scroller).left);
+  });
+
+  test("takes a third of what is seen of the table at most", async () => {
+    const view = mount(lines("‸前", wide("一個名稱很長很長的地方")), 300);
+    await painted();
+    const scroller = scrollerOf(view);
+    expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
+    const { width } = boxOf(cellAt(view, 3, 0));
+    expect(width).toBeLessThanOrEqual(scroller.clientWidth / 3 + 0.5);
+    expect(width).toBeGreaterThan(scroller.clientWidth / 3 - 2);
+  });
+
+  test("is as any other in a table that fits", async () => {
+    const long = "一個名稱很長很長很長很長的地方";
+    const view = mount(
+      lines("‸前", row("名稱", "欄", 1), row("--", "--", 1), row(long, long.repeat(9), 1)),
+      300,
+    );
+    await painted();
+    const scroller = scrollerOf(view);
+    expect(scroller.scrollWidth).toBe(scroller.clientWidth);
+    const first = cellAt(view, 3, 0);
+    expect(boxOf(first).width).toBeGreaterThan(scroller.clientWidth / 3 + 5);
+    expect(getComputedStyle(first).position).toBe("static");
+    expect(getComputedStyle(first).boxShadow).toBe("none");
+  });
+
+  test("is not over the cell the caret goes to, from either side", async () => {
+    const view = mount(lines(wide(), "後‸"), 500);
+    await painted();
+    const scroller = scrollerOf(view);
+    const isClear = (index: number) => {
+      const cell = boxOf(cellAt(view, 3, index));
+      expect(cell.left).toBeGreaterThanOrEqual(boxOf(cellAt(view, 3, 0)).right - 1);
+      expect(cell.right).toBeLessThanOrEqual(boxOf(scroller).right + 1);
+      expect(drawnCaret().getBoundingClientRect().left).toBeGreaterThan(
+        boxOf(cellAt(view, 3, 0)).right,
+      );
+    };
+    view.select({ anchor: { line: 3, column: 0 }, focus: { line: 3, column: 0 } });
+    await press(view, "{Tab>9/}");
+    expect(shown(view.state()).split("\n")[3]).toMatch(/‸ \|$/);
+    isClear(9);
+    for (const index of [8, 7, 6, 5, 4, 3, 2, 1]) {
+      await press(view, "{Shift>}{Tab}{/Shift}");
+      isClear(index);
+    }
+    // In the first column itself there is nothing to scroll for.
+    const before = scroller.scrollLeft;
+    await press(view, "{Shift>}{Tab}{/Shift}");
+    expect(scroller.scrollLeft).toBe(before);
+    expect(isSeen(cellAt(view, 3, 0))).toBe(true);
+  });
+
+  test("the caret is not drawn over it when its cell is scrolled under it", async () => {
+    const view = mount(lines("前", wide().replace("一二三", "一‸二三")), 500);
+    await painted();
+    expect(drawnCaret().hidden).toBe(false);
+    const scroller = scrollerOf(view);
+    scroller.scrollLeft = 40;
+    await expect.poll(() => document.querySelector<HTMLElement>(".kushi-caret")?.hidden).toBe(true);
+    // The caret is under the column, still inside the scroller.
+    const at = document.getSelection()?.getRangeAt(0).getBoundingClientRect().left ?? 0;
+    expect(at).toBeGreaterThan(boxOf(scroller).left);
+  });
+
+  test("a press on it puts the caret in it, not in what is under it", async () => {
+    const view = mount(lines("‸前", wide()), 500);
+    scrollerOf(view).scrollLeft = 170;
+    await painted();
+    const first = boxOf(cellAt(view, 3, 0));
+    await mouse.click(first.right - 3, first.top + first.height / 2);
+    await view.settled();
+    expect(shown(view.state()).split("\n")[3]).toMatch(/^\| 甲地‸ \|/);
+  });
+
+  test("typing that makes the table scroll, or fit again, keeps the caret in sight", async () => {
+    const text = lines(
+      "前",
+      row("名稱", "欄位", 3),
+      row("--", "--", 3),
+      row("甲地地地地", "一二三四五六", 3),
+    );
+    const view = mount(text.replace(/六 \|$/, "六‸ |"), 455);
+    const scroller = scrollerOf(view);
+    const isPinned = () => getComputedStyle(cellAt(view, 3, 0)).position === "sticky";
+    const inSight = () => {
+      const { left } = drawnCaret().getBoundingClientRect();
+      expect(left).toBeGreaterThan(boxOf(cellAt(view, 3, 0)).right);
+      expect(left).toBeLessThanOrEqual(boxOf(scroller).right);
+      const at = document.getSelection()?.getRangeAt(0).getBoundingClientRect().left ?? 0;
+      expect(Math.abs(left - at)).toBeLessThan(2);
+    };
+    await painted();
+    const states = [isPinned()];
+    for (const key of [
+      "七",
+      "八",
+      "{Backspace}",
+      "{Backspace}",
+      "{Backspace}",
+      "{Backspace}",
+      "{Backspace}",
+    ]) {
+      await press(view, key);
+      await painted();
+      inSight();
+      states.push(isPinned());
+    }
+    expect(new Set(states)).toEqual(new Set([true, false]));
+    expect(states.at(-1)).toBe(false);
+  });
+
+  test("goes by the width there is", async () => {
+    const view = mount(
+      lines("‸前", row("名稱", "欄位", 4), row("--", "--", 4), row("甲地", "一二三四五", 4)),
+      700,
+    );
+    await painted();
+    const position = () => getComputedStyle(cellAt(view, 3, 0)).position;
+    expect(position()).toBe("static");
+    const host = hostOf(view);
+    host.style.inlineSize = "300px";
+    await expect.poll(position).toBe("sticky");
+    host.style.inlineSize = "700px";
+    await expect.poll(position).toBe("static");
+  });
+
+  test("measuring it is no error of the browser's", async () => {
+    const errors: string[] = [];
+    const onError = ({ message }: ErrorEvent) => errors.push(message);
+    window.addEventListener("error", onError);
+    onTestFinished(() => window.removeEventListener("error", onError));
+    const view = mount(lines("‸前", wide("一個名稱很長很長的地方")), 700);
+    await painted();
+    const host = hostOf(view);
+    for (const width of [300, 500, 280, 900, 300]) {
+      host.style.inlineSize = `${width}px`;
+      await painted();
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test("measuring it again leaves a page scrolled to its end there", async () => {
+    // Every row takes a line more in the narrow first column.
+    const text = lines(
+      row("名稱", "欄位欄位"),
+      row("--", "--"),
+      ...Array.from({ length: 12 }, () => row("一二三四五六七", "欄位欄位")),
+    );
+    const view = mount(lines("‸前", text), 300);
+    document.body.style.paddingBlockStart = "2000px";
+    await painted();
+    expect(getComputedStyle(cellAt(view, 3, 0)).position).toBe("sticky");
+    window.scrollTo(0, 1e6);
+    await painted();
+    const before = window.scrollY;
+    expect(before).toBeGreaterThan(0);
+    hostOf(view).style.inlineSize = "301px";
+    await painted();
+    expect(Math.abs(window.scrollY - before)).toBeLessThan(2);
+    window.scrollTo(0, 0);
+  });
+
+  test("the caret in it is drawn over it", async () => {
+    const view = mount(wide("甲‸地"), 500);
+    await painted();
+    expect(getComputedStyle(cellAt(view, 2, 0)).position).toBe("sticky");
+    const caret = drawnCaret();
+    // What is hit is what is drawn on top, once the caret can be.
+    caret.style.pointerEvents = "auto";
+    const { x, y } = middle(boxOf(caret));
+    expect(document.elementFromPoint(x, y)).toBe(caret);
+  });
+
+  test("one that fits only with a narrow first column has it, until it fits without", async () => {
+    // The second column keeps the table as large while the first one is typed in.
+    const text = lines(
+      "前",
+      row("名稱", "欄位", 1),
+      row("--", "--", 1),
+      row("一二三四五六七八‸", "一二三四五六七八".repeat(4), 1),
+    );
+    const view = mount(text, 270);
+    await painted();
+    const look = () =>
+      view.element.querySelector(".kushi-table")?.getAttribute("data-first-column") ?? "";
+    const scroller = scrollerOf(view);
+    expect(look()).toBe("narrow");
+    expect(scroller.scrollWidth).toBe(scroller.clientWidth);
+    expect(getComputedStyle(cellAt(view, 3, 0)).position).toBe("static");
+    await press(view, "{Backspace>3/}");
+    await painted();
+    expect(look()).toBe("");
+  });
+
+  test("is in a note only read too, with nothing left to follow after", async () => {
+    const root = document.createElement("div");
+    root.style.inlineSize = "300px";
+    document.body.append(root);
+    onTestFinished(() => root.remove());
+    const drawn = readOnlyNote(root);
+    drawn.show(wide());
+    const first = () => root.querySelector(".kushi-cell") ?? panic("no cell");
+    expect(getComputedStyle(first()).position).toBe("sticky");
+    drawn.show(wide().replace("甲地", "丙地"));
+    expect(getComputedStyle(first()).position).toBe("sticky");
+    drawn.destroy();
+  });
+
+  test("is not kept in place in the table's source", async () => {
+    const view = mount(lines("‸前", wide()), 400);
+    await painted();
+    toggleOf(view).click();
+    await painted();
+    expect(view.element.querySelector(".kushi-cell")).toBeNull();
+    toggleOf(view).click();
+    await painted();
+    expect(getComputedStyle(cellAt(view, 3, 0)).position).toBe("sticky");
   });
 });
 
@@ -214,6 +475,7 @@ describe.runIf(inChromium)("a table's elements", () => {
       await cdp().send("Emulation.setEmulatedMedia", { media: "" });
     });
     expect(scroller.scrollWidth).toBe(scroller.clientWidth);
+    expect(getComputedStyle(cellAt(view, 3, 0)).position).toBe("static");
   });
 
   test("the ones a line had before are let go of as it is typed in", async () => {

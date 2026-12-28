@@ -123,6 +123,18 @@ describe("expanding a task", () => {
     );
   });
 
+  test("the first column of a wide table there is of the row's colour", async () => {
+    const row = (cell: string) => `|${` ${cell} |`.repeat(14)}`;
+    const wide = [row("很寬的一欄"), row("---"), row("很寬的一格")].join("\n");
+    await openTasks([storedTask("訂旅館", { day: "2026-12-23", description: wide })]);
+    await open("訂旅館");
+    const cell = description().element().querySelector("[role=cell]") ?? panic("no cell");
+    expect(getComputedStyle(cell).position).toBe("sticky");
+    expect(getComputedStyle(cell).backgroundColor).toBe(
+      getComputedStyle(expanded()).backgroundColor,
+    );
+  });
+
   test("one with no description says where to write it; typed in, that goes", async () => {
     await openTasks(plan());
     await open("繳電話費");

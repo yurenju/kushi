@@ -41,6 +41,7 @@ import {
   readDomSelection,
   TABLE_CLASS,
   textNodesOf,
+  TABLE_SOURCE_ATTRIBUTE,
 } from "./dom-position.ts";
 import type { EditorView } from "./editor.ts";
 import {
@@ -72,7 +73,6 @@ import {
   MARK_CLASS,
   SOURCE_ATTRIBUTE,
   STYLE_CLASSES,
-  TABLE_SOURCE_ATTRIBUTE,
   TASK_MARK_CLASS,
   TASK_STATE_ATTRIBUTE,
 } from "./render.ts";

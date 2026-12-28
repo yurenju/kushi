@@ -774,6 +774,152 @@
 }
 
 /*
+ * Tables: the rows are lines, drawn as a table's rows inside one element that
+ * scrolls sideways when they do not fit, the text column staying as wide as
+ * it is. Only horizontal rules; the header is bold. The delimiter row, the
+ * |s and the spaces beside them are not drawn at all: hidden in any way that
+ * leaves them a place, the caret would stop among them.
+ */
+.kushi-table {
+  position: relative;
+}
+
+.kushi-table-scroll {
+  overflow-x: auto;
+}
+
+.kushi-table:not([data-source]) > .kushi-table-scroll > .kushi-table-grid {
+  display: table;
+  border-collapse: separate;
+  border-spacing: 0;
+  font: var(--note-table);
+}
+
+.kushi-line[data-kind="table-row"] {
+  display: table-row;
+
+  &[data-part="delimiter"] {
+    display: none;
+  }
+}
+
+.kushi-cell {
+  display: table-cell;
+  padding: 6px var(--space-3);
+  border-block-end: 1px solid var(--line);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+
+  &:first-child {
+    padding-inline-start: var(--space-1);
+  }
+
+  /*
+   * The least a column is wide: its longest text, or 8 characters if that is
+   * less. A table's column is as wide as its cells' longest word at least,
+   * and here a word is one character, so each cell has its text once more,
+   * unwrapped, with no height. The room added is what letters drawn apart
+   * from it, as beside a mark, can take more.
+   */
+  &::before {
+    display: block;
+    inline-size: max-content;
+    max-inline-size: 8em;
+    block-size: 0;
+    overflow: clip;
+    padding-inline-end: 0.25em;
+    white-space: pre;
+    visibility: hidden;
+    pointer-events: none;
+    content: attr(data-text) / "";
+  }
+
+  &[data-align="center"] {
+    text-align: center;
+  }
+
+  &[data-align="right"] {
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+}
+
+.kushi-line[data-part="header"] > .kushi-cell {
+  border-block-end-color: var(--line-strong);
+  font-weight: 700;
+}
+
+.kushi-editor-text:focus .kushi-cell[data-current] {
+  background: var(--cell-current);
+}
+
+.kushi-cell-mark,
+.kushi-cell-escape {
+  display: none;
+}
+
+/* A cell of embeds only hides its source as a line of them does (see below), not its images. */
+.kushi-cell[data-embed-only]:not([data-current]) > :not(.kushi-figures) {
+  opacity: 0;
+}
+
+.kushi-table[data-source] .kushi-line {
+  inline-size: max-content;
+  min-inline-size: 100%;
+  font: var(--note-code);
+  white-space: pre;
+}
+
+/*
+ * The button that switches a table and its source, above its right end. It
+ * shows while the pointer is over the table or the caret is in it, which is
+ * how a finger gets to it. Its label is no note text.
+ */
+.kushi-table-toggle {
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline-end: 0;
+  z-index: 2;
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  color: var(--ink-muted);
+  font: var(--ui-section);
+  line-height: 20px;
+  cursor: pointer;
+  user-select: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-reveal);
+}
+
+.kushi-table:hover > .kushi-table-toggle,
+.kushi-editor-text:focus .kushi-table[data-current] > .kushi-table-toggle,
+.kushi-table-toggle:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.kushi-editor-text[aria-readonly] .kushi-table-toggle {
+  display: none;
+}
+
+/* As much to tap as touch-target, over the text around it. */
+:where(:root[data-touch]) .kushi-table-toggle::after {
+  position: absolute;
+  inset-block: calc((100% - var(--touch-target)) / 2);
+  inset-inline: min(0px, (100% - var(--touch-target)) / 2) 0;
+  content: "";
+}
+
+@media print {
+  .kushi-table-toggle {
+    display: none;
+  }
+}
+
+/*
  * Links: only the text shows, in the link colour, without an underline.
  * While the selection touches the link (data-expanded), its source shows
  * too, faint. In a done task the link fades with the line.

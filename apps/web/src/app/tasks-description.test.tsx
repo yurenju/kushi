@@ -105,6 +105,24 @@ describe("expanding a task", () => {
     );
   });
 
+  test("a table in the description is drawn as one", async () => {
+    await openTasks([
+      storedTask("訂旅館", {
+        day: "2026-12-23",
+        description: "| 旅館 | 價格 |\n|---|--:|\n| 甲 | 900 |",
+      }),
+    ]);
+    await open("訂旅館");
+    const cells = description().element().querySelectorAll<HTMLElement>("[role=cell]");
+    expect(Array.from(cells, (cell) => cell.innerText.trim())).toEqual(["甲", "900"]);
+    // Its button is on none of the row's own.
+    const box = (selector: string) =>
+      (document.querySelector(selector) ?? panic(`no ${selector}`)).getBoundingClientRect();
+    expect(box(".kushi-table-toggle").top).toBeGreaterThanOrEqual(
+      box(".task-row[data-expanded] .task-date").bottom,
+    );
+  });
+
   test("one with no description says where to write it; typed in, that goes", async () => {
     await openTasks(plan());
     await open("繳電話費");

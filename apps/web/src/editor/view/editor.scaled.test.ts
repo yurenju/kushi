@@ -67,6 +67,21 @@ describe.each([0.5, 1, 1.5])("drawn %s times as large", (scale) => {
     expect(caretBox().height).toBeCloseTo(box.height, 0);
   });
 
+  test("↑ and ↓ keep to a table's column", async () => {
+    const view = await mountScaled(
+      scale,
+      "前\n| 名稱 | 說明 |\n|---|---|\n| 一 | 二三四五 |\n| 五 | 六七八九 |",
+    );
+    await placeCaret(view, 3, 8);
+    await userEvent.keyboard("{ArrowDown}");
+    await view.settled();
+    expect(view.state().selection.focus).toEqual({ line: 4, column: 8 });
+    expect(caretBox().left).toBeCloseTo(charBox(view, 4, 8).left, 0);
+    await userEvent.keyboard("{ArrowUp}{ArrowUp}{ArrowUp}");
+    await view.settled();
+    expect(view.state().selection.focus.line).toBe(0);
+  });
+
   // Latin text: the font that stands in for Chinese may be taller than the
   // editor's own, which an empty line goes by.
   test("on an empty item too it is as high as the text and in its middle", async () => {

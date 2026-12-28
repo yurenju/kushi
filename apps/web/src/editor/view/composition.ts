@@ -9,8 +9,9 @@ import {
   orderedRange,
   type Position,
   setSelection,
+  type Table,
 } from "@kushi/core/editor/core/index.ts";
-import { lineElementsOf, lineTextOf } from "./dom-position.ts";
+import { composedTextOf, lineElementsOf, lineTextOf } from "./dom-position.ts";
 
 /**
  * A composition in progress: the lines the browser may be editing, from the
@@ -43,12 +44,14 @@ export const showComposedText = (root: HTMLElement, { start }: Composition): voi
  * The edit a composition made to the model, read back from the DOM the
  * browser edited, and which line elements to redraw so the DOM is the
  * model's again. The edit's change counts the model's lines; `redraw`
- * counts the line elements the browser left.
+ * counts the line elements the browser left. In one of `tables`, those drawn
+ * as tables, the text goes in the cell it was composed in.
  */
 export const endComposition = (
   root: HTMLElement,
   state: EditorState,
   composition: Composition,
+  tables: readonly Table[],
 ): { edit: Edit; redraw: LineChange } => {
   const { start, end, linesAfter } = composition;
   const lineElements = lineElementsOf(root);
@@ -57,7 +60,11 @@ export const endComposition = (
     panic(`a composition on lines ${start.line}-${end.line} left no line elements`);
   }
   const before = linesBetween(state, start.line, end.line).join("\n");
-  const after = domLines.map(lineTextOf).join("\n");
+  const [only] = domLines;
+  const after =
+    only !== undefined && domLines.length === 1 && start.line === end.line
+      ? composedTextOf(only, start, before)
+      : domLines.map(lineTextOf).join("\n");
 
   // The browser keeps what was before the selection and what was after it;
   // the composed text is what differs in between.
@@ -69,12 +76,15 @@ export const endComposition = (
     before.length - endOffset,
     after.length - prefix,
   );
-  const replaced = {
-    anchor: positionIn(state, start.line, prefix),
-    focus: positionIn(state, start.line, before.length - suffix),
-  };
+  const isInserted = prefix === startOffset && before.length - suffix === startOffset;
+  const replaced = isInserted
+    ? { anchor: start, focus: start }
+    : {
+        anchor: positionIn(state, start.line, prefix),
+        focus: positionIn(state, start.line, before.length - suffix),
+      };
   const text = after.slice(prefix, after.length - suffix);
-  const edit = applyEditIntent(setSelection(state, replaced), { _tag: "InsertText", text });
+  const edit = applyEditIntent(setSelection(state, replaced), { _tag: "InsertText", text }, tables);
   return {
     edit,
     redraw: {

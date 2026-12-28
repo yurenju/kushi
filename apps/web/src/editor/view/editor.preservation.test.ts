@@ -8,6 +8,7 @@ import {
   fakeVault,
   lineAt,
   mountForTest,
+  caretColumns,
   placeCaret,
   inChromium,
   unmountAll,
@@ -97,9 +98,8 @@ describe("a note with every format, read and written back (story 63)", () => {
     signal,
   }) => {
     const view = mount(NOTE);
-    const lines = view.state().note.lines;
-    for (const [line, { text }] of lines.entries()) {
-      for (const column of whileRunning(signal, text.length + 1)) {
+    for (const line of view.state().note.lines.keys()) {
+      for (const column of whileRunning(signal, caretColumns(view, line))) {
         await placeCaret(view, line, column);
       }
     }

@@ -29,4 +29,13 @@ export const editorMessages = defineMessages("editor", {
     en: "Edit",
   },
   copyCode: { about: "Button at the top right of a block of code", en: "Copy" },
+  showTableSource: {
+    about:
+      "Button at the top right of a table in a note: shows the Markdown it is written in, to edit that",
+    en: "Source",
+  },
+  showTable: {
+    about: "The same button while the Markdown is shown: shows it as a table again",
+    en: "Table",
+  },
 });

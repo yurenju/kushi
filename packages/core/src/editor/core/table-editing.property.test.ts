@@ -1,0 +1,154 @@
+import * as fc from "fast-check";
+import { describe, expect, test } from "vitest";
+import {
+  applyEditIntent,
+  createState,
+  describeTableRow,
+  type EditIntent,
+  type Position,
+  rowCells,
+  selectInTables,
+  type Table,
+  tableAt,
+  tablesOf,
+} from "./index.ts";
+
+const ending = fc.constantFrom("\n", "\r\n");
+const cellText = fc
+  .array(fc.constantFrom("一", "a", " ", "**", "<br>", "\\|", "1.5", "[x](y.md)", "👩‍👩‍👧"), {
+    maxLength: 4,
+  })
+  .map((pieces) => pieces.join(""));
+
+const row = fc
+  .tuple(fc.array(cellText, { minLength: 1, maxLength: 4 }), fc.boolean())
+  .map(([cells, closed]) => `| ${cells.join(" | ")} ${closed ? "|" : ""}`);
+
+/** A note with a table of three columns between two lines of text, its line endings mixed. */
+const noteText = fc
+  .tuple(
+    fc.tuple(cellText, cellText, cellText),
+    fc.array(row, { minLength: 1, maxLength: 3 }),
+    fc.array(ending, { minLength: 8, maxLength: 8 }),
+  )
+  .map(([header, rows, endings]) =>
+    ["前文", `| ${header.join(" | ")} |`, "|:--|---|--:|", ...rows, "後文"]
+      .map((text, index) => text + (endings[index] ?? "\n"))
+      .join(""),
+  );
+
+const positionIn = (raw: string) => {
+  const { lines } = createState(raw).note;
+  return fc
+    .nat({ max: lines.length - 1 })
+    .chain((line) =>
+      fc.nat({ max: lines[line]?.text.length ?? 0 }).map((column): Position => ({ line, column })),
+    );
+};
+
+const stateArbitrary = noteText.chain((raw) =>
+  fc.tuple(positionIn(raw), positionIn(raw), fc.boolean()).map(([anchor, focus, isCaret]) => {
+    const { note } = createState(raw);
+    const selection = selectInTables(note, tablesOf(note), {
+      anchor: isCaret ? focus : anchor,
+      focus,
+    });
+    return { note, selection };
+  }),
+);
+
+const typed = fc.oneof(
+  fc.string({ unit: "grapheme", maxLength: 4 }),
+  fc.constantFrom("|", "\\", "a|b", "`", "[[", "\n", "x\r\n| y |", "<br>"),
+);
+
+const intent: fc.Arbitrary<EditIntent> = fc.oneof(
+  fc.record({ _tag: fc.constant("InsertText" as const), text: typed }),
+  fc.record({ _tag: fc.constant("Paste" as const), text: typed }),
+  fc.constantFrom<EditIntent>(
+    { _tag: "InsertLineBreak" },
+    { _tag: "InsertBreakInItem" },
+    { _tag: "IndentItem" },
+    { _tag: "OutdentItem" },
+    { _tag: "DeleteBackward" },
+    { _tag: "DeleteForward" },
+    { _tag: "DeleteSelection" },
+  ),
+);
+
+/** What each cell of a row holds. */
+const cellsOn = (note: Parameters<typeof rowCells>[0], table: Table, line: number) =>
+  rowCells(note, table, line).map(({ content }) =>
+    note.lines[line]?.text.slice(content.from, content.to),
+  );
+
+describe("any edit in a table", () => {
+  test("with the selection in one cell changes that cell alone", () => {
+    fc.assert(
+      fc.property(stateArbitrary, intent, (state, cmd) => {
+        const { note, selection } = state;
+        const { anchor, focus } = selection;
+        const table = tableAt(note, focus.line);
+        fc.pre(table !== undefined && anchor.line === focus.line);
+        const next = applyEditIntent(state, cmd, tablesOf(note)).state;
+        const now = tableAt(next.note, focus.line);
+        expect(now).toEqual(table);
+        const others = (lines: typeof note.lines) =>
+          lines.filter((_, line) => line !== focus.line && line < note.lines.length);
+        expect(others(next.note.lines)).toEqual(others(note.lines));
+        expect(next.note.lines[focus.line]?.ending).toBe(note.lines[focus.line]?.ending);
+        if (table === undefined || anchor.column !== focus.column) return;
+        const before = cellsOn(note, table, focus.line);
+        const after = cellsOn(next.note, table, focus.line);
+        const changed = after.filter((text, index) => text !== (before[index] ?? "")).length;
+        expect(changed).toBeLessThanOrEqual(1);
+        expect(after.length).toBe(before.length);
+      }),
+    );
+  });
+
+  test("across cells keeps every row and the delimiter row", () => {
+    fc.assert(
+      fc.property(stateArbitrary, intent, (state, cmd) => {
+        const { note, selection } = state;
+        const table = tableAt(note, selection.focus.line);
+        fc.pre(table !== undefined && tableAt(note, selection.anchor.line) === table);
+        const next = applyEditIntent(state, cmd, tablesOf(note)).state;
+        expect(tableAt(next.note, selection.focus.line)).toEqual(table);
+      }),
+    );
+  });
+
+  test("leaves the caret at a place it can be in, and says which lines changed", () => {
+    fc.assert(
+      fc.property(stateArbitrary, intent, (state, cmd) => {
+        const { state: next, change } = applyEditIntent(state, cmd, tablesOf(state.note));
+        const old = state.note.lines;
+        const now = next.note.lines;
+        expect(now.slice(0, change.from)).toEqual(old.slice(0, change.from));
+        expect(now.slice(change.from + change.inserted)).toEqual(
+          old.slice(change.from + change.removed),
+        );
+        expect(change.inserted - change.removed).toBe(now.length - old.length);
+        const tables = tablesOf(next.note);
+        const placed = selectInTables(next.note, tables, next.selection);
+        // Text typed or deleted before the rest of a `<br>` or a `\|` can leave the caret inside it.
+        const moves = !["InsertText", "Paste"].includes(cmd._tag) && !cmd._tag.startsWith("Delete");
+        expect(moves ? next.selection : placed).toEqual(placed);
+      }),
+    );
+  });
+
+  test("a row's cells and spans cover its line, wherever the caret is", () => {
+    fc.assert(
+      fc.property(stateArbitrary, ({ note, selection: { focus } }) => {
+        const table = tableAt(note, focus.line);
+        fc.pre(table !== undefined);
+        if (table === undefined) return;
+        const text = note.lines[focus.line]?.text ?? "";
+        const { spans } = describeTableRow(note, table, focus.line, focus.column);
+        expect(spans.map(({ from, to }) => text.slice(from, to)).join("")).toBe(text);
+      }),
+    );
+  });
+});

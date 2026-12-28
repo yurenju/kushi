@@ -413,6 +413,14 @@ _Avoid_: 引言、Blockquote
 夾在兩行 ` ``` ` 之間、照原樣顯示的多行文字。
 _Avoid_: Code fence、程式碼片段
 
+**表格 / Table**:
+筆記裡用 `|` 分欄的一段 Markdown，第二行是分隔列。編輯時一直顯示成表格，可以切換成原始碼。
+_Avoid_: 試算表、資料庫
+
+**格子 / Cell**:
+表格裡一列和一欄交會的地方，放一段行內文字。
+_Avoid_: 儲存格、欄位
+
 **屬性區 / Frontmatter**:
 筆記最開頭夾在兩行 `---` 之間的 YAML，記錄這篇筆記的屬性。
 _Avoid_: Metadata、YAML header

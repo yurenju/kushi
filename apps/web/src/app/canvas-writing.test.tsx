@@ -83,6 +83,27 @@ const EMPTY = { x: 100, y: 220 };
 const empty = () => toClient(EMPTY);
 const menuItem = (name: string) => page.getByRole("menuitem", { name });
 
+describe("a table in a text card", () => {
+  const TABLE = "| 項目 | 價格 |\n|---|--:|\n| 茶 | 90 |";
+
+  test("is drawn as one, with a button only while the card is written in", async () => {
+    const { file, clock } = await open(boardOf(node("甲", TABLE, 0, 0, 200)));
+    const cells = () => document.querySelectorAll<HTMLElement>("[role=cell]");
+    await expect
+      .poll(() => Array.from(cells(), ({ innerText }) => innerText.trim()))
+      .toEqual(["茶", "90"]);
+    expect(document.querySelector(".kushi-table-toggle")).toBeNull();
+    await write("甲");
+    expect(document.querySelector(".kushi-table-toggle")).not.toBeNull();
+    const box = (cells()[1] ?? panic("no cell")).getBoundingClientRect();
+    await mouse.click(box.right - 14, box.top + box.height / 2);
+    await type("0");
+    await press("{Escape}");
+    clock.advance(3000);
+    await expect.poll(() => textIn(file(), "甲")).toBe(TABLE.replace("90", "900"));
+  });
+});
+
 describe("a new card", () => {
   test("by a double click on empty canvas, there, and written in at once", async () => {
     const { file, clock } = await open();

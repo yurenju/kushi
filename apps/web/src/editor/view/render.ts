@@ -6,7 +6,9 @@ import {
   calloutsAround,
   calloutsOf,
   type CalloutType,
+  type CellDescription,
   describeNoteLine,
+  describeTableRow,
   type Embed,
   embedsOf,
   isListLine,
@@ -20,24 +22,37 @@ import {
   noteContextOf,
   type NoteFolds,
   orderedRange,
+  type Position,
+  type RowPart,
   sameBlockLine,
   type Selection,
   selectionTouches,
   type Span,
+  type Table,
+  tableAt,
+  tablesOf,
   type TextRange,
   wholeNote,
 } from "@kushi/core/editor/core/index.ts";
 import {
   CALLOUT_MARK_CLASS,
   CALLOUT_QUOTE_ATTRIBUTE,
+  CELL_BREAK_CLASS,
+  CELL_CLASS,
+  CELL_ESCAPE_CLASS,
+  CELL_MARK_CLASS,
+  domFromPosition,
+  FIGURES_CLASS,
   HANGING_ATTRIBUTE,
   LINE_CLASS,
   lineElementsOf,
+  TABLE_CLASS,
+  TABLE_SCROLL_CLASS,
 } from "./dom-position.ts";
 import { editorMessages } from "./editor.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 
-export { CALLOUT_MARK_CLASS, LINE_CLASS } from "./dom-position.ts";
+export { CALLOUT_MARK_CLASS, FIGURES_CLASS, LINE_CLASS } from "./dom-position.ts";
 
 /**
  * Draws a whole code block, so its lines share one background and scroll
@@ -92,6 +107,31 @@ export const calloutTypeName = ({ type }: CalloutType): string => {
   const [first = "", ...rest] = type;
   return first.toUpperCase() + rest.join("");
 };
+
+/** Inside a table's scroller: holds its line elements, and nothing else. */
+const TABLE_GRID_CLASS = "kushi-table-grid";
+
+/** Switches a table between a table and its source. */
+export const TABLE_TOGGLE_CLASS = "kushi-table-toggle";
+
+/** Set on a table switched to its source: its lines are drawn as written. */
+export const TABLE_SOURCE_ATTRIBUTE = "data-source";
+
+/** Set on the table and the cell the selection's focus is in. */
+export const CURRENT_ATTRIBUTE = "data-current";
+
+/** The tables of a note as an editor draws them. */
+export type TableView = {
+  /** Those drawn as tables. */
+  readonly shown: readonly Table[];
+  /** Those switched to their source. Any in neither is drawn as other lines are. */
+  readonly sources: readonly Table[];
+  /** The caret, where it is in the spaces after a cell's text: those up to it are drawn. */
+  readonly caret?: Position;
+};
+
+/** The tables of a note only read: all drawn as tables. */
+const allTables = (note: NoteText): TableView => ({ shown: tablesOf(note), sources: [] });
 
 /** Holds a heading's raw `#`s, drawn hanging left of the margin (see editor.css). */
 export const HEADING_MARK_CLASS = "kushi-heading-mark";
@@ -186,13 +226,6 @@ export const LINK_MARK_CLASS = "kushi-link-mark";
  */
 export const LINK_SEPARATOR_CLASS = "kushi-link-separator";
 
-/**
- * The image area: drawn right after a line element that holds embeds, not
- * editable and not part of any line's text, so positions, the selection and
- * the caret's moves pass over it. Holds one figure per embed, in order.
- */
-export const FIGURES_CLASS = "kushi-figures";
-
 /** Where one embed's image (or the box saying why there is none) is drawn. */
 export const FIGURE_CLASS = "kushi-figure";
 
@@ -204,6 +237,13 @@ export const FIGURE_TARGET_ATTRIBUTE = "data-target";
  * its source is hidden, keeping its place, unless the line shows its source.
  */
 export const EMBED_ONLY_ATTRIBUTE = "data-embed-only";
+
+/*
+ * The image area (`FIGURES_CLASS`) is drawn right after a line element that
+ * holds embeds, or at the end of a table's cell that does. It is not
+ * editable and not part of any line's text, so positions, the selection and
+ * the caret's moves pass over it. It holds one figure per embed, in order.
+ */
 
 /** The image area drawn after each line element that has one. */
 const figuresOf = new WeakMap<Element, HTMLElement>();
@@ -303,6 +343,16 @@ const renderSpan = (text: string, span: Span, inCode: boolean): Node => {
       return wrap(raw, [...classes, LINK_MARK_CLASS]);
     case "callout-mark":
       return wrap(raw, [CALLOUT_MARK_CLASS]);
+    case "cell-mark":
+      return wrap(raw, [CELL_MARK_CLASS]);
+    case "cell-escape":
+      return wrap(raw, [CELL_ESCAPE_CLASS]);
+    case "cell-break": {
+      const element = document.createElement("span");
+      element.className = CELL_BREAK_CLASS;
+      element.append(wrap(raw, [CELL_MARK_CLASS]), document.createElement("br"));
+      return element;
+    }
     case "link-separator": {
       const element = document.createElement("span");
       element.className = [...classes, LINK_SEPARATOR_CLASS].join(" ");
@@ -461,6 +511,72 @@ const renderLine = (note: NoteText, index: number): HTMLElement => {
   return element;
 };
 
+/** The text of a cell as it is read, without any source; a `<br>` is a line break. */
+const cellReads = (text: string, spans: readonly Span[]): string =>
+  spans
+    .map(({ role, from, to }) =>
+      role === "text" || role === "mark"
+        ? text.slice(from, to)
+        : role === "cell-break"
+          ? "\n"
+          : role === "link-separator"
+            ? " › "
+            : "",
+    )
+    .join("");
+
+/**
+ * Draws one cell. An empty one, or one ending in a `<br>`, ends in a `<br>`
+ * element of its own, for the caret to sit on. `data-text` is what its
+ * column's least width is worked out from (see editor.css).
+ */
+const renderCell = (text: string, cell: CellDescription, part: RowPart): HTMLElement => {
+  const { spans, content, alignment, beyond } = cell;
+  const element = document.createElement("span");
+  element.className = CELL_CLASS;
+  element.role = part === "header" ? "columnheader" : "cell";
+  setRange(element, content);
+  if (beyond !== undefined) element.dataset["beyond"] = String(beyond);
+  if (alignment !== undefined) element.dataset["align"] = alignment;
+  element.dataset["text"] = cellReads(text, spans);
+  element.append(...renderSpans(text, spans));
+  const written = spans.filter(({ role }) => role !== "cell-mark");
+  if (written.length === 0 || written.at(-1)?.role === "cell-break") {
+    const last = spans.at(-1);
+    // Before the mark after the cell's text, if there is one; the one before it always is.
+    const after = last?.role === "cell-mark" && spans.length > 1 ? element.lastChild : null;
+    element.insertBefore(document.createElement("br"), after);
+  }
+  const embeds = spans.flatMap(({ embed }) => (embed === undefined ? [] : [embed]));
+  if (embeds.length > 0) {
+    const isEmbedOnly = written.every(
+      (span) => span.embed !== undefined || text.slice(span.from, span.to).trim() === "",
+    );
+    if (isEmbedOnly) element.setAttribute(EMBED_ONLY_ATTRIBUTE, "");
+    element.append(renderFigures(embeds));
+  }
+  return element;
+};
+
+/** Draws line `index` of `note` as a row of `table`. Like any line element, its text content is the line's raw text. */
+const renderRow = (
+  note: NoteText,
+  table: Table,
+  index: number,
+  caret: number | undefined,
+): HTMLElement => {
+  const { part, cells } = describeTableRow(note, table, index, caret);
+  const text = lineText(note, index);
+  const element = document.createElement("div");
+  element.className = LINE_CLASS;
+  element.role = "row";
+  element.dataset["kind"] = "table-row";
+  element.dataset["part"] = part;
+  if (part === "delimiter") element.append(text);
+  else element.append(...cells.map((cell) => renderCell(text, cell, part)));
+  return element;
+};
+
 /** Where `root` keeps the indent unit its lines were drawn with. */
 const INDENT_UNIT_KEY = "indentUnit";
 
@@ -472,9 +588,28 @@ type LinePlace = {
   /** How deep the outermost and the innermost callout it is in are. */
   readonly calloutDepth: number | undefined;
   readonly innermostDepth: number | undefined;
+  /** For a table's row, what it is drawn by besides its text; undefined where it is drawn as other lines are. */
+  readonly row: string | undefined;
 };
 
-const placeOf = (note: NoteText, index: number): LinePlace => ({
+/** The table line `index` is in, if it is drawn as one. */
+const shownTableAt = (note: NoteText, index: number, tables: TableView): Table | undefined => {
+  const table = tableAt(note, index);
+  return table !== undefined && tables.shown.includes(table) ? table : undefined;
+};
+
+const caretOn = ({ caret }: TableView, index: number): number | undefined =>
+  caret?.line === index ? caret.column : undefined;
+
+const rowPlaceOf = (note: NoteText, index: number, tables: TableView): string | undefined => {
+  const table = shownTableAt(note, index, tables);
+  if (table === undefined) return undefined;
+  const part = Math.min(index - table.from, 2);
+  return [part, caretOn(tables, index), ...table.alignments].join(" ");
+};
+
+const placeOf = (note: NoteText, index: number, tables: TableView): LinePlace => ({
+  row: rowPlaceOf(note, index, tables),
   block: noteContextOf(note).blocks[index],
   opensCallout: calloutOpeningAt(note, index) !== undefined,
   calloutDepth: calloutsAround(note, index)[0]?.depth,
@@ -483,6 +618,7 @@ const placeOf = (note: NoteText, index: number): LinePlace => ({
 
 const samePlace = (a: LinePlace | undefined, b: LinePlace): boolean =>
   a !== undefined &&
+  a.row === b.row &&
   sameBlockLine(a.block, b.block) &&
   a.opensCallout === b.opensCallout &&
   a.calloutDepth === b.calloutDepth &&
@@ -492,9 +628,13 @@ const samePlace = (a: LinePlace | undefined, b: LinePlace): boolean =>
 const drawnPlaces = new WeakMap<Element, LinePlace>();
 
 /** Draws line `index` of `note`, remembering the place it was drawn for. */
-const drawLine = (note: NoteText, index: number): HTMLElement => {
-  const element = renderLine(note, index);
-  drawnPlaces.set(element, placeOf(note, index));
+const drawLine = (note: NoteText, index: number, tables: TableView): HTMLElement => {
+  const table = shownTableAt(note, index, tables);
+  const element =
+    table === undefined
+      ? renderLine(note, index)
+      : renderRow(note, table, index, caretOn(tables, index));
+  drawnPlaces.set(element, placeOf(note, index, tables));
   return element;
 };
 
@@ -502,33 +642,40 @@ const drawLine = (note: NoteText, index: number): HTMLElement => {
  * Draws every line of the note into `root`, or, for a note only read, those
  * of `range`: it holds all of each block and callout it reaches.
  */
-export const renderNote = (root: HTMLElement, note: NoteText, range = wholeNote(note)): void => {
+export const renderNote = (
+  root: HTMLElement,
+  note: NoteText,
+  range = wholeNote(note),
+  tables = allTables(note),
+): void => {
   root.dataset[INDENT_UNIT_KEY] = String(noteContextOf(note).indentUnit);
   root.replaceChildren();
   // By the note's numbering, with none for the lines not drawn.
   const lines: HTMLElement[] = [];
-  for (let index = range.from; index <= range.to; index++) lines[index] = drawLine(note, index);
-  placeLines(root, lines, note, range);
+  for (let index = range.from; index <= range.to; index++)
+    lines[index] = drawLine(note, index, tables);
+  placeLines(root, lines, note, tables, range);
 };
 
 /**
- * Redraws the lines an edit touched, and the lines whose place in a block
- * or a callout it changed (typing a closing ``` redraws the lines it encloses). Every other
+ * Redraws the lines an edit touched, and the lines whose place in a block,
+ * a callout or a table it changed (typing a closing ``` redraws the lines it encloses). Every other
  * line element stays as it is. When the edit changed the note's indent unit,
  * every line's level may have changed, so the whole note is redrawn: the
  * price of letting notes indented by two and by four spaces both nest one
- * level per step (see `NoteContext`). Returns the lines it drew, by the
+ * level per step (see `NoteContext`). With a change of no lines it redraws
+ * those that `tables` alone has drawn otherwise than they were. Returns the lines it drew, by the
  * note's numbering.
  */
 export const renderChange = (
   root: HTMLElement,
   note: NoteText,
   change: LineChange,
+  tables: TableView = allTables(note),
 ): readonly number[] => {
   const { from, removed, inserted } = change;
-  if (removed === 0 && inserted === 0) return [];
   if (root.dataset[INDENT_UNIT_KEY] !== String(noteContextOf(note).indentUnit)) {
-    renderNote(root, note);
+    renderNote(root, note, wholeNote(note), tables);
     return note.lines.map((_, index) => index);
   }
   const old = lineElementsOf(root);
@@ -540,25 +687,40 @@ export const renderChange = (
   const lines = note.lines.map((_, index) => {
     const kept =
       index < from ? old[index] : index >= from + inserted ? old[index - shift] : undefined;
-    if (kept !== undefined && samePlace(drawnPlaces.get(kept), placeOf(note, index))) return kept;
+    if (kept !== undefined && samePlace(drawnPlaces.get(kept), placeOf(note, index, tables))) {
+      return kept;
+    }
     drawn.push(index);
-    return drawLine(note, index);
+    const line = drawLine(note, index, tables);
+    const replaced = kept ?? old[Math.min(index, from + removed - 1)];
+    if (replaced !== undefined) replacedBy.set(line, replaced);
+    return line;
   });
-  placeLines(root, lines, note);
+  if (drawn.length > 0 || shift !== 0 || !sameSources(root, tables)) {
+    placeLines(root, lines, note, tables);
+  }
   return drawn;
 };
+
+/** The line element each one was drawn in place of, whose table it stays in: with its scrolling, and its button's focus. */
+const replacedBy = new WeakMap<Element, HTMLElement>();
+
+/** Whether as many tables are drawn as source as `tables` has. */
+const sameSources = (root: HTMLElement, { sources }: TableView): boolean =>
+  root.querySelectorAll(`.${TABLE_CLASS}[${TABLE_SOURCE_ATTRIBUTE}]`).length === sources.length;
 
 /**
  * Makes `root` draw `lines`, the line elements of `note`, in order: each
  * code block's lines, from its opening to its closing line, inside one block
- * element, each callout's inside one callout element, and every other line
- * directly in `root`. Elements already in place are not moved, so the
+ * element, each callout's inside one callout element, each table's inside
+ * one table element, and every other line directly in `root`. Elements already in place are not moved, so the
  * browser lays out again only what changed.
  */
 const placeLines = (
   root: HTMLElement,
   lines: readonly HTMLElement[],
   note: NoteText,
+  tables: TableView,
   range = wholeNote(note),
 ): void => {
   const { blocks } = noteContextOf(note);
@@ -573,7 +735,10 @@ const placeLines = (
     fits: (element: HTMLElement) => boolean = () => true,
   ): HTMLElement | undefined => {
     for (const element of elements) {
-      const around = element.closest<HTMLElement>(`.${className}`);
+      const around =
+        element.closest<HTMLElement>(`.${className}`) ??
+        replacedBy.get(element)?.closest<HTMLElement>(`.${className}`) ??
+        null;
       if (around !== null && !reused.has(around) && fits(around)) return around;
     }
     return undefined;
@@ -587,6 +752,18 @@ const placeLines = (
       panic("a code block has no scroller");
     placeChildren(scroller, blockLines);
     return codeBlock;
+  };
+
+  /** The element of a table, of the lines `rows`, drawn as one or as its source. */
+  const placedTable = (rows: readonly HTMLElement[], isSource: boolean): HTMLElement => {
+    const table = existingAround(rows, TABLE_CLASS) ?? createTable();
+    reused.add(table);
+    showTableAs(table, isSource);
+    placeChildren(
+      table.querySelector<HTMLElement>(`.${TABLE_GRID_CLASS}`) ?? panic("a table has no grid"),
+      rows,
+    );
+    return table;
   };
 
   /** The toggle of `callout`, drawn in `element`, named after its title. */
@@ -635,6 +812,14 @@ const placeLines = (
         continue;
       }
       const line = lines[index] ?? panic(`no line ${index}`);
+      const table = tableAt(note, index);
+      const isSource = table !== undefined && tables.sources.includes(table);
+      if (table !== undefined && (isSource || tables.shown.includes(table))) {
+        const end = Math.min(table.to, to);
+        items.push(placedTable(lines.slice(index, end + 1), isSource));
+        index = end;
+        continue;
+      }
       const block = blocks[index];
       if (block?.block !== "code-block" || block.part !== "open") {
         items.push(line);
@@ -653,6 +838,70 @@ const placeLines = (
   };
 
   placeChildren(root, itemsFrom(range.from, range.to, 0));
+};
+
+/** An empty table element: a scroller with a grid for its lines, and the button that switches it. */
+const createTable = (): HTMLElement => {
+  const table = document.createElement("div");
+  table.className = TABLE_CLASS;
+  const scroller = document.createElement("div");
+  scroller.className = TABLE_SCROLL_CLASS;
+  const grid = document.createElement("div");
+  grid.className = TABLE_GRID_CLASS;
+  scroller.append(grid);
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = TABLE_TOGGLE_CLASS;
+  toggle.contentEditable = "false";
+  // Pressing it neither moves the caret nor takes the focus, nor starts a selection.
+  toggle.addEventListener("mousedown", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  table.append(scroller, toggle);
+  return table;
+};
+
+/** Has the element of a table draw it as one, or as its source, its button saying the other. */
+const showTableAs = (table: HTMLElement, isSource: boolean): void => {
+  const grid = table.querySelector(`.${TABLE_GRID_CLASS}`);
+  const role = isSource ? null : "table";
+  if (grid !== null && grid.role !== role) grid.role = role;
+  const label = t(isSource ? editorMessages.showTable : editorMessages.showTableSource);
+  const toggle = table.querySelector(`.${TABLE_TOGGLE_CLASS}`);
+  if (toggle !== null && toggle.textContent !== label) toggle.textContent = label;
+  if (table.hasAttribute(TABLE_SOURCE_ATTRIBUTE) !== isSource) {
+    table.toggleAttribute(TABLE_SOURCE_ATTRIBUTE, isSource);
+  }
+};
+
+/** Marks the table the selection's focus is in, and the cell, if it is in one. */
+export const showCurrentCell = (root: HTMLElement, { focus }: Selection): void => {
+  const line = lineElementsOf(root)[focus.line];
+  const table = line?.closest(`.${TABLE_CLASS}`);
+  const current = new Set<Element>();
+  if (table != null) {
+    current.add(table);
+    const { node } = domFromPosition(root, focus);
+    const cell = (node instanceof Element ? node : node.parentElement)?.closest(`.${CELL_CLASS}`);
+    if (cell != null) current.add(cell);
+  }
+  for (const element of root.querySelectorAll(`[${CURRENT_ATTRIBUTE}]`)) {
+    if (!current.has(element)) element.removeAttribute(CURRENT_ATTRIBUTE);
+  }
+  for (const element of current) {
+    if (!element.hasAttribute(CURRENT_ATTRIBUTE)) element.setAttribute(CURRENT_ATTRIBUTE, "");
+  }
+};
+
+/** The first line of the table whose button `target` is; undefined when it is none. */
+export const tableToggledAt = (
+  root: HTMLElement,
+  target: EventTarget | null,
+): number | undefined => {
+  const toggle = target instanceof Element ? target.closest(`.${TABLE_TOGGLE_CLASS}`) : null;
+  const first = toggle?.parentElement?.querySelector<HTMLElement>(`.${LINE_CLASS}`);
+  return first == null ? undefined : lineElementsOf(root).indexOf(first);
 };
 
 /** An empty callout element, for a callout as deep as `callout`. */
@@ -828,23 +1077,28 @@ export const showLineMarks = (root: HTMLElement, note: NoteText, selection: Sele
 };
 
 /**
- * Scrolls the code block the selection's focus is in sideways, just enough
- * to show it. The browser does this for the caret it moves itself, but not
+ * Scrolls the code block or the table the selection's focus is in sideways,
+ * just enough to show it, and the whole of the cell it is in if there is room. The browser does this for the caret it moves itself, but not
  * for a selection the editor sets after an edit. A pixel of the block takes
  * `scale` pixels of the window.
  */
-export const revealFocusInCodeBlock = (root: HTMLElement, scale = 1): void => {
+export const revealFocusSideways = (root: HTMLElement, scale = 1): void => {
   const selection = document.getSelection();
   const focus = selection?.focusNode;
   if (selection == null || focus == null || !root.contains(focus)) return;
   const scroller = (focus instanceof Element ? focus : focus.parentElement)?.closest(
-    `.${CODE_SCROLL_CLASS}`,
+    `.${CODE_SCROLL_CLASS}, .${TABLE_SCROLL_CLASS}`,
   );
-  if (scroller == null) return;
+  if (scroller == null || scroller.scrollWidth <= scroller.clientWidth) return;
   const point = document.createRange();
   point.setStart(focus, selection.focusOffset);
-  const rect = point.getBoundingClientRect();
   const view = scroller.getBoundingClientRect();
+  const cell = (focus instanceof Element ? focus : focus.parentElement)
+    ?.closest(`.${CELL_CLASS}`)
+    ?.getBoundingClientRect();
+  const at = point.getBoundingClientRect();
+  // An empty cell has no text to measure.
+  const rect = cell !== undefined && (cell.width <= view.width || at.height === 0) ? cell : at;
   const padding = (parseFloat(getComputedStyle(scroller).paddingInlineEnd) || 0) * scale;
   const past = rect.right - view.right + padding;
   const before = view.left + padding - rect.left;

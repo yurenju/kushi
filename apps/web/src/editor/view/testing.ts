@@ -17,7 +17,7 @@ import { caret, type NoteContent } from "@kushi/core/editor/core/index.ts";
 import { lineElementsOf } from "./dom-position.ts";
 import { type EditorOptions, type EditorView, mountEditor } from "./editor.ts";
 import type { LinkFiles } from "./link-suggestions.ts";
-import { checkConsistency, formatMismatches } from "./snapshot.ts";
+import { checkConsistency, formatMismatches, snapshotOf } from "./snapshot.ts";
 
 /**
  * The design tokens the editor's layout and colours depend on. The app
@@ -67,13 +67,16 @@ const TOKENS: Readonly<Record<string, string>> = {
   "--ui-body": "400 13px/20px sans-serif",
   "--ui-url": "400 12px/1.5 monospace",
   "--duration-hover-delay": "500ms",
+  "--line": "#d7d5d1",
   "--line-strong": "#c5c3bf",
+  "--cell-current": "rgba(68, 99, 138, 0.09)",
   "--highlight": "rgba(68, 99, 138, 0.16)",
   "--label": "#dbd9d5",
   "--label-raised": "#dbd9d5",
   "--code-bg": "#e4e2de",
   "--image-bg": "#dbd9d5",
   "--note-code": "400 calc(0.875 * var(--note-size)) / round(1.7em, 1px) monospace",
+  "--note-table": "350 calc(0.9375 * var(--note-size)) / 1.6 sans-serif",
   "--duration-reveal": "120ms",
   "--selection": "rgba(68, 99, 138, 0.22)",
   "--font-sans": "sans-serif",
@@ -199,6 +202,15 @@ export const placeCaret = async (view: EditorView, line: number, column: number)
   view.select(caret(line, column));
   await view.settled();
   expect(view.state().selection).toEqual(caret(line, column));
+};
+
+/** The columns of line `line` the caret can be at: all, but in a table drawn as one only those of its cells' text. */
+export const caretColumns = (view: EditorView, line: number): number[] => {
+  const { text, cells } = snapshotOf(view).lines[line] ?? panic(`no line ${line}`);
+  const columns = Array.from({ length: text.length + 1 }, (_, column) => column);
+  return cells === undefined
+    ? columns
+    : columns.filter((column) => cells.some(({ from, to }) => from <= column && column <= to));
 };
 
 /**

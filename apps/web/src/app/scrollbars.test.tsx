@@ -72,6 +72,19 @@ describe("a scrollbar", () => {
     await expect.poll(() => shows(paneOf("乙")), SOON).toBe(false);
   });
 
+  test("a wide table's shows while the pointer is over the table", async () => {
+    showFileTreeIn("筆記庫");
+    const row = `|${"很寬的一格很寬 |".repeat(20)}`;
+    const table = `前\n${row}\n|${"---|".repeat(20)}\n${row}\n`;
+    const vault = createMemoryVault({ name: "筆記庫", files: { "甲.md": table } });
+    await renderApp("/n/甲.md", fakeVaultSource({ start: { _tag: "Ready", vault } }));
+    await expect.poll(() => document.querySelector(".kushi-table-scroll")).not.toBeNull();
+    const scroller = document.querySelector(".kushi-table-scroll") ?? panic("no table");
+    expect(shows(scroller)).toBe(false);
+    await pointAt(scroller);
+    await expect.poll(() => shows(scroller), SOON).toBe(true);
+  });
+
   test("shows as the keys scroll, and goes a moment after", async () => {
     await openTwo();
     await pointAt(sidebar());

@@ -30,5 +30,13 @@
   "copyCode": {
     "from": "Copy",
     "text": "複製"
+  },
+  "showTableSource": {
+    "from": "Source",
+    "text": "原始碼"
+  },
+  "showTable": {
+    "from": "Table",
+    "text": "表格"
   }
 }

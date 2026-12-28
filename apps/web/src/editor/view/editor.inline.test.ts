@@ -9,6 +9,7 @@ import {
   measureLayout,
   mountForTest as mount,
   ONE_CALL_AT_A_TIME_TIMEOUT_MS,
+  caretColumns,
   placeCaret,
   inChromium,
   unmountAll,
@@ -172,8 +173,9 @@ describe("inline styles", () => {
     );
   });
 
-  test("a table's | and delimiter row are faint; cell text is ink", () => {
+  test("a table's | and delimiter row are faint, where its source shows; cell text is ink", () => {
     const view = mount("| 名稱 | 值 |\n|---|---|\n| 甲 | 一 |");
+    view.select(caret(1, 2));
     for (const column of [0, 5, 9]) expect(styleAt(view, 0, column).color).toBe(INK_FAINT);
     expect(styleAt(view, 0, 2).color).toBe(INK);
     for (const column of [0, 3, 8]) expect(styleAt(view, 1, column).color).toBe(INK_FAINT);
@@ -222,10 +224,10 @@ describe("the layout does not jump", () => {
       // The kai face swapping in once it loads moves text; that is not the caret.
       await document.fonts.ready;
       const before = measureLayout(view.element);
-      for (const [line, text] of NOTE.split("\n").entries()) {
+      for (const line of NOTE.split("\n").keys()) {
         // Everywhere but in styled text or right at its edges, where its marks show.
         const styled = lineOf(view, line).inlineMarks;
-        const outside = Array.from({ length: text.length + 1 }, (_, column) => column).filter(
+        const outside = caretColumns(view, line).filter(
           (column) => !styled.some(({ from, to }) => from <= column && column <= to),
         );
         for (const column of whileRunning(signal, outside)) {

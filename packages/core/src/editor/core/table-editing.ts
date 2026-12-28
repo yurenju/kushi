@@ -1,0 +1,381 @@
+/**
+ * What an edit does in the tables drawn as tables (see table-cells.ts). A row
+ * is one line and stays one: nothing typed, pasted or deleted in a cell adds
+ * a `|` or a line break to it, takes one away, or joins it to another line.
+ * Only the lines of the cells edited change.
+ */
+import { unreachable } from "../../lib/result/index.ts";
+import type { EditIntent, EditorState } from "./edit-intents.ts";
+import type { TextRange } from "./inline.ts";
+import { separatorBars, TABLE_ROW } from "./line-description.ts";
+import { linkCompletion } from "./link-completion.ts";
+import { lineCount, lineText, type NoteText } from "./note-text.ts";
+import {
+  comparePositions,
+  isCollapsed,
+  orderedRange,
+  type Position,
+  type Selection,
+} from "./selection.ts";
+import {
+  cellAt,
+  cellEnd,
+  cellIndexAt,
+  type CellPlace,
+  cellStart,
+  nextCell,
+  nextRow,
+  outsideTable,
+  sameCell,
+  stepInCell,
+  tableEdge,
+  tableOn,
+} from "./table-cells.ts";
+import { type RowCell, rowCells, type Table } from "./tables.ts";
+
+/**
+ * An edit in tables: first the text of some lines is replaced, each line
+ * staying one, then perhaps a range of the note, as `replaceRange` does.
+ */
+export type TableEdit = {
+  readonly rows: ReadonlyMap<number, string>;
+  readonly replace?: { readonly from: Position; readonly to: Position; readonly text: string };
+  /** Where the caret goes, unless after what `replace` wrote. */
+  readonly caret?: Position;
+};
+
+const moveTo = (caret: Position): TableEdit => ({ rows: new Map(), caret });
+
+const BLANK = /^[ \t]*$/;
+
+/** `text` as a cell can hold it: on one line, its `|`s escaped. */
+const asCellText = (text: string): string =>
+  text
+    .replaceAll(/^[ \t]*[\r\n]\s*|\s*[\r\n][ \t]*$/g, "")
+    .replaceAll(/[ \t]*[\r\n]\s*/g, " ")
+    .replaceAll(/(?<!\\)\|/g, "\\|");
+
+/** `inner`, what is between two `|`s, with every `|` escaped that would end a cell there. */
+const escapeBars = (inner: string): { readonly text: string; readonly at: readonly number[] } => {
+  if (!inner.includes("|")) return { text: inner, at: [] };
+  const at = separatorBars(`|${inner}`).flatMap(({ from }) => (from === 0 ? [] : [from - 1]));
+  return {
+    text: at.reduceRight((text, bar) => `${text.slice(0, bar)}\\${text.slice(bar)}`, inner),
+    at,
+  };
+};
+
+/** The row `text` with `range` of its cell `cell` replaced by `written`, and the column after that. */
+const withCellText = (
+  text: string,
+  cell: RowCell,
+  { from, to }: TextRange,
+  written: string,
+): { readonly text: string; readonly column: number } => {
+  if (cell.beyond !== undefined) {
+    if (written === "") return { text, column: text.length };
+    const isClosed = separatorBars(text).at(-1)?.to === text.trimEnd().length;
+    const before = `${text}${isClosed ? "" : " |"}${"  |".repeat(cell.beyond - 1)} ${written}`;
+    return { text: `${before} |`, column: before.length };
+  }
+  const start = cell.from + 1;
+  let before = text.slice(start, from);
+  let after = text.slice(to, cell.to);
+  const wasEmpty = BLANK.test(text.slice(start, cell.to));
+  if (wasEmpty && written !== "") {
+    before ||= " ";
+    after ||= " ";
+  }
+  const { text: inner, at } = escapeBars(before + written + after);
+  const caret = before.length + written.length;
+  let column = start + caret + at.filter((bar) => bar < caret).length;
+  let rest = text.slice(cell.to);
+  if (BLANK.test(inner)) {
+    // A blank after the row's last `|` would be no cell.
+    if (rest === "") rest = "|";
+    if (written === "") column = start + Math.min(1, inner.length);
+  }
+  // A `\` right before the `|` would escape it.
+  const gap = inner.endsWith("\\") && rest !== "" ? " " : "";
+  return { text: text.slice(0, start) + inner + gap + rest, column };
+};
+
+/** The rows from `start` to `end`, both in `table`, with the text between them taken away. */
+const clearedRows = (
+  note: NoteText,
+  table: Table,
+  start: Position,
+  end: Position,
+): Map<number, string> => {
+  const rows = new Map<number, string>();
+  for (let line = start.line; line <= end.line; line++) {
+    const cells = rowCells(note, table, line);
+    const first = line === start.line ? cellIndexAt(cells, start) : 0;
+    const last = line === end.line ? cellIndexAt(cells, end) : cells.length - 1;
+    const was = lineText(note, line);
+    let text = was;
+    // From the last, so that those before stay where they are.
+    for (let index = last; index >= first; index--) {
+      const cell = cells[index];
+      if (cell === undefined || cell.beyond !== undefined) continue;
+      // An end can be in the spaces after a cell's text, as typed.
+      const from = line === start.line && index === first ? start.column : cell.content.from;
+      const to = line === end.line && index === last ? end.column : cell.content.to;
+      if (from < to) text = withCellText(text, cell, { from, to }, "").text;
+    }
+    if (text !== was) rows.set(line, text);
+  }
+  return rows;
+};
+
+/** `rows` with `written` put in the cell at `position`, and the caret after it. */
+const writeInCell = (
+  note: NoteText,
+  { table, line, index, cell }: CellPlace,
+  position: Position,
+  rows: Map<number, string>,
+  written: string,
+): TableEdit => {
+  if (cell.beyond !== undefined) {
+    if (written === "") return { rows, caret: position };
+    const { text, column } = withCellText(
+      rows.get(line) ?? lineText(note, line),
+      cell,
+      cell,
+      written,
+    );
+    return { rows: rows.set(line, text), caret: { line, column } };
+  }
+  const text = rows.get(line);
+  if (text === undefined && written === "") return { rows, caret: position };
+  const now = text === undefined ? note : withText(note, line, text);
+  const caret = { line, column: position.column };
+  const at = rowCells(now, table, line, caret.column)[index] ?? cell;
+  const { from, to } = at.content;
+  const column = Math.min(Math.max(caret.column, from), to);
+  const result = withCellText(lineText(now, line), at, { from: column, to: column }, written);
+  return {
+    rows: rows.set(line, result.text),
+    caret: { line, column: result.column },
+  };
+};
+
+const withText = (note: NoteText, line: number, text: string): NoteText => ({
+  lines: note.lines.map((each, index) => (index === line ? { ...each, text } : each)),
+});
+
+/** Replaces what is between `start` and `end`, at least one of them in a table or a table between them. */
+const replaceSelection = (
+  note: NoteText,
+  tables: readonly Table[],
+  { start, end }: { start: Position; end: Position },
+  text: string,
+): TableEdit | undefined => {
+  const first = cellAt(note, tables, start);
+  const last = cellAt(note, tables, end);
+  if (first === undefined && last === undefined) return undefined;
+  if (first !== undefined && first.table === last?.table) {
+    const written = asCellText(text);
+    if (sameCell(first, last) && first.cell.beyond === undefined) {
+      const range = { from: start.column, to: end.column };
+      const { line, cell } = first;
+      const result = withCellText(lineText(note, line), cell, range, written);
+      return { rows: new Map([[line, result.text]]), caret: { line, column: result.column } };
+    }
+    return writeInCell(note, first, start, clearedRows(note, first.table, start, end), written);
+  }
+  // A table taken in whole goes; of one taken in only in part, the cells are cleared.
+  const cleared =
+    first !== undefined && comparePositions(start, tableEdge(note, first.table, "start")) > 0
+      ? first
+      : undefined;
+  const clearedAfter =
+    last !== undefined && comparePositions(end, tableEdge(note, last.table, "end")) < 0
+      ? last
+      : undefined;
+  const rows = new Map([
+    ...(cleared === undefined
+      ? []
+      : clearedRows(note, cleared.table, start, tableEdge(note, cleared.table, "end"))),
+    ...(clearedAfter === undefined
+      ? []
+      : clearedRows(note, clearedAfter.table, tableEdge(note, clearedAfter.table, "start"), end)),
+  ]);
+  const from =
+    cleared !== undefined
+      ? { line: cleared.table.to + 1, column: 0 }
+      : first === undefined
+        ? start
+        : { line: first.table.from, column: 0 };
+  const to =
+    clearedAfter !== undefined
+      ? {
+          line: clearedAfter.table.from - 1,
+          column: lineText(note, clearedAfter.table.from - 1).length,
+        }
+      : last === undefined
+        ? end
+        : { line: last.table.to, column: lineText(note, last.table.to).length };
+  if (cleared === undefined) return { rows, replace: { from, to, text } };
+  const written = writeInCell(note, cleared, start, rows, asCellText(text));
+  // Two tables one right after the other have nothing between them to delete.
+  if (comparePositions(from, to) > 0) return written;
+  // What is left of the line after must not become a row.
+  const left = clearedAfter === undefined ? lineText(note, to.line).slice(to.column) : "";
+  return { ...written, replace: { from, to, text: TABLE_ROW.test(left) ? "\n" : "" } };
+};
+
+/** Enter: to the same column of the next row, or out of the table from its last. */
+const moveDown = (note: NoteText, { table, line, index }: CellPlace): TableEdit => {
+  const row = nextRow(table, line, "forward");
+  if (row !== undefined) {
+    const cells = rowCells(note, table, row);
+    const cell = cells[index] ?? cells.at(-1);
+    if (cell !== undefined) return moveTo(cellEnd(row, cell));
+  }
+  const outside = outsideTable(note, table, "forward");
+  if (outside !== undefined) return moveTo(outside);
+  // Nothing is after the table: a line for the caret to go to.
+  const end = { line: table.to, column: lineText(note, table.to).length };
+  return { rows: new Map(), replace: { from: end, to: end, text: "\n" } };
+};
+
+/** Backspace or Delete with a caret on a line beside a table: the line goes if it is blank; nothing is joined to a row. */
+const deleteBeside = (
+  note: NoteText,
+  tables: readonly Table[],
+  { line, column }: Position,
+  direction: "backward" | "forward",
+): TableEdit | undefined => {
+  const text = lineText(note, line);
+  const backward = direction === "backward";
+  if (column !== (backward ? 0 : text.length)) return undefined;
+  const table = tableOn(tables, backward ? line - 1 : line + 1);
+  if (table === undefined) return undefined;
+  const edge = tableEdge(note, table, backward ? "end" : "start");
+  const beyond = backward ? line + 1 : line - 1;
+  const joinsRows =
+    beyond >= 0 && beyond < lineCount(note) && TABLE_ROW.test(lineText(note, beyond));
+  if (!BLANK.test(text) || joinsRows) return backward ? moveTo(edge) : moveTo({ line, column });
+  return backward
+    ? {
+        rows: new Map(),
+        replace: {
+          from: { line: line - 1, column: lineText(note, line - 1).length },
+          to: { line, column: text.length },
+          text: "",
+        },
+        caret: edge,
+      }
+    : {
+        rows: new Map(),
+        replace: { from: { line, column: 0 }, to: { line: line + 1, column: 0 }, text: "" },
+        caret: { ...edge, line },
+      };
+};
+
+const deleteOne = (
+  { note }: EditorState,
+  tables: readonly Table[],
+  position: Position,
+  direction: "backward" | "forward",
+): TableEdit | undefined => {
+  const place = cellAt(note, tables, position);
+  if (place === undefined) return deleteBeside(note, tables, position, direction);
+  const { line, cell } = place;
+  const to = stepInCell(lineText(note, line), cell, position.column, direction);
+  if (to === undefined || cell.beyond !== undefined) return moveTo(position);
+  const range = { from: Math.min(to, position.column), to: Math.max(to, position.column) };
+  const { text, column } = withCellText(lineText(note, line), cell, range, "");
+  return { rows: new Map([[line, text]]), caret: { line, column } };
+};
+
+/**
+ * What `intent` does when it reaches a table drawn as one, or undefined when
+ * it does what it does anywhere else. `text` is what it writes, for one that
+ * writes text.
+ */
+export const tableEditOf = (
+  state: EditorState,
+  intent: EditIntent,
+  tables: readonly Table[],
+  text: string,
+): TableEdit | undefined => {
+  if (tables.length === 0) return undefined;
+  const { note, selection } = state;
+  const range = orderedRange(selection);
+  const place = cellAt(note, tables, selection.focus);
+  const inOneTable =
+    place !== undefined && place.table === cellAt(note, tables, selection.anchor)?.table;
+  switch (intent._tag) {
+    case "InsertText":
+    case "Paste":
+      return replaceSelection(note, tables, range, text);
+    case "DeleteSelection":
+      return replaceSelection(note, tables, range, "");
+    case "InsertLineBreak":
+    case "InsertBreakInItem":
+      return inOneTable ? moveDown(note, place) : replaceSelection(note, tables, range, "\n");
+    case "IndentItem":
+    case "OutdentItem": {
+      if (!inOneTable) return undefined;
+      const forward = intent._tag === "IndentItem";
+      const next = nextCell(note, place, forward ? "forward" : "backward");
+      return moveTo(next === undefined ? selection.focus : cellEnd(next.line, next.cell));
+    }
+    case "DeleteBackward":
+    case "DeleteForward":
+      return isCollapsed(selection)
+        ? deleteOne(
+            state,
+            tables,
+            range.start,
+            intent._tag === "DeleteBackward" ? "backward" : "forward",
+          )
+        : replaceSelection(note, tables, range, "");
+    case "CompleteLink": {
+      const completion = place === undefined ? undefined : linkCompletion(state, text);
+      return completion === undefined
+        ? undefined
+        : replaceSelection(
+            note,
+            tables,
+            { start: completion.from, end: completion.to },
+            completion.text,
+          );
+    }
+    case "ToggleTask":
+      return undefined;
+    default:
+      return unreachable(intent);
+  }
+};
+
+/**
+ * The range to copy for `selection`: one that goes from cell to cell takes
+ * in the `|` a row starts with when it starts in its first cell, at the
+ * start, and the one it ends with likewise, so that whole rows are copied as
+ * Markdown.
+ */
+export const copiedRange = (
+  note: NoteText,
+  tables: readonly Table[],
+  selection: Selection,
+): { readonly start: Position; readonly end: Position } => {
+  const { start, end } = orderedRange(selection);
+  const first = cellAt(note, tables, start);
+  const last = cellAt(note, tables, end);
+  if (sameCell(first, last)) return { start, end };
+  const fromRowStart =
+    first !== undefined &&
+    first.index === 0 &&
+    comparePositions(start, cellStart(first.line, first.cell)) === 0;
+  const toRowEnd =
+    last !== undefined &&
+    last.index === last.cells.length - 1 &&
+    comparePositions(end, cellEnd(last.line, last.cell)) === 0;
+  return {
+    start: fromRowStart ? { line: start.line, column: 0 } : start,
+    end: toRowEnd ? { line: end.line, column: lineText(note, end.line).length } : end,
+  };
+};

@@ -18,6 +18,7 @@ import {
   CODE_COPY_CLASS,
   renderNote,
   showFolds,
+  TABLE_TOGGLE_CLASS,
   taskMarkAt,
 } from "./render.ts";
 
@@ -78,7 +79,8 @@ export const readOnlyNote = (root: HTMLElement): ReadOnlyNote => {
       const range = lines === undefined ? all : topLines(folds, all, lines);
       renderNote(root, note, range);
       showFolds(root, folds, range);
-      for (const copy of root.querySelectorAll(`.${CODE_COPY_CLASS}`)) copy.remove();
+      const buttons = root.querySelectorAll(`.${CODE_COPY_CLASS}, .${TABLE_TOGGLE_CLASS}`);
+      for (const button of buttons) button.remove();
       for (const toggle of root.querySelectorAll<HTMLButtonElement>(`.${CALLOUT_TOGGLE_CLASS}`)) {
         toggle.disabled = true;
       }

@@ -15,6 +15,7 @@ import {
   calloutOpeningAt,
   calloutsAround,
   describeNoteLine,
+  describeTableRow,
   embedsOf,
   type InlineStyle,
   isListLine,
@@ -22,13 +23,25 @@ import {
   linesShowingCalloutSource,
   linesShowingSource,
   orderedRange,
+  type RowPart,
   type Selection,
   selectionTouches,
   type Span,
   type SpanRole,
+  tableAt,
   type TaskState,
 } from "@kushi/core/editor/core/index.ts";
-import { lineElementsOf, lineTextOf, readDomSelection } from "./dom-position.ts";
+import {
+  CELL_BREAK_CLASS,
+  CELL_CLASS,
+  CELL_ESCAPE_CLASS,
+  CELL_MARK_CLASS,
+  lineElementsOf,
+  lineTextOf,
+  readDomSelection,
+  TABLE_CLASS,
+  textNodesOf,
+} from "./dom-position.ts";
 import type { EditorView } from "./editor.ts";
 import {
   LINK_SUGGESTIONS_CLASS,
@@ -59,6 +72,7 @@ import {
   MARK_CLASS,
   SOURCE_ATTRIBUTE,
   STYLE_CLASSES,
+  TABLE_SOURCE_ATTRIBUTE,
   TASK_MARK_CLASS,
   TASK_STATE_ATTRIBUTE,
 } from "./render.ts";
@@ -70,10 +84,11 @@ import {
  * `quoteDepth` how many `>`s a quote or a quoted list line has.
  */
 export type KnownLineKind = {
-  readonly kind: LineDescription["kind"];
+  /** `table-row` is a line of a table drawn as one: `part` is then which row it is. */
+  readonly kind: LineDescription["kind"] | "table-row";
   readonly level?: number;
   readonly quoteDepth?: number;
-  readonly part?: BlockPart;
+  readonly part?: BlockPart | RowPart;
   readonly taskState?: TaskState;
   readonly embedOnly?: true;
 };
@@ -117,6 +132,14 @@ export type InlineMarkSnapshot = {
 
 export type FoldSnapshot = "folded" | "unfolded" | "unclear";
 
+/** A cell of a table's row: where its text is, and which one it is if the row does not have it written. */
+export type CellSnapshot = {
+  readonly from: number;
+  readonly to: number;
+  readonly beyond?: number;
+  readonly align?: string;
+};
+
 /** One line as drawn. */
 export type LineSnapshot = {
   /** The raw text the line element holds. */
@@ -133,6 +156,10 @@ export type LineSnapshot = {
   readonly showsCalloutSource: boolean;
   /** For the title line of a callout that folds: whether it is folded, and `unclear` when what shows and what is announced differ. */
   readonly fold?: FoldSnapshot;
+  /** The cells of a table's row, none for its delimiter row; only for a line of a table drawn as one. */
+  readonly cells?: readonly CellSnapshot[];
+  /** Only for a line of a table switched to its source. */
+  readonly inTableSource?: true;
   readonly spans: readonly SpanSnapshot[];
   /** The line's links, in order. */
   readonly links: readonly LinkSnapshot[];
@@ -225,6 +252,14 @@ const foldOf = (element: HTMLElement): FoldSnapshot | undefined => {
 /** A snapshot's `fold`, left out when the line has none. */
 const withFold = (fold: FoldSnapshot | undefined) => (fold === undefined ? {} : { fold });
 
+const cellsOf = (line: HTMLElement): CellSnapshot[] =>
+  Array.from(line.querySelectorAll<HTMLElement>(`:scope > .${CELL_CLASS}`), ({ dataset }) => ({
+    from: Number(dataset["from"]),
+    to: Number(dataset["to"]),
+    ...(dataset["beyond"] === undefined ? {} : { beyond: Number(dataset["beyond"]) }),
+    ...(dataset["align"] === undefined ? {} : { align: dataset["align"] }),
+  }));
+
 const lineSnapshotOf = (element: HTMLElement): LineSnapshot => ({
   text: lineTextOf(element),
   kind: kindOf(element),
@@ -235,6 +270,10 @@ const lineSnapshotOf = (element: HTMLElement): LineSnapshot => ({
     .toReversed(),
   showsCalloutSource: element.hasAttribute(CALLOUT_SOURCE_ATTRIBUTE),
   ...withFold(foldOf(element)),
+  ...(element.dataset["kind"] === "table-row" ? { cells: cellsOf(element) } : {}),
+  ...(element.closest(`.${TABLE_CLASS}[${TABLE_SOURCE_ATTRIBUTE}]`) === null
+    ? {}
+    : { inTableSource: true }),
   spans: spansOf(element),
   links: expandingIn(element, LINK_CLASS),
   inlineMarks: expandingIn(element, INLINE_MARK_CLASS),
@@ -242,7 +281,8 @@ const lineSnapshotOf = (element: HTMLElement): LineSnapshot => ({
 });
 
 /** Every kind of line a `LineDescription` has, so one drawn can be told known. */
-const LINE_KINDS: Readonly<Record<LineDescription["kind"], true>> = {
+const LINE_KINDS: Readonly<Record<KnownLineKind["kind"], true>> = {
+  "table-row": true,
   blank: true,
   divider: true,
   body: true,
@@ -256,10 +296,17 @@ const LINE_KINDS: Readonly<Record<LineDescription["kind"], true>> = {
   frontmatter: true,
 };
 
-const isLineKind = (value: string): value is LineDescription["kind"] =>
+const isLineKind = (value: string): value is KnownLineKind["kind"] =>
   Object.hasOwn(LINE_KINDS, value);
 
-const PARTS: readonly BlockPart[] = ["open", "content", "close"];
+const PARTS: readonly (BlockPart | RowPart)[] = [
+  "open",
+  "content",
+  "close",
+  "header",
+  "delimiter",
+  "body",
+];
 
 const TASK_STATES: Readonly<Record<TaskState, true>> = { open: true, done: true, cancelled: true };
 
@@ -267,10 +314,10 @@ const isTaskState = (value: string): value is TaskState => Object.hasOwn(TASK_ST
 
 /** A kind without the fields that are undefined, so two kinds compare equal by value. */
 const lineKind = (fields: {
-  kind: LineDescription["kind"];
+  kind: KnownLineKind["kind"];
   level: number | undefined;
   quoteDepth: number | undefined;
-  part: BlockPart | undefined;
+  part: BlockPart | RowPart | undefined;
   taskState: TaskState | undefined;
   embedOnly: boolean;
 }): KnownLineKind => ({
@@ -328,6 +375,9 @@ const ROLE_CLASSES: readonly (readonly [string, SpanRole])[] = [
   [TASK_MARK_CLASS, "task-mark"],
   [HANGING_SPACE_CLASS, "hanging-space"],
   [CALLOUT_MARK_CLASS, "callout-mark"],
+  [CELL_BREAK_CLASS, "cell-break"],
+  [CELL_ESCAPE_CLASS, "cell-escape"],
+  [CELL_MARK_CLASS, "cell-mark"],
 ];
 
 /** Every inline style, in the order a snapshot lists them, with the class that draws it. */
@@ -345,6 +395,8 @@ const STYLE_ORDER: readonly (readonly [InlineStyle, string])[] = [
  * one, except that a link mark inside a link separator is the separator.
  */
 const roleOf = (ancestors: readonly Element[]): SpanRole => {
+  // The source of a <br> is hidden as a cell's marks are.
+  if (ancestors.some((around) => around.classList.contains(CELL_BREAK_CLASS))) return "cell-break";
   for (const element of ancestors) {
     const found = ROLE_CLASSES.find(([className]) => element.classList.contains(className));
     if (found === undefined) continue;
@@ -396,21 +448,27 @@ const joined = (spans: readonly SpanSnapshot[]): SpanSnapshot[] => {
 const spansOf = (line: HTMLElement): SpanSnapshot[] => {
   const spans: SpanSnapshot[] = [];
   let at = 0;
-  const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-    const length = node.textContent?.length ?? 0;
+  // A delimiter row holds its text bare: none of it is drawn.
+  const isDelimiter = line.dataset["kind"] === "table-row" && line.dataset["part"] === "delimiter";
+  for (const node of textNodesOf(line)) {
+    const { length } = node;
     if (length === 0) continue;
     const ancestors = ancestorsOf(node, line);
-    spans.push({ from: at, to: at + length, role: roleOf(ancestors), styles: stylesOf(ancestors) });
+    spans.push({
+      from: at,
+      to: at + length,
+      role: isDelimiter ? "cell-mark" : roleOf(ancestors),
+      styles: stylesOf(ancestors),
+    });
     at += length;
   }
   return joined(spans);
 };
 
-/** The targets of the figures in the image area drawn right after `line`, if any. */
+/** The targets of the figures in the image area drawn right after `line`, or in its cells, if any. */
 const embedsBelow = (line: HTMLElement): string[] => {
-  const area = line.nextElementSibling;
-  if (area === null || !area.classList.contains(FIGURES_CLASS)) return [];
+  const below = line.nextElementSibling;
+  const area = below?.classList.contains(FIGURES_CLASS) === true ? below : line;
   return Array.from(area.querySelectorAll(`.${FIGURE_CLASS}`)).map(
     (figure) => figure.getAttribute(FIGURE_TARGET_ATTRIBUTE) ?? "",
   );
@@ -485,11 +543,18 @@ const expectedLine = (
   showingCalloutSource: ReadonlySet<number>,
 ): LineSnapshot => {
   const { note, selection } = view.state();
+  const table = tableAt(note, index);
+  const { shown, sources, caret } = view.tables();
+  const row =
+    table !== undefined && shown.includes(table)
+      ? describeTableRow(note, table, index, caret?.line === index ? caret.column : undefined)
+      : undefined;
   const description = describeNoteLine(note, index);
+  const spans = row?.spans ?? description.spans;
   const shownFor = view.showsSelectionSource() ? selection : undefined;
   return {
     text: note.lines[index]?.text ?? "",
-    kind: expectedKind(description),
+    kind: row === undefined ? expectedKind(description) : { kind: "table-row", part: row.part },
     showsSource: showingSource.has(index),
     callouts: calloutsAround(note, index).map(({ depth }) => depth),
     showsCalloutSource: showingCalloutSource.has(index),
@@ -500,10 +565,21 @@ const expectedLine = (
           ? "folded"
           : "unfolded",
     ),
-    spans: expectedSpans(description.spans),
-    links: expectedLinks(description.spans, shownFor, index),
-    inlineMarks: expectedInlineMarks(description.spans, shownFor, index),
-    embeds: embedsOf(description).map((embed) => embed.target),
+    ...(row === undefined
+      ? {}
+      : {
+          cells: row.cells.map(({ content: { from, to }, beyond, alignment }) => ({
+            from,
+            to,
+            ...(beyond === undefined ? {} : { beyond }),
+            ...(alignment === undefined ? {} : { align: alignment }),
+          })),
+        }),
+    ...(table !== undefined && sources.includes(table) ? { inTableSource: true } : {}),
+    spans: expectedSpans(spans),
+    links: expectedLinks(spans, shownFor, index),
+    inlineMarks: expectedInlineMarks(spans, shownFor, index),
+    embeds: embedsOf({ spans }).map((embed) => embed.target),
   };
 };
 
@@ -517,6 +593,8 @@ export type MismatchItem =
   | "callouts"
   | "showsCalloutSource"
   | "fold"
+  | "cells"
+  | "inTableSource"
   | "spans"
   | "links"
   | "inlineMarks"
@@ -530,6 +608,8 @@ const LINE_ITEMS = [
   "callouts",
   "showsCalloutSource",
   "fold",
+  "cells",
+  "inTableSource",
   "spans",
   "links",
   "inlineMarks",
@@ -557,7 +637,12 @@ export type Mismatch = {
 export type CheckScope = "whole" | { readonly lines: readonly number[] };
 
 /** The items of a composing line the browser edits itself until the composition ends. */
-const BROWSER_OWNED_ITEMS: ReadonlySet<MismatchItem> = new Set(["text", "spans", "inlineMarks"]);
+const BROWSER_OWNED_ITEMS: ReadonlySet<MismatchItem> = new Set([
+  "text",
+  "spans",
+  "inlineMarks",
+  "cells",
+]);
 
 /** The items that wait for the mouse button to be released (see `EditorView.pressing`). */
 const PRESS_HELD_ITEMS: ReadonlySet<MismatchItem> = new Set([

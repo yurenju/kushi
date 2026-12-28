@@ -597,6 +597,11 @@
   }
 }
 
+/* The button above a table (.kushi-table-toggle) is not over what is above the description. */
+:is(.task-description, .task-text) .kushi-editor-text > .kushi-table:first-child {
+  margin-block-start: var(--space-5);
+}
+
 /* Around one that is only shown: the row lays out the description itself. */
 .task-description-shown {
   display: contents;

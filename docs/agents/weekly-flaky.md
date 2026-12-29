@@ -112,7 +112,7 @@ gh api --paginate "repos/yurenju/kushi/issues/<N>/comments?per_page=100" \
 ### 5. 開 PR
 
 - branch 叫 `claude/issue-<N>-flaky`，從最新的 `main` 開。
-- 推之前 `pnpm check` 要通過（`CLAUDE.md` 的「Checks」；瀏覽器見「準備」的「瀏覽器」）。`pnpm check` 本機不重試，正在處理的那個測試在本機紅了一次，就是重現了，回到上一步。
+- 推之前照 `CLAUDE.md` 的「Checks」在本機檢查（瀏覽器見「準備」的「瀏覽器」），完整的 `pnpm check` 由 CI 跑。本機不重試，正在處理的那個測試在本機紅了一次，就是重現了，回到上一步。
 - PR 的標題與內文用繁體中文。內文寫：
   - 這是每週排程處理不穩測試開的 PR。
   - 這一輪的結果是哪一種（修好、只加診斷、改測法），以及理由。

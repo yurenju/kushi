@@ -48,6 +48,11 @@ const stateWithoutIds = textWithoutIds.chain(stateOf);
 const intent: fc.Arbitrary<EditIntent> = fc.oneof(
   fc.record({ _tag: fc.constant("InsertText" as const), text }),
   fc.record({
+    _tag: fc.constant("InsertText" as const),
+    text: fc.constantFrom("*", "「", "［", "~=", "`"),
+    typed: fc.constant(true as const),
+  }),
+  fc.record({
     _tag: fc.constant("Paste" as const),
     text: fc.oneof(text, fc.webUrl({ withQueryParameters: true, withFragments: true })),
   }),

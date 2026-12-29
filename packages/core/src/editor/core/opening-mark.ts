@@ -21,7 +21,7 @@ export const openingMarkEnd = (note: NoteText, line: number): number | undefined
 };
 
 /** The roles of the spans drawn hanging outside a line's text. */
-const HANGING_ROLES: ReadonlySet<SpanRole> = new Set<SpanRole>([
+export const HANGING_ROLES: ReadonlySet<SpanRole> = new Set<SpanRole>([
   "heading-mark",
   "line-mark",
   "bullet-mark",

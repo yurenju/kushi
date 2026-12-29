@@ -92,6 +92,12 @@ const changeElsewhere = async (vault: MemoryVault, title: string, set: Record<st
   await frame();
 };
 
+test("a symbol typed over selected text in a description goes on both sides of it", async () => {
+  await openTasks([storedTask("訂旅館", { day: "2026-12-23", description: "離車站近" })]);
+  await write("訂旅館", "{ControlOrMeta>}a{/ControlOrMeta}~~");
+  await expect.poll(lines).toEqual(["~~離車站近~~"]);
+});
+
 describe("expanding a task", () => {
   test("a click on its title: the title to edit, the description under it, the rest where it was", async () => {
     await openTasks(plan());

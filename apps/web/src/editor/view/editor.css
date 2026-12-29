@@ -24,6 +24,20 @@
 }
 
 /*
+ * While an input method composes a symbol before selected text, which stays:
+ * the text goes on looking selected, and what will close it follows, faint as
+ * it is not in the note yet.
+ */
+::highlight(kushi-held) {
+  background: var(--selection);
+}
+
+.kushi-wrap-preview[data-close]::after {
+  content: attr(data-close);
+  color: var(--ink-meta);
+}
+
+/*
  * A blank line is the break between paragraphs: only paragraph-gap tall.
  * Its selected line break is drawn as tall as the font, taller than the line,
  * so clip it to the line or it overlaps the lines around it and the

@@ -83,6 +83,17 @@ const EMPTY = { x: 100, y: 220 };
 const empty = () => toClient(EMPTY);
 const menuItem = (name: string) => page.getByRole("menuitem", { name });
 
+test("a symbol typed over selected text in a card goes on both sides of it", async () => {
+  const { file, clock } = await open();
+  await write("甲");
+  await press(withCommand("a"));
+  await type("==");
+  expect(editor().text()).toBe("==甲的文字==");
+  await press("{Escape}");
+  clock.advance(3000);
+  await expect.poll(() => textIn(file(), "甲")).toBe("==甲的文字==");
+});
+
 describe("a table in a text card", () => {
   const TABLE = "| 項目 | 價格 |\n|---|--:|\n| 茶 | 90 |";
 

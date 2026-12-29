@@ -29,7 +29,8 @@ import { tasksMessages } from "./tasks.messages.ts";
  * 任務內頁 (Task Detail Page, docs/design-system.md): one task on a page of
  * its own in the phone layout, laid out as a main note (主筆記): its title, day
  * and subtasks, and under them its description, read and written as a note.
- * Another task needs a new key.
+ * On a computer, a list with no room for it in its rows has the same in a
+ * dialog (`TaskDialog`). Another task needs a new key.
  */
 export const TaskDetail = (props: {
   readonly id: string;
@@ -38,8 +39,15 @@ export const TaskDetail = (props: {
   readonly inPlace: ReadonlySet<string>;
   /** As `useTaskList` takes it. */
   readonly linking: ReturnType<typeof useLinkFolder>;
+  /** What it does otherwise in a dialog over a list of tasks on a computer (`TaskDialog`). */
+  readonly over?: {
+    /** Another task, one under it or the one above, takes its place. */
+    readonly onOpen: (task: Task) => void;
+    /** What is typed is kept, and the task is to be deleted. */
+    readonly onDelete: () => void;
+  };
 }) => {
-  const { id, clock, inPlace, linking } = props;
+  const { id, clock, inPlace, linking, over: inDialog } = props;
   const store = useTaskStore();
   const notices = useNotices();
   const { off } = useTasks();
@@ -61,6 +69,7 @@ export const TaskDetail = (props: {
   const onDelete: TaskListProps["onDelete"] = (one) => {
     if (one.id !== id) return rows.onDelete(one, id);
     if (!rows.editing.finish()) return undefined;
+    if (inDialog !== undefined) return inDialog.onDelete();
     flushSync(() => setDeleted(task));
     const removal = removeTask(store, notices, id);
     if (removal === undefined) {
@@ -71,10 +80,17 @@ export const TaskDetail = (props: {
     return sayDeleted(notices, removal, () => focusOnTasks([]));
   };
   // Where a task belongs goes to its page here (`ParentsOf`).
-  const list: TaskListProps = { ...rows, onDelete, onGoTo: () => {} };
+  const list: TaskListProps = {
+    ...rows,
+    onDelete,
+    onGoTo: () => {},
+    ...(inDialog === undefined
+      ? {}
+      : { onOpenOver: inDialog.onOpen, onOpenParent: inDialog.onOpen }),
+  };
   return (
     <>
-      <TaskOnPage task={task} list={list} />
+      <TaskOnPage task={task} list={list} goesToMainNote={inDialog === undefined} />
       {over}
     </>
   );
@@ -90,7 +106,12 @@ const TaskGone = () => {
   );
 };
 
-const TaskOnPage = (props: { readonly task: Task; readonly list: TaskListProps }) => {
+const TaskOnPage = (props: {
+  readonly task: Task;
+  readonly list: TaskListProps;
+  /** Whether the main note (主筆記) of a linked task takes the page's place. */
+  readonly goesToMainNote: boolean;
+}) => {
   const { task, list } = props;
   const { editing, folders } = list;
   const store = useTaskStore();
@@ -109,7 +130,7 @@ const TaskOnPage = (props: { readonly task: Task; readonly list: TaskListProps }
   const state = folders.stateOf(task);
   const mainNote = state?._tag === "Opens" ? state.mainNote : undefined;
   // Linked to a folder, just now even: its main note is its page. Once nothing is typed here any more.
-  const toMainNote = !edited ? mainNote : undefined;
+  const toMainNote = props.goesToMainNote && !edited ? mainNote : undefined;
   useLayoutEffect(() => {
     if (toMainNote !== undefined) opening.turnInto({ kind: "file", path: toMainNote });
   }, [toMainNote, opening]);

@@ -60,6 +60,11 @@
   }
 }
 
+/* It opens over the page: not typed in where it is. */
+.week-day .task-title:is(button) {
+  cursor: pointer;
+}
+
 /* ＋ under the boxes of the rows. */
 .week-day .task-add-row {
   padding-inline-start: var(--space-1);
@@ -106,6 +111,146 @@
   background: var(--ink);
   font: var(--ui-section);
   color: var(--paper);
+}
+
+.week-day-short {
+  display: none;
+}
+
+/* Room for seven columns, a day in each: a task there is its box and its
+   title, on as many lines as it takes. The rest is in its dialog. */
+@container pane (width >= 840px) {
+  .task-page.week-page {
+    max-inline-size: none;
+    padding-inline: var(--space-4);
+  }
+
+  .week-head,
+  .week-page > .tasks-off {
+    /* allow-px: a day's own, for them to be in line with the first. */
+    padding-inline: 12px 0;
+  }
+
+  .week-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    /* allow-px: as tall as the window leaves, for the lines between them. */
+    min-block-size: calc(100dvh - var(--bar-height) - 150px);
+  }
+
+  .week-day {
+    /* allow-px: narrow as it is, a row has as much of it as can be. */
+    padding: 0 6px var(--space-3);
+
+    & + & {
+      border-block-start: none;
+      border-inline-start: 1px solid var(--line);
+    }
+  }
+
+  .week-day-name {
+    display: block;
+    /* allow-px: in line with the rows' boxes. */
+    padding: 0 6px var(--space-2);
+    font-weight: 400;
+  }
+
+  .week-day-link:hover {
+    text-decoration: none;
+  }
+
+  .week-day-long {
+    display: none;
+  }
+
+  /* It is said, as the number is marked for the eye alone. */
+  .week-day-today {
+    position: absolute;
+    /* allow-px: the smallest box that is still read out. */
+    inline-size: 1px;
+    block-size: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .week-day-short {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .week-day-weekday {
+    font: var(--ui-body);
+    color: var(--ink-muted);
+  }
+
+  .week-day-number {
+    box-sizing: border-box;
+    /* allow-px: a round button around two digits. */
+    min-inline-size: 32px;
+    padding-inline: var(--space-1);
+    margin-inline-start: calc(-1 * var(--space-1));
+    border-radius: var(--radius-full);
+    /* allow-px: a date to find a day by, larger than any other text of the interface. */
+    font-size: 20px;
+    line-height: 32px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+
+    [data-when="past"] & {
+      color: var(--ink-meta);
+    }
+
+    .week-day-link:hover & {
+      background: var(--label);
+    }
+
+    [data-when="today"] .week-day-link & {
+      background: var(--ink);
+      text-align: center;
+      color: var(--paper);
+    }
+  }
+
+  .week-day .task-row {
+    /* allow-px: a narrow column's text, on lines of 18px, in a row 26px tall. */
+    --task-title-size: 13px;
+    --task-row-padding: 4px;
+    --task-box: 14px;
+    /* allow-px: with the 4px the box has around it. */
+    gap: 2px;
+    /* allow-px: the box, in the middle of its 22px, in line with the date. */
+    padding-inline: 2px 6px;
+    line-height: 18px;
+
+    & > .task-check {
+      inline-size: 22px;
+      block-size: calc(18px + 2 * var(--task-row-padding));
+    }
+
+    & > :is(.task-date, .task-more, .task-progress, .task-parents-line),
+    & :is(.task-tags, .task-description-mark) {
+      display: none;
+    }
+
+    &[data-overdue] .task-title {
+      color: var(--warn);
+    }
+  }
+
+  .week-day .task-add-row {
+    padding-inline-start: 0;
+
+    & svg {
+      /* allow-px: under the rows' boxes. */
+      margin-inline: 6px;
+    }
+
+    & > input {
+      font: var(--ui-body);
+    }
+  }
 }
 
 @media screen and (width < 720px) {

@@ -72,6 +72,10 @@ export type TaskListProps = {
   readonly onSetStatus: SetStatus | undefined;
   /** Opens the page a task has of its own in the phone layout (任務內頁), left from the row `from`. */
   readonly onOpenPage: (task: Task, from: FromRow) => void;
+  /** Opens a task over the page on a computer (任務的對話框) where a row has no room for it; left out, it opens in its place. */
+  readonly onOpenOver?: (task: Task) => void;
+  /** Goes to the task right above a subtask, in place of the one shown; left out, `onGoTo` has it. */
+  readonly onOpenParent?: (parent: Task) => void;
   readonly onDelete: (task: Task, within?: string) => void;
   /** Asks what the task is to go under (`useMoveTask`). */
   readonly onMove: (task: Task, within?: string) => void;
@@ -103,7 +107,8 @@ type TaskRowProps = TaskListProps & {
  * of its own; before the day, how many of its subtasks are done, and under
  * the title of a subtask listed apart from its parent, where it belongs. A
  * click on the title opens it in its place, its subtasks under it, or goes
- * to its main note (主筆記) when it has one. In the phone layout the title,
+ * to its main note (主筆記) when it has one; where the list says so
+ * (`onOpenOver`), it opens over the page instead. In the phone layout the title,
  * the day under it, opens the page of its own the task has (`TaskDetail`)
  * instead, which has the rest.
  */
@@ -238,7 +243,8 @@ const Belongs = (props: TaskRowProps) => {
 /**
  * Those above a task: a click goes to the main note of the nearest that has one, or to the topmost.
  * In a `SubtaskList`, whose own task is open already, it goes to none but those in there.
- * In the phone layout, where each task has a page of its own, it goes to the nearest.
+ * In the phone layout, where each task has a page of its own, it goes to the nearest, as it does
+ * in the dialog of one (`onOpenParent`).
  */
 export const ParentsOf = (
   props: TaskListProps & { readonly of: Task; readonly above: readonly Task[] },
@@ -248,6 +254,7 @@ export const ParentsOf = (
   // All of them when `within` is none of them, or not there.
   const here = above.slice(above.findIndex(({ id }) => id === within) + 1);
   const parent = here.at(-1);
+  const { onOpenParent } = props;
   const mainNote = (phone ? here.slice(-1) : here)
     .map((one) => mainNoteOf(props, one))
     .findLast((path) => path);
@@ -258,7 +265,8 @@ export const ParentsOf = (
         // Not kept, what is typed would go with the page.
         if (!props.editing.keepTyped()) return;
         const from = phone ? { task, within } : undefined;
-        if (mainNote !== undefined) folders.onOpen(mainNote, isCommandShiftOnly(event), from);
+        if (onOpenParent !== undefined && parent !== undefined) onOpenParent(parent);
+        else if (mainNote !== undefined) folders.onOpen(mainNote, isCommandShiftOnly(event), from);
         else if (from !== undefined && parent !== undefined) props.onOpenPage(parent, from);
         else onGoTo(here);
       }}
@@ -286,7 +294,7 @@ const Fold = ({ task, below, folded }: TaskRowProps) =>
  * stays open, both only shown, until one is pressed.
  */
 const WideRow = (props: TaskRowProps) => {
-  const { task, today, editing, within, folders } = props;
+  const { task, today, editing, within, folders, onOpenOver } = props;
   const state = folders.stateOf(task);
   const mainNote = mainNoteOf(props, task);
   const editable = props.onSetStatus !== undefined;
@@ -295,6 +303,7 @@ const WideRow = (props: TaskRowProps) => {
   const edited = editing.taskId === task.id && editing.openId === (within ?? task.id);
   const open = isOpen(props);
   const nested = within !== undefined;
+  const overdueHere = props.saysOverdue === true && isOverdueOn(task, props.listDay, today);
   // A linked task's is its main note; one it was given since is still there to read.
   const hasDescription = task.folder === null || task.description !== "";
   const row = useRef<HTMLLIElement>(null);
@@ -321,6 +330,7 @@ const WideRow = (props: TaskRowProps) => {
       className="task-row"
       data-task-state={task.status}
       data-expanded={open ? "" : undefined}
+      data-overdue={overdueHere ? "" : undefined}
       onMouseDown={(event) => {
         // Between its parts there is nothing to press: what is typed in keeps the focus.
         if (open && event.target === event.currentTarget) event.preventDefault();
@@ -341,12 +351,21 @@ const WideRow = (props: TaskRowProps) => {
         <TaskTitle
           task={task}
           rowId={rowId}
-          editable={editable}
-          toMainNote={mainNote !== undefined}
+          opens={
+            onOpenOver !== undefined
+              ? "over"
+              : mainNote !== undefined
+                ? "mainNote"
+                : editable
+                  ? "toEdit"
+                  : "toRead"
+          }
+          overdue={overdueHere}
           tag={props.tag}
           onTag={props.onTag}
           onOpen={(event) => {
-            if (mainNote === undefined) editing.start(task, within);
+            if (onOpenOver !== undefined) onOpenOver(task);
+            else if (mainNote === undefined) editing.start(task, within);
             else folders.onOpen(mainNote, isCommandShiftOnly(event));
           }}
         />

@@ -474,7 +474,7 @@ describe("listed by its day", () => {
     await userEvent.click(page.getByRole("button", { name: /^屬於/ }));
     await expect.element(titleBox()).toHaveValue("陽台種菜");
     await expect.element(titleBox()).toHaveFocus();
-    expect(router.state.location.href).toBe("/tasks?view=list");
+    expect(router.state.location.href).toBe("/tasks");
     router.history.back();
     await expect.poll(() => textsOf(".daily-tasks .task-title")).toEqual(["量長寬"]);
   });

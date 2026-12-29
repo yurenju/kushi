@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { clickBeside, panes, shown } from "./panes-testing.ts";
-import { addressOf, comeBack, unmountApps } from "./testing.tsx";
+import { addressOf, comeBack, showOnComputer, unmountApps } from "./testing.tsx";
 import {
   openAppOn,
   storedFile,
@@ -16,9 +16,12 @@ import { SETTINGS, settings } from "./today-testing.ts";
 
 const TASKS = ".kushi/tasks.json";
 
-afterEach(() => {
+// The pane is too narrow for columns (tasks-week-columns.test.tsx): the days are under one another.
+beforeEach(() => page.viewport(960, 800));
+afterEach(async () => {
   unmountApps();
   vi.restoreAllMocks();
+  await showOnComputer();
 });
 
 /** Opens `path` on Wednesday 23 December 2026. */
@@ -35,7 +38,9 @@ const openApp = (
 /** Each day on screen: its heading, and its rows' titles, each with what it says of its day where that shows. */
 const week = (root: ParentNode = document) =>
   Array.from(root.querySelectorAll(".week-day"), (day) => [
-    day.querySelector(".week-day-name")?.textContent,
+    [".week-day-long", ".week-day-today"]
+      .map((part) => day.querySelector(part)?.textContent ?? "")
+      .join(""),
     ...Array.from(day.querySelectorAll(".task-row"), (row) => {
       const date = row.querySelector(".task-date:not(.task-date-known)");
       return [row.querySelector(".task-title")?.textContent, date?.textContent]

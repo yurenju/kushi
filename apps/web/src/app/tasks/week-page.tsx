@@ -10,7 +10,7 @@ import {
   weekStart,
 } from "@kushi/core/core/tasks/index.ts";
 import { t } from "../../lib/i18n/index.ts";
-import { dateLabel, weekdayAndDate } from "../days/day-text.ts";
+import { dateLabel, weekdayAndDate, weekdayShort } from "../days/day-text.ts";
 import { daysMessages } from "../days/days.messages.ts";
 import { BackIcon, ChevronRightIcon } from "../icons.tsx";
 import { taskPageAt, useOpening, usePaneItem } from "../panes/panes.tsx";
@@ -20,6 +20,7 @@ import { useHeadingFocus } from "../shell/page-focus.ts";
 import { DayLink } from "../vault/day-link.tsx";
 import { NoNote } from "../vault/no-note.tsx";
 import { AddRow } from "./add-row.tsx";
+import { useTaskDialog } from "./task-dialog.tsx";
 import { type TaskListProps, TaskRow } from "./task-row.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
 import { TasksOffNotice } from "./tasks-off-notice.tsx";
@@ -30,7 +31,9 @@ import "../styles/task-week.css";
 /**
  * 一週 (Week View, docs/design-system.md): the seven days from a Sunday that
  * the day the pane is at is among, each with the tasks planned for it
- * (`tasksInWeek`) and a row that adds one to it.
+ * (`tasksInWeek`) and a row that adds one to it. Beside one another in a wide
+ * pane, under one another in any other: the same elements, laid out by
+ * task-week.css alone, so what is half typed stays.
  */
 export const WeekPage = () => {
   const item = usePaneItem();
@@ -54,10 +57,12 @@ const Week = (props: {
   // Where the daily notes of the days are.
   useReadSettings();
   const { today, listed, rows, over } = useTaskList(clock);
+  const { onOpenOver, dialog } = useTaskDialog(clock, rows);
   // While the file is still being read, a task can be added: it waits for it.
   const cannot = off !== undefined && off._tag !== "NotRead" ? off : undefined;
   const list: TaskListProps = {
     ...rows,
+    onOpenOver,
     saysOverdue: true,
     onGoTo: ([top]) => opening.open(taskPageAt(top?.id)),
   };
@@ -70,19 +75,22 @@ const Week = (props: {
         onTurn={(day) => opening.turnInto({ kind: "week", day })}
       />
       {cannot !== undefined && <TasksOffNotice off={cannot} onRetry={() => void store.read()} />}
-      {daysOfWeek(weekStart(props.day)).map((day) => (
-        <WeekDay key={day} day={day} list={list} tasks={tasksInWeek(listed.file, day)}>
-          {cannot === undefined && (
-            <AddRow
-              label={t(tasksMessages.addTask)}
-              startsWith={store.newTasks.get(day)}
-              onType={(title) => store.newTasks.set(day, title)}
-              onAdd={(title) => store.add(title, day) !== undefined}
-            />
-          )}
-        </WeekDay>
-      ))}
+      <div className="week-days">
+        {daysOfWeek(weekStart(props.day)).map((day) => (
+          <WeekDay key={day} day={day} list={list} tasks={tasksInWeek(listed.file, day)}>
+            {cannot === undefined && (
+              <AddRow
+                label={t(tasksMessages.addTask)}
+                startsWith={store.newTasks.get(day)}
+                onType={(title) => store.newTasks.set(day, title)}
+                onAdd={(title) => store.add(title, day) !== undefined}
+              />
+            )}
+          </WeekDay>
+        ))}
+      </div>
       {over}
+      {dialog}
     </div>
   );
 };
@@ -143,8 +151,13 @@ const WeekDay = (props: {
       aria-labelledby={id}
     >
       <h2 id={id} className="week-day-name">
-        <DayLink day={day} className="week-day-link">
-          {weekdayAndDate(day, today)}
+        <DayLink day={day} className="week-day-link" aria-label={weekdayAndDate(day, today)}>
+          {/* The first in columns, where there is no room for the second. */}
+          <span className="week-day-short">
+            <span className="week-day-weekday">{weekdayShort(day)}</span>
+            <span className="week-day-number">{Number(day.slice(-2))}</span>
+          </span>
+          <span className="week-day-long">{weekdayAndDate(day, today)}</span>
         </DayLink>
         {day === today && <span className="week-day-today">{t(daysMessages.today)}</span>}
       </h2>

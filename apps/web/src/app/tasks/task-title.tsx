@@ -26,6 +26,7 @@ import { type OnTag, WithTags } from "./task-tags.tsx";
 import type { TypedText } from "./half-edited.ts";
 import type { TaskEditing } from "./use-task-editing.ts";
 import { t } from "../../lib/i18n/index.ts";
+import { daysMessages } from "../days/days.messages.ts";
 import { tasksMessages } from "./tasks.messages.ts";
 
 /** The ID of the title in the row `rowId` (`rowIdOf`) in the document, for who puts the focus on it. */
@@ -50,35 +51,37 @@ export const FolderMark = (props: { readonly task: Task }) =>
 /** The ID of the tags after that title. */
 export const taskTagsId = (rowId: string): string => `${rowId}-tags`;
 
+const OPENS = {
+  toEdit: tasksMessages.editsTitle,
+  toRead: tasksMessages.readsDescription,
+  mainNote: tasksMessages.opensMainNote,
+} as const;
+
 /**
  * A task's title, over as many lines as it takes, and its tags. A click opens
- * the task, to edit it in its place, or goes to its main note (主筆記).
+ * the task, to edit it in its place or over the page, or goes to its main note (主筆記).
  */
 export const TaskTitle = (props: {
   readonly task: Task;
   readonly rowId: string;
-  /** Whether tasks can be changed: otherwise it opens only to be read. */
-  readonly editable: boolean;
-  /** Whether a click goes to the task's main note. */
-  readonly toMainNote: boolean;
+  /** What a click does: opens the task to be edited in its place, or only read while tasks cannot be changed, over the page, or goes to its main note. */
+  readonly opens: "toEdit" | "toRead" | "over" | "mainNote";
+  /** Whether it says that the task is overdue: the row may have no room for its day. */
+  readonly overdue: boolean;
   readonly onOpen: (event: MouseEvent) => void;
   /** As in `TaskListProps`. */
   readonly tag?: Tag | undefined;
   readonly onTag: OnTag;
 }) => {
-  const { task } = props;
+  const { task, opens } = props;
   // The name is said in place of what is in the button, the mark too.
   const parts = [
     taskName(task),
     ...(task.description === "" ? [] : [t(tasksMessages.hasDescription)]),
     ...(task.folder === null ? [] : [t(tasksMessages.hasFolder)]),
-    t(
-      props.toMainNote
-        ? tasksMessages.opensMainNote
-        : props.editable
-          ? tasksMessages.editsTitle
-          : tasksMessages.readsDescription,
-    ),
+    ...(opens === "over" && props.overdue ? [t(daysMessages.overdueThere)] : []),
+    // Over the page, it is a dialog, which the button says it has.
+    ...(opens === "over" ? [] : [t(OPENS[opens])]),
   ];
   return (
     <WithTags task={task} tagsId={taskTagsId(props.rowId)} known={props.tag} onTag={props.onTag}>
@@ -86,7 +89,8 @@ export const TaskTitle = (props: {
         type="button"
         id={taskTitleId(props.rowId)}
         className="task-title"
-        data-to-main-note={props.toMainNote ? "" : undefined}
+        data-to-main-note={opens === "mainNote" ? "" : undefined}
+        aria-haspopup={opens === "over" ? "dialog" : undefined}
         aria-label={parts.join(t(tasksMessages.separator))}
         onClick={props.onOpen}
       >

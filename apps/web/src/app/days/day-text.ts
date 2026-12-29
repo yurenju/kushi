@@ -26,6 +26,9 @@ const spaced = (date: string): string =>
 export const weekdayName = (day: Day): string =>
   written(day, { weekday: isChinese() ? "short" : "long" });
 
+/** The day of the week over the days on it, side by side: 「週三」. */
+export const weekdayShort = (day: Day): string => written(day, { weekday: "short" });
+
 /** The day of the week as the head of a calendar's column: 「三」. */
 export const weekdayInitial = (day: Day): string => written(day, { weekday: "narrow" });
 

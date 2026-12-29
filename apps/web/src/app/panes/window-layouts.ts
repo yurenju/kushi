@@ -20,6 +20,7 @@ import {
   withCanvasLeft,
   writeKeptLayout,
 } from "@kushi/core/core/panes/index.ts";
+import type { Day } from "@kushi/core/core/tasks/index.ts";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
 import { forgottenSince, keepingFor } from "../storage/local-settings.ts";
 
@@ -57,12 +58,12 @@ export type WindowLayouts = {
 /** By the vault's name, as all this device keeps of a vault is (recent-notes.ts). */
 const storageKey = (vaultName: string) => `kushi-panes:${vaultName}`;
 
-export const createWindowLayouts = (vaultName: string): WindowLayouts => {
+export const createWindowLayouts = (vaultName: string, today: () => Day): WindowLayouts => {
   const window = keepingFor(vaultName, storageKey(vaultName), "window");
   const device = keepingFor(vaultName, storageKey(vaultName), "device");
   const read = (from: typeof window): KeptLayout | undefined => {
     const text = from.read();
-    const kept = text === undefined ? undefined : parseKeptLayout(text);
+    const kept = text === undefined ? undefined : parseKeptLayout(text, today());
     return kept !== undefined && forgottenSince(vaultName, kept.at) ? undefined : kept;
   };
 

@@ -116,8 +116,7 @@ export const taskShownIn = (item: PaneItem): string | undefined =>
   item.kind === "tasks" ? item.params?.["open"] : undefined;
 
 /** The task page (任務頁), its list, or of it the task `id` (`taskShownIn`). */
-export const taskPageAt = (id: string | undefined): PaneItem =>
-  taskPageWith(id === undefined ? { view: "list" } : { open: id });
+export const taskPageAt = (id: string | undefined): PaneItem => taskPageWith({ open: id });
 
 /** The files open in the panes not in use, hidden ones too, but for the one the pane in use has as well. */
 export const useOpenBeside = (): ReadonlySet<NotePath> => {

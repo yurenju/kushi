@@ -7,6 +7,7 @@
 import { parseJson } from "../../lib/json/index.ts";
 import { isRecord } from "../../lib/record/index.ts";
 import type { View } from "../canvas/index.ts";
+import type { Day } from "../tasks/index.ts";
 import { parseLayout, writeLayout } from "./layout-file.ts";
 import {
   inUse,
@@ -75,14 +76,14 @@ const canvasLeftIn = (value: unknown): readonly CanvasLeft[] => {
     : [];
 };
 
-/** What `text` keeps, as `writeKeptLayout` wrote it; undefined when it is another version's, or damaged. */
-export const parseKeptLayout = (text: string): KeptLayout | undefined => {
+/** What `text` keeps, as `writeKeptLayout` wrote it; undefined when it is another version's, or damaged. On `today`, for what an earlier version named no day of. */
+export const parseKeptLayout = (text: string, today: Day): KeptLayout | undefined => {
   const value = parseJson(text);
   if (value._tag === "Err" || !isRecord(value.value) || value.value["version"] !== VERSION) {
     return undefined;
   }
   const { id, layout: written, canvases, by, at, entry } = value.value;
-  const layout = typeof written === "string" ? parseLayout(written) : undefined;
+  const layout = typeof written === "string" ? parseLayout(written, today) : undefined;
   if (layout?._tag !== "Ok" || typeof by !== "string" || typeof at !== "number") return undefined;
   if (typeof id !== "string") return undefined;
   return {

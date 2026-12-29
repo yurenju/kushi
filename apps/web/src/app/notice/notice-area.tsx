@@ -37,8 +37,22 @@ const NoticeText = ({ text }: { readonly text: Notice["text"] }) =>
  */
 export const NoticeArea = (props: { readonly notices: Notices; readonly immersed: boolean }) => {
   const { notices, immersed } = props;
-  const list = useSyncExternalStore(notices.subscribe, notices.list);
   useEffect(() => notices.hold(immersed), [notices, immersed]);
+  return <NoticeList notices={notices} immersed={immersed} />;
+};
+
+/**
+ * The notices, for a modal dialog that stays open over the page for long
+ * (任務的對話框): those of the page (`NoticeArea`) lie under it, where 復原 and
+ * 再試一次 cannot be pressed. They are in the same place, over those.
+ */
+export const NoticesInDialog = (props: { readonly notices: Notices }) => (
+  <NoticeList notices={props.notices} immersed={false} />
+);
+
+const NoticeList = (props: { readonly notices: Notices; readonly immersed: boolean }) => {
+  const { notices, immersed } = props;
+  const list = useSyncExternalStore(notices.subscribe, notices.list);
   const shown = immersed ? list.filter((notice) => notice.tone !== "info") : list;
   return (
     <div role="status" aria-label={t(noticeMessages.label)} className="notice-area">

@@ -3,18 +3,6 @@
     "from": "Tasks",
     "text": "タスク"
   },
-  "views": {
-    "from": "Show as",
-    "text": "表示方法"
-  },
-  "listView": {
-    "from": "List",
-    "text": "リスト"
-  },
-  "weekView": {
-    "from": "Week",
-    "text": "週"
-  },
   "weekRange": {
     "from": "{from} – {to}",
     "text": "{from} – {to}"
@@ -30,6 +18,44 @@
   "nextWeek": {
     "from": "Next week",
     "text": "次の週"
+  },
+  "previousMonth": {
+    "from": "Previous month",
+    "text": "前の月"
+  },
+  "thisMonth": {
+    "from": "This month",
+    "text": "今月"
+  },
+  "nextMonth": {
+    "from": "Next month",
+    "text": "次の月"
+  },
+  "dayWithTasks": {
+    "from": {
+      "one": "{date}, {count} task",
+      "other": "{date}, {count} tasks"
+    },
+    "text": {
+      "other": "{date}、タスク {count} 件"
+    }
+  },
+  "dayWithoutTasks": {
+    "from": "{date}, no tasks",
+    "text": "{date}、タスクなし"
+  },
+  "moreOnDay": {
+    "from": {
+      "one": "{count} more",
+      "other": "{count} more"
+    },
+    "text": {
+      "other": "ほかに {count} 件"
+    }
+  },
+  "openThisDay": {
+    "from": "Open this day",
+    "text": "この日を開く"
   },
   "laterGroup": {
     "from": "Later",

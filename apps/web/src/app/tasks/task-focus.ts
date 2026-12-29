@@ -27,6 +27,9 @@ const paneInUse = (): Element | null => document.querySelector('.pane[data-used=
 
 /** The elements that tasks are listed in, each with a heading of them first. */
 const PLACE = ".task-page, .daily-tasks";
+/** The place in `pane` the focus can be in: in the dialog of a task while it is open, not behind it. */
+const placeIn = (pane: Element | null): Element | null | undefined =>
+  pane?.querySelector(".task-dialog .daily-tasks") ?? pane?.querySelector(PLACE);
 const headingIn = (place: Element | null | undefined): Element[] => {
   const heading = place?.querySelector("h1, h2") ?? null;
   return heading === null ? [] : [heading];
@@ -39,9 +42,7 @@ const headingIn = (place: Element | null | undefined): Element[] => {
  */
 export const besideRow = (rowId: string): readonly Element[] => {
   // The task of the page itself may have no row there: any will do.
-  const place = (document.getElementById(rowId) ?? paneInUse()?.querySelector(PLACE))?.closest(
-    PLACE,
-  );
+  const place = (document.getElementById(rowId) ?? placeIn(paneInUse()))?.closest(PLACE);
   const boxes = Array.from(place?.querySelectorAll(".task-check") ?? []);
   const at = boxes.findIndex((box) => box.id === taskCheckId(rowId));
   return [
@@ -59,7 +60,7 @@ export const besideRow = (rowId: string): readonly Element[] => {
 export const focusOnTasks = (targets: readonly Element[]): void => {
   if (hasFocusOnScreen()) return;
   const pane = paneInUse();
-  const element = [...targets, ...headingIn(pane?.querySelector(PLACE))].find(
+  const element = [...targets, ...headingIn(placeIn(pane))].find(
     (target) => target.isConnected && pane?.contains(target) === true,
   );
   if (element instanceof HTMLElement) focusAndShow(element);

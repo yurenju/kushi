@@ -26,4 +26,15 @@ export const daysMessages = defineMessages("days", {
       "In the row of a task still to do, in the list of a day gone by, whose date is over the list: that it is overdue",
     en: "Overdue",
   },
+  views: {
+    about:
+      "aria-label of the buttons at the top of a daily note, a week or a month that go from one of these to another",
+    en: "Show as",
+  },
+  dayView: { about: "One of those buttons: the daily note of the day", en: "Day" },
+  weekView: { about: "One of those buttons: the days of a week, each with its tasks", en: "Week" },
+  monthView: {
+    about: "One of those buttons: the days of a month, each with its tasks",
+    en: "Month",
+  },
 });

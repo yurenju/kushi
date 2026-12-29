@@ -10,6 +10,7 @@ import {
   momentOfDay,
   nextMidnight,
   quickDays,
+  weekAway,
   weekStart,
 } from "./days.ts";
 
@@ -143,6 +144,18 @@ test.each([
   ["0000-01-01", "0000-01-01"],
 ])("the week of %s begins on the Sunday %s", (day, sunday) => {
   expect(weekStart(day)).toBe(sunday);
+});
+
+test.each([
+  ["2026-12-23", 1, "2026-12-30"],
+  ["2026-12-31", -1, "2026-12-24"],
+  // The first week and the last are short: the same day of the week may not be there.
+  ["0000-01-05", -1, "0000-01-01"],
+  ["0000-01-01", -1, undefined],
+  ["9999-12-25", 1, "9999-12-31"],
+  ["9999-12-26", 1, undefined],
+])("from %s, %i weeks away is %s", (day, count, expected) => {
+  expect(weekAway(day, count === 1 ? 1 : -1)).toBe(expected);
 });
 
 test("a week is seven days, over a month's end too, and the last one those there are", () => {

@@ -1,0 +1,82 @@
+/* 任務的對話框 (Dialog in docs/design-system.md): a task over the week or the
+   month, as 任務內頁 has it: a note on paper, not a form. */
+.task-dialog:modal {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  /* allow-px: its own size, with the week still seen around it. */
+  inline-size: min(720px, 100vw - 64px);
+  block-size: min(640px, 100dvh - 64px);
+  max-inline-size: none;
+  max-block-size: none;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  box-shadow: var(--shadow-dialog);
+  font: var(--ui-body);
+  color: var(--ink);
+  overflow: hidden;
+
+  &::backdrop {
+    background: var(--scrim);
+  }
+}
+
+/* ⋯ and ✕, which stay as the rest scrolls. */
+.task-dialog-bar {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-2) 0;
+}
+
+.task-dialog-menu {
+  display: contents;
+}
+
+.task-dialog-body {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* Before what the pane behind it says of its own page. */
+.task-dialog .task-dialog-body {
+  & > .task-detail {
+    /* The text down to the bottom, so that a click anywhere there writes. */
+    min-block-size: 100%;
+    max-inline-size: none;
+  }
+
+  & .daily-tasks.main-note-top {
+    box-sizing: border-box;
+    inline-size: 100%;
+    max-inline-size: none;
+    padding: var(--space-3) var(--task-dialog-margin) 0;
+  }
+
+  & .task-detail-text {
+    margin-block-start: var(--space-3);
+  }
+
+  & .task-text > .kushi-editor {
+    max-inline-size: none;
+    padding: 0 var(--task-dialog-margin) var(--space-6);
+  }
+
+  & .task-text[data-empty]::before {
+    inset-inline-start: var(--task-dialog-margin);
+  }
+
+  & .main-hint {
+    padding-block-start: var(--space-6);
+  }
+}
+
+.task-dialog {
+  /* allow-px: a page's margin, in a dialog this wide. */
+  --task-dialog-margin: 56px;
+}

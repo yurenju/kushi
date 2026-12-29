@@ -21,6 +21,10 @@ export const usePaneNames = (): ((item: PaneItem) => string) => {
       }
       case "day":
         return item.day;
+      case "week":
+        return t(breadcrumbMessages.week);
+      case "month":
+        return t(breadcrumbMessages.month);
       case "tasks":
         return t(breadcrumbMessages.tasks);
       case "settings":

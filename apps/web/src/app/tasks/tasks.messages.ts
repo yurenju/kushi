@@ -3,12 +3,6 @@ import { defineMessages } from "@kushi/core/lib/i18n/index.ts";
 /** The texts of tasks wherever they are listed: the task page, a daily note, a main note, quick add, and the tasks of a note's lines. */
 export const tasksMessages = defineMessages("tasks", {
   title: { about: "Heading of the task page, and of the tasks in a daily note", en: "Tasks" },
-  views: {
-    about: "aria-label of the two buttons beside that heading that choose how the tasks are shown",
-    en: "Show as",
-  },
-  listView: { about: "One of those buttons: the tasks in groups, by day", en: "List" },
-  weekView: { about: "One of those buttons: the days of a week, each with its tasks", en: "Week" },
   weekRange: {
     about: "Heading of the week shown. {from}, {to}: its first and last day, as “Dec 27”",
     en: "{from} – {to}",
@@ -16,6 +10,30 @@ export const tasksMessages = defineMessages("tasks", {
   previousWeek: { about: "aria-label of the button ‹ beside that heading", en: "Previous week" },
   thisWeek: { about: "Button that goes back to the week it is now", en: "This week" },
   nextWeek: { about: "aria-label of the button › beside that heading", en: "Next week" },
+  previousMonth: {
+    about: "aria-label of the button ‹ beside the name of the month shown",
+    en: "Previous month",
+  },
+  thisMonth: { about: "Button that goes back to the month it is now", en: "This month" },
+  nextMonth: { about: "aria-label of the button › beside the name of the month", en: "Next month" },
+  dayWithTasks: {
+    about:
+      "aria-label of a day of the month shown. {date}: the day in full, with its day of the week; count: how many tasks are on it",
+    en: { one: "{date}, {count} task", other: "{date}, {count} tasks" },
+  },
+  dayWithoutTasks: {
+    about: "The same, of a day with no task. {date}: the day in full, with its day of the week",
+    en: "{date}, no tasks",
+  },
+  moreOnDay: {
+    about:
+      "Last line of a day of the month shown with no room for all its tasks: opens the day. count: how many are not shown",
+    en: { one: "{count} more", other: "{count} more" },
+  },
+  openThisDay: {
+    about: "Link under a month, beside the tasks of the day chosen in it: opens the day",
+    en: "Open this day",
+  },
   laterGroup: { about: "Heading on the task page of the tasks on a day after today", en: "Later" },
   undatedGroup: { about: "Heading on the task page of the tasks on no day", en: "No date" },
   finishedGroup: {

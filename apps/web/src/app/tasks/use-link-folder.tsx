@@ -102,7 +102,12 @@ type Linking = {
  * elsewhere meanwhile, or is typing something, is only told that it is
  * linked. `dialogs` are to be put on the page.
  */
-export const useLinkFolder = (): {
+export const useLinkFolder = (
+  options: {
+    /** Whether the task linked stays where it is shown, and its main note does not open by itself. */
+    readonly stays?: boolean;
+  } = {},
+): {
   readonly link: (task: Task, rowId: string, folder?: NotePath) => void;
   readonly unlink: (task: Task) => void;
   readonly moveIn: (task: Task, mainNote: NotePath) => Promise<void>;
@@ -202,7 +207,7 @@ export const useLinkFolder = (): {
     }
     const linked = await linkFolder(services, task.id, target);
     if (linked._tag === "Ok") {
-      goOn(task, linked.value, startedAt);
+      if (options.stays !== true) goOn(task, linked.value, startedAt);
       return undefined;
     }
     return { error: linked.error, again: linked.error.again ?? target };

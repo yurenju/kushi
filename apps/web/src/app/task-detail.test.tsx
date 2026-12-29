@@ -115,7 +115,7 @@ describe("a tap on a task", () => {
     await userEvent.click(backButton());
     await expect.element(rowOf("打包行李")).toHaveFocus();
     expect(addressOf(router)).toBe(`/n/${DAILY}`);
-    await router.navigate({ to: "/tasks", search: { view: "week" } });
+    await userEvent.click(page.getByRole("button", { name: "週", exact: true }));
     await userEvent.click(page.getByRole("button", { name: "下一週" }));
     await userEvent.click(page.getByRole("button", { name: "下一週" }));
     const range = () => textsOf(".week-range");

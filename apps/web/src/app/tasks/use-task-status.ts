@@ -25,18 +25,16 @@ const finishedHere = (before: TasksShown, now: TasksShown): readonly string[] =>
  * (see `groupTasks`): one stays where it is until the page is left, so that a
  * wrong click is easily taken back. It is the page's own, kept nowhere, so
  * reading the file again changes nothing of it. It does not matter how it was
- * finished here: its line in the note's text does too. `shown` is what the page
- * shows: as that becomes another, they are put away.
+ * finished here: its line in the note's text does too.
  */
-export const useFinishedHere = (tasks: TasksShown, shown?: string): ReadonlySet<string> => {
+export const useFinishedHere = (tasks: TasksShown): ReadonlySet<string> => {
   const [inPlace, setInPlace] = useState<ReadonlySet<string>>(new Set());
-  const [last, setLast] = useState({ tasks, shown });
-  if (last.tasks !== tasks || last.shown !== shown) {
+  const [last, setLast] = useState(tasks);
+  if (last !== tasks) {
     // As it is drawn, for a row not to be put away and come back.
-    setLast({ tasks, shown });
-    const finished = finishedHere(last.tasks, tasks);
-    if (last.shown !== shown) setInPlace(new Set(finished));
-    else if (finished.length > 0) setInPlace((ids) => new Set([...ids, ...finished]));
+    setLast(tasks);
+    const finished = finishedHere(last, tasks);
+    if (finished.length > 0) setInPlace((ids) => new Set([...ids, ...finished]));
   }
   return inPlace;
 };

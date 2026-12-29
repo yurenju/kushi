@@ -16,6 +16,7 @@ import { type OfflineAccess, placeOf, remoteOf } from "../../adapters/remote-vau
 import type { VaultList, VaultStart } from "../../adapters/vault-source.ts";
 import { type AutosaveGroup, createAutosaveGroup } from "@kushi/core/core/saving/index.ts";
 import { inUse, shownIn } from "@kushi/core/core/panes/index.ts";
+import { localDay } from "@kushi/core/core/tasks/index.ts";
 import type { Vault } from "@kushi/core/core/vault/index.ts";
 import { match, unreachable } from "@kushi/core/lib/result/index.ts";
 import type { Capabilities } from "@kushi/core/sync/capabilities.ts";
@@ -150,7 +151,7 @@ const openVault = (
     openNotes: createOpenNotes(),
     leftNotes: createLeftNotes(vault.name),
     recentNotes: createRecentNotes(vault.name),
-    layouts: createWindowLayouts(vault.name),
+    layouts: createWindowLayouts(vault.name, () => localDay(clock.now())),
     moves: createMoves(),
     tasks,
     mainNoteTitles: createMainNoteTitles({ store: tasks, listing }),
@@ -360,7 +361,9 @@ const Workspace = () => {
       if (!live) return;
       const next = shown(start, { clock, thumbnailCache, diagnostics });
       if (next._tag === "Ready") {
-        const item = shownIn(inUse(panesAtStart(router, next.layouts).layout));
+        const item = shownIn(
+          inUse(panesAtStart(router, next.layouts, () => localDay(clock.now())).layout),
+        );
         startup.vaultOpened(item.kind === "file" ? item.path : undefined);
       } else startup.listShown();
       setState(next);

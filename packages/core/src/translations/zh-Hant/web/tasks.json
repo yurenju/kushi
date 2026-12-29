@@ -3,18 +3,6 @@
     "from": "Tasks",
     "text": "任務"
   },
-  "views": {
-    "from": "Show as",
-    "text": "顯示方式"
-  },
-  "listView": {
-    "from": "List",
-    "text": "清單"
-  },
-  "weekView": {
-    "from": "Week",
-    "text": "一週"
-  },
   "weekRange": {
     "from": "{from} – {to}",
     "text": "{from} – {to}"
@@ -30,6 +18,44 @@
   "nextWeek": {
     "from": "Next week",
     "text": "下一週"
+  },
+  "previousMonth": {
+    "from": "Previous month",
+    "text": "上個月"
+  },
+  "thisMonth": {
+    "from": "This month",
+    "text": "這個月"
+  },
+  "nextMonth": {
+    "from": "Next month",
+    "text": "下個月"
+  },
+  "dayWithTasks": {
+    "from": {
+      "one": "{date}, {count} task",
+      "other": "{date}, {count} tasks"
+    },
+    "text": {
+      "other": "{date}，{count} 個任務"
+    }
+  },
+  "dayWithoutTasks": {
+    "from": "{date}, no tasks",
+    "text": "{date}，沒有任務"
+  },
+  "moreOnDay": {
+    "from": {
+      "one": "{count} more",
+      "other": "{count} more"
+    },
+    "text": {
+      "other": "還有 {count} 個"
+    }
+  },
+  "openThisDay": {
+    "from": "Open this day",
+    "text": "打開這一天"
   },
   "laterGroup": {
     "from": "Later",

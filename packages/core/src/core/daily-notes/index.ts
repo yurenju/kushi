@@ -1,4 +1,4 @@
-export { type Month, monthAway, monthOf, monthWeeks } from "./calendar.ts";
+export { dayInMonth, isMonth, type Month, monthAway, monthOf, monthWeeks } from "./calendar.ts";
 export {
   DAILY_NOTES_SUBFOLDERS,
   dailyNoteOn,

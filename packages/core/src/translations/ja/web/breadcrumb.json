@@ -15,6 +15,14 @@
     "from": "Activity log",
     "text": "アクティビティログ"
   },
+  "week": {
+    "from": "Week",
+    "text": "週"
+  },
+  "month": {
+    "from": "Month",
+    "text": "月"
+  },
   "tasks": {
     "from": "Tasks",
     "text": "タスク"

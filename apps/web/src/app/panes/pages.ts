@@ -13,6 +13,8 @@ import { lazyRouteComponent } from "@tanstack/react-router";
 
 export const NoteOrDay = lazyRouteComponent(() => import("../vault/note-or-day.tsx"), "NoteOrDay");
 export const TaskPage = lazyRouteComponent(() => import("../tasks/task-page.tsx"), "TaskPage");
+export const WeekPage = lazyRouteComponent(() => import("../tasks/week-page.tsx"), "WeekPage");
+export const MonthPage = lazyRouteComponent(() => import("../tasks/month-page.tsx"), "MonthPage");
 export const SettingsPage = lazyRouteComponent(
   () => import("../settings/settings-page.tsx"),
   "SettingsPage",

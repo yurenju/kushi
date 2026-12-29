@@ -23,12 +23,12 @@ const onPhoneKeyboard = (): boolean => inPhoneLayout() || onTouchScreen();
  * The part of the window text at `element` is typed in (`TypingArea` of the
  * editor). In a pane (窗格): under its top bar, above a phone's keyboard and
  * what floats over the note there. On a computer, the page stays put for the
- * mouse. In a Bottom Sheet, which is over the panes and the notices: the part
- * of the sheet that shows, and the sheet scrolls.
+ * mouse. In a Bottom Sheet or the dialog of a task, which are over the panes
+ * and the notices: the part of it that shows, and it scrolls.
  */
 export const typingAreaAt = (element: HTMLElement): TypingArea => {
-  const sheet = element.closest<HTMLElement>(".bottom-sheet-body");
-  return sheet === null ? areaInPane(element.closest<HTMLElement>(".pane")) : areaInSheet(sheet);
+  const box = element.closest<HTMLElement>(".bottom-sheet-body, .task-dialog-body");
+  return box === null ? areaInPane(element.closest<HTMLElement>(".pane")) : areaInBox(box);
 };
 
 /** `pane` is null for an editor on its own, as in its tests: all of the window. */
@@ -64,17 +64,17 @@ const areaInPane = (pane: HTMLElement | null): TypingArea => ({
   },
 });
 
-const areaInSheet = (sheet: HTMLElement): TypingArea => ({
-  scroller: () => sheet,
+const areaInBox = (box: HTMLElement): TypingArea => ({
+  scroller: () => box,
   now: () => {
-    const { top, bottom } = sheet.getBoundingClientRect();
+    const { top, bottom } = box.getBoundingClientRect();
     return { top, bottom };
   },
   followsPress: onPhoneKeyboard,
   onChange: (listener) => {
-    // The keyboard under the sheet leaves it less room.
+    // The keyboard under a sheet leaves it less room.
     const resized = new ResizeObserver(listener);
-    resized.observe(sheet);
+    resized.observe(box);
     return () => resized.disconnect();
   },
 });

@@ -67,9 +67,8 @@ describe("where a page starts", () => {
     expect(first(".filter-chips-subfolders button").getBoundingClientRect().left).toBe(20);
   });
 
-  test("the task page's buttons, groups and boxes, 20px in", async () => {
+  test("the task page's button, groups and boxes, 20px in", async () => {
     await open("/tasks", ".task-check");
-    expect(first(".joined-buttons").getBoundingClientRect().left).toBe(20);
     expect([textStart(".task-group-name"), boxStart()]).toEqual([20, 20]);
     // The other end of the row.
     expect(first(".tag-filter-button, .tag-filter button").getBoundingClientRect().right).toBe(
@@ -114,13 +113,13 @@ const expectApart = (buttons: readonly Element[]) => {
 };
 
 describe.runIf(inChromium)("small to look at, large to tap", () => {
-  test("清單｜一週", async () => {
+  test("日｜週", async () => {
     await emulateTouchScreen();
-    await open("/tasks", ".joined-buttons");
+    await open("/week/2026-12-23", ".joined-buttons");
     const buttons = Array.from(document.querySelectorAll(".joined-buttons button"));
     expectApart(buttons);
     expect(Number.parseFloat(getComputedStyle(first(".joined-buttons"), "::before").height)).toBe(
-      34,
+      40,
     );
   });
 
@@ -172,7 +171,7 @@ describe("nothing scrolls sideways", () => {
   const pages = [
     ["/", ".note-list-name"],
     ["/tasks", ".task-check"],
-    ["/tasks?view=week", ".week-day"],
+    ["/week/2026-12-23", ".week-day"],
     ["/tasks?tag=2026-12", ".task-check"],
     ["/settings", ".settings-box"],
     ["/n/日記/2026-12-23.md", ".task-check"],
@@ -189,7 +188,7 @@ describe("nothing scrolls sideways", () => {
         await open(path, shown);
         expect([path, document.documentElement.scrollWidth]).toEqual([path, width]);
         for (const button of document.querySelectorAll(
-          ".task-page-head button, .week-head button",
+          ".task-page-head button, .week-head button, .day-views button",
         )) {
           expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(width);
         }

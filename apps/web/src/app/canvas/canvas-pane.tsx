@@ -78,8 +78,6 @@ import {
   isForNode,
   boxAt,
   isIn,
-  isLetGo,
-  isPressed,
   isResizing,
   keyOf,
   type Modified,
@@ -90,10 +88,10 @@ import {
   useEditingKeys,
   nodeOf,
   scrollableAt,
-  startsGesture,
   useSafariPinch,
   useWheel,
 } from "./canvas-input.ts";
+import { isLetGo, isPressed, startsGesture } from "../shell/pointer-press.ts";
 import { showPane } from "./canvas-on-screen.ts";
 import { CanvasReadsContext, createCanvasReads } from "./canvas-reads.ts";
 import type { CanvasSession } from "./canvas-session.ts";

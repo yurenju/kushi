@@ -19,6 +19,7 @@ import {
 } from "./index.ts";
 
 const file = (path: string): PaneItem => ({ kind: "file", path });
+const TODAY = "2026-12-23";
 const START: PaneItem = { kind: "start" };
 
 /** 甲 on the left, 板 on the right, in use. */
@@ -51,9 +52,9 @@ const shown = (layout: PaneLayout) =>
 describe("what is kept, as text", () => {
   test("is read as it was written, but for the canvases of panes that are gone", () => {
     const it = kept(TWO, { entry: "k1", canvases: [left(RIGHT, "板.canvas", 40)] });
-    expect(parseKeptLayout(writeKeptLayout(it))).toEqual(it);
+    expect(parseKeptLayout(writeKeptLayout(it), TODAY)).toEqual(it);
     const more = { ...it, canvases: [...it.canvases, left(99, "板.canvas")] };
-    expect(parseKeptLayout(writeKeptLayout(more))).toEqual(it);
+    expect(parseKeptLayout(writeKeptLayout(more), TODAY)).toEqual(it);
   });
 
   test.each([
@@ -63,14 +64,14 @@ describe("what is kept, as text", () => {
     ["a layout not understood", writeKeptLayout(kept(TWO)).replace("甲.md", '甲"')],
     ["no window", writeKeptLayout(kept(TWO)).replace('"by":"w1"', '"by":1')],
   ])("%s is nothing", (_, text) => {
-    expect(parseKeptLayout(text)).toBeUndefined();
+    expect(parseKeptLayout(text, TODAY)).toBeUndefined();
   });
 
   test("a place that is none is left out", () => {
     const none = { x: 1, y: 2, zoom: 0 };
     const text = writeKeptLayout(kept(TWO, { canvases: [{ ...left(RIGHT, "a"), view: none }] }));
-    expect(parseKeptLayout(text)?.canvases).toEqual([]);
-    expect(parseKeptLayout(text.replace(/"canvases":\[.*?\]/u, '"canvases":[7]'))).toEqual(
+    expect(parseKeptLayout(text, TODAY)?.canvases).toEqual([]);
+    expect(parseKeptLayout(text.replace(/"canvases":\[.*?\]/u, '"canvases":[7]'), TODAY)).toEqual(
       kept(TWO),
     );
   });

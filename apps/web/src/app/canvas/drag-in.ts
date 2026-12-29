@@ -14,7 +14,8 @@
  */
 import { useEffect, useEffectEvent } from "react";
 import { carriedCard, contains, type FileCard, type Point } from "@kushi/core/core/canvas/index.ts";
-import { type ClientPoint, heldIn, isLetGo, isPressed, startsGesture } from "./canvas-input.ts";
+import { isLetGo, isPressed, startsGesture, withoutClick } from "../shell/pointer-press.ts";
+import { type ClientPoint, heldIn } from "./canvas-input.ts";
 import type { CanvasStore } from "./canvas-store.ts";
 
 /** The path of the file whose name (`dragsFile`) `target` is; undefined while that is being edited: a drag selects in it then. */
@@ -34,25 +35,6 @@ const pathOfRow = (target: Element): string | undefined => {
 
 const pathAt = (target: EventTarget | null): string | undefined =>
   target instanceof Element ? (pathOfRow(target) ?? pathOfName(target)) : undefined;
-
-/**
- * Keeps the browser's click at the end of the press going on from doing
- * anything, whatever becomes of the canvas until then. A click by a key, or
- * a script, is another.
- */
-const withoutClick = (): void => {
-  const over = new AbortController();
-  const options = { capture: true, signal: over.signal };
-  const swallow = (event: MouseEvent) => {
-    if (event.detail === 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    over.abort();
-  };
-  window.addEventListener("click", swallow, options);
-  // With the next press, that one had none.
-  window.addEventListener("pointerdown", () => over.abort(), options);
-};
 
 /** A canvas on screen that something may be added to. */
 type Target = {

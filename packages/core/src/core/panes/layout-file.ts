@@ -52,7 +52,7 @@ const taskPageOf = ({ view, ...params }: ItemParams, today: Day): PaneItem => {
 const parseItem = (value: unknown, today: Day): Result<PaneItem, UnreadableLayout> =>
   gen(function* () {
     if (!isRecord(value)) return yield* fail(new UnreadableLayout());
-    const { kind, path, day } = value;
+    const { kind, path, day, month } = value;
     const more =
       value["params"] === undefined ? {} : { params: yield* parseParams(value["params"]) };
     switch (kind) {
@@ -63,6 +63,9 @@ const parseItem = (value: unknown, today: Day): Result<PaneItem, UnreadableLayou
       case "day":
       case "week":
         if (typeof day === "string") return { kind, day, ...more };
+        break;
+      case "month":
+        if (typeof month === "string") return { kind, month, ...more };
         break;
       case "tasks":
         return taskPageOf(more.params ?? {}, today);

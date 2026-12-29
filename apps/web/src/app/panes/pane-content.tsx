@@ -8,7 +8,7 @@ import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { afterPaint } from "../vault/after-paint.ts";
 import { FolderGone } from "../vault/folder-page.tsx";
 import { PickANote } from "../vault/pick-a-note.tsx";
-import { ActivityPage, NoteOrDay, SettingsPage, TaskPage, WeekPage } from "./pages.ts";
+import { ActivityPage, MonthPage, NoteOrDay, SettingsPage, TaskPage, WeekPage } from "./pages.ts";
 import { usePaneItem, usePanes } from "./panes.tsx";
 
 const NotFound = () => (
@@ -45,6 +45,13 @@ export const PaneContent = (props: {
       return (
         <>
           <WeekPage />
+          <Shown />
+        </>
+      );
+    case "month":
+      return (
+        <>
+          <MonthPage />
           <Shown />
         </>
       );

@@ -5,6 +5,7 @@
 import { linkOptions, type RegisteredRouter } from "@tanstack/react-router";
 import type { PaneItem } from "@kushi/core/core/panes/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
+import { monthSearchOf } from "./month-item.ts";
 import { taskPageWith, taskSearchOf } from "./task-page-item.ts";
 import { unreachable } from "@kushi/core/lib/result/index.ts";
 
@@ -33,6 +34,14 @@ export const itemAt = (
       return { kind: "day", day: match.params.day };
     case "/week/$day":
       return { kind: "week", day: match.params.day };
+    case "/month/$month": {
+      const { day } = match.search;
+      return {
+        kind: "month",
+        month: match.params.month,
+        ...(day === undefined ? {} : { params: { day } }),
+      };
+    }
     case "/tasks": {
       const { open, view, ...search } = match.search;
       if (view === "week") return { kind: "week", day: today() };
@@ -69,6 +78,12 @@ export const addressOf = (item: PaneItem) => {
       return linkOptions({ to: "/day/$day", params: { day: item.day } });
     case "week":
       return linkOptions({ to: "/week/$day", params: { day: item.day } });
+    case "month":
+      return linkOptions({
+        to: "/month/$month",
+        params: { month: item.month },
+        search: monthSearchOf(item.params ?? {}),
+      });
     case "tasks": {
       const { open, ...search } = taskSearchOf(item.params ?? {});
       return open === undefined

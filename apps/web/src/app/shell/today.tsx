@@ -1,14 +1,22 @@
 import type { ReactNode } from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
-import { inUse, shownIn } from "@kushi/core/core/panes/index.ts";
-import { isDay, localDay, weekStart } from "@kushi/core/core/tasks/index.ts";
+import { inUse, type PaneItem, shownIn } from "@kushi/core/core/panes/index.ts";
+import { monthOf } from "@kushi/core/core/daily-notes/index.ts";
+import { type Day, isDay, localDay, weekStart } from "@kushi/core/core/tasks/index.ts";
 import { useOpening, usePaneLayout, usePanes } from "../panes/panes.tsx";
 import { useToday } from "../tasks/use-today.ts";
 import { DayLink, useOpenDay } from "../vault/day-link.tsx";
 
+const isWeekOf = (item: PaneItem, day: Day): boolean =>
+  item.kind === "week" && isDay(item.day) && weekStart(item.day) === weekStart(day);
+
+const isMonthOf = (item: PaneItem, day: Day): boolean =>
+  item.kind === "month" && item.month === monthOf(day);
+
 /**
  * A link to today, whichever day that is by now (`DayLink`). It is the
- * current item while the pane in use shows today, or the week that is in.
+ * current item while the pane in use shows today, or the week or the month
+ * that is in.
  */
 export const TodayLink = (props: {
   readonly clock: Clock;
@@ -19,7 +27,7 @@ export const TodayLink = (props: {
   const { clock, ...rest } = props;
   const today = useToday(clock);
   const item = shownIn(inUse(usePaneLayout().layout));
-  const isIn = item.kind === "week" && isDay(item.day) && weekStart(item.day) === weekStart(today);
+  const isIn = isWeekOf(item, today) || isMonthOf(item, today);
   return <DayLink day={today} {...rest} {...(isIn ? { "aria-current": "page" } : {})} />;
 };
 
@@ -35,9 +43,17 @@ export const useOpenThisWeek = (clock: Clock): (() => void) => {
   const opening = useOpening();
   return () => {
     const day = localDay(clock.now());
-    const shown = shownIn(inUse(panes.now()));
-    if (shown.kind === "week" && isDay(shown.day) && weekStart(shown.day) === weekStart(day))
-      return;
-    opening.open({ kind: "week", day });
+    if (!isWeekOf(shownIn(inUse(panes.now())), day)) opening.open({ kind: "week", day });
+  };
+};
+
+/** What the command 一個月 does, as `useOpenThisWeek`. */
+export const useOpenThisMonth = (clock: Clock): (() => void) => {
+  const panes = usePanes();
+  const opening = useOpening();
+  return () => {
+    const day = localDay(clock.now());
+    if (isMonthOf(shownIn(inUse(panes.now())), day)) return;
+    opening.open({ kind: "month", month: monthOf(day) });
   };
 };

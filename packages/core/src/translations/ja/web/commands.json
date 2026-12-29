@@ -35,6 +35,10 @@
     "from": "Week",
     "text": "週"
   },
+  "month": {
+    "from": "Month",
+    "text": "月"
+  },
   "offlineAccess": {
     "from": "Offline access…",
     "text": "オフラインアクセス…"

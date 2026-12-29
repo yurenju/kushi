@@ -30,6 +30,11 @@ export type PaneItem = (
       readonly day: string;
     }
   | {
+      /** 一個月, as `YYYY-MM`; `month` may be no month at all. The day chosen in it is a param (`day`). */
+      readonly kind: "month";
+      readonly month: string;
+    }
+  | {
       /** `start`: nothing is chosen yet. `notFound`: an address of nothing in Kushi. */
       readonly kind: "tasks" | "settings" | "activity" | "start" | "notFound";
     }
@@ -40,7 +45,7 @@ const sameParams = (a: ItemParams = {}, b: ItemParams = {}): boolean => {
   return names.length === Object.keys(b).length && names.every((name) => a[name] === b[name]);
 };
 
-/** What it is a kind of, told apart from others of its kind: a path, or a day. */
+/** What it is a kind of, told apart from others of its kind: a path, a day or a month. */
 const nameOfItem = (item: PaneItem): string => {
   switch (item.kind) {
     case "file":
@@ -49,6 +54,8 @@ const nameOfItem = (item: PaneItem): string => {
     case "day":
     case "week":
       return item.day;
+    case "month":
+      return item.month;
     case "tasks":
     case "settings":
     case "activity":

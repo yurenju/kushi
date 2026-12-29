@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { mouse } from "../editor/view/testing.ts";
-import { textsOf, unmountApps } from "./testing.tsx";
+import { showOnComputer, textsOf, unmountApps } from "./testing.tsx";
 import {
   changesOf,
   finishedTasks,
@@ -15,9 +15,10 @@ import {
   vaultOf,
 } from "./tasks/testing.ts";
 
-afterEach(() => {
+afterEach(async () => {
   unmountApps();
   vi.restoreAllMocks();
+  await showOnComputer();
 });
 
 const TASKS = ".kushi/tasks.json";
@@ -216,6 +217,8 @@ describe("in the list of a day", () => {
   });
 
   test("in 一週, one planned for no day moves to the day it was done", async () => {
+    // The days one under the other: in columns there is no room for dates.
+    await page.viewport(960, 800);
     await open([ended("寄包裹", undefined, 23)], "/week/2026-12-23");
     const on = (day: string) => page.getByRole("region", { name: new RegExp(day) });
     await expect.element(on("週三 12/23").getByText("寄包裹")).toBeVisible();

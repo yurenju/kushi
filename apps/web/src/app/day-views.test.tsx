@@ -1,4 +1,4 @@
-// 日｜週, the ways to look at 今天 and the days around it: going between them, and their addresses.
+// 日｜週｜月, the ways to look at 今天 and the days around it: going between them, and their addresses.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clickBeside, shown } from "./panes-testing.ts";
@@ -27,7 +27,7 @@ const switchTo = (name: string) =>
 const range = () => textsOf(".week-range").join();
 const tasksLink = () => page.getByRole("link", { name: "任務", exact: true });
 
-describe("日｜週", () => {
+describe("日｜週｜月", () => {
   test("go to the week of the day shown, and back to the same day; each is one page to go back over", async () => {
     const { router } = await openAppOn(diary(), "/n/日記/2026-12-22.md");
     await expect.element(switchTo("日")).toHaveAttribute("aria-pressed", "true");
@@ -42,6 +42,25 @@ describe("日｜週", () => {
     expect(router.history.length).toBe(length + 2);
     router.history.back();
     await expect.poll(range).toBe("12/20 – 12/26");
+  });
+
+  test("go to the month of the day shown, and from it to the same day; from another, to its first", async () => {
+    const { router } = await openAppOn(diary(), "/n/日記/2026-12-22.md");
+    await userEvent.click(switchTo("月"));
+    await expect.poll(range).toBe("2026 年 12 月");
+    expect(addressOf(router)).toBe("/month/2026-12");
+    expect(router.state.location.search).toEqual({ day: "2026-12-22" });
+    await userEvent.click(switchTo("週"));
+    await expect.poll(() => addressOf(router)).toBe("/week/2026-12-22");
+    router.history.back();
+    await expect.poll(range).toBe("2026 年 12 月");
+    await userEvent.click(switchTo("日"));
+    await expect.poll(() => addressOf(router)).toBe("/n/日記/2026-12-22.md");
+    router.history.back();
+    await expect.poll(range).toBe("2026 年 12 月");
+    await userEvent.click(page.getByRole("button", { name: "下個月" }));
+    await userEvent.click(switchTo("週"));
+    await expect.poll(() => addressOf(router)).toBe("/week/2027-01-01");
   });
 
   test("on a day with no note yet; the weeks turned to are not pages of their own", async () => {
@@ -134,4 +153,7 @@ test("side by side, each pane has its own week or day", async () => {
   await expect.poll(shown).toEqual(["一週", "「一週」"]);
   await userEvent.click(page.getByRole("button", { name: "下一週" }).last());
   await expect.poll(() => textsOf(".week-range")).toEqual(["12/20 – 12/26", "12/27 – 1/2"]);
+  await userEvent.click(switchTo("月").first());
+  await expect.poll(shown).toEqual(["「一個月」", "一週"]);
+  await expect.poll(() => textsOf(".week-range")).toEqual(["2026 年 12 月", "12/27 – 1/2"]);
 });

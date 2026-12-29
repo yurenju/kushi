@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { clickBeside, panes } from "./panes-testing.ts";
-import { comeBack, textsOf, unmountApps } from "./testing.tsx";
+import { comeBack, showOnComputer, textsOf, unmountApps } from "./testing.tsx";
 import {
   openAppOn,
   storedFile,
@@ -17,9 +17,10 @@ import { SETTINGS, settings } from "./today-testing.ts";
 
 const TASKS = ".kushi/tasks.json";
 
-afterEach(() => {
+afterEach(async () => {
   unmountApps();
   vi.restoreAllMocks();
+  await showOnComputer();
 });
 
 const openApp = (
@@ -182,6 +183,8 @@ describe("a tag beside a task", () => {
   });
 
   test("with Ctrl+Shift in 一週 opens the list beside, the week as it was", async () => {
+    // The days one under the other: in columns there is no room for tags.
+    await page.viewport(960, 800);
     await openApp(plan(), "/week/2026-12-23");
     await clickBeside(chip("#2026-12").last());
     await expect.poll(() => panes().length).toBe(2);
@@ -193,6 +196,7 @@ describe("a tag beside a task", () => {
     ["一週", "/week/2026-12-23"],
     ["a daily note", "/n/日記/2026-12-23.md"],
   ])("in %s puts the list of its tasks there, and back goes back", async (_, path) => {
+    await page.viewport(960, 800);
     const { router } = await openApp(plan(), path, {
       [SETTINGS]: settings(),
       "日記/2026-12-23.md": "早\n",

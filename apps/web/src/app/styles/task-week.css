@@ -14,7 +14,7 @@
   }
 }
 
-.week-page h1.week-range {
+.task-page h1.week-range {
   /* Seen on a phone too: its top bar does not say which week. */
   position: static;
   flex: 1;

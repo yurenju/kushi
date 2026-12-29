@@ -170,6 +170,7 @@ export const PaneView = (props: {
             {file !== undefined && isCanvas(file) && <CanvasMenu canvas={file} actions={actions} />}
             {(item.kind === "day" ||
               item.kind === "week" ||
+              item.kind === "month" ||
               item.kind === "tasks" ||
               item.kind === "settings" ||
               item.kind === "activity") && <PageMenu actions={actions} />}

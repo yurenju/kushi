@@ -26,7 +26,13 @@ test("a layout is read as it was written, with what its things are shown with", 
     "row",
   );
   const three = split(two, 1, { kind: "day", day: "2026-12-11" }, "column");
-  const layout = split(three, 1, { kind: "week", day: "2026-12-11" }, "column");
+  const four = split(three, 1, { kind: "week", day: "2026-12-11" }, "column");
+  const layout = split(
+    four,
+    1,
+    { kind: "month", month: "2026-12", params: { day: "2026-12-25" } },
+    "row",
+  );
   expect(parseLayout(writeLayout(layout), TODAY)).toEqual({ _tag: "Ok", value: layout });
 });
 
@@ -83,6 +89,7 @@ describe("what cannot be understood is told, not guessed at", () => {
     ["a kind of thing not known", stored(pane(1, [{ kind: "query" }]), [1])],
     ["a file without a path", stored(pane(1, [{ kind: "file" }]), [1])],
     ["a week of no day", stored(pane(1, [{ kind: "week" }]), [1])],
+    ["a month that is none", stored(pane(1, [{ kind: "month", month: 12 }]), [1])],
     ["params that are no texts", stored(pane(1, [{ kind: "tasks", params: { a: 1 } }]), [1])],
     ["a split of one", stored(row(pane(1)), [1])],
     ["a split no way known", stored({ ...row(pane(1), pane(2)), direction: "up" }, [1, 2])],

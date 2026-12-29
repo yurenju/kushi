@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { notePath } from "../vault/vault-contract.ts";
-import { monthAway, monthOf, monthWeeks } from "./calendar.ts";
+import { dayInMonth, isMonth, monthAway, monthOf, monthWeeks } from "./calendar.ts";
 import { daysWithNotes } from "./daily-notes.ts";
 
 describe("the weeks of a month, each from Sunday to Saturday", () => {
@@ -68,4 +68,28 @@ test("the days with a note are those with one somewhere in the folder", () => {
     "2026-12-21",
     "2026-12-22",
   ]);
+});
+
+test.each(["2026-12", "0000-01", "9999-12"])("%s is a month", (text) => {
+  expect(isMonth(text)).toBe(true);
+});
+test.each(["", "2026", "2026-13", "2026-00", "2026-1", "26-12", "2026-12-01", "2026-12-"])(
+  "%s is none",
+  (text) => {
+    expect(isMonth(text)).toBe(false);
+  },
+);
+
+describe("the day looked at in a month", () => {
+  const TODAY = "2026-12-23";
+  test.each([
+    ["with none chosen, today in its month", "2026-12", undefined, TODAY],
+    ["with none chosen, the first of any other", "2027-01", undefined, "2027-01-01"],
+    ["the one chosen", "2026-12", "2026-12-04", "2026-12-04"],
+    ["one chosen of the month after, on screen with it", "2026-12", "2027-01-02", "2027-01-02"],
+    ["not one that is not on screen", "2026-12", "2027-01-03", TODAY],
+    ["not what is no day", "2027-01", "somewhen", "2027-01-01"],
+  ])("%s", (_, month, chosen, day) => {
+    expect(dayInMonth(month, chosen, TODAY)).toBe(day);
+  });
 });

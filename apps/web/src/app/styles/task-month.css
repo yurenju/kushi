@@ -1,0 +1,291 @@
+/* 一個月 (docs/design-system.md): a week to a row, a day to a cell. */
+.month-page {
+  /* allow-px: a line of a task there, its title in 12px. */
+  --month-line: 20px;
+  max-inline-size: none;
+
+  .pane & {
+    padding-inline: var(--space-4);
+  }
+
+  :where(:root[data-touch]) & {
+    --month-line: 32px;
+  }
+}
+
+.month-weekdays,
+.month-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.month-weekdays {
+  padding-block-end: var(--space-1);
+  font: var(--ui-body);
+  color: var(--ink-muted);
+
+  & > span {
+    padding-inline-start: var(--space-2);
+  }
+
+  &:has(+ [data-narrow]) > span {
+    padding: 0;
+    text-align: center;
+  }
+}
+
+.month-days {
+  /* allow-px: as tall as the window leaves, with room for a few lines at the least. */
+  grid-auto-rows: max(104px, (100dvh - var(--bar-height) - 160px) / var(--weeks));
+  margin: 0;
+  padding: 0;
+  border-block-end: 1px solid var(--line);
+  list-style: none;
+
+  &[data-narrow] {
+    grid-auto-rows: auto;
+    border: none;
+  }
+}
+
+.month-day {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: var(--space-1);
+  border-block-start: 1px solid var(--line);
+
+  .month-days:not([data-narrow]) > &:not(:nth-child(7n + 1)) {
+    border-inline-start: 1px solid var(--line);
+  }
+
+  .month-days[data-narrow] > & {
+    padding: 0;
+  }
+}
+
+/* Of the month before or after: fainter, and as good to press. */
+.month-day[data-outside] > * {
+  opacity: 0.45;
+
+  &:is(:hover, :focus-visible, :focus-within) {
+    opacity: 1;
+  }
+}
+
+.month-day-link {
+  flex: none;
+  align-self: flex-start;
+  border-radius: var(--radius-full);
+  color: var(--ink);
+  text-decoration: none;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
+  }
+}
+
+.month-day-number {
+  display: block;
+  box-sizing: border-box;
+  /* allow-px: a round button around two digits. */
+  min-inline-size: 26px;
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-full);
+  font: var(--ui-body);
+  font-weight: 500;
+  line-height: 26px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+
+  :is(.month-day-link, .month-day-choose):hover > & {
+    background: var(--label);
+  }
+
+  [data-today] > * > & {
+    background: var(--ink);
+    color: var(--paper);
+  }
+}
+
+.month-day-tasks {
+  flex: 1;
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+
+  & > .task-row {
+    /* allow-px: smaller than anywhere else, for more of them to fit. */
+    --task-title-size: 12px;
+    --task-row-padding: 0px;
+    --task-box: 12px;
+    gap: 0;
+    padding: 0;
+    border-radius: var(--radius-sm);
+    line-height: var(--month-line);
+
+    &:is(:hover, :has(:focus-visible)) {
+      --text-surface: var(--label);
+    }
+
+    & > .task-check {
+      /* allow-px: the box and what is around it. */
+      inline-size: 20px;
+      block-size: var(--month-line);
+      margin: 0;
+    }
+
+    & > .task-titled {
+      gap: 0;
+      flex-wrap: nowrap;
+    }
+
+    & .task-title {
+      flex: 1;
+      max-inline-size: 100%;
+      margin: 0;
+      padding: 0 var(--space-1) 0 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      line-height: var(--month-line);
+
+      &:is(button) {
+        cursor: pointer;
+      }
+    }
+
+    & > :is(.task-date, .task-more, .task-progress, .task-parents-line),
+    & :is(.task-tags, .task-description-mark) {
+      display: none;
+    }
+
+    &[data-overdue] .task-title {
+      color: var(--warn);
+    }
+  }
+}
+
+.month-day-more {
+  display: block;
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-sm);
+  font: var(--ui-section);
+  line-height: var(--month-line);
+  color: var(--ink-muted);
+  text-decoration: none;
+
+  &:hover {
+    background: var(--label);
+    color: var(--ink);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+}
+
+/* Where days are chosen: all of one is a button, its date and a dot. */
+.month-day-choose {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  /* allow-px: a finger's, and room for the ring and the dot. */
+  min-block-size: 54px;
+  padding: var(--space-2) 0 0;
+  border: none;
+  border-radius: var(--radius-item);
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+
+  &[aria-pressed="true"] > .month-day-number {
+    box-shadow: 0 0 0 2px var(--ink-muted);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+}
+
+.month-day-dot {
+  /* allow-px: a dot. */
+  inline-size: 5px;
+  block-size: 5px;
+  border-radius: var(--radius-full);
+  background: var(--ink-muted);
+}
+
+/* The day chosen, under the month. */
+.month-days + .week-day {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--line);
+
+  & > :is(ul, .task-add-row) {
+    grid-column: 1 / -1;
+  }
+}
+
+.month-open-day {
+  padding: var(--space-1) var(--space-2);
+  margin-inline-end: calc(-1 * var(--space-2));
+  border-radius: var(--radius-md);
+  font: var(--ui-body);
+  color: var(--ink-muted);
+  text-decoration: none;
+
+  &:hover {
+    background: var(--label);
+    color: var(--ink);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  :where(:root[data-touch]) & {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--touch-target);
+  }
+}
+
+@media screen and (width < 720px) {
+  .month-page {
+    /* allow-px: the row has none, the button in it does. */
+    --row-start: 0px;
+    --row-end: var(--space-3);
+
+    .pane & {
+      padding-inline: 0;
+    }
+
+    & .week-day :is(.task-row, .task-add-row) {
+      margin-inline: var(--page-margin);
+      padding-inline: var(--row-start) var(--row-end);
+    }
+  }
+
+  .month-weekdays,
+  .month-days {
+    padding-inline: var(--space-2);
+  }
+
+  .month-open-day {
+    margin-inline-end: calc(var(--page-margin) - var(--space-2));
+    font: var(--ui-touch-small);
+  }
+}

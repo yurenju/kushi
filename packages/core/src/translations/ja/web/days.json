@@ -30,5 +30,9 @@
   "weekView": {
     "from": "Week",
     "text": "週"
+  },
+  "monthView": {
+    "from": "Month",
+    "text": "月"
   }
 }

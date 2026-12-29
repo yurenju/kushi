@@ -17,6 +17,7 @@ export const commandMessages = defineMessages("commands", {
   today: { about: "Command: opens today’s daily note", en: "Today" },
   tasks: { about: "Command: opens the page with all tasks", en: "Tasks" },
   week: { about: "Command: opens the week it is now, each day with its tasks", en: "Week" },
+  month: { about: "Command: opens the month it is now, each day with its tasks", en: "Month" },
   offlineAccess: {
     about: "Command: opens the dialog that chooses how much of the vault this device keeps",
     en: "Offline access…",

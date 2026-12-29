@@ -84,7 +84,7 @@ import {
   TasksEntry,
   TodayEntry,
 } from "./sidebar-entries.tsx";
-import { useOpenThisWeek, useOpenToday } from "./today.tsx";
+import { useOpenThisMonth, useOpenThisWeek, useOpenToday } from "./today.tsx";
 import { VaultMenu } from "./vault-menu.tsx";
 import { OfflineAccessDialog, offlineAccessLabel } from "./offline-access-dialog.tsx";
 import { leavePage, underNoDialog } from "./leave-page.ts";
@@ -197,11 +197,16 @@ export const VaultShell = (props: {
       ? { kind: "note" }
       : { kind: "folder", folder, gone: atFolder._tag === "Gone", goUp };
   const onCanvas = file !== undefined && isCanvas(file);
-  // Naming a folder on its page is not writing, nor is what is typed on the task page, a week or the settings
+  // Naming a folder on its page is not writing, nor is what is typed on the task page, a week, a month or the settings
   // page, or to find a card. A task's description, on the page the task has of its own, is.
   const onTaskPage = item.kind === "tasks" && !(phone && taskShownIn(item) !== undefined);
   const notWriting =
-    onFolderPage || onTaskPage || item.kind === "week" || item.kind === "settings" || onCanvas;
+    onFolderPage ||
+    onTaskPage ||
+    item.kind === "week" ||
+    item.kind === "month" ||
+    item.kind === "settings" ||
+    onCanvas;
   const immersed = typing && !notWriting;
   // The computer's layout has the file tree for the folder the pane in use is at:
   // shown, and open down to it, as that or the layout comes to be so.
@@ -337,6 +342,7 @@ export const VaultShell = (props: {
   const makeCanvas = useNewCanvas(props.vault);
   const openToday = useOpenToday(clock);
   const openThisWeek = useOpenThisWeek(clock);
+  const openThisMonth = useOpenThisMonth(clock);
   /**
    * 新增筆記, whichever note is open: on the folder page, in its folder;
    * elsewhere in the filter folder while the sidebar
@@ -360,6 +366,7 @@ export const VaultShell = (props: {
       if (!isOnTaskPage(panes.now())) opening.open({ kind: "tasks" });
     },
     week: () => leavePage(openThisWeek),
+    month: () => leavePage(openThisMonth),
     commandPalette: () => setSwitching({ mode: "commands" }),
     print: () => window.print(),
     ...(remote === undefined ? {} : { offlineAccess: () => setSettingOfflineAccess(true) }),

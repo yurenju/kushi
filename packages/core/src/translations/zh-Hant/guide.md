@@ -16,6 +16,7 @@
 | task                      | 任務                         | 待辦、工作           |
 | tag（任務的）             | 標籤                         | 分類、Label、Hashtag |
 | week（今天的檢視）        | 一週                         | 週曆                 |
+| month（今天的檢視）       | 一個月                       | 月曆                 |
 | main note                 | 主筆記                       |                      |
 | canvas                    | Canvas                       | 白板、畫布           |
 | pane                      | 窗格，在按鈕和選單裡說「格」 | 分頁、面板           |

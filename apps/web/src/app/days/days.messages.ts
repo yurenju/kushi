@@ -33,4 +33,8 @@ export const daysMessages = defineMessages("days", {
   },
   dayView: { about: "One of those buttons: the daily note of the day", en: "Day" },
   weekView: { about: "One of those buttons: the days of a week, each with its tasks", en: "Week" },
+  monthView: {
+    about: "One of those buttons: the days of a month, each with its tasks",
+    en: "Month",
+  },
 });

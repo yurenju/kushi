@@ -16,6 +16,7 @@
 | 任務                 | task                      |
 | 標籤                 | tag                       |
 | 一週                 | week                      |
+| 一個月               | month                     |
 | 主筆記               | main note                 |
 | Canvas               | canvas                    |
 | 連線                 | connection                |

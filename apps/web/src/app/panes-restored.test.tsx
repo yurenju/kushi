@@ -191,6 +191,22 @@ describe("at /", () => {
     await expect.poll(range).toBe("12/27 – 1/2");
   });
 
+  test("a month is there again, with the day chosen in it", async () => {
+    const vault = newVault();
+    await open(vault, "/n/甲.md");
+    await splitRight();
+    const inMonth = () =>
+      page.getByRole("group", { name: "顯示方式" }).getByRole("button", { name: "月" });
+    await userEvent.click(page.getByRole("link", { name: /^今天/ }).first());
+    await userEvent.click(inMonth());
+    const chosen = () => page.getByRole("button", { name: /12 月 25 日/u });
+    await userEvent.click(chosen());
+    otherWindow();
+    await open(vault);
+    await expect.poll(shown).toEqual(["甲", "「一個月」"]);
+    await expect.element(chosen()).toHaveAttribute("aria-pressed", "true");
+  });
+
   test.each([
     ["damaged", "{"],
     ["another version's", JSON.stringify({ version: 99, layout: "{}" })],

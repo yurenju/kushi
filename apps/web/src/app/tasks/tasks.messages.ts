@@ -10,6 +10,30 @@ export const tasksMessages = defineMessages("tasks", {
   previousWeek: { about: "aria-label of the button ‹ beside that heading", en: "Previous week" },
   thisWeek: { about: "Button that goes back to the week it is now", en: "This week" },
   nextWeek: { about: "aria-label of the button › beside that heading", en: "Next week" },
+  previousMonth: {
+    about: "aria-label of the button ‹ beside the name of the month shown",
+    en: "Previous month",
+  },
+  thisMonth: { about: "Button that goes back to the month it is now", en: "This month" },
+  nextMonth: { about: "aria-label of the button › beside the name of the month", en: "Next month" },
+  dayWithTasks: {
+    about:
+      "aria-label of a day of the month shown. {date}: the day in full, with its day of the week; count: how many tasks are on it",
+    en: { one: "{date}, {count} task", other: "{date}, {count} tasks" },
+  },
+  dayWithoutTasks: {
+    about: "The same, of a day with no task. {date}: the day in full, with its day of the week",
+    en: "{date}, no tasks",
+  },
+  moreOnDay: {
+    about:
+      "Last line of a day of the month shown with no room for all its tasks: opens the day. count: how many are not shown",
+    en: { one: "{count} more", other: "{count} more" },
+  },
+  openThisDay: {
+    about: "Link under a month, beside the tasks of the day chosen in it: opens the day",
+    en: "Open this day",
+  },
   laterGroup: { about: "Heading on the task page of the tasks on a day after today", en: "Later" },
   undatedGroup: { about: "Heading on the task page of the tasks on no day", en: "No date" },
   finishedGroup: {

@@ -832,11 +832,6 @@
   }
 }
 
-:root[data-carrying],
-:root[data-carrying] * {
-  cursor: grabbing;
-}
-
 /* The area being selected. */
 .canvas-marquee {
   position: absolute;

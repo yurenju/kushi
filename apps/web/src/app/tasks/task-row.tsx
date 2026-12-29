@@ -21,6 +21,7 @@ import type { FolderState } from "./linked-folders.ts";
 import { focusNewSubtask, SubtaskList } from "./subtask-list.tsx";
 import { TaskCheck } from "./task-check.tsx";
 import { isOverdueOn, TaskDate, TaskDay } from "./task-date.tsx";
+import { dragsTask } from "./task-drag.tsx";
 import { TaskDescription, type TaskDescriptionHandle } from "./task-description.tsx";
 import { rowIdOf, type TaskPlace } from "./task-focus.ts";
 import { TaskMenu } from "./task-menu.tsx";
@@ -331,6 +332,8 @@ const WideRow = (props: TaskRowProps) => {
       data-task-state={task.status}
       data-expanded={open ? "" : undefined}
       data-overdue={overdueHere ? "" : undefined}
+      // One done is shown on the day it was done, and in an open one a drag selects what is typed.
+      {...(editable && task.status === "open" && !open && !edited ? dragsTask(task) : {})}
       onMouseDown={(event) => {
         // Between its parts there is nothing to press: what is typed in keeps the focus.
         if (open && event.target === event.currentTarget) event.preventDefault();

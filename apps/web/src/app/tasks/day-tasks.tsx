@@ -5,6 +5,7 @@ import { weekdayAndDate, weekdayShort } from "../days/day-text.ts";
 import { daysMessages } from "../days/days.messages.ts";
 import { DayLink } from "../vault/day-link.tsx";
 import { AddRow } from "./add-row.tsx";
+import { takesTasks } from "./task-drag.tsx";
 import { type TaskListProps, TaskRow } from "./task-row.tsx";
 import { useTaskStore } from "./task-store.ts";
 import { tasksMessages } from "./tasks.messages.ts";
@@ -34,6 +35,7 @@ export const DayTasks = (props: {
       className="week-day"
       data-when={day < today ? "past" : day === today ? "today" : undefined}
       aria-labelledby={id}
+      {...takesTasks(day)}
     >
       <h2 id={id} className="week-day-name">
         {opener === undefined ? (

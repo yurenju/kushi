@@ -33,6 +33,7 @@ import { createOpenCanvases, OpenCanvasesContext } from "../canvas/open-canvases
 import { NoticeArea } from "../notice/notice-area.tsx";
 import { useNotices } from "../notice/notices.ts";
 import { QuickAdd } from "../tasks/quick-add.tsx";
+import { TaskDrag } from "../tasks/task-drag.tsx";
 import { toggleTheme } from "../theme/theme.ts";
 import { VersionView } from "../update/version-view.tsx";
 import { DropImport } from "../vault/drop-import.tsx";
@@ -616,6 +617,7 @@ export const VaultShell = (props: {
             commands={actions}
             onClose={() => setSwitching(undefined)}
           />
+          <TaskDrag />
           {addingTask && <QuickAdd clock={clock} onClose={() => setAddingTask(false)} />}
           {/* The dialog gives the focus back to where 搬移到… started: ⋯, or the editor. */}
           <MoveEntryDialog moving={movingNote} onEnd={() => setMovingNote(undefined)} />

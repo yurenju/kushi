@@ -25,6 +25,7 @@ import { DayLink } from "../vault/day-link.tsx";
 import { NoNote } from "../vault/no-note.tsx";
 import { DayTasks } from "./day-tasks.tsx";
 import { useTaskDialog } from "./task-dialog.tsx";
+import { takesTasks } from "./task-drag.tsx";
 import { type TaskListProps, TaskRow } from "./task-row.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
 import { TasksOffNotice } from "./tasks-off-notice.tsx";
@@ -177,6 +178,7 @@ const MonthDay = (props: {
       className="month-day"
       data-outside={props.isOutside ? "" : undefined}
       data-today={isToday ? "" : undefined}
+      {...takesTasks(day)}
     >
       {choosing !== undefined ? (
         <button

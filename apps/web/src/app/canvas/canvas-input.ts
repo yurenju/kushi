@@ -72,20 +72,6 @@ export const keyOf = (event: KeyboardEvent, gesturing: boolean): CanvasKey | und
   return event.shiftKey && (key === undefined || !ARROWS.has(key)) ? undefined : key;
 };
 
-/**
- * Whether a press starts a gesture: the main button's. On a Mac Ctrl and a
- * click open a menu, which may keep the release to itself.
- */
-export const startsGesture = (event: Modified & { readonly button: number }): boolean =>
-  event.button === 0 && !(event.ctrlKey && platform() === "apple");
-
-/** Whether the main button, or the finger, is down in `buttons` (`PointerEvent.buttons`). */
-export const isPressed = ({ buttons }: { readonly buttons: number }): boolean => buttons % 2 === 1;
-
-/** Whether a move of the pointer says the main button was let go: so it does while another one stays down. */
-export const isLetGo = (event: { readonly button: number; readonly buttons: number }): boolean =>
-  event.button === 0 && event.buttons !== 0 && !isPressed(event);
-
 /** Whether a press is on the scrollbar of a card's content, which is the browser's to follow. */
 export const onScrollbar = ({ target, nativeEvent }: PointerEvent): boolean =>
   target instanceof HTMLElement &&

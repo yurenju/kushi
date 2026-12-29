@@ -246,6 +246,26 @@ describe.runIf(inChromium)("composed with an input method", () => {
     expect(heldText()).toBe("");
   });
 
+  test("the focus leaving, or another selection, while the key is down leaves nothing behind", async () => {
+    const view = await mountSelected("測試測試", range(0, 1, 3));
+    await imeKey("rawKeyDown", "BracketLeft");
+    view.element.blur();
+    await imeKey("keyUp", "BracketLeft");
+    await view.settled();
+    expect(view.state().selection).toEqual(range(0, 1, 3));
+    view.element.focus();
+    await view.settled();
+    expect(document.getSelection()?.toString()).toBe("試測");
+
+    await imeKey("rawKeyDown", "BracketLeft");
+    view.select(range(0, 2, 4));
+    expect(preview()).toBeUndefined();
+    await compose("「");
+    await end("Enter", "「");
+    await view.settled();
+    expect(view.text()).toBe("測試「測試」");
+  });
+
   test("a symbol typed at once, with no composition, wraps the text too", async () => {
     const view = await mountSelected("測試測試", range(0, 1, 3));
     await imeKey("rawKeyDown", "BracketLeft");

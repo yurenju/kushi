@@ -130,6 +130,18 @@ describe("typing a symbol over selected lines", () => {
     expect(after(lines("一«", "二", "‸三"), "*")).toBe(lines("一", "*«二‸*", "三"));
   });
 
+  test("text that reads as a line's start once wrapped is wrapped again", () => {
+    expect(after("- «x‸", "[")).toBe("- [«x‸]");
+    expect(after("- «x‸", "[", "[")).toBe("- [[«x‸]]");
+    expect(after("1. «x‸ 後", "【", "【")).toBe("1. [[«x‸]] 後");
+    expect(after("> «!note‸", "[", "[")).toBe("> [[«!note‸]]");
+    expect(after("«*‸", "*", "*")).toBe("**«*‸**");
+    const twice = lines("- [[«甲]]", "- [[x]]", "- [ ] [[乙]]", "- [ ]", "- [[丙‸]]");
+    const items = lines("- «甲", "- x", "- [ ] 乙", "- [ ]", "- 丙‸");
+    expect(after(items, "[", "[")).toBe(twice);
+    expect(after(lines("- «x", "- y‸"), "[", "[")).toBe(lines("- [[«x]]", "- [[y‸]]"));
+  });
+
   test("a divider stays one", () => {
     expect(after(lines("«一", "---", "二‸"), "*")).toBe(lines("*«一*", "---", "*二‸*"));
   });
@@ -163,6 +175,7 @@ describe("typing a symbol in a table", () => {
   test("a | in the text goes on being escaped, and the cells stay the cells", () => {
     expect(after(withRow("| «一\\|二‸ | 三 |"), "`")).toBe(withRow("| `«一\\|二‸` | 三 |"));
     expect(after(withRow("| `一«|二‸` | 三 |"), "*")).toBe(withRow("| `一*«|二‸*` | 三 |"));
+    expect(after(withRow("| `a«|b‸c` | 三 |"), "`", "*")).toBe(withRow("| `a`*«\\|b‸*`c` | 三 |"));
     expect(after(withRow("| «一‸ ` | 三 ` |"), "`")).toBe(withRow("| `«一‸` ` | 三 ` |"));
   });
 
@@ -171,10 +184,14 @@ describe("typing a symbol in a table", () => {
     expect(after(lines("«前", withRow("| 一 | 三 |"), "後‸"), "*")).toBe("*«‸");
   });
 
-  test("so it does where the table shows its source", () => {
-    const state = stateShown(withRow("| «一 | 三‸ |"));
+  test("where the table shows its source too, a | is never taken in", () => {
     const intent = { _tag: "InsertText", text: "*", typed: true } as const;
-    expect(shown(applyEditIntent(state, intent).state)).toBe(withRow("| *«‸ |"));
+    const inSource = (row: string) =>
+      shown(applyEditIntent(stateShown(withRow(row)), intent).state);
+    expect(inSource("| «一 | 三‸ |")).toBe(withRow("| *«‸ |"));
+    expect(inSource("«| 一 ‸| 三 |")).toBe(withRow("*«‸| 三 |"));
+    expect(inSource("| 一 |« 三 |‸")).toBe(withRow("| 一 |*«‸"));
+    expect(inSource("| «一‸ | 三 |")).toBe(withRow("| *«一‸* | 三 |"));
   });
 });
 

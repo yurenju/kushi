@@ -45,7 +45,7 @@ const PAIRS: ReadonlyMap<string, Pair> = new Map([
 ]);
 /* oxlint-enable kushi/no-untranslated-text */
 
-/** The pairs `typed` stands for, or undefined when any of it, or nothing, is such a symbol. */
+/** The pairs `typed` stands for, or undefined unless all of it, and something, is such symbols. */
 const pairsOf = (typed: string): readonly Pair[] | undefined => {
   const pairs = Array.from(typed, (character) => PAIRS.get(character));
   return pairs.length > 0 && pairs.every((pair) => pair !== undefined) ? pairs : undefined;
@@ -83,6 +83,44 @@ const textStartOf = (note: NoteText, line: number): number | undefined => {
   return kind === "divider" ? undefined : spans.find(({ role }) => !isLineStart(role))?.from;
 };
 
+/** What closes each mark written before the text, and what opens each after it. */
+const CLOSES: ReadonlyMap<string, string> = new Map(
+  Array.from(PAIRS.values()).map(({ open, close }) => [open, close]),
+);
+const OPENS: ReadonlyMap<string, string> = new Map(
+  Array.from(PAIRS.values()).map(({ open, close }) => [close, open]),
+);
+/** The marks written once around it all, which are no format. */
+const AROUND_ALL: ReadonlySet<string> = new Set(
+  Array.from(PAIRS.values()).flatMap(({ open, close, perLine }) => (perLine ? [] : [open, close])),
+);
+
+/** A line's quote marks and list marker, without a box. */
+const LINE_MARKS = /^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?/;
+
+/**
+ * Where the selected text on line `line` can start. Text that a `[` or a `*`
+ * was put around may read as what a line starts with (`[x]` as a task's box,
+ * `[!note]` as a callout's type, `***` as a divider): it is text all the same.
+ */
+const selectableFrom = (note: NoteText, line: number, start: Position, end: Position) => {
+  const text = lineText(note, line);
+  const before = lineText(note, start.line).charAt(start.column - 1);
+  const after = lineText(note, end.line).charAt(end.column);
+  if (start.line === end.line) {
+    return before !== "" && CLOSES.get(before) === after ? 0 : textStartOf(note, line);
+  }
+  const from = LINE_MARKS.exec(text)?.[0].length ?? 0;
+  const isWrapped =
+    before === "[" &&
+    after === "]" &&
+    /^\[[^\]]*[^\]\s][^\]]*\]$/.test(
+      text.slice(from, line === end.line ? end.column + 1 : undefined),
+    ) &&
+    (line !== start.line || start.column === from + 1);
+  return isWrapped ? from : textStartOf(note, line);
+};
+
 /** The text to wrap on one line. */
 type Piece = TextRange & { readonly line: number };
 
@@ -108,7 +146,7 @@ const selectedPieces = ({ note, selection }: EditorState): readonly Piece[] => {
   const pieces: Piece[] = [];
   for (let line = first; line <= last; line++) {
     const text = lineText(note, line);
-    const textStart = textStartOf(note, line);
+    const textStart = selectableFrom(note, line, start, end);
     if (textStart === undefined) continue;
     const from = Math.max(textStart, line === start.line ? start.column : 0);
     const to = line === end.line ? end.column : text.length;
@@ -120,7 +158,14 @@ const selectedPieces = ({ note, selection }: EditorState): readonly Piece[] => {
 
 const isInOneCell = (note: NoteText, start: Position, end: Position): boolean => {
   const tables = tablesOf(note);
-  return sameCell(cellAt(note, tables, start), cellAt(note, tables, end));
+  const place = cellAt(note, tables, start);
+  return (
+    place !== undefined &&
+    sameCell(place, cellAt(note, tables, end)) &&
+    // In its source an end can be beside the cell's own `|`s, too.
+    place.cell.from < start.column &&
+    end.column <= place.cell.to
+  );
 };
 
 /** The text a symbol typed now would go around, from its start to its end; undefined where it would replace the selection. */
@@ -138,24 +183,27 @@ export const wrappedRange = (
       };
 };
 
+/** The marks of formats among `characters`, as far as they are all marks in `known`. */
+const formatsIn = (characters: readonly string[], known: ReadonlyMap<string, string>): string[] => {
+  const other = characters.findIndex((character) => !known.has(character));
+  const marks = other === -1 ? characters : characters.slice(0, other);
+  return marks.filter((mark) => !AROUND_ALL.has(mark));
+};
+
 /** The marks of formats right before column `column`, outermost first. */
 const marksBefore = (text: string, column: number): string =>
-  /[[*~=`「]*$/.exec(text.slice(0, column))?.[0].replaceAll(/「/g, "") ?? "";
+  formatsIn(Array.from(text.slice(0, column)).toReversed(), CLOSES)
+    .toReversed()
+    .join("");
 
 /** The marks of formats right from column `column` on, outermost last. */
 const marksAfter = (text: string, column: number): string =>
-  /^[\]*~=`」]*/.exec(text.slice(column))?.[0].replaceAll(/」/g, "") ?? "";
+  formatsIn(Array.from(text.slice(column)), OPENS).join("");
 
-const closingOf = (marks: string): string =>
-  Array.from(marks)
+/** `marks` on the other side of the text, by `pairs`. */
+const mirrored = (marks: string, pairs: ReadonlyMap<string, string>): string =>
+  Array.from(marks, (mark) => pairs.get(mark) ?? mark)
     .toReversed()
-    .map((mark) => PAIRS.get(mark)?.close ?? mark)
-    .join("");
-
-const openingOf = (marks: string): string =>
-  Array.from(marks)
-    .toReversed()
-    .map((mark) => (mark === "]" ? "[" : mark))
     .join("");
 
 /**
@@ -174,9 +222,9 @@ const insideMarks = (note: NoteText, pieces: readonly Piece[]): readonly Piece[]
     // The innermost of those marks that this line has on its other side, or on both.
     const lengths = Array.from({ length: Math.max(before.length, after.length) }, (_, i) => i + 1);
     const taken = lengths.findLast((length) => {
-      const open = piece === last ? openingOf(after.slice(0, length)) : before.slice(-length);
+      const open = piece === last ? mirrored(after.slice(0, length), OPENS) : before.slice(-length);
       const isOpen = piece === first || text.startsWith(open);
-      const isClosed = piece === last || text.endsWith(closingOf(open));
+      const isClosed = piece === last || text.endsWith(mirrored(open, CLOSES));
       const both = piece === first || piece === last ? 1 : 2;
       return open.length === length && isOpen && isClosed && text.length > both * length;
     });

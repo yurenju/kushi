@@ -155,7 +155,7 @@ export const isCompositionEvent = (event: InputEvent | KeyboardEvent): boolean =
 const isComposing = (event: InputEvent | KeyboardEvent, composing: boolean): boolean =>
   composing || isCompositionEvent(event);
 
-/** Whether an IME took the key of `event`, which may type a symbol that goes around selected text. */
+/** Whether an IME took the key of `event`, which may type a symbol that goes around selected text: those in wrapping.ts, where Zhuyin has them. */
 const isSymbolKey = (event: KeyboardEvent): boolean => {
   if (event.keyCode !== 229 || event.ctrlKey || event.metaKey || event.altKey) return false;
   switch (event.code) {

@@ -214,6 +214,8 @@ export const wrappedInCell = (
     while (from > 0 && !row.text.slice(0, from).endsWith(character)) from -= 1;
     from -= character.length;
   }
+  // A `|` it starts with goes with the `\` it was given.
+  if (inside.startsWith("|") && row.text[from - 1] === "\\") from -= 1;
   return { text: row.text, from, to };
 };
 

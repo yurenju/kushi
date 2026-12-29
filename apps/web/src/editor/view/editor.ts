@@ -436,6 +436,7 @@ export const mountEditor = (
   };
 
   const moveSelection = (selection: Selection) => {
+    if (composition === undefined) dropHeld();
     state = withSelection(selection);
     showSelection();
     checkAfterInput([]);
@@ -671,6 +672,8 @@ export const mountEditor = (
     if (held === undefined || composition !== undefined) return;
     dropHeld();
     if (document.activeElement === element) writeDomSelection(element, state.selection);
+    // Not the caret put before the text, which would be taken for the selection.
+    else document.getSelection()?.removeAllRanges();
     caret.update();
   };
 

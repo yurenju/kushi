@@ -88,6 +88,23 @@ test("日｜週｜月 keep to the day chosen", async () => {
   await expect.poll(() => addressOf(router)).toBe("/day/2026-12-31");
 });
 
+test("past midnight, the day typed on stays, until the month is gone back to", async () => {
+  const { clock } = await openAppOn(vaultOf(), "/month/2026-12", new Date(2026, 11, 30, 23, 59));
+  await userEvent.click(page.getByRole("textbox", { name: "新增任務" }));
+  await userEvent.keyboard("倒數");
+  clock.advance(120_000);
+  await expect
+    .element(day("2026 年 12 月 31 日 週四，沒有任務"))
+    .toHaveAttribute("aria-current", "date");
+  expect(chosen()).toContain("12/30");
+  await expect.element(page.getByRole("textbox", { name: "新增任務" })).toHaveValue("倒數");
+  await userEvent.click(day("2026 年 12 月 31 日 週四，沒有任務"));
+  expect(chosen()).toContain("12/31");
+  await userEvent.click(day("2026 年 12 月 30 日 週三，沒有任務"));
+  await userEvent.click(page.getByRole("button", { name: "這個月" }));
+  expect(chosen()).toContain("12/31");
+});
+
 test("a chosen day no month has on screen is not one: the first is", async () => {
   await open("/month/2027-02?day=2026-12-31");
   await expect

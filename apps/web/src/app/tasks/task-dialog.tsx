@@ -8,12 +8,16 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
+import { type PaneItem, sameItem } from "@kushi/core/core/panes/index.ts";
 import { type Task, taskName } from "@kushi/core/core/tasks/index.ts";
 import { isCompositionEvent } from "../../editor/view/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { commonMessages } from "../common.messages.ts";
 import { CloseIcon } from "../icons.tsx";
+import { NoticesInDialog } from "../notice/notice-area.tsx";
+import { useNotices } from "../notice/notices.ts";
 import { PageMenuSlotProvider } from "../panes/page-menu-slot.ts";
+import { usePaneInUse, usePaneItem } from "../panes/panes.tsx";
 import { useClickOutside } from "../shell/click-outside.ts";
 import { focusAndShow } from "../shell/page-focus.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
@@ -37,7 +41,17 @@ export const useTaskDialog = (
   rows: Pick<TaskListProps, "place" | "onOpenPage" | "onDelete">,
 ): { readonly onOpenOver: (task: Task) => void; readonly dialog: ReactNode } => {
   /** The task it was opened for, and the one it has now. */
-  const [opened, setOpened] = useState<{ readonly from: Task; readonly task: Task }>();
+  const [opened, setOpened] = useState<{
+    readonly from: Task;
+    readonly task: Task;
+    /** What the pane showed then. */
+    readonly over: PaneItem;
+  }>();
+  const item = usePaneItem();
+  const isUsed = usePaneInUse();
+  // The browser's back went to another week, say, or something in it opened a pane beside.
+  // Put away, it keeps what is typed (`useTaskEditing`).
+  if (opened !== undefined && !(isUsed && sameItem(opened.over, item))) setOpened(undefined);
   const phone = usePhoneLayout();
 
   // Put away in the same moment, the dialog has handed over what is typed in it (`useTaskEditing`).
@@ -61,7 +75,7 @@ export const useTaskDialog = (
     focusOnTasks([...titleOf(opened.task), ...titleOf(opened.from)]);
   };
   return {
-    onOpenOver: (task) => setOpened({ from: task, task }),
+    onOpenOver: (task) => setOpened({ from: task, task, over: item }),
     dialog: opened !== undefined && !phone && (
       <TaskDialog
         task={opened.task}
@@ -93,6 +107,7 @@ const TaskDialog = (props: {
   const inPlace = useFinishedHere(tasks);
   const now = tasks.file.tasks.find(({ id }) => id === task.id) ?? task;
   const linking = useLinkFolder({ stays: true });
+  const notices = useNotices();
 
   return (
     <>
@@ -140,6 +155,7 @@ const TaskDialog = (props: {
             />
           </PageMenuSlotProvider>
         </div>
+        <NoticesInDialog notices={notices} />
         {linking.dialogs}
       </dialog>
       <ShownWith key={task.id} dialog={dialog} />

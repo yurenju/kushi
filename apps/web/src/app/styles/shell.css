@@ -912,7 +912,7 @@ p.breadcrumb,
   color: var(--ink-meta);
 }
 
-/* Buttons on one track, the one pressed raised from it: 全部／只看問題, 日／週. */
+/* Buttons on one track, the one pressed raised from it: 全部／只看問題, 日／週／月. */
 .joined-buttons {
   /* What can be pressed over and under what is drawn. */
   --reach: 0px;
@@ -990,7 +990,7 @@ p.breadcrumb,
   }
 }
 
-/* 日／週, in the top bar of a pane; a phone has it in a row of its own under that. */
+/* 日／週／月, in the top bar of a pane; a phone has it in a row of its own under that. */
 .day-views {
   @media screen and (width < 720px) {
     --small-control: 40px;

@@ -99,6 +99,8 @@ export const TaskDetail = (props: {
 /** In place of a task that is not there, or was deleted, on another device say. */
 const TaskGone = () => {
   const heading = useHeadingFocus<HTMLHeadingElement>();
+  // In a dialog too: what had the focus is gone with the task.
+  useLayoutEffect(() => focusOnPage(heading.current), [heading]);
   return (
     <div className="main-hint">
       <h1 ref={heading}>{t(tasksMessages.gone)}</h1>

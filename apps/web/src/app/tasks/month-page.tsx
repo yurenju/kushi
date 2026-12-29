@@ -1,5 +1,5 @@
 import { useRouteContext } from "@tanstack/react-router";
-import { type CSSProperties, useRef } from "react";
+import { type CSSProperties, useRef, useState } from "react";
 import {
   dayInMonth,
   isMonth,
@@ -18,21 +18,17 @@ import {
 import { t } from "../../lib/i18n/index.ts";
 import { dateInFull, monthName, weekdayInitial } from "../days/day-text.ts";
 import { monthAt } from "../panes/month-item.ts";
-import { taskPageAt, useOpening, usePaneItem } from "../panes/panes.tsx";
+import { useOpening, usePaneItem } from "../panes/panes.tsx";
 import { pageMessages } from "../routes/routes.messages.ts";
-import { useReadSettings } from "../settings/vault-settings.ts";
 import { DayLink } from "../vault/day-link.tsx";
 import { NoNote } from "../vault/no-note.tsx";
 import { DayTasks } from "./day-tasks.tsx";
-import { useTaskDialog } from "./task-dialog.tsx";
 import { takesTasks } from "./task-drag.tsx";
 import { type TaskListProps, TaskRow } from "./task-row.tsx";
-import { useTasks, useTaskStore } from "./task-store.ts";
-import { TasksOffNotice } from "./tasks-off-notice.tsx";
 import { tasksMessages } from "./tasks.messages.ts";
 import { TurnHead } from "./turn-head.tsx";
 import { useMonthRoom } from "./use-month-room.ts";
-import { useTaskList } from "./use-task-list.tsx";
+import { useDayLists } from "./use-day-lists.tsx";
 import "../styles/task-month.css";
 
 /**
@@ -65,25 +61,16 @@ const MonthShown = (props: {
 }) => {
   const { month } = props;
   const { clock } = useRouteContext({ from: "__root__" });
-  const store = useTaskStore();
-  const { off } = useTasks();
   const opening = useOpening();
-  // Where the daily notes of the days are.
-  useReadSettings();
-  const { today, listed, rows, over } = useTaskList(clock);
-  const { onOpenOver, dialog } = useTaskDialog(clock, rows);
+  const { today, file, list, adds, offNotice, over } = useDayLists(clock);
+  // The day it was as the month came to be shown: past midnight another is not
+  // chosen by itself, with a task half typed on this one.
+  const [came, setCame] = useState({ month, today });
+  if (came.month !== month) setCame({ month, today });
   const grid = useRef<HTMLOListElement>(null);
   const { narrow, lines } = useMonthRoom(grid);
-  // While the file is still being read, a task can be added: it waits for it.
-  const cannot = off !== undefined && off._tag !== "NotRead" ? off : undefined;
-  const list: TaskListProps = {
-    ...rows,
-    onOpenOver,
-    saysOverdue: true,
-    onGoTo: ([top]) => opening.open(taskPageAt(top?.id)),
-  };
   const weeks = monthWeeks(month);
-  const chosen = dayInMonth(month, props.chosen, today);
+  const chosen = dayInMonth(month, props.chosen, came.today);
   return (
     <div className="task-page month-page">
       <TurnHead
@@ -95,9 +82,12 @@ const MonthShown = (props: {
         now={{ label: t(tasksMessages.thisMonth), to: today }}
         next={{ label: t(tasksMessages.nextMonth), to: monthAway(`${month}-01`, 1) }}
         // The months gone over are not pages to go back to, nor is a day chosen in one.
-        onTurn={(day) => opening.turnInto({ kind: "month", month: monthOf(day) })}
+        onTurn={(day) => {
+          setCame({ month, today });
+          opening.turnInto({ kind: "month", month: monthOf(day) });
+        }}
       />
-      {cannot !== undefined && <TasksOffNotice off={cannot} onRetry={() => void store.read()} />}
+      {offNotice}
       <div className="month-weekdays" aria-hidden="true">
         {A_WEEK.map((day) => (
           <span key={day}>{weekdayInitial(day)}</span>
@@ -117,14 +107,14 @@ const MonthShown = (props: {
               key={day}
               day={day}
               isOutside={monthOf(day) !== month}
-              tasks={tasksInWeek(listed.file, day)}
+              tasks={tasksInWeek(file, day)}
               list={list}
               lines={lines}
               choosing={
                 narrow
                   ? {
                       isChosen: day === chosen,
-                      onChoose: () => opening.turnInto(monthAt(month, day, today)),
+                      onChoose: () => opening.turnInto(monthAt(month, day, came.today)),
                     }
                   : undefined
               }
@@ -135,9 +125,9 @@ const MonthShown = (props: {
       {narrow && (
         <DayTasks
           day={chosen}
-          tasks={tasksInWeek(listed.file, chosen)}
+          tasks={tasksInWeek(file, chosen)}
           list={list}
-          adds={cannot === undefined}
+          adds={adds}
           opener={
             <DayLink day={chosen} className="month-open-day">
               {t(tasksMessages.openThisDay)}
@@ -146,7 +136,6 @@ const MonthShown = (props: {
         />
       )}
       {over}
-      {dialog}
     </div>
   );
 };

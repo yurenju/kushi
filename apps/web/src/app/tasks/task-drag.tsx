@@ -128,7 +128,6 @@ const follow = (
       root.setPointerCapture(pointer);
       frame = requestAnimationFrame(scrollOn);
     }
-    event.stopPropagation();
     told.onMove(at);
     aim();
   };
@@ -144,7 +143,11 @@ const follow = (
     (event) => {
       if (event.pointerId !== pointer) return;
       if (isLetGo(event)) letGo(event);
-      else if (isPressed(event)) move(event);
+      else if (isPressed(event)) {
+        move(event);
+        // Its release is not kept from the others: a row edited until now closes with it (`useLeaving`).
+        if (dragged) event.stopPropagation();
+      }
       // Let go where nothing was told of it.
       else stop();
     },
@@ -208,7 +211,8 @@ export const TaskDrag = () => {
   /** The task `id` while its day can be changed: it may be done by now, or gone. */
   const taskNow = (id: string): Task | undefined => {
     const { file, off } = store.getSnapshot();
-    const task = off === undefined ? file.tasks.find((one) => one.id === id) : undefined;
+    const task =
+      off === undefined ? file.tasks.find((one) => one.id === id && !one.deleted) : undefined;
     return task?.status === "open" ? task : undefined;
   };
   const drop = (id: string, rowId: string, day: Day) => {

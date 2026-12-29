@@ -28,6 +28,7 @@
    - 已經有的每日筆記，上方列出那天的任務；每日筆記的目錄在設定頁選，跟著筆記庫（[#444](https://github.com/yurenju/kushi/issues/444)）。
    - 「今天」的入口：打開今天的每日筆記，沒有就建立，以及子目錄的規則（[#446](https://github.com/yurenju/kushi/issues/446)）。
    - 換日期、月曆、範本，以及目錄改名時設定跟著改（[#447](https://github.com/yurenju/kushi/issues/447)）。
+   - 之後加上：從每日筆記切換到那一週或那個月的任務（[#660](https://github.com/yurenju/kushi/issues/660)）。
 3. **任務**（見下方）：一小段一小段做，每一段都放進每天的使用裡，邊用邊改。第一段（快速新增、任務頁、任務檔案，[#404](https://github.com/yurenju/kushi/issues/404)）不等每日筆記，先做。
 4. **手機**：把前面做好的搬上手機。其中的框架（一次一頁的版面、導航、底部面板）提前到每日筆記之前做，見 [#338](https://github.com/yurenju/kushi/issues/338)；每日筆記和任務做好時，再放進這個框架。
 5. **其他功能**：反向連結、全文搜尋、屬性、Canvas、關係圖、行事曆、發布等，照當時最需要的先做，不預先排順序。

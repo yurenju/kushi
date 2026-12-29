@@ -3,7 +3,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { inChromium, mouse } from "../editor/view/testing.ts";
-import { addressOf, comeBack, showOnComputer, showOnPhone, unmountApps } from "./testing.tsx";
+import {
+  addressOf,
+  comeBack,
+  runInPalette,
+  showOnComputer,
+  showOnPhone,
+  unmountApps,
+} from "./testing.tsx";
 import {
   changesOf,
   openAppOn,
@@ -13,6 +20,7 @@ import {
   tasksFileText,
   vaultOf,
 } from "./tasks/testing.ts";
+import { clickBeside } from "./panes-testing.ts";
 import { commit, compose, frame } from "./typing-testing.ts";
 
 const TASKS = ".kushi/tasks.json";
@@ -245,6 +253,87 @@ describe("changed in it", () => {
   });
 });
 
+describe("with something else on the page", () => {
+  test("a subtask deleted in it can be undone without closing it", async () => {
+    await open();
+    await userEvent.click(inWeek("去旅行"));
+    const ticket = () => dialog().getByRole("button", { name: /^買票/u });
+    await userEvent.click(dialog().getByRole("button", { name: "這個任務的選單" }).last());
+    await userEvent.click(page.getByRole("menuitem", { name: "刪除" }));
+    await expect.element(ticket()).not.toBeInTheDocument();
+    // The page has it too, under the dialog.
+    await userEvent.click(dialog().getByRole("button", { name: "復原" }));
+    await expect.element(ticket()).toBeVisible();
+    expect(isOpen()).toBe(true);
+  });
+
+  test("the browser's back to another week takes it along, what is typed kept", async () => {
+    const { router, vault, clock } = await open();
+    await expect.element(inWeek("訂旅館")).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "上一週" }));
+    await expect.poll(() => addressOf(router)).toBe("/week/2026-12-16");
+    await runInPalette("一週");
+    await expect.poll(() => addressOf(router)).toBe("/week/2026-12-23");
+    await userEvent.click(inWeek("訂旅館"));
+    await userEvent.click(heading("訂旅館").getByRole("button"));
+    await userEvent.keyboard("兩晚");
+    router.history.back();
+    await expect.poll(isOpen).toBe(false);
+    expect(addressOf(router)).toBe("/week/2026-12-16");
+    clock.advance(1000);
+    await expect
+      .poll(() => changesOf(vault, "訂旅館 #旅行"))
+      .toEqual([{ title: "訂旅館兩晚 #旅行" }]);
+    router.history.forward();
+    await expect.poll(() => addressOf(router)).toBe("/week/2026-12-23");
+    expect(isOpen()).toBe(false);
+  });
+
+  test("a pane opened beside from it is not left behind it", async () => {
+    await open();
+    await userEvent.click(inWeek("搬家"));
+    await clickBeside(dialog().getByRole("button", { name: "打開主筆記" }));
+    await expect.poll(() => document.querySelectorAll(".pane").length).toBe(2);
+    await expect.poll(isOpen).toBe(false);
+  });
+
+  test("changed on another device, it shows at once, but not over what is typed", async () => {
+    const { vault } = await open();
+    const write = (text: string, id: string, at: string) => {
+      vault.writeOutside(
+        TASKS,
+        tasksFileText(
+          storedFile(vault).tasks.map((task) =>
+            task.id === "hotel"
+              ? {
+                  ...task,
+                  description: text,
+                  changes: [...task.changes, { id, at, set: { description: text } }],
+                }
+              : task,
+          ),
+        ),
+      );
+      comeBack();
+    };
+    await userEvent.click(inWeek("訂旅館"));
+    write("靠車站", "there-1", "2026-12-22T01:00:00.000Z");
+    await expect.element(description()).toHaveTextContent("靠車站");
+    await userEvent.click(heading("訂旅館").getByRole("button"));
+    await userEvent.keyboard("一間");
+    const reads = vi.spyOn(vault, "readNote");
+    write("靠海邊", "there-2", "2026-12-22T02:00:00.000Z");
+    await expect
+      .poll(() => reads.mock.settledResults.map(({ type }) => type))
+      .toContain("fulfilled");
+    await frame();
+    await expect.element(titleBox()).toHaveValue("訂旅館一間");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(description()).toHaveTextContent("靠海邊");
+    await expect.element(heading("訂旅館一間")).toBeVisible();
+  });
+});
+
 test("one linked to a folder has the way to its main note, which opens in this pane", async () => {
   const { router } = await open();
   await userEvent.click(inWeek("搬家"));
@@ -298,7 +387,7 @@ test("deleted on another device, it says so, and closes", async () => {
     ),
   );
   comeBack();
-  await expect.element(heading("這個任務已經不在了")).toBeVisible();
+  await expect.element(heading("這個任務已經不在了")).toHaveFocus();
   await userEvent.keyboard("{Escape}");
   await expect.poll(isOpen).toBe(false);
   await expect.element(page.getByRole("heading", { level: 1 })).toHaveFocus();

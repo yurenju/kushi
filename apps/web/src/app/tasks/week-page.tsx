@@ -9,18 +9,13 @@ import {
 } from "@kushi/core/core/tasks/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { dateLabel } from "../days/day-text.ts";
-import { taskPageAt, useOpening, usePaneItem } from "../panes/panes.tsx";
+import { useOpening, usePaneItem } from "../panes/panes.tsx";
 import { pageMessages } from "../routes/routes.messages.ts";
-import { useReadSettings } from "../settings/vault-settings.ts";
 import { NoNote } from "../vault/no-note.tsx";
 import { DayTasks } from "./day-tasks.tsx";
-import { useTaskDialog } from "./task-dialog.tsx";
-import type { TaskListProps } from "./task-row.tsx";
-import { useTasks, useTaskStore } from "./task-store.ts";
-import { TasksOffNotice } from "./tasks-off-notice.tsx";
 import { tasksMessages } from "./tasks.messages.ts";
 import { TurnHead } from "./turn-head.tsx";
-import { useTaskList } from "./use-task-list.tsx";
+import { useDayLists } from "./use-day-lists.tsx";
 import "../styles/task-week.css";
 
 /**
@@ -46,21 +41,8 @@ const Week = (props: {
   readonly day: Day;
 }) => {
   const { clock } = useRouteContext({ from: "__root__" });
-  const store = useTaskStore();
-  const { off } = useTasks();
   const opening = useOpening();
-  // Where the daily notes of the days are.
-  useReadSettings();
-  const { today, listed, rows, over } = useTaskList(clock);
-  const { onOpenOver, dialog } = useTaskDialog(clock, rows);
-  // While the file is still being read, a task can be added: it waits for it.
-  const cannot = off !== undefined && off._tag !== "NotRead" ? off : undefined;
-  const list: TaskListProps = {
-    ...rows,
-    onOpenOver,
-    saysOverdue: true,
-    onGoTo: ([top]) => opening.open(taskPageAt(top?.id)),
-  };
+  const { today, file, list, adds, offNotice, over } = useDayLists(clock);
   return (
     <div className="task-page week-page">
       <WeekHead
@@ -69,20 +51,13 @@ const Week = (props: {
         // The weeks gone over are not pages to go back to.
         onTurn={(day) => opening.turnInto({ kind: "week", day })}
       />
-      {cannot !== undefined && <TasksOffNotice off={cannot} onRetry={() => void store.read()} />}
+      {offNotice}
       <div className="week-days">
         {daysOfWeek(weekStart(props.day)).map((day) => (
-          <DayTasks
-            key={day}
-            day={day}
-            list={list}
-            tasks={tasksInWeek(listed.file, day)}
-            adds={cannot === undefined}
-          />
+          <DayTasks key={day} day={day} list={list} tasks={tasksInWeek(file, day)} adds={adds} />
         ))}
       </div>
       {over}
-      {dialog}
     </div>
   );
 };

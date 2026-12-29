@@ -236,6 +236,21 @@ describe("from the pane beside", () => {
     },
   );
 
+  test("another half typed in the list is kept and closed", async () => {
+    const { vault, clock } = await open("/week/2026-12-23");
+    await clickBeside(page.getByRole("link", { name: "任務", exact: true }));
+    await expect.poll(() => titlesIn(".task-group")).toContain("讀書");
+    await mouse.click(titleOf("讀書", ".task-group").x, titleOf("讀書", ".task-group").y);
+    await expect.element(page.getByRole("textbox", { name: "任務的標題" })).toHaveFocus();
+    await userEvent.keyboard("兩本");
+    await mouse.drag(titleOf("打包", ".task-group"), middleOf(cell("2026-12-25")));
+    await expect.poll(() => document.querySelector("[data-expanded]")).toBeNull();
+    expect(on("2026-12-25")).toEqual(["打包"]);
+    expect(titlesIn(".task-group")).toContain("讀書兩本");
+    clock.advance(1000);
+    await expect.poll(() => changesOf(vault, "讀書")).toEqual([{ title: "讀書兩本" }]);
+  });
+
   test("held near the bottom, the days scroll on to the one out of sight", async () => {
     await page.viewport(1500, 500);
     await open("/week/2026-12-23");

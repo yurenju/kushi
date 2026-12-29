@@ -27,6 +27,14 @@
   outline-offset: -2px;
 }
 
+/* One under the other, the days have nothing beside their text: it goes a little past them. */
+@container pane (width < 840px) {
+  .week-day[data-taking] {
+    box-shadow: 0 0 0 var(--space-2) var(--highlight);
+    outline-offset: calc(var(--space-2) - 2px);
+  }
+}
+
 :root[data-carrying],
 :root[data-carrying] * {
   cursor: grabbing;

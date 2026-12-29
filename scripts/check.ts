@@ -6,7 +6,7 @@
 // The timing gates are not part of it; `pnpm test:perf` runs them.
 // `pnpm check:fast` (`--fast`) skips the browser tests, and the server's tests
 // unless the branch changes something they load (scripts/server-tests.ts);
-// agents run it when they finish a change. Run the full `pnpm check` before a PR.
+// agents run it when they finish a change. CI runs the full `pnpm check`.
 // `pnpm check:static` (`--static`) runs no tests at all.
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";

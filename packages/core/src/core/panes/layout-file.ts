@@ -12,6 +12,7 @@ import {
   type Part,
   wholeOf,
 } from "./layout.ts";
+import type { Day } from "../tasks/index.ts";
 import type { ItemParams, PaneItem } from "./pane-item.ts";
 
 const VERSION = 1;
@@ -38,7 +39,17 @@ const parseParams = (value: unknown): Result<ItemParams, UnreadableLayout> => {
   return ok(Object.fromEntries(params));
 };
 
-const parseItem = (value: unknown): Result<PaneItem, UnreadableLayout> =>
+/**
+ * The task page as it is written. Until 2026-12 it showed 一週 as well, with
+ * the params `view`: that is a thing of its own now, and of no day then, so
+ * it is the week of `today`.
+ */
+const taskPageOf = ({ view, ...params }: ItemParams, today: Day): PaneItem => {
+  if (view === "week") return { kind: "week", day: today };
+  return Object.keys(params).length === 0 ? { kind: "tasks" } : { kind: "tasks", params };
+};
+
+const parseItem = (value: unknown, today: Day): Result<PaneItem, UnreadableLayout> =>
   gen(function* () {
     if (!isRecord(value)) return yield* fail(new UnreadableLayout());
     const { kind, path, day } = value;
@@ -50,9 +61,11 @@ const parseItem = (value: unknown): Result<PaneItem, UnreadableLayout> =>
         if (typeof path === "string") return { kind, path, ...more };
         break;
       case "day":
+      case "week":
         if (typeof day === "string") return { kind, day, ...more };
         break;
       case "tasks":
+        return taskPageOf(more.params ?? {}, today);
       case "settings":
       case "activity":
       case "start":
@@ -66,28 +79,28 @@ const parseItem = (value: unknown): Result<PaneItem, UnreadableLayout> =>
 
 const isDirection = (value: unknown): value is Direction => value === "row" || value === "column";
 
-const parsePart = (value: unknown): Result<Part, UnreadableLayout> =>
+const parsePart = (value: unknown, today: Day): Result<Part, UnreadableLayout> =>
   gen(function* () {
     if (!isRecord(value)) return yield* fail(new UnreadableLayout());
     const { share } = value;
     if (typeof share !== "number" || !(share > 0) || !Number.isFinite(share)) {
       return yield* fail(new UnreadableLayout());
     }
-    return { node: yield* parseNode(value["node"]), share };
+    return { node: yield* parseNode(value["node"], today), share };
   });
 
-const parseNode = (value: unknown): Result<LayoutNode, UnreadableLayout> =>
+const parseNode = (value: unknown, today: Day): Result<LayoutNode, UnreadableLayout> =>
   gen(function* () {
     if (!isRecord(value) || !isId(value["id"])) return yield* fail(new UnreadableLayout());
     const { kind, id, items, shown, direction, parts } = value;
     if (kind === "pane" && Array.isArray(items) && isId(shown) && shown in items) {
       const read: PaneItem[] = [];
-      for (const item of items) read.push(yield* parseItem(item));
+      for (const item of items) read.push(yield* parseItem(item, today));
       return { kind, id, items: read, shown };
     }
     if (kind === "split" && isDirection(direction) && Array.isArray(parts) && parts.length > 1) {
       const read: Part[] = [];
-      for (const part of parts) read.push(yield* parsePart(part));
+      for (const part of parts) read.push(yield* parsePart(part, today));
       const node = joined(id, direction, wholeOf(read));
       if (node !== undefined) return node;
     }
@@ -97,14 +110,14 @@ const parseNode = (value: unknown): Result<LayoutNode, UnreadableLayout> =>
 const idsIn = (node: LayoutNode): readonly NodeId[] =>
   node.kind === "pane" ? [node.id] : [node.id, ...node.parts.flatMap((part) => idsIn(part.node))];
 
-/** The layout `text` has, as `writeLayout` wrote it. */
-export const parseLayout = (text: string): Result<PaneLayout, UnreadableLayout> =>
+/** The layout `text` has, as `writeLayout` wrote it, now or in an earlier version (`taskPageOf`). */
+export const parseLayout = (text: string, today: Day): Result<PaneLayout, UnreadableLayout> =>
   gen(function* () {
     const value = yield* mapError(parseJson(text), () => new UnreadableLayout());
     if (!isRecord(value) || value["version"] !== VERSION) {
       return yield* fail(new UnreadableLayout());
     }
-    const root = yield* parseNode(value["root"]);
+    const root = yield* parseNode(value["root"], today);
     const { used, next } = value;
     const ids = idsIn(root);
     if (!Array.isArray(used) || !used.every(isId) || !isId(next)) {

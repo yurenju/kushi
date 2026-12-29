@@ -18,5 +18,17 @@
   "overdueThere": {
     "from": "Overdue",
     "text": "過期"
+  },
+  "views": {
+    "from": "Show as",
+    "text": "顯示方式"
+  },
+  "dayView": {
+    "from": "Day",
+    "text": "日"
+  },
+  "weekView": {
+    "from": "Week",
+    "text": "週"
   }
 }

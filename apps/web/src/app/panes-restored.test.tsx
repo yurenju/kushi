@@ -166,6 +166,31 @@ describe("at /", () => {
     expect(panes()).toHaveLength(2);
   });
 
+  test("a week is there again; where the task page showed 一週 before, it is the week of today", async () => {
+    const vault = newVault();
+    await open(vault, "/n/甲.md");
+    await splitRight();
+    await userEvent.click(page.getByRole("link", { name: "任務", exact: true }));
+    await expect.poll(shown).toEqual(["甲", "「任務」"]);
+    const range = () => document.querySelector(".week-range")?.textContent;
+    otherWindow();
+    const key = "kushi-panes:筆記庫";
+    const kept = localStorage.getItem(key) ?? "";
+    const before = kept.replace('\\"tasks\\"', '\\"tasks\\",\\"params\\":{\\"view\\":\\"week\\"}');
+    expect(before).not.toBe(kept);
+    localStorage.setItem(key, before);
+    const { router } = await open(vault);
+    await expect.poll(shown).toEqual(["甲", "「一週」"]);
+    await expect.poll(range).toBe("12/20 – 12/26");
+    expect(addressOf(router)).toBe("/week/2026-12-23");
+    expect(router.history.length).toBe(1);
+    await userEvent.click(page.getByRole("button", { name: "下一週" }));
+    otherWindow();
+    await open(vault);
+    await expect.poll(shown).toEqual(["甲", "「一週」"]);
+    await expect.poll(range).toBe("12/27 – 1/2");
+  });
+
   test.each([
     ["damaged", "{"],
     ["another version's", JSON.stringify({ version: 99, layout: "{}" })],
@@ -235,6 +260,17 @@ describe("a window loaded again", () => {
     history.replace("/n/丁.md", state);
     await open(vault, "/", history);
     await expect.poll(shown).toEqual(["「丁」", "乙"]);
+  });
+
+  test("at the address 一週 had before, the other panes are there too", async () => {
+    const vault = newVault();
+    const app = await openTwo(vault);
+    leave();
+    const { history } = app.router;
+    history.replace("/tasks?view=week", history.location.state);
+    const { router } = await open(vault, "/", history);
+    await expect.poll(shown).toEqual(["「一週」", "乙"]);
+    expect(addressOf(router)).toBe("/week/2026-12-23");
   });
 
   test("two windows each have their own, and the last one changed is what Kushi begins with", async () => {

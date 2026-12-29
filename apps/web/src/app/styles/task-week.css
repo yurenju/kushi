@@ -1,4 +1,4 @@
-/* 一週 in the task page (任務頁): seven days, each with its tasks. */
+/* 一週 (docs/design-system.md): seven days, each with its tasks. */
 
 /* Which week it is, and the ways to others. */
 .week-head {
@@ -14,9 +14,15 @@
   }
 }
 
-.week-range {
+.week-page h1.week-range {
+  /* Seen on a phone too: its top bar does not say which week. */
+  position: static;
   flex: 1;
+  inline-size: auto;
+  block-size: auto;
   margin: 0;
+  overflow: visible;
+  clip-path: none;
   font: var(--ui-touch);
   font-weight: 600;
   white-space: nowrap;
@@ -35,6 +41,28 @@
     padding: 0;
     list-style: none;
   }
+}
+
+/* On a ground of its own, so that it is seen as one thing on its day. */
+.week-day .task-row {
+  /* allow-px: between two, as in the design. */
+  margin-block-end: 4px;
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-item);
+
+  &:not([data-expanded]) {
+    --text-surface: var(--paper-raised);
+    background: var(--text-surface);
+  }
+
+  &:not([data-expanded]):is(:hover, :has(:focus-visible, [aria-expanded="true"]:not(.task-fold))) {
+    --text-surface: var(--label);
+  }
+}
+
+/* ＋ under the boxes of the rows. */
+.week-day .task-add-row {
+  padding-inline-start: var(--space-1);
 }
 
 .week-day-name {
@@ -81,6 +109,18 @@
 }
 
 @media screen and (width < 720px) {
+  .week-page {
+    /* allow-px: the row has none, the button in it does. */
+    --row-start: 0px;
+    --row-end: var(--space-3);
+
+    & .task-row,
+    & .task-add-row {
+      margin-inline: var(--page-margin);
+      padding-inline: var(--row-start) var(--row-end);
+    }
+  }
+
   .week-head,
   .week-day-name {
     padding-inline: var(--page-margin);

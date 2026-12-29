@@ -9,7 +9,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("一週 is on the same page, its days one under the other; a row opens the task's page", async () => {
+test("the week's days are one under the other; a row opens the task's page", async () => {
   await openAppOn(
     vaultOf({
       ".kushi/tasks.json": tasksFileText([
@@ -17,9 +17,8 @@ test("一週 is on the same page, its days one under the other; a row opens the 
         storedTask("打包", { day: "2026-12-23" }),
       ]),
     }),
+    "/week/2026-12-23",
   );
-  await expect.element(page.getByRole("button", { name: "新增任務", exact: true })).toBeVisible();
-  await userEvent.click(page.getByRole("button", { name: "一週" }));
   await expect.poll(() => textsOf(".week-day-name")).toHaveLength(7);
   expect(taskTitles()).toEqual(["還書", "打包"]);
   expect(textsOf(".week-day .task-date")).toEqual(["過期"]);

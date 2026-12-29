@@ -50,6 +50,18 @@ const daysAfter = (day: Day, count: number): Day =>
 /** The day the week of `day` begins on: its Sunday, or the first day there is a way to write. */
 export const weekStart = (day: Day): Day => dayAway(day, -sinceSunday(day)) ?? "0000-01-01";
 
+/**
+ * The same day of the week after that of `day`, or before it: the nearest
+ * there is a way to write, and undefined when no day of that week has one.
+ */
+export const weekAway = (day: Day, count: 1 | -1): Day | undefined => {
+  const first = weekStart(day);
+  const inWeek = count === 1 ? dayAway(first, 7 - sinceSunday(first)) : dayAway(first, -1);
+  return inWeek === undefined
+    ? undefined
+    : (dayAway(day, 7 * count) ?? (count === 1 ? "9999-12-31" : "0000-01-01"));
+};
+
 /** How many days after the Sunday of its week `day` is. */
 export const sinceSunday = (day: Day): number => momentOfDay(day).getUTCDay();
 

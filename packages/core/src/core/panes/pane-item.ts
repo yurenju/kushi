@@ -25,6 +25,11 @@ export type PaneItem = (
       readonly day: string;
     }
   | {
+      /** 一週, the week `day` is in; `day` may be no day at all. */
+      readonly kind: "week";
+      readonly day: string;
+    }
+  | {
       /** `start`: nothing is chosen yet. `notFound`: an address of nothing in Kushi. */
       readonly kind: "tasks" | "settings" | "activity" | "start" | "notFound";
     }
@@ -42,6 +47,7 @@ const nameOfItem = (item: PaneItem): string => {
     case "folder":
       return item.path;
     case "day":
+    case "week":
       return item.day;
     case "tasks":
     case "settings":

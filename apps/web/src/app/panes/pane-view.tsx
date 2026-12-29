@@ -20,6 +20,8 @@ import { ItemsMenuButton, MenuButton } from "../shell/menu-button.tsx";
 import { withShortcut } from "../shell/with-shortcut.ts";
 import { NoteMenu } from "../shell/note-menu.tsx";
 import { useTopBarLetsGo } from "../shell/page-focus.ts";
+import { usePhoneLayout } from "../shell/phone-layout.ts";
+import { DayViews } from "../vault/day-views.tsx";
 import { PaneContent } from "./pane-content.tsx";
 import { PageMenuSlotProvider } from "./page-menu-slot.ts";
 import { usePaneNames } from "./pane-name.ts";
@@ -125,6 +127,7 @@ export const PaneView = (props: {
   const scroll = useScrollOf(element, page, topBar, shown);
   useScrollKeys(element, used);
   useTopBarLetsGo(topBar);
+  const phone = usePhoneLayout();
   const item = shownIn(pane);
   const nameOf = usePaneNames();
   const name = nameOf(item);
@@ -158,6 +161,7 @@ export const PaneView = (props: {
             onFocus={props.onReveal}
           >
             {props.where}
+            {!phone && <DayViews />}
             <PaneProvider value={undefined}>{props.apart}</PaneProvider>
             {props.menu}
             <AddButton actions={actions} />
@@ -165,6 +169,7 @@ export const PaneView = (props: {
             {file !== undefined && isNote(file) && <NoteMenu note={file} actions={actions} />}
             {file !== undefined && isCanvas(file) && <CanvasMenu canvas={file} actions={actions} />}
             {(item.kind === "day" ||
+              item.kind === "week" ||
               item.kind === "tasks" ||
               item.kind === "settings" ||
               item.kind === "activity") && <PageMenu actions={actions} />}
@@ -183,6 +188,7 @@ export const PaneView = (props: {
             )}
           </header>
           <main ref={page} {...landmark("main")} className="app-main">
+            {phone && <DayViews />}
             <CommandActionsContext value={actions}>
               <OfferCommandsContext value={offer}>
                 {/* Opened beside, a page may still be loading: only its own pane waits for it. */}

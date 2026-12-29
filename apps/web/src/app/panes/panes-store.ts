@@ -33,10 +33,11 @@ import {
   use as putInUse,
 } from "@kushi/core/core/panes/index.ts";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
+import { type Day, localDay } from "@kushi/core/core/tasks/index.ts";
 import { pageIndexOf } from "../shell/back-closes.ts";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
 import { entryState, followsPane, keyOf, layoutOf, paneOf } from "./entry-state.ts";
-import { addressOf, itemAt } from "./pane-address.ts";
+import { addressOf, isOldAddress, itemAt } from "./pane-address.ts";
 import type { WindowLayouts } from "./window-layouts.ts";
 
 type Location = RegisteredRouter["latestLocation"];
@@ -110,10 +111,14 @@ const NOTHING: PaneItem = { kind: "start" };
 const FIRST_MS = 1000;
 
 /** The panes Kushi starts with, at the entry the router is at. */
-export const panesAtStart = (router: RegisteredRouter, layouts: WindowLayouts) => {
+export const panesAtStart = (
+  router: RegisteredRouter,
+  layouts: WindowLayouts,
+  today: () => Day,
+) => {
   const { state } = router.state.resolvedLocation ?? router.latestLocation;
   return layouts.start({
-    address: itemAt(router.state.matches),
+    address: itemAt(router.state.matches, today),
     pane: paneOf(state),
     of: layoutOf(state),
     entry: keyOf(state),
@@ -126,16 +131,17 @@ export const createPanes = (
   layouts: WindowLayouts,
   clock: Clock,
 ): PanesStore => {
+  const today = () => localDay(clock.now());
   const entryAt = (location: Location): Entry => ({
     index: pageIndexOf(location),
-    item: itemAt(router.state.matches),
+    item: itemAt(router.state.matches, today),
     pane: paneOf(location.state),
     follows: followsPane(location.state),
   });
   const first = entryAt(router.state.resolvedLocation ?? router.latestLocation);
   /** What the address named last: only another one opens anything. */
   let addressed = first.item;
-  const { layout: begun, isKept } = panesAtStart(router, layouts);
+  const { layout: begun, isKept } = panesAtStart(router, layouts, today);
   let steps: Steps = startAt(begun, first.index);
   let waiting = isKept && panesOf(begun).length > 1;
   let area: HTMLElement | undefined;
@@ -190,10 +196,11 @@ export const createPanes = (
   const follow = () => {
     const pane = inUse(steps.layout);
     const shown = shownIn(pane);
-    if (sameItem(shown, addressed)) return;
+    const isSame = sameItem(shown, addressed);
+    if (isSame && !isOldAddress(router.state.matches)) return;
     // That is where the person wants to be. Told again once there.
     if (onTheWay()) return;
-    const { href } = router.latestLocation;
+    const { href, state } = router.latestLocation;
     const to = addressOf(shown);
     // What has no address of its own, or is not written as one is.
     if (router.buildLocation(to).href === href) return;
@@ -201,7 +208,7 @@ export const createPanes = (
       ...to,
       replace: true,
       resetScroll: false,
-      state: entryState(pane.id, layouts.id(), true),
+      state: entryState(pane.id, layouts.id(), !isSame || followsPane(state)),
     });
   };
 

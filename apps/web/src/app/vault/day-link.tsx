@@ -21,6 +21,8 @@ export const DayLink = (props: {
   readonly className: string;
   readonly title?: string;
   readonly "aria-label"?: string;
+  /** Said where the page is the day's, though not at its address. */
+  readonly "aria-current"?: "page";
   /** What of `DayNav` it is. */
   readonly "data-control"?: string;
   readonly onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;

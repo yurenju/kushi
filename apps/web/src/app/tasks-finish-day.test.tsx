@@ -216,8 +216,7 @@ describe("in the list of a day", () => {
   });
 
   test("in 一週, one planned for no day moves to the day it was done", async () => {
-    await open([ended("寄包裹", undefined, 23)]);
-    await userEvent.click(page.getByRole("button", { name: "一週" }));
+    await open([ended("寄包裹", undefined, 23)], "/week/2026-12-23");
     const on = (day: string) => page.getByRole("region", { name: new RegExp(day) });
     await expect.element(on("週三 12/23").getByText("寄包裹")).toBeVisible();
     await choose("寄包裹", "昨天");

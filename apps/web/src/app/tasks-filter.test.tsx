@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { clickBeside, panes } from "./panes-testing.ts";
-import { comeBack, openCommandPalette, textsOf, unmountApps } from "./testing.tsx";
+import { comeBack, textsOf, unmountApps } from "./testing.tsx";
 import {
   openAppOn,
   storedFile,
@@ -24,7 +24,7 @@ afterEach(() => {
 
 const openApp = (
   tasks: readonly StoredTask[] = plan(),
-  path = "/tasks?view=list",
+  path = "/tasks",
   files: Readonly<Record<string, string>> = {},
 ) => openAppOn(vaultOf({ [TASKS]: tasksFileText(tasks), ...files }), path);
 
@@ -45,7 +45,6 @@ const MONTH = [
   ["沒排日期", "1", "買土"],
 ];
 
-const main = () => page.getByRole("main");
 const button = () => page.getByRole("button", { name: "篩選標籤", exact: true });
 const filterOf = (tag: string) => page.getByRole("button", { name: `${tag}，換一個標籤` });
 const clear = () => page.getByRole("button", { name: "顯示全部任務" });
@@ -78,7 +77,7 @@ describe("篩選標籤", () => {
     expect(filterOf("#2026-12").element().textContent).toBe("#2026-12");
     // It is said once, over the list; the others beside each still are.
     expect(taskTags()).toEqual([["#旅行"]]);
-    expect(router.state.location.search).toEqual({ view: "list", tag: "2026-12" });
+    expect(router.state.location.search).toEqual({ tag: "2026-12" });
     await userEvent.click(page.getByRole("button", { name: "已完成" }));
     expect(textsOf(".finished-tasks .task-title")).toEqual(["寫卡片"]);
   });
@@ -111,7 +110,7 @@ describe("篩選標籤", () => {
   });
 
   test("a new task gets the tag, unless it was typed; the box says so before", async () => {
-    const { vault, clock } = await openApp(plan(), "/tasks?view=list&tag=2026-12");
+    const { vault, clock } = await openApp(plan(), "/tasks?tag=2026-12");
     await expect.element(input()).toHaveAttribute("placeholder", "新增任務，會加上 #2026-12");
     await userEvent.click(input());
     await userEvent.keyboard("買燈泡{Enter}丟紙箱 #2026-12 {Enter}   {Enter}");
@@ -135,7 +134,7 @@ describe("篩選標籤", () => {
   });
 
   test("with no task left that has it, it says so", async () => {
-    await openApp(plan(), "/tasks?view=list&tag=2027-01");
+    await openApp(plan(), "/tasks?tag=2027-01");
     await expect.element(page.getByText("沒有標了 #2027-01 的任務")).toBeVisible();
     expect(taskTitles()).toEqual([]);
     await userEvent.click(clear());
@@ -143,35 +142,18 @@ describe("篩選標籤", () => {
   });
 
   test("what an address has that is no tag filters nothing", async () => {
-    await openApp(plan(), `/tasks?view=list&tag=${encodeURIComponent("不是 標籤")}`);
+    await openApp(plan(), `/tasks?tag=${encodeURIComponent("不是 標籤")}`);
     await expect.poll(taskTitles).toHaveLength(4);
     await expect.element(button()).toBeVisible();
   });
 
   test("a task above that does not have it opens in the list of all", async () => {
-    await openApp(plan(), "/tasks?view=list&tag=2026-12");
+    await openApp(plan(), "/tasks?tag=2026-12");
     await userEvent.click(page.getByRole("button", { name: "屬於「陽台種菜」，打開" }));
     await expect
       .element(page.getByRole("textbox", { name: "任務的標題" }))
       .toHaveValue("陽台種菜 #家裡");
     await expect.element(button()).toBeVisible();
-  });
-
-  test("is kept while 一週 is shown, which it does not change", async () => {
-    await openApp(plan(), "/tasks?view=list&tag=旅行");
-    await expect.poll(taskTitles).toEqual(["訂旅館"]);
-    await userEvent.click(main().getByRole("button", { name: "一週" }));
-    await expect.poll(taskTitles).toEqual(["寫卡片", "修腳踏車煞車"]);
-    expect(taskTags()).toEqual([["#2026-12", "#舊的"], ["#2026-12"]]);
-    await expect.element(filterOf("#旅行")).not.toBeInTheDocument();
-    await userEvent.click(main().getByRole("button", { name: "清單" }));
-    await expect.poll(taskTitles).toEqual(["訂旅館"]);
-    // The command does as the button.
-    await openCommandPalette();
-    await userEvent.keyboard("一週{Enter}");
-    await expect.poll(taskTitles).toEqual(["寫卡片", "修腳踏車煞車"]);
-    await userEvent.click(main().getByRole("button", { name: "清單" }));
-    await expect.poll(taskTitles).toEqual(["訂旅館"]);
   });
 });
 
@@ -187,7 +169,7 @@ describe("a tag beside a task", () => {
   });
 
   test("on a subtask in an open task closes that; there it is said of each", async () => {
-    const { vault } = await openApp(plan(), "/tasks?view=list&tag=家裡");
+    const { vault } = await openApp(plan(), "/tasks?tag=家裡");
     const open = () => userEvent.click(page.getByRole("button", { name: "陽台種菜，修改標題" }));
     await open();
     await expect.element(chip("#2026-12")).toBeVisible();
@@ -200,7 +182,7 @@ describe("a tag beside a task", () => {
   });
 
   test("with Ctrl+Shift in 一週 opens the list beside, the week as it was", async () => {
-    await openApp(plan(), "/tasks?view=week");
+    await openApp(plan(), "/week/2026-12-23");
     await clickBeside(chip("#2026-12").last());
     await expect.poll(() => panes().length).toBe(2);
     await expect.poll(() => document.querySelectorAll(".week-day").length).toBe(7);
@@ -208,7 +190,7 @@ describe("a tag beside a task", () => {
   });
 
   test.each([
-    ["一週", "/tasks?view=week"],
+    ["一週", "/week/2026-12-23"],
     ["a daily note", "/n/日記/2026-12-23.md"],
   ])("in %s puts the list of its tasks there, and back goes back", async (_, path) => {
     const { router } = await openApp(plan(), path, {

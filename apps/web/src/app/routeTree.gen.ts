@@ -17,6 +17,7 @@ import { Route as DayDayRouteImport } from './routes/day.$day'
 import { Route as FSplatRouteImport } from './routes/f.$'
 import { Route as NSplatRouteImport } from './routes/n.$'
 import { Route as TasksTaskRouteImport } from './routes/tasks_.$task'
+import { Route as WeekDayRouteImport } from './routes/week.$day'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -58,6 +59,11 @@ const TasksTaskRoute = TasksTaskRouteImport.update({
   path: '/tasks/$task',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WeekDayRoute = WeekDayRouteImport.update({
+  id: '/week/$day',
+  path: '/week/$day',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -68,6 +74,7 @@ export interface FileRoutesByFullPath {
   '/f/$': typeof FSplatRoute
   '/n/$': typeof NSplatRoute
   '/tasks/$task': typeof TasksTaskRoute
+  '/week/$day': typeof WeekDayRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -78,6 +85,7 @@ export interface FileRoutesByTo {
   '/f/$': typeof FSplatRoute
   '/n/$': typeof NSplatRoute
   '/tasks/$task': typeof TasksTaskRoute
+  '/week/$day': typeof WeekDayRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -89,6 +97,7 @@ export interface FileRoutesById {
   '/f/$': typeof FSplatRoute
   '/n/$': typeof NSplatRoute
   '/tasks_/$task': typeof TasksTaskRoute
+  '/week/$day': typeof WeekDayRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -101,6 +110,7 @@ export interface FileRouteTypes {
     | '/f/$'
     | '/n/$'
     | '/tasks/$task'
+    | '/week/$day'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -111,6 +121,7 @@ export interface FileRouteTypes {
     | '/f/$'
     | '/n/$'
     | '/tasks/$task'
+    | '/week/$day'
   id:
     | '__root__'
     | '/'
@@ -121,6 +132,7 @@ export interface FileRouteTypes {
     | '/f/$'
     | '/n/$'
     | '/tasks_/$task'
+    | '/week/$day'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -132,6 +144,7 @@ export interface RootRouteChildren {
   FSplatRoute: typeof FSplatRoute
   NSplatRoute: typeof NSplatRoute
   TasksTaskRoute: typeof TasksTaskRoute
+  WeekDayRoute: typeof WeekDayRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -192,6 +205,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TasksTaskRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/week/$day': {
+      id: '/week/$day'
+      path: '/week/$day'
+      fullPath: '/week/$day'
+      preLoaderRoute: typeof WeekDayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -204,6 +224,7 @@ const rootRouteChildren: RootRouteChildren = {
   FSplatRoute: FSplatRoute,
   NSplatRoute: NSplatRoute,
   TasksTaskRoute: TasksTaskRoute,
+  WeekDayRoute: WeekDayRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

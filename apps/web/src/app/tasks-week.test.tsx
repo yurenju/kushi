@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { clickBeside, panes } from "./panes-testing.ts";
-import { addressOf, comeBack, openCommandPalette, unmountApps } from "./testing.tsx";
+import { clickBeside, panes, shown } from "./panes-testing.ts";
+import { addressOf, comeBack, unmountApps } from "./testing.tsx";
 import {
   openAppOn,
   storedFile,
@@ -24,7 +24,7 @@ afterEach(() => {
 /** Opens `path` on Wednesday 23 December 2026. */
 const openApp = (
   tasks: readonly StoredTask[] | string,
-  path = "/tasks?view=week",
+  path = "/week/2026-12-23",
   files: Readonly<Record<string, string>> = {},
 ) =>
   openAppOn(
@@ -58,8 +58,6 @@ const plan = () => [
   storedTask("大掃除", { day: "2026-12-27" }),
 ];
 const dayOf = (name: string) => page.getByRole("region", { name });
-const choice = (name: string) =>
-  page.getByRole("group", { name: "顯示方式" }).getByRole("button", { name });
 const range = () => document.querySelector(".week-range")?.textContent;
 const PLANNED = weekWith({
   週一: ["還書 過期"],
@@ -150,16 +148,19 @@ describe("一週", () => {
 
   test("a subtask says where it belongs, and a click there opens that in the list", async () => {
     const trip = storedTask("去旅行");
-    await openApp([trip, storedTask("訂房", { parent: trip.id, day: "2026-12-24" })]);
+    const { router } = await openApp([
+      trip,
+      storedTask("訂房", { parent: trip.id, day: "2026-12-24" }),
+    ]);
     await userEvent.click(page.getByRole("button", { name: "屬於「去旅行」，打開" }));
-    await expect.element(choice("清單")).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => addressOf(router)).toBe("/tasks");
     await expect.element(page.getByRole("textbox", { name: "任務的標題" })).toHaveValue("去旅行");
   });
 
   test("past midnight, what is today and overdue moves on; the week stays", async () => {
     const { clock } = await openAppOn(
       vaultOf({ [TASKS]: tasksFileText([storedTask("打包", { day: "2026-12-26" })]) }),
-      "/tasks?view=week",
+      "/week/2026-12-26",
       new Date(2026, 11, 26, 23, 59),
     );
     await expect.poll(() => week().at(-1)).toEqual(["週六 12/26今天", "打包"]);
@@ -179,79 +180,23 @@ describe("一週", () => {
   });
 });
 
-describe("清單 and 一週", () => {
-  test("are chosen beside the name of the page, which opens in the last one chosen here", async () => {
-    const { router } = await openApp(plan(), "/tasks");
-    await expect.element(choice("清單")).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(choice("一週"));
-    await expect.poll(() => week()).toEqual(PLANNED);
-    await expect.element(choice("一週")).toHaveFocus();
-    // The way back is to what was there before the page.
-    expect(router.state.location.search).toEqual({ view: "week" });
-    await expect
-      .element(page.getByRole("link", { name: "任務", exact: true }))
-      .toHaveAttribute("aria-current", "page");
-    // Pressed where it is already, it stays as it is.
-    await userEvent.click(page.getByRole("link", { name: "任務", exact: true }));
-    expect(router.state.location.search).toEqual({ view: "week" });
-
-    await userEvent.click(document.querySelector(".note-list-row") ?? panic("no note"));
-    await expect.poll(() => document.querySelector(".week-day")).toBeNull();
-    await userEvent.click(page.getByRole("link", { name: "任務", exact: true }));
-    await expect.poll(() => week()).toEqual(PLANNED);
-    await userEvent.click(choice("清單"));
-    await expect.element(page.getByRole("region", { name: /^之後/u })).toBeVisible();
-  });
-
-  test("each has what was typed in it, and the week gone to, on coming back from the other", async () => {
-    await openApp(plan(), "/tasks?view=list");
-    const newTask = () => page.getByRole("textbox", { name: "新增任務", exact: true });
-    await userEvent.click(newTask());
-    await userEvent.keyboard("買燈泡");
-    await userEvent.click(choice("一週"));
-    await userEvent.click(page.getByRole("button", { name: "下一週" }));
-    await userEvent.click(newTask().first());
-    await userEvent.keyboard("掃地");
-    await userEvent.click(choice("清單"));
-    await expect.element(newTask()).toHaveValue("買燈泡");
-    await userEvent.click(choice("一週"));
-    expect(range()).toBe("12/27 – 1/2");
-    await expect.element(newTask().first()).toHaveValue("掃地");
-  });
-
-  test("the command palette opens 一週, and the page opens in it from then on", async () => {
-    await openApp(plan(), "/");
-    await openCommandPalette();
-    await userEvent.keyboard("一週{Enter}");
-    await expect.poll(() => week()).toEqual(PLANNED);
-    await userEvent.click(document.querySelector(".note-list-row") ?? panic("no note"));
-    await expect.poll(() => document.querySelector(".week-day")).toBeNull();
-    await userEvent.click(page.getByRole("link", { name: "任務", exact: true }));
-    await expect.poll(() => week()).toEqual(PLANNED);
-  });
-
-  test("side by side, what is done in one is there in the other at once, and each stays as it is", async () => {
-    await openApp(plan(), "/tasks");
-    await expect.poll(taskTitles).not.toEqual([]);
-    await clickBeside(page.getByRole("link", { name: "任務", exact: true }));
-    await expect.poll(() => panes().length).toBe(2);
-    const left = panes()[0] ?? panic("no pane");
-    const right = panes()[1] ?? panic("no second pane");
-    const [list, days] = [page.elementLocator(left), page.elementLocator(right)];
-    await userEvent.click(days.getByRole("button", { name: "一週" }));
-    await expect.poll(() => week(right)).toEqual(PLANNED);
-    expect(left.querySelector(".week-day")).toBeNull();
-
-    await userEvent.click(list.getByRole("button", { name: "排日期，「想旅行去哪」的日期" }));
-    await userEvent.click(page.getByRole("menuitem", { name: /^明天/u }));
-    await expect
-      .poll(() => week(right).find(([name]) => name?.startsWith("週四")))
-      .toEqual(["週四 12/24", "想旅行去哪"]);
-    await userEvent.click(list.getByRole("checkbox", { name: "打包" }));
-    await expect.element(days.getByRole("checkbox", { name: "打包" })).toBeChecked();
-    await userEvent.click(days.getByRole("checkbox", { name: "剪頭髮" }));
-    await expect.element(list.getByRole("checkbox", { name: "剪頭髮" })).toBeChecked();
-    comeBack();
-    expect(left.querySelector(".week-day")).toBeNull();
-  });
+test("beside the task page, what is done in one is there in the other at once, and each stays as it is", async () => {
+  await openApp(plan());
+  await expect.poll(() => week()).toEqual(PLANNED);
+  await clickBeside(page.getByRole("link", { name: "任務", exact: true }));
+  await expect.poll(shown).toEqual(["一週", "「任務」"]);
+  const left = panes()[0] ?? panic("no pane");
+  const right = panes()[1] ?? panic("no second pane");
+  const [days, list] = [page.elementLocator(left), page.elementLocator(right)];
+  await userEvent.click(list.getByRole("button", { name: "排日期，「想旅行去哪」的日期" }));
+  await userEvent.click(page.getByRole("menuitem", { name: /^明天/u }));
+  await expect
+    .poll(() => week(left).find(([name]) => name?.startsWith("週四")))
+    .toEqual(["週四 12/24", "想旅行去哪"]);
+  await userEvent.click(list.getByRole("checkbox", { name: "打包" }));
+  await expect.element(days.getByRole("checkbox", { name: "打包" })).toBeChecked();
+  await userEvent.click(days.getByRole("checkbox", { name: "剪頭髮" }));
+  await expect.element(list.getByRole("checkbox", { name: "剪頭髮" })).toBeChecked();
+  comeBack();
+  expect(right.querySelector(".week-day")).toBeNull();
 });

@@ -3,18 +3,6 @@
     "from": "Tasks",
     "text": "タスク"
   },
-  "views": {
-    "from": "Show as",
-    "text": "表示方法"
-  },
-  "listView": {
-    "from": "List",
-    "text": "リスト"
-  },
-  "weekView": {
-    "from": "Week",
-    "text": "週"
-  },
   "weekRange": {
     "from": "{from} – {to}",
     "text": "{from} – {to}"

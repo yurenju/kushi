@@ -209,7 +209,7 @@ const PathToDay = (props: { readonly day: Day; readonly nameGone: boolean }) => 
  * cut from the outermost folder, for the same menu the breadcrumb's folders
  * open. The note's own name is right below, so it is not said here. For a
  * note at the root, and any other page, the vault's name; on the task page
- * 任務 and on the settings page 設定, which the page's heading says to a screen reader.
+ * 任務, on a week 一週 and on the settings page 設定, which the page's heading says to a screen reader.
  */
 export const NotePlace = (props: { readonly onBrowse: (folder: NotePath) => void }) => {
   const vault = useVault();
@@ -217,10 +217,10 @@ export const NotePlace = (props: { readonly onBrowse: (folder: NotePath) => void
   const path = fileOf(item);
   const day = dayOf(item);
   const folder = path === undefined ? undefined : folderOf(path);
-  if (item.kind === "tasks" || item.kind === "settings") {
+  if (item.kind === "week" || item.kind === "tasks" || item.kind === "settings") {
     return (
       <p className="folder-page-title" aria-hidden="true">
-        {t(item.kind === "tasks" ? breadcrumbMessages.tasks : settingsMessages.title)}
+        {t(item.kind === "settings" ? settingsMessages.title : breadcrumbMessages[item.kind])}
       </p>
     );
   }
@@ -260,7 +260,7 @@ export const NotePlace = (props: { readonly onBrowse: (folder: NotePath) => void
  * note (主筆記) only the folders. Before a note is
  * picked, or at a folder's address, the vault's name; for a day with no
  * daily note yet, where it would be; on the activity
- * log, 活動紀錄, on the task page, 任務, and on the settings page, 設定.
+ * log, 活動紀錄, on a week, 一週, on the task page, 任務, and on the settings page, 設定.
  */
 export const Breadcrumb = (props: {
   /** The rest of what is in a folder is wanted: shows it in the file tree. */
@@ -274,7 +274,8 @@ export const Breadcrumb = (props: {
   const isMainNote = useMainNoteOf(path)._tag === "Of";
   if (item.kind === "activity")
     return <p className="breadcrumb">{t(breadcrumbMessages.activity)}</p>;
-  if (item.kind === "tasks") return <p className="breadcrumb">{t(breadcrumbMessages.tasks)}</p>;
+  if (item.kind === "week" || item.kind === "tasks")
+    return <p className="breadcrumb">{t(breadcrumbMessages[item.kind])}</p>;
   if (item.kind === "settings") return <p className="breadcrumb">{t(settingsMessages.title)}</p>;
   if (day !== undefined) return <PathToDay day={day} nameGone={nameGone} />;
   if (path === undefined) return <p className="breadcrumb">{vault.name}</p>;

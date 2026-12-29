@@ -24,7 +24,7 @@ const names = (layout: PaneLayout) =>
 
 /** A window opened at `address`, the vault's `/` unless told, at an entry that says it is of the panes `of`. */
 const openWindow = (address: PaneItem = START, of?: string) => {
-  const layouts = createWindowLayouts("筆記庫");
+  const layouts = createWindowLayouts("筆記庫", () => "2026-12-23");
   const pane = of === undefined ? undefined : 1;
   const { layout } = layouts.start({ address, pane, of, entry: undefined });
   return { layouts, layout };

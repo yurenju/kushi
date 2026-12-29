@@ -13,6 +13,7 @@ export {
   type QuickDay,
   quickDays,
   sinceSunday,
+  weekAway,
   weekStart,
 } from "./days.ts";
 export { findTasks, type LocalMoment, type TaskQuery } from "./finding.ts";

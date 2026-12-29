@@ -38,8 +38,6 @@ import { VersionView } from "../update/version-view.tsx";
 import { DropImport } from "../vault/drop-import.tsx";
 import { useExpandedFolders } from "../vault/expanded-folders.ts";
 import { FileTree, type FileTreeHandle } from "../vault/file-tree.tsx";
-import { taskPageWith, taskSearchOf } from "../panes/task-page-item.ts";
-import { rememberTaskView } from "../tasks/task-view.ts";
 import {
   fileOf,
   isOnTaskPage,
@@ -86,7 +84,7 @@ import {
   TasksEntry,
   TodayEntry,
 } from "./sidebar-entries.tsx";
-import { useOpenToday } from "./today.tsx";
+import { useOpenThisWeek, useOpenToday } from "./today.tsx";
 import { VaultMenu } from "./vault-menu.tsx";
 import { OfflineAccessDialog, offlineAccessLabel } from "./offline-access-dialog.tsx";
 import { leavePage, underNoDialog } from "./leave-page.ts";
@@ -199,10 +197,11 @@ export const VaultShell = (props: {
       ? { kind: "note" }
       : { kind: "folder", folder, gone: atFolder._tag === "Gone", goUp };
   const onCanvas = file !== undefined && isCanvas(file);
-  // Naming a folder on its page is not writing, nor is what is typed on the task page or the settings
+  // Naming a folder on its page is not writing, nor is what is typed on the task page, a week or the settings
   // page, or to find a card. A task's description, on the page the task has of its own, is.
   const onTaskPage = item.kind === "tasks" && !(phone && taskShownIn(item) !== undefined);
-  const notWriting = onFolderPage || onTaskPage || item.kind === "settings" || onCanvas;
+  const notWriting =
+    onFolderPage || onTaskPage || item.kind === "week" || item.kind === "settings" || onCanvas;
   const immersed = typing && !notWriting;
   // The computer's layout has the file tree for the folder the pane in use is at:
   // shown, and open down to it, as that or the layout comes to be so.
@@ -337,6 +336,7 @@ export const VaultShell = (props: {
   const makeNote = useNewNote(props.vault);
   const makeCanvas = useNewCanvas(props.vault);
   const openToday = useOpenToday(clock);
+  const openThisWeek = useOpenThisWeek(clock);
   /**
    * 新增筆記, whichever note is open: on the folder page, in its folder;
    * elsewhere in the filter folder while the sidebar
@@ -359,14 +359,7 @@ export const VaultShell = (props: {
     tasks: () => {
       if (!isOnTaskPage(panes.now())) opening.open({ kind: "tasks" });
     },
-    week: () => {
-      rememberTaskView("week");
-      const shown = shownIn(inUse(panes.now()));
-      // Already there, it is as if chosen on the page, whose tag stays.
-      if (isOnTaskPage(panes.now()))
-        opening.turnInto(taskPageWith({ ...taskSearchOf(shown.params ?? {}), view: "week" }));
-      else opening.open(taskPageWith({ view: "week" }));
-    },
+    week: () => leavePage(openThisWeek),
     commandPalette: () => setSwitching({ mode: "commands" }),
     print: () => window.print(),
     ...(remote === undefined ? {} : { offlineAccess: () => setSettingOfflineAccess(true) }),

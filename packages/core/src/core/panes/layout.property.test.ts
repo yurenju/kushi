@@ -152,7 +152,10 @@ test("whatever is done, every pane is there once, the shares add up to one, and 
         // All that are left fit, unless it is only the one in use.
         const left = hidden.reduce(close, layout);
         expect(hidden.length === layout.used.length - 1 || fits(left, within)).toBe(true);
-        expect(parseLayout(writeLayout(layout))).toEqual({ _tag: "Ok", value: layout });
+        expect(parseLayout(writeLayout(layout), "2026-12-23")).toEqual({
+          _tag: "Ok",
+          value: layout,
+        });
       },
     ),
   );

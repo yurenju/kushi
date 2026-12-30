@@ -1,0 +1,102 @@
+{
+  "title": {
+    "from": "Google Calendar",
+    "text": "Google Calendar"
+  },
+  "unset": {
+    "from": "This server isn’t set up for Google Calendar yet. In the repo you deployed Kushi from, run:",
+    "text": "このサーバーでは Google Calendar がまだ設定されていません。Kushi をデプロイしたリポジトリで次を実行します："
+  },
+  "unsetAbout": {
+    "from": "It helps you create a client in Google Cloud, then stores its client ID and secret in Cloudflare. Reload this page when it is done.",
+    "text": "Google Cloud でクライアントを作る手順を案内し、クライアント ID とシークレットを Cloudflare に保存します。終わったら、このページを再読み込みします。"
+  },
+  "about": {
+    "from": "Show events from Google Calendar in the day, week and month views. Kushi only reads them and never changes your calendars.",
+    "text": "Google Calendar の予定を日、週、月の表示に出します。Kushi は読み取るだけで、カレンダーを変更しません。"
+  },
+  "connect": {
+    "from": "Connect Google Calendar",
+    "text": "Google Calendar を接続"
+  },
+  "connectAbout": {
+    "from": "You sign in and agree at Google, then come back to this page.",
+    "text": "Google でサインインして同意すると、このページに戻ります。"
+  },
+  "connectedAbout": {
+    "from": "Kushi only reads your events and never changes your calendars. Every vault on this server shows them.",
+    "text": "Kushi は読み取るだけで、カレンダーを変更しません。予定はこのサーバーのすべての保管庫に表示されます。"
+  },
+  "connected": {
+    "from": "Connected {connected}",
+    "text": "接続：{connected}"
+  },
+  "disconnect": {
+    "from": "Disconnect",
+    "text": "接続を解除"
+  },
+  "calendars": {
+    "from": "Calendars to show",
+    "text": "表示するカレンダー"
+  },
+  "unavailable": {
+    "from": "Your calendars can’t be read right now. Your choices are kept. Reload this page to try again.",
+    "text": "今はカレンダーを読み込めません。選んだカレンダーはそのまま残ります。このページを再読み込みして、もう一度お試しください。"
+  },
+  "ended": {
+    "from": "Google no longer accepts this connection. Reconnect to update your events. Your choice of calendars is kept.",
+    "text": "Google がこの接続を受け付けなくなりました。予定を更新するには再接続が必要です。選んだカレンダーはそのまま残ります。"
+  },
+  "lastRead": {
+    "from": "Events last read {read}",
+    "text": "予定の最終読み込み：{read}"
+  },
+  "neverRead": {
+    "from": "Events not read yet",
+    "text": "予定はまだ読み込まれていません"
+  },
+  "reconnect": {
+    "from": "Reconnect",
+    "text": "再接続"
+  },
+  "expired": {
+    "from": "This sign-in is no longer valid, so nothing was changed. Try again.",
+    "text": "このサインインは無効になったため、何も変更していません。もう一度お試しください。"
+  },
+  "cancelled": {
+    "from": "You cancelled at Google, so nothing was changed.",
+    "text": "Google でキャンセルされたため、何も変更していません。"
+  },
+  "scopes": {
+    "from": "Kushi needs two permissions: to see your list of calendars, and to see the events in them. At least one was left out, so nothing was connected. Try again and select both.",
+    "text": "Kushi には 2 つの権限が必要です。カレンダーの一覧の表示と、その中の予定の表示です。選ばれていない権限があるため、接続していません。両方を選んで、もう一度お試しください。"
+  },
+  "client": {
+    "from": "Google doesn’t accept this server’s client ID and secret. Run {command} again to replace them.",
+    "text": "Google がこのサーバーのクライアント ID とシークレットを受け付けません。{command} をもう一度実行して、正しいものに替えます。"
+  },
+  "api": {
+    "from": "The Google Calendar API isn’t enabled in this server’s Google Cloud project. Enable it, wait a few minutes, then try again.",
+    "text": "このサーバーの Google Cloud プロジェクトで Google Calendar API が有効になっていません。有効にして数分待ってから、もう一度お試しください。"
+  },
+  "failed": {
+    "from": "Google couldn’t finish the connection, so nothing was changed. Try again later.",
+    "text": "Google で接続が完了しなかったため、何も変更していません。しばらくしてから、もう一度お試しください。"
+  },
+  "disconnectedHere": {
+    "from": "Disconnected, and this server has deleted what it kept. Google couldn’t be told, though. Remove Kushi’s access yourself on <page>your Google Account page</page>.",
+    "text": "接続を解除し、このサーバーに保存していたデータを削除しました。ただし、Google には通知できませんでした。<page>Google アカウントのページ</page>で Kushi のアクセス権を削除します。"
+  },
+  "notSetUp": {
+    "from": "This server isn’t set up for Google Calendar.",
+    "text": "このサーバーでは Google Calendar が設定されていません。"
+  },
+  "notConnected": {
+    "from": "No Google account is connected. Reload the page.",
+    "text": "Google アカウントが接続されていません。ページを再読み込みします。"
+  },
+  "badChoice": {
+    "from": "Name a calendar, and whether to show it.",
+    "text": "どのカレンダーか、表示するかどうかの指定が必要です。"
+  }
+}

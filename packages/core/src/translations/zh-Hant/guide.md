@@ -30,6 +30,9 @@
 | device                    | 裝置                         | 設備                 |
 | table                     | 表格                         | 試算表               |
 | source（表格的顯示方式）  | 原始碼                       | 源碼                 |
+| event                     | 行程                         | 事件、活動           |
+| calendar（Google 的）     | 日曆                         | 行事曆、月曆         |
+| connect、disconnect       | 連結、中斷連結（帳號）       |                      |
 | import                    | 匯入                         | 導入                 |
 | sign in、sign out         | 登入、登出                   |                      |
 | rename、move、delete      | 改名、搬移、刪除             |                      |

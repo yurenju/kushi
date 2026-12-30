@@ -11,6 +11,10 @@ export const pageScriptMessages = defineMessages("page-script", {
     about: "Problem: something failed that was not expected. {reason} is the browser's own message",
     en: "Something went wrong: {reason}",
   },
+  offline: {
+    about: "Problem: a choice was not saved, and is back to what it was",
+    en: "The server can’t be reached, so the change wasn’t saved.",
+  },
   hasPasskey: {
     about: "Problem: the passkey manager refuses to make a second passkey",
     en: "This passkey manager already has a passkey for this account.",

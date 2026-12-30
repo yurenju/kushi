@@ -37,6 +37,13 @@ declare global {
        * the deploy wizard writes a new one for each recovery.
        */
       readonly RECOVERY_CODE?: string;
+      /**
+       * The owner's own OAuth client at Google (`google-calendar` in the
+       * deploy wizard), to show events of Google Calendar. Without both, the
+       * server is as it would be with none of that.
+       */
+      readonly GOOGLE_CLIENT_ID?: string;
+      readonly GOOGLE_CLIENT_SECRET?: string;
       /** Where this deployment runs, for its diagnostic events: production when missing. */
       readonly KUSHI_ENVIRONMENT?: string;
       /** The commit this deployment is of, for its diagnostic events (`wrangler deploy --var`). */

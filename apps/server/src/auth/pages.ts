@@ -3,6 +3,9 @@
 // app's static files (a server deployed without the app has them too).
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import type { Env } from "../env.ts";
+import { googleClient } from "../google/api.ts";
+import { GOOGLE_SCRIPT, googleSection } from "../google/google-page.ts";
+import { linkView } from "../google/linking.ts";
 import { accountGrants, type GrantView } from "../oauth/grants.ts";
 import { type AccountView, MAX_NAME_LENGTH, type PasskeySummary } from "./account-object.ts";
 import { accounts, currentAccount } from "./session.ts";
@@ -118,7 +121,7 @@ ul.keys li { flex-wrap: wrap; }
 ul.keys li > :first-child { flex: 1 1 200px; }
 .passkey-name, .grant-name, .key-name { font: var(--ui-body); color: var(--ink); }
 .passkey-meta, .grant-meta, .key-meta { font: var(--ui-section); color: var(--ink-muted); }
-.key-meta.warn { color: var(--warn); }
+.key-meta.warn, .grant-meta.warn { color: var(--warn); }
 .key-actions { display: flex; gap: 8px; flex-shrink: 0; }
 .key-rename { margin: 4px 0; }
 .nested { padding-inline-start: 24px; }
@@ -265,7 +268,7 @@ for (const button of document.querySelectorAll("[data-revoke-grant]")) {
     location.reload();
   });
 }
-${KEYS_SCRIPT}if (!supported()) {
+${KEYS_SCRIPT}${GOOGLE_SCRIPT}if (!supported()) {
   for (const button of document.querySelectorAll("[data-passkey]")) button.disabled = true;
   say(${written("unsupported")});
 } else if (page === "setup") {
@@ -545,6 +548,7 @@ const accountPage = (
   keys: readonly KeyView[],
   missing: ReadonlySet<string>,
   vaults: readonly VaultSummary[],
+  google: string,
   rpId: string,
   origin: string,
 ): Response => {
@@ -577,6 +581,7 @@ ${anyWeak ? muted(pagesMessages.weakAbout) : ""}
 ${firstVault ?? ""}
 ${grantsSection(ui, grants)}
 ${keysSection(ui, keys, vaults, missing, Date.now())}
+${google}
 <footer><button type="button" id="logout">${ui.html(pagesMessages.logout)}</button></footer>`,
   );
 };
@@ -610,6 +615,11 @@ export const authPage = async (
         keys,
         await keysMissingTargets(env, keys),
         vaults,
+        googleSection(
+          ui,
+          await linkView(env, googleClient(env), account.id),
+          url.searchParams.get("google"),
+        ),
         url.hostname,
         url.origin,
       );

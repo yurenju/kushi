@@ -205,6 +205,9 @@ finish() {
 #   scripts/deploy-kushi.sh           first deploy, or upgrade: re-run it
 #   scripts/deploy-kushi.sh recover   a new recovery code, after losing every
 #                                     passkey or changing the domain
+#   scripts/deploy-kushi.sh google-calendar
+#                                     a Google client of your own, to show
+#                                     events of Google Calendar
 #
 # Your answers are saved in kushi.deploy.json (no secrets in it). The
 # decisions live in scripts/self-host/self-host.ts; this file only asks and
@@ -214,14 +217,16 @@ run_wizard() {
 
 cd "$(dirname "$0")/.."
 local mode="${1:-deploy}"
-case "$mode" in deploy|recover) ;; *)
-  printf 'usage: scripts/deploy-kushi.sh [recover]\n' >&2; exit 2 ;;
+case "$mode" in deploy|recover|google-calendar) ;; *)
+  printf 'usage: scripts/deploy-kushi.sh [recover|google-calendar]\n' >&2; exit 2 ;;
 esac
 
 decide() { node scripts/self-host/cli.ts "$@"; }
 wrangler() { pnpm exec wrangler "$@"; }
 # kv_namespace and r2_bucket, shared with scripts/setup-cloudflare.sh.
 source scripts/cloudflare-resources.sh
+# google_calendar_stages, shared with it too.
+source scripts/google-calendar.sh
 # confirm_yes "question" is a Y/n gate: Enter means yes.
 confirm_yes() {
   local reply=""
@@ -245,18 +250,18 @@ put_code() {
   printf '\n    %s%s%s\n\n' "$BOLD" "$(decide code-url "$origin" "$code")" "$RESET"
 }
 
-if [[ "$mode" == recover ]]; then TOTAL_STAGES=2; else TOTAL_STAGES=6; fi
-if [[ "$mode" == recover ]]; then
-  banner "Kushi：救回（產生新的救回碼）"
-else
-  banner "Kushi：部署到你自己的 Cloudflare 帳號"
-fi
+case "$mode" in
+  recover) TOTAL_STAGES=2; banner "Kushi：救回（產生新的救回碼）" ;;
+  google-calendar)
+    TOTAL_STAGES=$((1 + GOOGLE_CALENDAR_STAGES)); banner "Kushi：設定 Google Calendar" ;;
+  *) TOTAL_STAGES=6; banner "Kushi：部署到你自己的 Cloudflare 帳號" ;;
+esac
 
 note "安裝相依套件……"
 pnpm install --frozen-lockfile >/dev/null
 
 # ── Stage 1 ────────────────────────────────────────────────────────────────
-if [[ "$mode" == recover ]]; then stage "登入 Cloudflare"; else stage "登入 Cloudflare，確認方案"; fi
+if [[ "$mode" == deploy ]]; then stage "登入 Cloudflare，確認方案"; else stage "登入 Cloudflare"; fi
 if ! wrangler whoami --json >/dev/null 2>&1; then
   say "接下來會打開瀏覽器，請登入 Cloudflare 並允許 wrangler 存取。"
   wrangler login
@@ -304,6 +309,14 @@ if [[ "$mode" == recover ]]; then
   say "救回碼在擁有者的帳號上加一把 passkey，用一次就失效。換網域之後也用它在新網域上註冊。"
   put_code RECOVERY_CODE "$worker"
   note "註冊完後，Kushi app、MCP client 如果因為換網域而斷線，各自重新授權即可。"
+  finish
+  return
+fi
+
+if [[ "$mode" == google-calendar ]]; then
+  worker=$(decide state workerName)
+  [[ -n "$worker" ]] || { warn "找不到 kushi.deploy.json：要在當初部署的那份 repo 裡跑。"; exit 1; }
+  google_calendar_stages "$(decide state origin)" "$worker"
   finish
   return
 fi

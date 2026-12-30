@@ -7,6 +7,10 @@
     "from": "Something went wrong: {reason}",
     "text": "エラーが発生しました：{reason}"
   },
+  "offline": {
+    "from": "The server can’t be reached, so the change wasn’t saved.",
+    "text": "サーバーに接続できないため、変更は保存されていません。"
+  },
   "hasPasskey": {
     "from": "This passkey manager already has a passkey for this account.",
     "text": "このパスキー管理ツールには、このアカウントのパスキーがすでにあります。"

@@ -52,12 +52,14 @@ export default defineConfig({
         cloudflareTest({
           wrangler: { configPath: "./wrangler.jsonc" },
           remoteBindings: false,
-          // Stand-ins for the registration codes production keeps as secrets,
+          // Stand-ins for the codes and the Google client production keeps as secrets,
           // and size limits small enough that tests need not send 100 MB.
           miniflare: {
             bindings: {
               SETUP_CODE: "test-setup-code",
               RECOVERY_CODE: "test-recovery-code",
+              GOOGLE_CLIENT_ID: "test-client.apps.googleusercontent.com",
+              GOOGLE_CLIENT_SECRET: "test-client-secret",
               TEST_SIZE_LIMITS: { note: 16_384, unhashedUpload: 32_768, attachment: 49_152 },
               TEST_READ_LIMITS: { text: 1_000, image: 2_000, other: 4_000 },
             },

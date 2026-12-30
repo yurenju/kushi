@@ -15,7 +15,7 @@ import { serverTexts } from "@kushi/core/lib/i18n/server-texts.ts";
 import { type HtmlWriter, htmlWriter } from "./html.ts";
 
 /** Every area the server has messages in: scripts/translations/server-areas.test.ts keeps it whole. */
-const AREAS = ["auth-routes", "consent", "integration-keys", "page-script", "pages"];
+const AREAS = ["auth-routes", "consent", "google", "integration-keys", "page-script", "pages"];
 
 export type Interface = {
   readonly t: Translator;

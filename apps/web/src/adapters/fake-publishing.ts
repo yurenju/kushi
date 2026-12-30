@@ -44,6 +44,8 @@ export const fakePublishing = (initial?: StoredToken) => {
   let token = initial ?? null;
   let problem: FakeProblem | undefined;
   let held: Promise<void> | undefined;
+  /** How many requests were given up before they were answered. */
+  let givenUp = 0;
   /** The files of the repo, by path. */
   const repo = new Map<string, string>();
   const bodies: Readonly<Record<string, unknown>>[] = [];
@@ -96,6 +98,10 @@ export const fakePublishing = (initial?: StoredToken) => {
     repo: (): ReadonlyMap<string, string> => repo,
     /** What it was asked to store or publish, oldest first. */
     asked: (): readonly Readonly<Record<string, unknown>>[] => [...bodies],
+    /** The token stored. */
+    token: () => token,
+    /** How many requests the app gave up before they were answered. */
+    givenUp: () => givenUp,
     /** The next request to change something ends so. */
     failNext: (next: FakeProblem) => {
       problem = next;
@@ -112,11 +118,19 @@ export const fakePublishing = (initial?: StoredToken) => {
       vault: MemoryServerVault,
       path: Result<NotePath, unknown>,
       raw: unknown,
+      signal?: AbortSignal,
     ): Promise<PublishingBody | PublishedBody | FakeProblem> => {
-      if (asked === "GET publishing") return { token };
+      if (asked === "GET publishing") {
+        return { token, unfinished: path._tag === "Ok" && unwritten.has(path.value) };
+      }
       const body = isRecord(raw) ? raw : {};
       if (asked !== "DELETE github-token") bodies.push(body);
       await held;
+      // As the runtime stops a request whose client is gone.
+      if (signal?.aborted === true) {
+        givenUp += 1;
+        return Promise.reject(new TypeError("aborted"));
+      }
       if (problem !== undefined && problem !== "lost") {
         const failed = problem;
         problem = undefined;

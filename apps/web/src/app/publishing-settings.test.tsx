@@ -171,6 +171,47 @@ test("says that the token is for another repo; deleted, there is none", async ()
     .toBeVisible();
 });
 
+test("a token that could not be deleted is still there, and it says why", async () => {
+  const { server, publishing } = publishingServer({});
+  await visit(server, "/settings");
+  publishing.failNext("unreachable");
+  await open(/^GitHub 金鑰/);
+  await button("刪除金鑰").click();
+  await says(dialog(), "金鑰沒有刪掉。");
+  await button("刪除金鑰").click();
+  await expect
+    .element(section().getByRole("button", { name: /GitHub 金鑰 還沒設定/ }))
+    .toBeVisible();
+});
+
+test("a token given up while it is checked is not stored", async () => {
+  const { server, publishing } = publishingServer({}, { token: null });
+  await visit(server, "/settings");
+  const letGo = publishing.hold();
+  await open(/^GitHub 金鑰/);
+  await field("金鑰").fill(TOKEN);
+  await button("存起來").click();
+  await expect.poll(() => publishing.asked().length).toBe(1);
+  await button("取消").click();
+  await expect.element(dialog()).not.toBeInTheDocument();
+  letGo();
+  await expect.poll(() => publishing.givenUp()).toBe(1);
+  expect(publishing.token()).toBe(null);
+  await expect
+    .element(section().getByRole("button", { name: /GitHub 金鑰 還沒設定/ }))
+    .toBeVisible();
+});
+
+test("Enter in a box of several lines saves, and puts nothing in it", async () => {
+  const { server } = publishingServer({});
+  await visit(server, "/settings");
+  await open(/^文章的位置/);
+  await field("文章的位置").fill("content/{name}/index.md");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(dialog()).not.toBeInTheDocument();
+  await expect.poll(() => textOn(server, SETTINGS)).toContain('"content/{name}/index.md"');
+});
+
 test("is not there on a server from before it", async () => {
   const { server } = publishingServer({});
   server.givePublishing(undefined);

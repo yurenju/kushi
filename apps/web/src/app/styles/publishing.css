@@ -144,12 +144,47 @@
 
 /* What is in a file, as it is there. */
 .form-file,
-.publish-preview > pre {
-  margin: 0;
+.article-properties {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-5);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
   font: var(--ui-url);
+
+  & > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+    column-gap: var(--space-3);
+  }
+
+  dt {
+    color: var(--ink-muted);
+    overflow-wrap: anywhere;
+  }
+
+  dd {
+    grid-column: 2;
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+.article-title {
+  margin: 0 0 var(--space-4);
+  font: var(--note-h1);
   color: var(--ink);
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* The article is read here: its links and boxes do nothing. */
+.article-text {
+  font: var(--note-body);
+  color: var(--ink);
+  pointer-events: none;
 }
 
 .form-file {

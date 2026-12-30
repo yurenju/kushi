@@ -1,3 +1,4 @@
+import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import {
   type ArticleProperty,
@@ -69,8 +70,30 @@ test.each([
   ["|-", undefined],
   ["&a b", undefined],
   ['"open', undefined],
+  // What PyYAML writes for an emoji, and other escapes JSON has none of.
+  [String.raw`"\U0001F600 hi"`, { text: "😀 hi", yaml: String.raw`"\U0001F600 hi"` }],
+  [
+    String.raw`"\ud83d\ude00 \x41\_\N"`,
+    { text: "😀 A\u00a0\u0085", yaml: String.raw`"\ud83d\ude00 \x41\_\N"` },
+  ],
+  [String.raw`"\T"`, undefined],
+  [String.raw`"\UFFFFFFFF"`, undefined],
+  [String.raw`"\u12"`, undefined],
+  ['"\u0001"', undefined],
 ])("reads %j", (yaml, value) => {
   expect(readYaml(yaml)).toEqual(value);
+});
+
+test("reads whatever is in quotes, or does not, and never throws", () => {
+  const inside = fc.string({
+    unit: fc.constantFrom("\\", '"', "'", "U", "u", "x", "N", "T", "0", "F", "\t", "\u0001", " "),
+  });
+  fc.assert(
+    fc.property(inside, (text) => {
+      readYaml(`"${text}"`);
+      expect(readYaml(yamlOf(text))?.text).toBe(text);
+    }),
+  );
 });
 
 test("fills in the variables once", () => {

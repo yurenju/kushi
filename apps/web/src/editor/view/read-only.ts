@@ -29,6 +29,8 @@ export type ShownPart = {
   readonly section?: string | undefined;
   /** Not its frontmatter. */
   readonly bodyOnly?: boolean;
+  /** Its callouts are open, those the note folds too. */
+  readonly unfolded?: boolean;
   /** Only the first lines, about as many as this, where there is room for no more. */
   readonly lines?: number | undefined;
 };
@@ -73,9 +75,9 @@ export const readOnlyNote = (root: HTMLElement): ReadOnlyNote => {
     images = attachEmbedImages(root, from);
   };
   return {
-    show: (text, { section, bodyOnly = false, lines } = {}) => {
+    show: (text, { section, bodyOnly = false, unfolded = false, lines } = {}) => {
       const note = parseNote(text.replace(/^\uFEFF/, ""));
-      const folds = foldsOnOpening(note);
+      const folds = unfolded ? { note, folded: new Set<number>() } : foldsOnOpening(note);
       const named = section === undefined ? undefined : sectionLines(note, section);
       const all = named ?? (bodyOnly ? noteBody(note) : wholeNote(note));
       const range = lines === undefined ? all : topLines(folds, all, lines);

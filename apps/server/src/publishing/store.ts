@@ -15,8 +15,16 @@ export type GitHubToken = {
   readonly expires: string | undefined;
 };
 
+/**
+ * How long a branch may still take a commit after it was asked to: GitHub
+ * ends a request after 10 seconds. As long, one who publishes a note has it
+ * alone, from when it is claimed and from each time a branch is asked: should
+ * the Worker die, the note is free after.
+ */
+const MAY_LAND_MS = 60_000;
+
 /** A commit about to become the branch's: what tells later whether it did, and completes it then. */
-export type Attempt = {
+export type NewAttempt = {
   readonly commit: string;
   readonly repo: string;
   readonly branch: string;
@@ -27,6 +35,14 @@ export type Attempt = {
   /** What the note gets once it is published. */
   readonly changes: readonly PropertyChange[];
 };
+/** One kept, as its end is not known. */
+export type Attempt = NewAttempt & {
+  /** Whether the branch may still take it. */
+  readonly mayLand: boolean;
+};
+
+/** Where the attempts of a deleted note are kept, `seq` being its place in the trash: no path starts so. */
+const inTrash = (seq: number): string => `/trash/${seq}`;
 
 type AttemptRow = {
   commit_sha: string;
@@ -36,6 +52,7 @@ type AttemptRow = {
   url: string;
   files: string;
   changes: string;
+  asked_at: number;
 };
 
 const listIn = (json: string): readonly unknown[] => {
@@ -81,10 +98,10 @@ export const publishingStore = (sql: SqlStorage) => ({
   },
 
   /** The attempts for the note at `note`, the latest first. */
-  attempts: (note: NotePath): Attempt[] =>
+  attempts: (note: string): Attempt[] =>
     sql
       .exec<AttemptRow>(
-        "SELECT commit_sha, repo, branch, published_to, url, files, changes FROM publishing_attempts WHERE note = ? ORDER BY rowid DESC",
+        "SELECT commit_sha, repo, branch, published_to, url, files, changes, asked_at FROM publishing_attempts WHERE note = ? ORDER BY rowid DESC",
         note,
       )
       .toArray()
@@ -96,11 +113,58 @@ export const publishingStore = (sql: SqlStorage) => ({
         url: row.url,
         files: filesIn(row.files),
         changes: changesIn(row.changes),
+        mayLand: row.asked_at + MAY_LAND_MS > Date.now(),
       })),
 
-  begin: (note: NotePath, { commit, repo, branch, to, url, files, changes }: Attempt): void => {
+  /** Has the note at `note` for one alone: gives its claim; undefined while another has it. */
+  claim: (note: NotePath): string | undefined => {
+    sql.exec("DELETE FROM publishing_claims WHERE since <= ?", Date.now() - MAY_LAND_MS);
+    const isClaimed = sql.exec("SELECT 1 FROM publishing_claims WHERE note = ?", note).toArray()[0];
+    if (isClaimed !== undefined) return undefined;
+    const id = crypto.randomUUID();
     sql.exec(
-      "INSERT OR REPLACE INTO publishing_attempts (commit_sha, note, repo, branch, published_to, url, files, changes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO publishing_claims (id, note, since) VALUES (?, ?, ?)",
+      id,
+      note,
+      Date.now(),
+    );
+    return id;
+  },
+
+  /** Lets go of `claim`: gives where its note is now, unless it was not held any more. */
+  release: (claim: string): string | undefined =>
+    sql
+      .exec<{ note: string }>("DELETE FROM publishing_claims WHERE id = ? RETURNING note", claim)
+      .toArray()[0]?.note,
+
+  /** Holds `claim` for as long again; false when it is not held any more. */
+  renew: (claim: string): boolean =>
+    sql.exec(
+      "UPDATE publishing_claims SET since = ? WHERE id = ? AND since > ?",
+      Date.now(),
+      claim,
+      Date.now() - MAY_LAND_MS,
+    ).rowsWritten > 0,
+
+  /** The note at `note` goes to the trash, at `seq` in it; another may come to be where it was. */
+  trashed: (note: NotePath, seq: number): void => {
+    sql.exec("UPDATE publishing_attempts SET note = ? WHERE note = ?", inTrash(seq), note);
+  },
+  /** That one is back, at `note`. */
+  restored: (seq: number, note: NotePath): void => {
+    sql.exec("UPDATE publishing_attempts SET note = ? WHERE note = ?", note, inTrash(seq));
+  },
+  /** Forgets those of notes no longer in the trash. */
+  purge: (): void => {
+    sql.exec(
+      `DELETE FROM publishing_attempts WHERE note GLOB '/trash/*'
+       AND substr(note, length('/trash/') + 1) NOT IN (SELECT CAST(seq AS TEXT) FROM trash)`,
+    );
+  },
+
+  begin: (note: NotePath, { commit, repo, branch, to, url, files, changes }: NewAttempt): void => {
+    sql.exec(
+      "INSERT OR REPLACE INTO publishing_attempts (commit_sha, note, repo, branch, published_to, url, files, changes, asked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
       commit,
       note,
       repo,
@@ -109,6 +173,7 @@ export const publishingStore = (sql: SqlStorage) => ({
       url,
       JSON.stringify(files),
       JSON.stringify(changes),
+      Date.now(),
     );
   },
 
@@ -124,7 +189,7 @@ export const publishingStore = (sql: SqlStorage) => ({
       .toArray()[0]?.note,
 
   /** Keeps the files `attempt` sent as those of its article, in place of any before. */
-  sent: ({ repo, to, files }: Attempt): void => {
+  sent: ({ repo, to, files }: NewAttempt): void => {
     const key = [repo.toLowerCase(), to] as const;
     sql.exec("DELETE FROM published_files WHERE repo = ? AND published_to = ?", ...key);
     for (const { path, blob } of files) {

@@ -1,31 +1,45 @@
-import { useId, useState } from "react";
+import { useId } from "react";
 import type { PublishedAt } from "@kushi/core/editor/core/index.ts";
 import { fromPromise } from "@kushi/core/lib/result/index.ts";
 import { t } from "../../lib/i18n/index.ts";
+import { useNotices } from "../notice/notices.ts";
 import { CopyIcon, OpenIcon, PublishIcon } from "../menu-icons.tsx";
 import type { ActionItem } from "../shell/menu-button.tsx";
 import { usePopover } from "../shell/use-popover.ts";
 import { publishingMessages } from "./publishing.messages.ts";
 import "../styles/publishing.css";
 
+/** The one notice about publishing. */
+export const NOTICE = "publishing";
+
 export const openArticle = (url: string): void =>
   void window.open(url, "_blank", "noopener,noreferrer");
 
-/** Copies `url`; whether the browser let Kushi. Shown beside, it can be copied by hand too. */
-export const copyAddress = async (url: string): Promise<boolean> =>
-  (
-    await fromPromise(
+/** Copies an article's address, and says that it did, or shows it to be copied by hand. */
+export const useCopyAddress = (): ((url: string) => void) => {
+  const notices = useNotices();
+  return (url) =>
+    void fromPromise(
       () => navigator.clipboard.writeText(url),
       () => undefined,
-    )
-  )._tag === "Ok";
+    ).then((copied) =>
+      notices.show({
+        key: NOTICE,
+        tone: "info",
+        text:
+          copied._tag === "Ok"
+            ? t(publishingMessages.copied)
+            : t(publishingMessages.notCopied, { url }),
+      }),
+    );
+};
 
 /** Where the article is, in words: its address, or its file where the note says no address. */
 const placeText = ({ url, to }: PublishedAt): string =>
   url ?? t(publishingMessages.noAddress, { place: to });
 
 /** 已發布 in the phone layout, on top of the note's menu: where the article is, and what can be done with it. */
-export const publishedItems = (at: PublishedAt) => ({
+export const publishedItems = (at: PublishedAt, copy: (url: string) => void) => ({
   title: t(publishingMessages.published),
   text: placeText(at),
   items: (at.url === undefined
@@ -39,7 +53,7 @@ export const publishedItems = (at: PublishedAt) => ({
         {
           label: t(publishingMessages.copyAddress),
           icon: CopyIcon,
-          run: () => void copyAddress(at.url ?? ""),
+          run: () => copy(at.url ?? ""),
         },
       ]) satisfies readonly ActionItem[],
 });
@@ -49,7 +63,7 @@ export const PublishedButton = (props: { readonly at: PublishedAt }) => {
   const { at } = props;
   const id = useId();
   const { open, setOpen, close, popoverRef } = usePopover();
-  const [copied, setCopied] = useState(false);
+  const copy = useCopyAddress();
   const label = t(publishingMessages.published);
   return (
     <>
@@ -70,10 +84,7 @@ export const PublishedButton = (props: { readonly at: PublishedAt }) => {
         popover="auto"
         role="dialog"
         aria-label={label}
-        onToggle={(event) => {
-          setOpen(event.newState === "open");
-          setCopied(false);
-        }}
+        onToggle={(event) => setOpen(event.newState === "open")}
       >
         {open && (
           <>
@@ -90,12 +101,8 @@ export const PublishedButton = (props: { readonly at: PublishedAt }) => {
                 >
                   {t(publishingMessages.openArticle)}
                 </button>
-                <button
-                  type="button"
-                  className="button"
-                  onClick={() => void copyAddress(at.url ?? "").then(setCopied)}
-                >
-                  {t(copied ? publishingMessages.copied : publishingMessages.copyAddress)}
+                <button type="button" className="button" onClick={() => copy(at.url ?? "")}>
+                  {t(publishingMessages.copyAddress)}
                 </button>
               </div>
             )}

@@ -75,6 +75,18 @@ categories:
   expect(obstacles).toEqual([]);
 });
 
+test("the properties and the text sent are told apart, for the preview", () => {
+  const { properties, body, title } = publish("# 看不懂\n\n第一段。\n");
+  expect(properties.map(({ name, values }) => [name, ...values])).toEqual([
+    ["title", "看不懂"],
+    ["slug", "2026-12-30_naruhodo"],
+    ["date", "2026-12-30"],
+    ["draft", "false"],
+    ["categories", "tech"],
+  ]);
+  expect([title, body]).toEqual(["看不懂", "第一段。\n"]);
+});
+
 describe("its title", () => {
   const title = (text: string) => publish(text).asked.find((each) => each.name === "title")?.value;
   test("is the property's, else the first heading's, else the note's name", () => {
@@ -84,9 +96,19 @@ describe("its title", () => {
     expect(title("內文\n# 標題")).toBe("content");
   });
 
-  test("a leading H1 is not sent, any other heading is", () => {
+  test("a leading H1 is sent only where no property has the title", () => {
+    const body = (only?: ArticleProperty, note = "# 標題\n\n內文") =>
+      publish(note, withOnly(...(only === undefined ? [] : [only]))).body;
+    expect(body()).toBe("# 標題\n\n內文");
+    expect(body(property("date", { from: "auto", value: "{date}" }))).toBe("# 標題\n\n內文");
+    expect(body(property("title", { from: "typed", value: "貓" }))).toBe("內文");
+    expect(body(property("name", { from: "auto", value: "{title}・貓" }))).toBe("內文");
+    const own = "---\nname: 別的\n---\n# 標題\n\n內文";
+    expect(body(property("name", { from: "auto", value: "{title}" }), own)).toBe("# 標題\n\n內文");
+  });
+
+  test("any other heading is sent", () => {
     const { settings } = withOnly();
-    expect(publish("# 標題\n\n內文", { settings }).text).toBe("內文");
     expect(publish("內文\n# 標題", { settings }).text).toBe("內文\n# 標題");
     expect(publish("## 標題\n內文", { settings }).text).toBe("## 標題\n內文");
   });
@@ -108,6 +130,31 @@ describe("the properties", () => {
     );
     expect(text).toContain("categories:\n  - a\n  - b\n---");
     expect(asked.map((each) => each.name)).toEqual(["title"]);
+  });
+
+  test("the note's own list stays one, and stays as it is there", () => {
+    const note = "---\ntags:\n  - a # 留著\ncategories: news\n---\n內文";
+    const { text, changes } = publish(
+      note,
+      withOnly(
+        property("tags", { from: "typed", value: "" }),
+        property("categories", { from: "choice", options: ["tech"] }, true),
+      ),
+    );
+    expect(text).toBe("---\ntags:\n  - a\ncategories:\n  - news\n---\n\n內文");
+    expect(changes.map(({ name }) => name)).toEqual(["published", "published_to"]);
+  });
+
+  test("the title typed on the publish screen is that of the others too", () => {
+    const { text, title } = publish("# 標題\n內文", {
+      ...withOnly(
+        property("seo", { from: "auto", value: "{title}｜貓" }),
+        property("headline", { from: "typed", value: "{title}" }),
+      ),
+      answers: new Map([["headline", "新的"]]),
+    });
+    expect(text).toBe("---\nseo: 新的｜貓\nheadline: 新的\n---\n\n內文");
+    expect(title).toBe("新的");
   });
 
   test("a value the options lack is one of them for this note", () => {
@@ -147,11 +194,11 @@ describe("the properties", () => {
 });
 
 describe("the text", () => {
-  const { settings } = withOnly();
+  const { settings } = withOnly(property("title", { from: "typed", value: "{title}" }));
   const body = (text: string) => publish(text, { settings });
 
   test("links to notes are plain text", () => {
-    const { text, links } = body(
+    const { body: text, links } = body(
       "見 [[開發筆記]]、[[a/b#一#二]]、[[開發筆記|**這篇**]]、[文字](./別的.md) 和 [[#段落]]。\n\n| [[表格\\|欄]] |\n| --- |",
     );
     expect(text).toBe("見 開發筆記、a/b › 一 › 二、**這篇**、文字 和 段落。\n\n| 欄 |\n| --- |");
@@ -159,7 +206,11 @@ describe("the text", () => {
   });
 
   test("so are embeds of notes and of files that are no image", () => {
-    const { text, embeds, obstacles } = body("![[另一篇#段]]\n![[a/簡報.pdf]] ![說明](檔案.pdf)");
+    const {
+      body: text,
+      embeds,
+      obstacles,
+    } = body("![[另一篇#段]]\n![[a/簡報.pdf]] ![說明](檔案.pdf)");
     expect(text).toBe("另一篇 › 段\na/簡報.pdf 說明");
     expect(embeds).toEqual(["另一篇 › 段", "a/簡報.pdf", "說明"]);
     expect(obstacles).toEqual([]);
@@ -168,7 +219,7 @@ describe("the text", () => {
   test("addresses, images on the web and code stay", () => {
     const note =
       "[a](https://a.example) https://b.example [段](#section) ![圖](https://a.example/x.png)\n`[[a]]`\n\n```\n[[b]] ![[c.png]]\n```\n";
-    expect(body(note)).toMatchObject({ text: note, links: [], embeds: [], obstacles: [] });
+    expect(body(note)).toMatchObject({ body: note, links: [], embeds: [], obstacles: [] });
   });
 
   test("an image of the vault stops it", () => {
@@ -176,15 +227,53 @@ describe("the text", () => {
     expect(obstacles).toEqual([{ _tag: "Images", images: ["圖 1.png", "./assets/b.webp"] }]);
   });
 
+  test("a line `---` after the title opens no properties to hide links in", () => {
+    const { body: sent, links, obstacles } = body("# 標題\n---\n[[貓]] ![[a.png]]\n---\n完");
+    expect(sent).toBe("---\n貓 ![[a.png]]\n---\n完");
+    expect(links).toEqual(["貓"]);
+    expect(obstacles).toEqual([{ _tag: "Images", images: ["a.png"] }]);
+  });
+
+  test("what is in the title is told of, though it is not in the text", () => {
+    const { links, obstacles } = body("# [[貓]] ![[a.png]] ![](https://a.example/b.png)\n內文");
+    expect(links).toEqual(["貓"]);
+    expect(obstacles).toEqual([
+      { _tag: "TitleImages", images: ["a.png", "https://a.example/b.png"] },
+    ]);
+  });
+
+  test("files named in ways Kushi does not turn into anything stop it, outside code", () => {
+    const note = `<p><img alt="a"
+  src='附件/a.png'></p> <IMG src=b.png> <img src="https://a.example/c.png"> \`<img src="d.png">\`
+![圖][ref] 和 [文字][Other]，[沒用到] 註[^1]
+
+[ref]: ./e.png "說明"
+[other]: <f g.md>
+[web]: https://a.example [web]
+[unused]: h.md
+[^1]: 註腳 [^1]
+
+\`\`\`
+<img src="i.png">
+[ref]: j.png
+\`\`\`
+`;
+    expect(body(note).obstacles).toEqual([
+      { _tag: "Unconverted", files: ["附件/a.png", "b.png", "./e.png", "f g.md"] },
+    ]);
+  });
+
   test("a task's own ID is left out", () => {
-    expect(body("- [ ] 買票 ^t-0123456789ab").text).toBe("- [ ] 買票");
+    expect(body("- [ ] 買票 ^t-0123456789ab").body).toBe("- [ ] 買票");
   });
 
   test("keeps its line ends and drops a BOM", () => {
     expect(
-      publish("\uFEFF# 標題\r\n\r\n內文\r\n", withOnly(property("a", { from: "auto", value: "1" })))
-        .text,
-    ).toBe("---\r\na: 1\r\n---\r\n\r\n內文\r\n");
+      publish(
+        "\uFEFF# 標題\r\n\r\n內文\r\n",
+        withOnly(property("a", { from: "auto", value: "{title}" })),
+      ).text,
+    ).toBe("---\r\na: 標題\r\n---\r\n\r\n內文\r\n");
   });
 });
 
@@ -196,6 +285,20 @@ test("cannot be sent without a right name, before it is set up, or twice", () =>
   expect(publish("---\npublished_to: posts/a.md\n---\n內文").obstacles).toEqual([
     { _tag: "AlreadyPublished" },
   ]);
+});
+
+test.each([
+  ["published_to: >-\n  posts/a.md", { _tag: "Unreadable", property: "published_to" }],
+  ["published: {a: 1}", { _tag: "Unreadable", property: "published" }],
+  ["published: false", { _tag: "OwnPublished" }],
+  ["published: 2025-01-02 # Jekyll", { _tag: "OwnPublished" }],
+])("a note with `%s` is not taken for one never published", (own, obstacle) => {
+  expect(publish(`---\n${own}\n---\n內文`).obstacles).toEqual([obstacle]);
+});
+test("an address or nothing in `published` alone is Kushi's to write", () => {
+  for (const own of ["published: https://blog.example/a", "published:"]) {
+    expect(publish(`---\n${own}\n---\n內文`).obstacles).toEqual([]);
+  }
 });
 
 test("the hash tells what is sent, and where, from anything else", () => {

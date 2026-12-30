@@ -1,6 +1,6 @@
 // Publishing (發布) a note: the publish screen, what comes of it, and a note
 // that is published. What is set for it: publishing-settings.test.tsx.
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { settingsPath } from "@kushi/core/core/settings/index.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
@@ -21,9 +21,10 @@ import {
   textOn,
   ADDRESS,
 } from "./publishing/testing.ts";
-import { renderApp, showOnComputer, showOnPhone, unmountApps } from "./testing.tsx";
+import { renderApp, runInPalette, showOnComputer, showOnPhone, unmountApps } from "./testing.tsx";
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   unmountApps();
   await showOnComputer();
   await forgetDevices();
@@ -42,6 +43,25 @@ const writeElsewhere = async (server: FakeKushiServer, text: string, path = PATH
 const nameBox = () => publishScreen().getByLabelText("英文名稱");
 const publishButton = () => publishScreen().getByRole("button", { name: "發布", exact: true });
 const preview = () => publishScreen().getByRole("region", { name: "會公開的內容" });
+const syncShown = () => document.querySelector<HTMLElement>(".app-shell")?.dataset["sync"];
+/** The properties shown to become public, each as `name: value`. */
+const propertiesSeen = () =>
+  Array.from(
+    document.querySelectorAll(".article-properties > div"),
+    (row) =>
+      `${row.querySelector("dt")?.textContent}: ${Array.from(row.querySelectorAll("dd"), ({ textContent }) => textContent).join(", ")}`,
+  );
+/** The article's text as it can be read: what is folded away is not in it. */
+const articleSeen = () => document.querySelector<HTMLElement>(".article-text")?.innerText.trim();
+/** Has the clipboard take what is written to it, or refuse; gives what it took. */
+const fakeClipboard = ({ refuses }: { readonly refuses: boolean }) => {
+  const written: string[] = [];
+  vi.spyOn(navigator.clipboard, "writeText").mockImplementation(async (text) => {
+    if (refuses) return Promise.reject(new DOMException("refused", "NotAllowedError"));
+    written.push(text);
+  });
+  return written;
+};
 const notice = () => page.getByRole("status", { name: "通知" });
 const publishedButton = () => page.getByRole("button", { name: "已發布" });
 const menuButton = () => page.getByRole("button", { name: "這篇筆記的選單" });
@@ -73,13 +93,15 @@ describe("on a computer", () => {
     await publishScreen().getByLabelText("title").fill("貓的事");
     await says(publishScreen(), "有 1 個屬性不會公開：tags");
     await says(publishScreen(), "有 1 個筆記連結在網站上打不開，會變成一般文字：小黑");
-    const seen = document.querySelector(".publish-preview pre")?.textContent;
-    expect(seen).toBe(
-      "---\ntitle: 貓的事\ndate: 2026-12-23\ncategories:\n  - life\n---\n\n牠叫 小黑。\n",
-    );
+    await expect
+      .poll(() => propertiesSeen())
+      .toEqual(["title: 貓的事", "date: 2026-12-23", "categories: life"]);
+    expect(articleSeen()).toBe("牠叫 小黑。");
     await publishButton().click();
     await says(notice(), "已發布「貓」。");
-    expect([...publishing.repo()]).toEqual([[PLACE, seen]]);
+    expect([...publishing.repo()]).toEqual([
+      [PLACE, "---\ntitle: 貓的事\ndate: 2026-12-23\ncategories:\n  - life\n---\n\n牠叫 小黑。\n"],
+    ]);
     expect(await textOn(server, NOTE)).toBe(
       `---\ntags: 私人\ntitle: 貓的事\ndate: 2026-12-23\ncategories:\n  - life\npublished: ${ADDRESS}\npublished_to: ${PLACE}\n---\n# 我的貓\n\n牠叫 [[小黑]]。\n`,
     );
@@ -91,6 +113,29 @@ describe("on a computer", () => {
     await menuButton().click();
     await expect.element(page.getByRole("menuitem", { name: "改名" })).toBeVisible();
     await expect.element(menuItem()).not.toBeInTheDocument();
+  });
+
+  test("shows the article as it reads, with nothing that is sent out of sight", async () => {
+    const { server } = publishingServer({
+      [NOTE]: `# 我的貓
+
+## 牠的名字
+
+- 小黑
+- [照片](https://photos.example/cat)
+
+> [!note]- 折起來的
+> 牠的祕密
+
+<!-- 給自己看的 -->
+`,
+    });
+    await visit(server, OPEN);
+    await fillIn();
+    await expect
+      .poll(() => articleSeen()?.split(/\s*\n\s*/))
+      .toEqual(["牠的名字", "小黑", "照片", "折起來的", "牠的祕密", "<!-- 給自己看的 -->"]);
+    await expect.poll(() => propertiesSeen()[0]).toBe("title: 我的貓");
   });
 
   test("says why a note cannot be sent", async () => {
@@ -106,19 +151,97 @@ describe("on a computer", () => {
     await expect.element(publishButton()).toBeDisabled();
   });
 
-  test("whose answer got lost, a note is not published twice", async () => {
+  test("says what is wrong with a note's own address, and with files it names in ways of its own", async () => {
+    const { server } = publishingServer({
+      [NOTE]: '---\npublished: false\n---\n# 貓 ![[貓.webp]]\n\n<img src="狗.png">\n',
+    });
+    await visit(server, OPEN);
+    await fillIn();
+    await says(publishScreen(), "筆記的屬性「published」已經有別的內容，不是網址");
+    await says(publishScreen(), "標題裡有 1 張圖片，放在那裡無法發布：貓.webp。");
+    await says(publishScreen(), "狗.png。圖片請寫成 ![[…]]，連結請寫成 [[…]]。");
+    await expect.element(publishButton()).toBeDisabled();
+  });
+
+  test("whose answer got lost, a note is not published twice, whatever it says by then", async () => {
     const { server, publishing } = publishingServer({ [NOTE]: TEXT });
     publishing.failNext("lost");
     await visit(server, OPEN);
     await fillIn();
     await publishButton().click();
     await says(notice(), "Kushi 伺服器沒有回答「貓」發布了沒有。");
+    // As it is now, it could not be sent.
+    await writeElsewhere(server, `${TEXT}\n![[貓.webp]]\n`);
     await notice().getByRole("button", { name: "再試一次" }).click();
-    await expect.element(nameBox()).toHaveValue("cat");
-    await publishButton().click();
     await says(notice(), "「貓」上一次就發布成功了");
     await expect.element(publishedButton()).toBeVisible();
     expect([...publishing.repo().keys()]).toEqual([PLACE]);
+  });
+
+  test("published by another device at this moment, says so and not that nothing changed", async () => {
+    const { server, publishing } = publishingServer({ [NOTE]: TEXT });
+    publishing.failNext("underWay");
+    await visit(server, OPEN);
+    await fillIn();
+    await publishButton().click();
+    await says(notice(), "「貓」正在發布，一分鐘後再看看。");
+    expect(notice().element().textContent).not.toContain("沒有變");
+  });
+
+  test("is not held up by a change of another note that the server does not take", async () => {
+    const { server, publishing } = publishingServer(
+      { [NOTE]: TEXT, "長.md": "很長的\n" },
+      { limits: { note: 500, attachment: 10_000, unhashedUpload: 10_000 } },
+    );
+    const { router, clock } = await visit(server, "/n/長.md");
+    await userEvent.click(page.getByRole("textbox").getByText("很長的"));
+    server.setOffline(true);
+    await userEvent.keyboard("{End}");
+    await userEvent.keyboard("長".repeat(200));
+    clock.advance(2000);
+    await expect.poll(syncShown).toBe("Offline");
+    server.setOffline(false);
+    window.dispatchEvent(new Event("online"));
+    // Too large, it waits here for as long as it is.
+    await expect.poll(syncShown).toBe("Syncing");
+    await router.navigate({ to: "/n/$", params: { _splat: NOTE } });
+    // The mouse moves: the writing is over, and the buttons are back.
+    document.dispatchEvent(new MouseEvent("mousemove"));
+    await fillIn();
+    await publishButton().click();
+    await says(notice(), "已發布「貓」。");
+    expect([...publishing.repo().keys()]).toEqual([PLACE]);
+  });
+
+  test("left since, a note not published is opened again to try again", async () => {
+    const { server, publishing } = publishingServer({ [NOTE]: TEXT });
+    publishing.failNext("limited");
+    const { router } = await visit(server, OPEN);
+    await fillIn();
+    await publishButton().click();
+    await says(notice(), "GitHub 收到太多要求");
+    await router.navigate({ to: "/settings" });
+    await expect.element(menuButton()).not.toBeInTheDocument();
+    await notice().getByRole("button", { name: "再試一次" }).click();
+    await expect.element(nameBox()).toHaveValue("cat");
+  });
+
+  test.each([
+    [false, "已複製網址。"],
+    [true, `無法複製網址，請從這裡複製：${ADDRESS}`],
+  ])("copies the address and says so, or shows it (refused: %s)", async (refuses, said) => {
+    const written = fakeClipboard({ refuses });
+    const { server } = publishingServer({ [NOTE]: TEXT });
+    await visit(server, OPEN);
+    await fillIn();
+    await publishButton().click();
+    await notice().getByRole("button", { name: "複製網址" }).click();
+    await says(notice(), said);
+    await publishedButton().click();
+    const details = page.getByRole("dialog", { name: "已發布" });
+    await details.getByRole("button", { name: "複製網址" }).click();
+    await says(notice(), said);
+    expect(written).toEqual(refuses ? [] : [ADDRESS, ADDRESS]);
   });
 
   test.each([
@@ -303,5 +426,24 @@ test("on a phone, all of it from the note's menu", async () => {
   const sheet = page.getByRole("dialog", { name: "這篇筆記的選單" });
   await says(sheet, ADDRESS);
   await expect.element(sheet.getByRole("menuitem", { name: "打開文章" })).toBeVisible();
-  await expect.element(sheet.getByRole("menuitem", { name: "複製網址" })).toBeVisible();
+  fakeClipboard({ refuses: false });
+  await sheet.getByRole("menuitem", { name: "複製網址" }).click();
+  await says(notice(), "已複製網址。");
+});
+
+test("back from the vault list on a phone, a notice offers nothing that does nothing", async () => {
+  await showOnPhone();
+  const { server, publishing } = publishingServer({ [NOTE]: TEXT });
+  publishing.failNext("limited");
+  const { router } = await visit(server, OPEN);
+  await fillIn();
+  await publishButton().click();
+  await says(notice(), "GitHub 收到太多要求");
+  await expect.element(notice().getByRole("button", { name: "再試一次" })).toBeVisible();
+  await runInPalette("切換筆記庫…");
+  await expect.element(page.getByRole("button", { name: "筆記庫", exact: true })).toBeVisible();
+  router.history.back();
+  await says(notice(), "GitHub 收到太多要求");
+  await expect.element(notice().getByRole("button", { name: "關閉" })).toBeVisible();
+  await expect.element(notice().getByRole("button", { name: "再試一次" })).not.toBeInTheDocument();
 });

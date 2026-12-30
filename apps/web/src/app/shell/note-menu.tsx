@@ -1,6 +1,6 @@
 import { nameOf, type NotePath, withoutNoteExtension } from "@kushi/core/core/vault/index.ts";
 import type { PublishedAt } from "@kushi/core/editor/core/index.ts";
-import { publishedItems } from "../publishing/published.tsx";
+import { publishedItems, useCopyAddress } from "../publishing/published.tsx";
 import { MenuButton } from "./menu-button.tsx";
 import { MoreIcon } from "../icons.tsx";
 import { useTitlesNow } from "../tasks/main-note-titles.ts";
@@ -22,6 +22,7 @@ export const NoteMenu = (props: {
 }) => {
   // A main note (主筆記) is called as its task.
   const title = useTitlesNow().get(props.note) ?? withoutNoteExtension(nameOf(props.note));
+  const copyAddress = useCopyAddress();
   return (
     <MenuButton
       commands={[
@@ -36,7 +37,7 @@ export const NoteMenu = (props: {
       label={t(sidebarMessages.noteMenu)}
       sheetLabel={t(sidebarMessages.noteMenu)}
       sheetTitle={title}
-      sheetTop={props.published && publishedItems(props.published)}
+      sheetTop={props.published && publishedItems(props.published, copyAddress)}
     >
       <MoreIcon />
     </MenuButton>

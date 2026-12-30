@@ -108,6 +108,7 @@ const PATH_RESOURCES: ReadonlySet<string> = new Set([
   "history",
   "version",
   "append",
+  "publishing",
   "publish",
 ]);
 

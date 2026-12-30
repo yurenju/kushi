@@ -115,8 +115,7 @@ export const gitHubBranch = (token: string, repo: string, branch: string) => {
     const sha = stringIn(said, "sha");
     if (status === 201 && sha !== undefined) return ok(sha);
     if (status === 403 || status === 404) return no("noWriting");
-    // Of a tree: a file is where a folder of the path should be.
-    return no(status === 422 && path === "/git/trees" ? "taken" : "unreachable");
+    return no("unreachable");
   };
 
   /** The commit the branch is at now. */
@@ -150,8 +149,6 @@ export const gitHubBranch = (token: string, repo: string, branch: string) => {
         return { expires };
       }),
 
-    at,
-
     head: (): Asked<Head> =>
       gen(async function* () {
         const commit = yield* await at();
@@ -162,14 +159,30 @@ export const gitHubBranch = (token: string, repo: string, branch: string) => {
 
     writeBlob,
 
-    /** The hash of the blob at `path` in `commit`; undefined when nothing is there, "" for a folder. */
-    blobAt: async (commit: string, path: string): Asked<string | undefined> => {
-      const answered = await ask("GET", `/contents/${inUrl(path)}?ref=${commit}`);
-      if (answered._tag === "Err") return answered;
-      const { status, body } = answered.value;
-      if (status === 404) return ok(undefined);
-      if (status !== 200) return no("unreachable");
-      return ok(Array.isArray(body) ? "" : (stringIn(body, "sha") ?? ""));
+    /**
+     * The hash of the blob at `path` in `head`; undefined when nothing is
+     * there, "" for something else: a folder, or a file on the way to it, which
+     * GitHub does not say what it does with when a tree is made below it.
+     */
+    blobAt: async ({ tree }: Head, path: string): Asked<string | undefined> => {
+      const names = path.split("/");
+      let folder = tree;
+      for (const [index, name] of names.entries()) {
+        const answered = await ask("GET", `/git/trees/${folder}`);
+        if (answered._tag === "Err") return answered;
+        const { status, body } = answered.value;
+        const entries = recordIn(body, "tree");
+        if (status !== 200 || !Array.isArray(entries)) return no("unreachable");
+        const entry: unknown = entries.find((each) => stringIn(each, "path") === name);
+        // Too many files for one answer: the rest is not known.
+        if (entry === undefined && recordIn(body, "truncated") === true) return no("unreachable");
+        if (entry === undefined) return ok(undefined);
+        const [type, sha = ""] = [stringIn(entry, "type"), stringIn(entry, "sha")];
+        if (index === names.length - 1) return ok(type === "blob" ? sha : "");
+        if (type !== "tree") return ok("");
+        folder = sha;
+      }
+      return ok("");
     },
 
     /** Whether `commit` is one of the last that changed `path` on the branch. */

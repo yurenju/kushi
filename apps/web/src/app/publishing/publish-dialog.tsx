@@ -2,11 +2,12 @@ import {
   type ReactNode,
   useEffect,
   useEffectEvent,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import { isArticleName } from "@kushi/core/core/publishing/index.ts";
+import { isArticleName, PUBLISHED } from "@kushi/core/core/publishing/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { type Obstacle, publicationOf, publishedAt } from "@kushi/core/editor/core/index.ts";
@@ -21,6 +22,7 @@ import { DialogOrSheet } from "../shell/dialog-or-sheet.tsx";
 import { LabelledField, SegmentedChoice } from "../shell/form-parts.tsx";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { useSaving } from "../vault/saving-context.ts";
+import { ArticlePreview } from "./article-preview.tsx";
 import { publishingMessages } from "./publishing.messages.ts";
 import "../styles/publishing.css";
 import "../styles/settings.css";
@@ -44,6 +46,16 @@ const obstacleText = (obstacle: Obstacle): string | undefined =>
     Empty: () => undefined,
     Images: ({ images }) =>
       t(publishingMessages.images, { count: images.length, names: namesInRow(images) }),
+    TitleImages: ({ images }) =>
+      t(publishingMessages.titleImages, { count: images.length, names: namesInRow(images) }),
+    Unconverted: ({ files }) =>
+      t(publishingMessages.unconverted, {
+        count: files.length,
+        names: namesInRow(files),
+        image: "![[…]]",
+        link: "[[…]]",
+      }),
+    OwnPublished: () => t(publishingMessages.ownPublished, { property: PUBLISHED }),
     Unreadable: ({ property }) =>
       property === undefined
         ? t(publishingMessages.unreadableProperties)
@@ -60,7 +72,7 @@ const Fact = (props: { readonly name: string; readonly children: ReactNode }) =>
 
 /**
  * The publish screen (發布畫面) for the note open at `path`: what is asked, and
- * all that will be public, word for word, as it is with every key typed. It is
+ * all that will be public, as it is with every key typed. It is
  * open for as long as it is rendered. Only its button publishes, never Enter.
  */
 export const PublishDialog = (props: {
@@ -84,6 +96,7 @@ export const PublishDialog = (props: {
   // Midnight does not change what the person looks at.
   const [day] = useState(props.day);
   const [draft, setDraft] = useState(props.draft ?? NO_DRAFT);
+  const ids = useId();
   const nameBox = useRef<HTMLInputElement>(null);
 
   // Deleted, moved or published elsewhere: there is nothing to publish here any more.
@@ -155,7 +168,7 @@ export const PublishDialog = (props: {
                 <code>{withName(shown.to)}</code>
               </Fact>
             </dl>
-            {it.asked.map(({ name: property, value, options, optional }) =>
+            {it.asked.map(({ name: property, value, options, optional }, index) =>
               options === undefined ? (
                 <LabelledField
                   key={property}
@@ -166,13 +179,15 @@ export const PublishDialog = (props: {
                   onChange={answer(property)}
                 />
               ) : (
-                <SegmentedChoice
-                  key={property}
-                  label={property}
-                  options={options}
-                  chosen={value}
-                  onChoose={answer(property)}
-                />
+                <div key={property} className="labelled-field">
+                  <span id={`${ids}-${index}`}>{property}</span>
+                  <SegmentedChoice
+                    labelledBy={`${ids}-${index}`}
+                    options={options.map((choice) => ({ choice, label: choice }))}
+                    chosen={value}
+                    onChoose={answer(property)}
+                  />
+                </div>
               ),
             )}
             {it.obstacles.map((obstacle) => {
@@ -217,7 +232,16 @@ export const PublishDialog = (props: {
             tabIndex={0}
           >
             <h2>{t(publishingMessages.preview)}</h2>
-            <pre>{withName(shown.text)}</pre>
+            <ArticlePreview
+              path={path}
+              of={{
+                ...it,
+                properties: shown.properties.map((each) => ({
+                  ...each,
+                  values: each.values.map(withName),
+                })),
+              }}
+            />
           </section>
           <div className="publish-foot">
             <p>{t(phone ? publishingMessages.publicBelow : publishingMessages.public)}</p>

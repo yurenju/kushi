@@ -10,8 +10,9 @@ const below = (vault: string, resource: string): string =>
 
 /** Below the server's origin. A server from before publishing answers 404 to each. */
 export const publishingPaths = {
-  /** GET: a `PublishingBody`. */
-  state: (vault: string): string => below(vault, "publishing"),
+  /** GET: a `PublishingBody`, which with `note` says how that one stands too. */
+  state: (vault: string, note?: NotePath): string =>
+    below(vault, "publishing") + (note === undefined ? "" : `?path=${encodeURIComponent(note)}`),
   /** PUT a `TokenBody`: a `PublishingBody`. DELETE: nothing. */
   token: (vault: string): string => below(vault, "github-token"),
   /** POST a `PublishBody`: a `PublishedBody`. */
@@ -26,7 +27,11 @@ export type StoredToken = {
   readonly expires?: string;
 };
 
-export type PublishingBody = { readonly token: StoredToken | null };
+export type PublishingBody = {
+  readonly token: StoredToken | null;
+  /** Whether a try to publish the note asked about may have worked, with nobody told. */
+  readonly unfinished?: boolean;
+};
 
 export type TokenBody = {
   readonly repo: string;
@@ -34,7 +39,11 @@ export type TokenBody = {
   readonly token: string;
 };
 
-/** A note to publish as the person saw it: `hash` is that of its `Publication`. */
+/**
+ * A note to publish as the person saw it: `hash` is that of its
+ * `Publication`. An earlier try that worked is completed first, whatever is
+ * sent; with no `hash`, nothing but that is done.
+ */
 export type PublishBody = {
   readonly day: Day;
   readonly name: string;
@@ -58,12 +67,13 @@ export type PublishedBody = {
  * - of the repo: `noRepo`, or none the token may see; `noBranch`;
  *   `protected`, the branch takes no commits like this; `busy`, others kept
  *   adding to it; `taken`, something is where the article goes.
- * - of the note: `outdated`, it or the settings are not as shown; it is
+ * - of the note: another request publishes it now (`underWay`); `outdated`, it or the settings are not as shown; it is
  *   `published` already; or it cannot be sent as it is (`obstacles`).
  * - of GitHub: `limited`, too much was asked of it; `unreachable`; or
- *   `unsure`, it did not say whether it took the commit.
+ *   `unsure`, it did not say whether it took the commit, and may yet take it.
  */
 export const PUBLISHING_PROBLEMS = [
+  "underWay",
   "noToken",
   "anotherRepo",
   "tokenRefused",
@@ -86,16 +96,20 @@ export type PublishingProblem = (typeof PUBLISHING_PROBLEMS)[number];
 export type PublishingRefusal = {
   readonly error: "not_published";
   readonly problem: PublishingProblem;
+  /** Whether an earlier try may have worked all the same: then the site is not known to be as it was. */
+  readonly unfinished?: boolean;
 };
 
 export const parsePublishingBody = (raw: unknown): PublishingBody | undefined => {
   if (!isRecord(raw)) return undefined;
   const { token } = raw;
-  if (token === null) return { token };
+  const unfinished = raw["unfinished"] === true;
+  if (token === null) return { token, unfinished };
   if (!isRecord(token) || typeof token["repo"] !== "string") return undefined;
   const { repo, expires } = token;
   return {
     token: { repo, ...(typeof expires === "string" ? { expires } : {}) },
+    unfinished,
   };
 };
 
@@ -104,7 +118,10 @@ export const parsePublishedBody = (raw: unknown): PublishedBody | undefined => {
   return { url: raw["url"], earlier: raw["earlier"] === true, written: raw["written"] === true };
 };
 
-export const parsePublishingRefusal = (raw: unknown): PublishingProblem | undefined =>
-  isRecord(raw) && raw["error"] === "not_published"
-    ? PUBLISHING_PROBLEMS.find((problem) => problem === raw["problem"])
-    : undefined;
+export const parsePublishingRefusal = (
+  raw: unknown,
+): { readonly problem: PublishingProblem; readonly unfinished: boolean } | undefined => {
+  if (!isRecord(raw) || raw["error"] !== "not_published") return undefined;
+  const problem = PUBLISHING_PROBLEMS.find((each) => each === raw["problem"]);
+  return problem && { problem, unfinished: raw["unfinished"] === true };
+};

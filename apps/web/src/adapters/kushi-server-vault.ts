@@ -61,6 +61,7 @@ import {
   unreachable,
 } from "@kushi/core/lib/result/index.ts";
 import { decodeUtf8, encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
+import { PUBLISHED_TO } from "@kushi/core/core/publishing/index.ts";
 import { mergeByProperties } from "@kushi/core/editor/core/index.ts";
 import {
   type DiagnosticId,
@@ -1031,8 +1032,8 @@ export const kushiServerAdapter = (
   };
 
   /**
-   * How the note `change` writes is merged: by its properties, where only
-   * those were set on one side, else by its tasks, those of the server
+   * How the note `change` writes is merged: by its properties, where it is
+   * published (發布) and only those were set on one side, else by its tasks, those of the server
    * and those here; undefined when it is not, or what stops the sending. The cache has the text the
    * change was made on as long as nothing newer was read; one written again
    * while it was merged has it itself (`madeFrom`).
@@ -1048,7 +1049,15 @@ export const kushiServerAdapter = (
       change.type === "write" && kept?.version === change.base ? kept.text : change.madeFrom;
     if (base === undefined) return undefined;
     const byProperties: FileMerge = (one, other) => mergeByProperties(one, other, base);
-    if (!mayHaveTaskLines(base + text)) return byProperties;
+    /** `byProperties` for a published note alone: any other clashes as it would without. */
+    const ifPublished = async () => {
+      const read = await asked.read(path);
+      const theirs = read._tag === "Ok" ? decodeUtf8(read.value.content) : read;
+      return theirs._tag === "Ok" && (theirs.value + text).includes(PUBLISHED_TO)
+        ? byProperties
+        : undefined;
+    };
+    if (!mayHaveTaskLines(base + text)) return ifPublished();
     const read = reached(await asked.read(taskStorePath));
     if (read._tag === "Err" && read.error._tag !== "FileNotFound") return stopOn(read.error);
     const there = read._tag === "Ok" ? decodeUtf8(read.value.content) : undefined;
@@ -1056,7 +1065,7 @@ export const kushiServerAdapter = (
     const here = waitingAt(taskStorePath)?.text ?? (await cache.readNote(taskStorePath))?.text;
     const byTasks = noteMergeBy({ theirs: there?.value, ours: here });
     return byTasks === undefined
-      ? byProperties
+      ? ifPublished()
       : (one, other) => byProperties(one, other) ?? byTasks.merge(one, other, base);
   };
 
@@ -2109,6 +2118,7 @@ export const kushiServerAdapter = (
   const remote: RemoteStatus = {
     online: () => online,
     pending: () => pending().length,
+    waits: (path) => pending().some((change) => change.path === path),
     syncing: () => sending !== undefined || refreshing > 0,
     transferring: () => onTheirWay.size > 0,
     lastSynced: () => lastSynced,

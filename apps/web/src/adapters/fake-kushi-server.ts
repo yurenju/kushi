@@ -11,7 +11,7 @@ import {
   type SentEvent,
 } from "@kushi/core/sync/diagnostics/index.ts";
 import { EVENTS_PATH, type EventsBody } from "@kushi/core/sync/events-http.ts";
-import type { Fetch, HttpResponse } from "@kushi/core/sync/http-server-vault.ts";
+import type { HttpResponse } from "@kushi/core/sync/http-server-vault.ts";
 import {
   createMemoryServerVault,
   type MemoryServerSeed,
@@ -22,6 +22,7 @@ import {
   Unauthenticated,
 } from "@kushi/core/sync/index.ts";
 import type { FakePublishing } from "./fake-publishing.ts";
+import type { AbortableFetch } from "./publishing-source.ts";
 import type { OpenServerVault } from "./kushi-server-source.ts";
 
 const response = (status: number, body: unknown): HttpResponse => ({
@@ -154,7 +155,7 @@ export const fakeKushiServer = (options: {
     return response(200, newTokens());
   };
 
-  const fetch: Fetch = async (url, init) => {
+  const fetch: AbortableFetch = async (url, init) => {
     // As the browser's fetch does with no network: the promise rejects.
     if (offline) return Promise.reject(new TypeError("Failed to fetch"));
     if (!url.startsWith(origin)) return panic(`The fake server is at ${origin}, not ${url}`);
@@ -210,6 +211,7 @@ export const fakeKushiServer = (options: {
         vaults.get(publishing[1] ?? "")?.vault ?? panic("no such vault"),
         parseNotePath(searchParams.get("path") ?? "x.md"),
         JSON.parse(typeof init.body === "string" ? init.body : "{}"),
+        init.signal,
       );
       if (typeof done === "string") {
         return response(done === "lost" ? 502 : 422, { error: "not_published", problem: done });

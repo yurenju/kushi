@@ -27,14 +27,14 @@ import { encodeUtf8 } from "../../lib/utf8/index.ts";
 import { headingOn } from "./append.ts";
 import { withoutBom } from "./link-sources.ts";
 import { describeNoteLine } from "./note-context.ts";
-import { type Line, type NoteText, parseNoteText, serializeNoteText } from "./note-text.ts";
+import { type NoteText, parseNoteText, serializeNoteText } from "./note-text.ts";
 import { readingOf } from "./preview.ts";
 import {
-  linesAfterProperties,
   propertiesOf,
   type Property,
   type PropertyChange,
   settingProperty,
+  textStart,
 } from "./properties.ts";
 import { publishedText } from "./published-text.ts";
 import { parseNote } from "./task-lines.ts";
@@ -83,6 +83,12 @@ export type Obstacle =
   | { readonly _tag: "BadName" }
   | { readonly _tag: "Empty"; readonly property: string }
   | { readonly _tag: "Images"; readonly images: readonly string[] }
+  /** In the title, which is sent as a property. */
+  | { readonly _tag: "TitleImages"; readonly images: readonly string[] }
+  /** Files named in ways Kushi does not turn into anything (`publishedText`). */
+  | { readonly _tag: "Unconverted"; readonly files: readonly string[] }
+  /** A `published` of the person's own, which publishing would write over. */
+  | { readonly _tag: "OwnPublished" }
   /** The note's property, or with none named, all at its top, is written in a way Kushi does not read. */
   | { readonly _tag: "Unreadable"; readonly property?: string };
 
@@ -90,8 +96,12 @@ export type Publication = {
   readonly url: string;
   /** Where the file goes in the repo. */
   readonly to: string;
-  /** All that is sent: the file's text. */
+  /** All that is sent: the file's text, which is `properties` and `body`. */
   readonly text: string;
+  readonly properties: readonly { readonly name: string; readonly values: readonly string[] }[];
+  readonly body: string;
+  /** The title, where one of the properties has it. */
+  readonly title: string | undefined;
   readonly asked: readonly Asked[];
   /** The names of the note's properties that are not sent. */
   readonly notSent: readonly string[];
@@ -105,28 +115,23 @@ export type Publication = {
   readonly changes: readonly PropertyChange[];
 };
 
-/** What the note says at its start: the heading of level 1 its text opens with, as it reads, and the lines after it. */
-const withoutTitle = (
-  lines: readonly Line[],
-): { readonly heading: string; readonly rest: readonly Line[] } => {
-  const note: NoteText = { lines: lines.length === 0 ? [{ text: "", ending: "" }] : lines };
-  const description = describeNoteLine(note, 0);
-  const text = note.lines[0]?.text ?? "";
-  if (description.kind !== "heading" || headingOn(text)?.level !== 1) {
-    return { heading: "", rest: lines };
-  }
-  const rest = lines.slice(1);
-  const first = rest.findIndex((line) => line.text.trim() !== "");
-  return {
-    heading: readingOf(text, description, undefined).reading,
-    rest: first === -1 ? [] : rest.slice(first),
-  };
+/** What the heading of level 1 on `line` of `note` says; undefined when that is none. */
+const titleOn = (note: NoteText, line: number): string | undefined => {
+  const text = note.lines[line]?.text;
+  if (text === undefined || headingOn(text)?.level !== 1) return undefined;
+  const description = describeNoteLine(note, line);
+  return description.kind === "heading"
+    ? readingOf(text, description, undefined).reading
+    : undefined;
 };
 
 /** How one property is written, and asked for if it is; `values` undefined when it is left out. */
 type Filled = {
   readonly asked?: Asked;
   readonly values?: readonly YamlValue[];
+  readonly list?: boolean;
+  /** Its value is the note's own, which stays as it is there. */
+  readonly isOwn?: boolean;
   readonly obstacle?: Obstacle;
 };
 
@@ -142,12 +147,15 @@ const fill = (
     return { obstacle: { _tag: "Unreadable", property: name } };
   }
   const values = own?.value?.values ?? [];
-  // Several can only be the note's to say, and are a list whatever the settings say.
-  if (values.length > 1) return { values };
+  // A list in the note is one whatever the settings say.
+  const list = property.list || own?.value?.list === true;
+  // Several can only be the note's to say.
+  if (values.length > 1) return { values, list, isOwn: true };
   const [mine] = values;
   if (property.from === "auto") {
-    if (mine !== undefined) return { values: [mine] };
-    return { values: [autoValue(property.value, variables)] };
+    return mine === undefined
+      ? { values: [autoValue(property.value, variables)], list }
+      : { values: [mine], list, isOwn: true };
   }
   const start = property.from === "typed" ? fillIn(property.value, variables) : property.options[0];
   const value = answer ?? mine?.text ?? start ?? "";
@@ -164,7 +172,9 @@ const fill = (
     return optional ? { asked } : { asked, obstacle: { _tag: "Empty", property: name } };
   }
   // As the note has it, it keeps how it is written there: a date that is one stays one.
-  return { asked, values: [mine?.text === value ? mine : textValue(value)] };
+  return mine?.text === value
+    ? { asked, values: [mine], list, isOwn: true }
+    : { asked, values: [textValue(value)], list };
 };
 
 /** What publishing a note as `of` says comes to. */
@@ -173,22 +183,40 @@ export const publicationOf = (of: PublicationOf): Publication => {
   const note = parseNote(withoutBom(of.text));
   const read = propertiesOf(note);
   const own = (property: string) => read?.find((each) => each.name === property);
-  const { heading, rest } = withoutTitle(linesAfterProperties(note));
-  const title = textIn(own("title")) || heading || nfc(withoutNoteExtension(nameOf(path)));
-  const variables = { date: day, name, title };
   const properties = usableProperties(settings);
+  const start = textStart(note);
+  const heading = titleOn(note, start);
+  // Typed on the publish screen, the title is that everywhere.
+  const asksTitle = properties.find(
+    (property) =>
+      property.from === "typed" &&
+      (property.name === "title" || property.value.trim() === "{title}"),
+  );
+  const typedTitle =
+    asksTitle && (answers.get(asksTitle.name) ?? textIn(own(asksTitle.name))).trim();
+  const title =
+    typedTitle || textIn(own("title")) || heading || nfc(withoutNoteExtension(nameOf(path)));
+  const variables = { date: day, name, title };
   const filled = properties.map((property) => ({
     property,
     ...fill(property, own(property.name), variables, answers.get(property.name)),
   }));
+  const isTitle = ({ property, values, isOwn }: (typeof filled)[number]): boolean =>
+    values !== undefined &&
+    (property.name === "title" ||
+      property === asksTitle ||
+      (property.from !== "choice" &&
+        property.value.includes("{title}") &&
+        isOwn !== true &&
+        !answers.has(property.name)));
+  const titled = filled.find(({ property }) => property.name === "title" || property === asksTitle);
+  const isTitleSent = filled.some(isTitle);
   const eol = note.lines[0]?.ending === "\r\n" ? "\r\n" : "\n";
-  const written = filled.flatMap(({ property, values }) =>
-    values === undefined
-      ? []
-      : propertyLines(property.name, values, property.list || values.length > 1),
+  const sent = filled.flatMap(({ property, values, list = false }) =>
+    values === undefined ? [] : [{ name: property.name, values, list }],
   );
-  // A task's ID (`Line.taskLink`) is Kushi's own.
-  const body = publishedText({ lines: rest.map(({ text, ending }) => ({ text, ending })) });
+  const written = sent.flatMap((each) => propertyLines(each.name, each.values, each.list));
+  const body = publishedText(note, start, isTitleSent && heading !== undefined);
   const bodyText = serializeNoteText(body.note);
   // Without properties of its own, a line `---` at the top would open some.
   const top =
@@ -199,18 +227,40 @@ export const publicationOf = (of: PublicationOf): Publication => {
   const obstacles: Obstacle[] = [];
   if (!isSetUp(settings)) obstacles.push({ _tag: "NotSetUp" });
   if (textIn(own(PUBLISHED_TO)) !== "") obstacles.push({ _tag: "AlreadyPublished" });
+  else {
+    for (const property of [PUBLISHED_TO, PUBLISHED]) {
+      const there = own(property);
+      if (there !== undefined && there.value === undefined) {
+        obstacles.push({ _tag: "Unreadable", property });
+      }
+    }
+    const values = own(PUBLISHED)?.value?.values ?? [];
+    if (values.some((value) => !isWebAddress(value.text))) obstacles.push({ _tag: "OwnPublished" });
+  }
   if (!isArticleName(name) || (isSetUp(settings) && !isArticlePath(to))) {
     obstacles.push({ _tag: "BadName" });
   }
   if (read === undefined) obstacles.push({ _tag: "Unreadable" });
   for (const { obstacle } of filled) if (obstacle !== undefined) obstacles.push(obstacle);
   if (body.images.length > 0) obstacles.push({ _tag: "Images", images: body.images });
-  const change = (property: string, values: readonly YamlValue[], list: boolean) =>
-    settingProperty(note, property, { values, list }) ?? [];
+  if (body.titleImages.length > 0) {
+    obstacles.push({ _tag: "TitleImages", images: body.titleImages });
+  }
+  if (body.unconverted.length > 0) {
+    obstacles.push({ _tag: "Unconverted", files: body.unconverted });
+  }
+  const change = (property: string, values: readonly YamlValue[], list = false) =>
+    settingProperty(note, property, { values, list });
   return {
     url,
     to,
     text,
+    properties: sent.map((each) => ({
+      name: each.name,
+      values: each.values.map((value) => value.text),
+    })),
+    body: bodyText,
+    title: isTitleSent ? (titled?.values?.[0]?.text ?? title) : undefined,
     asked: filled.flatMap(({ asked }) => asked ?? []),
     notSent: (read ?? [])
       .map((property) => property.name)
@@ -223,13 +273,11 @@ export const publicationOf = (of: PublicationOf): Publication => {
       encodeUtf8(JSON.stringify([settings.repo.toLowerCase(), settings.branch, to, url, text])),
     ),
     changes: [
-      ...filled.flatMap(({ property, values }) =>
-        values === undefined
-          ? []
-          : change(property.name, values, property.list || values.length > 1),
+      ...filled.flatMap(({ property, values, list, isOwn }) =>
+        values === undefined || isOwn === true ? [] : [change(property.name, values, list)],
       ),
-      change(PUBLISHED, [textValue(url)], false),
-      change(PUBLISHED_TO, [textValue(to)], false),
-    ].flat(),
+      change(PUBLISHED, [textValue(url)]),
+      change(PUBLISHED_TO, [textValue(to)]),
+    ],
   };
 };

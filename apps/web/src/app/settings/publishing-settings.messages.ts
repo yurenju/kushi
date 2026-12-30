@@ -76,6 +76,10 @@ export const publishingSettingsMessages = defineMessages("publishing-settings", 
     about: "After the reason why a token was not stored",
     en: "The token wasn’t stored.",
   },
+  notDeleted: {
+    about: "After the reason why the token was not deleted from the server",
+    en: "The token wasn’t deleted.",
+  },
   noAnswer: { about: "Reason why a token was not stored", en: "The Kushi server didn’t answer." },
   deleteToken: { about: "Button of that dialog", en: "Delete token" },
 

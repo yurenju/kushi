@@ -1668,6 +1668,7 @@ export const localCopyAdapter = (
     remote: {
       online: () => online,
       pending: () => dirty.size,
+      waits: (path) => dirty.has(path),
       syncing: () => syncing,
       transferring: () =>
         takingIn || renaming !== undefined || (transfer !== undefined && transfer.total > 0),

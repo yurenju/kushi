@@ -5,7 +5,7 @@
 import { isSameRepo } from "@kushi/core/core/publishing/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import type { Publication } from "@kushi/core/editor/core/index.ts";
-import { type AsyncResult, fail, gen, ok } from "@kushi/core/lib/result/index.ts";
+import { type AsyncResult, err, fail, gen, mapError, ok } from "@kushi/core/lib/result/index.ts";
 import type {
   PublishBody,
   PublishedBody,
@@ -13,10 +13,19 @@ import type {
 } from "@kushi/core/sync/publishing-http.ts";
 import type { VaultObject } from "../vault/vault-object.ts";
 import { type GitHubBranch, gitHubBranch, GitHubSaysNo } from "./github.ts";
-import { type Attempt, isTokenFor } from "./store.ts";
+import { type Attempt, isTokenFor, type NewAttempt } from "./store.ts";
 
 /** How often a commit is made anew because others added to the branch meanwhile. */
 const TRIES = 4;
+
+/** Why the note was not published now; `unfinished`, an earlier try may still have done it. */
+export class NotPublished {
+  readonly _tag = "NotPublished";
+  constructor(
+    readonly problem: PublishingProblem,
+    readonly unfinished: boolean,
+  ) {}
+}
 
 const no = (problem: PublishingProblem) => fail(new GitHubSaysNo(problem));
 
@@ -24,11 +33,12 @@ const isPublished = ({ obstacles }: Publication): boolean =>
   obstacles.some(({ _tag }) => _tag === "AlreadyPublished");
 
 type Vault = DurableObjectStub<VaultObject>;
+type Published = AsyncResult<PublishedBody, GitHubSaysNo>;
 
 /** Whether the branch has the commit of `attempt`. */
 const landed = (github: GitHubBranch, attempt: Attempt): AsyncResult<boolean, GitHubSaysNo> =>
   gen(async function* () {
-    const there = yield* await github.blobAt(yield* await github.at(), attempt.to);
+    const there = yield* await github.blobAt(yield* await github.head(), attempt.to);
     // Not there, or not any more: the note is not published.
     if (there === undefined) return false;
     if (attempt.files.some(({ path, blob }) => path === attempt.to && blob === there)) return true;
@@ -38,14 +48,29 @@ const landed = (github: GitHubBranch, attempt: Attempt): AsyncResult<boolean, Gi
 
 /**
  * Publishes the note at `path` of `vault` as `body` says: what the vault has,
- * if that is what the person saw. `actor` is who does.
+ * if that is what the person saw. `actor` is who does. One at a time: another
+ * device's request meanwhile is told so.
  */
-export const publish = (
+export const publish = async (
   vault: Vault,
   path: NotePath,
   body: PublishBody,
   actor: string,
-): AsyncResult<PublishedBody, GitHubSaysNo> =>
+): AsyncResult<PublishedBody, NotPublished> => {
+  const claim = await vault.claimPublishing(path);
+  if (claim === undefined) return err(new NotPublished("underWay", true));
+  const outcome = await publishClaimed(vault, claim, path, body, actor);
+  const unfinished = await vault.releasePublishing(claim, path);
+  return mapError(outcome, ({ problem }) => new NotPublished(problem, unfinished));
+};
+
+const publishClaimed = (
+  vault: Vault,
+  claim: string,
+  path: NotePath,
+  body: PublishBody,
+  actor: string,
+): Published =>
   gen(async function* () {
     const known = await vault.toPublish(path, body);
     if (known === undefined) return yield* no("outdated");
@@ -56,12 +81,12 @@ export const publish = (
     for (const attempt of attempts) {
       if (!isSameRepo(attempt.repo, repo)) continue;
       const there = yield* await landed(gitHubBranch(token.token, repo, attempt.branch), attempt);
-      if (!there) {
-        await vault.forgetPublishing(attempt.commit);
-        continue;
+      if (there) {
+        const written = await vault.finishPublishing(attempt, actor);
+        return { url: attempt.url, earlier: true, written };
       }
-      const written = await vault.finishPublishing(attempt, actor);
-      return { url: attempt.url, earlier: true, written };
+      if (attempt.mayLand) return yield* no("unsure");
+      await vault.forgetPublishing(attempt.commit);
     }
 
     const { to, url, changes, obstacles, hash } = publication;
@@ -70,10 +95,12 @@ export const publish = (
     if (obstacles.length > 0) return yield* no("obstacles");
     const attempt = yield* await commitTo(
       gitHubBranch(token.token, repo, branch),
-      vault,
-      path,
       { repo, branch, to, url, changes },
-      { body, text: publication.text },
+      { text: publication.text, message: `Publish ${body.name}` },
+      {
+        begin: (made) => vault.beginPublishing(claim, path, body, made),
+        forget: (commit) => vault.forgetPublishing(commit),
+      },
     );
     return { url, earlier: false, written: await vault.finishPublishing(attempt, actor) };
   });
@@ -81,29 +108,29 @@ export const publish = (
 /** Has the branch take one more commit, with the article in it; what it was for is given back. */
 const commitTo = (
   github: GitHubBranch,
-  vault: Vault,
-  path: NotePath,
-  about: Omit<Attempt, "commit" | "files">,
-  { body, text }: { readonly body: PublishBody; readonly text: string },
-): AsyncResult<Attempt, GitHubSaysNo> =>
+  about: Omit<NewAttempt, "commit" | "files">,
+  { text, message }: { readonly text: string; readonly message: string },
+  attempts: {
+    /** Right before the branch is to take it: keeps it, or says why it is not to be any more. */
+    readonly begin: (attempt: NewAttempt) => Promise<PublishingProblem | undefined>;
+    readonly forget: (commit: string) => Promise<void>;
+  },
+): AsyncResult<NewAttempt, GitHubSaysNo> =>
   gen(async function* () {
     let blob: string | undefined;
     for (let tries = 0; tries < TRIES; tries += 1) {
       const head = yield* await github.head();
-      if ((yield* await github.blobAt(head.commit, about.to)) !== undefined) {
-        // It may be this note's, published from another device just now.
-        const now = await vault.toPublish(path, body);
-        return yield* no(now && isPublished(now.publication) ? "published" : "taken");
-      }
+      if ((yield* await github.blobAt(head, about.to)) !== undefined) return yield* no("taken");
       blob ??= yield* await github.writeBlob(text);
       const files = [{ path: about.to, blob }];
-      const commit = yield* await github.commit(head, files, `Publish ${body.name}`);
+      const commit = yield* await github.commit(head, files, message);
       const attempt = { ...about, commit, files };
-      await vault.beginPublishing(path, attempt);
+      const refused = await attempts.begin(attempt);
+      if (refused !== undefined) return yield* no(refused);
       const advanced = await github.advance(head, commit);
       if (advanced._tag === "Ok" && advanced.value === "done") return attempt;
       const isUnsure = advanced._tag === "Err" && advanced.error.problem === "unsure";
-      if (!isUnsure) await vault.forgetPublishing(commit);
+      if (!isUnsure) await attempts.forget(commit);
       yield* advanced;
     }
     return yield* no("busy");

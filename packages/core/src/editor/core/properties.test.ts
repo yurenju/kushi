@@ -57,11 +57,29 @@ test("a note without them has none, and one with something else there is not rea
   expect(read("---\na: 1\na: 2\n---\n")).toBeUndefined();
 });
 
+test.each([
+  ["[Murphy's law, b]", ["Murphy's law", "b"]],
+  ['[\'a, b\', "c\\"]", d # e]', undefined],
+  ['[\'a, b\', "c\\"]", d,] # e [f]', ["a, b", 'c"]', "d"]],
+  ["[]", []],
+  ["[a, , b]", undefined],
+  ["['a' b]", undefined],
+  ["[a #b, c]", undefined],
+  ["[a: b]", undefined],
+  ["[[a], b]", undefined],
+  ["[a, b", undefined],
+  ["[a] b", undefined],
+])("reads the list %s whole, or not at all", (yaml, values) => {
+  expect(read(`---\ntags: ${yaml}\n---\n`)).toEqual([["tags", values]]);
+});
+
+test("a list with another in it is not read", () => {
+  expect(read("---\ntags:\n  - a\n    - b\n---\n")).toEqual([["tags", undefined]]);
+});
+
 const one = (text: string): PropertyValue => ({ values: [textValue(text)], list: false });
-const set = (text: string, name: string, value: PropertyValue) => {
-  const change = settingProperty(parseNoteText(withoutBom(text)), name, value);
-  return change === undefined ? text : withProperties(text, [change]);
-};
+const set = (text: string, name: string, value: PropertyValue) =>
+  withProperties(text, [settingProperty(parseNoteText(withoutBom(text)), name, value)]);
 
 describe("setting a property", () => {
   const NOTE = "\uFEFF---\r\ntags:   [a]   # 留著\r\ntitle: 舊的\r\n  \r\n---\r\n\r\n內文  \r\n";
@@ -70,12 +88,6 @@ describe("setting a property", () => {
     expect(set(NOTE, "title", one("新的"))).toBe(NOTE.replace("舊的", "新的"));
     const list = { values: [textValue("a"), textValue("b")], list: true };
     expect(set("---\na: 1\nb: 2\n---\n", "a", list)).toBe("---\na:\n  - a\n  - b\nb: 2\n---\n");
-  });
-
-  test("leaves one that says the same as it is written", () => {
-    expect(
-      set("---\ntags:   [a]  # 留著\n---", "tags", { values: [textValue("a")], list: true }),
-    ).toBe("---\ntags:   [a]  # 留著\n---");
   });
 
   test("adds one after the others, or makes them", () => {
@@ -91,14 +103,14 @@ describe("setting a property", () => {
   test("keeps what was written in it since", () => {
     const change = settingProperty(parseNoteText("---\ntitle: 舊的\n---\n"), "title", one("新的"));
     const since = "---\ntitle: 別人改的\n---\n內文也改了";
-    expect(withProperties(since, change === undefined ? [] : [change])).toBe(since);
+    expect(withProperties(since, [change])).toBe(since);
   });
 });
 
 describe("merging a note one side only set properties of", () => {
   const BASE = "---\ntitle: 標題\n---\n第一段\n第二段";
   const PUBLISHED =
-    "---\ntitle: 標題\ndate: 2026-12-30\npublished: https://blog.example/a\n---\n第一段\n第二段";
+    "---\ntitle: 標題\ndate: 2026-12-30\npublished_to: posts/a.md\n---\n第一段\n第二段";
 
   test("keeps what the other wrote", () => {
     const typed = BASE.replace("第二段", "第二段，還在打");
@@ -108,15 +120,20 @@ describe("merging a note one side only set properties of", () => {
   });
 
   test("also where the note had none", () => {
-    const published = "---\npublished: x\n---\n\n內文";
+    const published = "---\npublished_to: x\n---\n\n內文";
     expect(mergeByProperties(published, "內文，還在打", "內文")).toBe(
-      "---\npublished: x\n---\n\n內文，還在打",
+      "---\npublished_to: x\n---\n\n內文，還在打",
     );
   });
 
   test("also what it wrote in another property", () => {
     const typed = BASE.replace("標題", "新標題");
     expect(mergeByProperties(PUBLISHED, typed, BASE)).toBe(PUBLISHED.replace("標題", "新標題"));
+  });
+
+  test("not where neither is published: other notes are merged as they were before", () => {
+    const tagged = BASE.replace("---\n第", "tags: 貓\n---\n第");
+    expect(mergeByProperties(tagged, BASE.replace("第二段", "也改過"), BASE)).toBeUndefined();
   });
 
   test("not when both wrote below them, or in the same one", () => {

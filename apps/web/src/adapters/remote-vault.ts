@@ -95,6 +95,8 @@ export interface RemoteStatus {
   readonly online: () => boolean;
   /** How many changes made here wait to be sent to the server (待送). */
   readonly pending: () => number;
+  /** Whether a change made here to the file at `path` waits to be sent. */
+  readonly waits: (path: NotePath) => boolean;
   /** Whether changes are being sent or the file list brought up to date now. */
   readonly syncing: () => boolean;
   /**

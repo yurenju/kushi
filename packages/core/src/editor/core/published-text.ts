@@ -16,6 +16,10 @@ export type PublishedText = {
   readonly embeds: readonly string[];
   /** The images of the vault in it, as written: they stay as they are. */
   readonly images: readonly string[];
+  /** Any images in the title left out, which would be gone with it. */
+  readonly titleImages: readonly string[];
+  /** Files named in ways Kushi does not turn into anything: in an `<img>`, or apart from where they are used (`[a]: b.png`). */
+  readonly unconverted: readonly string[];
 };
 
 type Cut = { readonly from: number; readonly to: number; readonly text: string };
@@ -55,17 +59,57 @@ const embedText = (text: string, { from, to }: Embed): string => {
 /** A link or embed of a line that becomes the plain text `says`. */
 type Plain = { readonly from: number; readonly says: string; readonly isEmbed: boolean };
 
-/** `note`, whose links to other files are plain text: none in a code block, a code span or the frontmatter. */
-export const publishedText = (note: NoteText): PublishedText => {
+/** The source of an `<img>`, wherever its quotes are. */
+const HTML_IMAGE = /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
+
+/** A link's destination on a line of its own, by a label used elsewhere: no footnote. */
+const DEFINITION = /^[ \t>]*\[(?!\^)([^[\]]+)\]:[ \t]*(?:<([^<>\n]*)>|(\S+))/gm;
+
+const isElsewhere = (address: string): boolean =>
+  SCHEME.test(address) || /^(?:#|\/\/)/.test(address);
+
+/** The files named from line `from` of `note` on, outside code, in ways its links and embeds are not read by. */
+const unconvertedIn = (note: NoteText, from: number): readonly string[] => {
+  const lines = note.lines.slice(from).map((line) => line.text);
+  if (!/<img|\]:/i.test(lines.join("\n"))) return [];
+  const text = lines
+    .map((line, index) => {
+      const { kind, spans } = describeNoteLine(note, from + index);
+      if (kind === "code-block") return "";
+      return spans
+        .filter(({ styles }) => !styles.includes("code"))
+        .map((span) => line.slice(span.from, span.to))
+        .join("");
+    })
+    .join("\n");
+  const isUsed = (label: string) => text.toLowerCase().split(`[${label.toLowerCase()}]`).length > 2;
+  const named = [
+    ...[...text.matchAll(HTML_IMAGE)].map(([, one, two, three]) => one ?? two ?? three ?? ""),
+    ...[...text.matchAll(DEFINITION)].flatMap(([, label = "", one, two]) =>
+      isUsed(label) ? [one ?? two ?? ""] : [],
+    ),
+  ];
+  return [...new Set(named.filter((each) => each !== "" && !isElsewhere(each)))];
+};
+
+/**
+ * `note` from line `start` on, whose links to other files are plain text: none
+ * in a code block or a code span. Without that line where it is the title,
+ * `leftOut`, which another place has.
+ */
+export const publishedText = (note: NoteText, start: number, leftOut: boolean): PublishedText => {
   const images = new Set<string>();
+  const titleImages = new Set<string>();
   const plain: Plain[] = [];
   const replacements = note.lines.flatMap(({ text }, line): Replacement[] => {
-    if (!text.includes("[")) return [];
+    if (line < start || !text.includes("[")) return [];
     const description = describeNoteLine(note, line);
     const found: Plain[] = [];
     const cuts: Cut[] = [];
-    for (const { syntax, target } of embedsOf(description))
-      if (syntax !== "web") images.add(target);
+    for (const { syntax, target } of embedsOf(description)) {
+      if (leftOut && line === start) titleImages.add(target);
+      else if (syntax !== "web") images.add(target);
+    }
     for (const link of linksOf(description)) {
       if (staysLink(link)) continue;
       // `![a](b.pdf)`: a file embedded that is no image, which reads as a link with a `!`.
@@ -90,10 +134,17 @@ export const publishedText = (note: NoteText): PublishedText => {
       plain.flatMap(({ says, isEmbed }) => (isEmbed === embeds && says !== "" ? [says] : [])),
     ),
   ];
+  const lines = withReplacements(note, replacements).lines.slice(start + (leftOut ? 1 : 0));
+  const first = lines.findIndex((line) => line.text.trim() !== "");
   return {
-    note: withReplacements(note, replacements),
+    // A task's ID (`Line.taskLink`) is Kushi's own.
+    note: {
+      lines: first === -1 ? [] : lines.slice(first).map(({ text, ending }) => ({ text, ending })),
+    },
     links: said(false),
     embeds: said(true),
     images: [...images],
+    titleImages: [...titleImages],
+    unconverted: unconvertedIn(note, start),
   };
 };

@@ -64,6 +64,28 @@
       "other": "このノートには保管庫の画像が {count} 件あります。Kushi はまだ画像を公開できません：{names}"
     }
   },
+  "titleImages": {
+    "from": {
+      "one": "The title has an image, which can’t be published there: {names}. Move it below the title.",
+      "other": "The title has {count} images, which can’t be published there: {names}. Move them below the title."
+    },
+    "text": {
+      "other": "タイトルに画像が {count} 件あり、そこでは公開できません：{names}。タイトルの下に移してください。"
+    }
+  },
+  "unconverted": {
+    "from": {
+      "one": "The note names {count} file in a way Kushi can’t publish: {names}. Write an image as {image} and a link as {link}.",
+      "other": "The note names {count} files in a way Kushi can’t publish: {names}. Write an image as {image} and a link as {link}."
+    },
+    "text": {
+      "other": "Kushi が公開できない書き方のファイルが {count} 件あります：{names}。画像は {image}、リンクは {link} と書いてください。"
+    }
+  },
+  "ownPublished": {
+    "from": "The note’s property “{property}” says something else than an address, and Kushi would write over it. Rename it or take it out.",
+    "text": "ノートのプロパティ「{property}」にアドレス以外の値があり、公開すると上書きされます。名前を変えるか、取り除いてください。"
+  },
   "unreadableProperty": {
     "from": "Kushi can’t read the note’s property “{property}”. Write its value on one line, or as a plain list.",
     "text": "ノートのプロパティ「{property}」を読み取れません。値を 1 行で書くか、単純なリストにしてください。"
@@ -143,6 +165,14 @@
     "from": "The note was moved or deleted elsewhere. Nothing was published.",
     "text": "このノートはほかの場所で移動または削除されました。何も公開していません。"
   },
+  "mayBePublished": {
+    "from": "An earlier try may still have published it. Try again to find out.",
+    "text": "前回の操作で公開されている可能性があります。もう一度試すとわかります。"
+  },
+  "beingPublished": {
+    "from": "“{note}” is being published right now. Look again in a minute.",
+    "text": "「{note}」を公開しているところです。1 分後にもう一度確認してください。"
+  },
   "unchanged": {
     "from": "The note and the website haven’t changed.",
     "text": "ノートもサイトも変わっていません。"
@@ -212,8 +242,8 @@
     "text": "Kushi サーバーが GitHub に接続できません。"
   },
   "unsure": {
-    "from": "GitHub didn’t say whether it took “{note}”. Try again: Kushi checks first, and won’t publish it twice.",
-    "text": "GitHub が「{note}」を受け取ったかどうか、応答がありません。もう一度試すと、Kushi が先に確認するので、二重に公開されることはありません。"
+    "from": "GitHub didn’t say whether it took “{note}”. Try again in a minute: Kushi checks first, and won’t publish it twice.",
+    "text": "GitHub が「{note}」を受け取ったかどうか、応答がありません。1 分後にもう一度試してください。Kushi が先に確認するので、二重に公開されることはありません。"
   },
   "noAnswer": {
     "from": "The Kushi server didn’t say whether “{note}” was published. Try again: Kushi checks first, and won’t publish it twice.",
@@ -236,8 +266,12 @@
     "text": "アドレスをコピー"
   },
   "copied": {
-    "from": "Copied",
-    "text": "コピーしました"
+    "from": "Address copied.",
+    "text": "アドレスをコピーしました。"
+  },
+  "notCopied": {
+    "from": "Couldn’t copy the address. Copy it from here: {url}",
+    "text": "アドレスをコピーできませんでした。ここからコピーしてください：{url}"
   },
   "noAddress": {
     "from": "The note doesn’t say its address. The file is {place}.",

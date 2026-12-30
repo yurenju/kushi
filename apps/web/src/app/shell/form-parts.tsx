@@ -46,6 +46,12 @@ export const LabelledField = (props: {
           rows={props.rows}
           // One line, however it is drawn.
           onChange={(event) => props.onChange(event.currentTarget.value.replaceAll("\n", " "))}
+          onKeyDown={(event) => {
+            // An input method's Enter ends a word.
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
+          }}
         />
       )}
       {under !== undefined && (
@@ -63,29 +69,27 @@ export const LabelledField = (props: {
 };
 
 /** What of a few is chosen, joined on one ground: radio buttons underneath, so the arrows choose. */
-export const SegmentedChoice = (props: {
-  readonly label: string;
-  readonly options: readonly string[];
-  readonly chosen: string;
-  readonly onChoose: (option: string) => void;
+export const SegmentedChoice = <Choice extends string>(props: {
+  /** The id of what names it. */
+  readonly labelledBy: string;
+  readonly options: readonly { readonly choice: Choice; readonly label: string }[];
+  readonly chosen: Choice;
+  readonly onChoose: (choice: Choice) => void;
 }) => {
   const name = useId();
   return (
-    <div className="labelled-field">
-      <span id={`${name}-label`}>{props.label}</span>
-      <div className="settings-choices" role="radiogroup" aria-labelledby={`${name}-label`}>
-        {props.options.map((option) => (
-          <label key={option} className="settings-choice">
-            <input
-              type="radio"
-              name={name}
-              checked={option === props.chosen}
-              onChange={() => props.onChoose(option)}
-            />
-            {option}
-          </label>
-        ))}
-      </div>
+    <div className="settings-choices" role="radiogroup" aria-labelledby={props.labelledBy}>
+      {props.options.map(({ choice, label }) => (
+        <label key={choice} className="settings-choice">
+          <input
+            type="radio"
+            name={name}
+            checked={choice === props.chosen}
+            onChange={() => props.onChoose(choice)}
+          />
+          {label}
+        </label>
+      ))}
     </div>
   );
 };

@@ -5,6 +5,7 @@ import { noPublishing, type PublishingSettings } from "@kushi/core/core/publishi
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { decodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
+import type { SizeLimits } from "@kushi/core/sync/index.ts";
 import { expect } from "vitest";
 import { type Locator, page } from "vitest/browser";
 import { type FakeKushiServer, fakeKushiServer } from "../../adapters/fake-kushi-server.ts";
@@ -35,12 +36,15 @@ export const publishingServer = (
   {
     settings = SET_UP,
     token = { repo: REPO },
+    limits,
   }: {
     readonly settings?: PublishingSettings;
     readonly token?: { readonly repo: string } | null;
+    readonly limits?: SizeLimits;
   } = {},
 ): { readonly server: FakeKushiServer; readonly publishing: FakePublishing } => {
   const server = fakeKushiServer({
+    ...(limits === undefined ? {} : { limits }),
     vaults: {
       筆記庫: {
         files: {

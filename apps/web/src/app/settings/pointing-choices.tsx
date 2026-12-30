@@ -1,7 +1,7 @@
-import { useId } from "react";
 import type { Message } from "@kushi/core/lib/i18n/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { choosePointing, type Pointing, usePointing } from "../shell/touch-screen.ts";
+import { SegmentedChoice } from "../shell/form-parts.tsx";
 import { settingsMessages } from "./settings.messages.ts";
 
 const CHOICES: readonly { readonly choice: Pointing; readonly label: Message }[] = [
@@ -14,22 +14,11 @@ const CHOICES: readonly { readonly choice: Pointing; readonly label: Message }[]
 export const PointingChoices = (props: {
   /** The id of what names the setting. */
   readonly labelledBy: string;
-}) => {
-  const name = useId();
-  const chosen = usePointing();
-  return (
-    <div className="settings-choices" role="radiogroup" aria-labelledby={props.labelledBy}>
-      {CHOICES.map(({ choice, label }) => (
-        <label key={choice} className="settings-choice">
-          <input
-            type="radio"
-            name={name}
-            checked={choice === chosen}
-            onChange={() => choosePointing(choice)}
-          />
-          {t(label)}
-        </label>
-      ))}
-    </div>
-  );
-};
+}) => (
+  <SegmentedChoice
+    labelledBy={props.labelledBy}
+    options={CHOICES.map(({ choice, label }) => ({ choice, label: t(label) }))}
+    chosen={usePointing()}
+    onChoose={choosePointing}
+  />
+);

@@ -34,6 +34,7 @@ export const mayPublish = (credential: Credential): boolean =>
   credential._tag === "Grant" && isAppClient(credential.auth.clientId ?? "");
 
 const STATUS_OF: Record<PublishingProblem, number> = {
+  underWay: 409,
   noToken: 409,
   anotherRepo: 409,
   tokenRefused: 422,
@@ -51,11 +52,12 @@ const STATUS_OF: Record<PublishingProblem, number> = {
   unsure: 503,
 };
 
-const refuse = (request: Request, problem: PublishingProblem): Response => {
+const refuse = (request: Request, problem: PublishingProblem, unfinished = false): Response => {
   logPublishing(request, problem);
   return reply(STATUS_OF[problem], {
     error: "not_published",
     problem,
+    ...(unfinished ? { unfinished } : {}),
   } satisfies PublishingRefusal);
 };
 
@@ -110,8 +112,13 @@ export const publishingResponse = async (
   actor: string,
 ): Promise<Response> => {
   switch (`${request.method} ${route}`) {
-    case "GET publishing":
-      return reply(200, shown(await vault.gitHubToken()));
+    case "GET publishing": {
+      const unfinished = note !== undefined && (await vault.isPublishingUnfinished(note));
+      return reply(200, {
+        ...shown(await vault.gitHubToken()),
+        ...(unfinished ? { unfinished } : {}),
+      } satisfies PublishingBody);
+    }
     case "PUT github-token": {
       const body = tokenBody(await bodyOf(request));
       if (body === undefined) return badRequest("A token needs `repo`, `branch` and `token`.");
@@ -133,7 +140,9 @@ export const publishingResponse = async (
       // The one who asked may be gone before GitHub is done.
       waitUntil(published);
       const outcome = await published;
-      if (outcome._tag === "Err") return refuse(request, outcome.error.problem);
+      if (outcome._tag === "Err") {
+        return refuse(request, outcome.error.problem, outcome.error.unfinished);
+      }
       logPublishing(request, "ok");
       return reply(200, outcome.value);
     }

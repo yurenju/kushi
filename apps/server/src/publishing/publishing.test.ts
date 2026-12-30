@@ -109,6 +109,26 @@ const problemOf = async (response: Promise<Response>): Promise<unknown> => {
   return answered.json();
 };
 const problem = (why: string) => ({ error: "not_published", problem: why });
+/** Told so while an earlier try may have worked. */
+const unfinished = (why: string) => ({ ...problem(why), unfinished: true });
+
+const deleteNote = async (path = NOTE): Promise<void> => {
+  const { headers } = await call(token, "GET", apiPaths.file(vault, path));
+  await call(token, "DELETE", apiPaths.file(vault, path), undefined, {
+    "If-Match": headers.get("Kushi-Version") ?? "",
+  });
+};
+const restoreNote = async (): Promise<void> => {
+  const stub = env.VAULT.get(env.VAULT.idFromName(vault));
+  const [last] = await stub.trash();
+  expect(await stub.restoreTrashed(last?.id ?? "")).toMatchObject({ _tag: "Ok" });
+};
+/** A minute goes by for what is kept of publishing. */
+const aMinuteLater = () =>
+  runInDurableObject(env.VAULT.get(env.VAULT.idFromName(vault)), (_, { storage }) => {
+    storage.sql.exec("UPDATE publishing_attempts SET asked_at = asked_at - 60000");
+    storage.sql.exec("UPDATE publishing_claims SET since = since - 60000");
+  });
 
 beforeAll(async () => {
   owner = await signedInOwner();
@@ -346,14 +366,26 @@ ${TEXT}又寫了一句。
     expect(await read(moved)).toBe(PUBLISHED);
 
     await put(NOTE, TEXT);
-    github.beforeMoving = async () => {
-      const { headers } = await call(token, "GET", apiPaths.file(vault, NOTE));
-      await call(token, "DELETE", apiPaths.file(vault, NOTE), undefined, {
-        "If-Match": headers.get("Kushi-Version") ?? "",
-      });
-    };
+    github.beforeMoving = () => deleteNote();
     expect(await (await publish({ name: "again" })).json()).toMatchObject({ written: false });
     expect((await call(token, "GET", apiPaths.file(vault, NOTE))).status).toBe(404);
+    // Back from the trash, it is known to be the one published.
+    await restoreNote();
+    expect(await (await publish({ name: "again" })).json()).toMatchObject({
+      earlier: true,
+      written: true,
+    });
+    expect(await read()).toContain("published_to: posts/2026/2026-12-30_again/content.md");
+  });
+
+  it("looks at the note again before each time it asks the branch", async () => {
+    await ready();
+    github.beforeMoving = async () => {
+      await github.commitByOther("posts/other.md", "別的文章");
+      await put(NOTE, `${TEXT}還沒看過的。\n`);
+    };
+    expect(await problemOf(publish())).toEqual(problem("outdated"));
+    expect(github.fileAt(TO)).toBeUndefined();
   });
 
   it("does not publish a note twice", async () => {
@@ -365,13 +397,29 @@ ${TEXT}又寫了一句。
     expect(github.messages()).toHaveLength(3);
   });
 
-  it("from two devices at once, does so once", async () => {
+  it.each(["walk", "stroll"])(
+    "from two devices at once, the other as %s, does so once",
+    async (name) => {
+      await ready();
+      let other: unknown;
+      github.beforeMoving = async () => {
+        other = await problemOf(publish({ name }));
+      };
+      expect(await (await publish()).json()).toMatchObject({ earlier: false, written: true });
+      expect(other).toEqual(unfinished("underWay"));
+      expect(github.messages()).toEqual(["Publish walk", "By someone else", "Start"]);
+      expect(await read()).toBe(PUBLISHED);
+      expect(await problemOf(publish({ name }))).toEqual(problem("published"));
+    },
+  );
+
+  it("does not wait for good for a request that died", async () => {
     await ready();
-    const both = await Promise.all([publish(), publish()]);
-    const published = both.filter((response) => response.ok);
-    expect(published.length).toBeGreaterThanOrEqual(1);
-    expect(github.messages().filter((message) => message === "Publish walk")).toHaveLength(1);
-    expect(await read()).toBe(PUBLISHED);
+    const stub = env.VAULT.get(env.VAULT.idFromName(vault));
+    await stub.claimPublishing(notePath(NOTE));
+    expect(await problemOf(publish())).toEqual(unfinished("underWay"));
+    await aMinuteLater();
+    expect((await publish()).status).toBe(200);
   });
 });
 
@@ -381,7 +429,7 @@ describe("a try whose end nobody heard", () => {
     await ready();
     github.troubles.set("PATCH /git/refs", "lost");
     github.beforeMoving = async () => github.troubles.set("GET /git/ref", "unreachable");
-    expect(await problemOf(publish(shown))).toEqual(problem("unsure"));
+    expect(await problemOf(publish(shown))).toEqual(unfinished("unsure"));
     github.troubles.clear();
     expect(github.messages()).toHaveLength(3);
     expect(await read()).toBe(TEXT);
@@ -423,19 +471,52 @@ describe("a try whose end nobody heard", () => {
     await lose();
     await put("別的.md", TEXT);
     expect(await problemOf(publish({}, "別的.md"))).toEqual(problem("taken"));
-    const { headers } = await call(token, "GET", apiPaths.file(vault, NOTE));
-    await call(token, "DELETE", apiPaths.file(vault, NOTE), undefined, {
-      "If-Match": headers.get("Kushi-Version") ?? "",
-    });
+    await deleteNote();
     await put(NOTE, TEXT);
     expect(await problemOf(publish())).toEqual(problem("taken"));
+    // The note itself, once it is back.
+    await deleteNote();
+    const stub = env.VAULT.get(env.VAULT.idFromName(vault));
+    const first = (await stub.trash()).at(-1);
+    await stub.restoreTrashed(first?.id ?? "");
+    expect(await (await publish()).json()).toEqual(completed);
   });
 
-  it("that came to nothing leaves the next one free", async () => {
+  it("is told of, and completed whatever the note says by now", async () => {
+    await ready();
+    const asked = async () =>
+      (await call(token, "GET", publishingPaths.state(vault, notePath(NOTE)))).json();
+    expect(await asked()).not.toHaveProperty("unfinished");
+    github.troubles.set("PATCH /git/refs", "lost");
+    github.beforeMoving = async () => github.troubles.set("GET /git/ref", "unreachable");
+    await publish();
+    expect(await problemOf(publish())).toEqual(unfinished("unreachable"));
+    expect(await asked()).toMatchObject({ unfinished: true });
+    github.troubles.clear();
+    await put(NOTE, `${TEXT}![[圖.png]]\n`);
+    const nothing = JSON.stringify({ day: "2026-12-30", name: "", answers: {}, hash: "" });
+    const next = await call(token, "POST", publishingPaths.publish(vault, notePath(NOTE)), nothing);
+    expect(await next.json()).toEqual(completed);
+    expect(await asked()).not.toHaveProperty("unfinished");
+  });
+
+  it("is waited for while the branch may still take it", async () => {
+    await ready();
+    github.troubles.set("PATCH /git/refs", "late");
+    expect(await problemOf(publish())).toEqual(unfinished("unsure"));
+    github.troubles.clear();
+    expect(await problemOf(publish({ name: "stroll" }))).toEqual(unfinished("unsure"));
+    await github.arrive();
+    expect(await (await publish({ name: "stroll" })).json()).toEqual(completed);
+    expect(github.messages()).toHaveLength(3);
+  });
+
+  it("that came to nothing leaves the next one free after a while", async () => {
     await ready();
     github.troubles.set("PATCH /git/refs", "unreachable");
-    expect(await problemOf(publish())).toEqual(problem("unsure"));
+    expect(await problemOf(publish())).toEqual(unfinished("unsure"));
     github.troubles.clear();
+    await aMinuteLater();
     expect(await (await publish({ name: "stroll" })).json()).toMatchObject({ earlier: false });
     expect(github.messages()).toHaveLength(3);
   });

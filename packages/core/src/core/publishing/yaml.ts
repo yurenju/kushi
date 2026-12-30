@@ -27,11 +27,29 @@ export const yamlOf = (text: string): string =>
 
 export const textValue = (text: string): YamlValue => ({ text, yaml: yamlOf(text) });
 
-/** What `"…"` says; undefined for an escape JSON does not have either. */
+/** The letters YAML has after a `\\` in `"…"`, and in the same order what each stands for. */
+const ESCAPES = '"\\/ \tbfnrtv0aeN_LP';
+const ESCAPED = '"\\/ \t\b\f\n\r\t\v\0\u0007\u001b\u0085\u00a0\u2028\u2029';
+
+/** What `"…"` says; undefined when it has an escape there is none of, or a character YAML does not take. */
 const doubleQuoted = (yaml: string): string | undefined => {
-  if (!/^"(?:[^"\\]|\\(?:["\\/bfnrt]|u[\da-f]{4}))*"$/i.test(yaml)) return undefined;
-  const parsed: unknown = JSON.parse(yaml.replaceAll("\t", "\\t"));
-  return typeof parsed === "string" ? parsed : undefined;
+  let isRead = !/[^\P{Cc}\t]/u.test(yaml);
+  const text = yaml
+    .slice(1, -1)
+    .replace(
+      /\\(?:x([\dA-Fa-f]{2})|u([\dA-Fa-f]{4})|U([\dA-Fa-f]{8})|(.))/gsu,
+      (_, two?: string, four?: string, eight?: string, letter?: string) => {
+        const code = Number.parseInt(two ?? four ?? eight ?? "", 16);
+        const char = Number.isNaN(code)
+          ? ESCAPED[ESCAPES.indexOf(letter ?? "")]
+          : code <= 0x10ffff
+            ? String.fromCodePoint(code)
+            : undefined;
+        isRead &&= char !== undefined;
+        return char ?? "";
+      },
+    );
+  return isRead ? text : undefined;
 };
 
 /**

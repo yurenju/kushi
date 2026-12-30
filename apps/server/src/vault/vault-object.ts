@@ -123,8 +123,13 @@ import {
   type TaskUpdate,
   updateTaskIn,
 } from "./tasks.ts";
-import type { PublishBody } from "@kushi/core/sync/publishing-http.ts";
-import { type Attempt, type GitHubToken, publishingStore } from "../publishing/store.ts";
+import type { PublishBody, PublishingProblem } from "@kushi/core/sync/publishing-http.ts";
+import {
+  type Attempt,
+  type GitHubToken,
+  type NewAttempt,
+  publishingStore,
+} from "../publishing/store.ts";
 import { sha256Hex } from "../sha256.ts";
 
 /**
@@ -629,6 +634,7 @@ export class VaultObject extends DurableObject {
     this.forgetOldChanges();
     const since = keptSince(Date.now());
     this.sql.exec("DELETE FROM trash WHERE deleted_at < ?", since);
+    this.publishing.purge();
     this.sql.exec(
       `DELETE FROM history WHERE ${PASSES} AND saved_at < ?
        AND seq NOT IN (SELECT MAX(seq) FROM history GROUP BY path)`,
@@ -773,6 +779,7 @@ export class VaultObject extends DurableObject {
       ["links", "source"],
       ["history", "path"],
       ["publishing_attempts", "note"],
+      ["publishing_claims", "note"],
     ] as const) {
       this.sql.exec(
         `UPDATE ${table} SET ${column} = ? || substr(${column}, length(?) + 1)
@@ -969,6 +976,7 @@ export class VaultObject extends DurableObject {
       if (place._tag === "Err") return refused(place.error.error, { path });
       this.addFolders(place.value, device);
       this.sql.exec("DELETE FROM trash WHERE seq = ?", trashed.seq);
+      this.publishing.restored(trashed.seq, path);
       const written = this.storeFile(path, trashed.hash, trashed.text, device, true);
       this.log({ type: "create", entry: { kind: "file", path, ...written } }, device);
       return done({ path, ...written });
@@ -1279,12 +1287,42 @@ export class VaultObject extends DurableObject {
     };
   }
 
-  /** Before the branch takes the commit of `attempt`: keeps it, to find out later should its end not be known. */
-  beginPublishing(path: NotePath, attempt: Attempt): void {
-    this.publishing.begin(path, attempt);
+  /** Has the note at `path` published by one request alone, which has what this gives; undefined while another is. */
+  claimPublishing(path: NotePath): string | undefined {
+    return this.publishing.claim(path);
   }
 
-  /** The branch did not take `commit`, and will not. */
+  /** The request that has `claim` is done with the note at `path`; whether a try of it may still have published it. */
+  releasePublishing(claim: string, path: NotePath): boolean {
+    return this.publishing.attempts(this.publishing.release(claim) ?? path).length > 0;
+  }
+
+  /** Whether the end of a try to publish the note at `path` is not known. */
+  isPublishingUnfinished(path: NotePath): boolean {
+    return this.publishing.attempts(path).length > 0;
+  }
+
+  /**
+   * Right before the branch is asked to take the commit of `attempt`: keeps
+   * it, to find out later should its end not be known. Or says why it is not
+   * to be asked: the note, or who publishes it, is not as it was.
+   */
+  async beginPublishing(
+    claim: string,
+    path: NotePath,
+    body: PublishBody,
+    attempt: NewAttempt,
+  ): Promise<PublishingProblem | undefined> {
+    const now = await this.toPublish(path, body);
+    if (now?.publication.hash !== body.hash || now.publication.obstacles.length > 0) {
+      return "outdated";
+    }
+    if (!this.publishing.renew(claim)) return "underWay";
+    this.publishing.begin(path, attempt);
+    return undefined;
+  }
+
+  /** The branch did not take `commit`, and will not any more. */
   forgetPublishing(commit: string): void {
     this.publishing.forget(commit);
   }
@@ -1292,15 +1330,16 @@ export class VaultObject extends DurableObject {
   /**
    * The branch has the commit of `attempt`: keeps what was sent, and gives
    * the note its properties, wherever it is by now and whatever was written in
-   * it since. False when it is gone.
+   * it since. False when it is gone: back from the trash, the next try gives
+   * them.
    */
-  finishPublishing(attempt: Attempt, actor: string): boolean {
+  finishPublishing(attempt: NewAttempt, actor: string): boolean {
     return this.ctx.storage.transactionSync(() => {
       const note = this.publishing.noteOf(attempt.commit);
       this.publishing.sent(attempt);
-      this.publishing.forget(attempt.commit);
       const row = note === undefined ? undefined : this.row(note);
       if (typeof row?.text !== "string") return false;
+      this.publishing.forget(attempt.commit);
       const text = withProperties(row.text, attempt.changes);
       // A version of its own, so that the one before stays in the history: what is typed meanwhile was typed in that.
       if (text !== row.text) this.putText(storedPath(row.path), text, [], false, actor, true);
@@ -1403,17 +1442,18 @@ export class VaultObject extends DurableObject {
       if (row?.kind !== "file" || row.hash === null) return refused("not_found");
       if (row.version !== expected) return refused("version_conflict", { current: row.version });
       this.purge();
-      this.sql.exec(
-        "INSERT INTO trash (path, deleted_at, hash, text) VALUES (?, ?, ?, ?)",
-        path,
-        Date.now(),
-        row.hash,
-        row.text,
-      );
+      const { seq } = this.sql
+        .exec<{ seq: number }>(
+          "INSERT INTO trash (path, deleted_at, hash, text) VALUES (?, ?, ?, ?) RETURNING seq",
+          path,
+          Date.now(),
+          row.hash,
+          row.text,
+        )
+        .one();
+      this.publishing.trashed(path, seq);
       this.sql.exec("DELETE FROM files WHERE path = ?", path);
       this.sql.exec("DELETE FROM links WHERE source = ?", path);
-      // Another note may come to be here, which is not the one being published.
-      this.sql.exec("DELETE FROM publishing_attempts WHERE note = ?", path);
       this.log({ type: "delete", path }, actor, "file");
       return done(null);
     });

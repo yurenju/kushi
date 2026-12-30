@@ -6,8 +6,8 @@ import { isRecord } from "@kushi/core/lib/record/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 
-/** What becomes of a request: answered like this instead; never there; or done, its answer lost on the way. */
-export type Trouble = Refusal | "unreachable" | "lost";
+/** What becomes of a request: answered like this instead; never there; done, its answer lost on the way; or that, but done only once `arrive` is called. */
+export type Trouble = Refusal | "unreachable" | "lost" | "late";
 type Refusal = {
   readonly status: number;
   readonly message: string;
@@ -61,6 +61,7 @@ export const fakeGitHub = async () => {
   const troubles = new Map<string, Trouble>();
   let made = 0;
   let beforeMoving: (() => Promise<unknown>) | undefined;
+  const late: (() => Promise<unknown>)[] = [];
   const newSha = () => sha1(`object ${(made += 1)}`);
 
   const commit = async (
@@ -85,6 +86,10 @@ export const fakeGitHub = async () => {
     expires: "2027-12-30 08:00:00 UTC",
     /** What becomes of a request, by its method and the start of its path in the repo: `PATCH /git/refs`. */
     troubles,
+    /** The requests that were `late` get there. */
+    arrive: async (): Promise<void> => {
+      for (const act of late.splice(0)) await act();
+    },
     /** Goes first when the branch is to be moved, once. */
     get beforeMoving() {
       return beforeMoving;
@@ -139,9 +144,9 @@ export const fakeGitHub = async () => {
       const entries = isRecord(body) && Array.isArray(body["tree"]) ? body["tree"] : [];
       for (const entry of entries) {
         const [path, sha] = [textAt(entry, "path"), textAt(entry, "sha")];
-        const isBelowFile = [...files.keys()].some((each) => path.startsWith(`${each}/`));
-        if (isBelowFile || !blobs.has(sha))
-          return trouble({ status: 422, message: "Invalid tree info" });
+        if (!blobs.has(sha)) return trouble({ status: 422, message: "Invalid tree info" });
+        // GitHub's documentation does not say what becomes of a file on the way: at worst it goes.
+        for (const each of files.keys()) if (path.startsWith(`${each}/`)) files.delete(each);
         files.set(path, sha);
       }
       const sha = await newSha();
@@ -171,7 +176,31 @@ export const fakeGitHub = async () => {
     return Response.json({ object: { sha } });
   };
 
-  const read = (path: string, query: URLSearchParams): Response => {
+  /** One level of the tree `sha`: its files, and its folders, each a tree of its own. */
+  const levelOf = async (sha: string): Promise<Response> => {
+    const files = trees.get(sha);
+    if (files === undefined) return trouble(NOT_FOUND);
+    const folders = new Map<string, Map<string, string>>();
+    const tree: { path: string; type: string; sha: string }[] = [];
+    for (const [path, blob] of files) {
+      const [name = "", ...below] = path.split("/");
+      if (below.length === 0) tree.push({ path: name, type: "blob", sha: blob });
+      else {
+        folders.set(
+          name,
+          (folders.get(name) ?? new Map<string, string>()).set(below.join("/"), blob),
+        );
+      }
+    }
+    for (const [name, inside] of folders) {
+      const folder = await newSha();
+      trees.set(folder, inside);
+      tree.push({ path: name, type: "tree", sha: folder });
+    }
+    return Response.json({ sha, tree, truncated: false });
+  };
+
+  const read = async (path: string, query: URLSearchParams): Promise<Response> => {
     const branch = /^\/git\/ref\/heads\/(.+)$/.exec(path)?.[1];
     if (path === "") return Response.json({ full_name: "octo/blog", permissions: { push: true } });
     if (branch !== undefined) {
@@ -180,14 +209,8 @@ export const fakeGitHub = async () => {
     }
     const of = commits.get(/^\/git\/commits\/(\w+)$/.exec(path)?.[1] ?? "");
     if (of !== undefined) return Response.json({ tree: { sha: of.tree } });
-    const at = decodeURIComponent(/^\/contents\/(.+)$/.exec(path)?.[1] ?? "");
-    if (at !== "") {
-      const files = filesAt(query.get("ref") ?? "");
-      const sha = files.get(at);
-      if (sha !== undefined) return Response.json({ type: "file", sha });
-      const isFolder = [...files.keys()].some((each) => each.startsWith(`${at}/`));
-      return isFolder ? Response.json([{ type: "file" }]) : trouble(NOT_FOUND);
-    }
+    const tree = /^\/git\/trees\/(\w+)$/.exec(path)?.[1];
+    if (tree !== undefined) return levelOf(tree);
     if (path === "/commits") {
       const file = query.get("path") ?? "";
       const changed: { sha: string }[] = [];
@@ -211,6 +234,10 @@ export const fakeGitHub = async () => {
     calls.push({ method, path, token });
     const found = [...troubles].find(([at]) => `${method} ${path}`.startsWith(at))?.[1];
     if (found === "unreachable") return Promise.reject(new TypeError("fetch failed"));
+    if (found === "late") {
+      late.push(() => answer(method, url, token, raw));
+      return Promise.reject(new TypeError("no answer"));
+    }
     if (found !== undefined && found !== "lost") return trouble(found);
     if (token !== github.token) return trouble(BAD_CREDENTIALS);
     const isSeen = repo.toLowerCase() === "octo/blog" && (!github.isPrivate || github.mayWrite);
@@ -218,7 +245,7 @@ export const fakeGitHub = async () => {
     const response = !isSeen
       ? trouble(NOT_FOUND)
       : method === "GET"
-        ? read(path, url.searchParams)
+        ? await read(path, url.searchParams)
         : method === "POST"
           ? await make(path, body)
           : await move(decodeURIComponent(path.replace("/git/refs/heads/", "")), body);

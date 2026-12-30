@@ -33,6 +33,13 @@ describe("a note to be read only", () => {
     expect(root.querySelectorAll("[data-folded]")).toHaveLength(1);
   });
 
+  test("asked to, shows what the note folds", () => {
+    const { root, note } = mount();
+    note.show("> [!tip]- 摺起來\n> 內容\n", { unfolded: true });
+    expect(textsOf(root)).toContain("內容");
+    expect(root.querySelectorAll("[data-folded]")).toHaveLength(0);
+  });
+
   test("nothing in it can be pressed, edited or reached with Tab", () => {
     const { root, note } = mount();
     note.show("> [!tip]- 摺起來\n> 內容\n\n```\n程式\n```\n\n- [ ] 事情\n");

@@ -237,8 +237,8 @@ export const VAULT_MIGRATIONS: readonly Migration[] = [
   },
   // Publishing (發布, ADR 0027): the GitHub token, of which there is one at
   // most; the commits made for a note until it is known whether the branch
-  // took them, so that a second try does not publish it twice; and the blob
-  // of each file last sent, by the article's own (`published_to`).
+  // took them, so that a second try does not publish it twice; the notes being
+  // published now, one request having each; and the blob of each file last sent, by the article's own (`published_to`).
   (sql) => {
     sql.exec("CREATE TABLE github_token (token TEXT NOT NULL, repo TEXT NOT NULL, expires TEXT)");
     sql.exec(`
@@ -250,9 +250,13 @@ export const VAULT_MIGRATIONS: readonly Migration[] = [
         published_to TEXT NOT NULL,
         url TEXT NOT NULL,
         files TEXT NOT NULL,
-        changes TEXT NOT NULL
+        changes TEXT NOT NULL,
+        asked_at INTEGER NOT NULL
       )
     `);
+    sql.exec(
+      "CREATE TABLE publishing_claims (id TEXT PRIMARY KEY, note TEXT NOT NULL, since INTEGER NOT NULL)",
+    );
     sql.exec(`
       CREATE TABLE published_files (
         repo TEXT NOT NULL,

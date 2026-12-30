@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { isWebAddress } from "@kushi/core/core/publishing/index.ts";
 import { localDay } from "@kushi/core/core/tasks/index.ts";
 import {
@@ -21,21 +21,22 @@ import { useVaultSettings } from "../settings/vault-settings.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { type Draft, PublishDialog } from "./publish-dialog.tsx";
 import { IN_SETTINGS, type NotPublished, publishNote, REASONS } from "./publish-note.ts";
-import { copyAddress, openArticle } from "./published.tsx";
+import { NOTICE, openArticle, useCopyAddress } from "./published.tsx";
 import { isReady } from "./publishing-state.ts";
 import { publishingMessages } from "./publishing.messages.ts";
 
-const NOTICE = "publishing";
+/** How long a note may take to open. */
+const OPENS_WITHIN_MS = 10_000;
 
 /** The buttons for an article at `url`: 打開文章, 複製網址. */
-const articleActions = (url: string): readonly NoticeAction[] => [
+const articleActions = (url: string, copy: (url: string) => void): readonly NoticeAction[] => [
   {
     label: t(publishingMessages.openArticle),
     run: () => openArticle(url),
   },
   {
     label: t(publishingMessages.copyAddress),
-    run: () => void copyAddress(url),
+    run: () => copy(url),
   },
 ];
 
@@ -67,26 +68,79 @@ export const usePublish = (
   const tell = (text: string, actions?: readonly NoticeAction[]) =>
     notices.show({ key: NOTICE, tone: "info", text, ...(actions && { actions }) });
   const close = { label: t(commonMessages.close), run: () => notices.dismiss(NOTICE) };
+  const copyAddress = useCopyAddress();
+
+  // Back from the vault list, a notice is still there, and the page its buttons were for is not.
+  const isShown = useRef(false);
+  useEffect(() => {
+    isShown.current = true;
+    return () => {
+      isShown.current = false;
+      const there = notices.list().find(({ key }) => key === NOTICE);
+      if (there === undefined || there.tone === "info") return;
+      const label = t(commonMessages.close);
+      notices.show({ ...there, actions: [{ label, run: () => notices.dismiss(NOTICE) }] });
+    };
+  }, [notices]);
+
+  /** The note at `path`, opened when it was left meanwhile; undefined when it does not open. */
+  const opened = (path: NotePath) => {
+    if (openNotes.get(path) === undefined) opening.open({ kind: "file", path });
+    return new Promise<ReturnType<typeof openNotes.get>>((resolve) => {
+      const look = () => {
+        const note = openNotes.get(path);
+        if (note !== undefined) end(note);
+      };
+      const end = (note: ReturnType<typeof openNotes.get>) => {
+        stop();
+        cancel();
+        resolve(note);
+      };
+      const stop = openNotes.subscribe(look);
+      const cancel = clock.after(OPENS_WITHIN_MS, () => end(undefined));
+      look();
+    });
+  };
 
   const start = async (path: NotePath): Promise<void> => {
     if (source === undefined) return;
     notices.dismiss(NOTICE);
-    await Promise.all([
-      settings.read(),
-      source.getSnapshot()?.token === undefined ? source.read() : undefined,
-    ]);
-    const note = openNotes.get(path);
+    const [unfinished] = await Promise.all([source.read(path), settings.read()]);
+    if (unfinished) {
+      // Whatever the note says by now, it is what was sent then that is completed.
+      const nothing = { day: localDay(clock.now()), name: "", answers: {}, hash: "" };
+      const outcome = await run(path, () => source.publish(path, nothing));
+      if (outcome._tag === "Ok") {
+        published(path, outcome.value);
+        return;
+      }
+      if (outcome.error.why !== "outdated") {
+        failed(path, outcome.error);
+        return;
+      }
+      // It came to nothing.
+      notices.dismiss(NOTICE);
+    }
+    const note = await opened(path);
     const shown = source.getSnapshot();
-    if (note === undefined || shown === undefined) return;
+    if (shown === undefined) return;
+    if (note === undefined) {
+      tell(t(publishingMessages.gone));
+      return;
+    }
     if (publishedAt(note.text()) !== undefined) {
       tell(t(publishingMessages.already, { note: nameShown(path) }));
-    } else if (shown.token === undefined) tell(t(publishingMessages.cannotAsk));
+      return;
+    }
+    if (shown.token === undefined) tell(t(publishingMessages.cannotAsk));
     else if (isReady(settings.getSnapshot(), shown)) setShownFor(path);
     else goToPublishingSettings(opening);
   };
 
-  const failed = (path: NotePath, why: NotPublished) => {
+  const failed = (path: NotePath, { why, unfinished }: NotPublished) => {
     const note = nameShown(path);
+    const actions = (...others: readonly NoticeAction[]) =>
+      isShown.current ? [...others, close] : [close];
     if (why === "published") {
       tell(t(publishingMessages.already, { note }));
       return;
@@ -94,19 +148,23 @@ export const usePublish = (
     const again = { label: t(commonMessages.tryAgain), run: () => void start(path) };
     notices.show({
       key: NOTICE,
-      ...(why === "unsure" || why === "noAnswer"
+      ...(why === "unsure" || why === "noAnswer" || why === "underWay"
         ? {
             tone: "warn",
-            text: t(publishingMessages[why], { note }),
-            actions: [again, close],
+            text: t(publishingMessages[why === "underWay" ? "beingPublished" : why], { note }),
+            actions: actions(again),
           }
         : {
             tone: "danger",
             text: sentences(
               t(REASONS[why] ?? publishingMessages.obstacles),
-              t(publishingMessages.unchanged),
+              unfinished
+                ? t(publishingMessages.mayBePublished)
+                : why === "notSaved" || why === "notOnServer"
+                  ? undefined
+                  : t(publishingMessages.unchanged),
             ),
-            actions: [
+            actions: actions(
               ...(IN_SETTINGS.has(why)
                 ? [
                     {
@@ -119,8 +177,7 @@ export const usePublish = (
                   ]
                 : []),
               again,
-              close,
-            ],
+            ),
           }),
     });
   };
@@ -132,13 +189,12 @@ export const usePublish = (
     });
     tell(
       sentences(said, written ? undefined : t(publishingMessages.notWritten)),
-      isWebAddress(url) ? articleActions(url) : undefined,
+      isWebAddress(url) ? articleActions(url, copyAddress) : undefined,
     );
   };
 
-  const send = async (path: NotePath, body: PublishBody, draft: Draft): Promise<void> => {
-    if (remote === undefined || source === undefined) return panic("published with no server");
-    setDrafts((last) => new Map(last).set(path, draft));
+  /** Does `act`, which publishes the note at `path`, with a notice that it goes on. */
+  const run = async <Outcome,>(path: NotePath, act: () => Promise<Outcome>): Promise<Outcome> => {
     setUnderWay((last) => new Set(last).add(path));
     notices.show({
       key: NOTICE,
@@ -146,11 +202,17 @@ export const usePublish = (
       text: t(publishingMessages.publishing, { note: nameShown(path) }),
       stays: true,
     });
-    const outcome = await publishNote(
-      { path, body },
-      { source, remote, autosaves, openNotes, clock },
-    );
+    const outcome = await act();
     setUnderWay((last) => new Set([...last].filter((each) => each !== path)));
+    return outcome;
+  };
+
+  const send = async (path: NotePath, body: PublishBody, draft: Draft): Promise<void> => {
+    if (remote === undefined || source === undefined) return panic("published with no server");
+    setDrafts((last) => new Map(last).set(path, draft));
+    const outcome = await run(path, () =>
+      publishNote({ path, body }, { source, remote, autosaves, openNotes, clock }),
+    );
     match(outcome, {
       Ok: ({ value }) => published(path, value),
       Err: ({ error }) => failed(path, error),

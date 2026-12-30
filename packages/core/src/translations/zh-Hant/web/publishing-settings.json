@@ -123,6 +123,10 @@
     "from": "The token wasn’t stored.",
     "text": "金鑰沒有存進去。"
   },
+  "notDeleted": {
+    "from": "The token wasn’t deleted.",
+    "text": "金鑰沒有刪掉。"
+  },
   "noAnswer": {
     "from": "The Kushi server didn’t answer.",
     "text": "Kushi 伺服器沒有回答。"

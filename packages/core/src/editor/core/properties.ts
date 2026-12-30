@@ -3,7 +3,12 @@
  * needs them: read by name, and some of them set, every other byte of the
  * note staying as it was.
  */
-import { propertyLines, readYaml, type YamlValue } from "../../core/publishing/index.ts";
+import {
+  propertyLines,
+  PUBLISHED_TO,
+  readYaml,
+  type YamlValue,
+} from "../../core/publishing/index.ts";
 import { scanBlocks } from "./blocks.ts";
 import { BOM, withoutBom } from "./link-sources.ts";
 import { type Line, type NoteText, parseNoteText, serializeNoteText } from "./note-text.ts";
@@ -22,25 +27,44 @@ export type Property = {
 
 const KEY = /^((?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#"'[\]{},&*!|>%@`][^#]*?))\s*:(?:\s(.*))?$/;
 
+/** An item of a list in brackets, and the `,` or `]` after it: quotes are quotes only where it starts. */
+const ITEM = /\s*("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s,[\]{}"'][^,[\]{}]*?)\s*([,\]])/y;
+
+/** The values of `[a, "b"]`; undefined for a list Kushi does not read all of. */
+const bracketed = (yaml: string): readonly YamlValue[] | undefined => {
+  if (!yaml.startsWith("[")) return undefined;
+  const values: YamlValue[] = [];
+  let at = 1;
+  for (;;) {
+    // Nothing more, after a `,` too.
+    const end = /^\s*\]\s*(?:\s#.*)?$/.test(yaml.slice(at));
+    if (end) return values;
+    ITEM.lastIndex = at;
+    const [, item = "", after] = ITEM.exec(yaml) ?? [];
+    const value = readYaml(item);
+    // Read only in part, it has a comment in it, which goes on over what is after.
+    if (item === "" || value?.yaml !== item) return undefined;
+    values.push(value);
+    at = after === "]" ? ITEM.lastIndex - 1 : ITEM.lastIndex;
+  }
+};
+
 /** The value written after a property's name, and on the lines under it. */
 const valueOf = (after: string, under: readonly string[]): PropertyValue | undefined => {
   const lines = under.filter((line) => !/^\s*(?:#|$)/.test(line));
   const first = readYaml(after);
   if (lines.length > 0) {
     if (first?.yaml !== "") return undefined;
-    const items = lines.map((line) => /^\s*-(?:\s(.*))?$/.exec(line));
-    const values = items.flatMap((item) => (item === null ? [] : (readYaml(item[1] ?? "") ?? [])));
+    const items = lines.map((line) => /^(\s*)-(?:\s(.*))?$/.exec(line));
+    const values = items.flatMap((item) =>
+      // Further in, it goes on with the item before.
+      item === null || item[1] !== items[0]?.[1] ? [] : (readYaml(item[2] ?? "") ?? []),
+    );
     return values.length === lines.length ? { values, list: true } : undefined;
   }
   if (first !== undefined) return { values: first.yaml === "" ? [] : [first], list: false };
-  const inside = /^\[(.*)\]\s*(?:\s#.*)?$/.exec(after.trim())?.[1];
-  if (inside === undefined) return undefined;
-  const parts = inside.match(/(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^,"'])+/g) ?? [];
-  const values = parts
-    .filter((part) => part.trim() !== "")
-    .flatMap((part) => (/^[^"']*[[\]{}]/.test(part.trim()) ? [] : (readYaml(part) ?? [])));
-  const count = parts.filter((part) => part.trim() !== "").length;
-  return values.length === count ? { values, list: true } : undefined;
+  const values = bracketed(after.trim());
+  return values && { values, list: true };
 };
 
 /** The line that closes the frontmatter of `note`; undefined when it has none. */
@@ -80,11 +104,11 @@ export const propertiesOf = (note: NoteText): readonly Property[] | undefined =>
   return properties;
 };
 
-/** The lines of `note` after its frontmatter, but for the blank ones they start with. */
-export const linesAfterProperties = (note: NoteText): readonly Line[] => {
-  const body = note.lines.slice((closingLine(note) ?? -1) + 1);
-  const first = body.findIndex((line) => line.text.trim() !== "");
-  return first === -1 ? [] : body.slice(first);
+/** The first line of `note` with text in it after its frontmatter; the number of its lines when there is none. */
+export const textStart = (note: NoteText): number => {
+  const from = (closingLine(note) ?? -1) + 1;
+  const first = note.lines.findIndex((line, index) => index >= from && line.text.trim() !== "");
+  return first === -1 ? note.lines.length : first;
 };
 
 /** A property to set, `was` being its lines before that, joined; undefined when there were none. */
@@ -102,22 +126,19 @@ const sourceOf = (note: NoteText, property: Property | undefined): string | unde
     .map((line) => line.text)
     .join("\n");
 
-const isSameValue = (one: PropertyValue, other: PropertyValue): boolean =>
-  one.list === other.list &&
-  one.values.length === other.values.length &&
-  one.values.every(({ yaml }, index) => yaml === other.values[index]?.yaml);
-
-/** What sets the property `name` of `note` to `value`; undefined when it is that already. */
+/** What sets the property `name` of `note` to `value`. */
 export const settingProperty = (
   note: NoteText,
   name: string,
   value: PropertyValue,
-): PropertyChange | undefined => {
-  const there = propertiesOf(note)?.find((property) => property.name === name);
-  if (there?.value !== undefined && isSameValue(there.value, value)) return undefined;
-  const lines = propertyLines(name, value.values, value.list);
-  return { name, was: sourceOf(note, there), lines };
-};
+): PropertyChange => ({
+  name,
+  was: sourceOf(
+    note,
+    propertiesOf(note)?.find((property) => property.name === name),
+  ),
+  lines: propertyLines(name, value.values, value.list),
+});
 
 /**
  * `text`, a note's, with `changes` made to its properties: only those that
@@ -191,10 +212,12 @@ const withChangesOf = (changer: string, other: string, base: string): string | u
 /**
  * Merges a note changed in two places since it was `base`, where one of them
  * only set properties, as publishing (發布) does: undefined when neither
- * did, or both set the same one.
+ * did, both set the same one, or neither has been published, as any other
+ * note is merged as ever.
  */
 export const mergeByProperties = (theirs: string, ours: string, base: string): string | undefined =>
   // Most changes are to what is below: those are told without reading any property.
-  restOf(theirs).endsWith(restOf(base)) || restOf(ours).endsWith(restOf(base))
+  (theirs + ours).includes(PUBLISHED_TO) &&
+  (restOf(theirs).endsWith(restOf(base)) || restOf(ours).endsWith(restOf(base)))
     ? (withChangesOf(theirs, ours, base) ?? withChangesOf(ours, theirs, base))
     : undefined;

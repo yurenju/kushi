@@ -64,6 +64,28 @@
       "other": "這篇筆記有 {count} 張筆記庫裡的圖片，Kushi 還不能發布圖片：{names}"
     }
   },
+  "titleImages": {
+    "from": {
+      "one": "The title has an image, which can’t be published there: {names}. Move it below the title.",
+      "other": "The title has {count} images, which can’t be published there: {names}. Move them below the title."
+    },
+    "text": {
+      "other": "標題裡有 {count} 張圖片，放在那裡無法發布：{names}。把圖片移到標題下面。"
+    }
+  },
+  "unconverted": {
+    "from": {
+      "one": "The note names {count} file in a way Kushi can’t publish: {names}. Write an image as {image} and a link as {link}.",
+      "other": "The note names {count} files in a way Kushi can’t publish: {names}. Write an image as {image} and a link as {link}."
+    },
+    "text": {
+      "other": "筆記裡有 {count} 個檔案的寫法 Kushi 無法發布：{names}。圖片請寫成 {image}，連結請寫成 {link}。"
+    }
+  },
+  "ownPublished": {
+    "from": "The note’s property “{property}” says something else than an address, and Kushi would write over it. Rename it or take it out.",
+    "text": "筆記的屬性「{property}」已經有別的內容，不是網址，發布會把它蓋掉。先改名或拿掉。"
+  },
   "unreadableProperty": {
     "from": "Kushi can’t read the note’s property “{property}”. Write its value on one line, or as a plain list.",
     "text": "Kushi 讀不懂筆記的屬性「{property}」。把它的值寫在同一行，或寫成簡單的清單。"
@@ -143,6 +165,14 @@
     "from": "The note was moved or deleted elsewhere. Nothing was published.",
     "text": "這篇筆記在別的地方被搬走或刪掉了，沒有發布。"
   },
+  "mayBePublished": {
+    "from": "An earlier try may still have published it. Try again to find out.",
+    "text": "上一次可能其實已經發布了，再試一次就會知道。"
+  },
+  "beingPublished": {
+    "from": "“{note}” is being published right now. Look again in a minute.",
+    "text": "「{note}」正在發布，一分鐘後再看看。"
+  },
   "unchanged": {
     "from": "The note and the website haven’t changed.",
     "text": "筆記和網站都沒有變。"
@@ -212,8 +242,8 @@
     "text": "Kushi 伺服器連不到 GitHub。"
   },
   "unsure": {
-    "from": "GitHub didn’t say whether it took “{note}”. Try again: Kushi checks first, and won’t publish it twice.",
-    "text": "GitHub 沒有回答有沒有收下「{note}」。再試一次，Kushi 會先查清楚，不會發布兩次。"
+    "from": "GitHub didn’t say whether it took “{note}”. Try again in a minute: Kushi checks first, and won’t publish it twice.",
+    "text": "GitHub 沒有回答有沒有收下「{note}」。一分鐘後再試一次，Kushi 會先查清楚，不會發布兩次。"
   },
   "noAnswer": {
     "from": "The Kushi server didn’t say whether “{note}” was published. Try again: Kushi checks first, and won’t publish it twice.",
@@ -236,8 +266,12 @@
     "text": "複製網址"
   },
   "copied": {
-    "from": "Copied",
-    "text": "已複製"
+    "from": "Address copied.",
+    "text": "已複製網址。"
+  },
+  "notCopied": {
+    "from": "Couldn’t copy the address. Copy it from here: {url}",
+    "text": "無法複製網址，請從這裡複製：{url}"
   },
   "noAddress": {
     "from": "The note doesn’t say its address. The file is {place}.",

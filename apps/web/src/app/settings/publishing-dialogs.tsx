@@ -16,6 +16,7 @@ import {
   type Variables,
 } from "@kushi/core/core/publishing/index.ts";
 import type { Message } from "@kushi/core/lib/i18n/index.ts";
+import type { AsyncResult } from "@kushi/core/lib/result/index.ts";
 import type { PublishingFailed, PublishingSource } from "../../adapters/publishing-source.ts";
 import { rich, t } from "../../lib/i18n/index.ts";
 import { commonMessages } from "../common.messages.ts";
@@ -31,6 +32,9 @@ import "../styles/publishing.css";
 /** What a dialog here is given: it is open for as long as it is rendered. */
 type Ends = { readonly onEnd: () => void };
 
+/** Does what a button says; the dialog stays open when it says no. */
+type Save = () => boolean | Promise<boolean>;
+
 /** A dialog that is filled in and saved, or left; Enter in a box saves too. */
 const FormDialog = (
   props: Ends & {
@@ -38,48 +42,48 @@ const FormDialog = (
     /** The button that saves; undefined for 「存起來」. */
     readonly action?: string;
     readonly canSave: boolean;
-    /** Saves; the dialog stays open when it says no. */
-    readonly onSave: () => boolean | Promise<boolean>;
+    readonly onSave: Save;
     /** Deleting what it is about, where there is something to delete. */
-    readonly deleting?: { readonly label: string; readonly run: () => void } | undefined;
+    readonly deleting?: { readonly label: string; readonly run: Save } | undefined;
     readonly children: ReactNode;
   },
 ) => (
   <DialogOrSheet title={props.title} className="form-dialog" onClose={props.onEnd}>
-    {(end) => (
-      <form
-        className="form-fields"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!props.canSave) return;
-          void Promise.resolve(props.onSave()).then((saved) => {
-            if (saved) end(props.onEnd);
-          });
-        }}
-      >
-        {props.children}
-        <div className="dialog-actions">
-          {props.deleting !== undefined && (
-            <button
-              type="button"
-              className="button form-delete"
-              onClick={() => {
-                props.deleting?.run();
-                end(props.onEnd);
-              }}
-            >
-              {props.deleting.label}
+    {(end) => {
+      const endAfter = (done: ReturnType<Save>) =>
+        void Promise.resolve(done).then((isDone) => {
+          if (isDone) end(props.onEnd);
+        });
+      const { deleting } = props;
+      return (
+        <form
+          className="form-fields"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (props.canSave) endAfter(props.onSave());
+          }}
+        >
+          {props.children}
+          <div className="dialog-actions">
+            {deleting !== undefined && (
+              <button
+                type="button"
+                className="button form-delete"
+                onClick={() => endAfter(deleting.run())}
+              >
+                {deleting.label}
+              </button>
+            )}
+            <button type="button" className="button" onClick={() => end(props.onEnd)}>
+              {t(commonMessages.cancel)}
             </button>
-          )}
-          <button type="button" className="button" onClick={() => end(props.onEnd)}>
-            {t(commonMessages.cancel)}
-          </button>
-          <button type="submit" className="button button-primary" disabled={!props.canSave}>
-            {props.action ?? t(messages.save)}
-          </button>
-        </div>
-      </form>
-    )}
+            <button type="submit" className="button button-primary" disabled={!props.canSave}>
+              {props.action ?? t(messages.save)}
+            </button>
+          </div>
+        </form>
+      );
+    }}
   </DialogOrSheet>
 );
 
@@ -138,8 +142,18 @@ export const TokenDialog = (
 ) => {
   const { source, repo, branch } = props;
   const [token, setToken] = useState("");
-  const [state, setState] = useState<"typing" | "checking" | PublishingFailed>("typing");
-  const checking = state === "checking";
+  const [checking, setChecking] = useState(false);
+  /** What was not done, in words. */
+  const [problem, setProblem] = useState<string>();
+  const giveUp = useRef(new AbortController());
+  /** Whether the server did `asked`; else it is said why, and that it did not. */
+  const did = async (asked: AsyncResult<void, PublishingFailed>, not: Message) => {
+    const done = await asked;
+    if (done._tag === "Err") {
+      setProblem(sentences(t(REASONS[done.error.why] ?? messages.noAnswer), t(not)));
+    }
+    return done._tag === "Ok";
+  };
   const link = (text: ReactNode) => (
     <a href={newTokenAddress(repo)} target="_blank" rel="noopener noreferrer">
       {text}
@@ -152,17 +166,27 @@ export const TokenDialog = (
       canSave={token !== "" && !checking}
       {...(checking ? { action: t(messages.checking) } : {})}
       onSave={async () => {
-        setState("checking");
-        const stored = await source.setToken({ repo, branch, token });
-        if (stored._tag === "Err") setState(stored.error);
-        return stored._tag === "Ok";
+        setChecking(true);
+        const isStored = await did(
+          source.setToken({ repo, branch, token }, giveUp.current.signal),
+          messages.notStored,
+        );
+        setChecking(false);
+        return isStored;
       }}
       deleting={
         props.isSet
-          ? { label: t(messages.deleteToken), run: () => void source.deleteToken() }
+          ? {
+              label: t(messages.deleteToken),
+              run: () => did(source.deleteToken(), messages.notDeleted),
+            }
           : undefined
       }
-      onEnd={props.onEnd}
+      onEnd={() => {
+        // Closed while it is checked, it is not to be stored.
+        giveUp.current.abort();
+        props.onEnd();
+      }}
     >
       <p className="form-text">{rich(messages.tokenHow, { link })}</p>
       <ul className="form-steps">
@@ -174,14 +198,10 @@ export const TokenDialog = (
         value={token}
         secret
         about={t(messages.tokenChecked)}
-        problem={
-          state === "typing" || state === "checking"
-            ? undefined
-            : sentences(t(REASONS[state] ?? messages.noAnswer), t(messages.notStored))
-        }
+        problem={checking ? undefined : problem}
         onChange={(value) => {
           setToken(value.trim());
-          if (!checking) setState("typing");
+          setProblem(undefined);
         }}
       />
     </FormDialog>
@@ -413,10 +433,12 @@ export const PropertyDialog = (
       deleting={
         now && {
           label: t(messages.deleteProperty),
-          run: () =>
+          run: () => {
             void settings.setPublishing(({ properties }) => ({
               properties: properties.filter((each) => each.name !== now.name),
-            })),
+            }));
+            return true;
+          },
         }
       }
       onEnd={props.onEnd}

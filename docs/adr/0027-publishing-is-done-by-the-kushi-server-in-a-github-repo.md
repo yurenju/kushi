@@ -16,5 +16,5 @@
 - 只有 Kushi app 的授權能發布，整合金鑰和 MCP client 都不行，判斷的方式同行程（[ADR 0026](0026-events-are-read-from-google-and-not-written-into-the-vault.md)）。
 - 要送什麼由伺服器從存著的筆記自己算，和預覽用同一份程式（`packages/core/src/editor/core/publication.ts`）。結果和使用者看過的不同就不送，請他再看一次。
 - 筆記有沒有發布，看它自己的屬性 `published`（網址）和 `published_to`（在 repo 的位置），所以改名、搬移之後還是同一篇文章，刪掉這兩個屬性就當作沒發布過。
-- commit 成功和寫回筆記是兩件事，中間可能斷掉。伺服器在移動分支之前先記下那個 commit，下一次先查它有沒有進去，有就只補寫屬性，不會發布兩次。它同時記下送出去的每個檔案的 git blob hash。
+- commit 成功和寫回筆記是兩件事，中間可能斷掉。伺服器在移動分支之前先記下那個 commit，下一次先查它有沒有進去，有就只補寫屬性，不會發布兩次。同一篇筆記一次只有一個發布，由 Durable Object 登記，每次移動分支前更新，一分鐘後失效，Worker 中斷也不會一直鎖著；還可能成功的嘗試（一分鐘內）不會忘掉。筆記進了垃圾桶，記錄跟著它，還原後認得出來。它同時記下送出去的每個檔案的 git blob hash。
 - 不用 force push。別人剛好也推了 commit 時，在新的 commit 上重做，最多幾次。

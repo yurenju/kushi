@@ -72,6 +72,29 @@ export const publishingMessages = defineMessages("publishing", {
         "This note has {count} images from the vault, and Kushi can’t publish images yet: {names}",
     },
   },
+  titleImages: {
+    about:
+      "Problem on the publish screen: the heading at the top of the note is sent as the title alone, so an image in it would be lost. {names} are the images’ file names or addresses",
+    en: {
+      one: "The title has an image, which can’t be published there: {names}. Move it below the title.",
+      other:
+        "The title has {count} images, which can’t be published there: {names}. Move them below the title.",
+    },
+  },
+  unconverted: {
+    about:
+      "Problem on the publish screen: files of the vault named in HTML or in a reference-style link, which would not work on the website. {names} are the files; {image} and {link} show how to write an image and a link, as ![[…]] and [[…]]",
+    en: {
+      one: "The note names {count} file in a way Kushi can’t publish: {names}. Write an image as {image} and a link as {link}.",
+      other:
+        "The note names {count} files in a way Kushi can’t publish: {names}. Write an image as {image} and a link as {link}.",
+    },
+  },
+  ownPublished: {
+    about:
+      "Problem on the publish screen: the note has a property “published” with something else than an address in it, as “false”. {property} is that name",
+    en: "The note’s property “{property}” says something else than an address, and Kushi would write over it. Rename it or take it out.",
+  },
   unreadableProperty: {
     about:
       "Problem on the publish screen: {property} is the name of a property of the note, written in a form of YAML that Kushi does not read",
@@ -151,6 +174,16 @@ export const publishingMessages = defineMessages("publishing", {
     en: "The note was moved or deleted elsewhere. Nothing was published.",
   },
 
+  mayBePublished: {
+    about:
+      "After the reason why a note was not published now: it isn’t known whether an earlier try worked",
+    en: "An earlier try may still have published it. Try again to find out.",
+  },
+  beingPublished: {
+    about:
+      "Notice: another device publishes the note at this moment, or this one did a moment ago. {note} is the note’s name",
+    en: "“{note}” is being published right now. Look again in a minute.",
+  },
   unchanged: {
     about: "After the reason why a note was not published",
     en: "The note and the website haven’t changed.",
@@ -222,7 +255,7 @@ export const publishingMessages = defineMessages("publishing", {
   },
   unsure: {
     about: "Notice: GitHub did not answer to the last step. {note} is the note’s name",
-    en: "GitHub didn’t say whether it took “{note}”. Try again: Kushi checks first, and won’t publish it twice.",
+    en: "GitHub didn’t say whether it took “{note}”. Try again in a minute: Kushi checks first, and won’t publish it twice.",
   },
   noAnswer: {
     about: "Notice: the Kushi server did not answer. {note} is the note’s name",
@@ -236,7 +269,11 @@ export const publishingMessages = defineMessages("publishing", {
   },
   openArticle: { about: "Button: opens the article on the website", en: "Open the article" },
   copyAddress: { about: "Button: copies the article’s address", en: "Copy address" },
-  copied: { about: "On that button, once it is copied", en: "Copied" },
+  copied: { about: "Notice once the article’s address is copied", en: "Address copied." },
+  notCopied: {
+    about: "Notice: the browser did not let Kushi copy the article’s address, {url}",
+    en: "Couldn’t copy the address. Copy it from here: {url}",
+  },
   noAddress: {
     about:
       "In place of the article’s address, where the note has none that can be opened. {place} is where its file is in the repo",

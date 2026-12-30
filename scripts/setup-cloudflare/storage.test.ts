@@ -7,8 +7,6 @@ import { type StorageIds, withStorage } from "./storage.ts";
 const ids: StorageIds = {
   kvId: "prod-kv-id",
   bucket: "kushi-attachments",
-  previewKvId: "preview-kv-id",
-  previewBucket: "kushi-preview-attachments",
 };
 
 const repoConfig = readFileSync(new URL("../../wrangler.jsonc", import.meta.url), "utf8");
@@ -27,7 +25,7 @@ const written = (source: string, given: StorageIds = ids): Record<string, unknow
 };
 
 describe("withStorage", () => {
-  test("writes the production ids at the top level of the repo's wrangler.jsonc", () => {
+  test("writes the ids into the repo's wrangler.jsonc", () => {
     const config = written(repoConfig);
     expect(config["kv_namespaces"]).toEqual([{ binding: "OAUTH_KV", id: "prod-kv-id" }]);
     expect(config["r2_buckets"]).toEqual([
@@ -35,31 +33,11 @@ describe("withStorage", () => {
     ]);
   });
 
-  test("writes the preview-only ids into the previews block, keeping its Durable Objects", () => {
-    const previews = record(written(repoConfig)["previews"]);
-    expect(previews["kv_namespaces"]).toEqual([{ binding: "OAUTH_KV", id: "preview-kv-id" }]);
-    expect(previews["r2_buckets"]).toEqual([
-      { binding: "ATTACHMENTS", bucket_name: "kushi-preview-attachments" },
-    ]);
-    expect(previews["durable_objects"]).toEqual(
-      record(record(parseJsonc(repoConfig))["previews"])["durable_objects"],
-    );
-  });
-
-  test("drops the TODO the owner was asked to fill in", () => {
-    const result = withStorage(repoConfig, ids);
-    expect(result.ok && result.source).not.toContain("TODO(owner)");
-  });
-
   test("changes nothing else in the file", () => {
     const before = record(parseJsonc(repoConfig));
     const after = written(repoConfig);
-    const rest = ({
-      kv_namespaces: _k,
-      r2_buckets: _r,
-      previews: _p,
-      ...others
-    }: Record<string, unknown>) => others;
+    const rest = ({ kv_namespaces: _k, r2_buckets: _r, ...others }: Record<string, unknown>) =>
+      others;
     expect(rest(after)).toEqual(rest(before));
   });
 
@@ -72,11 +50,8 @@ describe("withStorage", () => {
   test("a later run with new ids replaces the old ones", () => {
     const once = withStorage(repoConfig, ids);
     if (!once.ok) throw new Error(once.problem);
-    const config = written(once.source, { ...ids, kvId: "new-kv", previewKvId: "new-preview-kv" });
+    const config = written(once.source, { ...ids, kvId: "new-kv" });
     expect(config["kv_namespaces"]).toEqual([{ binding: "OAUTH_KV", id: "new-kv" }]);
-    expect(record(config["previews"])["kv_namespaces"]).toEqual([
-      { binding: "OAUTH_KV", id: "new-preview-kv" },
-    ]);
   });
 
   test("refuses a config whose layout it does not know, instead of guessing", () => {
@@ -97,6 +72,5 @@ describe("withStorage", () => {
     expect(result.config["r2_buckets"]).toEqual([
       { binding: "ATTACHMENTS", bucket_name: "their-bucket" },
     ]);
-    expect(result.config["previews"]).toBeUndefined();
   });
 });

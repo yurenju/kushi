@@ -40,7 +40,7 @@ export type NewEvent<Tag extends EventTag = EventTag> = {
 }[Tag];
 
 /** Where the code that records runs. */
-export const ENVIRONMENTS = ["production", "preview", "development"] as const;
+export const ENVIRONMENTS = ["production", "development"] as const;
 
 /** Where events come from: the same for all that one recorder records, or nearly. */
 export type EventOrigin = {

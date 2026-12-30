@@ -24,7 +24,7 @@ const root = document.querySelector("#root") ?? panic("index.html has no #root e
 
 // First, so that an exception anywhere after is recorded (診斷紀錄).
 const diagnostics = createDiagnostics({
-  environment: import.meta.env.PROD ? import.meta.env.VITE_ENVIRONMENT : "development",
+  environment: import.meta.env.PROD ? "production" : "development",
   commit: import.meta.env.VITE_COMMIT,
   fetch: (url, init) => fetch(url, init),
   settings: { read: readSetting, write: writeSetting },

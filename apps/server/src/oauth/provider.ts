@@ -2,7 +2,7 @@
 // server of its API (ADR 0012), with @cloudflare/workers-oauth-provider.
 // Every token is bound to one resource, and the resource is an absolute URL,
 // so the provider is built for the origin a request came to: one Worker
-// serves production and each PR preview under different hostnames.
+// can serve several hostnames.
 import {
   getOAuthApi,
   OAuthProvider,

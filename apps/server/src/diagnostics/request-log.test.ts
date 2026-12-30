@@ -219,13 +219,13 @@ describe("a request to the API", () => {
       await waitOnExecutionContext(ctx);
     };
 
-    await ask({ KUSHI_ENVIRONMENT: "preview", KUSHI_COMMIT: "46e3d02" });
+    await ask({ KUSHI_ENVIRONMENT: "development", KUSHI_COMMIT: "46e3d02" });
     await ask({});
 
-    const [preview, plain] = log.events();
-    expect(preview).toMatchObject({
+    const [stated, plain] = log.events();
+    expect(stated).toMatchObject({
       route: "metadata",
-      environment: "preview",
+      environment: "development",
       commit: "46e3d02",
     });
     expect(plain).toMatchObject({ environment: "production" });

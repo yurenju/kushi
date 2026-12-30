@@ -90,7 +90,7 @@ const newDevice = (server: FakeKushiServer) => {
     const clock = createManualClock(new Date());
     const now = () => clock.now().getTime();
     const diagnostics = createDiagnostics({
-      environment: "preview",
+      environment: "development",
       commit: "0123456789abcdef0123456789abcdef01234567",
       fetch,
       settings,
@@ -179,7 +179,7 @@ describe("an exception nothing caught", () => {
         stack: [{ source: "index-B1x2.js", line: 12, column: 3 }],
         times: 1,
         source: "app",
-        environment: "preview",
+        environment: "development",
         commit: "0123456789abcdef0123456789abcdef01234567",
         device: device.settings.read("kushi-device"),
         vault: "vault-1",
@@ -624,7 +624,11 @@ describe("the diagnostic file (診斷檔) of local mode", () => {
     expect(text.endsWith("\n")).toBe(true);
     const events = eventsIn(text);
     expect(events).toContainEqual(
-      expect.objectContaining({ _tag: "UncaughtException", source: "app", environment: "preview" }),
+      expect.objectContaining({
+        _tag: "UncaughtException",
+        source: "app",
+        environment: "development",
+      }),
     );
     expect(events).toHaveLength((await device.keptHere()).length);
     expect(events.at(-1)).toMatchObject({

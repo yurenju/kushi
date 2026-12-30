@@ -63,9 +63,9 @@ scripts/deploy-kushi.sh google-calendar
 它一步步帶你完成：
 
 1. **登入 Cloudflare**，和部署時一樣。
-2. **選 client 的類型，建立 Google Cloud 專案**，見下面的表。
+2. **選 client 的類型，建立 Google Cloud 專案**，見下面的表。Personal 有[自己的設定頁](https://console.cloud.google.com/auth/overview/personal)，專案和 client 一起建立；一般的設定頁只有 External 和 Internal，設定過的專案也不能改成 Personal。
 3. **啟用 Google Calendar API**。沒有啟用的話，連結時會回到帳號頁並說明。
-4. **建立 client**，類型是 Web application。精靈會顯示要填進 Authorized redirect URIs 的回呼網址 `https://<你的網域>/auth/google/callback`，一個字都不能差。把 client ID 和 secret 貼回精靈，它寫成 Worker 的 secret `GOOGLE_CLIENT_ID` 和 `GOOGLE_CLIENT_SECRET`。secret 不會顯示在畫面上，也不寫進任何檔案。
+4. **建立 client**（Personal 在第 2 步就建好了），類型是 Web application。精靈會顯示要填進 Authorized redirect URIs 的回呼網址 `https://<你的網域>/auth/google/callback`，一個字都不能差。把 client ID 和 secret 貼回精靈，它寫成 Worker 的 secret `GOOGLE_CLIENT_ID` 和 `GOOGLE_CLIENT_SECRET`。secret 不會顯示在畫面上，也不寫進任何檔案。
 
 接著打開伺服器的帳號頁 `/account`，按「連結 Google Calendar」，在 Google 登入並同意，回來之後勾選要顯示的日曆。
 

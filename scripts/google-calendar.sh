@@ -9,7 +9,7 @@ GOOGLE_CALENDAR_STAGES=3
 # the server at ORIGIN, and stores it as secrets of WORKER. Nothing is written
 # to a file, and the secret is neither shown nor passed as an argument.
 google_calendar_stages() {
-  local origin="$1" worker="$2" callback pasted client_id secret secrets
+  local origin="$1" worker="$2" callback pasted client_id secret secrets personal=""
   google_calendar() { node scripts/google-calendar/cli.ts "$@"; }
   callback=$(google_calendar callback-url "$origin") || exit 1
 
@@ -19,25 +19,40 @@ google_calendar_stages() {
   step "External 並發布：任何 Google 帳號都能登入，沒審核時會先出現警告畫面。"
   step "Internal：同一個 Google Workspace 組織的人才能登入。"
   note "不要用 External 的「測試中」：授權 7 天就過期，每週都要重新連結。"
+  note "Personal 有自己的設定頁，不在 External 和 Internal 的選單裡。"
   note "三種的差別見 docs/deploy.md 的「Google Calendar」。Kushi 這邊的步驟都一樣。"
-  open_url "https://console.cloud.google.com/auth/overview"
-  step "用要讀行程的那個 Google 帳號登入，選一個專案或建立新的，照畫面選好類型。"
-  step "畫面順便請你建立 client 的話，類型選 Web application，redirect URI 填這個網址："
-  printf '\n    %s%s%s\n\n' "$BOLD" "$callback" "$RESET"
-  note "這時顯示的 client ID 和 secret 先存進密碼管理器，最後一步要貼上。"
+  if confirm "要讓建立 client 以外的 Google 帳號也能登入嗎（不是 Personal）？"; then
+    open_url "https://console.cloud.google.com/auth/overview"
+    step "選一個專案或建立新的，照畫面選 External 或 Internal。"
+  else
+    # Personal is not among the types on the overview page: it has its own,
+    # which makes the project and the client together.
+    personal=yes
+    open_url "https://console.cloud.google.com/auth/overview/personal"
+    step "用要讀行程的那個 Google 帳號登入，之後只有它能登入。"
+    step "專案用新建的：設定過 External 或 Internal 的專案不能改成 Personal。"
+    step "應用程式類型改成 Web application（網頁應用程式），預設的是電腦版。redirect URI 填這個網址，一個字都不能差："
+    printf '\n    %s%s%s\n\n' "$BOLD" "$callback" "$RESET"
+    step "建立後把 client ID 和 secret 存進密碼管理器，最後一步要貼上。secret 只顯示這一次。"
+  fi
   pause "選好了就按 Enter"
 
   stage "啟用 Google Calendar API"
   open_url "https://console.cloud.google.com/apis/library/calendar-json.googleapis.com"
   step "確認上方選的是剛剛的專案，按 Enable（啟用）。"
+  if [[ -n "$personal" ]]; then note "新建的 Personal 專案叫 personal-mode-app。"; fi
   pause "啟用了就按 Enter"
 
-  stage "建立 client，寫進 Cloudflare"
-  open_url "https://console.cloud.google.com/auth/clients"
-  step "建立 client（Create client），類型選 Web application。剛剛已經建好的話，打開它。"
-  step "在 Authorized redirect URIs 加上這個網址，一個字都不能差："
-  printf '\n    %s%s%s\n\n' "$BOLD" "$callback" "$RESET"
-  step "建立後複製 client ID 和 client secret。secret 只顯示這一次。"
+  stage "把 client 寫進 Cloudflare"
+  if [[ -n "$personal" ]]; then
+    step "貼上剛剛存起來的 client ID 和 secret，不用再建一個。"
+  else
+    open_url "https://console.cloud.google.com/auth/clients"
+    step "建立 client（Create client），類型選 Web application。"
+    step "在 Authorized redirect URIs 加上這個網址，一個字都不能差："
+    printf '\n    %s%s%s\n\n' "$BOLD" "$callback" "$RESET"
+    step "建立後複製 client ID 和 client secret。secret 只顯示這一次。"
+  fi
   while true; do
     read -e -r -p "  貼上 client ID：" pasted || { warn "沒有改變任何東西。"; exit 1; }
     if client_id=$(google_calendar client-id "$pasted"); then break; fi

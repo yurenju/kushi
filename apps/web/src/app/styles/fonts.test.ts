@@ -1,5 +1,6 @@
 import type { Language } from "@kushi/core/lib/i18n/index.ts";
-import { expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
+import { drawnFonts, fontsLoaded, inChromium } from "../../editor/view/testing.ts";
 import { showIn } from "../../lib/i18n/testing.ts";
 import "./tokens.css";
 import "./fonts.css";
@@ -34,7 +35,8 @@ const WEIGHTS = [350, 400, 600, 700];
 test.each(["--font-sans", "--font-serif", "--font-mono"])(
   "every family in %s ships with the app, upright, in each weight the app uses",
   (token) => {
-    const families = familiesOf(token);
+    // An emoji looks the same in every weight.
+    const families = familiesOf(token).filter((family) => family !== "Twemoji");
     expect(families.length).toBeGreaterThan(0);
     for (const family of families) {
       for (const weight of WEIGHTS) {
@@ -106,4 +108,88 @@ test.each([
 
 test("font-mono keeps its own punctuation, so code stays monospaced", () => {
   expect(familiesOf("--font-mono")[0]).toBe("JetBrains Mono Variable");
+});
+
+describe("emoji", () => {
+  let line: HTMLElement | undefined;
+  afterEach(() => line?.remove());
+
+  /** Puts `text` on the page in the font of `token`, and waits for its fonts. */
+  const write = async (text: string, token = "--font-sans"): Promise<HTMLElement> => {
+    line?.remove();
+    line = document.createElement("p");
+    line.style.font = `16px/27px var(${token})`;
+    line.textContent = text;
+    document.body.append(line);
+    await fontsLoaded();
+    return line;
+  };
+
+  /** What draws each of `characters`, those drawn as `expected` left out. */
+  const drawnOtherwise = async (
+    characters: readonly string[],
+    expected: (fonts: readonly string[]) => boolean,
+    token?: string,
+  ) => {
+    const others: Record<string, readonly string[]> = {};
+    for (const character of characters) {
+      await write(character, token);
+      const fonts = await drawnFonts(`//p[text()="${character}"]/text()`);
+      if (!expected(fonts)) others[character] = fonts;
+    }
+    return others;
+  };
+
+  const byTwemoji = (fonts: readonly string[]) => fonts.join() === "Twemoji";
+  const byTextFont = (fonts: readonly string[]) =>
+    fonts.every((font) => font !== "Twemoji" && !font.endsWith("(system)"));
+
+  // None of these has U+FE0F, which asks for the emoji. The Chinese fonts have
+  // some of the symbols, such as ☎, and not others, such as ✈.
+  const EMOJI = "📝 🗂 🛠 💡 ✅ 🫩 ☀ ☁ ☂ ☃ ☎ ☝ ☯ ♥ ♨ ♻ ⚠ ⚽ ✂ ✈ ✉ ❤ 🅰 🆗 🈚".split(" ");
+
+  test.runIf(inChromium).each<[Language, string]>([
+    ["zh-Hant", "--font-sans"],
+    ["zh-Hant", "--font-serif"],
+    ["zh-Hant", "--font-mono"],
+    ["ja", "--font-sans"],
+    ["en", "--font-ui"],
+  ])("in %s, %s draws every emoji with Twemoji", async (language, token) => {
+    await showIn(language);
+    expect(await drawnOtherwise(EMOJI, byTwemoji, token)).toEqual({});
+  });
+
+  test.runIf(inChromium)("a sequence is one emoji of Twemoji", async () => {
+    const sequences = [
+      "⚠️",
+      "☀️",
+      "✔️",
+      "↔️",
+      "1️⃣",
+      "👍🏽",
+      "☝🏽",
+      "🇹🇼",
+      "👩‍👩‍👧",
+      "🏃‍♂️",
+      "🤷🏽‍♀️",
+      "❤️‍🔥",
+      "🏳️‍🌈",
+      "🧑‍⚕️",
+    ];
+    expect(await drawnOtherwise(sequences, byTwemoji)).toEqual({});
+  });
+
+  test.runIf(inChromium).each(["--font-sans", "--font-serif", "--font-mono"])(
+    "%s draws digits and the symbols text uses with a text font",
+    async (token) => {
+      const symbols =
+        "0 1 2 3 4 5 6 7 8 9 # * → ↔ ↩ ↪ ♾ ➡ ⬅ © ® ™ ▶ ◀ ◻ ◼ ㊗ ㊙ ♀ ♂ ♠ ♣ ✔ ✖ ✳ ✴ ❇".split(" ");
+      expect(await drawnOtherwise(symbols, byTextFont, token)).toEqual({});
+    },
+  );
+
+  test("a line is no taller with an emoji in it", async () => {
+    expect((await write("寫字")).getBoundingClientRect().height).toBe(27);
+    expect((await write("寫字 📝 ☀ ✔")).getBoundingClientRect().height).toBe(27);
+  });
 });

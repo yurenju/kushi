@@ -249,6 +249,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@emoji-components/twemoji-font':
+        specifier: 1.0.0-alpha.4
+        version: 1.0.0-alpha.4
       '@fontsource-variable/inter':
         specifier: ^5.3.2
         version: 5.3.2
@@ -276,6 +279,12 @@ importers:
       '@fontsource-variable/source-serif-4':
         specifier: ^5.3.2
         version: 5.3.2
+      '@fontsource/noto-sans-math':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/noto-sans-symbols-2':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@kushi/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -1010,6 +1019,9 @@ packages:
   '@emnapi/runtime@1.11.3':
     resolution: {integrity: sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA==}
 
+  '@emoji-components/twemoji-font@1.0.0-alpha.4':
+    resolution: {integrity: sha512-+rVK8BAiTuQRcIbQcnaFvHKarmD9cmHR67aaWRioInYFXVo9xeGgQrOaK/KC5GGFIi9Wj6EPoDvaqvbT70+o4g==}
+
   '@esbuild/aix-ppc64@0.28.2':
     resolution: {integrity: sha512-XExcO+dvLKvVtNTibSTBej1NCAbaGhWn9Ww1ZPx80qsahhPFe/8jgWP0IchNe0F3HwkU7n8ejhH8bjonqht8mQ==}
     engines: {node: '>=18'}
@@ -1192,6 +1204,12 @@ packages:
 
   '@fontsource-variable/source-serif-4@5.3.2':
     resolution: {integrity: sha512-Ln8jJcT7PsLnzDs2t3VdebJxi6VLGaRdHSpeuKq5rAj3i4hBLloJtC66t087eMi3SolETmmXKEh8XsmdmLopAg==}
+
+  '@fontsource/noto-sans-math@5.3.1':
+    resolution: {integrity: sha512-OPBQBl13TcZmTnBlzOoxKYKVi1GJHGPm2wj8fd8pqtY5pwq+rnYk5cau+28AWW6KCBwHE25dI6E9gQXXnYfmtg==}
+
+  '@fontsource/noto-sans-symbols-2@5.3.1':
+    resolution: {integrity: sha512-KoVuzgu5nrWo1wE/iSZF7UNABx9V9TNZnkvHc90xGnE++n65VMYQyCrW9VKjv14hMu13JnyCie9lNhT+c7vsmg==}
 
   '@hexagon/base64@1.1.28':
     resolution: {integrity: sha512-lhqDEAvWixy3bZ+UOYbPwUbBkwBq5C1LAJ/xPC8Oi+lL54oyakv/npbA0aU2hgCsx/1NUd4IBvV03+aUBWxerw==}
@@ -4875,6 +4893,8 @@ snapshots:
       tslib: 2.9.1
     optional: true
 
+  '@emoji-components/twemoji-font@1.0.0-alpha.4': {}
+
   '@esbuild/aix-ppc64@0.28.2':
     optional: true
 
@@ -4970,6 +4990,10 @@ snapshots:
   '@fontsource-variable/noto-serif-tc@5.3.2': {}
 
   '@fontsource-variable/source-serif-4@5.3.2': {}
+
+  '@fontsource/noto-sans-math@5.3.1': {}
+
+  '@fontsource/noto-sans-symbols-2@5.3.1': {}
 
   '@hexagon/base64@1.1.28': {}
 

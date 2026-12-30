@@ -200,14 +200,14 @@
   --duration-hover-delay: 500ms;
   --duration-blink: 1100ms;
   --font-sans:
-    "Kushi CJK Punct Sans", "Inter Variable", "Noto Sans TC Variable", "Noto Sans SC Variable",
-    "Noto Sans JP Variable", sans-serif;
+    "Kushi CJK Punct Sans", "Inter Variable", "Kushi Emoji", "Noto Sans TC Variable",
+    "Noto Sans SC Variable", "Noto Sans JP Variable", "Kushi Symbols", "Twemoji", sans-serif;
   --font-serif:
-    "Kushi CJK Punct Serif", "Source Serif 4 Variable", "Noto Serif TC Variable",
-    "Noto Serif SC Variable", "Noto Serif JP Variable", serif;
+    "Kushi CJK Punct Serif", "Source Serif 4 Variable", "Kushi Emoji", "Noto Serif TC Variable",
+    "Noto Serif SC Variable", "Noto Serif JP Variable", "Kushi Symbols", "Twemoji", serif;
   --font-mono:
-    "JetBrains Mono Variable", "Noto Sans TC Variable", "Noto Sans SC Variable",
-    "Noto Sans JP Variable", monospace;
+    "JetBrains Mono Variable", "Kushi Emoji", "Noto Sans TC Variable", "Noto Sans SC Variable",
+    "Noto Sans JP Variable", "Kushi Symbols", "Twemoji", monospace;
   /* The interface's own text; notes are in one of the three above. */
   --font-ui: var(--font-sans);
 }
@@ -218,22 +218,22 @@
    order above. */
 :root:lang(ja) {
   --font-sans:
-    "Kushi CJK Punct Sans", "Inter Variable", "Noto Sans JP Variable", "Noto Sans TC Variable",
-    "Noto Sans SC Variable", sans-serif;
+    "Kushi CJK Punct Sans", "Inter Variable", "Kushi Emoji", "Noto Sans JP Variable",
+    "Noto Sans TC Variable", "Noto Sans SC Variable", "Kushi Symbols", "Twemoji", sans-serif;
   --font-serif:
-    "Kushi CJK Punct Serif", "Source Serif 4 Variable", "Noto Serif JP Variable",
-    "Noto Serif TC Variable", "Noto Serif SC Variable", serif;
+    "Kushi CJK Punct Serif", "Source Serif 4 Variable", "Kushi Emoji", "Noto Serif JP Variable",
+    "Noto Serif TC Variable", "Noto Serif SC Variable", "Kushi Symbols", "Twemoji", serif;
   --font-mono:
-    "JetBrains Mono Variable", "Noto Sans JP Variable", "Noto Sans TC Variable",
-    "Noto Sans SC Variable", monospace;
+    "JetBrains Mono Variable", "Kushi Emoji", "Noto Sans JP Variable", "Noto Sans TC Variable",
+    "Noto Sans SC Variable", "Kushi Symbols", "Twemoji", monospace;
 }
 
 /* English draws … ’ “ ” — with Inter, narrow and on the baseline: the
    Chinese ones, two characters wide, are for notes. */
 :root:lang(en) {
   --font-ui:
-    "Inter Variable", "Noto Sans TC Variable", "Noto Sans SC Variable", "Noto Sans JP Variable",
-    sans-serif;
+    "Inter Variable", "Kushi Emoji", "Noto Sans TC Variable", "Noto Sans SC Variable",
+    "Noto Sans JP Variable", "Kushi Symbols", "Twemoji", sans-serif;
 }
 
 /* A note's type styles, in proportion to its body: 16px, and 18px on a phone.

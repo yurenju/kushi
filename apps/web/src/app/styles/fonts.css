@@ -16,6 +16,15 @@
  * claim only those six characters, from the Noto files' latin slice, and come
  * first in font-sans and font-serif; font-mono keeps its own, so code stays
  * monospaced.
+ *
+ * Emoji are Twemoji's on every device (CC BY 4.0, credited in index.html), in
+ * COLRv0, which Safari draws too. It comes last, after the text fonts, but
+ * those have some emoji of their own, drawn as text: ☎ and not ✈. So Kushi
+ * Emoji, right after the Latin font, claims for Twemoji the ones the Noto
+ * fonts have. What is left out there stays text: ↔ ▶ ㊙ ♀ ♠. Kushi Symbols,
+ * after the Chinese fonts, does the same for ✔ and ↩, which only Twemoji has
+ * otherwise, some of them nearly black. U+FE0F after any of them still asks
+ * for the emoji, and gets Twemoji's.
  */
 
 @import "@fontsource-variable/inter/wght.css";
@@ -29,6 +38,8 @@
 @import "@fontsource-variable/noto-serif-jp/wght.css";
 
 @import "@fontsource-variable/jetbrains-mono/wght.css";
+
+@import "@emoji-components/twemoji-font/twemoji.css";
 
 @font-face {
   font-family: "Kushi CJK Punct Sans";
@@ -48,4 +59,78 @@
   src: url("@fontsource-variable/noto-serif-tc/files/noto-serif-tc-latin-wght-normal.woff2")
     format("woff2-variations");
   unicode-range: U+2014, U+2018-2019, U+201C-201D, U+2026;
+}
+
+/* The package exports its style sheet but not its files, so they are named by
+   path. Which characters are in which file can change with its version, which
+   is why that is pinned; fonts.test.ts fails when one is missing. */
+@font-face {
+  font-family: "Kushi Emoji";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../../../node_modules/@emoji-components/twemoji-font/dist/twemoji-1.woff2")
+    format("woff2");
+  unicode-range: U+261D, U+1F3FB-1F3FF;
+}
+
+@font-face {
+  font-family: "Kushi Emoji";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../../../node_modules/@emoji-components/twemoji-font/dist/twemoji-6.woff2")
+    format("woff2");
+  unicode-range: U+2600-2603, U+2668;
+}
+
+@font-face {
+  font-family: "Kushi Emoji";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../../../node_modules/@emoji-components/twemoji-font/dist/twemoji-7.woff2")
+    format("woff2");
+  unicode-range: U+2665-2666, U+26BD-26BE;
+}
+
+@font-face {
+  font-family: "Kushi Emoji";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../../../node_modules/@emoji-components/twemoji-font/dist/twemoji-8.woff2")
+    format("woff2");
+  unicode-range: U+260E, U+2702;
+}
+
+@font-face {
+  font-family: "Kushi Emoji";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../../../node_modules/@emoji-components/twemoji-font/dist/twemoji-9.woff2")
+    format("woff2");
+  unicode-range:
+    U+262F, U+267B, U+26A0, U+1F170-1F171, U+1F17E-1F17F, U+1F18E, U+1F191-1F19A, U+1F201-1F202,
+    U+1F21A, U+1F22F, U+1F232-1F23A, U+1F250-1F251;
+}
+
+@font-face {
+  font-family: "Kushi Symbols";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource/noto-sans-symbols-2/files/noto-sans-symbols-2-symbols-400-normal.woff2")
+    format("woff2");
+  unicode-range: U+25FB-25FC, U+2714, U+2716, U+2733-2734, U+2747;
+}
+
+@font-face {
+  font-family: "Kushi Symbols";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource/noto-sans-math/files/noto-sans-math-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+21A9-21AA, U+267E;
 }

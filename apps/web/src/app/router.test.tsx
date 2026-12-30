@@ -55,9 +55,10 @@ describe("a note page", () => {
     const style = getComputedStyle(editor);
     expect(style.fontSize).toBe("16px");
     expect(Number.parseFloat(style.lineHeight)).toBe(27);
-    expect(fontFamilies(style).slice(0, 5)).toEqual([
+    expect(fontFamilies(style).slice(0, 6)).toEqual([
       "Kushi CJK Punct Sans",
       "Inter Variable",
+      "Kushi Emoji",
       "Noto Sans TC Variable",
       "Noto Sans SC Variable",
       "Noto Sans JP Variable",

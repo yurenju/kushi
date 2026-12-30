@@ -96,6 +96,9 @@ const tree = () => page.getByRole("navigation", { name: "目錄樹" });
 const row = (name: string) => page.getByRole("treeitem", { name, exact: true });
 const editorText = () =>
   Array.from(document.querySelectorAll(".kushi-line"), (line) => line.textContent).join("\n");
+/** How long a poll waits for a note to open: that reads IndexedDB, slow on a busy machine. */
+const OPENED = { timeout: 10_000 };
+const expectEditor = (text: string) => expect.poll(editorText, OPENED).toBe(text);
 const editor = () =>
   document.querySelector<HTMLElement>(".kushi-editor-text") ?? panic("no editor on screen");
 
@@ -279,7 +282,7 @@ describe("staying signed in", () => {
     const twoHoursOn = Date.now() + 2 * 60 * 60 * 1000;
     server.expireAccessTokens();
     await renderApp("/n/a.md", visit(server, settings, { now: () => twoHoursOn }));
-    await expect.poll(editorText).toBe("# 甲\n");
+    await expect.poll(editorText, OPENED).toBe("# 甲\n");
   });
 
   test("access taken back on the server asks to sign in again", async () => {
@@ -303,7 +306,7 @@ describe("a vault on a Kushi server", () => {
     const server = fakeKushiServer({ vaults: diary });
     await signIn(server);
     await userEvent.click(row("a"));
-    await expect.poll(editorText).toBe("# 甲\n");
+    await expectEditor("# 甲\n");
     // Strict mode opens the note twice, so it may be read twice: only which notes counts.
     expect(new Set(server.reads().filter((path) => path.endsWith(".md")))).toEqual(
       new Set(["a.md"]),
@@ -313,10 +316,10 @@ describe("a vault on a Kushi server", () => {
   test("writes an edit back to the server after typing stops", async () => {
     const server = fakeKushiServer({ vaults: diary });
     const { clock } = await signIn(server, memorySettings(), "/n/a.md");
-    await expect.poll(editorText).toBe("# 甲\n");
+    await expectEditor("# 甲\n");
     await userEvent.click(editor());
     await userEvent.keyboard("{ControlOrMeta>}{Home}{/ControlOrMeta}新");
-    await expect.poll(editorText).toBe("# 新甲\n");
+    await expectEditor("# 新甲\n");
     clock.advance(1000);
     await expect.poll(() => textOn(server, "日記本", "a.md")).toBe("# 新甲\n");
   });
@@ -324,16 +327,16 @@ describe("a vault on a Kushi server", () => {
   test("a note changed on another device while this one has an edit not yet written keeps both", async () => {
     const server = fakeKushiServer({ vaults: diary });
     const { clock } = await signIn(server, memorySettings(), "/n/日記/散步.md");
-    await expect.poll(editorText).toBe("# 散步\n");
+    await expectEditor("# 散步\n");
     await userEvent.click(editor());
     await userEvent.keyboard("{ControlOrMeta>}{Home}{/ControlOrMeta}新");
-    await expect.poll(editorText).toBe("# 新散步\n");
+    await expectEditor("# 新散步\n");
     await writeOnOtherDevice(server, "日記/散步.md", "# 散步\n在手機寫的\n");
     clock.advance(1000);
     const copy = "日記/散步（Kushi 衝突 12-10 09.05）.md";
+    await expectEditor("# 散步\n在手機寫的\n");
     await expect.poll(() => textOn(server, "日記本", copy)).toBe("# 新散步\n");
     expect(await textOn(server, "日記本", "日記/散步.md")).toBe("# 散步\n在手機寫的\n");
-    await expect.poll(editorText).toBe("# 散步\n在手機寫的\n");
   });
 });
 
@@ -381,17 +384,17 @@ describe("renaming on a Kushi server", () => {
       return entry?.kind === "file" ? entry.modifiedAt : panic(`no ${path} on the server`);
     };
     const { clock } = await signIn(server, memorySettings(), "/n/a.md");
-    await expect.poll(editorText).toBe("見 [[想法]]\n");
+    await expectEditor("見 [[想法]]\n");
     const before = await timeOf("a.md");
 
     await renameFromMenu("想法");
     await userEvent.keyboard("靈感{Enter}");
-    await expect.poll(editorText).toBe("見 [[靈感]]\n");
+    await expectEditor("見 [[靈感]]\n");
     // A rename first waits for every save, so the one of the first rename's rewrite is done.
     await expect.element(row("靈感")).toBeVisible();
     await renameFromMenu("靈感");
     await userEvent.keyboard("點子{Enter}");
-    await expect.poll(editorText).toBe("見 [[點子]]\n");
+    await expectEditor("見 [[點子]]\n");
     expect(await timeOf("a.md")).toBe(before);
 
     await userEvent.click(editor());
@@ -413,7 +416,7 @@ describe("renaming on a Kushi server", () => {
     // A note that links to itself, so renaming it from its own menu rewrites it in the editor.
     await writeOnOtherDevice(server, "想法.md", "見 [[想法]]\n", "清單");
     await expect.poll(names).toEqual(["想法", "b", "c"]);
-    await expect.poll(editorText).toBe("見 [[想法]]\n");
+    await expectEditor("見 [[想法]]\n");
     await writeOnOtherDevice(server, "b.md", "# 乙二\n", "清單");
     await expect.poll(names).toEqual(["b", "想法", "c"]);
 
@@ -421,18 +424,18 @@ describe("renaming on a Kushi server", () => {
     await userEvent.click(page.getByRole("menuitem", { name: "改名", exact: true }));
     await expect.element(page.getByRole("textbox", { name: "筆記名稱" })).toHaveFocus();
     await userEvent.keyboard("靈感{Enter}");
-    await expect.poll(editorText).toBe("見 [[靈感]]\n");
+    await expectEditor("見 [[靈感]]\n");
     await expect.poll(names).toEqual(["b", "靈感", "c"]);
     // Another note opens only once the one left is saved.
     await userEvent.click(page.getByRole("link", { name: /^c / }));
-    await expect.poll(editorText).toBe("# 丙\n");
+    await expectEditor("# 丙\n");
     expect(names()).toEqual(["b", "靈感", "c"]);
   });
 
   test("an edit not yet sent, to a note another device's rename rewrote, is sent with the rewrite, not kept twice", async () => {
     const server = fakeKushiServer({ vaults: linked });
     const { clock } = await signIn(server, memorySettings(), "/n/a.md");
-    await expect.poll(editorText).toBe("見 [[想法]]\n");
+    await expectEditor("見 [[想法]]\n");
     await userEvent.click(editor());
     await userEvent.keyboard("{ControlOrMeta>}{End}{/ControlOrMeta}新");
     await server
@@ -446,12 +449,12 @@ describe("renaming on a Kushi server", () => {
   test("an edit not yet sent, to a note open while renaming here, is saved with the rewrite, not kept twice", async () => {
     const server = fakeKushiServer({ vaults: linked });
     const { clock } = await signIn(server, memorySettings(), "/n/a.md");
-    await expect.poll(editorText).toBe("見 [[想法]]\n");
+    await expectEditor("見 [[想法]]\n");
     await userEvent.click(editor());
     await userEvent.keyboard("{ControlOrMeta>}{End}{/ControlOrMeta}新");
     await renameFromMenu("想法");
     await userEvent.keyboard("靈感{Enter}");
-    await expect.poll(editorText).toBe("見 [[靈感]]\n新");
+    await expectEditor("見 [[靈感]]\n新");
     editor().focus();
     await userEvent.keyboard("{ControlOrMeta>}{End}{/ControlOrMeta}字");
     clock.advance(1000);
@@ -493,11 +496,11 @@ describe("changes another device makes (即時推送)", () => {
   test("the open note shows what another device wrote", async () => {
     const server = fakeKushiServer({ vaults: diary });
     await signIn(server, memorySettings(), "/n/a.md");
-    await expect.poll(editorText).toBe("# 甲\n");
+    await expectEditor("# 甲\n");
 
     await writeOnOtherDevice(server, "a.md", "# 甲\n在手機寫的\n");
 
-    await expect.poll(editorText).toBe("# 甲\n在手機寫的\n");
+    await expect.poll(editorText, OPENED).toBe("# 甲\n在手機寫的\n");
   });
 
   test("after the connection drops, what changed meanwhile shows once it is back", async () => {

@@ -8,7 +8,7 @@ import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import type { EditorView } from "../editor/view/index.ts";
-import { charBox, inChromium, lineElements, mouse } from "../editor/view/testing.ts";
+import { charBox, fontsLoaded, inChromium, lineElements, mouse } from "../editor/view/testing.ts";
 import { BOARD_PATH, card, middleOf, openCanvas, pane, vaultWith } from "./canvas-testing.ts";
 import { paneOnScreen } from "./canvas/canvas-on-screen.ts";
 import { canvasSnapshot, rectInClient, settled, toClient } from "./canvas/snapshot.ts";
@@ -68,8 +68,7 @@ const type = async (text: string) => {
   if (canvasSnapshot().writing !== undefined) await editor().settled();
 };
 const twice = async (x: number, y: number) => {
-  await mouse.click(x, y);
-  await mouse.click(x, y);
+  await mouse.doubleClick(x, y);
   await settled();
 };
 /** Has the card `id` written in, by a double click in its middle. */
@@ -384,6 +383,7 @@ describe("writing in a card", () => {
   test.each([0.5, 1, 1.5])("at %f, the caret is where it was double-clicked", async (zoom) => {
     const long = "這張卡片的字多到會換行，雙擊哪裡，游標就在哪裡。\n\n- 一項\n- 兩項";
     await open(boardOf(node("甲", long, 0, 0, 240)), { x: -50, y: -40, zoom });
+    await fontsLoaded();
     const drawn = Array.from(
       document.querySelectorAll<HTMLElement>('[data-card="甲"] .kushi-line'),
     );
@@ -431,6 +431,7 @@ describe("writing in a card", () => {
         const { x, y, width, height } = line.getBoundingClientRect();
         return [x, y, width, height].map((each) => Math.round(each * 10) / 10);
       });
+    await fontsLoaded();
     const before = rects();
     // On the last line, which has no source to show.
     const { bottom } = document.querySelector('[data-card="甲"]')?.getBoundingClientRect() ?? {};

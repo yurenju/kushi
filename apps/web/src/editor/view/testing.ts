@@ -318,6 +318,18 @@ export const fontFamilies = (style: CSSStyleDeclaration): string[] =>
 export const inChromium = server.browser === "chromium";
 
 /**
+ * Resolves once the web fonts the text on screen needs are loaded, and it is
+ * laid out with them. One font may be asked for only once another is there,
+ * so it looks again after a frame. Await it before measuring where text is.
+ */
+export const fontsLoaded = async (): Promise<void> => {
+  do {
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  } while (document.fonts.status === "loading");
+};
+
+/**
  * The fonts that actually draw the nodes `query` finds (a selector or text,
  * as DevTools' search takes it), over CDP, so Chromium only (`inChromium`).
  * Ask this rather than unicode-range or document.fonts.check(): a face can
@@ -358,7 +370,7 @@ type ScreenPoint = { readonly x: number; readonly y: number };
 
 /** One mouse action; scripts/browser-commands.ts carries it out and declares the same type. */
 type MouseAction = {
-  readonly type: "down" | "move" | "up" | "click" | "wheel";
+  readonly type: "down" | "move" | "up" | "click" | "doubleClick" | "wheel";
   readonly x: number;
   readonly y: number;
   readonly steps?: number;
@@ -388,6 +400,7 @@ declare module "vitest/browser" {
  * await mouse.move(to.x, to.y);
  * await mouse.up(to.x, to.y);
  * await mouse.click(x, y, ["Shift"]);
+ * await mouse.doubleClick(x, y);
  * await mouse.drag(middleOf("甲"), middleOf("乙"), { before: () => expect(…) });
  * await mouse.wheel(x, y, 0, 120);
  * ```
@@ -408,6 +421,11 @@ export const mouse = {
   /** Presses and releases the left button at the point, holding `modifiers`. */
   click: (x: number, y: number, modifiers: readonly MouseModifier[] = []) =>
     commands.mouse({ type: "click", x, y, modifiers }),
+  /**
+   * Double-clicks the left button at the point. Never two `click`s: on a busy
+   * machine they come too far apart to be a double click.
+   */
+  doubleClick: (x: number, y: number) => commands.mouse({ type: "doubleClick", x, y }),
   /**
    * Presses the left button at `from`, moves over `via` to `to`, `steps`
    * moves for each leg, and releases it there, holding `modifiers` from

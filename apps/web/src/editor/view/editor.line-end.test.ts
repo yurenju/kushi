@@ -109,7 +109,8 @@ describe("End at the start of a list item", () => {
     scrollTo(0, 2000);
     expect(scrollY).toBe(2000);
     await press(view, "{Shift>}{End}{/Shift}");
-    expect(scrollY).toBeLessThan(100);
+    // Firefox scrolls to it by itself, a moment after the keys are handled.
+    await expect.poll(() => scrollY).toBeLessThan(100);
   });
 });
 

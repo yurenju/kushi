@@ -149,8 +149,7 @@ describe("moving a group", () => {
     });
     await expect.poll(() => canvasSnapshot().menu).toContain("新增文字卡片");
     await press("{Escape}");
-    await mouse.click(at.x, at.y);
-    await mouse.click(at.x, at.y);
+    await mouse.doubleClick(at.x, at.y);
     await expect.poll(() => canvasSnapshot().writing).toBeDefined();
     expect(canvasSnapshot().labelling).toBeUndefined();
   });
@@ -245,8 +244,7 @@ describe("the name of a group", () => {
   test("by a double click on it", async () => {
     const app = await open();
     const { x, y } = nameOf("區");
-    await mouse.click(x, y);
-    await mouse.click(x, y);
+    await mouse.doubleClick(x, y);
     await settled();
     expect(canvasSnapshot().labelling).toMatchObject({ id: "區", text: "第一區" });
     await press("改了名{Enter}");
@@ -273,8 +271,7 @@ describe("the name of a group", () => {
   test.each([0.3, 0.1])("zoomed out to %d, where it stands", async (zoom) => {
     await openCanvas(vaultWith(BOARD), { place: { x: -1500, y: -1500, zoom } });
     const { x, y } = nameOf("區");
-    await mouse.click(x, y);
-    await mouse.click(x, y);
+    await mouse.doubleClick(x, y);
     await settled();
     const { rect } = canvasSnapshot().labelling ?? panic("nothing is written");
     expect(rect.height).toBeGreaterThan(18);
@@ -307,16 +304,14 @@ test("a name with a line break in it, which the box has no room for, stays unles
   const app = await open(text);
   const { x, y } = nameOf("區");
   for (const leave of ["{Enter}", "{Escape}", "{Tab}"]) {
-    await mouse.click(x, y);
-    await mouse.click(x, y);
+    await mouse.doubleClick(x, y);
     expect(canvasSnapshot().labelling?.text).toBe("第一區");
     await press(leave);
     expect(canvasSnapshot().labelling).toBeUndefined();
   }
   expect(canvasSnapshot()).toMatchObject({ unsaved: false, canUndo: false });
   await inFile(app, text);
-  await mouse.click(x, y);
-  await mouse.click(x, y);
+  await mouse.doubleClick(x, y);
   await press("{End}二{Enter}");
   await inFile(app, text.replace("\\n區", "區二"));
 });

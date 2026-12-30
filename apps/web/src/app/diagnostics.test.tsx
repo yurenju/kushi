@@ -373,6 +373,8 @@ describe("the quick switcher (快速切換) on a server's vault", () => {
     const { diagnostics } = await newDevice(server).signIn();
     // Asks for the key, as it does by itself soon after a vault opens.
     await diagnostics.send();
+    // Offline before the files are listed, there would be none to find.
+    await untilShown(() => document.body.textContent.includes(NAME));
     server.setOffline(true);
 
     await userEvent.keyboard("{ControlOrMeta>}o{/ControlOrMeta}");

@@ -91,6 +91,9 @@ const open = (
 
 const imported: ReportEvent = { type: "imported", imported: 2, notImported: 0, failed: [] };
 
+/** `expect.poll` for what nothing announces: longer than its second, for real files. */
+const soon = <T>(read: () => T | Promise<T>) => expect.poll(read, { timeout: 5000 });
+
 /** The kinds of entry in `server`'s activity log that are reports. */
 const reportsOn = async (server: ServerVault): Promise<string[]> => {
   const read = await server.activity();
@@ -110,18 +113,16 @@ describe("a Local Copy's reports (回報)", () => {
 
     first.vault.remote.report?.(imported);
 
-    await expect
-      .poll(async () => {
-        const state = await readSyncState(folder);
-        return state._tag === "Ok" ? state.value.reports.unsent.map((each) => each.event) : [];
-      })
-      .toEqual([imported]);
+    await soon(async () => {
+      const state = await readSyncState(folder);
+      return state._tag === "Ok" ? state.value.reports.unsent.map((each) => each.event) : [];
+    }).toEqual([imported]);
     expect(await reportsOn(server)).toEqual([]);
 
     // As after the page loads again, the server in reach.
     open(folder, server);
 
-    await expect.poll(() => reportsOn(server)).toEqual(["imported"]);
+    await soon(() => reportsOn(server)).toEqual(["imported"]);
   });
 });
 
@@ -689,7 +690,7 @@ describe("stopping a Local Copy's sync (停止同步)", () => {
 
     expect((await copy.stop())._tag).toBe("Ok");
 
-    await expect.poll(() => reportsOn(copy.server)).toEqual(["imported"]);
+    await soon(() => reportsOn(copy.server)).toEqual(["imported"]);
     await copy.idle();
     expect(await kushiFolderIn(copy.folder)).toEqual([]);
   });
@@ -704,7 +705,7 @@ describe("stopping a Local Copy's sync (停止同步)", () => {
 
     expect((await copy.stop())._tag).toBe("Err");
 
-    await expect.poll(() => reportsOn(copy.server)).toEqual(["imported"]);
+    await soon(() => reportsOn(copy.server)).toEqual(["imported"]);
     // Synced again after the failure, so what comes next is found by looking.
     await copy.idle();
     await writeFile(copy.folder, "b.md", "乙");
@@ -3436,8 +3437,6 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
 });
 
 describe("what the Diagnostic Log (診斷紀錄) is told of a Local Copy's syncs", () => {
-  /** `expect.poll` for what the log is told, which nothing announces: longer than its second, for real files. */
-  const soon = <T>(read: () => T | Promise<T>) => expect.poll(read, { timeout: 5000 });
   /** A log in memory, by a clock that moves only when the test says. */
   const newLog = () => {
     const clock = createManualClock();
@@ -3588,17 +3587,24 @@ describe("what the Diagnostic Log (診斷紀錄) is told of a Local Copy's syncs
     const told = newLog();
     const memory = createMemoryServerVault({ files: { "a.md": "甲" } });
     let held: Promise<void> | undefined;
+    let turns: Promise<unknown> = Promise.resolve();
     const copy = open(await newFolder(), memory, {
       log: told.log,
-      exclusively: async (run) => {
-        await held;
-        return run();
+      exclusively: (run) => {
+        const turn = Promise.resolve(held).then(run);
+        turns = Promise.allSettled([turns, turn]);
+        return turn;
       },
       ...options,
     });
     onTestFinished(copy.capabilities.watch?.(() => undefined) ?? (() => undefined));
     await synced(copy.vault);
     await soon(() => memory.subscribers()).toBe(1);
+    // A turn going on would not be held: what the server pushes next would be taken in with it.
+    for (let last: Promise<unknown> | undefined; last !== turns; await nextTask()) {
+      last = turns;
+      await last;
+    }
     const hold = () => {
       const { promise, resolve, reject } = Promise.withResolvers<void>();
       held = promise;

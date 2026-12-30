@@ -9,7 +9,7 @@ import { t } from "../../lib/i18n/index.ts";
 
 /**
  * The top bar's ⋯, the menu of the note open (這篇筆記的選單; AppShell and
- * Menu in docs/design-system.md): 向右分割 / 改名、搬移到… / 發布… or 更新網站上的文章… / 列印… / 刪除. In the phone
+ * Menu in docs/design-system.md): 向右分割 / 改名、搬移到… / 發布… or 更新網站上的文章…、取消發布… / 列印… / 刪除. In the phone
  * layout it has where a note `published` is, too. The vault's and the
  * app's actions are in the vault menu (VaultMenu). The shell shows it only
  * while a note is open.
@@ -27,7 +27,7 @@ export const NoteMenu = (props: {
       commands={[
         ["splitRight"],
         ["renameNote", "moveNote"],
-        ["publishNote", "updateArticle"],
+        ["publishNote", "updateArticle", "unpublishArticle"],
         ["print"],
         ["deleteNote"],
       ]}

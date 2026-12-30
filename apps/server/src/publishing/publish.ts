@@ -1,9 +1,15 @@
-// Publishing (發布) a note, and updating (更新) one that is: putting its article and
-// images into the repo as one commit, and its properties into the note (ADR 0027). The vault keeps what a commit
+// Publishing (發布) a note, updating (更新) one that is, and taking its article down
+// (取消發布): putting that and its images into the repo, or out of it, as one commit, and
+// its properties into the note, or out of it (ADR 0027). The vault keeps what a commit
 // was for before any branch has it, so that a try whose end nobody heard is
 // completed by the next one, not made twice.
 import { env } from "cloudflare:workers";
-import { isSameRepo, repoChanges } from "@kushi/core/core/publishing/index.ts";
+import {
+  isSameRepo,
+  isUpdatedAt,
+  removalOf,
+  repoChanges,
+} from "@kushi/core/core/publishing/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import type { ArticleImage, Publication, PublishedArticle } from "@kushi/core/editor/core/index.ts";
 import {
@@ -20,14 +26,18 @@ import type {
   PublishBody,
   PublishedBody,
   PublishingProblem,
+  UnpublishBody,
 } from "@kushi/core/sync/publishing-http.ts";
 import type { VaultObject } from "../vault/vault-object.ts";
 import { gitBlobIn, gitBlobOf } from "./git-blob.ts";
-import { type GitHubBranch, gitHubBranch, GitHubSaysNo } from "./github.ts";
-import { type Attempt, isTokenFor, type NewAttempt } from "./store.ts";
+import { type GitHubBranch, gitHubBranch, GitHubSaysNo, type Head } from "./github.ts";
+import { type Attempt, type GitHubToken, isTokenFor, type NewAttempt } from "./store.ts";
 
 /** How often a commit is made anew because others added to the branch meanwhile. */
 const TRIES = 4;
+
+/** How many files of other articles are named where they keep one from being taken down. */
+const OTHERS_TOLD = 3;
 
 /** Why the note was not published now; `unfinished`, an earlier try may still have done it. */
 export class NotPublished {
@@ -73,28 +83,78 @@ const landed = (github: GitHubBranch, attempt: Attempt): AsyncResult<boolean, Gi
     );
   });
 
-/**
- * Publishes the note at `path` of `vault` as `body` says: what the vault has,
- * if that is what the person saw. `actor` is who does. One at a time: another
- * device's request meanwhile is told so.
- */
-export const publish = async (
+/** Does `act` with the note at `path` of `vault`, and its article, claimed: one at a time, another device's request meanwhile is told so. */
+const claimed = async (
   vault: Vault,
   path: NotePath,
-  body: PublishBody,
-  actor: string,
+  act: (claim: string) => Published,
 ): AsyncResult<PublishedBody, NotPublished> => {
   const claim = await vault.claimPublishing(path);
   if (claim === undefined) return err(new NotPublished("underWay", true));
-  const published = publishClaimed(vault, claim, path, body, actor);
+  const done = act(claim);
   const release = () => vault.releasePublishing(claim, path);
   // After a defect too: the next try is not to wait for the claim to end.
-  const unfinished = await published.then(release, release);
-  return mapError(
-    await published,
-    ({ problem, about }) => new NotPublished(problem, unfinished, about),
-  );
+  const unfinished = await done.then(release, release);
+  return mapError(await done, ({ problem, about }) => new NotPublished(problem, unfinished, about));
 };
+
+/**
+ * Publishes the note at `path` of `vault` as `body` says: what the vault has,
+ * if that is what the person saw. `actor` is who does.
+ */
+export const publish = (vault: Vault, path: NotePath, body: PublishBody, actor: string) =>
+  claimed(vault, path, (claim) => publishClaimed(vault, claim, path, body, actor));
+
+/**
+ * Takes down (取消發布) the article of the note at `path` of `vault`, once
+ * the person agreed to lose the folder as it is.
+ */
+export const unpublish = (vault: Vault, path: NotePath, body: UnpublishBody, actor: string) =>
+  claimed(vault, path, (claim) => unpublishClaimed(vault, claim, path, body, actor));
+
+/** The token, where it may be used for `repo`. */
+const tokenFor = (
+  token: GitHubToken | undefined,
+  repo: string,
+): AsyncResult<string, GitHubSaysNo> =>
+  gen(async function* () {
+    if (token === undefined) return yield* no("noToken");
+    return isTokenFor(token, repo) ? token.token : yield* no("anotherRepo");
+  });
+
+/**
+ * Settles the earlier tries of the note at `path`, and of its article, in
+ * `repo`. Gives what the note's own came to; or `again`, as one that worked changed what is
+ * known of the article, and `wanted` comes after it; or undefined: there is nothing to it.
+ */
+const settle = (
+  vault: Vault,
+  { attempts, repo, token }: { attempts: readonly Attempt[]; repo: string; token: string },
+  path: NotePath,
+  wanted: "publish" | "unpublish",
+  actor: string,
+): AsyncResult<PublishedBody | "again" | undefined, GitHubSaysNo> =>
+  gen(async function* () {
+    for (const attempt of attempts) {
+      if (!isSameRepo(attempt.repo, repo)) continue;
+      const there = yield* await landed(gitHubBranch(token, repo, attempt.branch), attempt);
+      if (there) {
+        const written = await vault.finishPublishing(attempt, actor);
+        const { url, takesDown } = attempt;
+        if (attempt.note === path && (takesDown === true || wanted === "publish")) {
+          const unpublished = takesDown === true ? { unpublished: attempt.to } : {};
+          return { url, earlier: true, written, ...unpublished };
+        }
+        // Not of one whose note is still to be told, in the trash: what is known of the article has it.
+        const isNew = attempt.files.length > 0 || attempt.removed !== undefined;
+        if (attempt.note === path || isNew) return "again";
+        continue;
+      }
+      if (attempt.mayLand) return yield* no("unsure");
+      await vault.forgetPublishing(attempt.commit);
+    }
+    return undefined;
+  });
 
 const publishClaimed = (
   vault: Vault,
@@ -107,25 +167,11 @@ const publishClaimed = (
     const known = await vault.toPublish(path, body);
     if (known === undefined) return yield* no("outdated");
     if (known === "imagesFailed") return yield* no(known);
-    const { publication, repo, branch, token, attempts, article } = known;
-    if (token === undefined) return yield* no("noToken");
-    if (!isTokenFor(token, repo)) return yield* no("anotherRepo");
-
-    for (const attempt of attempts) {
-      if (!isSameRepo(attempt.repo, repo)) continue;
-      const there = yield* await landed(gitHubBranch(token.token, repo, attempt.branch), attempt);
-      if (there) {
-        const written = await vault.finishPublishing(attempt, actor);
-        if (attempt.note === path) return { url: attempt.url, earlier: true, written };
-        // Of a copy, or the note this is one of: what was sent is known now, and this comes after it.
-        if (attempt.files.length > 0) {
-          return yield* await publishClaimed(vault, claim, path, body, actor);
-        }
-        continue;
-      }
-      if (attempt.mayLand) return yield* no("unsure");
-      await vault.forgetPublishing(attempt.commit);
-    }
+    const { publication, repo, branch, attempts, article } = known;
+    const token = yield* await tokenFor(known.token, repo);
+    const settled = yield* await settle(vault, { attempts, repo, token }, path, "publish", actor);
+    if (settled === "again") return yield* await publishClaimed(vault, claim, path, body, actor);
+    if (settled !== undefined) return settled;
 
     const { to, url, changes, obstacles, hash } = publication;
     if (isPublished(publication)) return yield* no("published");
@@ -137,7 +183,7 @@ const publishClaimed = (
     if (obstacles.length > 0) return yield* no("obstacles");
     const first = article === undefined ? { day: body.day, name: body.name } : {};
     const { attempt, unchanged } = yield* await commitTo(
-      gitHubBranch(token.token, repo, branch),
+      gitHubBranch(token, repo, branch),
       { repo, branch, to, url, changes, ...first },
       {
         text: publication.text,
@@ -158,6 +204,65 @@ const publishClaimed = (
     );
     const written = await vault.finishPublishing(attempt, actor);
     return { url, earlier: false, written, ...(unchanged ? { unchanged } : {}) };
+  });
+
+const unpublishClaimed = (
+  vault: Vault,
+  claim: string,
+  path: NotePath,
+  body: UnpublishBody,
+  actor: string,
+): Published =>
+  gen(async function* () {
+    const known = await vault.toUnpublish(path);
+    if (known === undefined) return yield* no("outdated");
+    const { at, repo, branch, attempts, article, ofOthers, changes } = known;
+    const token = yield* await tokenFor(known.token, repo);
+    const settled = yield* await settle(vault, { attempts, repo, token }, path, "unpublish", actor);
+    if (settled === "again") return yield* await unpublishClaimed(vault, claim, path, body, actor);
+    if (settled !== undefined) return settled;
+
+    if (at === undefined) return yield* no("notPublished");
+    const { to, url = "" } = at;
+    if (!isUpdatedAt(to)) return yield* no("badPlace");
+    const github = gitHubBranch(token, repo, branch);
+    for (let tries = 0; tries < TRIES; tries += 1) {
+      const head = yield* await github.head();
+      const there = yield* await github.folderAt(head, to.slice(0, to.lastIndexOf("/")));
+      const { tree: state, files } = there ?? { tree: "", files: [] };
+      const paths = files.map((file) => file.path);
+      const plan = removalOf({ to, paths, state, article, ofOthers });
+      if (plan._tag === "TooManyFiles") return yield* no("tooManyFiles");
+      if (plan._tag === "OtherArticles") {
+        return yield* no("otherArticles", { occupied: plan.paths.slice(0, OTHERS_TOLD) });
+      }
+      // Gone since it was agreed to is as good as taken down.
+      if (body.agreed === undefined || (state !== "" && state !== body.agreed)) {
+        return yield* no("confirm", { removal: plan.about });
+      }
+      const isGone = there === undefined;
+      const attempt: NewAttempt = {
+        ...{ repo, branch, to, url, changes, files: [] },
+        commit: isGone
+          ? `${head.commit} ${to}`
+          : yield* await github.commit(
+              head,
+              files.map((file) => ({ ...file, blob: null })),
+              `Unpublish ${known.name ?? "an article"}`,
+            ),
+        touched: paths[0] ?? to,
+        removed: paths,
+        takesDown: true,
+      };
+      const isDone = yield* await land(github, head, attempt, isGone, {
+        begin: (made) => vault.beginUnpublishing(claim, path, made),
+        forget: (commit) => vault.forgetPublishing(commit),
+      });
+      if (!isDone) continue;
+      const written = await vault.finishPublishing(attempt, actor);
+      return { url, earlier: false, written, unpublished: to };
+    }
+    return yield* no("busy");
   });
 
 /** What is sent: the article's text and its images, and what the commit says. */
@@ -193,6 +298,36 @@ const imageBlob = (hash: string): AsyncResult<string, GitHubSaysNo> =>
     );
   });
 
+/** What is kept of a try while it goes on. */
+type Attempts = {
+  /** Right before the branch is to take it: keeps it, or says why it is not to be any more. */
+  readonly begin: (attempt: NewAttempt) => Promise<PublishingProblem | undefined>;
+  readonly forget: (commit: string) => Promise<void>;
+};
+
+/**
+ * Has the branch go on from `head` to the commit of `attempt`; false when others
+ * added to it meanwhile. With `unchanged` the branch has all of it, and is not asked.
+ */
+const land = (
+  github: GitHubBranch,
+  head: Head,
+  attempt: NewAttempt,
+  unchanged: boolean,
+  { begin, forget }: Attempts,
+): AsyncResult<boolean, GitHubSaysNo> =>
+  gen(async function* () {
+    const refused = await begin(attempt);
+    if (refused !== undefined) return yield* no(refused);
+    if (unchanged) return true;
+    const advanced = await github.advance(head, attempt.commit);
+    if (advanced._tag === "Ok" && advanced.value === "done") return true;
+    const isUnsure = advanced._tag === "Err" && advanced.error.problem === "unsure";
+    if (!isUnsure) await forget(attempt.commit);
+    yield* advanced;
+    return false;
+  });
+
 /**
  * Has the branch take one more commit, with the article and its images as
  * they are now, and those it had and has no more gone; what it was for is
@@ -202,12 +337,9 @@ const commitTo = (
   github: GitHubBranch,
   about: Omit<NewAttempt, "commit" | "files" | "touched" | "removed">,
   { text, images, blobs, article, agreed, message }: Sent,
-  attempts: {
+  attempts: Attempts & {
     /** Keeps the note for this request for as long again; false when another may have it. */
     readonly renew: () => Promise<boolean>;
-    /** Right before the branch is to take it: keeps it, or says why it is not to be any more. */
-    readonly begin: (attempt: NewAttempt) => Promise<PublishingProblem | undefined>;
-    readonly forget: (commit: string) => Promise<void>;
   },
 ): AsyncResult<{ readonly attempt: NewAttempt; readonly unchanged: boolean }, GitHubSaysNo> =>
   gen(async function* () {
@@ -282,14 +414,9 @@ const commitTo = (
           );
       const touched = article === undefined ? undefined : (write[0] ?? remove[0]);
       const attempt = { ...about, commit, files, touched, removed: remove };
-      const refused = await attempts.begin(attempt);
-      if (refused !== undefined) return yield* no(refused);
-      if (unchanged) return { attempt, unchanged };
-      const advanced = await github.advance(head, commit);
-      if (advanced._tag === "Ok" && advanced.value === "done") return { attempt, unchanged };
-      const isUnsure = advanced._tag === "Err" && advanced.error.problem === "unsure";
-      if (!isUnsure) await attempts.forget(commit);
-      yield* advanced;
+      if (yield* await land(github, head, attempt, unchanged, attempts)) {
+        return { attempt, unchanged };
+      }
     }
     return yield* no("busy");
   });

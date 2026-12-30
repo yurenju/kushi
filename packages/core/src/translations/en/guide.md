@@ -36,6 +36,7 @@
 | 日曆（Google 的）      | calendar                  |
 | 連結、中斷連結（帳號） | connect、disconnect       |
 | 發布                   | publish                   |
+| 取消發布               | unpublish                 |
 | 屬性（筆記的）         | property                  |
 | GitHub 金鑰            | GitHub token              |
 | 英文名稱（文章的）     | English name              |

@@ -290,6 +290,10 @@ export const VAULT_MIGRATIONS: readonly Migration[] = [
     sql.exec("CREATE TABLE git_blobs (hash TEXT PRIMARY KEY, blob TEXT NOT NULL)");
     sql.exec("CREATE INDEX git_blobs_by_blob ON git_blobs (blob)");
   },
+  // Taking an article down (取消發布): whether that is what an attempt is for.
+  (sql) => {
+    sql.exec("ALTER TABLE publishing_attempts ADD COLUMN takes_down INTEGER NOT NULL DEFAULT 0");
+  },
 ];
 
 // Workers do not allow `PRAGMA user_version`, so the version has a table.

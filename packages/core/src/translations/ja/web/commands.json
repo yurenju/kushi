@@ -178,5 +178,9 @@
   "updateArticle": {
     "from": "Update the article on the website…",
     "text": "サイトの記事を更新…"
+  },
+  "unpublishArticle": {
+    "from": "Unpublish…",
+    "text": "公開を取り消す…"
   }
 }

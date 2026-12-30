@@ -87,13 +87,15 @@ export const publishedItems = (at: Published, copy: (url: string) => void) => ({
 
 /**
  * 已發布, or 有修改還沒更新, in the top bar of a note that is published: opens
- * how it stands, and its address, to open or to copy; and to `update` it, once it was changed.
+ * how it stands, and its address, to open or to copy; to update it, once it was changed; and to take it down (取消發布), off with why
+ * while it cannot be.
  */
 export const PublishedButton = (props: {
   readonly of: Published;
-  readonly update: CommandActions["updateArticle"];
+  readonly actions: CommandActions;
 }) => {
-  const { of: at, update } = props;
+  const { of: at } = props;
+  const { updateArticle: update, unpublishArticle: unpublish } = props.actions;
   const id = useId();
   const { open, setOpen, close, popoverRef } = usePopover();
   const copy = useCopyAddress();
@@ -155,6 +157,23 @@ export const PublishedButton = (props: {
                 </>
               )}
             </div>
+            {unpublish !== undefined && (
+              <div className="published-unpublish">
+                <button
+                  type="button"
+                  className="button"
+                  disabled={typeof unpublish !== "function"}
+                  aria-describedby={typeof unpublish === "function" ? undefined : `${id}-off`}
+                  onClick={() => {
+                    close();
+                    if (typeof unpublish === "function") unpublish();
+                  }}
+                >
+                  {t(publishingMessages.unpublish)}
+                </button>
+                {typeof unpublish !== "function" && <p id={`${id}-off`}>{unpublish.off}</p>}
+              </div>
+            )}
           </>
         )}
       </div>

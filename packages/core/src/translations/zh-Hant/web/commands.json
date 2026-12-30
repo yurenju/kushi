@@ -178,5 +178,9 @@
   "updateArticle": {
     "from": "Update the article on the website…",
     "text": "更新網站上的文章…"
+  },
+  "unpublishArticle": {
+    "from": "Unpublish…",
+    "text": "取消發布…"
   }
 }

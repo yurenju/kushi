@@ -11,6 +11,7 @@ import { unreachable } from "@kushi/core/lib/result/index.ts";
 import { DialogWarning, useModalDialog } from "../shell/dialog.tsx";
 import type { DeleteQuestion } from "./delete-question.ts";
 import { type Found, useLinkCheck } from "./link-check.ts";
+import { sentences } from "../joining.ts";
 import { commonMessages } from "../common.messages.ts";
 import { deletingMessages } from "./deleting.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
@@ -96,7 +97,18 @@ const usesByFiles = (
 const usesIn = (question: DeleteQuestion, found: Found): readonly Uses[] => {
   const notes = found.notes.linking;
   const canvases = found.canvases.using;
+  const { notes: published, canTakeDown } = found.published;
   return [
+    ...usesByFiles(
+      "published",
+      sentences(
+        question.published(published.length),
+        canTakeDown ? t(deletingMessages.unpublishFirst) : undefined,
+      ),
+      published,
+      withoutNoteExtension,
+      deletingMessages.moreNotes,
+    ).map((said) => (question.folder === undefined ? { ...said, listed: [] } : said)),
     ...usesByTasks(question, found.tasks ?? []),
     ...usesByFiles(
       "notes",
@@ -115,15 +127,16 @@ const usesIn = (question: DeleteQuestion, found: Found): readonly Uses[] => {
   ];
 };
 
-/** What is said of all that could not be read: whether it uses the files is not known. */
-const unreadIn = ({ tasks, notes, canvases }: Found): readonly string[] =>
+/** What is said of all that could not be read: whether it uses the files, or is published, is not known. */
+const unreadIn = ({ tasks, notes, canvases, published }: Found): readonly string[] =>
   [
+    moreOf(deletingMessages.unreadPublished, published.unread),
     tasks === undefined ? t(deletingMessages.unreadTasks) : undefined,
     moreOf(deletingMessages.unread, notes.unread),
     moreOf(deletingMessages.unreadCanvases, canvases.unread),
   ].filter((says) => says !== undefined);
 
-/** What the check found: a warning, what it could not read, or, with neither, that nothing uses it. */
+/** What the check found: a warning, of articles that stay on the website first, what it could not read, or, with neither, that nothing uses it. */
 const CheckResult = (props: { readonly question: DeleteQuestion; readonly found: Found }) => {
   const uses = usesIn(props.question, props.found);
   const unread = unreadIn(props.found);
@@ -134,12 +147,14 @@ const CheckResult = (props: { readonly question: DeleteQuestion; readonly found:
           {uses.map(({ key, says, listed, more }) => (
             <div key={key} className="delete-dialog-uses">
               <p>{says}</p>
-              <ul>
-                {listed.map(([id, line]) => (
-                  <li key={id}>{line}</li>
-                ))}
-                {more !== undefined && <li>{more}</li>}
-              </ul>
+              {listed.length > 0 && (
+                <ul>
+                  {listed.map(([id, line]) => (
+                    <li key={id}>{line}</li>
+                  ))}
+                  {more !== undefined && <li>{more}</li>}
+                </ul>
+              )}
             </div>
           ))}
         </DialogWarning>
@@ -159,7 +174,7 @@ const CheckResult = (props: { readonly question: DeleteQuestion; readonly found:
 /**
  * 刪除「〈名稱〉」？: the confirmation (Dialog in docs/design-system.md)
  * before anything is deleted. It opens as it mounts, focus on 取消, and
- * checks which tasks, notes and canvases use it; 刪除 waits for that. Unmount
+ * checks which tasks, notes and canvases use it, and whether it is published; 刪除 waits for that. Unmount
  * it once it closes, by either way it ends.
  */
 export const DeleteDialog = (props: DeleteDialogProps) => {

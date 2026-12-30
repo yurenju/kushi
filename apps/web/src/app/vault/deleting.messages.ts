@@ -82,6 +82,33 @@ export const deletingMessages = defineMessages("deleting", {
         "The descriptions of {count} tasks link to files in it. Once they are deleted, the links won’t work:",
     },
   },
+  publishedFile: {
+    about:
+      "Warning in the dialog for a note that is published on the person’s own website: deleting the note does not take the article down",
+    en: "Its article stays on the website.",
+  },
+  publishedInFolder: {
+    about:
+      "The same warning in the dialog for a folder, over a list of the {count} published notes in it",
+    en: {
+      one: "{count} note in it is published. Its article stays on the website.",
+      other: "{count} notes in it are published. Their articles stay on the website.",
+    },
+  },
+  unpublishFirst: {
+    about:
+      "After either of those. “Unpublish” is a command in the note’s menu, which takes the article off the website",
+    en: "To take it down, unpublish the note before you delete it.",
+  },
+  unreadPublished: {
+    about:
+      "Small print in the dialog: {count} notes to delete that this device doesn’t have, so whether their articles are on the website isn’t known",
+    en: {
+      one: "Couldn’t read {count} note to be deleted, so it isn’t known whether it’s published.",
+      other:
+        "Couldn’t read {count} notes to be deleted, so it isn’t known whether they’re published.",
+    },
+  },
   doneTask: {
     about: "In those lists of tasks: one that is done. {title} is the task’s title",
     en: "{title} (done)",

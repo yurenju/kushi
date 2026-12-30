@@ -12,6 +12,7 @@ import {
   SettingsIcon,
   SplitIcon,
   SwitchIcon,
+  UnpublishIcon,
 } from "../menu-icons.tsx";
 import { BottomSheet } from "./bottom-sheet.tsx";
 import type { CommandActions } from "./commands.ts";
@@ -33,6 +34,7 @@ const ICONS: Partial<Record<CommandName, ComponentType>> = {
   moveNote: MoveIcon,
   publishNote: PublishIcon,
   updateArticle: PublishIcon,
+  unpublishArticle: UnpublishIcon,
   print: PrintIcon,
   deleteNote: DeleteIcon,
   activityLog: ActivityIcon,

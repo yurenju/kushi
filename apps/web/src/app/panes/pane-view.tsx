@@ -170,7 +170,7 @@ export const PaneView = (props: {
             <AddButton actions={actions} />
             {findCard !== undefined && <FindCardButton onFind={findCard} />}
             {!phone && props.published !== undefined && (
-              <PublishedButton of={props.published} update={actions.updateArticle} />
+              <PublishedButton of={props.published} actions={actions} />
             )}
             {file !== undefined && isNote(file) && (
               <NoteMenu note={file} actions={actions} published={props.published} />

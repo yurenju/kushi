@@ -53,6 +53,7 @@ import {
   propertiesOf,
   type Property,
   type PropertyChange,
+  removingProperty,
   settingProperty,
   textStart,
 } from "./properties.ts";
@@ -397,8 +398,8 @@ const gotThen = (
   };
 };
 
-/** What publishing a note as `of` says comes to. */
-export const publicationOf = (of: PublicationOf): Publication => {
+/** What the note says of itself, and what there is to fill in from that. */
+const readFor = (of: Omit<PublicationOf, "files" | "content">) => {
   const { path, settings, answers, article } = of;
   const note = parseNote(withoutBom(of.text));
   const read = propertiesOf(note);
@@ -414,8 +415,9 @@ export const publicationOf = (of: PublicationOf): Publication => {
   );
   const typedTitle =
     asksTitle && (answers.get(asksTitle.name) ?? textIn(own(asksTitle.name))).trim();
-  const title =
-    typedTitle || textIn(own("title")) || heading || nfc(withoutNoteExtension(nameOf(path)));
+  /** The title but for what the note's `title` says. */
+  const usualTitle = typedTitle || heading || nfc(withoutNoteExtension(nameOf(path)));
+  const title = typedTitle || textIn(own("title")) || usualTitle;
   const at = article && { to: textIn(own(PUBLISHED_TO)), url: textIn(own(PUBLISHED)) };
   const known: Known = {
     title,
@@ -423,6 +425,45 @@ export const publicationOf = (of: PublicationOf): Publication => {
       ? { date: of.day, name: of.name }
       : gotThen(article ?? {}, at, settings, own)),
   };
+  return { note, read, own, properties, start, heading, asksTitle, usualTitle, title, at, known };
+};
+
+/**
+ * What taking its article down (取消發布) leaves of the note `text`, which
+ * says it is published, and the name the article had: gone are what says so, and
+ * each property the settings fill in without asking, unless the note says something else
+ * there than they do, as then the person wrote it.
+ */
+export const unpublishingOf = (of: {
+  readonly path: NotePath;
+  readonly text: string;
+  readonly settings: PublishingSettings;
+  readonly article: PublishedArticle;
+}): { readonly name: string | undefined; readonly changes: readonly PropertyChange[] } => {
+  const { note, own, properties, usualTitle, known } = readFor({
+    ...of,
+    ...{ day: "", name: "", answers: new Map() },
+  });
+  const filledIn = properties.filter((property) => {
+    const value = own(property.name)?.value?.values;
+    if (property.from !== "auto" || value?.length !== 1) return false;
+    // The note's own `title` is not to be compared with itself.
+    const title = property.name === "title" ? usualTitle : known.title;
+    const variables = fillWith(property.value, { ...known, title });
+    return variables && value[0]?.text === autoValue(property.value, variables).text;
+  });
+  return {
+    name: known.name,
+    changes: [...filledIn.map(({ name }) => name), PUBLISHED, PUBLISHED_TO].map((name) =>
+      removingProperty(note, name),
+    ),
+  };
+};
+
+/** What publishing a note as `of` says comes to. */
+export const publicationOf = (of: PublicationOf): Publication => {
+  const { settings, answers } = of;
+  const { note, read, own, properties, start, heading, asksTitle, title, at, known } = readFor(of);
   const filled = properties.map((property) => ({
     property,
     ...fill(property, own(property.name), known, answers.get(property.name), at !== undefined),

@@ -37,6 +37,8 @@ export type NewAttempt = {
   readonly touched?: string | undefined;
   /** Of an update: the files the commit takes away. */
   readonly removed?: readonly string[] | undefined;
+  /** It takes the article down (取消發布): all `removed`, and `changes` takes what says it is published out of the note. */
+  readonly takesDown?: boolean;
   /** When it is published for the first time: that day, and its English name. */
   readonly day?: Day | undefined;
   readonly name?: string | undefined;
@@ -68,6 +70,7 @@ type AttemptRow = {
   removed: string | null;
   day: string | null;
   name: string | null;
+  takes_down: number;
 };
 
 const listIn = (json: string): readonly unknown[] => {
@@ -143,6 +146,7 @@ export const publishingStore = (sql: SqlStorage) => ({
         removed: row.removed === null ? undefined : listIn(row.removed).map(text),
         day: row.day ?? undefined,
         name: row.name ?? undefined,
+        takesDown: row.takes_down === 1,
         mayLand: row.asked_at + MAY_LAND_MS > Date.now(),
       })),
 
@@ -200,8 +204,9 @@ export const publishingStore = (sql: SqlStorage) => ({
 
   begin: (note: NotePath, attempt: NewAttempt): void => {
     const { commit, repo, branch, to, url, files, changes, touched, removed, day, name } = attempt;
+    const takesDown = attempt.takesDown === true ? 1 : 0;
     sql.exec(
-      "INSERT OR REPLACE INTO publishing_attempts (commit_sha, note, repo, branch, published_to, url, files, changes, asked_at, touched, removed, day, name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT OR REPLACE INTO publishing_attempts (commit_sha, note, repo, branch, published_to, url, files, changes, asked_at, touched, removed, day, name, takes_down) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       commit,
       note,
       repo,
@@ -215,6 +220,7 @@ export const publishingStore = (sql: SqlStorage) => ({
       removed === undefined ? null : JSON.stringify(removed),
       day ?? null,
       name ?? null,
+      takesDown,
     );
   },
 
@@ -254,6 +260,35 @@ export const publishingStore = (sql: SqlStorage) => ({
       );
     }
   },
+
+  /**
+   * The article of `attempt` is taken down: forgets what was sent of it, and
+   * every try to publish it, so that none gives a note back that it is published.
+   * Once, as `sent`: it may be published there again before its note is back.
+   */
+  takenDown: ({ commit, repo, to, removed }: NewAttempt): void => {
+    if (removed === undefined) return;
+    sql.exec("UPDATE publishing_attempts SET removed = NULL WHERE commit_sha = ?", commit);
+    const key = [repo.toLowerCase(), to] as const;
+    for (const table of ["published_files", "published_articles"]) {
+      sql.exec(`DELETE FROM ${table} WHERE repo = ? AND published_to = ?`, ...key);
+    }
+    sql.exec(
+      "DELETE FROM publishing_attempts WHERE lower(repo) = ? AND published_to = ? AND takes_down = 0",
+      ...key,
+    );
+  },
+
+  /** The files below `folder` that were sent of any article in `repo` but the one at `to`. */
+  ofOthers: (repo: string, to: string, folder: string): string[] =>
+    sql
+      .exec<{ path: string }>(
+        // Everything inside sorts between "<folder>/" and "<folder>0" ('0' follows '/').
+        "SELECT path FROM published_files WHERE repo = ? AND published_to <> ? AND path > ? AND path < ?",
+        ...[repo.toLowerCase(), to, `${folder}/`, `${folder}0`],
+      )
+      .toArray()
+      .map(({ path }) => path),
 
   /** What is known of the article at `to` in `repo`. */
   article: (repo: string, to: string): PublishedArticle => {

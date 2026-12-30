@@ -9,7 +9,7 @@ import {
   type VaultFile,
 } from "@kushi/core/core/vault/index.ts";
 import { notesLinkingTo, type NoteToCheck, type TaskUsing } from "@kushi/core/editor/core/index.ts";
-import type { AsyncResult } from "@kushi/core/lib/result/index.ts";
+import { type AsyncResult, panic } from "@kushi/core/lib/result/index.ts";
 import type { VaultAdapter } from "@kushi/core/sync/capabilities.ts";
 import { type Failure, failureOf } from "@kushi/core/sync/diagnostics/index.ts";
 import { adapterIn } from "../../adapters/remote-vault.ts";
@@ -17,7 +17,14 @@ import { nameOrder } from "./name-order.ts";
 import { readNotes } from "./reading-notes.ts";
 import { useRecorder } from "./recording.ts";
 import { useSaving } from "./saving-context.ts";
-import { type CanvasesFound, findCanvasesUsing, findTasksUsing } from "./used-by.ts";
+import {
+  type CanvasesFound,
+  findCanvasesUsing,
+  findPublished,
+  findTasksUsing,
+  inTime,
+  type PublishedFound,
+} from "./used-by.ts";
 import { useTaskStore } from "../tasks/task-store.ts";
 import { useCapabilities, useVault } from "./vault-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
@@ -37,15 +44,14 @@ export type Found = {
   readonly notes: NotesFound;
   /** Those that use it in name order. */
   readonly canvases: CanvasesFound;
+  /** Of the files themselves: those published (發布). */
+  readonly published: PublishedFound;
 };
 
 /** Where the check is: reading, or done. */
 export type LinkCheck = { readonly _tag: "Checking" } | ({ readonly _tag: "Checked" } & Found);
 
 const CHECKING: LinkCheck = { _tag: "Checking" };
-
-/** How long the server's link index may take to answer, in milliseconds, before every note is read instead. */
-const INDEX_TAKES_AT_MOST = 3000;
 
 /** The notes to read to know which of `notes` link to `targets`, and how that was told. */
 type ToRead = {
@@ -68,12 +74,8 @@ const notesToRead = async (
 ): Promise<ToRead> => {
   const all = notes.map(({ path }) => path);
   if (mayLinkTo === undefined || all.length === 0) return { how: "reading", paths: all };
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const tooLong = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), INDEX_TAKES_AT_MOST);
-  });
   const asked: AsyncResult<readonly NotePath[], VaultAccessFailed> = mayLinkTo([...targets], notes);
-  const told = await Promise.race([asked, tooLong]).finally(() => clearTimeout(timer));
+  const told = await inTime(asked);
   if (told === undefined) return { how: "reading", paths: all };
   return told._tag === "Ok"
     ? { how: "index", paths: told.value }
@@ -132,6 +134,7 @@ export const useLinkCheck = ({
       tasks: undefined,
       notes: { linking: [], unread: 0 },
       canvases: { using: [], unread: 0 },
+      published: { notes: [], unread: 0, canTakeDown: false },
     };
     let notes: readonly VaultFile[] = [];
     let canvases: readonly NotePath[] = [];
@@ -177,6 +180,11 @@ export const useLinkCheck = ({
       const findingOthers = Promise.all([
         findingTasks,
         findCanvasesUsing(adapter.vault, canvases, asked, { files, openNotes, signal }),
+        findPublished(
+          adapter.vault,
+          { targets: asked, inside: askedFolder ?? [...asked][0] ?? panic("no file to delete") },
+          { openNotes, signal },
+        ),
       ]);
       // Awaited last: until then a defect in it is not to be taken for one nobody handles.
       findingOthers.catch(() => undefined);
@@ -194,7 +202,7 @@ export const useLinkCheck = ({
         },
       };
       operation.step("others");
-      const [tasksFound, canvasesFound] = await findingOthers;
+      const [tasksFound, canvasesFound, published] = await findingOthers;
       if (signal.aborted) return;
       found = {
         ...found,
@@ -203,6 +211,7 @@ export const useLinkCheck = ({
           using: canvasesFound.using.toSorted(nameOrder()),
           unread: canvasesFound.unread,
         },
+        published: { ...published, notes: published.notes.toSorted(nameOrder()) },
       };
     };
     // Even a defect ends the check, with nothing checked: it must not leave the files impossible to delete.

@@ -203,11 +203,13 @@ export const fakeKushiServer = (options: {
       const body = givesEvents(first, last);
       return body === "failed" ? response(503, { error: "unavailable" }) : response(200, body);
     }
-    const publishing = /^\/api\/vaults\/([^/]+)\/(publishing|github-token|publish)$/.exec(pathname);
+    const publishing = /^\/api\/vaults\/([^/]+)\/(publishing|github-token|publish|unpublish)$/.exec(
+      pathname,
+    );
     if (publishing !== null && publishes !== undefined) {
       if (!signedIn(init.headers)) return response(401, { error: "invalid_token" });
       const done = await publishes.answer(
-        `${init.method} ${publishing[2] ?? ""}`,
+        `${init.method} ${searchParams.has("inside") ? "inside" : (publishing[2] ?? "")}`,
         vaults.get(publishing[1] ?? "")?.vault ?? panic("no such vault"),
         parseNotePath(searchParams.get("path") ?? "x.md"),
         JSON.parse(typeof init.body === "string" ? init.body : "{}"),

@@ -3,13 +3,13 @@ import { settingsPath } from "@kushi/core/core/settings/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import type { Message } from "@kushi/core/lib/i18n/index.ts";
 import { type AsyncResult, err } from "@kushi/core/lib/result/index.ts";
-import type { PublishBody, PublishedBody } from "@kushi/core/sync/publishing-http.ts";
-import type { PublishingFailed, PublishingSource } from "../../adapters/publishing-source.ts";
+import type { PublishedBody } from "@kushi/core/sync/publishing-http.ts";
+import type { PublishingFailed } from "../../adapters/publishing-source.ts";
 import type { RemoteStatus } from "../../adapters/remote-vault.ts";
 import type { OpenNotes } from "../vault/open-notes.ts";
 import { publishingMessages } from "./publishing.messages.ts";
 
-/** Why a note was not published: `notSaved` and `notOnServer`, nothing was asked of the server. */
+/** Why a note was not published, updated or taken down: `notSaved` and `notOnServer`, nothing was asked of the server. */
 type Why = PublishingFailed["why"] | "notSaved" | "notOnServer";
 export type NotPublished = Omit<PublishingFailed, "why"> & { readonly why: Why };
 
@@ -45,22 +45,15 @@ export const areSent = (
   });
 
 /**
- * Publishes the note at `path` as `body` says, once what is typed in it is
- * saved and on the server, as are its `images`: the server publishes what it
+ * Has the server publish the note at `path`, or take its article down, as
+ * `act` asks it to, once what is typed in it is
+ * saved and on the server, as are its `images`: the server goes by what it
  * has. Other files may wait.
  */
-export const publishNote = async (
-  {
-    path,
-    body,
-    images,
-  }: {
-    readonly path: NotePath;
-    readonly body: PublishBody;
-    readonly images: readonly NotePath[];
-  },
+export const onceSent = async (
+  { path, images = [] }: { readonly path: NotePath; readonly images?: readonly NotePath[] },
+  act: () => AsyncResult<PublishedBody, PublishingFailed>,
   using: {
-    readonly source: PublishingSource;
     readonly remote: RemoteStatus;
     readonly autosaves: AutosaveGroup;
     readonly openNotes: OpenNotes;
@@ -74,7 +67,7 @@ export const publishNote = async (
   if (!(await areSent(using.remote, [path, settingsPath, ...images], using.clock))) {
     return err({ why: "notOnServer", unfinished: false });
   }
-  return using.source.publish(path, body);
+  return act();
 };
 
 /** Why 發布… is off. */
@@ -91,7 +84,16 @@ export const UPDATING_OFF: Readonly<Record<keyof typeof PUBLISHING_OFF, Message>
   firstSync: publishingMessages.updateFirstSync,
   unsynced: publishingMessages.updateUnsynced,
   unsyncedInside: publishingMessages.updateUnsynced,
-  underWay: publishingMessages.updateUnderWay,
+  underWay: publishingMessages.beingSent,
+};
+
+/** Why 取消發布… is. */
+export const UNPUBLISHING_OFF: Readonly<Record<keyof typeof PUBLISHING_OFF, Message>> = {
+  offline: publishingMessages.unpublishOffline,
+  firstSync: publishingMessages.unpublishFirstSync,
+  unsynced: publishingMessages.unpublishUnsynced,
+  unsyncedInside: publishingMessages.unpublishUnsynced,
+  underWay: publishingMessages.beingSent,
 };
 
 /** The reasons told as a sentence of their own, for storing a token too. */
@@ -107,6 +109,8 @@ export const REASONS: Readonly<Partial<Record<Why, Message>>> = {
   taken: publishingMessages.taken,
   changed: publishingMessages.changedElsewhere,
   outdated: publishingMessages.outdated,
+  badPlace: publishingMessages.unpublishBadPlace,
+  tooManyFiles: publishingMessages.unpublishTooMany,
   noImages: publishingMessages.noImages,
   imagesFailed: publishingMessages.imagesFailed,
   obstacles: publishingMessages.obstacles,

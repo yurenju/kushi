@@ -207,4 +207,5 @@ export {
   publishedAt,
   type PublishedArticle,
   type PublishedAt,
+  unpublishingOf,
 } from "./publication.ts";

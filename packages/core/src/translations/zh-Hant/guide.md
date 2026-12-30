@@ -33,6 +33,7 @@
 | event                     | 行程                         | 事件、活動           |
 | calendar（Google 的）     | 日曆                         | 行事曆、月曆         |
 | publish                   | 發布                         | 發佈、公開、部署     |
+| unpublish                 | 取消發布                     | 撤回、下架           |
 | property（筆記的）        | 屬性                         | 欄位、Metadata       |
 | GitHub token              | GitHub 金鑰                  | 權杖、Token          |
 | branch                    | 分支                         |                      |

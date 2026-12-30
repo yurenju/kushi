@@ -27,7 +27,7 @@ export class GitHubSaysNo {
   constructor(
     readonly problem: PublishingProblem,
     /** What it is about, where the app is told that too. */
-    readonly about?: Pick<PublishingRefusal, "changed" | "occupied">,
+    readonly about?: Pick<PublishingRefusal, "changed" | "occupied" | "removal">,
   ) {}
 }
 
@@ -39,8 +39,15 @@ const no = (problem: PublishingProblem): Result<never, GitHubSaysNo> =>
 
 /** The branch as it was: the commit it was at, and that one's tree. */
 export type Head = { readonly commit: string; readonly tree: string };
-/** A file to put in the repo: where, and the hash of its blob there; null takes away the one there is. */
-export type SentFile = { readonly path: string; readonly blob: string | null };
+/** A file to put in the repo: where, and the hash of its blob there; null takes away the one there is, of whatever kind. */
+export type SentFile = { readonly path: string; readonly blob: string | null } & Partial<FileKind>;
+/** What git has a file as: `mode` tells one that runs, a link, and another repo. */
+type FileKind = { readonly mode: string; readonly type: string };
+/** A folder as it is: the hash of its tree, and every file below it. */
+export type Folder = {
+  readonly tree: string;
+  readonly files: readonly ({ readonly path: string } & FileKind)[];
+};
 
 const stringIn = (raw: unknown, key: string): string | undefined => {
   const value = isRecord(raw) ? raw[key] : undefined;
@@ -148,13 +155,37 @@ export const gitHubBranch = (token: string, repo: string, branch: string) => {
   const writeBlob = (content: string): Asked<string> =>
     made("/git/blobs", { content, encoding: "utf-8" });
 
-  /** What the tree `sha` has in it. */
+  /** What the tree `sha` has in it; with `?recursive=1` after it, all that is below too. */
   const treeAt = async (sha: string): Asked<Answer> => {
     const known = trees.get(sha);
     if (known !== undefined) return ok(known);
     const answered = await ask("GET", `/git/trees/${sha}`);
     if (answered._tag === "Ok" && answered.value.status === 200) trees.set(sha, answered.value);
     return answered;
+  };
+
+  /** What is at `path` in `head`: its type, and its hash; undefined for nothing. */
+  const entryAt = async (
+    { tree }: Head,
+    path: string,
+  ): Asked<{ readonly type: string; readonly sha: string } | undefined> => {
+    const names = path.split("/");
+    let last = { type: "tree", sha: tree };
+    for (const name of names) {
+      // A file on the way there.
+      if (last.type !== "tree") return ok({ type: "", sha: "" });
+      const answered = await treeAt(last.sha);
+      if (answered._tag === "Err") return answered;
+      const { status, body } = answered.value;
+      const entries = recordIn(body, "tree");
+      if (status !== 200 || !Array.isArray(entries)) return no("unreachable");
+      const entry: unknown = entries.find((each) => stringIn(each, "path") === name);
+      // Too many files for one answer: the rest is not known.
+      if (entry === undefined && recordIn(body, "truncated") === true) return no("unreachable");
+      if (entry === undefined) return ok(undefined);
+      last = { type: stringIn(entry, "type") ?? "", sha: stringIn(entry, "sha") ?? "" };
+    }
+    return ok(last);
   };
 
   return {
@@ -196,26 +227,30 @@ export const gitHubBranch = (token: string, repo: string, branch: string) => {
      * there, "" for something else: a folder, or a file on the way to it, which
      * GitHub does not say what it does with when a tree is made below it.
      */
-    blobAt: async ({ tree }: Head, path: string): Asked<string | undefined> => {
-      const names = path.split("/");
-      let folder = tree;
-      for (const [index, name] of names.entries()) {
-        const answered = await treeAt(folder);
-        if (answered._tag === "Err") return answered;
-        const { status, body } = answered.value;
+    blobAt: (head: Head, path: string): Asked<string | undefined> =>
+      gen(async function* () {
+        const entry = yield* await entryAt(head, path);
+        return entry && (entry.type === "blob" ? entry.sha : "");
+      }),
+
+    /** The folder at `path` in `head`; undefined when there is none. */
+    folderAt: (head: Head, path: string): Asked<Folder | undefined> =>
+      gen(async function* () {
+        const entry = yield* await entryAt(head, path);
+        if (entry?.type !== "tree") return undefined;
+        const { status, body } = yield* await treeAt(`${entry.sha}?recursive=1`);
         const entries = recordIn(body, "tree");
-        if (status !== 200 || !Array.isArray(entries)) return no("unreachable");
-        const entry: unknown = entries.find((each) => stringIn(each, "path") === name);
-        // Too many files for one answer: the rest is not known.
-        if (entry === undefined && recordIn(body, "truncated") === true) return no("unreachable");
-        if (entry === undefined) return ok(undefined);
-        const [type, sha = ""] = [stringIn(entry, "type"), stringIn(entry, "sha")];
-        if (index === names.length - 1) return ok(type === "blob" ? sha : "");
-        if (type !== "tree") return ok("");
-        folder = sha;
-      }
-      return ok("");
-    },
+        if (status !== 200 || !Array.isArray(entries)) return yield* no("unreachable");
+        // More files than GitHub lists at once are many more than any article has.
+        if (recordIn(body, "truncated") === true) return yield* no("tooManyFiles");
+        const files = entries.flatMap((each) => {
+          const [name = "", mode = "", type = ""] = ["path", "mode", "type"].map((key) =>
+            stringIn(each, key),
+          );
+          return type === "tree" ? [] : [{ path: `${path}/${name}`, mode, type }];
+        });
+        return { tree: entry.sha, files };
+      }),
 
     /** Whether `commit` is one of the last that changed `path` on the branch. */
     hasCommit: async (commit: string, path: string): Asked<boolean> => {
@@ -232,7 +267,10 @@ export const gitHubBranch = (token: string, repo: string, branch: string) => {
       gen(async function* () {
         const tree = yield* await made("/git/trees", {
           base_tree: head.tree,
-          tree: files.map(({ path, blob }) => ({ path, mode: "100644", type: "blob", sha: blob })),
+          tree: files.map(({ path, blob, mode = "100644", type = "blob" }) => ({
+            ...{ path, mode, type },
+            sha: blob,
+          })),
         });
         return yield* await made("/git/commits", { message, tree, parents: [head.commit] });
       }),

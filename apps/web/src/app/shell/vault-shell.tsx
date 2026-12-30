@@ -45,7 +45,7 @@ import {
   usePublishing,
   useReadPublishing,
 } from "../publishing/publishing-state.ts";
-import { PUBLISHING_OFF, UPDATING_OFF } from "../publishing/publish-note.ts";
+import { PUBLISHING_OFF, UNPUBLISHING_OFF, UPDATING_OFF } from "../publishing/publish-note.ts";
 import { dateLabel } from "../days/day-text.ts";
 import { isDay, localDay } from "@kushi/core/core/tasks/index.ts";
 import { useExpandedFolders } from "../vault/expanded-folders.ts";
@@ -366,18 +366,24 @@ export const VaultShell = (props: {
   useReadPublishing(props.vault, remote?.online === true, publishedAt);
   const standings = useArticleStandings(props.vault, publishedAt, { openNotes, clock });
   /**
-   * 發布… for `open`, or 更新網站上的文章… once it is published, off with why
-   * while it cannot be. None for an article on a server from before it could be updated.
+   * 發布… for `open`, or 更新網站上的文章… and 取消發布… once it is published, off with why
+   * while it cannot be. Neither of those on a server from before it.
    */
-  const publishAction = (open: NotePath): CommandActions => {
+  const publishActions = (open: NotePath): CommandActions => {
     const at = publishedAt.get(open);
-    if (at === undefined || (at !== null && publishing?.updates === false)) return {};
-    const says = at === null ? PUBLISHING_OFF : UPDATING_OFF;
-    const why = whyRenamingOff(remote, open);
-    const off =
-      why === undefined ? (publish.underWay.has(open) ? says.underWay : undefined) : says[why];
-    const action = off === undefined ? () => void publish.start(open) : { off: t(off) };
-    return at === null ? { publishNote: action } : { updateArticle: action };
+    if (at === undefined) return {};
+    const why = publish.underWay.has(open) ? "underWay" : whyRenamingOff(remote, open);
+    const action = (says: typeof UPDATING_OFF, act: (path: NotePath) => Promise<void>) =>
+      why === undefined ? () => void act(open) : { off: t(says[why]) };
+    if (at === null) return { publishNote: action(PUBLISHING_OFF, publish.start) };
+    return {
+      ...(publishing?.updates === false
+        ? {}
+        : { updateArticle: action(UPDATING_OFF, publish.start) }),
+      ...(publishing?.unpublishes === false
+        ? {}
+        : { unpublishArticle: action(UNPUBLISHING_OFF, publish.takeDown) }),
+    };
   };
   const makeNote = useNewNote(props.vault);
   const makeCanvas = useNewCanvas(props.vault);
@@ -465,7 +471,7 @@ export const VaultShell = (props: {
     return {
       ...actionsAnywhere,
       ...paneActions(pane),
-      ...(open === undefined ? {} : { ...noteActions(open), ...publishAction(open) }),
+      ...(open === undefined ? {} : { ...noteActions(open), ...publishActions(open) }),
       ...(lineTask === undefined ? {} : { lineTask }),
       ...offered.get(pane.id),
     };

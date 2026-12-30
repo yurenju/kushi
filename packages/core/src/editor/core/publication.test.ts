@@ -111,7 +111,42 @@ describe("its title", () => {
     expect(body(property("title", { from: "typed", value: "貓" }))).toBe("內文");
     expect(body(property("name", { from: "auto", value: "{title}・貓" }))).toBe("內文");
     const own = "---\nname: 別的\n---\n# 標題\n\n內文";
-    expect(body(property("name", { from: "auto", value: "{title}" }), own)).toBe("# 標題\n\n內文");
+    expect(body(property("name", { from: "auto", value: "{title}" }), own)).toBe("內文");
+    const optional = property("name", { from: "typed", value: "", optional: true });
+    expect(body({ ...optional, name: "title" })).toBe("# 標題\n\n內文");
+  });
+
+  const NAME = property("name", { from: "auto", value: "{title}｜貓" });
+  const TITLE = property("title", { from: "typed", value: "{title}" });
+  test.each<[string, string, ArticleProperty[], string | undefined, string | undefined]>([
+    ["the note's own is another", "---\ntitle: 舊的\n---\n# 新的\n", [TITLE], "title", "舊的"],
+    [
+      "one that has it is another",
+      "---\nname: 舊的｜貓\n---\n# 新的\n",
+      [NAME],
+      "name",
+      "舊的｜貓",
+    ],
+    [
+      "one of two is another",
+      "---\ntitle: 新的\nname: 舊的｜貓\n---\n# 新的\n",
+      [TITLE, NAME],
+      "name",
+      "舊的｜貓",
+    ],
+    [
+      "it is the same",
+      "---\ntitle: 新的\nname: 新的｜貓\n---\n# 新的\n",
+      [TITLE, NAME],
+      undefined,
+      undefined,
+    ],
+    ["there is no heading", "---\ntitle: 舊的\n---\n## 新的\n", [TITLE], undefined, undefined],
+    ["the heading is sent too", "---\ntitle: 舊的\n---\n# 新的\n", [], undefined, undefined],
+  ])("tells of a heading that is not sent when %s", (_, note, given, name, sent) => {
+    expect(publish(note, withOnly(...given)).otherTitle).toEqual(
+      name === undefined ? undefined : { heading: "新的", title: sent, property: name },
+    );
   });
 
   test("any other heading is sent", () => {
@@ -626,10 +661,31 @@ describe("updating an article (更新)", () => {
     ]);
   });
 
+  test("an image edited in place keeps its name, unless the note still shows the one it was", () => {
+    const files = [
+      { path: TO, blob: "a" },
+      { path: `${FOLDER}/cat.png`, blob: "b", hash: "hash of cat.png before" },
+    ];
+    const vault = having({ "cat.png": 1, "old.png": 1 });
+    const { note } = published("字\n");
+    const names = (text: string, content = vault.content) =>
+      update(`${note}\n${text}\n`, { ...vault, content, article: { files } }).images.map(({ to }) =>
+        to.slice(FOLDER.length + 1),
+      );
+    expect(names("![[cat.png]]")).toEqual(["cat.png"]);
+    // That one was only called otherwise, and comes after it.
+    const renamed = (image: string) => ({
+      hash: image === "old.png" ? "hash of cat.png before" : "new",
+      size: 1,
+    });
+    expect(names("![[cat.png]] ![[old.png]]", renamed)).toEqual(["cat-2.png", "cat.png"]);
+  });
+
   test.each([
     [".github/workflows/deploy.md", false],
     ["../other/content.md", false],
-    ["src/config.ts", false],
+    ["src/config.ts", true],
+    ["posts/walk.adoc", true],
     ["README.md", false],
     ["posts/walk.mdx", true],
   ])("a note that says it is at %s: %s", (to, may) => {

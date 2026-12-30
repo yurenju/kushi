@@ -170,6 +170,10 @@
     "from": "Where to publish isn’t fully set up any more. See the settings.",
     "text": "公開の設定が変更され、足りない項目があります。設定を確認してください。"
   },
+  "otherTitle": {
+    "from": "The title that’s sent is “{title}”, from the property “{property}”. The heading “{heading}” isn’t sent.",
+    "text": "送るタイトルはプロパティ「{property}」の「{title}」です。先頭の見出し「{heading}」は送りません。"
+  },
   "links": {
     "from": {
       "one": "{count} link to a note won’t work on the website and becomes plain text: {names}",
@@ -337,6 +341,14 @@
     "from": "The article isn’t as Kushi last sent it to GitHub. Try again to choose whether to replace it.",
     "text": "GitHub にある記事は Kushi が前回送ったものと違います。もう一度試すと、上書きするかどうかを選べます。"
   },
+  "changedMeanwhile": {
+    "from": "“{note}” isn’t updated yet: the article isn’t as Kushi last sent it to GitHub.",
+    "text": "「{note}」はまだ更新していません。GitHub にある記事が Kushi の前回送ったものと違います。"
+  },
+  "chooseReplace": {
+    "from": "Choose whether to replace it…",
+    "text": "上書きするか選ぶ…"
+  },
   "occupied": {
     "from": {
       "one": "The repo has a file of its own where this would go: {names}. Kushi won’t replace it. Rename the image in the note.",
@@ -383,8 +395,8 @@
     "text": "設定を開く"
   },
   "replaceTitle": {
-    "from": "Replace the article on GitHub?",
-    "text": "GitHub にある記事を上書きしますか？"
+    "from": "Replace “{note}” on GitHub?",
+    "text": "GitHub にある「{note}」を上書きしますか？"
   },
   "changedText": {
     "from": "These files in {repo} were changed or deleted after Kushi last sent them. Updating replaces them with Kushi’s version:",
@@ -395,8 +407,8 @@
     "text": "{repo} に前回送った記録がないため、次のファイルが変更されたかどうかわかりません。更新すると上書きします："
   },
   "goneTitle": {
-    "from": "Put the article back on the website?",
-    "text": "記事をサイトに戻しますか？"
+    "from": "Put “{note}” back on the website?",
+    "text": "「{note}」をサイトに戻しますか？"
   },
   "goneText": {
     "from": "{repo} doesn’t have this article. It may have been deleted or moved there, or published to another repo.",

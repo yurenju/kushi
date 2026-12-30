@@ -181,10 +181,11 @@ export interface RemoteStatus {
    */
   readonly hashes?: () => ReadonlyMap<NotePath, string>;
   /**
-   * The SHA-256 (lowercase hex) of the file at `path` as this device and the
+   * Gives the SHA-256 (lowercase hex) of the file at a path as this device and the
    * server last both had it; undefined while a change made here waits to be sent.
+   * It is asked for once for all the files looked at together.
    */
-  readonly hashOf: (path: NotePath) => string | undefined;
+  readonly hashesNow: () => (path: NotePath) => string | undefined;
   /**
    * A page of the vault's activity log (活動紀錄) on the server, newest
    * first (see `ServerVault.activity`). Absent where there is none.

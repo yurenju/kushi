@@ -52,6 +52,7 @@ type Published = AsyncResult<PublishedBody, GitHubSaysNo>;
 const landed = (github: GitHubBranch, attempt: Attempt): AsyncResult<boolean, GitHubSaysNo> =>
   gen(async function* () {
     const head = yield* await github.head();
+    const { removed = [] } = attempt;
     // Not there, or not any more: the note is not published.
     if (
       attempt.touched === undefined &&
@@ -62,6 +63,9 @@ const landed = (github: GitHubBranch, attempt: Attempt): AsyncResult<boolean, Gi
     let isAllThere = true;
     for (const { path, blob } of attempt.files) {
       isAllThere &&= (yield* await github.blobAt(head, path)) === blob;
+    }
+    for (const path of removed) {
+      isAllThere &&= (yield* await github.blobAt(head, path)) === undefined;
     }
     // Someone changed it since, or it is another's.
     return (
@@ -196,7 +200,7 @@ const imageBlob = (hash: string): AsyncResult<string, GitHubSaysNo> =>
  */
 const commitTo = (
   github: GitHubBranch,
-  about: Omit<NewAttempt, "commit" | "files" | "touched">,
+  about: Omit<NewAttempt, "commit" | "files" | "touched" | "removed">,
   { text, images, blobs, article, agreed, message }: Sent,
   attempts: {
     /** Keeps the note for this request for as long again; false when another may have it. */
@@ -277,7 +281,7 @@ const commitTo = (
             message,
           );
       const touched = article === undefined ? undefined : (write[0] ?? remove[0]);
-      const attempt = { ...about, commit, files, touched };
+      const attempt = { ...about, commit, files, touched, removed: remove };
       const refused = await attempts.begin(attempt);
       if (refused !== undefined) return yield* no(refused);
       if (unchanged) return { attempt, unchanged };
@@ -292,18 +296,23 @@ const commitTo = (
 
 /**
  * What is known of the article the note at `note` is published as;
- * undefined when it is not, or that cannot be told now. An image sent before Kushi kept
+ * undefined when it is not, and `unknown` when that cannot be told now. An image sent before Kushi kept
  * what git calls it is read once, to know it again.
  */
-export const articleOf = async (vault: Vault, note: NotePath): Promise<ArticleBody | undefined> => {
+export const articleOf = async (
+  vault: Vault,
+  note: NotePath,
+): Promise<ArticleBody | "unknown" | undefined> => {
   const known = await vault.publishedArticle(note);
-  if (known === undefined || known.unknown.length === 0) return known?.article;
+  if (known === undefined || known === "unknown") return known;
+  if (known.unknown.length === 0) return known.article;
   for (const hash of new Set(known.unknown)) {
     const blob = await imageBlob(hash);
     if (blob._tag === "Ok") await vault.keepGitBlob(hash, blob.value);
-    else if (blob.error.problem !== "noImages") return undefined;
+    else if (blob.error.problem !== "noImages") return "unknown";
   }
-  return (await vault.publishedArticle(note))?.article;
+  const now = await vault.publishedArticle(note);
+  return now === "unknown" ? now : now?.article;
 };
 
 /** What the branch `branch` of `repo` says to `token`: until when it is good, once it may write there. */

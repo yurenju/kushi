@@ -129,18 +129,13 @@ export const isArticlePath = (path: string): boolean => {
   );
 };
 
-/** What sites make pages of, that a person writes as one does a note. */
-const MARKDOWN = /\.(?:md|mdx|markdown|mdoc|qmd|rmd)$/i;
-
 /**
  * Whether the file at `path` may be updated (更新) from a note that says it
- * was published there, as anyone who writes in the vault can: an article, unless it is `known`
- * that Kushi put it there.
+ * was published there, as anyone who writes in the vault can: nothing GitHub runs. Where
+ * Kushi did not put it there, the person is asked first (`repoChanges`).
  */
-export const isUpdatedAt = (path: string, known: boolean): boolean =>
-  isArticlePath(path) &&
-  !path.split("/").some((part) => part.toLowerCase() === ".github") &&
-  (known || MARKDOWN.test(path));
+export const isUpdatedAt = (path: string): boolean =>
+  isArticlePath(path) && !path.split("/").some((part) => part.toLowerCase() === ".github");
 
 /** Whether `url` may be opened as an article's. */
 export const isWebAddress = (url: string): boolean =>

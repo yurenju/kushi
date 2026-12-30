@@ -132,6 +132,8 @@ export const publishingResponse = async (
     case "GET publishing": {
       const unfinished = note !== undefined && (await vault.isPublishingUnfinished(note));
       const article = note === undefined ? undefined : await articleOf(vault, note);
+      // Told of no article, the app would take the note for one that is not here yet.
+      if (article === "unknown") return reply(503, { error: "article_unknown" });
       return reply(200, {
         ...shown(await vault.gitHubToken()),
         ...(article === undefined ? {} : { article }),

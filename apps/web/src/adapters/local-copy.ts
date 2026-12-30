@@ -1669,7 +1669,7 @@ export const localCopyAdapter = (
       online: () => online,
       pending: () => dirty.size,
       waits: (path) => dirty.has(path),
-      hashOf: (path) => (dirty.has(path) ? undefined : lastSync.base.files[nfc(path)]),
+      hashesNow: () => (path) => (dirty.has(path) ? undefined : lastSync.base.files[nfc(path)]),
       syncing: () => syncing,
       transferring: () =>
         takingIn || renaming !== undefined || (transfer !== undefined && transfer.total > 0),

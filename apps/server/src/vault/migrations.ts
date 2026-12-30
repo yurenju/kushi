@@ -268,12 +268,13 @@ export const VAULT_MIGRATIONS: readonly Migration[] = [
     `);
   },
   // Updating (更新) what is published: a file the commit of an attempt changes,
+  // those it takes away,
   // the article being updated, which copies of a note share, and the day and
   // the name each got when it was first published. `git_blobs` has the hash
   // git gives an image by the vault's own: with it, what was sent is told
   // from what would be now without reading an image.
   (sql) => {
-    for (const column of ["touched", "day", "name"]) {
+    for (const column of ["touched", "removed", "day", "name"]) {
       sql.exec(`ALTER TABLE publishing_attempts ADD COLUMN ${column} TEXT`);
     }
     sql.exec("ALTER TABLE publishing_claims ADD COLUMN article TEXT");

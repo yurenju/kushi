@@ -35,6 +35,8 @@ export type NewAttempt = {
   readonly files: readonly PublishedFile[];
   /** Of an update (更新): a file the commit changes, or takes away. */
   readonly touched?: string | undefined;
+  /** Of an update: the files the commit takes away. */
+  readonly removed?: readonly string[] | undefined;
   /** When it is published for the first time: that day, and its English name. */
   readonly day?: Day | undefined;
   readonly name?: string | undefined;
@@ -63,6 +65,7 @@ type AttemptRow = {
   asked_at: number;
   note: string;
   touched: string | null;
+  removed: string | null;
   day: string | null;
   name: string | null;
 };
@@ -137,6 +140,7 @@ export const publishingStore = (sql: SqlStorage) => ({
         changes: changesIn(row.changes),
         note: row.note,
         touched: row.touched ?? undefined,
+        removed: row.removed === null ? undefined : listIn(row.removed).map(text),
         day: row.day ?? undefined,
         name: row.name ?? undefined,
         mayLand: row.asked_at + MAY_LAND_MS > Date.now(),
@@ -195,9 +199,9 @@ export const publishingStore = (sql: SqlStorage) => ({
   },
 
   begin: (note: NotePath, attempt: NewAttempt): void => {
-    const { commit, repo, branch, to, url, files, changes, touched, day, name } = attempt;
+    const { commit, repo, branch, to, url, files, changes, touched, removed, day, name } = attempt;
     sql.exec(
-      "INSERT OR REPLACE INTO publishing_attempts (commit_sha, note, repo, branch, published_to, url, files, changes, asked_at, touched, day, name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT OR REPLACE INTO publishing_attempts (commit_sha, note, repo, branch, published_to, url, files, changes, asked_at, touched, removed, day, name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       commit,
       note,
       repo,
@@ -208,6 +212,7 @@ export const publishingStore = (sql: SqlStorage) => ({
       JSON.stringify(changes),
       Date.now(),
       touched ?? null,
+      removed === undefined ? null : JSON.stringify(removed),
       day ?? null,
       name ?? null,
     );
@@ -230,7 +235,10 @@ export const publishingStore = (sql: SqlStorage) => ({
    */
   sent: ({ commit, repo, to, files, day, name }: NewAttempt): void => {
     if (files.length === 0) return;
-    sql.exec("UPDATE publishing_attempts SET files = '[]' WHERE commit_sha = ?", commit);
+    sql.exec(
+      "UPDATE publishing_attempts SET files = '[]', removed = NULL WHERE commit_sha = ?",
+      commit,
+    );
     const key = [repo.toLowerCase(), to] as const;
     if (day !== undefined && name !== undefined) {
       sql.exec("INSERT OR REPLACE INTO published_articles VALUES (?, ?, ?, ?)", ...key, day, name);

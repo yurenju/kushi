@@ -2119,10 +2119,15 @@ export const kushiServerAdapter = (
     online: () => online,
     pending: () => pending().length,
     waits: (path) => pending().some((change) => change.path === path),
-    hashOf: (path) => {
-      const entry = localEntries().get(path);
-      // A change waiting to be sent has no hash yet.
-      return entry?.kind === "file" && entry.hash !== "" ? entry.hash : undefined;
+    hashesNow: () => {
+      // Of the whole vault, so built once, and only when a file is asked for.
+      let entries: ReturnType<typeof localEntries> | undefined;
+      return (path) => {
+        entries ??= localEntries();
+        const entry = entries.get(path);
+        // A change waiting to be sent has no hash yet.
+        return entry?.kind === "file" && entry.hash !== "" ? entry.hash : undefined;
+      };
     },
     syncing: () => sending !== undefined || refreshing > 0,
     transferring: () => onTheirWay.size > 0,

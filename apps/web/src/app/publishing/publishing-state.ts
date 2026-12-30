@@ -3,7 +3,12 @@ import type { LinkedFiles } from "@kushi/core/core/links/index.ts";
 import { isSetUp, isSameRepo, type PublishingSettings } from "@kushi/core/core/publishing/index.ts";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import type { NotePath, Vault } from "@kushi/core/core/vault/index.ts";
-import { publicationOf, type PublishedAt, publishedAt } from "@kushi/core/editor/core/index.ts";
+import {
+  type OtherTitle,
+  publicationOf,
+  type PublishedAt,
+  publishedAt,
+} from "@kushi/core/editor/core/index.ts";
 import type { ArticleBody } from "@kushi/core/sync/publishing-http.ts";
 import type { PublishingShown, PublishingSource } from "../../adapters/publishing-source.ts";
 import { type RemoteStatus, remoteOf } from "../../adapters/remote-vault.ts";
@@ -32,6 +37,9 @@ export const usePublishing = (vault: Vault): Publishing | undefined => {
 const placesIn = (published: ReadonlyMap<NotePath, PublishedAt | null>) =>
   [...published].flatMap(([path, at]) => (at === null ? [] : [{ path, to: at.to }]));
 
+/** Within how long the browser tells twice of one coming back, by the focus and by what is seen. */
+const SAME_RETURN_MS = 1000;
+
 /**
  * Asks the server of `vault` about publishing, once it can be reached, and
  * about the article of each of `published`: again when the person comes back to
@@ -52,8 +60,11 @@ export const useReadPublishing = (
     const readAll = () => {
       for (const { path } of places) void source.read(path);
     };
-    const readAgain = () => {
-      if (document.visibilityState === "visible") readAll();
+    let last = Number.NEGATIVE_INFINITY;
+    const readAgain = ({ timeStamp }: Event) => {
+      if (document.visibilityState !== "visible" || timeStamp - last < SAME_RETURN_MS) return;
+      last = timeStamp;
+      readAll();
     };
     readAll();
     window.addEventListener("focus", readAgain);
@@ -104,18 +115,23 @@ const keyOf = (path: NotePath, to: string): string => JSON.stringify([path, to])
 /** How long a note is left alone before it is looked at whether the site has it as it is. */
 const SETTLES_MS = 500;
 
-/**
- * Whether what would be sent now of the note at `path`, which says `text`,
- * is not what was sent last (有修改還沒更新); undefined where that is not known.
- */
-const isChanged = async (of: {
+/** How the site stands against a note that is published. */
+export type ArticleStanding = {
+  /** Whether what would be sent now is not what was sent last (有修改還沒更新). */
+  readonly changed: boolean;
+  /** The note's heading, where the title is another. */
+  readonly otherTitle: OtherTitle | undefined;
+};
+
+/** How the site stands against the note at `path`, which says `text`; undefined where that is not known. */
+const standingOf = async (of: {
   readonly path: NotePath;
   readonly text: string;
   readonly article: ArticleBody;
   readonly settings: PublishingSettings;
   readonly files: LinkedFiles;
-  readonly hashOf: RemoteStatus["hashOf"];
-}): Promise<boolean | undefined> => {
+  readonly hashOf: ReturnType<RemoteStatus["hashesNow"]>;
+}): Promise<ArticleStanding | undefined> => {
   const { path, text, article, files, settings } = of;
   if (article.files === undefined) return undefined;
   const sent = new Map(article.files.map((file) => [file.path, file]));
@@ -127,24 +143,24 @@ const isChanged = async (of: {
       return hash === undefined ? undefined : { hash, size: 0 };
     },
   });
-  if ((await gitBlobOf(now.text)) !== sent.get(now.to)?.blob) return true;
+  const { otherTitle } = now;
+  if ((await gitBlobOf(now.text)) !== sent.get(now.to)?.blob) return { changed: true, otherTitle };
   if (now.images.some(({ content }) => content === undefined)) return undefined;
-  return (
+  const changed =
     now.images.length + 1 !== sent.size ||
-    now.images.some(({ to, content }) => sent.get(to)?.hash !== content?.hash)
-  );
+    now.images.some(({ to, content }) => sent.get(to)?.hash !== content?.hash);
+  return { changed, otherTitle };
 };
 
 /**
- * The notes of `published`, open in `openNotes`, which were changed since
- * the site got them, true, or were not, false; one of which that is not known is left
- * out, as all are offline. It is looked at a moment after the last key typed.
+ * How the site stands against the notes of `published`, open in
+ * `openNotes`; one of which that is not known is left out, as all are offline. It is looked at a moment after the last key typed.
  */
-export const useChangedArticles = (
+export const useArticleStandings = (
   vault: Vault,
   published: ReadonlyMap<NotePath, PublishedAt | null>,
   using: { readonly openNotes: OpenNotes; readonly clock: Clock },
-): ReadonlyMap<NotePath, boolean> => {
+): ReadonlyMap<NotePath, ArticleStanding> => {
   const { openNotes, clock } = using;
   const remote = remoteOf(vault);
   const articles = usePublishing(vault)?.shown.articles;
@@ -152,7 +168,7 @@ export const useChangedArticles = (
   const shown = useSyncExternalStore(settings.subscribe, settings.getSnapshot);
   const { files: listed, subscribe } = useMainNoteTitles();
   const files = useSyncExternalStore(subscribe, listed);
-  const [found, setFound] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [found, setFound] = useState<ReadonlyMap<string, ArticleStanding>>(new Map());
 
   const isAny = placesIn(published).length > 0;
   useEffect(() => {
@@ -163,24 +179,20 @@ export const useChangedArticles = (
     const places = placesIn(published);
     if (places.length === 0 || remote === undefined) return undefined;
     const look = async (isOver: () => boolean) => {
-      const next = new Map<string, boolean>();
+      const next = new Map<string, ArticleStanding>();
+      const hashOf = remote.hashesNow();
       for (const { path, to } of places) {
         const text = openNotes.get(path)?.text();
         const article = articles?.get(to);
         if (text === undefined || article === undefined) continue;
         if (files === undefined || shown.off !== undefined) continue;
         if (!isSameRepo(article.repo, shown.publishing.repo)) continue;
-        const { hashOf } = remote;
         const settled = { settings: shown.publishing, files, hashOf };
-        const changed = await isChanged({ path, text, article, ...settled });
-        if (changed !== undefined) next.set(keyOf(path, to), changed);
+        const standing = await standingOf({ path, text, article, ...settled });
+        if (standing !== undefined) next.set(keyOf(path, to), standing);
       }
       if (isOver()) return;
-      setFound((last) =>
-        last.size === next.size && [...next].every(([each, is]) => last.get(each) === is)
-          ? last
-          : next,
-      );
+      setFound((last) => (JSON.stringify([...last]) === JSON.stringify([...next]) ? last : next));
     };
     let turn = 0;
     let cancel = () => {};
@@ -205,8 +217,8 @@ export const useChangedArticles = (
   if (remote?.online() !== true) return new Map();
   return new Map(
     placesIn(published).flatMap(({ path, to }) => {
-      const changed = found.get(keyOf(path, to));
-      return changed === undefined ? [] : [[path, changed] as const];
+      const standing = found.get(keyOf(path, to));
+      return standing === undefined ? [] : [[path, standing] as const];
     }),
   );
 };

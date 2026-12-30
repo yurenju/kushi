@@ -66,11 +66,13 @@ export type PublishingSource = {
   /**
    * Asks the server again; what is known stays when it cannot say. Gives
    * whether a try to publish `note` may have worked with nobody told, and
-   * what the server knows of the article it is published as.
+   * what the server knows of the article it is published as; undefined when it did not say.
    */
   readonly read: (
     note?: NotePath,
-  ) => Promise<{ readonly unfinished: boolean; readonly article: ArticleBody | undefined }>;
+  ) => Promise<
+    { readonly unfinished: boolean; readonly article: ArticleBody | undefined } | undefined
+  >;
   /** Has the server check the token with GitHub, and store it, unless `givenUp` before that. */
   readonly setToken: (body: TokenBody, givenUp: AbortSignal) => AsyncResult<void, PublishingFailed>;
   readonly deleteToken: () => AsyncResult<void, PublishingFailed>;
@@ -160,7 +162,7 @@ export const createPublishingSource = (options: {
       return { unfinished: false, article: undefined };
     }
     const answer = await answered(asked, parsePublishingBody);
-    if (answer._tag === "Err") return { unfinished: false, article: undefined };
+    if (answer._tag === "Err") return undefined;
     const { token, updates = false, article, unfinished = false } = answer.value;
     const isLast = article !== undefined && turn > (readIn.get(article.to) ?? 0);
     if (isLast) readIn.set(article.to, turn);

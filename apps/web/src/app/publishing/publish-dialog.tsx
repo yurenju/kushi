@@ -276,6 +276,9 @@ export const PublishDialog = (props: {
                 )
               );
             })}
+            {it.otherTitle !== undefined && (
+              <DialogWarning>{t(publishingMessages.otherTitle, it.otherTitle)}</DialogWarning>
+            )}
             {it.links.length > 0 && (
               <DialogWarning>
                 {t(publishingMessages.links, {

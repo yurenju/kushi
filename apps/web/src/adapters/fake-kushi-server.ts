@@ -214,7 +214,8 @@ export const fakeKushiServer = (options: {
         init.signal,
       );
       if (typeof done === "string") {
-        return response(done === "lost" ? 502 : 422, { error: "not_published", problem: done });
+        const isLost = done === "lost" || done === "unheard";
+        return response(isLost ? 502 : 422, { error: "not_published", problem: done });
       }
       if ("problem" in done) return response(409, { error: "not_published", ...done });
       return response(200, done);

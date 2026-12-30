@@ -964,6 +964,29 @@ describe("updating an article", () => {
     expect(github.messages()[0]).toBe("Update walk");
   });
 
+  it("changes an image edited in place where it is, which a translation shows too", async () => {
+    await readyWithImages();
+    const text = `${PUBLISHED}![[貓.png]]\n`;
+    await put(NOTE, text);
+    await putImage(CAT, bytes(4));
+    expect((await update({ text, images: { [CAT]: bytes(4) } })).status).toBe(200);
+    expect(github.pathsIn("posts")).toEqual([`${FOLDER}/assets/貓.png`, TO]);
+    expect(github.bytesAt(`${FOLDER}/assets/貓.png`)).toEqual(bytes(4));
+  });
+
+  it("says that it cannot tell of the article, not that there is none, when R2 does not answer", async () => {
+    await readyWithImages();
+    await put(NOTE, `${PUBLISHED}![[貓.png]]\n`);
+    await forgetWhatIsNew();
+    const asked = () => call(token, "GET", publishingPaths.state(vault, notePath(NOTE)));
+    const reading = vi
+      .spyOn(env.ATTACHMENTS, "get")
+      .mockImplementation(() => Promise.reject(new Error("R2: 10001")));
+    expect((await asked()).status).toBe(503);
+    reading.mockRestore();
+    expect((await asked()).status).toBe(200);
+  });
+
   it("leaves everything as it was when it cannot be done", async () => {
     await readyWith();
     github.troubles.set("PATCH /git/refs", PROTECTED);
@@ -1014,6 +1037,21 @@ describe("updating an article", () => {
       await aMinuteLater();
       expect(await (await update({ text, images })).json()).toMatchObject({ earlier: false });
       expect(github.bytesAt(`${FOLDER}/assets/貓.png`)).toEqual(bytes(1));
+    });
+
+    it("that was only to take an image away is not taken for done while that is there", async () => {
+      const shown = await readyWithImages();
+      // Someone else put the rest there already.
+      const cat = `${FOLDER}/assets/貓.png`;
+      await github.commitByOther(TO, `${FILE}![](./assets/狗.png)\n`);
+      await github.commitByOther(`${FOLDER}/assets/狗.png`, bytes(7));
+      github.troubles.set("PATCH /git/refs", "unreachable");
+      expect(await problemOf(update(shown))).toEqual(unfinished("unsure"));
+      github.troubles.clear();
+      await aMinuteLater();
+      expect(github.pathsIn("posts")).toContain(cat);
+      expect(await (await update(shown)).json()).toMatchObject({ earlier: false });
+      expect(github.pathsIn("posts")).not.toContain(cat);
     });
 
     it("is completed before a copy of the note updates the article", async () => {

@@ -184,6 +184,11 @@ export const publishingMessages = defineMessages("publishing", {
     about: "Problem on the publish screen: the settings were changed elsewhere meanwhile",
     en: "Where to publish isn’t fully set up any more. See the settings.",
   },
+  otherTitle: {
+    about:
+      "Warning on the publish screen, and under “Published”: the first line of the note is a heading that is not the article’s title. {title} is the title that is sent, {property} the name of the note’s property it is from, {heading} the heading",
+    en: "The title that’s sent is “{title}”, from the property “{property}”. The heading “{heading}” isn’t sent.",
+  },
   links: {
     about:
       "Warning on the publish screen: links to other notes, which readers of the website cannot open. {names} are the links’ words",
@@ -358,6 +363,15 @@ export const publishingMessages = defineMessages("publishing", {
       "Reason why an article was not updated, when the question whether to replace it could not be asked",
     en: "The article isn’t as Kushi last sent it to GitHub. Try again to choose whether to replace it.",
   },
+  changedMeanwhile: {
+    about:
+      "Notice in place of the question whether to replace the article, while another note is open. {note} is the note’s name",
+    en: "“{note}” isn’t updated yet: the article isn’t as Kushi last sent it to GitHub.",
+  },
+  chooseReplace: {
+    about: "Button of that notice: asks whether to replace the article",
+    en: "Choose whether to replace it…",
+  },
   occupied: {
     about:
       "Reason why an article was not updated: files that Kushi did not put into the repo are where new images, or the article, would go. {names} are where they are",
@@ -404,8 +418,8 @@ export const publishingMessages = defineMessages("publishing", {
   openSettings: { about: "Button of a notice", en: "Open settings" },
   replaceTitle: {
     about:
-      "Title of a dialog when an article is updated whose files in the repo are not as Kushi left them",
-    en: "Replace the article on GitHub?",
+      "Title of a dialog when an article is updated whose files in the repo are not as Kushi left them. {note} is the note’s name",
+    en: "Replace “{note}” on GitHub?",
   },
   changedText: {
     about: "In that dialog. {repo} is the GitHub repo, as owner/name; the files are listed below",
@@ -417,8 +431,9 @@ export const publishingMessages = defineMessages("publishing", {
     en: "Kushi has no record of what it sent to {repo} before, so it can’t tell whether these files were changed. Updating replaces them:",
   },
   goneTitle: {
-    about: "Title of a dialog when an article is updated and its file is not in the repo any more",
-    en: "Put the article back on the website?",
+    about:
+      "Title of a dialog when an article is updated and its file is not in the repo any more. {note} is the note’s name",
+    en: "Put “{note}” back on the website?",
   },
   goneText: {
     about: "In that dialog. {repo} is the GitHub repo, as owner/name; the files are listed below",

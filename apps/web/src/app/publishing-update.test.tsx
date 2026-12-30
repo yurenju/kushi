@@ -71,7 +71,7 @@ const writeElsewhere = async (server: FakeKushiServer, text: string, path = PATH
 const state = (name: string) => page.getByRole("button", { name, exact: true });
 const screen = () => page.getByRole("dialog", { name: "更新網站上的文章", exact: true });
 const updateButton = () => screen().getByRole("button", { name: "更新", exact: true });
-const question = () => page.getByRole("dialog", { name: "要蓋掉 GitHub 上的文章嗎？" });
+const question = () => page.getByRole("dialog", { name: "要蓋掉 GitHub 上的「貓」嗎？" });
 const menuButton = () => page.getByRole("button", { name: "這篇筆記的選單" });
 const articleSeen = () => document.querySelector<HTMLElement>(".article-text")?.innerText.trim();
 
@@ -133,6 +133,31 @@ describe("how the site stands against the note", () => {
       .write(notePath("貓.png"), COFFEE_BEANS_JPG, version);
     comeBack();
     await expect.element(state(CHANGED)).toBeInTheDocument();
+  });
+
+  test("a heading that is not the title sent is told of, though what is sent is the same", async () => {
+    const { server } = await ready({ now: WAS });
+    await writeElsewhere(server, noteWith(WAS).replace("# 貓", "# 兩隻貓"));
+    await open(server);
+    await state("已發布").click();
+    const said = "送出的標題是屬性「title」的「貓」，開頭的標題「兩隻貓」不會送出。";
+    await says(page.getByRole("dialog", { name: "已發布" }), said);
+    await userEvent.keyboard("{Escape}");
+    await chooseInMenu(UPDATE);
+    await says(screen(), said);
+    await screen().getByLabelText("title").fill("兩隻貓");
+    await expect.poll(() => screen().element().textContent).not.toContain("送出的標題是");
+  });
+
+  test("coming back asks about each note once, though the browser tells of it twice", async () => {
+    const { server, publishing } = await ready();
+    await open(server);
+    await expect.element(state(CHANGED)).toBeVisible();
+    const before = publishing.reads().length;
+    document.dispatchEvent(new Event("visibilitychange"));
+    comeBack();
+    await expect.poll(() => publishing.reads().length).toBeGreaterThan(before);
+    expect(publishing.reads()).toHaveLength(before + 1);
   });
 
   test("updated from another device, it is not said to be changed once one comes back", async () => {
@@ -287,6 +312,43 @@ describe("updating", () => {
     await expect.element(state(CHANGED)).toBeVisible();
   });
 
+  test("all done, with only the answer lost, says so when tried again", async () => {
+    const { server, publishing } = await ready();
+    publishing.failNext("unheard");
+    await open(server);
+    await update();
+    await says(notice(), "Kushi 伺服器沒有回答「貓」送出了沒有。");
+    await notice().getByRole("button", { name: "再試一次" }).click();
+    await says(notice(), "「貓」上一次就更新成功了");
+    await expect.element(screen()).not.toBeInTheDocument();
+    expect(publishing.asked()).toHaveLength(1);
+    // Told once.
+    await chooseInMenu(UPDATE);
+    await expect.element(screen()).toBeVisible();
+  });
+
+  test("nothing done, with no answer, shows the screen again", async () => {
+    const { server, publishing } = await ready({ now: WAS });
+    publishing.failNext("unheard");
+    await open(server);
+    await update();
+    await says(notice(), "Kushi 伺服器沒有回答「貓」送出了沒有。");
+    await notice().getByRole("button", { name: "再試一次" }).click();
+    await expect.element(screen()).toBeVisible();
+  });
+
+  test("when the server does not say how it stands, says that, and can be tried again", async () => {
+    const { server, publishing } = await ready();
+    await open(server);
+    await expect.element(state(CHANGED)).toBeVisible();
+    publishing.failReads(true);
+    await chooseInMenu(UPDATE);
+    await says(notice(), "連不到 Kushi 伺服器");
+    publishing.failReads(false);
+    await notice().getByRole("button", { name: "再試一次" }).click();
+    await expect.element(screen()).toBeVisible();
+  });
+
   test.each([
     ["tokenRefused", "GitHub 不接受這把金鑰，可能過期了。", "打開設定"],
     ["underWay", "「貓」正在送到 GitHub，一分鐘後再看看。", "再試一次"],
@@ -369,6 +431,25 @@ describe("an article that is not as it was left", () => {
     await expect.element(state(CHANGED)).toBeVisible();
   });
 
+  test("asked about once another note is open, a notice waits to be pressed", async () => {
+    const { server, publishing } = await changedInRepo();
+    await server.vault("筆記庫").create(notePath("別的.md"), encodeUtf8("別的。\n"));
+    const { router } = await open(server);
+    const letGo = publishing.hold();
+    await update();
+    await says(notice(), "正在更新「貓」…");
+    await router.navigate({ to: "/n/$", params: { _splat: "別的.md" } });
+    await userEvent.click(page.getByRole("textbox").getByText("別的。"));
+    letGo();
+    await says(notice(), "還沒更新「貓」：GitHub 上的文章和 Kushi 上次送出的不同。");
+    await expect.element(question()).not.toBeInTheDocument();
+    await notice().getByRole("button", { name: "選擇要不要蓋掉…" }).click();
+    await expect.element(question()).toBeVisible();
+    await question().getByRole("button", { name: "蓋掉" }).click();
+    await says(notice(), "已更新「貓」。");
+    expect(article(publishing)).toBe(articleWith(IS));
+  });
+
   test("is written over once that is agreed to; changed again meanwhile, it is asked anew", async () => {
     const { server, publishing } = await changedInRepo();
     await open(server);
@@ -390,7 +471,7 @@ describe("an article that is not as it was left", () => {
     publishing.changeInRepo(PLACE, undefined);
     await open(server);
     await update();
-    const gone = page.getByRole("dialog", { name: "要把文章放回網站嗎？" });
+    const gone = page.getByRole("dialog", { name: "要把「貓」放回網站嗎？" });
     await says(gone, `${REPO} 裡沒有這篇文章`);
     expect(publishing.repo().size).toBe(0);
     await gone.getByRole("button", { name: "放回去" }).click();

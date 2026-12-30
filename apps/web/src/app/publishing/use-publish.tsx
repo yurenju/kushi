@@ -47,15 +47,26 @@ type Sending = {
   readonly body: PublishBody;
   readonly draft: Draft;
   readonly images: readonly NotePath[];
+  /** The article it is to update, as it was then; undefined for the first time. */
+  readonly article: PublishedArticle | undefined;
+};
+
+/** Whether what was sent of an article is another in `now` than in `before`; undefined: it was not published. */
+const isSentSince = (before: PublishedArticle | undefined, now: PublishedArticle): boolean => {
+  const sent = ({ files }: PublishedArticle) =>
+    JSON.stringify(files?.map(({ path, blob }) => [path, blob]));
+  return before === undefined || sent(before) !== sent(now);
 };
 
 /**
  * 發布… for the notes of `vault`, and 更新 for those that are published: the publish screen (發布畫面), and a notice
  * for what comes of it, which goes on while the person writes or leaves the
- * note. What was filled in is kept until the note is published.
+ * note. What was filled in is kept until the note is published. `inUse` is
+ * the note the person is at.
  */
 export const usePublish = (
   vault: Vault,
+  inUse: NotePath | undefined,
 ): {
   /** Opens the publish screen for the note open at `path`, to publish or to update it; the settings, where they do not say enough. */
   readonly start: (path: NotePath) => Promise<void>;
@@ -97,6 +108,14 @@ export const usePublish = (
     };
   }, [notices]);
 
+  const noteInUse = useRef(inUse);
+  useEffect(() => {
+    noteInUse.current = inUse;
+  }, [inUse]);
+
+  /** The notes sent with nobody told how it ended, each with its article before that: it may be all done by now. */
+  const unheard = useRef(new Map<NotePath, PublishedArticle | undefined>());
+
   /** The note at `path`, opened when it was left meanwhile; undefined when it does not open. */
   const opened = (path: NotePath) => {
     if (openNotes.get(path) === undefined) opening.open({ kind: "file", path });
@@ -119,13 +138,16 @@ export const usePublish = (
   const start = async (path: NotePath): Promise<void> => {
     if (source === undefined) return;
     notices.dismiss(NOTICE);
-    const [{ unfinished, article }] = await Promise.all([source.read(path), settings.read()]);
-    if (unfinished) {
+    const [asked] = await Promise.all([source.read(path), settings.read()]);
+    const article = asked?.article;
+    if (asked?.unfinished === true) {
       // Whatever the note says by now, it is what was sent then that is completed.
       const nothing = { day: localDay(clock.now()), name: "", answers: {}, hash: "" };
       const isUpdate = article !== undefined;
       const body = { ...nothing, ...(isUpdate ? { update: {} } : {}) };
       const outcome = await run(path, isUpdate, () => source.publish(path, body));
+      if (outcome._tag === "Err" && outcome.error.unfinished) unheard.current.set(path, article);
+      else unheard.current.delete(path);
       if (outcome._tag === "Ok") {
         done(path, isUpdate, outcome.value);
         return;
@@ -137,6 +159,15 @@ export const usePublish = (
       // It came to nothing.
       notices.dismiss(NOTICE);
     }
+    if (asked !== undefined && unheard.current.has(path)) {
+      const before = unheard.current.get(path);
+      unheard.current.delete(path);
+      if (article !== undefined && isSentSince(before, article)) {
+        const url = publishedAt(openNotes.get(path)?.text() ?? "")?.url ?? "";
+        done(path, before !== undefined, { url, earlier: true, written: true });
+        return;
+      }
+    }
     const note = await opened(path);
     const shown = source.getSnapshot();
     if (shown === undefined) return;
@@ -145,14 +176,24 @@ export const usePublish = (
       return;
     }
     const at = publishedAt(note.text());
-    if (shown.token === undefined) tell(t(publishingMessages.cannotAsk));
+    if (shown.token === undefined) cannotAsk(path);
     else if (at !== undefined && shown.updates !== true) tell(t(publishingMessages.cannotUpdate));
     else if (!isReady(settings.getSnapshot(), shown)) goToPublishingSettings(opening);
+    else if (asked === undefined) cannotAsk(path);
     else if (at === undefined) setShownFor({ path, article: undefined });
     // The server has not got what the note says of it.
-    else if (article?.to !== at.to) tell(t(publishingMessages.notOnServer));
+    else if (article?.to !== at.to) failed(path, { why: "notOnServer", unfinished: false });
     else setShownFor({ path, article });
   };
+
+  const tryAgain = (path: NotePath): NoticeAction => ({
+    label: t(commonMessages.tryAgain),
+    run: () => void start(path),
+  });
+
+  /** The server did not say how the note stands. */
+  const cannotAsk = (path: NotePath) =>
+    tell(t(publishingMessages.cannotAsk), isShown.current ? [tryAgain(path), close] : [close]);
 
   const failed = (path: NotePath, { why, unfinished, occupied = [] }: NotPublished) => {
     const note = nameShown(path);
@@ -162,7 +203,7 @@ export const usePublish = (
       tell(t(publishingMessages.already, { note }));
       return;
     }
-    const again = { label: t(commonMessages.tryAgain), run: () => void start(path) };
+    const again = tryAgain(path);
     notices.show({
       key: NOTICE,
       ...(why === "unsure" || why === "noAnswer" || why === "underWay"
@@ -259,7 +300,7 @@ export const usePublish = (
   };
 
   const send = async (sending: Sending): Promise<void> => {
-    const { path, body, draft, images } = sending;
+    const { path, body, draft, images, article } = sending;
     const isUpdate = body.update !== undefined;
     if (remote === undefined || source === undefined) return panic("published with no server");
     setDrafts((last) => new Map(last).set(path, draft));
@@ -269,6 +310,8 @@ export const usePublish = (
       () => publishNote({ path, body, images }, { source, remote, autosaves, openNotes, clock }),
       images.length > 0,
     );
+    if (outcome._tag === "Err" && outcome.error.unfinished) unheard.current.set(path, article);
+    else unheard.current.delete(path);
     match(outcome, {
       Ok: ({ value }) => done(path, isUpdate, value),
       Err: ({ error }) => {
@@ -276,8 +319,22 @@ export const usePublish = (
           failed(path, error);
           return;
         }
-        notices.dismiss(NOTICE);
-        setAsking({ ...sending, changed: error.changed });
+        const { changed } = error;
+        const ask = () => {
+          notices.dismiss(NOTICE);
+          setAsking({ ...sending, changed });
+        };
+        if (noteInUse.current === path) {
+          ask();
+          return;
+        }
+        // Over another note, it would come between the person and what is typed there.
+        notices.show({
+          key: NOTICE,
+          tone: "warn",
+          text: t(publishingMessages.changedMeanwhile, { note: nameShown(path) }),
+          actions: [{ label: t(publishingMessages.chooseReplace), run: ask }, close],
+        });
       },
     });
   };
@@ -294,9 +351,7 @@ export const usePublish = (
             article={shownFor.article}
             day={localDay(clock.now())}
             draft={drafts.get(shownFor.path)}
-            onPublish={(body, draft, images) =>
-              void send({ path: shownFor.path, body, draft, images })
-            }
+            onPublish={(body, draft, images) => void send({ ...shownFor, body, draft, images })}
             onGone={() => tell(t(publishingMessages.gone))}
             onEnd={() => setShownFor(undefined)}
           />
@@ -304,6 +359,7 @@ export const usePublish = (
         {asking !== undefined && (
           <OverwriteDialog
             key={asking.changed.state}
+            note={nameShown(asking.path)}
             repo={settings.getSnapshot().publishing.repo}
             changed={asking.changed}
             onOverwrite={() => {

@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { PublishedAt } from "@kushi/core/editor/core/index.ts";
+import type { OtherTitle, PublishedAt } from "@kushi/core/editor/core/index.ts";
 import { fromPromise } from "@kushi/core/lib/result/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { sentences } from "../joining.ts";
@@ -15,6 +15,8 @@ import "../styles/publishing.css";
 export type Published = PublishedAt & {
   /** Whether it was changed since it was last sent (有修改還沒更新); undefined while that is not known. */
   readonly changed: boolean | undefined;
+  /** The note's heading, where the title sent is another. */
+  readonly otherTitle: OtherTitle | undefined;
   /** The day it was published, as it reads; undefined while that is not known. */
   readonly on: string | undefined;
 };
@@ -52,12 +54,13 @@ const titleOf = ({ changed }: Published): string =>
   t(publishingMessages[changed === true ? "hasChanges" : "published"]);
 
 /** When it was published, and how it stands; undefined where nothing of it is known. */
-const standing = ({ changed, on }: Published): string | undefined => {
+const standing = ({ changed, on, otherTitle }: Published): string | undefined => {
   const said = sentences(
     on === undefined ? undefined : t(publishingMessages.publishedOn, { date: on }),
     changed === undefined
       ? undefined
       : t(publishingMessages[changed ? "changedSince" : "notChanged"]),
+    otherTitle && t(publishingMessages.otherTitle, otherTitle),
   );
   return said === "" ? undefined : said;
 };

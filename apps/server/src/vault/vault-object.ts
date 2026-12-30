@@ -1353,19 +1353,22 @@ export class VaultObject extends DurableObject {
 
   /**
    * What is known of the article the note at `path` is published as;
-   * undefined when it is not, or the settings cannot be read. With it, the
+   * undefined when it is not, and `unknown` when the settings cannot be read. With it, the
    * images of the note to work out what git calls them (`keepGitBlob`), where that tells
    * whether they are what was sent: for an article from before this was kept.
    */
   async publishedArticle(
     path: NotePath,
   ): Promise<
-    { readonly article: ArticleBody; readonly unknown: readonly ContentHash[] } | undefined
+    | { readonly article: ArticleBody; readonly unknown: readonly ContentHash[] }
+    | "unknown"
+    | undefined
   > {
     const read = await this.settings();
     const text = isNote(path) ? this.row(path)?.text : undefined;
     const to = typeof text === "string" ? publishedAt(text)?.to : undefined;
-    if (read._tag === "Err" || typeof text !== "string" || to === undefined) return undefined;
+    if (typeof text !== "string" || to === undefined) return undefined;
+    if (read._tag === "Err") return "unknown";
     const settings = read.value.publishing;
     const { files, ...first } = this.publishing.article(settings.repo, to);
     const isUnknown = files?.some((file) => file.path !== to && file.hash === undefined) === true;

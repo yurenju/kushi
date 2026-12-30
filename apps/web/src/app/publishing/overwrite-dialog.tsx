@@ -6,18 +6,20 @@ import { useModalDialog } from "../shell/dialog.tsx";
 import { publishingMessages } from "./publishing.messages.ts";
 
 /**
- * Asks whether to write over an article that is not in `repo` as Kushi left
+ * Asks whether to write over the article of `note` that is not in `repo` as Kushi left
  * it, or of which that is not known, naming the files. Open for as long as it
  * is rendered; the focus is on 取消, and nothing is sent until it is agreed to.
  */
 export const OverwriteDialog = (props: {
+  /** What the note is called. */
+  readonly note: string;
   readonly repo: string;
   readonly changed: ChangedElsewhere;
   readonly onOverwrite: () => void;
   /** It closed, whatever was chosen. */
   readonly onEnd: () => void;
 }) => {
-  const { repo, changed, onOverwrite, onEnd } = props;
+  const { note, repo, changed, onOverwrite, onEnd } = props;
   const { dialog, end } = useModalDialog();
   const ids = useId();
   const says = changed.gone ? "goneText" : changed.known ? "changedText" : "unknownText";
@@ -31,7 +33,7 @@ export const OverwriteDialog = (props: {
       onClose={() => end(onEnd)}
     >
       <h1 id={`${ids}-title`} className="dialog-title">
-        {t(publishingMessages[changed.gone ? "goneTitle" : "replaceTitle"])}
+        {t(publishingMessages[changed.gone ? "goneTitle" : "replaceTitle"], { note })}
       </h1>
       <div id={`${ids}-text`}>
         <p className="dialog-text">{t(publishingMessages[says], { repo })}</p>

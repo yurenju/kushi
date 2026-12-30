@@ -200,6 +200,7 @@ export {
   type ArticleImage,
   type ImageContent,
   type Obstacle,
+  type OtherTitle,
   type Publication,
   type PublicationOf,
   publicationOf,

@@ -28,8 +28,11 @@ import type {
 } from "@kushi/core/sync/publishing-http.ts";
 import { gitBlobOf } from "./sha256.ts";
 
-/** What goes wrong next: a refusal, or `lost`, it is done and nobody hears of it. */
-export type FakeProblem = PublishingProblem | "lost";
+/**
+ * What goes wrong next: a refusal; `lost`, the commit is made and nobody
+ * hears of it; or `unheard`, all of it is done, and only the answer is lost.
+ */
+export type FakeProblem = PublishingProblem | "lost" | "unheard";
 /** A refusal that says more than its reason. */
 export type FakeRefusal = Omit<PublishingRefusal, "error">;
 
@@ -66,6 +69,9 @@ export const fakePublishing = (initial?: StoredToken) => {
   /** What was last sent of each article, by its place; an image has the hash of its hash for a blob. */
   const articles = new Map<string, PublishedArticle>();
   let updates = true;
+  let readsFail = false;
+  /** The notes it was asked about, oldest first. */
+  const reads: NotePath[] = [];
   const bodies: Readonly<Record<string, unknown>>[] = [];
   /** What was published and not written back, by note. */
   const unwritten = new Map<string, () => Promise<PublishedBody>>();
@@ -159,7 +165,10 @@ export const fakePublishing = (initial?: StoredToken) => {
       unwritten.set(note, () => writeBack(true));
       return "lost";
     }
-    return writeBack(false);
+    const done = await writeBack(false);
+    if (problem !== "unheard") return done;
+    problem = undefined;
+    return "unheard";
   };
 
   return {
@@ -190,6 +199,12 @@ export const fakePublishing = (initial?: StoredToken) => {
     becomeOlder: () => {
       updates = false;
     },
+    /** Whether it fails to say how things stand, from now on. */
+    failReads: (fail: boolean) => {
+      readsFail = fail;
+    },
+    /** The notes it was asked about, oldest first. */
+    reads: (): readonly NotePath[] => [...reads],
     /** What it was asked to store or publish, oldest first. */
     asked: (): readonly Readonly<Record<string, unknown>>[] => [...bodies],
     /** The token stored. */
@@ -215,6 +230,8 @@ export const fakePublishing = (initial?: StoredToken) => {
       signal?: AbortSignal,
     ): Promise<PublishingBody | PublishedBody | FakeProblem | FakeRefusal> => {
       if (asked === "GET publishing") {
+        if (path._tag === "Ok") reads.push(path.value);
+        if (readsFail) return "unheard";
         const unfinished = path._tag === "Ok" && unwritten.has(path.value);
         if (!updates || path._tag === "Err") return { token, unfinished };
         const at = publishedAt((await textIn(vault, path.value))?.text ?? "");
@@ -238,7 +255,7 @@ export const fakePublishing = (initial?: StoredToken) => {
         givenUp += 1;
         return Promise.reject(new TypeError("aborted"));
       }
-      if (problem !== undefined && problem !== "lost") {
+      if (problem !== undefined && problem !== "lost" && problem !== "unheard") {
         const failed = problem;
         problem = undefined;
         return failed;

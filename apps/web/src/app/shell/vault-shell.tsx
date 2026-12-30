@@ -40,7 +40,7 @@ import { DropImport } from "../vault/drop-import.tsx";
 import { usePublish } from "../publishing/use-publish.tsx";
 import type { Published } from "../publishing/published.tsx";
 import {
-  useChangedArticles,
+  useArticleStandings,
   usePublishedAt,
   usePublishing,
   useReadPublishing,
@@ -352,7 +352,7 @@ export const VaultShell = (props: {
   };
   const publishing = usePublishing(props.vault)?.shown;
   const canPublish = publishing !== undefined;
-  const publish = usePublish(props.vault);
+  const publish = usePublish(props.vault, note);
   /** Where the notes shown are published; none at all where nothing is. */
   const publishedAt = usePublishedAt(
     openNotes,
@@ -364,7 +364,7 @@ export const VaultShell = (props: {
       : [],
   );
   useReadPublishing(props.vault, remote?.online === true, publishedAt);
-  const changedArticles = useChangedArticles(props.vault, publishedAt, { openNotes, clock });
+  const standings = useArticleStandings(props.vault, publishedAt, { openNotes, clock });
   /**
    * 發布… for `open`, or 更新網站上的文章… once it is published, off with why
    * while it cannot be. None for an article on a server from before it could be updated.
@@ -478,7 +478,8 @@ export const VaultShell = (props: {
     const day = publishing?.articles.get(at.to)?.day;
     return {
       ...at,
-      changed: changedArticles.get(shown),
+      changed: standings.get(shown)?.changed,
+      otherTitle: standings.get(shown)?.otherTitle,
       on: day === undefined || !isDay(day) ? undefined : dateLabel(day, localDay(clock.now())),
     };
   };

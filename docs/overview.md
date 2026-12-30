@@ -33,6 +33,7 @@
 4. **手機**：把前面做好的搬上手機。其中的框架（一次一頁的版面、導航、底部面板）提前到每日筆記之前做，見 [#338](https://github.com/yurenju/kushi/issues/338)；每日筆記和任務做好時，再放進這個框架。
 5. **其他功能**：反向連結、全文搜尋、屬性、Canvas、關係圖、行事曆、發布等，照當時最需要的先做，不預先排順序。
    - Canvas（`.canvas`）分兩步：先看（[#518](https://github.com/yurenju/kushi/issues/518)），再編輯（[#519](https://github.com/yurenju/kushi/issues/519)）。都做完了：電腦上可以新增 Canvas、從側欄拖筆記和圖片進來、貼上圖片、新增和編輯文字卡片、連線、建立群組、上顏色、移動、調整大小、移除和復原。手機只看。
+   - 行事曆（[#668](https://github.com/yurenju/kushi/issues/668)）：第一步只讀取，每日筆記、一週和一個月顯示 Google Calendar 的行程，點開看內容。要有自架的 Kushi 伺服器，本機模式沒有。還不能在 Kushi 裡新增或修改行程，也不把任務放到 Google。
    - 窗格（[#593](https://github.com/yurenju/kushi/issues/593)）：主區可以左右分成好幾格，每格放筆記、每日筆記、一週、一個月、任務頁、Canvas 或設定；重新打開時還原上次的版面，每篇筆記回到離開的地方。
 
 ## 任務

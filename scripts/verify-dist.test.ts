@@ -55,6 +55,14 @@ describe("findProblems", () => {
     ]);
   });
 
+  test("reports a theme_color in the manifest, which Android keeps under the app in dark mode too", () => {
+    const dist = installableDist();
+    dist.set("manifest.webmanifest", JSON.stringify({ ...manifest, theme_color: "#edebe7" }));
+    expect(findProblems(dist)).toEqual([
+      "manifest.webmanifest has a theme_color: Chrome on Android paints the navigation bar with it in dark mode too",
+    ]);
+  });
+
   test("reports a missing version.json, which the app reads to tell whether it is out of date", () => {
     const dist = installableDist();
     dist.delete("version.json");

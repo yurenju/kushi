@@ -20,12 +20,25 @@ const commitSha =
     : execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 
 // The manifest and theme-color cannot use CSS variables, so they take the
-// colours from tokens.css at build time. The manifest takes one colour: light.
+// colours from tokens.css at build time. The manifest takes one colour, for the
+// splash screen: light.
 const tokens = readTokensCss();
 const lightPaper = colorToken(tokens, "light", "paper");
 const darkPaper = colorToken(tokens, "dark", "paper");
 
 const { plugins: translationPlugins, worker: translationsWorker } = translations();
+
+/**
+ * The manifest has no theme_color, on purpose. Chrome on Android paints the
+ * navigation bar under the installed app with it, in dark mode too; without it
+ * the bar follows the system's theme. The status bar takes the page's own
+ * theme-color, below.
+ *
+ * Undefined rather than left out, because VitePWA fills a missing one with a
+ * green of its own. Typed as `object` because its types do not allow undefined.
+ * Its warning that the app cannot be installed without one is wrong.
+ */
+const noThemeColor: object = { theme_color: undefined };
 
 /** Browser chrome colour per colour scheme, matching the page background. */
 const themeColor = (): Plugin => ({
@@ -127,7 +140,7 @@ export default defineConfig({
         start_url: "/",
         display: "standalone",
         background_color: lightPaper,
-        theme_color: lightPaper,
+        ...noThemeColor,
         icons: [
           { src: "pwa-192.png", sizes: "192x192", type: "image/png" },
           { src: "pwa-512.png", sizes: "512x512", type: "image/png" },

@@ -45,6 +45,13 @@ const manifestProblems = (files: DistFiles): readonly string[] => {
     problems.push(`${MANIFEST} display is ${JSON.stringify(manifest["display"])}, not standalone`);
   }
 
+  // One colour for light and dark: a manifest has no way to name a second.
+  if (manifest["theme_color"] !== undefined) {
+    problems.push(
+      `${MANIFEST} has a theme_color: Chrome on Android paints the navigation bar with it in dark mode too`,
+    );
+  }
+
   const icons = Array.isArray(manifest["icons"]) ? manifest["icons"].filter(isRecord) : [];
   for (const size of REQUIRED_ICON_SIZES) {
     if (!icons.some((icon) => icon["sizes"] === size)) {

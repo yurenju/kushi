@@ -20,7 +20,14 @@ import {
   pasteFiles,
   RED,
 } from "./note-images-testing.ts";
-import { addressOf, renderApp, showFileTreeIn, showOnPhone, unmountApps } from "./testing.tsx";
+import {
+  addressOf,
+  comeBack,
+  renderApp,
+  showFileTreeIn,
+  showOnPhone,
+  unmountApps,
+} from "./testing.tsx";
 import { filesOf, SETTINGS, settings } from "./today-testing.ts";
 
 afterEach(unmountApps);
@@ -252,12 +259,34 @@ test("an image makes the daily note there is none of yet", async () => {
   await expect.poll(() => drawnIn()).toHaveLength(1);
 });
 
-test("an image the vault leaves out is taken out again, and it says so; the next is not put in", async () => {
+test("an image the vault leaves out is not put in, and it says so; once it no longer does, it is", async () => {
+  const { vault, saved } = await open("一\n", { ".kushi/ignore": "*.png\n" });
+  await caretAt(0);
+  pasteFiles([imageFile("a.png")]);
+  await expect.poll(noticesShown).toEqual([expect.stringContaining("排除")]);
+  expect(await saved()).toBe("一\n");
+  vault.writeOutside(".kushi/ignore", "*.gif\n");
+  comeBack();
+  await expect
+    .poll(async () => {
+      if (document.querySelector(".kushi-figure") === null) pasteFiles([imageFile("a.png")]);
+      return saved();
+    })
+    .toBe("一\n![[a.png]]\n");
+});
+
+test("one it leaves out only since then is taken out again", async () => {
   const { vault, saved } = await open("一\n");
   vault.writeOutside(".kushi/ignore", "*.png\n");
   await caretAt(0);
   pasteFiles([imageFile("a.png")]);
-  await expect.poll(noticesShown).toEqual([expect.stringContaining("排除")]);
+  await expect
+    .poll(noticesShown)
+    .toEqual([
+      expect.stringContaining(
+        "這個筆記庫排除了這個位置的圖片。1 張圖片存不進筆記庫，已從「散步」拿掉：",
+      ),
+    ]);
   expect(await saved()).toBe("一\n");
   expect((await filesOf(vault)).filter((path) => path.includes("assets"))).toEqual([]);
 });

@@ -46,6 +46,9 @@ const EVERY_SPACE = /[\p{Zs}\p{Zl}\p{Zp}]/gu;
 /** Not at the end on Windows; a file with a period at the start is hidden, from Kushi too. */
 const trimmed = (name: string): string => name.replace(/^[ .]+|[ .]+$/gu, "");
 
+/** Nothing but an extension: `$1`. */
+const ONLY_EXTENSION = /^[ .]*\.([^ .]+)[ .]*$/u;
+
 /** The names Windows keeps for devices, whatever comes after the first period. */
 const DEVICE = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?= *(?:\.|$))/iu;
 
@@ -53,7 +56,8 @@ const DEVICE = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?= *(?:\.|$))/i
 export const portableName = (name: string): string => {
   const safe = nfc(name)
     .replace(EVERY_SPACE, " ")
-    .replace(UNSAFE, (_, joins: string | undefined) => joins ?? "-");
+    .replace(UNSAFE, (_, joins: string | undefined) => joins ?? "-")
+    .replace(ONLY_EXTENSION, "image.$1");
   const [stem, extension] = splitExtension(trimmed(safe));
   const short = trimmed(cutTo(trimmed(stem).replace(DEVICE, "$1_"), MAX_STEM_BYTES));
   // Cut short, it may be one of them after all.

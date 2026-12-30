@@ -87,7 +87,7 @@ export const usePasteImages = (options: {
     const files = pasted.filter((_, index) => refused[index] === undefined);
     let why = refused.find((one) => one !== undefined);
     const stored = new Map<File, NotePath>();
-    await images.add(files, beside, ({ file }, done) =>
+    await images.add(files, session.path, ({ file }, done) =>
       match(done, {
         Ok: ({ value }) => void stored.set(file, value),
         Err: ({ error }) => {

@@ -29,13 +29,25 @@
       "other": "{count} 張圖片存不進筆記庫，已從「{note}」拿掉："
     }
   },
-  "notSavedOffline": {
+  "notSavedKept": {
     "from": {
-      "one": "You’re offline, so the image couldn’t be saved to the vault and was removed from “{note}”. Add it again once you’re connected:",
-      "other": "You’re offline, so {count} images couldn’t be saved to the vault and were removed from “{note}”. Add them again once you’re connected:"
+      "one": "An image in “{note}” couldn’t be saved to the vault:",
+      "other": "{count} images in “{note}” couldn’t be saved to the vault:"
     },
     "text": {
-      "other": "離線中，{count} 張圖片存不進筆記庫，已從「{note}」拿掉。連上之後再放一次："
+      "other": "「{note}」裡的 {count} 張圖片存不進筆記庫："
     }
+  },
+  "whyOffline": {
+    "from": "You’re offline.",
+    "text": "現在離線。"
+  },
+  "whyTooLarge": {
+    "from": "The limit is {limit}.",
+    "text": "上限是 {limit}。"
+  },
+  "whyExcluded": {
+    "from": "This vault excludes images in this location.",
+    "text": "這個筆記庫排除了這個位置的圖片。"
   }
 }

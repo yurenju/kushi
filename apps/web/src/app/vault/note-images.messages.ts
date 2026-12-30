@@ -31,12 +31,25 @@ export const noteImagesMessages = defineMessages("note-images", {
       other: "{count} images couldn’t be saved to the vault, so they were removed from “{note}”:",
     },
   },
-  notSavedOffline: {
-    about: "The same, when the connection was lost meanwhile. {note} is the note’s name",
+  notSavedKept: {
+    about:
+      "The same, when they are still in the note, which was changed or deleted meanwhile. {note} is the note’s name",
     en: {
-      one: "You’re offline, so the image couldn’t be saved to the vault and was removed from “{note}”. Add it again once you’re connected:",
-      other:
-        "You’re offline, so {count} images couldn’t be saved to the vault and were removed from “{note}”. Add them again once you’re connected:",
+      one: "An image in “{note}” couldn’t be saved to the vault:",
+      other: "{count} images in “{note}” couldn’t be saved to the vault:",
     },
+  },
+  whyOffline: {
+    about: "The reason, a sentence before “The image couldn’t be saved …”",
+    en: "You’re offline.",
+  },
+  whyTooLarge: {
+    about:
+      "The reason, a sentence before “The image couldn’t be saved …”. {limit}: the most a file can have, as “100 MB”",
+    en: "The limit is {limit}.",
+  },
+  whyExcluded: {
+    about: "The reason, a sentence before “The image couldn’t be saved …”",
+    en: "This vault excludes images in this location.",
   },
 });

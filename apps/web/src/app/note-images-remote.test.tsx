@@ -15,6 +15,7 @@ import {
   noticesShown,
   pasteFiles,
 } from "./note-images-testing.ts";
+import { renameRow, treeRow } from "./panes-testing.ts";
 import { asksToConfirmLeaving, showFileTreeIn, unmountApps } from "./testing.tsx";
 import { openWithPhone } from "./two-devices-testing.ts";
 
@@ -48,6 +49,13 @@ const open = async (files: Readonly<Record<string, string>> = {}) => {
     return (await app.onServer(NOTE))?.text;
   };
   return { ...app, noteOnServer, release: () => held.resolve(), failing };
+};
+
+/** Puts the caret in the first line. */
+const clickText = async () => {
+  const line = document.querySelector(".kushi-line") ?? panic("no line");
+  const { left, top, height } = line.getBoundingClientRect();
+  await mouse.click(left + 5, top + height / 2);
 };
 
 const statusText = () => document.querySelector(".sync-status")?.textContent ?? "";
@@ -97,6 +105,21 @@ describe("while the server takes its time", () => {
   });
 });
 
+test("with the note moved meanwhile, those not on their way yet are stored beside where it is now", async () => {
+  const { release, router, filesOnServer } = await open({
+    "旅行/走.md": "走\n",
+  });
+  await router.navigate({ to: "/n/$", params: { _splat: "旅行/走.md" } });
+  await expect.poll(text).toContain("走");
+  await clickText();
+  pasteFiles([imageFile("先.png"), imageFile("貓.png", GREEN)]);
+  await expect.poll(() => drawnIn()).toHaveLength(2);
+  await renameRow("旅行", "旅遊");
+  await expect.element(treeRow("旅遊")).toBeVisible();
+  release();
+  await expect.poll(filesOnServer).toContain("旅遊/assets/貓.png");
+});
+
 describe("that the server does not take", () => {
   test("is taken out again, the others staying; undo does not bring it back", async () => {
     const { release, failing, noteOnServer } = await open();
@@ -129,7 +152,9 @@ describe("that the server does not take", () => {
     await expect.poll(() => drawnIn()).toHaveLength(1);
     await userEvent.keyboard("{ArrowLeft}{ArrowLeft}|200");
     release();
-    await expect.poll(noticesShown).toHaveLength(1);
+    await expect
+      .poll(noticesShown)
+      .toEqual([expect.stringMatching(/^「散步」裡的 1 張圖片存不進筆記庫：/)]);
     await expect.poll(noteOnServer).toBe("一\n![[壞.png|200]]\n二\n");
   });
 
@@ -145,13 +170,27 @@ describe("that the server does not take", () => {
     await expect.poll(noteOnServer).toBe("一\n\n二\n");
   });
 
+  test("of two notes, it says of both", async () => {
+    const { release, failing, router } = await open();
+    failing.add("assets/壞.png").add("assets/也壞.png");
+    pasteFiles([imageFile("壞.png")]);
+    await router.navigate({ to: "/n/$", params: { _splat: "別的.md" } });
+    await expect.poll(text).toContain("別的內容");
+    await clickText();
+    pasteFiles([imageFile("也壞.png", GREEN)]);
+    await expect.poll(() => drawnIn()).toHaveLength(1);
+    release();
+    await expect.poll(noticesShown).toHaveLength(2);
+    expect(noticesShown().join()).toMatch(/「散步」.*「別的」|「別的」.*「散步」/);
+  });
+
   test("as the connection is lost meanwhile, it is taken out again and says so", async () => {
     const { release, goOffline, comeBack, noteOnServer } = await open();
     pasteFiles([imageFile("貓.png")]);
     await expect.poll(() => drawnIn()).toHaveLength(1);
     goOffline();
     release();
-    await expect.poll(noticesShown).toEqual([expect.stringContaining("離線中，1 張圖片存不進")]);
+    await expect.poll(noticesShown).toEqual([expect.stringContaining("現在離線。1 張圖片存不進")]);
     expect(text()).toBe("一\n\n二\n");
     comeBack();
     await expect.poll(noteOnServer).toBe("一\n\n二\n");

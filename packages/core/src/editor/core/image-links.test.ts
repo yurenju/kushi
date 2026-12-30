@@ -53,6 +53,11 @@ describe("images put in a note", () => {
     ["a callout's title", "> [!note]¦ 題\n> 文", "> [!note] 題\n> ![[a.png]]¦\n> 文"],
     ["a list in a quote", "> - 甲¦", "> - 甲\n>   ![[a.png]]¦"],
     ["a code block", "```\na¦\n```\nb", "```\na\n```\n![[a.png]]¦\nb"],
+    [
+      "a code block in a list item",
+      "- 甲\n  ```\n  a¦\n  ```\n  乙",
+      "- 甲\n  ```\n  a\n  ```\n  ![[a.png]]¦\n  乙",
+    ],
     ["the frontmatter", "---\na: ¦1\n---\nb", "---\na: 1\n---\n![[a.png]]¦\nb"],
     ["a selection", "a¦b\nc¦d", "ad\n![[a.png]]¦"],
     ["a selected line", "a\n¦bc¦\nd", "a\n![[a.png]]¦\nd"],

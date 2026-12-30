@@ -29,13 +29,25 @@
       "other": "{count} 件の画像を保管庫に保存できなかったため、「{note}」から取り除きました："
     }
   },
-  "notSavedOffline": {
+  "notSavedKept": {
     "from": {
-      "one": "You’re offline, so the image couldn’t be saved to the vault and was removed from “{note}”. Add it again once you’re connected:",
-      "other": "You’re offline, so {count} images couldn’t be saved to the vault and were removed from “{note}”. Add them again once you’re connected:"
+      "one": "An image in “{note}” couldn’t be saved to the vault:",
+      "other": "{count} images in “{note}” couldn’t be saved to the vault:"
     },
     "text": {
-      "other": "オフラインのため、{count} 件の画像を保管庫に保存できず、「{note}」から取り除きました。接続してからもう一度追加してください："
+      "other": "「{note}」の{count} 件の画像を保管庫に保存できませんでした："
     }
+  },
+  "whyOffline": {
+    "from": "You’re offline.",
+    "text": "オフラインです。"
+  },
+  "whyTooLarge": {
+    "from": "The limit is {limit}.",
+    "text": "上限は {limit} です。"
+  },
+  "whyExcluded": {
+    "from": "This vault excludes images in this location.",
+    "text": "この保管庫では、この場所の画像は除外されています。"
   }
 }

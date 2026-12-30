@@ -3,7 +3,6 @@
  * from the sidebar. Those from outside the vault are in the text and drawn
  * at once, and stored while the person goes on (image-store.ts).
  */
-import { linkTextOf } from "@kushi/core/core/links/index.ts";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import {
   isImagePath,
@@ -27,6 +26,8 @@ import type { ImageStore, NotStored } from "./image-store.ts";
 import { noteImagesMessages } from "./note-images.messages.ts";
 
 const NOTICE = "note-images";
+/** Each batch that failed is told of on its own: another must not hide what a note lost. */
+let failures = 0;
 
 const embedOf = (link: string): string => `![[${link}]]`;
 
@@ -40,18 +41,26 @@ const refusedText = (why: NotStored, count: number): string | undefined =>
     ImageNotWritten: () => undefined,
   });
 
-/** An image that was in the note and could not be stored. */
-type Failed = { readonly name: string; readonly why: NotStored };
+/** An image that was in the note and could not be stored; `taken` out of it again, if it was there as it was put in. */
+type Failed = { readonly name: string; readonly why: NotStored; readonly taken: boolean };
+
+const reasonText = (why: NotStored): string | undefined =>
+  match(why, {
+    NotReached: () => t(noteImagesMessages.whyOffline),
+    ImageTooLarge: ({ limit }) => t(noteImagesMessages.whyTooLarge, { limit: sizeLabel(limit) }),
+    ImageExcluded: () => t(noteImagesMessages.whyExcluded),
+    ImageNotWritten: () => undefined,
+  });
 
 const failedText = (note: string, failed: readonly [Failed, ...Failed[]]): string => {
   const [{ why }] = failed;
-  const count = failed.length;
-  if (failed.every((one) => one.why._tag === "NotReached")) {
-    return t(noteImagesMessages.notSavedOffline, { count, note });
-  }
-  const isOne = failed.every((one) => one.why._tag === why._tag);
-  return (
-    (isOne ? refusedText(why, count) : undefined) ?? t(noteImagesMessages.notSaved, { count, note })
+  const isOneReason = failed.every((one) => one.why._tag === why._tag);
+  const what = failed.every(({ taken }) => taken)
+    ? noteImagesMessages.notSaved
+    : noteImagesMessages.notSavedKept;
+  return sentences(
+    isOneReason ? reasonText(why) : undefined,
+    t(what, { count: failed.length, note }),
   );
 };
 
@@ -70,6 +79,8 @@ export const placeImages = (options: {
     readonly content: NoteContent;
     /** Has the note stay open, whichever pane leaves it. Returns a function that lets go. */
     readonly keepOpen: () => () => void;
+    /** Whether it was deleted. */
+    readonly isGone: () => boolean;
   };
   readonly store: ImageStore;
   readonly files: Pick<LinkFiles, "current">;
@@ -81,13 +92,13 @@ export const placeImages = (options: {
   const { view, host, note, store, notices } = options;
   const page = host.closest<HTMLElement>(".pane") ?? host;
 
-  const say = (text: string, lines: readonly string[] = []) =>
+  const say = (text: string, lines: readonly string[] = [], key = NOTICE) =>
     notices.show({
-      key: NOTICE,
+      key,
       tone: "warn",
       text,
       lines,
-      actions: [{ label: t(commonMessages.close), run: () => notices.dismiss(NOTICE) }],
+      actions: [{ label: t(commonMessages.close), run: () => notices.dismiss(key) }],
     });
 
   /** Puts `images` in the text, and stores them. */
@@ -97,35 +108,40 @@ export const placeImages = (options: {
       /** The link each has now, by where it was said to be. */
       const links = new Map<NotePath, string>();
       const failed: Failed[] = [];
-      const { images: coming, done } = store.add(images, note.path(), (image, stored) => {
+      const { images: coming, done } = store.add(images, note.path, (image, stored) => {
         const link = links.get(image.path);
-        if (link === undefined) return;
-        const settle = (fate: ImageLinkFate) =>
+        if (link === undefined) return undefined;
+        const settle = (fate: ImageLinkFate) => {
           note.content.settleImageLinks(new Map([[link, fate]]));
-        match(stored, {
-          Ok: ({ value }) => {
-            if (value !== image.path) settle({ to: store.linkTextOf(value) });
+          return note.content.composed();
+        };
+        return match(stored, {
+          Ok: async ({ value }) => {
+            const now = store.linkTextOf(value);
+            if (now !== link && value !== image.path) await settle({ to: now });
           },
-          Err: ({ error }) => {
-            failed.push({ name: image.file.name, why: error });
+          Err: async ({ error }) => {
             // One the note had before leads nowhere again, as it did.
-            if (before.includes(embedOf(link))) return;
+            const isOurs = !before.includes(embedOf(link));
+            const taken = isOurs && !note.isGone() && note.content.text().includes(embedOf(link));
+            failed.push({ name: image.file.name, why: error, taken });
             // The blank line they were put on is there again once none is left.
-            settle({ gone: true, keepsLine: onEmptyLine && failed.length === coming.length });
+            const keepsLine = onEmptyLine && failed.length === coming.length;
+            if (isOurs) await settle({ gone: true, keepsLine });
           },
         });
       });
       for (const { path } of coming) links.set(path, store.linkTextOf(path));
       // To be changed or taken out again as they are stored, wherever the person is by then.
       const letGo = note.keepOpen();
-      void done.then(() => {
-        letGo();
+      void done.finally(letGo).then(() => {
         const [first, ...rest] = failed;
         if (first === undefined) return;
         const name = nameOf(withoutNoteExtension(note.path()));
         say(
           failedText(name, [first, ...rest]),
           failed.map((one) => one.name),
+          `${NOTICE}-${(failures += 1)}`,
         );
       });
       return coming.map(({ path }) => embedOf(links.get(path) ?? path));
@@ -195,7 +211,7 @@ export const placeImages = (options: {
     // Gone since, there is nothing to link to.
     if (files === undefined || at === undefined || !showPlace(point)) return;
     options.use();
-    view.insertImages(() => [embedOf(linkTextOf(files, at))], point);
+    view.insertImages(() => [embedOf(store.linkTextOf(at))], point);
   };
   const removeTarget = addFileTarget({
     element: page,

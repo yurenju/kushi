@@ -893,7 +893,7 @@ export const openForPanes = (
     const placing = placeImages({
       view,
       host,
-      note: { path: () => path, content, keepOpen: thisNote.keepOpen },
+      note: { path: () => path, content, keepOpen: thisNote.keepOpen, isGone: thisNote.isGone },
       store: imageStore,
       files: linkFiles,
       clock,

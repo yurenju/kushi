@@ -90,14 +90,15 @@ export type ImageStore = {
   readonly refusal: (beside: NotePath, size: number) => NotStored | undefined;
   /**
    * Stores `files` beside the file at `beside`, in order, after those added
-   * before. Returns them at once, each where nothing else is. `onStored` is
-   * called as each is stored, or could not be: until it returns, the image
-   * is also still where it was said to be. Resolves `done` after the last.
+   * before; the file may be moved meanwhile. Returns them at once, each where
+   * nothing else is. `onStored` is called as each is stored, or could not be:
+   * until what it returns resolves, the image is also still where it was said
+   * to be. Resolves `done` after the last.
    */
   readonly add: (
     files: readonly File[],
-    beside: NotePath,
-    onStored: (image: ComingImage, stored: StoredImage) => void,
+    beside: () => NotePath,
+    onStored: (image: ComingImage, stored: StoredImage) => Promise<void> | void,
   ) => { readonly images: readonly ComingImage[]; readonly done: Promise<void> };
   /** What goes between `[[` and `]]` to link to the image at `path`, stored by now or not. */
   readonly linkTextOf: (path: NotePath) => string;
@@ -107,6 +108,8 @@ export type ImageStore = {
   readonly bytesOf: (
     path: NotePath,
   ) => AsyncResult<Uint8Array<ArrayBuffer>, ReadBytesError> | undefined;
+  /** Reads anew which files the vault's rules leave out, for `refusal` to know. */
+  readonly readRules: () => Promise<void>;
   /** Calls `listener` when an image is stored elsewhere than it was said to be. Returns a function that unsubscribes. */
   readonly onRenamed: (listener: (from: NotePath, to: NotePath) => void) => () => void;
 };
@@ -135,11 +138,15 @@ export const createImageStore = (options: {
   };
   /** The images the vault does not have, or is not known to have, by where they are. */
   const coming = new Map<NotePath, File>();
+  /** Those of them the vault has, though it is not listed since. */
+  const inVault = new Set<NotePath>();
   const renamed = new Set<(from: NotePath, to: NotePath) => void>();
   /** The vault's rules as last read. */
   let excluded: ExcludedPaths | undefined;
   /** What was added before is stored first. */
   let before = Promise.resolve();
+  /** How many times `add` was asked for and is not done. */
+  let waiting = 0;
 
   /** How far all that is being stored has come, told as an import's is: the browser asks before the page goes. */
   let progress:
@@ -165,6 +172,23 @@ export const createImageStore = (options: {
   const folderBeside = (path: NotePath, folders: readonly NotePath[]): NotePath => {
     const folder = childPath(folderOf(path), FOLDER);
     return folders.find((one) => matchKey(one) === matchKey(folder)) ?? folder;
+  };
+
+  /** Nothing links to it where it was said to be any more; another may be coming there by now. */
+  const forget = ({ file, path }: ComingImage) => {
+    if (coming.get(path) === file) coming.delete(path);
+  };
+  /** The vault is known to have those: with the last listing failed, the next one tells. */
+  const forgetListed = () => {
+    for (const path of inVault) {
+      if (listing.files()?.linkIndex.byPath.get(path.toLowerCase()) === undefined) continue;
+      inVault.delete(path);
+      coming.delete(path);
+    }
+  };
+
+  const readRules = async () => {
+    excluded = await excludedPathsOf(vault);
   };
 
   const store = async (
@@ -220,8 +244,8 @@ export const createImageStore = (options: {
 
   const storeAll = async (
     images: readonly ComingImage[],
-    beside: NotePath,
-    onStored: (image: ComingImage, stored: StoredImage) => void,
+    beside: () => NotePath,
+    onStored: (image: ComingImage, stored: StoredImage) => Promise<void> | void,
   ) => {
     const operation = recorder.start("FilesImported");
     const into = vaultIn(vault, operation.id);
@@ -232,17 +256,17 @@ export const createImageStore = (options: {
       isFile: kind === "file",
     }));
     const taken: Taken = new Map(existing.map((entry) => [matchKey(entry.path), entry]));
-    const folder = folderBeside(
-      beside,
-      existing.filter(({ isFile }) => !isFile).map(({ path }) => path),
-    );
+    const folders = existing.filter(({ isFile }) => !isFile).map(({ path }) => path);
+    let folder = folderBeside(beside(), folders);
     const paths: NotePath[] = [];
     let why: Failure | undefined;
     for (const image of images) {
+      folder = folderBeside(beside(), folders);
       const stored = await store(image.file, image.path, { vault: into, folder, taken, rules });
       match(stored, {
         Ok: ({ value }) => {
           paths.push(value);
+          inVault.add(value);
           if (value === image.path) return;
           coming.set(value, image.file);
           for (const listener of renamed) listener(image.path, value);
@@ -251,8 +275,9 @@ export const createImageStore = (options: {
           why ??= failureOf(error);
         },
       });
-      onStored(image, stored);
-      if (stored._tag === "Err" || stored.value !== image.path) coming.delete(image.path);
+      void Promise.resolve(onStored(image, stored)).then(() => {
+        if (stored._tag === "Err" || stored.value !== image.path) forget(image);
+      });
       if (progress !== undefined) progress = { ...progress, done: progress.done + 1 };
       tell();
     }
@@ -267,8 +292,7 @@ export const createImageStore = (options: {
       bytes: images.reduce((sum, { file }) => sum + file.size, 0),
     });
     if (paths.length > 0) await listing.list();
-    // The vault has them now, or somebody took them away again.
-    for (const path of paths) coming.delete(path);
+    forgetListed();
   };
 
   return {
@@ -277,10 +301,13 @@ export const createImageStore = (options: {
       if (limits !== undefined && size > limits.attachment)
         return new ImageTooLarge(limits.attachment);
       const inFolder = childPath(folderBeside(beside, listing.folders() ?? []), "image.png");
-      return excluded?.isExcluded(inFolder, "file") === true ? new ImageExcluded() : undefined;
+      if (excluded?.isExcluded(inFolder, "file") !== true) return undefined;
+      // Changed since, they are known the next time.
+      void readRules();
+      return new ImageExcluded();
     },
     add: (files, beside, onStored) => {
-      const folder = folderBeside(beside, listing.folders() ?? []);
+      const folder = folderBeside(beside(), listing.folders() ?? []);
       const taken = new Set(
         [...(listing.files()?.targets.map(({ path }) => path) ?? []), ...coming.keys()].map(
           matchKey,
@@ -301,11 +328,15 @@ export const createImageStore = (options: {
           : { ...progress, total: progress.total + images.length };
       tell();
       const done = before.then(() => storeAll(images, beside, onStored));
-      before = done.then(() => {
-        if (progress === undefined || progress.done < progress.total) return;
+      const end = () => {
+        waiting -= 1;
+        if (waiting > 0) return;
         progress = undefined;
         tell();
-      });
+      };
+      waiting += 1;
+      // Whatever became of these, the next ones are stored.
+      before = done.then(end, end);
       return { images, done };
     },
     linkTextOf: (path) => linkTextToComing(listing.files(), [...coming.keys()], path),
@@ -317,6 +348,7 @@ export const createImageStore = (options: {
         bytesIn(file).then((read) => mapError(read, ({ cause }) => new VaultAccessFailed(cause)))
       );
     },
+    readRules,
     onRenamed: (listener) => {
       renamed.add(listener);
       return () => renamed.delete(listener);

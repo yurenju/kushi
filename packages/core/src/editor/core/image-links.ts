@@ -46,7 +46,11 @@ export const imagePlaceAt = (
   if (place !== undefined) return { kind: "cell", place };
   const { line } = position;
   const after = lastOfBlock(note, line);
-  if (after !== undefined) return { kind: "line", line: after, on: false, prefix: "" };
+  if (after !== undefined) {
+    // One in a list item is indented as far as the item's text.
+    const [indent = ""] = /^[ \t]*/.exec(lineText(note, after)) ?? [];
+    return { kind: "line", line: after, on: false, prefix: indent };
+  }
   const table = tableAt(note, line);
   const last = table?.to ?? line;
   const text = lineText(note, last);

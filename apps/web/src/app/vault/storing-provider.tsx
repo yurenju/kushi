@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useFilesStayOut } from "./dragged-files.ts";
 import { createImageStore, ImageStoreContext } from "./image-store.ts";
 import { type ImportRun, ImportRunContext } from "./import-progress.ts";
@@ -17,6 +17,13 @@ export const StoringProvider = (props: {
   const recorder = useRecorder();
   // Made again with the shell, for each vault.
   const [images] = useState(() => createImageStore({ vault, listing, importRun, recorder }));
+  // They may be changed elsewhere while the person is away.
+  useEffect(() => {
+    void images.readRules();
+    const onFocus = () => void images.readRules();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [images]);
   useFilesStayOut();
   return (
     <ImportRunContext value={importRun}>

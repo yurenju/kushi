@@ -317,6 +317,8 @@ export type KushiServerAdapterOptions = {
   readonly vaultId?: string;
   /** The events (行程) of the account on that server. */
   readonly calendarEvents?: RemoteStatus["calendarEvents"];
+  /** Publishes the vault's notes through that server (發布). */
+  readonly publishing?: RemoteStatus["publishing"];
   /** Syncs the vault to a folder on this computer, where the browser can pick one. */
   readonly syncToFolder?: RemoteStatus["syncToFolder"];
   /** The size limits the server holds files to; tests make them small. Every deployment's by default. */
@@ -2113,6 +2115,7 @@ export const kushiServerAdapter = (
     server: options.server,
     ...(options.vaultId === undefined ? {} : { vaultId: options.vaultId }),
     ...(options.calendarEvents === undefined ? {} : { calendarEvents: options.calendarEvents }),
+    ...(options.publishing === undefined ? {} : { publishing: options.publishing }),
     hashes: () =>
       new Map(
         [...localEntries().values()].flatMap((entry): [NotePath, string][] =>

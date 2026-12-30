@@ -34,6 +34,8 @@ export type Notice = {
   readonly lines?: readonly string[];
   /** Buttons under the text, in this order. */
   readonly actions?: readonly NoticeAction[];
+  /** It tells of something going on, and stays until that is over, `info` or not. */
+  readonly stays?: boolean;
 };
 
 /** How long an `info` notice stays. */
@@ -82,8 +84,8 @@ export const createNotices = (clock: Clock): Notices => {
   };
   /** Starts the few seconds of every `info` notice not yet counting down. */
   const startTimers = () => {
-    for (const { key, tone, actions } of list) {
-      if (tone === "info" && !timers.has(key) && !used.has(key)) {
+    for (const { key, tone, actions, stays } of list) {
+      if (tone === "info" && stays !== true && !timers.has(key) && !used.has(key)) {
         timers.set(
           key,
           clock.after(actions === undefined ? NOTICE_SHOWN_MS : NOTICE_WITH_ACTIONS_SHOWN_MS, () =>

@@ -5,9 +5,8 @@
  */
 import {
   type ArticleProperty,
+  autoValue,
   fillIn,
-  fixedValue,
-  hasVariables,
   isArticleName,
   isArticlePath,
   isSetUp,
@@ -148,11 +147,7 @@ const fill = (
   const [mine] = values;
   if (property.from === "auto") {
     if (mine !== undefined) return { values: [mine] };
-    const { value } = property;
-    const text = fillIn(value, variables);
-    // A day and a year are no text to a site: it sorts by them.
-    const isYaml = !hasVariables(value) || value === "{date}" || value === "{year}";
-    return { values: [isYaml ? fixedValue(text) : textValue(text)] };
+    return { values: [autoValue(property.value, variables)] };
   }
   const start = property.from === "typed" ? fillIn(property.value, variables) : property.options[0];
   const value = answer ?? mine?.text ?? start ?? "";

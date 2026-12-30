@@ -36,6 +36,7 @@ import {
 } from "./attachment-cache.ts";
 import { type Diagnostics, noDiagnostics } from "./diagnostics.ts";
 import { createEventsSource, eventsDatabaseOf } from "./events-source.ts";
+import { createPublishingSource } from "./publishing-source.ts";
 import { kushiServerAdapter } from "./kushi-server-vault.ts";
 import { cacheKeyOf, indexedDbCache, type LocalCache, serverCaches } from "./local-cache.ts";
 import { offlineAccessSetting, readOfflineAccess, writeOfflineAccess } from "./offline-access.ts";
@@ -134,6 +135,8 @@ const CONNECTION_KEY = "kushi-server";
 /** The vault opened last, a folder on this computer or a vault on the server. */
 const LAST_VAULT_KEY = "kushi-last-vault";
 const SIGN_IN_KEY = "kushi-server-sign-in";
+/** The server that has publishing (發布), as it said when last asked. */
+const PUBLISHING_KEY = "kushi-publishing-server";
 const CACHE_DATABASE = "kushi-cache";
 /** A token this close to expiring is refreshed before it is used. */
 const EXPIRY_MARGIN_MS = 60_000;
@@ -560,6 +563,18 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
     keeps: () => loadConnection() !== undefined,
   });
 
+  const publishing = (server: string, vault: VaultSummary) =>
+    createPublishingSource({
+      server,
+      vault: vault.id,
+      fetch: serverFetch,
+      accessToken,
+      supported: {
+        read: () => options.settings.read(PUBLISHING_KEY) === server,
+        write: (has) => options.settings.write(PUBLISHING_KEY, has ? server : undefined),
+      },
+    });
+
   /** Whether the vault opened last in this tab is a folder on this computer, which signing out leaves alone. */
   let onLocalFolder = false;
 
@@ -587,6 +602,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       }),
     fromServer: (server, vault) => vaultOn(server, vault),
     calendarEvents,
+    publishing,
     ...(options.syncDelay === undefined ? {} : { syncDelay: options.syncDelay }),
     ...(options.lookEvery === undefined ? {} : { lookEvery: options.lookEvery }),
   });
@@ -599,6 +615,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       cache: cacheOf(server, vault),
       attachments: attachmentsOf(server),
       calendarEvents,
+      publishing: publishing(server, vault),
       server,
       vaultId: vault.id,
       recorder: diagnostics.recorderFor({ server, vault: vault.id }),
@@ -805,6 +822,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
     const last = loadLast();
     if (last?.kind !== "local") saveLast({ kind: "none" });
     options.settings.write(SIGN_IN_KEY, undefined);
+    options.settings.write(PUBLISHING_KEY, undefined);
     const lastVault = last?.kind === "server" ? [last.vault.id] : [];
     for (const vault of new Set([...cleared.vaults, ...lastVault])) {
       // The folder keeps its `.kushi/local/`: picked again after signing in, it syncs on from there.

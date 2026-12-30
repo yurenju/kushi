@@ -24,6 +24,7 @@ const editorCounting = (inUse = () => true) => {
     pending: () => false,
     deleted: () => undefined,
     isMade: () => true,
+    isGone: () => false,
     toBeMadeFor: () => undefined,
     composed: () => Promise.resolve(),
     wasRead: () => undefined,

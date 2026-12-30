@@ -1,0 +1,345 @@
+/* Publishing (發布; Dialog, AppShell and Settings in docs/design-system.md):
+   the publish screen, 已發布 in the top bar, and the dialogs of its settings.
+   Values come from tokens.css. */
+
+/* A box with its name above it, and what there is to say of it below. */
+.labelled-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+
+  & > :is(label, span:first-child) {
+    font: var(--ui-section);
+    color: var(--ink-muted);
+  }
+
+  & > textarea {
+    /* The line's height, as a box of one line has around it. */
+    padding-block: var(--space-1);
+    resize: none;
+    field-sizing: content;
+  }
+
+  & > [aria-invalid="true"] {
+    border-color: var(--danger);
+  }
+}
+
+.labelled-field-about,
+.labelled-field-problem {
+  margin: 0;
+  font: var(--ui-section);
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.labelled-field-problem {
+  color: var(--danger);
+}
+
+/* The settings' dialogs. */
+.form-dialog:modal {
+  inline-size: min(480px, 100% - 2 * var(--space-4));
+}
+
+.form-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+
+  .bottom-sheet & {
+    padding: var(--space-1) var(--page-margin) 0;
+  }
+
+  & .dialog-actions {
+    margin-block-start: 0;
+  }
+
+  & :is(.form-text, .form-steps) {
+    margin: 0;
+    color: var(--ink-quote);
+  }
+
+  & .form-steps {
+    padding-inline-start: var(--space-4);
+  }
+
+  & a {
+    color: var(--link);
+  }
+}
+
+.form-delete {
+  margin-inline-end: auto;
+  color: var(--danger);
+}
+
+.form-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding-block: var(--space-1);
+  color: var(--ink);
+  cursor: pointer;
+
+  & input {
+    flex: none;
+    /* In the middle of the first line. */
+    block-size: 1lh;
+    margin: 0;
+    accent-color: var(--ink);
+  }
+
+  & > span {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.form-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  & > li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding-inline-start: var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--label-raised);
+
+    & > span {
+      flex: 1;
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
+
+    & > small {
+      font: var(--ui-section);
+      color: var(--ink-muted);
+    }
+  }
+}
+
+.form-add {
+  display: flex;
+  gap: var(--space-2);
+
+  & > .button {
+    flex: none;
+  }
+}
+
+/* What is in a file, as it is there. */
+.form-file,
+.publish-preview > pre {
+  margin: 0;
+  font: var(--ui-url);
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.form-file {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--code-bg);
+}
+
+/* The settings page. */
+.settings-page .publishing-example:not(dialog *),
+.publishing-example {
+  margin: 0;
+  color: var(--ink-quote);
+  overflow-wrap: anywhere;
+
+  .settings-box + & {
+    margin-block-start: var(--space-2);
+  }
+}
+
+:is(.settings-box, .publishing-example, .publish-fact, .form-steps) code {
+  font: var(--ui-url);
+  overflow-wrap: anywhere;
+}
+
+.publishing-add {
+  align-self: flex-start;
+}
+
+/* The publish screen (發布畫面): what is asked beside all that will be public,
+   and under both what the button does. */
+.publish-dialog:modal {
+  display: flex;
+  flex-direction: column;
+  inline-size: min(980px, 100% - 2 * var(--space-5));
+  block-size: min(760px, 100% - 2 * var(--space-5));
+  max-block-size: none;
+}
+
+.publish-screen {
+  .publish-dialog > & {
+    flex: 1;
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 340px) minmax(0, 1fr);
+    gap: var(--space-4) var(--space-5);
+    min-block-size: 0;
+  }
+}
+
+.publish-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  /* The boxes' focus ring is outside them. */
+  padding: var(--space-1);
+
+  .publish-dialog & {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .bottom-sheet & {
+    padding: var(--space-1) var(--page-margin) var(--space-4);
+  }
+
+  & > * {
+    flex: none;
+  }
+}
+
+.publish-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.publish-fact {
+  & > dt {
+    font: var(--ui-section);
+    color: var(--ink-muted);
+  }
+
+  & > dd {
+    margin: 0;
+  }
+}
+
+.publish-obstacle {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.publish-aside {
+  margin: 0;
+  color: var(--ink-quote);
+  overflow-wrap: anywhere;
+}
+
+.publish-preview {
+  padding: var(--space-4) var(--space-5);
+  background: var(--paper);
+
+  .publish-dialog & {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: var(--radius-md);
+  }
+
+  .bottom-sheet & {
+    padding: var(--space-4) var(--page-margin);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  & > h2 {
+    margin: 0 0 var(--space-3);
+    font: var(--ui-section);
+    color: var(--ink-muted);
+  }
+}
+
+.publish-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+
+  .publish-dialog & {
+    grid-column: 1 / -1;
+  }
+
+  & > p {
+    flex: 1;
+    margin: 0;
+    color: var(--ink-muted);
+  }
+
+  & > .button {
+    flex: none;
+  }
+
+  /* On top of the text that scrolls, always in reach. */
+  .bottom-sheet & {
+    position: sticky;
+    inset-block-end: 0;
+    flex-direction: column;
+    align-items: stretch;
+    padding: var(--space-3) var(--page-margin) 0;
+    border-block-start: 1px solid var(--line);
+    background: var(--paper-raised);
+    font: var(--ui-body);
+  }
+}
+
+/* 已發布 in the top bar: words beside the icon. */
+.published-button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
+  font: inherit;
+  white-space: nowrap;
+}
+
+.published-details {
+  inline-size: 320px;
+
+  & > .published-address {
+    font: var(--ui-url);
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+}
+
+.published-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* The same on top of the note's menu, in the phone layout. */
+.sheet-top {
+  margin: 0;
+  padding: 0 var(--page-margin) var(--space-2);
+  font: var(--ui-body);
+  color: var(--ink-quote);
+  overflow-wrap: anywhere;
+
+  & > strong {
+    display: block;
+    color: var(--ink);
+  }
+}

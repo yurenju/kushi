@@ -9,6 +9,7 @@ import type { DiagnosticId, NOTE_SOURCES, VaultPlace } from "@kushi/core/sync/di
 import type { ReadActivity, ReportEvent } from "@kushi/core/sync/protocol.ts";
 import type { UnsyncedFile } from "@kushi/core/sync/mirror.ts";
 import type { EventsSource } from "./events-source.ts";
+import type { PublishingSource } from "./publishing-source.ts";
 
 /** Stops what a subscription started. */
 export type Unsubscribe = () => void;
@@ -112,6 +113,8 @@ export interface RemoteStatus {
    * server, the same in each of its vaults. Absent where nothing gives them.
    */
   readonly calendarEvents?: EventsSource;
+  /** Publishes the vault's notes through that server (發布). Absent where nothing does. */
+  readonly publishing?: PublishingSource;
   /** How much of the vault this device keeps, for opening notes offline. */
   readonly offlineAccess: () => OfflineAccess;
   /** Sets how much of the vault this device keeps, and keeps that much from now on. */

@@ -98,6 +98,8 @@ export const commands = {
   renameNote: {},
   moveNote: {},
   deleteNote: {},
+  // Where the vault's server publishes notes (發布), until the note is.
+  publishNote: {},
   // The checkbox or task line the caret is on: opens the choice of a day (#500).
   lineTask: {
     shortcut: {

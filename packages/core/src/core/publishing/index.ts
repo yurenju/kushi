@@ -1,6 +1,7 @@
 export { parsePublishing, publishingJson } from "./publishing-json.ts";
 export {
   type ArticleProperty,
+  autoValue,
   fillIn,
   hasVariables,
   isArticleName,

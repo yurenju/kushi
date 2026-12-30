@@ -170,5 +170,9 @@
   "closePane": {
     "from": "Close this pane",
     "text": "關閉這一格"
+  },
+  "publishNote": {
+    "from": "Publish…",
+    "text": "發布…"
   }
 }

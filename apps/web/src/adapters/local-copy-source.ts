@@ -15,6 +15,7 @@ import type { VaultSummary } from "@kushi/core/sync/http-server-vault.ts";
 import type { DiagnosticId } from "@kushi/core/sync/diagnostics/index.ts";
 import type { ServerVault, SyncLog, VaultAdapter } from "@kushi/core/sync/index.ts";
 import type { SettingStore } from "./kushi-server-source.ts";
+import type { PublishingSource } from "./publishing-source.ts";
 import type { DirectoryPicker } from "./local-vault-source.ts";
 import { localCopyAdapter } from "./local-copy.ts";
 import {
@@ -60,6 +61,8 @@ export type LocalCopySourceOptions = {
   readonly lookEvery?: number;
   /** The events (行程) of the account on the server signed in to. */
   readonly calendarEvents?: RemoteStatus["calendarEvents"];
+  /** Publishes the notes of `vault` through its server (發布). */
+  readonly publishing?: (server: string, vault: VaultSummary) => PublishingSource;
 };
 
 /** Syncing to the folder failed: it could not be read or written, or the server could not be used. */
@@ -138,6 +141,9 @@ export const localCopySource = (options: LocalCopySourceOptions) => {
       log: options.syncLog(server, vault),
       origin: server,
       ...(options.calendarEvents === undefined ? {} : { calendarEvents: options.calendarEvents }),
+      ...(options.publishing === undefined
+        ? {}
+        : { publishing: options.publishing(server, vault) }),
       offlineAccess: offlineAccessSetting(options.settings, server, vault.id),
       synced: (at) =>
         writeLocalCopyRecord(options.settings, server, vault.id, {

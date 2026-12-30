@@ -1,4 +1,5 @@
 import type { Day } from "../tasks/index.ts";
+import { fixedValue, textValue, type YamlValue } from "./yaml.ts";
 
 /** Fields of the settings file this version does not know: kept as they are, and written back. */
 type UnknownFields = Readonly<Record<string, unknown>>;
@@ -64,6 +65,14 @@ export const fillIn = (rule: string, { date, name, title }: Variables): string =
           ? name
           : title,
   );
+
+/** What `rule` fills in without asking. A day and a year alone are no text to a site: it sorts by them. */
+export const autoValue = (rule: string, variables: Variables): YamlValue => {
+  const text = fillIn(rule, variables);
+  return !hasVariables(rule) || rule === "{date}" || rule === "{year}"
+    ? fixedValue(text)
+    : textValue(text);
+};
 
 // What is right --------------------------------------------------------------
 

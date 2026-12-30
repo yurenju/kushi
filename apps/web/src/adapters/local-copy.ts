@@ -157,6 +157,8 @@ export type LocalCopyOptions = {
   readonly origin: string;
   /** The events (行程) of the account on that server. */
   readonly calendarEvents?: RemoteStatus["calendarEvents"];
+  /** Publishes the vault's notes through that server (發布). */
+  readonly publishing?: RemoteStatus["publishing"];
   /** 離線存取 on this device, `folder` while the vault syncs to the folder. */
   readonly offlineAccess: DeviceSetting<OfflineAccess>;
   /** Told each time a sync finishes, for the vault list's 「X 分鐘前同步」. */
@@ -1673,6 +1675,7 @@ export const localCopyAdapter = (
       server: options.origin,
       vaultId: options.vaultId,
       ...(options.calendarEvents === undefined ? {} : { calendarEvents: options.calendarEvents }),
+      ...(options.publishing === undefined ? {} : { publishing: options.publishing }),
       localFolder: folder.name,
       firstSyncDone: () => !downloading,
       readInFolder: files.readBytes,

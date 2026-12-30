@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { fakeKushiServer, type FakeKushiServer } from "../adapters/fake-kushi-server.ts";
+import { fakePublishing } from "../adapters/fake-publishing.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import {
   type OpenServerVault,
@@ -14,6 +15,7 @@ import {
 import { indexedDbLocalCopyMemory, type LocalCopyMemory } from "../adapters/local-copy-memory.ts";
 import type { DirectoryPicker } from "../adapters/local-vault-source.ts";
 import type { VaultSource } from "../adapters/vault-source.ts";
+import { emptySettingsFile, writeSettingsFile } from "@kushi/core/core/settings/index.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { err, panic } from "@kushi/core/lib/result/index.ts";
@@ -36,6 +38,7 @@ import {
 import { mouse } from "../editor/view/testing.ts";
 import { solidPng } from "../editor/view/solid-png.ts";
 import { canvasSnapshot, inPane, settled } from "./canvas/snapshot.ts";
+import { publishScreen, REPO, SET_UP } from "./publishing/testing.ts";
 import { clickBeside, panes, treeRow } from "./panes-testing.ts";
 import {
   chooseInVaultMenu,
@@ -510,6 +513,34 @@ describe("同步到電腦上的目錄", () => {
 
     await expect.poll(() => textAt(device.folder, "a.md"), SYNCED).toBe("# 新甲\n");
     await expect.poll(() => textOn(server, "a.md"), SYNCED).toBe("# 新甲\n");
+  });
+
+  test("a note is published with what was just typed in it, and the folder gets its properties", async () => {
+    const server = newServer({
+      日記本: {
+        files: {
+          "a.md": "# 甲\n",
+          ".kushi/settings.json": writeSettingsFile({ ...emptySettingsFile, publishing: SET_UP }),
+        },
+      },
+    });
+    const publishing = fakePublishing({ repo: REPO });
+    server.givePublishing(publishing);
+    const device = await newDevice();
+    await signIn(server, device);
+    await syncToFolderAndSettle();
+    await userEvent.click(page.getByRole("treeitem", { name: "a", exact: true }));
+    await typeAtStart("新");
+
+    await runInPalette("發布…");
+    await publishScreen().getByLabelText("英文名稱").fill("first");
+    await publishScreen().getByRole("button", { name: "發布", exact: true }).click();
+
+    await expect.element(page.getByRole("button", { name: "已發布" })).toBeInTheDocument();
+    expect([...publishing.repo().values()]).toEqual([expect.stringContaining("title: 新甲\n")]);
+    await expect
+      .poll(() => textAt(device.folder, "a.md"), SYNCED)
+      .toContain("published_to: src/posts/");
   });
 
   test("the top bar shows nothing as a synced folder opens nor as a note is saved, and 同步中 once a save took 2 seconds", async () => {

@@ -48,6 +48,8 @@ export type OpenNote = OpenFile & {
   readonly rewriteLinks: (replacementsFor: (text: string) => readonly Replacement[]) => void;
   /** Whether it is a file by now, not a day whose note is still to be made. */
   readonly isMade: () => boolean;
+  /** Whether its file is not where it was any more, which the person has yet to decide about. */
+  readonly isGone: () => boolean;
   /** The day it is to be made for, until it is. */
   readonly toBeMadeFor: () => Day | undefined;
   /** Resolves once an input method composes no word in it (`NoteContent.composed`). */
@@ -161,12 +163,27 @@ export type OpenNotes = {
   readonly unwrittenPaths: () => readonly NotePath[];
   /** The changes kept for the note at `path`, if any, no longer kept. */
   readonly takeUnwritten: (path: NotePath) => Unwritten | undefined;
+  /** Calls `listener` whenever a note opened, closed, moved, was made or gone, or had its text changed. */
+  readonly subscribe: (listener: () => void) => () => void;
+  /** The text of an open note changed, or its file was made. */
+  readonly changed: () => void;
 };
 
 export const createOpenNotes = (): OpenNotes => {
   const notes = new Map<NotePath, OpenNote>();
   const canvases = new Map<NotePath, OpenCanvas>();
   const unwritten = new Map<NotePath, Unwritten>();
+  const listeners = new Set<() => void>();
+  let telling = false;
+  /** Once for all that changes in one step: a note moved is not gone in between. */
+  const changed = () => {
+    if (telling || listeners.size === 0) return;
+    telling = true;
+    queueMicrotask(() => {
+      telling = false;
+      for (const listener of listeners) listener();
+    });
+  };
   let toFocus: NotePath | undefined;
   const names = new Map<NotePath, readonly NameEditor[]>();
   let nameToEdit: NotePath | undefined;
@@ -187,8 +204,10 @@ export const createOpenNotes = (): OpenNotes => {
     add: (path, note) => {
       notes.set(path, note);
       focusIfAsked(path);
+      changed();
       return () => {
         if (notes.get(path) === note) notes.delete(path);
+        changed();
       };
     },
     shown: focusIfAsked,
@@ -238,5 +257,10 @@ export const createOpenNotes = (): OpenNotes => {
       unwritten.delete(path);
       return changes;
     },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    changed,
   };
 };

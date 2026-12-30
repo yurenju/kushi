@@ -1,16 +1,24 @@
-import { type ReactNode, useId } from "react";
+import { type ReactNode, type Ref, useId } from "react";
 
 /** Settings that go together: its name, whom they concern, and a row for each. */
 export const Section = (props: {
   readonly name: string;
   readonly description?: string;
+  /** The heading, for what goes to the section. */
+  readonly headingRef?: Ref<HTMLHeadingElement>;
   readonly children: ReactNode;
 }) => {
   const name = useId();
   return (
     <section className="settings-section" aria-labelledby={name}>
       <header>
-        <h2 id={name}>{props.name}</h2>
+        <h2
+          id={name}
+          ref={props.headingRef}
+          {...(props.headingRef === undefined ? {} : { tabIndex: -1 })}
+        >
+          {props.name}
+        </h2>
         {props.description !== undefined && <p>{props.description}</p>}
       </header>
       {props.children}

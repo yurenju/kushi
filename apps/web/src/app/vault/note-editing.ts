@@ -85,7 +85,7 @@ type VaultServices = {
   /** The notes open, which the note is one of until it closes, and the changes kept for notes closed before they were written. */
   readonly openNotes: Pick<
     OpenNotes,
-    "add" | "shown" | "keepUnwritten" | "forgetUnwritten" | "takeUnwritten"
+    "add" | "shown" | "keepUnwritten" | "forgetUnwritten" | "takeUnwritten" | "changed"
   >;
   /** What there is to come back to of a note left. */
   readonly leftNotes: Pick<LeftNotes, "histories" | "placeIn" | "left" | "moved">;
@@ -380,6 +380,7 @@ export const openForPanes = (
     followingTasks.stop();
     content.replaceAll(text);
     followingTasks = tasks.follow(content);
+    openNotes.changed();
   };
 
   const failed = (why?: string) => {
@@ -462,6 +463,7 @@ export const openForPanes = (
   /** The file is not at its path any more: wait for the person to choose. */
   const gone = (withChanges: boolean) => {
     whereabouts = "gone";
+    openNotes.changed();
     notices.dismiss(saveFailedKey(path));
     sayGone(withChanges);
     return false;
@@ -626,6 +628,7 @@ export const openForPanes = (
         notices.dismiss(saveFailedKey(path));
         forgetKept();
         if (whereabouts === "notMade") whereabouts = "there";
+        openNotes.changed();
         tellDays(({ made }) => made(path, false));
         return match(value, {
           Merged: () => panic("a note being made has nothing to merge with"),
@@ -673,7 +676,10 @@ export const openForPanes = (
     },
   });
   const tracked = autosaves.track(autosave);
-  const unsubscribe = content.onTextChange(autosave.changed);
+  const unsubscribe = content.onTextChange(() => {
+    autosave.changed();
+    openNotes.changed();
+  });
   if (handed !== undefined) {
     autosave.changed();
     void tracked.flush();
@@ -714,6 +720,7 @@ export const openForPanes = (
       notices.dismiss(saveFailedKey(path));
     },
     isMade: () => whereabouts !== "notMade",
+    isGone: () => whereabouts === "gone",
     toBeMadeFor: () => (whereabouts === "notMade" ? lastNewNote?.day : undefined),
     composed: content.composed,
     wasRead: ({ version }) => {

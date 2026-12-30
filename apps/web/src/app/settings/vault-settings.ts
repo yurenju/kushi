@@ -4,6 +4,7 @@ import {
   changeDailyNotesFolder,
   changeDailyNotesSubfolders,
   changeDailyNotesTemplate,
+  changePublishing,
   changeTaskFoldersFolder,
   changeTaskFoldersTemplate,
   emptySettingsFile,
@@ -16,6 +17,7 @@ import {
   UnreadableSettingsFile,
   writeSettingsFile,
 } from "@kushi/core/core/settings/index.ts";
+import { noPublishing, type PublishingSettings } from "@kushi/core/core/publishing/index.ts";
 import type { DailyNotesSubfolders } from "@kushi/core/core/daily-notes/index.ts";
 import type { FileVersion, Moved, NotePath, Vault } from "@kushi/core/core/vault/index.ts";
 import { match, panic } from "@kushi/core/lib/result/index.ts";
@@ -44,6 +46,8 @@ export type SettingsShown = {
   readonly taskFolder: FolderPlace | undefined;
   /** The note new main notes (主筆記) start from; undefined while there is none, or it is not known. */
   readonly taskTemplate: NotePath | undefined;
+  /** Where and how notes are published (發布); `noPublishing` too while it is not known. */
+  readonly publishing: PublishingSettings;
   /** Undefined while they can be changed. */
   readonly off: SettingsOff | undefined;
 };
@@ -72,6 +76,14 @@ export type VaultSettings = {
   readonly setTaskFolder: (folder: FolderPlace | undefined) => Promise<void>;
   /** Has new main notes start from the note at `template`, or blank, as `setDailyNotesFolder` does. */
   readonly setTaskTemplate: (template: NotePath | undefined) => Promise<void>;
+  /**
+   * Has what `change` gives of how notes are published so, as
+   * `setDailyNotesFolder` does. It is given what the file has by then, maybe
+   * more than once: made of its own outcome, it is to change nothing.
+   */
+  readonly setPublishing: (
+    change: (now: PublishingSettings) => Partial<PublishingSettings>,
+  ) => Promise<void>;
   /**
    * Kushi moved or renamed these: the folders and the templates among them, or
    * inside one of them, follow, all in one change; with those moved before
@@ -172,6 +184,7 @@ export const createVaultSettings = (options: {
     template: undefined,
     taskFolder: undefined,
     taskTemplate: undefined,
+    publishing: noPublishing,
     off: { _tag: "NotRead" },
   };
   const listeners = new Set<() => void>();
@@ -180,13 +193,15 @@ export const createVaultSettings = (options: {
     // Not readable for now: what was read before is still the best there is to go by.
     if (read._tag === "Off" && read.off._tag === "ReadFailed" && last._tag === "Read") return;
     last = read;
-    const { dailyNotes, taskFolders } = read._tag === "Read" ? read.file : emptySettingsFile;
+    const { dailyNotes, taskFolders, publishing } =
+      read._tag === "Read" ? read.file : emptySettingsFile;
     const next: SettingsShown = {
       dailyNotesFolder: dailyNotes.folder,
       subfolders: dailyNotes.subfolders ?? "none",
       template: dailyNotes.template,
       taskFolder: taskFolders.folder,
       taskTemplate: taskFolders.template,
+      publishing,
       off: read._tag === "Read" ? undefined : read.off,
     };
     // Read again and the same: nothing on screen is to be drawn again.
@@ -197,7 +212,8 @@ export const createVaultSettings = (options: {
       next.subfolders === shown.subfolders &&
       next.template === shown.template &&
       next.taskFolder === shown.taskFolder &&
-      next.taskTemplate === shown.taskTemplate
+      next.taskTemplate === shown.taskTemplate &&
+      JSON.stringify(next.publishing) === JSON.stringify(shown.publishing)
     ) {
       return;
     }
@@ -293,6 +309,12 @@ export const createVaultSettings = (options: {
       set({
         isIn: ({ taskFolders }) => taskFolders.template === template,
         change: (file, at) => changeTaskFoldersTemplate(file, template, at),
+      }),
+    setPublishing: (change) =>
+      set({
+        isIn: ({ publishing }) =>
+          JSON.stringify({ ...publishing, ...change(publishing) }) === JSON.stringify(publishing),
+        change: (file, at) => changePublishing(file, change(file.publishing), at),
       }),
     moved: async (moves) => {
       let concerned = true;

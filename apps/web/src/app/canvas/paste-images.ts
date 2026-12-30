@@ -1,6 +1,6 @@
 /**
- * Pasting images on an open canvas (白板): stored in the vault as an import
- * (匯入) of them would be, beside the canvas, and only then put on it.
+ * Pasting images on an open canvas (白板): stored in `assets/` beside it as
+ * those put in a note are (image-store.ts), but put on it only then.
  */
 import { useEffect, useEffectEvent, useRef } from "react";
 import {
@@ -11,22 +11,13 @@ import {
   placedAside,
   type Point,
 } from "@kushi/core/core/canvas/index.ts";
-import {
-  folderOf,
-  imageMimeTypeOf,
-  isImagePath,
-  type NotePath,
-} from "@kushi/core/core/vault/index.ts";
+import type { NotePath } from "@kushi/core/core/vault/index.ts";
+import { match } from "@kushi/core/lib/result/index.ts";
 import { SIZE_LIMITS } from "@kushi/core/sync/index.ts";
-import { isOffline } from "../../adapters/remote-vault.ts";
 import { type Notices, showClosableWarning, useNotices } from "../notice/notices.ts";
-import { useImportRun } from "../vault/import-progress.ts";
-import { type ImportDone, importInto, limitsFor, pendingFiles } from "../vault/importing.ts";
-import { useRecorder } from "../vault/recording.ts";
+import { imagesAmong } from "../vault/image-files.ts";
+import { type NotStored, useImageStore } from "../vault/image-store.ts";
 import { useSaving } from "../vault/saving-context.ts";
-import { useVault } from "../vault/vault-context.ts";
-import { useVaultListing } from "../vault/vault-listing.ts";
-
 import { isForCanvas } from "./canvas-input.ts";
 import type { CanvasSession } from "./canvas-session.ts";
 import { newId } from "./new-id.ts";
@@ -36,47 +27,14 @@ import { t } from "../../lib/i18n/index.ts";
 import { commonMessages } from "../common.messages.ts";
 import { canvasMessages } from "./canvas.messages.ts";
 
-/** What an image is called that came with no name for its kind. */
-const EXTENSIONS: ReadonlyMap<string, string> = new Map(
-  ["png", "jpg", "gif", "webp", "svg", "avif", "bmp"].map((extension) => [
-    imageMimeTypeOf(`x.${extension}`) ?? "",
-    extension,
-  ]),
-);
-
-/** `file` under a name that says what kind of image it is; undefined when it is none Kushi shows. */
-const imageOf = (file: File): File | undefined => {
-  if (isImagePath(file.name)) return file;
-  const extension = EXTENSIONS.get(file.type);
-  if (extension === undefined) return undefined;
-  const { type } = file;
-  return new File([file], `${file.name === "" ? "image" : file.name}.${extension}`, { type });
-};
-
-/** `files`, each under a name of its own: two from the clipboard may both be `image.png`. */
-const withOwnNames = (files: readonly File[]): readonly File[] => {
-  const taken = new Set<string>();
-  return files.map((file) => {
-    const dot = file.name.lastIndexOf(".");
-    let { name } = file;
-    for (let count = 2; taken.has(name.toLowerCase()); count += 1) {
-      name = `${file.name.slice(0, dot)} ${count}${file.name.slice(dot)}`;
-    }
-    taken.add(name.toLowerCase());
-    return name === file.name ? file : new File([file], name, { type: file.type });
+/** Why an image was not stored, and not put on the canvas. */
+const failureText = (why: NotStored): string =>
+  match(why, {
+    ImageTooLarge: ({ limit }) => t(canvasMessages.pasteTooLarge, { limit: sizeLabel(limit) }),
+    ImageExcluded: () => t(canvasMessages.pasteExcluded),
+    NotReached: () => t(canvasMessages.pasteOffline),
+    ImageNotWritten: () => t(canvasMessages.pasteFailed),
   });
-};
-
-/** Why those that were not stored were not; undefined when all are. */
-const failureText = (done: ImportDone, offline: boolean): string | undefined => {
-  const { plan, outcome, tooLarge } = done;
-  const [first] = tooLarge;
-  if (first !== undefined)
-    return t(canvasMessages.pasteTooLarge, { limit: sizeLabel(first.limit) });
-  if (plan.excluded.length > 0) return t(canvasMessages.pasteExcluded);
-  if (outcome.failed.length === 0 && plan.unnamable.length === 0) return undefined;
-  return t(offline ? canvasMessages.pasteOffline : canvasMessages.pasteFailed);
-};
 
 /** Over the size limit there is no room for one more card: nothing is stored that could not be put there. */
 const showNoRoom = (notices: Notices) =>
@@ -115,46 +73,30 @@ export const usePasteImages = (options: {
 }): void => {
   const { session, page } = options;
   const { store } = session;
-  const vault = useVault();
-  const listing = useVaultListing();
+  const images = useImageStore();
   const notices = useNotices();
-  const importRun = useImportRun();
-  const recorder = useRecorder();
   const { clock } = useSaving();
   const placeAt = useEffectEvent(options.placeAt);
   const onAdded = useEffectEvent(options.onAdded);
-  /** What was pasted before is stored first: the names it takes are known then. */
+  /** What was pasted before is put on it first. */
   const before = useRef<Promise<void>>(Promise.resolve());
 
-  const paste = useEffectEvent(async (images: readonly File[], at: Point) => {
-    const files = withOwnNames(images);
-    const [first] = files;
-    const mine = { source: { name: first?.name ?? "", count: 1 }, total: files.length };
-    let running: ReturnType<typeof importRun.current>;
-    const done = await importInto(
-      vault,
-      await pendingFiles(vault, files),
-      folderOf(session.path()),
-      clock.now(),
-      {
-        recorder,
-        ...limitsFor(vault),
-        // Told as an import is, which has the browser ask before the page goes with it.
-        onProgress: (count) => {
-          if (importRun.current() !== running) return;
-          running = { ...mine, done: count };
-          importRun.set(running);
+  const paste = useEffectEvent(async (pasted: readonly File[], at: Point) => {
+    const beside = session.path();
+    const refused = pasted.map(({ size }) => images.refusal(beside, size));
+    const files = pasted.filter((_, index) => refused[index] === undefined);
+    let why = refused.find((one) => one !== undefined);
+    const stored = new Map<File, NotePath>();
+    await images.add(files, beside, ({ file }, done) =>
+      match(done, {
+        Ok: ({ value }) => void stored.set(file, value),
+        Err: ({ error }) => {
+          why ??= error;
         },
-      },
-    );
-    if (running !== undefined && importRun.current() === running) importRun.set(undefined);
-    const stored = new Map(
-      [...done.outcome.written, ...done.plan.skipped].map(({ from, to }) => [from, to]),
-    );
-    const failure = failureText(done, isOffline(vault));
-    if (failure !== undefined) showClosableWarning(notices, "canvas-paste-failed", failure);
+      }),
+    ).done;
+    if (why !== undefined) showClosableWarning(notices, "canvas-paste-failed", failureText(why));
     if (stored.size === 0) return;
-    await listing.list();
     const sizes = await Promise.all(files.map((file) => pixelsOf(file, file.type)));
     const there = await session.atRest();
     if (there === undefined || !canAdd(there.state())) {
@@ -163,7 +105,7 @@ export const usePasteImages = (options: {
     }
     const { nodes } = there.state().canvas;
     const cards = files.flatMap((file, index) => {
-      const path = stored.get(file.name);
+      const path = stored.get(file);
       if (path === undefined) return [];
       const size = sizes[index];
       const middle = { x: at.x + index * ASIDE, y: at.y + index * ASIDE };
@@ -184,15 +126,16 @@ export const usePasteImages = (options: {
 
   const onPaste = useEffectEvent((event: ClipboardEvent) => {
     if (event.defaultPrevented || !isForCanvas(event.target, page)) return;
-    const images = Array.from(event.clipboardData?.files ?? []).flatMap(
-      (file) => imageOf(file) ?? [],
+    const { images: pasted } = imagesAmong(
+      Array.from(event.clipboardData?.files ?? []),
+      clock.now(),
     );
-    if (images.length === 0) return;
+    if (pasted.length === 0) return;
     if (store.state().allowed === "less") showNoRoom(notices);
     if (!canAdd(store.state())) return;
     event.preventDefault();
     const at = placeAt();
-    before.current = before.current.then(() => paste(images, at));
+    before.current = before.current.then(() => paste(pasted, at));
   });
 
   useEffect(() => {

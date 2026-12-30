@@ -1,5 +1,6 @@
-/* Dragging a task to another day (改期, docs/design-system.md). */
-.task-carried {
+/* Dragging a task to another day (改期), or an image into a note (docs/design-system.md). */
+.task-carried,
+.file-carried {
   position: fixed;
   z-index: 3;
   inset: 0 auto auto 0;

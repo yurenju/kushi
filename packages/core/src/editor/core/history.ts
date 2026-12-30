@@ -1,5 +1,6 @@
 import { unreachable } from "../../lib/result/index.ts";
 import type { EditIntent, Edit, EditorState, LineChange, TaskLinkChange } from "./edit-intents.ts";
+import type { NoteText } from "./note-text.ts";
 import { comparePositions } from "./selection.ts";
 
 /**
@@ -59,6 +60,7 @@ export const editKindOf = (intent: EditIntent): EditKind => {
     case "ToggleTask":
     case "DeleteSelection":
     case "CompleteLink":
+    case "InsertImages":
       return "alone";
     default:
       return unreachable(intent);
@@ -92,7 +94,7 @@ export const recordEdit = (
     const merged: UndoStep = {
       before: last.before,
       after: edit.state,
-      change: composeChanges(last, edit),
+      change: composeChanges(last.before.note, { state: last.after, change: last.change }, edit),
       kind,
       at,
     };
@@ -175,19 +177,18 @@ const sameSelection = (a: EditorState, b: EditorState): boolean =>
   comparePositions(a.selection.focus, b.selection.focus) === 0;
 
 /**
- * The lines changed from `step.before` to `edit.state`, given the lines
- * each changed: everything but the lines both kept at the start and at the end.
+ * The lines changed from `before` to `second.state`, given those `first`
+ * changed of it and `second` of that: everything but the lines both kept at
+ * the start and at the end.
  */
-const composeChanges = (step: UndoStep, edit: Edit): LineChange => {
-  const first = step.change;
-  const second = edit.change;
-  const originalLines = step.before.note.lines.length;
-  const middleLines = step.after.note.lines.length;
-  const finalLines = edit.state.note.lines.length;
-  const keptBefore = Math.min(first.from, second.from);
+export const composeChanges = (before: NoteText, first: Edit, second: Edit): LineChange => {
+  const originalLines = before.lines.length;
+  const middleLines = first.state.note.lines.length;
+  const finalLines = second.state.note.lines.length;
+  const keptBefore = Math.min(first.change.from, second.change.from);
   const keptAfter = Math.min(
-    originalLines - first.from - first.removed,
-    middleLines - second.from - second.removed,
+    originalLines - first.change.from - first.change.removed,
+    middleLines - second.change.from - second.change.removed,
   );
   return {
     from: keptBefore,

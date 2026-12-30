@@ -231,7 +231,7 @@ export const NoteName = (props: {
             onClick={({ clientX, clientY }) => {
               if (off !== undefined) showRenamingOff(notices, off);
               else if (field.current !== null && field.current !== document.activeElement) {
-                // The press did not focus it, as a drag onto a canvas could have come of it (drag-in.ts).
+                // The press did not focus it, as a drag onto a canvas could have come of it (file-drag.ts).
                 field.current.focus();
                 placeCaretIn(field.current, clientX, clientY);
               }

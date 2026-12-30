@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { childPath } from "../vault/index.ts";
-import { linkTextOf, vaultFilesOf } from "./index.ts";
+import { linkTextOf, linkTextToComing, vaultFilesOf } from "./index.ts";
 import { treeOf } from "./testing.ts";
 
 /** The link text of each of `paths` in a vault holding `paths` and `others`. */
@@ -46,5 +46,26 @@ describe("link text", () => {
     expect(linkTexts(["專案/陽台種菜/README.md"], ["想法.md"])).toEqual(["專案/陽台種菜/README"]);
     expect(linkTexts(["專案/readme.md"])).toEqual(["專案/readme"]);
     expect(linkTexts(["README.md"])).toEqual(["README"]);
+  });
+});
+
+describe("link text to a file on its way into the vault", () => {
+  const path = (written: string) => childPath(undefined, written);
+  const coming = (written: string, others: readonly string[], listed: readonly string[]) =>
+    linkTextToComing(vaultFilesOf(treeOf(listed)), others.map(path), path(written));
+
+  test("is its name, listed by now or not", () => {
+    expect(coming("a/assets/圖.png", [], ["a/筆記.md"])).toBe("圖.png");
+    expect(coming("a/assets/圖.png", ["a/assets/圖.png"], ["a/assets/圖.png"])).toBe("圖.png");
+  });
+
+  test("is its whole path when a file has that name, in the vault or on its way too", () => {
+    expect(coming("a/assets/圖.png", [], ["b/圖.PNG"])).toBe("a/assets/圖.png");
+    expect(coming("a/assets/圖.png", [], ["a/assets/圖.png", "圖.png"])).toBe("a/assets/圖.png");
+    expect(coming("a/assets/圖.png", ["b/assets/圖.png"], [])).toBe("a/assets/圖.png");
+  });
+
+  test("is its whole path while the vault's files are not known", () => {
+    expect(linkTextToComing(undefined, [], path("a/assets/圖.png"))).toBe("a/assets/圖.png");
   });
 });

@@ -39,6 +39,21 @@ export const buildLinkIndex = (targets: readonly Pick<LinkTarget, "path">[]): Li
   return { byPath, byName };
 };
 
+/** `files` with those at `paths` too, which the vault is about to have: only to resolve links against. */
+export const withComing = (files: LinkedFiles, paths: readonly NotePath[]): LinkedFiles => {
+  if (paths.length === 0) return files;
+  const { byPath, byName } = files.linkIndex;
+  const coming = buildLinkIndex(paths.map((path) => ({ path })));
+  const both = (all: LinkIndex["byPath"], more: LinkIndex["byPath"]) => {
+    const merged = new Map(all);
+    for (const [key, path] of more) keep(merged, key, path);
+    return merged;
+  };
+  return {
+    linkIndex: { byPath: both(byPath, coming.byPath), byName: both(byName, coming.byName) },
+  };
+};
+
 /** A note is found without `.md` as well as with it; a note first, as Obsidian writes links to notes without it. */
 const lookUp = (map: ReadonlyMap<string, NotePath>, written: string): NotePath | undefined =>
   map.get(keyOf(`${written}.md`)) ?? map.get(keyOf(written));

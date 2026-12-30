@@ -17,6 +17,8 @@ import {
   foldsAfter,
   foldsOnOpening,
   hiddenBetween,
+  imagePlaceAt,
+  imagePlaceIn,
   cellAt,
   isSourceShown,
   noTableSources,
@@ -63,6 +65,7 @@ import {
   withTaskLinesSet,
   wrappedRange,
 } from "@kushi/core/editor/core/index.ts";
+import { createDropLine, positionNear, type WindowPoint } from "./drop-line.ts";
 import { createCaret, type Plane, type TypingArea } from "./caret.ts";
 import {
   type Composition,
@@ -146,7 +149,23 @@ export type EditorView = {
   readonly setReadOnly: (readOnly: boolean) => void;
   readonly focus: () => void;
   /** Puts the caret where a click at `point` of the window would, or with none or no text there at the end of the text, shown. */
-  readonly placeCaretAt: (point: { readonly x: number; readonly y: number } | undefined) => void;
+  readonly placeCaretAt: (point: WindowPoint | undefined) => void;
+  /**
+   * Puts `embeds`, a link that draws each image, in place of the selection,
+   * or where they would go from `point` of the window (`showImagePlace`):
+   * once what is composed is typed. `embeds` is asked for them right then,
+   * told whether the first goes on a line that is there already, with nothing
+   * on it. Nothing happens while the editor is read-only.
+   */
+  readonly insertImages: (
+    embeds: (onEmptyLine: boolean) => readonly string[],
+    point?: WindowPoint,
+  ) => void;
+  /**
+   * Draws a line where images let go of at `point` would go, or none.
+   * Returns whether they can go anywhere: not while it is read-only.
+   */
+  readonly showImagePlace: (point: WindowPoint | undefined) => boolean;
   /** Says that the editor was moved on the screen other than by scrolling: what floats beside its text goes with it. */
   readonly moved: () => void;
   /** Which callouts are folded, to hand to a view opened from this one (`EditorOptions.folds`). */
@@ -258,6 +277,8 @@ export type EditorOptions = {
    * it, the page stays where it is.
    */
   readonly typingArea?: TypingArea;
+  /** Images were pasted, with no text beside them that would go in instead. Without it they do nothing. */
+  readonly onPasteImages?: (files: readonly File[]) => void;
   /** The plane the editor is on, when its text is drawn larger or smaller than it is, as on a canvas (白板). */
   readonly plane?: Plane;
   /** The tasks lines can be linked to; without them every task line is a checkbox, with nothing after it. */
@@ -288,6 +309,7 @@ const typesText = (intent: EditIntent): boolean => {
     case "OutdentItem":
     case "ToggleTask":
     case "CompleteLink":
+    case "InsertImages":
       return false;
     default:
       return unreachable(intent);
@@ -387,6 +409,7 @@ export const mountEditor = (
       ? { sync: () => {}, destroy: () => {} }
       : attachEmbedImages(element, options.images);
 
+  const dropLine = createDropLine(container, element);
   const pins = attachTablePins(element, () => {
     // Whoever scrolled away from the caret to read stays there.
     if (!pressing && caret.isDrawn()) revealFocusSideways(element, scale());
@@ -1241,8 +1264,42 @@ export const mountEditor = (
     follow,
   });
 
+  /** The place in the text that goes with `point`, wherever in the window that is; undefined with nothing drawn. */
+  const placeNear = (point: WindowPoint): Position | undefined => positionNear(element, point);
+
+  const showImagePlace = (point: WindowPoint | undefined): boolean => {
+    const position = point === undefined || readOnly ? undefined : placeNear(point);
+    if (position === undefined) dropLine.hide();
+    else dropLine.show(imagePlaceAt(state.note, tables.shown, position));
+    return position !== undefined;
+  };
+
+  const insertImages = async (
+    embeds: (onEmptyLine: boolean) => readonly string[],
+    point?: WindowPoint,
+  ) => {
+    dropLine.hide();
+    if (composition !== undefined) {
+      element.blur();
+      await settled();
+    }
+    // What the images are called is only settled as they go in.
+    shared.whenFree(() => {
+      if (readOnly || destroyed) return;
+      const at = point === undefined ? undefined : placeNear(point);
+      const range = at === undefined ? undefined : { anchor: at, focus: at };
+      const target = range === undefined ? syncedState() : setSelection(state, range);
+      const place = imagePlaceIn(target, tables.shown);
+      const onEmptyLine = place.kind === "line" && place.on;
+      applyNow({ _tag: "InsertImages", embeds: embeds(onEmptyLine) }, range, false);
+    });
+  };
+
   const detachInput = attachInput(element, {
     onEditIntent: applyAndRender,
+    onPasteImages: (files) => {
+      if (!readOnly) options.onPasteImages?.(files);
+    },
     selectedText: () => selectedText(syncedState(), tables.shown),
     onSelectAll: () => select(selectAll(state).selection),
     indentsItems: () =>
@@ -1510,6 +1567,8 @@ export const mountEditor = (
       select({ anchor: place, focus: place });
       if (position === undefined) caret.follow();
     },
+    insertImages: (embeds, point) => void insertImages(embeds, point),
+    showImagePlace,
     moved: () => suggestions.moved(),
     folds: () => folds,
     tables: () => tables,
@@ -1543,6 +1602,7 @@ export const mountEditor = (
       element.removeEventListener("mousedown", onMouseDown);
       element.removeEventListener("click", onClick);
       caret.destroy();
+      dropLine.hide();
       lineLeftListeners.clear();
       container.remove();
     },

@@ -21,6 +21,7 @@ import {
   redo,
   undo,
 } from "./history.ts";
+import { type ImageLinkFates, imageLinkRewriter } from "./image-links.ts";
 import type { Replacement } from "./link-rewrite.ts";
 import { type NoteText, serializeNoteText } from "./note-text.ts";
 import { replaceRanges } from "./replacing.ts";
@@ -129,6 +130,12 @@ export type NoteContent = {
    * once, or during a composition once it ends.
    */
   readonly alignTaskLines: (align: AlignTaskLines) => void;
+  /**
+   * Changes the links to images that were stored under another name, or not
+   * at all, in the text and in all there is to undo and redo: no undo step.
+   * Made at once, or during a composition once it ends.
+   */
+  readonly settleImageLinks: (fates: ImageLinkFates) => void;
   /**
    * Has `text`, another version of the note, in place of the one there is,
    * with nothing to undo. Who listens for changes made here is not told. Not
@@ -259,6 +266,18 @@ export const createNoteContent = (text: string, kept: History = emptyHistory): N
             history = withLineReplaced(history, replaced);
           },
         );
+      }),
+    settleImageLinks: (fates) =>
+      whenComposed(() => {
+        if (fates.size === 0) return;
+        const rewriter = imageLinkRewriter(fates);
+        const settleHistory = () => {
+          history = rewriter.history(history);
+        };
+        const { change } = rewriter.edit({ note, selection: caret(0, 0) });
+        // Undone meanwhile, a link is only in what there is to redo.
+        if (change.removed === 0) settleHistory();
+        else makeOutside(rewriter.edit, settleHistory);
       }),
     replaceAll: (another) => {
       composer?.finishComposing();

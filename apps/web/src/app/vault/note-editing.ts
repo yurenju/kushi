@@ -46,11 +46,13 @@ import type { ComingBackCheck } from "./coming-back.ts";
 import type { TaskQuestions, TasksOfNote } from "../tasks/note-tasks.ts";
 import { asImageRead } from "./image-source.ts";
 import { holdPlace, onceOnScreen, onPersonActs } from "./hold-place.ts";
+import type { ImageStore } from "./image-store.ts";
 import type { LeftNotes } from "./left-notes.ts";
 import { createLinkOpener } from "./link-opener.ts";
 import { onReachedAgain } from "./note-reads.ts";
 import type { NoteInPane, OpenNote, OpenNotes, Unwritten } from "./open-notes.ts";
 import { devEditorOptions, showInDev } from "./shown-in-dev.ts";
+import { placeImages } from "./placing-images.ts";
 import { recordingSave } from "./recording.ts";
 import {
   catchUpCopy,
@@ -95,6 +97,8 @@ type VaultServices = {
   readonly recorder: Recorder;
   /** Opens something in the pane in use (正在用的窗格). */
   readonly openInUse: (item: PaneItem) => void;
+  /** Where the images put in the note are stored, and drawn from until they are. */
+  readonly imageStore: ImageStore;
 };
 
 /** A pane (窗格) that shows a note, and what the note's text asks of it there. */
@@ -298,6 +302,7 @@ export const openForPanes = (
     tasks,
     recorder,
     openInUse,
+    imageStore,
   }: VaultServices,
 ): OpenNote => {
   /** Where the note's file is: where it was opened, until Kushi moves it (`OpenNote.movedTo`). */
@@ -863,14 +868,20 @@ export const openForPanes = (
       linkFiles,
       // The editor reads the images the note embeds from the vault, by path.
       images: {
-        files: linkFiles,
+        files: {
+          current: () => imageStore.withComing(linkFiles.current()),
+          onChange: linkFiles.onChange,
+        },
         // A move changes it.
         get notePath() {
           return path;
         },
-        read: (image: NotePath) => asImageRead(vault, vault.readBytes(image)),
+        read: (image: NotePath) =>
+          asImageRead(vault, imageStore.bytesOf(image) ?? vault.readBytes(image)),
+        onRenamed: imageStore.onRenamed,
         onRetry: (retry: () => void) => onReachedAgain(vault, retry),
       },
+      onPasteImages: (files) => placing.paste(files),
       onUpFromTop: pane.focusNoteName,
       onOpenLink: links.open,
       typingArea: typingAreaAt(host),
@@ -878,6 +889,16 @@ export const openForPanes = (
       ...(begins === undefined ? {} : { folds: begins.folds }),
       ...(comesTo === undefined ? {} : { selection: comesTo.selection }),
       ...devEditorOptions,
+    });
+    const placing = placeImages({
+      view,
+      host,
+      note: { path: () => path, content, keepOpen: thisNote.keepOpen },
+      store: imageStore,
+      files: linkFiles,
+      clock,
+      notices,
+      use: pane.use,
     });
     const sight = watchSight(host, view, comesTo);
     const it: InPane = { pane, view, inSight: sight.now };
@@ -919,6 +940,7 @@ export const openForPanes = (
       close: () => {
         host.removeEventListener("compositionend", onCompositionEnd);
         day?.opened(undefined);
+        placing.close();
         links.close();
         hideInDev();
         // What is composed is typed: it goes nowhere but in the note.

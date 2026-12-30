@@ -10,8 +10,9 @@ export {
   percentDecoded,
   resolveLink,
   resolveMarkdownDestination,
+  withComing,
 } from "./link-resolve.ts";
-export { linkTextOf, sharesName } from "./link-text.ts";
+export { linkTextOf, linkTextToComing, sharesName } from "./link-text.ts";
 export { type MarkedPiece, markedPieces, type MatchRange, matchRangesOf } from "./match-ranges.ts";
 export { createNameSearch, type NamedFound, type NameSearch } from "./name-search.ts";
 export { searchKey, searchTermsOf } from "./search-key.ts";

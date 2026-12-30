@@ -44,6 +44,12 @@ export type ImageSource = {
    * listing reads one again.
    */
   readonly onRetry?: (retry: () => void) => () => void;
+  /**
+   * Calls `listener` when an image in sight is another file of the vault from
+   * now on, the embeds about to say so: it stays as it is drawn. Returns a
+   * function that stops it.
+   */
+  readonly onRenamed?: (listener: (from: NotePath, to: NotePath) => void) => () => void;
 };
 
 /** The box that stands in for an image the embed cannot show; its text says why. */
@@ -238,15 +244,18 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
     open: () => Promise.resolve({ _tag: "WebUrl", url }),
   });
 
+  const revoke = ({ loaded }: SharedUrl) =>
+    void loaded.then((url) => {
+      if (url._tag === "ObjectUrl") URL.revokeObjectURL(url.url);
+    });
+
   const release = (key: ImageKey) => {
     const shared = urls.get(key);
     if (shared === undefined) return;
     shared.users -= 1;
     if (shared.users > 0) return;
     urls.delete(key);
-    void shared.loaded.then((loaded) => {
-      if (loaded._tag === "ObjectUrl") URL.revokeObjectURL(loaded.url);
-    });
+    revoke(shared);
   };
 
   const showFailure = (figure: HTMLElement, embed: Embed, failure: Failure) => {
@@ -416,6 +425,29 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
     lookAgain();
   };
 
+  /** Has the figures drawn for the image `from` be those of `to`, which is the same one. */
+  const renamed = (from: NotePath, to: NotePath) => {
+    const [was, now] = [`vault:${from}`, `vault:${to}`] as const;
+    const size = naturalSizes.get(was);
+    if (size !== undefined) naturalSizes.set(now, size);
+    const url = urls.get(was);
+    if (url === undefined) return;
+    // One still loading is loaded again as its embed is drawn again.
+    for (const [figure, state] of states) {
+      if (state._tag === "image" && state.key === was) states.set(figure, { ...state, key: now });
+    }
+    urls.delete(was);
+    const shared = urls.get(now);
+    if (shared === undefined) {
+      urls.set(now, url);
+      return;
+    }
+    shared.users += url.users;
+    // `to` was drawn already, from a URL of its own; an image decoded needs its no more.
+    revoke(url);
+  };
+
+  const stopRenaming = source.onRenamed?.(renamed);
   const unsubscribe = source.files.onChange(cameBack);
   const stopRetrying = source.onRetry?.(cameBack);
   sync();
@@ -425,6 +457,7 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
     destroy: () => {
       unsubscribe();
       stopRetrying?.();
+      stopRenaming?.();
       for (const state of states.values()) if (state._tag === "image") release(state.key);
       states.clear();
     },

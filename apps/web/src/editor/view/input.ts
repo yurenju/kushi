@@ -95,6 +95,8 @@ export type InputHandlers = {
    * focus to `position`, the start of the hanging text.
    */
   readonly onDragPastHanging: (position: Position) => void;
+  /** Files were pasted, and no text that would go in instead. */
+  readonly onPasteImages: (files: readonly File[]) => void;
   /**
    * Undo or redo, from the keyboard or the browser's menus. The browser's
    * own history is never used: every edit is the editor's.
@@ -409,13 +411,21 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
     onCopy(event);
     if (event.defaultPrevented) handlers.onEditIntent({ _tag: "DeleteSelection" }, undefined);
   };
-  // Drag and drop is not supported yet: text can neither be dragged out nor dropped in.
-  const onDrag = (event: DragEvent) => event.preventDefault();
-  // Paste only ever reads text/plain, so formatting from other apps stays out.
+  // Text can neither be dragged out nor dropped in yet; files are for what is around the editor (`insertImages`).
+  const onDrag = (event: DragEvent) => {
+    if (event.dataTransfer?.types.includes("Files") !== true) event.preventDefault();
+  };
+  // Paste only ever reads text/plain and files, so formatting from other apps stays out.
   const onPaste = (event: ClipboardEvent) => {
     if (composing || event.clipboardData === null) return;
     event.preventDefault();
-    const intent = editIntentForInput("insertFromPaste", event.clipboardData.getData("text/plain"));
+    const text = event.clipboardData.getData("text/plain");
+    const files = [...event.clipboardData.files];
+    if (files.length > 0 && saysNoMoreThan(text, files)) {
+      handlers.onPasteImages(files);
+      return;
+    }
+    const intent = editIntentForInput("insertFromPaste", text);
     if (intent !== undefined) handlers.onEditIntent(intent, undefined);
   };
 
@@ -453,6 +463,16 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
     if (frame !== undefined) cancelAnimationFrame(frame);
   };
 };
+
+/**
+ * Whether `text`, pasted along with `files`, is nothing but their names, as
+ * file managers write them. A spreadsheet's cells come as text and as a
+ * picture of them: those are pasted as text.
+ */
+const saysNoMoreThan = (text: string, files: readonly File[]): boolean =>
+  text
+    .split(/\r\n|\r|\n/)
+    .every((line) => line.trim() === "" || files.some(({ name }) => name === line.trim()));
 
 /** The range a selection-deleting intent targets, when the browser names one. */
 const targetRange = (

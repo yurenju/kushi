@@ -21,6 +21,7 @@ import { afterPaint } from "./after-paint.ts";
 import { useComingBack } from "./coming-back.ts";
 import { DayNotePlace, type PlaceToSay } from "./day-note-place.tsx";
 import { type NewNote, openForPanes, type ShownNote } from "./note-editing.ts";
+import { useImageStore } from "./image-store.ts";
 import type { NoteNameHandle } from "./note-name.tsx";
 import { useRecorder } from "./recording.ts";
 import { useSaving } from "./saving-context.ts";
@@ -100,6 +101,7 @@ export const NoteEditor = (
   const comingBack = useComingBack();
   const opening = useOpening();
   const recorder = useRecorder();
+  const imageStore = useImageStore();
   const taskStore = useTaskStore();
   const matchedRecords = useMatchedRecords();
   const [lineTask, setLineTask] = useState<LineTaskChoice>();
@@ -135,6 +137,7 @@ export const NoteEditor = (
       }),
       recorder,
       openInUse: panes.open,
+      imageStore,
     };
     const openHere = () => {
       if (file !== undefined) return openForPanes({ vault, path: openAt, file }, services);
@@ -179,6 +182,7 @@ export const NoteEditor = (
     comingBack,
     opening,
     recorder,
+    imageStore,
     taskStore,
     matchedRecords,
     ask,

@@ -1,0 +1,41 @@
+{
+  "offline": {
+    "from": "You’re offline, so the image can’t be saved to the vault and wasn’t added. Add it again once you’re connected.",
+    "text": "離線中，圖片存不進筆記庫，沒有放進筆記。連上之後再放一次。"
+  },
+  "tooLarge": {
+    "from": {
+      "one": "{count} image is over the {limit} limit and wasn’t added.",
+      "other": "{count} images are over the {limit} limit and weren’t added."
+    },
+    "text": {
+      "other": "{count} 張圖片超過 {limit} 的上限，沒有放進筆記。"
+    }
+  },
+  "excluded": {
+    "from": "This vault excludes images in this location, so nothing was added.",
+    "text": "這個筆記庫排除了這個位置的圖片，沒有放進筆記。"
+  },
+  "onlyImages": {
+    "from": "Only images can be put in a note. Drag other files to the sidebar to import them.",
+    "text": "筆記裡只能放圖片。其他檔案可以拖到側欄匯入。"
+  },
+  "notSaved": {
+    "from": {
+      "one": "The image couldn’t be saved to the vault, so it was removed from “{note}”:",
+      "other": "{count} images couldn’t be saved to the vault, so they were removed from “{note}”:"
+    },
+    "text": {
+      "other": "{count} 張圖片存不進筆記庫，已從「{note}」拿掉："
+    }
+  },
+  "notSavedOffline": {
+    "from": {
+      "one": "You’re offline, so the image couldn’t be saved to the vault and was removed from “{note}”. Add it again once you’re connected:",
+      "other": "You’re offline, so {count} images couldn’t be saved to the vault and were removed from “{note}”. Add them again once you’re connected:"
+    },
+    "text": {
+      "other": "離線中，{count} 張圖片存不進筆記庫，已從「{note}」拿掉。連上之後再放一次："
+    }
+  }
+}

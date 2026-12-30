@@ -4,6 +4,7 @@ export {
   createState,
   type Edit,
   type EditorState,
+  imagePlaceIn,
   indentsItems,
   type LineChange,
   positionAfter,
@@ -21,6 +22,12 @@ export {
   createNoteContent,
   type NoteContent,
 } from "./note-content.ts";
+export {
+  type ImageLinkFate,
+  type ImageLinkFates,
+  type ImagePlace,
+  imagePlaceAt,
+} from "./image-links.ts";
 export { boundaries } from "./graphemes.ts";
 export { createKeptHistories, type KeptHistories } from "./kept-histories.ts";
 export {

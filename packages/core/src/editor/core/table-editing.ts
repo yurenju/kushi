@@ -617,6 +617,8 @@ export const tableEditOf = (
           );
     }
     case "ToggleTask":
+    // It works out itself what goes in a cell.
+    case "InsertImages":
       return undefined;
     default:
       return unreachable(intent);

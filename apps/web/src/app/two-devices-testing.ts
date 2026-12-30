@@ -7,6 +7,7 @@ import { err, panic } from "@kushi/core/lib/result/index.ts";
 import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import {
   createMemoryServerVault,
+  type ServerFailed,
   ServerUnreachable,
   type ServerVault,
 } from "@kushi/core/sync/index.ts";
@@ -34,6 +35,8 @@ export const openWithPhone = async (
   let holdMove = async (): Promise<void> => undefined;
   let holdAnswer = async (): Promise<void> => undefined;
   let movesAsked = 0;
+  /** What the app's own creates wait for (`beforeCreate`). */
+  let holdCreate = async (_path: NotePath): Promise<ServerFailed | void> => undefined;
   const server: ServerVault = {
     ...memory,
     list: guarded(memory.list),
@@ -50,7 +53,11 @@ export const openWithPhone = async (
       writes.push(file);
       return memory.write(file, ...more);
     }),
-    create: guarded(memory.create),
+    create: async (file, ...more) => {
+      const failed = await holdCreate(file);
+      if (!reachable) return err(new ServerUnreachable("offline"));
+      return failed === undefined ? memory.create(file, ...more) : err(failed);
+    },
     move: guarded(async (...args) => {
       movesAsked += 1;
       await holdMove();
@@ -132,6 +139,10 @@ export const openWithPhone = async (
       holdAnswer = wait;
     },
     movesAsked: () => movesAsked,
+    /** Has the server make each file of the app's own only once `wait` resolves, or fail with what it resolves to. */
+    beforeCreate: (wait: (path: NotePath) => Promise<ServerFailed | void>) => {
+      holdCreate = wait;
+    },
     goOffline: () => setReachable(false),
     comeBack: () => setReachable(true),
   };

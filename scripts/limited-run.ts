@@ -15,6 +15,8 @@ type Options = {
   readonly limitMs: number;
   readonly cwd?: string;
   readonly env?: NodeJS.ProcessEnv;
+  /** Gets the output as it comes, besides the whole of it at the end. */
+  readonly onOutput?: (text: string) => void;
 };
 
 /** `pid` and every process under it, parents first. */
@@ -52,12 +54,20 @@ const killTree = (pid: number): void => {
   }
 };
 
-export const limitedRun = (plan: SpawnPlan, { limitMs, cwd, env }: Options): Promise<LimitedRun> =>
+export const limitedRun = (
+  plan: SpawnPlan,
+  { limitMs, cwd, env, onOutput }: Options,
+): Promise<LimitedRun> =>
   new Promise((resolve) => {
     const child = spawn(plan.command, plan.args, { cwd, env, shell: plan.shell });
     let output = "";
-    child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
-    child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
+    const collect = (text: string): void => {
+      output += text;
+      onOutput?.(text);
+    };
+    // Decoded by the stream: a character can be split over two chunks.
+    child.stdout.setEncoding("utf8").on("data", collect);
+    child.stderr.setEncoding("utf8").on("data", collect);
     const timer = setTimeout(() => {
       // Once the command has exited its pid may belong to another program;
       // then only something it left behind is holding the pipes.

@@ -11,7 +11,7 @@ import { browserLaunchOptions, redRunOptions, testProjects } from "./scripts/tes
 import { traceCommands, tracingRequested } from "./scripts/trace.ts";
 
 // The browser tests run in Chromium. KUSHI_TEST_BROWSER=firefox runs them in
-// Firefox instead; CI does that in a job of its own, so `pnpm check` stays as
+// Firefox instead; CI does that in jobs of its own, so `pnpm check` stays as
 // fast as one browser allows. Tests that need Chromium skip themselves
 // elsewhere (see docs/agents/testing.md).
 const browserFromEnv = process.env["KUSHI_TEST_BROWSER"] ?? "";

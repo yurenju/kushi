@@ -15,7 +15,7 @@ Start with `docs/overview.md` (goal, principles, roadmap, M1 scope), then `GLOSS
 
 `pnpm check` is the one check command: type check, format check, lint, all tests (Node and browser). Its error messages say how to fix each problem; follow them.
 
-CI runs the full `pnpm check` on every push to a PR, plus Firefox, in about ten minutes, so do not run it locally. Before every push, run `pnpm check:fast` and the browser tests your change affects (`pnpm exec vitest run --project browser <files>`). CI must be green on the PR's latest commit: read the result yourself, and fix a red run before you push anything else. A PR that conflicts with `main` gets no CI run, so resolve conflicts first.
+CI runs the full `pnpm check` on every push to a PR, plus Firefox, split over ten machines, in about five minutes, so do not run it locally. Before every push, run `pnpm check:fast` and the browser tests your change affects (`pnpm exec vitest run --project browser <files>`). CI must be green on the PR's latest commit: read the result yourself, and fix a red run before you push anything else. A PR that conflicts with `main` gets no CI run, so resolve conflicts first.
 
 Before every push, also run the browser test files you added or changed in Firefox: `KUSHI_TEST_BROWSER=firefox pnpm exec vitest run --project browser <files>`. The caret and keys often behave differently there, and finding that out from CI costs half an hour or more. After merging `main`, that includes tests it brought in for code you changed. The whole suite in Firefox stays with CI.
 

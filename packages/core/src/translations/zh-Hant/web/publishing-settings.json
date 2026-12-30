@@ -1,0 +1,302 @@
+{
+  "heading": {
+    "from": "Publishing",
+    "text": "發布"
+  },
+  "save": {
+    "from": "Save",
+    "text": "存起來"
+  },
+  "notSet": {
+    "from": "Not set yet",
+    "text": "還沒設定"
+  },
+  "setUp": {
+    "from": "Set…",
+    "text": "設定…"
+  },
+  "exampleTitle": {
+    "from": "My article",
+    "text": "我的文章"
+  },
+  "example": {
+    "from": "For example {example}",
+    "text": "例如 {example}"
+  },
+  "where": {
+    "from": "Where to publish",
+    "text": "發布到哪裡"
+  },
+  "whereAbout": {
+    "from": "Articles are written into this GitHub repo. The website updates itself from there.",
+    "text": "文章會寫進這個 GitHub repo，網站自己更新。"
+  },
+  "repo": {
+    "from": "GitHub repo",
+    "text": "GitHub repo"
+  },
+  "repoAbout": {
+    "from": "Written as owner/name.",
+    "text": "寫成 owner/name。"
+  },
+  "repoWrong": {
+    "from": "Write it as owner/name, as in the repo’s address.",
+    "text": "寫成 owner/name，和 repo 網址裡的一樣。"
+  },
+  "branch": {
+    "from": "Branch",
+    "text": "分支"
+  },
+  "branchWrong": {
+    "from": "This can’t be the name of a branch.",
+    "text": "分支不能叫這個名稱。"
+  },
+  "onBranch": {
+    "from": "Branch {branch}",
+    "text": "分支 {branch}"
+  },
+  "token": {
+    "from": "GitHub token",
+    "text": "GitHub 金鑰"
+  },
+  "tokenAbout": {
+    "from": "Lets your Kushi server write to this one repo. It’s kept on the server and never shown again.",
+    "text": "讓你的 Kushi 伺服器寫進這一個 repo。存在伺服器上，存進去之後不會再顯示。"
+  },
+  "tokenSet": {
+    "from": "Set",
+    "text": "已設定"
+  },
+  "tokenExpires": {
+    "from": "Expires {date}",
+    "text": "{date}到期"
+  },
+  "tokenExpired": {
+    "from": "Expired {date}. Set a new one.",
+    "text": "{date}過期了，要換一把新的。"
+  },
+  "tokenElsewhere": {
+    "from": "This token is for {repo}. Set one for the repo above.",
+    "text": "這把金鑰是 {repo} 的，要為上面的 repo 重新設定。"
+  },
+  "tokenUnknown": {
+    "from": "Can’t ask the Kushi server about the token now.",
+    "text": "現在問不到 Kushi 伺服器金鑰的狀態。"
+  },
+  "repoFirst": {
+    "from": "Set where to publish first",
+    "text": "先設定發布到哪裡"
+  },
+  "replace": {
+    "from": "Replace…",
+    "text": "更換…"
+  },
+  "tokenTitle": {
+    "from": "GitHub token for {repo}",
+    "text": "{repo} 的 GitHub 金鑰"
+  },
+  "tokenHow": {
+    "from": "<link>Create a token on GitHub</link>, then paste it here. On that page:",
+    "text": "<link>到 GitHub 建立一把金鑰</link>，再貼到這裡。在那一頁："
+  },
+  "tokenRepo": {
+    "from": "Under “Repository access”, choose “Only select repositories”, then {repo}.",
+    "text": "「Repository access」選「Only select repositories」，再選 {repo}。"
+  },
+  "tokenPermission": {
+    "from": "Under “Permissions”, “Contents” is “Read and write”. Nothing else is needed.",
+    "text": "「Permissions」裡的「Contents」是「Read and write」，其他都不用。"
+  },
+  "tokenBox": {
+    "from": "Token",
+    "text": "金鑰"
+  },
+  "tokenChecked": {
+    "from": "Kushi asks GitHub whether it can write to the repo before storing it.",
+    "text": "存進去之前，Kushi 會先問 GitHub 能不能寫進這個 repo。"
+  },
+  "checking": {
+    "from": "Checking…",
+    "text": "正在確認…"
+  },
+  "notStored": {
+    "from": "The token wasn’t stored.",
+    "text": "金鑰沒有存進去。"
+  },
+  "notDeleted": {
+    "from": "The token wasn’t deleted.",
+    "text": "金鑰沒有刪掉。"
+  },
+  "noAnswer": {
+    "from": "The Kushi server didn’t answer.",
+    "text": "Kushi 伺服器沒有回答。"
+  },
+  "deleteToken": {
+    "from": "Delete token",
+    "text": "刪除金鑰"
+  },
+  "place": {
+    "from": "Article location",
+    "text": "文章的位置"
+  },
+  "placeAbout": {
+    "from": "Where the file goes in the repo. Each article has a folder of its own.",
+    "text": "檔案放在 repo 的哪裡。每篇文章有自己的目錄。"
+  },
+  "address": {
+    "from": "Address",
+    "text": "網址"
+  },
+  "addressAbout": {
+    "from": "Only used to show, copy and keep the article’s address. It doesn’t change the website.",
+    "text": "用來顯示、複製和記在筆記裡，不會影響網站。"
+  },
+  "variables": {
+    "from": "{date} and {year} are the day it’s published, {name} is the English name.",
+    "text": "{date} 和 {year} 是發布那天，{name} 是英文名稱。"
+  },
+  "ruleEmpty": {
+    "from": "This can’t be empty.",
+    "text": "這一項要填。"
+  },
+  "ruleNoName": {
+    "from": "One of the folders needs {name}, so that each article has its own.",
+    "text": "目錄裡要有 {name}，每篇文章才有自己的目錄。"
+  },
+  "ruleVariable": {
+    "from": "Only {variables} can be used here.",
+    "text": "這裡只能用 {variables}。"
+  },
+  "rulePath": {
+    "from": "Write a path inside the repo, as folder/file.md.",
+    "text": "寫 repo 裡的路徑，例如 folder/file.md。"
+  },
+  "ruleAddress": {
+    "from": "Write a whole address, starting with https://.",
+    "text": "寫完整的網址，從 https:// 開始。"
+  },
+  "properties": {
+    "from": "Properties of every article",
+    "text": "每篇文章的屬性"
+  },
+  "propertiesAbout": {
+    "from": "Written into the file. The note’s other properties stay private.",
+    "text": "發布時寫進檔案。筆記其他的屬性不會公開。"
+  },
+  "addProperty": {
+    "from": "Add property…",
+    "text": "新增屬性…"
+  },
+  "addTitle": {
+    "from": "Add property",
+    "text": "新增屬性"
+  },
+  "changeTitle": {
+    "from": "Change property",
+    "text": "更改屬性"
+  },
+  "deleteProperty": {
+    "from": "Delete property",
+    "text": "刪除屬性"
+  },
+  "name": {
+    "from": "Name",
+    "text": "名稱"
+  },
+  "kushis": {
+    "from": "Kushi uses this name itself. Choose another.",
+    "text": "這個名稱 Kushi 自己要用，換一個。"
+  },
+  "nameTaken": {
+    "from": "There’s already a property with this name.",
+    "text": "已經有同名的屬性。"
+  },
+  "source": {
+    "from": "Where its value comes from",
+    "text": "值從哪裡來"
+  },
+  "auto": {
+    "from": "Filled in",
+    "text": "自動帶入"
+  },
+  "autoAbout": {
+    "from": "By the same rule every time. You aren’t asked.",
+    "text": "每篇都照同一條規則，不會問你。"
+  },
+  "autoIs": {
+    "from": "Filled in: {value}",
+    "text": "自動帶入：{value}"
+  },
+  "typed": {
+    "from": "Typed when publishing",
+    "text": "發布時填"
+  },
+  "typedAbout": {
+    "from": "In a box on the publish screen.",
+    "text": "在發布畫面打字。"
+  },
+  "choice": {
+    "from": "Chosen when publishing",
+    "text": "發布時選"
+  },
+  "choiceAbout": {
+    "from": "From the options you set here.",
+    "text": "在發布畫面從這裡設定的選項選一個。"
+  },
+  "choiceIs": {
+    "from": "Chosen when publishing: {options}",
+    "text": "發布時選：{options}"
+  },
+  "value": {
+    "from": "Value",
+    "text": "值"
+  },
+  "start": {
+    "from": "Starts as",
+    "text": "先帶入"
+  },
+  "valueAbout": {
+    "from": "Can have {title}, {date}, {year} and {name}. If the note has this property, its value is used instead.",
+    "text": "可以用 {title}、{date}、{year}、{name}。筆記有同名的屬性時，用筆記的值。"
+  },
+  "optional": {
+    "from": "May be left empty",
+    "text": "可以不填"
+  },
+  "optionalAbout": {
+    "from": "Left empty, the property isn’t written.",
+    "text": "留空時不寫這個屬性。"
+  },
+  "options": {
+    "from": "Options",
+    "text": "選項"
+  },
+  "first": {
+    "from": "Chosen at first",
+    "text": "先選好這個"
+  },
+  "remove": {
+    "from": "Remove {option}",
+    "text": "拿掉{option}"
+  },
+  "newOption": {
+    "from": "New option",
+    "text": "新的選項"
+  },
+  "add": {
+    "from": "Add",
+    "text": "加入"
+  },
+  "list": {
+    "from": "Write as a list",
+    "text": "寫成清單"
+  },
+  "listAbout": {
+    "from": "Only if the website wants a list for this property.",
+    "text": "網站要求這個屬性是清單時才勾。"
+  },
+  "inFile": {
+    "from": "In the file",
+    "text": "檔案裡會寫成"
+  }
+}

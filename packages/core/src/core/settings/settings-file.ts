@@ -3,6 +3,7 @@ import { isMoment } from "../../lib/moment/index.ts";
 import { isRecord } from "../../lib/record/index.ts";
 import { err, fail, gen, mapError, ok, type Result } from "../../lib/result/index.ts";
 import { DAILY_NOTES_SUBFOLDERS, type DailyNotesSubfolders } from "../daily-notes/index.ts";
+import { noPublishing, parsePublishing, publishingJson } from "../publishing/index.ts";
 import { childPath, type NotePath, parseNotePath } from "../vault/index.ts";
 import { type SettingsFile, VAULT_TOP } from "./settings.ts";
 
@@ -64,7 +65,7 @@ export const parseSettingsFile = (text: string): Result<SettingsFile, ParseSetti
       () => new UnreadableSettingsFile({ _tag: "NotJson" }),
     );
     if (!isRecord(json)) return yield* fail(malformed(""));
-    const { version, changedAt, dailyNotes = {}, taskFolders = {}, ...unknown } = json;
+    const { version, changedAt, dailyNotes = {}, taskFolders = {}, publishing, ...unknown } = json;
     if (typeof version !== "number" || !Number.isInteger(version) || version < 1) {
       return yield* fail(malformed("version"));
     }
@@ -87,10 +88,17 @@ export const parseSettingsFile = (text: string): Result<SettingsFile, ParseSetti
     const into =
       rawInto === VAULT_TOP ? VAULT_TOP : yield* parsePath(rawInto, "taskFolders.folder");
     const start = yield* parsePath(rawStart, "taskFolders.template");
+    const publishes =
+      publishing === undefined
+        ? noPublishing
+        : yield* mapError(parsePublishing(publishing), ({ where }) =>
+            malformed(where === "" ? "publishing" : `publishing.${where}`),
+          );
     return {
       changedAt,
       dailyNotes: { folder, subfolders, template, unknown: unknownDaily },
       taskFolders: { folder: into, template: start, unknown: unknownTasks },
+      publishing: publishes,
       unknown,
     };
   });
@@ -100,6 +108,7 @@ export const writeSettingsFile = ({
   changedAt,
   dailyNotes,
   taskFolders,
+  publishing,
   unknown,
 }: SettingsFile): string => {
   const { folder, subfolders, template } = dailyNotes;
@@ -108,6 +117,7 @@ export const writeSettingsFile = ({
     ...(taskFolders.template === undefined ? {} : { template: taskFolders.template }),
     ...taskFolders.unknown,
   };
+  const ofPublishing = publishingJson(publishing);
   const file = {
     version: CURRENT_VERSION,
     changedAt,
@@ -119,6 +129,7 @@ export const writeSettingsFile = ({
     },
     // Not in a vault that says nothing of them, as before there were any.
     ...(Object.keys(ofTasks).length === 0 ? {} : { taskFolders: ofTasks }),
+    ...(ofPublishing === undefined ? {} : { publishing: ofPublishing }),
     ...unknown,
   };
   return `${JSON.stringify(file, undefined, 2)}\n`;

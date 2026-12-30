@@ -1,0 +1,280 @@
+{
+  "offline": {
+    "from": "Can’t publish while offline",
+    "text": "離線時無法發布"
+  },
+  "firstSync": {
+    "from": "Can’t publish until the sync is done",
+    "text": "同步完成後才能發布"
+  },
+  "unsynced": {
+    "from": "Can’t publish: this note isn’t synced",
+    "text": "無法發布，這篇筆記還沒同步"
+  },
+  "underWay": {
+    "from": "This note is being published",
+    "text": "正在發布這篇筆記"
+  },
+  "title": {
+    "from": "Publish to {site}",
+    "text": "發布到 {site}"
+  },
+  "name": {
+    "from": "English name",
+    "text": "英文名稱"
+  },
+  "nameAbout": {
+    "from": "Part of the address. It can’t be changed after publishing.",
+    "text": "用在網址裡，發布之後不能改。"
+  },
+  "nameWrong": {
+    "from": "Use only lowercase English letters, numbers and “-”.",
+    "text": "只能用小寫英文、數字和「-」。"
+  },
+  "nameMissing": {
+    "from": "English name",
+    "text": "英文名稱"
+  },
+  "address": {
+    "from": "Address",
+    "text": "網址"
+  },
+  "place": {
+    "from": "Location in {repo}",
+    "text": "在 {repo} 的位置"
+  },
+  "mayBeEmpty": {
+    "from": "{property} (optional)",
+    "text": "{property}（可以不填）"
+  },
+  "empty": {
+    "from": "This can’t be empty.",
+    "text": "這一項要填。"
+  },
+  "changed": {
+    "from": "The note was just changed elsewhere. What you see here is how it is now.",
+    "text": "這篇筆記剛剛在別的地方被改過，這裡是現在的內容。"
+  },
+  "images": {
+    "from": {
+      "one": "This note has an image from the vault, and Kushi can’t publish images yet: {names}",
+      "other": "This note has {count} images from the vault, and Kushi can’t publish images yet: {names}"
+    },
+    "text": {
+      "other": "這篇筆記有 {count} 張筆記庫裡的圖片，Kushi 還不能發布圖片：{names}"
+    }
+  },
+  "titleImages": {
+    "from": {
+      "one": "The title has an image, which can’t be published there: {names}. Move it below the title.",
+      "other": "The title has {count} images, which can’t be published there: {names}. Move them below the title."
+    },
+    "text": {
+      "other": "標題裡有 {count} 張圖片，放在那裡無法發布：{names}。把圖片移到標題下面。"
+    }
+  },
+  "unconverted": {
+    "from": {
+      "one": "The note names {count} file in a way Kushi can’t publish: {names}. Write an image as {image} and a link as {link}.",
+      "other": "The note names {count} files in a way Kushi can’t publish: {names}. Write an image as {image} and a link as {link}."
+    },
+    "text": {
+      "other": "筆記裡有 {count} 個檔案的寫法 Kushi 無法發布：{names}。圖片請寫成 {image}，連結請寫成 {link}。"
+    }
+  },
+  "ownPublished": {
+    "from": "The note’s property “{property}” says something else than an address, and Kushi would write over it. Rename it or take it out.",
+    "text": "筆記的屬性「{property}」已經有別的內容，不是網址，發布會把它蓋掉。先改名或拿掉。"
+  },
+  "unreadableProperty": {
+    "from": "Kushi can’t read the note’s property “{property}”. Write its value on one line, or as a plain list.",
+    "text": "Kushi 讀不懂筆記的屬性「{property}」。把它的值寫在同一行，或寫成簡單的清單。"
+  },
+  "unreadableProperties": {
+    "from": "Kushi can’t read the properties at the top of the note.",
+    "text": "Kushi 讀不懂筆記最上面的屬性。"
+  },
+  "notSetUp": {
+    "from": "Where to publish isn’t fully set up any more. See the settings.",
+    "text": "發布的設定被改過，現在不完整。到設定頁看看。"
+  },
+  "links": {
+    "from": {
+      "one": "{count} link to a note won’t work on the website and becomes plain text: {names}",
+      "other": "{count} links to notes won’t work on the website and become plain text: {names}"
+    },
+    "text": {
+      "other": "有 {count} 個筆記連結在網站上打不開，會變成一般文字：{names}"
+    }
+  },
+  "embeds": {
+    "from": {
+      "one": "{count} embedded note or file isn’t published, only its name: {names}",
+      "other": "{count} embedded notes or files aren’t published, only their names: {names}"
+    },
+    "text": {
+      "other": "有 {count} 個嵌入的筆記或檔案不會發布，只留下名稱：{names}"
+    }
+  },
+  "notSent": {
+    "from": {
+      "one": "{count} property isn’t published: {names}",
+      "other": "{count} properties aren’t published: {names}"
+    },
+    "text": {
+      "other": "有 {count} 個屬性不會公開：{names}"
+    }
+  },
+  "preview": {
+    "from": "What will be public",
+    "text": "會公開的內容"
+  },
+  "public": {
+    "from": "This makes it public. You’ll see it once the website has updated.",
+    "text": "按下去就會公開。網站更新後就看得到。"
+  },
+  "publicBelow": {
+    "from": "This makes it public. Scroll down to see all of it.",
+    "text": "按下去就會公開。往下捲可以看全文。"
+  },
+  "publish": {
+    "from": "Publish",
+    "text": "發布"
+  },
+  "publishing": {
+    "from": "Publishing “{note}”…",
+    "text": "正在發布「{note}」…"
+  },
+  "done": {
+    "from": "Published “{note}”. You’ll see it once the website has updated.",
+    "text": "已發布「{note}」。網站更新後就看得到。"
+  },
+  "doneEarlier": {
+    "from": "“{note}” was already published by an earlier try, as it was then. Nothing was sent again.",
+    "text": "「{note}」上一次就發布成功了，內容是當時的，這次沒有再送。"
+  },
+  "notWritten": {
+    "from": "Kushi couldn’t write the address into the note.",
+    "text": "網址沒有寫回筆記。"
+  },
+  "already": {
+    "from": "“{note}” is already published.",
+    "text": "「{note}」已經發布了。"
+  },
+  "gone": {
+    "from": "The note was moved or deleted elsewhere. Nothing was published.",
+    "text": "這篇筆記在別的地方被搬走或刪掉了，沒有發布。"
+  },
+  "mayBePublished": {
+    "from": "An earlier try may still have published it. Try again to find out.",
+    "text": "上一次可能其實已經發布了，再試一次就會知道。"
+  },
+  "beingPublished": {
+    "from": "“{note}” is being published right now. Look again in a minute.",
+    "text": "「{note}」正在發布，一分鐘後再看看。"
+  },
+  "unchanged": {
+    "from": "The note and the website haven’t changed.",
+    "text": "筆記和網站都沒有變。"
+  },
+  "notSaved": {
+    "from": "Not published: the note’s changes couldn’t be saved first.",
+    "text": "沒有發布出去，筆記的修改還存不進去。"
+  },
+  "notOnServer": {
+    "from": "Not published: the latest changes haven’t reached the Kushi server yet.",
+    "text": "沒有發布出去，最新的修改還沒送到 Kushi 伺服器。"
+  },
+  "cannotAsk": {
+    "from": "Can’t reach the Kushi server, so nothing can be published now.",
+    "text": "連不到 Kushi 伺服器，現在不能發布。"
+  },
+  "noToken": {
+    "from": "Not published: there’s no GitHub token yet.",
+    "text": "沒有發布出去，還沒設定 GitHub 金鑰。"
+  },
+  "anotherRepo": {
+    "from": "Not published: the GitHub token is for another repo.",
+    "text": "沒有發布出去，GitHub 金鑰是另一個 repo 的。"
+  },
+  "tokenRefused": {
+    "from": "GitHub doesn’t accept this token. It may have expired.",
+    "text": "GitHub 不接受這把金鑰，可能過期了。"
+  },
+  "noWriting": {
+    "from": "This GitHub token may not write to the repo. It needs “Contents: Read and write”.",
+    "text": "這把 GitHub 金鑰沒有寫入權限，要有「Contents: Read and write」。"
+  },
+  "noRepo": {
+    "from": "GitHub can’t find the repo, or the token has no access to it.",
+    "text": "GitHub 上找不到這個 repo，或這把金鑰看不到它。"
+  },
+  "noBranch": {
+    "from": "The repo doesn’t have this branch.",
+    "text": "這個 repo 沒有這個分支。"
+  },
+  "protected": {
+    "from": "The branch is protected on GitHub and doesn’t take this commit. Allow it in the repo’s rules, or use another branch.",
+    "text": "這個分支在 GitHub 上有保護，不接受這個 commit。到 repo 的規則裡允許，或換一個分支。"
+  },
+  "busy": {
+    "from": "Others kept adding to the branch at the same moment.",
+    "text": "同一時間一直有別人在更新這個分支。"
+  },
+  "taken": {
+    "from": "The repo already has a file in that place. Choose another English name.",
+    "text": "repo 的那個位置已經有檔案了，換一個英文名稱。"
+  },
+  "outdated": {
+    "from": "The note or the settings changed after you saw what would be public. Look at it again first.",
+    "text": "看過之後，筆記或設定又被改過，要先再看一次。"
+  },
+  "obstacles": {
+    "from": "The note can’t be published as it is now.",
+    "text": "這篇筆記現在還不能發布。"
+  },
+  "limited": {
+    "from": "GitHub got too many requests. Wait a while.",
+    "text": "GitHub 收到太多要求，過一陣子再試。"
+  },
+  "unreachable": {
+    "from": "The Kushi server can’t reach GitHub.",
+    "text": "Kushi 伺服器連不到 GitHub。"
+  },
+  "unsure": {
+    "from": "GitHub didn’t say whether it took “{note}”. Try again in a minute: Kushi checks first, and won’t publish it twice.",
+    "text": "GitHub 沒有回答有沒有收下「{note}」。一分鐘後再試一次，Kushi 會先查清楚，不會發布兩次。"
+  },
+  "noAnswer": {
+    "from": "The Kushi server didn’t say whether “{note}” was published. Try again: Kushi checks first, and won’t publish it twice.",
+    "text": "Kushi 伺服器沒有回答「{note}」發布了沒有。再試一次，Kushi 會先查清楚，不會發布兩次。"
+  },
+  "openSettings": {
+    "from": "Open settings",
+    "text": "打開設定"
+  },
+  "published": {
+    "from": "Published",
+    "text": "已發布"
+  },
+  "openArticle": {
+    "from": "Open the article",
+    "text": "打開文章"
+  },
+  "copyAddress": {
+    "from": "Copy address",
+    "text": "複製網址"
+  },
+  "copied": {
+    "from": "Address copied.",
+    "text": "已複製網址。"
+  },
+  "notCopied": {
+    "from": "Couldn’t copy the address. Copy it from here: {url}",
+    "text": "無法複製網址，請從這裡複製：{url}"
+  },
+  "noAddress": {
+    "from": "The note doesn’t say its address. The file is {place}.",
+    "text": "筆記裡沒有網址。檔案在 {place}。"
+  }
+}

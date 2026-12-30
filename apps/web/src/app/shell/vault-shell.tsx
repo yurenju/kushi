@@ -37,6 +37,13 @@ import { TaskDrag } from "../tasks/task-drag.tsx";
 import { toggleTheme } from "../theme/theme.ts";
 import { VersionView } from "../update/version-view.tsx";
 import { DropImport } from "../vault/drop-import.tsx";
+import { usePublish } from "../publishing/use-publish.tsx";
+import {
+  usePublishedAt,
+  usePublishing,
+  useReadPublishing,
+} from "../publishing/publishing-state.ts";
+import { publishingMessages } from "../publishing/publishing.messages.ts";
 import { useExpandedFolders } from "../vault/expanded-folders.ts";
 import { FileTree, type FileTreeHandle } from "../vault/file-tree.tsx";
 import {
@@ -64,7 +71,7 @@ import { MoveEntryDialog } from "../vault/move-dialog.tsx";
 import { useNewCanvas, useNewNote } from "../vault/new-note.ts";
 import { RenameDialog } from "../vault/rename-dialog.tsx";
 import { NoteList } from "../vault/note-list.tsx";
-import { renamingOff, useRemoteStatus } from "../vault/remote-status.ts";
+import { renamingOff, useRemoteStatus, whyRenamingOff } from "../vault/remote-status.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { loadSidebarView, type SidebarView, storeSidebarView } from "../vault/sidebar-view.ts";
 import { VaultContext } from "../vault/vault-context.ts";
@@ -339,6 +346,35 @@ export const VaultShell = (props: {
       ...deleting,
     };
   };
+  useReadPublishing(props.vault, remote?.online === true);
+  const canPublish = usePublishing(props.vault) !== undefined;
+  const publish = usePublish(props.vault);
+  /** Where the notes shown are published; none at all where nothing is. */
+  const publishedAt = usePublishedAt(
+    openNotes,
+    canPublish
+      ? panesOf(layout).flatMap((pane) => {
+          const path = fileOf(shownIn(pane));
+          return path !== undefined && isNote(path) ? [path] : [];
+        })
+      : [],
+  );
+  /** 發布… for `open`, off with why while it cannot be; none for a note that is published. */
+  const publishAction = (open: NotePath): CommandActions => {
+    if (publishedAt.get(open) !== null) return {};
+    const why = whyRenamingOff(remote, open);
+    const off =
+      why === undefined
+        ? publish.underWay.has(open)
+          ? publishingMessages.underWay
+          : undefined
+        : why === "unsyncedInside"
+          ? publishingMessages.unsynced
+          : publishingMessages[why];
+    return {
+      publishNote: off === undefined ? () => void publish.start(open) : { off: t(off) },
+    };
+  };
   const makeNote = useNewNote(props.vault);
   const makeCanvas = useNewCanvas(props.vault);
   const openToday = useOpenToday(clock);
@@ -425,10 +461,15 @@ export const VaultShell = (props: {
     return {
       ...actionsAnywhere,
       ...paneActions(pane),
-      ...(open === undefined ? {} : noteActions(open)),
+      ...(open === undefined ? {} : { ...noteActions(open), ...publishAction(open) }),
       ...(lineTask === undefined ? {} : { lineTask }),
       ...offered.get(pane.id),
     };
+  };
+  /** Where the note `pane` shows is published. */
+  const publishedIn = (pane: Pane) => {
+    const shown = fileOf(shownIn(pane));
+    return shown === undefined ? undefined : (publishedAt.get(shown) ?? undefined);
   };
   const actions = actionsIn(used);
   useCommandShortcuts(actions);
@@ -455,6 +496,7 @@ export const VaultShell = (props: {
         total={allPanes.length}
         first={pane === onScreen[0]}
         actions={actionsIn(pane)}
+        published={publishedIn(pane)}
         onOffer={offer}
         immersed={immersed}
         onReveal={reveal}
@@ -618,6 +660,7 @@ export const VaultShell = (props: {
             onClose={() => setSwitching(undefined)}
           />
           <TaskDrag />
+          {publish.dialog}
           {addingTask && <QuickAdd clock={clock} onClose={() => setAddingTask(false)} />}
           {/* The dialog gives the focus back to where 搬移到… started: ⋯, or the editor. */}
           <MoveEntryDialog moving={movingNote} onEnd={() => setMovingNote(undefined)} />

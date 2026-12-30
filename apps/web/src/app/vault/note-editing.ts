@@ -16,6 +16,7 @@ import {
   type Clock,
   createAutosave,
   makeNote,
+  type NoteMerger,
   notWritten,
   openForEditing,
   restoreNote,
@@ -35,6 +36,7 @@ import type { Recorder } from "@kushi/core/sync/diagnostics/index.ts";
 import {
   caret,
   createNoteContent,
+  mergeByProperties,
   type NoteFolds,
   type Selection,
 } from "@kushi/core/editor/core/index.ts";
@@ -83,7 +85,7 @@ type VaultServices = {
   /** The notes open, which the note is one of until it closes, and the changes kept for notes closed before they were written. */
   readonly openNotes: Pick<
     OpenNotes,
-    "add" | "shown" | "keepUnwritten" | "forgetUnwritten" | "takeUnwritten"
+    "add" | "shown" | "keepUnwritten" | "forgetUnwritten" | "takeUnwritten" | "changed"
   >;
   /** What there is to come back to of a note left. */
   readonly leftNotes: Pick<LeftNotes, "histories" | "placeIn" | "left" | "moved">;
@@ -378,6 +380,7 @@ export const openForPanes = (
     followingTasks.stop();
     content.replaceAll(text);
     followingTasks = tasks.follow(content);
+    openNotes.changed();
   };
 
   const failed = (why?: string) => {
@@ -460,6 +463,7 @@ export const openForPanes = (
   /** The file is not at its path any more: wait for the person to choose. */
   const gone = (withChanges: boolean) => {
     whereabouts = "gone";
+    openNotes.changed();
     notices.dismiss(saveFailedKey(path));
     sayGone(withChanges);
     return false;
@@ -531,7 +535,10 @@ export const openForPanes = (
   const write = async (puttingBack: boolean): Promise<boolean> => {
     const save = recordingSave(recorder, puttingBack ? restoreNote : saveNote, puttingBack);
     const text = textNow();
-    return match(await save(vault, saved, text, { at: clock.now(), copyMark }, tasks.merge), {
+    // Publishing (發布) sets properties of a note while it is typed in.
+    const merge: NoteMerger = async (texts) =>
+      mergeByProperties(texts.outside, texts.text, texts.base) ?? tasks.merge(texts);
+    return match(await save(vault, saved, text, { at: clock.now(), copyMark }, merge), {
       Ok: ({ value }) => {
         notices.dismiss(saveFailedKey(path));
         overLimit = false;
@@ -621,6 +628,7 @@ export const openForPanes = (
         notices.dismiss(saveFailedKey(path));
         forgetKept();
         if (whereabouts === "notMade") whereabouts = "there";
+        openNotes.changed();
         tellDays(({ made }) => made(path, false));
         return match(value, {
           Merged: () => panic("a note being made has nothing to merge with"),
@@ -668,7 +676,10 @@ export const openForPanes = (
     },
   });
   const tracked = autosaves.track(autosave);
-  const unsubscribe = content.onTextChange(autosave.changed);
+  const unsubscribe = content.onTextChange(() => {
+    autosave.changed();
+    openNotes.changed();
+  });
   if (handed !== undefined) {
     autosave.changed();
     void tracked.flush();
@@ -709,6 +720,7 @@ export const openForPanes = (
       notices.dismiss(saveFailedKey(path));
     },
     isMade: () => whereabouts !== "notMade",
+    isGone: () => whereabouts === "gone",
     toBeMadeFor: () => (whereabouts === "notMade" ? lastNewNote?.day : undefined),
     composed: content.composed,
     wasRead: ({ version }) => {

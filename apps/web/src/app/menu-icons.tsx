@@ -17,6 +17,14 @@ export const MoveIcon = () => <Lines d="M2.5 12.5v-9h4L8 5.5h5.5v7zM6 9h4M8.5 7.
 /** A printer: 列印…. */
 export const PrintIcon = () => <Lines d="M4.5 6V2.5h7V6M4.5 11.5h-2V6h11v5.5h-2M4.5 9.5h7v4h-7z" />;
 
+/** A globe: 發布…, and what is published. */
+export const PublishIcon = () => (
+  <Lines d="M8 2a6 6 0 1 0 0 12A6 6 0 1 0 8 2M2 8h12M8 2c-4.5 4-4.5 8 0 12M8 2c4.5 4 4.5 8 0 12" />
+);
+
+/** Two sheets of paper, one over the other: 複製網址. */
+export const CopyIcon = () => <Lines d="M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3" />;
+
 /** A bin: 刪除. */
 export const DeleteIcon = () => <Lines d="M3 4.5h10M6 4.5v-2h4v2M4.5 4.5l.5 9h6l.5-9" />;
 

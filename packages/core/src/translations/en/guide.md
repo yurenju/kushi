@@ -35,6 +35,10 @@
 | 行程                   | event                     |
 | 日曆（Google 的）      | calendar                  |
 | 連結、中斷連結（帳號） | connect、disconnect       |
+| 發布                   | publish                   |
+| 屬性（筆記的）         | property                  |
+| GitHub 金鑰            | GitHub token              |
+| 英文名稱（文章的）     | English name              |
 | 匯入                   | import                    |
 | 登入、登出             | sign in、sign out         |
 | 改名、搬移、刪除       | rename、move、delete      |

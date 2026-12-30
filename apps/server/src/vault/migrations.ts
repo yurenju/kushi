@@ -235,6 +235,38 @@ export const VAULT_MIGRATIONS: readonly Migration[] = [
     sql.exec("ALTER TABLE history ADD COLUMN passing INTEGER NOT NULL DEFAULT 0");
     sql.exec("UPDATE history SET passing = 1 WHERE path = ?", taskStorePath);
   },
+  // Publishing (發布, ADR 0027): the GitHub token, of which there is one at
+  // most; the commits made for a note until it is known whether the branch
+  // took them, so that a second try does not publish it twice; the notes being
+  // published now, one request having each; and the blob of each file last sent, by the article's own (`published_to`).
+  (sql) => {
+    sql.exec("CREATE TABLE github_token (token TEXT NOT NULL, repo TEXT NOT NULL, expires TEXT)");
+    sql.exec(`
+      CREATE TABLE publishing_attempts (
+        commit_sha TEXT PRIMARY KEY,
+        note TEXT NOT NULL,
+        repo TEXT NOT NULL,
+        branch TEXT NOT NULL,
+        published_to TEXT NOT NULL,
+        url TEXT NOT NULL,
+        files TEXT NOT NULL,
+        changes TEXT NOT NULL,
+        asked_at INTEGER NOT NULL
+      )
+    `);
+    sql.exec(
+      "CREATE TABLE publishing_claims (id TEXT PRIMARY KEY, note TEXT NOT NULL, since INTEGER NOT NULL)",
+    );
+    sql.exec(`
+      CREATE TABLE published_files (
+        repo TEXT NOT NULL,
+        published_to TEXT NOT NULL,
+        path TEXT NOT NULL,
+        blob TEXT NOT NULL,
+        PRIMARY KEY (repo, published_to, path)
+      )
+    `);
+  },
 ];
 
 // Workers do not allow `PRAGMA user_version`, so the version has a table.

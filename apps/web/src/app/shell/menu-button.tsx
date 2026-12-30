@@ -7,6 +7,7 @@ import {
   FlagIcon,
   MoveIcon,
   PrintIcon,
+  PublishIcon,
   RenameIcon,
   SettingsIcon,
   SplitIcon,
@@ -30,6 +31,7 @@ const ICONS: Partial<Record<CommandName, ComponentType>> = {
   splitRight: SplitIcon,
   renameNote: RenameIcon,
   moveNote: MoveIcon,
+  publishNote: PublishIcon,
   print: PrintIcon,
   deleteNote: DeleteIcon,
   activityLog: ActivityIcon,
@@ -54,6 +56,10 @@ type MenuButtonLook = {
   readonly sheetLabel: string;
   /** What the items act on, the note's name, say: the line at the top of the Bottom Sheet. */
   readonly sheetTitle?: string | undefined;
+  /** What the Bottom Sheet has above the items: how things stand, and what can be done with it. */
+  readonly sheetTop?:
+    | { readonly title: string; readonly text: string; readonly items: readonly ActionItem[] }
+    | undefined;
   /** What the button shows. */
   readonly children: ReactNode;
 };
@@ -72,9 +78,10 @@ export const ItemsMenuButton = (
   const { inSheet, sheetOpen, button, sheetButtonProps, sheetProps } = useSheetButton(
     props.buttonRef,
   );
+  const top = inSheet ? props.sheetTop : undefined;
   const items = (onChoose: (item: ActionItem) => void) => (
     <MenuList
-      groups={props.groups}
+      groups={[top?.items ?? [], ...props.groups]}
       labelledBy={triggerId}
       onChoose={onChoose}
       withIcons={inSheet}
@@ -96,12 +103,20 @@ export const ItemsMenuButton = (
       {inSheet ? (
         sheetOpen && (
           <BottomSheet {...sheetProps} label={props.sheetLabel} title={props.sheetTitle}>
-            {(closeSheet) =>
-              items((item) => {
-                closeSheet();
-                item.run?.();
-              })
-            }
+            {(closeSheet) => (
+              <>
+                {top !== undefined && (
+                  <p className="sheet-top">
+                    <strong>{top.title}</strong>
+                    {top.text}
+                  </p>
+                )}
+                {items((item) => {
+                  closeSheet();
+                  item.run?.();
+                })}
+              </>
+            )}
           </BottomSheet>
         )
       ) : (

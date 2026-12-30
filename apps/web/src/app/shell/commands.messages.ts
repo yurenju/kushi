@@ -44,6 +44,10 @@ export const commandMessages = defineMessages("commands", {
   renameNote: { about: "Command: renames the open note", en: "Rename" },
   moveNote: { about: "Command: asks for the folder to move the open note to", en: "Move to…" },
   deleteNote: { about: "Command, red in a menu: asks, then deletes the open note", en: "Delete" },
+  publishNote: {
+    about: "Command: shows what would be public, then puts the open note on the person’s own site",
+    en: "Publish…",
+  },
   lineTask: {
     about:
       "Command: makes a task of the checkbox the caret is on, or changes the day of the task there",

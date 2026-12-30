@@ -1,0 +1,280 @@
+{
+  "offline": {
+    "from": "Can’t publish while offline",
+    "text": "オフラインでは公開できません"
+  },
+  "firstSync": {
+    "from": "Can’t publish until the sync is done",
+    "text": "同期が終わるまで公開できません"
+  },
+  "unsynced": {
+    "from": "Can’t publish: this note isn’t synced",
+    "text": "公開できません：このノートは同期されていません"
+  },
+  "underWay": {
+    "from": "This note is being published",
+    "text": "このノートを公開しています"
+  },
+  "title": {
+    "from": "Publish to {site}",
+    "text": "{site} に公開"
+  },
+  "name": {
+    "from": "English name",
+    "text": "英語の名前"
+  },
+  "nameAbout": {
+    "from": "Part of the address. It can’t be changed after publishing.",
+    "text": "アドレスに使います。公開したあとは変更できません。"
+  },
+  "nameWrong": {
+    "from": "Use only lowercase English letters, numbers and “-”.",
+    "text": "使えるのは英小文字、数字、「-」だけです。"
+  },
+  "nameMissing": {
+    "from": "English name",
+    "text": "英語の名前"
+  },
+  "address": {
+    "from": "Address",
+    "text": "アドレス"
+  },
+  "place": {
+    "from": "Location in {repo}",
+    "text": "{repo} での場所"
+  },
+  "mayBeEmpty": {
+    "from": "{property} (optional)",
+    "text": "{property}（省略可）"
+  },
+  "empty": {
+    "from": "This can’t be empty.",
+    "text": "入力が必要です。"
+  },
+  "changed": {
+    "from": "The note was just changed elsewhere. What you see here is how it is now.",
+    "text": "このノートはほかの場所で変更されました。ここに表示しているのは現在の内容です。"
+  },
+  "images": {
+    "from": {
+      "one": "This note has an image from the vault, and Kushi can’t publish images yet: {names}",
+      "other": "This note has {count} images from the vault, and Kushi can’t publish images yet: {names}"
+    },
+    "text": {
+      "other": "このノートには保管庫の画像が {count} 件あります。Kushi はまだ画像を公開できません：{names}"
+    }
+  },
+  "titleImages": {
+    "from": {
+      "one": "The title has an image, which can’t be published there: {names}. Move it below the title.",
+      "other": "The title has {count} images, which can’t be published there: {names}. Move them below the title."
+    },
+    "text": {
+      "other": "タイトルに画像が {count} 件あり、そこでは公開できません：{names}。タイトルの下に移してください。"
+    }
+  },
+  "unconverted": {
+    "from": {
+      "one": "The note names {count} file in a way Kushi can’t publish: {names}. Write an image as {image} and a link as {link}.",
+      "other": "The note names {count} files in a way Kushi can’t publish: {names}. Write an image as {image} and a link as {link}."
+    },
+    "text": {
+      "other": "Kushi が公開できない書き方のファイルが {count} 件あります：{names}。画像は {image}、リンクは {link} と書いてください。"
+    }
+  },
+  "ownPublished": {
+    "from": "The note’s property “{property}” says something else than an address, and Kushi would write over it. Rename it or take it out.",
+    "text": "ノートのプロパティ「{property}」にアドレス以外の値があり、公開すると上書きされます。名前を変えるか、取り除いてください。"
+  },
+  "unreadableProperty": {
+    "from": "Kushi can’t read the note’s property “{property}”. Write its value on one line, or as a plain list.",
+    "text": "ノートのプロパティ「{property}」を読み取れません。値を 1 行で書くか、単純なリストにしてください。"
+  },
+  "unreadableProperties": {
+    "from": "Kushi can’t read the properties at the top of the note.",
+    "text": "ノートの先頭にあるプロパティを読み取れません。"
+  },
+  "notSetUp": {
+    "from": "Where to publish isn’t fully set up any more. See the settings.",
+    "text": "公開の設定が変更され、足りない項目があります。設定を確認してください。"
+  },
+  "links": {
+    "from": {
+      "one": "{count} link to a note won’t work on the website and becomes plain text: {names}",
+      "other": "{count} links to notes won’t work on the website and become plain text: {names}"
+    },
+    "text": {
+      "other": "{count} 件のノートへのリンクはサイトでは開けないため、普通の文字になります：{names}"
+    }
+  },
+  "embeds": {
+    "from": {
+      "one": "{count} embedded note or file isn’t published, only its name: {names}",
+      "other": "{count} embedded notes or files aren’t published, only their names: {names}"
+    },
+    "text": {
+      "other": "埋め込んだノートやファイル {count} 件は公開されず、名前だけが残ります：{names}"
+    }
+  },
+  "notSent": {
+    "from": {
+      "one": "{count} property isn’t published: {names}",
+      "other": "{count} properties aren’t published: {names}"
+    },
+    "text": {
+      "other": "{count} 件のプロパティは公開されません：{names}"
+    }
+  },
+  "preview": {
+    "from": "What will be public",
+    "text": "公開される内容"
+  },
+  "public": {
+    "from": "This makes it public. You’ll see it once the website has updated.",
+    "text": "押すと公開されます。サイトが更新されると見られるようになります。"
+  },
+  "publicBelow": {
+    "from": "This makes it public. Scroll down to see all of it.",
+    "text": "押すと公開されます。下にスクロールすると全文を確認できます。"
+  },
+  "publish": {
+    "from": "Publish",
+    "text": "公開"
+  },
+  "publishing": {
+    "from": "Publishing “{note}”…",
+    "text": "「{note}」を公開しています…"
+  },
+  "done": {
+    "from": "Published “{note}”. You’ll see it once the website has updated.",
+    "text": "「{note}」を公開しました。サイトが更新されると見られるようになります。"
+  },
+  "doneEarlier": {
+    "from": "“{note}” was already published by an earlier try, as it was then. Nothing was sent again.",
+    "text": "「{note}」は前回の操作で、そのときの内容で公開済みです。今回は何も送っていません。"
+  },
+  "notWritten": {
+    "from": "Kushi couldn’t write the address into the note.",
+    "text": "アドレスをノートに書き込めませんでした。"
+  },
+  "already": {
+    "from": "“{note}” is already published.",
+    "text": "「{note}」はすでに公開されています。"
+  },
+  "gone": {
+    "from": "The note was moved or deleted elsewhere. Nothing was published.",
+    "text": "このノートはほかの場所で移動または削除されました。何も公開していません。"
+  },
+  "mayBePublished": {
+    "from": "An earlier try may still have published it. Try again to find out.",
+    "text": "前回の操作で公開されている可能性があります。もう一度試すとわかります。"
+  },
+  "beingPublished": {
+    "from": "“{note}” is being published right now. Look again in a minute.",
+    "text": "「{note}」を公開しているところです。1 分後にもう一度確認してください。"
+  },
+  "unchanged": {
+    "from": "The note and the website haven’t changed.",
+    "text": "ノートもサイトも変わっていません。"
+  },
+  "notSaved": {
+    "from": "Not published: the note’s changes couldn’t be saved first.",
+    "text": "公開していません。先にノートの変更を保存できませんでした。"
+  },
+  "notOnServer": {
+    "from": "Not published: the latest changes haven’t reached the Kushi server yet.",
+    "text": "公開していません。最新の変更がまだ Kushi サーバーに届いていません。"
+  },
+  "cannotAsk": {
+    "from": "Can’t reach the Kushi server, so nothing can be published now.",
+    "text": "Kushi サーバーに接続できないため、いまは公開できません。"
+  },
+  "noToken": {
+    "from": "Not published: there’s no GitHub token yet.",
+    "text": "公開していません。GitHub トークンがまだ設定されていません。"
+  },
+  "anotherRepo": {
+    "from": "Not published: the GitHub token is for another repo.",
+    "text": "公開していません。GitHub トークンは別のリポジトリのものです。"
+  },
+  "tokenRefused": {
+    "from": "GitHub doesn’t accept this token. It may have expired.",
+    "text": "GitHub がこのトークンを受け付けません。期限が切れている可能性があります。"
+  },
+  "noWriting": {
+    "from": "This GitHub token may not write to the repo. It needs “Contents: Read and write”.",
+    "text": "この GitHub トークンにはリポジトリへの書き込み権限がありません。「Contents: Read and write」が必要です。"
+  },
+  "noRepo": {
+    "from": "GitHub can’t find the repo, or the token has no access to it.",
+    "text": "GitHub にこのリポジトリが見つからないか、トークンにアクセス権がありません。"
+  },
+  "noBranch": {
+    "from": "The repo doesn’t have this branch.",
+    "text": "リポジトリにこのブランチがありません。"
+  },
+  "protected": {
+    "from": "The branch is protected on GitHub and doesn’t take this commit. Allow it in the repo’s rules, or use another branch.",
+    "text": "このブランチは GitHub で保護されていて、このコミットを受け付けません。リポジトリのルールで許可するか、別のブランチを使ってください。"
+  },
+  "busy": {
+    "from": "Others kept adding to the branch at the same moment.",
+    "text": "同じときに、ほかの人がこのブランチを更新し続けていました。"
+  },
+  "taken": {
+    "from": "The repo already has a file in that place. Choose another English name.",
+    "text": "リポジトリのその場所にはすでにファイルがあります。別の英語の名前にしてください。"
+  },
+  "outdated": {
+    "from": "The note or the settings changed after you saw what would be public. Look at it again first.",
+    "text": "確認したあとでノートか設定が変更されました。もう一度確認が必要です。"
+  },
+  "obstacles": {
+    "from": "The note can’t be published as it is now.",
+    "text": "このノートはいまのままでは公開できません。"
+  },
+  "limited": {
+    "from": "GitHub got too many requests. Wait a while.",
+    "text": "GitHub へのリクエストが多すぎます。しばらく待つ必要があります。"
+  },
+  "unreachable": {
+    "from": "The Kushi server can’t reach GitHub.",
+    "text": "Kushi サーバーが GitHub に接続できません。"
+  },
+  "unsure": {
+    "from": "GitHub didn’t say whether it took “{note}”. Try again in a minute: Kushi checks first, and won’t publish it twice.",
+    "text": "GitHub が「{note}」を受け取ったかどうか、応答がありません。1 分後にもう一度試してください。Kushi が先に確認するので、二重に公開されることはありません。"
+  },
+  "noAnswer": {
+    "from": "The Kushi server didn’t say whether “{note}” was published. Try again: Kushi checks first, and won’t publish it twice.",
+    "text": "「{note}」が公開されたかどうか、Kushi サーバーから応答がありません。もう一度試すと、Kushi が先に確認するので、二重に公開されることはありません。"
+  },
+  "openSettings": {
+    "from": "Open settings",
+    "text": "設定を開く"
+  },
+  "published": {
+    "from": "Published",
+    "text": "公開済み"
+  },
+  "openArticle": {
+    "from": "Open the article",
+    "text": "記事を開く"
+  },
+  "copyAddress": {
+    "from": "Copy address",
+    "text": "アドレスをコピー"
+  },
+  "copied": {
+    "from": "Address copied.",
+    "text": "アドレスをコピーしました。"
+  },
+  "notCopied": {
+    "from": "Couldn’t copy the address. Copy it from here: {url}",
+    "text": "アドレスをコピーできませんでした。ここからコピーしてください：{url}"
+  },
+  "noAddress": {
+    "from": "The note doesn’t say its address. The file is {place}.",
+    "text": "ノートにアドレスがありません。ファイルは {place} です。"
+  }
+}

@@ -170,5 +170,9 @@
   "closePane": {
     "from": "Close this pane",
     "text": "このペインを閉じる"
+  },
+  "publishNote": {
+    "from": "Publish…",
+    "text": "公開…"
   }
 }

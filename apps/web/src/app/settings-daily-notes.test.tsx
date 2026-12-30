@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
+import { noPublishing } from "@kushi/core/core/publishing/index.ts";
 import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { createMemoryServerVault } from "@kushi/core/sync/index.ts";
@@ -365,6 +366,7 @@ test("the first write failed on a real folder leaves no file behind, and goes th
       template: undefined,
       taskFolder: undefined,
       taskTemplate: undefined,
+      publishing: noPublishing,
       off: undefined,
     });
     await settings.setDailyNotesFolder(notePath("日記"));

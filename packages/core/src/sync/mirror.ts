@@ -25,6 +25,8 @@ import {
   isConflictCopyName,
 } from "../core/saving/index.ts";
 import { mergerFor } from "../core/merging/index.ts";
+import { PUBLISHED_TO } from "../core/publishing/index.ts";
+import { mergeByProperties } from "../editor/core/index.ts";
 import { taskStorePath } from "../core/tasks/task-store-path.ts";
 import {
   type AlreadyExists,
@@ -659,7 +661,11 @@ export const syncMirror = async (
       return before?._tag === "Ok" ? before.value : undefined;
     });
 
-  /** Merges the note at `path` by the tasks of both sides (`noteMergeBy`), if it has any. */
+  /**
+   * Merges the note at `path`: by its properties, where one side only got
+   * those of publishing (發布), or else by the tasks of both sides
+   * (`noteMergeBy`), if it has any.
+   */
   const mergeNote = (
     path: NotePath,
     there: NotePath,
@@ -668,7 +674,11 @@ export const syncMirror = async (
   ): AsyncResult<string | undefined, MirrorError> =>
     gen(async function* () {
       const hash = baseFiles.get(path);
-      if (hash === undefined || !mayHaveTaskLines(theirs + ours)) return undefined;
+      if (hash === undefined) return undefined;
+      const isPublished = (theirs + ours).includes(PUBLISHED_TO);
+      const known = isPublished ? yield* await noteBefore(there, hash, []) : undefined;
+      const merged = known === undefined ? undefined : mergeByProperties(theirs, ours, known);
+      if (merged !== undefined || !mayHaveTaskLines(theirs + ours)) return merged;
       const here = yield* soft(await local.read(taskStorePath));
       const onServer = yield* soft(await remote.read(taskStorePath));
       const contents = [
@@ -679,7 +689,7 @@ export const syncMirror = async (
       if (tasksThere?._tag === "Err" || tasksHere?._tag === "Err") return undefined;
       const byTasks = noteMergeBy({ theirs: tasksThere?.value, ours: tasksHere?.value });
       if (byTasks === undefined) return undefined;
-      const base = yield* await noteBefore(there, hash, byTasks.before(theirs, ours));
+      const base = known ?? (yield* await noteBefore(there, hash, byTasks.before(theirs, ours)));
       return base === undefined ? undefined : byTasks.merge(theirs, ours, base);
     });
 

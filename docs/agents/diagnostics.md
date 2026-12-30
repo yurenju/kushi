@@ -117,6 +117,18 @@ app 向伺服器要行程的請求是 `route=events`，伺服器那一筆 `Serve
 
 沒有標題、日曆名稱、Google 帳號和日期範圍，要知道時問使用者。app 不顯示暫時失敗，所以使用者說「行程沒有更新」時先看這裡。
 
+### 發布到 GitHub
+
+請求有三種：`route=publishing` 是 app 問有沒有金鑰，`route=github-token` 是存或刪金鑰，`route=publish` 是發布一篇筆記。後兩種在伺服器那一筆 `ServerRequest` 多一個 `publishing` 欄位，`ok` 或原因，和 app 說的話一一對應（`packages/core/src/sync/publishing-http.ts` 的 `PublishingProblem`）。比較容易看錯的：
+
+- `unsure`：分支可能已經移動，GitHub 沒有回答。最近一分鐘內的嘗試還可能成功，所以一分鐘內再按也會是 `unsure`；之後伺服器查得清楚，不會發布兩次。
+- `underWay`：同一篇正在發布，多半是另一台裝置或另一個分頁。中途斷掉的最多擋一分鐘。
+- `outdated`：使用者看過之後，筆記或設定變了，沒有送出。
+- `busy`：重做了幾次，分支每次都又被別人移動。
+- `noRepo`：repo 不存在，或這把金鑰看不到它，GitHub 不分這兩種。
+
+沒有 repo 名稱、文章的位置、網址和 GitHub 的錯誤訊息，要知道時問使用者。
+
 ### 沒接住的例外
 
 `UncaughtException` 的 `name` 不一定是真的錯誤：

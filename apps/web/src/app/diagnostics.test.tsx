@@ -395,8 +395,10 @@ describe("the app's requests to the API", () => {
     const listed = device.asked.find(({ url }) => url.endsWith("/api/vaults"));
     const headers = listed?.init.headers ?? {};
     const recorded = server.diagnostics().events.filter((event) => event._tag === "ClientRequest");
-    // Vaults are the only ones the fake server is asked for over HTTP.
-    expect(recorded.every((event) => event.route === "vaults")).toBe(true);
+    // These are the only ones the fake server is asked for over HTTP.
+    expect(new Set(recorded.map((event) => event.route))).toEqual(
+      new Set(["vaults", "publishing"]),
+    );
     expect(recorded.find((event) => event.request === headers[REQUEST_HEADER])).toMatchObject({
       route: "vaults",
       status: 200,

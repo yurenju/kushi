@@ -1,0 +1,170 @@
+// Publishing (發布) a vault's notes through its Kushi server (ADR 0027): what
+// the server says of the GitHub token (GitHub 金鑰), and what it is asked to
+// do. The token goes to the server as it is typed, and is kept nowhere here.
+import type { NotePath } from "@kushi/core/core/vault/index.ts";
+import {
+  type AsyncResult,
+  err,
+  fromPromise,
+  ok,
+  type Result,
+} from "@kushi/core/lib/result/index.ts";
+import {
+  API_VERSION_HEADER,
+  type HttpInit,
+  type HttpResponse,
+} from "@kushi/core/sync/http-server-vault.ts";
+import { API_VERSION } from "@kushi/core/sync/index.ts";
+import {
+  parsePublishedBody,
+  parsePublishingBody,
+  parsePublishingRefusal,
+  type PublishBody,
+  type PublishedBody,
+  type PublishingBody,
+  publishingPaths,
+  type PublishingProblem,
+  type StoredToken,
+  type TokenBody,
+} from "@kushi/core/sync/publishing-http.ts";
+import type { DeviceSetting } from "./kushi-server-vault.ts";
+
+/** Why it was not done; `noAnswer`, the Kushi server said nothing of use, so it may be. */
+export type PublishingFailed = {
+  readonly why: PublishingProblem | "noAnswer";
+  /** Whether the note may be published all the same, by this try or an earlier one. */
+  readonly unfinished: boolean;
+};
+
+/** `fetch`, whose request can be given up: @kushi/core has no `AbortSignal`. */
+export type AbortableFetch = (
+  url: string,
+  init: HttpInit & { readonly signal?: AbortSignal },
+) => Promise<HttpResponse>;
+
+const NO_ANSWER: PublishingFailed = { why: "noAnswer", unfinished: true };
+
+/** What is known of publishing on a server that has it. */
+export type PublishingShown = {
+  /** The token stored, null for none; undefined while the server has not said since the app started. */
+  readonly token: StoredToken | null | undefined;
+};
+
+export type PublishingSource = {
+  /** Undefined while the server is not known to have publishing: nothing about it is shown. */
+  readonly getSnapshot: () => PublishingShown | undefined;
+  readonly subscribe: (listener: () => void) => () => void;
+  /**
+   * Asks the server again; what is known stays when it cannot say. Gives
+   * whether a try to publish `note` may have worked with nobody told.
+   */
+  readonly read: (note?: NotePath) => Promise<boolean>;
+  /** Has the server check the token with GitHub, and store it, unless `givenUp` before that. */
+  readonly setToken: (body: TokenBody, givenUp: AbortSignal) => AsyncResult<void, PublishingFailed>;
+  readonly deleteToken: () => AsyncResult<void, PublishingFailed>;
+  /** Publishes the note at `path` as `body` says. */
+  readonly publish: (
+    path: NotePath,
+    body: PublishBody,
+  ) => AsyncResult<PublishedBody, PublishingFailed>;
+};
+
+export const createPublishingSource = (options: {
+  readonly server: string;
+  readonly vault: string;
+  readonly fetch: AbortableFetch;
+  readonly accessToken: () => Promise<string>;
+  /** Whether the server had publishing when last asked: offline, it is still shown, off. */
+  readonly supported: DeviceSetting<boolean>;
+}): PublishingSource => {
+  const { server, vault, supported } = options;
+  const listeners = new Set<() => void>();
+  let shown: PublishingShown | undefined = supported.read() ? { token: undefined } : undefined;
+  const become = (next: PublishingShown | undefined) => {
+    supported.write(next !== undefined);
+    shown = next;
+    for (const listener of listeners) listener();
+  };
+
+  const request = (method: string, path: string, body?: unknown, signal?: AbortSignal) =>
+    fromPromise(
+      async (): Promise<HttpResponse> =>
+        options.fetch(`${server}${path}`, {
+          method,
+          headers: {
+            Authorization: `Bearer ${await options.accessToken()}`,
+            [API_VERSION_HEADER]: String(API_VERSION),
+            ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+          },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          ...(signal === undefined ? {} : { signal }),
+        }),
+      () => NO_ANSWER,
+    );
+
+  /** What the server answered, or why it did not do it. */
+  const answered = async <T>(
+    asked: AsyncResult<HttpResponse, PublishingFailed>,
+    parse: (body: unknown) => T | undefined,
+  ): Promise<Result<T, PublishingFailed>> => {
+    const response = await asked;
+    if (response._tag === "Err") return response;
+    const read = await fromPromise(
+      async (): Promise<unknown> =>
+        response.value.status === 204 ? undefined : response.value.json(),
+      () => NO_ANSWER,
+    );
+    if (read._tag === "Err") return read;
+    if (response.value.status >= 300) {
+      const refused = parsePublishingRefusal(read.value);
+      return err(refused ? { why: refused.problem, unfinished: refused.unfinished } : NO_ANSWER);
+    }
+    const parsed = parse(read.value);
+    return parsed === undefined ? err(NO_ANSWER) : ok(parsed);
+  };
+
+  const taken = (
+    answer: Result<PublishingBody, PublishingFailed>,
+  ): Result<void, PublishingFailed> => {
+    if (answer._tag === "Err") return answer;
+    become(answer.value);
+    return ok(undefined);
+  };
+
+  const read = async (note?: NotePath): Promise<boolean> => {
+    const asked = request("GET", publishingPaths.state(vault, note));
+    const response = await asked;
+    // A server from before publishing, or a sign-in that may not use it.
+    if (response._tag === "Ok" && [403, 404].includes(response.value.status)) {
+      become(undefined);
+      return false;
+    }
+    const answer = await answered(asked, parsePublishingBody);
+    taken(answer);
+    return answer._tag === "Ok" && answer.value.unfinished === true;
+  };
+
+  return {
+    getSnapshot: () => shown,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    read,
+    setToken: async (body, givenUp) => {
+      const answer = await answered(
+        request("PUT", publishingPaths.token(vault), body, givenUp),
+        parsePublishingBody,
+      );
+      // Given up too late, the server has it all the same: what it has is shown.
+      if (givenUp.aborted) void read();
+      return taken(answer);
+    },
+    deleteToken: async () =>
+      taken(
+        await answered(request("DELETE", publishingPaths.token(vault)), () => ({ token: null })),
+      ),
+    publish: (path, body) =>
+      answered(request("POST", publishingPaths.publish(vault, path), body), parsePublishedBody),
+  };
+};

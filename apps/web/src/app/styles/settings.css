@@ -20,6 +20,8 @@
   }
 
   & h2 {
+    /* Gone to, it is below the top bar. */
+    scroll-margin-block-start: calc(var(--bar-height) + var(--space-3));
     font: var(--ui-title);
   }
 

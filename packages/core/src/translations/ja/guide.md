@@ -74,6 +74,11 @@
 | 行程                       | event                     | 予定                     |
 | 日曆（Google 的）          | calendar                  | カレンダー               |
 | 連結、中斷連結（帳號）     | connect、disconnect       | 接続、接続を解除         |
+| 發布                       | publish                   | 公開                     |
+| 屬性（筆記的）             | property                  | プロパティ               |
+| GitHub 金鑰                | GitHub token              | GitHub トークン          |
+| repo                       | repo                      | リポジトリ               |
+| 分支                       | branch                    | ブランチ                 |
 | 標記問題                   | mark a problem            | 問題を記録               |
 | 診斷檔                     | diagnostic file           | 診断ファイル             |
 

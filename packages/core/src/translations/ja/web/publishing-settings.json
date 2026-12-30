@@ -1,0 +1,302 @@
+{
+  "heading": {
+    "from": "Publishing",
+    "text": "公開"
+  },
+  "save": {
+    "from": "Save",
+    "text": "保存"
+  },
+  "notSet": {
+    "from": "Not set yet",
+    "text": "未設定"
+  },
+  "setUp": {
+    "from": "Set…",
+    "text": "設定…"
+  },
+  "exampleTitle": {
+    "from": "My article",
+    "text": "わたしの記事"
+  },
+  "example": {
+    "from": "For example {example}",
+    "text": "例：{example}"
+  },
+  "where": {
+    "from": "Where to publish",
+    "text": "公開先"
+  },
+  "whereAbout": {
+    "from": "Articles are written into this GitHub repo. The website updates itself from there.",
+    "text": "記事はこの GitHub リポジトリに書き込まれ、サイトはそこから自分で更新されます。"
+  },
+  "repo": {
+    "from": "GitHub repo",
+    "text": "GitHub リポジトリ"
+  },
+  "repoAbout": {
+    "from": "Written as owner/name.",
+    "text": "owner/name の形で書きます。"
+  },
+  "repoWrong": {
+    "from": "Write it as owner/name, as in the repo’s address.",
+    "text": "リポジトリのアドレスと同じく、owner/name の形で書きます。"
+  },
+  "branch": {
+    "from": "Branch",
+    "text": "ブランチ"
+  },
+  "branchWrong": {
+    "from": "This can’t be the name of a branch.",
+    "text": "ブランチの名前として使えません。"
+  },
+  "onBranch": {
+    "from": "Branch {branch}",
+    "text": "ブランチ {branch}"
+  },
+  "token": {
+    "from": "GitHub token",
+    "text": "GitHub トークン"
+  },
+  "tokenAbout": {
+    "from": "Lets your Kushi server write to this one repo. It’s kept on the server and never shown again.",
+    "text": "Kushi サーバーがこのリポジトリだけに書き込めるようにします。サーバーに保存され、二度と表示されません。"
+  },
+  "tokenSet": {
+    "from": "Set",
+    "text": "設定済み"
+  },
+  "tokenExpires": {
+    "from": "Expires {date}",
+    "text": "期限 {date}"
+  },
+  "tokenExpired": {
+    "from": "Expired {date}. Set a new one.",
+    "text": "{date} に期限が切れました。新しいトークンが必要です。"
+  },
+  "tokenElsewhere": {
+    "from": "This token is for {repo}. Set one for the repo above.",
+    "text": "このトークンは {repo} のものです。上のリポジトリ用に設定し直す必要があります。"
+  },
+  "tokenUnknown": {
+    "from": "Can’t ask the Kushi server about the token now.",
+    "text": "いまは Kushi サーバーにトークンの状態を問い合わせられません。"
+  },
+  "repoFirst": {
+    "from": "Set where to publish first",
+    "text": "先に公開先を設定"
+  },
+  "replace": {
+    "from": "Replace…",
+    "text": "置き換え…"
+  },
+  "tokenTitle": {
+    "from": "GitHub token for {repo}",
+    "text": "{repo} の GitHub トークン"
+  },
+  "tokenHow": {
+    "from": "<link>Create a token on GitHub</link>, then paste it here. On that page:",
+    "text": "<link>GitHub でトークンを作成</link>して、ここに貼り付けます。そのページでは："
+  },
+  "tokenRepo": {
+    "from": "Under “Repository access”, choose “Only select repositories”, then {repo}.",
+    "text": "「Repository access」で「Only select repositories」を選び、{repo} を選びます。"
+  },
+  "tokenPermission": {
+    "from": "Under “Permissions”, “Contents” is “Read and write”. Nothing else is needed.",
+    "text": "「Permissions」の「Contents」を「Read and write」にします。ほかは不要です。"
+  },
+  "tokenBox": {
+    "from": "Token",
+    "text": "トークン"
+  },
+  "tokenChecked": {
+    "from": "Kushi asks GitHub whether it can write to the repo before storing it.",
+    "text": "保存する前に、リポジトリに書き込めるか GitHub に確認します。"
+  },
+  "checking": {
+    "from": "Checking…",
+    "text": "確認しています…"
+  },
+  "notStored": {
+    "from": "The token wasn’t stored.",
+    "text": "トークンは保存していません。"
+  },
+  "notDeleted": {
+    "from": "The token wasn’t deleted.",
+    "text": "トークンは削除されていません。"
+  },
+  "noAnswer": {
+    "from": "The Kushi server didn’t answer.",
+    "text": "Kushi サーバーから応答がありません。"
+  },
+  "deleteToken": {
+    "from": "Delete token",
+    "text": "トークンを削除"
+  },
+  "place": {
+    "from": "Article location",
+    "text": "記事の場所"
+  },
+  "placeAbout": {
+    "from": "Where the file goes in the repo. Each article has a folder of its own.",
+    "text": "リポジトリ内のファイルの場所です。記事ごとにフォルダを分けます。"
+  },
+  "address": {
+    "from": "Address",
+    "text": "アドレス"
+  },
+  "addressAbout": {
+    "from": "Only used to show, copy and keep the article’s address. It doesn’t change the website.",
+    "text": "表示、コピー、ノートへの記録だけに使います。サイトは変わりません。"
+  },
+  "variables": {
+    "from": "{date} and {year} are the day it’s published, {name} is the English name.",
+    "text": "{date} と {year} は公開した日、{name} は英語の名前です。"
+  },
+  "ruleEmpty": {
+    "from": "This can’t be empty.",
+    "text": "入力が必要です。"
+  },
+  "ruleNoName": {
+    "from": "One of the folders needs {name}, so that each article has its own.",
+    "text": "記事ごとに分かれるように、フォルダのどれかに {name} が必要です。"
+  },
+  "ruleVariable": {
+    "from": "Only {variables} can be used here.",
+    "text": "ここで使えるのは {variables} だけです。"
+  },
+  "rulePath": {
+    "from": "Write a path inside the repo, as folder/file.md.",
+    "text": "folder/file.md のように、リポジトリ内のパスを書きます。"
+  },
+  "ruleAddress": {
+    "from": "Write a whole address, starting with https://.",
+    "text": "https:// から始まる完全なアドレスを書きます。"
+  },
+  "properties": {
+    "from": "Properties of every article",
+    "text": "すべての記事のプロパティ"
+  },
+  "propertiesAbout": {
+    "from": "Written into the file. The note’s other properties stay private.",
+    "text": "公開するときにファイルに書き込みます。ノートのほかのプロパティは公開されません。"
+  },
+  "addProperty": {
+    "from": "Add property…",
+    "text": "プロパティを追加…"
+  },
+  "addTitle": {
+    "from": "Add property",
+    "text": "プロパティを追加"
+  },
+  "changeTitle": {
+    "from": "Change property",
+    "text": "プロパティを変更"
+  },
+  "deleteProperty": {
+    "from": "Delete property",
+    "text": "プロパティを削除"
+  },
+  "name": {
+    "from": "Name",
+    "text": "名前"
+  },
+  "kushis": {
+    "from": "Kushi uses this name itself. Choose another.",
+    "text": "この名前は Kushi が使います。別の名前にしてください。"
+  },
+  "nameTaken": {
+    "from": "There’s already a property with this name.",
+    "text": "同じ名前のプロパティがあります。"
+  },
+  "source": {
+    "from": "Where its value comes from",
+    "text": "値の決め方"
+  },
+  "auto": {
+    "from": "Filled in",
+    "text": "自動で入れる"
+  },
+  "autoAbout": {
+    "from": "By the same rule every time. You aren’t asked.",
+    "text": "毎回同じルールで入れます。確認はしません。"
+  },
+  "autoIs": {
+    "from": "Filled in: {value}",
+    "text": "自動：{value}"
+  },
+  "typed": {
+    "from": "Typed when publishing",
+    "text": "公開時に入力"
+  },
+  "typedAbout": {
+    "from": "In a box on the publish screen.",
+    "text": "公開の画面で入力します。"
+  },
+  "choice": {
+    "from": "Chosen when publishing",
+    "text": "公開時に選択"
+  },
+  "choiceAbout": {
+    "from": "From the options you set here.",
+    "text": "ここで決めた選択肢から、公開の画面で選びます。"
+  },
+  "choiceIs": {
+    "from": "Chosen when publishing: {options}",
+    "text": "公開時に選択：{options}"
+  },
+  "value": {
+    "from": "Value",
+    "text": "値"
+  },
+  "start": {
+    "from": "Starts as",
+    "text": "最初の値"
+  },
+  "valueAbout": {
+    "from": "Can have {title}, {date}, {year} and {name}. If the note has this property, its value is used instead.",
+    "text": "{title}、{date}、{year}、{name} が使えます。ノートに同じ名前のプロパティがあれば、その値を使います。"
+  },
+  "optional": {
+    "from": "May be left empty",
+    "text": "空でもよい"
+  },
+  "optionalAbout": {
+    "from": "Left empty, the property isn’t written.",
+    "text": "空のときは、このプロパティを書き込みません。"
+  },
+  "options": {
+    "from": "Options",
+    "text": "選択肢"
+  },
+  "first": {
+    "from": "Chosen at first",
+    "text": "最初に選択"
+  },
+  "remove": {
+    "from": "Remove {option}",
+    "text": "{option} を取り除く"
+  },
+  "newOption": {
+    "from": "New option",
+    "text": "新しい選択肢"
+  },
+  "add": {
+    "from": "Add",
+    "text": "追加"
+  },
+  "list": {
+    "from": "Write as a list",
+    "text": "リストとして書く"
+  },
+  "listAbout": {
+    "from": "Only if the website wants a list for this property.",
+    "text": "サイトがこのプロパティをリストとして求める場合だけ選びます。"
+  },
+  "inFile": {
+    "from": "In the file",
+    "text": "ファイルでの書かれ方"
+  }
+}

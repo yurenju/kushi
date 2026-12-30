@@ -1,3 +1,4 @@
+import { PUBLISHING_PROBLEMS } from "../../publishing-http.ts";
 import { field } from "../field.ts";
 
 /** The API's routes, below `/api/vaults` but for `events`, named as in their URLs. */
@@ -21,6 +22,12 @@ export const API_ROUTES = [
   "activity",
   "reports",
   "path-key",
+  /** Publishing (發布): what the app needs to know of the GitHub token. */
+  "publishing",
+  /** Storing or deleting that token. */
+  "github-token",
+  /** Publishing a note. */
+  "publish",
   /** `/api/events`: the events (行程) of Google Calendar. */
   "events",
 ] as const;
@@ -101,4 +108,6 @@ export const serverRequest = {
   google: field.optional(field.oneOf(["off", "ok", "partial", "ended", "unavailable"])),
   /** For `events`: how many there were. */
   events: field.optional(field.number),
+  /** For `publish` and `github-token`: how it went, or what the app is told was wrong. */
+  publishing: field.optional(field.oneOf(["ok", ...PUBLISHING_PROBLEMS])),
 };

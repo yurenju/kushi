@@ -11,6 +11,7 @@ import { accountPageAddress, useRemoteStatus } from "../vault/remote-status.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { DailyNotesSection } from "./daily-notes-section.tsx";
 import { PointingChoices } from "./pointing-choices.tsx";
+import { PublishingSection } from "./publishing-section.tsx";
 import { Row, Section } from "./setting-rows.tsx";
 import { settingsMessages } from "./settings.messages.ts";
 import { SignOutRow } from "./sign-out.tsx";
@@ -40,6 +41,7 @@ export const SettingsPage = () => {
       <h1 ref={heading}>{t(settingsMessages.title)}</h1>
       <DailyNotesSection />
       <TaskFoldersSection />
+      <PublishingSection />
       <Section
         name={t(settingsMessages.thisDevice)}
         description={t(settingsMessages.thisDeviceAbout)}

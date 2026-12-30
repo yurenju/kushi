@@ -31,6 +31,7 @@ import {
 import { MAX_NAME_LENGTH } from "../auth/account-object.ts";
 import { EVENTS_PATH } from "@kushi/core/sync/events-http.ts";
 import { eventsResponse } from "../google/events.ts";
+import { mayPublish, PUBLISHING_ROUTES, publishingResponse } from "../publishing/routes.ts";
 import { accounts } from "../auth/session.ts";
 import { grantCredential, scopesFor } from "../oauth/grant.ts";
 import {
@@ -63,7 +64,7 @@ const speaksOurVersion = (request: Request): boolean => {
 };
 
 const VAULT_ROUTE =
-  /^\/api\/vaults\/([^/]+)\/(list|changes|search|files|thumbnail|folders|live|move|notes|links|history|version|trash|append|activity|reports|path-key|diagnostics)$/;
+  /^\/api\/vaults\/([^/]+)\/(list|changes|search|files|thumbnail|folders|live|move|notes|links|history|version|trash|append|activity|reports|path-key|diagnostics|publishing|github-token|publish)$/;
 
 /**
  * What a request needs: reading, appending, or changing something. A ticket
@@ -107,6 +108,8 @@ const PATH_RESOURCES: ReadonlySet<string> = new Set([
   "history",
   "version",
   "append",
+  "publishing",
+  "publish",
 ]);
 
 /** The refusal of a request within reach that needs an ability the credential lacks. */
@@ -186,6 +189,9 @@ class Api {
     ) {
       return refuse(403, { error: "forbidden" });
     }
+    if (PUBLISHING_ROUTES.has(resource) && !mayPublish(this.credential)) {
+      return refuse(403, { error: "forbidden" });
+    }
     const parsedPath = PATH_RESOURCES.has(resource)
       ? parseNotePath(url.searchParams.get("path") ?? "")
       : undefined;
@@ -203,6 +209,10 @@ class Api {
         ? {}
         : { path: resource === "folders" ? folderAt(path) : fileAt(path) }),
     });
+    if (PUBLISHING_ROUTES.has(resource)) {
+      const vault = this.env.VAULT.get(this.env.VAULT.idFromName(vaultId));
+      return publishingResponse(request, resource, vault, path, this.actor());
+    }
     return this.vaultRoute(request, url, vaultId, resource);
   }
 

@@ -2,7 +2,7 @@
 // vaults and the vaults themselves, in memory. It checks what a real server
 // checks of a sign-in (the PKCE verifier, the client, the redirect URI), so
 // a test that signs in proves the app sends what a server needs.
-import type { NotePath } from "@kushi/core/core/vault/index.ts";
+import { type NotePath, parseNotePath } from "@kushi/core/core/vault/index.ts";
 import { err, panic, type Result } from "@kushi/core/lib/result/index.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
 import {
@@ -11,7 +11,7 @@ import {
   type SentEvent,
 } from "@kushi/core/sync/diagnostics/index.ts";
 import { EVENTS_PATH, type EventsBody } from "@kushi/core/sync/events-http.ts";
-import type { Fetch, HttpResponse } from "@kushi/core/sync/http-server-vault.ts";
+import type { HttpResponse } from "@kushi/core/sync/http-server-vault.ts";
 import {
   createMemoryServerVault,
   type MemoryServerSeed,
@@ -21,6 +21,8 @@ import {
   type SizeLimits,
   Unauthenticated,
 } from "@kushi/core/sync/index.ts";
+import type { FakePublishing } from "./fake-publishing.ts";
+import type { AbortableFetch } from "./publishing-source.ts";
 import type { OpenServerVault } from "./kushi-server-source.ts";
 
 const response = (status: number, body: unknown): HttpResponse => ({
@@ -108,6 +110,8 @@ export const fakeKushiServer = (options: {
   let givesEvents: ((first: string, last: string) => EventsBody | "failed") | undefined;
   /** The days whose events were asked for, oldest first, as `2026-12-20 2026-12-26`. */
   const eventsAsked: string[] = [];
+  /** What it does for publishing (發布); undefined: it is from before that. */
+  let publishes: FakePublishing | undefined;
   let issued = 0;
 
   const newTokens = () => {
@@ -151,7 +155,7 @@ export const fakeKushiServer = (options: {
     return response(200, newTokens());
   };
 
-  const fetch: Fetch = async (url, init) => {
+  const fetch: AbortableFetch = async (url, init) => {
     // As the browser's fetch does with no network: the promise rejects.
     if (offline) return Promise.reject(new TypeError("Failed to fetch"));
     if (!url.startsWith(origin)) return panic(`The fake server is at ${origin}, not ${url}`);
@@ -198,6 +202,21 @@ export const fakeKushiServer = (options: {
       eventsAsked.push(`${first} ${last}`);
       const body = givesEvents(first, last);
       return body === "failed" ? response(503, { error: "unavailable" }) : response(200, body);
+    }
+    const publishing = /^\/api\/vaults\/([^/]+)\/(publishing|github-token|publish)$/.exec(pathname);
+    if (publishing !== null && publishes !== undefined) {
+      if (!signedIn(init.headers)) return response(401, { error: "invalid_token" });
+      const done = await publishes.answer(
+        `${init.method} ${publishing[2] ?? ""}`,
+        vaults.get(publishing[1] ?? "")?.vault ?? panic("no such vault"),
+        parseNotePath(searchParams.get("path") ?? "x.md"),
+        JSON.parse(typeof init.body === "string" ? init.body : "{}"),
+        init.signal,
+      );
+      if (typeof done === "string") {
+        return response(done === "lost" ? 502 : 422, { error: "not_published", problem: done });
+      }
+      return response(200, done);
     }
     const diagnostics = /^\/api\/vaults\/([^/]+)\/(path-key|diagnostics)$/.exec(path);
     if (diagnostics?.[1] !== undefined) {
@@ -294,6 +313,10 @@ export const fakeKushiServer = (options: {
     /** From now on it answers this for the events (行程) of the days from `first` to `last`. */
     giveEvents: (give: (first: string, last: string) => EventsBody | "failed") => {
       givesEvents = give;
+    },
+    /** From now on it has publishing (發布), done by `publishing`. */
+    givePublishing: (publishing: FakePublishing | undefined) => {
+      publishes = publishing;
     },
     /** The days whose events the app has asked for, oldest first, as `2026-12-20 2026-12-26`. */
     eventsAsked: (): readonly string[] => [...eventsAsked],

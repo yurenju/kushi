@@ -59,7 +59,7 @@ const FORMAT_HINT = "Run `pnpm format` to fix it, then run this check again.";
 const LIMIT_MINUTES = 10;
 
 /** Tests that take longer than this in CI get a warning, before they reach the limit. */
-const SLOW_MINUTES = 7;
+const SLOW_MINUTES = 1;
 
 const MAX_LIMIT_MINUTES = 24 * 60;
 

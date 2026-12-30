@@ -1,5 +1,6 @@
 import { LAST_MOMENT } from "../../lib/moment/index.ts";
 import type { DailyNotesSubfolders } from "../daily-notes/index.ts";
+import { noPublishing, type PublishingSettings } from "../publishing/index.ts";
 import { type Moved, type NotePath, pathAfter } from "../vault/index.ts";
 
 /** Fields of the file this version does not know: kept as they are, and written back. */
@@ -35,6 +36,8 @@ export type SettingsFile = {
     readonly template: NotePath | undefined;
     readonly unknown: UnknownFields;
   };
+  /** Where and how its notes are published (發布). */
+  readonly publishing: PublishingSettings;
   readonly unknown: UnknownFields;
 };
 
@@ -43,6 +46,7 @@ export const emptySettingsFile: SettingsFile = {
   changedAt: new Date(0).toISOString(),
   dailyNotes: { folder: undefined, subfolders: undefined, template: undefined, unknown: {} },
   taskFolders: { folder: undefined, template: undefined, unknown: {} },
+  publishing: noPublishing,
   unknown: {},
 };
 
@@ -56,6 +60,7 @@ const changed = (
   change: {
     readonly dailyNotes?: Partial<SettingsFile["dailyNotes"]>;
     readonly taskFolders?: Partial<SettingsFile["taskFolders"]>;
+    readonly publishing?: Partial<PublishingSettings>;
   },
   at: Date,
 ): SettingsFile => ({
@@ -65,6 +70,7 @@ const changed = (
   ).toISOString(),
   dailyNotes: { ...file.dailyNotes, ...change.dailyNotes },
   taskFolders: { ...file.taskFolders, ...change.taskFolders },
+  publishing: { ...file.publishing, ...change.publishing },
 });
 
 /** `file` with the daily notes in `folder` (undefined: in none), as changed at `at`. */
@@ -101,6 +107,13 @@ export const changeTaskFoldersTemplate = (
   template: NotePath | undefined,
   at: Date,
 ): SettingsFile => changed(file, { taskFolders: { template } }, at);
+
+/** `file` with `publishing` in how its notes are published (發布), as changed at `at`. */
+export const changePublishing = (
+  file: SettingsFile,
+  publishing: Partial<PublishingSettings>,
+  at: Date,
+): SettingsFile => changed(file, { publishing }, at);
 
 /**
  * `file` with its paths, the folders and the templates, following what was

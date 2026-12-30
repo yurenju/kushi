@@ -42,7 +42,7 @@ const withoutEmbeds = (text: string, description: LineDescription): string | und
 };
 
 /** What the line `text`, `block` of its note, reads as with its marks and images left out, and whether it is a heading. */
-const readingOf = (
+export const readingOf = (
   text: string,
   description: LineDescription,
   block: BlockLine | undefined,

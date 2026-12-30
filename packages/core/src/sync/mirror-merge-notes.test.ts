@@ -148,3 +148,14 @@ describe("a note changed on both sides", () => {
     expect(Object.values(local.files())).toContain(here);
   });
 });
+
+test("a note published (發布) while it was written here gets the properties, and no copy", async () => {
+  const world = await syncedWorld({ [NOTE]: "# 旅行\n" });
+  await writeHere(world.local, NOTE, "# 旅行\n還在打\n");
+  await writeThere(world.remote, NOTE, "---\npublished_to: posts/a/content.md\n---\n\n# 旅行\n");
+  const next = await fullSync(world);
+  expect(next.local.files()).toEqual({
+    [NOTE]: "---\npublished_to: posts/a/content.md\n---\n\n# 旅行\n還在打\n",
+  });
+  expect(await onServer(next.remote)).toEqual(next.local.files());
+});

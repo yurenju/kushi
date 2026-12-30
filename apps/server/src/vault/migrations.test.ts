@@ -194,7 +194,9 @@ describe("the key for path tokens (路徑代號)", () => {
     const before = await everything();
     await runInDurableObject(vault, (_vault, { storage }) => {
       // Undo the steps since: back to the schema the vault had before.
-      storage.sql.exec("DROP TABLE path_key");
+      for (const table of ["path_key", "github_token", "publishing_attempts", "published_files"]) {
+        storage.sql.exec(`DROP TABLE ${table}`);
+      }
       storage.sql.exec("ALTER TABLE history DROP COLUMN passing");
       storage.sql.exec("UPDATE schema_version SET version = ?", BEFORE.length);
     });

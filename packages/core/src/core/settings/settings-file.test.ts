@@ -4,6 +4,7 @@ import {
   changeDailyNotesFolder,
   changeDailyNotesSubfolders,
   changeDailyNotesTemplate,
+  changePublishing,
   changeTaskFoldersFolder,
   changeTaskFoldersTemplate,
   emptySettingsFile,
@@ -266,6 +267,85 @@ describe("the settings file", () => {
     expect(parseSettingsFile('{"version":2,"dailyNotes":7}')).toMatchObject({
       _tag: "Err",
       error: { _tag: "NewerSettingsFile", version: 2 },
+    });
+  });
+});
+
+describe("how notes are published (發布)", () => {
+  const text = `{
+  "version": 1,
+  "changedAt": "2026-12-30T09:00:00.000Z",
+  "dailyNotes": {},
+  "publishing": {
+    "repo": "octo/blog",
+    "branch": "main",
+    "path": "posts/{date}_{name}/content.md",
+    "url": "https://blog.example/{name}",
+    "properties": [
+      {
+        "name": "title",
+        "from": "typed",
+        "value": "{title}"
+      },
+      {
+        "name": "summary",
+        "from": "typed",
+        "optional": true
+      },
+      {
+        "name": "draft",
+        "from": "auto",
+        "value": "false"
+      },
+      {
+        "name": "categories",
+        "from": "choice",
+        "options": [
+          "tech",
+          "life"
+        ],
+        "list": true,
+        "later": 1
+      }
+    ],
+    "alsoLater": true
+  }
+}
+`;
+
+  test("is read, and written back as it was, with what this version does not know", () => {
+    expect(read(text).publishing).toMatchObject({
+      repo: "octo/blog",
+      properties: [
+        { name: "title", from: "typed", value: "{title}", optional: false, list: false },
+        { name: "summary", from: "typed", value: "", optional: true },
+        { name: "draft", from: "auto", value: "false" },
+        { name: "categories", from: "choice", options: ["tech", "life"], list: true },
+      ],
+    });
+    expect(writeSettingsFile(read(text))).toBe(text);
+  });
+
+  test("changes one part alone, and is not in a file with nothing to say of it", () => {
+    const file = changePublishing(read(text), { repo: "octo/other" }, at("10:00"));
+    expect(file.publishing).toEqual({ ...read(text).publishing, repo: "octo/other" });
+    expect(read(EXAMPLE).publishing.repo).toBe("");
+    expect(writeSettingsFile(read(EXAMPLE))).not.toContain("publishing");
+  });
+
+  test.each([
+    ['"publishing": []', "publishing"],
+    ['"publishing": {"repo": 1}', "publishing.repo"],
+    ['"publishing": {"properties": [{"name": "a", "from": "elsewhere"}]}', "publishing.properties"],
+    [
+      '"publishing": {"properties": [{"name": "a", "from": "choice", "options": [1]}]}',
+      "publishing.properties",
+    ],
+  ])("a file with %s is not read", (json, where) => {
+    const file = `{"version": 1, "changedAt": "2026-12-30T09:00:00.000Z", ${json}}`;
+    expect(parseSettingsFile(file)).toMatchObject({
+      _tag: "Err",
+      error: { problem: { _tag: "Malformed", where } },
     });
   });
 });

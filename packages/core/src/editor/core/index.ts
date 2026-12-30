@@ -194,3 +194,13 @@ export {
   sayingAs,
 } from "./align-tasks.ts";
 export { DESCRIPTION_AT, descriptionAfterMove, descriptionAt } from "./task-description.ts";
+export { mergeByProperties, type PropertyChange, withProperties } from "./properties.ts";
+export {
+  type Asked,
+  type Obstacle,
+  type Publication,
+  type PublicationOf,
+  publicationOf,
+  publishedAt,
+  type PublishedAt,
+} from "./publication.ts";

@@ -1,0 +1,244 @@
+// A stand-in for GitHub in the server's tests: one repo behind the REST
+// endpoints Kushi calls, answering as GitHub's documentation says they do.
+// Everything in it is made up.
+import { vi } from "vitest";
+import { isRecord } from "@kushi/core/lib/record/index.ts";
+import { panic } from "@kushi/core/lib/result/index.ts";
+import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
+
+/** What becomes of a request: answered like this instead; never there; or done, its answer lost on the way. */
+export type Trouble = Refusal | "unreachable" | "lost";
+type Refusal = {
+  readonly status: number;
+  readonly message: string;
+  readonly headers?: Record<string, string>;
+};
+
+export const BAD_CREDENTIALS: Refusal = { status: 401, message: "Bad credentials" };
+export const RATE_LIMITED: Refusal = {
+  status: 403,
+  message: "API rate limit exceeded for user ID 1.",
+  headers: { "x-ratelimit-remaining": "0" },
+};
+export const PROTECTED: Refusal = {
+  status: 422,
+  message: "Repository rule violations found\n\nChanges must be made through a pull request.\n\n",
+};
+
+const NOT_FOUND: Refusal = { status: 404, message: "Not Found" };
+const OUT_OF_REACH: Refusal = {
+  status: 403,
+  message: "Resource not accessible by personal access token",
+};
+
+type Commit = {
+  readonly message: string;
+  readonly parent: string | undefined;
+  readonly tree: string;
+};
+
+const sha1 = async (text: string): Promise<string> => {
+  const digest = await crypto.subtle.digest("SHA-1", encodeUtf8(text));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+};
+/** The hash git gives the content `text`. */
+export const blobOf = (text: string): Promise<string> =>
+  sha1(`blob ${encodeUtf8(text).byteLength}\0${text}`);
+
+const textAt = (raw: unknown, key: string): string => {
+  const value = isRecord(raw) ? raw[key] : undefined;
+  return typeof value === "string" ? value : "";
+};
+
+/** Puts a GitHub in place of the network, until the test's mocks are restored: `octo/blog`, with one commit on `main`. */
+export const fakeGitHub = async () => {
+  const calls: { readonly method: string; readonly path: string; readonly token: string }[] = [];
+  const blobs = new Map<string, string>();
+  /** Each tree's files, whole: the path of each, and its blob. */
+  const trees = new Map<string, ReadonlyMap<string, string>>();
+  const commits = new Map<string, Commit>();
+  const branches = new Map<string, string>();
+  const troubles = new Map<string, Trouble>();
+  let made = 0;
+  let beforeMoving: (() => Promise<unknown>) | undefined;
+  const newSha = () => sha1(`object ${(made += 1)}`);
+
+  const commit = async (
+    files: ReadonlyMap<string, string>,
+    message: string,
+    parent: string | undefined,
+  ): Promise<string> => {
+    const [tree, sha] = [await newSha(), await newSha()];
+    trees.set(tree, files);
+    commits.set(sha, { message, parent, tree });
+    return sha;
+  };
+  const filesAt = (sha: string | undefined): ReadonlyMap<string, string> =>
+    trees.get(commits.get(sha ?? "")?.tree ?? "") ?? new Map<string, string>();
+
+  const github = {
+    calls,
+    /** The one token that works, and what it may do in the repo; the repo is public, so any may read. */
+    token: "a-token",
+    mayWrite: true,
+    isPrivate: false,
+    expires: "2027-12-30 08:00:00 UTC",
+    /** What becomes of a request, by its method and the start of its path in the repo: `PATCH /git/refs`. */
+    troubles,
+    /** Goes first when the branch is to be moved, once. */
+    get beforeMoving() {
+      return beforeMoving;
+    },
+    set beforeMoving(next: (() => Promise<unknown>) | undefined) {
+      beforeMoving = next;
+    },
+    /** Someone else commits `text` at `path`, or takes it away. */
+    commitByOther: async (path: string, text: string | undefined): Promise<void> => {
+      const head = branches.get("main");
+      const files = new Map(filesAt(head));
+      if (text === undefined) files.delete(path);
+      else {
+        const blob = await blobOf(text);
+        blobs.set(blob, text);
+        files.set(path, blob);
+      }
+      branches.set("main", await commit(files, "By someone else", head));
+    },
+    /** What the branch has at `path`. */
+    fileAt: (path: string): string | undefined =>
+      blobs.get(filesAt(branches.get("main")).get(path) ?? ""),
+    /** The messages of the branch's commits, the latest first. */
+    messages: (): string[] => {
+      const messages: string[] = [];
+      for (let at = branches.get("main"); at !== undefined; at = commits.get(at)?.parent) {
+        messages.push(commits.get(at)?.message ?? "");
+      }
+      return messages;
+    },
+  };
+  branches.set("main", await commit(new Map(), "Start", undefined));
+  await github.commitByOther("README.md", "一個 blog");
+
+  const trouble = (given: Refusal) =>
+    Response.json(
+      { message: given.message },
+      { status: given.status, headers: given.headers ?? {} },
+    );
+
+  const make = async (what: string, body: unknown): Promise<Response> => {
+    if (!github.mayWrite) return trouble(OUT_OF_REACH);
+    const created = (sha: string) => Response.json({ sha }, { status: 201 });
+    if (what === "/git/blobs") {
+      const content = textAt(body, "content");
+      const sha = await blobOf(content);
+      blobs.set(sha, content);
+      return created(sha);
+    }
+    if (what === "/git/trees") {
+      const files = new Map(trees.get(textAt(body, "base_tree")) ?? []);
+      const entries = isRecord(body) && Array.isArray(body["tree"]) ? body["tree"] : [];
+      for (const entry of entries) {
+        const [path, sha] = [textAt(entry, "path"), textAt(entry, "sha")];
+        const isBelowFile = [...files.keys()].some((each) => path.startsWith(`${each}/`));
+        if (isBelowFile || !blobs.has(sha))
+          return trouble({ status: 422, message: "Invalid tree info" });
+        files.set(path, sha);
+      }
+      const sha = await newSha();
+      trees.set(sha, files);
+      return created(sha);
+    }
+    const sha = await newSha();
+    const parents = isRecord(body) && Array.isArray(body["parents"]) ? body["parents"] : [];
+    commits.set(sha, {
+      message: textAt(body, "message"),
+      parent: String(parents[0]),
+      tree: textAt(body, "tree"),
+    });
+    return created(sha);
+  };
+
+  const move = async (branch: string, body: unknown): Promise<Response> => {
+    const before = beforeMoving;
+    beforeMoving = undefined;
+    await before?.();
+    if (!github.mayWrite) return trouble(OUT_OF_REACH);
+    const sha = textAt(body, "sha");
+    if (commits.get(sha)?.parent !== branches.get(branch)) {
+      return trouble({ status: 422, message: "Update is not a fast forward" });
+    }
+    branches.set(branch, sha);
+    return Response.json({ object: { sha } });
+  };
+
+  const read = (path: string, query: URLSearchParams): Response => {
+    const branch = /^\/git\/ref\/heads\/(.+)$/.exec(path)?.[1];
+    if (path === "") return Response.json({ full_name: "octo/blog", permissions: { push: true } });
+    if (branch !== undefined) {
+      const sha = branches.get(decodeURIComponent(branch));
+      return sha === undefined ? trouble(NOT_FOUND) : Response.json({ object: { sha } });
+    }
+    const of = commits.get(/^\/git\/commits\/(\w+)$/.exec(path)?.[1] ?? "");
+    if (of !== undefined) return Response.json({ tree: { sha: of.tree } });
+    const at = decodeURIComponent(/^\/contents\/(.+)$/.exec(path)?.[1] ?? "");
+    if (at !== "") {
+      const files = filesAt(query.get("ref") ?? "");
+      const sha = files.get(at);
+      if (sha !== undefined) return Response.json({ type: "file", sha });
+      const isFolder = [...files.keys()].some((each) => each.startsWith(`${at}/`));
+      return isFolder ? Response.json([{ type: "file" }]) : trouble(NOT_FOUND);
+    }
+    if (path === "/commits") {
+      const file = query.get("path") ?? "";
+      const changed: { sha: string }[] = [];
+      for (let sha = branches.get(query.get("sha") ?? ""); sha !== undefined;) {
+        const parent = commits.get(sha)?.parent;
+        if (filesAt(sha).get(file) !== filesAt(parent).get(file)) changed.push({ sha });
+        sha = parent;
+      }
+      return Response.json(changed);
+    }
+    return trouble(NOT_FOUND);
+  };
+
+  const answer = async (
+    method: string,
+    url: URL,
+    token: string,
+    raw: unknown,
+  ): Promise<Response> => {
+    const [, repo = "", path = ""] = /^\/repos\/([^/]+\/[^/]+)(.*)$/.exec(url.pathname) ?? [];
+    calls.push({ method, path, token });
+    const found = [...troubles].find(([at]) => `${method} ${path}`.startsWith(at))?.[1];
+    if (found === "unreachable") return Promise.reject(new TypeError("fetch failed"));
+    if (found !== undefined && found !== "lost") return trouble(found);
+    if (token !== github.token) return trouble(BAD_CREDENTIALS);
+    const isSeen = repo.toLowerCase() === "octo/blog" && (!github.isPrivate || github.mayWrite);
+    const body: unknown = typeof raw === "string" ? JSON.parse(raw) : undefined;
+    const response = !isSeen
+      ? trouble(NOT_FOUND)
+      : method === "GET"
+        ? read(path, url.searchParams)
+        : method === "POST"
+          ? await make(path, body)
+          : await move(decodeURIComponent(path.replace("/git/refs/heads/", "")), body);
+    if (found === "lost") return Promise.reject(new TypeError("connection lost"));
+    if (github.expires !== "") {
+      response.headers.set("github-authentication-token-expiration", github.expires);
+    }
+    return response;
+  };
+
+  const original = globalThis.fetch;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.origin !== "https://api.github.com") return original(input, init);
+    if (init?.redirect !== "manual") panic("GitHub is asked without following it elsewhere.");
+    const headers = new Headers(init.headers);
+    if (!headers.has("User-Agent")) return new Response("No User-Agent", { status: 403 });
+    const token = headers.get("Authorization")?.replace("Bearer ", "") ?? "";
+    return answer(init.method ?? "GET", url, token, init.body);
+  });
+  return github;
+};
+export type FakeGitHub = Awaited<ReturnType<typeof fakeGitHub>>;

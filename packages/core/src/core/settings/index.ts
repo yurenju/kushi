@@ -3,6 +3,7 @@ export {
   changeDailyNotesFolder,
   changeDailyNotesSubfolders,
   changeDailyNotesTemplate,
+  changePublishing,
   changeTaskFoldersFolder,
   changeTaskFoldersTemplate,
   emptySettingsFile,

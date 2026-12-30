@@ -1,0 +1,245 @@
+import { describe, expect, test } from "vitest";
+import {
+  type ArticleProperty,
+  noPublishing,
+  type PublishingSettings,
+} from "../../core/publishing/index.ts";
+import { parseNotePath } from "../../core/vault/index.ts";
+import { panic } from "../../lib/result/index.ts";
+import { type PublicationOf, publicationOf, publishedAt } from "./publication.ts";
+import { withProperties } from "./properties.ts";
+
+const property = (
+  name: string,
+  source:
+    | { readonly from: "auto"; readonly value: string }
+    | { readonly from: "typed"; readonly value: string; readonly optional?: boolean }
+    | { readonly from: "choice"; readonly options: readonly string[] },
+  list = false,
+): ArticleProperty => ({
+  name,
+  list,
+  unknown: {},
+  ...(source.from === "typed" ? { optional: false, ...source } : source),
+});
+
+const SETTINGS: PublishingSettings = {
+  ...noPublishing,
+  repo: "octo/blog",
+  branch: "main",
+  path: "src/content/posts/{year}/{date}_{name}/content.md",
+  url: "https://blog.example/zh/posts/{date}_{name}",
+  properties: [
+    property("title", { from: "typed", value: "{title}" }),
+    property("slug", { from: "auto", value: "{date}_{name}" }),
+    property("date", { from: "auto", value: "{date}" }),
+    property("draft", { from: "auto", value: "false" }),
+    property("categories", { from: "choice", options: ["tech", "life"] }, true),
+  ],
+};
+
+const path = (() => {
+  const parsed = parseNotePath("寫作/開發/content.md");
+  return parsed._tag === "Ok" ? parsed.value : panic("not a path");
+})();
+
+const publish = (text: string, of: Partial<PublicationOf> = {}) =>
+  publicationOf({
+    path,
+    text,
+    settings: SETTINGS,
+    day: "2026-12-30",
+    name: "naruhodo",
+    answers: new Map(),
+    ...of,
+  });
+const withOnly = (...properties: ArticleProperty[]) => ({ settings: { ...SETTINGS, properties } });
+
+test("a note becomes the file, address and place the settings describe", () => {
+  const { text, to, url, obstacles } = publish("# 日漫：看不懂\n\n第一段。\n\n第二段。\n");
+  expect(text).toBe(`---
+title: 日漫：看不懂
+slug: 2026-12-30_naruhodo
+date: 2026-12-30
+draft: false
+categories:
+  - tech
+---
+
+第一段。
+
+第二段。
+`);
+  expect(to).toBe("src/content/posts/2026/2026-12-30_naruhodo/content.md");
+  expect(url).toBe("https://blog.example/zh/posts/2026-12-30_naruhodo");
+  expect(obstacles).toEqual([]);
+});
+
+describe("its title", () => {
+  const title = (text: string) => publish(text).asked.find((each) => each.name === "title")?.value;
+  test("is the property's, else the first heading's, else the note's name", () => {
+    expect(title("---\ntitle: 屬性\n---\n# 標題\n內文")).toBe("屬性");
+    expect(title("\n# **標題** [[筆記|連結]] #\n內文")).toBe("標題 連結");
+    expect(title("## 第二層\n內文")).toBe("content");
+    expect(title("內文\n# 標題")).toBe("content");
+  });
+
+  test("a leading H1 is not sent, any other heading is", () => {
+    const { settings } = withOnly();
+    expect(publish("# 標題\n\n內文", { settings }).text).toBe("內文");
+    expect(publish("內文\n# 標題", { settings }).text).toBe("內文\n# 標題");
+    expect(publish("## 標題\n內文", { settings }).text).toBe("## 標題\n內文");
+  });
+});
+
+describe("the properties", () => {
+  test("what is typed is text whatever it looks like", () => {
+    for (const typed of ["true", "2026-12-30", "a: b # c", '"q"', "- a"]) {
+      const { text } = publish("內文", { answers: new Map([["title", typed]]) });
+      expect(text).toContain(`title: ${JSON.stringify(typed)}\n`);
+    }
+  });
+
+  test("the note's own goes first, written as it is there", () => {
+    const note = "---\ndate: 2025-01-02\ndraft: true\ntitle: 2025\ncategories: [a, b]\n---\n內文";
+    const { text, asked } = publish(note);
+    expect(text).toContain(
+      "title: 2025\nslug: 2026-12-30_naruhodo\ndate: 2025-01-02\ndraft: true\n",
+    );
+    expect(text).toContain("categories:\n  - a\n  - b\n---");
+    expect(asked.map((each) => each.name)).toEqual(["title"]);
+  });
+
+  test("a value the options lack is one of them for this note", () => {
+    const { asked } = publish("---\ncategories: news\n---\n");
+    expect(asked[1]).toMatchObject({ value: "news", options: ["news", "tech", "life"] });
+  });
+
+  test("only those listed are sent, and nothing of the others", () => {
+    const { text, notSent } = publish(
+      "---\n私人: 秘密\ndate: 2026-01-01 # 秘密\n# 秘密\nstatus: 草稿\n---\n內文",
+    );
+    expect(text).not.toContain("秘密");
+    expect(notSent).toEqual(["私人", "status"]);
+  });
+
+  test("one that has to be filled in stops it, an optional one is left out", () => {
+    const note = "內文";
+    const required = publish(note, withOnly(property("summary", { from: "typed", value: "" })));
+    expect(required.obstacles).toEqual([{ _tag: "Empty", property: "summary" }]);
+    const optional = property("summary", { from: "typed", value: "", optional: true });
+    const left = publish(note, withOnly(optional));
+    expect(left).toMatchObject({ obstacles: [], text: "內文" });
+    expect(left.asked).toEqual([{ name: "summary", value: "", optional: true }]);
+  });
+
+  test("one written in a way Kushi does not read stops it, unless it is not sent", () => {
+    expect(publish("---\ntitle: |\n  兩行\n---\n").obstacles).toEqual([
+      { _tag: "Unreadable", property: "title" },
+    ]);
+    expect(publish("---\nother: |\n  兩行\n---\n").obstacles).toEqual([]);
+    expect(publish("---\n- 清單\n---\n").obstacles).toEqual([{ _tag: "Unreadable" }]);
+  });
+
+  test("a text that starts with a line does not become properties", () => {
+    expect(publish("---\na\n", withOnly()).text).toBe("\n---\na\n");
+  });
+});
+
+describe("the text", () => {
+  const { settings } = withOnly();
+  const body = (text: string) => publish(text, { settings });
+
+  test("links to notes are plain text", () => {
+    const { text, links } = body(
+      "見 [[開發筆記]]、[[a/b#一#二]]、[[開發筆記|**這篇**]]、[文字](./別的.md) 和 [[#段落]]。\n\n| [[表格\\|欄]] |\n| --- |",
+    );
+    expect(text).toBe("見 開發筆記、a/b › 一 › 二、**這篇**、文字 和 段落。\n\n| 欄 |\n| --- |");
+    expect(links).toEqual(["開發筆記", "a/b › 一 › 二", "**這篇**", "文字", "段落", "欄"]);
+  });
+
+  test("so are embeds of notes and of files that are no image", () => {
+    const { text, embeds, obstacles } = body("![[另一篇#段]]\n![[a/簡報.pdf]] ![說明](檔案.pdf)");
+    expect(text).toBe("另一篇 › 段\na/簡報.pdf 說明");
+    expect(embeds).toEqual(["另一篇 › 段", "a/簡報.pdf", "說明"]);
+    expect(obstacles).toEqual([]);
+  });
+
+  test("addresses, images on the web and code stay", () => {
+    const note =
+      "[a](https://a.example) https://b.example [段](#section) ![圖](https://a.example/x.png)\n`[[a]]`\n\n```\n[[b]] ![[c.png]]\n```\n";
+    expect(body(note)).toMatchObject({ text: note, links: [], embeds: [], obstacles: [] });
+  });
+
+  test("an image of the vault stops it", () => {
+    const { obstacles } = body("![[圖 1.png|300]]\n![說明](./assets/b.webp)\n![[圖 1.png]]");
+    expect(obstacles).toEqual([{ _tag: "Images", images: ["圖 1.png", "./assets/b.webp"] }]);
+  });
+
+  test("a task's own ID is left out", () => {
+    expect(body("- [ ] 買票 ^t-0123456789ab").text).toBe("- [ ] 買票");
+  });
+
+  test("keeps its line ends and drops a BOM", () => {
+    expect(
+      publish("\uFEFF# 標題\r\n\r\n內文\r\n", withOnly(property("a", { from: "auto", value: "1" })))
+        .text,
+    ).toBe("---\r\na: 1\r\n---\r\n\r\n內文\r\n");
+  });
+});
+
+test("cannot be sent without a right name, before it is set up, or twice", () => {
+  expect(publish("內文", { name: "Naru" }).obstacles).toEqual([{ _tag: "BadName" }]);
+  expect(publish("內文", { settings: { ...SETTINGS, repo: "" } }).obstacles).toEqual([
+    { _tag: "NotSetUp" },
+  ]);
+  expect(publish("---\npublished_to: posts/a.md\n---\n內文").obstacles).toEqual([
+    { _tag: "AlreadyPublished" },
+  ]);
+});
+
+test("the hash tells what is sent, and where, from anything else", () => {
+  const { hash } = publish("內文");
+  expect(publish("內文").hash).toBe(hash);
+  const others = [
+    publish("內文。"),
+    publish("內文", { name: "other" }),
+    publish("內文", { answers: new Map([["title", "別的"]]) }),
+    publish("內文", { settings: { ...SETTINGS, repo: "octo/other" } }),
+    publish("內文", { settings: { ...SETTINGS, branch: "next" } }),
+  ];
+  expect(others.map((each) => each.hash)).not.toContain(hash);
+});
+
+test("the note gets what was sent, where it is, and nothing else changed", () => {
+  const note = "---\ntags: [a]   # 留著\ndate:   2025-01-02\n---\n# 標題\n[[連結]]\n";
+  const written = withProperties(note, publish(note).changes);
+  expect(written).toBe(
+    `---
+tags: [a]   # 留著
+date:   2025-01-02
+title: 標題
+slug: 2025-01-02_naruhodo
+draft: false
+categories:
+  - tech
+published: https://blog.example/zh/posts/2026-12-30_naruhodo
+published_to: src/content/posts/2026/2026-12-30_naruhodo/content.md
+---
+# 標題
+[[連結]]
+`.replace("slug: 2025-01-02", "slug: 2026-12-30"),
+  );
+  expect(publishedAt(written)).toEqual({
+    url: "https://blog.example/zh/posts/2026-12-30_naruhodo",
+    to: "src/content/posts/2026/2026-12-30_naruhodo/content.md",
+  });
+});
+
+test("an address that is none is not told as one", () => {
+  expect(publishedAt("---\npublished: javascript:alert(1)\npublished_to: a/b.md\n---\n")).toEqual({
+    url: undefined,
+    to: "a/b.md",
+  });
+  expect(publishedAt("內文 published_to: a/b.md")).toBeUndefined();
+});

@@ -39,7 +39,10 @@ import {
   linkNameOf,
   type MovePlan,
   type NoteToCheck,
+  type Publication,
+  publicationOf,
   rewriteLinks,
+  withProperties,
 } from "@kushi/core/editor/core/index.ts";
 import { withTasksNow } from "@kushi/core/sync/merge-notes.ts";
 import {
@@ -120,6 +123,8 @@ import {
   type TaskUpdate,
   updateTaskIn,
 } from "./tasks.ts";
+import type { PublishBody } from "@kushi/core/sync/publishing-http.ts";
+import { type Attempt, type GitHubToken, publishingStore } from "../publishing/store.ts";
 import { sha256Hex } from "../sha256.ts";
 
 /**
@@ -767,6 +772,7 @@ export class VaultObject extends DurableObject {
       ["files", "path"],
       ["links", "source"],
       ["history", "path"],
+      ["publishing_attempts", "note"],
     ] as const) {
       this.sql.exec(
         `UPDATE ${table} SET ${column} = ? || substr(${column}, length(?) + 1)
@@ -1114,6 +1120,7 @@ export class VaultObject extends DurableObject {
   /**
    * Stores `text`, made here from what is at `path`, there: over that file,
    * or with `created` as a new one, the `missing` folders above it made too.
+   * `fresh` starts a new history version (`storeFile`).
    */
   private putText(
     path: NotePath,
@@ -1121,9 +1128,10 @@ export class VaultObject extends DurableObject {
     missing: readonly NotePath[],
     created: boolean,
     actor: string,
+    fresh = created,
   ): StoredWrite {
     this.addFolders(missing, actor);
-    const written = this.storeFile(path, sha256HexNow(encodeUtf8(text)), text, actor, created);
+    const written = this.storeFile(path, sha256HexNow(encodeUtf8(text)), text, actor, fresh);
     this.log(
       created
         ? { type: "create", entry: { kind: "file", path, ...written } }
@@ -1223,6 +1231,80 @@ export class VaultObject extends DurableObject {
         read?.error._tag === "NewerSettingsFile"
           ? "newer_settings_file"
           : "unreadable_settings_file",
+    });
+  }
+
+  private get publishing() {
+    return publishingStore(this.sql);
+  }
+
+  /** The vault's GitHub token (GitHub 金鑰), for the Worker alone. */
+  gitHubToken(): GitHubToken | undefined {
+    return this.publishing.token();
+  }
+
+  /** Keeps `token` in place of the one there was; undefined for none. */
+  setGitHubToken(token: GitHubToken | undefined): void {
+    this.ctx.storage.transactionSync(() => this.publishing.setToken(token));
+  }
+
+  /**
+   * What publishing (發布) the note at `path` as `body` says comes to, and
+   * takes; undefined when there is no such note, or the settings cannot be read.
+   */
+  async toPublish(
+    path: NotePath,
+    body: PublishBody,
+  ): Promise<
+    | {
+        readonly publication: Publication;
+        readonly repo: string;
+        readonly branch: string;
+        readonly token: GitHubToken | undefined;
+        readonly attempts: readonly Attempt[];
+      }
+    | undefined
+  > {
+    const read = await this.settings();
+    const text = isNote(path) ? this.row(path)?.text : undefined;
+    if (read._tag === "Err" || typeof text !== "string") return undefined;
+    const settings = read.value.publishing;
+    const answers = new Map(Object.entries(body.answers));
+    return {
+      publication: publicationOf({ ...body, path, text, settings, answers }),
+      repo: settings.repo,
+      branch: settings.branch,
+      token: this.publishing.token(),
+      attempts: this.publishing.attempts(path),
+    };
+  }
+
+  /** Before the branch takes the commit of `attempt`: keeps it, to find out later should its end not be known. */
+  beginPublishing(path: NotePath, attempt: Attempt): void {
+    this.publishing.begin(path, attempt);
+  }
+
+  /** The branch did not take `commit`, and will not. */
+  forgetPublishing(commit: string): void {
+    this.publishing.forget(commit);
+  }
+
+  /**
+   * The branch has the commit of `attempt`: keeps what was sent, and gives
+   * the note its properties, wherever it is by now and whatever was written in
+   * it since. False when it is gone.
+   */
+  finishPublishing(attempt: Attempt, actor: string): boolean {
+    return this.ctx.storage.transactionSync(() => {
+      const note = this.publishing.noteOf(attempt.commit);
+      this.publishing.sent(attempt);
+      this.publishing.forget(attempt.commit);
+      const row = note === undefined ? undefined : this.row(note);
+      if (typeof row?.text !== "string") return false;
+      const text = withProperties(row.text, attempt.changes);
+      // A version of its own, so that the one before stays in the history: what is typed meanwhile was typed in that.
+      if (text !== row.text) this.putText(storedPath(row.path), text, [], false, actor, true);
+      return true;
     });
   }
 
@@ -1330,6 +1412,8 @@ export class VaultObject extends DurableObject {
       );
       this.sql.exec("DELETE FROM files WHERE path = ?", path);
       this.sql.exec("DELETE FROM links WHERE source = ?", path);
+      // Another note may come to be here, which is not the one being published.
+      this.sql.exec("DELETE FROM publishing_attempts WHERE note = ?", path);
       this.log({ type: "delete", path }, actor, "file");
       return done(null);
     });

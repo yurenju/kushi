@@ -24,7 +24,10 @@ import { serverRecorder } from "./log.ts";
 
 type RequestEvent = NewEvent<"ServerRequest">;
 type Told = Partial<
-  Pick<RequestEvent, "vault" | "path" | "to" | "tool" | "outcome" | "google" | "events">
+  Pick<
+    RequestEvent,
+    "vault" | "path" | "to" | "tool" | "outcome" | "google" | "events" | "publishing"
+  >
 >;
 
 type Answering = {
@@ -63,6 +66,12 @@ export const logMove = (request: Request, path: RecordedPath, to: RecordedPath):
 /** Tells how reading Google Calendar for `request` went, and how many events there were. */
 export const logEvents = (request: Request, told: Pick<Told, "google" | "events">): void =>
   tell(request, told);
+
+/** Tells how publishing (發布), or checking a GitHub token, went for `request`. */
+export const logPublishing = (
+  request: Request,
+  publishing: NonNullable<Told["publishing"]>,
+): void => tell(request, { publishing });
 
 type Callback = (...args: unknown[]) => unknown;
 const isCallback = (value: unknown): value is Callback => typeof value === "function";

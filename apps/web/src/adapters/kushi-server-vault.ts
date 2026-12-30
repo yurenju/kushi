@@ -61,6 +61,7 @@ import {
   unreachable,
 } from "@kushi/core/lib/result/index.ts";
 import { decodeUtf8, encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
+import { mergeByProperties } from "@kushi/core/editor/core/index.ts";
 import {
   type DiagnosticId,
   failureOf,
@@ -1028,7 +1029,8 @@ export const kushiServerAdapter = (
   };
 
   /**
-   * How the note `change` writes is merged by its tasks, those of the server
+   * How the note `change` writes is merged: by its properties, where only
+   * those were set on one side, else by its tasks, those of the server
    * and those here; undefined when it is not, or what stops the sending. The cache has the text the
    * change was made on as long as nothing newer was read; one written again
    * while it was merged has it itself (`madeFrom`).
@@ -1042,14 +1044,18 @@ export const kushiServerAdapter = (
     const kept = await cache.readNote(path);
     const base =
       change.type === "write" && kept?.version === change.base ? kept.text : change.madeFrom;
-    if (base === undefined || !mayHaveTaskLines(base + text)) return undefined;
+    if (base === undefined) return undefined;
+    const byProperties: FileMerge = (one, other) => mergeByProperties(one, other, base);
+    if (!mayHaveTaskLines(base + text)) return byProperties;
     const read = reached(await asked.read(taskStorePath));
     if (read._tag === "Err" && read.error._tag !== "FileNotFound") return stopOn(read.error);
     const there = read._tag === "Ok" ? decodeUtf8(read.value.content) : undefined;
     if (there?._tag === "Err") return undefined;
     const here = waitingAt(taskStorePath)?.text ?? (await cache.readNote(taskStorePath))?.text;
     const byTasks = noteMergeBy({ theirs: there?.value, ours: here });
-    return byTasks && ((one, other) => byTasks.merge(one, other, base));
+    return byTasks === undefined
+      ? byProperties
+      : (one, other) => byProperties(one, other) ?? byTasks.merge(one, other, base);
   };
 
   /**

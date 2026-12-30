@@ -16,6 +16,7 @@ import {
   type Clock,
   createAutosave,
   makeNote,
+  type NoteMerger,
   notWritten,
   openForEditing,
   restoreNote,
@@ -35,6 +36,7 @@ import type { Recorder } from "@kushi/core/sync/diagnostics/index.ts";
 import {
   caret,
   createNoteContent,
+  mergeByProperties,
   type NoteFolds,
   type Selection,
 } from "@kushi/core/editor/core/index.ts";
@@ -531,7 +533,10 @@ export const openForPanes = (
   const write = async (puttingBack: boolean): Promise<boolean> => {
     const save = recordingSave(recorder, puttingBack ? restoreNote : saveNote, puttingBack);
     const text = textNow();
-    return match(await save(vault, saved, text, { at: clock.now(), copyMark }, tasks.merge), {
+    // Publishing (發布) sets properties of a note while it is typed in.
+    const merge: NoteMerger = async (texts) =>
+      mergeByProperties(texts.outside, texts.text, texts.base) ?? tasks.merge(texts);
+    return match(await save(vault, saved, text, { at: clock.now(), copyMark }, merge), {
       Ok: ({ value }) => {
         notices.dismiss(saveFailedKey(path));
         overLimit = false;

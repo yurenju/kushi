@@ -68,6 +68,9 @@ export const chooseInMenu = async (item: string): Promise<void> => {
 /** The screen that shows what will be public. */
 export const publishScreen = () => page.getByRole("dialog", { name: "發布到 blog.example" });
 
+/** The one notice of the app. */
+export const notice = () => page.getByRole("status", { name: "通知" });
+
 /** The text of the file at `path` of the vault, as the server has it. */
 export const textOn = async (server: FakeKushiServer, path: string): Promise<string> => {
   const read = await server.vault("筆記庫").read(notePath(path));

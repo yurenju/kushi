@@ -77,6 +77,23 @@ export const publishNote = async (
   return using.source.publish(path, body);
 };
 
+/** Why 發布… is off. */
+export const PUBLISHING_OFF = {
+  offline: publishingMessages.offline,
+  firstSync: publishingMessages.firstSync,
+  unsynced: publishingMessages.unsynced,
+  unsyncedInside: publishingMessages.unsynced,
+  underWay: publishingMessages.underWay,
+};
+/** Why 更新網站上的文章… is. */
+export const UPDATING_OFF: Readonly<Record<keyof typeof PUBLISHING_OFF, Message>> = {
+  offline: publishingMessages.updateOffline,
+  firstSync: publishingMessages.updateFirstSync,
+  unsynced: publishingMessages.updateUnsynced,
+  unsyncedInside: publishingMessages.updateUnsynced,
+  underWay: publishingMessages.updateUnderWay,
+};
+
 /** The reasons told as a sentence of their own, for storing a token too. */
 export const REASONS: Readonly<Partial<Record<Why, Message>>> = {
   noToken: publishingMessages.noToken,
@@ -88,6 +105,7 @@ export const REASONS: Readonly<Partial<Record<Why, Message>>> = {
   protected: publishingMessages.protected,
   busy: publishingMessages.busy,
   taken: publishingMessages.taken,
+  changed: publishingMessages.changedElsewhere,
   outdated: publishingMessages.outdated,
   noImages: publishingMessages.noImages,
   imagesFailed: publishingMessages.imagesFailed,

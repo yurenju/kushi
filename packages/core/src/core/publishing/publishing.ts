@@ -1,4 +1,4 @@
-import type { Day } from "../tasks/index.ts";
+import { type Day, isDay } from "../tasks/index.ts";
 import { fixedValue, textValue, type YamlValue } from "./yaml.ts";
 
 /** Fields of the settings file this version does not know: kept as they are, and written back. */
@@ -66,6 +66,29 @@ export const fillIn = (rule: string, { date, name, title }: Variables): string =
           : title,
   );
 
+/** The first day written in `made`, which a rule made. */
+export const dayIn = (made: string): Day | undefined =>
+  /(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)/g.exec(made)?.find(isDay);
+
+const NAME = String.raw`[a-z\d]+(?:-[a-z\d]+)*`;
+
+/** The English name in `made`, if it is `rule` that made it. */
+export const nameIn = (rule: string, made: string): string | undefined => {
+  let isFirst = true;
+  const pattern = rule
+    .split(/(\{(?:date|year|name)\})/)
+    .map((part) => {
+      if (part === "{date}") return String.raw`\d{4}-\d{2}-\d{2}`;
+      if (part === "{year}") return String.raw`\d{4}`;
+      if (part !== "{name}") return part.replace(/[\\^$.*+?()[\]{}|/]/g, String.raw`\$&`);
+      const group = isFirst ? `(${NAME})` : String.raw`\1`;
+      isFirst = false;
+      return group;
+    })
+    .join("");
+  return new RegExp(`^${pattern}$`).exec(made)?.[1];
+};
+
 /** What `rule` fills in without asking. A day and a year alone are no text to a site: it sorts by them. */
 export const autoValue = (rule: string, variables: Variables): YamlValue => {
   const text = fillIn(rule, variables);
@@ -105,6 +128,14 @@ export const isArticlePath = (path: string): boolean => {
     parts.every((part) => !["", ".", ".."].includes(part) && part.toLowerCase() !== ".git")
   );
 };
+
+/**
+ * Whether the file at `path` may be updated (更新) from a note that says it
+ * was published there, as anyone who writes in the vault can: nothing GitHub runs. Where
+ * Kushi did not put it there, the person is asked first (`repoChanges`).
+ */
+export const isUpdatedAt = (path: string): boolean =>
+  isArticlePath(path) && !path.split("/").some((part) => part.toLowerCase() === ".github");
 
 /** Whether `url` may be opened as an article's. */
 export const isWebAddress = (url: string): boolean =>

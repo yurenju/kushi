@@ -15,7 +15,9 @@ import {
   type HttpResponse,
 } from "@kushi/core/sync/http-server-vault.ts";
 import { API_VERSION } from "@kushi/core/sync/index.ts";
+import type { ChangedElsewhere } from "@kushi/core/core/publishing/index.ts";
 import {
+  type ArticleBody,
   parsePublishedBody,
   parsePublishingBody,
   parsePublishingRefusal,
@@ -34,6 +36,9 @@ export type PublishingFailed = {
   readonly why: PublishingProblem | "noAnswer";
   /** Whether the note may be published all the same, by this try or an earlier one. */
   readonly unfinished: boolean;
+  /** What it is about, for `changed` and `occupied`. */
+  readonly changed?: ChangedElsewhere;
+  readonly occupied?: readonly string[];
 };
 
 /** `fetch`, whose request can be given up: @kushi/core has no `AbortSignal`. */
@@ -48,6 +53,10 @@ const NO_ANSWER: PublishingFailed = { why: "noAnswer", unfinished: true };
 export type PublishingShown = {
   /** The token stored, null for none; undefined while the server has not said since the app started. */
   readonly token: StoredToken | null | undefined;
+  /** Whether it updates (更新) what is published; undefined while it has not said. */
+  readonly updates: boolean | undefined;
+  /** What it said last of each article asked about, by where that is in the repo. */
+  readonly articles: ReadonlyMap<string, ArticleBody>;
 };
 
 export type PublishingSource = {
@@ -56,13 +65,18 @@ export type PublishingSource = {
   readonly subscribe: (listener: () => void) => () => void;
   /**
    * Asks the server again; what is known stays when it cannot say. Gives
-   * whether a try to publish `note` may have worked with nobody told.
+   * whether a try to publish `note` may have worked with nobody told, and
+   * what the server knows of the article it is published as; undefined when it did not say.
    */
-  readonly read: (note?: NotePath) => Promise<boolean>;
+  readonly read: (
+    note?: NotePath,
+  ) => Promise<
+    { readonly unfinished: boolean; readonly article: ArticleBody | undefined } | undefined
+  >;
   /** Has the server check the token with GitHub, and store it, unless `givenUp` before that. */
   readonly setToken: (body: TokenBody, givenUp: AbortSignal) => AsyncResult<void, PublishingFailed>;
   readonly deleteToken: () => AsyncResult<void, PublishingFailed>;
-  /** Publishes the note at `path` as `body` says. */
+  /** Publishes the note at `path`, or updates its article, as `body` says. */
   readonly publish: (
     path: NotePath,
     body: PublishBody,
@@ -79,7 +93,11 @@ export const createPublishingSource = (options: {
 }): PublishingSource => {
   const { server, vault, supported } = options;
   const listeners = new Set<() => void>();
-  let shown: PublishingShown | undefined = supported.read() ? { token: undefined } : undefined;
+  const nothing: PublishingShown = { token: undefined, updates: undefined, articles: new Map() };
+  let shown: PublishingShown | undefined = supported.read() ? nothing : undefined;
+  /** How many reads have begun, and which of them the last of each article is from: one begun before a note was published may end after. */
+  let reads = 0;
+  const readIn = new Map<string, number>();
   const become = (next: PublishingShown | undefined) => {
     supported.write(next !== undefined);
     shown = next;
@@ -117,7 +135,9 @@ export const createPublishingSource = (options: {
     if (read._tag === "Err") return read;
     if (response.value.status >= 300) {
       const refused = parsePublishingRefusal(read.value);
-      return err(refused ? { why: refused.problem, unfinished: refused.unfinished } : NO_ANSWER);
+      if (refused === undefined) return err(NO_ANSWER);
+      const { problem, ...about } = refused;
+      return err({ why: problem, ...about });
     }
     const parsed = parse(read.value);
     return parsed === undefined ? err(NO_ANSWER) : ok(parsed);
@@ -127,21 +147,32 @@ export const createPublishingSource = (options: {
     answer: Result<PublishingBody, PublishingFailed>,
   ): Result<void, PublishingFailed> => {
     if (answer._tag === "Err") return answer;
-    become(answer.value);
+    become({ ...(shown ?? nothing), token: answer.value.token });
     return ok(undefined);
   };
 
-  const read = async (note?: NotePath): Promise<boolean> => {
+  const read: PublishingSource["read"] = async (note) => {
+    reads += 1;
+    const turn = reads;
     const asked = request("GET", publishingPaths.state(vault, note));
     const response = await asked;
     // A server from before publishing, or a sign-in that may not use it.
     if (response._tag === "Ok" && [403, 404].includes(response.value.status)) {
       become(undefined);
-      return false;
+      return { unfinished: false, article: undefined };
     }
     const answer = await answered(asked, parsePublishingBody);
-    taken(answer);
-    return answer._tag === "Ok" && answer.value.unfinished === true;
+    if (answer._tag === "Err") return undefined;
+    const { token, updates = false, article, unfinished = false } = answer.value;
+    const isLast = article !== undefined && turn > (readIn.get(article.to) ?? 0);
+    if (isLast) readIn.set(article.to, turn);
+    const articles = shown?.articles ?? nothing.articles;
+    become({
+      token,
+      updates,
+      articles: isLast ? new Map(articles).set(article.to, article) : articles,
+    });
+    return { unfinished, article };
   };
 
   return {

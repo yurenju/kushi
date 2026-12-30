@@ -23,10 +23,35 @@ export const publishingMessages = defineMessages("publishing", {
     about: "Small print at the end of a note’s menu, why “Publish…” is off",
     en: "This note is being published",
   },
+  updateOffline: {
+    about:
+      "Small print at the end of a note’s menu, why “Update the article on the website…” is off",
+    en: "Can’t update while offline",
+  },
+  updateFirstSync: {
+    about:
+      "Small print at the end of a note’s menu, why “Update the article on the website…” is off: the vault’s first sync to a folder on this computer goes on",
+    en: "Can’t update until the sync is done",
+  },
+  updateUnsynced: {
+    about:
+      "Small print at the end of a note’s menu, why “Update the article on the website…” is off",
+    en: "Can’t update: this note isn’t synced",
+  },
+  updateUnderWay: {
+    about:
+      "Small print at the end of a note’s menu, why “Update the article on the website…” is off",
+    en: "This article is being updated",
+  },
 
   title: {
     about: "Title of the publish screen. {site} is the website’s host, as example.com",
     en: "Publish to {site}",
+  },
+  updateTitle: {
+    about:
+      "Title of the publish screen for a note that is published already: what is sent takes the place of what the website has",
+    en: "Update the article on the website",
   },
   name: {
     about:
@@ -145,9 +170,24 @@ export const publishingMessages = defineMessages("publishing", {
       "Problem on the publish screen: the block of properties at the top of the note is broken",
     en: "Kushi can’t read the properties at the top of the note.",
   },
+  badPlace: {
+    about:
+      "Problem on the screen for updating an article: the note’s property {property} names a file that is no article, {place}",
+    en: "The note’s property “{property}” says {place}, which isn’t an article Kushi can update.",
+  },
+  unknownValue: {
+    about:
+      "Problem on the screen for updating an article: the property {property}, set up after it was published, is made of the day or the English name it was published with, and Kushi doesn’t know those",
+    en: "Kushi doesn’t know which day or name this article was published with, so it can’t fill in “{property}”. Write that property in the note.",
+  },
   notSetUp: {
     about: "Problem on the publish screen: the settings were changed elsewhere meanwhile",
     en: "Where to publish isn’t fully set up any more. See the settings.",
+  },
+  otherTitle: {
+    about:
+      "Warning on the publish screen, and under “Published”: the first line of the note is a heading that is not the article’s title. {title} is the title that is sent, {property} the name of the note’s property it is from, {heading} the heading",
+    en: "The title that’s sent is “{title}”, from the property “{property}”. The heading “{heading}” isn’t sent.",
   },
   links: {
     about:
@@ -186,7 +226,15 @@ export const publishingMessages = defineMessages("publishing", {
       "Above the button of the publish screen on a phone, where the whole text is below the form",
     en: "This makes it public. Scroll down to see all of it.",
   },
+  updateAbout: {
+    about: "Beside the button of the screen for updating an article",
+    en: "Its address and date stay. You’ll see the change once the website has updated.",
+  },
   publish: { about: "Button: makes the article public", en: "Publish" },
+  update: {
+    about: "Button: puts the note as it is now in place of the article on the website",
+    en: "Update",
+  },
 
   publishing: {
     about: "Notice while it goes on. {note} is the note’s name",
@@ -197,6 +245,15 @@ export const publishingMessages = defineMessages("publishing", {
       "The same notice where images go along, which takes longer: closing Kushi, or the phone going to sleep, stops it. {note} is the note’s name",
     en: "Publishing “{note}” and its images… Keep Kushi open until it’s done.",
   },
+  updating: {
+    about: "Notice while an article is updated. {note} is the note’s name",
+    en: "Updating “{note}”…",
+  },
+  updatingImages: {
+    about:
+      "The same as “Publishing … and its images”, for an article that is updated. {note} is the note’s name",
+    en: "Updating “{note}” and its images… Keep Kushi open until it’s done.",
+  },
   done: {
     about: "Notice. {note} is the note’s name",
     en: "Published “{note}”. You’ll see it once the website has updated.",
@@ -205,6 +262,19 @@ export const publishingMessages = defineMessages("publishing", {
     about:
       "Notice: an earlier try had worked, though nobody heard of it. {note} is the note’s name",
     en: "“{note}” was already published by an earlier try, as it was then. Nothing was sent again.",
+  },
+  updated: {
+    about: "Notice. {note} is the note’s name",
+    en: "Updated “{note}”. You’ll see it once the website has updated.",
+  },
+  updatedEarlier: {
+    about:
+      "Notice: an earlier try to update had worked, though nobody heard of it. {note} is the note’s name",
+    en: "“{note}” was already updated by an earlier try, as it was then. Nothing was sent again.",
+  },
+  unchangedInRepo: {
+    about: "Notice after “Update”: the repo had just this already. {note} is the note’s name",
+    en: "The repo already has “{note}” as it is now. Nothing was sent.",
   },
   notWritten: {
     about: "After the notice that a note was published: it was deleted meanwhile, say",
@@ -216,18 +286,18 @@ export const publishingMessages = defineMessages("publishing", {
   },
   gone: {
     about: "Notice: the publish screen closed, as the note is not there any more",
-    en: "The note was moved or deleted elsewhere. Nothing was published.",
+    en: "The note was moved or deleted elsewhere. Nothing was sent.",
   },
 
   mayBePublished: {
     about:
-      "After the reason why a note was not published now: it isn’t known whether an earlier try worked",
-    en: "An earlier try may still have published it. Try again to find out.",
+      "After the reason why a note was not published or updated now: it isn’t known whether an earlier try worked",
+    en: "An earlier try may still have worked. Try again to find out.",
   },
   beingPublished: {
     about:
-      "Notice: another device publishes the note at this moment, or this one did a moment ago. {note} is the note’s name",
-    en: "“{note}” is being published right now. Look again in a minute.",
+      "Notice: another device publishes or updates the article at this moment, or this one did a moment ago. {note} is the note’s name",
+    en: "“{note}” is being sent to GitHub right now. Look again in a minute.",
   },
   unchanged: {
     about: "After the reason why a note was not published",
@@ -235,23 +305,24 @@ export const publishingMessages = defineMessages("publishing", {
   },
   notSaved: {
     about: "Reason why a note was not published: its last changes could not be saved",
-    en: "Not published: the note’s changes couldn’t be saved first.",
+    en: "Nothing was sent: the note’s changes couldn’t be saved first.",
   },
   notOnServer: {
     about: "Reason why a note was not published: its last changes did not get to the Kushi server",
-    en: "Not published: the latest changes haven’t reached the Kushi server yet.",
+    en: "Nothing was sent: the latest changes haven’t reached the Kushi server yet.",
   },
   cannotAsk: {
-    about: "Notice when “Publish” is chosen: the Kushi server did not answer",
-    en: "Can’t reach the Kushi server, so nothing can be published now.",
+    about:
+      "Notice when “Publish” or “Update the article” is chosen: the Kushi server did not answer",
+    en: "Can’t reach the Kushi server. Try again later.",
   },
   noToken: {
     about: "Reason why a note was not published",
-    en: "Not published: there’s no GitHub token yet.",
+    en: "Nothing was sent: there’s no GitHub token yet.",
   },
   anotherRepo: {
     about: "Reason why a note was not published: the settings name another GitHub repo since",
-    en: "Not published: the GitHub token is for another repo.",
+    en: "Nothing was sent: the GitHub token is for another repo.",
   },
   tokenRefused: {
     about: "Reason, for publishing and for storing a token",
@@ -282,6 +353,34 @@ export const publishingMessages = defineMessages("publishing", {
     about: "Reason why a note was not published",
     en: "The repo already has a file in that place. Choose another English name.",
   },
+  cannotUpdate: {
+    about:
+      "Notice when “Update the article” is chosen: the Kushi server is from before Kushi could do this",
+    en: "Your Kushi server is too old to update articles. Update the server first.",
+  },
+  changedElsewhere: {
+    about:
+      "Reason why an article was not updated, when the question whether to replace it could not be asked",
+    en: "The article isn’t as Kushi last sent it to GitHub. Try again to choose whether to replace it.",
+  },
+  changedMeanwhile: {
+    about:
+      "Notice in place of the question whether to replace the article, while another note is open. {note} is the note’s name",
+    en: "“{note}” isn’t updated yet: the article isn’t as Kushi last sent it to GitHub.",
+  },
+  chooseReplace: {
+    about: "Button of that notice: asks whether to replace the article",
+    en: "Choose whether to replace it…",
+  },
+  occupied: {
+    about:
+      "Reason why an article was not updated: files that Kushi did not put into the repo are where new images, or the article, would go. {names} are where they are",
+    en: {
+      one: "The repo has a file of its own where this would go: {names}. Kushi won’t replace it. Rename the image in the note.",
+      other:
+        "The repo has {count} files of its own where these would go: {names}. Kushi won’t replace them. Rename the images in the note.",
+    },
+  },
   outdated: {
     about: "Reason why a note was not published",
     en: "The note, its images or the settings changed after you saw what would be public. Look at it again first.",
@@ -310,17 +409,70 @@ export const publishingMessages = defineMessages("publishing", {
   },
   unsure: {
     about: "Notice: GitHub did not answer to the last step. {note} is the note’s name",
-    en: "GitHub didn’t say whether it took “{note}”. Try again in a minute: Kushi checks first, and won’t publish it twice.",
+    en: "GitHub didn’t say whether it took “{note}”. Try again in a minute: Kushi checks first, and won’t send it twice.",
   },
   noAnswer: {
     about: "Notice: the Kushi server did not answer. {note} is the note’s name",
-    en: "The Kushi server didn’t say whether “{note}” was published. Try again: Kushi checks first, and won’t publish it twice.",
+    en: "The Kushi server didn’t say whether it sent “{note}”. Try again: Kushi checks first, and won’t send it twice.",
   },
   openSettings: { about: "Button of a notice", en: "Open settings" },
+  replaceTitle: {
+    about:
+      "Title of a dialog when an article is updated whose files in the repo are not as Kushi left them. {note} is the note’s name",
+    en: "Replace “{note}” on GitHub?",
+  },
+  changedText: {
+    about: "In that dialog. {repo} is the GitHub repo, as owner/name; the files are listed below",
+    en: "These files in {repo} were changed or deleted after Kushi last sent them. Updating replaces them with Kushi’s version:",
+  },
+  unknownText: {
+    about:
+      "In that dialog, when Kushi has no record of what it last sent. {repo} is the GitHub repo, as owner/name; the files are listed below",
+    en: "Kushi has no record of what it sent to {repo} before, so it can’t tell whether these files were changed. Updating replaces them:",
+  },
+  goneTitle: {
+    about:
+      "Title of a dialog when an article is updated and its file is not in the repo any more. {note} is the note’s name",
+    en: "Put “{note}” back on the website?",
+  },
+  goneText: {
+    about: "In that dialog. {repo} is the GitHub repo, as owner/name; the files are listed below",
+    en: "{repo} doesn’t have this article. It may have been deleted or moved there, or published to another repo.",
+  },
+  replace: {
+    about: "Red button of a dialog: puts Kushi’s version in place of the files in the repo",
+    en: "Replace",
+  },
+  putBack: {
+    about: "Red button of a dialog: puts the article into the repo again",
+    en: "Put it back",
+  },
 
   published: {
     about: "Button in the top bar of a note that is published, and the title of what it opens",
     en: "Published",
+  },
+  hasChanges: {
+    about:
+      "Button in the top bar in place of “Published”, and the title of what it opens: the note was changed, and the website has the old one",
+    en: "Changes not on the website",
+  },
+  updateArticle: {
+    about: "Button there: shows what would be public, then updates the article",
+    en: "Update…",
+  },
+  publishedOn: {
+    about:
+      "Under “Published”, before one of the next two. {date} is the day it was first published",
+    en: "Published {date}.",
+  },
+  changedSince: {
+    about: "Under “Changes not on the website”",
+    en: "It was changed after it was last sent. The website still has the old one.",
+  },
+  notChanged: {
+    about: "Under “Published”: the note is as it was last sent",
+    en: "No changes since it was last sent.",
   },
   openArticle: { about: "Button: opens the article on the website", en: "Open the article" },
   copyAddress: { about: "Button: copies the article’s address", en: "Copy address" },

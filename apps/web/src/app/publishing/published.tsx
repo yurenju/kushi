@@ -1,13 +1,25 @@
 import { useId } from "react";
-import type { PublishedAt } from "@kushi/core/editor/core/index.ts";
+import type { OtherTitle, PublishedAt } from "@kushi/core/editor/core/index.ts";
 import { fromPromise } from "@kushi/core/lib/result/index.ts";
 import { t } from "../../lib/i18n/index.ts";
+import { sentences } from "../joining.ts";
 import { useNotices } from "../notice/notices.ts";
 import { CopyIcon, OpenIcon, PublishIcon } from "../menu-icons.tsx";
+import type { CommandActions } from "../shell/commands.ts";
 import type { ActionItem } from "../shell/menu-button.tsx";
 import { usePopover } from "../shell/use-popover.ts";
 import { publishingMessages } from "./publishing.messages.ts";
 import "../styles/publishing.css";
+
+/** A note that is published: where, and how the site stands against it. */
+export type Published = PublishedAt & {
+  /** Whether it was changed since it was last sent (有修改還沒更新); undefined while that is not known. */
+  readonly changed: boolean | undefined;
+  /** The note's heading, where the title sent is another. */
+  readonly otherTitle: OtherTitle | undefined;
+  /** The day it was published, as it reads; undefined while that is not known. */
+  readonly on: string | undefined;
+};
 
 /** The one notice about publishing. */
 export const NOTICE = "publishing";
@@ -38,10 +50,25 @@ export const useCopyAddress = (): ((url: string) => void) => {
 const placeText = ({ url, to }: PublishedAt): string =>
   url ?? t(publishingMessages.noAddress, { place: to });
 
+const titleOf = ({ changed }: Published): string =>
+  t(publishingMessages[changed === true ? "hasChanges" : "published"]);
+
+/** When it was published, and how it stands; undefined where nothing of it is known. */
+const standing = ({ changed, on, otherTitle }: Published): string | undefined => {
+  const said = sentences(
+    on === undefined ? undefined : t(publishingMessages.publishedOn, { date: on }),
+    changed === undefined
+      ? undefined
+      : t(publishingMessages[changed ? "changedSince" : "notChanged"]),
+    otherTitle && t(publishingMessages.otherTitle, otherTitle),
+  );
+  return said === "" ? undefined : said;
+};
+
 /** 已發布 in the phone layout, on top of the note's menu: where the article is, and what can be done with it. */
-export const publishedItems = (at: PublishedAt, copy: (url: string) => void) => ({
-  title: t(publishingMessages.published),
-  text: placeText(at),
+export const publishedItems = (at: Published, copy: (url: string) => void) => ({
+  title: titleOf(at),
+  lines: [standing(at), placeText(at)].filter((line) => line !== undefined),
   items: (at.url === undefined
     ? []
     : [
@@ -58,13 +85,20 @@ export const publishedItems = (at: PublishedAt, copy: (url: string) => void) => 
       ]) satisfies readonly ActionItem[],
 });
 
-/** 已發布 in the top bar of a note that is published: opens its address, to open or to copy. */
-export const PublishedButton = (props: { readonly at: PublishedAt }) => {
-  const { at } = props;
+/**
+ * 已發布, or 有修改還沒更新, in the top bar of a note that is published: opens
+ * how it stands, and its address, to open or to copy; and to `update` it, once it was changed.
+ */
+export const PublishedButton = (props: {
+  readonly of: Published;
+  readonly update: CommandActions["updateArticle"];
+}) => {
+  const { of: at, update } = props;
   const id = useId();
   const { open, setOpen, close, popoverRef } = usePopover();
   const copy = useCopyAddress();
-  const label = t(publishingMessages.published);
+  const label = titleOf(at);
+  const said = standing(at);
   return (
     <>
       <button
@@ -88,24 +122,39 @@ export const PublishedButton = (props: { readonly at: PublishedAt }) => {
       >
         {open && (
           <>
+            {said !== undefined && <p>{said}</p>}
             <p className="published-address">{placeText(at)}</p>
-            {at.url !== undefined && (
-              <div className="published-actions">
+            <div className="published-actions">
+              {at.changed === true && typeof update === "function" && (
                 <button
                   type="button"
-                  className="button"
+                  className="button button-primary"
                   onClick={() => {
                     close();
-                    openArticle(at.url ?? "");
+                    update();
                   }}
                 >
-                  {t(publishingMessages.openArticle)}
+                  {t(publishingMessages.updateArticle)}
                 </button>
-                <button type="button" className="button" onClick={() => copy(at.url ?? "")}>
-                  {t(publishingMessages.copyAddress)}
-                </button>
-              </div>
-            )}
+              )}
+              {at.url !== undefined && (
+                <>
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => {
+                      close();
+                      openArticle(at.url ?? "");
+                    }}
+                  >
+                    {t(publishingMessages.openArticle)}
+                  </button>
+                  <button type="button" className="button" onClick={() => copy(at.url ?? "")}>
+                    {t(publishingMessages.copyAddress)}
+                  </button>
+                </>
+              )}
+            </div>
           </>
         )}
       </div>

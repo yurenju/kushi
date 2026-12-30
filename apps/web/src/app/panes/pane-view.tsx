@@ -6,7 +6,6 @@ import {
   type NotePath,
 } from "@kushi/core/core/vault/index.ts";
 import { type NodeId, type Pane, type PaneItem, shownIn } from "@kushi/core/core/panes/index.ts";
-import type { PublishedAt } from "@kushi/core/editor/core/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { AddButton } from "../canvas/add-button.tsx";
 import { FindCardButton } from "../canvas/find-card.tsx";
@@ -17,7 +16,7 @@ import {
   OfferCommandsContext,
   runnable,
 } from "../shell/commands.ts";
-import { PublishedButton } from "../publishing/published.tsx";
+import { type Published, PublishedButton } from "../publishing/published.tsx";
 import { ItemsMenuButton, MenuButton } from "../shell/menu-button.tsx";
 import { withShortcut } from "../shell/with-shortcut.ts";
 import { NoteMenu } from "../shell/note-menu.tsx";
@@ -102,8 +101,8 @@ export const PaneView = (props: {
   readonly total: number;
   /** ☰ is over the start of its top bar, once the sidebar is closed. */
   readonly first: boolean;
-  /** Where the note it shows is published (發布); undefined when it is not. */
-  readonly published?: PublishedAt | undefined;
+  /** Where the note it shows is published (發布), and whether the site has it as it is; undefined when it is not. */
+  readonly published?: Published | undefined;
   /** What the commands do for what this pane shows. */
   readonly actions: CommandActions;
   /** Takes the commands the page in it offers of its own: 找卡片 on a canvas (白板). */
@@ -170,7 +169,9 @@ export const PaneView = (props: {
             {props.menu}
             <AddButton actions={actions} />
             {findCard !== undefined && <FindCardButton onFind={findCard} />}
-            {!phone && props.published !== undefined && <PublishedButton at={props.published} />}
+            {!phone && props.published !== undefined && (
+              <PublishedButton of={props.published} update={actions.updateArticle} />
+            )}
             {file !== undefined && isNote(file) && (
               <NoteMenu note={file} actions={actions} published={props.published} />
             )}

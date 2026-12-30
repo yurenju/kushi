@@ -29,10 +29,10 @@ const cutTo = (text: string, bytes: number): string => {
 
 /**
  * Gives each image, asked for by the name it has in the vault, one no other
- * has in `assets`: some file systems and sites tell no case apart.
+ * has in `assets`, nor is among `used`: some file systems and sites tell no case apart.
  */
-export const assetNames = (): ((name: string) => string) => {
-  const taken = new Set<string>();
+export const assetNames = (used: readonly string[] = []): ((name: string) => string) => {
+  const taken = new Set(used.map((name) => name.toLowerCase()));
   return (name) => {
     const [stem, extension] = splitExtension(nfc(name).replace(UNSAFE, "-"));
     const short = cutTo(stem, MAX_STEM_BYTES);

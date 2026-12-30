@@ -200,9 +200,11 @@ export {
   type ArticleImage,
   type ImageContent,
   type Obstacle,
+  type OtherTitle,
   type Publication,
   type PublicationOf,
   publicationOf,
   publishedAt,
+  type PublishedArticle,
   type PublishedAt,
 } from "./publication.ts";

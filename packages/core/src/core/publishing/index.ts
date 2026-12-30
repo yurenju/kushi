@@ -5,14 +5,24 @@ export {
   MAX_IMAGES,
   MAX_IMAGES_BYTES,
 } from "./assets.ts";
+export {
+  asGitBlob,
+  type ChangedElsewhere,
+  type PublishedFile,
+  repoChanges,
+  type RepoChanges,
+} from "./changes.ts";
 export { parsePublishing, publishingJson } from "./publishing-json.ts";
 export {
   type ArticleProperty,
   autoValue,
   fillIn,
   hasVariables,
+  dayIn,
+  nameIn,
   isArticleName,
   isArticlePath,
+  isUpdatedAt,
   isBranch,
   isRepo,
   isSameRepo,

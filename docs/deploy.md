@@ -52,7 +52,7 @@ scripts/deploy-kushi.sh recover
 
 ### 發布到 GitHub
 
-伺服器這邊不用設定。把 Kushi 伺服器更新到有這個功能的版本，再到 app 的設定頁「發布」填 GitHub repo 和金鑰（fine-grained personal access token，只選那一個 repo，權限只要 Contents: Read and write）。金鑰存在筆記庫的 Durable Object，理由見 [ADR 0027](adr/0027-publishing-is-done-by-the-kushi-server-in-a-github-repo.md)。
+伺服器這邊不用設定。把 Kushi 伺服器更新到有這個功能的版本（伺服器太舊、只能發布時，app 不顯示「更新網站上的文章…」），再到 app 的設定頁「發布」填 GitHub repo 和金鑰（fine-grained personal access token，只選那一個 repo，權限只要 Contents: Read and write）。金鑰存在筆記庫的 Durable Object，理由見 [ADR 0027](adr/0027-publishing-is-done-by-the-kushi-server-in-a-github-repo.md)。
 
 ### Google Calendar
 

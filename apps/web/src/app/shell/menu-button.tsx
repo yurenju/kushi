@@ -32,6 +32,7 @@ const ICONS: Partial<Record<CommandName, ComponentType>> = {
   renameNote: RenameIcon,
   moveNote: MoveIcon,
   publishNote: PublishIcon,
+  updateArticle: PublishIcon,
   print: PrintIcon,
   deleteNote: DeleteIcon,
   activityLog: ActivityIcon,
@@ -58,7 +59,11 @@ type MenuButtonLook = {
   readonly sheetTitle?: string | undefined;
   /** What the Bottom Sheet has above the items: how things stand, and what can be done with it. */
   readonly sheetTop?:
-    | { readonly title: string; readonly text: string; readonly items: readonly ActionItem[] }
+    | {
+        readonly title: string;
+        readonly lines: readonly string[];
+        readonly items: readonly ActionItem[];
+      }
     | undefined;
   /** What the button shows. */
   readonly children: ReactNode;
@@ -108,7 +113,9 @@ export const ItemsMenuButton = (
                 {top !== undefined && (
                   <p className="sheet-top">
                     <strong>{top.title}</strong>
-                    {top.text}
+                    {top.lines.map((line) => (
+                      <span key={line}>{line}</span>
+                    ))}
                   </p>
                 )}
                 {items((item) => {

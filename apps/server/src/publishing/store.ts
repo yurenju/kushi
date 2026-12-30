@@ -1,11 +1,11 @@
 // What a vault keeps of publishing (發布, ADR 0027): the GitHub token, the
 // commits it may have made without knowing, and what it last sent of each
-// article. VaultObject calls these with its own storage.
+// article, by the repo and its place there. VaultObject calls these with its own storage.
 import { isRecord } from "@kushi/core/lib/record/index.ts";
-import { isSameRepo } from "@kushi/core/core/publishing/index.ts";
+import { isSameRepo, type PublishedFile } from "@kushi/core/core/publishing/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
-import type { PropertyChange } from "@kushi/core/editor/core/index.ts";
-import type { SentFile } from "./github.ts";
+import type { Day } from "@kushi/core/core/tasks/index.ts";
+import type { PropertyChange, PublishedArticle } from "@kushi/core/editor/core/index.ts";
 
 /** The token, and the one repo it was checked with and may be used for. It stays on the server. */
 export type GitHubToken = {
@@ -31,12 +31,22 @@ export type NewAttempt = {
   /** Where the article's file goes in the repo. */
   readonly to: string;
   readonly url: string;
-  readonly files: readonly SentFile[];
+  /** All of the article's files as they are with it, those it did not change too. */
+  readonly files: readonly PublishedFile[];
+  /** Of an update (更新): a file the commit changes, or takes away. */
+  readonly touched?: string | undefined;
+  /** Of an update: the files the commit takes away. */
+  readonly removed?: readonly string[] | undefined;
+  /** When it is published for the first time: that day, and its English name. */
+  readonly day?: Day | undefined;
+  readonly name?: string | undefined;
   /** What the note gets once it is published. */
   readonly changes: readonly PropertyChange[];
 };
 /** One kept, as its end is not known. */
 export type Attempt = NewAttempt & {
+  /** Where its note is: another one can be of the same article, as a copy is. */
+  readonly note: string;
   /** Whether the branch may still take it. */
   readonly mayLand: boolean;
 };
@@ -53,6 +63,11 @@ type AttemptRow = {
   files: string;
   changes: string;
   asked_at: number;
+  note: string;
+  touched: string | null;
+  removed: string | null;
+  day: string | null;
+  name: string | null;
 };
 
 const listIn = (json: string): readonly unknown[] => {
@@ -61,10 +76,14 @@ const listIn = (json: string): readonly unknown[] => {
 };
 const text = (raw: unknown): string => (typeof raw === "string" ? raw : "");
 
-const filesIn = (json: string): SentFile[] =>
+const filesIn = (json: string): PublishedFile[] =>
   listIn(json)
     .filter(isRecord)
-    .map(({ path, blob }) => ({ path: text(path), blob: text(blob) }));
+    .map(({ path, blob, hash }) => ({
+      path: text(path),
+      blob: text(blob),
+      ...(typeof hash === "string" ? { hash } : {}),
+    }));
 
 const changesIn = (json: string): PropertyChange[] =>
   listIn(json)
@@ -74,6 +93,11 @@ const changesIn = (json: string): PropertyChange[] =>
       ...(typeof was === "string" ? { was } : {}),
       lines: Array.isArray(lines) ? lines.map(text) : [],
     }));
+
+/** Keeps that git has `blob` for the content `hash`, so that no image is read to find out again. */
+const keepBlob = (sql: SqlStorage, hash: string, blob: string): void => {
+  sql.exec("INSERT OR REPLACE INTO git_blobs (hash, blob) VALUES (?, ?)", hash, blob);
+};
 
 export const publishingStore = (sql: SqlStorage) => ({
   token: (): GitHubToken | undefined => {
@@ -97,12 +121,13 @@ export const publishingStore = (sql: SqlStorage) => ({
     );
   },
 
-  /** The attempts for the note at `note`, the latest first. */
-  attempts: (note: string): Attempt[] =>
+  /** The attempts for the note at `note`, and for any other of the article at `to`, the latest first. */
+  attempts: (note: string, to?: string): Attempt[] =>
     sql
       .exec<AttemptRow>(
-        "SELECT commit_sha, repo, branch, published_to, url, files, changes, asked_at FROM publishing_attempts WHERE note = ? ORDER BY rowid DESC",
+        "SELECT * FROM publishing_attempts WHERE note = ? OR published_to = ? ORDER BY rowid DESC",
         note,
+        to ?? null,
       )
       .toArray()
       .map((row) => ({
@@ -113,20 +138,31 @@ export const publishingStore = (sql: SqlStorage) => ({
         url: row.url,
         files: filesIn(row.files),
         changes: changesIn(row.changes),
+        note: row.note,
+        touched: row.touched ?? undefined,
+        removed: row.removed === null ? undefined : listIn(row.removed).map(text),
+        day: row.day ?? undefined,
+        name: row.name ?? undefined,
         mayLand: row.asked_at + MAY_LAND_MS > Date.now(),
       })),
 
-  /** Has the note at `note` for one alone: gives its claim; undefined while another has it. */
-  claim: (note: NotePath): string | undefined => {
+  /**
+   * Has the note at `note`, and the article at `to` it is published as, for
+   * one alone: gives its claim; undefined while another has either.
+   */
+  claim: (note: NotePath, to: string | undefined): string | undefined => {
     sql.exec("DELETE FROM publishing_claims WHERE since <= ?", Date.now() - MAY_LAND_MS);
-    const isClaimed = sql.exec("SELECT 1 FROM publishing_claims WHERE note = ?", note).toArray()[0];
+    const isClaimed = sql
+      .exec("SELECT 1 FROM publishing_claims WHERE note = ? OR article = ?", note, to ?? null)
+      .toArray()[0];
     if (isClaimed !== undefined) return undefined;
     const id = crypto.randomUUID();
     sql.exec(
-      "INSERT INTO publishing_claims (id, note, since) VALUES (?, ?, ?)",
+      "INSERT INTO publishing_claims (id, note, since, article) VALUES (?, ?, ?, ?)",
       id,
       note,
       Date.now(),
+      to ?? null,
     );
     return id;
   },
@@ -158,13 +194,14 @@ export const publishingStore = (sql: SqlStorage) => ({
   purge: (): void => {
     sql.exec(
       `DELETE FROM publishing_attempts WHERE note GLOB '/trash/*'
-       AND substr(note, length('/trash/') + 1) NOT IN (SELECT CAST(seq AS TEXT) FROM trash)`,
+     AND substr(note, length('/trash/') + 1) NOT IN (SELECT CAST(seq AS TEXT) FROM trash)`,
     );
   },
 
-  begin: (note: NotePath, { commit, repo, branch, to, url, files, changes }: NewAttempt): void => {
+  begin: (note: NotePath, attempt: NewAttempt): void => {
+    const { commit, repo, branch, to, url, files, changes, touched, removed, day, name } = attempt;
     sql.exec(
-      "INSERT OR REPLACE INTO publishing_attempts (commit_sha, note, repo, branch, published_to, url, files, changes, asked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT OR REPLACE INTO publishing_attempts (commit_sha, note, repo, branch, published_to, url, files, changes, asked_at, touched, removed, day, name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       commit,
       note,
       repo,
@@ -174,6 +211,10 @@ export const publishingStore = (sql: SqlStorage) => ({
       JSON.stringify(files),
       JSON.stringify(changes),
       Date.now(),
+      touched ?? null,
+      removed === undefined ? null : JSON.stringify(removed),
+      day ?? null,
+      name ?? null,
     );
   },
 
@@ -188,11 +229,23 @@ export const publishingStore = (sql: SqlStorage) => ({
       .exec<{ note: string }>("SELECT note FROM publishing_attempts WHERE commit_sha = ?", commit)
       .toArray()[0]?.note,
 
-  /** Keeps the files `attempt` sent as those of its article, in place of any before. */
-  sent: ({ repo, to, files }: NewAttempt): void => {
+  /**
+   * Keeps the files `attempt` sent as those of its article, in place of any
+   * before: once, as others may be sent before its note is back from the trash.
+   */
+  sent: ({ commit, repo, to, files, day, name }: NewAttempt): void => {
+    if (files.length === 0) return;
+    sql.exec(
+      "UPDATE publishing_attempts SET files = '[]', removed = NULL WHERE commit_sha = ?",
+      commit,
+    );
     const key = [repo.toLowerCase(), to] as const;
+    if (day !== undefined && name !== undefined) {
+      sql.exec("INSERT OR REPLACE INTO published_articles VALUES (?, ?, ?, ?)", ...key, day, name);
+    }
     sql.exec("DELETE FROM published_files WHERE repo = ? AND published_to = ?", ...key);
-    for (const { path, blob } of files) {
+    for (const { path, blob, hash } of files) {
+      if (hash !== undefined) keepBlob(sql, hash, blob);
       sql.exec(
         "INSERT INTO published_files (repo, published_to, path, blob) VALUES (?, ?, ?, ?)",
         ...key,
@@ -201,6 +254,31 @@ export const publishingStore = (sql: SqlStorage) => ({
       );
     }
   },
+
+  /** What is known of the article at `to` in `repo`. */
+  article: (repo: string, to: string): PublishedArticle => {
+    const key = [repo.toLowerCase(), to] as const;
+    const files = sql
+      .exec<{ path: string; blob: string; hash: string | null }>(
+        "SELECT path, published_files.blob, hash FROM published_files LEFT JOIN git_blobs USING (blob) WHERE repo = ? AND published_to = ? ORDER BY published_files.rowid",
+        ...key,
+      )
+      .toArray()
+      .map(({ path, blob, hash }) => ({ path, blob, ...(hash === null ? {} : { hash }) }));
+    const first = sql
+      .exec<{ day: string; name: string }>(
+        "SELECT day, name FROM published_articles WHERE repo = ? AND published_to = ?",
+        ...key,
+      )
+      .toArray()[0];
+    return { files: files.length === 0 ? undefined : files, ...first };
+  },
+
+  keepBlob: (hash: string, blob: string): void => keepBlob(sql, hash, blob),
+  /** The hash git has of the content `hash`; undefined while nobody worked it out. */
+  blobOf: (hash: string): string | undefined =>
+    sql.exec<{ blob: string }>("SELECT blob FROM git_blobs WHERE hash = ?", hash).toArray()[0]
+      ?.blob,
 });
 
 /** Whether `token` may be used for `repo`. */

@@ -199,6 +199,11 @@ export const fakeGitHub = async () => {
       const entries = isRecord(body) && Array.isArray(body["tree"]) ? body["tree"] : [];
       for (const entry of entries) {
         const [path, sha] = [textAt(entry, "path"), textAt(entry, "sha")];
+        if (isRecord(entry) && entry["sha"] === null) {
+          // "Returns an error if you try to delete a file that does not exist."
+          if (!files.delete(path)) return trouble({ status: 422, message: "Invalid tree info" });
+          continue;
+        }
         if (!blobs.has(sha)) return trouble({ status: 422, message: "Invalid tree info" });
         // GitHub's documentation does not say what becomes of a file on the way: at worst it goes.
         for (const each of files.keys()) if (path.startsWith(`${each}/`)) files.delete(each);

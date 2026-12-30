@@ -112,4 +112,39 @@ export const ACCOUNT_MIGRATIONS: readonly Migration[] = [
     // picked, in milliseconds since the epoch. NULL: never.
     sql.exec("ALTER TABLE integration_keys ADD COLUMN expires_at INTEGER");
   },
+  (sql) => {
+    // The link of an account to a Google account, for its calendars' events
+    // (行程, ADR 0026), and the calendars chosen. `ended`: Google no longer
+    // takes the refresh token, which only `client_id` could use.
+    sql.exec(`
+      CREATE TABLE google_links (
+        account_id TEXT PRIMARY KEY REFERENCES accounts (id),
+        google_account TEXT NOT NULL,
+        refresh_token TEXT NOT NULL,
+        client_id TEXT NOT NULL,
+        linked_at INTEGER NOT NULL,
+        last_read_at INTEGER,
+        ended INTEGER NOT NULL,
+        access_token TEXT,
+        access_expires_at INTEGER
+      )
+    `);
+    sql.exec(`
+      CREATE TABLE google_calendars (
+        account_id TEXT NOT NULL REFERENCES accounts (id),
+        calendar_id TEXT NOT NULL,
+        PRIMARY KEY (account_id, calendar_id)
+      )
+    `);
+    // Links begun and not come back from Google yet, by SHA-256 of the state.
+    sql.exec(`
+      CREATE TABLE google_states (
+        state_hash TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL REFERENCES accounts (id),
+        verifier TEXT NOT NULL,
+        asked TEXT,
+        expires_at INTEGER NOT NULL
+      )
+    `);
+  },
 ];

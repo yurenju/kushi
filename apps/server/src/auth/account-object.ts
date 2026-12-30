@@ -35,6 +35,8 @@ import {
   storedAbilities,
   storedReach,
 } from "../access/integration-keys.ts";
+import { type GoogleLink, type GoogleState, googleStore } from "../google/store.ts";
+import type { Access } from "../google/api.ts";
 
 /** Where the passkeys are bound: the server's hostname, and its origin. */
 export type RelyingParty = { readonly id: string; readonly origin: string };
@@ -817,5 +819,62 @@ export class AccountObject extends DurableObject {
   /** Records that a service used the key `keyId` just now. */
   keyUsed(keyId: string): void {
     this.sql.exec("UPDATE integration_keys SET last_used_at = ? WHERE id = ?", Date.now(), keyId);
+  }
+
+  // Google Calendar -------------------------------------------------------
+  // The rules are in ../google/store.ts; the Worker asks Google
+  // (../google/linking.ts), so this object never waits for it.
+
+  private get google() {
+    return googleStore(this.sql);
+  }
+
+  /** The account's link to Google, tokens and all: never for a browser. */
+  googleLink(accountId: string): GoogleLink | undefined {
+    return this.google.link(accountId);
+  }
+
+  async beginGoogleLink(state: string, accountId: string, needed: GoogleState): Promise<void> {
+    this.google.begin(await sha256Hex(state), accountId, needed);
+  }
+
+  async takeGoogleState(state: string, accountId: string): Promise<GoogleState | undefined> {
+    return this.google.take(await sha256Hex(state), accountId);
+  }
+
+  saveGoogleLink(
+    accountId: string,
+    made: Pick<GoogleLink, "googleAccount" | "refreshToken" | "clientId"> & {
+      readonly access: Access;
+    },
+    preselected: readonly string[],
+    expected: string | undefined,
+  ): boolean {
+    return this.ctx.storage.transactionSync(() =>
+      this.google.save(accountId, made, preselected, expected),
+    );
+  }
+
+  /** Shows a calendar's events or not; false when the account has no link. */
+  chooseGoogleCalendar(accountId: string, calendar: string, shown: boolean): boolean {
+    if (this.google.link(accountId) === undefined) return false;
+    this.google.choose(accountId, calendar, shown);
+    return true;
+  }
+
+  googleAccessRenewed(accountId: string, refreshToken: string, access: Access): void {
+    this.google.renewed(accountId, refreshToken, access);
+  }
+
+  googleLinkEnded(accountId: string, refreshToken: string): void {
+    this.google.ended(accountId, refreshToken);
+  }
+
+  googleEventsRead(accountId: string, refreshToken: string): void {
+    this.google.read(accountId, refreshToken);
+  }
+
+  removeGoogleLink(accountId: string): GoogleLink | undefined {
+    return this.ctx.storage.transactionSync(() => this.google.remove(accountId));
   }
 }

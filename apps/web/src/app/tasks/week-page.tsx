@@ -9,6 +9,8 @@ import {
 } from "@kushi/core/core/tasks/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { dateLabel } from "../days/day-text.ts";
+import { EventsEnded } from "../events/events-ended.tsx";
+import { useEvents } from "../events/use-events.ts";
 import { useOpening, usePaneItem } from "../panes/panes.tsx";
 import { pageMessages } from "../routes/routes.messages.ts";
 import { NoNote } from "../vault/no-note.tsx";
@@ -20,8 +22,8 @@ import "../styles/task-week.css";
 
 /**
  * 一週 (Week View, docs/design-system.md): the seven days from a Sunday that
- * the day the pane is at is among, each with the tasks planned for it
- * (`tasksInWeek`) and a row that adds one to it. Beside one another in a wide
+ * the day the pane is at is among, each with its events and the tasks planned
+ * for it (`tasksInWeek`), and a row that adds one to it. Beside one another in a wide
  * pane, under one another in any other: the same elements, laid out by
  * task-week.css alone, so what is half typed stays.
  */
@@ -43,6 +45,9 @@ const Week = (props: {
   const { clock } = useRouteContext({ from: "__root__" });
   const opening = useOpening();
   const { today, file, list, adds, offNotice, over } = useDayLists(clock);
+  const days = daysOfWeek(weekStart(props.day));
+  const [first, last] = [days[0] ?? props.day, days.at(-1) ?? props.day];
+  const eventsOn = useEvents(first, last);
   return (
     <div className="task-page week-page">
       <WeekHead
@@ -51,10 +56,18 @@ const Week = (props: {
         // The weeks gone over are not pages to go back to.
         onTurn={(day) => opening.turnInto({ kind: "week", day })}
       />
+      <EventsEnded first={first} last={last} today={today} />
       {offNotice}
       <div className="week-days">
-        {daysOfWeek(weekStart(props.day)).map((day) => (
-          <DayTasks key={day} day={day} list={list} tasks={tasksInWeek(file, day)} adds={adds} />
+        {days.map((day) => (
+          <DayTasks
+            key={day}
+            day={day}
+            events={eventsOn(day)}
+            list={list}
+            tasks={tasksInWeek(file, day)}
+            adds={adds}
+          />
         ))}
       </div>
       {over}

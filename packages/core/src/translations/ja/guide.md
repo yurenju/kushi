@@ -71,6 +71,9 @@
 | 本機模式                   | local mode                | ローカルモード           |
 | 表格                       | table                     | 表                       |
 | 原始碼（表格的顯示方式）   | source                    | ソース                   |
+| 行程                       | event                     | 予定                     |
+| 日曆（Google 的）          | calendar                  | カレンダー               |
+| 連結、中斷連結（帳號）     | connect、disconnect       | 接続、接続を解除         |
 | 標記問題                   | mark a problem            | 問題を記録               |
 | 診斷檔                     | diagnostic file           | 診断ファイル             |
 

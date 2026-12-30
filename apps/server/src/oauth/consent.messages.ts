@@ -24,6 +24,10 @@ export const consentMessages = defineMessages("consent", {
     about: "Warning under that: the app is a program on the person's own computer",
     en: "Access goes to a program on your computer. Continue only if you just started signing in from that program.",
   },
+  calendar: {
+    about: "Line above the choices, for a Kushi app: it gets this too, whatever is chosen under it",
+    en: "It can also see the events of the Google Calendar linked to your account, now or later.",
+  },
   vaults: { about: "Heading of the first choices", en: "Vaults" },
   allVaults: { about: "The first of them", en: "All vaults, including ones created later" },
   chosenVaults: {

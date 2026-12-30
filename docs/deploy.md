@@ -50,6 +50,40 @@ scripts/deploy-kushi.sh recover
 
 伺服器在 `/.well-known` 回報 API 版本，app 支援目前版和前一版；伺服器太舊時，它會明確提示「請更新你的 Kushi 伺服器」。
 
+### Google Calendar
+
+要在日、週、月顯示 Google Calendar 的行程，伺服器需要你自己註冊的 Google OAuth client。沒有設定時，伺服器其他功能完全照常。不能共用一個官方的 client，理由見 [ADR 0026](adr/0026-events-are-read-from-google-and-not-written-into-the-vault.md)。
+
+部署完之後，在當初部署的那份 repo 裡執行：
+
+```bash
+scripts/deploy-kushi.sh google-calendar
+```
+
+它一步步帶你完成：
+
+1. **登入 Cloudflare**，和部署時一樣。
+2. **選 client 的類型，建立 Google Cloud 專案**，見下面的表。
+3. **啟用 Google Calendar API**。沒有啟用的話，連結時會回到帳號頁並說明。
+4. **建立 client**，類型是 Web application。精靈會顯示要填進 Authorized redirect URIs 的回呼網址 `https://<你的網域>/auth/google/callback`，一個字都不能差。把 client ID 和 secret 貼回精靈，它寫成 Worker 的 secret `GOOGLE_CLIENT_ID` 和 `GOOGLE_CLIENT_SECRET`。secret 不會顯示在畫面上，也不寫進任何檔案。
+
+接著打開伺服器的帳號頁 `/account`，按「連結 Google Calendar」，在 Google 登入並同意，回來之後勾選要顯示的日曆。
+
+client 的類型決定誰能登入，Kushi 這邊的步驟都一樣：
+
+| 類型             | 誰能登入                  | 限制                                        |
+| ---------------- | ------------------------- | ------------------------------------------- |
+| Personal         | 建立它的那個 Google 帳號  | 不用審核；之後不能改成其他類型              |
+| External，已發布 | 任何 Google 帳號          | 沒審核時有警告畫面，總共最多 100 個新使用者 |
+| External，測試中 | 列出的測試者              | 授權 7 天過期，不適合                       |
+| Internal         | 同一個 Workspace 組織的人 | 只適合公司或學校帳號                        |
+
+來源：[Manage App Audience](https://support.google.com/cloud/answer/15549945)、[不需要審核的情況](https://support.google.com/cloud/answer/13464323?hl=en)。這些只看過文件，還沒有實際試過。
+
+- **換 client**：重跑一次，貼上新的 ID 和 secret。原本連結的授權屬於舊的 client，所以帳號頁會變成「要重新連結」，重新連結後勾選的日曆還在。舊的 client 在另一個 Google Cloud 專案時，它的授權要自己到 Google 帳號頁移除。
+- **換網域**：回呼網址跟著變，要到 Google Cloud 的 client 裡加上新的網址。
+- **不用了**：在帳號頁按「中斷連結」。要連 client 一起移除，用 `pnpm exec wrangler secret delete GOOGLE_CLIENT_ID --name <Worker 名稱>`，`GOOGLE_CLIENT_SECRET` 也一樣，再到 Google Cloud 刪掉專案。
+
 ## kushi repo 自己的部署
 
 - **正式版**：`kushi.yurenju.me`。`main` 上的 check 通過後，`check.yml` 的 `deploy` job 執行 `wrangler deploy`。
@@ -68,6 +102,7 @@ Worker 的設定在根目錄的 `wrangler.jsonc`，程式碼在 `apps/server/src
 - 帳號、passkey 與登入的 session 放在另一個 SQLite 的 Durable Object（`AccountObject`，整台伺服器一個），資料表的 migration 在 `apps/server/src/auth/account-migrations.ts`。
 - 註冊碼（registration code）是 Worker 的 secret：`SETUP_CODE` 是「建立擁有者」碼（`/setup#<碼>`，伺服器還沒有擁有者時能用一次），`RECOVERY_CODE` 是「救回」碼（在擁有者的帳號上加一把 passkey，用一次就失效，每次救回都寫入新的）。用 `wrangler secret put` 寫入；在本機用 `wrangler dev --env-file <檔案>` 給。
 - ML-DSA 的 passkey 要 `webcrypto_modern_algorithms` 這個 compatibility flag（見 [ADR 0012](adr/0012-passkey-only-login-with-the-server-as-its-own-oauth-server.md)）。
+- `GOOGLE_CLIENT_ID` 和 `GOOGLE_CLIENT_SECRET` 也是 Worker 的 secret，是這台伺服器自己的 Google OAuth client，用來讀 Google Calendar 的行程（見上面「Google Calendar」）。正式版用 `scripts/setup-cloudflare.sh google-calendar` 寫入，步驟和自架的相同。少了任何一個，就當作沒有這個功能。
 
 ### OAuth、API 與它們的 KV、R2
 
@@ -164,6 +199,8 @@ scripts/setup-cloudflare.sh storage
 它用你本機的 wrangler 登入建立（已經存在的就沿用，不刪任何東西）正式版的 KV `kushi-oauth-kv`、R2 `kushi-attachments`，和預覽專用的 KV `kushi-preview-oauth-kv`、R2 `kushi-preview-attachments`，把 id 寫進 `wrangler.jsonc`（頂層與 `previews` 區塊），請你 commit；接著帶你到 dashboard 幫 CI 的 token 加上 KV 與 R2 的權限；最後產生兩個預覽註冊碼，寫成 environment `preview` 的 secrets `PREVIEW_SETUP_CODE`、`PREVIEW_RECOVERY_CODE`，並顯示在畫面上讓你存進密碼管理器（不寫進任何檔案）。
 
 需要先安裝並登入 `gh`（`gh auth login`），R2 要先在 Cloudflare dashboard 啟用。環境變數裡有 `GH_TOKEN`（或 `GITHUB_TOKEN`）時，`gh` 會用它而不是你登入的帳號；它沒有寫入 secrets 的權限時 `gh secret set` 會回 403，精靈會說明並給出 repo 的 environments 頁面（`https://github.com/<owner>/<repo>/settings/environments`），可以在那裡手動新增，或用 `env -u GH_TOKEN gh auth login` 之後重跑。
+
+正式版要讀 Google Calendar 的行程時，執行 `scripts/setup-cloudflare.sh google-calendar`，見上面「Google Calendar」。它只寫 Worker 的兩個 secret，不經過 CI。
 
 精靈只設定 PR 預覽的註冊碼。正式版的「建立擁有者」碼不經過 CI：PR 合進 `main`、CI 部署之後，產生一個隨機碼（例如 `node scripts/setup-cloudflare/cli.ts code`），用 `pnpm exec wrangler secret put SETUP_CODE` 寫入，再打開 `https://kushi.yurenju.me/setup#<碼>` 註冊第一把 passkey。passkey 全部遺失時，同樣產生新碼，用 `pnpm exec wrangler secret put RECOVERY_CODE` 寫入，打開 `/setup#<碼>`。精靈結束時會把這兩件事列在「還要手動做的事」裡。
 

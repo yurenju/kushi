@@ -12,7 +12,7 @@
 - **規範留在使用者心中**：系統不強制任何方法論的規則。
 - **檔案為主**：筆記庫是一個裝 Markdown 檔案的目錄，檔案是唯一的真實來源。和 Obsidian 相容是起點，不是終點（[ADR 0001](adr/0001-start-from-an-obsidian-compatible-file-base.md)）。Kushi 自己的資料放在筆記庫的 `.kushi/`。
 - **形式**：自己做的 PWA，手機和電腦共用。本機模式打開電腦上的目錄；遠端模式透過轉接器（Adapter）讀寫網路上的筆記庫。主要的遠端是使用者自架的 Kushi 伺服器（Kushi Server）：本機存檔案清單，筆記文字在打開時，或筆記清單要顯示預覽時才下載並快取，改名時改寫連結、搜尋這類需要全部文字的操作交給伺服器；離線時能編輯但不能改名，恢復連線後同步變更（[ADR 0011](adr/0011-self-hosted-kushi-server-caches-on-demand-and-does-whole-vault-work.md)）。通用雲端硬碟也支援，在本機鏡像全部筆記的文字（[ADR 0008](adr/0008-remote-mode-mirrors-all-note-text-over-generic-cloud-drives.md)）。Kushi 伺服器的筆記庫可以同步成電腦上的目錄，也就是本機副本（Local Copy）：電腦上的 Chrome、Edge 在 Kushi 開著時同步，關著時的變更等下次打開才補上，Obsidian、git 照樣打開（[ADR 0013](adr/0013-local-copy-runs-the-sync-engine-in-the-browser.md)）。不管哪一種模式，電腦上的檔案或目錄都能拖到目錄樹上匯入（Import）：一次複製進筆記庫，之後兩邊各自獨立，不是同步。
-- **app 在瀏覽器裡，伺服器由使用者自架**：app 是純前端，本機模式不需要任何伺服器。需要伺服器的功能（遠端模式、MCP、之後的發布）放在 Kushi 伺服器，由使用者架在自己的 Cloudflare 帳號上，筆記庫放在自己的儲存空間，不依賴官方託管的服務（[ADR 0011](adr/0011-self-hosted-kushi-server-caches-on-demand-and-does-whole-vault-work.md)）。
+- **app 在瀏覽器裡，伺服器由使用者自架**：app 是純前端，本機模式不需要任何伺服器。需要伺服器的功能（遠端模式、MCP、Google Calendar 的行程、之後的發布）放在 Kushi 伺服器，由使用者架在自己的 Cloudflare 帳號上，筆記庫放在自己的儲存空間，不依賴官方託管的服務（[ADR 0011](adr/0011-self-hosted-kushi-server-caches-on-demand-and-does-whole-vault-work.md)）。
 - **Agent 是一等公民**：AI agent 之後會透過 MCP 之類的介面讀寫 Kushi 的一切內容。
 - **寫作的三件事**：
   - **預設值就是產品**：好的排版預先調好，不用調就能開始寫。設定盡量精簡，但美觀因人而異的地方（例如字型）還是提供選項。
@@ -33,6 +33,7 @@
 4. **手機**：把前面做好的搬上手機。其中的框架（一次一頁的版面、導航、底部面板）提前到每日筆記之前做，見 [#338](https://github.com/yurenju/kushi/issues/338)；每日筆記和任務做好時，再放進這個框架。
 5. **其他功能**：反向連結、全文搜尋、屬性、Canvas、關係圖、行事曆、發布等，照當時最需要的先做，不預先排順序。
    - Canvas（`.canvas`）分兩步：先看（[#518](https://github.com/yurenju/kushi/issues/518)），再編輯（[#519](https://github.com/yurenju/kushi/issues/519)）。都做完了：電腦上可以新增 Canvas、從側欄拖筆記和圖片進來、貼上圖片、新增和編輯文字卡片、連線、建立群組、上顏色、移動、調整大小、移除和復原。手機只看。
+   - 行事曆（[#668](https://github.com/yurenju/kushi/issues/668)）：第一步只讀取，每日筆記、一週和一個月顯示 Google Calendar 的行程，點開看內容。要有自架的 Kushi 伺服器，本機模式沒有。還不能在 Kushi 裡新增或修改行程，也不把任務放到 Google。
    - 窗格（[#593](https://github.com/yurenju/kushi/issues/593)）：主區可以左右分成好幾格，每格放筆記、每日筆記、一週、一個月、任務頁、Canvas 或設定；重新打開時還原上次的版面，每篇筆記回到離開的地方。
 
 ## 任務

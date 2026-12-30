@@ -1,0 +1,102 @@
+{
+  "title": {
+    "from": "Google Calendar",
+    "text": "Google Calendar"
+  },
+  "unset": {
+    "from": "This server isn’t set up for Google Calendar yet. In the repo you deployed Kushi from, run:",
+    "text": "這台伺服器還沒設定 Google Calendar。在部署 Kushi 的那份 repo 執行："
+  },
+  "unsetAbout": {
+    "from": "It helps you create a client in Google Cloud, then stores its client ID and secret in Cloudflare. Reload this page when it is done.",
+    "text": "它會帶你在 Google Cloud 建立 client，再把 client ID 和 secret 寫進 Cloudflare。做完後重新整理這一頁。"
+  },
+  "about": {
+    "from": "Show events from Google Calendar in the day, week and month views. Kushi only reads them and never changes your calendars.",
+    "text": "在日、週、月顯示 Google Calendar 的行程。Kushi 只會讀取，不會改動日曆。"
+  },
+  "connect": {
+    "from": "Connect Google Calendar",
+    "text": "連結 Google Calendar"
+  },
+  "connectAbout": {
+    "from": "You sign in and agree at Google, then come back to this page.",
+    "text": "會先到 Google 登入並同意，再回到這一頁。"
+  },
+  "connectedAbout": {
+    "from": "Kushi only reads your events and never changes your calendars. Every vault on this server shows them.",
+    "text": "Kushi 只會讀取，不會改動日曆。這台伺服器上的每個筆記庫都看得到這些行程。"
+  },
+  "connected": {
+    "from": "Connected {connected}",
+    "text": "連結於 {connected}"
+  },
+  "disconnect": {
+    "from": "Disconnect",
+    "text": "中斷連結"
+  },
+  "calendars": {
+    "from": "Calendars to show",
+    "text": "要顯示的日曆"
+  },
+  "unavailable": {
+    "from": "Your calendars can’t be read right now. Your choices are kept. Reload this page to try again.",
+    "text": "現在讀不到日曆，勾選的日曆會留著。重新整理這一頁再試一次。"
+  },
+  "ended": {
+    "from": "Google no longer accepts this connection. Reconnect to update your events. Your choice of calendars is kept.",
+    "text": "Google 的授權失效了，要重新連結才會更新行程。勾選的日曆會留著。"
+  },
+  "lastRead": {
+    "from": "Events last read {read}",
+    "text": "上次讀到行程：{read}"
+  },
+  "neverRead": {
+    "from": "Events not read yet",
+    "text": "還沒讀過行程"
+  },
+  "reconnect": {
+    "from": "Reconnect",
+    "text": "重新連結"
+  },
+  "expired": {
+    "from": "This sign-in is no longer valid, so nothing was changed. Try again.",
+    "text": "這次登入已經失效，所以什麼都沒有改變。再試一次。"
+  },
+  "cancelled": {
+    "from": "You cancelled at Google, so nothing was changed.",
+    "text": "在 Google 按了取消，所以什麼都沒有改變。"
+  },
+  "scopes": {
+    "from": "Kushi needs two permissions: to see your list of calendars, and to see the events in them. At least one was left out, so nothing was connected. Try again and select both.",
+    "text": "Kushi 需要兩個權限：查看日曆清單，以及查看日曆裡的行程。至少有一個沒有勾，所以沒有連結。再試一次，兩個都勾選。"
+  },
+  "client": {
+    "from": "Google doesn’t accept this server’s client ID and secret. Run {command} again to replace them.",
+    "text": "Google 不接受這台伺服器的 client ID 和 secret。再執行一次 {command}，換成正確的。"
+  },
+  "api": {
+    "from": "The Google Calendar API isn’t enabled in this server’s Google Cloud project. Enable it, wait a few minutes, then try again.",
+    "text": "這台伺服器的 Google Cloud 專案還沒啟用 Google Calendar API。啟用後等幾分鐘，再試一次。"
+  },
+  "failed": {
+    "from": "Google couldn’t finish the connection, so nothing was changed. Try again later.",
+    "text": "Google 沒有完成連結，所以什麼都沒有改變。晚一點再試一次。"
+  },
+  "disconnectedHere": {
+    "from": "Disconnected, and this server has deleted what it kept. Google couldn’t be told, though. Remove Kushi’s access yourself on <page>your Google Account page</page>.",
+    "text": "已中斷連結，這台伺服器上的資料也刪掉了，但沒辦法通知 Google。到<page>Google 帳號頁</page>自己移除 Kushi 的存取權。"
+  },
+  "notSetUp": {
+    "from": "This server isn’t set up for Google Calendar.",
+    "text": "這台伺服器還沒設定 Google Calendar。"
+  },
+  "notConnected": {
+    "from": "No Google account is connected. Reload the page.",
+    "text": "還沒有連結 Google 帳號。重新整理這一頁。"
+  },
+  "badChoice": {
+    "from": "Name a calendar, and whether to show it.",
+    "text": "要寫出是哪個日曆，以及要不要顯示。"
+  }
+}

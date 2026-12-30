@@ -1,5 +1,9 @@
 import type { Clock } from "@kushi/core/core/saving/index.ts";
-import { type Day, tasksOn } from "@kushi/core/core/tasks/index.ts";
+import { type Day, daysOfWeek, tasksOn, weekStart } from "@kushi/core/core/tasks/index.ts";
+import { EventList } from "../events/event-row.tsx";
+import { eventsMessages } from "../events/events.messages.ts";
+import { EventsEnded } from "../events/events-ended.tsx";
+import { useEvents } from "../events/use-events.ts";
 import { taskPageAt, useOpening } from "../panes/panes.tsx";
 import { AddRow } from "./add-row.tsx";
 import { TaskGroup } from "./task-group.tsx";
@@ -11,16 +15,29 @@ import { t } from "../../lib/i18n/index.ts";
 import { tasksMessages } from "./tasks.messages.ts";
 
 /**
- * The tasks of `day` (DailyTasks in docs/design-system.md), between the
- * name of its daily note and the text: `tasksOn`, in the rows of the task
- * page, then a row that adds one to that day. None of it is in the note.
+ * The events and the tasks of `day` (DailyTasks in docs/design-system.md),
+ * between the name of its daily note and the text: its events, if any, then
+ * `tasksOn`, in the rows of the task page, then a row that adds one to that
+ * day. None of it is in the note.
  */
 export const DailyTasks = (props: { readonly day: Day; readonly clock: Clock }) => {
   const { day } = props;
   const { listed, rows, over } = useTaskList(props.clock);
   const opening = useOpening();
+  // All of its week, so that turning to the next day has its events at once.
+  const week = daysOfWeek(weekStart(day));
+  const events = useEvents(week[0] ?? day, week.at(-1) ?? day)(day);
   return (
     <div className="daily-tasks">
+      <EventsEnded first={day} last={day} today={listed.today} />
+      {events.length > 0 && (
+        <section className="event-group" aria-label={t(eventsMessages.title)}>
+          <header className="task-group-head">
+            <h2 className="task-group-name">{t(eventsMessages.title)}</h2>
+          </header>
+          <EventList events={events} today={listed.today} />
+        </section>
+      )}
       <TaskGroup
         name={t(tasksMessages.title)}
         tasks={tasksOn(listed.file, day, listed.today)}

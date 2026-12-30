@@ -108,6 +108,15 @@ pnpm --silent diagnostics --rows --from 10m |
 - 找不到（只出現「建立〈f-…〉」）：檔案已經刪除、改名或搬走，或是裝置剛第一次打開這個筆記庫，還沒拿到密鑰，等幾秒再貼一次。改名和搬移的事件同時帶新舊兩個代號，可以用新的那個再找。
 - 目錄的代號 `d-…` 不能這樣找。
 
+### Google Calendar 的行程
+
+app 向伺服器要行程的請求是 `route=events`，伺服器那一筆 `ServerRequest` 多兩個欄位：
+
+- `google`：讀 Google 的結果。`ok` 都讀到了，`partial` 有日曆讀不到、其他的照樣給，`ended` 要重新連結，`unavailable`（`status=503`）是 Google 暫時沒有回應、伺服器被限制次數，或專案沒有啟用 Google Calendar API：一直都是它時先查最後一種，帳號頁會說，`off` 是帳號沒有連結，或伺服器沒有設定 Google 的 client。
+- `events`：給了幾筆。
+
+沒有標題、日曆名稱、Google 帳號和日期範圍，要知道時問使用者。app 不顯示暫時失敗，所以使用者說「行程沒有更新」時先看這裡。
+
 ### 沒接住的例外
 
 `UncaughtException` 的 `name` 不一定是真的錯誤：

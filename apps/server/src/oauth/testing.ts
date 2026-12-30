@@ -62,6 +62,8 @@ export const browser = (language = "zh-TW") => {
   };
   return {
     send,
+    /** What the browser would send as its Cookie header. */
+    cookie: () => [...cookies].map(([name, value]) => `${name}=${value}`).join("; "),
     get: (path: string) => send(path),
     postJson: (path: string, body: unknown = {}) =>
       send(path, {

@@ -1,0 +1,83 @@
+{
+  "title": {
+    "from": "Events",
+    "text": "予定"
+  },
+  "allDay": {
+    "from": "All day",
+    "text": "終日"
+  },
+  "untitled": {
+    "from": "(No title)",
+    "text": "（タイトルなし）"
+  },
+  "busy": {
+    "from": "Busy",
+    "text": "予定あり"
+  },
+  "onDay": {
+    "from": "{date}, all day",
+    "text": "{date}、終日"
+  },
+  "atTimes": {
+    "from": "{date}, {start} – {end}",
+    "text": "{date} {start} – {end}"
+  },
+  "atTime": {
+    "from": "{date}, {time}",
+    "text": "{date} {time}"
+  },
+  "dateAndTime": {
+    "from": "{date}, {time}",
+    "text": "{date} {time}"
+  },
+  "fromTo": {
+    "from": "{from} – {to}",
+    "text": "{from} – {to}"
+  },
+  "location": {
+    "from": "Location",
+    "text": "場所"
+  },
+  "description": {
+    "from": "Description",
+    "text": "説明"
+  },
+  "calendar": {
+    "from": "Calendar",
+    "text": "カレンダー"
+  },
+  "openInGoogle": {
+    "from": "Open in Google Calendar",
+    "text": "Google Calendar で開く"
+  },
+  "dayWithEvents": {
+    "from": {
+      "one": "{date}, {count} event",
+      "other": "{date}, {count} events"
+    },
+    "text": {
+      "other": "{date}、予定 {count} 件"
+    }
+  },
+  "ended": {
+    "from": "Google Calendar needs to be reconnected.",
+    "text": "Google Calendar の再接続が必要です。"
+  },
+  "endedToday": {
+    "from": "Google Calendar needs to be reconnected. These events were read today at {time}.",
+    "text": "Google Calendar の再接続が必要です。今日 {time} に読み取った予定を表示しています。"
+  },
+  "endedYesterday": {
+    "from": "Google Calendar needs to be reconnected. These events were read yesterday at {time}.",
+    "text": "Google Calendar の再接続が必要です。昨日 {time} に読み取った予定を表示しています。"
+  },
+  "endedOn": {
+    "from": "Google Calendar needs to be reconnected. These events were read on {date} at {time}.",
+    "text": "Google Calendar の再接続が必要です。{date} {time} に読み取った予定を表示しています。"
+  },
+  "reconnect": {
+    "from": "Reconnect",
+    "text": "再接続"
+  }
+}

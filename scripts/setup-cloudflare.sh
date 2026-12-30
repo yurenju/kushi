@@ -206,6 +206,9 @@ finish() {
 #   scripts/setup-cloudflare.sh storage   only the KV namespaces, R2 buckets
 #                                         and preview registration codes, when
 #                                         the CI token and account already exist
+#   scripts/setup-cloudflare.sh google-calendar
+#                                         the production server's Google client,
+#                                         to show events of Google Calendar
 #
 # Nothing is written to .env: the token, account ID and preview registration
 # codes are only needed by CI, as GitHub secrets. The KV ids and bucket names
@@ -215,14 +218,16 @@ run_wizard() {
 
 cd "$(dirname "$0")/.."
 local mode="${1:-all}"
-case "$mode" in all|storage) ;; *)
-  printf 'usage: scripts/setup-cloudflare.sh [storage]\n' >&2; exit 2 ;;
+case "$mode" in all|storage|google-calendar) ;; *)
+  printf 'usage: scripts/setup-cloudflare.sh [storage|google-calendar]\n' >&2; exit 2 ;;
 esac
 
 decide() { node scripts/setup-cloudflare/cli.ts "$@"; }
 wrangler() { pnpm exec wrangler "$@"; }
 # kv_namespace and r2_bucket, shared with scripts/deploy-kushi.sh.
 source scripts/cloudflare-resources.sh
+# google_calendar_stages, shared with it too.
+source scripts/google-calendar.sh
 # environment_secret: like the library's set_secret, but says why gh failed and where to set it by hand.
 source scripts/github-secrets.sh
 
@@ -235,6 +240,21 @@ BUCKET=kushi-attachments
 PREVIEW_KV_TITLE=kushi-preview-oauth-kv
 PREVIEW_BUCKET=kushi-preview-attachments
 WORKER_EXISTS=1
+
+# use_account signs wrangler in and has it use the account Kushi is in.
+use_account() {
+  # `wrangler whoami` exits 0 even when logged out; only its output tells.
+  if wrangler whoami </dev/null 2>&1 | grep -q "not authenticated"; then
+    say "接下來會打開瀏覽器，請登入 Cloudflare 並允許 wrangler 存取。"
+    wrangler login
+  fi
+  if [[ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]]; then
+    open_url "https://dash.cloudflare.com/?to=/:account/workers-and-pages"
+    step "在 Workers & Pages 頁面的 Account Details 區塊，複製 kushi 所在帳號的 Account ID。"
+    ask CLOUDFLARE_ACCOUNT_ID "貼上 Account ID："
+  fi
+  export CLOUDFLARE_ACCOUNT_ID
+}
 
 stage_account() {
   stage "Cloudflare 帳號與 account ID"
@@ -288,17 +308,7 @@ stage_storage() {
   stage "建立 KV namespace 與 R2 bucket"
   say "伺服器的 OAuth 狀態放 KV、附件放 R2；PR 預覽用另一組，碰不到正式資料。"
   say "這一步用你本機的 wrangler 登入建立，已經存在的就直接沿用，不會刪掉任何東西。"
-  # `wrangler whoami` exits 0 even when logged out; only its output tells.
-  if wrangler whoami </dev/null 2>&1 | grep -q "not authenticated"; then
-    say "接下來會打開瀏覽器，請登入 Cloudflare 並允許 wrangler 存取。"
-    wrangler login
-  fi
-  if [[ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]]; then
-    open_url "https://dash.cloudflare.com/?to=/:account/workers-and-pages"
-    step "在 Workers & Pages 頁面的 Account Details 區塊，複製 kushi 所在帳號的 Account ID。"
-    ask CLOUDFLARE_ACCOUNT_ID "貼上 Account ID："
-  fi
-  export CLOUDFLARE_ACCOUNT_ID
+  use_account
   local kv_id preview_kv_id
   kv_id=$(kv_namespace "$KV_TITLE")
   [[ -n "$kv_id" ]] || { warn "建立 KV namespace $KV_TITLE 失敗，看上面 wrangler 的訊息。"; exit 1; }
@@ -418,6 +428,12 @@ if [[ "$mode" == storage ]]; then
   stage_token_storage
   stage_preview_codes
   remind_production_code
+elif [[ "$mode" == google-calendar ]]; then
+  TOTAL_STAGES=$((1 + GOOGLE_CALENDAR_STAGES))
+  banner "Kushi：設定正式版的 Google Calendar"
+  stage "登入 Cloudflare"
+  use_account
+  google_calendar_stages https://kushi.yurenju.me kushi
 else
   TOTAL_STAGES=6
   banner "Kushi：設定 Cloudflare 部署"

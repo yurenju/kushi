@@ -7,6 +7,10 @@
     "from": "Something went wrong: {reason}",
     "text": "發生錯誤：{reason}"
   },
+  "offline": {
+    "from": "The server can’t be reached, so the change wasn’t saved.",
+    "text": "連不到伺服器，所以沒有存到這次的修改。"
+  },
   "hasPasskey": {
     "from": "This passkey manager already has a passkey for this account.",
     "text": "這個 passkey 管理工具裡已經有這個帳號的 passkey。"

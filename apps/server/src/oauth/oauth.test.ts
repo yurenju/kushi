@@ -12,6 +12,7 @@ import {
   authorizeUrl,
   type Browser,
   browser,
+  type Client,
   codeOf,
   createVault,
   exchange,
@@ -77,6 +78,15 @@ describe("signing in a client", () => {
     expect(html).toContain("由 <strong>kushi.test</strong> 提供");
     expect(html).not.toContain("你電腦上的程式");
     expect(page.headers.get("X-Frame-Options")).toBe("DENY");
+  });
+
+  test("the consent page says that a Kushi app, wherever it is from, sees events of Google Calendar", async () => {
+    const { challenge } = await pkce();
+    const consentOf = async (client: Client) =>
+      (await owner.get(authorizeUrl(client, { challenge }))).text();
+
+    expect(await consentOf(APP)).toContain("Google Calendar");
+    expect(await consentOf(await registerMcpClient())).not.toContain("Google Calendar");
   });
 
   test("a client that signed in only for reading is offered read-only first", async () => {

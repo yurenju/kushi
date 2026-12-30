@@ -18,16 +18,17 @@ export const tasksMessages = defineMessages("tasks", {
   nextMonth: { about: "aria-label of the button › beside the name of the month", en: "Next month" },
   dayWithTasks: {
     about:
-      "aria-label of a day of the month shown. {date}: the day in full, with its day of the week; count: how many tasks are on it",
+      "aria-label of a day of the month shown. {date}: the day in full, with its day of the week, and how many events are on it if any, as “…, 2 events”; count: how many tasks are on it",
     en: { one: "{date}, {count} task", other: "{date}, {count} tasks" },
   },
   dayWithoutTasks: {
-    about: "The same, of a day with no task. {date}: the day in full, with its day of the week",
+    about:
+      "The same, of a day with no task and no event. {date}: the day in full, with its day of the week",
     en: "{date}, no tasks",
   },
   moreOnDay: {
     about:
-      "Last line of a day of the month shown with no room for all its tasks: opens the day. count: how many are not shown",
+      "Last line of a day of the month shown with no room for all its events and tasks: opens the day. count: how many are not shown",
     en: { one: "{count} more", other: "{count} more" },
   },
   openThisDay: {

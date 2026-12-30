@@ -6,14 +6,16 @@ import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { fromPromise, match } from "@kushi/core/lib/result/index.ts";
 import type { Env } from "../env.ts";
+import { CALLBACK_PATH } from "../google/api.ts";
+import { googleRoute } from "../google/routes.ts";
 import { revokeGrant } from "../oauth/grants.ts";
 import { accounts, currentAccount, endSession, relyingParty, sessionCookie } from "./session.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
-import type { Message, Translator } from "@kushi/core/lib/i18n/index.ts";
+import type { Message } from "@kushi/core/lib/i18n/index.ts";
 import { reply } from "../reply.ts";
 import { type KeyFormProblem, keyJson, parseKeyForm } from "../access/integration-keys.ts";
 import { authRoutesMessages } from "./auth-routes.messages.ts";
-import { interfaceOf } from "./language.ts";
+import { inLanguage, type Interface, interfaceOf } from "./language.ts";
 import { MAX_NAME_LENGTH } from "./account-object.ts";
 
 const string = (record: Record<string, unknown>, key: string): string | undefined => {
@@ -117,7 +119,8 @@ export const authRoute = async (
 ): Promise<Response | undefined> => {
   const url = new URL(request.url);
   if (!url.pathname.startsWith("/auth/")) return undefined;
-  const { t } = await interfaceOf(request);
+  const ui = await interfaceOf(request);
+  const { t } = ui;
   if (request.method !== "GET" && request.headers.get("Origin") !== url.origin) {
     return problem(403, t(authRoutesMessages.otherOrigin));
   }
@@ -162,7 +165,7 @@ export const authRoute = async (
     case "POST /auth/logout":
       return reply(200, {}, { "Set-Cookie": await endSession(request, env) });
     default:
-      return signedInRoute(request, env, oauth, route, t);
+      return signedInRoute(request, env, oauth, route, ui);
   }
 };
 
@@ -172,10 +175,16 @@ const signedInRoute = async (
   env: Env,
   oauth: OAuthHelpers,
   route: string,
-  t: Translator,
+  ui: Interface,
 ): Promise<Response> => {
+  const { t } = ui;
   const account = await currentAccount(request, env);
-  if (account === undefined) return problem(401, t(authRoutesMessages.signInFirst));
+  if (account === undefined) {
+    // The one address here a person goes to, on the way back from Google.
+    return route === `GET ${CALLBACK_PATH}`
+      ? Response.redirect(`${new URL(request.url).origin}${inLanguage("/login", ui.asked)}`, 303)
+      : problem(401, t(authRoutesMessages.signInFirst));
+  }
   const rp = relyingParty(request);
   const store = accounts(env);
 
@@ -270,5 +279,8 @@ const signedInRoute = async (
       Err: () => problem(404, t(authRoutesMessages.noGrant)),
     });
   }
-  return problem(404, t(authRoutesMessages.noRoute));
+  return (
+    (await googleRoute(request, env, account.id, route, ui)) ??
+    problem(404, t(authRoutesMessages.noRoute))
+  );
 };

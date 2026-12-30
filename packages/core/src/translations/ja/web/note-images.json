@@ -1,0 +1,53 @@
+{
+  "offline": {
+    "from": "You’re offline, so the image can’t be saved to the vault and wasn’t added. Add it again once you’re connected.",
+    "text": "オフラインのため、画像を保管庫に保存できず、追加しませんでした。接続してからもう一度追加してください。"
+  },
+  "tooLarge": {
+    "from": {
+      "one": "{count} image is over the {limit} limit and wasn’t added.",
+      "other": "{count} images are over the {limit} limit and weren’t added."
+    },
+    "text": {
+      "other": "{count} 件の画像が上限の {limit} を超えているため、追加しませんでした。"
+    }
+  },
+  "excluded": {
+    "from": "This vault excludes images in this location, so nothing was added.",
+    "text": "この保管庫はこの場所の画像を除外しているため、追加しませんでした。"
+  },
+  "onlyImages": {
+    "from": "Only images can be put in a note. Drag other files to the sidebar to import them.",
+    "text": "ノートに追加できるのは画像だけです。ほかのファイルはサイドバーにドラッグするとインポートできます。"
+  },
+  "notSaved": {
+    "from": {
+      "one": "The image couldn’t be saved to the vault, so it was removed from “{note}”:",
+      "other": "{count} images couldn’t be saved to the vault, so they were removed from “{note}”:"
+    },
+    "text": {
+      "other": "{count} 件の画像を保管庫に保存できなかったため、「{note}」から取り除きました："
+    }
+  },
+  "notSavedKept": {
+    "from": {
+      "one": "An image in “{note}” couldn’t be saved to the vault:",
+      "other": "{count} images in “{note}” couldn’t be saved to the vault:"
+    },
+    "text": {
+      "other": "「{note}」の{count} 件の画像を保管庫に保存できませんでした："
+    }
+  },
+  "whyOffline": {
+    "from": "You’re offline.",
+    "text": "オフラインです。"
+  },
+  "whyTooLarge": {
+    "from": "The limit is {limit}.",
+    "text": "上限は {limit} です。"
+  },
+  "whyExcluded": {
+    "from": "This vault excludes images in this location.",
+    "text": "この保管庫では、この場所の画像は除外されています。"
+  }
+}

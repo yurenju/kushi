@@ -22,6 +22,7 @@ import {
   showOnComputer,
   unmountApps,
 } from "./testing.tsx";
+import { filesOf } from "./today-testing.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -192,7 +193,7 @@ describe("a canvas beside a note", () => {
     await userEvent.keyboard("{ArrowRight}{ArrowDown}{ControlOrMeta>}f{/ControlOrMeta}");
     paste(screenshot());
     await settled();
-    expect(vault.textOf("圖/image.png")).toBeUndefined();
+    expect((await filesOf(vault)).filter((path) => path.includes("assets"))).toEqual([]);
     const { cards, selected, view, find } = canvasSnapshot();
     expect(cards.map(({ id }) => id)).toEqual(["甲", "乙"]);
     expect({ selected, view, open: find.open }).toEqual({

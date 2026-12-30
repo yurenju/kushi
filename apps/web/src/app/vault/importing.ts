@@ -80,7 +80,7 @@ const vaultPathOf = (target: NotePath | undefined, from: string): string => {
 };
 
 /** The vault's excluded paths: its `.kushi/ignore`, or the default rules when it has none. */
-const excludedPathsOf = async (vault: Vault): Promise<ExcludedPaths> => {
+export const excludedPathsOf = async (vault: Vault): Promise<ExcludedPaths> => {
   const path = parseNotePath(IGNORE_FILE_PATH);
   if (path._tag === "Err") return panic(`${IGNORE_FILE_PATH} is a vault path`);
   const read = await vault.readNote(path.value);
@@ -191,7 +191,7 @@ export const sourceOf = (
  * Whether the dropped `file` holds the same bytes as the vault's file at
  * `path`: by the hash the vault knows for it (`known`), or else by reading it.
  */
-const sameContent = async (
+export const sameContent = async (
   vault: Vault,
   file: File,
   path: NotePath,

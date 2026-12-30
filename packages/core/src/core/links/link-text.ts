@@ -33,3 +33,22 @@ export const linkTextOf = (files: VaultFiles, path: NotePath): string => {
   const isReadme = folderOf(path) !== undefined && isMainNoteName(name);
   return withoutNoteExtension(isReadme || sharesName(files, path) ? path : name);
 };
+
+/**
+ * `linkTextOf` for a file at `path` that `files` does not have yet, or not
+ * for sure; `others` are more it may share its name with, as those stored
+ * along with it. No note.
+ */
+export const linkTextToComing = (
+  files: VaultFiles | undefined,
+  others: readonly NotePath[],
+  path: NotePath,
+): string => {
+  const listed = files?.linkIndex.byPath.get(path.toLowerCase()) === undefined ? 0 : 1;
+  const shared =
+    // Not listed yet, the vault may have any name.
+    files === undefined ||
+    (files.nameCounts.get(nameKey(path)) ?? 0) > listed ||
+    others.some((other) => other !== path && nameKey(other) === nameKey(path));
+  return shared ? path : nameOf(path);
+};

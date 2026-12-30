@@ -2,6 +2,8 @@ import { panic, unreachable } from "../../lib/result/index.ts";
 import { scanBlocks } from "./blocks.ts";
 import { boundaries } from "./graphemes.ts";
 import { boxCharOf, taskTextFrom } from "./line-description.ts";
+import { composeChanges } from "./history.ts";
+import { type ImagePlace, imagePlaceAt } from "./image-links.ts";
 import { linkCompletion } from "./link-completion.ts";
 import { itemMarksOf, reindentItems, taskBoxOf } from "./list-editing.ts";
 import {
@@ -21,7 +23,8 @@ import {
 } from "./selection.ts";
 
 import { copiedRange, type TableEdit, tableEditOf } from "./table-editing.ts";
-import { cellAt, sameCell, tableOn } from "./table-cells.ts";
+import { tablesOf } from "./note-context.ts";
+import { cellAt, cellEnd, sameCell, tableOn } from "./table-cells.ts";
 import type { Table } from "./tables.ts";
 import { parseNote, withLinkApart } from "./task-lines.ts";
 import { wrapSelection } from "./wrapping.ts";
@@ -83,7 +86,12 @@ export type EditIntent =
    * `text`, the link is closed with `]]` and the caret goes after it (see
    * `linkCompletion`). Nothing changes when no link name is at the caret.
    */
-  | { readonly _tag: "CompleteLink"; readonly text: string };
+  | { readonly _tag: "CompleteLink"; readonly text: string }
+  /**
+   * Pasting or dropping images: `embeds`, a link that draws each, go in place
+   * of the selection, every one on a line of its own (see `imagePlaceAt`).
+   */
+  | { readonly _tag: "InsertImages"; readonly embeds: readonly string[] };
 
 /**
  * Which lines an edit touched: lines `from` to `from + removed` of the old
@@ -179,6 +187,8 @@ export const applyEditIntent = (
         : replaceRange(note, start, end, "");
     case "CompleteLink":
       return completeLink(state, intent.text);
+    case "InsertImages":
+      return insertImages(state, intent.embeds, tables);
     default:
       return unreachable(intent);
   }
@@ -220,6 +230,58 @@ const applyTableEdit = (state: EditorState, edit: TableEdit): Edit => {
     change: { from, removed, inserted: removed + now.lines.length - note.lines.length },
     ...(alone === undefined ? {} : { alone }),
   };
+};
+
+/** `state` with what is selected gone, for images to take its place; undefined when nothing is. */
+const clearedForImages = (state: EditorState, tables: readonly Table[]) => {
+  if (isCollapsed(state.selection)) return undefined;
+  const edit = applyEditIntent(state, { _tag: "DeleteSelection" }, tables);
+  // One the caret is left in starts where it did: nothing before the selection changed.
+  const left = tablesOf(edit.state.note).filter(({ from }) =>
+    tables.some((table) => table.from === from),
+  );
+  return { edit, tables: left };
+};
+
+/** Where `InsertImages` puts images in `state`, `tables` being those drawn as tables. */
+export const imagePlaceIn = (state: EditorState, tables: readonly Table[] = []): ImagePlace => {
+  const cleared = clearedForImages(state, tables);
+  const { note, selection } = cleared?.edit.state ?? state;
+  return imagePlaceAt(note, cleared?.tables ?? tables, selection.focus);
+};
+
+/** Puts `embeds` where the selection is, once what is selected is gone. */
+const insertImages = (
+  state: EditorState,
+  embeds: readonly string[],
+  tables: readonly Table[],
+): Edit => {
+  if (embeds[0] === undefined) return unchanged(state);
+  const cleared = clearedForImages(state, tables);
+  if (cleared !== undefined) {
+    const placed = insertImages(cleared.edit.state, embeds, cleared.tables);
+    return { state: placed.state, change: composeChanges(state.note, cleared.edit, placed) };
+  }
+  const { note, selection } = state;
+  const place = imagePlaceAt(note, tables, selection.focus);
+  if (place.kind === "cell") {
+    const { line, cell } = place.place;
+    const { from, to } = cell.content;
+    const apart = lineAt(note, line).text.slice(from, to).trim() === "" ? "" : " ";
+    const at = cellEnd(line, cell);
+    return applyEditIntent(
+      { note, selection: { anchor: at, focus: at } },
+      { _tag: "InsertText", text: apart + embeds.join(" ") },
+      tables,
+    );
+  }
+  const { line, on, prefix } = place;
+  const { text } = lineAt(note, line);
+  const end = { line, column: text.length };
+  const apart = text.endsWith(">") ? " " : "";
+  const [first, ...rest] = embeds;
+  const written = rest.map((embed) => `\n${prefix}${embed}`).join("");
+  return replaceRange(note, end, end, (on ? apart : `\n${prefix}`) + first + written);
 };
 
 const completeLink = (state: EditorState, text: string): Edit => {

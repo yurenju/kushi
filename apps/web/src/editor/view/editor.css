@@ -1212,6 +1212,17 @@
   animation: kushi-caret-blink var(--duration-blink) step-end infinite;
 }
 
+/* Where images dragged over the text would go. */
+.kushi-drop-line {
+  position: absolute;
+  inset-block-start: -1px;
+  inset-inline-start: 0;
+  block-size: 2px;
+  border-radius: 1px;
+  background: var(--focus-ring);
+  pointer-events: none;
+}
+
 @keyframes kushi-caret-blink {
   50% {
     opacity: 0;

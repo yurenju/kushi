@@ -7,3 +7,4 @@ export { isCompositionEvent } from "./input.ts";
 export { isCommandKeyOnly, isCommandShiftOnly, isShortcut, platform } from "./keyboard.ts";
 export { ImageOffline, type ReadImageError } from "./embed-images.ts";
 export { boxLineAt, type ReadOnlyNote, readOnlyNote } from "./read-only.ts";
+export { DROP_LINE_CLASS, type WindowPoint } from "./drop-line.ts";

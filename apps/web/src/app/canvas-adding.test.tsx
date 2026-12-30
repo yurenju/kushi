@@ -533,6 +533,9 @@ const slowVault = (board = BOARD) => {
   return { vault, held };
 };
 
+/** Where an image with no name of its own is stored, by when it was pasted. */
+const PASTED = "圖/assets/Pasted image 20261210090500.png";
+
 /** Resolves once the image pasted is stored, listed and read, so nothing but the canvas keeps it from being put there. */
 const inFileTree = async (path: string) => {
   await expect.poll(() => row(path)).toBeDefined();
@@ -541,7 +544,7 @@ const inFileTree = async (path: string) => {
 };
 
 describe("pasting an image", () => {
-  test("stores it beside the canvas, and puts it where the mouse is; undone, the file stays", async () => {
+  test("stores it in `assets` beside the canvas, and puts it where the mouse is; undone, the file stays", async () => {
     const { vault, clock } = await open();
     pane().element().focus();
     const at = toClient({ x: 400, y: 200 });
@@ -557,7 +560,7 @@ describe("pasting an image", () => {
       .toEqual({
         id,
         type: "file",
-        file: "圖/image.png",
+        file: PASTED,
         x: 200,
         y: 100,
         width: 400,
@@ -566,11 +569,11 @@ describe("pasting an image", () => {
     await userEvent.keyboard(command("z"));
     clock.advance(3000);
     await expect.poll(() => vault.textOf(BOARD_PATH)).toBe(BOARD);
-    expect((await vault.readBytes(notePath("圖/image.png")))._tag).toBe("Ok");
+    expect((await vault.readBytes(notePath(PASTED)))._tag).toBe("Ok");
     expect(notices()).toEqual([]);
   });
 
-  test("goes by the rules of an import: the same image once, another under a name of its own", async () => {
+  test("the same image is stored once, another under a name of its own", async () => {
     const { vault, clock } = await open();
     pane().element().focus();
     paste(screenshot());
@@ -581,10 +584,10 @@ describe("pasting an image", () => {
     await expect.poll(() => nodesOf(vault)).toHaveLength(5);
     const stored = nodesOf(vault).flatMap((node) => (isRecord(node) ? [node["file"]] : []));
     expect(stored.slice(1)).toEqual([
-      "圖/image.png",
-      "圖/image.png",
-      expect.stringMatching(/^圖\/image（匯入 .*）\.png$/),
-      "圖/image 2.png",
+      PASTED,
+      PASTED,
+      PASTED.replace(".png", " 2.png"),
+      PASTED.replace(".png", " 3.png"),
     ]);
     // Two pasted at once are one step.
     await userEvent.keyboard(command("z"));
@@ -628,9 +631,9 @@ describe("pasting an image", () => {
       paste(screenshot());
       await leave(opened);
       held.resolve();
-      await expect.poll(notices).toEqual([expect.stringContaining("圖/image.png")]);
+      await expect.poll(notices).toEqual([expect.stringContaining(PASTED)]);
       expect(notices()[0]).toContain("沒有放到 Canvas 上");
-      expect((await vault.readBytes(notePath("圖/image.png")))._tag).toBe("Ok");
+      expect((await vault.readBytes(notePath(PASTED)))._tag).toBe("Ok");
       unmountApps();
     }
   });
@@ -643,9 +646,7 @@ describe("pasting an image", () => {
     await runInPalette("Canvas：新增文字卡片");
     await expect.poll(() => canvasSnapshot().writing?.isNew).toBe(true);
     held.resolve();
-    await expect
-      .poll(async () => (await vault.readBytes(notePath("圖/image.png")))._tag)
-      .toBe("Ok");
+    await expect.poll(async () => (await vault.readBytes(notePath(PASTED)))._tag).toBe("Ok");
     await userEvent.keyboard("寫到一半");
     expect(canvasSnapshot().writing).toBeDefined();
     expect(canvasSnapshot().cards).toHaveLength(2);
@@ -662,7 +663,7 @@ describe("pasting an image", () => {
     await runInPalette("Canvas：新增群組");
     await userEvent.keyboard("一");
     held.resolve();
-    await inFileTree("圖/image.png");
+    await inFileTree("圖/assets");
     await userEvent.keyboard("二{Backspace}三");
     expect(canvasSnapshot().labelling?.text).toBe("一三");
     expect(canvasSnapshot().cards).toHaveLength(1);
@@ -682,7 +683,7 @@ describe("pasting an image", () => {
     await mouse.doubleClick(x, y);
     await userEvent.keyboard("路");
     held.resolve();
-    await inFileTree("圖/image.png");
+    await inFileTree("圖/assets");
     await userEvent.keyboard("上");
     expect(canvasSnapshot().labelling?.text).toBe("路上");
     expect(canvasSnapshot().cards).toHaveLength(2);
@@ -703,7 +704,7 @@ describe("pasting an image", () => {
       selectionEnd: 3,
     });
     held.resolve();
-    await inFileTree("圖/image.png");
+    await inFileTree("圖/assets");
     expect(canvasSnapshot().labelling?.text).toBe("ㄓㄨˋ");
     await cdp().send("Input.insertText", { text: "注" });
     expect(canvasSnapshot().labelling?.text).toBe("注");

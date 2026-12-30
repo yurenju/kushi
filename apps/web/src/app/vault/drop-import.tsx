@@ -12,6 +12,7 @@ import { failureOf, folderAt } from "@kushi/core/sync/diagnostics/index.ts";
 import { type DroppedEntry, isDroppedEntry } from "../../adapters/dropped-entries.ts";
 import { remoteOf } from "../../adapters/remote-vault.ts";
 import { useNotices } from "../notice/notices.ts";
+import { carriesFiles } from "./dragged-files.ts";
 import { ImportDialog } from "./import-dialog.tsx";
 import { useImportRun } from "./import-progress.ts";
 import {
@@ -159,10 +160,6 @@ export type DropPlace = { readonly folder: NotePath | undefined; readonly top: n
 
 const ROOT: DropPlace = { folder: undefined, top: 0 };
 
-/** Files dragged in from the computer, which are imported; not a link or text dragged about. */
-const carriesFiles = (event: DragEvent) =>
-  Array.from(event.dataTransfer?.types ?? []).includes("Files");
-
 /**
  * Has an element take files dragged in from the computer: spread `handlers`
  * on it, and light what `dropAt`, undefined while nothing is over it, says
@@ -181,7 +178,7 @@ export const useDropTarget = (
   const placeAt = (over: EventTarget) => options.placeAt?.(over) ?? ROOT;
 
   const onDragOver = (event: DragEvent) => {
-    if (!carriesFiles(event)) return;
+    if (!carriesFiles(event.dataTransfer)) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "copy";
     const next = placeAt(event.target);
@@ -197,7 +194,7 @@ export const useDropTarget = (
   };
 
   const onDrop = (event: DragEvent) => {
-    if (!carriesFiles(event)) return;
+    if (!carriesFiles(event.dataTransfer)) return;
     event.preventDefault();
     setDropAt(undefined);
     const { folder } = placeAt(event.target);

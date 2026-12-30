@@ -63,11 +63,8 @@ import { PanesArea } from "../panes/panes-area.tsx";
 import { panesMessages } from "../panes/panes.messages.ts";
 import { FolderPage, type FolderPageHandle, FolderPageMenu } from "../vault/folder-page.tsx";
 import { useFilterFolder } from "../vault/filter-folder.ts";
-import {
-  createImportRun,
-  ImportRunContext,
-  useConfirmLeavingWhileImporting,
-} from "../vault/import-progress.ts";
+import { StoringProvider } from "../vault/storing-provider.tsx";
+import { createImportRun, useConfirmLeavingWhileImporting } from "../vault/import-progress.ts";
 import { createLeftListPlace } from "../vault/list-place.ts";
 import { DeleteFileDialog } from "../vault/delete-file-dialog.tsx";
 import { useMayBeThere } from "../vault/may-be-there.ts";
@@ -576,7 +573,7 @@ export const VaultShell = (props: {
   return (
     <VaultContext value={props.vault}>
       <OpenCanvasesContext value={openCanvases}>
-        <ImportRunContext value={importRun}>
+        <StoringProvider importRun={importRun}>
           <ShownSyncProvider remote={remote} clock={clock}>
             <SidebarWidthShell
               className="app-shell"
@@ -741,7 +738,7 @@ export const VaultShell = (props: {
               onClose={() => setNonEmpty(undefined)}
             />
           )}
-        </ImportRunContext>
+        </StoringProvider>
       </OpenCanvasesContext>
     </VaultContext>
   );

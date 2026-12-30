@@ -56,6 +56,10 @@ const intent: fc.Arbitrary<EditIntent> = fc.oneof(
     _tag: fc.constant("Paste" as const),
     text: fc.oneof(text, fc.webUrl({ withQueryParameters: true, withFragments: true })),
   }),
+  fc.record({
+    _tag: fc.constant("InsertImages" as const),
+    embeds: fc.array(fc.constantFrom("![[a.png]]", "![[圖/b.png]]"), { maxLength: 3 }),
+  }),
   fc.constantFrom<EditIntent>(
     { _tag: "InsertLineBreak" },
     { _tag: "InsertBreakInItem" },

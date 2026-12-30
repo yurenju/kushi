@@ -318,7 +318,7 @@ describe("not written", () => {
       .toBeVisible();
     await settled();
     expect(canvasSnapshot().cards).toHaveLength(2);
-    expect((await vault.readBytes(notePath("圖/a.png")))._tag).toBe("Err");
+    expect((await vault.readBytes(notePath("圖/assets/a.png")))._tag).toBe("Err");
     expect(addressOf(router)).toBe(`/n/${BOARD_PATH}`);
   });
 

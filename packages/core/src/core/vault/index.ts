@@ -19,6 +19,15 @@ export {
 export { type MoveDestination, moveDestinations } from "./move-destinations.ts";
 export { matchKey } from "./match-key.ts";
 export { type NewFileKind, newNotePath, untitledNotePath } from "./new-note.ts";
+export {
+  fitting,
+  MAX_STEM_BYTES,
+  nextFreeName,
+  numberedName,
+  pastedImageName,
+  portableName,
+  UNSAFE_IN_NAMES,
+} from "./portable-name.ts";
 export { imageMimeTypeOf, isImagePath } from "./image-file.ts";
 export {
   canOpen,

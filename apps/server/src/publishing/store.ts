@@ -18,7 +18,7 @@ export type GitHubToken = {
 /**
  * How long a branch may still take a commit after it was asked to: GitHub
  * ends a request after 10 seconds. As long, one who publishes a note has it
- * alone, from when it is claimed and from each time a branch is asked: should
+ * alone, from when it is claimed, and again from each image sent and each time a branch is asked: should
  * the Worker die, the note is free after.
  */
 const MAY_LAND_MS = 60_000;

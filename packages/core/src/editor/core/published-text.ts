@@ -1,7 +1,10 @@
 /**
  * What a note's text becomes for a site (發布), where nothing else of the
- * vault is: links to its files are plain text, and so are the files it embeds.
+ * vault is: links to its files are plain text, and so are the files it
+ * embeds, but for images, which go along.
  */
+import { markdownDestinationPath } from "../../core/links/index.ts";
+import { isImagePath } from "../../core/vault/index.ts";
 import type { Embed, Link } from "./inline.ts";
 import { SCHEME } from "./inline.ts";
 import { describeLine, embedsOf, type LineDescription } from "./line-description.ts";
@@ -14,8 +17,8 @@ export type PublishedText = {
   /** What the links and embeds now plain text say, each once, in order. */
   readonly links: readonly string[];
   readonly embeds: readonly string[];
-  /** The images of the vault in it, as written: they stay as they are. */
-  readonly images: readonly string[];
+  /** The images of the vault that are nowhere (`place`), as written: they stay as they are. */
+  readonly unplaced: readonly string[];
   /** Any images in the title left out, which would be gone with it. */
   readonly titleImages: readonly string[];
   /** Files named in ways Kushi does not turn into anything: in an `<img>`, or apart from where they are used (`[a]: b.png`). */
@@ -39,6 +42,15 @@ const linksOf = ({ spans }: LineDescription): readonly Link[] => [
   ...new Set(spans.flatMap((span) => (span.link === undefined ? [] : [span.link]))),
 ];
 
+/** The images in the words of `link`, which is in `text`: `[![[a.png]]](https://…)`, read as a link alone. */
+const embedsInLink = (text: string, { text: { from, to } }: Link): readonly Embed[] =>
+  embedsOf(describeLine(text.slice(from, to))).map((embed) => ({
+    ...embed,
+    from: embed.from + from,
+    to: embed.to + from,
+    destination: { from: embed.destination.from + from, to: embed.destination.to + from },
+  }));
+
 /** `text` with `cuts` made. */
 const cut = (text: string, cuts: readonly Cut[]): string =>
   cuts
@@ -56,6 +68,39 @@ const embedText = (text: string, { from, to }: Embed): string => {
   return link === undefined ? "" : textOf(source, link);
 };
 
+/** Where the text finds the image `embed` shows, as a Markdown destination; undefined where it does not. */
+export type PlaceImage = (embed: Pick<Embed, "syntax" | "target">) => string | undefined;
+
+/** The size after an image's words, and the `|` before it, which a table's cell writes `\|`. */
+const SIZE = /\\?\|[1-9]\d*(?:x[1-9]\d*)?$/;
+
+/**
+ * What makes `embed`, in `text`, a standard Markdown image at `to`: with the
+ * words the note has for it, none where it has none, and without its size,
+ * which Markdown has no way to say.
+ */
+const imageCuts = (text: string, embed: Embed, to: string): readonly Cut[] => {
+  if (embed.syntax === "wiki") {
+    const inside = text.slice(embed.destination.to, embed.to - 2);
+    const bar = inside.indexOf("|");
+    const words = bar === -1 ? "" : inside.slice(bar).replace(SIZE, "").slice(1);
+    const alt = words.replace(/\\?([|`<\\])/g, "\\$1");
+    return [{ from: embed.from, to: embed.to, text: `![${alt}](${to})` }];
+  }
+  const altEnd = text.indexOf("]", embed.from);
+  const size = SIZE.exec(text.slice(embed.from + 2, altEnd))?.[0].length ?? 0;
+  return [
+    { from: altEnd - size, to: altEnd, text: "" },
+    { ...embed.destination, text: to },
+  ];
+};
+
+/** `embed` if it is of an image: with a `\` after its name too, which is a table's `\|` and not read as one. */
+const imageIn = (embed: Embed): Embed | undefined => {
+  const target = embed.target.replace(/\\$/, "");
+  return isImagePath(target) ? { ...embed, target } : undefined;
+};
+
 /** A link or embed of a line that becomes the plain text `says`. */
 type Plain = { readonly from: number; readonly says: string; readonly isEmbed: boolean };
 
@@ -65,13 +110,16 @@ const HTML_IMAGE = /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/
 /** A link's destination on a line of its own, by a label used elsewhere: no footnote. */
 const DEFINITION = /^[ \t>]*\[(?!\^)([^[\]]+)\]:[ \t]*(?:<([^<>\n]*)>|(\S+))/gm;
 
+/** An image that is a link, and where to: read as an image alone. */
+const LINKED_IMAGE = /!\[[^[\]]*\]\([^()]*\)\s*\]\(\s*(?:<([^<>\n]*)>|([^\s()]+))/g;
+
 const isElsewhere = (address: string): boolean =>
   SCHEME.test(address) || /^(?:#|\/\/)/.test(address);
 
 /** The files named from line `from` of `note` on, outside code, in ways its links and embeds are not read by. */
 const unconvertedIn = (note: NoteText, from: number): readonly string[] => {
   const lines = note.lines.slice(from).map((line) => line.text);
-  if (!/<img|\]:/i.test(lines.join("\n"))) return [];
+  if (!/<img|\]:|\)\s*\]\(/i.test(lines.join("\n"))) return [];
   const text = lines
     .map((line, index) => {
       const { kind, spans } = describeNoteLine(note, from + index);
@@ -88,17 +136,23 @@ const unconvertedIn = (note: NoteText, from: number): readonly string[] => {
     ...[...text.matchAll(DEFINITION)].flatMap(([, label = "", one, two]) =>
       isUsed(label) ? [one ?? two ?? ""] : [],
     ),
+    ...[...text.matchAll(LINKED_IMAGE)].map(([, one, two]) => one ?? two ?? ""),
   ];
   return [...new Set(named.filter((each) => each !== "" && !isElsewhere(each)))];
 };
 
 /**
  * `note` from line `start` on, whose links to other files are plain text: none
- * in a code block or a code span. Without that line where it is the title,
+ * in a code block or a code span. Its images are where `place` says. Without that line where it is the title,
  * `leftOut`, which another place has.
  */
-export const publishedText = (note: NoteText, start: number, leftOut: boolean): PublishedText => {
-  const images = new Set<string>();
+export const publishedText = (
+  note: NoteText,
+  start: number,
+  leftOut: boolean,
+  place: PlaceImage,
+): PublishedText => {
+  const unplaced = new Set<string>();
   const titleImages = new Set<string>();
   const plain: Plain[] = [];
   const replacements = note.lines.flatMap(({ text }, line): Replacement[] => {
@@ -106,11 +160,18 @@ export const publishedText = (note: NoteText, start: number, leftOut: boolean): 
     const description = describeNoteLine(note, line);
     const found: Plain[] = [];
     const cuts: Cut[] = [];
-    for (const { syntax, target } of embedsOf(description)) {
+    const showImage = (embed: Embed) => {
+      const { syntax, target } = embed;
       if (leftOut && line === start) titleImages.add(target);
-      else if (syntax !== "web") images.add(target);
-    }
+      else if (syntax !== "web") {
+        const to = place(embed);
+        if (to !== undefined) cuts.push(...imageCuts(text, embed, to));
+        else unplaced.add(syntax === "wiki" ? target : markdownDestinationPath(target));
+      }
+    };
+    embedsOf(description).forEach(showImage);
     for (const link of linksOf(description)) {
+      if (link.kind === "external") embedsInLink(text, link).forEach(showImage);
       if (staysLink(link)) continue;
       // `![a](b.pdf)`: a file embedded that is no image, which reads as a link with a `!`.
       const isEmbed = link.kind === "external" && text[link.from - 1] === "!";
@@ -119,6 +180,11 @@ export const publishedText = (note: NoteText, start: number, leftOut: boolean): 
       cuts.push({ from, to: link.from, text: "" }, ...cutsOf(link));
     }
     for (const embed of description.fileEmbeds ?? []) {
+      const image = imageIn(embed);
+      if (image !== undefined) {
+        showImage(image);
+        continue;
+      }
       const says = embedText(text, embed);
       found.push({ from: embed.from, says, isEmbed: true });
       cuts.push({ from: embed.from, to: embed.to, text: says });
@@ -143,7 +209,7 @@ export const publishedText = (note: NoteText, start: number, leftOut: boolean): 
     },
     links: said(false),
     embeds: said(true),
-    images: [...images],
+    unplaced: [...unplaced],
     titleImages: [...titleImages],
     unconverted: unconvertedIn(note, start),
   };

@@ -28,8 +28,8 @@
     "text": "發布到哪裡"
   },
   "whereAbout": {
-    "from": "Articles are written into this GitHub repo. The website updates itself from there.",
-    "text": "文章會寫進這個 GitHub repo，網站自己更新。"
+    "from": "Articles and their images are written into this GitHub repo. The website updates itself from there.",
+    "text": "文章和圖片會寫進這個 GitHub repo，網站自己更新。"
   },
   "repo": {
     "from": "GitHub repo",
@@ -140,8 +140,8 @@
     "text": "文章的位置"
   },
   "placeAbout": {
-    "from": "Where the file goes in the repo. Each article has a folder of its own.",
-    "text": "檔案放在 repo 的哪裡。每篇文章有自己的目錄。"
+    "from": "Where the file goes in the repo. Each article has a folder of its own, with its images in “assets”.",
+    "text": "檔案放在 repo 的哪裡。每篇文章有自己的目錄，圖片放在裡面的 assets。"
   },
   "address": {
     "from": "Address",

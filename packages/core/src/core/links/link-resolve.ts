@@ -25,8 +25,11 @@ const keep = (map: Map<string, NotePath>, key: string, path: NotePath) => {
   if (kept === undefined || isPreferred(path, kept)) map.set(key, path);
 };
 
+/** The part of a listing links are resolved against. */
+export type LinkedFiles = Pick<VaultFiles, "linkIndex">;
+
 /** The index of `targets`, built once per listing (`vaultFilesOf`). */
-export const buildLinkIndex = (targets: readonly LinkTarget[]): LinkIndex => {
+export const buildLinkIndex = (targets: readonly Pick<LinkTarget, "path">[]): LinkIndex => {
   const byPath = new Map<string, NotePath>();
   const byName = new Map<string, NotePath>();
   for (const { path } of targets) {
@@ -67,7 +70,7 @@ const fromNoteFolder = (from: NotePath, destination: string): string | undefined
  * text. The reverse of `linkTextOf`.
  */
 export const resolveLink = (
-  files: VaultFiles,
+  files: LinkedFiles,
   from: NotePath,
   destination: string,
 ): NotePath | undefined => {
@@ -115,7 +118,7 @@ export const markdownDestinationPath = (destination: string): string =>
  * without a title.
  */
 export const resolveMarkdownDestination = (
-  files: VaultFiles,
+  files: LinkedFiles,
   from: NotePath,
   destination: string,
 ): NotePath | undefined => {

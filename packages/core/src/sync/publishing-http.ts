@@ -67,8 +67,9 @@ export type PublishedBody = {
  * - of the repo: `noRepo`, or none the token may see; `noBranch`;
  *   `protected`, the branch takes no commits like this; `busy`, others kept
  *   adding to it; `taken`, something is where the article goes.
- * - of the note: another request publishes it now (`underWay`); `outdated`, it or the settings are not as shown; it is
- *   `published` already; or it cannot be sent as it is (`obstacles`).
+ * - of the note: another request publishes it now (`underWay`); `outdated`, it,
+ *   its images or the settings are not as shown; `noImages`, the server lacks
+ *   one of its images; it is `published` already; or it cannot be sent as it is (`obstacles`).
  * - of GitHub: `limited`, too much was asked of it; `unreachable`; or
  *   `unsure`, it did not say whether it took the commit, and may yet take it.
  */
@@ -84,6 +85,7 @@ export const PUBLISHING_PROBLEMS = [
   "busy",
   "taken",
   "outdated",
+  "noImages",
   "published",
   "obstacles",
   "limited",

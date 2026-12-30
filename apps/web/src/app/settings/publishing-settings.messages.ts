@@ -15,7 +15,7 @@ export const publishingSettingsMessages = defineMessages("publishing-settings", 
   where: { about: "Name of a setting: the GitHub repo and branch", en: "Where to publish" },
   whereAbout: {
     about: "Under that name",
-    en: "Articles are written into this GitHub repo. The website updates itself from there.",
+    en: "Articles and their images are written into this GitHub repo. The website updates itself from there.",
   },
   repo: { about: "Label of a box: a repo on GitHub", en: "GitHub repo" },
   repoAbout: { about: "Under that box", en: "Written as owner/name." },
@@ -89,7 +89,7 @@ export const publishingSettingsMessages = defineMessages("publishing-settings", 
   },
   placeAbout: {
     about: "Under that name",
-    en: "Where the file goes in the repo. Each article has a folder of its own.",
+    en: "Where the file goes in the repo. Each article has a folder of its own, with its images in “assets”.",
   },
   address: { about: "Name of a setting: the rule for an article’s web address", en: "Address" },
   addressAbout: {

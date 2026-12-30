@@ -31,19 +31,30 @@ const OUT_OF_REACH: Refusal = {
   message: "Resource not accessible by personal access token",
 };
 
+/** Of the bodies given in pieces: how large each was, and its largest piece; and how many came at the same time. */
+type Watched = { bodies: { total: number; largest: number }[]; mostAtOnce: number };
+
 type Commit = {
   readonly message: string;
   readonly parent: string | undefined;
   readonly tree: string;
 };
 
-const sha1 = async (text: string): Promise<string> => {
-  const digest = await crypto.subtle.digest("SHA-1", encodeUtf8(text));
+const sha1 = async (content: Uint8Array<ArrayBuffer>): Promise<string> => {
+  const digest = await crypto.subtle.digest("SHA-1", content);
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 };
-/** The hash git gives the content `text`. */
-export const blobOf = (text: string): Promise<string> =>
-  sha1(`blob ${encodeUtf8(text).byteLength}\0${text}`);
+const bytesOf = (content: string | Uint8Array): Uint8Array =>
+  typeof content === "string" ? encodeUtf8(content) : content;
+/** The hash git gives `content`. */
+export const blobOf = (content: string | Uint8Array): Promise<string> => {
+  const bytes = bytesOf(content);
+  const head = encodeUtf8(`blob ${bytes.byteLength}\0`);
+  const whole = new Uint8Array(head.length + bytes.length);
+  whole.set(head);
+  whole.set(bytes, head.length);
+  return sha1(whole);
+};
 
 const textAt = (raw: unknown, key: string): string => {
   const value = isRecord(raw) ? raw[key] : undefined;
@@ -53,7 +64,7 @@ const textAt = (raw: unknown, key: string): string => {
 /** Puts a GitHub in place of the network, until the test's mocks are restored: `octo/blog`, with one commit on `main`. */
 export const fakeGitHub = async () => {
   const calls: { readonly method: string; readonly path: string; readonly token: string }[] = [];
-  const blobs = new Map<string, string>();
+  const blobs = new Map<string, Uint8Array>();
   /** Each tree's files, whole: the path of each, and its blob. */
   const trees = new Map<string, ReadonlyMap<string, string>>();
   const commits = new Map<string, Commit>();
@@ -62,7 +73,9 @@ export const fakeGitHub = async () => {
   let made = 0;
   let beforeMoving: (() => Promise<unknown>) | undefined;
   const late: (() => Promise<unknown>)[] = [];
-  const newSha = () => sha1(`object ${(made += 1)}`);
+  let watched: Watched | undefined;
+  let atOnce = 0;
+  const newSha = () => sha1(encodeUtf8(`object ${(made += 1)}`));
 
   const commit = async (
     files: ReadonlyMap<string, string>,
@@ -97,21 +110,38 @@ export const fakeGitHub = async () => {
     set beforeMoving(next: (() => Promise<unknown>) | undefined) {
       beforeMoving = next;
     },
+    /** Goes first when an image is given, and when a tree is made, once. */
+    before: new Map<"image" | "tree", () => Promise<unknown>>(),
+    /** Has the bodies given in pieces taken slowly from now on, none kept whole, and tells of them. */
+    watchBodies: () => {
+      watched = { bodies: [], mostAtOnce: 0 };
+      return watched;
+    },
     /** Someone else commits `text` at `path`, or takes it away. */
-    commitByOther: async (path: string, text: string | undefined): Promise<void> => {
+    commitByOther: async (path: string, text: string | Uint8Array | undefined): Promise<void> => {
       const head = branches.get("main");
       const files = new Map(filesAt(head));
       if (text === undefined) files.delete(path);
       else {
         const blob = await blobOf(text);
-        blobs.set(blob, text);
+        blobs.set(blob, bytesOf(text));
         files.set(path, blob);
       }
       branches.set("main", await commit(files, "By someone else", head));
     },
     /** What the branch has at `path`. */
-    fileAt: (path: string): string | undefined =>
+    bytesAt: (path: string): Uint8Array | undefined =>
       blobs.get(filesAt(branches.get("main")).get(path) ?? ""),
+    /** The same, as text. */
+    fileAt: (path: string): string | undefined => {
+      const bytes = github.bytesAt(path);
+      return bytes && new TextDecoder().decode(bytes);
+    },
+    /** What the branch has at or below the folder `folder`. */
+    pathsIn: (folder: string): string[] =>
+      [...filesAt(branches.get("main")).keys()]
+        .filter((path) => path.startsWith(`${folder}/`))
+        .toSorted(),
     /** The messages of the branch's commits, the latest first. */
     messages: (): string[] => {
       const messages: string[] = [];
@@ -124,6 +154,28 @@ export const fakeGitHub = async () => {
   branches.set("main", await commit(new Map(), "Start", undefined));
   await github.commitByOther("README.md", "一個 blog");
 
+  /** Takes `body` piece by piece, keeping none: the hash is made up. */
+  const takeWatched = async (body: ReadableStream<unknown>, on: Watched): Promise<string> => {
+    atOnce += 1;
+    on.mostAtOnce = Math.max(on.mostAtOnce, atOnce);
+    const seen = { total: 0, largest: 0 };
+    for await (const piece of body) {
+      if (!(piece instanceof Uint8Array)) return panic("A body is made of bytes.");
+      seen.total += piece.byteLength;
+      seen.largest = Math.max(seen.largest, piece.byteLength);
+    }
+    on.bodies.push(seen);
+    atOnce -= 1;
+    const sha = await newSha();
+    blobs.set(sha, new Uint8Array());
+    return sha;
+  };
+  const once = async (what: "image" | "tree"): Promise<void> => {
+    const act = github.before.get(what);
+    github.before.delete(what);
+    await act?.();
+  };
+
   const trouble = (given: Refusal) =>
     Response.json(
       { message: given.message },
@@ -134,12 +186,15 @@ export const fakeGitHub = async () => {
     if (!github.mayWrite) return trouble(OUT_OF_REACH);
     const created = (sha: string) => Response.json({ sha }, { status: 201 });
     if (what === "/git/blobs") {
-      const content = textAt(body, "content");
+      const text = textAt(body, "content");
+      const content =
+        textAt(body, "encoding") === "base64" ? Uint8Array.fromBase64(text) : encodeUtf8(text);
       const sha = await blobOf(content);
       blobs.set(sha, content);
       return created(sha);
     }
     if (what === "/git/trees") {
+      await once("tree");
       const files = new Map(trees.get(textAt(body, "base_tree")) ?? []);
       const entries = isRecord(body) && Array.isArray(body["tree"]) ? body["tree"] : [];
       for (const entry of entries) {
@@ -241,7 +296,14 @@ export const fakeGitHub = async () => {
     if (found !== undefined && found !== "lost") return trouble(found);
     if (token !== github.token) return trouble(BAD_CREDENTIALS);
     const isSeen = repo.toLowerCase() === "octo/blog" && (!github.isPrivate || github.mayWrite);
-    const body: unknown = typeof raw === "string" ? JSON.parse(raw) : undefined;
+    if (raw instanceof ReadableStream) {
+      await once("image");
+      if (watched !== undefined) {
+        return Response.json({ sha: await takeWatched(raw, watched) }, { status: 201 });
+      }
+    }
+    const text = raw instanceof ReadableStream ? await new Response(raw).text() : raw;
+    const body: unknown = typeof text === "string" ? JSON.parse(text) : undefined;
     const response = !isSeen
       ? trouble(NOT_FOUND)
       : method === "GET"

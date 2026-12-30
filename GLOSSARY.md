@@ -392,7 +392,7 @@ _Avoid_: 結束日期、完成時間
 _Avoid_: 逾期、延遲、到期
 
 **發布 / Publish**:
-把一篇筆記寫進設定好的 GitHub repo，讓網站公開它。發布過的筆記有 `published`（網址）和 `published_to`（在 repo 的位置）兩個**屬性**，Kushi 看它們判斷，所以改名、搬移之後還是已發布。現在還不能發布筆記庫裡的圖片，也不能從 Kushi 更新或拿掉發布過的文章。
+把一篇筆記和它用到的圖片寫進設定好的 GitHub repo，讓網站公開它。發布過的筆記有 `published`（網址）和 `published_to`（在 repo 的位置）兩個**屬性**，Kushi 看它們判斷，所以改名、搬移之後還是已發布。現在還不能從 Kushi 更新或拿掉發布過的文章。
 _Avoid_: 匯出、部署、同步
 
 **英文名稱 / Article Name**:

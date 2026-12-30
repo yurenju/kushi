@@ -5,8 +5,9 @@
 import { isSameRepo } from "@kushi/core/core/publishing/index.ts";
 import { isDay } from "@kushi/core/core/tasks/index.ts";
 import { parseSettingsFile, settingsPath } from "@kushi/core/core/settings/index.ts";
-import type { NotePath } from "@kushi/core/core/vault/index.ts";
-import { publicationOf, withProperties } from "@kushi/core/editor/core/index.ts";
+import { linkedFilesOfPaths } from "@kushi/core/core/links/index.ts";
+import { isImagePath, type NotePath } from "@kushi/core/core/vault/index.ts";
+import { type ImageContent, publicationOf, withProperties } from "@kushi/core/editor/core/index.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
 import { panic, type Result } from "@kushi/core/lib/result/index.ts";
 import { decodeUtf8, encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
@@ -46,7 +47,7 @@ export const fakePublishing = (initial?: StoredToken) => {
   let held: Promise<void> | undefined;
   /** How many requests were given up before they were answered. */
   let givenUp = 0;
-  /** The files of the repo, by path. */
+  /** The files of the repo, by path; an image as its hash. */
   const repo = new Map<string, string>();
   const bodies: Readonly<Record<string, unknown>>[] = [];
   /** What was published and not written back, by note. */
@@ -73,11 +74,30 @@ export const fakePublishing = (initial?: StoredToken) => {
     if (token === null) return "noToken";
     if (!isSameRepo(token.repo, settings.repo)) return "anotherRepo";
     const answers = new Map(Object.entries(body.answers));
-    const it = publicationOf({ ...body, path: note, text: read.text, settings, answers });
+    const listing = await vault.list();
+    const files = (listing._tag === "Ok" ? listing.value.entries : []).filter(
+      (entry) => entry.kind === "file",
+    );
+    const contents = new Map<NotePath, ImageContent>();
+    for (const { path, hash } of files.filter((file) => isImagePath(file.path))) {
+      const image = await vault.read(path);
+      if (image._tag === "Ok") contents.set(path, { hash, size: image.value.content.byteLength });
+    }
+    const it = publicationOf({
+      ...body,
+      path: note,
+      text: read.text,
+      settings,
+      answers,
+      files: linkedFilesOfPaths(files.map(({ path }) => path)),
+      content: (image) => contents.get(image),
+    });
+    if (it.obstacles.some(({ _tag }) => _tag === "MissingImages")) return "noImages";
     if (it.hash !== body.hash) return "outdated";
     if (it.obstacles.length > 0) return "obstacles";
     if (repo.has(it.to)) return "taken";
     repo.set(it.to, it.text);
+    for (const { to, content } of it.images) repo.set(to, content?.hash ?? "");
     const writeBack = async (isEarlier: boolean): Promise<PublishedBody> => {
       const now = (await textIn(vault, note)) ?? panic("the note is gone");
       const written = encodeUtf8(withProperties(now.text, it.changes));

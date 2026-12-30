@@ -207,11 +207,16 @@ export const usePublish = (
     return outcome;
   };
 
-  const send = async (path: NotePath, body: PublishBody, draft: Draft): Promise<void> => {
+  const send = async (
+    path: NotePath,
+    body: PublishBody,
+    draft: Draft,
+    images: readonly NotePath[],
+  ): Promise<void> => {
     if (remote === undefined || source === undefined) return panic("published with no server");
     setDrafts((last) => new Map(last).set(path, draft));
     const outcome = await run(path, () =>
-      publishNote({ path, body }, { source, remote, autosaves, openNotes, clock }),
+      publishNote({ path, body, images }, { source, remote, autosaves, openNotes, clock }),
     );
     match(outcome, {
       Ok: ({ value }) => published(path, value),
@@ -228,7 +233,7 @@ export const usePublish = (
         path={shownFor}
         day={localDay(clock.now())}
         draft={drafts.get(shownFor)}
-        onPublish={(body, draft) => void send(shownFor, body, draft)}
+        onPublish={(body, draft, images) => void send(shownFor, body, draft, images)}
         onGone={() => tell(t(publishingMessages.gone))}
         onEnd={() => setShownFor(undefined)}
       />

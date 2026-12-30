@@ -1,4 +1,5 @@
 import {
+  type LinkedFiles,
   markdownDestinationPath,
   percentDecoded,
   resolveLink,
@@ -33,7 +34,9 @@ export type ImageSource = {
   /** The note being edited, which relative destinations start from. */
   readonly notePath: NotePath;
   /** The vault's files, which destinations are resolved against. */
-  readonly files: LinkFiles;
+  readonly files: Pick<LinkFiles, "onChange"> & {
+    readonly current: () => LinkedFiles | undefined;
+  };
   readonly read: ReadImage;
   /**
    * Calls `retry` when an image that could not be read while offline may be

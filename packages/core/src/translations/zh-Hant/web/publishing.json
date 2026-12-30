@@ -55,13 +55,57 @@
     "from": "The note was just changed elsewhere. What you see here is how it is now.",
     "text": "這篇筆記剛剛在別的地方被改過，這裡是現在的內容。"
   },
-  "images": {
+  "missingImages": {
     "from": {
-      "one": "This note has an image from the vault, and Kushi can’t publish images yet: {names}",
-      "other": "This note has {count} images from the vault, and Kushi can’t publish images yet: {names}"
+      "one": "Can’t find the image {names}, so the note can’t be published yet. Put it back, or take it out of the note.",
+      "other": "Can’t find {count} images, so the note can’t be published yet: {names}. Put them back, or take them out of the note."
     },
     "text": {
-      "other": "這篇筆記有 {count} 張筆記庫裡的圖片，Kushi 還不能發布圖片：{names}"
+      "other": "找不到 {count} 張圖片，現在還不能發布：{names}。把圖片放回來，或從筆記裡拿掉。"
+    }
+  },
+  "largeImages": {
+    "from": {
+      "one": "The image {names} is over {limit}, which is too large to publish. Make it smaller.",
+      "other": "{count} images are over {limit}, which is too large to publish: {names}. Make them smaller."
+    },
+    "text": {
+      "other": "有 {count} 張圖片超過 {limit}，太大了不能發布：{names}。把圖片縮小。"
+    }
+  },
+  "imagesTogether": {
+    "from": "The images are {size} together. An article can have at most {limit}.",
+    "text": "圖片加起來有 {size}，一篇文章最多 {limit}。"
+  },
+  "tooManyImages": {
+    "from": {
+      "one": "The note has {count} image. An article can have at most {limit}.",
+      "other": "The note has {count} images. An article can have at most {limit}."
+    },
+    "text": {
+      "other": "這篇筆記有 {count} 張圖片，一篇文章最多 {limit} 張。"
+    }
+  },
+  "failedImages": {
+    "from": {
+      "one": "Kushi couldn’t read the image {names}. Close this and try again.",
+      "other": "Kushi couldn’t read {count} images: {names}. Close this and try again."
+    },
+    "text": {
+      "other": "Kushi 讀不到 {count} 張圖片：{names}。關掉這裡再試一次。"
+    }
+  },
+  "readingImages": {
+    "from": "Reading the images…",
+    "text": "正在讀取圖片…"
+  },
+  "withImages": {
+    "from": {
+      "one": "{count} image goes along.",
+      "other": "{count} images go along."
+    },
+    "text": {
+      "other": "{count} 張圖片會一起放上去。"
     }
   },
   "titleImages": {
@@ -226,8 +270,12 @@
     "text": "repo 的那個位置已經有檔案了，換一個英文名稱。"
   },
   "outdated": {
-    "from": "The note or the settings changed after you saw what would be public. Look at it again first.",
-    "text": "看過之後，筆記或設定又被改過，要先再看一次。"
+    "from": "The note, its images or the settings changed after you saw what would be public. Look at it again first.",
+    "text": "看過之後，筆記、圖片或設定又被改過，要先再看一次。"
+  },
+  "noImages": {
+    "from": "The Kushi server doesn’t have all of the note’s images. One was deleted elsewhere, or isn’t synced.",
+    "text": "Kushi 伺服器上少了這篇筆記的圖片，可能在別的地方被刪掉，或是沒有同步。"
   },
   "obstacles": {
     "from": "The note can’t be published as it is now.",

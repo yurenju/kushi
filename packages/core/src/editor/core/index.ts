@@ -197,6 +197,8 @@ export { DESCRIPTION_AT, descriptionAfterMove, descriptionAt } from "./task-desc
 export { mergeByProperties, type PropertyChange, withProperties } from "./properties.ts";
 export {
   type Asked,
+  type ArticleImage,
+  type ImageContent,
   type Obstacle,
   type Publication,
   type PublicationOf,

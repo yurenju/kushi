@@ -3,10 +3,13 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { settingsPath } from "@kushi/core/core/settings/index.ts";
+import { MAX_IMAGE_BYTES } from "@kushi/core/core/publishing/index.ts";
+import { COFFEE_BEANS_JPG, COFFEE_CUP_PNG } from "@kushi/core/core/vault/sample-images.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
+import { sha256Hex } from "../adapters/sha256.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import type { FakeKushiServer } from "../adapters/fake-kushi-server.ts";
 import { forgetDevices, newDevice, visit } from "./events/testing.ts";
@@ -144,7 +147,7 @@ describe("on a computer", () => {
     });
     await visit(server, OPEN);
     await fillIn();
-    await says(publishScreen(), "這篇筆記有 1 張筆記庫裡的圖片，Kushi 還不能發布圖片：貓.webp");
+    await says(publishScreen(), "找不到 1 張圖片，現在還不能發布：貓.webp。");
     await says(publishScreen(), "讀不懂筆記的屬性「categories」");
     await publishScreen().getByLabelText("title").fill("");
     await says(publishScreen(), "這一項要填。");
@@ -161,6 +164,89 @@ describe("on a computer", () => {
     await says(publishScreen(), "標題裡有 1 張圖片，放在那裡無法發布：貓.webp。");
     await says(publishScreen(), "狗.png。圖片請寫成 ![[…]]，連結請寫成 [[…]]。");
     await expect.element(publishButton()).toBeDisabled();
+  });
+
+  describe("with images", () => {
+    const CAT = notePath("圖/我的 貓.png");
+    const WITH_IMAGES =
+      "# 貓\n\n![[我的 貓.png|睡著的貓]]\n\n![杯子](杯子.png)\n\n![[我的 貓.png]]\n";
+    const ready = async (text = WITH_IMAGES) => {
+      const all = publishingServer({ [NOTE]: text });
+      const vault = all.server.vault("筆記庫");
+      await vault.create(CAT, COFFEE_CUP_PNG);
+      await vault.create(notePath("寫作/杯子.png"), COFFEE_BEANS_JPG);
+      return all;
+    };
+    const figures = () =>
+      Array.from(
+        document.querySelectorAll(".article-text .kushi-figure"),
+        (figure) => figure.querySelector("img")?.naturalWidth ?? figure.textContent,
+      );
+
+    test("shows them where they come, and puts them beside the article", async () => {
+      const { server, publishing } = await ready();
+      await visit(server, OPEN);
+      await fillIn();
+      await says(publishScreen(), "2 張圖片會一起放上去。");
+      await expect
+        .poll(() => figures().map((width) => Number(width) > 0))
+        .toEqual([true, true, true]);
+      await publishButton().click();
+      await says(notice(), "已發布「貓」。");
+      const folder = PLACE.replace("content.md", "assets");
+      expect([...publishing.repo()]).toEqual([
+        [
+          PLACE,
+          expect.stringContaining(
+            "\n![睡著的貓](./assets/我的%20貓.png)\n\n![杯子](./assets/杯子.png)\n\n![](./assets/我的%20貓.png)\n",
+          ),
+        ],
+        [`${folder}/我的 貓.png`, await sha256Hex(COFFEE_CUP_PNG)],
+        [`${folder}/杯子.png`, await sha256Hex(COFFEE_BEANS_JPG)],
+      ]);
+    });
+
+    test("one not there is told of in its place too, until it is back", async () => {
+      const { server } = await ready("![[我的 貓.png]]\n\n![[小黑.webp]]\n");
+      await visit(server, OPEN);
+      await fillIn();
+      await says(publishScreen(), "找不到 1 張圖片，現在還不能發布：小黑.webp。");
+      await says(publishScreen(), "1 張圖片會一起放上去。");
+      await expect.poll(() => String(figures()[1])).toContain("小黑.webp");
+      await expect.element(publishButton()).toBeDisabled();
+      await server.vault("筆記庫").asDevice("手機").create(notePath("小黑.webp"), COFFEE_CUP_PNG);
+      await says(publishScreen(), "2 張圖片會一起放上去。");
+      await expect.element(publishButton()).toBeEnabled();
+      await expect.poll(() => Number(figures()[1]) > 0).toBe(true);
+    });
+
+    test("one that is too large is told of", async () => {
+      const { server } = await ready("![[大.png]]\n");
+      await server.vault("筆記庫").create(notePath("大.png"), new Uint8Array(MAX_IMAGE_BYTES + 1));
+      await visit(server, OPEN);
+      await fillIn();
+      await says(publishScreen(), "有 1 張圖片超過 20 MB，太大了不能發布：大.png。");
+      await expect.element(publishButton()).toBeDisabled();
+    });
+
+    test("changed since they were seen, nothing is sent, and they are shown anew", async () => {
+      const { server, publishing } = await ready("![[我的 貓.png]]\n");
+      const vault = server.vault("筆記庫").asDevice("手機");
+      const read = await vault.read(CAT);
+      const version = read._tag === "Ok" ? read.value.version : panic("no image");
+      await visit(server, OPEN);
+      await fillIn();
+      await expect.element(publishButton()).toBeEnabled();
+      await vault.write(CAT, COFFEE_BEANS_JPG, version);
+      await publishButton().click();
+      await says(notice(), "看過之後，筆記、圖片或設定又被改過，要先再看一次。");
+      expect(publishing.repo().size).toBe(0);
+      await notice().getByRole("button", { name: "再試一次" }).click();
+      await expect.element(publishButton()).toBeEnabled();
+      await publishButton().click();
+      await says(notice(), "已發布「貓」。");
+      expect([...publishing.repo().values()]).toContain(await sha256Hex(COFFEE_BEANS_JPG));
+    });
   });
 
   test("whose answer got lost, a note is not published twice, whatever it says by then", async () => {
@@ -325,7 +411,7 @@ describe("on a computer", () => {
       settingsPath,
     );
     letGo();
-    await says(notice(), "筆記或設定又被改過，要先再看一次。");
+    await says(notice(), "筆記、圖片或設定又被改過，要先再看一次。");
     expect(publishing.repo().size).toBe(0);
     await notice().getByRole("button", { name: "再試一次" }).click();
     await says(publishScreen(), "content/2026/2026-12-23_cat");

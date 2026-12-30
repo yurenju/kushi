@@ -9,7 +9,7 @@ import {
   type VaultEntry,
   withoutNoteExtension,
 } from "../vault/index.ts";
-import { buildLinkIndex, type LinkIndex } from "./link-resolve.ts";
+import { buildLinkIndex, type LinkedFiles, type LinkIndex } from "./link-resolve.ts";
 import { countNames } from "./link-text.ts";
 import { buildMatchIndex, type MatchIndex } from "./match-index.ts";
 import { searchKey } from "./search-key.ts";
@@ -104,6 +104,11 @@ export const vaultFilesOf = (tree: readonly VaultEntry[]): VaultFiles =>
  */
 export const vaultFilesOfPaths = (paths: readonly NotePath[]): VaultFiles =>
   filesOfTargets(paths.filter((path) => !isInDotEntry(path)).map((path) => targetAt(path)));
+
+/** The files at `paths` as `vaultFilesOfPaths` has them, only to resolve links against: quick for a large vault too. */
+export const linkedFilesOfPaths = (paths: readonly NotePath[]): LinkedFiles => ({
+  linkIndex: buildLinkIndex(paths.filter((path) => !isInDotEntry(path)).map((path) => ({ path }))),
+});
 
 /**
  * `files` as they are searched and listed, each main note (主筆記) by the

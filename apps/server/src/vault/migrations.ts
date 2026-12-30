@@ -267,6 +267,28 @@ export const VAULT_MIGRATIONS: readonly Migration[] = [
       )
     `);
   },
+  // Updating (更新) what is published: a file the commit of an attempt changes,
+  // the article being updated, which copies of a note share, and the day and
+  // the name each got when it was first published. `git_blobs` has the hash
+  // git gives an image by the vault's own: with it, what was sent is told
+  // from what would be now without reading an image.
+  (sql) => {
+    for (const column of ["touched", "day", "name"]) {
+      sql.exec(`ALTER TABLE publishing_attempts ADD COLUMN ${column} TEXT`);
+    }
+    sql.exec("ALTER TABLE publishing_claims ADD COLUMN article TEXT");
+    sql.exec(`
+      CREATE TABLE published_articles (
+        repo TEXT NOT NULL,
+        published_to TEXT NOT NULL,
+        day TEXT NOT NULL,
+        name TEXT NOT NULL,
+        PRIMARY KEY (repo, published_to)
+      )
+    `);
+    sql.exec("CREATE TABLE git_blobs (hash TEXT PRIMARY KEY, blob TEXT NOT NULL)");
+    sql.exec("CREATE INDEX git_blobs_by_blob ON git_blobs (blob)");
+  },
 ];
 
 // Workers do not allow `PRAGMA user_version`, so the version has a table.

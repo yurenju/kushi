@@ -2119,6 +2119,11 @@ export const kushiServerAdapter = (
     online: () => online,
     pending: () => pending().length,
     waits: (path) => pending().some((change) => change.path === path),
+    hashOf: (path) => {
+      const entry = localEntries().get(path);
+      // A change waiting to be sent has no hash yet.
+      return entry?.kind === "file" && entry.hash !== "" ? entry.hash : undefined;
+    },
     syncing: () => sending !== undefined || refreshing > 0,
     transferring: () => onTheirWay.size > 0,
     lastSynced: () => lastSynced,

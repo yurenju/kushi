@@ -15,6 +15,7 @@ import type { FakeKushiServer } from "../adapters/fake-kushi-server.ts";
 import { forgetDevices, newDevice, visit } from "./events/testing.ts";
 import {
   chooseInMenu,
+  notice,
   NOTE,
   PLACE,
   publishingServer,
@@ -65,8 +66,8 @@ const fakeClipboard = ({ refuses }: { readonly refuses: boolean }) => {
   });
   return written;
 };
-const notice = () => page.getByRole("status", { name: "通知" });
 const publishedButton = () => page.getByRole("button", { name: "已發布" });
+const changedButton = () => page.getByRole("button", { name: "有修改還沒更新" });
 const menuButton = () => page.getByRole("button", { name: "這篇筆記的選單" });
 const menuItem = () => page.getByRole("menuitem", { name: "發布…" });
 const editor = () =>
@@ -292,12 +293,12 @@ describe("on a computer", () => {
     await visit(server, OPEN);
     await fillIn();
     await publishButton().click();
-    await says(notice(), "Kushi 伺服器沒有回答「貓」發布了沒有。");
+    await says(notice(), "Kushi 伺服器沒有回答「貓」送出了沒有。");
     // As it is now, it could not be sent.
     await writeElsewhere(server, `${TEXT}\n![[貓.webp]]\n`);
     await notice().getByRole("button", { name: "再試一次" }).click();
     await says(notice(), "「貓」上一次就發布成功了");
-    await expect.element(publishedButton()).toBeVisible();
+    await expect.element(changedButton()).toBeVisible();
     expect([...publishing.repo().keys()]).toEqual([PLACE]);
   });
 
@@ -307,7 +308,7 @@ describe("on a computer", () => {
     await visit(server, OPEN);
     await fillIn();
     await publishButton().click();
-    await says(notice(), "「貓」正在發布，一分鐘後再看看。");
+    await says(notice(), "「貓」正在送到 GitHub，一分鐘後再看看。");
     expect(notice().element().textContent).not.toContain("沒有變");
   });
 
@@ -411,7 +412,7 @@ describe("on a computer", () => {
     await expect.poll(() => textOn(server, NOTE)).toContain("published_to");
     clock.advance(2000);
     // Not in sight while writing (沉浸).
-    await expect.element(publishedButton()).toBeInTheDocument();
+    await expect.element(changedButton()).toBeInTheDocument();
     await userEvent.keyboard("小白");
     await expect.poll(() => editor().textContent).toContain("。還有小白");
     clock.advance(2000);

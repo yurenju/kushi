@@ -1,6 +1,5 @@
 import { nameOf, type NotePath, withoutNoteExtension } from "@kushi/core/core/vault/index.ts";
-import type { PublishedAt } from "@kushi/core/editor/core/index.ts";
-import { publishedItems, useCopyAddress } from "../publishing/published.tsx";
+import { type Published, publishedItems, useCopyAddress } from "../publishing/published.tsx";
 import { MenuButton } from "./menu-button.tsx";
 import { MoreIcon } from "../icons.tsx";
 import { useTitlesNow } from "../tasks/main-note-titles.ts";
@@ -10,7 +9,7 @@ import { t } from "../../lib/i18n/index.ts";
 
 /**
  * The top bar's ⋯, the menu of the note open (這篇筆記的選單; AppShell and
- * Menu in docs/design-system.md): 向右分割 / 改名、搬移到… / 發布… / 列印… / 刪除. In the phone
+ * Menu in docs/design-system.md): 向右分割 / 改名、搬移到… / 發布… or 更新網站上的文章… / 列印… / 刪除. In the phone
  * layout it has where a note `published` is, too. The vault's and the
  * app's actions are in the vault menu (VaultMenu). The shell shows it only
  * while a note is open.
@@ -18,7 +17,7 @@ import { t } from "../../lib/i18n/index.ts";
 export const NoteMenu = (props: {
   readonly note: NotePath;
   readonly actions: CommandActions;
-  readonly published?: PublishedAt | undefined;
+  readonly published?: Published | undefined;
 }) => {
   // A main note (主筆記) is called as its task.
   const title = useTitlesNow().get(props.note) ?? withoutNoteExtension(nameOf(props.note));
@@ -28,7 +27,7 @@ export const NoteMenu = (props: {
       commands={[
         ["splitRight"],
         ["renameNote", "moveNote"],
-        ["publishNote"],
+        ["publishNote", "updateArticle"],
         ["print"],
         ["deleteNote"],
       ]}

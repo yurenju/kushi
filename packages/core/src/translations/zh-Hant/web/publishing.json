@@ -15,9 +15,29 @@
     "from": "This note is being published",
     "text": "正在發布這篇筆記"
   },
+  "updateOffline": {
+    "from": "Can’t update while offline",
+    "text": "離線時無法更新"
+  },
+  "updateFirstSync": {
+    "from": "Can’t update until the sync is done",
+    "text": "同步完成後才能更新"
+  },
+  "updateUnsynced": {
+    "from": "Can’t update: this note isn’t synced",
+    "text": "無法更新，這篇筆記還沒同步"
+  },
+  "updateUnderWay": {
+    "from": "This article is being updated",
+    "text": "正在更新這篇文章"
+  },
   "title": {
     "from": "Publish to {site}",
     "text": "發布到 {site}"
+  },
+  "updateTitle": {
+    "from": "Update the article on the website",
+    "text": "更新網站上的文章"
   },
   "name": {
     "from": "English name",
@@ -138,6 +158,14 @@
     "from": "Kushi can’t read the properties at the top of the note.",
     "text": "Kushi 讀不懂筆記最上面的屬性。"
   },
+  "badPlace": {
+    "from": "The note’s property “{property}” says {place}, which isn’t an article Kushi can update.",
+    "text": "筆記的屬性「{property}」寫的是 {place}，這不是 Kushi 可以更新的文章。"
+  },
+  "unknownValue": {
+    "from": "Kushi doesn’t know which day or name this article was published with, so it can’t fill in “{property}”. Write that property in the note.",
+    "text": "Kushi 不知道這篇文章當初發布的日期或英文名稱，填不出「{property}」。把這個屬性寫在筆記裡。"
+  },
   "notSetUp": {
     "from": "Where to publish isn’t fully set up any more. See the settings.",
     "text": "發布的設定被改過，現在不完整。到設定頁看看。"
@@ -181,9 +209,17 @@
     "from": "This makes it public. Scroll down to see all of it.",
     "text": "按下去就會公開。往下捲可以看全文。"
   },
+  "updateAbout": {
+    "from": "Its address and date stay. You’ll see the change once the website has updated.",
+    "text": "網址和日期不變。網站更新後就看得到。"
+  },
   "publish": {
     "from": "Publish",
     "text": "發布"
+  },
+  "update": {
+    "from": "Update",
+    "text": "更新"
   },
   "publishing": {
     "from": "Publishing “{note}”…",
@@ -193,6 +229,14 @@
     "from": "Publishing “{note}” and its images… Keep Kushi open until it’s done.",
     "text": "正在發布「{note}」和它的圖片…發布完之前先不要關掉 Kushi。"
   },
+  "updating": {
+    "from": "Updating “{note}”…",
+    "text": "正在更新「{note}」…"
+  },
+  "updatingImages": {
+    "from": "Updating “{note}” and its images… Keep Kushi open until it’s done.",
+    "text": "正在更新「{note}」和它的圖片…更新完之前先不要關掉 Kushi。"
+  },
   "done": {
     "from": "Published “{note}”. You’ll see it once the website has updated.",
     "text": "已發布「{note}」。網站更新後就看得到。"
@@ -200,6 +244,18 @@
   "doneEarlier": {
     "from": "“{note}” was already published by an earlier try, as it was then. Nothing was sent again.",
     "text": "「{note}」上一次就發布成功了，內容是當時的，這次沒有再送。"
+  },
+  "updated": {
+    "from": "Updated “{note}”. You’ll see it once the website has updated.",
+    "text": "已更新「{note}」。網站更新後就看得到。"
+  },
+  "updatedEarlier": {
+    "from": "“{note}” was already updated by an earlier try, as it was then. Nothing was sent again.",
+    "text": "「{note}」上一次就更新成功了，內容是當時的，這次沒有再送。"
+  },
+  "unchangedInRepo": {
+    "from": "The repo already has “{note}” as it is now. Nothing was sent.",
+    "text": "repo 裡的「{note}」已經是現在的內容，沒有送出東西。"
   },
   "notWritten": {
     "from": "Kushi couldn’t write the address into the note.",
@@ -210,40 +266,40 @@
     "text": "「{note}」已經發布了。"
   },
   "gone": {
-    "from": "The note was moved or deleted elsewhere. Nothing was published.",
-    "text": "這篇筆記在別的地方被搬走或刪掉了，沒有發布。"
+    "from": "The note was moved or deleted elsewhere. Nothing was sent.",
+    "text": "這篇筆記在別的地方被搬走或刪掉了，什麼都沒有送出。"
   },
   "mayBePublished": {
-    "from": "An earlier try may still have published it. Try again to find out.",
-    "text": "上一次可能其實已經發布了，再試一次就會知道。"
+    "from": "An earlier try may still have worked. Try again to find out.",
+    "text": "上一次可能其實已經成功了，再試一次就會知道。"
   },
   "beingPublished": {
-    "from": "“{note}” is being published right now. Look again in a minute.",
-    "text": "「{note}」正在發布，一分鐘後再看看。"
+    "from": "“{note}” is being sent to GitHub right now. Look again in a minute.",
+    "text": "「{note}」正在送到 GitHub，一分鐘後再看看。"
   },
   "unchanged": {
     "from": "The note and the website haven’t changed.",
     "text": "筆記和網站都沒有變。"
   },
   "notSaved": {
-    "from": "Not published: the note’s changes couldn’t be saved first.",
-    "text": "沒有發布出去，筆記的修改還存不進去。"
+    "from": "Nothing was sent: the note’s changes couldn’t be saved first.",
+    "text": "沒有送出，筆記的修改還存不進去。"
   },
   "notOnServer": {
-    "from": "Not published: the latest changes haven’t reached the Kushi server yet.",
-    "text": "沒有發布出去，最新的修改還沒送到 Kushi 伺服器。"
+    "from": "Nothing was sent: the latest changes haven’t reached the Kushi server yet.",
+    "text": "沒有送出，最新的修改還沒送到 Kushi 伺服器。"
   },
   "cannotAsk": {
-    "from": "Can’t reach the Kushi server, so nothing can be published now.",
-    "text": "連不到 Kushi 伺服器，現在不能發布。"
+    "from": "Can’t reach the Kushi server. Try again later.",
+    "text": "連不到 Kushi 伺服器，晚點再試。"
   },
   "noToken": {
-    "from": "Not published: there’s no GitHub token yet.",
-    "text": "沒有發布出去，還沒設定 GitHub 金鑰。"
+    "from": "Nothing was sent: there’s no GitHub token yet.",
+    "text": "沒有送出，還沒設定 GitHub 金鑰。"
   },
   "anotherRepo": {
-    "from": "Not published: the GitHub token is for another repo.",
-    "text": "沒有發布出去，GitHub 金鑰是另一個 repo 的。"
+    "from": "Nothing was sent: the GitHub token is for another repo.",
+    "text": "沒有送出，GitHub 金鑰是另一個 repo 的。"
   },
   "tokenRefused": {
     "from": "GitHub doesn’t accept this token. It may have expired.",
@@ -273,6 +329,23 @@
     "from": "The repo already has a file in that place. Choose another English name.",
     "text": "repo 的那個位置已經有檔案了，換一個英文名稱。"
   },
+  "cannotUpdate": {
+    "from": "Your Kushi server is too old to update articles. Update the server first.",
+    "text": "Kushi 伺服器的版本太舊，還不能更新文章。先更新伺服器。"
+  },
+  "changedElsewhere": {
+    "from": "The article isn’t as Kushi last sent it to GitHub. Try again to choose whether to replace it.",
+    "text": "GitHub 上的文章和 Kushi 上次送出的不同。再試一次，選擇要不要蓋掉。"
+  },
+  "occupied": {
+    "from": {
+      "one": "The repo has a file of its own where this would go: {names}. Kushi won’t replace it. Rename the image in the note.",
+      "other": "The repo has {count} files of its own where these would go: {names}. Kushi won’t replace them. Rename the images in the note."
+    },
+    "text": {
+      "other": "repo 裡已經有 {count} 個別人的檔案在那個位置：{names}。Kushi 不會蓋掉，幫筆記裡的圖片改個名稱。"
+    }
+  },
   "outdated": {
     "from": "The note, its images or the settings changed after you saw what would be public. Look at it again first.",
     "text": "看過之後，筆記、圖片或設定又被改過，要先再看一次。"
@@ -298,20 +371,68 @@
     "text": "Kushi 伺服器連不到 GitHub。"
   },
   "unsure": {
-    "from": "GitHub didn’t say whether it took “{note}”. Try again in a minute: Kushi checks first, and won’t publish it twice.",
-    "text": "GitHub 沒有回答有沒有收下「{note}」。一分鐘後再試一次，Kushi 會先查清楚，不會發布兩次。"
+    "from": "GitHub didn’t say whether it took “{note}”. Try again in a minute: Kushi checks first, and won’t send it twice.",
+    "text": "GitHub 沒有回答有沒有收下「{note}」。一分鐘後再試一次，Kushi 會先查清楚，不會送兩次。"
   },
   "noAnswer": {
-    "from": "The Kushi server didn’t say whether “{note}” was published. Try again: Kushi checks first, and won’t publish it twice.",
-    "text": "Kushi 伺服器沒有回答「{note}」發布了沒有。再試一次，Kushi 會先查清楚，不會發布兩次。"
+    "from": "The Kushi server didn’t say whether it sent “{note}”. Try again: Kushi checks first, and won’t send it twice.",
+    "text": "Kushi 伺服器沒有回答「{note}」送出了沒有。再試一次，Kushi 會先查清楚，不會送兩次。"
   },
   "openSettings": {
     "from": "Open settings",
     "text": "打開設定"
   },
+  "replaceTitle": {
+    "from": "Replace the article on GitHub?",
+    "text": "要蓋掉 GitHub 上的文章嗎？"
+  },
+  "changedText": {
+    "from": "These files in {repo} were changed or deleted after Kushi last sent them. Updating replaces them with Kushi’s version:",
+    "text": "{repo} 裡的這些檔案，在 Kushi 上次送出之後被改過或刪掉。更新會用 Kushi 的版本蓋掉："
+  },
+  "unknownText": {
+    "from": "Kushi has no record of what it sent to {repo} before, so it can’t tell whether these files were changed. Updating replaces them:",
+    "text": "Kushi 沒有上次送到 {repo} 的紀錄，不知道這些檔案有沒有被改過。更新會蓋掉："
+  },
+  "goneTitle": {
+    "from": "Put the article back on the website?",
+    "text": "要把文章放回網站嗎？"
+  },
+  "goneText": {
+    "from": "{repo} doesn’t have this article. It may have been deleted or moved there, or published to another repo.",
+    "text": "{repo} 裡沒有這篇文章，可能被刪掉或搬走了，或是當初發布到別的 repo。"
+  },
+  "replace": {
+    "from": "Replace",
+    "text": "蓋掉"
+  },
+  "putBack": {
+    "from": "Put it back",
+    "text": "放回去"
+  },
   "published": {
     "from": "Published",
     "text": "已發布"
+  },
+  "hasChanges": {
+    "from": "Changes not on the website",
+    "text": "有修改還沒更新"
+  },
+  "updateArticle": {
+    "from": "Update…",
+    "text": "更新…"
+  },
+  "publishedOn": {
+    "from": "Published {date}.",
+    "text": "{date} 發布。"
+  },
+  "changedSince": {
+    "from": "It was changed after it was last sent. The website still has the old one.",
+    "text": "上次送出之後改過，網站上還是舊的。"
+  },
+  "notChanged": {
+    "from": "No changes since it was last sent.",
+    "text": "和上次送出的內容一樣。"
   },
   "openArticle": {
     "from": "Open the article",

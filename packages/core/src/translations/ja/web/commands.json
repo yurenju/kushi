@@ -174,5 +174,9 @@
   "publishNote": {
     "from": "Publish…",
     "text": "公開…"
+  },
+  "updateArticle": {
+    "from": "Update the article on the website…",
+    "text": "サイトの記事を更新…"
   }
 }

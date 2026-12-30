@@ -2,12 +2,18 @@
 // repo in memory in place of GitHub. It works the article out from what the
 // vault has, as the real one does, so a test proves that the preview is what
 // goes out.
-import { isSameRepo } from "@kushi/core/core/publishing/index.ts";
+import { isSameRepo, repoChanges } from "@kushi/core/core/publishing/index.ts";
 import { isDay } from "@kushi/core/core/tasks/index.ts";
 import { parseSettingsFile, settingsPath } from "@kushi/core/core/settings/index.ts";
 import { linkedFilesOfPaths } from "@kushi/core/core/links/index.ts";
 import { isImagePath, type NotePath } from "@kushi/core/core/vault/index.ts";
-import { type ImageContent, publicationOf, withProperties } from "@kushi/core/editor/core/index.ts";
+import {
+  type ImageContent,
+  publicationOf,
+  type PublishedArticle,
+  publishedAt,
+  withProperties,
+} from "@kushi/core/editor/core/index.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
 import { panic, type Result } from "@kushi/core/lib/result/index.ts";
 import { decodeUtf8, encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
@@ -17,16 +23,23 @@ import type {
   PublishedBody,
   PublishingBody,
   PublishingProblem,
+  PublishingRefusal,
   StoredToken,
 } from "@kushi/core/sync/publishing-http.ts";
+import { gitBlobOf } from "./sha256.ts";
 
 /** What goes wrong next: a refusal, or `lost`, it is done and nobody hears of it. */
 export type FakeProblem = PublishingProblem | "lost";
+/** A refusal that says more than its reason. */
+export type FakeRefusal = Omit<PublishingRefusal, "error">;
 
 const textAt = (body: Readonly<Record<string, unknown>>, key: string): string => {
   const value = body[key];
   return typeof value === "string" ? value : "";
 };
+
+const updateIn = (raw: Readonly<Record<string, unknown>>) =>
+  typeof raw["overwrite"] === "string" ? { overwrite: raw["overwrite"] } : {};
 
 const publishBody = (body: Readonly<Record<string, unknown>>): PublishBody => {
   const day = textAt(body, "day");
@@ -36,6 +49,7 @@ const publishBody = (body: Readonly<Record<string, unknown>>): PublishBody => {
     name: textAt(body, "name"),
     answers: Object.fromEntries(Object.keys(answers).map((name) => [name, textAt(answers, name)])),
     hash: textAt(body, "hash"),
+    ...(isRecord(body["update"]) ? { update: updateIn(body["update"]) } : {}),
   };
 };
 
@@ -49,6 +63,9 @@ export const fakePublishing = (initial?: StoredToken) => {
   let givenUp = 0;
   /** The files of the repo, by path; an image as its hash. */
   const repo = new Map<string, string>();
+  /** What was last sent of each article, by its place; an image has the hash of its hash for a blob. */
+  const articles = new Map<string, PublishedArticle>();
+  let updates = true;
   const bodies: Readonly<Record<string, unknown>>[] = [];
   /** What was published and not written back, by note. */
   const unwritten = new Map<string, () => Promise<PublishedBody>>();
@@ -64,7 +81,7 @@ export const fakePublishing = (initial?: StoredToken) => {
     vault: MemoryServerVault,
     note: NotePath,
     body: PublishBody,
-  ): Promise<PublishedBody | FakeProblem> => {
+  ): Promise<PublishedBody | FakeProblem | FakeRefusal> => {
     const earlier = unwritten.get(note);
     if (earlier !== undefined) return earlier();
     const parsed = parseSettingsFile((await textIn(vault, settingsPath))?.text ?? "{}");
@@ -83,8 +100,13 @@ export const fakePublishing = (initial?: StoredToken) => {
       const image = await vault.read(path);
       if (image._tag === "Ok") contents.set(path, { hash, size: image.value.content.byteLength });
     }
+    const at = publishedAt(read.text);
+    if (at !== undefined && body.update === undefined) return "published";
+    if (at === undefined && body.update !== undefined) return "outdated";
+    const article = at && (articles.get(at.to) ?? {});
     const it = publicationOf({
       ...body,
+      article,
       path: note,
       text: read.text,
       settings,
@@ -95,15 +117,42 @@ export const fakePublishing = (initial?: StoredToken) => {
     if (it.obstacles.some(({ _tag }) => _tag === "MissingImages")) return "noImages";
     if (it.hash !== body.hash) return "outdated";
     if (it.obstacles.length > 0) return "obstacles";
-    if (repo.has(it.to)) return "taken";
-    repo.set(it.to, it.text);
-    for (const { to, content } of it.images) repo.set(to, content?.hash ?? "");
+    const sent = [
+      { path: it.to, holds: it.text },
+      ...it.images.map(({ to, content }) => ({
+        path: to,
+        holds: content?.hash ?? "",
+        hash: content?.hash ?? "",
+      })),
+    ];
+    const blobs = await Promise.all(
+      sent.map(async ({ holds, ...file }) => ({ ...file, blob: await gitBlobOf(holds) })),
+    );
+    const there = new Map<string, string>();
+    for (const [each, holds] of repo) there.set(each, await gitBlobOf(holds));
+    const changes = repoChanges({
+      files: blobs,
+      last: article,
+      there: (each) => there.get(each),
+      agreed: body.update?.overwrite,
+    });
+    if (changes._tag === "Occupied") {
+      return article === undefined ? "taken" : { problem: "occupied", occupied: changes.paths };
+    }
+    if (changes._tag === "ChangedElsewhere") return { problem: "changed", changed: changes.about };
+    for (const each of changes.remove) repo.delete(each);
+    for (const { path: each, holds } of sent) repo.set(each, holds);
+    const unchanged = changes.write.length + changes.remove.length === 0;
+    articles.set(it.to, {
+      ...(article ?? { day: body.day, name: body.name }),
+      files: blobs,
+    });
     const writeBack = async (isEarlier: boolean): Promise<PublishedBody> => {
       const now = (await textIn(vault, note)) ?? panic("the note is gone");
       const written = encodeUtf8(withProperties(now.text, it.changes));
       await vault.write(note, written, now.version);
       unwritten.delete(note);
-      return { url: it.url, earlier: isEarlier, written: true };
+      return { url: it.url, earlier: isEarlier, written: true, unchanged };
     };
     if (problem === "lost") {
       problem = undefined;
@@ -116,6 +165,31 @@ export const fakePublishing = (initial?: StoredToken) => {
   return {
     /** The files sent to the repo so far, by path. */
     repo: (): ReadonlyMap<string, string> => repo,
+    /** `files` of an article, its own first, were sent before: an image as the hash of its content. */
+    sentBefore: async (
+      files: Readonly<Record<string, string>>,
+      first: Pick<PublishedArticle, "day" | "name"> = {},
+    ): Promise<void> => {
+      const sent = await Promise.all(
+        Object.entries(files).map(async ([path, holds], index) => {
+          repo.set(path, holds);
+          const file = { path, blob: await gitBlobOf(holds) };
+          return index === 0 ? file : { ...file, hash: holds };
+        }),
+      );
+      articles.set(sent[0]?.path ?? "", { ...first, files: sent });
+    },
+    /** Someone else has `text` at `path` in the repo, or takes away what is there. */
+    changeInRepo: (path: string, text: string | undefined) => {
+      if (text === undefined) repo.delete(path);
+      else repo.set(path, text);
+    },
+    /** It does not know what it sent, as when the settings name another repo since. */
+    forgetSent: () => articles.clear(),
+    /** It is from before articles could be updated (更新). */
+    becomeOlder: () => {
+      updates = false;
+    },
     /** What it was asked to store or publish, oldest first. */
     asked: (): readonly Readonly<Record<string, unknown>>[] => [...bodies],
     /** The token stored. */
@@ -139,9 +213,22 @@ export const fakePublishing = (initial?: StoredToken) => {
       path: Result<NotePath, unknown>,
       raw: unknown,
       signal?: AbortSignal,
-    ): Promise<PublishingBody | PublishedBody | FakeProblem> => {
+    ): Promise<PublishingBody | PublishedBody | FakeProblem | FakeRefusal> => {
       if (asked === "GET publishing") {
-        return { token, unfinished: path._tag === "Ok" && unwritten.has(path.value) };
+        const unfinished = path._tag === "Ok" && unwritten.has(path.value);
+        if (!updates || path._tag === "Err") return { token, unfinished };
+        const at = publishedAt((await textIn(vault, path.value))?.text ?? "");
+        const settings = parseSettingsFile((await textIn(vault, settingsPath))?.text ?? "{}");
+        const { files, ...first } = (at && articles.get(at.to)) ?? {};
+        const known = { ...first, ...(files === undefined ? {} : { files }) };
+        return {
+          ...{ token, unfinished, updates },
+          ...(settings._tag === "Err" || at === undefined
+            ? {}
+            : {
+                article: { ...known, repo: settings.value.publishing.repo, to: at.to },
+              }),
+        };
       }
       const body = isRecord(raw) ? raw : {};
       if (asked !== "DELETE github-token") bodies.push(body);

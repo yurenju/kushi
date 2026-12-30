@@ -200,6 +200,8 @@ describe("the key for path tokens (路徑代號)", () => {
         "publishing_attempts",
         "publishing_claims",
         "published_files",
+        "published_articles",
+        "git_blobs",
       ]) {
         storage.sql.exec(`DROP TABLE ${table}`);
       }

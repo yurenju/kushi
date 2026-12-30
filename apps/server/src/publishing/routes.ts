@@ -19,7 +19,7 @@ import { logPublishing } from "../diagnostics/request-log.ts";
 import { isAppClient } from "../oauth/clients.ts";
 import { reply } from "../reply.ts";
 import type { VaultObject } from "../vault/vault-object.ts";
-import { checkToken, publish } from "./publish.ts";
+import { articleOf, checkToken, type NotPublished, publish } from "./publish.ts";
 import type { GitHubToken } from "./store.ts";
 
 /** The routes below a vault that are about publishing. */
@@ -44,6 +44,8 @@ const STATUS_OF: Record<PublishingProblem, number> = {
   protected: 422,
   busy: 503,
   taken: 409,
+  changed: 409,
+  occupied: 409,
   outdated: 409,
   noImages: 409,
   imagesFailed: 503,
@@ -54,11 +56,19 @@ const STATUS_OF: Record<PublishingProblem, number> = {
   unsure: 503,
 };
 
-const refuse = (request: Request, problem: PublishingProblem, unfinished = false): Response => {
+const refuse = (
+  request: Request,
+  {
+    problem,
+    unfinished = false,
+    about,
+  }: Pick<NotPublished, "problem" | "about"> & Partial<Pick<NotPublished, "unfinished">>,
+): Response => {
   logPublishing(request, problem);
   return reply(STATUS_OF[problem], {
     error: "not_published",
     problem,
+    ...about,
     ...(unfinished ? { unfinished } : {}),
   } satisfies PublishingRefusal);
 };
@@ -85,17 +95,22 @@ const tokenBody = ({ repo, branch, token }: Record<string, unknown>): TokenBody 
     : undefined;
 
 const publishBody = (raw: Record<string, unknown>): PublishBody | undefined => {
-  const { day, name, answers, hash } = raw;
+  const { day, name, answers, hash, update } = raw;
   if (typeof day !== "string" || !isDay(day) || typeof name !== "string") return undefined;
   if (typeof hash !== "string" || !isRecord(answers)) return undefined;
   const texts = Object.entries(answers).flatMap(([property, answer]) =>
     typeof answer === "string" ? [[property, answer] as const] : [],
   );
-  return { day, name, answers: Object.fromEntries(texts), hash };
+  const overwrite = isRecord(update) ? update["overwrite"] : undefined;
+  return {
+    ...{ day, name, answers: Object.fromEntries(texts), hash },
+    ...(isRecord(update) ? { update: typeof overwrite === "string" ? { overwrite } : {} } : {}),
+  };
 };
 
 /** What an app may know of the token: never the token. */
 const shown = (token: GitHubToken | undefined): PublishingBody => ({
+  updates: true,
   token:
     token === undefined
       ? null
@@ -116,8 +131,10 @@ export const publishingResponse = async (
   switch (`${request.method} ${route}`) {
     case "GET publishing": {
       const unfinished = note !== undefined && (await vault.isPublishingUnfinished(note));
+      const article = note === undefined ? undefined : await articleOf(vault, note);
       return reply(200, {
         ...shown(await vault.gitHubToken()),
+        ...(article === undefined ? {} : { article }),
         ...(unfinished ? { unfinished } : {}),
       } satisfies PublishingBody);
     }
@@ -125,7 +142,7 @@ export const publishingResponse = async (
       const body = tokenBody(await bodyOf(request));
       if (body === undefined) return badRequest("A token needs `repo`, `branch` and `token`.");
       const checked = await checkToken(body.token, body.repo, body.branch);
-      if (checked._tag === "Err") return refuse(request, checked.error.problem);
+      if (checked._tag === "Err") return refuse(request, checked.error);
       await vault.setGitHubToken(checked.value);
       logPublishing(request, "ok");
       return reply(200, shown(checked.value));
@@ -142,9 +159,7 @@ export const publishingResponse = async (
       // The one who asked may be gone before GitHub is done.
       waitUntil(published);
       const outcome = await published;
-      if (outcome._tag === "Err") {
-        return refuse(request, outcome.error.problem, outcome.error.unfinished);
-      }
+      if (outcome._tag === "Err") return refuse(request, outcome.error);
       logPublishing(request, "ok");
       return reply(200, outcome.value);
     }

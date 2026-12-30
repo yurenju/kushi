@@ -7,13 +7,14 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { isArticleName, PUBLISHED } from "@kushi/core/core/publishing/index.ts";
+import { isArticleName, PUBLISHED, PUBLISHED_TO } from "@kushi/core/core/publishing/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import { nameOf, type NotePath } from "@kushi/core/core/vault/index.ts";
 import {
   type Obstacle,
   type Publication,
   publicationOf,
+  type PublishedArticle,
   publishedAt,
 } from "@kushi/core/editor/core/index.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
@@ -74,6 +75,8 @@ const obstacleText = (obstacle: Obstacle): string | undefined =>
         image: "![[…]]",
         link: "[[…]]",
       }),
+    BadPlace: ({ place }) => t(publishingMessages.badPlace, { property: PUBLISHED_TO, place }),
+    UnknownValue: ({ property }) => t(publishingMessages.unknownValue, { property }),
     OwnPublished: () => t(publishingMessages.ownPublished, { property: PUBLISHED }),
     Unreadable: ({ property }) =>
       property === undefined
@@ -120,19 +123,22 @@ const ImagesFact = (props: {
 
 /**
  * The publish screen (發布畫面) for the note open at `path`: what is asked, and
- * all that will be public, as it is with every key typed. It is
- * open for as long as it is rendered. Only its button publishes, never Enter.
+ * all that will be public, as it is with every key typed; or for the `article`
+ * it is already, to be updated (更新). It is open for as long as it is rendered.
+ * Only its button publishes, never Enter.
  */
 export const PublishDialog = (props: {
   readonly path: NotePath;
   readonly day: Day;
   readonly draft: Draft | undefined;
+  /** The article to update, as the server knows it; undefined to publish the note for the first time. */
+  readonly article: PublishedArticle | undefined;
   readonly onPublish: (body: PublishBody, draft: Draft, images: readonly NotePath[]) => void;
   /** The note is not there any more. */
   readonly onGone: () => void;
   readonly onEnd: () => void;
 }) => {
-  const { path, onEnd } = props;
+  const { path, article, onEnd } = props;
   const phone = usePhoneLayout();
   const { openNotes } = useSaving();
   const { publishing: settings } = useSettingsShown();
@@ -150,10 +156,13 @@ export const PublishDialog = (props: {
   const images = useArticleImages();
   const nameBox = useRef<HTMLInputElement>(null);
 
-  // Deleted, moved or published elsewhere: there is nothing to publish here any more.
-  const isOver = text === undefined || publishedAt(text) !== undefined;
+  const at = text === undefined ? undefined : publishedAt(text);
+  const [openedAt] = useState(at?.to);
+  // Deleted, moved or published elsewhere, or not published any more: it is not what was opened.
+  const isOver = text === undefined || at?.to !== openedAt;
   const over = useEffectEvent(() => {
-    if (text === undefined) props.onGone();
+    // One that was left, as by going back, is still there.
+    if (openNotes.get(path)?.isGone() === true) props.onGone();
     onEnd();
   });
   useEffect(() => {
@@ -164,7 +173,7 @@ export const PublishDialog = (props: {
   const { name, answers } = draft;
   const publicationFor = (called: string) =>
     publicationOf({
-      ...{ path, text, settings, day, name: called, answers, files },
+      ...{ path, text, settings, article, day, name: called, answers, files },
       content: images.content,
     });
   const it = publicationFor(name);
@@ -172,7 +181,7 @@ export const PublishDialog = (props: {
   // While there is no name yet, what stands for it is seen to be no part of the address.
   const withName = (made: string) =>
     name === "" ? made.replaceAll(MISSING, `<${t(publishingMessages.nameMissing)}>`) : made;
-  const shown = name === "" ? publicationFor(MISSING) : it;
+  const shown = name === "" && article === undefined ? publicationFor(MISSING) : it;
   const answer = (property: string) => (value: string) =>
     setDraft({ name, answers: new Map(answers).set(property, value) });
   const isEmpty = (property: string) =>
@@ -186,20 +195,27 @@ export const PublishDialog = (props: {
         end(() => {
           onEnd();
           props.onPublish(
-            { day, name, answers: Object.fromEntries(answers), hash: it.hash },
+            {
+              ...{ day, name, answers: Object.fromEntries(answers), hash: it.hash },
+              ...(article === undefined ? {} : { update: {} }),
+            },
             draft,
             it.images.map((image) => image.path),
           );
         })
       }
     >
-      {t(publishingMessages.publish)}
+      {t(publishingMessages[article === undefined ? "publish" : "update"])}
     </button>
   );
 
   return (
     <DialogOrSheet
-      title={t(publishingMessages.title, { site: hostOf(shown.url) })}
+      title={
+        article === undefined
+          ? t(publishingMessages.title, { site: hostOf(shown.url) })
+          : t(publishingMessages.updateTitle)
+      }
       className="publish-dialog"
       focusOn={() => nameBox.current}
       onClose={onEnd}
@@ -208,18 +224,22 @@ export const PublishDialog = (props: {
         <div className="publish-screen">
           <div className="publish-form">
             {text !== openedWith && <DialogWarning>{t(publishingMessages.changed)}</DialogWarning>}
-            <LabelledField
-              inputRef={nameBox}
-              label={t(publishingMessages.name)}
-              value={name}
-              about={t(publishingMessages.nameAbout)}
-              problem={name === "" || isNamed ? undefined : t(publishingMessages.nameWrong)}
-              onChange={(value) => setDraft({ name: value, answers })}
-            />
+            {article === undefined && (
+              <LabelledField
+                inputRef={nameBox}
+                label={t(publishingMessages.name)}
+                value={name}
+                about={t(publishingMessages.nameAbout)}
+                problem={name === "" || isNamed ? undefined : t(publishingMessages.nameWrong)}
+                onChange={(value) => setDraft({ name: value, answers })}
+              />
+            )}
             <dl className="publish-facts">
-              <Fact name={t(publishingMessages.address)}>
-                <code>{withName(shown.url)}</code>
-              </Fact>
+              {(article === undefined || at?.url !== undefined) && (
+                <Fact name={t(publishingMessages.address)}>
+                  <code>{withName(shown.url)}</code>
+                </Fact>
+              )}
               <Fact name={t(publishingMessages.place, { repo: settings.repo })}>
                 <code>{withName(shown.to)}</code>
               </Fact>
@@ -301,7 +321,13 @@ export const PublishDialog = (props: {
             />
           </section>
           <div className="publish-foot">
-            <p>{t(phone ? publishingMessages.publicBelow : publishingMessages.public)}</p>
+            <p>
+              {t(
+                publishingMessages[
+                  article !== undefined ? "updateAbout" : phone ? "publicBelow" : "public"
+                ],
+              )}
+            </p>
             {!phone && (
               <button type="button" className="button" onClick={() => end(onEnd)}>
                 {t(commonMessages.cancel)}

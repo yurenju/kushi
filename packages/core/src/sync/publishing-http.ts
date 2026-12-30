@@ -1,6 +1,7 @@
 // Publishing (發布) over HTTP: what the server answers the app about the
 // GitHub token (GitHub 金鑰) and a note to publish, and how the app reads
 // it. No part of `ServerVault`: only the Kushi app may (ADR 0027).
+import type { ChangedElsewhere, PublishedFile } from "../core/publishing/index.ts";
 import type { Day } from "../core/tasks/index.ts";
 import type { NotePath } from "../core/vault/index.ts";
 import { isRecord } from "../lib/record/index.ts";
@@ -27,8 +28,23 @@ export type StoredToken = {
   readonly expires?: string;
 };
 
+/** What the server knows of a published article (`PublishedArticle`), and which one that is. */
+export type ArticleBody = {
+  readonly repo: string;
+  /** Where the note asked about says it is, on the server. */
+  readonly to: string;
+  /** Left out when it is not known what was last sent. */
+  readonly files?: readonly PublishedFile[];
+  readonly day?: Day;
+  readonly name?: string;
+};
+
 export type PublishingBody = {
   readonly token: StoredToken | null;
+  /** Whether it can update (更新) what is published: not one from before that. */
+  readonly updates?: boolean;
+  /** Of the note asked about, where it is published. */
+  readonly article?: ArticleBody;
   /** Whether a try to publish the note asked about may have worked, with nobody told. */
   readonly unfinished?: boolean;
 };
@@ -45,6 +61,11 @@ export type TokenBody = {
  * sent; with no `hash`, nothing but that is done.
  */
 export type PublishBody = {
+  /**
+   * To update (更新) the article it is already; `day` and `name` are not looked at
+   * then. `overwrite` is the `state` of what changed elsewhere that the person agreed to write over.
+   */
+  readonly update?: { readonly overwrite?: string };
   readonly day: Day;
   readonly name: string;
   readonly answers: Readonly<Record<string, string>>;
@@ -55,6 +76,8 @@ export type PublishedBody = {
   readonly url: string;
   /** It was published by an earlier try, whose answer was lost: as it was then, with nothing sent now. */
   readonly earlier: boolean;
+  /** The repo had all of it already, so nothing was sent. */
+  readonly unchanged?: boolean;
   /** Whether the note got its properties: not when it was deleted meanwhile, say. */
   readonly written: boolean;
 };
@@ -67,6 +90,9 @@ export type PublishedBody = {
  * - of the repo: `noRepo`, or none the token may see; `noBranch`;
  *   `protected`, the branch takes no commits like this; `busy`, others kept
  *   adding to it; `taken`, something is where the article goes.
+ * - of an article to update: it was `changed` elsewhere, or it is not known
+ *   whether it was, which the person is to agree to; or a file that is not Kushi's is
+ *   where it or an image goes (`occupied`).
  * - of the note: another request publishes it now (`underWay`); `outdated`, it,
  *   its images or the settings are not as shown; `noImages`, the server lacks
  *   one of its images, or cannot read them just now (`imagesFailed`); it is `published` already; or it cannot be sent as it is (`obstacles`).
@@ -84,6 +110,8 @@ export const PUBLISHING_PROBLEMS = [
   "protected",
   "busy",
   "taken",
+  "changed",
+  "occupied",
   "outdated",
   "noImages",
   "imagesFailed",
@@ -99,32 +127,86 @@ export type PublishingProblem = (typeof PUBLISHING_PROBLEMS)[number];
 export type PublishingRefusal = {
   readonly error: "not_published";
   readonly problem: PublishingProblem;
+  /** What it is about, for `changed`; for `occupied`, `paths` alone. */
+  readonly changed?: ChangedElsewhere;
+  readonly occupied?: readonly string[];
   /** Whether an earlier try may have worked all the same: then the site is not known to be as it was. */
   readonly unfinished?: boolean;
+};
+
+const textsIn = (raw: unknown): readonly string[] =>
+  Array.isArray(raw) ? raw.filter((each) => typeof each === "string") : [];
+
+const parseArticle = (raw: unknown): ArticleBody | undefined => {
+  if (!isRecord(raw)) return undefined;
+  const { repo, to, files, day, name } = raw;
+  if (typeof repo !== "string" || typeof to !== "string") return undefined;
+  const parsed = (Array.isArray(files) ? files : []).filter(isRecord).flatMap((file) => {
+    const { path, blob, hash } = file;
+    return typeof path === "string" && typeof blob === "string"
+      ? [{ path, blob, ...(typeof hash === "string" ? { hash } : {}) }]
+      : [];
+  });
+  return {
+    repo,
+    to,
+    ...(Array.isArray(files) ? { files: parsed } : {}),
+    ...(typeof day === "string" ? { day } : {}),
+    ...(typeof name === "string" ? { name } : {}),
+  };
 };
 
 export const parsePublishingBody = (raw: unknown): PublishingBody | undefined => {
   if (!isRecord(raw)) return undefined;
   const { token } = raw;
-  const unfinished = raw["unfinished"] === true;
-  if (token === null) return { token, unfinished };
+  const article = parseArticle(raw["article"]);
+  const more = {
+    unfinished: raw["unfinished"] === true,
+    updates: raw["updates"] === true,
+    ...(article === undefined ? {} : { article }),
+  };
+  if (token === null) return { token, ...more };
   if (!isRecord(token) || typeof token["repo"] !== "string") return undefined;
   const { repo, expires } = token;
   return {
     token: { repo, ...(typeof expires === "string" ? { expires } : {}) },
-    unfinished,
+    ...more,
   };
 };
 
 export const parsePublishedBody = (raw: unknown): PublishedBody | undefined => {
   if (!isRecord(raw) || typeof raw["url"] !== "string") return undefined;
-  return { url: raw["url"], earlier: raw["earlier"] === true, written: raw["written"] === true };
+  const is = (key: string) => raw[key] === true;
+  return {
+    url: raw["url"],
+    earlier: is("earlier"),
+    written: is("written"),
+    ...(is("unchanged") ? { unchanged: true } : {}),
+  };
 };
+
+const parseChanged = (raw: unknown): ChangedElsewhere | undefined =>
+  isRecord(raw) && typeof raw["state"] === "string"
+    ? {
+        paths: textsIn(raw["paths"]),
+        gone: raw["gone"] === true,
+        known: raw["known"] === true,
+        state: raw["state"],
+      }
+    : undefined;
 
 export const parsePublishingRefusal = (
   raw: unknown,
-): { readonly problem: PublishingProblem; readonly unfinished: boolean } | undefined => {
+): (Omit<PublishingRefusal, "error"> & { readonly unfinished: boolean }) | undefined => {
   if (!isRecord(raw) || raw["error"] !== "not_published") return undefined;
   const problem = PUBLISHING_PROBLEMS.find((each) => each === raw["problem"]);
-  return problem && { problem, unfinished: raw["unfinished"] === true };
+  const changed = parseChanged(raw["changed"]);
+  return (
+    problem && {
+      problem,
+      unfinished: raw["unfinished"] === true,
+      ...(changed === undefined ? {} : { changed }),
+      ...(raw["occupied"] === undefined ? {} : { occupied: textsIn(raw["occupied"]) }),
+    }
+  );
 };

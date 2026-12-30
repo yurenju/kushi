@@ -41,6 +41,8 @@ import {
   type NoteToCheck,
   type Publication,
   publicationOf,
+  type PublishedArticle,
+  publishedAt,
   rewriteLinks,
   withProperties,
 } from "@kushi/core/editor/core/index.ts";
@@ -125,7 +127,11 @@ import {
 } from "./tasks.ts";
 import { linkedFilesOfPaths } from "@kushi/core/core/links/index.ts";
 import { MAX_IMAGES } from "@kushi/core/core/publishing/index.ts";
-import type { PublishBody, PublishingProblem } from "@kushi/core/sync/publishing-http.ts";
+import type {
+  ArticleBody,
+  PublishBody,
+  PublishingProblem,
+} from "@kushi/core/sync/publishing-http.ts";
 import {
   type Attempt,
   type GitHubToken,
@@ -1273,6 +1279,10 @@ export class VaultObject extends DurableObject {
         readonly branch: string;
         readonly token: GitHubToken | undefined;
         readonly attempts: readonly Attempt[];
+        /** Of the article to update; undefined when the note is to be published for the first time. */
+        readonly article: PublishedArticle | undefined;
+        /** The hashes git has of the images, by their own, as far as they are known. */
+        readonly blobs: ReadonlyMap<ContentHash, string>;
       }
     | "imagesFailed"
     | undefined
@@ -1280,13 +1290,20 @@ export class VaultObject extends DurableObject {
     /** How many bytes the images asked about are, by their hash. */
     const sizes = new Map<ContentHash, number>();
     const hashOf = (image: NotePath) => this.row(image)?.hash ?? undefined;
+    const placeOf = (text: string) => publishedAt(text)?.to;
     const asItIs = async () => {
       const read = await this.settings();
       const text = isNote(path) ? this.row(path)?.text : undefined;
       if (read._tag === "Err" || typeof text !== "string") return undefined;
       const settings = read.value.publishing;
+      const to = placeOf(text);
+      const article =
+        body.update !== undefined && to !== undefined
+          ? this.publishing.article(settings.repo, to)
+          : undefined;
       const publication = publicationOf({
         ...body,
+        article,
         path,
         text,
         settings,
@@ -1299,7 +1316,7 @@ export class VaultObject extends DurableObject {
           return hash === undefined || size === undefined ? undefined : { hash, size };
         },
       });
-      return { publication, settings };
+      return { publication, settings, article, to };
     };
     let now = await asItIs();
     // More of them than may be sent stop it whatever they are.
@@ -1318,19 +1335,69 @@ export class VaultObject extends DurableObject {
     // All of it again: R2 took a while, and what is given is of one moment.
     if (sizes.size > 0) now = await asItIs();
     if (now === undefined) return undefined;
-    const { publication, settings } = now;
+    const { publication, settings, article, to } = now;
+    const known = hashes.flatMap((hash) => {
+      const blob = hash === undefined ? undefined : this.publishing.blobOf(hash);
+      return hash === undefined || blob === undefined ? [] : [[hash, blob] as const];
+    });
     return {
       publication,
       repo: settings.repo,
       branch: settings.branch,
       token: this.publishing.token(),
-      attempts: this.publishing.attempts(path),
+      attempts: this.publishing.attempts(path, to),
+      article,
+      blobs: new Map(known),
     };
   }
 
-  /** Has the note at `path` published by one request alone, which has what this gives; undefined while another is. */
+  /**
+   * What is known of the article the note at `path` is published as;
+   * undefined when it is not, or the settings cannot be read. With it, the
+   * images of the note to work out what git calls them (`keepGitBlob`), where that tells
+   * whether they are what was sent: for an article from before this was kept.
+   */
+  async publishedArticle(
+    path: NotePath,
+  ): Promise<
+    { readonly article: ArticleBody; readonly unknown: readonly ContentHash[] } | undefined
+  > {
+    const read = await this.settings();
+    const text = isNote(path) ? this.row(path)?.text : undefined;
+    const to = typeof text === "string" ? publishedAt(text)?.to : undefined;
+    if (read._tag === "Err" || typeof text !== "string" || to === undefined) return undefined;
+    const settings = read.value.publishing;
+    const { files, ...first } = this.publishing.article(settings.repo, to);
+    const isUnknown = files?.some((file) => file.path !== to && file.hash === undefined) === true;
+    const images = isUnknown
+      ? publicationOf({
+          ...{ path, text, settings, day: "", name: "", answers: new Map() },
+          article: { files },
+          files: linkedFilesOfPaths(this.filePaths()),
+          content: () => undefined,
+        }).images.slice(0, MAX_IMAGES)
+      : [];
+    return {
+      article: { repo: settings.repo, to, ...(files === undefined ? {} : { files }), ...first },
+      unknown: images.flatMap((image) => {
+        const hash = this.row(image.path)?.hash ?? undefined;
+        return hash === undefined || this.publishing.blobOf(hash) !== undefined ? [] : [hash];
+      }),
+    };
+  }
+
+  /** Keeps that git calls the content `hash` `blob`. */
+  keepGitBlob(hash: ContentHash, blob: string): void {
+    this.publishing.keepBlob(hash, blob);
+  }
+
+  /** Has the note at `path`, and its article, published by one request alone, which has what this gives; undefined while another is. */
   claimPublishing(path: NotePath): string | undefined {
-    return this.publishing.claim(path);
+    const text = this.row(path)?.text;
+    return this.publishing.claim(
+      path,
+      typeof text === "string" ? publishedAt(text)?.to : undefined,
+    );
   }
 
   /** Keeps the note `claim` is for to its request for as long again; false when it is not any more. */

@@ -174,5 +174,9 @@
   "publishNote": {
     "from": "Publish…",
     "text": "發布…"
+  },
+  "updateArticle": {
+    "from": "Update the article on the website…",
+    "text": "更新網站上的文章…"
   }
 }

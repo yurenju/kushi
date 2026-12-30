@@ -396,8 +396,22 @@
   color: var(--ink-quote);
   overflow-wrap: anywhere;
 
-  & > strong {
+  & > :is(strong, span) {
     display: block;
+  }
+
+  & > strong {
     color: var(--ink);
   }
+}
+
+/* The files of the repo that would be written over. */
+.overwrite-files {
+  max-block-size: 30dvh;
+  margin: 0;
+  padding-inline-start: var(--space-4);
+  overflow-y: auto;
+  font: var(--ui-url);
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }

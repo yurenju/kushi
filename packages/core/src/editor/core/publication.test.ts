@@ -522,3 +522,120 @@ test("an address that is none is not told as one", () => {
   });
   expect(publishedAt("內文 published_to: a/b.md")).toBeUndefined();
 });
+
+describe("updating an article (更新)", () => {
+  const TO = "src/content/posts/2026/2026-12-30_naruhodo/content.md";
+  const FOLDER = TO.replace("content.md", "assets");
+  /** Published as `of` says: the note as it is then, and what was sent. */
+  const published = (text: string, of: Partial<PublicationOf> = {}) => {
+    const first = publish(text, of);
+    return { sent: first, note: withProperties(text, first.changes) };
+  };
+  const update = (text: string, of: Partial<PublicationOf> = {}) =>
+    publish(text, { day: "2027-05-05", name: "", article: {}, ...of });
+
+  test("sends the same again while nothing changed, whatever day it is and wherever the note is", () => {
+    const { sent, note } = published("# 日漫：看不懂\n\n第一段。\n");
+    const again = update(note, { path: notePath("歸檔/別的名稱.md") });
+    expect(again).toMatchObject({ text: sent.text, to: TO, url: sent.url, obstacles: [] });
+    // Nor does the note have anything to get.
+    expect(withProperties(note, again.changes)).toBe(note);
+  });
+
+  test("stays the same article when the settings go elsewhere", () => {
+    const { sent, note } = published("# 貓\n");
+    const settings = {
+      ...SETTINGS,
+      path: "blog/{name}/index.md",
+      url: "https://new.example/{name}",
+    };
+    const again = update(note, { settings });
+    expect(again).toMatchObject({ to: TO, url: sent.url, text: sent.text, obstacles: [] });
+  });
+
+  test.each<[string, ArticleProperty, Record<string, string>]>([
+    [
+      "left empty when it was published",
+      property("summary", { from: "typed", value: "{title}", optional: true }),
+      { summary: "" },
+    ],
+    [
+      "that has the title under another name",
+      property("headline", { from: "auto", value: "{title}" }),
+      {},
+    ],
+    [
+      "left as it was suggested",
+      property("headline", { from: "typed", value: "About {title}" }),
+      {},
+    ],
+  ])("sends the same again with a property %s", (_, given, answers) => {
+    const settings = withOnly(given);
+    const { sent, note } = published("# 貓\n\n字\n", {
+      ...settings,
+      answers: new Map(Object.entries(answers)),
+    });
+    expect(sent.obstacles).toEqual([]);
+    expect(update(note, settings).text).toBe(sent.text);
+  });
+
+  test("fills in a property added since with the day and the name it was published with", () => {
+    const { note } = published("# 貓\n");
+    const since = withOnly(
+      property("day", { from: "auto", value: "{date}" }),
+      property("id", { from: "auto", value: "{year}/{name}" }),
+    );
+    const said = "---\nday: 2026-12-30\nid: 2026/naruhodo\n---\n";
+    expect(update(note, since).text).toContain(said);
+    // By the note's own properties and address, once the rules are others.
+    const { settings } = since;
+    const other = { ...settings, path: "blog/{name}/index.md", url: "https://new.example/{name}" };
+    expect(update(note, { settings: other }).text).toContain(said);
+  });
+
+  test("takes what the server kept of when it was published, and else says what it does not know", () => {
+    const note =
+      "---\npublished: https://a.example/x\npublished_to: posts/Über/index.md\n---\n字\n";
+    const settings = withOnly(property("id", { from: "auto", value: "{date}-{name}" }));
+    const known = { files: undefined, day: "2026-01-02", name: "uber" };
+    expect(update(note, { ...settings, article: known }).text).toContain("id: 2026-01-02-uber");
+    expect(update(note, settings).obstacles).toEqual([{ _tag: "UnknownValue", property: "id" }]);
+    const own = note.replace("---\n", "---\nid: 自己寫的\n");
+    expect(update(own, settings).obstacles).toEqual([]);
+  });
+
+  test("keeps what the images are called, and gives no other image a name used before", () => {
+    const at = (image: string) => `${FOLDER}/${image}`;
+    const files = [
+      { path: TO, blob: "a" },
+      { path: at("cat.png"), blob: "b", hash: "hash of a/cat.png" },
+      { path: at("cat-2.png"), blob: "c", hash: "hash of b/cat.png" },
+    ];
+    const vault = having({ "a/cat.png": 1, "b/cat.png": 1, "c/cat.png": 1 });
+    const { note } = published("字\n");
+    const names = (text: string) =>
+      update(`${note}\n${text}\n`, { ...vault, article: { files } }).images.map(({ to }) =>
+        to.slice(FOLDER.length + 1),
+      );
+    // Those before them came or went.
+    expect(names("![](/b/cat.png)".replace("(/", "(../../"))).toEqual(["cat-2.png"]);
+    expect(names("![](../../c/cat.png)\n![](../../b/cat.png)\n![](../../a/cat.png)")).toEqual([
+      "cat-3.png",
+      "cat-2.png",
+      "cat.png",
+    ]);
+  });
+
+  test.each([
+    [".github/workflows/deploy.md", false],
+    ["../other/content.md", false],
+    ["src/config.ts", false],
+    ["README.md", false],
+    ["posts/walk.mdx", true],
+  ])("a note that says it is at %s: %s", (to, may) => {
+    const note = `---\npublished: https://a.example/x\npublished_to: ${to}\n---\n字\n`;
+    expect(update(note).obstacles.filter(({ _tag }) => _tag === "BadPlace")).toEqual(
+      may ? [] : [{ _tag: "BadPlace", place: to }],
+    );
+  });
+});

@@ -119,11 +119,13 @@ app 向伺服器要行程的請求是 `route=events`，伺服器那一筆 `Serve
 
 ### 發布到 GitHub
 
-請求有三種：`route=publishing` 是 app 問有沒有金鑰，`route=github-token` 是存或刪金鑰，`route=publish` 是發布一篇筆記。後兩種在伺服器那一筆 `ServerRequest` 多一個 `publishing` 欄位，`ok` 或原因，和 app 說的話一一對應（`packages/core/src/sync/publishing-http.ts` 的 `PublishingProblem`）。比較容易看錯的：
+請求有三種：`route=publishing` 是 app 問有沒有金鑰，`route=github-token` 是存或刪金鑰，`route=publish` 是發布一篇筆記，或更新它的文章。後兩種在伺服器那一筆 `ServerRequest` 多一個 `publishing` 欄位，`ok` 或原因，和 app 說的話一一對應（`packages/core/src/sync/publishing-http.ts` 的 `PublishingProblem`）。比較容易看錯的：
 
-- `unsure`：分支可能已經移動，GitHub 沒有回答。最近一分鐘內的嘗試還可能成功，所以一分鐘內再按也會是 `unsure`；之後伺服器查得清楚，不會發布兩次。
-- `underWay`：同一篇正在發布，多半是另一台裝置或另一個分頁。中途斷掉的最多擋一分鐘。
+- `unsure`：分支可能已經移動，GitHub 沒有回答。最近一分鐘內的嘗試還可能成功，所以一分鐘內再按也會是 `unsure`；之後伺服器查得清楚，不會送兩次。
+- `underWay`：同一篇正在發布或更新，多半是另一台裝置或另一個分頁。中途斷掉的最多擋一分鐘。
 - `outdated`：使用者看過之後，筆記、圖片或設定變了，沒有送出。
+- `changed`：更新時，repo 裡的文章和上次送出的不同、不見了，或沒有上次的紀錄。app 會問要不要蓋掉，同意後是另一個請求，所以不是失敗。
+- `occupied`：更新時，文章或圖片要去的位置是別人的檔案。
 - `noImages`：伺服器沒有筆記用到的某張圖片：在別的裝置刪掉了，或只在這台裝置上、沒有同步。
 - `imagesFailed`：R2 剛才沒有給圖片，不是圖片不在。再試通常就好；一直這樣就查 R2。
 - `busy`：重做了幾次，分支每次都又被別人移動。

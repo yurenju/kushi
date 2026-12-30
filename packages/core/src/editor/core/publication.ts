@@ -7,18 +7,22 @@ import {
   type ArticleProperty,
   assetNames,
   autoValue,
+  dayIn,
   fillIn,
   inDestination,
   isArticleName,
   isArticlePath,
   isSetUp,
+  isUpdatedAt,
   isWebAddress,
   MAX_IMAGE_BYTES,
   MAX_IMAGES,
   MAX_IMAGES_BYTES,
+  nameIn,
   propertyLines,
   PUBLISHED,
   PUBLISHED_TO,
+  type PublishedFile,
   type PublishingSettings,
   textValue,
   usableProperties,
@@ -30,7 +34,7 @@ import {
   resolveLink,
   resolveMarkdownDestination,
 } from "../../core/links/index.ts";
-import type { Day } from "../../core/tasks/index.ts";
+import { type Day, isDay } from "../../core/tasks/index.ts";
 import {
   isImagePath,
   nameOf,
@@ -83,11 +87,25 @@ export type ArticleImage = {
   readonly content: ImageContent | undefined;
 };
 
+/** What Kushi's server knows of an article (文章) that is published, besides what its note says. */
+export type PublishedArticle = {
+  /** What was last sent of it; left out when that is not known, as for one in another repo. */
+  readonly files?: readonly PublishedFile[] | undefined;
+  /** When it was published for the first time, and as what; left out while not known. */
+  readonly day?: Day;
+  readonly name?: string;
+};
+
 /** What publishing a note goes by: the note, the settings, the vault's images, and what was chosen on the publish screen (發布畫面). */
 export type PublicationOf = {
   readonly path: NotePath;
   readonly text: string;
   readonly settings: PublishingSettings;
+  /**
+   * Updates (更新) this article: it is where the note says, with the day and
+   * the name it got then, not `day` and `name`. Left out, the note is published for the first time.
+   */
+  readonly article?: PublishedArticle | undefined;
   /** The day it is published for the first time, where the person is. */
   readonly day: Day;
   /** Its English name (英文名稱). */
@@ -128,6 +146,10 @@ export type Obstacle =
   | { readonly _tag: "TitleImages"; readonly images: readonly string[] }
   /** Files named in ways Kushi does not turn into anything (`publishedText`). */
   | { readonly _tag: "Unconverted"; readonly files: readonly string[] }
+  /** The note says it is published where no article is (`isUpdatedAt`). */
+  | { readonly _tag: "BadPlace"; readonly place: string }
+  /** The property is new, and goes by the day or the name the article got, which is not known. */
+  | { readonly _tag: "UnknownValue"; readonly property: string }
   /** A `published` of the person's own, which publishing would write over. */
   | { readonly _tag: "OwnPublished" }
   /** The note's property, or with none named, all at its top, is written in a way Kushi does not read. */
@@ -137,6 +159,8 @@ export type Publication = {
   readonly url: string;
   /** Where the file goes in the repo. */
   readonly to: string;
+  /** Its English name; undefined for an article whose name is not known any more. */
+  readonly name: string | undefined;
   /** The article's file as it is sent, which is `properties` and `body`. */
   readonly text: string;
   readonly properties: readonly { readonly name: string; readonly values: readonly string[] }[];
@@ -178,12 +202,29 @@ type Filled = {
   readonly obstacle?: Obstacle;
 };
 
-/** What `property` comes to: `own`, what the note says of it, goes before what the settings do. */
+/** What there is to fill in of an article: `title` always, the others unless they are not known any more. */
+type Known = { readonly title: string } & {
+  readonly [Name in "date" | "name"]: Variables[Name] | undefined;
+};
+
+/** `rule` filled in by `known`; undefined when it goes by what is not. */
+const fillWith = (rule: string, { title, date, name }: Known): Variables | undefined =>
+  (date === undefined && /\{(?:date|year)\}/.test(rule)) ||
+  (name === undefined && rule.includes("{name}"))
+    ? undefined
+    : { title, date: date ?? "", name: name ?? "" };
+
+/**
+ * What `property` comes to: `own`, what the note says of it, goes before what
+ * the settings do. In an update, one that may be left out is, where the note
+ * has none: it was then.
+ */
 const fill = (
   property: ArticleProperty,
   own: Property | undefined,
-  variables: Variables,
+  known: Known,
   answer: string | undefined,
+  isUpdate: boolean,
 ): Filled => {
   const { name } = property;
   if (own !== undefined && own.value === undefined) {
@@ -195,14 +236,21 @@ const fill = (
   // Several can only be the note's to say.
   if (values.length > 1) return { values, list, isOwn: true };
   const [mine] = values;
+  const variables = property.from === "choice" ? undefined : fillWith(property.value, known);
   if (property.from === "auto") {
-    return mine === undefined
-      ? { values: [autoValue(property.value, variables)], list }
-      : { values: [mine], list, isOwn: true };
+    if (mine !== undefined) return { values: [mine], list, isOwn: true };
+    return variables === undefined
+      ? { obstacle: { _tag: "UnknownValue", property: name } }
+      : { values: [autoValue(property.value, variables)], list };
   }
-  const start = property.from === "typed" ? fillIn(property.value, variables) : property.options[0];
-  const value = answer ?? mine?.text ?? start ?? "";
   const optional = property.from === "typed" && property.optional;
+  const start =
+    property.from === "choice"
+      ? property.options[0]
+      : variables && !(isUpdate && optional)
+        ? fillIn(property.value, variables)
+        : undefined;
+  const value = answer ?? mine?.text ?? start ?? "";
   const asked: Asked = {
     name,
     value,
@@ -220,10 +268,34 @@ const fill = (
     : { asked, values: [textValue(value)], list };
 };
 
+/**
+ * What an image is called in `assets`, the folder of `article`: as it was
+ * when it was last sent, or else what none was, so that no name in use comes to show another.
+ */
+const namesIn = (assets: string, article: PublishedArticle | undefined) => {
+  const left = new Map(
+    article?.files?.flatMap((file) =>
+      file.path.startsWith(assets) ? [[file.path.slice(assets.length), file.hash] as const] : [],
+    ),
+  );
+  const newName = assetNames([...left.keys()]);
+  return (image: NotePath, content: ImageContent | undefined): string => {
+    const usual = assetNames()(nameOf(image));
+    const before = [...left.keys()].filter((name) =>
+      // While it is not read, it is taken to be the one it was.
+      content === undefined ? name === usual : left.get(name) === content.hash,
+    );
+    const name = before.includes(usual) ? usual : before[0];
+    if (name === undefined) return newName(nameOf(image));
+    left.delete(name);
+    return name;
+  };
+};
+
 /** Where each image of the note goes in the folder of the article at `to`, as the text comes to them. */
-const imagesOf = ({ path, files, content }: PublicationOf, to: string) => {
-  const folder = to.slice(0, to.lastIndexOf("/") + 1);
-  const nameFor = assetNames();
+const imagesOf = ({ path, files, content, article }: PublicationOf, to: string) => {
+  const assets = `${to.slice(0, to.lastIndexOf("/") + 1)}assets/`;
+  const nameFor = namesIn(assets, article);
   const images = new Map<NotePath, ArticleImage>();
   const place: PlaceImage = ({ syntax, target }) => {
     if (files === undefined) return undefined;
@@ -235,8 +307,9 @@ const imagesOf = ({ path, files, content }: PublicationOf, to: string) => {
     // `![[a.png]]` is `a.png.md` where there is one, as in the editor, which shows no image then.
     if (image === undefined || !isImagePath(image)) return undefined;
     const known = images.get(image);
-    const at = known?.to ?? `${folder}assets/${nameFor(nameOf(image))}`;
-    if (known === undefined) images.set(image, { path: image, to: at, content: content(image) });
+    const read = known?.content ?? content(image);
+    const at = known?.to ?? assets + nameFor(image, read);
+    if (known === undefined) images.set(image, { path: image, to: at, content: read });
     return `./assets/${inDestination(nameOf(at))}`;
   };
   return { images, place };
@@ -263,9 +336,34 @@ const imageObstacles = (images: readonly ArticleImage[]): readonly Obstacle[] =>
   return obstacles;
 };
 
+/**
+ * The day and the English name the article at `to` got when it was published:
+ * as the server kept them or, for one from before it did, as its place and
+ * address have them, or the note.
+ */
+const gotThen = (
+  { day, name }: PublishedArticle,
+  { to, url }: { readonly to: string; readonly url: string },
+  settings: PublishingSettings,
+  own: (property: string) => Property | undefined,
+): Pick<Known, "date" | "name"> => {
+  const written = usableProperties(settings)
+    .filter((property) => property.from === "auto" && property.value === "{date}")
+    .map((property) => textIn(own(property.name)).slice(0, 10));
+  const folder = /(?:^|\/)(?:\d{4}-\d{2}-\d{2}[-_])?([^/]+)\/[^/]*$/.exec(to)?.[1] ?? "";
+  return {
+    date: day ?? dayIn(to) ?? dayIn(url) ?? written.find(isDay),
+    name:
+      name ??
+      nameIn(settings.path, to) ??
+      nameIn(settings.url, url) ??
+      (isArticleName(folder) && !isDay(folder) ? folder : undefined),
+  };
+};
+
 /** What publishing a note as `of` says comes to. */
 export const publicationOf = (of: PublicationOf): Publication => {
-  const { path, settings, day, name, answers } = of;
+  const { path, settings, answers, article } = of;
   const note = parseNote(withoutBom(of.text));
   const read = propertiesOf(note);
   const own = (property: string) => read?.find((each) => each.name === property);
@@ -282,19 +380,26 @@ export const publicationOf = (of: PublicationOf): Publication => {
     asksTitle && (answers.get(asksTitle.name) ?? textIn(own(asksTitle.name))).trim();
   const title =
     typedTitle || textIn(own("title")) || heading || nfc(withoutNoteExtension(nameOf(path)));
-  const variables = { date: day, name, title };
+  const at = article && { to: textIn(own(PUBLISHED_TO)), url: textIn(own(PUBLISHED)) };
+  const known: Known = {
+    title,
+    ...(at === undefined
+      ? { date: of.day, name: of.name }
+      : gotThen(article ?? {}, at, settings, own)),
+  };
   const filled = properties.map((property) => ({
     property,
-    ...fill(property, own(property.name), variables, answers.get(property.name)),
+    ...fill(property, own(property.name), known, answers.get(property.name), at !== undefined),
   }));
-  const isTitle = ({ property, values, isOwn }: (typeof filled)[number]): boolean =>
+  // By what it says alone, so that it is one again once the note has it.
+  const saysTitle = (property: ArticleProperty, value: YamlValue | undefined): boolean => {
+    if (property.from === "choice" || !property.value.includes("{title}")) return false;
+    const variables = fillWith(property.value, known);
+    return variables !== undefined && value?.text === fillIn(property.value, variables);
+  };
+  const isTitle = ({ property, values }: (typeof filled)[number]): boolean =>
     values !== undefined &&
-    (property.name === "title" ||
-      property === asksTitle ||
-      (property.from !== "choice" &&
-        property.value.includes("{title}") &&
-        isOwn !== true &&
-        !answers.has(property.name)));
+    (property.name === "title" || property === asksTitle || saysTitle(property, values[0]));
   const titled = filled.find(({ property }) => property.name === "title" || property === asksTitle);
   const isTitleSent = filled.some(isTitle);
   const eol = note.lines[0]?.ending === "\r\n" ? "\r\n" : "\n";
@@ -302,7 +407,8 @@ export const publicationOf = (of: PublicationOf): Publication => {
     values === undefined ? [] : [{ name: property.name, values, list }],
   );
   const written = sent.flatMap((each) => propertyLines(each.name, each.values, each.list));
-  const to = fillIn(settings.path, variables);
+  const rules: Variables = { title, date: of.day, name: of.name };
+  const to = at?.to ?? fillIn(settings.path, rules);
   const { images: placed, place } = imagesOf(of, to);
   const body = publishedText(note, start, isTitleSent && heading !== undefined, place);
   const images = [...placed.values()];
@@ -311,10 +417,14 @@ export const publicationOf = (of: PublicationOf): Publication => {
   const top =
     written.length > 0 ? ["---", ...written, "---", ""] : /^---/.test(bodyText) ? [""] : [];
   const text = top.map((line) => line + eol).join("") + bodyText;
-  const url = fillIn(settings.url, variables);
+  const url = at?.url ?? fillIn(settings.url, rules);
   const obstacles: Obstacle[] = [];
   if (!isSetUp(settings)) obstacles.push({ _tag: "NotSetUp" });
-  if (textIn(own(PUBLISHED_TO)) !== "") obstacles.push({ _tag: "AlreadyPublished" });
+  if (at !== undefined) {
+    if (!isUpdatedAt(to, article?.files !== undefined)) {
+      obstacles.push({ _tag: "BadPlace", place: to });
+    }
+  } else if (textIn(own(PUBLISHED_TO)) !== "") obstacles.push({ _tag: "AlreadyPublished" });
   else {
     for (const property of [PUBLISHED_TO, PUBLISHED]) {
       const there = own(property);
@@ -325,7 +435,7 @@ export const publicationOf = (of: PublicationOf): Publication => {
     const values = own(PUBLISHED)?.value?.values ?? [];
     if (values.some((value) => !isWebAddress(value.text))) obstacles.push({ _tag: "OwnPublished" });
   }
-  if (!isArticleName(name) || (isSetUp(settings) && !isArticlePath(to))) {
+  if (at === undefined && (!isArticleName(of.name) || (isSetUp(settings) && !isArticlePath(to)))) {
     obstacles.push({ _tag: "BadName" });
   }
   if (read === undefined) obstacles.push({ _tag: "Unreadable" });
@@ -346,6 +456,7 @@ export const publicationOf = (of: PublicationOf): Publication => {
   return {
     url,
     to,
+    name: known.name,
     text,
     properties: sent.map((each) => ({
       name: each.name,
@@ -378,8 +489,9 @@ export const publicationOf = (of: PublicationOf): Publication => {
       ...filled.flatMap(({ property, values, list, isOwn }) =>
         values === undefined || isOwn === true ? [] : [change(property.name, values, list)],
       ),
-      change(PUBLISHED, [textValue(url)]),
-      change(PUBLISHED_TO, [textValue(to)]),
+      ...(at === undefined
+        ? [change(PUBLISHED, [textValue(url)]), change(PUBLISHED_TO, [textValue(to)])]
+        : []),
     ],
   };
 };

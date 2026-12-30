@@ -216,6 +216,7 @@ export const fakeKushiServer = (options: {
       if (typeof done === "string") {
         return response(done === "lost" ? 502 : 422, { error: "not_published", problem: done });
       }
+      if ("problem" in done) return response(409, { error: "not_published", ...done });
       return response(200, done);
     }
     const diagnostics = /^\/api\/vaults\/([^/]+)\/(path-key|diagnostics)$/.exec(path);

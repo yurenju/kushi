@@ -15,9 +15,29 @@
     "from": "This note is being published",
     "text": "このノートを公開しています"
   },
+  "updateOffline": {
+    "from": "Can’t update while offline",
+    "text": "オフラインでは更新できません"
+  },
+  "updateFirstSync": {
+    "from": "Can’t update until the sync is done",
+    "text": "同期が終わるまで更新できません"
+  },
+  "updateUnsynced": {
+    "from": "Can’t update: this note isn’t synced",
+    "text": "更新できません：このノートは同期されていません"
+  },
+  "updateUnderWay": {
+    "from": "This article is being updated",
+    "text": "この記事を更新しています"
+  },
   "title": {
     "from": "Publish to {site}",
     "text": "{site} に公開"
+  },
+  "updateTitle": {
+    "from": "Update the article on the website",
+    "text": "サイトの記事を更新"
   },
   "name": {
     "from": "English name",
@@ -138,6 +158,14 @@
     "from": "Kushi can’t read the properties at the top of the note.",
     "text": "ノートの先頭にあるプロパティを読み取れません。"
   },
+  "badPlace": {
+    "from": "The note’s property “{property}” says {place}, which isn’t an article Kushi can update.",
+    "text": "ノートのプロパティ「{property}」の値は {place} ですが、これは Kushi が更新できる記事ではありません。"
+  },
+  "unknownValue": {
+    "from": "Kushi doesn’t know which day or name this article was published with, so it can’t fill in “{property}”. Write that property in the note.",
+    "text": "この記事が公開されたときの日付か英語の名前がわからないため、「{property}」を埋められません。このプロパティをノートに書いてください。"
+  },
   "notSetUp": {
     "from": "Where to publish isn’t fully set up any more. See the settings.",
     "text": "公開の設定が変更され、足りない項目があります。設定を確認してください。"
@@ -181,9 +209,17 @@
     "from": "This makes it public. Scroll down to see all of it.",
     "text": "押すと公開されます。下にスクロールすると全文を確認できます。"
   },
+  "updateAbout": {
+    "from": "Its address and date stay. You’ll see the change once the website has updated.",
+    "text": "アドレスと日付は変わりません。サイトが更新されると見られるようになります。"
+  },
   "publish": {
     "from": "Publish",
     "text": "公開"
+  },
+  "update": {
+    "from": "Update",
+    "text": "更新"
   },
   "publishing": {
     "from": "Publishing “{note}”…",
@@ -193,6 +229,14 @@
     "from": "Publishing “{note}” and its images… Keep Kushi open until it’s done.",
     "text": "「{note}」と画像を公開しています…終わるまで Kushi を閉じないでください。"
   },
+  "updating": {
+    "from": "Updating “{note}”…",
+    "text": "「{note}」を更新しています…"
+  },
+  "updatingImages": {
+    "from": "Updating “{note}” and its images… Keep Kushi open until it’s done.",
+    "text": "「{note}」と画像を更新しています…終わるまで Kushi を閉じないでください。"
+  },
   "done": {
     "from": "Published “{note}”. You’ll see it once the website has updated.",
     "text": "「{note}」を公開しました。サイトが更新されると見られるようになります。"
@@ -200,6 +244,18 @@
   "doneEarlier": {
     "from": "“{note}” was already published by an earlier try, as it was then. Nothing was sent again.",
     "text": "「{note}」は前回の操作で、そのときの内容で公開済みです。今回は何も送っていません。"
+  },
+  "updated": {
+    "from": "Updated “{note}”. You’ll see it once the website has updated.",
+    "text": "「{note}」を更新しました。サイトが更新されると見られるようになります。"
+  },
+  "updatedEarlier": {
+    "from": "“{note}” was already updated by an earlier try, as it was then. Nothing was sent again.",
+    "text": "「{note}」は前回の操作で、そのときの内容に更新済みです。今回は何も送っていません。"
+  },
+  "unchangedInRepo": {
+    "from": "The repo already has “{note}” as it is now. Nothing was sent.",
+    "text": "リポジトリの「{note}」はすでに現在の内容です。何も送っていません。"
   },
   "notWritten": {
     "from": "Kushi couldn’t write the address into the note.",
@@ -210,40 +266,40 @@
     "text": "「{note}」はすでに公開されています。"
   },
   "gone": {
-    "from": "The note was moved or deleted elsewhere. Nothing was published.",
-    "text": "このノートはほかの場所で移動または削除されました。何も公開していません。"
+    "from": "The note was moved or deleted elsewhere. Nothing was sent.",
+    "text": "このノートはほかの場所で移動または削除されました。何も送っていません。"
   },
   "mayBePublished": {
-    "from": "An earlier try may still have published it. Try again to find out.",
-    "text": "前回の操作で公開されている可能性があります。もう一度試すとわかります。"
+    "from": "An earlier try may still have worked. Try again to find out.",
+    "text": "前回の操作が成功している可能性があります。もう一度試すとわかります。"
   },
   "beingPublished": {
-    "from": "“{note}” is being published right now. Look again in a minute.",
-    "text": "「{note}」を公開しているところです。1 分後にもう一度確認してください。"
+    "from": "“{note}” is being sent to GitHub right now. Look again in a minute.",
+    "text": "「{note}」を GitHub に送っているところです。1 分後にもう一度確認してください。"
   },
   "unchanged": {
     "from": "The note and the website haven’t changed.",
     "text": "ノートもサイトも変わっていません。"
   },
   "notSaved": {
-    "from": "Not published: the note’s changes couldn’t be saved first.",
-    "text": "公開していません。先にノートの変更を保存できませんでした。"
+    "from": "Nothing was sent: the note’s changes couldn’t be saved first.",
+    "text": "何も送っていません。先にノートの変更を保存できませんでした。"
   },
   "notOnServer": {
-    "from": "Not published: the latest changes haven’t reached the Kushi server yet.",
-    "text": "公開していません。最新の変更がまだ Kushi サーバーに届いていません。"
+    "from": "Nothing was sent: the latest changes haven’t reached the Kushi server yet.",
+    "text": "何も送っていません。最新の変更がまだ Kushi サーバーに届いていません。"
   },
   "cannotAsk": {
-    "from": "Can’t reach the Kushi server, so nothing can be published now.",
-    "text": "Kushi サーバーに接続できないため、いまは公開できません。"
+    "from": "Can’t reach the Kushi server. Try again later.",
+    "text": "Kushi サーバーに接続できません。あとでもう一度お試しください。"
   },
   "noToken": {
-    "from": "Not published: there’s no GitHub token yet.",
-    "text": "公開していません。GitHub トークンがまだ設定されていません。"
+    "from": "Nothing was sent: there’s no GitHub token yet.",
+    "text": "何も送っていません。GitHub トークンがまだ設定されていません。"
   },
   "anotherRepo": {
-    "from": "Not published: the GitHub token is for another repo.",
-    "text": "公開していません。GitHub トークンは別のリポジトリのものです。"
+    "from": "Nothing was sent: the GitHub token is for another repo.",
+    "text": "何も送っていません。GitHub トークンは別のリポジトリのものです。"
   },
   "tokenRefused": {
     "from": "GitHub doesn’t accept this token. It may have expired.",
@@ -273,6 +329,23 @@
     "from": "The repo already has a file in that place. Choose another English name.",
     "text": "リポジトリのその場所にはすでにファイルがあります。別の英語の名前にしてください。"
   },
+  "cannotUpdate": {
+    "from": "Your Kushi server is too old to update articles. Update the server first.",
+    "text": "Kushi サーバーのバージョンが古く、記事を更新できません。先にサーバーを更新してください。"
+  },
+  "changedElsewhere": {
+    "from": "The article isn’t as Kushi last sent it to GitHub. Try again to choose whether to replace it.",
+    "text": "GitHub にある記事は Kushi が前回送ったものと違います。もう一度試すと、上書きするかどうかを選べます。"
+  },
+  "occupied": {
+    "from": {
+      "one": "The repo has a file of its own where this would go: {names}. Kushi won’t replace it. Rename the image in the note.",
+      "other": "The repo has {count} files of its own where these would go: {names}. Kushi won’t replace them. Rename the images in the note."
+    },
+    "text": {
+      "other": "リポジトリのその場所には、別のファイルが {count} 件あります：{names}。Kushi は上書きしません。ノートの画像の名前を変えてください。"
+    }
+  },
   "outdated": {
     "from": "The note, its images or the settings changed after you saw what would be public. Look at it again first.",
     "text": "確認したあとでノートか画像、設定が変更されました。もう一度確認が必要です。"
@@ -298,20 +371,68 @@
     "text": "Kushi サーバーが GitHub に接続できません。"
   },
   "unsure": {
-    "from": "GitHub didn’t say whether it took “{note}”. Try again in a minute: Kushi checks first, and won’t publish it twice.",
-    "text": "GitHub が「{note}」を受け取ったかどうか、応答がありません。1 分後にもう一度試してください。Kushi が先に確認するので、二重に公開されることはありません。"
+    "from": "GitHub didn’t say whether it took “{note}”. Try again in a minute: Kushi checks first, and won’t send it twice.",
+    "text": "GitHub が「{note}」を受け取ったかどうか、応答がありません。1 分後にもう一度試してください。Kushi が先に確認するので、二重に送ることはありません。"
   },
   "noAnswer": {
-    "from": "The Kushi server didn’t say whether “{note}” was published. Try again: Kushi checks first, and won’t publish it twice.",
-    "text": "「{note}」が公開されたかどうか、Kushi サーバーから応答がありません。もう一度試すと、Kushi が先に確認するので、二重に公開されることはありません。"
+    "from": "The Kushi server didn’t say whether it sent “{note}”. Try again: Kushi checks first, and won’t send it twice.",
+    "text": "「{note}」を送ったかどうか、Kushi サーバーから応答がありません。もう一度試すと、Kushi が先に確認するので、二重に送ることはありません。"
   },
   "openSettings": {
     "from": "Open settings",
     "text": "設定を開く"
   },
+  "replaceTitle": {
+    "from": "Replace the article on GitHub?",
+    "text": "GitHub にある記事を上書きしますか？"
+  },
+  "changedText": {
+    "from": "These files in {repo} were changed or deleted after Kushi last sent them. Updating replaces them with Kushi’s version:",
+    "text": "{repo} にある次のファイルは、Kushi が前回送ったあとに変更または削除されました。更新すると Kushi の内容で上書きします："
+  },
+  "unknownText": {
+    "from": "Kushi has no record of what it sent to {repo} before, so it can’t tell whether these files were changed. Updating replaces them:",
+    "text": "{repo} に前回送った記録がないため、次のファイルが変更されたかどうかわかりません。更新すると上書きします："
+  },
+  "goneTitle": {
+    "from": "Put the article back on the website?",
+    "text": "記事をサイトに戻しますか？"
+  },
+  "goneText": {
+    "from": "{repo} doesn’t have this article. It may have been deleted or moved there, or published to another repo.",
+    "text": "{repo} にこの記事がありません。削除または移動されたか、別のリポジトリに公開された可能性があります。"
+  },
+  "replace": {
+    "from": "Replace",
+    "text": "上書き"
+  },
+  "putBack": {
+    "from": "Put it back",
+    "text": "元に戻す"
+  },
   "published": {
     "from": "Published",
     "text": "公開済み"
+  },
+  "hasChanges": {
+    "from": "Changes not on the website",
+    "text": "未更新の変更あり"
+  },
+  "updateArticle": {
+    "from": "Update…",
+    "text": "更新…"
+  },
+  "publishedOn": {
+    "from": "Published {date}.",
+    "text": "{date} に公開。"
+  },
+  "changedSince": {
+    "from": "It was changed after it was last sent. The website still has the old one.",
+    "text": "前回送ったあとに変更されました。サイトにはまだ古い内容があります。"
+  },
+  "notChanged": {
+    "from": "No changes since it was last sent.",
+    "text": "前回送ったときから変更はありません。"
   },
   "openArticle": {
     "from": "Open the article",

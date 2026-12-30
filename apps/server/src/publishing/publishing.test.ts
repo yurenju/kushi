@@ -18,7 +18,12 @@ import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { type ImageContent, publicationOf } from "@kushi/core/editor/core/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { apiPaths } from "@kushi/core/sync/http-server-vault.ts";
-import { publishingPaths } from "@kushi/core/sync/publishing-http.ts";
+import {
+  type ArticleBody,
+  parsePublishingBody,
+  parsePublishingRefusal,
+  publishingPaths,
+} from "@kushi/core/sync/publishing-http.ts";
 import { call, createIntegrationKey } from "../access/testing.ts";
 import { base64BodyLength } from "./base64-body.ts";
 import { captureLog } from "../diagnostics/testing.ts";
@@ -110,13 +115,17 @@ type Shown = {
   readonly day?: string;
   /** The images as they were seen, by their path. */
   readonly images?: Readonly<Record<string, Uint8Array<ArrayBuffer>>>;
+  /** To update the article, writing over what was in this state. */
+  readonly update?: { readonly overwrite?: string };
+  readonly settings?: Partial<PublishingSettings>;
 };
 /** Publishes the note as shown with this name, on that day, when its text was `text`. */
 const publish = async (
-  { name = "walk", text = TEXT, day = "2026-12-30", images = {} }: Shown = {},
+  { name = "walk", text = TEXT, day = "2026-12-30", images = {}, update, settings }: Shown = {},
   note = NOTE,
 ) => {
   const path = notePath(note);
+  const known = update && (await articleOf(note));
   const contents = new Map<string, ImageContent>();
   for (const [image, bytes] of Object.entries(images)) {
     contents.set(image, { hash: await sha256Hex(bytes), size: bytes.length });
@@ -124,7 +133,8 @@ const publish = async (
   const { hash } = publicationOf({
     path,
     text,
-    settings: SETTINGS,
+    settings: { ...SETTINGS, ...settings },
+    article: update && { files: undefined, ...known },
     day,
     name,
     answers: new Map(),
@@ -135,8 +145,13 @@ const publish = async (
     token,
     "POST",
     publishingPaths.publish(vault, path),
-    JSON.stringify({ day, name, answers: {}, hash }),
+    JSON.stringify({ day, name, answers: {}, hash, ...(update && { update }) }),
   );
+};
+/** What the server says it knows of the article the note is published as. */
+const articleOf = async (note = NOTE): Promise<ArticleBody | undefined> => {
+  const asked = await call(token, "GET", publishingPaths.state(vault, notePath(note)));
+  return parsePublishingBody(await asked.json())?.article;
 };
 const problemOf = async (response: Promise<Response>): Promise<unknown> => {
   const answered = await response;
@@ -190,20 +205,26 @@ const ready = async () => {
 
 describe("the GitHub token", () => {
   it("is stored once it may write, and told of without itself", async () => {
-    expect(await state()).toEqual({ token: null });
+    expect(await state()).toEqual({ token: null, updates: true });
     const stored = await storeToken();
-    const known = { token: { repo: "octo/blog", expires: "2027-12-30T08:00:00.000Z" } };
+    const known = {
+      token: { repo: "octo/blog", expires: "2027-12-30T08:00:00.000Z" },
+      updates: true,
+    };
     expect(await stored.json()).toEqual(known);
     expect(await state()).toEqual(known);
     // Nobody sees that it was checked.
     expect(github.messages()).toHaveLength(2);
     expect((await call(token, "DELETE", publishingPaths.token(vault))).status).toBe(204);
-    expect(await state()).toEqual({ token: null });
+    expect(await state()).toEqual({ token: null, updates: true });
   });
 
   it("may have no end", async () => {
     github.expires = "";
-    expect(await (await storeToken()).json()).toEqual({ token: { repo: "octo/blog" } });
+    expect(await (await storeToken()).json()).toEqual({
+      token: { repo: "octo/blog" },
+      updates: true,
+    });
   });
 
   it.each<[string, () => unknown, Record<string, unknown>, string]>([
@@ -725,6 +746,316 @@ describe("a try whose end nobody heard", () => {
     await ready();
     github.troubles.set("PATCH /git/refs", "lost");
     expect(await (await publish()).json()).toMatchObject({ earlier: false, written: true });
+  });
+});
+
+describe("updating an article", () => {
+  const FOLDER = "posts/2026/2026-12-30_walk";
+  const CAT = "寫作/貓.png";
+  const DOG = "寫作/狗.png";
+  const bytes = (one: number) => Uint8Array.of(one, 2, 3);
+  const EDITED = PUBLISHED.replace("走走", "走很久");
+  const EDITED_FILE = FILE.replace("走走", "走很久");
+  /** The note is published, and then says this. */
+  const readyWith = async (text = EDITED) => {
+    await ready();
+    expect((await publish()).status).toBe(200);
+    await put(NOTE, text);
+  };
+  const update = (shown: Shown = {}, note = NOTE) =>
+    publish({ text: EDITED, day: "2027-05-05", name: "", update: {}, ...shown }, note);
+  /** Two notes show an image each: published, with the cat; and then with the dog in its place. */
+  const readyWithImages = async () => {
+    await ready();
+    const text = `${TEXT}![[貓.png]]\n`;
+    await put(NOTE, text);
+    await putImage(CAT, bytes(1));
+    await putImage(DOG, bytes(7));
+    expect((await publish({ text, images: { [CAT]: bytes(1) } })).status).toBe(200);
+    const withDog = `${PUBLISHED}![[狗.png]]\n`;
+    await put(NOTE, withDog);
+    return { text: withDog, images: { [DOG]: bytes(7) } };
+  };
+  const inVault = <T>(act: (sql: SqlStorage) => T) =>
+    runInDurableObject(env.VAULT.get(env.VAULT.idFromName(vault)), (_, { storage }) =>
+      act(storage.sql),
+    );
+  /** What only this version of the server keeps, as if the article were from before it. */
+  const forgetWhatIsNew = () =>
+    inVault((sql) => {
+      sql.exec("DELETE FROM published_articles");
+      sql.exec("DELETE FROM git_blobs");
+    });
+  const askedAbout = async (shown?: Shown) => {
+    const asked = parsePublishingRefusal(await problemOf(update(shown)));
+    return asked?.changed ?? panic(`not asked, but told ${asked?.problem}`);
+  };
+
+  it("sends the same article again, as one commit, and the note stays as it is", async () => {
+    await readyWith();
+    expect(await (await update()).json()).toEqual({
+      url: "https://blog.example/2026-12-30_walk",
+      earlier: false,
+      written: true,
+    });
+    expect(github.messages().slice(0, 2)).toEqual(["Update walk", "Publish walk"]);
+    expect(github.pathsIn("posts")).toEqual([TO]);
+    expect(github.fileAt(TO)).toBe(EDITED_FILE);
+    expect(await read()).toBe(EDITED);
+    expect(await articleOf()).toMatchObject({
+      files: [{ path: TO, blob: await blobOf(EDITED_FILE) }],
+      day: "2026-12-30",
+      name: "walk",
+    });
+  });
+
+  it("is of the same article once the note is moved and the settings go elsewhere", async () => {
+    await readyWith();
+    const settings = { path: "blog/{name}/index.md", url: "https://new.example/{name}" };
+    await configure(settings);
+    const moved = "歸檔/2026/河邊.md";
+    const body = JSON.stringify({ from: NOTE, to: moved, links: "rewrite" });
+    await call(token, "POST", apiPaths.move(vault), body);
+    expect((await update({ settings }, moved)).status).toBe(200);
+    expect(github.fileAt(TO)).toBe(EDITED_FILE);
+    expect(github.pathsIn("blog")).toEqual([]);
+    expect(await read(moved)).toBe(EDITED);
+  });
+
+  it("gives the note a property added since, with the day it was published", async () => {
+    await readyWith(PUBLISHED);
+    const settings = {
+      properties: [
+        ...PROPERTIES,
+        { name: "day", from: "auto", value: "{date}", list: false, unknown: {} } as const,
+      ],
+    };
+    await configure(settings);
+    expect((await update({ settings, text: PUBLISHED })).status).toBe(200);
+    expect(github.fileAt(TO)).toContain("day: 2026-12-30\n");
+    expect(await read()).toContain("day: 2026-12-30\n");
+  });
+
+  it("makes no commit when the repo has all of it already", async () => {
+    await readyWith();
+    await github.commitByOther(TO, EDITED_FILE);
+    const commits = github.messages().length;
+    expect(await (await update()).json()).toMatchObject({ unchanged: true, written: true });
+    expect(github.messages()).toHaveLength(commits);
+    // It is known by now to be what was sent.
+    expect((await articleOf())?.files).toEqual([{ path: TO, blob: await blobOf(EDITED_FILE) }]);
+    expect(await inVault((sql) => sql.exec("SELECT * FROM publishing_attempts").toArray())).toEqual(
+      [],
+    );
+  });
+
+  it("takes away the images it uses no more, and leaves the files of others", async () => {
+    const shown = await readyWithImages();
+    await github.commitByOther(`${FOLDER}/content.ja.md`, "散歩");
+    await github.commitByOther(`${FOLDER}/assets/ja.png`, bytes(5));
+    const commits = github.messages().length;
+    expect((await update(shown)).status).toBe(200);
+    expect(github.messages()).toHaveLength(commits + 1);
+    expect(github.pathsIn("posts")).toEqual([
+      `${FOLDER}/assets/ja.png`,
+      `${FOLDER}/assets/狗.png`,
+      `${FOLDER}/content.ja.md`,
+      TO,
+    ]);
+    expect(github.bytesAt(`${FOLDER}/assets/狗.png`)).toEqual(bytes(7));
+  });
+
+  it("writes over no file of others that has the name of a new image", async () => {
+    const shown = await readyWithImages();
+    const theirs = `${FOLDER}/assets/狗.png`;
+    await github.commitByOther(theirs, "別人的");
+    expect(await problemOf(update(shown))).toEqual({ ...problem("occupied"), occupied: [theirs] });
+    expect(github.fileAt(theirs)).toBe("別人的");
+    expect(github.pathsIn("posts")).toContain(`${FOLDER}/assets/貓.png`);
+  });
+
+  it("asks before it writes over what was changed elsewhere, and only over what was seen", async () => {
+    await readyWith();
+    await github.commitByOther(TO, "在 GitHub 改的");
+    const first = await askedAbout();
+    expect(first).toMatchObject({ paths: [TO], gone: false, known: true });
+    expect(await askedAbout()).toEqual(first);
+    await github.commitByOther(TO, "又改了");
+    const second = await askedAbout({ update: { overwrite: first.state } });
+    expect(second.state).not.toBe(first.state);
+    expect(github.fileAt(TO)).toBe("又改了");
+    expect((await update({ update: { overwrite: second.state } })).status).toBe(200);
+    expect(github.fileAt(TO)).toBe(EDITED_FILE);
+  });
+
+  it("asks again when it is changed right before the branch takes it", async () => {
+    await readyWith();
+    github.beforeMoving = () => github.commitByOther(TO, "在 GitHub 改的");
+    expect(await askedAbout()).toMatchObject({ paths: [TO] });
+    expect(github.fileAt(TO)).toBe("在 GitHub 改的");
+  });
+
+  it("asks about an image changed elsewhere, also one it would take away", async () => {
+    const shown = await readyWithImages();
+    const cat = `${FOLDER}/assets/貓.png`;
+    await github.commitByOther(cat, bytes(9));
+    const asked = await askedAbout(shown);
+    expect(asked.paths).toEqual([cat]);
+    expect((await update({ ...shown, update: { overwrite: asked.state } })).status).toBe(200);
+    expect(github.pathsIn("posts")).not.toContain(cat);
+  });
+
+  it("asks whether to put it back when it is gone", async () => {
+    await readyWith();
+    await github.commitByOther(TO, undefined);
+    const asked = await askedAbout();
+    expect(asked).toMatchObject({ paths: [TO], gone: true });
+    expect((await update({ update: { overwrite: asked.state } })).status).toBe(200);
+    expect(github.fileAt(TO)).toBe(EDITED_FILE);
+  });
+
+  it("asks when it is not known what was sent: another repo, or a place the note alone names", async () => {
+    await readyWith();
+    await inVault((sql) => sql.exec("UPDATE published_files SET repo = 'octo/old'"));
+    expect(await articleOf()).toEqual({
+      repo: "octo/blog",
+      to: TO,
+      day: "2026-12-30",
+      name: "walk",
+    });
+    expect(await askedAbout()).toMatchObject({ paths: [TO], gone: false, known: false });
+
+    const other = "docs/guide.md";
+    await github.commitByOther(other, "別的文章");
+    const text = EDITED.replace(TO, other);
+    await put(NOTE, text);
+    expect(await askedAbout({ text })).toMatchObject({ paths: [other], known: false });
+    expect(github.fileAt(other)).toBe("別的文章");
+    const workflow = EDITED.replace(TO, ".github/workflows/deploy.yml");
+    await put(NOTE, workflow);
+    expect(await problemOf(update({ text: workflow }))).toEqual(problem("obstacles"));
+  });
+
+  it("works for an article from before the server kept any more than its files", async () => {
+    const shown = await readyWithImages();
+    await forgetWhatIsNew();
+    const withCat = `${PUBLISHED}![[貓.png]]\n`;
+    await put(NOTE, withCat);
+    const reading = vi.spyOn(env.ATTACHMENTS, "get");
+    const readsOfImages = async () => {
+      const hash = await sha256Hex(bytes(1));
+      return reading.mock.calls.filter(([key]) => key === hash).length;
+    };
+    const files = [
+      { path: TO, blob: await blobOf(github.fileAt(TO) ?? "") },
+      {
+        path: `${FOLDER}/assets/貓.png`,
+        blob: await blobOf(bytes(1)),
+        hash: await sha256Hex(bytes(1)),
+      },
+    ];
+    expect(await articleOf()).toEqual({ repo: "octo/blog", to: TO, files });
+    await articleOf();
+    // Read once, and never again.
+    expect(await readsOfImages()).toBe(1);
+    await put(NOTE, shown.text);
+    expect((await update(shown)).status).toBe(200);
+    expect(github.pathsIn("posts")).toEqual([`${FOLDER}/assets/狗.png`, TO]);
+    expect(github.messages()[0]).toBe("Update walk");
+  });
+
+  it("leaves everything as it was when it cannot be done", async () => {
+    await readyWith();
+    github.troubles.set("PATCH /git/refs", PROTECTED);
+    expect(await problemOf(update())).toEqual(problem("protected"));
+    github.troubles.clear();
+    expect([github.fileAt(TO), await read()]).toEqual([FILE, EDITED]);
+    expect((await articleOf())?.files).toEqual([{ path: TO, blob: await blobOf(FILE) }]);
+  });
+
+  it("is no update of a note that is not published, nor publishes one that is", async () => {
+    await ready();
+    expect(await problemOf(update({ text: TEXT }))).toEqual(problem("outdated"));
+    await publish();
+    expect(await problemOf(publish({ text: PUBLISHED }))).toEqual(problem("published"));
+    expect(github.messages()).toHaveLength(3);
+  });
+
+  describe("whose end nobody heard", () => {
+    const lose = async (shown?: Shown) => {
+      github.troubles.set("PATCH /git/refs", "lost");
+      github.beforeMoving = async () => github.troubles.set("GET /git/ref", "unreachable");
+      expect(await problemOf(update(shown))).toEqual(unfinished("unsure"));
+      github.troubles.clear();
+    };
+
+    it("is completed by the next one, with nothing sent again, whoever changed it since", async () => {
+      await readyWith();
+      await lose();
+      await github.commitByOther(TO, "在 GitHub 改的");
+      const later = EDITED.replace("很久", "更久");
+      await put(NOTE, later);
+      expect(await (await update({ text: later })).json()).toMatchObject({ earlier: true });
+      expect(github.fileAt(TO)).toBe("在 GitHub 改的");
+      expect(await askedAbout({ text: later })).toMatchObject({ paths: [TO], known: true });
+    });
+
+    it("is not taken for done when it is not, though the article reads the same", async () => {
+      await readyWithImages();
+      // The same words, and another picture by the same name.
+      const text = `${PUBLISHED}![[貓.png]]\n`;
+      await put(NOTE, text);
+      await inVault((sql) => sql.exec("DELETE FROM published_files WHERE path LIKE '%assets%'"));
+      await github.commitByOther(`${FOLDER}/assets/貓.png`, undefined);
+      github.troubles.set("PATCH /git/refs", "unreachable");
+      const images = { [CAT]: bytes(1) };
+      expect(await problemOf(update({ text, images }))).toEqual(unfinished("unsure"));
+      github.troubles.clear();
+      await aMinuteLater();
+      expect(await (await update({ text, images })).json()).toMatchObject({ earlier: false });
+      expect(github.bytesAt(`${FOLDER}/assets/貓.png`)).toEqual(bytes(1));
+    });
+
+    it("is completed before a copy of the note updates the article", async () => {
+      await readyWith();
+      await lose();
+      const copy = "寫作/散步 2.md";
+      const text = EDITED.replace("很久", "更久");
+      await put(copy, text);
+      expect(await (await update({ text }, copy)).json()).toMatchObject({ earlier: false });
+      expect(github.fileAt(TO)).toBe(FILE.replace("走走", "走更久"));
+      expect(github.messages().slice(0, 3)).toEqual(["Update walk", "Update walk", "Publish walk"]);
+      expect(await (await update()).json()).toMatchObject({ earlier: false });
+    });
+
+    it("of a note in the trash, does not come to be what was last sent", async () => {
+      await readyWith();
+      const copy = "寫作/散步 2.md";
+      const text = EDITED.replace("很久", "更久");
+      await put(copy, text);
+      await lose();
+      await deleteNote();
+      expect((await update({ text }, copy)).status).toBe(200);
+      await restoreNote();
+      expect(await (await update()).json()).toMatchObject({ earlier: true });
+      const sent = [{ path: TO, blob: await blobOf(FILE.replace("走走", "走更久")) }];
+      expect((await articleOf())?.files).toEqual(sent);
+    });
+  });
+
+  it("is done by one at a time, of a note and of its copy too", async () => {
+    await readyWith();
+    const copy = "寫作/散步 2.md";
+    await put(copy, EDITED);
+    const others: unknown[] = [];
+    github.beforeMoving = async () => {
+      others.push(await problemOf(update()), await problemOf(update({}, copy)));
+    };
+    expect((await update()).status).toBe(200);
+    expect(others.map((other) => parsePublishingRefusal(other)?.problem)).toEqual([
+      "underWay",
+      "underWay",
+    ]);
   });
 });
 

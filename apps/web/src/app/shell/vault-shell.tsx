@@ -38,12 +38,16 @@ import { toggleTheme } from "../theme/theme.ts";
 import { VersionView } from "../update/version-view.tsx";
 import { DropImport } from "../vault/drop-import.tsx";
 import { usePublish } from "../publishing/use-publish.tsx";
+import type { Published } from "../publishing/published.tsx";
 import {
+  useChangedArticles,
   usePublishedAt,
   usePublishing,
   useReadPublishing,
 } from "../publishing/publishing-state.ts";
-import { publishingMessages } from "../publishing/publishing.messages.ts";
+import { PUBLISHING_OFF, UPDATING_OFF } from "../publishing/publish-note.ts";
+import { dateLabel } from "../days/day-text.ts";
+import { isDay, localDay } from "@kushi/core/core/tasks/index.ts";
 import { useExpandedFolders } from "../vault/expanded-folders.ts";
 import { FileTree, type FileTreeHandle } from "../vault/file-tree.tsx";
 import {
@@ -346,8 +350,8 @@ export const VaultShell = (props: {
       ...deleting,
     };
   };
-  useReadPublishing(props.vault, remote?.online === true);
-  const canPublish = usePublishing(props.vault) !== undefined;
+  const publishing = usePublishing(props.vault)?.shown;
+  const canPublish = publishing !== undefined;
   const publish = usePublish(props.vault);
   /** Where the notes shown are published; none at all where nothing is. */
   const publishedAt = usePublishedAt(
@@ -359,21 +363,21 @@ export const VaultShell = (props: {
         })
       : [],
   );
-  /** 發布… for `open`, off with why while it cannot be; none for a note that is published. */
+  useReadPublishing(props.vault, remote?.online === true, publishedAt);
+  const changedArticles = useChangedArticles(props.vault, publishedAt, { openNotes, clock });
+  /**
+   * 發布… for `open`, or 更新網站上的文章… once it is published, off with why
+   * while it cannot be. None for an article on a server from before it could be updated.
+   */
   const publishAction = (open: NotePath): CommandActions => {
-    if (publishedAt.get(open) !== null) return {};
+    const at = publishedAt.get(open);
+    if (at === undefined || (at !== null && publishing?.updates === false)) return {};
+    const says = at === null ? PUBLISHING_OFF : UPDATING_OFF;
     const why = whyRenamingOff(remote, open);
     const off =
-      why === undefined
-        ? publish.underWay.has(open)
-          ? publishingMessages.underWay
-          : undefined
-        : why === "unsyncedInside"
-          ? publishingMessages.unsynced
-          : publishingMessages[why];
-    return {
-      publishNote: off === undefined ? () => void publish.start(open) : { off: t(off) },
-    };
+      why === undefined ? (publish.underWay.has(open) ? says.underWay : undefined) : says[why];
+    const action = off === undefined ? () => void publish.start(open) : { off: t(off) };
+    return at === null ? { publishNote: action } : { updateArticle: action };
   };
   const makeNote = useNewNote(props.vault);
   const makeCanvas = useNewCanvas(props.vault);
@@ -466,10 +470,17 @@ export const VaultShell = (props: {
       ...offered.get(pane.id),
     };
   };
-  /** Where the note `pane` shows is published. */
-  const publishedIn = (pane: Pane) => {
+  /** Where the note `pane` shows is published, and how it stands. */
+  const publishedIn = (pane: Pane): Published | undefined => {
     const shown = fileOf(shownIn(pane));
-    return shown === undefined ? undefined : (publishedAt.get(shown) ?? undefined);
+    const at = shown === undefined ? undefined : publishedAt.get(shown);
+    if (shown === undefined || at === undefined || at === null) return undefined;
+    const day = publishing?.articles.get(at.to)?.day;
+    return {
+      ...at,
+      changed: changedArticles.get(shown),
+      on: day === undefined || !isDay(day) ? undefined : dateLabel(day, localDay(clock.now())),
+    };
   };
   const actions = actionsIn(used);
   useCommandShortcuts(actions);

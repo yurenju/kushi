@@ -204,5 +204,6 @@ export {
   type PublicationOf,
   publicationOf,
   publishedAt,
+  type PublishedArticle,
   type PublishedAt,
 } from "./publication.ts";

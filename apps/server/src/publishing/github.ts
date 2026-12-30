@@ -13,7 +13,7 @@ import {
   tryCatch,
 } from "@kushi/core/lib/result/index.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
-import type { PublishingProblem } from "@kushi/core/sync/publishing-http.ts";
+import type { PublishingProblem, PublishingRefusal } from "@kushi/core/sync/publishing-http.ts";
 import { base64Body, base64BodyLength } from "./base64-body.ts";
 
 const API = "https://api.github.com";
@@ -24,7 +24,11 @@ const IMAGE_TIMEOUT_MS = 30_000;
 /** GitHub did not do what was asked: why, in the words the app is told. */
 export class GitHubSaysNo {
   readonly _tag = "GitHubSaysNo";
-  constructor(readonly problem: PublishingProblem) {}
+  constructor(
+    readonly problem: PublishingProblem,
+    /** What it is about, where the app is told that too. */
+    readonly about?: Pick<PublishingRefusal, "changed" | "occupied">,
+  ) {}
 }
 
 type Asked<T> = AsyncResult<T, GitHubSaysNo>;
@@ -35,8 +39,8 @@ const no = (problem: PublishingProblem): Result<never, GitHubSaysNo> =>
 
 /** The branch as it was: the commit it was at, and that one's tree. */
 export type Head = { readonly commit: string; readonly tree: string };
-/** A file to put in the repo: where, and the hash of its blob there. */
-export type SentFile = { readonly path: string; readonly blob: string };
+/** A file to put in the repo: where, and the hash of its blob there; null takes away the one there is. */
+export type SentFile = { readonly path: string; readonly blob: string | null };
 
 const stringIn = (raw: unknown, key: string): string | undefined => {
   const value = isRecord(raw) ? raw[key] : undefined;
@@ -223,7 +227,7 @@ export const gitHubBranch = (token: string, repo: string, branch: string) => {
       return ok(body.some((each) => stringIn(each, "sha") === commit));
     },
 
-    /** A commit on top of `head` that adds `files`, which no branch has yet. */
+    /** A commit on top of `head` that has `files` as they are to be, which no branch has yet. */
     commit: (head: Head, files: readonly SentFile[], message: string): Asked<string> =>
       gen(async function* () {
         const tree = yield* await made("/git/trees", {

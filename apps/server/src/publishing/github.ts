@@ -177,17 +177,14 @@ export const gitHubBranch = (token: string, repo: string, branch: string) => {
     writeBlob,
 
     /** Makes a blob of `content`, `size` bytes, which goes from there to GitHub without being kept here. */
-    writeImage: async (content: R2ObjectBody["body"], size: number): Asked<string> => {
+    writeImage: (content: R2ObjectBody["body"], size: number): Asked<string> => {
       // Its length is known, so GitHub is told it.
       const { readable, writable } = new FixedLengthStream(base64BodyLength(size));
-      // Should either end fail, so does the request.
-      const sent = base64Body(content)
+      // Should either end fail, so does the request, which tells of it.
+      void base64Body(content)
         .pipeTo(writable)
         .catch(() => undefined);
-      const blob = await made("/git/blobs", readable);
-      if (blob._tag === "Err") await readable.cancel().catch(() => undefined);
-      await sent;
-      return blob;
+      return made("/git/blobs", readable);
     },
 
     /**

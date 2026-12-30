@@ -21,7 +21,7 @@ export type PublishedText = {
   readonly unplaced: readonly string[];
   /** Any images in the title left out, which would be gone with it. */
   readonly titleImages: readonly string[];
-  /** Files named in ways Kushi does not turn into anything: in an `<img>`, or apart from where they are used (`[a]: b.png`). */
+  /** Files still named in ways Kushi does not turn into anything: in HTML, over two lines, or apart from where they are used (`[a]: b.png`). */
   readonly unconverted: readonly string[];
 };
 
@@ -104,39 +104,91 @@ const imageIn = (embed: Embed): Embed | undefined => {
 /** A link or embed of a line that becomes the plain text `says`. */
 type Plain = { readonly from: number; readonly says: string; readonly isEmbed: boolean };
 
-/** The source of an `<img>`, wherever its quotes are. */
-const HTML_IMAGE = /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
-
-/** A link's destination on a line of its own, by a label used elsewhere: no footnote. */
-const DEFINITION = /^[ \t>]*\[(?!\^)([^[\]]+)\]:[ \t]*(?:<([^<>\n]*)>|(\S+))/gm;
-
-/** An image that is a link, and where to: read as an image alone. */
-const LINKED_IMAGE = /!\[[^[\]]*\]\([^()]*\)\s*\]\(\s*(?:<([^<>\n]*)>|([^\s()]+))/g;
-
 const isElsewhere = (address: string): boolean =>
   SCHEME.test(address) || /^(?:#|\/\/)/.test(address);
 
-/** The files named from line `from` of `note` on, outside code, in ways its links and embeds are not read by. */
-const unconvertedIn = (note: NoteText, from: number): readonly string[] => {
+/** Whether `address` is of an image, whatever is asked of it (`a.png?raw=1`). */
+const isImage = (address: string): boolean =>
+  isImagePath(markdownDestinationPath(address.replace(/[?#].*$/, "")));
+
+/** An HTML tag, over lines or not: a `>` in quotes does not end it. */
+const TAG = /<[a-z][\w-]*(?:"[^"]*"|'[^']*'|[^"'<>])*>/gi;
+const ATTRIBUTE = /([^\s"'<>/=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
+/** An address in a `srcset`, and the size after it. */
+const IN_SRCSET = /([^\s,]\S*)(?:\s+[\d.]+[wxh])?/g;
+
+/** The files `tag` shows, and an image it links to; another link may well be to a page of the site. */
+const filesInTag = (tag: string): readonly string[] =>
+  [...tag.matchAll(ATTRIBUTE)].flatMap(([, name = "", one, two, three]) => {
+    const value = (one ?? two ?? three ?? "").trim();
+    switch (name.toLowerCase()) {
+      case "src":
+      case "poster":
+        return [value];
+      case "srcset":
+        return [...value.matchAll(IN_SRCSET)].map(([, address = ""]) => address.replace(/,$/, ""));
+      case "href":
+        return isImage(value) ? [value] : [];
+      default:
+        return [];
+    }
+  });
+
+/** The end of a line, and what a quote has before the next. */
+const NEXT_LINE = String.raw`[ \t]*(?:\n[ \t>]*)?`;
+const DESTINATION = String.raw`(?:<([^<>\n]*)>|((?:\\.|[^\s()<>\\]|\([^\s()]*\))+))`;
+
+/** A link's destination by a label used elsewhere, on that line or the next: no footnote. */
+const DEFINITION = new RegExp(
+  String.raw`^[ \t>]*\[(?!\^)([^[\]]+)\]:${NEXT_LINE}(?:<([^<>\n]*)>|(\S+))(?=[ \t]*$|[ \t]+["'(])`,
+  "gm",
+);
+
+/** Where an image or a link goes, whatever its words are; the first group is the `)` of an image that is a link. */
+const TARGET = new RegExp(
+  String.raw`(\)\s*|[^\\]|^)\]\(${NEXT_LINE}${DESTINATION}(?=[\s>]*["'()])`,
+  "g",
+);
+
+/** An embed with brackets in its name. */
+const WIKI_IMAGE = /!\[\[([^\n]*?)\]\]/g;
+
+/**
+ * The files that `note`, whose links and images are what they become, still
+ * names from line `from` on, outside code, but for those `known`. No
+ * parser of Markdown and HTML: it looks for what is left of an image.
+ */
+const unconvertedIn = (
+  note: NoteText,
+  from: number,
+  known: ReadonlySet<string>,
+): readonly string[] => {
   const lines = note.lines.slice(from).map((line) => line.text);
-  if (!/<img|\]:|\)\s*\]\(/i.test(lines.join("\n"))) return [];
+  if (!/<[a-z]|\]:|\]\(|!\[\[/i.test(lines.join("\n"))) return [];
   const text = lines
     .map((line, index) => {
       const { kind, spans } = describeNoteLine(note, from + index);
       if (kind === "code-block") return "";
       return spans
-        .filter(({ styles }) => !styles.includes("code"))
-        .map((span) => line.slice(span.from, span.to))
+        .map((span) => (span.styles.includes("code") ? " " : line.slice(span.from, span.to)))
         .join("");
     })
     .join("\n");
   const isUsed = (label: string) => text.toLowerCase().split(`[${label.toLowerCase()}]`).length > 2;
+  const isKnown = (file: string) => known.has(file) || known.has(markdownDestinationPath(file));
   const named = [
-    ...[...text.matchAll(HTML_IMAGE)].map(([, one, two, three]) => one ?? two ?? three ?? ""),
+    ...[...text.matchAll(TAG)].flatMap(([tag]) => filesInTag(tag)),
     ...[...text.matchAll(DEFINITION)].flatMap(([, label = "", one, two]) =>
       isUsed(label) ? [one ?? two ?? ""] : [],
     ),
-    ...[...text.matchAll(LINKED_IMAGE)].map(([, one, two]) => one ?? two ?? ""),
+    ...[...text.matchAll(TARGET)].flatMap(([, before = "", one, two]) => {
+      const file = (one ?? two ?? "").replace(/\\([!-/:-@[-`{-~])/g, "$1");
+      return (before.startsWith(")") || isImage(file)) && !isKnown(file) ? [file] : [];
+    }),
+    ...[...text.matchAll(WIKI_IMAGE)].flatMap(([, inside = ""]) => {
+      const file = inside.replace(/\\?[|#].*$/, "");
+      return isImage(file) && !isKnown(file) ? [file] : [];
+    }),
   ];
   return [...new Set(named.filter((each) => each !== "" && !isElsewhere(each)))];
 };
@@ -154,6 +206,8 @@ export const publishedText = (
 ): PublishedText => {
   const unplaced = new Set<string>();
   const titleImages = new Set<string>();
+  /** Where the images that go along are, as the text names them now. */
+  const placed = new Set<string>();
   const plain: Plain[] = [];
   const replacements = note.lines.flatMap(({ text }, line): Replacement[] => {
     if (line < start || !text.includes("[")) return [];
@@ -163,10 +217,12 @@ export const publishedText = (
     const showImage = (embed: Embed) => {
       const { syntax, target } = embed;
       if (leftOut && line === start) titleImages.add(target);
-      else if (syntax !== "web") {
+      else if (!isElsewhere(target)) {
         const to = place(embed);
-        if (to !== undefined) cuts.push(...imageCuts(text, embed, to));
-        else unplaced.add(syntax === "wiki" ? target : markdownDestinationPath(target));
+        if (to !== undefined) {
+          placed.add(to);
+          cuts.push(...imageCuts(text, embed, to));
+        } else unplaced.add(syntax === "wiki" ? target : markdownDestinationPath(target));
       }
     };
     embedsOf(description).forEach(showImage);
@@ -175,6 +231,8 @@ export const publishedText = (
       if (staysLink(link)) continue;
       // `![a](b.pdf)`: a file embedded that is no image, which reads as a link with a `!`.
       const isEmbed = link.kind === "external" && text[link.from - 1] === "!";
+      // An image Kushi reads as none (`![a [b]](c.png)`, `![](c.png?raw=1)`) is left for `unconvertedIn`.
+      if (isEmbed && link.kind === "external" && isImage(link.url)) continue;
       const from = link.from - (isEmbed ? 1 : 0);
       found.push({ from, says: textOf(text, link), isEmbed });
       cuts.push({ from, to: link.from, text: "" }, ...cutsOf(link));
@@ -200,7 +258,8 @@ export const publishedText = (
       plain.flatMap(({ says, isEmbed }) => (isEmbed === embeds && says !== "" ? [says] : [])),
     ),
   ];
-  const lines = withReplacements(note, replacements).lines.slice(start + (leftOut ? 1 : 0));
+  const replaced = withReplacements(note, replacements);
+  const lines = replaced.lines.slice(start + (leftOut ? 1 : 0));
   const first = lines.findIndex((line) => line.text.trim() !== "");
   return {
     // A task's ID (`Line.taskLink`) is Kushi's own.
@@ -211,6 +270,6 @@ export const publishedText = (
     embeds: said(true),
     unplaced: [...unplaced],
     titleImages: [...titleImages],
-    unconverted: unconvertedIn(note, start),
+    unconverted: unconvertedIn(replaced, start, new Set([...placed, ...unplaced, ...titleImages])),
   };
 };

@@ -556,6 +556,32 @@ describe("publishing a note with images", () => {
     expect((await publish({ text, images })).status).toBe(200);
   });
 
+  it.each(["head", "get"] as const)(
+    "says so when an image cannot be read (%s), and the note is free for the next try",
+    async (method) => {
+      await readyWith();
+      const hash = await sha256Hex(BYTES);
+      const asBefore = env.ATTACHMENTS[method].bind(env.ATTACHMENTS);
+      // The settings are in R2 too, and can be read.
+      const reading = vi
+        .spyOn(env.ATTACHMENTS, method)
+        .mockImplementation((key: string) =>
+          key === hash ? Promise.reject(new Error("R2: 10001")) : asBefore(key),
+        );
+      expect(await problemOf(publish({ text, images }))).toEqual(problem("imagesFailed"));
+      expect(github.pathsIn("posts")).toEqual([]);
+      reading.mockRestore();
+      expect((await publish({ text, images })).status).toBe(200);
+    },
+  );
+
+  it("leaves the note free for the next try whatever goes wrong", async () => {
+    await readyWith();
+    github.before.set("image", async () => panic("a defect"));
+    await expect(publish({ text, images })).rejects.toThrow("a defect");
+    expect((await publish({ text, images })).status).toBe(200);
+  });
+
   it("stays this request's alone however long they take", async () => {
     await readyWith();
     github.before.set("tree", async () => {

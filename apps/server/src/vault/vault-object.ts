@@ -1260,7 +1260,8 @@ export class VaultObject extends DurableObject {
 
   /**
    * What publishing (發布) the note at `path` as `body` says comes to, and
-   * takes; undefined when there is no such note, or the settings cannot be read.
+   * takes; undefined when there is no such note, or the settings cannot be
+   * read, and `imagesFailed` when R2 does not tell of its images.
    */
   async toPublish(
     path: NotePath,
@@ -1273,6 +1274,7 @@ export class VaultObject extends DurableObject {
         readonly token: GitHubToken | undefined;
         readonly attempts: readonly Attempt[];
       }
+    | "imagesFailed"
     | undefined
   > {
     /** How many bytes the images asked about are, by their hash. */
@@ -1305,8 +1307,13 @@ export class VaultObject extends DurableObject {
       .slice(0, MAX_IMAGES)
       .map((it) => hashOf(it.path));
     for (const hash of new Set(hashes)) {
-      const stored = hash === undefined ? null : await this.env.ATTACHMENTS.head(hash);
-      if (hash !== undefined && stored !== null) sizes.set(hash, stored.size);
+      if (hash === undefined) continue;
+      const stored = await fromPromise(
+        () => this.env.ATTACHMENTS.head(hash),
+        () => "imagesFailed" as const,
+      );
+      if (stored._tag === "Err") return stored.error;
+      if (stored.value !== null) sizes.set(hash, stored.value.size);
     }
     // All of it again: R2 took a while, and what is given is of one moment.
     if (sizes.size > 0) now = await asItIs();
@@ -1353,6 +1360,7 @@ export class VaultObject extends DurableObject {
     attempt: NewAttempt,
   ): Promise<PublishingProblem | undefined> {
     const now = await this.toPublish(path, body);
+    if (now === "imagesFailed") return now;
     if (now?.publication.hash !== body.hash || now.publication.obstacles.length > 0) {
       return "outdated";
     }

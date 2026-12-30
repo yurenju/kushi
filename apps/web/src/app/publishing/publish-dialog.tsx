@@ -104,6 +104,8 @@ const ImagesFact = (props: {
       </p>
     );
   }
+  // Too many, none is read, and how many there are is said already.
+  if (obstacles.some(({ _tag }) => _tag === "TooManyImages")) return null;
   const isReading = obstacles.some(({ _tag }) => _tag === "UnreadImages");
   if (images.length === 0 && !isReading) return null;
   return (

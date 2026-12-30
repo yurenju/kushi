@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { settingsPath } from "@kushi/core/core/settings/index.ts";
-import { MAX_IMAGE_BYTES } from "@kushi/core/core/publishing/index.ts";
+import { MAX_IMAGE_BYTES, MAX_IMAGES } from "@kushi/core/core/publishing/index.ts";
 import { COFFEE_BEANS_JPG, COFFEE_CUP_PNG } from "@kushi/core/core/vault/sample-images.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
@@ -191,7 +191,10 @@ describe("on a computer", () => {
       await expect
         .poll(() => figures().map((width) => Number(width) > 0))
         .toEqual([true, true, true]);
+      const letGo = publishing.hold();
       await publishButton().click();
+      await says(notice(), "正在發布「貓」和它的圖片…發布完之前先不要關掉 Kushi。");
+      letGo();
       await says(notice(), "已發布「貓」。");
       const folder = PLACE.replace("content.md", "assets");
       expect([...publishing.repo()]).toEqual([
@@ -227,6 +230,40 @@ describe("on a computer", () => {
       await fillIn();
       await says(publishScreen(), "有 1 張圖片超過 20 MB，太大了不能發布：大.png。");
       await expect.element(publishButton()).toBeDisabled();
+    });
+
+    test("are read a few at a time, and not at all when there are too many", async () => {
+      const names = Array.from({ length: MAX_IMAGES + 1 }, (_, index) => `${index}.png`);
+      const showing = (count: number) => names.slice(0, count).map((name) => `![[${name}]]\n\n`);
+      const { server } = await ready(showing(MAX_IMAGES + 1).join(""));
+      const vault = server.vault("筆記庫");
+      for (const name of names) await vault.create(notePath(name), COFFEE_CUP_PNG);
+      await visit(server, OPEN);
+      // The note's own, behind the screen, are read by then.
+      await expect.poll(() => editor().querySelectorAll(".kushi-figure img").length).toBe(51);
+      const { promise, resolve: letGo } = Promise.withResolvers<void>();
+      const asked: string[] = [];
+      let [now, most] = [0, 0];
+      const { read } = vault;
+      vi.spyOn(vault, "read").mockImplementation(async (path) => {
+        if (!path.endsWith(".png")) return read(path);
+        asked.push(path);
+        now += 1;
+        most = Math.max(most, now);
+        await promise;
+        now -= 1;
+        return read(path);
+      });
+      await fillIn();
+      await says(publishScreen(), "這篇筆記有 51 張圖片，一篇文章最多 50 張。");
+      expect(asked).toEqual([]);
+      await writeElsewhere(server, showing(8).join(""));
+      await says(publishScreen(), "正在讀取圖片…");
+      letGo();
+      await says(publishScreen(), "8 張圖片會一起放上去。");
+      await expect.poll(() => figures().filter((width) => Number(width) > 0).length).toBe(8);
+      expect(asked).toHaveLength(8);
+      expect(most).toBeLessThanOrEqual(3);
     });
 
     test("changed since they were seen, nothing is sent, and they are shown anew", async () => {

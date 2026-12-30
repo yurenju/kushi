@@ -7,6 +7,9 @@ import { useVault } from "../vault/vault-context.ts";
 
 type Bytes = AsyncResult<Uint8Array<ArrayBuffer>, ReadBytesError>;
 
+/** How many images are read at once: each is whole in memory, and many a request to the server. */
+const AT_ONCE = 3;
+
 /** The images of an article to be published, as they were read to be shown. */
 export type ArticleImages = {
   /** What is in the image at `path`: what was shown of it, so that nothing else is sent. */
@@ -22,21 +25,29 @@ export type ArticleImages = {
 const readerOf = (vault: Vault, tell: (path: NotePath, content: ImageContent | null) => void) => {
   const underWay = new Map<NotePath, Bytes>();
   const asked = new Set<NotePath>();
+  let reading = 0;
+  const waiting: (() => void)[] = [];
   const readNow = async (path: NotePath): Bytes => {
+    if (reading === AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
+    else reading += 1;
     const read = await vault.readBytes(path);
     const content =
       read._tag === "Ok"
         ? { hash: await sha256Hex(read.value), size: read.value.byteLength }
         : null;
+    const next = waiting.shift();
+    // Its place goes to the next.
+    if (next === undefined) reading -= 1;
+    else next();
     underWay.delete(path);
     tell(path, content);
     return read;
   };
   const read = (path: NotePath): Bytes => {
     asked.add(path);
-    const reading = underWay.get(path) ?? readNow(path);
-    underWay.set(path, reading);
-    return reading;
+    const bytes = underWay.get(path) ?? readNow(path);
+    underWay.set(path, bytes);
+    return bytes;
   };
   return {
     read,

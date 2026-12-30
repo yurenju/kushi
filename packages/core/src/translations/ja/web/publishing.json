@@ -189,6 +189,10 @@
     "from": "Publishing “{note}”…",
     "text": "「{note}」を公開しています…"
   },
+  "publishingImages": {
+    "from": "Publishing “{note}” and its images… Keep Kushi open until it’s done.",
+    "text": "「{note}」と画像を公開しています…終わるまで Kushi を閉じないでください。"
+  },
   "done": {
     "from": "Published “{note}”. You’ll see it once the website has updated.",
     "text": "「{note}」を公開しました。サイトが更新されると見られるようになります。"
@@ -276,6 +280,10 @@
   "noImages": {
     "from": "The Kushi server doesn’t have all of the note’s images. One was deleted elsewhere, or isn’t synced.",
     "text": "Kushi サーバーにこのノートの画像がそろっていません。ほかの場所で削除されたか、同期されていません。"
+  },
+  "imagesFailed": {
+    "from": "The Kushi server couldn’t read the note’s images just now.",
+    "text": "Kushi サーバーがこのノートの画像を読み込めませんでした。"
   },
   "obstacles": {
     "from": "The note can’t be published as it is now.",

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { LinkedFiles } from "@kushi/core/core/links/index.ts";
+import { MAX_IMAGES } from "@kushi/core/core/publishing/index.ts";
 import { childPath, nameOf } from "@kushi/core/core/vault/index.ts";
 import type { Publication } from "@kushi/core/editor/core/index.ts";
 import { type ReadOnlyNote, readOnlyNote } from "../../editor/view/index.ts";
@@ -38,23 +39,29 @@ export const ArticlePreview = (props: {
   const shown = useRef<LinkedFiles>(undefined);
   const [note, setNote] = useState<ReadOnlyNote>();
   const isListed = files() !== undefined;
+  // It cannot be sent then, whatever is in them: none is read.
+  const areTooMany = images.length > MAX_IMAGES;
   useLayoutEffect(() => {
     shown.current = isListed ? filesOf(images) : undefined;
   }, [isListed, images]);
   useLayoutEffect(() => {
     if (root.current === null) return undefined;
     const drawn = readOnlyNote(root.current);
-    drawn.showImages({
-      notePath: ARTICLE,
-      files: { current: () => shown.current, onChange: subscribe },
-      read: (image) => asImageRead(vault, read(image)),
-    });
+    if (!areTooMany) {
+      drawn.showImages({
+        notePath: ARTICLE,
+        files: { current: () => shown.current, onChange: subscribe },
+        read: (image) => asImageRead(vault, read(image)),
+      });
+    }
     setNote(drawn);
     return () => drawn.destroy();
-  }, [vault, read, subscribe]);
+  }, [vault, read, subscribe, areTooMany]);
   useLayoutEffect(() => note?.show(body, { unfolded: true }), [note, body]);
   // Drawn, most are read by now: this is for one that is sent and not seen.
-  useEffect(() => need(images.map(({ path }) => path)), [need, images]);
+  useEffect(() => {
+    if (!areTooMany) need(images.map(({ path }) => path));
+  }, [need, images, areTooMany]);
   return (
     <>
       {properties.length > 0 && (

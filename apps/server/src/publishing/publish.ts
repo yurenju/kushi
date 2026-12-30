@@ -6,7 +6,15 @@ import { env } from "cloudflare:workers";
 import { isSameRepo } from "@kushi/core/core/publishing/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import type { ArticleImage, Publication } from "@kushi/core/editor/core/index.ts";
-import { type AsyncResult, err, fail, gen, mapError, ok } from "@kushi/core/lib/result/index.ts";
+import {
+  type AsyncResult,
+  err,
+  fail,
+  fromPromise,
+  gen,
+  mapError,
+  ok,
+} from "@kushi/core/lib/result/index.ts";
 import type {
   PublishBody,
   PublishedBody,
@@ -60,9 +68,11 @@ export const publish = async (
 ): AsyncResult<PublishedBody, NotPublished> => {
   const claim = await vault.claimPublishing(path);
   if (claim === undefined) return err(new NotPublished("underWay", true));
-  const outcome = await publishClaimed(vault, claim, path, body, actor);
-  const unfinished = await vault.releasePublishing(claim, path);
-  return mapError(outcome, ({ problem }) => new NotPublished(problem, unfinished));
+  const published = publishClaimed(vault, claim, path, body, actor);
+  const release = () => vault.releasePublishing(claim, path);
+  // After a defect too: the next try is not to wait for the claim to end.
+  const unfinished = await published.then(release, release);
+  return mapError(await published, ({ problem }) => new NotPublished(problem, unfinished));
 };
 
 const publishClaimed = (
@@ -75,6 +85,7 @@ const publishClaimed = (
   gen(async function* () {
     const known = await vault.toPublish(path, body);
     if (known === undefined) return yield* no("outdated");
+    if (known === "imagesFailed") return yield* no(known);
     const { publication, repo, branch, token, attempts } = known;
     if (token === undefined) return yield* no("noToken");
     if (!isTokenFor(token, repo)) return yield* no("anotherRepo");
@@ -133,7 +144,10 @@ const sendImages = (
   gen(async function* () {
     const files: SentFile[] = [];
     for (const { to, content } of images) {
-      const stored = await env.ATTACHMENTS.get(content?.hash ?? "");
+      const stored = yield* await fromPromise(
+        () => env.ATTACHMENTS.get(content?.hash ?? ""),
+        () => new GitHubSaysNo("imagesFailed"),
+      );
       if (stored === null) return yield* no("noImages");
       files.push({ path: to, blob: yield* await github.writeImage(stored.body, stored.size) });
       if (!(await renew())) return yield* no("underWay");

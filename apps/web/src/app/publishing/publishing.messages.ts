@@ -192,6 +192,11 @@ export const publishingMessages = defineMessages("publishing", {
     about: "Notice while it goes on. {note} is the note’s name",
     en: "Publishing “{note}”…",
   },
+  publishingImages: {
+    about:
+      "The same notice where images go along, which takes longer: closing Kushi, or the phone going to sleep, stops it. {note} is the note’s name",
+    en: "Publishing “{note}” and its images… Keep Kushi open until it’s done.",
+  },
   done: {
     about: "Notice. {note} is the note’s name",
     en: "Published “{note}”. You’ll see it once the website has updated.",
@@ -285,6 +290,11 @@ export const publishingMessages = defineMessages("publishing", {
     about:
       "Reason why a note was not published: an image of it was deleted meanwhile, or this device has it and the server does not",
     en: "The Kushi server doesn’t have all of the note’s images. One was deleted elsewhere, or isn’t synced.",
+  },
+  imagesFailed: {
+    about:
+      "Reason why a note was not published: the Kushi server’s storage did not give an image just now, which may work a moment later",
+    en: "The Kushi server couldn’t read the note’s images just now.",
   },
   obstacles: {
     about: "Reason why a note was not published",

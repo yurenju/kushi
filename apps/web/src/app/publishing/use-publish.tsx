@@ -194,12 +194,16 @@ export const usePublish = (
   };
 
   /** Does `act`, which publishes the note at `path`, with a notice that it goes on. */
-  const run = async <Outcome,>(path: NotePath, act: () => Promise<Outcome>): Promise<Outcome> => {
+  const run = async <Outcome,>(
+    path: NotePath,
+    act: () => Promise<Outcome>,
+    said: "publishing" | "publishingImages" = "publishing",
+  ): Promise<Outcome> => {
     setUnderWay((last) => new Set(last).add(path));
     notices.show({
       key: NOTICE,
       tone: "info",
-      text: t(publishingMessages.publishing, { note: nameShown(path) }),
+      text: t(publishingMessages[said], { note: nameShown(path) }),
       stays: true,
     });
     const outcome = await act();
@@ -215,8 +219,10 @@ export const usePublish = (
   ): Promise<void> => {
     if (remote === undefined || source === undefined) return panic("published with no server");
     setDrafts((last) => new Map(last).set(path, draft));
-    const outcome = await run(path, () =>
-      publishNote({ path, body, images }, { source, remote, autosaves, openNotes, clock }),
+    const outcome = await run(
+      path,
+      () => publishNote({ path, body, images }, { source, remote, autosaves, openNotes, clock }),
+      images.length > 0 ? "publishingImages" : "publishing",
     );
     match(outcome, {
       Ok: ({ value }) => published(path, value),

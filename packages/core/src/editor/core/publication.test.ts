@@ -265,6 +265,51 @@ describe("the text", () => {
     ]);
   });
 
+  test("an image at an address without a scheme stays", () => {
+    const note = "![貓](//img.example/a.png)";
+    expect(body(note)).toMatchObject({ body: note, obstacles: [] });
+  });
+
+  test.each([
+    ["words over two lines", "![黑\n貓](a.png)", ["a.png"]],
+    ["an address on the next line", "![貓](\n圖/a.png)", ["圖/a.png"]],
+    ["one in a quote", '> ![貓](\n> <a b.png>\n> "說明")', ["a b.png"]],
+    ["a definition over two lines", "![貓][圖]\n\n[圖]:\n  a.png '說明'", ["a.png"]],
+    ["a `>` in what a tag says", '<img alt="a>b" src=a.png>', ["a.png"]],
+    [
+      "a tag's sizes",
+      '<img src="https://a.example/x.png" srcset="a.png 1x,b.png 2x">',
+      ["a.png", "b.png"],
+    ],
+    [
+      "a picture",
+      '<picture>\n<source srcset="a.webp, b.webp 2x">\n</picture>',
+      ["a.webp", "b.webp"],
+    ],
+    ["a video", '<video poster="a.png" src="https://a.example/x.mp4"></video>', ["a.png"]],
+    ["a link to an image", "<a href='a.png'>貓</a>", ["a.png"]],
+    ["brackets in the words", "![a [b] c](a.png)", ["a.png"]],
+    ["an escaped bracket in the words", "![a\\]b](a.png)", ["a.png"]],
+    ["a query", "![x](a.png?raw=1)", ["a.png?raw=1"]],
+    ["brackets in the name", "![[w[1].png]] ![[圖/w[2].png|貓]]", ["w[1].png", "圖/w[2].png"]],
+  ])("an image Kushi does not turn into one stops it: %s", (_, note, files) => {
+    const { obstacles, embeds, body: sent } = body(note);
+    expect(obstacles).toEqual([{ _tag: "Unconverted", files }]);
+    expect(embeds).toEqual([]);
+    expect(sent).toBe(note);
+  });
+
+  test.each([
+    "檔名是 a.png，寫成 !\\[貓\\](a.png) 或 `![貓](a.png?raw=1)`、`[a]`(b.png)。",
+    "陣列 a[0](見下)\n(a.png) 和 [注意]: 這是 a.png 的說明，[注意] 看一下。",
+    '<img alt="src=a.png" src="https://a.example/x.png" title="b.png"> 1 < 2, a.png > b',
+    '![黑\n貓](https://a.example/x.png) ![a [b]](//a.example/x.png)\n<a href="/about">關於</a>',
+    '```html\n<img srcset="a.png 2x">\n![a\n](b.png)\n[a]:\nb.png\n```\n[a] [a]',
+    '<img srcset="data:image/png;base64,AA== 1x, https://a.example/x.png 2x">',
+  ])("no other words do: %s", (note) => {
+    expect(body(note).obstacles).toEqual([]);
+  });
+
   test("a task's own ID is left out", () => {
     expect(body("- [ ] 買票 ^t-0123456789ab").body).toBe("- [ ] 買票");
   });

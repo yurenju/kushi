@@ -13,16 +13,21 @@ import { publishingMessages } from "./publishing.messages.ts";
 type Why = PublishingFailed["why"] | "notSaved" | "notOnServer";
 export type NotPublished = Omit<PublishingFailed, "why"> & { readonly why: Why };
 
-/** How long what is written may take to get to the server: a Local Copy syncs a moment after. */
+/**
+ * How long what is written may take to get to the server, while nothing is on
+ * its way: a Local Copy syncs a moment after. A sync that goes on has as long
+ * as it takes, as with a large photo.
+ */
 const SENT_WITHIN_MS = 15_000;
 
-/** Whether what is written in the files at `paths` is on the server, within that time. */
-const areSent = (
-  remote: RemoteStatus,
+/** Whether what is written in the files at `paths` gets to the server, within that time. */
+export const areSent = (
+  remote: Pick<RemoteStatus, "waits" | "syncing" | "subscribe">,
   paths: readonly NotePath[],
   clock: Clock,
 ): Promise<boolean> =>
   new Promise((resolve) => {
+    let stopWaiting = () => {};
     const end = (sent: boolean) => {
       stopWaiting();
       unsubscribe();
@@ -31,7 +36,10 @@ const areSent = (
     const check = () => {
       if (!paths.some(remote.waits)) end(true);
     };
-    const stopWaiting = clock.after(SENT_WITHIN_MS, () => end(false));
+    const wait = () => {
+      stopWaiting = clock.after(SENT_WITHIN_MS, () => (remote.syncing() ? wait() : end(false)));
+    };
+    wait();
     const unsubscribe = remote.subscribe(check);
     check();
   });
@@ -82,6 +90,7 @@ export const REASONS: Readonly<Partial<Record<Why, Message>>> = {
   taken: publishingMessages.taken,
   outdated: publishingMessages.outdated,
   noImages: publishingMessages.noImages,
+  imagesFailed: publishingMessages.imagesFailed,
   obstacles: publishingMessages.obstacles,
   limited: publishingMessages.limited,
   unreachable: publishingMessages.unreachable,

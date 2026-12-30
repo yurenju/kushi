@@ -679,8 +679,7 @@ describe("pasting an image", () => {
     const { x, y } = toClient({ x: 260, y: 60 });
     pane().element().focus();
     paste(screenshot());
-    await mouse.click(x, y);
-    await mouse.click(x, y);
+    await mouse.doubleClick(x, y);
     await userEvent.keyboard("路");
     held.resolve();
     await inFileTree("圖/image.png");

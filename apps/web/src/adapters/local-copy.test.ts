@@ -690,7 +690,7 @@ describe("stopping a Local Copy's sync (停止同步)", () => {
 
     expect((await copy.stop())._tag).toBe("Ok");
 
-    await expect.poll(() => reportsOn(copy.server)).toEqual(["imported"]);
+    await soon(() => reportsOn(copy.server)).toEqual(["imported"]);
     await copy.idle();
     expect(await kushiFolderIn(copy.folder)).toEqual([]);
   });
@@ -705,7 +705,7 @@ describe("stopping a Local Copy's sync (停止同步)", () => {
 
     expect((await copy.stop())._tag).toBe("Err");
 
-    await expect.poll(() => reportsOn(copy.server)).toEqual(["imported"]);
+    await soon(() => reportsOn(copy.server)).toEqual(["imported"]);
     // Synced again after the failure, so what comes next is found by looking.
     await copy.idle();
     await writeFile(copy.folder, "b.md", "乙");

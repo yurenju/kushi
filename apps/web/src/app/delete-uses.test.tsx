@@ -85,8 +85,7 @@ describe("the canvases using a file about to be deleted", () => {
     const vault = vaultWith(boardOf({ type: "text", text: "" }), { "札記.md": "", "茶.md": "" });
     await openCanvas(vault, { place: { x: -100, y: -100, zoom: 1 } });
     const { x, y } = middleOf("0");
-    await mouse.click(x, y);
-    await mouse.click(x, y);
+    await mouse.doubleClick(x, y);
     await settled();
     await userEvent.keyboard("見 [[[[茶]] ");
     await askToDelete("茶");

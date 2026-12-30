@@ -36,8 +36,7 @@ const withCommand = (keys: string) => `{ControlOrMeta>}${keys}{/ControlOrMeta}`;
 const editor = () => paneOnScreen()?.editor() ?? panic("no card is being written in");
 const write = async (id: string, typed: string) => {
   const { x, y } = middleOf(id);
-  await mouse.click(x, y);
-  await mouse.click(x, y);
+  await mouse.doubleClick(x, y);
   await settled();
   await press(`${withCommand("{End}")}${typed}`);
   await editor().settled();

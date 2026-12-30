@@ -443,7 +443,6 @@ test("zoomed out to blocks, a double click on one opens its note", async () => {
   const { router } = await openCanvas();
   expect(canvasSnapshot().detail).toBe("blocks");
   const { x, y } = middleOf("walk-elsewhere");
-  await mouse.click(x, y);
-  await mouse.click(x, y);
+  await mouse.doubleClick(x, y);
   await expect.poll(() => addressOf(router)).toBe("/n/散步.md");
 });

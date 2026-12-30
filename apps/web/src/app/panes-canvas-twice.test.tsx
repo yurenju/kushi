@@ -190,8 +190,7 @@ describe("one canvas in two panes", () => {
   test("what is typed in a card is in the other, where the card goes on being written in", async () => {
     await openTwice();
     const { x, y } = inPane(at(1), () => middleOf("甲"));
-    await mouse.click(x, y);
-    await mouse.click(x, y);
+    await mouse.doubleClick(x, y);
     await expect.poll(() => seenIn(1).writing?.card).toBe("甲");
     await userEvent.keyboard("{ControlOrMeta>}{End}{/ControlOrMeta}改");
     const textOf = () => at(0).querySelector('[data-card="甲"]')?.textContent;
@@ -214,14 +213,15 @@ describe("one canvas in two panes", () => {
     await mouse.wheel(x, y, 0, 400);
     const body = at(1).querySelector('[data-card="甲"] > .canvas-card-body') ?? panic("no body");
     await expect.poll(() => body.scrollTop).toBeGreaterThan(300);
+    // Or the click that selected it, just before, would make the double click three.
+    await pressIn(1, "乙");
     await settled();
     const line = Array.from(body.querySelectorAll(".kushi-line")).findIndex((each) => {
       const { top, bottom } = each.getBoundingClientRect();
       return top <= y && y < bottom;
     });
     expect(line).toBeGreaterThan(5);
-    await mouse.click(x, y);
-    await mouse.click(x, y);
+    await mouse.doubleClick(x, y);
     await expect.poll(() => seenIn(1).writing?.card).toBe("甲");
     await expect.poll(() => seenIn(1).writing?.editor.selection?.focus.line).toBe(line);
   });
@@ -329,8 +329,7 @@ test("a note renamed while a card is written in: the editor goes on, and both li
   await renameRow("茶", "紅茶.md");
   await expect.poll(() => asked.mock.calls).toHaveLength(1);
   const { x, y } = inPane(at(1), () => middleOf("甲"));
-  await mouse.click(x, y);
-  await mouse.click(x, y);
+  await mouse.doubleClick(x, y);
   await expect.poll(() => seenIn(1).writing?.card).toBe("甲");
   await userEvent.keyboard("{ControlOrMeta>}{End}{/ControlOrMeta}新");
   const editor = document.activeElement;
@@ -353,8 +352,7 @@ describe.runIf(inChromium)("with a word being composed in a card of one", () => 
   const openComposing = async () => {
     const app = await openTwice();
     const { x, y } = inPane(at(1), () => middleOf("甲"));
-    await mouse.click(x, y);
-    await mouse.click(x, y);
+    await mouse.doubleClick(x, y);
     await expect.poll(() => seenIn(1).writing?.card).toBe("甲");
     await userEvent.keyboard("{ControlOrMeta>}{End}{/ControlOrMeta}");
     await compose("注ㄧㄣ");

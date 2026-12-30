@@ -325,8 +325,7 @@ describe("not written", () => {
   test("over the limit, the canvas is measured once a card is written, not for each key", async () => {
     const { clock, file } = await openOver();
     const { x, y } = middleOf("甲");
-    await mouse.click(x, y);
-    await mouse.click(x, y);
+    await mouse.doubleClick(x, y);
     await expect.poll(() => canvasSnapshot().writing).toBeDefined();
     await userEvent.keyboard("更長了{Backspace}{Backspace}{Backspace}{Backspace}");
     // Small enough again, which is not known yet.

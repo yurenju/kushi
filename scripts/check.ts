@@ -6,7 +6,9 @@
 // The timing gates are not part of it; `pnpm test:perf` runs them.
 // `pnpm check:fast` (`--fast`) skips the browser tests, and the server's tests
 // unless the branch changes something they load (scripts/server-tests.ts);
-// agents run it when they finish a change. CI runs the full `pnpm check`.
+// agents run it when they finish a change. CI runs the full `pnpm check`, in
+// parts on several machines at once: `--no-browser` is everything but the
+// browser tests, `--browser-shard 2/3` the second third of those.
 // `pnpm check:static` (`--static`) runs no tests at all.
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -22,6 +24,8 @@ export type Step = {
   readonly name: string;
   readonly command: readonly string[];
   readonly cwd?: string;
+  /** Prints the step's output as it comes, for a CI log that shows every test file and its time. */
+  readonly live?: true;
 };
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -46,13 +50,16 @@ const FORMAT_HINT = "Run `pnpm format` to fix it, then run this check again.";
 
 /**
  * How long one step may run before it counts as stuck. The slowest step is the
- * tests: late in 2026-12 the whole check took 6.5 to over 10 minutes in CI,
- * up from under 4 a week earlier, as the browser tests grew. Twenty minutes
- * leaves room for a slow runner, and still ends before the CI job's own 25
- * (.github/workflows/check.yml), so the report gets printed there too.
+ * tests, which CI splits over several machines to keep each at a few minutes.
+ * Ten minutes leaves room for a slow runner, and still ends before the CI
+ * job's own 15 (.github/workflows/check.yml), so the report gets printed there
+ * too.
  * KUSHI_CHECK_LIMIT_MINUTES overrides it on a very slow machine.
  */
-const LIMIT_MINUTES = 20;
+const LIMIT_MINUTES = 10;
+
+/** Tests that take longer than this in CI get a warning, before they reach the limit. */
+const SLOW_MINUTES = 7;
 
 const MAX_LIMIT_MINUTES = 24 * 60;
 
@@ -112,8 +119,8 @@ export const STEPS: readonly Step[] = [
 /** The steps of `pnpm check:static`: everything but the tests, about ten seconds in all. */
 export const STATIC_STEPS: readonly Step[] = STEPS.filter((step) => step.name !== "test");
 
-/** The steps of `pnpm check:fast`, with the server's tests or without. */
-export const fastSteps = ({ serverTests }: { readonly serverTests: boolean }): readonly Step[] =>
+/** `STEPS`, with only these Vitest projects in its test step. */
+const stepsWithTests = (projects: readonly string[]): readonly Step[] =>
   STEPS.map((step) =>
     step.name === "test"
       ? {
@@ -121,9 +128,7 @@ export const fastSteps = ({ serverTests }: { readonly serverTests: boolean }): r
           command: [
             "vitest",
             "run",
-            "--project",
-            "node",
-            ...(serverTests ? ["--project", "server"] : []),
+            ...projects.flatMap((project) => ["--project", project]),
             "--reporter",
             "agent",
             ...FAILED_TESTS_REPORTER,
@@ -132,10 +137,41 @@ export const fastSteps = ({ serverTests }: { readonly serverTests: boolean }): r
       : step,
   );
 
+/** The steps of `pnpm check:fast`, with the server's tests or without. */
+export const fastSteps = ({ serverTests }: { readonly serverTests: boolean }): readonly Step[] =>
+  stepsWithTests(serverTests ? ["node", "server"] : ["node"]);
+
+/**
+ * One part of the browser tests (`2/3`), for one CI machine. Vitest splits the
+ * files by a hash of their path. The reporters are for the CI log: every file
+ * with its time, and failures marked on the PR.
+ */
+const browserShardSteps = (shard: string): readonly Step[] => [
+  {
+    name: "test",
+    command: [
+      "vitest",
+      "run",
+      "--project",
+      "browser",
+      "--shard",
+      shard,
+      "--reporter",
+      "default",
+      "--reporter",
+      "github-actions",
+      ...FAILED_TESTS_REPORTER,
+    ],
+    live: true,
+  },
+];
+
 export type StepResult = {
   readonly step: Step;
   readonly ok: boolean;
   readonly output: string;
+  /** How long the step took. */
+  readonly minutes?: number;
   /** Set when the step ran into the limit: the limit, and the test files running then. */
   readonly stopped?: { readonly limitMinutes: number; readonly running: readonly string[] };
   /** Set when the step did not run, because one before it failed. */
@@ -159,13 +195,17 @@ const run = async (step: Step, limitMinutes: number): Promise<StepResult> => {
   await rm(RUNNING_FILE, { force: true });
   const [bin = "", ...args] = step.command;
   const plan = spawnPlan(process.platform, "pnpm", ["exec", bin, ...args]);
+  const start = performance.now();
   const { code, output, timedOut } = await limitedRun(plan, {
     limitMs: limitMinutes * 60_000,
     cwd: join(ROOT, step.cwd ?? ""),
     env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" },
+    ...(step.live ? { onOutput: (text: string) => process.stdout.write(text) } : {}),
   });
-  if (!timedOut) return { step, ok: code === 0, output };
-  return { step, ok: false, output, stopped: { limitMinutes, running: await runningTestFiles() } };
+  const minutes = (performance.now() - start) / 60_000;
+  if (!timedOut) return { step, ok: code === 0, output, minutes };
+  const stopped = { limitMinutes, running: await runningTestFiles() };
+  return { step, ok: false, output, minutes, stopped };
 };
 
 /**
@@ -197,6 +237,7 @@ const truncate = (text: string): string => {
 /** What a failed step has to say: its output or, when it was stopped, where it was stuck. */
 const details = ({ step, output, stopped }: StepResult): string => {
   if (stopped === undefined) {
+    if (step.live) return "Its output is above.";
     return step.name === "format" ? `${truncate(output)}\n${FORMAT_HINT}` : truncate(output);
   }
   const { limitMinutes, running } = stopped;
@@ -232,14 +273,46 @@ export const report = (results: readonly StepResult[], name = "pnpm check", ci =
   return [...sections, ...hints, `${name} failed: ${names}`].join("\n\n");
 };
 
+/**
+ * In CI, a line GitHub shows as a warning on the run's page when the tests took
+ * long: a sign to split them further before they reach the limit. It fails nothing.
+ */
+export const slowTestsWarning = (
+  results: readonly StepResult[],
+  ci: boolean,
+): string | undefined => {
+  const minutes = results.find(({ step }) => step.name === "test")?.minutes ?? 0;
+  if (!ci || minutes <= SLOW_MINUTES) return undefined;
+  return (
+    `::warning title=Slow tests::The tests took ${minutes.toFixed(1)} minutes on this machine, over ${SLOW_MINUTES}. ` +
+    `At ${LIMIT_MINUTES} they are stopped: see docs/agents/testing.md (CI 怎麼分機器).`
+  );
+};
+
 type Check = { readonly name: string; readonly steps: readonly Step[]; readonly note?: string };
 
-/** Which check the command line asks for. */
-const requested = (argv: readonly string[]): Check => {
-  if (argv.includes("--static")) return { name: "pnpm check:static", steps: STATIC_STEPS };
-  if (!argv.includes("--fast")) return { name: "pnpm check", steps: STEPS };
+/** Which check the command line asks for, or why it makes no sense. */
+export const checkFor = (
+  argv: readonly string[],
+): ({ readonly ok: true } & Check) | { readonly ok: false; readonly reason: string } => {
+  if (argv.includes("--static")) {
+    return { ok: true, name: "pnpm check:static", steps: STATIC_STEPS };
+  }
+  if (argv.includes("--no-browser")) {
+    const steps = stepsWithTests(["node", "server"]);
+    return { ok: true, name: "pnpm check --no-browser", steps };
+  }
+  const shardFlag = argv.indexOf("--browser-shard");
+  if (shardFlag !== -1) {
+    const shard = argv[shardFlag + 1] ?? "";
+    return /^\d+\/\d+$/.test(shard)
+      ? { ok: true, name: `pnpm check --browser-shard ${shard}`, steps: browserShardSteps(shard) }
+      : { ok: false, reason: `--browser-shard is "${shard}"; use one like 2/3.` };
+  }
+  if (!argv.includes("--fast")) return { ok: true, name: "pnpm check", steps: STEPS };
   const serverTests = needsServerTests(changedSinceMain(ROOT));
   return {
+    ok: true,
     name: "pnpm check:fast",
     steps: fastSteps({ serverTests }),
     ...(serverTests
@@ -255,12 +328,20 @@ const main = async (): Promise<void> => {
     process.exitCode = 1;
     return;
   }
+  const check = checkFor(process.argv.slice(2));
+  if (!check.ok) {
+    process.stderr.write(`${check.reason}\n`);
+    process.exitCode = 1;
+    return;
+  }
+  const { name, steps, note } = check;
   const ci = runsInCi(process.env["CI"]);
-  const { name, steps, note } = requested(process.argv);
   const results = await runSteps(steps, (step) => run(step, limit.minutes), ci);
   const ok = results.every((result) => result.ok);
   (ok ? process.stdout : process.stderr).write(`${report(results, name, ci)}\n`);
   if (note !== undefined) process.stdout.write(`${note}\n`);
+  const warning = slowTestsWarning(results, ci);
+  if (warning !== undefined) process.stdout.write(`${warning}\n`);
   process.exitCode = ok ? 0 : 1;
 };
 

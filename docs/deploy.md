@@ -90,9 +90,9 @@ client 的類型決定誰能登入，Kushi 這邊的步驟都一樣：
 
 ## kushi repo 自己的部署
 
-- **正式版**：`kushi.yurenju.me`。`main` 上的 check 通過後，`check.yml` 的 `deploy` job 執行 `wrangler deploy`。
+- **正式版**：`kushi.yurenju.me`。`main` 上 `check.yml` 的 `check` 和 `chromium` job（共 4 台機器）全部通過後，`deploy` job 執行 `wrangler deploy`。不等 `firefox` job。
 - **網域**：正式版的 `kushi.yurenju.me` 和只給預覽用的 `kushi-preview.yurenju.me` 都是 Custom Domain，寫在 `wrangler.jsonc` 的 `routes`。`wrangler deploy` 每次都送出整份網域清單，沒寫在 `routes` 的 Custom Domain 會從 Worker 上拿掉，所以在 dashboard 加網域之後也要寫進 `routes`。`workers_dev` 與 `preview_urls` 都關掉：passkey 綁定網域，正式版與每個預覽各只有一個網址。自架的部署精靈會丟掉這些 `routes`，換成自架者自己的網域。
-- **PR 預覽版**（2026-12 起暫停，見下面「PR 預覽：Worker Previews」）：PR 上的 check 通過後，`preview` job 等擁有者在 GitHub 上核准，再部署一份預覽，並在 PR 上留一則留言，之後每次部署都更新這則留言。從 fork 發的 PR 拿不到 secrets，會跳過這個 job。
+- **PR 預覽版**（2026-12 起暫停，見下面「PR 預覽：Worker Previews」）：PR 上的 `check` 和 `chromium` job 全部通過後，`preview` job 等擁有者在 GitHub 上核准，再部署一份預覽，並在 PR 上留一則留言，之後每次部署都更新這則留言。從 fork 發的 PR 拿不到 secrets，會跳過這個 job。
 - 兩個 job 部署前都會跑 `node scripts/verify-dist.ts`，確認 build 產物裡有 manifest、service worker 和 `version.json`，而且 JavaScript 裡沒有只給 dev 用的程式（`kushiDevEditor` 與編輯器的 snapshot 模組），也確認 CSP 允許 `index.html` 裡的 inline script。
 - 畫面上的 commit 短 hash 表示部署的是哪一版。PR 預覽版顯示的是 PR head 的 hash。
 

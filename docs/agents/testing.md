@@ -46,7 +46,7 @@ KUSHI_EXPECT_RED=1 pnpm exec vitest run --project browser <測試檔> -t "<測�
 
 ### Chromium 與 Firefox
 
-`pnpm check` 只在 Chromium 上跑瀏覽器測試。CI 另有一個 `firefox` job，在 Firefox 上再跑一次（測試檔分成 3 片，同時在 3 台 runner 上跑），因為除了本機模式，編輯器和 PWA 外殼在 Firefox 上也要能用。兩個瀏覽器一起跑會讓 `pnpm check` 慢上好幾倍，所以本機的 `pnpm check` 不跑 Firefox，只在 push 之前把自己新增或改過的瀏覽器測試檔拿到 Firefox 上跑一次。瀏覽器由環境變數 `KUSHI_TEST_BROWSER` 決定（`chromium` 或 `firefox`，預設 `chromium`），設定在 `vitest.config.ts`。
+`pnpm check` 只在 Chromium 上跑瀏覽器測試。CI 另有一個 `firefox` job，在 Firefox 上再跑一次（分給 6 台機器，見下面的「CI 怎麼分機器」），因為除了本機模式，編輯器和 PWA 外殼在 Firefox 上也要能用。兩個瀏覽器一起跑會讓 `pnpm check` 慢上好幾倍，所以本機的 `pnpm check` 不跑 Firefox，只在 push 之前把自己新增或改過的瀏覽器測試檔拿到 Firefox 上跑一次。瀏覽器由環境變數 `KUSHI_TEST_BROWSER` 決定（`chromium` 或 `firefox`，預設 `chromium`），設定在 `vitest.config.ts`。
 
 先裝一次 Firefox，再設環境變數，指定要跑的測試檔（不指定就是整套，本機要好幾分鐘）：
 
@@ -159,16 +159,31 @@ KUSHI_TRACE=1 pnpm test:perf apps/web/src/editor/view/editor.perf.test.ts -t "ty
 3. 在 **Main** 軌道把那段時間拉大，看 `Event: beforeinput` 等事件底下的呼叫堆疊；Bottom-Up 分頁依函式加總，最容易看出是哪個函式或是 Recalculate Style、Layout 吃掉時間。
 4. 跟一個沒有退步的版本（例如 `main`）各錄一份比較，差在哪裡通常一眼就看得出來。
 
+## CI 怎麼分機器
+
+`.github/workflows/check.yml` 把檢查分給 10 台機器同時跑，目標是從 push 到全部跑完 5 分鐘左右：
+
+| Job        | 台數 | 指令                                                                        | 部署要等它 |
+| ---------- | ---- | --------------------------------------------------------------------------- | ---------- |
+| `check`    | 1    | `pnpm check --no-browser`：瀏覽器測試以外的全部步驟，包括 Node 和伺服器測試 | 要         |
+| `chromium` | 3    | `pnpm check --browser-shard <第幾片>/3`：Chromium 的瀏覽器測試              | 要         |
+| `firefox`  | 6    | 同上，分成 6 片，在 Firefox 上跑                                            | 不用       |
+
+- `check` 和 `chromium` 加起來就是本機的 `pnpm check`。這兩個參數是給 CI 用的，本機照常跑 `pnpm check:fast` 和受影響的測試。
+- Vitest 依檔案路徑的雜湊分片，不看時間，所以各台不會一樣久。每個測試檔花的時間寫在那一台的 log 裡。
+- 一台跑測試超過 7 分鐘時，CI 結果頁會出現「Slow tests」提醒，不算失敗；到 10 分鐘就會被停掉而失敗。看到提醒時，先考慮照時間分片，再考慮加機器（改 `check.yml` 的 `matrix.shard`，總片數會跟著變）。
+- GitHub 免費方案同時最多跑 20 台，所以第三個 PR 同時跑 CI 時會排隊。
+
 ## 測試偶爾失敗
 
 這一節講的是偶爾失敗的測試（flaky test）：在 CI 上偶爾紅、重跑又綠，本機還重現不出來。CI 會自動重試並把每一次不穩記到 issue 上（見下面的「CI 自動重試與記錄」）；要修的時候，這種測試很容易花很久都重現不出來，所以先給自己 15 分鐘，時間到了就換個做法，讓下一次失敗留下證據。診斷做了兩輪還沒找到原因，就改用別的方式測同一個行為（見「兩輪診斷的上限」）。
 
-`pnpm check` 的某一步超時（每一步上限 20 分鐘，可以用環境變數 `KUSHI_CHECK_LIMIT_MINUTES` 調整）代表它卡住了，不是測試紅了：去看報告印出的、停掉時正在跑的測試檔。
+`pnpm check` 的某一步超時（每一步上限 10 分鐘，CI 的每一台也一樣，可以用環境變數 `KUSHI_CHECK_LIMIT_MINUTES` 調整）代表它卡住了，不是測試紅了：去看報告印出的、停掉時正在跑的測試檔。
 
 ### CI 自動重試與記錄
 
 - **只在 CI 重試一次。** 測試在 CI 失敗時，Vitest 會再跑它一次（`scripts/test-projects.ts`，看 `CI` 環境變數）。重試後通過，就判定為不穩，job 不紅；重試後還是失敗，就當成真的壞了，job 照樣紅。本機的 `pnpm check` 不重試，改壞的東西在本機一定看得到。效能關卡（`perf` project）不重試。
-- **每一次不穩都留下紀錄。** check job 和 Firefox job 跑完測試後，「Record flaky tests」步驟（`scripts/flaky/record.ts`）把不穩的測試列在 job summary，並用測試全名找標了 `flaky` 的 issue：
+- **每一次不穩都留下紀錄。** `check.yml` 裡跑測試的每一台機器跑完後，「Record flaky tests」步驟（`scripts/flaky/record.ts`）把不穩的測試列在 job summary，並用測試全名找標了 `flaky` 的 issue：
   - 有 open 的 issue：在 issue 留言。
   - issue 已經關掉：重新打開再留言，不另開新的。
   - 沒有 issue：開一個「測試：…」issue，標上 `needs-triage` 和 `flaky`，第一筆紀錄寫在留言裡。

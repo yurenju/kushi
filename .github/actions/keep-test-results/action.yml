@@ -1,0 +1,40 @@
+name: Keep what the tests left behind
+description: Uploads the screenshots of failed browser tests and records flaky tests.
+
+# Use it with `if: always()`, in a job that has the `issues: write` permission.
+
+inputs:
+  machine:
+    description: Names this machine's screenshots; unique within a run, as artifact names must be.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # A browser test that failed left a screenshot of the page; keep it, so a
+    # test that fails only sometimes can be diagnosed from the run that caught
+    # it (docs/agents/testing.md, 測試偶爾失敗). Also when the job passed: a
+    # test that passed only on its retry left one too.
+    - name: Upload failure screenshots
+      id: screenshots
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: failure-screenshots-${{ inputs.machine }}
+        path: .vitest/attachments/failure-screenshots/
+        if-no-files-found: ignore
+        retention-days: 30
+    # In CI a failed test runs once more (scripts/test-projects.ts); one that
+    # passed only then is flaky. List those in the job summary and record
+    # each on its `flaky` issue, opening or reopening it as needed
+    # (docs/agents/testing.md, 測試偶爾失敗). Whatever goes wrong here only
+    # warns: it must never turn the job red.
+    - name: Record flaky tests
+      if: always()
+      continue-on-error: true
+      shell: bash
+      run: node scripts/flaky/record.ts
+      env:
+        GH_TOKEN: ${{ github.token }}
+        KUSHI_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        KUSHI_SCREENSHOTS_URL: ${{ steps.screenshots.outputs.artifact-url }}

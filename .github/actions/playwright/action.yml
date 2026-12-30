@@ -1,0 +1,30 @@
+name: Install a browser for the browser tests
+description: The pinned Playwright's Chromium headless shell or Firefox, cached, and a CJK font.
+
+inputs:
+  browser:
+    description: chromium or firefox
+    required: true
+
+# The runner image ships both browsers, so their shared libraries are there.
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/cjk-font
+    # Tests run headless, for which Chromium has a smaller download of its own.
+    - name: Read Playwright version
+      id: playwright
+      shell: bash
+      run: |
+        echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+        echo "build=${{ inputs.browser == 'chromium' && 'chromium-shell' || inputs.browser }}" >> "$GITHUB_OUTPUT"
+    - name: Cache Playwright browsers
+      id: playwright-cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-${{ steps.playwright.outputs.build }}
+    - name: Install the browser
+      if: steps.playwright-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: pnpm exec playwright install --only-shell ${{ inputs.browser }}

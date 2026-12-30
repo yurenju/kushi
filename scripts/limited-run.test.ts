@@ -23,6 +23,16 @@ test("gives back the output and exit code of a command that ends in time", async
   expect(run).toEqual({ code: 3, output: "out\n", timedOut: false });
 });
 
+test("passes the output on as it comes when asked to", async () => {
+  const seen: string[] = [];
+  await limitedRun(node("console.log('out'); console.error('err')"), {
+    limitMs: 60_000,
+    onOutput: (text) => seen.push(text),
+  });
+  expect(seen.join("")).toContain("out\n");
+  expect(seen.join("")).toContain("err\n");
+});
+
 test(
   "stops a command that never ends, with the process it started",
   { timeout: 15_000 },

@@ -17,12 +17,16 @@ concurrency:
   # keeps only the newest waiting run, which is the one worth deploying.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# `pnpm check` runs on four machines at once: `check` does everything but the
+# browser tests, and `chromium` splits those over three. Vitest splits the test
+# files by a hash of their path, not by how long they take. Which machine does
+# what, and when to add one: docs/agents/testing.md (CI 怎麼分機器).
 jobs:
   check:
     runs-on: ubuntu-latest
-    # Longer than one step of `pnpm check` may take (LIMIT_MINUTES in
+    # Longer than one step of the check may take (LIMIT_MINUTES in
     # scripts/check.ts), so that a stuck step still gets reported.
-    timeout-minutes: 25
+    timeout-minutes: 15
     # Recording flaky tests comments on, opens and reopens issues.
     permissions:
       contents: read
@@ -30,48 +34,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
-      - uses: ./.github/actions/cjk-font
-      - name: Read Playwright version
-        id: playwright
-        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
-      - name: Cache Playwright browsers
-        id: playwright-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-shell
-      # Tests run headless, which uses only the headless shell.
-      - name: Install Chromium headless shell
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: pnpm exec playwright install --only-shell chromium
-      - run: pnpm check
-      # A browser test that failed left a screenshot of the page; keep it, so a
-      # test that fails only sometimes can be diagnosed from the run that caught
-      # it (docs/agents/testing.md, 測試偶爾失敗). Also when the job passed: a
-      # test that passed only on its retry left one too.
-      - name: Upload failure screenshots
-        id: screenshots
+      - run: pnpm check --no-browser
+      - uses: ./.github/actions/keep-test-results
         if: always()
-        uses: actions/upload-artifact@v4
         with:
-          name: failure-screenshots-chromium
-          path: .vitest/attachments/failure-screenshots/
-          if-no-files-found: ignore
-          retention-days: 30
-      # In CI a failed test runs once more (scripts/test-projects.ts); one that
-      # passed only then is flaky. List those in the job summary and record
-      # each on its `flaky` issue, opening or reopening it as needed
-      # (docs/agents/testing.md, 測試偶爾失敗). Whatever goes wrong here only
-      # warns: it must never turn the job red.
-      - name: Record flaky tests
-        if: always()
-        continue-on-error: true
-        run: node scripts/flaky/record.ts
-        env:
-          GH_TOKEN: ${{ github.token }}
-          KUSHI_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          KUSHI_SCREENSHOTS_URL: ${{ steps.screenshots.outputs.artifact-url }}
-      # pnpm check regenerates apps/web/src/app/routeTree.gen.ts; it must match what was committed.
+          machine: node
+      # The check regenerates apps/web/src/app/routeTree.gen.ts; it must match what was committed.
       - name: Check the route tree is committed
         run: |
           if [ -n "$(git status --porcelain -- apps/web/src/app/routeTree.gen.ts)" ]; then
@@ -80,16 +48,7 @@ jobs:
             exit 1
           fi
 
-  # The browser tests again, in Firefox: everything but local mode should work
-  # there. Its own job, so `pnpm check` stays at one browser's speed. Tests
-  # that need Chromium skip themselves (see docs/agents/testing.md). Deploy
-  # and preview do not wait for it: M1 supports only Chromium, so a Firefox
-  # failure shows on the PR without holding back a preview or a deploy.
-  # Firefox runs one test file at a time (scripts/test-projects.ts), so the
-  # files are split over three runners. Vitest splits them by a hash of their
-  # path, not by how long they take: with four, the two slowest files land
-  # together and nothing gets faster (2026-12).
-  firefox:
+  chromium:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -97,62 +56,50 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
-    # Recording flaky tests comments on, opens and reopens issues.
     permissions:
       contents: read
       issues: write
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
-      - uses: ./.github/actions/cjk-font
-      - name: Read Playwright version
-        id: playwright
-        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
-      - name: Cache Playwright browsers
-        id: playwright-cache
-        uses: actions/cache@v4
+      - uses: ./.github/actions/playwright
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-firefox
-      # The runner image ships Firefox, so its shared libraries are there too.
-      - name: Install Firefox
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: pnpm exec playwright install firefox
-      # The default reporters (GitHub Actions adds its own), plus the one that
-      # writes the tests that needed a retry for the next steps.
-      - name: Browser tests in Firefox
-        run: >-
-          pnpm exec vitest run --project browser --shard ${{ matrix.shard }}/${{ strategy.job-total }}
-          --reporter default --reporter github-actions --reporter ./scripts/flaky/reporter.ts
+          browser: chromium
+      - run: pnpm check --browser-shard ${{ matrix.shard }}/${{ strategy.job-total }}
+      - uses: ./.github/actions/keep-test-results
+        if: always()
+        with:
+          machine: chromium-${{ matrix.shard }}
+
+  # The browser tests again, in Firefox: everything but local mode should work
+  # there. Tests that need Chromium skip themselves (see
+  # docs/agents/testing.md). Deploy and preview do not wait for it: M1 supports
+  # only Chromium, so a Firefox failure shows on the PR without holding back a
+  # preview or a deploy. Firefox runs one test file at a time
+  # (scripts/test-projects.ts), so it needs more machines than Chromium.
+  firefox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/playwright
+        with:
+          browser: firefox
+      - run: pnpm check --browser-shard ${{ matrix.shard }}/${{ strategy.job-total }}
         env:
           KUSHI_TEST_BROWSER: firefox
-      # A browser test that failed left a screenshot of the page; keep it, so a
-      # test that fails only sometimes can be diagnosed from the run that caught
-      # it (docs/agents/testing.md, 測試偶爾失敗). Also when the job passed: a
-      # test that passed only on its retry left one too.
-      - name: Upload failure screenshots
-        id: screenshots
+      - uses: ./.github/actions/keep-test-results
         if: always()
-        uses: actions/upload-artifact@v4
         with:
-          # Artifact names are unique within a run.
-          name: failure-screenshots-firefox-${{ matrix.shard }}
-          path: .vitest/attachments/failure-screenshots/
-          if-no-files-found: ignore
-          retention-days: 30
-      # In CI a failed test runs once more (scripts/test-projects.ts); one that
-      # passed only then is flaky. List those in the job summary and record
-      # each on its `flaky` issue, opening or reopening it as needed
-      # (docs/agents/testing.md, 測試偶爾失敗). Whatever goes wrong here only
-      # warns: it must never turn the job red.
-      - name: Record flaky tests
-        if: always()
-        continue-on-error: true
-        run: node scripts/flaky/record.ts
-        env:
-          GH_TOKEN: ${{ github.token }}
-          KUSHI_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          KUSHI_SCREENSHOTS_URL: ${{ steps.screenshots.outputs.artifact-url }}
+          machine: firefox-${{ matrix.shard }}
 
   # Production: kushi.yurenju.me. See docs/deploy.md. Only in
   # this repo: a fork that self-hosts deploys with self-host-upgrade.yml.
@@ -161,7 +108,7 @@ jobs:
   # `preview` hands it out once the owner approves the run. A branch that
   # edits this file gets no further.
   deploy:
-    needs: check
+    needs: [check, chromium]
     environment: production
     if: github.repository == 'yurenju/kushi' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -191,7 +138,7 @@ jobs:
   # Previews come back on a Worker of their own, whose token cannot touch
   # production; then drop `false &&` below.
   preview:
-    needs: check
+    needs: [check, chromium]
     environment: preview
     if: false && github.repository == 'yurenju/kushi' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest

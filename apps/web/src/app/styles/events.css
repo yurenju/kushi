@@ -1,0 +1,189 @@
+/* The events (行程) of Google Calendar among the tasks of a day, a week and a
+   month (EventRow, docs/design-system.md). --event-color is the calendar's. */
+.event-list {
+  display: grid;
+  /* As wide as the longest time written: "19:00", "10:30 PM". */
+  /* allow-px: a time in Chinese, for the titles of one day to be in line with another's. */
+  grid-template-columns: minmax(42px, max-content) minmax(0, 1fr);
+  column-gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.event-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: start;
+  /* allow-px: as tall as a task's row. */
+  padding-block: 6px;
+  border-radius: var(--radius-item);
+  /* allow-px: the size of a task's title. */
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--ink);
+
+  :where(:root[data-touch]) & {
+    /* allow-px: as a task's row there. */
+    padding-block: 10px;
+  }
+}
+
+.event-time {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.event-title {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A dot in the calendar's colour, toward the ink: a pale one is seen on the paper. */
+.daily-tasks .event-row::before,
+.month-day-dot[data-calendar] {
+  background: color-mix(in srgb, var(--event-color) 60%, var(--ink));
+}
+
+/* Over the tasks of a day: a group of its own. */
+.event-group {
+  margin-block-end: var(--space-4);
+  font: var(--ui-body);
+
+  & .event-list {
+    /* allow-px: the dot, in the middle of the 28px a task's box has. */
+    grid-template-columns: 24px minmax(42px, max-content) minmax(0, 1fr);
+  }
+
+  & .event-row::before {
+    content: "";
+    /* allow-px: a dot in the middle of the first line. */
+    inline-size: 8px;
+    block-size: 8px;
+    margin-block-start: 8px;
+    margin-inline-start: 10px;
+    border-radius: var(--radius-full);
+  }
+}
+
+/* On a ground in the calendar's colour, faint enough for the text on it in either theme. */
+:is(.week-day, .month-day-tasks) .event-row {
+  background: color-mix(in srgb, var(--event-color) 17%, var(--paper));
+
+  & > .event-time {
+    color: var(--ink-quote);
+  }
+}
+
+.week-day .event-row {
+  /* allow-px: between two, as in the design. */
+  margin-block-end: 4px;
+  /* allow-px: the text in line with the boxes of the tasks. */
+  padding-inline: 10px var(--space-2);
+}
+
+/* Seven columns: the time over the title. */
+@container pane (width >= 840px) {
+  .week-day .event-list {
+    display: block;
+  }
+
+  .week-day .event-row {
+    display: flex;
+    flex-direction: column;
+    /* allow-px: as a task's row there. */
+    padding: 4px 6px;
+    font-size: 13px;
+    line-height: 18px;
+
+    & > .event-time {
+      font-size: 12px;
+    }
+
+    & > :is(.event-all-day, .event-time:empty) {
+      display: none;
+    }
+  }
+}
+
+/* On a day of the month, a line each. */
+.month-day-tasks > .event-row {
+  display: flex;
+  gap: var(--space-1);
+  /* allow-px: a line apart from the next, its ground does not reach. */
+  padding: 0 5px;
+  border: solid transparent;
+  border-width: 1px 0;
+  border-radius: var(--radius-sm);
+  background-clip: padding-box;
+  /* allow-px: smaller than anywhere else, for more of them to fit. */
+  font-size: 12px;
+  line-height: calc(var(--month-line) - 2px);
+
+  & > .event-time {
+    flex: none;
+  }
+
+  & > :is(.event-all-day, .event-time:empty) {
+    display: none;
+  }
+
+  & > .event-title {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+/* Google no longer accepts what was linked (EventsEnded). */
+.events-ended {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin-block-end: var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-item);
+  background: var(--warn-soft);
+  font: var(--ui-body);
+  color: var(--ink);
+
+  & > span {
+    /* allow-px: narrower, and the link goes under it. */
+    flex: 1 1 220px;
+  }
+
+  & > a {
+    border-radius: var(--radius-sm);
+    font-weight: 600;
+    color: inherit;
+    text-underline-offset: 3px;
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    :where(:root[data-touch]) & {
+      display: flex;
+      align-items: center;
+      min-block-size: var(--touch-target);
+    }
+  }
+}
+
+@media screen and (width < 720px) {
+  .event-row {
+    font-size: 16px;
+  }
+
+  .week-day .event-row {
+    margin-inline: var(--page-margin);
+  }
+
+  :is(.week-page, .month-page) > .events-ended {
+    margin-inline: var(--page-margin);
+  }
+}

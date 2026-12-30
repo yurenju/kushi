@@ -27,12 +27,15 @@ import {
   createSyncLog,
 } from "@kushi/core/sync/index.ts";
 import type { DiagnosticId } from "@kushi/core/sync/diagnostics/index.ts";
+import { eventsPath, parseEventsBody } from "@kushi/core/sync/events-http.ts";
+import type { DayRange } from "@kushi/core/sync/kept-events.ts";
 import {
   attachmentDatabaseOf,
   clearAttachments,
   indexedDbAttachmentCache,
 } from "./attachment-cache.ts";
 import { type Diagnostics, noDiagnostics } from "./diagnostics.ts";
+import { createEventsSource, eventsDatabaseOf } from "./events-source.ts";
 import { kushiServerAdapter } from "./kushi-server-vault.ts";
 import { cacheKeyOf, indexedDbCache, type LocalCache, serverCaches } from "./local-cache.ts";
 import { offlineAccessSetting, readOfflineAccess, writeOfflineAccess } from "./offline-access.ts";
@@ -109,7 +112,7 @@ export type KushiServerOptions = {
   readonly exclusively?: <T>(refresh: () => Promise<T>) => Promise<T>;
   /**
    * The IndexedDB database of the local cache (本機快取), which also names
-   * that of the attachments; tests give each device its own.
+   * those of the attachments and the events; tests give each device its own.
    */
   readonly cache?: string;
   /**
@@ -402,6 +405,16 @@ const serverAt = (server: string, fetch: Fetch) => {
           return vaults.every((vault) => vault !== undefined) ? vaults : undefined;
         },
       ),
+    /** The events (行程) on these days. */
+    events: (token: string, { first, last }: DayRange) =>
+      answer(
+        `${server}${eventsPath(first, last)}`,
+        {
+          method: "GET",
+          headers: { Authorization: `Bearer ${token}`, [API_VERSION_HEADER]: String(API_VERSION) },
+        },
+        parseEventsBody,
+      ),
     /** Creates a vault named `name`. */
     createVault: (token: string, name: string) =>
       answer(
@@ -534,6 +547,19 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       keeps: () => loadConnection()?.server === server,
     });
 
+  /** The events (行程) of the account signed in to, for each of its vaults. */
+  const calendarEvents = createEventsSource({
+    database: eventsDatabaseOf(cacheDatabase),
+    ask: async (days) => {
+      const connection = loadConnection();
+      return connection === undefined
+        ? err(new Refused(401))
+        : serverAt(connection.server, serverFetch).events(await accessToken(), days);
+    },
+    now,
+    keeps: () => loadConnection() !== undefined,
+  });
+
   /** Whether the vault opened last in this tab is a folder on this computer, which signing out leaves alone. */
   let onLocalFolder = false;
 
@@ -560,6 +586,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
         },
       }),
     fromServer: (server, vault) => vaultOn(server, vault),
+    calendarEvents,
     ...(options.syncDelay === undefined ? {} : { syncDelay: options.syncDelay }),
     ...(options.lookEvery === undefined ? {} : { lookEvery: options.lookEvery }),
   });
@@ -571,6 +598,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       copyMark: options.copyMark,
       cache: cacheOf(server, vault),
       attachments: attachmentsOf(server),
+      calendarEvents,
       server,
       vaultId: vault.id,
       recorder: diagnostics.recorderFor({ server, vault: vault.id }),
@@ -614,6 +642,8 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       now(),
     );
     if (tokens._tag === "Err") return signedOut;
+    // It may be another account, or another server: its events are not these.
+    await calendarEvents.clear();
     saveConnection({
       server: pending.server,
       tokenEndpoint: pending.tokenEndpoint,
@@ -759,9 +789,9 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
     // back when what is kept cannot be deleted.
     saveConnection(undefined);
     // Before the notes and the changes waiting: refused, those are all still
-    // there. Those then refused, or more changes waiting, the attachments are
-    // gone all the same, and kept again as they are seen.
-    if (!(await clearAttachments(attachmentDatabase))) {
+    // there. Those then refused, or more changes waiting, the attachments and
+    // the events are gone all the same, and kept again as they are seen.
+    if (!(await clearAttachments(attachmentDatabase)) || !(await calendarEvents.clear())) {
       saveConnection(connection);
       return err(new SignOutFailed());
     }

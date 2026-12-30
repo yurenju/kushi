@@ -8,6 +8,7 @@ import type { VaultAdapter } from "@kushi/core/sync/capabilities.ts";
 import type { DiagnosticId, NOTE_SOURCES, VaultPlace } from "@kushi/core/sync/diagnostics/index.ts";
 import type { ReadActivity, ReportEvent } from "@kushi/core/sync/protocol.ts";
 import type { UnsyncedFile } from "@kushi/core/sync/mirror.ts";
+import type { EventsSource } from "./events-source.ts";
 
 /** Stops what a subscription started. */
 export type Unsubscribe = () => void;
@@ -106,6 +107,11 @@ export interface RemoteStatus {
   readonly server: string | undefined;
   /** The vault's ID on that server, where it is known. */
   readonly vaultId?: string;
+  /**
+   * The events (行程) of the Google Calendar linked to the account on that
+   * server, the same in each of its vaults. Absent where nothing gives them.
+   */
+  readonly calendarEvents?: EventsSource;
   /** How much of the vault this device keeps, for opening notes offline. */
   readonly offlineAccess: () => OfflineAccess;
   /** Sets how much of the vault this device keeps, and keeps that much from now on. */

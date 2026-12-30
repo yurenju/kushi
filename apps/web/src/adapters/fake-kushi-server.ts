@@ -10,6 +10,7 @@ import {
   parseSentEvents,
   type SentEvent,
 } from "@kushi/core/sync/diagnostics/index.ts";
+import { EVENTS_PATH, type EventsBody } from "@kushi/core/sync/events-http.ts";
 import type { Fetch, HttpResponse } from "@kushi/core/sync/http-server-vault.ts";
 import {
   createMemoryServerVault,
@@ -103,6 +104,10 @@ export const fakeKushiServer = (options: {
   const eventBodies: string[] = [];
   /** How often the Diagnostic Log's routes were asked for. */
   let diagnosticsAsked = 0;
+  /** What it answers for the events (行程) of some days; undefined: it is from before there were any. */
+  let givesEvents: ((first: string, last: string) => EventsBody | "failed") | undefined;
+  /** The days whose events were asked for, oldest first, as `2026-12-20 2026-12-26`. */
+  const eventsAsked: string[] = [];
   let issued = 0;
 
   const newTokens = () => {
@@ -185,6 +190,14 @@ export const fakeKushiServer = (options: {
           { files: {} },
         ),
       );
+    }
+    const { pathname, searchParams } = new URL(url);
+    if (pathname === EVENTS_PATH && givesEvents !== undefined) {
+      if (!signedIn(init.headers)) return response(401, { error: "invalid_token" });
+      const [first, last] = [searchParams.get("first") ?? "", searchParams.get("last") ?? ""];
+      eventsAsked.push(`${first} ${last}`);
+      const body = givesEvents(first, last);
+      return body === "failed" ? response(503, { error: "unavailable" }) : response(200, body);
     }
     const diagnostics = /^\/api\/vaults\/([^/]+)\/(path-key|diagnostics)$/.exec(path);
     if (diagnostics?.[1] !== undefined) {
@@ -278,6 +291,12 @@ export const fakeKushiServer = (options: {
       bodies: [...eventBodies],
       asked: diagnosticsAsked,
     }),
+    /** From now on it answers this for the events (行程) of the days from `first` to `last`. */
+    giveEvents: (give: (first: string, last: string) => EventsBody | "failed") => {
+      givesEvents = give;
+    },
+    /** The days whose events the app has asked for, oldest first, as `2026-12-20 2026-12-26`. */
+    eventsAsked: (): readonly string[] => [...eventsAsked],
     /** The paths of the files the app has read, oldest first. */
     reads: (): readonly string[] => [...reads],
     /** The paths of each batch read the app has made, oldest first. */

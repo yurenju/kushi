@@ -1,0 +1,47 @@
+{
+  "title": {
+    "from": "Events",
+    "text": "行程"
+  },
+  "allDay": {
+    "from": "All day",
+    "text": "整天"
+  },
+  "untitled": {
+    "from": "(No title)",
+    "text": "（沒有標題）"
+  },
+  "busy": {
+    "from": "Busy",
+    "text": "忙碌"
+  },
+  "dayWithEvents": {
+    "from": {
+      "one": "{date}, {count} event",
+      "other": "{date}, {count} events"
+    },
+    "text": {
+      "other": "{date}，{count} 個行程"
+    }
+  },
+  "ended": {
+    "from": "Google Calendar needs to be reconnected.",
+    "text": "Google Calendar 要重新連結。"
+  },
+  "endedToday": {
+    "from": "Google Calendar needs to be reconnected. These events were read today at {time}.",
+    "text": "Google Calendar 要重新連結。這裡是今天 {time} 讀到的行程。"
+  },
+  "endedYesterday": {
+    "from": "Google Calendar needs to be reconnected. These events were read yesterday at {time}.",
+    "text": "Google Calendar 要重新連結。這裡是昨天 {time} 讀到的行程。"
+  },
+  "endedOn": {
+    "from": "Google Calendar needs to be reconnected. These events were read on {date} at {time}.",
+    "text": "Google Calendar 要重新連結。這裡是 {date} {time} 讀到的行程。"
+  },
+  "reconnect": {
+    "from": "Reconnect",
+    "text": "重新連結"
+  }
+}

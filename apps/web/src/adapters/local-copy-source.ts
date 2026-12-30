@@ -58,6 +58,8 @@ export type LocalCopySourceOptions = {
   readonly syncDelay?: number;
   /** How often a Local Copy looks at its folder for changes made outside Kushi (ms). */
   readonly lookEvery?: number;
+  /** The events (行程) of the account on the server signed in to. */
+  readonly calendarEvents?: RemoteStatus["calendarEvents"];
 };
 
 /** Syncing to the folder failed: it could not be read or written, or the server could not be used. */
@@ -135,6 +137,7 @@ export const localCopySource = (options: LocalCopySourceOptions) => {
       serverFor: (sync) => options.serverVault(server, vault, sync),
       log: options.syncLog(server, vault),
       origin: server,
+      ...(options.calendarEvents === undefined ? {} : { calendarEvents: options.calendarEvents }),
       offlineAccess: offlineAccessSetting(options.settings, server, vault.id),
       synced: (at) =>
         writeLocalCopyRecord(options.settings, server, vault.id, {

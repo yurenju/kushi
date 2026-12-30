@@ -314,6 +314,8 @@ export type KushiServerAdapterOptions = {
   readonly server?: string;
   /** The vault's ID on that server. */
   readonly vaultId?: string;
+  /** The events (行程) of the account on that server. */
+  readonly calendarEvents?: RemoteStatus["calendarEvents"];
   /** Syncs the vault to a folder on this computer, where the browser can pick one. */
   readonly syncToFolder?: RemoteStatus["syncToFolder"];
   /** The size limits the server holds files to; tests make them small. Every deployment's by default. */
@@ -2104,6 +2106,7 @@ export const kushiServerAdapter = (
     lastSynced: () => lastSynced,
     server: options.server,
     ...(options.vaultId === undefined ? {} : { vaultId: options.vaultId }),
+    ...(options.calendarEvents === undefined ? {} : { calendarEvents: options.calendarEvents }),
     hashes: () =>
       new Map(
         [...localEntries().values()].flatMap((entry): [NotePath, string][] =>

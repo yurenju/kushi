@@ -190,7 +190,7 @@
   }
 }
 
-/* Where days are chosen: all of one is a button, its date and a dot. */
+/* Where days are chosen: all of one is a button, its date and dots. */
 .month-day-choose {
   display: flex;
   flex: 1;
@@ -215,6 +215,12 @@
     outline: 2px solid var(--focus-ring);
     outline-offset: -2px;
   }
+}
+
+.month-day-dots {
+  display: flex;
+  /* allow-px: between two dots. */
+  gap: 3px;
 }
 
 .month-day-dot {

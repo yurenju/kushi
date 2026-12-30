@@ -5,6 +5,7 @@ export {
   SUGGESTION_LIMIT,
 } from "./link-search.ts";
 export {
+  type LinkedFiles,
   markdownDestinationPath,
   percentDecoded,
   resolveLink,
@@ -20,6 +21,7 @@ export {
   type LinkTarget,
   filesAfterMoves,
   hasNoteNamed,
+  linkedFilesOfPaths,
   type VaultFiles,
   vaultFilesOf,
   vaultFilesOfPaths,

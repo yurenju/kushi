@@ -74,6 +74,9 @@ export const ReopenTaskIcon = () => <Lines d="M2.5 2.5h11v11h-11z" />;
 /** A task's box with a check: 變回勾選框. */
 export const CheckboxIcon = () => <Lines d="M2.5 2.5h11v11h-11zM5.5 8l2 2L11 6" />;
 
+/** A check mark: this is fine. */
+export const CheckIcon = () => <Lines d="M3 8.5 6.5 12 13 4.5" />;
+
 /** Down and in, as a subtask is listed: 移到…底下. */
 export const MoveUnderIcon = () => <Lines d="M3.5 3v6.5H12M9.5 7 12 9.5 9.5 12" />;
 

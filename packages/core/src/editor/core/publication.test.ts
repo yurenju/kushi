@@ -1,11 +1,14 @@
 import { describe, expect, test } from "vitest";
 import {
   type ArticleProperty,
+  MAX_IMAGE_BYTES,
+  MAX_IMAGES,
+  MAX_IMAGES_BYTES,
   noPublishing,
   type PublishingSettings,
 } from "../../core/publishing/index.ts";
-import { parseNotePath } from "../../core/vault/index.ts";
-import { panic } from "../../lib/result/index.ts";
+import { vaultFilesOfPaths } from "../../core/links/index.ts";
+import { notePath } from "../../core/vault/vault-contract.ts";
 import { type PublicationOf, publicationOf, publishedAt } from "./publication.ts";
 import { withProperties } from "./properties.ts";
 
@@ -38,10 +41,7 @@ const SETTINGS: PublishingSettings = {
   ],
 };
 
-const path = (() => {
-  const parsed = parseNotePath("寫作/開發/content.md");
-  return parsed._tag === "Ok" ? parsed.value : panic("not a path");
-})();
+const path = notePath("寫作/開發/content.md");
 
 const publish = (text: string, of: Partial<PublicationOf> = {}) =>
   publicationOf({
@@ -51,8 +51,15 @@ const publish = (text: string, of: Partial<PublicationOf> = {}) =>
     day: "2026-12-30",
     name: "naruhodo",
     answers: new Map(),
+    files: vaultFilesOfPaths([]),
+    content: () => undefined,
     ...of,
   });
+/** The vault has `images`, each of so many bytes, and its hash made up from its path. */
+const having = (images: Readonly<Record<string, number>>) => ({
+  files: vaultFilesOfPaths(Object.keys(images).map(notePath)),
+  content: (image: string) => ({ hash: `hash of ${image}`, size: images[image] ?? 0 }),
+});
 const withOnly = (...properties: ArticleProperty[]) => ({ settings: { ...SETTINGS, properties } });
 
 test("a note becomes the file, address and place the settings describe", () => {
@@ -222,16 +229,11 @@ describe("the text", () => {
     expect(body(note)).toMatchObject({ body: note, links: [], embeds: [], obstacles: [] });
   });
 
-  test("an image of the vault stops it", () => {
-    const { obstacles } = body("![[圖 1.png|300]]\n![說明](./assets/b.webp)\n![[圖 1.png]]");
-    expect(obstacles).toEqual([{ _tag: "Images", images: ["圖 1.png", "./assets/b.webp"] }]);
-  });
-
   test("a line `---` after the title opens no properties to hide links in", () => {
     const { body: sent, links, obstacles } = body("# 標題\n---\n[[貓]] ![[a.png]]\n---\n完");
     expect(sent).toBe("---\n貓 ![[a.png]]\n---\n完");
     expect(links).toEqual(["貓"]);
-    expect(obstacles).toEqual([{ _tag: "Images", images: ["a.png"] }]);
+    expect(obstacles).toEqual([{ _tag: "MissingImages", images: ["a.png"] }]);
   });
 
   test("what is in the title is told of, though it is not in the text", () => {
@@ -263,6 +265,51 @@ describe("the text", () => {
     ]);
   });
 
+  test("an image at an address without a scheme stays", () => {
+    const note = "![貓](//img.example/a.png)";
+    expect(body(note)).toMatchObject({ body: note, obstacles: [] });
+  });
+
+  test.each([
+    ["words over two lines", "![黑\n貓](a.png)", ["a.png"]],
+    ["an address on the next line", "![貓](\n圖/a.png)", ["圖/a.png"]],
+    ["one in a quote", '> ![貓](\n> <a b.png>\n> "說明")', ["a b.png"]],
+    ["a definition over two lines", "![貓][圖]\n\n[圖]:\n  a.png '說明'", ["a.png"]],
+    ["a `>` in what a tag says", '<img alt="a>b" src=a.png>', ["a.png"]],
+    [
+      "a tag's sizes",
+      '<img src="https://a.example/x.png" srcset="a.png 1x,b.png 2x">',
+      ["a.png", "b.png"],
+    ],
+    [
+      "a picture",
+      '<picture>\n<source srcset="a.webp, b.webp 2x">\n</picture>',
+      ["a.webp", "b.webp"],
+    ],
+    ["a video", '<video poster="a.png" src="https://a.example/x.mp4"></video>', ["a.png"]],
+    ["a link to an image", "<a href='a.png'>貓</a>", ["a.png"]],
+    ["brackets in the words", "![a [b] c](a.png)", ["a.png"]],
+    ["an escaped bracket in the words", "![a\\]b](a.png)", ["a.png"]],
+    ["a query", "![x](a.png?raw=1)", ["a.png?raw=1"]],
+    ["brackets in the name", "![[w[1].png]] ![[圖/w[2].png|貓]]", ["w[1].png", "圖/w[2].png"]],
+  ])("an image Kushi does not turn into one stops it: %s", (_, note, files) => {
+    const { obstacles, embeds, body: sent } = body(note);
+    expect(obstacles).toEqual([{ _tag: "Unconverted", files }]);
+    expect(embeds).toEqual([]);
+    expect(sent).toBe(note);
+  });
+
+  test.each([
+    "檔名是 a.png，寫成 !\\[貓\\](a.png) 或 `![貓](a.png?raw=1)`、`[a]`(b.png)。",
+    "陣列 a[0](見下)\n(a.png) 和 [注意]: 這是 a.png 的說明，[注意] 看一下。",
+    '<img alt="src=a.png" src="https://a.example/x.png" title="b.png"> 1 < 2, a.png > b',
+    '![黑\n貓](https://a.example/x.png) ![a [b]](//a.example/x.png)\n<a href="/about">關於</a>',
+    '```html\n<img srcset="a.png 2x">\n![a\n](b.png)\n[a]:\nb.png\n```\n[a] [a]',
+    '<img srcset="data:image/png;base64,AA== 1x, https://a.example/x.png 2x">',
+  ])("no other words do: %s", (note) => {
+    expect(body(note).obstacles).toEqual([]);
+  });
+
   test("a task's own ID is left out", () => {
     expect(body("- [ ] 買票 ^t-0123456789ab").body).toBe("- [ ] 買票");
   });
@@ -274,6 +321,135 @@ describe("the text", () => {
         withOnly(property("a", { from: "auto", value: "{title}" })),
       ).text,
     ).toBe("---\r\na: 標題\r\n---\r\n\r\n內文\r\n");
+  });
+});
+
+describe("the images of the vault", () => {
+  const { settings } = withOnly();
+  const send = (text: string, images: Readonly<Record<string, number>>) =>
+    publish(text, { settings, ...having(images) });
+  const FOLDER = "src/content/posts/2026/2026-12-30_naruhodo/assets";
+  const placed = (text: string, images: Readonly<Record<string, number>>) =>
+    send(text, images).images.map((image) => [image.path, image.to.replace(`${FOLDER}/`, "")]);
+
+  test("go beside the article, and the text points there", () => {
+    const { body, images, obstacles } = send(
+      '![[圖 1.png|300]] 和 ![說明|200x100](../圖/b.webp "標題")\n![](<寫作/圖/b.webp>) ![[圖 1.PNG]]',
+      { "附件/圖 1.png": 10, "寫作/圖/b.webp": 20 },
+    );
+    expect(body).toBe(
+      '![](./assets/圖%201.png) 和 ![說明](./assets/b.webp "標題")\n![](./assets/b.webp) ![](./assets/圖%201.png)',
+    );
+    expect(images).toEqual([
+      {
+        path: "附件/圖 1.png",
+        to: `${FOLDER}/圖 1.png`,
+        content: { hash: "hash of 附件/圖 1.png", size: 10 },
+      },
+      {
+        path: "寫作/圖/b.webp",
+        to: `${FOLDER}/b.webp`,
+        content: { hash: "hash of 寫作/圖/b.webp", size: 20 },
+      },
+    ]);
+    expect(obstacles).toEqual([]);
+  });
+
+  test("say what the note has them say, and nothing where it says nothing", () => {
+    const { body } = send(
+      "![[a.png]] ![[a.png|睡著的貓]] ![[a.png#x|貓|300]] ![[a.png|a`b<c]] ![[a.png|一|二]]\n\n| ![[a.png\\|貓\\|80]] | ![貓\\|80](a.png) |\n| --- | --- |",
+      { "a.png": 1 },
+    );
+    expect(body).toBe(
+      "![](./assets/a.png) ![睡著的貓](./assets/a.png) ![貓](./assets/a.png) ![a\\`b\\<c](./assets/a.png) ![一\\|二](./assets/a.png)\n\n| ![貓](./assets/a.png) | ![貓](./assets/a.png) |\n| --- | --- |",
+    );
+  });
+
+  test("of one name but not one file get a number, whatever the case", () => {
+    const images = { "a/貓.png": 1, "b/貓.PNG": 1, "c/貓-2.png": 1 };
+    expect(placed("![[a/貓.png]] ![[b/貓.PNG]] ![[c/貓-2.png]] ![[a/貓.png]]", images)).toEqual([
+      ["a/貓.png", "貓.png"],
+      ["b/貓.PNG", "貓-2.PNG"],
+      ["c/貓-2.png", "貓-2-2.png"],
+    ]);
+  });
+
+  test("get a name every computer and site can have", () => {
+    const long = `${"貓".repeat(100)}.png`;
+    const nfd = "e\u0301.png";
+    const text = `![[a%20b&c?.png]] ![](<a (1)#2.png>) ![[${long}]] ![[${nfd}]]`;
+    const { body, images } = send(text.replace("#2", "%232"), {
+      "a%20b&c?.png": 1,
+      "a (1)#2.png": 1,
+      [long]: 1,
+      [nfd]: 1,
+    });
+    expect(images.map(({ to }) => to.replace(`${FOLDER}/`, ""))).toEqual([
+      "a-20b-c-.png",
+      "a (1)-2.png",
+      `${"貓".repeat(66)}.png`,
+      "\u00e9.png",
+    ]);
+    expect(body).toContain("![](./assets/a%20%281%29-2.png)");
+  });
+
+  test("in a link keep it, and one to a file of the vault stops it", () => {
+    const images = { "a.png": 1 };
+    expect(send("[![[a.png]]](https://a.example)", images).body).toBe(
+      "[![](./assets/a.png)](https://a.example)",
+    );
+    expect(send("[![貓](a.png)](https://a.example)", images)).toMatchObject({
+      body: "[![貓](./assets/a.png)](https://a.example)",
+      obstacles: [],
+    });
+    expect(send("[![貓](a.png)](b.md)", images).obstacles).toEqual([
+      { _tag: "Unconverted", files: ["b.md"] },
+    ]);
+  });
+
+  test("that are not there stop it, and stay as written", () => {
+    const note = "![[沒有.png]] ![a](./%E6%B2%92.png) ![[a.png]]";
+    const { body, obstacles, images } = send(note, { "a.png": 1, "沒有.png.md": 1 });
+    expect(body).toBe("![[沒有.png]] ![a](./%E6%B2%92.png) ![](./assets/a.png)");
+    expect(obstacles).toEqual([{ _tag: "MissingImages", images: ["沒有.png", "./沒.png"] }]);
+    expect(images).toHaveLength(1);
+  });
+
+  test("not read yet, or not looked for, stop it", () => {
+    const { files } = having({ "a.png": 1 });
+    const unread = [{ _tag: "UnreadImages", images: ["a.png"] }];
+    expect(publish("![[a.png]]", { settings, files }).obstacles).toEqual(unread);
+    expect(publish("![[a.png]]", { settings, files: undefined }).obstacles).toEqual(unread);
+  });
+
+  test("too large, too many, or too large together stop it", () => {
+    const most = { "a.png": MAX_IMAGE_BYTES, "b.png": MAX_IMAGE_BYTES + 1 };
+    expect(send("![[a.png]] ![[b.png]]", most).obstacles).toEqual([
+      { _tag: "LargeImages", images: ["b.png"], limit: MAX_IMAGE_BYTES },
+    ]);
+    const many = (count: number, size: number) => {
+      const names = Array.from({ length: count }, (_, index) => `${index}.png`);
+      return send(
+        names.map((name) => `![[${name}]]`).join("\n"),
+        Object.fromEntries(names.map((name) => [name, size])),
+      ).obstacles;
+    };
+    expect(many(MAX_IMAGES, 1)).toEqual([]);
+    expect(many(MAX_IMAGES + 1, 1)).toEqual([
+      { _tag: "TooManyImages", count: MAX_IMAGES + 1, limit: MAX_IMAGES },
+    ]);
+    expect(many(5, MAX_IMAGE_BYTES)).toEqual([]);
+    expect(many(6, MAX_IMAGE_BYTES)).toEqual([
+      { _tag: "ImagesTogether", size: 6 * MAX_IMAGE_BYTES, limit: MAX_IMAGES_BYTES },
+    ]);
+  });
+
+  test("are told by the hash: another content is another article", () => {
+    const { files } = having({ "a.png": 1 });
+    const of = (hash: string) =>
+      publish("![[a.png]]", { settings, files, content: () => ({ hash, size: 1 }) }).hash;
+    expect(of("one")).toBe(of("one"));
+    expect(of("one")).not.toBe(of("another"));
   });
 });
 

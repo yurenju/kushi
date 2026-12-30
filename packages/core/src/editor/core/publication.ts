@@ -5,12 +5,17 @@
  */
 import {
   type ArticleProperty,
+  assetNames,
   autoValue,
   fillIn,
+  inDestination,
   isArticleName,
   isArticlePath,
   isSetUp,
   isWebAddress,
+  MAX_IMAGE_BYTES,
+  MAX_IMAGES,
+  MAX_IMAGES_BYTES,
   propertyLines,
   PUBLISHED,
   PUBLISHED_TO,
@@ -20,8 +25,19 @@ import {
   type Variables,
   type YamlValue,
 } from "../../core/publishing/index.ts";
+import {
+  type LinkedFiles,
+  resolveLink,
+  resolveMarkdownDestination,
+} from "../../core/links/index.ts";
 import type { Day } from "../../core/tasks/index.ts";
-import { nameOf, nfc, type NotePath, withoutNoteExtension } from "../../core/vault/index.ts";
+import {
+  isImagePath,
+  nameOf,
+  nfc,
+  type NotePath,
+  withoutNoteExtension,
+} from "../../core/vault/index.ts";
 import { sha256Hex } from "../../lib/sha256/index.ts";
 import { encodeUtf8 } from "../../lib/utf8/index.ts";
 import { headingOn } from "./append.ts";
@@ -36,7 +52,7 @@ import {
   settingProperty,
   textStart,
 } from "./properties.ts";
-import { publishedText } from "./published-text.ts";
+import { type PlaceImage, publishedText } from "./published-text.ts";
 import { parseNote } from "./task-lines.ts";
 
 /** Where a published note is: its address, when it has one that may be opened, and its file in the repo. */
@@ -54,7 +70,20 @@ export const publishedAt = (text: string): PublishedAt | undefined => {
   return to === "" ? undefined : { url: isWebAddress(url) ? url : undefined, to };
 };
 
-/** What publishing a note goes by: the note, the settings, and what was chosen on the publish screen (發布畫面). */
+/** An image's content, as far as publishing looks at it: its SHA-256, and how many bytes it is. */
+export type ImageContent = { readonly hash: string; readonly size: number };
+
+/** An image (圖片) sent with an article. */
+export type ArticleImage = {
+  /** Its file in the vault. */
+  readonly path: NotePath;
+  /** Where it goes in the repo: in `assets`, beside the article. */
+  readonly to: string;
+  /** Undefined while it is not read. */
+  readonly content: ImageContent | undefined;
+};
+
+/** What publishing a note goes by: the note, the settings, the vault's images, and what was chosen on the publish screen (發布畫面). */
 export type PublicationOf = {
   readonly path: NotePath;
   readonly text: string;
@@ -65,6 +94,10 @@ export type PublicationOf = {
   readonly name: string;
   /** What was typed or chosen for a property, by its name; what was not touched is left out. */
   readonly answers: ReadonlyMap<string, string>;
+  /** The vault's files, which its images are found in; undefined while they are not listed. */
+  readonly files: LinkedFiles | undefined;
+  /** What the image at a path has in it; undefined while it is not read. `images` tells which to read. */
+  readonly content: (image: NotePath) => ImageContent | undefined;
 };
 
 /** A property to ask for on the publish screen. */
@@ -82,7 +115,15 @@ export type Obstacle =
   | { readonly _tag: "AlreadyPublished" }
   | { readonly _tag: "BadName" }
   | { readonly _tag: "Empty"; readonly property: string }
-  | { readonly _tag: "Images"; readonly images: readonly string[] }
+  /** No file of the vault is there. */
+  | { readonly _tag: "MissingImages"; readonly images: readonly string[] }
+  /** Nobody knows yet what is in them. */
+  | { readonly _tag: "UnreadImages"; readonly images: readonly string[] }
+  /** Each is over `limit`, in bytes. */
+  | { readonly _tag: "LargeImages"; readonly images: readonly string[]; readonly limit: number }
+  /** All together are over `limit`, in bytes. */
+  | { readonly _tag: "ImagesTogether"; readonly size: number; readonly limit: number }
+  | { readonly _tag: "TooManyImages"; readonly count: number; readonly limit: number }
   /** In the title, which is sent as a property. */
   | { readonly _tag: "TitleImages"; readonly images: readonly string[] }
   /** Files named in ways Kushi does not turn into anything (`publishedText`). */
@@ -96,10 +137,12 @@ export type Publication = {
   readonly url: string;
   /** Where the file goes in the repo. */
   readonly to: string;
-  /** All that is sent: the file's text, which is `properties` and `body`. */
+  /** The article's file as it is sent, which is `properties` and `body`. */
   readonly text: string;
   readonly properties: readonly { readonly name: string; readonly values: readonly string[] }[];
   readonly body: string;
+  /** The images sent with it, in the order they come. */
+  readonly images: readonly ArticleImage[];
   /** The title, where one of the properties has it. */
   readonly title: string | undefined;
   readonly asked: readonly Asked[];
@@ -109,7 +152,7 @@ export type Publication = {
   readonly links: readonly string[];
   readonly embeds: readonly string[];
   readonly obstacles: readonly Obstacle[];
-  /** Tells this file, going there, from every other. */
+  /** Tells this file and its images, going there, from every other. */
   readonly hash: string;
   /** What the note gets once it is published. */
   readonly changes: readonly PropertyChange[];
@@ -177,6 +220,49 @@ const fill = (
     : { asked, values: [textValue(value)], list };
 };
 
+/** Where each image of the note goes in the folder of the article at `to`, as the text comes to them. */
+const imagesOf = ({ path, files, content }: PublicationOf, to: string) => {
+  const folder = to.slice(0, to.lastIndexOf("/") + 1);
+  const nameFor = assetNames();
+  const images = new Map<NotePath, ArticleImage>();
+  const place: PlaceImage = ({ syntax, target }) => {
+    if (files === undefined) return undefined;
+    const image = (syntax === "wiki" ? resolveLink : resolveMarkdownDestination)(
+      files,
+      path,
+      target,
+    );
+    // `![[a.png]]` is `a.png.md` where there is one, as in the editor, which shows no image then.
+    if (image === undefined || !isImagePath(image)) return undefined;
+    const known = images.get(image);
+    const at = known?.to ?? `${folder}assets/${nameFor(nameOf(image))}`;
+    if (known === undefined) images.set(image, { path: image, to: at, content: content(image) });
+    return `./assets/${inDestination(nameOf(at))}`;
+  };
+  return { images, place };
+};
+
+/** What keeps `images` from being sent. */
+const imageObstacles = (images: readonly ArticleImage[]): readonly Obstacle[] => {
+  const obstacles: Obstacle[] = [];
+  const named = (which: readonly ArticleImage[]) => which.map(({ path }) => nameOf(path));
+  const unread = images.filter(({ content }) => content === undefined);
+  if (unread.length > 0) obstacles.push({ _tag: "UnreadImages", images: named(unread) });
+  const large = images.filter(({ content }) => (content?.size ?? 0) > MAX_IMAGE_BYTES);
+  if (large.length > 0) {
+    obstacles.push({ _tag: "LargeImages", images: named(large), limit: MAX_IMAGE_BYTES });
+  }
+  const size = images.reduce((sum, { content }) => sum + (content?.size ?? 0), 0);
+  // Said of them all only where it is not one of them alone.
+  if (large.length === 0 && size > MAX_IMAGES_BYTES) {
+    obstacles.push({ _tag: "ImagesTogether", size, limit: MAX_IMAGES_BYTES });
+  }
+  if (images.length > MAX_IMAGES) {
+    obstacles.push({ _tag: "TooManyImages", count: images.length, limit: MAX_IMAGES });
+  }
+  return obstacles;
+};
+
 /** What publishing a note as `of` says comes to. */
 export const publicationOf = (of: PublicationOf): Publication => {
   const { path, settings, day, name, answers } = of;
@@ -216,13 +302,15 @@ export const publicationOf = (of: PublicationOf): Publication => {
     values === undefined ? [] : [{ name: property.name, values, list }],
   );
   const written = sent.flatMap((each) => propertyLines(each.name, each.values, each.list));
-  const body = publishedText(note, start, isTitleSent && heading !== undefined);
+  const to = fillIn(settings.path, variables);
+  const { images: placed, place } = imagesOf(of, to);
+  const body = publishedText(note, start, isTitleSent && heading !== undefined, place);
+  const images = [...placed.values()];
   const bodyText = serializeNoteText(body.note);
   // Without properties of its own, a line `---` at the top would open some.
   const top =
     written.length > 0 ? ["---", ...written, "---", ""] : /^---/.test(bodyText) ? [""] : [];
   const text = top.map((line) => line + eol).join("") + bodyText;
-  const to = fillIn(settings.path, variables);
   const url = fillIn(settings.url, variables);
   const obstacles: Obstacle[] = [];
   if (!isSetUp(settings)) obstacles.push({ _tag: "NotSetUp" });
@@ -242,7 +330,11 @@ export const publicationOf = (of: PublicationOf): Publication => {
   }
   if (read === undefined) obstacles.push({ _tag: "Unreadable" });
   for (const { obstacle } of filled) if (obstacle !== undefined) obstacles.push(obstacle);
-  if (body.images.length > 0) obstacles.push({ _tag: "Images", images: body.images });
+  if (body.unplaced.length > 0) {
+    const _tag = of.files === undefined ? "UnreadImages" : "MissingImages";
+    obstacles.push({ _tag, images: body.unplaced });
+  }
+  obstacles.push(...imageObstacles(images));
   if (body.titleImages.length > 0) {
     obstacles.push({ _tag: "TitleImages", images: body.titleImages });
   }
@@ -260,6 +352,7 @@ export const publicationOf = (of: PublicationOf): Publication => {
       values: each.values.map((value) => value.text),
     })),
     body: bodyText,
+    images,
     title: isTitleSent ? (titled?.values?.[0]?.text ?? title) : undefined,
     asked: filled.flatMap(({ asked }) => asked ?? []),
     notSent: (read ?? [])
@@ -270,7 +363,16 @@ export const publicationOf = (of: PublicationOf): Publication => {
     embeds: body.embeds,
     obstacles,
     hash: sha256Hex(
-      encodeUtf8(JSON.stringify([settings.repo.toLowerCase(), settings.branch, to, url, text])),
+      encodeUtf8(
+        JSON.stringify([
+          settings.repo.toLowerCase(),
+          settings.branch,
+          to,
+          url,
+          text,
+          ...images.map((image) => [image.to, image.content?.hash]),
+        ]),
+      ),
     ),
     changes: [
       ...filled.flatMap(({ property, values, list, isOwn }) =>

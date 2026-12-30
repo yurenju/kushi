@@ -28,8 +28,8 @@
     "text": "公開先"
   },
   "whereAbout": {
-    "from": "Articles are written into this GitHub repo. The website updates itself from there.",
-    "text": "記事はこの GitHub リポジトリに書き込まれ、サイトはそこから自分で更新されます。"
+    "from": "Articles and their images are written into this GitHub repo. The website updates itself from there.",
+    "text": "記事と画像はこの GitHub リポジトリに書き込まれ、サイトはそこから自分で更新されます。"
   },
   "repo": {
     "from": "GitHub repo",
@@ -140,8 +140,8 @@
     "text": "記事の場所"
   },
   "placeAbout": {
-    "from": "Where the file goes in the repo. Each article has a folder of its own.",
-    "text": "リポジトリ内のファイルの場所です。記事ごとにフォルダを分けます。"
+    "from": "Where the file goes in the repo. Each article has a folder of its own, with its images in “assets”.",
+    "text": "リポジトリ内のファイルの場所です。記事ごとにフォルダを分け、画像はその中の assets に入ります。"
   },
   "address": {
     "from": "Address",

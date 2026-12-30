@@ -1,18 +1,27 @@
-// Publishing (發布) a note: putting its article into the repo as one commit,
+// Publishing (發布) a note: putting its article and images into the repo as one commit,
 // and its properties into the note (ADR 0027). The vault keeps what a commit
 // was for before any branch has it, so that a try whose end nobody heard is
 // completed by the next one, not made twice.
+import { env } from "cloudflare:workers";
 import { isSameRepo } from "@kushi/core/core/publishing/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
-import type { Publication } from "@kushi/core/editor/core/index.ts";
-import { type AsyncResult, err, fail, gen, mapError, ok } from "@kushi/core/lib/result/index.ts";
+import type { ArticleImage, Publication } from "@kushi/core/editor/core/index.ts";
+import {
+  type AsyncResult,
+  err,
+  fail,
+  fromPromise,
+  gen,
+  mapError,
+  ok,
+} from "@kushi/core/lib/result/index.ts";
 import type {
   PublishBody,
   PublishedBody,
   PublishingProblem,
 } from "@kushi/core/sync/publishing-http.ts";
 import type { VaultObject } from "../vault/vault-object.ts";
-import { type GitHubBranch, gitHubBranch, GitHubSaysNo } from "./github.ts";
+import { type GitHubBranch, gitHubBranch, GitHubSaysNo, type SentFile } from "./github.ts";
 import { type Attempt, isTokenFor, type NewAttempt } from "./store.ts";
 
 /** How often a commit is made anew because others added to the branch meanwhile. */
@@ -59,9 +68,11 @@ export const publish = async (
 ): AsyncResult<PublishedBody, NotPublished> => {
   const claim = await vault.claimPublishing(path);
   if (claim === undefined) return err(new NotPublished("underWay", true));
-  const outcome = await publishClaimed(vault, claim, path, body, actor);
-  const unfinished = await vault.releasePublishing(claim, path);
-  return mapError(outcome, ({ problem }) => new NotPublished(problem, unfinished));
+  const published = publishClaimed(vault, claim, path, body, actor);
+  const release = () => vault.releasePublishing(claim, path);
+  // After a defect too: the next try is not to wait for the claim to end.
+  const unfinished = await published.then(release, release);
+  return mapError(await published, ({ problem }) => new NotPublished(problem, unfinished));
 };
 
 const publishClaimed = (
@@ -74,6 +85,7 @@ const publishClaimed = (
   gen(async function* () {
     const known = await vault.toPublish(path, body);
     if (known === undefined) return yield* no("outdated");
+    if (known === "imagesFailed") return yield* no(known);
     const { publication, repo, branch, token, attempts } = known;
     if (token === undefined) return yield* no("noToken");
     if (!isTokenFor(token, repo)) return yield* no("anotherRepo");
@@ -91,13 +103,20 @@ const publishClaimed = (
 
     const { to, url, changes, obstacles, hash } = publication;
     if (isPublished(publication)) return yield* no("published");
+    // The app saw every image, so one missing here is gone since, or never got here.
+    if (obstacles.some(({ _tag }) => _tag === "MissingImages")) return yield* no("noImages");
     if (hash !== body.hash) return yield* no("outdated");
     if (obstacles.length > 0) return yield* no("obstacles");
     const attempt = yield* await commitTo(
       gitHubBranch(token.token, repo, branch),
       { repo, branch, to, url, changes },
-      { text: publication.text, message: `Publish ${body.name}` },
       {
+        text: publication.text,
+        images: publication.images,
+        message: `Publish ${body.name}`,
+      },
+      {
+        renew: () => vault.renewPublishing(claim),
         begin: (made) => vault.beginPublishing(claim, path, body, made),
         forget: (commit) => vault.forgetPublishing(commit),
       },
@@ -105,24 +124,64 @@ const publishClaimed = (
     return { url, earlier: false, written: await vault.finishPublishing(attempt, actor) };
   });
 
-/** Has the branch take one more commit, with the article in it; what it was for is given back. */
+/** What is sent: the article's text and its images, and what the commit says. */
+type Sent = {
+  readonly text: string;
+  readonly images: readonly ArticleImage[];
+  readonly message: string;
+};
+
+/**
+ * Makes a blob in the repo of each of `images`, one after the other, so that
+ * no more than a piece of one is ever here. `renew` is called after each:
+ * together they may take longer than a note stays claimed.
+ */
+const sendImages = (
+  github: GitHubBranch,
+  images: readonly ArticleImage[],
+  renew: () => Promise<boolean>,
+): AsyncResult<readonly SentFile[], GitHubSaysNo> =>
+  gen(async function* () {
+    const files: SentFile[] = [];
+    for (const { to, content } of images) {
+      const stored = yield* await fromPromise(
+        () => env.ATTACHMENTS.get(content?.hash ?? ""),
+        () => new GitHubSaysNo("imagesFailed"),
+      );
+      if (stored === null) return yield* no("noImages");
+      files.push({ path: to, blob: yield* await github.writeImage(stored.body, stored.size) });
+      if (!(await renew())) return yield* no("underWay");
+    }
+    return files;
+  });
+
+/** Has the branch take one more commit, with the article and its images in it; what it was for is given back. */
 const commitTo = (
   github: GitHubBranch,
   about: Omit<NewAttempt, "commit" | "files">,
-  { text, message }: { readonly text: string; readonly message: string },
+  { text, images, message }: Sent,
   attempts: {
+    /** Keeps the note for this request for as long again; false when another may have it. */
+    readonly renew: () => Promise<boolean>;
     /** Right before the branch is to take it: keeps it, or says why it is not to be any more. */
     readonly begin: (attempt: NewAttempt) => Promise<PublishingProblem | undefined>;
     readonly forget: (commit: string) => Promise<void>;
   },
 ): AsyncResult<NewAttempt, GitHubSaysNo> =>
   gen(async function* () {
-    let blob: string | undefined;
+    let files: readonly SentFile[] | undefined;
     for (let tries = 0; tries < TRIES; tries += 1) {
       const head = yield* await github.head();
       if ((yield* await github.blobAt(head, about.to)) !== undefined) return yield* no("taken");
-      blob ??= yield* await github.writeBlob(text);
-      const files = [{ path: about.to, blob }];
+      files ??= [
+        { path: about.to, blob: yield* await github.writeBlob(text) },
+        ...(yield* await sendImages(github, images, attempts.renew)),
+      ];
+      for (const { path, blob } of files) {
+        const there = yield* await github.blobAt(head, path);
+        // The same image, left there by an article since taken away, is no one else's.
+        if (there !== undefined && there !== blob) return yield* no("taken");
+      }
       const commit = yield* await github.commit(head, files, message);
       const attempt = { ...about, commit, files };
       const refused = await attempts.begin(attempt);

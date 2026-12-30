@@ -123,6 +123,8 @@ import {
   type TaskUpdate,
   updateTaskIn,
 } from "./tasks.ts";
+import { linkedFilesOfPaths } from "@kushi/core/core/links/index.ts";
+import { MAX_IMAGES } from "@kushi/core/core/publishing/index.ts";
 import type { PublishBody, PublishingProblem } from "@kushi/core/sync/publishing-http.ts";
 import {
   type Attempt,
@@ -1258,7 +1260,8 @@ export class VaultObject extends DurableObject {
 
   /**
    * What publishing (發布) the note at `path` as `body` says comes to, and
-   * takes; undefined when there is no such note, or the settings cannot be read.
+   * takes; undefined when there is no such note, or the settings cannot be
+   * read, and `imagesFailed` when R2 does not tell of its images.
    */
   async toPublish(
     path: NotePath,
@@ -1271,15 +1274,53 @@ export class VaultObject extends DurableObject {
         readonly token: GitHubToken | undefined;
         readonly attempts: readonly Attempt[];
       }
+    | "imagesFailed"
     | undefined
   > {
-    const read = await this.settings();
-    const text = isNote(path) ? this.row(path)?.text : undefined;
-    if (read._tag === "Err" || typeof text !== "string") return undefined;
-    const settings = read.value.publishing;
-    const answers = new Map(Object.entries(body.answers));
+    /** How many bytes the images asked about are, by their hash. */
+    const sizes = new Map<ContentHash, number>();
+    const hashOf = (image: NotePath) => this.row(image)?.hash ?? undefined;
+    const asItIs = async () => {
+      const read = await this.settings();
+      const text = isNote(path) ? this.row(path)?.text : undefined;
+      if (read._tag === "Err" || typeof text !== "string") return undefined;
+      const settings = read.value.publishing;
+      const publication = publicationOf({
+        ...body,
+        path,
+        text,
+        settings,
+        answers: new Map(Object.entries(body.answers)),
+        // A note without images needs none of them.
+        files: linkedFilesOfPaths(text.includes("![") ? this.filePaths() : []),
+        content: (image) => {
+          const hash = hashOf(image);
+          const size = hash === undefined ? undefined : sizes.get(hash);
+          return hash === undefined || size === undefined ? undefined : { hash, size };
+        },
+      });
+      return { publication, settings };
+    };
+    let now = await asItIs();
+    // More of them than may be sent stop it whatever they are.
+    const hashes = (now?.publication.images ?? [])
+      .slice(0, MAX_IMAGES)
+      .map((it) => hashOf(it.path));
+    for (const hash of new Set(hashes)) {
+      if (hash === undefined) continue;
+      const stored = await fromPromise(
+        () => this.env.ATTACHMENTS.head(hash),
+        () => "imagesFailed" as const,
+      );
+      if (stored._tag === "Err") return stored.error;
+      if (stored.value !== null) sizes.set(hash, stored.value.size);
+    }
+    // All of it again: R2 took a while, and what is given is of one moment.
+    if (sizes.size > 0) now = await asItIs();
+    if (now === undefined) return undefined;
+    const { publication, settings } = now;
     return {
-      publication: publicationOf({ ...body, path, text, settings, answers }),
+      publication,
       repo: settings.repo,
       branch: settings.branch,
       token: this.publishing.token(),
@@ -1290,6 +1331,11 @@ export class VaultObject extends DurableObject {
   /** Has the note at `path` published by one request alone, which has what this gives; undefined while another is. */
   claimPublishing(path: NotePath): string | undefined {
     return this.publishing.claim(path);
+  }
+
+  /** Keeps the note `claim` is for to its request for as long again; false when it is not any more. */
+  renewPublishing(claim: string): boolean {
+    return this.publishing.renew(claim);
   }
 
   /** The request that has `claim` is done with the note at `path`; whether a try of it may still have published it. */
@@ -1314,6 +1360,7 @@ export class VaultObject extends DurableObject {
     attempt: NewAttempt,
   ): Promise<PublishingProblem | undefined> {
     const now = await this.toPublish(path, body);
+    if (now === "imagesFailed") return now;
     if (now?.publication.hash !== body.hash || now.publication.obstacles.length > 0) {
       return "outdated";
     }

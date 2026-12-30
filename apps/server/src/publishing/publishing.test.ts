@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   type ArticleProperty,
+  MAX_IMAGE_BYTES,
   noPublishing,
   type PublishingSettings,
 } from "@kushi/core/core/publishing/index.ts";
@@ -12,15 +13,18 @@ import {
   settingsPath,
   writeSettingsFile,
 } from "@kushi/core/core/settings/index.ts";
+import { linkedFilesOfPaths } from "@kushi/core/core/links/index.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
-import { publicationOf } from "@kushi/core/editor/core/index.ts";
+import { type ImageContent, publicationOf } from "@kushi/core/editor/core/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { apiPaths } from "@kushi/core/sync/http-server-vault.ts";
 import { publishingPaths } from "@kushi/core/sync/publishing-http.ts";
 import { call, createIntegrationKey } from "../access/testing.ts";
+import { base64BodyLength } from "./base64-body.ts";
 import { captureLog } from "../diagnostics/testing.ts";
 import { registerMcpClient, mcpClient } from "../mcp/testing.ts";
 import { authorize, type Browser, createVault, signedInOwner } from "../oauth/testing.ts";
+import { sha256Hex } from "../sha256.ts";
 import {
   BAD_CREDENTIALS,
   blobOf,
@@ -71,6 +75,15 @@ const put = async (path: string, text: string): Promise<void> => {
   });
   if (!response.ok) panic(`Writing: ${response.status} ${await response.text()}`);
 };
+/** An image at `path`, of these bytes; the vault then has it. */
+const putImage = async (path: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> => {
+  const hash = await sha256Hex(bytes);
+  const there = await call(token, "GET", apiPaths.file(vault, path));
+  if (there.ok) await deleteNote(path);
+  await env.ATTACHMENTS.put(hash, bytes);
+  const stub = env.VAULT.get(env.VAULT.idFromName(vault));
+  expect(await stub.createAttachment(notePath(path), hash)).toMatchObject({ _tag: "Ok" });
+};
 const read = async (path = NOTE): Promise<string> =>
   (await call(token, "GET", apiPaths.file(vault, path))).text();
 const configure = (settings: Partial<PublishingSettings> = {}) =>
@@ -91,11 +104,33 @@ const storeToken = (body: Record<string, unknown> = {}, bearer = token) =>
 const state = async (): Promise<unknown> =>
   (await call(token, "GET", publishingPaths.state(vault))).json();
 
-type Shown = { readonly name?: string; readonly text?: string; readonly day?: string };
+type Shown = {
+  readonly name?: string;
+  readonly text?: string;
+  readonly day?: string;
+  /** The images as they were seen, by their path. */
+  readonly images?: Readonly<Record<string, Uint8Array<ArrayBuffer>>>;
+};
 /** Publishes the note as shown with this name, on that day, when its text was `text`. */
-const publish = ({ name = "walk", text = TEXT, day = "2026-12-30" }: Shown = {}, note = NOTE) => {
+const publish = async (
+  { name = "walk", text = TEXT, day = "2026-12-30", images = {} }: Shown = {},
+  note = NOTE,
+) => {
   const path = notePath(note);
-  const { hash } = publicationOf({ path, text, settings: SETTINGS, day, name, answers: new Map() });
+  const contents = new Map<string, ImageContent>();
+  for (const [image, bytes] of Object.entries(images)) {
+    contents.set(image, { hash: await sha256Hex(bytes), size: bytes.length });
+  }
+  const { hash } = publicationOf({
+    path,
+    text,
+    settings: SETTINGS,
+    day,
+    name,
+    answers: new Map(),
+    files: linkedFilesOfPaths([...contents.keys()].map(notePath)),
+    content: (image) => contents.get(image),
+  });
   return call(
     token,
     "POST",
@@ -123,6 +158,11 @@ const restoreNote = async (): Promise<void> => {
   const [last] = await stub.trash();
   expect(await stub.restoreTrashed(last?.id ?? "")).toMatchObject({ _tag: "Ok" });
 };
+/** Most of a minute goes by for the claim of the note. */
+const aMinuteLessALittle = () =>
+  runInDurableObject(env.VAULT.get(env.VAULT.idFromName(vault)), (_, { storage }) => {
+    storage.sql.exec("UPDATE publishing_claims SET since = since - 50000");
+  });
 /** A minute goes by for what is kept of publishing. */
 const aMinuteLater = () =>
   runInDurableObject(env.VAULT.get(env.VAULT.idFromName(vault)), (_, { storage }) => {
@@ -290,7 +330,7 @@ describe("publishing a note", () => {
     await ready();
     const text = `${TEXT}![[圖.png]]\n`;
     await put(NOTE, text);
-    expect(await problemOf(publish({ text }))).toEqual(problem("obstacles"));
+    expect(await problemOf(publish({ text }))).toEqual(problem("noImages"));
     await put(NOTE, TEXT);
     expect(await problemOf(publish({ name: "../walk" }))).toEqual(problem("obstacles"));
   });
@@ -420,6 +460,166 @@ ${TEXT}又寫了一句。
     expect(await problemOf(publish())).toEqual(unfinished("underWay"));
     await aMinuteLater();
     expect((await publish()).status).toBe(200);
+  });
+});
+
+describe("publishing a note with images", () => {
+  const ASSETS = "posts/2026/2026-12-30_walk/assets";
+  const IMAGES = "寫作/圖";
+  /** Of every byte there is, and no whole number of three. */
+  const BYTES = Uint8Array.from({ length: 1000 }, (_, index) => index % 256);
+  const RIVER = `${IMAGES}/河 邊.png`;
+  const images = { [RIVER]: BYTES };
+  const text = `${TEXT}![[河 邊.png|300]]\n`;
+  const readyWith = async (note = text) => {
+    await ready();
+    await put(NOTE, note);
+    await putImage(RIVER, BYTES);
+  };
+
+  it("puts them into the same commit, byte for byte, and remembers them", async () => {
+    const other = Uint8Array.of(1, 2);
+    const note = `${text}![橋](別的/更裡面/河%20邊.png)\n`;
+    await readyWith(note);
+    await putImage("別的/更裡面/河 邊.png", other);
+    const seen = { [RIVER]: BYTES, "別的/更裡面/河 邊.png": other };
+    expect((await publish({ text: note, images: seen })).status).toBe(200);
+    expect(github.messages()).toEqual(["Publish walk", "By someone else", "Start"]);
+    const [first, second] = [`${ASSETS}/河 邊.png`, `${ASSETS}/河 邊-2.png`];
+    expect(github.bytesAt(first)).toEqual(BYTES);
+    expect(github.bytesAt(second)).toEqual(other);
+    expect(github.fileAt(TO)).toBe(
+      `${FILE}![](./assets/河%20邊.png)\n![橋](./assets/河%20邊-2.png)\n`,
+    );
+    const kept = await runInDurableObject(
+      env.VAULT.get(env.VAULT.idFromName(vault)),
+      (_, { storage }) =>
+        storage.sql.exec("SELECT path, blob FROM published_files ORDER BY rowid").toArray(),
+    );
+    expect(kept).toEqual([
+      { path: TO, blob: await blobOf(github.fileAt(TO) ?? "") },
+      { path: first, blob: await blobOf(BYTES) },
+      { path: second, blob: await blobOf(other) },
+    ]);
+  });
+
+  it("refuses an image that is not the one seen, or not there any more", async () => {
+    await readyWith();
+    await putImage(RIVER, Uint8Array.of(9));
+    expect(await problemOf(publish({ text, images }))).toEqual(problem("outdated"));
+    await deleteNote(RIVER);
+    expect(await problemOf(publish({ text, images }))).toEqual(problem("noImages"));
+    expect(github.pathsIn("posts")).toEqual([]);
+    expect(await read()).toBe(text);
+  });
+
+  it("refuses one replaced while the others are sent", async () => {
+    await readyWith();
+    github.before.set("tree", () => putImage(RIVER, Uint8Array.of(9)));
+    expect(await problemOf(publish({ text, images }))).toEqual(problem("outdated"));
+    expect(github.pathsIn("posts")).toEqual([]);
+  });
+
+  it("refuses one that is too large, whatever the app says", async () => {
+    await readyWith();
+    const large = new Uint8Array(MAX_IMAGE_BYTES + 1);
+    await putImage(RIVER, large);
+    expect(await problemOf(publish({ text, images: { [RIVER]: large } }))).toEqual(
+      problem("obstacles"),
+    );
+    expect(github.calls.filter(({ path }) => path === "/git/blobs")).toHaveLength(1);
+  });
+
+  it("sends each once, though others add to the branch meanwhile", async () => {
+    await readyWith();
+    github.beforeMoving = () => github.commitByOther("posts/other.md", "別的文章");
+    expect((await publish({ text, images })).status).toBe(200);
+    // One of them is from when the token was checked.
+    expect(github.calls.filter(({ path }) => path === "/git/blobs")).toHaveLength(3);
+    expect(github.bytesAt(`${ASSETS}/河 邊.png`)).toEqual(BYTES);
+  });
+
+  it("writes over no file of others, but over the same image left there", async () => {
+    await readyWith();
+    await github.commitByOther(`${ASSETS}/河 邊.png`, "別人的");
+    expect(await problemOf(publish({ text, images }))).toEqual(problem("taken"));
+    await github.commitByOther(`${ASSETS}/河 邊.png`, BYTES);
+    expect((await publish({ text, images })).status).toBe(200);
+  });
+
+  it("leaves the note and the repo as they were when one does not get there", async () => {
+    await readyWith();
+    github.troubles.set("POST /git/blobs", "unreachable");
+    expect(await problemOf(publish({ text, images }))).toEqual(problem("unreachable"));
+    github.troubles.delete("POST /git/blobs");
+    expect([await read(), github.pathsIn("posts")]).toEqual([text, []]);
+    expect((await publish({ text, images })).status).toBe(200);
+  });
+
+  it.each(["head", "get"] as const)(
+    "says so when an image cannot be read (%s), and the note is free for the next try",
+    async (method) => {
+      await readyWith();
+      const hash = await sha256Hex(BYTES);
+      const asBefore = env.ATTACHMENTS[method].bind(env.ATTACHMENTS);
+      // The settings are in R2 too, and can be read.
+      const reading = vi
+        .spyOn(env.ATTACHMENTS, method)
+        .mockImplementation((key: string) =>
+          key === hash ? Promise.reject(new Error("R2: 10001")) : asBefore(key),
+        );
+      expect(await problemOf(publish({ text, images }))).toEqual(problem("imagesFailed"));
+      expect(github.pathsIn("posts")).toEqual([]);
+      reading.mockRestore();
+      expect((await publish({ text, images })).status).toBe(200);
+    },
+  );
+
+  it("leaves the note free for the next try whatever goes wrong", async () => {
+    await readyWith();
+    github.before.set("image", async () => panic("a defect"));
+    await expect(publish({ text, images })).rejects.toThrow("a defect");
+    expect((await publish({ text, images })).status).toBe(200);
+  });
+
+  it("stays this request's alone however long they take", async () => {
+    await readyWith();
+    github.before.set("tree", async () => {
+      // Without the image's own renewal, the claim would be over by now.
+      const { since } = await runInDurableObject(
+        env.VAULT.get(env.VAULT.idFromName(vault)),
+        (_, { storage }) =>
+          storage.sql.exec<{ since: number }>("SELECT since FROM publishing_claims").one(),
+      );
+      expect(Date.now() - since).toBeLessThan(5_000);
+    });
+    github.before.set("image", aMinuteLessALittle);
+    expect((await publish({ text, images })).status).toBe(200);
+  });
+
+  it("has a piece of one image at a time in the Worker, of large ones too", async () => {
+    await ready();
+    const large = Array.from({ length: 6 }, (_, index) => `${IMAGES}/${index}.png`);
+    const note = large
+      .map((path) => `![](/${path})`)
+      .join("\n")
+      .replaceAll("(/", "(");
+    await put(NOTE, note);
+    const seen: Record<string, Uint8Array<ArrayBuffer>> = {};
+    for (const [index, path] of large.entries()) {
+      const bytes = new Uint8Array(16_000_000).fill(index + 1);
+      await putImage(path, bytes);
+      seen[path] = bytes;
+    }
+    const watched = github.watchBodies();
+    expect((await publish({ text: note, images: seen })).status).toBe(200);
+    expect(watched.bodies).toHaveLength(6);
+    expect(watched.mostAtOnce).toBe(1);
+    for (const { largest, total } of watched.bodies) {
+      expect(total).toBe(base64BodyLength(16_000_000));
+      expect(largest).toBeLessThan(1_000_000);
+    }
+    expect(github.pathsIn(ASSETS)).toHaveLength(6);
   });
 });
 

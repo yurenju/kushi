@@ -13,16 +13,21 @@ import { publishingMessages } from "./publishing.messages.ts";
 type Why = PublishingFailed["why"] | "notSaved" | "notOnServer";
 export type NotPublished = Omit<PublishingFailed, "why"> & { readonly why: Why };
 
-/** How long what is written may take to get to the server: a Local Copy syncs a moment after. */
+/**
+ * How long what is written may take to get to the server, while nothing is on
+ * its way: a Local Copy syncs a moment after. A sync that goes on has as long
+ * as it takes, as with a large photo.
+ */
 const SENT_WITHIN_MS = 15_000;
 
-/** Whether what is written in the files at `paths` is on the server, within that time. */
-const areSent = (
-  remote: RemoteStatus,
+/** Whether what is written in the files at `paths` gets to the server, within that time. */
+export const areSent = (
+  remote: Pick<RemoteStatus, "waits" | "syncing" | "subscribe">,
   paths: readonly NotePath[],
   clock: Clock,
 ): Promise<boolean> =>
   new Promise((resolve) => {
+    let stopWaiting = () => {};
     const end = (sent: boolean) => {
       stopWaiting();
       unsubscribe();
@@ -31,17 +36,29 @@ const areSent = (
     const check = () => {
       if (!paths.some(remote.waits)) end(true);
     };
-    const stopWaiting = clock.after(SENT_WITHIN_MS, () => end(false));
+    const wait = () => {
+      stopWaiting = clock.after(SENT_WITHIN_MS, () => (remote.syncing() ? wait() : end(false)));
+    };
+    wait();
     const unsubscribe = remote.subscribe(check);
     check();
   });
 
 /**
  * Publishes the note at `path` as `body` says, once what is typed in it is
- * saved and on the server, which publishes what it has. Other files may wait.
+ * saved and on the server, as are its `images`: the server publishes what it
+ * has. Other files may wait.
  */
 export const publishNote = async (
-  { path, body }: { readonly path: NotePath; readonly body: PublishBody },
+  {
+    path,
+    body,
+    images,
+  }: {
+    readonly path: NotePath;
+    readonly body: PublishBody;
+    readonly images: readonly NotePath[];
+  },
   using: {
     readonly source: PublishingSource;
     readonly remote: RemoteStatus;
@@ -54,7 +71,7 @@ export const publishNote = async (
   if (using.openNotes.get(path)?.pending() === true) {
     return err({ why: "notSaved", unfinished: false });
   }
-  if (!(await areSent(using.remote, [path, settingsPath], using.clock))) {
+  if (!(await areSent(using.remote, [path, settingsPath, ...images], using.clock))) {
     return err({ why: "notOnServer", unfinished: false });
   }
   return using.source.publish(path, body);
@@ -72,6 +89,8 @@ export const REASONS: Readonly<Partial<Record<Why, Message>>> = {
   busy: publishingMessages.busy,
   taken: publishingMessages.taken,
   outdated: publishingMessages.outdated,
+  noImages: publishingMessages.noImages,
+  imagesFailed: publishingMessages.imagesFailed,
   obstacles: publishingMessages.obstacles,
   limited: publishingMessages.limited,
   unreachable: publishingMessages.unreachable,

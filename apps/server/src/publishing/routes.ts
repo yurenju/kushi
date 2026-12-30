@@ -45,6 +45,8 @@ const STATUS_OF: Record<PublishingProblem, number> = {
   busy: 503,
   taken: 409,
   outdated: 409,
+  noImages: 409,
+  imagesFailed: 503,
   published: 409,
   obstacles: 422,
   limited: 503,

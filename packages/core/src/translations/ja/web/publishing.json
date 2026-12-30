@@ -55,13 +55,57 @@
     "from": "The note was just changed elsewhere. What you see here is how it is now.",
     "text": "このノートはほかの場所で変更されました。ここに表示しているのは現在の内容です。"
   },
-  "images": {
+  "missingImages": {
     "from": {
-      "one": "This note has an image from the vault, and Kushi can’t publish images yet: {names}",
-      "other": "This note has {count} images from the vault, and Kushi can’t publish images yet: {names}"
+      "one": "Can’t find the image {names}, so the note can’t be published yet. Put it back, or take it out of the note.",
+      "other": "Can’t find {count} images, so the note can’t be published yet: {names}. Put them back, or take them out of the note."
     },
     "text": {
-      "other": "このノートには保管庫の画像が {count} 件あります。Kushi はまだ画像を公開できません：{names}"
+      "other": "画像が {count} 件見つからないため、まだ公開できません：{names}。画像を戻すか、ノートから取り除いてください。"
+    }
+  },
+  "largeImages": {
+    "from": {
+      "one": "The image {names} is over {limit}, which is too large to publish. Make it smaller.",
+      "other": "{count} images are over {limit}, which is too large to publish: {names}. Make them smaller."
+    },
+    "text": {
+      "other": "{limit} を超える画像が {count} 件あり、大きすぎて公開できません：{names}。小さくしてください。"
+    }
+  },
+  "imagesTogether": {
+    "from": "The images are {size} together. An article can have at most {limit}.",
+    "text": "画像は合わせて {size} です。1 つの記事に使えるのは {limit} までです。"
+  },
+  "tooManyImages": {
+    "from": {
+      "one": "The note has {count} image. An article can have at most {limit}.",
+      "other": "The note has {count} images. An article can have at most {limit}."
+    },
+    "text": {
+      "other": "このノートには画像が {count} 件あります。1 つの記事に使えるのは {limit} 件までです。"
+    }
+  },
+  "failedImages": {
+    "from": {
+      "one": "Kushi couldn’t read the image {names}. Close this and try again.",
+      "other": "Kushi couldn’t read {count} images: {names}. Close this and try again."
+    },
+    "text": {
+      "other": "Kushi が画像を {count} 件読み込めませんでした：{names}。閉じてもう一度お試しください。"
+    }
+  },
+  "readingImages": {
+    "from": "Reading the images…",
+    "text": "画像を読み込んでいます…"
+  },
+  "withImages": {
+    "from": {
+      "one": "{count} image goes along.",
+      "other": "{count} images go along."
+    },
+    "text": {
+      "other": "{count} 件の画像も一緒に公開されます。"
     }
   },
   "titleImages": {
@@ -145,6 +189,10 @@
     "from": "Publishing “{note}”…",
     "text": "「{note}」を公開しています…"
   },
+  "publishingImages": {
+    "from": "Publishing “{note}” and its images… Keep Kushi open until it’s done.",
+    "text": "「{note}」と画像を公開しています…終わるまで Kushi を閉じないでください。"
+  },
   "done": {
     "from": "Published “{note}”. You’ll see it once the website has updated.",
     "text": "「{note}」を公開しました。サイトが更新されると見られるようになります。"
@@ -226,8 +274,16 @@
     "text": "リポジトリのその場所にはすでにファイルがあります。別の英語の名前にしてください。"
   },
   "outdated": {
-    "from": "The note or the settings changed after you saw what would be public. Look at it again first.",
-    "text": "確認したあとでノートか設定が変更されました。もう一度確認が必要です。"
+    "from": "The note, its images or the settings changed after you saw what would be public. Look at it again first.",
+    "text": "確認したあとでノートか画像、設定が変更されました。もう一度確認が必要です。"
+  },
+  "noImages": {
+    "from": "The Kushi server doesn’t have all of the note’s images. One was deleted elsewhere, or isn’t synced.",
+    "text": "Kushi サーバーにこのノートの画像がそろっていません。ほかの場所で削除されたか、同期されていません。"
+  },
+  "imagesFailed": {
+    "from": "The Kushi server couldn’t read the note’s images just now.",
+    "text": "Kushi サーバーがこのノートの画像を読み込めませんでした。"
   },
   "obstacles": {
     "from": "The note can’t be published as it is now.",

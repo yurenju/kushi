@@ -194,12 +194,16 @@ export const usePublish = (
   };
 
   /** Does `act`, which publishes the note at `path`, with a notice that it goes on. */
-  const run = async <Outcome,>(path: NotePath, act: () => Promise<Outcome>): Promise<Outcome> => {
+  const run = async <Outcome,>(
+    path: NotePath,
+    act: () => Promise<Outcome>,
+    said: "publishing" | "publishingImages" = "publishing",
+  ): Promise<Outcome> => {
     setUnderWay((last) => new Set(last).add(path));
     notices.show({
       key: NOTICE,
       tone: "info",
-      text: t(publishingMessages.publishing, { note: nameShown(path) }),
+      text: t(publishingMessages[said], { note: nameShown(path) }),
       stays: true,
     });
     const outcome = await act();
@@ -207,11 +211,18 @@ export const usePublish = (
     return outcome;
   };
 
-  const send = async (path: NotePath, body: PublishBody, draft: Draft): Promise<void> => {
+  const send = async (
+    path: NotePath,
+    body: PublishBody,
+    draft: Draft,
+    images: readonly NotePath[],
+  ): Promise<void> => {
     if (remote === undefined || source === undefined) return panic("published with no server");
     setDrafts((last) => new Map(last).set(path, draft));
-    const outcome = await run(path, () =>
-      publishNote({ path, body }, { source, remote, autosaves, openNotes, clock }),
+    const outcome = await run(
+      path,
+      () => publishNote({ path, body, images }, { source, remote, autosaves, openNotes, clock }),
+      images.length > 0 ? "publishingImages" : "publishing",
     );
     match(outcome, {
       Ok: ({ value }) => published(path, value),
@@ -228,7 +239,7 @@ export const usePublish = (
         path={shownFor}
         day={localDay(clock.now())}
         draft={drafts.get(shownFor)}
-        onPublish={(body, draft) => void send(shownFor, body, draft)}
+        onPublish={(body, draft, images) => void send(shownFor, body, draft, images)}
         onGone={() => tell(t(publishingMessages.gone))}
         onEnd={() => setShownFor(undefined)}
       />

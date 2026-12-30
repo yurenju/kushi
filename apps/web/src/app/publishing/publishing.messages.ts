@@ -63,14 +63,54 @@ export const publishingMessages = defineMessages("publishing", {
       "Warning on the publish screen: another device or program changed the note since the screen opened",
     en: "The note was just changed elsewhere. What you see here is how it is now.",
   },
-  images: {
+  missingImages: {
     about:
-      "Problem on the publish screen, with nothing to be done about it yet but taking the images out. {names} are their file names",
+      "Problem on the publish screen: the note shows images that are not in the vault. {names} are their file names",
     en: {
-      one: "This note has an image from the vault, and Kushi can’t publish images yet: {names}",
+      one: "Can’t find the image {names}, so the note can’t be published yet. Put it back, or take it out of the note.",
       other:
-        "This note has {count} images from the vault, and Kushi can’t publish images yet: {names}",
+        "Can’t find {count} images, so the note can’t be published yet: {names}. Put them back, or take them out of the note.",
     },
+  },
+  largeImages: {
+    about:
+      "Problem on the publish screen: images over the size one may have. {names} are their file names, {limit} is that size, as 20 MB",
+    en: {
+      one: "The image {names} is over {limit}, which is too large to publish. Make it smaller.",
+      other:
+        "{count} images are over {limit}, which is too large to publish: {names}. Make them smaller.",
+    },
+  },
+  imagesTogether: {
+    about:
+      "Problem on the publish screen. {size} is how large all images of the note are together, {limit} is the most they may be, as 100 MB",
+    en: "The images are {size} together. An article can have at most {limit}.",
+  },
+  tooManyImages: {
+    about:
+      "Problem on the publish screen: {count} is how many images the note has, {limit} is the most it may have, 50",
+    en: {
+      one: "The note has {count} image. An article can have at most {limit}.",
+      other: "The note has {count} images. An article can have at most {limit}.",
+    },
+  },
+  failedImages: {
+    about:
+      "Problem on the publish screen: images of the vault that could not be read just now. {names} are their file names",
+    en: {
+      one: "Kushi couldn’t read the image {names}. Close this and try again.",
+      other: "Kushi couldn’t read {count} images: {names}. Close this and try again.",
+    },
+  },
+  readingImages: {
+    about:
+      "On the publish screen, in place of how many images go along, while Kushi reads them; until then “Publish” is off",
+    en: "Reading the images…",
+  },
+  withImages: {
+    about:
+      "On the publish screen, beside a check mark: how many images are published with the article",
+    en: { one: "{count} image goes along.", other: "{count} images go along." },
   },
   titleImages: {
     about:
@@ -151,6 +191,11 @@ export const publishingMessages = defineMessages("publishing", {
   publishing: {
     about: "Notice while it goes on. {note} is the note’s name",
     en: "Publishing “{note}”…",
+  },
+  publishingImages: {
+    about:
+      "The same notice where images go along, which takes longer: closing Kushi, or the phone going to sleep, stops it. {note} is the note’s name",
+    en: "Publishing “{note}” and its images… Keep Kushi open until it’s done.",
   },
   done: {
     about: "Notice. {note} is the note’s name",
@@ -239,7 +284,17 @@ export const publishingMessages = defineMessages("publishing", {
   },
   outdated: {
     about: "Reason why a note was not published",
-    en: "The note or the settings changed after you saw what would be public. Look at it again first.",
+    en: "The note, its images or the settings changed after you saw what would be public. Look at it again first.",
+  },
+  noImages: {
+    about:
+      "Reason why a note was not published: an image of it was deleted meanwhile, or this device has it and the server does not",
+    en: "The Kushi server doesn’t have all of the note’s images. One was deleted elsewhere, or isn’t synced.",
+  },
+  imagesFailed: {
+    about:
+      "Reason why a note was not published: the Kushi server’s storage did not give an image just now, which may work a moment later",
+    en: "The Kushi server couldn’t read the note’s images just now.",
   },
   obstacles: {
     about: "Reason why a note was not published",

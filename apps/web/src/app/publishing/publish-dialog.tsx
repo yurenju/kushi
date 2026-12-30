@@ -9,19 +9,28 @@ import {
 } from "react";
 import { isArticleName, PUBLISHED } from "@kushi/core/core/publishing/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
-import type { NotePath } from "@kushi/core/core/vault/index.ts";
-import { type Obstacle, publicationOf, publishedAt } from "@kushi/core/editor/core/index.ts";
+import { nameOf, type NotePath } from "@kushi/core/core/vault/index.ts";
+import {
+  type Obstacle,
+  type Publication,
+  publicationOf,
+  publishedAt,
+} from "@kushi/core/editor/core/index.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
 import type { PublishBody } from "@kushi/core/sync/publishing-http.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { commonMessages } from "../common.messages.ts";
 import { namesInRow } from "../joining.ts";
 import { useSettingsShown } from "../settings/vault-settings.ts";
+import { CheckIcon } from "../menu-icons.tsx";
+import { sizeLabel } from "../size-text.ts";
+import { useMainNoteTitles } from "../tasks/main-note-titles.ts";
 import { DialogWarning } from "../shell/dialog.tsx";
 import { DialogOrSheet } from "../shell/dialog-or-sheet.tsx";
 import { LabelledField, SegmentedChoice } from "../shell/form-parts.tsx";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { useSaving } from "../vault/saving-context.ts";
+import { type ArticleImages, useArticleImages } from "./article-images.ts";
 import { ArticlePreview } from "./article-preview.tsx";
 import { publishingMessages } from "./publishing.messages.ts";
 import "../styles/publishing.css";
@@ -44,8 +53,18 @@ const obstacleText = (obstacle: Obstacle): string | undefined =>
     AlreadyPublished: () => undefined,
     BadName: () => undefined,
     Empty: () => undefined,
-    Images: ({ images }) =>
-      t(publishingMessages.images, { count: images.length, names: namesInRow(images) }),
+    MissingImages: ({ images }) =>
+      t(publishingMessages.missingImages, { count: images.length, names: namesInRow(images) }),
+    UnreadImages: () => undefined,
+    LargeImages: ({ images, limit }) =>
+      t(publishingMessages.largeImages, {
+        count: images.length,
+        names: namesInRow(images),
+        limit: sizeLabel(limit),
+      }),
+    ImagesTogether: ({ size, limit }) =>
+      t(publishingMessages.imagesTogether, { size: sizeLabel(size), limit: sizeLabel(limit) }),
+    TooManyImages: ({ count, limit }) => t(publishingMessages.tooManyImages, { count, limit }),
     TitleImages: ({ images }) =>
       t(publishingMessages.titleImages, { count: images.length, names: namesInRow(images) }),
     Unconverted: ({ files }) =>
@@ -70,6 +89,35 @@ const Fact = (props: { readonly name: string; readonly children: ReactNode }) =>
   </div>
 );
 
+/** What there is to say of the images that go along: how many, once they are read. */
+const ImagesFact = (props: {
+  readonly of: Publication;
+  readonly images: Pick<ArticleImages, "hasFailed">;
+}) => {
+  const { images, obstacles } = props.of;
+  const failed = images.filter(({ path }) => props.images.hasFailed(path));
+  if (failed.length > 0) {
+    const names = namesInRow(failed.map(({ path }) => nameOf(path)));
+    return (
+      <p className="publish-obstacle" role="alert">
+        {t(publishingMessages.failedImages, { count: failed.length, names })}
+      </p>
+    );
+  }
+  // Too many, none is read, and how many there are is said already.
+  if (obstacles.some(({ _tag }) => _tag === "TooManyImages")) return null;
+  const isReading = obstacles.some(({ _tag }) => _tag === "UnreadImages");
+  if (images.length === 0 && !isReading) return null;
+  return (
+    <p className="publish-images" role="status">
+      {!isReading && <CheckIcon />}
+      {isReading
+        ? t(publishingMessages.readingImages)
+        : t(publishingMessages.withImages, { count: images.length })}
+    </p>
+  );
+};
+
 /**
  * The publish screen (發布畫面) for the note open at `path`: what is asked, and
  * all that will be public, as it is with every key typed. It is
@@ -79,7 +127,7 @@ export const PublishDialog = (props: {
   readonly path: NotePath;
   readonly day: Day;
   readonly draft: Draft | undefined;
-  readonly onPublish: (body: PublishBody, draft: Draft) => void;
+  readonly onPublish: (body: PublishBody, draft: Draft, images: readonly NotePath[]) => void;
   /** The note is not there any more. */
   readonly onGone: () => void;
   readonly onEnd: () => void;
@@ -97,6 +145,9 @@ export const PublishDialog = (props: {
   const [day] = useState(props.day);
   const [draft, setDraft] = useState(props.draft ?? NO_DRAFT);
   const ids = useId();
+  const { files: listed, subscribe } = useMainNoteTitles();
+  const files = useSyncExternalStore(subscribe, listed);
+  const images = useArticleImages();
   const nameBox = useRef<HTMLInputElement>(null);
 
   // Deleted, moved or published elsewhere: there is nothing to publish here any more.
@@ -111,13 +162,17 @@ export const PublishDialog = (props: {
   if (isOver) return null;
 
   const { name, answers } = draft;
-  const it = publicationOf({ path, text, settings, day, name, answers });
+  const publicationFor = (called: string) =>
+    publicationOf({
+      ...{ path, text, settings, day, name: called, answers, files },
+      content: images.content,
+    });
+  const it = publicationFor(name);
   const isNamed = isArticleName(name);
   // While there is no name yet, what stands for it is seen to be no part of the address.
   const withName = (made: string) =>
     name === "" ? made.replaceAll(MISSING, `<${t(publishingMessages.nameMissing)}>`) : made;
-  const shown =
-    name === "" ? publicationOf({ path, text, settings, day, name: MISSING, answers }) : it;
+  const shown = name === "" ? publicationFor(MISSING) : it;
   const answer = (property: string) => (value: string) =>
     setDraft({ name, answers: new Map(answers).set(property, value) });
   const isEmpty = (property: string) =>
@@ -133,6 +188,7 @@ export const PublishDialog = (props: {
           props.onPublish(
             { day, name, answers: Object.fromEntries(answers), hash: it.hash },
             draft,
+            it.images.map((image) => image.path),
           );
         })
       }
@@ -216,6 +272,7 @@ export const PublishDialog = (props: {
                 })}
               </DialogWarning>
             )}
+            <ImagesFact of={it} images={images} />
             {it.notSent.length > 0 && (
               <p className="publish-aside">
                 {t(publishingMessages.notSent, {
@@ -233,7 +290,7 @@ export const PublishDialog = (props: {
           >
             <h2>{t(publishingMessages.preview)}</h2>
             <ArticlePreview
-              path={path}
+              images={images}
               of={{
                 ...it,
                 properties: shown.properties.map((each) => ({

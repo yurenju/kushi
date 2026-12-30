@@ -14,9 +14,12 @@ import {
 } from "@kushi/core/lib/result/index.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
 import type { PublishingProblem } from "@kushi/core/sync/publishing-http.ts";
+import { base64Body, base64BodyLength } from "./base64-body.ts";
 
 const API = "https://api.github.com";
 const TIMEOUT_MS = 10_000;
+/** An image has longer: 20 MB of it are 27 MB on the way. Less than a note stays claimed (store.ts). */
+const IMAGE_TIMEOUT_MS = 30_000;
 
 /** GitHub did not do what was asked: why, in the words the app is told. */
 export class GitHubSaysNo {
@@ -68,7 +71,12 @@ const inUrl = (path: string): string => path.split("/").map(encodeURIComponent).
 export const gitHubBranch = (token: string, repo: string, branch: string) => {
   let expires: string | undefined;
 
+  /** The trees read so far: what a tree's hash stands for never changes. */
+  const trees = new Map<string, Answer>();
+
+  /** Asks GitHub; `body` is JSON to be, or a stream of JSON. */
   const ask = async (method: string, path: string, body?: unknown): Asked<Answer> => {
+    const isStream = body instanceof ReadableStream;
     const answered = await fromPromise(
       async (): Promise<Answer> => {
         const response = await fetch(`${API}/repos/${repo}${path}`, {
@@ -80,9 +88,9 @@ export const gitHubBranch = (token: string, repo: string, branch: string) => {
             "X-GitHub-Api-Version": "2026-03-10",
             ...(body === undefined ? {} : { "Content-Type": "application/json" }),
           },
-          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          ...(body === undefined ? {} : { body: isStream ? body : JSON.stringify(body) }),
           redirect: "manual",
-          signal: AbortSignal.timeout(TIMEOUT_MS),
+          signal: AbortSignal.timeout(isStream ? IMAGE_TIMEOUT_MS : TIMEOUT_MS),
         });
         const text = await response.text();
         const parsed = tryCatch(
@@ -136,6 +144,15 @@ export const gitHubBranch = (token: string, repo: string, branch: string) => {
   const writeBlob = (content: string): Asked<string> =>
     made("/git/blobs", { content, encoding: "utf-8" });
 
+  /** What the tree `sha` has in it. */
+  const treeAt = async (sha: string): Asked<Answer> => {
+    const known = trees.get(sha);
+    if (known !== undefined) return ok(known);
+    const answered = await ask("GET", `/git/trees/${sha}`);
+    if (answered._tag === "Ok" && answered.value.status === 200) trees.set(sha, answered.value);
+    return answered;
+  };
+
   return {
     /**
      * Whether the token may write to the branch, and when it expires. GitHub
@@ -159,6 +176,17 @@ export const gitHubBranch = (token: string, repo: string, branch: string) => {
 
     writeBlob,
 
+    /** Makes a blob of `content`, `size` bytes, which goes from there to GitHub without being kept here. */
+    writeImage: (content: R2ObjectBody["body"], size: number): Asked<string> => {
+      // Its length is known, so GitHub is told it.
+      const { readable, writable } = new FixedLengthStream(base64BodyLength(size));
+      // Should either end fail, so does the request, which tells of it.
+      void base64Body(content)
+        .pipeTo(writable)
+        .catch(() => undefined);
+      return made("/git/blobs", readable);
+    },
+
     /**
      * The hash of the blob at `path` in `head`; undefined when nothing is
      * there, "" for something else: a folder, or a file on the way to it, which
@@ -168,7 +196,7 @@ export const gitHubBranch = (token: string, repo: string, branch: string) => {
       const names = path.split("/");
       let folder = tree;
       for (const [index, name] of names.entries()) {
-        const answered = await ask("GET", `/git/trees/${folder}`);
+        const answered = await treeAt(folder);
         if (answered._tag === "Err") return answered;
         const { status, body } = answered.value;
         const entries = recordIn(body, "tree");

@@ -38,7 +38,7 @@ import {
 import { mouse } from "../editor/view/testing.ts";
 import { solidPng } from "../editor/view/solid-png.ts";
 import { canvasSnapshot, inPane, settled } from "./canvas/snapshot.ts";
-import { publishScreen, REPO, SET_UP } from "./publishing/testing.ts";
+import { publishScreen, REPO, says, SET_UP } from "./publishing/testing.ts";
 import { clickBeside, panes, treeRow } from "./panes-testing.ts";
 import {
   chooseInVaultMenu,
@@ -541,6 +541,42 @@ describe("同步到電腦上的目錄", () => {
     await expect
       .poll(() => textAt(device.folder, "a.md"), SYNCED)
       .toContain("published_to: src/posts/");
+  });
+
+  test("an image just put in the folder gets to the server first, and one kept from it is told of", async () => {
+    const server = newServer({
+      日記本: {
+        files: {
+          "a.md": "![[新.png]]\n",
+          ".kushi/settings.json": writeSettingsFile({ ...emptySettingsFile, publishing: SET_UP }),
+          ".kushi/ignore": "祕密/\n",
+        },
+      },
+    });
+    const publishing = fakePublishing({ repo: REPO });
+    server.givePublishing(publishing);
+    const device = await newDevice();
+    await signIn(server, device);
+    await syncToFolderAndSettle();
+    await writeAt(device.folder, "祕密/新.png", "圖");
+    lookNow();
+    await userEvent.click(page.getByRole("treeitem", { name: "a", exact: true }));
+    const publish = async () => {
+      await runInPalette("發布…");
+      await publishScreen().getByLabelText("英文名稱").fill("first");
+      await says(publishScreen(), "1 張圖片會一起放上去。");
+      await publishScreen().getByRole("button", { name: "發布", exact: true }).click();
+    };
+    await publish();
+    await says(page.getByRole("status", { name: "通知" }), "Kushi 伺服器上少了這篇筆記的圖片");
+    expect(publishing.repo().size).toBe(0);
+
+    await writeAt(device.folder, "新.png", "圖");
+    lookNow();
+    await expect.poll(() => textOn(server, "新.png"), SYNCED).toBe("圖");
+    await publish();
+    await expect.element(page.getByRole("button", { name: "已發布" })).toBeInTheDocument();
+    expect(publishing.repo().size).toBe(2);
   });
 
   test("the top bar shows nothing as a synced folder opens nor as a note is saved, and 同步中 once a save took 2 seconds", async () => {

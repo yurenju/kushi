@@ -1,3 +1,10 @@
+export {
+  assetNames,
+  inDestination,
+  MAX_IMAGE_BYTES,
+  MAX_IMAGES,
+  MAX_IMAGES_BYTES,
+} from "./assets.ts";
 export { parsePublishing, publishingJson } from "./publishing-json.ts";
 export {
   type ArticleProperty,

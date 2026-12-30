@@ -285,7 +285,7 @@ export const slowTestsWarning = (
   if (!ci || minutes <= SLOW_MINUTES) return undefined;
   return (
     `::warning title=Slow tests::The tests took ${minutes.toFixed(1)} minutes on this machine, over ${SLOW_MINUTES}. ` +
-    `At ${LIMIT_MINUTES} they are stopped: see docs/agents/testing.md (CI 怎麼分機器).`
+    `Tests that reach the limit are stopped: see docs/agents/testing.md (CI 怎麼分機器).`
   );
 };
 
@@ -295,21 +295,27 @@ type Check = { readonly name: string; readonly steps: readonly Step[]; readonly 
 export const checkFor = (
   argv: readonly string[],
 ): ({ readonly ok: true } & Check) | { readonly ok: false; readonly reason: string } => {
-  if (argv.includes("--static")) {
-    return { ok: true, name: "pnpm check:static", steps: STATIC_STEPS };
-  }
-  if (argv.includes("--no-browser")) {
-    const steps = stepsWithTests(["node", "server"]);
-    return { ok: true, name: "pnpm check --no-browser", steps };
-  }
-  const shardFlag = argv.indexOf("--browser-shard");
-  if (shardFlag !== -1) {
-    const shard = argv[shardFlag + 1] ?? "";
+  const [flag, value, ...rest] = argv;
+  if (flag === "--browser-shard" && rest.length === 0) {
+    const shard = value ?? "";
     return /^\d+\/\d+$/.test(shard)
       ? { ok: true, name: `pnpm check --browser-shard ${shard}`, steps: browserShardSteps(shard) }
       : { ok: false, reason: `--browser-shard is "${shard}"; use one like 2/3.` };
   }
-  if (!argv.includes("--fast")) return { ok: true, name: "pnpm check", steps: STEPS };
+  if (flag === undefined) return { ok: true, name: "pnpm check", steps: STEPS };
+  if (value === undefined && flag === "--static") {
+    return { ok: true, name: "pnpm check:static", steps: STATIC_STEPS };
+  }
+  if (value === undefined && flag === "--no-browser") {
+    const steps = stepsWithTests(["node", "server"]);
+    return { ok: true, name: "pnpm check --no-browser", steps };
+  }
+  if (value !== undefined || flag !== "--fast") {
+    return {
+      ok: false,
+      reason: `Unknown arguments: ${argv.join(" ")}. Use none, --static, --fast, --no-browser, or --browser-shard 2/3.`,
+    };
+  }
   const serverTests = needsServerTests(changedSinceMain(ROOT));
   return {
     ok: true,

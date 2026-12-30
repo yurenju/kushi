@@ -43,21 +43,11 @@ jobs:
       # A shallow checkout: perf:compare fetches the anchor commit itself.
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
-      # The page's text is Chinese; without a CJK font its layout would not be what writers see.
-      - uses: ./.github/actions/cjk-font
-      - name: Read Playwright version
-        id: playwright
-        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
-      # The same cache as the check job's: perf:compare also runs headless.
-      - name: Cache Playwright browsers
-        id: playwright-cache
-        uses: actions/cache@v4
+      # With a CJK font: the page's text is Chinese, and without one its layout
+      # would not be what writers see.
+      - uses: ./.github/actions/playwright
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-shell
-      - name: Install Chromium headless shell
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: pnpm exec playwright install --only-shell chromium
+          browser: chromium
       # The timing gates (*.perf.test.ts): a catastrophic regression on any machine.
       - run: pnpm test:perf
       # On failure the log lists both versions' numbers per scenario and the next step.

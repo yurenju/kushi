@@ -255,6 +255,19 @@ describe("the parts CI splits pnpm check into", () => {
     }
   });
 
+  test("arguments it does not know, or that do not go together, run nothing either", () => {
+    for (const argv of [
+      ["--browser-shard=1/3"],
+      ["--no-browser", "--browser-shard", "1/3"],
+      ["--fats"],
+    ]) {
+      expect(checkFor(argv)).toEqual({
+        ok: false,
+        reason: `Unknown arguments: ${argv.join(" ")}. Use none, --static, --fast, --no-browser, or --browser-shard 2/3.`,
+      });
+    }
+  });
+
   test("a failed shard points at the log its output already went to, instead of repeating it", () => {
     const text = report(
       stepsFor("--browser-shard", "1/3").map((step) => ({

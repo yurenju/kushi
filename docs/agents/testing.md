@@ -170,7 +170,7 @@ KUSHI_TRACE=1 pnpm test:perf apps/web/src/editor/view/editor.perf.test.ts -t "ty
 | `firefox`  | 6    | 同上，分成 6 片，在 Firefox 上跑                                            | 不用       |
 
 - `check` 和 `chromium` 加起來就是本機的 `pnpm check`。這兩個參數是給 CI 用的，本機照常跑 `pnpm check:fast` 和受影響的測試。
-- Vitest 依檔案路徑的雜湊分片，不看時間，所以各台不會一樣久。每個測試檔花的時間寫在那一台的 log 裡。
+- Vitest 依檔案路徑的雜湊分片，不看時間，所以各台不會一樣久。`chromium` 和 `firefox` 的 log 列出每個測試檔花的時間。
 - 一台跑測試超過 7 分鐘時，CI 結果頁會出現「Slow tests」提醒，不算失敗；到 10 分鐘就會被停掉而失敗。看到提醒時，先考慮照時間分片，再考慮加機器（改 `check.yml` 的 `matrix.shard`，總片數會跟著變）。
 - GitHub 免費方案同時最多跑 20 台，所以第三個 PR 同時跑 CI 時會排隊。
 
@@ -178,7 +178,7 @@ KUSHI_TRACE=1 pnpm test:perf apps/web/src/editor/view/editor.perf.test.ts -t "ty
 
 這一節講的是偶爾失敗的測試（flaky test）：在 CI 上偶爾紅、重跑又綠，本機還重現不出來。CI 會自動重試並把每一次不穩記到 issue 上（見下面的「CI 自動重試與記錄」）；要修的時候，這種測試很容易花很久都重現不出來，所以先給自己 15 分鐘，時間到了就換個做法，讓下一次失敗留下證據。診斷做了兩輪還沒找到原因，就改用別的方式測同一個行為（見「兩輪診斷的上限」）。
 
-`pnpm check` 的某一步超時（每一步上限 10 分鐘，CI 的每一台也一樣，可以用環境變數 `KUSHI_CHECK_LIMIT_MINUTES` 調整）代表它卡住了，不是測試紅了：去看報告印出的、停掉時正在跑的測試檔。
+`pnpm check` 的某一步超時（每一步上限 10 分鐘，CI 的每一台也一樣，可以用環境變數 `KUSHI_CHECK_LIMIT_MINUTES` 調整）代表它卡住了或太慢，不是測試紅了：去看報告印出的、停掉時正在跑的測試檔。
 
 ### CI 自動重試與記錄
 

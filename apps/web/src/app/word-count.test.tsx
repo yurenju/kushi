@@ -55,6 +55,16 @@ describe("字數 on a computer", () => {
     await expect.poll(opacity).toBe("1");
   });
 
+  test("comes back for what is selected with the keyboard after typing", async () => {
+    const editor = await open();
+    await userEvent.click(lineAt(editor, 1));
+    await userEvent.keyboard("{End}好");
+    await expect.poll(opacity).toBe("0");
+    await userEvent.keyboard("{Shift>}{Home}{/Shift}");
+    await expect.poll(cornerText).toBe("選取 4 字");
+    await expect.poll(opacity).toBe("1");
+  });
+
   test("is of what is selected, until nothing is", async () => {
     const editor = await open();
     await selectSecondLine(editor);

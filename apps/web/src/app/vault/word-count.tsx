@@ -44,14 +44,14 @@ const wordsText = ({ selected, words }: Counted): string =>
 
 /**
  * 字數, in the bottom right corner of the pane in use on a computer (AppShell
- * in docs/design-system.md): fades out with the top bar, and is not there for
- * a note with no words.
+ * in docs/design-system.md): fades out with the top bar, but not while text is
+ * selected, and is not there for a note with no words.
  */
 export const WordCount = (props: { readonly immersed: boolean }) => {
   const counted = useCounted();
   if (counted === undefined || (counted.words === 0 && !counted.selected)) return null;
   return (
-    <p className="word-count" data-immersed={props.immersed}>
+    <p className="word-count" data-immersed={props.immersed && !counted.selected}>
       {wordsText(counted)}
     </p>
   );

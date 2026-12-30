@@ -27,10 +27,6 @@
     "from": "Can’t update: this note isn’t synced",
     "text": "更新できません：このノートは同期されていません"
   },
-  "updateUnderWay": {
-    "from": "This article is being updated",
-    "text": "この記事を更新しています"
-  },
   "title": {
     "from": "Publish to {site}",
     "text": "{site} に公開"
@@ -278,8 +274,8 @@
     "text": "前回の操作が成功している可能性があります。もう一度試すとわかります。"
   },
   "beingPublished": {
-    "from": "“{note}” is being sent to GitHub right now. Look again in a minute.",
-    "text": "「{note}」を GitHub に送っているところです。1 分後にもう一度確認してください。"
+    "from": "GitHub is working on “{note}” right now. Look again in a minute.",
+    "text": "GitHub が「{note}」を処理しているところです。1 分後にもう一度確認してください。"
   },
   "unchanged": {
     "from": "The note and the website haven’t changed.",
@@ -420,7 +416,7 @@
   },
   "putBack": {
     "from": "Put it back",
-    "text": "元に戻す"
+    "text": "サイトに戻す"
   },
   "published": {
     "from": "Published",
@@ -465,5 +461,131 @@
   "noAddress": {
     "from": "The note doesn’t say its address. The file is {place}.",
     "text": "ノートにアドレスがありません。ファイルは {place} です。"
+  },
+  "beingSent": {
+    "from": "This article is being updated or taken down",
+    "text": "この記事を更新中、または公開の取り消し中です"
+  },
+  "unpublishOffline": {
+    "from": "Can’t unpublish while offline",
+    "text": "オフラインでは公開を取り消せません"
+  },
+  "unpublishFirstSync": {
+    "from": "Can’t unpublish until the sync is done",
+    "text": "同期が終わるまで公開を取り消せません"
+  },
+  "unpublishUnsynced": {
+    "from": "Can’t unpublish: this note isn’t synced",
+    "text": "公開を取り消せません：このノートは同期されていません"
+  },
+  "unpublishTitle": {
+    "from": "Take “{note}” off {site}?",
+    "text": "{site} から「{note}」を取り下げますか？"
+  },
+  "unpublishTitleNoSite": {
+    "from": "Take “{note}” off the website?",
+    "text": "サイトから「{note}」を取り下げますか？"
+  },
+  "unpublishText": {
+    "from": "The address will stop working. All of {folder} is deleted, translations too. The note in Kushi stays.",
+    "text": "アドレスは開けなくなります。{folder} は翻訳も含めてすべて削除されます。Kushi のノートはそのまま残ります。"
+  },
+  "unpublishHistory": {
+    "from": "It can still be seen in the history on GitHub.",
+    "text": "GitHub の履歴には内容が残ります。"
+  },
+  "unpublishNothing": {
+    "from": "{repo} doesn’t have this article in {folder}. It may have been deleted or moved there, or published to another repo. Unpublishing deletes nothing there. It only clears the note, so that it can be published again.",
+    "text": "{repo} の {folder} にこの記事はありません。削除または移動されたか、別のリポジトリに公開した可能性があります。取り消してもリポジトリは変わりません。ノートの公開情報だけが消え、また公開できるようになります。"
+  },
+  "unpublishOthers": {
+    "from": {
+      "one": "{count} file there was not sent by Kushi and is deleted too:",
+      "other": "{count} files there were not sent by Kushi and are deleted too:"
+    },
+    "text": {
+      "other": "Kushi が送っていない {count} 件のファイルも一緒に削除されます："
+    }
+  },
+  "unpublishUnknown": {
+    "from": {
+      "one": "Kushi has no record of what it sent there. This {count} file is deleted:",
+      "other": "Kushi has no record of what it sent there. These {count} files are deleted:"
+    },
+    "text": {
+      "other": "Kushi には送った内容の記録がありません。次の {count} 件のファイルが削除されます："
+    }
+  },
+  "unpublishChanged": {
+    "from": "The folder changed just now. Nothing was deleted yet.",
+    "text": "フォルダの内容がたった今変更されました。まだ何も削除していません。"
+  },
+  "unpublishLooking": {
+    "from": "Looking at what’s in the repo…",
+    "text": "リポジトリの中を確認しています…"
+  },
+  "unpublishNow": {
+    "from": "Unpublish",
+    "text": "公開を取り消す"
+  },
+  "unpublishing": {
+    "from": "Taking “{note}” off the website…",
+    "text": "「{note}」の公開を取り消しています…"
+  },
+  "unpublished": {
+    "from": "Unpublished “{note}”. It’s gone once the website has updated.",
+    "text": "「{note}」の公開を取り消しました。サイトが更新されると消えます。"
+  },
+  "unpublishedEarlier": {
+    "from": "“{note}” was already unpublished by an earlier try. Nothing was sent again.",
+    "text": "「{note}」の公開は前回の操作で取り消し済みでした。今回は何も送っていません。"
+  },
+  "notCleared": {
+    "from": "Kushi couldn’t clear the note.",
+    "text": "ノートの公開情報は消せませんでした。"
+  },
+  "notPublished": {
+    "from": "“{note}” isn’t published any more.",
+    "text": "「{note}」はもう公開されていません。"
+  },
+  "unpublishAgain": {
+    "from": "“{note}” isn’t unpublished yet: its folder in the repo changed just now.",
+    "text": "「{note}」の公開はまだ取り消していません。リポジトリのフォルダの内容がたった今変更されました。"
+  },
+  "unpublishLook": {
+    "from": "Look at it again…",
+    "text": "もう一度確認…"
+  },
+  "unpublishOutdated": {
+    "from": "The note or the settings were changed elsewhere just now.",
+    "text": "ノートか設定が、たった今ほかの場所で変更されました。"
+  },
+  "unpublishBadPlace": {
+    "from": "The note’s property “published_to” names a place that isn’t an article’s own folder.",
+    "text": "ノートのプロパティ「published_to」の場所は、記事専用のフォルダではありません。"
+  },
+  "unpublishOtherArticles": {
+    "from": "The article’s folder also has files that may be of other articles: {names}. Kushi won’t delete it. Take this article out in the repo, then unpublish it again.",
+    "text": "この記事のフォルダには、ほかの記事のものかもしれないファイルもあります：{names}。Kushi は削除しません。リポジトリでこの記事だけを削除してから、もう一度公開を取り消してください。"
+  },
+  "unpublishTooMany": {
+    "from": "The article’s folder has more than 500 files, too many for one article. Kushi won’t delete it. Take the article out in the repo, then unpublish it again.",
+    "text": "この記事のフォルダには 500 件を超えるファイルがあり、1 つの記事としては多すぎます。Kushi は削除しません。リポジトリでこの記事だけを削除してから、もう一度公開を取り消してください。"
+  },
+  "unpublishLastFiles": {
+    "from": "The repo has no other files, and GitHub doesn’t take a repo without any. Add another file there first, such as a README.",
+    "text": "リポジトリにほかのファイルがなく、GitHub は空のリポジトリを受け付けません。先に README などのファイルを追加してください。"
+  },
+  "unpublishUnsure": {
+    "from": "GitHub didn’t say how the last try for “{note}” ended. Try again in a minute: Kushi checks first.",
+    "text": "「{note}」の前回の結果について、GitHub から応答がありません。1 分後にもう一度試すと、Kushi が先に確認します。"
+  },
+  "unpublishNoAnswer": {
+    "from": "The Kushi server didn’t say whether “{note}” was taken down. Try again: Kushi checks first.",
+    "text": "「{note}」の公開を取り消したかどうか、Kushi サーバーから応答がありません。もう一度試すと、Kushi が先に確認します。"
+  },
+  "unpublish": {
+    "from": "Unpublish…",
+    "text": "公開を取り消す…"
   }
 }

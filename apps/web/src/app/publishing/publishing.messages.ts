@@ -38,10 +38,23 @@ export const publishingMessages = defineMessages("publishing", {
       "Small print at the end of a note’s menu, why “Update the article on the website…” is off",
     en: "Can’t update: this note isn’t synced",
   },
-  updateUnderWay: {
+  beingSent: {
     about:
-      "Small print at the end of a note’s menu, why “Update the article on the website…” is off",
-    en: "This article is being updated",
+      "Small print at the end of a note’s menu, why “Update the article on the website…” and “Unpublish…” are off: one of them goes on",
+    en: "This article is being updated or taken down",
+  },
+  unpublishOffline: {
+    about: "Small print, in a note’s menu and under “Published”, why “Unpublish…” is off",
+    en: "Can’t unpublish while offline",
+  },
+  unpublishFirstSync: {
+    about:
+      "Small print, in a note’s menu and under “Published”, why “Unpublish…” is off: the vault’s first sync to a folder on this computer goes on",
+    en: "Can’t unpublish until the sync is done",
+  },
+  unpublishUnsynced: {
+    about: "Small print, in a note’s menu and under “Published”, why “Unpublish…” is off",
+    en: "Can’t unpublish: this note isn’t synced",
   },
 
   title: {
@@ -296,8 +309,8 @@ export const publishingMessages = defineMessages("publishing", {
   },
   beingPublished: {
     about:
-      "Notice: another device publishes or updates the article at this moment, or this one did a moment ago. {note} is the note’s name",
-    en: "“{note}” is being sent to GitHub right now. Look again in a minute.",
+      "Notice: another device publishes, updates or unpublishes the article at this moment, or this one did a moment ago. {note} is the note’s name",
+    en: "GitHub is working on “{note}” right now. Look again in a minute.",
   },
   unchanged: {
     about: "After the reason why a note was not published",
@@ -446,6 +459,127 @@ export const publishingMessages = defineMessages("publishing", {
   putBack: {
     about: "Red button of a dialog: puts the article into the repo again",
     en: "Put it back",
+  },
+
+  unpublishTitle: {
+    about:
+      "Title of the dialog that asks before an article is taken off the website. {note} is the note’s name, {site} the website’s host, as example.com",
+    en: "Take “{note}” off {site}?",
+  },
+  unpublishTitleNoSite: {
+    about:
+      "The same title, where the note does not say the article’s address. {note} is the note’s name",
+    en: "Take “{note}” off the website?",
+  },
+  unpublishText: {
+    about:
+      "In that dialog. {folder} is where the article is in the GitHub repo, a folder that is deleted whole",
+    en: "The address will stop working. All of {folder} is deleted, translations too. The note in Kushi stays.",
+  },
+  unpublishHistory: {
+    about: "In that dialog, after the text before: what is deleted can still be read on GitHub",
+    en: "It can still be seen in the history on GitHub.",
+  },
+  unpublishNothing: {
+    about:
+      "In that dialog in place of both, where the article’s own file is not in the repo any more. {folder} is where it was, {repo} the GitHub repo, as owner/name. The note’s “published” and “published_to” properties are removed",
+    en: "{repo} doesn’t have this article in {folder}. It may have been deleted or moved there, or published to another repo. Unpublishing deletes nothing there. It only clears the note, so that it can be published again.",
+  },
+  unpublishOthers: {
+    about:
+      "Warning in that dialog, over a list of the {count} files. Most often they are translations",
+    en: {
+      one: "{count} file there was not sent by Kushi and is deleted too:",
+      other: "{count} files there were not sent by Kushi and are deleted too:",
+    },
+  },
+  unpublishUnknown: {
+    about:
+      "The same warning, where Kushi has no record of what it sent: the list has all {count} files of the folder",
+    en: {
+      one: "Kushi has no record of what it sent there. This {count} file is deleted:",
+      other: "Kushi has no record of what it sent there. These {count} files are deleted:",
+    },
+  },
+  unpublishChanged: {
+    about:
+      "In that dialog when it asks again: a file was added or changed there after the person agreed",
+    en: "The folder changed just now. Nothing was deleted yet.",
+  },
+  unpublishLooking: {
+    about: "In that dialog, while Kushi asks GitHub which files would be deleted",
+    en: "Looking at what’s in the repo…",
+  },
+  unpublishNow: {
+    about: "Red button of that dialog: takes the article off the website",
+    en: "Unpublish",
+  },
+  unpublishing: {
+    about: "Notice while it goes on. {note} is the note’s name",
+    en: "Taking “{note}” off the website…",
+  },
+  unpublished: {
+    about: "Notice. {note} is the note’s name",
+    en: "Unpublished “{note}”. It’s gone once the website has updated.",
+  },
+  unpublishedEarlier: {
+    about:
+      "Notice: an earlier try to unpublish had worked, though nobody heard of it. {note} is the note’s name",
+    en: "“{note}” was already unpublished by an earlier try. Nothing was sent again.",
+  },
+  notCleared: {
+    about:
+      "After either of those notices: the note was deleted meanwhile, so it still says that it is published",
+    en: "Kushi couldn’t clear the note.",
+  },
+  notPublished: {
+    about: "Notice when “Unpublish” is chosen. {note} is the note’s name",
+    en: "“{note}” isn’t published any more.",
+  },
+  unpublishAgain: {
+    about: "Notice in place of asking again, while another note is open. {note} is the note’s name",
+    en: "“{note}” isn’t unpublished yet: its folder in the repo changed just now.",
+  },
+  unpublishLook: {
+    about: "Button of that notice: asks again, with what is there now",
+    en: "Look at it again…",
+  },
+  unpublishOutdated: {
+    about: "Reason why an article was not taken down: another device changed or moved the note",
+    en: "The note or the settings were changed elsewhere just now.",
+  },
+  unpublishBadPlace: {
+    about:
+      "Reason why an article was not taken down: the note’s property names a file at the top of the repo, or among those GitHub runs. “published_to” is the property’s name",
+    en: "The note’s property “published_to” names a place that isn’t an article’s own folder.",
+  },
+  unpublishOtherArticles: {
+    about:
+      "Reason why an article was not taken down: the folder that would be deleted has other folders in it, or files like the article’s own. {names} are some of them",
+    en: "The article’s folder also has files that may be of other articles: {names}. Kushi won’t delete it. Take this article out in the repo, then unpublish it again.",
+  },
+  unpublishTooMany: {
+    about: "Reason why an article was not taken down",
+    en: "The article’s folder has more than 500 files, too many for one article. Kushi won’t delete it. Take the article out in the repo, then unpublish it again.",
+  },
+  unpublishLastFiles: {
+    about:
+      "Reason why an article was not taken down: the repo would have no files left, which GitHub refused",
+    en: "The repo has no other files, and GitHub doesn’t take a repo without any. Add another file there first, such as a README.",
+  },
+  unpublishUnsure: {
+    about:
+      "Notice: GitHub did not answer to the last step of taking an article down, or of an earlier try to publish it. {note} is the note’s name",
+    en: "GitHub didn’t say how the last try for “{note}” ended. Try again in a minute: Kushi checks first.",
+  },
+  unpublishNoAnswer: {
+    about:
+      "Notice: the Kushi server did not answer whether the article was taken down. {note} is the note’s name",
+    en: "The Kushi server didn’t say whether “{note}” was taken down. Try again: Kushi checks first.",
+  },
+  unpublish: {
+    about: "Button under “Published”: asks, then takes the article off the website",
+    en: "Unpublish…",
   },
 
   published: {

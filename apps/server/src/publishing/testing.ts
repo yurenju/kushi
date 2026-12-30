@@ -25,6 +25,9 @@ export const PROTECTED: Refusal = {
   message: "Repository rule violations found\n\nChanges must be made through a pull request.\n\n",
 };
 
+/** The tree of no files at all, as git has it everywhere. */
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
 const NOT_FOUND: Refusal = { status: 404, message: "Not Found" };
 const OUT_OF_REACH: Refusal = {
   status: 403,
@@ -82,7 +85,7 @@ export const fakeGitHub = async () => {
     message: string,
     parent: string | undefined,
   ): Promise<string> => {
-    const [tree, sha] = [await newSha(), await newSha()];
+    const [tree, sha] = [files.size === 0 ? EMPTY_TREE : await newSha(), await newSha()];
     trees.set(tree, files);
     commits.set(sha, { message, parent, tree });
     return sha;
@@ -96,6 +99,10 @@ export const fakeGitHub = async () => {
     token: "a-token",
     mayWrite: true,
     isPrivate: false,
+    /** Whether it makes a tree without files: its documentation does not say. */
+    takesEmpty: true,
+    /** What git has a blob as, where that is no plain file: a link, say. */
+    modes: new Map<string, string>(),
     expires: "2027-12-30 08:00:00 UTC",
     /** What becomes of a request, by its method and the start of its path in the repo: `PATCH /git/refs`. */
     troubles,
@@ -117,9 +124,17 @@ export const fakeGitHub = async () => {
       watched = { bodies: [], mostAtOnce: 0 };
       return watched;
     },
+    /** Another branch, `name`, from where `main` is. */
+    branch: (name: string): void => {
+      branches.set(name, branches.get("main") ?? "");
+    },
     /** Someone else commits `text` at `path`, or takes it away. */
-    commitByOther: async (path: string, text: string | Uint8Array | undefined): Promise<void> => {
-      const head = branches.get("main");
+    commitByOther: async (
+      path: string,
+      text: string | Uint8Array | undefined,
+      branch = "main",
+    ): Promise<void> => {
+      const head = branches.get(branch);
       const files = new Map(filesAt(head));
       if (text === undefined) files.delete(path);
       else {
@@ -127,7 +142,7 @@ export const fakeGitHub = async () => {
         blobs.set(blob, bytesOf(text));
         files.set(path, blob);
       }
-      branches.set("main", await commit(files, "By someone else", head));
+      branches.set(branch, await commit(files, "By someone else", head));
     },
     /** What the branch has at `path`. */
     bytesAt: (path: string): Uint8Array | undefined =>
@@ -195,13 +210,19 @@ export const fakeGitHub = async () => {
     }
     if (what === "/git/trees") {
       await once("tree");
-      const files = new Map(trees.get(textAt(body, "base_tree")) ?? []);
+      const base = textAt(body, "base_tree");
+      if (base === EMPTY_TREE) return trouble(NOT_FOUND);
+      const files = new Map(trees.get(base) ?? []);
       const entries = isRecord(body) && Array.isArray(body["tree"]) ? body["tree"] : [];
       for (const entry of entries) {
         const [path, sha] = [textAt(entry, "path"), textAt(entry, "sha")];
         if (isRecord(entry) && entry["sha"] === null) {
           // "Returns an error if you try to delete a file that does not exist."
-          if (!files.delete(path)) return trouble({ status: 422, message: "Invalid tree info" });
+          // Nor is one of another kind said to be taken away by a blob's entry.
+          const isKind =
+            textAt(entry, "mode") === (github.modes.get(files.get(path) ?? "") ?? "100644");
+          if (!isKind || !files.delete(path))
+            return trouble({ status: 422, message: "Invalid tree info" });
           continue;
         }
         if (!blobs.has(sha)) return trouble({ status: 422, message: "Invalid tree info" });
@@ -209,7 +230,9 @@ export const fakeGitHub = async () => {
         for (const each of files.keys()) if (path.startsWith(`${each}/`)) files.delete(each);
         files.set(path, sha);
       }
-      const sha = await newSha();
+      if (files.size === 0 && !github.takesEmpty)
+        return trouble({ status: 422, message: "Invalid tree info" });
+      const sha = files.size === 0 ? EMPTY_TREE : await newSha();
       trees.set(sha, files);
       return created(sha);
     }
@@ -236,15 +259,18 @@ export const fakeGitHub = async () => {
     return Response.json({ object: { sha } });
   };
 
-  /** One level of the tree `sha`: its files, and its folders, each a tree of its own. */
-  const levelOf = async (sha: string): Promise<Response> => {
+  /** One level of the tree `sha`, or with `recursive` all: its files, and its folders, each a tree of its own. */
+  const levelOf = async (sha: string, recursive: boolean): Promise<Response> => {
     const files = trees.get(sha);
-    if (files === undefined) return trouble(NOT_FOUND);
+    // One without files can be made, and is not there to be read.
+    if (files === undefined || sha === EMPTY_TREE) return trouble(NOT_FOUND);
     const folders = new Map<string, Map<string, string>>();
-    const tree: { path: string; type: string; sha: string }[] = [];
+    const tree: { path: string; mode: string; type: string; sha: string }[] = [];
+    const modeOf = (blob: string) => github.modes.get(blob) ?? "100644";
     for (const [path, blob] of files) {
       const [name = "", ...below] = path.split("/");
-      if (below.length === 0) tree.push({ path: name, type: "blob", sha: blob });
+      if (below.length === 0)
+        tree.push({ path: name, mode: modeOf(blob), type: "blob", sha: blob });
       else {
         folders.set(
           name,
@@ -253,9 +279,23 @@ export const fakeGitHub = async () => {
       }
     }
     for (const [name, inside] of folders) {
-      const folder = await newSha();
+      // As in git, the same files make the same tree.
+      const folder = await sha1(
+        encodeUtf8(JSON.stringify([...inside].toSorted(([a], [b]) => (a < b ? -1 : 1)))),
+      );
       trees.set(folder, inside);
-      tree.push({ path: name, type: "tree", sha: folder });
+      tree.push({ path: name, mode: "040000", type: "tree", sha: folder });
+      if (!recursive) continue;
+      const below: unknown = await (await levelOf(folder, true)).json();
+      for (const each of isRecord(below) && Array.isArray(below["tree"]) ? below["tree"] : []) {
+        const [type, mode, blob] = ["type", "mode", "sha"].map((key) => textAt(each, key));
+        tree.push({
+          path: `${name}/${textAt(each, "path")}`,
+          mode: mode ?? "",
+          type: type ?? "",
+          sha: blob ?? "",
+        });
+      }
     }
     return Response.json({ sha, tree, truncated: false });
   };
@@ -270,7 +310,7 @@ export const fakeGitHub = async () => {
     const of = commits.get(/^\/git\/commits\/(\w+)$/.exec(path)?.[1] ?? "");
     if (of !== undefined) return Response.json({ tree: { sha: of.tree } });
     const tree = /^\/git\/trees\/(\w+)$/.exec(path)?.[1];
-    if (tree !== undefined) return levelOf(tree);
+    if (tree !== undefined) return levelOf(tree, query.has("recursive"));
     if (path === "/commits") {
       const file = query.get("path") ?? "";
       const changed: { sha: string }[] = [];

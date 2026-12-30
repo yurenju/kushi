@@ -111,11 +111,13 @@ export const textStart = (note: NoteText): number => {
   return first === -1 ? note.lines.length : first;
 };
 
-/** A property to set, `was` being its lines before that, joined; undefined when there were none. */
+/** A property to set, or with no `lines` to take out; `was` is its lines before that, joined, undefined when there were none. */
 export type PropertyChange = {
   readonly name: string;
   readonly was?: string | undefined;
   readonly lines: readonly string[];
+  /** What it says, where Kushi fills it in without asking (自動帶入): to know it again. */
+  readonly filledIn?: string;
 };
 
 /** The lines of `property` in `note`, joined. */
@@ -140,10 +142,18 @@ export const settingProperty = (
   lines: propertyLines(name, value.values, value.list),
 });
 
+/** What takes the property `name` out of `note`. */
+export const removingProperty = (note: NoteText, name: string): PropertyChange => ({
+  ...settingProperty(note, name, { values: [], list: false }),
+  lines: [],
+});
+
 /**
  * `text`, a note's, with `changes` made to its properties: only those that
  * are still as they were, as what was written in one since is kept. A new one
- * goes after the others, below `---` lines made for it when there are none.
+ * goes after the others, below `---` lines made for it when there are none;
+ * and those go once nothing is between them any more, with the blank line
+ * that was made below them, unless what is under it would become properties.
  */
 export const withProperties = (text: string, changes: readonly PropertyChange[]): string => {
   const bom = text.startsWith(BOM) ? BOM : "";
@@ -153,7 +163,7 @@ export const withProperties = (text: string, changes: readonly PropertyChange[])
     lines.map((line) => ({ text: line, ending }));
   for (const { name, was, lines } of changes) {
     const there = propertiesOf(note)?.find((property) => property.name === name);
-    if (sourceOf(note, there) !== was) continue;
+    if (sourceOf(note, there) !== was || (there === undefined && lines.length === 0)) continue;
     const close = closingLine(note);
     if (close === undefined) {
       const isBlank = (note.lines[0]?.text ?? "").trim() === "";
@@ -163,6 +173,14 @@ export const withProperties = (text: string, changes: readonly PropertyChange[])
     }
     const { from, to } = there ?? { from: close, to: close };
     note = { lines: note.lines.toSpliced(from, to - from, ...asLines(lines)) };
+    if (lines.length === 0 && closingLine(note) === 1) {
+      const [first, ...rest] = note.lines.slice(2);
+      const opens = (line: Line | undefined) => line?.text.startsWith("---") === true;
+      const isBlank = first?.text === "" && rest.length > 0;
+      note = opens(first)
+        ? { lines: note.lines.toSpliced(0, 2, ...asLines([""])) }
+        : { lines: note.lines.slice(isBlank && !opens(rest[0]) ? 3 : 2) };
+    }
   }
   return bom + serializeNoteText(note);
 };
@@ -173,10 +191,16 @@ const restOf = (text: string): string => {
   return serializeNoteText({ lines: note.lines.slice((closingLine(note) ?? -1) + 1) });
 };
 
+/** Whether two texts are the same below their properties, but for the blank line made there with them. */
+const isSameBelow = (one: string, other: string): boolean => {
+  const [a, b] = [restOf(one), restOf(other)];
+  return a.endsWith(b) || b.endsWith(a);
+};
+
 /**
  * What `changer` makes of the properties of `base`, made in `other`, which
- * has changes of its own; undefined when `changer` changed more, took one
- * out, or the two changed the same one.
+ * has changes of its own; undefined when `changer` changed more, or the two
+ * changed the same one.
  */
 const withChangesOf = (changer: string, other: string, base: string): string | undefined => {
   const [from, to, onto] = [base, changer, other].map((text) => parseNoteText(withoutBom(text)));
@@ -193,20 +217,25 @@ const withChangesOf = (changer: string, other: string, base: string): string | u
       onto,
       there.find((each) => each.name === name),
     );
-  if (before.some(({ name }) => !after.some((each) => each.name === name))) return undefined;
+  const takenOut = before
+    .filter(({ name }) => !after.some((each) => each.name === name))
+    .map(({ name }): PropertyChange => ({ name, was: inBase(name), lines: [] }));
   const changes = after.flatMap((property): PropertyChange[] => {
     const { name } = property;
     const lines = to.lines.slice(property.from, property.to).map((line) => line.text);
     const [was, now] = [inBase(name), lines.join("\n")];
     return now === was || now === inOther(name) ? [] : [{ name, was, lines }];
   });
+  changes.push(...takenOut.filter(({ name }) => inOther(name) !== undefined));
   if (changes.some(({ name, was }) => inOther(name) !== was)) return undefined;
   // It changed nothing but these: made in the base, they come to its text.
   const all = after.flatMap((property): PropertyChange[] => {
     const lines = to.lines.slice(property.from, property.to).map((line) => line.text);
     return [{ name: property.name, was: inBase(property.name), lines }];
   });
-  return withProperties(base, all) === changer ? withProperties(other, changes) : undefined;
+  return withProperties(base, [...all, ...takenOut]) === changer
+    ? withProperties(other, changes)
+    : undefined;
 };
 
 /**
@@ -217,7 +246,6 @@ const withChangesOf = (changer: string, other: string, base: string): string | u
  */
 export const mergeByProperties = (theirs: string, ours: string, base: string): string | undefined =>
   // Most changes are to what is below: those are told without reading any property.
-  (theirs + ours).includes(PUBLISHED_TO) &&
-  (restOf(theirs).endsWith(restOf(base)) || restOf(ours).endsWith(restOf(base)))
+  (theirs + ours).includes(PUBLISHED_TO) && (isSameBelow(theirs, base) || isSameBelow(ours, base))
     ? (withChangesOf(theirs, ours, base) ?? withChangesOf(ours, theirs, base))
     : undefined;

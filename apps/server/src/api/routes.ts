@@ -64,7 +64,7 @@ const speaksOurVersion = (request: Request): boolean => {
 };
 
 const VAULT_ROUTE =
-  /^\/api\/vaults\/([^/]+)\/(list|changes|search|files|thumbnail|folders|live|move|notes|links|history|version|trash|append|activity|reports|path-key|diagnostics|publishing|github-token|publish)$/;
+  /^\/api\/vaults\/([^/]+)\/(list|changes|search|files|thumbnail|folders|live|move|notes|links|history|version|trash|append|activity|reports|path-key|diagnostics|publishing|github-token|publish|unpublish)$/;
 
 /**
  * What a request needs: reading, appending, or changing something. A ticket
@@ -110,6 +110,7 @@ const PATH_RESOURCES: ReadonlySet<string> = new Set([
   "append",
   "publishing",
   "publish",
+  "unpublish",
 ]);
 
 /** The refusal of a request within reach that needs an ability the credential lacks. */

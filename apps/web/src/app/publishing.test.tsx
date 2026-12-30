@@ -308,7 +308,7 @@ describe("on a computer", () => {
     await visit(server, OPEN);
     await fillIn();
     await publishButton().click();
-    await says(notice(), "「貓」正在送到 GitHub，一分鐘後再看看。");
+    await says(notice(), "GitHub 正在處理「貓」，一分鐘後再看看。");
     expect(notice().element().textContent).not.toContain("沒有變");
   });
 
@@ -465,7 +465,8 @@ describe("on a computer", () => {
     await publishedButton().click();
     const details = page.getByRole("dialog", { name: "已發布" });
     await says(details, `筆記裡沒有網址。檔案在 ${PLACE}。`);
-    await expect.element(details.getByRole("button")).not.toBeInTheDocument();
+    const buttons = details.getByRole("button").elements();
+    expect(buttons.map((button) => button.textContent)).toEqual(["取消發布…"]);
   });
 });
 

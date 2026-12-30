@@ -8,6 +8,7 @@ import { isRecord } from "@kushi/core/lib/record/index.ts";
 import { fromPromise } from "@kushi/core/lib/result/index.ts";
 import type {
   PublishBody,
+  PublishedInsideBody,
   PublishingBody,
   PublishingProblem,
   PublishingRefusal,
@@ -19,7 +20,7 @@ import { logPublishing } from "../diagnostics/request-log.ts";
 import { isAppClient } from "../oauth/clients.ts";
 import { reply } from "../reply.ts";
 import type { VaultObject } from "../vault/vault-object.ts";
-import { articleOf, checkToken, type NotPublished, publish } from "./publish.ts";
+import { articleOf, checkToken, type NotPublished, publish, unpublish } from "./publish.ts";
 import type { GitHubToken } from "./store.ts";
 
 /** The routes below a vault that are about publishing. */
@@ -27,6 +28,7 @@ export const PUBLISHING_ROUTES: ReadonlySet<string> = new Set([
   "publishing",
   "github-token",
   "publish",
+  "unpublish",
 ]);
 
 /** Whether `credential` is a grant to a Kushi app: integration keys and MCP clients are none. */
@@ -46,6 +48,12 @@ const STATUS_OF: Record<PublishingProblem, number> = {
   taken: 409,
   changed: 409,
   occupied: 409,
+  confirm: 409,
+  notPublished: 409,
+  badPlace: 422,
+  otherArticles: 422,
+  tooManyFiles: 422,
+  lastFiles: 422,
   outdated: 409,
   noImages: 409,
   imagesFailed: 503,
@@ -111,6 +119,7 @@ const publishBody = (raw: Record<string, unknown>): PublishBody | undefined => {
 /** What an app may know of the token: never the token. */
 const shown = (token: GitHubToken | undefined): PublishingBody => ({
   updates: true,
+  unpublishes: true,
   token:
     token === undefined
       ? null
@@ -130,6 +139,11 @@ export const publishingResponse = async (
 ): Promise<Response> => {
   switch (`${request.method} ${route}`) {
     case "GET publishing": {
+      if (new URL(request.url).searchParams.get("inside") === "true") {
+        if (note === undefined) return badRequest("`path` is not a path in a vault.");
+        const published = await vault.publishedInside(note);
+        return reply(200, { published } satisfies PublishedInsideBody);
+      }
       const unfinished = note !== undefined && (await vault.isPublishingUnfinished(note));
       const article = note === undefined ? undefined : await articleOf(vault, note);
       // Told of no article, the app would take the note for one that is not here yet.
@@ -152,12 +166,18 @@ export const publishingResponse = async (
     case "DELETE github-token":
       await vault.setGitHubToken(undefined);
       return new Response(null, { status: 204 });
-    case "POST publish": {
-      const body = publishBody(await bodyOf(request));
+    case "POST publish":
+    case "POST unpublish": {
+      const raw = await bodyOf(request);
       if (note === undefined) return badRequest("`path` is not a path in a vault.");
-      if (body === undefined)
+      const body = route === "publish" ? publishBody(raw) : undefined;
+      if (route === "publish" && body === undefined)
         return badRequest("Publishing needs `day`, `name`, `answers` and `hash`.");
-      const published = publish(vault, note, body, actor);
+      const { agreed } = raw;
+      const published =
+        body === undefined
+          ? unpublish(vault, note, typeof agreed === "string" ? { agreed } : {}, actor)
+          : publish(vault, note, body, actor);
       // The one who asked may be gone before GitHub is done.
       waitUntil(published);
       const outcome = await published;

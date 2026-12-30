@@ -1,5 +1,6 @@
 /** Reading every note of a vault, for what needs the links of all of them. */
 import { type FileVersion, type NotePath, type Vault } from "@kushi/core/core/vault/index.ts";
+import type { ExtendedCapabilities } from "@kushi/core/sync/capabilities.ts";
 
 /** How many notes are read at once: about 1.4 s for a vault of 4,000 notes (docs/research/2026-12-vault-file-discovery.md). */
 const READS_AT_ONCE = 16;
@@ -57,4 +58,22 @@ export const readNotes = async (
   };
   await Promise.all(Array.from({ length: Math.min(READS_AT_ONCE, paths.length) }, reader));
   return { notes, unread, notText };
+};
+
+/** The text of the notes at `paths`, all in one request with `readMany`, and how many could not be read. */
+export const textsOf = async (
+  vault: Vault,
+  readMany: ExtendedCapabilities["readMany"] | undefined,
+  paths: readonly NotePath[],
+  signal: AbortSignal,
+): Promise<{
+  readonly notes: readonly Pick<ReadNote, "path" | "text">[];
+  readonly unread: number;
+}> => {
+  const together = paths.length > 0 ? await readMany?.(paths) : undefined;
+  if (together?._tag === "Ok") {
+    return { notes: together.value.notes, unread: together.value.notDownloaded.length };
+  }
+  const { notes, unread } = await readNotes(vault, paths, { signal });
+  return { notes, unread: unread.length };
 };

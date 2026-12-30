@@ -6,6 +6,7 @@ import {
   mergeByProperties,
   propertiesOf,
   type PropertyValue,
+  removingProperty,
   settingProperty,
   withProperties,
 } from "./properties.ts";
@@ -107,6 +108,43 @@ describe("setting a property", () => {
   });
 });
 
+describe("taking a property out", () => {
+  const without = (text: string, ...names: string[]) =>
+    withProperties(
+      text,
+      names.map((name) => removingProperty(parseNoteText(withoutBom(text)), name)),
+    );
+
+  test("takes its lines alone", () => {
+    const note = "\uFEFF---\r\n# 註解\r\ntags:\r\n  - a\r\ntitle:  一  \r\n---\r\n\r\n內文  \r\n";
+    expect(without(note, "tags")).toBe(note.replace("tags:\r\n  - a\r\n", ""));
+    expect(without(note, "tags", "title")).toBe("\uFEFF---\r\n# 註解\r\n---\r\n\r\n內文  \r\n");
+    expect(without(note, "沒有")).toBe(note);
+    expect(without("內文", "沒有")).toBe("內文");
+  });
+
+  test.each(["# 標題\n內文", "", "\uFEFF內文\r\n第二行"])(
+    "the last one takes what was made for it: %j is as it was before",
+    (text) => {
+      expect(without(set(text, "published", one("x")), "published")).toBe(text);
+    },
+  );
+
+  test("not when it was changed since", () => {
+    const change = removingProperty(parseNoteText("---\ndate: 今天\n---\n"), "date");
+    const since = "---\ndate: 明天\n---\n";
+    expect(withProperties(since, [change])).toBe(since);
+  });
+
+  test("with none left, what is below does not become properties", () => {
+    const note = (between: string) => `---\na: 1\n---\n${between}---\nb: 2\n---\n`;
+    for (const between of ["", "\n"]) {
+      expect(without(note(between), "a")).toBe("\n---\nb: 2\n---\n");
+    }
+    expect(without(note("\n\n"), "a")).toBe("\n---\nb: 2\n---\n");
+  });
+});
+
 describe("merging a note one side only set properties of", () => {
   const BASE = "---\ntitle: 標題\n---\n第一段\n第二段";
   const PUBLISHED =
@@ -129,6 +167,25 @@ describe("merging a note one side only set properties of", () => {
   test("also what it wrote in another property", () => {
     const typed = BASE.replace("標題", "新標題");
     expect(mergeByProperties(PUBLISHED, typed, BASE)).toBe(PUBLISHED.replace("標題", "新標題"));
+  });
+
+  test("also when they were taken out, all of them too", () => {
+    const typed = PUBLISHED.replace("第二段", "第二段，還在打");
+    expect(mergeByProperties(BASE, typed, PUBLISHED)).toBe(
+      BASE.replace("第二段", "第二段，還在打"),
+    );
+    const only = "---\npublished_to: x\n---\n\n內文";
+    for (const both of [
+      mergeByProperties("內文", `${only}，還在打`, only),
+      mergeByProperties(`${only}，還在打`, "內文", only),
+    ]) {
+      expect(both).toBe("內文，還在打");
+    }
+  });
+
+  test("not when one took out what the other changed", () => {
+    const moved = PUBLISHED.replace("posts/a.md", "posts/b.md");
+    expect(mergeByProperties(BASE, moved, PUBLISHED)).toBeUndefined();
   });
 
   test("not where neither is published: other notes are merged as they were before", () => {

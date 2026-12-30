@@ -42,8 +42,10 @@ import {
   type Publication,
   publicationOf,
   type PublishedArticle,
+  type PublishedAt,
   publishedAt,
   rewriteLinks,
+  unpublishingOf,
   withProperties,
 } from "@kushi/core/editor/core/index.ts";
 import { withTasksNow } from "@kushi/core/sync/merge-notes.ts";
@@ -126,7 +128,7 @@ import {
   updateTaskIn,
 } from "./tasks.ts";
 import { linkedFilesOfPaths } from "@kushi/core/core/links/index.ts";
-import { MAX_IMAGES } from "@kushi/core/core/publishing/index.ts";
+import { MAX_IMAGES, PUBLISHED_TO } from "@kushi/core/core/publishing/index.ts";
 import type {
   ArticleBody,
   PublishBody,
@@ -1345,7 +1347,8 @@ export class VaultObject extends DurableObject {
       repo: settings.repo,
       branch: settings.branch,
       token: this.publishing.token(),
-      attempts: this.publishing.attempts(path, to),
+      // For the first time too: one that took down what was there may not be known to have.
+      attempts: this.publishing.attempts(settings.repo, path, to ?? publication.to),
       article,
       blobs: new Map(known),
     };
@@ -1409,13 +1412,15 @@ export class VaultObject extends DurableObject {
   }
 
   /** The request that has `claim` is done with the note at `path`; whether a try of it may still have published it. */
-  releasePublishing(claim: string, path: NotePath): boolean {
-    return this.publishing.attempts(this.publishing.release(claim) ?? path).length > 0;
+  releasePublishing(claim: string, path: NotePath): Promise<boolean> {
+    return this.isPublishingUnfinished(storedPath(this.publishing.release(claim) ?? path));
   }
 
-  /** Whether the end of a try to publish the note at `path` is not known. */
-  isPublishingUnfinished(path: NotePath): boolean {
-    return this.publishing.attempts(path).length > 0;
+  /** Whether the end of a try to publish the note at `path` is not known, in the repo the settings name. */
+  async isPublishingUnfinished(path: NotePath): Promise<boolean> {
+    const read = await this.settings();
+    const repo = read._tag === "Ok" ? read.value.publishing.repo : "";
+    return this.publishing.attempts(repo, path).length > 0;
   }
 
   /**
@@ -1439,22 +1444,112 @@ export class VaultObject extends DurableObject {
     return undefined;
   }
 
+  /** The notes that say they are published, each with where: all of them, or those at or below `path`. */
+  private publishedNotes(path?: NotePath): { readonly path: NotePath; readonly to: string }[] {
+    const inside = path === undefined ? "" : "AND (path = ? OR (path > ? AND path < ?))";
+    return this.sql
+      .exec<{ path: string; text: string }>(
+        `SELECT path, text FROM files WHERE instr(text, ?) > 0 ${inside} ORDER BY path`,
+        PUBLISHED_TO,
+        ...(path === undefined ? [] : [path, `${path}/`, `${path}0`]),
+      )
+      .toArray()
+      .flatMap((row) => {
+        const note = storedPath(row.path);
+        const at = isNote(note) ? publishedAt(row.text) : undefined;
+        return at === undefined ? [] : [{ path: note, to: at.to }];
+      });
+  }
+
+  /** Those at or below `path`. */
+  publishedInside(path: NotePath): NotePath[] {
+    return this.publishedNotes(path).map((note) => note.path);
+  }
+
+  /**
+   * What taking down (取消發布) the article of the note at `path` goes by;
+   * undefined when there is no such note, or the settings cannot be read.
+   */
+  async toUnpublish(path: NotePath): Promise<
+    | {
+        /** Where the note says it is published; undefined when it is not. */
+        readonly at: PublishedAt | undefined;
+        readonly repo: string;
+        readonly branch: string;
+        readonly token: GitHubToken | undefined;
+        readonly attempts: readonly Attempt[];
+        readonly article: PublishedArticle;
+        /** The files of every other article known, as far as they are in the same folder. */
+        readonly ofOthers: readonly string[];
+        readonly name: string | undefined;
+        readonly changes: NewAttempt["changes"];
+      }
+    | undefined
+  > {
+    const read = await this.settings();
+    const text = isNote(path) ? this.row(path)?.text : undefined;
+    if (read._tag === "Err" || typeof text !== "string") return undefined;
+    const settings = read.value.publishing;
+    const { repo, branch } = settings;
+    const at = publishedAt(text);
+    const attempts = this.publishing.attempts(repo, path, at?.to);
+    const known = { at, repo, branch, token: this.publishing.token(), attempts };
+    if (at === undefined) {
+      return { ...known, article: {}, ofOthers: [], name: undefined, changes: [] };
+    }
+    const folder = at.to.slice(0, at.to.lastIndexOf("/"));
+    const article = this.publishing.article(repo, at.to);
+    return {
+      ...known,
+      article,
+      ofOthers: [
+        ...this.publishing.ofOthers(repo, at.to, folder),
+        ...this.publishedNotes().flatMap(({ to }) =>
+          to !== at.to && to.startsWith(`${folder}/`) ? [to] : [],
+        ),
+      ],
+      ...unpublishingOf({
+        ...{ path, text, settings, article },
+        filled: this.publishing.filled(repo, at.to),
+      }),
+    };
+  }
+
+  /** As `beginPublishing`, right before the branch is asked to take the commit that takes the article down. */
+  async beginUnpublishing(
+    claim: string,
+    path: NotePath,
+    attempt: NewAttempt,
+  ): Promise<PublishingProblem | undefined> {
+    const read = await this.settings();
+    if (read._tag === "Err") return "outdated";
+    const { repo, branch } = read.value.publishing;
+    const to = publishedAt(this.row(path)?.text ?? "")?.to;
+    if (to !== attempt.to || repo !== attempt.repo || branch !== attempt.branch) return "outdated";
+    if (!this.publishing.renew(claim)) return "underWay";
+    this.publishing.begin(path, attempt);
+    return undefined;
+  }
+
   /** The branch did not take `commit`, and will not any more. */
   forgetPublishing(commit: string): void {
     this.publishing.forget(commit);
   }
 
   /**
-   * The branch has the commit of `attempt`: keeps what was sent, and gives
-   * the note its properties, wherever it is by now and whatever was written in
+   * The branch has the commit of `attempt`: keeps what was sent, or forgets
+   * it once that is taken down, and gives the note its properties, or takes them out, wherever it is by now and whatever was written in
    * it since. False when it is gone: back from the trash, the next try gives
    * them.
    */
   finishPublishing(attempt: NewAttempt, actor: string): boolean {
     return this.ctx.storage.transactionSync(() => {
       const note = this.publishing.noteOf(attempt.commit);
-      this.publishing.sent(attempt);
-      const row = note === undefined ? undefined : this.row(note);
+      // Another request found it done and did this: what was sent there since stays.
+      if (note === undefined) return true;
+      if (attempt.takesDown === true) this.publishing.takenDown(attempt);
+      else this.publishing.sent(attempt);
+      const row = this.row(note);
       if (typeof row?.text !== "string") return false;
       this.publishing.forget(attempt.commit);
       const text = withProperties(row.text, attempt.changes);

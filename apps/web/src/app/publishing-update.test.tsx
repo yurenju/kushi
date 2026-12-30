@@ -279,7 +279,7 @@ describe("updating", () => {
     await update();
     await says(notice(), "正在更新「貓」…");
     await menuButton().click();
-    await expect.element(page.getByText("正在更新這篇文章")).toBeVisible();
+    await expect.element(page.getByText("正在更新或取消發布這篇文章")).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await userEvent.click(page.getByRole("textbox").getByText("牠叫小白。"));
     await userEvent.keyboard("{End}喵");
@@ -351,7 +351,7 @@ describe("updating", () => {
 
   test.each([
     ["tokenRefused", "GitHub 不接受這把金鑰，可能過期了。", "打開設定"],
-    ["underWay", "「貓」正在送到 GitHub，一分鐘後再看看。", "再試一次"],
+    ["underWay", "GitHub 正在處理「貓」，一分鐘後再看看。", "再試一次"],
     ["outdated", "看過之後，筆記、圖片或設定又被改過，要先再看一次。", "再試一次"],
   ] as const)("told %s, says so and what to do", async (problem, said, action) => {
     const { server, publishing } = await ready();

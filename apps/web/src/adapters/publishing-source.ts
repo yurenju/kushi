@@ -15,10 +15,11 @@ import {
   type HttpResponse,
 } from "@kushi/core/sync/http-server-vault.ts";
 import { API_VERSION } from "@kushi/core/sync/index.ts";
-import type { ChangedElsewhere } from "@kushi/core/core/publishing/index.ts";
+import type { ChangedElsewhere, Removal } from "@kushi/core/core/publishing/index.ts";
 import {
   type ArticleBody,
   parsePublishedBody,
+  parsePublishedInside,
   parsePublishingBody,
   parsePublishingRefusal,
   type PublishBody,
@@ -28,6 +29,7 @@ import {
   type PublishingProblem,
   type StoredToken,
   type TokenBody,
+  type UnpublishBody,
 } from "@kushi/core/sync/publishing-http.ts";
 import type { DeviceSetting } from "./kushi-server-vault.ts";
 
@@ -36,8 +38,9 @@ export type PublishingFailed = {
   readonly why: PublishingProblem | "noAnswer";
   /** Whether the note may be published all the same, by this try or an earlier one. */
   readonly unfinished: boolean;
-  /** What it is about, for `changed` and `occupied`. */
+  /** What it is about, for `changed`, `confirm`, and `occupied` or `otherArticles`. */
   readonly changed?: ChangedElsewhere;
+  readonly removal?: Removal;
   readonly occupied?: readonly string[];
 };
 
@@ -55,6 +58,8 @@ export type PublishingShown = {
   readonly token: StoredToken | null | undefined;
   /** Whether it updates (更新) what is published; undefined while it has not said. */
   readonly updates: boolean | undefined;
+  /** Whether it takes that down (取消發布); the same. */
+  readonly unpublishes: boolean | undefined;
   /** What it said last of each article asked about, by where that is in the repo. */
   readonly articles: ReadonlyMap<string, ArticleBody>;
 };
@@ -81,6 +86,13 @@ export type PublishingSource = {
     path: NotePath,
     body: PublishBody,
   ) => AsyncResult<PublishedBody, PublishingFailed>;
+  /** Takes the article of the note at `path` down (取消發布), as `body` says. */
+  readonly unpublish: (
+    path: NotePath,
+    body: UnpublishBody,
+  ) => AsyncResult<PublishedBody, PublishingFailed>;
+  /** The notes at or below `path` that are published, as the server has them; undefined when it does not say. */
+  readonly inside: (path: NotePath) => Promise<readonly NotePath[] | undefined>;
 };
 
 export const createPublishingSource = (options: {
@@ -93,7 +105,10 @@ export const createPublishingSource = (options: {
 }): PublishingSource => {
   const { server, vault, supported } = options;
   const listeners = new Set<() => void>();
-  const nothing: PublishingShown = { token: undefined, updates: undefined, articles: new Map() };
+  const nothing: PublishingShown = {
+    ...{ token: undefined, updates: undefined, unpublishes: undefined },
+    articles: new Map(),
+  };
   let shown: PublishingShown | undefined = supported.read() ? nothing : undefined;
   /** How many reads have begun, and which of them the last of each article is from: one begun before a note was published may end after. */
   let reads = 0;
@@ -163,16 +178,29 @@ export const createPublishingSource = (options: {
     }
     const answer = await answered(asked, parsePublishingBody);
     if (answer._tag === "Err") return undefined;
-    const { token, updates = false, article, unfinished = false } = answer.value;
+    const { token, article, unfinished = false } = answer.value;
+    const { updates = false, unpublishes = false } = answer.value;
     const isLast = article !== undefined && turn > (readIn.get(article.to) ?? 0);
     if (isLast) readIn.set(article.to, turn);
     const articles = shown?.articles ?? nothing.articles;
     become({
       token,
       updates,
+      unpublishes,
       articles: isLast ? new Map(articles).set(article.to, article) : articles,
     });
     return { unfinished, article };
+  };
+
+  /** Asks for the article of a note to be published, or taken down: once that is so, nothing is known of it any more. */
+  const send = async (path: string, body: PublishBody | UnpublishBody) => {
+    const answer = await answered(request("POST", path, body), parsePublishedBody);
+    const at = answer._tag === "Ok" ? answer.value.unpublished : undefined;
+    if (at !== undefined && shown !== undefined) {
+      readIn.set(at, reads);
+      become({ ...shown, articles: new Map([...shown.articles].filter(([to]) => to !== at)) });
+    }
+    return answer;
   };
 
   return {
@@ -195,7 +223,12 @@ export const createPublishingSource = (options: {
       taken(
         await answered(request("DELETE", publishingPaths.token(vault)), () => ({ token: null })),
       ),
-    publish: (path, body) =>
-      answered(request("POST", publishingPaths.publish(vault, path), body), parsePublishedBody),
+    publish: (path, body) => send(publishingPaths.publish(vault, path), body),
+    unpublish: (path, body) => send(publishingPaths.unpublish(vault, path), body),
+    inside: async (path) => {
+      const asked = request("GET", publishingPaths.inside(vault, path));
+      const answer = await answered(asked, parsePublishedInside);
+      return answer._tag === "Ok" ? answer.value.published : undefined;
+    },
   };
 };

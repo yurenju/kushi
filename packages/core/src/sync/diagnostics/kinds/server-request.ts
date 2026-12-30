@@ -26,8 +26,9 @@ export const API_ROUTES = [
   "publishing",
   /** Storing or deleting that token. */
   "github-token",
-  /** Publishing a note. */
+  /** Publishing a note, and taking its article down. */
   "publish",
+  "unpublish",
   /** `/api/events`: the events (行程) of Google Calendar. */
   "events",
 ] as const;
@@ -108,6 +109,6 @@ export const serverRequest = {
   google: field.optional(field.oneOf(["off", "ok", "partial", "ended", "unavailable"])),
   /** For `events`: how many there were. */
   events: field.optional(field.number),
-  /** For `publish` and `github-token`: how it went, or what the app is told was wrong. */
+  /** For `publish`, `unpublish` and `github-token`: how it went, or what the app is told was wrong. */
   publishing: field.optional(field.oneOf(["ok", ...PUBLISHING_PROBLEMS])),
 };

@@ -219,5 +219,31 @@
   "folderNotEmpty": {
     "from": "“{name}” wasn’t deleted. It still has files that Kushi doesn’t list or that were just put there.",
     "text": "「{name}」沒有刪除：裡面還有 Kushi 沒列出或剛放進去的檔案。"
+  },
+  "publishedFile": {
+    "from": "Its article stays on the website.",
+    "text": "文章還會留在網站上。"
+  },
+  "publishedInFolder": {
+    "from": {
+      "one": "{count} note in it is published. Its article stays on the website.",
+      "other": "{count} notes in it are published. Their articles stay on the website."
+    },
+    "text": {
+      "other": "裡面有 {count} 篇筆記已經發布，文章還會留在網站上。"
+    }
+  },
+  "unpublishFirst": {
+    "from": "To take it down, unpublish the note before you delete it.",
+    "text": "要從網站拿掉，先取消發布再刪除。"
+  },
+  "unreadPublished": {
+    "from": {
+      "one": "Couldn’t read {count} note to be deleted, so it isn’t known whether it’s published.",
+      "other": "Couldn’t read {count} notes to be deleted, so it isn’t known whether they’re published."
+    },
+    "text": {
+      "other": "要刪除的筆記有 {count} 篇讀不到，不知道有沒有發布過。"
+    }
   }
 }

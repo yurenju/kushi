@@ -2,16 +2,19 @@
 // repo in memory in place of GitHub. It works the article out from what the
 // vault has, as the real one does, so a test proves that the preview is what
 // goes out.
-import { isSameRepo, repoChanges } from "@kushi/core/core/publishing/index.ts";
+import { isSameRepo, removalOf, repoChanges } from "@kushi/core/core/publishing/index.ts";
 import { isDay } from "@kushi/core/core/tasks/index.ts";
 import { parseSettingsFile, settingsPath } from "@kushi/core/core/settings/index.ts";
 import { linkedFilesOfPaths } from "@kushi/core/core/links/index.ts";
-import { isImagePath, type NotePath } from "@kushi/core/core/vault/index.ts";
+import { isImagePath, isNote, isWithin, type NotePath } from "@kushi/core/core/vault/index.ts";
 import {
+  type FilledIn,
+  filledIn,
   type ImageContent,
   publicationOf,
   type PublishedArticle,
   publishedAt,
+  unpublishingOf,
   withProperties,
 } from "@kushi/core/editor/core/index.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
@@ -21,6 +24,7 @@ import type { MemoryServerVault } from "@kushi/core/sync/index.ts";
 import type {
   PublishBody,
   PublishedBody,
+  PublishedInsideBody,
   PublishingBody,
   PublishingProblem,
   PublishingRefusal,
@@ -68,7 +72,10 @@ export const fakePublishing = (initial?: StoredToken) => {
   const repo = new Map<string, string>();
   /** What was last sent of each article, by its place; an image has the hash of its hash for a blob. */
   const articles = new Map<string, PublishedArticle>();
+  /** What was filled in in the note of each. */
+  const filled = new Map<string, readonly FilledIn[]>();
   let updates = true;
+  let unpublishes = true;
   let readsFail = false;
   /** The notes it was asked about, oldest first. */
   const reads: NotePath[] = [];
@@ -153,12 +160,62 @@ export const fakePublishing = (initial?: StoredToken) => {
       ...(article ?? { day: body.day, name: body.name }),
       files: blobs,
     });
+    if (article === undefined) filled.set(it.to, filledIn(it.changes));
     const writeBack = async (isEarlier: boolean): Promise<PublishedBody> => {
       const now = (await textIn(vault, note)) ?? panic("the note is gone");
       const written = encodeUtf8(withProperties(now.text, it.changes));
       await vault.write(note, written, now.version);
       unwritten.delete(note);
       return { url: it.url, earlier: isEarlier, written: true, unchanged };
+    };
+    if (problem === "lost") {
+      problem = undefined;
+      unwritten.set(note, () => writeBack(true));
+      return "lost";
+    }
+    const done = await writeBack(false);
+    if (problem !== "unheard") return done;
+    problem = undefined;
+    return "unheard";
+  };
+
+  const unpublish = async (
+    vault: MemoryServerVault,
+    note: NotePath,
+    agreed: string | undefined,
+  ): Promise<PublishedBody | FakeProblem | FakeRefusal> => {
+    const earlier = unwritten.get(note);
+    if (earlier !== undefined) return earlier();
+    const parsed = parseSettingsFile((await textIn(vault, settingsPath))?.text ?? "{}");
+    const read = await textIn(vault, note);
+    if (parsed._tag === "Err" || read === undefined) return "outdated";
+    const at = publishedAt(read.text);
+    if (at === undefined) return "notPublished";
+    const { to, url = "" } = at;
+    const article = articles.get(to) ?? {};
+    const settings = parsed.value.publishing;
+    const inside = [...repo].filter(([path]) => path.startsWith(to.replace(/[^/]*$/, "")));
+    const plan = removalOf({
+      ...{ repo: settings.repo, branch: settings.branch, to },
+      ...{ files: article.files, ofOthers: [], agreed },
+      paths: inside.map(([path]) => path),
+      tree: await gitBlobOf(JSON.stringify(inside)),
+    });
+    if (plan._tag === "TooManyFiles") return "tooManyFiles";
+    if (plan._tag === "OtherArticles") return { problem: "otherArticles", occupied: plan.paths };
+    if (plan._tag === "Confirm") return { problem: "confirm", removal: plan.about };
+    for (const path of plan.paths) repo.delete(path);
+    const { changes } = unpublishingOf({
+      ...{ path: note, text: read.text, settings, article },
+      filled: filled.get(to),
+    });
+    articles.delete(to);
+    filled.delete(to);
+    const writeBack = async (isEarlier: boolean): Promise<PublishedBody> => {
+      const now = (await textIn(vault, note)) ?? panic("the note is gone");
+      await vault.write(note, encodeUtf8(withProperties(now.text, changes)), now.version);
+      unwritten.delete(note);
+      return { url, earlier: isEarlier, written: true, unpublished: to };
     };
     if (problem === "lost") {
       problem = undefined;
@@ -199,6 +256,10 @@ export const fakePublishing = (initial?: StoredToken) => {
     becomeOlder: () => {
       updates = false;
     },
+    /** It is from before they could be taken down (取消發布). */
+    becomeOlderThanUnpublishing: () => {
+      unpublishes = false;
+    },
     /** Whether it fails to say how things stand, from now on. */
     failReads: (fail: boolean) => {
       readsFail = fail;
@@ -215,6 +276,8 @@ export const fakePublishing = (initial?: StoredToken) => {
     failNext: (next: FakeProblem) => {
       problem = next;
     },
+    /** Whether one still will. */
+    isToFail: () => problem !== undefined,
     /** Answers no request to change something until what this gives is called. */
     hold: (): (() => void) => {
       const { promise, resolve } = Promise.withResolvers<void>();
@@ -228,8 +291,21 @@ export const fakePublishing = (initial?: StoredToken) => {
       path: Result<NotePath, unknown>,
       raw: unknown,
       signal?: AbortSignal,
-    ): Promise<PublishingBody | PublishedBody | FakeProblem | FakeRefusal> => {
-      if (asked === "GET publishing") {
+    ): Promise<
+      PublishingBody | PublishedInsideBody | PublishedBody | FakeProblem | FakeRefusal
+    > => {
+      if (asked === "GET inside" && unpublishes) {
+        if (readsFail || path._tag === "Err") return "unheard";
+        const listing = await vault.list();
+        const published: NotePath[] = [];
+        for (const each of listing._tag === "Ok" ? listing.value.entries : []) {
+          if (!isNote(each.path) || !isWithin(each.path, path.value)) continue;
+          const read = await textIn(vault, each.path);
+          if (publishedAt(read?.text ?? "") !== undefined) published.push(each.path);
+        }
+        return { published };
+      }
+      if (asked === "GET publishing" || asked === "GET inside") {
         if (path._tag === "Ok") reads.push(path.value);
         if (readsFail) return "unheard";
         const unfinished = path._tag === "Ok" && unwritten.has(path.value);
@@ -239,7 +315,7 @@ export const fakePublishing = (initial?: StoredToken) => {
         const { files, ...first } = (at && articles.get(at.to)) ?? {};
         const known = { ...first, ...(files === undefined ? {} : { files }) };
         return {
-          ...{ token, unfinished, updates },
+          ...{ token, unfinished, updates, unpublishes },
           ...(settings._tag === "Err" || at === undefined
             ? {}
             : {
@@ -263,6 +339,11 @@ export const fakePublishing = (initial?: StoredToken) => {
       if (asked === "POST publish") {
         const note = path._tag === "Ok" ? path.value : panic("no path of a note");
         return publish(vault, note, publishBody(body));
+      }
+      if (asked === "POST unpublish") {
+        const note = path._tag === "Ok" ? path.value : panic("no path of a note");
+        const { agreed } = body;
+        return unpublish(vault, note, typeof agreed === "string" ? agreed : undefined);
       }
       token =
         asked === "PUT github-token"

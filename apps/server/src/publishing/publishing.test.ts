@@ -162,6 +162,20 @@ const problem = (why: string) => ({ error: "not_published", problem: why });
 /** Told so while an earlier try may have worked. */
 const unfinished = (why: string) => ({ ...problem(why), unfinished: true });
 
+/** Takes the note's article down, once the folder in the state `agreed` is agreed to be lost. */
+const unpublish = (agreed?: string, note = NOTE) =>
+  call(
+    token,
+    "POST",
+    publishingPaths.unpublish(vault, notePath(note)),
+    JSON.stringify(agreed === undefined ? {} : { agreed }),
+  );
+/** What would go with the note's article, as the person is asked about it. */
+const removalOf = async (agreed?: string, note = NOTE) => {
+  const refused = parsePublishingRefusal(await problemOf(unpublish(agreed, note)));
+  return refused?.removal ?? panic(`not asked, but told ${refused?.problem}`);
+};
+
 const deleteNote = async (path = NOTE): Promise<void> => {
   const { headers } = await call(token, "GET", apiPaths.file(vault, path));
   await call(token, "DELETE", apiPaths.file(vault, path), undefined, {
@@ -205,18 +219,19 @@ const ready = async () => {
 
 describe("the GitHub token", () => {
   it("is stored once it may write, and told of without itself", async () => {
-    expect(await state()).toEqual({ token: null, updates: true });
+    expect(await state()).toEqual({ token: null, updates: true, unpublishes: true });
     const stored = await storeToken();
     const known = {
       token: { repo: "octo/blog", expires: "2027-12-30T08:00:00.000Z" },
       updates: true,
+      unpublishes: true,
     };
     expect(await stored.json()).toEqual(known);
     expect(await state()).toEqual(known);
     // Nobody sees that it was checked.
     expect(github.messages()).toHaveLength(2);
     expect((await call(token, "DELETE", publishingPaths.token(vault))).status).toBe(204);
-    expect(await state()).toEqual({ token: null, updates: true });
+    expect(await state()).toEqual({ token: null, updates: true, unpublishes: true });
   });
 
   it("may have no end", async () => {
@@ -224,6 +239,7 @@ describe("the GitHub token", () => {
     expect(await (await storeToken()).json()).toEqual({
       token: { repo: "octo/blog" },
       updates: true,
+      unpublishes: true,
     });
   });
 
@@ -690,9 +706,9 @@ describe("a try whose end nobody heard", () => {
 
   it("is no try of another note, nor of a new one where it was", async () => {
     await lose();
+    await deleteNote();
     await put("別的.md", TEXT);
     expect(await problemOf(publish({}, "別的.md"))).toEqual(problem("taken"));
-    await deleteNote();
     await put(NOTE, TEXT);
     expect(await problemOf(publish())).toEqual(problem("taken"));
     // The note itself, once it is back.
@@ -701,6 +717,13 @@ describe("a try whose end nobody heard", () => {
     const first = (await stub.trash()).at(-1);
     await stub.restoreTrashed(first?.id ?? "");
     expect(await (await publish()).json()).toEqual(completed);
+  });
+
+  it("is completed before another note is published there, whose record it would take", async () => {
+    await lose();
+    await put("別的.md", TEXT);
+    expect(await problemOf(publish({}, "別的.md"))).toEqual(problem("taken"));
+    expect(await read()).toBe(PUBLISHED);
   });
 
   it("is told of, and completed whatever the note says by now", async () => {
@@ -1097,12 +1120,442 @@ describe("updating an article", () => {
   });
 });
 
+describe("taking an article down", () => {
+  const FOLDER = "posts/2026/2026-12-30_walk";
+  const JA = `${FOLDER}/content.ja.md`;
+  /** What is left of the note: the title was asked for, the day was not. */
+  const LEFT = `---\ntitle: 散步\n---\n\n${TEXT}`;
+  const down = {
+    url: "https://blog.example/2026-12-30_walk",
+    earlier: false,
+    written: true,
+    unpublished: TO,
+  };
+  const published = async () => {
+    await ready();
+    expect((await publish()).status).toBe(200);
+  };
+  const kept = () =>
+    runInDurableObject(env.VAULT.get(env.VAULT.idFromName(vault)), (_, { storage }) =>
+      ["published_files", "published_articles", "publishing_attempts"].map(
+        (table) => storage.sql.exec(`SELECT * FROM ${table}`).toArray().length,
+      ),
+    );
+
+  it("takes its whole folder out of the repo as one commit, and what says it is published out of the note", async () => {
+    await published();
+    await github.commitByOther(JA, "散歩");
+    await github.commitByOther(`${FOLDER}/assets/ja/圖.png`, Uint8Array.of(1));
+    await github.commitByOther("posts/2026/2026-12-30_walk-2/content.md", "別的文章");
+    const asked = await removalOf();
+    expect(asked).toMatchObject({ folder: FOLDER, count: 3, known: true });
+    expect(new Set(asked.others)).toEqual(new Set([JA, `${FOLDER}/assets/ja/圖.png`]));
+    expect(github.pathsIn(FOLDER)).toHaveLength(3);
+    const commits = github.messages().length;
+    expect(await (await unpublish(asked.state)).json()).toEqual(down);
+    expect(github.messages()).toHaveLength(commits + 1);
+    expect(github.messages()[0]).toBe("Unpublish walk");
+    expect(github.pathsIn("posts")).toEqual(["posts/2026/2026-12-30_walk-2/content.md"]);
+    expect(github.fileAt("README.md")).toBe("一個 blog");
+    expect(await read()).toBe(LEFT);
+    expect(await kept()).toEqual([0, 0, 0]);
+  });
+
+  it("leaves a note that can be published again, in the same place on the same day", async () => {
+    await published();
+    await unpublish((await removalOf()).state);
+    expect(await problemOf(unpublish())).toEqual(problem("notPublished"));
+    expect(await (await publish({ text: LEFT })).json()).toMatchObject({ earlier: false });
+    expect(github.fileAt(TO)).toBe(FILE);
+    expect(await read()).toBe(PUBLISHED);
+  });
+
+  it("takes away files that are no plain ones too", async () => {
+    await published();
+    github.modes.set(await blobOf("content.md"), "120000");
+    await github.commitByOther(`${FOLDER}/index.txt`, "content.md");
+    expect((await unpublish((await removalOf()).state)).status).toBe(200);
+    expect(github.pathsIn("posts")).toEqual([]);
+  });
+
+  it("asks again when the folder is another by then, also right before the branch takes it", async () => {
+    await published();
+    const first = await removalOf();
+    await github.commitByOther(JA, "散歩");
+    const second = await removalOf(first.state);
+    expect(second.others).toEqual([JA]);
+    github.beforeMoving = () => github.commitByOther(JA, "散歩した");
+    const third = await removalOf(second.state);
+    expect(github.fileAt(JA)).toBe("散歩した");
+    expect(await read()).toBe(PUBLISHED);
+    // What others do elsewhere in the repo is no matter.
+    github.beforeMoving = () => github.commitByOther("posts/other/content.md", "別的");
+    expect((await unpublish(third.state)).status).toBe(200);
+    expect(github.pathsIn("posts")).toEqual(["posts/other/content.md"]);
+  });
+
+  it("takes nothing away once only the article's own file is gone, and clears the note", async () => {
+    await published();
+    await github.commitByOther(JA, "散歩");
+    await github.commitByOther(`${FOLDER}/part-2/content.md`, "別的文章");
+    expect(await problemOf(unpublish())).toMatchObject(problem("otherArticles"));
+    // As the person is told to do.
+    await github.commitByOther(TO, undefined);
+    const commits = github.messages().length;
+    const asked = await removalOf();
+    expect(asked).toMatchObject({ folder: FOLDER, count: 0, others: [] });
+    expect(await (await unpublish(asked.state)).json()).toEqual(down);
+    expect(github.messages()).toHaveLength(commits);
+    expect(github.pathsIn(FOLDER)).toEqual([JA, `${FOLDER}/part-2/content.md`]);
+    expect([await read(), await kept()]).toEqual([LEFT, [0, 0, 0]]);
+  });
+
+  it("asks again when the note or the settings are of another place since, also where that has nothing", async () => {
+    await published();
+    const { state: agreed } = await removalOf();
+    await put(NOTE, PUBLISHED.replace("_walk/", "_stroll/"));
+    expect(await removalOf(agreed)).toMatchObject({ count: 0 });
+    await put(NOTE, PUBLISHED);
+    github.branch("next");
+    await github.commitByOther(TO, undefined, "next");
+    await configure({ branch: "next" });
+    expect(await removalOf(agreed)).toMatchObject({ count: 0 });
+    expect(await read()).toBe(PUBLISHED);
+  });
+
+  it("can take the last file of the repo away, and it be published to again", async () => {
+    await published();
+    await github.commitByOther("README.md", undefined);
+    expect((await unpublish((await removalOf()).state)).status).toBe(200);
+    expect(github.messages()[0]).toBe("Unpublish walk");
+    expect((await publish({ text: LEFT })).status).toBe(200);
+    expect(github.fileAt(TO)).toBe(FILE);
+  });
+
+  it("says so when GitHub does not take a repo without files", async () => {
+    await published();
+    await github.commitByOther("README.md", undefined);
+    github.takesEmpty = false;
+    const { state: agreed } = await removalOf();
+    expect(await problemOf(unpublish(agreed))).toEqual(problem("lastFiles"));
+    expect([github.fileAt(TO), await read()]).toEqual([FILE, PUBLISHED]);
+  });
+
+  it("takes out what Kushi filled in, though the settings say another by now", async () => {
+    await published();
+    await configure({ properties: [] });
+    expect((await unpublish((await removalOf()).state)).status).toBe(200);
+    expect(await read()).toBe(LEFT);
+  });
+
+  it("knows what an update filled in too", async () => {
+    await published();
+    const series = { name: "series", from: "auto", value: "舊", list: false, unknown: {} } as const;
+    const properties = [...SETTINGS.properties, series];
+    await configure({ properties });
+    const update = { text: PUBLISHED, name: "", update: {}, settings: { properties } };
+    expect((await publish(update)).status).toBe(200);
+    expect(await read()).toContain("series: 舊\n");
+    await configure({ properties: [...SETTINGS.properties, { ...series, value: "新" }] });
+    expect((await unpublish((await removalOf()).state)).status).toBe(200);
+    expect(await read()).toBe(LEFT);
+  });
+
+  it("is done when the folder is not there any more, once that is agreed to", async () => {
+    await published();
+    await github.commitByOther(TO, undefined);
+    const commits = github.messages().length;
+    const asked = await removalOf();
+    expect(asked).toMatchObject({ count: 0 });
+    expect(await (await unpublish(asked.state)).json()).toEqual(down);
+    expect(github.messages()).toHaveLength(commits);
+    expect([await read(), await kept()]).toEqual([LEFT, [0, 0, 0]]);
+  });
+
+  it("is done when someone else took it away while the person was asked", async () => {
+    await published();
+    const { state: agreed } = await removalOf();
+    await github.commitByOther(TO, undefined);
+    expect(await (await unpublish(agreed)).json()).toEqual(down);
+    // But nothing agreed to is not a folder that came back.
+    expect((await publish({ text: LEFT })).status).toBe(200);
+    expect(await removalOf(agreed.replace(/ .*/, " "))).toMatchObject({ count: 1 });
+  });
+
+  it("without a record of what was sent, tells of every file first", async () => {
+    await published();
+    await github.commitByOther(JA, "散歩");
+    await runInDurableObject(env.VAULT.get(env.VAULT.idFromName(vault)), (_, { storage }) => {
+      storage.sql.exec("DELETE FROM published_files");
+    });
+    const asked = await removalOf();
+    expect(asked).toMatchObject({ known: false, count: 2 });
+    expect(new Set(asked.others)).toEqual(new Set([TO, JA]));
+  });
+
+  it.each<[string, string, string]>([
+    ["at the top of the repo", "content.md", "badPlace"],
+    ["what GitHub runs", ".github/workflows/deploy.md", "badPlace"],
+    ["outside it", "posts/../../content.md", "badPlace"],
+    ["the folder of the whole site", "src/content.md", "otherArticles"],
+    ["the folder of all articles", "posts/index.md", "otherArticles"],
+  ])("never takes away %s, whatever the note says", async (_, place, why) => {
+    await published();
+    const others = [".github/workflows/deploy.yml", "src/app.ts", "src/posts/a/content.md"];
+    for (const path of [...others, "src/content.md", "posts/index.md"]) {
+      await github.commitByOther(path, "x");
+    }
+    await put(NOTE, PUBLISHED.replace(TO, place));
+    const commits = github.messages().length;
+    for (const agreed of [undefined, "", "a-tree"]) {
+      expect(await problemOf(unpublish(agreed))).toMatchObject(problem(why));
+    }
+    expect(github.messages()).toHaveLength(commits);
+    expect(github.fileAt(TO)).toBe(FILE);
+  });
+
+  it("nor a folder with an article of another note in it, sent or only said to be", async () => {
+    await published();
+    const inside = `${FOLDER}/content.part.md`;
+    await github.commitByOther(inside, "別的文章");
+    expect((await removalOf()).others).toEqual([inside]);
+    await put("別的.md", `---\npublished_to: ${inside}\n---\n`);
+    expect(await problemOf(unpublish())).toEqual({
+      ...problem("otherArticles"),
+      occupied: [inside],
+    });
+    await deleteNote("別的.md");
+    await runInDurableObject(env.VAULT.get(env.VAULT.idFromName(vault)), (_, { storage }) => {
+      storage.sql.exec("INSERT INTO published_files VALUES ('octo/blog', 'b.md', ?, 'x')", inside);
+    });
+    expect(await problemOf(unpublish())).toMatchObject(problem("otherArticles"));
+  });
+
+  it("keeps what was written in the note meanwhile, and what the person changed", async () => {
+    await published();
+    const { state: agreed } = await removalOf();
+    github.beforeMoving = () =>
+      put(NOTE, `${PUBLISHED.replace("date: 2026-12-30", "date: 2020-01-01")}還在寫。\n`);
+    expect((await unpublish(agreed)).status).toBe(200);
+    expect(await read()).toBe(`---\ntitle: 散步\ndate: 2020-01-01\n---\n\n${TEXT}還在寫。\n`);
+  });
+
+  it.each<[string, () => unknown, string]>([
+    [
+      "the token expired",
+      () => github.troubles.set("GET /git/ref", BAD_CREDENTIALS),
+      "tokenRefused",
+    ],
+    ["the token may only read", () => (github.mayWrite = false), "noWriting"],
+    [
+      "the branch is protected",
+      () => github.troubles.set("PATCH /git/refs", PROTECTED),
+      "protected",
+    ],
+    [
+      "GitHub is not there",
+      () => github.troubles.set("GET /git/trees", "unreachable"),
+      "unreachable",
+    ],
+  ])("when %s, says so and leaves the note and the repo", async (_, given, why) => {
+    await published();
+    const { state: agreed } = await removalOf();
+    given();
+    expect(await problemOf(unpublish(agreed))).toEqual(problem(why));
+    expect([github.fileAt(TO), await read()]).toEqual([FILE, PUBLISHED]);
+    expect(await kept()).toEqual([1, 1, 0]);
+  });
+
+  it("leaves the copies of the note, whose update asks as for one that is gone", async () => {
+    await published();
+    const copy = "寫作/散步 2.md";
+    await put(copy, PUBLISHED);
+    await unpublish((await removalOf()).state);
+    expect(await read(copy)).toBe(PUBLISHED);
+    const again = { text: PUBLISHED, name: "", update: {} };
+    const asked = parsePublishingRefusal(await problemOf(publish(again, copy)));
+    expect(asked?.changed).toMatchObject({ gone: true, known: false });
+    // It can be cleared of it as well.
+    const cleared = await removalOf(undefined, copy);
+    expect(cleared).toMatchObject({ count: 0 });
+    expect((await unpublish(cleared.state, copy)).status).toBe(200);
+    expect(await read(copy)).toBe(LEFT);
+  });
+
+  it("tells which notes in a folder are published", async () => {
+    await published();
+    await put("寫作/別的.md", "提到 published_to: x\n");
+    await put("寫作2.md", PUBLISHED);
+    const inside = async (path: string) =>
+      (await call(token, "GET", publishingPaths.inside(vault, notePath(path)))).json();
+    expect(await inside("寫作")).toEqual({ published: [NOTE] });
+    expect(await inside(NOTE)).toEqual({ published: [NOTE] });
+    expect(await inside("寫作/別的.md")).toEqual({ published: [] });
+  });
+
+  describe("whose end nobody heard", () => {
+    const lose = async (act: () => Promise<Response>) => {
+      github.troubles.set("PATCH /git/refs", "lost");
+      github.beforeMoving = async () => github.troubles.set("GET /git/ref", "unreachable");
+      expect(await problemOf(act())).toEqual(unfinished("unsure"));
+      github.troubles.clear();
+    };
+    const loseDown = async () => {
+      const { state: agreed } = await removalOf();
+      await lose(() => unpublish(agreed));
+      expect(github.pathsIn("posts")).toEqual([]);
+      expect(await read()).toBe(PUBLISHED);
+    };
+
+    it("is completed by the next one, asked or not, with nothing taken away again", async () => {
+      await published();
+      await loseDown();
+      const commits = github.messages().length;
+      expect(await (await unpublish()).json()).toEqual({ ...down, earlier: true });
+      expect(github.messages()).toHaveLength(commits);
+      expect([await read(), await kept()]).toEqual([LEFT, [0, 0, 0]]);
+    });
+
+    it("also by an update, which then sends nothing", async () => {
+      await published();
+      await loseDown();
+      const next = await publish({ text: PUBLISHED, name: "", update: {} });
+      expect(await next.json()).toEqual({ ...down, earlier: true });
+      expect(github.pathsIn("posts")).toEqual([]);
+    });
+
+    it("also when someone put an article there since, which stays", async () => {
+      await published();
+      await loseDown();
+      await github.commitByOther(TO, "別人的");
+      expect(await (await unpublish("a-tree")).json()).toMatchObject({ earlier: true });
+      expect(github.fileAt(TO)).toBe("別人的");
+    });
+
+    it("forgets nothing of what another note published there since", async () => {
+      await published();
+      await loseDown();
+      const other = "散步.md";
+      await put(other, TEXT);
+      expect((await publish({}, other)).status).toBe(200);
+      const sent = await articleOf(other);
+      expect(sent?.files).toHaveLength(1);
+      // That one's first had to be known.
+      expect(await read()).toBe(LEFT);
+      expect(await problemOf(unpublish())).toEqual(problem("notPublished"));
+      // Nor does the request that took it down, should it only get to that now.
+      const late = { commit: "done", repo: "octo/blog", branch: "main", to: TO, url: "" };
+      await env.VAULT.get(env.VAULT.idFromName(vault)).finishPublishing(
+        { ...late, files: [], changes: [], removed: [TO], takesDown: true },
+        "app",
+      );
+      expect(await articleOf(other)).toEqual(sent);
+    });
+
+    it("counts for nothing once the settings name another repo", async () => {
+      await published();
+      await loseDown();
+      await configure({ repo: "octo/other" });
+      const asked = async () =>
+        parsePublishingBody(
+          await (await call(token, "GET", publishingPaths.state(vault, notePath(NOTE)))).json(),
+        )?.unfinished;
+      expect(await asked()).toBe(false);
+      expect(await problemOf(unpublish())).toEqual(problem("anotherRepo"));
+      await configure();
+      expect(await asked()).toBe(true);
+    });
+
+    it("is not taken for done when it is not", async () => {
+      await published();
+      const { state: agreed } = await removalOf();
+      github.troubles.set("PATCH /git/refs", "unreachable");
+      expect(await problemOf(unpublish(agreed))).toEqual(unfinished("unsure"));
+      github.troubles.clear();
+      expect(await problemOf(unpublish(agreed))).toEqual(unfinished("unsure"));
+      await aMinuteLater();
+      expect(await (await unpublish(agreed)).json()).toEqual(down);
+    });
+
+    it("of publishing it, is settled first, and the article then taken down", async () => {
+      await ready();
+      await lose(() => publish());
+      expect(await read()).toBe(TEXT);
+      const asked = await removalOf();
+      expect(asked).toMatchObject({ count: 1, others: [] });
+      expect(await (await unpublish(asked.state)).json()).toEqual(down);
+      expect(await read()).toBe(LEFT);
+    });
+
+    it("of a note in the trash, does not bring back that it is published", async () => {
+      await published();
+      const text = PUBLISHED.replace("走走", "走很久");
+      const copy = "寫作/散步 2.md";
+      await put(copy, PUBLISHED);
+      await put(NOTE, text);
+      await lose(() => publish({ text, name: "", update: {} }));
+      await deleteNote();
+      expect((await unpublish((await removalOf(undefined, copy)).state, copy)).status).toBe(200);
+      expect(await kept()).toEqual([0, 0, 0]);
+      await restoreNote();
+      const asked = await removalOf();
+      expect(asked).toMatchObject({ count: 0 });
+      expect((await unpublish(asked.state)).status).toBe(200);
+      expect(await read()).toBe(LEFT.replace("走走", "走很久"));
+    });
+
+    it("of a note in the trash, forgets nothing of what a copy published since", async () => {
+      await published();
+      const copy = "寫作/散步 2.md";
+      await put(copy, PUBLISHED);
+      await loseDown();
+      await deleteNote();
+      const again = { text: PUBLISHED, name: "", update: {} };
+      const asked = parsePublishingRefusal(await problemOf(publish(again, copy)));
+      const update = { overwrite: asked?.changed?.state ?? panic("not asked") };
+      expect((await publish({ ...again, update }, copy)).status).toBe(200);
+      const sent = await articleOf(copy);
+      expect(sent?.files).toHaveLength(1);
+      await restoreNote();
+      expect(await (await unpublish()).json()).toMatchObject({ earlier: true, unpublished: TO });
+      expect(await read()).toBe(LEFT);
+      expect(await articleOf(copy)).toEqual(sent);
+      expect(github.pathsIn("posts")).toEqual([TO]);
+    });
+  });
+
+  it("is done by one at a time, and by none while the article is updated", async () => {
+    await published();
+    const { state: agreed } = await removalOf();
+    const others: unknown[] = [];
+    github.beforeMoving = async () => {
+      others.push(await problemOf(unpublish(agreed)));
+      others.push(await problemOf(publish({ text: PUBLISHED, name: "", update: {} })));
+    };
+    expect((await unpublish(agreed)).status).toBe(200);
+    expect(others.map((other) => parsePublishingRefusal(other)?.problem)).toEqual([
+      "underWay",
+      "underWay",
+    ]);
+  });
+
+  it("takes nothing away once the note says something else", async () => {
+    await published();
+    const { state: agreed } = await removalOf();
+    github.before.set("tree", () => put(NOTE, TEXT));
+    expect(await problemOf(unpublish(agreed))).toEqual(problem("outdated"));
+    expect(github.fileAt(TO)).toBe(FILE);
+  });
+});
+
 describe("who may publish", () => {
   const all = (bearer: string) => [
     call(bearer, "GET", publishingPaths.state(vault)),
     storeToken({}, bearer),
     call(bearer, "DELETE", publishingPaths.token(vault)),
     call(bearer, "POST", publishingPaths.publish(vault, notePath(NOTE)), "{}"),
+    call(bearer, "GET", publishingPaths.inside(vault, notePath(NOTE))),
+    call(bearer, "POST", publishingPaths.unpublish(vault, notePath(NOTE)), "{}"),
   ];
   const statuses = async (bearer: string) =>
     (await Promise.all(all(bearer))).map((response) => response.status);
@@ -1120,8 +1573,8 @@ describe("who may publish", () => {
       { access: "write", vaults: "all" },
       await registerMcpClient(),
     );
-    expect(await statuses(key)).toEqual([403, 403, 403, 403]);
-    expect(await statuses(agent.access_token)).toEqual([403, 403, 403, 403]);
+    expect(await statuses(key)).toEqual([403, 403, 403, 403, 403, 403]);
+    expect(await statuses(agent.access_token)).toEqual([403, 403, 403, 403, 403, 403]);
     const { tools } = await (await mcpClient(agent.access_token)).listTools();
     expect(tools.filter(({ name }) => /publish|github|token/i.test(name))).toEqual([]);
     expect(github.calls).toEqual([]);
@@ -1131,10 +1584,10 @@ describe("who may publish", () => {
   it("is an app that may write to this vault", async () => {
     await ready();
     const reader = await authorize(owner, { access: "read", vaults: "all" });
-    expect(await statuses(reader.access_token)).toEqual([200, 403, 403, 403]);
+    expect(await statuses(reader.access_token)).toEqual([200, 403, 403, 403, 200, 403]);
     const other = await createVault(token, `別的 ${vaults}`);
     const elsewhere = await authorize(owner, { access: "write", vaults: [other] });
-    expect(await statuses(elsewhere.access_token)).toEqual([403, 403, 403, 403]);
+    expect(await statuses(elsewhere.access_token)).toEqual([403, 403, 403, 403, 403, 403]);
   });
 });
 
@@ -1146,12 +1599,16 @@ it("logs how it went, and nothing of the token, the repo or the note", async () 
   await storeToken();
   await publish();
   await publish({ text: PUBLISHED });
-  const events = await log.settled(4);
+  await unpublish("a-tree");
+  await unpublish();
+  const events = await log.settled(6);
   expect(events.map(({ route, publishing }) => [route, publishing])).toEqual([
     ["github-token", "tokenRefused"],
     ["github-token", "ok"],
     ["publish", "ok"],
     ["publish", "published"],
+    ["unpublish", "confirm"],
+    ["unpublish", "confirm"],
   ]);
   const printed = log.lines.join("\n");
   for (const secret of [

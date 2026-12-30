@@ -22,6 +22,11 @@ export const PublishIcon = () => (
   <Lines d="M8 2a6 6 0 1 0 0 12A6 6 0 1 0 8 2M2 8h12M8 2c-4.5 4-4.5 8 0 12M8 2c4.5 4 4.5 8 0 12" />
 );
 
+/** The same globe, struck out: 取消發布…. */
+export const UnpublishIcon = () => (
+  <Lines d="M8 2a6 6 0 1 0 0 12A6 6 0 1 0 8 2M2 8h12M8 2c-4.5 4-4.5 8 0 12M8 2c4.5 4 4.5 8 0 12M2 2l12 12" />
+);
+
 /** Two sheets of paper, one over the other: 複製網址. */
 export const CopyIcon = () => <Lines d="M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3" />;
 

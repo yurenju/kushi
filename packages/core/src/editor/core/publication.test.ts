@@ -9,7 +9,13 @@ import {
 } from "../../core/publishing/index.ts";
 import { vaultFilesOfPaths } from "../../core/links/index.ts";
 import { notePath } from "../../core/vault/vault-contract.ts";
-import { type PublicationOf, publicationOf, publishedAt } from "./publication.ts";
+import {
+  filledIn,
+  type PublicationOf,
+  publicationOf,
+  publishedAt,
+  unpublishingOf,
+} from "./publication.ts";
 import { withProperties } from "./properties.ts";
 
 const property = (
@@ -693,5 +699,68 @@ describe("updating an article (更新)", () => {
     expect(update(note).obstacles.filter(({ _tag }) => _tag === "BadPlace")).toEqual(
       may ? [] : [{ _tag: "BadPlace", place: to }],
     );
+  });
+});
+
+describe("taking an article down (取消發布)", () => {
+  /** What is left of `text` once it is. */
+  const unpublish = (text: string, of: Partial<Parameters<typeof unpublishingOf>[0]> = {}) => {
+    const article = { day: "2026-12-30", name: "naruhodo" };
+    const known = { path, settings: SETTINGS, article, filled: undefined };
+    return withProperties(text, unpublishingOf({ ...known, text, ...of }).changes);
+  };
+  const NOTE = "---\ntags: [漫畫]   # 我的\n---\n\n# 看不懂\n\n第一段。  \n";
+  const PUBLISHED = withProperties(NOTE, publish(NOTE).changes);
+
+  test("leaves what was asked for and what is the person's, and can be published again", () => {
+    expect(unpublish(PUBLISHED)).toBe(
+      NOTE.replace("我的\n", "我的\ntitle: 看不懂\ncategories:\n  - tech\n"),
+    );
+    const again = publish(unpublish(PUBLISHED), { day: "2027-01-02" });
+    expect(again.obstacles).toEqual([]);
+    expect(again.text).toContain("date: 2027-01-02\n");
+  });
+
+  test("a note that had no properties is as it was, where none was asked for", () => {
+    const only = withOnly(property("date", { from: "auto", value: "{date}" }));
+    const text = "# 看不懂\n\n第一段。";
+    expect(unpublish(withProperties(text, publish(text, only).changes), only)).toBe(text);
+  });
+
+  test("a filled-in one that says something else by now is the person's", () => {
+    const changed = PUBLISHED.replace("draft: false", "draft: true");
+    expect(unpublish(changed)).toContain("draft: true\n");
+    expect(unpublish(changed)).not.toContain("date:");
+    const titled = withOnly(property("title", { from: "auto", value: "{title}" }));
+    const text = "---\ntitle: 看不懂\npublished_to: posts/a/content.md\n---\n\n# 看不懂\n";
+    expect(unpublish(text, titled)).toBe("# 看不懂\n");
+    const mine = text.replace("title: 看不懂", "title: 我改的");
+    expect(unpublish(mine, titled)).toBe("---\ntitle: 我改的\n---\n\n# 看不懂\n");
+  });
+
+  test("what Kushi is known to have filled in goes, whatever the heading and the settings are by now", () => {
+    const titled = withOnly(property("title", { from: "auto", value: "{title}" }));
+    const { changes } = publish(NOTE, titled);
+    const filled = filledIn(changes);
+    expect(filled).toEqual([{ name: "title", value: "看不懂" }]);
+    const renamed = withProperties(NOTE, changes).replace("# 看不懂", "# 新的標題");
+    expect(unpublish(renamed, { ...titled, filled })).toBe(NOTE.replace("# 看不懂", "# 新的標題"));
+    expect(unpublish(renamed, { filled })).not.toContain("title:");
+    // What the note had before is the person's, though it says the same.
+    const own = "---\ntitle: 看不懂\n---\n# 看不懂\n";
+    const there = publish(own, titled).changes;
+    expect(unpublish(withProperties(own, there), { ...titled, filled: filledIn(there) })).toBe(own);
+    // So is one changed since.
+    const mine = renamed.replace("title: 看不懂", "title: 我改的");
+    expect(unpublish(mine, { ...titled, filled })).toContain("title: 我改的\n");
+  });
+
+  test("one from before the server kept the day has it from its place", () => {
+    expect(unpublish(PUBLISHED, { article: {} })).toBe(unpublish(PUBLISHED));
+    const { settings } = withOnly(property("date", { from: "auto", value: "{date}" }));
+    const text = "---\ndate: 2026-12-30\npublished_to: posts/a/content.md\n---\n";
+    // Whether it is the day it was published, the note alone cannot say.
+    expect(unpublish(text, { settings, article: {} })).toBe("");
+    expect(unpublish(text, { settings, article: { day: "2026-12-29" } })).toContain("date:");
   });
 });

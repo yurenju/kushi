@@ -102,6 +102,8 @@ export const commands = {
   publishNote: {},
   // From then on, in its place (更新).
   updateArticle: {},
+  // And takes that down again (取消發布).
+  unpublishArticle: {},
   // The checkbox or task line the caret is on: opens the choice of a day (#500).
   lineTask: {
     shortcut: {

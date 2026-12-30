@@ -5,7 +5,12 @@ import { isRecord } from "@kushi/core/lib/record/index.ts";
 import { isSameRepo, type PublishedFile } from "@kushi/core/core/publishing/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
-import type { PropertyChange, PublishedArticle } from "@kushi/core/editor/core/index.ts";
+import {
+  type FilledIn,
+  filledIn,
+  type PropertyChange,
+  type PublishedArticle,
+} from "@kushi/core/editor/core/index.ts";
 
 /** The token, and the one repo it was checked with and may be used for. It stays on the server. */
 export type GitHubToken = {
@@ -37,6 +42,8 @@ export type NewAttempt = {
   readonly touched?: string | undefined;
   /** Of an update: the files the commit takes away. */
   readonly removed?: readonly string[] | undefined;
+  /** It takes the article down (取消發布): all `removed`, and `changes` takes what says it is published out of the note. */
+  readonly takesDown?: boolean;
   /** When it is published for the first time: that day, and its English name. */
   readonly day?: Day | undefined;
   readonly name?: string | undefined;
@@ -68,6 +75,7 @@ type AttemptRow = {
   removed: string | null;
   day: string | null;
   name: string | null;
+  takes_down: number;
 };
 
 const listIn = (json: string): readonly unknown[] => {
@@ -88,11 +96,17 @@ const filesIn = (json: string): PublishedFile[] =>
 const changesIn = (json: string): PropertyChange[] =>
   listIn(json)
     .filter(isRecord)
-    .map(({ name, was, lines }) => ({
+    .map(({ name, was, lines, filledIn: said }) => ({
       name: text(name),
       ...(typeof was === "string" ? { was } : {}),
+      ...(typeof said === "string" ? { filledIn: said } : {}),
       lines: Array.isArray(lines) ? lines.map(text) : [],
     }));
+
+const filledInOf = (json: string): FilledIn[] =>
+  listIn(json)
+    .filter(isRecord)
+    .map(({ name, value }) => ({ name: text(name), value: text(value) }));
 
 /** Keeps that git has `blob` for the content `hash`, so that no image is read to find out again. */
 const keepBlob = (sql: SqlStorage, hash: string, blob: string): void => {
@@ -121,11 +135,12 @@ export const publishingStore = (sql: SqlStorage) => ({
     );
   },
 
-  /** The attempts for the note at `note`, and for any other of the article at `to`, the latest first. */
-  attempts: (note: string, to?: string): Attempt[] =>
+  /** The attempts in `repo` for the note at `note`, and for any other of the article at `to`, the latest first. */
+  attempts: (repo: string, note: string, to?: string): Attempt[] =>
     sql
       .exec<AttemptRow>(
-        "SELECT * FROM publishing_attempts WHERE note = ? OR published_to = ? ORDER BY rowid DESC",
+        "SELECT * FROM publishing_attempts WHERE lower(repo) = ? AND (note = ? OR published_to = ?) ORDER BY rowid DESC",
+        repo.toLowerCase(),
         note,
         to ?? null,
       )
@@ -143,6 +158,7 @@ export const publishingStore = (sql: SqlStorage) => ({
         removed: row.removed === null ? undefined : listIn(row.removed).map(text),
         day: row.day ?? undefined,
         name: row.name ?? undefined,
+        takesDown: row.takes_down === 1,
         mayLand: row.asked_at + MAY_LAND_MS > Date.now(),
       })),
 
@@ -200,8 +216,9 @@ export const publishingStore = (sql: SqlStorage) => ({
 
   begin: (note: NotePath, attempt: NewAttempt): void => {
     const { commit, repo, branch, to, url, files, changes, touched, removed, day, name } = attempt;
+    const takesDown = attempt.takesDown === true ? 1 : 0;
     sql.exec(
-      "INSERT OR REPLACE INTO publishing_attempts (commit_sha, note, repo, branch, published_to, url, files, changes, asked_at, touched, removed, day, name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT OR REPLACE INTO publishing_attempts (commit_sha, note, repo, branch, published_to, url, files, changes, asked_at, touched, removed, day, name, takes_down) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       commit,
       note,
       repo,
@@ -215,6 +232,7 @@ export const publishingStore = (sql: SqlStorage) => ({
       removed === undefined ? null : JSON.stringify(removed),
       day ?? null,
       name ?? null,
+      takesDown,
     );
   },
 
@@ -233,15 +251,29 @@ export const publishingStore = (sql: SqlStorage) => ({
    * Keeps the files `attempt` sent as those of its article, in place of any
    * before: once, as others may be sent before its note is back from the trash.
    */
-  sent: ({ commit, repo, to, files, day, name }: NewAttempt): void => {
+  sent: ({ commit, repo, to, files, day, name, changes }: NewAttempt): void => {
     if (files.length === 0) return;
     sql.exec(
       "UPDATE publishing_attempts SET files = '[]', removed = NULL WHERE commit_sha = ?",
       commit,
     );
     const key = [repo.toLowerCase(), to] as const;
-    if (day !== undefined && name !== undefined) {
-      sql.exec("INSERT OR REPLACE INTO published_articles VALUES (?, ?, ?, ?)", ...key, day, name);
+    const isFirst = day !== undefined && name !== undefined;
+    const before = isFirst ? [] : publishingStore(sql).filled(repo, to);
+    if (isFirst) {
+      sql.exec(
+        "INSERT OR REPLACE INTO published_articles (repo, published_to, day, name) VALUES (?, ?, ?, ?)",
+        ...[...key, day, name],
+      );
+    }
+    // Where what was filled in before is not known, neither is all of it now.
+    if (before !== undefined) {
+      const now = filledIn(changes);
+      const kept = before.filter((each) => !now.some(({ name: other }) => other === each.name));
+      sql.exec(
+        "UPDATE published_articles SET filled = ? WHERE repo = ? AND published_to = ?",
+        ...[JSON.stringify([...kept, ...now]), ...key],
+      );
     }
     sql.exec("DELETE FROM published_files WHERE repo = ? AND published_to = ?", ...key);
     for (const { path, blob, hash } of files) {
@@ -254,6 +286,35 @@ export const publishingStore = (sql: SqlStorage) => ({
       );
     }
   },
+
+  /**
+   * The article of `attempt` is taken down: forgets what was sent of it, and
+   * every try to publish it, so that none gives a note back that it is published.
+   * Once, as `sent`: it may be published there again before its note is back.
+   */
+  takenDown: ({ commit, repo, to, removed }: NewAttempt): void => {
+    if (removed === undefined) return;
+    sql.exec("UPDATE publishing_attempts SET removed = NULL WHERE commit_sha = ?", commit);
+    const key = [repo.toLowerCase(), to] as const;
+    for (const table of ["published_files", "published_articles"]) {
+      sql.exec(`DELETE FROM ${table} WHERE repo = ? AND published_to = ?`, ...key);
+    }
+    sql.exec(
+      "DELETE FROM publishing_attempts WHERE lower(repo) = ? AND published_to = ? AND takes_down = 0",
+      ...key,
+    );
+  },
+
+  /** The files below `folder` that were sent of any article in `repo` but the one at `to`. */
+  ofOthers: (repo: string, to: string, folder: string): string[] =>
+    sql
+      .exec<{ path: string }>(
+        // Everything inside sorts between "<folder>/" and "<folder>0" ('0' follows '/').
+        "SELECT path FROM published_files WHERE repo = ? AND published_to <> ? AND path > ? AND path < ?",
+        ...[repo.toLowerCase(), to, `${folder}/`, `${folder}0`],
+      )
+      .toArray()
+      .map(({ path }) => path),
 
   /** What is known of the article at `to` in `repo`. */
   article: (repo: string, to: string): PublishedArticle => {
@@ -272,6 +333,17 @@ export const publishingStore = (sql: SqlStorage) => ({
       )
       .toArray()[0];
     return { files: files.length === 0 ? undefined : files, ...first };
+  },
+
+  /** What Kushi filled in in the note of that article; undefined for one from before that was kept. */
+  filled: (repo: string, to: string): FilledIn[] | undefined => {
+    const json = sql
+      .exec<{ filled: string | null }>(
+        "SELECT filled FROM published_articles WHERE repo = ? AND published_to = ?",
+        ...[repo.toLowerCase(), to],
+      )
+      .toArray()[0]?.filled;
+    return json == null ? undefined : filledInOf(json);
   },
 
   keepBlob: (hash: string, blob: string): void => keepBlob(sql, hash, blob),

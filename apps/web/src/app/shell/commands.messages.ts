@@ -53,6 +53,11 @@ export const commandMessages = defineMessages("commands", {
       "Command, for a note that is published: shows what would be public, then puts the note as it is now in place of the article on the person’s own site",
     en: "Update the article on the website…",
   },
+  unpublishArticle: {
+    about:
+      "Command, for a note that is published: asks, then takes its article off the person’s own site",
+    en: "Unpublish…",
+  },
   lineTask: {
     about:
       "Command: makes a task of the checkbox the caret is on, or changes the day of the task there",

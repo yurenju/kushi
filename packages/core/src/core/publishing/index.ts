@@ -13,6 +13,7 @@ export {
   type RepoChanges,
 } from "./changes.ts";
 export { parsePublishing, publishingJson } from "./publishing-json.ts";
+export { MAX_REMOVED, removalOf, type Removal } from "./removal.ts";
 export {
   type ArticleProperty,
   autoValue,

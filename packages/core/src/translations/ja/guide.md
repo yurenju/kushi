@@ -75,9 +75,12 @@
 | 日曆（Google 的）          | calendar                  | カレンダー               |
 | 連結、中斷連結（帳號）     | connect、disconnect       | 接続、接続を解除         |
 | 發布                       | publish                   | 公開                     |
+| 取消發布                   | unpublish                 | 公開を取り消す           |
 | 屬性（筆記的）             | property                  | プロパティ               |
+| 英文名稱（文章的）         | English name              | 英語の名前               |
 | GitHub 金鑰                | GitHub token              | GitHub トークン          |
 | repo                       | repo                      | リポジトリ               |
+| commit                     | commit                    | コミット                 |
 | 分支                       | branch                    | ブランチ                 |
 | 標記問題                   | mark a problem            | 問題を記録               |
 | 診斷檔                     | diagnostic file           | 診断ファイル             |

@@ -18,6 +18,8 @@ export type DeleteQuestion = {
   readonly usedOnCanvases: (count: number) => string;
   /** The same before the `count` tasks that lose `loses`. */
   readonly usedByTasks: (loses: TaskLoss, count: number) => string;
+  /** What is said of the `count` of `targets` that are published (發布). */
+  readonly published: (count: number) => string;
   /** What a screen reader is told when all was read and nothing uses it; the screen shows nothing. */
   readonly notUsed: string;
 };
@@ -45,6 +47,7 @@ export const aboutFile = (path: NotePath): DeleteQuestion => ({
   usedOnCanvases: (count) => t(deletingMessages.canvasesUseFile, { count }),
   usedByTasks: (loses, count) =>
     loses === "links" ? t(deletingMessages.tasksLinkToFile, { count }) : lostWith(loses, count),
+  published: () => t(deletingMessages.publishedFile),
   notUsed: t(deletingMessages.fileNotUsed),
 });
 
@@ -65,6 +68,7 @@ export const aboutFolder = (folder: VaultFolder): DeleteQuestion => {
       loses === "links"
         ? t(deletingMessages.tasksLinkIntoFolder, { count })
         : lostWith(loses, count),
+    published: (count) => t(deletingMessages.publishedInFolder, { count }),
     notUsed: t(deletingMessages.folderNotUsed),
   };
 };

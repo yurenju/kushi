@@ -643,7 +643,8 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
     );
     if (tokens._tag === "Err") return signedOut;
     // It may be another account, or another server: its events are not these.
-    await calendarEvents.clear();
+    // Nothing waits for it, as what is read from now on is kept after it.
+    void calendarEvents.clear();
     saveConnection({
       server: pending.server,
       tokenEndpoint: pending.tokenEndpoint,

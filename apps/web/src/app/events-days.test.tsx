@@ -2,6 +2,8 @@
 // becomes of them offline and as the link goes. The month: events-month.test.tsx.
 import { afterEach, describe, expect, test } from "vitest";
 import { page } from "vitest/browser";
+import { err } from "@kushi/core/lib/result/index.ts";
+import { createEventsSource, eventsDatabaseOf } from "../adapters/events-source.ts";
 import {
   CLUB,
   forgetDevices,
@@ -174,6 +176,26 @@ describe("as last read", () => {
     await expect.element(page.getByRole("heading", { name: "任務" })).toBeVisible();
     expect(day()).toEqual([]);
   });
+});
+
+test("signed out, nothing of them is left on the device", async () => {
+  const server = serverWith();
+  server.giveEvents(() => linked(events()));
+  const { device, source } = await visit(server, DAY);
+  await expect.poll(day).toContain("19:00 晚餐");
+  const keptThere = async () => {
+    const kept = createEventsSource({
+      database: eventsDatabaseOf(device.cache),
+      ask: async () => err("offline"),
+      now: Date.now,
+      keeps: () => true,
+    });
+    await kept.read({ first: "2026-12-23", last: "2026-12-23" });
+    return kept.getSnapshot().events.length;
+  };
+  await expect.poll(keptThere).toBe(events().length);
+  await source.server?.signOut(new Map(), async () => undefined);
+  expect(await keptThere()).toBe(0);
 });
 
 describe("linked no longer", () => {

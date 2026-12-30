@@ -1,6 +1,5 @@
-// The app's client ID metadata document never goes over the network:
-// on a Worker Preview's custom domain, a fetch from the Worker to its own
-// hostname does not come back to it. These tests leave the Worker's
+// The app's client ID metadata document never goes over the network: a
+// fetch from the Worker to its own hostname does not always come back to it. These tests leave the Worker's
 // outgoing requests alone (no routeFetchToWorker), and a test has no network.
 import { exports as worker } from "cloudflare:workers";
 import { beforeAll, describe, expect, test, vi } from "vitest";

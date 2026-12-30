@@ -46,8 +46,8 @@ const methodOf = (input: RequestInfo | URL, init: RequestInit | undefined): stri
 /**
  * `network`, except that a request for the app's document on an origin this
  * server serves is answered here. The OAuth provider fetches a client's
- * document from its URL with the global fetch, and on a Worker Preview's
- * custom domain a fetch from the Worker to its own hostname does not reach it.
+ * document from its URL with the global fetch, and a fetch from the
+ * Worker to its own hostname does not always reach it.
  */
 export const answeringOwnDocuments =
   (network: typeof fetch, served: ReadonlySet<string>): typeof fetch =>

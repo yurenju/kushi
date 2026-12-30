@@ -29,17 +29,10 @@ const commands: Record<string, (args: readonly string[]) => void> = {
     if (id !== undefined) print(id);
   },
 
-  /** args: KV id, bucket, preview KV id, preview bucket → rewrites wrangler.jsonc. */
-  "write-config": ([kvId = "", bucket = "", previewKvId = "", previewBucket = ""]) => {
-    if ([kvId, bucket, previewKvId, previewBucket].includes("")) {
-      fail("write-config needs: <kv id> <bucket> <preview kv id> <preview bucket>");
-    }
-    const result = withStorage(readFileSync(CONFIG, "utf8"), {
-      kvId,
-      bucket,
-      previewKvId,
-      previewBucket,
-    });
+  /** args: KV id, bucket → rewrites wrangler.jsonc. */
+  "write-config": ([kvId = "", bucket = ""]) => {
+    if (kvId === "" || bucket === "") fail("write-config needs: <kv id> <bucket>");
+    const result = withStorage(readFileSync(CONFIG, "utf8"), { kvId, bucket });
     if (!result.ok) fail(result.problem);
     writeFileSync(CONFIG, result.source);
   },

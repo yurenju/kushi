@@ -10,7 +10,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** Runs `environment_secret preview NAME value` with fakes for gh and git; what it printed and recorded. */
+/** Runs `environment_secret production NAME value` with fakes for gh and git; what it printed and recorded. */
 const run = (fakes: { gh: string; git: string }, env: Record<string, string> = {}) => {
   const bin = mkdtempSync(join(tmpdir(), "kushi-fake-bin-"));
   dirs.push(bin);
@@ -23,7 +23,7 @@ const run = (fakes: { gh: string; git: string }, env: Record<string, string> = {
     note() { printf 'NOTE %s\\n' "$1"; }
     GREEN=""; RESET=""; WRITTEN_SECRET=(); SKIPPED=()
     source scripts/github-secrets.sh
-    environment_secret preview PREVIEW_SETUP_CODE secret-value
+    environment_secret production CLOUDFLARE_API_TOKEN secret-value
     printf 'WRITTEN %s\\n' "\${WRITTEN_SECRET[@]}"
     printf 'SKIPPED %s\\n' "\${SKIPPED[@]}"
   `;
@@ -38,12 +38,12 @@ const GIT = 'echo "git@github.com:someone/kushi.git"';
 describe("environment_secret", () => {
   test("sets the environment's secret with gh, passing the value on stdin", () => {
     const out = run({
-      gh: 'read -r value; [[ "$value" == secret-value && "$*" == "secret set PREVIEW_SETUP_CODE --env preview" ]]',
+      gh: 'read -r value; [[ "$value" == secret-value && "$*" == "secret set CLOUDFLARE_API_TOKEN --env production" ]]',
       git: GIT,
     });
 
-    expect(out).toContain("✓ set GitHub secret PREVIEW_SETUP_CODE");
-    expect(out).toContain("WRITTEN PREVIEW_SETUP_CODE");
+    expect(out).toContain("✓ set GitHub secret CLOUDFLARE_API_TOKEN");
+    expect(out).toContain("WRITTEN CLOUDFLARE_API_TOKEN");
   });
 
   test("when gh is refused, names the environments page and the GH_TOKEN scope", () => {
@@ -55,8 +55,8 @@ describe("environment_secret", () => {
     expect(out).toContain("HTTP 403");
     expect(out).toContain("env -u GH_TOKEN");
     expect(out).toContain("https://github.com/someone/kushi/settings/environments");
-    expect(out).toMatch(/SKIPPED GitHub secret PREVIEW_SETUP_CODE/);
-    expect(out).not.toContain("WRITTEN PREVIEW_SETUP_CODE");
+    expect(out).toMatch(/SKIPPED GitHub secret CLOUDFLARE_API_TOKEN/);
+    expect(out).not.toContain("WRITTEN CLOUDFLARE_API_TOKEN");
   });
 
   test("reads an https remote too, and says nothing of GH_TOKEN when there is none", () => {

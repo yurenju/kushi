@@ -73,9 +73,9 @@ jobs:
 
   # The browser tests again, in Firefox: everything but local mode should work
   # there. Tests that need Chromium skip themselves (see
-  # docs/agents/testing.md). Deploy and preview do not wait for it: M1 supports
+  # docs/agents/testing.md). The deploy does not wait for it: M1 supports
   # only Chromium, so a Firefox failure shows on the PR without holding back a
-  # preview or a deploy. Firefox runs one test file at a time
+  # deploy. Firefox runs one test file at a time
   # (scripts/test-projects.ts), so it needs more machines than Chromium.
   firefox:
     runs-on: ubuntu-latest
@@ -103,10 +103,9 @@ jobs:
 
   # Production: kushi.yurenju.me. See docs/deploy.md. Only in
   # this repo: a fork that self-hosts deploys with self-host-upgrade.yml.
-  # The deploy token can change production, so it is a secret of the two
-  # environments and not of the repo: `production` serves only main, and
-  # `preview` hands it out once the owner approves the run. A branch that
-  # edits this file gets no further.
+  # The deploy token can change production, so it is a secret of the
+  # `production` environment, which serves only main, and not of the repo. A
+  # branch that edits this file gets no further.
   deploy:
     needs: [check, chromium]
     environment: production
@@ -125,71 +124,3 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
-  # PR preview: a Worker Preview named pr-<number>, at
-  # pr-<number>.kushi-preview.yurenju.me, linked from one PR comment that
-  # each run updates. A Preview has Durable Objects of its own and binds the
-  # preview-only resources in the `previews` block of wrangler.jsonc, so it
-  # never touches production data. PRs from forks get no secrets, so they skip
-  # this job. It waits for the owner's approval (see `deploy`): Cloudflare has
-  # no token that can deploy a Worker's previews and not the Worker itself.
-  #
-  # Off for now (2026-12): a run waiting for that approval never turns green.
-  # Previews come back on a Worker of their own, whose token cannot touch
-  # production; then drop `false &&` below.
-  preview:
-    needs: [check, chromium]
-    environment: preview
-    if: false && github.repository == 'yurenju/kushi' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      pull-requests: write
-    env:
-      # The PR head, not GITHUB_SHA: that is GitHub's merge commit, which the
-      # PR page never shows.
-      KUSHI_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
-      # What the app's build tells the Diagnostic Log; the Worker has its own in wrangler.jsonc.
-      KUSHI_ENVIRONMENT: preview
-      WRANGLER_SEND_METRICS: "false"
-    steps:
-      - uses: actions/checkout@v5
-      - uses: ./.github/actions/setup
-      - run: pnpm build
-      - run: node scripts/verify-dist.ts
-      - name: Deploy the Worker Preview
-        id: upload
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          # The registration codes of the Preview (see docs/deploy.md): with
-          # them, /setup#<code> on the Preview registers a passkey.
-          PREVIEW_SETUP_CODE: ${{ secrets.PREVIEW_SETUP_CODE }}
-          PREVIEW_RECOVERY_CODE: ${{ secrets.PREVIEW_RECOVERY_CODE }}
-        run: |
-          secrets="$RUNNER_TEMP/preview-secrets.json"
-          jq -n '{SETUP_CODE: env.PREVIEW_SETUP_CODE, RECOVERY_CODE: env.PREVIEW_RECOVERY_CODE}
-            | with_entries(select(.value != null and .value != ""))' > "$secrets"
-          pnpm exec wrangler preview --name "pr-$PR_NUMBER" --secrets-file "$secrets" --var "KUSHI_COMMIT:$KUSHI_COMMIT_SHA"
-          rm "$secrets"
-          # The Preview domain in wrangler.jsonc serves each Preview at
-          # <name>.kushi-preview.yurenju.me.
-          echo "url=https://pr-$PR_NUMBER.kushi-preview.yurenju.me" >> "$GITHUB_OUTPUT"
-      - name: Comment the preview URL on the PR
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          URL: ${{ steps.upload.outputs.url }}
-          SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          marker="<!-- kushi-preview -->"
-          body="$(printf '%s\n預覽網址：%s\n\n最後部署的 commit：`%s`' "$marker" "$URL" "${SHA:0:7}")"
-          id="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
-            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)"
-          if [ -n "$id" ]; then
-            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
-          else
-            gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" -f body="$body" > /dev/null
-          fi

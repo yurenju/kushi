@@ -203,16 +203,16 @@ finish() {
 #
 #   scripts/setup-cloudflare.sh           first setup, switching accounts, or
 #                                         rotating the API token
-#   scripts/setup-cloudflare.sh storage   only the KV namespaces, R2 buckets
-#                                         and preview registration codes, when
-#                                         the CI token and account already exist
+#   scripts/setup-cloudflare.sh storage   only the KV namespace and R2 bucket,
+#                                         when the CI token and account already
+#                                         exist
 #   scripts/setup-cloudflare.sh google-calendar
 #                                         the production server's Google client,
 #                                         to show events of Google Calendar
 #
-# Nothing is written to .env: the token, account ID and preview registration
-# codes are only needed by CI, as GitHub secrets. The KV ids and bucket names
-# go into wrangler.jsonc, for the owner to commit.
+# Nothing is written to .env: the token and account ID are only needed by
+# CI, as GitHub secrets. The KV id and bucket name go into wrangler.jsonc, for
+# the owner to commit.
 
 run_wizard() {
 
@@ -231,14 +231,10 @@ source scripts/google-calendar.sh
 # environment_secret: like the library's set_secret, but says why gh failed and where to set it by hand.
 source scripts/github-secrets.sh
 
-# Production and preview-only resources. Previews never touch production data.
-# Named <worker>-<binding>, as the self-host wizard (scripts/self-host
-# resourcesFor) and wrangler's own auto provisioning name them; previews put
-# "preview" after the Worker's name.
+# Production resources, named <worker>-<binding>, as the self-host wizard
+# (scripts/self-host resourcesFor) and wrangler's own auto provisioning name them.
 KV_TITLE=kushi-oauth-kv
 BUCKET=kushi-attachments
-PREVIEW_KV_TITLE=kushi-preview-oauth-kv
-PREVIEW_BUCKET=kushi-preview-attachments
 WORKER_EXISTS=1
 
 # use_account signs wrangler in and has it use the account Kushi is in.
@@ -263,12 +259,12 @@ stage_account() {
   step "登入 Cloudflare（沒有帳號就註冊一個免費帳號），有多個帳號時選要放 Kushi 的那個。"
   step "在 Workers & Pages 頁面的 Account Details 區塊，複製 Account ID。"
   ask CLOUDFLARE_ACCOUNT_ID "貼上 Account ID："
-  note "wrangler.jsonc 把 Worker 掛在 kushi.yurenju.me 與 kushi-preview.yurenju.me，yurenju.me 這個 zone 要在同一個帳號裡。"
+  note "wrangler.jsonc 把 Worker 掛在 kushi.yurenju.me，yurenju.me 這個 zone 要在同一個帳號裡。"
 }
 
 stage_token() {
   stage "建立 API token"
-  say "CI 用這個 token 執行 wrangler deploy 和 wrangler preview。"
+  say "CI 用這個 token 執行 wrangler deploy。"
   open_url "https://dash.cloudflare.com/?to=/:account/api-tokens"
   step "在 Account API tokens 頁面選 Create Token，再選 Custom token 的 Get started。"
   step "Token name 填「kushi GitHub Actions」。"
@@ -290,14 +286,11 @@ stage_token() {
 
 stage_secrets() {
   stage "寫入 GitHub secrets"
-  say "把 token 和 account ID 存成 GitHub environment production 和 preview 的 secrets，check.yml 的 deploy 和 preview job 會讀它們。"
-  note "這兩個 environment 要先建立好，設定見 docs/deploy.md 的「GitHub environments」。"
+  say "把 token 和 account ID 存成 GitHub environment production 的 secrets，check.yml 的 deploy job 會讀它們。"
+  note "這個 environment 要先建立好，設定見 docs/deploy.md 的「GitHub environments」。"
   if confirm "要寫入（或覆蓋）CLOUDFLARE_API_TOKEN 和 CLOUDFLARE_ACCOUNT_ID 嗎？"; then
-    local environment
-    for environment in production preview; do
-      environment_secret "$environment" CLOUDFLARE_API_TOKEN "$CLOUDFLARE_API_TOKEN"
-      environment_secret "$environment" CLOUDFLARE_ACCOUNT_ID "$CLOUDFLARE_ACCOUNT_ID"
-    done
+    environment_secret production CLOUDFLARE_API_TOKEN "$CLOUDFLARE_API_TOKEN"
+    environment_secret production CLOUDFLARE_ACCOUNT_ID "$CLOUDFLARE_ACCOUNT_ID"
   else
     SKIPPED+=("GitHub secrets CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID")
   fi
@@ -306,29 +299,23 @@ stage_secrets() {
 
 stage_storage() {
   stage "建立 KV namespace 與 R2 bucket"
-  say "伺服器的 OAuth 狀態放 KV、附件放 R2；PR 預覽用另一組，碰不到正式資料。"
+  say "伺服器的 OAuth 狀態放 KV、附件放 R2。"
   say "這一步用你本機的 wrangler 登入建立，已經存在的就直接沿用，不會刪掉任何東西。"
   use_account
-  local kv_id preview_kv_id
+  local kv_id
   kv_id=$(kv_namespace "$KV_TITLE")
   [[ -n "$kv_id" ]] || { warn "建立 KV namespace $KV_TITLE 失敗，看上面 wrangler 的訊息。"; exit 1; }
   printf '  %s✓%s KV %s → %s\n' "$GREEN" "$RESET" "$KV_TITLE" "$kv_id"
-  preview_kv_id=$(kv_namespace "$PREVIEW_KV_TITLE")
-  [[ -n "$preview_kv_id" ]] || { warn "建立 KV namespace $PREVIEW_KV_TITLE 失敗，看上面 wrangler 的訊息。"; exit 1; }
-  printf '  %s✓%s KV %s → %s\n' "$GREEN" "$RESET" "$PREVIEW_KV_TITLE" "$preview_kv_id"
-  local bucket
-  for bucket in "$BUCKET" "$PREVIEW_BUCKET"; do
-    r2_bucket "$bucket" || { warn "建立 R2 bucket $bucket 失敗，看上面 wrangler 的訊息（帳號要先在 dashboard 啟用 R2）。"; exit 1; }
-    printf '  %s✓%s R2 %s\n' "$GREEN" "$RESET" "$bucket"
-  done
+  r2_bucket "$BUCKET" || { warn "建立 R2 bucket $BUCKET 失敗，看上面 wrangler 的訊息（帳號要先在 dashboard 啟用 R2）。"; exit 1; }
+  printf '  %s✓%s R2 %s\n' "$GREEN" "$RESET" "$BUCKET"
 
-  decide write-config "$kv_id" "$BUCKET" "$preview_kv_id" "$PREVIEW_BUCKET"
-  printf '  %s✓ wrote%s wrangler.jsonc（正式版與 previews 的 OAUTH_KV、ATTACHMENTS）\n' "$GREEN" "$RESET"
+  decide write-config "$kv_id" "$BUCKET"
+  printf '  %s✓ wrote%s wrangler.jsonc（OAUTH_KV、ATTACHMENTS）\n' "$GREEN" "$RESET"
   git --no-pager diff --stat -- wrangler.jsonc || true
-  say "請把 wrangler.jsonc 的變更 commit 進 main（直接或開 PR），deploy 與 preview job 才會用到這些資源："
-  note "  git add wrangler.jsonc && git commit -m 'Bind the KV namespace and R2 buckets'"
-  note "不想自己 commit 的話，把這幾個值交給要改 wrangler.jsonc 的人（不是秘密）："
-  note "  $KV_TITLE=$kv_id  $PREVIEW_KV_TITLE=$preview_kv_id  R2: $BUCKET, $PREVIEW_BUCKET"
+  say "請把 wrangler.jsonc 的變更 commit 進 main（直接或開 PR），deploy job 才會用到這些資源："
+  note "  git add wrangler.jsonc && git commit -m 'Bind the KV namespace and R2 bucket'"
+  note "不想自己 commit 的話，把這兩個值交給要改 wrangler.jsonc 的人（不是秘密）："
+  note "  $KV_TITLE=$kv_id  R2: $BUCKET"
   pause "記下來了就按 Enter"
 }
 
@@ -345,28 +332,6 @@ stage_token_storage() {
   if ! confirm "兩個權限都加好了嗎？"; then
     SKIPPED+=("CI token 加上 Workers KV Storage: Edit 與 Workers R2 Storage: Edit")
   fi
-}
-
-stage_preview_codes() {
-  stage "PR 預覽的註冊碼"
-  say "預覽網址上打開 /setup#<碼> 才能註冊 passkey。這裡產生兩個新碼，存成 GitHub secrets："
-  say "PREVIEW_SETUP_CODE（建立擁有者）與 PREVIEW_RECOVERY_CODE（救回）。"
-  note "重新產生會讓之前存的碼失效，之後的預覽改用新碼。"
-  if ! confirm "要產生並寫入（或覆蓋）這兩個 GitHub secrets 嗎？"; then
-    SKIPPED+=("GitHub secrets PREVIEW_SETUP_CODE / PREVIEW_RECOVERY_CODE")
-    return
-  fi
-  local setup_code recovery_code
-  setup_code=$(decide code)
-  recovery_code=$(decide code)
-  environment_secret preview PREVIEW_SETUP_CODE "$setup_code"
-  environment_secret preview PREVIEW_RECOVERY_CODE "$recovery_code"
-  printf '\n'
-  say "把這兩個值存進密碼管理器（GitHub secret 之後讀不回來，這裡也不會寫進任何檔案）："
-  printf '  %sPREVIEW_SETUP_CODE%s     %s\n' "$BOLD" "$RESET" "$setup_code"
-  printf '  %sPREVIEW_RECOVERY_CODE%s  %s\n' "$BOLD" "$RESET" "$recovery_code"
-  note "用法：https://pr-<編號>.kushi-preview.yurenju.me/setup#<碼>"
-  pause "存好了就按 Enter（下一步會清掉畫面）"
 }
 
 stage_deploy() {
@@ -400,7 +365,6 @@ stage_deploy() {
   fi
   open_url "https://kushi.yurenju.me"
   step "確認畫面顯示 Kushi 和 main 最新的 commit 短 hash。"
-  note "PR 的預覽網址是 https://pr-<編號>.kushi-preview.yurenju.me，CI 會留言在 PR 上。"
   pause "確認好了就按 Enter"
 
   if (( ! WORKER_EXISTS )); then
@@ -422,11 +386,10 @@ remind_production_code() {
 }
 
 if [[ "$mode" == storage ]]; then
-  TOTAL_STAGES=3
-  banner "Kushi：建立 CI 用的 KV、R2 與預覽註冊碼"
+  TOTAL_STAGES=2
+  banner "Kushi：建立正式版的 KV 與 R2"
   stage_storage
   stage_token_storage
-  stage_preview_codes
   remind_production_code
 elif [[ "$mode" == google-calendar ]]; then
   TOTAL_STAGES=$((1 + GOOGLE_CALENDAR_STAGES))
@@ -435,13 +398,12 @@ elif [[ "$mode" == google-calendar ]]; then
   use_account
   google_calendar_stages https://kushi.yurenju.me kushi
 else
-  TOTAL_STAGES=6
+  TOTAL_STAGES=5
   banner "Kushi：設定 Cloudflare 部署"
   stage_account
   stage_token
   stage_secrets
   stage_storage
-  stage_preview_codes
   stage_deploy
   remind_production_code
 fi

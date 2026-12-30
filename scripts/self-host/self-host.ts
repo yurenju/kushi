@@ -174,8 +174,8 @@ export type ConfigResult =
 /**
  * The wrangler config for the person's own deploy, made from the repo's
  * wrangler.jsonc on every run so an upgrade brings new bindings and
- * migrations: their account, Worker name, domain and resources; no PR
- * previews; and without the app's static files when they chose server only.
+ * migrations: their account, Worker name, domain and resources; and
+ * without the app's static files when they chose server only.
  */
 export const deployConfig = (base: unknown, state: DeployState): ConfigResult => {
   if (!isRecord(base)) return { ok: false, problem: "wrangler.jsonc is not an object" };
@@ -189,7 +189,7 @@ export const deployConfig = (base: unknown, state: DeployState): ConfigResult =>
     };
   }
   const own = (binding: string): string => state.resources[binding] ?? "";
-  const { previews: _previews, assets, routes: _routes, ...rest } = base;
+  const { assets, routes: _routes, ...rest } = base;
   return {
     ok: true,
     config: {

@@ -25,7 +25,7 @@ describe("recording an event", () => {
     const clock = manualClock();
     const recorder = createMemoryRecorder({
       clock,
-      origin: () => ({ source: "app", environment: "preview", online: false, visible: true }),
+      origin: () => ({ source: "app", environment: "development", online: false, visible: true }),
     });
 
     recorder.record({ _tag: "ServerRequest", route: "list", durationMs: 1 });
@@ -35,7 +35,7 @@ describe("recording an event", () => {
     expect(first).toMatchObject({
       at: 1_000_000,
       source: "app",
-      environment: "preview",
+      environment: "development",
       online: false,
       visible: true,
     });

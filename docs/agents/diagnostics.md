@@ -4,7 +4,7 @@ Kushi 為了查問題記下的事件叫**診斷紀錄**（Diagnostic Log，設�
 
 ## 何時用
 
-使用者回報正式版或 PR 預覽上的問題（同步失敗、很慢、畫面壞掉），而且發生在 7 天內：先查，再讀程式碼猜原因。
+使用者回報正式版上的問題（同步失敗、很慢、畫面壞掉），而且發生在 7 天內：先查，再讀程式碼猜原因。
 
 使用者貼了像 `K7M-3QX` 的編號時，那是他用 app 的「標記問題…」留下的**問題標記**，直接用它查，不用問時間和裝置。沒有編號時先問清楚大概是什麼時候、在哪台裝置。
 
@@ -45,7 +45,7 @@ pnpm diagnostics --file kushi-diagnostics-K7M-3QX.jsonl K7M-3QX   # 診斷檔裡
 
 `--json` 只給出事件本身。`--rows` 給出 Workers Logs 的每一列，一行一筆 JSON，包括 Cloudflare 自己加的欄位（`$metadata`、`$workers`）和不是診斷紀錄的 log。時間是寫進 log 的時間，不是事件發生的時間。token 和其他輸出一樣不會印出來。
 
-**事件裡沒有網址，但原始的一列有**：Cloudflare 會附上請求的網址，查詢參數已經切掉（`observability.redact_query_string`，在 PR 預覽上確認過），只剩路由和筆記庫 ID。這個設定部署之前的紀錄仍有完整的網址，裡面可能有筆記路徑和搜尋字詞，7 天後才過期；沒接住的例外，訊息裡也可能有別的內容。所以平常不要用 `--rows`，也不要把它的輸出貼進對話、issue 或 PR。只想知道有沒有網址時，列出含網址或 API 路徑的欄位名稱就好，不印值：
+**事件裡沒有網址，但原始的一列有**：Cloudflare 會附上請求的網址，查詢參數已經切掉（`observability.redact_query_string`，實際確認過），只剩路由和筆記庫 ID。這個設定部署之前的紀錄仍有完整的網址，裡面可能有筆記路徑和搜尋字詞，7 天後才過期；沒接住的例外，訊息裡也可能有別的內容。所以平常不要用 `--rows`，也不要把它的輸出貼進對話、issue 或 PR。只想知道有沒有網址時，列出含網址或 API 路徑的欄位名稱就好，不印值：
 
 ```bash
 pnpm --silent diagnostics --rows --from 10m |
@@ -147,7 +147,7 @@ app 向伺服器要行程的請求是 `route=events`，伺服器那一筆 `Serve
 
 app 的 stack 用部署中的 source map 換回原始碼的位置，後面的括號是壓縮後的位置。只有部署中的那一版有 source map。事件來自別的版本時，指令印出它的 commit，以及怎麼 build 那一版、再用 `--app http://localhost:4173` 查一次。
 
-預設讀 `wrangler.jsonc` 裡正式版的網域。PR 預覽和自架的伺服器用 `--app` 指定，例如 `--app https://pr-12.kushi-preview.yurenju.me`。PR 預覽是從 GitHub 的 merge commit build 的，自己 build 的檔名可能對不上，所以先試預覽的網址。
+預設讀 `wrangler.jsonc` 裡正式版的網域。自架的伺服器用 `--app` 指定，例如 `--app https://notes.example.com`。
 
 ## 設定
 

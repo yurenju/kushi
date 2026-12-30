@@ -640,7 +640,7 @@ const realDiagnostics = (server: FakeKushiServer | undefined, settings = memoryS
   });
   const store = indexedDbDiagnosticStore({ database });
   const diagnostics = createDiagnostics({
-    environment: "preview",
+    environment: "development",
     commit: "0123456",
     fetch: server?.fetch ?? (() => panic("local mode asks for nothing")),
     settings,
@@ -750,7 +750,7 @@ describe("names and content stay on the device", () => {
 test("what is recorded holds nothing up, whatever its storage does", async () => {
   const never = () => new Promise<never>(() => undefined);
   const stuck = createDiagnostics({
-    environment: "preview",
+    environment: "development",
     commit: undefined,
     fetch: never,
     settings: memorySettings(),

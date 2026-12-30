@@ -180,18 +180,7 @@ const base = {
   migrations: [{ tag: "v1", new_sqlite_classes: ["VaultObject"] }],
   kv_namespaces: [{ binding: "OAUTH_KV", id: "kushi-repo-production-id" }],
   r2_buckets: [{ binding: "ATTACHMENTS", bucket_name: "kushi-attachments" }],
-  previews: {
-    kv_namespaces: [{ binding: "OAUTH_KV", id: "kushi-repo-preview-id" }],
-  },
-  routes: [
-    { pattern: "kushi.yurenju.me", custom_domain: true },
-    {
-      pattern: "kushi-preview.yurenju.me",
-      custom_domain: true,
-      enabled: false,
-      previews_enabled: true,
-    },
-  ],
+  routes: [{ pattern: "kushi.yurenju.me", custom_domain: true }],
   workers_dev: false,
   preview_urls: false,
 };
@@ -218,7 +207,7 @@ describe("deployConfig", () => {
     resources: { OAUTH_KV: "kv-id-1", ATTACHMENTS: "my-kushi-attachments" },
   };
 
-  test("points the bindings at the person's own resources and drops the repo's previews and domains", () => {
+  test("points the bindings at the person's own resources and drops the repo's domain", () => {
     const result = deployConfig(base, state);
     expect(result).toEqual({
       ok: true,
@@ -267,8 +256,8 @@ describe("the Images binding of the repo's wrangler.jsonc", () => {
   const repo = parseJsonc(readFileSync("wrangler.jsonc", "utf8"));
   const images = { binding: "IMAGES" };
 
-  test("is in production and in previews, which inherit none", () => {
-    expect(repo).toMatchObject({ images, previews: { images } });
+  test("is in production", () => {
+    expect(repo).toMatchObject({ images });
   });
 
   test("reaches a server deployed before it, with nothing new to create or save", () => {
@@ -292,11 +281,10 @@ describe("the automatic invocation logs, which hold the URLs of requests", () =>
     logs: { enabled: true, invocation_logs: false },
   };
 
-  test("are off in production and in previews, whose events say which they are from", () => {
+  test("are off in production, whose events say so", () => {
     expect(repo).toMatchObject({
       observability,
       vars: { KUSHI_ENVIRONMENT: "production" },
-      previews: { observability, vars: { KUSHI_ENVIRONMENT: "preview" } },
     });
   });
 

@@ -20,7 +20,9 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Longer than one step of `pnpm check` may take (LIMIT_MINUTES in
+    # scripts/check.ts), so that a stuck step still gets reported.
+    timeout-minutes: 25
     # Recording flaky tests comments on, opens and reopens issues.
     permissions:
       contents: read

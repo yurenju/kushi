@@ -275,8 +275,8 @@ describe("pnpm check:static", () => {
 
 describe("the step limit", () => {
   test("is the default unless KUSHI_CHECK_LIMIT_MINUTES gives another", () => {
-    expect(limitFromEnv(undefined)).toEqual({ ok: true, minutes: 10 });
-    expect(limitFromEnv("")).toEqual({ ok: true, minutes: 10 });
+    expect(limitFromEnv(undefined)).toEqual({ ok: true, minutes: 20 });
+    expect(limitFromEnv("")).toEqual({ ok: true, minutes: 20 });
     expect(limitFromEnv("45")).toEqual({ ok: true, minutes: 45 });
     expect(limitFromEnv("0.5")).toEqual({ ok: true, minutes: 0.5 });
   });

@@ -125,6 +125,33 @@ describe("emoji", () => {
     return line;
   };
 
+  // First of these: a font another test asked for stays loaded.
+  test("text without emoji downloads no font for them", async () => {
+    await write("寫字 writing 0123 #tag * → © ™ ▶ ㊙");
+    const forEmoji = [...document.fonts].filter(({ family }) =>
+      /Twemoji|Kushi (Emoji|Symbols)/.test(family),
+    );
+    expect(forEmoji.length).toBeGreaterThan(0);
+    expect(forEmoji.filter(({ status }) => status !== "unloaded")).toEqual([]);
+  });
+
+  // With this, what the tests below see in one language holds in the others.
+  test.each<Language>(["zh-Hant", "ja", "en"])(
+    "in %s, every token has the emoji fonts around the Chinese and Japanese ones",
+    async (language) => {
+      await showIn(language);
+      for (const token of ["--font-sans", "--font-serif", "--font-mono", "--font-ui"]) {
+        const families = familiesOf(token).map((family) =>
+          family.startsWith("Noto") ? "Noto" : family,
+        );
+        expect({ token, families: families.slice(-6) }).toEqual({
+          token,
+          families: ["Kushi Emoji", "Noto", "Noto", "Noto", "Kushi Symbols", "Twemoji"],
+        });
+      }
+    },
+  );
+
   /** What draws each of `characters`, those drawn as `expected` left out. */
   const drawnOtherwise = async (
     characters: readonly string[],
@@ -183,7 +210,7 @@ describe("emoji", () => {
     "%s draws digits and the symbols text uses with a text font",
     async (token) => {
       const symbols =
-        "0 1 2 3 4 5 6 7 8 9 # * → ↔ ↩ ↪ ♾ ➡ ⬅ © ® ™ ▶ ◀ ◻ ◼ ㊗ ㊙ ♀ ♂ ♠ ♣ ✔ ✖ ✳ ✴ ❇".split(" ");
+        "0 1 2 3 4 5 6 7 8 9 # * → ↔ ↩ ↪ ♾ ➡ ⬅ © ® ™ ▶ ◀ ◻ ◼ ㊗ ㊙ ♀ ♂ ♠ ♣ ♟ ✔ ✖ ✳ ✴ ❇".split(" ");
       expect(await drawnOtherwise(symbols, byTextFont, token)).toEqual({});
     },
   );

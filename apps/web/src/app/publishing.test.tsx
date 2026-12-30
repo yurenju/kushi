@@ -231,7 +231,13 @@ describe("where it cannot be done", () => {
     await visit(server, OPEN);
     await chooseInMenu("發布…");
     await expect.element(page.getByRole("heading", { name: "發布", exact: true })).toHaveFocus();
-    await expect.element(page.getByRole("heading", { name: "發布", exact: true })).toBeInViewport();
+    const bar = page.getByRole("banner").element().getBoundingClientRect();
+    await expect
+      .poll(() => {
+        const heading = page.getByRole("heading", { name: "發布", exact: true }).element();
+        return heading.getBoundingClientRect().top - bar.bottom;
+      })
+      .toSatisfy((gap: number) => gap >= 0 && gap < 60);
   });
 
   test("offline, it is off and says why, also when Kushi starts so", async () => {

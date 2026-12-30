@@ -32,6 +32,11 @@
 | source（表格的顯示方式）  | 原始碼                       | 源碼                 |
 | event                     | 行程                         | 事件、活動           |
 | calendar（Google 的）     | 日曆                         | 行事曆、月曆         |
+| publish                   | 發布                         | 發佈、公開、部署     |
+| property（筆記的）        | 屬性                         | 欄位、Metadata       |
+| GitHub token              | GitHub 金鑰                  | 權杖、Token          |
+| branch                    | 分支                         |                      |
+| repo、commit              | 不翻譯                       | 儲存庫、提交         |
 | connect、disconnect       | 連結、中斷連結（帳號）       |                      |
 | import                    | 匯入                         | 導入                 |
 | sign in、sign out         | 登入、登出                   |                      |

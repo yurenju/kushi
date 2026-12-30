@@ -50,6 +50,10 @@ scripts/deploy-kushi.sh recover
 
 伺服器在 `/.well-known` 回報 API 版本，app 支援目前版和前一版；伺服器太舊時，它會明確提示「請更新你的 Kushi 伺服器」。
 
+### 發布到 GitHub
+
+伺服器這邊不用設定。把 Kushi 伺服器更新到有這個功能的版本，再到 app 的設定頁「發布」填 GitHub repo 和金鑰（fine-grained personal access token，只選那一個 repo，權限只要 Contents: Read and write）。金鑰存在筆記庫的 Durable Object，理由見 [ADR 0027](adr/0027-publishing-is-done-by-the-kushi-server-in-a-github-repo.md)。
+
 ### Google Calendar
 
 要在日、週、月顯示 Google Calendar 的行程，伺服器需要你自己註冊的 Google OAuth client。沒有設定時，伺服器其他功能完全照常。不能共用一個官方的 client，理由見 [ADR 0026](adr/0026-events-are-read-from-google-and-not-written-into-the-vault.md)。

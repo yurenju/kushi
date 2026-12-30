@@ -19,7 +19,7 @@ import type { Message } from "@kushi/core/lib/i18n/index.ts";
 import type { PublishingFailed, PublishingSource } from "../../adapters/publishing-source.ts";
 import { rich, t } from "../../lib/i18n/index.ts";
 import { commonMessages } from "../common.messages.ts";
-import { CloseIcon } from "../icons.tsx";
+import { CloseIcon, OpenOutsideIcon } from "../icons.tsx";
 import { sentences } from "../joining.ts";
 import { REASONS } from "../publishing/publish-note.ts";
 import { DialogOrSheet } from "../shell/dialog-or-sheet.tsx";
@@ -143,6 +143,7 @@ export const TokenDialog = (
   const link = (text: ReactNode) => (
     <a href={newTokenAddress(repo)} target="_blank" rel="noopener noreferrer">
       {text}
+      <OpenOutsideIcon />
     </a>
   );
   return (

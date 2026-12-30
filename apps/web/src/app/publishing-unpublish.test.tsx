@@ -112,6 +112,25 @@ describe("taking an article down", () => {
     expect(await textOn(server, NOTE)).toBe(noteWith());
   });
 
+  test("given up while it looks at the repo, nothing is said of how that went", async () => {
+    const { server, publishing } = await ready();
+    await open(server);
+    const first = publishing.hold();
+    await chooseInMenu(UNPUBLISH);
+    await says(question(), "正在看 repo 裡有什麼…");
+    await question().getByRole("button", { name: "取消" }).click();
+    // Asked for again, before the first has an answer.
+    const second = publishing.hold();
+    await chooseInMenu(UNPUBLISH);
+    await expect.poll(() => publishing.asked()).toHaveLength(2);
+    publishing.failNext("tokenRefused");
+    first();
+    await expect.poll(() => publishing.isToFail()).toBe(false);
+    second();
+    await expect.element(unpublishButton()).toBeEnabled();
+    expect(notice().query()?.textContent ?? "").toBe("");
+  });
+
   test("lists what Kushi did not send there; with more there by then, asks again", async () => {
     const { server, publishing } = await ready();
     publishing.changeInRepo(`${FOLDER}/content.en.md`, "A cat.\n");
@@ -120,7 +139,7 @@ describe("taking an article down", () => {
     await says(question(), "裡面有 1 個檔案不是 Kushi 送出的，也會一起刪掉：content.en.md");
     publishing.changeInRepo(`${FOLDER}/content.ja.md`, "猫。\n");
     await unpublishButton().click();
-    await says(question(), "這個目錄剛剛又變了，還沒有刪掉任何東西。");
+    await says(question(), "這個目錄剛剛變了，還沒有刪掉任何東西。");
     await says(question(), "裡面有 2 個檔案不是 Kushi 送出的");
     expect(publishing.repo().size).toBe(4);
     await unpublishButton().click();
@@ -140,7 +159,7 @@ describe("taking an article down", () => {
     await router.navigate({ to: "/n/$", params: { _splat: "別的.md" } });
     await userEvent.click(page.getByRole("textbox").getByText("別的。"));
     letGo();
-    await says(notice(), "還沒取消發布「貓」：它在 repo 裡的目錄剛剛又變了。");
+    await says(notice(), "還沒取消發布「貓」：它在 repo 裡的目錄剛剛變了。");
     await expect.element(question()).not.toBeInTheDocument();
     await notice().getByRole("button", { name: "再看一次…" }).click();
     await unpublishButton().click();
@@ -157,15 +176,18 @@ describe("taking an article down", () => {
     expect(publishing.repo().size).toBe(2);
   });
 
-  test("gone from the repo already, it says that, and clears the note", async () => {
+  test("gone from the repo already, it says that, clears the note, and leaves the rest there", async () => {
     const { server, publishing } = await ready();
     publishing.changeInRepo(PLACE, undefined);
+    const rest = `${FOLDER}/kitten/content.md`;
+    publishing.changeInRepo(rest, "小貓。\n");
     await open(server);
     await chooseInMenu(UNPUBLISH);
-    await says(question(), `${REPO} 裡沒有 ${FOLDER}，可能被刪掉或搬走了`);
+    await says(question(), `${REPO} 的 ${FOLDER} 裡沒有這篇文章，可能被刪掉或搬走了`);
+    await says(question(), "取消發布不會動到 repo");
     await unpublishButton().click();
     await says(notice(), "已取消發布「貓」。");
-    expect(inRepo(publishing)).toEqual([OTHER]);
+    expect(inRepo(publishing)).toEqual([rest, OTHER]);
     expect(await textOn(server, NOTE)).toBe(cleared());
   });
 
@@ -215,6 +237,7 @@ describe("taking an article down", () => {
     ["unreachable", "Kushi 伺服器連不到 GitHub。", "再試一次"],
     ["underWay", "GitHub 正在處理「貓」，一分鐘後再看看。", "再試一次"],
     ["unsure", "GitHub 沒有回答「貓」上一次的結果。", "再試一次"],
+    ["lastFiles", "GitHub 不接受空的 repo。", "再試一次"],
     ["badPlace", "不是一篇文章自己的目錄。", "再試一次"],
   ] as const)("told %s, says so and nothing changes", async (problem, said, action) => {
     const { server, publishing } = await ready();
@@ -234,7 +257,10 @@ describe("taking an article down", () => {
     publishing.changeInRepo(`${FOLDER}/kitten/content.md`, "小貓。\n");
     await open(server);
     await chooseInMenu(UNPUBLISH);
-    await says(notice(), `這篇文章的目錄裡還有別的文章：${FOLDER}/kitten/content.md。`);
+    await says(
+      notice(),
+      `這篇文章的目錄裡還有可能屬於別篇文章的檔案：${FOLDER}/kitten/content.md。`,
+    );
     await expect.element(question()).not.toBeInTheDocument();
     expect(publishing.repo().size).toBe(3);
   });
@@ -352,6 +378,21 @@ describe("deleting a note that is published", () => {
     await askToDelete("草稿");
     await expect.element(dialogButton("刪除")).toBeEnabled();
     expect(dialog().element().textContent).not.toContain("網站");
+  });
+
+  test("when the server does not say, the closed ones are read together", async () => {
+    showFileTreeIn("筆記庫");
+    const { server, publishing } = await ready({ ...FILES, "想法.md": "想法。\n" });
+    await visit(server, "/n/想法.md");
+    publishing.failReads(true);
+    const isInside = (path: string) => path.startsWith("寫作/");
+    const before = server.reads().filter(isInside);
+    await askToDelete("寫作");
+    await says(dialog(), "裡面有 2 篇筆記已經發布");
+    expect(server.reads().filter(isInside)).toEqual(before);
+    expect(server.batchReads().flat()).toEqual(
+      expect.arrayContaining([NOTE, "寫作/狗.md", "寫作/草稿.md"]),
+    );
   });
 
   test("offline, it says what this device has of it", async () => {

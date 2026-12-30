@@ -8,6 +8,8 @@ import { parseSettingsFile, settingsPath } from "@kushi/core/core/settings/index
 import { linkedFilesOfPaths } from "@kushi/core/core/links/index.ts";
 import { isImagePath, isNote, isWithin, type NotePath } from "@kushi/core/core/vault/index.ts";
 import {
+  type FilledIn,
+  filledIn,
   type ImageContent,
   publicationOf,
   type PublishedArticle,
@@ -70,6 +72,8 @@ export const fakePublishing = (initial?: StoredToken) => {
   const repo = new Map<string, string>();
   /** What was last sent of each article, by its place; an image has the hash of its hash for a blob. */
   const articles = new Map<string, PublishedArticle>();
+  /** What was filled in in the note of each. */
+  const filled = new Map<string, readonly FilledIn[]>();
   let updates = true;
   let unpublishes = true;
   let readsFail = false;
@@ -156,6 +160,7 @@ export const fakePublishing = (initial?: StoredToken) => {
       ...(article ?? { day: body.day, name: body.name }),
       files: blobs,
     });
+    if (article === undefined) filled.set(it.to, filledIn(it.changes));
     const writeBack = async (isEarlier: boolean): Promise<PublishedBody> => {
       const now = (await textIn(vault, note)) ?? panic("the note is gone");
       const written = encodeUtf8(withProperties(now.text, it.changes));
@@ -188,22 +193,24 @@ export const fakePublishing = (initial?: StoredToken) => {
     if (at === undefined) return "notPublished";
     const { to, url = "" } = at;
     const article = articles.get(to) ?? {};
+    const settings = parsed.value.publishing;
     const inside = [...repo].filter(([path]) => path.startsWith(to.replace(/[^/]*$/, "")));
     const plan = removalOf({
-      ...{ to, article, ofOthers: [] },
+      ...{ repo: settings.repo, branch: settings.branch, to },
+      ...{ files: article.files, ofOthers: [], agreed },
       paths: inside.map(([path]) => path),
-      state: inside.length === 0 ? "" : await gitBlobOf(JSON.stringify(inside)),
+      tree: await gitBlobOf(JSON.stringify(inside)),
     });
     if (plan._tag === "TooManyFiles") return "tooManyFiles";
     if (plan._tag === "OtherArticles") return { problem: "otherArticles", occupied: plan.paths };
-    const { state } = plan.about;
-    if (agreed === undefined || (state !== "" && state !== agreed)) {
-      return { problem: "confirm", removal: plan.about };
-    }
-    for (const [path] of inside) repo.delete(path);
+    if (plan._tag === "Confirm") return { problem: "confirm", removal: plan.about };
+    for (const path of plan.paths) repo.delete(path);
+    const { changes } = unpublishingOf({
+      ...{ path: note, text: read.text, settings, article },
+      filled: filled.get(to),
+    });
     articles.delete(to);
-    const settings = parsed.value.publishing;
-    const { changes } = unpublishingOf({ path: note, text: read.text, settings, article });
+    filled.delete(to);
     const writeBack = async (isEarlier: boolean): Promise<PublishedBody> => {
       const now = (await textIn(vault, note)) ?? panic("the note is gone");
       await vault.write(note, encodeUtf8(withProperties(now.text, changes)), now.version);
@@ -269,6 +276,8 @@ export const fakePublishing = (initial?: StoredToken) => {
     failNext: (next: FakeProblem) => {
       problem = next;
     },
+    /** Whether one still will. */
+    isToFail: () => problem !== undefined,
     /** Answers no request to change something until what this gives is called. */
     hold: (): (() => void) => {
       const { promise, resolve } = Promise.withResolvers<void>();

@@ -495,8 +495,8 @@
     "text": "GitHub 的歷史紀錄裡還是看得到內容。"
   },
   "unpublishNothing": {
-    "from": "{repo} doesn’t have {folder}. It may have been deleted or moved there, or published to another repo. Unpublishing only clears the note, so that it can be published again.",
-    "text": "{repo} 裡沒有 {folder}，可能被刪掉或搬走了，或是當初發布到別的 repo。取消發布只會清掉筆記裡的發布資料，之後可以再發布。"
+    "from": "{repo} doesn’t have this article in {folder}. It may have been deleted or moved there, or published to another repo. Unpublishing deletes nothing there. It only clears the note, so that it can be published again.",
+    "text": "{repo} 的 {folder} 裡沒有這篇文章，可能被刪掉或搬走了，或是當初發布到別的 repo。取消發布不會動到 repo，只會清掉筆記裡的發布資料，之後可以再發布。"
   },
   "unpublishOthers": {
     "from": {
@@ -518,7 +518,7 @@
   },
   "unpublishChanged": {
     "from": "The folder changed just now. Nothing was deleted yet.",
-    "text": "這個目錄剛剛又變了，還沒有刪掉任何東西。"
+    "text": "這個目錄剛剛變了，還沒有刪掉任何東西。"
   },
   "unpublishLooking": {
     "from": "Looking at what’s in the repo…",
@@ -550,7 +550,7 @@
   },
   "unpublishAgain": {
     "from": "“{note}” isn’t unpublished yet: its folder in the repo changed just now.",
-    "text": "還沒取消發布「{note}」：它在 repo 裡的目錄剛剛又變了。"
+    "text": "還沒取消發布「{note}」：它在 repo 裡的目錄剛剛變了。"
   },
   "unpublishLook": {
     "from": "Look at it again…",
@@ -565,12 +565,16 @@
     "text": "筆記的屬性「published_to」寫的位置不是一篇文章自己的目錄。"
   },
   "unpublishOtherArticles": {
-    "from": "The article’s folder also has files of other articles: {names}. Kushi won’t delete it. Take this one out in the repo.",
-    "text": "這篇文章的目錄裡還有別的文章：{names}。Kushi 不會刪掉它，請到 repo 裡拿掉這一篇。"
+    "from": "The article’s folder also has files that may be of other articles: {names}. Kushi won’t delete it. Take this article out in the repo, then unpublish it again.",
+    "text": "這篇文章的目錄裡還有可能屬於別篇文章的檔案：{names}。Kushi 不會刪掉它，請到 repo 裡拿掉這一篇，再取消發布一次。"
   },
   "unpublishTooMany": {
-    "from": "The article’s folder has more than 500 files, too many for one article. Kushi won’t delete it.",
-    "text": "這篇文章的目錄裡超過 500 個檔案，不像只有一篇文章，Kushi 不會刪掉它。"
+    "from": "The article’s folder has more than 500 files, too many for one article. Kushi won’t delete it. Take the article out in the repo, then unpublish it again.",
+    "text": "這篇文章的目錄裡超過 500 個檔案，不像只有一篇文章，Kushi 不會刪掉它。請到 repo 裡拿掉這一篇，再取消發布一次。"
+  },
+  "unpublishLastFiles": {
+    "from": "The repo has no other files, and GitHub doesn’t take a repo without any. Add another file there first, such as a README.",
+    "text": "repo 裡沒有別的檔案了，GitHub 不接受空的 repo。先在 repo 裡加一個檔案，例如 README。"
   },
   "unpublishUnsure": {
     "from": "GitHub didn’t say how the last try for “{note}” ended. Try again in a minute: Kushi checks first.",

@@ -204,6 +204,8 @@ export {
   type Publication,
   type PublicationOf,
   publicationOf,
+  type FilledIn,
+  filledIn,
   publishedAt,
   type PublishedArticle,
   type PublishedAt,

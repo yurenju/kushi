@@ -135,6 +135,14 @@ describe("taking a property out", () => {
     const since = "---\ndate: 明天\n---\n";
     expect(withProperties(since, [change])).toBe(since);
   });
+
+  test("with none left, what is below does not become properties", () => {
+    const note = (between: string) => `---\na: 1\n---\n${between}---\nb: 2\n---\n`;
+    for (const between of ["", "\n"]) {
+      expect(without(note(between), "a")).toBe("\n---\nb: 2\n---\n");
+    }
+    expect(without(note("\n\n"), "a")).toBe("\n---\nb: 2\n---\n");
+  });
 });
 
 describe("merging a note one side only set properties of", () => {

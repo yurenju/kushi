@@ -1347,7 +1347,8 @@ export class VaultObject extends DurableObject {
       repo: settings.repo,
       branch: settings.branch,
       token: this.publishing.token(),
-      attempts: this.publishing.attempts(path, to),
+      // For the first time too: one that took down what was there may not be known to have.
+      attempts: this.publishing.attempts(settings.repo, path, to ?? publication.to),
       article,
       blobs: new Map(known),
     };
@@ -1411,13 +1412,15 @@ export class VaultObject extends DurableObject {
   }
 
   /** The request that has `claim` is done with the note at `path`; whether a try of it may still have published it. */
-  releasePublishing(claim: string, path: NotePath): boolean {
-    return this.publishing.attempts(this.publishing.release(claim) ?? path).length > 0;
+  releasePublishing(claim: string, path: NotePath): Promise<boolean> {
+    return this.isPublishingUnfinished(storedPath(this.publishing.release(claim) ?? path));
   }
 
-  /** Whether the end of a try to publish the note at `path` is not known. */
-  isPublishingUnfinished(path: NotePath): boolean {
-    return this.publishing.attempts(path).length > 0;
+  /** Whether the end of a try to publish the note at `path` is not known, in the repo the settings name. */
+  async isPublishingUnfinished(path: NotePath): Promise<boolean> {
+    const read = await this.settings();
+    const repo = read._tag === "Ok" ? read.value.publishing.repo : "";
+    return this.publishing.attempts(repo, path).length > 0;
   }
 
   /**
@@ -1489,7 +1492,7 @@ export class VaultObject extends DurableObject {
     const settings = read.value.publishing;
     const { repo, branch } = settings;
     const at = publishedAt(text);
-    const attempts = this.publishing.attempts(path, at?.to);
+    const attempts = this.publishing.attempts(repo, path, at?.to);
     const known = { at, repo, branch, token: this.publishing.token(), attempts };
     if (at === undefined) {
       return { ...known, article: {}, ofOthers: [], name: undefined, changes: [] };
@@ -1505,7 +1508,10 @@ export class VaultObject extends DurableObject {
           to !== at.to && to.startsWith(`${folder}/`) ? [to] : [],
         ),
       ],
-      ...unpublishingOf({ path, text, settings, article }),
+      ...unpublishingOf({
+        ...{ path, text, settings, article },
+        filled: this.publishing.filled(repo, at.to),
+      }),
     };
   }
 
@@ -1515,10 +1521,11 @@ export class VaultObject extends DurableObject {
     path: NotePath,
     attempt: NewAttempt,
   ): Promise<PublishingProblem | undefined> {
-    const now = await this.toUnpublish(path);
-    if (now?.at?.to !== attempt.to || now.repo !== attempt.repo || now.branch !== attempt.branch) {
-      return "outdated";
-    }
+    const read = await this.settings();
+    if (read._tag === "Err") return "outdated";
+    const { repo, branch } = read.value.publishing;
+    const to = publishedAt(this.row(path)?.text ?? "")?.to;
+    if (to !== attempt.to || repo !== attempt.repo || branch !== attempt.branch) return "outdated";
     if (!this.publishing.renew(claim)) return "underWay";
     this.publishing.begin(path, attempt);
     return undefined;
@@ -1538,9 +1545,11 @@ export class VaultObject extends DurableObject {
   finishPublishing(attempt: NewAttempt, actor: string): boolean {
     return this.ctx.storage.transactionSync(() => {
       const note = this.publishing.noteOf(attempt.commit);
+      // Another request found it done and did this: what was sent there since stays.
+      if (note === undefined) return true;
       if (attempt.takesDown === true) this.publishing.takenDown(attempt);
       else this.publishing.sent(attempt);
-      const row = note === undefined ? undefined : this.row(note);
+      const row = this.row(note);
       if (typeof row?.text !== "string") return false;
       this.publishing.forget(attempt.commit);
       const text = withProperties(row.text, attempt.changes);

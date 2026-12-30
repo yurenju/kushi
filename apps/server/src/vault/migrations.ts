@@ -290,9 +290,11 @@ export const VAULT_MIGRATIONS: readonly Migration[] = [
     sql.exec("CREATE TABLE git_blobs (hash TEXT PRIMARY KEY, blob TEXT NOT NULL)");
     sql.exec("CREATE INDEX git_blobs_by_blob ON git_blobs (blob)");
   },
-  // Taking an article down (取消發布): whether that is what an attempt is for.
+  // Taking an article down (取消發布): whether that is what an attempt is for,
+  // and what Kushi filled in in the note, to take out: null where that was not kept.
   (sql) => {
     sql.exec("ALTER TABLE publishing_attempts ADD COLUMN takes_down INTEGER NOT NULL DEFAULT 0");
+    sql.exec("ALTER TABLE published_articles ADD COLUMN filled TEXT");
   },
 ];
 

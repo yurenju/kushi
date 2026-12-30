@@ -137,9 +137,12 @@ export const isArticlePath = (path: string): boolean => {
 export const isUpdatedAt = (path: string): boolean =>
   isArticlePath(path) && !path.split("/").some((part) => part.toLowerCase() === ".github");
 
+/** Every browser, Node and Worker has it; `core` has no types for what is not of the language. */
+declare const URL: { readonly canParse: (url: string) => boolean };
+
 /** Whether `url` may be opened as an article's. */
 export const isWebAddress = (url: string): boolean =>
-  /^https?:\/\/[^\s\p{Cc}/?#"<>\\]+(?:[/?#][^\s\p{Cc}"<>\\]*)?$/iu.test(url);
+  URL.canParse(url) && /^https?:\/\/[^\s\p{Cc}/?#"<>\\]+(?:[/?#][^\s\p{Cc}"<>\\]*)?$/iu.test(url);
 
 /** Any article, to see what a rule makes. */
 const EXAMPLE: Variables = { date: "2026-12-30", name: "my-article", title: "" };

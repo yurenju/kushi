@@ -9,7 +9,13 @@ import {
 } from "../../core/publishing/index.ts";
 import { vaultFilesOfPaths } from "../../core/links/index.ts";
 import { notePath } from "../../core/vault/vault-contract.ts";
-import { type PublicationOf, publicationOf, publishedAt, unpublishingOf } from "./publication.ts";
+import {
+  filledIn,
+  type PublicationOf,
+  publicationOf,
+  publishedAt,
+  unpublishingOf,
+} from "./publication.ts";
 import { withProperties } from "./properties.ts";
 
 const property = (
@@ -699,7 +705,8 @@ describe("updating an article (更新)", () => {
 describe("taking an article down (取消發布)", () => {
   /** What is left of `text` once it is. */
   const unpublish = (text: string, of: Partial<Parameters<typeof unpublishingOf>[0]> = {}) => {
-    const known = { path, settings: SETTINGS, article: { day: "2026-12-30", name: "naruhodo" } };
+    const article = { day: "2026-12-30", name: "naruhodo" };
+    const known = { path, settings: SETTINGS, article, filled: undefined };
     return withProperties(text, unpublishingOf({ ...known, text, ...of }).changes);
   };
   const NOTE = "---\ntags: [漫畫]   # 我的\n---\n\n# 看不懂\n\n第一段。  \n";
@@ -729,6 +736,23 @@ describe("taking an article down (取消發布)", () => {
     expect(unpublish(text, titled)).toBe("# 看不懂\n");
     const mine = text.replace("title: 看不懂", "title: 我改的");
     expect(unpublish(mine, titled)).toBe("---\ntitle: 我改的\n---\n\n# 看不懂\n");
+  });
+
+  test("what Kushi is known to have filled in goes, whatever the heading and the settings are by now", () => {
+    const titled = withOnly(property("title", { from: "auto", value: "{title}" }));
+    const { changes } = publish(NOTE, titled);
+    const filled = filledIn(changes);
+    expect(filled).toEqual([{ name: "title", value: "看不懂" }]);
+    const renamed = withProperties(NOTE, changes).replace("# 看不懂", "# 新的標題");
+    expect(unpublish(renamed, { ...titled, filled })).toBe(NOTE.replace("# 看不懂", "# 新的標題"));
+    expect(unpublish(renamed, { filled })).not.toContain("title:");
+    // What the note had before is the person's, though it says the same.
+    const own = "---\ntitle: 看不懂\n---\n# 看不懂\n";
+    const there = publish(own, titled).changes;
+    expect(unpublish(withProperties(own, there), { ...titled, filled: filledIn(there) })).toBe(own);
+    // So is one changed since.
+    const mine = renamed.replace("title: 看不懂", "title: 我改的");
+    expect(unpublish(mine, { ...titled, filled })).toContain("title: 我改的\n");
   });
 
   test("one from before the server kept the day has it from its place", () => {

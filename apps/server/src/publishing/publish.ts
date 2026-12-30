@@ -4,12 +4,7 @@
 // was for before any branch has it, so that a try whose end nobody heard is
 // completed by the next one, not made twice.
 import { env } from "cloudflare:workers";
-import {
-  isSameRepo,
-  isUpdatedAt,
-  removalOf,
-  repoChanges,
-} from "@kushi/core/core/publishing/index.ts";
+import { isUpdatedAt, removalOf, repoChanges } from "@kushi/core/core/publishing/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import type { ArticleImage, Publication, PublishedArticle } from "@kushi/core/editor/core/index.ts";
 import {
@@ -123,7 +118,7 @@ const tokenFor = (
   });
 
 /**
- * Settles the earlier tries of the note at `path`, and of its article, in
+ * Settles the earlier tries of the note at `path`, and of its article, all in
  * `repo`. Gives what the note's own came to; or `again`, as one that worked changed what is
  * known of the article, and `wanted` comes after it; or undefined: there is nothing to it.
  */
@@ -136,7 +131,6 @@ const settle = (
 ): AsyncResult<PublishedBody | "again" | undefined, GitHubSaysNo> =>
   gen(async function* () {
     for (const attempt of attempts) {
-      if (!isSameRepo(attempt.repo, repo)) continue;
       const there = yield* await landed(gitHubBranch(token, repo, attempt.branch), attempt);
       if (there) {
         const written = await vault.finishPublishing(attempt, actor);
@@ -229,18 +223,18 @@ const unpublishClaimed = (
     for (let tries = 0; tries < TRIES; tries += 1) {
       const head = yield* await github.head();
       const there = yield* await github.folderAt(head, to.slice(0, to.lastIndexOf("/")));
-      const { tree: state, files } = there ?? { tree: "", files: [] };
-      const paths = files.map((file) => file.path);
-      const plan = removalOf({ to, paths, state, article, ofOthers });
+      const { tree, files } = there ?? { tree: "", files: [] };
+      const plan = removalOf({
+        ...{ repo, branch, to, tree, files: article.files, ofOthers, agreed: body.agreed },
+        paths: files.map((file) => file.path),
+      });
       if (plan._tag === "TooManyFiles") return yield* no("tooManyFiles");
       if (plan._tag === "OtherArticles") {
         return yield* no("otherArticles", { occupied: plan.paths.slice(0, OTHERS_TOLD) });
       }
-      // Gone since it was agreed to is as good as taken down.
-      if (body.agreed === undefined || (state !== "" && state !== body.agreed)) {
-        return yield* no("confirm", { removal: plan.about });
-      }
-      const isGone = there === undefined;
+      if (plan._tag === "Confirm") return yield* no("confirm", { removal: plan.about });
+      const { paths } = plan;
+      const isGone = paths.length === 0;
       const attempt: NewAttempt = {
         ...{ repo, branch, to, url, changes, files: [] },
         commit: isGone

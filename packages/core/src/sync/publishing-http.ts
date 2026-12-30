@@ -115,7 +115,8 @@ export type PublishedBody = {
  *   where it or an image goes (`occupied`).
  * - of one to take down: the person is to agree to what goes first (`confirm`);
  *   the note is `notPublished`, or in a `badPlace` for an article; or its folder has files of
- *   `otherArticles`, or too many to look through (`tooManyFiles`).
+ *   `otherArticles`, or too many to look through (`tooManyFiles`); or the repo has no
+ *   others, and GitHub does not take one without files (`lastFiles`).
  * - of the note: another request publishes it now (`underWay`); `outdated`, it,
  *   its images or the settings are not as shown; `noImages`, the server lacks
  *   one of its images, or cannot read them just now (`imagesFailed`); it is `published` already; or it cannot be sent as it is (`obstacles`).
@@ -140,6 +141,7 @@ export const PUBLISHING_PROBLEMS = [
   "badPlace",
   "otherArticles",
   "tooManyFiles",
+  "lastFiles",
   "outdated",
   "noImages",
   "imagesFailed",

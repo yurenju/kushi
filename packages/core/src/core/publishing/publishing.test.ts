@@ -156,6 +156,8 @@ test("only a web address may be opened", () => {
       isWebAddress,
     ),
   ).toBe(false);
+  // No browser opens these.
+  expect(["https://a%zz/x", "https://a:b/", "https://[a/"].some(isWebAddress)).toBe(false);
 });
 
 test.each([

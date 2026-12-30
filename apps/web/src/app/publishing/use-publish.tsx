@@ -212,18 +212,22 @@ export const usePublish = (
     else setShownFor({ path, article });
   };
 
+  /** The question that waits for what would go; undefined once it is closed. */
+  const looking = useRef<TakingDown>(undefined);
+
   const takeDown = async (path: NotePath): Promise<void> => {
     if (source === undefined) return;
     notices.dismiss(NOTICE);
     const { url } = publishedAt(openNotes.get(path)?.text() ?? "") ?? {};
-    const looking: TakingDown = { path, url, removal: undefined, again: false };
-    setTakingDown(looking);
+    const asked: TakingDown = { path, url, removal: undefined, again: false };
+    looking.current = asked;
+    setTakingDown(asked);
     const outcome = await source.unpublish(path, {});
+    // Closed meanwhile, it stays so, and only what was done is told: an earlier try is completed.
+    const isOpen = looking.current === asked;
+    if (!isOpen && outcome._tag === "Err") return;
     const removal = outcome._tag === "Err" ? outcome.error.removal : undefined;
-    // Closed meanwhile, it stays so.
-    setTakingDown((last) =>
-      last !== looking ? last : removal === undefined ? undefined : { ...looking, removal },
-    );
+    if (isOpen) setTakingDown(removal && { ...asked, removal });
     if (removal !== undefined) return;
     match(outcome, {
       Ok: ({ value }) => done(path, false, value),
@@ -480,7 +484,10 @@ export const usePublish = (
             removal={takingDown.removal}
             again={takingDown.again}
             onUnpublish={({ state }) => void agreedTakingDown(takingDown, state)}
-            onEnd={() => setTakingDown(undefined)}
+            onEnd={() => {
+              looking.current = undefined;
+              setTakingDown(undefined);
+            }}
           />
         )}
       </>

@@ -21,6 +21,9 @@ const TIMEOUT_MS = 10_000;
 /** An image has longer: 20 MB of it are 27 MB on the way. Less than a note stays claimed (store.ts). */
 const IMAGE_TIMEOUT_MS = 30_000;
 
+/** The tree of no files, the same in every repo. GitHub may make it, and answers 404 to who asks for it. */
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
 /** GitHub did not do what was asked: why, in the words the app is told. */
 export class GitHubSaysNo {
   readonly _tag = "GitHubSaysNo";
@@ -83,7 +86,9 @@ export const gitHubBranch = (token: string, repo: string, branch: string) => {
   let expires: string | undefined;
 
   /** The trees read so far: what a tree's hash stands for never changes. */
-  const trees = new Map<string, Answer>();
+  const trees = new Map<string, Answer>([
+    [EMPTY_TREE, { status: 200, headers: new Headers(), body: { tree: [] } }],
+  ]);
 
   /** Asks GitHub; `body` is JSON to be, or a stream of JSON. */
   const ask = async (method: string, path: string, body?: unknown): Asked<Answer> => {
@@ -126,15 +131,19 @@ export const gitHubBranch = (token: string, repo: string, branch: string) => {
     return status >= 300 && status < 400 ? no("noRepo") : answered;
   };
 
-  /** The SHA in an answer that made something; a token that may only read gets a 403, or a 404. */
-  const made = async (path: string, body: unknown): Asked<string> => {
+  /** The SHA in an answer that made something; a token that may only read gets a 403, or a 404. A 422 is `invalid`. */
+  const made = async (
+    path: string,
+    body: unknown,
+    invalid: PublishingProblem = "unreachable",
+  ): Asked<string> => {
     const answered = await ask("POST", path, body);
     if (answered._tag === "Err") return answered;
     const { status, body: said } = answered.value;
     const sha = stringIn(said, "sha");
     if (status === 201 && sha !== undefined) return ok(sha);
     if (status === 403 || status === 404) return no("noWriting");
-    return no("unreachable");
+    return no(status === 422 ? invalid : "unreachable");
   };
 
   /** The commit the branch is at now. */
@@ -265,13 +274,18 @@ export const gitHubBranch = (token: string, repo: string, branch: string) => {
     /** A commit on top of `head` that has `files` as they are to be, which no branch has yet. */
     commit: (head: Head, files: readonly SentFile[], message: string): Asked<string> =>
       gen(async function* () {
-        const tree = yield* await made("/git/trees", {
-          base_tree: head.tree,
-          tree: files.map(({ path, blob, mode = "100644", type = "blob" }) => ({
-            ...{ path, mode, type },
-            sha: blob,
-          })),
-        });
+        const tree = yield* await made(
+          "/git/trees",
+          {
+            ...(head.tree === EMPTY_TREE ? {} : { base_tree: head.tree }),
+            tree: files.map(({ path, blob, mode = "100644", type = "blob" }) => ({
+              ...{ path, mode, type },
+              sha: blob,
+            })),
+          },
+          // All of them are there: what it does not take is that nothing is left.
+          files.every(({ blob }) => blob === null) ? "lastFiles" : undefined,
+        );
         return yield* await made("/git/commits", { message, tree, parents: [head.commit] });
       }),
 

@@ -35,6 +35,7 @@
 | publish                   | 發布                         | 發佈、公開、部署     |
 | unpublish                 | 取消發布                     | 撤回、下架           |
 | property（筆記的）        | 屬性                         | 欄位、Metadata       |
+| English name（文章的）    | 英文名稱                     |                      |
 | GitHub token              | GitHub 金鑰                  | 權杖、Token          |
 | branch                    | 分支                         |                      |
 | repo、commit              | 不翻譯                       | 儲存庫、提交         |

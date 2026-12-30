@@ -5,47 +5,65 @@ const FOLDER = "posts/2026/2026-12-30_walk";
 const TO = `${FOLDER}/content.md`;
 const CAT = `${FOLDER}/assets/cat.png`;
 const JA = `${FOLDER}/content.ja.md`;
-const NOTES = `${FOLDER}/drafts/notes.txt`;
 
 type Of = Parameters<typeof removalOf>[0];
 const removal = (paths: readonly string[], of: Partial<Of> = {}) =>
   removalOf({
-    to: TO,
-    paths,
-    state: "a-tree",
-    article: { files: [TO, CAT].map((path) => ({ path, blob: "a" })), day: "2026-12-30" },
+    ...{ repo: "octo/blog", branch: "main", to: TO, paths, tree: "a-tree" },
+    files: [TO, CAT].map((path) => ({ path, blob: "a" })),
     ofOthers: [],
     ...of,
   });
-const asked = (others: readonly string[], known = true) => ({
-  _tag: "Removal",
-  about: { folder: FOLDER, others, known, state: "a-tree" },
-});
+/** What the person is asked to agree to. */
+const about = (paths: readonly string[], of: Partial<Of> = {}) => {
+  const plan = removal(paths, of);
+  return plan._tag === "Confirm" ? plan.about : expect.fail(plan._tag);
+};
 
-it("is of the whole folder, and tells of the files Kushi did not put there", () => {
-  expect(removal([TO, CAT])).toMatchObject(asked([]));
-  expect(removal([TO, CAT, JA, NOTES])).toEqual({
-    _tag: "Removal",
-    about: { folder: FOLDER, count: 4, others: [JA, NOTES], known: true, state: "a-tree" },
-  });
+it("is of the whole folder once agreed to, and tells of the files Kushi did not put there", () => {
+  expect(about([TO, CAT])).toMatchObject({ folder: FOLDER, count: 2, others: [], known: true });
+  const all = [TO, CAT, JA, `${FOLDER}/cat.txt`];
+  const { state, ...rest } = about(all);
+  expect(rest).toEqual({ folder: FOLDER, count: 4, others: all.slice(2), known: true });
+  expect(removal(all, { agreed: state })).toEqual({ _tag: "Removal", paths: all });
 });
 
 it("with no record of what was sent, tells of every file", () => {
-  expect(removal([TO, CAT, JA], { article: {} })).toMatchObject(asked([TO, CAT, JA], false));
+  const all = [TO, CAT, JA];
+  expect(about(all, { files: undefined })).toMatchObject({ others: all, known: false });
 });
 
-it("of a folder that is not there is of nothing", () => {
-  expect(removal([], { state: "" })).toMatchObject({ about: { count: 0, state: "" } });
+test.each<[string, Partial<Of>]>([
+  ["another tree", { tree: "b-tree" }],
+  ["another repo", { repo: "octo/other" }],
+  ["another branch", { branch: "next" }],
+])("agreed to for one, it is not for %s", (_, other) => {
+  const { state: agreed } = about([TO, JA]);
+  expect(removal([TO, JA], { agreed, ...other })._tag).toBe("Confirm");
+  expect(removal([TO, JA], { agreed, repo: "Octo/Blog" })._tag).toBe("Removal");
+});
+
+test.each<[string, readonly string[]]>([
+  ["not there", []],
+  ["there without the article's own file", [CAT, `${FOLDER}/more/other.md`]],
+])("of a folder that is %s is of nothing, once that is agreed to", (_, paths) => {
+  const { state, ...rest } = about(paths);
+  expect(rest).toEqual({ folder: FOLDER, count: 0, others: [], known: true });
+  const nothing = { _tag: "Removal", paths: [] };
+  expect(removal(paths, { agreed: state })).toEqual(nothing);
+  // It went while the person was asked about all of it; but only that one.
+  const { state: agreed } = about([TO, CAT]);
+  expect(removal(paths, { agreed })).toEqual(nothing);
+  expect(removal(paths, { agreed, branch: "next" })._tag).toBe("Confirm");
+  expect(removal(paths, { agreed, to: "posts/b/content.md" })._tag).toBe("Confirm");
+  // And back again, it is asked about.
+  expect(removal([TO], { agreed: state })._tag).toBe("Confirm");
 });
 
 it("is not one where a file of another article Kushi knows of is", () => {
-  const other = `${FOLDER}/more/other.md`;
-  expect(removal([TO, other], { ofOthers: [other] })).toEqual({
-    _tag: "OtherArticles",
-    paths: [other],
-  });
+  expect(removal([TO, JA], { ofOthers: [JA] })).toEqual({ _tag: "OtherArticles", paths: [JA] });
   // Known of, and gone from there since.
-  expect(removal([TO], { ofOthers: [other] })).toMatchObject(asked([]));
+  expect(about([TO], { ofOthers: [JA] })).toMatchObject({ count: 1 });
 });
 
 test.each<[string, string, readonly string[], readonly string[]]>([
@@ -62,13 +80,9 @@ test.each<[string, string, readonly string[], readonly string[]]>([
     ["posts/walk.md", "posts/walk.ja.md", "posts/stroll.md", "posts/a.png"],
     ["posts/stroll.md"],
   ],
-])("is not of %s, which only a note says is an article's", (_, to, paths, others) => {
-  expect(removal(paths, { to, article: {} })).toEqual({ _tag: "OtherArticles", paths: others });
-});
-
-it("is never of a folder with another article's file by name, whoever made it", () => {
-  const inside = `${FOLDER}/part-2/content.md`;
-  expect(removal([TO, inside])).toEqual({ _tag: "OtherArticles", paths: [inside] });
+])("is not of %s, whoever made it", (_, to, paths, others) => {
+  const files = [{ path: to, blob: "a" }];
+  expect(removal(paths, { to, files })).toEqual({ _tag: "OtherArticles", paths: others });
 });
 
 it("is of no more files than can be looked through", () => {

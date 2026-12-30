@@ -482,8 +482,8 @@ export const publishingMessages = defineMessages("publishing", {
   },
   unpublishNothing: {
     about:
-      "In that dialog in place of both, where the repo has no such folder. {folder} is where it was, {repo} the GitHub repo, as owner/name. The note’s “published” and “published_to” properties are removed",
-    en: "{repo} doesn’t have {folder}. It may have been deleted or moved there, or published to another repo. Unpublishing only clears the note, so that it can be published again.",
+      "In that dialog in place of both, where the article’s own file is not in the repo any more. {folder} is where it was, {repo} the GitHub repo, as owner/name. The note’s “published” and “published_to” properties are removed",
+    en: "{repo} doesn’t have this article in {folder}. It may have been deleted or moved there, or published to another repo. Unpublishing deletes nothing there. It only clears the note, so that it can be published again.",
   },
   unpublishOthers: {
     about:
@@ -555,12 +555,17 @@ export const publishingMessages = defineMessages("publishing", {
   },
   unpublishOtherArticles: {
     about:
-      "Reason why an article was not taken down: the folder that would be deleted has files of other articles. {names} are some of them",
-    en: "The article’s folder also has files of other articles: {names}. Kushi won’t delete it. Take this one out in the repo.",
+      "Reason why an article was not taken down: the folder that would be deleted has other folders in it, or files like the article’s own. {names} are some of them",
+    en: "The article’s folder also has files that may be of other articles: {names}. Kushi won’t delete it. Take this article out in the repo, then unpublish it again.",
   },
   unpublishTooMany: {
     about: "Reason why an article was not taken down",
-    en: "The article’s folder has more than 500 files, too many for one article. Kushi won’t delete it.",
+    en: "The article’s folder has more than 500 files, too many for one article. Kushi won’t delete it. Take the article out in the repo, then unpublish it again.",
+  },
+  unpublishLastFiles: {
+    about:
+      "Reason why an article was not taken down: the repo would have no files left, which GitHub refused",
+    en: "The repo has no other files, and GitHub doesn’t take a repo without any. Add another file there first, such as a README.",
   },
   unpublishUnsure: {
     about:

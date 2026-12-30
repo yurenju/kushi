@@ -8,13 +8,13 @@ import {
   type VaultAccessFailed,
   type VaultFile,
 } from "@kushi/core/core/vault/index.ts";
-import { notesLinkingTo, type NoteToCheck, type TaskUsing } from "@kushi/core/editor/core/index.ts";
+import { notesLinkingTo, type TaskUsing } from "@kushi/core/editor/core/index.ts";
 import { type AsyncResult, panic } from "@kushi/core/lib/result/index.ts";
 import type { VaultAdapter } from "@kushi/core/sync/capabilities.ts";
 import { type Failure, failureOf } from "@kushi/core/sync/diagnostics/index.ts";
 import { adapterIn } from "../../adapters/remote-vault.ts";
 import { nameOrder } from "./name-order.ts";
-import { readNotes } from "./reading-notes.ts";
+import { textsOf } from "./reading-notes.ts";
 import { useRecorder } from "./recording.ts";
 import { useSaving } from "./saving-context.ts";
 import {
@@ -80,22 +80,6 @@ const notesToRead = async (
   return told._tag === "Ok"
     ? { how: "index", paths: told.value }
     : { how: "reading", paths: all, why: failureOf(told.error) };
-};
-
-/** The text of the notes at `paths`, and how many could not be read: in one request where the index told of them. */
-const textsOf = async (
-  { vault, capabilities: { readMany } }: VaultAdapter,
-  { how, paths }: ToRead,
-  signal: AbortSignal,
-): Promise<{ readonly notes: readonly NoteToCheck[]; readonly unread: number }> => {
-  if (how === "index" && readMany !== undefined && paths.length > 0) {
-    const read = await readMany(paths);
-    if (read._tag === "Ok") {
-      return { notes: read.value.notes, unread: read.value.notDownloaded.length };
-    }
-  }
-  const { notes, unread } = await readNotes(vault, paths, { signal });
-  return { notes, unread: unread.length };
 };
 
 /**
@@ -181,7 +165,7 @@ export const useLinkCheck = ({
         findingTasks,
         findCanvasesUsing(adapter.vault, canvases, asked, { files, openNotes, signal }),
         findPublished(
-          adapter.vault,
+          adapter,
           { targets: asked, inside: askedFolder ?? [...asked][0] ?? panic("no file to delete") },
           { openNotes, signal },
         ),
@@ -192,7 +176,9 @@ export const useLinkCheck = ({
       toRead = await notesToRead(adapter, notes, asked);
       if (signal.aborted) return;
       operation.step("read");
-      const read = await textsOf(adapter, toRead, signal);
+      // Every note of the vault is too much for one request.
+      const readMany = toRead.how === "index" ? adapter.capabilities.readMany : undefined;
+      const read = await textsOf(adapter.vault, readMany, toRead.paths, signal);
       if (signal.aborted) return;
       found = {
         ...found,

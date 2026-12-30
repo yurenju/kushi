@@ -428,33 +428,48 @@ const readFor = (of: Omit<PublicationOf, "files" | "content">) => {
   return { note, read, own, properties, start, heading, asksTitle, usualTitle, title, at, known };
 };
 
+/** A property as Kushi filled it in without asking (自動帶入). */
+export type FilledIn = { readonly name: string; readonly value: string };
+
+/** Those among `changes`. */
+export const filledIn = (changes: readonly PropertyChange[]): FilledIn[] =>
+  changes.flatMap(({ name, filledIn: value }) => (value === undefined ? [] : [{ name, value }]));
+
 /**
  * What taking its article down (取消發布) leaves of the note `text`, which
  * says it is published, and the name the article had: gone are what says so, and
- * each property the settings fill in without asking, unless the note says something else
- * there than they do, as then the person wrote it.
+ * each property Kushi `filled` in without asking, unless the note says something else
+ * there by now, as then the person wrote it. Where that was not kept, it is what
+ * the settings would fill in.
  */
 export const unpublishingOf = (of: {
   readonly path: NotePath;
   readonly text: string;
   readonly settings: PublishingSettings;
   readonly article: PublishedArticle;
+  readonly filled: readonly FilledIn[] | undefined;
 }): { readonly name: string | undefined; readonly changes: readonly PropertyChange[] } => {
   const { note, own, properties, usualTitle, known } = readFor({
     ...of,
     ...{ day: "", name: "", answers: new Map() },
   });
-  const filledIn = properties.filter((property) => {
-    const value = own(property.name)?.value?.values;
-    if (property.from !== "auto" || value?.length !== 1) return false;
-    // The note's own `title` is not to be compared with itself.
-    const title = property.name === "title" ? usualTitle : known.title;
-    const variables = fillWith(property.value, { ...known, title });
-    return variables && value[0]?.text === autoValue(property.value, variables).text;
+  const filled =
+    of.filled ??
+    properties.flatMap((property) => {
+      if (property.from !== "auto") return [];
+      // The note's own `title` is not to be compared with itself.
+      const title = property.name === "title" ? usualTitle : known.title;
+      const variables = fillWith(property.value, { ...known, title });
+      const { name } = property;
+      return variables ? [{ name, value: autoValue(property.value, variables).text }] : [];
+    });
+  const unchanged = filled.filter(({ name, value }) => {
+    const values = own(name)?.value?.values;
+    return values?.length === 1 && values[0]?.text === value;
   });
   return {
     name: known.name,
-    changes: [...filledIn.map(({ name }) => name), PUBLISHED, PUBLISHED_TO].map((name) =>
+    changes: [...unchanged.map(({ name }) => name), PUBLISHED, PUBLISHED_TO].map((name) =>
       removingProperty(note, name),
     ),
   };
@@ -574,7 +589,14 @@ export const publicationOf = (of: PublicationOf): Publication => {
     ),
     changes: [
       ...filled.flatMap(({ property, values, list, isOwn }) =>
-        values === undefined || isOwn === true ? [] : [change(property.name, values, list)],
+        values === undefined || isOwn === true
+          ? []
+          : [
+              {
+                ...change(property.name, values, list),
+                ...(property.from === "auto" ? { filledIn: values[0]?.text ?? "" } : {}),
+              },
+            ],
       ),
       ...(at === undefined
         ? [change(PUBLISHED, [textValue(url)]), change(PUBLISHED_TO, [textValue(to)])]

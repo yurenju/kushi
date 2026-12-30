@@ -416,7 +416,7 @@
   },
   "putBack": {
     "from": "Put it back",
-    "text": "元に戻す"
+    "text": "サイトに戻す"
   },
   "published": {
     "from": "Published",
@@ -495,8 +495,8 @@
     "text": "GitHub の履歴には内容が残ります。"
   },
   "unpublishNothing": {
-    "from": "{repo} doesn’t have {folder}. It may have been deleted or moved there, or published to another repo. Unpublishing only clears the note, so that it can be published again.",
-    "text": "{repo} に {folder} がありません。削除または移動されたか、別のリポジトリに公開した可能性があります。取り消すとノートの公開情報だけが消え、また公開できるようになります。"
+    "from": "{repo} doesn’t have this article in {folder}. It may have been deleted or moved there, or published to another repo. Unpublishing deletes nothing there. It only clears the note, so that it can be published again.",
+    "text": "{repo} の {folder} にこの記事はありません。削除または移動されたか、別のリポジトリに公開した可能性があります。取り消してもリポジトリは変わりません。ノートの公開情報だけが消え、また公開できるようになります。"
   },
   "unpublishOthers": {
     "from": {
@@ -518,7 +518,7 @@
   },
   "unpublishChanged": {
     "from": "The folder changed just now. Nothing was deleted yet.",
-    "text": "フォルダの内容が今変わりました。まだ何も削除していません。"
+    "text": "フォルダの内容がたった今変更されました。まだ何も削除していません。"
   },
   "unpublishLooking": {
     "from": "Looking at what’s in the repo…",
@@ -550,7 +550,7 @@
   },
   "unpublishAgain": {
     "from": "“{note}” isn’t unpublished yet: its folder in the repo changed just now.",
-    "text": "「{note}」の公開はまだ取り消していません：リポジトリのフォルダの内容が今変わりました。"
+    "text": "「{note}」の公開はまだ取り消していません。リポジトリのフォルダの内容がたった今変更されました。"
   },
   "unpublishLook": {
     "from": "Look at it again…",
@@ -558,19 +558,23 @@
   },
   "unpublishOutdated": {
     "from": "The note or the settings were changed elsewhere just now.",
-    "text": "ノートか設定が、ほかの場所で変更されました。"
+    "text": "ノートか設定が、たった今ほかの場所で変更されました。"
   },
   "unpublishBadPlace": {
     "from": "The note’s property “published_to” names a place that isn’t an article’s own folder.",
     "text": "ノートのプロパティ「published_to」の場所は、記事専用のフォルダではありません。"
   },
   "unpublishOtherArticles": {
-    "from": "The article’s folder also has files of other articles: {names}. Kushi won’t delete it. Take this one out in the repo.",
-    "text": "この記事のフォルダには、ほかの記事のファイルもあります：{names}。Kushi は削除しません。リポジトリでこの記事だけを削除してください。"
+    "from": "The article’s folder also has files that may be of other articles: {names}. Kushi won’t delete it. Take this article out in the repo, then unpublish it again.",
+    "text": "この記事のフォルダには、ほかの記事のものかもしれないファイルもあります：{names}。Kushi は削除しません。リポジトリでこの記事だけを削除してから、もう一度公開を取り消してください。"
   },
   "unpublishTooMany": {
-    "from": "The article’s folder has more than 500 files, too many for one article. Kushi won’t delete it.",
-    "text": "この記事のフォルダには 500 件を超えるファイルがあり、1 つの記事としては多すぎます。Kushi は削除しません。"
+    "from": "The article’s folder has more than 500 files, too many for one article. Kushi won’t delete it. Take the article out in the repo, then unpublish it again.",
+    "text": "この記事のフォルダには 500 件を超えるファイルがあり、1 つの記事としては多すぎます。Kushi は削除しません。リポジトリでこの記事だけを削除してから、もう一度公開を取り消してください。"
+  },
+  "unpublishLastFiles": {
+    "from": "The repo has no other files, and GitHub doesn’t take a repo without any. Add another file there first, such as a README.",
+    "text": "リポジトリにほかのファイルがなく、GitHub は空のリポジトリを受け付けません。先に README などのファイルを追加してください。"
   },
   "unpublishUnsure": {
     "from": "GitHub didn’t say how the last try for “{note}” ended. Try again in a minute: Kushi checks first.",

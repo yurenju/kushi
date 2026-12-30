@@ -11,10 +11,11 @@ import {
   tasksUsing,
   type TaskUsing,
 } from "@kushi/core/editor/core/index.ts";
+import type { VaultAdapter } from "@kushi/core/sync/capabilities.ts";
 import { remoteOf } from "../../adapters/remote-vault.ts";
 import type { TaskStore } from "../tasks/task-store.ts";
 import type { OpenNotes } from "./open-notes.ts";
-import { readNotes } from "./reading-notes.ts";
+import { readNotes, textsOf } from "./reading-notes.ts";
 import type { VaultListing } from "./vault-listing.ts";
 
 export type CanvasesFound = {
@@ -126,11 +127,11 @@ export const inTime = async <T>(asked: Promise<T>): Promise<T | undefined> => {
  * Which of the notes at `targets`, all at or below `inside`, are published
  * (發布). Those open are as they are on screen; of the rest the server tells
  * at once, whatever this device has of them, but for those with changes it has not
- * got. They are read where it does not. None where the vault's server does
+ * got. They are read, together, where it does not. None where the vault's server does
  * not publish.
  */
 export const findPublished = async (
-  vault: Vault,
+  { vault, capabilities: { readMany } }: VaultAdapter,
   { targets, inside }: { readonly targets: ReadonlySet<NotePath>; readonly inside: NotePath },
   {
     openNotes,
@@ -158,7 +159,7 @@ export const findPublished = async (
   if (told !== undefined) {
     published.push(...closed.filter((path) => told.has(path) && !remote.waits(path)));
   }
-  const { notes, unread } = await readNotes(vault, toRead, { signal });
+  const { notes, unread } = await textsOf(vault, readMany, toRead, signal);
   for (const { path, text } of notes) look(path, text);
-  return { notes: published, unread: unread.length, canTakeDown };
+  return { notes: published, unread, canTakeDown };
 };

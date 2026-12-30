@@ -111,6 +111,7 @@ export const REASONS: Readonly<Partial<Record<Why, Message>>> = {
   outdated: publishingMessages.outdated,
   badPlace: publishingMessages.unpublishBadPlace,
   tooManyFiles: publishingMessages.unpublishTooMany,
+  lastFiles: publishingMessages.unpublishLastFiles,
   noImages: publishingMessages.noImages,
   imagesFailed: publishingMessages.imagesFailed,
   obstacles: publishingMessages.obstacles,

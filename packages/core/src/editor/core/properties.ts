@@ -116,6 +116,8 @@ export type PropertyChange = {
   readonly name: string;
   readonly was?: string | undefined;
   readonly lines: readonly string[];
+  /** What it says, where Kushi fills it in without asking (自動帶入): to know it again. */
+  readonly filledIn?: string;
 };
 
 /** The lines of `property` in `note`, joined. */
@@ -151,7 +153,7 @@ export const removingProperty = (note: NoteText, name: string): PropertyChange =
  * are still as they were, as what was written in one since is kept. A new one
  * goes after the others, below `---` lines made for it when there are none;
  * and those go once nothing is between them any more, with the blank line
- * that was made below them.
+ * that was made below them, unless what is under it would become properties.
  */
 export const withProperties = (text: string, changes: readonly PropertyChange[]): string => {
   const bom = text.startsWith(BOM) ? BOM : "";
@@ -172,8 +174,12 @@ export const withProperties = (text: string, changes: readonly PropertyChange[])
     const { from, to } = there ?? { from: close, to: close };
     note = { lines: note.lines.toSpliced(from, to - from, ...asLines(lines)) };
     if (lines.length === 0 && closingLine(note) === 1) {
-      const isBlank = note.lines.length > 3 && note.lines[2]?.text === "";
-      note = { lines: note.lines.slice(isBlank ? 3 : 2) };
+      const [first, ...rest] = note.lines.slice(2);
+      const opens = (line: Line | undefined) => line?.text.startsWith("---") === true;
+      const isBlank = first?.text === "" && rest.length > 0;
+      note = opens(first)
+        ? { lines: note.lines.toSpliced(0, 2, ...asLines([""])) }
+        : { lines: note.lines.slice(isBlank && !opens(rest[0]) ? 3 : 2) };
     }
   }
   return bom + serializeNoteText(note);

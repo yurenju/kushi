@@ -53,6 +53,7 @@ const STATUS_OF: Record<PublishingProblem, number> = {
   badPlace: 422,
   otherArticles: 422,
   tooManyFiles: 422,
+  lastFiles: 422,
   outdated: 409,
   noImages: 409,
   imagesFailed: 503,

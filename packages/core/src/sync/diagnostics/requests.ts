@@ -2,6 +2,7 @@
 // logs of them: each carries the ID of its operation and one of its own, and
 // is recorded with both.
 import { encodeUtf8 } from "../../lib/utf8/index.ts";
+import { EVENTS_PATH } from "../events-http.ts";
 import type { Fetch, HttpInit } from "../http-server-vault.ts";
 import { ServerUnreachable } from "../protocol.ts";
 import { type DiagnosticId, errorTagOf } from "./field.ts";
@@ -12,9 +13,13 @@ import type { Recorder } from "./recorder.ts";
 /** The route of the API the URL path `path` asks for; undefined when it is not the API's. */
 export const apiRouteOf = (path: string): (typeof API_ROUTES)[number] | "unknown" | undefined => {
   if (path === "/api/vaults") return "vaults";
+  if (path === EVENTS_PATH) return "events";
   if (!path.startsWith("/api/")) return undefined;
   const name = /^\/api\/vaults\/[^/]+\/([^/]+)$/.exec(path)?.[1];
-  return API_ROUTES.find((route) => route === name && route !== "vaults") ?? "unknown";
+  return (
+    API_ROUTES.find((route) => route === name && route !== "vaults" && route !== "events") ??
+    "unknown"
+  );
 };
 
 const bodyBytes = (body: HttpInit["body"]): number | undefined =>

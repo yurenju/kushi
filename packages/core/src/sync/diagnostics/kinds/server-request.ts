@@ -1,6 +1,6 @@
 import { field } from "../field.ts";
 
-/** The API's routes, below `/api/vaults`, named as in their URLs. */
+/** The API's routes, below `/api/vaults` but for `events`, named as in their URLs. */
 export const API_ROUTES = [
   /** `/api/vaults` itself. */
   "vaults",
@@ -21,6 +21,8 @@ export const API_ROUTES = [
   "activity",
   "reports",
   "path-key",
+  /** `/api/events`: the events (行程) of Google Calendar. */
+  "events",
 ] as const;
 
 /** What a request asked the server for. */
@@ -95,4 +97,8 @@ export const serverRequest = {
   tool: field.optional(field.oneOf(MCP_TOOLS)),
   /** For a tool: whether it did what was asked, said why not, or failed on an exception. */
   outcome: field.optional(field.oneOf(["ok", "refused", "failed"])),
+  /** For `events`: how reading Google Calendar went; `ended`: the account has to be linked again. */
+  google: field.optional(field.oneOf(["off", "ok", "partial", "ended", "unavailable"])),
+  /** For `events`: how many there were. */
+  events: field.optional(field.number),
 };

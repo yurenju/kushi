@@ -23,7 +23,9 @@ import { isDeviceEvents } from "./device-events.ts";
 import { serverRecorder } from "./log.ts";
 
 type RequestEvent = NewEvent<"ServerRequest">;
-type Told = Partial<Pick<RequestEvent, "vault" | "path" | "to" | "tool" | "outcome">>;
+type Told = Partial<
+  Pick<RequestEvent, "vault" | "path" | "to" | "tool" | "outcome" | "google" | "events">
+>;
 
 type Answering = {
   readonly operation: Operation<"ServerRequest">;
@@ -57,6 +59,10 @@ export const logAllowed = (
 /** Tells where the move `request` asks for is from and to. */
 export const logMove = (request: Request, path: RecordedPath, to: RecordedPath): void =>
   tell(request, { path, to });
+
+/** Tells how reading Google Calendar for `request` went, and how many events there were. */
+export const logEvents = (request: Request, told: Pick<Told, "google" | "events">): void =>
+  tell(request, told);
 
 type Callback = (...args: unknown[]) => unknown;
 const isCallback = (value: unknown): value is Callback => typeof value === "function";

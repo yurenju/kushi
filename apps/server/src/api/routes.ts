@@ -29,6 +29,8 @@ import {
   type PathKeyBody,
 } from "@kushi/core/sync/diagnostics/index.ts";
 import { MAX_NAME_LENGTH } from "../auth/account-object.ts";
+import { EVENTS_PATH } from "@kushi/core/sync/events-http.ts";
+import { eventsResponse } from "../google/events.ts";
 import { accounts } from "../auth/session.ts";
 import { grantCredential, scopesFor } from "../oauth/grant.ts";
 import {
@@ -164,6 +166,12 @@ class Api {
       }
       if (request.method === "POST") return this.createVault(request);
       return reply(405, { error: "method_not_allowed" }, { Allow: "GET, POST" });
+    }
+
+    if (url.pathname === EVENTS_PATH) {
+      return request.method === "GET"
+        ? eventsResponse(request, this.env, this.credential)
+        : reply(405, { error: "method_not_allowed" }, { Allow: "GET" });
     }
 
     const route = VAULT_ROUTE.exec(url.pathname);

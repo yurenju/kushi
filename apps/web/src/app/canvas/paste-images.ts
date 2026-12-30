@@ -82,8 +82,7 @@ export const usePasteImages = (options: {
   const before = useRef<Promise<void>>(Promise.resolve());
 
   const paste = useEffectEvent(async (pasted: readonly File[], at: Point) => {
-    const beside = session.path();
-    const refused = pasted.map(({ size }) => images.refusal(beside, size));
+    const refused = pasted.map(({ size }) => images.refusal(size));
     const files = pasted.filter((_, index) => refused[index] === undefined);
     let why = refused.find((one) => one !== undefined);
     const stored = new Map<File, NotePath>();

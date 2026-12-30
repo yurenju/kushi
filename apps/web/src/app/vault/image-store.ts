@@ -83,11 +83,15 @@ export type ComingImage = {
 };
 
 export type ImageStore = {
+  /** Why no image of `size` bytes could be stored, as far as that is known at once. */
+  readonly refusal: (size: number) => NotStored | undefined;
   /**
-   * Why no image of `size` bytes put in the file at `beside` could be stored,
-   * as far as that is known at once.
+   * Whether the vault's rules, as last read, leave out images put in the
+   * file at `beside`. Where it says so of one, they are read again.
    */
-  readonly refusal: (beside: NotePath, size: number) => NotStored | undefined;
+  readonly isExcluded: (beside: NotePath) => boolean;
+  /** Reads the vault's rules for `isExcluded` unless they are known, or anew: `again`. */
+  readonly readRules: (again?: "again") => Promise<void>;
   /**
    * Stores `files` beside the file at `beside`, in order, after those added
    * before; the file may be moved meanwhile. Returns them at once, each where
@@ -108,8 +112,6 @@ export type ImageStore = {
   readonly bytesOf: (
     path: NotePath,
   ) => AsyncResult<Uint8Array<ArrayBuffer>, ReadBytesError> | undefined;
-  /** Reads anew which files the vault's rules leave out, for `refusal` to know. */
-  readonly readRules: () => Promise<void>;
   /** Calls `listener` when an image is stored elsewhere than it was said to be. Returns a function that unsubscribes. */
   readonly onRenamed: (listener: (from: NotePath, to: NotePath) => void) => () => void;
 };
@@ -187,7 +189,8 @@ export const createImageStore = (options: {
     }
   };
 
-  const readRules = async () => {
+  const readRules = async (again?: "again") => {
+    if (excluded !== undefined && again === undefined) return;
     excluded = await excludedPathsOf(vault);
   };
 
@@ -296,15 +299,17 @@ export const createImageStore = (options: {
   };
 
   return {
-    refusal: (beside, size) => {
+    refusal: (size) => {
       if (needsServer() && isOffline(vault)) return new NotReached();
-      if (limits !== undefined && size > limits.attachment)
-        return new ImageTooLarge(limits.attachment);
+      return limits !== undefined && size > limits.attachment
+        ? new ImageTooLarge(limits.attachment)
+        : undefined;
+    },
+    isExcluded: (beside) => {
       const inFolder = childPath(folderBeside(beside, listing.folders() ?? []), "image.png");
-      if (excluded?.isExcluded(inFolder, "file") !== true) return undefined;
-      // Changed since, they are known the next time.
-      void readRules();
-      return new ImageExcluded();
+      const isOut = excluded?.isExcluded(inFolder, "file") === true;
+      if (isOut) void readRules("again");
+      return isOut;
     },
     add: (files, beside, onStored) => {
       const folder = folderBeside(beside(), listing.folders() ?? []);

@@ -324,6 +324,10 @@ describe("on a computer", () => {
     await userEvent.keyboard("長".repeat(200));
     clock.advance(2000);
     await expect.poll(syncShown).toBe("Offline");
+    // Something else may have found it offline first: the text itself waits by now.
+    await expect
+      .poll(() => document.querySelector(".sync-status")?.textContent)
+      .toMatch(/^離線 · 1 筆待送/);
     server.setOffline(false);
     window.dispatchEvent(new Event("online"));
     // Too large, it waits here for as long as it is.

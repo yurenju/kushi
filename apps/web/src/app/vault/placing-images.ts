@@ -22,7 +22,7 @@ import { sizeLabel } from "../size-text.ts";
 import { carryImage } from "./carried-image.ts";
 import { carriesFiles, filesDropped } from "./dragged-files.ts";
 import { imagesAmong } from "./image-files.ts";
-import type { ImageStore, NotStored } from "./image-store.ts";
+import { ImageExcluded, type ImageStore, type NotStored } from "./image-store.ts";
 import { noteImagesMessages } from "./note-images.messages.ts";
 
 const NOTICE = "note-images";
@@ -150,7 +150,10 @@ export const placeImages = (options: {
   /** Puts in those of `files` that can be, and says what of them cannot. */
   const take = (files: readonly File[], pastedAt: Date | undefined, point?: WindowPoint) => {
     const { images, others } = imagesAmong(files, pastedAt);
-    const refused = images.map((image) => store.refusal(note.path(), image.size));
+    const isExcluded = images.length > 0 && store.isExcluded(note.path());
+    const refused = images.map(
+      ({ size }) => store.refusal(size) ?? (isExcluded ? new ImageExcluded() : undefined),
+    );
     const [why] = refused.filter((one) => one !== undefined);
     const count = refused.filter((one) => one !== undefined).length;
     const accepted = images.filter((_, index) => refused[index] === undefined);
@@ -180,6 +183,10 @@ export const placeImages = (options: {
     if (event.dataTransfer !== null) event.dataTransfer.dropEffect = takes ? "copy" : "none";
   };
   page.addEventListener("dragenter", onDragOver, { signal });
+  // Read once an image may be on its way, not for every note looked at.
+  const readRules = () => void store.readRules();
+  page.addEventListener("dragenter", readRules, { signal });
+  host.addEventListener("focusin", readRules, { signal });
   page.addEventListener("dragover", onDragOver, { signal });
   page.addEventListener(
     "dragleave",

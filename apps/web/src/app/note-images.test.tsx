@@ -20,14 +20,7 @@ import {
   pasteFiles,
   RED,
 } from "./note-images-testing.ts";
-import {
-  addressOf,
-  comeBack,
-  renderApp,
-  showFileTreeIn,
-  showOnPhone,
-  unmountApps,
-} from "./testing.tsx";
+import { addressOf, renderApp, showFileTreeIn, showOnPhone, unmountApps } from "./testing.tsx";
 import { filesOf, SETTINGS, settings } from "./today-testing.ts";
 
 afterEach(unmountApps);
@@ -266,7 +259,6 @@ test("an image the vault leaves out is not put in, and it says so; once it no lo
   await expect.poll(noticesShown).toEqual([expect.stringContaining("排除")]);
   expect(await saved()).toBe("一\n");
   vault.writeOutside(".kushi/ignore", "*.gif\n");
-  comeBack();
   await expect
     .poll(async () => {
       if (document.querySelector(".kushi-figure") === null) pasteFiles([imageFile("a.png")]);
@@ -277,8 +269,8 @@ test("an image the vault leaves out is not put in, and it says so; once it no lo
 
 test("one it leaves out only since then is taken out again", async () => {
   const { vault, saved } = await open("一\n");
-  vault.writeOutside(".kushi/ignore", "*.png\n");
   await caretAt(0);
+  vault.writeOutside(".kushi/ignore", "*.png\n");
   pasteFiles([imageFile("a.png")]);
   await expect
     .poll(noticesShown)

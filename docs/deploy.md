@@ -78,7 +78,7 @@ client 的類型決定誰能登入，Kushi 這邊的步驟都一樣：
 
 來源：[Manage App Audience](https://support.google.com/cloud/answer/15549945)、[不需要審核的情況](https://support.google.com/cloud/answer/13464323?hl=en)。這些只看過文件，還沒有實際試過。
 
-- **換 client**：重跑一次，貼上新的 ID 和 secret。原本連結的授權屬於舊的 client，所以帳號頁會變成「要重新連結」，重新連結後勾選的日曆還在。
+- **換 client**：重跑一次，貼上新的 ID 和 secret。原本連結的授權屬於舊的 client，所以帳號頁會變成「要重新連結」，重新連結後勾選的日曆還在。舊的 client 在另一個 Google Cloud 專案時，它的授權要自己到 Google 帳號頁移除。
 - **換網域**：回呼網址跟著變，要到 Google Cloud 的 client 裡加上新的網址。
 - **不用了**：在帳號頁按「中斷連結」。要連 client 一起移除，用 `pnpm exec wrangler secret delete GOOGLE_CLIENT_ID --name <Worker 名稱>`，`GOOGLE_CLIENT_SECRET` 也一樣，再到 Google Cloud 刪掉專案。
 

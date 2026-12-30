@@ -77,10 +77,13 @@ const link = async (
 
   const store = accounts(env);
   const before = await store.googleLink(accountId);
-  // Google keeps one authorization for each person and client, whatever
-  // tokens it gave: revoking this one could end the link there is already.
+  // Google revokes all that the person allowed this project, whatever token
+  // it is told: giving this one back would end a link that works.
   const giveBack = async (): Promise<void> => {
-    if (before === undefined || before.ended) await revokeAuthorization(refreshToken);
+    const current = await store.googleLink(accountId);
+    if (current === undefined || current.ended || current.clientId !== client.id) {
+      await revokeAuthorization(refreshToken);
+    }
   };
   if (!complete) {
     await giveBack();
@@ -92,12 +95,20 @@ const link = async (
     await giveBack();
     return read._tag === "Err" && read.error._tag === "CalendarApiOff" ? "api" : "failed";
   }
-  await store.saveGoogleLink(
+  const saved = await store.saveGoogleLink(
     accountId,
     { googleAccount: own.id, refreshToken, clientId: client.id, access },
     read.value.filter(({ selected }) => selected).map(({ id }) => id),
+    before?.refreshToken,
   );
-  if (before !== undefined && (before.googleAccount !== own.id || before.clientId !== client.id)) {
+  if (!saved) {
+    // Unlinked, or linked in another tab, while Google was being asked.
+    await giveBack();
+    return "expired";
+  }
+  // The same person's older token stays, also one of another client: that
+  // may be of the same project, and revoking it would end this link.
+  if (before !== undefined && before.googleAccount !== own.id) {
     await revokeAuthorization(before.refreshToken);
   }
   return "linked";
@@ -183,9 +194,16 @@ export const withAccess = async <T>(
   return err(error._tag === "AccessEnded" ? new GoogleUnavailable() : error);
 };
 
+/** How long the account page waits for the calendars. */
+const PAGE_PATIENCE_MS = 4000;
+
 /** What the account page shows of the link. */
 export type LinkView =
-  | { readonly _tag: "Unset" }
+  | {
+      readonly _tag: "Unset";
+      /** Linked before the server lost its client: it can still be let go of. */
+      readonly googleAccount: string | undefined;
+    }
   | { readonly _tag: "Unlinked" }
   | {
       readonly _tag: "Ended";
@@ -208,11 +226,15 @@ export const linkView = async (
   client: GoogleClient | undefined,
   accountId: string,
 ): Promise<LinkView> => {
-  if (client === undefined) return { _tag: "Unset" };
   const current = await accounts(env).googleLink(accountId);
+  if (client === undefined) return { _tag: "Unset", googleAccount: current?.googleAccount };
   if (current === undefined) return { _tag: "Unlinked" };
   const { googleAccount, linkedAt, lastReadAt } = current;
-  const read = await withAccess(env, client, accountId, current, readCalendars);
+  const read = await Promise.race([
+    withAccess(env, client, accountId, current, readCalendars),
+    // The rest of the page, such as revoking a passkey, does not wait for Google.
+    scheduler.wait(PAGE_PATIENCE_MS).then(() => err(new GoogleUnavailable())),
+  ]);
   if (read._tag === "Ok") {
     const calendars = read.value.map((calendar) => ({
       ...calendar,

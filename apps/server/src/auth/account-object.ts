@@ -848,8 +848,11 @@ export class AccountObject extends DurableObject {
       readonly access: Access;
     },
     preselected: readonly string[],
-  ): void {
-    this.ctx.storage.transactionSync(() => this.google.save(accountId, made, preselected));
+    expected: string | undefined,
+  ): boolean {
+    return this.ctx.storage.transactionSync(() =>
+      this.google.save(accountId, made, preselected, expected),
+    );
   }
 
   /** Shows a calendar's events or not; false when the account has no link. */

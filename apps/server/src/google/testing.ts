@@ -61,6 +61,7 @@ export const fakeGoogle = () => {
   const calls: Call[] = [];
   const refreshTokens: string[] = [];
   const accessTokens: string[] = [];
+  let whenListed: (() => Promise<unknown>) | undefined;
   const google = {
     calls,
     calendars: [...CALENDARS],
@@ -75,18 +76,44 @@ export const fakeGoogle = () => {
     stale: new Set<string>(),
     /** How long the access tokens it gives work, in seconds. */
     lifetime: 3600,
+    /** Goes first when the calendars are asked for. */
+    get whenListed() {
+      return whenListed;
+    },
+    set whenListed(next: (() => Promise<unknown>) | undefined) {
+      whenListed = next;
+    },
     /** What it gave, latest last. */
     refreshTokens,
     accessTokens,
     to: (part: string): Call[] => calls.filter(({ url }) => url.href.includes(part)),
   };
 
+  // Whom each refresh token is of, while it works. Google revokes all that a
+  // person allowed a project, whichever of the tokens it is told.
+  const working = new Map<string, unknown>();
+  const person = () => google.calendars.find((each) => each["primary"] === true)?.["id"];
+  const revoke = (fields: URLSearchParams): Response => {
+    const whose = working.get(fields.get("token") ?? "");
+    if (whose === undefined) return Response.json({ error: "invalid_token" }, { status: 400 });
+    for (const [each, of] of working) if (of === whose) working.delete(each);
+    for (const access of accessTokens) google.stale.add(access);
+    return Response.json({});
+  };
+
   const token = (fields: URLSearchParams): Response => {
+    const refreshing = fields.get("refresh_token");
+    if (refreshing !== null && !working.has(refreshing)) {
+      return Response.json({ error: "invalid_grant" }, { status: 400 });
+    }
     const access = `access-${google.accessTokens.length + 1}`;
     google.accessTokens.push(access);
     const refresh = `refresh-secret-${google.refreshTokens.length + 1}`;
     const signsIn = fields.get("grant_type") === "authorization_code";
-    if (signsIn) google.refreshTokens.push(refresh);
+    if (signsIn) {
+      google.refreshTokens.push(refresh);
+      working.set(refresh, person());
+    }
     return Response.json({
       access_token: access,
       expires_in: google.lifetime,
@@ -125,13 +152,14 @@ export const fakeGoogle = () => {
       return answer("token", () => token(fields));
     }
     if (url.href === "https://oauth2.googleapis.com/revoke") {
-      return answer("revoke", () => Response.json({}));
+      return answer("revoke", () => revoke(fields));
     }
     const used = authorization?.replace("Bearer ", "") ?? "";
     if (!google.accessTokens.includes(used) || google.stale.has(used)) {
       return Response.json({ error: { code: 401 } }, { status: 401 });
     }
     if (url.pathname === "/calendar/v3/users/me/calendarList") {
+      await google.whenListed?.();
       return answer("calendars", () => list(google.calendars, url.searchParams));
     }
     const id = /^\/calendar\/v3\/calendars\/([^/]+)\/events$/.exec(url.pathname)?.[1];

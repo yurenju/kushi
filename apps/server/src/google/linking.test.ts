@@ -1,6 +1,7 @@
 import { createExecutionContext } from "cloudflare:test";
 import { env, exports as worker } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { panic } from "@kushi/core/lib/result/index.ts";
 import { accounts } from "../auth/session.ts";
 import { captureLog } from "../diagnostics/testing.ts";
 import handler from "../index.ts";
@@ -74,6 +75,10 @@ describe("a server without a Google client", () => {
     expect(page).toContain("scripts/deploy-kushi.sh google-calendar");
     expect(page).toContain("Passkey");
     expect((await ask("/auth/google/connect", "POST")).status).toBe(409);
+    expect(page).not.toContain("data-google-disconnect>");
+    // One linked before can still be let go of.
+    await link();
+    expect(await (await ask("/account")).text()).toContain("data-google-disconnect>");
   });
 });
 
@@ -217,6 +222,12 @@ describe("the calendars to show", () => {
     expect(page).not.toContain('"><script>');
   });
 
+  it("does not keep the rest of the page waiting for Google", async () => {
+    await link();
+    google.whenListed = () => new Promise(() => {});
+    expect(await account()).toContain("現在讀不到");
+  });
+
   it("stays linked when they cannot be read for now", async () => {
     await link();
     google.failing.set("calendars", QUOTA);
@@ -294,22 +305,36 @@ describe("linking again", () => {
     ]);
   });
 
-  it("is needed after the server has another client", async () => {
+  it("is needed after the server has another client, and works the first time", async () => {
     await link();
-    const before = await kept();
-    expect(before?.clientId).toBe("test-client.apps.googleusercontent.com");
+    await choose("family@group.example", true);
     const id = atob(/data-user-id="([^"]+)"/.exec(await account())?.[1] ?? "");
+    const before = (await kept()) ?? panic("Not linked.");
+    // As if it had been linked with the client before.
     await accounts(env).saveGoogleLink(
       id,
       {
-        googleAccount: "me@example.com",
-        refreshToken: "of-the-old-client",
+        ...before,
         clientId: "old-client",
         access: { token: "access-1", expiresAt: Date.now() + 1_000_000 },
       },
       [],
+      before.refreshToken,
     );
     expect(await account()).toContain("重新連結");
+    await link();
+    expect(listed(await account())).toEqual(["✓ me@example.com", "✓ 家人", "✓ 假日"]);
+  });
+
+  it("does not undo an unlinking that came while Google was answering", async () => {
+    await link();
+    const state = stateOf(await begin());
+    google.whenListed = () => {
+      google.whenListed = undefined;
+      return owner.send("/auth/google", { method: "DELETE" });
+    };
+    expect(await back({ state, code: "a-code" })).toBe("/account?google=expired");
+    expect(await kept()).toBeUndefined();
   });
 });
 

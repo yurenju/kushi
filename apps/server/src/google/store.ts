@@ -113,7 +113,8 @@ export const googleStore = (sql: SqlStorage) => {
     /**
      * Keeps a new link in place of any before it. The calendars chosen stay
      * when it is to the same Google account; for another one, they are
-     * `preselected`.
+     * `preselected`. False, and nothing kept, when the link there is no
+     * longer has the refresh token `expected` (undefined: there was none).
      */
     save: (
       accountId: string,
@@ -121,8 +122,10 @@ export const googleStore = (sql: SqlStorage) => {
         readonly access: Access;
       },
       preselected: readonly string[],
-    ): void => {
+      expected: string | undefined,
+    ): boolean => {
       const before = link(accountId);
+      if (before?.refreshToken !== expected) return false;
       const same = before?.googleAccount === made.googleAccount;
       if (!same) sql.exec("DELETE FROM google_calendars WHERE account_id = ?", accountId);
       sql.exec(
@@ -139,6 +142,7 @@ export const googleStore = (sql: SqlStorage) => {
         made.access.expiresAt,
       );
       if (!same) for (const calendar of preselected) choose(accountId, calendar, true);
+      return true;
     },
 
     choose,

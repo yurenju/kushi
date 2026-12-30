@@ -96,7 +96,8 @@ const content = (ui: Interface, view: LinkView): string => {
     case "Unset":
       return `<p>${html(googleMessages.unset)}</p>
 <pre><code>${COMMAND}</code></pre>
-${muted(html(googleMessages.unsetAbout))}`;
+${muted(html(googleMessages.unsetAbout))}
+${view.googleAccount === undefined ? "" : accountRow(ui, view.googleAccount, "", false)}`;
     case "Unlinked":
       return `<p>${html(googleMessages.about)}</p>
 <p>${connectButton(ui, "connect")}</p>

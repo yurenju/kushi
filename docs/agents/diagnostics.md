@@ -112,7 +112,7 @@ pnpm --silent diagnostics --rows --from 10m |
 
 app 向伺服器要行程的請求是 `route=events`，伺服器那一筆 `ServerRequest` 多兩個欄位：
 
-- `google`：讀 Google 的結果。`ok` 都讀到了，`partial` 有日曆讀不到、其他的照樣給，`ended` 要重新連結，`unavailable` 是 Google 暫時沒有回應或伺服器被限制次數（這時 `status=503`），`off` 是帳號沒有連結，或伺服器沒有設定 Google 的 client。
+- `google`：讀 Google 的結果。`ok` 都讀到了，`partial` 有日曆讀不到、其他的照樣給，`ended` 要重新連結，`unavailable`（`status=503`）是 Google 暫時沒有回應、伺服器被限制次數，或專案沒有啟用 Google Calendar API：一直都是它時先查最後一種，帳號頁會說，`off` 是帳號沒有連結，或伺服器沒有設定 Google 的 client。
 - `events`：給了幾筆。
 
 沒有標題、日曆名稱、Google 帳號和日期範圍，要知道時問使用者。app 不顯示暫時失敗，所以使用者說「行程沒有更新」時先看這裡。

@@ -126,7 +126,11 @@ describe("the events of some days", () => {
       evening("theirs", { attendees: [{ responseStatus: "declined" }] }),
       evening("maybe", { attendees: [{ self: true, responseStatus: "tentative" }] }),
     ]);
-    expect((await eventsRead()).map(({ id }) => id)).toEqual(["theirs", "maybe"]);
+    // Someone else's calendar has what they declined: the person themselves did not.
+    google.events.set(HOLIDAYS, [
+      evening("shared", { attendees: [{ self: true, responseStatus: "declined" }] }),
+    ]);
+    expect((await eventsRead()).map(({ id }) => id)).toEqual(["theirs", "maybe", "shared"]);
   });
 
   it("tell one without a title from one of which only the time may be seen", async () => {
@@ -148,6 +152,13 @@ describe("the events of some days", () => {
       ["private", true],
       ["untitled", undefined],
     ]);
+  });
+
+  it("come from a calendar hidden in Google Calendar's own list too", async () => {
+    google.calendars.push({ id: "hidden", selected: true, hidden: true, accessRole: "reader" });
+    await link();
+    google.events.set("hidden", [evening("a")]);
+    expect((await eventsRead()).map(({ id }) => id)).toEqual(["a"]);
   });
 
   it("still come from the other calendars when one cannot be read", async () => {

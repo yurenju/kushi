@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, type ToggleEvent, useId, useRef } from "react";
+import { type ReactNode, type RefObject, type ToggleEvent, useEffect, useId, useRef } from "react";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { commonMessages } from "../common.messages.ts";
@@ -37,6 +37,21 @@ export const useEventCard = (shown: DayEvent, today: Day) => {
   const { inSheet, sheetOpen, button, sheetButtonProps, sheetProps } = useSheetButton();
   const closeButton = useRef<HTMLButtonElement>(null);
   const label = eventTitle(shown.event);
+  useEffect(() => {
+    if (!open) return undefined;
+    const place = () => {
+      if (popover.current !== null && button.current !== null) {
+        putBeside(popover.current, button.current);
+      }
+    };
+    // Whatever scrolls: the page, a pane; but not the card itself, which stays.
+    window.addEventListener("scroll", place, { capture: true, passive: true });
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, { capture: true });
+      window.removeEventListener("resize", place);
+    };
+  }, [open, popover, button]);
   const details = (onClose: () => void) => (
     <EventDetails shown={shown} today={today} closeButton={closeButton} onClose={onClose} />
   );

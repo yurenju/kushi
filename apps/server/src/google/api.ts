@@ -7,6 +7,7 @@ import {
   fromPromise,
   ok,
   type Result,
+  tryCatch,
 } from "@kushi/core/lib/result/index.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
 import {
@@ -78,8 +79,8 @@ const ask = async (url: string, init: RequestInit): AsyncResult<Answer, GoogleUn
   );
   if (answered._tag === "Err") return answered;
   const { status, text } = answered.value;
-  const parsed = await fromPromise(
-    async (): Promise<unknown> => JSON.parse(text),
+  const parsed = tryCatch(
+    (): unknown => JSON.parse(text),
     () => undefined,
   );
   return ok({ status, body: parsed._tag === "Ok" && isRecord(parsed.value) ? parsed.value : {} });
@@ -273,6 +274,8 @@ export const readCalendars = async (
 ): AsyncResult<readonly ListedCalendar[], ReadError> => {
   const read = await readAll(access, "/users/me/calendarList", {
     maxResults: "250",
+    // Those hidden in Google Calendar's own list too: here the person chooses again.
+    showHidden: "true",
     fields:
       "nextPageToken,items(id,summary,summaryOverride,backgroundColor,primary,selected,accessRole)",
   });
@@ -311,8 +314,12 @@ const whenOf = (start: unknown, end: unknown): EventWhen | undefined => {
     : { _tag: "Times", start: from, end: to };
 };
 
-/** Whether the person said no to it. */
-const declined = (attendees: unknown): boolean =>
+/**
+ * Whether the person said no to it. `self` is whose calendar it is in, which
+ * is the person only in their own: another's has what that one declined.
+ */
+const declined = (calendar: ListedCalendar, attendees: unknown): boolean =>
+  calendar.primary &&
   Array.isArray(attendees) &&
   attendees
     .filter(isRecord)
@@ -326,7 +333,7 @@ const eventOf = (calendar: ListedCalendar, item: Record<string, unknown>): Calen
     when === undefined ||
     item["status"] === "cancelled" ||
     item["eventType"] === "workingLocation" ||
-    declined(item["attendees"])
+    declined(calendar, item["attendees"])
   ) {
     return [];
   }

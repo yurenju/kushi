@@ -170,6 +170,7 @@ describe("as last read", () => {
     server.giveEvents(() => ({ state: "off" }));
     comeBack();
     await expect.poll(day).toEqual([]);
+    expect(strip().elements()).toEqual([]);
     unmountApps();
     server.setOffline(true);
     await visit(server, DAY, { device });

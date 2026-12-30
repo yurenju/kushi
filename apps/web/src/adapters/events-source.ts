@@ -75,12 +75,19 @@ export const createEventsSource = (
     return loading;
   };
 
-  const store = (events: KeptEvents): Promise<void> =>
-    inEvents(
+  /**
+   * Keeps what `take` makes of what is stored, and gives it: another tab may
+   * have stored days this one has not read. Undefined when the browser refuses.
+   */
+  const store = (take: (stored: KeptEvents) => KeptEvents): Promise<KeptEvents | undefined> =>
+    inEvents<KeptEvents | undefined>(
       [STORE],
       "readwrite",
       async (transaction) => {
-        transaction.objectStore(STORE).put(storedKeptEvents(events), KEPT);
+        const events = transaction.objectStore(STORE);
+        const next = take(parseKeptEvents(await settled<unknown>(events.get(KEPT))));
+        events.put(storedKeptEvents(next), KEPT);
+        return next;
       },
       undefined,
     );
@@ -102,9 +109,14 @@ export const createEventsSource = (
       return;
     }
     takenIn = turn;
-    become(takeInEvents(kept, body.value, days, options.now()));
-    await store(kept);
+    const take = (before: KeptEvents) => takeInEvents(before, body.value, days, options.now());
+    become(take(kept));
+    const stored = await store(take);
+    if (stored !== undefined && turn === takenIn && options.keeps()) become(stored);
   };
+
+  // Before a view asks: it is to be there as the tasks are, not to move them after.
+  if (options.keeps()) void loaded();
 
   /** What waits for the server's answer, by its days: panes on the same ones ask once. */
   const reading = new Map<string, Promise<void>>();

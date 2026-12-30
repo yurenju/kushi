@@ -10,24 +10,16 @@ import { badRequest, refuse } from "../api/answers.ts";
 import { accounts } from "../auth/session.ts";
 import { logEvents } from "../diagnostics/request-log.ts";
 import type { Env } from "../env.ts";
-import { APP_CLIENT_PATH } from "../oauth/clients.ts";
+import { isAppClient } from "../oauth/clients.ts";
 import { reply } from "../reply.ts";
 import { type Access, googleClient, type ReadError, readCalendars, readEvents } from "./api.ts";
 import { withAccess } from "./linking.ts";
 
-/**
- * A grant to a Kushi app, by the address of its client document: this
- * server's own app or one deployed elsewhere, which a person can connect to
- * any server. Integration keys and MCP clients have none there.
- */
-const mayReadEvents = (credential: Credential): boolean => {
-  const client = credential._tag === "Grant" ? (credential.auth.clientId ?? "") : "";
-  return (
-    URL.canParse(client) &&
-    new URL(client).pathname === APP_CLIENT_PATH &&
-    abilitiesOf(credential).includes("read")
-  );
-};
+/** Whether it is a grant to a Kushi app: integration keys and MCP clients are none. */
+const mayReadEvents = (credential: Credential): boolean =>
+  credential._tag === "Grant" &&
+  isAppClient(credential.auth.clientId ?? "") &&
+  abilitiesOf(credential).includes("read");
 
 type On = Extract<EventsBody, { state: "on" }>;
 

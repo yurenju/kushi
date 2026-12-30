@@ -21,9 +21,15 @@ const decoded = (text: string): string =>
         : (NAMED[String(name).toLowerCase()] ?? whole),
   );
 
-/** What Google Calendar's own editor writes, and what invitations from elsewhere often hold. */
+// What people wrote, as long as they liked: no pattern here may look at the
+// same text again from every place in it.
+
+/**
+ * What Google Calendar's own editor writes, and what invitations from
+ * elsewhere often hold. Its name ends there: `<a.b@example.com>` is none.
+ */
 const ELEMENT =
-  /<\/?(?:a|abbr|b|blockquote|body|br|center|code|div|em|font|h[1-6]|head|hr|html|html-blob|i|img|li|meta|ol|p|pre|s|script|small|span|strike|strong|style|sub|sup|table|tbody|td|th|thead|title|tr|tt|u|ul|wbr)\b[^<>]*>/gi;
+  /<\/?(?:a|abbr|b|blockquote|body|br|center|code|div|em|font|h[1-6]|head|hr|html|html-blob|i|img|li|meta|ol|p|pre|s|script|small|span|strike|strong|style|sub|sup|table|tbody|td|th|thead|title|tr|tt|u|ul|wbr)(?=[\s/>])[^<>]*>/gi;
 
 /**
  * The description of an event as plain text, its lines kept. Google gives it
@@ -38,9 +44,10 @@ export const plainText = (description: string): string => {
         decoded(description)
       : decoded(
           description
-            .replaceAll(/<(script|style|head|title)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
+            .replaceAll(/<(script|style)\b[^<>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, "")
+            .replaceAll(/<title\b[^<>]*>[^<]*<\/title\s*>/gi, "")
             .replaceAll(/(?<=[^\s>])<(?:div|h[1-6]|p|pre|table)\b[^<>]*>/gi, "\n")
-            .replaceAll(/\s*<li\b[^<>]*>\s*/gi, "\n- ")
+            .replaceAll(/(?<!\s)\s*<li\b[^<>]*>\s*/gi, "\n- ")
             .replaceAll(
               /<br\b[^<>]*>|<hr\b[^<>]*>|<\/(?:div|h[1-6]|ol|p|pre|table|tr|ul)\s*>/gi,
               "\n",
@@ -49,7 +56,9 @@ export const plainText = (description: string): string => {
         );
   return text
     .replaceAll(/\r\n?/g, "\n")
-    .replaceAll(/[^\S\n]+$/gm, "")
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .join("\n")
     .replaceAll(/\n{3,}/g, "\n\n")
     .trim();
 };

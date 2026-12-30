@@ -82,6 +82,7 @@ describe("what it says", () => {
     [wholeDays("甲", "2026-12-22", "2026-12-24"), "週二 12/22 – 週四 12/24"],
     [timed("甲", [22, "22:00"], [23, "06:00"]), "週二 12/22 22:00 – 週三 12/23 06:00"],
     [timed("甲", [23, "20:00"], [24, "00:00"]), "週三 12/23，20:00 – 00:00"],
+    [timed("甲", [22, "10:00"], [24, "00:00"]), "週二 12/22 10:00 – 週四 12/24 00:00"],
     [timed("甲", [23, "20:00"], [23, "20:00"]), "週三 12/23，20:00"],
   ])("when it is: %#", async (shown, when) => {
     await open([{ ...shown, calendar: CLUB.id }], DAY);
@@ -181,6 +182,22 @@ describe("on a computer", () => {
       await expect.element(card("很長").getByRole("link")).toBeInViewport({ ratio: 1 });
     },
   );
+
+  test("it stays beside its event as the page scrolls and the window narrows", async () => {
+    await page.viewport(960, 640);
+    await open([dinner], WEEK);
+    await userEvent.click(event("和阿明吃晚飯"));
+    await expect.element(card("和阿明吃晚飯")).toBeVisible();
+    const row = () => event("和阿明吃晚飯").element().getBoundingClientRect();
+    const box = () => card("和阿明吃晚飯").element().getBoundingClientRect();
+    event("和阿明吃晚飯").element().closest(".week-day")?.scrollIntoView({ block: "start" });
+    // There is room under it now.
+    await expect.poll(() => Math.round(box().top - row().bottom)).toBe(4);
+    await page.viewport(760, 640);
+    await expect.poll(() => innerWidth).toBe(760);
+    await expect.poll(() => Math.round(box().left - row().left)).toBe(0);
+    expect(box().right).toBeLessThanOrEqual(760);
+  });
 
   test("offline it opens all the same, and a task opens its own dialog", async () => {
     const { server, device } = await open([dinner], WEEK);

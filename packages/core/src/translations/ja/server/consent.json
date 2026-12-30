@@ -19,6 +19,10 @@
     "from": "Access goes to a program on your computer. Continue only if you just started signing in from that program.",
     "text": "アクセス権はこのパソコン上のプログラムに送られます。今そのプログラムからサインインを始めた場合だけ続けてください。"
   },
+  "calendar": {
+    "from": "It can also see the events of the Google Calendar linked to your account, now or later.",
+    "text": "アカウントに連携した Google カレンダーの予定も表示できます。後から連携した場合も同じです。"
+  },
   "vaults": {
     "from": "Vaults",
     "text": "保管庫"

@@ -48,6 +48,8 @@ scripts/deploy-kushi.sh recover
 - **重跑部署精靈**：先把 repo 更新到新版（`git pull`），再執行 `scripts/deploy-kushi.sh`，每一步按 Enter 沿用上次的回答。最後一步問「已經註冊過擁有者的 passkey 了嗎？」，答是就不會寫入新的註冊碼。
 - **fork 裡的 GitHub Action**（`.github/workflows/self-host-upgrade.yml`）：把 `kushi.deploy.json` commit 進 fork，在 fork 的 Settings → Secrets and variables → Actions 設定 `CLOUDFLARE_API_TOKEN` 與 `CLOUDFLARE_ACCOUNT_ID`（token 要有 Workers 的 Edit 權限，範圍只限你的帳號），並在 fork 的 Actions 頁面啟用 workflow。之後在 GitHub 上按「Sync fork」，fork 的 `main` 一更新就會自動部署；也可以在 Actions 頁面手動執行「Upgrade my Kushi」。新版如果多了 KV 或 R2 的 binding，Action 會失敗並列出缺的 binding，這時在本機重跑一次部署精靈建立資源，再 commit 更新後的 `kushi.deploy.json`。這個 workflow 在 kushi repo 本身不會執行；反過來，`check.yml` 的 `deploy` 與 `preview` job 也只在 kushi repo 執行，不會在 fork 裡把 repo 原本的設定部署到你的帳號。
 
+伺服器在 `/.well-known` 回報 API 版本，app 支援目前版和前一版；伺服器太舊時，它會明確提示「請更新你的 Kushi 伺服器」。
+
 ### Google Calendar
 
 要在日、週、月顯示 Google Calendar 的行程，伺服器需要你自己註冊的 Google OAuth client。沒有設定時，伺服器其他功能完全照常。不能共用一個官方的 client，理由見 [ADR 0026](adr/0026-events-are-read-from-google-and-not-written-into-the-vault.md)。
@@ -82,8 +84,6 @@ client 的類型決定誰能登入，Kushi 這邊的步驟都一樣：
 - **換網域**：回呼網址跟著變，要到 Google Cloud 的 client 裡加上新的網址。
 - **不用了**：在帳號頁按「中斷連結」。要連 client 一起移除，用 `pnpm exec wrangler secret delete GOOGLE_CLIENT_ID --name <Worker 名稱>`，`GOOGLE_CLIENT_SECRET` 也一樣，再到 Google Cloud 刪掉專案。
 
-伺服器在 `/.well-known` 回報 API 版本，app 支援目前版和前一版；伺服器太舊時，它會明確提示「請更新你的 Kushi 伺服器」。
-
 ## kushi repo 自己的部署
 
 - **正式版**：`kushi.yurenju.me`。`main` 上的 check 通過後，`check.yml` 的 `deploy` job 執行 `wrangler deploy`。
@@ -102,7 +102,6 @@ Worker 的設定在根目錄的 `wrangler.jsonc`，程式碼在 `apps/server/src
 - 帳號、passkey 與登入的 session 放在另一個 SQLite 的 Durable Object（`AccountObject`，整台伺服器一個），資料表的 migration 在 `apps/server/src/auth/account-migrations.ts`。
 - 註冊碼（registration code）是 Worker 的 secret：`SETUP_CODE` 是「建立擁有者」碼（`/setup#<碼>`，伺服器還沒有擁有者時能用一次），`RECOVERY_CODE` 是「救回」碼（在擁有者的帳號上加一把 passkey，用一次就失效，每次救回都寫入新的）。用 `wrangler secret put` 寫入；在本機用 `wrangler dev --env-file <檔案>` 給。
 - ML-DSA 的 passkey 要 `webcrypto_modern_algorithms` 這個 compatibility flag（見 [ADR 0012](adr/0012-passkey-only-login-with-the-server-as-its-own-oauth-server.md)）。
-
 - `GOOGLE_CLIENT_ID` 和 `GOOGLE_CLIENT_SECRET` 也是 Worker 的 secret，是這台伺服器自己的 Google OAuth client，用來讀 Google Calendar 的行程（見上面「Google Calendar」）。正式版用 `scripts/setup-cloudflare.sh google-calendar` 寫入，步驟和自架的相同。少了任何一個，就當作沒有這個功能。
 
 ### OAuth、API 與它們的 KV、R2

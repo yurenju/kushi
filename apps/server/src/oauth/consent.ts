@@ -2,6 +2,8 @@
 // (the Kushi app, an MCP client) reach some or all of their vaults,
 // read-only or read-write. The OAuth provider's consent helpers bind the form
 // to this browser, use it once, and forbid framing.
+import { googleClient } from "../google/api.ts";
+import { isAppClient } from "./clients.ts";
 import {
   AuthorizationError,
   CimdFetchError,
@@ -74,6 +76,7 @@ const consentPage = (
   details: ConsentDescription,
   handle: string,
   vaults: readonly VaultSummary[],
+  readsEvents: boolean,
   headers: Headers,
 ): Response => {
   const { html, t } = ui;
@@ -94,6 +97,7 @@ const consentPage = (
     `<h1>${html(consentMessages.heading, { client })}</h1>
 <p>${origin}</p>
 ${details.redirectIsLoopback ? `<p class="notice">${html(consentMessages.loopback)}</p>` : ""}
+${readsEvents ? `<p>${html(consentMessages.calendar)}</p>` : ""}
 <form method="post">
 <input type="hidden" name="handle" value="${escape(handle)}">
 <fieldset>
@@ -138,7 +142,9 @@ const showConsent = async (request: Request, env: Env, oauth: OAuthHelpers): Pro
   if (details._tag === "Err") return failure(ui, details.error);
   const consent = await oauth.beginConsent(parsed.value);
   const vaults = await accounts(env).vaults(account.id);
-  return consentPage(ui, details.value, consent.handle, vaults, consent.headers);
+  // Said only where there is something to see (`mayReadEvents`).
+  const readsEvents = googleClient(env) !== undefined && isAppClient(parsed.value.clientId);
+  return consentPage(ui, details.value, consent.handle, vaults, readsEvents, consent.headers);
 };
 
 const expired = (ui: Interface): Response =>

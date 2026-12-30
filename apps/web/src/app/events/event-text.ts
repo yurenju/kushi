@@ -1,6 +1,6 @@
 /** How the interface writes an event (行程): what it is called, and when it is. */
 import { type CalendarEvent, daysOfEvent, type EventWhen } from "@kushi/core/core/events/index.ts";
-import type { Day } from "@kushi/core/core/tasks/index.ts";
+import { type Day, localDay } from "@kushi/core/core/tasks/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { timeOfDay, weekdayAndDate } from "../days/day-text.ts";
 import { eventsMessages } from "./events.messages.ts";
@@ -23,6 +23,10 @@ export const eventWhen = (when: EventWhen, today: Day): string => {
   if (first === last) return t(eventsMessages.atTimes, { date, start, end });
   return t(eventsMessages.fromTo, {
     from: t(eventsMessages.dateAndTime, { date, time: start }),
-    to: t(eventsMessages.dateAndTime, { date: to, time: end }),
+    // Its own day: one that ends at midnight does so on the day after the last it is on.
+    to: t(eventsMessages.dateAndTime, {
+      date: weekdayAndDate(localDay(new Date(when.end)), today),
+      time: end,
+    }),
   });
 };

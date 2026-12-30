@@ -48,6 +48,34 @@ test("what was read is there on a later visit, with the server out of reach", as
   expect(heard).toHaveBeenCalledOnce();
   await later.read(WEEK);
   expect(titles(later)).toEqual(["晚餐"]);
+  // That it could not be read now is no reason to link again.
+  expect(later.getSnapshot().ended).toBe(false);
+});
+
+test("what was read is taken in before anything shows it", async () => {
+  await open(async () => ok(on("晚餐"))).read(WEEK);
+  const later = open(offline);
+  await expect.poll(() => titles(later)).toEqual(["晚餐"]);
+});
+
+test("two tabs keep what the other has read", async () => {
+  const answers: EventsBody[] = [];
+  const ask = async (): Promise<Answer> => ok(answers.shift() ?? panic("asked too often"));
+  const [one, other] = [open(ask), open(ask)];
+  answers.push(on());
+  await other.read(NEXT);
+  answers.push(on("晚餐"));
+  await one.read(WEEK);
+  answers.push(on());
+  await other.read(NEXT);
+  expect(titles(other)).toEqual(["晚餐"]);
+  answers.push({ state: "reconnect" });
+  await other.read(NEXT);
+  const later = open(offline);
+  await later.read(WEEK);
+  expect(titles(later)).toEqual(["晚餐"]);
+  expect(later.getSnapshot()).toMatchObject({ ended: true });
+  expect(later.getSnapshot().readAt.size).toBe(14);
 });
 
 test("the days asked for twice at once are asked for once", async () => {

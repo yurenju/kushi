@@ -1,6 +1,5 @@
 // The app signed in to a Kushi server with a Google Calendar linked, for the
 // tests of the events (行程) in a day, a week and a month. All of it made up.
-import { expect } from "vitest";
 import type { CalendarEvent, EventCalendar } from "@kushi/core/core/events/index.ts";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
@@ -154,8 +153,3 @@ export const rowsIn = (root: ParentNode | null | undefined): readonly string[] =
           .filter((text) => text !== "")
           .join(" "),
   );
-
-/** Waits until the app has asked for events `times` times, and has taken in what it was told. */
-export const askedFor = async (server: FakeKushiServer, times: number) => {
-  await expect.poll(() => server.eventsAsked().length).toBeGreaterThanOrEqual(times);
-};

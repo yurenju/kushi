@@ -19,6 +19,10 @@
     "from": "Access goes to a program on your computer. Continue only if you just started signing in from that program.",
     "text": "存取權會送到你電腦上的程式。只有在你剛剛從那個程式開始登入時才繼續。"
   },
+  "calendar": {
+    "from": "It can also see the events of the Google Calendar linked to your account, now or later.",
+    "text": "它也看得到連結在帳號上的 Google Calendar 行程，之後才連結的也算。"
+  },
   "vaults": {
     "from": "Vaults",
     "text": "筆記庫"

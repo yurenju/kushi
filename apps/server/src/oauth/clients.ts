@@ -8,6 +8,15 @@ export const APP_CLIENT_PATH = "/oauth/clients/app.json";
 /** Where the app gets the authorization code back: an app route, served by the app. */
 export const APP_REDIRECT_PATH = "/oauth-callback";
 
+/**
+ * Whether `clientId` is the address of a Kushi app's document: this server's
+ * own, or one deployed elsewhere, which a person can connect to any server.
+ * Anyone can put a document at that path, so what only a Kushi app may do is
+ * said on the consent page too.
+ */
+export const isAppClient = (clientId: string): boolean =>
+  URL.canParse(clientId) && new URL(clientId).pathname === APP_CLIENT_PATH;
+
 /** Answers the request if it asks for the app's document. */
 export const clientDocument = (request: Request): Response | undefined => {
   if (request.method !== "GET") return undefined;

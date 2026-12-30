@@ -74,8 +74,6 @@ export const fakeGoogle = () => {
     failing: new Map<string, Failure>(),
     /** Access tokens that stopped working before their time. */
     stale: new Set<string>(),
-    /** How long the access tokens it gives work, in seconds. */
-    lifetime: 3600,
     /** Goes first when the calendars are asked for. */
     get whenListed() {
       return whenListed;
@@ -116,7 +114,7 @@ export const fakeGoogle = () => {
     }
     return Response.json({
       access_token: access,
-      expires_in: google.lifetime,
+      expires_in: 3600,
       scope: google.scope,
       token_type: "Bearer",
       ...(signsIn ? { refresh_token: refresh } : {}),
@@ -160,7 +158,14 @@ export const fakeGoogle = () => {
     }
     if (url.pathname === "/calendar/v3/users/me/calendarList") {
       await google.whenListed?.();
-      return answer("calendars", () => list(google.calendars, url.searchParams));
+      return answer("calendars", () =>
+        list(
+          google.calendars.filter(
+            ({ hidden }) => hidden !== true || url.searchParams.get("showHidden") === "true",
+          ),
+          url.searchParams,
+        ),
+      );
     }
     const id = /^\/calendar\/v3\/calendars\/([^/]+)\/events$/.exec(url.pathname)?.[1];
     if (id !== undefined) {

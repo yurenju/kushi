@@ -15,7 +15,9 @@ const WIDE = 400;
 /**
  * Where a card of `size` goes for what is at `anchor`, inside the `viewport`:
  * on its right, or on its left where that has no room; for a wide one, under
- * it, or over it. Where nothing has room, over part of it.
+ * it, or over it. Where nothing has room, over part of it. Not CSS anchor
+ * positioning, as the menus have: whether an event is wide enough for its card
+ * to go under it, and a card over part of it but inside, are not said there.
  */
 export const placeBeside = (
   anchor: Box,

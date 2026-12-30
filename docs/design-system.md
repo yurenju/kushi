@@ -41,15 +41,21 @@ Kushi 是一個人用的知識整理系統，一切從筆記出發。這份設�
 
 ## 字型
 
-- 字型跟著 App 一起帶，不用系統字型，讓每台電腦看起來都一樣，而且只用 OFL 授權的字型。網頁版分段、按需要載入，載入前先用系統字型頂著。字型來自 Fontsource 的 npm 套件，不放進 git：都在 `apps/web/src/app/styles/fonts.css`。PWA 不預先快取字型，用過的分段才存下來，所以離線時沒顯示過的字會退回系統字型。
+- 字型跟著 App 一起帶，不用系統字型，讓每台電腦看起來都一樣。文字字型只用 OFL 授權的；emoji 用 Twemoji（CC BY 4.0），要標示出處，寫在 `apps/web/index.html` 的註解裡。網頁版分段、按需要載入，載入前先用系統字型頂著。文字字型來自 Fontsource 的 npm 套件，Twemoji 來自 `@emoji-components/twemoji-font`，都不放進 git，都在 `apps/web/src/app/styles/fonts.css`。PWA 不預先快取字型，用過的分段才存下來，所以離線時沒顯示過的字會退回系統字型。
 - 正文三組，預設黑體：
   - `font-sans`：Inter＋思源黑體（Noto Sans TC → SC → JP）。正文預設，也是介面字型。
   - `font-serif`：Source Serif 4＋思源宋體（Noto Serif TC → SC → JP）。
   - `font-mono`：JetBrains Mono＋思源黑體（Noto Sans TC → SC → JP）。中文字寬不是英文的整兩倍，表格原始碼裡的中英混排不會完全對齊，這點接受。
-- 每一套都用可變字型（variable font，Fontsource 的 `@fontsource-variable/*`），一個檔案涵蓋所有字重。CSS 裡的 family 名稱都有 ` Variable` 後綴，例如 `"Inter Variable"`。
+- 三組裡的英文和中文都用可變字型（variable font，Fontsource 的 `@fontsource-variable/*`），一個檔案涵蓋所有字重。CSS 裡的 family 名稱都有 ` Variable` 後綴，例如 `"Inter Variable"`。
 - **中文依序補字**：繁中、簡中、日文混排時，每個字都要由同一套設計畫出來，不退回系統字型。Noto Sans TC 沒有簡體專用字（简、这、们）和日文新字體（気、続），所以中文依 TC → SC → JP 串起來：TC 缺的字由 SC 補，SC 也沒有才輪到 JP。三者是同一套設計依地區切出來的，串起來看不出差別。後面的字型只有在 TC 缺字時才下載，只寫繁中不會多下載。介面語言是中文或英文時，日文漢字照台灣寫法顯示。
 - **日文介面先用日文字型**：介面語言是日文時，三組字型的順序都改成 JP → TC → SC，「直」「骨」照日本的寫法顯示，筆記內容也一樣，不看筆記是哪一種語言。順序在 `tokens.css` 依 `<html lang>` 決定（`:root:lang(ja)`）；沒有另外寫的語言用 TC → SC → JP。罕用字（例如 `𪜶`）三套都沒有，照樣退回系統字型。
 - **中英共用的標點**：`— ‘ ’ “ ” …` 這六個字元中文、英文都用，交給中文字型畫：「……」置中、佔兩字寬，「——」和彎引號用中文字形。英文字母、數字與其他標點照樣用 Inter。做法是在 `fonts.css` 用 Noto 可變字型的 latin 分段做一個 `@font-face` 別名（`Kushi CJK Punct Sans`、`Kushi CJK Punct Serif`），`unicode-range` 只包這六個字元，排在 `font-sans`、`font-serif` 的最前面；中文、日文介面的文字用 `font-sans`，所以目錄樹、麵包屑也一樣。`font-mono` 不加，程式碼和表格原始碼維持等寬。彎引號因此跟著中文佔一個字寬：Chromium 實測「“」「’」的寬度等於正文字級，夾在英文裡（`‘Kushi’`）也一樣，前後看起來比英文的引號鬆。
+- **Emoji**：每台裝置都用 Twemoji，三組字型和 `font-ui` 都一樣，不退回系統的 emoji。
+  - **彩色**：圖案一律彩色，後面沒有要求彩色顯示的 U+FE0F 也一樣，例如 `🗂 🛠 ❤ ☀ ⚠ ☎ ✂`。
+  - **照文字顯示**：常當文字用的符號用文字字型，跟著文字的顏色：箭頭（`→ ↔ ↩`）、`© ® ™`、`▶ ◀ ◻ ◼` 等幾何圖形、`㊗ ㊙`、`♀ ♂`、`♠ ♣ ♟`、`✔ ✖ ✳ ✴ ❇`、`♾`，還有思源畫得出來的 `‼ ⁉ Ⓜ 〰 〽`。它們後面有 U+FE0F 時還是 Twemoji。
+  - **做法**：Twemoji 排在最後，但是思源黑體和思源宋體有一部分的圖案（有 `☎`、沒有 `✈`），會先畫成黑白的。所以在英文字型後面加 `Kushi Emoji`，用 `unicode-range` 只把這些圖案交給 Twemoji；思源也有、但沒列進去的就照文字顯示。`♥ ♦` 是彩色，`♠ ♣` 照文字，因為 Twemoji 的 `♠ ♣` 接近黑色。反過來，`✔ ↩` 這些只有 Twemoji 有的（`✔` 是深灰色，在深色底看不清楚），由 Twemoji 前面的 `Kushi Symbols` 用 Noto Sans Symbols 2 和 Noto Sans Math 畫。
+  - **已知限制**：`➕ ➖ ➗` 在 Twemoji 裡也接近黑色，深色底看不清楚；一起帶的文字字型都沒有這幾個字，所以沒有換掉。
+  - **換版本**：`Kushi Emoji` 直接指到套件裡的分段檔，換版本時哪個字在哪一段可能會變，所以版本是固定的；對不上時 `fonts.test.ts` 會失敗。
 - **`font-ui`**：介面文字（`ui-*`）用的字型，平常就是 `font-sans`。英文介面的 `font-ui` 從 Inter 開始，這六個標點用 Inter 的，不佔兩字寬（`Choose…`、`can’t`）；筆記還是用 `font-sans`。
 - 行內程式碼、程式碼區塊、切到原始碼的表格，不管正文選哪一組，一律用 `font-mono`。
 - **字重**：筆記正文 350，筆記裡的標題與粗體 700，筆記名稱 600；介面 400，介面上要加粗的地方 600，筆記清單的名稱和目錄樹裡的目錄 500。不分螢幕解析度，一律如此。

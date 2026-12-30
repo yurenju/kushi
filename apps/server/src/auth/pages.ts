@@ -37,11 +37,11 @@ const STYLE = `
   --warn-soft: light-dark(#f6ead2, #33291a);
   --danger: light-dark(#a3332a, #ef8f83);
   --font-sans:
-    "Kushi CJK Punct Sans", "Inter Variable", "Noto Sans TC Variable", "Noto Sans SC Variable",
-    "Noto Sans JP Variable", sans-serif;
+    "Kushi CJK Punct Sans", "Inter Variable", "Kushi Emoji", "Noto Sans TC Variable",
+    "Noto Sans SC Variable", "Noto Sans JP Variable", "Kushi Symbols", "Twemoji", sans-serif;
   --font-mono:
-    "JetBrains Mono Variable", "Noto Sans TC Variable", "Noto Sans SC Variable",
-    "Noto Sans JP Variable", monospace;
+    "JetBrains Mono Variable", "Kushi Emoji", "Noto Sans TC Variable", "Noto Sans SC Variable",
+    "Noto Sans JP Variable", "Kushi Symbols", "Twemoji", monospace;
   --font-ui: var(--font-sans);
   --ui-body: 400 13px/20px var(--font-ui);
   --ui-section: 400 12px/16px var(--font-ui);
@@ -53,16 +53,16 @@ const STYLE = `
 }
 :root:lang(ja) {
   --font-sans:
-    "Kushi CJK Punct Sans", "Inter Variable", "Noto Sans JP Variable", "Noto Sans TC Variable",
-    "Noto Sans SC Variable", sans-serif;
+    "Kushi CJK Punct Sans", "Inter Variable", "Kushi Emoji", "Noto Sans JP Variable",
+    "Noto Sans TC Variable", "Noto Sans SC Variable", "Kushi Symbols", "Twemoji", sans-serif;
   --font-mono:
-    "JetBrains Mono Variable", "Noto Sans JP Variable", "Noto Sans TC Variable",
-    "Noto Sans SC Variable", monospace;
+    "JetBrains Mono Variable", "Kushi Emoji", "Noto Sans JP Variable", "Noto Sans TC Variable",
+    "Noto Sans SC Variable", "Kushi Symbols", "Twemoji", monospace;
 }
 :root:lang(en) {
   --font-ui:
-    "Inter Variable", "Noto Sans TC Variable", "Noto Sans SC Variable", "Noto Sans JP Variable",
-    sans-serif;
+    "Inter Variable", "Kushi Emoji", "Noto Sans TC Variable", "Noto Sans SC Variable",
+    "Noto Sans JP Variable", "Kushi Symbols", "Twemoji", sans-serif;
 }
 * { box-sizing: border-box; }
 body {

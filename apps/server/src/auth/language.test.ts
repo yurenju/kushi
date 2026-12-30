@@ -69,7 +69,7 @@ describe("a page opened by itself", () => {
 
   test("puts Japanese fonts first in Japanese", async () => {
     expect(await pageOf(browser("ja"), "/login")).toMatch(
-      /:root:lang\(ja\) \{\s*--font-sans:\s*"Kushi CJK Punct Sans", "Inter Variable", "Noto Sans JP Variable"/,
+      /:root:lang\(ja\) \{\s*--font-sans:\s*"Kushi CJK Punct Sans", "Inter Variable", "Kushi Emoji", "Noto Sans JP Variable"/,
     );
   });
 });

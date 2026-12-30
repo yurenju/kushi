@@ -15,6 +15,42 @@
     "from": "Busy",
     "text": "忙碌"
   },
+  "onDay": {
+    "from": "{date}, all day",
+    "text": "{date}，整天"
+  },
+  "atTimes": {
+    "from": "{date}, {start} – {end}",
+    "text": "{date}，{start} – {end}"
+  },
+  "atTime": {
+    "from": "{date}, {time}",
+    "text": "{date}，{time}"
+  },
+  "dateAndTime": {
+    "from": "{date}, {time}",
+    "text": "{date} {time}"
+  },
+  "fromTo": {
+    "from": "{from} – {to}",
+    "text": "{from} – {to}"
+  },
+  "location": {
+    "from": "Location",
+    "text": "地點"
+  },
+  "description": {
+    "from": "Description",
+    "text": "說明"
+  },
+  "calendar": {
+    "from": "Calendar",
+    "text": "日曆"
+  },
+  "openInGoogle": {
+    "from": "Open in Google Calendar",
+    "text": "在 Google Calendar 打開"
+  },
   "dayWithEvents": {
     "from": {
       "one": "{date}, {count} event",

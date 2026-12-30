@@ -35,7 +35,7 @@ export const DailyTasks = (props: { readonly day: Day; readonly clock: Clock }) 
           <header className="task-group-head">
             <h2 className="task-group-name">{t(eventsMessages.title)}</h2>
           </header>
-          <EventList events={events} />
+          <EventList events={events} today={listed.today} />
         </section>
       )}
       <TaskGroup

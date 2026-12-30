@@ -50,6 +50,18 @@ export const TaskBoxIcon = (props: { readonly status: keyof typeof IN_TASK_BOX }
 /** A box with a check in it: tasks (任務), 14px in the sidebar (Icons in docs/design-system.md). */
 export const TasksIcon = () => <TaskBoxIcon status="done" />;
 
+/** A pin on a map: where an event is, 16px (Icons in docs/design-system.md). */
+export const PinIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">
+    <path
+      d="M8 14s4.5-4 4.5-7.5a4.5 4.5 0 0 0-9 0C3.5 10 8 14 8 14z"
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+    />
+    <circle cx="8" cy="6.5" r="1.25" strokeWidth="1.5" />
+  </svg>
+);
+
 /** A calendar: the day of a new task, 14px (Icons in docs/design-system.md). */
 export const CalendarIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">

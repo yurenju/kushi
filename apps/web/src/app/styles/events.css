@@ -11,18 +11,36 @@
   list-style: none;
 }
 
+.event-item {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
 .event-row {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   align-items: start;
   /* allow-px: as tall as a task's row. */
-  padding-block: 6px;
+  padding: 6px 0;
+  border: none;
   border-radius: var(--radius-item);
+  background: none;
   /* allow-px: the size of a task's title. */
-  font-size: 15px;
-  line-height: 24px;
+  font: 400 15px/24px var(--font-ui);
   color: var(--ink);
+  text-align: start;
+  cursor: pointer;
+
+  &:is(:hover, [aria-expanded="true"]) {
+    background: var(--paper-sunk);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
 
   :where(:root[data-touch]) & {
     /* allow-px: as a task's row there. */
@@ -42,7 +60,7 @@
 }
 
 /* A dot in the calendar's colour, toward the ink: a pale one is seen on the paper. */
-.daily-tasks .event-row::before,
+.event-group .event-row::before,
 .month-day-dot[data-calendar] {
   background: color-mix(in srgb, var(--event-color) 60%, var(--ink));
 }
@@ -72,14 +90,21 @@
 :is(.week-day, .month-day-tasks) .event-row {
   background: color-mix(in srgb, var(--event-color) 17%, var(--paper));
 
+  &:is(:hover, [aria-expanded="true"]) {
+    background: color-mix(in srgb, var(--event-color) 24%, var(--paper));
+  }
+
   & > .event-time {
     color: var(--ink-quote);
   }
 }
 
-.week-day .event-row {
+.week-day .event-item {
   /* allow-px: between two, as in the design. */
   margin-block-end: 4px;
+}
+
+.week-day .event-row {
   /* allow-px: the text in line with the boxes of the tasks. */
   padding-inline: 10px var(--space-2);
 }
@@ -90,9 +115,14 @@
     display: block;
   }
 
+  .week-day .event-item {
+    display: block;
+  }
+
   .week-day .event-row {
     display: flex;
     flex-direction: column;
+    inline-size: 100%;
     /* allow-px: as a task's row there. */
     padding: 4px 6px;
     font-size: 13px;
@@ -109,8 +139,13 @@
 }
 
 /* On a day of the month, a line each. */
-.month-day-tasks > .event-row {
+.month-day-tasks > .event-item {
+  display: block;
+}
+
+.month-day-tasks > .event-item > .event-row {
   display: flex;
+  inline-size: 100%;
   gap: var(--space-1);
   /* allow-px: a line apart from the next, its ground does not reach. */
   padding: 0 5px;
@@ -134,6 +169,154 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+}
+
+/* The card of an event (EventCard): beside it, or in a Bottom Sheet. */
+.event-card {
+  inset: auto;
+  box-sizing: border-box;
+  inline-size: 320px;
+  max-block-size: min(480px, 100dvh - 2 * var(--space-2));
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-popover);
+
+  &:popover-open {
+    display: flex;
+  }
+
+  /* Until it is beside its event (event-card.tsx). */
+  &:not([data-placed]) {
+    opacity: 0;
+  }
+}
+
+.event-details {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+  font: var(--ui-body);
+  color: var(--ink);
+  user-select: text;
+
+  & > a {
+    flex: none;
+    align-self: flex-start;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-block-size: var(--control-height);
+    margin: var(--space-1) var(--space-4) var(--space-2);
+    border-radius: var(--radius-sm);
+    color: var(--link);
+    text-underline-offset: 3px;
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    & svg {
+      inline-size: 14px;
+      block-size: 14px;
+    }
+  }
+}
+
+/* What scrolls when it is too tall: all but the way to Google. */
+.event-details-scroll {
+  min-block-size: 0;
+  /* allow-px: with × beside its first line. */
+  padding: 14px var(--space-4) var(--space-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  & h2 {
+    margin: 0;
+    padding-inline-end: var(--space-5);
+    font: var(--ui-touch);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  & p {
+    margin: 0;
+    color: var(--ink-muted);
+  }
+
+  & dl {
+    display: grid;
+    gap: var(--space-2);
+    margin: var(--space-3) 0 0;
+
+    & > div {
+      display: flex;
+      gap: var(--space-2);
+    }
+  }
+
+  & dt {
+    flex: none;
+    position: relative;
+    color: var(--ink-muted);
+
+    & svg {
+      display: block;
+      inline-size: 16px;
+      block-size: 16px;
+      /* allow-px: in the middle of a line of 20px. */
+      margin-block-start: 2px;
+    }
+  }
+
+  & dd {
+    min-inline-size: 0;
+    margin: 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+}
+
+.event-details-color {
+  display: inline-block;
+  /* allow-px: a mark in the calendar's own colour, as Google has it. */
+  inline-size: 10px;
+  block-size: 10px;
+  margin-inline-end: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--event-color);
+}
+
+.event-details-close {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-end: var(--space-2);
+}
+
+/* In the sheet, which scrolls it all. */
+.bottom-sheet-body > .event-details {
+  font: var(--ui-touch);
+
+  & > .event-details-scroll {
+    padding-inline: var(--page-margin);
+
+    & dt svg {
+      /* allow-px: in the middle of a line of 24px. */
+      margin-block-start: 4px;
+    }
+  }
+
+  & > a {
+    min-block-size: var(--touch-target);
+    margin-inline: var(--page-margin);
   }
 }
 
@@ -175,11 +358,11 @@
 }
 
 @media screen and (width < 720px) {
-  .event-row {
+  .event-list .event-row {
     font-size: 16px;
   }
 
-  .week-day .event-row {
+  .week-day .event-item {
     margin-inline: var(--page-margin);
   }
 

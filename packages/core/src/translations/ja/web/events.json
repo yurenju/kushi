@@ -15,6 +15,42 @@
     "from": "Busy",
     "text": "予定あり"
   },
+  "onDay": {
+    "from": "{date}, all day",
+    "text": "{date}、終日"
+  },
+  "atTimes": {
+    "from": "{date}, {start} – {end}",
+    "text": "{date} {start} – {end}"
+  },
+  "atTime": {
+    "from": "{date}, {time}",
+    "text": "{date} {time}"
+  },
+  "dateAndTime": {
+    "from": "{date}, {time}",
+    "text": "{date} {time}"
+  },
+  "fromTo": {
+    "from": "{from} – {to}",
+    "text": "{from} – {to}"
+  },
+  "location": {
+    "from": "Location",
+    "text": "場所"
+  },
+  "description": {
+    "from": "Description",
+    "text": "説明"
+  },
+  "calendar": {
+    "from": "Calendar",
+    "text": "カレンダー"
+  },
+  "openInGoogle": {
+    "from": "Open in Google Calendar",
+    "text": "Google Calendar で開く"
+  },
   "dayWithEvents": {
     "from": {
       "one": "{date}, {count} event",

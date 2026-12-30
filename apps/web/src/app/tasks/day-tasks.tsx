@@ -56,7 +56,7 @@ export const DayTasks = (props: {
         {day === today && <span className="week-day-today">{t(daysMessages.today)}</span>}
       </h2>
       {opener}
-      <EventList events={props.events} />
+      <EventList events={props.events} today={today} />
       {tasks.length > 0 && (
         <ul>
           {tasks.map((task) => (

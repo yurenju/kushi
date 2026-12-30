@@ -223,7 +223,11 @@ const MonthDay = (props: {
           </DayLink>
           <ul className="month-day-tasks">
             {events.slice(0, room).map((shown) => (
-              <EventRow key={`${shown.calendar.id} ${shown.event.id}`} shown={shown} />
+              <EventRow
+                key={`${shown.calendar.id} ${shown.event.id}`}
+                shown={shown}
+                today={list.today}
+              />
             ))}
             {shownTasks.map((task) => (
               <TaskRow key={task.id} task={task} {...list} listDay={day} />

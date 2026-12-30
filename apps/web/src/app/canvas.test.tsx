@@ -70,8 +70,7 @@ const openCanvas = (vault = vaultWith(SMALL), path = BOARD_PATH) => openIn(vault
 const inGroup = () => toClient({ x: 300, y: 250 });
 const doubleClick = async (id: string) => {
   const { x, y } = middleOf(id);
-  await mouse.click(x, y);
-  await mouse.click(x, y);
+  await mouse.doubleClick(x, y);
 };
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 

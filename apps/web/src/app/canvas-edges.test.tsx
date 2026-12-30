@@ -43,8 +43,7 @@ const click = async (id: string, keys: readonly "Shift"[] = []) => {
   await mouse.click(x, y, keys);
 };
 const twice = async ({ x, y }: { readonly x: number; readonly y: number }) => {
-  await mouse.click(x, y);
-  await mouse.click(x, y);
+  await mouse.doubleClick(x, y);
   await settled();
 };
 /** On the line between 甲 and 乙. */

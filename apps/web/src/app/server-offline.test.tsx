@@ -27,6 +27,7 @@ import {
   signInProgress,
   unmountApps,
   runInPalette,
+  untilShown,
 } from "./testing.tsx";
 import { copyMark } from "./vault/file-names.ts";
 
@@ -96,6 +97,8 @@ const noticeText = () =>
   Array.from(document.querySelectorAll(".notice"), (notice) => notice.textContent).join("");
 const editorText = () =>
   Array.from(document.querySelectorAll(".kushi-line"), (line) => line.textContent).join("\n");
+/** Resolves once the editor has `text`: opening a note reads IndexedDB, slow on a busy machine. */
+const editorShows = (text: string) => untilShown(() => editorText() === text);
 const editor = () =>
   document.querySelector<HTMLElement>(".kushi-editor-text") ?? panic("no editor on screen");
 
@@ -362,12 +365,12 @@ describe("offline on a Kushi server", () => {
   test("an edit made offline is sent once the server can be reached again", async () => {
     const server = fakeKushiServer({ vaults: diary });
     const { clock } = await signIn(server, newDevice(), "/n/a.md");
-    await expect.poll(editorText).toBe("# 甲\n");
+    await editorShows("# 甲\n");
     goOffline(server);
     await userEvent.click(editor());
     await userEvent.keyboard("{ControlOrMeta>}{Home}{/ControlOrMeta}新");
     clock.advance(1000);
-    await expect.poll(editorText).toBe("# 新甲\n");
+    await editorShows("# 新甲\n");
     expect(await textOn(server, "a.md")).toBe("# 甲\n");
     goOnline(server);
     await expect.poll(() => textOn(server, "a.md")).toBe("# 新甲\n");
@@ -513,7 +516,7 @@ describe("offline on a Kushi server", () => {
   test("offline, the note's ⋯ lists 改名 and 搬移到… off, saying why, and the command palette leaves them out", async () => {
     const server = fakeKushiServer({ vaults: diary });
     await signIn(server, newDevice(), "/n/a.md");
-    await expect.poll(editorText).toBe("# 甲\n");
+    await editorShows("# 甲\n");
     goOffline(server);
     await expect.poll(() => document.querySelector(".sync-status")?.textContent).toBe("離線");
     await userEvent.click(page.getByRole("button", { name: "這篇筆記的選單" }));
@@ -576,7 +579,7 @@ describe("offline on a Kushi server", () => {
   test("offline, clicking the note name says renaming waits for the connection, and it cannot be edited", async () => {
     const server = fakeKushiServer({ vaults: diary });
     await signIn(server, newDevice(), "/n/a.md");
-    await expect.poll(editorText).toBe("# 甲\n");
+    await editorShows("# 甲\n");
     goOffline(server);
     const name = page.getByRole("textbox", { name: "筆記名稱" });
     await userEvent.click(name);
@@ -589,14 +592,14 @@ describe("offline on a Kushi server", () => {
   test("offline, ↑ on the text's first line moves the caret as usual, the note name not taking it", async () => {
     const server = fakeKushiServer({ vaults: diary });
     await signIn(server, newDevice(), "/n/a.md");
-    await expect.poll(editorText).toBe("# 甲\n");
+    await editorShows("# 甲\n");
     goOffline(server);
     await userEvent.click(editor());
     await userEvent.keyboard("{Control>}{End}{/Control}{ArrowUp}{ArrowRight}");
     await userEvent.keyboard("{ArrowUp}");
     await userEvent.keyboard("乙");
     // The browser puts the caret at the row's start, after the heading's mark.
-    await expect.poll(editorText).toBe("# 乙甲\n");
+    await editorShows("# 乙甲\n");
     expect(page.getByRole("textbox", { name: "筆記名稱" }).element().textContent).toBe("a");
   });
 
@@ -616,26 +619,26 @@ describe("offline on a Kushi server", () => {
     const server = fakeKushiServer({ vaults: diary });
     const device = newDevice();
     await signIn(server, device, "/n/a.md");
-    await expect.poll(editorText).toBe("# 甲\n");
+    await editorShows("# 甲\n");
     server.setOffline(true);
     await comeBack(server, device, "/n/a.md");
     await expect.element(row("日記")).toBeVisible();
-    await expect.poll(editorText).toBe("# 甲\n");
+    await editorShows("# 甲\n");
   });
 
   test("a cache the browser cleared is built again from the server", async () => {
     const server = fakeKushiServer({ vaults: diary });
     const device = newDevice();
     await signIn(server, device, "/n/a.md");
-    await expect.poll(editorText).toBe("# 甲\n");
+    await editorShows("# 甲\n");
     unmountApps();
     await deleteCache(device.cache);
     await comeBack(server, device, "/n/a.md");
-    await expect.poll(editorText).toBe("# 甲\n");
+    await editorShows("# 甲\n");
     server.setOffline(true);
     await comeBack(server, device, "/n/a.md");
     await expect.element(row("日記")).toBeVisible();
-    await expect.poll(editorText).toBe("# 甲\n");
+    await editorShows("# 甲\n");
   });
 });
 
@@ -672,10 +675,10 @@ describe("deleting a file of a vault on a Kushi server", () => {
 
   /** Types 新 in the open a.md, not written yet. */
   const typeInOpenNote = async () => {
-    await expect.poll(editorText).toBe("# 甲\n");
+    await editorShows("# 甲\n");
     await userEvent.click(editor());
     await userEvent.keyboard("{ControlOrMeta>}{Home}{/ControlOrMeta}新");
-    await expect.poll(editorText).toBe("# 新甲\n");
+    await editorShows("# 新甲\n");
   };
 
   test("puts it in the server's trash, logged as deleted, and says so in the remote words", async () => {
@@ -782,7 +785,7 @@ describe("deleting a file of a vault on a Kushi server", () => {
   test("offline, the open note is saved first: the trash holds what was typed last", async () => {
     const server = fakeKushiServer({ vaults: diary });
     const { router } = await signIn(server, newDevice(), "/n/a.md");
-    await expect.poll(editorText).toBe("# 甲\n");
+    await editorShows("# 甲\n");
     goOffline(server);
     await typeInOpenNote();
     await deleteEntry("a");
@@ -917,7 +920,7 @@ describe("the previews of the note list (預覽)", () => {
     await expect.poll(() => previewAt(0)).toBe("走道留 1.5 公尺。");
     const rows = page.getByRole("navigation", { name: "筆記清單" }).getByRole("link");
     await userEvent.click(rows.first());
-    await expect.poll(editorText).toBe("走道留 1.5 公尺。\n");
+    await editorShows("走道留 1.5 公尺。\n");
     rows.last().element().scrollIntoView();
     await expect
       .poll(() => {
@@ -1005,7 +1008,7 @@ describe("離線存取", () => {
     await expect.element(row("a")).toBeVisible();
     server.setOffline(true);
     await comeBack(server, device, "/n/專案/路線圖.md");
-    await expect.poll(editorText).toBe("# 路線圖\n");
+    await editorShows("# 路線圖\n");
     await openOfflineAccess();
     await expect.element(option(KEEP_ALL)).toBeChecked();
   });

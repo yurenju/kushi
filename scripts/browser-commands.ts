@@ -15,7 +15,7 @@ export type MouseModifier = "Alt" | "Control" | "Meta" | "Shift";
  * one); change both together.
  */
 export type MouseAction = {
-  readonly type: "down" | "move" | "up" | "click" | "wheel";
+  readonly type: "down" | "move" | "up" | "click" | "doubleClick" | "wheel";
   readonly x: number;
   readonly y: number;
   /** In how many steps to get there, for `move` and `up`; one when left out. */
@@ -31,10 +31,10 @@ export type MouseAction = {
 };
 
 /**
- * Moves the mouse to the point, then presses, releases, or clicks a
- * button, or turns the wheel, if asked, holding `modifiers` for that action,
- * and after it with `keepsModifiers`. The test page sits in an iframe, so the
- * point is shifted by the iframe's place in the page.
+ * Moves the mouse to the point, then presses, releases, clicks or
+ * double-clicks a button, or turns the wheel, if asked, holding `modifiers`
+ * for that action, and after it with `keepsModifiers`. The test page sits in
+ * an iframe, so the point is shifted by the iframe's place in the page.
  */
 const mouse: BrowserCommand<[action: MouseAction]> = async (context, action) => {
   const frame = await context.iframe.owner().boundingBox();
@@ -46,6 +46,12 @@ const mouse: BrowserCommand<[action: MouseAction]> = async (context, action) => 
   const button = { button: action.button ?? "left" } as const;
   if (action.type === "down" || action.type === "click") await pointer.down(button);
   if (action.type === "up" || action.type === "click") await pointer.up(button);
+  // Sent together, without waiting for the page in between: what makes two
+  // clicks a double click is the time between them, which must not be how
+  // long a busy page takes to answer the first.
+  if (action.type === "doubleClick") {
+    await pointer.dblclick(frame.x + action.x, frame.y + action.y, button);
+  }
   if (action.type === "wheel") await pointer.wheel(action.dx ?? 0, action.dy ?? 0);
   if (action.keepsModifiers === true) return;
   for (const key of modifiers.toReversed()) await keyboard.up(key);

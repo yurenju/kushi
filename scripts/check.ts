@@ -46,13 +46,13 @@ const FORMAT_HINT = "Run `pnpm format` to fix it, then run this check again.";
 
 /**
  * How long one step may run before it counts as stuck. The slowest step is the
- * tests: in 40 CI runs (2026-12) the whole check took 64 to 148 seconds, on an
- * idle machine it takes about 90, and at load 30 (16 cores) about 180. Ten
- * minutes is over three times the slowest of those, and still ends before the
- * CI job's own 15 minutes, so the report gets printed there too.
+ * tests: late in 2026-12 the whole check took 6.5 to over 10 minutes in CI,
+ * up from under 4 a week earlier, as the browser tests grew. Twenty minutes
+ * leaves room for a slow runner, and still ends before the CI job's own 25
+ * (.github/workflows/check.yml), so the report gets printed there too.
  * KUSHI_CHECK_LIMIT_MINUTES overrides it on a very slow machine.
  */
-const LIMIT_MINUTES = 10;
+const LIMIT_MINUTES = 20;
 
 const MAX_LIMIT_MINUTES = 24 * 60;
 

@@ -1,0 +1,33 @@
+{
+  "words": {
+    "from": {
+      "one": "{count} word",
+      "other": "{count} words"
+    },
+    "text": {
+      "other": "{count} 字"
+    }
+  },
+  "wordsSelected": {
+    "from": {
+      "one": "{count} word selected",
+      "other": "{count} words selected"
+    },
+    "text": {
+      "other": "選取 {count} 字"
+    }
+  },
+  "characters": {
+    "from": {
+      "one": "{count} character",
+      "other": "{count} characters"
+    },
+    "text": {
+      "other": "{count} 字元"
+    }
+  },
+  "both": {
+    "from": "{words} · {characters}",
+    "text": "{words} · {characters}"
+  }
+}

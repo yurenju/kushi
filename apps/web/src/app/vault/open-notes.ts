@@ -3,7 +3,7 @@ import type { SavedNote } from "@kushi/core/core/saving/index.ts";
 import type { NodeId } from "@kushi/core/core/panes/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { NoteFile, NotePath } from "@kushi/core/core/vault/index.ts";
-import type { MovePlan, Replacement } from "@kushi/core/editor/core/index.ts";
+import type { MovePlan, Replacement, TextCount } from "@kushi/core/editor/core/index.ts";
 import type { PaneOfNote, ShownNote } from "./note-editing.ts";
 
 /** A note or a canvas (白板) open on screen, as moving and deleting its file need it. */
@@ -25,6 +25,9 @@ export type OpenFile = {
   readonly deleted: () => void;
 };
 
+/** How long a note is, or of it what is `selected`. */
+export type Counted = TextCount & { readonly selected: boolean };
+
 /** A note as one pane (窗格) shows it: what is its own there, not of the text. */
 export type NoteInPane = {
   readonly pane: NodeId;
@@ -32,6 +35,8 @@ export type NoteInPane = {
   readonly inUse: () => boolean;
   /** Opens the choice of what becomes of its caret's line as a task; undefined while it is no checkbox. */
   readonly chooseTask: () => (() => void) | undefined;
+  /** How long what is selected there is, or with nothing selected the whole note. */
+  readonly counted: () => Counted;
   /** Focuses the editor there, the caret at the note's start. */
   readonly focusAtStart: () => void;
 };

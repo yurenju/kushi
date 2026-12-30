@@ -35,7 +35,10 @@ import { typingAreaAt } from "../shell/typing-area.ts";
 import type { Recorder } from "@kushi/core/sync/diagnostics/index.ts";
 import {
   caret,
+  countNote,
+  countSelected,
   createNoteContent,
+  isCollapsed,
   mergeByProperties,
   type NoteFolds,
   type Selection,
@@ -178,6 +181,12 @@ export type BlankNote = {
  * chosen 存回原處; or `dropped`, chosen 關閉, so nothing is written again.
  */
 type Whereabouts = "notMade" | "there" | "gone" | "puttingBack" | "dropped";
+
+/** Whether the page's selection is in `editor`: once it is elsewhere, the editor still knows its own, which nobody sees. */
+const showsSelection = (editor: HTMLElement): boolean => {
+  const selection = document.getSelection();
+  return selection?.isCollapsed === false && editor.contains(selection.anchorNode);
+};
 
 /** What is in sight of a note in a pane. */
 type InSight = {
@@ -817,6 +826,11 @@ export const openForPanes = (
     pane: pane.id,
     inUse: pane.inUse,
     chooseTask: () => (view.canChooseTask() ? view.chooseTask : undefined),
+    counted: () => {
+      const { note, selection } = view.state();
+      const selected = !isCollapsed(selection) && showsSelection(view.element);
+      return { ...(selected ? countSelected(note, selection) : countNote(note)), selected };
+    },
     focusAtStart: () => {
       view.focus();
       view.select(caret(0, 0));

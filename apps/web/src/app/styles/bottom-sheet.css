@@ -100,6 +100,11 @@
     display: none;
   }
 
+  & .menu-about {
+    padding: 0 var(--page-margin) var(--space-2);
+    font: var(--ui-body);
+  }
+
   /* From where the names start, not from edge to edge. */
   & .menu-separator {
     margin-inline: var(--page-margin);

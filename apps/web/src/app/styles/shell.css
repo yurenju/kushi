@@ -38,7 +38,8 @@
 }
 
 .top-bar,
-.sidebar-toggle {
+.sidebar-toggle,
+.word-count {
   transition: opacity var(--duration-bar-in);
 
   /* Faded out it cannot be clicked. Not inert: the mouse over it must still
@@ -54,6 +55,28 @@
     &[data-immersed="true"] {
       transition: none;
     }
+  }
+}
+
+/* 字數, faint, in the bottom right corner of the pane in use: over the text
+   where that comes so far, and never in the way of a click. */
+.word-count {
+  grid-area: main;
+  align-self: end;
+  justify-self: end;
+  position: sticky;
+  inset-block-end: calc(var(--space-2) + var(--safe-bottom));
+  margin: 0 var(--space-2) 0 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  font: var(--ui-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-meta);
+  pointer-events: none;
+
+  @media print {
+    display: none;
   }
 }
 
@@ -452,6 +475,14 @@ p.breadcrumb,
   margin: var(--space-1) 0;
   border: none;
   border-top: 1px solid var(--line);
+}
+
+/* What a menu says of what it acts on, above its items: how long the note is. */
+.menu-about {
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
 }
 
 /* Why the items above are off, under them, quieter. */

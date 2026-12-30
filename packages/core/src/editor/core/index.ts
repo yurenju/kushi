@@ -218,3 +218,4 @@ export {
   type PublishedAt,
   unpublishingOf,
 } from "./publication.ts";
+export { countNote, countSelected, countText, type TextCount } from "./word-count.ts";

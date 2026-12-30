@@ -23,6 +23,7 @@ import { NoteMenu } from "../shell/note-menu.tsx";
 import { useTopBarLetsGo } from "../shell/page-focus.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { DayViews } from "../vault/day-views.tsx";
+import { WordCount } from "../vault/word-count.tsx";
 import { PaneContent } from "./pane-content.tsx";
 import { PageMenuSlotProvider } from "./page-menu-slot.ts";
 import { usePaneNames } from "./pane-name.ts";
@@ -209,6 +210,9 @@ export const PaneView = (props: {
               </OfferCommandsContext>
             </CommandActionsContext>
           </main>
+          {!phone && used && (item.kind === "day" || (file !== undefined && isNote(file))) && (
+            <WordCount immersed={props.immersed} />
+          )}
         </div>
       </PaneScrollProvider>
     </PaneProvider>

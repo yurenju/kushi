@@ -59,6 +59,8 @@ type MenuButtonLook = {
   readonly sheetLabel: string;
   /** What the items act on, the note's name, say: the line at the top of the Bottom Sheet. */
   readonly sheetTitle?: string | undefined;
+  /** What the menu says above everything else in it, in either layout; a separator is under it. */
+  readonly about?: ReactNode;
   /** What the Bottom Sheet has above the items: how things stand, and what can be done with it. */
   readonly sheetTop?:
     | {
@@ -81,11 +83,17 @@ export const ItemsMenuButton = (
   props: MenuButtonLook & { readonly groups: readonly (readonly ActionItem[])[] },
 ) => {
   const triggerId = useId();
-  const { close, buttonProps, menuProps } = useMenuButton();
+  const { open, close, buttonProps, menuProps } = useMenuButton();
   const { inSheet, sheetOpen, button, sheetButtonProps, sheetProps } = useSheetButton(
     props.buttonRef,
   );
   const top = inSheet ? props.sheetTop : undefined;
+  const about = props.about !== undefined && (
+    <>
+      <p className="menu-about">{props.about}</p>
+      <hr className="menu-separator" aria-hidden="true" />
+    </>
+  );
   const items = (onChoose: (item: ActionItem) => void) => (
     <MenuList
       groups={[top?.items ?? [], ...props.groups]}
@@ -112,6 +120,7 @@ export const ItemsMenuButton = (
           <BottomSheet {...sheetProps} label={props.sheetLabel} title={props.sheetTitle}>
             {(closeSheet) => (
               <>
+                {about}
                 {top !== undefined && (
                   <p className="sheet-top">
                     <strong>{top.title}</strong>
@@ -133,6 +142,8 @@ export const ItemsMenuButton = (
           {...menuProps}
           className={props.menuClassName === undefined ? "menu" : `menu ${props.menuClassName}`}
         >
+          {/* Found out only once it is open. */}
+          {open && about}
           {items((item) => {
             // First: closing gives the focus back to the button, and what the action opens may take it, as 向右分割 does.
             close();

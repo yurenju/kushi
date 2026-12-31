@@ -94,6 +94,16 @@ export const commands = {
   settings: {},
   toggleTheme: {},
   version: {},
+  // Of the file the pane in use has open: its row in the sidebar's file tree (目錄樹).
+  showInFileTree: {
+    shortcut: {
+      scope: "global",
+      keys: {
+        apple: [{ command: true, shift: true, key: "j" }],
+        other: [{ command: true, shift: true, key: "j" }],
+      },
+    },
+  },
   // The note open's, in the top bar's ⋯ (這篇筆記的選單).
   renameNote: {},
   moveNote: {},

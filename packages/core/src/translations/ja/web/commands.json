@@ -67,6 +67,10 @@
     "from": "Version",
     "text": "バージョン"
   },
+  "showInFileTree": {
+    "from": "Show in file tree",
+    "text": "ファイルツリーに表示"
+  },
   "renameNote": {
     "from": "Rename",
     "text": "名前を変更"

@@ -125,6 +125,13 @@ export type UnsentConflictCopies = Readonly<Record<string, string>>;
  */
 export type ModificationTimes = Readonly<Record<string, number>>;
 
+/**
+ * What the notes that have a title (筆記標題) say for it, by path, as the
+ * server has them; one left out has none. Undefined when the server does not
+ * tell of titles.
+ */
+export type TitlesThere = Readonly<Record<string, string>> | undefined;
+
 /** A file or folder that moved from one path to another. */
 export type MovedPath = { readonly from: string; readonly to: string };
 
@@ -168,6 +175,8 @@ export type MirrorReport = {
   readonly unsentConflictCopies: UnsentConflictCopies;
   /** When each file of `base` was last modified, as the server has it. */
   readonly modifiedAt: ModificationTimes;
+  /** The titles of the notes of `base`, as the server has them. */
+  readonly titles: TitlesThere;
   /** Each file of `base` as the server has it. */
   readonly known: KnownFiles;
 };
@@ -1057,6 +1066,8 @@ export const syncMirror = async (
 
   // From the list as it is after the sync, so what it uploaded has its time too.
   const modifiedAt = new Map<string, number>();
+  const titles = new Map<string, string>();
+  let tellsTitles = false;
   const known = new Map<string, ServerFile>();
   for (const entry of folders.value.listed) {
     if (entry.kind !== "file") continue;
@@ -1065,6 +1076,8 @@ export const syncMirror = async (
     if (nextFiles.get(raw) !== entry.hash) continue;
     known.set(raw, { path: entry.path, version: entry.version, hash: entry.hash });
     if (entry.modifiedAt !== undefined) modifiedAt.set(raw, entry.modifiedAt);
+    if (entry.title !== undefined) tellsTitles = true;
+    if (typeof entry.title === "string") titles.set(raw, entry.title);
   }
 
   /** How a file reported as not synced, no longer left so, was resolved; undefined while it is not. */
@@ -1109,6 +1122,9 @@ export const syncMirror = async (
       ),
     ),
     modifiedAt: Object.fromEntries([...modifiedAt].toSorted(([a], [b]) => byPath(a, b))),
+    titles: tellsTitles
+      ? Object.fromEntries([...titles].toSorted(([a], [b]) => byPath(a, b)))
+      : undefined,
     known,
   });
 };

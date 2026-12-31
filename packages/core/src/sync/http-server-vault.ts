@@ -48,6 +48,7 @@ import {
   type ReportEvent,
   type ResolvedHow,
   type WithModifiedAt,
+  type WithTitle,
   type Moved,
   NoThumbnail,
   NotInTrash,
@@ -304,6 +305,12 @@ const modifiedIn = (record: Record<string, unknown>): WithModifiedAt => {
   return typeof modifiedAt === "number" ? { modifiedAt } : {};
 };
 
+/** The title in `record`, when it tells of one: a server from before it does not. */
+const titleAt = (record: Record<string, unknown>): WithTitle => {
+  const title = record["title"];
+  return typeof title === "string" || title === null ? { title } : {};
+};
+
 const parseEntry = (value: unknown): ListEntry | undefined => {
   if (!isRecord(value)) return undefined;
   const path = pathAt(value, "path");
@@ -312,7 +319,7 @@ const parseEntry = (value: unknown): ListEntry | undefined => {
   const version = stringAt(value, "version");
   const hash = stringAt(value, "hash");
   if (value["kind"] !== "file" || version === undefined || hash === undefined) return undefined;
-  return { kind: "file", path, version, hash, ...modifiedIn(value) };
+  return { kind: "file", path, version, hash, ...modifiedIn(value), ...titleAt(value) };
 };
 
 /** An entry of the file list as JSON gives it back; undefined when it is not one. */
@@ -330,7 +337,7 @@ const parseWritten = (value: unknown): Written | undefined => {
   const hash = stringAt(value, "hash");
   return version === undefined || hash === undefined
     ? undefined
-    : { version, hash, ...modifiedIn(value) };
+    : { version, hash, ...modifiedIn(value), ...titleAt(value) };
 };
 
 const parseDescriptionsMoved = (value: unknown): DescriptionsMoved | undefined => {

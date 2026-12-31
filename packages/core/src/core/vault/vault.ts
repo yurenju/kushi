@@ -14,6 +14,13 @@ export type VaultFile = {
    */
   readonly modifiedAt?: number;
   /**
+   * What a note says for its title (筆記標題), its property `title`: null
+   * when it says nothing. Absent when the vault does not know without
+   * reading the note (a folder on this device, a Kushi server from before it
+   * told, a note changed here and not synced yet).
+   */
+  readonly title?: string | null;
+  /**
    * The version `readNote` and `readVersion` would give now, so what was
    * read before can be told from what is there. Absent when it could not be
    * found out (a file another program has locked).

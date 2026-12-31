@@ -34,6 +34,17 @@ export type VaultListing = ListedVault & {
   readonly writtenSince: () => ModifiedTimes;
   /** When every file was last modified as known now, those not known left out: for a list to keep its order by while it is open. */
   readonly modifiedNow: () => ModifiedTimes;
+  /**
+   * What notes said for their titles (筆記標題) when they were listed, by
+   * their paths: null for nothing, those the vault cannot tell left out.
+   * Worked out once per listing.
+   */
+  readonly titles: () => ReadonlyMap<NotePath, string | null>;
+  /**
+   * How many listings were started, and which of them is the one shown:
+   * what became known since that one began may not be in it.
+   */
+  readonly listings: () => { readonly started: number; readonly shown: number };
   /** Which of the files are main notes (主筆記), by their folder: worked out once per listing. */
   readonly mainNotes: () => MainNotes;
   /**
@@ -63,6 +74,7 @@ export type VaultListing = ListedVault & {
 };
 
 const NO_MAIN_NOTES = mainNotesIn([]);
+const NO_TITLES: ReadonlyMap<NotePath, string | null> = new Map();
 
 export const createVaultListing = (vault: Vault): VaultListing => {
   let listed:
@@ -72,6 +84,7 @@ export const createVaultListing = (vault: Vault): VaultListing => {
         readonly noteListFiles: readonly VaultFile[];
         readonly folders: readonly NotePath[];
         readonly mainNotes: MainNotes;
+        readonly titles: ReadonlyMap<NotePath, string | null>;
       }
     | undefined;
   let failed = false;
@@ -114,6 +127,9 @@ export const createVaultListing = (vault: Vault): VaultListing => {
       noteListFiles: withWrites(files),
       folders: foldersIn(tree),
       mainNotes: mainNotesIn(files.map(({ path }) => path)),
+      titles: new Map(
+        files.flatMap(({ path, title }) => (title === undefined ? [] : [[path, title] as const])),
+      ),
     };
     for (const listener of [...listeners, ...noteListListeners]) listener();
   };
@@ -165,6 +181,8 @@ export const createVaultListing = (vault: Vault): VaultListing => {
     noteListFiles: () => listed?.noteListFiles,
     folders: () => listed?.folders,
     mainNotes: () => listed?.mainNotes ?? NO_MAIN_NOTES,
+    titles: () => listed?.titles ?? NO_TITLES,
+    listings: () => ({ started, shown }),
     writtenSince: () => new Map([...writes].map(([path, { at }]) => [path, at])),
     modifiedNow: () =>
       new Map(

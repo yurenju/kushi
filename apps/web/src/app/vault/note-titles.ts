@@ -47,10 +47,14 @@ export type NoteTitles = {
   readonly noteRead: (path: NotePath, text: string) => void;
   /**
    * The note at `path` is being given the title `title` where it is listed:
-   * that is what it is called at once. Returns a function that puts it back,
-   * for when it could not be.
+   * that is what it is called at once, until one of these is called: `done`
+   * once the note is written and was read again, `putBack` when it could not
+   * be, which has it called as before.
    */
-  readonly titling: (path: NotePath, title: string) => () => void;
+  readonly titling: (
+    path: NotePath,
+    title: string,
+  ) => { readonly done: () => void; readonly putBack: () => void };
   /** Kushi moved these, files or folders with all in them. */
   readonly moved: (moves: Iterable<readonly [from: NotePath, to: NotePath]>) => void;
 };
@@ -58,12 +62,18 @@ export type NoteTitles = {
 /** What of the settings says which notes are daily notes. */
 type DaysBy = Pick<SettingsShown, "dailyNotesFolder" | "subfolders" | "off">;
 
-const sameTitles = (a: ReadonlyMap<NotePath, string>, b: ReadonlyMap<NotePath, string>): boolean =>
+/** What a note said for its title, read or typed here, and the last listing started before that. */
+type Known = { readonly title: string | undefined; readonly during: number };
+
+const sameTitles = <T>(a: ReadonlyMap<NotePath, T>, b: ReadonlyMap<NotePath, T>): boolean =>
   a.size === b.size && [...a].every(([path, title]) => b.get(path) === title);
 
 export const createNoteTitles = (options: {
   readonly store: Pick<TaskStore, "getSnapshot" | "subscribe">;
-  readonly listing: Pick<VaultListing, "files" | "mainNotes" | "provisional" | "subscribe">;
+  readonly listing: Pick<
+    VaultListing,
+    "files" | "listings" | "mainNotes" | "provisional" | "subscribe" | "titles" | "writtenSince"
+  >;
   readonly openNotes: Pick<OpenNotes, "openPaths" | "subscribe" | "unwrittenText"> & {
     readonly get: (path: NotePath) => Pick<OpenNote, "title"> | undefined;
   };
@@ -72,13 +82,42 @@ export const createNoteTitles = (options: {
   };
 }): NoteTitles => {
   const { store, listing, openNotes, settings } = options;
-  /** What each note says for its title, as last read or typed here; none for one that says nothing. */
-  let known: ReadonlyMap<NotePath, string> = new Map();
+  /**
+   * What notes say for their titles, as last read or typed here, until the
+   * vault is listed again and tells of them: that is later, and knows what
+   * other devices wrote.
+   */
+  let known: ReadonlyMap<NotePath, Known> = new Map();
+  /** What the vault told of them when it was last listed; the same until one of them changes. */
+  let told: ReadonlyMap<NotePath, string | null> = listing.titles();
+  /** What the note at `path` says for its title, by `here` and else `there`; undefined for nothing, or not known. */
+  const saidIn = (here: typeof known, there: typeof told, path: NotePath): string | undefined => {
+    const learned = here.get(path);
+    return learned === undefined ? (there.get(path) ?? undefined) : learned.title;
+  };
+  /** Another each time what a note says for its title changes: not when it is only learned again. */
+  let said = {};
+  /** Takes these for `known` and `told`, looking at `paths` for whether a title changed. */
+  const learn = (
+    next: { readonly known?: typeof known; readonly told?: typeof told },
+    paths: Iterable<NotePath>,
+  ) => {
+    const { known: here = known, told: there = told } = next;
+    for (const path of paths) {
+      if (saidIn(here, there, path) === saidIn(known, told, path)) continue;
+      said = {};
+      break;
+    }
+    known = here;
+    told = there;
+  };
+  /** Those being given a title where they are listed: not written yet, no listing knows it. */
+  const titling = new Set<NotePath>();
 
   type Made = {
     readonly tasks: TasksFile;
     readonly listed: VaultFiles | undefined;
-    readonly known: ReadonlyMap<NotePath, string>;
+    readonly said: object;
     readonly settings: DaysBy;
     readonly mainNotes: ReadonlyMap<NotePath, string>;
     readonly titles: TitlesNow;
@@ -109,9 +148,11 @@ export const createNoteTitles = (options: {
 
   const titlesOf = (made: Omit<Made, "titles">): TitlesNow => {
     const { mainNotes } = made;
+    const here = known;
+    const there = told;
     const own = (path: NotePath) => {
       if (mainNotes.has(path)) return undefined;
-      const title = made.known.get(path);
+      const title = saidIn(here, there, path);
       return title === undefined || isDaily(path, made.settings) ? undefined : title;
     };
     return {
@@ -129,7 +170,7 @@ export const createNoteTitles = (options: {
       last !== undefined &&
       last.listed === listed &&
       last.tasks === tasks &&
-      last.known === known
+      last.said === said
     ) {
       if (last.settings === shown) return last;
     }
@@ -139,10 +180,10 @@ export const createNoteTitles = (options: {
         : mainNoteTitlesIn(linkedTasksIn(tasks), listing.mainNotes());
     const mainNotes =
       last !== undefined && sameTitles(found, last.mainNotes) ? last.mainNotes : found;
-    const next = { tasks, listed, known, settings: shown, mainNotes };
+    const next = { tasks, listed, said, settings: shown, mainNotes };
     const isSame = (before: Made) =>
       before.mainNotes === mainNotes &&
-      before.known === known &&
+      before.said === said &&
       before.settings.dailyNotesFolder === shown.dailyNotesFolder &&
       before.settings.subfolders === shown.subfolders &&
       (before.settings.off === undefined) === (shown.off === undefined);
@@ -156,34 +197,48 @@ export const createNoteTitles = (options: {
   const listeners = new Set<() => void>();
   const filesListeners = new Set<() => void>();
   /** What the two were last told of. */
-  let told: Pick<Made, "listed" | "titles" | "mainNotes"> | undefined;
+  let heard: Pick<Made, "listed" | "titles" | "mainNotes"> | undefined;
   const tell = () => {
     if (listeners.size + filesListeners.size === 0) return;
-    const before = told;
-    told = made();
-    if (before?.listed === told.listed && before?.titles === told.titles) return;
+    const before = heard;
+    heard = made();
+    if (before?.listed === heard.listed && before?.titles === heard.titles) return;
     for (const listener of listeners) listener();
-    if (before?.listed === told.listed && before?.mainNotes === told.mainNotes) return;
+    if (before?.listed === heard.listed && before?.mainNotes === heard.mainNotes) return;
     for (const listener of filesListeners) listener();
   };
 
   const know = (path: NotePath, title: string | undefined) => {
-    if (known.get(path) === title) return;
-    const next = new Map(known);
-    if (title === undefined) next.delete(path);
-    else next.set(path, title);
-    known = next;
+    const { started } = listing.listings();
+    const before = known.get(path);
+    // It says so as of now, whatever a listing begun before this finds.
+    if (before?.title === title && before?.during === started) return;
+    learn({ known: new Map(known).set(path, { title, during: started }) }, [path]);
   };
 
   const onListed = () => {
     const listed = listing.files();
-    // Gone, one made in its place is another note.
+    const titles = listing.titles();
+    let left = known;
     if (listed !== undefined && !listing.provisional()) {
       const there = new Set(listed.targets.map(({ path }) => path));
-      const isLeft = (path: NotePath) => there.has(path) || openNotes.get(path) !== undefined;
-      const left = [...known].filter(([path]) => isLeft(path));
-      if (left.length < known.size) known = new Map(left);
+      const { shown } = listing.listings();
+      const written = listing.writtenSince();
+      const isLeft = ([path, { during }]: readonly [NotePath, Known]) =>
+        openNotes.get(path) !== undefined ||
+        // Gone, one made in its place is another note.
+        (there.has(path) &&
+          (titles.get(path) === undefined ||
+            during >= shown ||
+            titling.has(path) ||
+            written.has(path) ||
+            openNotes.unwrittenText(path) !== undefined));
+      left = new Map([...known].filter(isLeft));
     }
+    const changed = sameTitles(titles, told)
+      ? known.keys()
+      : [...told.keys(), ...titles.keys(), ...known.keys()];
+    learn({ known: left, told: titles }, changed);
     tell();
   };
   const onTyped = () => {
@@ -197,7 +252,7 @@ export const createNoteTitles = (options: {
   openNotes.subscribe(onTyped);
 
   const addTo = (set: Set<() => void>) => (listener: () => void) => {
-    told ??= made();
+    heard ??= made();
     set.add(listener);
     return () => set.delete(listener);
   };
@@ -210,7 +265,7 @@ export const createNoteTitles = (options: {
       const { listed, titles, mainNotes } = made();
       if (files?.listed === listed && files?.titles === titles) return files.made;
       const notes = new Map(
-        [...known.keys()].flatMap((path) => {
+        [...new Set([...told.keys(), ...known.keys()])].flatMap((path) => {
           const title = titles.own(path);
           return title === undefined ? [] : [[path, title] as const];
         }),
@@ -230,17 +285,27 @@ export const createNoteTitles = (options: {
     titling: (path, title) => {
       const before = known.get(path);
       know(path, title);
+      titling.add(path);
       tell();
-      return () => {
-        if (known.get(path) !== title) return;
-        know(path, before);
-        tell();
+      return {
+        done: () => titling.delete(path),
+        putBack: () => {
+          titling.delete(path);
+          if (known.get(path)?.title !== title) return;
+          const next = new Map(known);
+          if (before === undefined) next.delete(path);
+          else next.set(path, before);
+          learn({ known: next }, [path]);
+          tell();
+        },
       };
     },
     moved: (moves) => {
       const all = [...moves];
       const to = (path: NotePath) => all.reduce((at, [from, is]) => movedAlong(at, from, is), path);
+      said = {};
       known = new Map([...known].map(([path, title]) => [to(path), title]));
+      told = new Map([...told].map(([path, title]) => [to(path), title]));
       tell();
     },
   };

@@ -46,7 +46,7 @@ export const changeNoteTitle = async (
   if (inEditor()) return ok(undefined);
   // What was typed there is to be written over what the file says now: written under it, both would be kept.
   if (openNotes.hasUnwritten(path)) return err(new VaultAccessFailed("changes not written yet"));
-  const putBack = titles.titling(path, title);
+  const { done, putBack } = titles.titling(path, title);
   const changed = await retryingChangedOutside(WRITE_TRIES, () =>
     gen(async function* () {
       const read = yield* await vault.readNote(path);
@@ -66,5 +66,6 @@ export const changeNoteTitle = async (
     if (written?.modifiedAt !== undefined) listing.written(path, written.modifiedAt, written);
     titles.noteRead(path, text);
   }
+  done();
   return ok(undefined);
 };

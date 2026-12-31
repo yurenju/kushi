@@ -808,6 +808,7 @@ describe("同步到電腦上的目錄", () => {
         reports: NO_REPORT_STATE,
         unsentConflictCopies: {},
         modifiedAt: {},
+        titles: undefined,
       }),
     );
     await signIn(server, device);

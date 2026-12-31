@@ -10,6 +10,7 @@ import {
   type MirrorBase,
   type ModificationTimes,
   type SkippedPath,
+  type TitlesThere,
   type UnsentConflictCopies,
 } from "./mirror.ts";
 import { NO_REPORT_STATE, parseReportState, type ReportState } from "./reports.ts";
@@ -34,6 +35,11 @@ export type LocalSyncState = {
   readonly unsentConflictCopies: UnsentConflictCopies;
   /** When each file of `base` was last modified, as the server has it; for listing offline. */
   readonly modifiedAt: ModificationTimes;
+  /**
+   * The titles of the notes of `base`, as the server has them. Undefined in a
+   * state kept before Kushi kept them: the next full sync brings them.
+   */
+  readonly titles: TitlesThere;
 };
 
 export const EMPTY_LOCAL_SYNC_STATE: LocalSyncState = {
@@ -43,6 +49,7 @@ export const EMPTY_LOCAL_SYNC_STATE: LocalSyncState = {
   reports: NO_REPORT_STATE,
   unsentConflictCopies: {},
   modifiedAt: {},
+  titles: undefined,
 };
 
 /** A binding or a sync state as the file holds it: indented JSON ending in a newline. */
@@ -97,6 +104,15 @@ const parseModificationTimes = (value: unknown): ModificationTimes =>
       )
     : {};
 
+const parseTitles = (value: unknown): TitlesThere =>
+  isRecord(value)
+    ? Object.fromEntries(
+        Object.entries(value).filter(
+          (entry): entry is [string, string] => typeof entry[1] === "string",
+        ),
+      )
+    : undefined;
+
 /** The sync state in `value`, parsed JSON; undefined when it is not one. */
 export const parseLocalSyncState = (value: unknown): LocalSyncState | undefined => {
   const base = isRecord(value) ? value["base"] : undefined;
@@ -117,5 +133,6 @@ export const parseLocalSyncState = (value: unknown): LocalSyncState | undefined 
     reports: parseReportState(value["reports"]),
     unsentConflictCopies: parseUnsentConflictCopies(value["unsentConflictCopies"]),
     modifiedAt: parseModificationTimes(value["modifiedAt"]),
+    titles: parseTitles(value["titles"]),
   };
 };

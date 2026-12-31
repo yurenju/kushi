@@ -2145,6 +2145,94 @@ export const describeProtocolContract = (open: OpenServerVault, hooks: ProtocolH
     });
   });
 
+  describe("the titles of notes (筆記標題)", () => {
+    const TITLED = "---\ntitle: 一年的陽台\n---\n內文";
+
+    /** The title of every file listed, by path: undefined where nothing is told. */
+    const titles = async (server: ServerVault): Promise<Record<string, unknown>> =>
+      Object.fromEntries(
+        unwrap(await server.list()).entries.flatMap((entry) =>
+          entry.kind === "file" ? [[entry.path, entry.title]] : [],
+        ),
+      );
+    /** What each change after `cursor` told of a title: undefined for nothing. */
+    const told = async (server: ServerVault, cursor: Cursor) =>
+      unwrap(await server.changesSince(cursor)).changes.flatMap((change) =>
+        change.type === "write"
+          ? [change.title]
+          : change.type === "create" && change.entry.kind === "file"
+            ? [change.entry.title]
+            : [],
+      );
+
+    test("the file list tells each note's, null for one that has none, and nothing of other files", async () => {
+      const server = await open({
+        files: {
+          "a.md": TITLED,
+          "b.md": "內文",
+          "c.md": "---\ntitle:\n  - 甲\n  - 乙\n---\n",
+          "圖.png": new Uint8Array([0xff]),
+          "板.canvas": "{}",
+        },
+      });
+      expect(await titles(server)).toEqual({
+        "a.md": "一年的陽台",
+        "b.md": null,
+        "c.md": null,
+        "圖.png": undefined,
+        "板.canvas": undefined,
+      });
+    });
+
+    test("a note's changes tell it as it is created, changed and taken out, and so does each answer", async () => {
+      const server = await open({ files: {} });
+      const { cursor } = unwrap(await server.list());
+      const path = notePath("a.md");
+      const created = unwrap(await server.create(path, bytes(TITLED)));
+      const changed = unwrap(
+        await server.write(path, bytes("---\ntitle: 兩年\n---\n"), created.version),
+      );
+      const without = unwrap(await server.write(path, bytes("內文"), changed.version));
+      unwrap(await server.create(notePath("圖.png"), new Uint8Array([0xff])));
+
+      expect([created.title, changed.title, without.title]).toEqual(["一年的陽台", "兩年", null]);
+      expect(await told(server, cursor)).toEqual(["一年的陽台", "兩年", null, undefined]);
+      expect(await titles(server)).toEqual({ "a.md": null, "圖.png": undefined });
+    });
+
+    test("a note moved keeps it, on its own or with its folder; one that is no note any more has none", async () => {
+      const server = await open({ files: { "草稿/a.md": TITLED, "b.md": TITLED } });
+      const { entries, cursor } = unwrap(await server.list());
+      unwrap(await server.move(notePath("草稿"), notePath("文章"), { links: "rewrite" }));
+      unwrap(await server.move(notePath("文章/a.md"), notePath("文章/春.md"), { links: "keep" }));
+      unwrap(await server.move(notePath("b.md"), notePath("b.txt"), { links: "keep" }));
+
+      const now = { "文章/春.md": "一年的陽台", "b.txt": undefined };
+      expect(await titles(server)).toEqual(now);
+      const followed = applyChanges(entries, unwrap(await server.changesSince(cursor)).changes);
+      expect(
+        Object.fromEntries(
+          followed.flatMap((entry) => (entry.kind === "file" ? [[entry.path, entry.title]] : [])),
+        ),
+      ).toEqual(now);
+    });
+
+    test("a note brought back, from the trash or to an older version, has the one it had", async () => {
+      const server = await open({ files: { "a.md": TITLED } });
+      const path = notePath("a.md");
+      unwrap(await server.write(path, bytes("內文"), await versionAt(server, "a.md")));
+      const oldest = unwrap(await server.history(path)).at(-1);
+      const restored = unwrap(
+        await server.restoreVersion(path, oldest?.id ?? "", await versionAt(server, "a.md")),
+      );
+      expect(restored.title).toBe("一年的陽台");
+      unwrap(await server.deleteFile(path, restored.version));
+      const [trashed] = unwrap(await server.trash());
+      expect(unwrap(await server.restoreTrashed(trashed?.id ?? "")).title).toBe("一年的陽台");
+      expect(await titles(server)).toEqual({ "a.md": "一年的陽台" });
+    });
+  });
+
   describe("modification times (修改時間)", () => {
     const MINUTE = 60 * 1000;
 

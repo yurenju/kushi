@@ -281,10 +281,15 @@ export const stateWith = (
   const modifiedAt = new Map(Object.entries(state.modifiedAt));
   if (written?.modifiedAt === undefined) modifiedAt.delete(raw);
   else modifiedAt.set(raw, written.modifiedAt);
+  const titles = new Map(Object.entries(state.titles ?? {}));
+  if (typeof written?.title === "string") titles.set(raw, written.title);
+  else titles.delete(raw);
   return {
     ...state,
     base: { ...state.base, files: sorted(files) },
     modifiedAt: sorted(modifiedAt),
+    // Not told of the others, there is no telling who has none.
+    titles: state.titles && sorted(titles),
   };
 };
 

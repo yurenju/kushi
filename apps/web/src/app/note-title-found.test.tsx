@@ -173,3 +173,27 @@ test("加入筆記 finds a note by its title", async () => {
   await expect.poll(() => textsOf(".canvas-find-name")).toEqual(["一年的陽台"]);
   expect(textsOf(".canvas-find-folder")).toEqual(["專案/十月號投稿/content"]);
 });
+
+test("a vault in a folder of this device is not read through for titles", async () => {
+  const many = Object.fromEntries(
+    Array.from({ length: 300 }, (_, n) => [`筆記 ${n}.md`, `---\ntitle: 標題 ${n}\n---\n`]),
+  );
+  const vault = createMemoryVault({ name: "筆記庫", files: many });
+  const read = new Set<string>();
+  await openAppOn(
+    {
+      ...vault,
+      readNote: (path) => {
+        read.add(path);
+        return vault.readNote(path);
+      },
+    },
+    "/n/筆記 0.md",
+  );
+  // The note open and those the list shows are; the rest are called by their file names.
+  await expect.poll(() => textsOf(".note-list-name").join()).toContain("標題");
+  await openSwitcher();
+  await userEvent.keyboard("筆記 299");
+  await expect.poll(() => switched().length).toBeGreaterThan(0);
+  expect(read.size).toBeLessThan(100);
+});

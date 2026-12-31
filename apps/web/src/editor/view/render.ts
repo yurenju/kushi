@@ -159,7 +159,8 @@ export const SOURCE_ATTRIBUTE = "data-show-source";
 
 /**
  * Set on the line element the selection's focus is on. A checkbox offers to
- * become a task there while the editor has focus (see editor.css).
+ * become a task there, and a heading shows its level and chevron, while the
+ * editor has focus (see editor.css).
  */
 export const CARET_LINE_ATTRIBUTE = "data-caret-line";
 
@@ -1099,7 +1100,7 @@ const markLines = (root: HTMLElement, attribute: string, marked: ReadonlySet<Ele
  * raw `#`s or `- [ ]`, so the selected marks are drawn selected; every other
  * task shows its box. All of them hang outside the text, so nothing moves.
  * The line the selection's focus is on is marked, so a checkbox there offers
- * to become a task. Line `except` shows no source: the caret is on it because
+ * to become a task and a heading shows its level. Line `except` shows no source: the caret is on it because
  * what is under it was folded.
  */
 export const showLineMarks = (

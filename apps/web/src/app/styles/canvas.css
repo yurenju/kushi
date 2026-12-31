@@ -228,6 +228,9 @@
   }
 
   & .kushi-editor {
+    --level-gap: var(--level-gap-tight);
+    --level-chevron: var(--level-chevron-tight);
+
     max-inline-size: none;
     margin: 0;
     padding: 0;

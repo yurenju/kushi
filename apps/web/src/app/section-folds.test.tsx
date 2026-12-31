@@ -10,6 +10,7 @@ import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { inChromium, mouse } from "../editor/view/testing.ts";
 import { middleOf, openCanvas, vaultWith } from "./canvas-testing.ts";
 import { paneOnScreen } from "./canvas/canvas-on-screen.ts";
+import { panes, splitRight } from "./panes-testing.ts";
 import { openAppOn, storedTask, tasksFileText, vaultOf } from "./tasks/testing.ts";
 import {
   emulateTouchScreen,
@@ -36,6 +37,12 @@ const middle = (element: Element) => {
   return { x: (left + right) / 2, y: (top + bottom) / 2 };
 };
 
+/** Whether the level of a heading (H2) shows left of it. */
+const levelShown = (text: string) => {
+  const mark = line(text).querySelector(".kushi-heading-mark") ?? panic(`${text} has no mark`);
+  return getComputedStyle(mark, "::before").display !== "none";
+};
+
 const openNote = async (text = NOTE) => {
   const vault = createMemoryVault({ name: "筆記庫", files: { "甲.md": text } });
   const source = fakeVaultSource({ start: { _tag: "Ready", vault } });
@@ -43,6 +50,24 @@ const openNote = async (text = NOTE) => {
   await expect.poll(() => lines().length).toBeGreaterThan(0);
   return vault;
 };
+
+test("with a mouse, a heading's chevron and level fit in the margin of a narrow window and a narrow pane", async () => {
+  await page.viewport(600, 800);
+  await openNote();
+  /** From the edge of what the text is in to the chevron, which is 3.5px into its box. */
+  const room = () => {
+    const edge = editor()?.closest(".pane")?.getBoundingClientRect().left ?? 0;
+    return toggle("交通").getBoundingClientRect().left + 3.5 - edge;
+  };
+  await userEvent.click(line("交通"));
+  await expect.poll(() => levelShown("交通")).toBe(true);
+  expect(room()).toBeGreaterThanOrEqual(0);
+
+  await page.viewport(1100, 800);
+  await splitRight();
+  await expect.poll(() => panes()[0]?.clientWidth ?? 0).toBeLessThan(480);
+  expect(room()).toBeGreaterThanOrEqual(0);
+});
 
 describe.runIf(inChromium).each([
   ["a phone", () => showOnPhone()],
@@ -61,6 +86,9 @@ describe.runIf(inChromium).each([
     expect(arrow.right).toBeGreaterThan(text.right);
     expect(arrow.right).toBeLessThanOrEqual(window.innerWidth);
     expect([arrow.width, arrow.height]).toEqual([44, 44]);
+    // Its 14px, as far from the right as ever: only with a mouse is it beside the level.
+    expect(getComputedStyle(toggle("交通"), "::before").marginInlineStart).not.toBe("0px");
+    expect(levelShown("交通")).toBe(false);
     await touchTap(middle(toggle("交通")));
     await expect.poll(() => expanded("交通")).toBe("false");
     expect(document.activeElement).not.toBe(editor());
@@ -107,6 +135,11 @@ test("a task's description folds too", async () => {
   await openAppOn(vaultOf({ ".kushi/tasks.json": tasksFileText([task]) }));
   await userEvent.click(page.getByRole("button", { name: /^訂旅館，/ }));
   await expect.element(page.getByRole("textbox", { name: "說明" })).toBeVisible();
+  const frame = document.querySelector(".task-row[data-expanded]") ?? panic("no open row");
+  // The chevron, 3.5px into its box, is in the frame of the row.
+  expect(toggle("車站").getBoundingClientRect().left + 3.5).toBeGreaterThan(
+    frame.getBoundingClientRect().left,
+  );
   await userEvent.click(toggle("車站"));
   expect(expanded("車站")).toBe("false");
   expect(line("近的").closest("[hidden]")).not.toBeNull();

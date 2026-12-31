@@ -534,6 +534,10 @@
   }
 
   & > .kushi-editor {
+    /* A heading's level and chevron (editor.css) stay in the frame of the row. */
+    --level-gap: var(--space-1);
+    --level-chevron: var(--level-chevron-tight);
+
     max-inline-size: none;
     padding: 0;
     font: var(--ui-body);

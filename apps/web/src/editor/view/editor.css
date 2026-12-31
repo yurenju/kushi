@@ -118,6 +118,55 @@
 }
 
 /*
+ * The heading's level, H1 to H6, `level-gap` left of the text and centred on
+ * its first row: with a mouse only, and seen with the chevron it is beside
+ * (.kushi-fold-toggle), or alone where nothing folds. A press on it is one on
+ * the chevron, or puts the caret before the text. Its box is as wide for
+ * every level, so the chevron is in one place, and reaches the text, so the
+ * line stays pointed at on the way from one to the other.
+ */
+.kushi-heading-mark::before {
+  display: none;
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  align-content: center;
+  box-sizing: content-box;
+  inline-size: var(--level-width);
+  padding-inline-end: var(--level-gap);
+  color: var(--ink-muted);
+  font: var(--note-level);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+  text-align: end;
+  visibility: visible;
+}
+
+.kushi-line[data-level="1"] > .kushi-heading-mark::before {
+  content: "H1" / "";
+}
+
+.kushi-line[data-level="2"] > .kushi-heading-mark::before {
+  content: "H2" / "";
+}
+
+.kushi-line[data-level="3"] > .kushi-heading-mark::before {
+  content: "H3" / "";
+}
+
+.kushi-line[data-level="4"] > .kushi-heading-mark::before {
+  content: "H4" / "";
+}
+
+.kushi-line[data-level="5"] > .kushi-heading-mark::before {
+  content: "H5" / "";
+}
+
+.kushi-line[data-level="6"] > .kushi-heading-mark::before {
+  content: "H6" / "";
+}
+
+/*
  * The mark is a block of its own, so a selection running past it paints a
  * line-end highlight beyond its last space, over the heading text. Clip it
  * to the #s, so what is drawn selected is what is selected.
@@ -365,9 +414,10 @@
 /*
  * Headings and list items that fold (section-folds.ts): a 14px chevron, the
  * callouts', outside the text, so it moves nothing. With a mouse it is left
- * of the text, and of an item's bullet or box, and seen while the line is
- * pointed at, it has the focus or the line is folded; not beside the raw
- * `##`, which is there instead.
+ * of the text, and of a heading's level or an item's bullet or box, and seen
+ * while the line is pointed at, it has the focus or the line is folded, and a
+ * heading's while the caret is on it too; not beside the raw `##`, which is
+ * there instead.
  */
 .kushi-fold-toggle {
   position: absolute;
@@ -419,8 +469,45 @@
 }
 
 :where(:root:not([data-touch])) {
+  /* A heading's is left of its level, and as much to press as both. */
+  .kushi-line[data-kind="heading"] > .kushi-fold-toggle {
+    inset-inline-end: 100%;
+    inline-size: calc(var(--level-gap) + var(--level-width) + var(--level-chevron));
+
+    &::before {
+      margin-inline: 0 auto;
+    }
+
+    &:hover ~ .kushi-heading-mark::before {
+      color: var(--ink);
+    }
+  }
+
   .kushi-line:not(:hover, [data-section-folded]) > .kushi-fold-toggle:not(:focus-visible) {
     opacity: 0;
+  }
+
+  .kushi-editor-text:focus .kushi-line[data-kind="heading"][data-caret-line] > .kushi-fold-toggle {
+    opacity: 1;
+  }
+
+  /*
+   * Only where the chevron is, also while the editor takes no changes: not in
+   * a note drawn only to be read (read-only.ts), nor on paper.
+   */
+  @media not print {
+    .kushi-editor-text[contenteditable]
+      .kushi-line:not([data-show-source]):is(
+        :hover,
+        [data-section-folded],
+        :has(> .kushi-fold-toggle:focus-visible)
+      )
+      > .kushi-heading-mark::before,
+    .kushi-editor-text:focus
+      .kushi-line[data-caret-line]:not([data-show-source])
+      > .kushi-heading-mark::before {
+      display: block;
+    }
   }
 
   /* A bullet's raw mark is as narrow as the bullet; the others would be under it. */

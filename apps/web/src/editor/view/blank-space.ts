@@ -92,7 +92,15 @@ export const attachBlankSpace = (
     stopDrag = end;
   };
 
+  /** Whether a menu or a panel was open as what is pressed now went down: a finger's tap has closed it by its mousedown. */
+  let closesOne = false;
+  const onPointerDown = () => {
+    closesOne = document.querySelector('[popover="auto"]:popover-open') !== null;
+  };
+
   const onMouseDown = (event: MouseEvent) => {
+    // The press is for closing that, and who shows it says where the focus goes.
+    if (closesOne) return;
     // Ctrl+click is a right click on a Mac.
     if (event.button !== 0 || event.ctrlKey || event.defaultPrevented || !isBlank(event)) return;
     event.preventDefault();
@@ -101,9 +109,11 @@ export const attachBlankSpace = (
     if (handlers.onPress(point, event.shiftKey)) drag(point);
   };
 
+  page.addEventListener("pointerdown", onPointerDown);
   page.addEventListener("mousedown", onMouseDown);
   return () => {
     stopDrag?.();
+    page.removeEventListener("pointerdown", onPointerDown);
     page.removeEventListener("mousedown", onMouseDown);
   };
 };

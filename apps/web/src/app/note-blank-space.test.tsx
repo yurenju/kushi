@@ -102,6 +102,17 @@ describe("below the text", () => {
     expect(await typed()).toBe("第一行\n最後一行※");
   });
 
+  test("with a menu open, only closes it", async () => {
+    await open("第一行\n最後一行");
+    await userEvent.click(page.getByRole("button", { name: "這篇筆記的選單" }));
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    await clickBelow();
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    await expect.element(editorAt(0)).not.toHaveFocus();
+    await clickBelow();
+    await expect.element(editorAt(0)).toHaveFocus();
+  });
+
   test("a right click does not write there", async () => {
     await open("第一行\n最後一行");
     await mouse.downRight(below().x, below().y);

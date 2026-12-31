@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { wantsLessMotion } from "../../lib/motion.ts";
 import { inPhoneLayout, usePhoneLayout } from "../shell/phone-layout.ts";
 
 /** What scrolls the page in `pane` now; undefined for the window. */
@@ -154,7 +155,7 @@ export const useScrollKeys = (pane: RefObject<HTMLElement | null>, used: boolean
     const top = keyScrollsTo(event, scroller);
     if (top === undefined) return;
     event.preventDefault();
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const still = wantsLessMotion();
     scroller.scrollTo({ top, behavior: still ? "instant" : "smooth" });
   });
   useEffect(() => {

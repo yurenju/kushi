@@ -14,23 +14,23 @@ beforeEach(async () => {
   await showOnComputer();
   await showMotion();
 });
-afterEach(async () => {
-  unmountApps();
-  localStorage.clear();
-  await page.viewport(1280, 800);
-});
+afterEach(unmountApps);
 
 const LONG = Array.from({ length: 80 }, (_, index) => `第 ${index} 段${"的內容".repeat(30)}`);
 
 const vault = () =>
   createMemoryVault({
     name: "筆記庫",
-    files: { "甲.md": LONG.join("\n"), "乙.md": "乙的內容\n" },
+    files: { "甲.md": LONG.join("\n"), "乙.md": "乙的內容\n", "專案/丙.md": "" },
   });
 
 const openNote = async () => {
-  await renderApp("/n/甲.md", fakeVaultSource({ start: { _tag: "Ready", vault: vault() } }));
+  const app = await renderApp(
+    "/n/甲.md",
+    fakeVaultSource({ start: { _tag: "Ready", vault: vault() } }),
+  );
   await expect.poll(() => document.querySelector(".kushi-line")?.textContent).toContain("第 0 段");
+  return app;
 };
 
 const find = (selector: string) =>
@@ -112,6 +112,16 @@ test("pressed again on its way, it goes back from where it is", async () => {
   expect(left(line())).toBeCloseTo(was.line, 0);
   await finish();
   expect(left(sidebar())).toBe(0);
+});
+
+test("opened for a folder as it still goes, it is there at once, to be used", async () => {
+  const { router } = await openNote();
+  toggle().click();
+  expect(sidebar().inert).toBe(true);
+  router.history.push("/f/專案");
+  await expect.poll(() => sidebar().hidden).toBe(false);
+  expect(sidebar().inert).toBe(false);
+  expect(isMoving()).toBe(false);
 });
 
 test("someone writing goes on, the caret and what is in view where they were", async () => {

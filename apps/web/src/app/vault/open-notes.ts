@@ -28,6 +28,8 @@ export type NoteInPane = {
   readonly folding: () => Folding | undefined;
   /** How long what is selected there is, or with nothing selected the whole note. */
   readonly counted: () => Counted;
+  /** Focuses the editor there, the caret where it was. */
+  readonly focus: () => void;
   /** Focuses the editor there, the caret at the note's start. */
   readonly focusAtStart: () => void;
 };

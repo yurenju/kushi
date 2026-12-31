@@ -58,8 +58,12 @@ describe("link suggestions in the app", () => {
     await expect.poll(treeFiles).toHaveLength(3);
     editor().focus();
     await userEvent.keyboard("[[[[");
-    await expect.poll(suggested).toEqual(expect.arrayContaining(["寫作", "想法", "aaa.jpeg"]));
-    expect(suggested()).toHaveLength(3);
+    await expect.poll(suggested).toEqual(["想法"]);
+    // What nothing typed leaves out, the note itself and other files, is found once typed.
+    await userEvent.keyboard("寫");
+    await expect.poll(suggested).toEqual(["寫作"]);
+    await userEvent.keyboard("{Backspace}a");
+    await expect.poll(suggested).toEqual(["aaa.jpeg"]);
   });
 
   test("show a file added outside Kushi once Kushi lists the vault again on coming back", async () => {
@@ -93,5 +97,30 @@ describe("link suggestions in the app", () => {
     await userEvent.click(editor());
     await userEvent.keyboard("{ControlOrMeta>}{End}{/ControlOrMeta}[[[[衝突");
     await expect.poll(suggested).toEqual(["散步（Kushi 衝突 12-10 09.05）"]);
+  });
+
+  test("a note just written in Kushi comes first in the next one, typed or not", async () => {
+    const clock = createManualClock();
+    const vault = createMemoryVault(
+      {
+        name: "筆記庫",
+        files: { "寫作.md": "# 寫作\n", "想法一.md": "", "想法二.md": "", "想法三.md": "" },
+      },
+      () => clock.now().getTime() - 60_000,
+    );
+    const { router } = await renderApp("/n/想法三.md", ready(vault), { clock });
+    await expect.poll(() => editor()).toBeTruthy();
+    await userEvent.click(editor());
+    await userEvent.keyboard("改過");
+    clock.advance(1000);
+    await expect.poll(() => vault.textOf("想法三.md")).toBe("改過");
+    await router.navigate({ to: "/n/$", params: { _splat: "寫作.md" } });
+    await expect.poll(editorText).toBe("# 寫作\n");
+    await userEvent.click(editor());
+    await userEvent.keyboard("{ControlOrMeta>}{End}{/ControlOrMeta}[[[[");
+    await expect.poll(() => suggested()[0]).toBe("想法三");
+    expect(suggested()).not.toContain("寫作");
+    await userEvent.keyboard("想法");
+    await expect.poll(() => suggested()[0]).toBe("想法三");
   });
 });

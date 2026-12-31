@@ -11,6 +11,8 @@ import type { EditorView } from "./index.ts";
 import {
   charBox,
   fakeVault,
+  finishMotion,
+  holdMotion,
   inChromium,
   lineAt,
   mountForTest,
@@ -43,15 +45,6 @@ const press = async (view: EditorView, line: number) => {
   await view.settled();
 };
 
-/** Holds what moves `share` of its way there, in time. */
-const hold = (share: number) => {
-  for (const animation of document.getAnimations()) {
-    if (animation instanceof CSSAnimation) continue;
-    animation.pause();
-    animation.currentTime = share * 60_000;
-  }
-};
-
 /** How far from its place each line is, in px, and how much of it is seen; undefined for one that does not move. */
 const motionOf = (view: EditorView, line: number) => {
   const { translate, opacity } = getComputedStyle(lineAt(view, line));
@@ -76,13 +69,13 @@ describe("a heading", () => {
     await placeCaret(view, 0, 0);
     const { top } = lineAt(view, 1).getBoundingClientRect();
     await press(view, 1);
-    hold(0);
+    holdMotion(0);
     expect(foldedIn(view)).toEqual([1]);
     expect(moving(view)).toEqual([5, 6]);
     expect(motionOf(view, 5)).toEqual({ translate: "0px 12px", opacity: "0.25" });
     expect(lineAt(view, 1).getBoundingClientRect().top).toBe(top);
     expect(rotation(toggleOf(view, 1))).toBe("0deg");
-    hold(0.5);
+    holdMotion(0.5);
     expect(rotation(toggleOf(view, 1))).not.toMatch(/^(0|-90)deg$/);
   });
 
@@ -90,8 +83,9 @@ describe("a heading", () => {
     const view = mount();
     await placeCaret(view, 0, 0);
     await press(view, 1);
+    finishMotion();
     await press(view, 1);
-    hold(0);
+    holdMotion(0);
     expect(foldedIn(view)).toEqual([]);
     expect(moving(view)).toEqual([2, 3, 4, 5, 6]);
     expect(motionOf(view, 2)).toEqual({ translate: "0px -12px", opacity: "0" });
@@ -148,7 +142,7 @@ test("a callout moves its own lines and what is under it, not its title or its c
     view.element.querySelector<HTMLElement>(".kushi-callout-toggle") ?? panic("no chevron");
   chevron.click();
   await view.settled();
-  hold(0);
+  holdMotion(0);
   expect(moving(view)).toEqual([1, 2, 3]);
   expect(motionOf(view, 1)?.opacity).toBe("0");
   expect(getComputedStyle(chevron).translate).toBe("none");
@@ -164,14 +158,21 @@ describe("on its way", () => {
     const view = mount();
     await placeCaret(view, 6, 1);
     await press(view, 1);
-    hold(0.1);
+    holdMotion(0.1);
     expect(moving(view)).toEqual([5, 6]);
     return view;
   };
 
-  test("pressed again, it goes the other way at once", async () => {
+  test("pressed again, it goes back from where it is at once", async () => {
     const view = await halfway();
+    const was = { line: motionOf(view, 5), chevron: rotation(toggleOf(view, 1)) };
+    // As the mouse does, with a press before the click.
+    toggleOf(view, 1).dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     await press(view, 1);
+    holdMotion(0);
+    expect(motionOf(view, 5)).toEqual(was.line);
+    expect(rotation(toggleOf(view, 1))).toBe(was.chevron);
+    expect(motionOf(view, 2)).toEqual({ translate: "0px -12px", opacity: "0" });
     expect(foldedIn(view)).toEqual([]);
     expect(moving(view)).toEqual([2, 3, 4, 5, 6]);
     expect(document.getAnimations().filter((one) => !(one instanceof CSSAnimation))).toHaveLength(
@@ -182,9 +183,7 @@ describe("on its way", () => {
   test("the caret is drawn where its text ends up", async () => {
     const view = await halfway();
     view.element.dispatchEvent(new Event("scroll"));
-    for (const animation of document.getAnimations()) {
-      if (!(animation instanceof CSSAnimation)) animation.finish();
-    }
+    finishMotion();
     expect(caretOffBy(view, 6, 1)).toBeLessThan(1);
   });
 

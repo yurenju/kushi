@@ -65,25 +65,34 @@ export const createFoldMotion = (root: HTMLElement): FoldMotion => {
   };
 
   const play = (title: HTMLElement, toggle: () => void) => {
-    finish();
     if (wantsLessMotion()) {
+      finish();
       toggle();
       return;
     }
     const chevron = chevronOf(title);
     const turnedFrom = chevron && rotationOf(chevron);
+    const expanded = chevron?.ariaExpanded;
+    // On its way still, it goes back from where it is.
+    const midway = new Map<HTMLElement, Keyframe>();
+    for (const [element, { playState }] of moving) {
+      if (playState === "finished") continue;
+      const { translate, opacity } = getComputedStyle(element);
+      midway.set(element, { translate, opacity });
+    }
+    finish();
     const before = new Set(drawnUnder(root, title));
     toggle();
     if (chevron === undefined || turnedFrom === undefined) return;
+    if (chevron.ariaExpanded === expanded) return;
     const turnedTo = rotationOf(chevron);
-    if (turnedTo === turnedFrom) return;
     const folds = chevron.ariaExpanded === "false";
     const way: Way = folds ? "close" : "open";
     turning = move(chevron, [{ rotate: turnedFrom }, { rotate: turnedTo }], way, "::before");
     for (const element of drawnUnder(root, title)) {
       const opacity = folds || before.has(element) ? FAINT : 0;
       const from = { translate: `0 ${folds ? DISTANCE : -DISTANCE}px`, opacity };
-      moving.set(element, move(element, [from, {}], way));
+      moving.set(element, move(element, [midway.get(element) ?? from, {}], way));
     }
   };
 

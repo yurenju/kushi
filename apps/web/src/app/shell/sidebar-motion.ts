@@ -34,6 +34,19 @@ const places = (shell: HTMLElement): ReadonlyMap<Element, number> => {
   ]);
 };
 
+/** Has the sidebar of `shell`, and what moves with it, be where it ends up at once. */
+export const settleSidebar = (shell: HTMLElement): void => {
+  for (const animation of underWay.get(shell) ?? []) animation.cancel();
+  underWay.delete(shell);
+  for (const each of [shell, ...shell.querySelectorAll(`.pane[${MOVING_ATTRIBUTE}]`)]) {
+    each.removeAttribute(MOVING_ATTRIBUTE);
+  }
+  const sidebar = shell.querySelector<HTMLElement>(`.sidebar[${LEAVING_ATTRIBUTE}]`);
+  if (sidebar === null) return;
+  sidebar.removeAttribute(LEAVING_ATTRIBUTE);
+  sidebar.inert = false;
+};
+
 /**
  * Opens or closes the sidebar of `shell` with `toggle`, seen to: it slides in
  * from the window's left, or back out, and what is in the panes moves along
@@ -50,15 +63,7 @@ export const moveSidebar = (shell: HTMLElement | null, toggle: () => void): void
   // How far out of the window it is, which may be on its way.
   const { left, width } = sidebar.getBoundingClientRect();
   const out = width === 0 ? undefined : left;
-  const tidy = () => {
-    for (const each of [shell, ...shell.querySelectorAll(`.pane[${MOVING_ATTRIBUTE}]`)]) {
-      each.removeAttribute(MOVING_ATTRIBUTE);
-    }
-    sidebar.removeAttribute(LEAVING_ATTRIBUTE);
-    sidebar.inert = false;
-  };
-  for (const animation of underWay.get(shell) ?? []) animation.cancel();
-  tidy();
+  settleSidebar(shell);
   const closes = !sidebar.hidden;
   const wide = closes ? sidebar.offsetWidth : 0;
 
@@ -86,5 +91,5 @@ export const moveSidebar = (shell: HTMLElement | null, toggle: () => void): void
     return [move(element, [{ translate: `${was - now}px 0` }, { translate: "0 0" }], way)];
   });
   underWay.set(shell, [slide, ...along]);
-  slide.addEventListener("finish", tidy);
+  slide.addEventListener("finish", () => settleSidebar(shell));
 };

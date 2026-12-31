@@ -92,7 +92,11 @@ export const TaskDescription = (props: {
   // Before the panel or row it is in gives the focus to it.
   useLayoutEffect(() => {
     const element = host.current ?? panic("a description with nowhere to be");
-    const linkFiles = { current: mainNoteTitles.files, onChange: mainNoteTitles.subscribe };
+    const linkFiles = {
+      current: mainNoteTitles.files,
+      written: listing.writtenSince,
+      onChange: mainNoteTitles.subscribe,
+    };
     let closed = false;
     /** Opens the file at `to`, a word half composed in the text first. */
     const open = async (to: NotePath, beside: boolean) => {

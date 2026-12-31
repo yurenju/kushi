@@ -38,6 +38,7 @@ describe("where link suggestions open", () => {
     { marked: "上一行\n[[日記/想‸", query: "日記/想" },
   ])("right after [[ or ![[ and what follows: $marked", ({ marked, query }) => {
     expect(linkQueryAt(stateOf(marked))?.query).toBe(query);
+    expect(linkQueryAt(stateOf(marked))?.embed).toBe(marked.startsWith("!"));
   });
 
   test.each(["沒有連結‸", "[[a]]‸", "[[a]] 之後‸", "[[a#標題‸", "[[a|別名‸", "[[a\n‸", "[‸"])(

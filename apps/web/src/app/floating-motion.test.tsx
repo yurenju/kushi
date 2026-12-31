@@ -2,7 +2,7 @@
 // docs/design-system.md): menus, dialogs, Bottom Sheets and notices. What
 // closes is closed at once, and only a picture of it is seen to go.
 import { act } from "react";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
@@ -10,13 +10,13 @@ import { createRoot } from "react-dom/client";
 import { finishMotion, holdMotion, mouse, showMotion } from "../editor/view/testing.ts";
 import { NoticeArea } from "./notice/notice-area.tsx";
 import { createNotices } from "./notice/notices.ts";
+import { openAppOn, storedTask, tasksFileText, vaultOf } from "./tasks/testing.ts";
 import { openVaultOf, showOnComputer, showOnPhone, unmountApps } from "./testing.tsx";
 
 beforeEach(() => showMotion());
-afterEach(async () => {
+afterEach(() => {
   unmountApps();
   document.body.replaceChildren();
-  await showOnComputer();
 });
 
 const find = (selector: string) =>
@@ -154,6 +154,48 @@ describe("on a computer", () => {
     expect(find(".kushi-link-suggestions").getAnimations()).toEqual([]);
     await userEvent.keyboard("{Escape}");
     expect(isThere("[data-leaving]")).toBe(false);
+  });
+
+  test("a menu scrolled down goes as it is", async () => {
+    const files = Array.from({ length: 60 }, (_, index) => `很多/第 ${index} 篇.md`);
+    await openVaultOf(files, "/n/很多/第 1 篇.md");
+    find(".breadcrumb-folder").click();
+    await expect.poll(() => isThere(".folder-menu:popover-open [role=menuitem]")).toBe(true);
+    await drawn();
+    const scrolled = find(".folder-menu");
+    scrolled.scrollTop = 300;
+    expect(scrolled.scrollTop).toBe(300);
+    find(".breadcrumb-folder").click();
+    await seenLeaving();
+    expect(leaving().scrollTop).toBe(300);
+  });
+
+  test("the dialog of a task goes too, the focus back on the task at once", async () => {
+    const tasks = tasksFileText([storedTask("訂旅館", { day: "2026-12-24" })]);
+    await openAppOn(vaultOf({ ".kushi/tasks.json": tasks }), "/week/2026-12-23");
+    const title = await vi.waitUntil(() =>
+      [...document.querySelectorAll<HTMLElement>("button")].find(({ textContent }) =>
+        textContent.startsWith("訂旅館"),
+      ),
+    );
+    title.click();
+    await expect.poll(() => isThere(".task-dialog[open]")).toBe(true);
+    const dialog = find(".task-dialog");
+    holdMotion(0);
+    const start = look(dialog);
+    expect(start.opacity).toBe(0);
+    finishMotion();
+    await drawn();
+    const end = look(dialog);
+    expect(start.top - end.top).toBeCloseTo(8, 0);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => isThere("dialog[open]")).toBe(false);
+    expect(document.activeElement?.closest("[data-leaving]")).toBeNull();
+    expect(document.activeElement?.textContent).toContain("訂旅館");
+    holdMotion(0);
+    expectSeenAt(leaving(), end);
+    expect(leaving().textContent).toContain("訂旅館");
+    await gone();
   });
 
   test("for less motion nothing moves", async () => {

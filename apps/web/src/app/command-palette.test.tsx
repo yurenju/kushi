@@ -143,6 +143,7 @@ describe("opening the command palette", () => {
         "設定",
         "深色",
         "版本",
+        "在目錄樹中顯示",
         "改名",
         "搬移到…",
         "刪除",

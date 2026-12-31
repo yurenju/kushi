@@ -37,7 +37,7 @@ import { aboutFile, aboutFolder, type DeleteQuestion } from "./delete-question.t
 import { type DeleteTarget, type Trash, useDeleteEntry, useTrash } from "./deleting.ts";
 import { DropLabel, type DropPlace, useDropTarget } from "./drop-import.tsx";
 import { FileName } from "./file-name.tsx";
-import type { ExpandedFolders } from "./expanded-folders.ts";
+import { type ExpandedFolders, isListed } from "./expanded-folders.ts";
 import { moveFolder } from "./folder-motion.ts";
 import { MoveEntryDialog } from "./move-dialog.tsx";
 import { ConvertDialog } from "./convert-dialog.tsx";
@@ -46,7 +46,7 @@ import { useMoveEntry } from "./moving.ts";
 import { useNotices } from "../notice/notices.ts";
 import { useNewFolder } from "./new-folder.ts";
 import { useNewCanvas, useNewNote } from "./new-note.ts";
-import { useMovesUnderWay, useShownPath } from "./moves.ts";
+import { useMoves, useMovesUnderWay, useShownPath } from "./moves.ts";
 import { MovingMark } from "./moving-mark.tsx";
 import {
   renamingOffInMenu,
@@ -132,6 +132,10 @@ const FileRowName = (props: {
 const indent = (depth: number) => ({
   paddingInlineStart: `calc(var(--space-2) + var(--file-tree-chevron) + ${depth * 1.25}em)`,
 });
+
+/** With one, Enter on a link is the browser's: another tab or window. */
+const hasModifier = (event: KeyboardEvent): boolean =>
+  event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
 
 type LevelProps = {
   readonly entries: readonly VaultEntry[];
@@ -299,6 +303,26 @@ const EntryRows = (props: LevelProps) =>
 export type FileTreeHandle = {
   /** Focuses the row of `path`, scrolled into view; its folders above are open by now. */
   readonly focusRow: (path: NotePath) => void;
+  /** The same for the file open: a row out of sight comes to the middle, with those around it. */
+  readonly focusCurrent: (path: NotePath) => void;
+};
+
+/**
+ * Brings `row` into sight in what it scrolls in: nowhere when it is there
+ * whole, just enough when it is there in part, and to the middle when it is
+ * not, for what is around it to be seen too.
+ */
+const bringIntoSight = (row: HTMLElement): void => {
+  const scroller = row.closest(".sidebar-body");
+  if (scroller === null) return;
+  const sight = scroller.getBoundingClientRect();
+  const { top, bottom, height } = row.getBoundingClientRect();
+  const above = top - sight.top;
+  const below = bottom - sight.bottom;
+  if (above >= 0 && below <= 0) return;
+  const outside = above <= -height || below >= height;
+  // Not `scrollIntoView`: in Chromium the next Tab would start from the row, though it has no focus.
+  scroller.scrollTop += outside ? above - (sight.height - height) / 2 : above < 0 ? above : below;
 };
 
 /** What the tree shows until the vault is first listed. */
@@ -316,11 +340,16 @@ const NOTHING_LISTED: readonly VaultEntry[] = [];
  * (新增目錄), named in place first. It shows the vault as last listed
  * (`VaultListing`), with a box after each folder a task is linked to
  * (`LinkedTaskButton`), and with the `folders` open that the shell keeps while the
- * note list shows instead (`useExpandedFolders`).
+ * note list shows instead (`useExpandedFolders`). It scrolls to the row of
+ * the file open, once for each, as that is opened or the tree comes to show.
  */
 export const FileTree = (props: {
   readonly ref?: Ref<FileTreeHandle>;
   readonly folders: ExpandedFolders;
+  /** Whether it is on screen: the sidebar is open. */
+  readonly shown: boolean;
+  /** Goes to the page of the file open, from Enter on its row. */
+  readonly onGoToPage: () => void;
   /** The folder the address names, open by now: its row gets the focus once it is on screen. */
   readonly reveal?: NotePath | undefined;
   /** `from`, a file or a folder, moved to `to` from the tree, even if it no longer shows by then. */
@@ -353,6 +382,8 @@ export const FileTree = (props: {
   const [renaming, setRenaming] = useState<NotePath | undefined>(undefined);
   const [newFolder, setNewFolder] = useState<NewFolder | undefined>(undefined);
   const [menu, setMenu] = useState<MenuAt | undefined>(undefined);
+  /** The menu open as the focus was put somewhere else: closing, it does not give it back. */
+  const leftMenu = useRef<MenuAt | undefined>(undefined);
   /** Opens a menu, once the button is released where the browser asks for it on the press. */
   const onRelease = useMenuOnRelease();
   /** The row to focus once it is on screen: after renaming from the keyboard. */
@@ -387,7 +418,33 @@ export const FileTree = (props: {
     target?.focus();
     target?.scrollIntoView({ block: "nearest" });
   };
-  useImperativeHandle(props.ref, () => ({ focusRow }));
+  useImperativeHandle(props.ref, () => ({
+    focusRow,
+    focusCurrent: (path) => {
+      const row = rowElement(path);
+      // Being renamed, it is a box, which keeps the focus and what is typed.
+      if (row === undefined) return;
+      // The menu tells it is closed only later, and would take the focus back to its row.
+      leftMenu.current = menu;
+      // Said with a ring even after a click in the note: it is a key or a command that brings it here.
+      row.focus({ preventScroll: true, focusVisible: true });
+      bringIntoSight(row);
+    },
+  }));
+
+  const moves = useMoves();
+  /** Where the file last scrolled to is now, renamed and moved since or not: from then on the person scrolls. */
+  const scrolledTo = useRef<(() => NotePath) | undefined>(undefined);
+  const inSightNext = props.shown ? current : undefined;
+  useEffect(() => {
+    if (scrolledTo.current?.() === inSightNext) return;
+    // A note just made is there once the vault is listed again.
+    if (inSightNext !== undefined && !isListed(entries, inSightNext)) return;
+    scrolledTo.current = inSightNext === undefined ? undefined : moves.follow(inSightNext);
+    // None in a folder closed by hand, which stays closed.
+    const row = rowElement(inSightNext);
+    if (row !== undefined) bringIntoSight(row);
+  });
 
   const { reveal } = props;
   useEffect(() => {
@@ -603,6 +660,9 @@ export const FileTree = (props: {
     openMenuAt({ target, x: event.clientX, y: event.clientY }, event.buttons);
   };
 
+  /** Enter was pressed on the row of the file open, and is not released yet. */
+  const enterPressed = useRef(false);
+
   // The keys of the ARIA tree pattern, and the tree's shortcuts; Enter on a note is the link's own.
   const onKeyDown = (event: KeyboardEvent) => {
     const { target } = event;
@@ -629,7 +689,16 @@ export const FileTree = (props: {
                 )
             : () => toggleByHand(entry.path),
       ArrowLeft: isOpenFolder ? () => toggleByHand(entry.path) : () => focusRow(here.parent),
-      Enter: entry.kind === "folder" ? () => toggleByHand(entry.path) : undefined,
+      Enter:
+        entry.kind === "folder"
+          ? () => toggleByHand(entry.path)
+          : // Its link leads to where the app is already, and would leave the focus here.
+            // On the key's release, or held down it would go on in the note, as blank lines.
+            entry.path === current && !hasModifier(event)
+            ? () => {
+                if (!event.repeat) enterPressed.current = true;
+              }
+            : undefined,
     };
     const shortcut = isShortcut("renameEntry", event.nativeEvent)
       ? () => startRenaming(entry.path)
@@ -666,6 +735,14 @@ export const FileTree = (props: {
         aria-label={t(folderMessages.tree)}
         className="file-tree-level"
         onKeyDown={onKeyDown}
+        onKeyUp={(event) => {
+          if (event.key !== "Enter" || !enterPressed.current) return;
+          enterPressed.current = false;
+          props.onGoToPage();
+        }}
+        onBlur={() => {
+          enterPressed.current = false;
+        }}
         onFocus={(event) => {
           // The Tab stop stays on the last folder or note focused.
           if (!(event.target instanceof HTMLElement)) return;
@@ -709,6 +786,7 @@ export const FileTree = (props: {
         groups={menu === undefined ? [] : menuGroupsFor(menu.target)}
         onClose={(target) => {
           setMenu(undefined);
+          if (menu !== undefined && menu === leftMenu.current) return;
           focusRow(target.kind === "root" ? tabStop : target.path);
         }}
       />

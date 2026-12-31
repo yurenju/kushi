@@ -102,7 +102,10 @@ export const isForCanvas = (target: EventTarget | null, page: Element | null): b
   if (pane?.getAttribute("data-used") === "false") return false;
   if (target === document.body || target === pane) return true;
   // With a menu open, the button that opened it may still have the focus.
-  return pane?.contains(target) === true && pane.querySelector(":popover-open") === null;
+  return (
+    pane?.contains(target) === true &&
+    pane.querySelector(":popover-open:not([data-leaving])") === null
+  );
 };
 
 /**

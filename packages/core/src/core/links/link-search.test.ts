@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { childPath, type VaultEntry } from "../vault/index.ts";
-import { createLinkSearch, linkTextOf, markedPieces, vaultFilesOf } from "./index.ts";
+import {
+  createLinkSearch,
+  linkTextOf,
+  markedPieces,
+  vaultFilesOf,
+  withTaskTitles,
+} from "./index.ts";
 
 /** A tree holding a file at each of `paths`, with the folders above them. */
 const treeOf = (paths: readonly string[], parent?: string): VaultEntry[] => {
@@ -346,5 +352,122 @@ describe("the pieces a list shows bold", () => {
   test("nothing matched: the text whole, or nothing when it is empty", () => {
     expect(markedPieces("散步", [])).toEqual([{ text: "散步", matched: false }]);
     expect(markedPieces("", [])).toEqual([]);
+  });
+});
+
+/** A listing of files at the root and in folders, each with when it was last modified (undefined: not known). */
+const modifiedFiles = (times: Readonly<Record<string, number | undefined>>) =>
+  vaultFilesOf(
+    Object.entries(times).map(([path, modifiedAt]): VaultEntry => ({
+      kind: "file",
+      name: path.split("/").at(-1) ?? path,
+      path: childPath(undefined, path),
+      ...(modifiedAt === undefined ? {} : { modifiedAt }),
+    })),
+  );
+
+const pathsOf = (found: readonly { readonly target: { readonly path: string } }[]) =>
+  found.map(({ target }) => target.path);
+
+describe("last modified first", () => {
+  test("within a tier, whatever the length of the names; the tiers stay", () => {
+    const files = modifiedFiles({
+      "會議室.md": 1,
+      "會議記錄 12 月.md": 3,
+      "產品會議.md": 9,
+      "會議/總覽.md": 10,
+    });
+    expect(pathsOf(createLinkSearch(files).search("會議"))).toEqual([
+      "會議記錄 12 月.md",
+      "會議室.md",
+      "產品會議.md",
+      "會議/總覽.md",
+    ]);
+  });
+
+  test("a name that is just what was typed comes before all, punctuation and case aside", () => {
+    const files = modifiedFiles({ "會議.md": 1, "會議室.md": 5 });
+    expect(pathsOf(createLinkSearch(files).search("會議"))).toEqual(["會議.md", "會議室.md"]);
+    const days = modifiedFiles({ "2026-12-12.md": 1, "2026-12-12 會議.md": 5 });
+    expect(pathsOf(createLinkSearch(days).search("20261212"))[0]).toBe("2026-12-12.md");
+    const spaced = modifiedFiles({ "My Note.md": 1, "my note 2.md": 5 });
+    expect(pathsOf(createLinkSearch(spaced).search("my note"))[0]).toBe("My Note.md");
+  });
+
+  test("at the same time the shorter name first; a time not known is last of its tier", () => {
+    const files = modifiedFiles({
+      "筆記一二三.md": 2,
+      "筆記一.md": 2,
+      "筆記.x.md": undefined,
+      "我的筆記.md": 9,
+    });
+    expect(pathsOf(createLinkSearch(files).search("筆記"))).toEqual([
+      "筆記一.md",
+      "筆記一二三.md",
+      "筆記.x.md",
+      "我的筆記.md",
+    ]);
+  });
+
+  test("a file written since the listing goes by when it was written", () => {
+    const files = modifiedFiles({ "筆記一.md": 1, "筆記二.md": 2 });
+    const written = new Map([[childPath(undefined, "筆記一.md"), 3]]);
+    const searching = createLinkSearch(files, { written });
+    expect(pathsOf(searching.search("筆記"))).toEqual(["筆記一.md", "筆記二.md"]);
+    expect(pathsOf(searching.recent())).toEqual(["筆記一.md", "筆記二.md"]);
+    expect([...searching.times()]).toEqual([
+      ["筆記一.md", 3],
+      ["筆記二.md", 2],
+    ]);
+  });
+
+  test("a main note keeps its time once it goes by its task's title", () => {
+    const files = modifiedFiles({ "a/README.md": 5, "整理.md": 1 });
+    const titled = withTaskTitles(
+      files,
+      new Map([[childPath(undefined, "a/README.md"), "整理書房"]]),
+    );
+    expect(
+      createLinkSearch(titled)
+        .recent()
+        .map(({ name }) => name.text),
+    ).toEqual(["整理書房", "整理"]);
+  });
+});
+
+describe("the files modified last, for when nothing is typed", () => {
+  const files = modifiedFiles({
+    "舊.md": 1,
+    "圖.png": 9,
+    "板.canvas": 5,
+    "新.md": 7,
+    "不知道.md": undefined,
+  });
+
+  test("every file, or only what Kushi can open, but not the one excepted", () => {
+    const searching = createLinkSearch(files);
+    expect(pathsOf(searching.recent())).toEqual([
+      "圖.png",
+      "新.md",
+      "板.canvas",
+      "舊.md",
+      "不知道.md",
+    ]);
+    expect(pathsOf(searching.recent({ only: "openable" }))).toEqual([
+      "新.md",
+      "板.canvas",
+      "舊.md",
+      "不知道.md",
+    ]);
+    expect(
+      pathsOf(searching.recent({ only: "openable", except: childPath(undefined, "新.md") })),
+    ).toEqual(["板.canvas", "舊.md", "不知道.md"]);
+  });
+
+  test("at most ten", () => {
+    const many = Object.fromEntries(Array.from({ length: 12 }, (_, at) => [`${at}.md`, at]));
+    const recent = pathsOf(createLinkSearch(modifiedFiles(many)).recent());
+    expect(recent).toHaveLength(10);
+    expect(recent[0]).toBe("11.md");
   });
 });

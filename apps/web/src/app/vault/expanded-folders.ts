@@ -5,6 +5,8 @@
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
+  entriesIn,
+  folderOf,
   foldersAbove,
   movedAlong,
   type NotePath,
@@ -31,11 +33,9 @@ const loadExpandedFolders = (vaultName: string): ReadonlySet<string> => {
 const storeExpandedFolders = (vaultName: string, folders: ReadonlySet<string>): void =>
   writeOfVault(vaultName, storageKey(vaultName), JSON.stringify([...folders]));
 
-/** Whether `path` is listed anywhere in `entries`. */
-const isListed = (entries: readonly VaultEntry[], path: NotePath): boolean =>
-  entries.some(
-    (entry) => entry.path === path || (entry.kind === "folder" && isListed(entry.children, path)),
-  );
+/** Whether `path` is listed in `entries`, the whole vault's. */
+export const isListed = (entries: readonly VaultEntry[], path: NotePath): boolean =>
+  entriesIn(entries, folderOf(path)).some((entry) => entry.path === path);
 
 /** The path of every folder in `entries`, at every level. */
 const folderPaths = (entries: readonly VaultEntry[]): NotePath[] =>

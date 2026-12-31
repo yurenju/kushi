@@ -3,12 +3,14 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
 import {
+  foldersAbove,
   foldersTo,
   isCanvas,
   isNote,
@@ -60,7 +62,8 @@ import {
 } from "../publishing/publishing-notices.ts";
 import { dateLabel } from "../days/day-text.ts";
 import { isDay, localDay } from "@kushi/core/core/tasks/index.ts";
-import { useExpandedFolders } from "../vault/expanded-folders.ts";
+import { useVaultListing } from "../vault/vault-listing.ts";
+import { isListed, useExpandedFolders } from "../vault/expanded-folders.ts";
 import { FileTree, type FileTreeHandle } from "../vault/file-tree.tsx";
 import {
   fileOf,
@@ -98,7 +101,7 @@ import { useImmersion } from "./immersion.ts";
 import { LocalCopyFolderDialog, type NonEmptyFolder } from "./local-copy-folder-dialog.tsx";
 import { type CommandActions, useCommandShortcuts } from "./commands.ts";
 import { MarkProblemDialog, MarkProblemInFileDialog } from "./mark-problem-dialog.tsx";
-import { useListFocus } from "./page-focus.ts";
+import { focusOnce, useListFocus } from "./page-focus.ts";
 import { usePhoneLayout } from "./phone-layout.ts";
 import { ListTopBar, type PhonePageInPane, PhoneTopBarStart } from "./phone-top-bar.tsx";
 import {
@@ -117,7 +120,7 @@ import { leavePage, underNoDialog } from "./leave-page.ts";
 import { commandTitle } from "./command-title.ts";
 import { withShortcut } from "./with-shortcut.ts";
 import { QuickSwitcher, type QuickSwitcherOpening } from "./quick-switcher.tsx";
-import { moveSidebar } from "./sidebar-motion.ts";
+import { moveSidebar, settleSidebar } from "./sidebar-motion.ts";
 import { useSidebarOpen } from "./sidebar-open.ts";
 import { SidebarEdge, SidebarWidthShell } from "./sidebar-width.tsx";
 import { StopSyncDialog } from "./stop-sync-dialog.tsx";
@@ -161,6 +164,10 @@ export const VaultShell = (props: {
     () => moveSidebar(shell.current, toggleSidebar),
     [toggleSidebar],
   );
+  // Opened for a folder to be shown, maybe as it still goes: it is there at once, to be used.
+  useLayoutEffect(() => {
+    if (sidebarOpen && shell.current !== null) settleSidebar(shell.current);
+  }, [sidebarOpen]);
   // The shell is made again for each vault, so this is the open vault's.
   const [sidebarView, setSidebarView] = useState(() => loadSidebarView(props.vault.name));
   /** The button that switches what the sidebar shows: 瀏覽目錄… or 最近修改, whichever is there. */
@@ -173,15 +180,26 @@ export const VaultShell = (props: {
     switchView.current?.focus();
   };
   const fileTree = useRef<FileTreeHandle>(null);
-  /** Shows `folder` open in the file tree, in the sidebar from now on, with the focus on its row. */
-  const browse = (folder: NotePath) => {
+  /** Shows the file tree in the sidebar from now on, with `folders` open. */
+  const showTree = (folders: readonly NotePath[]) => {
     storeSidebarView(props.vault.name, "folders");
     flushSync(() => {
       if (!sidebarOpen) toggleSidebar();
       setSidebarView("folders");
-      expandedFolders.expand(foldersTo(folder));
+      expandedFolders.expand(folders);
     });
+  };
+  /** Shows `folder` open in the file tree, with the focus on its row. */
+  const browse = (folder: NotePath) => {
+    showTree(foldersTo(folder));
     fileTree.current?.focusRow(folder);
+  };
+  // Kept, as the commands are: they are made on each render, which reads no ref.
+  const focusCurrentRow = useCallback((path: NotePath) => fileTree.current?.focusCurrent(path), []);
+  /** Shows the file at `path`, open in the pane in use, in the file tree, with the focus on its row. */
+  const showInFileTree = (path: NotePath) => {
+    showTree(foldersAbove(path));
+    focusCurrentRow(path);
   };
   /** The filter folder (篩選目錄) the note list is narrowed to; undefined for the whole vault (全部). */
   const { filterFolder, choose, followMove } = useFilterFolder(props.vault.name);
@@ -212,6 +230,8 @@ export const VaultShell = (props: {
       setOffered((last) => new Map(last).set(pane, actions)),
     [],
   );
+  const listing = useVaultListing();
+  const listed = useSyncExternalStore(listing.subscribe, listing.tree);
   const phone = usePhoneLayout();
   /** The phone layout's list page shows now. */
   const onListPage = phone && item.kind === "start";
@@ -490,6 +510,18 @@ export const VaultShell = (props: {
       .map(({ id }) => id)
       .join(" "),
   );
+  /** Puts the focus on the page of the pane in use: in its note, the caret where it was, on its canvas, or else on the pane. */
+  const goToPage = () => {
+    const inPane = openNotes.shownIn(used.id)?.inPane(used.id);
+    if (inPane !== undefined) {
+      inPane.focus();
+      return;
+    }
+    const pane = mainArea.current?.querySelector<HTMLElement>('.pane[data-used="true"]');
+    // One that cannot be read has no canvas on its page.
+    const page = pane?.querySelector<HTMLElement>(".canvas-pane") ?? pane;
+    if (page !== null && page !== undefined) focusOnce(page);
+  };
   /** What each command does for what `pane` shows. */
   const actionsIn = (pane: Pane): CommandActions => {
     const shown = fileOf(shownIn(pane));
@@ -500,6 +532,10 @@ export const VaultShell = (props: {
     return {
       ...actionsAnywhere,
       ...paneActions(pane),
+      // The phone layout has no file tree, and what the tree does not list has no row.
+      ...(phone || shown === undefined || !isListed(listed ?? [], shown)
+        ? {}
+        : { showInFileTree: () => underNoDialog(() => showInFileTree(shown)) }),
       ...(open === undefined ? {} : { ...noteActions(open), ...publishActions(open) }),
       ...inPane?.folding(),
       ...(lineTask === undefined ? {} : { lineTask }),
@@ -674,6 +710,8 @@ export const VaultShell = (props: {
                       <FileTree
                         ref={fileTree}
                         folders={expandedFolders}
+                        shown={sidebarOpen}
+                        onGoToPage={goToPage}
                         reveal={folder}
                         onMoved={followMove}
                       />

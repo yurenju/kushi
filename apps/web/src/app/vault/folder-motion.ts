@@ -23,7 +23,7 @@ export const moveFolder = (row: HTMLElement | undefined, toggle: () => void): vo
   // Both as they are now, which may be on their way.
   const heightNow = (leaving ?? level)?.getBoundingClientRect().height ?? 0;
   const turnedFrom = chevron === null ? "none" : getComputedStyle(chevron).rotate;
-  const picture = level === null ? undefined : pictureOf(level, isBelowWindow);
+  const picture = level === null ? undefined : pictureOf(level, isBelowWindow).picture;
   // As far as can be seen: a long folder then moves no faster than a short one.
   const seen = Math.max(0, innerHeight - row.getBoundingClientRect().bottom);
 

@@ -402,14 +402,18 @@ const toolbarShown = ({ element }: PaneOnScreen): ToolbarShown | undefined => {
 };
 
 const menuShown = ({ element }: PaneOnScreen): readonly string[] | undefined => {
-  const menu = element.parentElement?.querySelector(".entry-menu:popover-open") ?? undefined;
+  const menu =
+    element.parentElement?.querySelector(".entry-menu:popover-open:not([data-leaving])") ??
+    undefined;
   return (
     menu && found(menu, "[role=menuitem]").map((item) => item.firstChild?.textContent?.trim() ?? "")
   );
 };
 
 const menuChoicesShown = ({ element }: PaneOnScreen): readonly ChoiceShown[] => {
-  const menu = element.parentElement?.querySelector(".entry-menu:popover-open") ?? undefined;
+  const menu =
+    element.parentElement?.querySelector(".entry-menu:popover-open:not([data-leaving])") ??
+    undefined;
   return menu === undefined ? [] : choicesIn(menu, "[role=menuitemradio]", "aria-checked");
 };
 

@@ -29,7 +29,8 @@ const paneInUse = (): Element | null => document.querySelector('.pane[data-used=
 const PLACE = ".task-page, .daily-tasks";
 /** The place in `pane` the focus can be in: in the dialog of a task while it is open, not behind it. */
 const placeIn = (pane: Element | null): Element | null | undefined =>
-  pane?.querySelector(".task-dialog .daily-tasks") ?? pane?.querySelector(PLACE);
+  pane?.querySelector(".task-dialog:not([data-leaving]) .daily-tasks") ??
+  pane?.querySelector(PLACE);
 const headingIn = (place: Element | null | undefined): Element[] => {
   const heading = place?.querySelector("h1, h2") ?? null;
   return heading === null ? [] : [heading];

@@ -14,9 +14,12 @@ beforeEach(async () => {
 });
 afterEach(unmountApps);
 
-const openTree = async (path = "/", inFolder = 3) => {
+const openTree = async (path = "/", inFolder = 3, tickets = 0) => {
   const notes = Array.from({ length: inFolder }, (_, index) => `旅行/第 ${index + 1} 天.md`);
-  const files = Object.fromEntries([...notes, "旅行/票券/車票.md", "清單.md"].map((p) => [p, ""]));
+  const more = Array.from({ length: tickets }, (_, index) => `旅行/票券/第 ${index} 張.md`);
+  const files = Object.fromEntries(
+    [...notes, ...more, "旅行/票券/車票.md", "清單.md"].map((p) => [p, ""]),
+  );
   const vault = createMemoryVault({ name: "筆記庫", files });
   await renderApp(path, fakeVaultSource({ start: { _tag: "Ready", vault } }));
   await expect.element(page.getByRole("treeitem", { name: "旅行" })).toBeVisible();
@@ -109,6 +112,14 @@ test("of a long folder only what fits in the window is seen to go", async () => 
   const [picture] = moving();
   expect(picture?.childElementCount).toBeLessThan(60);
   expect(picture?.getBoundingClientRect().height).toBeLessThanOrEqual(innerHeight);
+});
+
+test("nor of a long folder in it", async () => {
+  await openTree("/n/旅行/票券/車票.md", 0, 400);
+  finishMotion();
+  folder().click();
+  const [picture] = moving();
+  expect(picture?.querySelectorAll("a, button").length).toBeLessThan(80);
 });
 
 test("opened for the note shown, as the tree comes up or for less motion, it is just open", async () => {

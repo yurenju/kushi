@@ -1,6 +1,7 @@
 import {
   type ReactNode,
   type RefObject,
+  useCallback,
   useEffectEvent,
   useLayoutEffect,
   useRef,
@@ -19,6 +20,7 @@ import { useNotices } from "../notice/notices.ts";
 import { PageMenuSlotProvider } from "../panes/page-menu-slot.ts";
 import { usePaneInUse, usePaneItem } from "../panes/panes.tsx";
 import { useClickOutside } from "../shell/click-outside.ts";
+import { useSeenToGo } from "../shell/floating-motion.ts";
 import { focusAndShow } from "../shell/page-focus.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { TaskDetail } from "./task-detail.tsx";
@@ -100,6 +102,18 @@ const TaskDialog = (props: {
 }) => {
   const { task, clock, onOpen, onDelete, onClose } = props;
   const dialog = useRef<HTMLDialogElement>(null);
+  const seenToGo = useSeenToGo();
+  const dialogRef = useCallback(
+    (element: HTMLDialogElement) => {
+      dialog.current = element;
+      const goes = seenToGo(element);
+      return () => {
+        goes?.();
+        dialog.current = null;
+      };
+    },
+    [seenToGo],
+  );
   const outside = useClickOutside(dialog, onClose);
   const [menuSlot, setMenuSlot] = useState<HTMLElement | null>(null);
   // Whatever tasks it goes through, as the task page has it for their pages.
@@ -112,7 +126,7 @@ const TaskDialog = (props: {
   return (
     <>
       <dialog
-        ref={dialog}
+        ref={dialogRef}
         className="task-dialog"
         aria-label={taskName(now)}
         {...outside}

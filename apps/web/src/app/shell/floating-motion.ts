@@ -5,11 +5,11 @@
  */
 import { type RefCallback, useCallback, useEffect } from "react";
 import { move, wantsLessMotion } from "../../lib/motion.ts";
-import { LEAVING_ATTRIBUTE, pictureOf } from "../../lib/picture.ts";
+import { LEAVING_ATTRIBUTE, type Picture, pictureOf } from "../../lib/picture.ts";
 
 const SHEET = ".bottom-sheet";
-const DIALOG = ":is(.dialog, .task-dialog):not(.quick-switcher, .quick-add)";
-const MENU = ':is(.menu, .sync-details, .event-card):not([popover="manual"])';
+const DIALOG = ":is(.dialog, .task-dialog):not(.quick-switcher)";
+const MENU = ':is(.menu, .sync-details, .event-card, .version-panel):not([popover="manual"])';
 
 /** How far a dialog or a notice goes as it fades, and a menu: --space-2 and --space-1. */
 const FAR = 8;
@@ -25,9 +25,11 @@ const opacityOf = (element: Element, pseudo?: string): number => {
 };
 
 /** The picture of `element` as it is seen now, right where it is. */
-const pictureInPlace = (element: HTMLElement): HTMLElement => {
+const pictureInPlace = (element: HTMLElement): Picture => {
   const { left, top, width, height } = element.getBoundingClientRect();
-  const picture = pictureOf(element);
+  // The notices in a dialog are on the page under it too, and stay there.
+  const taken = pictureOf(element, (inside) => inside.matches(".notice-area"));
+  const { picture } = taken;
   Object.assign(picture.style, {
     position: "fixed",
     inset: "auto",
@@ -45,15 +47,7 @@ const pictureInPlace = (element: HTMLElement): HTMLElement => {
   picture.style.setProperty("position-area", "none");
   picture.style.setProperty("position-try-fallbacks", "none");
   element.after(picture);
-  return picture;
-};
-
-/** Scrolls what is in `picture` to where it is in `element`. */
-const scrollAlike = (element: HTMLElement, picture: HTMLElement) => {
-  const copies = picture.querySelectorAll("*");
-  element.querySelectorAll("*").forEach((original, index) => {
-    if (original.scrollTop !== 0) copies[index]?.scrollTo(0, original.scrollTop);
-  });
+  return taken;
 };
 
 /** How something goes: `by` px down, and whether it fades, which a sheet does not as it leaves the window. */
@@ -63,9 +57,9 @@ type Going = { readonly by: number; readonly fades: boolean };
 const going = (element: HTMLElement, { by, fades }: Going) => {
   const opacity = opacityOf(element);
   const scrim = opacityOf(element, "::backdrop");
-  const picture = pictureInPlace(element);
+  const { picture, scrollAlike } = pictureInPlace(element);
   const start = () => {
-    scrollAlike(element, picture);
+    scrollAlike();
     const from = { translate: "0 0", ...(fades ? { opacity } : {}) };
     const to = { translate: `0 ${by}px`, ...(fades ? { opacity: 0 } : {}) };
     move(picture, [from, to], "close").addEventListener("finish", () => picture.remove());
@@ -84,11 +78,12 @@ const going = (element: HTMLElement, { by, fades }: Going) => {
   };
 };
 
-/** The button that opened `menu`, if one did. */
-const openerOf = (menu: Element): Element | null =>
-  menu.id === ""
-    ? null
-    : document.querySelector(`:is([commandfor="${menu.id}"], [popovertarget="${menu.id}"])`);
+/** What opened `menu`, told of as it shows (`event`) or by the button's own attributes; null where neither says. */
+const openerOf = (menu: Element, event: ToggleEvent): Element | null => {
+  if ("source" in event && event.source instanceof Element) return event.source;
+  if (menu.id === "") return null;
+  return document.querySelector(`:is([commandfor="${menu.id}"], [popovertarget="${menu.id}"])`);
+};
 
 const onBeforeToggle = (event: ToggleEvent): void => {
   const { target } = event;
@@ -99,7 +94,7 @@ const onBeforeToggle = (event: ToggleEvent): void => {
     shownAt.set(target, now());
     if (!isMenu) return;
     target.removeAttribute("data-above");
-    const opener = openerOf(target);
+    const opener = openerOf(target, event);
     if (opener === null) return;
     // Once it has its place, before it is drawn.
     requestAnimationFrame(() => {
@@ -110,11 +105,17 @@ const onBeforeToggle = (event: ToggleEvent): void => {
   }
   // Not drawn yet: there is nothing to be seen going.
   if (wantsLessMotion() || shownAt.get(target) === now()) return;
+  goOnTop(target);
+};
+
+/** Has `element`, a menu, a dialog or a sheet, be seen to go; it is still shown. */
+const goOnTop = (element: HTMLElement): void => {
+  const isMenu = element.matches(MENU);
   const { picture, startOnTop } = going(
-    target,
-    target.matches(SHEET)
-      ? { by: innerHeight - target.getBoundingClientRect().top, fades: false }
-      : { by: isMenu ? (target.hasAttribute("data-above") ? NEAR : -NEAR) : FAR, fades: true },
+    element,
+    element.matches(SHEET)
+      ? { by: innerHeight - element.getBoundingClientRect().top, fades: false }
+      : { by: isMenu ? (element.hasAttribute("data-above") ? NEAR : -NEAR) : FAR, fades: true },
   );
   picture.popover = "manual";
   // No popover can be shown while another is being hidden. A dialog's picture is there
@@ -132,13 +133,18 @@ export const useFloatingMotion = (): void => {
   }, []);
 };
 
-/** For the `ref` of a notice: once it is taken from the page, it is seen to go. */
+/**
+ * For the `ref` of a notice, or of a dialog that is taken from the page still
+ * open, which the browser tells nobody of: it is then seen to go.
+ */
 export const useSeenToGo = (): RefCallback<HTMLElement> =>
-  useCallback((notice: HTMLElement | null) => {
-    if (notice === null) return undefined;
+  useCallback((element: HTMLElement | null) => {
+    if (element === null) return undefined;
     const since = now();
-    // React runs this while the notice is still on the page.
+    // React runs this while the element is still on the page.
     return () => {
-      if (!wantsLessMotion() && since !== now()) going(notice, { by: FAR, fades: true }).start();
+      if (wantsLessMotion() || since === now()) return;
+      if (element.matches(DIALOG)) goOnTop(element);
+      else going(element, { by: FAR, fades: true }).start();
     };
   }, []);

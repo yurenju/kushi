@@ -1332,6 +1332,7 @@ export const mountEditor = (
       : attachLinkSuggestions(element, container, {
           scale,
           files: options.linkFiles,
+          self: () => options.images?.notePath,
           state: () => state,
           composing: () => composition !== undefined,
           bottom: () => options.typingArea?.now()?.bottom,
@@ -1587,8 +1588,10 @@ export const mountEditor = (
   };
   element.addEventListener("focus", onFocus);
   element.addEventListener("blur", onBlur);
-  const onPress = () => {
-    foldMotion.finish();
+  const onPress = ({ target }: Event) => {
+    // Pressed again on its way, a fold goes back from where it is.
+    const toggled = sectionToggledAt(element, target) ?? calloutToggledAt(element, target);
+    if (toggled === undefined) foldMotion.finish();
     selectHeld();
     pressedLast = true;
   };

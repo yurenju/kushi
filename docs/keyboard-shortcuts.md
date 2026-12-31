@@ -137,6 +137,7 @@ Canvas 打開時攔下命令鍵+F，改成找卡片：Canvas 只畫出畫面附�
 | 切換到上一格                   | `previousPane`     | 無          | 無                   |        | 無預設鍵 | 兩格以上時才有；從命令面板執行。「下一格」會繞回來，所以不另設鍵                                                                                    |
 | 關閉這一格                     | `closePane`        | ⌘⇧X         | Ctrl+Shift+X         | 全域   | 命令鍵+W | 兩格以上時才有；只有一格時放行。對話框開著時不執行，按住不放只關一格。瀏覽器保留了命令鍵+W。Edge 另有用途，見最下面                                 |
 | 向右分割                       | `splitRight`       | 無          | 無                   |        | 無預設鍵 | ⋯ 裡也有；手機版面沒有。放不下時停用                                                                                                                |
+| 在目錄樹中顯示                 | `showInFileTree`   | ⌘⇧J         | Ctrl+Shift+J         | 全域   | 無預設鍵 | 打開側欄的目錄樹，焦點移到目前檔案的那一列；沒有檔案或手機版面時放行。對話框開著時不執行。Chrome、Firefox 另有用途，見最下面                        |
 | 任務                           | `tasks`            | 無          | 無                   |        | 無預設鍵 | 打開任務頁；從側欄的「任務」或命令面板執行                                                                                                          |
 | 一週                           | `week`             | 無          | 無                   |        | 無預設鍵 | 打開今天所在的一週；從命令面板執行                                                                                                                  |
 | 一個月                         | `month`            | 無          | 無                   |        | 無預設鍵 | 打開今天所在的那個月；從命令面板執行                                                                                                                |
@@ -189,6 +190,7 @@ Canvas 打開時攔下命令鍵+F，改成找卡片：Canvas 只畫出畫面附�
 | 窗格之間的線：調整寬度、最窄、最寬   | ←→、Home、End                                                               | 同左                       | 元件   |          | 每次 16px                                                                                                                                                                          |
 | 側欄的線：調整寬度、最窄、最寬       | ←→、Home、End                                                               | 同左                       | 元件   |          | 每次 16px                                                                                                                                                                          |
 | 目錄樹：移動、展開、收合、打開       | ↑↓←→、Home、End、Enter                                                      | 同左                       | 元件   |          | ARIA tree 模式                                                                                                                                                                     |
+| 目錄樹：從目前的檔案那一列回到它     | Enter                                                                       | 同左                       | 元件   |          | 焦點回到筆記，游標在原本的位置；Canvas 是焦點回到 Canvas                                                                                                                           |
 | 目錄樹：連了任務的目錄的方框         | Tab 到方框、Enter 或空白鍵打開、← 回到那一列                                | 同左                       | 元件   |          | 只有焦點所在的那一列的方框在 Tab 順序裡                                                                                                                                            |
 | 選單：移動                           | ↑↓、Home、End                                                               | 同左                       | 元件   |          |                                                                                                                                                                                    |
 | 目錄的下拉：退回上一層               | ←                                                                           | 同左                       | 元件   |          | 往下鑽之後才有作用                                                                                                                                                                 |
@@ -221,11 +223,16 @@ Canvas 打開時攔下命令鍵+F，改成找卡片：Canvas 只畫出畫面附�
 - **Firefox** 的 Ctrl+Shift+E（macOS 是 ⌘⌥E）是開發者工具的[網路監測器](https://firefox-source-docs.mozilla.org/devtools-user/keyboard_shortcuts/)，會撞到「切換到下一格」。沒有實測網頁攔不攔得到；攔不到就從命令面板執行。
 - **Firefox**（Windows、Linux）：Ctrl+Shift+K 是[網頁主控台](https://firefox-source-docs.mozilla.org/devtools-user/web_console/)，會撞到新增任務。macOS 上主控台是 ⌘⌥K，沒有衝突。改從命令面板的「新增任務」打開。
 - **Safari**：⌘⇧\ 是「顯示所有分頁」，會撞到開合側欄。
+- **Firefox** 的 Ctrl+Shift+J（macOS 是 ⌘⇧J）是[瀏覽器主控台](https://firefox-source-docs.mozilla.org/devtools-user/browser_console/)，會撞到「在目錄樹中顯示」。沒有實測網頁攔不攔得到；攔不到就從命令面板執行。
 - **「今天」的 ⌘⇧D／Ctrl+Shift+D**：Firefox 用它[將所有分頁加入書籤](https://support.mozilla.org/en-US/kb/keyboard-shortcuts-perform-firefox-tasks-quickly)，Safari 用 ⌘⇧D [加入閱讀列表](https://support.apple.com/en-tm/guide/safari/cpsh003)。兩個都沒有實測網頁攔不攔得到；攔不到就從側欄的「今天」或命令面板打開。
 
 ### Chrome 的 ⌘⇧D／Ctrl+Shift+D
 
 Chrome 用這個鍵將所有分頁加入書籤。2026-12-24 在 Windows 和 macOS 的 Chrome 實測，網頁收得到它（[#490](https://github.com/yurenju/kushi/issues/490)）；它不在 Chromium 的 `kReservedCommandIds` 裡，所以 `preventDefault()` 擋得下來。代價是 Kushi 開著時，不能用這個鍵將所有分頁加入書籤。
+
+### Chrome 的 ⌘⇧J／Ctrl+Shift+J
+
+Chrome 用 Ctrl+Shift+J 打開開發人員工具，macOS 上用 ⌘⇧J 打開下載頁（[快速鍵說明](https://support.google.com/chrome/answer/157179?hl=en)）。兩個都不是 Chromium 保留的命令，推論網頁攔得到，還沒有在真的 Chrome 上實測（[#746](https://github.com/yurenju/kushi/issues/746)）。代價是開著檔案時不能用它們做原本的事；開發人員工具還有 F12。
 
 ### Edge 的 Ctrl+Shift+K
 

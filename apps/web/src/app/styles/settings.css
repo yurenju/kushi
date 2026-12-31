@@ -318,6 +318,10 @@
 }
 
 /* A choice with a box for a number, on one line. */
+.settings-option:has(.settings-own) {
+  align-items: center;
+}
+
 .settings-own {
   display: flex;
   flex-wrap: wrap;

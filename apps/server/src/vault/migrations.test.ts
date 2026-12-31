@@ -206,6 +206,7 @@ describe("the key for path tokens (路徑代號)", () => {
         storage.sql.exec(`DROP TABLE ${table}`);
       }
       storage.sql.exec("ALTER TABLE history DROP COLUMN passing");
+      storage.sql.exec("ALTER TABLE files DROP COLUMN title");
       storage.sql.exec("UPDATE schema_version SET version = ?", BEFORE.length);
     });
     expect(before.flat().length).toBeGreaterThan(5);
@@ -269,13 +270,47 @@ describe("modification times (修改時間)", () => {
 
     expect((await vault.list()).entries).toEqual([
       { kind: "file", path: "b.png", version: "v2", hash: "h2", modifiedAt: 5000 },
-      { kind: "file", path: "c.md", version: "v3", hash: "h3", modifiedAt: 6000 },
+      { kind: "file", path: "c.md", version: "v3", hash: "h3", modifiedAt: 6000, title: null },
       { kind: "folder", path: "日記" },
-      { kind: "file", path: "日記/a.md", version: "v1", hash: "h1", modifiedAt: 4000 },
+      { kind: "file", path: "日記/a.md", version: "v1", hash: "h1", modifiedAt: 4000, title: null },
     ]);
     // Search still finds the notes, and follows them as they move.
     await vault.move(notePath("日記/a.md"), notePath("d.md"), { links: "keep" });
     expect((await vault.search("以前寫")).map((hit) => hit.path)).toEqual(["d.md"]);
+  });
+});
+
+describe("the titles of notes (筆記標題)", () => {
+  test("a note a vault held before them has its title without being written again", async () => {
+    const vault = newVault();
+    await runInDurableObject(vault, (_vault, state) => {
+      wipe(state.storage);
+      migrate(state.storage, VAULT_MIGRATIONS.slice(0, 15));
+      const texts = {
+        "a.md": "---\ntitle: 一年的陽台\n---\n內文",
+        "b.md": "\uFEFF---\r\ntitle: 有 BOM\r\n---\r\n",
+        "c.md": "內文",
+        "d.png": null,
+      };
+      for (const [path, text] of Object.entries(texts)) {
+        state.storage.sql.exec(
+          "INSERT INTO files (path, kind, version, hash, text, modified_at) VALUES (?, 'file', 'v', 'h', ?, 0)",
+          path,
+          text,
+        );
+      }
+    });
+
+    await evictDurableObject(vault);
+
+    const { entries } = await vault.list();
+    expect(entries.map((entry) => [entry.path, entry.kind === "file" && entry.title])).toEqual([
+      ["a.md", "一年的陽台"],
+      ["b.md", "有 BOM"],
+      ["c.md", null],
+      ["d.png", undefined],
+    ]);
+    expect((await vault.search("年的陽台")).map((hit) => hit.path)).toEqual(["a.md"]);
   });
 });
 

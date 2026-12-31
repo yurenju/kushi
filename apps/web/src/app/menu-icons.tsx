@@ -11,6 +11,9 @@ const Lines = (props: { readonly d: string }) => (
 /** A pencil: 改名. */
 export const RenameIcon = () => <Lines d="M10.5 3 13 5.5 5.5 13H3v-2.5z" />;
 
+/** A sheet of paper: 改檔名…. */
+export const FileIcon = () => <Lines d="M12.5 14h-9V2H9l3.5 3.5zM9 2v3.5h3.5" />;
+
 /** Into a folder: 搬移到…. */
 export const MoveIcon = () => <Lines d="M2.5 12.5v-9h4L8 5.5h5.5v7zM6 9h4M8.5 7.5 10 9l-1.5 1.5" />;
 

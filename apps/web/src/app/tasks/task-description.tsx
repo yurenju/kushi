@@ -28,7 +28,7 @@ import { createLinkOpener } from "../vault/link-opener.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
-import { useMainNoteTitles } from "./main-note-titles.ts";
+import { useNoteTitles } from "../vault/note-titles.ts";
 import { useTaskStore } from "./task-store.ts";
 import "../styles/tasks.css";
 import { t } from "../../lib/i18n/index.ts";
@@ -76,7 +76,7 @@ export const TaskDescription = (props: {
   const view = useRef<EditorView>(undefined);
   const vault = useVault();
   const listing = useVaultListing();
-  const mainNoteTitles = useMainNoteTitles();
+  const noteTitles = useNoteTitles();
   const store = useTaskStore();
   const notices = useNotices();
   const opening = useOpening();
@@ -95,9 +95,9 @@ export const TaskDescription = (props: {
   useLayoutEffect(() => {
     const element = host.current ?? panic("a description with nowhere to be");
     const linkFiles = {
-      current: mainNoteTitles.files,
+      current: noteTitles.files,
       written: listing.writtenSince,
-      onChange: mainNoteTitles.subscribe,
+      onChange: noteTitles.subscribeFiles,
     };
     let closed = false;
     /** Opens the file at `to`, a word half composed in the text first. */
@@ -185,7 +185,7 @@ export const TaskDescription = (props: {
       mounted.destroy();
       view.current = undefined;
     };
-  }, [id, vault, listing, mainNoteTitles, store, notices, opening, leftNotes, embeddedNotes]);
+  }, [id, vault, listing, noteTitles, store, notices, opening, leftNotes, embeddedNotes]);
 
   useEffect(() => view.current?.setReadOnly(readOnly), [readOnly]);
 

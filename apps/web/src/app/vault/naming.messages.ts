@@ -7,6 +7,15 @@ export const namingMessages = defineMessages("naming", {
     about: "aria-label of the open note’s name above its text, which can be typed in",
     en: "Note name",
   },
+  noteTitle: {
+    about:
+      "aria-label of the open note’s title above its text, which can be typed in: its property “title”, not the name of its file",
+    en: "Note title",
+  },
+  fileName: {
+    about: "aria-label of the open note’s file name, small under its title, which can be typed in",
+    en: "File name",
+  },
   blank: { about: "Problem under a box a name is typed in", en: "A name can’t be blank." },
   slashes: {
     about: "Problem under a box a name is typed in",

@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from "react";
 import { type CanvasState, nameSize, rectToScreen } from "@kushi/core/core/canvas/index.ts";
 import { nameOf } from "@kushi/core/core/vault/index.ts";
 import { FileName } from "../vault/file-name.tsx";
+import { useFileTitle } from "./card-label.ts";
 
 /**
  * It lies over the whole window, the sidebar too, and follows the pointer
@@ -15,6 +16,7 @@ export const CarriedCard = (props: {
   const { state, pane } = props;
   const { preview, view, detail } = state;
   const adds = preview?.adds;
+  const title = useFileTitle(adds?.file);
   const shown = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (shown.current === null || pane === null || adds === undefined) return;
@@ -35,14 +37,10 @@ export const CarriedCard = (props: {
       <div className="canvas-card" style={{ width, height, "--card-height": height }}>
         {detail === "content" ? (
           <div className="canvas-card-body">
-            <p className="canvas-card-title">
-              <FileName name={nameOf(adds.file)} />
-            </p>
+            <p className="canvas-card-title">{title ?? <FileName name={nameOf(adds.file)} />}</p>
           </div>
         ) : (
-          <p className="canvas-card-name">
-            <FileName name={nameOf(adds.file)} />
-          </p>
+          <p className="canvas-card-name">{title ?? <FileName name={nameOf(adds.file)} />}</p>
         )}
       </div>
     </div>

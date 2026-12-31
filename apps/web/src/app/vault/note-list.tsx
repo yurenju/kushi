@@ -22,13 +22,13 @@ import {
 } from "@kushi/core/core/note-list/index.ts";
 import {
   folderOf,
+  matchKey,
   nameOf,
   type NotePath,
   pathInside,
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
 import { isShortcut } from "../../editor/view/index.ts";
-import { useTitlesNow } from "../tasks/main-note-titles.ts";
 import { useCurrentFile, useOpenBeside } from "../panes/panes.tsx";
 import { useNow } from "../shell/use-now.ts";
 import { DropLabel, useDropTarget } from "./drop-import.tsx";
@@ -36,6 +36,7 @@ import { FilterChips } from "./filter-chips.tsx";
 import type { LeftListPlace } from "./list-place.ts";
 import { useNotePreview, useNotePreviews, useNoteThumbnail } from "./note-previews.ts";
 import { useNoteRowActions } from "./note-row-actions.tsx";
+import { useTitlesNow } from "./note-titles.ts";
 import { NoteRowRename } from "./note-row-rename.tsx";
 import { NoteWhere } from "./note-where.tsx";
 import { useSaving } from "./saving-context.ts";
@@ -77,6 +78,22 @@ const folderFrom = (path: NotePath, filterFolder: NotePath | undefined): string 
   const folder = folderOf(path);
   if (folder === undefined || folder === filterFolder) return undefined;
   return filterFolder === undefined ? folder : pathInside(folder, filterFolder);
+};
+
+/**
+ * Where the note at `path` is, for its row, as seen from the filter folder;
+ * undefined right in it. One shown by a title of its own, `ownTitle`, has its
+ * file name after that, unless it is the same.
+ */
+const whereOf = (
+  path: NotePath,
+  filterFolder: NotePath | undefined,
+  ownTitle: string | undefined,
+): string | undefined => {
+  const folder = folderFrom(path, filterFolder);
+  const name = withoutNoteExtension(nameOf(path));
+  if (ownTitle === undefined || matchKey(ownTitle) === matchKey(name)) return folder;
+  return folder === undefined ? name : `${folder}/${name}`;
 };
 
 /** Follows whether the row `row` of the note at `path` is near the view; returns a function that stops. */
@@ -151,19 +168,25 @@ const RowRest = (props: {
   readonly path: NotePath;
   /** What the note is shown as (`useShownPath`), for its folder. */
   readonly shown: NotePath;
+  /** The title of its own it is shown by; undefined for any other. */
+  readonly ownTitle: string | undefined;
   readonly time: string | undefined;
   readonly filterFolder: NotePath | undefined;
 }) => (
   <>
     <PreviewLine path={props.path} />
     <Thumbnail path={props.path} />
-    <NoteWhere folder={folderFrom(props.shown, props.filterFolder)} time={props.time} />
+    <NoteWhere
+      folder={whereOf(props.shown, props.filterFolder, props.ownTitle)}
+      time={props.time}
+    />
   </>
 );
 
 /** A note's row while it is renamed: `box` in place of its name, the rest as it was. */
 const RenamedRow = (props: {
   readonly path: NotePath;
+  readonly ownTitle: string | undefined;
   readonly time: string | undefined;
   readonly filterFolder: NotePath | undefined;
   readonly follow: FollowRow;
@@ -175,7 +198,13 @@ const RenamedRow = (props: {
   return (
     <div ref={row} className="note-list-row note-list-renamed">
       {props.box}
-      <RowRest path={path} shown={path} time={props.time} filterFolder={props.filterFolder} />
+      <RowRest
+        path={path}
+        shown={path}
+        ownTitle={props.ownTitle}
+        time={props.time}
+        filterFolder={props.filterFolder}
+      />
     </div>
   );
 };
@@ -188,8 +217,10 @@ const NoteRow = memo(function NoteRow(props: {
   readonly path: NotePath;
   /** What it is shown as: its path, but for a new name it is being given (`useShownPath`). */
   readonly shown: NotePath;
-  /** The title of the task whose main note (主筆記) it is, said in place of its name. */
-  readonly taskTitle: string | undefined;
+  /** Its title (筆記標題), said in place of its name. */
+  readonly noteTitle: string | undefined;
+  /** The same, when it is its own, not of the task whose main note (主筆記) it is. */
+  readonly ownTitle: string | undefined;
   /** When it was last modified, in words: a new day or language draws the row again, nothing else does. */
   readonly time: string | undefined;
   readonly filterFolder: NotePath | undefined;
@@ -214,10 +245,16 @@ const NoteRow = memo(function NoteRow(props: {
       data-open-beside={props.openBeside ? "" : undefined}
     >
       <span className="note-list-name">
-        <span>{props.taskTitle ?? withoutNoteExtension(nameOf(props.shown))}</span>
+        <span>{props.noteTitle ?? withoutNoteExtension(nameOf(props.shown))}</span>
         <MovingMark path={path} />
       </span>
-      <RowRest path={path} shown={props.shown} time={time} filterFolder={props.filterFolder} />
+      <RowRest
+        path={path}
+        shown={props.shown}
+        ownTitle={props.ownTitle}
+        time={time}
+        filterFolder={props.filterFolder}
+      />
     </PaneLink>
   );
 });
@@ -441,16 +478,19 @@ const Notes = (props: {
           <ul className="note-list-rows">
             {group.notes.map((note) => (
               <li key={note.path}>
-                {note.path === actions.renaming ? (
+                {note.path === actions.renaming?.path ? (
                   <RenamedRow
                     path={note.path}
+                    // Not while it is its file that is renamed: the box says that.
+                    ownTitle={actions.renaming.title}
                     time={timeOf(note)}
                     filterFolder={filterFolder}
                     follow={follow}
                     box={
                       <NoteRowRename
                         path={note.path}
-                        isMainNote={titles.has(note.path)}
+                        isMainNote={titles.isMainNote(note.path)}
+                        title={actions.renaming.title}
                         onEnd={actions.endRenaming}
                       />
                     }
@@ -459,7 +499,8 @@ const Notes = (props: {
                   <NoteRow
                     path={note.path}
                     shown={shownPath(note.path)}
-                    taskTitle={titles.get(note.path)}
+                    noteTitle={titles.of(note.path)}
+                    ownTitle={titles.own(note.path)}
                     time={timeOf(note)}
                     filterFolder={filterFolder}
                     current={note.path === current}

@@ -64,16 +64,25 @@ export const sameSnapshot = (
     other !== undefined &&
     differing(one, other).every((path) => except.has(path)));
 
-/** What the last sync kept: what both sides held, and when each file was modified. */
-type Synced = Pick<LocalSyncState, "base" | "modifiedAt">;
+/** What the last sync kept: what both sides held, when each file was modified, and the notes' titles. */
+type Synced = Pick<LocalSyncState, "base" | "modifiedAt" | "titles">;
 
-/** The files and folders synced otherwise in `after` than in `before`, if only with another time. */
+/** The notes whose titles (筆記標題) `after` has otherwise than `before`. */
+export const retitledBetween = (
+  { titles: before = {} }: Pick<Synced, "titles">,
+  { titles: after = {} }: Pick<Synced, "titles">,
+): string[] =>
+  [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
+    (path) => before[path] !== after[path],
+  );
+
+/** The files and folders synced otherwise in `after` than in `before`, if only with another time or title. */
 export const syncedBetween = (before: Synced, after: Synced): string[] => {
   const paths = new Set(differing(snapshotOfBase(before.base), snapshotOfBase(after.base)));
   for (const [path, time] of Object.entries(after.modifiedAt)) {
     if (before.modifiedAt[path] !== time) paths.add(path);
   }
-  return [...paths];
+  return [...new Set([...paths, ...retitledBetween(before, after)])];
 };
 
 /** `snapshot` with each of `paths` as the sync that left `base` left it, and the rest as it was. */

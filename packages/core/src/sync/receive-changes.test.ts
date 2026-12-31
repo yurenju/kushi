@@ -616,3 +616,11 @@ test("whatever changed on either side, receiving first ends as a full sync alone
   );
   expect(alone).toBeGreaterThan(0);
 });
+
+test("the titles (筆記標題) of the notes taken in go with them, one saved with only a new time keeping its own", async () => {
+  const world = await syncedWorld({ "a.md": "---\ntitle: 甲\n---\n", "b.md": "沒有" });
+  await writeThere(world.remote, "b.md", "---\ntitle: 乙\n---\n");
+  await writeThere(world.remote, "a.md", "---\ntitle: 甲\n---\n");
+  const { state } = await receive(world);
+  expect(state.titles).toEqual({ "a.md": "甲", "b.md": "乙" });
+});

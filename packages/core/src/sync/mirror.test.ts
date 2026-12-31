@@ -120,6 +120,20 @@ describe("a full mirror between a local folder and a vault on a server", () => {
     expect(second.modifiedAt).toEqual({ "b.md": 2000, "新/a.md": 1000 });
   });
 
+  test("gives the titles (筆記標題) of the notes that have one, as the server has them", async () => {
+    const remote = createMemoryServerVault({
+      files: { "a.md": "---\ntitle: 甲\n---\n", "b.md": "沒有" },
+    });
+    const local = createMemoryLocalFolder({});
+    const first = await sync(local, remote, EMPTY_MIRROR_BASE);
+    expect(first.titles).toEqual({ "a.md": "甲" });
+
+    await local.rename(path("a.md"), path("新/a.md"), first.base.files["a.md"]);
+    await local.write(path("c.md"), encodeUtf8("---\ntitle: 丙\n---\n"), undefined);
+    const second = await sync(local, remote, first.base);
+    expect(second.titles).toEqual({ "c.md": "丙", "新/a.md": "甲" });
+  });
+
   test("the conflict copy is logged on the server as one, of the file both sides changed", async () => {
     const remote = createMemoryServerVault({ files: { "散步.md": "v0" } });
     const local = createMemoryLocalFolder({});
@@ -160,6 +174,7 @@ describe("a full mirror between a local folder and a vault on a server", () => {
           reports: first.reports,
           unsentConflictCopies: first.unsentConflictCopies,
           modifiedAt: first.modifiedAt,
+          titles: first.titles,
         }),
       ),
     );
@@ -605,6 +620,7 @@ describe("reporting (回報) the files that did not sync", () => {
       reports: first.reports,
       unsentConflictCopies: first.unsentConflictCopies,
       modifiedAt: first.modifiedAt,
+      titles: first.titles,
     });
 
     const loaded = parseLocalSyncState(JSON.parse(saved)) ?? panic("not a sync state");

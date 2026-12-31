@@ -11,9 +11,10 @@ import {
 } from "@kushi/core/core/canvas/index.ts";
 import { createLinkSearch, type VaultFiles } from "@kushi/core/core/links/index.ts";
 import { isNote, type NotePath, parseNotePath } from "@kushi/core/core/vault/index.ts";
-import { Marked, MarkedFileName } from "../shell/marked.tsx";
+import { FoundPlace } from "../shell/found-place.tsx";
+import { MarkedFileName } from "../shell/marked.tsx";
 import { useVaultListing } from "../vault/vault-listing.ts";
-import { shownFolder, useNoteFinder } from "../shell/note-finder.ts";
+import { useNoteFinder } from "../shell/note-finder.ts";
 import { SearchPanel } from "./search-panel.tsx";
 import { t } from "../../lib/i18n/index.ts";
 import { canvasMessages } from "./canvas.messages.ts";
@@ -88,7 +89,7 @@ export const AddNote = (props: {
       listLabel={t(canvasMessages.addNoteList)}
       box={props.box}
       at={besideOf(card, size)}
-      options={found.map(({ target: { path }, name, nameMatches, folderMatches }) => ({
+      options={found.map(({ target: { path }, name, nameMatches, folderMatches, fileName }) => ({
         id: path,
         shows: (
           <>
@@ -96,9 +97,12 @@ export const AddNote = (props: {
               <span className="canvas-find-name">
                 <MarkedFileName name={name.text} isNote={isNote(path)} ranges={nameMatches} />
               </span>
-              <span className="canvas-find-folder">
-                <Marked text={shownFolder(path)} ranges={folderMatches} />
-              </span>
+              <FoundPlace
+                className="canvas-find-folder"
+                path={path}
+                folderMatches={folderMatches}
+                fileName={fileName}
+              />
             </span>
             {on.has(path) && (
               <span className="canvas-find-where">{t(canvasMessages.alreadyOn)}</span>

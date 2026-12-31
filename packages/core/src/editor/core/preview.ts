@@ -13,6 +13,7 @@ import {
 import { type BlockLine, scanBlocks } from "./blocks.ts";
 import { describeLine, embedsOf, type LineDescription } from "./line-description.ts";
 import { type NoteToCheck, withoutBom } from "./link-sources.ts";
+import { noteTitleIn } from "./note-title.ts";
 import { parseNote } from "./task-lines.ts";
 
 /** What a note list shows of a note besides its name (預覽). */
@@ -83,7 +84,7 @@ const imageIn = (
  * which its images are resolved against: `image` can change when `files`
  * does, `firstLine` only with the note.
  *
- * A heading that says the note's name is not its first line, and neither is
+ * A heading that says the note's name or its title is not its first line, and neither is
  * a line of images, linked or not, or marks alone.
  *
  * Cheap enough to run for each row of a note list: the note is split into
@@ -96,7 +97,7 @@ const imageIn = (
 export const previewOf = (files: VaultFiles, { path, text }: NoteToCheck): Preview => {
   const note = parseNote(withoutBom(text));
   const blocks = scanBlocks(note);
-  const nameKey = matchKey(withoutNoteExtension(nameOf(path)));
+  const names = [withoutNoteExtension(nameOf(path)), noteTitleIn(note) ?? ""].map(matchKey);
   let firstLine: string | undefined;
   let image: NotePath | undefined;
   for (const [index, line] of note.lines.entries()) {
@@ -110,7 +111,7 @@ export const previewOf = (files: VaultFiles, { path, text }: NoteToCheck): Previ
     if (mayHoldImage) image = imageIn(files, path, description);
     if (firstLine !== undefined) continue;
     const { reading, isHeading } = readingOf(line.text, description, blocks[index]);
-    const saysName = isHeading && matchKey(reading) === nameKey;
+    const saysName = isHeading && names.includes(matchKey(reading));
     if (reading !== "" && !saysName) firstLine = reading;
   }
   return { firstLine, image };

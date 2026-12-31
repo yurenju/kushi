@@ -4,6 +4,7 @@ import { platform } from "../../editor/view/index.ts";
 import {
   ActivityIcon,
   DeleteIcon,
+  FileIcon,
   FlagIcon,
   FoldAllIcon,
   MoveIcon,
@@ -35,6 +36,8 @@ const ICONS: Partial<Record<CommandName, ComponentType>> = {
   foldAll: FoldAllIcon,
   unfoldAll: UnfoldAllIcon,
   renameNote: RenameIcon,
+  editNoteTitle: RenameIcon,
+  renameNoteFile: FileIcon,
   moveNote: MoveIcon,
   publishNote: PublishIcon,
   updateArticle: PublishIcon,

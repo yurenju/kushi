@@ -44,6 +44,7 @@ import { useComingBack } from "./coming-back.ts";
 import { isBeingMoved, useMoves } from "./moves.ts";
 import { showRenamingOff } from "./remote-status.ts";
 import { moveCanvasPlaces } from "../canvas/canvas-places.ts";
+import { useNoteTitles } from "./note-titles.ts";
 import { useRecentNotes } from "./recent-notes.ts";
 import { useRecorder } from "./recording.ts";
 import { useSaving } from "./saving-context.ts";
@@ -311,6 +312,7 @@ export const useMoveEntry = (): ((
   const { autosaves, openNotes, leftNotes } = useSaving();
   const listing = useVaultListing();
   const recentNotes = useRecentNotes();
+  const titles = useNoteTitles();
   const moves = useMoves();
   const comingBack = useComingBack();
   const matchedRecords = useMatchedRecords();
@@ -384,6 +386,7 @@ export const useMoveEntry = (): ((
         const made = stopped === undefined ? new Map([[from, to]]) : moved;
         moves.add(made);
         matchedRecords.moved(made);
+        titles.moved(made);
         const places = stopped === undefined ? new Map([[from, to]]) : movedWhole(paths, moved);
         const folders = new Map([...places].filter(([place]) => !paths.has(place)));
         const isByServer = renameWithLinks !== undefined;

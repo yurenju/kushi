@@ -3,6 +3,7 @@ export {
   type LinkSearch,
   type LinkSuggestion,
   type ModifiedTimes,
+  otherFileNameOf,
   SUGGESTION_LIMIT,
 } from "./link-search.ts";
 export {
@@ -24,8 +25,9 @@ export {
   filesAfterMoves,
   hasNoteNamed,
   linkedFilesOfPaths,
+  type Titles,
   type VaultFiles,
   vaultFilesOf,
   vaultFilesOfPaths,
-  withTaskTitles,
+  withTitles,
 } from "./vault-files.ts";

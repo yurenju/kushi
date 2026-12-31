@@ -44,6 +44,7 @@ import {
   readSyncState,
   removeLocalState,
   writeSent,
+  writeSyncState,
 } from "./local-copy-folder.ts";
 import { type RemoteStatus, StopSyncFailed } from "./remote-vault.ts";
 import { copyMark } from "@kushi/core/core/saving/copy-mark-testing.ts";
@@ -382,6 +383,77 @@ const keptOf = async (folder: FileSystemDirectoryHandle) => {
     hashes: await hashes.text(),
   };
 };
+
+describe("the titles of notes (筆記標題) a Local Copy lists", () => {
+  const titled = (title: string) => `---\ntitle: ${title}\n---\n內文`;
+  const titleOf = async (vault: Vault, raw: string) => (await listedFile(vault, raw))?.title;
+
+  test("are the server's, follow other devices, and one changed here says its own before it synced", async () => {
+    const server = createMemoryServerVault({
+      files: { "a.md": titled("甲"), "b.md": "沒有", "c.md": titled("丙") },
+    });
+    const { vault, capabilities } = open(await newFolder(), server, { syncDelay: 60_000 });
+    const told: string[] = [];
+    const stop = capabilities.watch?.((path) => void told.push(path));
+    await synced(vault);
+    expect(await titleOf(vault, "a.md")).toBe("甲");
+    expect(await titleOf(vault, "b.md")).toBeNull();
+
+    const read = await server.read(notePath("a.md"));
+    if (read._tag === "Err") return panic("a.md is not on the server");
+    // What the first download brought.
+    told.length = 0;
+    await server
+      .asDevice("phone")
+      .write(notePath("a.md"), encodeUtf8(titled("手機改的")), read.value.version);
+    await soon(() => told).toContain("a.md");
+    expect(await titleOf(vault, "a.md")).toBe("手機改的");
+
+    const c = await vault.readNote(notePath("c.md"));
+    if (c._tag === "Err") return panic("c.md is not in the folder");
+    await vault.writeNote(notePath("c.md"), titled("這裡改的"), c.value.version);
+    expect(await titleOf(vault, "c.md")).toBe("這裡改的");
+    stop?.();
+    return undefined;
+  });
+
+  test("a folder last synced before the server told of them has them after the next sync, which says so", async () => {
+    const server = createMemoryServerVault({ files: { "a.md": titled("甲"), "b.md": "沒有" } });
+    const folder = await newFolder();
+    await synced(open(folder, server).vault);
+    const state = await readSyncState(folder);
+    if (state._tag === "Err") return panic("no sync state", state.error);
+    await writeSyncState(folder, { ...state.value, titles: undefined });
+
+    const { vault, capabilities } = open(folder, server);
+    const told: string[] = [];
+    const stop = capabilities.watch?.((path) => void told.push(path));
+    await soon(() => told).toEqual(["a.md"]);
+    expect(await titleOf(vault, "a.md")).toBe("甲");
+    expect(await titleOf(vault, "b.md")).toBeNull();
+    stop?.();
+    return undefined;
+  });
+
+  test("are told while the first download goes on, of notes not down yet too", async () => {
+    const server = createMemoryServerVault({
+      files: { "a.md": titled("甲"), "b.md": titled("乙") },
+    });
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    const { vault } = open(await newFolder(), {
+      ...server,
+      read: async (path) => {
+        if (path === "b.md") await held;
+        return server.read(path);
+      },
+    });
+    await until(vault, () => vault.remote.download?.()?.done === 1);
+    expect(await titleOf(vault, "a.md")).toBe("甲");
+    expect(await titleOf(vault, "b.md")).toBe("乙");
+    release();
+    await synced(vault);
+  });
+});
 
 describe("the modification times (修改時間) a Local Copy lists", () => {
   /** A server whose clock the test sets, far from this device's, and which can be cut off. */

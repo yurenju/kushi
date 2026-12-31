@@ -1346,6 +1346,23 @@ br + .kushi-fold-more {
   color: var(--ink-muted);
 }
 
+/* Right after the folder, which is cut short first. */
+.kushi-link-suggestions-file {
+  flex-shrink: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-muted);
+
+  &:not(.kushi-link-suggestions-folder + &) {
+    margin-inline-start: auto;
+  }
+
+  .kushi-link-suggestions-folder + & {
+    margin-inline-start: calc(-1 * var(--space-3));
+  }
+}
+
 /* Highlight: the highlight tint behind the text, and its == while they show; never yellow. */
 .kushi-highlight {
   border-radius: var(--radius-xs);

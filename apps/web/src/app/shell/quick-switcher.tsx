@@ -2,7 +2,6 @@ import { useId, useState, useSyncExternalStore } from "react";
 import {
   hasNoteNamed,
   type LinkSuggestion,
-  type MatchRange,
   type VaultFiles,
   type ModifiedTimes,
 } from "@kushi/core/core/links/index.ts";
@@ -27,16 +26,16 @@ import { match, type Result } from "@kushi/core/lib/result/index.ts";
 import { useNotices } from "../notice/notices.ts";
 import { showNotCreated } from "../vault/not-created.ts";
 import { useSaving } from "../vault/saving-context.ts";
-import { spacedPath } from "../vault/spaced-path.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { useBoxDialog } from "./box-dialog.ts";
 import { availableCommands, type CommandActions, runnable } from "./commands.ts";
 import { useComposition } from "./composition.ts";
 import { Marked, MarkedFileName } from "./marked.tsx";
+import { FoundPlace } from "./found-place.tsx";
 import { usePhoneLayout } from "./phone-layout.ts";
 import { useCurrentFile, useOpening } from "../panes/panes.tsx";
-import { shownFolder, unmarked, useNoteFinder } from "./note-finder.ts";
+import { unmarked, useNoteFinder } from "./note-finder.ts";
 import { useTokenSearch } from "./token-search.ts";
 import { commandTitle } from "./command-title.ts";
 import { type Message } from "@kushi/core/lib/i18n/index.ts";
@@ -73,24 +72,6 @@ const problemText = (problem: NameProblem): string =>
     DotName: () => t(namingMessages.dot),
     NameTaken: ({ taken }) => t(namingMessages.taken, { name: withoutNoteExtension(taken) }),
   });
-
-/** A row's folder; on its own line in the phone layout, `專案 / 搬家` as the note list has it. */
-const Folder = (props: {
-  readonly path: NotePath;
-  readonly ranges?: readonly MatchRange[];
-  readonly spaced: boolean;
-}) => {
-  const shown = shownFolder(props.path);
-  return (
-    <span className="quick-switcher-folder">
-      <Marked
-        text={shown}
-        ranges={props.ranges ?? []}
-        {...(props.spaced && shown !== "/" ? { write: spacedPath } : {})}
-      />
-    </span>
-  );
-};
 
 /** What the quick switcher lists: nothing yet while the vault is first listed, then the notes found. */
 type Shown =
@@ -389,7 +370,13 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
                 ranges={note.nameMatches}
               />
             </span>
-            <Folder path={note.target.path} ranges={note.folderMatches} spaced={phone} />
+            <FoundPlace
+              className="quick-switcher-folder"
+              path={note.target.path}
+              folderMatches={note.folderMatches}
+              fileName={note.fileName}
+              spaced={phone}
+            />
           </li>
         ))}
         {otherFiles.map((path) => (
@@ -402,7 +389,7 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
             onMouseDown={(event) => event.preventDefault()}
           >
             <span className="quick-switcher-name">{nameOf(path)}</span>
-            <Folder path={path} spaced={phone} />
+            <FoundPlace className="quick-switcher-folder" path={path} spaced={phone} />
           </li>
         ))}
         {creating !== undefined && (
@@ -418,7 +405,9 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
             <span className="quick-switcher-name">
               {t(quickSwitcherMessages.create, { name: creating.name })}
             </span>
-            {creatable !== undefined && <Folder path={creatable} spaced={phone} />}
+            {creatable !== undefined && (
+              <FoundPlace className="quick-switcher-folder" path={creatable} spaced={phone} />
+            )}
           </li>
         )}
       </ul>

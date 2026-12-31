@@ -39,6 +39,7 @@ import {
   linkNameOf,
   type MovePlan,
   type NoteToCheck,
+  noteTitleOf,
   type Publication,
   publicationOf,
   type PublishedArticle,
@@ -102,6 +103,7 @@ import type {
   ServerVersion,
   TrashedFile,
   Untrashed,
+  WithTitle,
   Written,
 } from "@kushi/core/sync/protocol.ts";
 import {
@@ -191,7 +193,13 @@ type FileRow = {
   text: string | null;
   /** When the file was last modified; null for a directory. */
   modified_at: number | null;
+  /** What its text says for its title (筆記標題); null for nothing, and with no text here. */
+  title: string | null;
 };
+
+/** What is told of the title of the file at `path`: nothing for what is no note, or whose text is not here (`hasText`). */
+const toldTitle = (path: string, hasText: boolean, title: string | null): WithTitle =>
+  hasText && isNote(path) ? { title } : {};
 
 /**
  * A version in a file's history, and who saved it: the `device` the
@@ -554,20 +562,22 @@ export class VaultObject extends DurableObject {
     modifiedAt = Date.now(),
   ): StoredWrite {
     const version = crypto.randomUUID();
+    const title = text === null ? null : (noteTitleOf(text) ?? null);
     const over = this.sql
       .exec<{ hash: string | null }>("SELECT hash FROM files WHERE path = ?", path)
       .toArray()[0]?.hash;
     this.sql.exec(
-      "INSERT OR REPLACE INTO files (path, kind, version, hash, text, modified_at) VALUES (?, 'file', ?, ?, ?, ?)",
+      "INSERT OR REPLACE INTO files (path, kind, version, hash, text, modified_at, title) VALUES (?, 'file', ?, ?, ?, ?, ?)",
       path,
       version,
       hash,
       text,
       modifiedAt,
+      title,
     );
     indexLinks(this.sql, path, isNote(path) ? (text ?? "") : "");
     this.remember(path, over ?? undefined, hash, text, device, fresh);
-    return { version, hash, modifiedAt };
+    return { version, hash, modifiedAt, ...toldTitle(path, text !== null, title) };
   }
 
   private remember(
@@ -805,7 +815,9 @@ export class VaultObject extends DurableObject {
 
   list(): Listing {
     const entries = this.sql
-      .exec<FileRow>("SELECT path, kind, version, hash, modified_at FROM files ORDER BY path")
+      .exec<Omit<FileRow, "text"> & { has_text: number }>(
+        "SELECT path, kind, version, hash, modified_at, title, text IS NOT NULL AS has_text FROM files ORDER BY path",
+      )
       .toArray()
       .map((row): ListEntry =>
         row.kind === "directory"
@@ -816,6 +828,7 @@ export class VaultObject extends DurableObject {
               version: row.version,
               hash: row.hash ?? "",
               ...(row.modified_at === null ? {} : { modifiedAt: row.modified_at }),
+              ...toldTitle(row.path, row.has_text === 1, row.title),
             },
       );
     return { entries, cursor: this.cursor() };

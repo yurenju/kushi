@@ -40,11 +40,12 @@ export const fullSync = async (
   const report = unwrap(
     await syncMirror({ copyMark, local, remote, ...state, now, sent, ...options }),
   );
-  const { cursor, base, skipped, reports, unsentConflictCopies, modifiedAt, known } = report;
+  const { cursor, base, skipped, reports, unsentConflictCopies, modifiedAt, titles, known } =
+    report;
   return {
     local,
     remote,
-    state: { cursor, base, skipped, reports, unsentConflictCopies, modifiedAt },
+    state: { cursor, base, skipped, reports, unsentConflictCopies, modifiedAt, titles },
     known,
   };
 };

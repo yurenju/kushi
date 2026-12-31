@@ -62,6 +62,9 @@ const STATE_TEXT = `{
   },
   "modifiedAt": {
     "a.md": 1765328600000
+  },
+  "titles": {
+    "a.md": "散步的日子"
   }
 }
 `;
@@ -99,16 +102,19 @@ test("a sync state reads from and writes to the text kept in the folder", () => 
     },
     unsentConflictCopies: { "a（Kushi 衝突 12-10 09.05）.md": "a.md" },
     modifiedAt: { "a.md": 1765328600000 },
+    titles: { "a.md": "散步的日子" },
   });
   expect(state === undefined ? "" : localStateText(state)).toBe(STATE_TEXT);
 });
 
-test("a sync state from before reports were kept has reported nothing, no copy to mark, and no times", () => {
+test("a sync state from before reports were kept has reported nothing, no copy to mark, no times, and knows no titles", () => {
   const state = parseLocalSyncState({ cursor: "c", base: { files: {}, folders: [] } });
 
   expect(state?.reports).toEqual({ reported: [], unsent: [] });
   expect(state?.unsentConflictCopies).toEqual({});
   expect(state?.modifiedAt).toEqual({});
+  // Not `{}`, which would say that no note has one.
+  expect(state?.titles).toBeUndefined();
 });
 
 test("what is not a binding or a sync state is undefined", () => {

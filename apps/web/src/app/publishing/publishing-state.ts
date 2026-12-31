@@ -15,7 +15,7 @@ import type { PublishingSource } from "../../adapters/publishing-source.ts";
 import { remoteOf } from "../../adapters/remote-vault.ts";
 import { gitBlobOf } from "../../adapters/sha256.ts";
 import { useVaultSettings } from "../settings/vault-settings.ts";
-import { useMainNoteTitles } from "../tasks/main-note-titles.ts";
+import { useVaultListing } from "../vault/vault-listing.ts";
 import type { OpenNotes } from "../vault/open-notes.ts";
 
 export type Publishing = { readonly source: PublishingSource; readonly shown: PublishingShown };
@@ -106,7 +106,7 @@ export const useArticleStandings = (
   const articles = usePublishing(vault)?.shown.articles;
   const settings = useVaultSettings();
   const shown = useSyncExternalStore(settings.subscribe, settings.getSnapshot);
-  const { files: listed, subscribe } = useMainNoteTitles();
+  const { files: listed, subscribe } = useVaultListing();
   const files = useSyncExternalStore(subscribe, listed);
   const [found, setFound] = useState<StandingsFound>(new Map());
 

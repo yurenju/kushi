@@ -3,6 +3,7 @@ import { notePath } from "../vault/vault-contract.ts";
 import {
   dailyNoteOn,
   type DailyNotesSubfolders,
+  dailyNotesAmong,
   dayOfDailyNote,
   newDailyNote,
 } from "./daily-notes.ts";
@@ -95,4 +96,19 @@ test.each([
   ["month", "日記/2026/2026-12/2026-12-23.md"],
 ] as const)("a new one with subfolders by %s is %s", (subfolders, path) => {
   expect(newDailyNote("2026-12-23", notePath("日記"), subfolders)).toBe(path);
+});
+
+test("the daily notes among many are those each is by itself", () => {
+  const folder = notePath("日記");
+  const notes = [
+    "日記/2026-12-22.md",
+    "日記/2026/2026-12-22.md",
+    "日記/舊的/2026-12-23.md",
+    "別的/2026-12-24.md",
+    "日記/散步.md",
+  ].map((path) => notePath(path));
+  const each = notes.filter((path) => dayOfDailyNote(path, folder, "none", notes) !== undefined);
+  expect([...dailyNotesAmong(folder, "none", notes)]).toEqual(each);
+  expect(each).toEqual(["日記/2026-12-22.md", "日記/舊的/2026-12-23.md"]);
+  expect(dailyNotesAmong(undefined, "none", notes).size).toBe(0);
 });

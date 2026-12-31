@@ -106,6 +106,8 @@ describe("pasting in a cell", () => {
     expect(after(withRow("| [[一‸\\|名]] | 二 |"), { _tag: "CompleteLink", text: "筆記" })).toBe(
       withRow("| [[筆記\\|名]]‸ | 二 |"),
     );
+    const called = { _tag: "CompleteLink", text: "content", title: "投稿" } as const;
+    expect(after(withRow("| [[一‸ | 二 |"), called)).toBe(withRow("| [[content\\|投稿]]‸ | 二 |"));
   });
 });
 

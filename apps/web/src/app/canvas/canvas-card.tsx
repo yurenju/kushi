@@ -36,7 +36,7 @@ import { usePicture } from "./picture.ts";
 import type { Message } from "@kushi/core/lib/i18n/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { canvasMessages } from "./canvas.messages.ts";
-import { cardLabel } from "./card-label.ts";
+import { cardLabel, useCardTitle } from "./card-label.ts";
 
 /** The path of the canvas on screen. */
 export const CanvasPathContext = createContext<NotePath | undefined>(undefined);
@@ -128,12 +128,14 @@ const LinkContent = ({ card, onContent }: ContentProps<LinkCard>) => {
 };
 
 /** What a card is called, a file's extension faint. */
-const Name = ({ card }: { readonly card: Card }) =>
-  card.kind === "file" && card.subpath === undefined ? (
+const Name = ({ card }: { readonly card: Card }) => {
+  const title = useCardTitle(card);
+  return title === undefined && card.kind === "file" && card.subpath === undefined ? (
     <FileName name={nameOf(card.file)} />
   ) : (
-    cardLabel(card)
+    cardLabel(card, title)
   );
+};
 
 const Title = ({ card }: { readonly card: FileCard }) => (
   <p className="canvas-card-title">
@@ -287,6 +289,7 @@ export const CardView = memo(
     const { card, selected, scrolls, dragged, written } = props;
     const detail = written ? "content" : props.detail;
     const [content, setContent] = useState<CardContent>("unread");
+    const title = useCardTitle(card);
     return (
       <article
         className="canvas-card"
@@ -297,7 +300,7 @@ export const CardView = memo(
         }}
         // The canvas is one stop: its own keys go over what lies on it (canvas-pane.tsx).
         tabIndex={-1}
-        aria-label={cardLabel(card)}
+        aria-label={cardLabel(card, title)}
         aria-description={selected ? t(canvasMessages.selected) : undefined}
         data-card={card.id}
         data-kind={card.kind}

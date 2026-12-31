@@ -35,6 +35,8 @@ export const createNoteTexts = (options: {
   readonly wanted: () => Iterable<NotePath>;
   /** Whether what is typed in a note open elsewhere is told as it is typed, not only once it is written. */
   readonly followsTyping: boolean;
+  /** Told of the text of each note read (`NoteTitles.noteRead`). */
+  readonly noteRead?: (path: NotePath, text: string) => void;
 }): NoteTexts => {
   const { vault, capabilities, listing, openNotes, wanted } = options;
   const listed = createListedVersions(listing);
@@ -64,6 +66,7 @@ export const createNoteTexts = (options: {
     listed,
     // A text that was read stays while it cannot be read again, and so does what was typed.
     keep: (path, outcome) => {
+      if (outcome._tag === "Read") options.noteRead?.(path, outcome.text);
       const isKnown = outcome._tag === "Read" || outcome._tag === "NotText";
       if (isKnown) readAgain.add(path);
       return isKnown || reads.of(path)?._tag !== "Read" ? outcome : reads.of(path);

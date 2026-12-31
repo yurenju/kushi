@@ -4,7 +4,14 @@
 // `ServerVault`; `describeProtocolContract` holds them to the same rules.
 import type { AsyncResult, Result } from "../lib/result/index.ts";
 import { err, ok, unreachable } from "../lib/result/index.ts";
-import type { AlreadyExists, FileNotFound, FolderNotEmpty, NotePath } from "../core/vault/index.ts";
+import {
+  type AlreadyExists,
+  type FileNotFound,
+  type FolderNotEmpty,
+  isNote,
+  type NotePath,
+} from "../core/vault/index.ts";
+import { noteTitleOf } from "../editor/core/index.ts";
 import type { Unsubscribe } from "./capabilities.ts";
 import type { SearchHit } from "./search.ts";
 
@@ -35,13 +42,22 @@ export type Cursor = string;
  */
 export type WithModifiedAt = { readonly modifiedAt?: number };
 
+/**
+ * What a note says for its title (筆記標題), its property `title`
+ * (`noteTitleOf`): null when it says nothing. Absent when that is not known:
+ * of anything but a note, from a server that does not tell, from a change
+ * logged before it did, and of a note the server does not hold as text.
+ */
+export type WithTitle = { readonly title?: string | null };
+
 /** A file in the vault's file list: a note or an attachment. */
-export type ListedFile = WithModifiedAt & {
-  readonly kind: "file";
-  readonly path: NotePath;
-  readonly version: ServerVersion;
-  readonly hash: ContentHash;
-};
+export type ListedFile = WithModifiedAt &
+  WithTitle & {
+    readonly kind: "file";
+    readonly path: NotePath;
+    readonly version: ServerVersion;
+    readonly hash: ContentHash;
+  };
 
 /** A folder in the vault's file list; empty folders are listed too. */
 export type ListedFolder = {
@@ -55,6 +71,14 @@ export type ListEntry = ListedFile | ListedFolder;
 /** `modifiedAt` as the field that holds it, left out when not known. */
 export const withModifiedAt = (modifiedAt: number | undefined): WithModifiedAt =>
   modifiedAt === undefined ? {} : { modifiedAt };
+
+/** `title` as the field that holds it, left out when not known. */
+export const withTitle = (title: string | null | undefined): WithTitle =>
+  title === undefined ? {} : { title };
+
+/** What the file at `path`, whose text is `text`, says for its title; nothing is known of what is no note. */
+export const titleIn = (path: NotePath, text: string): WithTitle =>
+  isNote(path) ? { title: noteTitleOf(text) ?? null } : {};
 
 /**
  * The modification time of a file after `change`: the one the change gives,
@@ -73,13 +97,14 @@ export type ChangeReason = "edit" | "renameLinks";
 /** A change in the vault's change log. */
 export type ChangeEvent =
   /** An existing file got new content. For `renameLinks`, `modifiedAt` is the time it keeps. */
-  | (WithModifiedAt & {
-      readonly type: "write";
-      readonly path: NotePath;
-      readonly version: ServerVersion;
-      readonly hash: ContentHash;
-      readonly reason: ChangeReason;
-    })
+  | (WithModifiedAt &
+      WithTitle & {
+        readonly type: "write";
+        readonly path: NotePath;
+        readonly version: ServerVersion;
+        readonly hash: ContentHash;
+        readonly reason: ChangeReason;
+      })
   /**
    * A file or folder appeared. A file's missing folders come first, each an
    * event of its own. `conflictOf`: the file is a conflict copy (衝突副本)
@@ -132,11 +157,12 @@ export type ReadNote = {
   readonly hash: ContentHash;
 };
 
-/** What a write or a create gives: the file's new version, hash and modification time. */
-export type Written = WithModifiedAt & {
-  readonly version: ServerVersion;
-  readonly hash: ContentHash;
-};
+/** What a write or a create gives: the file's new version, hash, modification time and title. */
+export type Written = WithModifiedAt &
+  WithTitle & {
+    readonly version: ServerVersion;
+    readonly hash: ContentHash;
+  };
 
 /** The file is not the version a write or delete was based on. */
 export class VersionConflict {

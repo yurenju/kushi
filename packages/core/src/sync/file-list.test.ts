@@ -41,6 +41,20 @@ describe("a file list kept on the device", () => {
     ]);
   });
 
+  test("a note's title is what the last write says, and not known when that does not tell", () => {
+    const listed = [
+      { kind: "file", path: notePath("a.md"), version: "1", hash: "h", title: "舊的" },
+    ] as const;
+    const write = { type: "write", path: notePath("a.md"), version: "2", hash: "h2" } as const;
+    expect(applyChanges(listed, [{ ...write, title: "新的", reason: "edit" }])).toEqual([
+      { ...listed[0], version: "2", hash: "h2", title: "新的" },
+    ]);
+    const { title: _, ...untold } = listed[0];
+    expect(applyChanges(listed, [{ ...write, reason: "edit" }])).toEqual([
+      { ...untold, version: "2", hash: "h2" },
+    ]);
+  });
+
   test("drops what was deleted", () => {
     const listed = applyChanges(
       [folder("舊的"), file("舊的/b.md"), file("a.md")],

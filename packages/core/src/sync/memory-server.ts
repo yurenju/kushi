@@ -18,6 +18,7 @@ import {
   linkNamesIn,
   type MovePlan,
   type NoteToCheck,
+  noteTitleOf,
   rewriteLinks,
 } from "../editor/core/index.ts";
 import {
@@ -90,7 +91,22 @@ type StoredFile = {
   readonly modifiedAt: number;
   /** Whether the real server keeps it as text, not as an attachment. */
   readonly text: boolean;
+  /** What it says for its title (筆記標題), with the text; null for nothing. */
+  readonly title: string | null;
 };
+
+const titleOfBytes = (content: Uint8Array): string | null => {
+  const text = decodeUtf8(content);
+  return text._tag === "Ok" ? (noteTitleOf(text.value) ?? null) : null;
+};
+
+/** What the server gives of the file at `path` as it stored it. */
+const writtenOf = (path: NotePath, { version, hash, modifiedAt, text, title }: StoredFile) => ({
+  version,
+  hash,
+  modifiedAt,
+  ...(text && isNote(path) ? { title } : {}),
+});
 
 const parsePath = (raw: string): NotePath =>
   match(parseNotePath(raw), {
@@ -381,6 +397,7 @@ export const createMemoryServerVault = (
       hash: sha256Hex(content),
       modifiedAt,
       text,
+      title: text ? titleOfBytes(content) : null,
     };
     const over = files.get(path)?.hash;
     files.set(path, file);
@@ -490,9 +507,7 @@ export const createMemoryServerVault = (
     ...[...files].map(([path, file]): ListEntry => ({
       kind: "file",
       path,
-      version: file.version,
-      hash: file.hash,
-      modifiedAt: file.modifiedAt,
+      ...writtenOf(path, file),
     })),
   ];
 
@@ -549,23 +564,23 @@ export const createMemoryServerVault = (
         const file = files.get(path);
         if (file === undefined) return err(new FileNotFound(path));
         if (file.version !== expected) return err(new VersionConflict(path, file.version));
-        const { version, hash, modifiedAt } = store(path, content, device);
-        logged({ type: "write", path, version, hash, modifiedAt, reason: "edit" }, actor);
-        return ok({ version, hash, modifiedAt });
+        const written = writtenOf(path, store(path, content, device));
+        logged({ type: "write", path, ...written, reason: "edit" }, actor);
+        return ok(written);
       },
       create: async (path, content, { conflictOf } = {}) =>
         gen(function* () {
           yield* withinLimit(path, content);
           addFolders(yield* placeFor(path), actor);
-          const { version, hash, modifiedAt } = store(path, content, device, true);
-          const entry = { kind: "file" as const, path, version, hash, modifiedAt };
+          const written = writtenOf(path, store(path, content, device, true));
+          const entry = { kind: "file" as const, path, ...written };
           logged(
             conflictOf === undefined
               ? { type: "create", entry }
               : { type: "create", entry, conflictOf },
             actor,
           );
-          return { version, hash, modifiedAt };
+          return written;
         }),
       createFolder: async (path) =>
         gen(function* () {
@@ -624,14 +639,14 @@ export const createMemoryServerVault = (
           const path = plan.moves.get(rewrite.path) ?? rewrite.path;
           const kept = files.get(path)?.modifiedAt;
           const content = encodeUtf8(rewrite.text);
-          const { version, hash, modifiedAt } = store(path, content, device, false, kept);
-          logged({ type: "write", path, version, hash, modifiedAt, reason: "renameLinks" }, actor);
-          return { path, version, hash };
+          const written = writtenOf(path, store(path, content, device, false, kept));
+          logged({ type: "write", path, ...written, reason: "renameLinks" }, actor);
+          return { path, version: written.version, hash: written.hash };
         });
         for (const { path, text } of following) {
           if (text === undefined) continue;
-          const { version, hash, modifiedAt } = store(path, encodeUtf8(text), device);
-          logged({ type: "write", path, version, hash, modifiedAt, reason: "edit" }, actor);
+          const written = writtenOf(path, store(path, encodeUtf8(text), device));
+          logged({ type: "write", path, ...written, reason: "edit" }, actor);
         }
         const descriptions = following.find((each) => each.descriptions)?.descriptions;
         return ok({
@@ -680,16 +695,12 @@ export const createMemoryServerVault = (
         const found = history.get(path)?.find((each) => each.id === id);
         if (file === undefined || found === undefined) return err(new FileNotFound(path));
         if (file.version !== expected) return err(new VersionConflict(path, file.version));
-        const { version, hash, modifiedAt } = store(
+        const written = writtenOf(
           path,
-          followingTasks(path, found.content),
-          device,
-          true,
-          clock(),
-          found.text,
+          store(path, followingTasks(path, found.content), device, true, clock(), found.text),
         );
-        logged({ type: "write", path, version, hash, modifiedAt, reason: "edit" }, actor);
-        return ok({ version, hash, modifiedAt });
+        logged({ type: "write", path, ...written, reason: "edit" }, actor);
+        return ok(written);
       },
       trash: async () => {
         purge();
@@ -708,16 +719,12 @@ export const createMemoryServerVault = (
         addFolders(place.value, actor);
         trash = trash.filter((each) => each !== entry);
         const { path } = entry;
-        const { version, hash, modifiedAt } = store(
+        const written = writtenOf(
           path,
-          entry.content,
-          device,
-          true,
-          clock(),
-          entry.text,
+          store(path, entry.content, device, true, clock(), entry.text),
         );
-        logged({ type: "create", entry: { kind: "file", path, version, hash, modifiedAt } }, actor);
-        return ok({ path, version, hash, modifiedAt });
+        logged({ type: "create", entry: { kind: "file", path, ...written } }, actor);
+        return ok({ path, ...written });
       },
       activity: async (query = {}) => {
         forgetOldChanges();

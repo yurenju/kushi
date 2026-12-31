@@ -16,10 +16,9 @@ import { searchKey } from "./search-key.ts";
 
 /**
  * Where a name a file can be found by comes from: its file name, or the title
- * of the task whose main note (主筆記) it is. A note's frontmatter `title` or
- * `aliases` will add sources of their own.
+ * of the task whose main note (主筆記) it is, or its own property `title`.
  */
-export type LinkNameSource = "fileName" | "taskTitle";
+export type LinkNameSource = "fileName" | "taskTitle" | "noteTitle";
 
 /** A name a file can be found and linked by, as shown in the link suggestions. */
 export type LinkName = {
@@ -113,25 +112,36 @@ export const linkedFilesOfPaths = (paths: readonly NotePath[]): LinkedFiles => (
   linkIndex: buildLinkIndex(paths.filter((path) => !isInDotEntry(path)).map((path) => ({ path }))),
 });
 
+/** What notes are called other than by their file names (筆記標題), each by its path. */
+export type Titles = {
+  /** Of the main notes (主筆記): their tasks' titles. */
+  readonly tasks?: ReadonlyMap<NotePath, string>;
+  /** Of other notes: their property `title`. */
+  readonly notes?: ReadonlyMap<NotePath, string>;
+};
+
+const titleNameOf = (path: NotePath, { tasks, notes }: Titles): LinkName | undefined => {
+  const task = tasks?.get(path);
+  if (task !== undefined) return linkNameOf(task, "taskTitle");
+  const title = notes?.get(path);
+  return title === undefined ? undefined : linkNameOf(title, "noteTitle");
+};
+
 /**
- * `files` as they are searched and listed, each main note (主筆記) by the
- * title of its task, which `titles` has by its path, and by its file name
- * after that. Links resolve and are written as before: a title is no name of
- * a file.
+ * `files` as they are searched and listed, each note that has a title by
+ * that, and by its file name after it. Links resolve and are written as
+ * before: a title is no name of a file.
  */
-export const withTaskTitles = (
-  files: VaultFiles,
-  titles: ReadonlyMap<NotePath, string>,
-): VaultFiles => {
-  if (!files.targets.some(({ path }) => titles.has(path))) return files;
-  const targets = files.targets
-    .map((target) => {
-      const title = titles.get(target.path);
-      return title === undefined
-        ? target
-        : { ...target, names: [linkNameOf(title, "taskTitle"), ...target.names] };
-    })
-    .toSorted(byName);
+export const withTitles = (files: VaultFiles, titles: Titles): VaultFiles => {
+  let isAny = false;
+  const titled = files.targets.map((target) => {
+    const name = titleNameOf(target.path, titles);
+    if (name === undefined) return target;
+    isAny = true;
+    return { ...target, names: [name, ...target.names] };
+  });
+  if (!isAny) return files;
+  const targets = titled.toSorted(byName);
   return { ...files, targets, matchIndex: buildMatchIndex(targets) };
 };
 
@@ -155,7 +165,7 @@ export const filesAfterMoves = (
  * Whether a note in `files` is named exactly what was `typed`, as matched
  * (`matchKey`): a name alone against each note's name, a name with `/`
  * against its path from the top. Spaces around it and `.md` after it do
- * not count, nor does the title of the task whose main note one is. The quick switcher offers to create a note only when none is.
+ * not count, nor does a title. The quick switcher offers to create a note only when none is.
  */
 export const hasNoteNamed = (files: VaultFiles, typed: string): boolean => {
   const key = matchKey(withoutNoteExtension(typed.trim()));

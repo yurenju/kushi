@@ -81,3 +81,23 @@ export const dayOfDailyNote = (
   if (day === undefined || folder === undefined) return undefined;
   return dailyNoteOn(day, folder, subfolders, [path, ...notes]) === path ? day : undefined;
 };
+
+/** The daily notes (`dailyNoteOn`) among `notes`, one for each day at most: `dayOfDailyNote` for all of them at once. */
+export const dailyNotesAmong = (
+  folder: NotePath | undefined,
+  subfolders: DailyNotesSubfolders,
+  notes: readonly NotePath[],
+): ReadonlySet<NotePath> => {
+  const byDay = new Map<Day, NotePath[]>();
+  if (folder === undefined) return new Set();
+  for (const path of notes) {
+    const day = dayNamed(path);
+    if (day === undefined) continue;
+    const those = byDay.get(day);
+    if (those === undefined) byDay.set(day, [path]);
+    else those.push(path);
+  }
+  return new Set(
+    [...byDay].flatMap(([day, those]) => dailyNoteOn(day, folder, subfolders, those) ?? []),
+  );
+};

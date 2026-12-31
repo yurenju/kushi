@@ -75,6 +75,7 @@ export const stateAfterMove = (state: LocalSyncState, move: FolderMove): LocalSy
     folders: state.base.folders.map((raw) => along(raw, move)),
   },
   modifiedAt: keysAlong(state.modifiedAt, move),
+  titles: state.titles && keysAlong(state.titles, move),
   unsentConflictCopies: Object.fromEntries(
     Object.entries(state.unsentConflictCopies).map(([copy, of]) => [
       along(copy, move),

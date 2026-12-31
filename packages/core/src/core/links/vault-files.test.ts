@@ -6,7 +6,7 @@ import {
   hasNoteNamed,
   resolveLink,
   vaultFilesOf,
-  withTaskTitles,
+  withTitles,
 } from "./index.ts";
 import { treeOf } from "./testing.ts";
 
@@ -78,7 +78,7 @@ describe("the files with the titles of the tasks whose main notes some are", () 
   const listed = vaultFilesOf(
     treeOf(["a.md", "專案/陽台種菜/README.md", "別處/README.md", "z.md"]),
   );
-  const files = withTaskTitles(listed, new Map([[main, "把陽台變成菜園"]]));
+  const files = withTitles(listed, { tasks: new Map([[main, "把陽台變成菜園"]]) });
   const found = (query: string) =>
     createLinkSearch(files)
       .search(query)
@@ -101,7 +101,7 @@ describe("the files with the titles of the tasks whose main notes some are", () 
   });
 
   test("list it where its title comes among the names", () => {
-    const names = withTaskTitles(listed, new Map([[main, "b"]])).targets.map(
+    const names = withTitles(listed, { tasks: new Map([[main, "b"]]) }).targets.map(
       ({ names: [first] }) => first?.text,
     );
     expect(names).toEqual(["a", "b", "README", "z"]);
@@ -118,7 +118,62 @@ describe("the files with the titles of the tasks whose main notes some are", () 
   });
 
   test("are the very same files when no main note is among them", () => {
-    expect(withTaskTitles(listed, new Map())).toBe(listed);
-    expect(withTaskTitles(listed, new Map([[path("不在.md"), "不在"]]))).toBe(listed);
+    expect(withTitles(listed, { tasks: new Map(), notes: new Map() })).toBe(listed);
+    expect(withTitles(listed, { tasks: new Map([[path("不在.md"), "不在"]]) })).toBe(listed);
+  });
+});
+
+describe("the files with the titles notes have of their own", () => {
+  const october = path("投稿/十月/content.md");
+  const listed = vaultFilesOf(
+    treeOf(["a.md", "投稿/十月/content.md", "投稿/九月/content.md", "z.md"]),
+  );
+  const files = withTitles(listed, { notes: new Map([[october, "看不懂的漫畫"]]) });
+  const found = (query: string) =>
+    createLinkSearch(files)
+      .search(query)
+      .map(({ target, name, nameMatches, folderMatches, fileName }) => [
+        target.path,
+        name.text,
+        nameMatches,
+        folderMatches,
+        fileName,
+      ]);
+
+  test("find a note by its title, its file name told beside it", () => {
+    expect(found("漫畫")).toEqual([
+      [october, "看不懂的漫畫", [{ from: 4, to: 6 }], [], { text: "content", matches: [] }],
+    ]);
+  });
+
+  test("find it by its file name, marked where that is told, and by the two together", () => {
+    const inFile = { text: "content", matches: [{ from: 0, to: 4 }] };
+    expect(found("cont")).toEqual([
+      [october, "看不懂的漫畫", [], [], inFile],
+      ["投稿/九月/content.md", "content", [{ from: 0, to: 4 }], [], undefined],
+    ]);
+    expect(found("cont 漫畫")).toEqual([
+      [october, "看不懂的漫畫", [{ from: 4, to: 6 }], [], inFile],
+    ]);
+  });
+
+  test("a title that is the file name but for case or width has none told beside it", () => {
+    const same = withTitles(listed, { notes: new Map([[october, "Ｃontent"]]) });
+    const [first] = createLinkSearch(same).search("十月");
+    expect(first?.name.text).toBe("Ｃontent");
+    expect(first?.fileName).toBeUndefined();
+  });
+
+  test("a main note goes by its task's title whatever it says itself", () => {
+    const both = withTitles(listed, {
+      tasks: new Map([[october, "寫十月號"]]),
+      notes: new Map([[october, "看不懂的漫畫"]]),
+    });
+    const target = both.targets.find((each) => each.path === october);
+    expect(target?.names.map(({ text }) => text)).toEqual(["寫十月號", "content"]);
+  });
+
+  test("a note can be made with a title's name", () => {
+    expect(hasNoteNamed(files, "看不懂的漫畫")).toBe(false);
   });
 });

@@ -25,7 +25,9 @@ import {
   undo,
 } from "./history.ts";
 import { type ImageLinkFates, imageLinkRewriter } from "./image-links.ts";
+import type { Replacement } from "./link-rewrite.ts";
 import { type NoteText, serializeNoteText } from "./note-text.ts";
+import { noteTitleIn, titleReplacement } from "./note-title.ts";
 import { replaceInHistory, replaceRanges, type ReplacementsFor } from "./replacing.ts";
 import { caret, type Position, type Selection } from "./selection.ts";
 import {
@@ -99,6 +101,20 @@ export type ContentInView = {
   readonly leave: () => void;
 };
 
+/** The note's title (its property `title`) being typed above the text. */
+export type TitleEdit = {
+  /**
+   * Has the note say `title`, and nothing else in it change: all that is set
+   * until `end` is one undo step. Nothing for a note that has no title. Made
+   * at once, or during a composition in the text once it ends.
+   */
+  readonly set: (title: string) => void;
+  /** Has the note say what it did before any of that, as it was written. */
+  readonly revert: () => void;
+  /** Nothing more is typed: what comes next is another step. */
+  readonly end: () => void;
+};
+
 export type NoteContent = {
   readonly note: () => NoteText;
   /** The note's raw text. */
@@ -127,6 +143,8 @@ export type NoteContent = {
    * none: an undo step of its own (see `NoteTasks.linkMoved`).
    */
   readonly linkTask: (line: number, id: string | undefined) => void;
+  /** Begins typing the note's title. */
+  readonly editTitle: () => TitleEdit;
   /**
    * Has every line of the tasks of `statuses`, by ID, say the status given:
    * an undo step of its own. Made at once, or during a composition once it
@@ -232,6 +250,44 @@ export const createNoteContent = (text: string, kept: History = emptyHistory): N
     history = recordEdit(history, before, edit, "alone", 0);
   };
 
+  const asTitle = (before: EditorState, edit: Edit) => {
+    history = recordEdit(history, before, edit, "title", 0);
+  };
+
+  const editTitle = (): TitleEdit => {
+    /** The line the title is on, as it was before it was typed. */
+    let was: string | undefined;
+    const write = (replacementNow: () => Replacement | undefined) =>
+      whenComposed(() => {
+        const replacement = replacementNow();
+        if (replacement !== undefined) {
+          makeOutside((before) => replaceRanges(before, [replacement]), asTitle);
+        }
+      });
+    /** The whole line `replacement` is on. */
+    const lineOf = ({ line }: Replacement) => note.lines[line]?.text ?? "";
+    return {
+      set: (title) =>
+        write(() => {
+          if (noteTitleIn(note) === title) return undefined;
+          const replacement = titleReplacement(note, title);
+          if (replacement !== undefined) was ??= lineOf(replacement);
+          return replacement;
+        }),
+      revert: () =>
+        write(() => {
+          const now = titleReplacement(note, "");
+          if (was === undefined || now === undefined || lineOf(now) === was) return undefined;
+          return { line: now.line, from: 0, to: lineOf(now).length, text: was };
+        }),
+      end: () =>
+        whenComposed(() => {
+          if (history.undo.at(-1)?.kind !== "title") return;
+          history = { ...history, newestStepGrows: false };
+        }),
+    };
+  };
+
   return {
     note: () => note,
     text: () => serializeNoteText(note),
@@ -264,6 +320,7 @@ export const createNoteContent = (text: string, kept: History = emptyHistory): N
         makeOutside((state) => linkTask(state, focus.line, id), asStep);
       });
     },
+    editTitle,
     setTaskStatuses: (statuses) =>
       whenComposed(() => {
         const changes = taskLinesOf(note).flatMap(({ id, line, status: was }) => {

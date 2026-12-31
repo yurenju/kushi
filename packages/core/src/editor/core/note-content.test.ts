@@ -340,3 +340,77 @@ test("a link rewritten moves the caret of each with its text", () => {
   expect(left.caret()).toBe("0:13");
   expect(right.caret()).toBe("0:7");
 });
+
+describe("the title typed above the text", () => {
+  const NOTE = "---\ntitle: '舊的' # 暫定\n---\n內文";
+
+  test("is in the text as it is typed, and is taken back at once, in its turn", () => {
+    const { content, left, right } = two(NOTE);
+    left.focus(false);
+    left.select(caret(3, 2));
+    right.select(caret(1, 14));
+    left.type("一");
+    const title = content.editTitle();
+    title.set("新");
+    title.set("新的");
+    title.set("新的：上");
+    title.end();
+    expect(left.text()).toBe("---\ntitle: 新的：上 # 暫定\n---\n內文一");
+    expect(right.text()).toBe(left.text());
+    expect(left.caret()).toBe("3:3");
+    expect(right.caret()).toBe("1:14");
+    left.type("二");
+    left.undo();
+    expect(left.text()).toBe("---\ntitle: 新的：上 # 暫定\n---\n內文一");
+    left.undo();
+    expect(left.text()).toBe("---\ntitle: '舊的' # 暫定\n---\n內文一");
+    left.redo();
+    expect(left.text()).toBe("---\ntitle: 新的：上 # 暫定\n---\n內文一");
+  });
+
+  test("typed another time is a step of its own", () => {
+    const { content, left } = two(NOTE);
+    for (const typed of ["一", "二"]) {
+      const title = content.editTitle();
+      title.set(typed);
+      title.end();
+    }
+    left.undo();
+    expect(left.text()).toBe("---\ntitle: 一 # 暫定\n---\n內文");
+  });
+
+  test("given up is as it was, to the byte, with nothing to undo", () => {
+    const { content, left } = two(NOTE);
+    const title = content.editTitle();
+    title.set("新的");
+    title.revert();
+    expect(content.text()).toBe(NOTE);
+    // Emptied and typed again.
+    title.set("又一個");
+    title.revert();
+    title.end();
+    expect(content.text()).toBe(NOTE);
+    left.undo();
+    expect(content.text()).toBe(NOTE);
+    expect(content.history().undo).toHaveLength(0);
+  });
+
+  test("as it is changes nothing, and a note without one stays as it is", () => {
+    const { content } = two(NOTE);
+    content.editTitle().set("舊的");
+    expect(content.text()).toBe(NOTE);
+    const without = two("內文").content;
+    without.editTitle().set("新的");
+    expect(without.text()).toBe("內文");
+  });
+
+  test("waits for what is composed in the text", () => {
+    const { content, left } = two(NOTE);
+    left.select(caret(3, 2));
+    left.compose("注");
+    content.editTitle().set("新的");
+    expect(content.text()).toBe(NOTE);
+    left.commit();
+    expect(content.text()).toBe("---\ntitle: 新的 # 暫定\n---\n內文注");
+  });
+});

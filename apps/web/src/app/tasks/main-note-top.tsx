@@ -97,7 +97,12 @@ const Head = (props: MainNoteTopProps & { readonly task: Task; readonly list: Ta
   // ↑ from the note's first row, and 改名: a main note is called as its task.
   useImperativeHandle(nameRef, () => ({ focusAtEnd: () => latest.current() }), []);
   useEffect(
-    () => openNotes.addNameEditor(path, { inUse: pane.inUse, edit: () => void latest.current() }),
+    () =>
+      openNotes.addNameEditor(path, {
+        of: "name",
+        inUse: pane.inUse,
+        edit: () => void latest.current(),
+      }),
     [openNotes, path, pane],
   );
 

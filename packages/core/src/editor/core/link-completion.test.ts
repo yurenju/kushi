@@ -89,8 +89,14 @@ describe("where link suggestions open", () => {
 });
 
 describe("picking a link suggestion", () => {
-  const pick = (marked: string, text: string) =>
-    markedOf(applyEditIntent(stateOf(marked), { _tag: "CompleteLink", text }).state);
+  const pick = (marked: string, text: string, title?: string) =>
+    markedOf(
+      applyEditIntent(stateOf(marked), {
+        _tag: "CompleteLink",
+        text,
+        ...(title === undefined ? {} : { title }),
+      }).state,
+    );
 
   test("writes the link text in place of what was typed, closes the link, and puts the caret after ]]", () => {
     expect(pick("寫到[[想‸", "想法")).toBe("寫到[[想法]]‸");
@@ -109,6 +115,24 @@ describe("picking a link suggestion", () => {
     expect(pick("[[舊‸]]", "新")).toBe("[[新]]‸");
     expect(pick("[[舊‸名|別名]] 後", "新")).toBe("[[新|別名]]‸ 後");
     expect(pick("[[舊‸#標題]]", "新")).toBe("[[新#標題]]‸");
+  });
+
+  test("a note called by its title is linked with the title as the text", () => {
+    expect(pick("看[[十‸ 吧", "專案/content", "十月號：投稿")).toBe(
+      "看[[專案/content|十月號：投稿]]‸ 吧",
+    );
+    expect(pick("[[舊‸]]", "content", "投稿")).toBe("[[content|投稿]]‸");
+  });
+
+  test.each([
+    ["an embed", "![[十‸", "投稿", "![[content]]‸"],
+    ["a link that has a text", "[[舊‸|別名]]", "投稿", "[[content|別名]]‸"],
+    ["a link to a heading", "[[舊‸#段落]]", "投稿", "[[content#段落]]‸"],
+    ["a title with [", "[[十‸", "投稿 [1", "[[content]]‸"],
+    ["a title with ]", "[[十‸", "投稿 1]", "[[content]]‸"],
+    ["a title with |", "[[十‸", "a|b", "[[content]]‸"],
+  ])("%s is written without it", (_, marked, title, expected) => {
+    expect(pick(marked, "content", title)).toBe(expected);
   });
 
   test("in code nothing changes", () => {

@@ -543,12 +543,57 @@
   display: block;
   outline: none;
   caret-color: var(--ink);
+  /* Else Firefox writes a second space as a non-breaking one, which would go into the file. */
+  white-space: pre-wrap;
 }
 
 /* A name it cannot take: said under the name in danger, the gap to the
    text moving below the sentence. */
 .note-name:has(.note-name-field[aria-invalid="true"]) {
   margin-block-end: 0;
+}
+
+/* The file name under a title of the note's own: small, and next to it, the
+   gap to the text moving below. The same line whether it is edited or not. */
+.note-name-line:has(+ .note-file-name:not([hidden])) .note-name {
+  margin-block-end: 0;
+}
+
+.note-file-name {
+  /* allow-px: close under the title, whose line has room of its own */
+  margin: 2px 0 round(var(--paragraph-gap), 1px);
+  font: var(--ui-body);
+  color: var(--ink-meta);
+  cursor: text;
+  overflow-wrap: break-word;
+
+  &[hidden] {
+    display: none;
+  }
+
+  &:hover {
+    color: var(--ink-muted);
+  }
+
+  & .note-name-field {
+    display: inline;
+  }
+
+  &:has(+ .note-name-problem) {
+    margin-block-end: 0;
+  }
+}
+
+/* As wide as it is; while the caret is there, `.md` says it is the file's name. */
+.note-file-name-text {
+  border-radius: var(--radius-item);
+
+  &:has(:focus) {
+    background: var(--label);
+    /* allow-px: the background a little around the text, which stays where it was */
+    box-shadow: 0 0 0 4px var(--label);
+    color: var(--ink);
+  }
 }
 
 /* 改名 of a canvas (vault/rename-dialog.tsx): one box, and under it what is wrong with the name. */

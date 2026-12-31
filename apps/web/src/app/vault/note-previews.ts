@@ -69,7 +69,16 @@ export const createNotePreviews = (
   vault: Vault,
   listing: VaultListing,
   capabilities: Capabilities,
-  { clock, thumbnailCache }: { readonly clock: Clock; readonly thumbnailCache: ThumbnailCache },
+  {
+    clock,
+    thumbnailCache,
+    noteRead: tellRead,
+  }: {
+    readonly clock: Clock;
+    readonly thumbnailCache: ThumbnailCache;
+    /** Told of the text of each note read (`NoteTitles.noteRead`). */
+    readonly noteRead: (path: NotePath, text: string) => void;
+  },
 ): NotePreviews => {
   const near = new Set<NotePath>();
   /** Those that came near since the last were read. */
@@ -90,6 +99,7 @@ export const createNotePreviews = (
     keep: (path, outcome) => {
       switch (outcome._tag) {
         case "Read":
+          tellRead(path, outcome.text);
           return noteRead(path, outcome.text);
         case "NotDownloaded":
           return NOT_DOWNLOADED;

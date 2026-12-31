@@ -59,7 +59,7 @@ import { useNotices } from "../notice/notices.ts";
 import { useOfferCommands } from "../shell/commands.ts";
 import { leavePage } from "../shell/leave-page.ts";
 import { withShortcut } from "../shell/with-shortcut.ts";
-import { useMainNoteTitles } from "../tasks/main-note-titles.ts";
+import { useNoteTitles } from "../vault/note-titles.ts";
 import { asImageRead } from "../vault/image-source.ts";
 import { useComingBack } from "../vault/coming-back.ts";
 import { useSaving } from "../vault/saving-context.ts";
@@ -110,7 +110,7 @@ import { usePasteImages } from "./paste-images.ts";
 import { pixelsOf } from "./picture.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { canvasMessages } from "./canvas.messages.ts";
-import { cardLabel } from "./card-label.ts";
+import { cardLabel, useCardTitle, useTitleOfFile } from "./card-label.ts";
 
 /**
  * What is drawn of the canvas, where it lies on it. Moving and zooming only
@@ -201,6 +201,8 @@ const gripShown = ({ gesture, grip }: CanvasState): Grip | undefined => {
 /** The most a name takes across, as the styles have it, to keep it in the pane. */
 const TIP_WIDTH = 280;
 
+const CardLabel = ({ card }: { readonly card: Card }) => cardLabel(card, useCardTitle(card));
+
 /**
  * The name of a card that is a block of colour: the one the mouse rests on,
  * beside the pointer, or else the one with the focus, under it.
@@ -228,7 +230,7 @@ const NameTip = ({ state, focused }: { state: CanvasState; focused: string | und
       }}
       aria-hidden="true"
     >
-      {cardLabel(card)}
+      <CardLabel card={card} />
     </p>
   );
 };
@@ -256,7 +258,12 @@ export const CanvasPane = (props: {
   const vault = useVault();
   const capabilities = useCapabilities();
   const listing = useVaultListing();
-  const mainNoteTitles = useMainNoteTitles();
+  const noteTitles = useNoteTitles();
+  const titleOf = useTitleOfFile();
+  const titleOfFile = useRef(titleOf);
+  useEffect(() => {
+    titleOfFile.current = titleOf;
+  }, [titleOf]);
   const comingBack = useComingBack();
   const { clock, openNotes } = useSaving();
   const [{ reads, partOf }] = useState(() => ({
@@ -268,6 +275,7 @@ export const CanvasPane = (props: {
       comingBack,
       clock,
       store,
+      noteRead: noteTitles.noteRead,
     }),
     partOf: createDrawnPart(),
   }));
@@ -291,9 +299,9 @@ export const CanvasPane = (props: {
       writing,
       services: {
         linkFiles: {
-          current: mainNoteTitles.files,
+          current: noteTitles.files,
           written: listing.writtenSince,
-          onChange: mainNoteTitles.subscribe,
+          onChange: noteTitles.subscribeFiles,
         },
         images: {
           read: (image: NotePath) =>
@@ -307,7 +315,7 @@ export const CanvasPane = (props: {
         openLink: links.open,
       },
     }),
-    [vault, writing, reads, listing, mainNoteTitles, session, links],
+    [vault, writing, reads, listing, noteTitles, session, links],
   );
   const { view, gesture } = state;
   const pane = useRef<HTMLDivElement>(null);
@@ -336,6 +344,7 @@ export const CanvasPane = (props: {
       element: shown,
       store,
       drawing: reads.drawing,
+      titleOf: (file) => titleOfFile.current(file),
       unsaved: session.unsaved,
       editor: writing.editor,
       composing: writing.composing,

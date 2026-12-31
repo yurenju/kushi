@@ -97,6 +97,9 @@ import {
   type VaultAdapter,
   type VersionConflict,
   withModifiedAt,
+  titleIn,
+  type WithTitle,
+  withTitle,
   type ChangeEvent,
   ServerUnreachable,
 } from "@kushi/core/sync/index.ts";
@@ -134,6 +137,7 @@ import {
   type FolderSnapshot,
   leftBySync,
   snapshotOf,
+  retitledBetween,
   syncedBetween,
   withSynced,
 } from "./local-copy-snapshot.ts";
@@ -290,6 +294,12 @@ export class NotOnServer {
   constructor(readonly path: NotePath) {}
 }
 
+/** The most notes changed here and not synced that are read for their titles, when the vault is listed. */
+const NOTES_READ = 100;
+
+/** What the server tells of a file, for the vault to list it with. */
+type FileFacts = Pick<VaultFile, "modifiedAt" | "title">;
+
 /** Every path in `entries`, nested, as a flat list. */
 const flatten = (entries: readonly VaultEntry[]): EntryInTree[] =>
   entries.flatMap((entry): EntryInTree[] =>
@@ -301,6 +311,7 @@ const flatten = (entries: readonly VaultEntry[]): EntryInTree[] =>
             path: entry.path,
             ...(entry.version === undefined ? {} : { version: entry.version.token }),
             ...withModifiedAt(entry.modifiedAt),
+            ...withTitle(entry.title),
           },
         ],
   );
@@ -501,6 +512,8 @@ export const localCopyAdapter = (
   type Synced = {
     readonly report: MirrorReport;
     readonly sent: ReadonlyMap<string, number>;
+    /** The notes whose titles (筆記標題) the folder's sync state has otherwise now. */
+    readonly retitled: readonly string[];
   };
 
   /**
@@ -508,7 +521,9 @@ export const localCopyAdapter = (
    * times and hashes. Kept here, as reading them from the folder while a
    * sync replaces the files can find them missing.
    */
-  let lastSync: Pick<LocalSyncState, "base" | "modifiedAt"> & { readonly hashes: HashCache } = {
+  let lastSync: Pick<LocalSyncState, "base" | "modifiedAt" | "titles"> & {
+    readonly hashes: HashCache;
+  } = {
     ...EMPTY_LOCAL_SYNC_STATE,
     hashes: new Map(),
   };
@@ -639,7 +654,9 @@ export const localCopyAdapter = (
           reports: report.reports,
           unsentConflictCopies: report.unsentConflictCopies,
           modifiedAt: report.modifiedAt,
+          titles: report.titles,
         };
+        const retitled = retitledBetween(kept, next);
         let after: FolderSnapshot | undefined;
         const saved = await keep(kept, next, async () => {
           // The hashes are those of the listing, which hashes what this sync wrote.
@@ -680,7 +697,7 @@ export const localCopyAdapter = (
                 [...report.uploaded, ...report.deletedLocally].filter((path) => !left.has(path)),
               ),
         );
-        return { report, sent };
+        return { report, sent, retitled };
       }),
     );
 
@@ -1007,14 +1024,19 @@ export const localCopyAdapter = (
       downloading = false;
       progress = undefined;
       fromServer.clear();
-      const { report, sent } = synced.value;
+      const { report, sent, retitled } = synced.value;
       // A file the sync leaves out is changed in the folder all the
       // same, by another program: the first sync to leave it out says so.
       const before = new Set(unsynced.map((file) => file.path));
       const newlyUnsynced = report.unsynced
         .map((file) => file.path)
         .filter((path) => !before.has(path) && !sent.has(path));
-      tell([...changedHere(report), ...changedOutside(report, sent), ...newlyUnsynced]);
+      tell([
+        ...changedHere(report),
+        ...changedOutside(report, sent),
+        ...newlyUnsynced,
+        ...retitled.filter((path) => !sent.has(path)),
+      ]);
       // Synced up to there, a move too, which pushed again would sync in full.
       followedTo = report.cursor;
       followedMoves.clear();
@@ -1129,53 +1151,94 @@ export const localCopyAdapter = (
     return read;
   };
 
+  /** The title of each note read for it (`titlesHere`), by its path, and the version that has it. */
+  const titlesRead = new Map<NotePath, { readonly token: string } & WithTitle>();
+  /**
+   * What the notes changed here and not synced since say for their titles
+   * (筆記標題), each read once. They are few; of more than `NOTES_READ`, as
+   * when another program changed the whole folder, none is known until synced.
+   */
+  const titlesHere = async (
+    changedNotes: readonly VaultFile[],
+  ): Promise<ReadonlyMap<NotePath, WithTitle>> => {
+    if (changedNotes.length > NOTES_READ) return new Map();
+    const read = await Promise.all(
+      changedNotes.map(async ({ path, version }) => {
+        const last = titlesRead.get(path);
+        if (last !== undefined && last.token === version?.token) return [path, last] as const;
+        const note = await files.readNote(path);
+        if (note._tag === "Err") return [path, {}] as const;
+        const title = titleIn(path, note.value.text);
+        titlesRead.set(path, { token: note.value.version.token, ...title });
+        return [path, title] as const;
+      }),
+    );
+    return new Map(read);
+  };
+
   /**
    * The files in the folder with their modification times (修改時間): the
    * server's for a file as the last sync left it, as the folder has only the
    * time the sync wrote it; the folder's own for one changed here since. The
-   * hash cache tells the two apart without reading any file. `serverTimes`
-   * gives the times of files the first sync has not finished with.
+   * hash cache tells the two apart without reading any file. The same goes
+   * for the titles of notes (筆記標題), but one changed here since is read for
+   * its own (`titlesHere`). `there` has the files the first sync has not finished with, as
+   * the server lists them.
    */
-  const withServerTimes = async (
+  const asOnServer = async (
     entries: readonly VaultEntry[],
-    serverTimes: ReadonlyMap<string, number> = new Map(),
+    there: ReadonlyMap<string, FileFacts> = new Map(),
   ): Promise<readonly VaultEntry[]> => {
     await recalled;
-    const { base, modifiedAt, hashes } = lastSync;
-    const timeOf = (file: VaultFile): number | undefined => {
+    const { base, modifiedAt, titles, hashes } = lastSync;
+    const factsOf = (file: VaultFile): FileFacts | undefined => {
       const path = file.path.normalize("NFC");
       const before = movedFrom.get(file.path)?.normalize("NFC") ?? path;
       const syncedHash = base.files[before];
       if (syncedHash === undefined) {
-        return dirty.has(file.path) ? undefined : serverTimes.get(path);
+        return dirty.has(file.path) ? undefined : there.get(path);
       }
       const hashed = hashes.get(path) ?? hashes.get(before);
       return hashed?.modified === file.modifiedAt && hashed?.hash === syncedHash
-        ? modifiedAt[before]
+        ? {
+            ...withModifiedAt(modifiedAt[before]),
+            ...(titles !== undefined && isNote(file.path) ? { title: titles[before] ?? null } : {}),
+          }
         : undefined;
     };
-    const timed = (entry: VaultEntry): VaultEntry => {
-      if (entry.kind === "folder") return { ...entry, children: entry.children.map(timed) };
-      const time = timeOf(entry);
-      return time === undefined ? entry : { ...entry, modifiedAt: time };
+    const changedNotes: VaultFile[] = [];
+    const told = (entry: VaultEntry): VaultEntry => {
+      if (entry.kind === "folder") return { ...entry, children: entry.children.map(told) };
+      const facts = factsOf(entry);
+      if (facts === undefined && isNote(entry.path)) changedNotes.push(entry);
+      return { ...entry, ...facts };
     };
-    return entries.map(timed);
+    const tree = entries.map(told);
+    // A server that tells of none is one whose notes are called by what is read of them.
+    const read =
+      titles === undefined ? new Map<NotePath, WithTitle>() : await titlesHere(changedNotes);
+    if (read.size === 0) return tree;
+    const withRead = (entry: VaultEntry): VaultEntry =>
+      entry.kind === "folder"
+        ? { ...entry, children: entry.children.map(withRead) }
+        : { ...entry, ...withTitle(read.get(entry.path)?.title) };
+    return tree.map(withRead);
   };
 
   const listTree = async (): AsyncResult<readonly VaultEntry[], VaultAccessFailed> => {
     const here = await files.listTree();
     if (here._tag === "Err") return here;
-    if (!downloading) return ok(await withServerTimes(here.value));
+    if (!downloading) return ok(await asOnServer(here.value));
     const listing = await server.list();
-    if (listing._tag === "Err") return ok(await withServerTimes(here.value));
-    const serverTimes = new Map(
-      listing.value.entries.flatMap((entry): [string, number][] =>
-        entry.kind === "file" && entry.modifiedAt !== undefined
-          ? [[entry.path.normalize("NFC"), entry.modifiedAt]]
+    if (listing._tag === "Err") return ok(await asOnServer(here.value));
+    const there = new Map(
+      listing.value.entries.flatMap((entry): [string, FileFacts][] =>
+        entry.kind === "file"
+          ? [[nfc(entry.path), { ...withModifiedAt(entry.modifiedAt), ...withTitle(entry.title) }]]
           : [],
       ),
     );
-    const inFolder = flatten(await withServerTimes(here.value, serverTimes));
+    const inFolder = flatten(await asOnServer(here.value, there));
     const paths = new Set(inFolder.map((entry) => entry.path));
     return ok(
       treeOf([...inFolder, ...listing.value.entries.filter((entry) => !paths.has(entry.path))]),
@@ -1207,7 +1270,7 @@ export const localCopyAdapter = (
       const path = parseNotePath(entry.path);
       return path._tag === "Ok" ? [{ ...entry, path: path.value }] : [];
     });
-    return withServerTimes(treeOf(entries));
+    return asOnServer(treeOf(entries));
   };
 
   /** `read` in the folder, else, while downloading, `fallback` from the server. */

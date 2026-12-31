@@ -57,6 +57,8 @@ export const createCanvasReads = (options: {
   readonly comingBack: ComingBack;
   readonly clock: Clock;
   readonly store: CanvasStore;
+  /** Told of the text of each note read (`NoteTitles.noteRead`). */
+  readonly noteRead: (path: NotePath, text: string) => void;
 }): CanvasReads => {
   const { vault, listing, openNotes, store } = options;
   const restListeners = new Set<() => void>();
@@ -88,6 +90,7 @@ export const createCanvasReads = (options: {
     openNotes,
     wanted,
     followsTyping: false,
+    noteRead: options.noteRead,
   });
 
   return {

@@ -2,6 +2,7 @@
 import { memo } from "react";
 import {
   type Canvas,
+  type CanvasNode,
   type Edge,
   type EdgePath,
   edgePath,
@@ -14,7 +15,7 @@ import {
 import { colorStyle } from "./canvas-card.tsx";
 import { t } from "../../lib/i18n/index.ts";
 import { canvasMessages } from "./canvas.messages.ts";
-import { cardLabel } from "./card-label.ts";
+import { cardLabel, useFileTitle } from "./card-label.ts";
 
 const at = ({ x, y }: Point): string => `${x} ${y}`;
 
@@ -29,8 +30,8 @@ export type DrawnEdge = {
   readonly path: EdgePath;
   /** The area its text takes, when it has one. */
   readonly label: Rect | undefined;
-  readonly from: string;
-  readonly to: string;
+  readonly from: CanvasNode;
+  readonly to: CanvasNode;
 };
 
 /** The edges of `canvas`; of `before`, those drawn of a canvas before, the same object where the edge and what it is between are the same. */
@@ -39,11 +40,6 @@ export const drawnEdges = (
   before?: { readonly canvas: Canvas; readonly edges: readonly DrawnEdge[] },
 ): readonly DrawnEdge[] => {
   const last = new Map(before?.edges.map((drawn) => [drawn.edge, drawn]));
-  const nameOf = (id: string) => {
-    const node = nodeById(canvas, id);
-    if (node === undefined) return "";
-    return isCard(node) ? cardLabel(node) : node.label;
-  };
   return canvas.edges.flatMap((edge) => {
     const from = nodeById(canvas, edge.from.node);
     const to = nodeById(canvas, edge.to.node);
@@ -63,8 +59,8 @@ export const drawnEdges = (
         edge,
         path,
         label: labelArea(edge.label, path.middle),
-        from: nameOf(edge.from.node),
-        to: nameOf(edge.to.node),
+        from,
+        to,
       },
     ];
   });
@@ -90,8 +86,16 @@ type EdgeViewProps = {
   readonly dragged: boolean;
 };
 
+/** What is at an end of an edge, as it is named. */
+const useNodeName = (node: CanvasNode): string => {
+  const title = useFileTitle(node.kind === "file" ? node.file : undefined);
+  return isCard(node) ? cardLabel(node, title) : node.label;
+};
+
 const EdgeView = memo(({ drawn, selected, dragged }: EdgeViewProps) => {
-  const { edge, path, from, to } = drawn;
+  const { edge, path } = drawn;
+  const from = useNodeName(drawn.from);
+  const to = useNodeName(drawn.to);
   return (
     <g
       className="canvas-edge"

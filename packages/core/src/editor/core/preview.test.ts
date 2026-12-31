@@ -26,6 +26,11 @@ describe("a preview's first body line", () => {
     expect(firstLine(["## **散步** ##", "內文"])).toBe("內文");
   });
 
+  test("skips a heading that says the note's title too", () => {
+    expect(firstLine(["---", "title: 一年的陽台", "---", "# 一年的陽台", "內文"])).toBe("內文");
+    expect(firstLine(["---", "title: 一年的陽台", "---", "# 十月", "內文"])).toBe("十月");
+  });
+
   test("tells names apart as the vault does: without case or full-width forms", () => {
     expect(firstLine(["# ＫＵＳＨＩ notes", "內文"], "Kushi Notes.md")).toBe("內文");
   });

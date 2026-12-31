@@ -659,6 +659,23 @@ p.breadcrumb,
   text-overflow: ellipsis;
 }
 
+/* Where a file found is (found-place.tsx): the folder is cut short first, before the file name after it. */
+.found-place {
+  display: flex;
+  white-space: pre;
+}
+
+.found-place-folder,
+.found-place-file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.found-place-file {
+  flex-shrink: 0;
+  max-inline-size: 100%;
+}
+
 .quick-switcher-name {
   flex-shrink: 0;
   max-inline-size: 100%;

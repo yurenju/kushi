@@ -124,6 +124,7 @@ describe("writing a note the server rewrote links in meanwhile", () => {
       version: rewritten[0]?.version,
       hash: rewritten[0]?.hash,
       modifiedAt: 1000,
+      title: null,
     });
     const typed = unwrap(await write("a.md", "見 [[靈感]]，新寫的", written.version));
     expect(typed.modifiedAt).toBe(3000);

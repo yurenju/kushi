@@ -606,7 +606,8 @@ export const tableEditOf = (
           )
         : replaceSelection(note, tables, range, "");
     case "CompleteLink": {
-      const completion = place === undefined ? undefined : linkCompletion(state, text);
+      const completion =
+        place === undefined ? undefined : linkCompletion(state, intent.text, intent.title);
       return completion === undefined
         ? undefined
         : replaceSelection(

@@ -52,6 +52,10 @@ export type NoteSource = {
   readonly of: (path: NotePath) => EmbeddedText | undefined;
   /** Calls `listener` when that changes. Returns a function that unsubscribes. */
   readonly subscribe: (path: NotePath, listener: () => void) => () => void;
+  /** What the note at `path` is called (筆記標題); undefined when that is its file name. */
+  readonly titleOf: (path: NotePath) => string | undefined;
+  /** Calls `listener` when that changes, for any note. Returns a function that unsubscribes. */
+  readonly onTitles: (listener: () => void) => () => void;
   /** Has the note at `path` read, and again as it changes, until the function returned is called: it is near what is seen. */
   readonly want: (path: NotePath) => () => void;
   /** Where the images come from that the note at `path` embeds. */
@@ -94,7 +98,7 @@ const sameContent = (one: Content, other: Content): boolean =>
 
 const why = (says: string): Content => ({ _tag: "Why", says });
 
-/** The name of the note an embed names, as its title says it. */
+/** The name of the file an embed names, for a note that is called nothing else, or is not there. */
 const embedName = ({ target }: NoteEmbed): string => withoutNoteExtension(nameOf(target));
 
 const titleButton = (className: string): HTMLButtonElement => {
@@ -181,6 +185,10 @@ export const attachNoteEmbeds = (
     return path === undefined || (isNote(path) && path !== source.notePath) ? embed : undefined;
   };
 
+  /** What the note of an embed is called, `path` being where it is. */
+  const nameOfNote = (embed: NoteEmbed, path: NotePath | undefined): string =>
+    (path === undefined ? undefined : source.titleOf(path)) ?? embedName(embed);
+
   const contentOf = (embed: NoteEmbed, { path }: Drawn): Content => {
     const { subpath } = embed;
     if (path === undefined) {
@@ -216,7 +224,10 @@ export const attachNoteEmbeds = (
         showWhy(one, t(editorMessages.embedEmpty));
         return;
       case "NoSection": {
-        const names = { note: embedName(embed), section: sectionNames(embed.subpath).join(" › ") };
+        const names = {
+          note: nameOfNote(embed, path),
+          section: sectionNames(embed.subpath).join(" › "),
+        };
         showWhy(one, t(editorMessages.embedNoSection, names));
         return;
       }
@@ -259,7 +270,7 @@ export const attachNoteEmbeds = (
     if (line === null || embed === undefined) return;
     one.line = line;
     const path = pathOf(embed);
-    const name = embedName(embed);
+    const name = nameOfNote(embed, path);
     if (one.name.textContent !== name) {
       one.name.textContent = name;
       one.fold.ariaLabel = name;
@@ -395,6 +406,13 @@ export const attachNoteEmbeds = (
     if (!editor.composing()) editor.redraw();
   });
 
+  const stopTitles = source.onTitles(() => {
+    for (const one of drawn.values()) {
+      const embed = one.line === undefined ? undefined : noteEmbedOfLine(one.line);
+      if (embed !== undefined && one.name.textContent !== nameOfNote(embed, one.path)) later(one);
+    }
+  });
+
   /** The embed the title of which `target` is in, or the lines of which are around it. */
   const oneAround = (target: Element): Drawn | undefined => {
     const element = target.closest(`.${NOTE_EMBED_CLASS}`);
@@ -430,6 +448,7 @@ export const attachNoteEmbeds = (
     },
     destroy: () => {
       unsubscribe();
+      stopTitles();
       observer.disconnect();
       for (const one of drawn.values()) drop(one);
     },

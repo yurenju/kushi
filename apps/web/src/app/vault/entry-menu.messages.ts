@@ -14,6 +14,16 @@ export const entryMenuMessages = defineMessages("entry-menu", {
     en: "New folder",
   },
   rename: { about: "Menu item", en: "Rename" },
+  editTitle: {
+    about:
+      "Menu item of a note in the note list that goes by its property “title”: edits that in its row",
+    en: "Edit title",
+  },
+  renameFile: {
+    about:
+      "Menu item of a note in the note list that goes by its title: renames its file in its row",
+    en: "Rename file…",
+  },
   move: { about: "Menu item: asks for the folder to move it to", en: "Move to…" },
   delete: { about: "Menu item, red: asks before it deletes", en: "Delete" },
   offline: {

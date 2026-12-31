@@ -122,6 +122,7 @@ import { commandTitle } from "./command-title.ts";
 import { withShortcut } from "./with-shortcut.ts";
 import { QuickSwitcher, type QuickSwitcherOpening } from "./quick-switcher.tsx";
 import { moveSidebar, settleSidebar } from "./sidebar-motion.ts";
+import { useIsTitled } from "../vault/note-titles.ts";
 import { useSidebarOpen } from "./sidebar-open.ts";
 import { SidebarEdge, SidebarWidthShell } from "./sidebar-width.tsx";
 import { StopSyncDialog } from "./stop-sync-dialog.tsx";
@@ -377,19 +378,26 @@ export const VaultShell = (props: {
   const [openCanvases] = useState(createOpenCanvases);
   useConfirmLeavingWhileImporting(importRun);
   const whyRenameOff = useWhyRenamingOffIn(props.vault);
-  /** 改名, 搬移到… and 刪除 for `open`, the first two off with why while renaming is. */
+  /** Whether the note open goes by a title of its own (筆記標題), which 修改標題 edits. */
+  const isTitled = useIsTitled(note);
+  /**
+   * 改名, 搬移到… and 刪除 for `open`, the first two off with why while renaming
+   * is. For a note with a title of its own, 修改標題 and 改檔名… in place of 改名:
+   * the title is in the note's text, which can be changed offline too.
+   */
   const noteActions = (open: NotePath): CommandActions => {
     // Nothing to delete where the page says there is no such note.
     const deleting = mayBeThere(open) ? { deleteNote: () => setDeletingNote(open) } : {};
     const why = renamingOffInMenu(whyRenameOff(open));
-    if (why !== undefined) {
-      return { renameNote: { off: why }, moveNote: { off: why }, ...deleting };
-    }
+    const rename = isCanvas(open)
+      ? () => leavePage(() => setRenaming(open))
+      : () => openNotes.editName(open);
+    const renameItem = why === undefined ? rename : { off: why };
     return {
-      renameNote: isCanvas(open)
-        ? () => leavePage(() => setRenaming(open))
-        : () => openNotes.editName(open),
-      moveNote: () => setMovingNote(open),
+      ...(isTitled && open === note
+        ? { editNoteTitle: () => openNotes.editTitle(open), renameNoteFile: renameItem }
+        : { renameNote: renameItem }),
+      moveNote: why === undefined ? () => setMovingNote(open) : { off: why },
       ...deleting,
     };
   };

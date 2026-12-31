@@ -1265,6 +1265,153 @@ describe("a change waiting that the server will not take (送不出去的修改)
   });
 });
 
+/** Each file `vault` lists at the top, with its title; undefined when that is not known. */
+const titlesIn = async (vault: RemoteVault): Promise<Record<string, string | null | undefined>> => {
+  const tree = await vault.listTree();
+  if (tree._tag === "Err") return panic("the vault cannot be listed", tree.error);
+  return Object.fromEntries(
+    tree.value.flatMap((entry) => (entry.kind === "file" ? [[entry.path, entry.title]] : [])),
+  );
+};
+
+/** `text` with the property `title`. */
+const titled = (title: string, text = "內文") => `---\ntitle: ${title}\n---\n${text}`;
+
+describe("the titles of notes (筆記標題) in the file list", () => {
+  /** A vault on `server`, and what the cache of this device holds. */
+  const open = (server: ServerVault, cache = memoryCache()) => ({
+    cache,
+    vault: kushiServerAdapter("筆記", server, {
+      copyMark,
+      cache,
+      events: new EventTarget(),
+    }).vault,
+  });
+  /** `memory`, counting how often it is asked for the whole list. */
+  const counting = (memory: ServerVault) => {
+    const asked = { lists: 0, reachable: true };
+    const cutOff = () => err(new ServerUnreachable("offline"));
+    const server: ServerVault = {
+      ...memory,
+      list: async () => {
+        asked.lists += 1;
+        return asked.reachable ? memory.list() : cutOff();
+      },
+      changesSince: async (cursor) => (asked.reachable ? memory.changesSince(cursor) : cutOff()),
+      write: async (...args) => (asked.reachable ? memory.write(...args) : cutOff()),
+      create: async (...args) => (asked.reachable ? memory.create(...args) : cutOff()),
+    };
+    return { asked, server };
+  };
+  /** `server` from before it told of titles. */
+  const untitled = (server: ServerVault): ServerVault => {
+    const without = <T extends object>(value: T): T => {
+      const copy = { ...value };
+      if ("title" in copy) delete copy.title;
+      return copy;
+    };
+    return {
+      ...server,
+      list: async () => {
+        const listing = await server.list();
+        return listing._tag === "Ok"
+          ? ok({ ...listing.value, entries: listing.value.entries.map(without) })
+          : listing;
+      },
+      changesSince: async (cursor) => {
+        const since = await server.changesSince(cursor);
+        return since._tag === "Ok"
+          ? ok({
+              ...since.value,
+              changes: since.value.changes.map((change) =>
+                change.type === "create"
+                  ? { ...change, entry: without(change.entry) }
+                  : without(change),
+              ),
+            })
+          : since;
+      },
+    };
+  };
+
+  test("are the server's, for notes never read here, and follow what other devices do", async () => {
+    const memory = createMemoryServerVault({
+      files: { "a.md": titled("一年的陽台"), "b.md": "沒有", "c.png": "圖" },
+    });
+    const { vault } = open(memory);
+    expect(await titlesIn(vault)).toEqual({
+      "a.md": "一年的陽台",
+      "b.md": null,
+      "c.png": undefined,
+    });
+
+    const phone = memory.asDevice("phone");
+    const a = await phone.read(notePath("a.md"));
+    if (a._tag === "Err") return panic("a.md is not there");
+    await phone.write(notePath("a.md"), encodeUtf8("拿掉了"), a.value.version);
+    await phone.create(notePath("d.md"), encodeUtf8(titled("新的")));
+    await phone.move(notePath("b.md"), notePath("e.md"), { links: "rewrite" });
+    expect(await titlesIn(vault)).toEqual({
+      "a.md": null,
+      "c.png": undefined,
+      "d.md": "新的",
+      "e.md": null,
+    });
+    return undefined;
+  });
+
+  test("offline, are the last ones known, and what was written here since", async () => {
+    const { asked, server } = counting(
+      createMemoryServerVault({ files: { "a.md": titled("一"), "b.md": titled("二") } }),
+    );
+    const { vault, cache } = open(server);
+    await vault.listTree();
+    const read = await vault.readNote(notePath("b.md"));
+    if (read._tag === "Err") return panic("b.md is not readable");
+    asked.reachable = false;
+    await vault.writeNote(notePath("b.md"), titled("離線改的"), read.value.version);
+    await vault.createNote(notePath("c.md"), titled("離線寫的"));
+
+    const expected = { "a.md": "一", "b.md": "離線改的", "c.md": "離線寫的" };
+    expect(await titlesIn(vault)).toEqual(expected);
+    // The page loaded again, still offline.
+    expect(await titlesIn(open(server, cache).vault)).toEqual(expected);
+    return undefined;
+  });
+
+  test("a list kept from before the server told of them gets them once, and is asked for no more", async () => {
+    const memory = createMemoryServerVault({ files: { "a.md": titled("一"), "b.md": "沒有" } });
+    const { cache, vault } = open(untitled(memory));
+    expect(await titlesIn(vault)).toEqual({ "a.md": undefined, "b.md": undefined });
+
+    const { asked, server } = counting(memory);
+    expect(await titlesIn(open(server, cache).vault)).toEqual({ "a.md": "一", "b.md": null });
+    expect(asked.lists).toBe(1);
+    await open(server, cache).vault.listTree();
+    expect(asked.lists).toBe(1);
+  });
+
+  test("a server that tells of none is asked once each time the page loads, and syncs as ever", async () => {
+    const { asked, server } = counting(
+      createMemoryServerVault({ files: { "a.md": titled("一") } }),
+    );
+    const cache = memoryCache();
+    await open(untitled(server), cache).vault.listTree();
+    const { vault } = open(untitled(server), cache);
+    await vault.listTree();
+    await vault.listTree();
+    expect(asked.lists).toBe(2);
+    const read = await vault.readNote(notePath("a.md"));
+    if (read._tag === "Err") return panic("a.md is not readable");
+    expect(await vault.writeNote(notePath("a.md"), titled("二"), read.value.version)).toMatchObject(
+      {
+        _tag: "Ok",
+      },
+    );
+    return undefined;
+  });
+});
+
 /** Each file `vault` lists at the top, with its modification time. */
 const timesIn = async (vault: RemoteVault): Promise<Record<string, number | undefined>> => {
   const tree = await vault.listTree();

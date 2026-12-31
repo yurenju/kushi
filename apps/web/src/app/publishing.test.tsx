@@ -116,7 +116,7 @@ describe("on a computer", () => {
     await expect.element(details.getByRole("button", { name: "打開文章" })).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await menuButton().click();
-    await expect.element(page.getByRole("menuitem", { name: "改名" })).toBeVisible();
+    await expect.element(page.getByRole("menuitem", { name: "改檔名…" })).toBeVisible();
     await expect.element(menuItem()).not.toBeInTheDocument();
   });
 

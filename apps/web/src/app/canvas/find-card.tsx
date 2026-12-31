@@ -4,6 +4,7 @@ import { type Canvas, createCanvasSearch, type Findable } from "@kushi/core/core
 import { SearchIcon } from "../icons.tsx";
 import { Marked, MarkedFileName } from "../shell/marked.tsx";
 import { withShortcut } from "../shell/with-shortcut.ts";
+import { useTitleOfFile } from "./card-label.ts";
 import { SearchPanel } from "./search-panel.tsx";
 import { t } from "../../lib/i18n/index.ts";
 import { canvasMessages } from "./canvas.messages.ts";
@@ -22,9 +23,10 @@ export const FindCardButton = (props: { readonly onFind: () => void }) => (
 );
 
 /** Where what was found is, to tell it from others of its name; "" when there is nothing to say. */
-export const whereOf = ({ kind, folder, group, nth }: Findable): string =>
+export const whereOf = ({ kind, fileName, folder, group, nth }: Findable): string =>
   [
     kind === "group" ? t(canvasMessages.group) : undefined,
+    fileName,
     folder,
     group,
     nth && t(kind === "group" ? canvasMessages.nthGroup : canvasMessages.nthCard, { number: nth }),
@@ -43,7 +45,8 @@ export const FindCard = (props: {
   readonly giveFocusBack: () => void;
 }) => {
   const { canvas } = props;
-  const search = useMemo(() => createCanvasSearch(canvas), [canvas]);
+  const titleOf = useTitleOfFile();
+  const search = useMemo(() => createCanvasSearch(canvas, titleOf), [canvas, titleOf]);
   const [query, setQuery] = useState("");
   const { found, total } = useMemo(() => search.search(query), [search, query]);
   const more = total - found.length;
@@ -62,12 +65,12 @@ export const FindCard = (props: {
       placeholder={t(canvasMessages.findHint)}
       listLabel={t(canvasMessages.findList)}
       box={props.box}
-      options={found.map(({ item, matches }) => ({
+      options={found.map(({ item, matches, placeMatches }) => ({
         id: item.id,
         shows: (
           <>
             <Name item={item} matches={matches} />
-            <Where item={item} />
+            <Where item={item} matches={placeMatches} />
           </>
         ),
       }))}
@@ -80,9 +83,19 @@ export const FindCard = (props: {
   );
 };
 
-const Where = ({ item }: { readonly item: Findable }) => {
-  const where = whereOf(item);
-  return where !== "" && <span className="canvas-find-where">{where}</span>;
+/** `matches` are of the file name, which comes first. */
+const Where = (props: {
+  readonly item: Findable;
+  readonly matches: Parameters<typeof Marked>[0]["ranges"];
+}) => {
+  const where = whereOf(props.item);
+  return (
+    where !== "" && (
+      <span className="canvas-find-where">
+        <Marked text={where} ranges={props.matches} />
+      </span>
+    )
+  );
 };
 
 const Name = (props: {

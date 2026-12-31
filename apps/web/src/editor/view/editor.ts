@@ -1391,8 +1391,11 @@ export const mountEditor = (
           state: () => state,
           composing: () => composition !== undefined,
           bottom: () => options.typingArea?.now()?.bottom,
-          complete: (linkText) =>
-            applyAndRender({ _tag: "CompleteLink", text: linkText }, undefined),
+          complete: (text, title) =>
+            applyAndRender(
+              { _tag: "CompleteLink", text, ...(title === undefined ? {} : { title }) },
+              undefined,
+            ),
         });
 
   /**

@@ -9,6 +9,7 @@
 // after the last sync (`LocalFolder.write` and `deleteFile` compare).
 import { err, match, ok, type Result, unreachable } from "../lib/result/index.ts";
 import { sha256Hex } from "../lib/sha256/index.ts";
+import { decodeUtf8 } from "../lib/utf8/index.ts";
 import { foldersAbove, type NotePath } from "../core/vault/index.ts";
 import { alreadySynced } from "./already-synced.ts";
 import { type ExcludedPaths, IGNORE_FILE_PATH } from "./excluded-paths.ts";
@@ -24,13 +25,15 @@ import {
   recordOfSent,
   type SentOptions,
 } from "./sent-changes.ts";
-import type {
-  ChangeEvent,
-  Changes,
-  ReadFile,
-  ServerVault,
-  ServerVersion,
-  WithModifiedAt,
+import {
+  type ChangeEvent,
+  type Changes,
+  type ReadFile,
+  type ServerVault,
+  type ServerVersion,
+  titleIn,
+  type WithModifiedAt,
+  withTitle,
 } from "./protocol.ts";
 import {
   clashesInCase,
@@ -91,6 +94,12 @@ const fileIn = (
     default:
       return unreachable(change);
   }
+};
+
+/** What the note at `path` says for its title (筆記標題), read as `file`. */
+const titleOf = (path: NotePath, { content }: ReadFile) => {
+  const text = decodeUtf8(content);
+  return text._tag === "Ok" ? titleIn(path, text.value) : {};
 };
 
 /** What a change of one file leaves at its path; undefined for a move or a folder's change. */
@@ -222,7 +231,12 @@ export const receiveChanges = async (options: ReceiveOptions): Promise<ChangesRe
         modifiedAt !== undefined &&
         modifiedAt > (state.modifiedAt[path] ?? 0)
       ) {
-        state = stateWith(state, path, { version, hash: synced, modifiedAt });
+        state = stateWith(state, path, {
+          version,
+          hash: synced,
+          modifiedAt,
+          ...withTitle(state.titles?.[path]),
+        });
         known.set(path, { path: file.path, version, hash: synced });
         received.add(path);
       }
@@ -293,7 +307,12 @@ export const receiveChanges = async (options: ReceiveOptions): Promise<ChangesRe
         }),
     });
     if (held._tag === "Err") return held;
-    state = stateWith(state, path, { version, hash, modifiedAt });
+    state = stateWith(state, path, {
+      version,
+      hash,
+      modifiedAt,
+      ...titleOf(path, file),
+    });
     received.add(path);
     return ok(undefined);
   };

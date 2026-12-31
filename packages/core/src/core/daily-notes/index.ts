@@ -4,6 +4,7 @@ export {
   dailyNoteOn,
   type DailyNotesSubfolders,
   dayNamed,
+  dailyNotesAmong,
   dayOfDailyNote,
   daysWithNotes,
   newDailyNote,

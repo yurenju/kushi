@@ -21,7 +21,9 @@ export {
   type ContentView,
   createNoteContent,
   type NoteContent,
+  type TitleEdit,
 } from "./note-content.ts";
+export { cleanNoteTitle, noteTitleIn, noteTitleOf, withNoteTitle } from "./note-title.ts";
 export {
   type ImageLinkFate,
   type ImageLinkFates,

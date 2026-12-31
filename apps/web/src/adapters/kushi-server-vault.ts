@@ -111,7 +111,9 @@ import {
   type VersionConflict,
   type Written,
   modifiedAtAfter,
+  titleIn,
   withModifiedAt,
+  withTitle,
 } from "@kushi/core/sync/index.ts";
 import type { AttachmentCache } from "./attachment-cache.ts";
 import {
@@ -148,7 +150,9 @@ type MutableFolder = { readonly entry: VaultFolder; readonly children: VaultEntr
 /** What `treeOf` takes of a file list's entry; a file the local copy could not look at has no version. */
 export type EntryInTree =
   | ListedFolder
-  | (Pick<ListedFile, "kind" | "path" | "modifiedAt"> & { readonly version?: ServerVersion });
+  | (Pick<ListedFile, "kind" | "path" | "modifiedAt" | "title"> & {
+      readonly version?: ServerVersion;
+    });
 
 /** The file list as the nested tree `listTree` gives, dot entries and what is inside them left out. */
 export const treeOf = (entries: readonly EntryInTree[]): VaultEntry[] => {
@@ -174,12 +178,13 @@ export const treeOf = (entries: readonly EntryInTree[]): VaultEntry[] => {
     if (isInDotEntry(entry.path)) continue;
     if (entry.kind === "folder") folderAt(entry.path);
     else {
-      const { path, modifiedAt, version } = entry;
+      const { path, modifiedAt, title, version } = entry;
       childrenOf(path).push({
         kind: "file",
         name: nameOf(path),
         path,
         ...withModifiedAt(modifiedAt),
+        ...withTitle(title),
         ...(version === undefined ? {} : { version: versionOf(version) }),
       });
     }
@@ -652,7 +657,7 @@ export const kushiServerAdapter = (
     if (listed === undefined) {
       const listing = reached(await asked.list());
       if (listing._tag === "Err") return listing;
-      askedForTimes = true;
+      askedForAll = true;
       listed = { entries: listing.value.entries, cursor: listing.value.cursor };
     } else {
       const from = listed.cursor;
@@ -670,7 +675,7 @@ export const kushiServerAdapter = (
         entries: relinks.follow(listed.entries, changes.value.changes),
         cursor: changes.value.cursor,
       };
-      await fillInTimes(asked);
+      await fillIn(asked);
     }
     await cache.writeListing(listed);
     if (offlineAccess === "browser") void fetchAll();
@@ -679,30 +684,30 @@ export const kushiServerAdapter = (
   };
 
   /** Whether the server was asked for the whole file list since the page loaded. */
-  let askedForTimes = false;
+  let askedForAll = false;
   /**
-   * A file list kept before the server gave modification times (修改時間)
-   * has none, and following changes gives them only to files that change:
-   * the rest are asked for, once, as an older server gives none. Only the
-   * times are taken, so the changes are still followed in order.
+   * A file list kept before the server gave modification times (修改時間),
+   * or the titles of notes (筆記標題), has none, and following changes gives
+   * them only to files that change: the rest are asked for, once, as an older
+   * server gives none. Only these are taken, so the changes are still
+   * followed in order.
    */
-  const fillInTimes = async (asked: ServerVault): Promise<void> => {
-    const lacksTime = (entry: ListEntry) => entry.kind === "file" && entry.modifiedAt === undefined;
-    if (askedForTimes || listed === undefined || !listed.entries.some(lacksTime)) return;
+  const fillIn = async (asked: ServerVault): Promise<void> => {
+    const lacks = (entry: ListEntry) =>
+      entry.kind === "file" &&
+      (entry.modifiedAt === undefined || (isNote(entry.path) && entry.title === undefined));
+    if (askedForAll || listed === undefined || !listed.entries.some(lacks)) return;
     const listing = reached(await asked.list());
-    // The list held is still good; the times are asked for next time.
+    // The list held is still good; they are asked for next time.
     if (listing._tag === "Err") return;
-    askedForTimes = true;
+    askedForAll = true;
     const given = new Map(listing.value.entries.map((entry) => [entry.path, entry]));
     listed = {
       ...listed,
       entries: listed.entries.map((entry) => {
         const fresh = given.get(entry.path);
-        return entry.kind === "file" &&
-          fresh?.kind === "file" &&
-          fresh.version === entry.version &&
-          fresh.modifiedAt !== undefined
-          ? { ...entry, modifiedAt: fresh.modifiedAt }
+        return entry.kind === "file" && fresh?.kind === "file" && fresh.version === entry.version
+          ? { ...entry, ...withModifiedAt(fresh.modifiedAt), ...withTitle(fresh.title) }
           : entry;
       }),
     };
@@ -749,6 +754,7 @@ export const kushiServerAdapter = (
             version: change.token,
             hash: "",
             ...modifiedAtAfter(change, entries.get(change.path)),
+            ...titleIn(change.path, change.text),
           });
           break;
         }
@@ -1126,7 +1132,7 @@ export const kushiServerAdapter = (
       // Nothing here the server does not have: writing it again would have other devices do so too.
       const written: Result<Written, VersionConflict | FileNotFound | TooLarge | RequestError> =
         merged === theirs.value
-          ? ok({ version, hash })
+          ? ok({ version, hash, ...titleIn(path, merged) })
           : reached(await ownWrite(asked, path, merged, version));
       if (written._tag === "Ok") {
         // The app has not seen what was merged.

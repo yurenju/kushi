@@ -8,20 +8,20 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   checkEntryName,
   childPath,
   entriesIn,
   folderOf,
+  matchKey,
   nameOf,
   type NotePath,
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
-import { isCompositionEvent } from "../../editor/view/index.ts";
-import { dragsFile } from "../canvas/drags-file.ts";
-import { onlyAway } from "../shell/box-dialog.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
+import { NameField, selectIn } from "./name-field.tsx";
 import { useNotices } from "../notice/notices.ts";
 import { useComingBack } from "./coming-back.ts";
 import { type NotMovedSaid, useMoveEntry } from "./moving.ts";
@@ -34,7 +34,7 @@ import { useVaultListing } from "./vault-listing.ts";
 import { namingMessages } from "./naming.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 
-/** What the note's editor and the app can ask of the note name. */
+/** What the note's editor and the app can ask of the note name, or of the title over it. */
 export type NoteNameHandle = {
   /**
    * Focuses the note name, the caret at its end: ↑ from the note's first
@@ -42,25 +42,6 @@ export type NoteNameHandle = {
    * (`renamingOff`) it cannot be edited, and does not.
    */
   readonly focusAtEnd: () => boolean;
-};
-
-/** Puts the selection in `element`: all of its text, or a caret at its end. */
-const selectIn = (element: HTMLElement, all: boolean) => {
-  const range = document.createRange();
-  range.selectNodeContents(element);
-  if (!all) range.collapse(false);
-  const selection = getSelection();
-  selection?.removeAllRanges();
-  selection?.addRange(range);
-};
-
-/** Puts the caret in `element` where a click at `x`, `y` in the window would, or at the end of its text. */
-const placeCaretIn = (element: HTMLElement, x: number, y: number) => {
-  const at =
-    "caretPositionFromPoint" in document ? document.caretPositionFromPoint(x, y) : undefined;
-  if (at !== null && at !== undefined && element.contains(at.offsetNode)) {
-    getSelection()?.collapse(at.offsetNode, at.offset);
-  } else selectIn(element, false);
 };
 
 /**
@@ -77,14 +58,23 @@ const placeCaretIn = (element: HTMLElement, x: number, y: number) => {
  * the same way; a note found gone says so as coming back to Kushi does.
  * While renaming is off (`renamingOff`), as offline on a remote vault, it
  * cannot be changed (ADR 0011).
+ *
+ * Under a title of the note's own (`NoteTitle`), it is a small line that says
+ * the whole file name, of which `.md` is not typed in.
  */
 export const NoteName = (props: {
   readonly path: NotePath;
   /** The day of the week a daily note is of, said beside its name. */
   readonly weekday?: string | undefined;
-  readonly ref?: RefObject<NoteNameHandle | null>;
+  /**
+   * The note's own title, which it is under; undefined where the name is what
+   * the note is called. A title that is the same name leaves it out, until
+   * it is to be edited (改檔名…).
+   */
+  readonly title?: string | undefined;
+  readonly ref?: RefObject<NoteNameHandle | null> | undefined;
 }) => {
-  const { path } = props;
+  const { path, title } = props;
   const shownPath = useShownPath();
   /** The path it is being renamed from here: what was typed is on screen, and stays until that ends. */
   const [renamedFrom, setRenamedFrom] = useState<NotePath | undefined>(undefined);
@@ -105,6 +95,9 @@ export const NoteName = (props: {
   const [typed, setTyped] = useState(name);
   /** A rename is under way: what ends it decides what the name shows. */
   const renaming = useRef(false);
+  /** Whether it is there only to be edited, saying what the title does. */
+  const [isAsked, setAsked] = useState(false);
+  const isLeftOut = title !== undefined && !isAsked && matchKey(title) === matchKey(name);
 
   const others = entriesIn(tree ?? [], folderOf(path))
     .filter((entry) => entry.path !== path)
@@ -153,8 +146,11 @@ export const NoteName = (props: {
   useEffect(
     () =>
       openNotes.addNameEditor(path, {
+        of: "name",
         inUse: pane.inUse,
         edit: () => {
+          // Not there, it cannot take the focus.
+          flushSync(() => setAsked(true));
           if (field.current === null) return;
           field.current.focus();
           selectIn(field.current, true);
@@ -173,6 +169,7 @@ export const NoteName = (props: {
 
   /** Ends editing the name: by Enter (or ↓), or by leaving it. */
   const end = (by: "enter" | "leaving") => {
+    if (by === "leaving") setAsked(false);
     if (renaming.current) return;
     // What the name holds now: a blur right after a key may come before React has it.
     const now = field.current?.textContent ?? name;
@@ -222,61 +219,64 @@ export const NoteName = (props: {
     );
   };
 
+  const isBeside = (pressed: EventTarget) =>
+    !(pressed instanceof Node && field.current?.contains(pressed) === true);
+
+  const nameField = (
+    <NameField
+      ref={field}
+      path={path}
+      label={t(title === undefined ? namingMessages.noteName : namingMessages.fileName)}
+      onPressedOff={off === undefined ? undefined : () => showRenamingOff(notices, off)}
+      problemId={problem === undefined ? undefined : messageId}
+      onTyped={setTyped}
+      onEnd={end}
+      onEscape={() => {
+        revert();
+        toText();
+      }}
+    />
+  );
   return (
-    <header className="note-name-head">
-      <div className="note-name-line">
-        <h1 ref={heading} className="note-name">
-          <span
-            ref={field}
-            className="note-name-field"
-            role="textbox"
-            aria-label={t(namingMessages.noteName)}
-            aria-invalid={problem !== undefined}
-            aria-describedby={problem === undefined ? undefined : messageId}
-            contentEditable={off === undefined ? "plaintext-only" : false}
-            suppressContentEditableWarning
-            spellCheck={false}
-            translate="no"
-            {...dragsFile(path)}
-            onClick={({ clientX, clientY }) => {
-              if (off !== undefined) showRenamingOff(notices, off);
-              else if (field.current !== null && field.current !== document.activeElement) {
-                // The press did not focus it, as a drag onto a canvas could have come of it (file-drag.ts).
-                field.current.focus();
-                placeCaretIn(field.current, clientX, clientY);
-              }
-            }}
-            onInput={(event) => setTyped(event.currentTarget.textContent)}
-            onKeyDown={(event) => {
-              // An input method's Enter picks a candidate; it does not rename.
-              if (isCompositionEvent(event.nativeEvent)) return;
-              if (event.key === "Enter" || (event.key === "ArrowDown" && !event.shiftKey)) {
-                event.preventDefault();
-                end("enter");
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                revert();
-                toText();
-              }
-            }}
-            onPaste={(event) => {
-              // One line: a pasted line break would be a name with one in it.
-              event.preventDefault();
-              const text = event.clipboardData.getData("text/plain").replaceAll(/\s*\n\s*/g, " ");
-              document.execCommand("insertText", false, text);
-            }}
-            onBlur={(event) => {
-              if (!onlyAway(event)) end("leaving");
-            }}
-          />
-        </h1>
-        {props.weekday !== undefined && <span className="note-name-weekday">{props.weekday}</span>}
-      </div>
+    <>
+      {title === undefined ? (
+        <div className="note-name-line">
+          <h1 ref={heading} className="note-name">
+            {nameField}
+          </h1>
+          {props.weekday !== undefined && (
+            <span className="note-name-weekday">{props.weekday}</span>
+          )}
+        </div>
+      ) : (
+        // Its `.md` and the room around it are the field's too, which only the name is in.
+        <p
+          className="note-file-name"
+          hidden={isLeftOut}
+          onMouseDown={(event) => {
+            // It keeps the focus: losing it would end the renaming.
+            if (isBeside(event.target)) event.preventDefault();
+          }}
+          onClick={(event) => {
+            if (!isBeside(event.target) || field.current === null) return;
+            if (off !== undefined) showRenamingOff(notices, off);
+            else {
+              field.current.focus();
+              selectIn(field.current, false);
+            }
+          }}
+        >
+          <span className="note-file-name-text">
+            {nameField}
+            {nameOf(path).slice(withoutNoteExtension(nameOf(path)).length)}
+          </span>
+        </p>
+      )}
       {problem !== undefined && (
         <p id={messageId} className="note-name-problem">
           {problemText(problem)}
         </p>
       )}
-    </header>
+    </>
   );
 };

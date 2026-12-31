@@ -801,7 +801,6 @@
 }
 
 .canvas-find-folder {
-  display: block;
   color: var(--ink-muted);
 }
 

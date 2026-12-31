@@ -5,7 +5,7 @@
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { PATH_KEY_BYTES } from "@kushi/core/sync/diagnostics/index.ts";
 import { taskStorePath } from "@kushi/core/core/tasks/task-store-path.ts";
-import { linkNamesIn } from "@kushi/core/editor/core/index.ts";
+import { linkNamesIn, noteTitleOf } from "@kushi/core/editor/core/index.ts";
 
 /** Puts the names the links of the note at `path`, whose text is `text`, point to in the link index. */
 export const indexLinks = (sql: SqlStorage, path: string, text: string): void => {
@@ -295,6 +295,24 @@ export const VAULT_MIGRATIONS: readonly Migration[] = [
   (sql) => {
     sql.exec("ALTER TABLE publishing_attempts ADD COLUMN takes_down INTEGER NOT NULL DEFAULT 0");
     sql.exec("ALTER TABLE published_articles ADD COLUMN filled TEXT");
+  },
+  // What each note says for its title (筆記標題, `noteTitleOf`), worked out as
+  // it is stored; NULL for one that says nothing, and for what is not kept as
+  // text here. The notes already stored are read for theirs, one at a time,
+  // and only those with properties: no other has any.
+  (sql) => {
+    sql.exec("ALTER TABLE files ADD COLUMN title TEXT");
+    const titles: (readonly [path: string, title: string])[] = [];
+    const notes = sql.exec<{ path: string; text: string }>(
+      "SELECT path, text FROM files WHERE substr(text, 1, 3) = '---' OR substr(text, 2, 3) = '---'",
+    );
+    for (const { path, text } of notes) {
+      const title = noteTitleOf(text);
+      if (title !== undefined) titles.push([path, title]);
+    }
+    for (const [path, title] of titles) {
+      sql.exec("UPDATE files SET title = ? WHERE path = ?", title, path);
+    }
   },
 ];
 

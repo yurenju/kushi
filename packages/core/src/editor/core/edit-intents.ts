@@ -84,9 +84,10 @@ export type EditIntent =
   /**
    * Picking a link suggestion: the link name typed after `[[` becomes
    * `text`, the link is closed with `]]` and the caret goes after it (see
-   * `linkCompletion`). Nothing changes when no link name is at the caret.
+   * `linkCompletion`), its text the `title` of the note when that is not its
+   * file name. Nothing changes when no link name is at the caret.
    */
-  | { readonly _tag: "CompleteLink"; readonly text: string }
+  | { readonly _tag: "CompleteLink"; readonly text: string; readonly title?: string }
   /**
    * Pasting or dropping images: `embeds`, a link that draws each, go in place
    * of the selection, every one on a line of its own (see `imagePlaceAt`).
@@ -186,7 +187,7 @@ export const applyEditIntent = (
         ? deleteRange(state, start, positionAfter(note, start))
         : replaceRange(note, start, end, "");
     case "CompleteLink":
-      return completeLink(state, intent.text);
+      return completeLink(state, intent.text, intent.title);
     case "InsertImages":
       return insertImages(state, intent.embeds, tables);
     default:
@@ -284,8 +285,8 @@ const insertImages = (
   return replaceRange(note, end, end, (on ? apart : `\n${prefix}`) + first + written);
 };
 
-const completeLink = (state: EditorState, text: string): Edit => {
-  const completion = linkCompletion(state, text);
+const completeLink = (state: EditorState, text: string, title?: string): Edit => {
+  const completion = linkCompletion(state, text, title);
   return completion === undefined
     ? unchanged(state)
     : replaceRange(state.note, completion.from, completion.to, completion.text);

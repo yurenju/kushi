@@ -81,9 +81,11 @@ describe("the command", () => {
   test("shows the note's row in place of the note list, its folders open, the focus on it", async () => {
     await openVaultOf(FILES, "/n/專案/筆記170.md");
     await ready();
-    await clickAtEnd(0, 0);
+    await userEvent.click(editorAt(0));
     expect(await kept()).toEqual([true]);
     await expect.element(treeRow("筆記170")).toHaveFocus();
+    // With its ring, though the last thing done in the note was a click.
+    expect(treeRow("筆記170").element().matches(":focus-visible")).toBe(true);
     await inSight("筆記170");
     // Around the middle, for the files next to it to be seen too.
     expect(placeOf("筆記170")).toBeGreaterThan(0.25);

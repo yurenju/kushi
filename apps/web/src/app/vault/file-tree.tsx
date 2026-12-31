@@ -422,7 +422,8 @@ export const FileTree = (props: {
       if (row === undefined) return;
       // The menu tells it is closed only later, and would take the focus back to its row.
       leftMenu.current = menu;
-      row.focus({ preventScroll: true });
+      // Said with a ring even after a click in the note: it is a key or a command that brings it here.
+      row.focus({ preventScroll: true, focusVisible: true });
       bringIntoSight(row);
     },
   }));

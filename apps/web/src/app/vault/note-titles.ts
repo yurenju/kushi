@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
-import { dayNamed, dayOfDailyNote } from "@kushi/core/core/daily-notes/index.ts";
+import { dailyNotesAmong, dayNamed, dayOfDailyNote } from "@kushi/core/core/daily-notes/index.ts";
 import { type VaultFiles, withTitles } from "@kushi/core/core/links/index.ts";
 import { linkedTasksIn, mainNoteTitlesIn, type TasksFile } from "@kushi/core/core/tasks/index.ts";
 import { movedAlong, type NotePath } from "@kushi/core/core/vault/index.ts";
@@ -134,6 +134,14 @@ export const createNoteTitles = (options: {
     | undefined;
 
   let isAsked = false;
+  /** The daily notes among the files as listed, worked out once for them and where the settings have them. */
+  let days:
+    | (Pick<DaysBy, "dailyNotesFolder" | "subfolders"> & {
+        readonly listed: VaultFiles | undefined;
+        readonly paths: ReadonlySet<NotePath>;
+        readonly notes: ReadonlySet<NotePath>;
+      })
+    | undefined;
   /** Whether the note at `path` is called by its day: until the settings are read, any that is named by one. */
   const isDaily = (path: NotePath, { off, dailyNotesFolder, subfolders }: DaysBy) => {
     if (dayNamed(path) === undefined) return false;
@@ -142,8 +150,19 @@ export const createNoteTitles = (options: {
       isAsked = true;
       return true;
     }
-    const paths = listing.files()?.targets.map((target) => target.path) ?? [];
-    return dayOfDailyNote(path, dailyNotesFolder, subfolders, paths) !== undefined;
+    const listed = listing.files();
+    if (
+      days?.listed !== listed ||
+      days?.dailyNotesFolder !== dailyNotesFolder ||
+      days?.subfolders !== subfolders
+    ) {
+      const paths = listed?.targets.map((target) => target.path) ?? [];
+      const notes = dailyNotesAmong(dailyNotesFolder, subfolders, paths);
+      days = { listed, dailyNotesFolder, subfolders, paths: new Set(paths), notes };
+    }
+    if (days.paths.has(path)) return days.notes.has(path);
+    // Made since.
+    return dayOfDailyNote(path, dailyNotesFolder, subfolders, [...days.notes]) !== undefined;
   };
 
   const titlesOf = (made: Omit<Made, "titles">): TitlesNow => {

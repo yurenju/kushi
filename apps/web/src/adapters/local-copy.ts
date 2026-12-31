@@ -97,6 +97,8 @@ import {
   type VaultAdapter,
   type VersionConflict,
   withModifiedAt,
+  titleIn,
+  type WithTitle,
   withTitle,
   type ChangeEvent,
   ServerUnreachable,
@@ -291,6 +293,9 @@ export class NotOnServer {
   readonly _tag = "NotOnServer";
   constructor(readonly path: NotePath) {}
 }
+
+/** The most notes changed here and not synced that are read for their titles, when the vault is listed. */
+const NOTES_READ = 100;
 
 /** What the server tells of a file, for the vault to list it with. */
 type FileFacts = Pick<VaultFile, "modifiedAt" | "title">;
@@ -1146,13 +1151,38 @@ export const localCopyAdapter = (
     return read;
   };
 
+  /** The title of each note read for it (`titlesHere`), by its path, and the version that has it. */
+  const titlesRead = new Map<NotePath, { readonly token: string } & WithTitle>();
+  /**
+   * What the notes changed here and not synced since say for their titles
+   * (筆記標題), each read once. They are few; of more than `NOTES_READ`, as
+   * when another program changed the whole folder, none is known until synced.
+   */
+  const titlesHere = async (
+    changedNotes: readonly VaultFile[],
+  ): Promise<ReadonlyMap<NotePath, WithTitle>> => {
+    if (changedNotes.length > NOTES_READ) return new Map();
+    const read = await Promise.all(
+      changedNotes.map(async ({ path, version }) => {
+        const last = titlesRead.get(path);
+        if (last !== undefined && last.token === version?.token) return [path, last] as const;
+        const note = await files.readNote(path);
+        if (note._tag === "Err") return [path, {}] as const;
+        const title = titleIn(path, note.value.text);
+        titlesRead.set(path, { token: note.value.version.token, ...title });
+        return [path, title] as const;
+      }),
+    );
+    return new Map(read);
+  };
+
   /**
    * The files in the folder with their modification times (修改時間): the
    * server's for a file as the last sync left it, as the folder has only the
    * time the sync wrote it; the folder's own for one changed here since. The
    * hash cache tells the two apart without reading any file. The same goes
-   * for the titles of notes (筆記標題), but that of one changed here since is
-   * not known. `there` has the files the first sync has not finished with, as
+   * for the titles of notes (筆記標題), but one changed here since is read for
+   * its own (`titlesHere`). `there` has the files the first sync has not finished with, as
    * the server lists them.
    */
   const asOnServer = async (
@@ -1176,11 +1206,23 @@ export const localCopyAdapter = (
           }
         : undefined;
     };
-    const told = (entry: VaultEntry): VaultEntry =>
+    const changedNotes: VaultFile[] = [];
+    const told = (entry: VaultEntry): VaultEntry => {
+      if (entry.kind === "folder") return { ...entry, children: entry.children.map(told) };
+      const facts = factsOf(entry);
+      if (facts === undefined && isNote(entry.path)) changedNotes.push(entry);
+      return { ...entry, ...facts };
+    };
+    const tree = entries.map(told);
+    // A server that tells of none is one whose notes are called by what is read of them.
+    const read =
+      titles === undefined ? new Map<NotePath, WithTitle>() : await titlesHere(changedNotes);
+    if (read.size === 0) return tree;
+    const withRead = (entry: VaultEntry): VaultEntry =>
       entry.kind === "folder"
-        ? { ...entry, children: entry.children.map(told) }
-        : { ...entry, ...factsOf(entry) };
-    return entries.map(told);
+        ? { ...entry, children: entry.children.map(withRead) }
+        : { ...entry, ...withTitle(read.get(entry.path)?.title) };
+    return tree.map(withRead);
   };
 
   const listTree = async (): AsyncResult<readonly VaultEntry[], VaultAccessFailed> => {

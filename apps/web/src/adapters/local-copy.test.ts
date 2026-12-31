@@ -388,7 +388,7 @@ describe("the titles of notes (筆記標題) a Local Copy lists", () => {
   const titled = (title: string) => `---\ntitle: ${title}\n---\n內文`;
   const titleOf = async (vault: Vault, raw: string) => (await listedFile(vault, raw))?.title;
 
-  test("are the server's, follow other devices, and one changed here is not known until it synced", async () => {
+  test("are the server's, follow other devices, and one changed here says its own before it synced", async () => {
     const server = createMemoryServerVault({
       files: { "a.md": titled("甲"), "b.md": "沒有", "c.md": titled("丙") },
     });
@@ -412,7 +412,7 @@ describe("the titles of notes (筆記標題) a Local Copy lists", () => {
     const c = await vault.readNote(notePath("c.md"));
     if (c._tag === "Err") return panic("c.md is not in the folder");
     await vault.writeNote(notePath("c.md"), titled("這裡改的"), c.value.version);
-    expect(await titleOf(vault, "c.md")).toBeUndefined();
+    expect(await titleOf(vault, "c.md")).toBe("這裡改的");
     stop?.();
     return undefined;
   });

@@ -1132,7 +1132,7 @@ export const kushiServerAdapter = (
       // Nothing here the server does not have: writing it again would have other devices do so too.
       const written: Result<Written, VersionConflict | FileNotFound | TooLarge | RequestError> =
         merged === theirs.value
-          ? ok({ version, hash })
+          ? ok({ version, hash, ...titleIn(path, merged) })
           : reached(await ownWrite(asked, path, merged, version));
       if (written._tag === "Ok") {
         // The app has not seen what was merged.

@@ -24,6 +24,7 @@ import {
   type ServerVersion,
   type TooLarge,
   type VersionConflict,
+  withTitle,
   type Written,
 } from "./protocol.ts";
 import { planServerMove } from "./server-move.ts";
@@ -116,6 +117,7 @@ export const createRelinkLog = (): RelinkLog => {
                 version: change.version,
                 hash: change.hash,
                 ...modifiedAtAfter(change, before),
+                ...withTitle(change.title),
               },
               relink: { plan: move.plan, path },
             });

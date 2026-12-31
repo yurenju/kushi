@@ -865,6 +865,8 @@ export const CanvasPane = (props: {
       )}
       {notePlace !== undefined && (
         <AddNote
+          // Asked for again elsewhere, it opens there.
+          key={`${notePlace.x} ${notePlace.y}`}
           canvas={state.canvas}
           self={session.path()}
           place={notePlace}

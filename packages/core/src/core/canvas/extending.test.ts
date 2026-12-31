@@ -1,6 +1,6 @@
 // An edge (連線) let go on empty canvas (白板): what card it goes to is asked,
 // and card and edge come as one step. As sequences of events; the menu and
-// the panel that ask are for canvas-extending.test.tsx.
+// the panel that ask are for canvas-edges.test.tsx.
 import { describe, expect, test } from "vitest";
 import { panic, type Result } from "../../lib/result/index.ts";
 import {

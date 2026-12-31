@@ -261,6 +261,18 @@ describe("let go on empty canvas", () => {
     await inFile(app, BOARD);
   });
 
+  test("加入筆記… asked for from the palette meanwhile: no edge, and the panel goes there", async () => {
+    await letGo();
+    await userEvent.click(menuItem("加入筆記…"));
+    const panelAt = () => document.querySelector(".canvas-find")?.getBoundingClientRect().x;
+    const before = panelAt();
+    await runInPalette("Canvas：加入筆記…");
+    await settled();
+    expect(canvasSnapshot()).toMatchObject({ extending: undefined, addNote: { open: true } });
+    await expect.element(page.getByRole("combobox", { name: "加入筆記" })).toHaveFocus();
+    expect(panelAt()).not.toBe(before);
+  });
+
   test("called off by Esc in the menu or in the panel, and by a press elsewhere: nothing is added", async () => {
     const app = await letGo();
     const again = async () => {

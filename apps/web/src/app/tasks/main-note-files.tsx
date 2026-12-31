@@ -10,6 +10,7 @@ import {
   type VaultFile,
 } from "@kushi/core/core/vault/index.ts";
 import { PaneLink } from "../panes/pane-link.tsx";
+import { BLANK_ATTRIBUTE } from "../../editor/view/index.ts";
 import { FileName } from "../vault/file-name.tsx";
 import { spacedPath } from "../vault/spaced-path.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
@@ -20,6 +21,9 @@ import { taskFoldersMessages } from "./task-folders.messages.ts";
 
 /** How many are listed before the rest is asked for. */
 const LISTED_FIRST = 10;
+
+/** The space around the files is the note's, whose text is above. */
+const blank = { [BLANK_ATTRIBUTE]: "" };
 
 /**
  * 目錄裡的檔案, under a main note's text (專案畫面 in docs/design-system.md):
@@ -41,8 +45,8 @@ export const MainNoteFiles = (props: {
   const listed = showsAll ? others : others.slice(0, LISTED_FIRST);
   const now = props.clock.now();
   return (
-    <section className="main-note-files" aria-labelledby={name}>
-      <header className="task-group-head">
+    <section className="main-note-files" aria-labelledby={name} {...blank}>
+      <header className="task-group-head" {...blank}>
         <h2 id={name} className="task-group-name">
           {t(taskFoldersMessages.otherFiles)}
         </h2>

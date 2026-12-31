@@ -148,6 +148,11 @@ const copyFolder = async (
   }
 };
 
+/** What `entryAt` finds: a file with its content's hash, or a folder. */
+type EntryThere =
+  | { readonly kind: "file"; readonly hash: ContentHash }
+  | { readonly kind: "folder" };
+
 /** The folder as a mirror's local side, with what only the app needs of it. */
 export interface FileSystemLocalFolder extends LocalFolder {
   /**
@@ -158,9 +163,15 @@ export interface FileSystemLocalFolder extends LocalFolder {
   /**
    * Brings the hash cache up to date for the files at `paths` alone, as a
    * listing does for all, and gives the cache. One that cannot be read
-   * leaves the cache, and the next listing reads it.
+   * leaves the cache, and the next listing reads it. With `moved`, the
+   * files a move in the folder took along are first put where they are now.
    */
-  readonly rehash: (paths: readonly NotePath[]) => Promise<HashCache>;
+  readonly rehash: (
+    paths: readonly NotePath[],
+    moved?: (cache: HashCache) => HashCache,
+  ) => Promise<HashCache>;
+  /** What is at `path`, without listing the folder; undefined when nothing is. */
+  readonly entryAt: (path: NotePath) => AsyncResult<EntryThere | undefined, LocalFolderFailed>;
 }
 
 /**
@@ -328,9 +339,9 @@ export const openFileSystemLocalFolder = async (
     return parseHashCache(text._tag === "Ok" ? text.value : undefined);
   };
 
-  const rehash: FileSystemLocalFolder["rehash"] = async (paths) => {
+  const rehash: FileSystemLocalFolder["rehash"] = async (paths, moved = (cache) => cache) => {
     const cache = await readCache();
-    const next = new Map(cache);
+    const next = new Map(moved(cache));
     for (const path of paths) {
       next.delete(path);
       const found = await entryAt(path);
@@ -654,6 +665,14 @@ export const openFileSystemLocalFolder = async (
   if (caseSensitive._tag === "Err") return caseSensitive;
   return ok({
     caseSensitive: caseSensitive.value,
+    entryAt: async (path) => {
+      const found = await currentHash(path);
+      if (found._tag === "Err") return found;
+      if (found.value === undefined) return ok(undefined);
+      return ok(
+        found.value === FOLDER_HASH ? { kind: "folder" } : { kind: "file", hash: found.value },
+      );
+    },
     list,
     lastListing: () => lastListing,
     listingProgress: () => listingProgress,

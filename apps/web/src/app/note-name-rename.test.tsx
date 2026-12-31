@@ -300,3 +300,29 @@ describe("moving between the note name and the note's text", () => {
     expect(caretInEditor()?.line).toBeGreaterThan(0);
   });
 });
+
+test("while it is renamed, what was typed stays, and the tree has the new name", async () => {
+  const vault = walk();
+  const gate = Promise.withResolvers<void>();
+  const slow: MemoryVault = {
+    ...vault,
+    moveFile: async (from, to, expected) => {
+      await gate.promise;
+      return vault.moveFile(from, to, expected);
+    },
+  };
+  const { router } = await openWalk(slow);
+  await typeName("河邊");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(row("河邊 正在改名…")).toBeVisible();
+  expect(shownName()).toBe("河邊");
+  expect(breadcrumb()).toContain("河邊");
+  gate.resolve();
+  await expect.poll(() => addressOf(router)).toBe("/n/日記/河邊.md");
+  await expect.element(row("河邊")).toBeVisible();
+  expect(shownName()).toBe("河邊");
+  // Ready for the next one.
+  await typeName("河岸");
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => addressOf(router)).toBe("/n/日記/河岸.md");
+});

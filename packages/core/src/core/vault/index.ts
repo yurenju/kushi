@@ -14,6 +14,7 @@ export {
   folderAt,
   foldersIn,
   visibleTree,
+  withMoved,
   withoutEntry,
 } from "./file-tree.ts";
 export { type MoveDestination, moveDestinations } from "./move-destinations.ts";

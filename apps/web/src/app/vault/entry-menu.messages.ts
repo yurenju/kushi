@@ -33,6 +33,15 @@ export const entryMenuMessages = defineMessages("entry-menu", {
     about: "Small print at the end of a folder’s menu, why Rename and Move to… are off",
     en: "Can’t rename: some files in it aren’t synced",
   },
+  underWay: {
+    about:
+      "Small print at the end of a menu, why Rename and Move to… are off: what the menu is of is being renamed or moved right now",
+    en: "Still being renamed or moved",
+  },
+  underWaySaid: {
+    about: "The same as a sentence, in a notice",
+    en: "It’s still being renamed or moved.",
+  },
   offlineSaid: {
     about: "The same as a sentence, in a notice and in the sync status’s details",
     en: "Can’t rename while offline.",

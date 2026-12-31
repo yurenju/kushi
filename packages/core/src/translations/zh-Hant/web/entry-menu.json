@@ -62,5 +62,13 @@
   "unsyncedInsideSaid": {
     "from": "Can’t rename: some files in it aren’t synced.",
     "text": "裡面有檔案沒同步，無法改名。"
+  },
+  "underWay": {
+    "from": "Still being renamed or moved",
+    "text": "還在改名或搬移"
+  },
+  "underWaySaid": {
+    "from": "It’s still being renamed or moved.",
+    "text": "還在改名或搬移，請稍等。"
   }
 }

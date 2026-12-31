@@ -5,11 +5,14 @@ import {
   filesIn,
   type FileVersion,
   foldersIn,
+  isWithin,
+  movedAlong,
   type NotePath,
   type Vault,
   type VaultEntry,
   type VaultFile,
   visibleTree,
+  withMoved,
   withoutEntry,
 } from "@kushi/core/core/vault/index.ts";
 import { match, panic } from "@kushi/core/lib/result/index.ts";
@@ -40,6 +43,12 @@ export type VaultListing = ListedVault & {
    * it back.
    */
   readonly removed: (path: NotePath) => void;
+  /**
+   * Kushi moved what was at `from`, a file or a folder with all in it, to
+   * `to`: every list has it there at once, and a listing started before does
+   * not put it back.
+   */
+  readonly moved: (from: NotePath, to: NotePath) => void;
   /**
    * Resolves once the last listing that may find what was changed outside
    * Kushi has ended, as the one on coming back: what must not miss that waits for it.
@@ -74,6 +83,18 @@ export const createVaultListing = (vault: Vault): VaultListing => {
   >();
   /** What Kushi deleted, by its path, each with the last listing started before it. */
   const removals = new Map<NotePath, number>();
+  /** What Kushi moved, oldest first, each with the last listing started before it. */
+  let moves: readonly {
+    readonly from: NotePath;
+    readonly to: NotePath;
+    readonly during: number;
+  }[] = [];
+  /** `entries`, listed before some of what Kushi moved and deleted, as they are since. */
+  const sinceListed = (entries: readonly VaultEntry[]): readonly VaultEntry[] =>
+    [...removals.keys()].reduce(
+      withoutEntry,
+      moves.reduce((tree, { from, to }) => withMoved(tree, from, to), entries),
+    );
   /** `files` with the times and versions of the writes not listed yet. */
   const withWrites = (files: readonly VaultFile[]): readonly VaultFile[] =>
     files.map((file) => {
@@ -96,7 +117,7 @@ export const createVaultListing = (vault: Vault): VaultListing => {
   const showLast = async () => {
     const last = await vault.lastTree?.();
     if (last !== undefined && listed === undefined) {
-      show([...removals.keys()].reduce(withoutEntry, last));
+      show(sinceListed(last));
     }
   };
   const listOnce = async () => {
@@ -111,7 +132,8 @@ export const createVaultListing = (vault: Vault): VaultListing => {
         failed = false;
         for (const [path, { during }] of writes) if (during < listing) writes.delete(path);
         for (const [path, during] of removals) if (during < listing) removals.delete(path);
-        show([...removals.keys()].reduce(withoutEntry, value));
+        moves = moves.filter(({ during }) => during >= listing);
+        show(sinceListed(value));
       },
       // Nothing to list now; the last listing stays, if there is one.
       Err: () => {
@@ -153,6 +175,22 @@ export const createVaultListing = (vault: Vault): VaultListing => {
     removed: (path) => {
       removals.set(path, started);
       if (listed !== undefined) show(withoutEntry(listed.tree, path));
+    },
+    moved: (from, to) => {
+      moves = [...moves, { from, to, during: started }];
+      // What was deleted there before is not what is there now.
+      for (const path of [...removals.keys()]) if (isWithin(path, to)) removals.delete(path);
+      for (const [path, during] of [...removals]) {
+        if (!isWithin(path, from)) continue;
+        removals.delete(path);
+        removals.set(movedAlong(path, from, to), during);
+      }
+      for (const [path, write] of [...writes]) {
+        if (!isWithin(path, from)) continue;
+        writes.delete(path);
+        writes.set(movedAlong(path, from, to), write);
+      }
+      if (listed !== undefined) show(withMoved(listed.tree, from, to));
     },
     list,
     settled: () => last,

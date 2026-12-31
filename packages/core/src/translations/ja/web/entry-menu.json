@@ -62,5 +62,13 @@
   "unsyncedInsideSaid": {
     "from": "Can’t rename: some files in it aren’t synced.",
     "text": "未同期のファイルがあるため、名前を変更できません。"
+  },
+  "underWay": {
+    "from": "Still being renamed or moved",
+    "text": "名前の変更または移動の途中です"
+  },
+  "underWaySaid": {
+    "from": "It’s still being renamed or moved.",
+    "text": "名前の変更または移動の途中です。"
   }
 }

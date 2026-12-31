@@ -249,6 +249,53 @@ describe("renaming in the note list", () => {
   });
 });
 
+describe("while a move is under way, in the note list", () => {
+  /** An app on `three` whose moves wait for `release`. */
+  const openSlow = async (address?: string) => {
+    const vault = three();
+    const gate = Promise.withResolvers<void>();
+    const slow: MemoryVault = {
+      ...vault,
+      moveFile: async (from, to, expected) => {
+        await gate.promise;
+        return vault.moveFile(from, to, expected);
+      },
+    };
+    await open(slow, address);
+    return { vault, release: gate.resolve };
+  };
+
+  test("a note renamed has its new name and the mark, and no second rename", async () => {
+    const { vault, release } = await openSlow();
+    await openMenu("甲");
+    await userEvent.click(item(/^改名/));
+    await userEvent.keyboard("丁{Enter}");
+    await expect.poll(names).toContain("丁");
+    await expect.element(list().getByRole("img", { name: "正在改名…" })).toBeVisible();
+    expect(vault.textOf("丁.md")).toBeUndefined();
+    await openMenu("丁");
+    await expect.element(item(/^改名/)).toHaveAttribute("aria-disabled", "true");
+    await expect.element(page.getByText("還在改名或搬移", { exact: true })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    release();
+    await expect.poll(() => vault.textOf("丁.md")).toBe("甲的內容\n");
+    await expect.element(list().getByRole("img", { name: "正在改名…" })).not.toBeInTheDocument();
+    expect(names()).toContain("丁");
+  });
+
+  test("a note moved to another folder is marked where it is", async () => {
+    const { vault, release } = await openSlow();
+    await openMenu("甲");
+    await userEvent.click(item(/^搬移到…/));
+    await userEvent.keyboard("收集{Enter}");
+    await expect.element(list().getByRole("img", { name: "正在搬移…" })).toBeVisible();
+    expect(names()).toContain("甲");
+    release();
+    await expect.poll(() => vault.textOf("收集/甲.md")).toBe("甲的內容\n");
+    await expect.element(list().getByRole("img", { name: "正在搬移…" })).not.toBeInTheDocument();
+  });
+});
+
 describe("the keys on a row of the note list", () => {
   test("F2 renames it, Delete (⌘⌫ on Apple platforms) asks to delete it", async () => {
     const vault = three();

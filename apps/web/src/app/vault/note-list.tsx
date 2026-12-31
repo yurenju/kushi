@@ -39,6 +39,8 @@ import { useNoteRowActions } from "./note-row-actions.tsx";
 import { NoteRowRename } from "./note-row-rename.tsx";
 import { NoteWhere } from "./note-where.tsx";
 import { useSaving } from "./saving-context.ts";
+import { useShownPath } from "./moves.ts";
+import { MovingMark } from "./moving-mark.tsx";
 import { useVaultListing } from "./vault-listing.ts";
 import { type Message } from "@kushi/core/lib/i18n/index.ts";
 import { PaneLink } from "../panes/pane-link.tsx";
@@ -182,6 +184,8 @@ const RenamedRow = (props: {
  */
 const NoteRow = memo(function NoteRow(props: {
   readonly path: NotePath;
+  /** What it is shown as: its path, but for a new name it is being given (`useShownPath`). */
+  readonly shown: NotePath;
   /** The title of the task whose main note (主筆記) it is, said in place of its name. */
   readonly taskTitle: string | undefined;
   /** When it was last modified, in words: a new day or language draws the row again, nothing else does. */
@@ -202,13 +206,14 @@ const NoteRow = memo(function NoteRow(props: {
       item={{ kind: "file", path }}
       className="note-list-row"
       data-note-path={path}
-      title={placeIn(path, props.filterFolder)}
+      title={placeIn(props.shown, props.filterFolder)}
       tabIndex={props.tabStop ? 0 : -1}
       aria-current={props.current ? "page" : undefined}
       data-open-beside={props.openBeside ? "" : undefined}
     >
       <span className="note-list-name">
-        {props.taskTitle ?? withoutNoteExtension(nameOf(path))}
+        <span>{props.taskTitle ?? withoutNoteExtension(nameOf(props.shown))}</span>
+        <MovingMark path={path} />
       </span>
       <RowRest path={path} time={time} filterFolder={props.filterFolder} />
     </PaneLink>
@@ -251,6 +256,7 @@ const Notes = (props: {
   const [held, setHeld] = useState<readonly NoteGroup[] | undefined>(undefined);
   const groups = held ?? props.groups;
   const follow = useNearRows(scroller);
+  const shownPath = useShownPath();
   const titles = useTitlesNow();
   const current = useCurrentFile();
   const openBeside = useOpenBeside();
@@ -300,7 +306,14 @@ const Notes = (props: {
   // editor, to go on typing), where it stays.
   const focusOnceDrawn = useEffectEvent(() => {
     const next = focusNext.current;
-    if (next === undefined) return;
+    if (next === undefined) {
+      const path = focused.current;
+      // Listed further down than the rows drawn so far, as a rename that made others newer leaves it.
+      if (path !== undefined && !listed.includes(path) && paths.includes(path)) {
+        setCount((shown) => shown + BATCH);
+      }
+      return;
+    }
     const { activeElement } = document;
     const elsewhere = activeElement !== null && activeElement !== document.body;
     if (elsewhere && navRef.current?.contains(activeElement) !== true) {
@@ -443,6 +456,7 @@ const Notes = (props: {
                 ) : (
                   <NoteRow
                     path={note.path}
+                    shown={shownPath(note.path)}
                     taskTitle={titles.get(note.path)}
                     time={timeOf(note)}
                     filterFolder={filterFolder}

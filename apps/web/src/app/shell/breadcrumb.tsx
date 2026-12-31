@@ -23,6 +23,7 @@ import { dayOf, fileOf, usePaneItem } from "../panes/panes.tsx";
 import { useMainNoteOf } from "../tasks/main-note.ts";
 import { useDailyNotePlace } from "../vault/daily-note-place.ts";
 import { spacedPath } from "../vault/spaced-path.ts";
+import { useShownPath } from "../vault/moves.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { BottomSheet } from "./bottom-sheet.tsx";
@@ -44,7 +45,7 @@ const BreadcrumbFolder = (props: {
   /** What the button shows; the folder's name when left out. */
   readonly children?: ReactNode;
 }) => {
-  const name = nameOf(props.folder);
+  const name = nameOf(useShownPath()(props.folder));
   const listing = useVaultListing();
   const folders = useSyncExternalStore(listing.subscribeNoteListFiles, listing.folders);
   const gone = folders !== undefined && !folders.includes(props.folder);
@@ -121,6 +122,7 @@ const PathToNote = (props: {
   readonly onBrowse: (folder: NotePath) => void;
 }) => {
   const { path, foldersOnly } = props;
+  const shownPath = useShownPath();
   const list = useRef<HTMLOListElement>(null);
   /** The folder with the focus on it or in its menu, or that had it when it was taken away. */
   const focused = useRef<NotePath | undefined>(undefined);
@@ -155,7 +157,7 @@ const PathToNote = (props: {
       role="list"
       className="breadcrumb-path"
       data-note-name={props.nameGone || foldersOnly ? "shown" : "screen-reader-only"}
-      title={path}
+      title={shownPath(path)}
       onBlur={onBlur}
     >
       {foldersAbove(path).map((folder, index, all) => (
@@ -181,7 +183,7 @@ const PathToNote = (props: {
       {!foldersOnly && (
         <li aria-current="page">
           <span className="breadcrumb-name" {...dragsFile(path)}>
-            {withoutNoteExtension(nameOf(path))}
+            {withoutNoteExtension(nameOf(shownPath(path)))}
           </span>
         </li>
       )}

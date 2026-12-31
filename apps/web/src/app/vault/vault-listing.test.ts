@@ -231,3 +231,29 @@ test("a listing for what Kushi itself deleted is not waited for to know what oth
   await listing.outsideSeen();
   expect(seen).toBe(true);
 });
+
+test("a file renamed has its new name in every list at once, and the time it was written", async () => {
+  const { listing, paths } = await listingOfFolder();
+  listing.written(notePath("日記/b.md"), 5, WRITTEN);
+  listing.moved(notePath("日記/b.md"), notePath("日記/c.md"));
+  expect(paths()?.toSorted()).toEqual(["a.md", "日記/c.md"]);
+  expect(listing.noteListFiles()?.find(({ path }) => path === "日記/c.md")?.modifiedAt).toBe(5);
+  expect(
+    listing
+      .files()
+      ?.targets.map(({ path }) => path)
+      .toSorted(),
+  ).toEqual(["a.md", "日記/c.md"]);
+});
+
+test("a listing under way when a folder is renamed does not put it back, nor what was deleted in it", async () => {
+  const { listing, hold, paths } = await listingOfFolder();
+  const release = hold();
+  const under = listing.list();
+  listing.removed(notePath("日記/b.md"));
+  listing.moved(notePath("日記"), notePath("日誌"));
+  release();
+  await under;
+  expect(listing.folders()).toEqual(["日誌"]);
+  expect(paths()).toEqual(["a.md"]);
+});

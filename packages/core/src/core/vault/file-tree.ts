@@ -1,4 +1,4 @@
-import { isWithin, type NotePath } from "./note-path.ts";
+import { folderOf, isWithin, movedAlong, nameOf, type NotePath } from "./note-path.ts";
 import type { VaultEntry, VaultFile, VaultFolder } from "./vault.ts";
 
 // `numeric` orders the numbers inside names by value: "2" before "10".
@@ -46,6 +46,39 @@ export const withoutEntry = (tree: readonly VaultEntry[], path: NotePath): reado
         ? { ...entry, children: withoutEntry(entry.children, path) }
         : entry,
     );
+
+/**
+ * `tree` with the file or folder at `from` at `to`, everything in it along.
+ * As it is when nothing is at `from`, something is at `to` already, or the
+ * folder `to` is in is not there. In no particular order (`visibleTree`).
+ */
+export const withMoved = (
+  tree: readonly VaultEntry[],
+  from: NotePath,
+  to: NotePath,
+): readonly VaultEntry[] => {
+  const entryAt = (path: NotePath) =>
+    entriesIn(tree, folderOf(path)).find((entry) => entry.path === path);
+  const moving = entryAt(from);
+  const into = folderOf(to);
+  const isThere = into === undefined || folderAt(tree, into) !== undefined;
+  if (moving === undefined || !isThere || entryAt(to) !== undefined) return tree;
+  const along = (entry: VaultEntry): VaultEntry => {
+    const path = movedAlong(entry.path, from, to);
+    const there = { path, name: nameOf(path) };
+    return entry.kind === "folder"
+      ? { ...entry, ...there, children: entry.children.map(along) }
+      : { ...entry, ...there };
+  };
+  const placed = (entries: readonly VaultEntry[]): readonly VaultEntry[] =>
+    entries.map((entry) => {
+      if (entry.kind !== "folder" || !isWithin(to, entry.path)) return entry;
+      const children = entry.path === into ? [...entry.children, along(moving)] : entry.children;
+      return { ...entry, children: entry.path === into ? children : placed(children) };
+    });
+  const rest = withoutEntry(tree, from);
+  return into === undefined ? [...rest, along(moving)] : placed(rest);
+};
 
 /** The folder at `path` in `tree`; undefined when no folder is there. */
 export const folderAt = (tree: readonly VaultEntry[], path: NotePath): VaultFolder | undefined => {

@@ -52,6 +52,7 @@ import {
 } from "@kushi/core/lib/result/index.ts";
 import { sha256Hex } from "@kushi/core/lib/sha256/index.ts";
 import { decodeUtf8, encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
+import { alreadySynced } from "@kushi/core/sync/already-synced.ts";
 import type { ExtendedCapabilities } from "@kushi/core/sync/capabilities.ts";
 import { linkNamesIn, type MovePlan, rewriteLinks } from "@kushi/core/editor/core/index.ts";
 import {
@@ -96,6 +97,8 @@ import {
   type VaultAdapter,
   type VersionConflict,
   withModifiedAt,
+  type ChangeEvent,
+  ServerUnreachable,
 } from "@kushi/core/sync/index.ts";
 import { EMPTY_LOCAL_SYNC_STATE, type LocalSyncState } from "@kushi/core/sync/local-state.ts";
 import type { DiagnosticId } from "@kushi/core/sync/diagnostics/index.ts";
@@ -428,7 +431,19 @@ export const localCopyAdapter = (
   const moveListeners = new Set<(from: NotePath, to: NotePath) => void>();
   /** The moves this tab had the server make that it has not pushed yet. */
   const ownMoves = new Set<string>();
+  /** Those of them the folder has followed: pushed, they are passed over. */
+  const followedMoves = new Set<string>();
   const moveKey = (from: string, to: string) => `${from.normalize("NFC")}\n${to.normalize("NFC")}`;
+  /** Whether `change` is the move told by `key`. */
+  const isMoveOf = (change: ChangeEvent, key: string): boolean =>
+    (change.type === "moveFile" || change.type === "moveFolder") &&
+    moveKey(change.from, change.to) === key;
+  /** `changes` but for the moves this tab made and the folder has followed, each passed over once. */
+  const withoutFollowed = (changes: readonly ChangeEvent[]): readonly ChangeEvent[] =>
+    changes.filter((change) => {
+      const key = [...followedMoves].find((each) => isMoveOf(change, each));
+      return key === undefined || !followedMoves.delete(key);
+    });
   /** Tells of the moves among `changes`, pushed by the server, that were made elsewhere. */
   const tellOfMoves = ({ changes }: Changes) => {
     for (const change of changes) {
@@ -884,7 +899,8 @@ export const localCopyAdapter = (
         run.drop();
         return true;
       }
-      return await takeIn({ changes: all.flatMap((each) => each.changes), cursor }, run);
+      const left = withoutFollowed(all.flatMap((each) => each.changes));
+      return await takeIn({ changes: left, cursor }, run);
     });
     // `takeIn` ended or dropped it; this tells of a defect, in the lock too.
     void run.until(taken.then(() => ok(undefined))).catch(() => undefined);
@@ -1360,7 +1376,7 @@ export const localCopyAdapter = (
     opened: LocalFolder,
     plan: MovePlan,
     from: NotePath,
-    report: MirrorReport,
+    report: Pick<MirrorReport, "unsynced" | "skipped">,
   ): Promise<NotePath | undefined> => {
     const names = namesAMoveChanges(plan);
     const unsent = new Set<string>([
@@ -1385,22 +1401,29 @@ export const localCopyAdapter = (
     return undefined;
   };
 
+  /** `raw`, a path in NFC the sync state has, as one; none when it is no path a file can have. */
+  const pathIn = (raw: string): readonly NotePath[] => {
+    const path = parseNotePath(raw);
+    return path._tag === "Ok" ? [path.value] : [];
+  };
+
   /**
    * Has the folder follow a move the server made: what is at `from` moves
    * (`hash` given for a file), the links it rewrote are rewritten here, and
-   * the sync state with them. What cannot is left to the next sync, which
-   * finds what the server did as any change made there.
+   * the sync state with them. Gives that state as it was before; undefined
+   * when the folder could not follow, for a full sync to find what the
+   * server did as any change made there.
    */
   const followMove = async (
-    opened: LocalFolder,
+    opened: FileSystemLocalFolder,
     move: FolderMove,
     hash: ContentHash | undefined,
     plan: MovePlan,
     rewritten: readonly RewrittenNote[],
-  ): Promise<void> => {
+  ): Promise<LocalSyncState | undefined> => {
     const kept = await readSyncState(folder);
     const moved = await moveInFolder(opened, move, hash);
-    if (kept._tag === "Err" || moved._tag === "Err") return;
+    if (kept._tag === "Err" || moved._tag === "Err") return undefined;
     const next = stateAfterMove(kept.value, move);
     const rewrote = await rewriteInFolder(opened, plan, rewritten, next.base.files);
     const after = {
@@ -1409,11 +1432,62 @@ export const localCopyAdapter = (
     };
     renamedNotes.remember(plan, rewritten, rewrote, lastSync.hashes);
     // Not kept, the next sync goes by the state from before, and keeps both where it cannot tell.
-    if ((await writeSyncState(folder, after))._tag === "Err") return;
-    lastSync = { ...after, hashes: hashesAfterMove(lastSync.hashes, move) };
+    if ((await writeSyncState(folder, after))._tag === "Err") return undefined;
+    state = Promise.resolve(ok(after));
+    // Moved or rewritten, a file may have another version in the folder.
+    const touched = [
+      ...(hash === undefined ? [] : [move.to]),
+      ...Object.keys(rewrote).flatMap(pathIn),
+    ];
+    const hashes = await opened.rehash(touched, (cache) => hashesAfterMove(cache, move));
+    lastSync = { ...after, hashes };
+    // A file moved keeps its version on the server; one rewritten is told of with its new one.
+    known = new Map(
+      [...known].map(([raw, file]) => [
+        isWithin(raw, move.from) ? `${move.to}${raw.slice(move.from.length)}` : raw,
+        { ...file, path: plan.moves.get(file.path) ?? file.path },
+      ]),
+    );
+    looks.leftSynced(after.base, syncedBetween(kept.value, after));
+    return kept.value;
   };
 
-  /** Renames under the sync's lock: sends what is unsent, has the server rename, and the folder follow. */
+  /**
+   * Takes in what the server changed around the move `key`, which the folder
+   * has followed from `before`: the tasks and settings that follow a move, and
+   * what other devices did. False when only a full sync can tell: something
+   * the folder did not have came before the move, or cannot be taken by itself.
+   */
+  const takeInAround = async (key: string, before: LocalSyncState): Promise<boolean> => {
+    const waiting = pushed.flatMap((each) => each.changes);
+    const cursor = following === undefined ? before.cursor : followedTo;
+    if (cursor === undefined) return false;
+    const since = await server.changesSince(cursor);
+    if (since._tag === "Err") return false;
+    const all = [...waiting, ...since.value.changes];
+    const at = all.findIndex((change) => isMoveOf(change, key));
+    if (at === -1) return false;
+    // By content alone: what the server has there now is what the move left.
+    const notAsked = { read: async () => err(new ServerUnreachable("not asked")) };
+    for (const change of all.slice(0, at)) {
+      if (!(await alreadySynced(notAsked, before.base, new Set(), change))) return false;
+    }
+    if (following !== undefined) followedMoves.add(key);
+    const changes = all.slice(at + 1);
+    if (changes.length > 0) {
+      return takeIn({ changes, cursor: since.value.cursor }, log.start(["move"]));
+    }
+    syncedNow();
+    notify();
+    return true;
+  };
+
+  /**
+   * Renames under the sync's lock: sends what is unsent, has the server
+   * rename, and the folder follow. The folder is walked, which takes seconds
+   * in a big one, only when a full sync is owed, or the person has just come
+   * back and what they changed in another program is not looked for yet.
+   */
   const renameAlone = (
     from: NotePath,
     to: NotePath,
@@ -1423,18 +1497,21 @@ export const localCopyAdapter = (
       // Those begun before the rename, so the sync sends them.
       await Promise.allSettled(writing);
       asking.add("move");
-      const sent = await syncOnce(run);
+      if (looks.isOwed()) fullOwed = true;
+      const sent = await syncChangedOnce(run);
       syncEnded(sent);
       const cannotUse = (error: MirrorError) => new VaultAccessFailed(error);
-      const { report } = yield* mapError(sent, cannotUse);
+      const synced = yield* mapError(sent, cannotUse);
+      const report = synced === "alone" ? { unsynced, skipped: [] } : synced.report;
       const opened = yield* mapError(
         await (local ??= openFileSystemLocalFolder(folder)),
         cannotUse,
       );
-      const here = yield* mapError(await opened.list(), cannotUse);
-      const there = yield* mapError(await server.list(), accessFailed);
+      const listing = await server.list();
+      if (listing._tag === "Err" && listing.error._tag === "ServerUnreachable") lostServer();
+      const there = yield* mapError(listing, accessFailed);
       const move = { from: nfc(from), to: nfc(to) };
-      const source = here.find((entry) => entry.path === move.from);
+      const source = yield* mapError(await opened.entryAt(move.from), cannotUse);
       if (!there.entries.some((entry) => nfc(entry.path) === move.from)) {
         // Excluded (排除路徑), when the folder has it.
         return yield* fail(
@@ -1444,11 +1521,11 @@ export const localCopyAdapter = (
         );
       }
       // Something only the folder has, excluded: the server would not see it is in the way.
-      const sameName = (one: string, other: string) =>
-        opened.caseSensitive ? one === other : one.toLowerCase() === other.toLowerCase();
-      if (here.some((entry) => entry !== source && sameName(entry.path, move.to))) {
-        return yield* fail(new AlreadyExists(to));
-      }
+      const isItself = !opened.caseSensitive && move.from.toLowerCase() === move.to.toLowerCase();
+      const inTheWay = isItself
+        ? undefined
+        : yield* mapError(await opened.entryAt(move.to), cannotUse);
+      if (inTheWay !== undefined) return yield* fail(new AlreadyExists(to));
       const spell = spelledAs(there.entries);
       const paths = there.entries.flatMap((entry) => (entry.kind === "file" ? [entry.path] : []));
       const plan = planServerMove(paths, spell(from), spell(to));
@@ -1470,13 +1547,14 @@ export const localCopyAdapter = (
         return yield* fail(moveFailed(from, moved.error));
       }
       const { rewritten, notRewritten = [], descriptions } = moved.value;
-      if (source !== undefined) {
-        const hash = source.kind === "file" ? source.hash : undefined;
-        await followMove(opened, move, hash, plan, rewritten);
+      const hash = source?.kind === "file" ? source.hash : undefined;
+      const before =
+        source === undefined ? undefined : await followMove(opened, move, hash, plan, rewritten);
+      // Renamed already, whether this gets through or not.
+      if (before === undefined || !(await takeInAround(ownMove, before))) {
+        asking.add("move");
+        syncEnded(await syncOnce(log.start()));
       }
-      // Renamed already, whether this sync gets through or not.
-      asking.add("move");
-      syncEnded(await syncOnce(log.start()));
       return {
         rewritten: rewritten.map((note) => note.path),
         notRewritten,

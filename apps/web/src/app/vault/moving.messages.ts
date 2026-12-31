@@ -7,6 +7,15 @@ export const movingMessages = defineMessages("moving", {
     en: "Move “{name}” to…",
   },
   move: { about: "Button of that dialog", en: "Move" },
+  renamingNow: {
+    about:
+      "aria-label of the small ring after a file’s or folder’s name in a list, while it is being renamed",
+    en: "Renaming…",
+  },
+  movingNow: {
+    about: "The same, while it is being moved to another folder",
+    en: "Moving…",
+  },
   here: { about: "Beside the folder in the list that it is in now", en: "Current location" },
   has: {
     about: "Beside a folder in the list it cannot go to. {name} is what has its name there",

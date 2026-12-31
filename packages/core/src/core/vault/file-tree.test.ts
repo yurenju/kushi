@@ -1,6 +1,13 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { childPath, entriesIn, foldersIn, type VaultEntry, visibleTree } from "./index.ts";
+import {
+  childPath,
+  entriesIn,
+  foldersIn,
+  type VaultEntry,
+  visibleTree,
+  withMoved,
+} from "./index.ts";
 
 const file = (path: string): VaultEntry => ({
   kind: "file",
@@ -127,4 +134,27 @@ describe("what is in a folder of the tree", () => {
 test("every folder of the tree is found, each before those in it", () => {
   const tree = [folder("a", [folder("a/b", [folder("a/b/c", [])])]), folder("d", []), file("e.md")];
   expect(foldersIn(tree)).toEqual(["a", "a/b", "a/b/c", "d"]);
+});
+
+describe("the tree with something moved", () => {
+  const at = (path: string) => childPath(undefined, path);
+  const tree = [folder("a", [folder("a/b", [file("a/b/x.md")])]), folder("c", []), file("n.md")];
+
+  test("has a file under its new name", () => {
+    expect(withMoved(tree, at("n.md"), at("m.md"))).toEqual([tree[0], tree[1], file("m.md")]);
+  });
+
+  test("has a folder in another, with all in it", () => {
+    expect(withMoved(tree, at("a/b"), at("c/d"))).toEqual([
+      folder("a", []),
+      folder("c", [folder("c/d", [file("c/d/x.md")])]),
+      file("n.md"),
+    ]);
+  });
+
+  test("is as it was when the place is taken or not there, or nothing is to move", () => {
+    expect(withMoved(tree, at("n.md"), at("c"))).toBe(tree);
+    expect(withMoved(tree, at("n.md"), at("z/n.md"))).toBe(tree);
+    expect(withMoved(tree, at("gone.md"), at("m.md"))).toBe(tree);
+  });
 });

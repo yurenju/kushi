@@ -23,6 +23,7 @@ KUSHI_EXPECT_RED=1 pnpm exec vitest run --project browser <測試檔> -t "<測�
   - 任何檔案讀進來再存回去，每個 byte 都一樣，包括任意 Unicode、CRLF、行尾空白、沒有結尾換行。
   - 任何一次編輯，只有被碰到的那幾列會改變。
 - 手感規則盡量寫在這一層驗證。它跑得快，也測得徹底。
+- 流程（`workflows/`）從它的公開介面測看得到的行為：寫進檔案的內容、回報了什麼事（`tell`）。「顯示成哪一句話、按哪個按鈕」是 `app/` 的事，在瀏覽器測。寫法見 `packages/core/src/workflows/canvas/canvas-session.test.ts`，它用的筆記庫、時鐘和「使用者做的事」在同一個目錄的 `canvas-testing.ts`。
 
 ## 伺服器（workerd）
 

@@ -27,8 +27,8 @@ export const besideText = (root: HTMLElement, { x, y }: WindowPoint): BesideText
 export type BlankSpaceHandlers = {
   /** Blank space was pressed; `extend` with Shift held. Returns whether the press goes on, as a drag. */
   readonly onPress: (point: WindowPoint, extend: boolean) => boolean;
-  /** The pointer is at `point` with the button still down: again each frame, as the page may scroll under it. */
-  readonly onDrag: (point: WindowPoint) => void;
+  /** The pointer is at `point` with the button still down, each frame: `moved` since the last, or not, as the page may scroll under it. */
+  readonly onDrag: (point: WindowPoint, moved: boolean) => void;
   readonly onRelease: () => void;
 };
 
@@ -52,10 +52,16 @@ export const attachBlankSpace = (
 
   const drag = (from: WindowPoint) => {
     let point = from;
-    let moved = false;
+    let hasMoved = false;
+    let toTell = false;
+    const tell = () => {
+      const moved = toTell;
+      toTell = false;
+      handlers.onDrag(point, moved);
+    };
     let frame = requestAnimationFrame(function next() {
       // A press alone stays where it put the caret.
-      if (moved) handlers.onDrag(point);
+      if (hasMoved) tell();
       frame = requestAnimationFrame(next);
     });
     const over = new AbortController();
@@ -66,7 +72,7 @@ export const attachBlankSpace = (
       cancelAnimationFrame(frame);
     };
     const release = () => {
-      if (moved) handlers.onDrag(point);
+      if (toTell) tell();
       end();
       handlers.onRelease();
     };
@@ -78,7 +84,8 @@ export const attachBlankSpace = (
       }
       if (event.clientX === point.x && event.clientY === point.y) return;
       point = { x: event.clientX, y: event.clientY };
-      moved = true;
+      hasMoved = true;
+      toTell = true;
     };
     document.addEventListener("mousemove", onMove, { signal });
     document.addEventListener("mouseup", release, { signal });

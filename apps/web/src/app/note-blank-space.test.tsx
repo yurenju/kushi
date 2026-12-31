@@ -1,12 +1,20 @@
 // Pressing the blank space around a note's text (NoteText in docs/design-system.md).
 // In a browser: it is about where things are drawn, and the caret.
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
 import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { fontsLoaded, inChromium, mouse } from "../editor/view/testing.ts";
-import { editorAt, lineIn, linesIn, openSideBySide, panes, shown } from "./panes-testing.ts";
+import {
+  editorAt,
+  forAWhile,
+  lineIn,
+  linesIn,
+  openSideBySide,
+  panes,
+  shown,
+} from "./panes-testing.ts";
 import { openAppOn, storedTask, tasksFileText, vaultOf } from "./tasks/testing.ts";
 import { addressOf, showOnPhone, unmountApps } from "./testing.tsx";
 
@@ -233,6 +241,28 @@ describe("a selection", () => {
     await expect.poll(selected).toBe("第一行");
     await userEvent.keyboard("※");
     expect(linesIn(0)).toEqual(["※", "中間", "最後一行"]);
+  });
+
+  test.for(["第一行", "- 第一行", "**第一行**"])(
+    "dragged upwards to the right of %s, begins after it",
+    async (first) => {
+      await open(`${first}\n中間\n最後一行`);
+      await mouse.drag(below(), { x: right(), y: middleOf(0) });
+      await userEvent.keyboard("※");
+      expect(linesIn(0)).toEqual([`${first}※`]);
+    },
+  );
+
+  test("dragged a little beside what floats over the note, scrolls nothing", async () => {
+    await open(Array.from({ length: 80 }, (_, index) => `第 ${index} 行`).join("\n"));
+    const floats = document.createElement("div");
+    floats.className = "update-bar";
+    floats.style.cssText = "position: fixed; inset: auto 300px 0; block-size: 200px";
+    document.body.append(floats);
+    onTestFinished(() => floats.remove());
+    const from = { x: left(), y: innerHeight - 100 };
+    await mouse.drag(from, { x: from.x, y: from.y + 2 }, { before: () => forAWhile() });
+    expect(pane().scrollTop).toBe(0);
   });
 
   test("dragged past the top of the pane, scrolls there", async () => {

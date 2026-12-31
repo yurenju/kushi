@@ -83,6 +83,7 @@ import {
 } from "./composition.ts";
 import {
   CELL_CLASS,
+  domFromPosition,
   embedPressed,
   hasDomSelection,
   isHanging,
@@ -1776,14 +1777,21 @@ export const mountEditor = (
     // Only the browser can put the caret at the end of a wrapped row, which is also the start of the next.
     const selection = document.getSelection();
     // Firefox makes no move from the hidden source of a link or bold text the row starts with.
-    if (!hangs && found !== undefined) {
-      if (anchor === undefined) selection?.collapse(found.offsetNode, found.offset);
-      else selection?.extend(found.offsetNode, found.offset);
-    }
-    selection?.modify(anchor === undefined ? "move" : "extend", "forward", "lineboundary");
+    if (hangs || found === undefined) {
+      const { node, offset } = domFromPosition(element, focus);
+      selection?.collapse(node, offset);
+    } else selection?.collapse(found.offsetNode, found.offset);
+    selection?.modify("move", "forward", "lineboundary");
     state = syncedState();
+    if (anchor !== undefined) {
+      // Not made by extending: on Apple platforms that moves the end of a selection made upwards, not its focus.
+      moveSelection({ anchor, focus: state.selection.focus });
+      return;
+    }
     selectionMoved();
   };
+  /** Where the selection a press on blank space drags begins. */
+  let draggedFrom: Position | undefined;
   const pressBlank = (point: WindowPoint, extend: boolean): boolean => {
     if (readOnly) return false;
     const place = () => {
@@ -1792,6 +1800,7 @@ export const mountEditor = (
       element.focus({ preventScroll: true });
       pressing = true;
       goBeside(point, anchor);
+      draggedFrom = syncedState().selection.anchor;
     };
     foldMotion.finish();
     selectHeld();
@@ -1809,28 +1818,37 @@ export const mountEditor = (
     });
     return false;
   };
-  /** The page scrolls to where the pointer of a drag is past its edge, faster the further. */
-  const scrollTowards = ({ y }: WindowPoint) => {
-    const area = options.typingArea?.now();
-    if (area === undefined) return;
-    const past = Math.min(y - area.top, 0) + Math.max(y - area.bottom, 0);
+  /**
+   * What the note is seen between, for a drag: what floats over its bottom
+   * does not count, as the pointer may well be beside that.
+   */
+  const dragEdges = () => ({
+    top: options.typingArea?.now()?.top ?? 0,
+    bottom: options.typingArea?.scroller?.()?.getBoundingClientRect().bottom ?? window.innerHeight,
+  });
+  /** The page scrolls to where the pointer of a drag is past its edge, faster the further. Returns whether it did. */
+  const scrollTowards = ({ y }: WindowPoint): boolean => {
+    const { top, bottom } = dragEdges();
+    const past = Math.min(y - top, 0) + Math.max(y - bottom, 0);
+    if (past === 0) return false;
     const by = Math.sign(past) * Math.min(Math.ceil(Math.abs(past) / 4), 40);
-    if (by !== 0) {
-      (options.typingArea?.scroller?.() ?? window).scrollBy({ top: by, behavior: "instant" });
-    }
+    const scroller = options.typingArea?.scroller?.() ?? document.scrollingElement;
+    const before = scroller?.scrollTop;
+    scroller?.scrollBy({ top: by, behavior: "instant" });
+    return scroller?.scrollTop !== before;
   };
   const detachBlankSpace =
     options.blankSpace === undefined
       ? () => {}
       : attachBlankSpace(element, options.blankSpace, {
           onPress: pressBlank,
-          onDrag: (point) => {
+          onDrag: (point, moved) => {
             // An edit or a selection set meanwhile ended it.
-            if (!pressing || composition !== undefined) return;
-            scrollTowards(point);
-            const { top = -Infinity, bottom = Infinity } = options.typingArea?.now() ?? {};
+            if (!pressing || composition !== undefined || draggedFrom === undefined) return;
+            if (!scrollTowards(point) && !moved) return;
+            const { top, bottom } = dragEdges();
             const y = Math.min(Math.max(point.y, top + 1), bottom - 1);
-            goBeside({ x: point.x, y }, syncedState().selection.anchor);
+            goBeside({ x: point.x, y }, draggedFrom);
           },
           onRelease: pressEnded,
         });

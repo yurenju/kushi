@@ -49,5 +49,30 @@
   "whyExcluded": {
     "from": "This vault excludes images in this location.",
     "text": "這個筆記庫排除了這個位置的圖片。"
+  },
+  "asIs": {
+    "from": "Keep original",
+    "text": "存原檔"
+  },
+  "asWebp": {
+    "from": "Convert to WebP",
+    "text": "轉成 WebP"
+  },
+  "holdShift": {
+    "from": "Hold <key>Shift</key> to convert to WebP",
+    "text": "按住 <key>Shift</key> 轉成 WebP"
+  },
+  "letGoOfShift": {
+    "from": "Release <key>Shift</key> to keep the original",
+    "text": "放開 <key>Shift</key> 存原檔"
+  },
+  "notConverted": {
+    "from": {
+      "one": "The image couldn’t be converted to WebP, so the original was saved:",
+      "other": "{count} images couldn’t be converted to WebP, so the originals were saved:"
+    },
+    "text": {
+      "other": "{count} 張圖片轉不成 WebP，已存原檔："
+    }
   }
 }

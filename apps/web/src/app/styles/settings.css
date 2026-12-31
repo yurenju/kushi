@@ -284,12 +284,12 @@
     cursor: default;
   }
 
-  &:has(:focus-visible) {
+  &:has([type="radio"]:focus-visible) {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }
 
-  & input {
+  & [type="radio"] {
     flex: none;
     /* In the middle of the first line. */
     font: inherit;
@@ -315,6 +315,28 @@
   :disabled + span > & {
     color: inherit;
   }
+}
+
+/* A choice with a box for a number, on one line. */
+.settings-own {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+
+  & > label {
+    cursor: pointer;
+  }
+
+  & > .text-field {
+    /* Five figures. */
+    inline-size: 6em;
+  }
+}
+
+.settings-own-wrong {
+  font: var(--ui-body);
+  color: var(--danger);
 }
 
 /* What the settings above it come to. */

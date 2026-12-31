@@ -50,6 +50,7 @@ import type { TaskQuestions, TasksOfNote } from "../tasks/note-tasks.ts";
 import { asImageRead } from "./image-source.ts";
 import { holdPlace, onceOnScreen, onPersonActs } from "./hold-place.ts";
 import type { ImageStore } from "./image-store.ts";
+import type { ToWebp } from "./to-webp.ts";
 import type { LeftNotes } from "./left-notes.ts";
 import { createLinkOpener } from "./link-opener.ts";
 import { onReachedAgain } from "./note-reads.ts";
@@ -102,6 +103,7 @@ type VaultServices = {
   readonly openInUse: (item: PaneItem) => void;
   /** Where the images put in the note are stored, and drawn from until they are. */
   readonly imageStore: ImageStore;
+  readonly toWebp: ToWebp;
 };
 
 /** A pane (窗格) that shows a note, and what the note's text asks of it there. */
@@ -312,6 +314,7 @@ export const openForPanes = (
     recorder,
     openInUse,
     imageStore,
+    toWebp,
   }: VaultServices,
 ): OpenNote => {
   /** Where the note's file is: where it was opened, until Kushi moves it (`OpenNote.movedTo`). */
@@ -909,6 +912,7 @@ export const openForPanes = (
       host,
       note: { path: () => path, content, keepOpen: thisNote.keepOpen, isGone: thisNote.isGone },
       store: imageStore,
+      toWebp,
       files: linkFiles,
       clock,
       notices,

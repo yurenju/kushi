@@ -4,6 +4,7 @@ import {
   changeDailyNotesFolder,
   changeDailyNotesSubfolders,
   changeDailyNotesTemplate,
+  changeMaxEdge,
   changePublishing,
   changeTaskFoldersFolder,
   changeTaskFoldersTemplate,
@@ -348,4 +349,34 @@ describe("how notes are published (發布)", () => {
       error: { problem: { _tag: "Malformed", where } },
     });
   });
+});
+
+describe("how large images converted to WebP are", () => {
+  test("is in `images`, with what else is there; a file that does not say so is left not saying it", () => {
+    expect(read(EXAMPLE).images.maxEdge).toBeUndefined();
+    expect(writeSettingsFile(read(EXAMPLE))).toBe(EXAMPLE);
+    const text = JSON.stringify({ ...JSON.parse(EXAMPLE), images: { quality: 90 } });
+    const changed = changeMaxEdge(read(text), 1600, at("10:00"));
+    const written = writeSettingsFile(changed);
+    expect(JSON.parse(written)).toEqual({
+      version: 1,
+      changedAt: "2026-12-23T10:00:00.000Z",
+      dailyNotes: { folder: "日記" },
+      images: { maxEdge: 1600, quality: 90 },
+    });
+    expect(read(written).images.maxEdge).toBe(1600);
+    const original = writeSettingsFile(changeMaxEdge(changed, "original", at("11:00")));
+    expect(read(original).images.maxEdge).toBe("original");
+  });
+
+  test.each([[319], [16384], [1600.5], ["large"], [null]])(
+    "%s is none: the file is not read",
+    (maxEdge) => {
+      const text = JSON.stringify({ ...JSON.parse(EXAMPLE), images: { maxEdge } });
+      expect(parseSettingsFile(text)).toMatchObject({
+        _tag: "Err",
+        error: { problem: { _tag: "Malformed", where: "images.maxEdge" } },
+      });
+    },
+  );
 });

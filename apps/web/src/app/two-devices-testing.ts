@@ -22,6 +22,7 @@ export const openWithPhone = async (
   files: Readonly<Record<string, string>>,
   path: string,
   now: Date,
+  options: Pick<NonNullable<Parameters<typeof renderApp>[2]>, "webpConverter"> = {},
 ) => {
   const memory = createMemoryServerVault({ files });
   let reachable = true;
@@ -83,7 +84,7 @@ export const openWithPhone = async (
   const { router } = await renderApp(
     path,
     fakeVaultSource({ start: { _tag: "Ready", vault, capabilities } }),
-    { clock },
+    { clock, ...options },
   );
   await expect.poll(() => memory.subscribers()).toBe(1);
 

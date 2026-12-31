@@ -135,6 +135,58 @@
     "from": "Which note do new main notes start from?",
     "text": "新的主筆記從哪篇筆記開始？"
   },
+  "images": {
+    "from": "Images",
+    "text": "圖片"
+  },
+  "maxEdge": {
+    "from": "Size when converted to WebP",
+    "text": "轉成 WebP 時的大小"
+  },
+  "maxEdgeAbout": {
+    "from": "An image whose longer side is over this is scaled down. Smaller ones aren’t enlarged.",
+    "text": "長邊超過時等比例縮小，比較小的圖片不會放大。"
+  },
+  "edgePixels": {
+    "from": "{pixels} px",
+    "text": "{pixels} px"
+  },
+  "edgeForWeb": {
+    "from": "Enough for most web pages",
+    "text": "一般網頁夠用"
+  },
+  "edgeSuggested": {
+    "from": "Recommended; sharp on large screens too",
+    "text": "建議，在大螢幕上也清楚"
+  },
+  "edgeFor4K": {
+    "from": "For 4K screens",
+    "text": "4K 螢幕"
+  },
+  "edgeOwn": {
+    "from": "Custom",
+    "text": "自己填"
+  },
+  "edgeOwnBox": {
+    "from": "Longest side in pixels",
+    "text": "長邊最大幾 px"
+  },
+  "edgeUnit": {
+    "from": "px",
+    "text": "px"
+  },
+  "edgeWrong": {
+    "from": "Enter a whole number from {least} to {most}.",
+    "text": "填 {least} 到 {most} 的整數。"
+  },
+  "edgeOriginal": {
+    "from": "Don’t scale down",
+    "text": "不縮小"
+  },
+  "edgeOriginalAbout": {
+    "from": "Only the format changes",
+    "text": "只換格式"
+  },
   "thisDevice": {
     "from": "This device",
     "text": "這台裝置"

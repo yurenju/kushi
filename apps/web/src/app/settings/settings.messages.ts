@@ -129,6 +129,42 @@ export const settingsMessages = defineMessages("settings", {
     en: "Which note do new main notes start from?",
   },
 
+  images: { about: "Heading of a section: how images are stored in the vault", en: "Images" },
+  maxEdge: {
+    about: "Name of a setting: how large an image is at most once it is converted to WebP",
+    en: "Size when converted to WebP",
+  },
+  maxEdgeAbout: {
+    about: "Under that name",
+    en: "An image whose longer side is over this is scaled down. Smaller ones aren’t enlarged.",
+  },
+  edgePixels: {
+    about:
+      "A choice of that setting: the most pixels on the longer side. {pixels} is a number, as 2560",
+    en: "{pixels} px",
+  },
+  edgeForWeb: { about: "Under the choice 1600 px", en: "Enough for most web pages" },
+  edgeSuggested: {
+    about: "Under the choice 2560 px, the one used unless another is chosen",
+    en: "Recommended; sharp on large screens too",
+  },
+  edgeFor4K: { about: "Under the choice 3840 px", en: "For 4K screens" },
+  edgeOwn: {
+    about: "A choice of that setting, right before a box to type a number of pixels in",
+    en: "Custom",
+  },
+  edgeOwnBox: {
+    about: "Name of that box, for screen readers",
+    en: "Longest side in pixels",
+  },
+  edgeUnit: { about: "Right after that box: pixels", en: "px" },
+  edgeWrong: {
+    about: "Problem under that box. {least} and {most} are numbers, 320 and 16383",
+    en: "Enter a whole number from {least} to {most}.",
+  },
+  edgeOriginal: { about: "A choice of that setting: the size stays", en: "Don’t scale down" },
+  edgeOriginalAbout: { about: "Under that choice", en: "Only the format changes" },
+
   thisDevice: { about: "Heading of a section", en: "This device" },
   thisDeviceAbout: { about: "Under that heading", en: "Only for this device. Not synced." },
   theme: { about: "Name of a setting: light or dark", en: "Appearance" },

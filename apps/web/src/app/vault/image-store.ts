@@ -75,16 +75,24 @@ export type NotStored = ImageTooLarge | ImageExcluded | NotReached | ImageNotWri
 /** What became of an image: where it is, or why it is not. */
 export type StoredImage = Result<NotePath, NotStored>;
 
+/** An image to store. */
+export type ImageToStore = {
+  readonly file: File;
+  /** It is made into another first: how that is expected to be called, and what makes it, once it is this one's turn. */
+  readonly becomes?: { readonly name: string; readonly make: () => Promise<File> };
+};
+
 /** An image about to be stored. */
 export type ComingImage = {
+  /** As it was added. */
   readonly file: File;
   /** Where it is until it is stored, which may be somewhere else. */
   readonly path: NotePath;
 };
 
 export type ImageStore = {
-  /** Why no image of `size` bytes could be stored, as far as that is known at once. */
-  readonly refusal: (size: number) => NotStored | undefined;
+  /** Why no image of `size` bytes, if that is known yet, could be stored, as far as can be told at once. */
+  readonly refusal: (size: number | undefined) => NotStored | undefined;
   /**
    * Whether the vault's rules, as last read, leave out images put in the
    * file at `beside`. Where it says so of one, they are read again.
@@ -93,14 +101,14 @@ export type ImageStore = {
   /** Reads the vault's rules for `isExcluded` unless they are known, or anew: `again`. */
   readonly readRules: (again?: "again") => Promise<void>;
   /**
-   * Stores `files` beside the file at `beside`, in order, after those added
+   * Stores `added` beside the file at `beside`, in order, after those added
    * before; the file may be moved meanwhile. Returns them at once, each where
    * nothing else is. `onStored` is called as each is stored, or could not be:
    * until what it returns resolves, the image is also still where it was said
    * to be. Resolves `done` after the last.
    */
   readonly add: (
-    files: readonly File[],
+    added: readonly ImageToStore[],
     beside: () => NotePath,
     onStored: (image: ComingImage, stored: StoredImage) => Promise<void> | void,
   ) => { readonly images: readonly ComingImage[]; readonly done: Promise<void> };
@@ -246,7 +254,7 @@ export const createImageStore = (options: {
   };
 
   const storeAll = async (
-    images: readonly ComingImage[],
+    images: readonly (ComingImage & Pick<ImageToStore, "becomes">)[],
     beside: () => NotePath,
     onStored: (image: ComingImage, stored: StoredImage) => Promise<void> | void,
   ) => {
@@ -263,15 +271,18 @@ export const createImageStore = (options: {
     let folder = folderBeside(beside(), folders);
     const paths: NotePath[] = [];
     let why: Failure | undefined;
+    let bytes = 0;
     for (const image of images) {
+      const file = (await image.becomes?.make()) ?? image.file;
+      bytes += file.size;
       folder = folderBeside(beside(), folders);
-      const stored = await store(image.file, image.path, { vault: into, folder, taken, rules });
+      const stored = await store(file, image.path, { vault: into, folder, taken, rules });
       match(stored, {
         Ok: ({ value }) => {
           paths.push(value);
           inVault.add(value);
+          coming.set(value, file);
           if (value === image.path) return;
-          coming.set(value, image.file);
           for (const listener of renamed) listener(image.path, value);
         },
         Err: ({ error }) => {
@@ -292,7 +303,7 @@ export const createImageStore = (options: {
       files: paths.length,
       failed,
       skipped: 0,
-      bytes: images.reduce((sum, { file }) => sum + file.size, 0),
+      bytes,
     });
     if (paths.length > 0) await listing.list();
     forgetListed();
@@ -301,7 +312,7 @@ export const createImageStore = (options: {
   return {
     refusal: (size) => {
       if (needsServer() && isOffline(vault)) return new NotReached();
-      return limits !== undefined && size > limits.attachment
+      return limits !== undefined && size !== undefined && size > limits.attachment
         ? new ImageTooLarge(limits.attachment)
         : undefined;
     },
@@ -311,19 +322,22 @@ export const createImageStore = (options: {
       if (isOut) void readRules("again");
       return isOut;
     },
-    add: (files, beside, onStored) => {
+    add: (added, beside, onStored) => {
       const folder = folderBeside(beside(), listing.folders() ?? []);
       const taken = new Set(
         [...(listing.files()?.targets.map(({ path }) => path) ?? []), ...coming.keys()].map(
           matchKey,
         ),
       );
-      const images = files.map((file) => {
+      const images = added.map(({ file, becomes }) => {
         const isTaken = (name: string) => taken.has(matchKey(childPath(folder, name)));
-        const path = childPath(folder, nextFreeName(portableName(file.name), isTaken));
+        const path = childPath(
+          folder,
+          nextFreeName(portableName(becomes?.name ?? file.name), isTaken),
+        );
         taken.add(matchKey(path));
         coming.set(path, file);
-        return { file, path };
+        return { file, path, ...(becomes === undefined ? {} : { becomes }) };
       });
       const [first] = images;
       if (first === undefined) return { images, done: Promise.resolve() };

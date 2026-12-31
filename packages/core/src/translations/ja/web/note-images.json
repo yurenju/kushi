@@ -49,5 +49,30 @@
   "whyExcluded": {
     "from": "This vault excludes images in this location.",
     "text": "この保管庫では、この場所の画像は除外されています。"
+  },
+  "asIs": {
+    "from": "Keep original",
+    "text": "元のまま保存"
+  },
+  "asWebp": {
+    "from": "Convert to WebP",
+    "text": "WebP に変換"
+  },
+  "holdShift": {
+    "from": "Hold <key>Shift</key> to convert to WebP",
+    "text": "<key>Shift</key> を押している間は WebP に変換"
+  },
+  "letGoOfShift": {
+    "from": "Release <key>Shift</key> to keep the original",
+    "text": "<key>Shift</key> を離すと元のまま保存"
+  },
+  "notConverted": {
+    "from": {
+      "one": "The image couldn’t be converted to WebP, so the original was saved:",
+      "other": "{count} images couldn’t be converted to WebP, so the originals were saved:"
+    },
+    "text": {
+      "other": "{count} 件の画像を WebP に変換できなかったため、元のまま保存しました："
+    }
   }
 }

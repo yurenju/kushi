@@ -135,6 +135,58 @@
     "from": "Which note do new main notes start from?",
     "text": "新しいメインノートをどのノートから作りますか？"
   },
+  "images": {
+    "from": "Images",
+    "text": "画像"
+  },
+  "maxEdge": {
+    "from": "Size when converted to WebP",
+    "text": "WebP に変換するときの大きさ"
+  },
+  "maxEdgeAbout": {
+    "from": "An image whose longer side is over this is scaled down. Smaller ones aren’t enlarged.",
+    "text": "長辺がこれを超える画像は、縦横比を保って縮小します。小さい画像は拡大しません。"
+  },
+  "edgePixels": {
+    "from": "{pixels} px",
+    "text": "{pixels} px"
+  },
+  "edgeForWeb": {
+    "from": "Enough for most web pages",
+    "text": "一般的な Web ページには十分です"
+  },
+  "edgeSuggested": {
+    "from": "Recommended; sharp on large screens too",
+    "text": "おすすめ。大きな画面でも鮮明です"
+  },
+  "edgeFor4K": {
+    "from": "For 4K screens",
+    "text": "4K の画面向け"
+  },
+  "edgeOwn": {
+    "from": "Custom",
+    "text": "指定する"
+  },
+  "edgeOwnBox": {
+    "from": "Longest side in pixels",
+    "text": "長辺の最大ピクセル数"
+  },
+  "edgeUnit": {
+    "from": "px",
+    "text": "px"
+  },
+  "edgeWrong": {
+    "from": "Enter a whole number from {least} to {most}.",
+    "text": "{least} から {most} までの整数を入力します。"
+  },
+  "edgeOriginal": {
+    "from": "Don’t scale down",
+    "text": "縮小しない"
+  },
+  "edgeOriginalAbout": {
+    "from": "Only the format changes",
+    "text": "形式だけを変えます"
+  },
   "thisDevice": {
     "from": "This device",
     "text": "この端末"

@@ -22,6 +22,7 @@ import { useComingBack } from "./coming-back.ts";
 import { DayNotePlace, type PlaceToSay } from "./day-note-place.tsx";
 import { type NewNote, openForPanes, type ShownNote } from "./note-editing.ts";
 import { useImageStore } from "./image-store.ts";
+import { useToWebp } from "./to-webp.ts";
 import type { NoteNameHandle } from "./note-name.tsx";
 import { useRecorder } from "./recording.ts";
 import { useSaving } from "./saving-context.ts";
@@ -102,6 +103,7 @@ export const NoteEditor = (
   const opening = useOpening();
   const recorder = useRecorder();
   const imageStore = useImageStore();
+  const toWebp = useToWebp();
   const taskStore = useTaskStore();
   const matchedRecords = useMatchedRecords();
   const [lineTask, setLineTask] = useState<LineTaskChoice>();
@@ -138,6 +140,7 @@ export const NoteEditor = (
       recorder,
       openInUse: panes.open,
       imageStore,
+      toWebp,
     };
     const openHere = () => {
       if (file !== undefined) return openForPanes({ vault, path: openAt, file }, services);
@@ -183,6 +186,7 @@ export const NoteEditor = (
     opening,
     recorder,
     imageStore,
+    toWebp,
     taskStore,
     matchedRecords,
     ask,

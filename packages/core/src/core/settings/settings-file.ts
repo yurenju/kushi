@@ -3,6 +3,7 @@ import { isMoment } from "../../lib/moment/index.ts";
 import { isRecord } from "../../lib/record/index.ts";
 import { err, fail, gen, mapError, ok, type Result } from "../../lib/result/index.ts";
 import { DAILY_NOTES_SUBFOLDERS, type DailyNotesSubfolders } from "../daily-notes/index.ts";
+import { isMaxEdge } from "../images/index.ts";
 import { noPublishing, parsePublishing, publishingJson } from "../publishing/index.ts";
 import { childPath, type NotePath, parseNotePath } from "../vault/index.ts";
 import { type SettingsFile, VAULT_TOP } from "./settings.ts";
@@ -65,7 +66,15 @@ export const parseSettingsFile = (text: string): Result<SettingsFile, ParseSetti
       () => new UnreadableSettingsFile({ _tag: "NotJson" }),
     );
     if (!isRecord(json)) return yield* fail(malformed(""));
-    const { version, changedAt, dailyNotes = {}, taskFolders = {}, publishing, ...unknown } = json;
+    const {
+      version,
+      changedAt,
+      dailyNotes = {},
+      taskFolders = {},
+      publishing,
+      images = {},
+      ...unknown
+    } = json;
     if (typeof version !== "number" || !Number.isInteger(version) || version < 1) {
       return yield* fail(malformed("version"));
     }
@@ -94,11 +103,17 @@ export const parseSettingsFile = (text: string): Result<SettingsFile, ParseSetti
         : yield* mapError(parsePublishing(publishing), ({ where }) =>
             malformed(where === "" ? "publishing" : `publishing.${where}`),
           );
+    if (!isRecord(images)) return yield* fail(malformed("images"));
+    const { maxEdge, ...unknownImages } = images;
+    if (maxEdge !== undefined && !isMaxEdge(maxEdge)) {
+      return yield* fail(malformed("images.maxEdge"));
+    }
     return {
       changedAt,
       dailyNotes: { folder, subfolders, template, unknown: unknownDaily },
       taskFolders: { folder: into, template: start, unknown: unknownTasks },
       publishing: publishes,
+      images: { maxEdge, unknown: unknownImages },
       unknown,
     };
   });
@@ -109,6 +124,7 @@ export const writeSettingsFile = ({
   dailyNotes,
   taskFolders,
   publishing,
+  images,
   unknown,
 }: SettingsFile): string => {
   const { folder, subfolders, template } = dailyNotes;
@@ -118,6 +134,10 @@ export const writeSettingsFile = ({
     ...taskFolders.unknown,
   };
   const ofPublishing = publishingJson(publishing);
+  const ofImages = {
+    ...(images.maxEdge === undefined ? {} : { maxEdge: images.maxEdge }),
+    ...images.unknown,
+  };
   const file = {
     version: CURRENT_VERSION,
     changedAt,
@@ -130,6 +150,7 @@ export const writeSettingsFile = ({
     // Not in a vault that says nothing of them, as before there were any.
     ...(Object.keys(ofTasks).length === 0 ? {} : { taskFolders: ofTasks }),
     ...(ofPublishing === undefined ? {} : { publishing: ofPublishing }),
+    ...(Object.keys(ofImages).length === 0 ? {} : { images: ofImages }),
     ...unknown,
   };
   return `${JSON.stringify(file, undefined, 2)}\n`;

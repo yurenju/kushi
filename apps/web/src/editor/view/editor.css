@@ -473,7 +473,8 @@
     opacity: 0;
   }
 
-  .kushi-line[data-show-source] > .kushi-fold-toggle {
+  /* A bullet's raw mark is as narrow as the bullet; the others would be under it. */
+  .kushi-line[data-show-source]:not([data-kind="list-item"]) > .kushi-fold-toggle {
     visibility: hidden;
   }
 
@@ -550,6 +551,13 @@ br + .kushi-fold-more {
   inset-block: calc((100% - var(--touch-target)) / 2);
   inset-inline: 0 calc(-1 * var(--space-2));
   content: "";
+}
+
+/* As an item's chevron: no taller than the line. */
+:where(:root[data-touch])
+  .kushi-line:is([data-kind="list-item"], [data-kind="task"])
+  > .kushi-fold-more::after {
+  inset-block: 0;
 }
 
 /*
@@ -1139,7 +1147,8 @@ br + .kushi-fold-more {
 }
 
 @media print {
-  .kushi-table-toggle {
+  .kushi-table-toggle,
+  .kushi-fold-toggle {
     display: none;
   }
 

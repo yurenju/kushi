@@ -464,6 +464,16 @@ describe("folding list items", () => {
     }
   });
 
+  test("a folded bullet keeps its toggle while the caret at its start shows the raw mark", async () => {
+    const view = await mountLists();
+    await press(view, 0);
+    await placeCaret(view, 0, 2);
+    expect(lineAt(view, 0).hasAttribute("data-show-source")).toBe(true);
+    expect(getComputedStyle(toggleOf(view, 0)).visibility).toBe("visible");
+    await press(view, 0);
+    expect(foldedIn(view)).toEqual([]);
+  });
+
   test("a click on a box beside it still ticks it, and folds nothing", async () => {
     const view = await mountLists();
     const mark = lineAt(view, 1).querySelector(".kushi-task-mark") ?? panic("no box");
@@ -620,4 +630,19 @@ describe("with a finger", () => {
     const height = (text: string) => lineAt(mount(text), 0).getBoundingClientRect().height;
     expect(height(`${long}\n字`)).toBe(height(`${long}\n# 後`));
   });
+});
+
+test("a line hidden on its own that comes to be a table's row shows once unfolded", async () => {
+  const table = "# 標題\n| a | b |\n|---|---|\n| c | d |\n";
+  const view = mount(`${table}\n| e | f |\n結尾`);
+  const tableToggle = view.element.querySelector<HTMLElement>(".kushi-table-toggle");
+  (tableToggle ?? panic("no table toggle")).click();
+  await view.settled();
+  await placeCaret(view, 0, 4);
+  await press(view, 0);
+  view.content.replaceAll(`${table}| e | f |\n結尾`);
+  await view.settled();
+  expect(hiddenIn(view)).toEqual([1, 2, 3, 4, 5]);
+  await press(view, 0);
+  expect(hiddenIn(view)).toEqual([]);
 });

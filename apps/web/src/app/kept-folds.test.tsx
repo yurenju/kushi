@@ -189,6 +189,43 @@ test("a task's description is folded as it was, on its page and in its row", asy
   await expect.element(toggleOf("湖邊")).toHaveAttribute("aria-expanded", "true");
 });
 
+describe("a description with its last section folded", () => {
+  const description = "開頭\n## 車站\n近的";
+  const text = () => page.getByRole("textbox", { name: "說明" });
+  const toggleOf = () => text().getByRole("button", { name: "車站", exact: true });
+
+  test("stays so as a press under the text takes the caret to the end of what is shown", async () => {
+    const task = storedTask("訂旅館", { day: "2026-12-23", description });
+    await openAppOn(vaultOf({ ".kushi/tasks.json": tasksFileText([task]) }));
+    await userEvent.click(page.getByRole("button", { name: /^訂旅館，/ }));
+    await userEvent.click(toggleOf());
+    const host = text().element().closest<HTMLElement>(".task-description") ?? panic("no host");
+    host.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    await expect.element(text()).toHaveFocus();
+    await userEvent.keyboard("旁");
+    await expect.poll(() => text().element().textContent).toContain("車站旁");
+    await expect
+      .element(text().getByRole("button", { name: "車站旁" }))
+      .toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("folds beside a subtask being edited, without being edited itself", async () => {
+    const task = storedTask("訂旅館", { day: "2026-12-23", description });
+    const subtask = storedTask("付訂金", { parent: task.id });
+    await openAppOn(vaultOf({ ".kushi/tasks.json": tasksFileText([task, subtask]) }));
+    await userEvent.click(page.getByRole("button", { name: /^訂旅館，/ }));
+    await userEvent.click(page.getByRole("button", { name: /^付訂金/ }));
+    const shownText = () =>
+      document.querySelector<HTMLElement>(".task-description-shown") ?? panic("not only shown");
+    const chevron = () => shownText().querySelector("button") ?? panic("no chevron");
+    await userEvent.click(chevron());
+    await expect.poll(() => chevron().ariaExpanded).toBe("false");
+    chevron().focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => chevron().ariaExpanded).toBe("true");
+  });
+});
+
 describe("the commands", () => {
   const menu = () => page.getByRole("button", { name: "這篇筆記的選單" });
   const inMenu = (name: string) => page.getByRole("menuitem", { name, exact: true });

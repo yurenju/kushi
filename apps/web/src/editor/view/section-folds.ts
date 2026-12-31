@@ -6,6 +6,7 @@ import {
   lineText,
   type NoteFolds,
   type NoteText,
+  outlineAt,
 } from "@kushi/core/editor/core/index.ts";
 import { FIGURES_CLASS, LINE_CLASS, lineElementsOf } from "./dom-position.ts";
 import { readsAs } from "./render.ts";
@@ -51,8 +52,10 @@ export const foldToggleOf = (line: Element | undefined): HTMLElement | undefined
   line === undefined ? undefined : toggles.get(line);
 
 /** The columns a list item's number takes, for the chevron to stay clear of it. */
-const markerLength = (note: NoteText, line: number): number =>
-  /^\s*(\d+[.)])/.exec(lineText(note, line))?.[1]?.length ?? 0;
+const markerLength = (note: NoteText, line: number): number => {
+  const outline = outlineAt(note, line);
+  return outline.kind === "item" ? outline.numberLength : 0;
+};
 
 const createToggle = (note: NoteText, line: number): HTMLElement => {
   const toggle = document.createElement("button");
@@ -128,6 +131,10 @@ const showHidden = (root: HTMLElement, folds: NoteFolds, hides: boolean): void =
       isHidden = around !== undefined && around.kind !== "callout";
     }
     line += count;
+    // Hidden on its own before it came to be in a table, say: what it is in now hides it.
+    for (const inner of child.querySelectorAll(`.${LINE_CLASS}[hidden]`)) {
+      inner.removeAttribute("hidden");
+    }
     if (child.hasAttribute("hidden") === isHidden) continue;
     if (!isHidden) {
       child.removeAttribute("hidden");
@@ -182,13 +189,19 @@ export const showSectionFolds = (root: HTMLElement, folds: NoteFolds): void => {
   showHidden(root, folds, hides);
 };
 
+const foldControlOf = (target: EventTarget | null): Element | null =>
+  target instanceof Element ? target.closest(`.${FOLD_TOGGLE_CLASS}, .${FOLD_MORE_CLASS}`) : null;
+
+/** Whether `target` is what folds or unfolds a heading or list item, and not the text itself. */
+export const isFoldControl = (target: EventTarget | null): boolean =>
+  foldControlOf(target) !== null;
+
 /** The line of the heading or list item whose chevron or 「⋯」 `target` is; undefined when it is none. */
 export const sectionToggledAt = (
   root: HTMLElement,
   target: EventTarget | null,
 ): number | undefined => {
-  const pressed =
-    target instanceof Element ? target.closest(`.${FOLD_TOGGLE_CLASS}, .${FOLD_MORE_CLASS}`) : null;
+  const pressed = foldControlOf(target);
   if (pressed === null) return undefined;
   const line = lineElementsOf(root).findIndex((element) => element === pressed.parentElement);
   return line === -1 ? panic("what folds a line is in none") : line;

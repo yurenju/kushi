@@ -554,7 +554,13 @@ const spansAreEmbedsOnly = (text: string, description: LineDescription): boolean
  */
 export type LineOutline =
   | { readonly kind: "heading"; readonly level: number; readonly textFrom: number }
-  | { readonly kind: "item"; readonly level: number; readonly textFrom: number }
+  | {
+      readonly kind: "item";
+      readonly level: number;
+      readonly textFrom: number;
+      /** How many characters its number takes, with the `.` or `)`; 0 without one. */
+      readonly numberLength: number;
+    }
   | { readonly kind: "continuation"; readonly level: number }
   | { readonly kind: "blank" | "other" };
 
@@ -569,7 +575,12 @@ export const outlineOf = (text: string, indentUnit: number): LineOutline => {
   const marks = listMarksOf(text, 0);
   if (marks !== undefined) {
     const textFrom = marks.task?.textFrom ?? marks.contentFrom;
-    return { kind: "item", level: itemLevel(marks.indent, indentUnit), textFrom };
+    return {
+      kind: "item",
+      level: itemLevel(marks.indent, indentUnit),
+      textFrom,
+      numberLength: marks.ordered ? marks.marker.to - marks.marker.from : 0,
+    };
   }
   const level = continuationLevel(LEADING_WHITESPACE.exec(text)?.[0] ?? "", indentUnit);
   return level === undefined ? { kind: "other" } : { kind: "continuation", level };

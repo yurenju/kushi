@@ -5,6 +5,7 @@ export {
   mountEditor,
   type NoteTasks,
 } from "./editor.ts";
+export { isFoldControl } from "./section-folds.ts";
 export type { PlaceInNote } from "./sight.ts";
 export type { TaskTag } from "./task-tags.ts";
 export type { Plane, TypingArea } from "./caret.ts";

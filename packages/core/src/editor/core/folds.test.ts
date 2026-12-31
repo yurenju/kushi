@@ -210,6 +210,14 @@ describe("folds of headings and list items", () => {
     expect(after(folds, ["#### A", "a", "### B", "b"], 0, 1, 1)).toEqual([0]);
   });
 
+  test("stay as another device changes a heading and adds lines elsewhere", () => {
+    const folds = folded(["## A", "a", "b", "## C", "c"], 0);
+    const changed = (...lines: string[]) => foldedLines(foldsAfter(folds, note(...lines)));
+    expect(changed("new", "", "## Ab", "a", "b", "## C", "c", "d")).toEqual([2]);
+    // Another heading in its place, over other text, is new.
+    expect(changed("new", "", "## Ab", "x", "## C", "c", "d")).toEqual([]);
+  });
+
   test("go once there is nothing to fold, and do not come back with it", () => {
     const folds = folded(["# A", "a", "# B"], 0);
     const emptied = foldsAfter(folds, note("# A", "", "# B"), { from: 1, removed: 1, inserted: 1 });

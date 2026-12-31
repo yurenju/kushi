@@ -65,7 +65,7 @@ export {
   unfoldSections,
   withSections,
 } from "./folds.ts";
-export type { Foldable } from "./foldables.ts";
+export { type Foldable, outlineAt } from "./foldables.ts";
 export { keptFoldsOf, openWithFolds } from "./kept-folds.ts";
 export type { Callout } from "./callouts.ts";
 export { followSelection } from "./follow-change.ts";

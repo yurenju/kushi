@@ -177,6 +177,10 @@ export const foldTitle = (note: NoteText, line: number): string => {
   return "textFrom" in outline ? text.slice(outline.textFrom).trim() : text;
 };
 
+/** The first line with text that `foldable` hides: there always is one. */
+const firstHidden = (note: NoteText, { from, to }: Foldable): string | undefined =>
+  note.lines.slice(from + 1, to + 1).find(({ text }) => text.trim() !== "")?.text;
+
 /**
  * The folds of `note`, which `change` made of the note of `folds` (without
  * it, whatever differs between the two did). What starts outside the change
@@ -185,7 +189,8 @@ export const foldTitle = (note: NoteText, line: number): string => {
  * nothing left to fold is folded no more. One that starts inside it is
  * matched to one that was there: with the same lines, then with the same
  * first line, then with the same text on that, then, when as many lines went
- * as came, at the same place. Any other is new and starts unfolded, whatever
+ * as came, at the same place, then over the same first line of text (another
+ * device renamed it, and changed lines elsewhere too). Any other is new and starts unfolded, whatever
  * it is written with: a `-` typed or synced in folds nothing in an open note.
  */
 export const foldsAfter = (
@@ -233,5 +238,12 @@ export const foldsAfter = (
   matchBy((before, after) => lineText(folds.note, before.from) === lineText(note, after.from));
   matchBy((before, after) => foldTitle(folds.note, before.from) === foldTitle(note, after.from));
   if (shift === 0) matchBy((before, after) => before.from === after.from);
+  const isStillThere = ({ from: title }: Foldable): boolean =>
+    note.lines
+      .slice(from, from + inserted)
+      .some(({ text }) => text === lineText(folds.note, title));
+  // Not when its line only lost what was under it, to a line put between, say.
+  olds = olds.filter((before) => !isStillThere(before));
+  matchBy((before, after) => firstHidden(folds.note, before) === firstHidden(note, after));
   return now;
 };

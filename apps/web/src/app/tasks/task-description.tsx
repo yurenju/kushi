@@ -13,6 +13,7 @@ import { sameFolds } from "@kushi/core/core/note-places/index.ts";
 import {
   caret,
   DESCRIPTION_AT,
+  foldAround,
   keptFoldsOf,
   linkReplacements,
   openWithFolds,
@@ -176,7 +177,9 @@ export const TaskDescription = (props: {
     const editor = view.current;
     if (editor === undefined) return;
     const { lines } = editor.state().note;
-    const last = lines.length - 1;
+    const folds = editor.folds();
+    // What is folded at the end stays so.
+    const last = foldAround(folds, lines.length - 1)?.from ?? lines.length - 1;
     editor.focus();
     editor.select(line === "first" ? caret(0, 0) : caret(last, lines[last]?.text.length ?? 0));
   };

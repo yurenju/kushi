@@ -1,7 +1,11 @@
 import { move, type Way, wantsLessMotion } from "../../lib/motion.ts";
 import { FIGURES_CLASS } from "./dom-position.ts";
+import { NOTE_EMBED_FOLD_CLASS, NOTE_EMBED_TITLE_CLASS } from "./note-embeds.ts";
 import { CALLOUT_TOGGLE_CLASS } from "./render.ts";
 import { foldToggleOf } from "./section-folds.ts";
+
+/** What is beside a line that folds, and stays with it: a callout's chevron, the title over an embed's line. */
+const STAYING = `.${CALLOUT_TOGGLE_CLASS}, .${NOTE_EMBED_TITLE_CLASS}`;
 
 /** How far what is under the line pressed moves, in px: little, as it is being read. */
 const DISTANCE = 12;
@@ -9,8 +13,8 @@ const DISTANCE = 12;
 const FAINT = 0.25;
 
 /**
- * What moves as a heading, a list item or a callout is folded or unfolded by
- * a press on it (動態 in docs/design-system.md). The page is drawn as it ends
+ * What moves as a heading, a list item, a callout or a note embedded is folded
+ * or unfolded by a press on it (動態 in docs/design-system.md). The page is drawn as it ends
  * up at once, and what is under the line pressed comes to its place from a
  * little way off: from below as it folds, from above as it unfolds.
  */
@@ -25,8 +29,8 @@ export type FoldMotion = {
 
 /**
  * What is drawn under `title` in `root` and in the window: whole lines, and
- * what holds several. Of a callout that `title` is in, what is under it there
- * comes first. Not the title's own images, nor the chevron, which stay.
+ * what holds several. Of a callout or an embed that `title` is in, what is under it there
+ * comes first. Not the title's own images, nor the chevron or an embed's title, which stay.
  */
 const drawnUnder = (root: HTMLElement, title: HTMLElement): HTMLElement[] => {
   const found: HTMLElement[] = [];
@@ -34,7 +38,7 @@ const drawnUnder = (root: HTMLElement, title: HTMLElement): HTMLElement[] => {
     for (let next = at.nextElementSibling; next !== null; next = next.nextElementSibling) {
       const isOfTitle = next === title.nextElementSibling && next.classList.contains(FIGURES_CLASS);
       if (!(next instanceof HTMLElement) || isOfTitle || next.hasAttribute("hidden")) continue;
-      if (next.classList.contains(CALLOUT_TOGGLE_CLASS)) continue;
+      if (next.matches(STAYING)) continue;
       const { top, bottom } = next.getBoundingClientRect();
       if (top === bottom) continue;
       if (top > innerHeight) return found;
@@ -44,10 +48,12 @@ const drawnUnder = (root: HTMLElement, title: HTMLElement): HTMLElement[] => {
   return found;
 };
 
-/** The chevron of `title`, in its line or, a callout's, beside it. */
+/** The chevron of `title`, in its line or, a callout's or an embed's, beside it. */
 const chevronOf = (title: HTMLElement): HTMLElement | undefined =>
   foldToggleOf(title) ??
-  title.parentElement?.querySelector<HTMLElement>(`:scope > .${CALLOUT_TOGGLE_CLASS}`) ??
+  title.parentElement?.querySelector<HTMLElement>(
+    `:scope > .${CALLOUT_TOGGLE_CLASS}, :scope > .${NOTE_EMBED_TITLE_CLASS} > .${NOTE_EMBED_FOLD_CLASS}`,
+  ) ??
   undefined;
 
 const rotationOf = (chevron: HTMLElement): string => getComputedStyle(chevron, "::before").rotate;

@@ -1,6 +1,7 @@
-// What moves as a heading, a list item or a callout folds (動態 in
-// docs/design-system.md). What folds is for editor.section-folds.test.ts and
-// editor.callout-folds.test.ts.
+// What moves as a heading, a list item, a callout or a note embedded folds
+// (動態 in docs/design-system.md). What folds is for
+// editor.section-folds.test.ts, editor.callout-folds.test.ts and
+// editor.note-embeds.test.ts.
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { cdp, commands, userEvent } from "vitest/browser";
 import { childPath } from "@kushi/core/core/vault/index.ts";
@@ -10,6 +11,7 @@ import type { EditorOptions } from "./editor.ts";
 import type { EditorView } from "./index.ts";
 import {
   charBox,
+  fakeNotes,
   fakeVault,
   finishMotion,
   holdMotion,
@@ -152,6 +154,69 @@ test("a callout moves its own lines and what is under it, not its title or its c
   expect(moving(view)).toEqual([2, 3]);
 });
 
+describe("a note embedded", () => {
+  const partOf = (view: EditorView, name: string) =>
+    view.element.querySelector<HTMLElement>(`.kushi-note-embed-${name}`) ?? panic(`no ${name}`);
+
+  /** Lines: 0 前, 1 the embed, 2 後面. */
+  const embedded = async () => {
+    const view = mount("前\n![[故事]]\n後面", {
+      notes: fakeNotes({ "故事.md": "第一段\n\n第二段" }).source,
+    });
+    await expect.poll(() => snapshotOf(view).lines[1]?.note?.lines).toBeDefined();
+    await placeCaret(view, 0, 0);
+    return view;
+  };
+  const pressIt = async (view: EditorView) => {
+    partOf(view, "fold").click();
+    await view.settled();
+  };
+
+  test("moves its text and what is under it, not its title", async () => {
+    const view = await embedded();
+    await pressIt(view);
+    holdMotion(0);
+    expect(foldedIn(view)).toEqual([1]);
+    expect(moving(view)).toEqual([2]);
+    expect(motionOf(view, 2)).toEqual({ translate: "0px 12px", opacity: "0.25" });
+    expect(rotation(partOf(view, "fold"))).toBe("0deg");
+    finishMotion();
+    await pressIt(view);
+    holdMotion(0);
+    expect(getComputedStyle(partOf(view, "content"))).toMatchObject({
+      translate: "0px -12px",
+      opacity: "0",
+    });
+    expect(moving(view)).toEqual([2]);
+    expect(getComputedStyle(partOf(view, "title")).translate).toBe("none");
+    expect(rotation(partOf(view, "fold"))).toBe("-90deg");
+  });
+
+  test("pressed again on its way, it goes back from where it is", async () => {
+    const view = await embedded();
+    await pressIt(view);
+    holdMotion(0.1);
+    const was = { line: motionOf(view, 2), chevron: rotation(partOf(view, "fold")) };
+    // As the mouse does, with a press before the click.
+    partOf(view, "fold").dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    await pressIt(view);
+    holdMotion(0);
+    expect(motionOf(view, 2)).toEqual(was.line);
+    expect(rotation(partOf(view, "fold"))).toBe(was.chevron);
+  });
+
+  test("does not move as the browser finds something in it", async () => {
+    const view = await embedded();
+    await pressIt(view);
+    finishMotion();
+    partOf(view, "content").dispatchEvent(new Event("beforematch", { bubbles: true }));
+    await view.settled();
+    expect(foldedIn(view)).toEqual([]);
+    expect(moving(view)).toEqual([]);
+    expect(getComputedStyle(partOf(view, "content")).translate).toBe("none");
+  });
+});
+
 describe("on its way", () => {
   /** The heading folded, what is under it halfway there, and the caret in that. */
   const halfway = async () => {
@@ -220,11 +285,11 @@ describe("nothing moves", () => {
   test("folding all, unfolding all or the section the caret is in", async () => {
     const view = mount();
     await placeCaret(view, 2, 1);
-    view.folding()?.foldAll();
+    view.folding()?.foldAll?.();
     await view.settled();
     expect(foldedIn(view)).toEqual([1, 5]);
     expect(moving(view)).toEqual([]);
-    view.folding()?.unfoldAll();
+    view.folding()?.unfoldAll?.();
     await view.settled();
     expect(moving(view)).toEqual([]);
     view.folding()?.foldSection?.();

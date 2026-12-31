@@ -1656,7 +1656,10 @@ export const mountEditor = (
   element.addEventListener("blur", onBlur);
   const onPress = ({ target }: Event) => {
     // Pressed again on its way, a fold goes back from where it is.
-    const toggled = sectionToggledAt(element, target) ?? calloutToggledAt(element, target);
+    const toggled =
+      sectionToggledAt(element, target) ??
+      noteEmbeds.foldedAt(target) ??
+      calloutToggledAt(element, target);
     if (toggled === undefined) foldMotion.finish();
     selectHeld();
     pressedLast = true;

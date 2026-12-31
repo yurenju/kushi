@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import { vaultFilesOf, type VaultFiles } from "@kushi/core/core/links/index.ts";
-import { childPath, type VaultEntry } from "@kushi/core/core/vault/index.ts";
+import { childPath, type NotePath, type VaultEntry } from "@kushi/core/core/vault/index.ts";
 import { caret } from "@kushi/core/editor/core/index.ts";
-import type { EditorView, LinkFiles } from "./index.ts";
+import { panic } from "@kushi/core/lib/result/index.ts";
+import { type EditorView, fixedLinkFiles, type LinkFiles } from "./index.ts";
 import { type CandidateSnapshot, snapshotOf } from "./snapshot.ts";
 import {
   inChromium,
@@ -44,6 +45,8 @@ const filesOf = (initial: VaultFiles | undefined) => {
 };
 
 const VAULT = ["中文輸入法的精妙奧義.md", "想法.md", "aaa.jpeg", "Kushi 設計.md", "散步.md"];
+/** How many of them `[[` lists with nothing typed: all but the image. */
+const NOTES_COUNT = VAULT.length - 1;
 
 const mount = (text: string, paths: readonly string[] | undefined = VAULT): EditorView =>
   mountForTest(text, {
@@ -110,16 +113,16 @@ const shownBold = (): string[][] =>
 const OPEN = "[[[[";
 
 describe("link suggestions", () => {
-  test("typing [[ lists the vault's files at once, in natural order", async () => {
+  test("typing [[ lists the vault's notes at once, those of the same time in natural order", async () => {
     const view = mount("");
     await userEvent.keyboard(OPEN);
     await expect
       .poll(() => shown(view))
-      .toEqual(["中文輸入法的精妙奧義", "散步", "想法", "aaa.jpeg", "Kushi 設計"]);
+      .toEqual(["中文輸入法的精妙奧義", "散步", "想法", "Kushi 設計"]);
     expect(view.text()).toBe("[[");
   });
 
-  test("typing ![[ lists them too", async () => {
+  test("typing ![[ lists other files too", async () => {
     const view = mount("");
     await userEvent.keyboard(`!${OPEN}`);
     await expect.poll(() => shown(view)).toHaveLength(VAULT.length);
@@ -317,7 +320,7 @@ describe("link suggestions", () => {
     const view = mount("第一行\n\n第三行");
     await placeCaret(view, 1, 0);
     await userEvent.keyboard(OPEN);
-    await expect.poll(() => shown(view)).toHaveLength(VAULT.length);
+    await expect.poll(() => shown(view)).toHaveLength(NOTES_COUNT);
     await view.settled();
     const open = measureLayout(view.element);
     const line = lineAt(view, 1).getBoundingClientRect();
@@ -461,7 +464,7 @@ describe("once the list is open", () => {
     await userEvent.keyboard(`${OPEN}想法`);
     await expect.poll(() => shown(view)).toEqual(["想法"]);
     await userEvent.keyboard("{ArrowLeft}{ArrowLeft}");
-    await expect.poll(() => shown(view)).toHaveLength(VAULT.length);
+    await expect.poll(() => shown(view)).toHaveLength(NOTES_COUNT);
     await userEvent.keyboard("{ArrowRight}");
     await expect.poll(() => shown(view)).toEqual(["想法"]);
   });
@@ -724,5 +727,87 @@ describe.runIf(inChromium)("link suggestions filter on what the IME commits", ()
     await expect
       .poll(() => shown(view).toSorted())
       .toEqual(["中文輸入法的精妙奧義", "精神", "精靈"].toSorted());
+  });
+});
+
+describe("the files modified last come first", () => {
+  /** A vault of `times`: its files, each with when it was last modified as listed. */
+  const timed = (times: Readonly<Record<string, number>>) =>
+    vaultFilesOf(
+      Object.entries(times).map(([path, modifiedAt]) => ({ ...file(path), modifiedAt })),
+    );
+  const TIMES = { "舊.md": 1, "板.canvas": 2, "新.md": 3, "圖.png": 4, "這篇.md": 5 };
+
+  const mountTimed = (text = "") => {
+    let current = timed(TIMES);
+    let written = new Map<NotePath, number>();
+    const listeners = new Set<() => void>();
+    const view = mountForTest(text, {
+      linkFiles: {
+        current: () => current,
+        written: () => written,
+        onChange: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      },
+      images: {
+        notePath: childPath(undefined, "這篇.md"),
+        files: fixedLinkFiles(timed(TIMES)),
+        read: () => panic("no image to read"),
+      },
+    });
+    return {
+      view,
+      write: (path: string, at: number) => {
+        written = new Map([...written, [childPath(undefined, path), at]]);
+      },
+      list: (times: Readonly<Record<string, number>>) => {
+        current = timed(times);
+        for (const listener of listeners) listener();
+      },
+    };
+  };
+
+  test("after [[, notes and canvases, not the one written in; once typed, every file", async () => {
+    const { view } = mountTimed();
+    await userEvent.keyboard(OPEN);
+    await expect.poll(() => shown(view)).toEqual(["新", "板.canvas", "舊"]);
+    await userEvent.keyboard("圖");
+    await expect.poll(() => shown(view)).toEqual(["圖.png"]);
+    await userEvent.keyboard("{Backspace}這");
+    await expect.poll(() => shown(view)).toEqual(["這篇"]);
+  });
+
+  test("after ![[, other files too", async () => {
+    const { view } = mountTimed();
+    await userEvent.keyboard(`!${OPEN}`);
+    await expect.poll(() => shown(view)).toEqual(["圖.png", "新", "板.canvas", "舊"]);
+  });
+
+  test("a file written, or listed at another time, while the list is open moves nothing until it opens again", async () => {
+    const { view, write, list: relist } = mountTimed();
+    await userEvent.keyboard(OPEN);
+    await expect.poll(() => shown(view)).toEqual(["新", "板.canvas", "舊"]);
+    write("舊.md", 9);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => chosen(view)).toBe("板.canvas");
+    relist({ ...TIMES, "舊.md": 9 });
+    await view.settled();
+    expect(shown(view)).toEqual(["新", "板.canvas", "舊"]);
+    expect(chosen(view)).toBe("板.canvas");
+    await userEvent.keyboard("{Escape}{Backspace}{Backspace}");
+    await expect.poll(() => isOpen(view)).toBe(false);
+    await userEvent.keyboard(OPEN);
+    await expect.poll(() => shown(view)).toEqual(["舊", "新", "板.canvas"]);
+  });
+
+  test("a file added while the list is open leaves the one chosen chosen", async () => {
+    const { view, list: relist } = mountTimed();
+    await userEvent.keyboard(`${OPEN}{ArrowDown}`);
+    await expect.poll(() => chosen(view)).toBe("板.canvas");
+    relist({ ...TIMES, "剛加的.md": 9 });
+    await expect.poll(() => shown(view)).toEqual(["剛加的", "新", "板.canvas", "舊"]);
+    expect(chosen(view)).toBe("板.canvas");
   });
 });

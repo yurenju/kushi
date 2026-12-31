@@ -39,6 +39,8 @@ export type LinkTarget = {
   readonly pathKey: string;
   /** `path` as searched (`searchKey`, a note's without `.md`), worked out once per listing. */
   readonly pathSearchKey: string;
+  /** When its content was last modified, in milliseconds since the epoch, as listed; undefined when not known. */
+  readonly modifiedAt: number | undefined;
 };
 
 /**
@@ -64,18 +66,19 @@ const linkNameOf = (text: string, source: LinkNameSource): LinkName => ({
   searchKey: searchKey(text),
 });
 
-const targetAt = (path: NotePath): LinkTarget => ({
+const targetAt = (path: NotePath, modifiedAt?: number): LinkTarget => ({
   path,
   names: [linkNameOf(withoutNoteExtension(nameOf(path)), "fileName")],
   pathKey: matchKey(withoutNoteExtension(path)),
   pathSearchKey: searchKey(withoutNoteExtension(path)),
+  modifiedAt,
 });
 
 const filesIn = (entries: readonly VaultEntry[]): LinkTarget[] =>
   entries.flatMap((entry): LinkTarget[] => {
     if (isDotEntry(entry.name)) return [];
     if (entry.kind === "folder") return filesIn(entry.children);
-    return [targetAt(entry.path)];
+    return [targetAt(entry.path, entry.modifiedAt)];
   });
 
 const firstName = (target: LinkTarget): string => target.names[0]?.text ?? "";
@@ -144,7 +147,7 @@ export const filesAfterMoves = (
   filesOfTargets(
     files.targets.map((target) => {
       const moved = moves.get(target.path);
-      return moved === undefined ? target : targetAt(moved);
+      return moved === undefined ? target : targetAt(moved, target.modifiedAt);
     }),
   );
 

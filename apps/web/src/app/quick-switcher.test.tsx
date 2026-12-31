@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
+import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import {
   inChromium,
@@ -540,4 +541,25 @@ describe("the notes opened last, with nothing typed", () => {
     await openSwitcher();
     await expect.poll(listed).toEqual([["2026-12-10", "日記"]]);
   });
+});
+
+test("once typed, a note just written comes before the others its name matches as well as", async () => {
+  const clock = createManualClock();
+  const vault = createMemoryVault(
+    { name: "筆記庫", files: { "想法一.md": "", "想法二.md": "", "想法三.md": "" } },
+    () => clock.now().getTime() - 60_000,
+  );
+  await renderApp("/n/想法三.md", ready(vault), { clock });
+  await expect.poll(() => document.querySelector(".kushi-editor-text")).not.toBeNull();
+  await openSwitcher();
+  await userEvent.keyboard("想法");
+  await expect.poll(listedNames).toEqual(["想法一", "想法二", "想法三"]);
+  await userEvent.keyboard("{Escape}");
+  await userEvent.click(editor());
+  await userEvent.keyboard("改過");
+  clock.advance(1000);
+  await expect.poll(() => vault.textOf("想法三.md")).toBe("改過");
+  await openSwitcher();
+  await userEvent.keyboard("想法");
+  await expect.poll(listedNames).toEqual(["想法三", "想法一", "想法二"]);
 });

@@ -5,10 +5,12 @@ import {
   linkTextOf,
   markedPieces,
   type MatchRange,
+  type ModifiedTimes,
+  searchTermsOf,
   sharesName,
   type VaultFiles,
 } from "@kushi/core/core/links/index.ts";
-import { folderOf, isNote, splitExtension } from "@kushi/core/core/vault/index.ts";
+import { folderOf, isNote, type NotePath, splitExtension } from "@kushi/core/core/vault/index.ts";
 import { type EditorState, type LinkQuery, linkQueryAt } from "@kushi/core/editor/core/index.ts";
 import { characterBox, lineElementsOf } from "./dom-position.ts";
 import { isCompositionEvent } from "./input.ts";
@@ -22,6 +24,8 @@ import { t } from "../../lib/i18n/index.ts";
 export type LinkFiles = {
   /** The files as last listed; undefined until the vault is first listed. */
   readonly current: () => VaultFiles | undefined;
+  /** When Kushi wrote files since they were listed, which counts rather than the time they are listed with. */
+  readonly written?: () => ModifiedTimes;
   /** Calls `listener` each time the files are listed again. Returns a function that unsubscribes. */
   readonly onChange: (listener: () => void) => () => void;
 };
@@ -55,6 +59,8 @@ export type LinkSuggestionsHost = {
   /** Where what can be seen ends, as `getBoundingClientRect` counts; undefined for the window. */
   readonly bottom: () => number | undefined;
   readonly files: LinkFiles;
+  /** The file written in, which is not listed until its name is typed; undefined when not known. */
+  readonly self: () => NotePath | undefined;
   /** The editor's state as the model has it. */
   readonly state: () => EditorState;
   /** How many pixels of the window one of the text's takes. */
@@ -157,11 +163,38 @@ export const attachLinkSuggestions = (
   list.ariaLabel = t(editorMessages.suggestions);
   layer.append(list);
 
-  /** The search over the files as last listed, made once per listing. */
-  let search: { readonly files: VaultFiles; readonly search: LinkSearch } | undefined;
-  const searchOf = (files: VaultFiles): LinkSearch => {
-    if (search?.files !== files) search = { files, search: createLinkSearch(files) };
-    return search.search;
+  type Searching = {
+    readonly files: VaultFiles;
+    readonly search: LinkSearch;
+    /** What is listed while nothing is typed, by whether it is for an embed: the same array until searched anew. */
+    readonly recent: Map<boolean, readonly LinkSuggestion[]>;
+  };
+  /** The search over the files as last listed. */
+  let searching: Searching | undefined;
+  /**
+   * The search a list goes by: made anew when the list opens, for files
+   * written since the last one to come first. While it is `open` the times it
+   * opened with stay, so no row moves under the person choosing one.
+   */
+  const searchingOf = (files: VaultFiles, isOpen: boolean): Searching => {
+    if (isOpen && searching?.files === files) return searching;
+    const written = isOpen ? searching?.search.times() : host.files.written?.();
+    const search = createLinkSearch(files, written === undefined ? {} : { written });
+    searching = { files, search, recent: new Map() };
+    return searching;
+  };
+
+  const suggestionsFor = (
+    { search, recent }: Searching,
+    { query, embed }: LinkQuery,
+  ): readonly LinkSuggestion[] => {
+    if (searchTermsOf(query).length > 0) return search.search(query);
+    // An image just pasted is seldom what a link is to, but often what an embed is.
+    const found =
+      recent.get(embed) ??
+      search.recent({ except: host.self(), ...(embed ? {} : { only: "openable" }) });
+    recent.set(embed, found);
+    return found;
   };
 
   /** The link name the list is open for, what it shows, and which suggestion is chosen. */
@@ -317,11 +350,21 @@ export const attachLinkSuggestions = (
     list.style.top = `${fitsBelow ? below : Math.max(0, above)}px`;
   };
 
-  const shownFor = (typed: LinkQuery): Shown => {
+  const shownFor = (typed: LinkQuery, isOpen: boolean): Shown => {
     const files = host.files.current();
     return files === undefined
       ? { _tag: "Listing" }
-      : { _tag: "Suggestions", suggestions: searchOf(files).search(typed.query) };
+      : { _tag: "Suggestions", suggestions: suggestionsFor(searchingOf(files, isOpen), typed) };
+  };
+
+  /** Where what is chosen in `before` is in `shown`, wherever a listing since put it; the first when it is gone. */
+  const chosenAgain = (before: Open, shown: Shown): number => {
+    if (before.shown._tag === "Listing" || shown._tag === "Listing") return 0;
+    const path = before.shown.suggestions[before.chosen]?.target.path;
+    return Math.max(
+      0,
+      shown.suggestions.findIndex(({ target }) => target.path === path),
+    );
   };
 
   /** Brings the list in line with the editor's state; only `mayOpen` opens a closed one. */
@@ -340,10 +383,9 @@ export const attachLinkSuggestions = (
       close();
       return;
     }
-    const shown = shownFor(typed);
-    const count = shown._tag === "Suggestions" ? shown.suggestions.length : 0;
-    const kept = before?.typed.query === typed.query ? before.chosen : 0;
-    open = { typed, shown, chosen: kept < count ? kept : 0 };
+    const shown = shownFor(typed, before !== undefined);
+    const kept = before?.typed.query === typed.query ? chosenAgain(before, shown) : 0;
+    open = { typed, shown, chosen: kept };
     draw();
   };
 

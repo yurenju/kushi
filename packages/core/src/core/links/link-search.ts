@@ -1,4 +1,4 @@
-import { canOpen, folderOf } from "../vault/index.ts";
+import { canOpen, folderOf, type NotePath } from "../vault/index.ts";
 import { type MatchIndex, PATH_FIELD } from "./match-index.ts";
 import { type MatchRange, matchRangesOf, NO_RANGES } from "./match-ranges.ts";
 import { matchKey } from "../vault/index.ts";
@@ -32,45 +32,76 @@ export const SUGGESTION_LIMIT = 10;
 export type LinkSearch = {
   /** The files whose names match `query`, best first, at most `SUGGESTION_LIMIT`. */
   readonly search: (query: string) => readonly LinkSuggestion[];
+  /** The files last modified first, for when nothing is typed, at most `SUGGESTION_LIMIT`; nothing in them is marked. */
+  readonly recent: (of?: RecentOptions) => readonly LinkSuggestion[];
+  /** When each file was last modified as this search ranks by it, those not known left out. */
+  readonly times: () => ModifiedTimes;
+};
+
+/** When files were last modified, in milliseconds since the epoch. */
+export type ModifiedTimes = ReadonlyMap<NotePath, number>;
+
+export type RecentOptions = {
+  /** Only what Kushi can open: notes and canvases. */
+  readonly only?: "openable";
+  /** A file left out: the one written in. */
+  readonly except?: NotePath | undefined;
 };
 
 /**
- * How well a file matches, best first: its name starts with a term (and
- * holds the rest), its name holds every term, or some terms are only in
- * its folders.
+ * How well a file matches, best first: its name is just what was typed, its
+ * name starts with a term (and holds the rest), its name holds every term, or
+ * some terms are only in its folders.
  */
-const Tier = { NameStart: 0, Name: 1, PathOnly: 2 } as const;
+const Tier = { WholeName: 0, NameStart: 1, Name: 2, PathOnly: 3 } as const;
 type Tier = (typeof Tier)[keyof typeof Tier];
 
+const tierOf = (whole: boolean, inName: boolean, starts: boolean): Tier =>
+  whole ? Tier.WholeName : !inName ? Tier.PathOnly : starts ? Tier.NameStart : Tier.Name;
+
+/** Past every time there is: 2^44 milliseconds is the year 2527. */
+const NO_TIME = 2 ** 44;
+
 /**
- * Where a match is listed, lowest first, as one number so the files that
- * match need no object each: its tier (from whether the matched name holds
- * every term, and whether it starts with one), then its name's length,
- * then its place in the listing, which is the natural order of file names
- * (with only file names to match by, the name's own natural order). Room
- * for 16 million files. The one place the ranking is decided: `narrow` and
- * `scan` only find which terms a name and its path hold.
+ * Where a file is listed, lowest first, as two numbers so the files that
+ * match need no object each. This is the first: its tier, then when it was
+ * last modified, latest first, a time not known last.
  */
-const scoreOf = (inName: boolean, starts: boolean, length: number, target: number): number => {
-  const tier = !inName ? Tier.PathOnly : starts ? Tier.NameStart : Tier.Name;
-  return (tier * 0x1_0000 + Math.min(length, 0xffff)) * 0x100_0000 + target;
-};
+const scoreOf = (tier: Tier, modifiedAt: number | undefined): number =>
+  tier * 2 * NO_TIME +
+  (modifiedAt === undefined
+    ? NO_TIME
+    : NO_TIME - 1 - Math.max(0, Math.min(modifiedAt, NO_TIME - 1)));
+
+/**
+ * The second number, for files the first has equal: the matched name's
+ * length, then the file's place in the listing, which is the natural order of
+ * file names (with only file names to match by, the name's own natural
+ * order). Room for 16 million files.
+ */
+const tieOf = (length: number, target: number): number =>
+  Math.min(length, 0xffff) * 0x100_0000 + target;
 
 /** The best of the matches offered: their files, and the name each matched by. */
 type Best = {
-  /** Offers the target at `target`, matched by its name at `name`; a lower score is better. */
-  readonly offer: (score: number, target: number, name: number) => void;
+  /** Offers the target at `target`, matched by its name at `name`; a lower score is better, then a lower tie. */
+  readonly offer: (score: number, tie: number, target: number, name: number) => void;
   readonly list: () => readonly { readonly target: number; readonly name: number }[];
 };
 
 const bestOf = (): Best => {
-  const best: { score: number; target: number; name: number }[] = [];
+  const best: { score: number; tie: number; target: number; name: number }[] = [];
   return {
-    offer: (score, target, name) => {
-      if (best.length === SUGGESTION_LIMIT && score >= (best.at(-1)?.score ?? 0)) return;
+    offer: (score, tie, target, name) => {
+      const isBefore = (index: number) => {
+        const other = best[index];
+        if (other === undefined) return true;
+        return score === other.score ? tie < other.tie : score < other.score;
+      };
+      if (best.length === SUGGESTION_LIMIT && !isBefore(SUGGESTION_LIMIT - 1)) return;
       let index = best.length;
-      while (index > 0 && score < (best[index - 1]?.score ?? 0)) index--;
-      best.splice(index, 0, { score, target, name });
+      while (index > 0 && isBefore(index - 1)) index--;
+      best.splice(index, 0, { score, tie, target, name });
       if (best.length > SUGGESTION_LIMIT) best.pop();
     },
     list: () => best,
@@ -78,15 +109,14 @@ const bestOf = (): Best => {
 };
 
 /**
- * The score of `name`, the name at `target` of a file whose path searches as `pathSearchKey`, when
+ * The tier of `name`, a name of a file whose path searches as `pathSearchKey`, when
  * it or the path holds every one of `terms`; undefined when they do not.
  */
-const nameScoreOf = (
+const nameTierOf = (
   name: LinkName,
   pathSearchKey: string,
   terms: readonly string[],
-  target: number,
-): number | undefined => {
+): Tier | undefined => {
   let inName = true;
   let starts = false;
   for (const term of terms) {
@@ -96,8 +126,12 @@ const nameScoreOf = (
     if (!pathSearchKey.includes(term)) return undefined;
     inName = false;
   }
-  return scoreOf(inName, starts, name.text.length, target);
+  return tierOf(name.searchKey === terms.join(""), inName, starts);
 };
+
+/** Whether a file is better listed by a name of tier `tier` and `length` than by one of `than` and `thanLength`. */
+const isBetterName = (tier: Tier, length: number, than: Tier, thanLength: number): boolean =>
+  tier === than ? length < thanLength : tier < than;
 
 /**
  * Offers to `best` each of `candidates` that matches every one of `terms`,
@@ -109,22 +143,27 @@ const narrow = (
   terms: readonly string[],
   best: Best,
   listed: Listed,
+  timeOf: TimeOf,
 ): number[] => {
   const matches: number[] = [];
   for (const index of candidates) {
     const target = targets[index];
     if (target === undefined || !listed(index)) continue;
-    let score = Number.POSITIVE_INFINITY;
+    // Of its names, the one of the best tier, then the shortest.
+    let tier: Tier | undefined;
+    let length = 0;
     let chosen = 0;
     target.names.forEach((name, nameIndex) => {
-      const named = nameScoreOf(name, target.pathSearchKey, terms, index);
-      if (named === undefined || named >= score) return;
-      score = named;
+      const named = nameTierOf(name, target.pathSearchKey, terms);
+      if (named === undefined) return;
+      if (tier !== undefined && !isBetterName(named, name.text.length, tier, length)) return;
+      tier = named;
+      length = name.text.length;
       chosen = nameIndex;
     });
-    if (score === Number.POSITIVE_INFINITY) continue;
+    if (tier === undefined) continue;
     matches.push(index);
-    best.offer(score, index, chosen);
+    best.offer(scoreOf(tier, timeOf(target)), tieOf(length, index), index, chosen);
   }
   return matches;
 };
@@ -137,10 +176,12 @@ const SCAN_TERMS = 30;
  * once per term rather than each file's names one by one.
  */
 const scan = (
+  targets: readonly LinkTarget[],
   index: MatchIndex,
   terms: readonly string[],
   best: Best,
   listed: Listed,
+  timeOf: TimeOf,
 ): number[] => {
   const { text, fieldStarts, fieldTargets, fieldNames, targetFields, nameLengths } = index;
   const fields = fieldStarts.length;
@@ -168,31 +209,34 @@ const scan = (
     }
   });
   const all = (2 ** terms.length - 1) >>> 0;
+  const whole = terms.join("");
   const matches: number[] = [];
   for (const target of candidates) {
-    if (!listed(target)) continue;
+    const file = targets[target];
+    if (file === undefined || !listed(target)) continue;
     const first = targetFields[target] ?? 0;
     // A target's path is its last field.
     const path = (targetFields[target + 1] ?? 0) - 1;
     const inPath = holds[path] ?? 0;
-    let score = Number.POSITIVE_INFINITY;
+    let tier: Tier | undefined;
+    let length = 0;
     let chosen = 0;
     for (let field = first; field < path; field++) {
       const inName = holds[field] ?? 0;
       if ((inName | inPath) >>> 0 !== all) continue;
-      const named = scoreOf(
-        inName >>> 0 === all,
-        starts[field] === 1,
-        nameLengths[field] ?? 0,
-        target,
-      );
-      if (named >= score) continue;
-      score = named;
+      const start = fieldStarts[field] ?? 0;
+      const isWhole =
+        (fieldStarts[field + 1] ?? 0) - start - 1 === whole.length && text.startsWith(whole, start);
+      const named = tierOf(isWhole, inName >>> 0 === all, starts[field] === 1);
+      const nameLength = nameLengths[field] ?? 0;
+      if (tier !== undefined && !isBetterName(named, nameLength, tier, length)) continue;
+      tier = named;
+      length = nameLength;
       chosen = fieldNames[field] ?? 0;
     }
-    if (score === Number.POSITIVE_INFINITY) continue;
+    if (tier === undefined) continue;
     matches.push(target);
-    best.offer(score, target, chosen);
+    best.offer(scoreOf(tier, timeOf(file)), tieOf(length, target), target, chosen);
   }
   return matches;
 };
@@ -208,8 +252,15 @@ type Searched = {
 /** Whether the file at an index of the listing's targets is one the search lists. */
 type Listed = (target: number) => boolean;
 
-/** What a search lists: every file, or only what Kushi can open (the quick switcher's), or only the others. */
-export type LinkSearchOptions = { readonly only?: "openable" | "others" };
+/** When a file was last modified; undefined when not known. */
+type TimeOf = (target: LinkTarget) => number | undefined;
+
+export type LinkSearchOptions = {
+  /** What a search lists: every file, or only what Kushi can open (the quick switcher's), or only the others. */
+  readonly only?: "openable" | "others";
+  /** Times that count rather than those listed: of what Kushi wrote since. They must not change while it is searched. */
+  readonly written?: ModifiedTimes;
+};
 
 /** Up to how many earlier matches a longer query checks one by one rather than scanning. */
 const NARROW_LIMIT = 2_000;
@@ -225,7 +276,11 @@ export const createLinkSearch = (
   options: LinkSearchOptions = {},
 ): LinkSearch => {
   const { targets } = files;
-  const { only } = options;
+  const { only, written } = options;
+  const timeOf: TimeOf =
+    written === undefined || written.size === 0
+      ? (target) => target.modifiedAt
+      : (target) => written.get(target.path) ?? target.modifiedAt;
   const kept =
     only === undefined
       ? undefined
@@ -268,10 +323,10 @@ export const createLinkSearch = (
     const best = bestOf();
     const matches =
       earlier !== undefined && earlier.length <= NARROW_LIMIT
-        ? narrow(targets, earlier, terms, best, listed)
+        ? narrow(targets, earlier, terms, best, listed, timeOf)
         : terms.length <= SCAN_TERMS
-          ? scan(files.matchIndex, terms, best, listed)
-          : narrow(targets, targets.keys(), terms, best, listed);
+          ? scan(targets, files.matchIndex, terms, best, listed, timeOf)
+          : narrow(targets, targets.keys(), terms, best, listed, timeOf);
     return { key, matches, suggestions: suggestionsOf(best.list(), terms) };
   };
 
@@ -286,5 +341,21 @@ export const createLinkSearch = (
       typed.push(searched);
       return searched.suggestions;
     },
+    recent: ({ only: kind, except } = {}) => {
+      const best = bestOf();
+      targets.forEach((target, index) => {
+        if (!listed(index) || target.path === except) return;
+        if (kind === "openable" && !canOpen(target.path)) return;
+        best.offer(scoreOf(Tier.WholeName, timeOf(target)), index, index, 0);
+      });
+      return suggestionsOf(best.list(), []);
+    },
+    times: () =>
+      new Map(
+        targets.flatMap((target) => {
+          const time = timeOf(target);
+          return time === undefined ? [] : [[target.path, time] as const];
+        }),
+      ),
   };
 };

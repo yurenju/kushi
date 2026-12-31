@@ -9,6 +9,8 @@ export type LinkQuery = {
   readonly start: Position;
   /** The name up to the caret. */
   readonly query: string;
+  /** Whether it is an embed's: after `![[`. */
+  readonly embed: boolean;
 };
 
 /** What ends a link's name: its closing `]]`, or `#` or `|` before a heading or alias. */
@@ -47,7 +49,7 @@ export const linkQueryAt = (state: EditorState): LinkQuery | undefined => {
   // Between the two `]` that close the link, its name has ended too.
   if (NAME_ENDED.test(query) || (query.endsWith("]") && text[column] === "]")) return undefined;
   if (inCode(state.note, line, open, column)) return undefined;
-  return { start: { line, column: open + 2 }, query };
+  return { start: { line, column: open + 2 }, query, embed: before[open - 1] === "!" };
 };
 
 /**

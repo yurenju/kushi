@@ -2,6 +2,7 @@ export {
   createLinkSearch,
   type LinkSearch,
   type LinkSuggestion,
+  type ModifiedTimes,
   SUGGESTION_LIMIT,
 } from "./link-search.ts";
 export {

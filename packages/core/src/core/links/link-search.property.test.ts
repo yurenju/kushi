@@ -28,6 +28,12 @@ const fileName = fc
   .tuple(text(5), fc.constantFrom(".md", ".md", ".jpeg"))
   .map(([base, extension]) => `${base.trim() || "x"}${extension}`);
 
+/** When the file of that name was last modified: a few times only, so some are the same, and some not known. */
+const timeOf = (name: string): { readonly modifiedAt?: number } => {
+  const time = name.length % 4;
+  return time === 0 ? {} : { modifiedAt: time };
+};
+
 /** A vault of a few folders and the files at its root and in them. */
 const tree = fc
   .tuple(
@@ -45,6 +51,7 @@ const tree = fc
       kind: "file",
       name,
       path: childPath(undefined, name),
+      ...timeOf(name),
     })),
     ...folders.map(([folder, names]): VaultEntry => {
       const path = childPath(undefined, folder);
@@ -52,7 +59,12 @@ const tree = fc
         kind: "folder",
         name: folder,
         path,
-        children: names.map((name) => ({ kind: "file", name, path: childPath(path, name) })),
+        children: names.map((name) => ({
+          kind: "file",
+          name,
+          path: childPath(path, name),
+          ...timeOf(name),
+        })),
       };
     }),
   ]);

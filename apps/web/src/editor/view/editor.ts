@@ -1322,6 +1322,7 @@ export const mountEditor = (
       : attachLinkSuggestions(element, container, {
           scale,
           files: options.linkFiles,
+          self: () => options.images?.notePath,
           state: () => state,
           composing: () => composition !== undefined,
           bottom: () => options.typingArea?.now()?.bottom,

@@ -182,7 +182,8 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
   const opened = useOpening();
   const current = useCurrentFile();
   const openNote = current !== undefined && isNote(current) ? current : undefined;
-  const { files, targets, find } = useNoteFinder(openNote);
+  const [written, setWritten] = useState(listing.writtenSince);
+  const { files, targets, find } = useNoteFinder(openNote, written);
   /** What the box shows, a composition in progress included. */
   const [typed, setTyped] = useState("");
   /** What the list is filtered by: what was typed, as of the last composition's end. */
@@ -201,6 +202,7 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
   if (opening !== started) {
     setStarted(opening);
     if (opening !== undefined) {
+      setWritten(listing.writtenSince());
       const { start } = MODES[opening.mode];
       setTyped(start);
       setQuery(start);

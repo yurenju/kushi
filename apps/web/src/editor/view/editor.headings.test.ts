@@ -8,7 +8,6 @@ import {
   measureLayout,
   mountForTest as mount,
   mouse,
-  type MouseModifier,
   placeCaret,
   inChromium,
   unmountAll,
@@ -88,18 +87,9 @@ const rowsOf = (view: EditorView, line: number): { top: number; bottom: number }
   return { top: first.top - leading, bottom: last.bottom + leading };
 };
 
-/** Whether a heading shows its raw `#`s, its hanging level marker, or neither. */
-const showsSource = (view: EditorView, line: number) => {
-  const mark = markOf(view, line);
-  return {
-    source: getComputedStyle(mark).visibility === "visible",
-    marker: getComputedStyle(mark, "::before").display !== "none",
-  };
-};
-
-const SOURCE = { source: true, marker: false };
-const MARKER = { source: false, marker: true };
-const NEITHER = { source: false, marker: false };
+/** Whether a heading shows its raw `#`s. */
+const showsSource = (view: EditorView, line: number): boolean =>
+  getComputedStyle(markOf(view, line)).visibility === "visible";
 
 describe("headings", () => {
   test("H1 is 1.6 times the body size, H2 1.3 times, and every level is weight 700", () => {
@@ -113,15 +103,27 @@ describe("headings", () => {
     expect(style(4).fontWeight).not.toBe("700");
   });
 
-  test("heading text lines up with body text; the # hangs left of the margin as a level marker", async () => {
+  test("heading text lines up with body text; the hidden # hangs left of it", async () => {
     const view = mount("## 標題\n正文");
     await placeCaret(view, 0, 5);
     expect(charLeft(view, 0, 3)).toBeCloseTo(charLeft(view, 1, 0), 0);
     expect(snapshotOf(view).lines[0]?.text).toBe("## 標題");
-    expect(showsSource(view, 0)).toEqual({ source: false, marker: true });
-    expect(getComputedStyle(markOf(view, 0), "::before").content).toBe('"H2"');
-    const marker = markOf(view, 0).getBoundingClientRect();
-    expect(marker.right).toBeLessThanOrEqual(charLeft(view, 0, 3) + 0.5);
+    expect(showsSource(view, 0)).toBe(false);
+    const mark = markOf(view, 0).getBoundingClientRect();
+    expect(mark.right).toBeLessThanOrEqual(charLeft(view, 0, 3) + 0.5);
+  });
+
+  test("the heading the caret is in draws nothing in place of its hidden #", async () => {
+    const view = mount("# 一\n## 二\n###### 六\n正文");
+    for (const [line, column] of [
+      [0, 3],
+      [1, 4],
+      [2, 8],
+    ] as const) {
+      await placeCaret(view, line, column);
+      expect(showsSource(view, line)).toBe(false);
+      expect(getComputedStyle(markOf(view, line), "::before").content).toBe("none");
+    }
   });
 
   test("# with no space after it is plain text", () => {
@@ -165,7 +167,7 @@ describe("headings", () => {
     { level: 3, above: 12 },
     { level: 6, above: 12 },
   ])(
-    "the ## and level marker of a wrapped H$level sit on its first row, $above px below the line before",
+    "the ## of a wrapped H$level sits on its first row, $above px below the line before",
     async ({ level, above }) => {
       // Narrow enough for the heading to wrap.
       await page.viewport(414, 896);
@@ -180,10 +182,10 @@ describe("headings", () => {
         const rows = rowsOf(view, index);
         expect(rows.bottom - rows.top).toBeGreaterThan(rowHeight(view, index) * 1.5);
         await placeCaret(view, index, level + 3);
-        expect(showsSource(view, index)).toEqual(MARKER);
+        expect(showsSource(view, index)).toBe(false);
         expect(markOf(view, index).getBoundingClientRect().top).toBeCloseTo(line.top + gap, 0);
         await placeCaret(view, index, 0);
-        expect(showsSource(view, index)).toEqual(SOURCE);
+        expect(showsSource(view, index)).toBe(true);
         const mark = markOf(view, index).getBoundingClientRect();
         expect(mark.top).toBeCloseTo(line.top + gap, 0);
         expect(mark.height).toBeCloseTo(rowHeight(view, index), 0);
@@ -216,7 +218,7 @@ describe("headings", () => {
     const textLeft = charLeft(view, 0, 3);
     for (const column of [0, 1, 3]) {
       await placeCaret(view, 0, column);
-      expect(showsSource(view, 0)).toEqual({ source: true, marker: false });
+      expect(showsSource(view, 0)).toBe(true);
       expect(charLeft(view, 0, 3)).toBe(textLeft);
     }
     const source = markOf(view, 0).getBoundingClientRect();
@@ -224,7 +226,7 @@ describe("headings", () => {
     expect(getComputedStyle(markOf(view, 0)).color).toBe("rgb(170, 168, 165)");
 
     await placeCaret(view, 0, 4);
-    expect(showsSource(view, 0)).toEqual({ source: false, marker: true });
+    expect(showsSource(view, 0)).toBe(false);
   });
 
   test("Home on a heading reveals the ##, and moving away hides it again", async () => {
@@ -233,11 +235,11 @@ describe("headings", () => {
     await userEvent.keyboard("{Home}");
     await view.settled();
     expect(view.state().selection.focus.column).toBeLessThanOrEqual(3);
-    expect(showsSource(view, 0)).toEqual({ source: true, marker: false });
+    expect(showsSource(view, 0)).toBe(true);
     await userEvent.keyboard("{ArrowDown}");
     await view.settled();
     expect(view.state().selection.focus.line).toBe(1);
-    expect(showsSource(view, 0)).toEqual({ source: false, marker: false });
+    expect(showsSource(view, 0)).toBe(false);
   });
 });
 
@@ -317,50 +319,6 @@ describe("a heading is far from the text before it and close to its own", () => 
     await view.settled();
     expect(view.text()).toBe("上一段\n\n## 標題\n\n內文");
     expect(off(last() - before, 32)).toBeLessThan(1);
-  });
-});
-
-describe("the level marker shows only on the heading with the caret", () => {
-  test("every other heading shows neither marker nor #, and moving the caret moves nothing", async () => {
-    const view = mount("# 一\n## 二\n###### 六\n正文");
-    await placeCaret(view, 3, 1);
-    const before = measureLayout(view.element);
-    for (const line of [0, 1, 2]) expect(showsSource(view, line)).toEqual(NEITHER);
-
-    await placeCaret(view, 1, 4);
-    expect(showsSource(view, 0)).toEqual(NEITHER);
-    expect(showsSource(view, 1)).toEqual(MARKER);
-    expect(showsSource(view, 2)).toEqual(NEITHER);
-    expect(measureLayout(view.element)).toEqual(before);
-
-    await placeCaret(view, 2, 8);
-    expect(showsSource(view, 1)).toEqual(NEITHER);
-    expect(showsSource(view, 2)).toEqual(MARKER);
-    expect(getComputedStyle(markOf(view, 2), "::before").content).toBe('"H6"');
-    expect(measureLayout(view.element)).toEqual(before);
-  });
-
-  test("a selection shows the marker only on the heading its focus is on", async () => {
-    const view = mount("# 在咖啡店\n正文\n## 第二節");
-    await selectRange(view, range([0, 3], [1, 1]));
-    expect(showsSource(view, 0)).toEqual(NEITHER);
-    expect(showsSource(view, 2)).toEqual(NEITHER);
-
-    await selectRange(view, range([1, 1], [0, 4]));
-    expect(showsSource(view, 0)).toEqual(MARKER);
-    expect(showsSource(view, 2)).toEqual(NEITHER);
-  });
-
-  test("with the editor out of focus, no heading shows its marker", async () => {
-    const view = mount("## 標題\n正文");
-    await placeCaret(view, 0, 5);
-    expect(showsSource(view, 0)).toEqual(MARKER);
-    view.element.blur();
-    await view.settled();
-    expect(showsSource(view, 0)).toEqual(NEITHER);
-    view.element.focus();
-    await view.settled();
-    expect(showsSource(view, 0)).toEqual(MARKER);
   });
 });
 
@@ -581,13 +539,13 @@ describe("moving through a heading's mark", () => {
   test("ArrowLeft stops at every column of the #, and ArrowRight comes back the same way", async () => {
     const view = mount("# 在咖啡店寫字的一年\n正文");
     await placeCaret(view, 0, 3);
-    expect(showsSource(view, 0)).toEqual(MARKER);
+    expect(showsSource(view, 0)).toBe(false);
     const before = measureLayout(view.element);
     for (const column of [2, 1, 0]) {
       await userEvent.keyboard("{ArrowLeft}");
       await view.settled();
       expect(view.state().selection).toEqual(caret(0, column));
-      expect(showsSource(view, 0)).toEqual(SOURCE);
+      expect(showsSource(view, 0)).toBe(true);
       expect(measureLayout(view.element), `at ${column}`).toEqual(before);
     }
     for (const column of [1, 2, 3]) {
@@ -596,7 +554,7 @@ describe("moving through a heading's mark", () => {
       expect(view.state().selection).toEqual(caret(0, column));
       expect(measureLayout(view.element), `at ${column}`).toEqual(before);
     }
-    expect(showsSource(view, 0)).toEqual(MARKER);
+    expect(showsSource(view, 0)).toBe(false);
   });
 
   test.each(["## 標題", "###### 六級"])(
@@ -647,7 +605,7 @@ describe("moving through a heading's mark", () => {
       await userEvent.keyboard("{Shift>}{ArrowLeft}{/Shift}");
       await view.settled();
       expect(view.state().selection).toEqual(range([0, 3], [0, column]));
-      expect(showsSource(view, 0)).toEqual(SOURCE);
+      expect(showsSource(view, 0)).toBe(true);
       expect(drawnSelection()).toBe(drawn);
       expect(measureLayout(view.element), `at ${column}`).toEqual(before);
     }
@@ -659,24 +617,24 @@ describe("moving through a heading's mark", () => {
     expect(view.state().selection).toEqual(range([0, 3], [0, 2]));
   });
 
-  test("a selection over heading text only keeps the marker; across lines, only headings whose mark is selected show their #, and the others neither", async () => {
+  test("a selection over heading text only keeps the # hidden; across lines, only headings whose mark is selected show theirs", async () => {
     const view = mount("# 在咖啡店\n正文\n## 第二節\n### 小節\n結尾");
     await placeCaret(view, 4, 0);
     const before = measureLayout(view.element);
     await selectRange(view, range([0, 3], [0, 5]));
-    expect(showsSource(view, 0)).toEqual(MARKER);
+    expect(showsSource(view, 0)).toBe(false);
     expect(measureLayout(view.element)).toEqual(before);
 
     await selectRange(view, range([0, 3], [3, 2]));
-    expect(showsSource(view, 0)).toEqual(NEITHER);
-    expect(showsSource(view, 2)).toEqual(SOURCE);
-    expect(showsSource(view, 3)).toEqual(SOURCE);
+    expect(showsSource(view, 0)).toBe(false);
+    expect(showsSource(view, 2)).toBe(true);
+    expect(showsSource(view, 3)).toBe(true);
     expect(drawnSelection()).toBe("咖啡店\n正文\n## 第二節\n##");
     expect(measureLayout(view.element)).toEqual(before);
 
     await selectRange(view, range([2, 5], [3, 5]));
-    expect(showsSource(view, 2)).toEqual(NEITHER);
-    expect(showsSource(view, 3)).toEqual(SOURCE);
+    expect(showsSource(view, 2)).toBe(false);
+    expect(showsSource(view, 3)).toBe(true);
     expect(measureLayout(view.element)).toEqual(before);
   });
 });
@@ -692,7 +650,7 @@ describe("Home on a heading", () => {
     await userEvent.keyboard("{Home}");
     await view.settled();
     expect(view.state().selection).toEqual(caret(0, 0));
-    expect(showsSource(view, 0)).toEqual(SOURCE);
+    expect(showsSource(view, 0)).toBe(true);
     expect(measureLayout(view.element)).toEqual(before);
   });
 
@@ -713,7 +671,7 @@ describe("Home on a heading", () => {
     await userEvent.keyboard("{Shift>}{Home}{/Shift}");
     await view.settled();
     expect(view.state().selection).toEqual(range([0, 6], [0, 0]));
-    expect(showsSource(view, 0)).toEqual(SOURCE);
+    expect(showsSource(view, 0)).toBe(true);
     expect(drawnSelection()).toBe("## 標題文");
   });
 
@@ -776,7 +734,7 @@ describe("dragging the mouse into a heading's mark", () => {
     await mouse.up(hash.left - 60, y);
     await view.settled();
     expect(view.state().selection).toEqual(range([0, 8], [0, 0]));
-    expect(showsSource(view, 0)).toEqual(SOURCE);
+    expect(showsSource(view, 0)).toBe(true);
     expect(measureLayout(view.element)).toEqual(before);
   });
 });
@@ -799,48 +757,5 @@ describe("dragging the mouse up and down in the margin left of a heading", () =>
     }
     await mouse.up(margin, line.top - 4);
     await view.settled();
-  });
-});
-
-describe("clicking a heading's level marker, shown while the caret is on the heading", () => {
-  /** Clicks the level marker of heading `line`, holding `modifiers`. */
-  const pressMarker = async (view: EditorView, line: number, modifiers: MouseModifier[] = []) => {
-    const mark = markOf(view, line).getBoundingClientRect();
-    const levelGap = 0.6 * Number.parseFloat(getComputedStyle(markOf(view, line)).fontSize);
-    const x = mark.right - levelGap - 6;
-    const y = mark.top + mark.height / 2;
-    expect(document.elementFromPoint(x, y)).toBe(markOf(view, line));
-    await mouse.click(x, y, modifiers);
-    await view.settled();
-  };
-
-  test("puts the caret at the start of the heading text and shows the #", async () => {
-    const view = mount("正文\n## 標題文字");
-    view.element.parentElement?.style.setProperty("padding-inline-start", "80px");
-    await placeCaret(view, 1, 7);
-    const before = measureLayout(view.element);
-    await pressMarker(view, 1);
-    await view.settled();
-    expect(view.state().selection).toEqual(caret(1, 3));
-    expect(showsSource(view, 1)).toEqual(SOURCE);
-    expect(measureLayout(view.element)).toEqual(before);
-  });
-
-  test("on H1, whose marker reaches past its #, the caret still goes to the start of the text", async () => {
-    const view = mount("正文\n# 標題文字");
-    view.element.parentElement?.style.setProperty("padding-inline-start", "80px");
-    await placeCaret(view, 1, 6);
-    await pressMarker(view, 1);
-    await view.settled();
-    expect(view.state().selection).toEqual(caret(1, 2));
-  });
-
-  test("with Shift, extends the selection to the start of the heading text", async () => {
-    const view = mount("正文\n## 標題文字");
-    view.element.parentElement?.style.setProperty("padding-inline-start", "80px");
-    await placeCaret(view, 1, 7);
-    await pressMarker(view, 1, ["Shift"]);
-    await view.settled();
-    expect(view.state().selection).toEqual(range([1, 7], [1, 3]));
   });
 });

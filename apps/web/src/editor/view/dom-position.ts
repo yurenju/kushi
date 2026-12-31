@@ -73,8 +73,8 @@ export const isHanging = (node: Node): boolean =>
 
 /**
  * The text nodes of a line element, in order. They hold exactly the line's
- * raw text: what the editor draws that is not raw text (such as a heading's
- * level marker) is generated content, not text nodes.
+ * raw text: what the editor draws that is not raw text (such as a task's
+ * box) is generated content, not text nodes.
  */
 export const textNodesOf = (lineElement: Element): Text[] => {
   const nodes: Text[] = [];

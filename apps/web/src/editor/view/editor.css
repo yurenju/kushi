@@ -62,9 +62,7 @@
  * #s hang left of the margin so heading text lines up with body text. They
  * stay in the DOM (they are raw text, and the caret can sit in them) but are
  * hidden until the caret is at the heading's start: then the faint #s show
- * and grow leftwards. The level marker, which ::before draws, shows only on
- * the heading the caret is on (data-caret-line), and only while the editor
- * has focus. Both hang outside the text, so switching between them moves
+ * and grow leftwards. They hang outside the text, so showing them moves
  * nothing.
  */
 .kushi-line {
@@ -119,58 +117,10 @@
   visibility: hidden;
 }
 
-/* The level marker (H1 to H6): level-gap outside the text, centred on the first line. */
-.kushi-heading-mark::before {
-  display: none;
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: var(--level-gap);
-  block-size: fit-content;
-  margin-block: auto;
-  padding-inline: var(--space-1);
-  border-radius: var(--radius-sm);
-  background: var(--label);
-  color: var(--ink-muted);
-  font: var(--note-level);
-  letter-spacing: normal;
-  visibility: visible;
-}
-
-.kushi-editor-text:focus
-  .kushi-line[data-caret-line]:not([data-show-source])
-  > .kushi-heading-mark::before {
-  display: block;
-}
-
-.kushi-line[data-level="1"] > .kushi-heading-mark::before {
-  content: "H1";
-}
-
-.kushi-line[data-level="2"] > .kushi-heading-mark::before {
-  content: "H2";
-}
-
-.kushi-line[data-level="3"] > .kushi-heading-mark::before {
-  content: "H3";
-}
-
-.kushi-line[data-level="4"] > .kushi-heading-mark::before {
-  content: "H4";
-}
-
-.kushi-line[data-level="5"] > .kushi-heading-mark::before {
-  content: "H5";
-}
-
-.kushi-line[data-level="6"] > .kushi-heading-mark::before {
-  content: "H6";
-}
-
 /*
  * The mark is a block of its own, so a selection running past it paints a
  * line-end highlight beyond its last space, over the heading text. Clip it
- * to the #s, so what is drawn selected is what is selected. The level marker
- * never shows here (see above), so clipping cannot cut it off.
+ * to the #s, so what is drawn selected is what is selected.
  */
 .kushi-line[data-show-source] > .kushi-heading-mark {
   overflow: clip;
@@ -415,13 +365,13 @@
 /*
  * Headings and list items that fold (section-folds.ts): a 14px chevron, the
  * callouts', outside the text, so it moves nothing. With a mouse it is left
- * of the text, where a heading's level marker is and left of an item's bullet
- * or box, and seen while the line is pointed at, it has the focus or the line
- * is folded; not beside the raw `##`, which is there instead.
+ * of the text, and of an item's bullet or box, and seen while the line is
+ * pointed at, it has the focus or the line is folded; not beside the raw
+ * `##`, which is there instead.
  */
 .kushi-fold-toggle {
   position: absolute;
-  /* Over the level marker, until that hides. */
+  /* Over what the line draws after it, such as the room to press the ⋯ with a finger. */
   z-index: 1;
   inset-block-start: var(--heading-gap-above, 0px);
   inset-inline-end: calc(100% + 2px);
@@ -475,12 +425,6 @@
 
   /* A bullet's raw mark is as narrow as the bullet; the others would be under it. */
   .kushi-line[data-show-source]:not([data-kind="list-item"]) > .kushi-fold-toggle {
-    visibility: hidden;
-  }
-
-  .kushi-line:is(:hover, [data-section-folded], :has(> .kushi-fold-toggle:focus-visible))
-    > .kushi-fold-toggle
-    ~ .kushi-heading-mark::before {
     visibility: hidden;
   }
 }

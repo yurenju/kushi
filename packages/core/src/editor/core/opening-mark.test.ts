@@ -90,7 +90,7 @@ describe("linesShowingSource", () => {
     expect(linesShowingSource(note, range([1, 1], [2, 1]))).toEqual([2]);
   });
 
-  test("a selection over heading text only keeps the level marker", () => {
+  test("a selection over heading text only shows no source", () => {
     expect(linesShowingSource(note, range([2, 3], [2, 5]))).toEqual([]);
     expect(linesShowingSource(note, range([0, 3], [1, 2]))).toEqual([]);
   });

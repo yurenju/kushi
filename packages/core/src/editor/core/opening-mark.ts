@@ -87,13 +87,12 @@ const isEmbedOnlyLine = (note: NoteText, line: number): boolean =>
   lineText(note, line).includes("![") && describeNoteLine(note, line).embedOnly === true;
 
 /**
- * The lines that show their hidden source: a heading's `#`s instead of the
- * level marker, a task's `- [ ]` instead of the box, an unordered item's
- * `-` instead of the bullet, a line of embeds only's source. A line with an
- * opening mark shows it when its mark has the caret
- * (the selection's focus) in or right after it, or is covered by the
- * selection, even in part; a line of embeds only when the selection
- * reaches onto it at all. In order.
+ * The lines that show their hidden source: a heading's `#`s, a task's
+ * `- [ ]` instead of the box, an unordered item's `-` instead of the bullet,
+ * a line of embeds only's source. A line with an opening mark shows it when
+ * its mark has the caret (the selection's focus) in or right after it, or is
+ * covered by the selection, even in part; a line of embeds only when the
+ * selection reaches onto it at all. In order.
  */
 export const linesShowingSource = (note: NoteText, selection: Selection): number[] => {
   const { start, end } = orderedRange(selection);

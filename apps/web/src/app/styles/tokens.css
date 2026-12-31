@@ -155,7 +155,6 @@
   --heading-gap-below: 4px;
   --indent: 1.5em;
   --marker-gap: 0.5em;
-  --level-gap: 0.6em;
   --task-box: 0.8em;
   --task-check-stroke: 1.5px;
   --bullet-size: round(0.3em, 1px);
@@ -264,7 +263,6 @@
 /* Type styles that are the same everywhere. */
 :root {
   --note-caption: 400 13px/round(1.5em, 1px) var(--font-sans);
-  --note-level: 400 11px/15px var(--font-sans);
   --ui-body: 400 13px/20px var(--font-ui);
   --ui-section: 400 12px/16px var(--font-ui);
   --ui-meta: 400 11px/14px var(--font-ui);

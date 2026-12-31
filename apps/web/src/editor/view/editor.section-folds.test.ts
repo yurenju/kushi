@@ -203,21 +203,19 @@ describe("folding a heading", () => {
 });
 
 describe("where the toggle is, with a mouse", () => {
-  test("left of the text, seen only while pointed at, focused or folded, in place of the level marker", async () => {
+  test("left of the text, seen only while pointed at, focused or folded", async () => {
     const view = mount(NOTE);
     await placeCaret(view, 1, 4);
     await mouse.move(5, 700);
     const toggle = toggleOf(view, 1);
-    const mark = lineAt(view, 1).querySelector(".kushi-heading-mark") ?? panic("no mark");
-    const marker = () => getComputedStyle(mark, "::before").visibility;
-    expect([opacityOf(toggle), marker()]).toEqual(["0", "visible"]);
+    expect(opacityOf(toggle)).toBe("0");
     const line = lineAt(view, 1).getBoundingClientRect();
     await mouse.move(line.left + 5, line.bottom - 5);
-    expect([opacityOf(toggle), marker()]).toEqual(["1", "hidden"]);
+    expect(opacityOf(toggle)).toBe("1");
     expect(toggle.getBoundingClientRect().right).toBeLessThan(charBox(view, 1, 3).left);
     await press(view, 1);
     await mouse.move(5, 700);
-    expect([opacityOf(toggle), marker()]).toEqual(["1", "hidden"]);
+    expect(opacityOf(toggle)).toBe("1");
   });
 
   test("not beside the raw #, and never where it moves the text", async () => {

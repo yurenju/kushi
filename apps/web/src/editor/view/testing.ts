@@ -29,13 +29,11 @@ const TOKENS: Readonly<Record<string, string>> = {
   "--note-body": "350 var(--note-size) / round(1.7em, 1px) sans-serif",
   "--note-h1": "700 calc(1.6 * var(--note-size)) / round(1.3em, 1px) sans-serif",
   "--note-h2": "700 calc(1.3 * var(--note-size)) / round(1.3em, 1px) sans-serif",
-  "--note-level": "400 11px/15px sans-serif",
   "--paragraph-gap": "1em",
   "--h1-gap-above": "28px",
   "--h2-gap-above": "20px",
   "--h3-gap-above": "12px",
   "--heading-gap-below": "4px",
-  "--level-gap": "0.6em",
   "--indent": "1.5em",
   "--marker-gap": "0.5em",
   "--task-box": "0.8em",
@@ -284,8 +282,8 @@ const textBoxes = (lineElement: Element): Box[] => {
 /**
  * Measures where every line, and every piece of text in it, is drawn.
  * Measure, move the caret, measure again: if the two are equal, the layout
- * did not jump. Hidden text (for example a heading's `#` while the level
- * marker shows) still has a box, so revealing it counts only if it moves
+ * did not jump. Hidden text (for example a heading's `#` while the caret
+ * is elsewhere) still has a box, so revealing it counts only if it moves
  * something.
  *
  * ```ts

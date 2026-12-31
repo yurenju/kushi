@@ -96,8 +96,8 @@ export type InputHandlers = {
    */
   readonly onMotion: (motion: Motion, extend: boolean) => boolean;
   /**
-   * The pointer pressed the marker drawn for hidden hanging text, such as a
-   * heading's level marker or a task's box; `position` is the end of that
+   * The pointer pressed the marker drawn for hidden hanging text: a task's
+   * box or an unordered item's bullet; `position` is the end of that
    * text. With `extend` (Shift held) the selection's focus moves there.
    * `byFinger` when it was a finger's tap, which should bring no keyboard.
    */

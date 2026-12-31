@@ -1023,3 +1023,32 @@ describe("離線存取", () => {
     expect(device.settings.read("kushi-server-offline-all")).toBeUndefined();
   });
 });
+
+test("notes embedded in one: those near what is seen are read; offline, one never read says why, until the server is back", async () => {
+  const between = "一行\n".repeat(300);
+  const files = {
+    "集.md": `![[甲]]\n${between}![[乙]]\n`,
+    "甲.md": "甲的內容",
+    "乙.md": "乙的內容",
+  };
+  const embedded = () =>
+    Array.from(document.querySelectorAll<HTMLElement>(".kushi-note-embed-content"), (content) =>
+      content.innerText.trim(),
+    );
+  const server = fakeKushiServer({ vaults: { 日記本: { files } } });
+  const device = newDevice();
+  await signIn(server, device, "/n/集.md");
+  await expect.poll(embedded, OPENED).toEqual(["甲的內容", ""]);
+  const read = [...server.reads(), ...server.batchReads().flat()];
+  expect(read).toContain("甲.md");
+  expect(read).not.toContain("乙.md");
+
+  goOffline(server);
+  await comeBack(server, device, "/n/集.md");
+  await expect.poll(embedded, OPENED).toEqual(["甲的內容", ""]);
+  document.querySelectorAll(".kushi-note-embed")[1]?.scrollIntoView();
+  await expect.poll(embedded).toEqual(["甲的內容", "離線時無法顯示"]);
+
+  goOnline(server);
+  await expect.poll(embedded).toEqual(["甲的內容", "乙的內容"]);
+});

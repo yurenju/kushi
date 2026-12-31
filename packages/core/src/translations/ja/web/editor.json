@@ -11,6 +11,30 @@
     "from": "Can’t load {file}",
     "text": "{file} を読み込めません"
   },
+  "openEmbedded": {
+    "from": "Open {note}",
+    "text": "「{note}」を開く"
+  },
+  "embedMissing": {
+    "from": "Can’t find “{note}”",
+    "text": "「{note}」が見つかりません"
+  },
+  "embedOffline": {
+    "from": "Can’t show this offline",
+    "text": "オフラインでは表示できません"
+  },
+  "embedUnloadable": {
+    "from": "Can’t load this",
+    "text": "読み込めません"
+  },
+  "embedEmpty": {
+    "from": "This note is empty",
+    "text": "このノートには内容がありません"
+  },
+  "embedNoSection": {
+    "from": "“{note}” has no “{section}”",
+    "text": "「{note}」に「{section}」が見つかりません"
+  },
   "suggestions": {
     "from": "Link suggestions",
     "text": "リンクの候補"

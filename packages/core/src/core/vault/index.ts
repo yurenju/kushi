@@ -29,7 +29,7 @@ export {
   portableName,
   UNSAFE_IN_NAMES,
 } from "./portable-name.ts";
-export { imageMimeTypeOf, isImagePath } from "./image-file.ts";
+export { imageMimeTypeOf, isImagePath, isOtherFilePath } from "./image-file.ts";
 export {
   canOpen,
   childPath,

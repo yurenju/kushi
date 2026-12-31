@@ -1,8 +1,13 @@
 import { panic } from "@kushi/core/lib/result/index.ts";
 import type { Position } from "@kushi/core/editor/core/index.ts";
-import { positionFromDom } from "./dom-position.ts";
+import { embedAround, LINE_CLASS, positionFromDom } from "./dom-position.ts";
 import { isCommandKeyOnly, isCommandShiftOnly } from "./keyboard.ts";
-import { EXPANDED_ATTRIBUTE, LINK_CLASS } from "./render.ts";
+import {
+  EXPANDED_ATTRIBUTE,
+  LINK_CLASS,
+  NOTE_EMBED_ATTRIBUTE,
+  SOURCE_ATTRIBUTE,
+} from "./render.ts";
 import { editorMessages } from "./editor.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 
@@ -13,9 +18,11 @@ import { t } from "../../lib/i18n/index.ts";
  */
 const OPENABLE_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 
-/** The link of the editor in `root` that `target` is in, if any. */
+const LINKS = `.${LINK_CLASS}, .${LINE_CLASS}[${NOTE_EMBED_ATTRIBUTE}]`;
+
+/** The link of the editor in `root` that `target` is in, if any: the title of a note embedded (嵌入) is one. */
 const linkAt = (root: HTMLElement, target: EventTarget | null): HTMLElement | undefined => {
-  const link = target instanceof Element ? target.closest(`.${LINK_CLASS}`) : null;
+  const link = target instanceof Element ? target.closest(LINKS) : null;
   return link instanceof HTMLElement && root.contains(link) ? link : undefined;
 };
 
@@ -24,6 +31,9 @@ const linkAt = (root: HTMLElement, target: EventTarget | null): HTMLElement | un
  * heading; `beside` what the editor is in (在旁邊打開), or in its place.
  */
 export type OpenInternalLink = (target: string, beside: boolean) => void;
+
+/** `OpenInternalLink`, told which link it is: one in a note embedded here starts from that note. */
+type OpenLinkAt = (target: string, beside: boolean, link: HTMLElement) => void;
 
 /**
  * Opens a link on Cmd+click (Ctrl+click off Apple platforms): a URL in a new
@@ -34,7 +44,7 @@ export type OpenInternalLink = (target: string, beside: boolean) => void;
  */
 export const attachLinkOpening = (
   root: HTMLElement,
-  openInternal: OpenInternalLink | undefined,
+  openInternal: OpenLinkAt | undefined,
 ): (() => void) => {
   const onMouseDown = (event: MouseEvent) => {
     const beside = isCommandShiftOnly(event);
@@ -44,7 +54,7 @@ export const attachLinkOpening = (
     if (link === undefined || (beside && target === undefined)) return;
     event.preventDefault();
     if (target !== undefined) {
-      openInternal?.(target, beside);
+      openInternal?.(target, beside, link);
       return;
     }
     const url = URL.parse(link.dataset["url"] ?? "");
@@ -64,12 +74,14 @@ export const attachLinkOpening = (
 export const linkTap = (
   root: HTMLElement,
   target: EventTarget | null,
-  openInternal: OpenInternalLink,
+  openInternal: OpenLinkAt,
 ): (() => void) | undefined => {
   const link = linkAt(root, target);
-  if (link === undefined || link.hasAttribute(EXPANDED_ATTRIBUTE)) return undefined;
+  if (link === undefined) return undefined;
+  if (link.hasAttribute(EXPANDED_ATTRIBUTE) || link.hasAttribute(SOURCE_ATTRIBUTE))
+    return undefined;
   const file = link.dataset["target"];
-  return file === undefined ? undefined : () => openInternal(file, false);
+  return file === undefined ? undefined : () => openInternal(file, false, link);
 };
 
 /** The floating preview of a hovered link: its URL and 編輯 (see editor.css). */
@@ -151,6 +163,8 @@ export const attachLinkPreview = (
     url.textContent = href;
     url.title = href;
     shown = { link, urlEnd: { line, column: Number(link.dataset["urlEnd"]) } };
+    // One of a note embedded here is not edited here.
+    edit.hidden = embedAround(root, link) !== undefined;
     preview.showPopover();
     const room = document.documentElement.clientWidth - preview.offsetWidth;
     preview.style.left = `${Math.max(0, Math.min(piece.left, room))}px`;

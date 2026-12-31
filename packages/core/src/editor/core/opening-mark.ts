@@ -6,6 +6,7 @@
  */
 import { type SpanRole, textOpeningMarkEnd } from "./line-description.ts";
 import { calloutsAround, describeNoteLine, noteContextOf } from "./note-context.ts";
+import { noteEmbedAt } from "./note-embeds.ts";
 import { lineCount, lineText, type NoteText } from "./note-text.ts";
 import { comparePositions, orderedRange, type Position, type Selection } from "./selection.ts";
 
@@ -79,12 +80,13 @@ export const openingMarkLineStart = (note: NoteText, position: Position): number
 };
 
 /**
- * Whether line `line` of `note` is marked `embedOnly` when described, whose
- * source hides while the caret is elsewhere. Lines without `![` are told
- * apart without describing them.
+ * Whether line `line` of `note` is an embed alone, of images (`embedOnly`)
+ * or of a note, whose source hides while the caret is elsewhere. Lines
+ * without `![` are told apart without describing them.
  */
 const isEmbedOnlyLine = (note: NoteText, line: number): boolean =>
-  lineText(note, line).includes("![") && describeNoteLine(note, line).embedOnly === true;
+  lineText(note, line).includes("![") &&
+  (describeNoteLine(note, line).embedOnly === true || noteEmbedAt(note, line) !== undefined);
 
 /**
  * The lines that show their hidden source: a heading's `#`s, a task's

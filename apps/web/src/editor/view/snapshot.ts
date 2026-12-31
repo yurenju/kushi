@@ -40,6 +40,7 @@ import {
   LINE_CLASS,
   lineElementsOf,
   lineTextOf,
+  NOTE_EMBED_CONTENT_CLASS,
   readDomSelection,
   TABLE_CLASS,
   TABLE_SOURCE_ATTRIBUTE,
@@ -52,6 +53,11 @@ import {
   SUGGESTION_NAME_CLASS,
   SUGGESTION_STATUS_CLASS,
 } from "./link-suggestions.ts";
+import {
+  NOTE_EMBED_NAME_CLASS,
+  NOTE_EMBED_OPEN_CLASS,
+  NOTE_EMBED_WHY_CLASS,
+} from "./note-embeds.ts";
 import {
   BOX_CLASSES,
   BULLET_MARK_CLASS,
@@ -73,6 +79,7 @@ import {
   LINK_MARK_CLASS,
   LINK_SEPARATOR_CLASS,
   MARK_CLASS,
+  NOTE_EMBED_ATTRIBUTE,
   SOURCE_ATTRIBUTE,
   STYLE_CLASSES,
   TASK_MARK_CLASS,
@@ -143,6 +150,17 @@ export type CellSnapshot = {
   readonly align?: string;
 };
 
+/** A note embedded (嵌入) on a line, as drawn there. */
+export type NoteEmbedSnapshot = {
+  /** Its title: the note's name, and the part of it. */
+  readonly title: string;
+  /** Whether what opens the note shows. */
+  readonly opens: boolean;
+  /** The text of its lines, or why there are none; undefined while neither is drawn yet. */
+  readonly lines?: readonly string[];
+  readonly why?: string;
+};
+
 /** One line as drawn. */
 export type LineSnapshot = {
   /** The raw text the line element holds. */
@@ -172,6 +190,8 @@ export type LineSnapshot = {
   readonly inlineMarks: readonly InlineMarkSnapshot[];
   /** The target of each embed whose image is drawn below the line, in order. */
   readonly embeds: readonly string[];
+  /** The note drawn under the line that embeds it. A check compares only whether there is one: its text comes from elsewhere. */
+  readonly note?: NoteEmbedSnapshot;
 };
 
 /** A file the link suggestions offer: its name as listed, and its folder when shown. */
@@ -283,6 +303,27 @@ const cellsOf = (line: HTMLElement): CellSnapshot[] =>
     ...(dataset["align"] === undefined ? {} : { align: dataset["align"] }),
   }));
 
+/** The note embedded on the line `element`, if one is drawn there. */
+const noteEmbedOf = (element: HTMLElement): NoteEmbedSnapshot | undefined => {
+  if (!element.hasAttribute(NOTE_EMBED_ATTRIBUTE)) return undefined;
+  const around = element.parentElement;
+  const lines = Array.from(
+    around?.querySelectorAll<HTMLElement>(`.${NOTE_EMBED_CONTENT_CLASS} .${LINE_CLASS}`) ?? [],
+    lineTextOf,
+  );
+  const why = around?.querySelector(`.${NOTE_EMBED_WHY_CLASS}`)?.textContent;
+  const open = around?.querySelector<HTMLElement>(`.${NOTE_EMBED_OPEN_CLASS}`);
+  return {
+    title: around?.querySelector(`.${NOTE_EMBED_NAME_CLASS}`)?.textContent ?? "",
+    opens: open != null && !open.hidden,
+    ...(lines.length === 0 ? {} : { lines }),
+    ...(why == null ? {} : { why }),
+  };
+};
+
+/** A snapshot's `note`, left out when the line has none. */
+const withNote = (note: NoteEmbedSnapshot | undefined) => (note === undefined ? {} : { note });
+
 const lineSnapshotOf = (element: HTMLElement): LineSnapshot => ({
   text: lineTextOf(element),
   kind: kindOf(element),
@@ -302,6 +343,7 @@ const lineSnapshotOf = (element: HTMLElement): LineSnapshot => ({
   links: expandingIn(element, LINK_CLASS),
   inlineMarks: expandingIn(element, INLINE_MARK_CLASS),
   embeds: embedsBelow(element),
+  ...withNote(noteEmbedOf(element)),
 });
 
 /** Every kind of line a `LineDescription` has, so one drawn can be told known. */
@@ -574,10 +616,15 @@ const expectedLine = (
       ? describeTableRow(note, table, index, caret?.line === index ? caret.column : undefined)
       : undefined;
   const description = describeNoteLine(note, index);
-  const spans = row?.spans ?? description.spans;
+  const text = note.lines[index]?.text ?? "";
+  // The line of a note embedded holds its source as it is written, all of it a mark.
+  const drawsNote = view.drawsNoteAt(index);
+  const spans: readonly Span[] = drawsNote
+    ? [{ from: 0, to: text.length, role: "mark", styles: [] }]
+    : (row?.spans ?? description.spans);
   const shownFor = view.showsSelectionSource() ? selection : undefined;
   return {
-    text: note.lines[index]?.text ?? "",
+    text,
     kind: row === undefined ? expectedKind(description) : { kind: "table-row", part: row.part },
     showsSource: showingSource.has(index),
     callouts: calloutsAround(note, index).map(({ depth }) => depth),

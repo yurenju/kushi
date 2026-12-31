@@ -32,17 +32,22 @@ export const createLinkOpener = (note: {
   readonly provisional: () => boolean;
   /** Where the note writing the links is now; a move changes it. */
   readonly writer: () => NotePath;
+  /** The note on screen, a link to which opens nothing: the one writing the links, unless they are in a note embedded in it. */
+  readonly shown?: () => NotePath;
   readonly open: (path: NotePath, beside: boolean) => void;
   readonly notices: Notices;
 }): LinkOpener => {
-  const { files, writer, notices } = note;
+  const { files, writer, notices, shown = writer } = note;
   const say = (text: string) => showClosableWarning(notices, NOTICE_KEY, text);
   const close = () => notices.dismiss(NOTICE_KEY);
 
   const open = (target: string, beside: boolean) => {
     close();
     // A heading in this same note: it is open already.
-    if (target === "") return;
+    if (target === "") {
+      if (writer() !== shown()) note.open(writer(), beside);
+      return;
+    }
     const listed = files.current();
     const path = listed === undefined ? undefined : resolveLink(listed, writer(), target);
     if (listed === undefined || (path === undefined && note.provisional())) {
@@ -50,7 +55,7 @@ export const createLinkOpener = (note: {
     } else if (path === undefined)
       say(t(pageMessages.linkNotFound, { note: withoutNoteExtension(target) }));
     else if (!canOpen(path)) say(t(pageMessages.linkNotANote, { file: nameOf(path) }));
-    else if (path !== writer()) note.open(path, beside);
+    else if (path !== shown()) note.open(path, beside);
   };
 
   return { open, close };

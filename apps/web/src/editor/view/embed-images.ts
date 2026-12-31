@@ -13,6 +13,7 @@ import {
 } from "@kushi/core/core/vault/index.ts";
 import { type AsyncResult, fromPromise, match } from "@kushi/core/lib/result/index.ts";
 import type { Embed, ImageSize } from "@kushi/core/editor/core/index.ts";
+import { NOTE_EMBED_CONTENT_CLASS, ownElements } from "./dom-position.ts";
 import type { LinkFiles } from "./link-suggestions.ts";
 import { embedOfFigure, FIGURE_CLASS } from "./render.ts";
 import { type Message } from "@kushi/core/lib/i18n/index.ts";
@@ -196,7 +197,10 @@ export const imageShownAt = (
   notePath: NotePath,
 ): NotePath | undefined => {
   const figure = element.closest(`.${FIGURE_CLASS}`);
-  return figure === null || figure.querySelector("img") === null
+  return figure === null ||
+    figure.querySelector("img") === null ||
+    // Of a note embedded in this one, whose place is another.
+    figure.closest(`.${NOTE_EMBED_CONTENT_CLASS}`) !== null
     ? undefined
     : fileOf(files, notePath, embedOfFigure(figure));
 };
@@ -410,7 +414,7 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
         states.delete(figure);
       }
     }
-    for (const figure of root.querySelectorAll<HTMLElement>(`.${FIGURE_CLASS}`)) {
+    for (const figure of ownElements(root, `.${FIGURE_CLASS}`)) {
       if (!states.has(figure)) fill(figure, freed);
     }
     for (const [key, figures] of freed) {

@@ -5,7 +5,14 @@
  */
 import type { Position } from "@kushi/core/editor/core/index.ts";
 import type { TypingArea } from "./caret.ts";
-import { domFromPosition, isFoldedAway, lineElementsOf, lineTextOf } from "./dom-position.ts";
+import {
+  domFromPosition,
+  isFoldedAway,
+  LINE_CLASS,
+  lineElementsOf,
+  lineTextOf,
+  NOTE_EMBED_CLASS,
+} from "./dom-position.ts";
 
 /** A place in the text, and how far below the top of the typing area the row it is on starts, in pixels (above it when negative). */
 export type PlaceInNote = { readonly position: Position; readonly below: number };
@@ -26,6 +33,11 @@ export type Sight = {
   readonly kept: () => PlaceInNote | undefined;
   /** Shows `place`, that one after a change, and keeps it. */
   readonly keep: (place: PlaceInNote) => void;
+  /**
+   * Does `change`, to what is drawn of notes embedded (嵌入) here, with what
+   * is at the top staying there: also where that is a line of such a note.
+   */
+  readonly holding: (change: () => void) => void;
   /** What was kept may be gone: something was changed here. */
   readonly forget: () => void;
 };
@@ -114,6 +126,27 @@ export const createSight = (root: HTMLElement, typingArea: TypingArea | undefine
     keep: (place) => {
       sight.show(place);
       last = { place, at: scroller()?.scrollTop ?? 0, width: root.clientWidth };
+    },
+    holding: (change) => {
+      const top = typingArea?.now()?.top;
+      const lines = lineElementsOf(root);
+      const line =
+        top === undefined ? 0 : firstOf(lines.length, (index) => lineBottom(lines, index) > top);
+      // A page at its start stays there.
+      if (top === undefined || (line === 0 && (lineTop(0) ?? 0) >= top)) {
+        change();
+        return;
+      }
+      const above = lines[line - 1]?.closest(`.${NOTE_EMBED_CLASS}`);
+      const embedded = above?.querySelectorAll<HTMLElement>(`.${LINE_CLASS}`) ?? [];
+      const seen = [...embedded, ...lines.slice(line, line + 1)]
+        .map((element) => ({ element, box: element.getBoundingClientRect() }))
+        .filter(({ box }) => box.height > 0 && box.bottom > top);
+      change();
+      const held = seen.find(({ element }) => element.isConnected && root.contains(element));
+      if (held === undefined) return;
+      const by = held.element.getBoundingClientRect().top - held.box.top;
+      if (Math.abs(by) >= 1) scroller()?.scrollBy({ top: by, behavior: "instant" });
     },
     forget: () => {
       last = undefined;

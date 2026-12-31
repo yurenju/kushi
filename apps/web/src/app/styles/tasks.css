@@ -533,6 +533,15 @@
     padding-inline-end: var(--space-5);
   }
 
+  /* As far as the row has room beside its text. */
+  & .kushi-note-embed {
+    --embed-reach-end: var(--space-2);
+
+    :where(:root[data-touch]) & {
+      --embed-reach-end: var(--space-4);
+    }
+  }
+
   & > .kushi-editor {
     /* A heading's level and chevron (editor.css) stay in the frame of the row. */
     --level-gap: var(--space-1);

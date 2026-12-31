@@ -20,6 +20,7 @@ import {
   type InlineStyle,
   type LineChange,
   noteContextOf,
+  type NoteEmbed,
   type NoteFolds,
   orderedRange,
   type Position,
@@ -43,10 +44,13 @@ import {
   CELL_ESCAPE_CLASS,
   CELL_MARK_CLASS,
   domFromPosition,
+  embedAround,
   FIGURES_CLASS,
   HANGING_ATTRIBUTE,
   LINE_CLASS,
   lineElementsOf,
+  NOTE_EMBED_CLASS,
+  ownElements,
   TABLE_CLASS,
   TABLE_SCROLL_CLASS,
   TABLE_SOURCE_ATTRIBUTE,
@@ -269,6 +273,25 @@ const renderFigures = (embeds: readonly Embed[]): HTMLElement => {
   return area;
 };
 
+/**
+ * The note embedded on line `index` of `note`, if it is to be drawn there
+ * (note-embeds.ts) rather than as the link it is anywhere else.
+ */
+export type NoteEmbedAt = (note: NoteText, index: number) => NoteEmbed | undefined;
+
+/** Where every embed of a note is drawn as a link. */
+const noNoteEmbeds: NoteEmbedAt = () => undefined;
+
+/** Set on the line element of a line that embeds a note drawn there: the note's title is drawn over its source. */
+export const NOTE_EMBED_ATTRIBUTE = "data-note-embed";
+
+/** What each such line element was drawn for. */
+const noteEmbedsOfLines = new WeakMap<Element, NoteEmbed>();
+
+/** The note embedded on the line element `line`, if it is drawn there. */
+export const noteEmbedOfLine = (line: Element): NoteEmbed | undefined =>
+  noteEmbedsOfLines.get(line);
+
 /** Set on a link or an inline mark while the selection touches its range: its source shows. */
 export const EXPANDED_ATTRIBUTE = "data-expanded";
 
@@ -456,7 +479,11 @@ const renderBoxes = (
  * `placeLines` puts right after it. An empty line, or one ending in hanging text, ends in a
  * `<br>` so it has a row's height and the caret can sit on it.
  */
-const renderLine = (note: NoteText, index: number): HTMLElement => {
+const renderLine = (
+  note: NoteText,
+  index: number,
+  noteEmbed: NoteEmbed | undefined,
+): HTMLElement => {
   const text = lineText(note, index);
   const description = describeNoteLine(note, index);
   const element = document.createElement("div");
@@ -486,7 +513,13 @@ const renderLine = (note: NoteText, index: number): HTMLElement => {
     if (tone !== undefined) element.setAttribute(CALLOUT_TONE_ATTRIBUTE, tone);
     if (description.untitled) element.dataset["untitled"] = calloutTypeName(description.callout);
   }
-  if (text !== "") element.append(...renderSpans(text, description.spans));
+  if (noteEmbed !== undefined) {
+    noteEmbedsOfLines.set(element, noteEmbed);
+    element.setAttribute(NOTE_EMBED_ATTRIBUTE, "");
+    // It opens as a link does (link.ts).
+    element.dataset["target"] = noteEmbed.target;
+    element.append(wrap(text, [MARK_CLASS]));
+  } else if (text !== "") element.append(...renderSpans(text, description.spans));
   const around = calloutsAround(note, index);
   const [callout] = around;
   const innermost = around.at(-1);
@@ -589,6 +622,8 @@ type LinePlace = {
   readonly innermostDepth: number | undefined;
   /** For a table's row, what it is drawn by besides its text; undefined where it is drawn as other lines are. */
   readonly row: string | undefined;
+  /** Whether the note it embeds is drawn there. */
+  readonly drawsNote: boolean;
 };
 
 /** The table line `index` is in, if it is drawn as one. */
@@ -607,7 +642,13 @@ const rowPlaceOf = (note: NoteText, index: number, tables: TableView): string | 
   return [part, caretOn(tables, index), ...table.alignments].join(" ");
 };
 
-const placeOf = (note: NoteText, index: number, tables: TableView): LinePlace => ({
+const placeOf = (
+  note: NoteText,
+  index: number,
+  tables: TableView,
+  noteEmbedAt: NoteEmbedAt,
+): LinePlace => ({
+  drawsNote: noteEmbedAt(note, index) !== undefined,
   row: rowPlaceOf(note, index, tables),
   block: noteContextOf(note).blocks[index],
   opensCallout: calloutOpeningAt(note, index) !== undefined,
@@ -618,6 +659,7 @@ const placeOf = (note: NoteText, index: number, tables: TableView): LinePlace =>
 const samePlace = (a: LinePlace | undefined, b: LinePlace): boolean =>
   a !== undefined &&
   a.row === b.row &&
+  a.drawsNote === b.drawsNote &&
   sameBlockLine(a.block, b.block) &&
   a.opensCallout === b.opensCallout &&
   a.calloutDepth === b.calloutDepth &&
@@ -627,13 +669,18 @@ const samePlace = (a: LinePlace | undefined, b: LinePlace): boolean =>
 const drawnPlaces = new WeakMap<Element, LinePlace>();
 
 /** Draws line `index` of `note`, remembering the place it was drawn for. */
-const drawLine = (note: NoteText, index: number, tables: TableView): HTMLElement => {
+const drawLine = (
+  note: NoteText,
+  index: number,
+  tables: TableView,
+  noteEmbedAt: NoteEmbedAt,
+): HTMLElement => {
   const table = shownTableAt(note, index, tables);
   const element =
     table === undefined
-      ? renderLine(note, index)
+      ? renderLine(note, index, noteEmbedAt(note, index))
       : renderRow(note, table, index, caretOn(tables, index));
-  drawnPlaces.set(element, placeOf(note, index, tables));
+  drawnPlaces.set(element, placeOf(note, index, tables, noteEmbedAt));
   return element;
 };
 
@@ -646,13 +693,14 @@ export const renderNote = (
   note: NoteText,
   range = wholeNote(note),
   tables = allTables(note),
+  noteEmbedAt = noNoteEmbeds,
 ): void => {
   root.dataset[INDENT_UNIT_KEY] = String(noteContextOf(note).indentUnit);
   root.replaceChildren();
   // By the note's numbering, with none for the lines not drawn.
   const lines: HTMLElement[] = [];
   for (let index = range.from; index <= range.to; index++)
-    lines[index] = drawLine(note, index, tables);
+    lines[index] = drawLine(note, index, tables, noteEmbedAt);
   placeLines(root, lines, note, tables, range);
 };
 
@@ -663,54 +711,72 @@ export const renderNote = (
  * every line's level may have changed, so the whole note is redrawn: the
  * price of letting notes indented by two and by four spaces both nest one
  * level per step (see `NoteContext`). With a change of no lines it redraws
- * those that `tables` alone has drawn otherwise than they were. Returns the lines it drew, by the
- * note's numbering.
+ * those that `tables` or `noteEmbedAt` alone has drawn otherwise than they were. Of a note only
+ * read, `parts` are the lines drawn before and those to draw now; the change is of the whole note
+ * all the same. Returns the lines it drew, by the note's numbering.
  */
 export const renderChange = (
   root: HTMLElement,
   note: NoteText,
   change: LineChange,
   tables: TableView = allTables(note),
+  noteEmbedAt = noNoteEmbeds,
+  parts?: { readonly before: LineRange; readonly now: LineRange },
 ): readonly number[] => {
   const { from, removed, inserted } = change;
+  const range = parts?.now ?? wholeNote(note);
   if (root.dataset[INDENT_UNIT_KEY] !== String(noteContextOf(note).indentUnit)) {
-    renderNote(root, note, wholeNote(note), tables);
-    return note.lines.map((_, index) => index);
+    renderNote(root, note, range, tables, noteEmbedAt);
+    return Array.from({ length: range.to - range.from + 1 }, (_, at) => range.from + at);
   }
-  const old = lineElementsOf(root);
+  const elements = lineElementsOf(root);
   const shift = inserted - removed;
-  if (old.length + shift !== note.lines.length) {
-    panic(`the editor draws ${old.length} lines; an edit replaced ${from}+${removed}`);
+  if (parts === undefined && elements.length + shift !== note.lines.length) {
+    panic(`the editor draws ${elements.length} lines; an edit replaced ${from}+${removed}`);
   }
+  // By the numbering of the note before, with none for the lines not drawn of it.
+  const old: HTMLElement[] = [];
+  for (const [at, element] of elements.entries()) old[(parts?.before.from ?? 0) + at] = element;
   const drawn: number[] = [];
   const replacedBy = new Map<Element, HTMLElement>();
-  const lines = note.lines.map((_, index) => {
+  const lines: HTMLElement[] = [];
+  for (let index = range.from; index <= range.to; index++) {
     const kept =
       index < from ? old[index] : index >= from + inserted ? old[index - shift] : undefined;
-    if (kept !== undefined && samePlace(drawnPlaces.get(kept), placeOf(note, index, tables))) {
-      return kept;
+    if (
+      kept !== undefined &&
+      samePlace(drawnPlaces.get(kept), placeOf(note, index, tables, noteEmbedAt))
+    ) {
+      lines[index] = kept;
+      continue;
     }
     drawn.push(index);
-    const line = drawLine(note, index, tables);
+    const line = drawLine(note, index, tables, noteEmbedAt);
     const replaced = kept ?? old[Math.min(index, from + removed - 1)];
     if (replaced !== undefined) replacedBy.set(line, replaced);
-    return line;
-  });
-  if (drawn.length > 0 || shift !== 0 || !sameSources(root, tables)) {
-    placeLines(root, lines, note, tables, wholeNote(note), replacedBy);
+    lines[index] = line;
+  }
+  const isPlaced =
+    drawn.length === 0 &&
+    shift === 0 &&
+    elements.length === range.to - range.from + 1 &&
+    sameSources(root, tables);
+  if (!isPlaced) {
+    placeLines(root, lines, note, tables, range, replacedBy);
   }
   return drawn;
 };
 
 /** Whether as many tables are drawn as source as `tables` has. */
 const sameSources = (root: HTMLElement, { sources }: TableView): boolean =>
-  root.querySelectorAll(`.${TABLE_CLASS}[${TABLE_SOURCE_ATTRIBUTE}]`).length === sources.length;
+  ownElements(root, `.${TABLE_CLASS}[${TABLE_SOURCE_ATTRIBUTE}]`).length === sources.length;
 
 /**
  * Makes `root` draw `lines`, the line elements of `note`, in order: each
  * code block's lines, from its opening to its closing line, inside one block
  * element, each callout's inside one callout element, each table's inside
- * one table element, and every other line directly in `root`. Elements already in place are not moved, so the
+ * one table element, the line of a note drawn where it is embedded inside
+ * the element for that, and every other line directly in `root`. Elements already in place are not moved, so the
  * browser lays out again only what changed. `replacedBy` has the line element
  * each new one was drawn in place of, whose table it stays in: with its
  * scrolling, and its button's focus.
@@ -771,6 +837,17 @@ const placeLines = (
     return table;
   };
 
+  /** The element that draws the note embedded on `line`, first of all that line; the rest is note-embeds.ts's. */
+  const placedNoteEmbed = (line: HTMLElement): HTMLElement => {
+    const embed = existingAround([line], NOTE_EMBED_CLASS) ?? createNoteEmbed();
+    reused.add(embed);
+    const before = embed.firstElementChild;
+    if (before === line) return embed;
+    if (before?.classList.contains(LINE_CLASS) === true) before.replaceWith(line);
+    else embed.prepend(line);
+    return embed;
+  };
+
   /** The toggle of `callout`, drawn in `element`, named after its title. */
   const placedToggle = (element: HTMLElement, { from }: Callout): HTMLElement => {
     const toggle =
@@ -828,7 +905,7 @@ const placeLines = (
       }
       const block = blocks[index];
       if (block?.block !== "code-block" || block.part !== "open") {
-        items.push(line);
+        items.push(noteEmbedsOfLines.has(line) ? placedNoteEmbed(line) : line);
         const figures = figuresOf.get(line);
         if (figures !== undefined) items.push(figures);
         continue;
@@ -980,7 +1057,7 @@ const createCalloutToggle = (): HTMLElement => {
 
 /** The elements that draw the callouts of the note, in the order of `calloutsOf`. */
 const calloutElementsOf = (root: HTMLElement): HTMLElement[] =>
-  Array.from(root.querySelectorAll<HTMLElement>(`.${CALLOUT_CLASS}`));
+  ownElements(root, `.${CALLOUT_CLASS}`);
 
 /** Draws each callout folded or not, as `folds` has it, for the note `root` draws, or `range` of it. */
 export const showFolds = (
@@ -1020,7 +1097,9 @@ export const calloutToggledAt = (
       ? target.closest(`.${CALLOUT_TOGGLE_CLASS}, .${LINE_CLASS}[data-kind="callout-title"]`)
       : null;
   const callout = pressed?.parentElement;
-  if (callout == null || !root.contains(callout)) return undefined;
+  if (callout == null || !root.contains(callout) || embedAround(root, callout) !== undefined) {
+    return undefined;
+  }
   if (callout.querySelector(`:scope > .${CALLOUT_TOGGLE_CLASS}`) === null) return undefined;
   const title = callout.querySelector<HTMLElement>(`:scope > .${LINE_CLASS}`);
   if (
@@ -1047,6 +1126,12 @@ export const taskMarkAt = (target: EventTarget | null): Element | null => {
     getComputedStyle(target, "::before").content !== "none"
     ? before
     : null;
+};
+
+const createNoteEmbed = (): HTMLElement => {
+  const embed = document.createElement("div");
+  embed.className = NOTE_EMBED_CLASS;
+  return embed;
 };
 
 /** An empty code block element: a scroller for its lines and the copy button. */
@@ -1118,7 +1203,7 @@ export const showLineMarks = (
 };
 
 /**
- * Scrolls the code block or the table the selection's focus is in sideways,
+ * Scrolls the code block, the table or the source of an embedded note the selection's focus is in sideways,
  * just enough to show it, and the whole of the cell it is in if there is room,
  * beside a first column that stays in place. The browser does this for the caret it moves itself, but not
  * for a selection the editor sets after an edit. A pixel of the block takes
@@ -1129,7 +1214,7 @@ export const revealFocusSideways = (root: HTMLElement, scale = 1): void => {
   const focus = selection?.focusNode;
   if (selection == null || focus == null || !root.contains(focus)) return;
   const scroller = (focus instanceof Element ? focus : focus.parentElement)?.closest(
-    `.${CODE_SCROLL_CLASS}, .${TABLE_SCROLL_CLASS}`,
+    `.${CODE_SCROLL_CLASS}, .${TABLE_SCROLL_CLASS}, .${LINE_CLASS}[${NOTE_EMBED_ATTRIBUTE}]`,
   );
   if (scroller == null || scroller.scrollWidth <= scroller.clientWidth) return;
   const point = document.createRange();

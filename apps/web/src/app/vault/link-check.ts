@@ -67,7 +67,7 @@ type ToRead = {
  * has not, cannot tell, or takes too long: a server that does not answer
  * must not keep the files from being deleted.
  */
-const notesToRead = async (
+export const notesToRead = async (
   { capabilities: { mayLinkTo } }: VaultAdapter,
   notes: readonly VaultFile[],
   targets: ReadonlySet<NotePath>,

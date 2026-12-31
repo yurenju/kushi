@@ -9,7 +9,9 @@ import { dayOfDailyNote } from "@kushi/core/core/daily-notes/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import { focusIsOnRow } from "./focus-stays.ts";
 import {
+  ChangedOutside,
   FileNotFound,
+  type FileVersion,
   filesIn,
   folderAt,
   type FolderNotEmpty,
@@ -18,6 +20,7 @@ import {
   nameOf,
   type NotePath,
   retryingChangedOutside,
+  sameVersion,
   type TrashFileError,
   type Vault,
   type VaultAccessFailed,
@@ -27,6 +30,7 @@ import {
 import {
   type AsyncResult,
   err,
+  fail,
   gen,
   match,
   ok,
@@ -60,6 +64,12 @@ export type Trash = {
    * `operation` in the Diagnostic Log (診斷紀錄). One that fails stays where it is.
    */
   readonly putFile: (path: NotePath, operation?: DiagnosticId) => AsyncResult<void, TrashFileError>;
+  /** The same, only if it is still at `expected`: else ChangedOutside, and it stays. */
+  readonly putFileAt: (
+    path: NotePath,
+    expected: FileVersion,
+    operation?: DiagnosticId,
+  ) => AsyncResult<void, TrashFileError>;
   /** What the dialog says will happen. */
   readonly explanation: string;
   /** What the notice says once it is done. */
@@ -69,6 +79,12 @@ export type Trash = {
 /** The trash of a vault in a folder on this computer: its `.trash/`, as Obsidian has it. */
 const folderTrash = (vault: Vault): Trash => ({
   putFile: (path) => moveToTrash(vault, path),
+  putFileAt: (path, expected) =>
+    gen(async function* () {
+      const version = yield* await vault.readVersion(path);
+      if (!sameVersion(version, expected)) return yield* fail(new ChangedOutside(path));
+      return yield* await moveToTrash(vault, path);
+    }),
   explanation: t(deletingMessages.toVaultTrash),
   done: (name) => t(deletingMessages.inVaultTrash, { name }),
 });
@@ -92,6 +108,10 @@ const serverTrash = (vault: Vault, trashFile: ExtendedCapabilities["trashFile"])
         return yield* await put(path, version);
       }),
     );
+  },
+  putFileAt: (path, expected, operation) => {
+    const { capabilities } = adapterIn({ vault, capabilities: { trashFile } }, operation);
+    return (capabilities.trashFile ?? trashFile)(path, expected);
   },
   explanation: t(deletingMessages.toTrash),
   done: (name) => t(deletingMessages.inTrash, { name }),

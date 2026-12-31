@@ -52,4 +52,31 @@ export const noteImagesMessages = defineMessages("note-images", {
     about: "The reason, a sentence before “The image couldn’t be saved …”",
     en: "This vault excludes images in this location.",
   },
+  asIs: {
+    about:
+      "Beside the pointer while images are dragged from the computer over a note: let go now, they are stored as they are",
+    en: "Keep original",
+  },
+  asWebp: {
+    about:
+      "The same while Shift is held: let go now, they are converted to WebP and only that is stored",
+    en: "Convert to WebP",
+  },
+  holdShift: {
+    about: "Under “Keep original”, how to have the other. <key> is drawn as a key of the keyboard",
+    en: "Hold <key>Shift</key> to convert to WebP",
+  },
+  letGoOfShift: {
+    about:
+      "Under “Convert to WebP”, how to have the other. <key> is drawn as a key of the keyboard",
+    en: "Release <key>Shift</key> to keep the original",
+  },
+  notConverted: {
+    about:
+      "Notice over the names of images that were to be converted to WebP as they were put in a note, and could not be: the originals were stored instead",
+    en: {
+      one: "The image couldn’t be converted to WebP, so the original was saved:",
+      other: "{count} images couldn’t be converted to WebP, so the originals were saved:",
+    },
+  },
 });

@@ -10,6 +10,7 @@ import { RunningVersion } from "../update/running-version.tsx";
 import { accountPageAddress, useRemoteStatus } from "../vault/remote-status.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { DailyNotesSection } from "./daily-notes-section.tsx";
+import { ImagesSection } from "./images-section.tsx";
 import { PointingChoices } from "./pointing-choices.tsx";
 import { PublishingSection } from "./publishing-section.tsx";
 import { Row, Section } from "./setting-rows.tsx";
@@ -42,6 +43,7 @@ export const SettingsPage = () => {
       <DailyNotesSection />
       <TaskFoldersSection />
       <PublishingSection />
+      <ImagesSection />
       <Section
         name={t(settingsMessages.thisDevice)}
         description={t(settingsMessages.thisDeviceAbout)}

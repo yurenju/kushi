@@ -86,13 +86,16 @@ export const usePasteImages = (options: {
     const files = pasted.filter((_, index) => refused[index] === undefined);
     let why = refused.find((one) => one !== undefined);
     const stored = new Map<File, NotePath>();
-    await images.add(files, session.path, ({ file }, done) =>
-      match(done, {
-        Ok: ({ value }) => void stored.set(file, value),
-        Err: ({ error }) => {
-          why ??= error;
-        },
-      }),
+    await images.add(
+      files.map((file) => ({ file })),
+      session.path,
+      ({ file }, done) =>
+        match(done, {
+          Ok: ({ value }) => void stored.set(file, value),
+          Err: ({ error }) => {
+            why ??= error;
+          },
+        }),
     ).done;
     if (why !== undefined) showClosableWarning(notices, "canvas-paste-failed", failureText(why));
     if (stored.size === 0) return;

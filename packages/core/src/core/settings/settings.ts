@@ -1,5 +1,6 @@
 import { LAST_MOMENT } from "../../lib/moment/index.ts";
 import type { DailyNotesSubfolders } from "../daily-notes/index.ts";
+import type { MaxEdge } from "../images/index.ts";
 import { noPublishing, type PublishingSettings } from "../publishing/index.ts";
 import { type Moved, type NotePath, pathAfter } from "../vault/index.ts";
 
@@ -38,6 +39,11 @@ export type SettingsFile = {
   };
   /** Where and how its notes are published (發布). */
   readonly publishing: PublishingSettings;
+  readonly images: {
+    /** The most pixels on the longer side of an image converted to WebP (轉成 WebP); undefined while none was chosen. */
+    readonly maxEdge: MaxEdge | undefined;
+    readonly unknown: UnknownFields;
+  };
   readonly unknown: UnknownFields;
 };
 
@@ -47,6 +53,7 @@ export const emptySettingsFile: SettingsFile = {
   dailyNotes: { folder: undefined, subfolders: undefined, template: undefined, unknown: {} },
   taskFolders: { folder: undefined, template: undefined, unknown: {} },
   publishing: noPublishing,
+  images: { maxEdge: undefined, unknown: {} },
   unknown: {},
 };
 
@@ -61,6 +68,7 @@ const changed = (
     readonly dailyNotes?: Partial<SettingsFile["dailyNotes"]>;
     readonly taskFolders?: Partial<SettingsFile["taskFolders"]>;
     readonly publishing?: Partial<PublishingSettings>;
+    readonly images?: Partial<SettingsFile["images"]>;
   },
   at: Date,
 ): SettingsFile => ({
@@ -71,6 +79,7 @@ const changed = (
   dailyNotes: { ...file.dailyNotes, ...change.dailyNotes },
   taskFolders: { ...file.taskFolders, ...change.taskFolders },
   publishing: { ...file.publishing, ...change.publishing },
+  images: { ...file.images, ...change.images },
 });
 
 /** `file` with the daily notes in `folder` (undefined: in none), as changed at `at`. */
@@ -114,6 +123,10 @@ export const changePublishing = (
   publishing: Partial<PublishingSettings>,
   at: Date,
 ): SettingsFile => changed(file, { publishing }, at);
+
+/** `file` with images converted to WebP `maxEdge` pixels long at most, as changed at `at`. */
+export const changeMaxEdge = (file: SettingsFile, maxEdge: MaxEdge, at: Date): SettingsFile =>
+  changed(file, { images: { maxEdge } }, at);
 
 /**
  * `file` with its paths, the folders and the templates, following what was

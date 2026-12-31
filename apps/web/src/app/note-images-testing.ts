@@ -35,8 +35,15 @@ export const dragFiles = (
   type: "dragenter" | "dragover" | "dragleave" | "drop",
   { x, y }: { readonly x: number; readonly y: number },
   files: readonly File[],
+  shiftKey = false,
 ): DragEvent => {
-  const event = new DragEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
+  const event = new DragEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    clientX: x,
+    clientY: y,
+    shiftKey,
+  });
   Object.defineProperty(event, "dataTransfer", { value: transferOf(files, {}) });
   (document.elementFromPoint(x, y) ?? panic("no element there")).dispatchEvent(event);
   return event;
@@ -50,6 +57,16 @@ export const dropFiles = (
   dragFiles("dragenter", at, files);
   dragFiles("dragover", at, files);
   return dragFiles("drop", at, files);
+};
+
+/** The same with Shift held: they are to be converted to WebP (轉成 WebP). */
+export const dropWithShift = (
+  at: { readonly x: number; readonly y: number },
+  ...files: readonly File[]
+): DragEvent => {
+  dragFiles("dragenter", at, files, true);
+  dragFiles("dragover", at, files, true);
+  return dragFiles("drop", at, files, true);
 };
 
 /** The images drawn in `root`, those that came to be seen. */

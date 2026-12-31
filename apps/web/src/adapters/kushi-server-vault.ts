@@ -2119,6 +2119,17 @@ export const kushiServerAdapter = (
     online: () => online,
     pending: () => pending().length,
     waits: (path) => pending().some((change) => change.path === path),
+    settle: async (targets) => {
+      await upToDate();
+      await sendPending();
+      const refreshed = await refresh();
+      const named = await server.mayLinkTo(targets);
+      return {
+        reached: online && refreshed._tag === "Ok",
+        apart: new Set(pending().map(({ path }) => path)),
+        linking: named._tag === "Ok" ? named.value : undefined,
+      };
+    },
     hashesNow: () => {
       // Of the whole vault, so built once, and only when a file is asked for.
       let entries: ReturnType<typeof localEntries> | undefined;

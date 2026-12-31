@@ -2,6 +2,7 @@ import { createBrowserHistory, createRouter, type RouterHistory } from "@tanstac
 import { type Diagnostics, noDiagnostics } from "../adapters/diagnostics.ts";
 import type { VaultSource } from "../adapters/vault-source.ts";
 import { memoryThumbnailCache, type ThumbnailCache } from "../adapters/thumbnail-cache.ts";
+import { browserWebpConverter, type WebpConverter } from "../adapters/webp-converter.ts";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { routeTree } from "./routeTree.gen.ts";
 import { createStartup, type Startup } from "./startup.ts";
@@ -13,6 +14,7 @@ export type AppRouterContext = {
   readonly vaultSource: VaultSource;
   readonly clock: Clock;
   readonly thumbnailCache: ThumbnailCache;
+  readonly webpConverter: WebpConverter;
   readonly diagnostics: Diagnostics;
   readonly startup: Startup;
   readonly backCloses: BackCloses;
@@ -43,6 +45,8 @@ export const createAppRouter = (options: {
   readonly history?: RouterHistory;
   readonly clock?: Clock;
   readonly thumbnailCache?: ThumbnailCache;
+  /** The browser's own by default. */
+  readonly webpConverter?: WebpConverter;
   readonly diagnostics?: Diagnostics;
   readonly reload?: () => void;
 }) => {
@@ -55,6 +59,7 @@ export const createAppRouter = (options: {
       vaultSource: options.vaultSource,
       clock: options.clock ?? browserClock,
       thumbnailCache: options.thumbnailCache ?? memoryThumbnailCache(),
+      webpConverter: options.webpConverter ?? browserWebpConverter(),
       diagnostics,
       startup: createStartup(diagnostics.recorder),
       backCloses,

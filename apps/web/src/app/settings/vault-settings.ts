@@ -4,6 +4,7 @@ import {
   changeDailyNotesFolder,
   changeDailyNotesSubfolders,
   changeDailyNotesTemplate,
+  changeMaxEdge,
   changePublishing,
   changeTaskFoldersFolder,
   changeTaskFoldersTemplate,
@@ -17,6 +18,7 @@ import {
   UnreadableSettingsFile,
   writeSettingsFile,
 } from "@kushi/core/core/settings/index.ts";
+import { DEFAULT_MAX_EDGE, type MaxEdge } from "@kushi/core/core/images/index.ts";
 import { noPublishing, type PublishingSettings } from "@kushi/core/core/publishing/index.ts";
 import type { DailyNotesSubfolders } from "@kushi/core/core/daily-notes/index.ts";
 import type { FileVersion, Moved, NotePath, Vault } from "@kushi/core/core/vault/index.ts";
@@ -48,6 +50,8 @@ export type SettingsShown = {
   readonly taskTemplate: NotePath | undefined;
   /** Where and how notes are published (發布); `noPublishing` too while it is not known. */
   readonly publishing: PublishingSettings;
+  /** How large images converted to WebP (轉成 WebP) are at most; `DEFAULT_MAX_EDGE` too while it is not known. */
+  readonly maxEdge: MaxEdge;
   /** Undefined while they can be changed. */
   readonly off: SettingsOff | undefined;
 };
@@ -84,6 +88,8 @@ export type VaultSettings = {
   readonly setPublishing: (
     change: (now: PublishingSettings) => Partial<PublishingSettings>,
   ) => Promise<void>;
+  /** Has images converted to WebP be `maxEdge` pixels long at most, as `setDailyNotesFolder` does. */
+  readonly setMaxEdge: (maxEdge: MaxEdge) => Promise<void>;
   /**
    * Kushi moved or renamed these: the folders and the templates among them, or
    * inside one of them, follow, all in one change; with those moved before
@@ -185,6 +191,7 @@ export const createVaultSettings = (options: {
     taskFolder: undefined,
     taskTemplate: undefined,
     publishing: noPublishing,
+    maxEdge: DEFAULT_MAX_EDGE,
     off: { _tag: "NotRead" },
   };
   const listeners = new Set<() => void>();
@@ -193,7 +200,7 @@ export const createVaultSettings = (options: {
     // Not readable for now: what was read before is still the best there is to go by.
     if (read._tag === "Off" && read.off._tag === "ReadFailed" && last._tag === "Read") return;
     last = read;
-    const { dailyNotes, taskFolders, publishing } =
+    const { dailyNotes, taskFolders, publishing, images } =
       read._tag === "Read" ? read.file : emptySettingsFile;
     const next: SettingsShown = {
       dailyNotesFolder: dailyNotes.folder,
@@ -202,6 +209,7 @@ export const createVaultSettings = (options: {
       taskFolder: taskFolders.folder,
       taskTemplate: taskFolders.template,
       publishing,
+      maxEdge: images.maxEdge ?? DEFAULT_MAX_EDGE,
       off: read._tag === "Read" ? undefined : read.off,
     };
     // Read again and the same: nothing on screen is to be drawn again.
@@ -213,6 +221,7 @@ export const createVaultSettings = (options: {
       next.template === shown.template &&
       next.taskFolder === shown.taskFolder &&
       next.taskTemplate === shown.taskTemplate &&
+      next.maxEdge === shown.maxEdge &&
       JSON.stringify(next.publishing) === JSON.stringify(shown.publishing)
     ) {
       return;
@@ -315,6 +324,11 @@ export const createVaultSettings = (options: {
         isIn: ({ publishing }) =>
           JSON.stringify({ ...publishing, ...change(publishing) }) === JSON.stringify(publishing),
         change: (file, at) => changePublishing(file, change(file.publishing), at),
+      }),
+    setMaxEdge: (maxEdge) =>
+      set({
+        isIn: ({ images }) => (images.maxEdge ?? DEFAULT_MAX_EDGE) === maxEdge,
+        change: (file, at) => changeMaxEdge(file, maxEdge, at),
       }),
     moved: async (moves) => {
       let concerned = true;

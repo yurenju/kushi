@@ -52,6 +52,8 @@ export type LinkedMove = {
   readonly moves: Moves;
   /** Makes the move itself; a folder's may stop partway (PartlyMoved). */
   readonly move: () => AsyncResult<void, MoveFolderError>;
+  /** The notes and canvases that may hold a link the move changes, where that is known; else every one is read. */
+  readonly mayLink?: readonly NotePath[];
   /** Called as notes are read, then as their rewrites are written. */
   readonly onProgress: (progress: LinkProgress) => void;
   /** The notes and the canvas open on screen. */
@@ -191,7 +193,7 @@ export const moveRewritingLinks = async (
   linked: LinkedMove,
 ): AsyncResult<Rewritten, CreateFolderError | MoveError> => {
   const { vault, files, moves, open } = linked;
-  const paths = files.targets.map((target) => target.path).filter(canOpen);
+  const paths = linked.mayLink ?? files.targets.map((target) => target.path).filter(canOpen);
   const reading = (done: number) =>
     linked.onProgress({ stage: "reading", done, total: paths.length });
   reading(0);

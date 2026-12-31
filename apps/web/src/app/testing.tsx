@@ -7,6 +7,7 @@ import type { Diagnostics } from "../adapters/diagnostics.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import type { ThumbnailCache } from "../adapters/thumbnail-cache.ts";
 import type { VaultSource } from "../adapters/vault-source.ts";
+import type { WebpConverter } from "../adapters/webp-converter.ts";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
@@ -65,6 +66,7 @@ export const renderApp = async (
   options: {
     readonly clock?: Clock;
     readonly thumbnailCache?: ThumbnailCache;
+    readonly webpConverter?: WebpConverter;
     readonly diagnostics?: Diagnostics;
     readonly updater?: Updater;
     readonly reload?: () => void;

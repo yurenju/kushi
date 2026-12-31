@@ -1597,6 +1597,34 @@
   }
 }
 
+/* An image as it is and as a WebP, a row each, under one another. */
+.convert-dialog-sizes {
+  inline-size: 100%;
+  margin-block-start: var(--space-3);
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+
+  & :is(th, td) {
+    padding: var(--space-1) 0;
+    text-align: end;
+    white-space: nowrap;
+  }
+
+  & th {
+    font-weight: 400;
+    color: var(--ink-muted);
+    text-align: start;
+  }
+
+  & td {
+    color: var(--ink-quote);
+  }
+
+  & tr + tr td {
+    color: var(--ink);
+  }
+}
+
 /* Its buttons stay in reach however much uses what it would delete: only the list of that scrolls. */
 .delete-dialog:modal {
   display: flex;

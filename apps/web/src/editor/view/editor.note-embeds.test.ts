@@ -164,6 +164,46 @@ describe("what there is to say of one without text", () => {
   });
 });
 
+describe("a part of a note", () => {
+  const TRIP = "前言\n\n# 行李\n\n一個背包\n\n## 衣服\n\n三天份 ^c\n\n# 交通\n\n火車";
+
+  test("is drawn alone, its title saying which", async () => {
+    const notes = fakeNotes({ "旅行.md": TRIP });
+    const view = mount("![[旅行#行李]]\n![[旅行#行李#衣服]]\n![[旅行#^c]]", {
+      notes: notes.source,
+    });
+    await drawn(view, 2);
+    const parts = snapshotOf(view).lines.map(({ note }) => [note?.title, note?.lines?.length]);
+    expect(parts).toEqual([
+      ["旅行 › 行李", 7],
+      ["旅行 › 行李 › 衣服", 3],
+      ["旅行 › ^c", 1],
+    ]);
+    const part = embedOn(view, 0).querySelector(".kushi-note-embed-part") ?? panic("no part");
+    expect(getComputedStyle(part).color).toBe("rgb(146, 144, 141)");
+  });
+
+  test("follows the note, and says so once its heading is gone, or never was there", async () => {
+    const notes = fakeNotes({ "旅行.md": TRIP });
+    const view = mount("![[旅行#交通]]", { notes: notes.source });
+    await drawn(view, 0);
+    expect(noteOn(view, 0)?.lines).toEqual(["# 交通", "", "火車"]);
+    const kept = innerLine(view, 0, 2);
+    notes.write("旅行.md", TRIP.replace("前言", "前言\n多一行"));
+    notes.write("旅行.md", TRIP.replace("前言", "前言\n多一行").replace("火車", "火車\n公車"));
+    expect(noteOn(view, 0)?.lines).toEqual(["# 交通", "", "火車", "公車"]);
+    expect(innerLine(view, 0, 2)).toBe(kept);
+    notes.write("旅行.md", TRIP.replace("交通", "車票"));
+    expect(noteOn(view, 0)).toEqual({
+      title: "旅行 › 交通",
+      opens: true,
+      why: "「旅行」裡找不到「交通」",
+    });
+    notes.write("旅行.md", TRIP);
+    expect(noteOn(view, 0)?.lines).toEqual(["# 交通", "", "火車"]);
+  });
+});
+
 describe("the caret at an embedded note", () => {
   test("on its line, the source shows in place of the name, and nothing moves", async () => {
     const notes = fakeNotes({ "故事.md": STORY });

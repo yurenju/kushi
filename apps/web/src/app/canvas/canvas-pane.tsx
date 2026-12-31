@@ -28,6 +28,7 @@ import {
   cardById,
   type Card,
   type DetailLevel,
+  edgeTo,
   type EditingKey,
   FILE_CARD,
   type FileCard,
@@ -40,6 +41,7 @@ import {
   newTextCard,
   nodeById,
   placedAside,
+  placeOf,
   type Point,
   type Rect,
   rectAround,
@@ -100,6 +102,7 @@ import { CarriedCard } from "./carried-card.tsx";
 import { useDragIn } from "./drag-in.ts";
 import { createDrawnPart, type DrawnPart } from "./drawn-part.ts";
 import { EdgeHandles, EdgeOnItsWay, EdgeTarget } from "./edge-drawing.tsx";
+import { askedOf, ExtendMenu } from "./extend-menu.tsx";
 import { FindCard } from "./find-card.tsx";
 import { LabelBox } from "./label-box.tsx";
 import { newId } from "./new-id.ts";
@@ -356,6 +359,7 @@ export const CanvasPane = (props: {
       window.removeEventListener("blur", cancel);
       // The canvas is left.
       cancel();
+      store.send({ type: "extendNot" });
     };
   }, [store]);
 
@@ -553,15 +557,41 @@ export const CanvasPane = (props: {
     },
     [store, writing],
   );
-  const closeNote = useCallback(() => setNoteAt(undefined), []);
+  const callOff = useCallback(() => void store.send({ type: "extendNot" }), [store]);
+  const closeNote = useCallback(() => {
+    setNoteAt(undefined);
+    callOff();
+  }, [callOff]);
   if (noteAt !== undefined && !mayAdd) setNoteAt(undefined);
+  const { extending } = state;
+  const asked = askedOf(state);
+  /** Where the panel to choose it is open for: at the end of an edge let go, or where a note was asked for. */
+  const notePlace = extending?.settled === true ? placeOf(extending) : noteAt;
+  /** What the edge let go on empty canvas goes to was chosen. */
+  const extendTo = {
+    text: () => {
+      if (asked === undefined) return;
+      const card = { ...newTextCard(newId(), asked.to, state.canvas), rect: placeOf(asked) };
+      write({ type: "addText", card, edge: edgeTo(asked, card.id), time: performance.now() });
+    },
+    file: () => {
+      // The focus goes there within the press, as with 找卡片.
+      flushSync(() => store.send({ type: "extend", adds: "file", settled: true }));
+      noteBox.current?.focus();
+    },
+  };
   /** Puts the note, or another file, at `path` where it was to be, selected and with the focus on it. */
   const addNote = (path: NotePath) => {
-    if (noteAt === undefined) return;
-    const node: FileCard = { ...newFileCard(newId(), path, { x: 0, y: 0 }), rect: noteAt };
+    if (notePlace === undefined) return;
+    const node: FileCard = { ...newFileCard(newId(), path, { x: 0, y: 0 }), rect: notePlace };
     store.send({
       type: "edit",
-      edits: [{ type: "addNode", node }],
+      edits: [
+        { type: "addNode", node },
+        ...(extending === undefined
+          ? []
+          : [{ type: "addEdge", edge: edgeTo(extending, node.id) } as const]),
+      ],
       select: [node.id],
       repeated: { of: addingStep(node.id), time: 0 },
     });
@@ -792,7 +822,8 @@ export const CanvasPane = (props: {
           </CanvasReadsContext>
           <LabelBox state={state} writing={writing} />
           <EdgeOnItsWay state={state} />
-          {noteAt !== undefined && <CardPlace rect={noteAt} />}
+          {asked !== undefined && <CardPlace rect={placeOf(asked)} />}
+          {notePlace !== undefined && <CardPlace rect={notePlace} />}
         </div>
       </div>
       <CarriedCard state={state} pane={element} />
@@ -810,6 +841,18 @@ export const CanvasPane = (props: {
         onPressed={takeKeys}
       />
       {menu.menu}
+      {asked !== undefined && (
+        <ExtendMenu
+          key={asked.edge}
+          asked={asked}
+          view={view}
+          pane={pane}
+          onPoint={(adds) => void store.send({ type: "extend", adds, settled: false })}
+          choose={extendTo}
+          onClose={callOff}
+          giveFocusBack={focusPane}
+        />
+      )}
       {state.shown.nodes.length === 0 && <p className="canvas-empty">{t(canvasMessages.empty)}</p>}
       {finding && (
         <FindCard
@@ -820,11 +863,11 @@ export const CanvasPane = (props: {
           giveFocusBack={focusPane}
         />
       )}
-      {noteAt !== undefined && (
+      {notePlace !== undefined && (
         <AddNote
           canvas={state.canvas}
           self={session.path()}
-          place={noteAt}
+          place={notePlace}
           view={view}
           size={size}
           box={noteBox}

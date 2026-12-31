@@ -4,7 +4,7 @@
  * at a time, all of it one step to undo, or none where it comes to nothing.
  */
 import type { CanvasEdit, CanvasMove } from "./canvas-document.ts";
-import type { Canvas, TextCard } from "./canvas-file.ts";
+import type { Canvas, Edge, TextCard } from "./canvas-file.ts";
 import { stepEnded, takenBack } from "./editing.ts";
 import type { Rect } from "./geometry.ts";
 import { type Labelling, labelEdit, labelIn, labellingStep, labelOf } from "./labelling.ts";
@@ -34,13 +34,13 @@ import {
 const writingIn = (
   before: CanvasState,
   card: TextCard,
-  isNew: boolean,
+  { isNew, edge }: Pick<Writing, "isNew" | "edge">,
   time: number,
 ): CanvasState => {
   const state: CanvasState = {
     ...cancelled(finished(before)),
     selected: [card.id],
-    writing: { card, isNew, text: card.text },
+    writing: { card, isNew, edge, text: card.text },
     editing: before.editing && stepEnded(before.editing),
   };
   return state.detail === "content"
@@ -51,12 +51,18 @@ const writingIn = (
 export const writes = (state: CanvasState, id: string, time: number): CanvasState => {
   const card = cardById(state.canvas, id);
   if (card?.kind !== "text" || !canWrite(state)) return state;
-  return writingIn(state, card, false, time);
+  return writingIn(state, card, { isNew: false }, time);
 };
 
-export const addsText = (state: CanvasState, card: TextCard, time: number): CanvasState => {
+/** `card`, a new one, is written in, joined by `edge` if it has one. */
+export const addsText = (
+  state: CanvasState,
+  card: TextCard,
+  edge: Edge | undefined,
+  time: number,
+): CanvasState => {
   if (!canAdd(state) || nodeById(state.canvas, card.id) !== undefined) return state;
-  const writing = writingIn(state, card, true, time);
+  const writing = writingIn(state, card, { isNew: true, edge }, time);
   return writing.flight === undefined
     ? withView(writing, revealing(state.view, state.size, card.rect, REVEAL_MARGIN))
     : writing;
@@ -75,7 +81,7 @@ export const typed = (before: CanvasState, text: string): CanvasState => {
   const { writing } = before;
   if (writing === undefined || writing.text === text) return before;
   const state = { ...before, writing: { ...writing, text } };
-  const { card, isNew } = writing;
+  const { card, isNew, edge } = writing;
   const isThere = nodeById(state.canvas, card.id) !== undefined;
   if (isNew && isBlank(text)) {
     if (!isThere) return state;
@@ -84,11 +90,15 @@ export const typed = (before: CanvasState, text: string): CanvasState => {
       unwritten(state, writingStep(card)) ?? withEdits(state, [{ type: "removeNode", id: card.id }])
     );
   }
-  const edit: CanvasEdit = isThere
-    ? { type: "changeNode", id: card.id, to: { text } }
-    : { type: "addNode", node: { ...card, text } };
+  const joins = edge !== undefined && nodeById(state.canvas, edge.from.node) !== undefined;
+  const edits: readonly CanvasEdit[] = isThere
+    ? [{ type: "changeNode", id: card.id, to: { text } }]
+    : [
+        { type: "addNode", node: { ...card, text } },
+        ...(joins ? [{ type: "addEdge", edge } as const] : []),
+      ];
   // However long it takes, it is one step.
-  return withEdits(state, [edit], { of: writingStep(card), time: 0 });
+  return withEdits(state, edits, { of: writingStep(card), time: 0 });
 };
 
 /** The text of the edge or the group `id` is written from here on, selected, in sight and large enough to be read. */
@@ -130,8 +140,9 @@ export const labelled = (state: CanvasState, text: string): CanvasState => {
   return withEdits(next, [labelEdit(canvas, id, text)], { of: labellingStep(id), time: 0 });
 };
 
-/** Nothing more is written, in a card or as a label: what was is one step, or none where it came to nothing. */
-export const finished = (state: CanvasState): CanvasState => {
+/** Nothing more is written, in a card or as a label: what was is one step, or none where it came to nothing. Nor is it asked any more what a new edge goes to. */
+export const finished = (before: CanvasState): CanvasState => {
+  const state = before.extending === undefined ? before : { ...before, extending: undefined };
   const { writing, labelling } = state;
   if (!isWriting(state)) return state;
   const isAsBefore =

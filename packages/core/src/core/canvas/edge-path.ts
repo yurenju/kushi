@@ -1,6 +1,14 @@
 /** The line an edge (連線) is drawn as: from side to side, leaving and arriving straight. */
 import { type EdgeEnd, type Side, SIDES } from "./canvas-file.ts";
-import { boundsOf, centerOf, distance, type Point, type Rect } from "./geometry.ts";
+import {
+  boundsOf,
+  centerOf,
+  distance,
+  type Point,
+  type Rect,
+  rectAround,
+  type Size,
+} from "./geometry.ts";
 
 export type EdgePath = {
   readonly start: Point;
@@ -32,6 +40,16 @@ export const sideMiddle = (rect: Rect, side: Side): Point => {
     y: center.y + (OUTWARD[side].y * rect.height) / 2,
   };
 };
+
+/** A place as large as `size` with the middle of its side `side` at `at`, to whole pixels. */
+export const joinedAt = (at: Point, side: Side, size: Size): Rect =>
+  rectAround(
+    {
+      x: at.x - (OUTWARD[side].x * size.width) / 2,
+      y: at.y - (OUTWARD[side].y * size.height) / 2,
+    },
+    size,
+  );
 
 /** The side of `rect` facing `other`, along the axis they are further apart on. */
 export const facing = (rect: Rect, other: Rect): Side => {

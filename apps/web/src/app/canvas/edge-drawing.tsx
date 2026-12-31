@@ -4,6 +4,7 @@ import {
   type Dot,
   dotsShown,
   type EdgeHandle,
+  extendedLine,
   handlesShown,
   nodeById,
   rectToScreen,
@@ -34,14 +35,15 @@ export const EdgeHandles = ({ state }: { readonly state: CanvasState }) => (
   </div>
 );
 
-/** The edge being drawn, or taken elsewhere, on the canvas's layer. */
+/** The edge being drawn, or taken elsewhere, or let go where it is asked what it goes to, on the canvas's layer. */
 export const EdgeOnItsWay = ({ state }: { readonly state: CanvasState }) => {
-  const { preview } = state;
-  if (preview?.line === undefined) return null;
+  const { preview, extending } = state;
+  const path = preview?.line?.path ?? extendedLine(state);
+  if (path === undefined) return null;
   return (
     <svg className="canvas-edges canvas-edge-drawing" width="1" height="1" aria-hidden="true">
-      <g className="canvas-edge" data-drawing={preview.ids[0]}>
-        <EdgeLine path={preview.line.path} />
+      <g className="canvas-edge" data-drawing={preview?.ids[0] ?? extending?.edge}>
+        <EdgeLine path={path} />
       </g>
     </svg>
   );

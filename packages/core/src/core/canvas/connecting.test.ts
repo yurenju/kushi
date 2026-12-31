@@ -190,10 +190,10 @@ describe("drawing an edge from a dot", () => {
     expect(done.canvas.edges.at(-1)?.to).toEqual({ node: "c", side, arrow: true });
   });
 
-  test("over empty canvas the line goes to the pointer, and nothing comes of it", () => {
+  test("over empty canvas the line goes to the pointer, and nothing is on the canvas (extending.test.ts)", () => {
     const before = run(start, select("b"), hover(onA), hover(dot));
     const dragging = run(before, down(dot), move(empty));
-    expect(dragging.preview).toMatchObject({ target: undefined, accepted: false });
+    expect(dragging.preview).toMatchObject({ target: undefined, accepted: true });
     expect(dragging.preview?.line).toMatchObject({ side: undefined, path: { end: empty } });
     const off = run(dragging, up(empty));
     expect(off).toMatchObject({ selected: ["b"], gesture: { kind: "idle" } });

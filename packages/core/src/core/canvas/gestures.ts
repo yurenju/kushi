@@ -36,6 +36,8 @@ import {
   startEditing,
   stepped,
 } from "./editing.ts";
+import { joinedAt, sideMiddle } from "./edge-path.ts";
+import { extendingFrom } from "./extending.ts";
 import {
   boundsOf,
   centerOf,
@@ -50,6 +52,7 @@ import {
   cardAt,
   cardById,
   edgeById,
+  edgesAt,
   innermostGroupAt,
   isOnCanvas,
   nodeById,
@@ -197,6 +200,7 @@ export const handlesShown = (state: CanvasState): readonly EdgeHandle[] => {
 const takesHandles = (state: CanvasState): boolean =>
   canAdd(state) &&
   !isWriting(state) &&
+  state.extending === undefined &&
   state.flight === undefined &&
   (state.gesture.kind === "idle" || state.gesture.kind === "pressed");
 
@@ -371,7 +375,7 @@ const taken = (
   };
 };
 
-/** The new card `id` is to be as large as `size`: about the same middle when it was just added, in that same step. */
+/** The new card `id` is to be as large as `size`: about the same middle when it was just added, or joined where it is by the edge added with it, in that same step. */
 const sizedTo = (
   state: CanvasState,
   { card: id, size }: Extract<CanvasEvent, { type: "sized" }>,
@@ -384,7 +388,12 @@ const sizedTo = (
   const node = nodeById(state.canvas, id);
   // Something was done since: it is as it is.
   if (node === undefined || editing?.going?.of !== addingStep(id)) return state;
-  const rect = rectAround(centerOf(node.rect), size);
+  // In that step no other edge came to it.
+  const side = edgesAt(state.canvas, id).find(({ to }) => to.node === id)?.to.side;
+  const rect =
+    side === undefined
+      ? rectAround(centerOf(node.rect), size)
+      : joinedAt(sideMiddle(node.rect, side), side, size);
   return withEdits(state, [{ type: "changeNode", id, to: { rect } }], editing.going);
 };
 
@@ -525,6 +534,14 @@ const leftToClick = (state: CanvasState): CanvasState => ({
   asks: { letClick: true },
 });
 
+/** The edge drawn was let go on empty canvas, at `to`: what card it goes to is asked. */
+const extendedFrom = (state: CanvasState, drag: Drag, to: Point): CanvasState => {
+  const from = drag.kind === "connecting" ? nodeById(state.canvas, drag.from.node) : undefined;
+  return drag.kind !== "connecting" || from === undefined
+    ? cancelled(state)
+    : { ...cancelled(state), extending: extendingFrom(drag.id, drag.from, from.rect, to) };
+};
+
 /**
  * A drag is let go: a click where it is no farther from what was pressed
  * than a click may be, wherever it went between; else what it comes to, in
@@ -538,6 +555,7 @@ const letGo = (state: CanvasState, gesture: Dragging, time: number): CanvasState
   }
   const preview = previewIn(state, gesture);
   if (!preview.accepted) return cancelled(state);
+  if (preview.extends === true) return extendedFrom(state, press.drag, toCanvas(state.view, at));
   const done = { ...state, gesture: IDLE, click: undefined };
   const edits = editsOf(preview);
   if (edits.length === 0) return done;
@@ -784,6 +802,7 @@ const pressedKey = (
   const middle = { x: state.size.width / 2, y: state.size.height / 2 };
   switch (key) {
     case "escape":
+      if (state.extending !== undefined) return finished(state);
       return state.gesture.kind === "idle" ? { ...state, selected: [] } : cancelled(state);
     case "up":
       return arrow(state, { x: 0, y: -1 }, event);
@@ -945,7 +964,15 @@ const derived = (before: CanvasState, state: CanvasState): CanvasState => {
   if (!isDragging(gesture)) {
     const draft = draftOn(canvas, state.writing);
     const same = before.canvas === canvas && draftOn(canvas, before.writing) === draft;
-    const shown = draft === undefined ? canvas : { ...canvas, nodes: [...canvas.nodes, draft] };
+    const edge = state.writing?.edge;
+    const shown =
+      draft === undefined
+        ? canvas
+        : {
+            ...canvas,
+            nodes: [...canvas.nodes, draft],
+            edges: edge === undefined ? canvas.edges : [...canvas.edges, edge],
+          };
     const isDrawn = same && !isDragging(before.gesture);
     return { ...state, preview: undefined, shown: isDrawn ? before.shown : shown };
   }
@@ -961,9 +988,16 @@ const derived = (before: CanvasState, state: CanvasState): CanvasState => {
   return { ...state, preview, shown: canvasWith(canvas, preview) };
 };
 
+/** Nothing is asked of an edge any more that can no longer be: the card it comes from is gone, or nothing may be added. */
+const stillExtending = (state: CanvasState): CanvasState =>
+  state.extending === undefined ||
+  (canAdd(state) && nodeById(state.canvas, state.extending.from.node) !== undefined)
+    ? state
+    : { ...state, extending: undefined };
+
 /** The state `event` brings `state` to. */
 export const stepCanvas = (before: CanvasState, event: CanvasEvent): CanvasState => {
-  const next = handled(before, event);
+  const next = stillExtending(handled(before, event));
   const detail = detailAt(next.view.zoom, before.detail);
   const still = next.view === before.view && next.canvas === before.canvas;
   const resting = still && next.gesture.kind === "idle";
@@ -1070,7 +1104,16 @@ const handled = (before: CanvasState, event: CanvasEvent): CanvasState => {
     case "write":
       return writes(state, event.card, event.time);
     case "addText":
-      return addsText(state, event.card, event.time);
+      return addsText(state, event.card, event.edge, event.time);
+    case "extend": {
+      const { extending } = state;
+      const { adds, settled } = event;
+      return extending === undefined || (extending.adds === adds && extending.settled === settled)
+        ? state
+        : { ...state, extending: { ...extending, adds, settled } };
+    }
+    case "extendNot":
+      return state.extending === undefined ? state : { ...state, extending: undefined };
     case "typed":
       return typed(state, event.text);
     case "label":

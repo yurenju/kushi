@@ -15,11 +15,14 @@ import {
   type DragKind,
   dotsShown,
   edgeById,
+  type Extending,
+  extendedLine,
   findablesIn,
   type Gesture,
   handlesShown,
   isDragging,
   nodeById,
+  placeOf,
   type Point,
   type Rect,
   rectToScreen,
@@ -213,6 +216,10 @@ export type CanvasSnapshot = {
   readonly find: FindShown;
   /** Choosing a note to add (加入筆記…), and where on the canvas the frame says its card goes. */
   readonly addNote: FindShown & { readonly place?: Rect };
+  /** The edge let go on empty canvas, while it is asked what it goes to (the menu, then `addNote`): its line, and the frame of the card to come, on the canvas. */
+  readonly extending:
+    | { readonly adds: Extending["adds"]; readonly line?: string; readonly place?: Rect }
+    | undefined;
 };
 
 /** What `inPane` looks at. */
@@ -528,6 +535,7 @@ export const canvasSnapshot = (): CanvasSnapshot => {
   const view = viewDrawn(shown);
   const state = store.state();
   const place = placeDrawn(shown);
+  const line = lineDrawn(shown);
   const drawn = toScreen(view, { x: 0, y: 0 });
   const meant = toScreen(state.view, { x: 0, y: 0 });
   return {
@@ -575,6 +583,12 @@ export const canvasSnapshot = (): CanvasSnapshot => {
     find: findShown(shown, "find"),
     addNote: {
       ...findShown(shown, "add"),
+      // Of the menu, not of the panel.
+      ...(place === undefined || state.extending?.settled === false ? {} : { place }),
+    },
+    extending: state.extending && {
+      adds: state.extending.adds,
+      ...(line === undefined ? {} : { line: line.path }),
       ...(place === undefined ? {} : { place }),
     },
   };
@@ -764,17 +778,21 @@ export const checkCanvas = (): readonly CanvasMismatch[] => {
   }
   compare("the gesture", gesture.kind, element.dataset["gesture"]);
   const drawnLine = lineDrawn(shown);
+  const line = preview?.line?.path ?? extendedLine(state);
   compare(
     "the edge on its way, and what it would join",
-    preview?.line && {
-      path: curve(preview.line.path),
+    line && {
+      path: curve(line),
       joins:
-        preview.target === undefined
+        preview?.target === undefined
           ? undefined
-          : { node: preview.target, side: preview.line.side },
+          : { node: preview.target, side: preview.line?.side },
     },
     drawnLine,
   );
+  if (state.extending !== undefined) {
+    compare("the frame of the card it would go to", placeOf(state.extending), placeDrawn(shown));
+  }
   const dots: readonly DotShown[] = [
     ...dotsShown(state).map(({ node, side, at }) => ({ of: node, which: side, at })),
     ...handlesShown(state).map(({ edge, end, at }) => ({ of: edge, which: end, at })),

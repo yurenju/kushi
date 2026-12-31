@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import {
   type CanvasEvent,
   contains,
@@ -10,7 +10,7 @@ import {
 } from "@kushi/core/core/canvas/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { p95, SAMPLES, settle, traced, WARM_UP } from "../editor/view/performance-testing.ts";
-import { inChromium, mouse } from "../editor/view/testing.ts";
+import { inChromium, mouse, showMotion } from "../editor/view/testing.ts";
 import {
   AMONG_CARDS,
   bigCards,
@@ -30,6 +30,7 @@ import { showOnComputer, unmountApps } from "./testing.tsx";
 
 const LIMIT_MS = 50;
 
+beforeEach(() => showMotion({ slowly: false }));
 afterEach(unmountApps);
 
 type Turn = { readonly deltaX?: number; readonly deltaY?: number; readonly ctrlKey?: boolean };

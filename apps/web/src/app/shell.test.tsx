@@ -4,7 +4,7 @@ import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { createSampleVault, SAMPLE_NOTE_PATH } from "@kushi/core/core/vault/sample-vault.ts";
-import { mouse } from "../editor/view/testing.ts";
+import { mouse, showMotion } from "../editor/view/testing.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import {
   addressOf,
@@ -236,6 +236,7 @@ describe("immersion", () => {
   ])(
     "with the sidebar closed, typing fades the top bar out, and moving the mouse %s brings it back",
     async (_, to) => {
+      await showMotion({ slowly: false });
       await renderApp(`/n/${SAMPLE_NOTE_PATH}`, sampleReady());
       await userEvent.click(menuButton());
       await expect.poll(sidebarShown).toBe(false);

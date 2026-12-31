@@ -32,6 +32,9 @@ if (tracing && testBrowserName !== "chromium") {
 // (see docs/agents/testing.md).
 const browserProvider = playwright({
   ...redRunOptions(process.env["KUSHI_EXPECT_RED"]),
+  // Less motion asked for: a test then neither waits for an animation before
+  // it can click, nor finds things halfway. Those of an animation ask for it (`showMotion`).
+  contextOptions: { reducedMotion: "reduce" },
   launchOptions: browserLaunchOptions(testBrowserName, process.platform, process.arch),
 });
 

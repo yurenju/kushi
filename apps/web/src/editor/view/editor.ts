@@ -1,5 +1,5 @@
 import "./editor.css";
-import { fromPromise, match, unreachable } from "@kushi/core/lib/result/index.ts";
+import { fromPromise, match, panic, unreachable } from "@kushi/core/lib/result/index.ts";
 import {
   applyEditIntent,
   caret as caretAt,
@@ -72,6 +72,7 @@ import {
 } from "@kushi/core/editor/core/index.ts";
 import { createDropLine, positionNear, type WindowPoint } from "./drop-line.ts";
 import { createCaret, type Plane, type TypingArea } from "./caret.ts";
+import { createFoldMotion } from "./fold-motion.ts";
 import {
   type Composition,
   composed as composedSoFar,
@@ -441,7 +442,8 @@ export const mountEditor = (
     if (composition === undefined) drawFolds();
   };
   refreshAroundText();
-  const caret = createCaret(container, element, options);
+  const foldMotion = createFoldMotion(element);
+  const caret = createCaret(container, element, options, foldMotion.offsetOf);
   const scale = () => options.plane?.scale() ?? 1;
   const images =
     options.images === undefined
@@ -498,6 +500,7 @@ export const mountEditor = (
   };
 
   const moveSelection = (selection: Selection) => {
+    foldMotion.finish();
     if (composition === undefined) dropHeld();
     state = withSelection(selection);
     showSelection();
@@ -524,6 +527,7 @@ export const mountEditor = (
   /** Draws `next` as what is folded, if that is any change. */
   const setFolds = (next: NoteFolds) => {
     if (next === folds) return;
+    foldMotion.finish();
     folds = next;
     drawFolds();
   };
@@ -567,6 +571,7 @@ export const mountEditor = (
       await settled();
       if (destroyed) return;
     }
+    foldMotion.finish();
     const place = sight.place();
     foldAs(next(folds));
     if (place !== undefined) sight.show(place);
@@ -606,8 +611,12 @@ export const mountEditor = (
     const now = lineElementsOf(element).indexOf(line);
     if (now !== -1) act(now);
   };
-  /** `toggleFoldAt`, for a press on line `title`. */
-  const pressFold = (title: number) => pressLine(title, toggleFoldAt);
+  /** `toggleFoldAt`, for a press on line `title`: the one way of folding that is seen to move. */
+  const pressFold = (title: number) =>
+    pressLine(title, (line) => {
+      const drawn = lineElementsOf(element)[line] ?? panic(`line ${line} is not drawn`);
+      foldMotion.play(drawn, () => toggleFoldAt(line));
+    });
 
   /**
    * Draws the tables again whose look the selection changed: the one of a
@@ -801,6 +810,7 @@ export const mountEditor = (
   ) => {
     pressing = false;
     foldedOnto = undefined;
+    foldMotion.finish();
     dropHeld();
     sight.forget();
     sources = tableSourcesAfter(sources, state.note, change);
@@ -1485,6 +1495,7 @@ export const mountEditor = (
         // Not when the caret is where it was: the editor's own writing of the
         // selection, or the focus coming back to someone reading elsewhere.
         const moved = selectionPending();
+        if (moved) foldMotion.finish();
         const before = state.selection.focus;
         state = syncedState();
         if (moved && !pressing && !pressedLast) passFolded(before);
@@ -1515,6 +1526,7 @@ export const mountEditor = (
     },
     onCompositionStart: () => {
       shared.composing(true);
+      foldMotion.finish();
       pressing = false;
       pressedLast = false;
       followsCompositionEnd = true;
@@ -1576,10 +1588,12 @@ export const mountEditor = (
   element.addEventListener("focus", onFocus);
   element.addEventListener("blur", onBlur);
   const onPress = () => {
+    foldMotion.finish();
     selectHeld();
     pressedLast = true;
   };
   const onKey = () => {
+    foldMotion.finish();
     selectHeld();
     pressedLast = false;
     followsCompositionEnd = true;
@@ -1732,6 +1746,7 @@ export const mountEditor = (
     settled,
     destroy: () => {
       destroyed = true;
+      foldMotion.finish();
       dropHeld();
       shared.leave();
       handled();

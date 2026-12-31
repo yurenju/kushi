@@ -38,6 +38,7 @@ import { type DeleteTarget, type Trash, useDeleteEntry, useTrash } from "./delet
 import { DropLabel, type DropPlace, useDropTarget } from "./drop-import.tsx";
 import { FileName } from "./file-name.tsx";
 import type { ExpandedFolders } from "./expanded-folders.ts";
+import { moveFolder } from "./folder-motion.ts";
 import { MoveEntryDialog } from "./move-dialog.tsx";
 import { ConvertDialog } from "./convert-dialog.tsx";
 import { useToWebp } from "./to-webp.ts";
@@ -368,6 +369,9 @@ export const FileTree = (props: {
       (element) => element.dataset["entryPath"] === path,
     );
 
+  /** Opens the folder at `path`, or closes it when open, by a click or a key: what is in it is seen to come or go. */
+  const toggleByHand = (path: NotePath) => moveFolder(rowElement(path), () => toggle(path));
+
   /** Whether focus is somewhere other than the tree or nowhere (the page itself). */
   const focusMovedOn = () => {
     const focused = document.activeElement;
@@ -623,9 +627,9 @@ export const FileTree = (props: {
                 focusRow(
                   rows[index + 1]?.parent === entry.path ? rows[index + 1]?.entry.path : undefined,
                 )
-            : () => toggle(entry.path),
-      ArrowLeft: isOpenFolder ? () => toggle(entry.path) : () => focusRow(here.parent),
-      Enter: entry.kind === "folder" ? () => toggle(entry.path) : undefined,
+            : () => toggleByHand(entry.path),
+      ArrowLeft: isOpenFolder ? () => toggleByHand(entry.path) : () => focusRow(here.parent),
+      Enter: entry.kind === "folder" ? () => toggleByHand(entry.path) : undefined,
     };
     const shortcut = isShortcut("renameEntry", event.nativeEvent)
       ? () => startRenaming(entry.path)
@@ -676,7 +680,7 @@ export const FileTree = (props: {
           openBeside={openBeside}
           expanded={expanded}
           tabStop={tabStop}
-          toggle={toggle}
+          toggle={toggleByHand}
           groupId={(path) => `${idPrefix}-${rows.findIndex((row) => row.entry.path === path)}`}
           renaming={renaming}
           endRenaming={endRenaming}

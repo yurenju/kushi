@@ -67,6 +67,8 @@ export const createCaret = (
   container: HTMLElement,
   root: HTMLElement,
   { typingArea, plane }: { readonly typingArea?: TypingArea; readonly plane?: Plane } = {},
+  /** How far below where it ends up `node` is drawn now, as something folds (fold-motion.ts). */
+  offsetOf: (node: Node) => number = () => 0,
 ): Caret => {
   const element = document.createElement("div");
   element.className = CARET_CLASS;
@@ -83,7 +85,10 @@ export const createCaret = (
     }
     const origin = container.getBoundingClientRect();
     element.hidden = false;
-    element.style.translate = `${(rect.left - origin.left) / scale}px ${(rect.top - origin.top) / scale}px`;
+    // The text may still be on its way there.
+    const { focusNode } = document.getSelection() ?? {};
+    const offset = focusNode == null ? 0 : offsetOf(focusNode);
+    element.style.translate = `${(rect.left - origin.left) / scale}px ${(rect.top - origin.top) / scale - offset}px`;
     element.style.blockSize = `${rect.height / scale}px`;
   };
 

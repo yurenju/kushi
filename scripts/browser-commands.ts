@@ -74,4 +74,13 @@ const unlockClipboard: BrowserCommand<[token: number]> = (_context, token) => {
   clipboard.release(token);
 };
 
-export const browserCommands = { mouse, lockClipboard, unlockClipboard };
+/**
+ * Whether the browser says the person asked for less motion
+ * (`prefers-reduced-motion`): tests start with it asked for (vitest.config.ts),
+ * and those of an animation have it back through `showMotion` in
+ * apps/web/src/editor/view/testing.ts.
+ */
+const motion: BrowserCommand<[wanted: "reduce" | "no-preference"]> = ({ page }, wanted) =>
+  page.emulateMedia({ reducedMotion: wanted });
+
+export const browserCommands = { mouse, lockClipboard, unlockClipboard, motion };

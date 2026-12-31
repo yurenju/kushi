@@ -1,10 +1,10 @@
-import { panic } from "@kushi/core/lib/result/index.ts";
 import type { Position } from "@kushi/core/editor/core/index.ts";
 import { positionFromDom } from "./dom-position.ts";
 import { isCommandKeyOnly, isCommandShiftOnly } from "./keyboard.ts";
 import { EXPANDED_ATTRIBUTE, LINK_CLASS } from "./render.ts";
 import { editorMessages } from "./editor.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
+import { durationOf } from "../../lib/motion.ts";
 
 /**
  * Schemes a link may open. Anything else, such as `javascript:`, opens
@@ -82,14 +82,6 @@ export const LINK_PREVIEW_CLASS = "kushi-link-preview";
  * has nothing to say about it.
  */
 const HIDE_DELAY_MS = 150;
-
-/** A CSS time, such as `500ms` or `0.5s`, in milliseconds. */
-const milliseconds = (time: string): number | undefined => {
-  const match = /^(\d*\.?\d+)(m?s)$/.exec(time.trim());
-  if (match === null) return undefined;
-  const value = Number(match[1]);
-  return match[2] === "s" ? value * 1000 : value;
-};
 
 /**
  * Shows the LinkPreview: once the mouse has rested on a link for
@@ -170,9 +162,7 @@ export const attachLinkPreview = (
     if (shown?.link === link) return;
     clearTimeout(showTimer);
     const pointer = { x: event.clientX, y: event.clientY };
-    const delay =
-      milliseconds(getComputedStyle(root).getPropertyValue("--duration-hover-delay")) ??
-      panic("the --duration-hover-delay token is missing (see tokens.css)");
+    const delay = durationOf("--duration-hover-delay", root);
     showTimer = setTimeout(() => show(link, pointer), delay);
   };
   const onPointerOut = (event: PointerEvent) => {

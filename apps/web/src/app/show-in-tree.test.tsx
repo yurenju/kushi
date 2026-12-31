@@ -176,6 +176,41 @@ describe("the command", () => {
     await openVaultOf(FILES, "/n/散步.md");
     await ready();
     expect(await kept()).toEqual([false]);
+    await openCommandPalette();
+    await expect.poll(paletteRows).toContain("設定");
+    expect(paletteRows()).not.toContain(COMMAND);
+  });
+
+  test("Enter held down on the row writes nothing in the note", async () => {
+    await openVaultOf(FILES, "/n/專案/筆記170.md");
+    await ready();
+    await clickAtEnd(0, 0);
+    await press();
+    await expect.element(treeRow("筆記170")).toHaveFocus();
+    await userEvent.keyboard("{Enter>5/}");
+    await expect.poll(() => document.activeElement).toBe(editorAt(0));
+    await forAWhile();
+    expect(linesIn(0)).toEqual(["原本的", ""]);
+  });
+
+  test("from another row's open menu, closes it and goes to the note's row", async () => {
+    showFileTreeIn("筆記庫");
+    await openVaultOf(FILES, "/n/專案/筆記170.md");
+    await ready();
+    await inSight("筆記170");
+    scroller().scrollTop = 0;
+    await userEvent.click(treeRow("筆記105"), { button: "right" });
+    await expect.element(page.getByRole("menuitem", { name: /^改名/ })).toBeVisible();
+    await press();
+    await expect.element(page.getByRole("menuitem", { name: /^改名/ })).not.toBeInTheDocument();
+    await forAWhile();
+    await expect.element(treeRow("筆記170")).toHaveFocus();
+    await inSight("筆記170");
+
+    // The next menu gives the focus back to its row.
+    await userEvent.click(treeRow("筆記170"), { button: "right" });
+    await userEvent.keyboard("{Escape}");
+    await expect.element(treeRow("筆記170")).toHaveFocus();
   });
 });
 
@@ -223,6 +258,29 @@ describe("the tree scrolls to the file opened", () => {
     await expect.element(treeRow("筆記170")).toBeInTheDocument();
     await forAWhile();
     expect(scroller().scrollTop).toBe(0);
+  });
+
+  test("nor as the note is renamed", async () => {
+    await openInTree("/n/專案/筆記170.md");
+    await inSight("筆記170");
+    scroller().scrollTop = 0;
+    await userEvent.click(page.getByRole("textbox", { name: "筆記名稱" }));
+    await userEvent.keyboard("{End}新{Enter}");
+    await expect.element(treeRow("筆記170新")).toHaveAttribute("aria-current", "page");
+    await expect
+      .element(treeRow("筆記170新"))
+      .toHaveAttribute("data-entry-path", "專案/筆記170新.md");
+    await forAWhile();
+    expect(scroller().scrollTop).toBe(0);
+  });
+
+  test("as another pane is gone to", async () => {
+    await openSideBySide(["專案/筆記110.md", "散步.md"], FILES);
+    await expect.poll(() => linesIn(1)).toEqual(["原本的", ""]);
+    await inSight("散步");
+    await userEvent.click(editorIn("筆記110"));
+    await inSight("筆記110");
+    expect(document.activeElement).toBe(editorIn("筆記110"));
   });
 
   test("as the sidebar opens again, for a note opened meanwhile", async () => {

@@ -5,7 +5,7 @@ import { commands, page, userEvent } from "vitest/browser";
 import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
-import { showMotion } from "../editor/view/testing.ts";
+import { finishMotion, holdMotion, showMotion } from "../editor/view/testing.ts";
 import { renderApp, showFileTreeIn, unmountApps } from "./testing.tsx";
 
 beforeEach(async () => {
@@ -33,16 +33,6 @@ const moving = () =>
     .getAnimations()
     .flatMap(({ effect }) => (effect instanceof KeyframeEffect ? [effect.target] : []))
     .filter((element) => element?.classList.contains("file-tree-level"));
-/** Has everything that moves be `share` of its time on the way. */
-const hold = (share: number) => {
-  for (const animation of document.getAnimations()) {
-    animation.pause();
-    animation.currentTime = share * 60_000;
-  }
-};
-const finish = () => {
-  for (const animation of document.getAnimations()) animation.finish();
-};
 const topOf = (name: string) => row(name)?.getBoundingClientRect().top ?? panic(`no ${name}`);
 const turned = () => {
   const chevron = folder().querySelector("svg") ?? panic("no chevron");
@@ -54,13 +44,13 @@ test("opened by a click, what is in it comes out from under it, the rows below m
   const closed = topOf("清單");
   folder().click();
   expect(folder().ariaExpanded).toBe("true");
-  hold(0);
+  holdMotion(0);
   expect(topOf("清單")).toBeCloseTo(closed);
   expect(turned()).toBe("0deg");
-  hold(0.2);
+  holdMotion(0.2);
   const halfway = topOf("清單");
   expect(halfway).toBeGreaterThan(closed);
-  finish();
+  finishMotion();
   expect(topOf("清單")).toBeGreaterThan(halfway);
   expect(turned()).toBe("90deg");
   await expect.poll(moving).toEqual([]);
@@ -69,10 +59,10 @@ test("opened by a click, what is in it comes out from under it, the rows below m
 test("closed, what was in it is gone but for what is seen of it, which cannot be pressed", async () => {
   await openTree();
   folder().click();
-  finish();
+  finishMotion();
   const open = topOf("清單");
   folder().click();
-  hold(0);
+  holdMotion(0);
   expect(topOf("清單")).toBeCloseTo(open);
   expect(folder().ariaExpanded).toBe("false");
   expect(row("第 1 天")).toBeUndefined();
@@ -82,20 +72,20 @@ test("closed, what was in it is gone but for what is seen of it, which cannot be
   expect(picture?.contains(document.elementFromPoint(left + 60, top + 10))).toBe(false);
   await userEvent.keyboard("{Tab}");
   expect(picture?.contains(document.activeElement)).toBe(false);
-  finish();
+  finishMotion();
   await expect.poll(() => picture?.isConnected).toBe(false);
 });
 
 test("pressed again on its way, it goes back from where it is", async () => {
   await openTree();
   folder().click();
-  hold(0.1);
+  holdMotion(0.1);
   const halfway = topOf("清單");
   folder().click();
-  hold(0);
+  holdMotion(0);
   expect(topOf("清單")).toBeCloseTo(halfway);
   folder().click();
-  hold(0);
+  holdMotion(0);
   expect(topOf("清單")).toBeCloseTo(halfway);
   expect(moving()).toHaveLength(1);
 });
@@ -114,7 +104,7 @@ test("with the keys it moves the same, and the next key goes on from there", asy
 test("of a long folder only what fits in the window is seen to go", async () => {
   await openTree("/", 400);
   folder().click();
-  finish();
+  finishMotion();
   folder().click();
   const [picture] = moving();
   expect(picture?.childElementCount).toBeLessThan(60);

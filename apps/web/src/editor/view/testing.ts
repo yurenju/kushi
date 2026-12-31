@@ -422,6 +422,25 @@ export const showMotion = async ({ slowly = true } = {}): Promise<void> => {
   });
 };
 
+/** What moves for a time, which leaves out a caret that blinks. */
+const moving = () =>
+  document
+    .getAnimations()
+    .filter(({ effect }) => Number.isFinite(effect?.getComputedTiming().endTime));
+
+/** Has all that moves stand still `share` of its time on its way, after `showMotion`. */
+export const holdMotion = (share: number): void => {
+  for (const animation of moving()) {
+    animation.pause();
+    animation.currentTime = share * 60_000;
+  }
+};
+
+/** Has all that moves be where it goes. */
+export const finishMotion = (): void => {
+  for (const animation of moving()) animation.finish();
+};
+
 /**
  * The real mouse, driven by Playwright, so the browser sends trusted events
  * in every browser. Points are in the test's own coordinates, the ones

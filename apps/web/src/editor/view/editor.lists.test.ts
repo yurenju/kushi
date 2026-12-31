@@ -7,6 +7,8 @@ import {
   lineAt,
   measureLayout,
   mountForTest as mount,
+  mouse,
+  type MouseModifier,
   ONE_CALL_AT_A_TIME_TIMEOUT_MS,
   placeCaret,
   unmountAll,
@@ -296,6 +298,35 @@ describe("lists", () => {
     expect(view.text()).toBe("- 項目");
     expect(view.state().selection).toEqual(caret(0, 4));
     expect(charBox(view, 0, 2).left).toBeCloseTo(marginOf(view) + INDENT, 0);
+  });
+});
+
+describe("pressing an item's bullet", () => {
+  const press = async (view: EditorView, line: number, modifiers: MouseModifier[] = []) => {
+    const bullet = bulletOf(view, line);
+    const x = bullet.right - bullet.width / 2;
+    const y = bullet.top + bullet.height / 2;
+    expect(document.elementFromPoint(x, y)).toBe(markOf(view, line));
+    await mouse.click(x, y, modifiers);
+    await view.settled();
+  };
+
+  test("puts the caret right after the raw marker, which shows instead", async () => {
+    const view = mount("正文\n- 項目文字");
+    await placeCaret(view, 1, 5);
+    await press(view, 1);
+    expect(view.state().selection).toEqual(caret(1, 1));
+    expect(showsSource(view, 1)).toEqual({ source: true, bullet: false });
+  });
+
+  test("with Shift, extends the selection to right after the raw marker", async () => {
+    const view = mount("正文\n- 項目文字");
+    await placeCaret(view, 1, 5);
+    await press(view, 1, ["Shift"]);
+    expect(view.state().selection).toEqual({
+      anchor: { line: 1, column: 5 },
+      focus: { line: 1, column: 1 },
+    });
   });
 });
 

@@ -1097,9 +1097,9 @@ const markLines = (root: HTMLElement, attribute: string, marked: ReadonlySet<Ele
  * Draws the line marks that depend on where the selection is. The headings
  * and tasks the selection reaches into (see `linesShowingSource`) show their
  * raw `#`s or `- [ ]`, so the selected marks are drawn selected; every other
- * task shows its box. The line the selection's focus is on is marked, so a
- * checkbox there offers to become a task. All of them hang outside the text,
- * so nothing moves. Line `except` shows no source: the caret is on it because
+ * task shows its box. All of them hang outside the text, so nothing moves.
+ * The line the selection's focus is on is marked, so a checkbox there offers
+ * to become a task. Line `except` shows no source: the caret is on it because
  * what is under it was folded.
  */
 export const showLineMarks = (

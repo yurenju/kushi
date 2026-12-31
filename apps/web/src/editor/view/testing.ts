@@ -282,8 +282,8 @@ const textBoxes = (lineElement: Element): Box[] => {
 /**
  * Measures where every line, and every piece of text in it, is drawn.
  * Measure, move the caret, measure again: if the two are equal, the layout
- * did not jump. Hidden text (for example a heading's `#` while the level
- * marker shows) still has a box, so revealing it counts only if it moves
+ * did not jump. Hidden text (for example a heading's `#` while the caret
+ * is elsewhere) still has a box, so revealing it counts only if it moves
  * something.
  *
  * ```ts

@@ -16,8 +16,8 @@ export type { Embed, ImageSize, InlineStyle, Link, TextRange } from "./inline.ts
  *
  * - `text`: content.
  * - `heading-mark`: a heading's opening `#`s with the indent before and the
- *   spaces after them. Hangs left of the text, hidden until
- *   the caret is at the line's start.
+ *   spaces after them. Hangs left of the text, hidden until the caret is at
+ *   the line's start.
  * - `inline-mark`: an inline delimiter (`**`, `*`, `==`, `~~`, `` ` ``) of a
  *   closed pair. Hidden, taking no room, until the selection touches the
  *   styled range it delimits (`Span.styled`), then drawn faint.

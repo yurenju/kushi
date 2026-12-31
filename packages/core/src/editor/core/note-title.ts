@@ -21,7 +21,8 @@ type WrittenTitle = {
 const writtenTitle = (note: NoteText): WrittenTitle | undefined => {
   const property = propertiesOf(note)?.find(({ name }) => name === "title");
   const value = property?.value?.list === false ? property.value.values[0] : undefined;
-  const title = value?.text.trim() ?? "";
+  // `null` is YAML for nothing, as `~` is.
+  const title = value === undefined || /^null$/i.test(value.yaml) ? "" : value.text.trim();
   if (property === undefined || value === undefined || title === "" || /[\r\n]/.test(title)) {
     return undefined;
   }

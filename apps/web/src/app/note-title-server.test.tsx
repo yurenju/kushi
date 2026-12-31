@@ -88,3 +88,21 @@ test("a title typed here is what the note is called, before the server has it an
   await expect.poll(() => textsOf(".note-list-name")).toContain("兩年的陽台");
   expect(textsOf(".note-list-name")).not.toContain("一年的陽台");
 });
+
+test("offline, a title is changed all the same, and its file is not renamed", async () => {
+  const { onServer, clock, router, goOffline, comeBack } = await open();
+  await router.navigate({ to: "/n/$", params: { _splat: OCTOBER } });
+  const title = page.getByRole("textbox", { name: "筆記標題" });
+  await expect.element(title).toHaveTextContent("一年的陽台");
+  goOffline();
+  await userEvent.click(page.getByRole("button", { name: "這篇筆記的選單" }));
+  await expect.element(page.getByRole("menuitem", { name: "修改標題" })).toBeEnabled();
+  await expect
+    .element(page.getByRole("menuitem", { name: "改檔名…" }))
+    .toHaveAttribute("aria-disabled", "true");
+  await userEvent.keyboard("{Escape}");
+  await title.fill("離線改的");
+  clock.advance(60_000);
+  comeBack();
+  await expect.poll(async () => (await onServer(OCTOBER))?.text).toBe(titled("離線改的"));
+});

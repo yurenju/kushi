@@ -386,6 +386,7 @@ export const useMoveEntry = (): ((
         const made = stopped === undefined ? new Map([[from, to]]) : moved;
         moves.add(made);
         matchedRecords.moved(made);
+        titles.moved(made);
         const places = stopped === undefined ? new Map([[from, to]]) : movedWhole(paths, moved);
         const folders = new Map([...places].filter(([place]) => !paths.has(place)));
         const isByServer = renameWithLinks !== undefined;
@@ -404,7 +405,6 @@ export const useMoveEntry = (): ((
         if (stopped !== undefined) showPartlyMoved(notices, from, stopped);
         else {
           onMoved?.();
-          titles.moved(made);
           // Told of the move by now, what shows it does not take it for gone.
           listing.moved(from, to);
         }

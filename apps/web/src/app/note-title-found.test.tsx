@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
+import { checkCanvas } from "./canvas/snapshot.ts";
 import { openCanvas, pane, vaultWith } from "./canvas-testing.ts";
 import { openAppOn } from "./tasks/testing.ts";
 import { comeBack, textsOf, unmountApps } from "./testing.tsx";
@@ -162,6 +163,28 @@ const openCards = (nodes: readonly object[]) =>
 test("a card of a note on a canvas is called by its title, one of a section with that after it", async () => {
   await openCards([cardOf("全部", 0), cardOf("一段", 340, { subpath: "#春天" })]);
   await expect.poll(cardNames).toEqual(["一年的陽台", "一年的陽台 › 春天"]);
+});
+
+test("找卡片 finds a card by its title and by its file name, and a line to it is named by the title", async () => {
+  await openCanvas(
+    vaultWith(
+      {
+        nodes: [cardOf("甲", 0), { ...cardOf("乙", 340), file: "寫作.md" }],
+        edges: [{ id: "線", fromNode: "甲", toNode: "乙" }],
+      },
+      FILES,
+    ),
+    { place: { x: -20, y: -20, zoom: 1 } },
+  );
+  await expect.poll(() => document.querySelector("[data-edge]")?.ariaLabel).toContain("一年的陽台");
+  await userEvent.click(page.getByRole("button", { name: "找卡片" }));
+  const listed = () =>
+    found(".canvas-find [role=option]", ".canvas-find-name", ".canvas-find-where");
+  await userEvent.keyboard("陽台");
+  await expect.poll(listed).toEqual([["一年的<陽台>", "content"]]);
+  expect(checkCanvas()).toEqual([]);
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}cont");
+  await expect.poll(listed).toEqual([["一年的陽台", "<cont>ent"]]);
 });
 
 test("加入筆記 finds a note by its title", async () => {

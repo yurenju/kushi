@@ -543,6 +543,8 @@
   display: block;
   outline: none;
   caret-color: var(--ink);
+  /* Else Firefox writes a second space as a non-breaking one, which would go into the file. */
+  white-space: pre-wrap;
 }
 
 /* A name it cannot take: said under the name in danger, the gap to the
@@ -562,6 +564,7 @@
   margin: 2px 0 round(var(--paragraph-gap), 1px);
   font: var(--ui-body);
   color: var(--ink-meta);
+  cursor: text;
   overflow-wrap: break-word;
 
   &[hidden] {
@@ -581,9 +584,8 @@
   }
 }
 
-/* What a press puts the caret in; while that is there, `.md` says it is the file's name. */
+/* As wide as it is; while the caret is there, `.md` says it is the file's name. */
 .note-file-name-text {
-  cursor: text;
   border-radius: var(--radius-item);
 
   &:has(:focus) {

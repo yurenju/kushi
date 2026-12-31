@@ -165,7 +165,7 @@ describe("how the site stands against the note", () => {
     await open(server);
     await expect.element(state("已發布")).toBeVisible();
     await menuButton().click();
-    await expect.element(page.getByRole("menuitem", { name: "改名" })).toBeVisible();
+    await expect.element(page.getByRole("menuitem", { name: "改檔名…" })).toBeVisible();
     await expect.element(page.getByRole("menuitem", { name: UPDATE })).not.toBeInTheDocument();
   });
 });

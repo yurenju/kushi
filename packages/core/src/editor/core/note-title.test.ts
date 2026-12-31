@@ -17,6 +17,7 @@ describe("what counts as a note's title", () => {
     ["frontmatter never closed", "---\ntitle: 打到一半\n內文"],
     ["none among the properties", "---\ntags: [a]\n---\n"],
     ["empty", "---\ntitle:\n---\n"],
+    ["YAML's null", "---\ntitle: null\n---\n"],
     ["only spaces", '---\ntitle: "  "\n---\n'],
     ["a list", "---\ntitle: [甲, 乙]\n---\n"],
     ["a list of one", "---\ntitle:\n  - 甲\n---\n"],

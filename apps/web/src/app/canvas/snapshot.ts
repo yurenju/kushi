@@ -471,13 +471,20 @@ const blocksDrawn = ({ element, store }: PaneOnScreen): readonly Block[] => {
   });
 };
 
-const blockShown = ({ element, store }: PaneOnScreen, { id, rect, color }: Block): BlockShown => {
+const blockShown = (
+  { element, store, titleOf }: PaneOnScreen,
+  { id, rect, color }: Block,
+): BlockShown => {
   const card = cardById(store.state().shown, id);
   const frame = found(element, "[data-card]").find(({ dataset }) => dataset["card"] === id);
   return {
     id,
     kind: card?.kind,
-    name: frame?.ariaLabel ?? (card === undefined ? "" : cardLabel(card)),
+    name:
+      frame?.ariaLabel ??
+      (card === undefined
+        ? ""
+        : cardLabel(card, card.kind === "file" ? titleOf(card.file) : undefined)),
     selected: frame?.dataset["selected"] === "true",
     rect,
     color,
@@ -741,7 +748,7 @@ export const checkCanvas = (): readonly CanvasMismatch[] => {
   );
   const { found: listed, current } = findShown(shown, "find");
   const findable = new Map(
-    (listed.length === 0 ? [] : findablesIn(canvas)).map((each) => [each.id, each]),
+    (listed.length === 0 ? [] : findablesIn(canvas, shown.titleOf)).map((each) => [each.id, each]),
   );
   compare(
     "what the find panel lists",

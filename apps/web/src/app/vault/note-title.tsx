@@ -1,4 +1,11 @@
-import { type RefObject, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { cleanNoteTitle, type TitleEdit } from "@kushi/core/editor/core/index.ts";
 import { t } from "../../lib/i18n/index.ts";
@@ -42,11 +49,21 @@ export const NoteTitle = (props: {
     { readonly edit: TitleEdit; readonly was: string; readonly said: string } | undefined
   >(undefined);
 
+  /** The title the field has, but for what is being composed in it. */
+  const shown = useRef(title);
+  /** Whether an input method is composing in the field. */
+  const isComposing = useRef(false);
+  const showTitle = useCallback((text: string) => {
+    shown.current = text;
+    showIn(field.current, text);
+  }, []);
+
   /** Nothing more is typed: what the note says now is shown as it says it. */
   const over = () => {
     typing.current?.edit.end();
     typing.current = undefined;
-    showIn(field.current, openNotes.get(path)?.title() ?? title);
+    isComposing.current = false;
+    showTitle(openNotes.get(path)?.title() ?? title);
   };
 
   useLayoutEffect(() => {
@@ -54,8 +71,9 @@ export const NoteTitle = (props: {
     // Changed elsewhere, that is what it is now: what was typed here was before that.
     typing.current?.edit.end();
     typing.current = undefined;
-    showIn(field.current, title);
-  }, [title]);
+    // Taken from under an input method, its text would be lost: once it is done, `onTyped` sees to it.
+    if (!isComposing.current) showTitle(title);
+  }, [title, showTitle]);
   // The note has it by now: what is typed next is not of this one.
   useEffect(() => () => typing.current?.edit.end(), []);
 
@@ -91,7 +109,14 @@ export const NoteTitle = (props: {
 
   const onTyped = (text: string, composing: boolean) => {
     // What is half composed is no title yet.
+    isComposing.current = composing;
     if (composing) return;
+    // Nothing came of it: a title from elsewhere that waited for it is shown now.
+    if (text === shown.current) {
+      if (typing.current === undefined) showTitle(title);
+      return;
+    }
+    shown.current = text;
     const note = openNotes.get(path);
     if (note === undefined) return;
     const now = typing.current ?? { edit: note.editTitle(), was: title, said: title };

@@ -219,6 +219,9 @@ export const NoteName = (props: {
     );
   };
 
+  const isBeside = (pressed: EventTarget) =>
+    !(pressed instanceof Node && field.current?.contains(pressed) === true);
+
   const nameField = (
     <NameField
       ref={field}
@@ -246,7 +249,23 @@ export const NoteName = (props: {
           )}
         </div>
       ) : (
-        <p className="note-file-name" hidden={isLeftOut}>
+        // Its `.md` and the room around it are the field's too, which only the name is in.
+        <p
+          className="note-file-name"
+          hidden={isLeftOut}
+          onMouseDown={(event) => {
+            // It keeps the focus: losing it would end the renaming.
+            if (isBeside(event.target)) event.preventDefault();
+          }}
+          onClick={(event) => {
+            if (!isBeside(event.target) || field.current === null) return;
+            if (off !== undefined) showRenamingOff(notices, off);
+            else {
+              field.current.focus();
+              selectIn(field.current, false);
+            }
+          }}
+        >
           <span className="note-file-name-text">
             {nameField}
             {nameOf(path).slice(withoutNoteExtension(nameOf(path)).length)}

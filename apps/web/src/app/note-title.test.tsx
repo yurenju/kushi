@@ -6,6 +6,7 @@ import { page, userEvent } from "vitest/browser";
 import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { openAppOn } from "./tasks/testing.ts";
+import { mouse } from "../editor/view/testing.ts";
 import { comeBack, runInPalette, textsOf, unmountApps } from "./testing.tsx";
 
 afterEach(() => {
@@ -138,6 +139,40 @@ describe("over the note's text", () => {
     expect(field.textContent).toBe("一年的陽台下");
   });
 
+  test("a title changed outside waits for what is being composed, and is shown when nothing comes of it", async () => {
+    const vault = articles();
+    await open(vault);
+    await userEvent.click(titleField());
+    const field = titleField().element();
+    const compose = (text: string) => {
+      field.textContent = text;
+      field.dispatchEvent(
+        new InputEvent("input", {
+          bubbles: true,
+          isComposing: true,
+          inputType: "insertCompositionText",
+        }),
+      );
+    };
+    field.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+    compose("一年的陽台ㄒ");
+    vault.writeOutside(CONTENT, TEXT.replace("一年", "三年"), at(9));
+    comeBack();
+    await expect.poll(editorText).toContain("title: 三年的陽台");
+    expect(field.textContent).toBe("一年的陽台ㄒ");
+    compose("一年的陽台");
+    field.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "" }));
+    await expect.poll(() => field.textContent).toBe("三年的陽台");
+    expect(editorText()).toContain("title: 三年的陽台");
+  });
+
+  test("two spaces typed in it are two spaces in the file", async () => {
+    await open(articles());
+    await userEvent.click(titleField());
+    await userEvent.keyboard(`${selectAll}a  b`);
+    await expect.poll(editorText).toContain("title: a  b");
+  });
+
   test("the property typed in the text shows over it, and while it cannot be read the file's name does", async () => {
     await open(articles("---\ntitle: 陽台\n---\n內文\n"));
     const line = page.getByText("title: 陽台", { exact: true });
@@ -172,6 +207,19 @@ describe("the file name under it", () => {
     expect(decodeURI(router.state.location.pathname)).toBe("/n/專案/十月號投稿/陽台.md");
     expect(bigText()).toBe("一年的陽台");
     expect(fileLine()).toBe("陽台.md");
+  });
+
+  test("a press on its `.md` puts the caret after the name, and does not end what is typed", async () => {
+    const vault = articles();
+    await open(vault);
+    await userEvent.click(fileField());
+    await userEvent.keyboard("{End}2");
+    const line = document.querySelector(".note-file-name-text") ?? panic("no file name");
+    const { right, top, height } = line.getBoundingClientRect();
+    await mouse.click(right - 4, top + height / 2);
+    await expect.element(fileField()).toHaveFocus();
+    await userEvent.keyboard("3{Enter}");
+    await expect.poll(() => vault.textOf("專案/十月號投稿/content23.md")).toBe(TEXT);
   });
 
   test("a name it cannot take is said under it, and Esc puts it back", async () => {
@@ -246,6 +294,18 @@ describe("in the note list", () => {
     await expect
       .poll(() => vault.textOf(CONTENT))
       .toBe(`${TEXT.replace("一年的陽台", "陽台與貓")}又買了一盆。\n`);
+  });
+
+  test("a note that has no title any more is left as it is, and says that it was not saved", async () => {
+    const vault = articles();
+    await open(vault, "/n/看海.md");
+    await expect.poll(names).toContain("一年的陽台");
+    await userEvent.click(row("一年的陽台"), { button: "right" });
+    await userEvent.click(item(/^修改標題/));
+    vault.writeOutside(CONTENT, "別處拿掉了\n", at(9));
+    await userEvent.keyboard(`${selectAll}新的{Enter}`);
+    await expect.element(page.getByText(/沒有存進去/)).toBeVisible();
+    expect(vault.textOf(CONTENT)).toBe("別處拿掉了\n");
   });
 
   test("of the note open, it is changed in the editor, where it can be undone", async () => {

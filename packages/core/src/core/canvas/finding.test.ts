@@ -46,6 +46,23 @@ describe("finding something on a canvas", () => {
     expect(ids(board, "example")).toEqual([]);
   });
 
+  test("a note with a title is found by that and by its file name, which it says", () => {
+    const search = createCanvasSearch(board, (path) =>
+      path === "旅行/行李.md" ? "帶什麼去" : undefined,
+    );
+    const found = (query: string) =>
+      search
+        .search(query)
+        .found.map(({ item, matches, placeMatches }) => [
+          item.name,
+          item.fileName,
+          matches.length,
+          placeMatches.length,
+        ]);
+    expect(found("什麼")).toEqual([["帶什麼去", "行李", 1, 0]]);
+    expect(found("行李")).toEqual([["帶什麼去", "行李", 0, 1]]);
+  });
+
   test("a note is found without its .md, another file with its extension", () => {
     expect(ids(board, "md")).toEqual([]);
     expect(ids(board, "png")).toEqual(["picture"]);

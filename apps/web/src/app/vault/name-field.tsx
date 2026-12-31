@@ -72,6 +72,7 @@ export const NameField = (props: {
           nativeEvent instanceof InputEvent && nativeEvent.isComposing,
         )
       }
+      onCompositionStart={(event) => onTyped(event.currentTarget.textContent, true)}
       // Not every browser has an input after it.
       onCompositionEnd={(event) => onTyped(event.currentTarget.textContent, false)}
       onKeyDown={(event) => {

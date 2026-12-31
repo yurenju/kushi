@@ -464,15 +464,6 @@
     --level-chevron: var(--level-chevron-tight);
   }
 
-  /* A line a finger can press. */
-  & .note-file-name {
-    font: var(--ui-touch-small);
-    /* allow-px: room above and under its line */
-    padding-block: 7px;
-    /* allow-px: the gaps around it take that back */
-    margin-block: -5px calc(round(var(--paragraph-gap), 1px) - 7px);
-  }
-
   /* Under the name, its first icon at the name's left edge. */
   & .day-nav {
     flex-basis: 100%;

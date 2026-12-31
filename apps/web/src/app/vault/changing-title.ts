@@ -8,7 +8,8 @@ import {
   type WriteNoteError,
 } from "@kushi/core/core/vault/index.ts";
 import { withNoteTitle } from "@kushi/core/editor/core/index.ts";
-import { type AsyncResult, err, gen, ok } from "@kushi/core/lib/result/index.ts";
+import { type AsyncResult, err, fail, gen, ok } from "@kushi/core/lib/result/index.ts";
+import type { Clock } from "@kushi/core/core/saving/index.ts";
 import type { NoteTitles } from "./note-titles.ts";
 import type { OpenNotes } from "./open-notes.ts";
 import type { VaultListing } from "./vault-listing.ts";
@@ -23,19 +24,21 @@ export type ChangeTitleError = ReadNoteError | WriteNoteError;
  * Has the property `title` of the note at `path` say `title`: in the editor
  * when it is open, where undoing takes it back; else in its file, read
  * just now, and again if it changes before that is written, so nothing
- * written meanwhile is lost. A note that has no title any more is left alone.
+ * written meanwhile is lost. A note that has no title any more is left alone,
+ * which is told as `VaultAccessFailed`.
  */
 export const changeNoteTitle = async (
   on: {
     readonly vault: Pick<Vault, "readNote" | "writeNote">;
     readonly openNotes: Pick<OpenNotes, "get" | "hasUnwritten">;
     readonly listing: Pick<VaultListing, "written">;
+    readonly clock: Pick<Clock, "now">;
     readonly titles: Pick<NoteTitles, "noteRead" | "titling">;
   },
   path: NotePath,
   title: string,
 ): AsyncResult<void, ChangeTitleError> => {
-  const { vault, openNotes, listing, titles } = on;
+  const { vault, openNotes, listing, clock, titles } = on;
   /** Changes it in the editor; false when it is not open. */
   const inEditor = (): boolean => {
     const edit = openNotes.get(path)?.editTitle();
@@ -53,7 +56,8 @@ export const changeNoteTitle = async (
       // Opened meanwhile.
       if (inEditor()) return undefined;
       const text = withNoteTitle(read.text, title);
-      if (text === undefined || text === read.text) return { text: read.text, written: undefined };
+      if (text === undefined) return yield* fail(new VaultAccessFailed("it has no title now"));
+      if (text === read.text) return { text: read.text, written: undefined };
       return { text, written: yield* await vault.writeNote(path, text, read.version) };
     }),
   );
@@ -63,7 +67,10 @@ export const changeNoteTitle = async (
   }
   if (changed.value !== undefined) {
     const { text, written } = changed.value;
-    if (written?.modifiedAt !== undefined) listing.written(path, written.modifiedAt, written);
+    // Not every vault says when it wrote it.
+    if (written !== undefined) {
+      listing.written(path, written.modifiedAt ?? clock.now().getTime(), written);
+    }
     titles.noteRead(path, text);
   }
   done();

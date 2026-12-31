@@ -28,6 +28,18 @@
     font: var(--ui-touch);
   }
 
+  /* The gaps around it take back what makes it as high as a finger needs. */
+  .note-file-name {
+    /* Over the foot of the title's line, which it reaches into. */
+    position: relative;
+    --above-line: calc((var(--touch-target) - 1lh) / 2);
+    /* allow-px: the gap that the text's own paragraphs have, in whole pixels */
+    margin-block: calc(-1 * var(--space-2))
+      calc(round(var(--paragraph-gap), 1px) - var(--above-line));
+    padding-block: var(--above-line);
+    font: var(--ui-touch);
+  }
+
   .menu-item {
     padding-block: var(--space-3);
     font: var(--ui-touch);

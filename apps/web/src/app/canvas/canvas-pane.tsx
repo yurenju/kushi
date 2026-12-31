@@ -110,7 +110,7 @@ import { usePasteImages } from "./paste-images.ts";
 import { pixelsOf } from "./picture.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { canvasMessages } from "./canvas.messages.ts";
-import { cardLabel, useCardTitle } from "./card-label.ts";
+import { cardLabel, useCardTitle, useTitleOfFile } from "./card-label.ts";
 
 /**
  * What is drawn of the canvas, where it lies on it. Moving and zooming only
@@ -259,6 +259,11 @@ export const CanvasPane = (props: {
   const capabilities = useCapabilities();
   const listing = useVaultListing();
   const noteTitles = useNoteTitles();
+  const titleOf = useTitleOfFile();
+  const titleOfFile = useRef(titleOf);
+  useEffect(() => {
+    titleOfFile.current = titleOf;
+  }, [titleOf]);
   const comingBack = useComingBack();
   const { clock, openNotes } = useSaving();
   const [{ reads, partOf }] = useState(() => ({
@@ -339,6 +344,7 @@ export const CanvasPane = (props: {
       element: shown,
       store,
       drawing: reads.drawing,
+      titleOf: (file) => titleOfFile.current(file),
       unsaved: session.unsaved,
       editor: writing.editor,
       composing: writing.composing,

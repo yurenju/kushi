@@ -69,7 +69,7 @@ export const useNoteRowActions = (
   const titles = useTitlesNow();
   const noteTitles = useNoteTitles();
   const vault = useVault();
-  const { openNotes } = useSaving();
+  const { openNotes, clock } = useSaving();
   const notices = useNotices();
   const moveEntry = useMoveEntry();
   const onRelease = useMenuOnRelease();
@@ -110,10 +110,10 @@ export const useNoteRowActions = (
     titles.own(path) === undefined ? startNaming(path) : startTitling(path);
 
   const changeTitle = async (path: NotePath, title: string) => {
-    const services = { vault, openNotes, listing, titles: noteTitles };
+    const services = { vault, openNotes, listing, clock, titles: noteTitles };
     const changed = await changeNoteTitle(services, path, title);
     if (changed._tag === "Ok") return;
-    const name = withoutNoteExtension(nameOf(path));
+    const name = noteTitles.now().of(path) ?? withoutNoteExtension(nameOf(path));
     showClosableWarning(notices, "title-not-changed", t(savingMessages.notSaved, { name }));
   };
 

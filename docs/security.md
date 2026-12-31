@@ -160,3 +160,128 @@ agent 不直接在電腦上跑，放進 [Docker Sandbox](https://docs.docker.com
 2. 看家目錄裡留著哪些登入：`gh auth status`、`pnpm exec wrangler whoami`、`~/.ssh`、`~/.claude`，還有 shell 設定檔裡 export 的 token。
 3. 不再用這台電腦開發：`gh auth logout`、`pnpm exec wrangler logout`、`claude auth logout`，刪掉 repo 和 sandbox（`sbx rm`）。
 4. 撤銷只給這台電腦用的 token 和 SSH key（GitHub 的 [SSH keys](https://github.com/settings/keys)、Cloudflare 的 API Tokens）。
+
+## 救回資料
+
+先找到你的情況，照步驟做。前三種在 2026-12-31 用測試用的伺服器（`wrangler dev`）演練過，筆記庫有 300 篇筆記、5 個附件和 3 個任務；標「只看過文件」的步驟沒有實際做過。
+
+出事時先做兩件事：
+
+1. **先擋住還在破壞的東西**：在 `https://kushi.yurenju.me/account` 撤銷那個用戶端的授權或整合金鑰。不知道是哪一個，就看 app 的「活動紀錄」是誰改的。
+2. **記下出事的時間**，包括時區。下面的還原都要指定一個出事之前的時間，而且大多只能回到 30 天內。
+
+### 現在救得回什麼
+
+| 東西                         | 能回到多久以前                                                                                      | 救不回什麼                                                                        |
+| ---------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| 垃圾桶                       | 刪除後 30 天                                                                                        | 空的目錄；覆蓋掉的內容（看歷史版本）                                              |
+| 筆記的歷史版本               | 沒有期限                                                                                            | 同一個裝置或用戶端在 10 分鐘內連續寫的，只留最後的內容                            |
+| 附件、Canvas、任務的歷史版本 | 30 天                                                                                               | Canvas 一小時內、任務一天內的多次修改只留一版。單一任務的變更記在任務自己的紀錄裡 |
+| Durable Object 的資料庫匯出  | [30 天內任何時間](https://developers.cloudflare.com/durable-objects/observability/export-database/) | 附件的內容（在 R2）；刪掉 Worker 或 Durable Object 的類別之後，不能假設還匯得出來 |
+| R2 的附件                    | 沒有備份。Kushi 自己不會刪附件                                                                      | 直接從 Cloudflare 刪掉的檔案或 bucket                                             |
+| KV 的授權                    | 沒有備份                                                                                            | 全部。遺失後每個 app 和 MCP client 重新登入一次就好，不影響筆記                   |
+| 本機副本（Local Copy）       | 只有現在的樣子，刪除和修改也會同步過去                                                              | 出事前的內容，除非那台電腦當時沒有打開 Kushi，或另外有備份（例如 Time Machine）   |
+| 救回碼                       | 隨時，只要進得去 Cloudflare 帳號                                                                    | 帳號的資料庫（`AccountObject`）本身不見時沒有用，見情況二                         |
+
+### 情況一：筆記或目錄被刪、被改壞
+
+演練：讓一個 MCP client 改壞 95 篇、刪掉 245 個檔案（刪掉的有些先被改壞），再用同樣的工具全部救回。工具執行不到 10 秒，還原後每個檔案的內容都跟原本相同。
+
+剛刪掉一個檔案時，app 的通知有「復原」。除此之外 app 還沒有垃圾桶和歷史版本的畫面，要請接了 Kushi MCP、可以讀寫的 agent 做：
+
+1. 撤銷做壞事的那個用戶端（見上面）。用**另一個**用戶端救，不要讓原本那個繼續。
+2. 刪掉的：請 agent 用 `list_trash` 列出出事時間之後刪除的檔案，先給你看數量和路徑，再用 `restore_from_trash` 逐一放回。原本的路徑已經有新檔案時會拒絕，先把新的搬開。
+3. 改壞的：請 agent 對出事時間之後改過的筆記用 `note_history` 找出事前最後一個版本，用 `read_note_version` 確認內容，再用 `restore_note_version` 放回。先放回刪掉的，再做這一步，因為被刪的筆記可能也先被改壞過。
+4. 被搬走或改名的：看「活動紀錄」，用 `move` 搬回去，連結會跟著改。
+5. 確認：請 agent 再列一次垃圾桶和數量，自己打開幾篇看。
+
+可以直接貼給 agent 的話：「筆記庫〈名稱〉在〈時間〉之後被誤刪和改壞。先只用唯讀的工具列出受影響的檔案給我看，我同意之後再放回出事前的版本。」
+
+刪除超過 30 天的筆記已經不在垃圾桶，但歷史版本還在：在同一個路徑建立一篇空的筆記，再看它的 `note_history`（從程式碼確認，沒有演練；這一點之後可能改變，見 [#775](https://github.com/yurenju/kushi/issues/775)）。
+
+### 情況二：整個筆記庫的資料壞掉或不見
+
+做法是把出事前的資料庫匯出來、寫成一個目錄，再放進新的筆記庫。
+
+演練：從本機的資料庫檔案開始，寫出檔案 6 秒，上傳到新筆記庫 10 秒，321 個檔案和目錄的內容全部相同，只多了 Kushi 自己寫的 `.kushi/ignore`。第 2 步從 Cloudflare 匯出只看過文件，本機沒有這個功能。
+
+1. 找出筆記庫的 ID：請接了 MCP 的 agent 用 `list_vaults`。伺服器連這個都答不出來時，用 Cloudflare dashboard 的 Durable Objects 找 `VaultObject` 底下的物件，下一步把 `--name` 換成 `--id`。
+2. 匯出出事前的資料庫（只看過文件）。`cf` 是 Cloudflare 的指令，要能編輯這個 Worker 的權限，先用 `pnpm dlx cf auth login` 登入：
+
+   ```bash
+   pnpm dlx cf durable-objects export --worker kushi --class VaultObject \
+     --name <筆記庫 ID> --timestamp 2026-12-31T08:00:00+08:00 --output vault.sqlite
+   ```
+
+   回 409 表示那個時間點還沒準備好，過一下再試。印出 incomplete 就換一個時間點。
+
+3. 在這個 repo 寫出檔案。目錄要是新的，附件會用 `wrangler` 從 R2 抓（先 `pnpm exec wrangler login`）：
+
+   ```bash
+   node scripts/recovery/cli.ts vault.sqlite recovered
+   ```
+
+   最後會列出沒抓到的附件；沒有列就是全部都有。先打開幾個檔案，看內容是不是出事前的。
+
+4. 在 Kushi 建立一個新的筆記庫，切換到筆記庫清單，按它的「⋯」→「離線存取…」→「同步到電腦上的目錄」，選 `recovered`，再按「上傳並同步」。要用支援選目錄的瀏覽器（Chrome 或 Edge）。
+5. 確認數量和內容之後，再把裝置、MCP client 和整合金鑰換到新的筆記庫。
+
+新的筆記庫沒有原本的歷史版本、垃圾桶、活動紀錄和發布用的 GitHub 金鑰，發布要重新設定。壞掉的那個先留著，不要刪。
+
+想在原地還原、連歷史版本都留著，要用 Durable Object 的 [point-in-time recovery](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/)。它只能從 Worker 的程式呼叫，Kushi 沒有做這個功能，要另外寫程式並部署（只看過文件）。
+
+帳號的資料庫（`AccountObject`，物件名稱是 `accounts`）不見時，筆記庫的資料還在，但伺服器不知道有哪些筆記庫，救回碼也沒有帳號可以用。這時用 `SETUP_CODE` 重新建立擁有者（步驟同 [deploy.md](deploy.md) 的「CI 的第一次設定」），再對每個筆記庫做上面的步驟（沒有演練）。
+
+### 情況三：passkey 全部遺失
+
+演練：寫入救回碼之後，打開網址、註冊新的 passkey 到進入帳號頁不到 1 秒；筆記庫和授權都在；同一個碼第二次用會被拒絕。寫入碼的 `wrangler secret put` 沒有在演練中做，本機是用設定檔給的。
+
+1. 在這個 repo 產生一個碼，寫進 Worker（貼上碼）：
+
+   ```bash
+   node scripts/setup-cloudflare/cli.ts code
+   pnpm exec wrangler secret put RECOVERY_CODE
+   ```
+
+2. 打開 `https://kushi.yurenju.me/setup#<碼>`，註冊新的 passkey。
+3. 在帳號頁再加第二把 passkey，放在另一個裝置或密碼管理員，並撤銷不見的那些。
+4. 刪掉碼：`pnpm exec wrangler secret delete RECOVERY_CODE`。
+5. passkey 是被別人拿走，不只是遺失時，接著做情況四。
+
+### 情況四：token 或金鑰外洩
+
+**順序是從權力大的開始**：Cloudflare 和 GitHub 帳號可以重新做出其他所有的金鑰，先撤銷小的沒有用。只外洩其中一個時，從那一列開始往下看。每一列都先建立新的、換上去，再撤銷舊的；確定有人正在用時，直接撤銷。
+
+| 順序 | 外洩的東西                                    | 撤銷                                                                                                                                                                                                                      | 怎麼確認沒有別的存取                                                                                                           |
+| ---- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 1    | Cloudflare 帳號                               | 改密碼、換 2FA、登出其他 session                                                                                                                                                                                          | [Audit Logs](https://dash.cloudflare.com/?to=/:account/audit-log) 和成員名單；Worker 的 Deployments 都對得上 `main` 的 commit  |
+| 2    | GitHub 帳號、token、SSH key                   | 改密碼、換 2FA；撤銷 [sessions](https://github.com/settings/sessions)、[token](https://github.com/settings/tokens)、[SSH key](https://github.com/settings/keys) 和 [授權的 app](https://github.com/settings/applications) | [Security log](https://github.com/settings/security-log)；`main` 最近的 commit 和 workflow 的改動都認得；`pnpm security:check` |
+| 3    | Cloudflare 的 API token（部署、檢查、查 log） | [API Tokens](https://dash.cloudflare.com/profile/api-tokens)：Roll 或刪除，再更新 GitHub `production` 的 secret、1Password 或雲端環境                                                                                     | Audit Logs 裡這個 token 做過的事；部署用的那一把外洩時，也看 Worker 的 Deployments                                             |
+| 4    | `SETUP_CODE`、`RECOVERY_CODE`                 | `pnpm exec wrangler secret delete <名稱>`                                                                                                                                                                                 | 帳號頁沒有不認得的 passkey                                                                                                     |
+| 5    | passkey，或登入中的瀏覽器                     | 在帳號頁加新的，再撤銷舊的。已經登入的瀏覽器最多還能用 7 天（[#770](https://github.com/yurenju/kushi/issues/770)）；要立刻登出，見下面                                                                                    | 帳號頁的 passkey、授權和整合金鑰都認得。登出全部之後再看一次                                                                   |
+| 6    | app 或 MCP client 的 token                    | 在帳號頁撤銷那個授權，即時連線也會跟著中斷                                                                                                                                                                                | 帳號頁每個授權的上次使用時間；app 的「活動紀錄」                                                                               |
+| 7    | 整合金鑰                                      | 在帳號頁撤銷                                                                                                                                                                                                              | 同上                                                                                                                           |
+| 8    | 發布用的 GitHub 金鑰                          | 在 GitHub 撤銷，再到 Kushi 的「設定」換新的                                                                                                                                                                               | 發布目標的 repo 最近的 commit 都認得                                                                                           |
+| 9    | Google 的 client secret 或行事曆的授權        | 在 Google Cloud 換 secret，並用 `scripts/setup-cloudflare.sh google-calendar` 寫入；授權在 [Google 帳號](https://myaccount.google.com/connections) 移除，再重新連結                                                       | 只有讀取的權限，沒有東西會被改                                                                                                 |
+
+立刻登出所有瀏覽器（只看過文件）：在 Cloudflare dashboard 的 Durable Objects 打開 `AccountObject`，用 [Data Studio](https://developers.cloudflare.com/durable-objects/observability/data-studio) 打開名稱是 `accounts` 的物件，執行 `DELETE FROM sessions;`。這只會讓人重新登入，app 和 MCP 的授權不受影響。
+
+全部換完之後，跑一次 `pnpm security:check` 和「手動清單」，再看「活動紀錄」有沒有不是你做的修改；有的話做情況一。
+
+### 情況五：Cloudflare 或 GitHub 帳號進不去
+
+這一節只看過文件。兩邊都可能要等好幾天，或完全救不回來，所以 2FA 的 recovery codes 要存在密碼管理員以外的地方也有一份。
+
+**Cloudflare**（[Account recovery](https://developers.cloudflare.com/fundamentals/user-profiles/account-recovery)）：
+
+1. 用別的 2FA 方式，或 recovery code。
+2. 都沒有時，在登入頁選「Try recovery」。可以用以前登入過的裝置和瀏覽器、最近一次付款的金額和卡號末四碼，或帳號裡還在用的網域證明是你。都要收得到登入用的 email。
+3. 這段期間 Kushi 照常運作，但不能部署、不能寫救回碼。先確認至少有一個裝置登入著 Kushi，並把筆記庫同步到電腦上的目錄，當作備份。
+4. 真的救不回來：用那個目錄，在新的 Cloudflare 帳號重新架一台（[deploy.md](deploy.md)），再照情況二的第 4 步放進去。會失去歷史版本、垃圾桶和所有授權。
+
+**GitHub**（[Recovering your account](https://docs.github.com/en/authentication/securing-your-account-with-two-factor-authentication-2fa/recovering-your-account-if-you-lose-your-2fa-credentials)）：
+
+1. 用 recovery code、passkey 或 security key。
+2. 都沒有時，用密碼、信箱收到的代碼，加上登入過的裝置、SSH key 或 token 申請，GitHub 幾天內回覆。
+3. 這些都沒有，GitHub 就不會恢復帳號。
+4. Kushi 和筆記不受影響，只是不能從 CI 部署。急著部署時，在有這個 repo 的電腦上用 `pnpm exec wrangler deploy`（要先 build）。程式碼在每一份 clone 裡都有，可以推到新的 repo，再重做 [deploy.md](deploy.md) 的「CI 的第一次設定」。

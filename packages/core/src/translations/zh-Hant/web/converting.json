@@ -1,0 +1,158 @@
+{
+  "item": {
+    "from": "Convert to WebP…",
+    "text": "轉成 WebP…"
+  },
+  "menu": {
+    "from": "Image",
+    "text": "圖片"
+  },
+  "title": {
+    "from": "Convert “{name}” to WebP?",
+    "text": "把「{name}」轉成 WebP？"
+  },
+  "now": {
+    "from": "Now",
+    "text": "現在"
+  },
+  "after": {
+    "from": "After",
+    "text": "轉換後"
+  },
+  "pixels": {
+    "from": "{width} × {height}",
+    "text": "{width} × {height}"
+  },
+  "working": {
+    "from": "Converting…",
+    "text": "正在轉換…"
+  },
+  "notes": {
+    "from": {
+      "one": "{count} note",
+      "other": "{count} notes"
+    },
+    "text": {
+      "other": "{count} 篇筆記"
+    }
+  },
+  "canvases": {
+    "from": {
+      "one": "{count} canvas",
+      "other": "{count} canvases"
+    },
+    "text": {
+      "other": "{count} 個 Canvas"
+    }
+  },
+  "tasks": {
+    "from": {
+      "one": "{count} task",
+      "other": "{count} tasks"
+    },
+    "text": {
+      "other": "{count} 個任務"
+    }
+  },
+  "used": {
+    "from": "What uses it ({uses}) will link to “{file}”. The original goes to the trash.",
+    "text": "用到它的地方（{uses}）會改成連到「{file}」。原本的圖片移到垃圾桶。"
+  },
+  "notUsed": {
+    "from": "Nothing uses it. The new file is “{file}”, and the original goes to the trash.",
+    "text": "沒有地方用到它。新檔案是「{file}」，原本的圖片移到垃圾桶。"
+  },
+  "unread": {
+    "from": {
+      "one": "{count} file couldn’t be read. If it may use the image, the original stays where it is.",
+      "other": "{count} files couldn’t be read. If one of them may use the image, the original stays where it is."
+    },
+    "text": {
+      "other": "有 {count} 個檔案讀不到，裡面可能用到這張圖片時，原本的圖片會留在原處。"
+    }
+  },
+  "notSmaller": {
+    "from": "It wouldn’t get smaller as a WebP, so there is no need to convert it.",
+    "text": "轉成 WebP 不會比較小，不需要轉換。"
+  },
+  "tooLong": {
+    "from": "A WebP can’t be over {most} pixels on a side. Set a maximum size in the settings.",
+    "text": "WebP 的單邊不能超過 {most} px。先到設定選一個最大的大小。"
+  },
+  "cannot": {
+    "from": "This image couldn’t be converted.",
+    "text": "這張圖片轉不出來。"
+  },
+  "cannotRead": {
+    "from": "This image couldn’t be read.",
+    "text": "這張圖片讀不到。"
+  },
+  "convert": {
+    "from": "Convert to WebP",
+    "text": "轉成 WebP"
+  },
+  "converted": {
+    "from": "Converted to “{name}”. The original is in the trash.",
+    "text": "已轉成「{name}」。原本的圖片在垃圾桶。"
+  },
+  "linksLeft": {
+    "from": "Converted to “{name}”. The original stays where it is, as it may still be used.",
+    "text": "已轉成「{name}」。原本的圖片可能還有地方用到，所以留在原處。"
+  },
+  "originalChanged": {
+    "from": "Converted to “{name}”. The original was changed meanwhile, so it stays where it is.",
+    "text": "已轉成「{name}」。原本的圖片剛剛又被改過，所以留在原處。"
+  },
+  "originalGone": {
+    "from": "Converted to “{name}”. The original is no longer where it was.",
+    "text": "已轉成「{name}」。原本的圖片已經不在原來的位置。"
+  },
+  "originalStays": {
+    "from": "Converted to “{name}”. The original couldn’t be moved to the trash and stays where it is.",
+    "text": "已轉成「{name}」。原本的圖片沒辦法移到垃圾桶，還在原處。"
+  },
+  "notConverted": {
+    "from": "“{name}” wasn’t converted.",
+    "text": "「{name}」沒有轉換。"
+  },
+  "whyChanged": {
+    "from": "It was changed while the dialog was open.",
+    "text": "對話框開著的時候，它在別的地方被改過。"
+  },
+  "whyGone": {
+    "from": "It is no longer where it was.",
+    "text": "它已經不在原來的位置。"
+  },
+  "whyExcluded": {
+    "from": "This vault excludes WebP images in this location.",
+    "text": "這個筆記庫的設定不收這個位置的 WebP 圖片。"
+  },
+  "whyNotStored": {
+    "from": "The new file couldn’t be saved.",
+    "text": "新檔案沒有存進去。"
+  },
+  "whyOffline": {
+    "from": "It can’t be converted while offline.",
+    "text": "離線時無法轉換。"
+  },
+  "whyFirstSync": {
+    "from": "It can’t be converted until the sync is done.",
+    "text": "同步完成前無法轉換。"
+  },
+  "whyUnsynced": {
+    "from": "This file isn’t synced.",
+    "text": "這個檔案沒同步。"
+  },
+  "offline": {
+    "from": "Can’t convert while offline",
+    "text": "離線時無法轉換"
+  },
+  "firstSync": {
+    "from": "Can’t convert until the sync is done",
+    "text": "同步完成前無法轉換"
+  },
+  "unsynced": {
+    "from": "Can’t convert: this file isn’t synced",
+    "text": "這個檔案沒同步，無法轉換"
+  }
+}

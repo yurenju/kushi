@@ -357,6 +357,12 @@
     font: var(--ui-touch);
   }
 
+  .settings-own > label {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--touch-target);
+  }
+
   .settings-choice:has(:checked) {
     font-weight: 600;
   }

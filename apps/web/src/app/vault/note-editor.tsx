@@ -23,6 +23,7 @@ import { DayNotePlace, type PlaceToSay } from "./day-note-place.tsx";
 import { type NewNote, openForPanes, type ShownNote } from "./note-editing.ts";
 import { useImageStore } from "./image-store.ts";
 import { useToWebp } from "./to-webp.ts";
+import { useNoteImageMenu } from "./note-image-menu.tsx";
 import type { NoteNameHandle } from "./note-name.tsx";
 import { useRecorder } from "./recording.ts";
 import { useSaving } from "./saving-context.ts";
@@ -200,6 +201,7 @@ export const NoteEditor = (
   ]);
   // Not in the effect above, which ends with the page gone already.
   useLayoutEffect(() => () => here.current?.leaving(), []);
+  const imageMenu = useNoteImageMenu(path, () => here.current?.focus());
   const LineTask = usePhoneLayout() ? LineTaskSheet : LineTaskMenu;
   return (
     <>
@@ -216,7 +218,9 @@ export const NoteEditor = (
       {ofDay?.said !== undefined && ofDay.day !== undefined && (
         <DayNotePlace day={ofDay.day} place={ofDay.said} made={ofDay.madeAt !== undefined} />
       )}
-      {path !== undefined && <div ref={host} className="note-text-host" />}
+      {path !== undefined && (
+        <div ref={host} className="note-text-host" onContextMenu={imageMenu.onContextMenu} />
+      )}
       {mainNoteOf !== undefined && path !== undefined && (
         <MainNoteFiles path={path} clock={clock} />
       )}
@@ -227,6 +231,7 @@ export const NoteEditor = (
           onClose={() => setLineTask((now) => (now === lineTask ? undefined : now))}
         />
       )}
+      {imageMenu.overlays}
       {question}
       {choice}
     </>

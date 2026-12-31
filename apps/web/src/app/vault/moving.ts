@@ -132,7 +132,7 @@ const showPartlyMoved = (notices: Notices, folder: NotePath, stopped: PartlyMove
 };
 
 /** One notice for rewriting links: its progress, then how it went. */
-const LINKS_NOTICE = "moving-links";
+export const LINKS_NOTICE = "moving-links";
 
 /** What is said of notes alone, of canvases alone, and of both. */
 type LinkingFiles = {
@@ -195,15 +195,20 @@ const together = (sentences: readonly string[]): string =>
  * How rewriting the links went: how many notes, canvases and tasks changed, or that none
  * needed to, so the person knows nothing was left out. Notes whose links could not be written are listed by path
  * (two may share a name), each opening its note, and the notice stays
- * until closed.
+ * until closed. `first` is said before all that.
  */
-const showRewritten = (
+export const showRewritten = (
   notices: Notices,
-  { rewritten, rewrittenCanvases, notRewritten }: Rewritten,
+  {
+    rewritten,
+    rewrittenCanvases,
+    notRewritten,
+  }: Pick<Rewritten, "rewritten" | "rewrittenCanvases" | "notRewritten">,
   descriptions: DescriptionsMoved | undefined,
   open: (path: NotePath) => void,
+  first?: string,
 ) => {
-  const tasks = ofTasks(descriptions);
+  const tasks = [...(first === undefined ? [] : [first]), ...ofTasks(descriptions)];
   const close = { label: t(commonMessages.close), run: () => notices.dismiss(LINKS_NOTICE) };
   if (notRewritten.length > 0) {
     const left = ofLinkingFiles(LEFT, notRewritten.length, notRewritten.filter(isCanvas).length);
@@ -240,6 +245,15 @@ const showRewritten = (
 
 /** How often, in notes read, the progress is shown again. */
 const PROGRESS_EVERY = 16;
+
+/** Shows how far rewriting links is, as it goes on. */
+export const progressShownIn =
+  (notices: Notices) =>
+  (progress: LinkProgress): void => {
+    // Reads come fast and many; rewrites, fewer and slower, each show.
+    const often = progress.stage === "writing" || progress.done % PROGRESS_EVERY === 0;
+    if (often || progress.done === progress.total) showProgress(notices, progress);
+  };
 
 /** Moving files in a folder: the steps, and every file's path before and after. */
 const folderMoveOf = (folder: VaultFolder, to: NotePath) => {
@@ -320,13 +334,7 @@ export const useMoveEntry = (): ((
             moves: paths,
             move: () => move(adapter.vault),
             open: openNotes,
-            onProgress: (progress) => {
-              // Reads come fast and many; rewrites, fewer and slower, each show.
-              const often = progress.stage === "writing" || progress.done % PROGRESS_EVERY === 0;
-              if (often || progress.done === progress.total) {
-                showProgress(notices, progress);
-              }
-            },
+            onProgress: progressShownIn(notices),
           })
         : await moveOnServerRewritingLinks({
             files,

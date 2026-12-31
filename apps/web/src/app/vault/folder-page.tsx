@@ -96,6 +96,8 @@ export const FolderPageMenu = (props: {
       rename: () => page.current?.rename(),
       move: () => page.current?.move(),
       deleteEntry: () => page.current?.deleteFolder(),
+      // It is a folder.
+      convert: undefined,
       renamingOff: off,
     },
   );

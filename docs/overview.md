@@ -33,7 +33,7 @@
 4. **手機**：把前面做好的搬上手機。其中的框架（一次一頁的版面、導航、底部面板）提前到每日筆記之前做，見 [#338](https://github.com/yurenju/kushi/issues/338)；每日筆記和任務做好時，再放進這個框架。
 5. **其他功能**：反向連結、全文搜尋、屬性、Canvas、關係圖、行事曆、發布等，照當時最需要的先做，不預先排順序。
    - Canvas（`.canvas`）分兩步：先看（[#518](https://github.com/yurenju/kushi/issues/518)），再編輯（[#519](https://github.com/yurenju/kushi/issues/519)）。都做完了：電腦上可以新增 Canvas、從側欄拖筆記和圖片進來、貼上圖片、新增和編輯文字卡片、連線、建立群組、上顏色、移動、調整大小、移除和復原。手機只看。
-   - 筆記裡的圖片（[#695](https://github.com/yurenju/kushi/issues/695)）：從電腦拖進來、貼上，或從側欄拖進來。從電腦來的圖片存在筆記旁邊的 `assets/`，Canvas 貼上的也是。手機可以貼上，還不能從相簿選。
+   - 筆記裡的圖片（[#695](https://github.com/yurenju/kushi/issues/695)）：從電腦拖進來、貼上，或從側欄拖進來。從電腦來的圖片存在筆記旁邊的 `assets/`，Canvas 貼上的也是。手機可以貼上，還不能從相簿選。拖進來時按住 Shift，或在圖片上按右鍵，可以轉成比較小的 WebP（[#709](https://github.com/yurenju/kushi/issues/709)）；Safari 和手機上沒有。
    - 行事曆（[#668](https://github.com/yurenju/kushi/issues/668)）：第一步只讀取，每日筆記、一週和一個月顯示 Google Calendar 的行程，點開看內容。要有自架的 Kushi 伺服器，本機模式沒有。還不能在 Kushi 裡新增或修改行程，也不把任務放到 Google。
    - 發布（[#676](https://github.com/yurenju/kushi/issues/676)）：把一篇筆記和它用到的圖片寫進使用者自己的 GitHub repo，由網站公開（[ADR 0027](adr/0027-publishing-is-done-by-the-kushi-server-in-a-github-repo.md)）。分四步做，都做好了：筆記（[#677](https://github.com/yurenju/kushi/issues/677)）、圖片（[#678](https://github.com/yurenju/kushi/issues/678)）、更新（[#679](https://github.com/yurenju/kushi/issues/679)）和取消發布（[#680](https://github.com/yurenju/kushi/issues/680)）。要有自架的 Kushi 伺服器，本機模式沒有。
    - 窗格（[#593](https://github.com/yurenju/kushi/issues/593)）：主區可以左右分成好幾格，每格放筆記、每日筆記、一週、一個月、任務頁、Canvas 或設定；重新打開時還原上次的版面，每篇筆記回到離開的地方。

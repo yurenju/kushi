@@ -1,0 +1,158 @@
+{
+  "item": {
+    "from": "Convert to WebP…",
+    "text": "WebP に変換…"
+  },
+  "menu": {
+    "from": "Image",
+    "text": "画像"
+  },
+  "title": {
+    "from": "Convert “{name}” to WebP?",
+    "text": "「{name}」を WebP に変換しますか？"
+  },
+  "now": {
+    "from": "Now",
+    "text": "現在"
+  },
+  "after": {
+    "from": "After",
+    "text": "変換後"
+  },
+  "pixels": {
+    "from": "{width} × {height}",
+    "text": "{width} × {height}"
+  },
+  "working": {
+    "from": "Converting…",
+    "text": "変換しています…"
+  },
+  "notes": {
+    "from": {
+      "one": "{count} note",
+      "other": "{count} notes"
+    },
+    "text": {
+      "other": "ノート {count} 件"
+    }
+  },
+  "canvases": {
+    "from": {
+      "one": "{count} canvas",
+      "other": "{count} canvases"
+    },
+    "text": {
+      "other": "キャンバス {count} 件"
+    }
+  },
+  "tasks": {
+    "from": {
+      "one": "{count} task",
+      "other": "{count} tasks"
+    },
+    "text": {
+      "other": "タスク {count} 件"
+    }
+  },
+  "used": {
+    "from": "What uses it ({uses}) will link to “{file}”. The original goes to the trash.",
+    "text": "この画像を使っているところ（{uses}）は、リンク先が「{file}」に変わります。元の画像はゴミ箱に移動します。"
+  },
+  "notUsed": {
+    "from": "Nothing uses it. The new file is “{file}”, and the original goes to the trash.",
+    "text": "この画像はどこにも使われていません。新しいファイルは「{file}」になり、元の画像はゴミ箱に移動します。"
+  },
+  "unread": {
+    "from": {
+      "one": "{count} file couldn’t be read. If it may use the image, the original stays where it is.",
+      "other": "{count} files couldn’t be read. If one of them may use the image, the original stays where it is."
+    },
+    "text": {
+      "other": "{count} 件のファイルを読み取れませんでした。この画像を使っている可能性があるときは、元の画像をそのまま残します。"
+    }
+  },
+  "notSmaller": {
+    "from": "It wouldn’t get smaller as a WebP, so there is no need to convert it.",
+    "text": "WebP にしても小さくならないため、変換する必要はありません。"
+  },
+  "tooLong": {
+    "from": "A WebP can’t be over {most} pixels on a side. Set a maximum size in the settings.",
+    "text": "WebP は一辺が {most} ピクセルを超えられません。設定で最大の大きさを選んでください。"
+  },
+  "cannot": {
+    "from": "This image couldn’t be converted.",
+    "text": "この画像は変換できませんでした。"
+  },
+  "cannotRead": {
+    "from": "This image couldn’t be read.",
+    "text": "この画像を読み取れませんでした。"
+  },
+  "convert": {
+    "from": "Convert to WebP",
+    "text": "WebP に変換"
+  },
+  "converted": {
+    "from": "Converted to “{name}”. The original is in the trash.",
+    "text": "「{name}」に変換しました。元の画像はゴミ箱にあります。"
+  },
+  "linksLeft": {
+    "from": "Converted to “{name}”. The original stays where it is, as it may still be used.",
+    "text": "「{name}」に変換しました。元の画像はまだ使われている可能性があるため、そのまま残しました。"
+  },
+  "originalChanged": {
+    "from": "Converted to “{name}”. The original was changed meanwhile, so it stays where it is.",
+    "text": "「{name}」に変換しました。元の画像はその間に変更されたため、そのまま残しました。"
+  },
+  "originalGone": {
+    "from": "Converted to “{name}”. The original is no longer where it was.",
+    "text": "「{name}」に変換しました。元の画像は元の場所にありません。"
+  },
+  "originalStays": {
+    "from": "Converted to “{name}”. The original couldn’t be moved to the trash and stays where it is.",
+    "text": "「{name}」に変換しました。元の画像はゴミ箱に移動できず、そのまま残っています。"
+  },
+  "notConverted": {
+    "from": "“{name}” wasn’t converted.",
+    "text": "「{name}」は変換していません。"
+  },
+  "whyChanged": {
+    "from": "It was changed while the dialog was open.",
+    "text": "ダイアログを開いている間に、別の場所で変更されました。"
+  },
+  "whyGone": {
+    "from": "It is no longer where it was.",
+    "text": "元の場所にありません。"
+  },
+  "whyExcluded": {
+    "from": "This vault excludes WebP images in this location.",
+    "text": "この保管庫の設定では、この場所の WebP 画像を除外しています。"
+  },
+  "whyNotStored": {
+    "from": "The new file couldn’t be saved.",
+    "text": "新しいファイルを保存できませんでした。"
+  },
+  "whyOffline": {
+    "from": "It can’t be converted while offline.",
+    "text": "オフラインのときは変換できません。"
+  },
+  "whyFirstSync": {
+    "from": "It can’t be converted until the sync is done.",
+    "text": "同期が終わるまで変換できません。"
+  },
+  "whyUnsynced": {
+    "from": "This file isn’t synced.",
+    "text": "このファイルは同期されていません。"
+  },
+  "offline": {
+    "from": "Can’t convert while offline",
+    "text": "オフラインのときは変換できません"
+  },
+  "firstSync": {
+    "from": "Can’t convert until the sync is done",
+    "text": "同期が終わるまで変換できません"
+  },
+  "unsynced": {
+    "from": "Can’t convert: this file isn’t synced",
+    "text": "このファイルは同期されていないため変換できません"
+  }
+}

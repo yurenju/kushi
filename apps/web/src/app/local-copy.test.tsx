@@ -35,6 +35,7 @@ import {
   type SizeLimits,
   TooLarge,
 } from "@kushi/core/sync/index.ts";
+import { isWebp, photo } from "../adapters/webp-testing.ts";
 import { mouse } from "../editor/view/testing.ts";
 import { solidPng } from "../editor/view/solid-png.ts";
 import { canvasSnapshot, inPane, settled } from "./canvas/snapshot.ts";
@@ -1484,6 +1485,33 @@ describe("renaming and moving, with a folder on the computer", () => {
 });
 
 // Files that did not sync (#219) ----------------------------------------------
+
+describe("converting an image to WebP, with a folder on the computer", () => {
+  test("the folder and the server get the WebP and the links to it, and the original goes to the trash of both", async () => {
+    const JPEG = photo(640, 480);
+    const server = newServer({
+      日記本: { files: { "散步.md": "![[海邊.jpg|300]]\n", "海邊.jpg": JPEG } },
+    });
+    const device = await newDevice();
+    await signIn(server, device);
+    await syncToFolderAndSettle();
+    // Forced: a file that is not a note is aria-disabled, which Playwright takes for not clickable.
+    await userEvent.click(treeRow("海邊.jpg"), { button: "right", force: true });
+    await userEvent.click(page.getByRole("menuitem", { name: /^轉成 WebP…/u }));
+    const convert = page.getByRole("dialog").getByRole("button", { name: "轉成 WebP" });
+    await expect.element(convert).toBeEnabled();
+    await userEvent.click(convert);
+    await expect.element(page.getByText("已轉成「海邊.webp」。原本的圖片在垃圾桶。")).toBeVisible();
+    expect(await textAt(device.folder, "散步.md")).toBe("![[海邊.webp|300]]\n");
+    expect(isWebp(await bytesAt(device.folder, "海邊.webp"))).toBe(true);
+    expect(await bytesAt(device.folder, ".trash/海邊.jpg")).toEqual(JPEG);
+    await expect.poll(() => textOn(server, "散步.md"), SYNCED).toBe("![[海邊.webp|300]]\n");
+    await expect.poll(() => pathsOn(server), SYNCED).not.toContain("海邊.jpg");
+    expect(await pathsOn(server)).toContain("海邊.webp");
+    const trash = await server.vault("日記本").trash();
+    expect(trash._tag === "Ok" && trash.value.map(({ path }) => path)).toEqual(["海邊.jpg"]);
+  });
+});
 
 describe("a file in the folder that does not sync", () => {
   /** The server, refusing the file at `path` as `refusal` says while it says so. */

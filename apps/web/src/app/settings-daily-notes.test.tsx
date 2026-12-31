@@ -159,7 +159,7 @@ describe("the subfolders of new daily notes", () => {
   const rule = (name: string) => section().getByRole("radio", { name, exact: true });
   /** Each choice: its name, and today's note by it. */
   const choices = () =>
-    Array.from(document.querySelectorAll(".settings-option"), (each) =>
+    Array.from(section().element().querySelectorAll(".settings-option"), (each) =>
       Array.from(each.querySelectorAll("span > span"), ({ textContent }) => textContent),
     );
   const today = () => section().getByText(/^今天的筆記/);
@@ -367,6 +367,7 @@ test("the first write failed on a real folder leaves no file behind, and goes th
       taskFolder: undefined,
       taskTemplate: undefined,
       publishing: noPublishing,
+      maxEdge: 2560,
       off: undefined,
     });
     await settings.setDailyNotesFolder(notePath("日記"));

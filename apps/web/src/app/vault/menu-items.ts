@@ -1,8 +1,10 @@
 import { shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
+import { becomesWebp } from "@kushi/core/core/images/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { platform } from "../../editor/view/index.ts";
 import { DeleteIcon, MoveIcon, NewFolderIcon, NewNoteIcon, RenameIcon } from "../menu-icons.tsx";
 import type { MenuGroup, MenuItem } from "../shell/point-menu.tsx";
+import { convertingMessages } from "./converting.messages.ts";
 import type { MenuTarget } from "./entry-menu.tsx";
 import { entryMenuMessages } from "./entry-menu.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
@@ -19,6 +21,8 @@ export type EntryActions = {
 
 /** What the file tree does for the items of its menu, and what holds them back. */
 export type MenuActions = EntryActions & {
+  /** Asks before converting the image at a path to WebP (轉成 WebP); undefined where that is not offered. */
+  readonly convert: ((path: NotePath) => void) | undefined;
   /** Makes a note in `folder` (the root when undefined) and opens it, to be named. */
   readonly newNote: (folder: NotePath | undefined) => void;
   /** Makes a canvas (白板) in `folder` (the root when undefined) and opens it; undefined on a phone, which only shows them. */
@@ -63,10 +67,10 @@ export const entryGroups = (path: NotePath, actions: EntryActions): MenuGroup[] 
  * (Menu in docs/design-system.md):
  *
  * - a folder: 新增筆記、新增 Canvas、新增目錄 / 改名、搬移到… / 刪除
- * - a file: 改名、搬移到… / 刪除
+ * - a file: 改名、搬移到… / 刪除, an image that can be with 轉成 WebP… before 刪除
  * - the blank space (the root): 新增筆記、新增 Canvas、新增目錄
  *
- * Each item says itself whether it is off: renaming and moving are when
+ * Each item says itself whether it is off: renaming, moving and converting are when
  * `renamingOff` says why, as offline; creating and deleting are not (ADR 0011).
  */
 export const menuGroups = (target: MenuTarget, actions: MenuActions): MenuGroup[] => {
@@ -91,5 +95,18 @@ export const menuGroups = (target: MenuTarget, actions: MenuActions): MenuGroup[
     );
   }
   if (target.kind === "root") return [creating];
-  return [creating, ...entryGroups(target.path, actions)];
+  const { path } = target;
+  const [placing = [], ...others] = entryGroups(path, actions);
+  const { convert } = actions;
+  const converting: MenuItem[] =
+    convert === undefined || target.kind !== "file" || !becomesWebp(path)
+      ? []
+      : [
+          {
+            label: t(convertingMessages.item),
+            off: actions.renamingOff,
+            choose: () => convert(path),
+          },
+        ];
+  return [creating, placing, converting, ...others];
 };

@@ -182,6 +182,25 @@ type FigureState =
   | { readonly _tag: "notFound" }
   | { readonly _tag: "image"; readonly key: ImageKey; readonly phase: ImagePhase };
 
+/** The file `embed`, in the note at `notePath`, shows an image of. */
+const fileOf = (files: LinkedFiles, notePath: NotePath, embed: Embed): NotePath | undefined => {
+  if (embed.syntax === "web") return undefined;
+  const resolve = embed.syntax === "wiki" ? resolveLink : resolveMarkdownDestination;
+  return resolve(files, notePath, embed.target);
+};
+
+/** The file of `files` whose image is drawn at `element`, in the note at `notePath`; undefined for one on the web, or none. */
+export const imageShownAt = (
+  element: Element,
+  files: LinkedFiles,
+  notePath: NotePath,
+): NotePath | undefined => {
+  const figure = element.closest(`.${FIGURE_CLASS}`);
+  return figure === null || figure.querySelector("img") === null
+    ? undefined
+    : fileOf(files, notePath, embedOfFigure(figure));
+};
+
 export type EmbedImages = {
   /** Fills the figures drawn since the last call and lets go of the ones no longer drawn. */
   readonly sync: () => void;
@@ -331,8 +350,7 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
     }
     const files = source.files.current();
     if (files === undefined) return { _tag: "Waiting" };
-    const resolve = embed.syntax === "wiki" ? resolveLink : resolveMarkdownDestination;
-    const path = resolve(files, source.notePath, embed.target);
+    const path = fileOf(files, source.notePath, embed);
     return path === undefined ? { _tag: "Failed", failure: "missing" } : fromVault(path);
   };
 

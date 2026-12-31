@@ -1,0 +1,23 @@
+import { field } from "../field.ts";
+import { failureFields } from "./failure.ts";
+
+/** An image of the vault converted to WebP (轉成 WebP) in the app: a new file, with the links to it, in place of the old one. */
+export const imageConverted = {
+  /**
+   * `kept`: the new file is there, but the old one stayed, for `error`, or
+   * for the links that could not be rewritten. `failed`: nothing changed.
+   */
+  outcome: field.oneOf(["converted", "kept", "failed"]),
+  ...failureFields,
+  path: field.path,
+  /** The new file; none when it was not stored. */
+  to: field.optional(field.path),
+  /** How large the new one is. */
+  bytes: field.number,
+  /** How many notes and canvases had their links rewritten, and how many could not. */
+  rewritten: field.number,
+  notRewritten: field.number,
+  durationMs: field.number,
+  /** Writing what was typed, storing the new file, rewriting the links, then the old one into the trash. */
+  steps: field.optional(field.steps(["save", "store", "links", "trash"])),
+};

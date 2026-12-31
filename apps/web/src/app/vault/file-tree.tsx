@@ -38,6 +38,8 @@ import { DropLabel, type DropPlace, useDropTarget } from "./drop-import.tsx";
 import { FileName } from "./file-name.tsx";
 import type { ExpandedFolders } from "./expanded-folders.ts";
 import { MoveEntryDialog } from "./move-dialog.tsx";
+import { ConvertDialog } from "./convert-dialog.tsx";
+import { useToWebp } from "./to-webp.ts";
 import { useMoveEntry } from "./moving.ts";
 import { useNotices } from "../notice/notices.ts";
 import { useNewFolder } from "./new-folder.ts";
@@ -520,6 +522,14 @@ export const FileTree = (props: {
     });
   };
 
+  const toWebp = useToWebp();
+  const [converting, setConverting] = useState<NotePath | undefined>(undefined);
+
+  const startConverting = (path: NotePath) => {
+    setMenu(undefined);
+    setConverting(path);
+  };
+
   /**
    * The folder a drag over `element` would import into: the folder whose
    * row it is over, the folder a file's row is in, the root on blank space;
@@ -549,6 +559,7 @@ export const FileTree = (props: {
       rename: startRenaming,
       move: startMoving,
       deleteEntry: startDeleting,
+      convert: toWebp.isOffered() ? startConverting : undefined,
       renamingOff: renamingOff(remoteView, target.kind === "root" ? undefined : target.path),
     });
 
@@ -687,6 +698,18 @@ export const FileTree = (props: {
           explanation={trash.explanation}
           onDelete={() => endDeleting(deleting.target, trash)}
           onCancel={() => endDeleting(deleting.target, undefined)}
+        />
+      )}
+      {converting !== undefined && (
+        <ConvertDialog
+          path={converting}
+          onEnd={() => {
+            setConverting(undefined);
+            focusRow(converting);
+          }}
+          onReplaced={(to) => {
+            focusNext.current = to;
+          }}
         />
       )}
     </nav>

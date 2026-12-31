@@ -135,6 +135,11 @@ describe("in local mode", () => {
     held.resolve();
     await expect.poll(() => editor().text()).toBe("看 [[紅茶|那篇]]新 [[紅茶]]");
     expect(editor()).toBe(mounted);
+    // Undone in the card, what was typed goes, and no link goes back.
+    await press(withCommand("z"));
+    await expect.poll(() => editor().text()).toBe("看 [[紅茶|那篇]]");
+    await press(withCommand("{Shift>}z{/Shift}"));
+    await expect.poll(() => editor().text()).toBe("看 [[紅茶|那篇]]新 [[紅茶]]");
     await press("字");
     await press("{Escape}");
     clock.advance(3000);

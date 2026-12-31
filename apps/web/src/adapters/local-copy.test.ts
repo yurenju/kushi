@@ -26,6 +26,7 @@ import { decodeUtf8, encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import {
   AlreadyExists,
   moveToTrash,
+  restoreFromTrash,
   NoteTooLarge,
   type Vault,
   type VaultEntry,
@@ -1602,6 +1603,31 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
     expect(pushed()).toBe(2);
     expect(fullSyncs() - before).toBe(1);
     expect(await textOn(memory, "工作/b.md")).toBeUndefined();
+  });
+
+  test("deleted and put back from the trash, before a sync and after one: the server has it as here", async () => {
+    const { memory, server } = pushingServer({ "a.md": "甲" });
+    const folder = await newFolder();
+    const tab = await openTab(folder, server);
+    const path = notePath("a.md");
+    const trashed = async () => {
+      const put = await moveToTrash(tab.vault, path);
+      return put._tag === "Ok" ? put.value : panic("not put in the trash", put.error);
+    };
+
+    expect((await restoreFromTrash(tab.vault, await trashed(), path))._tag).toBe("Ok");
+    await idle(folder, tab);
+    expect(await textOn(memory, "a.md")).toBe("甲");
+
+    const again = await trashed();
+    await idle(folder, tab);
+    expect(await textOn(memory, "a.md")).toBeUndefined();
+    expect((await restoreFromTrash(tab.vault, again, path))._tag).toBe("Ok");
+    expect(tab.vault.remote.waits(path)).toBe(true);
+    await idle(folder, tab);
+    expect(await textOn(memory, "a.md")).toBe("甲");
+    expect(await inFolder(folder, "a.md")).toBe("甲");
+    expect(tab.vault.remote.pending()).toBe(0);
   });
 
   test("saved twice, the first version's push coming late neither syncs nor brings it back", async () => {

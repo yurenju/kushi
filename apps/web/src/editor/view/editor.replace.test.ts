@@ -11,19 +11,25 @@ const undoKeys = "{ControlOrMeta>}z{/ControlOrMeta}";
 const renameLink = () => [{ line: 0, from: 4, to: 6, text: "新的靈感" }];
 
 describe("replacing text from outside the editor", () => {
-  test("is one undo step of its own, apart from the typing before it", async () => {
+  test("is no undo step: undo and redo go through what was typed, the new text staying", async () => {
     const view = mount("見 [[想法]]。");
     await placeCaret(view, 0, 0);
     await userEvent.keyboard("新");
     await view.settled();
-    view.content.replace(() => [{ line: 0, from: 5, to: 7, text: "新的靈感" }]);
+    view.content.replace((text) => {
+      const at = text.indexOf("想法");
+      return at === -1 ? [] : [{ line: 0, from: at, to: at + 2, text: "新的靈感" }];
+    });
     expect(view.text()).toBe("新見 [[新的靈感]]。");
     await userEvent.keyboard(undoKeys);
     await view.settled();
-    expect(view.text()).toBe("新見 [[想法]]。");
+    expect(view.text()).toBe("見 [[新的靈感]]。");
     await userEvent.keyboard(undoKeys);
     await view.settled();
-    expect(view.text()).toBe("見 [[想法]]。");
+    expect(view.text()).toBe("見 [[新的靈感]]。");
+    await userEvent.keyboard("{ControlOrMeta>}{Shift>}z{/Shift}{/ControlOrMeta}");
+    await view.settled();
+    expect(view.text()).toBe("新見 [[新的靈感]]。");
   });
 
   test("moves the caret after the replaced range, and typing goes on there", async () => {

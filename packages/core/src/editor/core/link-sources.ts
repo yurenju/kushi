@@ -95,11 +95,14 @@ export type WrittenLink = {
  */
 export const linksIn = (note: NoteText): WrittenLink[] =>
   note.lines.flatMap(({ text }, line) =>
-    linkSourcesOf(text, describeNoteLine(note, line)).map((source) => ({
-      line,
-      source,
-      written: text.slice(source.range.from, source.range.to),
-    })),
+    // Every link has one, and most lines have none.
+    text.includes("[")
+      ? linkSourcesOf(text, describeNoteLine(note, line)).map((source) => ({
+          line,
+          source,
+          written: text.slice(source.range.from, source.range.to),
+        }))
+      : [],
   );
 
 /** The file `link`, written in the note at `writer`, points to; undefined when it points to none. */

@@ -147,6 +147,82 @@
     "from": "This file isn’t synced.",
     "text": "このファイルは同期されていません。"
   },
+  "undo": {
+    "from": "Undo",
+    "text": "元に戻す"
+  },
+  "undoing": {
+    "from": "Restoring “{name}”…",
+    "text": "「{name}」を元に戻しています…"
+  },
+  "convertingAgain": {
+    "from": "Converting “{name}” to WebP again…",
+    "text": "「{name}」をもう一度 WebP に変換しています…"
+  },
+  "undone": {
+    "from": "Restored “{name}”. The WebP is in the trash.",
+    "text": "「{name}」に戻しました。WebP はゴミ箱にあります。"
+  },
+  "undoneLinksLeft": {
+    "from": "Restored “{name}”. The WebP stays where it is, as it may still be used.",
+    "text": "「{name}」に戻しました。WebP はまだ使われている可能性があるため、そのまま残しました。"
+  },
+  "undoneNotOnServer": {
+    "from": "Restored “{name}”. Not everything has reached the server yet, so the WebP stays where it is.",
+    "text": "「{name}」に戻しました。まだサーバーに届いていないものがあるため、WebP はそのまま残しました。"
+  },
+  "undoneChanged": {
+    "from": "Restored “{name}”. The WebP was changed since, so it stays where it is.",
+    "text": "「{name}」に戻しました。WebP はその後に変更されたため、そのまま残しました。"
+  },
+  "undoneGone": {
+    "from": "Restored “{name}”. The WebP is no longer where it was.",
+    "text": "「{name}」に戻しました。WebP は元の場所にありません。"
+  },
+  "undoneStays": {
+    "from": "Restored “{name}”. The WebP couldn’t be moved to the trash and stays where it is.",
+    "text": "「{name}」に戻しました。WebP はゴミ箱に移動できず、そのまま残っています。"
+  },
+  "notUndone": {
+    "from": "“{name}” wasn’t restored.",
+    "text": "「{name}」に戻していません。"
+  },
+  "whyNotUndoneOffline": {
+    "from": "It can’t be restored while offline.",
+    "text": "オフラインのときは戻せません。"
+  },
+  "whyNotUndoneFirstSync": {
+    "from": "It can’t be restored until the sync is done.",
+    "text": "同期が終わるまで戻せません。"
+  },
+  "whyNotUndoneUnsynced": {
+    "from": "The WebP isn’t synced.",
+    "text": "WebP が同期されていません。"
+  },
+  "whyNotInTrash": {
+    "from": "It is no longer in the trash.",
+    "text": "ゴミ箱にありません。"
+  },
+  "whyTaken": {
+    "from": "Something else is where it was.",
+    "text": "元の場所に別のものがあります。"
+  },
+  "whyWebpGone": {
+    "from": "The WebP is no longer where it was.",
+    "text": "WebP が元の場所にありません。"
+  },
+  "whyWebpNotInTrash": {
+    "from": "The WebP is no longer in the trash.",
+    "text": "WebP がゴミ箱にありません。"
+  },
+  "whyWebpTaken": {
+    "from": "Something else is where the WebP was.",
+    "text": "WebP があった場所に別のものがあります。"
+  },
+  "whyNotPutBack": {
+    "from": "The file couldn’t be taken out of the trash.",
+    "text": "ファイルをゴミ箱から取り出せませんでした。"
+  },
   "offline": {
     "from": "Can’t convert while offline",
     "text": "オフラインのときは変換できません"

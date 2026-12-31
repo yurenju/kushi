@@ -6,6 +6,9 @@
  */
 import type { NotePath } from "../../core/vault/index.ts";
 import { emptyHistory, type History } from "./history.ts";
+import { withReplacements } from "./link-rewrite.ts";
+import { parseNoteText, serializeNoteText } from "./note-text.ts";
+import { replaceInHistory, type ReplacementsFor } from "./replacing.ts";
 
 /** The most notes a history is kept of. */
 export const KEPT_HISTORIES = 30;
@@ -54,6 +57,11 @@ export type KeptHistories = {
   readonly take: (path: NotePath, text: string) => History;
   /** Kushi moved or renamed files, each from a path to another. */
   readonly moved: (moves: ReadonlyMap<NotePath, NotePath>) => void;
+  /**
+   * The links of each note were rewritten in its file, as `replacementsFor`
+   * gives it for the note at a path: here they are too (`NoteContent.replace`).
+   */
+  readonly relinked: (replacementsFor: (path: NotePath) => ReplacementsFor) => void;
   readonly forget: (path: NotePath) => void;
 };
 
@@ -93,6 +101,20 @@ export const createKeptHistories = (room = KEPT_HISTORY_SIZE): KeptHistories => 
           return [[to ?? path, each] as const];
         }),
       );
+    },
+    relinked: (replacementsFor) => {
+      for (const [path, { text, history, size }] of kept) {
+        const inNote = replacementsFor(path);
+        const replacements = inNote(text);
+        kept.set(path, {
+          text:
+            replacements.length === 0
+              ? text
+              : serializeNoteText(withReplacements(parseNoteText(text), replacements)),
+          history: replaceInHistory(history, inNote),
+          size,
+        });
+      }
     },
     forget: (path) => void kept.delete(path),
   };

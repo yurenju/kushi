@@ -4,7 +4,7 @@
  * could not be.
  */
 import type { Edit, EditorState, LineChange } from "./edit-intents.ts";
-import { changesText, type History } from "./history.ts";
+import { type History, rewriteHistory } from "./history.ts";
 import { itemMarksOf } from "./list-editing.ts";
 import { describeNoteLine, noteContextOf, tableAt } from "./note-context.ts";
 import { type Line, lineAt, lineCount, lineText, type NoteText } from "./note-text.ts";
@@ -228,22 +228,6 @@ const changeAfter = (
  */
 export const imageLinkRewriter = (fates: ImageLinkFates) => {
   const rewriter = rewriterOf(fates);
-  const stepAfter = (step: History["undo"][number]): History["undo"] => {
-    const { before, after, change } = step;
-    const now = {
-      ...step,
-      before: rewriter.rewriteState(before),
-      after: rewriter.rewriteState(after),
-    };
-    if (now.before.note === before.note && now.after.note === after.note) return [step];
-    const between = changeAfter(rewriter, before.note, after.note, change);
-    const edit = {
-      state: now.after,
-      change: between,
-      ...(step.taskLink === undefined ? {} : { taskLink: step.taskLink }),
-    };
-    return changesText(now.before, edit) ? [{ ...now, change: between }] : [];
-  };
   return {
     edit: (state: EditorState): Edit => {
       const { lines } = rewriter.rewriteNote(state.note);
@@ -263,10 +247,11 @@ export const imageLinkRewriter = (fates: ImageLinkFates) => {
               },
       };
     },
-    history: ({ undo, redo, newestStepGrows }: History): History => ({
-      undo: undo.flatMap(stepAfter),
-      redo: redo.flatMap(stepAfter),
-      newestStepGrows,
-    }),
+    history: (history: History): History =>
+      rewriteHistory(history, {
+        state: rewriter.rewriteState,
+        change: ({ before, after, change }) =>
+          changeAfter(rewriter, before.note, after.note, change),
+      }),
   };
 };

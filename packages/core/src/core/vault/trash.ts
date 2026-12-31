@@ -3,7 +3,15 @@
  * `.trash/` folder, where Obsidian puts deleted files too. The vault does
  * not list it, as it does not list any dot entry.
  */
-import { type AsyncResult, err, ok } from "../../lib/result/index.ts";
+import {
+  type AsyncResult,
+  err,
+  fail,
+  gen,
+  mapError,
+  ok,
+  unreachable,
+} from "../../lib/result/index.ts";
 import { moveOneFile } from "./moving.ts";
 import {
   childPath,
@@ -13,7 +21,15 @@ import {
   type NotePath,
   splitExtension,
 } from "./note-path.ts";
-import { type AlreadyExists, type MoveFileError, type Vault, VaultAccessFailed } from "./vault.ts";
+import {
+  AlreadyExists,
+  type FileVersion,
+  type MoveFileError,
+  type ReadVersionError,
+  sameVersion,
+  type Vault,
+  VaultAccessFailed,
+} from "./vault.ts";
 
 const TRASH_FOLDER = childPath(undefined, ".trash");
 
@@ -31,6 +47,13 @@ const pathInTrash = (path: NotePath, number: number): NotePath => {
   return childPath(undefined, above.join("/"));
 };
 
+/** What was put in `.trash/`: where it is there, and the version it has there. */
+export type InFolderTrash = {
+  readonly path: NotePath;
+  /** Undefined when it could not be read. */
+  readonly version: FileVersion | undefined;
+};
+
 /**
  * Moves the file at `path` into `.trash/`, keeping its path from the root.
  * Where something is there already, the name gets the first free number
@@ -39,10 +62,14 @@ const pathInTrash = (path: NotePath, number: number): NotePath => {
 export const moveToTrash = async (
   vault: Vault,
   path: NotePath,
-): AsyncResult<void, TrashFileError> => {
+): AsyncResult<InFolderTrash, TrashFileError> => {
   for (let number = 1; ; number += 1) {
-    const moved = await moveOneFile(vault, path, pathInTrash(path, number));
-    if (moved._tag === "Ok") return ok(undefined);
+    const there = pathInTrash(path, number);
+    const moved = await moveOneFile(vault, path, there);
+    if (moved._tag === "Ok") {
+      const version = await vault.readVersion(there);
+      return ok({ path: there, version: version._tag === "Ok" ? version.value : undefined });
+    }
     const { error } = moved;
     if (error._tag === "AlreadyExists") continue;
     // Not the file gone: a file in .trash/ stands where one of its folders has to be.
@@ -51,4 +78,53 @@ export const moveToTrash = async (
     }
     return err(error);
   }
+};
+
+/** What was put in the trash is not there any more, or is not known to be: another may have its name. */
+export class GoneFromTrash {
+  readonly _tag = "GoneFromTrash";
+  constructor(
+    /** Where the file was before it was deleted. */
+    readonly path: NotePath,
+  ) {}
+}
+
+/**
+ * Why a file did not come back from the trash; it is still there, unless
+ * gone. AlreadyExists: something is at its path, or a file where a folder
+ * above it has to be.
+ */
+export type RestoreFileError = GoneFromTrash | AlreadyExists | VaultAccessFailed;
+
+/** Puts `trashed`, which `moveToTrash` put in `.trash/`, back at `path`. Resolves to its version there. */
+export const restoreFromTrash = (
+  vault: Vault,
+  trashed: InFolderTrash,
+  path: NotePath,
+): AsyncResult<FileVersion, RestoreFileError> => {
+  const asRestoring = (error: MoveFileError | ReadVersionError): RestoreFileError => {
+    switch (error._tag) {
+      case "ChangedOutside":
+        return new GoneFromTrash(path);
+      case "FileNotFound":
+        return error.path === trashed.path ? new GoneFromTrash(path) : new AlreadyExists(path);
+      case "AlreadyExists":
+      case "VaultAccessFailed":
+        return error;
+      default:
+        return unreachable(error);
+    }
+  };
+  return gen(async function* () {
+    const { version } = trashed;
+    const now = yield* mapError(await vault.readVersion(trashed.path), asRestoring);
+    // Emptied, and filled again since: another file has the name.
+    if (version === undefined || !sameVersion(now, version)) {
+      return yield* fail(new GoneFromTrash(path));
+    }
+    yield* mapError(await vault.moveFile(trashed.path, path, version), asRestoring);
+    return yield* mapError(await vault.readVersion(path), (error) =>
+      error._tag === "FileNotFound" ? new GoneFromTrash(path) : error,
+    );
+  });
 };

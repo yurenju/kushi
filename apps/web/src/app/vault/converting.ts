@@ -1,63 +1,49 @@
 /**
  * Converting an image of the vault to WebP (轉成 WebP): the WebP is stored
- * beside it, the links to it rewritten as for a rename (`moveRewritingLinks`),
- * and only once nothing is known to use the original any more
- * (`findStillUsing`), on the server as well where there is one, does it go to
- * the trash. Stopped anywhere before that, both files are there, and every
- * link finds one.
+ * beside it and put in its place (`replaceImage`). Undoing that (復原), from
+ * the notice or, converted from a note, with Ctrl+Z there, does the same the
+ * other way round with the original back from the trash, and making it again
+ * (重做) with that same WebP.
  */
 import { webpNameOf } from "@kushi/core/core/images/index.ts";
-import { vaultFilesOf } from "@kushi/core/core/links/index.ts";
-import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
 import {
-  canOpen,
+  type AlreadyExists,
   ChangedOutside,
   childPath,
   type CreateFileError,
   type FileVersion,
   folderOf,
-  isCanvas,
-  isNote,
+  type GoneFromTrash,
   matchKey,
   nameOf,
   nextFreeName,
-  nfc,
   type NotePath,
   type ReadVersionError,
+  type RestoreFileError,
   sameVersion,
+  type TrashFileError,
   type Vault,
-  withoutEntry,
 } from "@kushi/core/core/vault/index.ts";
-import {
-  type AsyncResult,
-  fail,
-  gen,
-  match,
-  ok,
-  panic,
-  unreachable,
-} from "@kushi/core/lib/result/index.ts";
-import type { VaultAdapter } from "@kushi/core/sync/capabilities.ts";
-import { failureOf, fileAt } from "@kushi/core/sync/diagnostics/index.ts";
-import { adapterIn, remoteOf } from "../../adapters/remote-vault.ts";
+import { type AsyncResult, fail, gen, match, unreachable } from "@kushi/core/lib/result/index.ts";
+import type { DiagnosticId } from "@kushi/core/sync/diagnostics/index.ts";
+import { type Message } from "@kushi/core/lib/i18n/index.ts";
 import { t } from "../../lib/i18n/index.ts";
+import { commonMessages } from "../common.messages.ts";
 import { sentences } from "../joining.ts";
-import { showClosableWarning, useNotices } from "../notice/notices.ts";
-import { filesIn, useOpening, usePanes } from "../panes/panes.tsx";
+import { type NoticeAction, showClosableWarning, useNotices } from "../notice/notices.ts";
+import { useOpening, usePanes } from "../panes/panes.tsx";
 import { useTaskStore } from "../tasks/task-store.ts";
 import { useComingBack } from "./coming-back.ts";
 import { convertingMessages } from "./converting.messages.ts";
-import { useTrash } from "./deleting.ts";
+import { type InTrash, useTrash } from "./deleting.ts";
 import { ImageExcluded, type ImageStore, useImageStore } from "./image-store.ts";
 import { excludedPathsOf } from "./importing.ts";
-import { notesToRead } from "./link-check.ts";
-import { moveRewritingLinks } from "./link-rewriting.ts";
-import { LINKS_NOTICE, progressShownIn, showRewritten } from "./moving.ts";
-import type { OpenNotes } from "./open-notes.ts";
+import { LINKS_NOTICE, showRewritten } from "./moving.ts";
+import { useMoves } from "./moves.ts";
 import { useRecorder } from "./recording.ts";
-import { type RenamingOff, useRemoteStatus, whyRenamingOff } from "./remote-status.ts";
+import { remoteViewOf, type RenamingOff, whyRenamingOff } from "./remote-status.ts";
+import { type Left, type Replaced, replaceImage } from "./replacing-image.ts";
 import { useSaving } from "./saving-context.ts";
-import { findStillUsing } from "./still-using.ts";
 import { useCapabilities, useVault } from "./vault-context.ts";
 import { useVaultListing, type VaultListing } from "./vault-listing.ts";
 
@@ -87,12 +73,15 @@ export const pathsTaken = (
   ...images.coming(),
 ];
 
+/** An image where it was put, and its version there. */
+type Placed = { readonly path: NotePath; readonly version: FileVersion };
+
 /** Stores the WebP in a file of its own, if the original is still what was converted. */
 const store = (
   vault: Vault,
   { path, version, webp }: ConvertedImage,
   taken: () => readonly NotePath[],
-): AsyncResult<NotePath, ChangedOutside | ImageExcluded | CreateFileError | ReadVersionError> =>
+): AsyncResult<Placed, ChangedOutside | ImageExcluded | CreateFileError | ReadVersionError> =>
   gen(async function* () {
     const [rules, content] = await Promise.all([excludedPathsOf(vault), webp.arrayBuffer()]);
     const now = yield* await vault.readVersion(path);
@@ -102,32 +91,12 @@ const store = (
       const to = webpPathOf(path, there);
       if (rules.isExcluded(to, "file")) return yield* fail(new ImageExcluded());
       const made = await vault.createFile(to, new Uint8Array(content));
-      if (made._tag === "Ok") return to;
+      if (made._tag === "Ok") return { path: to, version: made.value };
       // Made by another meanwhile.
       if (made.error._tag !== "AlreadyExists") return yield* fail(made.error);
       there.push(to);
     }
   });
-
-/**
- * The notes and canvases that may hold a link to one of `targets`: those the
- * server's link index tells of, where the vault has one, every canvas, and
- * what is open, which may have links not saved yet.
- */
-const mayLinkTo = async (
-  adapter: VaultAdapter,
-  listing: VaultListing,
-  targets: readonly NotePath[],
-  open: Pick<OpenNotes, "fileAt">,
-): Promise<readonly NotePath[]> => {
-  const files = (listing.noteListFiles() ?? []).filter(({ path }) => canOpen(path));
-  const notes = files.filter(({ path }) => isNote(path));
-  const { paths } = await notesToRead(adapter, notes, new Set(targets));
-  const others = files.flatMap(({ path }) =>
-    isCanvas(path) || open.fileAt(path) !== undefined ? [path] : [],
-  );
-  return [...new Set([...paths, ...others])];
-};
 
 /** The conversions going on in each vault: one at a time, so an image asked for twice is converted once. */
 const goingOn = new WeakMap<Vault, Promise<void>>();
@@ -138,6 +107,35 @@ const inTurn = (vault: Vault, work: () => Promise<void>): Promise<void> => {
   goingOn.set(vault, mine);
   return mine;
 };
+
+/** The two images of a conversion: the one in use now is one of them. */
+type Which = "original" | "webp";
+
+/** One of them: where it is, or in the trash, was. */
+type Image = {
+  readonly path: NotePath;
+  readonly at: { readonly version: FileVersion } | { readonly inTrash: InTrash };
+};
+
+/** Where the image is now that may have moved in Kushi since. */
+type Whereabouts = (path: NotePath) => NotePath;
+
+/** Puts `image` back where it was, unless it is there, the other one still at `from`. */
+const putBack = (
+  vault: Vault,
+  image: Image,
+  from: NotePath,
+  operation: DiagnosticId | undefined,
+): AsyncResult<Placed, RestoreFileError | ReadVersionError> =>
+  gen(async function* () {
+    yield* await vault.readVersion(from);
+    const { path, at } = image;
+    const version =
+      "inTrash" in at
+        ? yield* await at.inTrash.restore(operation)
+        : yield* await vault.readVersion(path);
+    return { path, version };
+  });
 
 const OFF = {
   offline: convertingMessages.whyOffline,
@@ -162,19 +160,88 @@ const whyNot = (
     VaultAccessFailed: () => t(convertingMessages.whyNotStored),
   });
 
+/** What is said once `name`, the one or the other, is in use. */
+const SAID = {
+  webp: {
+    done: convertingMessages.converted,
+    linksLeft: convertingMessages.linksLeft,
+    notOnServer: convertingMessages.notOnServer,
+    changed: convertingMessages.originalChanged,
+    gone: convertingMessages.originalGone,
+    stays: convertingMessages.originalStays,
+    going: convertingMessages.convertingAgain,
+    not: convertingMessages.notConverted,
+    off: OFF,
+    whyNotInTrash: convertingMessages.whyWebpNotInTrash,
+    whyTaken: convertingMessages.whyWebpTaken,
+    whyGone: convertingMessages.whyWebpGone,
+    whyOtherGone: convertingMessages.whyGone,
+  },
+  original: {
+    done: convertingMessages.undone,
+    linksLeft: convertingMessages.undoneLinksLeft,
+    notOnServer: convertingMessages.undoneNotOnServer,
+    changed: convertingMessages.undoneChanged,
+    gone: convertingMessages.undoneGone,
+    stays: convertingMessages.undoneStays,
+    going: convertingMessages.undoing,
+    not: convertingMessages.notUndone,
+    off: {
+      offline: convertingMessages.whyNotUndoneOffline,
+      firstSync: convertingMessages.whyNotUndoneFirstSync,
+      unsynced: convertingMessages.whyNotUndoneUnsynced,
+      unsyncedInside: convertingMessages.whyNotUndoneUnsynced,
+    },
+    whyNotInTrash: convertingMessages.whyNotInTrash,
+    whyTaken: convertingMessages.whyTaken,
+    whyGone: convertingMessages.whyGone,
+    whyOtherGone: convertingMessages.whyWebpGone,
+  },
+} as const satisfies Record<Which, unknown>;
+
+/** Why one was not put back in place of the other, and whether trying again may help. */
+const whyNotBack = (
+  error: GoneFromTrash | AlreadyExists | ReadVersionError,
+  which: Which,
+  other: NotePath,
+): { readonly why: Message; readonly again: boolean } =>
+  match(error, {
+    GoneFromTrash: () => ({ why: SAID[which].whyNotInTrash, again: false }),
+    AlreadyExists: () => ({ why: SAID[which].whyTaken, again: true }),
+    FileNotFound: ({ path }) => ({
+      why: path === other ? SAID[which].whyOtherGone : SAID[which].whyGone,
+      again: false,
+    }),
+    VaultAccessFailed: () => ({ why: convertingMessages.whyNotPutBack, again: true }),
+  });
+
+/** What is said of one that did not go to the trash. */
+const notTrashed = (error: TrashFileError, which: Which, name: string): string =>
+  match(error, {
+    ChangedOutside: () => t(SAID[which].changed, { name }),
+    FileNotFound: () => t(SAID[which].gone, { name }),
+    VaultAccessFailed: () => t(SAID[which].stays, { name }),
+  });
+
+/** What asks for a conversion: the image and, where it was asked for in one, the note. */
+export type Converting = {
+  /** The note it was converted from: undoing in it undoes the conversion in its turn. */
+  readonly note?: NotePath | undefined;
+  /** An image was replaced by the one at `to`, once it is in the trash, just before it goes off the lists. */
+  readonly onReplaced?: ((to: NotePath) => void) | undefined;
+};
+
 /**
  * Puts a converted image in place of the original, and says in a notice how
- * that went. `onReplaced` is told where it is once the original is in the
- * trash, just before that goes off the lists.
+ * that went, with a button that undoes it (復原).
  */
 export const useConvertImage = (): ((
   image: ConvertedImage,
-  onReplaced?: (to: NotePath) => void,
+  converting?: Converting,
 ) => Promise<void>) => {
   const vault = useVault();
   const capabilities = useCapabilities();
-  const remote = useRemoteStatus(vault);
-  const { autosaves, openNotes } = useSaving();
+  const { autosaves, openNotes, leftNotes } = useSaving();
   const listing = useVaultListing();
   const images = useImageStore();
   const comingBack = useComingBack();
@@ -184,166 +251,214 @@ export const useConvertImage = (): ((
   const recorder = useRecorder();
   const panes = usePanes();
   const trash = useTrash();
-  const run = async (image: ConvertedImage, onReplaced?: (to: NotePath) => void) => {
+  const moves = useMoves();
+  const parts = {
+    vault,
+    capabilities,
+    autosaves,
+    openNotes,
+    leftNotes,
+    listing,
+    tasks,
+    trash,
+    notices,
+    recorder,
+    panes,
+    comingBack,
+  };
+
+  /** Where the image last known at `path` is: Kushi may have moved it since. */
+  const nowAt: Whereabouts = (path) => {
+    const there = new Set(listing.files()?.targets.map((target) => target.path) ?? []);
+    return there.has(path) ? path : (moves.placesOf(path).find((to) => there.has(to)) ?? path);
+  };
+
+  /** Says that `which` is in use now, and what became of the other; `actions` go with it. */
+  const sayReplaced = (
+    which: Which,
+    to: NotePath,
+    left: Left,
+    actions: readonly NoticeAction[],
+  ) => {
+    const said = SAID[which];
+    const name = nameOf(to);
+    const warn = (text: string) => showClosableWarning(notices, LINKS_NOTICE, text, actions);
+    switch (left._tag) {
+      case "InTrash":
+        notices.show({
+          key: LINKS_NOTICE,
+          tone: "info",
+          text: t(said.done, { name }),
+          ...(actions.length === 0 ? {} : { actions }),
+        });
+        return;
+      case "MayBeUsed":
+        showRewritten(
+          notices,
+          left,
+          left.descriptions,
+          (path) => opening.open({ kind: "file", path }),
+          { first: t(said.linksLeft, { name }), actions },
+        );
+        return;
+      case "NotOnServer":
+        warn(t(said.notOnServer, { name }));
+        return;
+      case "NotTrashed":
+        warn(notTrashed(left.error, which, name));
+        return;
+      default:
+        unreachable(left);
+    }
+  };
+
+  /** The conversion once the WebP is in use, for it to be undone and made again. */
+  const conversionOf = (
+    { path, version, webp }: ConvertedImage,
+    { onReplaced }: Pick<Converting, "onReplaced">,
+  ) => {
+    const both: Record<Which, Image | undefined> = {
+      original: { path, at: { version } },
+      webp: undefined,
+    };
+    let inUse: Which = "original";
+    /** The one to be in use once what was asked for is done. */
+    let wanted: Which = "webp";
+    let asked = 0;
+    /** Undoing it failed: it is no step to undo any more, only the notice tries again. */
+    let gaveUp = false;
+
+    /** `which` is in use now, and the other, last at `from`, is where `left` says. */
+    const replaced = (
+      which: Which,
+      from: NotePath,
+      done: Extract<Replaced<unknown>, { _tag: "Replaced" }>,
+    ) => {
+      const other = which === "webp" ? "original" : "webp";
+      const { left } = done;
+      const before = both[other];
+      both[which] = { path: done.to, at: { version: done.version } };
+      if (left._tag === "InTrash") both[other] = { path: from, at: { inTrash: left.inTrash } };
+      else if (before !== undefined) both[other] = { ...before, path: from };
+      inUse = which;
+      gaveUp = false;
+      const isGone = left._tag === "NotTrashed" && left.error._tag === "FileNotFound";
+      if (left._tag === "InTrash") onReplaced?.(done.to);
+      if (left._tag === "InTrash" || isGone) listing.removed(from);
+      const undo = { label: t(convertingMessages.undo), run: () => void ask("original") };
+      sayReplaced(which, done.to, left, which === "webp" ? [undo] : []);
+    };
+
+    const putInUse = async (which: Which) => {
+      const [image, other] = [both[which], both[which === "webp" ? "original" : "webp"]];
+      if (inUse === which || image === undefined || other === undefined) return;
+      const from = nowAt(other.path);
+      const said = SAID[which];
+      const failed = (why: Message, again: boolean) => {
+        gaveUp = true;
+        showClosableWarning(
+          notices,
+          LINKS_NOTICE,
+          sentences(t(said.not, { name: nameOf(path) }), t(why)),
+          again ? [{ label: t(commonMessages.tryAgain), run: () => void ask(which) }] : [],
+        );
+      };
+      const off = whyRenamingOff(remoteViewOf(vault), from);
+      if (off !== undefined) {
+        failed(said.off[off], true);
+        return;
+      }
+      // The one in use is never in the trash.
+      if (!("version" in other.at)) return;
+      const back = "version" in image.at ? { ...image, path: nowAt(image.path) } : image;
+      await replaceImage(
+        parts,
+        {
+          from,
+          version: other.at.version,
+          place: (asking, operation) => putBack(asking, back, from, operation),
+          about: { way: which === "webp" ? "redo" : "undo", bytes: webp.size },
+        },
+        (done) => {
+          switch (done._tag) {
+            case "NotReached":
+              failed(said.off.offline, true);
+              return;
+            case "NotPlaced": {
+              const { why, again } = whyNotBack(done.error, which, from);
+              failed(why, again);
+              return;
+            }
+            case "Replaced":
+              replaced(which, from, done);
+              return;
+            default:
+              unreachable(done);
+          }
+        },
+      );
+    };
+
+    /** Has `which` in use, once what was asked for before is done; false when it is, or is about to be. */
+    const ask = (which: Which): boolean => {
+      if (wanted === which) return false;
+      wanted = which;
+      asked += 1;
+      // In place of the notice there was: its button would ask for this again.
+      const text = t(SAID[which].going, { name: nameOf(path) });
+      notices.show({ key: LINKS_NOTICE, tone: "info", text, stays: true });
+      void inTurn(vault, async () => {
+        await putInUse(which);
+        asked -= 1;
+        // One that failed is not in use after all, and can be asked for again.
+        if (asked === 0) wanted = inUse;
+      });
+      return true;
+    };
+    return { replaced, undo: () => !gaveUp && ask("original"), redo: () => ask("webp") };
+  };
+
+  const run = async (image: ConvertedImage, { note, onReplaced }: Converting) => {
     const from = image.path;
-    const server = remoteOf(vault);
     const notConverted = (why: string) =>
       showClosableWarning(
         notices,
         `not-converted:${from}`,
         sentences(t(convertingMessages.notConverted, { name: nameOf(from) }), why),
       );
-    const off = whyRenamingOff(remote, from);
+    const off = whyRenamingOff(remoteViewOf(vault), from);
     if (off !== undefined) {
       notConverted(t(OFF[off]));
       return;
     }
-    const operation = recorder.start("ImageConverted");
-    const about = { path: fileAt(from), bytes: image.webp.size };
-    const adapter = adapterIn({ vault, capabilities }, operation.id);
-    if (listing.provisional()) await listing.firstEnded;
-    operation.step("save");
-    await autosaves.flush();
-    // In line with the server first, as before a rename there: what other devices linked is rewritten too.
-    const before = await server?.settle([from]);
-    if (before?.reached === false) {
-      operation.end({
-        ...about,
-        outcome: "failed",
-        why: "offline",
-        rewritten: 0,
-        notRewritten: 0,
-      });
-      notConverted(t(OFF.offline));
-      return;
-    }
-    if (before !== undefined) await listing.list();
-    operation.step("store");
-    const stored = await store(adapter.vault, image, () => pathsTaken(listing, images));
-    // Listed for the links to find it as they change, or for what is gone to be seen so.
-    await listing.list();
-    if (stored._tag === "Err") {
-      const { error } = stored;
-      operation.end({
-        ...about,
-        outcome: "failed",
-        rewritten: 0,
-        notRewritten: 0,
-        ...failureOf(error),
-      });
-      notConverted(whyNot(error, from));
-      return;
-    }
-    const to = stored.value;
-    const name = nameOf(to);
-
-    operation.step("links");
-    const done = await moveRewritingLinks({
-      vault: adapter.vault,
-      // As before the new file was there: a link that would find it in place of another keeps that one.
-      files: vaultFilesOf(withoutEntry(listing.tree() ?? [], to)),
-      moves: new Map([[from, to]]),
-      // The new file stands where it would have moved to.
-      move: async () => ok(undefined),
-      mayLink: await mayLinkTo(adapter, listing, [from, to], openNotes),
-      open: openNotes,
-      onProgress: progressShownIn(notices),
-    });
-    const {
-      plan,
-      rewritten,
-      rewrittenCanvases,
-      notRewritten: unwritten,
-    } = done._tag === "Ok" ? done.value : panic("rewriting links failed with nothing to move");
-    const moved = await tasks.moved(plan, new Map());
-    const tasksWritten = tasks.getSnapshot().file.tasks.every(({ id }) => tasks.isSaved(id));
-    const descriptions = tasksWritten ? moved : { rewritten: 0, left: true };
-    // A word being composed holds the change to its note back.
-    await Promise.all(
-      plan.after.targets.map(({ path }) => openNotes.get(path)?.composed() ?? Promise.resolve()),
+    const { replaced, undo, redo } = conversionOf(image, { onReplaced });
+    await replaceImage(
+      parts,
+      {
+        from,
+        version: image.version,
+        place: (asking) => store(asking, image, () => pathsTaken(listing, images)),
+        onRewriting: () => {
+          if (note !== undefined) openNotes.get(note)?.addOutsideStep({ undo, redo });
+        },
+        about: { bytes: image.webp.size },
+      },
+      (done) => {
+        switch (done._tag) {
+          case "NotReached":
+            notConverted(t(OFF.offline));
+            return;
+          case "NotPlaced":
+            notConverted(whyNot(done.error, from));
+            return;
+          case "Replaced":
+            replaced("webp", from, done);
+            return;
+          default:
+            unreachable(done);
+        }
+      },
     );
-    await autosaves.flush();
-    operation.step("check");
-    const settled = await server?.settle([from]);
-    await listing.list();
-    const using = await findStillUsing(adapter.vault, { from, to }, settled, {
-      listing,
-      openNotes,
-      tasks,
-    });
-    const notRewritten = [...new Set([...unwritten, ...using.files])];
-    const tasksLeft = descriptions?.left === true || using.tasks;
-    // Gone from the server before these are there, the original would leave links without an image on other devices.
-    const isThere =
-      settled === undefined ||
-      (settled.reached &&
-        ![...settled.apart].some((path) => nfc(path) === nfc(to) || path === taskStorePath));
-    const counted = { rewritten, notRewritten: notRewritten.length };
-    const ended = { ...about, to: fileAt(to), ...counted };
-    /** Has what is on screen show the vault as it is now. */
-    const showNow = async () => {
-      await listing.list();
-      // On screen as it was read, a canvas would still show the original.
-      if (filesIn(panes.now()).some(isCanvas)) await comingBack.run();
-    };
-
-    if (notRewritten.length > 0 || tasksLeft) {
-      operation.end({
-        ...ended,
-        outcome: "kept",
-        why: notRewritten.length > 0 ? "links" : "tasks",
-      });
-      showRewritten(
-        notices,
-        { rewritten, rewrittenCanvases, notRewritten },
-        { rewritten: descriptions?.rewritten ?? 0, left: tasksLeft },
-        (path) => opening.open({ kind: "file", path }),
-        t(convertingMessages.linksLeft, { name }),
-      );
-      await showNow();
-      return;
-    }
-
-    if (!isThere) {
-      operation.end({ ...ended, outcome: "kept", why: "notOnServer" });
-      showClosableWarning(notices, LINKS_NOTICE, t(convertingMessages.notOnServer, { name }));
-      await showNow();
-      return;
-    }
-
-    operation.step("trash");
-    const put = await trash.putFileAt(from, image.version, operation.id);
-    const isGone = put._tag === "Err" && put.error._tag === "FileNotFound";
-    operation.end(
-      put._tag === "Ok"
-        ? { ...ended, outcome: "converted" }
-        : { ...ended, outcome: isGone ? "converted" : "kept", ...failureOf(put.error) },
-    );
-    switch (put._tag) {
-      case "Ok":
-        onReplaced?.(to);
-        listing.removed(from);
-        notices.show({
-          key: LINKS_NOTICE,
-          tone: "info",
-          text: t(convertingMessages.converted, { name }),
-        });
-        break;
-      case "Err":
-        showClosableWarning(
-          notices,
-          LINKS_NOTICE,
-          match(put.error, {
-            ChangedOutside: () => t(convertingMessages.originalChanged, { name }),
-            FileNotFound: () => t(convertingMessages.originalGone, { name }),
-            VaultAccessFailed: () => t(convertingMessages.originalStays, { name }),
-          }),
-        );
-        break;
-      default:
-        unreachable(put);
-    }
-    await showNow();
   };
-  return (image, onReplaced) => inTurn(vault, () => run(image, onReplaced));
+  return (image, converting = {}) => inTurn(vault, () => run(image, converting));
 };

@@ -7,7 +7,7 @@
 // implements one may refine its signature; what stays is that each is
 // optional and looked up by name.
 import type { AsyncResult } from "../lib/result/index.ts";
-import type { DescriptionsMoved, NoThumbnail, Thumbnail } from "./protocol.ts";
+import type { ContentHash, DescriptionsMoved, NoThumbnail, Thumbnail } from "./protocol.ts";
 import type { SearchHit } from "./search.ts";
 import type {
   AlreadyExists,
@@ -15,6 +15,7 @@ import type {
   FileNotFound,
   FileVersion,
   NotePath,
+  RestoreFileError,
   Vault,
   VaultAccessFailed,
   VaultFile,
@@ -55,6 +56,13 @@ export type HistoryEntry = { readonly id: string; readonly savedAt: number };
 
 export type { SearchHit } from "./search.ts";
 
+/** What `trashFile` put in the trash, for `restoreTrashed` to find it there. */
+export type InServerTrash = {
+  readonly path: NotePath;
+  /** Of its content; undefined when that had not reached the server yet. */
+  readonly hash: ContentHash | undefined;
+};
+
 /** Stops what a subscription started. */
 export type Unsubscribe = () => void;
 
@@ -87,7 +95,13 @@ export type ExtendedCapabilities = {
   readonly trashFile: (
     path: NotePath,
     expected: FileVersion,
-  ) => AsyncResult<void, ChangedOutside | FileNotFound | VaultAccessFailed>;
+  ) => AsyncResult<InServerTrash, ChangedOutside | FileNotFound | VaultAccessFailed>;
+  /**
+   * Puts what `trashFile` put in the trash back where it was, that very
+   * content, however often the path was deleted. Resolves to its new version.
+   * Only while the server is reached.
+   */
+  readonly restoreTrashed: (trashed: InServerTrash) => AsyncResult<FileVersion, RestoreFileError>;
   /**
    * Reads many notes in one request (批次讀取). A note this device holds at
    * the version last listed is given without asking for it, and one asked

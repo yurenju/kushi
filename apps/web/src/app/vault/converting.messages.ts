@@ -103,6 +103,71 @@ export const convertingMessages = defineMessages("converting", {
   whyOffline: { about: "The reason", en: "It can’t be converted while offline." },
   whyFirstSync: { about: "The reason", en: "It can’t be converted until the sync is done." },
   whyUnsynced: { about: "The reason", en: "This file isn’t synced." },
+  undo: {
+    about: "Button of the notice once an image was converted: takes the conversion back",
+    en: "Undo",
+  },
+  undoing: {
+    about: "Notice while a conversion is undone. {name} is the original image’s file name",
+    en: "Restoring “{name}”…",
+  },
+  convertingAgain: {
+    about: "Notice while an undone conversion is made again. {name} is the original’s file name",
+    en: "Converting “{name}” to WebP again…",
+  },
+  undone: {
+    about: "Notice once a conversion was undone. {name} is the original image’s file name",
+    en: "Restored “{name}”. The WebP is in the trash.",
+  },
+  undoneLinksLeft: {
+    about:
+      "Notice when some links could not be changed back, a sentence before which ones. {name} is the original’s file name",
+    en: "Restored “{name}”. The WebP stays where it is, as it may still be used.",
+  },
+  undoneNotOnServer: {
+    about:
+      "Notice: the original or the changed links did not get to the server, so other devices still need the WebP. {name} is the original’s file name",
+    en: "Restored “{name}”. Not everything has reached the server yet, so the WebP stays where it is.",
+  },
+  undoneChanged: {
+    about: "Notice: the WebP was changed since the conversion. {name} is the original’s file name",
+    en: "Restored “{name}”. The WebP was changed since, so it stays where it is.",
+  },
+  undoneGone: {
+    about:
+      "Notice: the WebP was moved or deleted elsewhere meanwhile. {name} is the original’s file name",
+    en: "Restored “{name}”. The WebP is no longer where it was.",
+  },
+  undoneStays: {
+    about: "Notice when moving the WebP to the trash failed. {name} is the original’s file name",
+    en: "Restored “{name}”. The WebP couldn’t be moved to the trash and stays where it is.",
+  },
+  notUndone: {
+    about:
+      "Notice when a conversion could not be undone and nothing changed, a sentence before the reason. {name} is the original’s file name",
+    en: "“{name}” wasn’t restored.",
+  },
+  whyNotUndoneOffline: { about: "The reason", en: "It can’t be restored while offline." },
+  whyNotUndoneFirstSync: {
+    about: "The reason",
+    en: "It can’t be restored until the sync is done.",
+  },
+  whyNotUndoneUnsynced: { about: "The reason", en: "The WebP isn’t synced." },
+  whyNotInTrash: { about: "The reason: the original is gone", en: "It is no longer in the trash." },
+  whyTaken: { about: "The reason", en: "Something else is where it was." },
+  whyWebpGone: { about: "The reason", en: "The WebP is no longer where it was." },
+  whyWebpNotInTrash: {
+    about: "The reason why an undone conversion was not made again",
+    en: "The WebP is no longer in the trash.",
+  },
+  whyWebpTaken: {
+    about: "The reason why an undone conversion was not made again",
+    en: "Something else is where the WebP was.",
+  },
+  whyNotPutBack: {
+    about: "The reason why neither the original nor the WebP came back",
+    en: "The file couldn’t be taken out of the trash.",
+  },
   offline: {
     about: "Small print at the end of the menu of an image in a note, why the item is off",
     en: "Can’t convert while offline",

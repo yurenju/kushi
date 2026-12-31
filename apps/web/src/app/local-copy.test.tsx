@@ -1516,6 +1516,27 @@ describe("converting an image to WebP, with a folder on the computer", () => {
     expect(trash._tag === "Ok" && trash.value.map(({ path }) => path)).toEqual(["海邊.jpg"]);
   });
 
+  test("undone: the folder and the server have the original again and the links to it, the WebP in the trash of both", async () => {
+    const server = newServer({
+      日記本: { files: { "散步.md": "![[海邊.jpg|300]]\n", "海邊.jpg": JPEG } },
+    });
+    const device = await newDevice();
+    await signIn(server, device);
+    await syncToFolderAndSettle();
+    await convertPhoto();
+    const undo = page.getByRole("button", { name: "復原", exact: true });
+    await expect.element(undo).toBeVisible();
+    await userEvent.click(undo);
+    await expect.element(page.getByText("已還原「海邊.jpg」。WebP 在垃圾桶。")).toBeVisible();
+    expect(await textAt(device.folder, "散步.md")).toBe("![[海邊.jpg|300]]\n");
+    expect(await bytesAt(device.folder, "海邊.jpg")).toEqual(JPEG);
+    expect(isWebp(await bytesAt(device.folder, ".trash/海邊.webp"))).toBe(true);
+    // The original is there before the WebP goes.
+    expect(await pathsOn(server)).toContain("海邊.jpg");
+    await expect.poll(() => textOn(server, "散步.md"), SYNCED).toBe("![[海邊.jpg|300]]\n");
+    await expect.poll(() => pathsOn(server), SYNCED).not.toContain("海邊.webp");
+  });
+
   test("a link another device just added is rewritten too", async () => {
     const server = newServer({ 日記本: { files: { "散步.md": "一\n", "海邊.jpg": JPEG } } });
     const device = await newDevice();

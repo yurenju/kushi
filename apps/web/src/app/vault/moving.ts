@@ -30,7 +30,7 @@ import { CannotTakeName } from "../../adapters/local-copy-rename.ts";
 import { NotOnServer } from "../../adapters/local-copy.ts";
 import { adapterIn } from "../../adapters/remote-vault.ts";
 import { filesIn, useOpening, usePanes } from "../panes/panes.tsx";
-import { type Notices, useNotices } from "../notice/notices.ts";
+import { type NoticeAction, type Notices, useNotices } from "../notice/notices.ts";
 import {
   type LinkProgress,
   moveOnServerRewritingLinks,
@@ -195,7 +195,8 @@ const together = (sentences: readonly string[]): string =>
  * How rewriting the links went: how many notes, canvases and tasks changed, or that none
  * needed to, so the person knows nothing was left out. Notes whose links could not be written are listed by path
  * (two may share a name), each opening its note, and the notice stays
- * until closed. `first` is said before all that.
+ * until closed. `first` is said before all that, and one that stays has
+ * `actions` before its 關閉.
  */
 export const showRewritten = (
   notices: Notices,
@@ -206,10 +207,14 @@ export const showRewritten = (
   }: Pick<Rewritten, "rewritten" | "rewrittenCanvases" | "notRewritten">,
   descriptions: DescriptionsMoved | undefined,
   open: (path: NotePath) => void,
-  first?: string,
+  {
+    first,
+    actions = [],
+  }: { readonly first?: string; readonly actions?: readonly NoticeAction[] } = {},
 ) => {
   const tasks = [...(first === undefined ? [] : [first]), ...ofTasks(descriptions)];
   const close = { label: t(commonMessages.close), run: () => notices.dismiss(LINKS_NOTICE) };
+  const buttons = [...actions, close];
   if (notRewritten.length > 0) {
     const left = ofLinkingFiles(LEFT, notRewritten.length, notRewritten.filter(isCanvas).length);
     notices.show({
@@ -229,7 +234,7 @@ export const showRewritten = (
         label: withoutNoteExtension(path),
         run: () => open(path),
       })),
-      actions: [close],
+      actions: buttons,
     });
     return;
   }
@@ -238,7 +243,7 @@ export const showRewritten = (
   const text = said.length === 0 ? t(movingMessages.noLinks) : together(said);
   notices.show(
     descriptions?.left === true
-      ? { key: LINKS_NOTICE, tone: "warn", text, actions: [close] }
+      ? { key: LINKS_NOTICE, tone: "warn", text, actions: buttons }
       : { key: LINKS_NOTICE, tone: "info", text },
   );
 };
@@ -363,6 +368,7 @@ export const useMoveEntry = (): ((
             : { ...failureOf(stopped.error), stoppedAt: fileAt(stopped.failed) }),
         });
         recentNotes.moved(moved);
+        leftNotes.linksMoved(plan);
         leftNotes.moved(moved);
         moveCanvasPlaces(vault.name, moved);
         const made = stopped === undefined ? new Map([[from, to]]) : moved;

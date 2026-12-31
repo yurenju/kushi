@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
+import { panic } from "../../lib/result/index.ts";
 import { createMemoryVault } from "./memory-vault.ts";
-import { moveToTrash, type Vault } from "./index.ts";
+import { type InFolderTrash, moveToTrash, restoreFromTrash, type Vault } from "./index.ts";
 import { notePath } from "./vault-contract.ts";
 
 describe("moving a file into .trash/", () => {
@@ -50,5 +51,52 @@ describe("moving a file into .trash/", () => {
       error: { _tag: "VaultAccessFailed" },
     });
     expect(await vault.readNote(notePath("日記/a.md"))).toMatchObject({ value: { text: "a" } });
+  });
+});
+
+describe("putting a file back from .trash/", () => {
+  const IDEA = notePath("筆記/想法.md");
+  const trashed = async (vault: Vault): Promise<InFolderTrash> => {
+    const put = await moveToTrash(vault, IDEA);
+    return put._tag === "Ok" ? put.value : panic("not put in the trash", put.error);
+  };
+
+  test("the one that was put there comes back, not another deleted from the same path", async () => {
+    const vault = createMemoryVault({
+      name: "v",
+      files: { [IDEA]: "這一份", ".trash/筆記/想法.md": "以前的" },
+    });
+    const put = await trashed(vault);
+    const back = await restoreFromTrash(vault, put, IDEA);
+    expect(vault.textOf(IDEA)).toBe("這一份");
+    expect(vault.textOf(".trash/筆記/想法.md")).toBe("以前的");
+    expect(vault.textOf(".trash/筆記/想法 2.md")).toBeUndefined();
+    expect(back).toEqual(await vault.readVersion(IDEA));
+  });
+
+  test("gone from there, or another file there by now: nothing comes back", async () => {
+    const vault = createMemoryVault({ name: "v", files: { [IDEA]: "想法" } });
+    const put = await trashed(vault);
+    vault.writeOutside(put.path, "另一個檔案");
+    expect(await restoreFromTrash(vault, put, IDEA)).toMatchObject({
+      error: { _tag: "GoneFromTrash", path: IDEA },
+    });
+    expect(vault.textOf(put.path)).toBe("另一個檔案");
+    vault.deleteOutside(put.path);
+    expect(await restoreFromTrash(vault, put, IDEA)).toMatchObject({
+      error: { _tag: "GoneFromTrash", path: IDEA },
+    });
+    expect(vault.textOf(IDEA)).toBeUndefined();
+  });
+
+  test("something else at its path, or a file where its folder was: it stays in the trash", async () => {
+    const vault = createMemoryVault({ name: "v", files: { [IDEA]: "想法" } });
+    const put = await trashed(vault);
+    vault.writeOutside(IDEA, "新的");
+    expect(await restoreFromTrash(vault, put, IDEA)).toMatchObject({
+      error: { _tag: "AlreadyExists" },
+    });
+    expect(vault.textOf(IDEA)).toBe("新的");
+    expect(vault.textOf(put.path)).toBe("想法");
   });
 });

@@ -23,7 +23,17 @@ type UndoStep = {
   readonly at: number;
   /** See `Edit.taskLink`. */
   readonly taskLink?: TaskLinkChange;
+  /** What was done, for a step that changed nothing of the note itself. */
+  readonly outside?: OutsideStep;
 };
+
+/**
+ * Something done outside the note that undoing in it takes back, in its turn
+ * among the edits: an image of it converted to WebP. `undo` and `redo` begin
+ * that, and return whether there was anything to do: one taken back
+ * elsewhere already is no step any more.
+ */
+export type OutsideStep = { readonly undo: () => boolean; readonly redo: () => boolean };
 
 /**
  * The undo and redo stacks, newest step last. `newestStepGrows` is whether
@@ -113,6 +123,69 @@ export const recordEdit = (
     redo: [],
     newestStepGrows: kind !== "alone",
   };
+};
+
+/** The history once `outside` was done, the note being in `state`. */
+export const recordOutside = (
+  history: History,
+  state: EditorState,
+  outside: OutsideStep,
+): History => {
+  const change = { from: 0, removed: 0, inserted: 0 };
+  const step: UndoStep = { before: state, after: state, change, kind: "alone", at: 0, outside };
+  return {
+    undo: [...history.undo, step].slice(-UNDO_STEP_LIMIT),
+    redo: [],
+    newestStepGrows: false,
+  };
+};
+
+/**
+ * The history with the newest step to `move` through off it, if that is one
+ * done outside the note: on the other side when that began (`begun`), gone
+ * when there was nothing to do.
+ */
+export const passOutside = (
+  history: History,
+  move: "undo" | "redo",
+): { readonly history: History; readonly begun: boolean } | undefined => {
+  const step = history[move].at(-1);
+  if (step?.outside === undefined) return undefined;
+  const begun = step.outside[move]();
+  const other = move === "undo" ? "redo" : "undo";
+  return {
+    history: {
+      ...history,
+      [move]: history[move].slice(0, -1),
+      [other]: begun ? [...history[other], step] : history[other],
+      newestStepGrows: false,
+    },
+    begun,
+  };
+};
+
+/**
+ * The history with every state in it rewritten by `state`, for a change that
+ * is no step: a step that comes to nothing by that goes. `change` gives the
+ * lines a step changed, once `before` and `after` are what they are now.
+ */
+export const rewriteHistory = (
+  { undo: undos, redo: redos, newestStepGrows }: History,
+  rewrite: {
+    readonly state: (state: EditorState) => EditorState;
+    readonly change: (step: UndoStep, before: NoteText, after: NoteText) => LineChange;
+  },
+): History => {
+  const rewritten = (step: UndoStep): readonly UndoStep[] => {
+    const [before, after] = [rewrite.state(step.before), rewrite.state(step.after)];
+    if (before.note === step.before.note && after.note === step.after.note) return [step];
+    if (step.outside !== undefined) return [{ ...step, before, after }];
+    const change = rewrite.change(step, before.note, after.note);
+    const { taskLink } = step;
+    const edit = { state: after, change, ...(taskLink === undefined ? {} : { taskLink }) };
+    return changesText(before, edit) ? [{ ...step, before, after, change }] : [];
+  };
+  return { undo: undos.flatMap(rewritten), redo: redos.flatMap(rewritten), newestStepGrows };
 };
 
 /**

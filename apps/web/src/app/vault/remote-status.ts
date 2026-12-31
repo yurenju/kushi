@@ -57,6 +57,38 @@ export type RemoteView = {
 
 const noSubscription = () => () => undefined;
 
+/** `vault`'s remote status as it is now; undefined when the vault is not remote. */
+export const remoteViewOf = (vault: Vault): RemoteView | undefined => {
+  const remote: RemoteStatus | undefined = remoteOf(vault);
+  if (remote === undefined) return undefined;
+  const download = remote.download?.();
+  const transfer = remote.transfer?.();
+  const unsynced = remote.unsynced?.();
+  const retryAt = remote.retryAt?.();
+  return {
+    online: remote.online(),
+    pending: remote.pending(),
+    syncing: remote.syncing(),
+    transferring: remote.transferring(),
+    lastSynced: remote.lastSynced(),
+    server: remote.server,
+    ...(remote.vaultId === undefined ? {} : { vaultId: remote.vaultId }),
+    offlineAccess: remote.offlineAccess(),
+    setOfflineAccess: remote.setOfflineAccess,
+    ...(remote.syncToFolder === undefined ? {} : { syncToFolder: remote.syncToFolder }),
+    ...(remote.localFolder === undefined ? {} : { localFolder: remote.localFolder }),
+    ...(remote.firstSyncDone?.() === false ? { firstSyncPending: true } : {}),
+    ...(download === undefined ? {} : { download }),
+    ...(transfer === undefined ? {} : { transfer }),
+    ...(remote.needsPermission?.() === true ? { needsPermission: true } : {}),
+    ...(remote.allowFolder === undefined ? {} : { allowFolder: remote.allowFolder }),
+    ...(remote.stopSync === undefined ? {} : { stopSync: remote.stopSync }),
+    ...(unsynced === undefined || unsynced.length === 0 ? {} : { unsynced }),
+    ...(retryAt === undefined ? {} : { retryAt }),
+    ...(remote.retryNow === undefined ? {} : { retryNow: remote.retryNow }),
+  };
+};
+
 /**
  * `vault`'s remote status, kept current; undefined when the vault is not
  * remote (a folder on this computer), which is always online.
@@ -88,33 +120,7 @@ export const useRemoteStatus = (vault: Vault): RemoteView | undefined => {
           remote.retryAt?.()?.getTime(),
         ].join(" "),
   );
-  if (remote === undefined || snapshot === "") return undefined;
-  const download = remote.download?.();
-  const transfer = remote.transfer?.();
-  const unsynced = remote.unsynced?.();
-  const retryAt = remote.retryAt?.();
-  return {
-    online: remote.online(),
-    pending: remote.pending(),
-    syncing: remote.syncing(),
-    transferring: remote.transferring(),
-    lastSynced: remote.lastSynced(),
-    server: remote.server,
-    ...(remote.vaultId === undefined ? {} : { vaultId: remote.vaultId }),
-    offlineAccess: remote.offlineAccess(),
-    setOfflineAccess: remote.setOfflineAccess,
-    ...(remote.syncToFolder === undefined ? {} : { syncToFolder: remote.syncToFolder }),
-    ...(remote.localFolder === undefined ? {} : { localFolder: remote.localFolder }),
-    ...(remote.firstSyncDone?.() === false ? { firstSyncPending: true } : {}),
-    ...(download === undefined ? {} : { download }),
-    ...(transfer === undefined ? {} : { transfer }),
-    ...(remote.needsPermission?.() === true ? { needsPermission: true } : {}),
-    ...(remote.allowFolder === undefined ? {} : { allowFolder: remote.allowFolder }),
-    ...(remote.stopSync === undefined ? {} : { stopSync: remote.stopSync }),
-    ...(unsynced === undefined || unsynced.length === 0 ? {} : { unsynced }),
-    ...(retryAt === undefined ? {} : { retryAt }),
-    ...(remote.retryNow === undefined ? {} : { retryNow: remote.retryNow }),
-  };
+  return snapshot === "" ? undefined : remoteViewOf(vault);
 };
 
 /**

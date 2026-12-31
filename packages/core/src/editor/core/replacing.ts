@@ -1,5 +1,7 @@
-import type { Edit, EditorState } from "./edit-intents.ts";
+import type { Edit, EditorState, LineChange } from "./edit-intents.ts";
+import { type History, rewriteHistory } from "./history.ts";
 import { type Replacement, withReplacements } from "./link-rewrite.ts";
+import { type Line, type NoteText, serializeNoteText } from "./note-text.ts";
 import type { Position } from "./selection.ts";
 
 /**
@@ -36,4 +38,68 @@ export const replaceRanges = (state: EditorState, replacements: readonly Replace
     },
     change: { from: first, removed: touched, inserted: touched },
   };
+};
+
+/** What replaces what in a note of the text given. */
+export type ReplacementsFor = (text: string) => readonly Replacement[];
+
+/**
+ * `change`, of a step from `before` to `after`, no line of which came or
+ * went since, wide enough for the lines around it that differ now: the same
+ * link is one in one of the two and code in the other.
+ */
+const widened = (
+  { from, removed, inserted }: LineChange,
+  before: NoteText,
+  after: NoteText,
+): LineChange => {
+  const differs = (was: number, is: number) => before.lines[was]?.text !== after.lines[is]?.text;
+  let start = 0;
+  while (start < from && !differs(start, start)) start += 1;
+  let same = 0;
+  const below = before.lines.length - from - removed;
+  while (same < below && !differs(before.lines.length - 1 - same, after.lines.length - 1 - same)) {
+    same += 1;
+  }
+  const more = from - start + below - same;
+  return { from: start, removed: removed + more, inserted: inserted + more };
+};
+
+/**
+ * `history` with the replacements `replacementsFor` gives for each text it
+ * goes back or forward to made there: undoing an edit does not undo them.
+ */
+export const replaceInHistory = (history: History, replacementsFor: ReplacementsFor): History => {
+  const notes = new Map<NoteText, readonly Replacement[]>();
+  const inNote = (note: NoteText) => {
+    const known = notes.get(note);
+    if (known !== undefined) return known;
+    const replacements = replacementsFor(serializeNoteText(note));
+    notes.set(note, replacements);
+    return replacements;
+  };
+  // A line is the same one in every state it is in, as it was before.
+  const rewritten = new Map<Line, Map<string, Line>>();
+  const sharedLine = (was: Line, now: Line): Line => {
+    if (was.text === now.text) return was;
+    const known = rewritten.get(was) ?? new Map<string, Line>();
+    rewritten.set(was, known);
+    const line = known.get(now.text) ?? now;
+    known.set(now.text, line);
+    return line;
+  };
+  const made = new Map<NoteText, NoteText>();
+  return rewriteHistory(history, {
+    state: (state) => {
+      const replacements = inNote(state.note);
+      if (replacements.length === 0) return state;
+      const { note, selection } = replaceRanges(state, replacements).state;
+      const known = made.get(state.note) ?? {
+        lines: note.lines.map((line, index) => sharedLine(state.note.lines[index] ?? line, line)),
+      };
+      made.set(state.note, known);
+      return { note: known, selection };
+    },
+    change: ({ change }, before, after) => widened(change, before, after),
+  });
 };

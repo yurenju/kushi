@@ -24,7 +24,7 @@ import {
   showOnPhone,
   unmountApps,
 } from "./testing.tsx";
-import { filesOf } from "./today-testing.ts";
+import { filesOf, moveTheMouse } from "./today-testing.ts";
 import { openWithPhone } from "./two-devices-testing.ts";
 
 beforeEach(() => showFileTreeIn("筆記庫", "日記本"));
@@ -40,7 +40,8 @@ type Files = NonNullable<Parameters<typeof createMemoryVault>[0]["files"]>;
 const NOTE = "旅行.md";
 const PHOTO = "海邊.jpg";
 const JPEG = photo(640, 480);
-const DONE = "已轉成「海邊.webp」。原本的圖片在垃圾桶。";
+const DONE = "已轉成「海邊.webp」。原本的圖片在垃圾桶。復原";
+const UNDONE = "已還原「海邊.jpg」。WebP 在垃圾桶。";
 
 const board = (file: string) =>
   JSON.stringify({
@@ -64,6 +65,11 @@ const open = async (vault: MemoryVault, path = "/", webpConverter?: WebpConverte
 };
 
 const row = (name: string) => page.getByRole("treeitem", { name, exact: true });
+const unwrapped = <T,>(
+  result:
+    | { readonly _tag: "Ok"; readonly value: T }
+    | { readonly _tag: "Err"; readonly error: unknown },
+): T => (result._tag === "Ok" ? result.value : panic("expected Ok", result.error));
 const item = () => page.getByRole("menuitem", { name: /^轉成 WebP…/u });
 const dialog = () => page.getByRole("dialog");
 const dialogText = () => dialog().query()?.textContent ?? "";
@@ -78,6 +84,16 @@ const askFromTree = async (name = PHOTO) => {
 };
 const convertFromTree = async (name = PHOTO) => {
   await askFromTree(name);
+  await expect.element(convertButton()).toBeEnabled();
+  await userEvent.click(convertButton());
+};
+const undoButton = () => page.getByRole("button", { name: "復原", exact: true });
+const undoKeys = "{ControlOrMeta>}z{/ControlOrMeta}";
+const redoKeys = "{ControlOrMeta>}{Shift>}z{/Shift}{/ControlOrMeta}";
+const convertFromNote = async () => {
+  await expect.poll(() => drawnIn()).toHaveLength(1);
+  await userEvent.click(figure(), { button: "right" });
+  await userEvent.click(item());
   await expect.element(convertButton()).toBeEnabled();
   await userEvent.click(convertButton());
 };
@@ -142,7 +158,7 @@ describe("from the file tree", () => {
     await open(vault);
     await userEvent.click(row("圖"));
     await convertFromTree();
-    await expect.poll(noticesShown).toEqual(["已轉成「海邊 2.webp」。原本的圖片在垃圾桶。"]);
+    await expect.poll(noticesShown).toEqual(["已轉成「海邊 2.webp」。原本的圖片在垃圾桶。復原"]);
     expect(vault.textOf(NOTE)).toBe("![[海邊 2.webp]] ![[海邊.webp]]");
     expect(vault.textOf("看.md")).toBe("![[海邊.webp]]");
     expect(await bytesOf(vault, "圖/海邊.webp")).toEqual(GREEN);
@@ -428,6 +444,254 @@ describe("a step that fails leaves every link with its image, and the original",
   });
 });
 
+describe("undone (復原)", () => {
+  const TEXT = "一\n![[海邊.jpg|300]]\n";
+  /** Converted from the open note, after 甲 was typed at the end of its first line. */
+  const typeAndConvert = async (vault: MemoryVault, files?: Partial<MemoryVault>) => {
+    const clock = await open({ ...vault, ...files }, `/n/${NOTE}`);
+    await expect.poll(() => drawnIn()).toHaveLength(1);
+    await userEvent.click(page.getByText("一", { exact: true }));
+    await userEvent.keyboard("{End}甲");
+    await convertFromNote();
+    await expect.poll(noticesShown).toEqual([DONE]);
+    await expect.poll(() => vault.textOf(NOTE)).toBe("一甲\n![[海邊.webp|300]]\n");
+    const saved = async (text: string) => {
+      await expect
+        .poll(() => {
+          clock.advance(1000);
+          return vault.textOf(NOTE);
+        })
+        .toBe(text);
+    };
+    return { clock, saved };
+  };
+
+  test("with Ctrl+Z in the note, in its turn among what was typed, and made again the same way", async () => {
+    const vault = vaultOf({
+      "看.md": "見 [照片](海邊.jpg)\n",
+      "板.canvas": board(PHOTO),
+      [taskStorePath]: tasksFileText([storedTask("整理", { description: "用 ![[海邊.jpg]]" })]),
+    });
+    const { saved } = await typeAndConvert(vault);
+    const webp = await bytesOf(vault, "海邊.webp");
+    // Links made to the WebP since go back with the others.
+    vault.writeOutside("後來.md", "![[海邊.webp]]");
+    comeBack();
+    await userEvent.keyboard("乙");
+    await saved("一甲乙\n![[海邊.webp|300]]\n");
+
+    await userEvent.keyboard(undoKeys);
+    await saved("一甲\n![[海邊.webp|300]]\n");
+    await moveTheMouse();
+    expect(noticesShown()).toEqual([DONE]);
+
+    await userEvent.keyboard(undoKeys);
+    await expect.poll(noticesShown).toEqual([UNDONE]);
+    await saved("一甲\n![[海邊.jpg|300]]\n");
+    await expect.poll(() => drawnIn()).toHaveLength(1);
+    expect(vault.textOf("看.md")).toBe("見 [照片](海邊.jpg)\n");
+    expect(vault.textOf("後來.md")).toBe("![[海邊.jpg]]");
+    expect(vault.textOf("板.canvas")).toBe(board(PHOTO));
+    expect(vault.textOf(taskStorePath)).toContain('"用 ![[海邊.jpg]]"');
+    expect(await bytesOf(vault, PHOTO)).toEqual(JPEG);
+    expect(await trashed(vault)).toBeUndefined();
+    expect(await imagesIn(vault)).toEqual([PHOTO, "板.canvas"].toSorted());
+    expect(await bytesOf(vault, ".trash/海邊.webp")).toEqual(webp);
+
+    await userEvent.keyboard(redoKeys);
+    await expect.poll(noticesShown).toEqual([DONE]);
+    await saved("一甲\n![[海邊.webp|300]]\n");
+    expect(vault.textOf("看.md")).toBe("見 [照片](海邊.webp)\n");
+    expect(await bytesOf(vault, "海邊.webp")).toEqual(webp);
+    expect(await trashed(vault)).toEqual(JPEG);
+    expect(await bytesOf(vault, PHOTO)).toBeUndefined();
+
+    await userEvent.keyboard(undoKeys);
+    await expect.poll(noticesShown).toEqual([UNDONE]);
+    await userEvent.keyboard(undoKeys);
+    await saved(TEXT);
+  });
+
+  test("with the notice, once: undoing in the note then goes on to what was typed before", async () => {
+    const vault = vaultOf();
+    const { saved } = await typeAndConvert(vault);
+    await userEvent.click(undoButton());
+    await expect.poll(noticesShown).toEqual([UNDONE]);
+    await saved("一甲\n![[海邊.jpg|300]]\n");
+    await userEvent.click(page.getByText("一甲", { exact: true }));
+    await userEvent.keyboard(undoKeys);
+    await saved(TEXT);
+    expect(noticesShown()).toEqual([UNDONE]);
+    expect(await imagesIn(vault)).toEqual([PHOTO]);
+  });
+
+  test("converted from the file tree, no note open has a step of it: only the notice undoes it", async () => {
+    const vault = vaultOf();
+    const clock = await open(vault, `/n/${NOTE}`);
+    await expect.poll(() => drawnIn()).toHaveLength(1);
+    await userEvent.click(page.getByText("一", { exact: true }));
+    await userEvent.keyboard("{End}甲");
+    await convertFromTree();
+    await expect.poll(noticesShown).toEqual([DONE]);
+    await userEvent.click(page.getByText("一甲", { exact: true }));
+    await userEvent.keyboard(`${undoKeys}${undoKeys}`);
+    clock.advance(1000);
+    await expect.poll(() => vault.textOf(NOTE)).toBe("一\n![[海邊.webp|300]]\n");
+    expect(noticesShown()).toEqual([DONE]);
+    await userEvent.click(undoButton());
+    await expect.poll(noticesShown).toEqual([UNDONE]);
+    await expect.poll(() => vault.textOf(NOTE)).toBe(TEXT);
+    expect(await imagesIn(vault)).toEqual([PHOTO]);
+  });
+
+  test("the WebP moved in Kushi since: it goes from where it is, and the original comes back where it was", async () => {
+    const vault = vaultOf({ "圖/a.md": "" });
+    const { saved } = await typeAndConvert(vault);
+    await openTreeMenu("海邊.webp");
+    await userEvent.click(page.getByRole("menuitem", { name: /改名/u }));
+    await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}夏天.webp{Enter}");
+    await saved("一甲\n![[夏天.webp|300]]\n");
+    await userEvent.click(page.getByText("一甲", { exact: true }));
+    await userEvent.keyboard(undoKeys);
+    await expect.poll(() => noticesShown().at(-1)).toBe(UNDONE);
+    await saved("一甲\n![[海邊.jpg|300]]\n");
+    expect(await imagesIn(vault)).toEqual([PHOTO]);
+  });
+
+  test("what is typed while it is undone stays", async () => {
+    const vault = vaultOf();
+    const held = Promise.withResolvers<void>();
+    let holding = false;
+    const { saved } = await typeAndConvert(vault, {
+      moveFile: async (...args) => {
+        if (holding) await held.promise;
+        return vault.moveFile(...args);
+      },
+    });
+    holding = true;
+    await userEvent.keyboard(undoKeys);
+    await expect.poll(noticesShown).toEqual(["正在還原「海邊.jpg」…"]);
+    await userEvent.keyboard("丙");
+    held.resolve();
+    await moveTheMouse();
+    await expect.poll(noticesShown).toEqual([UNDONE]);
+    await saved("一甲丙\n![[海邊.jpg|300]]\n");
+  });
+
+  test.each<[string, string, (vault: MemoryVault) => void]>([
+    [
+      "the original is not in the trash any more",
+      "它已經不在垃圾桶。關閉",
+      (vault) => vault.deleteOutside(`.trash/${PHOTO}`),
+    ],
+    [
+      "something else is at its place",
+      "原來的位置有別的東西。再試一次關閉",
+      (vault) => vault.writeOutside(PHOTO, GREEN),
+    ],
+    [
+      "the WebP is gone",
+      "WebP 已經不在原來的位置。關閉",
+      (vault) => vault.deleteOutside("海邊.webp"),
+    ],
+  ])("%s: nothing changes, it says so, and undoing goes on to before", async (_, why, change) => {
+    const vault = vaultOf();
+    const { saved } = await typeAndConvert(vault);
+    change(vault);
+    const before = await imagesIn(vault);
+    await userEvent.keyboard(undoKeys);
+    await expect.poll(noticesShown).toEqual([`「海邊.jpg」沒有還原。${why}`]);
+    expect(vault.textOf(NOTE)).toBe("一甲\n![[海邊.webp|300]]\n");
+    expect(await imagesIn(vault)).toEqual(before);
+    await userEvent.keyboard(undoKeys);
+    await saved("一\n![[海邊.webp|300]]\n");
+    expect(noticesShown()).toHaveLength(1);
+  });
+
+  test("not undone with the notice either: undoing in the note goes on to before", async () => {
+    const vault = vaultOf();
+    const { saved } = await typeAndConvert(vault);
+    vault.writeOutside(PHOTO, GREEN);
+    await userEvent.click(undoButton());
+    await expect.poll(() => noticesShown().join("")).toContain("沒有還原");
+    await userEvent.click(page.getByText("一甲", { exact: true }));
+    await userEvent.keyboard(undoKeys);
+    await saved("一\n![[海邊.webp|300]]\n");
+  });
+
+  test("tried again once what stood in its place is gone", async () => {
+    const vault = vaultOf();
+    const { saved } = await typeAndConvert(vault);
+    vault.writeOutside(PHOTO, GREEN);
+    await userEvent.keyboard(undoKeys);
+    await expect.poll(() => noticesShown().join("")).toContain("再試一次");
+    vault.deleteOutside(PHOTO);
+    await userEvent.click(page.getByRole("button", { name: "再試一次" }));
+    await expect.poll(noticesShown).toEqual([UNDONE]);
+    await saved("一甲\n![[海邊.jpg|300]]\n");
+    expect(await bytesOf(vault, PHOTO)).toEqual(JPEG);
+  });
+
+  test("a note that cannot be written: both images are there, and the notice lists it", async () => {
+    const vault = vaultOf({ "看.md": "![[海邊.jpg]]\n" });
+    let fails = false;
+    await typeAndConvert(vault, {
+      writeNote: async (path, ...more) =>
+        fails && path === "看.md"
+          ? err(new VaultAccessFailed("cannot write"))
+          : vault.writeNote(path, ...more),
+    });
+    fails = true;
+    await userEvent.keyboard(undoKeys);
+    await expect
+      .poll(() => noticesShown().join(""))
+      .toContain("已還原「海邊.jpg」。WebP 可能還有地方用到，所以留在原處。");
+    expect(vault.textOf("看.md")).toBe("![[海邊.webp]]\n");
+    expect(vault.textOf(NOTE)).toBe("一甲\n![[海邊.jpg|300]]\n");
+    expect(await imagesIn(vault)).toEqual([PHOTO, "海邊.webp"].toSorted());
+    // The WebP still there is what it is made again with.
+    fails = false;
+    await userEvent.keyboard(redoKeys);
+    await expect.poll(noticesShown).toEqual([DONE]);
+    expect(await imagesIn(vault)).toEqual(["海邊.webp"]);
+  });
+
+  test("the original had stayed, as a note could not be written: undone all the same, all link to it", async () => {
+    const vault = vaultOf({ "看.md": "![[海邊.jpg]]\n" });
+    await open({
+      ...vault,
+      writeNote: async (path, ...more) =>
+        path === "看.md"
+          ? err(new VaultAccessFailed("cannot write"))
+          : vault.writeNote(path, ...more),
+    });
+    await convertFromTree();
+    await expect.poll(() => noticesShown().join("")).toContain("所以留在原處");
+    await userEvent.click(undoButton());
+    await expect.poll(noticesShown).toEqual([UNDONE]);
+    expect(vault.textOf(NOTE)).toBe(TEXT);
+    expect(await imagesIn(vault)).toEqual([PHOTO]);
+  });
+
+  test("the WebP not to be moved to the trash: it stays, and the notice says so", async () => {
+    const vault = vaultOf();
+    let fails = false;
+    await typeAndConvert(vault, {
+      moveFile: async (from, ...more) =>
+        fails && from === "海邊.webp"
+          ? err(new VaultAccessFailed("cannot move"))
+          : vault.moveFile(from, ...more),
+    });
+    fails = true;
+    await userEvent.keyboard(undoKeys);
+    await expect
+      .poll(() => noticesShown().join(""))
+      .toContain("已還原「海邊.jpg」。WebP 沒辦法移到垃圾桶，還在原處。");
+    expect(vault.textOf(NOTE)).toBe("一甲\n![[海邊.jpg|300]]\n");
+    expect(await imagesIn(vault)).toEqual([PHOTO, "海邊.webp"].toSorted());
+  });
+});
+
 describe("straight on a Kushi server", () => {
   const openOnServer = async (files: Readonly<Record<string, string>> = {}) => {
     const app = await openWithPhone(
@@ -514,6 +778,50 @@ describe("straight on a Kushi server", () => {
       .poll(() => noticesShown().join(""))
       .toContain("「海邊.jpg」沒有轉換。離線時無法轉換。");
     reconnect();
+    expect(await textOf(NOTE)).toBe("一\n![[海邊.jpg|300]]\n");
+  });
+
+  test("undone and made again: each comes back from the server's trash, the other goes there", async () => {
+    const { textOf, filesOnServer, phone } = await openOnServer();
+    await userEvent.click(row("旅行"));
+    await convertFromNote();
+    await expect.poll(noticesShown).toEqual([DONE]);
+    // One deleted from the same path since is not the one to come back.
+    unwrapped(await phone.create(notePath(PHOTO), GREEN));
+    const other = unwrapped(await phone.read(notePath(PHOTO)));
+    unwrapped(await phone.deleteFile(notePath(PHOTO), other.version));
+
+    await userEvent.click(page.getByText("一", { exact: true }));
+    await userEvent.keyboard(undoKeys);
+    await expect.poll(noticesShown).toEqual([UNDONE]);
+    expect(await textOf(NOTE)).toBe("一\n![[海邊.jpg|300]]\n");
+    expect(unwrapped(await phone.read(notePath(PHOTO))).content).toEqual(JPEG);
+    expect(await filesOnServer()).not.toContain("海邊.webp");
+    await expect.poll(() => drawnIn()).toHaveLength(1);
+
+    await userEvent.keyboard(redoKeys);
+    await expect.poll(noticesShown).toEqual([DONE]);
+    expect(await textOf(NOTE)).toBe("一\n![[海邊.webp|300]]\n");
+    expect(isWebp(unwrapped(await phone.read(notePath("海邊.webp"))).content)).toBe(true);
+    expect(await filesOnServer()).not.toContain(PHOTO);
+  });
+
+  test("undone offline: nothing changes, it says why, and tried again once back it is", async () => {
+    const { goOffline, comeBack: reconnect, textOf, filesOnServer } = await openOnServer();
+    await convertFromTree();
+    await expect.poll(noticesShown).toEqual([DONE]);
+    goOffline();
+    await expect.poll(() => document.querySelector(".sync-status")?.textContent).toContain("離線");
+    await userEvent.click(undoButton());
+    await expect
+      .poll(() => noticesShown().join(""))
+      .toContain("「海邊.jpg」沒有還原。離線時無法還原。再試一次");
+    reconnect();
+    await expect.element(page.getByText("離線", { exact: true })).not.toBeInTheDocument();
+    expect(await textOf(NOTE)).toBe("一\n![[海邊.webp|300]]\n");
+    expect(await filesOnServer()).not.toContain(PHOTO);
+    await userEvent.click(page.getByRole("button", { name: "再試一次" }));
+    await expect.poll(noticesShown).toEqual([UNDONE]);
     expect(await textOf(NOTE)).toBe("一\n![[海邊.jpg|300]]\n");
   });
 });

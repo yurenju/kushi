@@ -1618,6 +1618,8 @@ export const localCopyAdapter = (
       return changeHere(async () => {
         const moved = await (toTrash ? trashBeforeFirstSync : files.moveFile)(from, to, expected);
         if (moved._tag === "Err") return moved;
+        // Put back from `.trash/`: changed there, as one made there is.
+        if (isInTrash(from)) return changed(to, moved);
         const before = movedFrom.get(from) ?? from;
         movedFrom.delete(from);
         changed(from, moved);

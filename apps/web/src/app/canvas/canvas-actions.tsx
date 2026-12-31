@@ -253,7 +253,8 @@ const ChoiceButton = (props: {
 
 /**
  * The toolbar above what is selected (Canvas in docs/design-system.md). It
- * is away during a drag and while the view is on its way somewhere.
+ * is away during a drag, while it is asked what an edge goes to, and while
+ * the view is on its way somewhere.
  */
 export const CanvasToolbar = (props: {
   readonly state: CanvasState;
@@ -272,7 +273,8 @@ export const CanvasToolbar = (props: {
   };
   const actions = props.actions.filter(({ inMenuOnly }) => inMenuOnly !== true);
   const bar = useRef<HTMLDivElement>(null);
-  const away = isDragging(state.gesture) || state.flight !== undefined;
+  const away =
+    isDragging(state.gesture) || state.extending !== undefined || state.flight !== undefined;
   useLayoutEffect(() => {
     const element = bar.current;
     if (element === null) return;

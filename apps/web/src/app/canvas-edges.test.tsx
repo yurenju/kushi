@@ -5,9 +5,11 @@
 // arranging.test.ts, in Node.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
+import { openDocument } from "@kushi/core/core/canvas/index.ts";
 import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { inChromium, mouse } from "../editor/view/testing.ts";
+import { solidPng } from "../editor/view/solid-png.ts";
 import { BOARD_PATH, card, middleOf, openCanvas, pane, vaultWith } from "./canvas-testing.ts";
 import { canvasSnapshot, checkCanvas, settled, toClient } from "./canvas/snapshot.ts";
 import { comeBack, runInPalette, unmountApps } from "./testing.tsx";
@@ -126,17 +128,21 @@ describe("drawing an edge", () => {
     );
   });
 
-  test("over empty canvas it goes to the pointer and nothing comes of it; Esc with Shift held calls it off too", async () => {
+  test("over empty canvas it goes to the pointer and is asked what it goes to; Esc with Shift held calls it off too", async () => {
     const app = await open();
     await click("甲");
     const empty = toClient({ x: 200, y: 330 });
     const start = async () => {
       await settled();
-      expect(canvasSnapshot().drag).toMatchObject({ accepted: false, line: { joins: undefined } });
+      expect(canvasSnapshot().drag).toMatchObject({ accepted: true, line: { joins: undefined } });
       expect(canvasSnapshot().drag).not.toHaveProperty("target");
     };
     await settled();
     await mouse.drag(dot("甲", "bottom"), empty, { before: start });
+    await settled();
+    expect(canvasSnapshot().menu).toBeDefined();
+    await press("{Escape}");
+    await expect.poll(() => canvasSnapshot().extending).toBeUndefined();
     const { x, y } = middleOf("丙");
     await settled();
     await mouse.drag(
@@ -153,6 +159,153 @@ describe("drawing an edge", () => {
     );
     await settled();
     expect(canvasSnapshot()).toMatchObject({ canUndo: false, unsaved: false, selected: ["甲"] });
+    await inFile(app, BOARD);
+  });
+});
+
+describe("let go on empty canvas", () => {
+  const files = { "茶.md": "茶的內容\n", "杯.png": solidPng(800, 400, [80, 120, 200]) };
+  const menuItem = (name: string) => page.getByRole("menuitem", { name, exact: true });
+  /** Draws an edge from 甲 down to a canvas point where nothing is. */
+  const letGo = async () => {
+    const vault = vaultWith(BOARD, files);
+    const app = await openCanvas(vault, { place: { x: -400, y: -80, zoom: 1 } });
+    await click("甲");
+    await settled();
+    await mouse.drag(dot("甲", "bottom"), toClient({ x: 60, y: 200 }));
+    await settled();
+    return app;
+  };
+  const text = { x: -80, y: 200, width: 280, height: 100 };
+  const file = { x: -140, y: 200, width: 400, height: 400 };
+  const LINE = "M 80 100 C 80 160 60 140 60 200";
+  /** The card and the edge last in the file. */
+  const last = async ({ vault, clock }: Awaited<ReturnType<typeof open>>) => {
+    clock.advance(3000);
+    await expect.poll(() => fileOf(vault)).not.toBe(BOARD);
+    const opened = openDocument(fileOf(vault) ?? "");
+    if (opened._tag === "Err") return panic("the file is no canvas");
+    const { canvas } = opened.value;
+    return {
+      added: canvas.nodes.at(-1),
+      joined: canvas.edges.at(-1),
+    };
+  };
+
+  test("新增文字卡片: joined where it was let go, written in at once, one step", async () => {
+    const app = await letGo();
+    expect(canvasSnapshot()).toMatchObject({
+      menu: ["新增文字卡片", "加入筆記…"],
+      extending: { adds: "text", place: text, line: LINE },
+      toolbar: undefined,
+      dots: [],
+      canUndo: false,
+    });
+    expect(canvasSnapshot().edges).toHaveLength(1);
+    await expect.element(menuItem("新增文字卡片")).toHaveFocus();
+    // The frame is of what the keys, or the mouse, are at.
+    await press("{ArrowDown}");
+    await settled();
+    expect(canvasSnapshot().extending).toMatchObject({
+      adds: "file",
+      place: file,
+      line: LINE,
+    });
+    await userEvent.hover(menuItem("新增文字卡片"));
+    await settled();
+    expect(canvasSnapshot().extending).toMatchObject({ adds: "text", place: text });
+    await press("{Enter}");
+    await expect.poll(() => canvasSnapshot().writing).toMatchObject({ isNew: true });
+    expect(canvasSnapshot()).toMatchObject({ menu: undefined, extending: undefined });
+    expect(canvasSnapshot().edges).toHaveLength(2);
+    await press("杯子");
+    await press("{Escape}");
+    await settled();
+    const { added, joined } = await last(app);
+    expect(added).toMatchObject({ kind: "text", text: "杯子", rect: text });
+    expect(joined?.from).toMatchObject({ node: "甲", side: "bottom" });
+    expect(joined?.to).toEqual({ node: added?.id, side: "top", arrow: true });
+    await press("{ControlOrMeta>}z{/ControlOrMeta}");
+    await settled();
+    expect(canvasSnapshot().canUndo).toBe(false);
+    expect(canvasSnapshot().edges).toHaveLength(1);
+    await inFile(app, BOARD);
+  });
+
+  test("加入筆記…: the line and the frame stay while it is chosen; an image keeps where it is joined", async () => {
+    const app = await letGo();
+    await userEvent.click(menuItem("加入筆記…"));
+    await expect.element(page.getByRole("combobox", { name: "加入筆記" })).toHaveFocus();
+    await settled();
+    expect(canvasSnapshot()).toMatchObject({
+      menu: undefined,
+      extending: { adds: "file", place: file, line: LINE },
+      addNote: { open: true, place: file },
+    });
+    const frame = document.querySelector(".canvas-place")?.getBoundingClientRect();
+    const panel = document.querySelector(".canvas-find")?.getBoundingClientRect();
+    expect(panel?.left).toBeGreaterThan(frame?.right ?? Infinity);
+    await press("杯{Enter}");
+    await expect.poll(() => canvasSnapshot().canUndo).toBe(true);
+    const [id = ""] = canvasSnapshot().selected;
+    await expect
+      .poll(() => canvasSnapshot().cards.find((each) => each.id === id)?.rect.height)
+      .toBe(200);
+    expect(canvasSnapshot()).toMatchObject({ extending: undefined, addNote: { open: false } });
+    expect(focused()?.getAttribute("data-card")).toBe(id);
+    const { added, joined } = await last(app);
+    expect(added).toMatchObject({ id, file: "杯.png", rect: { ...file, height: 200 } });
+    expect(joined?.to).toEqual({ node: id, side: "top", arrow: true });
+    await press("{ControlOrMeta>}z{/ControlOrMeta}");
+    expect(canvasSnapshot().canUndo).toBe(false);
+    await inFile(app, BOARD);
+  });
+
+  test("加入筆記… asked for from the palette meanwhile: no edge, and the panel goes there", async () => {
+    await letGo();
+    await userEvent.click(menuItem("加入筆記…"));
+    const panelAt = () => document.querySelector(".canvas-find")?.getBoundingClientRect().x;
+    const before = panelAt();
+    await runInPalette("Canvas：加入筆記…");
+    await settled();
+    expect(canvasSnapshot()).toMatchObject({ extending: undefined, addNote: { open: true } });
+    await expect.element(page.getByRole("combobox", { name: "加入筆記" })).toHaveFocus();
+    expect(panelAt()).not.toBe(before);
+  });
+
+  test("called off by Esc in the menu or in the panel, and by a press elsewhere: nothing is added", async () => {
+    const app = await letGo();
+    const again = async () => {
+      await mouse.move(middleOf("甲").x, middleOf("甲").y);
+      await settled();
+      await mouse.drag(dot("甲", "bottom"), toClient({ x: 60, y: 200 }));
+      await settled();
+      expect(canvasSnapshot().extending).toBeDefined();
+    };
+    const off = async () => {
+      await expect.poll(() => canvasSnapshot().extending).toBeUndefined();
+      await settled();
+      expect(canvasSnapshot()).toMatchObject({
+        menu: undefined,
+        addNote: { open: false },
+        canUndo: false,
+        unsaved: false,
+      });
+      expect(canvasSnapshot().edges).toHaveLength(1);
+      expect(pane().element().contains(focused())).toBe(true);
+    };
+    await press("{Escape}");
+    await off();
+    expect(canvasSnapshot().selected).toEqual(["甲"]);
+    await again();
+    await press("{ArrowDown}{Enter}");
+    await expect.element(page.getByRole("combobox", { name: "加入筆記" })).toHaveFocus();
+    await press("{Escape}");
+    await off();
+    await again();
+    const { x, y } = toClient({ x: -250, y: 30 });
+    await mouse.click(x, y);
+    await off();
     await inFile(app, BOARD);
   });
 });

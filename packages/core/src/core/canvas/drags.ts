@@ -106,6 +106,8 @@ export type DragPreview = {
     /** What letting go does to the canvas. */
     readonly edit: CanvasEdit | undefined;
   };
+  /** Whether an edge is drawn to empty canvas: what card it goes to is asked once let go. */
+  readonly extends?: boolean;
   /** Whether it would do anything: let go outside the canvas, it is called off. */
   readonly accepted: boolean;
 };
@@ -238,7 +240,7 @@ const drawnTo = (
   end: "from" | "to",
   now: Point,
   editing: (to: Edge) => CanvasEdit,
-): Pick<DragPreview, "target" | "line" | "accepted"> => {
+): Pick<DragPreview, "target" | "line" | "accepted" | "extends"> => {
   const other = end === "from" ? "to" : "from";
   const fixed = nodeById(canvas, edge[other].node);
   // Gone, by a change made elsewhere.
@@ -260,6 +262,7 @@ const drawnTo = (
       side,
       edit: target === undefined ? undefined : editing(ends),
     },
+    extends: over === undefined,
     accepted: target !== undefined,
   };
 };
@@ -309,7 +312,7 @@ export const previewOf = (
       const drawn = drawnTo(seen, edge, "to", now, (made) => ({ type: "addEdge", edge: made }));
       return {
         ...drawn,
-        accepted: accepted && drawn.accepted,
+        accepted: accepted && (drawn.accepted || drawn.extends === true),
         ids: drag.ids,
         rects: [],
         area: undefined,
@@ -328,6 +331,7 @@ export const previewOf = (
             }));
       return {
         ...drawn,
+        extends: false,
         accepted: accepted && drawn.accepted,
         ids: drag.ids,
         rects: [],

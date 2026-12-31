@@ -10,6 +10,7 @@ import type { CanvasDocument, CanvasEdit, CanvasMove, MovedTo } from "./canvas-d
 import {
   type Canvas,
   type CanvasNode,
+  type Edge,
   type FileCard,
   isCard,
   type TextCard,
@@ -25,6 +26,7 @@ import {
   selectedBy,
 } from "./drags.ts";
 import { type CanvasEditing, edited, type Repeated, startEditing } from "./editing.ts";
+import type { Extending } from "./extending.ts";
 import { boundsOf, distance, type Point, type Rect, type Size } from "./geometry.ts";
 import type { Labelling } from "./labelling.ts";
 import { isOnCanvas } from "./on-canvas.ts";
@@ -178,7 +180,17 @@ export type CanvasEvent =
     }
   /** The text card `card` is to be written in, or `card`, a new one, is added to be: at `time`. */
   | { readonly type: "write"; readonly card: string; readonly time: number }
-  | { readonly type: "addText"; readonly card: TextCard; readonly time: number }
+  /** With `edge`, the one drawn to where the card is (`extending`): both are on the canvas as soon as something is written. */
+  | {
+      readonly type: "addText";
+      readonly card: TextCard;
+      readonly edge?: Edge;
+      readonly time: number;
+    }
+  /** The edge let go on empty canvas would go to a card of this kind; `settled`, that is the one chosen. */
+  | { readonly type: "extend"; readonly adds: Extending["adds"]; readonly settled: boolean }
+  /** It goes nowhere: nothing was chosen. */
+  | { readonly type: "extendNot" }
   /** The card being written in has this text now. */
   | { readonly type: "typed"; readonly text: string }
   /** The text of the edge, or the name of the group, `id` is to be written: at `time`. */
@@ -289,6 +301,8 @@ export type CanvasState = {
   readonly writing: Writing | undefined;
   /** The edge or the group whose text is being written. */
   readonly labelling: Labelling | undefined;
+  /** The edge let go on empty canvas, while it is asked what card it goes to. */
+  readonly extending: Extending | undefined;
   /** What letting go now would come to, during a drag that does something to the canvas. */
   readonly preview: DragPreview | undefined;
   /** The border a mouse rests on that resizes what is selected. */
@@ -346,6 +360,7 @@ export const openCanvas = (
     allowed: "none",
     writing: undefined,
     labelling: undefined,
+    extending: undefined,
     preview: undefined,
     grip: undefined,
     pointed: undefined,

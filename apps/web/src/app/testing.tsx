@@ -429,8 +429,9 @@ export const chooseInVaultMenu = async (item: string): Promise<void> => {
 /** Opens the command palette on ⌘P or Ctrl+P, and waits for the focus in its box. */
 export const openCommandPalette = async (): Promise<void> => {
   await userEvent.keyboard("{ControlOrMeta>}p{/ControlOrMeta}");
-  await expect.element(page.getByRole("dialog", { name: "命令面板" })).toBeVisible();
-  await expect.element(page.getByRole("combobox")).toHaveFocus();
+  const palette = page.getByRole("dialog", { name: "命令面板" });
+  await expect.element(palette).toBeVisible();
+  await expect.element(palette.getByRole("combobox")).toHaveFocus();
 };
 
 /** Runs the one command `name` finds in the command palette. */

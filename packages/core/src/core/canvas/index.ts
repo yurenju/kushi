@@ -50,6 +50,7 @@ export {
   reconnection,
 } from "./arranging.ts";
 export { type EdgePath, edgePath, labelArea, pointsAlong, sideMiddle } from "./edge-path.ts";
+export { edgeTo, extendedLine, type Extending, placeOf } from "./extending.ts";
 export { createCanvasSearch, type Findable, findablesIn } from "./finding.ts";
 export { startEditing } from "./editing.ts";
 export { type Box, type DragKind, type Grip } from "./drags.ts";

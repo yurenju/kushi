@@ -16,6 +16,8 @@ export type MenuListItem = {
   readonly checked?: boolean;
   /** In the danger colour: deleting. */
   readonly danger?: boolean;
+  /** It has the focus now, which then goes with the mouse too: for a menu that shows what the item would do. */
+  readonly onPoint?: () => void;
 };
 
 /**
@@ -58,6 +60,13 @@ export const MenuList = <Item extends MenuListItem>(
       // Still focusable, so the reason is read out with it.
       aria-disabled={item.off === undefined ? undefined : true}
       aria-describedby={item.off === undefined ? undefined : reasonId(item.off)}
+      onFocus={item.onPoint}
+      onPointerMove={
+        item.onPoint &&
+        (({ currentTarget }) => {
+          if (document.activeElement !== currentTarget) currentTarget.focus();
+        })
+      }
       onClick={() => {
         if (item.off === undefined) props.onChoose(item);
       }}

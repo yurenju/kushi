@@ -64,12 +64,13 @@ export const AddNote = (props: {
 }) => {
   const { canvas, self, size } = props;
   const listing = useVaultListing();
-  const [written] = useState(listing.writtenSince);
-  const { files, find } = useNoteFinder(self, written);
+  const [times] = useState(listing.modifiedNow);
+  const { files, find } = useNoteFinder(self, times);
   const [query, setQuery] = useState("");
   const others = useMemo(
-    () => (files === undefined ? undefined : createLinkSearch(files, { only: "others", written })),
-    [files, written],
+    () =>
+      files === undefined ? undefined : createLinkSearch(files, { only: "others", written: times }),
+    [files, times],
   );
   const found = useMemo(() => {
     const notes = find(query).filter(({ target }) => target.path !== self);

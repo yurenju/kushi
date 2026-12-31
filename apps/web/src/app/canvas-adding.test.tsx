@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import type { View } from "@kushi/core/core/canvas/index.ts";
-import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
+import { createMemoryVault, type MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { SIZE_LIMITS } from "@kushi/core/sync/index.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
@@ -429,6 +429,30 @@ describe("加入筆記…", () => {
     await userEvent.click(menuItem("加入筆記…"));
     await userEvent.keyboard("板");
     expect(picker()).toMatchObject({ found: [], says: "沒有相符的筆記或檔案" });
+  });
+
+  test("the note modified last first, and none moves when the vault is listed again", async () => {
+    let time = 1;
+    const vault = createMemoryVault(
+      { name: "筆記庫", files: { ...files, [BOARD_PATH]: BOARD } },
+      () => time,
+    );
+    time = 2;
+    vault.writeOutside("筆記 35.md", "改過");
+    await openCanvas(vault, { place: VIEW });
+    await menuAt({ x: 400, y: 200 });
+    await userEvent.click(menuItem("加入筆記…"));
+    await expect.element(pickerBox()).toHaveFocus();
+    await userEvent.keyboard("筆記 3");
+    const found = () => picker().found.map(({ id }) => id);
+    await expect.poll(() => found().slice(0, 2)).toEqual(["筆記 35.md", "筆記 13.md"]);
+    time = 3;
+    vault.writeOutside("筆記 34.md", "也改過");
+    vault.writeOutside("筆記 3 新的.md", "");
+    comeBack();
+    await expect
+      .poll(() => found().slice(0, 3))
+      .toEqual(["筆記 3 新的.md", "筆記 35.md", "筆記 13.md"]);
   });
 
   test("an image, under the notes, by keys alone: as large as it asks for, one step", async () => {

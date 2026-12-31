@@ -32,6 +32,8 @@ import { nameOrder } from "./name-order.ts";
 export type VaultListing = ListedVault & {
   /** When Kushi wrote files since they were listed, by their paths: later than `files` has them. */
   readonly writtenSince: () => ModifiedTimes;
+  /** When every file was last modified as known now, those not known left out: for a list to keep its order by while it is open. */
+  readonly modifiedNow: () => ModifiedTimes;
   /** Which of the files are main notes (主筆記), by their folder: worked out once per listing. */
   readonly mainNotes: () => MainNotes;
   /**
@@ -164,6 +166,12 @@ export const createVaultListing = (vault: Vault): VaultListing => {
     folders: () => listed?.folders,
     mainNotes: () => listed?.mainNotes ?? NO_MAIN_NOTES,
     writtenSince: () => new Map([...writes].map(([path, { at }]) => [path, at])),
+    modifiedNow: () =>
+      new Map(
+        listed?.noteListFiles.flatMap(({ path, modifiedAt }) =>
+          modifiedAt === undefined ? [] : [[path, modifiedAt] as const],
+        ),
+      ),
     provisional: () => listed !== undefined && shown === 0,
     firstEnded,
     failed: () => failed,

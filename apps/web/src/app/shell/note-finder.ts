@@ -16,12 +16,14 @@ import { useRecentNotes } from "../vault/recent-notes.ts";
 /** How a note's folder is shown: its path from the root, the root itself as `/`. */
 export const shownFolder = (path: NotePath): string => folderOf(path) ?? "/";
 
-/** The search over what Kushi can open of `files`, made once for them and what was `written` since. */
-const useNoteSearch = (files: VaultFiles | undefined, written: ModifiedTimes) =>
+/** The search over what Kushi can open of `files`, made once for them and `times`. */
+const useNoteSearch = (files: VaultFiles | undefined, times: ModifiedTimes) =>
   useMemo(
     () =>
-      files === undefined ? undefined : createLinkSearch(files, { only: "openable", written }),
-    [files, written],
+      files === undefined
+        ? undefined
+        : createLinkSearch(files, { only: "openable", written: times }),
+    [files, times],
   );
 
 /** Every file of `files` by its path, made once for them. */
@@ -67,14 +69,14 @@ export type NoteFinder = {
 };
 
 /**
- * Finds notes in the vault; `open` is the file on screen now, `written` what
- * Kushi wrote since the vault was listed (`VaultListing.writtenSince`), as of
- * when the box opened: a file saved while it is open moves nothing in it.
+ * Finds notes in the vault; `open` is the file on screen now, `times` when
+ * the files were last modified (`VaultListing.modifiedNow`) as of when the box
+ * opened: a file saved, or listed again, while it is open moves nothing in it.
  */
-export const useNoteFinder = (open: NotePath | undefined, written: ModifiedTimes): NoteFinder => {
+export const useNoteFinder = (open: NotePath | undefined, times: ModifiedTimes): NoteFinder => {
   const titles = useMainNoteTitles();
   const files = useSyncExternalStore(titles.subscribe, titles.files);
-  const search = useNoteSearch(files, written);
+  const search = useNoteSearch(files, times);
   const targets = useTargetsByPath(files);
   const recentNotes = useRecentNotes();
   const find = useCallback(

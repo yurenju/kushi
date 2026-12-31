@@ -178,7 +178,8 @@ export const attachLinkSuggestions = (
    */
   const searchingOf = (files: VaultFiles, isOpen: boolean): Searching => {
     if (isOpen && searching?.files === files) return searching;
-    const written = isOpen ? searching?.search.times() : host.files.written?.();
+    const written =
+      isOpen && searching !== undefined ? searching.search.times() : host.files.written?.();
     const search = createLinkSearch(files, written === undefined ? {} : { written });
     searching = { files, search, recent: new Map() };
     return searching;

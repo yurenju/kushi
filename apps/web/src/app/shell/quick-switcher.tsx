@@ -4,6 +4,7 @@ import {
   type LinkSuggestion,
   type MatchRange,
   type VaultFiles,
+  type ModifiedTimes,
 } from "@kushi/core/core/links/index.ts";
 import {
   type CommandName,
@@ -182,8 +183,9 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
   const opened = useOpening();
   const current = useCurrentFile();
   const openNote = current !== undefined && isNote(current) ? current : undefined;
-  const [written, setWritten] = useState(listing.writtenSince);
-  const { files, targets, find } = useNoteFinder(openNote, written);
+  /** When the files were last modified, as of the opening. */
+  const [times, setTimes] = useState<ModifiedTimes>(() => new Map());
+  const { files, targets, find } = useNoteFinder(openNote, times);
   /** What the box shows, a composition in progress included. */
   const [typed, setTyped] = useState("");
   /** What the list is filtered by: what was typed, as of the last composition's end. */
@@ -202,7 +204,7 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
   if (opening !== started) {
     setStarted(opening);
     if (opening !== undefined) {
-      setWritten(listing.writtenSince());
+      setTimes(listing.modifiedNow());
       const { start } = MODES[opening.mode];
       setTyped(start);
       setQuery(start);

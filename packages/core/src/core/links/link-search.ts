@@ -30,7 +30,7 @@ export const SUGGESTION_LIMIT = 10;
  * `[[`, and, notes only, in the quick switcher.
  */
 export type LinkSearch = {
-  /** The files whose names match `query`, best first, at most `SUGGESTION_LIMIT`. */
+  /** The files whose names match `query`, best first, at most `SUGGESTION_LIMIT`; for nothing but spaces and punctuation, those modified last. */
   readonly search: (query: string) => readonly LinkSuggestion[];
   /** The files last modified first, for when nothing is typed, at most `SUGGESTION_LIMIT`; nothing in them is marked. */
   readonly recent: (of?: RecentOptions) => readonly LinkSuggestion[];
@@ -258,7 +258,7 @@ type TimeOf = (target: LinkTarget) => number | undefined;
 export type LinkSearchOptions = {
   /** What a search lists: every file, or only what Kushi can open (the quick switcher's), or only the others. */
   readonly only?: "openable" | "others";
-  /** Times that count rather than those listed: of what Kushi wrote since. They must not change while it is searched. */
+  /** Times that count rather than those listed: of what Kushi wrote since, or of an open list, to keep its order. They must not change while it is searched. */
   readonly written?: ModifiedTimes;
 };
 
@@ -310,14 +310,20 @@ export const createLinkSearch = (
       ];
     });
 
+  const recent: LinkSearch["recent"] = ({ only: kind, except } = {}) => {
+    const best = bestOf();
+    targets.forEach((target, index) => {
+      if (!listed(index) || target.path === except) return;
+      if (kind === "openable" && !canOpen(target.path)) return;
+      best.offer(scoreOf(Tier.WholeName, timeOf(target)), index, index, 0);
+    });
+    return suggestionsOf(best.list(), []);
+  };
+
   const find = (key: string): Searched => {
     const terms = searchTermsOf(key);
     if (terms.length === 0) {
-      const first: { target: number; name: number }[] = [];
-      for (let target = 0; target < targets.length && first.length < SUGGESTION_LIMIT; target++) {
-        if (listed(target)) first.push({ target, name: 0 });
-      }
-      return { key, matches: undefined, suggestions: suggestionsOf(first, terms) };
+      return { key, matches: undefined, suggestions: recent() };
     }
     const earlier = typed.at(-1)?.matches;
     const best = bestOf();
@@ -341,15 +347,7 @@ export const createLinkSearch = (
       typed.push(searched);
       return searched.suggestions;
     },
-    recent: ({ only: kind, except } = {}) => {
-      const best = bestOf();
-      targets.forEach((target, index) => {
-        if (!listed(index) || target.path === except) return;
-        if (kind === "openable" && !canOpen(target.path)) return;
-        best.offer(scoreOf(Tier.WholeName, timeOf(target)), index, index, 0);
-      });
-      return suggestionsOf(best.list(), []);
-    },
+    recent,
     times: () =>
       new Map(
         targets.flatMap((target) => {

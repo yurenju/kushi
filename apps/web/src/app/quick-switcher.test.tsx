@@ -562,4 +562,10 @@ test("once typed, a note just written comes before the others its name matches a
   await openSwitcher();
   await userEvent.keyboard("想法");
   await expect.poll(listedNames).toEqual(["想法三", "想法一", "想法二"]);
+  // Listed again while it is open, with one changed elsewhere: only what is new comes in.
+  clock.advance(120_000);
+  vault.writeOutside("想法二.md", "別處改的");
+  vault.writeOutside("想法四.md", "");
+  window.dispatchEvent(new FocusEvent("focus"));
+  await expect.poll(listedNames).toEqual(["想法四", "想法三", "想法一", "想法二"]);
 });

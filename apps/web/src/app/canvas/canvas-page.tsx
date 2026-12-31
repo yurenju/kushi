@@ -30,20 +30,26 @@ import { useComingBack } from "../vault/coming-back.ts";
 import { useMoves } from "../vault/moves.ts";
 import { NoNote, NotThere } from "../vault/no-note.tsx";
 import { openFile } from "../vault/open-file.ts";
-import { sizeFor, useRecorder } from "../vault/recording.ts";
+import { useRecorder } from "../vault/recording.ts";
 import { useSaving } from "../vault/saving-context.ts";
+import { savingNoticesIn } from "../vault/saving-file.ts";
+import { copyMark } from "../vault/file-names.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { CanvasPathContext } from "./canvas-card.tsx";
-import { FindFileContext, onReadAgain, useCanvasFiles } from "./canvas-files.ts";
+import { FindFileContext, useCanvasFiles } from "./canvas-files.ts";
 import { CanvasPane } from "./canvas-pane.tsx";
 import {
   type CanvasFile,
   type CanvasServices,
   type CanvasSession,
   openCanvasFile,
-} from "./canvas-session.ts";
-import { useOpenCanvases } from "./open-canvases.ts";
+} from "@kushi/core/workflows/canvas/canvas-session.ts";
+import { onReadAgain } from "@kushi/core/workflows/read-again.ts";
+import { sizeFor } from "@kushi/core/workflows/recording.ts";
+import { browserFrames } from "./browser-frames.ts";
+import { type CardWriting, createCardWriting } from "./card-writing.ts";
+import { useOpenCanvases } from "./open-canvases-context.ts";
 import type { OpensCard } from "./selection-actions.ts";
 import { canvasPlace, keepCanvasPlace } from "./canvas-places.ts";
 import "../styles/canvas.css";
@@ -53,7 +59,7 @@ import { canvasMessages } from "./canvas.messages.ts";
 
 type Loaded =
   | { readonly _tag: "Loading" }
-  | { readonly _tag: "Opened"; readonly session: CanvasSession }
+  | { readonly _tag: "Opened"; readonly session: CanvasSession<CardWriting> }
   | { readonly _tag: "NotFound" }
   | { readonly _tag: "Unreadable"; readonly offline: boolean }
   | { readonly _tag: "NotACanvas" };
@@ -80,14 +86,17 @@ const useCanvasServices = (): CanvasServices => {
       vault,
       autosaves,
       clock,
-      notices,
+      tell: savingNoticesIn(notices),
       comingBack,
       recorder,
       openNotes,
       listing,
+      relistVault: () => void listing.list(),
       openCanvases,
       written: (at, version, modifiedAt = clock.now().getTime()) =>
         listing.written(at, modifiedAt, version),
+      copyMark,
+      frames: browserFrames,
     }),
     [vault, autosaves, clock, notices, comingBack, recorder, openNotes, listing, openCanvases],
   );
@@ -114,7 +123,9 @@ export const CanvasPage = (props: { readonly raw: string; readonly startup: Star
     readonly loaded: Loaded;
   }>({ of: raw, loaded: { _tag: "Loading" } });
   /** The session on screen, and whether it is to close once nothing takes it up again. */
-  const open = useRef<{ readonly session: CanvasSession; left: boolean } | undefined>(undefined);
+  const open = useRef<{ readonly session: CanvasSession<CardWriting>; left: boolean } | undefined>(
+    undefined,
+  );
 
   useEffect(() => {
     /** Leaves the session, for the page's next address to take up within the same step, if it is where the file went. */
@@ -152,6 +163,7 @@ export const CanvasPage = (props: { readonly raw: string; readonly startup: Star
           view: panes.canvasPlace(pane, path) ?? canvasPlace(vault.name, path),
           leave: opening.leave,
           open: (to) => opening.open({ kind: "file", path: to }),
+          writing: createCardWriting,
         }),
       });
     const there = openCanvases.at(path);
@@ -274,7 +286,7 @@ const NotACanvas = () => (
 const OpenedCanvas = (props: {
   readonly path: NotePath;
   readonly raw: string;
-  readonly session: CanvasSession;
+  readonly session: CanvasSession<CardWriting>;
 }) => {
   const { path, raw, session } = props;
   const { shows, over } = useSyncExternalStore(session.subscribe, session.status);
@@ -295,7 +307,7 @@ const OpenedCanvas = (props: {
 
 const CanvasOnPage = (props: {
   readonly path: NotePath;
-  readonly session: CanvasSession;
+  readonly session: CanvasSession<CardWriting>;
   /** The size limit its file is over, to say why it cannot be edited. */
   readonly over: number | undefined;
 }) => {

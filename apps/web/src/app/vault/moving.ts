@@ -28,7 +28,7 @@ import type { DescriptionsMoved } from "@kushi/core/sync/index.ts";
 import { failureOf, fileAt, folderAt as folderPath } from "@kushi/core/sync/diagnostics/index.ts";
 import { CannotTakeName } from "../../adapters/local-copy-rename.ts";
 import { NotOnServer } from "../../adapters/local-copy.ts";
-import { adapterIn } from "../../adapters/remote-vault.ts";
+import { adapterIn } from "@kushi/core/sync/remote-sync.ts";
 import { filesIn, useOpening, usePanes } from "../panes/panes.tsx";
 import { type NoticeAction, type Notices, useNotices } from "../notice/notices.ts";
 import {

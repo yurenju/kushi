@@ -10,7 +10,7 @@ import type {
 } from "@kushi/core/core/canvas/index.ts";
 import { type CommandName, holdsCommandKey } from "@kushi/core/core/keyboard/index.ts";
 import { boxLineAt, isCommandShiftOnly, isShortcut, platform } from "../../editor/view/index.ts";
-import type { CanvasStore } from "./canvas-store.ts";
+import type { CanvasStore } from "@kushi/core/workflows/canvas/canvas-store.ts";
 
 /** The keys that move, choose and scroll, by `KeyboardEvent.key`; the zooming ones are registered shortcuts. */
 const KEYS: Readonly<Partial<Record<string, CanvasKey>>> = {

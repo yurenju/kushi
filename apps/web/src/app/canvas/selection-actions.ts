@@ -26,7 +26,7 @@ import {
   onlyCard,
 } from "./canvas-actions.tsx";
 import type { CanvasFocus } from "./canvas-focus.ts";
-import type { CanvasStore } from "./canvas-store.ts";
+import type { CanvasStore } from "@kushi/core/workflows/canvas/canvas-store.ts";
 import type { CardWriting } from "./card-writing.ts";
 import { newId } from "./new-id.ts";
 

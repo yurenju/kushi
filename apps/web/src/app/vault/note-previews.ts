@@ -8,7 +8,8 @@ import { panic, unreachable } from "@kushi/core/lib/result/index.ts";
 import type { Capabilities } from "@kushi/core/sync/capabilities.ts";
 import type { ThumbnailCache } from "../../adapters/thumbnail-cache.ts";
 import { thumbnailSource } from "../../adapters/thumbnail-source.ts";
-import { createListedVersions, createNoteReads, onReachedAgain } from "./note-reads.ts";
+import { onReachedAgain } from "@kushi/core/sync/remote-sync.ts";
+import { createListedVersions, createNoteReads } from "./note-reads.ts";
 import { createReadsByVersion } from "./reads-by-version.ts";
 import type { VaultListing } from "./vault-listing.ts";
 

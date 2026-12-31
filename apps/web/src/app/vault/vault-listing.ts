@@ -13,6 +13,7 @@ import {
   withoutEntry,
 } from "@kushi/core/core/vault/index.ts";
 import { match, panic } from "@kushi/core/lib/result/index.ts";
+import type { ListedFiles } from "@kushi/core/workflows/listed-files.ts";
 import { nameOrder } from "./name-order.ts";
 
 /**
@@ -25,11 +26,9 @@ import { nameOrder } from "./name-order.ts";
  * back to Kushi; nothing else lists it, and reading it never reaches the
  * adapter.
  */
-export type VaultListing = {
+export type VaultListing = ListedFiles & {
   /** The tree as the file tree shows it; undefined until there is a listing, or what it was last known to hold. */
   readonly tree: () => readonly VaultEntry[] | undefined;
-  /** Every file, for the link suggestions; undefined as `tree` is. */
-  readonly files: () => VaultFiles | undefined;
   /** Every file with when it was last modified and its version, for the note list; undefined as `tree` is. */
   readonly noteListFiles: () => readonly VaultFile[] | undefined;
   /** Every folder, those with no notes included, for the note list; undefined as `tree` is. */
@@ -37,23 +36,12 @@ export type VaultListing = {
   /** Which of the files are main notes (主筆記), by their folder: worked out once per listing. */
   readonly mainNotes: () => MainNotes;
   /**
-   * Whether all this is only as the vault was last known, its first listing
-   * not done yet: what is missing may be there all the same, so nothing
-   * remembered is to be forgotten for it, nor said to be gone.
-   */
-  readonly provisional: () => boolean;
-  /**
    * Resolves once the first listing ended, failed or not: what is about to
    * act on every file there waits for it while `provisional`.
    */
   readonly firstEnded: Promise<void>;
   /** Whether the vault could not be listed, and never was yet: there is at most what it was last known to hold. */
   readonly failed: () => boolean;
-  /**
-   * Calls `listener` each time a listing is done, and when what the vault was
-   * last known to hold is there before the first is. Returns a function that unsubscribes.
-   */
-  readonly subscribe: (listener: () => void) => () => void;
   /**
    * Calls `listener` each time `noteListFiles`, `folders` or `failed` changes: a listing
    * is done, the first one failed, or Kushi wrote a note. Returns a function that unsubscribes.

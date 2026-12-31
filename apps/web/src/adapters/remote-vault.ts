@@ -2,17 +2,15 @@
 // minimum: whether its server can be reached now, how its sync stands, and
 // how much of it this device keeps (離線存取). The app asks for it by its
 // presence, never by the kind of adapter.
-import type { FileVersion, NoteFile, NotePath, Vault } from "@kushi/core/core/vault/index.ts";
+import type { NoteFile, NotePath, Vault } from "@kushi/core/core/vault/index.ts";
 import type { AsyncResult } from "@kushi/core/lib/result/index.ts";
 import type { VaultAdapter } from "@kushi/core/sync/capabilities.ts";
-import type { DiagnosticId, NOTE_SOURCES, VaultPlace } from "@kushi/core/sync/diagnostics/index.ts";
+import type { RemoteSync } from "@kushi/core/sync/remote-sync.ts";
+import type { NOTE_SOURCES, VaultPlace } from "@kushi/core/sync/diagnostics/index.ts";
 import type { ReadActivity, ReportEvent } from "@kushi/core/sync/protocol.ts";
 import type { UnsyncedFile } from "@kushi/core/sync/mirror.ts";
 import type { EventsSource } from "./events-source.ts";
 import type { PublishingSource } from "./publishing-source.ts";
-
-/** Stops what a subscription started. */
-export type Unsubscribe = () => void;
 
 /**
  * Offline Access (離線存取): how much of a remote vault this device keeps.
@@ -99,13 +97,7 @@ export type Settled = {
 };
 
 /** How a remote vault stands with its server, and the settings it offers. */
-export interface RemoteStatus {
-  /**
-   * Whether the server can be reached, as far as the vault knows: its last
-   * request got through and the browser has not said it went offline.
-   * Offline, the vault is still read and written; renaming and moving wait.
-   */
-  readonly online: () => boolean;
+export interface RemoteStatus extends RemoteSync {
   /** How many changes made here wait to be sent to the server (待送). */
   readonly pending: () => number;
   /** Whether a change made here to the file at `path` waits to be sent. */
@@ -223,33 +215,6 @@ export interface RemoteStatus {
    * this vault did not give.
    */
   readonly noteFrom?: (file: NoteFile) => (typeof NOTE_SOURCES)[number] | undefined;
-  /**
-   * Whether links were rewritten, for a rename made elsewhere, in what was
-   * written here as `version` of the file at `path` (衝突時重做改寫連結): the
-   * file has them, and its writer does not until it reads the file again.
-   * They are made again on whatever it writes over that version meanwhile.
-   */
-  readonly rewroteLinks?: (path: NotePath, version: FileVersion) => boolean;
-  /**
-   * The writer of `version` has read the file since, those links included:
-   * they are not made again on what it writes. Gives the version it is to
-   * write over from now on.
-   */
-  readonly tookRewrites?: (path: NotePath, version: FileVersion) => FileVersion;
-  /**
-   * Calls `listener` with each move of a file or a folder made elsewhere, as
-   * the server tells of it (while the vault is watched), before the vault's
-   * watchers are told of what changed.
-   */
-  readonly watchMoves?: (listener: (from: NotePath, to: NotePath) => void) => Unsubscribe;
-  /**
-   * The same vault, with its capabilities, whose requests to the server are
-   * told as part of the operation with this ID in the Diagnostic Log: what it
-   * does is the same. Absent where that is not told apart.
-   */
-  readonly inOperation?: (operation: DiagnosticId) => SyncedAdapter;
-  /** Calls `listener` whenever anything above may have changed. */
-  readonly subscribe: (listener: () => void) => Unsubscribe;
 }
 
 /** A vault in remote mode. */
@@ -263,23 +228,6 @@ export const remoteOf = (vault: Vault): RemoteStatus | undefined =>
 
 /** Whether `vault` is on a server that cannot be reached now. */
 export const isOffline = (vault: Vault): boolean => remoteOf(vault)?.online() === false;
-
-/**
- * `adapter` for the operation with this ID in the Diagnostic Log
- * (`RemoteStatus.inOperation`); itself when nothing is recorded, or when it
- * does not tell operations apart.
- */
-export const adapterIn = (
-  adapter: VaultAdapter,
-  operation: DiagnosticId | undefined,
-): VaultAdapter =>
-  operation === undefined
-    ? adapter
-    : (remoteOf(adapter.vault)?.inOperation?.(operation) ?? adapter);
-
-/** `vault` for the operation with this ID, as `adapterIn` gives it. */
-export const vaultIn = (vault: Vault, operation: DiagnosticId | undefined): Vault =>
-  adapterIn({ vault, capabilities: {} }, operation).vault;
 
 /** Where the events of the Diagnostic Log about `vault` go: to its server, or nowhere (本機模式). */
 export const placeOf = (vault: Vault): VaultPlace => {

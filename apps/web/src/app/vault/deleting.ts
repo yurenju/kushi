@@ -47,12 +47,12 @@ import {
   folderAt as folderPath,
 } from "@kushi/core/sync/diagnostics/index.ts";
 import { forgetCanvasPlace } from "../canvas/canvas-places.ts";
-import { adapterIn, vaultIn } from "../../adapters/remote-vault.ts";
+import { adapterIn, vaultIn } from "@kushi/core/sync/remote-sync.ts";
 import { useVaultSettings } from "../settings/vault-settings.ts";
 import { type Notices, showClosableWarning, useNotices } from "../notice/notices.ts";
 import { fileOf, filesIn as filesOpenIn, usePanes } from "../panes/panes.tsx";
 import { shownName } from "./moving.ts";
-import type { OpenFile } from "./open-notes.ts";
+import type { OpenFile } from "@kushi/core/workflows/open-files.ts";
 import { useRecorder } from "./recording.ts";
 import { useSaving } from "./saving-context.ts";
 import { useCapabilities, useVault } from "./vault-context.ts";

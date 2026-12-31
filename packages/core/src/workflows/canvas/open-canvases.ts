@@ -3,9 +3,7 @@
  * (窗格) is one here: its contents, the steps to undo and its saving are its
  * own, and each pane has a view of it (`CanvasSession`).
  */
-import { createContext, useContext } from "react";
-import type { NotePath } from "@kushi/core/core/vault/index.ts";
-import { panic } from "@kushi/core/lib/result/index.ts";
+import type { NotePath } from "../../core/vault/index.ts";
 import type { CanvasFile } from "./canvas-session.ts";
 
 export type OpenCanvases = {
@@ -25,9 +23,3 @@ export const createOpenCanvases = (): OpenCanvases => {
     },
   };
 };
-
-/** Around the panes of the vault open. */
-export const OpenCanvasesContext = createContext<OpenCanvases | undefined>(undefined);
-
-export const useOpenCanvases = (): OpenCanvases =>
-  useContext(OpenCanvasesContext) ?? panic("useOpenCanvases outside an open vault");

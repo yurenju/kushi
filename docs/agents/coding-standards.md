@@ -21,11 +21,11 @@
 
 repo 是 pnpm workspace（`pnpm-workspace.yaml`）：部署的東西放在 `apps/`，共用的程式碼放在 `packages/`。
 
-- `packages/core`（`@kushi/core`）：`lib/`、`core/`、`editor/core/`、`sync/`，都不碰 DOM；介面文字的翻譯也放這裡（`src/translations/`）。
+- `packages/core`（`@kushi/core`）：`lib/`、`core/`、`editor/core/`、`sync/`、`workflows/`，都不碰 DOM；介面文字的翻譯也放這裡（`src/translations/`）。
 - `apps/web`（`@kushi/web`）：Kushi app，也就是 `lib/`、`editor/view/`、`adapters/`、`app/`、`src/main.tsx`、靜態檔（`public/`、`index.html`）與 Vite 設定。
 - `apps/server`（`@kushi/server`）：伺服器（Worker 與 Durable Object）。
 
-套件之間的依賴方向由各自的 `package.json` 決定。`@kushi/server` 的依賴裡沒有 React，也沒有 `editor/view`（在 `@kushi/web` 裡）。各套件的 `src/` 只能 import 自己 `package.json` 列出的套件（加上根目錄 `package.json` 給所有套件測試用的工具，例如 Vitest、fast-check），也不能用相對路徑伸進別的套件，這兩件事由 lint（`kushi/package-imports`）擋下。要用別的套件的程式碼，先把它加進 `dependencies`（內部套件寫 `"workspace:*"`），再用套件名稱 import，例如 `@kushi/core/lib/result/index.ts`。內部套件的 `exports` 直接指向 TypeScript 原始碼，不需要 build。
+套件之間的依賴方向由各自的 `package.json` 決定。`@kushi/server` 的依賴裡沒有 React，也沒有 `editor/view`（在 `@kushi/web` 裡）。它也不能 import `@kushi/core` 的 `workflows/`，由同一條 lint（`kushi/package-imports`）擋下，所以只改 `workflows/` 時 `pnpm check:fast` 不跑伺服器的測試。各套件的 `src/` 只能 import 自己 `package.json` 列出的套件（加上根目錄 `package.json` 給所有套件測試用的工具，例如 Vitest、fast-check），也不能用相對路徑伸進別的套件，這兩件事由 lint（`kushi/package-imports`）擋下。要用別的套件的程式碼，先把它加進 `dependencies`（內部套件寫 `"workspace:*"`），再用套件名稱 import，例如 `@kushi/core/lib/result/index.ts`。內部套件的 `exports` 直接指向 TypeScript 原始碼，不需要 build。
 
 根目錄只放整個 repo 共用的東西：`pnpm check` 與其他 `scripts/`、`lint/`、TypeScript 與 Oxlint 的設定，以及跑所有套件測試的 `vitest.config.ts`。
 
@@ -37,9 +37,16 @@ repo 是 pnpm workspace（`pnpm-workspace.yaml`）：部署的東西放在 `apps
 2. `core/`：筆記庫、索引等領域邏輯，不碰 DOM（`@kushi/core`）
 3. `editor/core/`：編輯器的純核心，不碰 DOM（`@kushi/core`）
 4. `sync/`：同步協定與同步核心，不碰 DOM（`@kushi/core`）
-5. `editor/view/`：編輯器的 DOM 層（`@kushi/web`）
-6. `adapters/`：檔案系統、wspc drive 等外部儲存（`@kushi/web`）
-7. `app/`：React 寫的 UI 外殼（`@kushi/web`）
+5. `workflows/`：app 的流程，例如 Canvas 什麼時候存檔、檔案被別的裝置改掉時怎麼辦，不碰 DOM（`@kushi/core`）
+6. `editor/view/`：編輯器的 DOM 層（`@kushi/web`）
+7. `adapters/`：檔案系統、wspc drive 等外部儲存（`@kushi/web`）
+8. `app/`：React 寫的 UI 外殼（`@kushi/web`）
+
+`workflows/` 不寫介面文字，也不用瀏覽器的功能：
+
+- **發生什麼事**用傳進來的 `tell` 回報，內容是以 `_tag` 分辨的 union，例如 `workflows/saving-news.ts` 的 `SavingNews`；使用者可以選的做法（再試一次、存回原處）是裡面的函式。`app/` 用 `match` 選要顯示哪一則訊息。
+- **瀏覽器的功能**（例如動畫的 `Frames`）和寫進筆記庫的字（`copyMark`）由 `app/` 傳進來。
+- React 的 context 和 hook 留在 `app/`。
 
 型別檢查每個套件一個 tsconfig，由根目錄的 `tsconfig.json` 以 project references 串起來：`packages/core/tsconfig.json`、`apps/web/tsconfig.app.json`（app 的原始碼）與 `apps/web/tsconfig.node.json`（app 的 Vite 設定）、`apps/server/tsconfig.json`，以及 `tsconfig.tools.json`（根目錄的設定檔、`scripts/`、`lint/`）。只有 `apps/web/tsconfig.app.json` 含 DOM 型別，其他套件用到 `document` 或 `window` 會直接編譯失敗。同一個套件裡反向的 import 由 lint（`kushi/layer-imports`）擋下。兩層都需要的型別，放到比較上面（編號較小）的那一層。
 

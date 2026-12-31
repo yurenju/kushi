@@ -29,7 +29,7 @@ import {
 import { ADDING_COMMANDS } from "./add-button.tsx";
 import type { CanvasAction } from "./canvas-actions.tsx";
 import { type ClientPoint, namedAt, nodeOf } from "./canvas-input.ts";
-import type { CanvasStore } from "./canvas-store.ts";
+import type { CanvasStore } from "@kushi/core/workflows/canvas/canvas-store.ts";
 import type { CardWriting } from "./card-writing.ts";
 import type { SelectionActions } from "./selection-actions.ts";
 import { commandMenuTitle } from "../shell/command-title.ts";

@@ -8,8 +8,8 @@
  */
 import { type CanvasState, cardById, isWrittenIn } from "@kushi/core/core/canvas/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
-import type { Replacement } from "@kushi/core/editor/core/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
+import type { WritingInCards } from "@kushi/core/workflows/canvas/canvas-session.ts";
 import {
   type EditorOptions,
   type EditorView,
@@ -18,7 +18,7 @@ import {
 } from "../../editor/view/index.ts";
 import { caretNear } from "../vault/caret-near.ts";
 import { devEditorOptions, showInDev } from "../vault/shown-in-dev.ts";
-import type { CanvasStore } from "./canvas-store.ts";
+import type { CanvasStore } from "@kushi/core/workflows/canvas/canvas-store.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { canvasMessages } from "./canvas.messages.ts";
 
@@ -34,7 +34,7 @@ export type CardEditorServices = {
   readonly openLink: (target: string, beside: boolean) => void;
 };
 
-export type CardWriting = {
+export type CardWriting = WritingInCards & {
   /** The editor on screen; undefined while no card is written in. */
   readonly editor: () => EditorView | undefined;
   /** Has a text card written in from now on, one there is, which scrolls in `body`, or a new one: the caret at `at`, or at the end of its text. */
@@ -51,25 +51,8 @@ export type CardWriting = {
   readonly mountLabel: (around: HTMLElement, id: string) => () => void;
   /** Where the content of `card` was scrolled to when its editor went, for what is shown in its place; undefined but just after that. */
   readonly leftAt: (card: string) => number | undefined;
-  /** What is being composed becomes text of the card or the label, before something else is done. */
-  readonly settle: () => void;
-  /** No more is written; what is being composed is kept too. */
-  readonly finish: () => void;
-  /**
-   * Files moved, of which `tell` tells the state machine: the editor makes
-   * the changes to links `linksIn` gives for its text itself, so it stays,
-   * with its caret, and a composition goes on.
-   */
-  readonly filesMoved: (
-    linksIn: (text: string) => readonly Replacement[],
-    tell: () => void,
-  ) => void;
   /** The canvas was moved or zoomed on the screen, and drawn there. */
   readonly moved: () => void;
-  /** Whether something is being composed. */
-  readonly composing: () => boolean;
-  /** Resolves once nothing is being composed. */
-  readonly composed: () => Promise<void>;
 };
 
 /** The box a label is written in. */

@@ -94,7 +94,8 @@ import {
 import { isLetGo, isPressed, startsGesture } from "../shell/pointer-press.ts";
 import { showPane } from "./canvas-on-screen.ts";
 import { CanvasReadsContext, createCanvasReads } from "./canvas-reads.ts";
-import type { CanvasSession } from "./canvas-session.ts";
+import type { CanvasSession } from "@kushi/core/workflows/canvas/canvas-session.ts";
+import type { CardWriting } from "./card-writing.ts";
 import { CarriedCard } from "./carried-card.tsx";
 import { useDragIn } from "./drag-in.ts";
 import { createDrawnPart, type DrawnPart } from "./drawn-part.ts";
@@ -239,7 +240,7 @@ const PAGE = 0.9;
 export const CanvasPane = (props: {
   /** What a screen reader calls it. */
   readonly name: string;
-  readonly session: CanvasSession;
+  readonly session: CanvasSession<CardWriting>;
   /** The view changed. */
   readonly onView: (view: View) => void;
   readonly opens: OpensCard;

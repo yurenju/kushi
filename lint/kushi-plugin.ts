@@ -107,9 +107,18 @@ const noTryCatch: Rule = {
 
 /**
  * `src/` layers, top (may be imported by everyone) to bottom. Each package's
- * `src/` holds some of them: @kushi/core lib to sync, @kushi/web the rest.
+ * `src/` holds some of them: @kushi/core lib to workflows, @kushi/web the rest.
  */
-const LAYERS = ["lib", "core", "editor/core", "sync", "editor/view", "adapters", "app"] as const;
+const LAYERS = [
+  "lib",
+  "core",
+  "editor/core",
+  "sync",
+  "workflows",
+  "editor/view",
+  "adapters",
+  "app",
+] as const;
 
 /** The layer index of a path inside `src/`, or undefined if it is outside every layer. */
 const layerOf = (srcRelative: string): number | undefined => {
@@ -128,6 +137,14 @@ const findSrcRoot = (filename: string): string | undefined => {
   return at === -1 ? undefined : filename.slice(0, at + "/src".length);
 };
 
+/** The file in `srcRoot` that `specifier` names by the package's own name (its `exports` are `./src/*`); undefined for another package's. */
+const ownFile = (filename: string, srcRoot: string, specifier: string): string | undefined => {
+  const own = workspaceOf(filename)?.own.name;
+  return own !== undefined && specifier.startsWith(`${own}/`)
+    ? path.join(srcRoot, specifier.slice(own.length + 1))
+    : undefined;
+};
+
 const layerImports: Rule = {
   meta: {
     type: "problem",
@@ -135,7 +152,8 @@ const layerImports: Rule = {
     messages: {
       upward:
         "Layer `{{from}}` must not import from layer `{{to}}` ({{specifier}}). " +
-        "Imports only point down: lib → core → editor/core → sync → editor/view → adapters → app. " +
+        "Imports only point down: " +
+        `${LAYERS.join(" → ")}. ` +
         "Move what both need into `{{from}}` or a layer above it, or pass it in as a parameter. " +
         `See ${LAYERS_DOC}.`,
     },
@@ -147,8 +165,11 @@ const layerImports: Rule = {
 
     const check = (node: AstNode, source: unknown): void => {
       if (srcRoot === undefined || fromLayer === undefined) return;
-      if (typeof source !== "string" || !source.startsWith(".")) return;
-      const target = path.resolve(path.dirname(context.filename), source);
+      if (typeof source !== "string") return;
+      const target = source.startsWith(".")
+        ? path.resolve(path.dirname(context.filename), source)
+        : ownFile(context.filename, srcRoot, source);
+      if (target === undefined) return;
       const toLayer = layerOf(path.relative(srcRoot, target));
       if (toLayer === undefined || toLayer <= fromLayer) return;
       context.report({
@@ -221,6 +242,10 @@ const packageName = (specifier: string): string => {
   return specifier.startsWith("@") ? parts.slice(0, 2).join("/") : (parts[0] ?? "");
 };
 
+const SERVER_PACKAGE = "@kushi/server";
+/** What only the app runs: `pnpm check:fast` skips the server's tests when nothing else changed. */
+const WORKFLOWS = "@kushi/core/workflows/";
+
 const packageImports: Rule = {
   meta: {
     type: "problem",
@@ -238,6 +263,10 @@ const packageImports: Rule = {
         "`{{specifier}}` reaches outside {{pkg}} into another package's files. " +
         "Import it from the package by name instead (`@kushi/core/...`), after adding it to " +
         "the package.json dependencies, or move the code into a package both may use. " +
+        `See ${PACKAGES_DOC}.`,
+      workflow:
+        "`{{specifier}}` is a workflow, which only the app runs. " +
+        "Move what the server needs of it into a layer below `workflows/`. " +
         `See ${PACKAGES_DOC}.`,
     },
   },
@@ -260,6 +289,10 @@ const packageImports: Rule = {
         return;
       }
       if (isBuiltin(source) || source.startsWith("virtual:")) return;
+      if (own.name === SERVER_PACKAGE && source.startsWith(WORKFLOWS)) {
+        context.report({ node, messageId: "workflow", data: { specifier: source } });
+        return;
+      }
       // `cloudflare:workers` and friends are the Workers runtime's own modules;
       // a package that runs there declares their types.
       const dependency = source.startsWith("cloudflare:")

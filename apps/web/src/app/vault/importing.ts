@@ -55,7 +55,8 @@ import {
   type DropReadFailed,
   readDropped,
 } from "../../adapters/dropped-entries.ts";
-import { remoteOf, vaultIn } from "../../adapters/remote-vault.ts";
+import { vaultIn } from "@kushi/core/sync/remote-sync.ts";
+import { remoteOf } from "../../adapters/remote-vault.ts";
 import { sha256Hex } from "../../adapters/sha256.ts";
 import type { Notice } from "../notice/notices.ts";
 import { spacedPath } from "./spaced-path.ts";

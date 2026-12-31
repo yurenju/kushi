@@ -1,7 +1,7 @@
 /**
  * The state of an open canvas (白板), between the gesture state machine
  * (`stepCanvas`), which decides everything, and the screen. It adds only
- * what needs a browser: the frames an animation goes by.
+ * the frames an animation goes by, which the browser gives (`Frames`).
  */
 import {
   type CanvasDocument,
@@ -11,7 +11,7 @@ import {
   type Size,
   stepCanvas,
   type View,
-} from "@kushi/core/core/canvas/index.ts";
+} from "../../core/canvas/index.ts";
 
 export type CanvasStore = {
   readonly state: () => CanvasState;
@@ -27,14 +27,20 @@ export type CanvasStore = {
   readonly stop: () => void;
 };
 
-/** An animation is not played for someone who asked for less motion, nor on a page not in sight, which draws no frames. */
-const animates = (): boolean =>
-  !matchMedia("(prefers-reduced-motion: reduce)").matches && document.visibilityState === "visible";
+/** The frames of the browser, for an animation to go by. */
+export type Frames = {
+  /** Whether an animation is played at all now; when not, what it leads to is there at once. */
+  readonly animates: () => boolean;
+  /** Calls `draw` before the next frame, with its time in milliseconds; gives what `cancel` takes to call that off. */
+  readonly request: (draw: (time: number) => void) => number;
+  readonly cancel: (frame: number) => void;
+};
 
 /** The canvas of `document` open at `place`, where the person last was on it, or showing all of it. */
 export const createCanvasStore = (
   document: CanvasDocument,
   place: View | undefined,
+  frames: Frames,
 ): CanvasStore => {
   let state = openCanvas(document.canvas, { width: 0, height: 0 }, place, document);
   let placed = place !== undefined;
@@ -49,7 +55,7 @@ export const createCanvasStore = (
   };
 
   const stop = () => {
-    if (frame !== undefined) cancelAnimationFrame(frame);
+    if (frame !== undefined) frames.cancel(frame);
     frame = undefined;
     whenStill.resolve();
   };
@@ -60,7 +66,7 @@ export const createCanvasStore = (
       stop();
       return;
     }
-    if (!animates()) {
+    if (!frames.animates()) {
       set(stepCanvas(state, { type: "tick", time: Infinity }));
       stop();
       return;
@@ -70,9 +76,9 @@ export const createCanvasStore = (
     const draw = (time: number) => {
       set(stepCanvas(state, { type: "tick", time }));
       if (state.flight === undefined) stop();
-      else frame = requestAnimationFrame(draw);
+      else frame = frames.request(draw);
     };
-    frame = requestAnimationFrame(draw);
+    frame = frames.request(draw);
   };
 
   const send = (event: CanvasEvent): CanvasState => {

@@ -8,7 +8,7 @@ import { carriedCard, type FileCard, type Point } from "@kushi/core/core/canvas/
 import { addFileTarget, type Taken } from "../shell/file-drag.ts";
 import { isPressed } from "../shell/pointer-press.ts";
 import { type ClientPoint, heldIn } from "./canvas-input.ts";
-import type { CanvasStore } from "./canvas-store.ts";
+import type { CanvasStore } from "@kushi/core/workflows/canvas/canvas-store.ts";
 
 /** `card` follows `press` onto the canvas of `store`. */
 const takeCard = (

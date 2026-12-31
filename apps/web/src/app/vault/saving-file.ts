@@ -1,28 +1,19 @@
-/** What saving a note and a canvas (白板) have in common: what is said when it does not go well, and catching up a conflict copy. */
-import {
-  type Clock,
-  type SavedNote,
-  type SaveError,
-  saveNote,
-} from "@kushi/core/core/saving/index.ts";
+/** What is said of saving a note or a canvas (白板) when it does not go well. */
 import {
   isCanvas,
   nameOf,
   type NotePath,
   splitExtension,
-  type Vault,
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
-import { type AsyncResult, match, ok } from "@kushi/core/lib/result/index.ts";
-import type { Recorder } from "@kushi/core/sync/diagnostics/index.ts";
+import { match } from "@kushi/core/lib/result/index.ts";
+import type { SavingNews } from "@kushi/core/workflows/saving-news.ts";
 import type { Notices } from "../notice/notices.ts";
-import { recordingSave } from "./recording.ts";
 import { sizeLabel } from "../size-text.ts";
 import { sentences } from "../joining.ts";
 import { commonMessages } from "../common.messages.ts";
 import { savingMessages } from "./saving.messages.ts";
 import { rich, t } from "../../lib/i18n/index.ts";
-import { copyMark } from "./file-names.ts";
 
 /** A file's name as notices say it: without `.md` or `.canvas`. */
 const shownName = (path: NotePath): string =>
@@ -93,28 +84,15 @@ export const showKeptBoth = (notices: Notices, path: NotePath, copy: NotePath) =
     text: t(savingMessages.keptBoth, { name: shownName(path), copy: shownName(copy) }),
   });
 
-/**
- * Writes into the conflict copy `copy` what `textNow` gives, again and again
- * until no text comes in during a write, so whoever swaps the editor right
- * after loses nothing typed. Resolves to the copy as last written.
- */
-export const catchUpCopy = async (
-  vault: Vault,
-  copy: SavedNote,
-  textNow: () => string,
-  { clock, recorder }: { readonly clock: Clock; readonly recorder: Recorder },
-): AsyncResult<SavedNote, SaveError> => {
-  const save = recordingSave(recorder, saveNote);
-  let inCopy = copy;
-  while (textNow() !== inCopy.text) {
-    const updated = await save(vault, inCopy, textNow(), { at: clock.now(), copyMark });
-    if (updated._tag === "Err") return updated;
-    // The copy changed outside too: what was typed is in a copy of it now.
-    inCopy = match(updated.value, {
-      Saved: ({ saved }) => saved,
-      Merged: ({ saved }) => saved,
-      KeptBoth: ({ copy: next }) => next,
+/** Says in `notices` what a workflow tells of its saving. */
+export const savingNoticesIn =
+  (notices: Notices) =>
+  (news: SavingNews): void =>
+    match(news, {
+      SaveFailed: ({ path, tryAgain }) => showSaveFailed(notices, path, tryAgain),
+      TooLarge: ({ path, limit, open }) => showTooLarge(notices, path, limit, open),
+      SaveFailureOver: ({ path }) => notices.dismiss(saveFailedKey(path)),
+      Gone: ({ path, putBack, drop }) => showGone(notices, path, { putBack, drop }),
+      GoneOver: ({ path }) => notices.dismiss(goneKey(path)),
+      KeptBoth: ({ path, copy }) => showKeptBoth(notices, path, copy),
     });
-  }
-  return ok(inCopy);
-};

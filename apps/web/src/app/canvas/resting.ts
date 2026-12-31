@@ -7,7 +7,7 @@ import {
   toScreen,
 } from "@kushi/core/core/canvas/index.ts";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
-import type { CanvasStore } from "./canvas-store.ts";
+import type { CanvasStore } from "@kushi/core/workflows/canvas/canvas-store.ts";
 
 /** How often, while the view moves, it is looked at whether it still does. */
 const LOOK_MS = 150;

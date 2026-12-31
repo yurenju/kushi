@@ -1,5 +1,5 @@
 {
-  // @kushi/core must not touch the DOM: lib/, core/, editor/core/, sync/.
+  // @kushi/core must not touch the DOM: lib/, core/, editor/core/, sync/, workflows/.
   // `lib` has no "DOM" entry, so using `document` or `window` here fails to compile.
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {

@@ -47,7 +47,6 @@ import {
 } from "@kushi/core/editor/core/index.ts";
 import type { NodeId, PaneItem } from "@kushi/core/core/panes/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
-import type { ComingBackCheck } from "./coming-back.ts";
 import type { TaskQuestions, TasksOfNote } from "../tasks/note-tasks.ts";
 import { asImageRead } from "./image-source.ts";
 import { holdPlace, onceOnScreen, onPersonActs } from "./hold-place.ts";
@@ -55,13 +54,15 @@ import type { ImageStore } from "./image-store.ts";
 import type { ToWebp } from "./to-webp.ts";
 import type { LeftNotes } from "./left-notes.ts";
 import { createLinkOpener } from "./link-opener.ts";
-import { onReachedAgain } from "./note-reads.ts";
-import type { NoteInPane, OpenNote, OpenNotes, Unwritten } from "./open-notes.ts";
+import { onReachedAgain } from "@kushi/core/sync/remote-sync.ts";
+import type { Unwritten } from "@kushi/core/workflows/open-files.ts";
+import { catchUpCopy } from "@kushi/core/workflows/catch-up-copy.ts";
+import { recordingSave } from "@kushi/core/workflows/recording.ts";
+import type { ComingBackCheck } from "@kushi/core/workflows/read-again.ts";
+import type { NoteInPane, OpenNote, OpenNotes } from "./open-notes.ts";
 import { devEditorOptions, showInDev } from "./shown-in-dev.ts";
 import { placeImages } from "./placing-images.ts";
-import { recordingSave } from "./recording.ts";
 import {
-  catchUpCopy,
   goneKey,
   saveFailedKey,
   showGone,
@@ -532,7 +533,7 @@ export const openForPanes = (
    * what is typed already does not wait for it.
    */
   const keptBoth = async (outside: SavedNote, copy: SavedNote): Promise<boolean> => {
-    const caughtUp = await catchUpCopy(vault, copy, textNow, { clock, recorder });
+    const caughtUp = await catchUpCopy(vault, copy, textNow, { clock, recorder, copyMark });
     return match(caughtUp, {
       Ok: async ({ value: inCopy }) => {
         if (content.composing()) {

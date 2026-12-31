@@ -1,5 +1,7 @@
 // A canvas (白板) changed on two devices: both are kept, each a canvas that
-// opens, and neither is ever merged into the other.
+// opens, and neither is ever merged into the other. It takes the vault of a
+// Kushi server as the app reaches it (`kushiServerAdapter`), which is not in
+// @kushi/core; what needs none is for canvas-session.test.ts, in Node.
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { BIG_CANVAS_PATH, bigCanvas, newFileCard } from "@kushi/core/core/canvas/index.ts";
@@ -11,7 +13,7 @@ import { paneOnScreen } from "./canvas/canvas-on-screen.ts";
 import { keepCanvasPlace } from "./canvas/canvas-places.ts";
 import { canvasSnapshot, settled } from "./canvas/snapshot.ts";
 import { mouse } from "../editor/view/testing.ts";
-import { AMONG_CARDS, bigCards, middleOf, pane } from "./canvas-testing.ts";
+import { AMONG_CARDS, middleOf, pane } from "./canvas-testing.ts";
 import { showFileTreeIn, unmountApps } from "./testing.tsx";
 import { openWithPhone } from "./two-devices-testing.ts";
 import { copyMark } from "./vault/file-names.ts";
@@ -159,12 +161,6 @@ describe("a note renamed on the other device", () => {
     clock.advance(3000);
     await expect.poll(() => canvasSnapshot().unsaved).toBe(false);
   };
-  const removeTea = async () => {
-    const { x, y } = middleOf("茶");
-    await mouse.click(x, y);
-    await userEvent.keyboard("{Delete}");
-    await settled();
-  };
 
   test.for(["online", "offline"] as const)(
     "with changes here not saved yet, %s: the card shows it, and all is still one canvas",
@@ -206,26 +202,21 @@ describe("a note renamed on the other device", () => {
     expect((await app.onServer(CANVAS))?.text).toContain(`"file":"${TEA}"`);
   });
 
-  test.for([
-    ["the note", TEA, RED, "紅茶"],
-    ["its folder", notePath("札記"), notePath("筆記"), "茶"],
-  ] as const)(
-    "after its card was removed here, %s: undone, the card shows it where it is",
-    async ([, from, to, name]) => {
-      const app = await openTea();
-      await removeTea();
-      await save(app);
-      await app.renameThere(from, to);
-      const now = to === RED ? RED : notePath("筆記/茶.md");
-      await expect
-        .poll(() => document.querySelector(`[data-entry-path="${to}"]`) !== null)
-        .toBe(to !== RED);
-      await undo();
-      await expect.poll(names).toEqual(["一", name]);
-      await save(app);
-      expect((await app.onServer(CANVAS))?.text).toBe(withNote(0, now));
-    },
-  );
+  test("after its card was removed here, its folder: undone, the card shows it where it is", async () => {
+    const app = await openTea();
+    const { x, y } = middleOf("茶");
+    await mouse.click(x, y);
+    await userEvent.keyboard("{Delete}");
+    await settled();
+    await save(app);
+    await app.renameThere(notePath("札記"), notePath("筆記"));
+    // Listed again since it was told of the move.
+    await expect.poll(() => document.querySelector('[data-entry-path="筆記"]')).not.toBeNull();
+    await undo();
+    await expect.poll(names).toEqual(["一", "茶"]);
+    await save(app);
+    expect((await app.onServer(CANVAS))?.text).toBe(withNote(0, notePath("筆記/茶.md")));
+  });
 });
 
 test("a note renamed on the server, on a canvas over the size limit: it is read again, with nothing to save", async () => {
@@ -298,29 +289,5 @@ describe("on a canvas of over a thousand cards", () => {
     const lines = changed(app.text, (await app.onServer(BIG))?.text);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain(app.id);
-  });
-
-  test("a group's worth of cards moves as one change", async () => {
-    const app = await openBig();
-    const group = bigCards("散步與城市");
-    expect(group).toHaveLength(175);
-    paneOnScreen()?.store.send({ type: "select", ids: group });
-    await drag(app.id, 50);
-    app.clock.advance(3000);
-    await expect.poll(() => canvasSnapshot().unsaved).toBe(false);
-    expect(changed(app.text, (await app.onServer(BIG))?.text)).toHaveLength(175);
-    expect(app.writes).toHaveLength(1);
-  });
-
-  test("changed on both devices: the whole of both is kept", async () => {
-    const app = await openBig();
-    await drag(app.id, 40);
-    await app.changeThere(BIG, (text) => (text ?? "").replace('"咖啡"', '"咖啡店"'));
-    app.clock.advance(3000);
-    await expect.poll(async () => (await app.filesOnServer()).length).toBe(2);
-    const copy = (await app.filesOnServer()).find((path) => path !== BIG) ?? panic("no copy");
-    expect((await app.onServer(BIG))?.text).toBe(app.text.replace('"咖啡"', '"咖啡店"'));
-    expect(changed(app.text, (await app.onServer(copy))?.text)).toHaveLength(1);
-    expect(canvasSnapshot()).toMatchObject({ unsaved: false, canUndo: false });
   });
 });

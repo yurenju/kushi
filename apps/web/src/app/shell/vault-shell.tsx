@@ -53,7 +53,11 @@ import {
   usePublishing,
   useReadPublishing,
 } from "../publishing/publishing-state.ts";
-import { PUBLISHING_OFF, UNPUBLISHING_OFF, UPDATING_OFF } from "../publishing/publish-note.ts";
+import {
+  PUBLISHING_OFF,
+  UNPUBLISHING_OFF,
+  UPDATING_OFF,
+} from "../publishing/publishing-notices.ts";
 import { dateLabel } from "../days/day-text.ts";
 import { isDay, localDay } from "@kushi/core/core/tasks/index.ts";
 import { useExpandedFolders } from "../vault/expanded-folders.ts";

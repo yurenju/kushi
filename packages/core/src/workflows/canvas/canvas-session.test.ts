@@ -9,7 +9,8 @@ import { encodeUtf8 } from "../../lib/utf8/index.ts";
 import { panic } from "../../lib/result/index.ts";
 import { SIZE_LIMITS } from "../../sync/index.ts";
 import type { RemoteSync } from "../../sync/remote-sync.ts";
-import { done, openCanvasAt } from "./canvas-testing.ts";
+import { done } from "../turns-testing.ts";
+import { openCanvasAt } from "./canvas-testing.ts";
 
 const BOARD = notePath("圖/板.canvas");
 const COPY = "圖/板（Kushi 衝突 12-10 09.05）.canvas";

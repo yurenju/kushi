@@ -2,15 +2,12 @@
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { noPublishing } from "@kushi/core/core/publishing/index.ts";
+import { ADDRESS, NOTE, PLACE, REPO } from "@kushi/core/workflows/publishing/publishing-testing.ts";
 import { forgetDevices, visit } from "./events/testing.ts";
 import {
-  ADDRESS,
   chooseInMenu,
-  NOTE,
-  PLACE,
   publishingServer,
   publishScreen,
-  REPO,
   says,
   textOn,
 } from "./publishing/testing.ts";

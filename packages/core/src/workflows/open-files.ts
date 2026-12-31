@@ -63,6 +63,24 @@ export type Unwritten = {
   readonly release: () => void;
 };
 
+/** What a note open on screen says, changes not yet written included, and how its file stands. */
+export type OpenNoteText = Pick<OpenFile, "pending"> & {
+  /** The note's text, changes not yet written included. */
+  readonly text: () => string;
+  /** Whether it is a file by now, not a day whose note is still to be made. */
+  readonly isMade: () => boolean;
+  /** Whether its file is not where it was any more, which the person has yet to decide about. */
+  readonly isGone: () => boolean;
+};
+
+/** The notes open on screen, for what goes by what they say. */
+export type OpenNoteTexts<Note extends OpenNoteText = OpenNoteText> = {
+  /** The note open at `path`, if it is. */
+  readonly get: (path: NotePath) => Note | undefined;
+  /** Calls `listener` whenever a note opened in a pane, closed, moved, was made or gone, or had its text changed. */
+  readonly subscribe: (listener: () => void) => () => void;
+};
+
 /** Where an open canvas is found while it is open, and what it could not write once it is closed. */
 export type OpenCanvasFiles = {
   /** Adds the canvas open at `path`. Returns a function that removes it. */

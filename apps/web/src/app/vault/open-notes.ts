@@ -6,6 +6,8 @@ import type {
   OpenCanvas,
   OpenCanvasFiles,
   OpenFile,
+  OpenNoteText,
+  OpenNoteTexts,
   Unwritten,
 } from "@kushi/core/workflows/open-files.ts";
 import type { Folding } from "../../editor/view/index.ts";
@@ -34,32 +36,27 @@ export type NoteInPane = {
  * saving are here once, whichever pane it is typed in (`openForPanes`); each
  * pane adds what is its own (`showIn`). It is open until the last one goes.
  */
-export type OpenNote = OpenFile & {
-  /** The note's text, changes not yet written included. */
-  readonly text: () => string;
-  /** Makes the link rewrites of a move, given for that text, there (`NoteContent.replace`): saving them alone is no modification (修改). */
-  readonly rewriteLinks: (replacementsFor: (text: string) => readonly Replacement[]) => void;
-  /** `step` was done outside the note just now: undoing in it takes that back in its turn (`NoteContent.addOutsideStep`). */
-  readonly addOutsideStep: (step: OutsideStep) => void;
-  /** Whether it is a file by now, not a day whose note is still to be made. */
-  readonly isMade: () => boolean;
-  /** Whether its file is not where it was any more, which the person has yet to decide about. */
-  readonly isGone: () => boolean;
-  /** The day it is to be made for, until it is. */
-  readonly toBeMadeFor: () => Day | undefined;
-  /** Resolves once an input method composes no word in it (`NoteContent.composed`). */
-  readonly composed: () => Promise<void>;
-  /** `file` was read where it is: shown, when it is not what is known here. */
-  readonly wasRead: (file: NoteFile) => void;
-  /** Keeps it open for a pane about to show it. Returns a function that lets go. */
-  readonly keepOpen: () => () => void;
-  /** Shows it in a pane. */
-  readonly showIn: (pane: PaneOfNote) => ShownNote;
-  /** It in the pane `pane`, or with none given in the one in use; undefined when it is not shown there. */
-  readonly inPane: (pane?: NodeId) => NoteInPane | undefined;
-  /** Has the next pane that shows it begin as `pane` is now: scrolled and folded so, its caret there. Returns a function that calls that off. */
-  readonly nextBeginsAs: (pane: NodeId) => () => void;
-};
+export type OpenNote = OpenFile &
+  OpenNoteText & {
+    /** Makes the link rewrites of a move, given for that text, there (`NoteContent.replace`): saving them alone is no modification (修改). */
+    readonly rewriteLinks: (replacementsFor: (text: string) => readonly Replacement[]) => void;
+    /** `step` was done outside the note just now: undoing in it takes that back in its turn (`NoteContent.addOutsideStep`). */
+    readonly addOutsideStep: (step: OutsideStep) => void;
+    /** The day it is to be made for, until it is. */
+    readonly toBeMadeFor: () => Day | undefined;
+    /** Resolves once an input method composes no word in it (`NoteContent.composed`). */
+    readonly composed: () => Promise<void>;
+    /** `file` was read where it is: shown, when it is not what is known here. */
+    readonly wasRead: (file: NoteFile) => void;
+    /** Keeps it open for a pane about to show it. Returns a function that lets go. */
+    readonly keepOpen: () => () => void;
+    /** Shows it in a pane. */
+    readonly showIn: (pane: PaneOfNote) => ShownNote;
+    /** It in the pane `pane`, or with none given in the one in use; undefined when it is not shown there. */
+    readonly inPane: (pane?: NodeId) => NoteInPane | undefined;
+    /** Has the next pane that shows it begin as `pane` is now: scrolled and folded so, its caret there. Returns a function that calls that off. */
+    readonly nextBeginsAs: (pane: NodeId) => () => void;
+  };
 
 /** The note name in a pane, for `OpenNotes.editName`. */
 export type NameEditor = { readonly inUse: () => boolean; readonly edit: () => void };
@@ -70,51 +67,48 @@ export type NameEditor = { readonly inUse: () => boolean; readonly edit: () => v
  * (links a move rewrote) goes through what is open: writing the file under it
  * would have the next save keep both versions.
  */
-export type OpenNotes = OpenCanvasFiles & {
-  /** Adds the note open at `path`. Returns a function that removes it. */
-  readonly add: (path: NotePath, note: OpenNote) => () => void;
-  /** One more pane shows the note at `path` now, for `focusOnceOpen`. */
-  readonly shown: (path: NotePath) => void;
-  /** The note open at `path`, if it is. */
-  readonly get: (path: NotePath) => OpenNote | undefined;
-  /** The daily note of `day`, open and not made yet, wherever it is to go: the settings may have changed that since. */
-  readonly toBeMadeFor: (day: Day) => OpenNote | undefined;
-  /** The note open in the pane `pane`, if it shows one. */
-  readonly shownIn: (pane: NodeId) => OpenNote | undefined;
-  /** The canvas open at `path`, if one is. */
-  readonly canvasAt: (path: NotePath) => OpenCanvas | undefined;
-  /** The note or the canvas open at `path`, if one is. */
-  readonly fileAt: (path: NotePath) => OpenFile | undefined;
-  /**
-   * Focuses the editor on the note at `path`, the caret at its start, once
-   * the pane in use shows it: a note just created, about to open. Only the
-   * last asked for, and only until that pane shows another note after it.
-   */
-  readonly focusOnceOpen: (path: NotePath) => void;
-  /**
-   * Edits the note name of the note at `path`, all of it selected: at once
-   * while the pane in use shows it (改名 from ⋯ or the command palette), or
-   * else once that does (a note just created, to be named). Only the last
-   * asked for waits.
-   */
-  readonly editName: (path: NotePath) => void;
-  /**
-   * Adds the note name a pane shows for the note at `path`: `edit` puts it in
-   * editing, for `editName`; called now if that was asked for before, and
-   * the pane is `inUse`. Returns a function that removes it.
-   */
-  readonly addNameEditor: (path: NotePath, name: NameEditor) => () => void;
-  /** The text of the changes kept for the note at `path`, if any, which stay kept. */
-  readonly unwrittenText: (path: NotePath) => string | undefined;
-  /** Whether changes are kept for the note at `path`. */
-  readonly hasUnwritten: (path: NotePath) => boolean;
-  /** The notes changes are kept for. */
-  readonly unwrittenPaths: () => readonly NotePath[];
-  /** Calls `listener` whenever a note opened in a pane, closed, moved, was made or gone, or had its text changed. */
-  readonly subscribe: (listener: () => void) => () => void;
-  /** The text of an open note changed, its file was made, or one more pane shows it. */
-  readonly changed: () => void;
-};
+export type OpenNotes = OpenCanvasFiles &
+  OpenNoteTexts<OpenNote> & {
+    /** Adds the note open at `path`. Returns a function that removes it. */
+    readonly add: (path: NotePath, note: OpenNote) => () => void;
+    /** One more pane shows the note at `path` now, for `focusOnceOpen`. */
+    readonly shown: (path: NotePath) => void;
+    /** The daily note of `day`, open and not made yet, wherever it is to go: the settings may have changed that since. */
+    readonly toBeMadeFor: (day: Day) => OpenNote | undefined;
+    /** The note open in the pane `pane`, if it shows one. */
+    readonly shownIn: (pane: NodeId) => OpenNote | undefined;
+    /** The canvas open at `path`, if one is. */
+    readonly canvasAt: (path: NotePath) => OpenCanvas | undefined;
+    /** The note or the canvas open at `path`, if one is. */
+    readonly fileAt: (path: NotePath) => OpenFile | undefined;
+    /**
+     * Focuses the editor on the note at `path`, the caret at its start, once
+     * the pane in use shows it: a note just created, about to open. Only the
+     * last asked for, and only until that pane shows another note after it.
+     */
+    readonly focusOnceOpen: (path: NotePath) => void;
+    /**
+     * Edits the note name of the note at `path`, all of it selected: at once
+     * while the pane in use shows it (改名 from ⋯ or the command palette), or
+     * else once that does (a note just created, to be named). Only the last
+     * asked for waits.
+     */
+    readonly editName: (path: NotePath) => void;
+    /**
+     * Adds the note name a pane shows for the note at `path`: `edit` puts it in
+     * editing, for `editName`; called now if that was asked for before, and
+     * the pane is `inUse`. Returns a function that removes it.
+     */
+    readonly addNameEditor: (path: NotePath, name: NameEditor) => () => void;
+    /** The text of the changes kept for the note at `path`, if any, which stay kept. */
+    readonly unwrittenText: (path: NotePath) => string | undefined;
+    /** Whether changes are kept for the note at `path`. */
+    readonly hasUnwritten: (path: NotePath) => boolean;
+    /** The notes changes are kept for. */
+    readonly unwrittenPaths: () => readonly NotePath[];
+    /** The text of an open note changed, its file was made, or one more pane shows it. */
+    readonly changed: () => void;
+  };
 
 export const createOpenNotes = (): OpenNotes => {
   const notes = new Map<NotePath, OpenNote>();

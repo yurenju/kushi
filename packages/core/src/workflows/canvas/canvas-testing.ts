@@ -19,13 +19,9 @@ import { noRecorder } from "../../sync/diagnostics/index.ts";
 import type { ComingBackCheck } from "../read-again.ts";
 import type { OpenCanvas, Unwritten } from "../open-files.ts";
 import type { SavingNews } from "../saving-news.ts";
+import { done } from "../turns-testing.ts";
 import { openCanvasFile, type WritingInCards } from "./canvas-session.ts";
 import { createOpenCanvases } from "./open-canvases.ts";
-
-/** Resolves once all that goes on is done: nothing here takes longer than its promises. */
-export const done = async (): Promise<void> => {
-  for (let turn = 0; turn < 200; turn += 1) await Promise.resolve();
-};
 
 /** No editor: nothing is ever composed, and what is typed is told to the state machine by the test. */
 const noEditor: WritingInCards = {

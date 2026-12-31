@@ -2,11 +2,11 @@
 // repo in memory in place of GitHub. It works the article out from what the
 // vault has, as the real one does, so a test proves that the preview is what
 // goes out.
-import { isSameRepo, removalOf, repoChanges } from "@kushi/core/core/publishing/index.ts";
-import { isDay } from "@kushi/core/core/tasks/index.ts";
-import { parseSettingsFile, settingsPath } from "@kushi/core/core/settings/index.ts";
-import { linkedFilesOfPaths } from "@kushi/core/core/links/index.ts";
-import { isImagePath, isNote, isWithin, type NotePath } from "@kushi/core/core/vault/index.ts";
+import { isSameRepo, removalOf, repoChanges } from "../../core/publishing/index.ts";
+import { isDay } from "../../core/tasks/index.ts";
+import { parseSettingsFile, settingsPath } from "../../core/settings/index.ts";
+import { linkedFilesOfPaths } from "../../core/links/index.ts";
+import { isImagePath, isNote, isWithin, type NotePath } from "../../core/vault/index.ts";
 import {
   type FilledIn,
   filledIn,
@@ -16,11 +16,11 @@ import {
   publishedAt,
   unpublishingOf,
   withProperties,
-} from "@kushi/core/editor/core/index.ts";
-import { isRecord } from "@kushi/core/lib/record/index.ts";
-import { panic, type Result } from "@kushi/core/lib/result/index.ts";
-import { decodeUtf8, encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
-import type { MemoryServerVault } from "@kushi/core/sync/index.ts";
+} from "../../editor/core/index.ts";
+import { isRecord } from "../../lib/record/index.ts";
+import { panic, type Result } from "../../lib/result/index.ts";
+import { decodeUtf8, encodeUtf8 } from "../../lib/utf8/index.ts";
+import type { MemoryServerVault } from "../../sync/index.ts";
 import type {
   PublishBody,
   PublishedBody,
@@ -29,8 +29,8 @@ import type {
   PublishingProblem,
   PublishingRefusal,
   StoredToken,
-} from "@kushi/core/sync/publishing-http.ts";
-import { gitBlobOf } from "./sha256.ts";
+} from "../../sync/publishing-http.ts";
+import type { GitBlobOf } from "./standings.ts";
 
 /**
  * What goes wrong next: a refusal; `lost`, the commit is made and nobody
@@ -62,7 +62,8 @@ const publishBody = (body: Readonly<Record<string, unknown>>): PublishBody => {
 
 export type FakePublishing = ReturnType<typeof fakePublishing>;
 
-export const fakePublishing = (initial?: StoredToken) => {
+/** `gitBlobOf` is to be the one the app goes by; `initial`, the token stored to begin with. */
+export const fakePublishing = (gitBlobOf: GitBlobOf, initial?: StoredToken) => {
   let token = initial ?? null;
   let problem: FakeProblem | undefined;
   let held: Promise<void> | undefined;
@@ -290,7 +291,7 @@ export const fakePublishing = (initial?: StoredToken) => {
       vault: MemoryServerVault,
       path: Result<NotePath, unknown>,
       raw: unknown,
-      signal?: AbortSignal,
+      signal?: { readonly aborted: boolean },
     ): Promise<
       PublishingBody | PublishedInsideBody | PublishedBody | FakeProblem | FakeRefusal
     > => {

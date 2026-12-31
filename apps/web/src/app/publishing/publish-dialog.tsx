@@ -19,6 +19,7 @@ import {
 } from "@kushi/core/editor/core/index.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
 import type { PublishBody } from "@kushi/core/sync/publishing-http.ts";
+import type { Draft } from "@kushi/core/workflows/publishing/publish-flow.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { commonMessages } from "../common.messages.ts";
 import { namesInRow } from "../joining.ts";
@@ -36,9 +37,6 @@ import { ArticlePreview } from "./article-preview.tsx";
 import { publishingMessages } from "./publishing.messages.ts";
 import "../styles/publishing.css";
 import "../styles/settings.css";
-
-/** What was filled in on the publish screen: the English name, and the properties typed or chosen. */
-export type Draft = { readonly name: string; readonly answers: ReadonlyMap<string, string> };
 
 const NO_DRAFT: Draft = { name: "", answers: new Map() };
 

@@ -3,21 +3,16 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
-import { panic } from "@kushi/core/lib/result/index.ts";
-import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
+import type { FakePublishing } from "@kushi/core/workflows/publishing/fake-publishing.ts";
+import { ADDRESS, NOTE, PLACE, REPO } from "@kushi/core/workflows/publishing/publishing-testing.ts";
 import type { FakeKushiServer } from "../adapters/fake-kushi-server.ts";
-import type { FakePublishing } from "../adapters/fake-publishing.ts";
 import { askToDelete, dialogButton } from "./delete-testing.ts";
 import { forgetDevices, newDevice, visit } from "./events/testing.ts";
 import {
-  ADDRESS,
   chooseInMenu,
-  NOTE,
   notice,
-  PLACE,
   publishingServer,
   publishScreen,
-  REPO,
   says,
   textOn,
 } from "./publishing/testing.ts";
@@ -55,13 +50,6 @@ const ready = async (files: Readonly<Record<string, string>> = {}) => {
   return all;
 };
 const open = (server: FakeKushiServer, at = NOTE) => visit(server, `/n/${at}`);
-
-const phone = (server: FakeKushiServer) => server.vault("筆記庫").asDevice("手機");
-const writeElsewhere = async (server: FakeKushiServer, text: string, path = PATH) => {
-  const read = await server.vault("筆記庫").read(path);
-  if (read._tag === "Err") return panic("no such note");
-  return phone(server).write(path, encodeUtf8(text), read.value.version);
-};
 
 const question = () => page.getByRole("dialog", { name: "從 blog.example 拿掉「貓」？" });
 const unpublishButton = () => question().getByRole("button", { name: "取消發布", exact: true });
@@ -104,31 +92,16 @@ describe("taking an article down", () => {
     await open(server);
     // The palette has it once the note is open.
     await expect.element(published()).toBeVisible();
+    const letGo = publishing.hold();
     await runInPalette(UNPUBLISH);
+    await says(question(), "正在看 repo 裡有什麼…");
+    await expect.element(unpublishButton()).toBeDisabled();
+    letGo();
     await expect.element(unpublishButton()).toBeEnabled();
     await question().getByRole("button", { name: "取消" }).click();
     await expect.element(question()).not.toBeInTheDocument();
     expect(inRepo(publishing)).toEqual([PLACE, OTHER]);
     expect(await textOn(server, NOTE)).toBe(noteWith());
-  });
-
-  test("given up while it looks at the repo, nothing is said of how that went", async () => {
-    const { server, publishing } = await ready();
-    await open(server);
-    const first = publishing.hold();
-    await chooseInMenu(UNPUBLISH);
-    await says(question(), "正在看 repo 裡有什麼…");
-    await question().getByRole("button", { name: "取消" }).click();
-    // Asked for again, before the first has an answer.
-    const second = publishing.hold();
-    await chooseInMenu(UNPUBLISH);
-    await expect.poll(() => publishing.asked()).toHaveLength(2);
-    publishing.failNext("tokenRefused");
-    first();
-    await expect.poll(() => publishing.isToFail()).toBe(false);
-    second();
-    await expect.element(unpublishButton()).toBeEnabled();
-    expect(notice().query()?.textContent ?? "").toBe("");
   });
 
   test("lists what Kushi did not send there; with more there by then, asks again", async () => {
@@ -142,26 +115,6 @@ describe("taking an article down", () => {
     await says(question(), "這個目錄剛剛變了，還沒有刪掉任何東西。");
     await says(question(), "裡面有 2 個檔案不是 Kushi 送出的");
     expect(publishing.repo().size).toBe(4);
-    await unpublishButton().click();
-    await says(notice(), "已取消發布「貓」。");
-    expect(inRepo(publishing)).toEqual([OTHER]);
-  });
-
-  test("to be asked again once another note is open, a notice waits to be pressed", async () => {
-    const { server, publishing } = await ready({ "別的.md": "別的。\n" });
-    const { router } = await open(server);
-    await chooseInMenu(UNPUBLISH);
-    await expect.element(unpublishButton()).toBeEnabled();
-    publishing.changeInRepo(`${FOLDER}/content.en.md`, "A cat.\n");
-    const letGo = publishing.hold();
-    await unpublishButton().click();
-    await says(notice(), "正在取消發布「貓」…");
-    await router.navigate({ to: "/n/$", params: { _splat: "別的.md" } });
-    await userEvent.click(page.getByRole("textbox").getByText("別的。"));
-    letGo();
-    await says(notice(), "還沒取消發布「貓」：它在 repo 裡的目錄剛剛變了。");
-    await expect.element(question()).not.toBeInTheDocument();
-    await notice().getByRole("button", { name: "再看一次…" }).click();
     await unpublishButton().click();
     await says(notice(), "已取消發布「貓」。");
     expect(inRepo(publishing)).toEqual([OTHER]);
@@ -210,82 +163,6 @@ describe("taking an article down", () => {
     await expect
       .poll(() => textOn(server, NOTE), { timeout: 5000 })
       .toBe(cleared("# 貓\n\n牠叫小黑。喵\n"));
-  });
-
-  test.each(["lost", "unheard"] as const)(
-    "with the answer %s, tried again it says so and asks nothing",
-    async (how) => {
-      const { server, publishing } = await ready();
-      await open(server);
-      await chooseInMenu(UNPUBLISH);
-      await expect.element(unpublishButton()).toBeEnabled();
-      publishing.failNext(how);
-      await unpublishButton().click();
-      await says(notice(), "Kushi 伺服器沒有回答「貓」取消發布了沒有。");
-      await notice().getByRole("button", { name: "再試一次" }).click();
-      await says(
-        notice(),
-        how === "lost" ? "「貓」上一次就取消發布成功了" : "「貓」已經不是發布的狀態了。",
-      );
-      await expect.element(question()).not.toBeInTheDocument();
-      expect(await textOn(server, NOTE)).toBe(cleared());
-    },
-  );
-
-  test.each([
-    ["tokenRefused", "GitHub 不接受這把金鑰，可能過期了。", "打開設定"],
-    ["unreachable", "Kushi 伺服器連不到 GitHub。", "再試一次"],
-    ["underWay", "GitHub 正在處理「貓」，一分鐘後再看看。", "再試一次"],
-    ["unsure", "GitHub 沒有回答「貓」上一次的結果。", "再試一次"],
-    ["lastFiles", "GitHub 不接受空的 repo。", "再試一次"],
-    ["badPlace", "不是一篇文章自己的目錄。", "再試一次"],
-  ] as const)("told %s, says so and nothing changes", async (problem, said, action) => {
-    const { server, publishing } = await ready();
-    await open(server);
-    await chooseInMenu(UNPUBLISH);
-    await expect.element(unpublishButton()).toBeEnabled();
-    publishing.failNext(problem);
-    await unpublishButton().click();
-    await says(notice(), said);
-    await expect.element(notice().getByRole("button", { name: action })).toBeVisible();
-    expect(inRepo(publishing)).toEqual([PLACE, OTHER]);
-    expect(await textOn(server, NOTE)).toBe(noteWith());
-  });
-
-  test("a folder with another article in it is not deleted, and it says why", async () => {
-    const { server, publishing } = await ready();
-    publishing.changeInRepo(`${FOLDER}/kitten/content.md`, "小貓。\n");
-    await open(server);
-    await chooseInMenu(UNPUBLISH);
-    await says(
-      notice(),
-      `這篇文章的目錄裡還有可能屬於別篇文章的檔案：${FOLDER}/kitten/content.md。`,
-    );
-    await expect.element(question()).not.toBeInTheDocument();
-    expect(publishing.repo().size).toBe(3);
-  });
-
-  test("moved elsewhere while it asks, nothing is taken down", async () => {
-    const { server, publishing } = await ready();
-    await open(server);
-    await chooseInMenu(UNPUBLISH);
-    await expect.element(unpublishButton()).toBeEnabled();
-    await phone(server).move(PATH, notePath("歸檔/貓.md"), { links: "keep" });
-    await unpublishButton().click();
-    await expect.poll(() => notice().query()?.textContent ?? "").toMatch(/搬走|別的地方被改過/u);
-    expect(inRepo(publishing)).toEqual([PLACE, OTHER]);
-  });
-
-  test("taken down on another device while it asks, it is told of", async () => {
-    const { server, publishing } = await ready();
-    await open(server);
-    await chooseInMenu(UNPUBLISH);
-    await expect.element(unpublishButton()).toBeEnabled();
-    publishing.changeInRepo(PLACE, undefined);
-    await writeElsewhere(server, cleared());
-    await unpublishButton().click();
-    await says(notice(), "「貓」已經不是發布的狀態了。");
-    expect(await textOn(server, NOTE)).toBe(cleared());
   });
 
   test("offline it is off, and says why", async () => {

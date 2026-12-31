@@ -1,34 +1,20 @@
 // The app signed in to a Kushi server that publishes (發布), for the tests of
-// that. The repo, the site and the notes are made up.
+// that.
 import { emptySettingsFile, writeSettingsFile } from "@kushi/core/core/settings/index.ts";
-import { noPublishing, type PublishingSettings } from "@kushi/core/core/publishing/index.ts";
+import type { PublishingSettings } from "@kushi/core/core/publishing/index.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { decodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import type { SizeLimits } from "@kushi/core/sync/index.ts";
+import {
+  type FakePublishing,
+  fakePublishing,
+} from "@kushi/core/workflows/publishing/fake-publishing.ts";
+import { REPO, SET_UP } from "@kushi/core/workflows/publishing/publishing-testing.ts";
 import { expect } from "vitest";
 import { type Locator, page } from "vitest/browser";
 import { type FakeKushiServer, fakeKushiServer } from "../../adapters/fake-kushi-server.ts";
-import { type FakePublishing, fakePublishing } from "../../adapters/fake-publishing.ts";
-
-export const REPO = "example-user/site";
-export const NOTE = "寫作/貓.md";
-export const PLACE = "src/posts/2026/2026-12-23_cat/content.md";
-export const ADDRESS = "https://blog.example/posts/2026-12-23_cat";
-
-/** All that there is to set, with one property of each kind. */
-export const SET_UP: PublishingSettings = {
-  ...noPublishing,
-  repo: REPO,
-  branch: "main",
-  path: "src/posts/{year}/{date}_{name}/content.md",
-  url: "https://blog.example/posts/{date}_{name}",
-  properties: [
-    { name: "title", from: "typed", value: "{title}", optional: false, list: false, unknown: {} },
-    { name: "date", from: "auto", value: "{date}", list: false, unknown: {} },
-    { name: "categories", from: "choice", options: ["tech", "life"], list: true, unknown: {} },
-  ],
-};
+import { gitBlobOf } from "../../adapters/sha256.ts";
 
 /** A server that publishes, its vault (筆記庫) with these files, set up as `settings` says. */
 export const publishingServer = (
@@ -54,7 +40,7 @@ export const publishingServer = (
       },
     },
   });
-  const publishing = fakePublishing(token ?? undefined);
+  const publishing = fakePublishing(gitBlobOf, token ?? undefined);
   server.givePublishing(publishing);
   return { server, publishing };
 };

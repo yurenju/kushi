@@ -5,6 +5,7 @@ import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import type { Vault } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
+import { dialogButton, pressDelete } from "./delete-testing.ts";
 import { addressOf, renderApp, showFileTreeIn, unmountApps } from "./testing.tsx";
 
 // These tests work in the file tree, which the sidebar shows once chosen.
@@ -339,5 +340,92 @@ describe("after renaming", () => {
     await expect.poll(noticeText).toContain("已經有「靈感」，「想法」沒有改名。");
     expect(vault.textOf("靈感.md")).toBe("從 Obsidian 來的");
     expect(vault.textOf("想法.md")).toBe("# 想法\n");
+  });
+});
+
+describe("while a rename is under way", () => {
+  /** An app whose moves wait for `release`, once 想法 was renamed 靈感 in the tree. */
+  const renaming = async (address = "/n/想法.md") => {
+    const vault = notes();
+    const { held, release } = heldOnce();
+    const slow: Vault = {
+      ...vault,
+      moveFile: async (from, to, expected) => {
+        await held();
+        return vault.moveFile(from, to, expected);
+      },
+    };
+    const clock = createManualClock();
+    const { router } = await renderApp(address, ready(slow), { clock });
+    await userEvent.click(row("想法"));
+    await expect.poll(editorText).toBe("# 想法\n");
+    await userEvent.keyboard("{F2}靈感{Enter}");
+    await expect.element(underWay()).toBeVisible();
+    return { vault, release, clock, router };
+  };
+  const underWay = () => page.getByRole("treeitem", { name: "靈感 正在改名…" });
+  const noteName = () => document.querySelector(".note-name")?.textContent;
+
+  test("the tree, the breadcrumb and the note have the new name, and lose the mark once done", async () => {
+    const { vault, release } = await renaming();
+    expect(vault.textOf("靈感.md")).toBeUndefined();
+    expect(breadcrumb()).toContain("靈感");
+    expect(noteName()).toBe("靈感");
+    release();
+    await expect.element(row("靈感")).toBeVisible();
+    expect(vault.textOf("靈感.md")).toBe("# 想法\n");
+    expect(noteName()).toBe("靈感");
+  });
+
+  test("it cannot be renamed again, from the keyboard or its menu", async () => {
+    const { vault, release } = await renaming();
+    await userEvent.click(underWay());
+    await userEvent.keyboard("{F2}");
+    await expect.poll(noticeText).toContain("還在改名或搬移，請稍等。");
+    expect(nameBox().query()).toBeNull();
+    await userEvent.click(underWay(), { button: "right" });
+    await expect
+      .element(page.getByRole("menuitem", { name: /改名/ }))
+      .toHaveAttribute("aria-disabled", "true");
+    await userEvent.keyboard("{Escape}");
+    release();
+    await expect.element(row("靈感")).toBeVisible();
+    expect(vault.textOf("靈感.md")).toBe("# 想法\n");
+    expect(noticeText()).not.toContain("沒有改名");
+  });
+
+  test("it cannot be deleted either, which says so", async () => {
+    const { vault, release } = await renaming();
+    await userEvent.click(underWay());
+    await pressDelete();
+    await userEvent.click(dialogButton("刪除"));
+    await expect.poll(noticeText).toContain("還在改名或搬移，請稍等。");
+    release();
+    await expect.element(row("靈感")).toBeVisible();
+    expect(vault.textOf("靈感.md")).toBe("# 想法\n");
+    expect(vault.textOf(".trash/想法.md")).toBeUndefined();
+  });
+
+  test("a failure puts the old name back and says why", async () => {
+    const { vault, release } = await renaming();
+    vault.failWrites(true);
+    release();
+    await expect.poll(noticeText).toContain("「想法」沒有改名。");
+    await expect.element(row("想法")).toBeVisible();
+    expect(noteName()).toBe("想法");
+    expect(breadcrumb()).toContain("想法");
+  });
+
+  test("what is typed in the note meanwhile ends in the renamed file", async () => {
+    const { vault, release, clock, router } = await renaming();
+    editor().focus();
+    await userEvent.keyboard("{Control>}{End}{/Control}途中的字");
+    clock.advance(2000);
+    release();
+    await expect.poll(() => addressOf(router)).toBe("/n/靈感.md");
+    await userEvent.keyboard("，之後的字");
+    clock.advance(2000);
+    await expect.poll(() => vault.textOf("靈感.md")).toBe("# 想法\n途中的字，之後的字");
+    expect(vault.textOf("想法.md")).toBeUndefined();
   });
 });

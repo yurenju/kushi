@@ -10,6 +10,7 @@ import {
 } from "../../adapters/remote-vault.ts";
 import type { Notices } from "../notice/notices.ts";
 import { t } from "../../lib/i18n/index.ts";
+import { isBeingMoved, useMovesUnderWay } from "./moves.ts";
 import { useVault } from "./vault-context.ts";
 import { entryMenuMessages } from "./entry-menu.messages.ts";
 
@@ -130,16 +131,20 @@ export const useRemoteStatus = (vault: Vault): RemoteView | undefined => {
  */
 export type RenamingOff = "offline" | "firstSync" | "unsynced" | "unsyncedInside";
 
+/** The same, or that it is being renamed or moved already (`useWhyRenamingOff`). */
+export type RenamingOffNow = RenamingOff | "underWay";
+
 /** Each reason at the end of a menu, and as a sentence of its own. */
 const RENAMING_OFF = {
   offline: { inMenu: entryMenuMessages.offline, said: entryMenuMessages.offlineSaid },
   firstSync: { inMenu: entryMenuMessages.firstSync, said: entryMenuMessages.firstSyncSaid },
   unsynced: { inMenu: entryMenuMessages.unsynced, said: entryMenuMessages.unsyncedSaid },
+  underWay: { inMenu: entryMenuMessages.underWay, said: entryMenuMessages.underWaySaid },
   unsyncedInside: {
     inMenu: entryMenuMessages.unsyncedInside,
     said: entryMenuMessages.unsyncedInsideSaid,
   },
-} as const satisfies Record<RenamingOff, { inMenu: Message; said: Message }>;
+} as const satisfies Record<RenamingOffNow, { inMenu: Message; said: Message }>;
 
 /**
  * Why the file or folder at `path` cannot be renamed or moved now; undefined
@@ -162,21 +167,29 @@ export const whyRenamingOff = (
   return unsynced.some((file) => file.startsWith(`${at}/`)) ? "unsyncedInside" : undefined;
 };
 
+/** `why` it cannot be, as menus say it. */
+export const renamingOffInMenu = (why: RenamingOffNow | undefined): string | undefined =>
+  why && t(RENAMING_OFF[why].inMenu);
+
 /** Why it cannot (`whyRenamingOff`), as menus say it. */
-export const renamingOff = (
-  remote: RemoteView | undefined,
-  path?: NotePath,
-): string | undefined => {
-  const why = whyRenamingOff(remote, path);
-  return why && t(RENAMING_OFF[why].inMenu);
+export const renamingOff = (remote: RemoteView | undefined, path?: NotePath): string | undefined =>
+  renamingOffInMenu(whyRenamingOff(remote, path));
+
+/** Tells why what is at a path in `vault` cannot be renamed or moved now: `whyRenamingOff`, or it is being so already. */
+export const useWhyRenamingOffIn = (
+  vault: Vault,
+): ((path?: NotePath) => RenamingOffNow | undefined) => {
+  const remote = useRemoteStatus(vault);
+  const moves = useMovesUnderWay();
+  return (path) =>
+    path !== undefined && isBeingMoved(moves, path) ? "underWay" : whyRenamingOff(remote, path);
 };
 
-/** Why the note at `path` in the open vault cannot be renamed or moved now (`whyRenamingOff`). */
-export const useRenamingOff = (path: NotePath): RenamingOff | undefined =>
-  whyRenamingOff(useRemoteStatus(useVault()), path);
+/** The same (`useWhyRenamingOffIn`), of the open vault. */
+export const useWhyRenamingOff = () => useWhyRenamingOffIn(useVault());
 
 /** Says why renaming and moving are off (`whyRenamingOff`), in a notice that goes by itself. */
-export const showRenamingOff = (notices: Notices, why: RenamingOff): void =>
+export const showRenamingOff = (notices: Notices, why: RenamingOffNow): void =>
   notices.show({ key: "renaming-off", tone: "info", text: t(RENAMING_OFF[why].said) });
 
 /**

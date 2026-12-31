@@ -16,6 +16,7 @@ import {
   folderAt,
   foldersAbove,
   isWithin,
+  nameOf,
   type NotePath,
   type VaultEntry,
 } from "@kushi/core/core/vault/index.ts";
@@ -44,7 +45,14 @@ import { useMoveEntry } from "./moving.ts";
 import { useNotices } from "../notice/notices.ts";
 import { useNewFolder } from "./new-folder.ts";
 import { useNewCanvas, useNewNote } from "./new-note.ts";
-import { renamingOff, whyRenamingOff, showRenamingOff, useRemoteStatus } from "./remote-status.ts";
+import { useMovesUnderWay, useShownPath } from "./moves.ts";
+import { MovingMark } from "./moving-mark.tsx";
+import {
+  renamingOffInMenu,
+  showRenamingOff,
+  useRemoteStatus,
+  useWhyRenamingOff,
+} from "./remote-status.ts";
 import { RenameBox } from "./rename-box.tsx";
 import { useVault } from "./vault-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
@@ -96,19 +104,23 @@ const UnsyncedMark = (props: { readonly reason: UnsyncedReason }) => (
   </span>
 );
 
-/** A file's name in its row, with the mark when it did not sync. */
+/** A file's name in its row, with the mark when it did not sync, or is being renamed or moved. */
 const FileRowName = (props: {
   readonly name: string;
   readonly unsynced: UnsyncedReason | undefined;
+  readonly path: NotePath;
+  /** Whether it is being renamed or moved. */
+  readonly isMoving: boolean;
 }) =>
-  props.unsynced === undefined ? (
+  props.unsynced === undefined && !props.isMoving ? (
     <FileName name={props.name} />
   ) : (
     <>
       <span className="file-tree-name">
         <FileName name={props.name} />
       </span>
-      <UnsyncedMark reason={props.unsynced} />
+      {props.unsynced !== undefined && <UnsyncedMark reason={props.unsynced} />}
+      <MovingMark path={props.path} />
     </>
   );
 
@@ -150,6 +162,9 @@ type LevelProps = {
   readonly linkedTaskOf: LinkedTaskOf;
   /** Why each file the last sync to a folder on this computer left unsynced did not sync, by path. */
   readonly unsynced: ReadonlyMap<string, UnsyncedReason>;
+  /** What each is shown as (`useShownPath`), and whether it is itself being renamed or moved. */
+  readonly shownPath: (path: NotePath) => NotePath;
+  readonly isMoving: (path: NotePath) => boolean;
 };
 
 /** A new folder being named in `in` (the root when undefined), before it is made. */
@@ -175,10 +190,12 @@ const Entries = (props: LevelProps) => (
 
 const EntryRows = (props: LevelProps) =>
   props.entries.map((entry) => {
+    // By its new name while it is renamed, though it is not there yet.
+    const name = nameOf(props.shownPath(entry.path));
     const shared = {
       "data-entry-path": entry.path,
       "aria-level": props.depth + 1,
-      title: entry.name,
+      title: name,
       style: indent(props.depth),
     };
     const tabIndex = entry.path === props.tabStop ? 0 : -1;
@@ -191,7 +208,7 @@ const EntryRows = (props: LevelProps) =>
             wholeName={entry.kind === "folder"}
             others={others}
             style={indent(props.depth)}
-            onEnd={(name, refocus) => props.endRenaming(entry.path, name, refocus)}
+            onEnd={(typed, refocus) => props.endRenaming(entry.path, typed, refocus)}
           />
         </li>
       );
@@ -212,7 +229,7 @@ const EntryRows = (props: LevelProps) =>
             className="file-tree-row file-tree-folder"
             tabIndex={tabIndex}
             // The box in it has a name of its own, told as what describes the row.
-            aria-label={linked && entry.name}
+            aria-label={linked && name}
             aria-describedby={boxId}
             aria-expanded={open}
             aria-owns={open ? props.groupId(entry.path) : undefined}
@@ -220,7 +237,8 @@ const EntryRows = (props: LevelProps) =>
             onContextMenu={(event) => props.openMenu(entry, event)}
           >
             <ChevronRightIcon />
-            <span className="file-tree-name">{entry.name}</span>
+            <span className="file-tree-name">{name}</span>
+            <MovingMark path={entry.path} />
             {linked !== undefined && boxId !== undefined && (
               // A Tab stop only with its row: the tree is one, and this the next.
               <LinkedTaskButton linked={linked} id={boxId} tabIndex={tabIndex} />
@@ -240,7 +258,8 @@ const EntryRows = (props: LevelProps) =>
       );
     }
     const unsynced = props.unsynced.get(entry.path);
-    const marked = unsynced === undefined ? undefined : "file-tree-row-marked";
+    const isMoving = props.isMoving(entry.path);
+    const marked = unsynced === undefined && !isMoving ? undefined : "file-tree-row-marked";
     return (
       <li key={entry.path} role="none">
         {canOpen(entry.path) ? (
@@ -254,7 +273,7 @@ const EntryRows = (props: LevelProps) =>
             data-open-beside={props.openBeside.has(entry.path) ? "" : undefined}
             onContextMenu={(event) => props.openMenu(entry, event)}
           >
-            <FileRowName name={entry.name} unsynced={unsynced} />
+            <FileRowName name={name} unsynced={unsynced} path={entry.path} isMoving={isMoving} />
           </PaneLink>
         ) : (
           // Listed so the tree shows the whole vault, but it cannot be opened
@@ -268,7 +287,7 @@ const EntryRows = (props: LevelProps) =>
             aria-current={entry.path === props.current ? "page" : undefined}
             onContextMenu={(event) => props.openMenu(entry, event)}
           >
-            <FileRowName name={entry.name} unsynced={unsynced} />
+            <FileRowName name={name} unsynced={unsynced} path={entry.path} isMoving={isMoving} />
           </span>
         )}
       </li>
@@ -315,6 +334,9 @@ export const FileTree = (props: {
   const entries = listed ?? NOTHING_LISTED;
   const [active, setActive] = useState<string | undefined>(undefined);
   const remoteView = useRemoteStatus(vault);
+  const whyOff = useWhyRenamingOff();
+  const shownPath = useShownPath();
+  const underWay = useMovesUnderWay();
   const linkedTaskOf = useLinkedTaskOf();
   const unsynced = new Map(
     (remoteView?.unsynced ?? []).map((file): [string, UnsyncedReason] => [file.path, file.reason]),
@@ -385,7 +407,7 @@ export const FileTree = (props: {
 
   const startRenaming = (path: NotePath) => {
     setMenu(undefined);
-    const off = whyRenamingOff(remoteView, path);
+    const off = whyOff(path);
     if (off !== undefined) {
       showRenamingOff(notices, off);
       return;
@@ -479,7 +501,7 @@ export const FileTree = (props: {
 
   const startMoving = (path: NotePath) => {
     setMenu(undefined);
-    const off = whyRenamingOff(remoteView, path);
+    const off = whyOff(path);
     if (off !== undefined) {
       showRenamingOff(notices, off);
       return;
@@ -560,7 +582,7 @@ export const FileTree = (props: {
       move: startMoving,
       deleteEntry: startDeleting,
       convert: toWebp.isOffered() ? startConverting : undefined,
-      renamingOff: renamingOff(remoteView, target.kind === "root" ? undefined : target.path),
+      renamingOff: renamingOffInMenu(whyOff(target.kind === "root" ? undefined : target.path)),
     });
 
   const openMenuAt = (at: MenuAt, buttons: number) => onRelease(buttons, () => setMenu(at));
@@ -663,6 +685,8 @@ export const FileTree = (props: {
           endNewFolder={endNewFolder}
           dropFolder={dropAt?.folder}
           unsynced={unsynced}
+          shownPath={shownPath}
+          isMoving={(path) => underWay.some(({ from }) => from === path)}
           linkedTaskOf={linkedTaskOf}
           openMenu={(entry, event) => {
             event.preventDefault();

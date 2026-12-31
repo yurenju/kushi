@@ -193,5 +193,13 @@
   "someLeft": {
     "from": "{updated} {left}",
     "text": "{updated}，{left}"
+  },
+  "renamingNow": {
+    "from": "Renaming…",
+    "text": "正在改名…"
+  },
+  "movingNow": {
+    "from": "Moving…",
+    "text": "正在搬移…"
   }
 }

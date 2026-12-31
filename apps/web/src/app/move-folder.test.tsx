@@ -83,6 +83,36 @@ const movedProject = (to: string) =>
   ].toSorted();
 
 describe("renaming a folder", () => {
+  test("while it is under way, what is in it cannot be renamed, and all shows its new name", async () => {
+    const vault = notes();
+    const gate = Promise.withResolvers<void>();
+    const slow: MemoryVault = {
+      ...vault,
+      moveFile: async (from, to, expected) => {
+        await gate.promise;
+        return vault.moveFile(from, to, expected);
+      },
+    };
+    await renderApp("/n/專案/計畫.md", ready(slow));
+    await expect.poll(editorText).toBe("# 計畫\n");
+    await userEvent.click(row("專案"), { button: "right" });
+    await userEvent.click(page.getByRole("menuitem", { name: /改名/ }));
+    await userEvent.keyboard("工作{Enter}");
+    await expect.element(row("工作 正在改名…")).toBeVisible();
+    expect(breadcrumb()).toContain("工作");
+    await userEvent.click(row("計畫"));
+    await userEvent.keyboard("{F2}");
+    await expect.poll(noticeText).toContain("還在改名或搬移，請稍等。");
+    // Nor does anything go into it: that would make the old folder anew.
+    await moveFromMenu("想法");
+    await userEvent.keyboard("專案{Enter}");
+    await expect.poll(() => vault.textOf("專案/想法.md")).toBeUndefined();
+    gate.resolve();
+    await expect.poll(() => paths(vault)).toEqual(movedProject("工作"));
+    await expect.element(row("工作")).toBeVisible();
+    await expect.element(row("計畫")).toBeVisible();
+  });
+
   test("with F2 moves everything in it, empty folders and files that are not notes too", async () => {
     const vault = notes();
     await renderApp("/", ready(vault));

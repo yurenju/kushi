@@ -5,6 +5,7 @@ import { t } from "../../lib/i18n/index.ts";
 import { settingsMessages } from "../settings/settings.messages.ts";
 import { breadcrumbMessages } from "../shell/breadcrumb.messages.ts";
 import { useTitlesNow } from "../tasks/main-note-titles.ts";
+import { useShownPath } from "../vault/moves.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { fileOf } from "./panes.tsx";
 
@@ -12,12 +13,13 @@ import { fileOf } from "./panes.tsx";
 export const usePaneNames = (): ((item: PaneItem) => string) => {
   const titles = useTitlesNow();
   const vault = useVault();
+  const shownPath = useShownPath();
   return (item) => {
     switch (item.kind) {
       case "file": {
         const path = fileOf(item);
         if (path === undefined) return vault.name;
-        return titles.get(path) ?? withoutNoteExtension(nameOf(path));
+        return titles.get(path) ?? withoutNoteExtension(nameOf(shownPath(path)));
       }
       case "day":
         return item.day;

@@ -7,6 +7,7 @@ import { BackIcon, CalendarIcon, FolderIcon, SearchIcon, TasksIcon } from "../ic
 import { useTaskBack } from "../tasks/task-back.ts";
 import { FolderPageTitle } from "../vault/folder-page.tsx";
 import { useSaving } from "../vault/saving-context.ts";
+import { useShownPath } from "../vault/moves.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { NotePlace } from "./breadcrumb.tsx";
 import type { CommandActions } from "./commands.ts";
@@ -84,6 +85,7 @@ export const ListTopBar = (props: {
 export const PhoneTopBarStart = (props: { readonly page: PhonePageInPane }) => {
   const { page } = props;
   const vault = useVault();
+  const shownPath = useShownPath();
   const opening = useOpening();
   const { listEntry } = useRouteContext({ from: "__root__" });
   const task = taskShownIn(usePaneItem());
@@ -113,7 +115,7 @@ export const PhoneTopBarStart = (props: { readonly page: PhonePageInPane }) => {
       {page.kind === "folder" && !page.gone && (
         <FolderPageTitle
           key={page.folder ?? ""}
-          name={page.folder === undefined ? vault.name : nameOf(page.folder)}
+          name={page.folder === undefined ? vault.name : nameOf(shownPath(page.folder))}
         />
       )}
     </>

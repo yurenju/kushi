@@ -22,6 +22,8 @@ import { copyMark } from "@kushi/core/core/saving/copy-mark-testing.ts";
 const SCRATCH = "local-copy-rename-tests";
 
 afterEach(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   await (
     await navigator.storage.getDirectory()
   )
@@ -89,6 +91,15 @@ const textsIn = async (folder: FileSystemDirectoryHandle): Promise<Record<string
   };
   await walk(folder, "");
   return texts;
+};
+
+/** Counts, from now on in this test, how often `folder` is walked. */
+const walksOf = (folder: FileSystemDirectoryHandle): (() => number) => {
+  const values = vi.spyOn(FileSystemDirectoryHandle.prototype, "values");
+  return () =>
+    values.mock.contexts.filter(
+      (walked) => walked instanceof FileSystemDirectoryHandle && walked.name === folder.name,
+    ).length;
 };
 
 const writeFile = async (root: FileSystemDirectoryHandle, path: string, text: string) => {
@@ -194,6 +205,90 @@ describe("renaming in a Local Copy", () => {
     expect(await textsIn(folder)).toEqual(await textsOn(server));
     expect(Object.keys(await textsIn(folder))).toEqual(expect.arrayContaining(["a.md", "x/b.md"]));
     return undefined;
+  });
+
+  test("the folder is not walked, neither for the rename nor for the server telling of it", async () => {
+    const server = createMemoryServerVault({ files: { "a.md": "見 [[b]]\n", "b.md": "乙" } });
+    const folder = await newFolder();
+    const { vault, rename, watch } = await openSynced(folder, server, { syncDelay: 1 });
+    watch(() => undefined);
+    const walks = walksOf(folder);
+
+    expect((await rename("b.md", "c.md"))._tag).toBe("Ok");
+    const { version } = await readNote(vault, "c.md");
+    await vault.writeNote(notePath("c.md"), "乙，改過", version);
+    await until(vault, () => vault.remote.pending() === 0 && !vault.remote.syncing());
+
+    expect(walks()).toBe(0);
+    expect(await textsOn(server)).toEqual({ "a.md": "見 [[c]]\n", "c.md": "乙，改過" });
+    expect(await textsIn(folder)).toEqual(await textsOn(server));
+  });
+
+  test("the folder just come back to is walked first, for what another program changed", async () => {
+    const events = new EventTarget();
+    const server = createMemoryServerVault({ files: { "a.md": "甲", "b.md": "乙" } });
+    const folder = await newFolder();
+    const { rename, watch } = await openSynced(folder, server, { events });
+    watch(() => undefined);
+    await writeFile(folder, "a.md", "見 [[b]]\n");
+    events.dispatchEvent(new Event("focus"));
+
+    expect((await rename("b.md", "c.md"))._tag).toBe("Ok");
+
+    expect(await textsOn(server)).toEqual({ "a.md": "見 [[c]]\n", "c.md": "乙" });
+    expect(await textsIn(folder)).toEqual(await textsOn(server));
+  });
+
+  test.each(["just before", "just after"])(
+    "a change another device makes %s, pushed or not, is in the folder with it",
+    async (when) => {
+      const memory = createMemoryServerVault({ files: { "a.md": "見 [[b]]\n", "b.md": "乙" } });
+      const onPhone = async () => {
+        const phone = memory.asDevice("手機");
+        await phone.create(notePath("新.md"), encodeUtf8("手機的\n"));
+      };
+      const server: ServerVault = {
+        ...memory,
+        move: async (...args) => {
+          if (when === "just before") await onPhone();
+          const moved = await memory.move(...args);
+          if (when === "just after") await onPhone();
+          return moved;
+        },
+      };
+      const folder = await newFolder();
+      const { rename, watch } = await openSynced(folder, server);
+      watch(() => undefined);
+
+      expect((await rename("b.md", "c.md"))._tag).toBe("Ok");
+
+      const after = { "a.md": "見 [[c]]\n", "c.md": "乙", "新.md": "手機的\n" };
+      expect(await textsIn(folder)).toEqual(after);
+      expect(await textsOn(memory)).toEqual(after);
+    },
+  );
+
+  test("opened again after renames, one back into a name taken before, both sides stay as they are", async () => {
+    const server = createMemoryServerVault({ files: { "a.md": "甲", "b.md": "乙" } });
+    const folder = await newFolder();
+    const { vault, rename, watch } = await openSynced(folder, server);
+    const unwatch = watch(() => undefined);
+    for (const [from, to] of [
+      ["a.md", "c.md"],
+      ["b.md", "a.md"],
+      ["c.md", "b.md"],
+    ] as const) {
+      expect((await rename(from, to))._tag).toBe("Ok");
+    }
+    await until(vault, () => !vault.remote.syncing());
+    unwatch();
+
+    await openSynced(folder, server);
+
+    const after = { "a.md": "乙", "b.md": "甲" };
+    expect(await textsIn(folder)).toEqual(after);
+    expect(await textsOn(server)).toEqual(after);
+    expect(await trashOn(server)).toEqual([]);
   });
 
   test("a folder moves in one step, links in and to it rewritten, with the excluded files in it", async () => {
@@ -667,4 +762,22 @@ test("the connection lost right after the server renamed, the folder has it all 
   await until(vault, () => vault.remote.online());
   expect(await textsIn(folder)).toEqual(after);
   expect(await textsOn(memory)).toEqual(after);
+});
+
+test("what the server failed on is still tried again when due, a rename having come before", async () => {
+  const folder = await newFolder();
+  const memory = createMemoryServerVault({ files: { "a.md": "甲" } });
+  let isFailing = true;
+  const copy = await openSynced(folder, {
+    ...memory,
+    create: async (...args) => (isFailing ? err(new ServerFailed(503)) : memory.create(...args)),
+  });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await writeFile(folder, "b.md", "乙");
+  copy.vault.remote.retryNow?.();
+  await expect.poll(() => copy.vault.remote.retryAt?.()).toBeDefined();
+  isFailing = false;
+  expect((await copy.rename("a.md", "c.md"))._tag).toBe("Ok");
+  await vi.advanceTimersByTimeAsync(15_000);
+  await expect.poll(async () => (await memory.read(notePath("b.md")))._tag).toBe("Ok");
 });

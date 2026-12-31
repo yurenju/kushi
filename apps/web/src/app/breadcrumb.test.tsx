@@ -314,6 +314,7 @@ describe("a folder above the open note renamed or moved in Kushi, the move endin
     await userEvent.keyboard(`${to}{Enter}`);
   };
 
+  /** Opens the menu of the folder named `name`, renamed or not: one renamed has its new name from the start. */
   const openByKey = async (name: string) => {
     segment(name).element().focus();
     await userEvent.keyboard("{Enter}");
@@ -321,7 +322,7 @@ describe("a folder above the open note renamed or moved in Kushi, the move endin
   };
 
   test.each([
-    ["renamed", "專案", rename("專案", "工作"), "工作/Kushi/設計.md", "工作"],
+    ["renamed", "工作", rename("專案", "工作"), "工作/Kushi/設計.md", "工作"],
     [
       "with the one above it renamed",
       "Kushi",
@@ -345,16 +346,16 @@ describe("a folder above the open note renamed or moved in Kushi, the move endin
 
   test("keeps the focus on the folder's button, its menu closed", async () => {
     const { finish } = await moving(rename("專案", "工作"));
-    segment("專案").element().focus();
+    segment("工作").element().focus();
     await finish("工作/Kushi/設計.md");
     await expect.element(segment("工作")).toHaveFocus();
   });
 
   test("leaves the focus alone once it has left the breadcrumb", async () => {
     const { finish } = await moving(rename("專案", "工作"));
-    await openByKey("專案");
+    await openByKey("工作");
     await userEvent.keyboard("{Escape}");
-    await expect.element(segment("專案")).toHaveFocus();
+    await expect.element(segment("工作")).toHaveFocus();
     const search = page.getByRole("button", { name: /^搜尋/ });
     search.element().focus();
     await finish("工作/Kushi/設計.md");

@@ -84,7 +84,12 @@ import { MoveEntryDialog } from "../vault/move-dialog.tsx";
 import { useNewCanvas, useNewNote } from "../vault/new-note.ts";
 import { RenameDialog } from "../vault/rename-dialog.tsx";
 import { NoteList } from "../vault/note-list.tsx";
-import { renamingOff, useRemoteStatus, whyRenamingOff } from "../vault/remote-status.ts";
+import {
+  renamingOffInMenu,
+  useRemoteStatus,
+  useWhyRenamingOffIn,
+  whyRenamingOff,
+} from "../vault/remote-status.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { loadSidebarView, type SidebarView, storeSidebarView } from "../vault/sidebar-view.ts";
 import { VaultContext } from "../vault/vault-context.ts";
@@ -343,11 +348,12 @@ export const VaultShell = (props: {
   const [importRun] = useState(createImportRun);
   const [openCanvases] = useState(createOpenCanvases);
   useConfirmLeavingWhileImporting(importRun);
+  const whyRenameOff = useWhyRenamingOffIn(props.vault);
   /** 改名, 搬移到… and 刪除 for `open`, the first two off with why while renaming is. */
   const noteActions = (open: NotePath): CommandActions => {
     // Nothing to delete where the page says there is no such note.
     const deleting = mayBeThere(open) ? { deleteNote: () => setDeletingNote(open) } : {};
-    const why = renamingOff(remote, open);
+    const why = renamingOffInMenu(whyRenameOff(open));
     if (why !== undefined) {
       return { renameNote: { off: why }, moveNote: { off: why }, ...deleting };
     }

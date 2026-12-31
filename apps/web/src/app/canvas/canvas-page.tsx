@@ -34,6 +34,7 @@ import { useRecorder } from "../vault/recording.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { savingNoticesIn } from "../vault/saving-file.ts";
 import { copyMark } from "../vault/file-names.ts";
+import { useShownPath } from "../vault/moves.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { CanvasPathContext } from "./canvas-card.tsx";
@@ -318,7 +319,7 @@ const CanvasOnPage = (props: {
   const pane = usePaneId();
   const heading = useHeadingFocus<HTMLHeadingElement>();
   const find = useCanvasFiles();
-  const [name] = splitExtension(nameOf(path));
+  const [name] = splitExtension(nameOf(useShownPath()(path)));
   const onView = useCallback(
     (view: View) => {
       keepCanvasPlace(vault.name, path, view);

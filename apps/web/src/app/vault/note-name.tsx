@@ -25,7 +25,8 @@ import { match } from "@kushi/core/lib/result/index.ts";
 import { useNotices } from "../notice/notices.ts";
 import { useComingBack } from "./coming-back.ts";
 import { type NotMovedSaid, useMoveEntry } from "./moving.ts";
-import { showRenamingOff, useRenamingOff } from "./remote-status.ts";
+import { useShownPath } from "./moves.ts";
+import { showRenamingOff, useWhyRenamingOff } from "./remote-status.ts";
 import { problemText } from "./rename-box.tsx";
 import { usePaneSelf } from "../panes/panes.tsx";
 import { useSaving } from "./saving-context.ts";
@@ -84,14 +85,19 @@ export const NoteName = (props: {
   readonly ref?: RefObject<NoteNameHandle | null>;
 }) => {
   const { path } = props;
-  const name = withoutNoteExtension(nameOf(path));
+  const shownPath = useShownPath();
+  /** The path it is being renamed from here: what was typed is on screen, and stays until that ends. */
+  const [renamedFrom, setRenamedFrom] = useState<NotePath | undefined>(undefined);
+  const isOurs = renamedFrom === path;
+  const name = withoutNoteExtension(nameOf(isOurs ? path : shownPath(path)));
   const field = useRef<HTMLSpanElement>(null);
   const heading = useHeadingFocus<HTMLHeadingElement>();
   const messageId = useId();
   const listing = useVaultListing();
   const tree = useSyncExternalStore(listing.subscribe, listing.tree);
   const moveEntry = useMoveEntry();
-  const off = useRenamingOff(path);
+  const whyOff = useWhyRenamingOff()(path);
+  const off = isOurs ? undefined : whyOff;
   const notices = useNotices();
   const comingBack = useComingBack();
   const { openNotes } = useSaving();
@@ -181,6 +187,7 @@ export const NoteName = (props: {
       return;
     }
     renaming.current = true;
+    setRenamedFrom(path);
     const to = childPath(folderOf(path), `${now}.md`);
     const onMoved = () => {
       // Unless the person went elsewhere meanwhile: something may be being written there.
@@ -209,7 +216,10 @@ export const NoteName = (props: {
           return "showNotice";
         },
       });
-    });
+    }).then(() =>
+      // Another may be under way by now, from the name this one gave.
+      setRenamedFrom((last) => (last === path ? undefined : last)),
+    );
   };
 
   return (

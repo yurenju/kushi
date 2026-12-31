@@ -56,6 +56,8 @@ export type FolderLooks = {
   readonly giveWay: () => void;
   /** Looks at once when the person came back while it could not; asked once a sync is over. */
   readonly lookIfOwed: () => void;
+  /** Whether the person came back, and what they may have changed meanwhile is not looked for yet. */
+  readonly isOwed: () => boolean;
   /** Has the looks expect the folder as a full sync left it. */
   readonly leftAs: (snapshot: FolderSnapshot | undefined) => void;
   /**
@@ -221,6 +223,7 @@ export const folderLooks = (options: FolderLooksOptions): FolderLooks => {
       wanted.postMessage("wanted");
     },
     lookIfOwed,
+    isOwed: () => lookOwed,
     leftAs: (snapshot) => {
       lastLocal = snapshot;
       settling = undefined;

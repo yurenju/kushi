@@ -7,9 +7,9 @@ import { t } from "../../lib/i18n/index.ts";
 import { type MenuPoint, PointMenu, useMenuOnRelease } from "../shell/point-menu.tsx";
 import { ConvertDialog } from "./convert-dialog.tsx";
 import { convertingMessages } from "./converting.messages.ts";
-import { type RenamingOff, useRemoteStatus, whyRenamingOff } from "./remote-status.ts";
+import { entryMenuMessages } from "./entry-menu.messages.ts";
+import { type RenamingOffNow, useWhyRenamingOff } from "./remote-status.ts";
 import { useToWebp } from "./to-webp.ts";
-import { useVault } from "./vault-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
 
 const OFF = {
@@ -17,7 +17,8 @@ const OFF = {
   firstSync: convertingMessages.firstSync,
   unsynced: convertingMessages.unsynced,
   unsyncedInside: convertingMessages.unsynced,
-} as const satisfies Record<RenamingOff, unknown>;
+  underWay: entryMenuMessages.underWay,
+} as const satisfies Record<RenamingOffNow, unknown>;
 
 /**
  * The menu of the images in the note at `path`. Where nothing in it could be
@@ -28,13 +29,13 @@ export const useNoteImageMenu = (
   path: NotePath | undefined,
   refocus: () => void,
 ): { readonly onContextMenu: (event: MouseEvent) => void; readonly overlays: ReactNode } => {
-  const remote = useRemoteStatus(useVault());
+  const whyOff = useWhyRenamingOff();
   const listing = useVaultListing();
   const toWebp = useToWebp();
   const onRelease = useMenuOnRelease();
   const [menu, setMenu] = useState<(MenuPoint & { readonly image: NotePath }) | undefined>();
   const [converting, setConverting] = useState<NotePath | undefined>();
-  const off = menu && whyRenamingOff(remote, menu.image);
+  const off = menu && whyOff(menu.image);
   return {
     onContextMenu: (event) => {
       const files = listing.files();

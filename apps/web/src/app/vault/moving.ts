@@ -41,7 +41,8 @@ import { useVaultSettings } from "../settings/vault-settings.ts";
 import { useMatchedRecords } from "../tasks/matched-records.ts";
 import { useTaskStore } from "../tasks/task-store.ts";
 import { useComingBack } from "./coming-back.ts";
-import { useMoves } from "./moves.ts";
+import { isBeingMoved, useMoves } from "./moves.ts";
+import { showRenamingOff } from "./remote-status.ts";
 import { moveCanvasPlaces } from "../canvas/canvas-places.ts";
 import { useRecentNotes } from "./recent-notes.ts";
 import { useRecorder } from "./recording.ts";
@@ -292,6 +293,9 @@ export type NotMovedSaid = "said" | "showNotice";
  * move that fails says why in a notice and rewrites no link; a folder's
  * move that stops partway says which file stayed, and rewrites the links
  * the files that moved change. Either way the vault is listed again.
+ * From the start what is renamed is shown by its new name (`useShownPath`),
+ * and until it is over neither it, what is in it nor a folder it is in is
+ * moved again, nor anything into it: a notice says so, and it resolves to false.
  * `onNotMoved`, when given, is told why a move failed first, and may say
  * it itself in place of the notice (`NotMovedSaid`). Resolves to whether
  * everything moved.
@@ -316,7 +320,13 @@ export const useMoveEntry = (): ((
   const opening = useOpening();
   const recorder = useRecorder();
   const panes = usePanes();
-  return async (from, to, onMoved, onNotMoved) => {
+  const moveNow = async (
+    from: NotePath,
+    to: NotePath,
+    over: () => void,
+    onMoved?: () => void,
+    onNotMoved?: (error: CreateFolderError | MoveError) => NotMovedSaid,
+  ): Promise<boolean> => {
     const operation = recorder.start("EntryMoved");
     const adapter = adapterIn({ vault, capabilities }, operation.id);
     const { renameWithLinks } = adapter.capabilities;
@@ -390,7 +400,12 @@ export const useMoveEntry = (): ((
         const movedTo = new Map<string, NotePath>(moved);
         panes.moved((path) => movedTo.get(path) ?? path);
         if (stopped !== undefined) showPartlyMoved(notices, from, stopped);
-        else onMoved?.();
+        else {
+          onMoved?.();
+          // Told of the move by now, what shows it does not take it for gone.
+          listing.moved(from, to);
+        }
+        over();
         // Read first, they are found to have followed; only a server from before that leaves them to this.
         const settingsFollow = async () => {
           if (isByServer) await settings.read();
@@ -412,12 +427,28 @@ export const useMoveEntry = (): ((
         });
         notices.dismiss(LINKS_NOTICE);
         await tasksFollow?.failed();
+        over();
+        if (onNotMoved?.(result.error) !== "said") showNotMoved(notices, from, to, result.error);
         // Some of it may have changed all the same (a folder created before a move failed).
         await listing.list();
-        if (onNotMoved?.(result.error) !== "said") showNotMoved(notices, from, to, result.error);
         return false;
       default:
         return unreachable(result);
+    }
+  };
+  return async (from, to, onMoved, onNotMoved) => {
+    // Begun from a box or a dialog open since before the move under way.
+    // Nor to a folder that will not be there.
+    const isGoing = moves.underWay().some((move) => isWithin(to, move.from));
+    if (isGoing || isBeingMoved(moves.underWay(), from)) {
+      showRenamingOff(notices, "underWay");
+      return false;
+    }
+    const over = moves.begin(from, to);
+    try {
+      return await moveNow(from, to, over, onMoved, onNotMoved);
+    } finally {
+      over();
     }
   };
 };

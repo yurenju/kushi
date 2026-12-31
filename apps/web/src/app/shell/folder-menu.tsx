@@ -9,6 +9,7 @@ import {
 } from "@kushi/core/core/vault/index.ts";
 import { PaneLink } from "../panes/pane-link.tsx";
 import { FileName } from "../vault/file-name.tsx";
+import { useShownPath } from "../vault/moves.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { isCompositionEvent } from "../../editor/view/index.ts";
 import { itemsIn, moveFocus } from "./menu.ts";
@@ -65,6 +66,7 @@ export const FolderMenu = (props: {
   const top = (props.inSheet ? foldersTo(props.folder)[0] : undefined) ?? props.folder;
   /** Where going up leads. */
   const parent = folder === top ? undefined : folderOf(folder);
+  const shownPath = useShownPath();
   const listing = useVaultListing();
   const files = useSyncExternalStore(listing.subscribeNoteListFiles, listing.noteListFiles);
   const folders = useSyncExternalStore(listing.subscribeNoteListFiles, listing.folders);
@@ -145,7 +147,7 @@ export const FolderMenu = (props: {
     <>
       {parent === undefined && (
         <p id={captionId} className="folder-menu-caption">
-          {t(folderMessages.caption, { folder: nameOf(folder) })}
+          {t(folderMessages.caption, { folder: nameOf(shownPath(folder)) })}
         </p>
       )}
       <div
@@ -177,8 +179,8 @@ export const FolderMenu = (props: {
             role="menuitem"
             aria-describedby={empty ? emptyId : undefined}
             aria-label={t(folderMessages.captionBack, {
-              folder: nameOf(folder),
-              parent: nameOf(parent),
+              folder: nameOf(shownPath(folder)),
+              parent: nameOf(shownPath(parent)),
             })}
             onClick={goUp}
           >
@@ -189,7 +191,9 @@ export const FolderMenu = (props: {
                 ‹
               </span>
             )}
-            <span id={captionId}>{t(folderMessages.caption, { folder: nameOf(folder) })}</span>
+            <span id={captionId}>
+              {t(folderMessages.caption, { folder: nameOf(shownPath(folder)) })}
+            </span>
           </button>
         )}
         {contents?.subfolders.map((subfolder) => (

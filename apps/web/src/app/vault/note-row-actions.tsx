@@ -12,8 +12,7 @@ import { EntryMenu, type MenuAt } from "./entry-menu.tsx";
 import { entryGroups } from "./menu-items.ts";
 import { MoveEntryDialog } from "./move-dialog.tsx";
 import { useMoveEntry } from "./moving.ts";
-import { renamingOff, showRenamingOff, useRemoteStatus, whyRenamingOff } from "./remote-status.ts";
-import { useVault } from "./vault-context.ts";
+import { renamingOffInMenu, showRenamingOff, useWhyRenamingOff } from "./remote-status.ts";
 import { useVaultListing } from "./vault-listing.ts";
 
 /** How the rows of the note list take the focus once one is renamed, moved or deleted. */
@@ -45,8 +44,7 @@ export const useNoteRowActions = (
   /** The menu and the dialogs, to be drawn beside the rows. */
   readonly overlays: ReactNode;
 } => {
-  const vault = useVault();
-  const remoteView = useRemoteStatus(vault);
+  const whyOff = useWhyRenamingOff();
   const listing = useVaultListing();
   const store = useTaskStore();
   const titles = useTitlesNow();
@@ -61,7 +59,7 @@ export const useNoteRowActions = (
 
   /** Says why the file at `path` cannot be renamed or moved now, if it cannot. */
   const isHeldBack = (path: NotePath): boolean => {
-    const off = whyRenamingOff(remoteView, path);
+    const off = whyOff(path);
     if (off !== undefined) showRenamingOff(notices, off);
     return off !== undefined;
   };
@@ -132,7 +130,7 @@ export const useNoteRowActions = (
                   rename: startRenaming,
                   move: startMoving,
                   deleteEntry: startDeleting,
-                  renamingOff: renamingOff(remoteView, menu.path),
+                  renamingOff: renamingOffInMenu(whyOff(menu.path)),
                 })
           }
           onClose={() => {

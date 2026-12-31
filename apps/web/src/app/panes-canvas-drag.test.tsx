@@ -62,7 +62,7 @@ const onText = (name: string, selector: string) => {
   range.selectNodeContents(element);
   return middleOfRect(range.getBoundingClientRect());
 };
-const onName = () => onText("茶", ".note-name-field");
+const onName = (name = "茶") => onText(name, ".note-name-field");
 const nameField = () =>
   paneOf("茶").querySelector<HTMLElement>(".note-name-field") ?? panic("no name");
 const near = (a: { x: number; y: number }, b: { x: number; y: number }) => {
@@ -221,7 +221,7 @@ describe("a note's name dragged onto a canvas beside", () => {
   test("renamed on the way, it is the card of the file where it is now", async () => {
     const { vault, clock } = await open();
     const { finish } = await renameSlowly(vault);
-    await mouse.drag(onName(), inBoard(-50, 100), {
+    await mouse.drag(onName("紅茶"), inBoard(-50, 100), {
       before: async () => {
         finish();
         await expect.poll(() => board().drag?.adds?.file).toBe("圖/紅茶.md");
@@ -386,9 +386,10 @@ describe("with two canvases side by side", () => {
 
   test("a row renamed on the way is the file where it is now, on the other one too", async () => {
     const { vault, clock } = await openBoth(false);
-    const row = () => middleOfRect(treeRow("茶").element().getBoundingClientRect());
     const { finish } = await renameSlowly(vault);
-    await mouse.drag(row(), inOther(300, 600), {
+    // By its new name already, though not there yet.
+    const row = middleOfRect(treeRow("紅茶 正在改名…").element().getBoundingClientRect());
+    await mouse.drag(row, inOther(300, 600), {
       before: async () => {
         finish();
         await expect.poll(() => other().drag?.adds?.file).toBe("圖/紅茶.md");

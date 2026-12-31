@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { parseNotePath } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { createMoves } from "./moves.ts";
+import { createMoves, isBeingMoved } from "./moves.ts";
 
 const at = (raw: string) => {
   const path = parseNotePath(raw);
@@ -29,5 +29,28 @@ describe("where what was at a path may be now", () => {
     moves.add([[at("a.md"), at("舊.md")]]);
     moves.add([[at("a.md"), at("新.md")]]);
     expect(moves.placesOf(at("a.md"))).toEqual(["新.md", "舊.md"]);
+  });
+});
+
+describe("the moves under way", () => {
+  test("are told of as they begin and end", () => {
+    const moves = createMoves();
+    let told = 0;
+    moves.subscribe(() => (told += 1));
+    const over = moves.begin(at("a"), at("b"));
+    expect(moves.underWay()).toEqual([{ from: "a", to: "b" }]);
+    over();
+    expect(moves.underWay()).toEqual([]);
+    expect(told).toBe(2);
+  });
+
+  test("hold what moves, what is in it, and the folders it is in", () => {
+    const moves = [{ from: at("a/b"), to: at("a/c") }];
+    expect(["a", "a/b", "a/b/x.md"].map((path) => isBeingMoved(moves, at(path)))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(["a/bc", "a/x.md"].map((path) => isBeingMoved(moves, at(path)))).toEqual([false, false]);
   });
 });

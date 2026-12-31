@@ -17,12 +17,13 @@ import {
 } from "@kushi/core/core/publishing/index.ts";
 import type { Message } from "@kushi/core/lib/i18n/index.ts";
 import type { AsyncResult } from "@kushi/core/lib/result/index.ts";
-import type { PublishingFailed, PublishingSource } from "../../adapters/publishing-source.ts";
+import type { PublishingFailed } from "@kushi/core/sync/publisher.ts";
+import type { PublishingSource } from "../../adapters/publishing-source.ts";
 import { rich, t } from "../../lib/i18n/index.ts";
 import { commonMessages } from "../common.messages.ts";
 import { CloseIcon, OpenOutsideIcon } from "../icons.tsx";
 import { sentences } from "../joining.ts";
-import { REASONS } from "../publishing/publish-note.ts";
+import { REASONS } from "../publishing/publishing-notices.ts";
 import { DialogOrSheet } from "../shell/dialog-or-sheet.tsx";
 import { LabelledField } from "../shell/form-parts.tsx";
 import { publishingSettingsMessages as messages } from "./publishing-settings.messages.ts";

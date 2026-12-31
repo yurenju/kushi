@@ -5,7 +5,7 @@
 import type { NoteFile, NotePath, Vault } from "@kushi/core/core/vault/index.ts";
 import type { AsyncResult } from "@kushi/core/lib/result/index.ts";
 import type { VaultAdapter } from "@kushi/core/sync/capabilities.ts";
-import type { RemoteSync } from "@kushi/core/sync/remote-sync.ts";
+import type { RemoteFiles } from "@kushi/core/sync/remote-sync.ts";
 import type { NOTE_SOURCES, VaultPlace } from "@kushi/core/sync/diagnostics/index.ts";
 import type { ReadActivity, ReportEvent } from "@kushi/core/sync/protocol.ts";
 import type { UnsyncedFile } from "@kushi/core/sync/mirror.ts";
@@ -97,19 +97,15 @@ export type Settled = {
 };
 
 /** How a remote vault stands with its server, and the settings it offers. */
-export interface RemoteStatus extends RemoteSync {
+export interface RemoteStatus extends RemoteFiles {
   /** How many changes made here wait to be sent to the server (待送). */
   readonly pending: () => number;
-  /** Whether a change made here to the file at `path` waits to be sent. */
-  readonly waits: (path: NotePath) => boolean;
   /**
    * Has this device and the server hold the same, as far as they can: sends
    * what waits and takes in what the server has. Tells how that went, and
    * which notes there may link to any of the files at `targets`.
    */
   readonly settle: (targets: readonly NotePath[]) => Promise<Settled>;
-  /** Whether changes are being sent or the file list brought up to date now. */
-  readonly syncing: () => boolean;
   /**
    * Whether a change is on its way now, to the server or from it, rather
    * than the two only being compared; what waits to be sent is `pending`.
@@ -191,12 +187,6 @@ export interface RemoteStatus extends RemoteSync {
    * left out. Lets an import tell the same content without downloading.
    */
   readonly hashes?: () => ReadonlyMap<NotePath, string>;
-  /**
-   * Gives the SHA-256 (lowercase hex) of the file at a path as this device and the
-   * server last both had it; undefined while a change made here waits to be sent.
-   * It is asked for once for all the files looked at together.
-   */
-  readonly hashesNow: () => (path: NotePath) => string | undefined;
   /**
    * A page of the vault's activity log (活動紀錄) on the server, newest
    * first (see `ServerVault.activity`). Absent where there is none.

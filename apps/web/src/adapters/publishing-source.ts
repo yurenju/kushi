@@ -15,34 +15,19 @@ import {
   type HttpResponse,
 } from "@kushi/core/sync/http-server-vault.ts";
 import { API_VERSION } from "@kushi/core/sync/index.ts";
-import type { ChangedElsewhere, Removal } from "@kushi/core/core/publishing/index.ts";
+import type { Publisher, PublishingFailed, PublishingShown } from "@kushi/core/sync/publisher.ts";
 import {
-  type ArticleBody,
   parsePublishedBody,
   parsePublishedInside,
   parsePublishingBody,
   parsePublishingRefusal,
   type PublishBody,
-  type PublishedBody,
   type PublishingBody,
   publishingPaths,
-  type PublishingProblem,
-  type StoredToken,
   type TokenBody,
   type UnpublishBody,
 } from "@kushi/core/sync/publishing-http.ts";
 import type { DeviceSetting } from "./kushi-server-vault.ts";
-
-/** Why it was not done; `noAnswer`, the Kushi server said nothing of use, so it may be. */
-export type PublishingFailed = {
-  readonly why: PublishingProblem | "noAnswer";
-  /** Whether the note may be published all the same, by this try or an earlier one. */
-  readonly unfinished: boolean;
-  /** What it is about, for `changed`, `confirm`, and `occupied` or `otherArticles`. */
-  readonly changed?: ChangedElsewhere;
-  readonly removal?: Removal;
-  readonly occupied?: readonly string[];
-};
 
 /** `fetch`, whose request can be given up: @kushi/core has no `AbortSignal`. */
 export type AbortableFetch = (
@@ -52,45 +37,11 @@ export type AbortableFetch = (
 
 const NO_ANSWER: PublishingFailed = { why: "noAnswer", unfinished: true };
 
-/** What is known of publishing on a server that has it. */
-export type PublishingShown = {
-  /** The token stored, null for none; undefined while the server has not said since the app started. */
-  readonly token: StoredToken | null | undefined;
-  /** Whether it updates (更新) what is published; undefined while it has not said. */
-  readonly updates: boolean | undefined;
-  /** Whether it takes that down (取消發布); the same. */
-  readonly unpublishes: boolean | undefined;
-  /** What it said last of each article asked about, by where that is in the repo. */
-  readonly articles: ReadonlyMap<string, ArticleBody>;
-};
-
-export type PublishingSource = {
-  /** Undefined while the server is not known to have publishing: nothing about it is shown. */
-  readonly getSnapshot: () => PublishingShown | undefined;
-  readonly subscribe: (listener: () => void) => () => void;
-  /**
-   * Asks the server again; what is known stays when it cannot say. Gives
-   * whether a try to publish `note` may have worked with nobody told, and
-   * what the server knows of the article it is published as; undefined when it did not say.
-   */
-  readonly read: (
-    note?: NotePath,
-  ) => Promise<
-    { readonly unfinished: boolean; readonly article: ArticleBody | undefined } | undefined
-  >;
+/** `Publisher`, and what only the settings and the deleting of notes ask for. */
+export type PublishingSource = Publisher & {
   /** Has the server check the token with GitHub, and store it, unless `givenUp` before that. */
   readonly setToken: (body: TokenBody, givenUp: AbortSignal) => AsyncResult<void, PublishingFailed>;
   readonly deleteToken: () => AsyncResult<void, PublishingFailed>;
-  /** Publishes the note at `path`, or updates its article, as `body` says. */
-  readonly publish: (
-    path: NotePath,
-    body: PublishBody,
-  ) => AsyncResult<PublishedBody, PublishingFailed>;
-  /** Takes the article of the note at `path` down (取消發布), as `body` says. */
-  readonly unpublish: (
-    path: NotePath,
-    body: UnpublishBody,
-  ) => AsyncResult<PublishedBody, PublishingFailed>;
   /** The notes at or below `path` that are published, as the server has them; undefined when it does not say. */
   readonly inside: (path: NotePath) => Promise<readonly NotePath[] | undefined>;
 };

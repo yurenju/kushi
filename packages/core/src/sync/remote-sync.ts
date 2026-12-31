@@ -43,6 +43,20 @@ export interface RemoteSync {
   readonly subscribe: (listener: () => void) => Unsubscribe;
 }
 
+/** How the files of a remote vault stand with its server, as what goes by what the server has needs it: publishing (發布). */
+export interface RemoteFiles extends RemoteSync {
+  /** Whether a change made here to the file at `path` waits to be sent. */
+  readonly waits: (path: NotePath) => boolean;
+  /** Whether changes are being sent or the file list brought up to date now. */
+  readonly syncing: () => boolean;
+  /**
+   * Gives the SHA-256 (lowercase hex) of the file at a path as this device and the
+   * server last both had it; undefined while a change made here waits to be sent.
+   * It is asked for once for all the files looked at together.
+   */
+  readonly hashesNow: () => (path: NotePath) => string | undefined;
+}
+
 const isSynced = (vault: Vault): vault is Vault & { readonly remote: RemoteSync } =>
   "remote" in vault;
 

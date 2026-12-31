@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
-import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
+import { createManualClock } from "../../core/saving/manual-clock.ts";
+import { notePath } from "../../core/vault/vault-contract.ts";
 import { areSent } from "./publish-note.ts";
 
 const PHOTO = notePath("圖/照片.png");
